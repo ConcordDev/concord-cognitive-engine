@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { CloudSun, Loader2, Thermometer, Droplets, Wind, ExternalLink } from 'lucide-react';
 import { SaveAsDtuButton } from '@/components/dtu/SaveAsDtuButton';
@@ -28,13 +28,55 @@ const CITIES = [
   { id: 'rio', label: 'Rio de Janeiro (BR)', lat: -22.91, lon: -43.17 },
 ];
 
+const HERE = 'here';
+export const FORECAST_PLACE_KEY = 'forecast-real-place';
+
+/**
+ * Real-world weather for the person's own place: their device location, or a
+ * city they picked (remembered on this device). There is no default city —
+ * it used to open on San Francisco for everyone.
+ */
 export function WeatherForecast() {
-  const [city, setCity] = useState(CITIES[0].id);
-  const sel = CITIES.find((c) => c.id === city)!;
+  const [city, setCity] = useState<string>(HERE);
+  const [here, setHere] = useState<{ lat: number; lon: number } | null>(null);
+  const [hereState, setHereState] = useState<'idle' | 'finding' | 'unavailable'>('idle');
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(FORECAST_PLACE_KEY);
+      if (saved && CITIES.some((c) => c.id === saved)) setCity(saved);
+    } catch { /* private window */ }
+  }, []);
+
+  useEffect(() => {
+    if (city !== HERE || here) return;
+    if (typeof navigator === 'undefined' || !navigator.geolocation) { setHereState('unavailable'); return; }
+    let settled = false;
+    const fail = () => { if (!settled) { settled = true; setHereState('unavailable'); } };
+    setHereState('finding');
+    const watchdog = setTimeout(fail, 6000);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => { if (!settled) { settled = true; setHere({ lat: pos.coords.latitude, lon: pos.coords.longitude }); setHereState('idle'); } },
+      fail,
+      { maximumAge: 10 * 60 * 1000, timeout: 5000 },
+    );
+    return () => clearTimeout(watchdog);
+  }, [city, here]);
+
+  const pick = (id: string) => {
+    setCity(id);
+    try { if (id === HERE) localStorage.removeItem(FORECAST_PLACE_KEY); else localStorage.setItem(FORECAST_PLACE_KEY, id); } catch { /* not remembered */ }
+  };
+  const named = CITIES.find((c) => c.id === city);
+  const sel = city === HERE
+    ? (here ? { id: HERE, label: 'Your location', lat: here.lat, lon: here.lon } : null)
+    : named ?? null;
 
   const data = useQuery({
-    queryKey: ['weather-forecast', city],
+    queryKey: ['weather-forecast', city, sel?.lat, sel?.lon],
+    enabled: !!sel,
     queryFn: async () => {
+      if (!sel) throw new Error('no place');
       // The browser never calls the weather provider: the server answers from its shared, cached feed.
       const r = await lensRun<{ ok: boolean; data: MeteoResponse; fetchedAt: number; stale: boolean }>(
         'forecast', 'realWeather', { lat: sel.lat, lon: sel.lon, preset: 'week' });
@@ -53,12 +95,14 @@ export function WeatherForecast() {
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-cyan-500/15 pb-3">
         <div className="flex items-center gap-2">
           <CloudSun className="h-5 w-5 text-sky-400" />
-          <h2 className="text-sm font-semibold text-white">7-day forecast</h2>
-          <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-zinc-400">open-meteo.com · live</span>
+          <div>
+            <h2 className="text-sm font-semibold text-white">Real-world 7-day forecast</h2>
+            <p className="text-[11px] text-zinc-400">Live Earth weather from Open-Meteo, not the game world&apos;s simulated weather.</p>
+          </div>
         </div>
         <div className="flex items-center gap-2">
-          <select value={city} onChange={(e) => setCity(e.target.value)} className="rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-white">{CITIES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select>
-          {d && (
+          <select aria-label="Forecast place" value={city} onChange={(e) => pick(e.target.value)} className="rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-white"><option value={HERE}>My location</option>{CITIES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select>
+          {d && sel && (
             <SaveAsDtuButton
               compact
               apiSource="open-meteo-forecast"
@@ -71,6 +115,10 @@ export function WeatherForecast() {
           )}
         </div>
       </header>
+      {city === HERE && hereState === 'finding' && <div className="text-xs text-zinc-400">Finding your location…</div>}
+      {city === HERE && hereState === 'unavailable' && (
+        <div data-testid="forecast-pick-city" className="rounded border border-amber-500/20 bg-amber-500/5 px-3 py-2 text-xs text-amber-200">Your location isn&apos;t available. Pick a city above to see its forecast.</div>
+      )}
       {data.isError && <div className="rounded border border-red-500/20 bg-red-500/5 px-3 py-2 text-xs text-red-300">Weather data is temporarily unavailable — {data.error instanceof Error ? data.error.message : 'try again shortly'}.</div>}
       {c && (
         <div className="grid grid-cols-2 gap-2">
