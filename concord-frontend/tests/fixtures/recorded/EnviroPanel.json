@@ -1,0 +1,98 @@
+{
+ "POST /api/dtus": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "dtu": {
+     "id": "dtu_4938232d1193cec686e8",
+     "title": "PM2.5 42 — San Francisco, CA",
+     "tags": [
+      "real-data",
+      "open-meteo",
+      "environment",
+      "aqi",
+      "pm2-5"
+     ],
+     "tier": "regular",
+     "lineage": [],
+     "source": "open-meteo",
+     "meta": {
+      "apiProvider": "open-meteo",
+      "fetchedAt": "2026-06-15T16:00:00.000Z",
+      "rawSnapshot": "{\"dateObserved\":\"2026-06-15\",\"hourObserved\":9,\"reportingArea\":\"San Francisco\",\"stateCode\":\"CA\",\"parameterName\":\"PM2.5\",\"aqi\":42,\"category\":\"Good\"}",
+      "contentClass": "dataset",
+      "skipAutoTag": true
+     },
+     "origin": {
+      "kind": "native"
+     },
+     "ownerId": "recorder",
+     "visibility": "private",
+     "consent": {
+      "publishToMarketplace": false,
+      "shareToFeed": false,
+      "allowCitations": false,
+      "allowAiTraining": false
+     },
+     "federation_tier": "local",
+     "location_regional": null,
+     "location_national": null,
+     "creatorType": "user",
+     "core": {
+      "definitions": [],
+      "invariants": [],
+      "examples": [],
+      "claims": [],
+      "nextActions": []
+     },
+     "human": {
+      "summary": "Source: Open-Meteo (modeled CAMS, not EPA monitor readings) Parameter: PM2.5 Value: 42 Category: Good Reporting area: San Francisco, CA Observed: 2026-06-15 9:00",
+      "bullets": [],
+      "examples": []
+     },
+     "machine": {
+      "notes": "Source: Open-Meteo (modeled CAMS, not EPA monitor readings)\nParameter: PM2.5\nValue: 42\nCategory: Good\nReporting area: San Francisco, CA\nObserved: 2026-06-15 9:00"
+     },
+     "cretiHuman": "# PM2.5 42 — San Francisco, CA\n\n## Summary\nSource: Open-Meteo (modeled CAMS, not EPA monitor readings) Parameter: PM2.5 Value: 42 Category: Good Reporting area: San Francisco, CA Observed: 2026-06-15 9:00",
+     "scope": "local",
+     "createdAt": "2026-12-26T04:22:05.960Z",
+     "updatedAt": "2026-12-26T04:22:05.961Z",
+     "authority": {
+      "model": "council",
+      "score": 1,
+      "votes": {},
+      "contentClass": "dataset"
+     },
+     "domain": null,
+     "contentClass": "dataset",
+     "license": {
+      "scopes": [
+       "private"
+      ],
+      "holderScopes": {},
+      "listingScopes": [],
+      "version": 1,
+      "updatedAt": "2026-12-26T04:22:05.960Z"
+     },
+     "content": "Source: Open-Meteo (modeled CAMS, not EPA monitor readings)\nParameter: PM2.5\nValue: 42\nCategory: Good\nReporting area: San Francisco, CA\nObserved: 2026-06-15 9:00",
+     "hash": "b25629a84e658605",
+     "_skipAutoTag": true,
+     "skipAutoTag": true,
+     "stats": {
+      "uses": 0,
+      "lastUsedAt": null,
+      "contexts": []
+     },
+     "abstraction": {
+      "score": 0,
+      "uses": 0,
+      "contexts": 0,
+      "hasTests": false,
+      "richness": 0
+     }
+    }
+   }
+  }
+ ]
+}

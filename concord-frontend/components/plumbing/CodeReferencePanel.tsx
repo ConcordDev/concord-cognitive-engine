@@ -66,7 +66,6 @@ export function CodeReferencePanel() {
         <div className="flex items-center gap-2">
           <BookMarked className="h-4 w-4 text-indigo-400" />
           <span className="text-sm font-semibold text-white">Code quick reference</span>
-          <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">plumbing.codeReference</span>
         </div>
         <select
           value={categoryFilter}

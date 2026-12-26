@@ -3,20 +3,20 @@
 /**
  * HouseholdActionPanel — Tody + Sweepy-shape home workbench. Surfaces
  * generateGroceryList / choreRotation / maintenanceDue / weeklySummary +
- * mint/DM/publish/agent.
+ * mint/agent.
  */
 
 import { readAgentReply } from '@/lib/agent-reply';
 import { useState } from 'react';
 import {
   Home, ShoppingCart, ListChecks, Wrench, Calendar,
-  Sparkles, Send, Globe, Wand2,
+  Sparkles, Wand2,
   Loader2, Check, AlertTriangle,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { api, apiHelpers } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
-import { usePipe, useRecallableAction, RecallSlot } from '@/components/panel-polish';
+import { usePipe } from '@/components/panel-polish';
 import { withContentLicense } from '@/components/dtu/ContentClassLicenseFields';
 
 interface MacroEnvelope<T> { ok: boolean; result?: T; error?: string }
@@ -31,7 +31,7 @@ async function callMacro<T>(action: string, input: Record<string, unknown>): Pro
 }
 
 type Feedback = { kind: 'ok' | 'err'; text: string } | null;
-type ActionId = 'grocery' | 'chores' | 'maintenance' | 'summary' | 'mint' | 'dm' | 'publish' | 'agent';
+type ActionId = 'grocery' | 'chores' | 'maintenance' | 'summary' | 'mint' | 'agent';
 
 function pickMessage(e: unknown): string {
   const ax = e as { response?: { data?: { error?: string } }; message?: string };
@@ -66,7 +66,6 @@ export function HouseholdActionPanel() {
   const [meals, setMeals] = useState('');
   const [chores, setChores] = useState('');
   const [members, setMembers] = useState('');
-  const [recipient, setRecipient] = useState('');
 
   const [busy, setBusy] = useState<ActionId | null>(null);
   const [feedback, setFeedback] = useState<Feedback>(null);
@@ -75,15 +74,12 @@ export function HouseholdActionPanel() {
   const [maintResult, setMaintResult] = useState<MaintResult | null>(null);
   const [summaryResult, setSummaryResult] = useState<SummaryResult | null>(null);
   const [mintedDtuId, setMintedDtuId] = useState<string | null>(null);
-  const [publishedDtuId, setPublishedDtuId] = useState<string | null>(null);
   const [agentReply, setAgentReply] = useState<string | null>(null);
 
   const ok = (t: string) => setFeedback({ kind: 'ok', text: t });
   const err = (t: string) => setFeedback({ kind: 'err', text: t });
 
   const pipe = usePipe();
-  const dmRecall = useRecallableAction({ label: 'DM', windowMs: 60_000, onUndo: async (id) => { await api.delete(`/api/social/dm/${encodeURIComponent(id)}`); } });
-  const publishRecall = useRecallableAction({ label: 'publish', windowMs: 30_000, onUndo: async (id) => { await api.delete(`/api/dtus/${encodeURIComponent(id)}/publish`); setPublishedDtuId(null); } });
 
   // Parse each meal line as "Recipe: ingredient, ingredient" (ingredients
   // optional). This is what the handler aggregates into the grocery list.
@@ -135,39 +131,6 @@ export function HouseholdActionPanel() {
       if (id) { setMintedDtuId(id); pipe.publish('household.mintedDtuId', id, { label: `Week DTU ${id.slice(0, 8)}…` }); ok(`Week DTU ${id.slice(0, 8)}…`); } else err('No DTU id.');
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
-  async function actDm() {
-    if (!recipient.trim()) { err('Recipient required.'); return; }
-    setBusy('dm'); setFeedback(null);
-    const body = [`🏠 Household — week of ${new Date().toLocaleDateString()}`, '',
-      groceryResult ? `Grocery: ${groceryResult.list?.length ?? 0} items` : '',
-      choreResult ? `Chores rotated: ${choreResult.assignments?.length ?? 0}` : '',
-      maintResult ? `Maintenance overdue: ${maintResult.overdueCount ?? 0}` : '',
-      summaryResult ? `Chores done: ${summaryResult.choresCompleted}/${summaryResult.totalChores}` : '',
-      mintedDtuId ? `\n[DTU ${mintedDtuId}]` : '',
-    ].filter(Boolean).join('\n');
-    try {
-      const messageId = await dmRecall.run(async () => {
-        const r = await api.post('/api/social/dm', { toUserId: recipient.trim(), content: body });
-        if (r.data?.ok === false) throw new Error(r.data?.error ?? 'send failed');
-        return r.data?.message?.id as string;
-      });
-      if (messageId) { ok('Sent. 60s to recall.'); setRecipient(''); }
-    } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
-  }
-  async function actPublish() {
-    setBusy('publish'); setFeedback(null);
-    try {
-      const id = await publishRecall.run(async () => {
-        const r = await api.post('/api/lens/run', { domain: 'dtu', name: 'create', input: withContentLicense({ title: `Household routine — ${chores.split('\n').filter(Boolean).length} chores`, tags: ['household', 'public', 'routine'], source: 'household:routine:publish', meta: { visibility: 'public', consent: { allowCitations: true }, routine: { chores: chores.split('\n').filter(Boolean), meals: meals.split('\n').filter(Boolean) } } }, 'knowledge', ['private', 'public_view', 'social_post']) });
-        const newId = r.data?.result?.dtu?.id ?? r.data?.dtu?.id ?? r.data?.result?.id;
-        if (!newId) throw new Error('No DTU id.');
-        const pub = await api.post(`/api/dtus/${encodeURIComponent(newId)}/publish`);
-        if (pub.data?.ok === false) throw new Error(pub.data?.error ?? 'publish failed');
-        return newId as string;
-      });
-      if (id) { setPublishedDtuId(id); pipe.publish('household.publishedDtuId', id, { label: `Public routine ${id.slice(0, 8)}…` }); ok(`Routine published ${id.slice(0, 8)}… · 30s to recall.`); }
-    } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
-  }
   async function actAgent() {
     setBusy('agent'); setFeedback(null); setAgentReply(null);
     try {
@@ -184,8 +147,6 @@ export function HouseholdActionPanel() {
     { id: 'maintenance' as ActionId, label: 'Maintain', desc: 'maintenanceDue overdue tasks', icon: Wrench, accent: '#f97316', handler: actMaintenance },
     { id: 'summary' as ActionId, label: 'Summary', desc: 'weeklySummary metrics', icon: Calendar, accent: '#06b6d4', handler: actSummary },
     { id: 'mint' as ActionId, label: mintedDtuId ? 'Saved' : 'Mint', desc: mintedDtuId ? `${mintedDtuId.slice(0, 8)}…` : 'Private week DTU', icon: Sparkles, accent: '#3b82f6', handler: actMint },
-    { id: 'dm' as ActionId, label: 'DM', desc: 'Send week brief', icon: Send, accent: '#f472b6', handler: actDm },
-    { id: 'publish' as ActionId, label: publishedDtuId ? 'Published' : 'Publish', desc: publishedDtuId ? `${publishedDtuId.slice(0, 8)}…` : 'Public routine DTU + federation', icon: Globe, accent: '#15803d', handler: actPublish },
     { id: 'agent' as ActionId, label: 'Meeting', desc: 'Agent: weekly meeting topic', icon: Wand2, accent: '#eab308', handler: actAgent },
   ];
 
@@ -202,11 +163,6 @@ export function HouseholdActionPanel() {
         <div><label className="text-[10px] uppercase tracking-wider text-[#4F5A54] font-semibold mb-1 block">Members (one per line)</label><textarea value={members} onChange={(e) => setMembers(e.target.value)} rows={5} className="w-full bg-[#FBF6EA] border border-[#A9C9BA] rounded px-2 py-1 text-[11px] text-teal-200 font-mono focus:outline-none focus:ring-2 focus:ring-teal-400/40 resize-none" /></div>
       </div>
 
-      <div className="flex items-center gap-2 flex-wrap">
-        <input type="text" value={recipient} onChange={(e) => setRecipient(e.target.value)} className="flex-1 bg-[#FBF6EA] border border-[#A9C9BA] rounded px-3 py-1.5 text-[12px] text-white" placeholder="DM recipient (housemate / partner)" />
-        <RecallSlot ctl={dmRecall} />
-        <RecallSlot ctl={publishRecall} />
-      </div>
 
       <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-2">
         {actions.map(a => {

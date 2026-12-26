@@ -241,6 +241,29 @@ describe("productivity recurring tasks", () => {
 });
 
 describe("productivity reminders + notifications", () => {
+  it("a 9:00 reminder fires at 9:00 on the member's own clock, in two zones", () => {
+    const ny = call("reminder-add", ctxA, { remindAt: "2027-01-15T09:00", timeZone: "America/New_York" }).result.reminder;
+    const la = call("reminder-add", ctxA, { remindAt: "2027-01-15T09:00", timeZone: "America/Los_Angeles" }).result.reminder;
+    assert.equal(ny.fireAtUtc, "2027-01-15T14:00"); // EST, UTC−5
+    assert.equal(la.fireAtUtc, "2027-01-15T17:00"); // PST, UTC−8
+    const dueIds = (now) => call("reminders-due", ctxA, { now }).result.due.map((r) => r.id);
+    assert.deepEqual(dueIds("2027-01-15T09:00"), []);      // 4:00 AM in New York: not yet
+    assert.deepEqual(dueIds("2027-01-15T14:00"), [ny.id]);
+    assert.deepEqual(dueIds("2027-01-15T17:00").sort(), [ny.id, la.id].sort());
+  });
+
+  it("summer time is counted: 9:00 in New York in July is 13:00 UTC", () => {
+    const r = call("reminder-add", ctxA, { remindAt: "2027-07-01T09:00", timeZone: "America/New_York" }).result.reminder;
+    assert.equal(r.fireAtUtc, "2027-07-01T13:00");
+  });
+
+  it("refuses an unknown zone and a location reminder nothing would fire", () => {
+    assert.equal(call("reminder-add", ctxA, { remindAt: "2027-01-15T09:00", timeZone: "Mars/Olympus" }).ok, false);
+    const loc = call("reminder-add", ctxA, { kind: "location", remindAt: "2027-01-15T09:00", location: "Office" });
+    assert.equal(loc.ok, false);
+    assert.equal(loc.error, "location_unavailable");
+  });
+
   it("reminder-add validates ISO date-time and links a task", () => {
     const t = call("task-add", ctxA, { content: "Demo" }).result.task;
     assert.equal(call("reminder-add", ctxA, { taskId: t.id, remindAt: "not-a-date" }).ok, false);
@@ -257,6 +280,23 @@ describe("productivity reminders + notifications", () => {
     const due = call("reminders-due", ctxA, { markFired: true });
     assert.equal(due.result.count, 1);
     assert.equal(call("reminders-due", ctxA, {}).result.count, 0);
+  });
+
+  it("a reminder that fired with no tab open stays missed until it is seen", () => {
+    const t = call("task-add", ctxA, { content: "Call the landlord" }).result.task;
+    const r = call("reminder-add", ctxA, { taskId: t.id, remindAt: dayOffset(-1) + "T09:00" }).result.reminder;
+    // the sweep (or any check) marks it fired
+    call("reminders-due", ctxA, { markFired: true });
+    const missed = call("reminders-missed", ctxA, {}).result;
+    assert.equal(missed.count, 1);
+    assert.equal(missed.missed[0].id, r.id);
+    assert.equal(missed.missed[0].task, "Call the landlord");
+    assert.ok(missed.missed[0].firedAt);
+    assert.equal(call("reminders-missed", ctxB, {}).result.count, 0);
+    assert.equal(call("reminders-seen", ctxB, { ids: [r.id] }).result.marked, 0);
+    assert.equal(call("reminders-seen", ctxA, { ids: [r.id] }).result.marked, 1);
+    assert.equal(call("reminders-missed", ctxA, {}).result.count, 0);
+    assert.equal(call("reminders-seen", ctxA, {}).ok, false);
   });
 
   it("reminder-delete removes a reminder", () => {

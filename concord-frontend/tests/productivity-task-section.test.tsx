@@ -1,6 +1,7 @@
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import '@testing-library/jest-dom/vitest';
 
 const lensRun = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/api/client', () => ({ lensRun }));
@@ -30,5 +31,18 @@ describe('ProductivityTaskSection', () => {
       fireEvent.click(screen.getByRole('button', { name: new RegExp(label, 'i') }));
     }
     expect(changed).toHaveBeenCalledTimes(9);
+  });
+
+  it('a brand-new list says it is clear and offers Add a task, not seven zeros', async () => {
+    lensRun.mockReset();
+    lensRun
+      .mockResolvedValueOnce({ data: { result: { activeTasks: 0, dueToday: 0, projects: 0, habits: 0, completedToday: 0, focusMinutesToday: 0 } } })
+      .mockResolvedValueOnce({ data: { result: { completedWeek: 0, streak: 0 } } });
+    const changed = vi.fn();
+    render(<ProductivityTaskSection onTabChange={changed} />);
+    expect(await screen.findByTestId('productivity-clear-list')).toHaveTextContent('Your list is clear.');
+    expect(screen.queryByText('Focus min')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Add a task' }));
+    expect(changed).toHaveBeenCalledWith('quickadd');
   });
 });

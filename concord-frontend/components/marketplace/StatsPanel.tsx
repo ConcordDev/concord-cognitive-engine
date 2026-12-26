@@ -113,7 +113,7 @@ export function SearchVisibilityPanel() {
         <SkeletonTableRows rows={5} columns={3} />
       ) : data.length === 0 ? (
         <div className="px-3 py-10 text-center text-xs text-gray-400">
-          No impression data yet. Call <span className="font-mono text-orange-300">marketplace.search-impression</span> with a listingId + keyword when listings appear in search results.
+          No impression data yet. It fills in as your listings show up in people's searches.
         </div>
       ) : (
         <ul className="divide-y divide-white/5">

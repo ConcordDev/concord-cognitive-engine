@@ -391,11 +391,17 @@ export default function registerChemActions(registerLensAction) {
         const pKb = sol.pKb;
         let pH, pOH;
 
+        // Water's own ions count: a strong acid at C mol/L gives
+        // [H+]² − C·[H+] − Kw = 0. Plain −log10(C) breaks below ~1e-6 M,
+        // where 1e-8 M acid came out "pH 8 basic" (it is about 6.98).
+        const Kw = 1e-14;
         if (type === "strong-acid") {
-          pH = -Math.log10(conc);
+          const Hs = (conc + Math.sqrt(conc * conc + 4 * Kw)) / 2;
+          pH = -Math.log10(Hs);
           pOH = 14 - pH;
         } else if (type === "strong-base") {
-          pOH = -Math.log10(conc);
+          const OHs = (conc + Math.sqrt(conc * conc + 4 * Kw)) / 2;
+          pOH = -Math.log10(OHs);
           pH = 14 - pOH;
         } else if (type === "weak-acid" && pKa != null) {
           const Ka = Math.pow(10, -pKa);
@@ -421,11 +427,12 @@ export default function registerChemActions(registerLensAction) {
         return {
           ok: true, result: {
             pH: r(pH), pOH: r(pOH),
-            hydrogenIonConc: r(H), hydroxideIonConc: r(OH),
+            // 4 significant figures, not 4 decimals: [H+] of 1e-7 is not "0".
+            hydrogenIonConc: Number(H.toPrecision(4)), hydroxideIonConc: Number(OH.toPrecision(4)),
             nature: acidic ? "acidic" : pH > 7 ? "basic" : "neutral",
             type, concentration: conc, pKw: 14,
-            formula: type === "strong-acid" ? "pH = -log10(C)"
-              : type === "strong-base" ? "pOH = -log10(C); pH = 14 - pOH"
+            formula: type === "strong-acid" ? "[H+]² − C·[H+] − Kw = 0; pH = -log10([H+])"
+              : type === "strong-base" ? "[OH-]² − C·[OH-] − Kw = 0; pOH = -log10([OH-]); pH = 14 - pOH"
               : type === "weak-acid" ? "[H+] from x² + Ka·x - Ka·C = 0; pH = -log10([H+])"
               : "[OH-] from x² + Kb·x - Kb·C = 0; pOH = -log10([OH-]); pH = 14 - pOH",
           },
@@ -1120,11 +1127,14 @@ export default function registerChemActions(registerLensAction) {
     }
     const kind = String(params.kind || "acid"); // 'acid' | 'base' | 'h_plus' | 'oh_minus'
     let pH, pOH, hPlus, ohMinus;
+    // 'acid'/'base' are strong acid/base concentrations, so water's own ions
+    // count ([H+]² − C·[H+] − Kw = 0); 'h_plus'/'oh_minus' are the ion itself.
+    const fromStrong = (c) => (c + Math.sqrt(c * c + 4e-14)) / 2;
     if (kind === "acid" || kind === "h_plus") {
-      hPlus = concentration;
+      hPlus = kind === "acid" ? fromStrong(concentration) : concentration;
       ohMinus = 1e-14 / hPlus;
     } else if (kind === "base" || kind === "oh_minus") {
-      ohMinus = concentration;
+      ohMinus = kind === "base" ? fromStrong(concentration) : concentration;
       hPlus = 1e-14 / ohMinus;
     } else {
       return { ok: false, error: "kind must be acid | base | h_plus | oh_minus" };

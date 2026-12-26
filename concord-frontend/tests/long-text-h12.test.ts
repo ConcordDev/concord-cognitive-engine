@@ -13,8 +13,10 @@ describe('H12 long text', () => {
   it('cognitive-replay moment line wraps anywhere', () => {
     expect(src('app/lenses/cognitive-replay/page.tsx')).toMatch(/data-testid="cr-line"[^>]*break-words \[overflow-wrap:anywhere\]/);
   });
-  it('bounty description wraps anywhere', () => {
-    expect(src('components/bounties/BountyCard.tsx')).toMatch(/whitespace-pre-wrap[^>]*min-w-0 break-words \[overflow-wrap:anywhere\]">\{bounty\.description\}/);
+  it('a commission brief keeps its line breaks and wraps anywhere', () => {
+    // The commission board replaced the older bounty cards.
+    expect(src('components/bounties/board/Notice.tsx')).toContain('<div className={css.words}>{c.brief}</div>');
+    expect(src('components/bounties/board/board.module.css')).toMatch(/\.words \{[^}]*white-space: pre-wrap;[^}]*overflow-wrap: anywhere;/);
   });
   it.each([
     // Items mirror fsClean(params.name, 200) = BOUNDS.TITLE; outfits/capsules stay at 120.

@@ -32,6 +32,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { api, apiHelpers, lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import { withContentLicense } from '@/components/dtu/ContentClassLicenseFields';
+import { useFeedsPlace } from './feeds-place';
 
 interface AqiObservation {
   dateObserved: string; hourObserved: number | null;
@@ -73,7 +74,7 @@ function aqiAccent(aqi: number | null) {
 }
 
 export function AirQualityActionStack() {
-  const [zip, setZip] = useState('94110');
+  const [zip, setZip] = useFeedsPlace('zip');
   const [observations, setObservations] = useState<AqiObservation[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState<ActionId | null>(null);

@@ -20,7 +20,8 @@ import {
   AlertTriangle, CheckCircle2,
   Layers, FileJson, FileSpreadsheet, Save, FolderOpen, X,
   Shuffle, Sigma, Boxes, DollarSign, Users,
-  Hash, ToggleLeft, ToggleRight, Info, Workflow
+  Hash, ToggleLeft, ToggleRight, Info, Workflow,
+  Loader2,
 } from 'lucide-react';
 import { ErrorState } from '@/components/common/EmptyState';
 import { useUIStore } from '@/store/ui';
@@ -372,6 +373,24 @@ function boxMullerNormal(): number {
   return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
 }
 
+/**
+ * A variable's range must make sense before it is saved or run: min below
+ * max and the default inside. Min 20 / max 10 was saved and every draw came
+ * out as exactly 20. Returns the first problem in plain words, or null.
+ */
+export function variableRangeProblem(variables: SimVariable[]): string | null {
+  for (const v of variables) {
+    const label = v.name?.trim() || 'A variable';
+    const { min, max, defaultValue } = v;
+    if (![min, max].every((x) => typeof x === 'number' && Number.isFinite(x))) return `${label} needs a number for min and max.`;
+    if (min >= max) return `${label}: min (${min}) must be less than max (${max}).`;
+    if (typeof defaultValue === 'number' && Number.isFinite(defaultValue) && (defaultValue < min || defaultValue > max)) {
+      return `${label}: the default (${defaultValue}) must be between min and max.`;
+    }
+  }
+  return null;
+}
+
 /** Sample a single value from a SimVariable according to its distribution */
 function sampleVariable(v: SimVariable): number {
   const { min, max, defaultValue, distribution, type } = v;
@@ -526,14 +545,16 @@ function runMonteCarloChunked(
         }).sort((a, b) => b.impact - a.impact);
 
         // ── Risk assessment ──────────────────────────────────
+        // The share of draws actually past each tail, from this run's data;
+        // a fixed 5% claimed draws that weren't there (a constant run has none).
         const riskAssessment: RiskEntry[] = [];
-        const belowP5Pct = 5;
+        const belowP5Pct = Math.round((sorted.filter((x) => x < p5).length / n) * 1000) / 10;
         riskAssessment.push({
           outcome: `Below ${formatNumber(p5)}`,
           probability: belowP5Pct,
           severity: 'high',
         });
-        const aboveP95Pct = 5;
+        const aboveP95Pct = Math.round((sorted.filter((x) => x > p95).length / n) * 1000) / 10;
         riskAssessment.push({
           outcome: `Above ${formatNumber(p95)}`,
           probability: aboveP95Pct,
@@ -718,13 +739,20 @@ export function SimConsole() {
 
   // ── Handlers ───────────────────────────────────────────────────────────────
 
+  const [savingScenario, setSavingScenario] = useState(false);
   const handleSaveScenario = useCallback(async () => {
-    if (!editingScenario) return;
+    if (!editingScenario || savingScenario) return;
+    const rangeProblem = variableRangeProblem(editingScenario.variables || []);
+    if (rangeProblem) {
+      useUIStore.getState().addToast({ type: 'error', message: rangeProblem });
+      return;
+    }
     const payload = {
       title: editingScenario.name,
       data: { ...editingScenario, updatedAt: new Date().toISOString() },
       meta: { tags: [editingScenario.modelType], status: 'draft' },
     };
+    setSavingScenario(true);
     try {
       if (editingScenario.id && scenarios.find(s => s.id === editingScenario.id)) {
         await updateScenarioArtifact(editingScenario.id, payload);
@@ -742,8 +770,10 @@ export function SimConsole() {
         type: 'error',
         message: err instanceof Error ? err.message : 'Save scenario failed',
       });
+    } finally {
+      setSavingScenario(false);
     }
-  }, [editingScenario, scenarios, createScenarioArtifact, updateScenarioArtifact]);
+  }, [editingScenario, savingScenario, scenarios, createScenarioArtifact, updateScenarioArtifact]);
 
   const handleDeleteScenario = useCallback(async (id: string) => {
     await removeScenarioArtifact(id);
@@ -787,6 +817,11 @@ export function SimConsole() {
       useUIStore.getState().addToast({ type: 'error', message: 'Add at least one variable before running a simulation.' });
       return;
     }
+    const rangeProblem = variableRangeProblem(scenario.variables);
+    if (rangeProblem) {
+      useUIStore.getState().addToast({ type: 'error', message: rangeProblem });
+      return;
+    }
     const iterations = scenario.iterations || 1000;
     const runId = generateId();
     const newRun: SimRun = {
@@ -805,6 +840,7 @@ export function SimConsole() {
       meta: { tags: ['run', scenario.modelType], status: 'running' },
     });
     const artifactId = extractRunArtifactId(created, runId);
+    setSelectedRunId(artifactId);
     setActiveTab('runs');
 
     try {
@@ -834,6 +870,9 @@ export function SimConsole() {
         meta: { tags: ['run', scenario.modelType], status: 'completed' },
       });
 
+      // The run just finished is the one the person wants to read: open it in Results.
+      setSelectedRunId(artifactId);
+      setActiveTab('results');
       useUIStore.getState().addToast({
         type: 'success',
         message: `Simulation "${scenario.name}" completed — ${iterations.toLocaleString()} iterations in ${formatDuration(duration)}.`,
@@ -1614,10 +1653,11 @@ export function SimConsole() {
                 </button>
                 <button
                   onClick={handleSaveScenario}
-                  disabled={!editingScenario.name}
+                  disabled={!editingScenario.name || savingScenario}
+                  aria-busy={savingScenario}
                   className={ds.btnPrimary}
                 >
-                  <Save className="w-4 h-4" /> Save Scenario
+                  {savingScenario ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} {savingScenario ? 'Saving…' : 'Save Scenario'}
                 </button>
               </div>
             </div>

@@ -113,8 +113,29 @@ function lengthLabel(raw, index, matchLen, meters = null) {
   if (post(/^\s*flange\s+width\b/)) return "flangeWidth";
   if (post(/^\s*flange\s+thickness\b/)) return "flangeThickness";
   if (post(/^\s*web\s+thickness\b/)) return "webThickness";
-  if (pre(new RegExp(`\\b(?:diameter|dia)${sep}`))) return "diameter";
-  if (pre(new RegExp(`\\b(?:radius|rad)${sep}`))) return "radius";
+  // I-section words that follow the size: "9 mm web", "150 mm wide
+  // flanges", and "flanges 15 mm thick" (the thickness of the flanges
+  // just named, not a plate thickness).
+  if (post(/^\s*web\b/)) return "webThickness";
+  if (post(/^\s*(?:wide\s+)?flanges?\b/)) return "flangeWidth";
+  if (/\bflanges?\s*$/.test(before) && post(/^\s*(?:thick|thickness)\b/)) return "flangeThickness";
+  // Hollow-tube labels before generic diameter/radius/thickness: "wall
+  // thickness" would otherwise be read as plate thickness, and "inner
+  // radius" as radius. Labels sit before or after the number ("OD 90 mm",
+  // "90 mm OD").
+  const prevTubeLabel = /\d\s*(?:mm|cm|m|ft)\s+(?:outer\s+diameter|inner\s+diameter|inner\s+radius|wall(?:\s+thickness)?|walls|o\.d\.?|i\.d\.?|od|id|diameter|dia)\s*[:=]?\s*$/.test(before);
+  if (!prevTubeLabel) {
+    if (pre(new RegExp(`\\b(?:outer\\s+diameter|o\\.d\\.?|od)${sep}`))) return "outerDiameter";
+    if (pre(new RegExp(`\\b(?:inner\\s+diameter|i\\.d\\.?|id)${sep}`))) return "innerDiameter";
+    if (pre(new RegExp(`\\binner\\s+radius${sep}`))) return "innerRadius";
+    if (pre(new RegExp(`\\b(?:wall(?:\\s+thickness)?|walls)${sep}`))) return "wall";
+  }
+  if (post(/^\s*(?:outer\s+diameter|o\.d\.?|od)\b/)) return "outerDiameter";
+  if (post(/^\s*(?:inner\s+diameter|i\.d\.?|id)\b/)) return "innerDiameter";
+  if (post(/^\s*inner\s+radius\b/)) return "innerRadius";
+  if (post(/^\s*(?:wall(?:\s+thickness)?|walls)\b/)) return "wall";
+  if (pre(new RegExp(`\\b(?:diameter|dia)${sep}`)) || post(/^\s*(?:diameter|dia)\b/)) return "diameter";
+  if (pre(new RegExp(`\\b(?:radius|rad)${sep}`)) || post(/^\s*(?:radius|rad)\b/)) return "radius";
   if (pre(new RegExp(`\\bleg(?:\\s+height)?${sep}`))) return "legHeight";
   // "60 mm wide 120 mm long": "wide" is the previous dimension's post-label,
   // not this number's pre-label. When a dimension+unit directly precedes
@@ -198,7 +219,10 @@ function deriveSection(part, meshKind, dims, span) {
   }
   if (meshKind === "tube") {
     const radius = take("radius", 0.08, "outer radius 80 mm");
-    const innerRadius = take("innerRadius", Math.min(0.06, radius * 0.75), "inner radius 60 mm");
+    let innerRadius;
+    if (dims.innerRadius != null) innerRadius = dims.innerRadius;
+    else if (dims.wall != null) innerRadius = round6(radius - dims.wall);
+    else innerRadius = take("innerRadius", Math.min(0.06, radius * 0.75), "inner radius 60 mm");
     const sec = sectionProperties("tube", { radius, innerRadius });
     return {
       assumed: notes.length > 0,
@@ -223,7 +247,7 @@ function deriveSection(part, meshKind, dims, span) {
 }
 
 
-const DIM_LABEL = { span: "span/length", width: "width", thickness: "thickness", height: "depth/height", legHeight: "leg height", flangeWidth: "flange width", flangeThickness: "flange thickness", webThickness: "web thickness", radius: "radius", diameter: "diameter" };
+const DIM_LABEL = { span: "span/length", width: "width", thickness: "thickness", height: "depth/height", legHeight: "leg height", flangeWidth: "flange width", flangeThickness: "flange thickness", webThickness: "web thickness", radius: "radius", diameter: "diameter", outerDiameter: "outer diameter", innerDiameter: "inner diameter", innerRadius: "inner radius", wall: "wall" };
 const fmtMm = (m) => `${Math.round(m * 1000 * 1000) / 1000} mm`;
 function contradiction(conflicts) {
   return {
@@ -284,7 +308,11 @@ function extractDimGroups(raw, part) {
     const meters = vals.map((v, i) => toMeters(v, units[i] || trailing).meters);
     if (meters.some((v) => !(v > 0 && v < 500))) continue;
     let labels;
-    if (meters.length === 3) labels = ["span", "width", "thickness"];
+    // "100 × 12 mm flanges": an I-section's flange width × thickness, not
+    // a span × width.
+    const groupTail = raw.slice(m.index + m[0].length, m.index + m[0].length + 16).toLowerCase();
+    if (meters.length === 2 && /^\s*flanges?\b/.test(groupTail)) labels = ["flangeWidth", "flangeThickness"];
+    else if (meters.length === 3) labels = ["span", "width", "thickness"];
     else if (part === "bracket" && Math.min(...meters) <= 0.025 && Math.min(...meters) * 3 <= Math.max(...meters)) {
       labels = meters[0] >= meters[1] ? ["width", "thickness"] : ["thickness", "width"];
     } else labels = ["span", "width"];
@@ -311,12 +339,20 @@ export function parseDesignIntent(text) {
     }
   }
   if (!part || !meshKind) {
-    return {
-      ok: false,
-      error: `unsupported part — recognised parts: ${SUPPORTED_PARTS.join(", ")}`,
-      code: "unsupported_part",
-      supportedParts: [...SUPPORTED_PARTS],
-    };
+    // "90 mm OD, 3 mm wall, 250 mm length" names a hollow tube by its
+    // sizes even when the word "tube" is missing.
+    if (/\b(?:od|id|o\.d\.?|i\.d\.?|outer\s+diameter|inner\s+diameter)\b/i.test(raw)
+        || (/\bwalls?(?:\s+thickness)?\b/i.test(raw) && /\b(?:tube|pipe|hollow)\b/i.test(raw))) {
+      part = "tube";
+      meshKind = "tube";
+    } else {
+      return {
+        ok: false,
+        error: `unsupported part — recognised parts: ${SUPPORTED_PARTS.join(", ")}`,
+        code: "unsupported_part",
+        supportedParts: [...SUPPORTED_PARTS],
+      };
+    }
   }
 
   // Stated dimensions are tracked per field: the same field stated twice
@@ -339,8 +375,27 @@ export function parseDesignIntent(text) {
     }
     statedDims[label] = v;
     if (label === "span") { if (!spans.includes(v)) spans.push(v); }
-    else if (label === "diameter") dims.radius = round6(v / 2);
-    else dims[label] = v;
+    else if (label === "diameter" || label === "outerDiameter") {
+      const radius = round6(v / 2);
+      if (dims.radius != null && Math.abs(dims.radius - radius) > Math.max(1e-9, dims.radius * 0.001)) {
+        conflicts.push(`outer radius stated as both ${fmtMm(dims.radius)} and ${fmtMm(radius)} ("${text.trim()}")`);
+        return;
+      }
+      dims.radius = radius;
+    } else if (label === "innerDiameter") {
+      const innerRadius = round6(v / 2);
+      if (dims.innerRadius != null && Math.abs(dims.innerRadius - innerRadius) > Math.max(1e-9, dims.innerRadius * 0.001)) {
+        conflicts.push(`inner radius stated as both ${fmtMm(dims.innerRadius)} and ${fmtMm(innerRadius)} ("${text.trim()}")`);
+        return;
+      }
+      dims.innerRadius = innerRadius;
+    } else if (label === "innerRadius") {
+      if (dims.innerRadius != null && Math.abs(dims.innerRadius - v) > Math.max(1e-9, dims.innerRadius * 0.001)) {
+        conflicts.push(`inner radius stated as both ${fmtMm(dims.innerRadius)} and ${fmtMm(v)} ("${text.trim()}")`);
+        return;
+      }
+      dims.innerRadius = v;
+    } else dims[label] = v;
   };
   for (const g of groupInfo.found) recordDim(g.label, g.meters, g.text);
   for (const sm of scanText.matchAll(LENGTH_RE)) {
@@ -355,6 +410,35 @@ export function parseDesignIntent(text) {
     recordDim(label || "span", v, sm[0]);
   }
   if (conflicts.length) return contradiction(conflicts);
+  if (meshKind === "tube") {
+    if (dims.wall != null && dims.radius != null && !(dims.wall < dims.radius)) {
+      return {
+        ok: false, code: "impossible_geometry",
+        error: `wall ${fmtMm(dims.wall)} is not thinner than the outer radius ${fmtMm(dims.radius)}; a hollow tube needs innerRadius = radius − wall > 0.`,
+      };
+    }
+    if (dims.wall != null && dims.radius != null && dims.innerRadius != null) {
+      const fromWall = round6(dims.radius - dims.wall);
+      if (Math.abs(fromWall - dims.innerRadius) > Math.max(1e-9, dims.innerRadius * 0.001)) {
+        return contradiction([`inner radius ${fmtMm(dims.innerRadius)} disagrees with outer radius ${fmtMm(dims.radius)} minus wall ${fmtMm(dims.wall)}`]);
+      }
+    }
+    if (dims.innerRadius != null && dims.radius != null && !(dims.innerRadius < dims.radius)) {
+      return {
+        ok: false, code: "impossible_geometry",
+        error: `inner radius ${fmtMm(dims.innerRadius)} is not smaller than the outer radius ${fmtMm(dims.radius)}.`,
+      };
+    }
+    if (dims.wall != null && dims.radius == null) {
+      const assumedRadius = 0.08;
+      if (!(dims.wall < assumedRadius)) {
+        return {
+          ok: false, code: "impossible_geometry",
+          error: `wall ${fmtMm(dims.wall)} is not thinner than the assumed outer radius ${fmtMm(assumedRadius)}; state the OD or outer diameter.`,
+        };
+      }
+    }
+  }
   // A bare number ("span 3") carries no unit: 3 mm and 3 m differ by 1000x,
   // so it is refused as ambiguous rather than silently read as metres.
   if (!spans.length) {
@@ -1064,4 +1148,69 @@ export function feaUtilToColor(utilization) {
   const band = utilizationBand(utilization);
   const c = BAND_COLORS[band];
   return { band, hex: c.hex, rgba: { ...c.rgba } };
+}
+
+// ── Distributed load, numbers only ───────────────────────────────────────────
+// The FEA path above takes point loads. A uniformly distributed load on a
+// simply supported or cantilever beam has a closed form, so a plain beam check
+// ("4 m span, 200 mm deep, 100 x 12 mm flanges, 9 mm web, 10 kN/m UDL")
+// returns checked numbers instead of a refusal or a trip to the 3D tool.
+// Gere & Goodno, Mechanics of Materials, beam-deflection tables:
+//   simply supported: M = w L^2 / 8,  delta = 5 w L^4 / (384 E I)
+//   cantilever:       M = w L^2 / 2,  delta = w L^4 / (8 E I)
+//   sigma = M c / I,  c = depth / 2.
+const UDL_PHRASE_RE = /(\d+(?:\.\d+)?)\s*(kN|MN|N|kips?|lbf|lbs?|pounds?)\s*(?:\/|per)\s*(m|meters?|metres?|ft|feet|foot)\b/i;
+const PER_FOOT = 3.28084;
+
+export function solveDistributedBeam(text) {
+  const raw = String(text || "");
+  const m = raw.match(UDL_PHRASE_RE);
+  if (!m) return null;
+  // A point load as well is a different question; leave it to the parser's
+  // ambiguous-load answer.
+  if (/\b(?:point\s+load|concentrated|tip\s+load|at\s+(?:the\s+)?(?:mid-?span|mid-?point|cent(?:er|re)|tip|free\s+end))\b/i.test(raw)) return null;
+  const force = forceToNewtons(Number(m[1]), m[2]);
+  const perFoot = /^(?:ft|feet|foot)$/i.test(m[3]);
+  const w = Math.abs(force?.newtons ?? force) * (perFoot ? PER_FOOT : 1);
+  if (!(w > 0)) return null;
+  const rest = raw.replace(m[0], " ").replace(/\b(?:uniform(?:ly)?(?:\s+distributed)?(?:\s+load)?|distributed\s+load|udl)\b/gi, " ");
+  const parsed = parseDesignIntent(rest);
+  if (!parsed.ok) return { ok: false, code: parsed.code, error: parsed.error };
+  const it = parsed.intent;
+  const s = it.section || {};
+  const L = it.spans?.[0];
+  const I = s.momentI;
+  const depth = s.depthIn ?? s.height;
+  if (!(L > 0) || !(I > 0) || !(depth > 0)) {
+    return { ok: false, code: "section_needed", error: "a distributed-load check needs the span and the full section (depth, and flange and web sizes for an I-beam)" };
+  }
+  if (it.support !== "simply-supported" && it.support !== "cantilever") {
+    return { ok: false, code: "support_unsupported", error: `the closed form here covers simply supported and cantilever beams; ${it.support} is not covered` };
+  }
+  const mat = materialProps(it.material);
+  const cant = it.support === "cantilever";
+  const Mmax = cant ? (w * L * L) / 2 : (w * L * L) / 8;
+  const delta = cant ? (w * L ** 4) / (8 * mat.E * I) : (5 * w * L ** 4) / (384 * mat.E * I);
+  const sigma = (Mmax * (depth / 2)) / I;
+  const sf = parseSafetyFactor(raw);
+  const allowable = sf.value ? mat.allowable / sf.value : mat.allowable;
+  const utilization = sigma / allowable;
+  const r = (v, n = 4) => +v.toPrecision(n);
+  const assumptions = (it.assumptions || []).filter((a) => !/^Load assumed/i.test(a));
+  return {
+    ok: true, kind: "beam-udl", part: it.part, support: it.support, material: it.material,
+    spanM: L, wNPerM: r(w), section: { kind: s.kind, depthMm: r(depth * 1000), momentIMm4: r(I * 1e12) },
+    maxMomentKNm: r(Mmax / 1000), sigmaMPa: r(sigma / 1e6), allowableMPa: r(allowable / 1e6),
+    safetyFactor: sf.value ?? null, utilization: r(utilization, 3), pass: utilization <= 1,
+    deflectionMm: r(delta * 1000), deflectionRatio: `L/${Math.round(L / delta)}`,
+    steps: [
+      `M = ${cant ? "w L² / 2" : "w L² / 8"} = ${r(w)} N/m × (${r(L)} m)² / ${cant ? 2 : 8} = ${r(Mmax)} N·m`,
+      `σ = M c / I = ${r(Mmax)} N·m × ${r(depth / 2)} m / ${r(I)} m⁴ = ${r(sigma / 1e6)} MPa`,
+      `δ = ${cant ? "w L⁴ / (8 E I)" : "5 w L⁴ / (384 E I)"} = ${r(delta * 1000)} mm`,
+    ],
+    computed: ["bending moment", "bending stress", "deflection"],
+    assumed: assumptions,
+    notChecked: ["shear", "lateral-torsional buckling", "web crippling and bearing at the supports", "self-weight (not added)"],
+    source: "Gere & Goodno, Mechanics of Materials, beam-deflection tables",
+  };
 }

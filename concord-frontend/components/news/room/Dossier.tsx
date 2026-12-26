@@ -12,7 +12,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, ExternalLink, Bookmark, BookmarkCheck, Volume2, Square, Download, ThumbsUp, ThumbsDown, Library, Scale, Building2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { basisLine, news, since, type LibArticle, type Region, type Situation, type Story } from './roomApi';
+import { basisLine, localStamp, news, since, type LibArticle, type Region, type Situation, type Story } from './roomApi';
 import { placeName } from './WorldMap';
 import { biasUnavailableText } from './bias-unavailable';
 
@@ -217,7 +217,7 @@ function StoryCard({ story, all, back, lib, setLib, notify, onPlace }: { story: 
     <article className="sr-rise flex h-full min-h-0 flex-col" data-testid="sr-story-card">
       <div className="border-b sr-rule px-4 py-3">
         <button type="button" className="sr-btn sr-btn-ghost mb-2 h-6 px-1.5 text-[11px]" onClick={back}><ArrowLeft className="h-3 w-3" />Back<span className="sr-kbd">esc</span></button>
-        <p className="sr-mono text-[11px] sr-muted">{new Date(story.at).toUTCString().slice(5, 22)} UTC · {story.source}</p>
+        <p className="sr-mono text-[11px] sr-muted"><span title={`${new Date(story.at).toUTCString().slice(5, 22)} UTC`}>{localStamp(story.at)}</span> · {story.source}</p>
         <h2 className="sr-display mt-1 text-[24px] font-semibold leading-[1.1]">{story.title}</h2>
         {shortText && <p className="mt-2 text-[13.5px] leading-relaxed sr-text-2">{shortText}</p>}
       </div>

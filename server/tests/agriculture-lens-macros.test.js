@@ -285,6 +285,28 @@ describe("agriculture — plan-crop (rotation ranking)", () => {
     assert.equal(r.result.recommended, "alfalfa");
   });
 
+  it("refuses an impossible soil pH instead of rating the soil good", () => {
+    const r = call("plan-crop", ctxA, {}, { name: "Bad", soilType: "loam", phLevel: 15, history: [{ crop: "corn" }] });
+    assert.equal(r.ok, false);
+    assert.equal(r.error, "ph_out_of_range");
+  });
+
+  it("acid soil (pH 5.0) is rated poor for soybeans and says to lime", () => {
+    const r = call("plan-crop", ctxA, {}, { name: "Acid", soilType: "loam", phLevel: 5.0, history: [{ crop: "corn" }] });
+    assert.equal(r.ok, true);
+    const soy = r.result.candidates.find((c) => c.crop === "soybeans");
+    assert.equal(soy.phFit, "poor");          // 6.0–7.0 target, 1.0 below
+    assert.equal(soy.soilFit, "poor");
+    assert.match(r.result.rationale, /lime/);
+  });
+
+  it("a pH inside the crop's range keeps the soil good", () => {
+    const r = call("plan-crop", ctxA, {}, { name: "Fine", soilType: "loam", phLevel: 6.5, history: [{ crop: "corn" }] });
+    assert.equal(r.result.recommended, "soybeans");
+    assert.equal(r.result.candidates[0].soilFit, "good");
+    assert.match(r.result.rationale, /pH 6.5 suits soybeans/);
+  });
+
   it("degrade-graceful: empty field still returns a recommendation", () => {
     const r = call("plan-crop", ctxA, {}, {});
     assert.equal(r.ok, true);

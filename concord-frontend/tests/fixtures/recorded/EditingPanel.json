@@ -1,0 +1,66 @@
+{
+ "POST /api/lens/run photography.develop-set": [
+  {
+   "status": 404,
+   "data": {
+    "ok": false,
+    "error": "photo not found"
+   }
+  }
+ ],
+ "POST /api/lens/run photography.preset-apply": [
+  {
+   "status": 404,
+   "data": {
+    "ok": false,
+    "error": "photo not found"
+   }
+  }
+ ],
+ "POST /api/lens/run photography.mask-create": [
+  {
+   "status": 404,
+   "data": {
+    "ok": false,
+    "error": "photo not found"
+   }
+  }
+ ],
+ "POST /api/lens/run photography.develop-reset": [
+  {
+   "status": 404,
+   "data": {
+    "ok": false,
+    "error": "photo not found"
+   }
+  }
+ ],
+ "POST /api/lens/run photography.preset-create": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "preset": {
+      "id": "pst_my3wxwo1_rrelc2",
+      "name": "Sample",
+      "category": "user",
+      "adjustments": {
+       "exposure": 1
+      },
+      "createdAt": "2026-12-26T04:22:17.761Z"
+     }
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run photography.preset-delete": [
+  {
+   "status": 404,
+   "data": {
+    "ok": false,
+    "error": "preset not found"
+   }
+  }
+ ]
+}

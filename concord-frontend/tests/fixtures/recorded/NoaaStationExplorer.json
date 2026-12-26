@@ -1,0 +1,430 @@
+{
+ "POST /api/lens/run ocean.noaa-stations": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "stations": [
+      {
+       "id": "9450460",
+       "name": "Ketchikan",
+       "state": "AK",
+       "latitude": 55.331944,
+       "longitude": -131.62611,
+       "timezone": "AKST",
+       "timezoneOffset": -9,
+       "type": "waterlevels"
+      },
+      {
+       "id": "9451054",
+       "name": "Port Alexander",
+       "state": "AK",
+       "latitude": 56.2467,
+       "longitude": -134.647,
+       "timezone": "AKST",
+       "timezoneOffset": -9,
+       "type": "waterlevels"
+      },
+      {
+       "id": "9451600",
+       "name": "Sitka",
+       "state": "AK",
+       "latitude": 57.051056,
+       "longitude": -135.34412,
+       "timezone": "AKST",
+       "timezoneOffset": -9,
+       "type": "waterlevels"
+      },
+      {
+       "id": "9452210",
+       "name": "Juneau",
+       "state": "AK",
+       "latitude": 58.2988,
+       "longitude": -134.4106,
+       "timezone": "AKST",
+       "timezoneOffset": -9,
+       "type": "waterlevels"
+      },
+      {
+       "id": "9452400",
+       "name": "Skagway, Taiya Inlet",
+       "state": "AK",
+       "latitude": 59.4508,
+       "longitude": -135.328,
+       "timezone": "AKST",
+       "timezoneOffset": -9,
+       "type": "waterlevels"
+      }
+     ],
+     "count": 27,
+     "type": "waterlevels",
+     "source": "noaa-mdapi"
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run ocean.noaa-water-level": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "stationId": "9450460",
+     "beginDate": "20261225",
+     "endDate": "20261226",
+     "units": "metric",
+     "datum": "MLLW",
+     "latest": {
+      "time": "2026-12-26 04:12",
+      "waterLevel": -0.856,
+      "sigma": 0.01,
+      "flags": "0,0,0,0"
+     },
+     "readings": [
+      {
+       "time": "2026-12-25 00:00",
+       "waterLevel": 3.625,
+       "sigma": 0.048,
+       "flags": "0,0,0,0"
+      },
+      {
+       "time": "2026-12-25 00:06",
+       "waterLevel": 3.469,
+       "sigma": 0.048,
+       "flags": "0,0,0,0"
+      },
+      {
+       "time": "2026-12-25 00:12",
+       "waterLevel": 3.309,
+       "sigma": 0.051,
+       "flags": "0,0,0,0"
+      },
+      {
+       "time": "2026-12-25 00:18",
+       "waterLevel": 3.145,
+       "sigma": 0.052,
+       "flags": "0,0,0,0"
+      },
+      {
+       "time": "2026-12-25 00:24",
+       "waterLevel": 2.984,
+       "sigma": 0.049,
+       "flags": "0,0,0,0"
+      }
+     ],
+     "count": 283,
+     "source": "noaa-tides-and-currents"
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "stationId": "9451054",
+     "beginDate": "20261225",
+     "endDate": "20261226",
+     "units": "metric",
+     "datum": "MLLW",
+     "latest": {
+      "time": "2026-12-26 04:06",
+      "waterLevel": -0.558,
+      "sigma": 0.021,
+      "flags": "1,0,0,0"
+     },
+     "readings": [
+      {
+       "time": "2026-12-25 00:00",
+       "waterLevel": 2.654,
+       "sigma": 0.037,
+       "flags": "1,0,0,0"
+      },
+      {
+       "time": "2026-12-25 00:06",
+       "waterLevel": 2.53,
+       "sigma": 0.028,
+       "flags": "0,0,0,0"
+      },
+      {
+       "time": "2026-12-25 00:12",
+       "waterLevel": 2.456,
+       "sigma": 0.049,
+       "flags": "0,0,0,0"
+      },
+      {
+       "time": "2026-12-25 00:18",
+       "waterLevel": 2.35,
+       "sigma": 0.027,
+       "flags": "0,0,0,0"
+      },
+      {
+       "time": "2026-12-25 00:24",
+       "waterLevel": 2.22,
+       "sigma": 0.014,
+       "flags": "0,0,0,0"
+      }
+     ],
+     "count": 282,
+     "source": "noaa-tides-and-currents"
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "stationId": "9451600",
+     "beginDate": "20261225",
+     "endDate": "20261226",
+     "units": "metric",
+     "datum": "MLLW",
+     "latest": {
+      "time": "2026-12-26 04:12",
+      "waterLevel": -0.607,
+      "sigma": 0.019,
+      "flags": "0,0,0,0"
+     },
+     "readings": [
+      {
+       "time": "2026-12-25 00:00",
+       "waterLevel": 2.355,
+       "sigma": 0.027,
+       "flags": "0,0,0,0"
+      },
+      {
+       "time": "2026-12-25 00:06",
+       "waterLevel": 2.248,
+       "sigma": 0.037,
+       "flags": "0,0,0,0"
+      },
+      {
+       "time": "2026-12-25 00:12",
+       "waterLevel": 2.141,
+       "sigma": 0.027,
+       "flags": "0,0,0,0"
+      },
+      {
+       "time": "2026-12-25 00:18",
+       "waterLevel": 2.05,
+       "sigma": 0.041,
+       "flags": "0,0,0,0"
+      },
+      {
+       "time": "2026-12-25 00:24",
+       "waterLevel": 1.935,
+       "sigma": 0.035,
+       "flags": "0,0,0,0"
+      }
+     ],
+     "count": 283,
+     "source": "noaa-tides-and-currents"
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "stationId": "9452210",
+     "beginDate": "20261225",
+     "endDate": "20261226",
+     "units": "metric",
+     "datum": "MLLW",
+     "latest": {
+      "time": "2026-12-26 04:12",
+      "waterLevel": -0.919,
+      "sigma": 0.012,
+      "flags": "0,0,0,0"
+     },
+     "readings": [
+      {
+       "time": "2026-12-25 00:00",
+       "waterLevel": 4.394,
+       "sigma": 0.022,
+       "flags": "0,0,0,0"
+      },
+      {
+       "time": "2026-12-25 00:06",
+       "waterLevel": 4.242,
+       "sigma": 0.023,
+       "flags": "0,0,0,0"
+      },
+      {
+       "time": "2026-12-25 00:12",
+       "waterLevel": 4.088,
+       "sigma": 0.024,
+       "flags": "0,0,0,0"
+      },
+      {
+       "time": "2026-12-25 00:18",
+       "waterLevel": 3.922,
+       "sigma": 0.024,
+       "flags": "0,0,0,0"
+      },
+      {
+       "time": "2026-12-25 00:24",
+       "waterLevel": 3.755,
+       "sigma": 0.025,
+       "flags": "0,0,0,0"
+      }
+     ],
+     "count": 283,
+     "source": "noaa-tides-and-currents"
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "stationId": "9452400",
+     "beginDate": "20261225",
+     "endDate": "20261226",
+     "units": "metric",
+     "datum": "MLLW",
+     "latest": {
+      "time": "2026-12-26 04:12",
+      "waterLevel": -0.939,
+      "sigma": 0.027,
+      "flags": "0,0,0,0"
+     },
+     "readings": [
+      {
+       "time": "2026-12-25 00:00",
+       "waterLevel": 4.495,
+       "sigma": 0.043,
+       "flags": "0,0,0,0"
+      },
+      {
+       "time": "2026-12-25 00:06",
+       "waterLevel": 4.346,
+       "sigma": 0.046,
+       "flags": "0,0,0,0"
+      },
+      {
+       "time": "2026-12-25 00:12",
+       "waterLevel": 4.191,
+       "sigma": 0.048,
+       "flags": "0,0,0,0"
+      },
+      {
+       "time": "2026-12-25 00:18",
+       "waterLevel": 4.032,
+       "sigma": 0.046,
+       "flags": "0,0,0,0"
+      },
+      {
+       "time": "2026-12-25 00:24",
+       "waterLevel": 3.875,
+       "sigma": 0.051,
+       "flags": "0,0,0,0"
+      }
+     ],
+     "count": 283,
+     "source": "noaa-tides-and-currents"
+    }
+   }
+  }
+ ],
+ "POST /api/dtus": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "dtu": {
+     "id": "dtu_23720a639ba2edb29f10",
+     "title": "Ketchikan observed water level — -0.856m (MLLW)",
+     "tags": [
+      "real-data",
+      "noaa-tides-and-currents",
+      "ocean",
+      "noaa",
+      "water-level"
+     ],
+     "tier": "regular",
+     "lineage": [],
+     "source": "noaa-tides-and-currents",
+     "meta": {
+      "apiProvider": "noaa-tides-and-currents",
+      "fetchedAt": "2026-06-15T16:00:00.000Z",
+      "rawSnapshot": "{\"stationId\":\"9450460\",\"beginDate\":\"20261225\",\"endDate\":\"20261226\",\"units\":\"metric\",\"datum\":\"MLLW\",\"latest\":{\"time\":\"2026-12-26 04:12\",\"waterLevel\":-0.856,\"sigma\":0.01,\"flags\":\"0,0,0,0\"},\"readings\":[{\"time\":\"2026-12-25 00:00\",\"waterLevel\":3.625,\"sigma\":0.048,\"flags\":\"0,0,0,0\"},{\"time\":\"2026-12-25 00:06\",\"waterLevel\":3.469,\"sigma\":0.048,\"flags\":\"0,0,0,0\"},{\"time\":\"2026-12-25 00:12\",\"waterLevel\":3.309,\"sigma\":0.051,\"flags\":\"0,0,0,0\"},{\"time\":\"2026-12-25 00:18\",\"waterLevel\":3.145,\"sigma\":0.052,\"flags\":\"0,0,0,0\"},{\"time\":\"2026-12-25 00:24\",\"waterLevel\":2.984,\"sigma\":0.049,\"flags\":\"0,0,0,0\"}],\"count\":283,\"source\":\"noaa-tides-and-currents\"}",
+      "contentClass": "dataset",
+      "skipAutoTag": true
+     },
+     "origin": {
+      "kind": "native"
+     },
+     "ownerId": "recorder",
+     "visibility": "private",
+     "consent": {
+      "publishToMarketplace": false,
+      "shareToFeed": false,
+      "allowCitations": false,
+      "allowAiTraining": false
+     },
+     "federation_tier": "local",
+     "location_regional": null,
+     "location_national": null,
+     "creatorType": "user",
+     "core": {
+      "definitions": [],
+      "invariants": [],
+      "examples": [],
+      "claims": [],
+      "nextActions": []
+     },
+     "human": {
+      "summary": "Station: Ketchikan (9450460) Datum: MLLW, units metric Window: 20261225–20261226 Latest: -0.856m at 2026-12-26 04:12 Readings: 283",
+      "bullets": [],
+      "examples": []
+     },
+     "machine": {
+      "notes": "Station: Ketchikan (9450460)\nDatum: MLLW, units metric\nWindow: 20261225–20261226\nLatest: -0.856m at 2026-12-26 04:12\nReadings: 283"
+     },
+     "cretiHuman": "# Ketchikan observed water level — -0.856m (MLLW)\n\n## Summary\nStation: Ketchikan (9450460) Datum: MLLW, units metric Window: 20261225–20261226 Latest: -0.856m at 2026-12-26 04:12 Readings: 283",
+     "scope": "local",
+     "createdAt": "2026-12-26T04:22:14.462Z",
+     "updatedAt": "2026-12-26T04:22:14.463Z",
+     "authority": {
+      "model": "council",
+      "score": 1,
+      "votes": {},
+      "contentClass": "dataset"
+     },
+     "domain": null,
+     "contentClass": "dataset",
+     "license": {
+      "scopes": [
+       "private"
+      ],
+      "holderScopes": {},
+      "listingScopes": [],
+      "version": 1,
+      "updatedAt": "2026-12-26T04:22:14.462Z"
+     },
+     "content": "Station: Ketchikan (9450460)\nDatum: MLLW, units metric\nWindow: 20261225–20261226\nLatest: -0.856m at 2026-12-26 04:12\nReadings: 283",
+     "hash": "08f6868dc0198d77",
+     "_skipAutoTag": true,
+     "skipAutoTag": true,
+     "stats": {
+      "uses": 0,
+      "lastUsedAt": null,
+      "contexts": []
+     },
+     "abstraction": {
+      "score": 0,
+      "uses": 0,
+      "contexts": 0,
+      "hasTests": false,
+      "richness": 0
+     }
+    }
+   }
+  }
+ ]
+}

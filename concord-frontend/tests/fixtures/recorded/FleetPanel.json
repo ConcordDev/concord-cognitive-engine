@@ -1,0 +1,5708 @@
+{
+ "POST /api/lens/run agents.runtimeOverview": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "totalRuns": 4,
+     "completed": 0,
+     "halted": 0,
+     "totalTokensSpent": 450,
+     "activeSchedules": 0,
+     "totalSchedules": 0,
+     "graphCount": 0,
+     "budgetedAgents": 0,
+     "threadCount": 0,
+     "recentRuns": [
+      {
+       "id": "run_my3x28lb_kf7ibj",
+       "agentName": "Research Sentinel",
+       "status": "partial",
+       "stepCount": 3,
+       "totalTokens": 145,
+       "finishedAt": "2026-12-26T04:25:39.839Z"
+      },
+      {
+       "id": "run_my3x0rn2_b2iei7",
+       "agentName": "Research Sentinel",
+       "status": "partial",
+       "stepCount": 3,
+       "totalTokens": 145,
+       "finishedAt": "2026-12-26T04:24:31.214Z"
+      },
+      {
+       "id": "run_my3wxfk1_ghcpo2",
+       "agentName": "Scout",
+       "status": "partial",
+       "stepCount": 3,
+       "totalTokens": 78,
+       "finishedAt": "2026-12-26T04:21:55.585Z"
+      },
+      {
+       "id": "orch_my3wxffw_js4okp",
+       "agentName": "Sample",
+       "status": "partial",
+       "stepCount": 2,
+       "totalTokens": 82,
+       "finishedAt": "2026-12-26T04:21:55.436Z"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "totalRuns": 4,
+     "completed": 0,
+     "halted": 0,
+     "totalTokensSpent": 450,
+     "activeSchedules": 0,
+     "totalSchedules": 0,
+     "graphCount": 0,
+     "budgetedAgents": 0,
+     "threadCount": 0,
+     "recentRuns": [
+      {
+       "id": "run_my3x28lb_kf7ibj",
+       "agentName": "Research Sentinel",
+       "status": "partial",
+       "stepCount": 3,
+       "totalTokens": 145,
+       "finishedAt": "2026-12-26T04:25:39.839Z"
+      },
+      {
+       "id": "run_my3x0rn2_b2iei7",
+       "agentName": "Research Sentinel",
+       "status": "partial",
+       "stepCount": 3,
+       "totalTokens": 145,
+       "finishedAt": "2026-12-26T04:24:31.214Z"
+      },
+      {
+       "id": "run_my3wxfk1_ghcpo2",
+       "agentName": "Scout",
+       "status": "partial",
+       "stepCount": 3,
+       "totalTokens": 78,
+       "finishedAt": "2026-12-26T04:21:55.585Z"
+      },
+      {
+       "id": "orch_my3wxffw_js4okp",
+       "agentName": "Sample",
+       "status": "partial",
+       "stepCount": 2,
+       "totalTokens": 82,
+       "finishedAt": "2026-12-26T04:21:55.436Z"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "totalRuns": 4,
+     "completed": 0,
+     "halted": 0,
+     "totalTokensSpent": 450,
+     "activeSchedules": 1,
+     "totalSchedules": 1,
+     "graphCount": 0,
+     "budgetedAgents": 0,
+     "threadCount": 0,
+     "recentRuns": [
+      {
+       "id": "run_my3x28lb_kf7ibj",
+       "agentName": "Research Sentinel",
+       "status": "partial",
+       "stepCount": 3,
+       "totalTokens": 145,
+       "finishedAt": "2026-12-26T04:25:39.839Z"
+      },
+      {
+       "id": "run_my3x0rn2_b2iei7",
+       "agentName": "Research Sentinel",
+       "status": "partial",
+       "stepCount": 3,
+       "totalTokens": 145,
+       "finishedAt": "2026-12-26T04:24:31.214Z"
+      },
+      {
+       "id": "run_my3wxfk1_ghcpo2",
+       "agentName": "Scout",
+       "status": "partial",
+       "stepCount": 3,
+       "totalTokens": 78,
+       "finishedAt": "2026-12-26T04:21:55.585Z"
+      },
+      {
+       "id": "orch_my3wxffw_js4okp",
+       "agentName": "Sample",
+       "status": "partial",
+       "stepCount": 2,
+       "totalTokens": 82,
+       "finishedAt": "2026-12-26T04:21:55.436Z"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "totalRuns": 5,
+     "completed": 0,
+     "halted": 0,
+     "totalTokensSpent": 595,
+     "activeSchedules": 1,
+     "totalSchedules": 1,
+     "graphCount": 0,
+     "budgetedAgents": 0,
+     "threadCount": 0,
+     "recentRuns": [
+      {
+       "id": "run_my3x2krt_9gvwqu",
+       "agentName": "Research Sentinel",
+       "status": "partial",
+       "stepCount": 3,
+       "totalTokens": 145,
+       "finishedAt": "2026-12-26T04:25:55.625Z"
+      },
+      {
+       "id": "run_my3x28lb_kf7ibj",
+       "agentName": "Research Sentinel",
+       "status": "partial",
+       "stepCount": 3,
+       "totalTokens": 145,
+       "finishedAt": "2026-12-26T04:25:39.839Z"
+      },
+      {
+       "id": "run_my3x0rn2_b2iei7",
+       "agentName": "Research Sentinel",
+       "status": "partial",
+       "stepCount": 3,
+       "totalTokens": 145,
+       "finishedAt": "2026-12-26T04:24:31.214Z"
+      },
+      {
+       "id": "run_my3wxfk1_ghcpo2",
+       "agentName": "Scout",
+       "status": "partial",
+       "stepCount": 3,
+       "totalTokens": 78,
+       "finishedAt": "2026-12-26T04:21:55.585Z"
+      },
+      {
+       "id": "orch_my3wxffw_js4okp",
+       "agentName": "Sample",
+       "status": "partial",
+       "stepCount": 2,
+       "totalTokens": 82,
+       "finishedAt": "2026-12-26T04:21:55.436Z"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "totalRuns": 5,
+     "completed": 0,
+     "halted": 0,
+     "totalTokensSpent": 595,
+     "activeSchedules": 0,
+     "totalSchedules": 1,
+     "graphCount": 0,
+     "budgetedAgents": 0,
+     "threadCount": 0,
+     "recentRuns": [
+      {
+       "id": "run_my3x2krt_9gvwqu",
+       "agentName": "Research Sentinel",
+       "status": "partial",
+       "stepCount": 3,
+       "totalTokens": 145,
+       "finishedAt": "2026-12-26T04:25:55.625Z"
+      },
+      {
+       "id": "run_my3x28lb_kf7ibj",
+       "agentName": "Research Sentinel",
+       "status": "partial",
+       "stepCount": 3,
+       "totalTokens": 145,
+       "finishedAt": "2026-12-26T04:25:39.839Z"
+      },
+      {
+       "id": "run_my3x0rn2_b2iei7",
+       "agentName": "Research Sentinel",
+       "status": "partial",
+       "stepCount": 3,
+       "totalTokens": 145,
+       "finishedAt": "2026-12-26T04:24:31.214Z"
+      },
+      {
+       "id": "run_my3wxfk1_ghcpo2",
+       "agentName": "Scout",
+       "status": "partial",
+       "stepCount": 3,
+       "totalTokens": 78,
+       "finishedAt": "2026-12-26T04:21:55.585Z"
+      },
+      {
+       "id": "orch_my3wxffw_js4okp",
+       "agentName": "Sample",
+       "status": "partial",
+       "stepCount": 2,
+       "totalTokens": 82,
+       "finishedAt": "2026-12-26T04:21:55.436Z"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "totalRuns": 5,
+     "completed": 0,
+     "halted": 0,
+     "totalTokensSpent": 595,
+     "activeSchedules": 0,
+     "totalSchedules": 0,
+     "graphCount": 0,
+     "budgetedAgents": 0,
+     "threadCount": 0,
+     "recentRuns": [
+      {
+       "id": "run_my3x2krt_9gvwqu",
+       "agentName": "Research Sentinel",
+       "status": "partial",
+       "stepCount": 3,
+       "totalTokens": 145,
+       "finishedAt": "2026-12-26T04:25:55.625Z"
+      },
+      {
+       "id": "run_my3x28lb_kf7ibj",
+       "agentName": "Research Sentinel",
+       "status": "partial",
+       "stepCount": 3,
+       "totalTokens": 145,
+       "finishedAt": "2026-12-26T04:25:39.839Z"
+      },
+      {
+       "id": "run_my3x0rn2_b2iei7",
+       "agentName": "Research Sentinel",
+       "status": "partial",
+       "stepCount": 3,
+       "totalTokens": 145,
+       "finishedAt": "2026-12-26T04:24:31.214Z"
+      },
+      {
+       "id": "run_my3wxfk1_ghcpo2",
+       "agentName": "Scout",
+       "status": "partial",
+       "stepCount": 3,
+       "totalTokens": 78,
+       "finishedAt": "2026-12-26T04:21:55.585Z"
+      },
+      {
+       "id": "orch_my3wxffw_js4okp",
+       "agentName": "Sample",
+       "status": "partial",
+       "stepCount": 2,
+       "totalTokens": 82,
+       "finishedAt": "2026-12-26T04:21:55.436Z"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "totalRuns": 5,
+     "completed": 0,
+     "halted": 0,
+     "totalTokensSpent": 595,
+     "activeSchedules": 0,
+     "totalSchedules": 0,
+     "graphCount": 0,
+     "budgetedAgents": 1,
+     "threadCount": 0,
+     "recentRuns": [
+      {
+       "id": "run_my3x2krt_9gvwqu",
+       "agentName": "Research Sentinel",
+       "status": "partial",
+       "stepCount": 3,
+       "totalTokens": 145,
+       "finishedAt": "2026-12-26T04:25:55.625Z"
+      },
+      {
+       "id": "run_my3x28lb_kf7ibj",
+       "agentName": "Research Sentinel",
+       "status": "partial",
+       "stepCount": 3,
+       "totalTokens": 145,
+       "finishedAt": "2026-12-26T04:25:39.839Z"
+      },
+      {
+       "id": "run_my3x0rn2_b2iei7",
+       "agentName": "Research Sentinel",
+       "status": "partial",
+       "stepCount": 3,
+       "totalTokens": 145,
+       "finishedAt": "2026-12-26T04:24:31.214Z"
+      },
+      {
+       "id": "run_my3wxfk1_ghcpo2",
+       "agentName": "Scout",
+       "status": "partial",
+       "stepCount": 3,
+       "totalTokens": 78,
+       "finishedAt": "2026-12-26T04:21:55.585Z"
+      },
+      {
+       "id": "orch_my3wxffw_js4okp",
+       "agentName": "Sample",
+       "status": "partial",
+       "stepCount": 2,
+       "totalTokens": 82,
+       "finishedAt": "2026-12-26T04:21:55.436Z"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "totalRuns": 5,
+     "completed": 0,
+     "halted": 0,
+     "totalTokensSpent": 595,
+     "activeSchedules": 0,
+     "totalSchedules": 0,
+     "graphCount": 0,
+     "budgetedAgents": 1,
+     "threadCount": 0,
+     "recentRuns": [
+      {
+       "id": "run_my3x2krt_9gvwqu",
+       "agentName": "Research Sentinel",
+       "status": "partial",
+       "stepCount": 3,
+       "totalTokens": 145,
+       "finishedAt": "2026-12-26T04:25:55.625Z"
+      },
+      {
+       "id": "run_my3x28lb_kf7ibj",
+       "agentName": "Research Sentinel",
+       "status": "partial",
+       "stepCount": 3,
+       "totalTokens": 145,
+       "finishedAt": "2026-12-26T04:25:39.839Z"
+      },
+      {
+       "id": "run_my3x0rn2_b2iei7",
+       "agentName": "Research Sentinel",
+       "status": "partial",
+       "stepCount": 3,
+       "totalTokens": 145,
+       "finishedAt": "2026-12-26T04:24:31.214Z"
+      },
+      {
+       "id": "run_my3wxfk1_ghcpo2",
+       "agentName": "Scout",
+       "status": "partial",
+       "stepCount": 3,
+       "totalTokens": 78,
+       "finishedAt": "2026-12-26T04:21:55.585Z"
+      },
+      {
+       "id": "orch_my3wxffw_js4okp",
+       "agentName": "Sample",
+       "status": "partial",
+       "stepCount": 2,
+       "totalTokens": 82,
+       "finishedAt": "2026-12-26T04:21:55.436Z"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "totalRuns": 5,
+     "completed": 0,
+     "halted": 0,
+     "totalTokensSpent": 595,
+     "activeSchedules": 0,
+     "totalSchedules": 0,
+     "graphCount": 0,
+     "budgetedAgents": 0,
+     "threadCount": 0,
+     "recentRuns": [
+      {
+       "id": "run_my3x2krt_9gvwqu",
+       "agentName": "Research Sentinel",
+       "status": "partial",
+       "stepCount": 3,
+       "totalTokens": 145,
+       "finishedAt": "2026-12-26T04:25:55.625Z"
+      },
+      {
+       "id": "run_my3x28lb_kf7ibj",
+       "agentName": "Research Sentinel",
+       "status": "partial",
+       "stepCount": 3,
+       "totalTokens": 145,
+       "finishedAt": "2026-12-26T04:25:39.839Z"
+      },
+      {
+       "id": "run_my3x0rn2_b2iei7",
+       "agentName": "Research Sentinel",
+       "status": "partial",
+       "stepCount": 3,
+       "totalTokens": 145,
+       "finishedAt": "2026-12-26T04:24:31.214Z"
+      },
+      {
+       "id": "run_my3wxfk1_ghcpo2",
+       "agentName": "Scout",
+       "status": "partial",
+       "stepCount": 3,
+       "totalTokens": 78,
+       "finishedAt": "2026-12-26T04:21:55.585Z"
+      },
+      {
+       "id": "orch_my3wxffw_js4okp",
+       "agentName": "Sample",
+       "status": "partial",
+       "stepCount": 2,
+       "totalTokens": 82,
+       "finishedAt": "2026-12-26T04:21:55.436Z"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "totalRuns": 5,
+     "completed": 0,
+     "halted": 0,
+     "totalTokensSpent": 595,
+     "activeSchedules": 0,
+     "totalSchedules": 0,
+     "graphCount": 0,
+     "budgetedAgents": 0,
+     "threadCount": 0,
+     "recentRuns": [
+      {
+       "id": "run_my3x2krt_9gvwqu",
+       "agentName": "Research Sentinel",
+       "status": "partial",
+       "stepCount": 3,
+       "totalTokens": 145,
+       "finishedAt": "2026-12-26T04:25:55.625Z"
+      },
+      {
+       "id": "run_my3x28lb_kf7ibj",
+       "agentName": "Research Sentinel",
+       "status": "partial",
+       "stepCount": 3,
+       "totalTokens": 145,
+       "finishedAt": "2026-12-26T04:25:39.839Z"
+      },
+      {
+       "id": "run_my3x0rn2_b2iei7",
+       "agentName": "Research Sentinel",
+       "status": "partial",
+       "stepCount": 3,
+       "totalTokens": 145,
+       "finishedAt": "2026-12-26T04:24:31.214Z"
+      },
+      {
+       "id": "run_my3wxfk1_ghcpo2",
+       "agentName": "Scout",
+       "status": "partial",
+       "stepCount": 3,
+       "totalTokens": 78,
+       "finishedAt": "2026-12-26T04:21:55.585Z"
+      },
+      {
+       "id": "orch_my3wxffw_js4okp",
+       "agentName": "Sample",
+       "status": "partial",
+       "stepCount": 2,
+       "totalTokens": 82,
+       "finishedAt": "2026-12-26T04:21:55.436Z"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "totalRuns": 5,
+     "completed": 0,
+     "halted": 0,
+     "totalTokensSpent": 595,
+     "activeSchedules": 0,
+     "totalSchedules": 0,
+     "graphCount": 0,
+     "budgetedAgents": 0,
+     "threadCount": 0,
+     "recentRuns": [
+      {
+       "id": "run_my3x2krt_9gvwqu",
+       "agentName": "Research Sentinel",
+       "status": "partial",
+       "stepCount": 3,
+       "totalTokens": 145,
+       "finishedAt": "2026-12-26T04:25:55.625Z"
+      },
+      {
+       "id": "run_my3x28lb_kf7ibj",
+       "agentName": "Research Sentinel",
+       "status": "partial",
+       "stepCount": 3,
+       "totalTokens": 145,
+       "finishedAt": "2026-12-26T04:25:39.839Z"
+      },
+      {
+       "id": "run_my3x0rn2_b2iei7",
+       "agentName": "Research Sentinel",
+       "status": "partial",
+       "stepCount": 3,
+       "totalTokens": 145,
+       "finishedAt": "2026-12-26T04:24:31.214Z"
+      },
+      {
+       "id": "run_my3wxfk1_ghcpo2",
+       "agentName": "Scout",
+       "status": "partial",
+       "stepCount": 3,
+       "totalTokens": 78,
+       "finishedAt": "2026-12-26T04:21:55.585Z"
+      },
+      {
+       "id": "orch_my3wxffw_js4okp",
+       "agentName": "Sample",
+       "status": "partial",
+       "stepCount": 2,
+       "totalTokens": 82,
+       "finishedAt": "2026-12-26T04:21:55.436Z"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "totalRuns": 5,
+     "completed": 0,
+     "halted": 0,
+     "totalTokensSpent": 595,
+     "activeSchedules": 0,
+     "totalSchedules": 0,
+     "graphCount": 0,
+     "budgetedAgents": 0,
+     "threadCount": 0,
+     "recentRuns": [
+      {
+       "id": "run_my3x2krt_9gvwqu",
+       "agentName": "Research Sentinel",
+       "status": "partial",
+       "stepCount": 3,
+       "totalTokens": 145,
+       "finishedAt": "2026-12-26T04:25:55.625Z"
+      },
+      {
+       "id": "run_my3x28lb_kf7ibj",
+       "agentName": "Research Sentinel",
+       "status": "partial",
+       "stepCount": 3,
+       "totalTokens": 145,
+       "finishedAt": "2026-12-26T04:25:39.839Z"
+      },
+      {
+       "id": "run_my3x0rn2_b2iei7",
+       "agentName": "Research Sentinel",
+       "status": "partial",
+       "stepCount": 3,
+       "totalTokens": 145,
+       "finishedAt": "2026-12-26T04:24:31.214Z"
+      },
+      {
+       "id": "run_my3wxfk1_ghcpo2",
+       "agentName": "Scout",
+       "status": "partial",
+       "stepCount": 3,
+       "totalTokens": 78,
+       "finishedAt": "2026-12-26T04:21:55.585Z"
+      },
+      {
+       "id": "orch_my3wxffw_js4okp",
+       "agentName": "Sample",
+       "status": "partial",
+       "stepCount": 2,
+       "totalTokens": 82,
+       "finishedAt": "2026-12-26T04:21:55.436Z"
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run agents.listTaskDefinitions": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "taskDefinitions": [],
+     "total": 0
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "taskDefinitions": [],
+     "total": 0
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "taskDefinitions": [
+      {
+       "id": "taskdef_my3x2l4e_vug3vq",
+       "name": "Parse nightly logs",
+       "requiredSkills": [],
+       "priority": "normal",
+       "description": "Sample",
+       "createdAt": "2026-12-26T04:25:56.078Z"
+      }
+     ],
+     "total": 1
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "taskDefinitions": [],
+     "total": 0
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "taskDefinitions": [],
+     "total": 0
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "taskDefinitions": [],
+     "total": 0
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "taskDefinitions": [],
+     "total": 0
+    }
+   }
+  }
+ ],
+ "GET /api/lens/agents": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "artifacts": [
+     {
+      "id": "lart_0c8b968c15858579fd77",
+      "domain": "agents",
+      "type": "agent",
+      "ownerId": "recorder",
+      "title": "Research Sentinel",
+      "data": {
+       "name": "Research Sentinel",
+       "type": "general",
+       "description": "Sample",
+       "goals": [
+        "Monitor research papers",
+        "Summarize findings",
+        "Create DTUs from discoveries"
+       ],
+       "tools": [
+        "web_search",
+        "dtu_create",
+        "dtu_read",
+        "dtu_update",
+        "summarize"
+       ],
+       "model": "a-model",
+       "temperature": 0.3,
+       "maxTokens": 4096,
+       "enabled": false,
+       "status": "dormant",
+       "tickCount": 0,
+       "successRate": 0,
+       "avgLatency": 0,
+       "createdAt": "2026-06-15T16:00:00.000Z",
+       "memory": [],
+       "logs": [],
+       "isRunning": false
+      },
+      "meta": {
+       "tags": [],
+       "status": "draft",
+       "visibility": "private",
+       "scope": "local",
+       "consent": {
+        "publishToMarketplace": false,
+        "shareToFeed": false,
+        "allowCitations": false,
+        "allowAiTraining": false
+       },
+       "visibilitySetByOwner": false
+      },
+      "createdAt": "2026-12-26T04:25:39.582Z",
+      "updatedAt": "2026-12-26T04:25:39.582Z",
+      "version": 1,
+      "qualityScore": 0.3,
+      "_dtuIds": [
+       "dtu_4599ac5ec119d0a24966"
+      ]
+     },
+     {
+      "id": "lart_77113855cc5447add4d7",
+      "domain": "agents",
+      "type": "agent",
+      "ownerId": "recorder",
+      "title": "Research Sentinel",
+      "data": {
+       "name": "Research Sentinel",
+       "type": "general",
+       "description": "Sample",
+       "goals": [
+        "Monitor research papers",
+        "Summarize findings",
+        "Create DTUs from discoveries"
+       ],
+       "tools": [
+        "web_search",
+        "dtu_create",
+        "dtu_read",
+        "dtu_update",
+        "summarize"
+       ],
+       "model": "a-model",
+       "temperature": 0.3,
+       "maxTokens": 4096,
+       "enabled": false,
+       "status": "dormant",
+       "tickCount": 0,
+       "successRate": 0,
+       "avgLatency": 0,
+       "createdAt": "2026-06-15T16:00:00.000Z",
+       "memory": [],
+       "logs": [],
+       "isRunning": false
+      },
+      "meta": {
+       "tags": [],
+       "status": "draft",
+       "visibility": "private",
+       "scope": "local",
+       "consent": {
+        "publishToMarketplace": false,
+        "shareToFeed": false,
+        "allowCitations": false,
+        "allowAiTraining": false
+       },
+       "visibilitySetByOwner": false
+      },
+      "createdAt": "2026-12-26T04:24:30.736Z",
+      "updatedAt": "2026-12-26T04:24:30.736Z",
+      "version": 1,
+      "qualityScore": 0.3,
+      "_dtuIds": [
+       "dtu_b09ea81d527cb5a134ca"
+      ]
+     }
+    ],
+    "total": 2,
+    "domain": "agents",
+    "type": "agent",
+    "schema": {
+     "types": [
+      "agent",
+      "swarm",
+      "pipeline",
+      "orchestrator",
+      "worker"
+     ],
+     "validStatuses": [
+      "draft",
+      "configured",
+      "active",
+      "paused",
+      "stopped"
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "artifacts": [
+     {
+      "id": "lart_91d4dcacb4af606e9b88",
+      "domain": "agents",
+      "type": "agent",
+      "ownerId": "recorder",
+      "title": "Research Sentinel",
+      "data": {
+       "name": "Research Sentinel",
+       "type": "general",
+       "description": "Sample",
+       "goals": [
+        "Monitor research papers",
+        "Summarize findings",
+        "Create DTUs from discoveries"
+       ],
+       "tools": [
+        "web_search",
+        "dtu_create",
+        "dtu_read",
+        "dtu_update",
+        "summarize"
+       ],
+       "model": "a-model",
+       "temperature": 0.3,
+       "maxTokens": 4096,
+       "enabled": false,
+       "status": "dormant",
+       "tickCount": 0,
+       "successRate": 0,
+       "avgLatency": 0,
+       "createdAt": "2026-06-15T16:00:00.000Z",
+       "memory": [],
+       "logs": [],
+       "isRunning": false
+      },
+      "meta": {
+       "tags": [],
+       "status": "draft",
+       "visibility": "private",
+       "scope": "local",
+       "consent": {
+        "publishToMarketplace": false,
+        "shareToFeed": false,
+        "allowCitations": false,
+        "allowAiTraining": false
+       },
+       "visibilitySetByOwner": false
+      },
+      "createdAt": "2026-12-26T04:25:55.361Z",
+      "updatedAt": "2026-12-26T04:25:55.361Z",
+      "version": 1,
+      "qualityScore": 0.3,
+      "_dtuIds": [
+       "dtu_e3d93705a24cddfa3e17"
+      ]
+     },
+     {
+      "id": "lart_0c8b968c15858579fd77",
+      "domain": "agents",
+      "type": "agent",
+      "ownerId": "recorder",
+      "title": "Research Sentinel",
+      "data": {
+       "name": "Research Sentinel",
+       "type": "general",
+       "description": "Sample",
+       "goals": [
+        "Monitor research papers",
+        "Summarize findings",
+        "Create DTUs from discoveries"
+       ],
+       "tools": [
+        "web_search",
+        "dtu_create",
+        "dtu_read",
+        "dtu_update",
+        "summarize"
+       ],
+       "model": "a-model",
+       "temperature": 0.3,
+       "maxTokens": 4096,
+       "enabled": false,
+       "status": "dormant",
+       "tickCount": 0,
+       "successRate": 0,
+       "avgLatency": 0,
+       "createdAt": "2026-06-15T16:00:00.000Z",
+       "memory": [],
+       "logs": [],
+       "isRunning": false
+      },
+      "meta": {
+       "tags": [],
+       "status": "draft",
+       "visibility": "private",
+       "scope": "local",
+       "consent": {
+        "publishToMarketplace": false,
+        "shareToFeed": false,
+        "allowCitations": false,
+        "allowAiTraining": false
+       },
+       "visibilitySetByOwner": false
+      },
+      "createdAt": "2026-12-26T04:25:39.582Z",
+      "updatedAt": "2026-12-26T04:25:39.582Z",
+      "version": 1,
+      "qualityScore": 0.3,
+      "_dtuIds": [
+       "dtu_4599ac5ec119d0a24966"
+      ]
+     },
+     {
+      "id": "lart_77113855cc5447add4d7",
+      "domain": "agents",
+      "type": "agent",
+      "ownerId": "recorder",
+      "title": "Research Sentinel",
+      "data": {
+       "name": "Research Sentinel",
+       "type": "general",
+       "description": "Sample",
+       "goals": [
+        "Monitor research papers",
+        "Summarize findings",
+        "Create DTUs from discoveries"
+       ],
+       "tools": [
+        "web_search",
+        "dtu_create",
+        "dtu_read",
+        "dtu_update",
+        "summarize"
+       ],
+       "model": "a-model",
+       "temperature": 0.3,
+       "maxTokens": 4096,
+       "enabled": false,
+       "status": "dormant",
+       "tickCount": 0,
+       "successRate": 0,
+       "avgLatency": 0,
+       "createdAt": "2026-06-15T16:00:00.000Z",
+       "memory": [],
+       "logs": [],
+       "isRunning": false
+      },
+      "meta": {
+       "tags": [],
+       "status": "draft",
+       "visibility": "private",
+       "scope": "local",
+       "consent": {
+        "publishToMarketplace": false,
+        "shareToFeed": false,
+        "allowCitations": false,
+        "allowAiTraining": false
+       },
+       "visibilitySetByOwner": false
+      },
+      "createdAt": "2026-12-26T04:24:30.736Z",
+      "updatedAt": "2026-12-26T04:24:30.736Z",
+      "version": 1,
+      "qualityScore": 0.3,
+      "_dtuIds": [
+       "dtu_b09ea81d527cb5a134ca"
+      ]
+     }
+    ],
+    "total": 3,
+    "domain": "agents",
+    "type": "agent",
+    "schema": {
+     "types": [
+      "agent",
+      "swarm",
+      "pipeline",
+      "orchestrator",
+      "worker"
+     ],
+     "validStatuses": [
+      "draft",
+      "configured",
+      "active",
+      "paused",
+      "stopped"
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "artifacts": [
+     {
+      "id": "lart_91d4dcacb4af606e9b88",
+      "domain": "agents",
+      "type": "agent",
+      "ownerId": "recorder",
+      "title": "Research Sentinel",
+      "data": {
+       "name": "Research Sentinel",
+       "type": "general",
+       "description": "Sample",
+       "goals": [
+        "Monitor research papers",
+        "Summarize findings",
+        "Create DTUs from discoveries"
+       ],
+       "tools": [
+        "web_search",
+        "dtu_create",
+        "dtu_read",
+        "dtu_update",
+        "summarize"
+       ],
+       "model": "a-model",
+       "temperature": 0.3,
+       "maxTokens": 4096,
+       "enabled": true,
+       "status": "active",
+       "tickCount": 0,
+       "successRate": 0,
+       "avgLatency": 0,
+       "createdAt": "2026-06-15T16:00:00.000Z",
+       "memory": [],
+       "logs": [],
+       "isRunning": true,
+       "startedAt": "2026-12-26T04:25:56.300Z"
+      },
+      "meta": {
+       "tags": [],
+       "status": "draft",
+       "visibility": "private",
+       "scope": "local",
+       "consent": {
+        "publishToMarketplace": false,
+        "shareToFeed": false,
+        "allowCitations": false,
+        "allowAiTraining": false
+       },
+       "visibilitySetByOwner": false
+      },
+      "createdAt": "2026-12-26T04:25:55.361Z",
+      "updatedAt": "2026-12-26T04:25:56.300Z",
+      "version": 1,
+      "qualityScore": 0.3,
+      "_dtuIds": [
+       "dtu_e3d93705a24cddfa3e17",
+       "dtu_d386c2c3549bfa7bd86d"
+      ]
+     },
+     {
+      "id": "lart_0c8b968c15858579fd77",
+      "domain": "agents",
+      "type": "agent",
+      "ownerId": "recorder",
+      "title": "Research Sentinel",
+      "data": {
+       "name": "Research Sentinel",
+       "type": "general",
+       "description": "Sample",
+       "goals": [
+        "Monitor research papers",
+        "Summarize findings",
+        "Create DTUs from discoveries"
+       ],
+       "tools": [
+        "web_search",
+        "dtu_create",
+        "dtu_read",
+        "dtu_update",
+        "summarize"
+       ],
+       "model": "a-model",
+       "temperature": 0.3,
+       "maxTokens": 4096,
+       "enabled": false,
+       "status": "dormant",
+       "tickCount": 0,
+       "successRate": 0,
+       "avgLatency": 0,
+       "createdAt": "2026-06-15T16:00:00.000Z",
+       "memory": [],
+       "logs": [],
+       "isRunning": false
+      },
+      "meta": {
+       "tags": [],
+       "status": "draft",
+       "visibility": "private",
+       "scope": "local",
+       "consent": {
+        "publishToMarketplace": false,
+        "shareToFeed": false,
+        "allowCitations": false,
+        "allowAiTraining": false
+       },
+       "visibilitySetByOwner": false
+      },
+      "createdAt": "2026-12-26T04:25:39.582Z",
+      "updatedAt": "2026-12-26T04:25:39.582Z",
+      "version": 1,
+      "qualityScore": 0.3,
+      "_dtuIds": [
+       "dtu_4599ac5ec119d0a24966"
+      ]
+     },
+     {
+      "id": "lart_77113855cc5447add4d7",
+      "domain": "agents",
+      "type": "agent",
+      "ownerId": "recorder",
+      "title": "Research Sentinel",
+      "data": {
+       "name": "Research Sentinel",
+       "type": "general",
+       "description": "Sample",
+       "goals": [
+        "Monitor research papers",
+        "Summarize findings",
+        "Create DTUs from discoveries"
+       ],
+       "tools": [
+        "web_search",
+        "dtu_create",
+        "dtu_read",
+        "dtu_update",
+        "summarize"
+       ],
+       "model": "a-model",
+       "temperature": 0.3,
+       "maxTokens": 4096,
+       "enabled": false,
+       "status": "dormant",
+       "tickCount": 0,
+       "successRate": 0,
+       "avgLatency": 0,
+       "createdAt": "2026-06-15T16:00:00.000Z",
+       "memory": [],
+       "logs": [],
+       "isRunning": false
+      },
+      "meta": {
+       "tags": [],
+       "status": "draft",
+       "visibility": "private",
+       "scope": "local",
+       "consent": {
+        "publishToMarketplace": false,
+        "shareToFeed": false,
+        "allowCitations": false,
+        "allowAiTraining": false
+       },
+       "visibilitySetByOwner": false
+      },
+      "createdAt": "2026-12-26T04:24:30.736Z",
+      "updatedAt": "2026-12-26T04:24:30.736Z",
+      "version": 1,
+      "qualityScore": 0.3,
+      "_dtuIds": [
+       "dtu_b09ea81d527cb5a134ca"
+      ]
+     }
+    ],
+    "total": 3,
+    "domain": "agents",
+    "type": "agent",
+    "schema": {
+     "types": [
+      "agent",
+      "swarm",
+      "pipeline",
+      "orchestrator",
+      "worker"
+     ],
+     "validStatuses": [
+      "draft",
+      "configured",
+      "active",
+      "paused",
+      "stopped"
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "artifacts": [
+     {
+      "id": "lart_91d4dcacb4af606e9b88",
+      "domain": "agents",
+      "type": "agent",
+      "ownerId": "recorder",
+      "title": "Research Sentinel",
+      "data": {
+       "name": "Research Sentinel",
+       "type": "general",
+       "description": "Sample",
+       "goals": [
+        "Monitor research papers",
+        "Summarize findings",
+        "Create DTUs from discoveries"
+       ],
+       "tools": [
+        "web_search",
+        "dtu_create",
+        "dtu_read",
+        "dtu_update",
+        "summarize"
+       ],
+       "model": "a-model",
+       "temperature": 0.3,
+       "maxTokens": 4096,
+       "enabled": true,
+       "status": "idle",
+       "tickCount": 0,
+       "successRate": 0,
+       "avgLatency": 0,
+       "createdAt": "2026-06-15T16:00:00.000Z",
+       "memory": [],
+       "logs": [],
+       "isRunning": false,
+       "startedAt": "2026-12-26T04:25:56.300Z"
+      },
+      "meta": {
+       "tags": [],
+       "status": "draft",
+       "visibility": "private",
+       "scope": "local",
+       "consent": {
+        "publishToMarketplace": false,
+        "shareToFeed": false,
+        "allowCitations": false,
+        "allowAiTraining": false
+       },
+       "visibilitySetByOwner": false
+      },
+      "createdAt": "2026-12-26T04:25:55.361Z",
+      "updatedAt": "2026-12-26T04:25:56.310Z",
+      "version": 2,
+      "qualityScore": 0.3,
+      "_dtuIds": [
+       "dtu_e3d93705a24cddfa3e17",
+       "dtu_d386c2c3549bfa7bd86d",
+       "dtu_9db3f37ea5728738d231"
+      ]
+     },
+     {
+      "id": "lart_0c8b968c15858579fd77",
+      "domain": "agents",
+      "type": "agent",
+      "ownerId": "recorder",
+      "title": "Research Sentinel",
+      "data": {
+       "name": "Research Sentinel",
+       "type": "general",
+       "description": "Sample",
+       "goals": [
+        "Monitor research papers",
+        "Summarize findings",
+        "Create DTUs from discoveries"
+       ],
+       "tools": [
+        "web_search",
+        "dtu_create",
+        "dtu_read",
+        "dtu_update",
+        "summarize"
+       ],
+       "model": "a-model",
+       "temperature": 0.3,
+       "maxTokens": 4096,
+       "enabled": false,
+       "status": "dormant",
+       "tickCount": 0,
+       "successRate": 0,
+       "avgLatency": 0,
+       "createdAt": "2026-06-15T16:00:00.000Z",
+       "memory": [],
+       "logs": [],
+       "isRunning": false
+      },
+      "meta": {
+       "tags": [],
+       "status": "draft",
+       "visibility": "private",
+       "scope": "local",
+       "consent": {
+        "publishToMarketplace": false,
+        "shareToFeed": false,
+        "allowCitations": false,
+        "allowAiTraining": false
+       },
+       "visibilitySetByOwner": false
+      },
+      "createdAt": "2026-12-26T04:25:39.582Z",
+      "updatedAt": "2026-12-26T04:25:39.582Z",
+      "version": 1,
+      "qualityScore": 0.3,
+      "_dtuIds": [
+       "dtu_4599ac5ec119d0a24966"
+      ]
+     },
+     {
+      "id": "lart_77113855cc5447add4d7",
+      "domain": "agents",
+      "type": "agent",
+      "ownerId": "recorder",
+      "title": "Research Sentinel",
+      "data": {
+       "name": "Research Sentinel",
+       "type": "general",
+       "description": "Sample",
+       "goals": [
+        "Monitor research papers",
+        "Summarize findings",
+        "Create DTUs from discoveries"
+       ],
+       "tools": [
+        "web_search",
+        "dtu_create",
+        "dtu_read",
+        "dtu_update",
+        "summarize"
+       ],
+       "model": "a-model",
+       "temperature": 0.3,
+       "maxTokens": 4096,
+       "enabled": false,
+       "status": "dormant",
+       "tickCount": 0,
+       "successRate": 0,
+       "avgLatency": 0,
+       "createdAt": "2026-06-15T16:00:00.000Z",
+       "memory": [],
+       "logs": [],
+       "isRunning": false
+      },
+      "meta": {
+       "tags": [],
+       "status": "draft",
+       "visibility": "private",
+       "scope": "local",
+       "consent": {
+        "publishToMarketplace": false,
+        "shareToFeed": false,
+        "allowCitations": false,
+        "allowAiTraining": false
+       },
+       "visibilitySetByOwner": false
+      },
+      "createdAt": "2026-12-26T04:24:30.736Z",
+      "updatedAt": "2026-12-26T04:24:30.736Z",
+      "version": 1,
+      "qualityScore": 0.3,
+      "_dtuIds": [
+       "dtu_b09ea81d527cb5a134ca"
+      ]
+     }
+    ],
+    "total": 3,
+    "domain": "agents",
+    "type": "agent",
+    "schema": {
+     "types": [
+      "agent",
+      "swarm",
+      "pipeline",
+      "orchestrator",
+      "worker"
+     ],
+     "validStatuses": [
+      "draft",
+      "configured",
+      "active",
+      "paused",
+      "stopped"
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "artifacts": [
+     {
+      "id": "lart_91d4dcacb4af606e9b88",
+      "domain": "agents",
+      "type": "agent",
+      "ownerId": "recorder",
+      "title": "Research Sentinel",
+      "data": {
+       "name": "Research Sentinel",
+       "type": "general",
+       "description": "Sample",
+       "goals": [
+        "Monitor research papers",
+        "Summarize findings",
+        "Create DTUs from discoveries"
+       ],
+       "tools": [
+        "web_search",
+        "dtu_create",
+        "dtu_read",
+        "dtu_update",
+        "summarize"
+       ],
+       "model": "a-model",
+       "temperature": 0.3,
+       "maxTokens": 4096,
+       "enabled": true,
+       "status": "running",
+       "tickCount": 0,
+       "successRate": 0,
+       "avgLatency": 0,
+       "createdAt": "2026-06-15T16:00:00.000Z",
+       "memory": [],
+       "logs": [],
+       "isRunning": false,
+       "startedAt": "2026-12-26T04:25:56.300Z"
+      },
+      "meta": {
+       "tags": [],
+       "status": "draft",
+       "visibility": "private",
+       "scope": "local",
+       "consent": {
+        "publishToMarketplace": false,
+        "shareToFeed": false,
+        "allowCitations": false,
+        "allowAiTraining": false
+       },
+       "visibilitySetByOwner": false
+      },
+      "createdAt": "2026-12-26T04:25:55.361Z",
+      "updatedAt": "2026-12-26T04:25:56.371Z",
+      "version": 3,
+      "qualityScore": 0.3,
+      "_dtuIds": [
+       "dtu_e3d93705a24cddfa3e17",
+       "dtu_d386c2c3549bfa7bd86d",
+       "dtu_9db3f37ea5728738d231",
+       "dtu_baebdecd2cd33a9d631a"
+      ]
+     },
+     {
+      "id": "lart_0c8b968c15858579fd77",
+      "domain": "agents",
+      "type": "agent",
+      "ownerId": "recorder",
+      "title": "Research Sentinel",
+      "data": {
+       "name": "Research Sentinel",
+       "type": "general",
+       "description": "Sample",
+       "goals": [
+        "Monitor research papers",
+        "Summarize findings",
+        "Create DTUs from discoveries"
+       ],
+       "tools": [
+        "web_search",
+        "dtu_create",
+        "dtu_read",
+        "dtu_update",
+        "summarize"
+       ],
+       "model": "a-model",
+       "temperature": 0.3,
+       "maxTokens": 4096,
+       "enabled": false,
+       "status": "dormant",
+       "tickCount": 0,
+       "successRate": 0,
+       "avgLatency": 0,
+       "createdAt": "2026-06-15T16:00:00.000Z",
+       "memory": [],
+       "logs": [],
+       "isRunning": false
+      },
+      "meta": {
+       "tags": [],
+       "status": "draft",
+       "visibility": "private",
+       "scope": "local",
+       "consent": {
+        "publishToMarketplace": false,
+        "shareToFeed": false,
+        "allowCitations": false,
+        "allowAiTraining": false
+       },
+       "visibilitySetByOwner": false
+      },
+      "createdAt": "2026-12-26T04:25:39.582Z",
+      "updatedAt": "2026-12-26T04:25:39.582Z",
+      "version": 1,
+      "qualityScore": 0.3,
+      "_dtuIds": [
+       "dtu_4599ac5ec119d0a24966"
+      ]
+     },
+     {
+      "id": "lart_77113855cc5447add4d7",
+      "domain": "agents",
+      "type": "agent",
+      "ownerId": "recorder",
+      "title": "Research Sentinel",
+      "data": {
+       "name": "Research Sentinel",
+       "type": "general",
+       "description": "Sample",
+       "goals": [
+        "Monitor research papers",
+        "Summarize findings",
+        "Create DTUs from discoveries"
+       ],
+       "tools": [
+        "web_search",
+        "dtu_create",
+        "dtu_read",
+        "dtu_update",
+        "summarize"
+       ],
+       "model": "a-model",
+       "temperature": 0.3,
+       "maxTokens": 4096,
+       "enabled": false,
+       "status": "dormant",
+       "tickCount": 0,
+       "successRate": 0,
+       "avgLatency": 0,
+       "createdAt": "2026-06-15T16:00:00.000Z",
+       "memory": [],
+       "logs": [],
+       "isRunning": false
+      },
+      "meta": {
+       "tags": [],
+       "status": "draft",
+       "visibility": "private",
+       "scope": "local",
+       "consent": {
+        "publishToMarketplace": false,
+        "shareToFeed": false,
+        "allowCitations": false,
+        "allowAiTraining": false
+       },
+       "visibilitySetByOwner": false
+      },
+      "createdAt": "2026-12-26T04:24:30.736Z",
+      "updatedAt": "2026-12-26T04:24:30.736Z",
+      "version": 1,
+      "qualityScore": 0.3,
+      "_dtuIds": [
+       "dtu_b09ea81d527cb5a134ca"
+      ]
+     }
+    ],
+    "total": 3,
+    "domain": "agents",
+    "type": "agent",
+    "schema": {
+     "types": [
+      "agent",
+      "swarm",
+      "pipeline",
+      "orchestrator",
+      "worker"
+     ],
+     "validStatuses": [
+      "draft",
+      "configured",
+      "active",
+      "paused",
+      "stopped"
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "artifacts": [
+     {
+      "id": "lart_91d4dcacb4af606e9b88",
+      "domain": "agents",
+      "type": "agent",
+      "ownerId": "recorder",
+      "title": "Research Sentinel",
+      "data": {
+       "name": "Research Sentinel",
+       "type": "general",
+       "description": "Sample",
+       "goals": [
+        "Monitor research papers",
+        "Summarize findings",
+        "Create DTUs from discoveries"
+       ],
+       "tools": [
+        "web_search",
+        "dtu_create",
+        "dtu_read",
+        "dtu_update",
+        "summarize"
+       ],
+       "model": "a-model",
+       "temperature": 0.3,
+       "maxTokens": 4096,
+       "enabled": true,
+       "status": "running",
+       "tickCount": 0,
+       "successRate": 0,
+       "avgLatency": 0,
+       "createdAt": "2026-06-15T16:00:00.000Z",
+       "memory": [],
+       "logs": [],
+       "isRunning": false,
+       "startedAt": "2026-12-26T04:25:56.300Z"
+      },
+      "meta": {
+       "tags": [],
+       "status": "draft",
+       "visibility": "private",
+       "scope": "local",
+       "consent": {
+        "publishToMarketplace": false,
+        "shareToFeed": false,
+        "allowCitations": false,
+        "allowAiTraining": false
+       },
+       "visibilitySetByOwner": false
+      },
+      "createdAt": "2026-12-26T04:25:55.361Z",
+      "updatedAt": "2026-12-26T04:25:56.371Z",
+      "version": 3,
+      "qualityScore": 0.3,
+      "_dtuIds": [
+       "dtu_e3d93705a24cddfa3e17",
+       "dtu_d386c2c3549bfa7bd86d",
+       "dtu_9db3f37ea5728738d231",
+       "dtu_baebdecd2cd33a9d631a",
+       "dtu_232433fed1374770de5e"
+      ]
+     },
+     {
+      "id": "lart_0c8b968c15858579fd77",
+      "domain": "agents",
+      "type": "agent",
+      "ownerId": "recorder",
+      "title": "Research Sentinel",
+      "data": {
+       "name": "Research Sentinel",
+       "type": "general",
+       "description": "Sample",
+       "goals": [
+        "Monitor research papers",
+        "Summarize findings",
+        "Create DTUs from discoveries"
+       ],
+       "tools": [
+        "web_search",
+        "dtu_create",
+        "dtu_read",
+        "dtu_update",
+        "summarize"
+       ],
+       "model": "a-model",
+       "temperature": 0.3,
+       "maxTokens": 4096,
+       "enabled": false,
+       "status": "dormant",
+       "tickCount": 0,
+       "successRate": 0,
+       "avgLatency": 0,
+       "createdAt": "2026-06-15T16:00:00.000Z",
+       "memory": [],
+       "logs": [],
+       "isRunning": false
+      },
+      "meta": {
+       "tags": [],
+       "status": "draft",
+       "visibility": "private",
+       "scope": "local",
+       "consent": {
+        "publishToMarketplace": false,
+        "shareToFeed": false,
+        "allowCitations": false,
+        "allowAiTraining": false
+       },
+       "visibilitySetByOwner": false
+      },
+      "createdAt": "2026-12-26T04:25:39.582Z",
+      "updatedAt": "2026-12-26T04:25:39.582Z",
+      "version": 1,
+      "qualityScore": 0.3,
+      "_dtuIds": [
+       "dtu_4599ac5ec119d0a24966"
+      ]
+     },
+     {
+      "id": "lart_77113855cc5447add4d7",
+      "domain": "agents",
+      "type": "agent",
+      "ownerId": "recorder",
+      "title": "Research Sentinel",
+      "data": {
+       "name": "Research Sentinel",
+       "type": "general",
+       "description": "Sample",
+       "goals": [
+        "Monitor research papers",
+        "Summarize findings",
+        "Create DTUs from discoveries"
+       ],
+       "tools": [
+        "web_search",
+        "dtu_create",
+        "dtu_read",
+        "dtu_update",
+        "summarize"
+       ],
+       "model": "a-model",
+       "temperature": 0.3,
+       "maxTokens": 4096,
+       "enabled": false,
+       "status": "dormant",
+       "tickCount": 0,
+       "successRate": 0,
+       "avgLatency": 0,
+       "createdAt": "2026-06-15T16:00:00.000Z",
+       "memory": [],
+       "logs": [],
+       "isRunning": false
+      },
+      "meta": {
+       "tags": [],
+       "status": "draft",
+       "visibility": "private",
+       "scope": "local",
+       "consent": {
+        "publishToMarketplace": false,
+        "shareToFeed": false,
+        "allowCitations": false,
+        "allowAiTraining": false
+       },
+       "visibilitySetByOwner": false
+      },
+      "createdAt": "2026-12-26T04:24:30.736Z",
+      "updatedAt": "2026-12-26T04:24:30.736Z",
+      "version": 1,
+      "qualityScore": 0.3,
+      "_dtuIds": [
+       "dtu_b09ea81d527cb5a134ca"
+      ]
+     }
+    ],
+    "total": 3,
+    "domain": "agents",
+    "type": "agent",
+    "schema": {
+     "types": [
+      "agent",
+      "swarm",
+      "pipeline",
+      "orchestrator",
+      "worker"
+     ],
+     "validStatuses": [
+      "draft",
+      "configured",
+      "active",
+      "paused",
+      "stopped"
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "artifacts": [
+     {
+      "id": "lart_91d4dcacb4af606e9b88",
+      "domain": "agents",
+      "type": "agent",
+      "ownerId": "recorder",
+      "title": "Research Sentinel",
+      "data": {
+       "name": "Research Sentinel",
+       "type": "general",
+       "description": "Sample",
+       "goals": [
+        "Monitor research papers",
+        "Summarize findings",
+        "Create DTUs from discoveries"
+       ],
+       "tools": [
+        "web_search",
+        "dtu_create",
+        "dtu_read",
+        "dtu_update",
+        "summarize"
+       ],
+       "model": "a-model",
+       "temperature": 0.3,
+       "maxTokens": 4096,
+       "enabled": true,
+       "status": "error",
+       "tickCount": 1,
+       "successRate": 0,
+       "avgLatency": 0.002,
+       "createdAt": "2026-06-15T16:00:00.000Z",
+       "memory": [],
+       "logs": [
+        {
+         "timestamp": "2026-06-15T16:00:00.000Z",
+         "level": "warn",
+         "message": "Run partial: 5 steps, 260 tokens"
+        }
+       ],
+       "isRunning": false,
+       "startedAt": "2026-12-26T04:25:56.300Z",
+       "lastTick": "2026-06-15T16:00:00.000Z"
+      },
+      "meta": {
+       "tags": [],
+       "status": "draft",
+       "visibility": "private",
+       "scope": "local",
+       "consent": {
+        "publishToMarketplace": false,
+        "shareToFeed": false,
+        "allowCitations": false,
+        "allowAiTraining": false
+       },
+       "visibilitySetByOwner": false
+      },
+      "createdAt": "2026-12-26T04:25:55.361Z",
+      "updatedAt": "2026-12-26T04:25:56.416Z",
+      "version": 4,
+      "qualityScore": 0.3,
+      "_dtuIds": [
+       "dtu_e3d93705a24cddfa3e17",
+       "dtu_d386c2c3549bfa7bd86d",
+       "dtu_9db3f37ea5728738d231",
+       "dtu_baebdecd2cd33a9d631a",
+       "dtu_232433fed1374770de5e"
+      ]
+     },
+     {
+      "id": "lart_0c8b968c15858579fd77",
+      "domain": "agents",
+      "type": "agent",
+      "ownerId": "recorder",
+      "title": "Research Sentinel",
+      "data": {
+       "name": "Research Sentinel",
+       "type": "general",
+       "description": "Sample",
+       "goals": [
+        "Monitor research papers",
+        "Summarize findings",
+        "Create DTUs from discoveries"
+       ],
+       "tools": [
+        "web_search",
+        "dtu_create",
+        "dtu_read",
+        "dtu_update",
+        "summarize"
+       ],
+       "model": "a-model",
+       "temperature": 0.3,
+       "maxTokens": 4096,
+       "enabled": false,
+       "status": "dormant",
+       "tickCount": 0,
+       "successRate": 0,
+       "avgLatency": 0,
+       "createdAt": "2026-06-15T16:00:00.000Z",
+       "memory": [],
+       "logs": [],
+       "isRunning": false
+      },
+      "meta": {
+       "tags": [],
+       "status": "draft",
+       "visibility": "private",
+       "scope": "local",
+       "consent": {
+        "publishToMarketplace": false,
+        "shareToFeed": false,
+        "allowCitations": false,
+        "allowAiTraining": false
+       },
+       "visibilitySetByOwner": false
+      },
+      "createdAt": "2026-12-26T04:25:39.582Z",
+      "updatedAt": "2026-12-26T04:25:39.582Z",
+      "version": 1,
+      "qualityScore": 0.3,
+      "_dtuIds": [
+       "dtu_4599ac5ec119d0a24966"
+      ]
+     },
+     {
+      "id": "lart_77113855cc5447add4d7",
+      "domain": "agents",
+      "type": "agent",
+      "ownerId": "recorder",
+      "title": "Research Sentinel",
+      "data": {
+       "name": "Research Sentinel",
+       "type": "general",
+       "description": "Sample",
+       "goals": [
+        "Monitor research papers",
+        "Summarize findings",
+        "Create DTUs from discoveries"
+       ],
+       "tools": [
+        "web_search",
+        "dtu_create",
+        "dtu_read",
+        "dtu_update",
+        "summarize"
+       ],
+       "model": "a-model",
+       "temperature": 0.3,
+       "maxTokens": 4096,
+       "enabled": false,
+       "status": "dormant",
+       "tickCount": 0,
+       "successRate": 0,
+       "avgLatency": 0,
+       "createdAt": "2026-06-15T16:00:00.000Z",
+       "memory": [],
+       "logs": [],
+       "isRunning": false
+      },
+      "meta": {
+       "tags": [],
+       "status": "draft",
+       "visibility": "private",
+       "scope": "local",
+       "consent": {
+        "publishToMarketplace": false,
+        "shareToFeed": false,
+        "allowCitations": false,
+        "allowAiTraining": false
+       },
+       "visibilitySetByOwner": false
+      },
+      "createdAt": "2026-12-26T04:24:30.736Z",
+      "updatedAt": "2026-12-26T04:24:30.736Z",
+      "version": 1,
+      "qualityScore": 0.3,
+      "_dtuIds": [
+       "dtu_b09ea81d527cb5a134ca"
+      ]
+     }
+    ],
+    "total": 3,
+    "domain": "agents",
+    "type": "agent",
+    "schema": {
+     "types": [
+      "agent",
+      "swarm",
+      "pipeline",
+      "orchestrator",
+      "worker"
+     ],
+     "validStatuses": [
+      "draft",
+      "configured",
+      "active",
+      "paused",
+      "stopped"
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "artifacts": [
+     {
+      "id": "lart_91d4dcacb4af606e9b88",
+      "domain": "agents",
+      "type": "agent",
+      "ownerId": "recorder",
+      "title": "Research Sentinel",
+      "data": {
+       "name": "Research Sentinel",
+       "type": "general",
+       "description": "Sample",
+       "goals": [
+        "Monitor research papers",
+        "Summarize findings",
+        "Create DTUs from discoveries"
+       ],
+       "tools": [
+        "web_search",
+        "dtu_create",
+        "dtu_read",
+        "dtu_update",
+        "summarize"
+       ],
+       "model": "a-model",
+       "temperature": 0.3,
+       "maxTokens": 4096,
+       "enabled": false,
+       "status": "dormant",
+       "tickCount": 1,
+       "successRate": 0,
+       "avgLatency": 0.002,
+       "createdAt": "2026-06-15T16:00:00.000Z",
+       "memory": [],
+       "logs": [
+        {
+         "timestamp": "2026-06-15T16:00:00.000Z",
+         "level": "warn",
+         "message": "Run partial: 5 steps, 260 tokens"
+        }
+       ],
+       "isRunning": false,
+       "startedAt": "2026-12-26T04:25:56.300Z",
+       "lastTick": "2026-06-15T16:00:00.000Z",
+       "stoppedAt": "2026-12-26T04:25:56.498Z"
+      },
+      "meta": {
+       "tags": [],
+       "status": "draft",
+       "visibility": "private",
+       "scope": "local",
+       "consent": {
+        "publishToMarketplace": false,
+        "shareToFeed": false,
+        "allowCitations": false,
+        "allowAiTraining": false
+       },
+       "visibilitySetByOwner": false
+      },
+      "createdAt": "2026-12-26T04:25:55.361Z",
+      "updatedAt": "2026-12-26T04:25:56.498Z",
+      "version": 4,
+      "qualityScore": 0.3,
+      "_dtuIds": [
+       "dtu_e3d93705a24cddfa3e17",
+       "dtu_d386c2c3549bfa7bd86d",
+       "dtu_9db3f37ea5728738d231",
+       "dtu_baebdecd2cd33a9d631a",
+       "dtu_232433fed1374770de5e"
+      ]
+     },
+     {
+      "id": "lart_0c8b968c15858579fd77",
+      "domain": "agents",
+      "type": "agent",
+      "ownerId": "recorder",
+      "title": "Research Sentinel",
+      "data": {
+       "name": "Research Sentinel",
+       "type": "general",
+       "description": "Sample",
+       "goals": [
+        "Monitor research papers",
+        "Summarize findings",
+        "Create DTUs from discoveries"
+       ],
+       "tools": [
+        "web_search",
+        "dtu_create",
+        "dtu_read",
+        "dtu_update",
+        "summarize"
+       ],
+       "model": "a-model",
+       "temperature": 0.3,
+       "maxTokens": 4096,
+       "enabled": false,
+       "status": "dormant",
+       "tickCount": 0,
+       "successRate": 0,
+       "avgLatency": 0,
+       "createdAt": "2026-06-15T16:00:00.000Z",
+       "memory": [],
+       "logs": [],
+       "isRunning": false
+      },
+      "meta": {
+       "tags": [],
+       "status": "draft",
+       "visibility": "private",
+       "scope": "local",
+       "consent": {
+        "publishToMarketplace": false,
+        "shareToFeed": false,
+        "allowCitations": false,
+        "allowAiTraining": false
+       },
+       "visibilitySetByOwner": false
+      },
+      "createdAt": "2026-12-26T04:25:39.582Z",
+      "updatedAt": "2026-12-26T04:25:39.582Z",
+      "version": 1,
+      "qualityScore": 0.3,
+      "_dtuIds": [
+       "dtu_4599ac5ec119d0a24966"
+      ]
+     },
+     {
+      "id": "lart_77113855cc5447add4d7",
+      "domain": "agents",
+      "type": "agent",
+      "ownerId": "recorder",
+      "title": "Research Sentinel",
+      "data": {
+       "name": "Research Sentinel",
+       "type": "general",
+       "description": "Sample",
+       "goals": [
+        "Monitor research papers",
+        "Summarize findings",
+        "Create DTUs from discoveries"
+       ],
+       "tools": [
+        "web_search",
+        "dtu_create",
+        "dtu_read",
+        "dtu_update",
+        "summarize"
+       ],
+       "model": "a-model",
+       "temperature": 0.3,
+       "maxTokens": 4096,
+       "enabled": false,
+       "status": "dormant",
+       "tickCount": 0,
+       "successRate": 0,
+       "avgLatency": 0,
+       "createdAt": "2026-06-15T16:00:00.000Z",
+       "memory": [],
+       "logs": [],
+       "isRunning": false
+      },
+      "meta": {
+       "tags": [],
+       "status": "draft",
+       "visibility": "private",
+       "scope": "local",
+       "consent": {
+        "publishToMarketplace": false,
+        "shareToFeed": false,
+        "allowCitations": false,
+        "allowAiTraining": false
+       },
+       "visibilitySetByOwner": false
+      },
+      "createdAt": "2026-12-26T04:24:30.736Z",
+      "updatedAt": "2026-12-26T04:24:30.736Z",
+      "version": 1,
+      "qualityScore": 0.3,
+      "_dtuIds": [
+       "dtu_b09ea81d527cb5a134ca"
+      ]
+     }
+    ],
+    "total": 3,
+    "domain": "agents",
+    "type": "agent",
+    "schema": {
+     "types": [
+      "agent",
+      "swarm",
+      "pipeline",
+      "orchestrator",
+      "worker"
+     ],
+     "validStatuses": [
+      "draft",
+      "configured",
+      "active",
+      "paused",
+      "stopped"
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "artifacts": [
+     {
+      "id": "lart_91d4dcacb4af606e9b88",
+      "domain": "agents",
+      "type": "agent",
+      "ownerId": "recorder",
+      "title": "Research Sentinel",
+      "data": {
+       "name": "Research Sentinel",
+       "type": "general",
+       "description": "Sample",
+       "goals": [
+        "Monitor research papers",
+        "Summarize findings",
+        "Create DTUs from discoveries"
+       ],
+       "tools": [
+        "web_search",
+        "dtu_create",
+        "dtu_read",
+        "dtu_update",
+        "summarize"
+       ],
+       "model": "a-model",
+       "temperature": 0.3,
+       "maxTokens": 4096,
+       "enabled": false,
+       "status": "dormant",
+       "tickCount": 1,
+       "successRate": 0,
+       "avgLatency": 0.002,
+       "createdAt": "2026-06-15T16:00:00.000Z",
+       "memory": [],
+       "logs": [
+        {
+         "timestamp": "2026-06-15T16:00:00.000Z",
+         "level": "warn",
+         "message": "Run partial: 5 steps, 260 tokens"
+        }
+       ],
+       "isRunning": false,
+       "startedAt": "2026-12-26T04:25:56.300Z",
+       "lastTick": "2026-06-15T16:00:00.000Z",
+       "stoppedAt": "2026-12-26T04:25:56.498Z"
+      },
+      "meta": {
+       "tags": [],
+       "status": "draft",
+       "visibility": "private",
+       "scope": "local",
+       "consent": {
+        "publishToMarketplace": false,
+        "shareToFeed": false,
+        "allowCitations": false,
+        "allowAiTraining": false
+       },
+       "visibilitySetByOwner": false
+      },
+      "createdAt": "2026-12-26T04:25:55.361Z",
+      "updatedAt": "2026-12-26T04:25:56.509Z",
+      "version": 5,
+      "qualityScore": 0.3,
+      "_dtuIds": [
+       "dtu_e3d93705a24cddfa3e17",
+       "dtu_d386c2c3549bfa7bd86d",
+       "dtu_9db3f37ea5728738d231",
+       "dtu_baebdecd2cd33a9d631a",
+       "dtu_232433fed1374770de5e"
+      ]
+     },
+     {
+      "id": "lart_0c8b968c15858579fd77",
+      "domain": "agents",
+      "type": "agent",
+      "ownerId": "recorder",
+      "title": "Research Sentinel",
+      "data": {
+       "name": "Research Sentinel",
+       "type": "general",
+       "description": "Sample",
+       "goals": [
+        "Monitor research papers",
+        "Summarize findings",
+        "Create DTUs from discoveries"
+       ],
+       "tools": [
+        "web_search",
+        "dtu_create",
+        "dtu_read",
+        "dtu_update",
+        "summarize"
+       ],
+       "model": "a-model",
+       "temperature": 0.3,
+       "maxTokens": 4096,
+       "enabled": false,
+       "status": "dormant",
+       "tickCount": 0,
+       "successRate": 0,
+       "avgLatency": 0,
+       "createdAt": "2026-06-15T16:00:00.000Z",
+       "memory": [],
+       "logs": [],
+       "isRunning": false
+      },
+      "meta": {
+       "tags": [],
+       "status": "draft",
+       "visibility": "private",
+       "scope": "local",
+       "consent": {
+        "publishToMarketplace": false,
+        "shareToFeed": false,
+        "allowCitations": false,
+        "allowAiTraining": false
+       },
+       "visibilitySetByOwner": false
+      },
+      "createdAt": "2026-12-26T04:25:39.582Z",
+      "updatedAt": "2026-12-26T04:25:39.582Z",
+      "version": 1,
+      "qualityScore": 0.3,
+      "_dtuIds": [
+       "dtu_4599ac5ec119d0a24966"
+      ]
+     },
+     {
+      "id": "lart_77113855cc5447add4d7",
+      "domain": "agents",
+      "type": "agent",
+      "ownerId": "recorder",
+      "title": "Research Sentinel",
+      "data": {
+       "name": "Research Sentinel",
+       "type": "general",
+       "description": "Sample",
+       "goals": [
+        "Monitor research papers",
+        "Summarize findings",
+        "Create DTUs from discoveries"
+       ],
+       "tools": [
+        "web_search",
+        "dtu_create",
+        "dtu_read",
+        "dtu_update",
+        "summarize"
+       ],
+       "model": "a-model",
+       "temperature": 0.3,
+       "maxTokens": 4096,
+       "enabled": false,
+       "status": "dormant",
+       "tickCount": 0,
+       "successRate": 0,
+       "avgLatency": 0,
+       "createdAt": "2026-06-15T16:00:00.000Z",
+       "memory": [],
+       "logs": [],
+       "isRunning": false
+      },
+      "meta": {
+       "tags": [],
+       "status": "draft",
+       "visibility": "private",
+       "scope": "local",
+       "consent": {
+        "publishToMarketplace": false,
+        "shareToFeed": false,
+        "allowCitations": false,
+        "allowAiTraining": false
+       },
+       "visibilitySetByOwner": false
+      },
+      "createdAt": "2026-12-26T04:24:30.736Z",
+      "updatedAt": "2026-12-26T04:24:30.736Z",
+      "version": 1,
+      "qualityScore": 0.3,
+      "_dtuIds": [
+       "dtu_b09ea81d527cb5a134ca"
+      ]
+     }
+    ],
+    "total": 3,
+    "domain": "agents",
+    "type": "agent",
+    "schema": {
+     "types": [
+      "agent",
+      "swarm",
+      "pipeline",
+      "orchestrator",
+      "worker"
+     ],
+     "validStatuses": [
+      "draft",
+      "configured",
+      "active",
+      "paused",
+      "stopped"
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "artifacts": [
+     {
+      "id": "lart_91d4dcacb4af606e9b88",
+      "domain": "agents",
+      "type": "agent",
+      "ownerId": "recorder",
+      "title": "Research Sentinel",
+      "data": {
+       "name": "Research Sentinel",
+       "type": "general",
+       "description": "Sample",
+       "goals": [
+        "Monitor research papers",
+        "Summarize findings",
+        "Create DTUs from discoveries"
+       ],
+       "tools": [
+        "web_search",
+        "dtu_create",
+        "dtu_read",
+        "dtu_update",
+        "summarize"
+       ],
+       "model": "a-model",
+       "temperature": 0.3,
+       "maxTokens": 4096,
+       "enabled": false,
+       "status": "running",
+       "tickCount": 1,
+       "successRate": 0,
+       "avgLatency": 0.002,
+       "createdAt": "2026-06-15T16:00:00.000Z",
+       "memory": [],
+       "logs": [
+        {
+         "timestamp": "2026-06-15T16:00:00.000Z",
+         "level": "warn",
+         "message": "Run partial: 5 steps, 260 tokens"
+        }
+       ],
+       "isRunning": false,
+       "startedAt": "2026-12-26T04:25:56.300Z",
+       "lastTick": "2026-06-15T16:00:00.000Z",
+       "stoppedAt": "2026-12-26T04:25:56.498Z"
+      },
+      "meta": {
+       "tags": [],
+       "status": "draft",
+       "visibility": "private",
+       "scope": "local",
+       "consent": {
+        "publishToMarketplace": false,
+        "shareToFeed": false,
+        "allowCitations": false,
+        "allowAiTraining": false
+       },
+       "visibilitySetByOwner": false
+      },
+      "createdAt": "2026-12-26T04:25:55.361Z",
+      "updatedAt": "2026-12-26T04:25:56.535Z",
+      "version": 6,
+      "qualityScore": 0.3,
+      "_dtuIds": [
+       "dtu_e3d93705a24cddfa3e17",
+       "dtu_d386c2c3549bfa7bd86d",
+       "dtu_9db3f37ea5728738d231",
+       "dtu_baebdecd2cd33a9d631a",
+       "dtu_232433fed1374770de5e"
+      ]
+     },
+     {
+      "id": "lart_0c8b968c15858579fd77",
+      "domain": "agents",
+      "type": "agent",
+      "ownerId": "recorder",
+      "title": "Research Sentinel",
+      "data": {
+       "name": "Research Sentinel",
+       "type": "general",
+       "description": "Sample",
+       "goals": [
+        "Monitor research papers",
+        "Summarize findings",
+        "Create DTUs from discoveries"
+       ],
+       "tools": [
+        "web_search",
+        "dtu_create",
+        "dtu_read",
+        "dtu_update",
+        "summarize"
+       ],
+       "model": "a-model",
+       "temperature": 0.3,
+       "maxTokens": 4096,
+       "enabled": false,
+       "status": "dormant",
+       "tickCount": 0,
+       "successRate": 0,
+       "avgLatency": 0,
+       "createdAt": "2026-06-15T16:00:00.000Z",
+       "memory": [],
+       "logs": [],
+       "isRunning": false
+      },
+      "meta": {
+       "tags": [],
+       "status": "draft",
+       "visibility": "private",
+       "scope": "local",
+       "consent": {
+        "publishToMarketplace": false,
+        "shareToFeed": false,
+        "allowCitations": false,
+        "allowAiTraining": false
+       },
+       "visibilitySetByOwner": false
+      },
+      "createdAt": "2026-12-26T04:25:39.582Z",
+      "updatedAt": "2026-12-26T04:25:39.582Z",
+      "version": 1,
+      "qualityScore": 0.3,
+      "_dtuIds": [
+       "dtu_4599ac5ec119d0a24966"
+      ]
+     },
+     {
+      "id": "lart_77113855cc5447add4d7",
+      "domain": "agents",
+      "type": "agent",
+      "ownerId": "recorder",
+      "title": "Research Sentinel",
+      "data": {
+       "name": "Research Sentinel",
+       "type": "general",
+       "description": "Sample",
+       "goals": [
+        "Monitor research papers",
+        "Summarize findings",
+        "Create DTUs from discoveries"
+       ],
+       "tools": [
+        "web_search",
+        "dtu_create",
+        "dtu_read",
+        "dtu_update",
+        "summarize"
+       ],
+       "model": "a-model",
+       "temperature": 0.3,
+       "maxTokens": 4096,
+       "enabled": false,
+       "status": "dormant",
+       "tickCount": 0,
+       "successRate": 0,
+       "avgLatency": 0,
+       "createdAt": "2026-06-15T16:00:00.000Z",
+       "memory": [],
+       "logs": [],
+       "isRunning": false
+      },
+      "meta": {
+       "tags": [],
+       "status": "draft",
+       "visibility": "private",
+       "scope": "local",
+       "consent": {
+        "publishToMarketplace": false,
+        "shareToFeed": false,
+        "allowCitations": false,
+        "allowAiTraining": false
+       },
+       "visibilitySetByOwner": false
+      },
+      "createdAt": "2026-12-26T04:24:30.736Z",
+      "updatedAt": "2026-12-26T04:24:30.736Z",
+      "version": 1,
+      "qualityScore": 0.3,
+      "_dtuIds": [
+       "dtu_b09ea81d527cb5a134ca"
+      ]
+     }
+    ],
+    "total": 3,
+    "domain": "agents",
+    "type": "agent",
+    "schema": {
+     "types": [
+      "agent",
+      "swarm",
+      "pipeline",
+      "orchestrator",
+      "worker"
+     ],
+     "validStatuses": [
+      "draft",
+      "configured",
+      "active",
+      "paused",
+      "stopped"
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "artifacts": [
+     {
+      "id": "lart_91d4dcacb4af606e9b88",
+      "domain": "agents",
+      "type": "agent",
+      "ownerId": "recorder",
+      "title": "Research Sentinel",
+      "data": {
+       "name": "Research Sentinel",
+       "type": "general",
+       "description": "Sample",
+       "goals": [
+        "Monitor research papers",
+        "Summarize findings",
+        "Create DTUs from discoveries"
+       ],
+       "tools": [
+        "web_search",
+        "dtu_create",
+        "dtu_read",
+        "dtu_update",
+        "summarize"
+       ],
+       "model": "a-model",
+       "temperature": 0.3,
+       "maxTokens": 4096,
+       "enabled": false,
+       "status": "running",
+       "tickCount": 1,
+       "successRate": 0,
+       "avgLatency": 0.002,
+       "createdAt": "2026-06-15T16:00:00.000Z",
+       "memory": [],
+       "logs": [
+        {
+         "timestamp": "2026-06-15T16:00:00.000Z",
+         "level": "warn",
+         "message": "Run partial: 5 steps, 260 tokens"
+        }
+       ],
+       "isRunning": false,
+       "startedAt": "2026-12-26T04:25:56.300Z",
+       "lastTick": "2026-06-15T16:00:00.000Z",
+       "stoppedAt": "2026-12-26T04:25:56.498Z"
+      },
+      "meta": {
+       "tags": [],
+       "status": "draft",
+       "visibility": "private",
+       "scope": "local",
+       "consent": {
+        "publishToMarketplace": false,
+        "shareToFeed": false,
+        "allowCitations": false,
+        "allowAiTraining": false
+       },
+       "visibilitySetByOwner": false
+      },
+      "createdAt": "2026-12-26T04:25:55.361Z",
+      "updatedAt": "2026-12-26T04:25:56.535Z",
+      "version": 6,
+      "qualityScore": 0.3,
+      "_dtuIds": [
+       "dtu_e3d93705a24cddfa3e17",
+       "dtu_d386c2c3549bfa7bd86d",
+       "dtu_9db3f37ea5728738d231",
+       "dtu_baebdecd2cd33a9d631a",
+       "dtu_232433fed1374770de5e"
+      ]
+     },
+     {
+      "id": "lart_0c8b968c15858579fd77",
+      "domain": "agents",
+      "type": "agent",
+      "ownerId": "recorder",
+      "title": "Research Sentinel",
+      "data": {
+       "name": "Research Sentinel",
+       "type": "general",
+       "description": "Sample",
+       "goals": [
+        "Monitor research papers",
+        "Summarize findings",
+        "Create DTUs from discoveries"
+       ],
+       "tools": [
+        "web_search",
+        "dtu_create",
+        "dtu_read",
+        "dtu_update",
+        "summarize"
+       ],
+       "model": "a-model",
+       "temperature": 0.3,
+       "maxTokens": 4096,
+       "enabled": false,
+       "status": "dormant",
+       "tickCount": 0,
+       "successRate": 0,
+       "avgLatency": 0,
+       "createdAt": "2026-06-15T16:00:00.000Z",
+       "memory": [],
+       "logs": [],
+       "isRunning": false
+      },
+      "meta": {
+       "tags": [],
+       "status": "draft",
+       "visibility": "private",
+       "scope": "local",
+       "consent": {
+        "publishToMarketplace": false,
+        "shareToFeed": false,
+        "allowCitations": false,
+        "allowAiTraining": false
+       },
+       "visibilitySetByOwner": false
+      },
+      "createdAt": "2026-12-26T04:25:39.582Z",
+      "updatedAt": "2026-12-26T04:25:39.582Z",
+      "version": 1,
+      "qualityScore": 0.3,
+      "_dtuIds": [
+       "dtu_4599ac5ec119d0a24966"
+      ]
+     },
+     {
+      "id": "lart_77113855cc5447add4d7",
+      "domain": "agents",
+      "type": "agent",
+      "ownerId": "recorder",
+      "title": "Research Sentinel",
+      "data": {
+       "name": "Research Sentinel",
+       "type": "general",
+       "description": "Sample",
+       "goals": [
+        "Monitor research papers",
+        "Summarize findings",
+        "Create DTUs from discoveries"
+       ],
+       "tools": [
+        "web_search",
+        "dtu_create",
+        "dtu_read",
+        "dtu_update",
+        "summarize"
+       ],
+       "model": "a-model",
+       "temperature": 0.3,
+       "maxTokens": 4096,
+       "enabled": false,
+       "status": "dormant",
+       "tickCount": 0,
+       "successRate": 0,
+       "avgLatency": 0,
+       "createdAt": "2026-06-15T16:00:00.000Z",
+       "memory": [],
+       "logs": [],
+       "isRunning": false
+      },
+      "meta": {
+       "tags": [],
+       "status": "draft",
+       "visibility": "private",
+       "scope": "local",
+       "consent": {
+        "publishToMarketplace": false,
+        "shareToFeed": false,
+        "allowCitations": false,
+        "allowAiTraining": false
+       },
+       "visibilitySetByOwner": false
+      },
+      "createdAt": "2026-12-26T04:24:30.736Z",
+      "updatedAt": "2026-12-26T04:24:30.736Z",
+      "version": 1,
+      "qualityScore": 0.3,
+      "_dtuIds": [
+       "dtu_b09ea81d527cb5a134ca"
+      ]
+     }
+    ],
+    "total": 3,
+    "domain": "agents",
+    "type": "agent",
+    "schema": {
+     "types": [
+      "agent",
+      "swarm",
+      "pipeline",
+      "orchestrator",
+      "worker"
+     ],
+     "validStatuses": [
+      "draft",
+      "configured",
+      "active",
+      "paused",
+      "stopped"
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "artifacts": [
+     {
+      "id": "lart_91d4dcacb4af606e9b88",
+      "domain": "agents",
+      "type": "agent",
+      "ownerId": "recorder",
+      "title": "Research Sentinel",
+      "data": {
+       "name": "Research Sentinel",
+       "type": "general",
+       "description": "Sample",
+       "goals": [
+        "Monitor research papers",
+        "Summarize findings",
+        "Create DTUs from discoveries"
+       ],
+       "tools": [
+        "web_search",
+        "dtu_create",
+        "dtu_read",
+        "dtu_update",
+        "summarize"
+       ],
+       "model": "a-model",
+       "temperature": 0.3,
+       "maxTokens": 4096,
+       "enabled": false,
+       "status": "error",
+       "tickCount": 2,
+       "successRate": 0,
+       "avgLatency": 0.002,
+       "createdAt": "2026-06-15T16:00:00.000Z",
+       "memory": [],
+       "logs": [
+        {
+         "timestamp": "2026-06-15T16:00:00.000Z",
+         "level": "warn",
+         "message": "Run partial: 5 steps, 260 tokens"
+        },
+        {
+         "timestamp": "2026-06-15T16:00:00.000Z",
+         "level": "warn",
+         "message": "Run partial: 5 steps, 216 tokens"
+        }
+       ],
+       "isRunning": false,
+       "startedAt": "2026-12-26T04:25:56.300Z",
+       "lastTick": "2026-06-15T16:00:00.000Z",
+       "stoppedAt": "2026-12-26T04:25:56.498Z"
+      },
+      "meta": {
+       "tags": [],
+       "status": "draft",
+       "visibility": "private",
+       "scope": "local",
+       "consent": {
+        "publishToMarketplace": false,
+        "shareToFeed": false,
+        "allowCitations": false,
+        "allowAiTraining": false
+       },
+       "visibilitySetByOwner": false
+      },
+      "createdAt": "2026-12-26T04:25:55.361Z",
+      "updatedAt": "2026-12-26T04:25:56.569Z",
+      "version": 7,
+      "qualityScore": 0.3,
+      "_dtuIds": [
+       "dtu_e3d93705a24cddfa3e17",
+       "dtu_d386c2c3549bfa7bd86d",
+       "dtu_9db3f37ea5728738d231",
+       "dtu_baebdecd2cd33a9d631a",
+       "dtu_232433fed1374770de5e"
+      ]
+     },
+     {
+      "id": "lart_0c8b968c15858579fd77",
+      "domain": "agents",
+      "type": "agent",
+      "ownerId": "recorder",
+      "title": "Research Sentinel",
+      "data": {
+       "name": "Research Sentinel",
+       "type": "general",
+       "description": "Sample",
+       "goals": [
+        "Monitor research papers",
+        "Summarize findings",
+        "Create DTUs from discoveries"
+       ],
+       "tools": [
+        "web_search",
+        "dtu_create",
+        "dtu_read",
+        "dtu_update",
+        "summarize"
+       ],
+       "model": "a-model",
+       "temperature": 0.3,
+       "maxTokens": 4096,
+       "enabled": false,
+       "status": "dormant",
+       "tickCount": 0,
+       "successRate": 0,
+       "avgLatency": 0,
+       "createdAt": "2026-06-15T16:00:00.000Z",
+       "memory": [],
+       "logs": [],
+       "isRunning": false
+      },
+      "meta": {
+       "tags": [],
+       "status": "draft",
+       "visibility": "private",
+       "scope": "local",
+       "consent": {
+        "publishToMarketplace": false,
+        "shareToFeed": false,
+        "allowCitations": false,
+        "allowAiTraining": false
+       },
+       "visibilitySetByOwner": false
+      },
+      "createdAt": "2026-12-26T04:25:39.582Z",
+      "updatedAt": "2026-12-26T04:25:39.582Z",
+      "version": 1,
+      "qualityScore": 0.3,
+      "_dtuIds": [
+       "dtu_4599ac5ec119d0a24966"
+      ]
+     },
+     {
+      "id": "lart_77113855cc5447add4d7",
+      "domain": "agents",
+      "type": "agent",
+      "ownerId": "recorder",
+      "title": "Research Sentinel",
+      "data": {
+       "name": "Research Sentinel",
+       "type": "general",
+       "description": "Sample",
+       "goals": [
+        "Monitor research papers",
+        "Summarize findings",
+        "Create DTUs from discoveries"
+       ],
+       "tools": [
+        "web_search",
+        "dtu_create",
+        "dtu_read",
+        "dtu_update",
+        "summarize"
+       ],
+       "model": "a-model",
+       "temperature": 0.3,
+       "maxTokens": 4096,
+       "enabled": false,
+       "status": "dormant",
+       "tickCount": 0,
+       "successRate": 0,
+       "avgLatency": 0,
+       "createdAt": "2026-06-15T16:00:00.000Z",
+       "memory": [],
+       "logs": [],
+       "isRunning": false
+      },
+      "meta": {
+       "tags": [],
+       "status": "draft",
+       "visibility": "private",
+       "scope": "local",
+       "consent": {
+        "publishToMarketplace": false,
+        "shareToFeed": false,
+        "allowCitations": false,
+        "allowAiTraining": false
+       },
+       "visibilitySetByOwner": false
+      },
+      "createdAt": "2026-12-26T04:24:30.736Z",
+      "updatedAt": "2026-12-26T04:24:30.736Z",
+      "version": 1,
+      "qualityScore": 0.3,
+      "_dtuIds": [
+       "dtu_b09ea81d527cb5a134ca"
+      ]
+     }
+    ],
+    "total": 3,
+    "domain": "agents",
+    "type": "agent",
+    "schema": {
+     "types": [
+      "agent",
+      "swarm",
+      "pipeline",
+      "orchestrator",
+      "worker"
+     ],
+     "validStatuses": [
+      "draft",
+      "configured",
+      "active",
+      "paused",
+      "stopped"
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "artifacts": [
+     {
+      "id": "lart_91d4dcacb4af606e9b88",
+      "domain": "agents",
+      "type": "agent",
+      "ownerId": "recorder",
+      "title": "Research Sentinel",
+      "data": {
+       "name": "Research Sentinel",
+       "type": "general",
+       "description": "Sample",
+       "goals": [
+        "Monitor research papers",
+        "Summarize findings",
+        "Create DTUs from discoveries"
+       ],
+       "tools": [
+        "web_search",
+        "dtu_create",
+        "dtu_read",
+        "dtu_update",
+        "summarize"
+       ],
+       "model": "a-model",
+       "temperature": 0.3,
+       "maxTokens": 4096,
+       "enabled": false,
+       "status": "error",
+       "tickCount": 2,
+       "successRate": 0,
+       "avgLatency": 0.002,
+       "createdAt": "2026-06-15T16:00:00.000Z",
+       "memory": [],
+       "logs": [
+        {
+         "timestamp": "2026-06-15T16:00:00.000Z",
+         "level": "warn",
+         "message": "Run partial: 5 steps, 260 tokens"
+        },
+        {
+         "timestamp": "2026-06-15T16:00:00.000Z",
+         "level": "warn",
+         "message": "Run partial: 5 steps, 216 tokens"
+        }
+       ],
+       "isRunning": false,
+       "startedAt": "2026-12-26T04:25:56.300Z",
+       "lastTick": "2026-06-15T16:00:00.000Z",
+       "stoppedAt": "2026-12-26T04:25:56.498Z"
+      },
+      "meta": {
+       "tags": [],
+       "status": "draft",
+       "visibility": "private",
+       "scope": "local",
+       "consent": {
+        "publishToMarketplace": false,
+        "shareToFeed": false,
+        "allowCitations": false,
+        "allowAiTraining": false
+       },
+       "visibilitySetByOwner": false
+      },
+      "createdAt": "2026-12-26T04:25:55.361Z",
+      "updatedAt": "2026-12-26T04:25:56.732Z",
+      "version": 8,
+      "qualityScore": 0.3,
+      "_dtuIds": [
+       "dtu_e3d93705a24cddfa3e17",
+       "dtu_d386c2c3549bfa7bd86d",
+       "dtu_9db3f37ea5728738d231",
+       "dtu_baebdecd2cd33a9d631a",
+       "dtu_232433fed1374770de5e"
+      ]
+     },
+     {
+      "id": "lart_0c8b968c15858579fd77",
+      "domain": "agents",
+      "type": "agent",
+      "ownerId": "recorder",
+      "title": "Research Sentinel",
+      "data": {
+       "name": "Research Sentinel",
+       "type": "general",
+       "description": "Sample",
+       "goals": [
+        "Monitor research papers",
+        "Summarize findings",
+        "Create DTUs from discoveries"
+       ],
+       "tools": [
+        "web_search",
+        "dtu_create",
+        "dtu_read",
+        "dtu_update",
+        "summarize"
+       ],
+       "model": "a-model",
+       "temperature": 0.3,
+       "maxTokens": 4096,
+       "enabled": false,
+       "status": "dormant",
+       "tickCount": 0,
+       "successRate": 0,
+       "avgLatency": 0,
+       "createdAt": "2026-06-15T16:00:00.000Z",
+       "memory": [],
+       "logs": [],
+       "isRunning": false
+      },
+      "meta": {
+       "tags": [],
+       "status": "draft",
+       "visibility": "private",
+       "scope": "local",
+       "consent": {
+        "publishToMarketplace": false,
+        "shareToFeed": false,
+        "allowCitations": false,
+        "allowAiTraining": false
+       },
+       "visibilitySetByOwner": false
+      },
+      "createdAt": "2026-12-26T04:25:39.582Z",
+      "updatedAt": "2026-12-26T04:25:39.582Z",
+      "version": 1,
+      "qualityScore": 0.3,
+      "_dtuIds": [
+       "dtu_4599ac5ec119d0a24966"
+      ]
+     },
+     {
+      "id": "lart_77113855cc5447add4d7",
+      "domain": "agents",
+      "type": "agent",
+      "ownerId": "recorder",
+      "title": "Research Sentinel",
+      "data": {
+       "name": "Research Sentinel",
+       "type": "general",
+       "description": "Sample",
+       "goals": [
+        "Monitor research papers",
+        "Summarize findings",
+        "Create DTUs from discoveries"
+       ],
+       "tools": [
+        "web_search",
+        "dtu_create",
+        "dtu_read",
+        "dtu_update",
+        "summarize"
+       ],
+       "model": "a-model",
+       "temperature": 0.3,
+       "maxTokens": 4096,
+       "enabled": false,
+       "status": "dormant",
+       "tickCount": 0,
+       "successRate": 0,
+       "avgLatency": 0,
+       "createdAt": "2026-06-15T16:00:00.000Z",
+       "memory": [],
+       "logs": [],
+       "isRunning": false
+      },
+      "meta": {
+       "tags": [],
+       "status": "draft",
+       "visibility": "private",
+       "scope": "local",
+       "consent": {
+        "publishToMarketplace": false,
+        "shareToFeed": false,
+        "allowCitations": false,
+        "allowAiTraining": false
+       },
+       "visibilitySetByOwner": false
+      },
+      "createdAt": "2026-12-26T04:24:30.736Z",
+      "updatedAt": "2026-12-26T04:24:30.736Z",
+      "version": 1,
+      "qualityScore": 0.3,
+      "_dtuIds": [
+       "dtu_b09ea81d527cb5a134ca"
+      ]
+     }
+    ],
+    "total": 3,
+    "domain": "agents",
+    "type": "agent",
+    "schema": {
+     "types": [
+      "agent",
+      "swarm",
+      "pipeline",
+      "orchestrator",
+      "worker"
+     ],
+     "validStatuses": [
+      "draft",
+      "configured",
+      "active",
+      "paused",
+      "stopped"
+     ]
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run agents.listRuns": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "runs": [
+      {
+       "id": "run_my3x28lb_kf7ibj",
+       "agentId": "lart_0c8b968c15858579fd77",
+       "agentName": "Research Sentinel",
+       "goal": "Sample",
+       "status": "partial",
+       "stoppedReason": null,
+       "trigger": "schedule:interval",
+       "tokensEstimated": true,
+       "steps": [
+        {
+         "index": 1,
+         "tool": "dtu_read",
+         "toolKind": "read",
+         "output": {
+          "query": "Sample",
+          "found": 5,
+          "dtus": [
+           {
+            "id": "dtu_0e84edc5d88d8a24620b",
+            "title": "Farm plan — 3000 Sampleac",
+            "summary": "",
+            "score": 1
+           },
+           {
+            "id": "dtu_2a5d993703498c714aad",
+            "title": "Commonsense — Sample",
+            "summary": "",
+            "score": 1
+           },
+           {
+            "id": "dtu_b1f8b4d2a241ff8d6a08",
+            "title": "Property — Sample",
+            "summary": "",
+            "score": 1
+           },
+           {
+            "id": "dtu_c427005ca3bbd6525364",
+            "title": "Stratigraphic column — 1 layers, 10m (Sample to Sample)",
+            "summary": "Sample: sandstone, 10m (0-10m), age Sample, fossils: Sample",
+            "score": 1
+           },
+           {
+            "id": "dtu_65f2d6f8cc31989730a3",
+            "title": "Insurance — Sample",
+            "summary": "",
+            "score": 1
+           }
+          ]
+         },
+         "latencyMs": 0,
+         "tokens": 145,
+         "tokensEstimated": true,
+         "status": "ok",
+         "ts": "2026-12-26T04:25:39.839Z"
+        },
+        {
+         "index": 2,
+         "tool": "classify",
+         "toolKind": "compute",
+         "error": "llm_empty_response",
+         "latencyMs": 0,
+         "tokens": 0,
+         "tokensEstimated": true,
+         "status": "error",
+         "ts": "2026-12-26T04:25:39.839Z"
+        },
+        {
+         "index": 3,
+         "tool": "summarize",
+         "toolKind": "compute",
+         "error": "llm_empty_response",
+         "latencyMs": 0,
+         "tokens": 0,
+         "tokensEstimated": true,
+         "status": "error",
+         "ts": "2026-12-26T04:25:39.839Z"
+        }
+       ],
+       "stepCount": 3,
+       "totalLatencyMs": 0,
+       "totalTokens": 145,
+       "startedAt": "2026-12-26T04:25:39.839Z",
+       "finishedAt": "2026-12-26T04:25:39.839Z"
+      },
+      {
+       "id": "run_my3x0rn2_b2iei7",
+       "agentId": "lart_77113855cc5447add4d7",
+       "agentName": "Research Sentinel",
+       "goal": "Sample",
+       "status": "partial",
+       "stoppedReason": null,
+       "trigger": "schedule:interval",
+       "tokensEstimated": true,
+       "steps": [
+        {
+         "index": 1,
+         "tool": "dtu_read",
+         "toolKind": "read",
+         "output": {
+          "query": "Sample",
+          "found": 5,
+          "dtus": [
+           {
+            "id": "dtu_0e84edc5d88d8a24620b",
+            "title": "Farm plan — 3000 Sampleac",
+            "summary": "",
+            "score": 1
+           },
+           {
+            "id": "dtu_2a5d993703498c714aad",
+            "title": "Commonsense — Sample",
+            "summary": "",
+            "score": 1
+           },
+           {
+            "id": "dtu_b1f8b4d2a241ff8d6a08",
+            "title": "Property — Sample",
+            "summary": "",
+            "score": 1
+           },
+           {
+            "id": "dtu_c427005ca3bbd6525364",
+            "title": "Stratigraphic column — 1 layers, 10m (Sample to Sample)",
+            "summary": "Sample: sandstone, 10m (0-10m), age Sample, fossils: Sample",
+            "score": 1
+           },
+           {
+            "id": "dtu_65f2d6f8cc31989730a3",
+            "title": "Insurance — Sample",
+            "summary": "",
+            "score": 1
+           }
+          ]
+         },
+         "latencyMs": 0,
+         "tokens": 145,
+         "tokensEstimated": true,
+         "status": "ok",
+         "ts": "2026-12-26T04:24:31.214Z"
+        },
+        {
+         "index": 2,
+         "tool": "classify",
+         "toolKind": "compute",
+         "error": "llm_empty_response",
+         "latencyMs": 0,
+         "tokens": 0,
+         "tokensEstimated": true,
+         "status": "error",
+         "ts": "2026-12-26T04:24:31.214Z"
+        },
+        {
+         "index": 3,
+         "tool": "summarize",
+         "toolKind": "compute",
+         "error": "llm_empty_response",
+         "latencyMs": 0,
+         "tokens": 0,
+         "tokensEstimated": true,
+         "status": "error",
+         "ts": "2026-12-26T04:24:31.214Z"
+        }
+       ],
+       "stepCount": 3,
+       "totalLatencyMs": 0,
+       "totalTokens": 145,
+       "startedAt": "2026-12-26T04:24:31.214Z",
+       "finishedAt": "2026-12-26T04:24:31.214Z"
+      },
+      {
+       "id": "run_my3wxfk1_ghcpo2",
+       "agentId": "a1",
+       "agentName": "Scout",
+       "goal": "Sample",
+       "status": "partial",
+       "stoppedReason": null,
+       "trigger": "schedule:interval",
+       "tokensEstimated": true,
+       "steps": [
+        {
+         "index": 1,
+         "tool": "dtu_read",
+         "toolKind": "read",
+         "output": {
+          "query": "Sample",
+          "found": 3,
+          "dtus": [
+           {
+            "id": "dtu_0e84edc5d88d8a24620b",
+            "title": "Farm plan — 3000 Sampleac",
+            "summary": "",
+            "score": 1
+           },
+           {
+            "id": "dtu_2a5d993703498c714aad",
+            "title": "Commonsense — Sample",
+            "summary": "",
+            "score": 1
+           },
+           {
+            "id": "dtu_b1f8b4d2a241ff8d6a08",
+            "title": "Property — Sample",
+            "summary": "",
+            "score": 1
+           }
+          ]
+         },
+         "latencyMs": 0,
+         "tokens": 78,
+         "tokensEstimated": true,
+         "status": "ok",
+         "ts": "2026-12-26T04:21:55.584Z"
+        },
+        {
+         "index": 2,
+         "tool": "classify",
+         "toolKind": "compute",
+         "error": "llm_empty_response",
+         "latencyMs": 1,
+         "tokens": 0,
+         "tokensEstimated": true,
+         "status": "error",
+         "ts": "2026-12-26T04:21:55.585Z"
+        },
+        {
+         "index": 3,
+         "tool": "summarize",
+         "toolKind": "compute",
+         "error": "llm_empty_response",
+         "latencyMs": 0,
+         "tokens": 0,
+         "tokensEstimated": true,
+         "status": "error",
+         "ts": "2026-12-26T04:21:55.585Z"
+        }
+       ],
+       "stepCount": 3,
+       "totalLatencyMs": 1,
+       "totalTokens": 78,
+       "startedAt": "2026-12-26T04:21:55.585Z",
+       "finishedAt": "2026-12-26T04:21:55.585Z"
+      },
+      {
+       "id": "orch_my3wxffw_js4okp",
+       "agentId": "graph_my3wxduv_ty2vbh",
+       "agentName": "Sample",
+       "goal": "Sample",
+       "status": "partial",
+       "stoppedReason": null,
+       "trigger": "graph",
+       "tokensEstimated": true,
+       "steps": [
+        {
+         "index": 1,
+         "tool": "dtu_read",
+         "status": "ok",
+         "output": {
+          "query": "Sample (Editor)",
+          "found": 3,
+          "dtus": [
+           {
+            "id": "dtu_0e84edc5d88d8a24620b",
+            "title": "Farm plan — 3000 Sampleac",
+            "summary": "",
+            "score": 1
+           },
+           {
+            "id": "dtu_2a5d993703498c714aad",
+            "title": "Commonsense — Sample",
+            "summary": "",
+            "score": 1
+           },
+           {
+            "id": "dtu_b1f8b4d2a241ff8d6a08",
+            "title": "Property — Sample",
+            "summary": "",
+            "score": 1
+           }
+          ]
+         },
+         "latencyMs": 0,
+         "tokens": 82
+        },
+        {
+         "index": 2,
+         "tool": "summarize",
+         "status": "error",
+         "error": "llm_empty_response",
+         "latencyMs": 0,
+         "tokens": 0
+        }
+       ],
+       "stepCount": 2,
+       "totalLatencyMs": 0,
+       "totalTokens": 82,
+       "startedAt": "2026-12-26T04:21:55.436Z",
+       "finishedAt": "2026-12-26T04:21:55.436Z"
+      }
+     ],
+     "total": 4
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "runs": [
+      {
+       "id": "run_my3x2krt_9gvwqu",
+       "agentId": "lart_91d4dcacb4af606e9b88",
+       "agentName": "Research Sentinel",
+       "goal": "Sample",
+       "status": "partial",
+       "stoppedReason": null,
+       "trigger": "schedule:interval",
+       "tokensEstimated": true,
+       "steps": [
+        {
+         "index": 1,
+         "tool": "dtu_read",
+         "toolKind": "read",
+         "output": {
+          "query": "Sample",
+          "found": 5,
+          "dtus": [
+           {
+            "id": "dtu_0e84edc5d88d8a24620b",
+            "title": "Farm plan — 3000 Sampleac",
+            "summary": "",
+            "score": 1
+           },
+           {
+            "id": "dtu_2a5d993703498c714aad",
+            "title": "Commonsense — Sample",
+            "summary": "",
+            "score": 1
+           },
+           {
+            "id": "dtu_b1f8b4d2a241ff8d6a08",
+            "title": "Property — Sample",
+            "summary": "",
+            "score": 1
+           },
+           {
+            "id": "dtu_c427005ca3bbd6525364",
+            "title": "Stratigraphic column — 1 layers, 10m (Sample to Sample)",
+            "summary": "Sample: sandstone, 10m (0-10m), age Sample, fossils: Sample",
+            "score": 1
+           },
+           {
+            "id": "dtu_65f2d6f8cc31989730a3",
+            "title": "Insurance — Sample",
+            "summary": "",
+            "score": 1
+           }
+          ]
+         },
+         "latencyMs": 0,
+         "tokens": 145,
+         "tokensEstimated": true,
+         "status": "ok",
+         "ts": "2026-12-26T04:25:55.625Z"
+        },
+        {
+         "index": 2,
+         "tool": "classify",
+         "toolKind": "compute",
+         "error": "llm_empty_response",
+         "latencyMs": 0,
+         "tokens": 0,
+         "tokensEstimated": true,
+         "status": "error",
+         "ts": "2026-12-26T04:25:55.625Z"
+        },
+        {
+         "index": 3,
+         "tool": "summarize",
+         "toolKind": "compute",
+         "error": "llm_empty_response",
+         "latencyMs": 0,
+         "tokens": 0,
+         "tokensEstimated": true,
+         "status": "error",
+         "ts": "2026-12-26T04:25:55.625Z"
+        }
+       ],
+       "stepCount": 3,
+       "totalLatencyMs": 0,
+       "totalTokens": 145,
+       "startedAt": "2026-12-26T04:25:55.625Z",
+       "finishedAt": "2026-12-26T04:25:55.625Z"
+      },
+      {
+       "id": "run_my3x28lb_kf7ibj",
+       "agentId": "lart_0c8b968c15858579fd77",
+       "agentName": "Research Sentinel",
+       "goal": "Sample",
+       "status": "partial",
+       "stoppedReason": null,
+       "trigger": "schedule:interval",
+       "tokensEstimated": true,
+       "steps": [
+        {
+         "index": 1,
+         "tool": "dtu_read",
+         "toolKind": "read",
+         "output": {
+          "query": "Sample",
+          "found": 5,
+          "dtus": [
+           {
+            "id": "dtu_0e84edc5d88d8a24620b",
+            "title": "Farm plan — 3000 Sampleac",
+            "summary": "",
+            "score": 1
+           },
+           {
+            "id": "dtu_2a5d993703498c714aad",
+            "title": "Commonsense — Sample",
+            "summary": "",
+            "score": 1
+           },
+           {
+            "id": "dtu_b1f8b4d2a241ff8d6a08",
+            "title": "Property — Sample",
+            "summary": "",
+            "score": 1
+           },
+           {
+            "id": "dtu_c427005ca3bbd6525364",
+            "title": "Stratigraphic column — 1 layers, 10m (Sample to Sample)",
+            "summary": "Sample: sandstone, 10m (0-10m), age Sample, fossils: Sample",
+            "score": 1
+           },
+           {
+            "id": "dtu_65f2d6f8cc31989730a3",
+            "title": "Insurance — Sample",
+            "summary": "",
+            "score": 1
+           }
+          ]
+         },
+         "latencyMs": 0,
+         "tokens": 145,
+         "tokensEstimated": true,
+         "status": "ok",
+         "ts": "2026-12-26T04:25:39.839Z"
+        },
+        {
+         "index": 2,
+         "tool": "classify",
+         "toolKind": "compute",
+         "error": "llm_empty_response",
+         "latencyMs": 0,
+         "tokens": 0,
+         "tokensEstimated": true,
+         "status": "error",
+         "ts": "2026-12-26T04:25:39.839Z"
+        },
+        {
+         "index": 3,
+         "tool": "summarize",
+         "toolKind": "compute",
+         "error": "llm_empty_response",
+         "latencyMs": 0,
+         "tokens": 0,
+         "tokensEstimated": true,
+         "status": "error",
+         "ts": "2026-12-26T04:25:39.839Z"
+        }
+       ],
+       "stepCount": 3,
+       "totalLatencyMs": 0,
+       "totalTokens": 145,
+       "startedAt": "2026-12-26T04:25:39.839Z",
+       "finishedAt": "2026-12-26T04:25:39.839Z"
+      },
+      {
+       "id": "run_my3x0rn2_b2iei7",
+       "agentId": "lart_77113855cc5447add4d7",
+       "agentName": "Research Sentinel",
+       "goal": "Sample",
+       "status": "partial",
+       "stoppedReason": null,
+       "trigger": "schedule:interval",
+       "tokensEstimated": true,
+       "steps": [
+        {
+         "index": 1,
+         "tool": "dtu_read",
+         "toolKind": "read",
+         "output": {
+          "query": "Sample",
+          "found": 5,
+          "dtus": [
+           {
+            "id": "dtu_0e84edc5d88d8a24620b",
+            "title": "Farm plan — 3000 Sampleac",
+            "summary": "",
+            "score": 1
+           },
+           {
+            "id": "dtu_2a5d993703498c714aad",
+            "title": "Commonsense — Sample",
+            "summary": "",
+            "score": 1
+           },
+           {
+            "id": "dtu_b1f8b4d2a241ff8d6a08",
+            "title": "Property — Sample",
+            "summary": "",
+            "score": 1
+           },
+           {
+            "id": "dtu_c427005ca3bbd6525364",
+            "title": "Stratigraphic column — 1 layers, 10m (Sample to Sample)",
+            "summary": "Sample: sandstone, 10m (0-10m), age Sample, fossils: Sample",
+            "score": 1
+           },
+           {
+            "id": "dtu_65f2d6f8cc31989730a3",
+            "title": "Insurance — Sample",
+            "summary": "",
+            "score": 1
+           }
+          ]
+         },
+         "latencyMs": 0,
+         "tokens": 145,
+         "tokensEstimated": true,
+         "status": "ok",
+         "ts": "2026-12-26T04:24:31.214Z"
+        },
+        {
+         "index": 2,
+         "tool": "classify",
+         "toolKind": "compute",
+         "error": "llm_empty_response",
+         "latencyMs": 0,
+         "tokens": 0,
+         "tokensEstimated": true,
+         "status": "error",
+         "ts": "2026-12-26T04:24:31.214Z"
+        },
+        {
+         "index": 3,
+         "tool": "summarize",
+         "toolKind": "compute",
+         "error": "llm_empty_response",
+         "latencyMs": 0,
+         "tokens": 0,
+         "tokensEstimated": true,
+         "status": "error",
+         "ts": "2026-12-26T04:24:31.214Z"
+        }
+       ],
+       "stepCount": 3,
+       "totalLatencyMs": 0,
+       "totalTokens": 145,
+       "startedAt": "2026-12-26T04:24:31.214Z",
+       "finishedAt": "2026-12-26T04:24:31.214Z"
+      },
+      {
+       "id": "run_my3wxfk1_ghcpo2",
+       "agentId": "a1",
+       "agentName": "Scout",
+       "goal": "Sample",
+       "status": "partial",
+       "stoppedReason": null,
+       "trigger": "schedule:interval",
+       "tokensEstimated": true,
+       "steps": [
+        {
+         "index": 1,
+         "tool": "dtu_read",
+         "toolKind": "read",
+         "output": {
+          "query": "Sample",
+          "found": 3,
+          "dtus": [
+           {
+            "id": "dtu_0e84edc5d88d8a24620b",
+            "title": "Farm plan — 3000 Sampleac",
+            "summary": "",
+            "score": 1
+           },
+           {
+            "id": "dtu_2a5d993703498c714aad",
+            "title": "Commonsense — Sample",
+            "summary": "",
+            "score": 1
+           },
+           {
+            "id": "dtu_b1f8b4d2a241ff8d6a08",
+            "title": "Property — Sample",
+            "summary": "",
+            "score": 1
+           }
+          ]
+         },
+         "latencyMs": 0,
+         "tokens": 78,
+         "tokensEstimated": true,
+         "status": "ok",
+         "ts": "2026-12-26T04:21:55.584Z"
+        },
+        {
+         "index": 2,
+         "tool": "classify",
+         "toolKind": "compute",
+         "error": "llm_empty_response",
+         "latencyMs": 1,
+         "tokens": 0,
+         "tokensEstimated": true,
+         "status": "error",
+         "ts": "2026-12-26T04:21:55.585Z"
+        },
+        {
+         "index": 3,
+         "tool": "summarize",
+         "toolKind": "compute",
+         "error": "llm_empty_response",
+         "latencyMs": 0,
+         "tokens": 0,
+         "tokensEstimated": true,
+         "status": "error",
+         "ts": "2026-12-26T04:21:55.585Z"
+        }
+       ],
+       "stepCount": 3,
+       "totalLatencyMs": 1,
+       "totalTokens": 78,
+       "startedAt": "2026-12-26T04:21:55.585Z",
+       "finishedAt": "2026-12-26T04:21:55.585Z"
+      },
+      {
+       "id": "orch_my3wxffw_js4okp",
+       "agentId": "graph_my3wxduv_ty2vbh",
+       "agentName": "Sample",
+       "goal": "Sample",
+       "status": "partial",
+       "stoppedReason": null,
+       "trigger": "graph",
+       "tokensEstimated": true,
+       "steps": [
+        {
+         "index": 1,
+         "tool": "dtu_read",
+         "status": "ok",
+         "output": {
+          "query": "Sample (Editor)",
+          "found": 3,
+          "dtus": [
+           {
+            "id": "dtu_0e84edc5d88d8a24620b",
+            "title": "Farm plan — 3000 Sampleac",
+            "summary": "",
+            "score": 1
+           },
+           {
+            "id": "dtu_2a5d993703498c714aad",
+            "title": "Commonsense — Sample",
+            "summary": "",
+            "score": 1
+           },
+           {
+            "id": "dtu_b1f8b4d2a241ff8d6a08",
+            "title": "Property — Sample",
+            "summary": "",
+            "score": 1
+           }
+          ]
+         },
+         "latencyMs": 0,
+         "tokens": 82
+        },
+        {
+         "index": 2,
+         "tool": "summarize",
+         "status": "error",
+         "error": "llm_empty_response",
+         "latencyMs": 0,
+         "tokens": 0
+        }
+       ],
+       "stepCount": 2,
+       "totalLatencyMs": 0,
+       "totalTokens": 82,
+       "startedAt": "2026-12-26T04:21:55.436Z",
+       "finishedAt": "2026-12-26T04:21:55.436Z"
+      }
+     ],
+     "total": 5
+    }
+   }
+  }
+ ],
+ "POST /api/lens/agents": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "artifact": {
+     "id": "lart_91d4dcacb4af606e9b88",
+     "domain": "agents",
+     "type": "agent",
+     "ownerId": "recorder",
+     "title": "Research Sentinel",
+     "data": {
+      "name": "Research Sentinel",
+      "type": "general",
+      "description": "Sample",
+      "goals": [
+       "Monitor research papers",
+       "Summarize findings",
+       "Create DTUs from discoveries"
+      ],
+      "tools": [
+       "web_search",
+       "dtu_create",
+       "dtu_read",
+       "dtu_update",
+       "summarize"
+      ],
+      "model": "a-model",
+      "temperature": 0.3,
+      "maxTokens": 4096,
+      "enabled": false,
+      "status": "dormant",
+      "tickCount": 0,
+      "successRate": 0,
+      "avgLatency": 0,
+      "createdAt": "2026-06-15T16:00:00.000Z",
+      "memory": [],
+      "logs": [],
+      "isRunning": false
+     },
+     "meta": {
+      "tags": [],
+      "status": "draft",
+      "visibility": "private",
+      "scope": "local",
+      "consent": {
+       "publishToMarketplace": false,
+       "shareToFeed": false,
+       "allowCitations": false,
+       "allowAiTraining": false
+      },
+      "visibilitySetByOwner": false
+     },
+     "createdAt": "2026-12-26T04:25:55.361Z",
+     "updatedAt": "2026-12-26T04:25:55.361Z",
+     "version": 1,
+     "qualityScore": 0.3,
+     "_dtuIds": [
+      "dtu_e3d93705a24cddfa3e17"
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "artifact": {
+     "id": "lart_45acf31d1fe88d8cca49",
+     "domain": "agents",
+     "type": "agent",
+     "ownerId": "recorder",
+     "title": "Sample",
+     "data": {
+      "name": "Sample",
+      "type": "research",
+      "description": "Monitors a topic, gathers sources and synthesizes findings into DTUs.",
+      "goals": [
+       "Track new sources on the assigned topic",
+       "Summarize the most relevant findings",
+       "Create DTUs from confirmed discoveries"
+      ],
+      "tools": [
+       "web_search",
+       "summarize",
+       "classify",
+       "dtu_create"
+      ],
+      "model": "a-model",
+      "temperature": 0.3,
+      "maxTokens": 4096,
+      "enabled": false,
+      "status": "dormant",
+      "tickCount": 0,
+      "successRate": 0,
+      "avgLatency": 0,
+      "createdAt": "2026-12-26T04:25:55.922Z",
+      "memory": [],
+      "logs": [],
+      "importedFrom": "tpl_research_sentinel",
+      "isRunning": false
+     },
+     "meta": {
+      "tags": [],
+      "status": "draft",
+      "visibility": "private",
+      "scope": "local",
+      "consent": {
+       "publishToMarketplace": false,
+       "shareToFeed": false,
+       "allowCitations": false,
+       "allowAiTraining": false
+      },
+      "visibilitySetByOwner": false
+     },
+     "createdAt": "2026-12-26T04:25:55.929Z",
+     "updatedAt": "2026-12-26T04:25:55.929Z",
+     "version": 1,
+     "qualityScore": 0.3,
+     "_dtuIds": [
+      "dtu_c4af52d465a7cb060d90"
+     ]
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run agents.listGraphs": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "graphs": [],
+     "total": 0
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run agents.listSchedules": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "schedules": [],
+     "total": 0,
+     "runner": {
+      "on": false,
+      "minIntervalMinutes": 15,
+      "maxRunsPerDay": 24
+     }
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "schedules": [
+      {
+       "id": "sched_my3x2kqr_mbunzu",
+       "agentId": "lart_91d4dcacb4af606e9b88",
+       "agentName": "Research Sentinel",
+       "kind": "interval",
+       "spec": "18000000",
+       "goal": "Sample",
+       "enabled": true,
+       "createdAt": "2026-12-26T04:25:55.587Z",
+       "lastFiredAt": null,
+       "fireCount": 0,
+       "auto": false
+      }
+     ],
+     "total": 1,
+     "runner": {
+      "on": false,
+      "minIntervalMinutes": 15,
+      "maxRunsPerDay": 24
+     }
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "schedules": [
+      {
+       "id": "sched_my3x2kqr_mbunzu",
+       "agentId": "lart_91d4dcacb4af606e9b88",
+       "agentName": "Research Sentinel",
+       "kind": "interval",
+       "spec": "18000000",
+       "goal": "Sample",
+       "enabled": true,
+       "createdAt": "2026-12-26T04:25:55.587Z",
+       "lastFiredAt": "2026-12-26T04:25:55.625Z",
+       "fireCount": 1,
+       "auto": false
+      }
+     ],
+     "total": 1,
+     "runner": {
+      "on": false,
+      "minIntervalMinutes": 15,
+      "maxRunsPerDay": 24
+     }
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "schedules": [
+      {
+       "id": "sched_my3x2kqr_mbunzu",
+       "agentId": "lart_91d4dcacb4af606e9b88",
+       "agentName": "Research Sentinel",
+       "kind": "interval",
+       "spec": "18000000",
+       "goal": "Sample",
+       "enabled": false,
+       "createdAt": "2026-12-26T04:25:55.587Z",
+       "lastFiredAt": "2026-12-26T04:25:55.625Z",
+       "fireCount": 1,
+       "auto": false
+      }
+     ],
+     "total": 1,
+     "runner": {
+      "on": false,
+      "minIntervalMinutes": 15,
+      "maxRunsPerDay": 24
+     }
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "schedules": [],
+     "total": 0,
+     "runner": {
+      "on": false,
+      "minIntervalMinutes": 15,
+      "maxRunsPerDay": 24
+     }
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run agents.createSchedule": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "schedule": {
+      "id": "sched_my3x2kqr_mbunzu",
+      "agentId": "lart_91d4dcacb4af606e9b88",
+      "agentName": "Research Sentinel",
+      "kind": "interval",
+      "spec": "18000000",
+      "goal": "Sample",
+      "enabled": true,
+      "createdAt": "2026-12-26T04:25:55.587Z",
+      "lastFiredAt": null,
+      "fireCount": 0,
+      "auto": false
+     }
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run agents.fireSchedule": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "run": {
+      "id": "run_my3x2krt_9gvwqu",
+      "agentId": "lart_91d4dcacb4af606e9b88",
+      "agentName": "Research Sentinel",
+      "goal": "Sample",
+      "status": "partial",
+      "stoppedReason": null,
+      "trigger": "schedule:interval",
+      "tokensEstimated": true,
+      "steps": [
+       {
+        "index": 1,
+        "tool": "dtu_read",
+        "toolKind": "read",
+        "output": {
+         "query": "Sample",
+         "found": 5,
+         "dtus": [
+          {
+           "id": "dtu_0e84edc5d88d8a24620b",
+           "title": "Farm plan — 3000 Sampleac",
+           "summary": "",
+           "score": 1
+          },
+          {
+           "id": "dtu_2a5d993703498c714aad",
+           "title": "Commonsense — Sample",
+           "summary": "",
+           "score": 1
+          },
+          {
+           "id": "dtu_b1f8b4d2a241ff8d6a08",
+           "title": "Property — Sample",
+           "summary": "",
+           "score": 1
+          },
+          {
+           "id": "dtu_c427005ca3bbd6525364",
+           "title": "Stratigraphic column — 1 layers, 10m (Sample to Sample)",
+           "summary": "Sample: sandstone, 10m (0-10m), age Sample, fossils: Sample",
+           "score": 1
+          },
+          {
+           "id": "dtu_65f2d6f8cc31989730a3",
+           "title": "Insurance — Sample",
+           "summary": "",
+           "score": 1
+          }
+         ]
+        },
+        "latencyMs": 0,
+        "tokens": 145,
+        "tokensEstimated": true,
+        "status": "ok",
+        "ts": "2026-12-26T04:25:55.625Z"
+       },
+       {
+        "index": 2,
+        "tool": "classify",
+        "toolKind": "compute",
+        "error": "llm_empty_response",
+        "latencyMs": 0,
+        "tokens": 0,
+        "tokensEstimated": true,
+        "status": "error",
+        "ts": "2026-12-26T04:25:55.625Z"
+       },
+       {
+        "index": 3,
+        "tool": "summarize",
+        "toolKind": "compute",
+        "error": "llm_empty_response",
+        "latencyMs": 0,
+        "tokens": 0,
+        "tokensEstimated": true,
+        "status": "error",
+        "ts": "2026-12-26T04:25:55.625Z"
+       }
+      ],
+      "stepCount": 3,
+      "totalLatencyMs": 0,
+      "totalTokens": 145,
+      "startedAt": "2026-12-26T04:25:55.625Z",
+      "finishedAt": "2026-12-26T04:25:55.625Z"
+     },
+     "schedule": {
+      "id": "sched_my3x2kqr_mbunzu",
+      "agentId": "lart_91d4dcacb4af606e9b88",
+      "agentName": "Research Sentinel",
+      "kind": "interval",
+      "spec": "18000000",
+      "goal": "Sample",
+      "enabled": true,
+      "createdAt": "2026-12-26T04:25:55.587Z",
+      "lastFiredAt": "2026-12-26T04:25:55.625Z",
+      "fireCount": 1,
+      "auto": false
+     },
+     "budgetRemaining": null
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run agents.toggleSchedule": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "schedule": {
+      "id": "sched_my3x2kqr_mbunzu",
+      "agentId": "lart_91d4dcacb4af606e9b88",
+      "agentName": "Research Sentinel",
+      "kind": "interval",
+      "spec": "18000000",
+      "goal": "Sample",
+      "enabled": false,
+      "createdAt": "2026-12-26T04:25:55.587Z",
+      "lastFiredAt": "2026-12-26T04:25:55.625Z",
+      "fireCount": 1,
+      "auto": false
+     }
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run agents.deleteSchedule": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "deleted": true
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run agents.getThread": [
+  {
+   "status": 404,
+   "data": {
+    "ok": false,
+    "error": "thread not found"
+   }
+  },
+  {
+   "status": 404,
+   "data": {
+    "ok": false,
+    "error": "thread not found"
+   }
+  }
+ ],
+ "POST /api/lens/run agents.postMessage": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "thread": {
+      "agentId": "lart_91d4dcacb4af606e9b88",
+      "agentName": "Research Sentinel",
+      "messages": [
+       {
+        "id": "msg_my3x2kv6_hvay9g",
+        "role": "user",
+        "text": "Sample",
+        "ts": "2026-12-26T04:25:55.746Z"
+       }
+      ],
+      "createdAt": "2026-12-26T04:25:55.746Z"
+     },
+     "replied": false,
+     "note": "Saved. The agent model is unavailable, so there is no reply; the message still guides this agent's next runs."
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run agents.clearThread": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "cleared": true
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run agents.getBudget": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "budget": null
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "budget": {
+      "agentId": "lart_91d4dcacb4af606e9b88",
+      "tokenLimit": 50000,
+      "costPer1k": 3,
+      "enforce": true,
+      "tokensUsed": 0,
+      "updatedAt": "2026-12-26T04:25:55.805Z"
+     },
+     "remaining": 50000,
+     "pctUsed": 0,
+     "estCostUsed": 0,
+     "estCostLimit": 150,
+     "exceeded": false
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "budget": {
+      "agentId": "lart_91d4dcacb4af606e9b88",
+      "tokenLimit": 50000,
+      "costPer1k": 3,
+      "enforce": true,
+      "tokensUsed": 0,
+      "updatedAt": "2026-12-26T04:25:55.838Z"
+     },
+     "remaining": 50000,
+     "pctUsed": 0,
+     "estCostUsed": 0,
+     "estCostLimit": 150,
+     "exceeded": false
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "budget": null
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run agents.setBudget": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "budget": {
+      "agentId": "lart_91d4dcacb4af606e9b88",
+      "tokenLimit": 50000,
+      "costPer1k": 3,
+      "enforce": true,
+      "tokensUsed": 0,
+      "updatedAt": "2026-12-26T04:25:55.805Z"
+     }
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run agents.resetBudget": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "budget": {
+      "agentId": "lart_91d4dcacb4af606e9b88",
+      "tokenLimit": 50000,
+      "costPer1k": 3,
+      "enforce": true,
+      "tokensUsed": 0,
+      "updatedAt": "2026-12-26T04:25:55.838Z"
+     }
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run agents.clearBudget": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "agentId": "lart_91d4dcacb4af606e9b88",
+     "cleared": true
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run agents.listTemplates": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "templates": [
+      {
+       "id": "tpl_research_sentinel",
+       "name": "Research Sentinel",
+       "type": "research",
+       "description": "Monitors a topic, gathers sources and synthesizes findings into DTUs.",
+       "goals": [
+        "Track new sources on the assigned topic",
+        "Summarize the most relevant findings",
+        "Create DTUs from confirmed discoveries"
+       ],
+       "tools": [
+        "web_search",
+        "summarize",
+        "classify",
+        "dtu_create"
+       ],
+       "model": "a-model",
+       "temperature": 0.3,
+       "maxTokens": 4096,
+       "author": "Concord",
+       "installs": 0
+      },
+      {
+       "id": "tpl_quality_critic",
+       "name": "Quality Critic",
+       "type": "critic",
+       "description": "Reviews artifacts for quality, completeness and consistency.",
+       "goals": [
+        "Identify weak claims and gaps",
+        "Score artifact quality",
+        "Suggest concrete improvements"
+       ],
+       "tools": [
+        "dtu_read",
+        "classify",
+        "summarize"
+       ],
+       "model": "a-model",
+       "temperature": 0.2,
+       "maxTokens": 4096,
+       "author": "Concord",
+       "installs": 0
+      },
+      {
+       "id": "tpl_ops_monitor",
+       "name": "Ops Monitor",
+       "type": "monitor",
+       "description": "Watches system metrics and raises alerts when thresholds break.",
+       "goals": [
+        "Poll key metrics on a schedule",
+        "Detect anomalies",
+        "Send alerts to the ops channel"
+       ],
+       "tools": [
+        "metric_read",
+        "graph_check",
+        "alert_send"
+       ],
+       "model": "a-model",
+       "temperature": 0.1,
+       "maxTokens": 2048,
+       "author": "Concord",
+       "installs": 0
+      },
+      {
+       "id": "tpl_content_synth",
+       "name": "Content Synthesizer",
+       "type": "synthesizer",
+       "description": "Generates and refines written content from briefs.",
+       "goals": [
+        "Draft content from a brief",
+        "Refine tone and structure",
+        "Persist final pieces as DTUs"
+       ],
+       "tools": [
+        "text_generate",
+        "summarize",
+        "dtu_create",
+        "dtu_update"
+       ],
+       "model": "a-model",
+       "temperature": 0.7,
+       "maxTokens": 8192,
+       "author": "Concord",
+       "installs": 0
+      },
+      {
+       "id": "tpl_swarm_orchestrator",
+       "name": "Swarm Orchestrator",
+       "type": "orchestrator",
+       "description": "Decomposes a goal and delegates sub-tasks to worker agents.",
+       "goals": [
+        "Break the goal into sub-tasks",
+        "Delegate to the best-matched worker",
+        "Aggregate and verify results"
+       ],
+       "tools": [
+        "classify",
+        "db_query",
+        "summarize"
+       ],
+       "model": "a-model",
+       "temperature": 0.3,
+       "maxTokens": 8192,
+       "author": "Concord",
+       "installs": 0
+      }
+     ],
+     "total": 5
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run agents.importTemplate": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "agentDefinition": {
+      "name": "Sample",
+      "type": "research",
+      "description": "Monitors a topic, gathers sources and synthesizes findings into DTUs.",
+      "goals": [
+       "Track new sources on the assigned topic",
+       "Summarize the most relevant findings",
+       "Create DTUs from confirmed discoveries"
+      ],
+      "tools": [
+       "web_search",
+       "summarize",
+       "classify",
+       "dtu_create"
+      ],
+      "model": "a-model",
+      "temperature": 0.3,
+      "maxTokens": 4096,
+      "enabled": false,
+      "status": "dormant",
+      "tickCount": 0,
+      "successRate": 0,
+      "avgLatency": 0,
+      "createdAt": "2026-12-26T04:25:55.922Z",
+      "memory": [],
+      "logs": [],
+      "importedFrom": "tpl_research_sentinel"
+     },
+     "template": {
+      "id": "tpl_research_sentinel",
+      "name": "Research Sentinel",
+      "type": "research",
+      "description": "Monitors a topic, gathers sources and synthesizes findings into DTUs.",
+      "goals": [
+       "Track new sources on the assigned topic",
+       "Summarize the most relevant findings",
+       "Create DTUs from confirmed discoveries"
+      ],
+      "tools": [
+       "web_search",
+       "summarize",
+       "classify",
+       "dtu_create"
+      ],
+      "model": "a-model",
+      "temperature": 0.3,
+      "maxTokens": 4096,
+      "author": "Concord",
+      "installs": 1
+     }
+    }
+   }
+  }
+ ],
+ "DELETE /api/lens/agents/lart_45acf31d1fe88d8cca49": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "deleted": "lart_45acf31d1fe88d8cca49",
+    "sweptExhausts": 2
+   }
+  }
+ ],
+ "POST /api/lens/run agents.uninstallTemplate": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "template": {
+      "id": "tpl_research_sentinel",
+      "name": "Research Sentinel",
+      "type": "research",
+      "description": "Monitors a topic, gathers sources and synthesizes findings into DTUs.",
+      "goals": [
+       "Track new sources on the assigned topic",
+       "Summarize the most relevant findings",
+       "Create DTUs from confirmed discoveries"
+      ],
+      "tools": [
+       "web_search",
+       "summarize",
+       "classify",
+       "dtu_create"
+      ],
+      "model": "a-model",
+      "temperature": 0.3,
+      "maxTokens": 4096,
+      "author": "Concord",
+      "installs": 0
+     }
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run agents.createTaskDefinition": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "taskDefinition": {
+      "id": "taskdef_my3x2l4e_vug3vq",
+      "name": "Parse nightly logs",
+      "requiredSkills": [],
+      "priority": "normal",
+      "description": "Sample",
+      "createdAt": "2026-12-26T04:25:56.078Z"
+     }
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run agents.deleteTaskDefinition": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "deleted": true
+    }
+   }
+  }
+ ],
+ "POST /api/lens/agents/lart_91d4dcacb4af606e9b88/run": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "ok": true,
+     "status": "active",
+     "enabled": true,
+     "isRunning": true
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "run": {
+      "id": "run_my3x2lda_sg2gnp",
+      "agentId": "lart_91d4dcacb4af606e9b88",
+      "agentName": "Research Sentinel",
+      "goal": "Sample",
+      "status": "partial",
+      "stoppedReason": null,
+      "steps": [
+       {
+        "index": 1,
+        "tool": "web_search",
+        "toolKind": "io",
+        "input": "Sample",
+        "output": {
+         "query": "Sample",
+         "resultCount": 0,
+         "result": "{\"query\":\"Sample\",\"results\":[],\"instruction\":\"No relevant web results were found for this query. Tell the user the search found nothing relevant. Do not answer from memory as though it were sourced, and give no links.\"}"
+        },
+        "latencyMs": 8,
+        "tokens": 71,
+        "tokensEstimated": true,
+        "status": "ok",
+        "ts": "2026-12-26T04:25:56.395Z"
+       },
+       {
+        "index": 2,
+        "tool": "dtu_create",
+        "toolKind": "write",
+        "input": "Sample",
+        "output": {
+         "dtuId": "dtu_6eaa482f6c90d89359cd",
+         "title": "Sample",
+         "visibility": "private",
+         "artifact": {
+          "kind": "dtu",
+          "id": "dtu_6eaa482f6c90d89359cd",
+          "title": "Sample",
+          "content": "Sample"
+         }
+        },
+        "latencyMs": 3,
+        "tokens": 44,
+        "tokensEstimated": true,
+        "status": "ok",
+        "ts": "2026-12-26T04:25:56.398Z"
+       },
+       {
+        "index": 3,
+        "tool": "dtu_read",
+        "toolKind": "read",
+        "input": "Sample",
+        "output": {
+         "query": "Sample",
+         "found": 5,
+         "dtus": [
+          {
+           "id": "dtu_0e84edc5d88d8a24620b",
+           "title": "Farm plan — 3000 Sampleac",
+           "summary": "",
+           "score": 1
+          },
+          {
+           "id": "dtu_2a5d993703498c714aad",
+           "title": "Commonsense — Sample",
+           "summary": "",
+           "score": 1
+          },
+          {
+           "id": "dtu_b1f8b4d2a241ff8d6a08",
+           "title": "Property — Sample",
+           "summary": "",
+           "score": 1
+          },
+          {
+           "id": "dtu_c427005ca3bbd6525364",
+           "title": "Stratigraphic column — 1 layers, 10m (Sample to Sample)",
+           "summary": "Sample: sandstone, 10m (0-10m), age Sample, fossils: Sample",
+           "score": 1
+          },
+          {
+           "id": "dtu_65f2d6f8cc31989730a3",
+           "title": "Insurance — Sample",
+           "summary": "",
+           "score": 1
+          }
+         ]
+        },
+        "latencyMs": 0,
+        "tokens": 145,
+        "tokensEstimated": true,
+        "status": "ok",
+        "ts": "2026-12-26T04:25:56.398Z"
+       },
+       {
+        "index": 4,
+        "tool": "dtu_update",
+        "toolKind": "write",
+        "input": "Sample",
+        "error": "dtu_update is not connected in Concord; no output was produced",
+        "latencyMs": 0,
+        "tokens": 0,
+        "tokensEstimated": true,
+        "status": "not_connected",
+        "ts": "2026-12-26T04:25:56.398Z"
+       },
+       {
+        "index": 5,
+        "tool": "summarize",
+        "toolKind": "compute",
+        "input": "Sample",
+        "error": "llm_empty_response",
+        "latencyMs": 0,
+        "tokens": 0,
+        "tokensEstimated": true,
+        "status": "error",
+        "ts": "2026-12-26T04:25:56.398Z"
+       }
+      ],
+      "stepCount": 5,
+      "totalLatencyMs": 11,
+      "totalTokens": 260,
+      "tokensEstimated": true,
+      "startedAt": "2026-12-26T04:25:56.386Z",
+      "finishedAt": "2026-12-26T04:25:56.398Z"
+     },
+     "budgetRemaining": null
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "ok": true,
+     "status": "dormant",
+     "enabled": false,
+     "isRunning": false
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "run": {
+      "id": "run_my3x2lhr_6c89qa",
+      "agentId": "lart_91d4dcacb4af606e9b88",
+      "agentName": "Research Sentinel",
+      "goal": "Sample",
+      "status": "partial",
+      "stoppedReason": null,
+      "steps": [
+       {
+        "index": 1,
+        "tool": "web_search",
+        "toolKind": "io",
+        "input": "Sample",
+        "output": {
+         "query": "Sample",
+         "resultCount": 0,
+         "result": "{\"query\":\"Sample\",\"results\":[],\"instruction\":\"No relevant web results were found for this query. Tell the user the search found nothing relevant. Do not answer from memory as though it were sourced, and give no links.\"}"
+        },
+        "latencyMs": 9,
+        "tokens": 71,
+        "tokensEstimated": true,
+        "status": "ok",
+        "ts": "2026-12-26T04:25:56.558Z"
+       },
+       {
+        "index": 2,
+        "tool": "dtu_create",
+        "toolKind": "write",
+        "input": "Sample",
+        "error": "duplicate_blocked",
+        "latencyMs": 1,
+        "tokens": 0,
+        "tokensEstimated": true,
+        "status": "error",
+        "ts": "2026-12-26T04:25:56.559Z"
+       },
+       {
+        "index": 3,
+        "tool": "dtu_read",
+        "toolKind": "read",
+        "input": "Sample",
+        "output": {
+         "query": "Sample",
+         "found": 5,
+         "dtus": [
+          {
+           "id": "dtu_0e84edc5d88d8a24620b",
+           "title": "Farm plan — 3000 Sampleac",
+           "summary": "",
+           "score": 1
+          },
+          {
+           "id": "dtu_2a5d993703498c714aad",
+           "title": "Commonsense — Sample",
+           "summary": "",
+           "score": 1
+          },
+          {
+           "id": "dtu_b1f8b4d2a241ff8d6a08",
+           "title": "Property — Sample",
+           "summary": "",
+           "score": 1
+          },
+          {
+           "id": "dtu_c427005ca3bbd6525364",
+           "title": "Stratigraphic column — 1 layers, 10m (Sample to Sample)",
+           "summary": "Sample: sandstone, 10m (0-10m), age Sample, fossils: Sample",
+           "score": 1
+          },
+          {
+           "id": "dtu_65f2d6f8cc31989730a3",
+           "title": "Insurance — Sample",
+           "summary": "",
+           "score": 1
+          }
+         ]
+        },
+        "latencyMs": 0,
+        "tokens": 145,
+        "tokensEstimated": true,
+        "status": "ok",
+        "ts": "2026-12-26T04:25:56.559Z"
+       },
+       {
+        "index": 4,
+        "tool": "dtu_update",
+        "toolKind": "write",
+        "input": "Sample",
+        "error": "dtu_update is not connected in Concord; no output was produced",
+        "latencyMs": 0,
+        "tokens": 0,
+        "tokensEstimated": true,
+        "status": "not_connected",
+        "ts": "2026-12-26T04:25:56.559Z"
+       },
+       {
+        "index": 5,
+        "tool": "summarize",
+        "toolKind": "compute",
+        "input": "Sample",
+        "error": "llm_empty_response",
+        "latencyMs": 0,
+        "tokens": 0,
+        "tokensEstimated": true,
+        "status": "error",
+        "ts": "2026-12-26T04:25:56.559Z"
+       }
+      ],
+      "stepCount": 5,
+      "totalLatencyMs": 10,
+      "totalTokens": 216,
+      "tokensEstimated": true,
+      "startedAt": "2026-12-26T04:25:56.549Z",
+      "finishedAt": "2026-12-26T04:25:56.559Z"
+     },
+     "budgetRemaining": null
+    }
+   }
+  }
+ ],
+ "PUT /api/lens/agents/lart_91d4dcacb4af606e9b88": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "artifact": {
+     "id": "lart_91d4dcacb4af606e9b88",
+     "domain": "agents",
+     "type": "agent",
+     "ownerId": "recorder",
+     "title": "Research Sentinel",
+     "data": {
+      "name": "Research Sentinel",
+      "type": "general",
+      "description": "Sample",
+      "goals": [
+       "Monitor research papers",
+       "Summarize findings",
+       "Create DTUs from discoveries"
+      ],
+      "tools": [
+       "web_search",
+       "dtu_create",
+       "dtu_read",
+       "dtu_update",
+       "summarize"
+      ],
+      "model": "a-model",
+      "temperature": 0.3,
+      "maxTokens": 4096,
+      "enabled": true,
+      "status": "idle",
+      "tickCount": 0,
+      "successRate": 0,
+      "avgLatency": 0,
+      "createdAt": "2026-06-15T16:00:00.000Z",
+      "memory": [],
+      "logs": [],
+      "isRunning": false,
+      "startedAt": "2026-12-26T04:25:56.300Z"
+     },
+     "meta": {
+      "tags": [],
+      "status": "draft",
+      "visibility": "private",
+      "scope": "local",
+      "consent": {
+       "publishToMarketplace": false,
+       "shareToFeed": false,
+       "allowCitations": false,
+       "allowAiTraining": false
+      },
+      "visibilitySetByOwner": false
+     },
+     "createdAt": "2026-12-26T04:25:55.361Z",
+     "updatedAt": "2026-12-26T04:25:56.310Z",
+     "version": 2,
+     "qualityScore": 0.3,
+     "_dtuIds": [
+      "dtu_e3d93705a24cddfa3e17",
+      "dtu_d386c2c3549bfa7bd86d",
+      "dtu_9db3f37ea5728738d231"
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "artifact": {
+     "id": "lart_91d4dcacb4af606e9b88",
+     "domain": "agents",
+     "type": "agent",
+     "ownerId": "recorder",
+     "title": "Research Sentinel",
+     "data": {
+      "name": "Research Sentinel",
+      "type": "general",
+      "description": "Sample",
+      "goals": [
+       "Monitor research papers",
+       "Summarize findings",
+       "Create DTUs from discoveries"
+      ],
+      "tools": [
+       "web_search",
+       "dtu_create",
+       "dtu_read",
+       "dtu_update",
+       "summarize"
+      ],
+      "model": "a-model",
+      "temperature": 0.3,
+      "maxTokens": 4096,
+      "enabled": true,
+      "status": "running",
+      "tickCount": 0,
+      "successRate": 0,
+      "avgLatency": 0,
+      "createdAt": "2026-06-15T16:00:00.000Z",
+      "memory": [],
+      "logs": [],
+      "isRunning": false,
+      "startedAt": "2026-12-26T04:25:56.300Z"
+     },
+     "meta": {
+      "tags": [],
+      "status": "draft",
+      "visibility": "private",
+      "scope": "local",
+      "consent": {
+       "publishToMarketplace": false,
+       "shareToFeed": false,
+       "allowCitations": false,
+       "allowAiTraining": false
+      },
+      "visibilitySetByOwner": false
+     },
+     "createdAt": "2026-12-26T04:25:55.361Z",
+     "updatedAt": "2026-12-26T04:25:56.371Z",
+     "version": 3,
+     "qualityScore": 0.3,
+     "_dtuIds": [
+      "dtu_e3d93705a24cddfa3e17",
+      "dtu_d386c2c3549bfa7bd86d",
+      "dtu_9db3f37ea5728738d231",
+      "dtu_baebdecd2cd33a9d631a"
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "artifact": {
+     "id": "lart_91d4dcacb4af606e9b88",
+     "domain": "agents",
+     "type": "agent",
+     "ownerId": "recorder",
+     "title": "Research Sentinel",
+     "data": {
+      "name": "Research Sentinel",
+      "type": "general",
+      "description": "Sample",
+      "goals": [
+       "Monitor research papers",
+       "Summarize findings",
+       "Create DTUs from discoveries"
+      ],
+      "tools": [
+       "web_search",
+       "dtu_create",
+       "dtu_read",
+       "dtu_update",
+       "summarize"
+      ],
+      "model": "a-model",
+      "temperature": 0.3,
+      "maxTokens": 4096,
+      "enabled": true,
+      "status": "error",
+      "tickCount": 1,
+      "successRate": 0,
+      "avgLatency": 0.002,
+      "createdAt": "2026-06-15T16:00:00.000Z",
+      "memory": [],
+      "logs": [
+       {
+        "timestamp": "2026-06-15T16:00:00.000Z",
+        "level": "warn",
+        "message": "Run partial: 5 steps, 260 tokens"
+       }
+      ],
+      "isRunning": false,
+      "startedAt": "2026-12-26T04:25:56.300Z",
+      "lastTick": "2026-06-15T16:00:00.000Z"
+     },
+     "meta": {
+      "tags": [],
+      "status": "draft",
+      "visibility": "private",
+      "scope": "local",
+      "consent": {
+       "publishToMarketplace": false,
+       "shareToFeed": false,
+       "allowCitations": false,
+       "allowAiTraining": false
+      },
+      "visibilitySetByOwner": false
+     },
+     "createdAt": "2026-12-26T04:25:55.361Z",
+     "updatedAt": "2026-12-26T04:25:56.416Z",
+     "version": 4,
+     "qualityScore": 0.3,
+     "_dtuIds": [
+      "dtu_e3d93705a24cddfa3e17",
+      "dtu_d386c2c3549bfa7bd86d",
+      "dtu_9db3f37ea5728738d231",
+      "dtu_baebdecd2cd33a9d631a",
+      "dtu_232433fed1374770de5e"
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "artifact": {
+     "id": "lart_91d4dcacb4af606e9b88",
+     "domain": "agents",
+     "type": "agent",
+     "ownerId": "recorder",
+     "title": "Research Sentinel",
+     "data": {
+      "name": "Research Sentinel",
+      "type": "general",
+      "description": "Sample",
+      "goals": [
+       "Monitor research papers",
+       "Summarize findings",
+       "Create DTUs from discoveries"
+      ],
+      "tools": [
+       "web_search",
+       "dtu_create",
+       "dtu_read",
+       "dtu_update",
+       "summarize"
+      ],
+      "model": "a-model",
+      "temperature": 0.3,
+      "maxTokens": 4096,
+      "enabled": false,
+      "status": "dormant",
+      "tickCount": 1,
+      "successRate": 0,
+      "avgLatency": 0.002,
+      "createdAt": "2026-06-15T16:00:00.000Z",
+      "memory": [],
+      "logs": [
+       {
+        "timestamp": "2026-06-15T16:00:00.000Z",
+        "level": "warn",
+        "message": "Run partial: 5 steps, 260 tokens"
+       }
+      ],
+      "isRunning": false,
+      "startedAt": "2026-12-26T04:25:56.300Z",
+      "lastTick": "2026-06-15T16:00:00.000Z",
+      "stoppedAt": "2026-12-26T04:25:56.498Z"
+     },
+     "meta": {
+      "tags": [],
+      "status": "draft",
+      "visibility": "private",
+      "scope": "local",
+      "consent": {
+       "publishToMarketplace": false,
+       "shareToFeed": false,
+       "allowCitations": false,
+       "allowAiTraining": false
+      },
+      "visibilitySetByOwner": false
+     },
+     "createdAt": "2026-12-26T04:25:55.361Z",
+     "updatedAt": "2026-12-26T04:25:56.509Z",
+     "version": 5,
+     "qualityScore": 0.3,
+     "_dtuIds": [
+      "dtu_e3d93705a24cddfa3e17",
+      "dtu_d386c2c3549bfa7bd86d",
+      "dtu_9db3f37ea5728738d231",
+      "dtu_baebdecd2cd33a9d631a",
+      "dtu_232433fed1374770de5e"
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "artifact": {
+     "id": "lart_91d4dcacb4af606e9b88",
+     "domain": "agents",
+     "type": "agent",
+     "ownerId": "recorder",
+     "title": "Research Sentinel",
+     "data": {
+      "name": "Research Sentinel",
+      "type": "general",
+      "description": "Sample",
+      "goals": [
+       "Monitor research papers",
+       "Summarize findings",
+       "Create DTUs from discoveries"
+      ],
+      "tools": [
+       "web_search",
+       "dtu_create",
+       "dtu_read",
+       "dtu_update",
+       "summarize"
+      ],
+      "model": "a-model",
+      "temperature": 0.3,
+      "maxTokens": 4096,
+      "enabled": false,
+      "status": "running",
+      "tickCount": 1,
+      "successRate": 0,
+      "avgLatency": 0.002,
+      "createdAt": "2026-06-15T16:00:00.000Z",
+      "memory": [],
+      "logs": [
+       {
+        "timestamp": "2026-06-15T16:00:00.000Z",
+        "level": "warn",
+        "message": "Run partial: 5 steps, 260 tokens"
+       }
+      ],
+      "isRunning": false,
+      "startedAt": "2026-12-26T04:25:56.300Z",
+      "lastTick": "2026-06-15T16:00:00.000Z",
+      "stoppedAt": "2026-12-26T04:25:56.498Z"
+     },
+     "meta": {
+      "tags": [],
+      "status": "draft",
+      "visibility": "private",
+      "scope": "local",
+      "consent": {
+       "publishToMarketplace": false,
+       "shareToFeed": false,
+       "allowCitations": false,
+       "allowAiTraining": false
+      },
+      "visibilitySetByOwner": false
+     },
+     "createdAt": "2026-12-26T04:25:55.361Z",
+     "updatedAt": "2026-12-26T04:25:56.535Z",
+     "version": 6,
+     "qualityScore": 0.3,
+     "_dtuIds": [
+      "dtu_e3d93705a24cddfa3e17",
+      "dtu_d386c2c3549bfa7bd86d",
+      "dtu_9db3f37ea5728738d231",
+      "dtu_baebdecd2cd33a9d631a",
+      "dtu_232433fed1374770de5e"
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "artifact": {
+     "id": "lart_91d4dcacb4af606e9b88",
+     "domain": "agents",
+     "type": "agent",
+     "ownerId": "recorder",
+     "title": "Research Sentinel",
+     "data": {
+      "name": "Research Sentinel",
+      "type": "general",
+      "description": "Sample",
+      "goals": [
+       "Monitor research papers",
+       "Summarize findings",
+       "Create DTUs from discoveries"
+      ],
+      "tools": [
+       "web_search",
+       "dtu_create",
+       "dtu_read",
+       "dtu_update",
+       "summarize"
+      ],
+      "model": "a-model",
+      "temperature": 0.3,
+      "maxTokens": 4096,
+      "enabled": false,
+      "status": "error",
+      "tickCount": 2,
+      "successRate": 0,
+      "avgLatency": 0.002,
+      "createdAt": "2026-06-15T16:00:00.000Z",
+      "memory": [],
+      "logs": [
+       {
+        "timestamp": "2026-06-15T16:00:00.000Z",
+        "level": "warn",
+        "message": "Run partial: 5 steps, 260 tokens"
+       },
+       {
+        "timestamp": "2026-06-15T16:00:00.000Z",
+        "level": "warn",
+        "message": "Run partial: 5 steps, 216 tokens"
+       }
+      ],
+      "isRunning": false,
+      "startedAt": "2026-12-26T04:25:56.300Z",
+      "lastTick": "2026-06-15T16:00:00.000Z",
+      "stoppedAt": "2026-12-26T04:25:56.498Z"
+     },
+     "meta": {
+      "tags": [],
+      "status": "draft",
+      "visibility": "private",
+      "scope": "local",
+      "consent": {
+       "publishToMarketplace": false,
+       "shareToFeed": false,
+       "allowCitations": false,
+       "allowAiTraining": false
+      },
+      "visibilitySetByOwner": false
+     },
+     "createdAt": "2026-12-26T04:25:55.361Z",
+     "updatedAt": "2026-12-26T04:25:56.569Z",
+     "version": 7,
+     "qualityScore": 0.3,
+     "_dtuIds": [
+      "dtu_e3d93705a24cddfa3e17",
+      "dtu_d386c2c3549bfa7bd86d",
+      "dtu_9db3f37ea5728738d231",
+      "dtu_baebdecd2cd33a9d631a",
+      "dtu_232433fed1374770de5e"
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "artifact": {
+     "id": "lart_91d4dcacb4af606e9b88",
+     "domain": "agents",
+     "type": "agent",
+     "ownerId": "recorder",
+     "title": "Research Sentinel",
+     "data": {
+      "name": "Research Sentinel",
+      "type": "general",
+      "description": "Sample",
+      "goals": [
+       "Monitor research papers",
+       "Summarize findings",
+       "Create DTUs from discoveries"
+      ],
+      "tools": [
+       "web_search",
+       "dtu_create",
+       "dtu_read",
+       "dtu_update",
+       "summarize"
+      ],
+      "model": "a-model",
+      "temperature": 0.3,
+      "maxTokens": 4096,
+      "enabled": false,
+      "status": "error",
+      "tickCount": 2,
+      "successRate": 0,
+      "avgLatency": 0.002,
+      "createdAt": "2026-06-15T16:00:00.000Z",
+      "memory": [],
+      "logs": [
+       {
+        "timestamp": "2026-06-15T16:00:00.000Z",
+        "level": "warn",
+        "message": "Run partial: 5 steps, 260 tokens"
+       },
+       {
+        "timestamp": "2026-06-15T16:00:00.000Z",
+        "level": "warn",
+        "message": "Run partial: 5 steps, 216 tokens"
+       }
+      ],
+      "isRunning": false,
+      "startedAt": "2026-12-26T04:25:56.300Z",
+      "lastTick": "2026-06-15T16:00:00.000Z",
+      "stoppedAt": "2026-12-26T04:25:56.498Z"
+     },
+     "meta": {
+      "tags": [],
+      "status": "draft",
+      "visibility": "private",
+      "scope": "local",
+      "consent": {
+       "publishToMarketplace": false,
+       "shareToFeed": false,
+       "allowCitations": false,
+       "allowAiTraining": false
+      },
+      "visibilitySetByOwner": false
+     },
+     "createdAt": "2026-12-26T04:25:55.361Z",
+     "updatedAt": "2026-12-26T04:25:56.732Z",
+     "version": 8,
+     "qualityScore": 0.3,
+     "_dtuIds": [
+      "dtu_e3d93705a24cddfa3e17",
+      "dtu_d386c2c3549bfa7bd86d",
+      "dtu_9db3f37ea5728738d231",
+      "dtu_baebdecd2cd33a9d631a",
+      "dtu_232433fed1374770de5e"
+     ]
+    }
+   }
+  }
+ ]
+}

@@ -42,13 +42,61 @@ export const UNITY_MESSAGE_TYPES = {
  * as: server-advertised value, else local value, else off — so this set is
  * the operator's override layer, and it names every cf.* flag of record:
  * cf.anim.locomotionPolish (P0-13), cf.ui.settingsTabs (P0-11), cf.mature
- * (MA-01). The Godot mount passes no flag provider, so the Godot hello is
- * unchanged.
+ * (MA-01), cf.combat.serverAuthority (P0-14), cf.net.livingHub (P0-15),
+ * cf.save.serverFirst (P0-21), cf.save.autosave (P0-25). Batch-1 flags
+ * ship default OFF; an operator flips one per-deployment via its
+ * CONCORDIA_FF_* env var (1/true/on or 0/false/off; anything else is
+ * ignored, never guessed). The Godot mount passes no flag provider, so
+ * the Godot hello is unchanged.
  */
 export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.anim.locomotionPolish': true,
   'cf.ui.settingsTabs': false,
   'cf.mature': false,
+  'cf.combat.serverAuthority': false,
+  'cf.net.livingHub': true, // landed live; kill-switch
+  'cf.save.serverFirst': false,
+  'cf.save.autosave': false,
+  'cf.save.playerState': false, // P0-23, FF_PLAYER_STATE
+  'cf.econ.vendors': false, // CI-03 hub NPC vendor panel/catalog
+  'cf.econ.stores': false, // CI-04 creator storefronts (record-only while money off)
+  'cf.mmo.hud': false, // MU-M01 connection status HUD
+  'cf.mmo.resume': false, // MU-06 reconnect + session resume
+  'cf.mmo.singleStream': false, // MU-04 single position stream per user
+  'cf.quality.profiles': false, // PF-02 quality profiles
+  'cf.world.cells': false, // WF-03 terrain tiles / world cells
+  'cf.world.addressables': false, // WF-04 addressables remote catalogs
+  'cf.anim.jumpFallLand': false, // AN-F05 jump/fall/land
+  'cf.anim.crouch': false, // AN-F06 crouch
+  'cf.anim.swim': false, // AN-F07 swim
+  'cf.anim.social': false, // AN-F17 interact clips
+  'cf.anim.combat': false, // AN-F09 action clip sync
+  'cf.perf.probe': false, // PF-01 perf probe
+});
+
+const FLAG_ENV = Object.freeze({
+  'cf.anim.locomotionPolish': 'CONCORDIA_FF_ANIM_LOCOMOTION_POLISH',
+  'cf.ui.settingsTabs': 'CONCORDIA_FF_UI_SETTINGS_TABS',
+  'cf.mature': 'CONCORDIA_FF_MATURE',
+  'cf.combat.serverAuthority': 'CONCORDIA_FF_COMBAT_SERVER_AUTHORITY',
+  'cf.net.livingHub': 'CONCORDIA_FF_NET_LIVING_HUB',
+  'cf.save.serverFirst': 'CONCORDIA_FF_SAVE_SERVER_FIRST',
+  'cf.save.autosave': 'CONCORDIA_FF_SAVE_AUTOSAVE',
+  'cf.save.playerState': 'FF_PLAYER_STATE',
+  'cf.econ.vendors': 'CONCORDIA_FF_ECON_VENDORS',
+  'cf.econ.stores': 'CONCORDIA_FF_ECON_STORES',
+  'cf.mmo.hud': 'CONCORDIA_FF_MMO_HUD',
+  'cf.mmo.resume': 'CONCORDIA_FF_MMO_RESUME',
+  'cf.mmo.singleStream': 'CONCORDIA_FF_MMO_SINGLE_STREAM',
+  'cf.quality.profiles': 'CONCORDIA_FF_QUALITY_PROFILES',
+  'cf.world.cells': 'CONCORDIA_FF_WORLD_CELLS',
+  'cf.world.addressables': 'CONCORDIA_FF_WORLD_ADDRESSABLES',
+  'cf.anim.jumpFallLand': 'CONCORDIA_FF_ANIM_JUMP_FALL_LAND',
+  'cf.anim.crouch': 'CONCORDIA_FF_ANIM_CROUCH',
+  'cf.anim.swim': 'CONCORDIA_FF_ANIM_SWIM',
+  'cf.anim.social': 'CONCORDIA_FF_ANIM_SOCIAL',
+  'cf.anim.combat': 'CONCORDIA_FF_ANIM_COMBAT',
+  'cf.perf.probe': 'CONCORDIA_FF_PERF_PROBE',
 });
 
 /**
@@ -56,8 +104,17 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
  * (not the frozen object) so a caller can never mutate the advertisement.
  * @returns {Object<string, boolean>}
  */
-export function getConcordiaHelloFlags() {
-  return { ...CONCORDIA_HELLO_FLAGS };
+export function getConcordiaHelloFlags(env = process.env) {
+  const flags = { ...CONCORDIA_HELLO_FLAGS };
+  for (const [flag, envName] of Object.entries(FLAG_ENV)) {
+    const raw = env?.[envName];
+    if (raw == null) continue;
+    const v = String(raw).trim().toLowerCase();
+    if (v === '1' || v === 'true' || v === 'on') flags[flag] = true;
+    else if (v === '0' || v === 'false' || v === 'off') flags[flag] = false;
+    // Invalid values are ignored: the shipped default stands.
+  }
+  return flags;
 }
 
 /**

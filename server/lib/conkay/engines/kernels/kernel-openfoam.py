@@ -145,13 +145,43 @@ functions       {{ }};
 """
 
 
-def run_tool(name, case, timeout):
+def openfoam_bashrc():
+    """CONKAY_OPENFOAM_BASHRC names OpenFOAM's etc/bashrc. The engine runner
+    passes only CONKAY_* variables and PATH to this kernel, so a server that
+    was started from a shell that sourced OpenFOAM still loses OpenFOAM's
+    WM_* / FOAM_* / library-path variables here. With this set, every tool
+    runs in a bash that sources it first, so OpenFOAM loads its own
+    environment. Never guessed: unset means tools must already be on PATH."""
+    path = os.environ.get("CONKAY_OPENFOAM_BASHRC")
+    if not path:
+        return None
+    if not os.path.isfile(path):
+        fail(3, "CONKAY_OPENFOAM_BASHRC is set but %s is not a file "
+                "(point it at OpenFOAM's etc/bashrc)" % path)
+    return path
+
+
+def tool_command(name, args):
+    """The command that runs one OpenFOAM tool, or exit 3 naming what is missing."""
+    bashrc = openfoam_bashrc()
+    if bashrc:
+        script = ('set +eu; . "$1" >/dev/null 2>&1; shift; '
+                  'command -v "$1" >/dev/null 2>&1 || { echo "%s not found after sourcing %s" >&2; exit 127; }; '
+                  'exec "$@"') % (name, bashrc)
+        return ["bash", "-c", script, "openfoam", bashrc, name] + list(args)
     exe = shutil.which(name)
     if not exe:
         fail(3, "%s executable not found on PATH "
-                "(OpenFOAM is not provisioned for this engine env)" % name)
-    proc = subprocess.run([exe], cwd=case, capture_output=True, text=True,
-                          timeout=timeout)
+                "(OpenFOAM is not provisioned for this engine env; "
+                "set CONKAY_OPENFOAM_BASHRC to its etc/bashrc)" % name)
+    return [exe] + list(args)
+
+
+def run_tool(name, case, timeout, args=()):
+    proc = subprocess.run(tool_command(name, args), cwd=case, capture_output=True,
+                          text=True, timeout=timeout)
+    if proc.returncode == 127 and "not found after sourcing" in proc.stderr:
+        fail(3, proc.stderr.strip().splitlines()[-1])
     if proc.returncode != 0:
         # The reason is the line after "FOAM FATAL ...", not the banner.
         lines = [l.strip() for l in (proc.stdout + proc.stderr).splitlines()
@@ -185,15 +215,8 @@ def cavity(end_time):
         fh.write(control_dict(end_time))
     run_tool("blockMesh", case, 120)
     run_tool("icoFoam", case, 900)
-    # postProcess needs its function argument; run it explicitly.
-    exe = shutil.which("postProcess")
-    if not exe:
-        fail(3, "postProcess executable not found on PATH "
-                "(OpenFOAM is not provisioned for this engine env)")
-    proc = subprocess.run([exe, "-func", "sample", "-latestTime"], cwd=case,
-                          capture_output=True, text=True, timeout=120)
-    if proc.returncode != 0:
-        fail(5, "postProcess sampling failed: exit %d" % proc.returncode)
+    # postProcess needs its function argument.
+    run_tool("postProcess", case, 120, ("-func", "sample", "-latestTime"))
     hits = [h for h in glob.glob(os.path.join(case, "postProcessing", "**",
                                               "centreline_U.xy"), recursive=True)
             if float(os.path.basename(os.path.dirname(h))) > 0]

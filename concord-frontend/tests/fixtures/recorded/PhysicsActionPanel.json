@@ -1,0 +1,147 @@
+{
+ "POST /api/lens/run physics.kinematics-1d": [
+  {
+   "status": 400,
+   "data": {
+    "ok": false,
+    "error": "provide at least 3 of: v0, v, a, t, x"
+   }
+  }
+ ],
+ "POST /api/lens/run physics.projectile": [
+  {
+   "status": 400,
+   "data": {
+    "ok": false,
+    "error": "v0 must be > 0"
+   }
+  }
+ ],
+ "POST /api/lens/run physics.convert-units": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "value": 0,
+     "from": "m",
+     "to": "ft",
+     "kind": "length",
+     "result": 0
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run physics.constants": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "constants": {
+      "c": {
+       "value": 299792458,
+       "units": "m/s",
+       "name": "speed of light in vacuum"
+      },
+      "G": {
+       "value": 6.6743e-11,
+       "units": "m³/kg/s²",
+       "name": "gravitational constant"
+      },
+      "g_earth": {
+       "value": 9.80665,
+       "units": "m/s²",
+       "name": "standard gravity (Earth)"
+      },
+      "h": {
+       "value": 6.62607015e-34,
+       "units": "J·s",
+       "name": "Planck's constant"
+      },
+      "hbar": {
+       "value": 1.054571817e-34,
+       "units": "J·s",
+       "name": "reduced Planck's constant"
+      },
+      "e": {
+       "value": 1.602176634e-19,
+       "units": "C",
+       "name": "elementary charge"
+      },
+      "k_B": {
+       "value": 1.380649e-23,
+       "units": "J/K",
+       "name": "Boltzmann constant"
+      },
+      "N_A": {
+       "value": 6.02214076e+23,
+       "units": "1/mol",
+       "name": "Avogadro constant"
+      },
+      "R": {
+       "value": 8.314462618,
+       "units": "J/mol/K",
+       "name": "ideal gas constant"
+      },
+      "m_e": {
+       "value": 9.1093837015e-31,
+       "units": "kg",
+       "name": "electron mass"
+      },
+      "m_p": {
+       "value": 1.67262192369e-27,
+       "units": "kg",
+       "name": "proton mass"
+      },
+      "eps_0": {
+       "value": 8.8541878128e-12,
+       "units": "F/m",
+       "name": "vacuum permittivity"
+      },
+      "mu_0": {
+       "value": 0.00000125663706212,
+       "units": "N/A²",
+       "name": "vacuum permeability"
+      },
+      "sigma": {
+       "value": 5.670374419e-8,
+       "units": "W/m²/K⁴",
+       "name": "Stefan-Boltzmann constant"
+      },
+      "R_inf": {
+       "value": 10973731.56,
+       "units": "1/m",
+       "name": "Rydberg constant"
+      }
+     }
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run dtu.create": [
+  {
+   "status": 400,
+   "data": {
+    "ok": false,
+    "error": "duplicate_blocked",
+    "reason": "duplicate_blocked"
+   }
+  }
+ ],
+ "POST /api/lens/run chat_agent.do": [
+  {
+   "status": 200,
+   "data": {
+    "ok": false,
+    "error": "fetch failed",
+    "toolCalls": [],
+    "artifacts": [],
+    "turns": 1,
+    "provider": "concord_default",
+    "model": "a-model",
+    "reply": null
+   }
+  }
+ ]
+}

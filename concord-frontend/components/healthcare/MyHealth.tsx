@@ -1,8 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Loader2, Plus, Pill, Calendar, ShieldAlert, UserPlus, FileText, Printer, Download, Upload, Syringe } from 'lucide-react';
+import { Loader2, Plus, Pill, Calendar, ShieldAlert, UserPlus, FileText, Printer, Download, Upload, Syringe, AlertTriangle } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
+import { allergyHits } from '@/lib/health/allergy-match';
 import { cn } from '@/lib/utils';
 import { InlineNotice, type Notice } from './InlineNotice';
 import { ageLabel } from './age';
@@ -24,6 +25,7 @@ interface Med { id: string; name: string; strength?: string | null; quantity: nu
 interface Refill { id: string; medId: string; medName: string; status: string; requestedAt: string }
 interface Due { medId: string; name: string; daysOfSupply: number; urgency: string }
 interface Appt { id: string; title: string; date: string; time: string; place?: string; status: string }
+interface Allergy { id: string; allergen: string; reaction?: string; severity?: string }
 interface LabelPair { drug1: string; drug2: string; sentence: string; labelName: string; labelDate: string | null }
 interface LabelNoMatch { drug1: string; drug2: string; reason: string }
 interface Imm { id: string; vaccine: string; administeredAt: string }
@@ -156,6 +158,13 @@ function PersonDay({ person, onOpenChart, onNotice }: { person: Person; onOpenCh
   useEffect(() => () => { if (undoTimer.current) clearTimeout(undoTimer.current); }, []);
   const [check, setCheck] = useState<CheckResult | null>(null);
   const [checking, setChecking] = useState(false);
+  // Allergies live on the person's own page: a parent records them where the
+  // child's medicines are, and every medicine is checked against them.
+  const [allergies, setAllergies] = useState<Allergy[]>([]);
+  const [nkdaAt, setNkdaAt] = useState<string | null>(null);
+  // A list that didn't load must not read as "none recorded": the medicines weren't checked.
+  const [allergiesFailed, setAllergiesFailed] = useState(false);
+  const [aForm, setAForm] = useState({ allergen: '', reaction: '', severity: 'moderate' });
   const pid = person.id;
 
   const load = useCallback(async () => {
@@ -171,6 +180,10 @@ function PersonDay({ person, onOpenChart, onNotice }: { person: Person; onOpenCh
         lensRun<{ cells: CCell[] }>('pharmacy', 'adherence-calendar', { personId: pid, days: 30 }),
         lensRun<CStreak>('pharmacy', 'adherence-streak', { personId: pid }),
       ]);
+      const al = await lensRun<{ allergies: Allergy[]; nkda: { at: string } | null }>({ domain: 'healthcare', action: 'allergies-list', input: { patientId: pid } }).catch(() => null);
+      const alOk = Array.isArray(al?.data?.result?.allergies);
+      setAllergiesFailed(!alOk);
+      setAllergies(al?.data?.result?.allergies || []); setNkdaAt(al?.data?.result?.nkda?.at || null);
       setCal(ca.data?.result?.cells || []); setStreak(st.data?.result || null);
       setImms(vi.data?.result?.immunizations || []); setVdue(vd.data?.result || null);
       setDoses(t.data?.result?.doses || []); setMeds(m.data?.result?.medications || []);
@@ -228,6 +241,8 @@ function PersonDay({ person, onOpenChart, onNotice }: { person: Person; onOpenCh
       if (!ok) onNotice({ text: 'Medicine added, but the times were not saved. Pick the bottle and set them.', tone: 'error' });
     } else await load();
     setCheck(null);
+    const clash = allergyHits([name.trim()], allergies);
+    if (clash.length) onNotice({ text: `Review with a pharmacist before giving it: ${clash[0].why}`, tone: 'error' });
     if (names.length >= 2) void checkList(names); // every new medicine is checked against the rest of the list
     return true;
   }
@@ -298,6 +313,11 @@ function PersonDay({ person, onOpenChart, onNotice }: { person: Person; onOpenCh
             <span className="mt-1 block text-[11px] opacity-80">{m.childWarning?.source}</span>
           </div>
         ))}
+        {allergyHits(meds.map((m) => m.name), allergies).map((hit, i) => (
+          <div key={`al-${i}`} role="alert" data-testid="mh-allergy-hit" className="mt-3 rounded border border-amber-700/50 bg-amber-950/30 p-2 text-xs text-amber-100">
+            <strong>Review with a pharmacist:</strong> {hit.why} A name check can miss a reaction, so ask before giving it.
+          </div>
+        ))}
         {check && (
           <div className="mt-3 space-y-2" aria-live="polite">
             {check.interactions.map((ix, i) => (
@@ -319,6 +339,37 @@ function PersonDay({ person, onOpenChart, onNotice }: { person: Person; onOpenCh
             {appts.slice(0, 5).map((a) => <li key={a.id} className="text-gray-200">{a.title} · {a.date} at {a.time}{a.place ? ` · ${a.place}` : ''}</li>)}
           </ul>
         )}
+      </section>
+
+      <section id="mh-allergies" className={cn(sec, 'scroll-mt-4')} aria-labelledby="mh-allergies-h">
+        <h3 id="mh-allergies-h" className={h}><AlertTriangle className="h-3.5 w-3.5" />Allergies</h3>
+        {allergiesFailed ? (
+          <p role="alert" className="text-xs text-amber-200">Allergies could not be loaded, so medicines have not been checked against them. <button onClick={() => void load()} className="underline hover:text-white">Try again</button></p>
+        ) : allergies.length === 0 ? (
+          nkdaAt
+            ? <p className="text-xs text-gray-300">No known allergies, recorded {nkdaAt.slice(0, 10)}. <button onClick={() => run('healthcare', 'allergies-nkda-clear', { patientId: pid })} className="text-gray-400 underline hover:text-white">Undo</button></p>
+            : <p className="text-xs text-gray-400">Allergies not recorded yet. That does not mean there are none.</p>
+        ) : (
+          <ul className="space-y-1 text-sm">
+            {allergies.map((a) => (
+              <li key={a.id} className="flex items-center gap-2 text-gray-100">
+                <span className="flex-1">{a.allergen}{a.reaction ? ` — ${a.reaction}` : ''}{a.severity ? <span className="ml-1 text-xs text-amber-200">({a.severity.replace('_', '-')})</span> : null}</span>
+                <button onClick={() => run('healthcare', 'allergies-delete', { id: a.id }, 'Allergy removed.')} className="text-xs text-gray-400 hover:text-red-300" aria-label={`Remove allergy to ${a.allergen}`}>Remove</button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="mt-2 flex flex-wrap gap-2">
+          <input aria-label="Allergic to" value={aForm.allergen} onChange={(e) => setAForm({ ...aForm, allergen: e.target.value })} placeholder="Allergic to (penicillin, peanuts…)" className="min-w-0 flex-1 rounded border border-lattice-border bg-lattice-deep px-2 py-1.5 text-xs text-white" />
+          <input aria-label="Reaction" value={aForm.reaction} onChange={(e) => setAForm({ ...aForm, reaction: e.target.value })} placeholder="Reaction (hives…)" className="min-w-0 flex-1 rounded border border-lattice-border bg-lattice-deep px-2 py-1.5 text-xs text-white" />
+          <select aria-label="Severity" value={aForm.severity} onChange={(e) => setAForm({ ...aForm, severity: e.target.value })} className="rounded border border-lattice-border bg-lattice-deep px-2 py-1.5 text-xs text-white">
+            <option value="mild">Mild</option><option value="moderate">Moderate</option><option value="severe">Severe</option><option value="life_threatening">Life-threatening</option>
+          </select>
+          <button onClick={async () => { if (!aForm.allergen.trim()) { onNotice({ text: 'Say what the allergy is to.', tone: 'error' }); return; } if (await run('healthcare', 'allergies-add', { patientId: pid, allergen: aForm.allergen.trim(), reaction: aForm.reaction.trim(), severity: aForm.severity }, 'Allergy recorded.')) setAForm({ allergen: '', reaction: '', severity: 'moderate' }); }} className="rounded bg-cyan-500 px-3 py-1.5 text-xs font-bold text-black hover:bg-cyan-400">Record allergy</button>
+          {!allergiesFailed && allergies.length === 0 && !nkdaAt && (
+            <button onClick={() => run('healthcare', 'allergies-nkda-set', { patientId: pid }, 'Recorded: no known allergies.')} className="rounded border border-white/15 px-3 py-1.5 text-xs text-gray-200 hover:text-white">No known allergies</button>
+          )}
+        </div>
       </section>
 
       <section id="mh-vax" className={cn(sec, 'cbr-vax lg:col-span-2 scroll-mt-4')} aria-labelledby="mh-vax-h">

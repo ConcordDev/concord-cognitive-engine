@@ -18,6 +18,7 @@ const TOOL_LABELS = {
   conkay_build_edit: "Changing the build and re-running the checks",
   conkay_build_make: "Working out how to make it",
   conkay_build_measured: "Comparing your measurement with the prediction",
+  conkay_materials: "Checking your saved materials",
   conkay_build_size: "Sizing it with the solvers",
   conkay_build_uncertainty: "Sampling the scatter: every solver, a thousand times",
   conkay_solve: "Running the solver",

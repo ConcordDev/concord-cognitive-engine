@@ -1,0 +1,11 @@
+{
+ "POST /api/lens/run eco.observation-feed": [
+  {
+   "status": 200,
+   "data": {
+    "ok": false,
+    "error": "GBIF unreachable: DNS lookup failed: ENOTFOUND"
+   }
+  }
+ ]
+}

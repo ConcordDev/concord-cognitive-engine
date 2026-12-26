@@ -16,6 +16,8 @@ const apiGet = vi.fn(() => Promise.resolve({ data: { totalComponents: 1, totalLe
 const apiPost = vi.fn(() => Promise.resolve({ data: { ok: true } }));
 const invalidateQueries = vi.fn();
 
+// The operator role gate has its own test (operator-gate.test.tsx); here we test the screen behind it.
+vi.mock('@/components/lens/OperatorGate', () => ({ OperatorGate: ({ children }: { children: React.ReactNode }) => children }));
 vi.mock('@/lib/api/client', () => ({
   api: {
     get: (...a: unknown[]) => apiGet(...(a as [])),

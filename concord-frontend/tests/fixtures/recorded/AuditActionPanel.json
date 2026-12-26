@@ -1,0 +1,89 @@
+{
+ "POST /api/lens/run audit.samplingPlan": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "analyzedAt": "2026-12-26T04:21:59.302Z",
+     "populationSize": 37,
+     "parameters": {
+      "confidenceLevel": 0.05,
+      "confidencePct": 5,
+      "marginOfError": 0.05,
+      "marginOfErrorPct": 5,
+      "expectedDefectRate": 0.01,
+      "zScore": 0.0625
+     },
+     "requiredSampleSize": 1,
+     "samplingFraction": 2.7,
+     "infinitePopulationSampleSize": 1,
+     "finitePopulationCorrection": 64.6465,
+     "comparisonByConfidence": [
+      {
+       "confidenceLevel": 0.8,
+       "confidencePct": 80,
+       "sampleSize": 6,
+       "samplingFraction": 16.22
+      },
+      {
+       "confidenceLevel": 0.85,
+       "confidencePct": 85,
+       "sampleSize": 7,
+       "samplingFraction": 18.92
+      },
+      {
+       "confidenceLevel": 0.9,
+       "confidencePct": 90,
+       "sampleSize": 9,
+       "samplingFraction": 24.32
+      },
+      {
+       "confidenceLevel": 0.95,
+       "confidencePct": 95,
+       "sampleSize": 11,
+       "samplingFraction": 29.73
+      },
+      {
+       "confidenceLevel": 0.99,
+       "confidencePct": 99,
+       "sampleSize": 16,
+       "samplingFraction": 43.24
+      }
+     ],
+     "stratifiedPlan": null,
+     "sampleSize": 1,
+     "confidenceLevel": 5,
+     "expectedErrorRate": 1,
+     "method": "attribute (finite-population)",
+     "rationale": "n=1 of 37 at 5% confidence, ±5% margin, 1% expected error rate (Z=0.0625)."
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run dtu.create": [
+  {
+   "status": 400,
+   "data": {
+    "ok": false,
+    "error": "duplicate_blocked",
+    "reason": "duplicate_blocked"
+   }
+  }
+ ],
+ "POST /api/lens/run chat_agent.do": [
+  {
+   "status": 200,
+   "data": {
+    "ok": false,
+    "error": "fetch failed",
+    "toolCalls": [],
+    "artifacts": [],
+    "turns": 1,
+    "provider": "concord_default",
+    "model": "a-model",
+    "reply": null
+   }
+  }
+ ]
+}

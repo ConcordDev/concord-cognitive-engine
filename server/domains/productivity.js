@@ -828,21 +828,47 @@ export default function registerProductivityActions(registerLensAction) {
   // Shared due-computation + fired-marking so the manual `reminders-due`
   // macro and the background sweep heartbeat use IDENTICAL semantics — one
   // implementation, two callers, never duplicated.
+  // nowIso is UTC ("YYYY-MM-DDTHH:MM"). A reminder saved with the member's
+  // time zone carries fireAtUtc, the same instant in UTC; an older reminder
+  // without one falls back to its typed wall time, as before.
   function computeDueReminders(list, nowIso) {
     if (!Array.isArray(list)) return [];
     return list.filter((r) => {
       try {
+        const at = typeof r?.fireAtUtc === "string" ? r.fireAtUtc : r?.remindAt;
         return !!r && r.fired !== true && r.kind === "time"
-          && typeof r.remindAt === "string" && r.remindAt.slice(0, 16) <= nowIso;
+          && typeof at === "string" && at.slice(0, 16) <= nowIso;
       } catch (_e) { return false; }
     });
+  }
+  // Wall time "YYYY-MM-DDTHH:MM" (or a date, read as 00:00) in an IANA zone →
+  // the same instant as UTC "YYYY-MM-DDTHH:MM". null when the zone is unknown.
+  function wallTimeToUtc(wall, timeZone) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?$/.exec(wall);
+    if (!m) return null;
+    try {
+      const guess = Date.UTC(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0));
+      const fmt = new Intl.DateTimeFormat("en-US", {
+        timeZone, year: "numeric", month: "2-digit", day: "2-digit",
+        hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+      });
+      const zoneWall = (ms) => {
+        const p = Object.fromEntries(fmt.formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
+        return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute);
+      };
+      let instant = guess - (zoneWall(guess) - guess);
+      instant = guess - (zoneWall(instant) - instant); // correct once across a DST change
+      return new Date(instant).toISOString().slice(0, 16);
+    } catch (_e) { return null; }
   }
   function markRemindersFired(map, userId, ids) {
     const idSet = new Set(ids);
     const arr = map.get(userId) || [];
     let changed = 0;
     for (const r of arr) {
-      if (r && idSet.has(r.id) && r.fired !== true) { r.fired = true; changed += 1; }
+      // firedAt + seen: a reminder that fires with no tab open stays "missed"
+      // until the member sees it (reminders-missed / reminders-seen).
+      if (r && idSet.has(r.id) && r.fired !== true) { r.fired = true; r.firedAt = new Date().toISOString(); r.seen = false; changed += 1; }
     }
     return changed;
   }
@@ -857,11 +883,26 @@ export default function registerProductivityActions(registerLensAction) {
     if (!/^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2})?$/.test(remindAt)) {
       return { ok: false, error: "remindAt must be ISO date or date-time" };
     }
-    const kind = ["time", "location"].includes(String(params.kind)) ? String(params.kind) : "time";
+    // Nothing fires location reminders (there is no geofencing), so they are
+    // refused instead of saved to sit silently forever.
+    if (String(params.kind) === "location") {
+      return { ok: false, error: "location_unavailable", message: "Location reminders aren't available yet; set a time instead." };
+    }
+    const kind = "time";
+    const wall = remindAt.replace(" ", "T");
+    // The typed time is the member's own clock. Without a zone the server
+    // would compare it with UTC and fire a 9:00 New York reminder at 4:00.
+    let timeZone = null, fireAtUtc = null;
+    if (params.timeZone) {
+      timeZone = pdClean(params.timeZone, 64);
+      fireAtUtc = wallTimeToUtc(wall, timeZone);
+      if (!fireAtUtc) return { ok: false, error: `unknown time zone: ${timeZone}` };
+    }
     const reminder = {
       id: pdId("rem"), taskId, kind,
-      remindAt: remindAt.replace(" ", "T"),
-      location: kind === "location" ? pdClean(params.location, 200) : null,
+      remindAt: wall,
+      ...(timeZone ? { timeZone, fireAtUtc } : {}),
+      location: null,
       note: pdClean(params.note, 300),
       fired: false, createdAt: pdNow(),
     };
@@ -875,7 +916,7 @@ export default function registerProductivityActions(registerLensAction) {
     const userId = pdAid(ctx);
     const reminders = [...(map.get(userId) || [])]
       .map((r) => ({ ...r, task: r.taskId ? (findTask(s, userId, r.taskId)?.content || null) : null }))
-      .sort((a, b) => String(a.remindAt).localeCompare(String(b.remindAt)));
+      .sort((a, b) => String(a.fireAtUtc || a.remindAt).localeCompare(String(b.fireAtUtc || b.remindAt)));
     return { ok: true, result: { reminders, count: reminders.length } };
   });
   registerLensAction("productivity", "reminders-due", (ctx, _a, params = {}) => {
@@ -890,6 +931,28 @@ export default function registerProductivityActions(registerLensAction) {
       saveProdState();
     }
     return { ok: true, result: { due, count: due.length } };
+  });
+  // Reminders that fired while no tab was open. The sweep marks a reminder
+  // fired the moment it comes due; before this, one that came due with the
+  // tab closed was gone from "Check what is due now" (it only lists unfired).
+  registerLensAction("productivity", "reminders-missed", (ctx, _a, _params = {}) => {
+    const s = getProdState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = pdAid(ctx);
+    const missed = (getRemMap().get(userId) || [])
+      .filter((r) => r && r.fired === true && r.seen === false)
+      .map((r) => ({ ...r, task: r.taskId ? (findTask(s, userId, r.taskId)?.content || null) : null }));
+    return { ok: true, result: { missed, count: missed.length } };
+  });
+  registerLensAction("productivity", "reminders-seen", (ctx, _a, params = {}) => {
+    const s = getProdState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const ids = new Set((Array.isArray(params.ids) ? params.ids : []).map(String));
+    if (!ids.size) return { ok: false, error: "ids required" };
+    let marked = 0;
+    for (const r of getRemMap().get(pdAid(ctx)) || []) {
+      if (r && ids.has(r.id) && r.fired === true && r.seen === false) { r.seen = true; marked += 1; }
+    }
+    if (marked) saveProdState();
+    return { ok: true, result: { marked } };
   });
   registerLensAction("productivity", "reminder-delete", (ctx, _a, params = {}) => {
     const s = getProdState(); if (!s) return { ok: false, error: "STATE unavailable" };

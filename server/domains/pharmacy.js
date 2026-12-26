@@ -679,7 +679,7 @@ export default function registerPharmacyActions(registerLensAction) {
     const userId = raid(ctx);
     const days = Math.max(1, Math.min(365, Math.round(rnum(params.days, 30))));
     const meds = (s.medications.get(userId) || []).filter((m) => !m.archived);
-    const perMed = meds.map((m) => ({ medId: m.id, name: m.name, ...adherenceFor(s, m.id, days) }));
+    const perMed = meds.map((m) => ({ medId: m.id, name: m.name, personId: m.personId || null, ...adherenceFor(s, m.id, days) }));
     const scored = perMed.filter((x) => x.pct != null);
     const overall = scored.length
       ? Math.round(scored.reduce((a, x) => a + x.pct, 0) / scored.length)
@@ -702,7 +702,7 @@ export default function registerPharmacyActions(registerLensAction) {
       for (const time of schedule.times) {
         const log = logs.find((d) => d.scheduledTime === time);
         doses.push({
-          medId: med.id, medName: med.name, time,
+          medId: med.id, medName: med.name, personId: med.personId || null, time,
           doseAmount: schedule.doseAmount,
           status: log ? log.status : "pending",
         });

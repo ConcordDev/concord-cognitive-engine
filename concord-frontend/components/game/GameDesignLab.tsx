@@ -152,7 +152,7 @@ function BalanceCalculators() {
 
       {tab === 'balance' && (
         <div className="lens-card space-y-3">
-          <p className="text-xs text-gray-400">Enter each unit&apos;s stats — power is derived as (hp/10 + attack + defense + speed)/4, efficiency as power/cost, matching the real `game.balanceCheck` formula. Stats run 0–100,000; unit names are capped at 200 characters.</p>
+          <p className="text-xs text-gray-400">Enter each unit&apos;s stats — power is derived as (hp/10 + attack + defense + speed)/4, efficiency as power/cost, matching the balance check's own formula. Stats run 0–100,000; unit names are capped at 200 characters.</p>
           <div className="space-y-2">
             {units.map((u, i) => (
               <div key={i} className="grid grid-cols-7 gap-1.5 items-center">
@@ -176,7 +176,7 @@ function BalanceCalculators() {
 
       {tab === 'economy' && (
         <div className="lens-card space-y-3">
-          <p className="text-xs text-gray-400">Simulates gold flow over time with compounding inflation on spend — matches `game.economySimulate`.</p>
+          <p className="text-xs text-gray-400">Simulates gold flow over time with compounding inflation on spend.</p>
           <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
             {([
               ['startingGold', 'Starting Gold'], ['goldPerMinute', 'Gold / min'], ['avgSpendPerMinute', 'Spend / min'],
@@ -196,7 +196,7 @@ function BalanceCalculators() {
 
       {tab === 'curve' && (
         <div className="lens-card space-y-3">
-          <p className="text-xs text-gray-400">XP-per-level curve — `xpRequired = baseXP × growthFactor^(level-1)` — matches `game.levelCurve`.</p>
+          <p className="text-xs text-gray-400">XP-per-level curve: `xpRequired = baseXP × growthFactor^(level-1)`.</p>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
             {([['maxLevel', 'Max Level'], ['baseXP', 'Base XP'], ['growthFactor', 'Growth Factor']] as const).map(([key, label]) => (
               <label key={key} className="text-[10px] text-gray-400 block">
@@ -213,7 +213,7 @@ function BalanceCalculators() {
 
       {tab === 'drops' && (
         <div className="lens-card space-y-3">
-          <p className="text-xs text-gray-400">Pity-system math from a flat drop rate — expected drops, P(≥1), and attempts to hit 50/90/99% — matches `game.dropRateCalc`.</p>
+          <p className="text-xs text-gray-400">Pity-system math from a flat drop rate — expected drops, P(≥1), and attempts to hit 50/90/99%.</p>
           <div className="grid grid-cols-2 gap-2">
             <label className="text-[10px] text-gray-400 block">
               Drop Rate %

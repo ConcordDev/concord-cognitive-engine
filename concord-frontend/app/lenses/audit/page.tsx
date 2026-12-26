@@ -1,5 +1,6 @@
 'use client';
 
+import { OperatorGate } from '@/components/lens/OperatorGate';
 import { useLensNav } from '@/hooks/useLensNav';
 import { useLensCommand } from "@/hooks/useLensCommand";
 import { LensShell } from '@/components/lens/LensShell';
@@ -23,7 +24,9 @@ interface RawEvent {
   id: string;
   type: string;
   payload?: { entityId?: string };
-  at: string;
+  /** GET /api/events sends `timestamp` (lib/log-access.js mapPublicEvents); `at` is the older name. */
+  timestamp?: string | null;
+  at?: string;
 }
 
 interface AuditEntry {
@@ -48,7 +51,7 @@ const VIEWS: { id: AuditView; label: string; keys: string; hint: string; icon: t
 
 const CARD = 'rounded-2xl border border-white/10 bg-[#111] p-4';
 
-export default function AuditLensPage() {
+function AuditLensPageInner() {
   const [view, setView] = useState<AuditView>('overview');
   const searchInputRef = useRef<HTMLInputElement>(null);
   useLensCommand(
@@ -84,8 +87,15 @@ export default function AuditLensPage() {
     status: 'success',
     entityId: e.payload?.entityId,
     details: JSON.stringify(e.payload || {}),
-    timestamp: e.at,
+    // Reading only `at` gave "Invalid Date" on every row: the feed sends `timestamp`.
+    timestamp: e.timestamp ?? e.at ?? '',
   }));
+
+  const when = (ts: string, timeOnly = false) => {
+    const d = new Date(ts);
+    if (!ts || Number.isNaN(d.getTime())) return 'time not recorded';
+    return timeOnly ? d.toLocaleTimeString() : d.toLocaleString();
+  };
 
   const allEntries = [...auditEntries];
 
@@ -229,7 +239,7 @@ export default function AuditLensPage() {
                         <div>
                           <p className={`font-mono text-sm ${typeColors[entry.type]}`}>{entry.action}</p>
                           <p className="text-xs text-gray-500">
-                            {entry.type} • {new Date(entry.timestamp).toLocaleString()}
+                            {entry.type} • {when(entry.timestamp)}
                           </p>
                         </div>
                       </div>
@@ -277,7 +287,7 @@ export default function AuditLensPage() {
                                 <Hash className="h-3 w-3" />
                                 <span className="font-mono">{entry.id?.slice(0, 12) || 'N/A'}...</span>
                                 <ArrowRight className="h-3 w-3" />
-                                <span>{new Date(entry.timestamp).toLocaleString()}</span>
+                                <span>{when(entry.timestamp)}</span>
                               </div>
                             </div>
                           </div>
@@ -301,7 +311,7 @@ export default function AuditLensPage() {
                         }`} />
                         <div className="min-w-0 flex-1">
                           <p className="truncate font-mono text-sm">{entry.action}</p>
-                          <p className="truncate text-gray-500">{entry.type} -- {new Date(entry.timestamp).toLocaleTimeString()}</p>
+                          <p className="truncate text-gray-500">{entry.type} -- {when(entry.timestamp, true)}</p>
                         </div>
                         {entry.entityId && (
                           <span className="rounded bg-neon-cyan/10 px-1.5 py-0.5 font-mono text-[10px] text-neon-cyan">{entry.entityId.slice(0, 8)}</span>
@@ -355,5 +365,14 @@ export default function AuditLensPage() {
         </div>
       </NorthStarFrame>
     </LensShell>
+  );
+}
+
+// Operator screen: members see the admin-required state, not server internals.
+export default function AuditLensPage() {
+  return (
+    <OperatorGate lensId="audit">
+      <AuditLensPageInner />
+    </OperatorGate>
   );
 }

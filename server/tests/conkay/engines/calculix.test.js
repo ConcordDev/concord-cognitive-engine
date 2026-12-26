@@ -59,6 +59,42 @@ test("malformed request is refused before spawn; unknown op is refused", async (
   assert.equal(noOp.reason, "engine_unknown_op:calculix:crash-the-beam");
 });
 
+test("health reports whether assembly imports (gmsh, numpy, OCP) can load", () => {
+  const probe = spawnSync("/usr/bin/python3", ["-c", `
+import importlib.util, json, sys
+spec = importlib.util.spec_from_file_location("kernel_calculix", sys.argv[1])
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+print(json.dumps(mod.assembly_import_status()))
+`, KERNEL], { encoding: "utf8", timeout: 30_000 });
+  assert.equal(probe.status, 0, probe.stderr);
+  const status = JSON.parse(probe.stdout);
+  assert.equal(typeof status.assemblyReady, "boolean");
+  assert.ok(Array.isArray(status.assemblyMissingModules));
+  for (const name of status.assemblyMissingModules) {
+    assert.ok(["gmsh", "numpy", "OCP"].includes(name), name);
+  }
+  assert.equal(status.assemblyReady, status.assemblyMissingModules.length === 0);
+
+  const blocked = spawnSync("/usr/bin/python3", ["-c", `
+import importlib.util, json, sys
+class Block:
+    def find_spec(self, name, path=None, target=None):
+        if name in ("gmsh", "numpy", "OCP"):
+            raise ImportError("blocked " + name)
+        return None
+sys.meta_path.insert(0, Block())
+spec = importlib.util.spec_from_file_location("kernel_calculix", sys.argv[1])
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+print(json.dumps(mod.assembly_import_status()))
+`, KERNEL], { encoding: "utf8", timeout: 30_000 });
+  assert.equal(blocked.status, 0, blocked.stderr);
+  const missing = JSON.parse(blocked.stdout);
+  assert.equal(missing.assemblyReady, false);
+  assert.deepEqual(missing.assemblyMissingModules, ["gmsh", "numpy", "OCP"]);
+});
+
 test("kernel: missing ccx is named, never fabricated around", () => {
   const r = spawnSync("/usr/bin/python3", [KERNEL], {
     input: JSON.stringify({ op: "health", request: {} }),

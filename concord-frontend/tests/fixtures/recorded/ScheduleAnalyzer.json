@@ -1,0 +1,14 @@
+{
+ "POST /api/lens/run calendar.events-list": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "events": [],
+     "count": 0
+    }
+   }
+  }
+ ]
+}

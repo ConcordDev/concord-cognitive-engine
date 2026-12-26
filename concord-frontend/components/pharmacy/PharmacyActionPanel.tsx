@@ -3,17 +3,17 @@
 /**
  * PharmacyActionPanel — pharmacist's bench.
  * drug-label (OpenFDA) / drugInteractionCheck (FDA SPL cross-mention) /
- * adverse-events (FAERS) / dosageCalculator + mint/DM/publish/agent.
+ * adverse-events (FAERS) / dosageCalculator + mint/agent.
  */
 
 import { InteractionReviewResult, type InteractionPairResult, type InteractionNoMatch } from './InteractionReviewResult';
 import { readAgentReply } from '@/lib/agent-reply';
 import { useState } from 'react';
-import { Pill, BookOpen, AlertOctagon, Calculator, Sparkles, Send, Globe, Wand2, Loader2, Check, AlertTriangle } from 'lucide-react';
+import { Pill, BookOpen, AlertOctagon, Calculator, Sparkles, Wand2, Loader2, Check, AlertTriangle } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { api, apiHelpers, lensRun } from '@/lib/api/client';
+import { apiHelpers, lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
-import { usePipe, useRecallableAction, RecallSlot } from '@/components/panel-polish';
+import { usePipe } from '@/components/panel-polish';
 import { withContentLicense } from '@/components/dtu/ContentClassLicenseFields';
 
 interface MacroEnvelope<T> { ok: boolean; result?: T; error?: string }
@@ -26,7 +26,7 @@ async function callMacro<T>(action: string, input: Record<string, unknown>): Pro
 }
 
 type Feedback = { kind: 'ok' | 'err'; text: string } | null;
-type ActionId = 'label' | 'inter' | 'adverse' | 'dose' | 'mint' | 'dm' | 'publish' | 'agent';
+type ActionId = 'label' | 'inter' | 'adverse' | 'dose' | 'mint' | 'agent';
 function pickMessage(e: unknown): string { const ax = e as { response?: { data?: { error?: string } }; message?: string }; return ax?.response?.data?.error ?? ax?.message ?? 'request failed'; }
 
 interface LabelResult { genericName?: string; brandName?: string; manufacturer?: string; productType?: string; route?: string; rxOtc?: string; indications?: string; dosageAndAdministration?: string; warnings?: string; contraindications?: string; adverseReactions?: string; drugInteractions?: string }
@@ -47,7 +47,6 @@ export function PharmacyActionPanel() {
   const [dosePerKg, setDosePerKg] = useState('');
   const [freq, setFreq] = useState('');
   const [maxDaily, setMaxDaily] = useState('');
-  const [recipient, setRecipient] = useState('');
 
   const [busy, setBusy] = useState<ActionId | null>(null);
   const [feedback, setFeedback] = useState<Feedback>(null);
@@ -56,26 +55,12 @@ export function PharmacyActionPanel() {
   const [adverseResult, setAdverseResult] = useState<AdverseResult | null>(null);
   const [doseResult, setDoseResult] = useState<DoseResult | null>(null);
   const [mintedDtuId, setMintedDtuId] = useState<string | null>(null);
-  const [publishedDtuId, setPublishedDtuId] = useState<string | null>(null);
   const [agentReply, setAgentReply] = useState<string | null>(null);
 
   const ok = (m: string) => setFeedback({ kind: 'ok', text: m });
   const err = (m: string) => setFeedback({ kind: 'err', text: m });
 
   const pipe = usePipe();
-  const dmRecall = useRecallableAction({
-    label: 'DM',
-    windowMs: 60_000,
-    onUndo: async (id) => { await api.delete(`/api/social/dm/${encodeURIComponent(id)}`); },
-  });
-  const publishRecall = useRecallableAction({
-    label: 'publish',
-    windowMs: 30_000,
-    onUndo: async (id) => {
-      await api.delete(`/api/dtus/${encodeURIComponent(id)}/publish`);
-      setPublishedDtuId(null);
-    },
-  });
 
   async function actLabel() {
     if (!drugName.trim()) { err('Drug required.'); return; }
@@ -108,34 +93,6 @@ export function PharmacyActionPanel() {
       if (id) { setMintedDtuId(id); pipe.publish('pharmacy.mintedDtuId', id, { label: `rx ${id.slice(0, 8)}` }); ok(`Rx DTU ${id.slice(0, 8)}…`); } else err('No DTU id.');
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
-  async function actDm() {
-    if (!recipient.trim()) { err('Recipient required.'); return; }
-    setBusy('dm'); setFeedback(null);
-    const body = [`💊 Rx note`, '', labelResult ? `${labelResult.brandName ?? labelResult.genericName} (${labelResult.route ?? '-'}, ${labelResult.rxOtc ?? '-'})` : '', interResult ? `Interaction screen: ${interResult.interactionsFound > 0 ? `${interResult.interactionsFound} label mention(s) to review` : 'no label mention found (not proof of safety)'} across ${interResult.medications.join(' + ')}` : '', adverseResult ? `FAERS: ${adverseResult.reportCount} reports` : '', doseResult ? `Dose: ${doseResult.singleDose} ${doseResult.frequency} → ${doseResult.dailyDose} daily` : '', mintedDtuId ? `\n[DTU ${mintedDtuId}]` : ''].filter(Boolean).join('\n');
-    try {
-      const messageId = await dmRecall.run(async () => {
-        const r = await api.post('/api/social/dm', { toUserId: recipient.trim(), content: body });
-        if (r.data?.ok === false) throw new Error(r.data?.error ?? 'send failed');
-        return r.data?.message?.id as string;
-      });
-      if (messageId) { ok('Sent. 60s to recall.'); setRecipient(''); }
-    } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
-  }
-  async function actPublish() {
-    if (!labelResult) { err('Load a drug label first.'); return; }
-    setBusy('publish'); setFeedback(null);
-    try {
-      const id = await publishRecall.run(async () => {
-        const r = await lensRun({ domain: 'dtu', name: 'create', input: withContentLicense({ title: `Drug brief — ${labelResult.brandName ?? labelResult.genericName ?? drugName}`, tags: ['pharmacy', 'drug', 'public'], source: 'pharmacy:drug:publish', meta: { visibility: 'public', consent: { allowCitations: true }, label: labelResult } }, 'knowledge', ['private', 'public_view', 'social_post']) });
-        const newId = r.data?.result?.dtu?.id ?? r.data?.result?.id;
-        if (!newId) throw new Error('No DTU id.');
-        const pub = await api.post(`/api/dtus/${encodeURIComponent(newId)}/publish`);
-        if (pub.data?.ok === false) throw new Error(pub.data?.error ?? 'publish failed');
-        return newId as string;
-      });
-      if (id) { setPublishedDtuId(id); pipe.publish('pharmacy.publishedDtuId', id, { label: `brief ${id.slice(0, 8)}` }); ok(`Published ${id.slice(0, 8)}… · 30s to recall.`); }
-    } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
-  }
   async function actAgent() {
     setBusy('agent'); setFeedback(null); setAgentReply(null);
     try {
@@ -152,8 +109,6 @@ export function PharmacyActionPanel() {
     { id: 'adverse' as ActionId, label: 'FAERS', desc: 'adverse events', icon: AlertTriangle, accent: '#f97316', handler: actAdverse },
     { id: 'dose' as ActionId, label: 'Dose', desc: 'mg/kg calculator', icon: Calculator, accent: '#22c55e', handler: actDose },
     { id: 'mint' as ActionId, label: mintedDtuId ? 'Saved' : 'Mint', desc: mintedDtuId ? `${mintedDtuId.slice(0, 8)}…` : 'Private Rx DTU', icon: Sparkles, accent: '#8b5cf6', handler: actMint },
-    { id: 'dm' as ActionId, label: 'DM', desc: 'Send Rx note', icon: Send, accent: '#f472b6', handler: actDm },
-    { id: 'publish' as ActionId, label: publishedDtuId ? 'Published' : 'Publish', desc: publishedDtuId ? `${publishedDtuId.slice(0, 8)}…` : 'Public drug brief', icon: Globe, accent: '#15803d', handler: actPublish },
     { id: 'agent' as ActionId, label: 'Counsel', desc: 'Agent: pt counseling', icon: Wand2, accent: '#eab308', handler: actAgent },
   ];
 
@@ -168,7 +123,6 @@ export function PharmacyActionPanel() {
       <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
         <input type="text" value={drugName} onChange={(e) => setDrugName(e.target.value)} className="bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white" placeholder="Drug A" />
         <input type="text" value={drug2Name} onChange={(e) => setDrug2Name(e.target.value)} className="bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white" placeholder="Drug B for interaction" />
-        <input type="text" value={recipient} onChange={(e) => setRecipient(e.target.value)} className="bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white" placeholder="DM recipient" />
         <div className="bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[11px] text-zinc-400">Dose calc:</div>
         <input type="text" value={weightKg} onChange={(e) => setWeightKg(e.target.value)} className="bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[11px] text-white font-mono" placeholder="Weight kg" />
         <input type="text" value={dosePerKg} onChange={(e) => setDosePerKg(e.target.value)} className="bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[11px] text-white font-mono" placeholder="mg/kg" />
@@ -176,10 +130,6 @@ export function PharmacyActionPanel() {
         <input type="text" value={maxDaily} onChange={(e) => setMaxDaily(e.target.value)} className="bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[11px] text-white font-mono" placeholder="max mg/day" />
       </div>
 
-      <div className="flex items-center gap-2 flex-wrap">
-        <RecallSlot ctl={dmRecall} />
-        <RecallSlot ctl={publishRecall} />
-      </div>
 
       <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-2">
         {actions.map(act => {

@@ -142,7 +142,6 @@ export function ScheduleAnalyzer() {
         <div className="flex items-center gap-2">
           <CalendarClock className="h-5 w-5 text-indigo-400" />
           <h2 className="text-sm font-semibold text-white">Schedule analyzer</h2>
-          <span className="rounded bg-lattice-elevated px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-gray-400">calendar.conflicts-check + availability-find</span>
           <span className="text-[10px] text-gray-400">· {eventCount} real events</span>
         </div>
         {(conflicts || availability) && (

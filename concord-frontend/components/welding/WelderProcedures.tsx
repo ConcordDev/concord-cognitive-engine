@@ -469,7 +469,6 @@ function PreheatCalc() {
       <header className="flex items-center gap-2 border-b border-sky-500/20 bg-zinc-900/40 px-4 py-2">
         <Flame className="h-4 w-4 text-sky-400" />
         <span className="text-sm font-semibold text-white">Preheat calculator</span>
-        <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">welding.preheatCalculator</span>
       </header>
       <div className="grid gap-3 p-4 md:grid-cols-[220px_1fr]">
         <div className="space-y-2">
@@ -533,7 +532,6 @@ function ConsumableCalc() {
       <header className="flex items-center gap-2 border-b border-amber-500/20 bg-zinc-900/40 px-4 py-2">
         <Cpu className="h-4 w-4 text-amber-400" />
         <span className="text-sm font-semibold text-white">Filler &amp; consumable estimator</span>
-        <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">welding.consumableEstimate</span>
       </header>
       <div className="grid gap-3 p-4 md:grid-cols-[220px_1fr]">
         <div className="space-y-2">
@@ -606,7 +604,6 @@ function CostCalc() {
       <header className="flex items-center gap-2 border-b border-violet-500/20 bg-zinc-900/40 px-4 py-2">
         <Wrench className="h-4 w-4 text-violet-400" />
         <span className="text-sm font-semibold text-white">Cost estimator</span>
-        <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">welding.costEstimate</span>
       </header>
       <div className="grid gap-3 p-4 md:grid-cols-[220px_1fr]">
         <div className="space-y-2">
@@ -670,7 +667,6 @@ function InspectionRecords() {
       <header className="flex items-center gap-2 border-b border-teal-500/20 bg-zinc-900/40 px-4 py-2">
         <ClipboardCheck className="h-4 w-4 text-teal-400" />
         <span className="text-sm font-semibold text-white">Inspection records</span>
-        <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">welding.inspectionRecordAdd / inspectionRecordList</span>
       </header>
       <div className="space-y-3 p-4">
         <div className="grid gap-2 sm:grid-cols-2">

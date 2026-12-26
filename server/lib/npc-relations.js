@@ -213,7 +213,7 @@ export function getWorldReputation(db, worldId, actorId) {
     FROM npc_opinions
     WHERE target_id = ?
       AND subject_id IN (SELECT id FROM world_npcs WHERE world_id = ? AND is_dead = 0)
-  `).get(worldId, actorId);
+  `).get(actorId, worldId); // P0-22: target=actor, world=world (was swapped)
 
   const avg = opinions?.avg_opinion ?? 0;
   const fear = opinions?.avg_fear ?? 0;

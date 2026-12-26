@@ -1,0 +1,41 @@
+{
+ "POST /api/lens/run dtu.create": [
+  {
+   "status": 400,
+   "data": {
+    "ok": false,
+    "error": "duplicate_blocked",
+    "reason": "duplicate_blocked"
+   }
+  }
+ ],
+ "POST /api/lens/run expert_mode.extract_citations": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "ok": true,
+     "indices": [
+      1
+     ]
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run chat_agent.do": [
+  {
+   "status": 200,
+   "data": {
+    "ok": false,
+    "error": "fetch failed",
+    "toolCalls": [],
+    "artifacts": [],
+    "turns": 1,
+    "provider": "concord_default",
+    "model": "a-model",
+    "reply": null
+   }
+  }
+ ]
+}

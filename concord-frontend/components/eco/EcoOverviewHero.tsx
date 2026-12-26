@@ -50,7 +50,7 @@ interface EcoOverviewHeroProps {
 }
 
 export function EcoOverviewHero({ tabs, orgTab, onSelectTab }: EcoOverviewHeroProps) {
-  const { data, loading, error, lastFetchedAt, refresh } = useAqiData();
+  const { data, loading, needsPlace, error, lastFetchedAt, refresh } = useAqiData();
   const [showPollutants, setShowPollutants] = useState(false);
 
   return (
@@ -72,6 +72,8 @@ export function EcoOverviewHero({ tabs, orgTab, onSelectTab }: EcoOverviewHeroPr
                 <div className={cn('text-xs font-bold', CATEGORY_COLORS[data.category]?.text)}>
                   {CATEGORY_COLORS[data.category]?.label}
                 </div>
+              ) : needsPlace ? (
+                <div className="text-xs text-gray-400">Add a place in the air quality card below.</div>
               ) : error ? (
                 <div className="text-xs text-red-400" role="alert">{error}</div>
               ) : (
@@ -81,7 +83,7 @@ export function EcoOverviewHero({ tabs, orgTab, onSelectTab }: EcoOverviewHeroPr
                 <button
                   type="button"
                   onClick={refresh}
-                  disabled={loading}
+                  disabled={loading || needsPlace}
                   aria-label="Refresh air quality reading"
                   className="inline-flex items-center gap-1 text-[10px] text-gray-400 hover:text-neon-green disabled:opacity-50 transition-colors"
                 >

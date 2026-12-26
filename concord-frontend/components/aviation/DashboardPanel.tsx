@@ -168,6 +168,37 @@ export function DashboardPanel({
     };
   });
 
+  const anyLoading = flightQuery.isLoading || pilotQuery.isLoading || fleetQuery.isLoading || charterQuery.isLoading;
+  // A list that failed to load is not an empty hangar.
+  const loadFailed = [flightQuery, pilotQuery, fleetQuery, mxQuery, charterQuery].some((q) => q.isError);
+  const emptyHangar = !anyLoading && !loadFailed && flights.length === 0 && pilots.length === 0 && fleet.length === 0
+    && charters.length === 0 && workOrders.length === 0;
+  if (emptyHangar) {
+    return (
+      <section data-testid="aviation-empty-hangar" className="rounded-xl border border-sky-500/25 bg-gradient-to-br from-sky-950/50 via-zinc-950 to-zinc-950 p-5">
+        <div className="font-mono text-[10px] uppercase tracking-[0.2em] text-sky-300/80">Hangar empty</div>
+        <h2 className="mt-1 text-lg font-semibold text-zinc-100">What are you flying?</h2>
+        <p className="mt-1 text-sm text-zinc-400">
+          Add the aircraft first. Hours, currency, maintenance and weight and balance all hang off it.
+        </p>
+        <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+          <button type="button" onClick={() => onNavigate('fleet')}
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-sky-700 px-4 text-sm font-medium text-white hover:bg-sky-800">
+            <Plane className="h-4 w-4" aria-hidden="true" /> Add an aircraft
+          </button>
+          <button type="button" onClick={() => onNavigate('pilots')}
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-zinc-700 px-4 text-sm text-zinc-200 hover:border-zinc-500">
+            <UserCheck className="h-4 w-4" aria-hidden="true" /> Add yourself as a pilot
+          </button>
+        </div>
+        <button type="button" onClick={() => onNavigate('weather')}
+          className="mt-4 inline-flex items-center gap-1.5 text-sm text-sky-300 underline-offset-4 hover:underline">
+          <CloudRain className="h-4 w-4" aria-hidden="true" /> Check the weather at an airport (works now)
+        </button>
+      </section>
+    );
+  }
+
   return (
     <div className="space-y-6">
       <AvShell

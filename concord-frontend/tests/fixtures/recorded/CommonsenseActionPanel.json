@@ -1,0 +1,95 @@
+{
+ "POST /api/lens/run commonsense.conceptnet-edges": [
+  {
+   "status": 200,
+   "data": {
+    "ok": false,
+    "error": "conceptnet unreachable: fetch failed"
+   }
+  }
+ ],
+ "POST /api/lens/run commonsense.conceptnet-relatedness": [
+  {
+   "status": 200,
+   "data": {
+    "ok": false,
+    "error": "conceptnet unreachable: fetch failed"
+   }
+  }
+ ],
+ "POST /api/lens/run commonsense.plausibilityCheck": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "plausibilityScore": 80,
+     "plausibilityLabel": "highly plausible",
+     "violations": {
+      "count": 0,
+      "items": []
+     },
+     "constraintsSatisfied": 0,
+     "totalChecksPerformed": 0,
+     "eventsAnalyzed": 0
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run commonsense.analogyMapping": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "sourceDomain": "Sample",
+     "targetDomain": "Sample",
+     "entityMapping": [
+      {
+       "source": "Sample",
+       "target": "Sample",
+       "similarity": 1
+      }
+     ],
+     "relationMappings": [],
+     "systematicityScore": 0,
+     "systematicityLabel": "low",
+     "candidateInferences": [],
+     "coverage": {
+      "entitiesMapped": 1,
+      "totalSourceEntities": 1,
+      "totalTargetEntities": 1,
+      "relationsMapped": 0,
+      "totalSourceRelations": 0,
+      "totalTargetRelations": 0
+     }
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run dtu.create": [
+  {
+   "status": 400,
+   "data": {
+    "ok": false,
+    "error": "duplicate_blocked",
+    "reason": "duplicate_blocked"
+   }
+  }
+ ],
+ "POST /api/lens/run chat_agent.do": [
+  {
+   "status": 200,
+   "data": {
+    "ok": false,
+    "error": "fetch failed",
+    "toolCalls": [],
+    "artifacts": [],
+    "turns": 1,
+    "provider": "concord_default",
+    "model": "a-model",
+    "reply": null
+   }
+  }
+ ]
+}

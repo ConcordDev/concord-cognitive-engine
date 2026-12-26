@@ -2309,13 +2309,13 @@ export default function CouncilLensPage() {
                         <button
                           onClick={() => handleApproveBudgetItem(b.id, true)}
                           className="p-1 text-green-400 hover:bg-green-500/20 rounded"
-                        aria-label="Check circle2">
+                        aria-label="Approve">
                           <CheckCircle2 className="w-4 h-4" />
                         </button>
                         <button
                           onClick={() => handleApproveBudgetItem(b.id, false)}
                           className="p-1 text-red-400 hover:bg-red-500/20 rounded"
-                        aria-label="Xcircle">
+                        aria-label="Reject">
                           <XCircle className="w-4 h-4" />
                         </button>
                       </div>
@@ -2387,13 +2387,13 @@ export default function CouncilLensPage() {
                         <button
                           onClick={() => handleApproveBudgetItem(b.id, true)}
                           className="p-1 text-green-400 hover:bg-green-500/20 rounded"
-                        aria-label="Check circle2">
+                        aria-label="Approve">
                           <CheckCircle2 className="w-4 h-4" />
                         </button>
                         <button
                           onClick={() => handleApproveBudgetItem(b.id, false)}
                           className="p-1 text-red-400 hover:bg-red-500/20 rounded"
-                        aria-label="Xcircle">
+                        aria-label="Reject">
                           <XCircle className="w-4 h-4" />
                         </button>
                       </div>

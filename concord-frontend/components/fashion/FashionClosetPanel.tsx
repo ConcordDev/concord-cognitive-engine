@@ -8,7 +8,7 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
-import { Loader2, Plus, Trash2, Repeat, Scissors, Eye, Shirt, Pencil } from 'lucide-react';
+import { Loader2, Plus, Trash2, Repeat, Scissors, Eye, Shirt, Pencil, Camera } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { BOUNDS } from '@/lib/bounds';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
@@ -17,6 +17,19 @@ import { cn } from '@/lib/utils';
 import { ErrorState } from '@/components/ui';
 import { closetItemEditInput, CLOSET_COST_MAX } from './closet-item-edit';
 import { closetEmptyCopy } from './closet-empty-copy';
+import { keepFile } from '@/lib/keep-file';
+
+/** A phone photo shrunk to at most `max` px on its long side, as JPEG base64 (no data: prefix). */
+async function photoB64(file: File, max = 1024): Promise<string | null> {
+  try {
+    const bmp = await createImageBitmap(file);
+    const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    c.getContext('2d')?.drawImage(bmp, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', 0.85).split(',')[1] || null;
+  } catch { return null; }
+}
 
 interface Item {
   id: string; name: string; category: string; brand: string | null; color: string | null;
@@ -56,6 +69,24 @@ export function FashionClosetPanel({ onChange }: { onChange: () => void }) {
   const [bgBusy, setBgBusy] = useState<string | null>(null);
   const [visionBusy, setVisionBusy] = useState(false);
   const [visionNote, setVisionNote] = useState<string | null>(null);
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [uploading, setUploading] = useState(false);
+  // The preview is built from the id the upload returned, never from text in
+  // the photo-link box, so nothing typed there reaches an image address.
+  const [photoMediaId, setPhotoMediaId] = useState<string | null>(null);
+  const pickPhoto = async (file: File | undefined) => {
+    if (!file) return;
+    setError(null); setVisionNote(null); setUploading(true);
+    try {
+      await keepFile(file, form.name.trim() || 'Closet photo', async (mediaId) => {
+        setPhotoMediaId(mediaId);
+        setForm((f) => ({ ...f, photo: `/api/media/${encodeURIComponent(mediaId)}/stream` }));
+      }, 'fashion-closet');
+      setPhotoFile(file);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'The upload failed. Try again.');
+    } finally { setUploading(false); }
+  };
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -92,6 +123,7 @@ export function FashionClosetPanel({ onChange }: { onChange: () => void }) {
     });
     if (r.data?.ok === false) { setError(r.data?.error || 'Failed'); return; }
     setForm({ name: '', category: 'top', brand: '', color: '', cost: '', photo: '' });
+    setPhotoFile(null); setPhotoMediaId(null);
     setShowAdd(false); setError(null); setVisionNote(null);
     await refresh(); onChange();
   };
@@ -132,9 +164,11 @@ export function FashionClosetPanel({ onChange }: { onChange: () => void }) {
     await refresh();
   };
   const analyzePhoto = async () => {
-    if (!form.photo.trim()) { setError('Add a photo URL first.'); return; }
+    if (!form.photo.trim()) { setError('Add a photo first.'); return; }
     setVisionBusy(true); setVisionNote(null); setError(null);
-    const r = await lensRun('fashion', 'vision', { imageUrl: form.photo.trim() });
+    // An uploaded photo is private to you, so it's sent as the picture itself.
+    const b64 = photoFile ? await photoB64(photoFile) : null;
+    const r = await lensRun('fashion', 'vision', b64 ? { imageB64: b64 } : { imageUrl: form.photo.trim() });
     setVisionBusy(false);
     if (r.data?.ok === false) { setError(r.data?.error || 'Vision analysis unavailable'); return; }
     const content = (r.data?.result as { content?: string } | undefined)?.content;
@@ -214,8 +248,22 @@ export function FashionClosetPanel({ onChange }: { onChange: () => void }) {
             className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
           {form.cost.trim() !== '' && Number(form.cost) < 0 && <span role="note" className="col-span-full text-xs text-rose-300">Cost can&apos;t be negative.</span>}
           {form.cost.trim() !== '' && Number(form.cost) > CLOSET_COST_MAX && <span role="note" className="col-span-full text-xs text-rose-300">Cost must be $1,000,000 or less.</span>}
-          <input placeholder="Photo URL (optional)" value={form.photo} onChange={(e) => { setForm({ ...form, photo: e.target.value }); setVisionNote(null); }}
-            className="col-span-2 bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
+          <div className="col-span-2 flex items-center gap-2">
+            <label className="flex shrink-0 cursor-pointer items-center gap-1 rounded-lg bg-zinc-800 px-2 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-700">
+              {uploading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Camera className="w-3.5 h-3.5" />}
+              {photoMediaId ? 'Change photo' : 'Add photo'}
+              <input type="file" accept="image/*" capture="environment" className="sr-only" aria-label="Add a photo"
+                data-testid="closet-photo-input" disabled={uploading}
+                onChange={(e) => { void pickPhoto(e.target.files?.[0]); e.target.value = ''; }} />
+            </label>
+            {photoMediaId ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={`/api/media/${encodeURIComponent(photoMediaId)}/stream`} alt="Photo to add" className="h-8 w-8 rounded object-cover" data-testid="closet-photo-preview" />
+            ) : (
+              <input placeholder="or paste a photo link" value={form.photo} onChange={(e) => { setForm({ ...form, photo: e.target.value }); setPhotoFile(null); setPhotoMediaId(null); setVisionNote(null); }}
+                className="min-w-0 flex-1 bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
+            )}
+          </div>
           <button type="button" onClick={analyzePhoto} disabled={visionBusy || !form.photo.trim()}
             className="flex items-center justify-center gap-1 bg-zinc-800 hover:bg-zinc-700 disabled:opacity-50 text-zinc-200 text-xs font-medium rounded-lg px-2 py-1.5">
             {visionBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Eye className="w-3.5 h-3.5" />}

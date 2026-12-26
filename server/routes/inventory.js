@@ -13,6 +13,7 @@
  *   GET /api/inventory/search?q=  — search inventory
  */
 import { Router } from "express";
+import { PLATFORM_INTERNAL_LENS_ROLES } from "../lib/platform-internal-lens-gate.js";
 import {
   scanFrontendComponents,
   scanServerLibraries,
@@ -113,8 +114,13 @@ export default function createInventoryRouter() {
   });
 
   // ── POST /api/inventory/refresh — bust cache and re-scan ──────────────
-  // AUTH: prod-write-mw — productionWriteAuthMiddleware (server.js:5808) enforces req.user for all writes in production
-  router.post("/refresh", (_req, res) => {
+  // Clearing and re-scanning the server cache is an operator action (Meta
+  // lens), not something any signed-in member may do.
+  // AUTH: operator-only — role checked in the handler (PLATFORM_INTERNAL_LENS_ROLES)
+  router.post("/refresh", (req, res) => {
+    if (!PLATFORM_INTERNAL_LENS_ROLES.includes(req.user?.role)) {
+      return res.status(403).json({ ok: false, error: "operator_only", requiredRoles: [...PLATFORM_INTERNAL_LENS_ROLES] });
+    }
     try {
       clearCache();
       const summary = getInventorySummary();

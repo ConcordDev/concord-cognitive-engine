@@ -78,6 +78,17 @@ namespace Concordia
         bool _scanArmed;
         Core.ActionDef _presented;
         bool _wasGrounded = true;
+        // AN-F05 airborne anim state (cf.anim.jumpFallLand, default off)
+        Concordia.Aura.AirbornePhase _airbornePhase = Concordia.Aura.AirbornePhase.Grounded;
+        float _fallSpeedAtTouchdown, _landingT;
+        // AN-F06 crouch (cf.anim.crouch, default off): original capsule
+        // captured once so standing restores it exactly.
+        Concordia.Aura.CrouchPhase _crouchPhase = Concordia.Aura.CrouchPhase.Standing;
+        // AN-F07 swim (cf.anim.swim, default off). No water volumes yet
+        // (B11): inSwimVolume stays false, resolver wired but Dry.
+        Concordia.Aura.SwimPhase _swimPhase = Concordia.Aura.SwimPhase.Dry;
+        float _standHeight = -1f;
+        Vector3 _standCenter;
         public string prompt;
         public string toast;
         public string kitWeapon;
@@ -178,7 +189,12 @@ namespace Concordia
             cc.minMoveDistance = 0f;
             cc.skinWidth = 0.08f;
 
-            var grounded = cc.isGrounded;
+            // AN-F05 isGrounded loose end: cc.isGrounded before Move is
+            // last frame's answer. Behind cf.anim.jumpFallLand (default
+            // off = legacy read), coyote uses the locomotion snapshot's
+            // grounded from last frame (_wasGrounded, post-Move).
+            var grounded = Concordia.Aura.ConcordiaFlags.On(Concordia.Aura.ConcordiaFlags.AnimJumpFallLand)
+                ? _wasGrounded : cc.isGrounded;
             if (grounded) _coyote = 0.14f;
             else _coyote -= dt;
             var wall = (cc.collisionFlags & CollisionFlags.Sides) != 0;
@@ -255,6 +271,57 @@ namespace Concordia
                 LivingBody.Hero?.Climb(dt);
             _vel = snapshot.Velocity;
             grounded = snapshot.Grounded;
+            if (Concordia.Aura.ConcordiaFlags.On(Concordia.Aura.ConcordiaFlags.AnimJumpFallLand))
+            {
+                var phase = Concordia.Aura.AirborneAnimState.Resolve(
+                    grounded, _vel.y, _fallSpeedAtTouchdown, _landingT);
+                if (Concordia.Aura.AirborneAnimState.ShouldStartLanding(
+                        _wasGrounded, grounded, _vel.y))
+                {
+                    _fallSpeedAtTouchdown = _vel.y;
+                    _landingT = 0.45f;
+                    phase = Concordia.Aura.AirborneAnimState.Resolve(
+                        grounded, _vel.y, _fallSpeedAtTouchdown, _landingT);
+                }
+                if (_landingT > 0f) _landingT -= dt;
+                if (phase != _airbornePhase)
+                {
+                    _airbornePhase = phase;
+                    var clip = Concordia.Aura.AirborneAnimState.ClipFor(phase);
+                    if (clip != null) Debug.Log("[AN-F05] " + phase + " clip=" + clip);
+                }
+            }
+            if (Concordia.Aura.ConcordiaFlags.On(Concordia.Aura.ConcordiaFlags.AnimCrouch) && cc)
+            {
+                if (_standHeight < 0f) { _standHeight = cc.height; _standCenter = cc.center; }
+                var planarSpeed = new Vector3(_vel.x, 0f, _vel.z).magnitude;
+                var crouch = Concordia.Aura.CrouchAnimState.Resolve(
+                    KeyHeld(KeyCode.LeftControl), grounded, false, planarSpeed);
+                if (crouch != _crouchPhase)
+                {
+                    _crouchPhase = crouch;
+                    bool crouched = Concordia.Aura.CrouchAnimState.IsCrouched(crouch);
+                    float h = crouched
+                        ? _standHeight * Concordia.Aura.CrouchAnimState.HeightScaleProposal
+                        : _standHeight;
+                    cc.height = h;
+                    cc.center = new Vector3(_standCenter.x,
+                        _standCenter.y - (_standHeight - h) * 0.5f, _standCenter.z);
+                    var clip = Concordia.Aura.CrouchAnimState.ClipFor(crouch);
+                    Debug.Log("[AN-F06] " + crouch + (clip != null ? " clip=" + clip : ""));
+                }
+            }
+            if (Concordia.Aura.ConcordiaFlags.On(Concordia.Aura.ConcordiaFlags.AnimSwim))
+            {
+                var swim = Concordia.Aura.SwimAnimState.Resolve(
+                    false, false, new Vector3(_vel.x, 0f, _vel.z).magnitude);
+                if (swim != _swimPhase)
+                {
+                    _swimPhase = swim;
+                    var clip = Concordia.Aura.SwimAnimState.ClipFor(swim);
+                    Debug.Log("[AN-F07] " + swim + " clip=" + (clip ?? "null (swim-forward clip missing)"));
+                }
+            }
             if (grounded && !_wasGrounded) person?.Land();
             _wasGrounded = grounded;
             ReceiveLand();
@@ -416,6 +483,9 @@ namespace Concordia
 
         public void OpenTalk(GuestNpc npc, string first)
         {
+            if (Concordia.Aura.ConcordiaFlags.On(Concordia.Aura.ConcordiaFlags.AnimSocial))
+                Debug.Log("[AN-F17] talk clip=" +
+                    (Concordia.Aura.InteractClipMap.ClipFor("talk") ?? "null"));
             talkOpen = true;
             menuOpen = false;
             skillOpen = false;
@@ -696,6 +766,37 @@ namespace Concordia
             return true;
         }
 
+        /// <summary>
+        /// SY-C19 kernel dummy round trip: 10 dummy strikes over
+        /// npc:attack, counting server acks (refusals count as answered).
+        /// Behind cf.combat.serverAuthority (default off) and a live
+        /// connection; otherwise returns an unstarted tracker and sends
+        /// nothing — offline/flag-off behaviour unchanged. Acks are
+        /// recorded, never applied (P0-14 divergence is Ramaj's call).
+        /// </summary>
+        public async System.Threading.Tasks.Task<Aura.Combat.KernelDummyRoundTrip> RunKernelDummyRoundTrip(string dummyNpcId)
+        {
+            var trip = new Aura.Combat.KernelDummyRoundTrip();
+            var client = ConcordClient.Live;
+            if (!trip.Begin(client != null && client.Connected)) return trip;
+            for (int i = 0; i < Aura.Combat.KernelDummyRoundTrip.Target; i++)
+            {
+                int before = ServerStrikeAck.AckCount;
+                trip.NoteSent();
+                if (!await client.SendNpcAttack(dummyNpcId)) { trip.NoteTimeout(); continue; }
+                bool acked = false;
+                for (int wait = 0; wait < 50 && !acked; wait++)
+                {
+                    if (ServerStrikeAck.AckCount > before) acked = true;
+                    else await System.Threading.Tasks.Task.Delay(100);
+                }
+                if (acked) trip.NoteAck(ServerStrikeAck.Ok, ServerStrikeAck.Reason);
+                else trip.NoteTimeout();
+            }
+            Toast(trip.Summary());
+            return trip;
+        }
+
         /// <summary>Apply combat:attack:ack from the Concord kernel. Never invent HP.</summary>
         public void ApplyKernelAttackAck(bool ok, bool refused, float damage, string error, string reason)
         {
@@ -909,6 +1010,11 @@ namespace Concordia
 
         void Interact()
         {
+            // AN-F17: log the interact clip (cf.anim.social, default off;
+            // upper-body playback is AN-F08 editor cross-lane).
+            if (Concordia.Aura.ConcordiaFlags.On(Concordia.Aura.ConcordiaFlags.AnimSocial))
+                Debug.Log("[AN-F17] interact clip=" +
+                    (Concordia.Aura.InteractClipMap.ClipFor("interact") ?? "null"));
             SkillPylon nearest = null;
             float best = 3.4f;
             foreach (var p in FindObjectsByType<SkillPylon>(FindObjectsInactive.Exclude))

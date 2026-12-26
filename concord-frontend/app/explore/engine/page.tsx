@@ -15,7 +15,7 @@ const PILLARS = [
   { icon: Brain, title: 'DTUs — knowledge you actually own', body: 'Every thought, note, and insight is a structured, citable unit — not a chat log you can\'t search or reuse.' },
   { icon: Coins, title: 'Cite it, get paid, forever', body: 'When someone builds on your work, a perpetual royalty cascade pays you — depth-halving, capped, real money.' },
   { icon: Cpu, title: 'Real compute, not guessed answers', body: 'A symbolic CAS, structural FEA, orbital mechanics, double-entry accounting — the engine computes the answer instead of hallucinating it.' },
-  { icon: Shield, title: 'No ads. No data extraction.', body: 'Free and local-first by default. Your knowledge substrate isn\'t the product being sold — you are never the product here.' },
+  { icon: Shield, title: 'No ads. No data extraction.', body: 'Free for everyone. Your knowledge substrate isn\'t the product being sold — you are never the product here.' },
 ];
 
 export default function ExploreEnginePage() {

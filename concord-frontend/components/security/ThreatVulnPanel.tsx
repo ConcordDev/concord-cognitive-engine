@@ -106,8 +106,7 @@ export function ThreatVulnPanel() {
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-cyan-500/15 pb-3">
         <div className="flex items-center gap-2">
           <ShieldAlert className="h-5 w-5 text-red-400" />
-          <h2 className="text-sm font-semibold text-white">Threat + vulnerability scanner</h2>
-          <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-zinc-400">security.threatAssessment + vulnerabilityScan</span>
+          <h2 className="text-sm font-semibold text-white">Security self-assessment</h2>
         </div>
         {(threatResult || scanResult) && (
           <SaveAsDtuButton
@@ -120,6 +119,12 @@ export function ThreatVulnPanel() {
           />
         )}
       </header>
+
+      <p className="text-[11px] leading-relaxed text-zinc-400" data-testid="self-assessment-note">
+        This scores what you type in below. It doesn&apos;t connect to or scan your machines, so it
+        can&apos;t see unpatched software, open ports or settings you leave out. Treat the results as a
+        checklist, not a scan.
+      </p>
 
       <div className="space-y-2">
         <div className="text-[10px] uppercase tracking-wider text-zinc-400">Threats</div>
@@ -164,7 +169,7 @@ export function ThreatVulnPanel() {
 
       <button type="button" onClick={() => analyze.mutate()} disabled={analyze.isPending} className="inline-flex items-center gap-1 rounded border border-red-500/40 bg-red-500/15 px-3 py-1.5 text-xs font-mono text-red-200 hover:bg-red-500/25 disabled:opacity-50">
         {analyze.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ShieldAlert className="h-3.5 w-3.5" />}
-        Analyze
+        Score it
       </button>
 
       {analyze.isError && <div className="rounded border border-red-500/20 bg-red-500/5 px-3 py-2 text-xs text-red-300">Analysis failed.</div>}
@@ -172,7 +177,7 @@ export function ThreatVulnPanel() {
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         <div className="rounded-lg border border-red-500/20 bg-red-500/5 p-3">
           <div className="mb-2 flex items-center gap-1 text-[10px] uppercase tracking-wider text-zinc-400"><ShieldAlert className="h-3 w-3" />Threat risk</div>
-          {!threatResult && <div className="text-[11px] text-zinc-400">Analyze to score.</div>}
+          {!threatResult && <div className="text-[11px] text-zinc-400">Press Score it to see each threat's risk.</div>}
           {threatResult?.assessments && (
             <div className="space-y-2">
               {threatResult.assessments.map((a, i) => (
@@ -197,8 +202,8 @@ export function ThreatVulnPanel() {
           )}
         </div>
         <div className="rounded-lg border border-orange-500/20 bg-orange-500/5 p-3">
-          <div className="mb-2 flex items-center gap-1 text-[10px] uppercase tracking-wider text-zinc-400"><Server className="h-3 w-3" />Vulnerability findings</div>
-          {!scanResult && <div className="text-[11px] text-zinc-400">Analyze to scan.</div>}
+          <div className="mb-2 flex items-center gap-1 text-[10px] uppercase tracking-wider text-zinc-400"><Server className="h-3 w-3" />Weak spots in what you listed</div>
+          {!scanResult && <div className="text-[11px] text-zinc-400">Press Score it to check the systems you listed.</div>}
           {scanResult && (
             <div className="space-y-1.5 text-[11px]">
               <div className="flex items-center gap-2 text-[10px]">
@@ -227,7 +232,7 @@ export function ThreatVulnPanel() {
                     <div className="text-[10px]">{f.detail}</div>
                   </div>
                 ))}
-                {scanResult.findings?.length === 0 && <div className="text-emerald-300">No findings — all systems clean.</div>}
+                {scanResult.findings?.length === 0 && <div className="text-emerald-300">Nothing flagged in what you entered.</div>}
               </div>
             </div>
           )}

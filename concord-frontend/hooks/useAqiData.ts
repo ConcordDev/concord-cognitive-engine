@@ -10,6 +10,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { lensRun } from '@/lib/api/client';
+import { ECO_PLACE_EVENT, readEcoPlace } from '@/components/eco/eco-place';
 
 export interface AqiData {
   aqi: number;
@@ -36,12 +37,13 @@ interface UseAqiDataResult {
   loading: boolean;
   /** True while the coordinates are still unresolved (geolocation phase). */
   locating: boolean;
+  /** True when no location could be read and no place has been given yet. */
+  needsPlace: boolean;
   error: string | null;
   lastFetchedAt: number | null;
   refresh: () => void;
 }
 
-const FALLBACK_COORDS = { lat: 37.7749, lng: -122.4194 };
 
 export function useAqiData({ lat, lng }: UseAqiDataOptions = {}): UseAqiDataResult {
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(
@@ -53,23 +55,32 @@ export function useAqiData({ lat, lng }: UseAqiDataOptions = {}): UseAqiDataResu
   const [lastFetchedAt, setLastFetchedAt] = useState<number | null>(null);
   const generation = useRef(0);
 
+  // No stand-in city: when the browser won't share a location, a place the
+  // person typed in Eco is used, and with none the cards ask for one.
+  const [needsPlace, setNeedsPlace] = useState(false);
+  useEffect(() => {
+    const onPlace = () => { const p = readEcoPlace(); if (p) { setNeedsPlace(false); setCoords(p); } };
+    window.addEventListener(ECO_PLACE_EVENT, onPlace);
+    return () => window.removeEventListener(ECO_PLACE_EVENT, onPlace);
+  }, []);
+
   useEffect(() => {
     if (coords) return;
-    // FIX-graph-010: the locating phase had no resolution guarantee — with
-    // geolocation unavailable, or a browser that never answers the request,
-    // coords stayed null forever: the hero sat on 'Locating…' perpetually
-    // and the panel fell through to 'AQI failed: no data'. The denied
-    // callback already falls back to default coords; the unavailable case
-    // and a hard watchdog deadline now resolve the same way, so every
-    // surface reaches data or an explained state.
-    if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      setCoords(FALLBACK_COORDS);
-      return;
-    }
-    const watchdog = setTimeout(() => setCoords(FALLBACK_COORDS), 6000);
+    // FIX-graph-010: the locating phase always resolves — to the device
+    // location, a saved place, or a request for one — never 'Locating…'
+    // forever.
+    let settled = false;
+    const noDevice = () => {
+      if (settled) return;
+      settled = true;
+      const saved = readEcoPlace();
+      if (saved) setCoords(saved); else setNeedsPlace(true);
+    };
+    if (typeof navigator === 'undefined' || !navigator.geolocation) { noDevice(); return; }
+    const watchdog = setTimeout(noDevice, 6000);
     navigator.geolocation.getCurrentPosition(
-      pos => setCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
-      () => setCoords(FALLBACK_COORDS),
+      pos => { if (!settled) { settled = true; setCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude }); } },
+      noDevice,
       { maximumAge: 5 * 60 * 1000, timeout: 5000 }
     );
     return () => clearTimeout(watchdog);
@@ -107,5 +118,5 @@ export function useAqiData({ lat, lng }: UseAqiDataOptions = {}): UseAqiDataResu
     setGen(generation.current);
   }, []);
 
-  return { data, loading, locating: !coords, error: coords ? error : null, lastFetchedAt, refresh };
+  return { data, loading, locating: !coords && !needsPlace, needsPlace, error: coords ? error : null, lastFetchedAt, refresh };
 }

@@ -11,6 +11,7 @@
 // "rewards claimed exactly once" invariant (player_quests.rewarded_at gate).
 
 import { registerLensExportProvider } from "../lib/lens-export.js";
+import { hideQaLeftovers } from "../lib/concordia-qa-leftovers.js";
 import {
   getActiveQuests,
   getCompletedQuests,
@@ -224,8 +225,12 @@ export default function registerQuestsMacros(register) {
     } catch {
       return { ok: false, reason: "no_world_quests" };
     }
-    const quests = rows.map((q) => reshapeQuestForLens(db, userId, worldId, q));
-    return { ok: true, quests };
+    const { rows: kept, hidden } = hideQaLeftovers(rows, {
+      nameOf: (q) => q.title,
+      // Posted quests keep no author, so a test quest is hidden for everyone.
+    });
+    const quests = kept.map((q) => reshapeQuestForLens(db, userId, worldId, q));
+    return { ok: true, quests, hiddenTestRecords: hidden };
   }, { note: "catalog quests this player has not accepted yet, lens-shaped" });
 
   /**

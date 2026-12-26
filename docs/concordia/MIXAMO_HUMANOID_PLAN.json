@@ -1,0 +1,1440 @@
+{
+  "kind": "concordia-mixamo-humanoid-plan/v1",
+  "source": "docs/concordia/mixamo-clips-manifest.json",
+  "count": 110,
+  "totalBytes": 68148336,
+  "licenseClass": "in_game_only",
+  "note": "Metadata only. Raw Mixamo FBX is never committed or tradeable; conversion runs in Unity batchmode on the build machine against railed files.",
+  "clips": [
+    {
+      "name": "Angry_Gesture",
+      "file": "Angry_Gesture.fbx",
+      "guid": "7023c04f0e0e940ee866d0dc0419f23e",
+      "sha256": "109853da4b2f7dc362ff5021c9b09fea49ba854378ee9b1f739d384a6360797c",
+      "bytes": 511904,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Angry_Gesture.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Bayonet_Stab",
+      "file": "Bayonet_Stab.fbx",
+      "guid": "f3b472825da9f4405a3d698deec35451",
+      "sha256": "53bf506428258038bb75218d07915c51aadb857e92b5a9864b97f3e32a55d8f7",
+      "bytes": 611824,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Bayonet_Stab.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Beckoning",
+      "file": "Beckoning.fbx",
+      "guid": "d9f034ceeedcf4c6c97f79dd8fcb74b4",
+      "sha256": "9084245668e93a5b396249415f59dadef1c345f01edc505bb5f1b1bb5751f567",
+      "bytes": 512320,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Beckoning.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Belly_Dance",
+      "file": "Belly_Dance.fbx",
+      "guid": "51eed66781b4b4d2495167b261437a40",
+      "sha256": "621376540c665f07f4cffa1bf3a6c7c5eb9efeba5c92bf241c02d093f48b5cf0",
+      "bytes": 1807808,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Belly_Dance.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Block",
+      "file": "Block.fbx",
+      "guid": "69e8b2d2eab0440a989ee5e8aff74898",
+      "sha256": "1ccafcce6b371c7c30e13dbe6b6e2f3af6e9db098c29060155003717ffa29d6e",
+      "bytes": 572016,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Block.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Box_Walk_Arc",
+      "file": "Box_Walk_Arc.fbx",
+      "guid": "726da0c63e5fb4482a886e0a1f06b07c",
+      "sha256": "ca75e6c910a333dbb44a4131a087c6b7cb0e1663da4983103878af63430ed961",
+      "bytes": 395616,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Box_Walk_Arc.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Breathing_Idle",
+      "file": "Breathing_Idle.fbx",
+      "guid": "f16f50f2110924beba561d8aebf13e8e",
+      "sha256": "e6db293c96ff560fc2c3ecc3cd7afea6d7c83bae169dbea5ca92f007362f76c9",
+      "bytes": 1107456,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Breathing_Idle.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Cheering",
+      "file": "Cheering.fbx",
+      "guid": "d72f59c421a7f410286988c0c6045677",
+      "sha256": "957d70b08f9b5665cc5146155a7ccec739707aee757e4cc79fcbba7d36f4c617",
+      "bytes": 502080,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Cheering.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Chicken_Dance",
+      "file": "Chicken_Dance.fbx",
+      "guid": "d8d7ef3d8ccb54f3383436074513ffb2",
+      "sha256": "bdef26fc5c0cacc40c3659f62c61a44432bf8e95a049369fde52b0f6ae5f113d",
+      "bytes": 692080,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Chicken_Dance.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Clapping",
+      "file": "Clapping.fbx",
+      "guid": "c1e43a58f7795411798e43ab99b435c3",
+      "sha256": "cb23a5e9ca2f105fa0d73d492be546af65432a2c35446db6c7223d39eee84748",
+      "bytes": 354400,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Clapping.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Climbing_Ladder",
+      "file": "Climbing_Ladder.fbx",
+      "guid": "5cc08e5cc0d0844e3b28da6ef035539d",
+      "sha256": "fde0e4b923de8e4e9fc6107285bfb5e3d82ce7c747afc7fc67730a3b8897d29e",
+      "bytes": 341072,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Climbing_Ladder.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Crawling",
+      "file": "Crawling.fbx",
+      "guid": "4b0567b3e87664d1b87bac3161294852",
+      "sha256": "cd5f4c11a8096dc9bc2e80b5c6ecc49c964cad8a167a21092609a99270cf148f",
+      "bytes": 468176,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Crawling.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Crouch_Idle",
+      "file": "Crouch_Idle.fbx",
+      "guid": "09f636306df514a43abe3fdde39c9476",
+      "sha256": "3e127f89fee0986bbd4c06a85885199fe10376becb90e1593c3b688a0a66c51a",
+      "bytes": 414448,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Crouch_Idle.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Crouch_Walk_Forward",
+      "file": "Crouch_Walk_Forward.fbx",
+      "guid": "eb61219a5d07e47888581b883c7b7536",
+      "sha256": "2e234fa6399f0569c20ec67bc023fe431213a42867a35ee29a63126c31752b09",
+      "bytes": 390944,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Crouch_Walk_Forward.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Crying",
+      "file": "Crying.fbx",
+      "guid": "15f24e28676cf41e9aecf57ecef28e1b",
+      "sha256": "e620feb928ee3662828776584ea1d43ef44c228793747711241bb555fc84c2fe",
+      "bytes": 812736,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Crying.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Dancing_Ballet",
+      "file": "Dancing_Ballet.fbx",
+      "guid": "ff4404ff0de4b4ae78266f6409082972",
+      "sha256": "0257be23e8df97bae75e1852e36b9f54b1ad000cec8f20efed0f4f8e159c3719",
+      "bytes": 1237536,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Dancing_Ballet.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Digging",
+      "file": "Digging.fbx",
+      "guid": "4f1b45cb28c4d465da2c38ad8dda6408",
+      "sha256": "b47a334f76823146f3fce5a3cd98301d66c95b0f9d6295e7dce76297b3ab2f41",
+      "bytes": 576048,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Digging.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Dive_Roll",
+      "file": "Dive_Roll.fbx",
+      "guid": "2de3ff1ed23114c649922daae736e9e0",
+      "sha256": "bdc51161b8988395525f6568d89df1f6cc76c148c4aa9d671aa841268661019d",
+      "bytes": 710432,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Dive_Roll.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Double_Dagger_Stab",
+      "file": "Double_Dagger_Stab.fbx",
+      "guid": "04d0ffd340b984137bad057e17505379",
+      "sha256": "fa7b2ec548937d2bb3dd068acb5b08c5c696ae1b23b88beb1000dadd53d29b3f",
+      "bytes": 512512,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Double_Dagger_Stab.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Drinking",
+      "file": "Drinking.fbx",
+      "guid": "6ab9f6ae90c0f48618c49083c7c73e97",
+      "sha256": "f6808c2ed09082e8d7f0afb2ffa833c79019f3fff0348b03d7b2f18b8558cf93",
+      "bytes": 743824,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Drinking.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Driving",
+      "file": "Driving.fbx",
+      "guid": "09698a35e94264a7f99c3d9cd8c64579",
+      "sha256": "89e179a02ccad69aaa2a3aea15f9dd1782ba3887d599805d894d28b6a3d8d95e",
+      "bytes": 581424,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Driving.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Drunk_Walk",
+      "file": "Drunk_Walk.fbx",
+      "guid": "eda406b5296a2481db0adcd34c4ad0a3",
+      "sha256": "8934ae792c32b6bd0d989cb0164c120e4721d55f3a849cfd231f5d2f28e8b769",
+      "bytes": 602624,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Drunk_Walk.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Dual_Weapon_Combo",
+      "file": "Dual_Weapon_Combo.fbx",
+      "guid": "c5780c4d1a6dd4019ac9fc572b174918",
+      "sha256": "746fe2f986951a68a44f6a5bbf13d503fb8897174ea0f823543277492b79311c",
+      "bytes": 557856,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Dual_Weapon_Combo.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Entering_Car",
+      "file": "Entering_Car.fbx",
+      "guid": "2eb615069cda742be8171613c08c7ad5",
+      "sha256": "394e70d20363a39cda188df90b4d6cc613c8d2f5d1e3262c0e4f13918e397d39",
+      "bytes": 754752,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Entering_Car.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Falling_Back_Death",
+      "file": "Falling_Back_Death.fbx",
+      "guid": "2af9c9f7c17064b3cbbef169f901ff79",
+      "sha256": "3e7d26db81fb2000f61f568d94c63008d32cc41b5434f6dcf537693889001aa7",
+      "bytes": 515136,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Falling_Back_Death.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Falling_Idle",
+      "file": "Falling_Idle.fbx",
+      "guid": "b0d363d2ff20345f180ce7929dd61d04",
+      "sha256": "a9f3ec801ffcdd2e619af7a219629c83cef85ba83eb3e0ed4e2501eda22d442a",
+      "bytes": 334240,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Falling_Idle.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Falling_Idle_Variant",
+      "file": "Falling_Idle_Variant.fbx",
+      "guid": "9d7b93dc166ab45baadc498f23886974",
+      "sha256": "1ae756a391ecaceb2641162a0bb4de051fb9acd8f98a46a07a74ebb2a628f53d",
+      "bytes": 334240,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Falling_Idle_Variant.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Falling_To_Landing",
+      "file": "Falling_To_Landing.fbx",
+      "guid": "77a86c2df5e224ecfbbd7b2acd12df37",
+      "sha256": "7055df2f54e14175c9a9dc97a1c789935bc0dcc6bbf71e76a652e473a76c3a51",
+      "bytes": 368400,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Falling_To_Landing.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Fast_Run",
+      "file": "Fast_Run.fbx",
+      "guid": "d1b5467b77daf4cb2818f4a9bf822f1a",
+      "sha256": "fd1040a843abd8dc575b086698460fa4f38b43b32dbcc52fae9d2e4c559ab221",
+      "bytes": 305616,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Fast_Run.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Firing_Rifle",
+      "file": "Firing_Rifle.fbx",
+      "guid": "f69dc6e6a3f114d89ac47aebb06c272d",
+      "sha256": "a7dc07c038fc209910334fa8977bcde690c7c6c4c805951c473633da1facf953",
+      "bytes": 340176,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Firing_Rifle.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Fishing_Cast",
+      "file": "Fishing_Cast.fbx",
+      "guid": "0ee3bac3ced074b6d9aa9532b75de70c",
+      "sha256": "d5732889d68afaabaea2b014c14202179c30df9636d9328ed0b8f7a9e6093bb4",
+      "bytes": 921440,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Fishing_Cast.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Fishing_Idle",
+      "file": "Fishing_Idle.fbx",
+      "guid": "b1f3d2aaf1b664e4cb05a5ff1d7b35d3",
+      "sha256": "99d8699a2427f01ccdd3230582c18b60eef6ef897fb6a393ef260889f7d90fcf",
+      "bytes": 552432,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Fishing_Idle.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Flying",
+      "file": "Flying.fbx",
+      "guid": "45122361ae13448d5a368d5acec5c7ca",
+      "sha256": "ac7b7840459c32afb4416ff0c505c1af7bc86289c6cf0c151f7e66e1ea3bb630",
+      "bytes": 475712,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Flying.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Getting_Up",
+      "file": "Getting_Up.fbx",
+      "guid": "b523a5ea26cf7462f8251e2dda27f552",
+      "sha256": "b951fd92d6a3e8041688cd83f70205fa24940e3b8fcee1d5a92e257c3e0b52f0",
+      "bytes": 539440,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Getting_Up.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Getting_Up_From_Prone",
+      "file": "Getting_Up_From_Prone.fbx",
+      "guid": "c537becd22b5245ff9056d687b7e9c8e",
+      "sha256": "21c470229cc36c837ebf067c85be8a5df7f503ee53425b1546abcdda2cdc10f5",
+      "bytes": 935888,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Getting_Up_From_Prone.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Great_Sword_Slash",
+      "file": "Great_Sword_Slash.fbx",
+      "guid": "459836541a78c449d9e96864baf783cb",
+      "sha256": "7597488c459fb572c26b231cbc39345d69873947ecfe6d92308ea2d810ac8bca",
+      "bytes": 372960,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Great_Sword_Slash.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Grenade_Throw",
+      "file": "Grenade_Throw.fbx",
+      "guid": "d010898fb7ec34c479baaaffce1a814e",
+      "sha256": "cee3e23955bc942cc937179064e6c2ba7def8e5286feb89d14b30ac695c4912d",
+      "bytes": 553920,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Grenade_Throw.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Guitar_Playing",
+      "file": "Guitar_Playing.fbx",
+      "guid": "aea4ddee7afbf46099c318b50976e671",
+      "sha256": "f3e1fe5e975ff5e26742826f49d7361740eec0041a22ec267f1a974d0a3786a3",
+      "bytes": 663440,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Guitar_Playing.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Hit_Reaction",
+      "file": "Hit_Reaction.fbx",
+      "guid": "eb8a3840d64a04cb0ab4ac6c328cbdfc",
+      "sha256": "7c9262e0cdba1b51ef037b6854e36c2d668e294f578278217fbac9c961679526",
+      "bytes": 443856,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Hit_Reaction.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Injured_Walking",
+      "file": "Injured_Walking.fbx",
+      "guid": "82bc0cc4536e54a07abe941bf49fa321",
+      "sha256": "db07b3f7cefd3f2ecc0f6e0716d663722c7dab02dc0490d905740eb6e3d1341c",
+      "bytes": 352064,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Injured_Walking.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Jumping_Up",
+      "file": "Jumping_Up.fbx",
+      "guid": "a8b4b35e929464b1d9525726b10f0d4a",
+      "sha256": "5e3cc59457162f0e30b5513835357f5c224e4a64c3570bb59717e6b91810455e",
+      "bytes": 347920,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Jumping_Up.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Laughing",
+      "file": "Laughing.fbx",
+      "guid": "8359116058f674d8389423441a30c1a5",
+      "sha256": "b52a4a398c3ecdb50ea2140612b3030bc08b97032b33725a93e0060a3d38079b",
+      "bytes": 1072048,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Laughing.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Left_Strafe_Walk",
+      "file": "Left_Strafe_Walk.fbx",
+      "guid": "7fc05e46f69864943a45bb7211979663",
+      "sha256": "5c8ba74f23403d51c02b107eb385aa708075dfbc1fd68977f2100595135c0f51",
+      "bytes": 368256,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Left_Strafe_Walk.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Lifting_Object",
+      "file": "Lifting_Object.fbx",
+      "guid": "b062baf113fce48ec99c483b311f296b",
+      "sha256": "c22130d9453a8f2c90048b14095c35aa833519b7aad1cee8ce98ab363a691f0d",
+      "bytes": 1120832,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Lifting_Object.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Livershot_Knockdown",
+      "file": "Livershot_Knockdown.fbx",
+      "guid": "2598b3bbeae774f15aa4aa04ea2511ec",
+      "sha256": "ace0929db7a7d47bbd9a328e124f1995fd92e9c4cd1a16e32aeb8c933db5831c",
+      "bytes": 489216,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Livershot_Knockdown.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Looking_Around",
+      "file": "Looking_Around.fbx",
+      "guid": "6decb5cc86df64a1a9b6fdef166f2433",
+      "sha256": "2daebd6dac5c7f60fbd50f3669f41af174969aa4ff1f56a7410a402066d42a5d",
+      "bytes": 828464,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Looking_Around.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Macarena_Dance",
+      "file": "Macarena_Dance.fbx",
+      "guid": "bce6ec2d117cd4f56a1e45c507cb61ba",
+      "sha256": "e7c736da40b00e2c9a220852ccf484b8561bc6ac663365e605d521862ed2f9f8",
+      "bytes": 957232,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Macarena_Dance.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Male_Sitting_Pose_Facepalm",
+      "file": "Male_Sitting_Pose_Facepalm.fbx",
+      "guid": "ae26f6fbdef5b4989bd5da4715981f53",
+      "sha256": "d6db274b752a906b25e1718ef741fd86acf4396de98bb7679e9629663838ba77",
+      "bytes": 268144,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Male_Sitting_Pose_Facepalm.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Mutant_Roaring",
+      "file": "Mutant_Roaring.fbx",
+      "guid": "ed58f96e764f748bcafea1806a2491e8",
+      "sha256": "83c5fe7769ec3834f16f6727fbb2d01ec98fc8c09a22f18b034f1086e1e8cb87",
+      "bytes": 744768,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Mutant_Roaring.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Mutant_Run",
+      "file": "Mutant_Run.fbx",
+      "guid": "1ee7ab650369b4f03b9bbef0d02478bb",
+      "sha256": "557d00ce86cc19a3d435234750ace4eff6ab333b6e2c8b06c638c2632557c716",
+      "bytes": 346656,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Mutant_Run.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Old_Man_Walk",
+      "file": "Old_Man_Walk.fbx",
+      "guid": "df6ac0e9a4b65451eb1352c844a7ac31",
+      "sha256": "646e29ca0bb9295b62082bfb533cd2b65c61d1220f71a87a06ae6f5c4915272e",
+      "bytes": 365008,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Old_Man_Walk.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "One_Hand_Sword_Combo",
+      "file": "One_Hand_Sword_Combo.fbx",
+      "guid": "d1b60f4fd915647d2874343bb1b50e75",
+      "sha256": "4955a59d839d3adc12f5ea7ef468a0b4bac08dc41e391c6b906c0ec7881d23d1",
+      "bytes": 622448,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/One_Hand_Sword_Combo.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Opening_A_Lid",
+      "file": "Opening_A_Lid.fbx",
+      "guid": "ce83f1b1d911c44609f0828807f6d1d1",
+      "sha256": "2ca23e277272b2e035fed8f3da090baf677e8f929788c3940899b00be5f3af23",
+      "bytes": 1034880,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Opening_A_Lid.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Picking_Up",
+      "file": "Picking_Up.fbx",
+      "guid": "e7c57937e7a2049618caee6d290cef87",
+      "sha256": "0413c3c7a78cb99ac96257dd037e54667eaa705a9d19caf8d5169e9627b597a5",
+      "bytes": 1036352,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Picking_Up.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Pointing_Gesture",
+      "file": "Pointing_Gesture.fbx",
+      "guid": "f58387eb49dc548d1a9e179badd99d3f",
+      "sha256": "21da14a987fb3a79c1f43737bab977f0b127f31140b4d19ab7f7460d4c25f9a2",
+      "bytes": 485440,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Pointing_Gesture.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Praying",
+      "file": "Praying.fbx",
+      "guid": "401e6d49f996945639210178aaaaf1d1",
+      "sha256": "0ef89651ae213ba82b81e50157323885cbfed59400df9cac5cffae2186315c6f",
+      "bytes": 441984,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Praying.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Prone_Idle",
+      "file": "Prone_Idle.fbx",
+      "guid": "8d419f158158047f38edcf66e98402cd",
+      "sha256": "4a07d9a9e0e05df505ca60fa666a68549cb409b7af955c2f43128eef40e224cc",
+      "bytes": 705488,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Prone_Idle.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Pull_Heavy_Object",
+      "file": "Pull_Heavy_Object.fbx",
+      "guid": "f26e93380b09f405aa1336e108b90986",
+      "sha256": "be873ca95524ea069cc56cf321071ea50cf25f8d3143acf9f7f945540da73908",
+      "bytes": 375280,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Pull_Heavy_Object.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Punch_Combo",
+      "file": "Punch_Combo.fbx",
+      "guid": "187c299c922154c3f9790415aaa0f965",
+      "sha256": "180f8a30eb8aef17e2067fc02955bef7cc1be32cd0080969df37eb5e9e6f462a",
+      "bytes": 442992,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Punch_Combo.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Pushing",
+      "file": "Pushing.fbx",
+      "guid": "06fd43476387c4c048000f3ae00a401a",
+      "sha256": "4376946d2327151c1d0c98c2ed1d68ad767477a1671938281a15dc2102cd5c7a",
+      "bytes": 478416,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Pushing.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Quick_Formal_Bow",
+      "file": "Quick_Formal_Bow.fbx",
+      "guid": "083759091c2394dbd856f8c61dbcad02",
+      "sha256": "7457314ecec67609df19f06218a419be14c60d85a167de182cdb35391f22a1a2",
+      "bytes": 569424,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Quick_Formal_Bow.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Reloading",
+      "file": "Reloading.fbx",
+      "guid": "9d121b5f4b2d3464ab11c2050eb38fe2",
+      "sha256": "4d38b99aaa532871690acc0db1a8d94480649ae9fe14d04870c2154907dafbe9",
+      "bytes": 639312,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Reloading.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Rifle_Aiming_Idle",
+      "file": "Rifle_Aiming_Idle.fbx",
+      "guid": "b1a9dfbc5ff784f7a8184cdaf39f33c1",
+      "sha256": "7fdfcde4095327ef733303390f55cfafa26ceee3d417d6068cb60eaa1c38675e",
+      "bytes": 597216,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Rifle_Aiming_Idle.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Right_Strafe_Walk",
+      "file": "Right_Strafe_Walk.fbx",
+      "guid": "56a420a216dc94888b090aa77686d14b",
+      "sha256": "ca8fef1373e28bedab9452ab3598556714be593a78c57bc986d5ebe98e2e0aaa",
+      "bytes": 368288,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Right_Strafe_Walk.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Roundhouse_Kick",
+      "file": "Roundhouse_Kick.fbx",
+      "guid": "3cf6717174da94b6f96e548cf194623f",
+      "sha256": "1d8f52cc229068742ab99c789ff8b4da431eaf98a9a1b039b201f61e6130297a",
+      "bytes": 545920,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Roundhouse_Kick.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Running_Slide",
+      "file": "Running_Slide.fbx",
+      "guid": "06e07f71b21374d81af2b4540ea95d08",
+      "sha256": "9b1b09a965fd98cb900552ab5aa0a4b747816f82e6e86fed64a5cb097c21354c",
+      "bytes": 419744,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Running_Slide.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Salute",
+      "file": "Salute.fbx",
+      "guid": "a63c8f552b8b54ac4a92a46dab2544dc",
+      "sha256": "5ea846dda82ffefcd3b4940ead5a47af4b9c70f0d73513abafd03940d2a2918a",
+      "bytes": 580656,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Salute.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Scared",
+      "file": "Scared.fbx",
+      "guid": "cbc62f020bfb24bcb8a3f17a416184f6",
+      "sha256": "50266a712bab015120a9a9195a2672768efbf6d8aeb505755ded6f31616736e3",
+      "bytes": 1122336,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Scared.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Shaking_Hands",
+      "file": "Shaking_Hands.fbx",
+      "guid": "af41378045ba743b29a7b5744bc95144",
+      "sha256": "bbf99281a8c3cadfb8ddab87ab596df0827218e61c46594f84e0eb979937afa9",
+      "bytes": 653664,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Shaking_Hands.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Shooting_Arrow",
+      "file": "Shooting_Arrow.fbx",
+      "guid": "db3696272d781453b874f7ad98985c6d",
+      "sha256": "0bdba6128e7c304eba51040096be1253e4a90cdb2c6535fc5606611912d5b8ee",
+      "bytes": 650624,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Shooting_Arrow.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Shooting_Pistol",
+      "file": "Shooting_Pistol.fbx",
+      "guid": "096b4608e88754462a5906b12750a512",
+      "sha256": "81b529334a3cdca94c3ad2b10528f7e849d594c675b77ecad704170f3d7c77b7",
+      "bytes": 478416,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Shooting_Pistol.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Shrugging",
+      "file": "Shrugging.fbx",
+      "guid": "d47632bb2a8ea472cbf3987ff84fb059",
+      "sha256": "f4d450cd40058138433c8a32da3c2dff0070081fa9360314cae49d8d299d23b3",
+      "bytes": 420096,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Shrugging.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Singing",
+      "file": "Singing.fbx",
+      "guid": "683d6fef597154234af078580aa3cb76",
+      "sha256": "7d0b3d156cccb5d355438d84c2f89a456986ff1694d98acbd6a8c04363fb376b",
+      "bytes": 1232384,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Singing.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Sitting_Idle_Chair",
+      "file": "Sitting_Idle_Chair.fbx",
+      "guid": "70f36b54eeac241d3bb9da2459030928",
+      "sha256": "33504f029711f9f9eff1123218c605cc216c5bd2790408771b4c5d6bcf29bbea",
+      "bytes": 533536,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Sitting_Idle_Chair.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Sitting_Idle_Floor",
+      "file": "Sitting_Idle_Floor.fbx",
+      "guid": "417ca138529d84546950f19608ef3d7c",
+      "sha256": "5dc8c6e15f47abfb8f58ac0c6a57ca7e5d1434aa0a0dbbb456804c5a1a17a656",
+      "bytes": 846112,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Sitting_Idle_Floor.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Sleeping_Idle",
+      "file": "Sleeping_Idle.fbx",
+      "guid": "b9752b4f26153466d8562da942a669ea",
+      "sha256": "f58e7552076dddcaeea13d18cdb0b839579e39200bbce2c879384f2049e2ddc3",
+      "bytes": 850544,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Sleeping_Idle.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Sneak_Walk",
+      "file": "Sneak_Walk.fbx",
+      "guid": "bba90b49ac00f48a8b031fa4494931c8",
+      "sha256": "c965ae8ebe2d5219bcf381982a6ec3241b234bb0219d419e284daca193506874",
+      "bytes": 335312,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Sneak_Walk.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Standing_1H_Cast_Spell_01",
+      "file": "Standing_1H_Cast_Spell_01.fbx",
+      "guid": "a6f99c402cba34a38ad5dd54f75806ca",
+      "sha256": "7c9f3333efa6d462ca5a59d43f835f157a783650c76468e41601e3b1df1edb81",
+      "bytes": 519456,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Standing_1H_Cast_Spell_01.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Standing_2H_Cast_Spell_01",
+      "file": "Standing_2H_Cast_Spell_01.fbx",
+      "guid": "394309b8339594b1ea8cb5054dca6a9b",
+      "sha256": "0afa58582a8363e1c4b7a9b1151586dab8f28c6648b772c33a7142538b9a43cd",
+      "bytes": 513248,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Standing_2H_Cast_Spell_01.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Standing_2H_Magic_Attack_01",
+      "file": "Standing_2H_Magic_Attack_01.fbx",
+      "guid": "0fd444d50f50c4524aaafe66dda487eb",
+      "sha256": "222b099bf24e0d6f3d17e2c0042097122ecdffaf13ed6803fe42e589ec4f3b60",
+      "bytes": 568592,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Standing_2H_Magic_Attack_01.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Standing_Dodge_Backward",
+      "file": "Standing_Dodge_Backward.fbx",
+      "guid": "97a42d8ba55244097aad91f8227fbabc",
+      "sha256": "1e308a5a4813eee45cd5cc941b4e396ef41a11f41964e878e2682340e74ebd90",
+      "bytes": 421184,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Standing_Dodge_Backward.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Standing_Draw_Arrow",
+      "file": "Standing_Draw_Arrow.fbx",
+      "guid": "5a9f36e4b1ac04eeab889f5439fddb5b",
+      "sha256": "6285ce4b55f1e8f80442c3be7db424e90218ecab31a02eed7d19ddb7fe18f121",
+      "bytes": 360624,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Standing_Draw_Arrow.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Standing_Melee_Attack_Downward",
+      "file": "Standing_Melee_Attack_Downward.fbx",
+      "guid": "3b8d3252cdec44494924f5240cb8c63f",
+      "sha256": "c76ce1ee067f0d000fadf89cec007cce6030fe2bda2e2b092556344dd6f5435e",
+      "bytes": 484112,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Standing_Melee_Attack_Downward.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Standing_React_Large_From_Front",
+      "file": "Standing_React_Large_From_Front.fbx",
+      "guid": "52a56a6be483d4a41aca967478c56a68",
+      "sha256": "fdc3ad62a2d7c1c218edfe047c7c9b7e9506a287033112764edbce3ed8d2e696",
+      "bytes": 417392,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Standing_React_Large_From_Front.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Standing_React_Small_From_Right",
+      "file": "Standing_React_Small_From_Right.fbx",
+      "guid": "fcde0320116f34ed8889fe8ef294644b",
+      "sha256": "69ddb68353ea1b2848669b278f9aad411bee899d9c19de7124b670ca36109bfb",
+      "bytes": 373648,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Standing_React_Small_From_Right.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Standing_Thumbs_Up",
+      "file": "Standing_Thumbs_Up.fbx",
+      "guid": "bfbdcb28799ea4bc19cf69ad41b71da2",
+      "sha256": "06b1acdba630cfbcab6be743dac6ef6509eff4ae26b04666d03725bb5d1c99ba",
+      "bytes": 734912,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Standing_Thumbs_Up.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Stomp",
+      "file": "Stomp.fbx",
+      "guid": "35fa9b0b6645f4528ac111191ed91076",
+      "sha256": "424b38252ac936047e8aa0aeba5f0f3e25bbd35baa1f069ae77115a42afc57a6",
+      "bytes": 453936,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Stomp.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Swimming_To_Edge",
+      "file": "Swimming_To_Edge.fbx",
+      "guid": "e12d11ee4f80340468b0c889be0a0095",
+      "sha256": "d32c074134f3f32d3a899e849c9c8b1bcae237690e3a280440a1d659fd5e55ff",
+      "bytes": 654720,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Swimming_To_Edge.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Swing_Dancing",
+      "file": "Swing_Dancing.fbx",
+      "guid": "68c616ed83d5840a093435ebf209ab3c",
+      "sha256": "bcf5b733dbdf476cbf672c9130c7bd651203b499a779b79b1b3ffa3c98bfc490",
+      "bytes": 1721184,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Swing_Dancing.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Swing_To_Land",
+      "file": "Swing_To_Land.fbx",
+      "guid": "1e64cda9dc832470ca250e3f7cabbe6e",
+      "sha256": "07749b5f13e5689a47f4eac8579cfe92b553059273c70a084aad7c9afdc5692f",
+      "bytes": 474096,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Swing_To_Land.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Sword_And_Shield_Block_Idle",
+      "file": "Sword_And_Shield_Block_Idle.fbx",
+      "guid": "e8c542158a1824e0985602e308b6192b",
+      "sha256": "e473b9323072c566e7c9b898609c8a14cc2f9a9854589e1e3202fbc1297fe49d",
+      "bytes": 412112,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Sword_And_Shield_Block_Idle.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Sword_And_Shield_Impact",
+      "file": "Sword_And_Shield_Impact.fbx",
+      "guid": "8ac41e46746224db1a9246da0d5d873d",
+      "sha256": "0b7b68cdd4879c32b590e2d0abc5a1815cdc0901f1ed0857d2fcabdc7c3bc961",
+      "bytes": 346048,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Sword_And_Shield_Impact.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Taking_Cover",
+      "file": "Taking_Cover.fbx",
+      "guid": "52839a01518394c2ba795746fd2bf5eb",
+      "sha256": "30ca54b843c86fb0456f0e85079b7b789ea5e9618a8abc6efc9165bc31c96feb",
+      "bytes": 447200,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Taking_Cover.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Talking",
+      "file": "Talking.fbx",
+      "guid": "20ae6aa79255a4233870422e83725684",
+      "sha256": "c35009e1d33a8f94f333088a83a50e7a7b95c451f2861bde18cfe9113bd3703d",
+      "bytes": 1137456,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Talking.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Terrified",
+      "file": "Terrified.fbx",
+      "guid": "565741683cf7040ee8a6a558b0d8affd",
+      "sha256": "d6a777babf1a5bd476d7c5c8bef7fc955e10c08fa0b86773f13e6cbec5dac7fb",
+      "bytes": 1791808,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Terrified.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Thinking",
+      "file": "Thinking.fbx",
+      "guid": "fb27c294bda494ac29ceb339537b4f3f",
+      "sha256": "922401d20cda59a15c1b800c380289a318f29f29bc5a4eb1a1403ca913a2e404",
+      "bytes": 635424,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Thinking.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Treading_Water",
+      "file": "Treading_Water.fbx",
+      "guid": "d5052d77d34a64768875fcc2604cce73",
+      "sha256": "9007c5a20d2c46146cf4090837e80250cbbb91850393b7b4e97a269c73108464",
+      "bytes": 560496,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Treading_Water.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Turning",
+      "file": "Turning.fbx",
+      "guid": "e02c02fbb32d846968a4fc0f333203b8",
+      "sha256": "0e1f190a2b4646e2a2eea2203b24efb8949781406690abd8b6455b6efd16a385",
+      "bytes": 559424,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Turning.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Typing",
+      "file": "Typing.fbx",
+      "guid": "20afbbc85f0334191b48ee9c746e04b9",
+      "sha256": "3411d21b2ffcc42b6186f98f7a958d970c859b658c42818fabcf3fc73eef15c0",
+      "bytes": 1607216,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Typing.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Unarmed_Run_Forward",
+      "file": "Unarmed_Run_Forward.fbx",
+      "guid": "30be2c5d8a0d848609b0ec257222fda3",
+      "sha256": "b71bd4a6a2950512c1f3bd93ab273e1bf808d21865414dc1bfd5d808eadc5e19",
+      "bytes": 327216,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Unarmed_Run_Forward.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Vault_Over_Box",
+      "file": "Vault_Over_Box.fbx",
+      "guid": "cde021a41f8d4416cbe8fe9539562bb1",
+      "sha256": "4cb863aedfbc35da66a3045a4fc77cdbe1dd37d455f27184ef97ebf61d16c7d4",
+      "bytes": 627568,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Vault_Over_Box.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Walking",
+      "file": "Walking.fbx",
+      "guid": "fc52c6207d9ed41929d43ed89fbd4175",
+      "sha256": "88e9cbd0a72f2d202e7d94427fd1e441601fb43d78ec6208aaf66728b8ec2a65",
+      "bytes": 366208,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Walking.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Walking_Backwards",
+      "file": "Walking_Backwards.fbx",
+      "guid": "1746981f092944b86b67bdbc32e5f72f",
+      "sha256": "c896888bdb686ea01520a1e3064e31bc07cde11547b3c0ba3ffc078bb239333d",
+      "bytes": 398496,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Walking_Backwards.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Walking_With_Shopping_Bag",
+      "file": "Walking_With_Shopping_Bag.fbx",
+      "guid": "995a101b289694e8ba789df6f21634d1",
+      "sha256": "ebcbf4901b37780c93f4867b2141fb47144fa2161bd1fed46206e009575d5532",
+      "bytes": 381440,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Walking_With_Shopping_Bag.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Watering",
+      "file": "Watering.fbx",
+      "guid": "6d6f614f8cc4a47c59627456bd2ab5ab",
+      "sha256": "7eeb7f46e6fac5ec3e2c4d97f4313e44de32a6e5fcc1da0afdafb84d7c4acba8",
+      "bytes": 766096,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Watering.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Waving_Gesture",
+      "file": "Waving_Gesture.fbx",
+      "guid": "e096e76a76c7b44a79c21a5510927ab3",
+      "sha256": "49b70a10d87253a05b5de6a4164259ed770d427e908421210776806cebad8fdd",
+      "bytes": 411312,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Waving_Gesture.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Writing",
+      "file": "Writing.fbx",
+      "guid": "b126eb702697046e0a4250ad61605aed",
+      "sha256": "9b11a62f8d8402fdb7d70b4d07f6e5ee30f2c4e0811d282f98b38decbdb7fb59",
+      "bytes": 577120,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Writing.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Ymca_Dance",
+      "file": "Ymca_Dance.fbx",
+      "guid": "aa30b77e2810441b392b46176d0e34ed",
+      "sha256": "35494312a130771e714c63a094dc0f34a279cbfdb6778c815d0aed63302b8783",
+      "bytes": 669712,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Ymca_Dance.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Zombie_Attack",
+      "file": "Zombie_Attack.fbx",
+      "guid": "8f50105a68d37458399371d88fe00e12",
+      "sha256": "ff48674643efd971a4b670c5ab7f58d649d8f60de1e9bdb14225294b0e9f64db",
+      "bytes": 683504,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Zombie_Attack.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    },
+    {
+      "name": "Zombie_Walk",
+      "file": "Zombie_Walk.fbx",
+      "guid": "60ad86a1fc0ce4b20bfd585103b25e7f",
+      "sha256": "9919ae8f6031e1fb255d3b9301a78db215d30e04e997babb580b9da49b005d1c",
+      "bytes": 589120,
+      "licenseClass": "in_game_only",
+      "projectPath": "Assets/Concordia/Animations/Mixamo/Zombie_Walk.fbx",
+      "importer": {
+        "animationType": "Humanoid",
+        "avatarSetup": "CreateFromThisModel"
+      }
+    }
+  ]
+}

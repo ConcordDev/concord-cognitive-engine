@@ -13,7 +13,7 @@ interface DashboardData {
   bySpecies: Record<string, number>;
 }
 
-export function DashboardPanel({ refreshKey }: { refreshKey: number }) {
+export function DashboardPanel({ refreshKey, onOpen }: { refreshKey: number; onOpen?: (view: 'Patients' | 'Appointments' | 'Calculators') => void }) {
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -40,6 +40,30 @@ export function DashboardPanel({ refreshKey }: { refreshKey: number }) {
         count,
       }))
     : [];
+
+  if (!loading && !error && data && data.patients === 0 && data.visits === 0 && !data.revenue) {
+    return (
+      <section data-testid="vet-first-patient" className="rounded-2xl border border-pink-500/25 bg-[#111] p-5">
+        <p className="text-[11px] uppercase tracking-[0.18em] text-pink-300/80">Exam room is free</p>
+        <h3 className="mt-1 text-lg font-semibold text-white">Who&apos;s the first patient?</h3>
+        <p className="mt-1 text-sm text-zinc-400">Add the animal and its owner, then book the visit. Charts, bills and reminders follow from it.</p>
+        <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+          <button type="button" onClick={() => onOpen?.('Patients')}
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-pink-600 px-4 text-sm font-medium text-white hover:bg-pink-700">
+            <Heart className="h-4 w-4" aria-hidden="true" /> Add a patient
+          </button>
+          <button type="button" onClick={() => onOpen?.('Appointments')}
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-zinc-700 px-4 text-sm text-zinc-200 hover:border-zinc-500">
+            <Stethoscope className="h-4 w-4" aria-hidden="true" /> Book an appointment
+          </button>
+        </div>
+        <button type="button" onClick={() => onOpen?.('Calculators')}
+          className="mt-4 text-left text-sm text-pink-300 underline-offset-4 hover:underline">
+          Work out a dose or fluid rate (no patient needed)
+        </button>
+      </section>
+    );
+  }
 
   return (
     <div className="space-y-4">

@@ -27,12 +27,16 @@ const MAX_REPLY_CHARS = 40000;
 const MAX_PREVIOUS_CHARS = 60000;
 
 /**
- * One planner call is bounded well under the old 180 s hang: a novel design
- * that cannot be planned in a minute fails plainly (with a deterministic
- * fallback phrasing) instead of leaving the person watching a spinner.
- * Callers may inject a shorter bound (tests do); the default is 60 s.
+ * One planner call is bounded at 180 s so a multi-part assembly can finish
+ * planning. SSE keepalive on /api/chat-agent/stream holds the tunnel open
+ * across that wait. CONKAY_BUILD_PLANNER_TIMEOUT_MS overrides the default.
+ * Callers may inject a shorter bound (tests do).
  */
-export const PLANNER_TIMEOUT_MS = 60000;
+export function plannerTimeoutMs(env = process.env) {
+  const n = Number(env.CONKAY_BUILD_PLANNER_TIMEOUT_MS);
+  return Number.isFinite(n) && n > 0 ? n : 180000;
+}
+export const PLANNER_TIMEOUT_MS = plannerTimeoutMs();
 
 /**
  * Known families the deterministic route builds with the brains off. Every
@@ -215,7 +219,7 @@ export function looksTruncated(text) {
 
 const GEOMETRY_LENGTH_KEYS = ["length", "width", "height", "depth", "thickness", "diameter", "outerDiameter", "innerDiameter", "radius", "wall", "flangeWidth", "flangeThickness", "webThickness", "fillet", "skin"];
 const MAX_DIM_M = 100; // a part dimension past this is a unit slip (200000 mm), not a design
-const MATERIAL_CATEGORIES = new Set(["metal", "wood", "ceramic", "polymer", "composite", "elastomer", "glass", "foam", "fastener"]);
+export const MATERIAL_CATEGORIES = new Set(["metal", "wood", "ceramic", "polymer", "composite", "elastomer", "glass", "foam", "fastener"]);
 
 const isBareNumber = (v) =>
   (typeof v === "number" && Number.isFinite(v)) ||
@@ -339,7 +343,34 @@ export function checkPlan(rawIr) {
  * lookup(query) → { ok, results: [{ book, section, url, passage }] } is the textbook index.
  * Returns { ok, ir, summary, questions, assumptions, sources, warnings, attempts } or { ok:false, error, ... }.
  */
-export async function planBuild({ brief, answers = [], previous = null, chat, lookup, timeoutMs = PLANNER_TIMEOUT_MS, findings = null, budgetMs = null }) {
+/**
+ * The person's saved materials a plan names, added to its materials so the
+ * compiler reads them with their sources. A material the plan defined itself
+ * stays as the plan wrote it; library ids are never touched.
+ */
+export function withSavedMaterials(ir, saved) {
+  if (!ir || typeof ir !== "object" || !Array.isArray(ir.nodes) || !saved || typeof saved !== "object") return { ir, used: [] };
+  const defined = ir.materials && typeof ir.materials === "object" ? ir.materials : {};
+  const add = {};
+  for (const n of ir.nodes) {
+    const name = typeof n?.material === "string" ? n.material.trim() : "";
+    if (name && saved[name] && !(name in defined) && !canonicalMaterial(name)) add[name] = saved[name];
+  }
+  const used = Object.keys(add);
+  return used.length ? { ir: { ...ir, materials: { ...defined, ...add } }, used } : { ir, used };
+}
+
+/** The saved materials as the planner sees them: ids it may use, values as the person wrote them. */
+export function savedMaterialsText(saved) {
+  const rows = Object.entries(saved || {}).slice(0, 40).map(([id, spec]) => {
+    const vals = Object.entries(spec).filter(([k]) => !["label", "category", "source", "note", "description"].includes(k))
+      .map(([k, v]) => `${k} ${typeof v === "object" && v ? v.value : v}`).join(", ");
+    return `- ${id}${spec.label ? ` (${spec.label})` : ""}, ${spec.category}: ${vals}`;
+  });
+  return rows.length ? `The person's own saved materials. Use one by its id as a node's material when the person names it or it fits; its values and their sources are already on file, so do not define it under materials again:\n${rows.join("\n")}` : "";
+}
+
+export async function planBuild({ brief, answers = [], previous = null, chat, lookup, timeoutMs = PLANNER_TIMEOUT_MS, findings = null, budgetMs = null, savedMaterials = null }) {
   const text = [brief, ...answers.map((a) => `${a.ask ? `${a.ask} → ` : ""}${a.answer}`)].join("\n");
   if (!String(brief || "").trim()) return plannerFailure("empty_brief", "Tell me what to build, with its sizes and units.");
   // Brains off and the design is novel (known families never reach here):
@@ -356,6 +387,7 @@ export async function planBuild({ brief, answers = [], previous = null, chat, lo
       // whole, never cut: a car's plan is far longer than the 6,000 characters this used to keep
       previous ? `Your previous plan (${findings ? "revise it" : "revise it with the answers"}; keep what still holds):\n${JSON.stringify(previous).slice(0, MAX_PREVIOUS_CHARS)}` : "",
       findings || "",
+      savedMaterialsText(savedMaterials),
     ].filter(Boolean).join("\n\n") },
   ];
   const sources = [];
@@ -423,6 +455,7 @@ export async function planBuild({ brief, answers = [], previous = null, chat, lo
     }
     // Validate before compile: bare/absurd dimensions and unknown materials
     // are named per field and fed to the same repair retry as compiler errors.
+    if (savedMaterials) plan.ir = withSavedMaterials(plan.ir, savedMaterials).ir;
     const validationErrors = validatePlannerIr(plan.ir);
     const checked = validationErrors.length
       ? { ok: false, errors: validationErrors, warnings: [] }

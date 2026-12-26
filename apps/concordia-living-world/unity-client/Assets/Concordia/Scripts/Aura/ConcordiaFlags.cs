@@ -30,11 +30,92 @@ namespace Concordia.Aura
         /// <summary>cf.mature — the MA-01 mature-content gate.</summary>
         public const string Mature = "cf.mature";
 
+        /// <summary>cf.combat.serverAuthority — P0-14 combat client halves.</summary>
+        public const string CombatServerAuthority = "cf.combat.serverAuthority";
+
+        /// <summary>cf.net.livingHub — P0-15 net + living hub. Default ON:
+        /// the slice landed live and ungated; the flag is its kill-switch
+        /// (server advertisement or local override turns it off).</summary>
+        public const string NetLivingHub = "cf.net.livingHub";
+
+        /// <summary>cf.save.serverFirst — P0-21…P0-24 server-first save chain.
+        /// Default OFF: flag off = legacy local save behaviour unchanged.</summary>
+        public const string SaveServerFirst = "cf.save.serverFirst";
+
+        /// <summary>cf.save.autosave — P0-25 autosave + indicator. Default OFF.</summary>
+        public const string SaveAutosave = "cf.save.autosave";
+
+        /// <summary>cf.save.playerState — P0-23 last safe world/position
+        /// (server FF_PLAYER_STATE). Default OFF.</summary>
+        public const string SavePlayerState = "cf.save.playerState";
+
+        /// <summary>cf.econ.vendors — CI-03 hub NPC vendor panel. Default OFF.</summary>
+        public const string EconVendors = "cf.econ.vendors";
+
+        /// <summary>cf.econ.stores — CI-04 creator storefronts. Default OFF;
+        /// purchases are record-only while money is off.</summary>
+        public const string EconStores = "cf.econ.stores";
+
+        /// <summary>cf.mmo.hud — MU-M01 connection status HUD. Default OFF.</summary>
+        public const string MmoHud = "cf.mmo.hud";
+
+        /// <summary>cf.mmo.resume — MU-06 reconnect + session resume. Default OFF.</summary>
+        public const string MmoResume = "cf.mmo.resume";
+
+        /// <summary>cf.mmo.singleStream — MU-04 single position stream. Default OFF.</summary>
+        public const string MmoSingleStream = "cf.mmo.singleStream";
+
+        /// <summary>cf.quality.profiles — PF-02 quality profiles. Default OFF.</summary>
+        public const string QualityProfiles = "cf.quality.profiles";
+
+        /// <summary>cf.world.cells — WF-03 terrain tiles / world cells. Default OFF.</summary>
+        public const string WorldCells = "cf.world.cells";
+
+        /// <summary>cf.world.addressables — WF-04 addressables remote catalogs. Default OFF.</summary>
+        public const string WorldAddressables = "cf.world.addressables";
+
+        /// <summary>cf.anim.jumpFallLand — AN-F05 jump/fall/land. Default OFF.</summary>
+        public const string AnimJumpFallLand = "cf.anim.jumpFallLand";
+
+        /// <summary>cf.anim.crouch — AN-F06 crouch. Default OFF.</summary>
+        public const string AnimCrouch = "cf.anim.crouch";
+
+        /// <summary>cf.anim.swim — AN-F07 swim. Default OFF.</summary>
+        public const string AnimSwim = "cf.anim.swim";
+
+        /// <summary>cf.anim.social — AN-F17 interact clips. Default OFF.</summary>
+        public const string AnimSocial = "cf.anim.social";
+
+        /// <summary>cf.anim.combat — AN-F09 action clip sync. Default OFF.</summary>
+        public const string AnimCombat = "cf.anim.combat";
+
+        /// <summary>cf.perf.probe — PF-01 perf probe. Default OFF.</summary>
+        public const string PerfProbe = "cf.perf.probe";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
             { SettingsTabs, false },
             { Mature, false },
+            { CombatServerAuthority, false },
+            { NetLivingHub, true },
+            { SaveServerFirst, false },
+            { SaveAutosave, false },
+            { SavePlayerState, false },
+            { EconVendors, false },
+            { EconStores, false },
+            { MmoHud, false },
+            { MmoResume, false },
+            { MmoSingleStream, false },
+            { QualityProfiles, false },
+            { WorldCells, false },
+            { WorldAddressables, false },
+            { AnimJumpFallLand, false },
+            { AnimCrouch, false },
+            { AnimSwim, false },
+            { AnimSocial, false },
+            { AnimCombat, false },
+            { PerfProbe, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
@@ -50,6 +131,29 @@ namespace Concordia.Aura
             if (LocalOverrides.TryGetValue(name, out v)) return v;
             if (Defaults.TryGetValue(name, out v)) return v;
             return false;
+        }
+
+        /// <summary>True when the registry knows this flag at all
+        /// (server-advertised, locally overridden, or a shipped default).</summary>
+        public static bool IsKnown(string name)
+        {
+            return IsFlagName(name) &&
+                (ServerAdvertised.ContainsKey(name) ||
+                 LocalOverrides.ContainsKey(name) ||
+                 Defaults.ContainsKey(name));
+        }
+
+        /// <summary>
+        /// Read a flag with a caller fallback — the shape HUD (P0-11) and
+        /// Hostile (P0-14) already call. A known flag resolves through
+        /// <see cref="On"/> (server wins); an unknown flag returns the
+        /// fallback instead of silently reading as off, so a call site
+        /// that must default on can say so. Call sites in tree pass
+        /// false, preserving flag-off = legacy behaviour.
+        /// </summary>
+        public static bool Get(string name, bool fallback)
+        {
+            return IsKnown(name) ? On(name) : fallback;
         }
 
         /// <summary>Set the local value of a flag. A server-advertised value

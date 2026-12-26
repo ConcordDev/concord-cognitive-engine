@@ -1,0 +1,304 @@
+{
+ "POST /api/lens/run sports.performanceStats": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "metric": "value",
+     "direction": "lower",
+     "average": 21.98,
+     "best": 21.5,
+     "worst": 22.5,
+     "trend": "improving",
+     "recentAvg": 21.98,
+     "consistency": 0.37,
+     "dataPoints": 4
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run sports.trainingPlan": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "sport": "running",
+     "level": "intermediate",
+     "daysPerWeek": 4,
+     "schedule": [
+      {
+       "day": 1,
+       "workout": "Easy run",
+       "intensity": "low",
+       "durationHours": null
+      },
+      {
+       "day": 2,
+       "workout": "Tempo run",
+       "intensity": "moderate",
+       "durationHours": null
+      },
+      {
+       "day": 3,
+       "workout": "Intervals",
+       "intensity": "high",
+       "durationHours": null
+      },
+      {
+       "day": 4,
+       "workout": "Long run",
+       "intensity": "moderate",
+       "durationHours": null
+      }
+     ],
+     "weeklyStructure": {
+      "hard": 1,
+      "moderate": 2,
+      "easy": 1
+     },
+     "principle": "1 low, 2 moderate, 1 hard. No weekly hours were requested.",
+     "weeklyHours": null,
+     "status": "ADVISORY",
+     "verdict": null,
+     "advisoryBasis": "template plan; not individualised coaching"
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run sports.injuryRisk": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "riskScore": 20,
+     "riskLevel": "low",
+     "factors": {
+      "trainingLoad": 0,
+      "restDays": 2,
+      "previousInjuries": 0,
+      "age": 25,
+      "sleepHours": 7
+     },
+     "recommendations": [
+      "Continue current training — risk is manageable"
+     ],
+     "status": "ADVISORY",
+     "verdict": null,
+     "advisoryBasis": "rule-of-thumb load heuristic; not a validated injury-risk model"
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run dtu.create": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "ok": true,
+     "dtu": {
+      "id": "dtu_482f3bb78a789655cd0a",
+      "title": "running snapshot — 2026-06-15",
+      "tags": [
+       "sports",
+       "running",
+       "intermediate",
+       "weekly-hrs:"
+      ],
+      "tier": "regular",
+      "lineage": [],
+      "source": "sports:snapshot:mint",
+      "meta": {
+       "visibility": "private",
+       "consent": {
+        "allowCitations": false
+       },
+       "snapshot": {
+        "sport": "running",
+        "level": "intermediate",
+        "daysPerWeek": null,
+        "weeklyHours": null,
+        "restDays": null,
+        "age": null,
+        "sleepHours": null,
+        "stats": [
+         {
+          "metric": "value",
+          "value": 22.5
+         },
+         {
+          "metric": "value",
+          "value": 22.1
+         },
+         {
+          "metric": "value",
+          "value": 21.8
+         },
+         {
+          "metric": "value",
+          "value": 21.5
+         }
+        ],
+        "results": {
+         "performance": {
+          "metric": "value",
+          "direction": "lower",
+          "average": 21.98,
+          "best": 21.5,
+          "worst": 22.5,
+          "trend": "improving",
+          "recentAvg": 21.98,
+          "consistency": 0.37,
+          "dataPoints": 4
+         },
+         "plan": {
+          "sport": "running",
+          "level": "intermediate",
+          "daysPerWeek": 4,
+          "schedule": [
+           {
+            "day": 1,
+            "workout": "Easy run",
+            "intensity": "low",
+            "durationHours": null
+           },
+           {
+            "day": 2,
+            "workout": "Tempo run",
+            "intensity": "moderate",
+            "durationHours": null
+           },
+           {
+            "day": 3,
+            "workout": "Intervals",
+            "intensity": "high",
+            "durationHours": null
+           },
+           {
+            "day": 4,
+            "workout": "Long run",
+            "intensity": "moderate",
+            "durationHours": null
+           }
+          ],
+          "weeklyStructure": {
+           "hard": 1,
+           "moderate": 2,
+           "easy": 1
+          },
+          "principle": "1 low, 2 moderate, 1 hard. No weekly hours were requested.",
+          "weeklyHours": null,
+          "status": "ADVISORY",
+          "verdict": null,
+          "advisoryBasis": "template plan; not individualised coaching"
+         },
+         "risk": {
+          "riskScore": 20,
+          "riskLevel": "low",
+          "factors": {
+           "trainingLoad": 0,
+           "restDays": 2,
+           "previousInjuries": 0,
+           "age": 25,
+           "sleepHours": 7
+          },
+          "recommendations": [
+           "Continue current training — risk is manageable"
+          ],
+          "status": "ADVISORY",
+          "verdict": null,
+          "advisoryBasis": "rule-of-thumb load heuristic; not a validated injury-risk model"
+         }
+        }
+       },
+       "contentClass": "knowledge",
+       "skipAutoTag": true
+      },
+      "origin": {
+       "kind": "native"
+      },
+      "ownerId": "recorder",
+      "visibility": "private",
+      "consent": {
+       "publishToMarketplace": false,
+       "shareToFeed": false,
+       "allowCitations": false,
+       "allowAiTraining": false
+      },
+      "federation_tier": "local",
+      "location_regional": null,
+      "location_national": null,
+      "creatorType": "user",
+      "core": {
+       "definitions": [],
+       "invariants": [],
+       "examples": [],
+       "claims": [],
+       "nextActions": []
+      },
+      "human": {
+       "summary": "",
+       "bullets": [],
+       "examples": []
+      },
+      "machine": {},
+      "cretiHuman": "# running snapshot — 2026-06-15",
+      "scope": "local",
+      "createdAt": "2026-12-26T04:22:23.401Z",
+      "updatedAt": "2026-12-26T04:22:23.401Z",
+      "authority": {
+       "model": "council",
+       "score": 1,
+       "votes": {},
+       "contentClass": "knowledge"
+      },
+      "domain": null,
+      "contentClass": "knowledge",
+      "license": {
+       "scopes": [
+        "private"
+       ],
+       "holderScopes": {},
+       "listingScopes": [],
+       "version": 1,
+       "updatedAt": "2026-12-26T04:22:23.401Z"
+      },
+      "hash": "b43da92555d10533",
+      "_skipAutoTag": true,
+      "skipAutoTag": true,
+      "stats": {
+       "uses": 0,
+       "lastUsedAt": null,
+       "contexts": []
+      },
+      "abstraction": {
+       "score": 0,
+       "uses": 0,
+       "contexts": 0,
+       "hasTests": false,
+       "richness": 0
+      }
+     }
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run chat_agent.do": [
+  {
+   "status": 200,
+   "data": {
+    "ok": false,
+    "error": "fetch failed",
+    "toolCalls": [],
+    "artifacts": [],
+    "turns": 1,
+    "provider": "concord_default",
+    "model": "a-model",
+    "reply": null
+   }
+  }
+ ]
+}

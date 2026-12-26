@@ -1,0 +1,772 @@
+{
+ "GET /api/lens/agriculture": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "artifacts": [],
+    "total": 0,
+    "domain": "agriculture",
+    "type": "Field",
+    "schema": {
+     "types": [
+      "Field",
+      "Crop",
+      "Animal",
+      "FarmEquipment",
+      "WaterSystem"
+     ],
+     "validStatuses": [
+      "planned",
+      "planted",
+      "growing",
+      "ready",
+      "harvested"
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "artifacts": [
+     {
+      "id": "lart_c00a47b0efa116b7299b",
+      "domain": "agriculture",
+      "type": "Field",
+      "ownerId": "recorder",
+      "title": "Sample",
+      "data": {
+       "name": "Sample",
+       "type": "Field",
+       "status": "planned",
+       "description": "Sample",
+       "notes": "Sample",
+       "acreage": 5,
+       "soilType": "Loam",
+       "location": "Sample",
+       "currentCrop": "Sample",
+       "phLevel": 5
+      },
+      "meta": {
+       "tags": [
+        "Field"
+       ],
+       "status": "planned",
+       "visibility": "private",
+       "scope": "local",
+       "consent": {
+        "publishToMarketplace": false,
+        "shareToFeed": false,
+        "allowCitations": false,
+        "allowAiTraining": false
+       },
+       "visibilitySetByOwner": false
+      },
+      "createdAt": "2026-12-26T04:21:57.106Z",
+      "updatedAt": "2026-12-26T04:21:57.106Z",
+      "version": 1,
+      "qualityScore": 0.1,
+      "_dtuIds": [
+       "dtu_e6317b285c90b48c8a2a"
+      ]
+     }
+    ],
+    "total": 1,
+    "domain": "agriculture",
+    "type": "Field",
+    "schema": {
+     "types": [
+      "Field",
+      "Crop",
+      "Animal",
+      "FarmEquipment",
+      "WaterSystem"
+     ],
+     "validStatuses": [
+      "planned",
+      "planted",
+      "growing",
+      "ready",
+      "harvested"
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "artifacts": [
+     {
+      "id": "lart_c00a47b0efa116b7299b",
+      "domain": "agriculture",
+      "type": "Field",
+      "ownerId": "recorder",
+      "title": "Sample",
+      "data": {
+       "name": "Sample",
+       "type": "Field",
+       "status": "planned",
+       "description": "Sample",
+       "notes": "Sample",
+       "acreage": 5,
+       "soilType": "Loam",
+       "location": "Sample",
+       "currentCrop": "Sample",
+       "phLevel": 5
+      },
+      "meta": {
+       "tags": [
+        "Field"
+       ],
+       "status": "planned",
+       "visibility": "private",
+       "scope": "local",
+       "consent": {
+        "publishToMarketplace": false,
+        "shareToFeed": false,
+        "allowCitations": false,
+        "allowAiTraining": false
+       },
+       "visibilitySetByOwner": false
+      },
+      "createdAt": "2026-12-26T04:21:57.106Z",
+      "updatedAt": "2026-12-26T04:21:57.162Z",
+      "version": 2,
+      "qualityScore": 0.1,
+      "_dtuIds": [
+       "dtu_e6317b285c90b48c8a2a",
+       "dtu_e1272fcfa27cfadd334d"
+      ]
+     }
+    ],
+    "total": 1,
+    "domain": "agriculture",
+    "type": "Field",
+    "schema": {
+     "types": [
+      "Field",
+      "Crop",
+      "Animal",
+      "FarmEquipment",
+      "WaterSystem"
+     ],
+     "validStatuses": [
+      "planned",
+      "planted",
+      "growing",
+      "ready",
+      "harvested"
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "artifacts": [
+     {
+      "id": "lart_c00a47b0efa116b7299b",
+      "domain": "agriculture",
+      "type": "Field",
+      "ownerId": "recorder",
+      "title": "Sample",
+      "data": {
+       "name": "Sample",
+       "type": "Field",
+       "status": "planned",
+       "description": "Sample",
+       "notes": "Sample",
+       "acreage": 5,
+       "soilType": "Loam",
+       "location": "Sample",
+       "currentCrop": "Sample",
+       "phLevel": 5
+      },
+      "meta": {
+       "tags": [
+        "Field"
+       ],
+       "status": "planned",
+       "visibility": "private",
+       "scope": "local",
+       "consent": {
+        "publishToMarketplace": false,
+        "shareToFeed": false,
+        "allowCitations": false,
+        "allowAiTraining": false
+       },
+       "visibilitySetByOwner": false
+      },
+      "createdAt": "2026-12-26T04:21:57.106Z",
+      "updatedAt": "2026-12-26T04:21:57.162Z",
+      "version": 2,
+      "qualityScore": 0.1,
+      "_dtuIds": [
+       "dtu_e6317b285c90b48c8a2a",
+       "dtu_e1272fcfa27cfadd334d",
+       "dtu_3ddd145e2013a3e1ee05"
+      ]
+     }
+    ],
+    "total": 1,
+    "domain": "agriculture",
+    "type": "Field",
+    "schema": {
+     "types": [
+      "Field",
+      "Crop",
+      "Animal",
+      "FarmEquipment",
+      "WaterSystem"
+     ],
+     "validStatuses": [
+      "planned",
+      "planted",
+      "growing",
+      "ready",
+      "harvested"
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "artifacts": [
+     {
+      "id": "lart_c00a47b0efa116b7299b",
+      "domain": "agriculture",
+      "type": "Field",
+      "ownerId": "recorder",
+      "title": "Sample",
+      "data": {
+       "name": "Sample",
+       "type": "Field",
+       "status": "planned",
+       "description": "Sample",
+       "notes": "Sample",
+       "acreage": 5,
+       "soilType": "Loam",
+       "location": "Sample",
+       "currentCrop": "Sample",
+       "phLevel": 5,
+       "lastCropPlan": {
+        "generatedAt": "2026-12-26T04:21:57.200Z",
+        "field": {
+         "name": "Sample",
+         "acreage": 5,
+         "soilType": "loam",
+         "region": "midwest",
+         "ph": 5
+        },
+        "lastCrop": "(unknown)",
+        "candidates": [
+         {
+          "crop": "soybeans",
+          "soilFit": "poor",
+          "phFit": "poor",
+          "phRange": [
+           6,
+           7
+          ],
+          "historyAvoidance": "ok",
+          "score": 0
+         },
+         {
+          "crop": "corn",
+          "soilFit": "poor",
+          "phFit": "poor",
+          "phRange": [
+           5.8,
+           7
+          ],
+          "historyAvoidance": "ok",
+          "score": 0
+         },
+         {
+          "crop": "wheat",
+          "soilFit": "poor",
+          "phFit": "poor",
+          "phRange": [
+           6,
+           7
+          ],
+          "historyAvoidance": "ok",
+          "score": 0
+         }
+        ],
+        "recommended": "soybeans",
+        "plantingWindow": {
+         "start": "May-01",
+         "end": "Jun-15",
+         "days": 100
+        },
+        "expectedYield": {
+         "low": 45,
+         "high": 70,
+         "unit": "bu/ac"
+        },
+        "rationale": "soybeans ranked top: soil poor, rotation ok. Plant May-01–Jun-15, harvest in ~100 days. Expect 45–70 bu/ac. pH 5 is outside soybeans's 6–7: lime to raise it before planting, and expect less until it's corrected."
+       }
+      },
+      "meta": {
+       "tags": [
+        "Field"
+       ],
+       "status": "planned",
+       "visibility": "private",
+       "scope": "local",
+       "consent": {
+        "publishToMarketplace": false,
+        "shareToFeed": false,
+        "allowCitations": false,
+        "allowAiTraining": false
+       },
+       "visibilitySetByOwner": false
+      },
+      "createdAt": "2026-12-26T04:21:57.106Z",
+      "updatedAt": "2026-12-26T04:21:57.162Z",
+      "version": 2,
+      "qualityScore": 0.1,
+      "_dtuIds": [
+       "dtu_e6317b285c90b48c8a2a",
+       "dtu_e1272fcfa27cfadd334d",
+       "dtu_3ddd145e2013a3e1ee05",
+       "dtu_dd8ea94990ff7f883910"
+      ]
+     }
+    ],
+    "total": 1,
+    "domain": "agriculture",
+    "type": "Field",
+    "schema": {
+     "types": [
+      "Field",
+      "Crop",
+      "Animal",
+      "FarmEquipment",
+      "WaterSystem"
+     ],
+     "validStatuses": [
+      "planned",
+      "planted",
+      "growing",
+      "ready",
+      "harvested"
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "artifacts": [
+     {
+      "id": "lart_c00a47b0efa116b7299b",
+      "domain": "agriculture",
+      "type": "Field",
+      "ownerId": "recorder",
+      "title": "Sample",
+      "data": {
+       "name": "Sample",
+       "type": "Field",
+       "status": "planned",
+       "description": "Sample",
+       "notes": "Sample",
+       "acreage": 5,
+       "soilType": "Loam",
+       "location": "Sample",
+       "currentCrop": "Sample",
+       "phLevel": 5,
+       "lastCropPlan": {
+        "generatedAt": "2026-12-26T04:21:57.221Z",
+        "field": {
+         "name": "Sample",
+         "acreage": 5,
+         "soilType": "loam",
+         "region": "midwest",
+         "ph": 5
+        },
+        "lastCrop": "(unknown)",
+        "candidates": [
+         {
+          "crop": "soybeans",
+          "soilFit": "poor",
+          "phFit": "poor",
+          "phRange": [
+           6,
+           7
+          ],
+          "historyAvoidance": "ok",
+          "score": 0
+         },
+         {
+          "crop": "corn",
+          "soilFit": "poor",
+          "phFit": "poor",
+          "phRange": [
+           5.8,
+           7
+          ],
+          "historyAvoidance": "ok",
+          "score": 0
+         },
+         {
+          "crop": "wheat",
+          "soilFit": "poor",
+          "phFit": "poor",
+          "phRange": [
+           6,
+           7
+          ],
+          "historyAvoidance": "ok",
+          "score": 0
+         }
+        ],
+        "recommended": "soybeans",
+        "plantingWindow": {
+         "start": "May-01",
+         "end": "Jun-15",
+         "days": 100
+        },
+        "expectedYield": {
+         "low": 45,
+         "high": 70,
+         "unit": "bu/ac"
+        },
+        "rationale": "soybeans ranked top: soil poor, rotation ok. Plant May-01–Jun-15, harvest in ~100 days. Expect 45–70 bu/ac. pH 5 is outside soybeans's 6–7: lime to raise it before planting, and expect less until it's corrected."
+       }
+      },
+      "meta": {
+       "tags": [
+        "Field"
+       ],
+       "status": "planned",
+       "visibility": "private",
+       "scope": "local",
+       "consent": {
+        "publishToMarketplace": false,
+        "shareToFeed": false,
+        "allowCitations": false,
+        "allowAiTraining": false
+       },
+       "visibilitySetByOwner": false
+      },
+      "createdAt": "2026-12-26T04:21:57.106Z",
+      "updatedAt": "2026-12-26T04:21:57.162Z",
+      "version": 2,
+      "qualityScore": 0.1,
+      "_dtuIds": [
+       "dtu_e6317b285c90b48c8a2a",
+       "dtu_e1272fcfa27cfadd334d",
+       "dtu_3ddd145e2013a3e1ee05",
+       "dtu_dd8ea94990ff7f883910",
+       "dtu_c6a4dccbc75af5fd3371"
+      ]
+     }
+    ],
+    "total": 1,
+    "domain": "agriculture",
+    "type": "Field",
+    "schema": {
+     "types": [
+      "Field",
+      "Crop",
+      "Animal",
+      "FarmEquipment",
+      "WaterSystem"
+     ],
+     "validStatuses": [
+      "planned",
+      "planted",
+      "growing",
+      "ready",
+      "harvested"
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "artifacts": [],
+    "total": 0,
+    "domain": "agriculture",
+    "type": "Field",
+    "schema": {
+     "types": [
+      "Field",
+      "Crop",
+      "Animal",
+      "FarmEquipment",
+      "WaterSystem"
+     ],
+     "validStatuses": [
+      "planned",
+      "planted",
+      "growing",
+      "ready",
+      "harvested"
+     ]
+    }
+   }
+  }
+ ],
+ "POST /api/lens/agriculture": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "artifact": {
+     "id": "lart_c00a47b0efa116b7299b",
+     "domain": "agriculture",
+     "type": "Field",
+     "ownerId": "recorder",
+     "title": "Sample",
+     "data": {
+      "name": "Sample",
+      "type": "Field",
+      "status": "planned",
+      "description": "Sample",
+      "notes": "Sample",
+      "acreage": 5,
+      "soilType": "Loam",
+      "location": "Sample",
+      "currentCrop": "Sample",
+      "phLevel": 5
+     },
+     "meta": {
+      "tags": [
+       "Field"
+      ],
+      "status": "planned",
+      "visibility": "private",
+      "scope": "local",
+      "consent": {
+       "publishToMarketplace": false,
+       "shareToFeed": false,
+       "allowCitations": false,
+       "allowAiTraining": false
+      },
+      "visibilitySetByOwner": false
+     },
+     "createdAt": "2026-12-26T04:21:57.106Z",
+     "updatedAt": "2026-12-26T04:21:57.106Z",
+     "version": 1,
+     "qualityScore": 0.1,
+     "_dtuIds": [
+      "dtu_e6317b285c90b48c8a2a"
+     ]
+    }
+   }
+  }
+ ],
+ "PUT /api/lens/agriculture/lart_c00a47b0efa116b7299b": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "artifact": {
+     "id": "lart_c00a47b0efa116b7299b",
+     "domain": "agriculture",
+     "type": "Field",
+     "ownerId": "recorder",
+     "title": "Sample",
+     "data": {
+      "name": "Sample",
+      "type": "Field",
+      "status": "planned",
+      "description": "Sample",
+      "notes": "Sample",
+      "acreage": 5,
+      "soilType": "Loam",
+      "location": "Sample",
+      "currentCrop": "Sample",
+      "phLevel": 5
+     },
+     "meta": {
+      "tags": [
+       "Field"
+      ],
+      "status": "planned",
+      "visibility": "private",
+      "scope": "local",
+      "consent": {
+       "publishToMarketplace": false,
+       "shareToFeed": false,
+       "allowCitations": false,
+       "allowAiTraining": false
+      },
+      "visibilitySetByOwner": false
+     },
+     "createdAt": "2026-12-26T04:21:57.106Z",
+     "updatedAt": "2026-12-26T04:21:57.162Z",
+     "version": 2,
+     "qualityScore": 0.1,
+     "_dtuIds": [
+      "dtu_e6317b285c90b48c8a2a",
+      "dtu_e1272fcfa27cfadd334d"
+     ]
+    }
+   }
+  }
+ ],
+ "POST /api/lens/agriculture/lart_c00a47b0efa116b7299b/run": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "dispatched": "plan-crop",
+     "note": "Use the plan-crop action for full output.",
+     "field": "Sample"
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "generatedAt": "2026-12-26T04:21:57.200Z",
+     "field": {
+      "name": "Sample",
+      "acreage": 5,
+      "soilType": "loam",
+      "region": "midwest",
+      "ph": 5
+     },
+     "lastCrop": "(unknown)",
+     "candidates": [
+      {
+       "crop": "soybeans",
+       "soilFit": "poor",
+       "phFit": "poor",
+       "phRange": [
+        6,
+        7
+       ],
+       "historyAvoidance": "ok",
+       "score": 0
+      },
+      {
+       "crop": "corn",
+       "soilFit": "poor",
+       "phFit": "poor",
+       "phRange": [
+        5.8,
+        7
+       ],
+       "historyAvoidance": "ok",
+       "score": 0
+      },
+      {
+       "crop": "wheat",
+       "soilFit": "poor",
+       "phFit": "poor",
+       "phRange": [
+        6,
+        7
+       ],
+       "historyAvoidance": "ok",
+       "score": 0
+      }
+     ],
+     "recommended": "soybeans",
+     "plantingWindow": {
+      "start": "May-01",
+      "end": "Jun-15",
+      "days": 100
+     },
+     "expectedYield": {
+      "low": 45,
+      "high": 70,
+      "unit": "bu/ac"
+     },
+     "rationale": "soybeans ranked top: soil poor, rotation ok. Plant May-01–Jun-15, harvest in ~100 days. Expect 45–70 bu/ac. pH 5 is outside soybeans's 6–7: lime to raise it before planting, and expect less until it's corrected."
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "generatedAt": "2026-12-26T04:21:57.221Z",
+     "field": {
+      "name": "Sample",
+      "acreage": 5,
+      "soilType": "loam",
+      "region": "midwest",
+      "ph": 5
+     },
+     "lastCrop": "(unknown)",
+     "candidates": [
+      {
+       "crop": "soybeans",
+       "soilFit": "poor",
+       "phFit": "poor",
+       "phRange": [
+        6,
+        7
+       ],
+       "historyAvoidance": "ok",
+       "score": 0
+      },
+      {
+       "crop": "corn",
+       "soilFit": "poor",
+       "phFit": "poor",
+       "phRange": [
+        5.8,
+        7
+       ],
+       "historyAvoidance": "ok",
+       "score": 0
+      },
+      {
+       "crop": "wheat",
+       "soilFit": "poor",
+       "phFit": "poor",
+       "phRange": [
+        6,
+        7
+       ],
+       "historyAvoidance": "ok",
+       "score": 0
+      }
+     ],
+     "recommended": "soybeans",
+     "plantingWindow": {
+      "start": "May-01",
+      "end": "Jun-15",
+      "days": 100
+     },
+     "expectedYield": {
+      "low": 45,
+      "high": 70,
+      "unit": "bu/ac"
+     },
+     "rationale": "soybeans ranked top: soil poor, rotation ok. Plant May-01–Jun-15, harvest in ~100 days. Expect 45–70 bu/ac. pH 5 is outside soybeans's 6–7: lime to raise it before planting, and expect less until it's corrected."
+    }
+   }
+  }
+ ],
+ "DELETE /api/lens/agriculture/lart_c00a47b0efa116b7299b": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "deleted": "lart_c00a47b0efa116b7299b",
+    "sweptExhausts": 6
+   }
+  }
+ ]
+}

@@ -28,7 +28,7 @@ export function TournamentCreatePanel({
   actionError?: string | null;
 }) {
   const [title, setTitle] = useState('Untitled Tournament');
-  const [game, setGame] = useState('Concord PvP');
+  const [game, setGame] = useState('');
   const [format, setFormat] = useState<TFormat>('single_elimination');
   const [maxEntrants, setMaxEntrants] = useState(8);
   const [prizePoolCc, setPrizePoolCc] = useState(0);
@@ -50,8 +50,14 @@ export function TournamentCreatePanel({
       setFormError('Max entrants must be a whole number between 2 and 128.');
       return;
     }
-    setFormError(null);
     const split = payoutSplit.split(',').map((x) => Number(x.trim())).filter((n) => Number.isFinite(n) && n >= 0);
+    // The split is percentages of the pool; "70, 50" promised 120%.
+    const splitTotal = split.reduce((a, n) => a + n, 0);
+    if (split.length && Math.abs(splitTotal - 100) >= 0.01) {
+      setFormError(`The payout split must add up to 100% (it adds up to ${Math.round(splitTotal * 100) / 100}%).`);
+      return;
+    }
+    setFormError(null);
     const t = await run('create', {
       title,
       game,
@@ -74,7 +80,7 @@ export function TournamentCreatePanel({
         </Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Game / discipline">
-            <input value={game} onChange={(e) => setGame(e.target.value)} className="w-full rounded bg-slate-800 px-2 py-1 text-sm" />
+            <input value={game} onChange={(e) => setGame(e.target.value)} placeholder="Chess, Smash Bros., five-a-side" className="w-full rounded bg-slate-800 px-2 py-1 text-sm" />
           </Field>
           <Field label="Bracket format">
             <select

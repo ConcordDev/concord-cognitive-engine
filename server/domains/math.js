@@ -633,6 +633,59 @@ function casLinearCoeffs(node, x) {
 }
 
 // Simpson's rule numeric integration as a fallback.
+/**
+ * Find a point in [lo, hi] where the integrand blows up too fast to
+ * integrate (|f| ~ 1/|x−p|^a with a ≥ 1), e.g. 1/x on [−1, 1]. Evaluating
+ * the antiderivative at the bounds there gives a number (ln|x| → 0) for an
+ * integral that does not converge. Returns null when none is found.
+ *   { at, principalValue: boolean } — principalValue when the two sides
+ *   cancel (odd pole), so the Cauchy principal value exists.
+ */
+function casFindDivergence(tree, variable, lo, hi) {
+  if (!(Number.isFinite(lo) && Number.isFinite(hi)) || lo === hi) return null;
+  const a = Math.min(lo, hi), b = Math.max(lo, hi);
+  const f = (x) => { try { return casEval(tree, { [variable]: x }); } catch { return NaN; } };
+  const mag = (x) => { const v = f(x); return Number.isFinite(v) ? Math.abs(v) : Infinity; };
+  const N = 2000;
+  let best = a, bestMag = -1;
+  for (let i = 0; i <= N; i++) {
+    const x = a + (b - a) * i / N;
+    const m = mag(x);
+    if (m > bestMag) { bestMag = m; best = x; }
+    if (m === Infinity) break;
+  }
+  // Narrow in on the largest |f| near the best grid point.
+  let L = Math.max(a, best - (b - a) / N), R = Math.min(b, best + (b - a) / N);
+  for (let k = 0; k < 80 && bestMag !== Infinity; k++) {
+    const m1 = L + (R - L) / 3, m2 = R - (R - L) / 3;
+    if (mag(m1) > mag(m2)) R = m2; else L = m1;
+    best = (L + R) / 2;
+  }
+  // Snap to a whole number when it is that close (the usual case: x = 0).
+  if (Math.abs(best - Math.round(best)) < 1e-6 && Math.round(best) >= a && Math.round(best) <= b) best = Math.round(best);
+  // Growth order from two distances on each side that lies inside [a, b].
+  const order = (dir) => {
+    const h1 = 1e-4 * (b - a), h2 = 1e-7 * (b - a);
+    const x1 = best + dir * h1, x2 = best + dir * h2;
+    if (x1 < a || x1 > b || x2 < a || x2 > b) return null;
+    const m1 = mag(x1), m2 = mag(x2);
+    if (!Number.isFinite(m1) || !Number.isFinite(m2) || m1 === 0) return null;
+    return Math.log10(m2 / m1) / Math.log10(h1 / h2);
+  };
+  const right = order(1), left = order(-1);
+  const blowsUp = (o) => o != null && o >= 0.99;
+  if (!blowsUp(right) && !blowsUp(left)) return null;
+  // A real pole keeps growing right up to it. A narrow but finite peak
+  // (1/(x²+1e-12)) levels off, and its integral has a value.
+  const near = Math.max(...[1, -1].map((d) => best + d * 1e-7 * (b - a)).filter((x) => x >= a && x <= b).map(mag));
+  if (mag(best) < 100 * near) return null;
+  const h = 1e-6 * (b - a);
+  const interior = best - h >= a && best + h <= b;
+  const principalValue = interior && blowsUp(right) && blowsUp(left)
+    && Math.abs(f(best + h) + f(best - h)) < 1e-6 * Math.abs(f(best + h));
+  return { at: casRound(best), principalValue };
+}
+
 function casNumericIntegrate(node, x, lo, hi, n = 1000) {
   const steps = n % 2 === 0 ? n : n + 1;
   const h = (hi - lo) / steps;
@@ -1527,15 +1580,32 @@ export default function registerMathActions(registerLensAction) {
           const out = { operation: "integral", input: exprStr, variable, closedForm: true, antiderivative: `${casToString(simplified)} + C` };
           if (p.lower !== undefined && p.upper !== undefined) {
             const lo = Number(p.lower), hi = Number(p.upper);
+            out.bounds = { lower: lo, upper: hi };
+            const div = casFindDivergence(tree, variable, lo, hi);
+            if (div) {
+              out.definite = null;
+              out.diverges = true;
+              out.singularityAt = div.at;
+              if (div.principalValue) out.principalValue = casRound(casEval(simplified, { [variable]: hi }) - casEval(simplified, { [variable]: lo }));
+              out.note = `Diverges: the integrand blows up at ${variable} = ${div.at}, so this integral has no value.` + (div.principalValue ? ` Its Cauchy principal value is ${out.principalValue}.` : "");
+              return { ok: true, result: out };
+            }
             const definite = casEval(simplified, { [variable]: hi }) - casEval(simplified, { [variable]: lo });
             out.definite = casRound(definite);
-            out.bounds = { lower: lo, upper: hi };
           }
           return { ok: true, result: out };
         }
         // numeric fallback for definite integrals
         if (p.lower !== undefined && p.upper !== undefined) {
           const lo = Number(p.lower), hi = Number(p.upper);
+          const div = casFindDivergence(tree, variable, lo, hi);
+          if (div) {
+            return { ok: true, result: {
+              operation: "integral", input: exprStr, variable, closedForm: false, definite: null,
+              diverges: true, singularityAt: div.at, bounds: { lower: lo, upper: hi },
+              note: `Diverges: the integrand blows up at ${variable} = ${div.at}, so this integral has no value.`,
+            } };
+          }
           const numeric = casNumericIntegrate(tree, variable, lo, hi);
           return {
             ok: true, result: {
@@ -1686,7 +1756,8 @@ export default function registerMathActions(registerLensAction) {
     if (!q.includes("drain") || !q.includes("slope")) return null;
     const size = Number((q.match(/(\d+(?:\.\d+)?)\s*(?:inch|in\b|")/) || [])[1]);
     if (!Number.isFinite(size) || size <= 0) return null;
-    const slopePerFoot = size <= 2 ? 0.25 : size <= 3 ? 0.1875 : 0.125;
+    // IPC Table 704.1: ≤2½" 1/4"/ft, 3"–6" 1/8"/ft, ≥8" 1/16"/ft.
+    const slopePerFoot = size <= 2.5 ? 0.25 : size <= 6 ? 0.125 : 0.0625;
     return {
       kind: "drain-slope",
       answer: `${slopePerFoot} inches per foot`,
@@ -1713,6 +1784,12 @@ export default function registerMathActions(registerLensAction) {
         catch (e) { return { ok: false, error: `Parse error: ${e.message}` }; }
         const anti = casIntegrate(tree, plan.variable);
         if (plan.lower !== undefined && plan.upper !== undefined) {
+          const div = casFindDivergence(tree, plan.variable, plan.lower, plan.upper);
+          if (div) {
+            let principalValue;
+            if (div.principalValue && anti) { const s = casSimplify(anti); principalValue = rnd(casEval(s, { [plan.variable]: plan.upper }) - casEval(s, { [plan.variable]: plan.lower })); }
+            return { ok: true, result: { interpreted: plan, kind: "definite-integral", answer: "diverges", diverges: true, singularityAt: div.at, ...(principalValue !== undefined ? { principalValue } : {}), closedForm: !!anti, expression: plan.expression, bounds: [plan.lower, plan.upper] } };
+          }
           let value, closed;
           if (anti) { const s = casSimplify(anti); value = casEval(s, { [plan.variable]: plan.upper }) - casEval(s, { [plan.variable]: plan.lower }); closed = true; }
           else { value = casNumericIntegrate(tree, plan.variable, plan.lower, plan.upper); closed = false; }

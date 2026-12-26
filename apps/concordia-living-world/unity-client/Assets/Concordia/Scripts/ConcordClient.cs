@@ -62,6 +62,15 @@ namespace Concordia
         public static ConcordClient Live { get; private set; }
         public string DungeonInstanceId { get; private set; } = "";
         string _userId = "";
+        // MU-06: resume token from the last hello (cf.mmo.resume). Kept
+        // across MarkDisconnected so a reconnect can reattach the same
+        // session; only sent while the flag is on.
+        string _resumeToken = "";
+        public bool LastHelloResumed { get; private set; }
+        // MU-04: set when the server refuses our position stream as
+        // superseded (a newer connection owns it); SendMove then stops
+        // sending instead of fighting the newer stream. Cleared on hello.
+        bool _streamSuperseded;
         float _retryAt;
         readonly System.Collections.Concurrent.ConcurrentQueue<System.Action> _main =
             new System.Collections.Concurrent.ConcurrentQueue<System.Action>();
@@ -300,7 +309,11 @@ namespace Concordia
             {
                 StampPresenterWorld();
                 var token = string.IsNullOrEmpty(bearerToken) ? "unity-local-guest" : bearerToken;
-                await SendEvt("auth", "{\"token\":\"" + Escape(token) + "\"}");
+                // MU-06: present the resume token only behind cf.mmo.resume
+                // (server-advertised last session; default off = legacy auth).
+                var resume = ConcordiaFlags.On(ConcordiaFlags.MmoResume) && !string.IsNullOrEmpty(_resumeToken)
+                    ? ",\"resumeToken\":\"" + Escape(_resumeToken) + "\"" : "";
+                await SendEvt("auth", "{\"token\":\"" + Escape(token) + "\"" + resume + "}");
                 if (ConcordiaHost.LeanPlay)
                 {
                     await SendEvt("scene:request", "{\"worldId\":\"" + Escape(worldId) + "\"}");
@@ -308,6 +321,7 @@ namespace Concordia
                     await SendEvt("room:join", "{\"room\":\"world:" + Escape(worldId) + "\"}");
                     await SendEvt("party:request", "{\"worldId\":\"" + Escape(worldId) + "\"}");
                     await SendEvt("world:snapshot", "{\"worldId\":\"" + Escape(worldId) + "\"}");
+                    await RequestLivingHub();
                     LastReason = "lean_connected";
                     StatusJson = "{\"ok\":true,\"reason\":\"lean_connected\"}";
                     Debug.Log("[Concordia] LeanPlay: WS full handshake (ApplyScene staged; AgentBody later)");
@@ -321,6 +335,7 @@ namespace Concordia
                 await SendEvt("room:join", "{\"room\":\"world:" + Escape(worldId) + "\"}");
                 await SendEvt("party:request", "{\"worldId\":\"" + Escape(worldId) + "\"}");
                 await SendEvt("world:snapshot", "{\"worldId\":\"" + Escape(worldId) + "\"}");
+                await RequestLivingHub();
                 await LensRun("skills", "mastery");
                 LastReason = "awaiting_kingdom";
                 StatusJson = "{\"ok\":false,\"reason\":\"awaiting_kingdom\"}";
@@ -371,7 +386,22 @@ namespace Concordia
                 // ConcordiaFlags registry. Absent flags: nothing changes.
                 var flagsJson = JsonObjectSpan(text, "flags");
                 if (!string.IsNullOrEmpty(flagsJson)) ConcordiaFlags.ApplyServerFlagsJson(flagsJson);
+                // MU-06: remember the session token + whether this hello
+                // resumed. State re-fetch rides the P0-22/23 calls below.
+                var sessionToken = JsonString(text, "sessionToken");
+                if (!string.IsNullOrEmpty(sessionToken)) _resumeToken = sessionToken;
+                LastHelloResumed = text.Contains("\"resumed\":true");
+                _streamSuperseded = false; // MU-04: fresh hello, fresh stream claim
                 if (!_authed) { _authed = true; _ = FlushPreAuth(); }
+                ServerFirstRestore.MaybeRunOnHello(); // P0-22, flag-gated no-op otherwise
+                _ = SendPlayerStateLoad(); // P0-23, flag-gated no-op otherwise
+                return;
+            }
+            if (evt == "player:move:refused")
+            {
+                // MU-04: newer connection owns the position stream.
+                _streamSuperseded = true;
+                LastReason = "superseded_stream";
                 return;
             }
             if (evt == "auth:error")
@@ -382,6 +412,36 @@ namespace Concordia
             if (evt == "kingdom:data")
             {
                 ApplyKingdom(text);
+                return;
+            }
+            if (evt == "npc:residents")
+            {
+                RunMain(() => HubResidents.Apply(text));
+                return;
+            }
+            if (evt == "npc:conversation-bid")
+            {
+                RunMain(() => HubResidents.PlayConversation(text));
+                return;
+            }
+            if (evt == "world:aerial-traffic")
+            {
+                RunMain(() => AerialTraffic.Apply(text));
+                return;
+            }
+            if (evt == "npc:attack:ack")
+            {
+                // P0-14: record the server's resolution verbatim.
+                // Applying it to the player is the named remainder
+                // (ConcordiaPlayer divergence); nothing mutates here.
+                ServerStrikeAck.Apply(text);
+                return;
+            }
+            if (evt == "player:state:ack")
+            {
+                // P0-23: stand at the saved anchor, or Canon.Spawn on
+                // the server-named fallback. Flag-gated at send time.
+                RunMain(() => PlayerStateSync.ApplyAck(text));
                 return;
             }
             if (evt == "combat:attack:ack")
@@ -615,11 +675,6 @@ namespace Concordia
                     ConcordiaHUD.Announce("Scheme", line);
                     AdaptiveScore.Apply("npc:scheme-resolved", outcome);
                 });
-                return;
-            }
-            if (evt == "npc:conversation-bid")
-            {
-                RunMain(() => WorldClock.NoteAct("voices nearby"));
                 return;
             }
             if (evt == "gift:result")
@@ -1008,6 +1063,76 @@ namespace Concordia
         /// gateway echoes). Returns the raw result JSON, or "" on timeout /
         /// disconnect — callers treat "" as "unknown", never as a success.
         /// </summary>
+        /// <summary>
+        /// P0-15: ask for the world's living residents so HubResidents
+        /// can bind the crowd to the server's people. Kill-switch
+        /// cf.net.livingHub (default on, landed live); off = no request,
+        /// crowd keeps unlabeled names, nothing invented.
+        /// </summary>
+        async Task RequestLivingHub()
+        {
+            if (!ConcordiaFlags.Get(ConcordiaFlags.NetLivingHub, true)) return;
+            await SendEvt("npc:residents", "{\"worldId\":\"" + Escape(worldId) + "\"}");
+        }
+
+        /// <summary>
+        /// P0-14: ask the server to resolve one NPC strike on this
+        /// player (`npc:attack`, server/lib/npc-attack.js). Fire and
+        /// record: the `npc:attack:ack` frame lands in ServerStrikeAck.
+        /// Only called behind cf.combat.serverAuthority (Hostile.cs);
+        /// flag off, local resolution remains the behaviour. Returns
+        /// false when not connected or no npc id — never fabricates
+        /// a resolution locally.
+        /// </summary>
+        public async Task<bool> SendNpcAttack(string npcId)
+        {
+            if (!Connected || string.IsNullOrEmpty(npcId)) return false;
+            try
+            {
+                await SendEvt("npc:attack",
+                    "{\"npcId\":\"" + Escape(npcId)
+                    + "\",\"worldId\":\"" + Escape(worldId) + "\"}");
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        /// <summary>P0-23: ask the server for the last safe anchor.
+        /// Flag off / not connected sends nothing, returns false.</summary>
+        public async Task<bool> SendPlayerStateLoad()
+        {
+            if (!Connected || !PlayerStateSync.Enabled) return false;
+            try
+            {
+                await SendEvt("player:state", "{\"action\":\"load\"}");
+                return true;
+            }
+            catch { return false; }
+        }
+
+        /// <summary>P0-23: persist the player's current position as the
+        /// last safe anchor. Flag off / no player sends nothing.</summary>
+        public async Task<bool> SendPlayerStateSave()
+        {
+            var player = ConcordiaPlayer.Live;
+            if (!Connected || !PlayerStateSync.Enabled || !player) return false;
+            var p = player.transform.position;
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            string F(float v) => v.ToString("R", inv);
+            try
+            {
+                await SendEvt("player:state",
+                    "{\"action\":\"save\",\"worldId\":\"" + Escape(worldId)
+                    + "\",\"position\":{\"x\":" + F(p.x) + ",\"y\":" + F(p.y)
+                    + ",\"z\":" + F(p.z) + "},\"yaw\":" + F(player.transform.eulerAngles.y) + "}");
+                return true;
+            }
+            catch { return false; }
+        }
+
         public async Task<string> LensRunAwait(string domain, string name, string inputJson = "{}", int timeoutMs = 8000)
         {
             if (!Connected) return "";
@@ -1780,6 +1905,7 @@ if (JsonFlagFalse(json, "ok"))
             await SendEvt("room:join", "{\"room\":\"world:" + Escape(worldId) + "\"}");
             await SendEvt("party:request", "{\"worldId\":\"" + Escape(worldId) + "\"}");
             await SendEvt("world:snapshot", "{\"worldId\":\"" + Escape(worldId) + "\"}");
+            await RequestLivingHub();
             await LensRun("skills", "mastery");
         }
 
@@ -1866,8 +1992,13 @@ if (JsonFlagFalse(json, "ok"))
             av.Motor.ApplyIntent(goal, null, engage, JsonString(text, "stance"));
         }
 
-        public Task SendMove(float x, float y, float z, string cityId) =>
-            SendEvt("player:move", "{\"cityId\":\"" + Escape(cityId) + "\",\"x\":" + x + ",\"y\":" + y + ",\"z\":" + z + ",\"direction\":0}");
+        public Task SendMove(float x, float y, float z, string cityId)
+        {
+            // MU-04 client guard (flag-gated): a superseded stream stops.
+            if (_streamSuperseded && ConcordiaFlags.On(ConcordiaFlags.MmoSingleStream))
+                return Task.CompletedTask;
+            return SendEvt("player:move", "{\"cityId\":\"" + Escape(cityId) + "\",\"x\":" + x + ",\"y\":" + y + ",\"z\":" + z + ",\"direction\":0}");
+        }
 
         public Task CreateAgentCharacter(string assistantId, string charter = null)
         {

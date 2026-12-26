@@ -3,16 +3,16 @@
 /**
  * MarketingActionPanel — growth marketer bench.
  * campaignROI / abTestAnalysis / funnelOptimize / audienceSegment +
- * mint/DM/publish/agent.
+ * mint/agent.
  */
 
 import { readAgentReply } from '@/lib/agent-reply';
 import { useEffect, useState } from 'react';
-import { Megaphone, FlaskConical, Filter, Users, Sparkles, Send, Globe, Wand2, Loader2, Check, AlertTriangle, X } from 'lucide-react';
+import { Megaphone, FlaskConical, Filter, Users, Sparkles, Wand2, Loader2, Check, AlertTriangle, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { api, apiHelpers, lensRun } from '@/lib/api/client';
+import { apiHelpers, lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
-import { usePipe, useRecallableAction, RecallSlot } from '@/components/panel-polish';
+import { usePipe } from '@/components/panel-polish';
 import { withContentLicense } from '@/components/dtu/ContentClassLicenseFields';
 
 interface MacroEnvelope<T> { ok: boolean; result?: T; error?: string }
@@ -25,7 +25,7 @@ async function callMacro<T>(action: string, input: Record<string, unknown>): Pro
 }
 
 type Feedback = { kind: 'ok' | 'err'; text: string } | null;
-type ActionId = 'roi' | 'ab' | 'funnel' | 'seg' | 'mint' | 'dm' | 'publish' | 'agent';
+type ActionId = 'roi' | 'ab' | 'funnel' | 'seg' | 'mint' | 'agent';
 function pickMessage(e: unknown): string { const ax = e as { response?: { data?: { error?: string } }; message?: string }; return ax?.response?.data?.error ?? ax?.message ?? 'request failed'; }
 
 interface RoiResult { campaign?: string; spend: number; revenue: number; roi: number; leads: number; conversions: number; costPerLead: number; costPerAcquisition: number; conversionRate: number; profitable: boolean; grade: string }
@@ -50,7 +50,6 @@ export function MarketingActionPanel() {
   const [abText, setAbText] = useState('');
   const [funnelText, setFunnelText] = useState('');
   const [usersText, setUsersText] = useState('');
-  const [recipient, setRecipient] = useState('');
 
   const [busy, setBusy] = useState<ActionId | null>(null);
   const [feedback, setFeedback] = useState<Feedback>(null);
@@ -59,7 +58,6 @@ export function MarketingActionPanel() {
   const [funnelResult, setFunnelResult] = useState<FunnelResult | null>(null);
   const [segResult, setSegResult] = useState<SegmentResult | null>(null);
   const [mintedDtuId, setMintedDtuId] = useState<string | null>(null);
-  const [publishedDtuId, setPublishedDtuId] = useState<string | null>(null);
   const [agentReply, setAgentReply] = useState<string | null>(null);
 
   const ok = (m: string) => setFeedback({ kind: 'ok', text: m });
@@ -117,8 +115,6 @@ export function MarketingActionPanel() {
   const loadUsersExample = () => { setUsersText(EXAMPLE_USERS); ok('Example loaded — edit it freely, then run Segment.'); };
 
   const pipe = usePipe();
-  const dmRecall = useRecallableAction({ label: 'DM', windowMs: 60_000, onUndo: async (id) => { await api.delete(`/api/social/dm/${encodeURIComponent(id)}`); } });
-  const publishRecall = useRecallableAction({ label: 'publish', windowMs: 30_000, onUndo: async (id) => { await api.delete(`/api/dtus/${encodeURIComponent(id)}/publish`); setPublishedDtuId(null); } });
 
   async function actRoi() {
     if (!campaignName.trim() || !spend || !revenue) { err('Campaign name + spend + revenue required.'); return; }
@@ -159,40 +155,6 @@ export function MarketingActionPanel() {
       if (id) { setMintedDtuId(id); pipe.publish('marketing.mintedDtuId', id, { label: `Report DTU ${id}` }); ok(`Report DTU ${id}`); } else err('No DTU id.');
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
-  async function actDm() {
-    if (!recipient.trim()) { err('Recipient required.'); return; }
-    setBusy('dm'); setFeedback(null);
-    const body = [`📣 Marketing report`, '',
-      roiResult ? `${roiResult.campaign}: ROI ${roiResult.roi}% (${roiResult.grade}) · CPL $${roiResult.costPerLead} · CPA $${roiResult.costPerAcquisition}` : '',
-      abResult ? `A/B winner: ${abResult.winner} (+${abResult.lift}%${abResult.statisticallySignificant ? ' · significant' : ' · not significant'})` : '',
-      funnelResult ? `Funnel: ${funnelResult.overallConversion}% top-to-bottom · biggest leak: ${funnelResult.biggestLeakage} (${funnelResult.leakageRate}%)` : '',
-      segResult ? `Segments: ${segResult.segments.length} · highest LTV: ${segResult.highValue} (${segResult.pareto})` : '',
-      mintedDtuId ? `\n[DTU ${mintedDtuId}]` : '',
-    ].filter(Boolean).join('\n');
-    try {
-      const messageId = await dmRecall.run(async () => {
-        const r = await api.post('/api/social/dm', { toUserId: recipient.trim(), content: body });
-        if (r.data?.ok === false) throw new Error(r.data?.error ?? 'send failed');
-        return r.data?.message?.id as string;
-      });
-      if (messageId) { ok('Sent. 60s to recall.'); setRecipient(''); }
-    } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
-  }
-  async function actPublish() {
-    if (!abResult && !funnelResult) { err('Run A/B or funnel first.'); return; }
-    setBusy('publish'); setFeedback(null);
-    try {
-      const id = await publishRecall.run(async () => {
-        const r = await lensRun({ domain: 'dtu', name: 'create', input: withContentLicense({ title: `Marketing playbook`, tags: ['marketing', 'playbook', 'public'], source: 'marketing:playbook:publish', meta: { visibility: 'public', consent: { allowCitations: true }, anon: true, ab: abResult, funnel: funnelResult } }, 'knowledge', ['private', 'public_view', 'social_post']) });
-        const newId = r.data?.result?.dtu?.id ?? r.data?.result?.id;
-        if (!newId) throw new Error('No DTU id.');
-        const pub = await api.post(`/api/dtus/${encodeURIComponent(newId)}/publish`);
-        if (pub.data?.ok === false) throw new Error(pub.data?.error ?? 'publish failed');
-        return newId as string;
-      });
-      if (id) { setPublishedDtuId(id); pipe.publish('marketing.publishedDtuId', id, { label: `Public playbook ${id}` }); ok(`Published ${id} · 30s to recall.`); }
-    } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
-  }
   async function actAgent() {
     setBusy('agent'); setFeedback(null); setAgentReply(null);
     try {
@@ -209,8 +171,6 @@ export function MarketingActionPanel() {
     { id: 'funnel' as ActionId, label: 'Funnel', desc: 'funnelOptimize', icon: Filter, accent: '#3b82f6', handler: actFunnel },
     { id: 'seg' as ActionId, label: 'Segment', desc: 'audienceSegment', icon: Users, accent: '#22c55e', handler: actSeg },
     { id: 'mint' as ActionId, label: mintedDtuId ? 'Saved' : 'Mint', desc: mintedDtuId || 'Private report DTU', icon: Sparkles, accent: '#06b6d4', handler: actMint },
-    { id: 'dm' as ActionId, label: 'DM', desc: 'Send report', icon: Send, accent: '#f472b6', handler: actDm },
-    { id: 'publish' as ActionId, label: publishedDtuId ? 'Published' : 'Publish', desc: publishedDtuId || 'Anon playbook', icon: Globe, accent: '#15803d', handler: actPublish },
     { id: 'agent' as ActionId, label: 'Play', desc: 'Agent: top play', icon: Wand2, accent: '#eab308', handler: actAgent },
   ];
 
@@ -235,11 +195,6 @@ export function MarketingActionPanel() {
             <input type="text" value={conversions} onChange={(e) => setConversions(e.target.value)} className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-white font-mono" placeholder="Conversions" />
           </div>
           <button type="button" onClick={loadRoiExample} className="text-[10px] text-amber-400 hover:text-amber-300">Load example</button>
-          <input type="text" value={recipient} onChange={(e) => setRecipient(e.target.value)} className="w-full bg-zinc-900 border border-zinc-800 rounded px-3 py-1 text-[11px] text-white" placeholder="DM recipient" />
-          <div className="flex items-center gap-2 flex-wrap">
-            <RecallSlot ctl={dmRecall} />
-            <RecallSlot ctl={publishRecall} />
-          </div>
         </div>
         <div>
           <div className="flex items-center justify-between">

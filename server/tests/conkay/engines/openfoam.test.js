@@ -62,7 +62,7 @@ test("kernel: missing blockMesh is named, never fabricated around", () => {
     // the lane sources the OpenFOAM bashrc before running
     // this suite, so an ambient-PATH spawn would find the
     // tools and run the case instead of naming the absence.
-    env: { ...process.env, PATH: "/nonexistent-bin" },
+    env: { ...process.env, PATH: "/nonexistent-bin", CONKAY_OPENFOAM_BASHRC: "" },
     encoding: "utf8",
     timeout: 60_000,
   });

@@ -1,0 +1,126 @@
+{
+ "POST /api/lens/run geology.stratigraphicColumn": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "layers": [
+      {
+       "formation": "Sample",
+       "lithology": "sandstone",
+       "thickness": 10,
+       "depthTop": 0,
+       "depthBottom": 10,
+       "age": "Sample",
+       "fossils": [
+        "Sample"
+       ]
+      }
+     ],
+     "totalThickness": 10,
+     "layerCount": 1,
+     "oldestFormation": "Sample",
+     "youngestFormation": "Sample",
+     "fossiliferous": 1
+    }
+   }
+  }
+ ],
+ "POST /api/dtus": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "dtu": {
+     "id": "dtu_c427005ca3bbd6525364",
+     "title": "Stratigraphic column — 1 layers, 10m (Sample to Sample)",
+     "tags": [
+      "real-data",
+      "concord-geology-stratigraphy",
+      "geology",
+      "stratigraphy",
+      "column"
+     ],
+     "tier": "regular",
+     "lineage": [],
+     "source": "concord-geology-stratigraphy",
+     "meta": {
+      "apiProvider": "concord-geology-stratigraphy",
+      "fetchedAt": "2026-06-15T16:00:00.000Z",
+      "rawSnapshot": "{\"layers\":[{\"formation\":\"Sample\",\"lithology\":\"sandstone\",\"thickness\":10,\"depthTop\":0,\"depthBottom\":10,\"age\":\"Sample\",\"fossils\":[\"Sample\"]}],\"totalThickness\":10,\"layerCount\":1,\"oldestFormation\":\"Sample\",\"youngestFormation\":\"Sample\",\"fossiliferous\":1}",
+      "contentClass": "dataset",
+      "skipAutoTag": true
+     },
+     "origin": {
+      "kind": "native"
+     },
+     "ownerId": "recorder",
+     "visibility": "private",
+     "consent": {
+      "publishToMarketplace": false,
+      "shareToFeed": false,
+      "allowCitations": false,
+      "allowAiTraining": false
+     },
+     "federation_tier": "local",
+     "location_regional": null,
+     "location_national": null,
+     "creatorType": "user",
+     "core": {
+      "definitions": [],
+      "invariants": [],
+      "examples": [],
+      "claims": [],
+      "nextActions": []
+     },
+     "human": {
+      "summary": "Sample: sandstone, 10m (0-10m), age Sample, fossils: Sample",
+      "bullets": [],
+      "examples": []
+     },
+     "machine": {
+      "notes": "Sample: sandstone, 10m (0-10m), age Sample, fossils: Sample"
+     },
+     "cretiHuman": "# Stratigraphic column — 1 layers, 10m (Sample to Sample)\n\n## Summary\nSample: sandstone, 10m (0-10m), age Sample, fossils: Sample",
+     "scope": "local",
+     "createdAt": "2026-12-26T04:22:07.975Z",
+     "updatedAt": "2026-12-26T04:22:07.975Z",
+     "authority": {
+      "model": "council",
+      "score": 1,
+      "votes": {},
+      "contentClass": "dataset"
+     },
+     "domain": null,
+     "contentClass": "dataset",
+     "license": {
+      "scopes": [
+       "private"
+      ],
+      "holderScopes": {},
+      "listingScopes": [],
+      "version": 1,
+      "updatedAt": "2026-12-26T04:22:07.975Z"
+     },
+     "content": "Sample: sandstone, 10m (0-10m), age Sample, fossils: Sample",
+     "hash": "b12e133da275dc8f",
+     "_skipAutoTag": true,
+     "skipAutoTag": true,
+     "stats": {
+      "uses": 0,
+      "lastUsedAt": null,
+      "contexts": []
+     },
+     "abstraction": {
+      "score": 0,
+      "uses": 0,
+      "contexts": 0,
+      "hasTests": false,
+      "richness": 0
+     }
+    }
+   }
+  }
+ ]
+}

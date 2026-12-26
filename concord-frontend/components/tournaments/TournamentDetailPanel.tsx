@@ -32,7 +32,7 @@ export function TournamentDetailPanel({
           <div>
             <h2 className="text-xl font-semibold text-amber-100">{t.title}</h2>
             <p className="mt-1 text-xs text-slate-400">
-              {t.game} · {FORMAT_LABELS[t.format]} · {t.mode === 'team' ? `${t.teamSize}v${t.teamSize} teams` : 'solo'}
+              {[t.game, FORMAT_LABELS[t.format], t.mode === 'team' ? `${t.teamSize}v${t.teamSize} teams` : 'solo'].filter(Boolean).join(' · ')}
               {t.format === 'swiss' ? ` · ${t.swissRounds} rounds` : ''}
             </p>
           </div>

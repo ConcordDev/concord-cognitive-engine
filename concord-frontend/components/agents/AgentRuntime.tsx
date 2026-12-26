@@ -48,7 +48,7 @@ interface GraphEdge { from: string; to: string; label: string }
 interface OrchGraph { id: string; name: string; nodes: GraphNode[]; edges: GraphEdge[]; createdAt: string; updatedAt: string }
 interface Schedule {
   id: string; agentId: string; agentName: string; kind: string; spec: string;
-  goal: string; enabled: boolean; createdAt: string; lastFiredAt: string | null; fireCount: number;
+  goal: string; enabled: boolean; createdAt: string; lastFiredAt: string | null; fireCount: number; auto?: boolean;
 }
 interface ThreadMsg { id: string; role: string; text: string; ts: string }
 interface Thread { agentId: string; agentName: string; messages: ThreadMsg[]; createdAt: string | null }
@@ -339,7 +339,12 @@ function RunsPanel({ agents, onChange }: { agents: AgentLite[]; onChange: () => 
               {selectedRun.steps.map((st) => (
                 <div key={st.index} className="rounded border border-zinc-800 bg-zinc-900 p-2">
                   <div className="flex items-center justify-between text-[11px]">
-                    <span className="font-mono text-cyan-300">{st.index}. {st.tool}</span>
+                    <span className="font-mono text-cyan-300">
+                      {st.index}. {st.tool}
+                      {(st.output?.model || st.output?.brain) && (
+                        <span className="ml-1.5 text-zinc-400" data-testid="step-model">· {st.output?.model || `${st.output?.brain} brain`}</span>
+                      )}
+                    </span>
                     <span className="text-zinc-400">
                       <span className={STEP_TONE[st.status] || 'text-zinc-400'}>{st.status === 'not_connected' ? 'not connected' : st.status}</span>
                       {' · '}{st.latencyMs}ms · ~{st.tokens} tok
@@ -533,11 +538,25 @@ function OrchestrationPanel({ agents, onChange }: { agents: AgentLite[]; onChang
 }
 
 // ── Feature 4: scheduled / triggered runs ────────────────────────────────
+const MIN_INTERVAL_MS = 15 * 60_000;
+/** "90 minutes" / "2 hours" / "1.5 hours" for a stored interval in ms. */
+export function everyLabel(ms: number): string {
+  if (!Number.isFinite(ms) || ms <= 0) return 'unknown interval';
+  const mins = ms / 60_000;
+  if (mins < 60 || mins % 60 !== 0 && mins < 120) return `${Math.round(mins)} minute${Math.round(mins) === 1 ? '' : 's'}`;
+  const hours = Math.round((mins / 60) * 10) / 10;
+  return `${hours} hour${hours === 1 ? '' : 's'}`;
+}
+
 function SchedulesPanel({ agents, onChange }: { agents: AgentLite[]; onChange: () => void }) {
   const [schedules, setSchedules] = useState<Schedule[]>([]);
+  const [runner, setRunner] = useState<{ on: boolean; minIntervalMinutes: number; maxRunsPerDay: number } | null>(null);
   const [agentId, setAgentId] = useState(agents[0]?.id || '');
-  const [kind, setKind] = useState('interval');
+  // Only an interval can be saved for now: cron, webhook and event triggers
+  // have no listener on the server, so they aren't offered.
+  const kind = 'interval';
   const [spec, setSpec] = useState('');
+  const [unit, setUnit] = useState<'minutes' | 'hours'>('hours');
   const [goal, setGoal] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -546,38 +565,42 @@ function SchedulesPanel({ agents, onChange }: { agents: AgentLite[]; onChange: (
   useEffect(() => { if (!agentId && agents[0]) setAgentId(agents[0].id); }, [agents, agentId]);
 
   const load = useCallback(async () => {
-    const r = await lensRun<{ schedules: Schedule[] }>(DOMAIN, 'listSchedules', {});
-    if (r.data?.ok && r.data.result) setSchedules(r.data.result.schedules || []);
+    const r = await lensRun<{ schedules: Schedule[]; runner?: { on: boolean; minIntervalMinutes: number; maxRunsPerDay: number } }>(DOMAIN, 'listSchedules', {});
+    if (r.data?.ok && r.data.result) { setSchedules(r.data.result.schedules || []); setRunner(r.data.result.runner || null); }
   }, []);
   useEffect(() => { load(); }, [load]);
 
   const create = async () => {
     setErr(null);
     if (!agentId) { setErr('Select an agent'); return; }
-    if (!spec.trim()) { setErr('Trigger spec required'); return; }
+    const n = Number(spec);
+    if (!spec.trim() || !Number.isFinite(n) || n <= 0) { setErr('Enter how often, as a number.'); return; }
+    const ms = Math.round(n * (unit === 'hours' ? 3_600_000 : 60_000));
+    if (ms < MIN_INTERVAL_MS) { setErr('The shortest interval is 15 minutes.'); return; }
     setBusy(true);
     const a = agents.find((x) => x.id === agentId);
     const r = await lensRun(DOMAIN, 'createSchedule', {
-      agentId, agentName: a?.name, kind, spec: spec.trim(), goal: goal.trim() || undefined,
+      agentId, agentName: a?.name, kind, spec: String(ms), goal: goal.trim() || undefined,
     });
     setBusy(false);
     if (r.data?.ok) { setSpec(''); setGoal(''); await load(); onChange(); }
     else setErr(r.data?.error || 'Create failed');
   };
 
+  const setAuto = async (id: string, auto: boolean) => {
+    setErr(null);
+    const r = await lensRun(DOMAIN, 'setScheduleAuto', { id, auto });
+    if (!r.data?.ok) setErr(r.data?.error || 'Could not change it');
+    await load(); onChange();
+  };
   const toggle = async (id: string) => { await lensRun(DOMAIN, 'toggleSchedule', { id }); await load(); onChange(); };
   const remove = async (id: string) => { await lensRun(DOMAIN, 'deleteSchedule', { id }); await load(); onChange(); };
   const fire = async (id: string) => {
     setErr(null);
     const r = await lensRun<{ run: AgentRun }>(DOMAIN, 'fireSchedule', { id });
     if (r.data?.ok && r.data.result) { setFireResult(r.data.result.run); await load(); onChange(); }
-    else setErr(r.data?.error || 'Fire failed');
+    else setErr(r.data?.error || 'Run failed');
   };
-
-  const specHint = kind === 'interval' ? 'milliseconds (e.g. 900000)'
-    : kind === 'cron' ? 'cron expr (e.g. 0 */6 * * *)'
-      : kind === 'webhook' ? 'webhook path (e.g. /hook/research)'
-        : 'event name (e.g. dtu:published)';
 
   return (
     <div className="grid gap-4 md:grid-cols-2">
@@ -587,22 +610,22 @@ function SchedulesPanel({ agents, onChange }: { agents: AgentLite[]; onChange: (
           <option value="">Select agent…</option>
           {agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
         </select>
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-1">
-          {(['interval', 'cron', 'webhook', 'event'] as const).map((k) => (
-            <button
-              key={k} onClick={() => setKind(k)}
-              className={`rounded border px-2 py-1 text-[10px] capitalize ${
-                kind === k ? 'border-cyan-500/40 bg-cyan-500/10 text-cyan-300' : 'border-zinc-800 bg-zinc-900 text-zinc-400'
-              }`}
-            >
-              {k}
-            </button>
-          ))}
+        <div className="flex items-center gap-1.5">
+          <span className="text-[11px] text-zinc-400">Every</span>
+          <input
+            value={spec} onChange={(e) => setSpec(e.target.value)} inputMode="decimal" placeholder="2"
+            aria-label="How often" className="w-20 rounded border border-zinc-800 bg-zinc-900 px-2 py-1.5 text-xs text-white"
+          />
+          <select value={unit} onChange={(e) => setUnit(e.target.value as 'minutes' | 'hours')} aria-label="Unit" className="rounded border border-zinc-800 bg-zinc-900 px-2 py-1.5 text-xs text-white">
+            <option value="minutes">minutes</option>
+            <option value="hours">hours</option>
+          </select>
         </div>
-        <input
-          value={spec} onChange={(e) => setSpec(e.target.value)} placeholder={specHint}
-          className="w-full rounded border border-zinc-800 bg-zinc-900 px-2 py-1.5 text-xs text-white"
-        />
+        <p className={`text-[11px] leading-relaxed ${runner?.on ? 'text-zinc-400' : 'text-amber-300/90'}`} data-testid="agents-trigger-note">
+          {runner?.on
+            ? `Switch on "Run on its own" for a trigger and Concord runs it on that interval, even with this page closed: at most once every ${runner.minIntervalMinutes} minutes and ${runner.maxRunsPerDay} runs a day, and never past the agent's budget.`
+            : 'Concord isn\u2019t starting these runs on its own on this server yet. A trigger saves the agent, goal and interval; press Run now to start a run.'}
+        </p>
         <input
           value={goal} onChange={(e) => setGoal(e.target.value)} placeholder="Goal (optional)"
           className="w-full rounded border border-zinc-800 bg-zinc-900 px-2 py-1.5 text-xs text-white"
@@ -617,7 +640,7 @@ function SchedulesPanel({ agents, onChange }: { agents: AgentLite[]; onChange: (
       </div>
 
       <div className="space-y-2 rounded-lg border border-zinc-800 bg-zinc-950 p-3">
-        <h3 className="text-xs font-semibold text-white">Active triggers</h3>
+        <h3 className="text-xs font-semibold text-white">Saved triggers</h3>
         {schedules.length === 0 && <p className="text-[11px] text-zinc-400">No triggers configured.</p>}
         <div className="max-h-72 space-y-1 overflow-y-auto">
           {schedules.map((sc) => (
@@ -628,12 +651,19 @@ function SchedulesPanel({ agents, onChange }: { agents: AgentLite[]; onChange: (
                   {sc.kind}
                 </span>
               </div>
-              <p className="mt-0.5 font-mono text-[10px] text-zinc-400">{sc.spec} · fired {sc.fireCount}×</p>
+              <p className="mt-0.5 font-mono text-[10px] text-zinc-400">{sc.kind === 'interval' ? `every ${everyLabel(Number(sc.spec))}` : sc.spec} · run {sc.fireCount}×{sc.auto && runner?.on ? ' · runs on its own' : ''}</p>
               {sc.goal && <p className="mt-0.5 truncate text-[11px] text-zinc-300">Goal: {sc.goal}</p>}
               <div className="mt-1 flex gap-1">
                 <button onClick={() => fire(sc.id)} disabled={!sc.enabled} className="inline-flex items-center gap-1 rounded border border-cyan-500/30 bg-cyan-500/10 px-1.5 py-0.5 text-[10px] text-cyan-200 hover:bg-cyan-500/20 disabled:opacity-40">
-                  <Play className="h-3 w-3" /> fire
+                  <Play className="h-3 w-3" /> Run now
                 </button>
+                {runner?.on && sc.kind === 'interval' && (
+                  <label className="inline-flex items-center gap-1 rounded border border-zinc-700 px-1.5 py-0.5 text-[10px] text-zinc-300">
+                    <input type="checkbox" checked={!!sc.auto} disabled={!sc.enabled} onChange={(e) => { void setAuto(sc.id, e.target.checked); }}
+                      aria-label={`Run ${sc.agentName} on its own`} />
+                    Run on its own
+                  </label>
+                )}
                 <button onClick={() => toggle(sc.id)} className="inline-flex items-center gap-1 rounded border border-zinc-700 px-1.5 py-0.5 text-[10px] text-zinc-400 hover:text-white">
                   <Power className="h-3 w-3" /> {sc.enabled ? 'pause' : 'enable'}
                 </button>
@@ -650,7 +680,7 @@ function SchedulesPanel({ agents, onChange }: { agents: AgentLite[]; onChange: (
         </div>
         {fireResult && (
           <div className="rounded border border-cyan-500/30 bg-cyan-500/5 p-2">
-            <p className="text-[11px] text-cyan-200">Fired: {fireResult.stepCount} steps · ~{fireResult.totalTokens} est. tokens · {fireResult.status}</p>
+            <p className="text-[11px] text-cyan-200">Ran: {fireResult.stepCount} steps · ~{fireResult.totalTokens} est. tokens · {fireResult.status}</p>
           </div>
         )}
       </div>

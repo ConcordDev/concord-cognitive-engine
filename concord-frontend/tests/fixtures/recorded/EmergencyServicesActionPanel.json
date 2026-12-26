@@ -1,0 +1,65 @@
+{
+ "POST /api/lens/run emergency-services.dispatchOptimize": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "totalUnits": 1,
+     "available": 1,
+     "activeIncidents": 1,
+     "assignments": [
+      {
+       "incident": "Sample",
+       "priority": 5,
+       "assignedUnit": "Sample",
+       "eta": "6 minutes"
+      }
+     ],
+     "coverageGap": false
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run emergency-services.incidentLog": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "total24h": 0,
+     "totalAllTime": 1,
+     "byType": {},
+     "mostCommon": "none",
+     "avgResponseMinutes": 0,
+     "trend": "normal"
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run dtu.create": [
+  {
+   "status": 400,
+   "data": {
+    "ok": false,
+    "error": "duplicate_blocked",
+    "reason": "duplicate_blocked"
+   }
+  }
+ ],
+ "POST /api/lens/run chat_agent.do": [
+  {
+   "status": 200,
+   "data": {
+    "ok": false,
+    "error": "fetch failed",
+    "toolCalls": [],
+    "artifacts": [],
+    "turns": 1,
+    "provider": "concord_default",
+    "model": "a-model",
+    "reply": null
+   }
+  }
+ ]
+}

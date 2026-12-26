@@ -42,6 +42,7 @@
 //   CONCORDIA_GUARD_TARGET  path whose volume the disk leg measures
 //                           (default: the ledger's volume)
 //   CONCORDIA_GUARD_SEAT    seat identity for the lock (default user@host)
+//   CONCORDIA_GUARD_PROTECTED file with one protected path per line (# comments)
 
 import fs from "node:fs";
 import os from "node:os";
@@ -74,8 +75,19 @@ export function lockPath(env = process.env) {
 
 // ── Disk leg ──────────────────────────────────────────────────────────────
 export async function freeBytes(target, statfsFn = fs.promises.statfs) {
-  const s = await statfsFn(target);
-  return Number(s.bavail) * Number(s.bsize);
+  // The ledger dir may not exist on a fresh seat; measure its volume via
+  // the nearest existing ancestor instead of reporting unverified.
+  let cur = path.resolve(String(target));
+  for (;;) {
+    try {
+      const s = await statfsFn(cur);
+      return Number(s.bavail) * Number(s.bsize);
+    } catch (e) {
+      const parent = path.dirname(cur);
+      if (e?.code !== "ENOENT" || parent === cur) throw e;
+      cur = parent;
+    }
+  }
 }
 export function checkDisk({ free, deploy = false }) {
   const min = deploy ? DISK_DEPLOY_MIN_BYTES : DISK_MIN_BYTES;
@@ -198,11 +210,23 @@ export function checkLeanPlay(env = process.env) {
 }
 
 // ── Protected-list leg (REMAINDER — brief §0) ─────────────────────────────
-export function checkProtected() {
-  if (!PROTECTED_PATHS.length) {
-    return { leg: "protected", status: "held", detail: "protected list (brief §0) not yet supplied — leg NOT ENFORCED (P0-27 remainder)" };
+export function loadProtectedPaths(env = process.env) {
+  const file = env.CONCORDIA_GUARD_PROTECTED;
+  if (!file) return { paths: PROTECTED_PATHS, source: "built-in" };
+  const raw = fs.readFileSync(file, "utf8");
+  const paths = raw.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith("#"));
+  return { paths, source: file };
+}
+export function checkProtected(env = process.env) {
+  let loaded;
+  try { loaded = loadProtectedPaths(env); }
+  catch (e) { return { leg: "protected", status: "fail", detail: `protected list unreadable (${env.CONCORDIA_GUARD_PROTECTED}): ${e.message}` }; }
+  if (!loaded.paths.length) {
+    return env.CONCORDIA_GUARD_PROTECTED
+      ? { leg: "protected", status: "fail", detail: `protected list ${loaded.source} names no paths — refusing to call that enforced` }
+      : { leg: "protected", status: "held", detail: "protected list (brief §0) not yet supplied — leg NOT ENFORCED (P0-27 remainder); supply CONCORDIA_GUARD_PROTECTED" };
   }
-  return { leg: "protected", status: "pass", detail: `${PROTECTED_PATHS.length} protected paths enforced` };
+  return { leg: "protected", status: "pass", detail: `${loaded.paths.length} protected paths enforced (source: ${loaded.source})` };
 }
 
 // ── The standing check ────────────────────────────────────────────────────
@@ -211,7 +235,7 @@ export async function runChecks({ env = process.env, deploy = false, now = Date.
   let disk;
   try { disk = checkDisk({ free: await freeBytes(target, statfsFn), deploy }); }
   catch (e) { disk = { leg: "disk", status: "unverified", detail: `free space unreadable at ${target}: ${e.message}` }; }
-  const results = [disk, checkLock(env, now), checkLeanPlay(env), checkProtected()];
+  const results = [disk, checkLock(env, now), checkLeanPlay(env), checkProtected(env)];
   const exit = results.some((r) => r.status === "fail") ? 1
     : results.some((r) => r.status === "unverified") ? 3 : 0;
   return { results, exit };

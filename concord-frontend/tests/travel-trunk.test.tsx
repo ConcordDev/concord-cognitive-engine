@@ -70,8 +70,8 @@ describe('the trunk', () => {
     down = false; await press('Try again'); expect(btn(/^Newark to Lisbon/)).toBeTruthy();
   });
   it('keeps the forecast to trips it can reach', async () => {
-    await open(); expect(last('trunk-weather')).toMatchObject({ tripId: 'trip_s1' }); cleanup(); h.calls = [];
-    const far = trip(); far.trip.startDate = '2027-06-01'; far.trip.endDate = '2027-06-04'; await open({}, { 'trunk-board': far }); expect(last('trunk-weather')).toBeUndefined();
+    await open(); await waitFor(() => expect(last('trunk-weather')).toMatchObject({ tripId: 'trip_s1' })); cleanup(); h.calls = [];
+    const far = trip(); far.trip.startDate = '2027-06-01'; far.trip.endDate = '2027-06-04'; await open({}, { 'trunk-board': far }); await flush(async () => {}); expect(last('trunk-weather')).toBeUndefined();
   });
   it('invites, shares, stops sharing, blocks the calendar and carries the trip away', async () => {
     const on = trip({ invite: 'inv_1' }); on.trip.shared = 'pg_1'; let state = trip();
@@ -84,7 +84,7 @@ describe('the trunk', () => {
     await press('Save the page'); await press('Calendar file'); await press('Download everything'); expect(h.calls.filter((c) => c.action === 'trunk-export').map((c) => c.input.format)).toEqual(['page', 'ics', 'json']); expect(HTMLAnchorElement.prototype.click).toHaveBeenCalledTimes(3);
     await press('Add someone'); fill(form('Add someone'), { name: 'Ines', role: 'Sister' }); await send(form('Add someone')); expect(last('trunk-companion-save')).toMatchObject({ name: 'Ines', role: 'Sister' });
     await press('Remove Noor'); await press('Keep'); await press('Remove Noor'); await press('Yes, remove Noor'); expect(last('trunk-companion-delete')).toMatchObject({ id: 'cmp_s2' });
-    await press(/^Delete this trip/); await press(/^Yes, delete/); expect(last('trunk-trip-delete')).toBeTruthy(); expect(last('trunk-board')).toMatchObject({ tripId: '' });
+    await press(/^Delete this trip/); await press(/^Yes, delete/); expect(last('trunk-trip-delete')).toBeTruthy(); expect(last('trunk-board')).toMatchObject({ tripId: null });
   });
   it('lets someone else’s trip be read, but not changed by a viewer', async () => {
     await open({}, { 'trunk-board': trip({ role: 'viewer', papers: [] }) });

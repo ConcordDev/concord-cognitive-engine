@@ -238,12 +238,18 @@ export default function registerTournamentsActions(registerLensAction) {
   const FORMATS = ["single_elimination", "double_elimination", "round_robin", "swiss"];
   const STATUSES = ["upcoming", "checkin", "in_progress", "completed", "cancelled"];
 
+  // A payout split is percentages of the pool; 70 + 50 promised 120%.
+  function splitTotalsHundred(split) {
+    const total = split.reduce((a, x) => a + Number(x), 0);
+    return Math.abs(total - 100) < 0.01;
+  }
+
   function emptyTournament(p) {
     const format = FORMATS.includes(p.format) ? p.format : "single_elimination";
     return {
       id: tId("tour"),
       title: clean(p.title || "Untitled Tournament", 120) || "Untitled Tournament",
-      game: clean(p.game || "Concord PvP", 60),
+      game: clean(p.game || "", 60),
       format,
       mode: p.teamSize && num(p.teamSize) > 1 ? "team" : "solo",
       teamSize: Math.max(1, Math.min(10, num(p.teamSize, 1))),
@@ -279,14 +285,26 @@ export default function registerTournamentsActions(registerLensAction) {
     return [...entrants].sort((a, b) => a.seed - b.seed);
   }
 
+  // Standard bracket positions for a power-of-two field: 2 → [1,2],
+  // 4 → [1,4,2,3], 8 → [1,8,4,5,2,7,3,6]. Seed 1 and 2 can only meet in the
+  // final, and a seed past the field size is an empty slot, so the byes fall
+  // to the top seeds. (Filling slots in seed order paired 1 v 2 in round 1.)
+  function bracketOrder(size) {
+    let order = [1];
+    while (order.length < size) {
+      const n = order.length * 2;
+      order = order.flatMap((s) => [s, n + 1 - s]);
+    }
+    return order;
+  }
+
   function genSingleElim(t, seeded) {
     const matches = [];
     const n = seeded.length;
     let size = 1;
     while (size < n) size *= 2;
     // Round 1 with byes for the top seeds (highest seeds get the byes).
-    const slots = new Array(size).fill(null);
-    seeded.forEach((e, i) => { slots[i] = e; });
+    const slots = bracketOrder(size).map((seed) => seeded[seed - 1] || null);
     for (let i = 0; i < size; i += 2) {
       const a = slots[i];
       const b = slots[i + 1];
@@ -529,6 +547,9 @@ export default function registerTournamentsActions(registerLensAction) {
       }
       if (Array.isArray(p.payoutSplit) && p.payoutSplit.some((x) => !isSaneCc(x))) {
         return { ok: false, error: "invalid_payout_split" };
+      }
+      if (Array.isArray(p.payoutSplit) && p.payoutSplit.length && !splitTotalsHundred(p.payoutSplit)) {
+        return { ok: false, error: "payout_split_not_100", message: "The payout split must add up to 100%." };
       }
       // FIX-tournaments-003: maxEntrants was silently clamped into
       // [2, 128] — a create with 0 quietly became 2. Out-of-range input
@@ -804,6 +825,9 @@ export default function registerTournamentsActions(registerLensAction) {
       if (Array.isArray(p.payoutSplit) && p.payoutSplit.length) {
         if (p.payoutSplit.some((x) => !isSaneCc(x))) {
           return { ok: false, error: "invalid_payout_split" };
+        }
+        if (!splitTotalsHundred(p.payoutSplit)) {
+          return { ok: false, error: "payout_split_not_100", message: "The payout split must add up to 100%." };
         }
         t.payoutSplit = p.payoutSplit.map((x) => Math.max(0, num(x, 0)));
       }

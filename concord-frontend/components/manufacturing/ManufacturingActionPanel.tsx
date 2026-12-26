@@ -3,16 +3,16 @@
 /**
  * ManufacturingActionPanel — shop-floor lead bench.
  * oeeCalculate / bomCost / safetyRate / scheduleOptimize +
- * mint/DM/publish/agent.
+ * mint/agent.
  */
 
 import { readAgentReply } from '@/lib/agent-reply';
 import { useState } from 'react';
-import { Factory, ShieldAlert, Calendar, Sparkles, Send, Globe, Wand2, Loader2, Check, AlertTriangle } from 'lucide-react';
+import { Factory, ShieldAlert, Calendar, Sparkles, Wand2, Loader2, Check, AlertTriangle } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { api, apiHelpers } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
-import { usePipe, useRecallableAction, RecallSlot } from '@/components/panel-polish';
+import { usePipe } from '@/components/panel-polish';
 import { withContentLicense } from '@/components/dtu/ContentClassLicenseFields';
 
 interface MacroEnvelope<T> { ok: boolean; result?: T; error?: string }
@@ -25,7 +25,7 @@ async function callMacro<T>(action: string, input: Record<string, unknown>): Pro
 }
 
 type Feedback = { kind: 'ok' | 'err'; text: string } | null;
-type ActionId = 'oee' | 'safe' | 'sched' | 'mint' | 'dm' | 'publish' | 'agent';
+type ActionId = 'oee' | 'safe' | 'sched' | 'mint' | 'agent';
 function pickMessage(e: unknown): string { const ax = e as { response?: { data?: { error?: string } }; message?: string }; return ax?.response?.data?.error ?? ax?.message ?? 'request failed'; }
 
 // Result shapes below mirror the REAL handler contract in
@@ -47,7 +47,6 @@ export function ManufacturingActionPanel() {
   const [goodPieces, setGoodPieces] = useState('');
   const [incidentsText, setIncidentsText] = useState('');
   const [jobsText, setJobsText] = useState('');
-  const [recipient, setRecipient] = useState('');
 
   const [busy, setBusy] = useState<ActionId | null>(null);
   const [feedback, setFeedback] = useState<Feedback>(null);
@@ -55,7 +54,6 @@ export function ManufacturingActionPanel() {
   const [safeResult, setSafeResult] = useState<SafeResult | null>(null);
   const [schedResult, setSchedResult] = useState<SchedResult | null>(null);
   const [mintedDtuId, setMintedDtuId] = useState<string | null>(null);
-  const [publishedDtuId, setPublishedDtuId] = useState<string | null>(null);
   const [agentReply, setAgentReply] = useState<string | null>(null);
 
   const ok = (m: string) => setFeedback({ kind: 'ok', text: m });
@@ -64,8 +62,6 @@ export function ManufacturingActionPanel() {
   function parseJSON<T>(text: string): T | null { try { return JSON.parse(text) as T; } catch { return null; } }
 
   const pipe = usePipe();
-  const dmRecall = useRecallableAction({ label: 'DM', windowMs: 60_000, onUndo: async (id) => { await api.delete(`/api/social/dm/${encodeURIComponent(id)}`); } });
-  const publishRecall = useRecallableAction({ label: 'publish', windowMs: 30_000, onUndo: async (id) => { await api.delete(`/api/dtus/${encodeURIComponent(id)}/publish`); setPublishedDtuId(null); } });
 
   async function actOee() {
     const pt = parseFloat(plannedTime), dt = parseFloat(downtime), ct = parseFloat(idealCycleTime), tp = parseInt(totalPieces, 10), gp = parseInt(goodPieces, 10);
@@ -107,39 +103,6 @@ export function ManufacturingActionPanel() {
       if (id) { setMintedDtuId(id); pipe.publish('mfg.mintedDtuId', id, { label: `Shift DTU ${id.slice(0, 8)}…` }); ok(`Shift DTU ${id.slice(0, 8)}…`); } else err('No DTU id.');
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
-  async function actDm() {
-    if (!recipient.trim()) { err('Recipient required.'); return; }
-    setBusy('dm'); setFeedback(null);
-    const body = [`🏭 Shift brief`, '',
-      oeeResult ? `OEE: ${oeeResult.oee}% (A ${oeeResult.availability}% × P ${oeeResult.performance}% × Q ${oeeResult.quality}%) — ${oeeResult.rating}` : '',
-      safeResult ? `TRIR: ${safeResult.incidentRate} (${safeResult.recordableIncidents} recordable / ${safeResult.hoursWorked.toLocaleString()} hrs) · ${safeResult.benchmark}` : '',
-      schedResult ? `Schedule: ${schedResult.count ?? 0} work orders sequenced` : '',
-      mintedDtuId ? `\n[DTU ${mintedDtuId}]` : '',
-    ].filter(Boolean).join('\n');
-    try {
-      const messageId = await dmRecall.run(async () => {
-        const r = await api.post('/api/social/dm', { toUserId: recipient.trim(), content: body });
-        if (r.data?.ok === false) throw new Error(r.data?.error ?? 'send failed');
-        return r.data?.message?.id as string;
-      });
-      if (messageId) { ok('Sent. 60s to recall.'); setRecipient(''); }
-    } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
-  }
-  async function actPublish() {
-    if (!oeeResult) { err('Run OEE first.'); return; }
-    setBusy('publish'); setFeedback(null);
-    try {
-      const id = await publishRecall.run(async () => {
-        const r = await api.post('/api/lens/run', { domain: 'dtu', name: 'create', input: withContentLicense({ title: `OEE benchmark`, tags: ['manufacturing', 'oee', 'benchmark', 'public'], source: 'manufacturing:oee:publish', meta: { visibility: 'public', consent: { allowCitations: true }, anon: true, oee: oeeResult } }, 'software', ['private', 'public_view', 'social_post']) });
-        const newId = r.data?.result?.dtu?.id ?? r.data?.dtu?.id ?? r.data?.result?.id;
-        if (!newId) throw new Error('No DTU id.');
-        const pub = await api.post(`/api/dtus/${encodeURIComponent(newId)}/publish`);
-        if (pub.data?.ok === false) throw new Error(pub.data?.error ?? 'publish failed');
-        return newId as string;
-      });
-      if (id) { setPublishedDtuId(id); pipe.publish('mfg.publishedDtuId', id, { label: `Public OEE ${id.slice(0, 8)}…` }); ok(`Published ${id.slice(0, 8)}… · 30s to recall.`); }
-    } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
-  }
   async function actAgent() {
     setBusy('agent'); setFeedback(null); setAgentReply(null);
     try {
@@ -155,8 +118,6 @@ export function ManufacturingActionPanel() {
     { id: 'safe' as ActionId, label: 'Safety', desc: 'OSHA TRIR', icon: ShieldAlert, accent: '#ef4444', handler: actSafe },
     { id: 'sched' as ActionId, label: 'Schedule', desc: 'scheduleOptimize', icon: Calendar, accent: '#06b6d4', handler: actSched },
     { id: 'mint' as ActionId, label: mintedDtuId ? 'Saved' : 'Mint', desc: mintedDtuId ? `${mintedDtuId.slice(0, 8)}…` : 'Private shift DTU', icon: Sparkles, accent: '#3b82f6', handler: actMint },
-    { id: 'dm' as ActionId, label: 'DM', desc: 'Send shift brief', icon: Send, accent: '#f472b6', handler: actDm },
-    { id: 'publish' as ActionId, label: publishedDtuId ? 'Published' : 'Publish', desc: publishedDtuId ? `${publishedDtuId.slice(0, 8)}…` : 'Anon OEE benchmark', icon: Globe, accent: '#15803d', handler: actPublish },
     { id: 'agent' as ActionId, label: 'Lever', desc: 'Agent: top OEE lever', icon: Wand2, accent: '#eab308', handler: actAgent },
   ];
 
@@ -182,11 +143,6 @@ export function ManufacturingActionPanel() {
             <input id="manufacturing-cycle-minpc" name="cycle-minpc" aria-label="Cycle (min/pc)" type="text" value={idealCycleTime} onChange={(e) => setIdealCycleTime(e.target.value)} className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-white font-mono" placeholder="Cycle (min/pc)" />
             <input id="manufacturing-total-pieces" name="total-pieces" aria-label="Total pieces" type="text" value={totalPieces} onChange={(e) => setTotalPieces(e.target.value)} className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-white font-mono" placeholder="Total pieces" />
             <input id="manufacturing-good-pieces" name="good-pieces" aria-label="Good pieces" type="text" value={goodPieces} onChange={(e) => setGoodPieces(e.target.value)} className="col-span-2 bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-white font-mono" placeholder="Good pieces" />
-          </div>
-          <input id="manufacturing-dm-recipient" name="dm-recipient" aria-label="DM recipient" type="text" value={recipient} onChange={(e) => setRecipient(e.target.value)} className="w-full bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white" placeholder="DM recipient" />
-          <div className="flex items-center gap-2 flex-wrap">
-            <RecallSlot ctl={dmRecall} />
-            <RecallSlot ctl={publishRecall} />
           </div>
         </div>
         <div className="grid grid-cols-1 gap-2">

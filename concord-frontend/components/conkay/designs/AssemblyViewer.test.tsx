@@ -7,6 +7,8 @@ vi.mock('@react-three/fiber', () => ({
   Canvas: () => <div data-testid="webgl" />,
   useThree: () => ({ gl: {}, scene: {} }),
 }));
+const webgl = vi.hoisted(() => ({ on: true }));
+vi.mock('@/lib/maplibre/webgl', () => ({ hasWebGL2: () => webgl.on }));
 vi.mock('@react-three/drei', () => ({ OrbitControls: () => null, ContactShadows: () => null }));
 vi.mock('three/examples/jsm/environments/RoomEnvironment.js', () => ({ RoomEnvironment: class {} }));
 vi.mock('three/examples/jsm/loaders/HDRLoader.js', () => ({ HDRLoader: class { load() {} } }));
@@ -87,6 +89,17 @@ describe('AssemblyViewer', () => {
     fireEvent.click(screen.getByText('Engineering'));
     expect(screen.getByText('Engineering').className).toMatch(/bg-white/);
     expect(screen.queryByTestId('studio-preview-badge')).toBeNull();
+  });
+
+  it('with WebGL off, says so in place of the 3D view and keeps the part list and checks', async () => {
+    webgl.on = false;
+    try {
+      render(<AssemblyViewer assembly={assembly} />);
+      expect((await screen.findByTestId('no-webgl')).textContent).toMatch(/needs WebGL/);
+      expect(screen.queryByTestId('webgl')).toBeNull();
+      fireEvent.click(screen.getByTestId('part-BODY_SHELL'));
+      expect(screen.getByTestId('inspector').textContent).toMatch(/Body loft/);
+    } finally { webgl.on = true; }
   });
 
   it('labels the drawn body as the analysed solid when the surface is cad.body', () => {

@@ -90,6 +90,11 @@ const SQL_INTERP = /db\.(prepare|exec)\(\s*`[^`]*\$\{/g;
 // "?"-count placeholder strings; every VALUE is bound. Per-file tracings sit at their
 // entries below. Inventory total moves 301 -> 360.
 const REVIEWED = {
+  // ── Reviewed 2026-12-26 (Database: GROUP BY on a copy).
+  // lib/sql-copy-child.js (2) — table and column names are the member's own, so they are not from an
+  // allowlist: each is double-quoted with inner quotes doubled, and the database is an empty in-memory
+  // copy in a throwaway process that never opens Concord's file. Every value is bound.
+  "lib/sql-copy-child.js": 2,
   // ── Reviewed 2026-12-22 (ConKay proving ground); no request data reaches SQL text.
   // lib/conkay/inhabit/spawn.js (2) — UPDATE joins fixed "col = ?" literals gated by a schema probe;
   // INSERT names are the keys of a literal object filtered to real columns. Every value bound.

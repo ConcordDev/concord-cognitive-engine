@@ -1,0 +1,217 @@
+{
+ "POST /api/lens/run atlas.nominatim-geocode": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "query": "Sample",
+     "places": [
+      {
+       "osmType": "node",
+       "osmId": 153752269,
+       "placeId": 338956046,
+       "displayName": "Sample, Breckinridge County, Kentucky, 40170, United States",
+       "latitude": 37.9045058,
+       "longitude": -86.4810892,
+       "category": "place",
+       "type": "hamlet",
+       "addressType": "hamlet",
+       "importance": 0.2763378134411431,
+       "boundingBox": [
+        37.8845058,
+        37.9245058,
+        -86.5010892,
+        -86.4610892
+       ],
+       "address": {
+        "hamlet": "Sample",
+        "county": "Breckinridge County",
+        "state": "Kentucky",
+        "ISO3166-2-lvl4": "US-KY",
+        "postcode": "40170",
+        "country": "United States",
+        "country_code": "us"
+       }
+      },
+      {
+       "osmType": "node",
+       "osmId": 158390717,
+       "placeId": 350360296,
+       "displayName": "Sample, Hampton Township, Allegheny County, Pennsylvania, 15101, United States",
+       "latitude": 40.5795122,
+       "longitude": -79.9681102,
+       "category": "place",
+       "type": "hamlet",
+       "addressType": "hamlet",
+       "importance": 0.1333875585564965,
+       "boundingBox": [
+        40.5595122,
+        40.5995122,
+        -79.9881102,
+        -79.9481102
+       ],
+       "address": {
+        "hamlet": "Sample",
+        "town": "Hampton Township",
+        "county": "Allegheny County",
+        "state": "Pennsylvania",
+        "ISO3166-2-lvl4": "US-PA",
+        "postcode": "15101",
+        "country": "United States",
+        "country_code": "us"
+       }
+      },
+      {
+       "osmType": "node",
+       "osmId": 151905255,
+       "placeId": 332256846,
+       "displayName": "Sample, Fremont County, Colorado, United States",
+       "latitude": 38.4722191,
+       "longitude": -105.3555482,
+       "category": "place",
+       "type": "hamlet",
+       "addressType": "hamlet",
+       "importance": 0.13336833524071104,
+       "boundingBox": [
+        38.4522191,
+        38.4922191,
+        -105.3755482,
+        -105.3355482
+       ],
+       "address": {
+        "hamlet": "Sample",
+        "county": "Fremont County",
+        "state": "Colorado",
+        "ISO3166-2-lvl4": "US-CO",
+        "country": "United States",
+        "country_code": "us"
+       }
+      },
+      {
+       "osmType": "node",
+       "osmId": 151647444,
+       "placeId": 316049705,
+       "displayName": "Sample, Gonzales County, Texas, United States",
+       "latitude": 29.2188576,
+       "longitude": -97.5233254,
+       "category": "place",
+       "type": "hamlet",
+       "addressType": "hamlet",
+       "importance": 0.13336833524071104,
+       "boundingBox": [
+        29.1988576,
+        29.2388576,
+        -97.5433254,
+        -97.5033254
+       ],
+       "address": {
+        "hamlet": "Sample",
+        "county": "Gonzales County",
+        "state": "Texas",
+        "ISO3166-2-lvl4": "US-TX",
+        "country": "United States",
+        "country_code": "us"
+       }
+      },
+      {
+       "osmType": "node",
+       "osmId": 12913934437,
+       "placeId": 244224707,
+       "displayName": "sample, Jhusi, Phulpur, Prayagraj, Uttar Pradesh, 211005, India",
+       "latitude": 25.4279681,
+       "longitude": 81.8970624,
+       "category": "leisure",
+       "type": "park",
+       "addressType": "park",
+       "importance": 0.08006710536354616,
+       "boundingBox": [
+        25.4279181,
+        25.4280181,
+        81.8970124,
+        81.8971124
+       ],
+       "address": {
+        "park": "sample",
+        "town": "Jhusi",
+        "county": "Phulpur",
+        "state_district": "Prayagraj",
+        "state": "Uttar Pradesh",
+        "ISO3166-2-lvl4": "IN-UP",
+        "postcode": "211005",
+        "country": "India",
+        "country_code": "in"
+       }
+      }
+     ],
+     "count": 5,
+     "source": "openstreetmap-nominatim"
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run atlas.nominatim-reverse": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "latitude": 37.9045058,
+     "longitude": -86.4810892,
+     "displayName": "KY 259, Sample, Breckinridge County, Kentucky, 40170, United States",
+     "osmType": "way",
+     "osmId": 844091655,
+     "address": {
+      "road": "KY 259",
+      "hamlet": "Sample",
+      "county": "Breckinridge County",
+      "state": "Kentucky",
+      "ISO3166-2-lvl4": "US-KY",
+      "postcode": "40170",
+      "country": "United States",
+      "country_code": "us"
+     },
+     "addressType": "secondary",
+     "source": "openstreetmap-nominatim"
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run atlas.overpass-poi": [
+  {
+   "status": 200,
+   "data": {
+    "ok": false,
+    "error": "overpass unreachable: DNS lookup failed: ENOTFOUND"
+   }
+  }
+ ],
+ "POST /api/lens/run dtu.create": [
+  {
+   "status": 400,
+   "data": {
+    "ok": false,
+    "error": "Input too long",
+    "code": "INPUT_TOO_LONG",
+    "violations": [
+     "input.meta.atlas.rev.displayName: 67 chars (max 50)"
+    ]
+   }
+  }
+ ],
+ "POST /api/lens/run chat_agent.do": [
+  {
+   "status": 200,
+   "data": {
+    "ok": false,
+    "error": "fetch failed",
+    "toolCalls": [],
+    "artifacts": [],
+    "turns": 1,
+    "provider": "concord_default",
+    "model": "a-model",
+    "reply": null
+   }
+  }
+ ]
+}

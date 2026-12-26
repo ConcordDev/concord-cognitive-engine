@@ -3,19 +3,19 @@
 /**
  * ObserveActionPanel — Datadog-shape observability action surface.
  * Self-contained input for SLO + service log + incident open, runs
- * the 4 new observe.* macros plus mint/DM/publish/agent.
+ * the 4 new observe.* macros plus mint/agent.
  */
 
 import { readAgentReply } from '@/lib/agent-reply';
 import { useState } from 'react';
 import {
-  Activity, AlertTriangle, Bell, Target, Sparkles, Send, Globe, Wand2,
+  Activity, AlertTriangle, Bell, Target, Sparkles, Wand2,
   Loader2, Check, AlertOctagon,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { api, apiHelpers } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
-import { usePipe, useRecallableAction, RecallSlot } from '@/components/panel-polish';
+import { usePipe } from '@/components/panel-polish';
 import { withContentLicense } from '@/components/dtu/ContentClassLicenseFields';
 
 interface MacroEnvelope<T> { ok: boolean; result?: T; error?: string; reason?: string }
@@ -30,7 +30,7 @@ async function callMacro<T>(action: string, input: Record<string, unknown>): Pro
 }
 
 type Feedback = { kind: 'ok' | 'err'; text: string } | null;
-type ActionId = 'log' | 'alert' | 'incident' | 'slo' | 'mint' | 'dm' | 'publish' | 'agent';
+type ActionId = 'log' | 'alert' | 'incident' | 'slo' | 'mint' | 'agent';
 
 function pickMessage(e: unknown): string {
   const ax = e as { response?: { data?: { error?: string } }; message?: string };
@@ -50,7 +50,6 @@ export function ObserveActionPanel() {
   const [incService, setIncService] = useState('');
   const [sloTarget, setSloTarget] = useState('');
   const [sloActual, setSloActual] = useState('');
-  const [recipient, setRecipient] = useState('');
 
   const [busy, setBusy] = useState<ActionId | null>(null);
   const [feedback, setFeedback] = useState<Feedback>(null);
@@ -60,26 +59,12 @@ export function ObserveActionPanel() {
   const [sloResult, setSloResult] = useState<SloResult | null>(null);
   const [incidentResult, setIncidentResult] = useState<IncidentResult | null>(null);
   const [mintedDtuId, setMintedDtuId] = useState<string | null>(null);
-  const [publishedDtuId, setPublishedDtuId] = useState<string | null>(null);
   const [agentReply, setAgentReply] = useState<string | null>(null);
 
   const ok  = (text: string) => setFeedback({ kind: 'ok',  text });
   const err = (text: string) => setFeedback({ kind: 'err', text });
 
   const pipe = usePipe();
-  const dmRecall = useRecallableAction({
-    label: 'DM',
-    windowMs: 60_000,
-    onUndo: async (id) => { await api.delete(`/api/social/dm/${encodeURIComponent(id)}`); },
-  });
-  const publishRecall = useRecallableAction({
-    label: 'publish',
-    windowMs: 30_000,
-    onUndo: async (id) => {
-      await api.delete(`/api/dtus/${encodeURIComponent(id)}/publish`);
-      setPublishedDtuId(null);
-    },
-  });
 
   function parseLogs() {
     return serviceLogs.split('\n').map((l) => {
@@ -164,53 +149,7 @@ export function ObserveActionPanel() {
     finally { setBusy(null); }
   }
 
-  async function actDm() {
-    if (!recipient.trim()) { err('Enter a recipient.'); return; }
-    setBusy('dm'); setFeedback(null);
-    const body = [
-      `📊 Observability snapshot — ${new Date().toLocaleString()}`,
-      '',
-      logResult ? `Logs (the ${logResult.count} lines handed to the bench): ${logResult.errorRate}% errors · top: ${logResult.topService}` : '',
-      alertResult ? `Alerts: ${alertResult.firingNow} firing, ${alertResult.resolved} resolved` + (alertResult.meanResolveMin != null ? ` (mean ${alertResult.meanResolveMin}m)` : '') : '',
-      sloResult ? `SLO: ${sloResult.status} (target ${sloResult.targetPct}%, actual ${sloResult.actualPct}%, burn ${sloResult.burnRate}×)` : '',
-      incidentResult?.incident ? `Open incident: ${incidentResult.incident.id} (${incidentResult.incident.severity})` : '',
-      mintedDtuId ? `\n[DTU ${mintedDtuId}]` : '',
-    ].filter(Boolean).join('\n');
-    try {
-      const messageId = await dmRecall.run(async () => {
-        const r = await api.post('/api/social/dm', { toUserId: recipient.trim(), content: body });
-        if (r.data?.ok === false) throw new Error(r.data?.error ?? 'send failed');
-        return r.data?.message?.id as string;
-      });
-      if (messageId) { ok('Sent. 60s to recall.'); setRecipient(''); }
-    } catch (e) { err(pickMessage(e)); }
-    finally { setBusy(null); }
-  }
 
-  async function actPublish() {
-    setBusy('publish'); setFeedback(null);
-    try {
-      const id = await publishRecall.run(async () => {
-        const r = await api.post('/api/lens/run', {
-          domain: 'dtu', name: 'create',
-          input: withContentLicense({
-            title: `Public SLO report — ${new Date().toISOString().slice(0, 10)}`,
-            tags: ['observe', 'slo', 'public', sloResult?.status ?? 'unknown'],
-            source: 'observe:slo:publish',
-            meta: { visibility: 'public', consent: { allowCitations: true }, slo: sloResult },
-          }, 'knowledge', ['private', 'public_view', 'social_post']),
-        });
-        const dtu = r.data?.result?.dtu ?? r.data?.dtu ?? r.data?.result;
-        const newId = dtu?.id ?? dtu?.dtuId;
-        if (!newId) throw new Error('No DTU id returned.');
-        const pub = await api.post(`/api/dtus/${encodeURIComponent(newId)}/publish`);
-        if (pub.data?.ok === false) throw new Error(pub.data?.error ?? 'publish flag failed');
-        return newId as string;
-      });
-      if (id) { setPublishedDtuId(id); pipe.publish('observe.publishedDtuId', id, { label: `SLO ${id}` }); ok(`SLO report published ${id} · 30s to recall.`); }
-    } catch (e) { err(pickMessage(e)); }
-    finally { setBusy(null); }
-  }
 
   async function actAgent() {
     setBusy('agent'); setFeedback(null); setAgentReply(null);
@@ -239,8 +178,6 @@ export function ObserveActionPanel() {
     { id: 'incident', label: 'Open incident', desc: 'incidentTrack + open ticket',           icon: AlertOctagon, accent: '#ef4444', handler: actIncident },
     { id: 'slo',      label: 'SLO check',    desc: 'sloCheck target vs actual + burn rate', icon: Target,      accent: '#22c55e', handler: actSlo },
     { id: 'mint',     label: mintedDtuId    ? 'Saved'     : 'Mint snapshot',  desc: mintedDtuId    ? `DTU ${mintedDtuId}`     : 'Private DTU of full state',     icon: Sparkles, accent: '#3b82f6', handler: actMint },
-    { id: 'dm',       label: 'DM on-call',   desc: 'Send snapshot to on-call user',          icon: Send,        accent: '#f472b6', handler: actDm },
-    { id: 'publish',  label: publishedDtuId ? 'Published' : 'Publish SLO',    desc: publishedDtuId ? `DTU ${publishedDtuId}` : 'Public SLO report + federation', icon: Globe,    accent: '#15803d', handler: actPublish },
     { id: 'agent',    label: 'Triage agent',  desc: 'Top-3 actions for next 30 min',         icon: Wand2,        accent: '#eab308', handler: actAgent },
   ];
 
@@ -287,17 +224,9 @@ high,db,2026-05-16T10:05Z" />
             </select>
             <input type="text" value={incService} onChange={(e) => setIncService(e.target.value)} className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-white" placeholder="affected service" />
           </div>
-          <div>
-            <label className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold mb-1 block">DM on-call (for snapshot)</label>
-            <input type="text" value={recipient} onChange={(e) => setRecipient(e.target.value)} className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-white" placeholder="on-call user id" />
-          </div>
         </div>
       </div>
 
-      <div className="flex items-center gap-2 flex-wrap">
-        <RecallSlot ctl={dmRecall} />
-        <RecallSlot ctl={publishRecall} />
-      </div>
 
       <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-2">
         {actions.map(a => {

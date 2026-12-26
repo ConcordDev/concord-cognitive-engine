@@ -145,3 +145,48 @@ describe('voice take playback after reload', () => {
     expect(screen.getByText('Best')).toBeInTheDocument();
   });
 });
+
+describe('microphone picker', () => {
+  it('shows "Allow microphone" until permission, then the real devices, and records from the one picked', async () => {
+    let allowed = false;
+    const getUserMedia = vi.fn(async () => { allowed = true; return { getTracks: () => [{ stop: vi.fn() }] }; });
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: {
+        getUserMedia,
+        enumerateDevices: vi.fn(async () => (allowed
+          ? [{ kind: 'audioinput', deviceId: 'usb-1', label: 'USB Mic' }, { kind: 'audioinput', deviceId: 'int-1', label: 'MacBook Microphone' }]
+          : [{ kind: 'audioinput', deviceId: '', label: '' }])),
+      },
+    });
+    render(<VoiceBoothPanel />);
+    const allow = await screen.findByTestId('voice-allow-mic');
+    expect(allow.textContent).toBe('Allow microphone');
+    expect(screen.queryByText('Built-in Microphone')).toBeNull();
+    fireEvent.click(allow);
+    const picker = await screen.findByRole('combobox', { name: 'Microphone' });
+    expect(Array.from((picker as HTMLSelectElement).options).map((o) => o.textContent)).toEqual(['USB Mic', 'MacBook Microphone']);
+    fireEvent.change(picker, { target: { value: 'int-1' } });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Record' })[0]);
+    await waitFor(() => expect(getUserMedia).toHaveBeenLastCalledWith({ audio: { deviceId: { exact: 'int-1' } } }));
+  });
+});
+
+describe('upload a recording', () => {
+  it('turns an audio file into a private take named after the file, and refuses a non-audio file', async () => {
+    render(<VoiceBoothPanel />);
+    const input = await screen.findByTestId('voice-upload-input');
+    expect((input as HTMLInputElement).accept).toBe('audio/*');
+    fireEvent.change(input, { target: { files: [new File(['x'], 'notes.pdf', { type: 'application/pdf' })] } });
+    expect(store.create).not.toHaveBeenCalled();
+    const file = new File([Uint8Array.from([1, 2, 3, 4])], 'Podcast intro.m4a', { type: 'audio/mp4' });
+    fireEvent.change(input, { target: { files: [file] } });
+    await waitFor(() => expect(store.create).toHaveBeenCalled());
+    const saved = store.create.mock.calls[0][0] as { title: string; data: { mediaId?: string; name: string } };
+    expect(saved.title).toBe('Podcast intro');
+    expect(saved.data.mediaId).toBe('media-take-1');
+    expect(uploads[0]?.privacy).toBe('private');
+    expect(uploads[0]?.mimeType).toBe('audio/mp4');
+    expect(uploads[0]?.originalFilename).toBe('Podcast intro.m4a');
+  });
+});

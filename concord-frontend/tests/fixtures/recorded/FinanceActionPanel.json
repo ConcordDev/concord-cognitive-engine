@@ -1,0 +1,258 @@
+{
+ "POST /api/lens/run finance.envelopes-create": [
+  {
+   "status": 400,
+   "data": {
+    "ok": false,
+    "error": "invalid_input",
+    "field": "category",
+    "reason": "required"
+   }
+  }
+ ],
+ "POST /api/lens/run finance.tax-estimate": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "taxYear": 2026,
+     "source": "IRS Rev. Proc. 2025-32",
+     "filing": "single",
+     "taxableIncome": 0,
+     "taxableGains": 0,
+     "ordinaryTax": 0,
+     "totalTax": 0,
+     "effectiveRate": 0,
+     "marginalRate": 0,
+     "brackets": [
+      {
+       "rate": 0.1,
+       "from": 0,
+       "to": 12400,
+       "amount": 0,
+       "taxOnSlice": 0
+      }
+     ],
+     "refund": null,
+     "owed": null,
+     "withholdingRecommendation": "Recorded withholding equals this estimated tax.",
+     "deductionUsed": 16100,
+     "standardDeduction": 16100,
+     "itemizedUsed": false,
+     "ltcgRate": 0,
+     "ltcgTax": 0,
+     "gainsAt": {
+      "0": 0,
+      "15": 0,
+      "20": 0
+     },
+     "estimate": true,
+     "assumptions": [
+      "US federal income tax for 2026 (IRS Rev. Proc. 2025-32)",
+      "Filing status: Single",
+      "The standard deduction of $16,100",
+      "Long-term gains sit on top of other income and are taxed at 0%, 15% or 20%",
+      "Not included: state tax, Social Security and Medicare, self-employment tax, credits, and the 3.8% tax on investment income"
+     ],
+     "disclaimer": "Estimate from your inputs — not tax or financial advice."
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run finance.retirement-monte-carlo": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "status": "NOT_COMPUTED",
+     "missingInputs": [
+      "currentAge",
+      "retireAge",
+      "expectedReturn",
+      "volatility",
+      "annualSpendInRetirement"
+     ],
+     "message": "Retirement simulation needs ages, expected annual return, volatility and retirement spending — none are assumed (previously 35/67/7%/15%/$60k)."
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run finance.subscriptions-detect": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "subscriptions": [],
+     "monthlyTotal": 0,
+     "yearlyTotal": 0,
+     "liveCount": 0
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run dtu.create": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "ok": true,
+     "dtu": {
+      "id": "dtu_f95d9c18261edac62d17",
+      "title": "Finance snapshot — 2026-06-15",
+      "tags": [
+       "finance",
+       "snapshot"
+      ],
+      "tier": "regular",
+      "lineage": [],
+      "source": "finance:snapshot:mint",
+      "meta": {
+       "visibility": "private",
+       "consent": {
+        "allowCitations": false
+       },
+       "finance": {
+        "netWorth": null,
+        "tax": {
+         "taxYear": 2026,
+         "source": "IRS Rev. Proc. 2025-32",
+         "filing": "single",
+         "taxableIncome": 0,
+         "taxableGains": 0,
+         "ordinaryTax": 0,
+         "totalTax": 0,
+         "effectiveRate": 0,
+         "marginalRate": 0,
+         "brackets": [
+          {
+           "rate": 0.1,
+           "from": 0,
+           "to": 12400,
+           "amount": 0,
+           "taxOnSlice": 0
+          }
+         ],
+         "refund": null,
+         "owed": null,
+         "withholdingRecommendation": "Recorded withholding equals this estimated tax.",
+         "deductionUsed": 16100,
+         "standardDeduction": 16100,
+         "itemizedUsed": false,
+         "ltcgRate": 0,
+         "ltcgTax": 0,
+         "gainsAt": {
+          "0": 0,
+          "15": 0,
+          "20": 0
+         },
+         "estimate": true,
+         "assumptions": [
+          "US federal income tax for 2026 (IRS Rev. Proc. 2025-32)",
+          "Filing status: Single",
+          "The standard deduction of $16,100",
+          "Long-term gains sit on top of other income and are taxed at 0%, 15% or 20%",
+          "Not included: state tax, Social Security and Medicare, self-employment tax, credits, and the 3.8% tax on investment income"
+         ],
+         "disclaimer": "Estimate from your inputs — not tax or financial advice."
+        },
+        "monteCarlo": null,
+        "subscriptions": {
+         "subscriptions": [],
+         "monthlyTotal": 0,
+         "yearlyTotal": 0,
+         "liveCount": 0
+        },
+        "envCreated": null
+       },
+       "contentClass": "knowledge",
+       "skipAutoTag": true
+      },
+      "origin": {
+       "kind": "native"
+      },
+      "ownerId": "recorder",
+      "visibility": "private",
+      "consent": {
+       "publishToMarketplace": false,
+       "shareToFeed": false,
+       "allowCitations": false,
+       "allowAiTraining": false
+      },
+      "federation_tier": "local",
+      "location_regional": null,
+      "location_national": null,
+      "creatorType": "user",
+      "core": {
+       "definitions": [],
+       "invariants": [],
+       "examples": [],
+       "claims": [],
+       "nextActions": []
+      },
+      "human": {
+       "summary": "",
+       "bullets": [],
+       "examples": []
+      },
+      "machine": {},
+      "cretiHuman": "# Finance snapshot — 2026-06-15",
+      "scope": "local",
+      "createdAt": "2026-12-26T04:22:06.748Z",
+      "updatedAt": "2026-12-26T04:22:06.748Z",
+      "authority": {
+       "model": "council",
+       "score": 1,
+       "votes": {},
+       "contentClass": "knowledge"
+      },
+      "domain": null,
+      "contentClass": "knowledge",
+      "license": {
+       "scopes": [
+        "private"
+       ],
+       "holderScopes": {},
+       "listingScopes": [],
+       "version": 1,
+       "updatedAt": "2026-12-26T04:22:06.748Z"
+      },
+      "hash": "9661d161b2f70fef",
+      "_skipAutoTag": true,
+      "skipAutoTag": true,
+      "stats": {
+       "uses": 0,
+       "lastUsedAt": null,
+       "contexts": []
+      },
+      "abstraction": {
+       "score": 0,
+       "uses": 0,
+       "contexts": 0,
+       "hasTests": false,
+       "richness": 0
+      }
+     }
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run chat_agent.do": [
+  {
+   "status": 200,
+   "data": {
+    "ok": false,
+    "error": "fetch failed",
+    "toolCalls": [],
+    "artifacts": [],
+    "turns": 1,
+    "provider": "concord_default",
+    "model": "a-model",
+    "reply": null
+   }
+  }
+ ]
+}

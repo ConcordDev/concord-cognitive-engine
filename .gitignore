@@ -455,3 +455,10 @@ apps/concordia-living-world/unity-client/Assets/Concordia/FreePacks/ambientCG/zi
 # (push refused 2026-10-26, same reason the Unity player build ships outside git).
 # Sets already committed stay tracked; drop this rule once the budget is raised.
 apps/concordia-living-world/unity-client/Assets/Concordia/FreePacks/ambientCG/extracted/
+
+# Settings and token files the servers read from outside the repo (the engine host
+# and heartbeat worker keep theirs in /etc). A copy made here must never be committed.
+*.env
+*.token
+token.txt
+/secrets.json

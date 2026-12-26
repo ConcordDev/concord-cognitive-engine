@@ -22,12 +22,32 @@ import {
   createListing, getListing, purchaseListing, delistListing, updateListingPrice,
 } from "../economy/marketplace-service.js";
 import { registerLensExportProvider } from "../lib/lens-export.js";
+import { hideQaProbes } from "../lib/qa-probe-names.js";
 import { getAncestorChain } from "../economy/royalty-cascade.js";
 import { getBalance } from "../economy/balances.js";
 import { calculateFee, FEES, UNIVERSAL_FEE_RATE } from "../economy/fees.js";
 
 export const LICENSES = ["personal", "nonexclusive", "exclusive", "cc-by"];
 const LICENSE_SET = new Set(LICENSES);
+
+/**
+ * Tags the system stamps on a DTU for its own bookkeeping ("lens:code",
+ * "artifact:Job", "action:create", "lens_exhaust", "cognition-question-log").
+ * They mean nothing to a buyer, so the catalogue and the open view drop them.
+ */
+const SYSTEM_TAG_RE = /^(lens|artifact|action|kind|source|system|internal|origin):|^lens_exhaust$|^cognition-/i;
+/**
+ * Older listings saved their licence as "standard" (any case), which is what
+ * the house already calls the nonexclusive licence; the facet showed
+ * "Standard 6" and "standard 1" side by side. One value per licence.
+ */
+export function licenseOf(v) {
+  const s = String(v || "").trim().toLowerCase();
+  return s === "standard" ? "nonexclusive" : s;
+}
+export function buyerTags(tags) {
+  return arr(tags).map((t) => String(t).replace(/^#/, "").trim()).filter((t) => t && !SYSTEM_TAG_RE.test(t));
+}
 const MAX_PRICE = 1_000_000;
 const SORTS = new Set(["newest", "price_asc", "price_desc", "bestselling", "trending"]);
 const KIND_OF_TIER = { regular: "dtu", mega: "mega_dtu", hyper: "hyper_dtu" };
@@ -88,7 +108,7 @@ export function dtuFacts(d) {
     words,
     tier: ["mega", "hyper"].includes(d?.tier) ? d.tier : "regular",
     domain: d?.domain ? String(d.domain) : null,
-    tags: arr(d?.tags).map(String).filter(Boolean).slice(0, 24),
+    tags: buyerTags(d?.tags).slice(0, 24),
     parents: lineage.map((p) => (typeof p === "string" ? p : p?.id)).filter(Boolean),
     file: artifact ? { type: typeof artifact.type === "string" ? artifact.type : null, size: Number(artifact.size) || null } : null,
     createdAt: d?.createdAt || d?.meta?.createdAt || null,
@@ -138,12 +158,12 @@ function lotCard(l, names, s24, s7) {
     kind: l.contentType,
     price: l.price,
     free: Number(l.price) === 0,
-    license: l.licenseType,
+    license: licenseOf(l.licenseType),
     status: l.status,
     seller: { id: l.sellerId, name: names.get(l.sellerId) || null },
     cover: p.coverArtifactId ? `/api/economy/marketplace/listings/${l.id}/cover` : null,
     domain: p.domain || (l.contentType === "music" ? "music" : null),
-    tags: arr(p.tags),
+    tags: buyerTags(p.tags),
     excerpt: p.excerpt || l.description || "",
     counts: p.counts || null,
     tier: p.tier || null,
@@ -293,14 +313,18 @@ export function registerMarketHouse(registerLensAction) {
     const max = params.priceMax === "" || params.priceMax == null ? null : Number(params.priceMax);
     if ((min != null && !Number.isFinite(min)) || (max != null && !Number.isFinite(max))) return { ok: false, error: "invalid_price_range" };
 
-    const all = cardsFor(db, activeListings(db));
+    // Test runs left probe lots on the public floor ("PR3MKT-PROBE-1201",
+    // "CB1451 walker lot", …). Only their seller still sees them; nothing is
+    // deleted, and `hiddenTestLots` says how many were left out.
+    const me = actorOf(ctx);
+    const { rows: all, hidden: hiddenTestLots } = hideQaProbes(cardsFor(db, activeListings(db)), (c) => c?.title, (c) => !!me && c?.seller?.id === me);
     const test = {
       q: (c) => !q || [c.title, c.excerpt, c.seller.name || "", c.artist || "", ...c.tags].join(" ").toLowerCase().includes(q),
       kind: (c) => !params.kind || c.kind === params.kind,
       domain: (c) => !params.domain || (c.domain || "").toLowerCase() === String(params.domain).toLowerCase(),
       tag: (c) => !params.tag || c.tags.some((t) => t.toLowerCase() === String(params.tag).toLowerCase()),
       price: (c) => (min == null || c.price >= min) && (max == null || c.price <= max) && (!params.free || c.free),
-      license: (c) => !params.license || c.license === params.license,
+      license: (c) => !params.license || c.license === licenseOf(params.license),
       seller: (c) => !params.seller || c.seller.id === params.seller,
     };
     const keys = Object.keys(test);
@@ -329,7 +353,7 @@ export function registerMarketHouse(registerLensAction) {
     }[sort];
     matched.sort(by);
     const start = (page - 1) * pageSize;
-    return { ok: true, result: { lots: matched.slice(start, start + pageSize), total: matched.length, page, pageSize, sort, facets, inHouse: all.length } };
+    return { ok: true, result: { lots: matched.slice(start, start + pageSize), total: matched.length, page, pageSize, sort, facets, inHouse: all.length, hiddenTestLots } };
   });
 
   /** One lot: the card, the seller, its sales record, royalty lineage, and the content when the caller owns it. */
@@ -546,7 +570,8 @@ export function registerMarketHouse(registerLensAction) {
     const sales = salesSince(db, since);
     const ids = [...sales.keys()];
     const listings = ids.map((id) => getListing(db, id)).filter((l) => l && (l.status === "active" || l.status === "sold"));
-    const cards = cardsFor(db, listings).map((c) => ({ ...c, windowSales: sales.get(c.id)?.n || 0, windowRevenue: sales.get(c.id)?.revenue || 0, lastSaleAt: sales.get(c.id)?.last || null }));
+    const me = actorOf(ctx);
+    const cards = hideQaProbes(cardsFor(db, listings), (c) => c?.title, (c) => !!me && c?.seller?.id === me).rows.map((c) => ({ ...c, windowSales: sales.get(c.id)?.n || 0, windowRevenue: sales.get(c.id)?.revenue || 0, lastSaleAt: sales.get(c.id)?.last || null }));
     cards.sort((a, b) => b.windowSales - a.windowSales || b.windowRevenue - a.windowRevenue || String(b.lastSaleAt).localeCompare(String(a.lastSaleAt)));
     const total = cards.reduce((s, c) => ({ sales: s.sales + c.windowSales, revenue: round2(s.revenue + c.windowRevenue) }), { sales: 0, revenue: 0 });
     return { ok: true, result: { window, lots: cards.slice(0, Math.min(50, Number(params.limit) || 20)), total } };

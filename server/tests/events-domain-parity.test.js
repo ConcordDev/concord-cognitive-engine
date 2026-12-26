@@ -51,7 +51,12 @@ describe("events ticketing — tiers + registration + capacity", () => {
     const regs = call("registration-list", ctxA, { eventId });
     assert.equal(regs.ok, true);
     assert.equal(regs.result.count, 1);
-    assert.equal(regs.result.revenue, 200);
+    // Registration takes no payment: the tier price is listed, not collected.
+    assert.equal(regs.result.listedTotal, 200);
+    assert.equal(regs.result.collected, 0);
+    assert.equal(regs.result.revenue, undefined);
+    assert.equal(reg.result.registration.amountListed, 200);
+    assert.equal(reg.result.registration.amountPaid, undefined);
   });
 
   it("rejects registration when tier is sold out", () => {
@@ -155,12 +160,14 @@ describe("events budget builder — line items", () => {
     assert.equal(sum.result.actualRevenue, 5000);
   });
 
-  it("budget summary folds ticket revenue from tiers", () => {
+  it("budget summary shows listed ticket value apart from revenue", () => {
     const eventId = newEvent();
     const tierId = call("tier-create", ctxA, { eventId, name: "GA", price: 100, quantity: 50 }).result.tier.id;
     call("register-attendee", ctxA, { eventId, tierId, name: "X", email: "x@x.io", quantity: 2 });
     const sum = call("budget-summary", ctxA, { eventId });
-    assert.equal(sum.result.ticketRevenue, 200);
+    assert.equal(sum.result.ticketListed, 200);
+    assert.equal(sum.result.ticketRevenue, undefined);
+    assert.equal(sum.result.actualRevenue, 0);
   });
 
   it("updates and deletes budget lines", () => {

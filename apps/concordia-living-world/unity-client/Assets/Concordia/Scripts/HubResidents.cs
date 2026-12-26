@@ -50,6 +50,10 @@ namespace Concordia
 
         public static void Apply(string frameJson)
         {
+            // P0-15 kill-switch: cf.net.livingHub defaults on (landed
+            // live); server/local off leaves the crowd unlabeled,
+            // exactly the offline behaviour — nothing invented.
+            if (!Aura.ConcordiaFlags.Get(Aura.ConcordiaFlags.NetLivingHub, true)) return;
             ResidentsFrame frame = null;
             try { frame = JsonUtility.FromJson<ResidentsFrame>(frameJson); }
             catch (Exception e) { Debug.LogWarning("[Concordia] HubResidents: unreadable npc:residents (" + e.Message + ")"); }

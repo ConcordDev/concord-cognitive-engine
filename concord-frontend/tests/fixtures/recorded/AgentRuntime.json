@@ -1,0 +1,766 @@
+{
+ "POST /api/lens/run agents.runtimeOverview": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "totalRuns": 0,
+     "completed": 0,
+     "halted": 0,
+     "totalTokensSpent": 0,
+     "activeSchedules": 0,
+     "totalSchedules": 0,
+     "graphCount": 0,
+     "budgetedAgents": 0,
+     "threadCount": 0,
+     "recentRuns": []
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "totalRuns": 0,
+     "completed": 0,
+     "halted": 0,
+     "totalTokensSpent": 0,
+     "activeSchedules": 0,
+     "totalSchedules": 0,
+     "graphCount": 0,
+     "budgetedAgents": 0,
+     "threadCount": 0,
+     "recentRuns": []
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "totalRuns": 0,
+     "completed": 0,
+     "halted": 0,
+     "totalTokensSpent": 0,
+     "activeSchedules": 0,
+     "totalSchedules": 0,
+     "graphCount": 1,
+     "budgetedAgents": 0,
+     "threadCount": 0,
+     "recentRuns": []
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "totalRuns": 0,
+     "completed": 0,
+     "halted": 0,
+     "totalTokensSpent": 0,
+     "activeSchedules": 0,
+     "totalSchedules": 0,
+     "graphCount": 1,
+     "budgetedAgents": 0,
+     "threadCount": 0,
+     "recentRuns": []
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "totalRuns": 0,
+     "completed": 0,
+     "halted": 0,
+     "totalTokensSpent": 0,
+     "activeSchedules": 1,
+     "totalSchedules": 1,
+     "graphCount": 1,
+     "budgetedAgents": 0,
+     "threadCount": 0,
+     "recentRuns": []
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "totalRuns": 0,
+     "completed": 0,
+     "halted": 0,
+     "totalTokensSpent": 0,
+     "activeSchedules": 1,
+     "totalSchedules": 1,
+     "graphCount": 1,
+     "budgetedAgents": 0,
+     "threadCount": 0,
+     "recentRuns": []
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "totalRuns": 0,
+     "completed": 0,
+     "halted": 0,
+     "totalTokensSpent": 0,
+     "activeSchedules": 1,
+     "totalSchedules": 1,
+     "graphCount": 1,
+     "budgetedAgents": 0,
+     "threadCount": 0,
+     "recentRuns": []
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "totalRuns": 0,
+     "completed": 0,
+     "halted": 0,
+     "totalTokensSpent": 0,
+     "activeSchedules": 1,
+     "totalSchedules": 1,
+     "graphCount": 1,
+     "budgetedAgents": 1,
+     "threadCount": 0,
+     "recentRuns": []
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "totalRuns": 0,
+     "completed": 0,
+     "halted": 0,
+     "totalTokensSpent": 0,
+     "activeSchedules": 1,
+     "totalSchedules": 1,
+     "graphCount": 1,
+     "budgetedAgents": 1,
+     "threadCount": 0,
+     "recentRuns": []
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "totalRuns": 0,
+     "completed": 0,
+     "halted": 0,
+     "totalTokensSpent": 0,
+     "activeSchedules": 1,
+     "totalSchedules": 1,
+     "graphCount": 1,
+     "budgetedAgents": 0,
+     "threadCount": 0,
+     "recentRuns": []
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "totalRuns": 0,
+     "completed": 0,
+     "halted": 0,
+     "totalTokensSpent": 0,
+     "activeSchedules": 1,
+     "totalSchedules": 1,
+     "graphCount": 1,
+     "budgetedAgents": 0,
+     "threadCount": 0,
+     "recentRuns": []
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "totalRuns": 0,
+     "completed": 0,
+     "halted": 0,
+     "totalTokensSpent": 0,
+     "activeSchedules": 1,
+     "totalSchedules": 1,
+     "graphCount": 1,
+     "budgetedAgents": 0,
+     "threadCount": 0,
+     "recentRuns": []
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run agents.saveGraph": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "graph": {
+      "id": "graph_my3wxduv_ty2vbh",
+      "name": "Sample",
+      "nodes": [
+       {
+        "id": "a1",
+        "agentId": "a1",
+        "label": "Scout",
+        "role": "orchestrator"
+       },
+       {
+        "id": "a2",
+        "agentId": "a2",
+        "label": "Editor",
+        "role": "worker"
+       }
+      ],
+      "edges": [
+       {
+        "from": "a1",
+        "to": "a2",
+        "label": "delegates"
+       }
+      ],
+      "createdAt": "2026-12-26T04:21:53.383Z",
+      "updatedAt": "2026-12-26T04:21:53.383Z"
+     },
+     "created": true
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run agents.runGraph": [
+  {
+   "status": 404,
+   "data": {
+    "ok": false,
+    "error": "graph not found"
+   }
+  }
+ ],
+ "POST /api/lens/run agents.deleteGraph": [
+  {
+   "status": 404,
+   "data": {
+    "ok": false,
+    "error": "graph not found"
+   }
+  }
+ ],
+ "POST /api/lens/run agents.createSchedule": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "schedule": {
+      "id": "sched_my3wxdyr_2pqs2v",
+      "agentId": "a1",
+      "agentName": "Scout",
+      "kind": "interval",
+      "spec": "18000000",
+      "goal": "Sample",
+      "enabled": true,
+      "createdAt": "2026-12-26T04:21:53.523Z",
+      "lastFiredAt": null,
+      "fireCount": 0,
+      "auto": false
+     }
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run agents.fireSchedule": [
+  {
+   "status": 404,
+   "data": {
+    "ok": false,
+    "error": "schedule not found"
+   }
+  }
+ ],
+ "POST /api/lens/run agents.toggleSchedule": [
+  {
+   "status": 404,
+   "data": {
+    "ok": false,
+    "error": "schedule not found"
+   }
+  }
+ ],
+ "POST /api/lens/run agents.deleteSchedule": [
+  {
+   "status": 404,
+   "data": {
+    "ok": false,
+    "error": "schedule not found"
+   }
+  }
+ ],
+ "POST /api/lens/run agents.postMessage": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "thread": {
+      "agentId": "a1",
+      "agentName": "Scout",
+      "messages": [
+       {
+        "id": "msg_my3wxe2j_bncqaq",
+        "role": "user",
+        "text": "Sample",
+        "ts": "2026-12-26T04:21:53.659Z"
+       }
+      ],
+      "createdAt": "2026-12-26T04:21:53.659Z"
+     },
+     "replied": false,
+     "note": "Saved. The agent model is unavailable, so there is no reply; the message still guides this agent's next runs."
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run agents.clearThread": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "cleared": true
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run agents.setBudget": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "budget": {
+      "agentId": "a1",
+      "tokenLimit": 50000,
+      "costPer1k": 3,
+      "enforce": true,
+      "tokensUsed": 0,
+      "updatedAt": "2026-12-26T04:21:53.726Z"
+     }
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run agents.resetBudget": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "budget": {
+      "agentId": "a1",
+      "tokenLimit": 50000,
+      "costPer1k": 3,
+      "enforce": true,
+      "tokensUsed": 0,
+      "updatedAt": "2026-12-26T04:21:53.750Z"
+     }
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run agents.clearBudget": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "agentId": "a1",
+     "cleared": true
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run agents.listTemplates": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "templates": [
+      {
+       "id": "tpl_research_sentinel",
+       "name": "Research Sentinel",
+       "type": "research",
+       "description": "Monitors a topic, gathers sources and synthesizes findings into DTUs.",
+       "goals": [
+        "Track new sources on the assigned topic",
+        "Summarize the most relevant findings",
+        "Create DTUs from confirmed discoveries"
+       ],
+       "tools": [
+        "web_search",
+        "summarize",
+        "classify",
+        "dtu_create"
+       ],
+       "model": "a-model",
+       "temperature": 0.3,
+       "maxTokens": 4096,
+       "author": "Concord",
+       "installs": 0
+      },
+      {
+       "id": "tpl_quality_critic",
+       "name": "Quality Critic",
+       "type": "critic",
+       "description": "Reviews artifacts for quality, completeness and consistency.",
+       "goals": [
+        "Identify weak claims and gaps",
+        "Score artifact quality",
+        "Suggest concrete improvements"
+       ],
+       "tools": [
+        "dtu_read",
+        "classify",
+        "summarize"
+       ],
+       "model": "a-model",
+       "temperature": 0.2,
+       "maxTokens": 4096,
+       "author": "Concord",
+       "installs": 0
+      },
+      {
+       "id": "tpl_ops_monitor",
+       "name": "Ops Monitor",
+       "type": "monitor",
+       "description": "Watches system metrics and raises alerts when thresholds break.",
+       "goals": [
+        "Poll key metrics on a schedule",
+        "Detect anomalies",
+        "Send alerts to the ops channel"
+       ],
+       "tools": [
+        "metric_read",
+        "graph_check",
+        "alert_send"
+       ],
+       "model": "a-model",
+       "temperature": 0.1,
+       "maxTokens": 2048,
+       "author": "Concord",
+       "installs": 0
+      },
+      {
+       "id": "tpl_content_synth",
+       "name": "Content Synthesizer",
+       "type": "synthesizer",
+       "description": "Generates and refines written content from briefs.",
+       "goals": [
+        "Draft content from a brief",
+        "Refine tone and structure",
+        "Persist final pieces as DTUs"
+       ],
+       "tools": [
+        "text_generate",
+        "summarize",
+        "dtu_create",
+        "dtu_update"
+       ],
+       "model": "a-model",
+       "temperature": 0.7,
+       "maxTokens": 8192,
+       "author": "Concord",
+       "installs": 0
+      },
+      {
+       "id": "tpl_swarm_orchestrator",
+       "name": "Swarm Orchestrator",
+       "type": "orchestrator",
+       "description": "Decomposes a goal and delegates sub-tasks to worker agents.",
+       "goals": [
+        "Break the goal into sub-tasks",
+        "Delegate to the best-matched worker",
+        "Aggregate and verify results"
+       ],
+       "tools": [
+        "classify",
+        "db_query",
+        "summarize"
+       ],
+       "model": "a-model",
+       "temperature": 0.3,
+       "maxTokens": 8192,
+       "author": "Concord",
+       "installs": 0
+      }
+     ],
+     "total": 5
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run agents.importTemplate": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "agentDefinition": {
+      "name": "Sample",
+      "type": "research",
+      "description": "Monitors a topic, gathers sources and synthesizes findings into DTUs.",
+      "goals": [
+       "Track new sources on the assigned topic",
+       "Summarize the most relevant findings",
+       "Create DTUs from confirmed discoveries"
+      ],
+      "tools": [
+       "web_search",
+       "summarize",
+       "classify",
+       "dtu_create"
+      ],
+      "model": "a-model",
+      "temperature": 0.3,
+      "maxTokens": 4096,
+      "enabled": false,
+      "status": "dormant",
+      "tickCount": 0,
+      "successRate": 0,
+      "avgLatency": 0,
+      "createdAt": "2026-12-26T04:21:53.836Z",
+      "memory": [],
+      "logs": [],
+      "importedFrom": "tpl_research_sentinel"
+     },
+     "template": {
+      "id": "tpl_research_sentinel",
+      "name": "Research Sentinel",
+      "type": "research",
+      "description": "Monitors a topic, gathers sources and synthesizes findings into DTUs.",
+      "goals": [
+       "Track new sources on the assigned topic",
+       "Summarize the most relevant findings",
+       "Create DTUs from confirmed discoveries"
+      ],
+      "tools": [
+       "web_search",
+       "summarize",
+       "classify",
+       "dtu_create"
+      ],
+      "model": "a-model",
+      "temperature": 0.3,
+      "maxTokens": 4096,
+      "author": "Concord",
+      "installs": 1
+     }
+    }
+   }
+  }
+ ],
+ "POST /api/lens/agents": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "artifact": {
+     "id": "lart_08d1fc95ae8cfca91760",
+     "domain": "agents",
+     "type": "agent",
+     "ownerId": "recorder",
+     "title": "Sample",
+     "data": {
+      "name": "Sample",
+      "type": "research",
+      "description": "Monitors a topic, gathers sources and synthesizes findings into DTUs.",
+      "goals": [
+       "Track new sources on the assigned topic",
+       "Summarize the most relevant findings",
+       "Create DTUs from confirmed discoveries"
+      ],
+      "tools": [
+       "web_search",
+       "summarize",
+       "classify",
+       "dtu_create"
+      ],
+      "model": "a-model",
+      "temperature": 0.3,
+      "maxTokens": 4096,
+      "enabled": false,
+      "status": "dormant",
+      "tickCount": 0,
+      "successRate": 0,
+      "avgLatency": 0,
+      "createdAt": "2026-12-26T04:21:53.836Z",
+      "memory": [],
+      "logs": [],
+      "importedFrom": "tpl_research_sentinel",
+      "isRunning": false
+     },
+     "meta": {
+      "tags": [],
+      "status": "draft",
+      "visibility": "private",
+      "scope": "local",
+      "consent": {
+       "publishToMarketplace": false,
+       "shareToFeed": false,
+       "allowCitations": false,
+       "allowAiTraining": false
+      },
+      "visibilitySetByOwner": false
+     },
+     "createdAt": "2026-12-26T04:21:53.842Z",
+     "updatedAt": "2026-12-26T04:21:53.842Z",
+     "version": 1,
+     "qualityScore": 0.3,
+     "_dtuIds": [
+      "dtu_180fdcd01198551f6791"
+     ]
+    }
+   }
+  }
+ ],
+ "DELETE /api/lens/agents/lart_08d1fc95ae8cfca91760": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "deleted": "lart_08d1fc95ae8cfca91760",
+    "sweptExhausts": 2
+   }
+  }
+ ],
+ "POST /api/lens/run agents.uninstallTemplate": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "template": {
+      "id": "tpl_research_sentinel",
+      "name": "Research Sentinel",
+      "type": "research",
+      "description": "Monitors a topic, gathers sources and synthesizes findings into DTUs.",
+      "goals": [
+       "Track new sources on the assigned topic",
+       "Summarize the most relevant findings",
+       "Create DTUs from confirmed discoveries"
+      ],
+      "tools": [
+       "web_search",
+       "summarize",
+       "classify",
+       "dtu_create"
+      ],
+      "model": "a-model",
+      "temperature": 0.3,
+      "maxTokens": 4096,
+      "author": "Concord",
+      "installs": 0
+     }
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run agents.listTaskDefinitions": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "taskDefinitions": [],
+     "total": 0
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "taskDefinitions": [
+      {
+       "id": "taskdef_my3wxebs_vt2at9",
+       "name": "Parse nightly logs",
+       "requiredSkills": [],
+       "priority": "normal",
+       "description": "Sample",
+       "createdAt": "2026-12-26T04:21:53.992Z"
+      }
+     ],
+     "total": 1
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "taskDefinitions": [],
+     "total": 0
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run agents.createTaskDefinition": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "taskDefinition": {
+      "id": "taskdef_my3wxebs_vt2at9",
+      "name": "Parse nightly logs",
+      "requiredSkills": [],
+      "priority": "normal",
+      "description": "Sample",
+      "createdAt": "2026-12-26T04:21:53.992Z"
+     }
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run agents.deleteTaskDefinition": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "deleted": true
+    }
+   }
+  }
+ ]
+}

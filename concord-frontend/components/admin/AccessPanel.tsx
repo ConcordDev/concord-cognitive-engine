@@ -241,7 +241,6 @@ function PermissionMatrixSection() {
         <div>
           <h2 className="text-sm font-semibold flex items-center gap-2">
             <Grid3X3 className="w-4 h-4" /> Permission matrix
-            <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/5 text-gray-400 font-mono">admin.permissionMatrix</span>
           </h2>
           <p className={ds.textMuted}>
             Live roles + SoD rules from /api/admin/permission-matrix/data, then the analysis macro.

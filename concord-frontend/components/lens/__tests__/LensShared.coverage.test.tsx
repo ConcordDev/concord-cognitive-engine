@@ -266,7 +266,7 @@ describe('LensFeedButton', () => {
   it('pulls a feed in full and compact forms and reports a failure', async () => {
     const full = render(<LensFeedButton domain="seismology" label="Pull quakes" />);
     await press(/Get latest/);
-    expect(full.container.textContent).toMatch(/Saved 3 new items from USGS to My Vault · 2 already there/);
+    expect(full.container.textContent).toMatch(/Saved 3 new items from USGS to your library · 2 already there/);
     cleanup();
     const compact = render(<LensFeedButton domain="seismology" compact />);
     await press(/Get latest/);
@@ -344,7 +344,7 @@ describe('LiveIndicator', () => {
     const view = render(<LiveIndicator isLive={false} lastUpdated={null} />);
     expect(view.container.textContent).toMatch(/Connecting/);
     await act(async () => { await vi.advanceTimersByTimeAsync(BADGE_SETTLE_MS + 500); });
-    expect(view.container.textContent).toMatch(/Disconnected/);
+    expect(view.container.textContent).toMatch(/Live updates off/);
     view.rerender(<QueryClientProvider client={new QueryClient()}><LiveIndicator isLive lastUpdated={new Date().toISOString()} /></QueryClientProvider>);
     await act(async () => { await vi.advanceTimersByTimeAsync(10); });
     expect(view.container.textContent).toMatch(/Connected/);

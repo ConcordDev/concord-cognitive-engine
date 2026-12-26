@@ -42,14 +42,20 @@ push and pull-request triggers noted at the top of the workflow.
 
 ## Pipeline
 
-In order: checkout (with Git LFS) → pull assets
+In order: checkout (with Git LFS) → headless pins (guard/ledger
+Node tests + guard check; exit 3 = unverified legs, tolerated,
+exit 1 fails) → pull assets
 (`scripts/assets/pull-assets.mjs`, the P0-04 rail) → EditMode tests
 → PlayMode tests → WebGL build
 (`Concordia.Editor.ConcordiaWebExport.Export`, staged via
 `CONCORD_UNITY_STAGING`) → desktop build
 (`Concordia.Editor.ConcordiaServerExport.BuildLinuxServer`, the
 project's standalone batch build, via `CONCORD_SERVER_BUILD`) →
-R2 upload → size report (PF-07's `scripts/assets/budget.mjs`, when
+P0-26 save round-trip diff (when the harness lands and
+`CONCORDIA_ROUNDTRIP_BASE` names a test server; named warning
+otherwise) → R2 upload (unconfigured store = named warning +
+builds preserved as workflow artifacts, Q2 open; configured R2
+stays strict) → size report (PF-07's `scripts/assets/budget.mjs`, when
 it lands) → AnimationCoverage report (AN-05's EditMode tests,
 surfaced into the job summary when they land). Test results and
 logs are uploaded as workflow artifacts on every run.

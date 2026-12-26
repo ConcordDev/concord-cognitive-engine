@@ -3,16 +3,16 @@
 /**
  * NeuroActionPanel — EEG/neural signal workbench.
  * frequencyAnalysis (FFT band power) / connectivityAnalysis / erpAnalysis +
- * mint/DM/publish/agent.
+ * mint/agent.
  */
 
 import { readAgentReply } from '@/lib/agent-reply';
 import { useState, useMemo } from 'react';
-import { Brain, Activity, Network, Zap, Sparkles, Send, Globe, Wand2, Loader2, Check, AlertTriangle } from 'lucide-react';
+import { Brain, Activity, Network, Zap, Sparkles, Wand2, Loader2, Check, AlertTriangle } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { api, apiHelpers } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
-import { usePipe, useRecallableAction, RecallSlot } from '@/components/panel-polish';
+import { usePipe } from '@/components/panel-polish';
 import { withContentLicense } from '@/components/dtu/ContentClassLicenseFields';
 
 interface MacroEnvelope<T> { ok: boolean; result?: T; error?: string }
@@ -25,7 +25,7 @@ async function callMacro<T>(action: string, input: Record<string, unknown>): Pro
 }
 
 type Feedback = { kind: 'ok' | 'err'; text: string } | null;
-type ActionId = 'freq' | 'conn' | 'erp' | 'sim' | 'mint' | 'dm' | 'publish' | 'agent';
+type ActionId = 'freq' | 'conn' | 'erp' | 'sim' | 'mint' | 'agent';
 function pickMessage(e: unknown): string { const ax = e as { response?: { data?: { error?: string } }; message?: string }; return ax?.response?.data?.error ?? ax?.message ?? 'request failed'; }
 
 interface BandStat { absolutePower: number; relativePower: number; label: string; association: string }
@@ -55,7 +55,6 @@ const BAND_COLORS: Record<string, string> = { delta: '#1e40af', theta: '#7c3aed'
 
 export function NeuroActionPanel() {
   const [signalKind, setSignalKind] = useState<'composite' | 'alpha' | 'beta' | 'delta' | 'gamma'>('composite');
-  const [recipient, setRecipient] = useState('');
   const channels = useMemo(() => {
     if (signalKind === 'composite') return generateChannels();
     const sampleRate = 256, n = sampleRate * 4;
@@ -71,7 +70,6 @@ export function NeuroActionPanel() {
   const [erpResult, setErpResult] = useState<ErpResult | null>(null);
   const [simState, setSimState] = useState<{ kind: string; channels: number; samples: number } | null>(null);
   const [mintedDtuId, setMintedDtuId] = useState<string | null>(null);
-  const [publishedDtuId, setPublishedDtuId] = useState<string | null>(null);
   const [agentReply, setAgentReply] = useState<string | null>(null);
 
   const ok = (m: string) => setFeedback({ kind: 'ok', text: m });
@@ -93,19 +91,6 @@ export function NeuroActionPanel() {
   };
 
   const pipe = usePipe();
-  const dmRecall = useRecallableAction({
-    label: 'DM',
-    windowMs: 60_000,
-    onUndo: async (id) => { await api.delete(`/api/social/dm/${encodeURIComponent(id)}`); },
-  });
-  const publishRecall = useRecallableAction({
-    label: 'publish',
-    windowMs: 30_000,
-    onUndo: async (id) => {
-      await api.delete(`/api/dtus/${encodeURIComponent(id)}/publish`);
-      setPublishedDtuId(null);
-    },
-  });
 
   async function actFreq() {
     setBusy('freq'); setFeedback(null);
@@ -137,35 +122,6 @@ export function NeuroActionPanel() {
       if (id) { setMintedDtuId(id); pipe.publish('neuro.mintedDtuId', id, { label: `bench ${id.slice(0, 8)}` }); ok(`Neuro DTU ${id} · synthetic: true`); } else err('No DTU id.');
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
-  async function actDm() {
-    if (!recipient.trim()) { err('Recipient required.'); return; }
-    setBusy('dm'); setFeedback(null);
-    const ch0 = freqResult?.channels?.[0];
-    const body = [`🧠 EEG bench`, '', ch0 ? `Dominant: ${ch0.dominantBand.name} (${ch0.dominantBand.relativePower}%) — ${ch0.dominantBand.association}` : '', ch0 ? `Peak ${ch0.peakFrequency} Hz · arousal ${ch0.indices.arousalLevel} · attention ${ch0.indices.attentionIndex}` : '', connResult?.significantConnections?.length ? `${connResult.significantConnections.length} functional connections` : '', mintedDtuId ? `\n[DTU ${mintedDtuId}]` : ''].filter(Boolean).join('\n');
-    try {
-      const messageId = await dmRecall.run(async () => {
-        const r = await api.post('/api/social/dm', { toUserId: recipient.trim(), content: body });
-        if (r.data?.ok === false) throw new Error(r.data?.error ?? 'send failed');
-        return r.data?.message?.id as string;
-      });
-      if (messageId) { ok('Sent. 60s to recall.'); setRecipient(''); }
-    } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
-  }
-  async function actPublish() {
-    if (!freqResult) { err('Run freq analysis first.'); return; }
-    setBusy('publish'); setFeedback(null);
-    try {
-      const id = await publishRecall.run(async () => {
-        const r = await api.post('/api/lens/run', { domain: 'dtu', name: 'create', input: withContentLicense({ title: `EEG dataset — ${signalKind} (synthetic demo)`, tags: ['neuro', 'eeg', 'public', 'synthetic'], source: 'neuro:dataset:publish', meta: { visibility: 'public', consent: { allowCitations: true }, synthetic: true, freq: freqResult } }, 'knowledge', ['private', 'public_view', 'social_post']) });
-        const newId = r.data?.result?.dtu?.id ?? r.data?.dtu?.id ?? r.data?.result?.id;
-        if (!newId) throw new Error('No DTU id.');
-        const pub = await api.post(`/api/dtus/${encodeURIComponent(newId)}/publish`);
-        if (pub.data?.ok === false) throw new Error(pub.data?.error ?? 'publish failed');
-        return newId as string;
-      });
-      if (id) { setPublishedDtuId(id); pipe.publish('neuro.publishedDtuId', id, { label: `dataset ${id.slice(0, 8)}` }); ok(`Published ${id.slice(0, 8)}… · 30s to recall.`); }
-    } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
-  }
   async function actAgent() {
     setBusy('agent'); setFeedback(null); setAgentReply(null);
     try {
@@ -183,8 +139,6 @@ export function NeuroActionPanel() {
     { id: 'erp' as ActionId, label: 'ERP', desc: 'event-related potential', icon: Zap, accent: '#f59e0b', handler: actErp },
     { id: 'sim' as ActionId, label: 'Sim signal', desc: 'generate channels', icon: Brain, accent: '#06b6d4', handler: actSim },
     { id: 'mint' as ActionId, label: mintedDtuId ? 'Saved' : 'Mint', desc: mintedDtuId ? mintedDtuId : 'Private EEG DTU', icon: Sparkles, accent: '#3b82f6', handler: actMint },
-    { id: 'dm' as ActionId, label: 'DM', desc: 'Send EEG brief', icon: Send, accent: '#f472b6', handler: actDm },
-    { id: 'publish' as ActionId, label: publishedDtuId ? 'Published' : 'Publish', desc: publishedDtuId ? `${publishedDtuId.slice(0, 8)}…` : 'Public dataset', icon: Globe, accent: '#15803d', handler: actPublish },
     { id: 'agent' as ActionId, label: 'Interpret', desc: 'Agent: cognitive state', icon: Wand2, accent: '#eab308', handler: actAgent },
   ];
 
@@ -215,14 +169,9 @@ export function NeuroActionPanel() {
           <option value="gamma">Gamma 40 Hz</option>
         </select>
         <div className="bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[11px] text-zinc-400 font-mono">{channels.length} ch · {channels[0].samples.length} samp · {channels[0].sampleRate} Hz</div>
-        <input type="text" value={recipient} onChange={(e) => setRecipient(e.target.value)} className="bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white" placeholder="DM recipient" aria-label="DM recipient" />
         {simState && <div className="bg-zinc-900 border border-cyan-700 rounded px-3 py-1.5 text-[11px] text-cyan-300 font-mono">sim: {simState.kind}</div>}
       </div>
 
-      <div className="flex items-center gap-2 flex-wrap">
-        <RecallSlot ctl={dmRecall} />
-        <RecallSlot ctl={publishRecall} />
-      </div>
 
       <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-2">
         {actions.map(act => {

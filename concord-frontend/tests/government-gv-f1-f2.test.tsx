@@ -67,10 +67,33 @@ describe('GV-F2 — the finder frames the state delegation honestly', () => {
     fireEvent.change(screen.getByPlaceholderText(/Address or ZIP/i), { target: { value: '12601' } });
     fireEvent.click(screen.getByRole('button', { name: /Find/i }));
     expect(await screen.findByText(/NY federal delegation — 2 members/)).toBeInTheDocument();
-    expect(screen.getByText(/your own House member is your district/)).toBeInTheDocument();
+    expect(screen.getByText(/A ZIP can cross more than one House district.*Enter your street address/)).toBeInTheDocument();
     const names = screen.getAllByText(/Senior Senator|Career Rep/).map((el) => el.textContent);
     expect(names[0]).toBe('Senior Senator');
     expect(screen.getByText(/U\.S\. Senate/)).toBeInTheDocument();
     await waitFor(() => expect(screen.getByText(/District 18/)).toBeInTheDocument());
+  });
+
+  it('a street address marks your own members, lists them first and names the district', async () => {
+    lensRunMock.mockResolvedValue({
+      data: {
+        ok: true,
+        result: {
+          state: 'NY', total: 3, notes: '', district: '18', matchedAddress: '62 CIVIC CTR PLZ, POUGHKEEPSIE, NY, 12601', addressMatched: true,
+          representatives: [
+            { name: 'Other Rep', party: 'R', office: 'U.S. House', level: 'federal', district: '17' },
+            { name: 'My Rep', party: 'D', office: 'U.S. House', level: 'federal', district: '18', yours: true },
+            { name: 'Senior Senator', party: 'D', office: 'U.S. Senate', level: 'federal', yours: true },
+          ],
+        },
+      },
+    });
+    render(<RepresentativeFinder />);
+    fireEvent.change(screen.getByPlaceholderText(/Address or ZIP/i), { target: { value: '62 Civic Center Plaza, Poughkeepsie, NY' } });
+    fireEvent.click(screen.getByRole('button', { name: /Find/i }));
+    expect((await screen.findByTestId('rep-district-note')).textContent).toBe('Your House district is NY-18 (for 62 CIVIC CTR PLZ, POUGHKEEPSIE, NY, 12601). Your members are marked and listed first.');
+    expect(screen.getAllByTestId('rep-yours')).toHaveLength(2);
+    const names = screen.getAllByText(/Senior Senator|My Rep|Other Rep/).map((el) => el.textContent);
+    expect(names).toEqual(['Senior Senator', 'My Rep', 'Other Rep']);
   });
 });

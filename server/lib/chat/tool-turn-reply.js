@@ -75,7 +75,7 @@ const TOOL_DESCRIPTION_SCRUB = [
 // Design and image tool ids. A failed compute or search step still names
 // itself ("I couldn't complete run_compute"); those receipts are not the
 // schema text this pass is stripping.
-const TOOL_IDENT_RE = /\b(?:generate_3d|generate_image|conkay_build_edit|conkay_build_size|conkay_build_uncertainty|conkay_build_make|conkay_build_measured|conkay_build|conkay_design|conkay_solve|conkay_compile_brief|conkay_solver_list|conkay_ir_schema)\b/gi;
+const TOOL_IDENT_RE = /\b(?:generate_3d|generate_image|conkay_build_edit|conkay_build_size|conkay_build_uncertainty|conkay_build_make|conkay_build_measured|conkay_materials|conkay_build|conkay_design|conkay_solve|conkay_compile_brief|conkay_solver_list|conkay_ir_schema)\b/gi;
 
 /**
  * Last pass on text a person will read. Strips tool identifiers and the

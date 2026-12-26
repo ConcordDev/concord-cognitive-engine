@@ -40,9 +40,9 @@
     "citation": "N.Y. EPTL § 4-1.1",
     "summary": "New York uses a fixed-dollar-allowance-plus-fraction formula for a surviving spouse when descendants also survive. The exact dollar figure is set by statute and has been amended over time — verify the current amount before relying on it.",
     "scenarios": [
-      { "survivedBy": "Spouse + descendants", "share": "Spouse takes a statutory dollar allowance off the top (commonly cited as $50,000, but verify the current figure) plus one-half of the remaining estate; the descendants share the other half per stirpes." },
+      { "survivedBy": "Spouse + descendants", "share": "Spouse takes a statutory dollar allowance off the top (commonly cited as $50,000, but verify the current figure) plus one-half of the remaining estate; the descendants share the other half by representation (New York's own rule, EPTL § 1-2.16: equal shares at the nearest generation with a living member)." },
       { "survivedBy": "Spouse only, no descendants", "share": "Spouse takes the entire estate." },
-      { "survivedBy": "Descendants only, no surviving spouse", "share": "Descendants take the entire estate, per stirpes." },
+      { "survivedBy": "Descendants only, no surviving spouse", "share": "Descendants take the entire estate, by representation (EPTL § 1-2.16)." },
       { "survivedBy": "No surviving spouse, no descendants", "share": "Estate passes to surviving parents; if none, to siblings and their descendants; then to a widening circle of relatives under the statutory table." }
     ],
     "disclaimer": "This is a simplified summary of a real statute for educational reference only — it is not legal advice. The dollar allowance is set by statute and is periodically amended by the legislature; verify the current figure and consult a licensed estate-planning attorney before relying on this for an actual estate."

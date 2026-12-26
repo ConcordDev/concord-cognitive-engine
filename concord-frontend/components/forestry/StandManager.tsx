@@ -151,8 +151,51 @@ export function StandManager() {
         <h3 className="text-sm font-bold text-zinc-100">Stand Manager</h3>
       </div>
 
-      {dash && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-2 mb-3">
+      {/* No stand yet: the forester's first look is fire activity, then a
+          labelled cruise card for the first stand. The counters (and the
+          one-row form) wait until there is a stand, so this no longer reads
+          as Mining's screen with the labels swapped (Dec 25 walk). */}
+      {stands.length === 0 && (
+        <div data-testid="forestry-first-stand" className="space-y-3 mb-3">
+          <div>
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-amber-300">Fire activity</h4>
+            <p className="text-xs text-zinc-400 mt-0.5 mb-2">Current incidents from InciWeb.</p>
+            <LensFeedButton domain="forestry" label="Wildfires (InciWeb)" errorText="The wildfire feed is unavailable — InciWeb didn’t respond, so nothing was saved. Try again later." />
+          </div>
+          <form
+            className="rounded-xl border border-emerald-700/40 bg-emerald-950/20 p-3"
+            onSubmit={(e) => { e.preventDefault(); void addStand(); }}
+          >
+            <h4 className="text-base font-semibold text-zinc-100">Cruise your first stand</h4>
+            <p className="text-xs text-zinc-400 mt-0.5 mb-3">Name the block of woods and what grows there. Surveys, thinning and harvests are logged against it.</p>
+            <div className="grid grid-cols-2 gap-2">
+              <label className="col-span-2 text-[11px] text-zinc-400">Stand name
+                <input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="e.g. North ridge hardwoods"
+                  className="mt-1 w-full bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-sm text-zinc-200" />
+              </label>
+              <label className="col-span-2 text-[11px] text-zinc-400">Main species
+                <select value={form.species} onChange={e => setForm({ ...form, species: e.target.value })}
+                  className="mt-1 w-full bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-sm text-zinc-200">
+                  {SPECIES.map(sp => <option key={sp} value={sp}>{sp.replace(/_/g, ' ')}</option>)}
+                </select>
+              </label>
+              <label className="text-[11px] text-zinc-400">Acres
+                <input inputMode="decimal" value={form.acres} onChange={e => setForm({ ...form, acres: e.target.value })}
+                  className="mt-1 w-full bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-sm text-zinc-200" />
+              </label>
+              <label className="text-[11px] text-zinc-400">Trees per acre
+                <input inputMode="numeric" value={form.treesPerAcre} onChange={e => setForm({ ...form, treesPerAcre: e.target.value })}
+                  className="mt-1 w-full bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-sm text-zinc-200" />
+              </label>
+            </div>
+            <button type="submit" className="mt-3 w-full px-3 py-2 text-sm rounded bg-emerald-700 hover:bg-emerald-600 text-white font-semibold">Add stand</button>
+            {formError && <p role="alert" className="mt-2 text-xs text-rose-300">{formError}</p>}
+          </form>
+        </div>
+      )}
+
+      {dash && stands.length > 0 && (
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-3">
           {([['Stands', dash.stands], ['Acres', dash.totalAcres], ['Activities', dash.activities]] as const).map(([l, v]) => (
             <div key={l} className="bg-zinc-900/60 border border-zinc-800 rounded-lg px-2 py-1.5 text-center">
               <p className="text-sm font-bold text-zinc-100">{v}</p>
@@ -162,6 +205,7 @@ export function StandManager() {
         </div>
       )}
 
+      {stands.length > 0 && <>
       <div className="mb-3"><LensFeedButton domain="forestry" label="Wildfires (InciWeb)" errorText="The wildfire feed is unavailable — InciWeb didn’t respond, so nothing was saved. Try again later." /></div>
 
       <div className="bg-zinc-900/60 border border-zinc-800 rounded-lg p-2.5 mb-3 flex flex-wrap gap-1.5">
@@ -179,6 +223,7 @@ export function StandManager() {
           className="px-2.5 py-1 text-xs rounded bg-emerald-700 hover:bg-emerald-600 text-white font-semibold">Add stand</button>
       </div>
       {formError && <p role="alert" className="mb-3 text-xs text-rose-300">{formError}</p>}
+      </>}
 
       {stands.length > 0 && (
         <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search stands by name or species"
@@ -186,7 +231,6 @@ export function StandManager() {
           className="mb-2 w-full bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-xs text-zinc-200" />
       )}
       <ul className="space-y-1">
-        {stands.length === 0 && <li className="text-xs text-zinc-400 italic py-3 text-center">No stands yet.</li>}
         {stands.length > 0 && visibleStands.length === 0 && (
           <li className="text-xs text-zinc-400 italic py-3 text-center">No stands match &ldquo;{query}&rdquo;.</li>
         )}

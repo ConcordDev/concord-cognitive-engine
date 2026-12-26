@@ -1,0 +1,118 @@
+{
+ "POST /api/lens/run dtu.create": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "ok": true,
+     "dtu": {
+      "id": "dtu_ecb8fbd7b5c39a26c130",
+      "title": "Energy snapshot — AL RES — 2026-03",
+      "tags": [
+       "energy",
+       "eia",
+       "bill",
+       "state:AL",
+       "sector:RES"
+      ],
+      "tier": "regular",
+      "lineage": [],
+      "source": "energy:bill:snapshot",
+      "meta": {
+       "visibility": "private",
+       "consent": {
+        "allowCitations": false
+       },
+       "energy": {
+        "state": "AL",
+        "sector": "RES",
+        "period": "2026-03",
+        "priceCentsPerKwh": 16.4,
+        "monthlyKwh": 800,
+        "estimatedBillUsd": 131.2,
+        "yearOverYearChangePct": 2.4,
+        "monthlySeries": [
+         {
+          "period": "2026-03",
+          "priceCentsPerKwh": 16.4
+         },
+         {
+          "period": "2026-02",
+          "priceCentsPerKwh": 16.1
+         }
+        ]
+       },
+       "contentClass": "dataset",
+       "skipAutoTag": true
+      },
+      "origin": {
+       "kind": "native"
+      },
+      "ownerId": "recorder",
+      "visibility": "private",
+      "consent": {
+       "publishToMarketplace": false,
+       "shareToFeed": false,
+       "allowCitations": false,
+       "allowAiTraining": false
+      },
+      "federation_tier": "local",
+      "location_regional": null,
+      "location_national": null,
+      "creatorType": "user",
+      "core": {
+       "definitions": [],
+       "invariants": [],
+       "examples": [],
+       "claims": [],
+       "nextActions": []
+      },
+      "human": {
+       "summary": "",
+       "bullets": [],
+       "examples": []
+      },
+      "machine": {},
+      "cretiHuman": "# Energy snapshot — AL RES — 2026-03",
+      "scope": "local",
+      "createdAt": "2026-12-26T04:22:05.496Z",
+      "updatedAt": "2026-12-26T04:22:05.497Z",
+      "authority": {
+       "model": "council",
+       "score": 1,
+       "votes": {},
+       "contentClass": "dataset"
+      },
+      "domain": null,
+      "contentClass": "dataset",
+      "license": {
+       "scopes": [
+        "private"
+       ],
+       "holderScopes": {},
+       "listingScopes": [],
+       "version": 1,
+       "updatedAt": "2026-12-26T04:22:05.496Z"
+      },
+      "hash": "53031456cf8ec0bf",
+      "_skipAutoTag": true,
+      "skipAutoTag": true,
+      "stats": {
+       "uses": 0,
+       "lastUsedAt": null,
+       "contexts": []
+      },
+      "abstraction": {
+       "score": 0,
+       "uses": 0,
+       "contexts": 0,
+       "hasTests": false,
+       "richness": 0
+      }
+     }
+    }
+   }
+  }
+ ]
+}

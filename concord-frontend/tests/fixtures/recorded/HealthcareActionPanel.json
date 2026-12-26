@@ -1,0 +1,73 @@
+{
+ "POST /api/lens/run healthcare.symptom-triage": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "severity": "see_doctor",
+     "candidates": [],
+     "reasoning": "Could not generate confident triage. Consult a provider."
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run healthcare.providers-search": [
+  {
+   "status": 200,
+   "data": {
+    "ok": false,
+    "error": "NPI search failed: fetch failed"
+   }
+  }
+ ],
+ "POST /api/lens/run healthcare.medications-list": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "medications": []
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run healthcare.rx-price-compare": [
+  {
+   "status": 400,
+   "data": {
+    "ok": false,
+    "error": "Rx price comparison requires a real PBM/pharmacy API. Set GOODRX_API_KEY or RXSAVER_API_KEY for live cash + insurance pricing across major chains.",
+    "meta": {
+     "drug": "Sample",
+     "zip": ""
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run dtu.create": [
+  {
+   "status": 400,
+   "data": {
+    "ok": false,
+    "error": "duplicate_blocked",
+    "reason": "duplicate_blocked"
+   }
+  }
+ ],
+ "POST /api/lens/run chat_agent.do": [
+  {
+   "status": 200,
+   "data": {
+    "ok": false,
+    "error": "fetch failed",
+    "toolCalls": [],
+    "artifacts": [],
+    "turns": 1,
+    "provider": "concord_default",
+    "model": "a-model",
+    "reply": null
+   }
+  }
+ ]
+}

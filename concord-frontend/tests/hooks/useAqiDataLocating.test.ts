@@ -4,8 +4,9 @@
  * browser that never answers getCurrentPosition, coords stayed null
  * forever — EcoOverviewHero sat on 'Locating…' perpetually, WeatherRadar
  * on 'Locating you…', and AQIPanel fell through to 'AQI failed: no
- * data'. The hook (and WeatherRadar's local copy) now resolve to the
- * same default location the denied callback uses, on a hard deadline.
+ * data'. The hook (and WeatherRadar's local copy) now always resolve on
+ * a hard deadline: to a saved Eco place, or to needsPlace so the card asks
+ * for one. There is no stand-in city (it used to be San Francisco).
  * The Meta/Health leg of the ticket is already cured at head —
  * components/meta/SystemHealth.tsx reads the nested health envelope
  * (its header comment records the flat-key defect) and does not render
@@ -20,6 +21,7 @@ vi.mock('@/lib/api/client', () => ({
 }));
 
 import { useAqiData } from '@/hooks/useAqiData';
+import { saveEcoPlace } from '@/components/eco/eco-place';
 
 const AQI = {
   aqi: 42, pm25: 10, pm10: 12, o3: 30, no2: 5, co: 0.3, so2: 2,
@@ -34,6 +36,7 @@ function setGeolocation(value: unknown) {
 
 describe('useAqiData locating resolution (FIX-graph-010)', () => {
   beforeEach(() => {
+    localStorage.clear();
     lensRunMock.mockReset();
     lensRunMock.mockResolvedValue({ data: { ok: true, result: AQI } });
     vi.useFakeTimers();
@@ -43,24 +46,36 @@ describe('useAqiData locating resolution (FIX-graph-010)', () => {
     if (geoDescriptor) Object.defineProperty(window.navigator, 'geolocation', geoDescriptor);
   });
 
-  it('a geolocation request that is never answered still resolves via the watchdog', async () => {
+  it('a geolocation request that is never answered asks for a place after the watchdog', async () => {
     setGeolocation({ getCurrentPosition: () => { /* never calls back */ } });
     const { result } = renderHook(() => useAqiData());
     expect(result.current.locating).toBe(true);
-    expect(lensRunMock).not.toHaveBeenCalled();
     await act(async () => { vi.advanceTimersByTime(6000); });
     await act(async () => { await Promise.resolve(); });
     expect(result.current.locating).toBe(false);
-    expect(lensRunMock).toHaveBeenCalledWith('eco', 'aqi-current', { lat: 37.7749, lng: -122.4194 });
-    expect(result.current.data?.aqi).toBe(42);
+    expect(result.current.needsPlace).toBe(true);
+    expect(lensRunMock).not.toHaveBeenCalled();
   });
 
-  it('geolocation unavailable resolves to the default location immediately', async () => {
+  it('geolocation unavailable uses the saved Eco place, never San Francisco', async () => {
+    localStorage.setItem('eco-place', JSON.stringify({ lat: 41.7, lng: -73.92 }));
     setGeolocation(undefined);
     const { result } = renderHook(() => useAqiData());
     await act(async () => { await Promise.resolve(); });
-    expect(result.current.locating).toBe(false);
-    expect(lensRunMock).toHaveBeenCalledWith('eco', 'aqi-current', { lat: 37.7749, lng: -122.4194 });
+    expect(result.current.needsPlace).toBe(false);
+    expect(lensRunMock).toHaveBeenCalledWith('eco', 'aqi-current', { lat: 41.7, lng: -73.92 });
+    expect(lensRunMock).not.toHaveBeenCalledWith('eco', 'aqi-current', { lat: 37.7749, lng: -122.4194 });
+  });
+
+  it('a place saved while waiting is picked up', async () => {
+    setGeolocation(undefined);
+    const { result } = renderHook(() => useAqiData());
+    await act(async () => { await Promise.resolve(); });
+    expect(result.current.needsPlace).toBe(true);
+    await act(async () => { saveEcoPlace({ lat: 40.1, lng: -74.2 }); });
+    await act(async () => { await Promise.resolve(); });
+    expect(result.current.needsPlace).toBe(false);
+    expect(lensRunMock).toHaveBeenCalledWith('eco', 'aqi-current', { lat: 40.1, lng: -74.2 });
   });
 
   it('a real position is used as-is (no fallback regression)', async () => {

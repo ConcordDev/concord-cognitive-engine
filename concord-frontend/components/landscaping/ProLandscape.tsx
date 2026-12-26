@@ -61,7 +61,6 @@ function PlantSelector() {
         <div className="flex items-center gap-2">
           <Leaf className="h-4 w-4 text-emerald-400" />
           <span className="text-sm font-semibold text-white">Plant selector</span>
-          <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">landscaping.plantSelection</span>
         </div>
         {result && (
           <SaveAsDtuButton compact apiSource="concord-landscape-plants"
@@ -137,7 +136,6 @@ function IrrigationCalc() {
         <div className="flex items-center gap-2">
           <Droplets className="h-4 w-4 text-cyan-400" />
           <span className="text-sm font-semibold text-white">Irrigation calculator</span>
-          <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">landscaping.irrigationCalc</span>
         </div>
         {result && (
           <SaveAsDtuButton compact apiSource="concord-landscape-irrigation"
@@ -205,7 +203,6 @@ function SeasonalPlanCalendar() {
         <div className="flex items-center gap-2">
           <CalendarDays className="h-4 w-4 text-amber-400" />
           <span className="text-sm font-semibold text-white">Seasonal plan</span>
-          <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">landscaping.seasonalPlan</span>
         </div>
         {result && (
           <SaveAsDtuButton compact apiSource="concord-landscape-season"
@@ -265,7 +262,6 @@ function MaterialEstimator() {
         <div className="flex items-center gap-2">
           <Truck className="h-4 w-4 text-stone-400" />
           <span className="text-sm font-semibold text-white">Bulk material estimator</span>
-          <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">landscaping.materialEstimate</span>
         </div>
         {result && (
           <SaveAsDtuButton compact apiSource="concord-landscape-material"

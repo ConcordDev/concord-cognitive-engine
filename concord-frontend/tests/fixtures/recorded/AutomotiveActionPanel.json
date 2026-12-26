@@ -1,0 +1,76 @@
+{
+ "POST /api/lens/run automotive.vin-decode": [
+  {
+   "status": 200,
+   "data": {
+    "ok": false,
+    "error": "nhtsa vpic unreachable: fetch failed"
+   }
+  }
+ ],
+ "POST /api/lens/run automotive.recall-lookup": [
+  {
+   "status": 200,
+   "data": {
+    "ok": false,
+    "error": "nhtsa recalls unreachable: fetch failed"
+   }
+  }
+ ],
+ "POST /api/lens/run automotive.maintenanceSchedule": [
+  {
+   "status": 422,
+   "data": {
+    "ok": false,
+    "error": "mileage required (odometer reading > 0)"
+   }
+  }
+ ],
+ "POST /api/lens/run automotive.diagnosticLookup": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "code": "P0420",
+     "system": "Powertrain",
+     "severity": "moderate",
+     "description": "Catalyst System Efficiency Below Threshold (Bank 1)",
+     "commonCauses": [
+      "Failed catalytic converter",
+      "Failed downstream O2 sensor"
+     ],
+     "repairGuidance": "Replace catalytic converter or downstream O2 sensor.",
+     "estimatedCost": "$200-$2000",
+     "urgency": "Schedule repair within 1 week",
+     "source": "sae-j2012"
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run dtu.create": [
+  {
+   "status": 400,
+   "data": {
+    "ok": false,
+    "error": "duplicate_blocked",
+    "reason": "duplicate_blocked"
+   }
+  }
+ ],
+ "POST /api/lens/run chat_agent.do": [
+  {
+   "status": 200,
+   "data": {
+    "ok": false,
+    "error": "fetch failed",
+    "toolCalls": [],
+    "artifacts": [],
+    "turns": 1,
+    "provider": "concord_default",
+    "model": "a-model",
+    "reply": null
+   }
+  }
+ ]
+}

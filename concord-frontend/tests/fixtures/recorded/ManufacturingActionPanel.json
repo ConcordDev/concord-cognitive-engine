@@ -1,0 +1,188 @@
+{
+ "POST /api/lens/run manufacturing.oeeCalculate": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "availability": 94,
+     "performance": 89,
+     "quality": 98,
+     "oee": 81,
+     "rating": "typical"
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run manufacturing.safetyRate": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "incidentRate": 1,
+     "recordableIncidents": 1,
+     "totalIncidents": 1,
+     "hoursWorked": 200000,
+     "benchmark": "below_average"
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run manufacturing.scheduleOptimize": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "sequence": [
+      {
+       "position": 1,
+       "id": "WO-1",
+       "priority": 1,
+       "dueDate": "2026-07-01"
+      }
+     ],
+     "count": 1
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run dtu.create": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "ok": true,
+     "dtu": {
+      "id": "dtu_15b9fae5a1f1fcb64225",
+      "title": "Shop-floor — typical",
+      "tags": [
+       "manufacturing",
+       "shopfloor",
+       "typical"
+      ],
+      "tier": "regular",
+      "lineage": [],
+      "source": "manufacturing:shift:mint",
+      "meta": {
+       "visibility": "private",
+       "consent": {
+        "allowCitations": false
+       },
+       "mfg": {
+        "oee": {
+         "availability": 94,
+         "performance": 89,
+         "quality": 98,
+         "oee": 81,
+         "rating": "typical"
+        },
+        "safe": {
+         "incidentRate": 1,
+         "recordableIncidents": 1,
+         "totalIncidents": 1,
+         "hoursWorked": 200000,
+         "benchmark": "below_average"
+        },
+        "sched": {
+         "sequence": [
+          {
+           "position": 1,
+           "id": "WO-1",
+           "priority": 1,
+           "dueDate": "2026-07-01"
+          }
+         ],
+         "count": 1
+        }
+       },
+       "contentClass": "software",
+       "skipAutoTag": true
+      },
+      "origin": {
+       "kind": "native"
+      },
+      "ownerId": "recorder",
+      "visibility": "private",
+      "consent": {
+       "publishToMarketplace": false,
+       "shareToFeed": false,
+       "allowCitations": false,
+       "allowAiTraining": false
+      },
+      "federation_tier": "local",
+      "location_regional": null,
+      "location_national": null,
+      "creatorType": "user",
+      "core": {
+       "definitions": [],
+       "invariants": [],
+       "examples": [],
+       "claims": [],
+       "nextActions": []
+      },
+      "human": {
+       "summary": "",
+       "bullets": [],
+       "examples": []
+      },
+      "machine": {},
+      "cretiHuman": "# Shop-floor — typical",
+      "scope": "local",
+      "createdAt": "2026-12-26T04:24:33.728Z",
+      "updatedAt": "2026-12-26T04:24:33.729Z",
+      "authority": {
+       "model": "council",
+       "score": 1,
+       "votes": {},
+       "contentClass": "software"
+      },
+      "domain": null,
+      "contentClass": "software",
+      "license": {
+       "scopes": [
+        "private"
+       ],
+       "holderScopes": {},
+       "listingScopes": [],
+       "version": 1,
+       "updatedAt": "2026-12-26T04:24:33.728Z"
+      },
+      "hash": "2abf600739458538",
+      "_skipAutoTag": true,
+      "skipAutoTag": true,
+      "stats": {
+       "uses": 0,
+       "lastUsedAt": null,
+       "contexts": []
+      },
+      "abstraction": {
+       "score": 0,
+       "uses": 0,
+       "contexts": 0,
+       "hasTests": false,
+       "richness": 0
+      }
+     }
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run chat_agent.do": [
+  {
+   "status": 200,
+   "data": {
+    "ok": false,
+    "error": "fetch failed",
+    "toolCalls": [],
+    "artifacts": [],
+    "turns": 1,
+    "provider": "concord_default",
+    "model": "a-model",
+    "reply": null
+   }
+  }
+ ]
+}

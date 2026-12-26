@@ -1,9 +1,14 @@
 'use client';
 
 /** The pieces every room of the trunk shares. */
-import { useState, type FormEvent, type ReactNode } from 'react';
-import { lensRun } from '@/lib/api/client';
+import { useState } from 'react';
+import { appPieces } from '@/components/lens/app-pieces';
+import { appRun, today, type Act } from '@/lib/app-board';
 import css from './trunk.module.css';
+
+export { download, today, type Act, type Saved } from '@/lib/app-board';
+export const run = appRun('travel');
+export const { Card, Field, Slip, Fold, Remove, Copy } = appPieces(css);
 
 export type Room = 'trunk' | 'days' | 'bookings' | 'papers' | 'pack' | 'money' | 'know';
 export type Kind = 'flight' | 'hotel' | 'car' | 'rail' | 'activity' | 'cruise';
@@ -27,14 +32,8 @@ export interface Board {
   money: { currency: string | null; planned: Record<string, number>; spent: Record<string, number>; plannedTotal: number; spentTotal: number; others: { currency: string; total: number }[]; unpriced: number; spends: { id: string; what: string; amount: number; currency: string | null; category: string; day: string; paidBy: string; split: string[] }[]; settle: { currency: string | null; pays: { from: string; to: string; amount: number }[] }[]; categories: string[] };
   checks: Check[]; next: { text: string; why: string; room: Room | null; open: string | null }; weather: { at: string; source: string } | null; facts: { countries: Country[]; ahead: number | null; tz: string | null };
 }
-export type Saved = Record<string, unknown> & { note?: string };
-/** Saves something, reads the trunk again, then says what happened. Null means it did not save. */
-export type Act = (action: string, input?: Record<string, unknown>, said?: string) => Promise<Saved | null>;
 export interface RoomProps { b: Board; act: Act; busy: boolean; go: (r: Room, open?: string | null) => void; open: string | null; sample: boolean; fresh: string[]; say: (text: string, bad?: boolean) => void }
 
-/** The person's own date, not the server's. */
-export const today = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
-const zone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return undefined; } };
 export const plusDays = (iso: string, n: number) => new Date(Date.parse(iso) + n * 86400000).toISOString().slice(0, 10);
 export const daysTo = (iso: string, from = today()) => Math.round((Date.parse(iso) - Date.parse(from)) / 86400000);
 export const day = (iso: string, more: Intl.DateTimeFormatOptions = { weekday: 'short' }) => new Date(`${iso}T00:00:00Z`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC', ...more });
@@ -47,42 +46,6 @@ export const money = (n: number, currency: string | null) => n.toLocaleString(un
 export const words = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).replace(/[-_]/g, ' ');
 export const until = (t: { startDate: string; endDate: string }) => { const n = daysTo(t.startDate); return n > 1 ? `${n} days to go` : n === 1 ? 'Tomorrow' : daysTo(t.endDate) < 0 ? 'Home again' : `Day ${1 - n}`; };
 
-export async function run<T = Saved>(action: string, input: Record<string, unknown> = {}): Promise<T> {
-  const r = await lensRun({ domain: 'travel', action, input: { today: today(), tz: zone(), ...input }, inlineError: true });
-  const d = r.data as { ok?: boolean; error?: string; message?: string; result?: T } | undefined;
-  if (!d?.ok) throw new Error(d?.message || d?.error || 'That did not save. Try again.');
-  return d.result as T;
-}
-export function download(name: string, content: BlobPart, type: string) {
-  const url = URL.createObjectURL(new Blob([content], { type }));
-  Object.assign(document.createElement('a'), { href: url, download: name }).click(); setTimeout(() => URL.revokeObjectURL(url), 10_000);
-}
-
-export function Card({ title, aside, children, className }: { title: string; aside?: ReactNode; children: ReactNode; className?: string }) {
-  return <section className={`${css.card} ${className || ''}`} aria-label={title}><header><h2>{title}</h2>{aside}</header>{children}</section>;
-}
-export function Field({ label, children, wide }: { label: string; children: ReactNode; wide?: boolean }) { return <label className={css.field} data-wide={wide || undefined}><span>{label}</span>{children}</label>; }
-/** A form that clears itself once the server has saved it, and keeps what was typed when it has not. */
-export function Slip({ onSave, children, label, keep }: { onSave: (f: FormData) => Promise<unknown>; children: ReactNode; label: string; keep?: boolean }) {
-  const submit = async (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); const form = e.currentTarget; if (await onSave(new FormData(form)) && !keep) form.reset(); };
-  return <form className={css.slip} aria-label={label} onSubmit={submit}>{children}</form>;
-}
-/** Kept folded until it is wanted, so a room opens on its work and not on its forms. */
-export function Fold({ title, children, start = false }: { title: string; children: ReactNode | ((close: () => void) => ReactNode); start?: boolean }) {
-  const [open, setOpen] = useState(start);
-  return <div className={css.fold}><button type="button" className={css.quiet} aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Close' : title}</button>{open && (typeof children === 'function' ? children(() => setOpen(false)) : children)}</div>;
-}
-/** Removing asks once more, in place. */
-export function Remove({ what, onYes, busy, label = 'Remove' }: { what: string; onYes: () => void; busy: boolean; label?: string }) {
-  const [sure, setSure] = useState(false);
-  if (!sure) return <button type="button" className={css.link} aria-label={`${label} ${what}`} onClick={() => setSure(true)}>{label}</button>;
-  return <span className={css.row}><button type="button" className={css.stop} disabled={busy} aria-label={`Yes, ${label.toLowerCase()} ${what}`} onClick={() => { setSure(false); onYes(); }}>Yes, {label.toLowerCase()}</button><button type="button" className={css.link} onClick={() => setSure(false)}>Keep</button></span>;
-}
-/** Copies a link and says so. */
-export function Copy({ text, label = 'Copy the link' }: { text: string; label?: string }) {
-  const [done, setDone] = useState(false);
-  return <button type="button" className={css.quiet} onClick={() => { void navigator.clipboard?.writeText(text).then(() => setDone(true), () => setDone(false)); }}>{done ? 'Copied' : label}</button>;
-}
 /** Look a place up on OpenStreetMap and choose the right one. Nothing is pinned on a guess. */
 export function PickPlace({ label, start, query, value, onPick }: { label: string; start?: Place | null; query: () => string; value?: Place | null; onPick: (p: Place | null) => void }) {
   const [found, setFound] = useState<Place[] | null>(null); const [said, setSaid] = useState(''); const at = value === undefined ? start : value;

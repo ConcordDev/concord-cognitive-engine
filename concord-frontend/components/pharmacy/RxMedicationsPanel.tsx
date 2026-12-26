@@ -13,9 +13,16 @@ import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import { cn } from '@/lib/utils';
 import { ErrorState } from '@/components/ui';
 
-interface Medication { id: string; name: string; strength: string | null; form: string; quantity: number; refillsRemaining: number; hasSchedule: boolean; archived: boolean }
-interface TodayDose { medId: string; medName: string; time: string; doseAmount: string; status: string }
-interface AdherenceRow { medId: string; name: string; pct: number | null }
+interface Medication { id: string; name: string; strength: string | null; form: string; quantity: number; refillsRemaining: number; hasSchedule: boolean; archived: boolean; personId?: string | null }
+interface TodayDose { medId: string; medName: string; time: string; doseAmount: string; status: string; personId?: string | null }
+interface AdherenceRow { medId: string; name: string; pct: number | null; personId?: string | null }
+// Healthcare's household list (healthcare.people-list): the same people My Health shows.
+interface Person { id: string; kind: string; displayName: string }
+// A medicine with no person, or the account holder's own person, is the holder's.
+const SELF = 'self';
+// One label pair from pharmacy.drugInteractionCheck (openFDA drug labels).
+interface LabelPair { drug1: string; drug2: string; sentence: string; labelName: string; labelDate: string | null }
+interface PairNotice extends LabelPair { owner: string }
 interface MedDetailSchedule { times: string[]; doseAmount: string; daysOfWeek: number[] }
 interface MedDetail {
   // med-detail returns the raw stored record — it does NOT carry the
@@ -32,6 +39,10 @@ export function RxMedicationsPanel({ onChange }: { onChange: () => void }) {
   const [meds, setMeds] = useState<Medication[]>([]);
   const [doses, setDoses] = useState<TodayDose[]>([]);
   const [adherence, setAdherence] = useState<{ overall: number | null; perMed: AdherenceRow[] }>({ overall: null, perMed: [] });
+  const [people, setPeople] = useState<Person[]>([]);
+  const [whose, setWhose] = useState<string>('all');
+  const [pairs, setPairs] = useState<PairNotice[]>([]);
+  const [pairNote, setPairNote] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -65,6 +76,10 @@ export function RxMedicationsPanel({ onChange }: { onChange: () => void }) {
       return;
     }
     setLoadError(null);
+    // Whose medicine each one is. The list is optional: without it every
+    // medicine reads as the account holder's, as before.
+    const p = await lensRun<{ people?: Person[] }>('healthcare', 'people-list', {}).catch(() => null);
+    setPeople(Array.isArray(p?.data?.result?.people) ? p!.data!.result!.people! : []);
     setMeds(m.data?.result?.medications || []);
     setDoses(t.data?.result?.doses || []);
     setAdherence({ overall: a.data?.result?.overall ?? null, perMed: a.data?.result?.perMed || [] });
@@ -72,6 +87,40 @@ export function RxMedicationsPanel({ onChange }: { onChange: () => void }) {
   }, []);
 
   useEffect(() => { void refresh(); }, [refresh]);
+
+  // Standing label check: each person's own active medicines are checked
+  // against each other's FDA labels whenever that list changes, so a known
+  // pair (warfarin + aspirin) stays flagged on the list, not only on add.
+  // One person's medicine is never paired with someone else's.
+  const pairKey = JSON.stringify(
+    Object.entries(
+      meds.filter((m) => !m.archived).reduce<Record<string, string[]>>((acc, m) => {
+        const o = !m.personId || m.personId === people.find((p) => p.kind === 'self')?.id ? SELF : m.personId;
+        (acc[o] ||= []).push(m.name);
+        return acc;
+      }, {}),
+    ).map(([o, names]) => [o, [...names].sort()]).filter(([, names]) => names.length >= 2).sort(),
+  );
+  useEffect(() => {
+    const groups = JSON.parse(pairKey) as [string, string[]][];
+    if (groups.length === 0) { setPairs([]); setPairNote(null); return; }
+    let cancelled = false;
+    void (async () => {
+      const found: PairNotice[] = [];
+      let failed = false;
+      for (const [owner, names] of groups) {
+        try {
+          const r = await lensRun<{ interactions?: LabelPair[] }>('pharmacy', 'drugInteractionCheck', { medications: names });
+          if (r.data?.ok === false) { failed = true; continue; }
+          for (const x of r.data?.result?.interactions || []) found.push({ ...x, owner });
+        } catch { failed = true; }
+      }
+      if (cancelled) return;
+      setPairs(found);
+      setPairNote(failed ? 'The drug labels could not be read just now, so this list has not been checked for pairs.' : null);
+    })();
+    return () => { cancelled = true; };
+  }, [pairKey]);
 
   // pharmacy-001: Escape closes the unsaved Add-medication form and
   // resets it, discarding the draft.
@@ -152,7 +201,18 @@ export function RxMedicationsPanel({ onChange }: { onChange: () => void }) {
 
   // pharmacy-002: med-list is fetched with includeArchived, so the list
   // carries both active and archived medications. The search filters both.
-  const activeMeds = meds.filter((m) => !m.archived);
+  // Whose a medicine is: the household person it was added for, or the holder.
+  const selfId = people.find((p) => p.kind === 'self')?.id || null;
+  const ownerOf = (personId?: string | null) => (!personId || personId === selfId ? SELF : personId);
+  const nameOf = (owner: string) => owner === SELF ? 'You' : (people.find((p) => p.id === owner)?.displayName || 'Someone on your list');
+  const owners = [...new Set(meds.filter((m) => !m.archived).map((m) => ownerOf(m.personId)))];
+  const mixed = owners.length > 1;
+  const forWhose = <T extends { personId?: string | null }>(x: T) => whose === 'all' || ownerOf(x.personId) === whose;
+  const shownDoses = doses.filter(forWhose);
+  const shownAdh = adherence.perMed.filter(forWhose).filter((x) => x.pct != null);
+  const shownOverall = whose === 'all' ? adherence.overall : (shownAdh.length ? Math.round(shownAdh.reduce((a, x) => a + (x.pct as number), 0) / shownAdh.length) : null);
+
+  const activeMeds = meds.filter((m) => !m.archived && forWhose(m));
   const archivedMeds = meds.filter((m) => m.archived);
   const matchesQuery = (m: Medication) => !query.trim() || m.name.toLowerCase().includes(query.trim().toLowerCase());
   const visibleMeds = activeMeds.filter(matchesQuery);
@@ -169,23 +229,41 @@ export function RxMedicationsPanel({ onChange }: { onChange: () => void }) {
     <div className="space-y-4">
       {error && <div className="text-xs text-rose-400 bg-rose-950/40 border border-rose-900/50 rounded-lg px-3 py-2">{error}</div>}
 
+      {mixed && (
+        <div role="group" aria-label="Whose medicines" className="flex flex-wrap gap-1">
+          {['all', ...owners].map((o) => (
+            <button key={o} type="button" onClick={() => setWhose(o)} aria-pressed={whose === o}
+              className={cn('px-2.5 py-1 text-[11px] rounded-full border', whose === o ? 'border-amber-500 bg-amber-500/15 text-amber-200' : 'border-zinc-700 text-zinc-400 hover:text-zinc-200')}>
+              {o === 'all' ? 'Everyone' : nameOf(o)}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {pairs.filter((x) => whose === 'all' || x.owner === whose).map((x, i) => (
+        <div key={`pair-${i}`} role="alert" data-testid="rx-pair" className="rounded-lg border border-amber-700/50 bg-amber-950/30 px-3 py-2 text-xs text-amber-100">
+          <strong>Review with a pharmacist:</strong> {x.drug1} + {x.drug2}{mixed ? ` (for ${nameOf(x.owner)})` : ''}. The {x.labelName} label says: &ldquo;{x.sentence}&rdquo;{x.labelDate ? ` (label dated ${x.labelDate})` : ''}
+        </div>
+      ))}
+      {pairNote && <p className="text-[11px] text-zinc-400">{pairNote}</p>}
+
       {/* Today's doses */}
       <section>
         <h3 className="flex items-center gap-1 text-xs font-semibold text-zinc-300 mb-2">
           <Clock className="w-3.5 h-3.5 text-amber-400" /> Today&apos;s doses
-          {adherence.overall != null && <span className="text-[10px] text-zinc-400">· {adherence.overall}% adherence (30d)</span>}
+          {shownOverall != null && <span className="text-[10px] text-zinc-400">· {shownOverall}% adherence (30d){whose !== 'all' ? ` for ${nameOf(whose)}` : ''}</span>}
         </h3>
-        {doses.length === 0 ? (
+        {shownDoses.length === 0 ? (
           <p className="text-[11px] text-zinc-400 italic">No doses scheduled today. Set a schedule on a medication below.</p>
         ) : (
           <ul className="space-y-1">
-            {doses.map((d, i) => (
+            {shownDoses.map((d, i) => (
               <li key={`${d.medId}-${d.time}-${i}`}
                 className={cn('flex items-center justify-between bg-zinc-900/70 border rounded-lg px-3 py-2',
                   d.status === 'taken' ? 'border-emerald-900/50' : d.status === 'pending' ? 'border-zinc-800' : 'border-zinc-800 opacity-60')}>
                 <div>
                   <p className="text-xs text-zinc-200">{d.medName}</p>
-                  <p className="text-[10px] text-zinc-400">{d.time} · {d.doseAmount}</p>
+                  <p className="text-[10px] text-zinc-400">{d.time} · {d.doseAmount}{mixed ? ` · for ${nameOf(ownerOf(d.personId))}` : ''}</p>
                 </div>
                 {d.status === 'pending' ? (
                   <div className="flex gap-1">
@@ -279,6 +357,7 @@ export function RxMedicationsPanel({ onChange }: { onChange: () => void }) {
                       <p className="text-sm font-semibold text-zinc-100">
                         {m.name} {m.strength && <span className="text-zinc-400 font-normal">{m.strength}</span>}
                       </p>
+                      {mixed && <p className="text-[11px] font-medium text-amber-300/90" data-testid="rx-whose">For {nameOf(ownerOf(m.personId))}</p>}
                       <p className="text-[11px] text-zinc-400">
                         {m.quantity} {m.form}s on hand · {m.refillsRemaining} refills
                         {adh?.pct != null ? ` · ${adh.pct}% adherence` : ''}

@@ -32,3 +32,20 @@ describe("P0-15 slice L7 landed", () => {
     assert.match(src, /token never appears in a log line/i);
   });
 });
+
+describe("P0-15 batch-1 wiring (landed files were unwired)", () => {
+  it("client requests residents and routes residents/conversation/aerial frames", () => {
+    const c = read("Scripts/ConcordClient.cs");
+    assert.match(c, /RequestLivingHub\(\)/);
+    assert.match(c, /SendEvt\("npc:residents"/);
+    assert.match(c, /evt == "npc:residents"[\s\S]{0,200}HubResidents\.Apply\(text\)/);
+    assert.match(c, /evt == "npc:conversation-bid"[\s\S]{0,200}HubResidents\.PlayConversation\(text\)/);
+    assert.match(c, /evt == "world:aerial-traffic"[\s\S]{0,200}AerialTraffic\.Apply\(text\)/);
+    assert.equal((c.match(/evt == "npc:conversation-bid"/g) || []).length, 1, "one conversation handler");
+  });
+  it("cf.net.livingHub is a kill-switch defaulting on (landed live, no behaviour change)", () => {
+    assert.match(read("Scripts/Aura/ConcordiaFlags.cs"), /\{ NetLivingHub, true \}/);
+    assert.match(read("Scripts/HubResidents.cs"), /ConcordiaFlags\.Get\(Aura\.ConcordiaFlags\.NetLivingHub, true\)/);
+    assert.match(read("Scripts/AerialTraffic.cs"), /ConcordiaFlags\.Get\(Aura\.ConcordiaFlags\.NetLivingHub, true\)/);
+  });
+});

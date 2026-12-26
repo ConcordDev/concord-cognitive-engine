@@ -313,6 +313,10 @@ export function QuestBoard({
                         className="text-[11px] text-amber-200 underline"
                       />
                       </>
+                    ) : (q.status === 'open' || q.status === 'in_progress') && q.claimCount >= q.maxClaimants ? (
+                      <span className="flex items-center gap-1 text-[10px] text-zinc-400">
+                        <Clock className="h-3 w-3" /> full
+                      </span>
                     ) : (q.status === 'open' || q.status === 'in_progress') ? (
                       <button onClick={() => accept(q)} disabled={busy === q.id}
                         className="rounded bg-amber-500/20 px-3 py-1 text-[11px] font-semibold text-amber-200 hover:bg-amber-500/30 disabled:opacity-50">

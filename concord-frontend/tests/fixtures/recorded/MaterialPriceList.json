@@ -1,0 +1,200 @@
+{
+ "POST /api/lens/run electrical.priceListGet": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "materials": [
+      {
+       "name": "Romex 12/2 (250ft roll)",
+       "unit": "roll",
+       "price": 124,
+       "category": "wire",
+       "id": "mp_2_my3wo2v4"
+      },
+      {
+       "name": "Romex 10/3 (125ft roll)",
+       "unit": "roll",
+       "price": 168,
+       "category": "wire",
+       "id": "mp_3_my3wo2v4"
+      },
+      {
+       "name": "THHN #12 (per ft)",
+       "unit": "ft",
+       "price": 0.28,
+       "category": "wire",
+       "id": "mp_4_my3wo2v4"
+      },
+      {
+       "name": "THHN #10 (per ft)",
+       "unit": "ft",
+       "price": 0.44,
+       "category": "wire",
+       "id": "mp_5_my3wo2v4"
+      },
+      {
+       "name": "EMT 3/4\" (10ft stick)",
+       "unit": "stick",
+       "price": 11.5,
+       "category": "conduit",
+       "id": "mp_6_my3wo2v4"
+      }
+     ],
+     "source": "user"
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "materials": [
+      {
+       "name": "Romex 12/2 (250ft roll)",
+       "unit": "roll",
+       "price": 124,
+       "category": "wire",
+       "id": "mp_2_my3wo2v4"
+      },
+      {
+       "name": "Romex 10/3 (125ft roll)",
+       "unit": "roll",
+       "price": 168,
+       "category": "wire",
+       "id": "mp_3_my3wo2v4"
+      },
+      {
+       "name": "THHN #12 (per ft)",
+       "unit": "ft",
+       "price": 0.28,
+       "category": "wire",
+       "id": "mp_4_my3wo2v4"
+      },
+      {
+       "name": "THHN #10 (per ft)",
+       "unit": "ft",
+       "price": 0.44,
+       "category": "wire",
+       "id": "mp_5_my3wo2v4"
+      },
+      {
+       "name": "EMT 3/4\" (10ft stick)",
+       "unit": "stick",
+       "price": 11.5,
+       "category": "conduit",
+       "id": "mp_6_my3wo2v4"
+      }
+     ],
+     "source": "user"
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "materials": [
+      {
+       "name": "Romex 10/3 (125ft roll)",
+       "unit": "roll",
+       "price": 168,
+       "category": "wire",
+       "id": "mp_3_my3wo2v4"
+      },
+      {
+       "name": "THHN #12 (per ft)",
+       "unit": "ft",
+       "price": 0.28,
+       "category": "wire",
+       "id": "mp_4_my3wo2v4"
+      },
+      {
+       "name": "THHN #10 (per ft)",
+       "unit": "ft",
+       "price": 0.44,
+       "category": "wire",
+       "id": "mp_5_my3wo2v4"
+      },
+      {
+       "name": "EMT 3/4\" (10ft stick)",
+       "unit": "stick",
+       "price": 11.5,
+       "category": "conduit",
+       "id": "mp_6_my3wo2v4"
+      },
+      {
+       "name": "EMT 1\" (10ft stick)",
+       "unit": "stick",
+       "price": 17.8,
+       "category": "conduit",
+       "id": "mp_7_my3wo2v4"
+      }
+     ],
+     "source": "user"
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run electrical.priceListUpsert": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "materials": [
+      {
+       "name": "Romex 12/2 (250ft roll)",
+       "unit": "roll",
+       "price": 124,
+       "category": "wire",
+       "id": "mp_2_my3wo2v4"
+      },
+      {
+       "name": "Romex 10/3 (125ft roll)",
+       "unit": "roll",
+       "price": 168,
+       "category": "wire",
+       "id": "mp_3_my3wo2v4"
+      },
+      {
+       "name": "THHN #12 (per ft)",
+       "unit": "ft",
+       "price": 0.28,
+       "category": "wire",
+       "id": "mp_4_my3wo2v4"
+      },
+      {
+       "name": "THHN #10 (per ft)",
+       "unit": "ft",
+       "price": 0.44,
+       "category": "wire",
+       "id": "mp_5_my3wo2v4"
+      },
+      {
+       "name": "EMT 3/4\" (10ft stick)",
+       "unit": "stick",
+       "price": 11.5,
+       "category": "conduit",
+       "id": "mp_6_my3wo2v4"
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run electrical.priceListRemove": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "removed": 1
+    }
+   }
+  }
+ ]
+}

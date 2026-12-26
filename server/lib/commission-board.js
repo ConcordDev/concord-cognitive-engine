@@ -41,6 +41,15 @@ function commissions() {
   if (!(S.bountiesLens.commissions instanceof Map)) S.bountiesLens.commissions = new Map();
   return S.bountiesLens.commissions;
 }
+/** Each person's unposted notices: private to them, never on the board. */
+function drafts() {
+  const S = state(); if (!S) return null;
+  if (!S.bountiesLens) S.bountiesLens = {};
+  if (!(S.bountiesLens.drafts instanceof Map)) S.bountiesLens.drafts = new Map();
+  return S.bountiesLens.drafts;
+}
+export const MOST_DRAFTS = 20;
+const DRAFT_TEXT = { title: 120, brief: 6000, kind: 20, level: 20, size: 20, due: 10, links: 2000, steps: 2000, seenBy: 10, invite: 600, pick: 10 };
 export const late = (c, ms) => Boolean(c.due) && LIVE.includes(c.status) && c.due < todayIn(c.tz, ms);
 const openDispute = (c) => c.disputes.find((d) => d.status === "open") || null;
 const isParty = (c, u) => c.posterId === u || c.workerId === u;
@@ -56,7 +65,10 @@ function heldBack(c) {
 function canSee(c, u) {
   if (isParty(c, u)) return true;
   if (c.status === "cancelled" || heldBack(c) || isBlocked(state(), c.posterId, u)) return false;
-  return c.seenBy === "everyone" || c.invited.includes(u);
+  if (c.seenBy === "everyone") return true;
+  // "members": anyone signed in to Concord, never a visitor without an account
+  if (c.seenBy === "members") return Boolean(u) && !["anon", "anonymous", "guest"].includes(String(u).toLowerCase());
+  return c.invited.includes(u);
 }
 
 /** Reads the parts of a commission a person can write. Only what was sent is returned. */
@@ -85,7 +97,8 @@ function readForm(p, was) {
     }
   }
   if (p.pick !== undefined || !was) out.pick = p.pick === "ask" ? "ask" : "first";
-  if (p.seenBy !== undefined || !was) out.seenBy = p.seenBy === "invited" ? "invited" : "everyone";
+  // A new notice is seen by signed-in members unless the poster chooses the open web or an invite list.
+  if (p.seenBy !== undefined || !was) out.seenBy = p.seenBy === "invited" || p.seenBy === "everyone" ? p.seenBy : "members";
   return { out };
 }
 const step = (raw) => ({ id: newId("step"), title: text(typeof raw === "string" ? raw : raw?.title, 160), status: "open", at: null });
@@ -102,7 +115,7 @@ function namer(ctx) {
   const db = ctx?.db || state()?.db || null, known = new Map();
   return (u) => { if (!u) return null; if (!known.has(u)) known.set(u, lookupUserIdentity(db, u).displayName || "Someone who left"); return known.get(u); };
 }
-const finishedBy = (all, u) => all.filter((c) => c.status === "finished" && c.workerId === u && c.seenBy === "everyone").length;
+const finishedBy = (all, u) => all.filter((c) => c.status === "finished" && c.workerId === u && c.seenBy !== "invited").length;
 const fileView = (f) => ({ id: f.id, name: f.file.name, mime: f.file.mime, size: f.file.size, url: `/api/media/${encodeURIComponent(f.file.mediaId)}/stream` });
 
 function view(c, u, name, all) {
@@ -246,6 +259,31 @@ export function registerCommissionActions(register) {
     log(c, u, "posted this"); map.set(c.id, c); save();
     const name = namer(ctx); for (const x of c.invited) tell(c, x, u, `invited you to a commission: “${c.title}”. Open Bounties to read it.`);
     return done({ commission: view(c, u, name, [...map.values()]) });
+  }));
+
+  // Drafts: a notice saved before deciding who sees it. Kept as the person typed it, private to them,
+  // and checked by the same rules as any notice only when it is posted with board-create.
+  register("bounties", "board-draft-save", signedIn(async (_map, u, p) => {
+    const all = drafts(); if (!all) return fail("The board could not be opened. Try again.");
+    const mine = all.get(u) || [];
+    const form = Object.fromEntries(Object.entries(DRAFT_TEXT).map(([k, n]) => [k, text(p[k], n)]));
+    if (!form.title && !form.brief) return fail("Write a title or a description first, so there is something to keep.");
+    const id = text(p.draftId, 64), at_ = at();
+    const was = id ? mine.find((d) => d.id === id) : null;
+    if (id && !was) return fail("That draft is not yours or was deleted.");
+    if (!was && mine.length >= MOST_DRAFTS) return fail(`You have ${MOST_DRAFTS} drafts, which is the most. Post or delete one first.`);
+    const d = was ? Object.assign(was, { form, savedAt: at_ }) : { id: newId("drf"), form, savedAt: at_ };
+    if (!was) mine.unshift(d);
+    all.set(u, mine); save();
+    return done({ draft: d });
+  }));
+  register("bounties", "board-drafts", signedIn(async (_map, u) => done({ drafts: drafts()?.get(u) || [] })));
+  register("bounties", "board-draft-delete", signedIn(async (_map, u, p) => {
+    const all = drafts(); const mine = all?.get(u) || [];
+    const id = text(p.draftId, 64), left = mine.filter((d) => d.id !== id);
+    if (left.length === mine.length) return fail("That draft is not yours or was deleted.");
+    all.set(u, left); save();
+    return done({ deleted: id });
   }));
 
   /** Turns usernames into people. Someone who blocked the poster reads the same as nobody. */
@@ -503,5 +541,6 @@ registerHeartbeat("commission-nudges", {
 /** The commissions a person posted or worked on, for their own data export. */
 export function commissionExportRows(u) {
   const all = [...(commissions()?.values() || [])], name = namer(null);
-  return all.filter((c) => isParty(c, u)).map((c) => ({ id: c.id, title: c.title, type: "commission", createdAt: c.createdAt, updatedAt: c.updatedAt, data: view(c, u, name, all) }));
+  return [...all.filter((c) => isParty(c, u)).map((c) => ({ id: c.id, title: c.title, type: "commission", createdAt: c.createdAt, updatedAt: c.updatedAt, data: view(c, u, name, all) })),
+    ...(drafts()?.get(u) || []).map((d) => ({ id: d.id, title: d.form.title || "Untitled draft", type: "commission-draft", createdAt: d.savedAt, updatedAt: d.savedAt, data: d.form }))];
 }

@@ -12,16 +12,19 @@ import * as path from 'node:path';
 
 const read = (p: string) => fs.readFileSync(path.join(process.cwd(), p), 'utf8');
 
-describe('FIX-sports-007 — pull feed names the vault save', () => {
+// The public curated hall is TheVault, so private saves are "your library"
+// (Vault dossier item 2: "Vault" meant two things).
+describe('FIX-sports-007 — pull feed names where items are saved', () => {
   const s = read('components/lens/LensFeedButton.tsx');
 
-  it('the pre-pull descriptions name My Vault', () => {
-    expect(s).toContain('Gets real items from a free public source and saves them to My Vault.');
-    expect(s).toContain('Get real items from a free public source and save them to My Vault');
+  it('the pre-pull descriptions name your library', () => {
+    expect(s).toContain('Gets real items from a free public source and saves them to your library.');
+    expect(s).toContain('Get real items from a free public source and save them to your library');
   });
 
-  it('both result lines name My Vault', () => {
-    expect(s).toContain('from ${result.source} to My Vault');
-    expect(s).toContain('from {result.source} to My Vault');
+  it('both result lines name your library, never My Vault', () => {
+    expect(s).toContain('from ${result.source} to your library');
+    expect(s).toContain('from {result.source} to your library');
+    expect(s).not.toContain('My Vault');
   });
 });

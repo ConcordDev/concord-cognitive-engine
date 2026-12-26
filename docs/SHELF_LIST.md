@@ -96,11 +96,11 @@ The owner's calls on Dec 17: Pets folds into Home, Flashcards (`srs`) folds into
 | 70 | Animation (The Light Table) | `animation` | Create | none | identity shipped | not yet |
 | 71 | DTUs (The Binder) | `dtus` | Learn and explore | none | identity shipped | not yet |
 | 72 | ConKay | `conkay` | Build and analyse | none | identity shipped | not yet |
-| 73 | Concordia | `world` | Play | `achievements`, `black-market`, `careers`, `civic-bonds`, `codex`, `concord-link-frontier`, `courtship`, `crafting`, `creatures`, `crisis-ops`, `deities`, `detective`, `expedition-journal`, `fishing`, `forecast`, `foundry`, `game`, `garage`, `ghost-tracker`, `goddess`, `kingdoms`, `lfg`, `move-builder`, `narrative-walk`, `questmarket`, `quests`, `sandbox`, `society`, `spectate`, `sub-worlds`, `tournaments`, `training-room`, `world-creator` | to come; world-folds.md | not yet |
+| 73 | Concordia | `world` | Play | `achievements`, `black-market`, `careers`, `civic-bonds`, `codex`, `concord-link-frontier`, `courtship`, `crafting`, `creatures`, `crisis-ops`, `deities`, `detective`, `expedition-journal`, `fishing`, `forecast`, `foundry`, `game`, `garage`, `ghost-tracker`, `goddess`, `housing`, `kingdoms`, `lfg`, `move-builder`, `narrative-walk`, `questmarket`, `quests`, `sandbox`, `society`, `spectate`, `sub-worlds`, `tournaments`, `training-room`, `world-creator` | to come; world-folds.md | not yet |
 | 74 | Finance | `finance` | Money | `billing`, `markets`, `staking`, `wallet` | waits on money work | not yet |
 | 75 | Accounting | `accounting` | Money | `ledger` | waits on money work | not yet |
 | 76 | Insurance | `insurance` | Money | `death-insurance`, `inheritance` | waits on money work | not yet |
-| 77 | Real estate | `realestate` | Money | `housing` | waits on money work | not yet |
+| 77 | Real estate | `realestate` | Money | none | waits on money work | not yet |
 | 78 | Auction House | `market` | Money | `auction` | waits on money work | not yet |
 | 79 | Marketplace | `marketplace` | Money | `sponsorship` | waits on money work | not yet |
 | 80 | Crypto | `crypto` | Money | none | waits on money work | not yet |

@@ -60,7 +60,7 @@ const REMINDER = {
   task: 'Stand up',
 };
 
-function mockReminderList(reminders: unknown[]) {
+function mockReminderList(reminders: unknown[], missed: unknown[] = []) {
   lensRunMock.mockImplementation(async (...args: unknown[]) => {
     const [domain, action] = args as [string, string];
     if (domain === 'productivity' && action === 'reminder-list') {
@@ -71,6 +71,9 @@ function mockReminderList(reminders: unknown[]) {
     }
     if (domain === 'productivity' && action === 'reminders-due') {
       return { data: { ok: true, result: { due: [], count: 0 }, error: null } };
+    }
+    if (domain === 'productivity' && action === 'reminders-missed') {
+      return { data: { ok: true, result: { missed, count: missed.length }, error: null } };
     }
     return { data: { ok: true, result: null, error: null } };
   });
@@ -85,6 +88,17 @@ describe('ProductivityRemindersPanel — live delivery', () => {
     lensRunMock.mockClear();
     mockIsConnected = true;
     mockReminderList([REMINDER]);
+  });
+
+  it('shows reminders that came due while the tab was closed, and Got it marks them seen', async () => {
+    mockReminderList([], [{ id: 'rem_9', task: 'Call the landlord', remindAt: '2026-12-26T09:00', firedAt: '2026-12-26T14:00:00.000Z' }]);
+    render(<ProductivityRemindersPanel onChange={vi.fn()} />);
+    const box = await screen.findByTestId('reminders-missed');
+    expect(box.textContent).toMatch(/Came due while you were away/);
+    expect(box.textContent).toMatch(/Call the landlord · 2026-12-26 09:00/);
+    fireEvent.click(screen.getByRole('button', { name: 'Got it' }));
+    await waitFor(() => expect(lensRunMock).toHaveBeenCalledWith('productivity', 'reminders-seen', { ids: ['rem_9'] }));
+    await waitFor(() => expect(screen.queryByTestId('reminders-missed')).toBeNull());
   });
 
   it('subscribes to productivity:reminder-fired on mount', async () => {
@@ -182,5 +196,21 @@ describe('ProductivityRemindersPanel — live delivery', () => {
         (c) => c[0] === 'productivity' && c[1] === 'reminders-due' && (c[2] as Record<string, unknown>)?.markFired === true,
       ),
     ).toBe(true);
+  });
+
+  it('sends the device time zone with a new reminder, and offers no location reminders', async () => {
+    render(<ProductivityRemindersPanel onChange={vi.fn()} />);
+    const when = await screen.findByLabelText('Remind at');
+    expect(screen.queryByText('Location-based')).toBeNull();
+    fireEvent.change(when, { target: { value: '2027-01-15T09:00' } });
+    fireEvent.click(screen.getByRole('button', { name: /Add reminder/ }));
+    await waitFor(() => {
+      const add = lensRunMock.mock.calls.find((c) => c[0] === 'productivity' && c[1] === 'reminder-add');
+      expect(add).toBeTruthy();
+      const input = add![2] as Record<string, unknown>;
+      expect(input.remindAt).toBe('2027-01-15T09:00');
+      expect(input.kind).toBe('time');
+      expect(input.timeZone).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
+    });
   });
 });

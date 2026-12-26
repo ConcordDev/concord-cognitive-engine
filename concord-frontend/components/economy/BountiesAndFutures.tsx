@@ -2,39 +2,13 @@
 
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { api } from '@/lib/api/client';
+import Link from 'next/link';
+import { api, lensRun } from '@/lib/api/client';
 import {
   Target, TrendingUp, Plus, Loader2, ChevronDown, ChevronUp,
-  Coins, CheckCircle, Clock, Hand,
+  Clock,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-
-const DIFFICULTY_COLORS: Record<string, string> = {
-  easy: 'text-green-400 bg-green-500/10',
-  medium: 'text-blue-400 bg-blue-500/10',
-  hard: 'text-purple-400 bg-purple-500/10',
-  legendary: 'text-yellow-400 bg-yellow-500/10',
-};
-
-const BOUNTY_STATUS_COLORS: Record<string, string> = {
-  open: 'text-green-400',
-  claimed: 'text-blue-400',
-  submitted: 'text-yellow-400',
-  completed: 'text-neon-cyan',
-  expired: 'text-gray-400',
-};
-
-interface Bounty {
-  id: string;
-  title: string;
-  description: string;
-  domain: string;
-  reward: number;
-  difficulty: string;
-  status: string;
-  deadline: string;
-  createdAt: string;
-}
 
 interface Future {
   id: string;
@@ -102,110 +76,56 @@ function BountiesAndFutures({ className }: { className?: string }) {
   );
 }
 
+// The bounty board is the commission board in Bounties (server/lib/commission-board.js).
+// This card shows what is open there and sends people to Bounties to post or take one;
+// the older XP-bounty routes it used to call are retired.
+interface Commission { id: string; title: string; kind?: string; level?: string; due?: string | null; poster?: string | null; mine?: boolean }
+
 function BountiesTab({ expanded }: { expanded: boolean }) {
-  const [creating, setCreating] = useState(false);
-  const [title, setTitle] = useState('');
-  const [reward, setReward] = useState('50');
-  const queryClient = useQueryClient();
-
-  const { data } = useQuery({
-    queryKey: ['bounties'],
-    queryFn: () => api.get('/api/bounties').then(r => r.data),
-  });
-
-  const createMutation = useMutation({
-    mutationFn: () => api.post('/api/bounties', { title: title.trim(), reward: parseInt(reward) || 50 }),
-    onSuccess: () => {
-      setTitle('');
-      setCreating(false);
-      queryClient.invalidateQueries({ queryKey: ['bounties'] });
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ['bounties-board-find'],
+    queryFn: async () => {
+      const r = await lensRun<{ commissions?: Commission[]; total?: number }>('bounties', 'board-find', {});
+      if (r.data?.ok === false) throw new Error(r.data?.error || 'board_unavailable');
+      return r.data?.result || {};
     },
   });
-
-  const claimMutation = useMutation({
-    mutationFn: (id: string) => api.post(`/api/bounties/${id}/claim`, {}),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['bounties'] }),
-  });
-
-  const bounties: Bounty[] = data?.bounties || [];
+  const open: Commission[] = data?.commissions || [];
 
   return (
     <div className="p-4 space-y-3">
-      {/* Create button */}
-      <button
-        onClick={() => setCreating(!creating)}
-        className="flex items-center gap-2 text-xs text-yellow-400 hover:text-yellow-300 transition-colors"
-      >
+      <Link href="/lenses/bounties" className="flex w-fit items-center gap-2 text-xs text-yellow-400 hover:text-yellow-300 transition-colors">
         <Plus className="w-3.5 h-3.5" />
-        Post a Bounty
-      </button>
+        Post a commission
+      </Link>
 
-      {creating && (
-        <div className="space-y-2">
-          <input
-            type="text"
-            value={title}
-            onChange={e => setTitle(e.target.value)}
-            placeholder="What knowledge is needed?"
-            className="w-full bg-lattice-deep border border-lattice-border rounded-lg px-3 py-2 text-sm text-white placeholder-gray-500 focus:outline-none focus:ring-1 focus:ring-yellow-400"
-          />
-          <div className="flex gap-2">
-            <input
-              type="number"
-              value={reward}
-              onChange={e => setReward(e.target.value)}
-              placeholder="XP reward"
-              className="w-24 bg-lattice-deep border border-lattice-border rounded-lg px-3 py-2 text-sm text-white placeholder-gray-500 focus:outline-none focus:ring-1 focus:ring-yellow-400"
-            />
-            <button
-              onClick={() => title.trim() && createMutation.mutate()}
-              disabled={!title.trim() || createMutation.isPending}
-              className="px-3 py-2 bg-yellow-500/20 text-yellow-400 rounded-lg hover:bg-yellow-500/30 text-sm disabled:opacity-50"
-            >
-              {createMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Post'}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {bounties.length === 0 ? (
-        <p className="text-sm text-gray-400 text-center py-4">No bounties yet.</p>
+      {isLoading ? (
+        <div className="flex justify-center py-4 text-gray-400"><Loader2 className="w-4 h-4 animate-spin" aria-label="Loading" /></div>
+      ) : isError ? (
+        <p className="text-sm text-gray-400 text-center py-4">The board could not be read. <Link href="/lenses/bounties" className="text-yellow-400 hover:text-yellow-300">Open Bounties</Link></p>
+      ) : open.length === 0 ? (
+        <p className="text-sm text-gray-400 text-center py-4">Nothing open on the board right now.</p>
       ) : (
-        bounties.slice(0, expanded ? 20 : 5).map(bounty => (
-          <div key={bounty.id} className="p-3 bg-lattice-deep rounded-lg">
+        open.slice(0, expanded ? 20 : 5).map((c) => (
+          <Link key={c.id} href={`/lenses/bounties?commission=${encodeURIComponent(c.id)}`} className="block p-3 bg-lattice-deep rounded-lg hover:bg-lattice-deep/70">
             <div className="flex items-center gap-2">
-              <span className={cn('px-1.5 py-0.5 rounded text-[10px] capitalize', DIFFICULTY_COLORS[bounty.difficulty] || '')}>
-                {bounty.difficulty}
-              </span>
-              {bounty.status === 'completed' && <CheckCircle className="w-3 h-3 text-green-400" />}
-              {bounty.deadline && (
+              {c.kind && <span className="px-1.5 py-0.5 rounded text-[10px] text-yellow-300 bg-yellow-500/10">{c.kind}</span>}
+              <p className="text-sm text-white flex-1 truncate">{c.title}</p>
+              {c.due && (
                 <span className="flex items-center gap-0.5 text-[10px] text-gray-400">
                   <Clock className="w-2.5 h-2.5" />
-                  {new Date(bounty.deadline).toLocaleDateString()}
+                  {new Date(c.due).toLocaleDateString()}
                 </span>
               )}
-              <p className="text-sm text-white flex-1 truncate">{bounty.title}</p>
-              <span className="flex items-center gap-1 text-xs text-yellow-400">
-                <Coins className="w-3 h-3" />
-                {bounty.reward} XP
-              </span>
             </div>
-            <div className="flex items-center justify-between mt-1">
-              <span className={cn('text-[10px] capitalize', BOUNTY_STATUS_COLORS[bounty.status])}>
-                {bounty.status}
-              </span>
-              {bounty.status === 'open' && (
-                <button
-                  onClick={() => claimMutation.mutate(bounty.id)}
-                  className="flex items-center gap-1 text-[10px] text-neon-cyan hover:text-neon-cyan/80 transition-colors"
-                >
-                  <Hand className="w-3 h-3" /> Claim
-                </button>
-              )}
+            <div className="flex items-center justify-between mt-1 text-[10px] text-gray-400">
+              <span>{c.mine ? 'Yours' : c.poster ? `From ${c.poster}` : ''}{c.level ? ` · ${c.level}` : ''}</span>
+              <span className="text-neon-cyan">Open</span>
             </div>
-          </div>
+          </Link>
         ))
       )}
+      {(data?.total ?? 0) > open.length && <p className="text-[11px] text-gray-400">{data?.total} open in all. <Link href="/lenses/bounties" className="text-yellow-400 hover:text-yellow-300">See the board</Link></p>}
     </div>
   );
 }

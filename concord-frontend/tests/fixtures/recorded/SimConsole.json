@@ -1,0 +1,458 @@
+{
+ "GET /api/worldmodel/simulations": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "simulations": [],
+    "total": 0
+   }
+  }
+ ],
+ "GET /api/lens/sim": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "artifacts": [],
+    "total": 0,
+    "domain": "sim",
+    "type": "scenario",
+    "schema": {
+     "types": [
+      "scenario",
+      "monte-carlo",
+      "agent-based",
+      "system-dynamics",
+      "discrete-event"
+     ],
+     "validStatuses": [
+      "draft",
+      "configured",
+      "running",
+      "completed",
+      "failed"
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "artifacts": [],
+    "total": 0,
+    "domain": "sim",
+    "type": "run",
+    "schema": {
+     "types": [
+      "scenario",
+      "monte-carlo",
+      "agent-based",
+      "system-dynamics",
+      "discrete-event"
+     ],
+     "validStatuses": [
+      "draft",
+      "configured",
+      "running",
+      "completed",
+      "failed"
+     ]
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run sim.listModels": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "models": [],
+     "count": 0
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "models": [],
+     "count": 0
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run dtu_surface.surfaced_from": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "ok": true,
+     "lensId": "sim",
+     "sinceDays": 7,
+     "surfaces": []
+    }
+   }
+  }
+ ],
+ "GET /api/lens/sim/export": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "domain": "sim",
+    "artifacts": [],
+    "total": 0,
+    "sources": {
+     "artifacts": 0,
+     "stateRecords": 0,
+     "ownDtus": 0
+    },
+    "stateBacked": true
+   }
+  }
+ ],
+ "POST /api/lens/run drafts.load": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "ok": true,
+     "draft": null
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run sim.agentBased": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "kind": "predator-prey",
+     "steps": 80,
+     "gridSize": 40,
+     "seed": 12345,
+     "series": [
+      {
+       "t": 0,
+       "prey": 120,
+       "predators": 30
+      },
+      {
+       "t": 1,
+       "prey": 153,
+       "predators": 26
+      },
+      {
+       "t": 2,
+       "prey": 206,
+       "predators": 23
+      },
+      {
+       "t": 3,
+       "prey": 271,
+       "predators": 19
+      },
+      {
+       "t": 4,
+       "prey": 348,
+       "predators": 5
+      }
+     ],
+     "finalState": {
+      "t": 80,
+      "prey": 1600,
+      "predators": 0
+     },
+     "peakPrey": 1600,
+     "peakPredators": 30,
+     "agents": [
+      {
+       "x": 2,
+       "y": 1,
+       "state": "prey"
+      },
+      {
+       "x": 11,
+       "y": 3,
+       "state": "prey"
+      },
+      {
+       "x": 21,
+       "y": 19,
+       "state": "prey"
+      },
+      {
+       "x": 35,
+       "y": 27,
+       "state": "prey"
+      },
+      {
+       "x": 13,
+       "y": 37,
+       "state": "prey"
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run sim.discreteEvent": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "model": "mmc-queue",
+     "params": {
+      "arrivalRate": 0.9,
+      "serviceRate": 1,
+      "servers": 1,
+      "queueCapacity": null
+     },
+     "clock": 5485.114,
+     "jobsArrived": 5000,
+     "jobsServed": 5000,
+     "jobsBalked": 0,
+     "trafficIntensity": 0.9,
+     "stable": true,
+     "avgWaitTime": 10.597,
+     "avgSystemTime": 11.609,
+     "avgQueueLength": 9.66,
+     "avgJobsInSystem": 10.583,
+     "maxQueueLength": 52,
+     "serverUtilization": 0.923,
+     "throughput": 0.912
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run sim.goalSeek": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "expression": "units * price - fixedCost",
+     "parameter": "units",
+     "objective": "target",
+     "target": 5,
+     "solution": 500.200016,
+     "achievedOutput": 4.998804,
+     "residual": 0.001196,
+     "converged": false,
+     "iterationCount": 27,
+     "iterations": [
+      {
+       "iteration": 1,
+       "x": 5002.5,
+       "output": 225074.975,
+       "error": 225069.975
+      },
+      {
+       "iteration": 2,
+       "x": 2503.75,
+       "output": 100162.463,
+       "error": 100157.463
+      },
+      {
+       "iteration": 3,
+       "x": 1254.375,
+       "output": 37706.206,
+       "error": 37701.206
+      },
+      {
+       "iteration": 4,
+       "x": 629.688,
+       "output": 6478.078,
+       "error": 6473.078
+      },
+      {
+       "iteration": 5,
+       "x": 317.344,
+       "output": -9135.986,
+       "error": 9140.986
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run sim.scenarioRun": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "stepsRun": 10,
+     "initialState": {
+      "population": 1000,
+      "budget": 50000
+     },
+     "finalState": {
+      "population": 1343.916,
+      "budget": 29936.847
+     },
+     "deltas": {
+      "population": {
+       "start": 1000,
+       "end": 1343.916,
+       "change": 343.91599999999994
+      },
+      "budget": {
+       "start": 50000,
+       "end": 29936.847,
+       "change": -20063.153
+      }
+     },
+     "history": [
+      {
+       "step": 0,
+       "state": {
+        "population": 1000,
+        "budget": 50000
+       }
+      },
+      {
+       "step": 1,
+       "state": {
+        "population": 1030,
+        "budget": 47500
+       }
+      },
+      {
+       "step": 2,
+       "state": {
+        "population": 1060.9,
+        "budget": 45125
+       }
+      },
+      {
+       "step": 3,
+       "state": {
+        "population": 1092.727,
+        "budget": 42868.75
+       }
+      },
+      {
+       "step": 4,
+       "state": {
+        "population": 1125.509,
+        "budget": 40725.313
+       }
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run sim.parameterSweep": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "parameter": "price",
+     "sweepRange": {
+      "min": 10,
+      "max": 50,
+      "step": 5
+     },
+     "runsCompleted": 9,
+     "stepsPerRun": 10,
+     "results": [
+      {
+       "price": 10,
+       "outcome": 34.868
+      },
+      {
+       "price": 15,
+       "outcome": 34.868
+      },
+      {
+       "price": 20,
+       "outcome": 34.868
+      },
+      {
+       "price": 25,
+       "outcome": 34.868
+      },
+      {
+       "price": 30,
+       "outcome": 34.868
+      }
+     ],
+     "bestOutcome": {
+      "paramValue": 10,
+      "finalState": {
+       "inventory": 34.868,
+       "price": 10
+      }
+     }
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run sim.sensitivityAnalysis": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "outputField": "fixedCost",
+     "baselineOutput": 3500,
+     "perturbationPercent": 10,
+     "sensitivity": [
+      {
+       "parameter": "fixedCost",
+       "baseValue": 3000,
+       "perturbation": "±10%",
+       "outputUp": 3800,
+       "outputDown": 3200,
+       "sensitivity": 8.6,
+       "direction": "positive"
+      },
+      {
+       "parameter": "units",
+       "baseValue": 500,
+       "perturbation": "±10%",
+       "outputUp": 3500,
+       "outputDown": 3500,
+       "sensitivity": 0,
+       "direction": "neutral"
+      },
+      {
+       "parameter": "price",
+       "baseValue": 25,
+       "perturbation": "±10%",
+       "outputUp": 3500,
+       "outputDown": 3500,
+       "sensitivity": 0,
+       "direction": "neutral"
+      }
+     ],
+     "mostSensitive": "fixedCost",
+     "leastSensitive": "price"
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run repos.github-topic-search": [
+  {
+   "status": 400,
+   "data": {
+    "ok": false,
+    "status": "unavailable",
+    "error": "github unavailable",
+    "reason": "upstream_error: github_http_401",
+    "lastOkAt": null
+   }
+  }
+ ]
+}

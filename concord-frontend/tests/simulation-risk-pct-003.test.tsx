@@ -23,9 +23,11 @@ const src = fs.readFileSync(
 );
 
 describe('FIX-simulation-003 — risk percentages render in the units they are stored in', () => {
-  it('the risk entries store probability as a percent (5 for the P5/P95 tails)', () => {
-    expect(src).toContain('const belowP5Pct = 5;');
-    expect(src).toContain('const aboveP95Pct = 5;');
+  it('the risk entries store probability as a percent, counted from the run for the P5/P95 tails', () => {
+    // Dec 25 walk: a fixed 5 claimed tail draws a constant run never had;
+    // the tails are now counted from the sorted draws, still as a percent.
+    expect(src).toContain('const belowP5Pct = Math.round((sorted.filter((x) => x < p5).length / n) * 1000) / 10;');
+    expect(src).toContain('const aboveP95Pct = Math.round((sorted.filter((x) => x > p95).length / n) * 1000) / 10;');
     expect(src).toContain('probability: Math.round((stdDev / (Math.abs(mean) || 1)) * 100),');
   });
 

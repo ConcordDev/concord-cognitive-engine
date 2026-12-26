@@ -7,6 +7,7 @@
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { readMediaDurationSec, setMediaPrivacy } from "../lib/media-dtu.js";
 import { fetchPublicUrl } from "../lib/public-fetch.js";
+import { registerHeartbeat } from "../emergent/heartbeat-registry.js";
 import { parseTranscript } from "../lib/podcast-transcript.js";
 import registerPodcastStudio, { accessView, lockedTranscript } from "./podcast-studio.js";
 
@@ -14,6 +15,20 @@ const ITUNES_SEARCH = "https://itunes.apple.com/search";
 const ITUNES_LOOKUP = "https://itunes.apple.com/lookup";
 
 import { advisory } from "../lib/lens-inputs.js";
+
+/**
+ * Shows due a background feed check: they have a web feed, aren't published
+ * from Concord, and weren't checked (or tried) in the last day. Oldest first.
+ */
+export const FEED_REFRESH_AFTER_MS = 24 * 60 * 60 * 1000;
+export function pickStaleShows(shows, now, limit = 5) {
+  const lastTouched = (sh) => Math.max(Date.parse(sh.lastRefreshedAt || "") || 0, Date.parse(sh.lastRefreshAttemptAt || "") || 0);
+  return (Array.isArray(shows) ? shows : [])
+    .filter((sh) => sh && !sh.isCreatorShow && /^https?:\/\//i.test(String(sh.feedUrl || "")))
+    .filter((sh) => now - lastTouched(sh) >= FEED_REFRESH_AFTER_MS)
+    .sort((a, b) => lastTouched(a) - lastTouched(b))
+    .slice(0, limit);
+}
 
 export default function registerPodcastActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
@@ -823,29 +838,11 @@ export default function registerPodcastActions(registerLensAction) {
     return best;
   }
 
-  /**
-   * rss-refresh — fetch a subscribed show's RSS feed and ingest its
-   * episodes. Replaces the show's episode list with the parsed feed
-   * (deduped by enclosure URL / guid). Free, keyless: any podcast RSS URL.
-   * params: { showId } — uses the show's stored feedUrl.
-   */
-  registerLensAction("podcast", "rss-refresh", async (ctx, _a, params = {}) => {
-    const s = getPodState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const show = s.shows.get(String(params.showId));
-    if (!show) return { ok: false, error: "show not found" };
-    // A show published from Concord is its own source; a feed must not
-    // replace its episodes.
-    if (show.isCreatorShow) return { ok: false, error: "this show is published from Concord; it has no feed to refresh" };
-    // Anyone may refresh a show from its own stored feed; only the person who
-    // added the show may point it at a different one.
-    const override = pcclean(params.feedUrl, 500);
-    if (override && override !== show.feedUrl && show.addedBy !== pcaid(ctx)) {
-      return { ok: false, error: "only the person who added this show can change its feed" };
-    }
-    const feedUrl = override || show.feedUrl;
-    if (!feedUrl || !/^https?:\/\//i.test(feedUrl)) {
-      return { ok: false, error: "show has no valid feedUrl" };
-    }
+  // Read a show's feed and store its episodes. Shared by the "Check the feed"
+  // button (rss-refresh) and the daily background refresh below. An episode
+  // already stored keeps its id (matched by guid), so play position, queue
+  // and downloads that point at it survive a refresh.
+  async function refreshShowFeed(s, show, feedUrl) {
     let xml;
     try {
       // The SSRF-guarded fetch: public addresses only, pinned to the checked
@@ -898,14 +895,68 @@ export default function registerPodcastActions(registerLensAction) {
       });
     }
     if (parsed.length === 0) return { ok: false, error: "feed contained no parseable episodes" };
+    const prior = new Map((s.episodes.get(show.id) || []).map((e) => [e.guid, e]));
+    for (const ep of parsed) {
+      const old = prior.get(ep.guid);
+      if (old) { ep.id = old.id; ep.createdAt = old.createdAt || ep.createdAt; }
+    }
     s.episodes.set(show.id, parsed);
     show.feedUrl = feedUrl;
     show.lastRefreshedAt = pcnow();
     savePodState();
-    return {
-      ok: true,
-      result: { showId: show.id, ingested: parsed.length, lastRefreshedAt: show.lastRefreshedAt },
-    };
+    return { ok: true, result: { showId: show.id, ingested: parsed.length, lastRefreshedAt: show.lastRefreshedAt } };
+  }
+
+  async function refreshStaleFeeds(s, { now, limit }) {
+    let refreshed = 0, failed = 0;
+    for (const show of pickStaleShows([...s.shows.values()], now, limit)) {
+      const r = await refreshShowFeed(s, show, show.feedUrl);
+      if (r.ok) refreshed += 1;
+      else { failed += 1; show.lastRefreshError = String(r.error || "").slice(0, 200); show.lastRefreshAttemptAt = new Date(now).toISOString(); }
+    }
+    return { ok: true, refreshed, failed };
+  }
+
+  /**
+   * rss-refresh — fetch a subscribed show's RSS feed and ingest its
+   * episodes. Replaces the show's episode list with the parsed feed
+   * (deduped by enclosure URL / guid). Free, keyless: any podcast RSS URL.
+   * params: { showId } — uses the show's stored feedUrl.
+   */
+  registerLensAction("podcast", "rss-refresh", async (ctx, _a, params = {}) => {
+    const s = getPodState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const show = s.shows.get(String(params.showId));
+    if (!show) return { ok: false, error: "show not found" };
+    // A show published from Concord is its own source; a feed must not
+    // replace its episodes.
+    if (show.isCreatorShow) return { ok: false, error: "this show is published from Concord; it has no feed to refresh" };
+    // Anyone may refresh a show from its own stored feed; only the person who
+    // added the show may point it at a different one.
+    const override = pcclean(params.feedUrl, 500);
+    if (override && override !== show.feedUrl && show.addedBy !== pcaid(ctx)) {
+      return { ok: false, error: "only the person who added this show can change its feed" };
+    }
+    const feedUrl = override || show.feedUrl;
+    if (!feedUrl || !/^https?:\/\//i.test(feedUrl)) {
+      return { ok: false, error: "show has no valid feedUrl" };
+    }
+    return refreshShowFeed(s, show, feedUrl);
+  });
+
+  // Feeds were only read when someone pressed "Check the feed", so a
+  // followed show sat two months behind. Once an hour, refresh up to five
+  // shows not checked in the last day, oldest first. Shows published from
+  // Concord have no feed. Kill-switch: CONCORD_PODCAST_FEED_REFRESH=0.
+  registerHeartbeat("podcast-feed-refresh", {
+    frequency: 240, // 240 × 15 s governor tick = hourly
+    scope: "global",
+    handler: async () => {
+      try {
+        if (process.env.CONCORD_PODCAST_FEED_REFRESH === "0") return { ok: true, skipped: "disabled" };
+        const s = getPodState(); if (!s) return { ok: true, skipped: "no_state" };
+        return await refreshStaleFeeds(s, { now: Date.now(), limit: 5 });
+      } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+    },
   });
 
   /**

@@ -1,0 +1,48 @@
+{
+ "POST /api/lens/run marketing.campaignROI": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "campaign": "Spring launch",
+     "spend": 1000,
+     "revenue": 4200,
+     "roi": 320,
+     "leads": 120,
+     "conversions": 18,
+     "costPerLead": 8.33,
+     "costPerAcquisition": 55.56,
+     "conversionRate": 15,
+     "profitable": true,
+     "grade": "exceptional"
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run dtu.create": [
+  {
+   "status": 400,
+   "data": {
+    "ok": false,
+    "error": "duplicate_blocked",
+    "reason": "duplicate_blocked"
+   }
+  }
+ ],
+ "POST /api/lens/run chat_agent.do": [
+  {
+   "status": 200,
+   "data": {
+    "ok": false,
+    "error": "fetch failed",
+    "toolCalls": [],
+    "artifacts": [],
+    "turns": 1,
+    "provider": "concord_default",
+    "model": "a-model",
+    "reply": null
+   }
+  }
+ ]
+}

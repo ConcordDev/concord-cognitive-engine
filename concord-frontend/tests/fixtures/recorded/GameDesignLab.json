@@ -1,0 +1,1318 @@
+{
+ "GET /api/lens/game": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "artifacts": [],
+    "total": 0,
+    "domain": "game",
+    "type": "playtest",
+    "schema": {
+     "types": [
+      "quest",
+      "achievement",
+      "character",
+      "item",
+      "world"
+     ],
+     "validStatuses": [
+      "draft",
+      "active",
+      "completed",
+      "paused",
+      "archived"
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "artifacts": [
+     {
+      "id": "lart_1215e9350b73bd3909fc",
+      "domain": "game",
+      "type": "playtest",
+      "ownerId": "recorder",
+      "title": "Boss Rush Draft 1",
+      "data": {
+       "level": 1,
+       "xp": 0,
+       "turns": []
+      },
+      "meta": {
+       "tags": [],
+       "status": "draft",
+       "visibility": "private",
+       "scope": "local",
+       "consent": {
+        "publishToMarketplace": false,
+        "shareToFeed": false,
+        "allowCitations": false,
+        "allowAiTraining": false
+       },
+       "visibilitySetByOwner": false
+      },
+      "createdAt": "2026-12-26T04:24:32.568Z",
+      "updatedAt": "2026-12-26T04:24:32.568Z",
+      "version": 1,
+      "qualityScore": 0.2,
+      "_dtuIds": [
+       "dtu_1a7662bb05ea54a5a002"
+      ]
+     }
+    ],
+    "total": 1,
+    "domain": "game",
+    "type": "playtest",
+    "schema": {
+     "types": [
+      "quest",
+      "achievement",
+      "character",
+      "item",
+      "world"
+     ],
+     "validStatuses": [
+      "draft",
+      "active",
+      "completed",
+      "paused",
+      "archived"
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "artifacts": [
+     {
+      "id": "lart_1215e9350b73bd3909fc",
+      "domain": "game",
+      "type": "playtest",
+      "ownerId": "recorder",
+      "title": "Boss Rush Draft 1",
+      "data": {
+       "level": 2,
+       "xp": 0,
+       "turns": [],
+       "leveledUpAt": "2026-12-26T04:24:32.647Z"
+      },
+      "meta": {
+       "tags": [],
+       "status": "draft",
+       "visibility": "private",
+       "scope": "local",
+       "consent": {
+        "publishToMarketplace": false,
+        "shareToFeed": false,
+        "allowCitations": false,
+        "allowAiTraining": false
+       },
+       "visibilitySetByOwner": false
+      },
+      "createdAt": "2026-12-26T04:24:32.568Z",
+      "updatedAt": "2026-12-26T04:24:32.647Z",
+      "version": 1,
+      "qualityScore": 0.2,
+      "_dtuIds": [
+       "dtu_1a7662bb05ea54a5a002",
+       "dtu_7ee34124ef848265e8c4"
+      ]
+     }
+    ],
+    "total": 1,
+    "domain": "game",
+    "type": "playtest",
+    "schema": {
+     "types": [
+      "quest",
+      "achievement",
+      "character",
+      "item",
+      "world"
+     ],
+     "validStatuses": [
+      "draft",
+      "active",
+      "completed",
+      "paused",
+      "archived"
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "artifacts": [
+     {
+      "id": "lart_1215e9350b73bd3909fc",
+      "domain": "game",
+      "type": "playtest",
+      "ownerId": "recorder",
+      "title": "Boss Rush Draft 1",
+      "data": {
+       "level": 2,
+       "xp": 0,
+       "turns": [],
+       "leveledUpAt": "2026-12-26T04:24:32.647Z"
+      },
+      "meta": {
+       "tags": [],
+       "status": "draft",
+       "visibility": "private",
+       "scope": "local",
+       "consent": {
+        "publishToMarketplace": false,
+        "shareToFeed": false,
+        "allowCitations": false,
+        "allowAiTraining": false
+       },
+       "visibilitySetByOwner": false
+      },
+      "createdAt": "2026-12-26T04:24:32.568Z",
+      "updatedAt": "2026-12-26T04:24:32.647Z",
+      "version": 1,
+      "qualityScore": 0.2,
+      "_dtuIds": [
+       "dtu_1a7662bb05ea54a5a002",
+       "dtu_7ee34124ef848265e8c4"
+      ]
+     }
+    ],
+    "total": 1,
+    "domain": "game",
+    "type": "playtest",
+    "schema": {
+     "types": [
+      "quest",
+      "achievement",
+      "character",
+      "item",
+      "world"
+     ],
+     "validStatuses": [
+      "draft",
+      "active",
+      "completed",
+      "paused",
+      "archived"
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "artifacts": [
+     {
+      "id": "lart_1215e9350b73bd3909fc",
+      "domain": "game",
+      "type": "playtest",
+      "ownerId": "recorder",
+      "title": "Boss Rush Draft 1",
+      "data": {
+       "level": 2,
+       "xp": 100,
+       "turns": [],
+       "leveledUpAt": "2026-12-26T04:24:32.647Z",
+       "claimed": true,
+       "reward": {
+        "xp": 100,
+        "type": "manual"
+       },
+       "claimedAt": "2026-12-26T04:24:32.694Z"
+      },
+      "meta": {
+       "tags": [],
+       "status": "draft",
+       "visibility": "private",
+       "scope": "local",
+       "consent": {
+        "publishToMarketplace": false,
+        "shareToFeed": false,
+        "allowCitations": false,
+        "allowAiTraining": false
+       },
+       "visibilitySetByOwner": false
+      },
+      "createdAt": "2026-12-26T04:24:32.568Z",
+      "updatedAt": "2026-12-26T04:24:32.694Z",
+      "version": 1,
+      "qualityScore": 0.2,
+      "_dtuIds": [
+       "dtu_1a7662bb05ea54a5a002",
+       "dtu_7ee34124ef848265e8c4",
+       "dtu_305b3c670c17d508fd93"
+      ]
+     }
+    ],
+    "total": 1,
+    "domain": "game",
+    "type": "playtest",
+    "schema": {
+     "types": [
+      "quest",
+      "achievement",
+      "character",
+      "item",
+      "world"
+     ],
+     "validStatuses": [
+      "draft",
+      "active",
+      "completed",
+      "paused",
+      "archived"
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "artifacts": [
+     {
+      "id": "lart_1215e9350b73bd3909fc",
+      "domain": "game",
+      "type": "playtest",
+      "ownerId": "recorder",
+      "title": "Boss Rush Draft 1",
+      "data": {
+       "level": 2,
+       "xp": 100,
+       "turns": [],
+       "leveledUpAt": "2026-12-26T04:24:32.647Z",
+       "claimed": true,
+       "reward": {
+        "xp": 100,
+        "type": "manual"
+       },
+       "claimedAt": "2026-12-26T04:24:32.694Z"
+      },
+      "meta": {
+       "tags": [],
+       "status": "draft",
+       "visibility": "private",
+       "scope": "local",
+       "consent": {
+        "publishToMarketplace": false,
+        "shareToFeed": false,
+        "allowCitations": false,
+        "allowAiTraining": false
+       },
+       "visibilitySetByOwner": false
+      },
+      "createdAt": "2026-12-26T04:24:32.568Z",
+      "updatedAt": "2026-12-26T04:24:32.694Z",
+      "version": 1,
+      "qualityScore": 0.2,
+      "_dtuIds": [
+       "dtu_1a7662bb05ea54a5a002",
+       "dtu_7ee34124ef848265e8c4",
+       "dtu_305b3c670c17d508fd93"
+      ]
+     }
+    ],
+    "total": 1,
+    "domain": "game",
+    "type": "playtest",
+    "schema": {
+     "types": [
+      "quest",
+      "achievement",
+      "character",
+      "item",
+      "world"
+     ],
+     "validStatuses": [
+      "draft",
+      "active",
+      "completed",
+      "paused",
+      "archived"
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "artifacts": [
+     {
+      "id": "lart_1215e9350b73bd3909fc",
+      "domain": "game",
+      "type": "playtest",
+      "ownerId": "recorder",
+      "title": "Boss Rush Draft 1",
+      "data": {
+       "level": 2,
+       "xp": 100,
+       "turns": [],
+       "leveledUpAt": "2026-12-26T04:24:32.647Z",
+       "claimed": true,
+       "reward": {
+        "xp": 100,
+        "type": "manual"
+       },
+       "claimedAt": "2026-12-26T04:24:32.694Z",
+       "status": "completed",
+       "completedAt": "2026-12-26T04:24:32.722Z"
+      },
+      "meta": {
+       "tags": [],
+       "status": "draft",
+       "visibility": "private",
+       "scope": "local",
+       "consent": {
+        "publishToMarketplace": false,
+        "shareToFeed": false,
+        "allowCitations": false,
+        "allowAiTraining": false
+       },
+       "visibilitySetByOwner": false
+      },
+      "createdAt": "2026-12-26T04:24:32.568Z",
+      "updatedAt": "2026-12-26T04:24:32.722Z",
+      "version": 1,
+      "qualityScore": 0.2,
+      "_dtuIds": [
+       "dtu_1a7662bb05ea54a5a002",
+       "dtu_7ee34124ef848265e8c4",
+       "dtu_305b3c670c17d508fd93",
+       "dtu_ef5bd6ae900aa39bda7d"
+      ]
+     }
+    ],
+    "total": 1,
+    "domain": "game",
+    "type": "playtest",
+    "schema": {
+     "types": [
+      "quest",
+      "achievement",
+      "character",
+      "item",
+      "world"
+     ],
+     "validStatuses": [
+      "draft",
+      "active",
+      "completed",
+      "paused",
+      "archived"
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "artifacts": [
+     {
+      "id": "lart_1215e9350b73bd3909fc",
+      "domain": "game",
+      "type": "playtest",
+      "ownerId": "recorder",
+      "title": "Boss Rush Draft 1",
+      "data": {
+       "level": 2,
+       "xp": 100,
+       "turns": [],
+       "leveledUpAt": "2026-12-26T04:24:32.647Z",
+       "claimed": true,
+       "reward": {
+        "xp": 100,
+        "type": "manual"
+       },
+       "claimedAt": "2026-12-26T04:24:32.694Z",
+       "status": "completed",
+       "completedAt": "2026-12-26T04:24:32.722Z"
+      },
+      "meta": {
+       "tags": [],
+       "status": "draft",
+       "visibility": "private",
+       "scope": "local",
+       "consent": {
+        "publishToMarketplace": false,
+        "shareToFeed": false,
+        "allowCitations": false,
+        "allowAiTraining": false
+       },
+       "visibilitySetByOwner": false
+      },
+      "createdAt": "2026-12-26T04:24:32.568Z",
+      "updatedAt": "2026-12-26T04:24:32.722Z",
+      "version": 1,
+      "qualityScore": 0.2,
+      "_dtuIds": [
+       "dtu_1a7662bb05ea54a5a002",
+       "dtu_7ee34124ef848265e8c4",
+       "dtu_305b3c670c17d508fd93",
+       "dtu_ef5bd6ae900aa39bda7d"
+      ]
+     }
+    ],
+    "total": 1,
+    "domain": "game",
+    "type": "playtest",
+    "schema": {
+     "types": [
+      "quest",
+      "achievement",
+      "character",
+      "item",
+      "world"
+     ],
+     "validStatuses": [
+      "draft",
+      "active",
+      "completed",
+      "paused",
+      "archived"
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "artifacts": [
+     {
+      "id": "lart_1215e9350b73bd3909fc",
+      "domain": "game",
+      "type": "playtest",
+      "ownerId": "recorder",
+      "title": "Boss Rush Draft 1",
+      "data": {
+       "level": 2,
+       "xp": 120,
+       "turns": [
+        {
+         "id": "turn_207b536ac36fc25b2541",
+         "action": "attack",
+         "outcome": "success",
+         "xpGained": 20,
+         "difficulty": 1,
+         "successProbability": 0.5,
+         "resolvedAt": "2026-12-26T04:24:32.764Z"
+        }
+       ],
+       "leveledUpAt": "2026-12-26T04:24:32.647Z",
+       "claimed": true,
+       "reward": {
+        "xp": 100,
+        "type": "manual"
+       },
+       "claimedAt": "2026-12-26T04:24:32.694Z",
+       "status": "completed",
+       "completedAt": "2026-12-26T04:24:32.722Z"
+      },
+      "meta": {
+       "tags": [],
+       "status": "draft",
+       "visibility": "private",
+       "scope": "local",
+       "consent": {
+        "publishToMarketplace": false,
+        "shareToFeed": false,
+        "allowCitations": false,
+        "allowAiTraining": false
+       },
+       "visibilitySetByOwner": false
+      },
+      "createdAt": "2026-12-26T04:24:32.568Z",
+      "updatedAt": "2026-12-26T04:24:32.764Z",
+      "version": 1,
+      "qualityScore": 0.2,
+      "_dtuIds": [
+       "dtu_1a7662bb05ea54a5a002",
+       "dtu_7ee34124ef848265e8c4",
+       "dtu_305b3c670c17d508fd93",
+       "dtu_ef5bd6ae900aa39bda7d",
+       "dtu_134e0ef9c34f0b8cee46"
+      ]
+     }
+    ],
+    "total": 1,
+    "domain": "game",
+    "type": "playtest",
+    "schema": {
+     "types": [
+      "quest",
+      "achievement",
+      "character",
+      "item",
+      "world"
+     ],
+     "validStatuses": [
+      "draft",
+      "active",
+      "completed",
+      "paused",
+      "archived"
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "artifacts": [
+     {
+      "id": "lart_1215e9350b73bd3909fc",
+      "domain": "game",
+      "type": "playtest",
+      "ownerId": "recorder",
+      "title": "Boss Rush Draft 1",
+      "data": {
+       "level": 2,
+       "xp": 120,
+       "turns": [
+        {
+         "id": "turn_207b536ac36fc25b2541",
+         "action": "attack",
+         "outcome": "success",
+         "xpGained": 20,
+         "difficulty": 1,
+         "successProbability": 0.5,
+         "resolvedAt": "2026-12-26T04:24:32.764Z"
+        }
+       ],
+       "leveledUpAt": "2026-12-26T04:24:32.647Z",
+       "claimed": true,
+       "reward": {
+        "xp": 100,
+        "type": "manual"
+       },
+       "claimedAt": "2026-12-26T04:24:32.694Z",
+       "status": "completed",
+       "completedAt": "2026-12-26T04:24:32.722Z"
+      },
+      "meta": {
+       "tags": [],
+       "status": "draft",
+       "visibility": "private",
+       "scope": "local",
+       "consent": {
+        "publishToMarketplace": false,
+        "shareToFeed": false,
+        "allowCitations": false,
+        "allowAiTraining": false
+       },
+       "visibilitySetByOwner": false
+      },
+      "createdAt": "2026-12-26T04:24:32.568Z",
+      "updatedAt": "2026-12-26T04:24:32.764Z",
+      "version": 1,
+      "qualityScore": 0.2,
+      "_dtuIds": [
+       "dtu_1a7662bb05ea54a5a002",
+       "dtu_7ee34124ef848265e8c4",
+       "dtu_305b3c670c17d508fd93",
+       "dtu_ef5bd6ae900aa39bda7d",
+       "dtu_134e0ef9c34f0b8cee46"
+      ]
+     }
+    ],
+    "total": 1,
+    "domain": "game",
+    "type": "playtest",
+    "schema": {
+     "types": [
+      "quest",
+      "achievement",
+      "character",
+      "item",
+      "world"
+     ],
+     "validStatuses": [
+      "draft",
+      "active",
+      "completed",
+      "paused",
+      "archived"
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "artifacts": [
+     {
+      "id": "lart_1215e9350b73bd3909fc",
+      "domain": "game",
+      "type": "playtest",
+      "ownerId": "recorder",
+      "title": "Boss Rush Draft 1",
+      "data": {
+       "level": 2,
+       "xp": 120,
+       "turns": [
+        {
+         "id": "turn_207b536ac36fc25b2541",
+         "action": "attack",
+         "outcome": "success",
+         "xpGained": 20,
+         "difficulty": 1,
+         "successProbability": 0.5,
+         "resolvedAt": "2026-12-26T04:24:32.764Z"
+        }
+       ],
+       "leveledUpAt": "2026-12-26T04:24:32.647Z",
+       "claimed": true,
+       "reward": {
+        "xp": 100,
+        "type": "manual"
+       },
+       "claimedAt": "2026-12-26T04:24:32.694Z",
+       "status": "completed",
+       "completedAt": "2026-12-26T04:24:32.722Z"
+      },
+      "meta": {
+       "tags": [],
+       "status": "draft",
+       "visibility": "private",
+       "scope": "local",
+       "consent": {
+        "publishToMarketplace": false,
+        "shareToFeed": false,
+        "allowCitations": false,
+        "allowAiTraining": false
+       },
+       "visibilitySetByOwner": false
+      },
+      "createdAt": "2026-12-26T04:24:32.568Z",
+      "updatedAt": "2026-12-26T04:24:32.764Z",
+      "version": 1,
+      "qualityScore": 0.2,
+      "_dtuIds": [
+       "dtu_1a7662bb05ea54a5a002",
+       "dtu_7ee34124ef848265e8c4",
+       "dtu_305b3c670c17d508fd93",
+       "dtu_ef5bd6ae900aa39bda7d",
+       "dtu_134e0ef9c34f0b8cee46"
+      ]
+     }
+    ],
+    "total": 1,
+    "domain": "game",
+    "type": "playtest",
+    "schema": {
+     "types": [
+      "quest",
+      "achievement",
+      "character",
+      "item",
+      "world"
+     ],
+     "validStatuses": [
+      "draft",
+      "active",
+      "completed",
+      "paused",
+      "archived"
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "artifacts": [
+     {
+      "id": "lart_1215e9350b73bd3909fc",
+      "domain": "game",
+      "type": "playtest",
+      "ownerId": "recorder",
+      "title": "Boss Rush Draft 1",
+      "data": {
+       "level": 2,
+       "xp": 120,
+       "turns": [
+        {
+         "id": "turn_207b536ac36fc25b2541",
+         "action": "attack",
+         "outcome": "success",
+         "xpGained": 20,
+         "difficulty": 1,
+         "successProbability": 0.5,
+         "resolvedAt": "2026-12-26T04:24:32.764Z"
+        }
+       ],
+       "leveledUpAt": "2026-12-26T04:24:32.647Z",
+       "claimed": true,
+       "reward": {
+        "xp": 100,
+        "type": "manual"
+       },
+       "claimedAt": "2026-12-26T04:24:32.694Z",
+       "status": "completed",
+       "completedAt": "2026-12-26T04:24:32.722Z"
+      },
+      "meta": {
+       "tags": [],
+       "status": "draft",
+       "visibility": "private",
+       "scope": "local",
+       "consent": {
+        "publishToMarketplace": false,
+        "shareToFeed": false,
+        "allowCitations": false,
+        "allowAiTraining": false
+       },
+       "visibilitySetByOwner": false
+      },
+      "createdAt": "2026-12-26T04:24:32.568Z",
+      "updatedAt": "2026-12-26T04:24:32.764Z",
+      "version": 1,
+      "qualityScore": 0.2,
+      "_dtuIds": [
+       "dtu_1a7662bb05ea54a5a002",
+       "dtu_7ee34124ef848265e8c4",
+       "dtu_305b3c670c17d508fd93",
+       "dtu_ef5bd6ae900aa39bda7d",
+       "dtu_134e0ef9c34f0b8cee46"
+      ]
+     }
+    ],
+    "total": 1,
+    "domain": "game",
+    "type": "playtest",
+    "schema": {
+     "types": [
+      "quest",
+      "achievement",
+      "character",
+      "item",
+      "world"
+     ],
+     "validStatuses": [
+      "draft",
+      "active",
+      "completed",
+      "paused",
+      "archived"
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "artifacts": [
+     {
+      "id": "lart_1215e9350b73bd3909fc",
+      "domain": "game",
+      "type": "playtest",
+      "ownerId": "recorder",
+      "title": "Boss Rush Draft 1",
+      "data": {
+       "level": 2,
+       "xp": 120,
+       "turns": [
+        {
+         "id": "turn_207b536ac36fc25b2541",
+         "action": "attack",
+         "outcome": "success",
+         "xpGained": 20,
+         "difficulty": 1,
+         "successProbability": 0.5,
+         "resolvedAt": "2026-12-26T04:24:32.764Z"
+        }
+       ],
+       "leveledUpAt": "2026-12-26T04:24:32.647Z",
+       "claimed": true,
+       "reward": {
+        "xp": 100,
+        "type": "manual"
+       },
+       "claimedAt": "2026-12-26T04:24:32.694Z",
+       "status": "completed",
+       "completedAt": "2026-12-26T04:24:32.722Z"
+      },
+      "meta": {
+       "tags": [],
+       "status": "draft",
+       "visibility": "private",
+       "scope": "local",
+       "consent": {
+        "publishToMarketplace": false,
+        "shareToFeed": false,
+        "allowCitations": false,
+        "allowAiTraining": false
+       },
+       "visibilitySetByOwner": false
+      },
+      "createdAt": "2026-12-26T04:24:32.568Z",
+      "updatedAt": "2026-12-26T04:24:32.764Z",
+      "version": 1,
+      "qualityScore": 0.2,
+      "_dtuIds": [
+       "dtu_1a7662bb05ea54a5a002",
+       "dtu_7ee34124ef848265e8c4",
+       "dtu_305b3c670c17d508fd93",
+       "dtu_ef5bd6ae900aa39bda7d",
+       "dtu_134e0ef9c34f0b8cee46"
+      ]
+     }
+    ],
+    "total": 1,
+    "domain": "game",
+    "type": "playtest",
+    "schema": {
+     "types": [
+      "quest",
+      "achievement",
+      "character",
+      "item",
+      "world"
+     ],
+     "validStatuses": [
+      "draft",
+      "active",
+      "completed",
+      "paused",
+      "archived"
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "artifacts": [
+     {
+      "id": "lart_1215e9350b73bd3909fc",
+      "domain": "game",
+      "type": "playtest",
+      "ownerId": "recorder",
+      "title": "Boss Rush Draft 1",
+      "data": {
+       "level": 2,
+       "xp": 120,
+       "turns": [
+        {
+         "id": "turn_207b536ac36fc25b2541",
+         "action": "attack",
+         "outcome": "success",
+         "xpGained": 20,
+         "difficulty": 1,
+         "successProbability": 0.5,
+         "resolvedAt": "2026-12-26T04:24:32.764Z"
+        }
+       ],
+       "leveledUpAt": "2026-12-26T04:24:32.647Z",
+       "claimed": true,
+       "reward": {
+        "xp": 100,
+        "type": "manual"
+       },
+       "claimedAt": "2026-12-26T04:24:32.694Z",
+       "status": "completed",
+       "completedAt": "2026-12-26T04:24:32.722Z"
+      },
+      "meta": {
+       "tags": [],
+       "status": "draft",
+       "visibility": "private",
+       "scope": "local",
+       "consent": {
+        "publishToMarketplace": false,
+        "shareToFeed": false,
+        "allowCitations": false,
+        "allowAiTraining": false
+       },
+       "visibilitySetByOwner": false
+      },
+      "createdAt": "2026-12-26T04:24:32.568Z",
+      "updatedAt": "2026-12-26T04:24:32.764Z",
+      "version": 1,
+      "qualityScore": 0.2,
+      "_dtuIds": [
+       "dtu_1a7662bb05ea54a5a002",
+       "dtu_7ee34124ef848265e8c4",
+       "dtu_305b3c670c17d508fd93",
+       "dtu_ef5bd6ae900aa39bda7d",
+       "dtu_134e0ef9c34f0b8cee46"
+      ]
+     }
+    ],
+    "total": 1,
+    "domain": "game",
+    "type": "playtest",
+    "schema": {
+     "types": [
+      "quest",
+      "achievement",
+      "character",
+      "item",
+      "world"
+     ],
+     "validStatuses": [
+      "draft",
+      "active",
+      "completed",
+      "paused",
+      "archived"
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "artifacts": [],
+    "total": 0,
+    "domain": "game",
+    "type": "playtest",
+    "schema": {
+     "types": [
+      "quest",
+      "achievement",
+      "character",
+      "item",
+      "world"
+     ],
+     "validStatuses": [
+      "draft",
+      "active",
+      "completed",
+      "paused",
+      "archived"
+     ]
+    }
+   }
+  }
+ ],
+ "POST /api/lens/game": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "artifact": {
+     "id": "lart_1215e9350b73bd3909fc",
+     "domain": "game",
+     "type": "playtest",
+     "ownerId": "recorder",
+     "title": "Boss Rush Draft 1",
+     "data": {
+      "level": 1,
+      "xp": 0,
+      "turns": []
+     },
+     "meta": {
+      "tags": [],
+      "status": "draft",
+      "visibility": "private",
+      "scope": "local",
+      "consent": {
+       "publishToMarketplace": false,
+       "shareToFeed": false,
+       "allowCitations": false,
+       "allowAiTraining": false
+      },
+      "visibilitySetByOwner": false
+     },
+     "createdAt": "2026-12-26T04:24:32.568Z",
+     "updatedAt": "2026-12-26T04:24:32.568Z",
+     "version": 1,
+     "qualityScore": 0.2,
+     "_dtuIds": [
+      "dtu_1a7662bb05ea54a5a002"
+     ]
+    }
+   }
+  }
+ ],
+ "POST /api/lens/game/lart_1215e9350b73bd3909fc/run": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "ok": true,
+     "newLevel": 2
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "ok": true,
+     "reward": {
+      "xp": 100,
+      "type": "manual"
+     },
+     "xp": 100,
+     "message": "Claimed 100 XP. Session XP is now 100."
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "ok": true,
+     "completed": true
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "ok": true,
+     "turn": {
+      "id": "turn_207b536ac36fc25b2541",
+      "action": "attack",
+      "outcome": "success",
+      "xpGained": 20,
+      "difficulty": 1,
+      "successProbability": 0.5,
+      "resolvedAt": "2026-12-26T04:24:32.764Z"
+     }
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "ok": true,
+     "simulation": {
+      "outcomes": [
+       {
+        "scenario": {
+         "difficulty": 1
+        },
+        "result": "success",
+        "probability": 0.95,
+        "xpGained": 24
+       },
+       {
+        "scenario": {
+         "difficulty": 1
+        },
+        "result": "success",
+        "probability": 0.95,
+        "xpGained": 24
+       },
+       {
+        "scenario": {
+         "difficulty": 2
+        },
+        "result": "success",
+        "probability": 0.5,
+        "xpGained": 48
+       }
+      ],
+      "baseSuccessRate": 1,
+      "historicalTurns": 1,
+      "simulatedAt": "2026-12-26T04:24:32.803Z"
+     }
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "ok": true,
+     "balance": {
+      "currentLevel": 2,
+      "totalXp": 120,
+      "xpToNext": 150,
+      "progressPercent": 13,
+      "avgXpPerAction": 20,
+      "totalActions": 1,
+      "growthRate": 1.5,
+      "base": 100,
+      "levelTable": [
+       {
+        "level": 1,
+        "xpRequired": 100,
+        "cumulativeXp": 100,
+        "actionsNeeded": 5,
+        "isCurrent": false
+       },
+       {
+        "level": 2,
+        "xpRequired": 150,
+        "cumulativeXp": 250,
+        "actionsNeeded": 8,
+        "isCurrent": true
+       },
+       {
+        "level": 3,
+        "xpRequired": 225,
+        "cumulativeXp": 475,
+        "actionsNeeded": 12,
+        "isCurrent": false
+       },
+       {
+        "level": 4,
+        "xpRequired": 337,
+        "cumulativeXp": 812,
+        "actionsNeeded": 17,
+        "isCurrent": false
+       },
+       {
+        "level": 5,
+        "xpRequired": 506,
+        "cumulativeXp": 1318,
+        "actionsNeeded": 26,
+        "isCurrent": false
+       }
+      ],
+      "assessment": [
+       "balanced"
+      ],
+      "balancedAt": "2026-12-26T04:24:32.837Z"
+     }
+    }
+   }
+  }
+ ],
+ "DELETE /api/lens/game/lart_1215e9350b73bd3909fc": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "deleted": "lart_1215e9350b73bd3909fc",
+    "sweptExhausts": 8
+   }
+  }
+ ],
+ "POST /api/lens/run game.economySimulate": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "startGold": 100,
+     "earnRate": 5,
+     "spendRate": 3,
+     "inflationRate": 2,
+     "finalGold": 228,
+     "netFlow": 128,
+     "timeline": [
+      {
+       "minute": 0,
+       "gold": 110,
+       "inflation": 1
+      },
+      {
+       "minute": 10,
+       "gold": 130,
+       "inflation": 1
+      },
+      {
+       "minute": 20,
+       "gold": 150,
+       "inflation": 1.01
+      },
+      {
+       "minute": 30,
+       "gold": 169,
+       "inflation": 1.01
+      },
+      {
+       "minute": 40,
+       "gold": 189,
+       "inflation": 1.01
+      }
+     ],
+     "sustainable": true,
+     "tip": "Economy is stable"
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run game.levelCurve": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "maxLevel": 50,
+     "baseXP": 100,
+     "growthFactor": 1.5,
+     "totalXPToMax": 127524299842,
+     "levels": [
+      {
+       "level": 1,
+       "xpRequired": 100,
+       "cumulativeXP": 100
+      },
+      {
+       "level": 6,
+       "xpRequired": 759,
+       "cumulativeXP": 2078
+      },
+      {
+       "level": 11,
+       "xpRequired": 5767,
+       "cumulativeXP": 17100
+      },
+      {
+       "level": 16,
+       "xpRequired": 43789,
+       "cumulativeXP": 131169
+      },
+      {
+       "level": 21,
+       "xpRequired": 332526,
+       "cumulativeXP": 997378
+      }
+     ],
+     "midpointLevel": 49,
+     "earlyGameFeels": "balanced"
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run game.dropRateCalc": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "dropRate": "5%",
+     "attempts": 100,
+     "expectedDrops": 5,
+     "probabilityAtLeastOne": "99.41%",
+     "attemptsFor50Percent": 14,
+     "attemptsFor90Percent": 45,
+     "attemptsFor99Percent": 90,
+     "pitySystemSuggestion": "Guarantee drop at 45 attempts (90th percentile)"
+    }
+   }
+  }
+ ]
+}

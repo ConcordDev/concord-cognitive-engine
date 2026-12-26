@@ -7,6 +7,8 @@ import React from 'react';
 // stubs the lens chrome + heavy child panels and drives the page's own four UX
 // states (LOADING / EMPTY / ERROR+Retry / LOADED) by controlling global fetch.
 
+// Lattice's operator sections show only to an operator; these tests render as one.
+vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { id: 'u_op', role: 'admin' }, isLoading: false, isAuthenticated: true }) }));
 vi.mock('@/components/lens/LensShell', () => ({
   LensShell: ({ children }: React.PropsWithChildren) =>
     React.createElement('div', { 'data-testid': 'lens-shell' }, children),

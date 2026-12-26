@@ -23,7 +23,7 @@ const no = async (re, u, name, p) => { const r = await call(u, name, p); assert.
 const bell = (u) => getNotifications(globalThis._concordSTATE, u, {}).notifications.map((n) => n.content);
 const plus = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
 const raw = (id) => globalThis._concordSTATE.bountiesLens.commissions.get(id);
-const post = async (extra = {}) => (await ok("ann", "board-create", { title: "Draw a poster", brief: "A poster for the spring fair, A3, two colours.", kind: "design", tz: "UTC", ...extra })).commission;
+const post = async (extra = {}) => (await ok("ann", "board-create", { title: "Draw a poster", brief: "A poster for the spring fair, A3, two colours.", kind: "design", tz: "UTC", seenBy: "everyone", ...extra })).commission;
 const file = (author, name = "sketch.png") => createMediaDTU(globalThis._concordSTATE, { authorId: author, title: name, mediaType: "image", mimeType: "image/png", fileSize: 10, originalFilename: name, privacy: "private" }).mediaDTU.id;
 const sees = (u, id) => canAccessMediaDTU(globalThis._concordSTATE, getMediaDTU(globalThis._concordSTATE, id).mediaDTU, u).allowed;
 
@@ -35,14 +35,25 @@ describe("the Commission Board", () => {
     assert.deepEqual(GUEST.filter((n) => n.startsWith("bounties.")), ["bounties.board-state"]);
     const open = await post({ mediaIds: [file("ann")] });
     const hush = await post({ title: "Only for Ben", seenBy: "invited", invite: "ben" });
+    const members = await post({ title: "For members", seenBy: undefined });
     await ok("ben", "board-claim", { id: open.id, note: "between us" });
     await ok("ben", "board-say", { id: open.id, body: "private words", private: true });
     for (const who of [null, "anon", "anonymous", "guest"]) {
       const seen = await ok(who, "board-state"), all = JSON.stringify(seen);
       assert.equal(seen.signedIn, false); assert.equal(seen.next, null);
       assert.deepEqual(seen.commissions.map((c) => c.id), [open.id]);
-      assert.ok(!all.includes(hush.id) && !/between us|private words|sketch\.png/.test(all));
+      assert.ok(!all.includes(hush.id) && !all.includes(members.id) && !/between us|private words|sketch\.png/.test(all));
     }
+  });
+
+  it("a new notice is seen by signed-in members unless the poster chooses the open web", async () => {
+    const c = await post({ title: "No choice made", seenBy: undefined });
+    assert.equal(c.seenBy, "members");
+    assert.deepEqual((await ok("cat", "board-state")).commissions.map((x) => x.id), [c.id], "a signed-in member sees it");
+    for (const who of [null, "anon", "guest"]) assert.deepEqual((await ok(who, "board-state")).commissions, [], "a visitor without an account does not");
+    const open = await post({ title: "For anyone", seenBy: "everyone" });
+    assert.equal(open.seenBy, "everyone");
+    assert.deepEqual((await ok(null, "board-state")).commissions.map((x) => x.id), [open.id]);
   });
 
   it("runs from a notice to finished work, and tells each person", async () => {
@@ -256,9 +267,28 @@ describe("the Commission Board", () => {
   it("an agent has to ask the person before speaking or agreeing for them", async () => {
     const src = readFileSync(new URL("../lib/commission-board.js", import.meta.url), "utf8");
     const all = [...src.matchAll(/register\("bounties", "(board-[a-z-]+)"/g)].map((m) => m[1]);
-    const free = ["board-state", "board-find", "board-get", "board-uninvite", "board-update", "board-files", "board-delete", "board-unask", "board-milestone-add", "board-milestone-set", "board-milestone-delete", "board-unsay", "board-dispute-withdraw", "board-report", "board-send-to-projects", "board-to-calendar"];
+    const free = ["board-state", "board-find", "board-get", "board-uninvite", "board-update", "board-files", "board-delete", "board-unask", "board-milestone-add", "board-milestone-set", "board-milestone-delete", "board-unsay", "board-dispute-withdraw", "board-report", "board-send-to-projects", "board-to-calendar", "board-draft-save", "board-drafts", "board-draft-delete"];
     assert.deepEqual(all.filter((a) => !askFirst("bounties", a)).sort(), [...free].sort());
     const c = await post();
     assert.match((await ok("ben", "record-line", { input: { id: c.id, note: "I can do it" } })).text, /Draw a poster, posted by Ann: I can do it/);
+  });
+});
+
+describe("drafts", () => {
+  it("keeps a notice private to its writer until it is posted", async () => {
+    assert.equal((await call(null, "board-draft-save", { title: "Secret job" })).ok, false, "a visitor without an account keeps no drafts");
+    await no(/Write a title or a description/, "ann", "board-draft-save", {});
+    const d = (await ok("ann", "board-draft-save", { title: "Sign for the shop", brief: "Still deciding who should see this.", seenBy: "invited" })).draft;
+    assert.equal(d.form.title, "Sign for the shop");
+    // nobody else sees it, and it is not on the board
+    assert.deepEqual((await ok("ben", "board-drafts")).drafts, []);
+    assert.deepEqual((await ok("ann", "board-state")).commissions, []);
+    await no(/not yours/, "ben", "board-draft-save", { draftId: d.id, title: "Taken over" });
+    await no(/not yours/, "ben", "board-draft-delete", { draftId: d.id });
+    const again = (await ok("ann", "board-draft-save", { draftId: d.id, title: "Sign for the shop door", brief: "Still deciding." })).draft;
+    assert.equal(again.id, d.id);
+    assert.deepEqual((await ok("ann", "board-drafts")).drafts.map((x) => x.form.title), ["Sign for the shop door"]);
+    await ok("ann", "board-draft-delete", { draftId: d.id });
+    assert.deepEqual((await ok("ann", "board-drafts")).drafts, []);
   });
 });

@@ -7,6 +7,7 @@
  * Shared /api/events stream lives in TickStreamProvider. Page is a thin shell.
  */
 
+import { OperatorGate } from '@/components/lens/OperatorGate';
 import { useMemo, useState, type ComponentType } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
@@ -144,10 +145,19 @@ function TickLensInner() {
   );
 }
 
-export default function TickLensPage() {
+function TickLensPageInner() {
   return (
     <TickStreamProvider>
       <TickLensInner />
     </TickStreamProvider>
+  );
+}
+
+// Operator screen: members see the admin-required state, not server internals.
+export default function TickLensPage() {
+  return (
+    <OperatorGate lensId="tick">
+      <TickLensPageInner />
+    </OperatorGate>
   );
 }

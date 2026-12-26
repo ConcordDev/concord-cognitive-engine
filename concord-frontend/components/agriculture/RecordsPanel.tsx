@@ -347,6 +347,14 @@ export function RecordsPanel({ kind }: { kind: RecordKind }) {
         return;
       }
     }
+    // Soil pH runs about 3 to 10; pH 15 was saved and then rated "soil good".
+    if (artifactType === 'Field' && form.phLevel.trim()) {
+      const phN = Number(form.phLevel);
+      if (!Number.isFinite(phN) || phN < 3 || phN > 10) {
+        setSaveError('Soil pH must be between 3 and 10.');
+        return;
+      }
+    }
     if (artifactType === 'Harvest') {
       if (form.quantity.trim()) {
         const quantityN = Number(form.quantity);
@@ -820,7 +828,7 @@ function EditorModal({
                   </select>
                 </Field>
                 <Field label="pH Level">
-                  <input type="number" step="0.1" value={form.phLevel} onChange={(e) => setField('phLevel', e.target.value)} className={ds.input} />
+                  <input type="number" step="0.1" min={3} max={10} value={form.phLevel} onChange={(e) => setField('phLevel', e.target.value)} className={ds.input} />
                 </Field>
                 <Field label="Location (GPS)">
                   <input value={form.location} onChange={(e) => setField('location', e.target.value)} className={ds.input} placeholder="N40.82 W96.71" />

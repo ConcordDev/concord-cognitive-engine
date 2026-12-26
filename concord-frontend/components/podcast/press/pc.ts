@@ -10,6 +10,7 @@ export interface Show {
   feedUrl: string | null; isCreatorShow?: boolean; addedBy: string; coverUrl: string | null;
   episodeCount: number; subscribed: boolean; subscriberCount: number; reviewCount: number; rating: number;
   appleCategory?: string | null; language?: string; explicit?: boolean; coverMediaId?: string | null;
+  lastRefreshedAt?: string | null;
 }
 export interface Episode {
   id: string; showId: string; showTitle: string; title: string; description: string | null;

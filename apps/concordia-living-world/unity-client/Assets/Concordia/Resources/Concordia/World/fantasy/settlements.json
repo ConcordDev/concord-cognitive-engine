@@ -1,0 +1,499 @@
+{
+  "kind": "concordia-settlements/v1",
+  "land": "fantasy",
+  "source": "Resources/Concordia/Canon/fantasy/countries.json",
+  "count": 8,
+  "settlements": [
+    {
+      "countryId": "fantasy_arcane_university",
+      "factionId": "fantasy_arcane_university",
+      "name": "The Arcane University at Spiremount",
+      "land": "fantasy",
+      "grammar": "settlement",
+      "techLevel": "varies",
+      "magicLevel": "varies",
+      "capital": {
+        "name": "The Arcane University at Spiremount",
+        "x": -49.73,
+        "z": 5.23
+      },
+      "gate": {
+        "id": "fantasy_arcane_university_gate",
+        "name": "The Arcane University at Spiremount Gate",
+        "x": -49.73,
+        "z": 5.23,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "fantasy_arcane_university_district",
+          "name": "spiremount_university",
+          "x": -41.73,
+          "z": -0.77,
+          "kind": "trade_zone"
+        },
+        {
+          "id": "fantasy_arcane_university_gate",
+          "name": "The Arcane University at Spiremount Gate",
+          "x": -49.73,
+          "z": 5.23,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 25.5,
+      "preferredVisitOrder": 6,
+      "neighbourRoads": [
+        {
+          "to": "house_voss",
+          "fromCapital": {
+            "x": -49.73,
+            "z": 5.23
+          },
+          "toCapital": {
+            "x": 46.64,
+            "z": 29.15
+          },
+          "source": "disputed_border"
+        }
+      ],
+      "unknownNeighbours": []
+    },
+    {
+      "countryId": "fantasy_goblin_warband_league",
+      "factionId": "fantasy_goblin_warband_league",
+      "name": "The Goblin Warband League",
+      "land": "fantasy",
+      "grammar": "settlement",
+      "techLevel": "varies",
+      "magicLevel": "varies",
+      "capital": {
+        "name": "The Goblin Warband League",
+        "x": -58.26,
+        "z": -21.21
+      },
+      "gate": {
+        "id": "fantasy_goblin_warband_league_gate",
+        "name": "The Goblin Warband League Gate",
+        "x": -58.26,
+        "z": -21.21,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "fantasy_goblin_warband_league_district",
+          "name": "goblin_warband_camp_north",
+          "x": -50.26,
+          "z": -27.21,
+          "kind": "trade_zone"
+        },
+        {
+          "id": "fantasy_goblin_warband_league_gate",
+          "name": "The Goblin Warband League Gate",
+          "x": -58.26,
+          "z": -21.21,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 25.5,
+      "preferredVisitOrder": 4,
+      "neighbourRoads": [
+        {
+          "to": "fantasy_obsidian_crown",
+          "fromCapital": {
+            "x": -58.26,
+            "z": -21.21
+          },
+          "toCapital": {
+            "x": -53.83,
+            "z": 15.44
+          },
+          "source": "disputed_border"
+        },
+        {
+          "to": "fantasy_paladin_order",
+          "fromCapital": {
+            "x": -58.26,
+            "z": -21.21
+          },
+          "toCapital": {
+            "x": -16.97,
+            "z": -30.61
+          },
+          "source": "disputed_border"
+        }
+      ],
+      "unknownNeighbours": []
+    },
+    {
+      "countryId": "fantasy_obsidian_crown",
+      "factionId": "fantasy_obsidian_crown",
+      "name": "The Obsidian Crown",
+      "land": "fantasy",
+      "grammar": "settlement",
+      "techLevel": "varies",
+      "magicLevel": "varies",
+      "capital": {
+        "name": "The Obsidian Crown",
+        "x": -53.83,
+        "z": 15.44
+      },
+      "gate": {
+        "id": "fantasy_obsidian_crown_gate",
+        "name": "The Obsidian Crown Gate",
+        "x": -53.83,
+        "z": 15.44,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "fantasy_obsidian_crown_district",
+          "name": "obsidian_palace",
+          "x": -45.83,
+          "z": 9.44,
+          "kind": "trade_zone"
+        },
+        {
+          "id": "fantasy_obsidian_crown_gate",
+          "name": "The Obsidian Crown Gate",
+          "x": -53.83,
+          "z": 15.44,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 25.5,
+      "preferredVisitOrder": 3,
+      "neighbourRoads": [
+        {
+          "to": "fantasy_goblin_warband_league",
+          "fromCapital": {
+            "x": -53.83,
+            "z": 15.44
+          },
+          "toCapital": {
+            "x": -58.26,
+            "z": -21.21
+          },
+          "source": "disputed_border"
+        },
+        {
+          "to": "house_voss",
+          "fromCapital": {
+            "x": -53.83,
+            "z": 15.44
+          },
+          "toCapital": {
+            "x": 46.64,
+            "z": 29.15
+          },
+          "source": "disputed_border"
+        }
+      ],
+      "unknownNeighbours": []
+    },
+    {
+      "countryId": "fantasy_paladin_order",
+      "factionId": "fantasy_paladin_order",
+      "name": "The Paladin Order of the Lit Veil",
+      "land": "fantasy",
+      "grammar": "settlement",
+      "techLevel": "varies",
+      "magicLevel": "varies",
+      "capital": {
+        "name": "The Paladin Order of the Lit Veil",
+        "x": -16.97,
+        "z": -30.61
+      },
+      "gate": {
+        "id": "fantasy_paladin_order_gate",
+        "name": "The Paladin Order of the Lit Veil Gate",
+        "x": -16.97,
+        "z": -30.61,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "fantasy_paladin_order_district",
+          "name": "paladin_chapter_house",
+          "x": -8.97,
+          "z": -36.61,
+          "kind": "trade_zone"
+        },
+        {
+          "id": "fantasy_paladin_order_gate",
+          "name": "The Paladin Order of the Lit Veil Gate",
+          "x": -16.97,
+          "z": -30.61,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 25.5,
+      "preferredVisitOrder": 5,
+      "neighbourRoads": [
+        {
+          "to": "fantasy_thieves_guild",
+          "fromCapital": {
+            "x": -16.97,
+            "z": -30.61
+          },
+          "toCapital": {
+            "x": -17.94,
+            "z": 32.36
+          },
+          "source": "disputed_border"
+        },
+        {
+          "to": "house_voss",
+          "fromCapital": {
+            "x": -16.97,
+            "z": -30.61
+          },
+          "toCapital": {
+            "x": 46.64,
+            "z": 29.15
+          },
+          "source": "disputed_border"
+        }
+      ],
+      "unknownNeighbours": []
+    },
+    {
+      "countryId": "fantasy_pantheon_priesthood",
+      "factionId": "fantasy_pantheon_priesthood",
+      "name": "The Pantheon Priesthood of the Twelve",
+      "land": "fantasy",
+      "grammar": "settlement",
+      "techLevel": "varies",
+      "magicLevel": "varies",
+      "capital": {
+        "name": "The Pantheon Priesthood of the Twelve",
+        "x": 6.24,
+        "z": 29.34
+      },
+      "gate": {
+        "id": "fantasy_pantheon_priesthood_gate",
+        "name": "The Pantheon Priesthood of the Twelve Gate",
+        "x": 6.24,
+        "z": 29.34,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "fantasy_pantheon_priesthood_district",
+          "name": "pantheon_temple_central",
+          "x": 14.24,
+          "z": 23.34,
+          "kind": "trade_zone"
+        },
+        {
+          "id": "fantasy_pantheon_priesthood_gate",
+          "name": "The Pantheon Priesthood of the Twelve Gate",
+          "x": 6.24,
+          "z": 29.34,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 25.5,
+      "preferredVisitOrder": 8,
+      "neighbourRoads": [],
+      "unknownNeighbours": []
+    },
+    {
+      "countryId": "fantasy_thieves_guild",
+      "factionId": "fantasy_thieves_guild",
+      "name": "The Underwarrens Thieves' Guild",
+      "land": "fantasy",
+      "grammar": "settlement",
+      "techLevel": "varies",
+      "magicLevel": "varies",
+      "capital": {
+        "name": "The Underwarrens Thieves' Guild",
+        "x": -17.94,
+        "z": 32.36
+      },
+      "gate": {
+        "id": "fantasy_thieves_guild_gate",
+        "name": "The Underwarrens Thieves' Guild Gate",
+        "x": -17.94,
+        "z": 32.36,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "fantasy_thieves_guild_district",
+          "name": "underwarrens_main",
+          "x": -9.94,
+          "z": 26.36,
+          "kind": "trade_zone"
+        },
+        {
+          "id": "fantasy_thieves_guild_gate",
+          "name": "The Underwarrens Thieves' Guild Gate",
+          "x": -17.94,
+          "z": 32.36,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 25.5,
+      "preferredVisitOrder": 7,
+      "neighbourRoads": [
+        {
+          "to": "fantasy_obsidian_crown",
+          "fromCapital": {
+            "x": -17.94,
+            "z": 32.36
+          },
+          "toCapital": {
+            "x": -53.83,
+            "z": 15.44
+          },
+          "source": "disputed_border"
+        },
+        {
+          "to": "fantasy_paladin_order",
+          "fromCapital": {
+            "x": -17.94,
+            "z": 32.36
+          },
+          "toCapital": {
+            "x": -16.97,
+            "z": -30.61
+          },
+          "source": "disputed_border"
+        }
+      ],
+      "unknownNeighbours": []
+    },
+    {
+      "countryId": "house_voss",
+      "factionId": "house_voss",
+      "name": "House Voss",
+      "land": "fantasy",
+      "grammar": "settlement",
+      "techLevel": "varies",
+      "magicLevel": "varies",
+      "capital": {
+        "name": "House Voss",
+        "x": 46.64,
+        "z": 29.15
+      },
+      "gate": {
+        "id": "house_voss_gate",
+        "name": "House Voss Gate",
+        "x": 46.64,
+        "z": 29.15,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "house_voss_district",
+          "name": "crimson_quarter",
+          "x": 54.64,
+          "z": 23.15,
+          "kind": "trade_zone"
+        },
+        {
+          "id": "house_voss_gate",
+          "name": "House Voss Gate",
+          "x": 46.64,
+          "z": 29.15,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 25.5,
+      "preferredVisitOrder": 2,
+      "neighbourRoads": [
+        {
+          "to": "fantasy_paladin_order",
+          "fromCapital": {
+            "x": 46.64,
+            "z": 29.15
+          },
+          "toCapital": {
+            "x": -16.97,
+            "z": -30.61
+          },
+          "source": "disputed_border"
+        },
+        {
+          "to": "wildwood_circle",
+          "fromCapital": {
+            "x": 46.64,
+            "z": 29.15
+          },
+          "toCapital": {
+            "x": -29.55,
+            "z": 37.82
+          },
+          "source": "disputed_border"
+        }
+      ],
+      "unknownNeighbours": []
+    },
+    {
+      "countryId": "wildwood_circle",
+      "factionId": "wildwood_circle",
+      "name": "The Wildwood Circle",
+      "land": "fantasy",
+      "grammar": "settlement",
+      "techLevel": "varies",
+      "magicLevel": "varies",
+      "capital": {
+        "name": "The Wildwood Circle",
+        "x": -29.55,
+        "z": 37.82
+      },
+      "gate": {
+        "id": "wildwood_circle_gate",
+        "name": "The Wildwood Circle Gate",
+        "x": -29.55,
+        "z": 37.82,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "wildwood_circle_district",
+          "name": "thornwood_glade",
+          "x": -21.55,
+          "z": 31.82,
+          "kind": "trade_zone"
+        },
+        {
+          "id": "wildwood_circle_gate",
+          "name": "The Wildwood Circle Gate",
+          "x": -29.55,
+          "z": 37.82,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 25.5,
+      "preferredVisitOrder": 1,
+      "neighbourRoads": [
+        {
+          "to": "fantasy_obsidian_crown",
+          "fromCapital": {
+            "x": -29.55,
+            "z": 37.82
+          },
+          "toCapital": {
+            "x": -53.83,
+            "z": 15.44
+          },
+          "source": "disputed_border"
+        },
+        {
+          "to": "house_voss",
+          "fromCapital": {
+            "x": -29.55,
+            "z": 37.82
+          },
+          "toCapital": {
+            "x": 46.64,
+            "z": 29.15
+          },
+          "source": "disputed_border"
+        }
+      ],
+      "unknownNeighbours": []
+    }
+  ]
+}

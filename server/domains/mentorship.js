@@ -177,8 +177,12 @@ export default function registerMentorshipActions(registerLensAction) {
   // profile is a sample, not an active mentor: surfaces label it
   // instead of presenting it as a real listing. The stored record is
   // never rewritten — the flag is computed at presentation.
+  // Also the probe shapes the Dec 25 walk found in the public directory:
+  // "PR2MENTOR-PROBE-1101", "Mentor smtmv820475 · Edited headline smtmv820475".
+  const PROBE_TOKEN = /\bPROBE\b|\bsmtmv\d{4,}\b|\bPR\d+[A-Z]*-?(?:PROBE|TEST)\b/i;
   const isSampleMentor = (m) => !!m && (
     isHarnessFixtureName(m.name) || isHarnessFixtureName(m.headline) || /^QA\s/i.test(String(m.name || ""))
+    || PROBE_TOKEN.test(String(m.name || "")) || PROBE_TOKEN.test(String(m.headline || ""))
   );
 
   const REQUEST_STATUS = ["pending", "accepted", "declined", "withdrawn"];
@@ -396,7 +400,12 @@ export default function registerMentorshipActions(registerLensAction) {
       const skillFilter = mClean(params.skill, 40).toLowerCase();
       const minRating = mNum(params.minRating, 0);
       const sort = ["rating", "experience", "availability"].includes(params.sort) ? params.sort : "rating";
-      let mentors = [...s.mentors.values()].filter((m) => m.listed).map((m) => ({
+      // QA and harness profiles stay out of the public directory (a member
+      // still sees their own). Pass includeSamples to see them labelled.
+      const viewer = mAid(ctx);
+      const includeSamples = params.includeSamples === true;
+      let mentors = [...s.mentors.values()]
+        .filter((m) => m.listed && (includeSamples || m.id === viewer || !isSampleMentor(m))).map((m) => ({
         ...m,
         // A listed profile whose id is not a user row is a dataset row.
         // A member who published a profile resolves here.
@@ -995,7 +1004,9 @@ export default function registerMentorshipActions(registerLensAction) {
     try {
       const s = getMentorshipState(); if (!s) return { ok: false, error: "STATE unavailable" };
       const userId = mAid(ctx);
-      const mentors = [...s.mentors.values()];
+      // Program figures (mentors listed, average rating, cohort) leave out
+      // QA and harness profiles, or "4 listed · 3.7★" describes probes.
+      const mentors = [...s.mentors.values()].filter((m) => !isSampleMentor(m));
       const mineIncoming = mList(s.requests, userId);
       const mineOutgoing = mList(s.requests, `out:${userId}`);
       // Dedupe by id (a request appears in both mentor inbox + mentee outbox).

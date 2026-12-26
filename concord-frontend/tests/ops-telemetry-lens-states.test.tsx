@@ -110,7 +110,7 @@ function wire(map: RouteMap): typeof fetch {
 
 const POPULATED: RouteMap = {
   'heartbeat-stats': () => jsonResponse({ ok: true, modules: [HB_ROW] }),
-  'worker-stats': () => jsonResponse({ ok: true, macroPool: MACRO_POOL, heartbeatPool: MACRO_POOL }),
+  'worker-stats': () => jsonResponse({ ok: true, macroPool: MACRO_POOL, heartbeatPool: MACRO_POOL, engineCache: { memoryHits: 41, diskHits: 7, joined: 5, misses: 12, entries: 19, bytes: 2097152, running: 1 } }),
   'brain-endpoints': () => jsonResponse({ ok: true, brains: [BRAIN] }),
   'brain-activity': () => jsonResponse({ ok: true, brains: [{ brain: 'conscious', role: 'chat', model: 'm', enabled: true, requests: 7, errors: 0, dtusGenerated: 0, avgMs: 30, idleSeconds: 5 }] }),
   'world-shards': () => jsonResponse({ ok: true, shards: [SHARD], sharded: true }),
@@ -209,6 +209,8 @@ describe('ops-telemetry lens — four UX states', () => {
     // Workers — pool stats
     await act(async () => { goToView(getByRole, 'Workers'); });
     await waitFor(() => expect(getByText('Macro worker pool')).toBeInTheDocument());
+    expect(getByText('ConKay engine runs saved')).toBeInTheDocument();
+    expect(getByText('19 (2.0 MB)')).toBeInTheDocument();
 
     // Brains — endpoint url + section header
     await act(async () => { goToView(getByRole, 'Brains'); });

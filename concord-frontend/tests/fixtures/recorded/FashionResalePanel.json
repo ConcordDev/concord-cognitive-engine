@@ -1,0 +1,20 @@
+{
+ "POST /api/lens/run fashion.resale-list-item": [
+  {
+   "status": 404,
+   "data": {
+    "ok": false,
+    "error": "item not found"
+   }
+  }
+ ],
+ "POST /api/lens/run fashion.resale-unlist-item": [
+  {
+   "status": 404,
+   "data": {
+    "ok": false,
+    "error": "item not found"
+   }
+  }
+ ]
+}

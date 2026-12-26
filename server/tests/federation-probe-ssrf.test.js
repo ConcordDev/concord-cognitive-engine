@@ -47,3 +47,18 @@ test("the route uses the guarded probe", () => {
   assert.match(route, /probePeer\(url\)/);
   assert.doesNotMatch(route, /\bfetch\(/);
 });
+
+test("probe, register and remove are operator-only, with one role list", async () => {
+  const { isOperatorRole, PLATFORM_INTERNAL_LENS_ROLES } = await import("../lib/platform-internal-lens-gate.js");
+  for (const r of PLATFORM_INTERNAL_LENS_ROLES) assert.equal(isOperatorRole(r), true, r);
+  for (const r of ["member", "user", "", null, undefined, "Admin"]) assert.equal(isOperatorRole(r), false, String(r));
+  const src = readFileSync(new URL("../server.js", import.meta.url), "utf8");
+  for (const path of ["/api/federation/probe", "/api/federation/register", "/api/federation/remove"]) {
+    const at = src.indexOf(`app.post("${path}"`);
+    assert.ok(at > 0, path);
+    const route = src.slice(at, src.indexOf("}));", at));
+    const gate = route.indexOf("if (!isOperatorRole(req.user?.role))");
+    assert.ok(gate > 0, `${path} must check the operator role`);
+    assert.ok(gate < route.indexOf("import("), `${path} checks the role before doing anything`);
+  }
+});

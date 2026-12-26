@@ -1,0 +1,228 @@
+{
+ "POST /api/lens/run household.generateGroceryList": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "generatedAt": "2026-12-26T04:22:09.224Z",
+     "mealsPlanned": 2,
+     "uniqueItems": 5,
+     "pantryItemsSubtracted": 0,
+     "list": [
+      {
+       "name": "beef",
+       "quantity": 1,
+       "unit": "",
+       "category": "other",
+       "usedIn": [
+        "Tacos"
+       ],
+       "hadOnHand": 0
+      },
+      {
+       "name": "cheese",
+       "quantity": 1,
+       "unit": "",
+       "category": "other",
+       "usedIn": [
+        "Tacos"
+       ],
+       "hadOnHand": 0
+      },
+      {
+       "name": "lettuce",
+       "quantity": 1,
+       "unit": "",
+       "category": "other",
+       "usedIn": [
+        "Salad"
+       ],
+       "hadOnHand": 0
+      },
+      {
+       "name": "tomato",
+       "quantity": 1,
+       "unit": "",
+       "category": "other",
+       "usedIn": [
+        "Salad"
+       ],
+       "hadOnHand": 0
+      },
+      {
+       "name": "tortilla",
+       "quantity": 1,
+       "unit": "",
+       "category": "other",
+       "usedIn": [
+        "Tacos"
+       ],
+       "hadOnHand": 0
+      }
+     ],
+     "byCategory": {
+      "other": [
+       {
+        "name": "beef",
+        "quantity": 1,
+        "unit": "",
+        "category": "other",
+        "usedIn": [
+         "Tacos"
+        ],
+        "hadOnHand": 0
+       },
+       {
+        "name": "tortilla",
+        "quantity": 1,
+        "unit": "",
+        "category": "other",
+        "usedIn": [
+         "Tacos"
+        ],
+        "hadOnHand": 0
+       },
+       {
+        "name": "cheese",
+        "quantity": 1,
+        "unit": "",
+        "category": "other",
+        "usedIn": [
+         "Tacos"
+        ],
+        "hadOnHand": 0
+       },
+       {
+        "name": "lettuce",
+        "quantity": 1,
+        "unit": "",
+        "category": "other",
+        "usedIn": [
+         "Salad"
+        ],
+        "hadOnHand": 0
+       },
+       {
+        "name": "tomato",
+        "quantity": 1,
+        "unit": "",
+        "category": "other",
+        "usedIn": [
+         "Salad"
+        ],
+        "hadOnHand": 0
+       }
+      ]
+     }
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run household.choreRotation": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "rotatedAt": "2026-12-26T04:22:09.247Z",
+     "strategy": "round-robin",
+     "totalChores": 1,
+     "members": 1,
+     "assignments": [
+      {
+       "chore": "Sample",
+       "frequency": "weekly",
+       "assignee": "Sample",
+       "previousAssignee": null
+      }
+     ],
+     "choresPerMember": {
+      "Sample": 1
+     },
+     "previousAssignments": [
+      {
+       "chore": "Sample",
+       "previousAssignee": null
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run household.maintenanceDue": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "checkedAt": "2026-12-26T04:22:09.269Z",
+     "lookaheadDays": 30,
+     "totalItems": 1,
+     "overdueCount": 0,
+     "upcomingCount": 0,
+     "currentCount": 0,
+     "noDateCount": 1,
+     "overdue": [],
+     "upcoming": [],
+     "noDate": [
+      {
+       "name": "Sample",
+       "status": "no-date",
+       "daysOverdue": null,
+       "nextDueDate": null
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run household.weeklySummary": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "generatedAt": "2026-12-26T04:22:09.290Z",
+     "weekOf": "2026-12-19",
+     "choresCompleted": 0,
+     "totalChores": 1,
+     "choreCompletionRate": 0,
+     "mealsPlanned": 2,
+     "shoppingProgress": {
+      "total": 0,
+      "purchased": 0,
+      "remaining": 0
+     },
+     "upcomingTasks": [],
+     "maintenanceDueSoon": []
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run dtu.create": [
+  {
+   "status": 400,
+   "data": {
+    "ok": false,
+    "error": "duplicate_blocked",
+    "reason": "duplicate_blocked"
+   }
+  }
+ ],
+ "POST /api/lens/run chat_agent.do": [
+  {
+   "status": 200,
+   "data": {
+    "ok": false,
+    "error": "fetch failed",
+    "toolCalls": [],
+    "artifacts": [],
+    "turns": 1,
+    "provider": "concord_default",
+    "model": "a-model",
+    "reply": null
+   }
+  }
+ ]
+}

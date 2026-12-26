@@ -1,8 +1,11 @@
 'use client';
 
 /**
- * MobileTabBar — fixed-bottom tab bar for touch viewports. Hides itself
- * on desktop so it never crowds a mouse layout.
+ * MobileTabBar — an app's own tab strip for touch viewports, pinned just
+ * under the top bar. Concord's phone nav owns the bottom edge; an app's tabs
+ * used to sit right on top of it, giving two rows of icons (Dec 25 walk).
+ * Hides itself on desktop so it never crowds a mouse layout. The shell
+ * (app/globals.css) leaves room at the top of a lens that has one.
  *
  * Phase 5 mobile track (UX completeness sprint).
  *
@@ -45,8 +48,8 @@ export function MobileTabBar({ tabs, active, onSelect, className }: MobileTabBar
     <nav
       data-lens-tabbar
       className={cn(
-        'fixed bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] left-0 right-0 z-40 bg-zinc-950/95 border-t border-zinc-800 backdrop-blur md:bottom-0',
-        'flex items-stretch justify-around safe-area-bottom',
+        'fixed top-14 left-0 right-0 z-20 bg-zinc-950/95 border-b border-zinc-800 backdrop-blur lg:left-16',
+        'flex items-stretch justify-around overflow-x-auto',
         className,
       )}
       role="navigation"

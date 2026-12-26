@@ -4,6 +4,7 @@
 // rebellion. The RulerHUD and DecreeComposer frontend lenses read these.
 
 import { guardAnonWrites } from "../lib/lens-authz.js";
+import { hideQaLeftovers } from "../lib/concordia-qa-leftovers.js";
 import {
   listKingdomsForWorld,
   getKingdom,
@@ -82,7 +83,12 @@ export default function registerKingdomsMacros(register) {
         });
       }
     } catch { /* kingdoms table best-effort */ }
-    return { ok: true, kingdoms };
+    const me = ctx?.actor?.userId || null;
+    const { rows, hidden } = hideQaLeftovers(kingdoms, {
+      nameOf: (k) => (String(k.name || "").trim() ? k.name : "QA unnamed"),
+      mine: (k) => !!me && k.ruler_id === me,
+    });
+    return { ok: true, kingdoms: rows, hiddenTestRecords: hidden };
   });
 
   register("kingdoms", "get", async (ctx, input = {}) => {

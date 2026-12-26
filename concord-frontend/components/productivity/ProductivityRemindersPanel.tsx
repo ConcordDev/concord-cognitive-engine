@@ -43,24 +43,29 @@ interface ReminderFiredPayload {
   reminder?: { id: string; taskId: string | null; task: string | null; remindAt: string; note: string; kind: string };
 }
 
+interface Missed { id: string; task: string | null; note?: string; remindAt: string; firedAt?: string }
+
 export function ProductivityRemindersPanel({ onChange }: { onChange: () => void }) {
   const [reminders, setReminders] = useState<Reminder[]>([]);
   const [tasks, setTasks] = useState<TaskOption[]>([]);
   const [due, setDue] = useState<Reminder[]>([]);
   const [liveFired, setLiveFired] = useState<LiveFiredReminder[]>([]);
+  const [missed, setMissed] = useState<Missed[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [form, setForm] = useState({ taskId: '', kind: 'time' as 'time' | 'location', remindAt: '', location: '', note: '' });
+  const [form, setForm] = useState({ taskId: '', remindAt: '', note: '' });
   const { on, off, isConnected } = useSocket({ autoConnect: true });
   const addToast = useUIStore((s) => s.addToast);
 
   const refresh = useCallback(async () => {
     setLoading(true);
-    const [r, t] = await Promise.all([
+    const [r, t, m] = await Promise.all([
       lensRun('productivity', 'reminder-list', {}),
       lensRun('productivity', 'task-list', {}),
+      lensRun('productivity', 'reminders-missed', {}),
     ]);
+    setMissed((m?.data?.result?.missed as Missed[]) || []);
     if (r.data?.ok === false || t.data?.ok === false) {
       setLoadError(r.data?.error || t.data?.error || 'Could not load reminders or tasks.');
       setLoading(false);
@@ -73,6 +78,12 @@ export function ProductivityRemindersPanel({ onChange }: { onChange: () => void 
   }, []);
 
   useEffect(() => { void refresh(); }, [refresh]);
+
+  const markSeen = useCallback(async (ids: string[]) => {
+    if (!ids.length) return;
+    await lensRun('productivity', 'reminders-seen', { ids });
+    setMissed((prev) => prev.filter((x) => !ids.includes(x.id)));
+  }, []);
 
   // Live delivery: the productivity-reminder-sweep heartbeat pushes this
   // event to `user:<id>` the instant a reminder becomes due. Only fires
@@ -91,6 +102,8 @@ export function ProductivityRemindersPanel({ onChange }: { onChange: () => void 
         message: `Reminder: ${rem.task || rem.note || 'Untitled reminder'}`,
         duration: 10000,
       });
+      // Shown live, so it isn't "missed".
+      void lensRun('productivity', 'reminders-seen', { ids: [rem.id] });
       void refresh();
       onChange();
     };
@@ -102,13 +115,15 @@ export function ProductivityRemindersPanel({ onChange }: { onChange: () => void 
     if (!form.remindAt.trim()) { setError('Reminder time is required.'); return; }
     const r = await lensRun('productivity', 'reminder-add', {
       taskId: form.taskId || undefined,
-      kind: form.kind,
+      kind: 'time',
       remindAt: form.remindAt,
-      location: form.kind === 'location' ? form.location : undefined,
+      // The typed time is on this device's clock; the server fires it at
+      // that moment instead of reading it as UTC.
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       note: form.note,
     });
     if (r.data?.ok === false) { setError(r.data?.error || 'Failed to add reminder.'); return; }
-    setForm({ taskId: '', kind: 'time', remindAt: '', location: '', note: '' });
+    setForm({ taskId: '', remindAt: '', note: '' });
     setError(null);
     await refresh();
     onChange();
@@ -137,13 +152,24 @@ export function ProductivityRemindersPanel({ onChange }: { onChange: () => void 
     <div className="space-y-3">
       {error && <div className="text-xs text-rose-400 bg-rose-950/40 border border-rose-900/50 rounded-lg px-3 py-2">{error}</div>}
 
+      {missed.length > 0 && (
+        <div className="rounded-xl border border-amber-900/50 bg-amber-950/30 p-3 space-y-1" data-testid="reminders-missed">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[10px] uppercase tracking-wide text-amber-400 font-semibold flex items-center gap-1">
+              <BellRing className="w-3 h-3" /> Came due while you were away
+            </p>
+            <button type="button" onClick={() => { void markSeen(missed.map((x) => x.id)); }}
+              className="text-[11px] px-2 py-0.5 rounded bg-amber-900/40 text-amber-200 hover:bg-amber-900/60">Got it</button>
+          </div>
+          {missed.map((d) => (
+            <p key={d.id} className="text-xs text-amber-200">{d.task || d.note || 'Reminder'} · {d.remindAt.replace('T', ' ')}</p>
+          ))}
+        </div>
+      )}
+
       {/* Add reminder */}
       <div className="grid grid-cols-2 gap-2 bg-zinc-900/70 border border-zinc-800 rounded-xl p-3">
-        <select aria-label="Reminder type" value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value as 'time' | 'location' })}
-          className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100">
-          <option value="time">Time-based</option>
-          <option value="location">Location-based</option>
-        </select>
+        {/* Time reminders only: nothing fires location reminders (no geofencing). */}
         <select aria-label="Linked task" value={form.taskId} onChange={(e) => setForm({ ...form, taskId: e.target.value })}
           className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100">
           <option value="">No linked task</option>
@@ -152,17 +178,8 @@ export function ProductivityRemindersPanel({ onChange }: { onChange: () => void 
         <input type="datetime-local" value={form.remindAt} onChange={(e) => setForm({ ...form, remindAt: e.target.value })}
           aria-label="Remind at"
           className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
-        {form.kind === 'location' ? (
-          <input aria-label="Reminder location" placeholder="Location (e.g. Office)" value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })}
-            className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
-        ) : (
-          <input aria-label="Reminder note" placeholder="Note (optional)" value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })}
-            className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
-        )}
-        {form.kind === 'location' && (
-          <input aria-label="Reminder note" placeholder="Note (optional)" value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })}
-            className="col-span-2 bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
-        )}
+        <input aria-label="Reminder note" placeholder="Note (optional)" value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })}
+          className="col-span-2 bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
         <button type="button" onClick={add}
           className="col-span-2 flex items-center justify-center gap-1 bg-red-600 hover:bg-red-500 text-white text-xs font-medium rounded-lg py-1.5">
           <Plus className="w-3.5 h-3.5" /> Add reminder

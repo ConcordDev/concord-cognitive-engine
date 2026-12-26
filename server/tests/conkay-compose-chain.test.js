@@ -103,7 +103,7 @@ test("catalogue exposes registry honestly with chainable ports", () => {
   assert.equal(c.total, 171);
   assert.equal(c.counts.plannerTaught, 138);
   assert.equal(c.counts.direct, 33);
-  assert.equal(c.chainable.length, 18);
+  assert.equal(c.chainable.length, 21); // 18 sync + 3 async engine checks
   assert.ok(c.families.includes("bolted-joint"));
   for (const ch of c.chainable) for (const p of [...ch.inputs, ...ch.outputs]) assert.ok(p.dim && p.unit);
   assert.ok(Object.keys(CHECKS).includes("fatigue.paris"));

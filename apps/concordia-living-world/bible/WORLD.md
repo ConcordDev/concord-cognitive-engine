@@ -33,3 +33,7 @@ Each world is a civilization with WorldLaw (statement + sim/game/visual/audio/np
 ## Gap
 
 Stock is still a slice float underneath the caravan qty. No persist-sync of caravans back onto the server snapshot (those arrays stay empty on `/unity-ws` until then). Kenney/graybox presentation. No invented settlements.
+
+## WF-01 canonical names + scale (2026-12-24)
+
+Ten lands, canonical names, aliases, Phase A/B footprints (Q13 pending) and the scale rule `s = playable_side / canon_extent` (canon extents UNVERIFIED — no numeric s asserted) live in `WORLD_SCALE.md`; code map is `Scripts/WorldNames.cs` (`WorldNames.TryResolve`, unknown names refused).

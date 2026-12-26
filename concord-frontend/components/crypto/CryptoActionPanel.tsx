@@ -3,21 +3,21 @@
 /**
  * CryptoActionPanel — CoinGecko + Uniswap + Etherscan-shape crypto
  * workbench. Surfaces portfolioAnalysis / search-tokens / swap-quote /
- * estimateGas + mint/DM/publish/agent.
+ * estimateGas + mint/agent.
  */
 
 import { readAgentReply } from '@/lib/agent-reply';
 import { useState } from 'react';
 import {
   Coins, PieChart, Search, ArrowLeftRight, Fuel,
-  Sparkles, Send, Globe, Wand2,
+  Sparkles, Wand2,
   Loader2, Check, AlertTriangle,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { api, apiHelpers, lensRun } from '@/lib/api/client';
+import { apiHelpers, lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import { DataAttribution } from '@/components/common/DataAttribution';
-import { usePipe, useRecallableAction, RecallSlot } from '@/components/panel-polish';
+import { usePipe } from '@/components/panel-polish';
 import { withContentLicense } from '@/components/dtu/ContentClassLicenseFields';
 
 interface MacroEnvelope<T> { ok: boolean; result?: T; error?: string }
@@ -32,7 +32,7 @@ async function callMacro<T>(action: string, input: Record<string, unknown>): Pro
 }
 
 type Feedback = { kind: 'ok' | 'err'; text: string } | null;
-type ActionId = 'portfolio' | 'search' | 'swap' | 'gas' | 'mint' | 'dm' | 'publish' | 'agent';
+type ActionId = 'portfolio' | 'search' | 'swap' | 'gas' | 'mint' | 'agent';
 
 function pickMessage(e: unknown): string {
   const ax = e as { response?: { data?: { error?: string } }; message?: string };
@@ -42,7 +42,9 @@ function pickMessage(e: unknown): string {
 interface PortfolioResult { totalUsd?: number; topAllocation?: string; diversificationScore?: number; concentrationRisk?: string }
 interface Token { id?: string; symbol: string; name?: string; priceUsd?: number; change24h?: number }
 interface SwapResult { fromAmount?: number; toAmount?: number; priceImpact?: number; route?: string[] }
-interface GasResult { gwei?: number; usdCost?: number; congestion?: string }
+interface GasResult { gasLimit?: number; recommendations?: Record<'slow' | 'standard' | 'fast', { maxFeeGwei: number; waitBlocks: string }>; source?: string }
+/** The usual-speed fee, or a dash when the server had none. */
+const usualGwei = (g: GasResult) => g.recommendations?.standard?.maxFeeGwei ?? '—';
 
 export function CryptoActionPanel() {
   const [holdings, setHoldings] = useState('');
@@ -51,7 +53,6 @@ export function CryptoActionPanel() {
   const [toToken, setToToken] = useState('');
   const [fromAmount, setFromAmount] = useState('');
   const [gasNetwork, setGasNetwork] = useState<'ethereum' | 'polygon' | 'arbitrum' | 'base'>('ethereum');
-  const [recipient, setRecipient] = useState('');
 
   const [busy, setBusy] = useState<ActionId | null>(null);
   const [feedback, setFeedback] = useState<Feedback>(null);
@@ -60,15 +61,12 @@ export function CryptoActionPanel() {
   const [swapResult, setSwapResult] = useState<SwapResult | null>(null);
   const [gasResult, setGasResult] = useState<GasResult | null>(null);
   const [mintedDtuId, setMintedDtuId] = useState<string | null>(null);
-  const [publishedDtuId, setPublishedDtuId] = useState<string | null>(null);
   const [agentReply, setAgentReply] = useState<string | null>(null);
 
   const ok = (t: string) => setFeedback({ kind: 'ok', text: t });
   const err = (t: string) => setFeedback({ kind: 'err', text: t });
 
   const pipe = usePipe();
-  const dmRecall = useRecallableAction({ label: 'DM', windowMs: 60_000, onUndo: async (id) => { await api.delete(`/api/social/dm/${encodeURIComponent(id)}`); } });
-  const publishRecall = useRecallableAction({ label: 'publish', windowMs: 30_000, onUndo: async (id) => { await api.delete(`/api/dtus/${encodeURIComponent(id)}/publish`); setPublishedDtuId(null); } });
 
   function parseHoldings() {
     return holdings.split('\n').map(l => { const m = l.trim().match(/^(\S+)\s+([\d.]+)\s+([\d.]+)$/); return m ? { symbol: m[1], amount: parseFloat(m[2]), priceUsd: parseFloat(m[3]) } : null; }).filter(Boolean);
@@ -103,7 +101,7 @@ export function CryptoActionPanel() {
     setBusy('gas'); setFeedback(null);
     try {
       const r = await callMacro<GasResult>('estimateGas', { network: gasNetwork, operation: 'swap' });
-      if (r.ok && r.result) { setGasResult(r.result); pipe.publish('crypto.gas', r.result, { label: `Gas ${r.result.gwei} gwei` }); ok(`Gas: ${r.result.gwei} gwei.`); } else err(r.error ?? 'gas failed');
+      if (r.ok && r.result) { setGasResult(r.result); pipe.publish('crypto.gas', r.result, { label: `Gas ${usualGwei(r.result)} gwei` }); ok(`Gas: ${usualGwei(r.result)} gwei${r.result.source === 'fallback' ? ' (a typical figure, not a live one)' : ''}.`); } else err(r.error ?? 'gas failed');
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
   async function actMint() {
@@ -114,43 +112,10 @@ export function CryptoActionPanel() {
       if (id) { setMintedDtuId(id); pipe.publish('crypto.mintedDtuId', id, { label: `Crypto DTU ${id.slice(0, 8)}…` }); ok(`Crypto DTU ${id.slice(0, 8)}…`); } else err('No DTU id.');
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
-  async function actDm() {
-    if (!recipient.trim()) { err('Recipient required.'); return; }
-    setBusy('dm'); setFeedback(null);
-    const body = [`🪙 Crypto snapshot`, '',
-      portfolioResult ? `Portfolio: $${portfolioResult.totalUsd?.toLocaleString()} (top: ${portfolioResult.topAllocation})` : '',
-      swapResult ? `Swap: ${swapResult.fromAmount} ${fromToken} → ${swapResult.toAmount} ${toToken}` : '',
-      gasResult ? `Gas: ${gasResult.gwei} gwei (${gasResult.congestion})` : '',
-      mintedDtuId ? `\n[DTU ${mintedDtuId}]` : '',
-    ].filter(Boolean).join('\n');
-    try {
-      const messageId = await dmRecall.run(async () => {
-        const r = await api.post('/api/social/dm', { toUserId: recipient.trim(), content: body });
-        if (r.data?.ok === false) throw new Error(r.data?.error ?? 'send failed');
-        return r.data?.message?.id as string;
-      });
-      if (messageId) { ok('Sent. 60s to recall.'); setRecipient(''); }
-    } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
-  }
-  async function actPublish() {
-    if (!portfolioResult) { err('Run portfolio analysis first.'); return; }
-    setBusy('publish'); setFeedback(null);
-    try {
-      const id = await publishRecall.run(async () => {
-        const r = await lensRun({ domain: 'dtu', name: 'create', input: withContentLicense({ title: `Portfolio allocation — ${portfolioResult.topAllocation}`, tags: ['crypto', 'allocation', 'public'], source: 'crypto:allocation:publish', meta: { visibility: 'public', consent: { allowCitations: true }, anonymized: true, allocation: { topAllocation: portfolioResult.topAllocation, diversification: portfolioResult.diversificationScore, concentrationRisk: portfolioResult.concentrationRisk } } }, 'dataset', ['private', 'public_view', 'social_post']) });
-        const newId = r.data?.result?.dtu?.id ?? r.data?.result?.id;
-        if (!newId) throw new Error('No DTU id.');
-        const pub = await api.post(`/api/dtus/${encodeURIComponent(newId)}/publish`);
-        if (pub.data?.ok === false) throw new Error(pub.data?.error ?? 'publish failed');
-        return newId as string;
-      });
-      if (id) { setPublishedDtuId(id); pipe.publish('crypto.publishedDtuId', id, { label: `Public alloc ${id.slice(0, 8)}…` }); ok(`Published ${id.slice(0, 8)}… · 30s to recall.`); }
-    } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
-  }
   async function actAgent() {
     setBusy('agent'); setFeedback(null); setAgentReply(null);
     try {
-      const task = `Crypto state: ${portfolioResult ? `$${portfolioResult.totalUsd?.toLocaleString()} portfolio, top alloc ${portfolioResult.topAllocation}, concentration ${portfolioResult.concentrationRisk}.` : ''} ${gasResult ? `${gasNetwork} gas ${gasResult.gwei} gwei (${gasResult.congestion}).` : ''} Suggest the single best rebalance or hedge move for this week. Plain text. Be specific about asset + size.`;
+      const task = `Crypto state: ${portfolioResult ? `$${portfolioResult.totalUsd?.toLocaleString()} portfolio, top alloc ${portfolioResult.topAllocation}, concentration ${portfolioResult.concentrationRisk}.` : ''} ${gasResult ? `${gasNetwork} gas ${usualGwei(gasResult)} gwei.` : ''} Suggest the single best rebalance or hedge move for this week. Plain text. Be specific about asset + size.`;
       const r = await lensRun({ domain: 'chat_agent', name: 'do', input: { task, maxTurns: 3 } });
       const reply = readAgentReply(r.data);
       if (reply.ok) { setAgentReply(reply.text); ok('Move ready.'); } else err(reply.reason);
@@ -163,8 +128,6 @@ export function CryptoActionPanel() {
     { id: 'swap' as ActionId, label: 'Swap', desc: 'swap-quote from→to', icon: ArrowLeftRight, accent: '#8b5cf6', handler: actSwap },
     { id: 'gas' as ActionId, label: 'Gas', desc: 'estimateGas by network', icon: Fuel, accent: '#f97316', handler: actGas },
     { id: 'mint' as ActionId, label: mintedDtuId ? 'Saved' : 'Mint', desc: mintedDtuId ? `${mintedDtuId.slice(0, 8)}…` : 'Private crypto DTU', icon: Sparkles, accent: '#3b82f6', handler: actMint },
-    { id: 'dm' as ActionId, label: 'DM', desc: 'Send snapshot', icon: Send, accent: '#f472b6', handler: actDm },
-    { id: 'publish' as ActionId, label: publishedDtuId ? 'Published' : 'Publish', desc: publishedDtuId ? `${publishedDtuId.slice(0, 8)}…` : 'Anonymized allocation + federation', icon: Globe, accent: '#15803d', handler: actPublish },
     { id: 'agent' as ActionId, label: 'Rebal', desc: 'Agent: rebalance/hedge move', icon: Wand2, accent: '#eab308', handler: actAgent },
   ];
 
@@ -190,11 +153,6 @@ export function CryptoActionPanel() {
         <select value={gasNetwork} onChange={(e) => setGasNetwork(e.target.value as typeof gasNetwork)} className="bg-lattice-surface border border-lattice-border rounded px-3 py-1.5 text-[11px] text-white">
           {(['ethereum', 'polygon', 'arbitrum', 'base'] as const).map(n => <option key={n} value={n}>{n}</option>)}
         </select>
-        <div className="md:col-span-6 flex items-center gap-2 flex-wrap">
-          <input type="text" value={recipient} onChange={(e) => setRecipient(e.target.value)} className="flex-1 bg-lattice-surface border border-lattice-border rounded px-3 py-1.5 text-[12px] text-white" placeholder="DM recipient" />
-          <RecallSlot ctl={dmRecall} />
-          <RecallSlot ctl={publishRecall} />
-        </div>
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-2">
@@ -235,10 +193,9 @@ export function CryptoActionPanel() {
           </div>
         )}
         {gasResult && (
-          <div className={cn('rounded-md border p-2.5', gasResult.congestion === 'high' ? 'border-rose-500/40 bg-rose-500/5' : gasResult.congestion === 'medium' ? 'border-amber-500/40 bg-amber-500/5' : 'border-emerald-500/40 bg-emerald-500/5')}>
-            <div className="text-[10px] uppercase tracking-wider text-orange-300 font-semibold">{gasNetwork} gas · {gasResult.congestion}</div>
-            <div className="text-2xl font-bold text-orange-300 font-mono tabular-nums">{gasResult.gwei} <span className="text-xs text-gray-400">gwei</span></div>
-            {gasResult.usdCost != null && <div className="text-[10px] text-gray-400">~${gasResult.usdCost.toFixed(2)} per swap</div>}
+          <div className={cn('rounded-md border p-2.5', gasResult.source === 'fallback' ? 'border-amber-500/40 bg-amber-500/5' : 'border-emerald-500/40 bg-emerald-500/5')}>
+            <div className="text-[10px] uppercase tracking-wider text-orange-300 font-semibold">{gasNetwork} gas{gasResult.source === 'fallback' ? ' · typical, not live' : ''}</div>
+            <div className="text-2xl font-bold text-orange-300 font-mono tabular-nums">{usualGwei(gasResult)} <span className="text-xs text-gray-400">gwei</span></div>
           </div>
         )}
       </div>

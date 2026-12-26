@@ -16,6 +16,7 @@ import { motion } from 'framer-motion';
 import { Leaf, Loader2, Wind, Droplets, Biohazard, Thermometer, KeyRound, ExternalLink } from 'lucide-react';
 import { apiHelpers } from '@/lib/api/client';
 import { SaveAsDtuButton } from '@/components/dtu/SaveAsDtuButton';
+import { useFeedsPlace } from './feeds-place';
 
 interface AqiObservation {
   dateObserved: string; hourObserved: number | null;
@@ -59,7 +60,7 @@ function readingLabel(o: AqiObservation) {
 }
 
 export function EnviroPanel() {
-  const [zip, setZip] = useState('94110');
+  const [zip, setZip] = useFeedsPlace('zip');
   const [observations, setObservations] = useState<AqiObservation[]>([]);
   const [sourceNote, setSourceNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -93,7 +94,7 @@ export function EnviroPanel() {
         <div className="flex items-center gap-2">
           <Wind className="h-3.5 w-3.5 text-cyan-400" />
           <span className="text-xs font-semibold text-zinc-200">Current AQI (Open-Meteo)</span>
-          <input type="text" maxLength={5} value={zip} onChange={(e) => setZip(e.target.value.replace(/\D/g, ''))} placeholder="ZIP" className="ml-2 w-20 rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs font-mono text-white" />
+          <input type="text" maxLength={5} value={zip} onChange={(e) => setZip(e.target.value.replace(/\D/g, ''))} placeholder="ZIP, e.g. 12601" className="ml-2 w-28 rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs font-mono text-white" />
           <button type="button" onClick={() => aqiMutation.mutate()} disabled={zip.length !== 5 || aqiMutation.isPending} className="ml-auto inline-flex items-center gap-1.5 rounded-md border border-cyan-500/30 bg-cyan-500/10 px-3 py-1 text-xs text-cyan-200 hover:bg-cyan-500/20 disabled:opacity-50">
             {aqiMutation.isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : 'Load AQI'}
           </button>
@@ -137,7 +138,7 @@ export function EnviroPanel() {
 interface SuperfundSite { siteId: string; siteName: string; npListStatus: string; city: string; state: string }
 
 function SuperfundSearch() {
-  const [state, setState] = useState('CA');
+  const [state, setState] = useFeedsPlace('state');
   const [sites, setSites] = useState<SuperfundSite[]>([]);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [searched, setSearched] = useState(false);
@@ -193,7 +194,7 @@ interface UsgsReading {
 }
 
 function UsgsWater() {
-  const [siteCode, setSiteCode] = useState('11447650');
+  const [siteCode, setSiteCode] = useState('');
   const [data, setData] = useState<{ readings: UsgsReading[] } | null>(null);
   const load = useMutation({
     mutationFn: async () => callMacro<{ readings: UsgsReading[] }>('usgs-water-realtime', { siteCode }),
@@ -228,8 +229,8 @@ function UsgsWater() {
 }
 
 function NoaaStations() {
-  const [lat, setLat] = useState('38.5');
-  const [lng, setLng] = useState('-122.8');
+  const [lat, setLat] = useState('');
+  const [lng, setLng] = useState('');
   const [stations, setStations] = useState<Array<{ id: string; name: string; latitude: number; longitude: number; mindate: string; maxdate: string }>>([]);
   const [error, setError] = useState<string | null>(null);
   const search = useMutation({

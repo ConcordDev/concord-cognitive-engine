@@ -2,6 +2,7 @@
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { encryptKeySync, decryptKeySync } from "../lib/byo-crypto.js";
 import { testRemotePostgres, runRemoteQuery } from "../lib/db-dial.js";
+import { runSelectInChild } from "../lib/sql-copy-runner.js";
 export default function registerDatabaseActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
   // The analysis quartet reads its input from the artifact when one is
@@ -1301,8 +1302,44 @@ export default function registerDatabaseActions(registerLensAction) {
 
   const RESULT_CAP = 1000;
   const SCAN_BUDGET = 2000000;
+
+  // SELECTs the small interpreter above can't read (GROUP BY, SUM/AVG/MIN/
+  // MAX, HAVING, DISTINCT, expressions, subqueries, UNION) run on a
+  // throwaway in-memory SQLite copy of the connection's tables, in a separate
+  // process that is stopped when it takes too long (lib/sql-copy-runner.js).
+  // It's a copy, so nothing can change the workspace. Results are not
+  // editable (no row ids).
+  async function runSelectOnCopy(c, sql) {
+    const text = sql.trim().replace(/;\s*$/, "");
+    if (/\bRECURSIVE\b/i.test(text)) return { error: "WITH RECURSIVE isn't supported here" };
+    const res = await runSelectInChild({
+      sql: text, cap: RESULT_CAP,
+      datasets: c.datasets.map((d) => ({ name: d.name, columns: d.columns.map((cl) => cl.name), rows: d.rows })),
+    });
+    if (res.error) return { error: res.error };
+    return {
+      ...res, engine: "sqlite-copy", editable: false,
+      scannedRows: c.datasets.reduce((n, d) => n + d.rows.length, 0),
+      ...(res.rowCount > RESULT_CAP ? { truncated: true, cap: RESULT_CAP } : {}),
+    };
+  }
+
   function runSqlOnConnection(c, sql, opts = {}) {
+    // Features the small interpreter doesn't have go straight to the copy;
+    // a plain COUNT(*) and simple filters stay on the editable path.
+    const head = sql.trim();
+    if (/^(SELECT|WITH)\b/i.test(head)) {
+      const colsPart = (head.match(/^SELECT\s+(.+?)\s+FROM\b/is) || [])[1] || "";
+      const fullEngine = /^WITH\b/i.test(head)
+        || /\b(GROUP\s+BY|HAVING|UNION|INTERSECT|EXCEPT)\b/i.test(head)
+        || /^DISTINCT\b/i.test(colsPart.trim())
+        || (/\(/.test(colsPart) && !/^count\s*\(\s*\*\s*\)$/i.test(colsPart.trim()));
+      if (fullEngine) return { onCopy: true };
+    }
     const plan = parseSql(sql);
+    if (plan.error && /^SELECT\b/i.test(head) && plan.error === "Unsupported SELECT syntax") {
+      return { onCopy: true };
+    }
     if (plan.error) return { error: plan.error, position: plan.position ?? 0 };
     if (plan.explain) {
       const ex = buildExplainResult(c, plan);
@@ -1585,6 +1622,12 @@ export default function registerDatabaseActions(registerLensAction) {
     let res;
     try { res = runSqlOnConnection(c, sql, { allowDestructive: params.confirmDestructive === true }); }
     catch (e) { res = { error: e instanceof Error ? e.message : "query failed" }; }
+    if (res.onCopy) return runSelectOnCopy(c, sql).then((r) => finishQueryRun(s, ctx, c, sql, r, t0));
+    return finishQueryRun(s, ctx, c, sql, res, t0);
+  });
+
+  // Records the run in history and shapes the answer.
+  function finishQueryRun(s, ctx, c, sql, res, t0) {
     const durationMs = Date.now() - t0;
     c.lastUsedAt = new Date().toISOString();
     if (res.needsConfirm) {
@@ -1612,9 +1655,10 @@ export default function registerDatabaseActions(registerLensAction) {
         op: res.op || "SELECT", durationMs, success: true,
         ...(res.explain ? { explain: res.explain } : {}),
         ...(res.truncated ? { truncated: true, cap: res.cap } : {}),
+        ...(res.engine ? { engine: res.engine, editable: res.editable !== false } : {}),
       },
     };
-  });
+  }
 
   // ── query-explain: EXPLAIN / query-plan visualization ─────────────────
 

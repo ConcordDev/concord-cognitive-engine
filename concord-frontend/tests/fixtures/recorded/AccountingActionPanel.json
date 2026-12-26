@@ -1,0 +1,58 @@
+{
+ "POST /api/lens/run accounting.profitLoss": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "generatedAt": "2026-12-26T04:21:51.542Z",
+     "period": {
+      "start": "2026-01-01",
+      "end": "2026-12-26"
+     },
+     "revenue": {
+      "lines": [],
+      "total": 0
+     },
+     "costOfGoodsSold": {
+      "lines": [],
+      "total": 0
+     },
+     "grossProfit": 0,
+     "grossMarginPct": 0,
+     "operatingExpenses": {
+      "lines": [],
+      "total": 0
+     },
+     "netIncome": 0,
+     "netMarginPct": 0
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run dtu.create": [
+  {
+   "status": 400,
+   "data": {
+    "ok": false,
+    "error": "duplicate_blocked",
+    "reason": "duplicate_blocked"
+   }
+  }
+ ],
+ "POST /api/lens/run chat_agent.do": [
+  {
+   "status": 200,
+   "data": {
+    "ok": false,
+    "error": "fetch failed",
+    "toolCalls": [],
+    "artifacts": [],
+    "turns": 1,
+    "provider": "concord_default",
+    "model": "a-model",
+    "reply": null
+   }
+  }
+ ]
+}

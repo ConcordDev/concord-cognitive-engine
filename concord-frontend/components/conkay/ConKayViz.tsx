@@ -219,13 +219,16 @@ function ToolCalls({ toolCalls }: { toolCalls: unknown }) {
   return (
     <div className="mt-2 flex flex-wrap gap-1.5">
       {calls.slice(0, 6).map((c, i) => (
-        <span key={i} className="inline-flex items-center gap-1 rounded-md border border-amber-400/25 bg-amber-400/10 px-2 py-0.5 text-[11px] text-amber-200">
+        <span key={i} className={c.ok === false || c.status === 'failed' || c.error
+          ? 'inline-flex items-center gap-1 rounded-md border border-rose-400/30 bg-rose-400/10 px-2 py-0.5 text-[11px] text-rose-200'
+          : 'inline-flex items-center gap-1 rounded-md border border-amber-400/25 bg-amber-400/10 px-2 py-0.5 text-[11px] text-amber-200'}>
           <Wrench className="h-3 w-3" />
           {/* `tool` is the real field name on both the skills' toolCalls shape
               (conkay-skills.ts) and the agent-loop's (chat-agent.js#executeToolCall);
               `key` (domain.action) covers run_lens_action specifically; the rest are
               older/looser shapes kept for back-compat. */}
           {String(c.tool ?? c.key ?? c.name ?? c.action ?? `${c.domain ?? ''}.${c.macro ?? ''}`).replace(/^\.|\.$/g, '') || 'action'}
+          {(c.ok === false || c.status === 'failed' || c.error) ? ' (failed)' : ''}
         </span>
       ))}
     </div>
@@ -331,7 +334,9 @@ function TrustBadge({ fields }: { fields: ConKayReplyFields }) {
     asArray(fields.dtuRefs).length > 0 ||
     asArray(fields.refs).length > 0 ||
     asArray(fields.sources).length > 0 ||
-    asArray(fields.toolCalls).length > 0 ||
+    // A tool run counts only when it completed: a failed run computed
+    // nothing, so it never earns "Grounded" (Dec 25 walk).
+    asArray(fields.toolCalls).some((c) => c && c.ok !== false && c.status !== 'failed' && !c.error) ||
     (Array.isArray(fields.computed) && fields.computed.length > 0);
 
   if (grounded) {

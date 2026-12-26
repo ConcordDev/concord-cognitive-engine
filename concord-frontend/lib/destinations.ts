@@ -57,7 +57,7 @@ export const DESTINATIONS: DestinationDef[] = [
     // attention folded under the reflection host (lib/lens-hosts) — one home.
     absorbs: ['forecast', 'inference', 'ml', 'hypothesis', 'neuro'] },
   { id: 'marketplace', name: 'Marketplace', icon: ShoppingBag, group: 'work',
-    absorbs: ['auction', 'retail', 'black-market', 'sponsorship', 'marketing', 'realestate', 'housing', 'questmarket'] },
+    absorbs: ['auction', 'retail', 'black-market', 'sponsorship', 'marketing', 'realestate', 'questmarket'] },
   { id: 'trades', name: 'Trades', icon: Hammer, group: 'work',
     absorbs: ['carpentry', 'plumbing', 'electrical', 'hvac', 'welding', 'masonry', 'construction', 'home-improvement', 'diy'] },
   // Create

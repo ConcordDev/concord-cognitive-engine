@@ -153,6 +153,9 @@ export default function ARLensPage() {
   const [renderPlan, setRenderPlan] = useState<ArRenderPlan | null>(null);
   const [previewTitle, setPreviewTitle] = useState<string | null>(null);
   const [arSupported, setArSupported] = useState(false);
+  // A browser or device without WebGL can't run the 3D preview. Building
+  // the renderer threw and took the whole lens down; now the panel says so.
+  const [noWebGL, setNoWebGL] = useState(false);
   const renderPlanRef = useRef<ArRenderPlan | null>(null);
   renderPlanRef.current = renderPlan;
   // Generation of the live viewport init. initThree is async (dynamic
@@ -192,7 +195,14 @@ export default function ARLensPage() {
       camera.position.set(0, 1.5, 4);
       camera.lookAt(0, 0, 0);
 
-      const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+      let renderer: InstanceType<typeof THREE.WebGLRenderer>;
+      try {
+        renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+      } catch {
+        if (!disposed && gen === initGenRef.current) setNoWebGL(true);
+        return;
+      }
+      setNoWebGL(false);
       renderer.setSize(width, height);
       renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
       container.innerHTML = '';
@@ -437,10 +447,17 @@ export default function ARLensPage() {
               </div>
               <div className="h-64 relative overflow-hidden rounded-lg bg-lattice-deep">
                 <div ref={viewportRef} className="w-full h-full" />
+                {noWebGL && (
+                  <div role="status" className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-6 text-center">
+                    <p className="text-sm text-gray-200">3D preview needs WebGL, which this browser or device has turned off.</p>
+                    <p className="text-xs text-gray-400">Your scenes and assets are still here. Open this scene on a phone, or a browser with 3D graphics on, to see it.</p>
+                    <button onClick={() => { setArEnabled(false); setNoWebGL(false); }} className={cn(ds.btnGhost, ds.btnSmall)}>Close preview</button>
+                  </div>
+                )}
               </div>
               <div className="flex items-center gap-2 mt-2 px-1 flex-wrap">
                 <div className="w-2 h-2 rounded-full bg-neon-green animate-pulse" />
-                <span className="text-xs text-neon-cyan">{renderPlan ? '3D viewport active' : 'Idle viewport — select "Preview in AR" on a model, or publish a scene'}</span>
+                <span className="text-xs text-neon-cyan">{noWebGL ? 'No 3D on this browser' : renderPlan ? '3D viewport active' : 'Idle viewport — select "Preview in AR" on a model, or publish a scene'}</span>
                 {renderPlan && <span className="text-xs text-gray-400">· {renderPlan.objectCount ?? (renderPlan.drawList as unknown[] | undefined)?.length ?? 0} object(s)</span>}
                 {renderPlan && (
                   arSupported ? (

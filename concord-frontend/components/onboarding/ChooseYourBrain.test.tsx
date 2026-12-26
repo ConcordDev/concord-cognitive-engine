@@ -49,7 +49,7 @@ describe('ChooseYourBrain', () => {
 
   it('pre-selects Private by default', () => {
     renderWithClient();
-    const privateCard = screen.getByRole('button', { name: /Private — Concord.s shared AI/ });
+    const privateCard = screen.getByRole('button', { name: /Standard — Concord.s shared AI/ });
     const highPowerCard = screen.getByRole('button', { name: /High Power — faster, more capable, not private/ });
     expect(privateCard).toHaveAttribute('aria-pressed', 'true');
     expect(highPowerCard).toHaveAttribute('aria-pressed', 'false');
@@ -76,7 +76,7 @@ describe('ChooseYourBrain', () => {
     await waitFor(() => expect(get).toHaveBeenCalled());
     fireEvent.click(screen.getByRole('button', { name: /High Power — faster, more capable, not private/ }));
     expect(screen.getByRole('button', { name: /High Power — faster, more capable, not private/ })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: /Private — Concord.s shared AI/ })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: /Standard — Concord.s shared AI/ })).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByText(/Continue with High Power/)).toBeInTheDocument();
   });
 
@@ -85,7 +85,7 @@ describe('ChooseYourBrain', () => {
     const onComplete = vi.fn();
     renderWithClient({ onComplete });
 
-    fireEvent.click(screen.getByText(/Stay Private/));
+    fireEvent.click(screen.getByText(/Stay on Standard/));
 
     await waitFor(() => expect(post).toHaveBeenCalledWith('/api/auth/choose-brain-mode', { brainMode: 'private' }));
     await waitFor(() => expect(onComplete).toHaveBeenCalled());
@@ -107,7 +107,7 @@ describe('ChooseYourBrain', () => {
     post.mockResolvedValueOnce({ data: { ok: true, brainMode: 'private', brainModeSetAt: 123 } });
     renderWithClient();
 
-    fireEvent.click(screen.getByText(/Stay Private/));
+    fireEvent.click(screen.getByText(/Stay on Standard/));
 
     await waitFor(() => expect(post).toHaveBeenCalledWith('/api/auth/choose-brain-mode', { brainMode: 'private' }));
     expect(pushMock).not.toHaveBeenCalled();
@@ -117,7 +117,7 @@ describe('ChooseYourBrain', () => {
     post.mockRejectedValueOnce(new Error('network down'));
     renderWithClient();
 
-    fireEvent.click(screen.getByText(/Stay Private/));
+    fireEvent.click(screen.getByText(/Stay on Standard/));
 
     await waitFor(() => expect(screen.getByText('network down')).toBeInTheDocument());
     expect(pushMock).not.toHaveBeenCalled();
@@ -141,7 +141,7 @@ describe('ChooseYourBrain', () => {
       await waitFor(() => expect(highPowerCard).toBeDisabled());
       fireEvent.click(highPowerCard);
       expect(highPowerCard).toHaveAttribute('aria-pressed', 'false');
-      expect(screen.getByRole('button', { name: /Private — Concord.s shared AI/ })).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByRole('button', { name: /Standard — Concord.s shared AI/ })).toHaveAttribute('aria-pressed', 'true');
     });
 
     it('a fetch failure on /api/auth/me defaults to permissive (High Power stays selectable)', async () => {

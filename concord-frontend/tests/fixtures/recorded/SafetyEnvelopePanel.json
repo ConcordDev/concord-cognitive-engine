@@ -1,0 +1,200 @@
+{
+ "POST /api/lens/run robotics.safetyEnvelopeCompile": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "id": "env_my3x0sii_hm0xdh",
+     "claimTier": "certified_modulo_declared_bound",
+     "coverageFraction": 0.72,
+     "safeCount": 288,
+     "totalCells": 400,
+     "lipschitz": {
+      "value": 5,
+      "basis": "declared"
+     },
+     "growthInflation": {
+      "r0": 0.14142135623730953,
+      "formula": "radius(t) = r0 * exp(L * t)"
+     },
+     "integratorStepError": {
+      "method": "rk4",
+      "order": 4,
+      "dt": 0.05,
+      "richardsonEstimate": 0.23473501660079138
+     },
+     "grid": {
+      "axes": [
+       {
+        "name": "position",
+        "min": -2,
+        "max": 2,
+        "n": 20,
+        "step": 0.2
+       },
+       {
+        "name": "velocity",
+        "min": -2,
+        "max": 2,
+        "n": 20,
+        "step": 0.2
+       }
+      ]
+     },
+     "equilibrium": [
+      0,
+      0
+     ],
+     "provenance": {
+      "engine": "concord-safety-envelope",
+      "version": "1.0.0",
+      "generatedAt": "2026-12-26T04:24:32.346Z",
+      "inputHash": "2f861041c99db8fc51e3ff13a2c8f60017193a21cc40bc4c5bba22f00cf9c87a",
+      "requestedBy": "recorder"
+     },
+     "note": "This is an OFFLINE-verification artifact, not a controller. Fetch the full lookup table via safetyEnvelopeGet or safetyEnvelopeEmit."
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run frontier.recordRun": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "ok": true,
+     "id": "frun_1",
+     "count": 1
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run robotics.safetyEnvelopeGet": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "artifact": {
+      "schemaVersion": "1.0.0",
+      "plant": {
+       "kind": "linear",
+       "A": [
+        [
+         5,
+         1
+        ],
+        [
+         -1,
+         -0.5
+        ]
+       ],
+       "B": [
+        [
+         5
+        ],
+        [
+         1
+        ]
+       ]
+      },
+      "constraints": [
+       {
+        "coeffs": [
+         1,
+         0
+        ],
+        "op": "<=",
+        "rhs": 1.8
+       }
+      ],
+      "grid": {
+       "axes": [
+        {
+         "name": "position",
+         "min": -2,
+         "max": 2,
+         "n": 20,
+         "step": 0.2
+        },
+        {
+         "name": "velocity",
+         "min": -2,
+         "max": 2,
+         "n": 20,
+         "step": 0.2
+        }
+       ]
+      },
+      "table": {
+       "encoding": "row-major-int8",
+       "dims": [
+        20,
+        20
+       ],
+       "data": [
+        1,
+        1,
+        1,
+        1,
+        1
+       ]
+      },
+      "safeCount": 288,
+      "totalCells": 400,
+      "coverageFraction": 0.72,
+      "bounds": {
+       "lipschitz": {
+        "value": 5,
+        "basis": "declared"
+       },
+       "growthInflation": {
+        "r0": 0.14142135623730953,
+        "formula": "radius(t) = r0 * exp(L * t)"
+       },
+       "integratorStepError": {
+        "method": "rk4",
+        "order": 4,
+        "dt": 0.05,
+        "richardsonEstimate": 0.23473501660079138
+       }
+      },
+      "equilibrium": [
+       0,
+       0
+      ],
+      "claimTier": "certified_modulo_declared_bound",
+      "provenance": {
+       "engine": "concord-safety-envelope",
+       "version": "1.0.0",
+       "generatedAt": "2026-12-26T04:24:32.346Z",
+       "inputHash": "2f861041c99db8fc51e3ff13a2c8f60017193a21cc40bc4c5bba22f00cf9c87a",
+       "requestedBy": "recorder"
+      },
+      "runtimeBoundary": "Concord does not and cannot execute real-time control. This engine performs OFFLINE design and verification only. Node.js has no real-time guarantees — garbage-collection pauses alone are milliseconds, orders of magnitude above a sub-millisecond actuator deadline — so nothing here is a controller and nothing here should be placed in a control loop. The output is a static data artifact: a lookup table plus its bounds and provenance, intended to be compiled into, and executed by, real RT hardware (PLC / FPGA / microcontroller) whose timing guarantees are established by that platform and its own certification process, not by this engine.\n\nThe envelope is computed by gridded forward reachability with a Grönwall growth-bound inflation. It is conservative if and only if the supplied Lipschitz constant is a true upper bound over the state box. When the bound is declared by the caller or exact for a linear plant, the artifact is tagged certified_modulo_declared_bound. When it is estimated by sampling the Jacobian, it is tagged empirical_sampled and only empirical evidence language is used, never certification wording — a sup over samples is not a bound over a continuum. Fixed-step RK4 truncation error is reported, not eliminated.",
+      "proofOfBounds": {
+       "method": "gridded-forward-reachability-gronwall-inflation",
+       "lipschitz": {
+        "value": 5,
+        "basis": "declared"
+       },
+       "growthInflation": {
+        "r0": 0.14142135623730953,
+        "formula": "radius(t) = r0 * exp(L * t)"
+       },
+       "integratorStepError": {
+        "method": "rk4",
+        "order": 4,
+        "dt": 0.05,
+        "richardsonEstimate": 0.23473501660079138
+       },
+       "statement": "Every cell labeled SAFE is conservative modulo the declared/exact Lipschitz bound and the reported fixed-step RK4 truncation error."
+      }
+     }
+    }
+   }
+  }
+ ]
+}

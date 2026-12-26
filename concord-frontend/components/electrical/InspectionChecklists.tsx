@@ -91,7 +91,6 @@ export function InspectionChecklists() {
       <header className="flex items-center gap-2 border-b border-rose-500/20 bg-zinc-900/40 px-4 py-2">
         <ClipboardCheck className="h-4 w-4 text-rose-400" />
         <span className="text-sm font-semibold text-white">Inspection checklists</span>
-        <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">electrical.checklist*</span>
       </header>
 
       <div className="p-4 space-y-3">

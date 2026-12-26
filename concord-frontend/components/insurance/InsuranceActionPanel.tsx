@@ -3,16 +3,16 @@
 /**
  * InsuranceActionPanel — agent + broker workbench.
  * coverageGap / lossRatioReport / renewalAlert / riskScore +
- * mint/DM/publish/agent.
+ * mint/agent.
  */
 
 import { readAgentReply } from '@/lib/agent-reply';
 import { useState } from 'react';
-import { Shield, AlertTriangle, TrendingDown, Calendar, Activity, Sparkles, Send, Globe, Wand2, Loader2, Check, Receipt, ClipboardCheck, LineChart, Plus, X, Wrench } from 'lucide-react';
+import { Shield, AlertTriangle, TrendingDown, Calendar, Activity, Sparkles, Wand2, Loader2, Check, Receipt, ClipboardCheck, LineChart, Plus, X, Wrench } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { api, apiHelpers, lensRun } from '@/lib/api/client';
+import { apiHelpers, lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
-import { usePipe, useRecallableAction, RecallSlot } from '@/components/panel-polish';
+import { usePipe } from '@/components/panel-polish';
 import { withContentLicense } from '@/components/dtu/ContentClassLicenseFields';
 
 interface MacroEnvelope<T> { ok: boolean; result?: T; error?: string }
@@ -25,10 +25,10 @@ async function callMacro<T>(action: string, input: Record<string, unknown>): Pro
 }
 
 type Feedback = { kind: 'ok' | 'err'; text: string } | null;
-type ActionId = 'gap' | 'loss' | 'renewal' | 'risk' | 'commission' | 'claimStatus' | 'premiumHistory' | 'mint' | 'dm' | 'publish' | 'agent';
+type ActionId = 'gap' | 'loss' | 'renewal' | 'risk' | 'commission' | 'claimStatus' | 'premiumHistory' | 'mint' | 'agent';
 function pickMessage(e: unknown): string { const ax = e as { response?: { data?: { error?: string } }; message?: string }; return ax?.response?.data?.error ?? ax?.message ?? 'request failed'; }
 
-interface GapResult { coveredTypes?: string[]; gaps?: string[]; gapCount?: number; expiringSoon?: unknown[]; totalPolicies?: number }
+interface GapResult { recordedCurrentTypes?: string[]; typesWithNoCurrentRecord?: string[]; noCurrentRecordCount?: number; expiringSoon?: unknown[]; totalPolicies?: number }
 interface LossResult { lossRatio?: number; premiumsCollected?: number; claimsPaid?: number; assessment?: string; claimFrequency?: number; averageSeverity?: number }
 interface RenewalEntry { policyNumber?: string; holder?: string; type?: string; expiryDate?: string; daysUntilRenewal?: number; premium?: number }
 interface RenewalResult { totalUpcomingRenewals?: number; premiumAtRisk?: number; within30Days?: RenewalEntry[]; within60Days?: RenewalEntry[]; urgentCount?: number }
@@ -68,7 +68,6 @@ export function InsuranceActionPanel() {
   const [riskTitle, setRiskTitle] = useState('');
   const [probability, setProbability] = useState('');
   const [impact, setImpact] = useState('');
-  const [recipient, setRecipient] = useState('');
 
   const [busy, setBusy] = useState<ActionId | null>(null);
   const [feedback, setFeedback] = useState<Feedback>(null);
@@ -82,7 +81,6 @@ export function InsuranceActionPanel() {
   const [historyPolicyNumber, setHistoryPolicyNumber] = useState('');
   const [historyRows, setHistoryRows] = useState<{ date: string; premium: string }[]>([{ date: '', premium: '' }]);
   const [mintedDtuId, setMintedDtuId] = useState<string | null>(null);
-  const [publishedDtuId, setPublishedDtuId] = useState<string | null>(null);
   const [agentReply, setAgentReply] = useState<string | null>(null);
   const [toolsOpen, setToolsOpen] = useState(false);
 
@@ -90,8 +88,6 @@ export function InsuranceActionPanel() {
   const err = (t: string) => setFeedback({ kind: 'err', text: t });
 
   const pipe = usePipe();
-  const dmRecall = useRecallableAction({ label: 'DM', windowMs: 60_000, onUndo: async (id) => { await api.delete(`/api/social/dm/${encodeURIComponent(id)}`); } });
-  const publishRecall = useRecallableAction({ label: 'publish', windowMs: 30_000, onUndo: async (id) => { await api.delete(`/api/dtus/${encodeURIComponent(id)}/publish`); setPublishedDtuId(null); } });
 
   function bookArtifact() {
     const parsed = makePolicies(bookText);
@@ -102,7 +98,7 @@ export function InsuranceActionPanel() {
   async function actGap() {
     const a = bookArtifact(); if (!a) { err('Invalid book JSON.'); return; }
     setBusy('gap'); setFeedback(null);
-    try { const r = await callMacro<GapResult>('coverageGap', { artifact: a }); if (r.ok && r.result) { setGapResult(r.result); pipe.publish('insurance.gap', r.result, { label: `Gaps ${r.result.gapCount}` }); ok(`${r.result.gapCount} gaps, ${r.result.expiringSoon?.length ?? 0} expiring.`); } else err(r.error ?? 'gap failed'); }
+    try { const r = await callMacro<GapResult>('coverageGap', { artifact: a }); if (r.ok && r.result) { setGapResult(r.result); pipe.publish('insurance.gap', r.result, { label: `Gaps ${r.result.noCurrentRecordCount}` }); ok(`${r.result.noCurrentRecordCount} gaps, ${r.result.expiringSoon?.length ?? 0} expiring.`); } else err(r.error ?? 'gap failed'); }
     catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
   async function actLoss() {
@@ -162,44 +158,10 @@ export function InsuranceActionPanel() {
       if (id) { setMintedDtuId(id); pipe.publish('insurance.mintedDtuId', id, { label: `Book DTU ${id.slice(0, 8)}…` }); ok(`Book DTU ${id.slice(0, 8)}…`); } else err('No DTU id.');
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
-  async function actDm() {
-    if (!recipient.trim()) { err('Recipient required.'); return; }
-    setBusy('dm'); setFeedback(null);
-    const body = [`🛡 Insurance brief`, '',
-      gapResult ? `${gapResult.gapCount} coverage gaps, ${gapResult.expiringSoon?.length ?? 0} expiring ≤30d` : '',
-      lossResult ? `Loss ratio ${lossResult.lossRatio}% (${lossResult.assessment})` : '',
-      renewalResult ? `${renewalResult.urgentCount} urgent renewals · $${renewalResult.premiumAtRisk?.toLocaleString()} at risk` : '',
-      riskResult ? `Risk: ${riskResult.risk} → ${riskResult.level?.toUpperCase()} (${riskResult.normalizedScore}%)` : '',
-      mintedDtuId ? `\n[DTU ${mintedDtuId}]` : '',
-    ].filter(Boolean).join('\n');
-    try {
-      const messageId = await dmRecall.run(async () => {
-        const r = await api.post('/api/social/dm', { toUserId: recipient.trim(), content: body });
-        if (r.data?.ok === false) throw new Error(r.data?.error ?? 'send failed');
-        return r.data?.message?.id as string;
-      });
-      if (messageId) { ok('Sent. 60s to recall.'); setRecipient(''); }
-    } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
-  }
-  async function actPublish() {
-    if (!lossResult && !renewalResult) { err('Run loss/renewal first.'); return; }
-    setBusy('publish'); setFeedback(null);
-    try {
-      const id = await publishRecall.run(async () => {
-        const r = await lensRun({ domain: 'dtu', name: 'create', input: withContentLicense({ title: `Insurance benchmark — anonymised`, tags: ['insurance', 'benchmark', 'public'], source: 'insurance:benchmark:publish', meta: { visibility: 'public', consent: { allowCitations: true }, anon: true, loss: lossResult, renewal: renewalResult } }, 'knowledge', ['private', 'public_view', 'social_post']) });
-        const newId = r.data?.result?.dtu?.id ?? r.data?.result?.id;
-        if (!newId) throw new Error('No DTU id.');
-        const pub = await api.post(`/api/dtus/${encodeURIComponent(newId)}/publish`);
-        if (pub.data?.ok === false) throw new Error(pub.data?.error ?? 'publish failed');
-        return newId as string;
-      });
-      if (id) { setPublishedDtuId(id); pipe.publish('insurance.publishedDtuId', id, { label: `Public bench ${id.slice(0, 8)}…` }); ok(`Published ${id.slice(0, 8)}… · 30s to recall.`); }
-    } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
-  }
   async function actAgent() {
     setBusy('agent'); setFeedback(null); setAgentReply(null);
     try {
-      const task = `Insurance book review. ${gapResult ? `${gapResult.gapCount} coverage gaps (${(gapResult.gaps || []).join(', ')}).` : ''} ${lossResult ? `Loss ratio ${lossResult.lossRatio}% — ${lossResult.assessment}.` : ''} ${renewalResult ? `${renewalResult.urgentCount} renewals due in 30 days.` : ''} ${riskResult ? `Top risk: ${riskResult.risk} at ${riskResult.level}.` : ''} Identify the single highest-leverage cross-sell or risk-mitigation play this quarter. Plain text, 3 sentences max.`;
+      const task = `Insurance book review. ${gapResult ? `${gapResult.noCurrentRecordCount} coverage gaps (${(gapResult.typesWithNoCurrentRecord || []).join(', ')}).` : ''} ${lossResult ? `Loss ratio ${lossResult.lossRatio}% — ${lossResult.assessment}.` : ''} ${renewalResult ? `${renewalResult.urgentCount} renewals due in 30 days.` : ''} ${riskResult ? `Top risk: ${riskResult.risk} at ${riskResult.level}.` : ''} Identify the single highest-leverage cross-sell or risk-mitigation play this quarter. Plain text, 3 sentences max.`;
       const r = await lensRun({ domain: 'chat_agent', name: 'do', input: { task, maxTurns: 3 } });
       const reply = readAgentReply(r.data);
       if (reply.ok) { setAgentReply(reply.text); ok('Play ready.'); } else err(reply.reason);
@@ -215,8 +177,6 @@ export function InsuranceActionPanel() {
     { id: 'claimStatus' as ActionId, label: 'Claim status', desc: 'claimStatus + aging', icon: ClipboardCheck, accent: '#f97316', handler: actClaimStatus },
     { id: 'premiumHistory' as ActionId, label: 'Premium trend', desc: 'premiumHistory below', icon: LineChart, accent: '#0ea5e9', handler: actPremiumHistory },
     { id: 'mint' as ActionId, label: mintedDtuId ? 'Saved' : 'Mint', desc: mintedDtuId ? `${mintedDtuId.slice(0, 8)}…` : 'Private book DTU', icon: Sparkles, accent: '#06b6d4', handler: actMint },
-    { id: 'dm' as ActionId, label: 'DM', desc: 'Send brief to underwriter', icon: Send, accent: '#f472b6', handler: actDm },
-    { id: 'publish' as ActionId, label: publishedDtuId ? 'Published' : 'Publish', desc: publishedDtuId ? `${publishedDtuId.slice(0, 8)}…` : 'Anon benchmark', icon: Globe, accent: '#15803d', handler: actPublish },
     { id: 'agent' as ActionId, label: 'Play', desc: 'Agent: top cross-sell', icon: Wand2, accent: '#eab308', handler: actAgent },
   ];
 
@@ -239,11 +199,6 @@ export function InsuranceActionPanel() {
           <div className="grid grid-cols-2 gap-2">
             <input type="text" value={probability} onChange={(e) => setProbability(e.target.value.replace(/\D/g, '').slice(0, 1) || '1')} className="bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white font-mono" placeholder="P 1-5" />
             <input type="text" value={impact} onChange={(e) => setImpact(e.target.value.replace(/\D/g, '').slice(0, 1) || '1')} className="bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white font-mono" placeholder="I 1-5" />
-          </div>
-          <input type="text" value={recipient} onChange={(e) => setRecipient(e.target.value)} className="w-full bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white" placeholder="DM recipient" />
-          <div className="flex items-center gap-2 flex-wrap">
-            <RecallSlot ctl={dmRecall} />
-            <RecallSlot ctl={publishRecall} />
           </div>
         </div>
       </div>
@@ -302,8 +257,8 @@ export function InsuranceActionPanel() {
         {gapResult && (
           <div className="rounded-md border border-amber-500/30 bg-amber-500/5 p-2.5">
             <div className="text-[10px] uppercase tracking-wider text-amber-300 font-semibold">Coverage gaps</div>
-            <div className="text-2xl font-bold text-amber-300">{gapResult.gapCount}</div>
-            <div className="text-[10px] text-zinc-400 line-clamp-2">missing: {(gapResult.gaps ?? []).join(', ') || 'none'}</div>
+            <div className="text-2xl font-bold text-amber-300">{gapResult.noCurrentRecordCount}</div>
+            <div className="text-[10px] text-zinc-400 line-clamp-2">missing: {(gapResult.typesWithNoCurrentRecord ?? []).join(', ') || 'none'}</div>
             <div className="text-[10px] text-zinc-400 mt-1">expiring ≤30d: {gapResult.expiringSoon?.length ?? 0}</div>
           </div>
         )}

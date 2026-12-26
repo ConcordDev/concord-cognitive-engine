@@ -14,6 +14,7 @@ import { getBalance } from "../../economy/balances.js";
 import { calculateFee } from "../../economy/fees.js";
 import { drawWinners, ensureDraw, hourKey, WINNERS_PER_HOUR } from "../../domains/market-showcase.js";
 import { sweepExpired, ESCROW } from "../../domains/market-board.js";
+import { buyerTags, licenseOf } from "../../domains/market-house.js";
 
 // Settlement is what this file tests, so the live-money gate (economy/money-gate.js) is on here.
 process.env.CONCORD_MONEY_LIVE = "1";
@@ -66,6 +67,40 @@ describe("market — lots: consign, find, buy", () => {
     assert.ok(Array.isArray(all.facets.kind));
     const asc = (await find({ sort: "price_asc", pageSize: 60 })).lots.map((l) => l.price);
     assert.deepEqual(asc, [...asc].sort((a, b) => a - b));
+  });
+
+  it("never shows a buyer the system's own bookkeeping tags, and licences are one case", async () => {
+    assert.deepEqual(
+      buyerTags(["lens:code", "artifact:Job", "action:create", "#lens_exhaust", "cognition-question-log", "#timber", "Beams"]),
+      ["timber", "Beams"],
+    );
+    assert.equal(licenseOf("Standard"), "nonexclusive");
+    assert.equal(licenseOf(" CC-BY "), "cc-by");
+    const seller = await depthCtx("mh-seller-tags");
+    const id = await makeDtu(seller, { title: "Rafter span notes", tags: ["artifact:Job", "action:create", "lens_exhaust", "rafters"] });
+    const lot = (await house("house-consign", { dtuId: id, price: 4, license: "personal" }, seller)).result.lot;
+    assert.deepEqual(lot.tags, ["rafters"]);
+    const cat = (await house("house-catalogue", { pageSize: 60 }, seller)).result;
+    assert.ok(cat.facets.tag.every((f) => !/^(artifact|action|lens):|lens_exhaust/.test(f.value)), JSON.stringify(cat.facets.tag));
+    assert.ok(cat.facets.license.every((f) => f.value === f.value.toLowerCase()), JSON.stringify(cat.facets.license));
+    assert.ok((await house("house-catalogue", { license: "Personal" }, seller)).result.lots.some((l) => l.id === lot.id));
+  });
+
+  it("hides QA probe lots from the public floor; their seller still sees them", async () => {
+    const qa = await depthCtx("mh-qa-prober");
+    const visitor = await depthCtx("mh-visitor-q");
+    const probeId = await makeDtu(qa, { title: "PR3MKT-PROBE-1201" });
+    const realId = await makeDtu(qa, { title: "Timber joinery field guide" });
+    const probe = (await house("house-consign", { dtuId: probeId, price: 5, license: "nonexclusive" }, qa)).result.lot;
+    const real = (await house("house-consign", { dtuId: realId, price: 5, license: "nonexclusive" }, qa)).result.lot;
+    const seen = await house("house-catalogue", { pageSize: 60, seller: "mh-qa-prober" }, visitor);
+    assert.equal(seen.ok, true, JSON.stringify(seen));
+    const ids = seen.result.lots.map((l) => l.id);
+    assert.ok(ids.includes(real.id));
+    assert.ok(!ids.includes(probe.id), "a probe lot must not reach a visitor");
+    assert.ok(seen.result.hiddenTestLots >= 1);
+    const own = await house("house-catalogue", { pageSize: 60, seller: "mh-qa-prober" }, qa);
+    assert.ok(own.result.lots.some((l) => l.id === probe.id), "the seller still sees their own lot");
   });
 
   it("a sale debits the buyer, pays the seller net of the market fee, and opens the DTU only to them", async () => {

@@ -176,6 +176,8 @@ test("rayoptics: the lens is built through OpticalModel, without the desktop pac
   const out = result(runKernel("rayoptics", {
     "rayoptics/__init__.py": "",
     "rayoptics/environment.py": "raise ImportError('no Qt here')\n",
+    "rayoptics/elem/__init__.py": "",
+    "rayoptics/elem/elements.py": "",
     "rayoptics/raytr/__init__.py": "",
     "rayoptics/raytr/opticalspec.py": "def WvlSpec(w, ref_wl): return w\ndef PupilSpec(osp, key, value): return value\n",
     "rayoptics/optical/__init__.py": "",

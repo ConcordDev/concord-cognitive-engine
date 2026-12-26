@@ -12,7 +12,7 @@
  * tuned in isolation, exactly like the lens was designed for.
  */
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 
 export interface ArenaDummy {
@@ -36,6 +36,10 @@ export function SandboxArena3D({
   const dummiesRef = useRef(dummies);
   const timeScaleRef = useRef(timeScale);
   const onHitRef = useRef(onHitDummy);
+  // Set when the browser can't make a WebGL context (switched off or
+  // unsupported). The arena then offers plain hit buttons instead of
+  // taking the whole lens down.
+  const [noWebGL, setNoWebGL] = useState(false);
 
   // Per-dummy Three objects, keyed by dummy id.
   const groupsRef = useRef<
@@ -62,7 +66,13 @@ export function SandboxArena3D({
     camera.position.set(0, 9, 13);
     camera.lookAt(0, 1, 0);
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true });
+    } catch {
+      setNoWebGL(true);
+      return;
+    }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     mount.appendChild(renderer.domElement);
 
@@ -256,6 +266,26 @@ export function SandboxArena3D({
     const g = groupsRef.current.get(flashId);
     if (g) g.flashUntil = performance.now() + 160;
   }, [flashId]);
+
+  if (noWebGL) {
+    return (
+      <div data-testid="sandbox-no-webgl" className="absolute inset-0 overflow-y-auto bg-slate-900 p-4 text-sm text-slate-200">
+        <p className="mb-3 text-amber-200">
+          The 3D arena needs WebGL, which this browser has turned off. You can still hit the dummies here.
+        </p>
+        <ul className="space-y-2">
+          {dummies.map((d, i) => (
+            <li key={d.id} className="flex items-center gap-3 rounded border border-white/10 bg-black/30 px-3 py-2">
+              <span className="w-20 shrink-0">Dummy {i + 1}</span>
+              <span className="w-24 shrink-0 font-mono text-xs text-slate-400">{Math.max(0, Math.round(d.hp))} / {d.maxHp} HP</span>
+              <button type="button" onClick={() => onHitDummy(d.id, false)} className="rounded border border-cyan-500/40 px-2 py-1 text-xs text-cyan-200 hover:bg-cyan-500/10">Light hit</button>
+              <button type="button" onClick={() => onHitDummy(d.id, true)} className="rounded border border-rose-500/40 px-2 py-1 text-xs text-rose-200 hover:bg-rose-500/10">Heavy hit</button>
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
+  }
 
   return <div ref={mountRef} className="absolute inset-0 h-full w-full" />;
 }

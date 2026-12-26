@@ -1,0 +1,175 @@
+{
+ "POST /api/lens/run crypto.search-tokens": [
+  {
+   "status": 400,
+   "data": {
+    "ok": false,
+    "error": "coingecko unreachable: coingecko upstream_backoff"
+   }
+  }
+ ],
+ "POST /api/lens/run crypto.estimateGas": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "gasLimit": 25200,
+     "recommendations": {
+      "slow": {
+       "maxFeeGwei": 10,
+       "priorityFeeGwei": 1,
+       "waitBlocks": "6+"
+      },
+      "standard": {
+       "maxFeeGwei": 20,
+       "priorityFeeGwei": 2,
+       "waitBlocks": "2-4"
+      },
+      "fast": {
+       "maxFeeGwei": 40,
+       "priorityFeeGwei": 3,
+       "waitBlocks": "1-2"
+      }
+     },
+     "source": "fallback"
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run dtu.create": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "ok": true,
+     "dtu": {
+      "id": "dtu_3661a38664cf097ea131",
+      "title": "Crypto snapshot — 2026-06-15",
+      "tags": [
+       "crypto",
+       "snapshot"
+      ],
+      "tier": "regular",
+      "lineage": [],
+      "source": "crypto:snapshot:mint",
+      "meta": {
+       "visibility": "private",
+       "consent": {
+        "allowCitations": false
+       },
+       "crypto": {
+        "holdings": [],
+        "portfolio": null,
+        "swap": null,
+        "gas": {
+         "gasLimit": 25200,
+         "recommendations": {
+          "slow": {
+           "maxFeeGwei": 10,
+           "priorityFeeGwei": 1,
+           "waitBlocks": "6+"
+          },
+          "standard": {
+           "maxFeeGwei": 20,
+           "priorityFeeGwei": 2,
+           "waitBlocks": "2-4"
+          },
+          "fast": {
+           "maxFeeGwei": 40,
+           "priorityFeeGwei": 3,
+           "waitBlocks": "1-2"
+          }
+         },
+         "source": "fallback"
+        }
+       },
+       "contentClass": "dataset",
+       "skipAutoTag": true
+      },
+      "origin": {
+       "kind": "native"
+      },
+      "ownerId": "recorder",
+      "visibility": "private",
+      "consent": {
+       "publishToMarketplace": false,
+       "shareToFeed": false,
+       "allowCitations": false,
+       "allowAiTraining": false
+      },
+      "federation_tier": "local",
+      "location_regional": null,
+      "location_national": null,
+      "creatorType": "user",
+      "core": {
+       "definitions": [],
+       "invariants": [],
+       "examples": [],
+       "claims": [],
+       "nextActions": []
+      },
+      "human": {
+       "summary": "",
+       "bullets": [],
+       "examples": []
+      },
+      "machine": {},
+      "cretiHuman": "# Crypto snapshot — 2026-06-15",
+      "scope": "local",
+      "createdAt": "2026-12-26T04:22:01.594Z",
+      "updatedAt": "2026-12-26T04:22:01.595Z",
+      "authority": {
+       "model": "council",
+       "score": 1,
+       "votes": {},
+       "contentClass": "dataset"
+      },
+      "domain": null,
+      "contentClass": "dataset",
+      "license": {
+       "scopes": [
+        "private"
+       ],
+       "holderScopes": {},
+       "listingScopes": [],
+       "version": 1,
+       "updatedAt": "2026-12-26T04:22:01.594Z"
+      },
+      "hash": "d190775e3dd58755",
+      "_skipAutoTag": true,
+      "skipAutoTag": true,
+      "stats": {
+       "uses": 0,
+       "lastUsedAt": null,
+       "contexts": []
+      },
+      "abstraction": {
+       "score": 0,
+       "uses": 0,
+       "contexts": 0,
+       "hasTests": false,
+       "richness": 0
+      }
+     }
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run chat_agent.do": [
+  {
+   "status": 200,
+   "data": {
+    "ok": false,
+    "error": "fetch failed",
+    "toolCalls": [],
+    "artifacts": [],
+    "turns": 1,
+    "provider": "concord_default",
+    "model": "a-model",
+    "reply": null
+   }
+  }
+ ]
+}

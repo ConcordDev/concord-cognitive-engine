@@ -1,7 +1,8 @@
 'use client';
 
 /**
- * Housing: north-star chrome over player housing (claim / decorate / visit).
+ * Housing: a Concordia screen (it sits with Careers and Garage under the game,
+ * not under Real estate): claim land in a world, build a house, decorate, visit.
  * Screens live in panels; REST routes + land_claims.list_for_user preserved.
  */
 
@@ -49,7 +50,7 @@ export default function HousingLensPage() {
       <NorthStarFrame
         lensId="housing"
         crumb="Housing"
-        subtitle="Claim land, place a building, decorate, lock the door."
+        subtitle="Your houses in Concordia: claim land in a world, place a building, decorate, lock the door."
         tabs={VIEWS.map((v) => ({ id: v.id, label: v.label, keys: v.keys, hint: v.hint, icon: v.icon }))}
         activeTab={active}
         onTab={(id) => setActive(id as HousingView)}

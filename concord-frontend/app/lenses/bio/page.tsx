@@ -77,6 +77,10 @@ export default function BioLensPage() {
   );
 
   const { items: bioItems, isLoading, isError: isError, error: error, refetch: refetch } = useLensData<Record<string, unknown>>('bio', 'system', { seed: [] });
+  // No organism yet: the Growth OS readings below are Concord's own and read
+  // as 'Bio Age 0.00 · Active Organs 0' to a biology student (Dec 25 walk).
+  // Open on a biology question instead; the readings return with data.
+  const bioEmpty = !isLoading && bioItems.length === 0;
   const bioData = useMemo(() => {
     if (!bioItems.length) return undefined;
     // Reconstruct the shape that templates expect from the raw API response
@@ -172,7 +176,17 @@ export default function BioLensPage() {
             </p>
           </div>
 
-          {activeTab === 'organisms' && (
+          {activeTab === 'organisms' && bioEmpty && (
+            <section data-testid="bio-start" className={`${card} border-neon-green/30`}>
+              <h2 className="text-lg font-semibold text-white">What are you studying?</h2>
+              <p className="mt-1 text-sm text-gray-300">Paste a DNA, RNA or protein sequence to get its length, GC content and melting temperature, or set up an experiment.</p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <button type="button" onClick={() => setActiveTab('analyzer')} className="rounded-lg bg-neon-green/20 px-4 py-2 text-sm font-medium text-white hover:bg-neon-green/30">Analyze a sequence</button>
+                <button type="button" onClick={() => setActiveTab('experiments')} className="rounded-lg border border-white/10 px-4 py-2 text-sm text-gray-200 hover:bg-white/5">Set up an experiment</button>
+              </div>
+            </section>
+          )}
+          {activeTab === 'organisms' && !bioEmpty && (
             <>
               <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
                 {[

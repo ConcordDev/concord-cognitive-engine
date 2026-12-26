@@ -34,8 +34,8 @@ export function LensFeedButton({ domain, label, compact = false, errorText }: { 
     const status = err
       ? err
       : result
-        ? `Saved ${result.ingested} new item${result.ingested === 1 ? '' : 's'} from ${result.source} to My Vault${result.skipped > 0 ? ` · ${result.skipped} already there` : ''}`
-        : 'Get real items from a free public source and save them to My Vault';
+        ? `Saved ${result.ingested} new item${result.ingested === 1 ? '' : 's'} from ${result.source} to your library${result.skipped > 0 ? ` · ${result.skipped} already there` : ''}`
+        : 'Get real items from a free public source and save them to your library';
     return (
       <span className="inline-flex items-center gap-1.5">
         <button
@@ -62,7 +62,7 @@ export function LensFeedButton({ domain, label, compact = false, errorText }: { 
         <Rss className="w-4 h-4 text-emerald-400" />
         <div className="min-w-0 flex-1">
           <p className="text-xs font-bold text-zinc-100">{label || 'Latest from public sources'}</p>
-          <p className="text-[10px] text-zinc-400">Gets real items from a free public source and saves them to My Vault.</p>
+          <p className="text-[10px] text-zinc-400">Gets real items from a free public source and saves them to your library.</p>
         </div>
         <button onClick={pull} disabled={busy}
           className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white disabled:opacity-50 inline-flex items-center gap-1">
@@ -73,7 +73,7 @@ export function LensFeedButton({ domain, label, compact = false, errorText }: { 
       {result && (
         <p className="mt-2 text-[11px] text-emerald-300 inline-flex items-center gap-1">
           <Check className="w-3 h-3" />
-          Saved {result.ingested} new item{result.ingested === 1 ? '' : 's'} from {result.source} to My Vault
+          Saved {result.ingested} new item{result.ingested === 1 ? '' : 's'} from {result.source} to your library
           {result.skipped > 0 && <span className="text-zinc-400"> · {result.skipped} already there</span>}
         </p>
       )}

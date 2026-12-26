@@ -132,3 +132,23 @@ list names, and source-list entries with no file, each explained class
 by class. License classes follow the plan table (Mixamo in_game_only;
 Meshy blocked_pending until Q8 resolves; HubKit per its manifest rows;
 CC0 packs tradeable).
+
+## Batch-2 remainder (2026-12-24): Mixamo characters manifested
+
+The reconcile above left the Mixamo character set unsettled. It is now
+recorded metadata-only, same rail discipline as the clips (P0-05):
+
+- **108 Mixamo characters**, 3,836,034,400 bytes total (50 under
+  `Generic_Bodies/`, 58 named characters at the set root), hashed
+  2026-12-24 from the operator's local set with
+  `scripts/assets/mixamo-metadata.mjs`.
+- Record: `docs/concordia/mixamo-characters-manifest.json` — every row
+  family `characters/mixamo`, `license_class: in_game_only`, sha256 +
+  bytes; `guid: null` on all rows (the local set carries no Unity .meta
+  files; GUIDs are assigned when Unity first imports, not invented here).
+- **No raw Mixamo file enters this public repo** (redistribution ban);
+  the manifest is the rail record a future store pull verifies against.
+- Blocked stays blocked: Meshy/Tripo-class rows in `ASSET_MANIFEST.json`
+  remain `blocked_pending`; nothing in this remainder reclassifies them.
+- Durable store home for the raw bytes: proof-blocked-decision (Q2) —
+  undecided, no account/spend created; the rail stays store-agnostic.

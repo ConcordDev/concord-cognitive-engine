@@ -8,6 +8,8 @@ import React from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 const use70LockMock = vi.fn();
+// The operator role gate has its own test (operator-gate.test.tsx); here we test the screen behind it.
+vi.mock('@/components/lens/OperatorGate', () => ({ OperatorGate: ({ children }: { children: React.ReactNode }) => children }));
 vi.mock('@/hooks/use70Lock', () => ({
   use70Lock: () => use70LockMock(),
 }));

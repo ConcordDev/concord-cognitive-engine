@@ -15,6 +15,8 @@ const { lensRun, authUser } = vi.hoisted(() => ({
   authUser: { current: null as { username: string } | null },
 }));
 
+// The operator role gate has its own test (operator-gate.test.tsx); here we test the screen behind it.
+vi.mock('@/components/lens/OperatorGate', () => ({ OperatorGate: ({ children }: { children: React.ReactNode }) => children }));
 vi.mock('@/components/lens/LensShell', () => ({
   LensShell: ({ children }: { children: React.ReactNode }) =>
     React.createElement('div', null, children),

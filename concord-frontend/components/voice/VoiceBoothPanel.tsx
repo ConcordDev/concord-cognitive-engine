@@ -26,6 +26,7 @@ import {
   Sliders,
   Radio,
   Award,
+  Upload,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { ErrorState } from '@/components/ui';
@@ -159,15 +160,42 @@ export function takeStreamPath(mediaId: string): string {
   return `/api/media/${encodeURIComponent(mediaId)}/stream`;
 }
 
-async function uploadPrivateTake(blob: Blob, takeNum: number, duration: number): Promise<string | null> {
+/** Longest recording the Booth takes from a file (the upload goes as base64 JSON). */
+export const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
+
+/** A file's length in whole seconds, read by the browser; 0 if it can't tell. */
+function audioDurationOf(file: Blob): Promise<number> {
+  return new Promise((resolve) => {
+    try {
+      const url = URL.createObjectURL(file);
+      const a = new Audio();
+      let settled = false;
+      const done = (v: number) => {
+        if (settled) return;
+        settled = true;
+        URL.revokeObjectURL(url);
+        resolve(Number.isFinite(v) && v > 0 ? Math.round(v) : 0);
+      };
+      // Some files never report metadata; don't hold the upload for them.
+      setTimeout(() => done(0), 2000);
+      a.preload = 'metadata';
+      a.onloadedmetadata = () => done(a.duration);
+      a.onerror = () => done(0);
+      a.src = url;
+    } catch { resolve(0); }
+  });
+}
+
+async function uploadPrivateTake(blob: Blob, takeNum: number, duration: number, filename?: string): Promise<string | null> {
   try {
     const base64 = await readBlobBase64(blob);
+    const mimeType = blob.type || 'audio/webm';
     const uploaded = await api.post('/api/media/upload', {
       title: `Take ${takeNum}`,
       mediaType: 'audio',
-      mimeType: 'audio/webm',
+      mimeType,
       fileSize: blob.size,
-      originalFilename: `voice-take-${takeNum}-${Date.now()}.webm`,
+      originalFilename: filename || `voice-take-${takeNum}-${Date.now()}.webm`,
       tags: ['voice', 'recording'],
       privacy: 'private',
       duration,
@@ -199,9 +227,19 @@ const DEFAULT_EFFECTS: EffectNode[] = [
   { id: 'reverb', name: 'Reverb', enabled: false, paramLabel: 'Mix', paramValue: 10, paramMin: 0, paramMax: 100, paramUnit: '%' },
 ];
 
-const DEFAULT_INPUTS = [
-  { id: 'default', label: 'Built-in Microphone' },
-];
+/** Real audio inputs. Browsers only give device names after mic permission,
+ *  so before that the picker isn't shown at all, never a made-up device. */
+async function listMicrophones(): Promise<{ id: string; label: string }[]> {
+  if (typeof navigator === 'undefined' || !navigator.mediaDevices?.enumerateDevices) return [];
+  try {
+    const all = await navigator.mediaDevices.enumerateDevices();
+    return all
+      .filter((d) => d.kind === 'audioinput' && d.label)
+      .map((d, i) => ({ id: d.deviceId || `mic-${i}`, label: d.label }));
+  } catch {
+    return [];
+  }
+}
 
 const REST_BARS = Array.from({ length: 48 }, () => 0.1);
 
@@ -250,6 +288,32 @@ export function VoiceBoothPanel() {
 
   // Input
   const [selectedInput, setSelectedInput] = useState('default');
+  const [inputs, setInputs] = useState<{ id: string; label: string }[]>([]);
+  const [micBlocked, setMicBlocked] = useState(false);
+  const refreshInputs = useCallback(async () => {
+    const mics = await listMicrophones();
+    setInputs(mics);
+    if (mics.length && !mics.some((m) => m.id === selectedInput)) setSelectedInput(mics[0].id);
+  }, [selectedInput]);
+  useEffect(() => {
+    let alive = true;
+    listMicrophones().then((mics) => {
+      if (!alive) return;
+      setInputs(mics);
+      if (mics.length) setSelectedInput((cur) => (mics.some((m) => m.id === cur) ? cur : mics[0].id));
+    });
+    return () => { alive = false; };
+  }, []);
+  const allowMicrophone = useCallback(async () => {
+    try {
+      const probe = await navigator.mediaDevices.getUserMedia({ audio: true });
+      probe.getTracks().forEach((t) => t.stop());
+      setMicBlocked(false);
+      await refreshInputs();
+    } catch {
+      setMicBlocked(true);
+    }
+  }, [refreshInputs]);
 
   // Waveform animation
   const [waveformBars, setWaveformBars] = useState<number[]>(() =>
@@ -363,8 +427,11 @@ export function VoiceBoothPanel() {
   // Transport handlers — wired to real MediaRecorder
   const handleRecord = useCallback(async () => {
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: inputs.some((m) => m.id === selectedInput) ? { deviceId: { exact: selectedInput } } : true,
+      });
       mediaStreamRef.current = stream;
+      if (!inputs.length) void refreshInputs();
       recordedChunksRef.current = [];
       const recorder = new MediaRecorder(stream, { mimeType: 'audio/webm' });
       recorder.ondataavailable = (e) => {
@@ -396,7 +463,7 @@ export function VoiceBoothPanel() {
       console.error('[Voice] Mic access failed:', err);
       useUIStore.getState().addToast({ type: 'error', message: 'Microphone access denied' });
     }
-  }, []);
+  }, [inputs, selectedInput, refreshInputs]);
 
   const handleStop = useCallback(() => {
     if (status === 'recording' && mediaRecorderRef.current) {
@@ -456,6 +523,41 @@ export function VoiceBoothPanel() {
       setIsPlaying(false);
     }
   }, [status, recordingTime, takes.length, createTake]);
+
+  // setTakes is rebuilt every render; the upload handler reads the latest one.
+  const setTakesRef = useRef(setTakes);
+  useEffect(() => { setTakesRef.current = setTakes; });
+  // Upload a recording the member already has. It becomes a take like one
+  // recorded here: private upload, real waveform, its own length.
+  const importRecording = useCallback(async (file: File | undefined) => {
+    if (!file || status === 'recording') return;
+    if (!file.type.startsWith('audio/')) {
+      useUIStore.getState().addToast({ type: 'error', message: 'Choose an audio file (MP3, M4A, WAV, WebM or OGG).' });
+      return;
+    }
+    if (file.size > MAX_UPLOAD_BYTES) {
+      useUIStore.getState().addToast({ type: 'error', message: 'That recording is over 25 MB. Trim it or save it smaller, then try again.' });
+      return;
+    }
+    setStatus('processing');
+    const takeId = `take-${Date.now()}`;
+    const takeNum = takes.length + 1;
+    takeBlobsRef.current.set(takeId, file);
+    const duration = await audioDurationOf(file);
+    const [waveformHeights, mediaId] = await Promise.all([
+      computeWaveformFromBlob(file),
+      uploadPrivateTake(file, takeNum, duration, file.name),
+    ]);
+    const name = file.name.replace(/\.[a-z0-9]+$/i, '').slice(0, 80) || `Take ${takeNum}`;
+    const newTake: Take = {
+      id: takeId, number: takeNum, name, duration, timestamp: new Date(),
+      starred: false, isBest: false, waveformHeights, transcript: null, mediaId,
+    };
+    setTakesRef.current((prev) => [...prev, newTake]);
+    setActiveTakeId(takeId);
+    createTake({ title: name, data: newTake as unknown as Record<string, unknown> });
+    setStatus('ready');
+  }, [status, takes.length, createTake]);
 
   const resolveTakeSrc = useCallback((takeId: string): string | null => {
     const blob = takeBlobsRef.current.get(takeId);
@@ -647,17 +749,29 @@ export function VoiceBoothPanel() {
           {/* Input selector */}
           <div className="flex items-center gap-2">
             <Mic className="w-3.5 h-3.5 text-gray-400" />
-            <select
-              value={selectedInput}
-              onChange={(e) => setSelectedInput(e.target.value)}
-              className="bg-white/5 border border-lattice-border rounded-lg px-3 py-1.5 text-xs focus:outline-none focus:border-neon-cyan/50"
-            >
-              {DEFAULT_INPUTS.map((inp) => (
-                <option key={inp.id} value={inp.id} className="bg-lattice-surface">
-                  {inp.label}
-                </option>
-              ))}
-            </select>
+            {inputs.length > 0 ? (
+              <select
+                aria-label="Microphone"
+                value={selectedInput}
+                onChange={(e) => setSelectedInput(e.target.value)}
+                className="bg-white/5 border border-lattice-border rounded-lg px-3 py-1.5 text-xs focus:outline-none focus:border-neon-cyan/50"
+              >
+                {inputs.map((inp) => (
+                  <option key={inp.id} value={inp.id} className="bg-lattice-surface">
+                    {inp.label}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <button
+                type="button"
+                onClick={allowMicrophone}
+                data-testid="voice-allow-mic"
+                className="bg-white/5 border border-lattice-border rounded-lg px-3 py-1.5 text-xs hover:border-neon-cyan/50"
+              >
+                {micBlocked ? 'Microphone blocked: allow it in your browser' : 'Allow microphone'}
+              </button>
+            )}
           </div>
           {/* Session timer */}
           <div className="flex items-center gap-1.5 px-3 py-1.5 bg-white/5 rounded-lg">
@@ -833,6 +947,13 @@ export function VoiceBoothPanel() {
               <div className="w-14 h-14 rounded-full bg-red-500" />
             )}
           </motion.button>
+          <label className={cn('-mt-3 mb-5 inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-lattice-border bg-white/5 px-3 py-1.5 text-xs text-gray-300 hover:border-neon-cyan/50',
+            status !== 'ready' && 'pointer-events-none opacity-40')}>
+            <Upload className="w-3.5 h-3.5" /> Upload a recording
+            <input type="file" accept="audio/*" className="sr-only" aria-label="Upload a recording" data-testid="voice-upload-input"
+              disabled={status !== 'ready'}
+              onChange={(e) => { void importRecording(e.target.files?.[0]); e.target.value = ''; }} />
+          </label>
 
           {/* Recording timer */}
           <div className="text-4xl font-mono text-white mb-6">

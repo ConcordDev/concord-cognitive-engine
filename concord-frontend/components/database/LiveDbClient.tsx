@@ -507,7 +507,8 @@ export function LiveDbClient() {
 
   // resolve which dataset the current SELECT result came from (for editing)
   const resultDataset = useMemo(() => {
-    if (!result || result.op !== 'SELECT') return null;
+    // A grouped or computed result (run on a copy) has no row ids to edit.
+    if (!result || result.op !== 'SELECT' || (result as { editable?: boolean }).editable === false) return null;
     const m = sql.match(/\bFROM\s+([A-Za-z_][A-Za-z0-9_]*)/i);
     if (!m) return null;
     return datasets.find((d) => d.name.toLowerCase() === m[1].toLowerCase()) || null;

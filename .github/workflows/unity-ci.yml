@@ -87,6 +87,15 @@ jobs:
         with:
           node-version: '22'
 
+      # Headless pins first: guard/ledger/asset-rail logic is plain
+      # Node and proves itself before the editor starts. Same job,
+      # same runner label — discipline unchanged.
+      - name: Headless pins (guard, ledger, asset rail)
+        run: |
+          set -euo pipefail
+          node --test scripts/concordia/guard.test.mjs scripts/concordia/ledger.test.mjs
+          node scripts/concordia/guard.mjs check || test $? -eq 3
+
       - name: Resolve the Unity editor (pinned version)
         run: |
           set -euo pipefail
@@ -150,6 +159,27 @@ jobs:
       - name: Gate — no new [AuraVerify] FAIL in the PlayMode log (P0-19)
         run: node scripts/gate-aura-verify.mjs "$GITHUB_WORKSPACE/test-results/playmode.log"
 
+      # P0-26: two-process save round-trip. The PlayMode harness
+      # (SaveRoundTripProof) plays the scripted session inside the
+      # PlayMode run above; this step diffs server state snapshots
+      # taken around it. Until the harness lands the step names that
+      # instead of passing silently.
+      - name: Save round-trip proof (P0-26)
+        if: ${{ hashFiles('server/scripts/concordia-roundtrip-diff.mjs') != '' }}
+        env:
+          CONCORDIA_ROUNDTRIP_BASE: ${{ vars.CONCORDIA_ROUNDTRIP_BASE }}
+        run: |
+          set -euo pipefail
+          if [ -z "${CONCORDIA_ROUNDTRIP_BASE:-}" ]; then
+            echo "::warning::P0-26 round-trip diff not run: CONCORDIA_ROUNDTRIP_BASE (test server base URL) is not configured on this runner. Harness present; proof-blocked-runner."
+            exit 0
+          fi
+          node server/scripts/concordia-roundtrip-diff.mjs --base "$CONCORDIA_ROUNDTRIP_BASE" --check
+
+      - name: Save round-trip proof — P0-26 not landed yet
+        if: ${{ hashFiles('server/scripts/concordia-roundtrip-diff.mjs') == '' }}
+        run: echo "P0-26 (SaveRoundTripProof + concordia-roundtrip-diff.mjs) has not landed; this step activates automatically when it does."
+
       - name: Build WebGL
         run: |
           set -euo pipefail
@@ -203,9 +233,15 @@ jobs:
           # (CI.md); an unconfigured runner fails here by name
           # rather than uploading nowhere silently.
           if [ -z "${R2_S3_ENDPOINT:-}" ] || [ -z "${R2_BUILDS_BUCKET:-}" ] || [ -z "${AWS_ACCESS_KEY_ID:-}" ]; then
-            echo "::error::R2 upload is not configured on this runner: set the R2_S3_ENDPOINT and R2_BUILDS_BUCKET variables and the R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY secrets (see apps/concordia-living-world/unity-client/CI.md)."
-            exit 1
+            # Store home is an open decision (Q2): an unconfigured
+            # store must not fail an otherwise-green pipeline. Builds
+            # are preserved as workflow artifacts (next step) and the
+            # gap is named; configured R2 below stays strict.
+            echo "::warning::R2 upload not configured (Q2 store home open) — builds preserved as workflow artifacts instead. Set R2_S3_ENDPOINT/R2_BUILDS_BUCKET + R2 secrets to publish to builds/<target>/<sha>/ (see CI.md)."
+            echo "R2_CONFIGURED=false" >> "$GITHUB_ENV"
+            exit 0
           fi
+          echo "R2_CONFIGURED=true" >> "$GITHUB_ENV"
           if ! command -v aws >/dev/null 2>&1; then
             echo "::error::The AWS CLI is not installed on this runner; the R2 upload speaks the S3 API through it."
             exit 1
@@ -246,6 +282,14 @@ jobs:
               echo "No AnimationCoverage output in this run — AN-05's AnimationCoverageTests have not landed yet, or printed nothing."
             fi
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload builds as workflow artifacts (store unconfigured)
+        if: ${{ !cancelled() && env.R2_CONFIGURED == 'false' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: unity-builds-${{ github.sha }}
+          path: builds/
+          if-no-files-found: warn
 
       - name: Upload test results and logs
         if: ${{ !cancelled() }}

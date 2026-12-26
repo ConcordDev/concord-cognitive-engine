@@ -102,4 +102,11 @@ describe('game design workbench shell', () => {
     expect(await view.findByRole('heading', { name: 'Game Design' })).toBeInTheDocument();
     expect(await view.findByTestId('gd-section')).toBeInTheDocument();
   });
+
+  it('+ New design is in the header, not a floating button over the editor', async () => {
+    const view = render(<GameDesignLens />);
+    const btn = view.getByRole('button', { name: '+ New design' });
+    expect(btn.className).not.toMatch(/\bfixed\b/);
+  });
 });
+

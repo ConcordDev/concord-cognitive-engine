@@ -51,8 +51,10 @@ describe('FIX-settings-002 — bottom clearance for the fixed CTA/help band', ()
   it('inside a lens reserves only the nav, so no empty strip shows above it', () => {
     const css = readFileSync(resolve(__dirname, '../app/globals.css'), 'utf8');
     expect(css).toMatch(/\.mobile-nav-pad--lens\s*\{\s*padding-bottom:\s*calc\(3\.5rem \+ env\(safe-area-inset-bottom/);
-    // A lens with its own tab bar keeps the room that bar fills.
-    expect(css).toMatch(/\.mobile-nav-pad--lens:has\(\[data-lens-tabbar\]\)\s*\{\s*padding-bottom:\s*calc\(7rem/);
+    // A lens with its own tab bar reserves room at the top, where that bar
+    // now sits (Dec 26), and no extra room at the bottom.
+    expect(css).toMatch(/\.mobile-nav-pad--lens:has\(\[data-lens-tabbar\]\)\s*\{\s*padding-top:\s*3\.5rem/);
+    expect(css).not.toMatch(/\.mobile-nav-pad--lens:has\(\[data-lens-tabbar\]\)\s*\{\s*padding-bottom:\s*calc\(7rem/);
     expect(css).toMatch(/@media \(min-width: 768px\)[^@]*\.mobile-nav-pad--lens[^{]*\{ padding-bottom: 0; \}/);
   });
 });

@@ -1,0 +1,422 @@
+{
+ "POST /api/lens/run wallet.portfolioBalance": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "totalValue": 30000,
+     "totalCostBasis": 0,
+     "totalGainLoss": 30000,
+     "totalReturnPercent": 0,
+     "assetCount": 1,
+     "allocationByType": {
+      "equity": 100
+     },
+     "concentrationRisk": "high",
+     "largestHolding": {
+      "name": "BTC",
+      "percent": 100
+     },
+     "topGainer": {
+      "name": "BTC",
+      "percent": 0
+     },
+     "topLoser": {
+      "name": "BTC",
+      "percent": 0
+     },
+     "assets": [
+      {
+       "name": "BTC",
+       "type": "equity",
+       "quantity": 0.5,
+       "currentPrice": 60000,
+       "marketValue": 30000,
+       "costBasis": 0,
+       "gainLoss": 0,
+       "gainLossPercent": 0,
+       "allocationPercent": 100
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run wallet.transactionCategorize": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "totalTransactions": 2,
+     "categorized": 1,
+     "uncategorized": 1,
+     "categorizationRate": "50%",
+     "totalSpent": 64.5,
+     "categorySummary": [
+      {
+       "category": "Uncategorized",
+       "total": 60,
+       "count": 1,
+       "percentOfTotal": 93.02
+      },
+      {
+       "category": "Finance",
+       "total": 4.5,
+       "count": 1,
+       "percentOfTotal": 6.98
+      }
+     ],
+     "transactions": [
+      {
+       "merchant": "Coffee",
+       "amount": 4.5,
+       "date": "2026-05-02",
+       "category": "Finance"
+      },
+      {
+       "merchant": "Groceries",
+       "amount": 60,
+       "date": "2026-06-02",
+       "category": "Uncategorized"
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run wallet.budgetCheck": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "overallStatus": "healthy",
+     "totalBudget": 400,
+     "totalSpent": 0,
+     "totalRemaining": 400,
+     "overallPercentUsed": 0,
+     "categoriesOverBudget": 0,
+     "categoriesNearLimit": 0,
+     "overages": [],
+     "categories": [
+      {
+       "category": "food",
+       "limit": 400,
+       "spent": 0,
+       "remaining": 400,
+       "percentUsed": 0,
+       "status": "on-track",
+       "overage": 0
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run wallet.spendingTrend": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "periodsAnalyzed": 2,
+     "dateRange": {
+      "from": "2026-05",
+      "to": "2026-06"
+     },
+     "totalSpent": 64.5,
+     "averageMonthly": 32.25,
+     "highestMonth": {
+      "month": "2026-06",
+      "amount": 60
+     },
+     "lowestMonth": {
+      "month": "2026-05",
+      "amount": 4.5
+     },
+     "overallTrend": "increasing",
+     "monthOverMonth": [
+      {
+       "month": "2026-06",
+       "total": 60,
+       "previousTotal": 4.5,
+       "change": 55.5,
+       "changePercent": 1233.33,
+       "direction": "increase"
+      }
+     ],
+     "highestGrowthCategories": [
+      {
+       "category": "Uncategorized",
+       "totalSpent": 64.5,
+       "firstPeriod": 4.5,
+       "lastPeriod": 60,
+       "growthPercent": 1233.33
+      }
+     ],
+     "categoryTrends": [
+      {
+       "category": "Uncategorized",
+       "totalSpent": 64.5,
+       "firstPeriod": 4.5,
+       "lastPeriod": 60,
+       "growthPercent": 1233.33
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run dtu.create": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "ok": true,
+     "dtu": {
+      "id": "dtu_0f9c6a88a6f2db2080d1",
+      "title": "Wallet snapshot — 2026-06-15",
+      "tags": [
+       "wallet",
+       "snapshot",
+       "on-track"
+      ],
+      "tier": "regular",
+      "lineage": [],
+      "source": "wallet:snapshot:mint",
+      "meta": {
+       "visibility": "private",
+       "consent": {
+        "allowCitations": false
+       },
+       "wallet": {
+        "balance": {
+         "totalValue": 30000,
+         "totalCostBasis": 0,
+         "totalGainLoss": 30000,
+         "totalReturnPercent": 0,
+         "assetCount": 1,
+         "allocationByType": {
+          "equity": 100
+         },
+         "concentrationRisk": "high",
+         "largestHolding": {
+          "name": "BTC",
+          "percent": 100
+         },
+         "topGainer": {
+          "name": "BTC",
+          "percent": 0
+         },
+         "topLoser": {
+          "name": "BTC",
+          "percent": 0
+         },
+         "assets": [
+          {
+           "name": "BTC",
+           "type": "equity",
+           "quantity": 0.5,
+           "currentPrice": 60000,
+           "marketValue": 30000,
+           "costBasis": 0,
+           "gainLoss": 0,
+           "gainLossPercent": 0,
+           "allocationPercent": 100
+          }
+         ]
+        },
+        "categorize": {
+         "totalTransactions": 2,
+         "categorized": 1,
+         "uncategorized": 1,
+         "categorizationRate": "50%",
+         "totalSpent": 64.5,
+         "categorySummary": [
+          {
+           "category": "Uncategorized",
+           "total": 60,
+           "count": 1,
+           "percentOfTotal": 93.02
+          },
+          {
+           "category": "Finance",
+           "total": 4.5,
+           "count": 1,
+           "percentOfTotal": 6.98
+          }
+         ],
+         "transactions": [
+          {
+           "merchant": "Coffee",
+           "amount": 4.5,
+           "date": "2026-05-02",
+           "category": "Finance"
+          },
+          {
+           "merchant": "Groceries",
+           "amount": 60,
+           "date": "2026-06-02",
+           "category": "Uncategorized"
+          }
+         ]
+        },
+        "budget": {
+         "overallStatus": "healthy",
+         "totalBudget": 400,
+         "totalSpent": 0,
+         "totalRemaining": 400,
+         "overallPercentUsed": 0,
+         "categoriesOverBudget": 0,
+         "categoriesNearLimit": 0,
+         "overages": [],
+         "categories": [
+          {
+           "category": "food",
+           "limit": 400,
+           "spent": 0,
+           "remaining": 400,
+           "percentUsed": 0,
+           "status": "on-track",
+           "overage": 0
+          }
+         ]
+        },
+        "trend": {
+         "periodsAnalyzed": 2,
+         "dateRange": {
+          "from": "2026-05",
+          "to": "2026-06"
+         },
+         "totalSpent": 64.5,
+         "averageMonthly": 32.25,
+         "highestMonth": {
+          "month": "2026-06",
+          "amount": 60
+         },
+         "lowestMonth": {
+          "month": "2026-05",
+          "amount": 4.5
+         },
+         "overallTrend": "increasing",
+         "monthOverMonth": [
+          {
+           "month": "2026-06",
+           "total": 60,
+           "previousTotal": 4.5,
+           "change": 55.5,
+           "changePercent": 1233.33,
+           "direction": "increase"
+          }
+         ],
+         "highestGrowthCategories": [
+          {
+           "category": "Uncategorized",
+           "totalSpent": 64.5,
+           "firstPeriod": 4.5,
+           "lastPeriod": 60,
+           "growthPercent": 1233.33
+          }
+         ],
+         "categoryTrends": [
+          {
+           "category": "Uncategorized",
+           "totalSpent": 64.5,
+           "firstPeriod": 4.5,
+           "lastPeriod": 60,
+           "growthPercent": 1233.33
+          }
+         ]
+        }
+       },
+       "contentClass": "knowledge",
+       "skipAutoTag": true
+      },
+      "origin": {
+       "kind": "native"
+      },
+      "ownerId": "recorder",
+      "visibility": "private",
+      "consent": {
+       "publishToMarketplace": false,
+       "shareToFeed": false,
+       "allowCitations": false,
+       "allowAiTraining": false
+      },
+      "federation_tier": "local",
+      "location_regional": null,
+      "location_national": null,
+      "creatorType": "user",
+      "core": {
+       "definitions": [],
+       "invariants": [],
+       "examples": [],
+       "claims": [],
+       "nextActions": []
+      },
+      "human": {
+       "summary": "",
+       "bullets": [],
+       "examples": []
+      },
+      "machine": {},
+      "cretiHuman": "# Wallet snapshot — 2026-06-15",
+      "scope": "local",
+      "createdAt": "2026-12-26T04:22:24.616Z",
+      "updatedAt": "2026-12-26T04:22:24.616Z",
+      "authority": {
+       "model": "council",
+       "score": 1,
+       "votes": {},
+       "contentClass": "knowledge"
+      },
+      "domain": null,
+      "contentClass": "knowledge",
+      "license": {
+       "scopes": [
+        "private"
+       ],
+       "holderScopes": {},
+       "listingScopes": [],
+       "version": 1,
+       "updatedAt": "2026-12-26T04:22:24.616Z"
+      },
+      "hash": "90b4c04746601c01",
+      "_skipAutoTag": true,
+      "skipAutoTag": true,
+      "stats": {
+       "uses": 0,
+       "lastUsedAt": null,
+       "contexts": []
+      },
+      "abstraction": {
+       "score": 0,
+       "uses": 0,
+       "contexts": 0,
+       "hasTests": false,
+       "richness": 0
+      }
+     }
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run chat_agent.do": [
+  {
+   "status": 200,
+   "data": {
+    "ok": false,
+    "error": "fetch failed",
+    "toolCalls": [],
+    "artifacts": [],
+    "turns": 1,
+    "provider": "concord_default",
+    "model": "a-model",
+    "reply": null
+   }
+  }
+ ]
+}

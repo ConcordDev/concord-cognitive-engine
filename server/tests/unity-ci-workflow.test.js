@@ -144,3 +144,29 @@ test("EditMode runs with -nographics; PlayMode runs without it", () => {
 test("least-privilege token scope is declared", () => {
   assert.match(yml, /permissions:\s*\n\s*contents: read/);
 });
+
+test("batch-1: headless JS pins + P0-26 round-trip step + store fallback", () => {
+  // Headless pins run inside the same job (runner discipline unchanged):
+  // guard/ledger/asset-rail logic proven before the editor even starts.
+  assert.match(yml, /- name: Headless pins \(guard, ledger, asset rail\)/);
+  assert.match(yml, /node --test scripts\/concordia\/guard\.test\.mjs scripts\/concordia\/ledger\.test\.mjs/);
+  // P0-26 round-trip: harness step present, activates with the harness
+  // files, named not-landed otherwise — never a silent pass.
+  assert.match(yml, /- name: Save round-trip proof \(P0-26\)/);
+  assert.match(yml, /concordia-roundtrip-diff\.mjs/);
+  assert.match(yml, /SaveRoundTripProof/);
+  // Store home undecided (Q2): unconfigured R2 must not fail an
+  // otherwise-green pipeline — builds go to workflow artifacts with a
+  // named warning; configured R2 stays strict.
+  assert.match(yml, /R2 upload not configured.*workflow artifacts/s);
+  assert.doesNotMatch(yml, /R2 upload is not configured on this runner: set/);
+});
+
+test("P0-19 CI_GATES.md records the branch-protection conflict, unresolved", () => {
+  const gates = readFileSync(join(REPO_ROOT, "docs", "concordia", "CI_GATES.md"), "utf8");
+  assert.match(gates, /GB-1556/);
+  assert.match(gates, /RECORD CONFLICT, UNRESOLVED/);
+  assert.match(gates, /merge-blocking is NOT claimed/);
+  assert.match(gates, /Headless pins green/);
+  assert.match(gates, /Save round-trip diff empty \(P0-26\)/);
+});

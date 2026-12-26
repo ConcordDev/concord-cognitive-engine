@@ -34,6 +34,21 @@ describe("P0-14 slice L6 landed legs", () => {
   });
 });
 
+describe("P0-14 batch-1 client/server halves", () => {
+  it("ConcordClient.SendNpcAttack exists and routes the ack to ServerStrikeAck", () => {
+    const c = read("Scripts/ConcordClient.cs");
+    assert.match(c, /public async Task<bool> SendNpcAttack\(string npcId\)/);
+    assert.match(c, /SendEvt\("npc:attack"/);
+    assert.match(c, /evt == "npc:attack:ack"[\s\S]{0,300}ServerStrikeAck\.Apply\(text\)/);
+  });
+  it("ServerStrikeAck records verbatim and mutates no player state", () => {
+    const a = read("Scripts/Aura/Combat/ServerStrikeAck.cs");
+    assert.match(a, /class ServerStrikeAck/);
+    const code = a.split("\n").filter((l) => !l.trimStart().startsWith("//")).join("\n");
+    assert.doesNotMatch(code, /ConcordiaPlayer|TakeHit/);
+  });
+});
+
 describe("P0-14 named remainder ( ConcordiaPlayer )", () => {
   it("ApplyServerStrike is NOT in ConcordiaPlayer.cs — the stopped leg, on the record", () => {
     assert.doesNotMatch(read("Scripts/ConcordiaPlayer.cs"), /ApplyServerStrike/);

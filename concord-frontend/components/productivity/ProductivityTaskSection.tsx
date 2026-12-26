@@ -84,10 +84,24 @@ export function ProductivityTaskSection({ activeTab, onTabChange }: Productivity
 
   useEffect(() => { void refreshDash(); }, [refreshDash]);
 
+  const clearList = !!dash && !dash.activeTasks && !dash.dueToday && !dash.completedToday
+    && !dash.projects && !dash.habits && !dash.focusMinutesToday && !stats?.completedWeek;
+
   return (
     <div>
       {loading ? (
         <div className="flex items-center justify-center py-6 text-zinc-400"><Loader2 className="w-4 h-4 animate-spin" /></div>
+      ) : dash && clearList ? (
+        <div data-testid="productivity-clear-list" className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/[0.03] px-5 py-4">
+          <div>
+            <p className="text-[15px] font-medium text-zinc-100">Your list is clear.</p>
+            <p className="text-[13px] text-zinc-400">What&apos;s the first thing on your mind?</p>
+          </div>
+          <button type="button" onClick={() => setTab('quickadd')}
+            className="inline-flex min-h-10 items-center gap-2 rounded-full bg-white/10 px-4 text-[14px] text-zinc-50 hover:bg-white/15">
+            <Wand2 className="h-3.5 w-3.5" aria-hidden="true" /> Add a task
+          </button>
+        </div>
       ) : dash && (
         <div className="mb-5 grid grid-cols-3 gap-px overflow-hidden rounded-2xl border border-white/10 bg-white/10 sm:grid-cols-7">
           <Stat label="Active" value={dash.activeTasks} />

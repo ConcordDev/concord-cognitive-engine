@@ -147,6 +147,34 @@ export function arxivTextSearchQuery(query) {
     .map((t) => `all:${encodeURIComponent(t)}`).join("+AND+");
 }
 
+// Small words arXiv's index drops. ANDing "all:is" with real words can leave
+// a title like "Attention Is All You Need" unfound, so the word clauses skip
+// them; the exact-title phrase below still carries every word.
+const ARXIV_STOPWORDS = new Set(["a", "an", "and", "are", "as", "at", "be", "by", "for", "from", "in", "is", "it", "of", "on", "or", "the", "to", "was", "with"]);
+// New-style ids (1706.03762, 2401.01234v2) and old-style (hep-th/9901001).
+const ARXIV_ID_RE = /^(?:arxiv:\s*)?((?:\d{4}\.\d{4,5}|[a-z-]+(?:\.[A-Z]{2})?\/\d{7})(?:v\d+)?)$/i;
+
+/** The arXiv id a search names, or null ("1706.03762", "arXiv:1706.03762v7"). */
+export function arxivIdOf(query) {
+  return String(query || "").trim().match(ARXIV_ID_RE)?.[1] || null;
+}
+
+/**
+ * The arXiv query for a search: an id goes to id_list; words become
+ * (ti:"the whole phrase" OR (every meaningful word)), so an exact title
+ * comes back and ranks first, and a loose search still finds papers.
+ */
+export function arxivSearchParams(query) {
+  const id = arxivIdOf(query);
+  if (id) return `id_list=${encodeURIComponent(id)}`;
+  const words = String(query || "").split(/\s+/).map((t) => t.replace(/["()]/g, "")).filter(Boolean).slice(0, 10);
+  const meaningful = words.filter((w) => !ARXIV_STOPWORDS.has(w.toLowerCase()));
+  const andPart = arxivTextSearchQuery((meaningful.length ? meaningful : words).join(" "));
+  if (words.length < 2) return `search_query=${andPart}`;
+  const phrase = `ti:%22${words.map(encodeURIComponent).join("+")}%22`;
+  return `search_query=%28${phrase}%29+OR+%28${andPart}%29`;
+}
+
 async function openalex(q) {
   const filter = [
     q.yearFrom && `from_publication_date:${q.yearFrom}-01-01`,
@@ -185,7 +213,10 @@ async function arxiv(q) {
     registerSource(ARXIV_CACHE, { ttlMs: TTL_MS, maxKeys: 200, breaker: false, license: "public", fetcher: () => { throw new Error("per-call fetcher required"); } });
   }
   const years = q.yearFrom || q.yearTo ? `+AND+submittedDate:[${q.yearFrom || 1991}01010000+TO+${q.yearTo || 9999}12312359]` : "";
-  const url = `https://export.arxiv.org/api/query?search_query=${arxivTextSearchQuery(q.query)}${years}&start=${(q.page - 1) * PAGE_SIZE}&max_results=${PAGE_SIZE}&sortBy=${q.sort === "newest" ? "submittedDate" : "relevance"}&sortOrder=descending`;
+  let ask = arxivSearchParams(q.query);
+  // The year range has to apply to the whole (phrase OR words) query.
+  if (years && ask.startsWith("search_query=")) ask = `search_query=%28${ask.slice("search_query=".length)}%29${years}`;
+  const url = `https://export.arxiv.org/api/query?${ask}&start=${(q.page - 1) * PAGE_SIZE}&max_results=${PAGE_SIZE}&sortBy=${q.sort === "newest" ? "submittedDate" : "relevance"}&sortOrder=descending`;
   const xml = await getOrThrow(ARXIV_CACHE, url, {
     ttlMs: TTL_MS, allowStale: false,
     fetcher: async () => {
@@ -205,6 +236,36 @@ async function arxiv(q) {
 }
 
 const ENGINE = { openalex, crossref, arxiv };
+
+const titleKey = (t) => String(t || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+const firstAuthorKey = (w) => titleKey(String(w.authors?.[0] || "").split(/\s+/).pop());
+
+/**
+ * One entry per work. Crossref often lists the same paper several times
+ * (preprint, proceedings, reprint); entries with the same title and first
+ * author become one, keeping the earliest year and the highest citation
+ * count. On a relevance search an exact title match goes first, so
+ * "Attention Is All You Need" isn't buried under papers that merely use
+ * the phrase.
+ */
+export function groupWorks(works, query, { exactFirst = true } = {}) {
+  const out = [];
+  const byKey = new Map();
+  for (const w of works || []) {
+    const key = `${titleKey(w.title)}|${firstAuthorKey(w)}`;
+    const seen = titleKey(w.title) ? byKey.get(key) : null;
+    if (!seen) { const copy = { ...w }; byKey.set(key, copy); out.push(copy); continue; }
+    if (w.year && (!seen.year || w.year < seen.year)) seen.year = w.year;
+    if (typeof w.citationCount === "number" && (seen.citationCount == null || w.citationCount > seen.citationCount)) seen.citationCount = w.citationCount;
+    if (!seen.openAccessUrl && w.openAccessUrl) seen.openAccessUrl = w.openAccessUrl;
+    if (!seen.doi && w.doi) seen.doi = w.doi;
+    seen.versions = (seen.versions || 1) + 1;
+  }
+  if (!exactFirst) return out;
+  const want = titleKey(query);
+  const exact = out.filter((w) => titleKey(w.title) === want);
+  return exact.length ? [...exact, ...out.filter((w) => titleKey(w.title) !== want)] : out;
+}
 
 const yearOf = (v) => {
   if (v === undefined || v === null || v === "") return null;
@@ -240,7 +301,7 @@ export async function searchWorks(params = {}) {
         query, source, sourceName: SOURCE_NAMES[source], page: q.page, total, ignored,
         note: source === asked ? null : `${SOURCE_NAMES[asked]} isn't answering, so these come from ${SOURCE_NAMES[source]}.`,
         hasMore: q.page < MAX_PAGE && works.length > 0 && (total === null ? works.length >= PAGE_SIZE : q.page * PAGE_SIZE < total),
-        results: works,
+        results: groupWorks(works, query, { exactFirst: q.sort === "relevance" }),
       } };
     } catch { /* try the next source */ }
   }

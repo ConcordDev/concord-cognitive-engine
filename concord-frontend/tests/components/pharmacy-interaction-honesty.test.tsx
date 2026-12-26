@@ -164,7 +164,7 @@ describe('PharmacyActionPanel — the rest of the bench still works', () => {
   const env = (result: unknown) => ({ data: { ok: true, result: { ok: true, result } } });
   const type = (ph: RegExp, value: string) => fireEvent.change(screen.getByPlaceholderText(ph), { target: { value } });
 
-  it('label, FAERS and dose render their real results; mint + publish + DM use them', async () => {
+  it('label, FAERS and dose render their real results; mint saves them privately, with no Publish or DM beside it', async () => {
     runDomain.mockImplementation(async (_d: string, action: string) => {
       if (action === 'drug-label') return env({ brandName: 'Coumadin', genericName: 'warfarin', route: 'ORAL', rxOtc: 'Rx', indications: 'Anticoagulation', warnings: 'Bleeding', contraindications: 'Pregnancy', dosageAndAdministration: 'Per INR' });
       if (action === 'adverse-events') return env({ drug: 'warfarin', reportCount: 12, topReactions: [{ term: 'HAEMORRHAGE', count: 5 }] });
@@ -184,24 +184,10 @@ describe('PharmacyActionPanel — the rest of the bench still works', () => {
     expect(await screen.findByText('70 mg')).toBeInTheDocument();
     fireEvent.click(screen.getByText('Mint'));
     await waitFor(() => expect(screen.getByText('Saved')).toBeInTheDocument());
-    fireEvent.click(screen.getByText('Publish'));
-    await waitFor(() => expect(screen.getByText('Published')).toBeInTheDocument());
-    type(/DM recipient/, 'bob');
-    fireEvent.click(screen.getByText('DM'));
-    await waitFor(() => expect(apiPost).toHaveBeenCalledWith('/api/social/dm', expect.objectContaining({ toUserId: 'bob' })));
-  });
-
-  it('DM body never claims a safe screen when the interaction result has no match', async () => {
-    runDomain.mockResolvedValue(env(NOMATCH));
-    apiPost.mockResolvedValue({ data: { ok: true, message: { id: 'm1' } } });
-    render(<PharmacyActionPanel />);
-    type(/Drug A/, 'aspirin'); type(/Drug B/i, 'synthium');
-    fireEvent.click(screen.getByText('Interactions'));
-    await screen.findByTestId('interaction-no-match');
-    type(/DM recipient/, 'bob');
-    fireEvent.click(screen.getByText('DM'));
-    await waitFor(() => expect(apiPost).toHaveBeenCalled());
-    expect(apiPost.mock.calls[0][1].content).toContain('no label mention found (not proof of safety)');
+    expect(screen.queryByText('Publish')).toBeNull();
+    expect(screen.queryByText('DM')).toBeNull();
+    expect(screen.queryByPlaceholderText(/DM recipient/)).toBeNull();
+    expect(apiPost).not.toHaveBeenCalledWith('/api/social/dm', expect.anything());
   });
 
   it('counsel prompt carries the honest screen wording; validation + failure paths report errors', async () => {
@@ -211,10 +197,6 @@ describe('PharmacyActionPanel — the rest of the bench still works', () => {
     fireEvent.click(screen.getByText('Label'));
     expect(screen.getByText('Drug required.')).toBeInTheDocument();
     fireEvent.click(screen.getByText('FAERS'));
-    fireEvent.click(screen.getByText('Publish'));
-    expect(screen.getByText('Load a drug label first.')).toBeInTheDocument();
-    fireEvent.click(screen.getByText('DM'));
-    expect(screen.getByText('Recipient required.')).toBeInTheDocument();
     type(/Drug A/, 'warfarin'); type(/Drug B/i, 'aspirin');
     fireEvent.click(screen.getByText('Interactions'));
     await screen.findByText('Review');

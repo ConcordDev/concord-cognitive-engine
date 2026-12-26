@@ -72,7 +72,6 @@ export function DistanceMatrixPanel() {
         <div className="flex items-center gap-2">
           <Map className="h-5 w-5 text-emerald-400" />
           <h2 className="text-sm font-semibold text-white">Distance matrix + route optimizer</h2>
-          <span className="rounded bg-lattice-elevated px-1.5 py-0.5 font-mono tabular-nums text-[10px] uppercase tracking-wider text-gray-400">atlas.distanceMatrix + routeOptimize</span>
         </div>
         {(matrix || route) && (
           <SaveAsDtuButton

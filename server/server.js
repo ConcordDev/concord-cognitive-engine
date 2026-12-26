@@ -61,7 +61,7 @@ import {
   actorFromReq,
 } from "./lib/log-access.js";
 import { isQuietLensAction, lensActivityLabel, lensActivityMessage, lensActivityObject } from "./lib/lens-activity-labels.js";
-import { readSovereignty, writeSovereignty, auditChecksFromInvariants, lockStatusSummary } from "./lib/sovereignty-record.js";
+import { readSovereignty, writeSovereignty, auditChecksFromInvariants, lockStatusSummary, withCloudTruth as _withCloudTruth } from "./lib/sovereignty-record.js";
 import { dtuSkipsAutoTag } from "./lib/dtu-auto-tag.js";
 import { lensSyncDomain } from "./lib/lens-sync-domain.js";
 import { relationEdges as dtuRelationEdges } from "./lib/dtu-relations.js";
@@ -169,9 +169,11 @@ import { createLensRunLogger as _createLensRunLogger } from "./lib/lens-run-log.
 import { resolveDualRegistry as _resolveDualRegistry } from "./lib/dual-registry-resolve.js";
 import {
   enforcePlatformInternalLensRole,
+  isOperatorRole,
   platformInternalLensDenial,
 } from "./lib/platform-internal-lens-gate.js";
 import { startSSE } from "./lib/sse.js";
+import { isTimeQuery as _chatIsTimeQuery, isWeatherQuery as _chatIsWeatherQuery } from "./lib/chat/reality-shortcuts.js";
 import { stringifyChunked } from "./lib/chunked-json.js";
 import { writeFileChunkedYielding } from "./lib/chunked-write.js";
 import { createLensArtifactStore } from "./lib/lens-artifact-store.js";
@@ -1911,6 +1913,36 @@ registerHeartbeat("scheduled-posts", {
   },
 });
 
+// Agents trigger runner — fires due interval triggers with the browser
+// closed (lib/agent-trigger-runner.js). Off unless CONCORD_AGENT_TRIGGERS=1,
+// and per trigger only once its owner switches "Run on its own" on. Each run
+// goes through agents.fireSchedule as that member (never an internal owner
+// actor), labelled "schedule:auto". Every 4 ticks (~1 minute).
+registerHeartbeat("agent-trigger-runner", {
+  frequency: 4,
+  // Triggers live in one platform-wide agents state, not per world.
+  scope: "global",
+  handler: async () => {
+    try {
+      const runner = await import("./lib/agent-trigger-runner.js");
+      if (!runner.triggersEnabled()) return { ok: true, skipped: "flag_off" };
+      const fireSchedule = globalThis.__concordLensActions?.get?.("agents.fireSchedule");
+      if (typeof fireSchedule !== "function") return { ok: false, reason: "no_fire_schedule" };
+      return await runner.runDueTriggers({
+        state: STATE,
+        fire: (userId, id) => {
+          const ctx = makeCtx({ actor: { userId, orgId: "public", role: "member", scopes: ["read", "write"], brainMode: "private" } });
+          ctx.userId = userId;
+          return fireSchedule(ctx, { id: null, data: {}, meta: {} }, { id, auto: true });
+        },
+      });
+    } catch (err) {
+      structuredLog("warn", "agent_trigger_runner_failed", { error: err?.message });
+      return { ok: false, reason: "exception" };
+    }
+  },
+});
+
 // Daily brain refresh — runs Modelfile-based in-context training on
 // the brains small enough to fit the 23:30-23:59 window (utility,
 // repair). Internal _inWindow check returns "out_of_window" outside
@@ -2135,7 +2167,7 @@ async function _dtuSidecarListCall(args) {
   }
   return dtuSidecar.list(args);
 }
-import { BRAIN_CONFIG, SYSTEM_TO_BRAIN, BRAIN_PRIORITY, getBrainForSystem, getActiveBrainConfig, getSystemStatus, pickBrainEndpoint, noteEndpointStart, noteEndpointFinish, resolveBrainModel } from "./lib/brain-config.js";
+import { BRAIN_CONFIG, SYSTEM_TO_BRAIN, BRAIN_PRIORITY, getBrainForSystem, getActiveBrainConfig, getSystemStatus, pickBrainEndpoint, noteEndpointStart, noteEndpointFinish, resolveBrainModel, sharedAiRunsInCloud as _sharedAiRunsInCloud } from "./lib/brain-config.js";
 import { answerConfidence, smallModelPromptSuffix } from "./lib/answer-confidence.js";
 import { authenticatedBrainStatus, brainStatusForViewer, denyAnonymousBrainRead, mountBrainStatusRoute, viewerCanSeeBrainUrls } from "./lib/brain-status-public.js";
 import { installOllamaRequestGuard, usesReasoningLevels } from "./lib/ollama-request-guard.js";
@@ -4585,13 +4617,18 @@ const ETHOS_INVARIANT_DESCRIPTIONS = Object.freeze({
 // true/true) -- there is no partial/violated runtime state to report here.
 function ethosInvariantsList() {
   const checkedAt = new Date().toISOString();
-  return Object.entries(ETHOS_INVARIANTS).map(([key, value]) => ({
+  const list = Object.entries(ETHOS_INVARIANTS).map(([key, value]) => ({
     id: key.toLowerCase().replace(/_/g, "-"),
     name: key,
     status: value ? "enforced" : "violated",
     description: ETHOS_INVARIANT_DESCRIPTIONS[key] || key,
     lastChecked: checkedAt,
   }));
+  // "Local first" and "cloud is opt-in" are only true while the shared AI is
+  // local; with a cloud model behind chat they read "warning" and say why.
+  let cloud = false;
+  try { cloud = _sharedAiRunsInCloud(); } catch { cloud = false; }
+  return _withCloudTruth(list, cloud);
 }
 
 // ---- Ethos invariant enforcement history (Wave 4, 2026-07-17) ----
@@ -30199,19 +30236,13 @@ function _persistDeterministicTurn(replyContent, replyMeta = {}) {
 
 // --- Reality intercepts (authoritative; no LLM) ---
 const _lowPrompt = tokenish(prompt);
-const _isTimeQuery = (s) => {
-  const t = tokenish(s);
-  if (t.includes("time complexity") || t.includes("runtime")) return false;
-  return /\b(what time|current time|time is it|date today|today'?s date|what(?:'?s| is) the date|what day|day is it)\b/i.test(String(s||""));
-};
-// "Generate an image of a red fox in fresh snow" is not a weather question
-// (chat-par probe 2026-10-17: it answered "Weather lookup failed for fresh snow at sunrise").
-const _CREATIVE_ASK_RE = /\b(image|picture|photo|drawing|draw|paint|painting|illustrat\w*|render|wallpaper|sketch|logo|song|poem|story|lyrics|haiku|music|recipe)\b/i;
-// "The average temperature was 70 degrees on day 1 and 80 on day 2. What was the mean?" is a stats
-// word problem, not a weather lookup (INC-134 verify: it answered "Weather lookup failed for …").
-const _STATS_WORD_PROBLEM_RE = /\b(?:average|mean|median|standard deviation|variance)\b/i;
-const _isWeatherQuery = (s) => /\b(weather|forecast|temperature|temp|rain|snow|wind)\b/i.test(String(s||"")) && !_CREATIVE_ASK_RE.test(String(s||""))
-  && !(_STATS_WORD_PROBLEM_RE.test(String(s||"")) && (String(s||"").match(/\d+(?:\.\d+)?/g) || []).length >= 2);
+// The clock answers only a message that is just a time or date question; one
+// that asks something else too goes to the model, which is told today's date.
+const _isTimeQuery = (s) => _chatIsTimeQuery(s);
+// Weather lookup only for a question about the sky: "What temperature should I
+// set the bed to for PLA?" used to get Plano, Texas weather. The rules (and the
+// earlier image / stats-problem exceptions) live in lib/chat/reality-shortcuts.js.
+const _isWeatherQuery = (s) => _chatIsWeatherQuery(s);
 const _extractLocation = (s) => _extractWeatherLocation(s);
 
 if (_isTimeQuery(prompt)) {
@@ -63521,9 +63552,10 @@ app.get("/api/federation/instances", asyncHandler(async (_req, res) => {
   res.json(fed.getPeers());
 }));
 
-// Federation peer management — admin-only register / remove / probe.
+// Federation peer management — operator-only (owner, admin, sovereign,
+// founder) register / remove / probe.
 app.post("/api/federation/register", requireAuth(), asyncHandler(async (req, res) => {
-  if (req.user?.role !== "admin" && req.user?.role !== "sovereign") {
+  if (!isOperatorRole(req.user?.role)) {
     return res.status(403).json({ ok: false, error: "admin_only" });
   }
   const fed = await import("./emergent/cnet-federation.js");
@@ -63532,7 +63564,7 @@ app.post("/api/federation/register", requireAuth(), asyncHandler(async (req, res
   res.json(fed.registerPeer({ instanceId, name, registryUrl, publicKey, capabilities }));
 }));
 app.post("/api/federation/remove", requireAuth(), asyncHandler(async (req, res) => {
-  if (req.user?.role !== "admin" && req.user?.role !== "sovereign") {
+  if (!isOperatorRole(req.user?.role)) {
     return res.status(403).json({ ok: false, error: "admin_only" });
   }
   const fed = await import("./emergent/cnet-federation.js");
@@ -63546,7 +63578,13 @@ app.post("/api/federation/remove", requireAuth(), asyncHandler(async (req, res) 
   return res.json({ ok: true, note: "peer_marked_inactive" });
 }));
 // Probe a peer URL to check it responds + report its status payload.
+// Operators only, like register/remove: it makes this server fetch an outside
+// address, so a member must not be able to aim it (the URL itself is held to
+// public http(s) hosts by lib/federation-probe.js).
 app.post("/api/federation/probe", requireAuth(), perEndpointRateLimit("federation.probe"), asyncHandler(async (req, res) => {
+  if (!isOperatorRole(req.user?.role)) {
+    return res.status(403).json({ ok: false, error: "admin_only" });
+  }
   const { url } = req.body || {};
   if (!url) return res.status(400).json({ ok: false, error: "url_required" });
   const { probePeer } = await import("./lib/federation-probe.js");
@@ -66988,10 +67026,12 @@ app.get("/api/admin/inference-costs", requireRole("owner", "admin", "sovereign",
   }
 });
 
-app.get("/api/admin/worker-stats", requireRole("owner", "admin", "sovereign", "founder"), (req, res) => {
+app.get("/api/admin/worker-stats", requireRole("owner", "admin", "sovereign", "founder"), async (req, res) => {
   try {
+    const { engineCacheStats } = await import("./lib/conkay/engines/run-engine.js");
     res.json({
       ok: true,
+      engineCache: engineCacheStats(),
       macroPool: getPoolStats(),
       heartbeatPool: getHeartbeatPoolStats(),
       generatedAt: new Date().toISOString(),
@@ -77861,114 +77901,18 @@ app.post("/api/gardens/:id/bloom", async (req, res) => {
   }
 });
 
-// ---------- KNOWLEDGE BOUNTIES — community tasks ----------
-// Bounties are open questions or tasks that need DTU-quality answers.
-// They have rewards (XP, tier boosts) and deadlines.
-
-if (!STATE.bounties) STATE.bounties = [];
-
-function createBounty(data) {
-  const bounty = {
-    id: `bounty-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-    title: data.title,
-    description: data.description || "",
-    domain: data.domain || "general",
-    reward: data.reward || 50,             // XP reward
-    difficulty: data.difficulty || "medium", // easy, medium, hard, legendary
-    status: "open",                         // open, claimed, submitted, completed, expired
-    createdBy: data.createdBy || "sovereign",
-    claimedBy: null,
-    submission: null,
-    deadline: data.deadline || new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(), // 7 days default
-    createdAt: new Date().toISOString(),
-    completedAt: null,
-    tags: data.tags || [],
-  };
-
-  STATE.bounties.push(bounty);
-  if (STATE.bounties.length > 200) STATE.bounties = STATE.bounties.slice(-200);
-
-  return bounty;
+// ---------- KNOWLEDGE BOUNTIES — retired ----------
+// The older XP-bounty board (STATE.bounties, /api/bounties and its claim /
+// submit / complete routes) is retired in favor of the commission board in
+// Bounties (server/lib/commission-board.js, the bounties.board-* actions).
+// Its routes now answer 410 and point there, so an old client gets a clear
+// answer instead of a silent 404.
+// The five ordinary methods, not app.all: that also answers CONNECT and TRACE.
+for (const method of ["get", "post", "put", "patch", "delete"]) {
+  app[method](["/api/bounties", "/api/bounties/{*rest}"], (_req, res) => {
+    res.status(410).json({ ok: false, error: "retired", message: "This bounty board is retired. Use the commission board in Bounties.", use: "/lenses/bounties" });
+  });
 }
-
-function claimBounty(bountyId, userId) {
-  const bounty = STATE.bounties.find(b => b.id === bountyId);
-  if (!bounty) return { ok: false, error: "Bounty not found" };
-  if (bounty.status !== "open") return { ok: false, error: `Bounty is ${bounty.status}` };
-  bounty.status = "claimed";
-  bounty.claimedBy = userId || "sovereign";
-  return { ok: true, bounty };
-}
-
-function submitBounty(bountyId, submission) {
-  const bounty = STATE.bounties.find(b => b.id === bountyId);
-  if (!bounty) return { ok: false, error: "Bounty not found" };
-  if (bounty.status !== "claimed") return { ok: false, error: `Bounty is ${bounty.status}` };
-  bounty.status = "submitted";
-  bounty.submission = {
-    content: submission.content,
-    dtuId: submission.dtuId || null,
-    submittedAt: new Date().toISOString(),
-  };
-  return { ok: true, bounty };
-}
-
-function completeBounty(bountyId, accepted) {
-  const bounty = STATE.bounties.find(b => b.id === bountyId);
-  if (!bounty) return { ok: false, error: "Bounty not found" };
-  if (bounty.status !== "submitted") return { ok: false, error: `Bounty is ${bounty.status}` };
-
-  if (accepted) {
-    bounty.status = "completed";
-    bounty.completedAt = new Date().toISOString();
-    if (typeof awardXP === "function") {
-      try { awardXP(bounty.claimedBy || "default", "bounty.complete", { bountyId, reward: bounty.reward }); } catch (_e) { logger.debug('server', 'silent catch', { error: _e?.message }); }
-    }
-  } else {
-    bounty.status = "open";
-    bounty.claimedBy = null;
-    bounty.submission = null;
-  }
-
-  return { ok: true, bounty };
-}
-
-// Knowledge Bounties API routes
-app.get("/api/bounties", (req, res) => {
-  const status = req.query.status;
-  const domain = req.query.domain;
-  let results = [...STATE.bounties].reverse();
-  if (status) results = results.filter(b => b.status === status);
-  if (domain) results = results.filter(b => b.domain === domain);
-  res.json({ ok: true, bounties: results.slice(0, 50), total: STATE.bounties.length });
-});
-
-app.post("/api/bounties", (req, res) => {
-  try {
-    const bounty = createBounty(req.body);
-    res.json({ ok: true, bounty });
-  } catch (e) {
-    res.status(500).json({ ok: false, error: String(e?.message || e) });
-  }
-});
-
-app.post("/api/bounties/:id/claim", (req, res) => {
-  // SECURITY: only the authenticated user can claim a bounty for themselves.
-  const userId = req.user?.id;
-  if (!userId) return res.status(401).json({ ok: false, error: "Authentication required" });
-  const result = claimBounty(req.params.id, userId);
-  res.json(result);
-});
-
-app.post("/api/bounties/:id/submit", (req, res) => {
-  const result = submitBounty(req.params.id, req.body);
-  res.json(result);
-});
-
-app.post("/api/bounties/:id/complete", (req, res) => {
-  const result = completeBounty(req.params.id, req.body?.accepted !== false);
-  res.json(result);
-});
 
 // ---------- KNOWLEDGE FUTURES — prediction markets ----------
 // Create predictions about knowledge outcomes. Stake XP. Get rewarded for accuracy.

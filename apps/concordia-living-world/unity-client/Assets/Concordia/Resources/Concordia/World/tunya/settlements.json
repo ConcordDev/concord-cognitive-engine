@@ -1,0 +1,511 @@
+{
+  "kind": "concordia-settlements/v1",
+  "land": "tunya",
+  "source": "Resources/Concordia/Canon/tunya/countries.json",
+  "count": 12,
+  "settlements": [
+    {
+      "countryId": "aekon",
+      "factionId": "aekon",
+      "name": "Aekon",
+      "land": "tunya",
+      "grammar": "bloc-ice-frontier",
+      "techLevel": "pre-industrial",
+      "magicLevel": "medium",
+      "capital": {
+        "name": "Aekon Glacier Gate",
+        "x": -15,
+        "z": 68
+      },
+      "gate": {
+        "id": "aekon_gate",
+        "name": "Aekon Glacier Gate",
+        "x": -15,
+        "z": 68,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "aekon_forge",
+          "name": "Aekon Ice-Forge",
+          "x": -10.5,
+          "z": 60.5,
+          "kind": "trade_zone"
+        },
+        {
+          "id": "aekon_gate",
+          "name": "Aekon Glacier Gate",
+          "x": -15,
+          "z": 68,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 24,
+      "preferredVisitOrder": 7,
+      "neighbourRoads": [],
+      "unknownNeighbours": []
+    },
+    {
+      "countryId": "akeia",
+      "factionId": "akeia_of_kahlay",
+      "name": "Akeia",
+      "land": "tunya",
+      "grammar": "matriarchy-coastal",
+      "techLevel": "pre-industrial",
+      "magicLevel": "medium",
+      "capital": {
+        "name": "Akeia Capital",
+        "x": 25,
+        "z": 35
+      },
+      "gate": {
+        "id": "akeia_capital",
+        "name": "Akeia Capital",
+        "x": 39,
+        "z": 43,
+        "source": "capital_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "akeia_capital",
+          "name": "Akeia Capital",
+          "x": 39,
+          "z": 43,
+          "kind": "neutral_zone"
+        },
+        {
+          "id": "akeia_harbor",
+          "name": "Akeia Harbor",
+          "x": 32.5,
+          "z": 23,
+          "kind": "trade_zone"
+        }
+      ],
+      "territoryRadius": 22,
+      "preferredVisitOrder": 4,
+      "neighbourRoads": [],
+      "unknownNeighbours": []
+    },
+    {
+      "countryId": "ancient-tunyan-ruins",
+      "factionId": "nil",
+      "name": "Ancient Tunyan Ruins",
+      "land": "tunya",
+      "grammar": "pre-arrival-mystery",
+      "techLevel": "ruin",
+      "magicLevel": "low",
+      "capital": {
+        "name": "Ruins Entrance",
+        "x": -55,
+        "z": -55
+      },
+      "gate": {
+        "id": "ruins_entrance",
+        "name": "Ruins Entrance",
+        "x": -55,
+        "z": -55,
+        "source": "capital_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "ruins_archive",
+          "name": "Sealed Archive Chamber",
+          "x": -77.5,
+          "z": -70,
+          "kind": "lore_anchor"
+        },
+        {
+          "id": "ruins_entrance",
+          "name": "Ruins Entrance",
+          "x": -55,
+          "z": -55,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 22,
+      "preferredVisitOrder": 14,
+      "neighbourRoads": [],
+      "unknownNeighbours": []
+    },
+    {
+      "countryId": "asbir",
+      "factionId": "asbir",
+      "name": "Asbir",
+      "land": "tunya",
+      "grammar": "bloc-with-ark",
+      "techLevel": "pre-industrial",
+      "magicLevel": "medium",
+      "capital": {
+        "name": "Asbir Threshold",
+        "x": -72,
+        "z": -28
+      },
+      "gate": {
+        "id": "asbir_gate",
+        "name": "Asbir Threshold",
+        "x": -72,
+        "z": -28,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "asbir_ark",
+          "name": "The Asbir Ark",
+          "x": -90,
+          "z": -58,
+          "kind": "lore_anchor"
+        },
+        {
+          "id": "asbir_gate",
+          "name": "Asbir Threshold",
+          "x": -72,
+          "z": -28,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 24,
+      "preferredVisitOrder": 11,
+      "neighbourRoads": [],
+      "unknownNeighbours": []
+    },
+    {
+      "countryId": "bahiij",
+      "factionId": "bahiij",
+      "name": "Bahiij",
+      "land": "tunya",
+      "grammar": "elephant-plain",
+      "techLevel": "pre-industrial",
+      "magicLevel": "low",
+      "capital": {
+        "name": "Bahiij Crossing",
+        "x": -48,
+        "z": 28
+      },
+      "gate": {
+        "id": "bahiij_capital",
+        "name": "Bahiij Crossing",
+        "x": -34,
+        "z": 36,
+        "source": "capital_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "bahiij_capital",
+          "name": "Bahiij Crossing",
+          "x": -34,
+          "z": 36,
+          "kind": "neutral_zone"
+        },
+        {
+          "id": "bahiij_elephant_corral",
+          "name": "Bahiij Elephant Corral",
+          "x": -40.5,
+          "z": 35.5,
+          "kind": "trade_zone"
+        }
+      ],
+      "territoryRadius": 22,
+      "preferredVisitOrder": 12,
+      "neighbourRoads": [],
+      "unknownNeighbours": []
+    },
+    {
+      "countryId": "cactem-strip",
+      "factionId": "bahiij",
+      "name": "Cactem Strip",
+      "land": "tunya",
+      "grammar": "fluxom-frontier",
+      "techLevel": "pre-industrial",
+      "magicLevel": "low",
+      "capital": {
+        "name": "Cactem Breeder Camp",
+        "x": 70,
+        "z": 55
+      },
+      "gate": {
+        "id": "cactem_breeder",
+        "name": "Cactem Breeder Camp",
+        "x": 80,
+        "z": 43,
+        "source": "capital_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "cactem_breeder",
+          "name": "Cactem Breeder Camp",
+          "x": 80,
+          "z": 43,
+          "kind": "trade_zone"
+        },
+        {
+          "id": "cactem_raid_marker",
+          "name": "Last Raid Marker",
+          "x": 61,
+          "z": 59.5,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 22,
+      "preferredVisitOrder": 15,
+      "neighbourRoads": [
+        {
+          "to": "dinye",
+          "fromCapital": {
+            "x": 70,
+            "z": 55
+          },
+          "toCapital": {
+            "x": 0,
+            "z": 12
+          },
+          "source": "disputed_border"
+        },
+        {
+          "to": "fluxom",
+          "fromCapital": {
+            "x": 70,
+            "z": 55
+          },
+          "toCapital": {
+            "x": 62,
+            "z": 18
+          },
+          "source": "disputed_border"
+        }
+      ],
+      "unknownNeighbours": []
+    },
+    {
+      "countryId": "dinye",
+      "factionId": "dinye",
+      "name": "Dinye",
+      "land": "tunya",
+      "grammar": "bloc-inner-core",
+      "techLevel": "pre-industrial",
+      "magicLevel": "medium",
+      "capital": {
+        "name": "Dinye Gate",
+        "x": 0,
+        "z": 12
+      },
+      "gate": {
+        "id": "dinye_gate",
+        "name": "Dinye Gate",
+        "x": 0,
+        "z": 12,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "dinye_court",
+          "name": "Dinye Council",
+          "x": 9,
+          "z": 18,
+          "kind": "neutral_zone"
+        },
+        {
+          "id": "dinye_gate",
+          "name": "Dinye Gate",
+          "x": 0,
+          "z": 12,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 24,
+      "preferredVisitOrder": 6,
+      "neighbourRoads": [],
+      "unknownNeighbours": []
+    },
+    {
+      "countryId": "fluxom",
+      "factionId": "fluxom",
+      "name": "Fluxom",
+      "land": "tunya",
+      "grammar": "brutal-territory",
+      "techLevel": "pre-industrial",
+      "magicLevel": "high",
+      "capital": {
+        "name": "Fluxom Gate",
+        "x": 62,
+        "z": 18
+      },
+      "gate": {
+        "id": "fluxom_gate",
+        "name": "Fluxom Gate",
+        "x": 62,
+        "z": 18,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "fluxom_dye_strip",
+          "name": "Cactem Dye-Strip",
+          "x": 74,
+          "z": 33,
+          "kind": "trade_zone"
+        },
+        {
+          "id": "fluxom_gate",
+          "name": "Fluxom Gate",
+          "x": 62,
+          "z": 18,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 22,
+      "preferredVisitOrder": 9,
+      "neighbourRoads": [],
+      "unknownNeighbours": []
+    },
+    {
+      "countryId": "nil",
+      "factionId": "nil",
+      "name": "Nil",
+      "land": "tunya",
+      "grammar": "closed-ancestral-enclave",
+      "techLevel": "pre-industrial",
+      "magicLevel": "high",
+      "capital": {
+        "name": "Nil Threshold",
+        "x": 18,
+        "z": -8
+      },
+      "gate": {
+        "id": "nil_threshold",
+        "name": "Nil Threshold",
+        "x": 18,
+        "z": -8,
+        "source": "capital_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "nil_threshold",
+          "name": "Nil Threshold",
+          "x": 18,
+          "z": -8,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 22,
+      "preferredVisitOrder": 13,
+      "neighbourRoads": [],
+      "unknownNeighbours": []
+    },
+    {
+      "countryId": "sahm",
+      "factionId": "sahm",
+      "name": "Sahm Diaspora",
+      "land": "tunya",
+      "grammar": "meritocracy-diaspora",
+      "techLevel": "pre-industrial",
+      "magicLevel": "medium",
+      "capital": {
+        "name": "Sahm Academy",
+        "x": -20,
+        "z": 45
+      },
+      "gate": {
+        "id": "sahm_academy",
+        "name": "Sahm Academy",
+        "x": -20,
+        "z": 45,
+        "source": "capital_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "sahm_academy",
+          "name": "Sahm Academy",
+          "x": -20,
+          "z": 45,
+          "kind": "lore_anchor"
+        },
+        {
+          "id": "sahm_emporium",
+          "name": "Sahm Emporium",
+          "x": -5,
+          "z": 54,
+          "kind": "trade_zone"
+        }
+      ],
+      "territoryRadius": 22,
+      "preferredVisitOrder": 3,
+      "neighbourRoads": [],
+      "unknownNeighbours": []
+    },
+    {
+      "countryId": "sangree",
+      "factionId": "sandrun_sanguire",
+      "name": "Sangree",
+      "land": "tunya",
+      "grammar": "fire-bloodline-homeland",
+      "techLevel": "pre-industrial",
+      "magicLevel": "high",
+      "capital": {
+        "name": "Sangree Fire Forge",
+        "x": -4.43,
+        "z": -65.85
+      },
+      "gate": {
+        "id": "sangree_forge",
+        "name": "Sangree Fire Forge",
+        "x": -4.43,
+        "z": -65.85,
+        "source": "capital_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "sangree_forge",
+          "name": "Sangree Fire Forge",
+          "x": -4.43,
+          "z": -65.85,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 28,
+      "preferredVisitOrder": 8,
+      "neighbourRoads": [],
+      "unknownNeighbours": []
+    },
+    {
+      "countryId": "vessine",
+      "factionId": "vessine",
+      "name": "Vessine Crash Island",
+      "land": "tunya",
+      "grammar": "healer-isle",
+      "techLevel": "pre-industrial",
+      "magicLevel": "high",
+      "capital": {
+        "name": "The Crash Site",
+        "x": 48,
+        "z": -42
+      },
+      "gate": {
+        "id": "vessine_crash_site",
+        "name": "The Crash Site",
+        "x": 48,
+        "z": -42,
+        "source": "capital_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "vessine_crash_site",
+          "name": "The Crash Site",
+          "x": 48,
+          "z": -42,
+          "kind": "lore_anchor"
+        },
+        {
+          "id": "vessine_stillrooms",
+          "name": "Vessine Stillrooms",
+          "x": 58,
+          "z": -54,
+          "kind": "trade_zone"
+        }
+      ],
+      "territoryRadius": 18,
+      "preferredVisitOrder": 10,
+      "neighbourRoads": [],
+      "unknownNeighbours": []
+    }
+  ]
+}

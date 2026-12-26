@@ -68,14 +68,17 @@ describe('fleet panel configuration edit', () => {
     // Go to the Configuration tab.
     await act(async () => { fireEvent.click(await screen.findByRole('button', { name: /Configuration/ })); });
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Edit configuration' })); });
-    const modelInput = screen.getByLabelText('Model');
-    expect((modelInput as HTMLInputElement).value).toBe('model-a');
-    await act(async () => { fireEvent.change(modelInput, { target: { value: 'model-b' } }); });
+    // There is no model to pick: runs use the server's utility model, so the
+    // model shows as text, not an input (Agents dossier item 2).
+    expect(screen.queryByLabelText('Model')).toBeNull();
+    expect(screen.getByText(/utility model \(not chosen per agent\)/)).toBeTruthy();
+    const maxInput = screen.getByLabelText('Max tokens');
+    await act(async () => { fireEvent.change(maxInput, { target: { value: '2048' } }); });
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save changes' })); });
     await waitFor(() => expect(updateMock).toHaveBeenCalledTimes(1));
     const [id, patch] = updateMock.mock.calls[0] as unknown as [string, { data: Record<string, unknown> }];
     expect(id).toBe('agent_1');
-    expect(patch.data.model).toBe('model-b');
+    expect(patch.data.maxTokens).toBe(2048);
     expect(patch.data.name).toBe('Scout');
   });
 });

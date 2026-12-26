@@ -3,20 +3,20 @@
 /**
  * CrisisActionPanel — crisis-response info action workbench. Runs the
  * 3 existing cri.* macros (severityAssessment, responseTimeline,
- * stakeholderImpact) plus mint/DM/publish/agent.
+ * stakeholderImpact) plus mint/agent.
  */
 
 import { readAgentReply } from '@/lib/agent-reply';
 import { useState } from 'react';
 import {
-  AlertTriangle, Clock, Users, Siren, Sparkles, Send, Globe, Wand2,
+  AlertTriangle, Clock, Users, Siren, Sparkles, Wand2,
   Loader2, Check, AlertOctagon,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { api, apiHelpers } from '@/lib/api/client';
 import { BOUNDS } from '@/lib/bounds';
 import { cn } from '@/lib/utils';
-import { usePipe, useRecallableAction, RecallSlot } from '@/components/panel-polish';
+import { usePipe } from '@/components/panel-polish';
 import { withContentLicense } from '@/components/dtu/ContentClassLicenseFields';
 
 interface MacroEnvelope<T> { ok: boolean; result?: T; error?: string; reason?: string }
@@ -35,7 +35,7 @@ async function callMacro<T>(action: string, input: Record<string, unknown>): Pro
 }
 
 type Feedback = { kind: 'ok' | 'err'; text: string } | null;
-type ActionId = 'severity' | 'timeline' | 'impact' | 'mint' | 'dm' | 'publish' | 'agent';
+type ActionId = 'severity' | 'timeline' | 'impact' | 'mint' | 'agent';
 
 function pickMessage(e: unknown): string {
   const ax = e as { response?: { data?: { error?: string } }; message?: string };
@@ -53,7 +53,6 @@ export function CrisisActionPanel() {
   const [affectedCount, setAffectedCount] = useState('');
   const [duration, setDuration] = useState('');
   const [stakeholders, setStakeholders] = useState('');
-  const [recipient, setRecipient] = useState('');
 
   const [busy, setBusy] = useState<ActionId | null>(null);
   const [feedback, setFeedback] = useState<Feedback>(null);
@@ -62,7 +61,6 @@ export function CrisisActionPanel() {
   const [timelineResult, setTimelineResult] = useState<TimelineResult | null>(null);
   const [impactResult, setImpactResult] = useState<ImpactResult | null>(null);
   const [mintedDtuId, setMintedDtuId] = useState<string | null>(null);
-  const [publishedDtuId, setPublishedDtuId] = useState<string | null>(null);
   const [agentReply, setAgentReply] = useState<string | null>(null);
 
   const ok  = (text: string) => setFeedback({ kind: 'ok',  text });
@@ -80,8 +78,6 @@ export function CrisisActionPanel() {
   const affectedError = `Affected count must be between 0 and ${BOUNDS.POPULATION_MAX}.`;
 
   const pipe = usePipe();
-  const dmRecall = useRecallableAction({ label: 'DM', windowMs: 60_000, onUndo: async (id) => { await api.delete(`/api/social/dm/${encodeURIComponent(id)}`); } });
-  const publishRecall = useRecallableAction({ label: 'publish', windowMs: 30_000, onUndo: async (id) => { await api.delete(`/api/dtus/${encodeURIComponent(id)}/publish`); setPublishedDtuId(null); } });
 
   async function actSeverity() {
     if (!ready) { err('Crisis name required.'); return; }
@@ -147,53 +143,6 @@ export function CrisisActionPanel() {
     } catch (e) { err(pickMessage(e)); }
     finally { setBusy(null); }
   }
-  async function actDm() {
-    if (!ready) { err('Crisis name required.'); return; }
-    if (!recipient.trim()) { err('Enter a recipient.'); return; }
-    setBusy('dm'); setFeedback(null);
-    const body = [
-      `🚨 Crisis brief: ${crisisName.trim()}`, '',
-      `Type: ${eventType} · Scope: ${scope} · Affected: ~${affectedCount} · Duration: ${duration}h`,
-      severityResult ? `Severity: ${severityResult.severity} (${severityResult.score})` : '',
-      severityResult?.recommendation ? `\nRecommendation: ${severityResult.recommendation}` : '',
-      timelineResult?.phases?.length ? `\nResponse phases: ${timelineResult.phases.map(p => p.phase).join(' → ')}` : '',
-      mintedDtuId ? `\n[Crisis DTU ${mintedDtuId}]` : '',
-    ].filter(Boolean).join('\n');
-    try {
-      const messageId = await dmRecall.run(async () => {
-        const r = await api.post('/api/social/dm', { toUserId: recipient.trim(), content: body });
-        if (r.data?.ok === false) throw new Error(r.data?.error ?? 'send failed');
-        return r.data?.message?.id as string;
-      });
-      if (messageId) { ok(`Brief sent to ${recipient.trim()}. 60s to recall.`); setRecipient(''); }
-    } catch (e) { err(pickMessage(e)); }
-    finally { setBusy(null); }
-  }
-  async function actPublish() {
-    if (!ready) { err('Crisis name required.'); return; }
-    setBusy('publish'); setFeedback(null);
-    try {
-      const id = await publishRecall.run(async () => {
-        const r = await api.post('/api/lens/run', {
-          domain: 'dtu', name: 'create',
-          input: withContentLicense({
-            title: `Public crisis brief — ${crisisName.trim()}`,
-            tags: ['cri', 'crisis', 'public', severityResult?.severity ?? 'unassessed'],
-            source: 'cri:crisis:publish',
-            meta: { visibility: 'public', consent: { allowCitations: true }, crisis: { name: crisisName.trim(), eventType, scope, severity: severityResult?.severity, recommendation: severityResult?.recommendation, phases: timelineResult?.phases } },
-          }, 'knowledge', ['private', 'public_view', 'social_post']),
-        });
-        const dtu = r.data?.result?.dtu ?? r.data?.dtu ?? r.data?.result;
-        const newId = dtu?.id ?? dtu?.dtuId;
-        if (!newId) throw new Error('No DTU id returned.');
-        const pub = await api.post(`/api/dtus/${encodeURIComponent(newId)}/publish`);
-        if (pub.data?.ok === false) throw new Error(pub.data?.error ?? 'publish flag failed');
-        return newId as string;
-      });
-      if (id) { setPublishedDtuId(id); pipe.publish('cri.publishedDtuId', id, { label: `Public crisis ${id.slice(0, 8)}…` }); ok(`Crisis brief published ${id.slice(0, 8)}… · 30s to recall.`); }
-    } catch (e) { err(pickMessage(e)); }
-    finally { setBusy(null); }
-  }
   async function actAgent() {
     if (!ready) { err('Crisis name required.'); return; }
     setBusy('agent'); setFeedback(null); setAgentReply(null);
@@ -220,8 +169,6 @@ export function CrisisActionPanel() {
     { id: 'timeline', label: 'Timeline',  desc: 'responseTimeline 5-phase response',         icon: Clock,        accent: '#06b6d4', handler: actTimeline },
     { id: 'impact',   label: 'Impact',    desc: 'stakeholderImpact per-group analysis',      icon: Users,        accent: '#f97316', handler: actImpact },
     { id: 'mint',     label: mintedDtuId      ? 'Saved'     : 'Mint crisis',  desc: mintedDtuId      ? `DTU ${mintedDtuId.slice(0, 8)}…`     : 'Private crisis state DTU',                 icon: Sparkles,     accent: '#3b82f6', handler: actMint },
-    { id: 'dm',       label: 'DM IC',     desc: 'Send brief to incident commander',          icon: Send,         accent: '#f472b6', handler: actDm },
-    { id: 'publish',  label: publishedDtuId ? 'Published' : 'Publish brief',  desc: publishedDtuId ? `DTU ${publishedDtuId.slice(0, 8)}…` : 'Public crisis brief + federation',          icon: Globe,        accent: '#22c55e', handler: actPublish },
     { id: 'agent',    label: 'IC brief',  desc: 'Agent drafts 3-bullet IC brief',            icon: Wand2,        accent: '#eab308', handler: actAgent },
   ];
 
@@ -233,13 +180,8 @@ export function CrisisActionPanel() {
         <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-zinc-400">CRI</span>
       </header>
 
-      <div className="flex items-center gap-2 flex-wrap">
-        <RecallSlot ctl={dmRecall} />
-        <RecallSlot ctl={publishRecall} />
-      </div>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
         <input type="text" value={crisisName} onChange={(e) => setCrisisName(e.target.value)} className="md:col-span-2 bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white focus:outline-none focus:ring-2 focus:ring-rose-400/40" placeholder="Crisis name (e.g. east-region power outage)" maxLength={BOUNDS.TITLE} />
-        <input type="text" value={recipient} onChange={(e) => setRecipient(e.target.value)} className="bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white" placeholder="IC user id (for DM)" />
         {/* FIX-cri-003: the select is controlled with state '' — without a
             placeholder option the browser displayed the first option
             ('outage') while the state stayed empty, so Severity answered

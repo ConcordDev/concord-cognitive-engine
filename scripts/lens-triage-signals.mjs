@@ -24,7 +24,7 @@ const read = (p) => { try { return fs.readFileSync(p, "utf8"); } catch { return 
 const walk = (dir, out = []) => { let es; try { es = fs.readdirSync(dir, { withFileTypes: true }); } catch { return out; }
   for (const e of es) { const p = path.join(dir, e.name); if (e.isDirectory()) { if (e.name !== "node_modules" && e.name !== "__tests__") walk(p, out); } else if (/\.(tsx?|jsx?)$/.test(e.name) && !/\.test\./.test(e.name)) out.push(p); } return out; };
 
-// Lenses in the playbook Identity registry (docs/LENS_REDESIGN_PLAYBOOK.md).
+// Lenses in docs/IDENTITY_REGISTRY.md.
 const DONE = new Set(["retail", "conkay", "studio", "music", "code", "news", "market", "art", "chat", "podcast", "dtus", "film-studios", "animation", "graph", "photos", "board", "education"]);
 
 // ---- registered macros, by domain (whole server, excluding tests) ----

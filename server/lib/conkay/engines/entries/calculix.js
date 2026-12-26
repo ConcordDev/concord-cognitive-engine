@@ -38,6 +38,7 @@ defineEngine({
       result: {
         stress: "number", stressExact: "number", deflection: "number",
         deflectionExact: "number", maxRelError: "number",
+        assemblyReady: "boolean", assemblyMissingModules: "array",
       },
     },
     tension: {

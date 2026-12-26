@@ -66,7 +66,7 @@ export default function LawEnforcementLensPage() {
         cta={{ label: 'Open a case', icon: FolderPlus, onClick: () => setMode('Cases'), title: 'Open a case (N)' }}
       >
         <LimitationNotice />
-        {mode === 'Overview' && <LawEnforcementOverviewPanel />}
+        {mode === 'Overview' && <LawEnforcementOverviewPanel onStart={setMode} />}
         {mode === 'Cases' && <CaseManagementPanel />}
         {mode === 'Console' && <RmsCadConsole />}
         {mode === 'Analysis' && (

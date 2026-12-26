@@ -13,6 +13,7 @@ import { Runs, TypingDots } from './tube/shared';
 import { AttachmentCard, type Attachment } from './tube/Attachments';
 import { DTUPickerModal } from '@/components/dtu/DTUPickerModal';
 import { mediaRecorderSupported } from '@/lib/voice/mediarecorder-stt';
+import { compressImageBeforeUpload } from '@/lib/media/shrink-photo';
 
 export interface Message {
   id: string;
@@ -181,7 +182,8 @@ export function MessageStream({
   async function attachFiles(list: FileList | null) {
     if (!channel || !list || list.length === 0) return;
     setUploadError(null);
-    for (const f of Array.from(list)) {
+    for (const picked of Array.from(list)) {
+      const f = await compressImageBeforeUpload(picked);
       if (f.size > 25 * 1024 * 1024) { setUploadError(`${f.name} is over 25 MB.`); continue; }
       try {
         const dataUrl = await new Promise<string>((resolve, reject) => {

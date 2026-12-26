@@ -15,6 +15,9 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(search),
 }));
 vi.mock('next/dynamic', () => ({ default: () => () => <div data-testid="beam-viewport" /> }));
+// jsdom has no WebGL; these tests are about the study with a 3D view, so
+// report WebGL as available (the no-WebGL fallback has its own test).
+vi.mock('@/lib/maplibre/webgl', async (orig) => ({ ...(await orig<object>()), hasWebGL2: () => true }));
 vi.mock('next/link', () => ({
   default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => <a href={href} {...rest}>{children}</a>,
 }));
@@ -647,6 +650,17 @@ describe('ConKay workspace — build(conkay) F3/F6/F12b', () => {
 describe('ConKay — Kay first', () => {
   beforeEach(() => { search = ''; });
 
+  it('a stored conversation opens as the conversation, never under the welcome', async () => {
+    let release: (v: unknown) => void = () => {};
+    routes({ 'engineering.workspaceLog-get': () => new Promise((r) => { release = r; }) });
+    render(<ConKayWorkspace />);
+    expect(await screen.findByTestId('kay-log-loading')).toBeTruthy();
+    expect(screen.queryByTestId('kay-welcome')).toBeNull();
+    release(ok({ messages: [{ id: 'old1', role: 'assistant', text: 'Earlier reply.', at: '2026-10-06T10:00:00.000Z' }] }));
+    expect(await screen.findByText('Earlier reply.')).toBeTruthy();
+    expect(screen.queryByTestId('kay-welcome')).toBeNull();
+  });
+
   it('opens on the conversation, not the I-beam study', async () => {
     render(<ConKayWorkspace />);
     expect(await screen.findByTestId('kay-welcome')).toBeTruthy();
@@ -854,6 +868,12 @@ describe('ConKay — Kay first', () => {
       expect(await screen.findByText('What fails')).toBeTruthy();
       expect(screen.getByText(/150 MPa vs 100 MPa/)).toBeTruthy();
       expect(screen.queryByText(/40 MPa vs 100 MPa/)).toBeNull();
+    });
+
+    it('?stage=test opens Test, like ?view= does (Dec 25 walk)', async () => {
+      search = 'stage=test';
+      render(<ConKayWorkspace />);
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Results' }).getAttribute('aria-current')).toBe('page'));
     });
 
     it('asking Kay a question from another place leaves you there', async () => {

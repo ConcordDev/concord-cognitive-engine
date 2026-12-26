@@ -3,16 +3,16 @@
 /**
  * TelecommunicationsActionPanel — network ops bench.
  * networkCapacity / signalQuality / coverageMap / costPerLine +
- * mint/DM/publish/agent.
+ * mint/agent.
  */
 
 import { readAgentReply } from '@/lib/agent-reply';
 import { useState } from 'react';
-import { Radio, Signal, Map, DollarSign, Sparkles, Send, Globe, Wand2, Loader2, Check, AlertTriangle } from 'lucide-react';
+import { Radio, Signal, Map, DollarSign, Sparkles, Wand2, Loader2, Check, AlertTriangle } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { api, apiHelpers } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
-import { usePipe, useRecallableAction, RecallSlot } from '@/components/panel-polish';
+import { usePipe } from '@/components/panel-polish';
 import { withContentLicense } from '@/components/dtu/ContentClassLicenseFields';
 
 interface MacroEnvelope<T> { ok: boolean; result?: T; error?: string }
@@ -25,7 +25,7 @@ async function callMacro<T>(action: string, input: Record<string, unknown>): Pro
 }
 
 type Feedback = { kind: 'ok' | 'err'; text: string } | null;
-type ActionId = 'cap' | 'sig' | 'cov' | 'cost' | 'mint' | 'dm' | 'publish' | 'agent';
+type ActionId = 'cap' | 'sig' | 'cov' | 'cost' | 'mint' | 'agent';
 function pickMessage(e: unknown): string { const ax = e as { response?: { data?: { error?: string } }; message?: string }; return ax?.response?.data?.error ?? ax?.message ?? 'request failed'; }
 
 interface CapResult { totalBandwidth: string; utilization: string; activeUsers: number; availablePerUser: string; usedThroughput: string; usedPerUser: string; headroom: string; status: string; upgrade: string }
@@ -66,7 +66,6 @@ export function TelecommunicationsActionPanel() {
   const [opsCost, setOpsCost] = useState('');
   const [subscribers, setSubscribers] = useState('');
   const [arpu, setArpu] = useState('');
-  const [recipient, setRecipient] = useState('');
 
   const [busy, setBusy] = useState<ActionId | null>(null);
   const [feedback, setFeedback] = useState<Feedback>(null);
@@ -75,15 +74,12 @@ export function TelecommunicationsActionPanel() {
   const [covResult, setCovResult] = useState<CovResult | null>(null);
   const [costResult, setCostResult] = useState<CostResult | null>(null);
   const [mintedDtuId, setMintedDtuId] = useState<string | null>(null);
-  const [publishedDtuId, setPublishedDtuId] = useState<string | null>(null);
   const [agentReply, setAgentReply] = useState<string | null>(null);
 
   const ok = (m: string) => setFeedback({ kind: 'ok', text: m });
   const err = (m: string) => setFeedback({ kind: 'err', text: m });
 
   const pipe = usePipe();
-  const dmRecall = useRecallableAction({ label: 'DM', windowMs: 60_000, onUndo: async (id) => { await api.delete(`/api/social/dm/${encodeURIComponent(id)}`); } });
-  const publishRecall = useRecallableAction({ label: 'publish', windowMs: 30_000, onUndo: async (id) => { await api.delete(`/api/dtus/${encodeURIComponent(id)}/publish`); setPublishedDtuId(null); } });
 
   async function actCap() {
     const b = parseFloat(bandwidth), u = parseFloat(utilization), n = parseInt(users, 10);
@@ -127,40 +123,6 @@ export function TelecommunicationsActionPanel() {
       if (id) { setMintedDtuId(id); pipe.publish('telecom.mintedDtuId', id, { label: `Network DTU ${id.slice(0, 8)}…` }); ok(`Network DTU ${id.slice(0, 8)}…`); } else err('No DTU id.');
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
-  async function actDm() {
-    if (!recipient.trim()) { err('Recipient required.'); return; }
-    setBusy('dm'); setFeedback(null);
-    const body = [`📡 NOC brief`, '',
-      capResult ? `Capacity: ${capResult.totalBandwidth} · ${capResult.utilization} util · ${capResult.usedPerUser}/user used (${capResult.availablePerUser} avail) · ${capResult.status}` : '',
-      sigResult ? `Signal: MOS ${sigResult.mosScore} (${sigResult.voiceQuality}) · latency ${sigResult.latencyMs}ms · video ${sigResult.videoCapable ? '✓' : '✗'}` : '',
-      covResult ? `Coverage: ${coverageLine(covResult)}` : '',
-      costResult ? `Unit econ: ARPU $${costResult.arpu} · cost $${costResult.costPerSubscriber} · margin ${costResult.marginPercent}%` : '',
-      mintedDtuId ? `\n[DTU ${mintedDtuId}]` : '',
-    ].filter(Boolean).join('\n');
-    try {
-      const messageId = await dmRecall.run(async () => {
-        const r = await api.post('/api/social/dm', { toUserId: recipient.trim(), content: body });
-        if (r.data?.ok === false) throw new Error(r.data?.error ?? 'send failed');
-        return r.data?.message?.id as string;
-      });
-      if (messageId) { ok('Sent. 60s to recall.'); setRecipient(''); }
-    } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
-  }
-  async function actPublish() {
-    if (!sigResult && !capResult) { err('Run cap/sig first.'); return; }
-    setBusy('publish'); setFeedback(null);
-    try {
-      const id = await publishRecall.run(async () => {
-        const r = await api.post('/api/lens/run', { domain: 'dtu', name: 'create', input: withContentLicense({ title: `Network performance card`, tags: ['telecom', 'performance', 'public'], source: 'telecom:perf:publish', meta: { visibility: 'public', consent: { allowCitations: true }, anon: true, cap: capResult, sig: sigResult } }, 'knowledge', ['private', 'public_view', 'social_post']) });
-        const newId = r.data?.result?.dtu?.id ?? r.data?.dtu?.id ?? r.data?.result?.id;
-        if (!newId) throw new Error('No DTU id.');
-        const pub = await api.post(`/api/dtus/${encodeURIComponent(newId)}/publish`);
-        if (pub.data?.ok === false) throw new Error(pub.data?.error ?? 'publish failed');
-        return newId as string;
-      });
-      if (id) { setPublishedDtuId(id); pipe.publish('telecom.publishedDtuId', id, { label: `Public perf card ${id.slice(0, 8)}…` }); ok(`Published ${id.slice(0, 8)}… · 30s to recall.`); }
-    } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
-  }
   async function actAgent() {
     setBusy('agent'); setFeedback(null); setAgentReply(null);
     try {
@@ -177,8 +139,6 @@ export function TelecommunicationsActionPanel() {
     { id: 'cov' as ActionId, label: 'Coverage', desc: 'coverageMap', icon: Map, accent: '#c084fc', handler: actCov },
     { id: 'cost' as ActionId, label: 'Unit econ', desc: 'costPerLine', icon: DollarSign, accent: '#f59e0b', handler: actCost },
     { id: 'mint' as ActionId, label: mintedDtuId ? 'Saved' : 'Mint', desc: mintedDtuId ? `${mintedDtuId.slice(0, 8)}…` : 'Private NOC DTU', icon: Sparkles, accent: '#06b6d4', handler: actMint },
-    { id: 'dm' as ActionId, label: 'DM', desc: 'Send NOC brief', icon: Send, accent: '#f472b6', handler: actDm },
-    { id: 'publish' as ActionId, label: publishedDtuId ? 'Published' : 'Publish', desc: publishedDtuId ? `${publishedDtuId.slice(0, 8)}…` : 'Anon perf card', icon: Globe, accent: '#15803d', handler: actPublish },
     { id: 'agent' as ActionId, label: 'Action', desc: 'Agent: urgent capex', icon: Wand2, accent: '#eab308', handler: actAgent },
   ];
 
@@ -220,11 +180,6 @@ export function TelecommunicationsActionPanel() {
           <div className="grid grid-cols-2 gap-1">
             <input type="text" value={subscribers} onChange={(e) => setSubscribers(e.target.value)} className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-white font-mono" placeholder="Subs" />
             <input type="text" value={arpu} onChange={(e) => setArpu(e.target.value)} className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-white font-mono" placeholder="ARPU $" />
-          </div>
-          <input type="text" value={recipient} onChange={(e) => setRecipient(e.target.value)} className="w-full bg-zinc-900 border border-zinc-800 rounded px-3 py-1 text-[11px] text-white" placeholder="DM recipient" />
-          <div className="flex items-center gap-2 flex-wrap">
-            <RecallSlot ctl={dmRecall} />
-            <RecallSlot ctl={publishRecall} />
           </div>
         </div>
       </div>
