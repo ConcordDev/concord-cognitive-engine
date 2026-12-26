@@ -52,6 +52,7 @@ import { recordTurn, listTurns, getTurn, verifyTurn } from "../lib/conkay/nextge
 import { runAgentSolverTool, CONKAY_SOLVER_TOOL } from "../lib/conkay/nextgen/agent-tool.js";
 import { optimizeChain, optimizeContinuous, runUQ } from "../lib/conkay/optimize/index.js";
 import { createArtifact, roundTripEdit, runInWorldStress, solveDesignSnapshot, spawnArtifact } from "../lib/conkay/inhabit/index.js";
+import { checkWorldPhysics, readWorldPhysics, placeWorldPhysics } from "../lib/conkay/inhabit/world-physics.js";
 import {
   ensureConkayState, putAssignment, getAssignment, putBranch, getBranch,
   putSubmission, listSubmissions, putCertificate, getCertificate,
@@ -670,25 +671,40 @@ export default function registerConkayDesignActions(registerLensActionRaw, deps 
     return { ok: true, result: { persistence,
       plans: listBomPlans(store, me).map(({ lines: _l, shortages: _s, ...p }) => p) } };
   });
+  // F6 hardening: a client-supplied artifact/verdict is never evidence.
+  // Inhabit actions load the stored, owner-checked record server-side.
+  const clientArtifactRefusal = (params) => (params?.artifact || params?.verdict)
+    ? { ok: false, error: "client_artifact_refused",
+        message: "send the stored artifactId (or your saved design/build id) — a client-supplied artifact or verdict is not accepted" }
+    : null;
+  const storedArtifact = (ctx, params) => {
+    const me = signedIn(ctx); if (!me) return { error: { ok: false, error: "sign in" } };
+    const bad = clientArtifactRefusal(params); if (bad) return { error: bad };
+    const { store, persistence } = getStore(ctx);
+    const artifact = params?.artifactId ? getArtifact(store, params.artifactId, params.revision ?? null) : null;
+    if (!artifact || artifact.ownerId !== me) return { error: { ok: false, error: "not_found" } };
+    return { me, store, persistence, artifact };
+  };
   registerLensAction("conkay_design", "inhabit.manifest", async (ctx, _a, params) => {
+    const bad = clientArtifactRefusal(params); if (bad) return bad;
     const db = ctx?.db; const row = db && params?.designId && !params?.ir ? loadRow(db, params.designId, actor(ctx)) : null;
     const me = signedIn(ctx);
     const { store, persistence } = getStore(ctx);
     let snap, ir = params?.ir, revision = params?.revision ?? 0, name = params?.name;
+    // A saved design id is only claimed by its owner; a shared viewer
+    // cannot mint an artifact wearing the owner's design identity.
+    if (row && row._role !== "owner") return { ok: false, error: "not_found" };
     if (row) {
       const s2 = sessionFor(db, row); if (!s2.ok) return { ok: false, error: s2.error };
       await s2.session.settle(); ir = JSON.parse(row.ir_json); revision = s2.session.graph.revision; name = row.name;
       snap = await solveDesignSnapshot(ir, { designId: row.id, revision, includeGlbBytes: !!me });
     } else if (ir) {
-      snap = await solveDesignSnapshot(ir, { designId: params.designId || "unsaved", revision, includeGlbBytes: !!me });
-    } else if (params?.artifact) {
-      const made = createArtifact(params.artifact);
-      if (!made.ok) return refusal(made.error || "inhabit_refused", [made.message || made.error]);
-      const artifact = { ...made.artifact, ownerId: me };
-      const put = me ? putArtifact(store, artifact) : null;
-      return { ok: true, result: { artifact, persistence: me ? persistence : "not persisted (anonymous)",
-        stored: put?.ok ?? false, ...(put && !put.ok ? { storeError: put.message } : {}) } };
-    } else return refusal("send designId (saved design), ir, or artifact");
+      // Client IR is unsaved work: its identity is namespaced to the
+      // caller + IR hash. A supplied designId is never claimed, so it
+      // cannot impersonate a saved/other owner's design (audit 1 #1).
+      const irHash = crypto.createHash("sha256").update(JSON.stringify(ir)).digest("hex").slice(0, 16);
+      snap = await solveDesignSnapshot(ir, { designId: `unsaved:${me || "anon"}:${irHash}`, revision, includeGlbBytes: !!me });
+    } else return refusal("send designId (saved design) or ir to solve");
     if (!snap.ok) return refusal(snap.error || "inhabit_refused", [snap.message || snap.error]);
     // Persist GLB bytes content-addressed; manifest glb gains the
     // serving url. Anonymous runs keep the ref only, labelled.
@@ -699,7 +715,7 @@ export default function registerConkayDesignActions(registerLensActionRaw, deps 
       else glbStored = { error: put.message };
     }
     const { glbBytes: _bytes, ...snapClean } = snap;
-    const made = createArtifact({ designId: row?.id || params.designId || "unsaved", revision, name, ir, ...snapClean,
+    const made = createArtifact({ designId: row?.id || snap.designId, revision, name, ir, ...snapClean,
       worldId: params?.worldId, position: params?.position, openings: params?.openings });
     if (!made.ok) return refusal(made.error || "inhabit_refused", [made.message || made.error]);
     const artifact = { ...made.artifact, ownerId: me };
@@ -710,16 +726,12 @@ export default function registerConkayDesignActions(registerLensActionRaw, deps 
       note: "Artifact + GLB persisted to the durable store when signed in; spawn via inhabit.spawn, GLB served at artifact.glb.url (auth, hash-verified). Godot/Unity first-person rigs and interior collision meshes remain hand gaps, labelled in BUILD-STATE." } };
   });
   registerLensAction("conkay_design", "inhabit.spawn", (ctx, _a, params) => {
-    const me = signedIn(ctx); if (!me) return { ok: false, error: "sign in" };
-    const { store, persistence } = getStore(ctx);
-    let artifact = params?.artifact || null;
-    if (!artifact && params?.artifactId) artifact = getArtifact(store, params.artifactId, params.revision ?? null);
-    if (!artifact) return refusal("send artifact, or artifactId of a stored artifact");
-    if (artifact.ownerId && artifact.ownerId !== me) return { ok: false, error: "not_found" };
-    const r = spawnArtifact(ctx?.db, { artifact: { ...artifact, ownerId: me }, ownerId: me,
+    const got = storedArtifact(ctx, params); if (got.error) return got.error;
+    const { me, store, persistence, artifact } = got;
+    const r = spawnArtifact(ctx?.db, { artifact, ownerId: me,
       worldId: params?.worldId, position: params?.position, emit: deps.emit || null });
     if (!r.ok) return refusal(r.error || "spawn_refused", [r.message || r.error]);
-    putArtifact(store, { ...artifact, ownerId: me, worldId: r.worldId,
+    putArtifact(store, { ...artifact, worldId: r.worldId,
       position: params?.position || artifact.position || null, buildingId: r.buildingId });
     return { ok: true, result: { ...r, persistence } };
   });
@@ -727,7 +739,7 @@ export default function registerConkayDesignActions(registerLensActionRaw, deps 
     const me = signedIn(ctx); if (!me) return { ok: false, error: "sign in" };
     const { store } = getStore(ctx);
     const artifact = getArtifact(store, params?.artifactId, params?.revision ?? null);
-    if (!artifact || (artifact.ownerId && artifact.ownerId !== me)) return { ok: false, error: "not_found" };
+    if (!artifact || artifact.ownerId !== me) return { ok: false, error: "not_found" };
     return { ok: true, result: { artifact } };
   });
   registerLensAction("conkay_design", "inhabit.list", (ctx) => {
@@ -736,15 +748,42 @@ export default function registerConkayDesignActions(registerLensActionRaw, deps 
     return { ok: true, result: { persistence, artifacts: listArtifacts(store, me)
       .map(({ ir: _ir, ...a }) => a) } };
   });
-  registerLensAction("conkay_design", "inhabit.edit", async (_ctx, _a, params) => {
-    if (!params?.artifact) return refusal("send artifact (from inhabit.manifest) plus edits or chainSteps; text edits need the planner seam");
-    const r = await roundTripEdit(params.artifact, { text: params.text, edits: params.edits, chainSteps: params.chainSteps });
-    return r.ok ? { ok: true, result: r } : refusal(r.error || "inhabit_edit_refused", [r.message || r.error]);
+  registerLensAction("conkay_design", "inhabit.edit", async (ctx, _a, params) => {
+    const got = storedArtifact(ctx, params); if (got.error) return got.error;
+    const r = await roundTripEdit(got.artifact, { text: params.text, edits: params.edits, chainSteps: params.chainSteps });
+    if (!r.ok) return refusal(r.error || "inhabit_edit_refused", [r.message || r.error]);
+    if (r.artifact) putArtifact(got.store, { ...r.artifact, ownerId: got.me });
+    return { ok: true, result: r };
   });
-  registerLensAction("conkay_design", "inhabit.stress", (_ctx, _a, params) => {
-    if (!params?.artifact) return refusal("send artifact (from inhabit.manifest), scenario, magnitude");
-    const r = runInWorldStress(params.artifact, { scenario: params.scenario, magnitude: params.magnitude });
+  registerLensAction("conkay_design", "inhabit.stress", (ctx, _a, params) => {
+    const got = storedArtifact(ctx, params); if (got.error) return got.error;
+    const r = runInWorldStress(got.artifact, { scenario: params.scenario, magnitude: params.magnitude });
     return r.ok ? { ok: true, result: r } : refusal(r.error || "stress_refused", [r.message || r.error]);
+  });
+  // F6 real physics: stated load -> engineering check on the owner's
+  // own build; result stored; placement requires a current check.
+  registerLensAction("conkay_design", "inhabit.physics-check", async (ctx, _a, params) => {
+    const bad = clientArtifactRefusal(params); if (bad) return bad;
+    const me = signedIn(ctx); if (!me) return { ok: false, error: "sign in" };
+    const r = await checkWorldPhysics(ctx?.db, { ownerId: me, buildId: params?.buildId || params?.designId,
+      worldId: params?.worldId, scenario: params?.scenario,
+      inputs: { people: params?.people }, idempotencyKey: params?.idempotencyKey });
+    return r.ok ? { ok: true, result: { alreadyChecked: r.alreadyChecked, result: r.result } } : refusal(r.error, [r.message || r.error]);
+  });
+  registerLensAction("conkay_design", "inhabit.physics-result", (ctx, _a, params) => {
+    const me = signedIn(ctx); if (!me) return { ok: false, error: "sign in" };
+    const r = readWorldPhysics(ctx?.db, { ownerId: me, buildId: params?.buildId || params?.designId, worldId: params?.worldId });
+    return r.ok ? { ok: true, result: { state: r.state, result: r.result, history: r.history,
+      historyTotal: r.historyTotal, historyTruncated: r.historyTruncated, message: r.message } }
+      : refusal(r.error, [r.message || r.error]);
+  });
+  registerLensAction("conkay_design", "inhabit.physics-place", async (ctx, _a, params) => {
+    const bad = clientArtifactRefusal(params); if (bad) return bad;
+    const me = signedIn(ctx); if (!me) return { ok: false, error: "sign in" };
+    const r = await placeWorldPhysics(ctx?.db, { ownerId: me, buildId: params?.buildId || params?.designId,
+      worldId: params?.worldId, position: params?.position, emit: deps.emit || null });
+    return r.ok ? { ok: true, result: { buildingId: r.buildingId, state: r.state, worldId: r.worldId,
+      position: r.position, moved: r.moved, result: r.result } } : refusal(r.error, [r.message || r.error]);
   });
   registerLensAction("conkay_design", "lab.assignment", (ctx, _a, params) => {
     const me = signedIn(ctx);

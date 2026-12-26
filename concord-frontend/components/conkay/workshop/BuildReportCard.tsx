@@ -18,6 +18,8 @@ import type { ChatArtifact } from '@/components/chat/ChatArtifacts';
 import { BuiltIt, MakeIt } from './BuildMakePanel';
 import { OvernightPanel } from './OvernightPanel';
 import { FamilyTreePanel } from './FamilyTreePanel';
+import { WorldPhysicsPanel } from './WorldPhysicsPanel';
+import { useClientConfig } from '@/hooks/useClientConfig';
 import { byUse, checkName, partNames, plainCheck, tightest } from '@/lib/conkay/plain-check';
 import { passGateForReport, type ReportGate } from '@/lib/conkay/proving-ground';
 
@@ -308,6 +310,7 @@ export function BuildReportCard({ part = 'all', headlineShown = false, onSeeAll,
   selected?: string | null; onSelect?: (id: string | null) => void;
   onEdit?: (edits: BuildEdit[]) => Promise<EditResult>; busy?: boolean;
 }) {
+  const clientCfg = useClientConfig();
   const shows = (...p: ReportPart[]) => part === 'all' || p.includes(part);
   const names = partNames(report.parts);
   const mass = new Map(report.masses.map((m) => [m.id, m.mass]));
@@ -422,6 +425,11 @@ export function BuildReportCard({ part = 'all', headlineShown = false, onSeeAll,
         {shows('design') && buildId ? (
           <Section title="Improve overnight" open testId="build-overnight-section">
             <OvernightPanel key={buildId} buildId={buildId} onOpenBuild={onOpenBuild} />
+          </Section>
+        ) : null}
+        {shows('design') && buildId && clientCfg.flags.worldRealPhysics ? (
+          <Section title="Put it in the world" open testId="build-world-physics-section">
+            <WorldPhysicsPanel key={buildId} buildId={buildId} />
           </Section>
         ) : null}
         {shows('design') && buildId ? (
