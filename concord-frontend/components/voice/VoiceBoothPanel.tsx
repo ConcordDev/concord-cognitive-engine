@@ -199,9 +199,19 @@ const DEFAULT_EFFECTS: EffectNode[] = [
   { id: 'reverb', name: 'Reverb', enabled: false, paramLabel: 'Mix', paramValue: 10, paramMin: 0, paramMax: 100, paramUnit: '%' },
 ];
 
-const DEFAULT_INPUTS = [
-  { id: 'default', label: 'Built-in Microphone' },
-];
+/** Real audio inputs. Browsers only give device names after mic permission,
+ *  so before that the picker isn't shown at all, never a made-up device. */
+async function listMicrophones(): Promise<{ id: string; label: string }[]> {
+  if (typeof navigator === 'undefined' || !navigator.mediaDevices?.enumerateDevices) return [];
+  try {
+    const all = await navigator.mediaDevices.enumerateDevices();
+    return all
+      .filter((d) => d.kind === 'audioinput' && d.label)
+      .map((d, i) => ({ id: d.deviceId || `mic-${i}`, label: d.label }));
+  } catch {
+    return [];
+  }
+}
 
 const REST_BARS = Array.from({ length: 48 }, () => 0.1);
 
@@ -250,6 +260,32 @@ export function VoiceBoothPanel() {
 
   // Input
   const [selectedInput, setSelectedInput] = useState('default');
+  const [inputs, setInputs] = useState<{ id: string; label: string }[]>([]);
+  const [micBlocked, setMicBlocked] = useState(false);
+  const refreshInputs = useCallback(async () => {
+    const mics = await listMicrophones();
+    setInputs(mics);
+    if (mics.length && !mics.some((m) => m.id === selectedInput)) setSelectedInput(mics[0].id);
+  }, [selectedInput]);
+  useEffect(() => {
+    let alive = true;
+    listMicrophones().then((mics) => {
+      if (!alive) return;
+      setInputs(mics);
+      if (mics.length) setSelectedInput((cur) => (mics.some((m) => m.id === cur) ? cur : mics[0].id));
+    });
+    return () => { alive = false; };
+  }, []);
+  const allowMicrophone = useCallback(async () => {
+    try {
+      const probe = await navigator.mediaDevices.getUserMedia({ audio: true });
+      probe.getTracks().forEach((t) => t.stop());
+      setMicBlocked(false);
+      await refreshInputs();
+    } catch {
+      setMicBlocked(true);
+    }
+  }, [refreshInputs]);
 
   // Waveform animation
   const [waveformBars, setWaveformBars] = useState<number[]>(() =>
@@ -363,8 +399,11 @@ export function VoiceBoothPanel() {
   // Transport handlers — wired to real MediaRecorder
   const handleRecord = useCallback(async () => {
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: inputs.some((m) => m.id === selectedInput) ? { deviceId: { exact: selectedInput } } : true,
+      });
       mediaStreamRef.current = stream;
+      if (!inputs.length) void refreshInputs();
       recordedChunksRef.current = [];
       const recorder = new MediaRecorder(stream, { mimeType: 'audio/webm' });
       recorder.ondataavailable = (e) => {
@@ -396,7 +435,7 @@ export function VoiceBoothPanel() {
       console.error('[Voice] Mic access failed:', err);
       useUIStore.getState().addToast({ type: 'error', message: 'Microphone access denied' });
     }
-  }, []);
+  }, [inputs, selectedInput, refreshInputs]);
 
   const handleStop = useCallback(() => {
     if (status === 'recording' && mediaRecorderRef.current) {
@@ -647,17 +686,29 @@ export function VoiceBoothPanel() {
           {/* Input selector */}
           <div className="flex items-center gap-2">
             <Mic className="w-3.5 h-3.5 text-gray-400" />
-            <select
-              value={selectedInput}
-              onChange={(e) => setSelectedInput(e.target.value)}
-              className="bg-white/5 border border-lattice-border rounded-lg px-3 py-1.5 text-xs focus:outline-none focus:border-neon-cyan/50"
-            >
-              {DEFAULT_INPUTS.map((inp) => (
-                <option key={inp.id} value={inp.id} className="bg-lattice-surface">
-                  {inp.label}
-                </option>
-              ))}
-            </select>
+            {inputs.length > 0 ? (
+              <select
+                aria-label="Microphone"
+                value={selectedInput}
+                onChange={(e) => setSelectedInput(e.target.value)}
+                className="bg-white/5 border border-lattice-border rounded-lg px-3 py-1.5 text-xs focus:outline-none focus:border-neon-cyan/50"
+              >
+                {inputs.map((inp) => (
+                  <option key={inp.id} value={inp.id} className="bg-lattice-surface">
+                    {inp.label}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <button
+                type="button"
+                onClick={allowMicrophone}
+                data-testid="voice-allow-mic"
+                className="bg-white/5 border border-lattice-border rounded-lg px-3 py-1.5 text-xs hover:border-neon-cyan/50"
+              >
+                {micBlocked ? 'Microphone blocked: allow it in your browser' : 'Allow microphone'}
+              </button>
+            )}
           </div>
           {/* Session timer */}
           <div className="flex items-center gap-1.5 px-3 py-1.5 bg-white/5 rounded-lg">
