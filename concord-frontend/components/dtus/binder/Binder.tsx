@@ -9,7 +9,7 @@
  * to the fusion table with another card to make a new one that credits both.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { ChevronLeft, ChevronRight, EyeOff, Plus, Search, Sparkles, Wrench, X } from 'lucide-react';
 import { DTUQuickCreate } from '@/components/dtu/DTUQuickCreate';
 import { cn } from '@/lib/utils';
@@ -229,8 +229,18 @@ function FuseTray({ cards, onRemove, onDone }: { cards: Card[]; onRemove: (id: s
   );
 }
 
-/** The lens entry. */
+const noChange = () => () => {};
+
+/** The lens entry. The address (?card, ?scope, ?q) picks the first view and only the browser knows it, so the server sends the cover. */
 export default function DtusLens() {
   useLensNav('dtus');
+  const inBrowser = useSyncExternalStore(noChange, () => true, () => false);
+  if (!inBrowser) {
+    return (
+      <div className={cn('bd min-h-[calc(100dvh-4.5rem)] px-3 pt-5 sm:px-6', binderFontVars)} data-lens="dtus" aria-busy="true">
+        <div className="mx-auto max-w-[1240px]"><h1 className="bd-title text-[40px] leading-none sm:text-[52px]">The Binder</h1></div>
+      </div>
+    );
+  }
   return <Binder />;
 }
