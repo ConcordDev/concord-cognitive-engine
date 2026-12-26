@@ -91,9 +91,18 @@ export function MineSiteManager() {
         <h3 className="text-sm font-bold text-zinc-100">Mine Operations</h3>
       </div>
 
-      {dash && (
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-2 mb-3">
-          {([['Sites', dash.sites], ['Active', dash.active], ['Tonnes', dash.totalProduction], ['Serious', dash.seriousIncidents]] as const).map(([l, v]) => (
+      {/* No site yet: one line and the form, not four zero counters stacked
+          down a phone screen (Dec 25 walk). The counters sit in one row once
+          there is a site to count. */}
+      {sites.length === 0 && !editingSite && (
+        <div data-testid="mining-first-site" className="mb-3">
+          <h4 className="text-base font-semibold text-zinc-100">Register your first site</h4>
+          <p className="text-xs text-zinc-400 mt-0.5">Add the pit, mine or quarry you work on. Incidents and production attach to it.</p>
+        </div>
+      )}
+      {dash && sites.length > 0 && (
+        <div className="grid grid-cols-4 gap-2 mb-3">
+          {([['Sites', dash.sites], ['Active', dash.active], ['Tonnes', dash.totalProduction], ['Serious incidents', dash.seriousIncidents]] as const).map(([l, v]) => (
             <div key={l} className="bg-zinc-900/60 border border-zinc-800 rounded-lg px-2 py-1.5 text-center">
               <p className="text-sm font-bold text-zinc-100">{v}</p>
               <p className="text-[9px] text-zinc-400 uppercase tracking-wide">{l}</p>
@@ -130,7 +139,6 @@ export function MineSiteManager() {
           className="w-full mb-2 bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-xs text-zinc-200 placeholder:text-lattice-text/70" />
       )}
       <ul className="space-y-1">
-        {sites.length === 0 && <li className="text-xs text-zinc-400 italic py-3 text-center">No sites yet.</li>}
         {sites.length > 0 && visibleSites.length === 0 && <li className="text-xs text-zinc-400 italic py-3 text-center">No sites match &ldquo;{siteQuery.trim()}&rdquo;.</li>}
         {visibleSites.map(st => (
           <li key={st.id} className="bg-zinc-900/60 border border-zinc-800 rounded-lg px-3 py-2">
