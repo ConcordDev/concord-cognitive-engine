@@ -8,8 +8,12 @@
 // nameplate safety, party-dungeon/raid instances, companion state)
 // live in ctx.state (per system/user/world, forgotten on disconnect —
 // persistence remains caller-side where the module says so; the
-// party-dungeon/raid store is the opener's session store, prod is the
-// dungeon-instance DB adapter, named not faked).
+// party-dungeon store is the opener's session store; the raid store
+// is shared across users (Phase 5, AD-04: every roster member must
+// be able to hit the same instance through the consumer — membership
+// is enforced inside the store, hitter forced from ctx). Both are
+// in-memory TEST stores; prod is the dungeon-instance DB adapter,
+// named not faked).
 // Flags verified against unity-bridge CONCORDIA_HELLO_FLAGS + module
 // headers + ConcordiaFlags constants (inventory correction: nameplates
 // cf.ui.nameplates. -> cf.ui.nameplates, terminal dot dropped; every
@@ -520,6 +524,13 @@ reg("localization", "AU-02", "cf.ui.localization", {
   }),
 });
 
+// Shared raid store (Phase 5): one instance registry for all users,
+// so an 8-player party's members hit the same raid through the
+// consumer. In-memory TEST store; prod = dungeon-instance DB.
+let sharedRaidStore = null;
+const raidStore = () => (sharedRaidStore ??= createRaidStore());
+const raidMembers = new Map(); // instanceId -> members (abandon gate)
+
 reg("raids", "AD-04", "cf.play.raids", {
   roster: op((ctx) => {
     const r = compileRaidRoster();
@@ -531,12 +542,11 @@ reg("raids", "AD-04", "cf.play.raids", {
       return bad("raidId");
     const { party, error } = partyOf(ctx, input);
     if (error) return error;
-    const store = stateful(ctx, "raids", () => createRaidStore());
+    const store = raidStore();
     const r = store.open({ raidId: input.raidId, party,
       nowMs: nowOf(ctx, input),
       healthMul: Number.isFinite(input.healthMul) ? input.healthMul : 1 });
-    if (r.ok) stateful(ctx, "raidMembers", () => new Map())
-      .set(r.raid.id, party.members);
+    if (r.ok) raidMembers.set(r.raid.id, party.members);
     return wrap(r, { userId: ctx.userId, ccMoved: 0,
       storeKind: store.storeKind,
       note: "HP from authored boss definition x party scaling in module; loot eligibility record-only, nothing minted, money off" });
@@ -544,7 +554,7 @@ reg("raids", "AD-04", "cf.play.raids", {
   hit: op((ctx, input) => {
     if (typeof input.instanceId !== "string" || !input.instanceId)
       return bad("instanceId");
-    const store = stateful(ctx, "raids", () => createRaidStore());
+    const store = raidStore();
     const r = store.hit({ instanceId: input.instanceId,
       userId: ctx.userId, damage: input.damage,
       nowMs: nowOf(ctx, input) });
@@ -554,19 +564,18 @@ reg("raids", "AD-04", "cf.play.raids", {
   abandon: op((ctx, input) => {
     if (typeof input.instanceId !== "string" || !input.instanceId)
       return bad("instanceId");
-    const members = stateful(ctx, "raidMembers", () => new Map())
-      .get(input.instanceId);
+    const members = raidMembers.get(input.instanceId);
     if (members && !members.includes(ctx.userId))
       return { ok: false, reason: "not-a-raid-member",
         userId: ctx.userId };
-    const store = stateful(ctx, "raids", () => createRaidStore());
+    const store = raidStore();
     return wrap(store.abandon({ instanceId: input.instanceId }),
       { userId: ctx.userId, ccMoved: 0 });
   }),
   lockout: op((ctx, input) => {
     if (typeof input.raidId !== "string" || !input.raidId)
       return bad("raidId");
-    const store = stateful(ctx, "raids", () => createRaidStore());
+    const store = raidStore();
     return { ok: true, userId: ctx.userId, raidId: input.raidId,
       ...store.lockoutFor(input.raidId, ctx.userId, nowOf(ctx, input)),
       storeKind: store.storeKind };
