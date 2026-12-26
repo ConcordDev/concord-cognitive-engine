@@ -4,6 +4,7 @@ import { useGuestBlocked } from '@/components/auth/GuestWelcome';
 import { Wind, AlertCircle, Loader2, MapPin, RefreshCw } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAqiData, type AqiData } from '@/hooks/useAqiData';
+import { EcoPlacePicker } from './EcoPlacePicker';
 
 export const CATEGORY_COLORS: Record<AqiData['category'], { bg: string; text: string; label: string; ring: string }> = {
   good: { bg: 'bg-green-500/20', text: 'text-green-300', label: 'Good (0-50)', ring: '#4ade80' },
@@ -20,8 +21,16 @@ interface AQIPanelProps {
 }
 
 export function AQIPanel({ lat, lng }: AQIPanelProps) {
-  const { data, loading, locating, error, refresh, lastFetchedAt } = useAqiData({ lat, lng });
+  const { data, loading, locating, needsPlace, error, refresh, lastFetchedAt } = useAqiData({ lat, lng });
   const visitor = useGuestBlocked(error);
+
+  if (needsPlace && !data) {
+    return (
+      <div className="bg-[#0d1117] border border-lattice-border rounded-lg p-4">
+        <EcoPlacePicker what="air quality" />
+      </div>
+    );
+  }
 
   // FIX-graph-010: while the coordinates are still resolving the panel
   // used to fall through to the failure branch ('AQI failed: no data')
