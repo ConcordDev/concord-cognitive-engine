@@ -266,7 +266,7 @@ describe('LensFeedButton', () => {
   it('pulls a feed in full and compact forms and reports a failure', async () => {
     const full = render(<LensFeedButton domain="seismology" label="Pull quakes" />);
     await press(/Get latest/);
-    expect(full.container.textContent).toMatch(/Saved 3 new items from USGS to My Vault · 2 already there/);
+    expect(full.container.textContent).toMatch(/Saved 3 new items from USGS to your library · 2 already there/);
     cleanup();
     const compact = render(<LensFeedButton domain="seismology" compact />);
     await press(/Get latest/);
