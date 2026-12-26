@@ -3000,17 +3000,32 @@ function shapeRecipe(r, sourceUrl) {
   };
 }
 
+// An imported ingredient line as { qty, unit, item }. A number glued to its
+// unit ("100g plain flour", "300ml milk") is read as that amount and unit, and
+// a line with no amount ("lemon wedges to serve", "a pinch of salt") keeps
+// qty null so scaling leaves it alone, instead of becoming "1 lemon wedges".
+const IMPORT_FRACTIONS = { "½": 0.5, "⅓": 1 / 3, "⅔": 2 / 3, "¼": 0.25, "¾": 0.75, "⅛": 0.125 };
+const IMPORT_UNITS = new Set(["g", "gram", "grams", "kg", "kilogram", "kilograms", "mg", "ml", "millilitre", "millilitres", "milliliter", "milliliters", "l", "litre", "litres", "liter", "liters", "dl", "cl",
+  "cup", "cups", "tbsp", "tablespoon", "tablespoons", "tsp", "teaspoon", "teaspoons", "oz", "ounce", "ounces", "lb", "lbs", "pound", "pounds",
+  "clove", "cloves", "can", "cans", "slice", "slices", "stick", "sticks", "bunch", "bunches", "pinch", "pinches", "dash", "package", "packages", "piece", "pieces", "sprig", "sprigs"]);
 function parseIngredient(s) {
   if (typeof s === "object" && s !== null) {
-    return { qty: Number(s.qty) || 0, unit: String(s.unit || ""), item: String(s.item || "") };
+    const q = s.qty === null || s.qty === undefined || s.qty === "" ? null : Number(s.qty);
+    return { qty: Number.isFinite(q) && q > 0 ? q : null, unit: String(s.unit || ""), item: String(s.item || "") };
   }
-  const str = String(s).trim();
-  const m = str.match(/^(\d+(?:\.\d+)?(?:\/\d+)?)\s+(\w+)?\s+(.+)$/);
-  if (m) {
-    const qty = m[1].includes("/") ? Number(m[1].split("/")[0]) / Number(m[1].split("/")[1]) : Number(m[1]);
-    return { qty, unit: m[2] || "", item: m[3] };
+  const str = String(s ?? "").trim();
+  let rest = str, qty = null, m;
+  if ((m = /^(\d+)\s+(\d+)\/(\d+)/.exec(rest)) && Number(m[3])) { qty = Number(m[1]) + Number(m[2]) / Number(m[3]); }
+  else if ((m = /^(\d+)\/(\d+)/.exec(rest)) && Number(m[2])) { qty = Number(m[1]) / Number(m[2]); }
+  else if ((m = /^(\d+)?\s*([½⅓⅔¼¾⅛])/.exec(rest))) { qty = (Number(m[1]) || 0) + IMPORT_FRACTIONS[m[2]]; }
+  else if ((m = /^(\d+(?:[.,]\d+)?)/.exec(rest))) { qty = Number(m[1].replace(",", ".")); }
+  if (!(qty > 0)) return { qty: null, unit: "", item: str };
+  rest = rest.slice(m[0].length).trim();
+  const u = /^([a-zA-Z]+)\.?(?:\s+|$)(?:of\s+)?/.exec(rest);
+  if (u && IMPORT_UNITS.has(u[1].toLowerCase()) && rest.slice(u[0].length).trim()) {
+    return { qty: Math.round(qty * 1000) / 1000, unit: u[1].toLowerCase(), item: rest.slice(u[0].length).trim() };
   }
-  return { qty: 1, unit: "", item: str };
+  return { qty: Math.round(qty * 1000) / 1000, unit: "", item: rest || str };
 }
 
 function parseInstructions(raw) {

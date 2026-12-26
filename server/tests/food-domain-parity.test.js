@@ -2,6 +2,7 @@ import { describe, it, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import registerFoodActions from "../domains/food.js";
 import { useFeedFetchStub } from "./lib/feed-fetch-stub.js";
+import { __setPublicFetchTestTransport } from "../lib/public-fetch.js";
 
 useFeedFetchStub();
 
@@ -184,6 +185,33 @@ describe("food.recipe-import-url", () => {
     const r = await call("recipe-import-url", ctxA, { url: "https://example.com/recipe" });
     assert.equal(r.ok, false);
     assert.match(r.error, /fetch|network|disabled/i);
+  });
+});
+
+describe("food.recipe-import-url — reading amounts (walk: '100g plain flour' became '1 100g plain flour')", () => {
+  const importLines = async (lines) => {
+    const html = `<script type="application/ld+json">${JSON.stringify({ "@type": "Recipe", name: "Pancakes", recipeYield: "4", recipeIngredient: lines, recipeInstructions: ["Mix."] })}</script>`;
+    __setPublicFetchTestTransport(async () => ({ ok: true, status: 200, text: async () => html }));
+    try { return (await call("recipe-import-url", ctxA, { url: "https://example.com/pancakes" })).result.recipe.ingredients; }
+    finally { __setPublicFetchTestTransport(null); }
+  };
+  it("reads a number glued to its unit, fractions, and leaves lines with no amount unnumbered", async () => {
+    const got = await importLines(["100g plain flour", "300ml milk", "2 large eggs", "1 1/2 cups sugar", "½ tsp salt", "lemon wedges to serve (optional)", "a pinch of salt", "1.5 kg potatoes"]);
+    assert.deepEqual(got, [
+      { qty: 100, unit: "g", item: "plain flour" },
+      { qty: 300, unit: "ml", item: "milk" },
+      { qty: 2, unit: "", item: "large eggs" },
+      { qty: 1.5, unit: "cups", item: "sugar" },
+      { qty: 0.5, unit: "tsp", item: "salt" },
+      { qty: null, unit: "", item: "lemon wedges to serve (optional)" },
+      { qty: null, unit: "", item: "a pinch of salt" },
+      { qty: 1.5, unit: "kg", item: "potatoes" },
+    ]);
+  });
+  it("scaling 4 to 8 then doubles the real amounts", async () => {
+    const ingredients = await importLines(["100g plain flour", "300ml milk"]);
+    const r = call("recipe-scale", ctxA, { baseServings: 4, targetServings: 8, ingredients });
+    assert.deepEqual(r.result.ingredients.map((i) => i.display), ["200 g plain flour", "600 ml milk"]);
   });
 });
 
