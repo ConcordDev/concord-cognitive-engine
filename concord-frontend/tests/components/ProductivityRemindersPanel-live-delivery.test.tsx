@@ -183,4 +183,20 @@ describe('ProductivityRemindersPanel — live delivery', () => {
       ),
     ).toBe(true);
   });
+
+  it('sends the device time zone with a new reminder, and offers no location reminders', async () => {
+    render(<ProductivityRemindersPanel onChange={vi.fn()} />);
+    const when = await screen.findByLabelText('Remind at');
+    expect(screen.queryByText('Location-based')).toBeNull();
+    fireEvent.change(when, { target: { value: '2027-01-15T09:00' } });
+    fireEvent.click(screen.getByRole('button', { name: /Add reminder/ }));
+    await waitFor(() => {
+      const add = lensRunMock.mock.calls.find((c) => c[0] === 'productivity' && c[1] === 'reminder-add');
+      expect(add).toBeTruthy();
+      const input = add![2] as Record<string, unknown>;
+      expect(input.remindAt).toBe('2027-01-15T09:00');
+      expect(input.kind).toBe('time');
+      expect(input.timeZone).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
+    });
+  });
 });

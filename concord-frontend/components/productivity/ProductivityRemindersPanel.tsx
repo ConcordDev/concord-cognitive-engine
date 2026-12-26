@@ -51,7 +51,7 @@ export function ProductivityRemindersPanel({ onChange }: { onChange: () => void 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [form, setForm] = useState({ taskId: '', kind: 'time' as 'time' | 'location', remindAt: '', location: '', note: '' });
+  const [form, setForm] = useState({ taskId: '', remindAt: '', note: '' });
   const { on, off, isConnected } = useSocket({ autoConnect: true });
   const addToast = useUIStore((s) => s.addToast);
 
@@ -102,13 +102,15 @@ export function ProductivityRemindersPanel({ onChange }: { onChange: () => void 
     if (!form.remindAt.trim()) { setError('Reminder time is required.'); return; }
     const r = await lensRun('productivity', 'reminder-add', {
       taskId: form.taskId || undefined,
-      kind: form.kind,
+      kind: 'time',
       remindAt: form.remindAt,
-      location: form.kind === 'location' ? form.location : undefined,
+      // The typed time is on this device's clock; the server fires it at
+      // that moment instead of reading it as UTC.
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       note: form.note,
     });
     if (r.data?.ok === false) { setError(r.data?.error || 'Failed to add reminder.'); return; }
-    setForm({ taskId: '', kind: 'time', remindAt: '', location: '', note: '' });
+    setForm({ taskId: '', remindAt: '', note: '' });
     setError(null);
     await refresh();
     onChange();
@@ -139,11 +141,7 @@ export function ProductivityRemindersPanel({ onChange }: { onChange: () => void 
 
       {/* Add reminder */}
       <div className="grid grid-cols-2 gap-2 bg-zinc-900/70 border border-zinc-800 rounded-xl p-3">
-        <select aria-label="Reminder type" value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value as 'time' | 'location' })}
-          className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100">
-          <option value="time">Time-based</option>
-          <option value="location">Location-based</option>
-        </select>
+        {/* Time reminders only: nothing fires location reminders (no geofencing). */}
         <select aria-label="Linked task" value={form.taskId} onChange={(e) => setForm({ ...form, taskId: e.target.value })}
           className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100">
           <option value="">No linked task</option>
@@ -152,17 +150,8 @@ export function ProductivityRemindersPanel({ onChange }: { onChange: () => void 
         <input type="datetime-local" value={form.remindAt} onChange={(e) => setForm({ ...form, remindAt: e.target.value })}
           aria-label="Remind at"
           className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
-        {form.kind === 'location' ? (
-          <input aria-label="Reminder location" placeholder="Location (e.g. Office)" value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })}
-            className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
-        ) : (
-          <input aria-label="Reminder note" placeholder="Note (optional)" value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })}
-            className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
-        )}
-        {form.kind === 'location' && (
-          <input aria-label="Reminder note" placeholder="Note (optional)" value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })}
-            className="col-span-2 bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
-        )}
+        <input aria-label="Reminder note" placeholder="Note (optional)" value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })}
+          className="col-span-2 bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
         <button type="button" onClick={add}
           className="col-span-2 flex items-center justify-center gap-1 bg-red-600 hover:bg-red-500 text-white text-xs font-medium rounded-lg py-1.5">
           <Plus className="w-3.5 h-3.5" /> Add reminder

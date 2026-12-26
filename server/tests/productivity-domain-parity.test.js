@@ -241,6 +241,29 @@ describe("productivity recurring tasks", () => {
 });
 
 describe("productivity reminders + notifications", () => {
+  it("a 9:00 reminder fires at 9:00 on the member's own clock, in two zones", () => {
+    const ny = call("reminder-add", ctxA, { remindAt: "2027-01-15T09:00", timeZone: "America/New_York" }).result.reminder;
+    const la = call("reminder-add", ctxA, { remindAt: "2027-01-15T09:00", timeZone: "America/Los_Angeles" }).result.reminder;
+    assert.equal(ny.fireAtUtc, "2027-01-15T14:00"); // EST, UTC−5
+    assert.equal(la.fireAtUtc, "2027-01-15T17:00"); // PST, UTC−8
+    const dueIds = (now) => call("reminders-due", ctxA, { now }).result.due.map((r) => r.id);
+    assert.deepEqual(dueIds("2027-01-15T09:00"), []);      // 4:00 AM in New York: not yet
+    assert.deepEqual(dueIds("2027-01-15T14:00"), [ny.id]);
+    assert.deepEqual(dueIds("2027-01-15T17:00").sort(), [ny.id, la.id].sort());
+  });
+
+  it("summer time is counted: 9:00 in New York in July is 13:00 UTC", () => {
+    const r = call("reminder-add", ctxA, { remindAt: "2027-07-01T09:00", timeZone: "America/New_York" }).result.reminder;
+    assert.equal(r.fireAtUtc, "2027-07-01T13:00");
+  });
+
+  it("refuses an unknown zone and a location reminder nothing would fire", () => {
+    assert.equal(call("reminder-add", ctxA, { remindAt: "2027-01-15T09:00", timeZone: "Mars/Olympus" }).ok, false);
+    const loc = call("reminder-add", ctxA, { kind: "location", remindAt: "2027-01-15T09:00", location: "Office" });
+    assert.equal(loc.ok, false);
+    assert.equal(loc.error, "location_unavailable");
+  });
+
   it("reminder-add validates ISO date-time and links a task", () => {
     const t = call("task-add", ctxA, { content: "Demo" }).result.task;
     assert.equal(call("reminder-add", ctxA, { taskId: t.id, remindAt: "not-a-date" }).ok, false);
