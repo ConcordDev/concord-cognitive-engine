@@ -1913,6 +1913,36 @@ registerHeartbeat("scheduled-posts", {
   },
 });
 
+// Agents trigger runner — fires due interval triggers with the browser
+// closed (lib/agent-trigger-runner.js). Off unless CONCORD_AGENT_TRIGGERS=1,
+// and per trigger only once its owner switches "Run on its own" on. Each run
+// goes through agents.fireSchedule as that member (never an internal owner
+// actor), labelled "schedule:auto". Every 4 ticks (~1 minute).
+registerHeartbeat("agent-trigger-runner", {
+  frequency: 4,
+  // Triggers live in one platform-wide agents state, not per world.
+  scope: "global",
+  handler: async () => {
+    try {
+      const runner = await import("./lib/agent-trigger-runner.js");
+      if (!runner.triggersEnabled()) return { ok: true, skipped: "flag_off" };
+      const fireSchedule = globalThis.__concordLensActions?.get?.("agents.fireSchedule");
+      if (typeof fireSchedule !== "function") return { ok: false, reason: "no_fire_schedule" };
+      return await runner.runDueTriggers({
+        state: STATE,
+        fire: (userId, id) => {
+          const ctx = makeCtx({ actor: { userId, orgId: "public", role: "member", scopes: ["read", "write"], brainMode: "private" } });
+          ctx.userId = userId;
+          return fireSchedule(ctx, { id: null, data: {}, meta: {} }, { id, auto: true });
+        },
+      });
+    } catch (err) {
+      structuredLog("warn", "agent_trigger_runner_failed", { error: err?.message });
+      return { ok: false, reason: "exception" };
+    }
+  },
+});
+
 // Daily brain refresh — runs Modelfile-based in-context training on
 // the brains small enough to fit the 23:30-23:59 window (utility,
 // repair). Internal _inWindow check returns "out_of_window" outside
