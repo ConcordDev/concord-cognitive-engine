@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import registerResearch from "../domains/research.js";
-import { arxivTextSearchQuery, clearSearchCache, mapCrossrefWork, plainText, searchWorks } from "../lib/research/search.js";
+import { arxivIdOf, arxivSearchParams, arxivTextSearchQuery, clearSearchCache, groupWorks, mapCrossrefWork, plainText, searchWorks } from "../lib/research/search.js";
 import { clearExternalFetchCache } from "../lib/external-fetch.js";
 import { __setPublicFetchTestTransport } from "../lib/public-fetch.js";
 
@@ -103,6 +103,43 @@ describe("search", () => {
     assert.deepEqual(r.ignored, ["sort", "type"]); assert.equal(r.total, 41); assert.equal(r.hasMore, true);
     assert.equal(r.results[0].url, "https://arxiv.org/abs/1706.03762v7"); assert.equal(r.results[0].title, "Attention Is All You Need"); assert.equal(r.results[0].abstract, "Q&A"); assert.equal(r.results[0].primaryClass, "cs.CL");
     assert.equal(arxivTextSearchQuery('a "b"'), "all:a+AND+all:b");
+  });
+
+  it("finds an arXiv paper by its exact title or its id", async () => {
+    // The walk searched "Attention is all you need" and got nothing: the
+    // small words went in as their own AND clauses.
+    assert.equal(arxivSearchParams("Attention is all you need"),
+      "search_query=%28ti:%22Attention+is+all+you+need%22%29+OR+%28all:Attention+AND+all:all+AND+all:you+AND+all:need%29");
+    assert.equal(arxivIdOf("1706.03762"), "1706.03762");
+    assert.equal(arxivIdOf("arXiv:1706.03762v7"), "1706.03762v7");
+    assert.equal(arxivIdOf("hep-th/9901001"), "hep-th/9901001");
+    assert.equal(arxivIdOf("attention 1706.03762"), null);
+    assert.equal(arxivSearchParams("1706.03762"), "id_list=1706.03762");
+    assert.equal(arxivSearchParams("transformers"), "search_query=all:transformers");
+    net({ [AX]: reply(200, "<feed></feed>") });
+    await searchWorks({ query: "attention need", source: "arxiv", yearFrom: 2017 });
+    // the year range wraps the whole (phrase OR words) query
+    assert.match(asked[0].href, /search_query=%28%28ti:%22attention\+need%22%29\+OR\+%28all:attention\+AND\+all:need%29%29\+AND\+submittedDate/);
+    net({ [AX]: reply(200, "<feed></feed>") });
+    await searchWorks({ query: "arXiv:1706.03762", source: "arxiv" });
+    assert.equal(asked[0].searchParams.get("id_list"), "1706.03762");
+  });
+
+  it("groups one work's copies and puts an exact title first", () => {
+    const works = [
+      { title: "Is Attention All You Need?", authors: ["A Rival"], year: 2025, citationCount: 3 },
+      { title: "Attention is all you need", authors: ["Ashish Vaswani"], year: 2023, citationCount: 120 },
+      { title: "All You Need Is LSD", authors: ["Someone Else"], year: 2018, citationCount: 9 },
+      { title: "Attention Is All You Need", authors: ["A. Vaswani"], year: 2017, citationCount: 90000, doi: "10.5555/x" },
+    ];
+    const g = groupWorks(works, "Attention is all you need");
+    assert.equal(g.length, 3);
+    assert.equal(g[0].title, "Attention is all you need");
+    assert.equal(g[0].year, 2017);
+    assert.equal(g[0].citationCount, 90000);
+    assert.equal(g[0].doi, "10.5555/x");
+    assert.equal(g[0].versions, 2);
+    assert.deepEqual(groupWorks(works, "x", { exactFirst: false }).map((w) => w.year), [2025, 2017, 2018]);
   });
 
   it("asks for real words and real years", async () => {
