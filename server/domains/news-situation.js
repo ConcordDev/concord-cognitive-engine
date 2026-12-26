@@ -57,7 +57,7 @@ export function registerNewsSituation(registerLensAction, { getNewsState, catego
       const feedStatus = { categories: {}, fetchedAt: null, sources: new Map() };
       feeds.forEach((r, i) => {
         const res = r?.ok ? r.result : null;
-        feedStatus.categories[cats[i]] = res ? { status: res.status, reason: res.reason || null } : { status: "unavailable", reason: r?.error || "failed" };
+        feedStatus.categories[cats[i]] = res ? { status: res.status, reason: res.reason || null, ...(res.retryAt ? { retryAt: res.retryAt } : {}) } : { status: "unavailable", reason: r?.error || "failed" };
         if (!res) return;
         if (res.fetchedAt && (!feedStatus.fetchedAt || res.fetchedAt > feedStatus.fetchedAt)) feedStatus.fetchedAt = res.fetchedAt;
         for (const s of res.sources || []) if (!feedStatus.sources.has(s.id)) feedStatus.sources.set(s.id, s);
@@ -136,7 +136,12 @@ export function registerNewsSituation(registerLensAction, { getNewsState, catego
 
       const anyFresh = Object.values(feedStatus.categories).some((c) => c.status === "fresh");
       const anyStale = Object.values(feedStatus.categories).some((c) => c.status === "stale");
-      const reasons = [...new Set(Object.values(feedStatus.categories).map((c) => c.reason).filter(Boolean))];
+      // The most telling reason first: "warming" only means nothing is cached
+      // yet, so a spent budget or a back-off is the real cause when both show.
+      const REASON_RANK = { budget_exhausted: 0, upstream_backoff: 1, rate_limited: 1, warming: 9 };
+      const reasons = [...new Set(Object.values(feedStatus.categories).map((c) => c.reason).filter(Boolean))]
+        .sort((a, b) => (REASON_RANK[a] ?? 5) - (REASON_RANK[b] ?? 5));
+      const retryAts = Object.values(feedStatus.categories).map((c) => c.retryAt).filter(Boolean).sort();
 
       return {
         ok: true,
@@ -145,6 +150,7 @@ export function registerNewsSituation(registerLensAction, { getNewsState, catego
           feed: {
             status: anyFresh ? "fresh" : anyStale ? "stale" : "unavailable",
             reasons,
+            retryAt: retryAts.length ? retryAts[retryAts.length - 1] : null,
             fetchedAt: feedStatus.fetchedAt,
             categories: feedStatus.categories,
             sources: [...feedStatus.sources.values()],

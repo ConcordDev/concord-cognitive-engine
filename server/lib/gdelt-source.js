@@ -151,7 +151,7 @@ export async function getGdelt(key, { ttlMs, allowStale = true } = {}) {
   const iso = (t) => (typeof t === "number" ? new Date(t).toISOString() : null);
   if (r.status === "unavailable") {
     const reason = mapReason(r.reason);
-    return { articles: [], status: "unavailable", stale: false, fetchedAt: null, lastOkAt: iso(r.lastOkAt), reason, degradedReason: reason };
+    return { articles: [], status: "unavailable", stale: false, fetchedAt: null, lastOkAt: iso(r.lastOkAt), reason, degradedReason: reason, ...(r.retryAt ? { retryAt: iso(r.retryAt) } : {}) };
   }
   // Served from cache but the last upstream attempt failed: say why (honest degraded label).
   const degradedReason = r.stale && _lastFailure ? _lastFailure.reason : null;

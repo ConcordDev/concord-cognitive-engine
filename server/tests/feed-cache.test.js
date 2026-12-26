@@ -66,6 +66,8 @@ test("budget exhaustion serves stale, or unavailable, and never calls the fetche
   assert.equal(c.status, "unavailable");
   assert.equal(c.reason, "budget_exhausted");
   assert.equal(c.lastOkAt, clock);
+  // 2/min refills one token every 30 s, so the next pull is allowed 30 s on.
+  assert.equal(c.retryAt, clock + 30_000);
   tick(2000); // 'a' stale, bucket still < 1 token (2/min => 1 token per 30 s)
   const a = await get("s", "a");
   assert.equal(a.status, "stale");

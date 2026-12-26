@@ -196,10 +196,27 @@ function budgetLeft(src) {
 function unavailable(src, key, reason) {
   src.st.unavailable++;
   const e = src.entries.get(key);
-  return {
+  const out = {
     status: "unavailable", data: null, fetchedAt: null, stale: false,
     source: src.id, reason, lastOkAt: e?.fetchedAt ?? src.lastOkAt ?? null,
   };
+  // A spent budget refills on a clock, so say when the next pull is allowed.
+  if (reason === "budget_exhausted") {
+    const at = budgetRetryAt(src);
+    if (at) out.retryAt = at;
+  }
+  return out;
+}
+
+/** When every spent budget bucket will next hold one token (ms epoch), or null. */
+function budgetRetryAt(src) {
+  const { perMin, perDay, everyMs } = src.cfg.budget;
+  const now = _cfg.now();
+  const waits = [];
+  if (perMin > 0 && src.minute.tokens < 1) waits.push((1 - src.minute.tokens) / (perMin / 60_000));
+  if (perDay > 0 && src.day.tokens < 1) waits.push((1 - src.day.tokens) / (perDay / 86_400_000));
+  if (everyMs > 0 && src.slow.tokens < 1) waits.push((1 - src.slow.tokens) * everyMs);
+  return waits.length ? Math.ceil(now + Math.max(...waits)) : null;
 }
 
 // FIX-ux-suite-014: a stale serve says when a fresh fetch may be retried —
