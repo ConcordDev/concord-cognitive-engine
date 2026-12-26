@@ -2941,7 +2941,7 @@ export const LENS_REGISTRY: LensEntry[] = [
     id: 'housing',
     name: 'Housing',
     icon: Home,
-    description: 'Claim a plot, build a house and decorate it',
+    description: 'Your houses in Concordia: claim a plot, build and decorate',
     category: 'world',
     showInSidebar: true,
     showInCommandPalette: true,
