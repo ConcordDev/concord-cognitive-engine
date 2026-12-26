@@ -1,5 +1,6 @@
 'use client';
 
+import { OperatorGate } from '@/components/lens/OperatorGate';
 import React, { useState, useMemo } from 'react';
 import { LensShell } from '@/components/lens/LensShell';
 import { NorthStarFrame } from '@/components/lens/NorthStarFrame';
@@ -283,7 +284,7 @@ function OverviewDashboard() {
   );
 }
 
-export default function PlatformPage() {
+function PlatformPageInner() {
   useLensNav('platform');
   const { latestData: realtimeData, alerts: realtimeAlerts, insights: realtimeInsights, isLive, lastUpdated } = useRealtimeLens('platform');
   // FIX-platform-005: the selected view is restored on reload instead of
@@ -377,5 +378,14 @@ export default function PlatformPage() {
         </div>
       </NorthStarFrame>
     </LensShell>
+  );
+}
+
+// Operator screen: members see the admin-required state, not server internals.
+export default function PlatformPage() {
+  return (
+    <OperatorGate lensId="platform">
+      <PlatformPageInner />
+    </OperatorGate>
   );
 }

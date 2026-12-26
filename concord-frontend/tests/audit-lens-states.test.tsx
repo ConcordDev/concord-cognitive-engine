@@ -45,6 +45,8 @@ const eventsState: {
 } = { data: { events: [] }, isLoading: false, isError: false, error: null };
 const refetch = vi.fn();
 
+// The operator role gate has its own test (operator-gate.test.tsx); here we test the screen behind it.
+vi.mock('@/components/lens/OperatorGate', () => ({ OperatorGate: ({ children }: { children: React.ReactNode }) => children }));
 vi.mock('@tanstack/react-query', () => ({
   useQuery: () => ({
     data: eventsState.data,
@@ -152,10 +154,22 @@ describe('audit lens — four UX states', () => {
   it('POPULATED: real events render their action label', async () => {
     eventsState.data = { events: [
       { id: 'evt_1', type: 'dtu:created', payload: { entityId: 'dtu_abc' }, at: '2026-06-27T10:00:00Z' },
-      { id: 'evt_2', type: 'tick:governor', payload: {}, at: '2026-06-27T10:00:15Z' },
+      { id: 'evt_2', type: 'tick:governor', payload: {}, timestamp: '2026-06-27T10:00:15Z' },
     ] };
     const { getAllByText } = render(<AuditLensPage />);
     await waitFor(() => expect(getAllByText('dtu:created').length).toBeGreaterThan(0));
     expect(getAllByText('tick:governor').length).toBeGreaterThan(0);
+  });
+
+  it('dates: the feed timestamp field is shown, never "Invalid Date"', async () => {
+    eventsState.data = { events: [
+      { id: 'evt_t', type: 'dtu:created', payload: {}, timestamp: '2026-06-27T10:00:15Z' },
+      { id: 'evt_n', type: 'dtu:updated', payload: {} },
+    ] };
+    const { container, getAllByText } = render(<AuditLensPage />);
+    await waitFor(() => expect(getAllByText('dtu:created').length).toBeGreaterThan(0));
+    expect(container.textContent).not.toMatch(/Invalid Date/);
+    expect(container.textContent).toContain(new Date('2026-06-27T10:00:15Z').toLocaleString());
+    expect(container.textContent).toMatch(/time not recorded/);
   });
 });

@@ -5,6 +5,7 @@
  * Thin shell + single `active` union. Screens live in components/federation/*.
  */
 
+import { OperatorGate } from '@/components/lens/OperatorGate';
 import { useState, useCallback, useEffect } from 'react';
 import { LensShell } from '@/components/lens/LensShell';
 import { NorthStarFrame } from '@/components/lens/NorthStarFrame';
@@ -45,7 +46,7 @@ const VIEWS: { id: FedView; label: string; keys: string; icon: typeof Network }[
   { id: 'fediverse', label: 'Fediverse', keys: 'f', icon: Share2 },
 ];
 
-export default function FederationPage() {
+function FederationPageInner() {
   useLensNav('federation');
   const [active, setActive] = useState<FedView>('network');
   const [status, setStatus] = useState<FederationStatus | null>(null);
@@ -173,5 +174,14 @@ export default function FederationPage() {
         </NorthStarFrame>
       </div>
     </LensShell>
+  );
+}
+
+// Operator screen: members see the admin-required state, not server internals.
+export default function FederationPage() {
+  return (
+    <OperatorGate lensId="federation">
+      <FederationPageInner />
+    </OperatorGate>
   );
 }

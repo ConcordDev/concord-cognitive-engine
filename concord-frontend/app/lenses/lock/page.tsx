@@ -7,6 +7,7 @@
  * SecurityRepos accordion folded into active. Page is a thin shell.
  */
 
+import { OperatorGate } from '@/components/lens/OperatorGate';
 import { useMemo, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Lock, Activity, ShieldAlert } from 'lucide-react';
@@ -30,7 +31,7 @@ const VIEWS: { id: LockView; label: string; keys: string; hint: string; icon: ty
   { id: 'security', label: 'Security', keys: '3', hint: 'External tooling reference', icon: ShieldAlert },
 ];
 
-export default function LockLensPage() {
+function LockLensPageInner() {
   useLensNav('lock');
   const { latestData: realtimeData, alerts: realtimeAlerts, isLive, lastUpdated } = useRealtimeLens('lock');
   const reduceMotion = useReducedMotion();
@@ -99,5 +100,14 @@ export default function LockLensPage() {
         </AnimatePresence>
       </NorthStarFrame>
     </LensShell>
+  );
+}
+
+// Operator screen: members see the admin-required state, not server internals.
+export default function LockLensPage() {
+  return (
+    <OperatorGate lensId="lock">
+      <LockLensPageInner />
+    </OperatorGate>
   );
 }
