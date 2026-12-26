@@ -203,6 +203,9 @@ export default function registerEventsActions(registerLensAction) {
     return { ok: true, result: { deleted: params.id } };
   });
 
+  /** What a registration listed: amountListed, or amountPaid on older records. */
+  const listedOf = (r) => Number(r?.amountListed ?? r?.amountPaid ?? 0) || 0;
+
   function findEvent(s, ctx, eventId) {
     return evList(s, evActor(ctx)).find((e) => e.id === eventId);
   }
@@ -408,14 +411,14 @@ export default function registerEventsActions(registerLensAction) {
       // with nothing sold). soldOut already requires quantity > 0.
       remaining: t.quantity > 0 ? Math.max(0, t.quantity - t.sold) : null,
       soldOut: t.quantity > 0 && t.sold >= t.quantity,
-      revenue: t.sold * t.price,
+      listedValue: t.sold * t.price,
     }));
     return {
       ok: true,
       result: {
         tiers,
         count: tiers.length,
-        totalRevenue: tiers.reduce((n, t) => n + t.revenue, 0),
+        totalListed: tiers.reduce((n, t) => n + t.listedValue, 0),
         totalSold: tiers.reduce((n, t) => n + t.sold, 0),
         totalCapacity: tiers.reduce((n, t) => n + t.quantity, 0),
       },
@@ -483,7 +486,9 @@ export default function registerEventsActions(registerLensAction) {
       tierId: tier.id,
       tierName: tier.name,
       quantity: qty,
-      amountPaid: tier.price * qty,
+      // The tier price times seats. Nothing is charged here, so this is the
+      // listed amount, never money received (older records say amountPaid).
+      amountListed: tier.price * qty,
       checkedIn: false,
       checkedInAt: null,
       ticketCode: `TKT-${randomBytes(6).toString("hex").toUpperCase()}`,
@@ -519,7 +524,9 @@ export default function registerEventsActions(registerLensAction) {
         totalTickets,
         capacity,
         checkedInCount: event.registrations.filter((r) => r.checkedIn).length,
-        revenue: event.registrations.reduce((n, r) => n + r.amountPaid, 0),
+        // Listed, not collected: registration here takes no payment.
+        listedTotal: event.registrations.reduce((n, r) => n + listedOf(r), 0),
+        collected: 0,
         capacityPct: capacity > 0 ? Math.round((totalTickets / capacity) * 100) : 0,
       },
     };
@@ -785,10 +792,12 @@ export default function registerEventsActions(registerLensAction) {
     ensureEventCollections(event);
     const expenses = event.budgetLines.filter((l) => l.kind === "expense");
     const revenueLines = event.budgetLines.filter((l) => l.kind === "revenue");
-    const ticketRevenue = event.tiers.reduce((n, t) => n + t.sold * t.price, 0);
+    // Seats times tier price is what was listed, not money received, so it
+    // stays out of revenue and net (the dashboard already works this way).
+    const ticketListed = event.tiers.reduce((n, t) => n + t.sold * t.price, 0);
     const budgetedExpense = expenses.reduce((n, l) => n + l.budgeted, 0);
     const actualExpense = expenses.reduce((n, l) => n + l.actual, 0);
-    const actualRevenue = revenueLines.reduce((n, l) => n + l.actual, 0) + ticketRevenue;
+    const actualRevenue = revenueLines.reduce((n, l) => n + l.actual, 0);
     const byCategory = {};
     expenses.forEach((l) => {
       if (!byCategory[l.category]) byCategory[l.category] = { budgeted: 0, actual: 0 };
@@ -802,7 +811,7 @@ export default function registerEventsActions(registerLensAction) {
         eventBudget: event.budget,
         budgetedExpense,
         actualExpense,
-        ticketRevenue,
+        ticketListed,
         actualRevenue,
         netProfit: actualRevenue - actualExpense,
         variance,
