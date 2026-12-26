@@ -4,9 +4,10 @@
 import { describe, it, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import {
-  createPost, upsertProfile, canonicalSocial, getTrendingContent, getExploreFeed, getForYouFeed, addReaction,
+  createPost, upsertProfile, canonicalSocial, getTrendingContent, getExploreFeed, getForYouFeed, addReaction, discoverUsers,
 } from "../emergent/social-layer.js";
-import { isFixtureText, setTestAccount } from "../lib/social-fixtures.js";
+import { isFixtureText, isFixtureHandle, setTestAccount } from "../lib/social-fixtures.js";
+import { peopleToFollow } from "../lib/social-welcome.js";
 
 let STATE;
 beforeEach(() => {
@@ -25,6 +26,40 @@ describe("fixture text", () => {
     assert.equal(isFixtureText("<script>alert(1)</script>"), true);
     assert.equal(isFixtureText("I'm testing a new synth patch today"), false);
     assert.equal(isFixtureText("Beat 7 is ready"), false);
+  });
+});
+
+describe("Dec 25 walk: probes and QA accounts", () => {
+  it("catches the probe posts the walk saw on a new account's Home", () => {
+    assert.equal(isFixtureText("builder02 export probe"), true);
+    assert.equal(isFixtureText("P5ESHARE215302 — sharing the Settings lens (Pair5 probe, will delete)"), true);
+    assert.equal(isFixtureText('New event: "<script>alert(1)</script>"'), true);
+    assert.equal(isFixtureText("PR2 Review 2026-10-30 — PR2-UNIQUE-STRING-1030"), true);
+    assert.equal(isFixtureText("I will delete the old draft tomorrow"), false);
+  });
+
+  it("knows QA and builder handles, not ordinary names", () => {
+    for (const h of ["Tester", "builder02", "builder10", "zukotest3"]) assert.equal(isFixtureHandle(h), true, h);
+    for (const h of ["Testarossa", "Dizzy", "the_builder", "Buildersmith"]) assert.equal(isFixtureHandle(h), false, h);
+  });
+
+  it("QA accounts are not suggested to follow and their posts stay out of Explore", () => {
+    upsertProfile(STATE, "b02", { displayName: "builder02", isPublic: true });
+    upsertProfile(STATE, "carol", { displayName: "carol", isPublic: true });
+    createPost(STATE, { userId: "b02", content: "a normal looking post", visibility: "public" });
+    createPost(STATE, { userId: "carol", content: "carol's real post", visibility: "public" });
+    const explore = ids(getExploreFeed(STATE, {}).posts);
+    assert.ok(explore.includes("carol's real post"));
+    assert.ok(!explore.includes("a normal looking post"));
+    const people = peopleToFollow(STATE, { viewerId: "alice" }).people.map((p) => p.userId);
+    assert.ok(people.includes("carol"));
+    assert.ok(!people.includes("b02"));
+    // discoverUsers ranks on tags shared with the viewer's DTUs.
+    STATE.dtus.set("d1", { id: "d1", author: "alice", tags: ["synth"] });
+    for (const id of ["b02", "carol"]) canonicalSocial(STATE).profiles.get(id).specialization = ["synth"];
+    const discovered = discoverUsers(STATE, "alice").suggestions.map((u) => u.userId);
+    assert.ok(discovered.includes("carol"));
+    assert.ok(!discovered.includes("b02"));
   });
 });
 
