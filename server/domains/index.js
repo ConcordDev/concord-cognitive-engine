@@ -60,6 +60,7 @@ import ethics from './ethics.js';
 import debug from './debug.js';
 import lab from './lab.js';
 import research from './research.js';
+import townSquare from './town-square.js';
 import chat from './chat.js';
 import commandcenter from './commandcenter.js';
 import commonsense from './commonsense.js';
@@ -400,6 +401,7 @@ export default [
   debug,
   lab,
   research,
+  townSquare,
   chat,
   commandcenter,
   commonsense,

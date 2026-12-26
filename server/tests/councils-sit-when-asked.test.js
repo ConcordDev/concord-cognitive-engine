@@ -43,7 +43,11 @@ test("one petition opens one session, for that realm only, and stays with it", a
   assert.equal((await runCouncilSessionCycle({ db })).opened, 1);
   assert.deepEqual(sessions("open"), ["north"]);
   const { petitions } = await as("ben", "list_petitions", { sessionId: filed.sessionId });
-  assert.deepEqual(petitions.map((p) => [p.petitioner_id, p.topic]), [["ana", "Mend the bridge"]]);
+  // Town Square projection: another member sees a label, never ana's id.
+  assert.deepEqual(petitions.map((p) => [p.petitioner, p.topic]), [["a Concord member", "Mend the bridge"]]);
+  assert.ok(!("petitioner_id" in petitions[0]), "petitioner id never leaves the server");
+  const own = await as("ana", "list_petitions", { sessionId: filed.sessionId });
+  assert.equal(own.petitions[0].petitioner, "you");
 
   assert.equal((await runCouncilSessionCycle({ db })).opened, 0, "an open session isn't opened again");
   const second = await as("ben", "submit_petition", { realmId: "north", topic: "Lower the toll" });
