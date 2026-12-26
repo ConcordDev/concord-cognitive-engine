@@ -37,4 +37,12 @@ describe('closet photo from the phone', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add to closet' }));
     await waitFor(() => expect(lensRun).toHaveBeenCalledWith('fashion', 'item-add', expect.objectContaining({ photo: '/api/media/med_42/stream' })));
   });
+
+  it('never builds a preview from text typed in the photo-link box', async () => {
+    render(<FashionClosetPanel onChange={() => {}} />);
+    fireEvent.click(await screen.findByRole('button', { name: /^Add$/ }));
+    fireEvent.change(screen.getByPlaceholderText('or paste a photo link'), { target: { value: '/api/media/x" onerror="alert(1)' } });
+    expect(screen.queryByTestId('closet-photo-preview')).toBeNull();
+    expect(screen.getByText('Add photo')).toBeTruthy();
+  });
 });
