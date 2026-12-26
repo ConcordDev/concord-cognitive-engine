@@ -191,9 +191,11 @@ describe('HvacDeskPanel', () => {
     expect(screen.getByText('Duct cleaning')).toBeInTheDocument();
   });
 
-  it('EMPTY: shows the honest "No Job items yet" CTA', () => {
+  it('EMPTY: says "No jobs yet" in plain words and hides the zero counters', () => {
     render(<HvacDeskPanel mode="jobs" />);
-    expect(screen.getByText(/No Job items yet/i)).toBeInTheDocument();
+    expect(screen.getByText('No jobs yet')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Add the first one/ })).toBeInTheDocument();
+    expect(screen.queryByText('Completed or paid')).not.toBeInTheDocument();
   });
 
   it('materials mode: shows material-specific fields and creates a Material', async () => {
