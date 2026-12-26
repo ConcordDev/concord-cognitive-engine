@@ -130,4 +130,20 @@ describe('the room', () => {
     expect(screen.getByTestId('sr-empty').textContent).toMatch(/Quiet board/);
     expect(lensRun).toHaveBeenCalledWith('news', 'situation', expect.objectContaining({ hours: 24 }));
   });
+
+  it('says news is paused when the request limit is used up, with the reset in local time', async () => {
+    const reset = new Date(Date.now() + 40 * 60_000).toISOString();
+    lensRun.mockResolvedValue(env({
+      window: { hours: 24, from: at(24), to: at(0) },
+      feed: { status: 'unavailable', reasons: ['budget_exhausted', 'warming'], retryAt: reset, fetchedAt: null, categories: {}, sources: [] },
+      stories: [], regions: [], arcs: [], timeline: [{ at: at(1), count: 0, placed: 0 }],
+      counts: { stories: 0, placed: 0, mentioned: 0, outlet: 0, unplaced: 0, undated: 0, live: 0, library: 0 },
+    }));
+    render(<SituationRoom />);
+    const when = new Date(reset).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+    await waitFor(() => expect(screen.getByTestId('sr-feed').textContent).toContain(`News is paused: we used up our news source's request limit. It resets at ${when}.`));
+    expect(screen.getByTestId('sr-feed').textContent).not.toMatch(/warming up/);
+    expect(screen.getByTestId('sr-clock').textContent).not.toMatch(/UTC/);
+    expect(screen.getByTestId('sr-clock').getAttribute('title')).toMatch(/UTC$/);
+  });
 });

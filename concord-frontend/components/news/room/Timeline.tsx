@@ -47,7 +47,7 @@ export function Timeline({ buckets, range, onRange }: { buckets: Bucket[]; range
     const b = buckets[i];
     if (!b) return '';
     const d = new Date(b.at);
-    return `${String(d.getUTCHours()).padStart(2, '0')}:00`;
+    return d.toLocaleTimeString(undefined, { hour: 'numeric' });
   };
 
   return (
@@ -72,7 +72,7 @@ export function Timeline({ buckets, range, onRange }: { buckets: Bucket[]; range
           aria-valuemin={0}
           aria-valuemax={Math.max(0, n - 1)}
           aria-valuenow={range[1]}
-          aria-valuetext={`${label(range[0])} to ${label(range[1])} UTC`}
+          aria-valuetext={`${label(range[0])} to ${label(range[1])}`}
           onPointerDown={(e) => { const i = indexAt(e.clientX); setDrag(i); setPlaying(false); onRange([i, i]); (e.currentTarget as Element).setPointerCapture(e.pointerId); }}
           onPointerMove={(e) => { if (drag === null) return; const i = indexAt(e.clientX); onRange([Math.min(drag, i), Math.max(drag, i)]); }}
           onPointerUp={() => setDrag(null)}
