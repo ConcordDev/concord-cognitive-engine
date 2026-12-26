@@ -33,3 +33,26 @@ test("a real second span still contradicts", () => {
   assert.equal(r.ok, false);
   assert.equal(r.code, "contradictory_spec");
 });
+
+test("a UDL beam check returns checked numbers (closed form), no refusal", async () => {
+  const { solveDistributedBeam } = await import("../lib/conkay/nlp-design-intent.js");
+  const r = solveDistributedBeam("Beam check: 4 m span, 200 mm deep, 100 × 12 mm flanges, 9 mm web, 10 kN/m UDL. Just the numbers, no 3D model");
+  assert.equal(r.ok, true);
+  // I = (0.1·0.2³ − 0.091·0.176³)/12 = 2.5324e-5 m⁴ by hand.
+  assert.ok(Math.abs(r.section.momentIMm4 - 2.5324e7) < 1e4);
+  assert.equal(r.maxMomentKNm, 20);                        // w L²/8 = 10·16/8
+  assert.ok(Math.abs(r.sigmaMPa - 78.98) < 0.05);          // M c / I
+  assert.ok(Math.abs(r.deflectionMm - 6.581) < 0.005);     // 5wL⁴/(384EI)
+  assert.equal(r.pass, true);
+  assert.ok(r.notChecked.includes("lateral-torsional buckling"));
+  assert.ok(r.assumed.some((a) => /Support assumed/.test(a)));
+});
+
+test("a cantilever UDL uses w L²/2 and w L⁴/(8 E I); a point load as well is left to the parser", async () => {
+  const { solveDistributedBeam } = await import("../lib/conkay/nlp-design-intent.js");
+  const r = solveDistributedBeam("steel cantilever I-beam 2 m long, 200 mm deep, 100 × 12 mm flanges, 9 mm web, 5 kN/m");
+  assert.equal(r.ok, true);
+  assert.equal(r.maxMomentKNm, 10);
+  assert.equal(solveDistributedBeam("I-beam 4 m span, 10 kN/m UDL and 5 kN point load at midspan"), null);
+  assert.equal(solveDistributedBeam("I-beam 4 m span, 20 kN at midspan"), null);
+});

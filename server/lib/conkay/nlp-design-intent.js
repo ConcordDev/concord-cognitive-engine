@@ -1075,3 +1075,68 @@ export function feaUtilToColor(utilization) {
   const c = BAND_COLORS[band];
   return { band, hex: c.hex, rgba: { ...c.rgba } };
 }
+
+// ── Distributed load, numbers only ───────────────────────────────────────────
+// The FEA path above takes point loads. A uniformly distributed load on a
+// simply supported or cantilever beam has a closed form, so a plain beam check
+// ("4 m span, 200 mm deep, 100 x 12 mm flanges, 9 mm web, 10 kN/m UDL")
+// returns checked numbers instead of a refusal or a trip to the 3D tool.
+// Gere & Goodno, Mechanics of Materials, beam-deflection tables:
+//   simply supported: M = w L^2 / 8,  delta = 5 w L^4 / (384 E I)
+//   cantilever:       M = w L^2 / 2,  delta = w L^4 / (8 E I)
+//   sigma = M c / I,  c = depth / 2.
+const UDL_PHRASE_RE = /(\d+(?:\.\d+)?)\s*(kN|MN|N|kips?|lbf|lbs?|pounds?)\s*(?:\/|per)\s*(m|meters?|metres?|ft|feet|foot)\b/i;
+const PER_FOOT = 3.28084;
+
+export function solveDistributedBeam(text) {
+  const raw = String(text || "");
+  const m = raw.match(UDL_PHRASE_RE);
+  if (!m) return null;
+  // A point load as well is a different question; leave it to the parser's
+  // ambiguous-load answer.
+  if (/\b(?:point\s+load|concentrated|tip\s+load|at\s+(?:the\s+)?(?:mid-?span|mid-?point|cent(?:er|re)|tip|free\s+end))\b/i.test(raw)) return null;
+  const force = forceToNewtons(Number(m[1]), m[2]);
+  const perFoot = /^(?:ft|feet|foot)$/i.test(m[3]);
+  const w = Math.abs(force?.newtons ?? force) * (perFoot ? PER_FOOT : 1);
+  if (!(w > 0)) return null;
+  const rest = raw.replace(m[0], " ").replace(/\b(?:uniform(?:ly)?(?:\s+distributed)?(?:\s+load)?|distributed\s+load|udl)\b/gi, " ");
+  const parsed = parseDesignIntent(rest);
+  if (!parsed.ok) return { ok: false, code: parsed.code, error: parsed.error };
+  const it = parsed.intent;
+  const s = it.section || {};
+  const L = it.spans?.[0];
+  const I = s.momentI;
+  const depth = s.depthIn ?? s.height;
+  if (!(L > 0) || !(I > 0) || !(depth > 0)) {
+    return { ok: false, code: "section_needed", error: "a distributed-load check needs the span and the full section (depth, and flange and web sizes for an I-beam)" };
+  }
+  if (it.support !== "simply-supported" && it.support !== "cantilever") {
+    return { ok: false, code: "support_unsupported", error: `the closed form here covers simply supported and cantilever beams; ${it.support} is not covered` };
+  }
+  const mat = materialProps(it.material);
+  const cant = it.support === "cantilever";
+  const Mmax = cant ? (w * L * L) / 2 : (w * L * L) / 8;
+  const delta = cant ? (w * L ** 4) / (8 * mat.E * I) : (5 * w * L ** 4) / (384 * mat.E * I);
+  const sigma = (Mmax * (depth / 2)) / I;
+  const sf = parseSafetyFactor(raw);
+  const allowable = sf.value ? mat.allowable / sf.value : mat.allowable;
+  const utilization = sigma / allowable;
+  const r = (v, n = 4) => +v.toPrecision(n);
+  const assumptions = (it.assumptions || []).filter((a) => !/^Load assumed/i.test(a));
+  return {
+    ok: true, kind: "beam-udl", part: it.part, support: it.support, material: it.material,
+    spanM: L, wNPerM: r(w), section: { kind: s.kind, depthMm: r(depth * 1000), momentIMm4: r(I * 1e12) },
+    maxMomentKNm: r(Mmax / 1000), sigmaMPa: r(sigma / 1e6), allowableMPa: r(allowable / 1e6),
+    safetyFactor: sf.value ?? null, utilization: r(utilization, 3), pass: utilization <= 1,
+    deflectionMm: r(delta * 1000), deflectionRatio: `L/${Math.round(L / delta)}`,
+    steps: [
+      `M = ${cant ? "w L² / 2" : "w L² / 8"} = ${r(w)} N/m × (${r(L)} m)² / ${cant ? 2 : 8} = ${r(Mmax)} N·m`,
+      `σ = M c / I = ${r(Mmax)} N·m × ${r(depth / 2)} m / ${r(I)} m⁴ = ${r(sigma / 1e6)} MPa`,
+      `δ = ${cant ? "w L⁴ / (8 E I)" : "5 w L⁴ / (384 E I)"} = ${r(delta * 1000)} mm`,
+    ],
+    computed: ["bending moment", "bending stress", "deflection"],
+    assumed: assumptions,
+    notChecked: ["shear", "lateral-torsional buckling", "web crippling and bearing at the supports", "self-weight (not added)"],
+    source: "Gere & Goodno, Mechanics of Materials, beam-deflection tables",
+  };
+}
