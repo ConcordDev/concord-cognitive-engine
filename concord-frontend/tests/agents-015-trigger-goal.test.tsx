@@ -33,11 +33,12 @@ const schedules = [
     createdAt: '2026-12-07T08:00:00.000Z', lastFiredAt: null, fireCount: 0,
   },
 ];
+let runner: { on: boolean; minIntervalMinutes: number; maxRunsPerDay: number } | undefined;
 const lensRunMock = vi.fn(async (_domain: string, action: string) => {
   if (action === 'runtimeOverview') {
     return { data: { ok: true, result: { totalRuns: 0, completed: 0, halted: 0, totalTokensSpent: 0, activeSchedules: 1, totalSchedules: 1, graphCount: 0, budgetedAgents: 0, threadCount: 0, recentRuns: [] } } };
   }
-  if (action === 'listSchedules') return { data: { ok: true, result: { schedules } } };
+  if (action === 'listSchedules') return { data: { ok: true, result: { schedules, runner } } };
   if (action === 'listRuns') return { data: { ok: true, result: { runs: [] } } };
   if (action === 'listThreads') return { data: { ok: true, result: { threads: [] } } };
   if (action === 'listGraphs') return { data: { ok: true, result: { graphs: [] } } };
@@ -54,7 +55,7 @@ vi.mock('@/lib/api/client', () => ({
 import { AgentRuntime } from '@/components/agents/AgentRuntime';
 
 describe('AgentRuntime trigger entries show their goal (FIX-agents-015 leg 3)', () => {
-  beforeEach(() => { vi.clearAllMocks(); });
+  beforeEach(() => { vi.clearAllMocks(); runner = undefined; });
 
   it('renders the trigger goal next to the spec and fire count', async () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
@@ -76,7 +77,7 @@ describe('AgentRuntime trigger entries show their goal (FIX-agents-015 leg 3)', 
       </QueryClientProvider>,
     );
     fireEvent.click(await screen.findByText('Triggers'));
-    expect((await screen.findByTestId('agents-trigger-note')).textContent).toMatch(/doesn.t start these runs on its own yet/);
+    expect((await screen.findByTestId('agents-trigger-note')).textContent).toMatch(/isn.t starting these runs on its own on this server yet/);
     for (const k of ['cron', 'webhook', 'event']) expect(screen.queryByRole('button', { name: k })).toBeNull();
     expect(screen.getByRole('button', { name: /Run now/ })).toBeTruthy();
     fireEvent.change(screen.getByLabelText('How often'), { target: { value: '10' } });
@@ -87,5 +88,19 @@ describe('AgentRuntime trigger entries show their goal (FIX-agents-015 leg 3)', 
     fireEvent.change(screen.getByLabelText('How often'), { target: { value: '2' } });
     fireEvent.click(screen.getByText('Create trigger'));
     await vi.waitFor(() => expect(lensRunMock).toHaveBeenCalledWith('agents', 'createSchedule', expect.objectContaining({ kind: 'interval', spec: '7200000' })));
+  });
+
+  it('with the runner on, a trigger can be switched to run on its own, and the limits are stated', async () => {
+    runner = { on: true, minIntervalMinutes: 15, maxRunsPerDay: 24 };
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <AgentRuntime agents={[{ id: 'agent-scout-1', name: 'Scout', tools: [] }]} />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(await screen.findByText('Triggers'));
+    expect((await screen.findByTestId('agents-trigger-note')).textContent).toMatch(/even with this page closed: at most once every 15 minutes and 24 runs a day/);
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Run Scout on its own' }));
+    await vi.waitFor(() => expect(lensRunMock).toHaveBeenCalledWith('agents', 'setScheduleAuto', { id: 'sched-1', auto: true }));
   });
 });

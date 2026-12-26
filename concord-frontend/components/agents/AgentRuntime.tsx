@@ -48,7 +48,7 @@ interface GraphEdge { from: string; to: string; label: string }
 interface OrchGraph { id: string; name: string; nodes: GraphNode[]; edges: GraphEdge[]; createdAt: string; updatedAt: string }
 interface Schedule {
   id: string; agentId: string; agentName: string; kind: string; spec: string;
-  goal: string; enabled: boolean; createdAt: string; lastFiredAt: string | null; fireCount: number;
+  goal: string; enabled: boolean; createdAt: string; lastFiredAt: string | null; fireCount: number; auto?: boolean;
 }
 interface ThreadMsg { id: string; role: string; text: string; ts: string }
 interface Thread { agentId: string; agentName: string; messages: ThreadMsg[]; createdAt: string | null }
@@ -545,6 +545,7 @@ export function everyLabel(ms: number): string {
 
 function SchedulesPanel({ agents, onChange }: { agents: AgentLite[]; onChange: () => void }) {
   const [schedules, setSchedules] = useState<Schedule[]>([]);
+  const [runner, setRunner] = useState<{ on: boolean; minIntervalMinutes: number; maxRunsPerDay: number } | null>(null);
   const [agentId, setAgentId] = useState(agents[0]?.id || '');
   // Only an interval can be saved for now: cron, webhook and event triggers
   // have no listener on the server, so they aren't offered.
@@ -559,8 +560,8 @@ function SchedulesPanel({ agents, onChange }: { agents: AgentLite[]; onChange: (
   useEffect(() => { if (!agentId && agents[0]) setAgentId(agents[0].id); }, [agents, agentId]);
 
   const load = useCallback(async () => {
-    const r = await lensRun<{ schedules: Schedule[] }>(DOMAIN, 'listSchedules', {});
-    if (r.data?.ok && r.data.result) setSchedules(r.data.result.schedules || []);
+    const r = await lensRun<{ schedules: Schedule[]; runner?: { on: boolean; minIntervalMinutes: number; maxRunsPerDay: number } }>(DOMAIN, 'listSchedules', {});
+    if (r.data?.ok && r.data.result) { setSchedules(r.data.result.schedules || []); setRunner(r.data.result.runner || null); }
   }, []);
   useEffect(() => { load(); }, [load]);
 
@@ -581,6 +582,12 @@ function SchedulesPanel({ agents, onChange }: { agents: AgentLite[]; onChange: (
     else setErr(r.data?.error || 'Create failed');
   };
 
+  const setAuto = async (id: string, auto: boolean) => {
+    setErr(null);
+    const r = await lensRun(DOMAIN, 'setScheduleAuto', { id, auto });
+    if (!r.data?.ok) setErr(r.data?.error || 'Could not change it');
+    await load(); onChange();
+  };
   const toggle = async (id: string) => { await lensRun(DOMAIN, 'toggleSchedule', { id }); await load(); onChange(); };
   const remove = async (id: string) => { await lensRun(DOMAIN, 'deleteSchedule', { id }); await load(); onChange(); };
   const fire = async (id: string) => {
@@ -609,8 +616,10 @@ function SchedulesPanel({ agents, onChange }: { agents: AgentLite[]; onChange: (
             <option value="hours">hours</option>
           </select>
         </div>
-        <p className="text-[11px] leading-relaxed text-amber-300/90" data-testid="agents-trigger-note">
-          Concord doesn&apos;t start these runs on its own yet. A trigger saves the agent, goal and interval; press Run now to start a run.
+        <p className={`text-[11px] leading-relaxed ${runner?.on ? 'text-zinc-400' : 'text-amber-300/90'}`} data-testid="agents-trigger-note">
+          {runner?.on
+            ? `Switch on "Run on its own" for a trigger and Concord runs it on that interval, even with this page closed: at most once every ${runner.minIntervalMinutes} minutes and ${runner.maxRunsPerDay} runs a day, and never past the agent's budget.`
+            : 'Concord isn\u2019t starting these runs on its own on this server yet. A trigger saves the agent, goal and interval; press Run now to start a run.'}
         </p>
         <input
           value={goal} onChange={(e) => setGoal(e.target.value)} placeholder="Goal (optional)"
@@ -637,12 +646,19 @@ function SchedulesPanel({ agents, onChange }: { agents: AgentLite[]; onChange: (
                   {sc.kind}
                 </span>
               </div>
-              <p className="mt-0.5 font-mono text-[10px] text-zinc-400">{sc.kind === 'interval' ? `every ${everyLabel(Number(sc.spec))}` : sc.spec} · run {sc.fireCount}×</p>
+              <p className="mt-0.5 font-mono text-[10px] text-zinc-400">{sc.kind === 'interval' ? `every ${everyLabel(Number(sc.spec))}` : sc.spec} · run {sc.fireCount}×{sc.auto && runner?.on ? ' · runs on its own' : ''}</p>
               {sc.goal && <p className="mt-0.5 truncate text-[11px] text-zinc-300">Goal: {sc.goal}</p>}
               <div className="mt-1 flex gap-1">
                 <button onClick={() => fire(sc.id)} disabled={!sc.enabled} className="inline-flex items-center gap-1 rounded border border-cyan-500/30 bg-cyan-500/10 px-1.5 py-0.5 text-[10px] text-cyan-200 hover:bg-cyan-500/20 disabled:opacity-40">
                   <Play className="h-3 w-3" /> Run now
                 </button>
+                {runner?.on && sc.kind === 'interval' && (
+                  <label className="inline-flex items-center gap-1 rounded border border-zinc-700 px-1.5 py-0.5 text-[10px] text-zinc-300">
+                    <input type="checkbox" checked={!!sc.auto} disabled={!sc.enabled} onChange={(e) => { void setAuto(sc.id, e.target.checked); }}
+                      aria-label={`Run ${sc.agentName} on its own`} />
+                    Run on its own
+                  </label>
+                )}
                 <button onClick={() => toggle(sc.id)} className="inline-flex items-center gap-1 rounded border border-zinc-700 px-1.5 py-0.5 text-[10px] text-zinc-400 hover:text-white">
                   <Power className="h-3 w-3" /> {sc.enabled ? 'pause' : 'enable'}
                 </button>
