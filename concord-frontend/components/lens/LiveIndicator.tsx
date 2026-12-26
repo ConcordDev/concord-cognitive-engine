@@ -26,7 +26,14 @@ import { useEffect, useRef, useState } from 'react';
  * a data claim beside tier banners reading Simulated or static. The
  * claim NAMES ('live' / 'pending' / 'off') are the settlement machine's
  * internal vocabulary and do not change.
+ *
+ * Walk fix (Dec 26): "Offline" / "Disconnected" read as if the app were
+ * down while every action still worked over plain requests. The socket only
+ * carries live updates, so the words now say that: "Live updates off"
+ * (never connected) or "Live updates paused" (dropped after connecting),
+ * with a tooltip saying everything else still works.
  */
+const OFF_TITLE = "Live updates aren't reaching this page. Everything else works; new changes show when you reload.";
 
 export const BADGE_SETTLE_MS = 3000;
 
@@ -77,7 +84,7 @@ export function LiveIndicator({ isLive, lastUpdated, compact }: LiveIndicatorPro
 
   if (compact) {
     return (
-      <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs">
+      <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs" title={claim === 'off' ? OFF_TITLE : undefined}>
         <span
           className={`w-2 h-2 rounded-full ${
             claim === 'live'
@@ -87,13 +94,13 @@ export function LiveIndicator({ isLive, lastUpdated, compact }: LiveIndicatorPro
                 : 'bg-gray-400'
           }`}
         />
-        {claim === 'live' ? 'Connected' : claim === 'pending' ? 'CONNECTING' : 'Offline'}
+        {claim === 'live' ? 'Connected' : claim === 'pending' ? 'Connecting' : hasBeenLive ? 'Updates paused' : 'Updates off'}
       </span>
     );
   }
 
   return (
-    <div className="inline-flex items-center gap-2 px-2 py-1 rounded-md bg-[color-mix(in_srgb,currentColor_8%,transparent)] text-xs">
+    <div className="inline-flex items-center gap-2 px-2 py-1 rounded-md bg-[color-mix(in_srgb,currentColor_8%,transparent)] text-xs" title={claim === 'off' ? OFF_TITLE : undefined}>
       <span
         className={`w-2 h-2 rounded-full ${
           claim === 'live'
@@ -104,7 +111,7 @@ export function LiveIndicator({ isLive, lastUpdated, compact }: LiveIndicatorPro
         }`}
       />
       <span>
-        {claim === 'live' ? 'Connected' : claim === 'pending' ? 'Connecting' : 'Disconnected'}
+        {claim === 'live' ? 'Connected' : claim === 'pending' ? 'Connecting' : hasBeenLive ? 'Live updates paused' : 'Live updates off'}
       </span>
       {timeAgo && (
         <span className="opacity-80">

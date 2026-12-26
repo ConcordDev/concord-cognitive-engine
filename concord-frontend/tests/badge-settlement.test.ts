@@ -59,7 +59,7 @@ describe('badge settlement (shared)', () => {
 
   it('the pending render carries no OFF word', () => {
     assert.match(indicator, /claim === 'pending' \? 'Connecting'/);
-    assert.match(indicator, /'CONNECTING'/);
+    assert.doesNotMatch(indicator, /'CONNECTING'|'Offline'|'Disconnected'/);
   });
 
   it('F9: the toolbar count names what it counts', () => {
