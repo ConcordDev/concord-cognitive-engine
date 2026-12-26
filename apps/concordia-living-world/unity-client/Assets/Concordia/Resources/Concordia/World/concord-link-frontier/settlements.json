@@ -1,0 +1,354 @@
+{
+  "kind": "concordia-settlements/v1",
+  "land": "concord-link-frontier",
+  "source": "Resources/Concordia/Canon/concord-link-frontier/countries.json",
+  "count": 6,
+  "settlements": [
+    {
+      "countryId": "frontier_couriers_guild",
+      "factionId": "frontier_couriers_guild",
+      "name": "The Couriers' Guild",
+      "land": "concord-link-frontier",
+      "grammar": "settlement",
+      "techLevel": "varies",
+      "magicLevel": "varies",
+      "capital": {
+        "name": "The Couriers' Guild",
+        "x": 48.86,
+        "z": -17.79
+      },
+      "gate": {
+        "id": "frontier_couriers_guild_gate",
+        "name": "The Couriers' Guild Gate",
+        "x": 48.86,
+        "z": -17.79,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "frontier_couriers_guild_district",
+          "name": "link_post_alpha",
+          "x": 56.86,
+          "z": -23.79,
+          "kind": "trade_zone"
+        },
+        {
+          "id": "frontier_couriers_guild_gate",
+          "name": "The Couriers' Guild Gate",
+          "x": 48.86,
+          "z": -17.79,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 23,
+      "preferredVisitOrder": 1,
+      "neighbourRoads": [
+        {
+          "to": "frontier_freenodes",
+          "fromCapital": {
+            "x": 48.86,
+            "z": -17.79
+          },
+          "toCapital": {
+            "x": 37.13,
+            "z": 45.85
+          },
+          "source": "disputed_border"
+        },
+        {
+          "to": "frontier_signal_pirates",
+          "fromCapital": {
+            "x": 48.86,
+            "z": -17.79
+          },
+          "toCapital": {
+            "x": -9.77,
+            "z": 28.37
+          },
+          "source": "disputed_border"
+        }
+      ],
+      "unknownNeighbours": []
+    },
+    {
+      "countryId": "frontier_freenodes",
+      "factionId": "frontier_freenodes",
+      "name": "The Freenodes",
+      "land": "concord-link-frontier",
+      "grammar": "settlement",
+      "techLevel": "varies",
+      "magicLevel": "varies",
+      "capital": {
+        "name": "The Freenodes",
+        "x": 37.13,
+        "z": 45.85
+      },
+      "gate": {
+        "id": "frontier_freenodes_gate",
+        "name": "The Freenodes Gate",
+        "x": 37.13,
+        "z": 45.85,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "frontier_freenodes_district",
+          "name": "brokers_camp",
+          "x": 45.13,
+          "z": 39.85,
+          "kind": "trade_zone"
+        },
+        {
+          "id": "frontier_freenodes_gate",
+          "name": "The Freenodes Gate",
+          "x": 37.13,
+          "z": 45.85,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 23,
+      "preferredVisitOrder": 2,
+      "neighbourRoads": [
+        {
+          "to": "frontier_couriers_guild",
+          "fromCapital": {
+            "x": 37.13,
+            "z": 45.85
+          },
+          "toCapital": {
+            "x": 48.86,
+            "z": -17.79
+          },
+          "source": "disputed_border"
+        },
+        {
+          "to": "frontier_signal_pirates",
+          "fromCapital": {
+            "x": 37.13,
+            "z": 45.85
+          },
+          "toCapital": {
+            "x": -9.77,
+            "z": 28.37
+          },
+          "source": "disputed_border"
+        }
+      ],
+      "unknownNeighbours": []
+    },
+    {
+      "countryId": "frontier_isolationists",
+      "factionId": "frontier_isolationists",
+      "name": "The Isolationist Enclaves",
+      "land": "concord-link-frontier",
+      "grammar": "settlement",
+      "techLevel": "varies",
+      "magicLevel": "varies",
+      "capital": {
+        "name": "The Isolationist Enclaves",
+        "x": 27.08,
+        "z": 35.94
+      },
+      "gate": {
+        "id": "frontier_isolationists_gate",
+        "name": "The Isolationist Enclaves Gate",
+        "x": 27.08,
+        "z": 35.94,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "frontier_isolationists_district",
+          "name": "enclave_north_ridge",
+          "x": 35.08,
+          "z": 29.94,
+          "kind": "trade_zone"
+        },
+        {
+          "id": "frontier_isolationists_gate",
+          "name": "The Isolationist Enclaves Gate",
+          "x": 27.08,
+          "z": 35.94,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 23,
+      "preferredVisitOrder": 4,
+      "neighbourRoads": [],
+      "unknownNeighbours": []
+    },
+    {
+      "countryId": "frontier_mesh_cult",
+      "factionId": "frontier_mesh_cult",
+      "name": "The Mesh Cult",
+      "land": "concord-link-frontier",
+      "grammar": "settlement",
+      "techLevel": "varies",
+      "magicLevel": "varies",
+      "capital": {
+        "name": "The Mesh Cult",
+        "x": -12.68,
+        "z": -59.67
+      },
+      "gate": {
+        "id": "frontier_mesh_cult_gate",
+        "name": "The Mesh Cult Gate",
+        "x": -12.68,
+        "z": -59.67,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "frontier_mesh_cult_district",
+          "name": "mesh_temple_central",
+          "x": -4.68,
+          "z": -65.67,
+          "kind": "trade_zone"
+        },
+        {
+          "id": "frontier_mesh_cult_gate",
+          "name": "The Mesh Cult Gate",
+          "x": -12.68,
+          "z": -59.67,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 23,
+      "preferredVisitOrder": 5,
+      "neighbourRoads": [],
+      "unknownNeighbours": []
+    },
+    {
+      "countryId": "frontier_pioneer_alliance",
+      "factionId": "frontier_pioneer_alliance",
+      "name": "The Pioneer Township Alliance",
+      "land": "concord-link-frontier",
+      "grammar": "settlement",
+      "techLevel": "varies",
+      "magicLevel": "varies",
+      "capital": {
+        "name": "The Pioneer Township Alliance",
+        "x": 46.82,
+        "z": -42.16
+      },
+      "gate": {
+        "id": "frontier_pioneer_alliance_gate",
+        "name": "The Pioneer Township Alliance Gate",
+        "x": 46.82,
+        "z": -42.16,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "frontier_pioneer_alliance_district",
+          "name": "alliance_council_township",
+          "x": 54.82,
+          "z": -48.16,
+          "kind": "trade_zone"
+        },
+        {
+          "id": "frontier_pioneer_alliance_gate",
+          "name": "The Pioneer Township Alliance Gate",
+          "x": 46.82,
+          "z": -42.16,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 23,
+      "preferredVisitOrder": 6,
+      "neighbourRoads": [
+        {
+          "to": "frontier_signal_pirates",
+          "fromCapital": {
+            "x": 46.82,
+            "z": -42.16
+          },
+          "toCapital": {
+            "x": -9.77,
+            "z": 28.37
+          },
+          "source": "disputed_border"
+        }
+      ],
+      "unknownNeighbours": []
+    },
+    {
+      "countryId": "frontier_signal_pirates",
+      "factionId": "frontier_signal_pirates",
+      "name": "The Signal Pirates",
+      "land": "concord-link-frontier",
+      "grammar": "settlement",
+      "techLevel": "varies",
+      "magicLevel": "varies",
+      "capital": {
+        "name": "The Signal Pirates",
+        "x": -9.77,
+        "z": 28.37
+      },
+      "gate": {
+        "id": "frontier_signal_pirates_gate",
+        "name": "The Signal Pirates Gate",
+        "x": -9.77,
+        "z": 28.37,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "frontier_signal_pirates_district",
+          "name": "pirate_cove_north",
+          "x": -1.77,
+          "z": 22.37,
+          "kind": "trade_zone"
+        },
+        {
+          "id": "frontier_signal_pirates_gate",
+          "name": "The Signal Pirates Gate",
+          "x": -9.77,
+          "z": 28.37,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 23,
+      "preferredVisitOrder": 3,
+      "neighbourRoads": [
+        {
+          "to": "frontier_couriers_guild",
+          "fromCapital": {
+            "x": -9.77,
+            "z": 28.37
+          },
+          "toCapital": {
+            "x": 48.86,
+            "z": -17.79
+          },
+          "source": "disputed_border"
+        },
+        {
+          "to": "frontier_freenodes",
+          "fromCapital": {
+            "x": -9.77,
+            "z": 28.37
+          },
+          "toCapital": {
+            "x": 37.13,
+            "z": 45.85
+          },
+          "source": "disputed_border"
+        },
+        {
+          "to": "frontier_pioneer_alliance",
+          "fromCapital": {
+            "x": -9.77,
+            "z": 28.37
+          },
+          "toCapital": {
+            "x": 46.82,
+            "z": -42.16
+          },
+          "source": "disputed_border"
+        }
+      ],
+      "unknownNeighbours": []
+    }
+  ]
+}

@@ -1,0 +1,982 @@
+{
+ "kind": "mixamo-metadata-manifest",
+ "version": 1,
+ "family": "characters/mixamo",
+ "generatedFrom": "local operator set (metadata only; no raw files in git)",
+ "count": 108,
+ "totalBytes": 3836034400,
+ "rows": [
+  {
+   "name": "Aj.fbx",
+   "relPath": "Aj.fbx",
+   "bytes": 6991376,
+   "sha256": "e3048c2e12924bd11076a25b8eb305b7685a7aea29c25f3b9f2fb24377c92546",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "akai_e_espiritu.fbx",
+   "relPath": "akai_e_espiritu.fbx",
+   "bytes": 4198688,
+   "sha256": "4e3a4ba47d4acf7e70c8813c5044aff6e0b65a1b41ab872c70354dc4619dc079",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Arissa.fbx",
+   "relPath": "Arissa.fbx",
+   "bytes": 6879712,
+   "sha256": "12a8b6a0fae9cf7ef6a49b420efd932cc10ed2030fc146abf21042161e3ff573",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Big_Vegas.fbx",
+   "relPath": "Big_Vegas.fbx",
+   "bytes": 3834400,
+   "sha256": "6262d1266db3706946c67c35fa738ce6121c598e4e7eb7b280c2b209b9c38a9f",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Brute.fbx",
+   "relPath": "Brute.fbx",
+   "bytes": 24341360,
+   "sha256": "10e641b48d6f21155bd519a1904388c2eac0acac8a1944fe95f14432aeb94368",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "castle_guard_01.fbx",
+   "relPath": "castle_guard_01.fbx",
+   "bytes": 5302672,
+   "sha256": "ed79c7677d873eab3a26a97ea75fbd25676b1fef09209ac3ca1111b6156358f7",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Castle_Guard_02.fbx",
+   "relPath": "Castle_Guard_02.fbx",
+   "bytes": 5308720,
+   "sha256": "2d2d816b23ebd1233c6425c6f0c16d304807f9265a64e273964c4c8aad80a56c",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "claire.fbx",
+   "relPath": "claire.fbx",
+   "bytes": 7773424,
+   "sha256": "9d0cc7ca2a677be32ba9c5736213fd18c8ea881010a182daf093bb3124a833dc",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "copzombie_l_actisdato.fbx",
+   "relPath": "copzombie_l_actisdato.fbx",
+   "bytes": 22052560,
+   "sha256": "935f9bd0f068a67327b6eefd272964f5401e933a405071e7446ef89de07bada6",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Demon_T_Wiezzorek.fbx",
+   "relPath": "Demon_T_Wiezzorek.fbx",
+   "bytes": 11329840,
+   "sha256": "8a897f7348e50ff639f8bceb7aaa86e6d76b01032fea0f551441cc6f6c3e3e0b",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Dreyar_By_M.Aure.fbx",
+   "relPath": "Dreyar_By_M.Aure.fbx",
+   "bytes": 7680624,
+   "sha256": "8fc8e296c8eb463eb127da52f4351b3ded72fdaecba20b42567236d015a798b3",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Ely_By_K.Atienza.fbx",
+   "relPath": "Ely_By_K.Atienza.fbx",
+   "bytes": 4928496,
+   "sha256": "c2bd14fbe2fc3a36cd84e3b9caf9dc99fca0cc1ac04720b33c4e1c94f72e974b",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Erika_Archer_With_Bow_Arrow.fbx",
+   "relPath": "Erika_Archer_With_Bow_Arrow.fbx",
+   "bytes": 25094672,
+   "sha256": "cc788b24ccc734a3ccc528f4cbb00669fdceb7cba169affe51f300cc7b1ae643",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Erika_Archer.fbx",
+   "relPath": "Erika_Archer.fbx",
+   "bytes": 19585584,
+   "sha256": "d6dd3dd040e26e827c96b74d875fe57668aa13d98edfc6cf68baca617a0cea99",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Eve_By_J.Gonzales.fbx",
+   "relPath": "Eve_By_J.Gonzales.fbx",
+   "bytes": 15340304,
+   "sha256": "8eab3bce2b1bd2fba49cdf3ad7de8e80de40b6a0dc50192bce2262d500f77284",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Exo_Gray.fbx",
+   "relPath": "Exo_Gray.fbx",
+   "bytes": 32207120,
+   "sha256": "b626399e3743087a568e19f6bf7170e53b1af80e8d0506094aaa2596f611b480",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "exo_red.fbx",
+   "relPath": "exo_red.fbx",
+   "bytes": 34269920,
+   "sha256": "320ce06579de8d3332802f7052fd9cc16f1c763194a26fba857ac7ab068d8de5",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Ganfaul_M_Aure.fbx",
+   "relPath": "Ganfaul_M_Aure.fbx",
+   "bytes": 7309200,
+   "sha256": "f16e720effa03bffd0cceaed8b3ead72c6f2142b1a4b454932e2974ff9516794",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Ch01_nonPBR.fbx",
+   "relPath": "Generic_Bodies/Ch01_nonPBR.fbx",
+   "bytes": 54869760,
+   "sha256": "568d50fc9f2f9a8ca01fcdfcdcddb1b36558cc30334a9a06ea65845600a59cbd",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Ch02_nonPBR.fbx",
+   "relPath": "Generic_Bodies/Ch02_nonPBR.fbx",
+   "bytes": 50037856,
+   "sha256": "78c9168b47eab15ea929ef8ec45d8792c0d1dc9acbf6a246374bb731c1dfe51e",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Ch03_nonPBR.fbx",
+   "relPath": "Generic_Bodies/Ch03_nonPBR.fbx",
+   "bytes": 20974352,
+   "sha256": "567614a612bd9f405e7e36bc6cefbc5824a1737162813f373330f51383ad3784",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Ch04_nonPBR.fbx",
+   "relPath": "Generic_Bodies/Ch04_nonPBR.fbx",
+   "bytes": 56602720,
+   "sha256": "ed577e6f3351f434d6dde2c0e4bd69fa721034607ce086531f7ab87c18ebd949",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Ch05_nonPBR.fbx",
+   "relPath": "Generic_Bodies/Ch05_nonPBR.fbx",
+   "bytes": 120031776,
+   "sha256": "4c6fe3befffdef47919bb8f737fb7738ba70c4a3f27f651bc1d11d5a6cdf6751",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Ch06_nonPBR.fbx",
+   "relPath": "Generic_Bodies/Ch06_nonPBR.fbx",
+   "bytes": 54671904,
+   "sha256": "481f9efa8f73654bfe2950a37ee942f0bb49262a8857eb935495a2d5c0b3f4a3",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Ch07_nonPBR.fbx",
+   "relPath": "Generic_Bodies/Ch07_nonPBR.fbx",
+   "bytes": 49979392,
+   "sha256": "fa942c6e828465a43568f6781862a2ea25620af8f7eb1f566cd123af8cb8a99e",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Ch08_nonPBR.fbx",
+   "relPath": "Generic_Bodies/Ch08_nonPBR.fbx",
+   "bytes": 87270128,
+   "sha256": "512770dc52fd00594f53ed70e7aadb73af4176d92e747c6b3c5f3e83d7f19504",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Ch09_nonPBR.fbx",
+   "relPath": "Generic_Bodies/Ch09_nonPBR.fbx",
+   "bytes": 34244368,
+   "sha256": "b53104f4b56804c70802c58cdf59bf086ea07c58dd27ff1b6eb3a8b318317a3c",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Ch10_nonPBR.fbx",
+   "relPath": "Generic_Bodies/Ch10_nonPBR.fbx",
+   "bytes": 110587680,
+   "sha256": "6dd2c8761655ebcf9dcdbc34bfb9f7d1041696b948f926b1faa04b1fabaeffd8",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Ch11_nonPBR.fbx",
+   "relPath": "Generic_Bodies/Ch11_nonPBR.fbx",
+   "bytes": 62580192,
+   "sha256": "69416492aa30c2d141346b7ad80b28933c55daff4b61a303f32ff6e0cc37b095",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Ch12_nonPBR.fbx",
+   "relPath": "Generic_Bodies/Ch12_nonPBR.fbx",
+   "bytes": 45325872,
+   "sha256": "d19421c4c740749273c80a28c6c0a45558472fd823e686a7e9eed92b2ec84592",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Ch13_nonPBR.fbx",
+   "relPath": "Generic_Bodies/Ch13_nonPBR.fbx",
+   "bytes": 43214864,
+   "sha256": "c17c3b4302939cd980c4a3f802d65f4f7cf3211f00bb7308dd14960c2da36969",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Ch14_nonPBR.fbx",
+   "relPath": "Generic_Bodies/Ch14_nonPBR.fbx",
+   "bytes": 29810096,
+   "sha256": "1a99d05ce341ad324d10a64799c42e8f99efd739baf7183fbef97dfa7a3fff63",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Ch15_nonPBR.fbx",
+   "relPath": "Generic_Bodies/Ch15_nonPBR.fbx",
+   "bytes": 115014208,
+   "sha256": "27eb58b42e8e78b66b29d45078ae715c488248aa8ffdc9f51217582c31d0830c",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Ch16_nonPBR.fbx",
+   "relPath": "Generic_Bodies/Ch16_nonPBR.fbx",
+   "bytes": 53963824,
+   "sha256": "b3098787f4f56fa15ea65be231595f7edd910bf2c5750be23f948afe5b812511",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Ch17_nonPBR.fbx",
+   "relPath": "Generic_Bodies/Ch17_nonPBR.fbx",
+   "bytes": 65248544,
+   "sha256": "71b8a81caae15e1901da7515e6042a1fd91b2215e9c2ce760a60d0d800c6759a",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Ch18_nonPBR.fbx",
+   "relPath": "Generic_Bodies/Ch18_nonPBR.fbx",
+   "bytes": 13815152,
+   "sha256": "a8fd9267b2ffb4915c9ef4d0891f8f6362f638afda9ef99163b069c84e356cb8",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Ch19_nonPBR.fbx",
+   "relPath": "Generic_Bodies/Ch19_nonPBR.fbx",
+   "bytes": 53856816,
+   "sha256": "1f4cfa225070b1f52a82a071caa7bf190d4a724ab3a9d8855ba561c884a46f9d",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Ch20_nonPBR.fbx",
+   "relPath": "Generic_Bodies/Ch20_nonPBR.fbx",
+   "bytes": 52386288,
+   "sha256": "4c1ffa490e00b577548da5be4e1c46f09a48fef489615fbf590e54a8db482157",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Ch21_nonPBR.fbx",
+   "relPath": "Generic_Bodies/Ch21_nonPBR.fbx",
+   "bytes": 53094384,
+   "sha256": "438a14647a09667f4ba7da644e3f31efc5b74fecd32748ffda08252a90f61f8e",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Ch22_nonPBR.fbx",
+   "relPath": "Generic_Bodies/Ch22_nonPBR.fbx",
+   "bytes": 59319072,
+   "sha256": "1fb44a4336e452eb80350d778438f378fd53adef73ef1ee34ca75df0c825e271",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Ch23_nonPBR.fbx",
+   "relPath": "Generic_Bodies/Ch23_nonPBR.fbx",
+   "bytes": 53403248,
+   "sha256": "c3b3fcd1cb3e531adb5c15aa7d3ad4c8d86d4491d1404ab9dd1057f8982ba3f0",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Ch24_nonPBR.fbx",
+   "relPath": "Generic_Bodies/Ch24_nonPBR.fbx",
+   "bytes": 53356880,
+   "sha256": "e54e45ba05596e55162ec248ae2116f4db7465784b5e840bb33f552ab0ab9088",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Ch25_nonPBR.fbx",
+   "relPath": "Generic_Bodies/Ch25_nonPBR.fbx",
+   "bytes": 82992864,
+   "sha256": "1ebc29b5451eb63bf98b13a192e7088b756305037db2c2c3124af377586173f3",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Ch26_nonPBR.fbx",
+   "relPath": "Generic_Bodies/Ch26_nonPBR.fbx",
+   "bytes": 56196816,
+   "sha256": "c14595b733484eb47079c7582b294af694e73d18dd7bf81cdf33d4821970522f",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Ch27_nonPBR.fbx",
+   "relPath": "Generic_Bodies/Ch27_nonPBR.fbx",
+   "bytes": 56679376,
+   "sha256": "8479150011ef0dc3d0bbec6068b8819f46040229693464c7528033454d75e14e",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Ch28_nonPBR.fbx",
+   "relPath": "Generic_Bodies/Ch28_nonPBR.fbx",
+   "bytes": 50204624,
+   "sha256": "c4b2dd7018a52773242b6e01648e0a79a9600c378ff306b969772b11189e5cf2",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Ch29_nonPBR.fbx",
+   "relPath": "Generic_Bodies/Ch29_nonPBR.fbx",
+   "bytes": 69072976,
+   "sha256": "cca0ffb77ff20baec1c3807254b3a043bba568c0271cee03f8a2e354586973c2",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Ch30_nonPBR.fbx",
+   "relPath": "Generic_Bodies/Ch30_nonPBR.fbx",
+   "bytes": 100454544,
+   "sha256": "56301662ee98f4055cae86af5ad128f2e4c96283ad5fa694dd5301db88c2ba25",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Ch31_nonPBR.fbx",
+   "relPath": "Generic_Bodies/Ch31_nonPBR.fbx",
+   "bytes": 53924544,
+   "sha256": "9116f3546757e5e7ce5f2191bd879b91ad8f7cbc39fd118796622ed49123e09b",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Ch32_nonPBR.fbx",
+   "relPath": "Generic_Bodies/Ch32_nonPBR.fbx",
+   "bytes": 41547488,
+   "sha256": "d96bee432cc5079b892322549d99a12ed248a12673a0de3a6576efffff1cf020",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Ch33_nonPBR.fbx",
+   "relPath": "Generic_Bodies/Ch33_nonPBR.fbx",
+   "bytes": 54631568,
+   "sha256": "46cbc523a5bf5bd215535899085828242928222fad88f75620748f2f403a425a",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Ch34_nonPBR.fbx",
+   "relPath": "Generic_Bodies/Ch34_nonPBR.fbx",
+   "bytes": 28052288,
+   "sha256": "60d4d02a6a2f8a0adeb266212505f6f04c0cc6b0ed82c333618a568f6535246e",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Ch35_nonPBR.fbx",
+   "relPath": "Generic_Bodies/Ch35_nonPBR.fbx",
+   "bytes": 142437824,
+   "sha256": "8173fe56f33883d324f9e6f4ff60f8d654cf4dea5ece14e84d4e413088231b24",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Ch36_nonPBR.fbx",
+   "relPath": "Generic_Bodies/Ch36_nonPBR.fbx",
+   "bytes": 35099440,
+   "sha256": "66a85bf853495160a75a1dc8ed570173e7d5e376ddbf7f2a0cbb6ab29466632e",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Ch37_nonPBR.fbx",
+   "relPath": "Generic_Bodies/Ch37_nonPBR.fbx",
+   "bytes": 52961840,
+   "sha256": "cb63c9ce6987453b767fac88b9c76d2d3bc0c7a6f3d1f619a4decbe5127124c2",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Ch38_nonPBR.fbx",
+   "relPath": "Generic_Bodies/Ch38_nonPBR.fbx",
+   "bytes": 52055952,
+   "sha256": "db33db5a4c6708a886d75a00c04bfe391076f0cdbabd90b05d54015f6a8fdf08",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Ch39_nonPBR.fbx",
+   "relPath": "Generic_Bodies/Ch39_nonPBR.fbx",
+   "bytes": 41839904,
+   "sha256": "13bce17cbbc2febc03a93f65230a6fcba84b3abf27ecbf9944678088a10d919f",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Ch40_nonPBR.fbx",
+   "relPath": "Generic_Bodies/Ch40_nonPBR.fbx",
+   "bytes": 115604352,
+   "sha256": "145f12e8e468aece3abfd77e6f7f1591c1a41a62768b9167196d27967a89eee9",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Ch41_nonPBR.fbx",
+   "relPath": "Generic_Bodies/Ch41_nonPBR.fbx",
+   "bytes": 46758176,
+   "sha256": "30267ed1de16f4ccddcc7bcbd696ad82cb1e94cab21861643cf41f04352822e3",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Ch42_nonPBR.fbx",
+   "relPath": "Generic_Bodies/Ch42_nonPBR.fbx",
+   "bytes": 53981136,
+   "sha256": "6fd5e029a9970fb8601862435420951b2fead4df68dc2c879a156368ceb88264",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Ch43_nonPBR.fbx",
+   "relPath": "Generic_Bodies/Ch43_nonPBR.fbx",
+   "bytes": 43224976,
+   "sha256": "95987d47b9d6860973146e5c4714e5e0be285bf935c71ba46f0a3ecbf0f7d1e3",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Ch44_nonPBR.fbx",
+   "relPath": "Generic_Bodies/Ch44_nonPBR.fbx",
+   "bytes": 98272560,
+   "sha256": "3a988ed98f3cf05f14bef6c148deb8a49308307b7d13f776a5ebfecee2999770",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Ch45_nonPBR.fbx",
+   "relPath": "Generic_Bodies/Ch45_nonPBR.fbx",
+   "bytes": 16610864,
+   "sha256": "878d39d71cbae5ac4df1d70fcbcd11208a89c53fd78896aeb293e9f67a02e785",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Ch46_nonPBR.fbx",
+   "relPath": "Generic_Bodies/Ch46_nonPBR.fbx",
+   "bytes": 28980112,
+   "sha256": "d1aa8a5a6c9bc4bb47e6b0debcfbc9326c8cde51272e8a6de322b9f5ecd58ffe",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Ch47_nonPBR.fbx",
+   "relPath": "Generic_Bodies/Ch47_nonPBR.fbx",
+   "bytes": 53760432,
+   "sha256": "9b855cd00124ddd13c45c2548fa78540687bd7219cc42e963837e91aa194b36f",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Ch48_nonPBR.fbx",
+   "relPath": "Generic_Bodies/Ch48_nonPBR.fbx",
+   "bytes": 101322256,
+   "sha256": "389c6d5b0477071b9f1c36c88bd3280e532459da18b299ee928bf4eaa94a7a97",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Ch49_nonPBR.fbx",
+   "relPath": "Generic_Bodies/Ch49_nonPBR.fbx",
+   "bytes": 117142864,
+   "sha256": "9fe787e1ad6920a6311e5f0e46dd463db71034f5a7cd11bea2cf42ef6e04eb10",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Ch50_nonPBR.fbx",
+   "relPath": "Generic_Bodies/Ch50_nonPBR.fbx",
+   "bytes": 121570336,
+   "sha256": "c8a99883a8f04f2544d120d2cc414911440ce6f1cd3d28238335cac2ffe948ed",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Girlscout_T_Masuyama.fbx",
+   "relPath": "Girlscout_T_Masuyama.fbx",
+   "bytes": 19201024,
+   "sha256": "5919af19472faa316e2659ed1ac8de8c4e3ebbe9d6ea58b4ea17c589eaeb8a4a",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "goblin_d_shareyko.fbx",
+   "relPath": "goblin_d_shareyko.fbx",
+   "bytes": 19123584,
+   "sha256": "588be21c7a80c6895515b3dcd9cb69f5105619ea7c2e7d1deb186b2ab3eb3040",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Heraklios_By_A._Dizon.fbx",
+   "relPath": "Heraklios_By_A._Dizon.fbx",
+   "bytes": 21757968,
+   "sha256": "4c4548f8b12c397efb45b84b47887266463614be6b32664295926b6ac497fb08",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Kachujin_G_Rosales.fbx",
+   "relPath": "Kachujin_G_Rosales.fbx",
+   "bytes": 18686656,
+   "sha256": "365ad2247f521aaf5ad49159848067626ce72f3c1f572abac9ddb340668ca42d",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "kaya.fbx",
+   "relPath": "kaya.fbx",
+   "bytes": 8792976,
+   "sha256": "ae8b4b24bdd52d25d67fd6b0e2428c07cddceb0c7762dfb653277ac186cb63da",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Knight_D_Pelegrini.fbx",
+   "relPath": "Knight_D_Pelegrini.fbx",
+   "bytes": 10861488,
+   "sha256": "ff1d078993e81f531f933163a63d504c25f2d604b9962d114148c6c5fc039e6c",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Lola_B_Styperek.fbx",
+   "relPath": "Lola_B_Styperek.fbx",
+   "bytes": 4029280,
+   "sha256": "38c6f3cd310f72343c7fc57d750f933093d238ea5b85aa2c3ee6c91652eb37e7",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Maria_J_J_Ong.fbx",
+   "relPath": "Maria_J_J_Ong.fbx",
+   "bytes": 15540512,
+   "sha256": "e4015ea260f4df6acbfc283a9f18c1ff65513fa405f1c5f3650cb21a93de5127",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Maria_WProp_J_J_Ong.fbx",
+   "relPath": "Maria_WProp_J_J_Ong.fbx",
+   "bytes": 15616896,
+   "sha256": "5b16f7137410a8f2b4292be56e5941b468be2685a4ed1aba93ad11acb66bc25d",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Maw_J_Laygo.fbx",
+   "relPath": "Maw_J_Laygo.fbx",
+   "bytes": 13121776,
+   "sha256": "5e84372a27cba989e24061aa1c29f234d8e9403ab34bf855fc3ce332763c98bf",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Medea_By_M._Arrebola.fbx",
+   "relPath": "Medea_By_M._Arrebola.fbx",
+   "bytes": 4725856,
+   "sha256": "5b306e1c620674a1b6c1190ed23d537f3a1b829bd4ae84f18acdbe90b702325c",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Mremireh_O_Desbiens.fbx",
+   "relPath": "Mremireh_O_Desbiens.fbx",
+   "bytes": 14284896,
+   "sha256": "7bf8001673881a41636911d038424827782af12f4587056b1f65233eb1128fe2",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Mutant.fbx",
+   "relPath": "Mutant.fbx",
+   "bytes": 19805248,
+   "sha256": "ed7866fbdd489b3e22b0b1f1c2331ccdaa8a98b1e8929347ff64951a51add91a",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Nightshade_J_Friedrich.fbx",
+   "relPath": "Nightshade_J_Friedrich.fbx",
+   "bytes": 16136592,
+   "sha256": "455ad47ed565258c9bd2ab83806b2252cfce63af846646172d732d55a3fb40f7",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Paladin_J_Nordstrom.fbx",
+   "relPath": "Paladin_J_Nordstrom.fbx",
+   "bytes": 9045904,
+   "sha256": "67410fcabf813e9feb592ce212dab8ab949f2efd9f192411b1bcac661f1ebcbc",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Paladin_WProp_J_Nordstrom.fbx",
+   "relPath": "Paladin_WProp_J_Nordstrom.fbx",
+   "bytes": 9202096,
+   "sha256": "770791e2fff968708bb422f2e887d0baa8cd96dafb159a33e77c508711cf3bca",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Parasite_L_Starkie.fbx",
+   "relPath": "Parasite_L_Starkie.fbx",
+   "bytes": 15772080,
+   "sha256": "bda28322d45b2333621aa828983e633394a4bd708aed3972db4797e1b47ab8aa",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "passive_marker_man.fbx",
+   "relPath": "passive_marker_man.fbx",
+   "bytes": 5677696,
+   "sha256": "355ca9fa1d7c1d920a2eb1ed072d6ef5e8b93f52b05f986632ca00db45d3e359",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Peasant_Girl.fbx",
+   "relPath": "Peasant_Girl.fbx",
+   "bytes": 4962784,
+   "sha256": "17b404d8a1276f98c8573e6ccf5565e1267905dadab11a40d7db9406a31e67d4",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Peasant_Man.fbx",
+   "relPath": "Peasant_Man.fbx",
+   "bytes": 3624400,
+   "sha256": "a96f12228bf1daae19daa177895cbef7fc06770692050f41f46029ae3545dad6",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Pirate_By_P._Konstantinov.fbx",
+   "relPath": "Pirate_By_P._Konstantinov.fbx",
+   "bytes": 7046128,
+   "sha256": "a5dd1665f02c0361ab18fb7f06c943d40e6a58fde42cbdae8eef711c3ec88b72",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Prisoner_B_Styperek.fbx",
+   "relPath": "Prisoner_B_Styperek.fbx",
+   "bytes": 11450992,
+   "sha256": "d1994017c170319a3bc87d6ce147530919825025b825773b43c2a07281aef1ba",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Pumpkinhulk_L_Shaw.fbx",
+   "relPath": "Pumpkinhulk_L_Shaw.fbx",
+   "bytes": 13419072,
+   "sha256": "2ccb45fa1fc181696e127db9cc532cfb821cdfaf9d8a49cecb7d354f61cd7864",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Remy.fbx",
+   "relPath": "Remy.fbx",
+   "bytes": 28338736,
+   "sha256": "c628090ae69bbc6670b80246bb39364818c7ca6bf9f80ae7cad7c5a035bac113",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Skeletonzombie_T_Avelange.fbx",
+   "relPath": "Skeletonzombie_T_Avelange.fbx",
+   "bytes": 17508416,
+   "sha256": "094348a266bbb44ff5c8cb2223b4b9762c2a712aaa5959d7921f274c5a209f1c",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Sporty_Granny.fbx",
+   "relPath": "Sporty_Granny.fbx",
+   "bytes": 5063600,
+   "sha256": "dc0336b79fd359a0cd330cb1c5e0c8fcfe267dc4d6f413cb16855c239958560f",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Survivor_A_Lusth.fbx",
+   "relPath": "Survivor_A_Lusth.fbx",
+   "bytes": 19214832,
+   "sha256": "882a1387734c3826c9f7b2e73cd09fa4adf858a232c0d33cda904ce35c64998f",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Swat.fbx",
+   "relPath": "Swat.fbx",
+   "bytes": 5674912,
+   "sha256": "0601f9c052995812e8b3e70cf30908ffa147fcdeaf589376af3fb22165b4900a",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "The_Boss.fbx",
+   "relPath": "The_Boss.fbx",
+   "bytes": 6242272,
+   "sha256": "0dc68b2cc4accdbd817c507dc9efa0084e24f57642782961d99a4b84f8a550be",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Ty.fbx",
+   "relPath": "Ty.fbx",
+   "bytes": 5253680,
+   "sha256": "8785387a3d667a6ef01525bb4395b7e3427d41378ecbccc281edc2a24a7cca24",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Uriel_A_Plotexia.fbx",
+   "relPath": "Uriel_A_Plotexia.fbx",
+   "bytes": 13619504,
+   "sha256": "9419025a77f6b21213f026710bdae0b93dcb273edffcd046a74144318f64326b",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Vampire_A_Lusth.fbx",
+   "relPath": "Vampire_A_Lusth.fbx",
+   "bytes": 16130944,
+   "sha256": "40de87e0b09ec541de7eea7c9bdbcac3ba3206b550b3bcb75f1c4507c1ece587",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Vanguard_By_T._Choonyung.fbx",
+   "relPath": "Vanguard_By_T._Choonyung.fbx",
+   "bytes": 11404448,
+   "sha256": "f25bfb5c7b6224c29d8bc2dffb0bd57ac6bf9be4352e3b63abbb73d9403e4870",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Warrok_W_Kurniawan.fbx",
+   "relPath": "Warrok_W_Kurniawan.fbx",
+   "bytes": 12072960,
+   "sha256": "bd21b151f32fb8b806d6300ae1eb6ac9a3d2a7693137a92f4a3987eec449237c",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Warzombie_F_Pedroso.fbx",
+   "relPath": "Warzombie_F_Pedroso.fbx",
+   "bytes": 13774720,
+   "sha256": "1ed03683869a04a9dbb9ff52c04cf9df4d119133235fb300f9d4cfb8d63c26a4",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Whiteclown_N_Hallin.fbx",
+   "relPath": "Whiteclown_N_Hallin.fbx",
+   "bytes": 6643920,
+   "sha256": "1e3bfc87beab1ce70ff2239956b3028a75902e41131bedcfee5aa23043d8ff8a",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "X_Bot.fbx",
+   "relPath": "X_Bot.fbx",
+   "bytes": 1750032,
+   "sha256": "71132b5d76f6aa05a6e31c6cc5d1d276bd76f40e3ab43781b141a74e9ab8c580",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Y_Bot.fbx",
+   "relPath": "Y_Bot.fbx",
+   "bytes": 1982368,
+   "sha256": "22b96349e321646597a33bc93546278d3d2b8a29a71c9e94afa1becc8bc191cf",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Yaku_J_Ignite.fbx",
+   "relPath": "Yaku_J_Ignite.fbx",
+   "bytes": 20107744,
+   "sha256": "a20fd34ab67995e1f4cfd01e242017720378c7eba2b0524147346ce001babc7b",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  },
+  {
+   "name": "Zombiegirl_W_Kurniawan.fbx",
+   "relPath": "Zombiegirl_W_Kurniawan.fbx",
+   "bytes": 15897248,
+   "sha256": "d77c5128bf4ad242ccb266f1ef35d705c18d039ad2c3f7de76d2f1f3f8536b68",
+   "guid": null,
+   "family": "characters/mixamo",
+   "license_class": "in_game_only"
+  }
+ ]
+}

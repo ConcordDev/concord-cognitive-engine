@@ -29,10 +29,19 @@ export const EVENTS = ["claimed", "pr_open", "ci_green", "merged", "blocked"];
 export function ledgerDir(env = process.env) {
   return env.CONCORDIA_LEDGER_DIR || path.join(os.homedir(), ".zuko", "concordia-ledger");
 }
-export const builderFile = (dir, builder) => path.join(dir, `ledger.${builder}.jsonl`);
+// Builder/ticket ids become file names / ledger keys: one safe token,
+// never a path. Letters, digits, dot, dash, underscore; no leading dot.
+export const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+export function assertSafeId(kind, value) {
+  if (!SAFE_ID.test(String(value ?? "")) || String(value).includes(".."))
+    throw new Error(`${kind} id "${value}" is not a safe single token`);
+  return value;
+}
+export const builderFile = (dir, builder) => path.join(dir, `ledger.${assertSafeId("builder", builder)}.jsonl`);
 
 export function appendEvent({ builder, ticket, event, sha, evidence }, { dir, now = Date.now() } = {}) {
   if (!builder || !ticket || !event) throw new Error("appendEvent needs builder, ticket, event");
+  assertSafeId("builder", builder); assertSafeId("ticket", ticket);
   if (!EVENTS.includes(event)) throw new Error(`unknown ledger event "${event}" (one of ${EVENTS.join(", ")})`);
   if (event === "blocked" && !evidence) throw new Error("a blocked event carries its reason in evidence (plan S13: die loudly)");
   const rec = { ts: new Date(now).toISOString(), builder, ticket, event };
@@ -60,7 +69,7 @@ export function unionEvents(events) {
   const seen = new Set();
   const deduped = [];
   for (const e of events) {
-    const key = `${e.ticket}${e.event}${e.ts}`;
+    const key = `${e.ticket}\u0000${e.event}\u0000${e.ts}`;
     if (seen.has(key)) continue;
     seen.add(key);
     deduped.push(e);
@@ -71,7 +80,8 @@ export function unionEvents(events) {
 export const unionLedger = (dir) => unionEvents(readEvents(dir));
 
 export function ticketState(events, ticket) {
-  const mine = events.filter((e) => e.ticket === ticket);
+  const mine = events.filter((e) => e.ticket === ticket)
+    .sort((a, b) => (a.ts < b.ts ? -1 : a.ts > b.ts ? 1 : 0));
   return mine.length ? mine[mine.length - 1] : null;
 }
 

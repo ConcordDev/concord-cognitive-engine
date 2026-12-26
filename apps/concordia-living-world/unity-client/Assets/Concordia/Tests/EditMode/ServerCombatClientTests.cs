@@ -16,6 +16,7 @@ namespace Concordia.Tests
         {
             if (_go) Object.DestroyImmediate(_go);
             ServerProgress.Reset();
+            ServerStrikeAck.Reset();
             KitBag.Reset();
         }
 
@@ -85,6 +86,36 @@ namespace Concordia.Tests
             ServerProgress.Apply("{\"data\":{}}");
             ServerProgress.Apply("not json");
             Assert.IsFalse(ServerProgress.Has);
+        }
+
+        [Test]
+        public void ServerStrikeAckRecordsHitExactlyAsServerResolvedIt()
+        {
+            Assert.IsTrue(ServerStrikeAck.Apply(
+                "{\"evt\":\"npc:attack:ack\",\"data\":{\"ok\":true,\"kill\":false," +
+                "\"damageResult\":{\"finalDamage\":17,\"isCrit\":false},\"playerHp\":83,\"playerMaxHp\":100,\"status\":200}}"));
+            Assert.IsTrue(ServerStrikeAck.Has);
+            Assert.IsTrue(ServerStrikeAck.Ok);
+            Assert.AreEqual(17f, ServerStrikeAck.FinalDamage);
+            Assert.IsTrue(ServerStrikeAck.HasPlayerHp);
+            Assert.AreEqual(83f, ServerStrikeAck.PlayerHp);
+            Assert.IsFalse(ServerStrikeAck.Kill);
+        }
+
+        [Test]
+        public void ServerStrikeAckEvadeAndRefusalAndNullHpAreHonest()
+        {
+            Assert.IsTrue(ServerStrikeAck.Apply(
+                "{\"data\":{\"ok\":true,\"evaded\":true,\"reason\":\"iframe\",\"finalDamage\":0,\"playerHp\":null,\"status\":200}}"));
+            Assert.IsTrue(ServerStrikeAck.Evaded);
+            Assert.AreEqual(0f, ServerStrikeAck.FinalDamage);
+            Assert.IsFalse(ServerStrikeAck.HasPlayerHp, "null hp is not 0 hp");
+            Assert.IsTrue(ServerStrikeAck.Apply(
+                "{\"data\":{\"ok\":false,\"error\":\"concordant_law_refusal\",\"status\":403}}"));
+            Assert.IsFalse(ServerStrikeAck.Ok);
+            Assert.AreEqual("concordant_law_refusal", ServerStrikeAck.Reason);
+            Assert.IsFalse(ServerStrikeAck.Apply("not json"));
+            Assert.IsNotNull(ServerStrikeAck.LastError);
         }
 
         static void LogAssertIgnore() => UnityEngine.TestTools.LogAssert.ignoreFailingMessages = true;

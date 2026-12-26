@@ -30,6 +30,13 @@ export function applyUnityWebEmbed(html) {
       ".then((unityInstance) => {\n                window.unityInstance = unityInstance;",
     );
   }
+  // A failed start used to be a browser alert over a dead loading bar. Tell the
+  // world lens instead (WorldUnityShell listens) so it can say so in plain words
+  // and open the lighter tools.
+  out = out.replace(
+    /\.catch\(\(message\) => \{\s*alert\(message\);\s*\}\)/,
+    '.catch((message) => {\n                var bar = document.querySelector("#unity-loading-bar"); if (bar) bar.style.display = "none";\n                try { window.parent.postMessage({ type: "concordia-unity-error", message: String(message) }, window.location.origin); } catch (e) { /* no parent */ }\n              })',
+  );
   out = out.replace(/canvas\.style\.width = "960px";/, 'canvas.style.width = "100%";');
   out = out.replace(/canvas\.style\.height = "600px";/, 'canvas.style.height = "100%";');
   return out;

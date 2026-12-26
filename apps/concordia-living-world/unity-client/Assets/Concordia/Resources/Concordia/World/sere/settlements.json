@@ -1,0 +1,710 @@
+{
+  "kind": "concordia-settlements/v1",
+  "land": "sere",
+  "source": "Resources/Concordia/Canon/sere/countries.json",
+  "count": 11,
+  "settlements": [
+    {
+      "countryId": "dovrane",
+      "factionId": "dovrane",
+      "name": "The Dovrane Reach",
+      "land": "sere",
+      "grammar": "river_delta-breadlands",
+      "techLevel": "varies",
+      "magicLevel": "varies",
+      "capital": {
+        "name": "The Dovrane Reach",
+        "x": 34.44,
+        "z": 16.06
+      },
+      "gate": {
+        "id": "dovrane_gate",
+        "name": "The Dovrane Reach Gate",
+        "x": 34.44,
+        "z": 16.06,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "dovrane_district",
+          "name": "dovrane_capital",
+          "x": 42.44,
+          "z": 10.06,
+          "kind": "trade_zone"
+        },
+        {
+          "id": "dovrane_gate",
+          "name": "The Dovrane Reach Gate",
+          "x": 34.44,
+          "z": 16.06,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 25.5,
+      "preferredVisitOrder": 10,
+      "neighbourRoads": [
+        {
+          "to": "keshar",
+          "fromCapital": {
+            "x": 34.44,
+            "z": 16.06
+          },
+          "toCapital": {
+            "x": -32,
+            "z": 55.43
+          },
+          "source": "disputed_border"
+        },
+        {
+          "to": "the_mercy_fund",
+          "fromCapital": {
+            "x": 34.44,
+            "z": 16.06
+          },
+          "toCapital": {
+            "x": -25.35,
+            "z": -47.68
+          },
+          "source": "disputed_border"
+        }
+      ],
+      "unknownNeighbours": []
+    },
+    {
+      "countryId": "hollowford_seed",
+      "factionId": "hollowford_seed",
+      "name": "Hollowford Seed",
+      "land": "sere",
+      "grammar": "breadlands-flooded_lowland",
+      "techLevel": "varies",
+      "magicLevel": "varies",
+      "capital": {
+        "name": "Hollowford Seed",
+        "x": -47.97,
+        "z": -1.68
+      },
+      "gate": {
+        "id": "hollowford_seed_gate",
+        "name": "Hollowford Seed Gate",
+        "x": -47.97,
+        "z": -1.68,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "hollowford_seed_district",
+          "name": "the_drowned_provinces",
+          "x": -39.97,
+          "z": -7.68,
+          "kind": "trade_zone"
+        },
+        {
+          "id": "hollowford_seed_gate",
+          "name": "Hollowford Seed Gate",
+          "x": -47.97,
+          "z": -1.68,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 23,
+      "preferredVisitOrder": 8,
+      "neighbourRoads": [
+        {
+          "to": "keshar",
+          "fromCapital": {
+            "x": -47.97,
+            "z": -1.68
+          },
+          "toCapital": {
+            "x": -32,
+            "z": 55.43
+          },
+          "source": "disputed_border"
+        },
+        {
+          "to": "the_open_table",
+          "fromCapital": {
+            "x": -47.97,
+            "z": -1.68
+          },
+          "toCapital": {
+            "x": -14.17,
+            "z": 61.39
+          },
+          "source": "disputed_border"
+        }
+      ],
+      "unknownNeighbours": []
+    },
+    {
+      "countryId": "house_aldermere",
+      "factionId": "house_aldermere",
+      "name": "House Aldermere",
+      "land": "sere",
+      "grammar": "offshore_haven-old_capital",
+      "techLevel": "varies",
+      "magicLevel": "varies",
+      "capital": {
+        "name": "House Aldermere",
+        "x": 44.5,
+        "z": -17.98
+      },
+      "gate": {
+        "id": "house_aldermere_gate",
+        "name": "House Aldermere Gate",
+        "x": 44.5,
+        "z": -17.98,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "house_aldermere_district",
+          "name": "the_settled_isles",
+          "x": 52.5,
+          "z": -23.98,
+          "kind": "trade_zone"
+        },
+        {
+          "id": "house_aldermere_gate",
+          "name": "House Aldermere Gate",
+          "x": 44.5,
+          "z": -17.98,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 23,
+      "preferredVisitOrder": 2,
+      "neighbourRoads": [
+        {
+          "to": "the_open_table",
+          "fromCapital": {
+            "x": 44.5,
+            "z": -17.98
+          },
+          "toCapital": {
+            "x": -14.17,
+            "z": 61.39
+          },
+          "source": "disputed_border"
+        }
+      ],
+      "unknownNeighbours": []
+    },
+    {
+      "countryId": "keshar",
+      "factionId": "keshar",
+      "name": "Keshar",
+      "land": "sere",
+      "grammar": "furnace_belt-highland",
+      "techLevel": "varies",
+      "magicLevel": "varies",
+      "capital": {
+        "name": "Keshar",
+        "x": -32,
+        "z": 55.43
+      },
+      "gate": {
+        "id": "keshar_gate",
+        "name": "Keshar Gate",
+        "x": -32,
+        "z": 55.43,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "keshar_district",
+          "name": "keshar_capital",
+          "x": -24,
+          "z": 49.43,
+          "kind": "trade_zone"
+        },
+        {
+          "id": "keshar_gate",
+          "name": "Keshar Gate",
+          "x": -32,
+          "z": 55.43,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 25.5,
+      "preferredVisitOrder": 11,
+      "neighbourRoads": [
+        {
+          "to": "dovrane",
+          "fromCapital": {
+            "x": -32,
+            "z": 55.43
+          },
+          "toCapital": {
+            "x": 34.44,
+            "z": 16.06
+          },
+          "source": "disputed_border"
+        },
+        {
+          "to": "the_tessera",
+          "fromCapital": {
+            "x": -32,
+            "z": 55.43
+          },
+          "toCapital": {
+            "x": -21.55,
+            "z": -46.22
+          },
+          "source": "disputed_border"
+        }
+      ],
+      "unknownNeighbours": []
+    },
+    {
+      "countryId": "the_clearing_spire",
+      "factionId": "the_clearing_spire",
+      "name": "The Clearing Spire",
+      "land": "sere",
+      "grammar": "spire_city",
+      "techLevel": "varies",
+      "magicLevel": "varies",
+      "capital": {
+        "name": "The Clearing Spire",
+        "x": -52.6,
+        "z": 16.08
+      },
+      "gate": {
+        "id": "the_clearing_spire_gate",
+        "name": "The Clearing Spire Gate",
+        "x": -52.6,
+        "z": 16.08,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "the_clearing_spire_district",
+          "name": "the_clearing_spire",
+          "x": -44.6,
+          "z": 10.08,
+          "kind": "trade_zone"
+        },
+        {
+          "id": "the_clearing_spire_gate",
+          "name": "The Clearing Spire Gate",
+          "x": -52.6,
+          "z": 16.08,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 20.5,
+      "preferredVisitOrder": 4,
+      "neighbourRoads": [
+        {
+          "to": "the_open_table",
+          "fromCapital": {
+            "x": -52.6,
+            "z": 16.08
+          },
+          "toCapital": {
+            "x": -14.17,
+            "z": 61.39
+          },
+          "source": "disputed_border"
+        }
+      ],
+      "unknownNeighbours": []
+    },
+    {
+      "countryId": "the_curtain",
+      "factionId": "the_curtain",
+      "name": "The Curtain",
+      "land": "sere",
+      "grammar": "spire_city",
+      "techLevel": "varies",
+      "magicLevel": "varies",
+      "capital": {
+        "name": "The Curtain",
+        "x": -31.69,
+        "z": 4.45
+      },
+      "gate": {
+        "id": "the_curtain_gate",
+        "name": "The Curtain Gate",
+        "x": -31.69,
+        "z": 4.45,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "the_curtain_district",
+          "name": "spire_city",
+          "x": -23.69,
+          "z": -1.55,
+          "kind": "trade_zone"
+        },
+        {
+          "id": "the_curtain_gate",
+          "name": "The Curtain Gate",
+          "x": -31.69,
+          "z": 4.45,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 23,
+      "preferredVisitOrder": 6,
+      "neighbourRoads": [
+        {
+          "to": "the_open_table",
+          "fromCapital": {
+            "x": -31.69,
+            "z": 4.45
+          },
+          "toCapital": {
+            "x": -14.17,
+            "z": 61.39
+          },
+          "source": "disputed_border"
+        }
+      ],
+      "unknownNeighbours": []
+    },
+    {
+      "countryId": "the_mercy_fund",
+      "factionId": "the_mercy_fund",
+      "name": "The Mercy Fund",
+      "land": "sere",
+      "grammar": "old_capital-flooded_lowland",
+      "techLevel": "varies",
+      "magicLevel": "varies",
+      "capital": {
+        "name": "The Mercy Fund",
+        "x": -25.35,
+        "z": -47.68
+      },
+      "gate": {
+        "id": "the_mercy_fund_gate",
+        "name": "The Mercy Fund Gate",
+        "x": -25.35,
+        "z": -47.68,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "the_mercy_fund_district",
+          "name": "old_capital",
+          "x": -17.35,
+          "z": -53.68,
+          "kind": "trade_zone"
+        },
+        {
+          "id": "the_mercy_fund_gate",
+          "name": "The Mercy Fund Gate",
+          "x": -25.35,
+          "z": -47.68,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 23,
+      "preferredVisitOrder": 5,
+      "neighbourRoads": [
+        {
+          "to": "dovrane",
+          "fromCapital": {
+            "x": -25.35,
+            "z": -47.68
+          },
+          "toCapital": {
+            "x": 34.44,
+            "z": 16.06
+          },
+          "source": "disputed_border"
+        },
+        {
+          "to": "keshar",
+          "fromCapital": {
+            "x": -25.35,
+            "z": -47.68
+          },
+          "toCapital": {
+            "x": -32,
+            "z": 55.43
+          },
+          "source": "disputed_border"
+        },
+        {
+          "to": "the_open_table",
+          "fromCapital": {
+            "x": -25.35,
+            "z": -47.68
+          },
+          "toCapital": {
+            "x": -14.17,
+            "z": 61.39
+          },
+          "source": "disputed_border"
+        }
+      ],
+      "unknownNeighbours": []
+    },
+    {
+      "countryId": "the_open_table",
+      "factionId": "the_open_table",
+      "name": "The Open Table",
+      "land": "sere",
+      "grammar": "highland-river_delta",
+      "techLevel": "varies",
+      "magicLevel": "varies",
+      "capital": {
+        "name": "The Open Table",
+        "x": -14.17,
+        "z": 61.39
+      },
+      "gate": {
+        "id": "the_open_table_gate",
+        "name": "The Open Table Gate",
+        "x": -14.17,
+        "z": 61.39,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "the_open_table_district",
+          "name": "the_unbound_provinces",
+          "x": -6.17,
+          "z": 55.39,
+          "kind": "trade_zone"
+        },
+        {
+          "id": "the_open_table_gate",
+          "name": "The Open Table Gate",
+          "x": -14.17,
+          "z": 61.39,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 25.5,
+      "preferredVisitOrder": 9,
+      "neighbourRoads": [
+        {
+          "to": "hollowford_seed",
+          "fromCapital": {
+            "x": -14.17,
+            "z": 61.39
+          },
+          "toCapital": {
+            "x": -47.97,
+            "z": -1.68
+          },
+          "source": "disputed_border"
+        },
+        {
+          "to": "the_curtain",
+          "fromCapital": {
+            "x": -14.17,
+            "z": 61.39
+          },
+          "toCapital": {
+            "x": -31.69,
+            "z": 4.45
+          },
+          "source": "disputed_border"
+        },
+        {
+          "to": "the_mercy_fund",
+          "fromCapital": {
+            "x": -14.17,
+            "z": 61.39
+          },
+          "toCapital": {
+            "x": -25.35,
+            "z": -47.68
+          },
+          "source": "disputed_border"
+        },
+        {
+          "to": "the_tessera",
+          "fromCapital": {
+            "x": -14.17,
+            "z": 61.39
+          },
+          "toCapital": {
+            "x": -21.55,
+            "z": -46.22
+          },
+          "source": "disputed_border"
+        },
+        {
+          "to": "verge_dynamics",
+          "fromCapital": {
+            "x": -14.17,
+            "z": 61.39
+          },
+          "toCapital": {
+            "x": -31.52,
+            "z": -12.74
+          },
+          "source": "disputed_border"
+        }
+      ],
+      "unknownNeighbours": []
+    },
+    {
+      "countryId": "the_tally_house",
+      "factionId": "the_tally_house",
+      "name": "The Tally House",
+      "land": "sere",
+      "grammar": "spire_city",
+      "techLevel": "varies",
+      "magicLevel": "varies",
+      "capital": {
+        "name": "The Tally House",
+        "x": -6.52,
+        "z": 28.26
+      },
+      "gate": {
+        "id": "the_tally_house_gate",
+        "name": "The Tally House Gate",
+        "x": -6.52,
+        "z": 28.26,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "the_tally_house_district",
+          "name": "the_clearing_spire",
+          "x": 1.48,
+          "z": 22.26,
+          "kind": "trade_zone"
+        },
+        {
+          "id": "the_tally_house_gate",
+          "name": "The Tally House Gate",
+          "x": -6.52,
+          "z": 28.26,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 23,
+      "preferredVisitOrder": 3,
+      "neighbourRoads": [
+        {
+          "to": "the_open_table",
+          "fromCapital": {
+            "x": -6.52,
+            "z": 28.26
+          },
+          "toCapital": {
+            "x": -14.17,
+            "z": 61.39
+          },
+          "source": "disputed_border"
+        }
+      ],
+      "unknownNeighbours": []
+    },
+    {
+      "countryId": "the_tessera",
+      "factionId": "the_tessera",
+      "name": "The Tessera",
+      "land": "sere",
+      "grammar": "spire_city-old_capital",
+      "techLevel": "varies",
+      "magicLevel": "varies",
+      "capital": {
+        "name": "The Tessera",
+        "x": -21.55,
+        "z": -46.22
+      },
+      "gate": {
+        "id": "the_tessera_gate",
+        "name": "The Tessera Gate",
+        "x": -21.55,
+        "z": -46.22,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "the_tessera_district",
+          "name": "the_clearing_spire",
+          "x": -13.55,
+          "z": -52.22,
+          "kind": "trade_zone"
+        },
+        {
+          "id": "the_tessera_gate",
+          "name": "The Tessera Gate",
+          "x": -21.55,
+          "z": -46.22,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 25.5,
+      "preferredVisitOrder": 1,
+      "neighbourRoads": [
+        {
+          "to": "the_open_table",
+          "fromCapital": {
+            "x": -21.55,
+            "z": -46.22
+          },
+          "toCapital": {
+            "x": -14.17,
+            "z": 61.39
+          },
+          "source": "disputed_border"
+        }
+      ],
+      "unknownNeighbours": []
+    },
+    {
+      "countryId": "verge_dynamics",
+      "factionId": "verge_dynamics",
+      "name": "Verge Dynamics",
+      "land": "sere",
+      "grammar": "furnace_belt-old_capital",
+      "techLevel": "varies",
+      "magicLevel": "varies",
+      "capital": {
+        "name": "Verge Dynamics",
+        "x": -31.52,
+        "z": -12.74
+      },
+      "gate": {
+        "id": "verge_dynamics_gate",
+        "name": "Verge Dynamics Gate",
+        "x": -31.52,
+        "z": -12.74,
+        "source": "gate_anchor"
+      },
+      "npcAnchors": [
+        {
+          "id": "verge_dynamics_district",
+          "name": "the_furnace_belt",
+          "x": -23.52,
+          "z": -18.74,
+          "kind": "trade_zone"
+        },
+        {
+          "id": "verge_dynamics_gate",
+          "name": "Verge Dynamics Gate",
+          "x": -31.52,
+          "z": -12.74,
+          "kind": "lore_anchor"
+        }
+      ],
+      "territoryRadius": 23,
+      "preferredVisitOrder": 7,
+      "neighbourRoads": [
+        {
+          "to": "the_open_table",
+          "fromCapital": {
+            "x": -31.52,
+            "z": -12.74
+          },
+          "toCapital": {
+            "x": -14.17,
+            "z": 61.39
+          },
+          "source": "disputed_border"
+        }
+      ],
+      "unknownNeighbours": []
+    }
+  ]
+}

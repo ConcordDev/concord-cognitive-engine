@@ -14,7 +14,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { appendEvent, readEvents, unionLedger, ticketState, builderFile } from "./ledger.mjs";
+import { appendEvent, readEvents, unionLedger, unionEvents, ticketState, builderFile } from "./ledger.mjs";
 import { beat, checkStalls, flagFile, QUIET_MS } from "./heartbeat.mjs";
 
 let dir, bridge;
@@ -73,5 +73,23 @@ describe("heartbeats and the stall flag (row 917's acceptance)", () => {
     assert.deepEqual(after.cleared, ["test-a"]);
     assert.ok(!fs.existsSync(flagFile(dir, "test-a")));
     assert.match(fs.readFileSync(bridge, "utf8"), /RECOVERED: test-a/);
+  });
+});
+
+describe("P0-08 batch-1 hardening", () => {
+  it("builder/ticket ids cannot traverse paths", () => {
+    assert.throws(() => appendEvent({ builder: "../evil", ticket: "P0-1", event: "claimed" }, { dir, now: t0 }), /builder/);
+    assert.throws(() => appendEvent({ builder: "ok", ticket: "../evil", event: "claimed" }, { dir, now: t0 }), /ticket/);
+    assert.throws(() => beat("../evil", { dir, now: t0 }), /builder/);
+    assert.ok(!fs.existsSync(path.join(dir, "..", "evil.json")));
+  });
+  it("union dedupe key cannot collide across field boundaries", () => {
+    const a={ticket:"P0-1",event:"claimed",ts:"2026-01-01T00:00:00.000Z",builder:"x"};
+    const b={ticket:"P0-1claimed",event:"",ts:"2026-01-01T00:00:00.000Z",builder:"y"};
+    assert.equal(unionEvents([a,b]).length,2);
+  });
+  it("ticketState is latest by ts even when input is unsorted", () => {
+    const ev=[{ticket:"P0-1",event:"merged",ts:"2026-01-02T00:00:00.000Z"},{ticket:"P0-1",event:"claimed",ts:"2026-01-01T00:00:00.000Z"}];
+    assert.equal(ticketState(ev,"P0-1").event,"merged");
   });
 });

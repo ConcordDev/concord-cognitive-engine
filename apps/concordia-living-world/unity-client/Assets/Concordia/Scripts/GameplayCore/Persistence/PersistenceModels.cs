@@ -45,6 +45,13 @@ namespace Concordia.GameplayCore.Persistence
         public int schemaVersion = 1;
         public string saveId;
         public string savedAtUtc;
+        /// <summary>P0-21: "server-first" when cf.save.serverFirst stripped
+        /// the server-owned sections at capture; "local" otherwise.
+        /// Absent on pre-P0-21 saves = local. Additive, schema stays 1.</summary>
+        public string saveAuthority;
+        /// <summary>Sections omitted at capture because the server owns
+        /// them (quests/skills/kit/npcs/factionStandings). Empty = none.</summary>
+        public List<string> omittedServerSections = new List<string>();
         public PersistencePayload payload = new PersistencePayload();
     }
 

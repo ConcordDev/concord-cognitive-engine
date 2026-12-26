@@ -96,7 +96,14 @@
         "interactable_by_player": false
       }
     ],
-    "starting_sparks": 3500
+    "starting_sparks": 3500,
+    "relationships": [
+      {
+        "npc_id": "scribe_isa_velt",
+        "type": "wary_respect",
+        "notes": "Isa catches what Asbir misses. He has not told her about the sealed cavity."
+      }
+    ]
   },
   {
     "id": "captain_ren_solare",
@@ -888,7 +895,14 @@
         "interactable_by_player": false
       }
     ],
-    "starting_sparks": 600
+    "starting_sparks": 600,
+    "relationships": [
+      {
+        "npc_id": "oracle_nesha_keep",
+        "type": "wary_truce",
+        "notes": "Nesha told Mira the dome will fail again. Mira has not told the Assembly."
+      }
+    ]
   },
   {
     "id": "innkeep_baren_hollow",
@@ -1081,7 +1095,14 @@
         "interactable_by_player": false
       }
     ],
-    "starting_sparks": 3500
+    "starting_sparks": 3500,
+    "relationships": [
+      {
+        "npc_id": "lord_curator_asbir_thelane",
+        "type": "reluctant_apprentice",
+        "notes": "She is uncertain whether to admire or resent him. She has noticed the sealed cavity."
+      }
+    ]
   },
   {
     "id": "bard_jora_kell",

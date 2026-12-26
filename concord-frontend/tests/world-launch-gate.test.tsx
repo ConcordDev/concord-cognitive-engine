@@ -38,7 +38,16 @@ function gzipBody() {
   };
 }
 
+// jsdom has no WebGL; these cases are about a browser that can run the player.
+const realGetContext = HTMLCanvasElement.prototype.getContext;
+function setWebGL(on: boolean) {
+  HTMLCanvasElement.prototype.getContext = (on
+    ? function (this: HTMLCanvasElement, kind: string) { return kind === 'webgl2' || kind === 'webgl' ? ({} as RenderingContext) : null; }
+    : () => null) as unknown as typeof realGetContext;
+}
+
 beforeEach(() => {
+  setWebGL(true);
   localStorage.clear();
   global.fetch = vi.fn(async (url: string) => {
     const isIndex = String(url).endsWith('index.html');
@@ -137,3 +146,47 @@ describe('World launch gate — turning autoload back off', () => {
     expect(screen.queryByTestId('world-unity-menu')).toBeNull();
   });
 });
+
+describe('World launch gate — a browser that cannot run 3D', () => {
+  it('says so on the gate and offers the lighter tools instead of the download', async () => {
+    setWebGL(false);
+    render(<WorldUnityShell />);
+    await screen.findByTestId('world-launch-gate');
+    expect(await screen.findByTestId('world-no-webgl')).toHaveTextContent(/can.t run the 3D world/);
+    expect(screen.queryByTestId('world-enter')).toBeNull();
+    fireEvent.click(screen.getByTestId('world-open-lighter'));
+    expect(await screen.findByTestId('world-advanced-os')).toBeInTheDocument();
+    expect(screen.getByTestId('world-no-3d-note')).toBeInTheDocument();
+    expect(screen.queryByTestId('world-back-to-unity')).toBeNull();
+    expect(screen.queryByTestId('unity-frame')).toBeNull();
+  });
+
+  it('autoload never starts the download without WebGL', async () => {
+    setWebGL(false);
+    localStorage.setItem(WORLD_AUTOLOAD_KEY, '1');
+    render(<WorldUnityShell />);
+    expect(await screen.findByTestId('world-no-webgl')).toBeInTheDocument();
+    expect(screen.queryByTestId('unity-frame')).toBeNull();
+  });
+
+  it('a start failure from the player opens the lighter tools with a plain note, not an alert', async () => {
+    const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => undefined);
+    render(<WorldUnityShell />);
+    await screen.findByTestId('world-launch-gate');
+    fireEvent.click(screen.getByTestId('world-enter'));
+    await screen.findByTestId('unity-frame');
+    window.dispatchEvent(new MessageEvent('message', { origin: window.location.origin, data: { type: 'concordia-unity-error', message: 'no WebGL' } }));
+    expect(await screen.findByTestId('world-no-3d-note')).toHaveTextContent(/couldn.t start the 3D world/);
+    expect(alertSpy).not.toHaveBeenCalled();
+    alertSpy.mockRestore();
+  });
+
+  it('ignores the same message from another origin', async () => {
+    render(<WorldUnityShell />);
+    await screen.findByTestId('world-launch-gate');
+    window.dispatchEvent(new MessageEvent('message', { origin: 'https://evil.example', data: { type: 'concordia-unity-error' } }));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByTestId('world-advanced-os')).toBeNull();
+  });
+});
+

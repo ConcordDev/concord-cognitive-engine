@@ -361,6 +361,7 @@ System.Collections.IEnumerator DressHeroAfterHub(Appearance look, ChaseCamera ch
             if (_player && !leanThrottled)
                 ContinentStream.Live?.Tick(_player.transform.position);
             WorldClock.Tick(Time.deltaTime);
+            Autosave.Tick(Time.realtimeSinceStartupAsDouble); // P0-25, no-op flag off
             // Frame 1 is Boot. Probe FindObjects across chunks here used to
             // keep Time.time at 0 so WalkBearing never took a step.
             if (Time.frameCount < 2) return;
@@ -829,6 +830,13 @@ System.Collections.IEnumerator DressHeroAfterHub(Appearance look, ChaseCamera ch
             // GameplayCoreBridge.OnDisable owns the editor-stop save path.
             if (UnityEditor.EditorApplication.isPlayingOrWillChangePlaymode) return;
 #endif
+            // P0-23: anchor first (flag-gated no-op), then local save.
+            if (ConcordClient.Live) _ = ConcordClient.Live.SendPlayerStateSave();
+            if (Autosave.Enabled)
+            {
+                Autosave.NotifyQuit(Time.realtimeSinceStartupAsDouble);
+                return;
+            }
             string error;
             if (!ConcordiaPersistenceService.TrySave(out error) && !string.IsNullOrEmpty(error))
                 Debug.LogWarning("[Concordia] unified lifecycle save: " + error);

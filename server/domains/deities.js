@@ -13,6 +13,7 @@
 
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { saveAfterWrites } from "../lib/lens-save-on-write.js";
+import { isQaLeftoverName } from "../lib/concordia-qa-leftovers.js";
 export default function registerDeitiesActions(registerLensAction) {
   registerLensAction = saveAfterWrites(guardAnonWrites(registerLensAction)); // anonymous callers can read, not write (lib/lens-authz.js)
   // ─── Shared state helpers ─────────────────────────────────────────────
@@ -204,8 +205,10 @@ export default function registerDeitiesActions(registerLensAction) {
     try {
       const s = getDeitiesState();
       const limit = Math.min(100, Math.max(1, Math.round(dNum(params.limit, 50))));
+      const me = dAid(_ctx);
       const deities = [...s.deities.values()]
         .filter((d) => !d.retired)
+        .filter((d) => d.authorUserId === me || !(isQaLeftoverName(d.name) || isQaLeftoverName(d.domainTitle)))
         .sort((a, b) => b.pilgrimCount - a.pilgrimCount || b.createdAt - a.createdAt)
         .slice(0, limit)
         .map(summarise);
@@ -226,7 +229,9 @@ export default function registerDeitiesActions(registerLensAction) {
       const minPilgrims = Math.max(0, Math.round(dNum(params.minPilgrims, 0)));
       const sort = ["popularity", "newest", "tone"].includes(params.sort)
         ? params.sort : "popularity";
-      let list = [...s.deities.values()].filter((d) => !d.retired);
+      const me = dAid(_ctx);
+      let list = [...s.deities.values()].filter((d) => !d.retired)
+        .filter((d) => d.authorUserId === me || !(isQaLeftoverName(d.name) || isQaLeftoverName(d.domainTitle)));
       if (q) {list = list.filter((d) =>
         d.name.toLowerCase().includes(q) ||
         (d.domainTitle || "").toLowerCase().includes(q) ||

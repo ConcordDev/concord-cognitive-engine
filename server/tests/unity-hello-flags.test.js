@@ -19,6 +19,26 @@ const EXPECTED_FLAGS = {
   "cf.anim.locomotionPolish": true,
   "cf.ui.settingsTabs": false,
   "cf.mature": false,
+  "cf.combat.serverAuthority": false,
+  "cf.net.livingHub": true,
+  "cf.save.serverFirst": false,
+  "cf.save.autosave": false,
+  "cf.save.playerState": false,
+  "cf.econ.vendors": false,
+  "cf.econ.stores": false,
+  "cf.mmo.hud": false,
+  "cf.mmo.resume": false,
+  "cf.mmo.singleStream": false,
+  // Batch 3 (M1 foundation) — all default OFF:
+  "cf.quality.profiles": false,
+  "cf.world.cells": false,
+  "cf.world.addressables": false,
+  "cf.anim.jumpFallLand": false,
+  "cf.anim.crouch": false,
+  "cf.anim.swim": false,
+  "cf.anim.social": false,
+  "cf.anim.combat": false,
+  "cf.perf.probe": false,
 };
 
 const stubDeps = {
@@ -86,4 +106,23 @@ test("P0-20 advertised set: a fresh copy of the frozen record", () => {
   copy["cf.mature"] = true;
   assert.equal(CONCORDIA_HELLO_FLAGS["cf.mature"], false);
   assert.equal(getConcordiaHelloFlags()["cf.mature"], false);
+});
+
+test("P0-20 batch-1 flags: env override flips only named flags, invalid values ignored", () => {
+  const prev = { ...process.env };
+  try {
+    process.env.CONCORDIA_FF_SAVE_SERVER_FIRST = "1";
+    process.env.CONCORDIA_FF_SAVE_AUTOSAVE = "true";
+    process.env.CONCORDIA_FF_COMBAT_SERVER_AUTHORITY = "banana";
+    const flags = getConcordiaHelloFlags();
+    assert.equal(flags["cf.save.serverFirst"], true);
+    assert.equal(flags["cf.save.autosave"], true);
+    assert.equal(flags["cf.combat.serverAuthority"], false);
+    assert.equal(flags["cf.net.livingHub"], true);
+    // Frozen defaults never mutate via env.
+    assert.equal(CONCORDIA_HELLO_FLAGS["cf.save.serverFirst"], false);
+  } finally {
+    for (const k of Object.keys(process.env)) if (!(k in prev)) delete process.env[k];
+    Object.assign(process.env, prev);
+  }
 });

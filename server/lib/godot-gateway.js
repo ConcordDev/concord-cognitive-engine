@@ -141,6 +141,57 @@ export function mountGodotGateway(httpServer, deps = {}) {
 
   /** @type {Map<string, Set<object>>} room name → set of client states */
   const rooms = new Map();
+
+  // MU-06 session resume (cf.mmo.resume, default off): when the mount's
+  // hello flags advertise it, auth issues a resume token and a reconnect
+  // presenting that token reattaches the same user + rooms. Presence is
+  // deduped: the older socket is told session:superseded and closed, so
+  // one user never has two live presences. Flag off (incl. the Godot
+  // mount, which advertises no flags): no token, hello unchanged.
+  const sessions = new Map(); // token -> { userId, rooms:Set, clientId }
+  // MU-04 single position stream (cf.mmo.singleStream, default off):
+  // userId -> owning clientId. The newest authenticated connection
+  // supersedes; an older connection's player:move is refused with a
+  // player:move:refused frame and never forwarded. Flag off: no owner
+  // is recorded and every stream forwards exactly as before.
+  const streamOwners = new Map();
+  const flagOn = (name) => {
+    if (typeof getHelloFlags !== "function") return false;
+    try { return getHelloFlags()?.[name] === true; } catch { return false; }
+  };
+  const newSessionToken = () =>
+    `sess_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 14)}${Math.random().toString(36).slice(2, 10)}`;
+  function attachSession(client, resumeToken) {
+    if (!flagOn("cf.mmo.resume")) return {};
+    let sess = typeof resumeToken === "string" ? sessions.get(resumeToken) : null;
+    const resumed = Boolean(sess && sess.userId === client.userId);
+    if (!resumed) {
+      sess = { userId: client.userId, rooms: new Set(), clientId: client.id };
+      resumeToken = newSessionToken();
+      sessions.set(resumeToken, sess);
+    }
+    // Dedupe presence: supersede any other live socket for this user.
+    for (const other of [...clients]) {
+      if (other !== client && other.authenticated && other.userId === client.userId
+          && other.ws.readyState === other.ws.OPEN) {
+        send(other.ws, "session:superseded", { reason: "resumed_elsewhere" });
+        try { other.ws.close(4410, "session_superseded"); } catch { /* survive */ }
+        leaveAllRooms(other);
+      }
+    }
+    const resumedRooms = resumed ? [...sess.rooms] : [];
+    for (const room of resumedRooms) if (ROOM_RE.test(room)) joinRoom(client, room);
+    sess.clientId = client.id;
+    client._sessionToken = resumeToken;
+    return {
+      sessionToken: resumeToken,
+      resumed,
+      resumedRooms,
+      // P0-22/23 integration: after a resume the client re-fetches
+      // server-owned state (player:state load) instead of trusting local.
+      stateFetch: resumed ? ["player:state"] : [],
+    };
+  }
   /** @type {Set<object>} all live client states */
   const clients = new Set();
 
@@ -464,11 +515,15 @@ function isBinaryMovePayload(p) {
       client.username = result.username;
       if (client._authTimer) { clearTimeout(client._authTimer); client._authTimer = null; }
       joinRoom(client, `user:${result.userId}`);
+      if (flagOn("cf.mmo.singleStream")) streamOwners.set(result.userId, client.id);
+      const sessionFields = attachSession(client,
+        typeof data.resumeToken === "string" ? data.resumeToken : null);
       send(client.ws, "hello", helloWithFlags({
         clientId: client.id,
         authenticated: true,
         userId: result.userId,
         username: result.username,
+        ...sessionFields,
       }));
       return;
     }
@@ -500,6 +555,7 @@ function isBinaryMovePayload(p) {
           return;
         }
         joinRoom(client, room);
+        if (client._sessionToken) sessions.get(client._sessionToken)?.rooms.add(room);
         send(client.ws, "room:joined", { room });
         return;
       }
@@ -507,6 +563,7 @@ function isBinaryMovePayload(p) {
       case "room:leave": {
         const room = typeof data.room === "string" ? data.room : "";
         leaveRoom(client, room);
+        if (client._sessionToken) sessions.get(client._sessionToken)?.rooms.delete(room);
         send(client.ws, "room:left", { room });
         return;
       }
@@ -603,6 +660,55 @@ function isBinaryMovePayload(p) {
       case "inheritance:request": {
         const result = handleInheritanceRequest(db, data);
         send(client.ws, "inheritance:data", result);
+        return;
+      }
+
+      case "npc:attack": {
+        // P0-14: one NPC strike on this player, resolved by the same
+        // lib/npc-attack.js the REST route uses. The ack carries the
+        // REST body verbatim plus status; the client records it
+        // (ServerStrikeAck) and applies nothing locally.
+        const npcId = typeof data.npcId === "string" ? data.npcId : "";
+        const worldId = typeof data.worldId === "string" ? data.worldId : "";
+        if (!npcId) { send(client.ws, "npc:attack:ack", { ok: false, reason: "missing_npc", status: 400 }); return; }
+        if (!worldId) { send(client.ws, "npc:attack:ack", { ok: false, reason: "missing_world", status: 400 }); return; }
+        if (!db) { send(client.ws, "npc:attack:ack", { ok: false, reason: "no_gateway", status: 503 }); return; }
+        try {
+          const { resolveNpcAttackOnPlayer } = await import("./npc-attack.js");
+          const { status, body } = await resolveNpcAttackOnPlayer(db, { worldId, userId: client.userId, npcId });
+          send(client.ws, "npc:attack:ack", { ...body, status });
+        } catch (e) {
+          send(client.ws, "npc:attack:ack", { ok: false, reason: "npc_attack_failed", error: String(e?.message || e), status: 500 });
+        }
+        return;
+      }
+
+      case "player:state": {
+        // P0-23 last safe world/position. Flag FF_PLAYER_STATE
+        // default off: refuse and store nothing. userId is the
+        // authenticated socket's, never the payload's.
+        try {
+          const ps = await import("./concordia-player-state.js");
+          if (!ps.playerStateEnabled()) {
+            send(client.ws, "player:state:ack", { ok: false, reason: "flag_off", status: 403 });
+            return;
+          }
+          if (!db) { send(client.ws, "player:state:ack", { ok: false, reason: "no_gateway", status: 503 }); return; }
+          const action = typeof data.action === "string" ? data.action : "";
+          if (action === "save") {
+            send(client.ws, "player:state:ack",
+              ps.savePlayerState(db, client.userId, {
+                worldId: data.worldId, position: data.position, yaw: data.yaw,
+              }));
+          } else if (action === "load") {
+            send(client.ws, "player:state:ack", ps.getPlayerState(db, client.userId));
+          } else {
+            send(client.ws, "player:state:ack", { ok: false, reason: "invalid_action", status: 400 });
+          }
+        } catch (e) {
+          send(client.ws, "player:state:ack",
+            { ok: false, reason: "player_state_failed", error: String(e?.message || e), status: 500 });
+        }
         return;
       }
 
@@ -859,6 +965,24 @@ function isBinaryMovePayload(p) {
       case "webrtc:ice":
         relayVoice(client, "webrtc:ice", data);
         return;
+
+      case "player:move": {
+        // MU-04: enforce one position stream per user when flagged on.
+        if (flagOn("cf.mmo.singleStream")
+            && streamOwners.get(client.userId) !== client.id) {
+          client._refusedMoves = (client._refusedMoves || 0) + 1;
+          send(client.ws, "player:move:refused", {
+            reason: "superseded_stream", refusedMoves: client._refusedMoves,
+          });
+          return;
+        }
+        if (typeof onClientMessage === "function") {
+          try { onClientMessage(client, evt, data); } catch { /* never take down gateway */ }
+          return;
+        }
+        send(client.ws, "error", { reason: "unknown_evt", evt });
+        return;
+      }
 
       default: {
         if (typeof onClientMessage === "function") {

@@ -43,6 +43,15 @@ const NPC_SHOPS = {
   },
 };
 
+/** CI-03: cf.econ.vendors server gate (CONCORDIA_FF_ECON_VENDORS=1/true/on).
+ * Default off: the vendor catalog surface is honest-empty and the client
+ * panel stays hidden. The pre-existing shop/buy routes are unchanged —
+ * they predate the flag and gating them off would regress live behaviour. */
+export function vendorsEnabled(env = process.env) {
+  const v = String(env?.CONCORDIA_FF_ECON_VENDORS ?? "").trim().toLowerCase();
+  return v === "1" || v === "true" || v === "on";
+}
+
 export default function createNPCShopRouter({ requireAuth, db }) {
   const router = Router();
   const auth = typeof requireAuth === "function" && requireAuth.length === 0 ? requireAuth() : requireAuth;
@@ -57,6 +66,17 @@ export default function createNPCShopRouter({ requireAuth, db }) {
       itemCount: shop.inventory.length,
     }));
     res.json({ ok: true, shops });
+  });
+
+  // GET /api/npc-shop/catalog — CI-03 vendor catalog from the real
+  // NPC_SHOPS records (no invented inventory). Flag off: honest empty.
+  router.get("/catalog", (_req, res) => {
+    if (!vendorsEnabled()) return res.json({ ok: true, enabled: false, currency: "sparks", vendors: [] });
+    const vendors = Object.entries(NPC_SHOPS).map(([id, shop]) => ({
+      id, name: shop.name, worldId: shop.worldId,
+      inventory: shop.inventory.map((i) => ({ ...i })),
+    }));
+    res.json({ ok: true, enabled: true, currency: "sparks", vendors });
   });
 
   // GET /api/npc-shop/:npcId — get shop inventory + player's Sparks balance

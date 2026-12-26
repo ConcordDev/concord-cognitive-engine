@@ -78,8 +78,13 @@ export function classifyProvenance(artifact) {
   const strings = provenanceStrings(artifact);
   const joined = strings.join(" ");
 
+  // A declared license_class (ASSET_MANIFEST row, P0-07) is authoritative
+  // over marker inference; markers classify only undeclared provenance.
+  const declared = String(meta.license_class ?? meta.licenseClass ??
+    data.license_class ?? data.licenseClass ?? "");
   let licenseClass = "unknown";
-  if (IN_GAME_ONLY_MARKERS.some((m) => joined.includes(m))) licenseClass = "in_game_only";
+  if (["tradeable", "in_game_only", "blocked_pending"].includes(declared)) licenseClass = declared;
+  else if (IN_GAME_ONLY_MARKERS.some((m) => joined.includes(m))) licenseClass = "in_game_only";
   else if (BLOCKED_PENDING_MARKERS.some((m) => joined.includes(m))) licenseClass = "blocked_pending";
   else if (TRADEABLE_MARKERS.some((m) => joined.includes(m))) licenseClass = "tradeable";
 

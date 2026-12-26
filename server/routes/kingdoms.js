@@ -24,16 +24,29 @@ import {
   presentResident,
   DECREE_KINDS,
 } from "../lib/kingdom.js";
+import { hideQaLeftovers } from "../lib/concordia-qa-leftovers.js";
 
 export default function createKingdomsRouter({ requireAuth, db, state, realtimeEmit }) {
   const router = Router();
+  const _rulerHandle = (id) => {
+    if (!id) return null;
+    try { return db.prepare("SELECT username FROM users WHERE id = ?").get(id)?.username ?? null; }
+    catch { return null; }
+  };
 
   // GET /api/kingdoms?worldId=…
   router.get("/", requireAuth, (req, res) => {
     try {
       const worldId = req.query?.worldId ? String(req.query.worldId) : null;
-      const rows = listKingdoms(db, { worldId }).map((r) => presentKingdom(db, r));
-      res.json({ ok: true, kingdoms: rows });
+      // QA leftovers (and realms saved with no name) stay out of the shared
+      // list; their ruler still sees them. Nothing is deleted.
+      const raw = listKingdoms(db, { worldId });
+      const { rows: kept, hidden } = hideQaLeftovers(raw, {
+        nameOf: (r) => (String(r.name || "").trim() ? r.name : "QA unnamed"),
+        mine: (r) => r.ruler_user_id === req.user?.id,
+        ownerOf: (r) => _rulerHandle(r.ruler_user_id),
+      });
+      res.json({ ok: true, kingdoms: kept.map((r) => presentKingdom(db, r)), hiddenTestRecords: hidden });
     } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
   });
 

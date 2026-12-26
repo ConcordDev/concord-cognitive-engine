@@ -241,6 +241,41 @@ namespace Concordia
             if (player.skillOpen) SkillSheet(w, h);
             if (_mode == HudMode.Scheme && !(_liveFilm && _announceT > 0f)) PlotBar(w, h);
             Hints(w, h);
+            AutosaveIndicator(w, h);
+            ConnectionIndicator(w, h);
+        }
+
+        bool _everConnected;
+
+        // MU-M01: connection status, behind cf.mmo.hud (default off =
+        // draws nothing). State derives from ConcordClient's real
+        // socket/hello state; no latency figure is invented.
+        void ConnectionIndicator(float w, float h)
+        {
+            if (!Aura.ConnectionHud.Enabled) return;
+            var c = ConcordClient.Live;
+            bool open = c != null && c.Connected;
+            bool ready = c != null && c.Ready;
+            if (ready) _everConnected = true;
+            var state = Aura.ConnectionHud.Derive(open, ready, _everConnected);
+            string text = Aura.ConnectionHud.Label(
+                state, c != null ? c.WorldId : null, ConcordClient.LastReason);
+            GUI.Label(new Rect(12f, h - 34f, 320f, 24f), text);
+        }
+
+        // P0-25: autosave indicator. Static text under reduced
+        // motion; gentle alpha pulse only while saving otherwise.
+        void AutosaveIndicator(float w, float h)
+        {
+            string text = Autosave.IndicatorText;
+            if (string.IsNullOrEmpty(text)) return;
+            float alpha = Autosave.ShouldPulse
+                ? 0.55f + 0.45f * Mathf.Sin(Time.realtimeSinceStartup * 4f)
+                : 1f;
+            var prev = GUI.color;
+            GUI.color = new Color(1f, 1f, 1f, alpha);
+            GUI.Label(new Rect(w - 150f, h - 34f, 140f, 24f), text);
+            GUI.color = prev;
         }
 
         void Hints(float w, float h)
