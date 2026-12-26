@@ -234,9 +234,7 @@ export default function GlobalLensPage() {
               <Award className="w-4 h-4 text-neon-cyan" /> Global Development Index
             </h2>
             <p className="text-xs text-gray-400 mb-4">
-              A real composite country ranking, computed live from World Bank indicators via{' '}
-              <code className="text-neon-cyan">global.aggregateDashboard</code>
-              {' '}&mdash; every score is derived from fetched data, never an invented benchmark.
+              A composite country ranking, computed live from World Bank indicators. Every score comes from fetched data, never an invented benchmark.
             </p>
             <DevelopmentIndex />
           </div>
@@ -248,9 +246,7 @@ export default function GlobalLensPage() {
               <GitBranch className="w-4 h-4 text-neon-purple" /> Indicator Correlations
             </h2>
             <p className="text-xs text-gray-400 mb-4">
-              Real cross-country Pearson &amp; Spearman correlation between World Bank indicators via{' '}
-              <code className="text-neon-purple">global.correlationMatrix</code>
-              {' '}&mdash; e.g. does internet access correlate with life expectancy across countries?
+              Cross-country Pearson and Spearman correlation between World Bank indicators. For example, does internet access track life expectancy across countries?
             </p>
             <IndicatorCorrelations />
           </div>

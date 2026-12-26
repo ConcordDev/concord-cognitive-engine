@@ -71,7 +71,6 @@ export function RegionStatsTool() {
         <div className="flex items-center gap-2">
           <Globe2 className="h-4 w-4 text-lime-400" />
           <span className="text-sm font-semibold text-white">Region comparator</span>
-          <span className="rounded bg-lattice-elevated px-1.5 py-0.5 font-mono tabular-nums text-[10px] uppercase tracking-wider text-gray-400">atlas.regionStats</span>
         </div>
         <p className="mt-1 text-[11px] text-gray-400">Compare regions by population, area, GDP and growth — rankings, income tiers, and a population concentration (Gini) index.</p>
       </div>

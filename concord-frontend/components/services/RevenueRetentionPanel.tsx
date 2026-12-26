@@ -104,7 +104,6 @@ export function RevenueRetentionPanel() {
         <div className="flex items-center gap-2">
           <Briefcase className="h-5 w-5 text-violet-400" />
           <h2 className="text-sm font-semibold text-white">Revenue + retention</h2>
-          <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-zinc-400">services.revenueByProvider + clientRetentionReport</span>
         </div>
         {(revenue || retention) && !stale && (
           <SaveAsDtuButton

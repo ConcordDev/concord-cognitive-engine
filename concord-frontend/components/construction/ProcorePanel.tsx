@@ -77,7 +77,6 @@ function TakeoffEstimate() {
         <div className="flex items-center gap-2">
           <Hammer className="h-4 w-4 text-orange-400" />
           <span className="text-sm font-semibold text-white">Takeoff estimate</span>
-          <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">construction.takeoffEstimate</span>
         </div>
         {result && (
           <SaveAsDtuButton compact apiSource="concord-construction-takeoff"
@@ -160,7 +159,6 @@ function CriticalPathView() {
         <div className="flex items-center gap-2">
           <GitBranch className="h-4 w-4 text-purple-400" />
           <span className="text-sm font-semibold text-white">Critical path</span>
-          <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">construction.criticalPath</span>
         </div>
         {result && (
           <SaveAsDtuButton compact apiSource="concord-construction-cpm"
@@ -245,7 +243,6 @@ function SafetyCompliance() {
         <div className="flex items-center gap-2">
           <HardHat className="h-4 w-4 text-amber-400" />
           <span className="text-sm font-semibold text-white">Safety compliance</span>
-          <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">construction.safetyCompliance</span>
         </div>
         {result && (
           <SaveAsDtuButton compact apiSource="concord-construction-safety"
@@ -343,7 +340,6 @@ function ProgressReport() {
         <div className="flex items-center gap-2">
           <BarChart3 className="h-4 w-4 text-cyan-400" />
           <span className="text-sm font-semibold text-white">Progress report</span>
-          <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">construction.progressReport</span>
         </div>
         {result && (
           <SaveAsDtuButton compact apiSource="concord-construction-progress"

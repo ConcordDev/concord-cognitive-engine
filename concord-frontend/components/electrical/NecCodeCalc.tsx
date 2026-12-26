@@ -77,7 +77,6 @@ function PanelLoadCalc() {
         <div className="flex items-center gap-2">
           <Zap className="h-4 w-4 text-yellow-400" />
           <span className="text-sm font-semibold text-white">Panel load calc</span>
-          <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">electrical.loadCalculation</span>
         </div>
         {result && result.totalAmps != null && (
           <SaveAsDtuButton compact apiSource="concord-electrical-load"
@@ -189,7 +188,6 @@ function VoltageDropChart() {
         <div className="flex items-center gap-2">
           <TrendingDown className="h-4 w-4 text-red-400" />
           <span className="text-sm font-semibold text-white">Voltage drop chart</span>
-          <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">electrical.voltageDropCalc</span>
         </div>
         {result && (
           <SaveAsDtuButton compact apiSource="concord-electrical-voltagedrop"
@@ -323,7 +321,6 @@ function CircuitMap() {
         <div className="flex items-center gap-2">
           <Cpu className="h-4 w-4 text-purple-400" />
           <span className="text-sm font-semibold text-white">Circuit map</span>
-          <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">electrical.circuitTrace</span>
         </div>
         {result && (
           <SaveAsDtuButton compact apiSource="concord-electrical-circuit-map"
@@ -413,7 +410,6 @@ function SafetyChecklist() {
         <div className="flex items-center gap-2">
           <ShieldCheck className="h-4 w-4 text-emerald-400" />
           <span className="text-sm font-semibold text-white">Safety checklist</span>
-          <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">electrical.safetyInspection</span>
         </div>
         {result && (
           <SaveAsDtuButton compact apiSource="concord-electrical-safety"

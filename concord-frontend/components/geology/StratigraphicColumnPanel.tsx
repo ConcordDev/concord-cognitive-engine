@@ -64,7 +64,6 @@ export function StratigraphicColumnPanel() {
         <div className="flex items-center gap-2">
           <Layers className="h-5 w-5 text-orange-400" />
           <h2 className="text-sm font-semibold text-white">Stratigraphic column builder</h2>
-          <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-zinc-400">geology.stratigraphicColumn</span>
         </div>
         {result && (
           <SaveAsDtuButton

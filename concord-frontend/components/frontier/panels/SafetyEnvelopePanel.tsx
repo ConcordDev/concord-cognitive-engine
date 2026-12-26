@@ -217,8 +217,8 @@ export function SafetyEnvelopePanel({ engine }: { engine: FrontierEngineDef }) {
         {summary && (
           <div className="space-y-4">
             <p className={cn(ds.textBody)}>
-              Checked by gridded forward reachability with Grönwall inflation, then fetched back in full
-              (<span className={ds.monoXs}>robotics.safetyEnvelopeGet</span>) to read the engine&apos;s own claim tier.
+              Checked by gridded forward reachability with Grönwall inflation, then read back in full to
+              show the engine&apos;s own claim tier.
             </p>
             <div className="flex flex-wrap gap-4 text-sm">
               <Stat label="Claim tier" value={summary.claimTier} tone={summary.claimTier === 'certified_modulo_declared_bound' ? 'good' : undefined} />

@@ -52,7 +52,6 @@ export function NoaaStationExplorer() {
         <div className="flex items-center gap-2">
           <Radio className="h-5 w-5 text-cyan-400" />
           <h2 className="text-sm font-semibold text-white">NOAA station directory</h2>
-          <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-zinc-400">ocean.noaa-stations + noaa-water-level</span>
         </div>
       </header>
 

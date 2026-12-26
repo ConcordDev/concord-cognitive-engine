@@ -82,7 +82,6 @@ function ConduitFillCalc() {
       <header className="flex items-center gap-2 border-b border-sky-500/20 bg-zinc-900/40 px-4 py-2">
         <Cable className="h-4 w-4 text-sky-400" />
         <span className="text-sm font-semibold text-white">Conduit fill calculator</span>
-        <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">electrical.conduitFill</span>
       </header>
       <div className="space-y-2 p-4">
         <div className="flex gap-2">
@@ -166,7 +165,6 @@ function BoxFillCalc() {
       <header className="flex items-center gap-2 border-b border-amber-500/20 bg-zinc-900/40 px-4 py-2">
         <Box className="h-4 w-4 text-amber-400" />
         <span className="text-sm font-semibold text-white">Box fill calculator</span>
-        <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">electrical.boxFill</span>
       </header>
       <div className="grid grid-cols-2 gap-2 p-4">
         <label><span className="block text-[10px] uppercase tracking-wider text-zinc-400">Largest conductor</span>
@@ -231,7 +229,6 @@ function WireSizeCalc() {
       <header className="flex items-center gap-2 border-b border-emerald-500/20 bg-zinc-900/40 px-4 py-2">
         <Ruler className="h-4 w-4 text-emerald-400" />
         <span className="text-sm font-semibold text-white">Wire-size calculator</span>
-        <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">electrical.wireSize</span>
       </header>
       <div className="grid grid-cols-2 gap-2 p-4">
         <label><span className="block text-[10px] uppercase tracking-wider text-zinc-400">Load (amps)</span>

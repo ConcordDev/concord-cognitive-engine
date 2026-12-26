@@ -85,7 +85,6 @@ function AuditLogSection() {
         <div>
           <h2 className="text-sm font-semibold flex items-center gap-2">
             <FileText className="w-4 h-4" /> Audit log analysis
-            <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/5 text-gray-400 font-mono">admin.auditLog</span>
           </h2>
           <p className={ds.textMuted}>
             Rapid-fire bursts, frequency spikes, dormancy, failed access, IP diversity — seeded from admin.logs.
@@ -274,7 +273,6 @@ function SystemHealthScoringSection() {
         <div>
           <h2 className="text-sm font-semibold flex items-center gap-2">
             <HeartPulse className="w-4 h-4" /> System health scoring
-            <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/5 text-gray-400 font-mono">admin.systemHealth</span>
           </h2>
           <p className={ds.textMuted}>
             Weighted CPU / memory / disk / latency / error-rate from /api/admin/system-health/series.

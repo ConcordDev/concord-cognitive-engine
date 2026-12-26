@@ -84,7 +84,6 @@ function BoardFootCalc() {
         <div className="flex items-center gap-2">
           <Hammer className="h-4 w-4 text-amber-400" />
           <span className="text-sm font-semibold text-white">Board-foot calculator</span>
-          <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">carpentry.boardFootCalc</span>
         </div>
         {result && result.totalBoardFeet != null && (
           <SaveAsDtuButton compact apiSource="concord-carpentry-bf"
@@ -148,7 +147,6 @@ function JointStrengthGuide() {
         <div className="flex items-center gap-2">
           <Wrench className="h-4 w-4 text-stone-400" />
           <span className="text-sm font-semibold text-white">Joint strength guide</span>
-          <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">carpentry.jointStrength</span>
         </div>
         {result && (
           <SaveAsDtuButton compact apiSource="concord-carpentry-joint"
@@ -221,7 +219,6 @@ function WoodSelectionGuide() {
         <div className="flex items-center gap-2">
           <TreePine className="h-4 w-4 text-emerald-400" />
           <span className="text-sm font-semibold text-white">Wood selection</span>
-          <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">carpentry.woodSelection</span>
         </div>
         {result?.recommendations && (
           <SaveAsDtuButton compact apiSource="concord-carpentry-wood"
@@ -299,7 +296,6 @@ function FinishRecommender() {
         <div className="flex items-center gap-2">
           <Paintbrush className="h-4 w-4 text-orange-400" />
           <span className="text-sm font-semibold text-white">Finish recommender</span>
-          <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">carpentry.finishRecommendation</span>
         </div>
         {result?.options && (
           <SaveAsDtuButton compact apiSource="concord-carpentry-finish"
