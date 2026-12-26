@@ -14,6 +14,7 @@ import {
 } from '../lib/asset-gen/generate-asset.js';
 import { resolveCurrentBest, promoteVersion } from '../lib/evo-asset/registry.js';
 import { runAgentSolverTool, CONKAY_SOLVER_TOOL } from '../lib/conkay/nextgen/agent-tool.js';
+import { saveMaterial, listMaterials, deleteMaterial } from '../lib/conkay/build/my-materials.js';
 import { buildFromBrief, saveBuild, loadBuild, listBuilds, editBuild, openBuild, buildStepFile, sizeSavedBuild, uncertaintyForSavedBuild, makePackForBuild, measurementsForBuild, measureBuild, correctBuild } from '../lib/conkay/build/index.js';
 import { recordKayTurn, receiptIdsFromReport } from '../lib/conkay/nextgen/kay-turn.js';
 import { ensureConkayState, getGlb } from '../lib/conkay/durable/state-store.js';
@@ -459,6 +460,29 @@ export default function createConkayDesignRouter({ requireAuth, db, state = null
   router.get('/builds', auth, (req, res) => {
     const userId = req.user?.id || req.user?.userId || null;
     res.json({ ok: true, builds: userId ? listBuilds(db, userId, Number(req.query.limit) || 20) : [] });
+  });
+
+  /** GET /api/conkay/materials — the person's own saved materials, each value with its source. */
+  router.get('/materials', auth, (req, res) => {
+    const userId = req.user?.id || req.user?.userId || null;
+    if (!userId) return res.status(401).json({ ok: false, error: 'auth_required' });
+    res.json({ ok: true, materials: listMaterials(db, userId) });
+  });
+
+  /** PUT /api/conkay/materials/:id — save or replace one: { label?, category, source?, density: "1240 kg/m3" | { value, source }, ... }. */
+  router.put('/materials/:id', auth, (req, res) => {
+    const userId = req.user?.id || req.user?.userId || null;
+    if (!userId) return res.status(401).json({ ok: false, error: 'auth_required' });
+    const r = saveMaterial(db, { userId, id: req.params.id, spec: req.body || {} });
+    return r.ok ? res.json(r) : res.status(422).json(r);
+  });
+
+  /** DELETE /api/conkay/materials/:id — builds already saved keep the values they were checked with. */
+  router.delete('/materials/:id', auth, (req, res) => {
+    const userId = req.user?.id || req.user?.userId || null;
+    if (!userId) return res.status(401).json({ ok: false, error: 'auth_required' });
+    const r = deleteMaterial(db, { userId, id: req.params.id });
+    return r.ok ? res.json(r) : res.status(404).json(r);
   });
 
   /**

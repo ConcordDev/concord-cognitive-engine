@@ -126,6 +126,7 @@ export const TOOL_REQUIRED_PARAMS = {
   conkay_build_uncertainty: ["buildId"],
   conkay_build_make: ["buildId"],
   conkay_build_measured: ["buildId"],
+  conkay_materials:  [],
   conkay_solve:      ["solver_id"],
   conkay_solver_list: [],
   conkay_engine_list: [],
@@ -346,6 +347,7 @@ Available tools (with one working example each):
 - conkay_build_uncertainty: How sure the open build's checks are: re-runs every solver over sampled material scatter (cited), load scatter and size tolerance; returns per check the 5–95 % utilization range and the probability it is not met, as written and with safety factors at 1. Read-only. Params: {"buildId": "bld_...", "loadCoV"?: 0.1, "dimensionCoV"?: 0.01, "samples"?: 1000}
 - conkay_build_make: How to make the open build: each part and how it is made, bars to buy and cuts, print and cut files (a zip the person downloads from the Make it section), material cost, the order to assemble it, and a load test with the movement to expect. Read-only. Params: {"buildId": "bld_..."}
 - conkay_build_measured: The person built it and measured it. Without a quantity it lists what the build predicts (ids and values). With one it compares and finds which single input would explain a difference. After THEY pick a cause, call it again with the measurementId and that cause's number to correct the design and re-run every check. Params: {"buildId": "bld_...", "quantity"?: "<id from the list>", "value"?: "4 mm", "share"?: 0.5 (part of the load that was on), "note"?: "...", "measurementId"?: "msr_...", "cause"?: 0}
+- conkay_materials: The person's own saved materials (a blend they mixed, a filament they measured, a supplier's stock), usable by id in any of their builds. List them, save one, or delete one. Save only values the person gave or a source they named, each with where it came from ("stated by the person", a datasheet, a lab sheet); never fill a value in yourself. Params: {"action": "list" | "save" | "delete", "id"?: "usb-blend", "label"?: "USB blend", "category"?: "polymer", "source"?: "stated by the person", "values"?: {"density": "1240 kg/m3", "youngsModulus": "2.1 GPa", "yield": "38 MPa", "costPerKg": "4 USD/kg"}}
 - conkay_build_size: Let ConKay's solvers size the open build: the lightest design where every check passes, varying only the size ids you name within bounds (or stock sizes). Params: {"buildId": "bld_...", "variables": [{"id": "<size id>", "min": "3 mm", "max": "25 mm"} | {"id": "<size id>", "stock": ["1/4 in", "3/8 in", "1/2 in"]}]}
 - conkay_design: Size or check a structural part (beam, cantilever, I-beam, bracket, shaft, column) from a plain-language spec. For a car or other road vehicle it returns ConKay's vehicle concept assembly (body and tyres in 3D). For an HVAC sheet-metal duct ("a 24x12 duct with a 90 and a transition to 18 round") it runs the duct takeoff on the user's saved shop chart and returns the job sheet and what to confirm, or what is still needed: pass the user's words with every value they gave (sizes, lengths, elbow style, pressure class, seam, connector, stock sheet). For a robot (base, torso, arms, head...) or an everyday CAD object (phone stand, truss, gearbox, shelf, table, chair, enclosure) it returns a concept 3D assembly with its parts list instead. This is the tool for "make a 3D/CAD model of X", STL and printable-part asks. Runs the deterministic hand calc and FEA and checks the stated safety factor (pass/fail with margin). If the user asked for one sub-assembly (torso, arm, head, leg, hand, or a single part), set "scope" to that part so only that sub-assembly is built. Params: {"text": "the design in words, with span, load, material, supports and safety factor", "scope": "torso"}
   Example: [TOOL_CALL: {"tool": "conkay_design", "params": {"text": "steel cantilever beam 2 m long, 10 kN at the tip, safety factor of 2"}}]
@@ -1394,6 +1396,25 @@ async function _executeToolCallImpl(ctx, runMacro, lensActions, call) {
         return { tool: call.tool, ok: true, key: "conkay_build_uncertainty", input, result: { asWritten: brief(r.asWritten), withoutSafetyFactors: brief(r.withoutSafetyFactors) } };
       }
       case "conkay_build_make":
+      case "conkay_materials": {
+        const p = call.params, db = ctx?.db || null, userId = ctx?.userId || null;
+        const action = String(p.action || "list").toLowerCase();
+        const lib = await import("./conkay/build/my-materials.js");
+        const brief = (m) => ({ id: m.id, label: m.label, category: m.category, values: m.values, sources: m.sources, ...(m.usable ? {} : { notUsable: m.problems }) });
+        if (action === "list") return { tool: call.tool, ok: true, key: call.tool, input: { action }, result: { materials: lib.listMaterials(db, userId).map(brief) } };
+        if (action === "delete") {
+          const r = lib.deleteMaterial(db, { userId, id: String(p.id || "").slice(0, 64) });
+          return r.ok ? { tool: call.tool, ok: true, key: call.tool, input: { action, id: r.deleted }, result: { deleted: r.deleted } } : { tool: call.tool, ok: false, error: r.error };
+        }
+        if (action === "save") {
+          const values = p.values && typeof p.values === "object" && !Array.isArray(p.values) ? p.values : {};
+          const spec = { ...values, ...(p.label ? { label: p.label } : {}), ...(p.category ? { category: p.category } : {}), ...(p.source ? { source: p.source } : {}), ...(p.note ? { note: p.note } : {}) };
+          const r = lib.saveMaterial(db, { userId, id: String(p.id || "").slice(0, 64), spec });
+          return r.ok ? { tool: call.tool, ok: true, key: call.tool, input: { action, id: r.material.id }, result: { saved: brief(r.material), replaced: r.replaced } }
+            : { tool: call.tool, ok: false, error: r.error, ...(r.errors ? { detail: r.errors.slice(0, 8) } : {}) };
+        }
+        return { tool: call.tool, ok: false, error: `conkay_materials action is list, save or delete (got "${action}")` };
+      }
       case "conkay_build_measured": {
         const p = call.params, buildId = String(p.buildId || p.id || "").slice(0, 64), db = ctx?.db || null, userId = ctx?.userId || null;
         if (!buildId) return { tool: call.tool, ok: false, error: `${call.tool} needs the open build's id` };
@@ -2458,6 +2479,9 @@ export function formatToolResults(results) {
     }
     if (r.tool === "conkay_build_make") {
       return `[TOOL_RESULT: ${r.tool}] Say how to make it from exactly these values: parts and how each is made, what to buy, the order, the load test and what the pack does not cover. If ready is false, say first that the design does not pass yet and must not carry a load. The files are in the Workshop's Make it section.\n${JSON.stringify(r.result).slice(0, 9000)}`;
+    }
+    if (r.tool === "conkay_materials") {
+      return `[TOOL_RESULT: ${r.tool}] Report exactly these values. Say which materials are saved (or what was saved, replaced or deleted) with each value and its source. A saved material can be named in any build by its id.\n${JSON.stringify(r.result).slice(0, 6000)}`;
     }
     if (r.tool === "conkay_build_measured") {
       return `[TOOL_RESULT: ${r.tool}] Report exactly these values. If there is a danger line, say it first. Give the causes with how likely each is and the check that would settle it, and ask which one it is. Never pick a cause for them. After a correction, say what changed and which checks pass or fail now.\n${JSON.stringify(r.result).slice(0, 6000)}`;

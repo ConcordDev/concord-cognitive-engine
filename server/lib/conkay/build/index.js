@@ -14,6 +14,7 @@ import { designIrParts } from "../cad-glb.js";
 import { repairBuild, REPAIR_BUDGET_MS } from "./repair.js";
 import { solidStress, SOLID_TIMEOUT_MS } from "./solid-stress.js";
 import { framePoses, localPart, transformPositions } from "./place.js";
+import { savedMaterialSpecs } from "./my-materials.js";
 
 /**
  * Model call through the person's brain routing; null when unavailable.
@@ -130,7 +131,10 @@ export async function buildFromBrief({ brief, answers = [], previous = null, db 
     }
   }
   const model = chat || (await defaultChat({ db, userId, timeoutMs }));
-  const plan = await planBuild({ brief, answers, previous, timeoutMs, chat: model, lookup: lookup === null ? defaultLookup : lookup });
+  // The person's own materials (a blend they mixed, a filament they measured), usable by id in any build.
+  const saved = db && userId ? savedMaterialSpecs(db, userId) : {};
+  const savedMaterials = Object.keys(saved).length ? saved : null;
+  const plan = await planBuild({ brief, answers, previous, timeoutMs, chat: model, lookup: lookup === null ? defaultLookup : lookup, savedMaterials });
   if (!plan.ok) return plan;
   stage("planned", { name: plan.ir?.design?.name || "", parts: (plan.ir?.nodes || []).length });
   const ran = await checkBuild(plan.ir, { text, plan, settle, onStage, deadlineMs });
@@ -142,7 +146,7 @@ export async function buildFromBrief({ brief, answers = [], previous = null, db 
   const best = waiting || !(repairMs > 0) ? { plan, ran, repair: null } : await repairBuild({
     first: { plan, ran }, onStage: stage, budgetMs: repairMs,
     revise: async (previousIr, findings, left) => {
-      const next = await planBuild({ brief, answers, previous: previousIr, findings, budgetMs: left, timeoutMs, chat: model, lookup: lookup === null ? defaultLookup : lookup });
+      const next = await planBuild({ brief, answers, previous: previousIr, findings, budgetMs: left, timeoutMs, chat: model, lookup: lookup === null ? defaultLookup : lookup, savedMaterials });
       return next.ok ? { ...next, sources: [...plan.sources, ...next.sources], summary: next.summary || plan.summary } : next;
     },
     check: (next) => checkBuild(next.ir, { text, plan: next, settle, onStage, deadlineMs }),
