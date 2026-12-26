@@ -295,27 +295,35 @@ const now = () => Date.now();
 // active runs block the one-active index, the index is skipped and the
 // start transaction's own active check still holds in-process; the handoff
 // names this rather than hiding it.
+const TABLE_INFO = Object.freeze({
+  conkay_overnight_runs: "PRAGMA table_info(conkay_overnight_runs)",
+  conkay_overnight_versions: "PRAGMA table_info(conkay_overnight_versions)",
+});
+const COLUMN_UPGRADES = Object.freeze([
+  ["conkay_overnight_runs", "fingerprint", "ALTER TABLE conkay_overnight_runs ADD COLUMN fingerprint TEXT"],
+  ["conkay_overnight_runs", "lease_owner", "ALTER TABLE conkay_overnight_runs ADD COLUMN lease_owner TEXT"],
+  ["conkay_overnight_runs", "lease_until", "ALTER TABLE conkay_overnight_runs ADD COLUMN lease_until INTEGER"],
+  ["conkay_overnight_versions", "opening_claim", "ALTER TABLE conkay_overnight_versions ADD COLUMN opening_claim TEXT"],
+  ["conkay_overnight_versions", "opening_claim_until", "ALTER TABLE conkay_overnight_versions ADD COLUMN opening_claim_until INTEGER"],
+]);
 const ensured = new WeakSet();
 export function ensureOvernightSchema(db) {
   if (!db || ensured.has(db) || !hasTables(db)) return;
   try { db.pragma("busy_timeout = 5000"); } catch { /* read-only handle */ }
-  const cols = (table) => new Set(db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name));
-  const add = (table, col, type) => {
-    if (cols(table).has(col)) return;
+  // Every statement is a whole literal: no table or column name is
+  // spliced into SQL text.
+  const cols = (table) => new Set(db.prepare(TABLE_INFO[table]).all().map((c) => c.name));
+  for (const [table, col, sql] of COLUMN_UPGRADES) {
+    if (cols(table).has(col)) continue;
     try {
-      db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${type}`);
+      db.exec(sql);
     } catch (e) {
       // Two processes upgrading a pass-1 DB at once can both pass the
       // column check; the loser's ALTER throws duplicate-column. That is
       // the upgrade landing, not a failure — anything else still throws.
       if (!/duplicate column|already exists/i.test(String(e?.message || e))) throw e;
     }
-  };
-  add("conkay_overnight_runs", "fingerprint", "TEXT");
-  add("conkay_overnight_runs", "lease_owner", "TEXT");
-  add("conkay_overnight_runs", "lease_until", "INTEGER");
-  add("conkay_overnight_versions", "opening_claim", "TEXT");
-  add("conkay_overnight_versions", "opening_claim_until", "INTEGER");
+  }
   try {
     db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_conkay_overnight_one_active ON conkay_overnight_runs(owner_id) WHERE status IN ('running','paused')");
   } catch (e) {
