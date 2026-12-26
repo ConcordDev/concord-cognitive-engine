@@ -3,20 +3,20 @@
 /**
  * OpsActionPanel — PagerDuty-shape on-call + runbook + escalation +
  * post-mortem action surface. Self-contained input, runs the 4 new
- * ops.* macros plus mint/DM/publish/agent.
+ * ops.* macros plus mint/agent.
  */
 
 import { readAgentReply } from '@/lib/agent-reply';
 import { useState } from 'react';
 import {
   Phone, BookOpen, AlertOctagon, FileText,
-  Sparkles, Send, Globe, Wand2,
+  Sparkles, Wand2,
   Loader2, Check, AlertTriangle,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { api, apiHelpers } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
-import { usePipe, useRecallableAction, RecallSlot } from '@/components/panel-polish';
+import { usePipe } from '@/components/panel-polish';
 import { withContentLicense } from '@/components/dtu/ContentClassLicenseFields';
 
 interface MacroEnvelope<T> { ok: boolean; result?: T; error?: string; reason?: string }
@@ -31,7 +31,7 @@ async function callMacro<T>(action: string, input: Record<string, unknown>): Pro
 }
 
 type Feedback = { kind: 'ok' | 'err'; text: string } | null;
-type ActionId = 'oncall' | 'runbook' | 'escalation' | 'postmortem' | 'mint' | 'dm' | 'publish' | 'agent';
+type ActionId = 'oncall' | 'runbook' | 'escalation' | 'postmortem' | 'mint' | 'agent';
 
 function pickMessage(e: unknown): string {
   const ax = e as { response?: { data?: { error?: string } }; message?: string };
@@ -52,7 +52,6 @@ export function OpsActionPanel() {
   const [pmTitle, setPmTitle] = useState('');
   const [pmSev, setPmSev] = useState<'sev1' | 'sev2' | 'sev3' | 'sev4'>('sev2');
   const [pmAffected, setPmAffected] = useState('');
-  const [recipient, setRecipient] = useState('');
 
   const [busy, setBusy] = useState<ActionId | null>(null);
   const [feedback, setFeedback] = useState<Feedback>(null);
@@ -62,26 +61,12 @@ export function OpsActionPanel() {
   const [escalationResult, setEscalationResult] = useState<EscalationResult | null>(null);
   const [postmortemResult, setPostmortemResult] = useState<PostmortemResult | null>(null);
   const [mintedDtuId, setMintedDtuId] = useState<string | null>(null);
-  const [publishedDtuId, setPublishedDtuId] = useState<string | null>(null);
   const [agentReply, setAgentReply] = useState<string | null>(null);
 
   const ok  = (text: string) => setFeedback({ kind: 'ok',  text });
   const err = (text: string) => setFeedback({ kind: 'err', text });
 
   const pipe = usePipe();
-  const dmRecall = useRecallableAction({
-    label: 'DM',
-    windowMs: 60_000,
-    onUndo: async (id) => { await api.delete(`/api/social/dm/${encodeURIComponent(id)}`); },
-  });
-  const publishRecall = useRecallableAction({
-    label: 'publish',
-    windowMs: 30_000,
-    onUndo: async (id) => {
-      await api.delete(`/api/dtus/${encodeURIComponent(id)}/publish`);
-      setPublishedDtuId(null);
-    },
-  });
 
   function parseRotation() {
     return rotation.split('\n').map(l => {
@@ -163,54 +148,7 @@ export function OpsActionPanel() {
     finally { setBusy(null); }
   }
 
-  async function actDm() {
-    if (!recipient.trim()) { err('Enter a recipient.'); return; }
-    setBusy('dm'); setFeedback(null);
-    const body = [
-      `📟 Ops handoff — ${new Date().toLocaleString()}`,
-      '',
-      oncallResult?.current ? `Current on-call: ${oncallResult.current}` : '',
-      escalationResult ? `Escalation: ${escalationResult.recommendation}` : '',
-      runbookResult?.topMatch ? `Runbook: ${runbookResult.topMatch.alertPattern} → ${runbookResult.topMatch.steps?.join(' · ')}` : '',
-      postmortemResult?.incidentId ? `Post-mortem skeleton: ${postmortemResult.incidentId}` : '',
-      mintedDtuId ? `\n[Snapshot DTU ${mintedDtuId}]` : '',
-    ].filter(Boolean).join('\n');
-    try {
-      const messageId = await dmRecall.run(async () => {
-        const r = await api.post('/api/social/dm', { toUserId: recipient.trim(), content: body });
-        if (r.data?.ok === false) throw new Error(r.data?.error ?? 'send failed');
-        return r.data?.message?.id as string;
-      });
-      if (messageId) { ok('Sent. 60s to recall.'); setRecipient(''); }
-    } catch (e) { err(pickMessage(e)); }
-    finally { setBusy(null); }
-  }
 
-  async function actPublish() {
-    if (!postmortemResult?.incidentId) { err('Draft a post-mortem first.'); return; }
-    setBusy('publish'); setFeedback(null);
-    try {
-      const id = await publishRecall.run(async () => {
-        const r = await api.post('/api/lens/run', {
-          domain: 'dtu', name: 'create',
-          input: withContentLicense({
-            title: `Public post-mortem — ${postmortemResult.title ?? postmortemResult.incidentId}`,
-            tags: ['ops', 'post-mortem', 'public', postmortemResult.severity ?? 'sev3'],
-            source: 'ops:postmortem:publish',
-            meta: { visibility: 'public', consent: { allowCitations: true }, postmortem: postmortemResult },
-          }, 'knowledge', ['private', 'public_view', 'social_post']),
-        });
-        const dtu = r.data?.result?.dtu ?? r.data?.dtu ?? r.data?.result;
-        const newId = dtu?.id ?? dtu?.dtuId;
-        if (!newId) throw new Error('No DTU id returned.');
-        const pub = await api.post(`/api/dtus/${encodeURIComponent(newId)}/publish`);
-        if (pub.data?.ok === false) throw new Error(pub.data?.error ?? 'publish flag failed');
-        return newId as string;
-      });
-      if (id) { setPublishedDtuId(id); pipe.publish('ops.publishedDtuId', id, { label: `PM ${id.slice(0, 8)}` }); ok(`Post-mortem published ${id.slice(0, 8)}… · 30s to recall.`); }
-    } catch (e) { err(pickMessage(e)); }
-    finally { setBusy(null); }
-  }
 
   async function actAgent() {
     setBusy('agent'); setFeedback(null); setAgentReply(null);
@@ -239,8 +177,6 @@ export function OpsActionPanel() {
     { id: 'escalation', label: 'Escalation',  desc: 'escalationCheck threshold breach',  icon: AlertOctagon, accent: '#ef4444', handler: actEscalation },
     { id: 'postmortem', label: 'Post-mortem', desc: 'postmortemDraft 5-section skeleton', icon: FileText,    accent: '#8b5cf6', handler: actPostmortem },
     { id: 'mint',       label: mintedDtuId      ? 'Saved'     : 'Mint snapshot',  desc: mintedDtuId      ? `DTU ${mintedDtuId.slice(0, 8)}…`     : 'Private DTU of full ops state',          icon: Sparkles, accent: '#3b82f6', handler: actMint },
-    { id: 'dm',         label: 'DM handoff',  desc: 'Send handoff to next on-call',     icon: Send,         accent: '#f97316', handler: actDm },
-    { id: 'publish',    label: publishedDtuId ? 'Published' : 'Publish PM',     desc: publishedDtuId ? `DTU ${publishedDtuId.slice(0, 8)}…` : 'Public post-mortem + federation',          icon: Globe,    accent: '#22c55e', handler: actPublish, disabled: !postmortemResult },
     { id: 'agent',      label: 'High-leverage AI', desc: 'Agent picks 1 high-leverage action item', icon: Wand2,    accent: '#eab308', handler: actAgent },
   ];
 
@@ -289,17 +225,9 @@ export function OpsActionPanel() {
             </select>
             <input type="text" name="postmortemAffected" aria-label="Affected service" value={pmAffected} onChange={(e) => setPmAffected(e.target.value)} className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-white" placeholder="affected service" />
           </div>
-          <div>
-            <label className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold mb-1 block">DM recipient (for handoff)</label>
-            <input type="text" name="recipient" aria-label="DM recipient (for handoff)" value={recipient} onChange={(e) => setRecipient(e.target.value)} className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-white" placeholder="next on-call user id" />
-          </div>
         </div>
       </div>
 
-      <div className="flex items-center gap-2 flex-wrap">
-        <RecallSlot ctl={dmRecall} />
-        <RecallSlot ctl={publishRecall} />
-      </div>
 
       <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-2">
         {actions.map(a => {

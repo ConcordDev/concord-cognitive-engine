@@ -3,7 +3,7 @@
 /**
  * AccountingActionPanel — CFO + bookkeeper bench.
  * trialBalance / profitLoss / invoiceAging / budgetVariance +
- * mint/DM/publish/agent.
+ * mint/agent.
  *
  * Max-polish: no seed data (paste real books JSON), pipe publish/import
  * for cross-panel hand-off, recall window on DM + publish.
@@ -11,11 +11,11 @@
 
 import { readAgentReply } from '@/lib/agent-reply';
 import { useState } from 'react';
-import { Calculator, TrendingUp, FileText, Scale, Sparkles, Send, Globe, Wand2, Loader2, Check, AlertTriangle, ShieldCheck } from 'lucide-react';
+import { Calculator, TrendingUp, FileText, Scale, Sparkles, Wand2, Loader2, Check, AlertTriangle, ShieldCheck } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { api, apiHelpers, lensRun } from '@/lib/api/client';
+import { apiHelpers, lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
-import { usePipe, useRecallableAction, RecallSlot } from '@/components/panel-polish';
+import { usePipe } from '@/components/panel-polish';
 import { withContentLicense } from '@/components/dtu/ContentClassLicenseFields';
 
 interface MacroEnvelope<T> { ok: boolean; result?: T; error?: string }
@@ -28,7 +28,7 @@ async function callMacro<T>(action: string, input: Record<string, unknown>): Pro
 }
 
 type Feedback = { kind: 'ok' | 'err'; text: string } | null;
-type ActionId = 'tb' | 'pl' | 'aging' | 'var' | 'validate' | 'mint' | 'dm' | 'publish' | 'agent';
+type ActionId = 'tb' | 'pl' | 'aging' | 'var' | 'validate' | 'mint' | 'agent';
 function pickMessage(e: unknown): string { const ax = e as { response?: { data?: { error?: string } }; message?: string }; return ax?.response?.data?.error ?? ax?.message ?? 'request failed'; }
 
 // Result shapes below are pinned to the REAL registerLensAction handlers in
@@ -66,7 +66,6 @@ export function AccountingActionPanel() {
   const [plText, setPlText] = useState('');
   const [agingText, setAgingText] = useState('');
   const [varText, setVarText] = useState('');
-  const [recipient, setRecipient] = useState('');
 
   const [busy, setBusy] = useState<ActionId | null>(null);
   const [feedback, setFeedback] = useState<Feedback>(null);
@@ -76,15 +75,12 @@ export function AccountingActionPanel() {
   const [varResult, setVarResult] = useState<VarResult | null>(null);
   const [validateResult, setValidateResult] = useState<ValidateResult | null>(null);
   const [mintedDtuId, setMintedDtuId] = useState<string | null>(null);
-  const [publishedDtuId, setPublishedDtuId] = useState<string | null>(null);
   const [agentReply, setAgentReply] = useState<string | null>(null);
 
   const ok = (m: string) => setFeedback({ kind: 'ok', text: m });
   const err = (m: string) => setFeedback({ kind: 'err', text: m });
 
   const pipe = usePipe();
-  const dmRecall = useRecallableAction({ label: 'DM', windowMs: 60_000, onUndo: async (id) => { await api.delete(`/api/social/dm/${encodeURIComponent(id)}`); } });
-  const publishRecall = useRecallableAction({ label: 'publish', windowMs: 30_000, onUndo: async (id) => { await api.delete(`/api/dtus/${encodeURIComponent(id)}/publish`); setPublishedDtuId(null); } });
 
   async function actTb() {
     if (!tbText.trim()) { err('Paste TB JSON first.'); return; }
@@ -137,41 +133,6 @@ export function AccountingActionPanel() {
       if (id) { setMintedDtuId(id); pipe.publish('accounting.mintedDtuId', id, { label: `Books DTU ${id.slice(0, 8)}…` }); ok(`Books DTU ${id.slice(0, 8)}…`); } else err('No DTU id.');
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
-  async function actDm() {
-    if (!recipient.trim()) { err('Recipient required.'); return; }
-    setBusy('dm'); setFeedback(null);
-    const body = [`📊 Books`, '',
-      tbResult ? `TB: ${tbResult.isBalanced ? '✓ balanced' : `⚠ off by $${tbResult.difference}`} · D $${tbResult.totalDebits?.toLocaleString()} / C $${tbResult.totalCredits?.toLocaleString()}` : '',
-      plResult ? `P&L ${plPeriodLabel(plResult)}: rev $${plResult.revenue.total.toLocaleString()} - exp $${plResult.operatingExpenses.total.toLocaleString()} = net $${plResult.netIncome.toLocaleString()} (margin ${plResult.netMarginPct}%)` : '',
-      agingResult ? `AR aging: $${agingResult.totalOutstanding.toLocaleString()} out · $${agingResult.totalOverdue.toLocaleString()} overdue · ${agingResult.avgDaysOutstanding}d avg` : '',
-      varResult ? `Budget variance: ${varResult.totalVariance >= 0 ? '+' : ''}$${varResult.totalVariance.toLocaleString()} (${varOverallStatus(varResult)})` : '',
-      mintedDtuId ? `\n[DTU ${mintedDtuId}]` : '',
-    ].filter(Boolean).join('\n');
-    try {
-      const messageId = await dmRecall.run(async () => {
-        const r = await api.post('/api/social/dm', { toUserId: recipient.trim(), content: body });
-        if (r.data?.ok === false) throw new Error(r.data?.error ?? 'send failed');
-        return r.data?.message?.id as string;
-      });
-      if (messageId) { ok('Sent. 60s to recall.'); setRecipient(''); }
-    } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
-  }
-  async function actPublish() {
-    if (!plResult) { err('Run P&L first.'); return; }
-    setBusy('publish'); setFeedback(null);
-    try {
-      const periodLabel = plPeriodLabel(plResult);
-      const id = await publishRecall.run(async () => {
-        const r = await lensRun({ domain: 'dtu', name: 'create', input: withContentLicense({ title: `P&L summary — ${periodLabel}`, tags: ['accounting', 'pl', 'public'], source: 'accounting:pl:publish', meta: { visibility: 'public', consent: { allowCitations: true }, anon: true, pl: plResult } }, 'dataset', ['private', 'public_view', 'social_post']) });
-        const newId = r.data?.result?.dtu?.id ?? r.data?.result?.id;
-        if (!newId) throw new Error('No DTU id.');
-        const pub = await api.post(`/api/dtus/${encodeURIComponent(newId)}/publish`);
-        if (pub.data?.ok === false) throw new Error(pub.data?.error ?? 'publish failed');
-        return newId as string;
-      });
-      if (id) { setPublishedDtuId(id); pipe.publish('accounting.publishedDtuId', id, { label: `Public P&L ${id.slice(0, 8)}…` }); ok(`Published ${id.slice(0, 8)}… · 30s to recall.`); }
-    } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
-  }
   async function actAgent() {
     setBusy('agent'); setFeedback(null); setAgentReply(null);
     try {
@@ -193,8 +154,6 @@ export function AccountingActionPanel() {
     { id: 'var' as ActionId, label: 'Variance', desc: 'budgetVariance', icon: Calculator, accent: '#c084fc', handler: actVar },
     { id: 'validate' as ActionId, label: 'Validate', desc: 'validate-ledger', icon: ShieldCheck, accent: '#14b8a6', handler: actValidate },
     { id: 'mint' as ActionId, label: mintedDtuId ? 'Saved' : 'Mint', desc: mintedDtuId ? `${mintedDtuId.slice(0, 8)}…` : 'Private books DTU', icon: Sparkles, accent: '#06b6d4', handler: actMint },
-    { id: 'dm' as ActionId, label: 'DM', desc: 'Send to CFO', icon: Send, accent: '#f472b6', handler: actDm },
-    { id: 'publish' as ActionId, label: publishedDtuId ? 'Published' : 'Publish', desc: publishedDtuId ? `${publishedDtuId.slice(0, 8)}…` : 'Anon P&L card', icon: Globe, accent: '#15803d', handler: actPublish },
     { id: 'agent' as ActionId, label: 'Brief', desc: 'Agent: cash lever', icon: Wand2, accent: '#eab308', handler: actAgent },
   ];
 
@@ -222,11 +181,6 @@ export function AccountingActionPanel() {
         <div>
           <label className="text-[10px] uppercase tracking-wider text-purple-400 font-semibold">Variance JSON</label>
           <textarea value={varText} onChange={(e) => setVarText(e.target.value)} rows={5} placeholder='{"budget":[{"category":"Marketing","planned":N,"actual":N}, ...]}' className="w-full bg-lattice-elevated border border-lattice-border rounded px-3 py-1 text-[10px] text-white font-mono mt-1" />
-        </div>
-        <div className="md:col-span-2 flex items-center gap-2 flex-wrap">
-          <input type="text" value={recipient} onChange={(e) => setRecipient(e.target.value)} className="flex-1 bg-lattice-elevated border border-lattice-border rounded px-3 py-1.5 text-[11px] text-white" placeholder="DM recipient" />
-          <RecallSlot ctl={dmRecall} />
-          <RecallSlot ctl={publishRecall} />
         </div>
       </div>
 

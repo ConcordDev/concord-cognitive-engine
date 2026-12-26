@@ -3,16 +3,16 @@
 /**
  * AuditActionPanel — internal auditor bench.
  * complianceCheck / trailAnalysis / riskScore / samplingPlan +
- * mint/DM/publish/agent.
+ * mint/agent.
  */
 
 import { readAgentReply } from '@/lib/agent-reply';
 import { useState } from 'react';
-import { ShieldCheck, FileSearch, Activity, ListChecks, Sparkles, Send, Globe, Wand2, Loader2, Check, AlertTriangle } from 'lucide-react';
+import { ShieldCheck, FileSearch, Activity, ListChecks, Sparkles, Wand2, Loader2, Check, AlertTriangle } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { api, apiHelpers } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
-import { usePipe, useRecallableAction, RecallSlot } from '@/components/panel-polish';
+import { usePipe } from '@/components/panel-polish';
 import { withContentLicense } from '@/components/dtu/ContentClassLicenseFields';
 
 interface MacroEnvelope<T> { ok: boolean; result?: T; error?: string }
@@ -25,7 +25,7 @@ async function callMacro<T>(action: string, input: Record<string, unknown>): Pro
 }
 
 type Feedback = { kind: 'ok' | 'err'; text: string } | null;
-type ActionId = 'comp' | 'trail' | 'risk' | 'sample' | 'mint' | 'dm' | 'publish' | 'agent';
+type ActionId = 'comp' | 'trail' | 'risk' | 'sample' | 'mint' | 'agent';
 function pickMessage(e: unknown): string { const ax = e as { response?: { data?: { error?: string } }; message?: string }; return ax?.response?.data?.error ?? ax?.message ?? 'request failed'; }
 
 interface CompResult { complianceRate?: number; totalRequirements?: number; metRequirements?: number; gaps?: { requirement?: string; severity?: string; remediation?: string }[]; framework?: string; status?: string }
@@ -42,7 +42,6 @@ export function AuditActionPanel() {
   const [populationSize, setPopulationSize] = useState('');
   const [confidence, setConfidence] = useState('');
   const [tolerableError, setTolerableError] = useState('');
-  const [recipient, setRecipient] = useState('');
 
   const [busy, setBusy] = useState<ActionId | null>(null);
   const [feedback, setFeedback] = useState<Feedback>(null);
@@ -51,7 +50,6 @@ export function AuditActionPanel() {
   const [riskResult, setRiskResult] = useState<RiskResult | null>(null);
   const [samplingResult, setSamplingResult] = useState<SamplingResult | null>(null);
   const [mintedDtuId, setMintedDtuId] = useState<string | null>(null);
-  const [publishedDtuId, setPublishedDtuId] = useState<string | null>(null);
   const [agentReply, setAgentReply] = useState<string | null>(null);
 
   const ok = (m: string) => setFeedback({ kind: 'ok', text: m });
@@ -60,8 +58,6 @@ export function AuditActionPanel() {
   function parseJSON<T>(text: string): T | null { try { return JSON.parse(text) as T; } catch { return null; } }
 
   const pipe = usePipe();
-  const dmRecall = useRecallableAction({ label: 'DM', windowMs: 60_000, onUndo: async (id) => { await api.delete(`/api/social/dm/${encodeURIComponent(id)}`); } });
-  const publishRecall = useRecallableAction({ label: 'publish', windowMs: 30_000, onUndo: async (id) => { await api.delete(`/api/dtus/${encodeURIComponent(id)}/publish`); setPublishedDtuId(null); } });
 
   async function actComp() {
     if (!compText.trim()) { err('Paste compliance JSON first.'); return; }
@@ -107,40 +103,6 @@ export function AuditActionPanel() {
       if (id) { setMintedDtuId(id); pipe.publish('audit.mintedDtuId', id, { label: `Findings DTU ${id.slice(0, 8)}…` }); ok(`Findings DTU ${id.slice(0, 8)}…`); } else err('No DTU id.');
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
-  async function actDm() {
-    if (!recipient.trim()) { err('Recipient required.'); return; }
-    setBusy('dm'); setFeedback(null);
-    const body = [`📋 Audit findings`, '',
-      compResult ? `Compliance: ${compResult.complianceRate}% (${compResult.metRequirements}/${compResult.totalRequirements}) · ${compResult.framework}${(compResult.gaps?.length ?? 0) > 0 ? ` · ${compResult.gaps?.length} gaps` : ''}` : '',
-      trailResult ? `Trail: ${trailResult.totalEvents} events · ${trailResult.anomalies?.length ?? 0} anomalies` : '',
-      riskResult ? `Risk: audit ${riskResult.auditRisk} · control ${riskResult.overallControlRisk} · ${riskResult.riskLevel}` : '',
-      samplingResult ? `Sample plan: n=${samplingResult.sampleSize} of N=${samplingResult.populationSize} @ ${samplingResult.confidenceLevel}% conf` : '',
-      mintedDtuId ? `\n[DTU ${mintedDtuId}]` : '',
-    ].filter(Boolean).join('\n');
-    try {
-      const messageId = await dmRecall.run(async () => {
-        const r = await api.post('/api/social/dm', { toUserId: recipient.trim(), content: body });
-        if (r.data?.ok === false) throw new Error(r.data?.error ?? 'send failed');
-        return r.data?.message?.id as string;
-      });
-      if (messageId) { ok('Sent. 60s to recall.'); setRecipient(''); }
-    } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
-  }
-  async function actPublish() {
-    if (!compResult) { err('Run compliance first.'); return; }
-    setBusy('publish'); setFeedback(null);
-    try {
-      const id = await publishRecall.run(async () => {
-        const r = await api.post('/api/lens/run', { domain: 'dtu', name: 'create', input: withContentLicense({ title: `${compResult.framework} compliance card`, tags: ['audit', 'compliance', 'public'], source: 'audit:compliance:publish', meta: { visibility: 'public', consent: { allowCitations: true }, anon: true, comp: compResult } }, 'knowledge', ['private', 'public_view', 'social_post']) });
-        const newId = r.data?.result?.dtu?.id ?? r.data?.dtu?.id ?? r.data?.result?.id;
-        if (!newId) throw new Error('No DTU id.');
-        const pub = await api.post(`/api/dtus/${encodeURIComponent(newId)}/publish`);
-        if (pub.data?.ok === false) throw new Error(pub.data?.error ?? 'publish failed');
-        return newId as string;
-      });
-      if (id) { setPublishedDtuId(id); pipe.publish('audit.publishedDtuId', id, { label: `Public compliance ${id.slice(0, 8)}…` }); ok(`Published ${id.slice(0, 8)}… · 30s to recall.`); }
-    } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
-  }
   async function actAgent() {
     setBusy('agent'); setFeedback(null); setAgentReply(null);
     try {
@@ -157,8 +119,6 @@ export function AuditActionPanel() {
     { id: 'risk' as ActionId, label: 'Risk score', desc: 'riskScore (CR×DR×IR)', icon: Activity, accent: '#ef4444', handler: actRisk },
     { id: 'sample' as ActionId, label: 'Sample plan', desc: 'samplingPlan', icon: ListChecks, accent: '#c084fc', handler: actSample },
     { id: 'mint' as ActionId, label: mintedDtuId ? 'Saved' : 'Mint', desc: mintedDtuId ? `${mintedDtuId.slice(0, 8)}…` : 'Private findings DTU', icon: Sparkles, accent: '#06b6d4', handler: actMint },
-    { id: 'dm' as ActionId, label: 'DM', desc: 'Send findings', icon: Send, accent: '#f472b6', handler: actDm },
-    { id: 'publish' as ActionId, label: publishedDtuId ? 'Published' : 'Publish', desc: publishedDtuId ? `${publishedDtuId.slice(0, 8)}…` : 'Public compliance card', icon: Globe, accent: '#15803d', handler: actPublish },
     { id: 'agent' as ActionId, label: 'Memo', desc: 'Agent: management memo', icon: Wand2, accent: '#eab308', handler: actAgent },
   ];
 
@@ -187,11 +147,6 @@ export function AuditActionPanel() {
             <input type="text" value={populationSize} onChange={(e) => setPopulationSize(e.target.value)} className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-white font-mono" placeholder="N" />
             <input type="text" value={confidence} onChange={(e) => setConfidence(e.target.value)} className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-white font-mono" placeholder="Conf %" />
             <input type="text" value={tolerableError} onChange={(e) => setTolerableError(e.target.value)} className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-white font-mono" placeholder="Tol %" />
-          </div>
-          <input type="text" value={recipient} onChange={(e) => setRecipient(e.target.value)} className="w-full bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[11px] text-white mt-1" placeholder="DM recipient" />
-          <div className="flex items-center gap-2 flex-wrap mt-1">
-            <RecallSlot ctl={dmRecall} />
-            <RecallSlot ctl={publishRecall} />
           </div>
         </div>
       </div>

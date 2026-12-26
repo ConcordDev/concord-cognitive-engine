@@ -4,16 +4,16 @@
  * AutomotiveActionPanel — driver + mechanic bench.
  * vin-decode (NHTSA vPIC) / recall-lookup (NHTSA) /
  * maintenanceSchedule / diagnosticLookup (OBD-II codes) +
- * mint/DM/publish/agent.
+ * mint/agent.
  */
 
 import { readAgentReply } from '@/lib/agent-reply';
 import { useState } from 'react';
-import { Car, AlertOctagon, Wrench, Search, Sparkles, Send, Globe, Wand2, Loader2, Check, AlertTriangle } from 'lucide-react';
+import { Car, AlertOctagon, Wrench, Search, Sparkles, Wand2, Loader2, Check, AlertTriangle } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { api, apiHelpers, lensRun } from '@/lib/api/client';
+import { apiHelpers, lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
-import { usePipe, useRecallableAction, RecallSlot } from '@/components/panel-polish';
+import { usePipe } from '@/components/panel-polish';
 import { withContentLicense } from '@/components/dtu/ContentClassLicenseFields';
 
 interface MacroEnvelope<T> { ok: boolean; result?: T; error?: string }
@@ -26,7 +26,7 @@ async function callMacro<T>(action: string, input: Record<string, unknown>): Pro
 }
 
 type Feedback = { kind: 'ok' | 'err'; text: string } | null;
-type ActionId = 'vin' | 'recall' | 'maint' | 'diag' | 'mint' | 'dm' | 'publish' | 'agent';
+type ActionId = 'vin' | 'recall' | 'maint' | 'diag' | 'mint' | 'agent';
 function pickMessage(e: unknown): string { const ax = e as { response?: { data?: { error?: string } }; message?: string }; return ax?.response?.data?.error ?? ax?.message ?? 'request failed'; }
 
 interface VinResult { vin: string; make?: string; model?: string; year?: string; trim?: string; bodyClass?: string; driveType?: string; engineCylinders?: string; engineDisplacementL?: string; fuelType?: string; transmission?: string; gvwr?: string; manufacturer?: string; plantCountry?: string; batteryKWh?: string; electrificationLevel?: string }
@@ -43,7 +43,6 @@ export function AutomotiveActionPanel() {
   const [year, setYear] = useState('');
   const [currentMiles, setCurrentMiles] = useState('');
   const [obdCode, setObdCode] = useState('');
-  const [recipient, setRecipient] = useState('');
 
   const [busy, setBusy] = useState<ActionId | null>(null);
   const [feedback, setFeedback] = useState<Feedback>(null);
@@ -52,15 +51,12 @@ export function AutomotiveActionPanel() {
   const [maintResult, setMaintResult] = useState<MaintResult | null>(null);
   const [diagResult, setDiagResult] = useState<DiagResult | null>(null);
   const [mintedDtuId, setMintedDtuId] = useState<string | null>(null);
-  const [publishedDtuId, setPublishedDtuId] = useState<string | null>(null);
   const [agentReply, setAgentReply] = useState<string | null>(null);
 
   const ok = (m: string) => setFeedback({ kind: 'ok', text: m });
   const err = (m: string) => setFeedback({ kind: 'err', text: m });
 
   const pipe = usePipe();
-  const dmRecall = useRecallableAction({ label: 'DM', windowMs: 60_000, onUndo: async (id) => { await api.delete(`/api/social/dm/${encodeURIComponent(id)}`); } });
-  const publishRecall = useRecallableAction({ label: 'publish', windowMs: 30_000, onUndo: async (id) => { await api.delete(`/api/dtus/${encodeURIComponent(id)}/publish`); setPublishedDtuId(null); } });
 
   async function actVin() {
     if (vin.trim().length !== 17) { err('VIN must be 17 chars.'); return; }
@@ -103,40 +99,6 @@ export function AutomotiveActionPanel() {
       if (id) { setMintedDtuId(id); pipe.publish('auto.mintedDtuId', id, { label: `Vehicle DTU ${id.slice(0, 8)}…` }); ok(`Vehicle DTU ${id.slice(0, 8)}…`); } else err('No DTU id.');
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
-  async function actDm() {
-    if (!recipient.trim()) { err('Recipient required.'); return; }
-    setBusy('dm'); setFeedback(null);
-    const body = [`🚗 Vehicle brief`, '',
-      vinResult ? `${vinResult.year} ${vinResult.make} ${vinResult.model} ${vinResult.trim ?? ''} · ${vinResult.engineDisplacementL ?? '?'}L ${vinResult.engineCylinders ?? '?'}-cyl ${vinResult.fuelType ?? ''}` : '',
-      recallResult ? `Recalls: ${recallResult.count ?? recallResult.recalls?.length ?? 0}${(recallResult.recalls?.[0]?.component) ? ` · "${recallResult.recalls[0].component}"` : ''}` : '',
-      maintResult ? `Maintenance: ${maintResult.overdueCount ?? 0} overdue · next ${maintResult.nextService ?? '-'}` : '',
-      diagResult ? `OBD ${diagResult.code}: ${diagResult.description} (${diagResult.severity})` : '',
-      mintedDtuId ? `\n[DTU ${mintedDtuId}]` : '',
-    ].filter(Boolean).join('\n');
-    try {
-      const messageId = await dmRecall.run(async () => {
-        const r = await api.post('/api/social/dm', { toUserId: recipient.trim(), content: body });
-        if (r.data?.ok === false) throw new Error(r.data?.error ?? 'send failed');
-        return r.data?.message?.id as string;
-      });
-      if (messageId) { ok('Sent. 60s to recall.'); setRecipient(''); }
-    } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
-  }
-  async function actPublish() {
-    if (!recallResult && !vinResult) { err('Run VIN or recall lookup first.'); return; }
-    setBusy('publish'); setFeedback(null);
-    try {
-      const id = await publishRecall.run(async () => {
-        const r = await lensRun({ domain: 'dtu', name: 'create', input: withContentLicense({ title: `${year} ${make} ${model} reference`, tags: ['automotive', 'vehicle', 'public', make.toLowerCase()], source: 'automotive:reference:publish', meta: { visibility: 'public', consent: { allowCitations: true }, vin: vinResult, recalls: recallResult } }, 'knowledge', ['private', 'public_view', 'social_post']) });
-        const newId = r.data?.result?.dtu?.id ?? r.data?.result?.id;
-        if (!newId) throw new Error('No DTU id.');
-        const pub = await api.post(`/api/dtus/${encodeURIComponent(newId)}/publish`);
-        if (pub.data?.ok === false) throw new Error(pub.data?.error ?? 'publish failed');
-        return newId as string;
-      });
-      if (id) { setPublishedDtuId(id); pipe.publish('auto.publishedDtuId', id, { label: `Public ref ${id.slice(0, 8)}…` }); ok(`Published ${id.slice(0, 8)}… · 30s to recall.`); }
-    } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
-  }
   async function actAgent() {
     setBusy('agent'); setFeedback(null); setAgentReply(null);
     try {
@@ -153,8 +115,6 @@ export function AutomotiveActionPanel() {
     { id: 'maint' as ActionId, label: 'Maint', desc: 'service schedule', icon: Wrench, accent: '#f59e0b', handler: actMaint },
     { id: 'diag' as ActionId, label: 'OBD-II', desc: 'diagnosticLookup', icon: Search, accent: '#c084fc', handler: actDiag },
     { id: 'mint' as ActionId, label: mintedDtuId ? 'Saved' : 'Mint', desc: mintedDtuId ? `${mintedDtuId.slice(0, 8)}…` : 'Private vehicle DTU', icon: Sparkles, accent: '#22c55e', handler: actMint },
-    { id: 'dm' as ActionId, label: 'DM', desc: 'Send vehicle brief', icon: Send, accent: '#f472b6', handler: actDm },
-    { id: 'publish' as ActionId, label: publishedDtuId ? 'Published' : 'Publish', desc: publishedDtuId ? `${publishedDtuId.slice(0, 8)}…` : 'Public reference', icon: Globe, accent: '#15803d', handler: actPublish },
     { id: 'agent' as ActionId, label: 'Advise', desc: 'Agent: top action', icon: Wand2, accent: '#eab308', handler: actAgent },
   ];
 
@@ -175,11 +135,6 @@ export function AutomotiveActionPanel() {
         <input type="text" value={year} onChange={(e) => setYear(e.target.value.replace(/\D/g, '').slice(0, 4))} className="bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[11px] text-white font-mono" placeholder="Year" />
         <input type="text" value={currentMiles} onChange={(e) => setCurrentMiles(e.target.value.replace(/\D/g, '') || '0')} className="bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[11px] text-white font-mono" placeholder="Miles" />
         <input type="text" value={obdCode} onChange={(e) => setObdCode(e.target.value.toUpperCase())} className="bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[11px] text-white font-mono" placeholder="OBD (P0420)" />
-        <div className="md:col-span-7 flex items-center gap-2 flex-wrap">
-          <input type="text" value={recipient} onChange={(e) => setRecipient(e.target.value)} className="flex-1 bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[11px] text-white" placeholder="DM recipient" />
-          <RecallSlot ctl={dmRecall} />
-          <RecallSlot ctl={publishRecall} />
-        </div>
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-2">

@@ -3,7 +3,7 @@
 /**
  * CookingActionPanel — home cook bench.
  * usda-search (FoodData Central) / scaleRecipe / nutritionEstimate /
- * substitution + mint/DM/publish/agent.
+ * substitution + mint/agent.
  *
  * Max-polish: structured ingredient editor, pipe publish/import, recall
  * window on DM + publish, USDA result rows promote to ingredient grams.
@@ -11,7 +11,7 @@
 
 import { readAgentReply } from '@/lib/agent-reply';
 import { useEffect, useState } from 'react';
-import { ChefHat, Apple, Calculator, Shuffle, Sparkles, Send, Globe, Wand2, Loader2, Check, AlertTriangle, Plus } from 'lucide-react';
+import { ChefHat, Apple, Calculator, Shuffle, Sparkles, Wand2, Loader2, Check, AlertTriangle, Plus } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { api, apiHelpers, lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
@@ -20,9 +20,7 @@ import {
   type ColumnSpec,
   usePipe,
   PipeImporter,
-  useRecallableAction,
-  RecallSlot,
-} from '@/components/panel-polish';
+  } from '@/components/panel-polish';
 import { withContentLicense } from '@/components/dtu/ContentClassLicenseFields';
 
 interface MacroEnvelope<T> { ok: boolean; result?: T; error?: string }
@@ -35,7 +33,7 @@ async function callMacro<T>(action: string, input: Record<string, unknown>): Pro
 }
 
 type Feedback = { kind: 'ok' | 'err'; text: string } | null;
-type ActionId = 'usda' | 'scale' | 'nutr' | 'sub' | 'mint' | 'dm' | 'publish' | 'agent';
+type ActionId = 'usda' | 'scale' | 'nutr' | 'sub' | 'mint' | 'agent';
 function pickMessage(e: unknown): string { const ax = e as { response?: { data?: { error?: string } }; message?: string }; return ax?.response?.data?.error ?? ax?.message ?? 'request failed'; }
 
 interface Food { fdcId: number; description: string; dataType?: string; brandOwner?: string; servingSize?: number; servingSizeUnit?: string }
@@ -64,7 +62,6 @@ export function CookingActionPanel() {
   const [targetServings, setTargetServings] = useState(1);
   const [ingredients, setIngredients] = useState<IngRow[]>([]);
   const [substitute, setSubstitute] = useState('');
-  const [recipient, setRecipient] = useState('');
 
   const [busy, setBusy] = useState<ActionId | null>(null);
   const [feedback, setFeedback] = useState<Feedback>(null);
@@ -73,7 +70,6 @@ export function CookingActionPanel() {
   const [nutrResult, setNutrResult] = useState<NutrResult | null>(null);
   const [subResult, setSubResult] = useState<SubResult | null>(null);
   const [mintedDtuId, setMintedDtuId] = useState<string | null>(null);
-  const [publishedDtuId, setPublishedDtuId] = useState<string | null>(null);
   const [agentReply, setAgentReply] = useState<string | null>(null);
   // Bench recipe loader (S-CK2-6 + F7 remainder): ONE control over BOTH
   // stores, each group labelled by its source. The first build put a
@@ -141,19 +137,6 @@ export function CookingActionPanel() {
     ingredients,
   });
 
-  const dmRecall = useRecallableAction({
-    label: 'DM',
-    windowMs: 60_000,
-    onUndo: async (messageId) => { await api.delete(`/api/social/dm/${encodeURIComponent(messageId)}`); },
-  });
-  const publishRecall = useRecallableAction({
-    label: 'publish',
-    windowMs: 30_000,
-    onUndo: async (dtuId) => {
-      await api.delete(`/api/dtus/${encodeURIComponent(dtuId)}/publish`);
-      setPublishedDtuId(null);
-    },
-  });
 
   async function actUsda() {
     if (!foodQuery.trim()) { err('Query required.'); return; }
@@ -222,46 +205,6 @@ export function CookingActionPanel() {
       } else err('No DTU id.');
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
-  async function actDm() {
-    if (!recipient.trim()) { err('Recipient required.'); return; }
-    setBusy('dm'); setFeedback(null);
-    const body = [`👨‍🍳 Recipe brief`, '',
-      scaleResult ? `${scaleResult.recipe}: scaled ${scaleResult.baseServings ?? '—'}→${scaleResult.targetServings ?? '—'} (${scaleResult.scaleFactor ?? '—'}×)` : '',
-      nutrResult ? `Nutrition: ${nutrResult.perServing ?? '—'} cal/serving${nutrResult.macros ? ` · ${nutrResult.macros.protein} P / ${nutrResult.macros.carbs} C / ${nutrResult.macros.fat} F` : ''}` : '',
-      subResult?.substitutions[0] ? `${subResult.ingredient} sub: ${subResult.substitutions[0].sub} (${subResult.substitutions[0].ratio})` : '',
-      usdaResult?.foods[0] ? `USDA: ${usdaResult.foods[0].description}` : '',
-      mintedDtuId ? `\n[DTU ${mintedDtuId}]` : '',
-    ].filter(Boolean).join('\n');
-    try {
-      const messageId = await dmRecall.run(async () => {
-        const r = await api.post('/api/social/dm', { toUserId: recipient.trim(), content: body });
-        if (r.data?.ok === false) throw new Error(r.data?.error ?? 'send failed');
-        const id = r.data?.message?.id;
-        if (!id) throw new Error('no message id returned');
-        return id as string;
-      });
-      if (messageId) { ok('Sent. 60s to recall.'); setRecipient(''); }
-    } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
-  }
-  async function actPublish() {
-    if (!scaleResult) { err('Run scale first.'); return; }
-    setBusy('publish'); setFeedback(null);
-    try {
-      const id = await publishRecall.run(async () => {
-        const r = await lensRun({ domain: 'dtu', name: 'create', input: withContentLicense({ title: `Recipe — ${scaleResult.recipe}`, tags: ['cooking', 'recipe', 'public'], source: 'cooking:recipe:publish', meta: { visibility: 'public', consent: { allowCitations: true }, scale: scaleResult, nutr: nutrResult } }, 'knowledge', ['private', 'public_view', 'social_post']) });
-        const newId = r.data?.result?.dtu?.id ?? r.data?.result?.id;
-        if (!newId) throw new Error('No DTU id.');
-        const pub = await api.post(`/api/dtus/${encodeURIComponent(newId)}/publish`);
-        if (pub.data?.ok === false) throw new Error(pub.data?.error ?? 'publish failed');
-        return newId as string;
-      });
-      if (id) {
-        setPublishedDtuId(id);
-        pipe.publish('cooking.publishedDtuId', id, { label: `Public recipe ${id}` });
-        ok(`Published ${id} · 30s to recall.`);
-      }
-    } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
-  }
   async function actAgent() {
     setBusy('agent'); setFeedback(null); setAgentReply(null);
     try {
@@ -290,8 +233,6 @@ export function CookingActionPanel() {
     { id: 'nutr' as ActionId, label: 'Nutrition', desc: 'nutritionEstimate', icon: Calculator, accent: '#3b82f6', handler: actNutr },
     { id: 'sub' as ActionId, label: 'Substitute', desc: 'substitution', icon: Shuffle, accent: '#c084fc', handler: actSub },
     { id: 'mint' as ActionId, label: mintedDtuId ? 'Saved' : 'Mint', desc: mintedDtuId ?? 'Private recipe DTU', icon: Sparkles, accent: '#06b6d4', handler: actMint },
-    { id: 'dm' as ActionId, label: 'DM', desc: 'Send recipe brief', icon: Send, accent: '#f472b6', handler: actDm },
-    { id: 'publish' as ActionId, label: publishedDtuId ? 'Published' : 'Publish', desc: publishedDtuId ?? 'Public recipe', icon: Globe, accent: '#15803d', handler: actPublish },
     { id: 'agent' as ActionId, label: 'Tips', desc: 'Agent: tech + flavor', icon: Wand2, accent: '#eab308', handler: actAgent },
   ];
 
@@ -321,11 +262,6 @@ export function CookingActionPanel() {
           <input type="text" value={foodQuery} onChange={(e) => setFoodQuery(e.target.value)} className="w-full bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white" placeholder="USDA food search" />
           <label className="text-[10px] uppercase tracking-wider text-zinc-400">Substitute</label>
           <input type="text" value={substitute} onChange={(e) => setSubstitute(e.target.value)} className="w-full bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white" placeholder="Ingredient to substitute" />
-          <input type="text" value={recipient} onChange={(e) => setRecipient(e.target.value)} className="w-full bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white" placeholder="DM recipient" />
-          <div className="flex items-center gap-2 flex-wrap">
-            <RecallSlot ctl={dmRecall} />
-            <RecallSlot ctl={publishRecall} />
-          </div>
         </div>
         <div className="md:col-span-2 space-y-1">
           <div className="flex items-end justify-between gap-2">

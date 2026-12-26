@@ -1,5 +1,5 @@
 // Behaviour coverage for the telecom NOC bench: capacity / signal / coverage / unit economics,
-// mint, DM, publish with recall and the action agent, with validation and failure paths.
+// mint (private, no DM or Publish beside it) and the action agent, with validation and failure paths.
 
 import { readAgentReply } from '@/lib/agent-reply';
 import React from 'react';
@@ -81,21 +81,15 @@ describe('TelecommunicationsActionPanel', () => {
     expect(v.container.textContent).toMatch(/Not recorded: no heights/);
   });
 
-  it('mints, DMs and publishes with recall, then runs the action agent', async () => {
+  it('mints privately with no DM or Publish beside it, then runs the action agent', async () => {
     const v = await mount();
-    await click(/^DM/);
-    expect(v.container.textContent).toMatch(/Recipient required/);
-    await click(/Publish/);
-    expect(v.container.textContent).toMatch(/Run cap\/sig first/);
+    expect(screen.queryByRole('button', { name: /^DM/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Publish/ })).toBeNull();
+    expect(screen.queryByPlaceholderText(/DM recipient/i)).toBeNull();
     await fill(/BW Gbps/i, '10'); await fill(/Util %/i, '72'); await fill(/Active users/i, '12000');
     await click(/^Capacity/);
     await click(/^Mint/);
     expect(v.container.textContent).toMatch(/Network DTU dtu-abcd/);
-    await fill(/DM recipient/i, 'friend-1');
-    await click(/^DM/);
-    expect(h.post).toHaveBeenCalledWith('/api/social/dm', expect.objectContaining({ toUserId: 'friend-1' }));
-    await click(/Publish/);
-    expect(h.post).toHaveBeenCalledWith(expect.stringContaining('/publish'));
     await click(/^Action/);
     expect(v.container.textContent).toMatch(/Action ready/);
     h.post.mockImplementation(async () => ({ data: {} }));
@@ -113,9 +107,5 @@ describe('TelecommunicationsActionPanel', () => {
     expect(v.container.textContent).toMatch(/noc offline/);
     h.runDomain.mockResolvedValue({});
     await click(/^Capacity/);
-    h.post.mockRejectedValue(new Error('dm failed'));
-    await fill(/DM recipient/i, 'x');
-    await click(/^DM/);
-    expect(v.container.textContent).toMatch(/dm failed/);
   });
 });

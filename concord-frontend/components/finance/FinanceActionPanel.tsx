@@ -3,20 +3,20 @@
 /**
  * FinanceActionPanel — a money workbench.
  * Surfaces budget / envelopes / net-worth / investment / tax /
- * retirement-monte-carlo macros plus mint/DM/publish/agent.
+ * retirement-monte-carlo macros plus mint/agent.
  */
 
 import { readAgentReply } from '@/lib/agent-reply';
 import { useState } from 'react';
 import {
   DollarSign, PiggyBank, TrendingUp, Calculator, Briefcase,
-  Sparkles, Send, Globe, Wand2,
+  Sparkles, Wand2,
   Loader2, Check, AlertTriangle,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { api, apiHelpers, lensRun } from '@/lib/api/client';
+import { apiHelpers, lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
-import { usePipe, useRecallableAction, RecallSlot } from '@/components/panel-polish';
+import { usePipe } from '@/components/panel-polish';
 import { withContentLicense } from '@/components/dtu/ContentClassLicenseFields';
 import { localCalendarDay } from '@/lib/finance/local-day';
 
@@ -32,7 +32,7 @@ async function callMacro<T>(action: string, input: Record<string, unknown>): Pro
 }
 
 type Feedback = { kind: 'ok' | 'err'; text: string } | null;
-type ActionId = 'snapshot' | 'envelope' | 'tax' | 'mc' | 'subs' | 'mint' | 'dm' | 'publish' | 'agent';
+type ActionId = 'snapshot' | 'envelope' | 'tax' | 'mc' | 'subs' | 'mint' | 'agent';
 
 function pickMessage(e: unknown): string {
   const ax = e as { response?: { data?: { error?: string } }; message?: string };
@@ -55,7 +55,6 @@ export function FinanceActionPanel() {
   const [mcRetireAge, setMcRetireAge] = useState('');
   const [mcCurrentBalance, setMcCurrentBalance] = useState('');
   const [mcMonthlyContrib, setMcMonthlyContrib] = useState('');
-  const [recipient, setRecipient] = useState('');
 
   const [busy, setBusy] = useState<ActionId | null>(null);
   const [feedback, setFeedback] = useState<Feedback>(null);
@@ -66,15 +65,12 @@ export function FinanceActionPanel() {
   const [subsResult, setSubsResult] = useState<SubsResult | null>(null);
   const [envCreated, setEnvCreated] = useState<string | null>(null);
   const [mintedDtuId, setMintedDtuId] = useState<string | null>(null);
-  const [publishedDtuId, setPublishedDtuId] = useState<string | null>(null);
   const [agentReply, setAgentReply] = useState<string | null>(null);
 
   const ok  = (text: string) => setFeedback({ kind: 'ok',  text });
   const err = (text: string) => setFeedback({ kind: 'err', text });
 
   const pipe = usePipe();
-  const dmRecall = useRecallableAction({ label: 'DM', windowMs: 60_000, onUndo: async (id) => { await api.delete(`/api/social/dm/${encodeURIComponent(id)}`); } });
-  const publishRecall = useRecallableAction({ label: 'publish', windowMs: 30_000, onUndo: async (id) => { await api.delete(`/api/dtus/${encodeURIComponent(id)}/publish`); setPublishedDtuId(null); } });
 
   function parseKvLines(text: string) {
     return text.split('\n').map(l => {
@@ -157,51 +153,6 @@ export function FinanceActionPanel() {
     } catch (e) { err(pickMessage(e)); }
     finally { setBusy(null); }
   }
-  async function actDm() {
-    if (!recipient.trim()) { err('Enter a recipient.'); return; }
-    setBusy('dm'); setFeedback(null);
-    const body = [
-      `💰 Finance summary — ${new Date().toLocaleDateString()}`, '',
-      netWorthResult ? `Net worth: $${netWorthResult.netWorth?.toLocaleString()} (assets $${netWorthResult.assetsTotal?.toLocaleString()} − liabilities $${netWorthResult.liabilitiesTotal?.toLocaleString()})` : '',
-      taxResult ? `Est. tax: $${taxResult.estimatedTax?.toLocaleString()} (effective ${taxResult.effectiveRate}%)` : '',
-      mcResult ? `Retirement MC: ${mcResult.successRate}% success at age ${mcRetireAge}` : '',
-      mintedDtuId ? `\n[Finance DTU ${mintedDtuId}]` : '',
-    ].filter(Boolean).join('\n');
-    try {
-      const messageId = await dmRecall.run(async () => {
-        const r = await api.post('/api/social/dm', { toUserId: recipient.trim(), content: body });
-        if (r.data?.ok === false) throw new Error(r.data?.error ?? 'send failed');
-        return r.data?.message?.id as string;
-      });
-      if (messageId) { ok(`Sent to ${recipient.trim()}. 60s to recall.`); setRecipient(''); }
-    } catch (e) { err(pickMessage(e)); }
-    finally { setBusy(null); }
-  }
-  async function actPublish() {
-    if (!mcResult) { err('Run monte-carlo first (only anonymized retirement scenarios publish).'); return; }
-    setBusy('publish'); setFeedback(null);
-    try {
-      const id = await publishRecall.run(async () => {
-        const r = await lensRun({
-          domain: 'dtu', name: 'create',
-          input: withContentLicense({
-            title: `Retirement scenario — ${mcCurrentAge}→${mcRetireAge}, ${mcResult.successRate}% success`,
-            tags: ['finance', 'retirement', 'public', `success:${mcResult.successRate}`],
-            source: 'finance:retirement:publish',
-            meta: { visibility: 'public', consent: { allowCitations: true }, anonymized: true, scenario: { currentAge: parseInt(mcCurrentAge, 10), retirementAge: parseInt(mcRetireAge, 10), monthlyContrib: parseFloat(mcMonthlyContrib), result: mcResult } },
-          }, 'knowledge', ['private', 'public_view', 'social_post']),
-        });
-        const dtu = r.data?.result?.dtu ?? r.data?.result;
-        const newId = dtu?.id ?? dtu?.dtuId;
-        if (!newId) throw new Error('No DTU id returned.');
-        const pub = await api.post(`/api/dtus/${encodeURIComponent(newId)}/publish`);
-        if (pub.data?.ok === false) throw new Error(pub.data?.error ?? 'publish flag failed');
-        return newId as string;
-      });
-      if (id) { setPublishedDtuId(id); pipe.publish('finance.publishedDtuId', id, { label: `Public scenario ${id.slice(0, 8)}…` }); ok(`Scenario published ${id.slice(0, 8)}… · 30s to recall.`); }
-    } catch (e) { err(pickMessage(e)); }
-    finally { setBusy(null); }
-  }
   async function actAgent() {
     setBusy('agent'); setFeedback(null); setAgentReply(null);
     try {
@@ -229,8 +180,6 @@ export function FinanceActionPanel() {
     { id: 'mc',       label: 'Retire MC',  desc: 'Retirement projection, 10,000 simulated paths', icon: Briefcase,   accent: '#8b5cf6', handler: actMc },
     { id: 'subs',     label: 'Subs',       desc: 'Find recurring subscriptions',                icon: DollarSign,  accent: '#f97316', handler: actSubs },
     { id: 'mint',     label: mintedDtuId      ? 'Saved'     : 'Mint',         desc: mintedDtuId      ? `DTU ${mintedDtuId.slice(0, 8)}…`     : 'Private finance DTU',                       icon: Sparkles,    accent: '#3b82f6', handler: actMint },
-    { id: 'dm',       label: 'DM',         desc: 'Send finance summary',                        icon: Send,        accent: '#f472b6', handler: actDm },
-    { id: 'publish',  label: publishedDtuId ? 'Published' : 'Publish MC',    desc: publishedDtuId ? `DTU ${publishedDtuId.slice(0, 8)}…` : 'Anonymized retirement scenario DTU',           icon: Globe,       accent: '#15803d', handler: actPublish, disabled: !mcResult },
     { id: 'agent',    label: 'Top move',   desc: 'Agent: highest-leverage move this month',     icon: Wand2,       accent: '#c084fc', handler: actAgent },
   ];
 
@@ -267,7 +216,6 @@ export function FinanceActionPanel() {
             <div><label className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold mb-1 block">Bal $</label><input type="text" value={mcCurrentBalance} onChange={(e) => setMcCurrentBalance(e.target.value.replace(/\D/g, ''))} className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-white font-mono" /></div>
             <div><label className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold mb-1 block">$/mo</label><input type="text" value={mcMonthlyContrib} onChange={(e) => setMcMonthlyContrib(e.target.value.replace(/\D/g, ''))} className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-white font-mono" /></div>
           </div>
-          <div><label className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold mb-1 block">DM recipient</label><input type="text" value={recipient} onChange={(e) => setRecipient(e.target.value)} className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-white" placeholder="accountant / advisor user id" /><div className="flex items-center gap-2 flex-wrap mt-1"><RecallSlot ctl={dmRecall} /><RecallSlot ctl={publishRecall} /></div></div>
         </div>
       </div>
 

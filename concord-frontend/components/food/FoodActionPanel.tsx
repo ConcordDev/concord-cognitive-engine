@@ -3,20 +3,20 @@
 /**
  * FoodActionPanel — Yummly + restaurant-POS-shape kitchen workbench.
  * Surfaces scaleRecipe / costPlate / suggestMeals / wasteReport plus
- * mint/DM/publish/agent.
+ * mint/agent.
  */
 
 import { readAgentReply } from '@/lib/agent-reply';
 import { useState } from 'react';
 import {
   ChefHat, Scale, DollarSign, UtensilsCrossed, Trash2,
-  Sparkles, Send, Globe, Wand2,
+  Sparkles, Wand2,
   Loader2, Check, AlertTriangle,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { api, apiHelpers, lensRun } from '@/lib/api/client';
+import { apiHelpers, lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
-import { usePipe, useRecallableAction, RecallSlot } from '@/components/panel-polish';
+import { usePipe } from '@/components/panel-polish';
 import { withContentLicense } from '@/components/dtu/ContentClassLicenseFields';
 
 interface MacroEnvelope<T> { ok: boolean; result?: T; error?: string }
@@ -31,7 +31,7 @@ async function callMacro<T>(action: string, input: Record<string, unknown>): Pro
 }
 
 type Feedback = { kind: 'ok' | 'err'; text: string } | null;
-type ActionId = 'scale' | 'cost' | 'suggest' | 'waste' | 'mint' | 'dm' | 'publish' | 'agent';
+type ActionId = 'scale' | 'cost' | 'suggest' | 'waste' | 'mint' | 'agent';
 
 function pickMessage(e: unknown): string {
   const ax = e as { response?: { data?: { error?: string } }; message?: string };
@@ -60,7 +60,6 @@ export function FoodActionPanel() {
   const [scaleTo, setScaleTo] = useState('');
   const [menuPrice, setMenuPrice] = useState('');
   const [pantry, setPantry] = useState('');
-  const [recipient, setRecipient] = useState('');
 
   const [busy, setBusy] = useState<ActionId | null>(null);
   const [feedback, setFeedback] = useState<Feedback>(null);
@@ -69,15 +68,12 @@ export function FoodActionPanel() {
   const [suggestResult, setSuggestResult] = useState<SuggestResult | null>(null);
   const [wasteResult, setWasteResult] = useState<WasteResult | null>(null);
   const [mintedDtuId, setMintedDtuId] = useState<string | null>(null);
-  const [publishedDtuId, setPublishedDtuId] = useState<string | null>(null);
   const [agentReply, setAgentReply] = useState<string | null>(null);
 
   const ok = (t: string) => setFeedback({ kind: 'ok', text: t });
   const err = (t: string) => setFeedback({ kind: 'err', text: t });
 
   const pipe = usePipe();
-  const dmRecall = useRecallableAction({ label: 'DM', windowMs: 60_000, onUndo: async (id) => { await api.delete(`/api/social/dm/${encodeURIComponent(id)}`); } });
-  const publishRecall = useRecallableAction({ label: 'publish', windowMs: 30_000, onUndo: async (id) => { await api.delete(`/api/dtus/${encodeURIComponent(id)}/publish`); setPublishedDtuId(null); } });
 
   function parseIngredients() {
     // Line format: "name qty unit [costPerUnit]" — the cost is the
@@ -149,33 +145,6 @@ export function FoodActionPanel() {
       if (id) { setMintedDtuId(id); pipe.publish('food.mintedDtuId', id, { label: `Recipe DTU ${id.slice(0, 8)}…` }); ok(`Recipe DTU ${id.slice(0, 8)}…`); } else err('No DTU id.');
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
-  async function actDm() {
-    if (!recipient.trim()) { err('Recipient required.'); return; }
-    setBusy('dm'); setFeedback(null);
-    const body = [`🍳 Recipe: ${recipeName || 'untitled'}`, `Servings: ${recipeServings}`, '', ...parseIngredients().map(i => `  ${i.name} ${i.quantity} ${i.unit}`), '', costResult?.items?.[0] ? `Food cost: ${costResult.items[0].foodCostPct}% ($${costResult.items[0].ingredientCost.toFixed(2)} of $${costResult.items[0].menuPrice.toFixed(2)})` : '', mintedDtuId ? `\n[DTU ${mintedDtuId}]` : ''].filter(Boolean).join('\n');
-    try {
-      const messageId = await dmRecall.run(async () => {
-        const r = await api.post('/api/social/dm', { toUserId: recipient.trim(), content: body });
-        if (r.data?.ok === false) throw new Error(r.data?.error ?? 'send failed');
-        return r.data?.message?.id as string;
-      });
-      if (messageId) { ok('Sent. 60s to recall.'); setRecipient(''); }
-    } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
-  }
-  async function actPublish() {
-    setBusy('publish'); setFeedback(null);
-    try {
-      const id = await publishRecall.run(async () => {
-        const r = await lensRun({ domain: 'dtu', name: 'create', input: withContentLicense({ title: `Public recipe — ${recipeName.trim() || 'untitled'}`, tags: ['food', 'recipe', 'public'], source: 'food:recipe:publish', meta: { visibility: 'public', consent: { allowCitations: true }, recipe: { name: recipeName, ingredients: parseIngredients(), servings: parseInt(recipeServings, 10) } } }, 'knowledge', ['private', 'public_view', 'social_post']) });
-        const newId = r.data?.result?.dtu?.id ?? r.data?.result?.id;
-        if (!newId) throw new Error('No DTU id.');
-        const pub = await api.post(`/api/dtus/${encodeURIComponent(newId)}/publish`);
-        if (pub.data?.ok === false) throw new Error(pub.data?.error ?? 'publish failed');
-        return newId as string;
-      });
-      if (id) { setPublishedDtuId(id); pipe.publish('food.publishedDtuId', id, { label: `Public recipe ${id.slice(0, 8)}…` }); ok(`Published ${id.slice(0, 8)}… · 30s to recall.`); }
-    } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
-  }
   async function actAgent() {
     setBusy('agent'); setFeedback(null); setAgentReply(null);
     try {
@@ -192,8 +161,6 @@ export function FoodActionPanel() {
     { id: 'suggest' as ActionId, label: 'Suggest', desc: 'Ideas from your pantry', icon: UtensilsCrossed, accent: '#8b5cf6', handler: actSuggest },
     { id: 'waste' as ActionId, label: 'Waste', desc: 'Weekly waste', icon: Trash2, accent: '#ef4444', handler: actWaste },
     { id: 'mint' as ActionId, label: mintedDtuId ? 'Saved' : 'Mint', desc: mintedDtuId ? `${mintedDtuId.slice(0, 8)}…` : 'Private recipe DTU', icon: Sparkles, accent: '#3b82f6', handler: actMint },
-    { id: 'dm' as ActionId, label: 'DM', desc: 'Send this recipe to someone', icon: Send, accent: '#f472b6', handler: actDm },
-    { id: 'publish' as ActionId, label: publishedDtuId ? 'Published' : 'Publish', desc: publishedDtuId ? `${publishedDtuId.slice(0, 8)}…` : 'Make this recipe public', icon: Globe, accent: '#15803d', handler: actPublish },
     { id: 'agent' as ActionId, label: 'Swaps', desc: 'Three cheaper swaps', icon: Wand2, accent: '#eab308', handler: actAgent },
   ];
 
@@ -209,11 +176,6 @@ export function FoodActionPanel() {
         <input type="text" value={recipeServings} onChange={(e) => setRecipeServings(e.target.value.replace(/\D/g, ''))} className="bg-lattice-surface border border-lattice-border rounded px-3 py-1.5 text-[12px] text-white font-mono tabular-nums" placeholder="Servings" />
         <input type="text" value={scaleTo} onChange={(e) => setScaleTo(e.target.value.replace(/\D/g, ''))} className="bg-lattice-surface border border-lattice-border rounded px-3 py-1.5 text-[12px] text-white font-mono tabular-nums" placeholder="Scale to" />
         <input type="text" value={menuPrice} onChange={(e) => setMenuPrice(e.target.value.replace(/[^\d.]/g, ''))} className="bg-lattice-surface border border-lattice-border rounded px-3 py-1.5 text-[12px] text-white font-mono tabular-nums" placeholder="Menu price $" />
-        <input type="text" value={recipient} onChange={(e) => setRecipient(e.target.value)} className="bg-lattice-surface border border-lattice-border rounded px-3 py-1.5 text-[12px] text-white" placeholder="DM recipient" />
-      </div>
-      <div className="flex items-center gap-2 flex-wrap">
-        <RecallSlot ctl={dmRecall} />
-        <RecallSlot ctl={publishRecall} />
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-2">

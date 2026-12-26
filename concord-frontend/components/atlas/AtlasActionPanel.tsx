@@ -3,7 +3,7 @@
 /**
  * AtlasActionPanel — geospatial bench.
  * nominatim-geocode / nominatim-reverse / overpass-poi (OSM) /
- * distanceMatrix + mint/DM/publish/agent.
+ * distanceMatrix + mint/agent.
  *
  * Max-polish pass: empty defaults (no fake "Eiffel Tower" / Paris bbox),
  * structured points editor for distance, geocode → reverse + bbox-center
@@ -13,18 +13,16 @@
 
 import { readAgentReply } from '@/lib/agent-reply';
 import { useState } from 'react';
-import { MapPin, Locate, Coffee, Route, Sparkles, Send, Globe, Wand2, Loader2, Check, AlertTriangle, Crosshair } from 'lucide-react';
+import { MapPin, Locate, Coffee, Route, Sparkles, Wand2, Loader2, Check, AlertTriangle, Crosshair } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { api, apiHelpers, lensRun } from '@/lib/api/client';
+import { apiHelpers, lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import {
   StructuredArrayEditor,
   type ColumnSpec,
   usePipe,
   PipeImporter,
-  useRecallableAction,
-  RecallSlot,
-} from '@/components/panel-polish';
+  } from '@/components/panel-polish';
 import { withContentLicense } from '@/components/dtu/ContentClassLicenseFields';
 
 interface MacroEnvelope<T> { ok: boolean; result?: T; error?: string; code?: string; retryAfterS?: number }
@@ -37,7 +35,7 @@ async function callMacro<T>(action: string, input: Record<string, unknown>): Pro
 }
 
 type Feedback = { kind: 'ok' | 'err'; text: string } | null;
-type ActionId = 'geo' | 'rev' | 'poi' | 'dist' | 'mint' | 'dm' | 'publish' | 'agent';
+type ActionId = 'geo' | 'rev' | 'poi' | 'dist' | 'mint' | 'agent';
 function pickMessage(e: unknown): string {
   const ax = e as { response?: { data?: { error?: string; code?: string; retryAfterS?: number } }; message?: string };
   const d = ax?.response?.data;
@@ -81,7 +79,6 @@ export function AtlasActionPanel() {
   const [bboxNorth, setBboxNorth] = useState('');
   const [bboxEast, setBboxEast] = useState('');
   const [points, setPoints] = useState<PointRow[]>([]);
-  const [recipient, setRecipient] = useState('');
 
   const [busy, setBusy] = useState<ActionId | null>(null);
   const [feedback, setFeedback] = useState<Feedback>(null);
@@ -90,20 +87,11 @@ export function AtlasActionPanel() {
   const [poiResult, setPoiResult] = useState<PoiResult | null>(null);
   const [distResult, setDistResult] = useState<DistResult | null>(null);
   const [mintedDtuId, setMintedDtuId] = useState<string | null>(null);
-  const [publishedDtuId, setPublishedDtuId] = useState<string | null>(null);
   const [agentReply, setAgentReply] = useState<string | null>(null);
 
   const ok = (m: string) => setFeedback({ kind: 'ok', text: m });
   const err = (m: string) => setFeedback({ kind: 'err', text: m });
 
-  const dmRecall = useRecallableAction({
-    label: 'DM', windowMs: 60_000,
-    onUndo: async (id) => { await api.delete(`/api/social/dm/${encodeURIComponent(id)}`); },
-  });
-  const publishRecall = useRecallableAction({
-    label: 'publish', windowMs: 30_000,
-    onUndo: async (id) => { await api.delete(`/api/dtus/${encodeURIComponent(id)}/publish`); setPublishedDtuId(null); },
-  });
 
   async function actGeo() {
     if (!query.trim()) { err('Address / place required.'); return; }
@@ -166,39 +154,6 @@ export function AtlasActionPanel() {
       if (id) { setMintedDtuId(id); pipe.publish('atlas.mintedDtuId', id, { label: `Geo DTU ${id.slice(0, 8)}…` }); ok(`Geo DTU ${id.slice(0, 8)}…`); } else err('No DTU id.');
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
-  async function actDm() {
-    if (!recipient.trim()) { err('Recipient required.'); return; }
-    setBusy('dm'); setFeedback(null);
-    const body = [`📍 Geo lookup`, '',
-      geoResult?.places[0] ? `${geoResult.places[0].displayName} · ${geoResult.places[0].latitude}, ${geoResult.places[0].longitude}` : '',
-      poiResult ? `${poiResult.elements?.length ?? 0} ${amenity} POIs in bbox` : '',
-      distResult ? `Nearest: ${distResult.nearest?.from} ↔ ${distResult.nearest?.to} (${distResult.nearest?.distanceKm}km)` : '',
-      mintedDtuId ? `\n[DTU ${mintedDtuId}]` : '',
-    ].filter(Boolean).join('\n');
-    try {
-      const messageId = await dmRecall.run(async () => {
-        const r = await api.post('/api/social/dm', { toUserId: recipient.trim(), content: body });
-        if (r.data?.ok === false) throw new Error(r.data?.error ?? 'send failed');
-        return r.data?.message?.id as string;
-      });
-      if (messageId) { ok('Sent. 60s to recall.'); setRecipient(''); }
-    } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
-  }
-  async function actPublish() {
-    if (!geoResult && !poiResult) { err('Run geocode or POI first.'); return; }
-    setBusy('publish'); setFeedback(null);
-    try {
-      const id = await publishRecall.run(async () => {
-        const r = await lensRun({ domain: 'dtu', name: 'create', input: withContentLicense({ title: `Atlas dataset — ${query.slice(0, 30) || 'osm'}`, tags: ['atlas', 'osm', 'public'], source: 'atlas:dataset:publish', meta: { visibility: 'public', consent: { allowCitations: true }, geo: geoResult, poi: poiResult } }, 'world_asset', ['private', 'public_view', 'social_post']) });
-        const newId = r.data?.result?.dtu?.id ?? r.data?.result?.id;
-        if (!newId) throw new Error('No DTU id.');
-        const pub = await api.post(`/api/dtus/${encodeURIComponent(newId)}/publish`);
-        if (pub.data?.ok === false) throw new Error(pub.data?.error ?? 'publish failed');
-        return newId as string;
-      });
-      if (id) { setPublishedDtuId(id); pipe.publish('atlas.publishedDtuId', id, { label: `Public dataset ${id.slice(0, 8)}…` }); ok(`Published ${id.slice(0, 8)}… · 30s to recall.`); }
-    } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
-  }
   async function actAgent() {
     setBusy('agent'); setFeedback(null); setAgentReply(null);
     try {
@@ -239,8 +194,6 @@ export function AtlasActionPanel() {
     { id: 'poi' as ActionId, label: 'POI', desc: 'Overpass bbox', icon: Coffee, accent: '#f59e0b', handler: actPoi },
     { id: 'dist' as ActionId, label: 'Distance', desc: 'distanceMatrix', icon: Route, accent: '#a855f7', handler: actDist },
     { id: 'mint' as ActionId, label: mintedDtuId ? 'Saved' : 'Mint', desc: mintedDtuId ? `${mintedDtuId.slice(0, 8)}…` : 'Private geo DTU', icon: Sparkles, accent: '#06b6d4', handler: actMint },
-    { id: 'dm' as ActionId, label: 'DM', desc: 'Send geo brief', icon: Send, accent: '#ec4899', handler: actDm },
-    { id: 'publish' as ActionId, label: publishedDtuId ? 'Published' : 'Publish', desc: publishedDtuId ? `${publishedDtuId.slice(0, 8)}…` : 'Public dataset', icon: Globe, accent: '#15803d', handler: actPublish },
     { id: 'agent' as ActionId, label: 'Insight', desc: 'Agent: geo insight', icon: Wand2, accent: '#eab308', handler: actAgent },
   ];
 
@@ -266,9 +219,6 @@ export function AtlasActionPanel() {
           <button type="button" onClick={useLatLngAsBbox} className="text-[10px] flex items-center gap-1 px-1.5 py-0.5 rounded border border-lattice-border text-gray-300 hover:text-white hover:border-white/20" title="±0.005° around current lat/lng">
             <Crosshair className="w-3 h-3" /> Use as bbox
           </button>
-          <input type="text" value={recipient} onChange={(e) => setRecipient(e.target.value)} className="flex-1 min-w-[8rem] bg-lattice-surface border border-lattice-border rounded px-2 py-1 text-[11px] text-white" placeholder="DM recipient" />
-          <RecallSlot ctl={dmRecall} />
-          <RecallSlot ctl={publishRecall} />
         </div>
         <div className="md:col-span-5 space-y-1">
           <div className="flex items-end justify-between gap-2">

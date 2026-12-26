@@ -17,13 +17,13 @@
 import { readAgentReply } from '@/lib/agent-reply';
 import { useState } from 'react';
 import {
-  Sparkles, Quote, Send, Globe, Wand2,
+  Sparkles, Quote, Wand2,
   Loader2, Check, AlertTriangle,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { api } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
-import { usePipe, useRecallableAction, RecallSlot } from '@/components/panel-polish';
+import { usePipe } from '@/components/panel-polish';
 import { withContentLicense } from '@/components/dtu/ContentClassLicenseFields';
 
 interface SourceLike {
@@ -40,7 +40,7 @@ interface AnswerActionPanelProps {
 }
 
 type Feedback = { kind: 'ok' | 'err'; text: string } | null;
-type ActionId = 'save' | 'extract' | 'dm' | 'publish' | 'followup';
+type ActionId = 'save' | 'extract' | 'followup';
 
 function pickMessage(e: unknown): string {
   const ax = e as { response?: { data?: { error?: string } }; message?: string };
@@ -54,17 +54,13 @@ export function AnswerActionPanel({ query, answer, sources, provider, model }: A
   const [feedback, setFeedback] = useState<Feedback>(null);
 
   const [savedDtuId, setSavedDtuId] = useState<string | null>(null);
-  const [publishedDtuId, setPublishedDtuId] = useState<string | null>(null);
   const [extractResult, setExtractResult] = useState<ExtractResult | null>(null);
-  const [recipient, setRecipient] = useState('');
   const [followupReply, setFollowupReply] = useState<string | null>(null);
 
   const ok  = (text: string) => setFeedback({ kind: 'ok',  text });
   const err = (text: string) => setFeedback({ kind: 'err', text });
 
   const pipe = usePipe();
-  const dmRecall = useRecallableAction({ label: 'DM', windowMs: 60_000, onUndo: async (id) => { await api.delete(`/api/social/dm/${encodeURIComponent(id)}`); } });
-  const publishRecall = useRecallableAction({ label: 'publish', windowMs: 30_000, onUndo: async (id) => { await api.delete(`/api/dtus/${encodeURIComponent(id)}/publish`); setPublishedDtuId(null); } });
 
   async function actSave() {
     setBusy('save'); setFeedback(null);
@@ -112,55 +108,7 @@ export function AnswerActionPanel({ query, answer, sources, provider, model }: A
     finally { setBusy(null); }
   }
 
-  async function actDm() {
-    if (!recipient.trim()) { err('Enter a recipient.'); return; }
-    setBusy('dm'); setFeedback(null);
-    const body = [
-      `🎓 Expert-mode answer`,
-      ``,
-      `Q: ${query}`,
-      ``,
-      answer,
-      ``,
-      sources.length ? `Sources:\n${sources.map(s => `  [${s.idx}] ${s.title} — ${s.creatorId}`).join('\n')}` : '',
-      savedDtuId ? `\n[DTU ${savedDtuId}]` : '',
-    ].filter(Boolean).join('\n');
-    try {
-      const messageId = await dmRecall.run(async () => {
-        const r = await api.post('/api/social/dm', { toUserId: recipient.trim(), content: body });
-        if (r.data?.ok === false) throw new Error(r.data?.error ?? 'send failed');
-        return r.data?.message?.id as string;
-      });
-      if (messageId) { ok(`Sent to ${recipient.trim()}. 60s to recall.`); setRecipient(''); }
-    } catch (e) { err(pickMessage(e)); }
-    finally { setBusy(null); }
-  }
 
-  async function actPublish() {
-    setBusy('publish'); setFeedback(null);
-    try {
-      const id = await publishRecall.run(async () => {
-        const r = await api.post('/api/lens/run', {
-          domain: 'dtu', name: 'create',
-          input: withContentLicense({
-            title: `Cited answer — ${query.slice(0, 60)}${query.length > 60 ? '…' : ''}`,
-            tags: ['expert-mode', 'qa', 'cited', 'public'],
-            source: 'expert-mode:qa:publish',
-            lineage: sources.map(s => s.id),
-            meta: { visibility: 'public', consent: { allowCitations: true }, qa: { query, answer, sourceCount: sources.length, provider, model } },
-          }, 'knowledge', ['private', 'public_view', 'social_post']),
-        });
-        const dtu = r.data?.result?.dtu ?? r.data?.dtu ?? r.data?.result;
-        const newId = dtu?.id ?? dtu?.dtuId;
-        if (!newId) throw new Error('No DTU id returned.');
-        const pub = await api.post(`/api/dtus/${encodeURIComponent(newId)}/publish`);
-        if (pub.data?.ok === false) throw new Error(pub.data?.error ?? 'publish flag failed');
-        return newId as string;
-      });
-      if (id) { setPublishedDtuId(id); pipe.publish('expert.publishedDtuId', id, { label: `Public answer ${id.slice(0, 8)}…` }); ok(`Answer published ${id.slice(0, 8)}… · 30s to recall.`); }
-    } catch (e) { err(pickMessage(e)); }
-    finally { setBusy(null); }
-  }
 
   async function actFollowup() {
     setBusy('followup'); setFeedback(null); setFollowupReply(null);
@@ -189,8 +137,6 @@ export function AnswerActionPanel({ query, answer, sources, provider, model }: A
   const actions: Array<{ id: ActionId; label: string; desc: string; icon: React.ComponentType<{ className?: string }>; accent: string; handler: () => void; disabled?: boolean }> = [
     { id: 'save',     label: savedDtuId      ? 'Saved'     : 'Save Q+A',         desc: savedDtuId      ? `DTU ${savedDtuId.slice(0, 8)}…`      : 'Private DTU lineaging from cited sources',         icon: Sparkles, accent: '#06b6d4', handler: actSave,     disabled: !!savedDtuId },
     { id: 'extract',  label: 'Extract chips', desc: 'Run expert_mode.extract_citations',                                                       icon: Quote,    accent: '#8b5cf6', handler: actExtract },
-    { id: 'dm',       label: 'DM colleague', desc: 'Send full answer + source list',                                                            icon: Send,     accent: '#f472b6', handler: actDm },
-    { id: 'publish',  label: publishedDtuId ? 'Published' : 'Publish answer',   desc: publishedDtuId ? `DTU ${publishedDtuId.slice(0, 8)}…` : 'Public DTU + federation pickup',                  icon: Globe,    accent: '#22c55e', handler: actPublish,  disabled: !!publishedDtuId },
     { id: 'followup', label: 'Follow-up',     desc: 'Agent proposes the next-best question',                                                    icon: Wand2,    accent: '#eab308', handler: actFollowup },
   ];
 
@@ -208,12 +154,6 @@ export function AnswerActionPanel({ query, answer, sources, provider, model }: A
       </header>
 
       <div>
-        <label className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold mb-1 block">DM recipient (optional)</label>
-        <input type="text" value={recipient} onChange={(e) => setRecipient(e.target.value)} className="w-full bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-[11px] text-white focus:outline-none focus:ring-2 focus:ring-pink-400/40" placeholder="colleague user id" />
-        <div className="flex items-center gap-2 flex-wrap mt-1">
-          <RecallSlot ctl={dmRecall} />
-          <RecallSlot ctl={publishRecall} />
-        </div>
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-5 gap-2">

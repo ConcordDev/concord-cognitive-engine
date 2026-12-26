@@ -3,15 +3,15 @@
 /**
  * BioActionPanel — molecular biology workbench.
  * sequence-analyze / primer-design / align-pairwise / restriction-map +
- * mint/DM/publish/agent.
+ * mint/agent.
  */
 
 import { useState } from 'react';
-import { Dna, Scissors, GitMerge, Microscope, Sparkles, Send, Globe, Wand2, Loader2, Check, AlertTriangle } from 'lucide-react';
+import { Dna, Scissors, GitMerge, Microscope, Sparkles, Wand2, Loader2, Check, AlertTriangle } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { api, apiHelpers } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
-import { usePipe, useRecallableAction, RecallSlot } from '@/components/panel-polish';
+import { usePipe } from '@/components/panel-polish';
 import { withContentLicense } from '@/components/dtu/ContentClassLicenseFields';
 
 interface MacroEnvelope<T> { ok: boolean; result?: T; error?: string }
@@ -24,7 +24,7 @@ async function callMacro<T>(action: string, input: Record<string, unknown>): Pro
 }
 
 type Feedback = { kind: 'ok' | 'err'; text: string } | null;
-type ActionId = 'analyze' | 'primer' | 'align' | 'restrict' | 'mint' | 'dm' | 'publish' | 'agent';
+type ActionId = 'analyze' | 'primer' | 'align' | 'restrict' | 'mint' | 'agent';
 function pickMessage(e: unknown): string { const ax = e as { response?: { data?: { error?: string } }; message?: string }; return ax?.response?.data?.error ?? ax?.message ?? 'request failed'; }
 
 interface SeqResult { length: number; kind: string; gcPercent?: number; tm?: number; tmModel?: string; orfs?: { start: number; end: number; length: number }[] }
@@ -44,7 +44,6 @@ export function BioActionPanel() {
   const [seqKind, setSeqKind] = useState<'dna' | 'rna' | 'protein'>('dna');
   const [seqB, setSeqB] = useState('');
   const [enzyme, setEnzyme] = useState('');
-  const [recipient, setRecipient] = useState('');
 
   const [busy, setBusy] = useState<ActionId | null>(null);
   const [feedback, setFeedback] = useState<Feedback>(null);
@@ -53,15 +52,12 @@ export function BioActionPanel() {
   const [alignResult, setAlignResult] = useState<AlignResult | null>(null);
   const [restrictResult, setRestrictResult] = useState<RestrictResult | null>(null);
   const [mintedDtuId, setMintedDtuId] = useState<string | null>(null);
-  const [publishedDtuId, setPublishedDtuId] = useState<string | null>(null);
   const [agentReply, setAgentReply] = useState<string | null>(null);
 
   const ok = (t: string) => setFeedback({ kind: 'ok', text: t });
   const err = (t: string) => setFeedback({ kind: 'err', text: t });
 
   const pipe = usePipe();
-  const dmRecall = useRecallableAction({ label: 'DM', windowMs: 60_000, onUndo: async (id) => { await api.delete(`/api/social/dm/${encodeURIComponent(id)}`); } });
-  const publishRecall = useRecallableAction({ label: 'publish', windowMs: 30_000, onUndo: async (id) => { await api.delete(`/api/dtus/${encodeURIComponent(id)}/publish`); setPublishedDtuId(null); } });
 
   async function actAnalyze() {
     if (!sequence.trim()) { err('Sequence required.'); return; }
@@ -126,40 +122,6 @@ export function BioActionPanel() {
       if (id) { setMintedDtuId(id); pipe.publish('bio.mintedDtuId', id, { label: `Seq DTU ${id}` }); ok(`Seq DTU ${id}`); } else err('No DTU id.');
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
-  async function actDm() {
-    if (!recipient.trim()) { err('Recipient required.'); return; }
-    setBusy('dm'); setFeedback(null);
-    const body = [`🧬 Bio bench`, '',
-      seqResult ? `${seqResult.length} ${seqKind === 'protein' ? 'aa' : 'bp'} ${seqKind.toUpperCase()} · GC ${seqResult.gcPercent ?? '-'}% · Tm ${seqResult.tm ?? '-'}°C` : '',
-      primerResult ? `Primers: F=${primerResult.forward.sequence} / R=${primerResult.reverse.sequence} → ${primerResult.productSize} bp` : '',
-      alignResult ? `Alignment identity: ${alignResult.identity}% over ${alignResult.alignmentLength} bp` : '',
-      restrictResult ? `${enzyme}: ${restrictResult.sites?.length ?? 0} sites` : '',
-      mintedDtuId ? `\n[DTU ${mintedDtuId}]` : '',
-    ].filter(Boolean).join('\n');
-    try {
-      const messageId = await dmRecall.run(async () => {
-        const r = await api.post('/api/social/dm', { toUserId: recipient.trim(), content: body });
-        if (r.data?.ok === false) throw new Error(r.data?.error ?? 'send failed');
-        return r.data?.message?.id as string;
-      });
-      if (messageId) { ok('Sent. 60s to recall.'); setRecipient(''); }
-    } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
-  }
-  async function actPublish() {
-    if (!seqResult) { err('Run analyze first.'); return; }
-    setBusy('publish'); setFeedback(null);
-    try {
-      const id = await publishRecall.run(async () => {
-        const r = await api.post('/api/lens/run', { domain: 'dtu', name: 'create', input: withContentLicense({ title: `Public ${seqKind.toUpperCase()} profile`, tags: ['bio', seqKind, 'public'], source: 'bio:seq:publish', meta: { visibility: 'public', consent: { allowCitations: true }, kind: seqKind, analyze: seqResult, primers: primerResult } }, 'knowledge', ['private', 'public_view', 'social_post']) });
-        const newId = r.data?.result?.dtu?.id ?? r.data?.dtu?.id ?? r.data?.result?.id;
-        if (!newId) throw new Error('No DTU id.');
-        const pub = await api.post(`/api/dtus/${encodeURIComponent(newId)}/publish`);
-        if (pub.data?.ok === false) throw new Error(pub.data?.error ?? 'publish failed');
-        return newId as string;
-      });
-      if (id) { setPublishedDtuId(id); pipe.publish('bio.publishedDtuId', id, { label: `Public bio ${id.slice(0, 8)}…` }); ok(`Published ${id.slice(0, 8)}… · 30s to recall.`); }
-    } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
-  }
   // The brief runs on its OWN busy state: the agent call can take ~90 s,
   // and the shared bench lock disabled all eight actions behind its
   // spinner for the whole call. The bench stays usable while a brief is
@@ -182,8 +144,6 @@ export function BioActionPanel() {
     { id: 'align' as ActionId, label: 'Align', desc: 'Needleman-Wunsch', icon: Dna, accent: '#c084fc', handler: actAlign },
     { id: 'restrict' as ActionId, label: 'Restrict', desc: `restriction-map ${enzyme}`, icon: Scissors, accent: '#f59e0b', handler: actRestrict },
     { id: 'mint' as ActionId, label: mintedDtuId ? 'Saved' : 'Mint', desc: mintedDtuId ? mintedDtuId : 'Private seq DTU', icon: Sparkles, accent: '#3b82f6', handler: actMint },
-    { id: 'dm' as ActionId, label: 'DM', desc: 'Send bench results', icon: Send, accent: '#f472b6', handler: actDm },
-    { id: 'publish' as ActionId, label: publishedDtuId ? 'Published' : 'Publish', desc: publishedDtuId ? publishedDtuId : 'Public seq profile', icon: Globe, accent: '#15803d', handler: actPublish },
     { id: 'agent' as ActionId, label: 'Brief', desc: 'Agent: purpose + opt', icon: Wand2, accent: '#eab308', handler: actAgent },
   ];
 
@@ -207,11 +167,6 @@ export function BioActionPanel() {
             <option value="protein">Protein</option>
           </select>
           <input type="text" aria-label="Restriction enzyme" value={enzyme} onChange={(e) => setEnzyme(e.target.value)} className="w-full bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white font-mono" placeholder="Enzyme (EcoRI...)" />
-          <input type="text" aria-label="DM recipient" value={recipient} onChange={(e) => setRecipient(e.target.value)} className="w-full bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white" placeholder="DM recipient" />
-          <div className="flex items-center gap-2 flex-wrap">
-            <RecallSlot ctl={dmRecall} />
-            <RecallSlot ctl={publishRecall} />
-          </div>
         </div>
         <div className="md:col-span-3">
           <label className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold">Sequence B (for alignment)</label>
