@@ -15,6 +15,7 @@ envelope, 3 = provisioning defect (binaries absent), 6 = the
 engine ran but failed.
 """
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -36,7 +37,7 @@ def trace(request):
     if not oconv or not rtrace:
         fail(3, "radiance binaries (oconv/rtrace) not found on PATH")
     scene = (
-        "void glow src\n0\n0\n3 {i} {i} {i}\n"
+        "void glow src\n0\n0\n4 {i} {i} {i} 0\n"
         "src sphere ball\n0\n0\n4 0 0 0 5\n"
     ).format(i=intensity)
     work = tempfile.mkdtemp(prefix="conkay-radiance-")
@@ -67,10 +68,16 @@ def trace(request):
             rgb = [float(fields[0]), float(fields[1]), float(fields[2])]
         except ValueError:
             fail(6, "rtrace served non-numeric radiance")
+        if not all(math.isfinite(v) for v in rgb):
+            fail(6, "rtrace served non-finite radiance")
     finally:
         shutil.rmtree(work, ignore_errors=True)
     value = sum(rgb) / 3.0
+    if not math.isfinite(value):
+        fail(6, "rtrace served non-finite radiance")
     rel = abs(value - intensity) / intensity
+    if not math.isfinite(rel):
+        fail(6, "rtrace served non-finite radiance")
     return {
         "radiance": value,
         "expectedRadiance": intensity,
