@@ -4,6 +4,7 @@
 // word frequency) plus real PoetryDB integration (~3000 classical
 // poems by 100+ authors). Free, no API key.
 
+import { countLineSyllables } from "../lib/syllables.js";
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { cachedFetchJson } from "../lib/external-fetch.js";
 import { registerLensExportProvider } from "../lib/lens-export.js";
@@ -17,7 +18,7 @@ import { notComputed, advisory } from "../lib/lens-inputs.js";
 
 export default function registerPoetryActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
-  const meterAnalysisHeuristic = (ctx, artifact, _params) => { const text = artifact.data?.text || artifact.data?.poem || ""; if (!text) return { ok: true, result: { message: "Add poem text to analyze meter." } }; const lines = text.split("\n").filter(l => l.trim()); const syllableCounts = lines.map(l => { const words = l.trim().split(/\s+/); return words.reduce((s, w) => s + Math.max(1, (w.match(/[aeiouy]+/gi) || []).length), 0); }); const avgSyllables = syllableCounts.length > 0 ? Math.round(syllableCounts.reduce((s,v)=>s+v,0)/syllableCounts.length * 10) / 10 : 0; const consistent = syllableCounts.length > 1 && Math.max(...syllableCounts) - Math.min(...syllableCounts) <= 2; return { ok: true, result: { lines: lines.length, syllablesPerLine: syllableCounts, avgSyllables, meterConsistency: consistent ? "regular" : "irregular", possibleForm: syllableCounts.length === 14 ? "sonnet" : syllableCounts.join(",").includes("5,7,5") ? "haiku" : lines.length === 3 && syllableCounts[0] === syllableCounts[2] ? "tercet" : "free-verse" } }; };
+  const meterAnalysisHeuristic = (ctx, artifact, _params) => { const text = artifact.data?.text || artifact.data?.poem || ""; if (!text) return { ok: true, result: { message: "Add poem text to analyze meter." } }; const lines = text.split("\n").filter(l => l.trim()); const syllableCounts = lines.map(l => countLineSyllables(l)); const avgSyllables = syllableCounts.length > 0 ? Math.round(syllableCounts.reduce((s,v)=>s+v,0)/syllableCounts.length * 10) / 10 : 0; const consistent = syllableCounts.length > 1 && Math.max(...syllableCounts) - Math.min(...syllableCounts) <= 2; return { ok: true, result: { lines: lines.length, syllablesPerLine: syllableCounts, avgSyllables, meterConsistency: consistent ? "regular" : "irregular", possibleForm: syllableCounts.length === 14 ? "sonnet" : syllableCounts.join(",").includes("5,7,5") ? "haiku" : lines.length === 3 && syllableCounts[0] === syllableCounts[2] ? "tercet" : "free-verse" } }; };
   // Datamuse (api.datamuse.com, keyless): rel_rhy for perfect rhymes, md=s
   // for dictionary syllable counts. Opt in with datamuse:true; otherwise the
   // orthographic heuristic runs and is labelled ADVISORY.
@@ -64,7 +65,7 @@ export default function registerPoetryActions(registerLensAction) {
     return fn(artifact).catch((e) => notComputed([], `Datamuse unavailable: ${e instanceof Error ? e.message : String(e)}`, { source: "datamuse" }));
   });
   const rhymeSchemeHeuristic = (ctx, artifact, _params) => { const text = artifact.data?.text || artifact.data?.poem || ""; if (!text) return { ok: true, result: { message: "Add poem text to detect rhyme scheme." } }; const lines = text.split("\n").filter(l => l.trim()); const endWords = lines.map(l => { const words = l.trim().split(/\s+/); return (words[words.length - 1] || "").toLowerCase().replace(/[^a-z]/g, ""); }); const getEnding = w => w.length > 2 ? w.slice(-2) : w; const scheme = []; const rhymeMap = {}; let letter = 65; for (const word of endWords) { const ending = getEnding(word); if (rhymeMap[ending]) { scheme.push(rhymeMap[ending]); } else { rhymeMap[ending] = String.fromCharCode(letter); scheme.push(rhymeMap[ending]); letter++; } } return { ok: true, result: { lines: lines.length, scheme: scheme.join(""), endWords, form: scheme.join("") === "ABAB" ? "alternate-rhyme" : scheme.join("") === "AABB" ? "couplets" : scheme.join("") === "ABBA" ? "enclosed-rhyme" : "other", rhyming: new Set(scheme).size < scheme.length } }; };
-  registerLensAction("poetry", "meterAnalysis", (ctx, artifact, params) => { const h = viaDatamuse(datamuseMeter, meterAnalysisHeuristic, "vowel-group syllable heuristic; pass datamuse:true for dictionary counts"); const r = h(ctx, artifact, params); return r; });
+  registerLensAction("poetry", "meterAnalysis", (ctx, artifact, params) => { const h = viaDatamuse(datamuseMeter, meterAnalysisHeuristic, "spelling-rule syllable count (silent e, -ed, -es); pass datamuse:true for dictionary counts"); const r = h(ctx, artifact, params); return r; });
   registerLensAction("poetry", "rhymeScheme", (ctx, artifact, params) => viaDatamuse(datamuseRhymeScheme, rhymeSchemeHeuristic, "last-two-letters spelling heuristic; pass datamuse:true for real rhyme lookup")(ctx, artifact, params));
   registerLensAction("poetry", "formGuide", (ctx, artifact, _params) => { const form = (artifact.data?.form || "sonnet").toLowerCase(); const forms = { sonnet: { lines: 14, meter: "iambic pentameter", rhyme: "ABAB CDCD EFEF GG (Shakespearean) or ABBAABBA CDECDE (Petrarchan)", structure: "3 quatrains + couplet or octave + sestet" }, haiku: { lines: 3, meter: "5-7-5 syllables", rhyme: "none", structure: "Nature image → deeper meaning" }, limerick: { lines: 5, meter: "AABBA", rhyme: "AABBA", structure: "Setup (AA) → twist (BB) → punchline (A)" }, villanelle: { lines: 19, meter: "iambic pentameter", rhyme: "ABA pattern with refrains", structure: "5 tercets + quatrain, 2 refrains" }, "free-verse": { lines: "any", meter: "none required", rhyme: "none required", structure: "Let meaning dictate form" } }; const guide = forms[form] || forms["free-verse"]; return { ok: true, result: { form, ...guide, tip: "Start with the feeling, then fit it to the form" } }; });
   registerLensAction("poetry", "wordFrequency", (ctx, artifact, _params) => { const text = artifact.data?.text || ""; if (!text) return { ok: true, result: { message: "Add poem text to analyze word frequency." } }; const words = text.toLowerCase().replace(/[^a-z\s]/g,"").split(/\s+/).filter(Boolean); const freq = {}; const stopWords = new Set(["the","a","an","and","or","but","in","on","at","to","for","of","with","by","from","is","are","was","were","be","been","have","has","had","it","its","i","my","me","we","our","you","your","he","she","they","them","this","that","not","no"]); for (const w of words) { if (!stopWords.has(w)) freq[w] = (freq[w] || 0) + 1; } const ranked = Object.entries(freq).sort((a,b) => b[1] - a[1]); return { ok: true, result: { totalWords: words.length, uniqueWords: Object.keys(freq).length, topWords: ranked.slice(0,10).map(([w,c]) => ({ word: w, count: c })), keyImages: ranked.slice(0,5).map(([w]) => w), lexicalDensity: Math.round((Object.keys(freq).length / words.length) * 100) } }; });
@@ -215,8 +216,7 @@ export default function registerPoetryActions(registerLensAction) {
   // Compact prosody analysis shared by poem-analyze.
   function analyzePoem(body) {
     const lines = body.split("\n").filter((l) => l.trim());
-    const syllables = lines.map((l) =>
-      l.trim().split(/\s+/).reduce((s, w) => s + Math.max(1, (w.match(/[aeiouy]+/gi) || []).length), 0));
+    const syllables = lines.map((l) => countLineSyllables(l));
     const avg = syllables.length ? Math.round(syllables.reduce((a, b) => a + b, 0) / syllables.length * 10) / 10 : 0;
     const consistent = syllables.length > 1 && Math.max(...syllables) - Math.min(...syllables) <= 2;
     const endWords = lines.map((l) => {
@@ -531,10 +531,7 @@ export default function registerPoetryActions(registerLensAction) {
       hint: "no fixed structure — let meaning shape the line" },
   };
 
-  function syllablesForLine(line) {
-    return line.trim().split(/\s+/).filter(Boolean)
-      .reduce((s, w) => s + Math.max(1, (w.match(/[aeiouy]+/gi) || []).length), 0);
-  }
+  const syllablesForLine = countLineSyllables;
 
   /**
    * form-rules — return the constraint spec for a poetic form so the

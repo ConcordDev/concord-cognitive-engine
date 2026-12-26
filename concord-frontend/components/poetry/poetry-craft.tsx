@@ -4,6 +4,7 @@ import { useMemo } from 'react';
 import { motion } from 'framer-motion';
 import { Hash, Moon, Music, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { countLineSyllables } from '@/lib/poetry/syllables';
 
 export type PoemForm = 'free-verse' | 'sonnet' | 'haiku' | 'limerick' | 'villanelle' | 'ballad' | 'ode' | 'elegy' | 'acrostic' | 'other';
 
@@ -52,24 +53,6 @@ export const POEM_FORMS: { id: PoemForm; label: string; description: string }[] 
   { id: 'acrostic', label: 'Acrostic', description: 'First letters spell a word' },
   { id: 'other', label: 'Other', description: 'Experimental or hybrid form' },
 ];
-
-/* ------------------------------------------------------------------ */
-/*  Syllable counter (approximate)                                     */
-/* ------------------------------------------------------------------ */
-
-function countSyllables(word: string): number {
-  word = word.toLowerCase().replace(/[^a-z]/g, '');
-  if (!word) return 0;
-  if (word.length <= 3) return 1;
-  word = word.replace(/(?:[^laeiouy]es|ed|[^laeiouy]e)$/, '');
-  word = word.replace(/^y/, '');
-  const matches = word.match(/[aeiouy]{1,2}/g);
-  return matches ? matches.length : 1;
-}
-
-function countLineSyllables(line: string): number {
-  return line.trim().split(/\s+/).filter(Boolean).reduce((sum, w) => sum + countSyllables(w), 0);
-}
 
 /* ------------------------------------------------------------------ */
 /*  Rhyme scheme detector                                              */
