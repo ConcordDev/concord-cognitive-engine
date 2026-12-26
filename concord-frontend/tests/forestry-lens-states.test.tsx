@@ -86,7 +86,8 @@ describe('forestry lens — four UX states', () => {
   it('EMPTY: shows the honest empty cue once an empty list resolves (not the loading state)', async () => {
     routeMount(STANDS_EMPTY);
     const { getByText, queryByRole } = render(<StandManager />);
-    await waitFor(() => expect(getByText(/No stands yet/i)).toBeInTheDocument());
+    // Dec 26: the empty cue is the first-stand cruise card, not a bare line.
+    await waitFor(() => expect(getByText(/Cruise your first stand/i)).toBeInTheDocument());
     // empty is distinct from loading: the role=status spinner is gone.
     expect(queryByRole('status')).toBeNull();
   });
