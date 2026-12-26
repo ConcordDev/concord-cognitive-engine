@@ -14,13 +14,14 @@ describe('LiveIndicator compact badge (FIX-social-010)', () => {
     expect(badge.className).toContain('whitespace-nowrap');
   });
 
-  it('still settles to Offline when never live (after the settle window)', () => {
+  it('settles to "Updates off", with a tooltip that the app still works, when never live', () => {
     vi.useFakeTimers();
     try {
       render(<LiveIndicator isLive={false} lastUpdated={null} compact />);
-      expect(screen.getByText('CONNECTING')).toBeTruthy();
+      expect(screen.getByText('Connecting')).toBeTruthy();
       act(() => { vi.advanceTimersByTime(BADGE_SETTLE_MS + 50); });
-      expect(screen.getByText('Offline')).toBeTruthy();
+      const off = screen.getByText('Updates off');
+      expect(off.getAttribute('title')).toMatch(/Everything else works/);
     } finally {
       vi.useRealTimers();
     }
