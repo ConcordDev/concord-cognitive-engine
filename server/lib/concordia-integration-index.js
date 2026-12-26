@@ -12,7 +12,7 @@ import {
 // Phase registrations (appended per phase; each import registers its systems).
 import "./concordia-integration-phase1.js";
 import "./concordia-integration-phase2.js";
-// import "./concordia-integration-phase3.js";
+import "./concordia-integration-phase3.js";
 // import "./concordia-integration-phase4.js";
 
 export {
