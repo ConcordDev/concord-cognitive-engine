@@ -65,6 +65,27 @@ describe('AgentRuntime trigger entries show their goal (FIX-agents-015 leg 3)', 
     );
     fireEvent.click(await screen.findByText('Triggers'));
     expect(await screen.findByText('Goal: Summarize new research on X')).toBeTruthy();
-    expect(screen.getByText('900000 · fired 0×')).toBeTruthy();
+    expect(screen.getByText('every 15 minutes · run 0×')).toBeTruthy();
+  });
+
+  it('offers only an interval in minutes or hours, says runs are started by hand, and saves milliseconds', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <AgentRuntime agents={[{ id: 'agent-scout-1', name: 'Scout', tools: [] }]} />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(await screen.findByText('Triggers'));
+    expect((await screen.findByTestId('agents-trigger-note')).textContent).toMatch(/doesn.t start these runs on its own yet/);
+    for (const k of ['cron', 'webhook', 'event']) expect(screen.queryByRole('button', { name: k })).toBeNull();
+    expect(screen.getByRole('button', { name: /Run now/ })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('How often'), { target: { value: '10' } });
+    fireEvent.change(screen.getByLabelText('Unit'), { target: { value: 'minutes' } });
+    fireEvent.click(screen.getByText('Create trigger'));
+    expect(await screen.findByText('The shortest interval is 15 minutes.')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Unit'), { target: { value: 'hours' } });
+    fireEvent.change(screen.getByLabelText('How often'), { target: { value: '2' } });
+    fireEvent.click(screen.getByText('Create trigger'));
+    await vi.waitFor(() => expect(lensRunMock).toHaveBeenCalledWith('agents', 'createSchedule', expect.objectContaining({ kind: 'interval', spec: '7200000' })));
   });
 });
