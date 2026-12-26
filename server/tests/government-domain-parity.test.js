@@ -1,7 +1,8 @@
-import { describe, it, before, beforeEach } from "node:test";
+import { describe, it, before, beforeEach, after } from "node:test";
 import assert from "node:assert/strict";
 import registerGovernmentActions from "../domains/government.js";
 import { connectedPayeeDb } from "./lib/connected-payee.js";
+import { __setPublicFetchTestTransport } from "../lib/public-fetch.js";
 
 const ACTIONS = new Map();
 function register(domain, name, fn) { ACTIONS.set(`${domain}.${name}`, fn); }
@@ -17,7 +18,9 @@ beforeEach(() => {
   globalThis._concordSTATE = { dtus: new Map(), db: connectedPayeeDb({ user_a: "acct_test_gov_a" }) };
   globalThis._concordSaveStateDebounced = () => {};
   globalThis.fetch = async () => { throw new Error("network disabled"); };
+  __setPublicFetchTestTransport((url, init) => globalThis.fetch(url, init));
 });
+after(() => __setPublicFetchTestTransport(null));
 
 const ctxA = { actor: { userId: "user_a" }, userId: "user_a" };
 const ctxB = { actor: { userId: "user_b" }, userId: "user_b" };
@@ -73,6 +76,28 @@ describe("government.representatives-find (api.congress.gov live)", () => {
     assert.equal(r.result.state, "NY");
     // a street address is looked up for its district first, then the members
     assert.ok(urls.some((u) => /\/v3\/member\/NY\?/.test(u)));
+  });
+
+  it("the street address goes out through the guarded request, with a time limit", async () => {
+    process.env.CONGRESS_GOV_API_KEY = "test-key";
+    const guarded = [];
+    const plain = [];
+    __setPublicFetchTestTransport(async (url, init) => {
+      guarded.push({ url: String(url), timed: init?.signal instanceof AbortSignal });
+      throw new Error("no answer");
+    });
+    globalThis.fetch = async (url) => {
+      plain.push(String(url));
+      return { ok: true, json: async () => ({ members: [], pagination: { count: 0 } }) };
+    };
+    const r = await call("representatives-find", ctxA, { address: "1 Civic Center, Albany, NY" });
+    assert.equal(guarded.length, 1);
+    assert.match(guarded[0].url, /^https:\/\/geocoding\.geo\.census\.gov\//);
+    assert.equal(guarded[0].timed, true);
+    assert.ok(!plain.some((u) => u.includes("geocoding")));
+    // the lookup failing leaves the state's members, just without a district
+    assert.equal(r.ok, true);
+    assert.equal(r.result.district, null);
   });
 
   it("a street address finds its House district and marks that member and both senators as yours", async () => {

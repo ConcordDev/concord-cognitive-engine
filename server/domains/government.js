@@ -316,9 +316,7 @@ export default function registerGovernmentActions(registerLensAction) {
     if (!/\d+\s+\S+/.test(text) || /^\d{5}(-\d{4})?$/.test(text)) return null;
     const url = `https://geocoding.geo.census.gov/geocoder/geographies/onelineaddress?address=${encodeURIComponent(text)}&benchmark=Public_AR_Current&vintage=Current_Current&format=json`;
     try {
-      const r = await globalThis.fetch(url);
-      if (!r.ok) return null;
-      const data = await r.json();
+      const data = await fetchJsonGov(url); // guarded, and gives up after six seconds
       const match = (data?.result?.addressMatches || [])[0];
       if (!match) return { matched: false };
       const geos = match.geographies || {};
