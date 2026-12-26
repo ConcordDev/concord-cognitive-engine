@@ -34,7 +34,7 @@ import { Phase2Panel } from './Phase2Panel';
 import { HoodDesign, HoodStudy } from './UnderTheHood';
 import { MyWork } from './MyWork';
 import { PlacesBar } from './PlacesBar';
-import { isView, placeOf, type WorkshopView } from './places';
+import { isView, placeOf, viewForStage, type WorkshopView } from './places';
 import './workshop.css';
 import { workshopFontVars } from './workshopFonts';
 import { ConKayBarStrip } from './ConKayBarStrip';
@@ -89,11 +89,14 @@ function WorkshopInner({ guest = false, initialView, designId: initialDesign = n
   useEffect(() => {
     const qv = params.get('view');
     const qd = params.get('design');
+    // ?stage=test (or build, make, work) opens that place, like ?view= does.
+    const qs = viewForStage(params.get('stage'));
     if (isView(qv)) setViewState(qv);
+    else if (qs) setViewState(qs);
     if (qd) setDesignId(qd);
     const qb = params.get('build');
     if (qb) void c.openBuild(qb);
-    if (qv || qd || qb || params.get('stage') === 'workshop') setStage('workshop');
+    if (qv || qd || qb || qs) setStage('workshop');
     // Read once on mount; afterwards the state drives the URL.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

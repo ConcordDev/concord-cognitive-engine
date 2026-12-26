@@ -101,7 +101,9 @@ export function KayHome({ c, onSend, onDraft, draft }: {
   return (
     <div className="flex min-h-0 flex-1 flex-col items-center px-2 pb-2 sm:px-4" data-testid="kay-home">
       <div className="flex min-h-0 w-full max-w-3xl flex-1 flex-col">
-        <KayLog c={c} variant="home" empty={welcome} />
+        <KayLog c={c} variant="home" empty={c.logLoading
+          ? <p className="mx-auto mt-10 text-[14px] text-[color:var(--ws-muted)]" role="status" data-testid="kay-log-loading">Opening your conversation…</p>
+          : welcome} />
       </div>
       <div className="w-full max-w-3xl pt-2">
         <VoiceComposer variant="workshop" busy={false} onSend={onSend} speakText={c.speak} draft={draft}
