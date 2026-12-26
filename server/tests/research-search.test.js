@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import registerResearch from "../domains/research.js";
-import { arxivIdOf, arxivSearchParams, arxivTextSearchQuery, clearSearchCache, mapCrossrefWork, plainText, searchWorks } from "../lib/research/search.js";
+import { arxivIdOf, arxivSearchParams, arxivTextSearchQuery, clearSearchCache, groupWorks, mapCrossrefWork, plainText, searchWorks } from "../lib/research/search.js";
 import { clearExternalFetchCache } from "../lib/external-fetch.js";
 import { __setPublicFetchTestTransport } from "../lib/public-fetch.js";
 
@@ -123,6 +123,23 @@ describe("search", () => {
     net({ [AX]: reply(200, "<feed></feed>") });
     await searchWorks({ query: "arXiv:1706.03762", source: "arxiv" });
     assert.equal(asked[0].searchParams.get("id_list"), "1706.03762");
+  });
+
+  it("groups one work's copies and puts an exact title first", () => {
+    const works = [
+      { title: "Is Attention All You Need?", authors: ["A Rival"], year: 2025, citationCount: 3 },
+      { title: "Attention is all you need", authors: ["Ashish Vaswani"], year: 2023, citationCount: 120 },
+      { title: "All You Need Is LSD", authors: ["Someone Else"], year: 2018, citationCount: 9 },
+      { title: "Attention Is All You Need", authors: ["A. Vaswani"], year: 2017, citationCount: 90000, doi: "10.5555/x" },
+    ];
+    const g = groupWorks(works, "Attention is all you need");
+    assert.equal(g.length, 3);
+    assert.equal(g[0].title, "Attention is all you need");
+    assert.equal(g[0].year, 2017);
+    assert.equal(g[0].citationCount, 90000);
+    assert.equal(g[0].doi, "10.5555/x");
+    assert.equal(g[0].versions, 2);
+    assert.deepEqual(groupWorks(works, "x", { exactFirst: false }).map((w) => w.year), [2025, 2017, 2018]);
   });
 
   it("asks for real words and real years", async () => {

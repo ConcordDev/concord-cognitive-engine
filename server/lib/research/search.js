@@ -237,6 +237,35 @@ async function arxiv(q) {
 
 const ENGINE = { openalex, crossref, arxiv };
 
+const titleKey = (t) => String(t || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+const firstAuthorKey = (w) => titleKey(String(w.authors?.[0] || "").split(/\s+/).pop());
+
+/**
+ * One entry per work. Crossref often lists the same paper several times
+ * (preprint, proceedings, reprint); entries with the same title and first
+ * author become one, keeping the earliest year and the highest citation
+ * count. On a relevance search an exact title match goes first, so
+ * "Attention Is All You Need" isn't buried under papers that merely use
+ * the phrase.
+ */
+export function groupWorks(works, query, { exactFirst = true } = {}) {
+  const out = [];
+  const byKey = new Map();
+  for (const w of works || []) {
+    const key = `${titleKey(w.title)}|${firstAuthorKey(w)}`;
+    const seen = titleKey(w.title) ? byKey.get(key) : null;
+    if (!seen) { const copy = { ...w }; byKey.set(key, copy); out.push(copy); continue; }
+    if (w.year && (!seen.year || w.year < seen.year)) seen.year = w.year;
+    if (typeof w.citationCount === "number" && (seen.citationCount == null || w.citationCount > seen.citationCount)) seen.citationCount = w.citationCount;
+    if (!seen.openAccessUrl && w.openAccessUrl) seen.openAccessUrl = w.openAccessUrl;
+    if (!seen.doi && w.doi) seen.doi = w.doi;
+    seen.versions = (seen.versions || 1) + 1;
+  }
+  if (!exactFirst) return out;
+  const want = titleKey(query);
+  const exact = out.filter((w) => titleKey(w.title) === want);
+  return exact.length ? [...exact, ...out.filter((w) => titleKey(w.title) !== want)] : out;
+}
 
 const yearOf = (v) => {
   if (v === undefined || v === null || v === "") return null;
@@ -272,7 +301,7 @@ export async function searchWorks(params = {}) {
         query, source, sourceName: SOURCE_NAMES[source], page: q.page, total, ignored,
         note: source === asked ? null : `${SOURCE_NAMES[asked]} isn't answering, so these come from ${SOURCE_NAMES[source]}.`,
         hasMore: q.page < MAX_PAGE && works.length > 0 && (total === null ? works.length >= PAGE_SIZE : q.page * PAGE_SIZE < total),
-        results: works,
+        results: groupWorks(works, query, { exactFirst: q.sort === "relevance" }),
       } };
     } catch { /* try the next source */ }
   }
