@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { TAB_LABEL_REDIRECTS } from './lib/lens-tab-redirects';
+import { SHELF_NAME_REDIRECT_MAP } from './lib/shelf-name-redirects';
 import { lookupOwnerDtu } from './lib/dtu/public-fetch';
 import { RUNNER_FRAME_PATH, runnerFrameCsp, browserOrigin } from './lib/code/runnerCsp';
 import { PAGE_PATH_HEADER } from './lib/page-path';
@@ -433,12 +434,13 @@ export function middleware(request: NextRequest): NextResponse | Promise<NextRes
     '/lenses': '/hub',
   };
   const aliasDest = ALIASES[pathname];
-  const tabDest = TAB_LABEL_REDIRECT_MAP[pathname];
+  // Tab labels first, then shelf app names (/lenses/writing → creative-writing).
+  const tabDest = TAB_LABEL_REDIRECT_MAP[pathname] || SHELF_NAME_REDIRECT_MAP[pathname];
   const redirectDest = aliasDest || tabDest;
   if (redirectDest) {
     const dest = new URL(redirectDest, request.url);
     if (typeof request.nextUrl.search === 'string') dest.search = request.nextUrl.search;
-    // tabLabel aliases are permanent (the label is not a lens id). /signup
+    // tabLabel and shelf-name aliases are permanent (neither is a lens id). /signup
     // stays the only other 308; the rest of ALIASES remain temporary.
     const status = (tabDest || pathname === '/signup') ? 308 : 307;
     return NextResponse.redirect(dest, status);
