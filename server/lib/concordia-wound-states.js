@@ -17,7 +17,7 @@ export const WOUND_TUNING = Object.freeze({
 export function deriveWoundState({ hp, maxHp, hitEvents = [],
   tuning = WOUND_TUNING } = {}) {
   if (!Number.isFinite(hp) || !Number.isFinite(maxHp) || maxHp <= 0)
-    return { ok: false, reason: "no-server-hp-honest" };
+    {return { ok: false, reason: "no-server-hp-honest" };}
   const clamped = Math.min(maxHp, Math.max(0, hp));
   const fraction = clamped / maxHp;
   const state = clamped <= 0 ? "down"
@@ -36,24 +36,24 @@ export function deriveWoundState({ hp, maxHp, hitEvents = [],
 export function woundPresentation({ wound, account = null,
   stored = null, flagOn = false, zone = null } = {}) {
   if (!wound?.ok)
-    return { presentation: "none", gore: "off",
-      reason: wound?.reason ?? "no-wound-state" };
+    {return { presentation: "none", gore: "off",
+      reason: wound?.reason ?? "no-wound-state" };}
   const eff = effectiveMatureSettings({ account, stored, flagOn });
   // Gore detail only when MA-01 stack actually applies a non-off
   // stored choice; every other path is posture-only, gore off.
   let decision;
   if (wound.state === "unhurt")
-    decision = { presentation: "none", gore: "off", reason: "unhurt" };
+    {decision = { presentation: "none", gore: "off", reason: "unhurt" };}
   else if (!eff.applied || eff.gore === "off")
-    decision = { presentation: "posture-only", gore: "off",
+    {decision = { presentation: "posture-only", gore: "off",
       reason: eff.applied ? "gore-setting-off-q11-default"
-        : eff.reason, q11Pending: true };
+        : eff.reason, q11Pending: true };}
   else if (eff.gore === "reduced")
-    decision = { presentation: "bandage-marker", gore: "reduced",
-      reason: "eligible-reduced" };
+    {decision = { presentation: "bandage-marker", gore: "reduced",
+      reason: "eligible-reduced" };}
   else
-    decision = { presentation: "wound-detail", gore: "full",
-      reason: "eligible-full" };
+    {decision = { presentation: "wound-detail", gore: "full",
+      reason: "eligible-full" };}
   const guarded = guardPresentation(
     { ...decision, state: wound.state }, zone);
   return { ...guarded,

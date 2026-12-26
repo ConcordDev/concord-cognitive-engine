@@ -24,8 +24,8 @@ export function auditReducedMotion(sources = []) {
       new RegExp(k, "i").test(src));
     if (hits.length === 0) { noMotion.push(name); continue; }
     if (GUARD.test(src)) compliant.push({ name, keywords: hits });
-    else violations.push({ name, keywords: hits,
-      reason: "motion-surface-without-reduced-motion-guard" });
+    else {violations.push({ name, keywords: hits,
+      reason: "motion-surface-without-reduced-motion-guard" });}
   }
   return { compliant, violations, noMotion,
     counts: { scanned: sources.length, compliant: compliant.length,

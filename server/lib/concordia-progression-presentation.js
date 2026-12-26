@@ -23,8 +23,8 @@ export function progressionPresentationEvents({ before = [],
   for (const s of before) {
     const slot = snapshotLevel(s);
     if (slot) beforeBy.set(s.skillId, slot);
-    else refused.push({ skillId: s?.skillId ?? null,
-      reason: "before-snapshot-not-server-exp" });
+    else {refused.push({ skillId: s?.skillId ?? null,
+      reason: "before-snapshot-not-server-exp" });}
   }
   const events = [];
   for (const s of after) {
@@ -40,17 +40,17 @@ export function progressionPresentationEvents({ before = [],
     const prevLevel = prev?.level ?? 1;
     const prevExp = prev?.totalExp ?? 0;
     if (slot.level > prevLevel)
-      events.push({ kind: "level-up", skillId: s.skillId,
+      {events.push({ kind: "level-up", skillId: s.skillId,
         fromLevel: prevLevel, toLevel: slot.level,
-        totalExp: slot.totalExp, source: "server" });
+        totalExp: slot.totalExp, source: "server" });}
     else if (slot.totalExp > prevExp)
-      events.push({ kind: "exp-gain", skillId: s.skillId,
+      {events.push({ kind: "exp-gain", skillId: s.skillId,
         level: slot.level, expGained: slot.totalExp - prevExp,
-        progressToNext: slot.progressToNext, source: "server" });
+        progressToNext: slot.progressToNext, source: "server" });}
     else if (slot.totalExp < prevExp)
-      events.push({ kind: "exp-decrease-named", skillId: s.skillId,
+      {events.push({ kind: "exp-decrease-named", skillId: s.skillId,
         level: slot.level, expDelta: slot.totalExp - prevExp,
-        source: "server" });
+        source: "server" });}
   }
   return { events, refused, empty: events.length === 0,
     emptyReason: events.length === 0

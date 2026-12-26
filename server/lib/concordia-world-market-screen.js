@@ -30,8 +30,8 @@ export function buildMarketScreen(market, { sparksBalance = null,
 }
 export function marketScreenSummary(screen) {
   if (!screen || screen.empty)
-    return { rows: 0, cheapest: null, affordableCount: 0,
-      reason: screen?.emptyReason ?? "no-screen" };
+    {return { rows: 0, cheapest: null, affordableCount: 0,
+      reason: screen?.emptyReason ?? "no-screen" };}
   const priced = screen.rows.filter((r) => Number.isFinite(r.totalSparks));
   const cheapest = priced.reduce((m, r) =>
     (!m || r.totalSparks < m.totalSparks) ? r : m, null);

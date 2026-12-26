@@ -14,13 +14,13 @@ const KINDS = new Set(["craft", "loot"]);
 export function provenanceRecord(event) {
   const kind = event?.kind ?? event?.type;
   if (!KINDS.has(kind))
-    return { ok: false, reason: "unknown-event-kind-refused",
-      kind: kind ?? null };
+    {return { ok: false, reason: "unknown-event-kind-refused",
+      kind: kind ?? null };}
   const itemId = event.itemId ?? event.item_id;
   const sourceId = event.sourceId ?? event.recipeId ?? event.speciesId
     ?? event.deathId ?? null;
   if (!itemId || !sourceId)
-    return { ok: false, reason: "missing-item-or-source-id-honest" };
+    {return { ok: false, reason: "missing-item-or-source-id-honest" };}
   const c = classifyProvenance(event.artifact ?? { meta: event.meta ?? {} });
   const material = [kind, itemId, sourceId,
     event.actorId ?? "", event.eventId ?? ""].join("|");

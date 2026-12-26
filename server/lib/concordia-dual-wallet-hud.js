@@ -29,7 +29,7 @@ export function deriveDualWallet({ sparks = null,
 export function walletSpendDecision(wallet, { currency, amount } = {}) {
   if (currency === "sparks") {
     if (wallet?.sparks?.balance === null || wallet?.sparks?.balance === undefined)
-      return { ok: false, reason: "sparks-balance-unknown", ccMoved: 0 };
+      {return { ok: false, reason: "sparks-balance-unknown", ccMoved: 0 };}
     return wallet.sparks.balance >= amount
       ? { ok: true, currency: "sparks", ccMoved: 0 }
       : { ok: false, reason: "insufficient_sparks", ccMoved: 0 };

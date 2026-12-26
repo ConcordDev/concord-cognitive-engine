@@ -14,8 +14,8 @@ export function caravanState(layout, { fromId, toId,
   progress = 0 } = {}) {
   const graph = buildRoadGraph(layout);
   const route = shortestRoute(graph, fromId, toId);
-  if (!route.ok) return { ok: false, reason: route.reason,
-    fromId, toId };
+  if (!route.ok) {return { ok: false, reason: route.reason,
+    fromId, toId };}
   const p = Math.min(1, Math.max(0, Number(progress) || 0));
   const byId = new Map(graph.nodes.map((n) => [n.id, n]));
   const points = route.path.map((id) => byId.get(id)?.centroid)

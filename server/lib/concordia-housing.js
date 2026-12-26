@@ -35,13 +35,13 @@ export function housingAccess(house, { visitorId = null,
   if (!d.ok) return d;
   const h = d.house;
   if (visitorId && visitorId === h.ownerId)
-    return { ok: true, access: "owner", houseId: h.id };
+    {return { ok: true, access: "owner", houseId: h.id };}
   if (h.visibility === "public")
-    return { ok: true, access: "visit-public", houseId: h.id,
-      note: "locked rooms still gate via substrate lock tiers" };
+    {return { ok: true, access: "visit-public", houseId: h.id,
+      note: "locked rooms still gate via substrate lock tiers" };}
   if (h.visibility === "friends" && visitorId
       && friendIds.includes(visitorId))
-    return { ok: true, access: "visit-friend", houseId: h.id };
+    {return { ok: true, access: "visit-friend", houseId: h.id };}
   return { ok: false, access: "denied", houseId: h.id,
     reason: h.visibility === "private" ? "private-owner-only"
       : "friends-only-not-on-list" };

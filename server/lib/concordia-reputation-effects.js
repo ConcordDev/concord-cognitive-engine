@@ -26,16 +26,16 @@ export function reputationEffects(tier) {
 export function applyReputationPrice({ priceSparks, tier,
   flagOn = false, currency = "sparks" } = {}) {
   if (currency !== "sparks")
-    return { ok: false, reason: "cc-price-refused-sparks-only", ccMoved: 0 };
+    {return { ok: false, reason: "cc-price-refused-sparks-only", ccMoved: 0 };}
   if (!Number.isFinite(priceSparks) || priceSparks < 0)
-    return { ok: false, reason: "invalid-price", ccMoved: 0 };
+    {return { ok: false, reason: "invalid-price", ccMoved: 0 };}
   if (!flagOn)
-    return { ok: true, priceSparks, modifierApplied: 1,
-      reason: "cf.standing.effects-off-price-unchanged-parity", ccMoved: 0 };
+    {return { ok: true, priceSparks, modifierApplied: 1,
+      reason: "cf.standing.effects-off-price-unchanged-parity", ccMoved: 0 };}
   const eff = reputationEffects(tier);
   if (eff.vendorAccess === "refused")
-    return { ok: false, reason: "vendor-refuses-hated-standing",
-      tier: eff.tier, ccMoved: 0 };
+    {return { ok: false, reason: "vendor-refuses-hated-standing",
+      tier: eff.tier, ccMoved: 0 };}
   return { ok: true, basePriceSparks: priceSparks,
     priceSparks: Math.max(1, Math.round(priceSparks * eff.priceModifier)),
     modifierApplied: eff.priceModifier, tier: eff.tier,

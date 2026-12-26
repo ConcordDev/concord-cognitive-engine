@@ -15,22 +15,22 @@ export function describeWorldObject(dtu, { anchorId = null,
   if (!dtu?.id) return { ok: false, reason: "missing-dtu-id" };
   const c = classifyProvenance(dtu);
   if (c.licenseClass === "blocked_pending")
-    return { ok: false, dtuId: dtu.id,
-      reason: "licence-blocked-pending-refused", licenseClass: c.licenseClass };
+    {return { ok: false, dtuId: dtu.id,
+      reason: "licence-blocked-pending-refused", licenseClass: c.licenseClass };}
   if (c.isRawAsset && c.licenseClass === "in_game_only")
-    return { ok: false, dtuId: dtu.id,
+    {return { ok: false, dtuId: dtu.id,
       reason: "raw-mixamo-in-game-only-refused-as-object",
-      licenseClass: c.licenseClass };
+      licenseClass: c.licenseClass };}
   if (c.licenseClass === "unknown")
-    return { ok: false, dtuId: dtu.id,
-      reason: "licence-unknown-never-guessed", licenseClass: "unknown" };
+    {return { ok: false, dtuId: dtu.id,
+      reason: "licence-unknown-never-guessed", licenseClass: "unknown" };}
   if (c.isCreative && !c.hasCreativeLabel)
-    return { ok: false, dtuId: dtu.id,
-      reason: "creative-label-required", licenseClass: c.licenseClass };
+    {return { ok: false, dtuId: dtu.id,
+      reason: "creative-label-required", licenseClass: c.licenseClass };}
   const anchors = new Set(anchorIds);
   if (anchorId !== null && !anchors.has(anchorId))
-    return { ok: false, dtuId: dtu.id, reason: "unknown-anchor",
-      anchorId, knownAnchors: anchors.size };
+    {return { ok: false, dtuId: dtu.id, reason: "unknown-anchor",
+      anchorId, knownAnchors: anchors.size };}
   return { ok: true, descriptor: { dtuId: dtu.id,
     title: dtu.title ?? dtu.meta?.title ?? null,
     kind: dtu.meta?.kind ?? dtu.data?.kind ?? "dtu-object",

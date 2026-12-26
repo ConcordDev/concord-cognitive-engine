@@ -43,11 +43,11 @@ export function validatePortalTransition(registry, { lensId,
   skillLevel = 0 } = {}) {
   const portal = registry?.portals?.find((p) => p.lensId === lensId);
   if (!portal)
-    return { ok: false, lensId, reason: "lens-not-configured-no-portal" };
+    {return { ok: false, lensId, reason: "lens-not-configured-no-portal" };}
   if (!Number.isFinite(skillLevel) || skillLevel < portal.requiredSkillLevel)
-    return { ok: false, lensId, reason: "skill-level-too-low",
+    {return { ok: false, lensId, reason: "skill-level-too-low",
       requiredSkillLevel: portal.requiredSkillLevel,
-      skillLevel: Number.isFinite(skillLevel) ? skillLevel : null };
+      skillLevel: Number.isFinite(skillLevel) ? skillLevel : null };}
   return { ok: true, lensId, district: portal.district,
     transition: "portal-descriptor-validated",
     note: "scene transition itself is client/editor proof-blocked" };
