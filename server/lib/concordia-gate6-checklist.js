@@ -33,10 +33,10 @@ export const GATE6_OUTSTANDING = Object.freeze([
 export function evaluateGate6({ evidence = {} } = {}) {
   const rows = GATE6_REQUIREMENTS.map((req) => {
     const ev = evidence[req.id];
-    if (!ev) return { ...req, status: "missing",
-      detail: "no evidence record supplied" };
-    if (ev.pass !== true) return { ...req, status: "fail",
-      detail: ev.detail ?? "evidence record not passing" };
+    if (!ev) {return { ...req, status: "missing",
+      detail: "no evidence record supplied" };}
+    if (ev.pass !== true) {return { ...req, status: "fail",
+      detail: ev.detail ?? "evidence record not passing" };}
     return { ...req, status: "pass-headless",
       detail: ev.detail ?? null, source: ev.source ?? null };
   });

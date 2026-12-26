@@ -15,9 +15,9 @@ export const LOAD_CAPS = Object.freeze({ maxBots: 500, maxTicks: 200,
   scope: "local in-process TEST harness only; never prod/external" });
 export function runLoadBots({ bots = 50, ticks = 20, seed = 1 } = {}) {
   if (!Number.isInteger(bots) || bots < 1 || bots > LOAD_CAPS.maxBots)
-    return { ok: false, reason: "bots-out-of-bounds", caps: LOAD_CAPS };
+    {return { ok: false, reason: "bots-out-of-bounds", caps: LOAD_CAPS };}
   if (!Number.isInteger(ticks) || ticks < 1 || ticks > LOAD_CAPS.maxTicks)
-    return { ok: false, reason: "ticks-out-of-bounds", caps: LOAD_CAPS };
+    {return { ok: false, reason: "ticks-out-of-bounds", caps: LOAD_CAPS };}
   // Deterministic LCG placement (TEST data, labelled) in 512m box.
   let s = seed >>> 0;
   const rnd = () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;

@@ -25,24 +25,24 @@ export function createAntiCheat({ enabled = false, enforce = false,
       const times = (moveTimes.get(userId) ?? [])
         .filter((t) => nowMs - t < 1000);
       if (times.length >= tuning.maxMovesPerSecond)
-        violations.push("move-rate-exceeded");
+        {violations.push("move-rate-exceeded");}
       times.push(nowMs); moveTimes.set(userId, times);
       let r;
       if (tokens.has(userId)) { tokens.delete(userId);
         r = { ok: true, mode: "teleport-token", accepted: next }; }
-      else if (!prev) r = { ok: true, mode: "first-sample-guard",
-        accepted: next };
-      else if (!(dtMs > 0)) r = { ok: true, mode: "clock-skew-guard",
-        accepted: next, note: "non-positive dt not counted as violation" };
-      else r = validateMove({ prev, next, dtMs, seq,
-        lastSeq: lastSeq.get(userId) ?? -1, enabled: true });
+      else if (!prev) {r = { ok: true, mode: "first-sample-guard",
+        accepted: next };}
+      else if (!(dtMs > 0)) {r = { ok: true, mode: "clock-skew-guard",
+        accepted: next, note: "non-positive dt not counted as violation" };}
+      else {r = validateMove({ prev, next, dtMs, seq,
+        lastSeq: lastSeq.get(userId) ?? -1, enabled: true });}
       if (!r.ok) violations.push(r.reason);
       if (Number.isInteger(seq)) lastSeq.set(userId, seq);
-      if (violations.length) log.push(Object.freeze({ userId,
-        violations, atMs: nowMs, enforced: enforce }));
+      if (violations.length) {log.push(Object.freeze({ userId,
+        violations, atMs: nowMs, enforced: enforce }));}
       if (violations.length && enforce)
-        return { ok: false, mode: "enforcing", violations,
-          reason: violations[0] };
+        {return { ok: false, mode: "enforcing", violations,
+          reason: violations[0] };}
       return { ok: true, mode: r.mode && r.mode !== "server-authoritative"
           ? r.mode : (enforce ? "enforcing" : "log-only"),
         accepted: next, violations,

@@ -21,8 +21,8 @@ export function deriveNameplates({ viewerId, players = [],
 export function nameplateAction({ safety, viewerId, targetId, action,
     category, detail = "", nowMs = 0 } = {}) {
   if (!safety) return { ok: false, reason: "safety-store-required" };
-  if (action === "report") return safety.report(
-    { reporterId: viewerId, targetId, category, detail, nowMs });
+  if (action === "report") {return safety.report(
+    { reporterId: viewerId, targetId, category, detail, nowMs });}
   if (action === "block") return safety.block({ userId: viewerId, targetId });
   if (action === "mute") return safety.mute({ userId: viewerId, targetId });
   if (action === "unblock") return safety.unblock({ userId: viewerId, targetId });

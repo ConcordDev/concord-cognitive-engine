@@ -14,7 +14,7 @@ export function createPartyStore({ tuning = PARTY_TUNING,
   const invites = new Map(); const parties = new Map(); let seq = 0;
   const expire = (inv, nowMs) => {
     if (inv.status === "pending" && nowMs - inv.createdAtMs > tuning.inviteTtlMs)
-      inv.status = "expired";
+      {inv.status = "expired";}
     return inv;
   };
   return {
@@ -22,12 +22,12 @@ export function createPartyStore({ tuning = PARTY_TUNING,
       if (!fromId || !toId) return { ok: false, reason: "missing-ids" };
       if (fromId === toId) return { ok: false, reason: "self-invite" };
       if (safety && safety.blockedFor(toId).includes(fromId))
-        return { ok: false, reason: "blocked-by-invitee" };
+        {return { ok: false, reason: "blocked-by-invitee" };}
       for (const inv of invites.values()) {
         expire(inv, nowMs);
         if (inv.fromId === fromId && inv.toId === toId
             && inv.status === "pending")
-          return { ok: false, reason: "duplicate-pending", inviteId: inv.id };
+          {return { ok: false, reason: "duplicate-pending", inviteId: inv.id };}
       }
       const inv = { id: `invite:${++seq}`, fromId, toId,
         status: "pending", createdAtMs: nowMs };
@@ -39,7 +39,7 @@ export function createPartyStore({ tuning = PARTY_TUNING,
       if (!inv) return { ok: false, reason: "unknown-invite" };
       expire(inv, nowMs);
       if (inv.status !== "pending")
-        return { ok: false, reason: `invite-${inv.status}` };
+        {return { ok: false, reason: `invite-${inv.status}` };}
       if (userId !== inv.toId) return { ok: false, reason: "not-invitee" };
       if (!accept) { inv.status = "declined";
         return { ok: true, invite: { ...inv }, party: null }; }
@@ -50,8 +50,8 @@ export function createPartyStore({ tuning = PARTY_TUNING,
         parties.set(party.id, party); }
       if (!party.members.includes(inv.toId)) {
         if (party.members.length >= tuning.maxPartySize)
-          return { ok: false, reason: "party-full",
-            maxPartySize: tuning.maxPartySize };
+          {return { ok: false, reason: "party-full",
+            maxPartySize: tuning.maxPartySize };}
         party.members.push(inv.toId);
       }
       inv.status = "accepted";
@@ -61,7 +61,7 @@ export function createPartyStore({ tuning = PARTY_TUNING,
     cancel({ inviteId, userId } = {}) {
       const inv = invites.get(inviteId);
       if (!inv || inv.status !== "pending")
-        return { ok: false, reason: "not-pending" };
+        {return { ok: false, reason: "not-pending" };}
       if (userId !== inv.fromId) return { ok: false, reason: "not-inviter" };
       inv.status = "cancelled";
       return { ok: true, invite: { ...inv } };

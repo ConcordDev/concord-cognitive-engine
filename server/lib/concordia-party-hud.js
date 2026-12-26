@@ -8,14 +8,14 @@
 import { deriveVitals } from "./concordia-vitals.js";
 export function derivePartyHud({ party, vitalsByUser = {} } = {}) {
   if (!party || !Array.isArray(party.members))
-    return { ok: false, reason: "party-required", rows: [] };
+    {return { ok: false, reason: "party-required", rows: [] };}
   const rows = party.members.map((userId) => {
     const v = vitalsByUser[userId];
     if (!v || !Number.isFinite(v.hp) || !Number.isFinite(v.maxHp)
         || v.maxHp <= 0)
-      return { userId, leader: userId === party.leaderId,
+      {return { userId, leader: userId === party.leaderId,
         hp: null, maxHp: null, barFraction: null, down: null,
-        note: "server vitals missing; not estimated" };
+        note: "server vitals missing; not estimated" };}
     const d = deriveVitals({ hp: v.hp, maxHp: v.maxHp,
       stamina: v.stamina && Number.isFinite(v.stamina.value) ? v.stamina : null });
     return { userId, leader: userId === party.leaderId,

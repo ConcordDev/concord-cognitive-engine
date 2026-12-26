@@ -15,24 +15,24 @@ export const MOVE_TUNING = Object.freeze({ maxSpeedMps: 12,
 export function validateMove({ prev, next, dtMs, seq, lastSeq = -1,
     enabled = false, tuning = MOVE_TUNING, heightAt = sampleRenderedHeight } = {}) {
   if (!next || ![next.x, next.y, next.z].every(Number.isFinite))
-    return { ok: false, reason: "invalid-position" };
-  if (!enabled) return { ok: true, mode: "legacy-unauthoritative",
-    accepted: next };
+    {return { ok: false, reason: "invalid-position" };}
+  if (!enabled) {return { ok: true, mode: "legacy-unauthoritative",
+    accepted: next };}
   if (!Number.isInteger(seq) || seq <= lastSeq)
-    return { ok: false, reason: "stale-or-duplicate-seq", seq, lastSeq };
+    {return { ok: false, reason: "stale-or-duplicate-seq", seq, lastSeq };}
   if (prev) {
     if (!(dtMs > 0)) return { ok: false, reason: "invalid-dt" };
     const dist = Math.hypot(next.x - prev.x, next.z - prev.z);
     const bound = tuning.maxSpeedMps * (dtMs / 1000) + tuning.slackM;
-    if (dist > bound) return { ok: false, reason: "speed-bound-exceeded",
-      distM: dist, boundM: bound, rejectedNotClamped: true };
+    if (dist > bound) {return { ok: false, reason: "speed-bound-exceeded",
+      distM: dist, boundM: bound, rejectedNotClamped: true };}
   }
   const groundY = heightAt(next.x, next.z);
   if (!Number.isFinite(groundY))
-    return { ok: false, reason: "terrain-sample-unavailable" };
+    {return { ok: false, reason: "terrain-sample-unavailable" };}
   if (Math.abs(next.y - groundY) > tuning.heightToleranceM)
-    return { ok: false, reason: "terrain-height-mismatch",
-      claimedY: next.y, groundY, rejectedNotClamped: true };
+    {return { ok: false, reason: "terrain-height-mismatch",
+      claimedY: next.y, groundY, rejectedNotClamped: true };}
   return { ok: true, mode: "server-authoritative", accepted: next,
     groundY, seq };
 }

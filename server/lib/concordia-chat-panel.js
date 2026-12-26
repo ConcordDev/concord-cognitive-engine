@@ -20,18 +20,18 @@ export function createChatPanel({ safety = null,
     send({ senderId, channel, text, targetId = null, nowMs = 0 } = {}) {
       if (!senderId) return { ok: false, reason: "missing-sender" };
       if (!CHAT_CHANNELS.includes(channel))
-        return { ok: false, reason: "unknown-channel", channels: CHAT_CHANNELS };
+        {return { ok: false, reason: "unknown-channel", channels: CHAT_CHANNELS };}
       const body = String(text ?? "").trim();
       if (!body) return { ok: false, reason: "empty-message" };
       if (body.length > tuning.maxLength)
-        return { ok: false, reason: "message-too-long", maxLength: tuning.maxLength };
+        {return { ok: false, reason: "message-too-long", maxLength: tuning.maxLength };}
       if (channel === "whisper" && !targetId)
-        return { ok: false, reason: "whisper-target-required" };
+        {return { ok: false, reason: "whisper-target-required" };}
       const recent = (sentAt.get(senderId) ?? [])
         .filter((t) => nowMs - t < 60_000);
       if (recent.length >= tuning.maxPerMinute)
-        return { ok: false, reason: "rate-limited",
-          maxPerMinute: tuning.maxPerMinute };
+        {return { ok: false, reason: "rate-limited",
+          maxPerMinute: tuning.maxPerMinute };}
       recent.push(nowMs); sentAt.set(senderId, recent);
       const msg = Object.freeze({ id: `chat:${++seq}`, senderId, channel,
         targetId, text: body, atMs: nowMs,

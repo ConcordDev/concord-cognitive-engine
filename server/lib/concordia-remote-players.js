@@ -13,17 +13,17 @@ export function deriveRemotePlayer({ userId, samples = [], nowMs,
     staleMs = REMOTE_TUNING.staleMs } = {}) {
   const s = samples.filter((m) => m && [m.x, m.y, m.z, m.atMs]
     .every(Number.isFinite)).sort((a, b) => a.atMs - b.atMs);
-  if (!userId || !s.length) return { present: false, userId: userId ?? null,
-    reason: "no-samples" };
+  if (!userId || !s.length) {return { present: false, userId: userId ?? null,
+    reason: "no-samples" };}
   const newest = s[s.length - 1];
-  if (nowMs - newest.atMs > staleMs) return { present: false, userId,
-    reason: "stale-expired", ageMs: nowMs - newest.atMs };
+  if (nowMs - newest.atMs > staleMs) {return { present: false, userId,
+    reason: "stale-expired", ageMs: nowMs - newest.atMs };}
   let pos, mode;
   if (nowMs >= newest.atMs) { pos = newest; mode = "hold-newest-no-extrapolation"; }
   else {
     let a = s[0], b = newest;
     for (let i = 1; i < s.length; i++)
-      if (s[i].atMs >= nowMs) { a = s[i - 1]; b = s[i]; break; }
+      {if (s[i].atMs >= nowMs) { a = s[i - 1]; b = s[i]; break; }}
     const span = b.atMs - a.atMs, t = span > 0 ? (nowMs - a.atMs) / span : 0;
     pos = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t,
             z: a.z + (b.z - a.z) * t };

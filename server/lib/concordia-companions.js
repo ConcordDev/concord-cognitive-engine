@@ -28,10 +28,10 @@ export function createCompanionStore({ registry = null,
   const suppressed = (userId, companionId) => {
     if (!safety) return null;
     if (safety.blockedFor?.(userId)?.includes(companionId))
-      return "companion-blocked-by-player";
+      {return "companion-blocked-by-player";}
     if (safety.mutedFor?.(userId)
         ?.some((m) => m.targetId === companionId))
-      return "companion-muted-by-player";
+      {return "companion-muted-by-player";}
     return null;
   };
   return {
@@ -39,19 +39,19 @@ export function createCompanionStore({ registry = null,
     registryHonestEmpty: () => byId.size === 0,
     recruit({ userId, companionId, nowMs = 0 } = {}) {
       if (!userId || !companionId)
-        return { ok: false, reason: "missing-ids" };
+        {return { ok: false, reason: "missing-ids" };}
       const companion = byId.get(companionId);
-      if (!companion) return { ok: false,
+      if (!companion) {return { ok: false,
         reason: "unknown-companion-not-in-cp11-registry",
         registrySize: byId.size,
         note: byId.size === 0
           ? "CP-11 registry honest-empty: no authored companion markers; none invented"
-          : "companion id not in supplied registry" };
+          : "companion id not in supplied registry" };}
       const sup = suppressed(userId, companionId);
       if (sup) return { ok: false, reason: sup };
-      if (active.has(userId)) return { ok: false,
+      if (active.has(userId)) {return { ok: false,
         reason: "already-has-companion",
-        current: active.get(userId).companionId };
+        current: active.get(userId).companionId };}
       const state = { userId, companionId, mode: "follow",
         recruitedAtMs: nowMs, loyaltyEvents: [],
         loyalty: { ...LOYALTY_TUNING } };
@@ -62,8 +62,8 @@ export function createCompanionStore({ registry = null,
       const state = active.get(userId);
       if (!state) return { ok: false, reason: "no-active-companion" };
       if (!COMPANION_COMMANDS.includes(command))
-        return { ok: false, reason: "unknown-command",
-          commands: COMPANION_COMMANDS };
+        {return { ok: false, reason: "unknown-command",
+          commands: COMPANION_COMMANDS };}
       if (command === "dismiss") {
         active.delete(userId);
         return { ok: true, dismissed: state.companionId,
@@ -76,8 +76,8 @@ export function createCompanionStore({ registry = null,
       const state = active.get(userId);
       if (!state) return { ok: false, reason: "no-active-companion" };
       const sup = suppressed(userId, state.companionId);
-      if (sup) return { ok: false, reason: sup,
-        note: "block/mute suppresses companion dialogue (MA-08)" };
+      if (sup) {return { ok: false, reason: sup,
+        note: "block/mute suppresses companion dialogue (MA-08)" };}
       const panel = buildDialoguePanel(quest);
       return { ok: panel.ok, companionId: state.companionId,
         mode: state.mode, panel,

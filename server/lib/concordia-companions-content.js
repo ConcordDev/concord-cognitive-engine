@@ -15,7 +15,7 @@ export function companionMarker(row) {
   if (row.companion === true) return "companion";
   if (row.recruitable === true) return "recruitable";
   if (typeof row.companion_role === "string" && row.companion_role)
-    return "companion_role";
+    {return "companion_role";}
   return null;
 }
 export function compileCompanionRegistry({ npcs = [],
@@ -27,8 +27,8 @@ export function compileCompanionRegistry({ npcs = [],
     .filter((q) => q?.id).map((q) => q.id));
   const archetypes = {};
   for (const r of npcRows)
-    if (r.archetype) archetypes[r.archetype] =
-      (archetypes[r.archetype] ?? 0) + 1;
+    {if (r.archetype) {archetypes[r.archetype] =
+      (archetypes[r.archetype] ?? 0) + 1;}}
   const companions = [], seen = new Set(), duplicates = [];
   for (const [kind, rows] of [["npc", npcRows],
       ["creature", creatureRows]]) {

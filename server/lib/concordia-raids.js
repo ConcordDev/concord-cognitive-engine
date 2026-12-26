@@ -28,24 +28,24 @@ export function createRaidStore({ tuning = RAID_TUNING } = {}) {
     rosterIds: () => [...roster.keys()],
     open({ raidId, party, nowMs = 0, healthMul = 1 } = {}) {
       const entry = roster.get(raidId);
-      if (!entry) return { ok: false, reason: "unknown-raid",
+      if (!entry) {return { ok: false, reason: "unknown-raid",
         knownRaids: [...roster.keys()],
-        note: "only CP-12 authored raids open; none invented" };
+        note: "only CP-12 authored raids open; none invented" };}
       if (!party || !Array.isArray(party.members)
           || !party.members.length)
-        return { ok: false, reason: "party-required" };
+        {return { ok: false, reason: "party-required" };}
       if (party.members.length < tuning.minPartySize
           || party.members.length > tuning.maxPartySize)
-        return { ok: false, reason: "party-size-out-of-proposal-bounds",
+        {return { ok: false, reason: "party-size-out-of-proposal-bounds",
           tuningPending: true, bounds: tuning,
-          size: party.members.length };
+          size: party.members.length };}
       if (!Number.isFinite(healthMul) || healthMul <= 0)
-        return { ok: false, reason: "invalid-health-mul" };
+        {return { ok: false, reason: "invalid-health-mul" };}
       const locked = party.members.filter((m) =>
         (lockouts.get(`${raidId}:${m}`) ?? 0) > nowMs);
-      if (locked.length) return { ok: false,
+      if (locked.length) {return { ok: false,
         reason: "member-locked-out", locked,
-        lockoutH: entry.lockoutH };
+        lockoutH: entry.lockoutH };}
       const boss = DUNGEON_ENCOUNTERS[entry.bossId];
       const sizeFactor = 1 + (party.members.length - 1) * 0.6;
       const maxHp = Math.round(boss.baseHp * healthMul * sizeFactor);
@@ -63,17 +63,17 @@ export function createRaidStore({ tuning = RAID_TUNING } = {}) {
       const raid = raids.get(instanceId);
       if (!raid) return { ok: false, reason: "unknown-instance" };
       if (raid.status !== "active")
-        return { ok: false, reason: "raid-not-active",
-          status: raid.status };
+        {return { ok: false, reason: "raid-not-active",
+          status: raid.status };}
       if (!raid.members.includes(userId))
-        return { ok: false, reason: "not-a-raid-member" };
+        {return { ok: false, reason: "not-a-raid-member" };}
       const requested = Number(damage);
       if (!Number.isFinite(requested) || requested <= 0)
-        return { ok: false, reason: "invalid-damage" };
+        {return { ok: false, reason: "invalid-damage" };}
       const cap = resolvedDamageCap();
-      if (requested > cap) return { ok: false,
+      if (requested > cap) {return { ok: false,
         reason: "damage_cap_exceeded", cap, requested,
-        hp: raid.encounter.hp, note: "rejected whole, never clamped" };
+        hp: raid.encounter.hp, note: "rejected whole, never clamped" };}
       const enc = raid.encounter;
       const boss = DUNGEON_ENCOUNTERS[enc.bossId];
       enc.hp = Math.max(0, enc.hp - requested);
@@ -88,7 +88,7 @@ export function createRaidStore({ tuning = RAID_TUNING } = {}) {
         const entry = roster.get(raid.raidId);
         const until = nowMs + entry.lockoutH * 3600_000;
         for (const m of raid.members)
-          lockouts.set(`${raid.raidId}:${m}`, until);
+          {lockouts.set(`${raid.raidId}:${m}`, until);}
         raid.lockoutUntilMs = until;
         raid.lootEligibility = { recordOnly: true,
           system: "SY-G08 loot (not minted here)",
@@ -101,8 +101,8 @@ export function createRaidStore({ tuning = RAID_TUNING } = {}) {
       const raid = raids.get(instanceId);
       if (!raid) return { ok: false, reason: "unknown-instance" };
       if (raid.status !== "active")
-        return { ok: false, reason: "raid-not-active",
-          status: raid.status };
+        {return { ok: false, reason: "raid-not-active",
+          status: raid.status };}
       raid.status = "abandoned";
       return { ok: true, raid: snapshot(raid),
         note: "no lockout on abandon; authored lockout applies on defeat" };

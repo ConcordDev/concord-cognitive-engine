@@ -17,8 +17,8 @@ export function cellOf(pos, cellM = AOI_TUNING.cellM) {
 export function aoiCells(pos, cellM = AOI_TUNING.cellM) {
   const c = cellOf(pos, cellM); if (!c) return [];
   const out = [];
-  for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++)
-    out.push(`${c.cx + dx},${c.cz + dz}`);
+  for (let dx = -1; dx <= 1; dx++) {for (let dz = -1; dz <= 1; dz++)
+    {out.push(`${c.cx + dx},${c.cz + dz}`);}}
   return out.sort();
 }
 /** peers: [{userId,x,z}]. Returns sorted visible ids (excl. self). */
@@ -26,11 +26,11 @@ export function visiblePeers({ observerId, observerPos, peers = [],
     enabled = false, cellM = AOI_TUNING.cellM } = {}) {
   const others = peers.filter((p) => p && p.userId && p.userId !== observerId
     && Number.isFinite(p.x) && Number.isFinite(p.z));
-  if (!enabled) return { mode: "legacy-broadcast",
-    visible: others.map((p) => p.userId).sort() };
+  if (!enabled) {return { mode: "legacy-broadcast",
+    visible: others.map((p) => p.userId).sort() };}
   const cells = new Set(aoiCells(observerPos, cellM));
-  if (!cells.size) return { mode: "aoi", visible: [],
-    reason: "observer-position-missing" };
+  if (!cells.size) {return { mode: "aoi", visible: [],
+    reason: "observer-position-missing" };}
   return { mode: "aoi", visible: others
     .filter((p) => cells.has(`${Math.floor(p.x / cellM)},${Math.floor(p.z / cellM)}`))
     .map((p) => p.userId).sort() };

@@ -13,9 +13,9 @@ export function createRemoteCombatPresenter() {
   return {
     present(event) {
       if (!event || !event.eventId || !event.actorId)
-        return { ok: false, reason: "invalid-server-event" };
+        {return { ok: false, reason: "invalid-server-event" };}
       if (seen.has(event.eventId))
-        return { ok: true, deduped: true, eventId: event.eventId };
+        {return { ok: true, deduped: true, eventId: event.eventId };}
       seen.add(event.eventId);
       return { ok: true, deduped: false, presentation: {
         eventId: event.eventId, actorId: event.actorId,

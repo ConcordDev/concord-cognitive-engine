@@ -19,8 +19,8 @@ export function extractStringTable({ quests = [],
   const put = (key, text, origin) => {
     if (typeof text !== "string" || !text.trim()) return;
     if (table[key] && table[key].text !== text)
-      problems.push({ key, reason: "duplicate-key-different-text",
-        kept: table[key].origin, dropped: origin });
+      {problems.push({ key, reason: "duplicate-key-different-text",
+        kept: table[key].origin, dropped: origin });}
     else table[key] = { text, origin };
   };
   for (const quest of Array.isArray(quests) ? quests : []) {
@@ -34,12 +34,12 @@ export function extractStringTable({ quests = [],
         line.text, `content/quests quest ${quest.id}`);
     }
     for (const choice of panel.choices)
-      if (choice.consequence)
-        put(`quest.${quest.id}.choice.${choice.id}.consequence`,
-          choice.consequence, `content/quests quest ${quest.id}`);
+      {if (choice.consequence)
+        {put(`quest.${quest.id}.choice.${choice.id}.consequence`,
+          choice.consequence, `content/quests quest ${quest.id}`);}}
   }
   for (const [key, text] of Object.entries(uiStrings ?? {}))
-    put(`ui.${key}`, text, "caller-supplied UI string");
+    {put(`ui.${key}`, text, "caller-supplied UI string");}
   const keys = Object.keys(table).sort();
   return { sourceLocale: SOURCE_LOCALE,
     strings: Object.fromEntries(keys.map((k) => [k, table[k]])),
@@ -59,10 +59,10 @@ export function validateLocale(table, locale, translations = {}) {
     const want = placeholders(table.strings[key].text);
     const got = placeholders(t);
     if (want.join(",") !== got.join(","))
-      placeholderMismatches.push({ key, want, got });
+      {placeholderMismatches.push({ key, want, got });}
   }
   for (const key of Object.keys(translations ?? {}))
-    if (!keys.includes(key)) extra.push(key);
+    {if (!keys.includes(key)) extra.push(key);}
   return { locale, total: keys.length,
     translated: keys.length - missing.length,
     missing, placeholderMismatches, extra: extra.sort(),
@@ -78,8 +78,8 @@ export function localize(table, locales, locale, key) {
       ? table?.strings?.[key]?.text
       : locales?.[loc]?.[key];
     if (typeof text === "string" && text.trim())
-      return { key, text, localeUsed: loc,
-        fellBack: loc !== locale };
+      {return { key, text, localeUsed: loc,
+        fellBack: loc !== locale };}
   }
   return { key, text: key, localeUsed: null, fellBack: true,
     reason: "no-translation-and-no-source-string; key shown, named" };

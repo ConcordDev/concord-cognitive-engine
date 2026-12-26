@@ -17,11 +17,11 @@ export function createPartyDungeonStore() {
   return {
     open({ party, nowMs = 0, healthMul = 1 } = {}) {
       if (!party || !Array.isArray(party.members) || !party.members.length)
-        return { ok: false, reason: "party-required" };
+        {return { ok: false, reason: "party-required" };}
       const locked = party.members.filter((m) =>
         (lockouts.get(m) ?? 0) > nowMs);
-      if (locked.length) return { ok: false, reason: "member-locked-out",
-        locked, lockoutH: HOLLOW_WARDEN.lockoutH };
+      if (locked.length) {return { ok: false, reason: "member-locked-out",
+        locked, lockoutH: HOLLOW_WARDEN.lockoutH };}
       const created = createWardenEncounter(
         { partySize: party.members.length, healthMul });
       if (!created.ok) return created;
@@ -35,7 +35,7 @@ export function createPartyDungeonStore() {
       const inst = instances.get(instanceId);
       if (!inst) return { ok: false, reason: "unknown-instance" };
       if (!inst.members.includes(userId))
-        return { ok: false, reason: "not-a-party-member" };
+        {return { ok: false, reason: "not-a-party-member" };}
       const r = applyWardenHit(inst.encounter, { userId, damage });
       if (!r.ok) return r;
       if (inst.encounter.status !== "active" && inst.status === "active") {

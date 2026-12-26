@@ -21,10 +21,10 @@ export function assignCellInstance({ cellKey, userId, population = 0,
     tuning = OVERFLOW_TUNING } = {}) {
   if (!cellKey || !userId) return { ok: false, reason: "missing-ids" };
   if (!enabled || population < tuning.cellCapacity)
-    return { ok: true, cellKey, instanceId: `${cellKey}#0`,
-      overflow: false, mode: enabled ? "under-capacity" : "legacy-primary" };
-  if (partyInstance) return { ok: true, cellKey,
-    instanceId: partyInstance, overflow: true, mode: "party-together" };
+    {return { ok: true, cellKey, instanceId: `${cellKey}#0`,
+      overflow: false, mode: enabled ? "under-capacity" : "legacy-primary" };}
+  if (partyInstance) {return { ok: true, cellKey,
+    instanceId: partyInstance, overflow: true, mode: "party-together" };}
   const overflowCount = Math.floor(population / tuning.cellCapacity);
   const slot = 1 + (hashId(userId) % overflowCount);
   return { ok: true, cellKey, instanceId: `${cellKey}#${slot}`,

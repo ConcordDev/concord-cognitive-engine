@@ -42,10 +42,10 @@ export function auditSubtitles({ lines = [] } = {}) {
   const queue = buildSubtitleQueue(lines);
   const violations = [];
   if (!(SUBTITLE_TUNING.textScaleMax > SUBTITLE_TUNING.textScaleMin))
-    violations.push({ reason: "text-scale-range-invalid" });
+    {violations.push({ reason: "text-scale-range-invalid" });}
   if (queue.skipped.length)
-    violations.push({ reason: "empty-subtitle-lines-skipped",
-      count: queue.skipped.length });
+    {violations.push({ reason: "empty-subtitle-lines-skipped",
+      count: queue.skipped.length });}
   const noSpeaker = queue.queue.filter((q) => !q.speaker).length;
   return { tuning: SUBTITLE_TUNING, queueCounts:
       { lines: queue.queue.length, skipped: queue.skipped.length,

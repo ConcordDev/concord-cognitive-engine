@@ -20,8 +20,8 @@ export const PLAN_ESTIMATES = Object.freeze({
 export function cloudStreamingCostModel({ concurrentUsers,
     hoursPerMonth = null, usersPerGpu = null } = {}) {
   if (!Number.isInteger(concurrentUsers) || concurrentUsers <= 0)
-    return { ok: false, reason: "concurrentUsers-required-positive-integer",
-      note: "caller supplies the scenario; no audience size invented" };
+    {return { ok: false, reason: "concurrentUsers-required-positive-integer",
+      note: "caller supplies the scenario; no audience size invented" };}
   const { mbpsPerUser, gpuHourUsd } = PLAN_ESTIMATES;
   const bandwidthMbps = { low: concurrentUsers * mbpsPerUser.low,
     high: concurrentUsers * mbpsPerUser.high };
@@ -31,7 +31,7 @@ export function cloudStreamingCostModel({ concurrentUsers,
   if (Number.isFinite(usersPerGpu) && usersPerGpu > 0) {
     gpus = Math.ceil(concurrentUsers / usersPerGpu);
     if (Number.isFinite(hoursPerMonth) && hoursPerMonth > 0)
-      monthlyGpuUsd = gpus * gpuHourUsd * hoursPerMonth;
+      {monthlyGpuUsd = gpus * gpuHourUsd * hoursPerMonth;}
   }
   return { ok: true, scenario: { concurrentUsers,
       hoursPerMonth, usersPerGpu },
