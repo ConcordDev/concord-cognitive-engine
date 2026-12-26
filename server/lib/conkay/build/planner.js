@@ -27,12 +27,16 @@ const MAX_REPLY_CHARS = 40000;
 const MAX_PREVIOUS_CHARS = 60000;
 
 /**
- * One planner call is bounded well under the old 180 s hang: a novel design
- * that cannot be planned in a minute fails plainly (with a deterministic
- * fallback phrasing) instead of leaving the person watching a spinner.
- * Callers may inject a shorter bound (tests do); the default is 60 s.
+ * One planner call is bounded at 180 s so a multi-part assembly can finish
+ * planning. SSE keepalive on /api/chat-agent/stream holds the tunnel open
+ * across that wait. CONKAY_BUILD_PLANNER_TIMEOUT_MS overrides the default.
+ * Callers may inject a shorter bound (tests do).
  */
-export const PLANNER_TIMEOUT_MS = 60000;
+export function plannerTimeoutMs(env = process.env) {
+  const n = Number(env.CONKAY_BUILD_PLANNER_TIMEOUT_MS);
+  return Number.isFinite(n) && n > 0 ? n : 180000;
+}
+export const PLANNER_TIMEOUT_MS = plannerTimeoutMs();
 
 /**
  * Known families the deterministic route builds with the brains off. Every

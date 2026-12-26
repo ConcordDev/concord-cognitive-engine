@@ -113,8 +113,23 @@ function lengthLabel(raw, index, matchLen, meters = null) {
   if (post(/^\s*flange\s+width\b/)) return "flangeWidth";
   if (post(/^\s*flange\s+thickness\b/)) return "flangeThickness";
   if (post(/^\s*web\s+thickness\b/)) return "webThickness";
-  if (pre(new RegExp(`\\b(?:diameter|dia)${sep}`))) return "diameter";
-  if (pre(new RegExp(`\\b(?:radius|rad)${sep}`))) return "radius";
+  // Hollow-tube labels before generic diameter/radius/thickness: "wall
+  // thickness" would otherwise be read as plate thickness, and "inner
+  // radius" as radius. Labels sit before or after the number ("OD 90 mm",
+  // "90 mm OD").
+  const prevTubeLabel = /\d\s*(?:mm|cm|m|ft)\s+(?:outer\s+diameter|inner\s+diameter|inner\s+radius|wall(?:\s+thickness)?|walls|o\.d\.?|i\.d\.?|od|id|diameter|dia)\s*[:=]?\s*$/.test(before);
+  if (!prevTubeLabel) {
+    if (pre(new RegExp(`\\b(?:outer\\s+diameter|o\\.d\\.?|od)${sep}`))) return "outerDiameter";
+    if (pre(new RegExp(`\\b(?:inner\\s+diameter|i\\.d\\.?|id)${sep}`))) return "innerDiameter";
+    if (pre(new RegExp(`\\binner\\s+radius${sep}`))) return "innerRadius";
+    if (pre(new RegExp(`\\b(?:wall(?:\\s+thickness)?|walls)${sep}`))) return "wall";
+  }
+  if (post(/^\s*(?:outer\s+diameter|o\.d\.?|od)\b/)) return "outerDiameter";
+  if (post(/^\s*(?:inner\s+diameter|i\.d\.?|id)\b/)) return "innerDiameter";
+  if (post(/^\s*inner\s+radius\b/)) return "innerRadius";
+  if (post(/^\s*(?:wall(?:\s+thickness)?|walls)\b/)) return "wall";
+  if (pre(new RegExp(`\\b(?:diameter|dia)${sep}`)) || post(/^\s*(?:diameter|dia)\b/)) return "diameter";
+  if (pre(new RegExp(`\\b(?:radius|rad)${sep}`)) || post(/^\s*(?:radius|rad)\b/)) return "radius";
   if (pre(new RegExp(`\\bleg(?:\\s+height)?${sep}`))) return "legHeight";
   // "60 mm wide 120 mm long": "wide" is the previous dimension's post-label,
   // not this number's pre-label. When a dimension+unit directly precedes
@@ -198,7 +213,10 @@ function deriveSection(part, meshKind, dims, span) {
   }
   if (meshKind === "tube") {
     const radius = take("radius", 0.08, "outer radius 80 mm");
-    const innerRadius = take("innerRadius", Math.min(0.06, radius * 0.75), "inner radius 60 mm");
+    let innerRadius;
+    if (dims.innerRadius != null) innerRadius = dims.innerRadius;
+    else if (dims.wall != null) innerRadius = round6(radius - dims.wall);
+    else innerRadius = take("innerRadius", Math.min(0.06, radius * 0.75), "inner radius 60 mm");
     const sec = sectionProperties("tube", { radius, innerRadius });
     return {
       assumed: notes.length > 0,
@@ -223,7 +241,7 @@ function deriveSection(part, meshKind, dims, span) {
 }
 
 
-const DIM_LABEL = { span: "span/length", width: "width", thickness: "thickness", height: "depth/height", legHeight: "leg height", flangeWidth: "flange width", flangeThickness: "flange thickness", webThickness: "web thickness", radius: "radius", diameter: "diameter" };
+const DIM_LABEL = { span: "span/length", width: "width", thickness: "thickness", height: "depth/height", legHeight: "leg height", flangeWidth: "flange width", flangeThickness: "flange thickness", webThickness: "web thickness", radius: "radius", diameter: "diameter", outerDiameter: "outer diameter", innerDiameter: "inner diameter", innerRadius: "inner radius", wall: "wall" };
 const fmtMm = (m) => `${Math.round(m * 1000 * 1000) / 1000} mm`;
 function contradiction(conflicts) {
   return {
@@ -311,12 +329,20 @@ export function parseDesignIntent(text) {
     }
   }
   if (!part || !meshKind) {
-    return {
-      ok: false,
-      error: `unsupported part — recognised parts: ${SUPPORTED_PARTS.join(", ")}`,
-      code: "unsupported_part",
-      supportedParts: [...SUPPORTED_PARTS],
-    };
+    // "90 mm OD, 3 mm wall, 250 mm length" names a hollow tube by its
+    // sizes even when the word "tube" is missing.
+    if (/\b(?:od|id|o\.d\.?|i\.d\.?|outer\s+diameter|inner\s+diameter)\b/i.test(raw)
+        || (/\bwalls?(?:\s+thickness)?\b/i.test(raw) && /\b(?:tube|pipe|hollow)\b/i.test(raw))) {
+      part = "tube";
+      meshKind = "tube";
+    } else {
+      return {
+        ok: false,
+        error: `unsupported part — recognised parts: ${SUPPORTED_PARTS.join(", ")}`,
+        code: "unsupported_part",
+        supportedParts: [...SUPPORTED_PARTS],
+      };
+    }
   }
 
   // Stated dimensions are tracked per field: the same field stated twice
@@ -339,8 +365,27 @@ export function parseDesignIntent(text) {
     }
     statedDims[label] = v;
     if (label === "span") { if (!spans.includes(v)) spans.push(v); }
-    else if (label === "diameter") dims.radius = round6(v / 2);
-    else dims[label] = v;
+    else if (label === "diameter" || label === "outerDiameter") {
+      const radius = round6(v / 2);
+      if (dims.radius != null && Math.abs(dims.radius - radius) > Math.max(1e-9, dims.radius * 0.001)) {
+        conflicts.push(`outer radius stated as both ${fmtMm(dims.radius)} and ${fmtMm(radius)} ("${text.trim()}")`);
+        return;
+      }
+      dims.radius = radius;
+    } else if (label === "innerDiameter") {
+      const innerRadius = round6(v / 2);
+      if (dims.innerRadius != null && Math.abs(dims.innerRadius - innerRadius) > Math.max(1e-9, dims.innerRadius * 0.001)) {
+        conflicts.push(`inner radius stated as both ${fmtMm(dims.innerRadius)} and ${fmtMm(innerRadius)} ("${text.trim()}")`);
+        return;
+      }
+      dims.innerRadius = innerRadius;
+    } else if (label === "innerRadius") {
+      if (dims.innerRadius != null && Math.abs(dims.innerRadius - v) > Math.max(1e-9, dims.innerRadius * 0.001)) {
+        conflicts.push(`inner radius stated as both ${fmtMm(dims.innerRadius)} and ${fmtMm(v)} ("${text.trim()}")`);
+        return;
+      }
+      dims.innerRadius = v;
+    } else dims[label] = v;
   };
   for (const g of groupInfo.found) recordDim(g.label, g.meters, g.text);
   for (const sm of scanText.matchAll(LENGTH_RE)) {
@@ -355,6 +400,35 @@ export function parseDesignIntent(text) {
     recordDim(label || "span", v, sm[0]);
   }
   if (conflicts.length) return contradiction(conflicts);
+  if (meshKind === "tube") {
+    if (dims.wall != null && dims.radius != null && !(dims.wall < dims.radius)) {
+      return {
+        ok: false, code: "impossible_geometry",
+        error: `wall ${fmtMm(dims.wall)} is not thinner than the outer radius ${fmtMm(dims.radius)}; a hollow tube needs innerRadius = radius − wall > 0.`,
+      };
+    }
+    if (dims.wall != null && dims.radius != null && dims.innerRadius != null) {
+      const fromWall = round6(dims.radius - dims.wall);
+      if (Math.abs(fromWall - dims.innerRadius) > Math.max(1e-9, dims.innerRadius * 0.001)) {
+        return contradiction([`inner radius ${fmtMm(dims.innerRadius)} disagrees with outer radius ${fmtMm(dims.radius)} minus wall ${fmtMm(dims.wall)}`]);
+      }
+    }
+    if (dims.innerRadius != null && dims.radius != null && !(dims.innerRadius < dims.radius)) {
+      return {
+        ok: false, code: "impossible_geometry",
+        error: `inner radius ${fmtMm(dims.innerRadius)} is not smaller than the outer radius ${fmtMm(dims.radius)}.`,
+      };
+    }
+    if (dims.wall != null && dims.radius == null) {
+      const assumedRadius = 0.08;
+      if (!(dims.wall < assumedRadius)) {
+        return {
+          ok: false, code: "impossible_geometry",
+          error: `wall ${fmtMm(dims.wall)} is not thinner than the assumed outer radius ${fmtMm(assumedRadius)}; state the OD or outer diameter.`,
+        };
+      }
+    }
+  }
   // A bare number ("span 3") carries no unit: 3 mm and 3 m differ by 1000x,
   // so it is refused as ambiguous rather than silently read as metres.
   if (!spans.length) {
