@@ -28,7 +28,7 @@ export function TournamentCreatePanel({
   actionError?: string | null;
 }) {
   const [title, setTitle] = useState('Untitled Tournament');
-  const [game, setGame] = useState('Concord PvP');
+  const [game, setGame] = useState('');
   const [format, setFormat] = useState<TFormat>('single_elimination');
   const [maxEntrants, setMaxEntrants] = useState(8);
   const [prizePoolCc, setPrizePoolCc] = useState(0);
@@ -80,7 +80,7 @@ export function TournamentCreatePanel({
         </Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Game / discipline">
-            <input value={game} onChange={(e) => setGame(e.target.value)} className="w-full rounded bg-slate-800 px-2 py-1 text-sm" />
+            <input value={game} onChange={(e) => setGame(e.target.value)} placeholder="Chess, Smash Bros., five-a-side" className="w-full rounded bg-slate-800 px-2 py-1 text-sm" />
           </Field>
           <Field label="Bracket format">
             <select
