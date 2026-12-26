@@ -3,17 +3,37 @@
   "domain": "bounties",
   "name": "get",
   "inputs": {
-    "bountyId": { "type": "string", "required": true, "maxLength": 64 }
+    "bountyId": {
+      "type": "string",
+      "required": true,
+      "maxLength": 64
+    }
   },
   "invariants": [
-    "typeof output === 'object' && output !== null",
-    "typeof output.ok === 'boolean'",
-    "output.ok === false || (output.result && output.result.bounty && typeof output.result.bounty.id === 'string')",
-    "output.ok === true || typeof output.error === 'string'"
+    "output.ok === false",
+    "output.error === 'retired'",
+    "typeof output.message === 'string' && output.message.length > 0",
+    "output.use === 'bounties.board-find'"
   ],
   "fuzz_cases": [
-    { "input": {}, "expect": { "ok": false, "error": "bounty not found" } },
-    { "input": { "bountyId": "__no_such_bounty__" }, "expect": { "ok": false, "error": "bounty not found" } }
+    {
+      "input": {},
+      "expect": {
+        "ok": false,
+        "error": "retired",
+        "use": "bounties.board-find"
+      }
+    },
+    {
+      "input": {
+        "bountyId": "__no_such_bounty__"
+      },
+      "expect": {
+        "ok": false,
+        "error": "retired",
+        "use": "bounties.board-find"
+      }
+    }
   ],
-  "_note": "bounties.get reads a single bounty by id from the cross-user board. An absent or unknown bountyId returns ok:false 'bounty not found' (never throws, never no_db). On success returns the public view (pool/paid rollups, milestones, submissions, dispute)."
+  "_note": "Retired: the commission board (bounties.board-*) is the one bounty board. Whatever it is sent, this action answers that it is retired and where to go; it must never create, list or pay anything again. Saved records stay in the person's export."
 }

@@ -3,20 +3,49 @@
   "domain": "bounties",
   "name": "release-milestone",
   "inputs": {
-    "bountyId": { "type": "string", "required": true, "maxLength": 64 },
-    "milestoneId": { "type": "string", "required": true, "maxLength": 64 },
-    "claimantId": { "type": "string", "required": true, "maxLength": 64 }
+    "bountyId": {
+      "type": "string",
+      "required": true,
+      "maxLength": 64
+    },
+    "milestoneId": {
+      "type": "string",
+      "required": true,
+      "maxLength": 64
+    },
+    "claimantId": {
+      "type": "string",
+      "required": true,
+      "maxLength": 64
+    }
   },
   "invariants": [
-    "typeof output === 'object' && output !== null",
-    "typeof output.ok === 'boolean'",
-    "output.ok === false || (output.result && output.result.milestone && output.result.milestone.status === 'paid')",
-    "output.ok === false || (typeof output.result.paidCc === 'number' && output.result.paidCc >= 0 && output.result.paidCc <= 1000000)",
-    "output.ok === true || typeof output.error === 'string'"
+    "output.ok === false",
+    "output.error === 'retired'",
+    "typeof output.message === 'string' && output.message.length > 0",
+    "output.use === 'bounties.board-find'"
   ],
   "fuzz_cases": [
-    { "input": {}, "expect": { "ok": false, "error": "bounty not found" } },
-    { "input": { "bountyId": "__nope__", "milestoneId": "m", "claimantId": "c" }, "expect": { "ok": false, "error": "bounty not found" } }
+    {
+      "input": {},
+      "expect": {
+        "ok": false,
+        "error": "retired",
+        "use": "bounties.board-find"
+      }
+    },
+    {
+      "input": {
+        "bountyId": "__nope__",
+        "milestoneId": "m",
+        "claimantId": "c"
+      },
+      "expect": {
+        "ok": false,
+        "error": "retired",
+        "use": "bounties.board-find"
+      }
+    }
   ],
-  "_note": "bounties.release-milestone is the owner-only partial payout. Unknown bounty → 'bounty not found'. Only the owner may release. An already-paid milestone rejects ('milestone already paid') — idempotent, no double credit. paidCc equals the milestone's configured reward (bounded <=1e6 by create's fail-CLOSED guard). When the last milestone clears, the bounty flips to 'paid'."
+  "_note": "Retired: the commission board (bounties.board-*) is the one bounty board. Whatever it is sent, this action answers that it is retired and where to go; it must never create, list or pay anything again. Saved records stay in the person's export."
 }

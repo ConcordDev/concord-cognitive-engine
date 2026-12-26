@@ -3,19 +3,43 @@
   "domain": "bounties",
   "name": "dispute-open",
   "inputs": {
-    "bountyId": { "type": "string", "required": true, "maxLength": 64 },
-    "reason": { "type": "string", "required": true, "maxLength": 1500 }
+    "bountyId": {
+      "type": "string",
+      "required": true,
+      "maxLength": 64
+    },
+    "reason": {
+      "type": "string",
+      "required": true,
+      "maxLength": 1500
+    }
   },
   "invariants": [
-    "typeof output === 'object' && output !== null",
-    "typeof output.ok === 'boolean'",
-    "output.ok === false || (output.result && output.result.dispute && output.result.dispute.status === 'open')",
-    "output.ok === false || output.result.bounty.status === 'disputed'",
-    "output.ok === true || typeof output.error === 'string'"
+    "output.ok === false",
+    "output.error === 'retired'",
+    "typeof output.message === 'string' && output.message.length > 0",
+    "output.use === 'bounties.board-find'"
   ],
   "fuzz_cases": [
-    { "input": {}, "expect": { "ok": false, "error": "bounty not found" } },
-    { "input": { "bountyId": "__nope__", "reason": "a long enough reason to file" }, "expect": { "ok": false, "error": "bounty not found" } }
+    {
+      "input": {},
+      "expect": {
+        "ok": false,
+        "error": "retired",
+        "use": "bounties.board-find"
+      }
+    },
+    {
+      "input": {
+        "bountyId": "__nope__",
+        "reason": "a long enough reason to file"
+      },
+      "expect": {
+        "ok": false,
+        "error": "retired",
+        "use": "bounties.board-find"
+      }
+    }
   ],
-  "_note": "bounties.dispute-open files a dispute on a bounty. Unknown bounty → 'bounty not found'. Only the owner or a claimant who submitted may open one ('only the owner or a claimant can open a dispute' for outsiders). reason must be >= 10 chars. A second open while one is already open rejects. Sets the bounty to status 'disputed'. No money moves."
+  "_note": "Retired: the commission board (bounties.board-*) is the one bounty board. Whatever it is sent, this action answers that it is retired and where to go; it must never create, list or pay anything again. Saved records stay in the person's export."
 }

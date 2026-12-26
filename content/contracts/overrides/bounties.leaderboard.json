@@ -3,19 +3,37 @@
   "domain": "bounties",
   "name": "leaderboard",
   "inputs": {
-    "limit": { "type": "number", "min": 1, "max": 50 }
+    "limit": {
+      "type": "number",
+      "min": 1,
+      "max": 50
+    }
   },
   "invariants": [
-    "typeof output === 'object' && output !== null",
-    "typeof output.ok === 'boolean'",
-    "output.ok === false || (output.result && Array.isArray(output.result.topEarners))",
-    "output.ok === false || Array.isArray(output.result.topResolvers)",
-    "output.ok === false || output.result.topEarners.every(r => typeof r.earnedCc === 'number' && r.earnedCc > 0)",
-    "output.ok === false || output.result.topEarners.length <= 50"
+    "output.ok === false",
+    "output.error === 'retired'",
+    "typeof output.message === 'string' && output.message.length > 0",
+    "output.use === 'bounties.board-find'"
   ],
   "fuzz_cases": [
-    { "input": {}, "expect": { "ok": true } },
-    { "input": { "limit": 5 }, "expect": { "ok": true } }
+    {
+      "input": {},
+      "expect": {
+        "ok": false,
+        "error": "retired",
+        "use": "bounties.board-find"
+      }
+    },
+    {
+      "input": {
+        "limit": 5
+      },
+      "expect": {
+        "ok": false,
+        "error": "retired",
+        "use": "bounties.board-find"
+      }
+    }
   ],
-  "_note": "bounties.leaderboard ranks top earners + top resolvers from the in-memory earnings/resolved counters. Runs ok:true with empty arrays on a fresh store (never no_db). limit is clamped 1..50. Every listed earner has earnedCc > 0; the page never exceeds the clamped limit. earnedCc is the leaderboard counter, not a real wallet balance."
+  "_note": "Retired: the commission board (bounties.board-*) is the one bounty board. Whatever it is sent, this action answers that it is retired and where to go; it must never create, list or pay anything again. Saved records stay in the person's export."
 }

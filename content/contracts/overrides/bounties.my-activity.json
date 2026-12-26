@@ -4,15 +4,20 @@
   "name": "my-activity",
   "inputs": {},
   "invariants": [
-    "typeof output === 'object' && output !== null",
-    "typeof output.ok === 'boolean'",
-    "output.ok === false || (output.result && Array.isArray(output.result.posted))",
-    "output.ok === false || Array.isArray(output.result.submitted)",
-    "output.ok === false || (typeof output.result.earnedCc === 'number' && output.result.earnedCc >= 0)",
-    "output.ok === false || (typeof output.result.resolvedCount === 'number' && output.result.resolvedCount >= 0)"
+    "output.ok === false",
+    "output.error === 'retired'",
+    "typeof output.message === 'string' && output.message.length > 0",
+    "output.use === 'bounties.board-find'"
   ],
   "fuzz_cases": [
-    { "input": {}, "expect": { "ok": true } }
+    {
+      "input": {},
+      "expect": {
+        "ok": false,
+        "error": "retired",
+        "use": "bounties.board-find"
+      }
+    }
   ],
-  "_note": "bounties.my-activity is the per-user dashboard: the caller's posted bounties + the submissions they filed + their earnedCc + resolvedCount. Scoped to the assassin's internal owner actor, so {} returns ok:true with empty arrays + 0 counters on a fresh store (never no_user/no_db). earnedCc is the in-memory leaderboard counter, never a wallet read."
+  "_note": "Retired: the commission board (bounties.board-*) is the one bounty board. Whatever it is sent, this action answers that it is retired and where to go; it must never create, list or pay anything again. Saved records stay in the person's export."
 }
