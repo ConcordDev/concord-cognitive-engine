@@ -38,6 +38,48 @@ anywhere on that host (system Python and the cad-occ venv both fail
 installed alongside OCP; chemistry tiers are honestly
 `NOT_COMPUTED` there until step 2 below runs.
 
+## Testing the solvers on your own machine (CalculiX, FEniCSx, OpenFOAM)
+
+For a computer where the solvers are already installed system-wide (for
+example the Dell, with apt's `calculix-ccx`, `fenicsx` and `openfoam2406`
+packages), point ConKay at them with environment variables. Nothing is
+installed and nothing is guessed:
+
+```sh
+# CalculiX: ccx on PATH; the kernel's health, tension and cantilever cases need only Python's standard library
+export CONKAY_ENGINE_CALCULIX_BIN=$(command -v python3)
+# FEniCSx: the python that can `import dolfinx`
+export CONKAY_ENGINE_FENICSX_BIN=$(command -v python3)
+# OpenFOAM: any python for the driver, plus OpenFOAM's own bashrc
+export CONKAY_ENGINE_OPENFOAM_BIN=$(command -v python3)
+export CONKAY_OPENFOAM_BASHRC=/usr/lib/openfoam/openfoam2406/etc/bashrc
+
+node scripts/conkay-provision-engines.mjs --priority calculix,fenicsx,openfoam --health
+```
+
+`--health` runs each engine's health case through the same runner builds
+use (CalculiX: a bar in tension against the exact answer; FEniCSx: Poisson on
+the unit square against a manufactured solution; OpenFOAM: the Re=100 lid-driven cavity
+against Ghia, Ghia & Shin 1982) and prints PASS, FAIL or NOT_COMPUTED
+with the reason. The check also says when a solver is installed but not
+loaded, and which variable to set.
+
+Why `CONKAY_OPENFOAM_BASHRC`: the runner passes a solver only the
+`CONKAY_*` variables and `PATH`, so OpenFOAM's own `WM_*`, `FOAM_*` and
+library-path variables never reach it, even when the server was started
+from a shell that sourced OpenFOAM. With the variable set, the kernel
+sources that bashrc before each OpenFOAM tool.
+
+To run the engine suites themselves with the same variables set:
+
+```sh
+cd server
+node --test tests/conkay/engines/calculix.test.js tests/conkay/engines/fenicsx.test.js tests/conkay/engines/openfoam.test.js
+```
+
+Their real legs run only when the engine's variable is set; with it set,
+a skipped or failed leg is a real result to look into.
+
 ## Engines a build can use
 
 `calculix` (stress in the real solids), `pybamm` (`battery.pack`), `phreeqc`
