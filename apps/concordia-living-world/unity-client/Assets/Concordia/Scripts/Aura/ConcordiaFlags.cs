@@ -644,6 +644,75 @@ namespace Concordia.Aura
         /// <summary>cf.world.worldLawMechanics — SY-08 WorldLaw mechanics per land. Default OFF.</summary>
         public const string WorldWorldLawMechanics = "cf.world.worldLawMechanics";
 
+        /// <summary>cf.net.aoiInterest — WF-09 Server interest management (AOI). Default OFF.</summary>
+        public const string NetAoiInterest = "cf.net.aoiInterest";
+
+        /// <summary>cf.net.movementAuthority — WF-10 Server cell/terrain movement authority. Default OFF.</summary>
+        public const string NetMovementAuthority = "cf.net.movementAuthority";
+
+        /// <summary>cf.net.remotePlayers — MU-M02 Remote players. Default OFF.</summary>
+        public const string NetRemotePlayers = "cf.net.remotePlayers";
+
+        /// <summary>cf.ui.nameplates — MU-M03 Nameplates + report/block menu. Default OFF.</summary>
+        public const string UiNameplates = "cf.ui.nameplates";
+
+        /// <summary>cf.combat.remotePresentation — MU-M04 Remote combat presentation. Default OFF.</summary>
+        public const string CombatRemotePresentation = "cf.combat.remotePresentation";
+
+        /// <summary>cf.social.chatPanel — MU-M05 Chat panel (REQ-1). Default OFF.</summary>
+        public const string SocialChatPanel = "cf.social.chatPanel";
+
+        /// <summary>cf.social.partyInvite — MU-M06 Party invite. Default OFF.</summary>
+        public const string SocialPartyInvite = "cf.social.partyInvite";
+
+        /// <summary>cf.ui.partyHud — MU-M07 Party HUD. Default OFF.</summary>
+        public const string UiPartyHud = "cf.ui.partyHud";
+
+        /// <summary>cf.net.presenceVisibility — MU-M09 Visibility + presence. Default OFF.</summary>
+        public const string NetPresenceVisibility = "cf.net.presenceVisibility";
+
+        /// <summary>cf.net.loadBots — MU-01 Load bots + capacity numbers. Default OFF.</summary>
+        public const string NetLoadBots = "cf.net.loadBots";
+
+        /// <summary>cf.net.antiCheat — MU-02 Anti-cheat basics. Default OFF.</summary>
+        public const string NetAntiCheat = "cf.net.antiCheat";
+
+        /// <summary>cf.social.partyDungeon — MU-M08 Party dungeon. Default OFF.</summary>
+        public const string SocialPartyDungeon = "cf.social.partyDungeon";
+
+        /// <summary>cf.net.twoClientTest — MU-M10 Two-client test, automated (REQ-4). Default OFF.</summary>
+        public const string NetTwoClientTest = "cf.net.twoClientTest";
+
+        /// <summary>cf.net.overflowInstances — MU-05 Overflow instances per cell. Default OFF.</summary>
+        public const string NetOverflowInstances = "cf.net.overflowInstances";
+
+        /// <summary>cf.net.gate6Checklist — GATE-6 M6 gate (QA-6) headless half. Default OFF.</summary>
+        public const string NetGate6Checklist = "cf.net.gate6Checklist";
+
+        /// <summary>cf.content.companionsContent — CP-11 companions content S22. Default OFF.</summary>
+        public const string ContentCompanionsContent = "cf.content.companionsContent";
+
+        /// <summary>cf.content.raidRoster — CP-12 raid roster content S23. Default OFF.</summary>
+        public const string ContentRaidRoster = "cf.content.raidRoster";
+
+        /// <summary>cf.play.dungeonRoster — AD-03 dungeon roster ~35. Default OFF.</summary>
+        public const string PlayDungeonRoster = "cf.play.dungeonRoster";
+
+        /// <summary>cf.play.raids — AD-04 raids S23. Default OFF.</summary>
+        public const string PlayRaids = "cf.play.raids";
+
+        /// <summary>cf.play.companions — AD-05 companions S22. Default OFF.</summary>
+        public const string PlayCompanions = "cf.play.companions";
+
+        /// <summary>cf.perf.cloudStreamingSpike — PF-08 cloud streaming spike. Default OFF.</summary>
+        public const string PerfCloudStreamingSpike = "cf.perf.cloudStreamingSpike";
+
+        /// <summary>cf.ui.localization — AU-02 localization framework. Default OFF.</summary>
+        public const string UiLocalization = "cf.ui.localization";
+
+        /// <summary>cf.ui.accessibilityAudit — AU-03 accessibility + presentation pass. Default OFF.</summary>
+        public const string UiAccessibilityAudit = "cf.ui.accessibilityAudit";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -852,6 +921,29 @@ namespace Concordia.Aura
             { VehicleMountsPerLand, false },
             { WorldJobsOccupations, false },
             { WorldWorldLawMechanics, false },
+            { NetAoiInterest, false },
+            { NetMovementAuthority, false },
+            { NetRemotePlayers, false },
+            { UiNameplates, false },
+            { CombatRemotePresentation, false },
+            { SocialChatPanel, false },
+            { SocialPartyInvite, false },
+            { UiPartyHud, false },
+            { NetPresenceVisibility, false },
+            { NetLoadBots, false },
+            { NetAntiCheat, false },
+            { SocialPartyDungeon, false },
+            { NetTwoClientTest, false },
+            { NetOverflowInstances, false },
+            { NetGate6Checklist, false },
+            { ContentCompanionsContent, false },
+            { ContentRaidRoster, false },
+            { PlayDungeonRoster, false },
+            { PlayRaids, false },
+            { PlayCompanions, false },
+            { PerfCloudStreamingSpike, false },
+            { UiLocalization, false },
+            { UiAccessibilityAudit, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();

@@ -223,6 +223,29 @@ const EXPECTED_FLAGS = {
   "cf.vehicle.mountsPerLand": false, // SY-05
   "cf.world.jobsOccupations": false, // SY-07
   "cf.world.worldLawMechanics": false, // SY-08
+  "cf.net.aoiInterest": false, // WF-09
+  "cf.net.movementAuthority": false, // WF-10
+  "cf.net.remotePlayers": false, // MU-M02
+  "cf.ui.nameplates": false, // MU-M03
+  "cf.combat.remotePresentation": false, // MU-M04
+  "cf.social.chatPanel": false, // MU-M05
+  "cf.social.partyInvite": false, // MU-M06
+  "cf.ui.partyHud": false, // MU-M07
+  "cf.net.presenceVisibility": false, // MU-M09
+  "cf.net.loadBots": false, // MU-01
+  "cf.net.antiCheat": false, // MU-02
+  "cf.social.partyDungeon": false, // MU-M08
+  "cf.net.twoClientTest": false, // MU-M10
+  "cf.net.overflowInstances": false, // MU-05
+  "cf.net.gate6Checklist": false, // GATE-6
+  "cf.content.companionsContent": false, // CP-11
+  "cf.content.raidRoster": false, // CP-12
+  "cf.play.dungeonRoster": false, // AD-03
+  "cf.play.raids": false, // AD-04
+  "cf.play.companions": false, // AD-05
+  "cf.perf.cloudStreamingSpike": false, // PF-08
+  "cf.ui.localization": false, // AU-02
+  "cf.ui.accessibilityAudit": false, // AU-03
 };
 
 const stubDeps = {

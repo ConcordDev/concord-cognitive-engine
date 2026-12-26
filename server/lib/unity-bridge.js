@@ -257,6 +257,29 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.vehicle.mountsPerLand': false, // SY-05 Mounts per land
   'cf.world.jobsOccupations': false, // SY-07 Jobs, occupations, world-sim surfaces
   'cf.world.worldLawMechanics': false, // SY-08 WorldLaw mechanics per land
+  'cf.net.aoiInterest': false, // WF-09 Server interest management (AOI)
+  'cf.net.movementAuthority': false, // WF-10 Server cell/terrain movement authority
+  'cf.net.remotePlayers': false, // MU-M02 Remote players
+  'cf.ui.nameplates': false, // MU-M03 Nameplates + report/block menu
+  'cf.combat.remotePresentation': false, // MU-M04 Remote combat presentation
+  'cf.social.chatPanel': false, // MU-M05 Chat panel (REQ-1)
+  'cf.social.partyInvite': false, // MU-M06 Party invite
+  'cf.ui.partyHud': false, // MU-M07 Party HUD
+  'cf.net.presenceVisibility': false, // MU-M09 Visibility + presence
+  'cf.net.loadBots': false, // MU-01 Load bots + capacity numbers
+  'cf.net.antiCheat': false, // MU-02 Anti-cheat basics
+  'cf.social.partyDungeon': false, // MU-M08 Party dungeon
+  'cf.net.twoClientTest': false, // MU-M10 Two-client test, automated (REQ-4)
+  'cf.net.overflowInstances': false, // MU-05 Overflow instances per cell
+  'cf.net.gate6Checklist': false, // GATE-6 M6 gate (QA-6) headless half
+  'cf.content.companionsContent': false, // CP-11 companions content S22
+  'cf.content.raidRoster': false, // CP-12 raid roster content S23
+  'cf.play.dungeonRoster': false, // AD-03 dungeon roster ~35
+  'cf.play.raids': false, // AD-04 raids S23
+  'cf.play.companions': false, // AD-05 companions S22
+  'cf.perf.cloudStreamingSpike': false, // PF-08 cloud streaming spike
+  'cf.ui.localization': false, // AU-02 localization framework
+  'cf.ui.accessibilityAudit': false, // AU-03 accessibility + presentation pass
 });
 
 const FLAG_ENV = Object.freeze({
@@ -466,6 +489,29 @@ const FLAG_ENV = Object.freeze({
   'cf.vehicle.mountsPerLand': 'CONCORDIA_FF_VEHICLE_MOUNTS_PER_LAND',
   'cf.world.jobsOccupations': 'CONCORDIA_FF_WORLD_JOBS_OCCUPATIONS',
   'cf.world.worldLawMechanics': 'CONCORDIA_FF_WORLD_WORLD_LAW_MECHANICS',
+  'cf.net.aoiInterest': 'CONCORDIA_FF_NET_AOI_INTEREST',
+  'cf.net.movementAuthority': 'CONCORDIA_FF_NET_MOVEMENT_AUTHORITY',
+  'cf.net.remotePlayers': 'CONCORDIA_FF_NET_REMOTE_PLAYERS',
+  'cf.ui.nameplates': 'CONCORDIA_FF_UI_NAMEPLATES',
+  'cf.combat.remotePresentation': 'CONCORDIA_FF_COMBAT_REMOTE_PRESENTATION',
+  'cf.social.chatPanel': 'CONCORDIA_FF_SOCIAL_CHAT_PANEL',
+  'cf.social.partyInvite': 'CONCORDIA_FF_SOCIAL_PARTY_INVITE',
+  'cf.ui.partyHud': 'CONCORDIA_FF_UI_PARTY_HUD',
+  'cf.net.presenceVisibility': 'CONCORDIA_FF_NET_PRESENCE_VISIBILITY',
+  'cf.net.loadBots': 'CONCORDIA_FF_NET_LOAD_BOTS',
+  'cf.net.antiCheat': 'CONCORDIA_FF_NET_ANTI_CHEAT',
+  'cf.social.partyDungeon': 'CONCORDIA_FF_SOCIAL_PARTY_DUNGEON',
+  'cf.net.twoClientTest': 'CONCORDIA_FF_NET_TWO_CLIENT_TEST',
+  'cf.net.overflowInstances': 'CONCORDIA_FF_NET_OVERFLOW_INSTANCES',
+  'cf.net.gate6Checklist': 'CONCORDIA_FF_NET_GATE6_CHECKLIST',
+  'cf.content.companionsContent': 'CONCORDIA_FF_CONTENT_COMPANIONS_CONTENT',
+  'cf.content.raidRoster': 'CONCORDIA_FF_CONTENT_RAID_ROSTER',
+  'cf.play.dungeonRoster': 'CONCORDIA_FF_PLAY_DUNGEON_ROSTER',
+  'cf.play.raids': 'CONCORDIA_FF_PLAY_RAIDS',
+  'cf.play.companions': 'CONCORDIA_FF_PLAY_COMPANIONS',
+  'cf.perf.cloudStreamingSpike': 'CONCORDIA_FF_PERF_CLOUD_STREAMING_SPIKE',
+  'cf.ui.localization': 'CONCORDIA_FF_UI_LOCALIZATION',
+  'cf.ui.accessibilityAudit': 'CONCORDIA_FF_UI_ACCESSIBILITY_AUDIT',
 });
 
 /**
