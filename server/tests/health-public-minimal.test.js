@@ -23,9 +23,10 @@ before(async () => {
   });
   const pass = () => (_req, _res, next) => next();
   registerSystemRoutes(app, {
-    STATE: { dtus: new Map(), sessions: new Map(), _saveFailures: 3 }, MACROS: new Map([["a", 1]]), VERSION: "9.9.9",
+    STATE: { dtus: new Map(), sessions: new Map(), _saveFailures: 3, settings: { name: "private-setting" } }, MACROS: new Map([["a", 1]]), VERSION: "9.9.9",
     requireRole: pass, rateLimiter: pass, helmet: pass, makeCtx: () => ({}), runMacro: async () => ({}),
-    NODE_ENV: "production", getLLMReady: () => true, AUDIT_LOG: [], listDomains: () => [], getLLMPipelineStatus: () => ({}), AuthDB: { getUserCount: () => 4 },
+    NODE_ENV: "production", PORT: 5050, AUTH_MODE: "hybrid", AUTH_USES_JWT: true, AUTH_USES_APIKEY: true, SEED_INFO: {}, STATE_DISK: {},
+    LLM_MODEL_FAST: "secret-model", LLM_MODEL_SMART: "secret-model", getLLMReady: () => true, AUDIT_LOG: [], listDomains: () => [], getLLMPipelineStatus: () => ({}), AuthDB: { getUserCount: () => 4 },
     db: { prepare: () => ({ get: () => { if (dbFails) throw new Error("disk I/O error"); return { ok: 1 }; } }) },
   });
   await new Promise((r) => { server = app.listen(0, "127.0.0.1", r); });
@@ -123,8 +124,18 @@ for (const [who, headers] of Object.entries(inside)) {
     assert.ok("uptime" in status && "dtus" in status.counts);
   });
 }
-test("/api/status, signed-in member: keeps the fields the apps read", async () => {
-  const { body } = await get("/api/status", outside["signed-in member"]);
+const OPERATOR_ONLY = ["port", "llmModel", "macroDomains", "crawlQueue", "settings", "seed", "stateDisk"];
+test("/api/status, signed-in member: the fields the apps read, no server setup", async () => {
+  const { body, text } = await get("/api/status", outside["signed-in member"]);
   assert.equal(body.version, "9.9.9");
-  assert.ok("counts" in body && "infrastructure" in body);
+  assert.ok("counts" in body);
+  assert.deepEqual(body.infrastructure, { auth: { mode: "hybrid", usesJwt: true, usesApiKey: true } });
+  for (const key of OPERATOR_ONLY) assert.ok(!(key in body), key);
+  for (const word of ["totalUsers", "secret-model", "private-setting", "envValidation", "security"]) assert.ok(!text.includes(word), word);
+});
+test("/api/status, signed-in admin from outside: everything", async () => {
+  const { body } = await get("/api/status", inside["signed-in admin from outside"]);
+  for (const key of OPERATOR_ONLY) assert.ok(key in body, key);
+  assert.equal(body.infrastructure.auth.totalUsers, 4);
+  assert.equal(body.settings.name, "private-setting");
 });

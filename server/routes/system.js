@@ -453,7 +453,9 @@ export default function registerSystemRoutes(app, {
       },
       sims: STATE.lastSim ? 1 : 0,
     };
-    if (isAuthed) {
+    // Any signed-in screen may read how sign-in works; the rest is for operators.
+    if (isAuthed) base.infrastructure = { auth: { mode: AUTH_MODE, usesJwt: AUTH_USES_JWT, usesApiKey: AUTH_USES_APIKEY } };
+    if (isAuthed && (callerIsPrivate(req) || viewerCanSeeBrainUrls(req.user))) {
       Object.assign(base, {
         port: PORT,
         llmModel: { fast: LLM_MODEL_FAST, smart: LLM_MODEL_SMART },
