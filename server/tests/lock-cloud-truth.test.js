@@ -12,8 +12,8 @@ const LIST = [
 ];
 
 describe("sharedAiRunsInCloud", () => {
-  it("is true for an Ollama cloud tag or a non-http endpoint", () => {
-    assert.equal(sharedAiRunsInCloud({ conscious: { url: "http://ollama:11434", model: "kimi-k3.1-pro:cloud" } }), true);
+  it("is true for a cloud-hosted model tag or a non-http endpoint", () => {
+    assert.equal(sharedAiRunsInCloud({ conscious: { url: "http://ollama:11434", model: "some-model:cloud" } }), true);
     assert.equal(sharedAiRunsInCloud({ conscious: { url: "http://ollama:11434", model: "qwen2.5:7b" }, conkay: { url: "http://ollama:11434", model: "gpt-oss:120b-cloud" } }), true);
     assert.equal(sharedAiRunsInCloud({ utility: { url: "cloudflare://workers-ai", model: "@cf/x" } }), true);
   });

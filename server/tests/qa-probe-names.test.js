@@ -11,7 +11,8 @@ describe("isQaProbeName", () => {
     }
   });
   it("leaves ordinary titles alone", () => {
-    for (const n of ["Glulam beam sizing table", "Whiteboard: kitchen plan", "Probate checklist", "PR tips for founders", "F1 car poster", "", null]) {
+    for (const n of ["Glulam beam sizing table", "Whiteboard: kitchen plan", "Probate checklist", "PR tips for founders", "F1 car poster",
+      "Multimeter probe set", "Wireless meat probe", "Space probe model", "QA handbook for small teams", "", null]) {
       assert.equal(isQaProbeName(n), false, String(n));
     }
   });

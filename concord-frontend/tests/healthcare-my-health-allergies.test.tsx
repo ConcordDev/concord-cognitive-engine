@@ -11,6 +11,7 @@ type Call = { domain: string; action: string; input: Record<string, unknown> };
 const calls: Call[] = [];
 let allergies: Array<{ id: string; allergen: string; reaction?: string; severity?: string }> = [];
 let nkda: { at: string } | null = null;
+let listFails = false;
 let meds: Array<Record<string, unknown>> = [];
 
 vi.mock('@/lib/api/client', () => {
@@ -19,6 +20,7 @@ vi.mock('@/lib/api/client', () => {
     if (action === 'people-list') return { data: { ok: true, result: { people: [{ id: 'p1', kind: 'dependent', displayName: 'Sam', dob: '2019-05-01' }] } } };
     if (action === 'med-list') return { data: { ok: true, result: { medications: meds } } };
     if (action === 'med-add') { meds = [...meds, { id: 'm9', name: input.name, quantity: 0, refillsRemaining: 0 }]; return { data: { ok: true, result: { medication: { id: 'm9', name: input.name } } } }; }
+    if (action === 'allergies-list' && listFails) throw new Error('offline');
     if (action === 'allergies-list') return { data: { ok: true, result: { allergies, nkda } } };
     if (action === 'allergies-add') { allergies = [...allergies, { id: `a${allergies.length + 1}`, allergen: String(input.allergen), reaction: String(input.reaction || ''), severity: String(input.severity) }]; nkda = null; return { data: { ok: true, result: {} } }; }
     if (action === 'allergies-nkda-set') { nkda = { at: '2026-12-25T12:00:00Z' }; return { data: { ok: true, result: { nkda } } }; }
@@ -46,7 +48,7 @@ describe('allergyHits', () => {
 });
 
 describe('My Health — allergies', () => {
-  beforeEach(() => { calls.length = 0; allergies = []; nkda = null; meds = []; });
+  beforeEach(() => { calls.length = 0; allergies = []; nkda = null; meds = []; listFails = false; });
 
   it('says allergies are not recorded yet, and No known allergies is an explicit choice', async () => {
     render(<MyHealth onOpenChart={() => {}} />);
@@ -71,5 +73,16 @@ describe('My Health — allergies', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Record allergy' }));
     const hit = await screen.findByTestId('mh-allergy-hit');
     expect(hit.textContent).toMatch(/Amoxicillin is a penicillin, and an allergy to Penicillin is recorded/);
+  });
+
+  it('a list that fails to load never reads as "not recorded", and says medicines were not checked', async () => {
+    listFails = true;
+    render(<MyHealth onOpenChart={() => {}} />);
+    expect(await screen.findByText(/Allergies could not be loaded, so medicines have not been checked/)).toBeTruthy();
+    expect(screen.queryByText(/Allergies not recorded yet/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'No known allergies' })).toBeNull();
+    listFails = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText(/Allergies not recorded yet/)).toBeTruthy();
   });
 });

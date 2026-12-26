@@ -7,12 +7,15 @@
  * convention used by the test runs), so an ordinary name never matches.
  */
 
-const PROBE_WORD = /\bprobe\b/i;
+// "probe" alone is an ordinary word (multimeter probe, meat probe), so it only
+// counts next to a test-run marker: "-PROBE-1201", "garage probe cart EDITED",
+// "Garage Probe 2026-12-06".
+const PROBE_WORD = /-PROBE-\d|\bprobe cart\b|\bprobe\s+\d{4}-\d{2}-\d{2}\b/i;
 const PROBE_PREFIX = new RegExp(
   "^(?:whiteboard:\\s*)?(?:" +
     [
       "PR\\d+[A-Z0-9]*[\\s-]", // PR4 Garage…, PR2MKT-LISTING-1203, PR2WB Board
-      "QA\\s",                 // QA Garage 0107 Cart
+      "QA\\s+\\w+\\s+\\d{3,}",    // QA Garage 0107 Cart
       "FIX-",                  // FIX-whiteboard-004 test
       "CB\\d{3,}\\s",          // CB1451 walker lot
       "F\\d+\\s+Scope\\b",     // F0 Scope A CC Listing 58316

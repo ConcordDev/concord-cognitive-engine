@@ -49,4 +49,14 @@ describe("math — divergent definite integrals", () => {
     const r = call("symbolicCompute", { operation: "integral", expression: "1/sqrt(x)", lower: 0, upper: 1 });
     assert.notEqual(r.result.diverges, true);
   });
+
+  it("a narrow but finite peak is not called divergent: 1/(x^2+1e-12)", () => {
+    const r = call("symbolicCompute", { operation: "integral", expression: "1/(x^2+0.000000000001)", lower: -1, upper: 1 });
+    assert.notEqual(r.result?.diverges, true);
+  });
+
+  it("a pole at an irrational point is still found: 1/(x-sqrt(2)) from 1 to 2", () => {
+    const r = call("symbolicCompute", { operation: "integral", expression: "1/(x-sqrt(2))", lower: 1, upper: 2 });
+    assert.equal(r.result.diverges, true);
+  });
 });

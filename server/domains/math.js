@@ -675,6 +675,10 @@ function casFindDivergence(tree, variable, lo, hi) {
   const right = order(1), left = order(-1);
   const blowsUp = (o) => o != null && o >= 0.99;
   if (!blowsUp(right) && !blowsUp(left)) return null;
+  // A real pole keeps growing right up to it. A narrow but finite peak
+  // (1/(x²+1e-12)) levels off, and its integral has a value.
+  const near = Math.max(...[1, -1].map((d) => best + d * 1e-7 * (b - a)).filter((x) => x >= a && x <= b).map(mag));
+  if (mag(best) < 100 * near) return null;
   const h = 1e-6 * (b - a);
   const interior = best - h >= a && best + h <= b;
   const principalValue = interior && blowsUp(right) && blowsUp(left)

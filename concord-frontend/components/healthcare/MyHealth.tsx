@@ -162,6 +162,8 @@ function PersonDay({ person, onOpenChart, onNotice }: { person: Person; onOpenCh
   // child's medicines are, and every medicine is checked against them.
   const [allergies, setAllergies] = useState<Allergy[]>([]);
   const [nkdaAt, setNkdaAt] = useState<string | null>(null);
+  // A list that didn't load must not read as "none recorded": the medicines weren't checked.
+  const [allergiesFailed, setAllergiesFailed] = useState(false);
   const [aForm, setAForm] = useState({ allergen: '', reaction: '', severity: 'moderate' });
   const pid = person.id;
 
@@ -179,6 +181,8 @@ function PersonDay({ person, onOpenChart, onNotice }: { person: Person; onOpenCh
         lensRun<CStreak>('pharmacy', 'adherence-streak', { personId: pid }),
       ]);
       const al = await lensRun<{ allergies: Allergy[]; nkda: { at: string } | null }>({ domain: 'healthcare', action: 'allergies-list', input: { patientId: pid } }).catch(() => null);
+      const alOk = Array.isArray(al?.data?.result?.allergies);
+      setAllergiesFailed(!alOk);
       setAllergies(al?.data?.result?.allergies || []); setNkdaAt(al?.data?.result?.nkda?.at || null);
       setCal(ca.data?.result?.cells || []); setStreak(st.data?.result || null);
       setImms(vi.data?.result?.immunizations || []); setVdue(vd.data?.result || null);
@@ -339,7 +343,9 @@ function PersonDay({ person, onOpenChart, onNotice }: { person: Person; onOpenCh
 
       <section id="mh-allergies" className={cn(sec, 'scroll-mt-4')} aria-labelledby="mh-allergies-h">
         <h3 id="mh-allergies-h" className={h}><AlertTriangle className="h-3.5 w-3.5" />Allergies</h3>
-        {allergies.length === 0 ? (
+        {allergiesFailed ? (
+          <p role="alert" className="text-xs text-amber-200">Allergies could not be loaded, so medicines have not been checked against them. <button onClick={() => void load()} className="underline hover:text-white">Try again</button></p>
+        ) : allergies.length === 0 ? (
           nkdaAt
             ? <p className="text-xs text-gray-300">No known allergies, recorded {nkdaAt.slice(0, 10)}. <button onClick={() => run('healthcare', 'allergies-nkda-clear', { patientId: pid })} className="text-gray-400 underline hover:text-white">Undo</button></p>
             : <p className="text-xs text-gray-400">Allergies not recorded yet. That does not mean there are none.</p>
@@ -360,7 +366,7 @@ function PersonDay({ person, onOpenChart, onNotice }: { person: Person; onOpenCh
             <option value="mild">Mild</option><option value="moderate">Moderate</option><option value="severe">Severe</option><option value="life_threatening">Life-threatening</option>
           </select>
           <button onClick={async () => { if (!aForm.allergen.trim()) { onNotice({ text: 'Say what the allergy is to.', tone: 'error' }); return; } if (await run('healthcare', 'allergies-add', { patientId: pid, allergen: aForm.allergen.trim(), reaction: aForm.reaction.trim(), severity: aForm.severity }, 'Allergy recorded.')) setAForm({ allergen: '', reaction: '', severity: 'moderate' }); }} className="rounded bg-cyan-500 px-3 py-1.5 text-xs font-bold text-black hover:bg-cyan-400">Record allergy</button>
-          {allergies.length === 0 && !nkdaAt && (
+          {!allergiesFailed && allergies.length === 0 && !nkdaAt && (
             <button onClick={() => run('healthcare', 'allergies-nkda-set', { patientId: pid }, 'Recorded: no known allergies.')} className="rounded border border-white/15 px-3 py-1.5 text-xs text-gray-200 hover:text-white">No known allergies</button>
           )}
         </div>

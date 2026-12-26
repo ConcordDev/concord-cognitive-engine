@@ -344,8 +344,8 @@ contextWindow: Math.min(Number(process.env.BRAIN_CONSCIOUS_CONTEXT) || 32768, 13
 /** True when a dedicated background brain is configured. */
 /**
  * Does Concord's shared AI currently run on someone else's cloud? True when a
- * chat slot points at a non-http endpoint (cloudflare://, cloud sentinel) or
- * uses an Ollama cloud tag (kimi-k3.1-pro:cloud). Lock's "local first" and
+ * chat slot points at a non-http endpoint or its model is tagged as hosted by
+ * an outside provider. Lock's "local first" and
  * "cloud is opt-in" lines read this instead of claiming it by construction.
  */
 export function sharedAiRunsInCloud(cfg = BRAIN_CONFIG) {
