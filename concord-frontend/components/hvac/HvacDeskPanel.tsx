@@ -40,6 +40,12 @@ import {
   TRADE_MATERIALS, TRADE_CERTS, ARTIFACT_TABS,
 } from '@/components/hvac/hvac-shared';
 
+/** Plain plural for the empty list ("No jobs yet", not "No Job items yet"). */
+const EMPTY_NOUN: Record<ArtifactType, string> = {
+  Job: 'jobs', Estimate: 'estimates', CodeRef: 'saved code references', Material: 'materials',
+  Client: 'clients', Invoice: 'invoices', Inspection: 'inspections', Certification: 'certifications',
+};
+
 const MODE_TABS = ARTIFACT_TABS.map((t) => ({
   ...t,
   icon:
@@ -777,8 +783,8 @@ export function HvacDeskPanel({ mode }: { mode: ModeTab | 'dashboard' }) {
           Looking for approval signatures? Estimate e-sign requests live in Field Service → E-Sign — request a signature there and track it to signed or declined.
         </p>
       )}
-      <div className="flex items-center gap-2">
-        <div className="relative flex-1">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative w-full sm:w-auto sm:flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
           <input
             ref={searchInputRef}
@@ -813,9 +819,9 @@ export function HvacDeskPanel({ mode }: { mode: ModeTab | 'dashboard' }) {
       ) : filtered.length === 0 ? (
         <div className={cn(ds.panel, 'text-center py-12')}>
           <Thermometer className="w-12 h-12 text-gray-600 mx-auto mb-3" />
-          <p className={ds.textMuted}>No {activeArtifactType} items yet</p>
+          <p className={ds.textMuted}>No {EMPTY_NOUN[activeArtifactType] ?? 'records'} yet</p>
           <button onClick={openCreate} className={cn(ds.btnPrimary, 'mt-3')}>
-            <Plus className="w-4 h-4" /> Create First
+            <Plus className="w-4 h-4" /> Add the first one
           </button>
         </div>
       ) : (
@@ -871,7 +877,8 @@ export function HvacDeskPanel({ mode }: { mode: ModeTab | 'dashboard' }) {
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      {recordCount > 0 && (
+      <div className="grid grid-cols-3 gap-2 md:gap-4">
         <div className="p-3 bg-lattice-elevated rounded-lg border border-lattice-border flex items-center gap-3">
           <Fan className="w-5 h-5 text-cyan-400" />
           <div>
@@ -894,6 +901,7 @@ export function HvacDeskPanel({ mode }: { mode: ModeTab | 'dashboard' }) {
           </div>
         </div>
       </div>
+      )}
       {mode === 'dashboard' ? <HvacDashboard jobItems={items} /> : renderLibrary()}
       {renderEditor()}
     </div>

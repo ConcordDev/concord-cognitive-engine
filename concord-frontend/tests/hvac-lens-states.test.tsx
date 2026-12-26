@@ -174,12 +174,12 @@ describe('hvac lens — four UX states', () => {
     await waitFor(() => expect(container.querySelector('[role="status"]')).toBeTruthy());
   });
 
-  it('EMPTY: an empty feed shows the honest "No … items yet" CTA', async () => {
+  it('EMPTY: an empty feed shows the honest "No … yet" CTA', async () => {
     lensDataState.items = [];
     const { getByText } = render(<HVACLensPage />);
-    await waitFor(() => expect(getByText(/No .* items yet/i)).toBeInTheDocument());
+    await waitFor(() => expect(getByText(/^No .* yet$/i)).toBeInTheDocument());
     // the CTA is a real create affordance, not a dead label
-    expect(getByText(/Create First/i)).toBeInTheDocument();
+    expect(getByText(/Add the first one/i)).toBeInTheDocument();
   });
 
   it('ERROR: a failed feed shows role=alert + a working Retry that re-fetches (not a silent empty page)', async () => {
@@ -189,8 +189,8 @@ describe('hvac lens — four UX states', () => {
 
     await waitFor(() => expect(container.querySelector('[role="alert"]')).toBeTruthy());
     expect(getByText(/hvac store offline/i)).toBeInTheDocument();
-    // a silent-empty page would show the "No … items yet" CTA instead — it must NOT.
-    expect(() => getByText(/No .* items yet/i)).toThrow();
+    // a silent-empty page would show the "No … yet" CTA instead — it must NOT.
+    expect(() => getByText(/^No .* yet$/i)).toThrow();
 
     // Retry must re-invoke the backend fetch (refetch), not be a dead button.
     // HvacDeskPanel renders its own error state via the shared ErrorState
