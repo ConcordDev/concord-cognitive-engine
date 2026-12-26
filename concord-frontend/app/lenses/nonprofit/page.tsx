@@ -92,7 +92,7 @@ export default function NonprofitLensPage() {
         tabsLabel="Nonprofit views"
         cta={{ label: 'Record a gift', icon: Heart, onClick: () => setMode('Workbench'), title: 'Open the donor workbench' }}
       >
-        {mode === 'Overview' && <NonprofitOverviewPanel />}
+        {mode === 'Overview' && <NonprofitOverviewPanel onOpen={setMode} />}
         {mode === 'Workbench' && <NonprofitWorkbench />}
         {mode === 'Campaigns' && <CampaignManager />}
         {mode === 'Analysis' && (
