@@ -473,6 +473,48 @@ namespace Concordia.Aura
         /// <summary>cf.content.interiorGrammar — CP-INT-01 Interior room grammar S9. Default OFF.</summary>
         public const string ContentInteriorGrammar = "cf.content.interiorGrammar";
 
+        /// <summary>cf.content.ruinsSettlements — CP-W12 Sovereign Ruins 6 settlements. Default OFF.</summary>
+        public const string ContentRuinsSettlements = "cf.content.ruinsSettlements";
+
+        /// <summary>cf.content.sunderingSettlements — CP-W13 The Sundering 8 settlements. Default OFF.</summary>
+        public const string ContentSunderingSettlements = "cf.content.sunderingSettlements";
+
+        /// <summary>cf.content.roomProps — CP-INT-02 Room props dressing (S10). Default OFF.</summary>
+        public const string ContentRoomProps = "cf.content.roomProps";
+
+        /// <summary>cf.content.capitalInteriors — CP-W21 Interiors, capitals part 1 (S8). Default OFF.</summary>
+        public const string ContentCapitalInteriors = "cf.content.capitalInteriors";
+
+        /// <summary>cf.world.hlodImpostor — WF-06 HLOD + impostor bake. Default OFF.</summary>
+        public const string WorldHlodImpostor = "cf.world.hlodImpostor";
+
+        /// <summary>cf.world.scatterInstancing — WF-07 GPU-instanced vegetation/scatter. Default OFF.</summary>
+        public const string WorldScatterInstancing = "cf.world.scatterInstancing";
+
+        /// <summary>cf.world.navTiles — WF-08 Per-tile NavMesh. Default OFF.</summary>
+        public const string WorldNavTiles = "cf.world.navTiles";
+
+        /// <summary>cf.world.waterCoasts — WF-11 Water, rivers, coasts. Default OFF.</summary>
+        public const string WorldWaterCoasts = "cf.world.waterCoasts";
+
+        /// <summary>cf.world.streetGrid — WF-W23 Street-grid generator. Default OFF.</summary>
+        public const string WorldStreetGrid = "cf.world.streetGrid";
+
+        /// <summary>cf.world.regionalRoads — WF-W24 Regional roads (a). Default OFF.</summary>
+        public const string WorldRegionalRoads = "cf.world.regionalRoads";
+
+        /// <summary>cf.content.grokQuestImport — CP-04 Grok side quests to quest content. Default OFF.</summary>
+        public const string ContentGrokQuestImport = "cf.content.grokQuestImport";
+
+        /// <summary>cf.content.activityDensity — CP-10 Activity density compiler. Default OFF.</summary>
+        public const string ContentActivityDensity = "cf.content.activityDensity";
+
+        /// <summary>cf.content.wildernessPois — CP-W26 Wilderness POIs (a). Default OFF.</summary>
+        public const string ContentWildernessPois = "cf.content.wildernessPois";
+
+        /// <summary>cf.hud.bossPresenter — SY-C31 Boss presenter + bar. Default OFF.</summary>
+        public const string HudBossPresenter = "cf.hud.bossPresenter";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -624,6 +666,20 @@ namespace Concordia.Aura
             { PlayBestiaryRuinsHub, false },
             { PlayBestiarySunderingTunya, false },
             { ContentInteriorGrammar, false },
+            { ContentRuinsSettlements, false },
+            { ContentSunderingSettlements, false },
+            { ContentRoomProps, false },
+            { ContentCapitalInteriors, false },
+            { WorldHlodImpostor, false },
+            { WorldScatterInstancing, false },
+            { WorldNavTiles, false },
+            { WorldWaterCoasts, false },
+            { WorldStreetGrid, false },
+            { WorldRegionalRoads, false },
+            { ContentGrokQuestImport, false },
+            { ContentActivityDensity, false },
+            { ContentWildernessPois, false },
+            { HudBossPresenter, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();

@@ -200,6 +200,20 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.play.bestiaryRuinsHub': false, // SY-C26 Ruins + Hub fauna bestiary
   'cf.play.bestiarySunderingTunya': false, // SY-C27 Sundering + Tunya bestiary
   'cf.content.interiorGrammar': false, // CP-INT-01 Interior room grammar S9
+  'cf.content.ruinsSettlements': false, // CP-W12 Sovereign Ruins 6 settlements
+  'cf.content.sunderingSettlements': false, // CP-W13 The Sundering 8 settlements
+  'cf.content.roomProps': false, // CP-INT-02 Room props dressing (S10)
+  'cf.content.capitalInteriors': false, // CP-W21 Interiors, capitals part 1 (S8)
+  'cf.world.hlodImpostor': false, // WF-06 HLOD + impostor bake
+  'cf.world.scatterInstancing': false, // WF-07 GPU-instanced vegetation/scatter
+  'cf.world.navTiles': false, // WF-08 Per-tile NavMesh
+  'cf.world.waterCoasts': false, // WF-11 Water, rivers, coasts
+  'cf.world.streetGrid': false, // WF-W23 Street-grid generator
+  'cf.world.regionalRoads': false, // WF-W24 Regional roads (a)
+  'cf.content.grokQuestImport': false, // CP-04 Grok side quests to quest content
+  'cf.content.activityDensity': false, // CP-10 Activity density compiler
+  'cf.content.wildernessPois': false, // CP-W26 Wilderness POIs (a)
+  'cf.hud.bossPresenter': false, // SY-C31 Boss presenter + bar
 });
 
 const FLAG_ENV = Object.freeze({
@@ -352,6 +366,20 @@ const FLAG_ENV = Object.freeze({
   'cf.play.bestiaryRuinsHub': 'CONCORDIA_FF_PLAY_BESTIARY_RUINS_HUB',
   'cf.play.bestiarySunderingTunya': 'CONCORDIA_FF_PLAY_BESTIARY_SUNDERING_TUNYA',
   'cf.content.interiorGrammar': 'CONCORDIA_FF_CONTENT_INTERIOR_GRAMMAR',
+  'cf.content.ruinsSettlements': 'CONCORDIA_FF_CONTENT_RUINS_SETTLEMENTS',
+  'cf.content.sunderingSettlements': 'CONCORDIA_FF_CONTENT_SUNDERING_SETTLEMENTS',
+  'cf.content.roomProps': 'CONCORDIA_FF_CONTENT_ROOM_PROPS',
+  'cf.content.capitalInteriors': 'CONCORDIA_FF_CONTENT_CAPITAL_INTERIORS',
+  'cf.world.hlodImpostor': 'CONCORDIA_FF_WORLD_HLOD_IMPOSTOR',
+  'cf.world.scatterInstancing': 'CONCORDIA_FF_WORLD_SCATTER_INSTANCING',
+  'cf.world.navTiles': 'CONCORDIA_FF_WORLD_NAV_TILES',
+  'cf.world.waterCoasts': 'CONCORDIA_FF_WORLD_WATER_COASTS',
+  'cf.world.streetGrid': 'CONCORDIA_FF_WORLD_STREET_GRID',
+  'cf.world.regionalRoads': 'CONCORDIA_FF_WORLD_REGIONAL_ROADS',
+  'cf.content.grokQuestImport': 'CONCORDIA_FF_CONTENT_GROK_QUEST_IMPORT',
+  'cf.content.activityDensity': 'CONCORDIA_FF_CONTENT_ACTIVITY_DENSITY',
+  'cf.content.wildernessPois': 'CONCORDIA_FF_CONTENT_WILDERNESS_POIS',
+  'cf.hud.bossPresenter': 'CONCORDIA_FF_HUD_BOSS_PRESENTER',
 });
 
 /**

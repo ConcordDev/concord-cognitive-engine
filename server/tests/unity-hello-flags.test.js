@@ -166,6 +166,20 @@ const EXPECTED_FLAGS = {
   "cf.play.bestiaryRuinsHub": false, // SY-C26
   "cf.play.bestiarySunderingTunya": false, // SY-C27
   "cf.content.interiorGrammar": false, // CP-INT-01
+  "cf.content.ruinsSettlements": false, // CP-W12
+  "cf.content.sunderingSettlements": false, // CP-W13
+  "cf.content.roomProps": false, // CP-INT-02
+  "cf.content.capitalInteriors": false, // CP-W21
+  "cf.world.hlodImpostor": false, // WF-06
+  "cf.world.scatterInstancing": false, // WF-07
+  "cf.world.navTiles": false, // WF-08
+  "cf.world.waterCoasts": false, // WF-11
+  "cf.world.streetGrid": false, // WF-W23
+  "cf.world.regionalRoads": false, // WF-W24
+  "cf.content.grokQuestImport": false, // CP-04
+  "cf.content.activityDensity": false, // CP-10
+  "cf.content.wildernessPois": false, // CP-W26
+  "cf.hud.bossPresenter": false, // SY-C31
 };
 
 const stubDeps = {
