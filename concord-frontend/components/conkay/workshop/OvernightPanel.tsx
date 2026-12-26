@@ -11,6 +11,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Loader2, MoonStar, Pause, Play, X } from 'lucide-react';
+import { useSmartPolling } from '@/hooks/useSmartPolling';
 import { lensRun } from '@/lib/api/client';
 import { parseNumberText } from '@/lib/conkay/field-units';
 import { cn } from '@/lib/utils';
@@ -139,37 +140,31 @@ export function OvernightPanel({ buildId, onOpenBuild }: { buildId: string; onOp
   // visible tab, backing off 1.5s → 10s while counts are unchanged and
   // resetting when they move. It polls the ACTIVE run even when history
   // is displayed, so the real run is never lost track of.
-  const pollDelay = useRef(1500);
+  const [pollMs, setPollMs] = useState(1500);
   const lastTried = useRef(-1);
-  useEffect(() => {
-    const ids = [...new Set([activeRun, run]
-      .filter((r): r is OvernightRun => !!r && r.status === 'running')
-      .map((r) => r.id))];
-    if (!ids.length) return;
-    let live = true;
-    let timer: ReturnType<typeof setTimeout>;
-    const poll = async () => {
-      if (!live) return;
-      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
-        for (const id of ids) {
-          const r = await act<{ run: OvernightRun }>('overnight-get', { runId: id });
-          if (!live || !r.ok || !r.result) continue;
-          const fresh = r.result.run;
-          if (fresh.tried !== lastTried.current) { lastTried.current = fresh.tried; pollDelay.current = 1500; }
-          else pollDelay.current = Math.min(10000, pollDelay.current * 2);
-          setActiveRun((prev) => {
-            if (prev?.id !== fresh.id) return prev;
-            return fresh.status === 'running' || fresh.status === 'paused' ? fresh : null;
-          });
-          setRun((prev) => (prev?.id === fresh.id ? fresh : prev));
-          if (fresh.status !== 'running') void loadHistory();
-        }
-      }
-      if (live) timer = setTimeout(() => { void poll(); }, pollDelay.current);
-    };
-    timer = setTimeout(() => { void poll(); }, pollDelay.current);
-    return () => { live = false; clearTimeout(timer); };
-  }, [activeRun?.id, activeRun?.status, run?.id, run?.status, loadHistory]); // eslint-disable-line react-hooks/exhaustive-deps
+  const runningIds = [...new Set([activeRun, run]
+    .filter((r): r is OvernightRun => !!r && r.status === 'running')
+    .map((r) => r.id))];
+  const watching = useRef('');
+  watching.current = runningIds.join();
+  useSmartPolling(async () => {
+    const asked = watching.current;
+    for (const id of runningIds) {
+      const r = await act<{ run: OvernightRun }>('overnight-get', { runId: id });
+      // The run moved on (paused, cancelled, closed) while this was in flight.
+      if (watching.current !== asked) return;
+      if (!r.ok || !r.result) continue;
+      const fresh = r.result.run;
+      if (fresh.tried !== lastTried.current) { lastTried.current = fresh.tried; setPollMs(1500); }
+      else setPollMs((ms) => Math.min(10000, ms * 2));
+      setActiveRun((prev) => {
+        if (prev?.id !== fresh.id) return prev;
+        return fresh.status === 'running' || fresh.status === 'paused' ? fresh : null;
+      });
+      setRun((prev) => (prev?.id === fresh.id ? fresh : prev));
+      if (fresh.status !== 'running') void loadHistory();
+    }
+  }, pollMs, { enabled: runningIds.length > 0, immediate: false });
 
   const chosen = rows.filter((r) => r.on);
   const maxVariables = prep?.maxVariables ?? 8;

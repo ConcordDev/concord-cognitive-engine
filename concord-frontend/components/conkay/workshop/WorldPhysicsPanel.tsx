@@ -104,9 +104,17 @@ function CollapseScene({ result }: { result: WorldPhysicsResult }) {
   const [phase, setPhase] = useState(() => (result.status === 'fails' && !reducedMotion() ? 0 : 2));
   useEffect(() => {
     if (result.status !== 'fails' || reducedMotion()) return;
-    const t1 = setTimeout(() => setPhase(1), 700);
-    const t2 = setTimeout(() => setPhase(2), 1400);
-    return () => { clearTimeout(t1); clearTimeout(t2); };
+    // Replays the finished result; drawn frame by frame, never a progress clock.
+    let frame = 0;
+    let began: number | null = null;
+    const step = (now: number) => {
+      began ??= now;
+      const at = now - began;
+      setPhase(at >= 1400 ? 2 : at >= 700 ? 1 : 0);
+      if (at < 1400) frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
   }, [result.status]);
 
   const failingId = result.failing?.partId;
