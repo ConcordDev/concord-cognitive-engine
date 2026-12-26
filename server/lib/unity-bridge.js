@@ -239,6 +239,24 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.quest.mainArc': false, // AD-06 Main arc completion (incl. Sere)
   'cf.play.crimeHeat': false, // AD-A27 Crime heat
   'cf.play.factionWarsVisible': false, // AD-A28 Faction wars visible
+  'cf.quest.frontierRuinsChains': false, // AD-A17 Frontier + Ruins quest chains
+  'cf.quest.crimeGridChains': false, // AD-A18 Crime + Grid quest chains
+  'cf.quest.sunderingDawnChains': false, // AD-A19 Sundering + Dawn quest chains
+  'cf.quest.crucibleTunyaSereChains': false, // AD-A20 Crucible + Tunya + Sere quest chains
+  'cf.city.guildHalls': false, // CI-10 Guild halls
+  'cf.city.streamScreens': false, // CI-12 City stream screens
+  'cf.city.minigames': false, // CI-13 Minigames registry + state
+  'cf.economy.concordExchange': false, // CI-16 Concord Exchange + lens marketplace
+  'cf.economy.blackMarketCrime': false, // CI-14 Black market (Crime World)
+  'cf.mature.ratingSelfAssessment': false, // MA-09 Rating self-assessment
+  'cf.audio.ambientPerLand': false, // AU-P06 Ambient audio per land
+  'cf.audio.musicSourcing': false, // AU-01 Music sourcing (no fake score)
+  'cf.world.legacyRingRetirement': false, // WF-13 Legacy ring retirement path
+  'cf.vehicle.meshPipeline': false, // SY-06 Vehicle meshes FLUX to TRELLIS pipeline
+  'cf.vehicle.groundVehicles': false, // SY-W35 Ground vehicles
+  'cf.vehicle.mountsPerLand': false, // SY-05 Mounts per land
+  'cf.world.jobsOccupations': false, // SY-07 Jobs, occupations, world-sim surfaces
+  'cf.world.worldLawMechanics': false, // SY-08 WorldLaw mechanics per land
 });
 
 const FLAG_ENV = Object.freeze({
@@ -430,6 +448,24 @@ const FLAG_ENV = Object.freeze({
   'cf.quest.mainArc': 'CONCORDIA_FF_QUEST_MAIN_ARC',
   'cf.play.crimeHeat': 'CONCORDIA_FF_PLAY_CRIME_HEAT',
   'cf.play.factionWarsVisible': 'CONCORDIA_FF_PLAY_FACTION_WARS_VISIBLE',
+  'cf.quest.frontierRuinsChains': 'CONCORDIA_FF_QUEST_FRONTIER_RUINS_CHAINS',
+  'cf.quest.crimeGridChains': 'CONCORDIA_FF_QUEST_CRIME_GRID_CHAINS',
+  'cf.quest.sunderingDawnChains': 'CONCORDIA_FF_QUEST_SUNDERING_DAWN_CHAINS',
+  'cf.quest.crucibleTunyaSereChains': 'CONCORDIA_FF_QUEST_CRUCIBLE_TUNYA_SERE_CHAINS',
+  'cf.city.guildHalls': 'CONCORDIA_FF_CITY_GUILD_HALLS',
+  'cf.city.streamScreens': 'CONCORDIA_FF_CITY_STREAM_SCREENS',
+  'cf.city.minigames': 'CONCORDIA_FF_CITY_MINIGAMES',
+  'cf.economy.concordExchange': 'CONCORDIA_FF_ECONOMY_CONCORD_EXCHANGE',
+  'cf.economy.blackMarketCrime': 'CONCORDIA_FF_ECONOMY_BLACK_MARKET_CRIME',
+  'cf.mature.ratingSelfAssessment': 'CONCORDIA_FF_MATURE_RATING_SELF_ASSESSMENT',
+  'cf.audio.ambientPerLand': 'CONCORDIA_FF_AUDIO_AMBIENT_PER_LAND',
+  'cf.audio.musicSourcing': 'CONCORDIA_FF_AUDIO_MUSIC_SOURCING',
+  'cf.world.legacyRingRetirement': 'CONCORDIA_FF_WORLD_LEGACY_RING_RETIREMENT',
+  'cf.vehicle.meshPipeline': 'CONCORDIA_FF_VEHICLE_MESH_PIPELINE',
+  'cf.vehicle.groundVehicles': 'CONCORDIA_FF_VEHICLE_GROUND_VEHICLES',
+  'cf.vehicle.mountsPerLand': 'CONCORDIA_FF_VEHICLE_MOUNTS_PER_LAND',
+  'cf.world.jobsOccupations': 'CONCORDIA_FF_WORLD_JOBS_OCCUPATIONS',
+  'cf.world.worldLawMechanics': 'CONCORDIA_FF_WORLD_WORLD_LAW_MECHANICS',
 });
 
 /**

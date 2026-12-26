@@ -205,6 +205,24 @@ const EXPECTED_FLAGS = {
   "cf.quest.mainArc": false, // AD-06
   "cf.play.crimeHeat": false, // AD-A27
   "cf.play.factionWarsVisible": false, // AD-A28
+  "cf.quest.frontierRuinsChains": false, // AD-A17
+  "cf.quest.crimeGridChains": false, // AD-A18
+  "cf.quest.sunderingDawnChains": false, // AD-A19
+  "cf.quest.crucibleTunyaSereChains": false, // AD-A20
+  "cf.city.guildHalls": false, // CI-10
+  "cf.city.streamScreens": false, // CI-12
+  "cf.city.minigames": false, // CI-13
+  "cf.economy.concordExchange": false, // CI-16
+  "cf.economy.blackMarketCrime": false, // CI-14
+  "cf.mature.ratingSelfAssessment": false, // MA-09
+  "cf.audio.ambientPerLand": false, // AU-P06
+  "cf.audio.musicSourcing": false, // AU-01
+  "cf.world.legacyRingRetirement": false, // WF-13
+  "cf.vehicle.meshPipeline": false, // SY-06
+  "cf.vehicle.groundVehicles": false, // SY-W35
+  "cf.vehicle.mountsPerLand": false, // SY-05
+  "cf.world.jobsOccupations": false, // SY-07
+  "cf.world.worldLawMechanics": false, // SY-08
 };
 
 const stubDeps = {

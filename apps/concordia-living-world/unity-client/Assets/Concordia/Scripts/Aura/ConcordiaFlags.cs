@@ -590,6 +590,60 @@ namespace Concordia.Aura
         /// <summary>cf.play.factionWarsVisible — AD-A28 Faction wars visible. Default OFF.</summary>
         public const string PlayFactionWarsVisible = "cf.play.factionWarsVisible";
 
+        /// <summary>cf.quest.frontierRuinsChains — AD-A17 Frontier + Ruins quest chains. Default OFF.</summary>
+        public const string QuestFrontierRuinsChains = "cf.quest.frontierRuinsChains";
+
+        /// <summary>cf.quest.crimeGridChains — AD-A18 Crime + Grid quest chains. Default OFF.</summary>
+        public const string QuestCrimeGridChains = "cf.quest.crimeGridChains";
+
+        /// <summary>cf.quest.sunderingDawnChains — AD-A19 Sundering + Dawn quest chains. Default OFF.</summary>
+        public const string QuestSunderingDawnChains = "cf.quest.sunderingDawnChains";
+
+        /// <summary>cf.quest.crucibleTunyaSereChains — AD-A20 Crucible + Tunya + Sere quest chains. Default OFF.</summary>
+        public const string QuestCrucibleTunyaSereChains = "cf.quest.crucibleTunyaSereChains";
+
+        /// <summary>cf.city.guildHalls — CI-10 Guild halls. Default OFF.</summary>
+        public const string CityGuildHalls = "cf.city.guildHalls";
+
+        /// <summary>cf.city.streamScreens — CI-12 City stream screens. Default OFF.</summary>
+        public const string CityStreamScreens = "cf.city.streamScreens";
+
+        /// <summary>cf.city.minigames — CI-13 Minigames registry + state. Default OFF.</summary>
+        public const string CityMinigames = "cf.city.minigames";
+
+        /// <summary>cf.economy.concordExchange — CI-16 Concord Exchange + lens marketplace. Default OFF.</summary>
+        public const string EconomyConcordExchange = "cf.economy.concordExchange";
+
+        /// <summary>cf.economy.blackMarketCrime — CI-14 Black market (Crime World). Default OFF.</summary>
+        public const string EconomyBlackMarketCrime = "cf.economy.blackMarketCrime";
+
+        /// <summary>cf.mature.ratingSelfAssessment — MA-09 Rating self-assessment. Default OFF.</summary>
+        public const string MatureRatingSelfAssessment = "cf.mature.ratingSelfAssessment";
+
+        /// <summary>cf.audio.ambientPerLand — AU-P06 Ambient audio per land. Default OFF.</summary>
+        public const string AudioAmbientPerLand = "cf.audio.ambientPerLand";
+
+        /// <summary>cf.audio.musicSourcing — AU-01 Music sourcing (no fake score). Default OFF.</summary>
+        public const string AudioMusicSourcing = "cf.audio.musicSourcing";
+
+        /// <summary>cf.world.legacyRingRetirement — WF-13 Legacy ring retirement path. Default OFF.</summary>
+        public const string WorldLegacyRingRetirement = "cf.world.legacyRingRetirement";
+
+        /// <summary>cf.vehicle.meshPipeline — SY-06 Vehicle meshes FLUX to TRELLIS pipeline. Default OFF.</summary>
+        public const string VehicleMeshPipeline = "cf.vehicle.meshPipeline";
+
+        /// <summary>cf.vehicle.groundVehicles — SY-W35 Ground vehicles. Default OFF.</summary>
+        public const string VehicleGroundVehicles = "cf.vehicle.groundVehicles";
+
+        /// <summary>cf.vehicle.mountsPerLand — SY-05 Mounts per land. Default OFF.</summary>
+        public const string VehicleMountsPerLand = "cf.vehicle.mountsPerLand";
+
+        /// <summary>cf.world.jobsOccupations — SY-07 Jobs, occupations, world-sim surfaces. Default OFF.</summary>
+        public const string WorldJobsOccupations = "cf.world.jobsOccupations";
+
+        /// <summary>cf.world.worldLawMechanics — SY-08 WorldLaw mechanics per land. Default OFF.</summary>
+        public const string WorldWorldLawMechanics = "cf.world.worldLawMechanics";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -780,6 +834,24 @@ namespace Concordia.Aura
             { QuestMainArc, false },
             { PlayCrimeHeat, false },
             { PlayFactionWarsVisible, false },
+            { QuestFrontierRuinsChains, false },
+            { QuestCrimeGridChains, false },
+            { QuestSunderingDawnChains, false },
+            { QuestCrucibleTunyaSereChains, false },
+            { CityGuildHalls, false },
+            { CityStreamScreens, false },
+            { CityMinigames, false },
+            { EconomyConcordExchange, false },
+            { EconomyBlackMarketCrime, false },
+            { MatureRatingSelfAssessment, false },
+            { AudioAmbientPerLand, false },
+            { AudioMusicSourcing, false },
+            { WorldLegacyRingRetirement, false },
+            { VehicleMeshPipeline, false },
+            { VehicleGroundVehicles, false },
+            { VehicleMountsPerLand, false },
+            { WorldJobsOccupations, false },
+            { WorldWorldLawMechanics, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
