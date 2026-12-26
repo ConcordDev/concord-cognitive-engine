@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { SITE_CARD } from '@/lib/shell/app-lines';
 
 interface Props {
   params: Promise<{ username: string }>;
@@ -18,14 +19,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       title: `${displayName} — Concord OS Creator`,
       description: `View ${displayName}'s cognitive profile, DTUs, and contributions on Concord OS.`,
       url: `${siteUrl}/profile/${username}`,
-      images: [{ url: '/og-image.png', width: 1200, height: 630, alt: `${displayName} on Concord OS` }],
+      images: [{ url: SITE_CARD, width: 1200, height: 630, alt: `${displayName} on Concord OS` }],
       siteName: 'Concord OS',
     },
     twitter: {
       card: 'summary_large_image',
       title: `${displayName} — Concord OS Creator`,
       description: `View ${displayName}'s cognitive profile, DTUs, and contributions on Concord OS.`,
-      images: ['/og-image.png'],
+      images: [SITE_CARD],
     },
   };
 }
