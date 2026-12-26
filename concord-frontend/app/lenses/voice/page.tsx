@@ -147,7 +147,10 @@ export default function VoiceLensPage() {
         <div className="mt-6"><SessionRail lensId="voice" hideWhenEmpty /></div>
         <CrossLensRecentsPanel lensId="voice" sinceDays={7} limit={6} hideWhenEmpty className="mt-6" />
 
-        <button
+        {/* The booth has its own big record circle; a second floating Record
+            there covered the controls under the meter. Elsewhere it's the
+            quick way into the booth. */}
+        {active !== 'booth' && <button
           type="button"
           onClick={record}
           title="Start recording"
@@ -155,7 +158,7 @@ export default function VoiceLensPage() {
         >
           <Mic className="h-4 w-4" />
           Record
-        </button>
+        </button>}
       </div>
     </LensShell>
   );
