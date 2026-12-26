@@ -82,3 +82,42 @@ Status after Pass 4: **97 done-headless / 172 partial-headless /
 106 relabel-partial = 203. Done-headless still must never be quoted
 as acceptance proven live: runner/editor/online proof riding is
 named per row.
+
+## Pass 5 addendum (2026-12-24, RE-AUDIT-4 send-back)
+
+Claim correction: Pass 4 "97 unique individual reasons, boilerplate
+0" was exact-string true only — normalized (acceptance/title/id/
+numbers stripped) 61 unique by Pass 5 method (RE-AUDIT-4: 64),
+85 of 97 reasons carried the template core sentence. Pass 5 rewrote
+all 83 remaining templated keep reasons with ticket-specific
+evidence (pin path, executed case names, assert count, status
+evidence, riding remainder); template core now 0, normalized-unique
+= keep count, pinned by `pass5-fixes.test.mjs` so template
+regression fails.
+
+Default-configuration rescan (all 97 Pass 4 keeps; method: acceptance
+strong wording enforced/default/always/production/refuses/blocks/
+asserts OR evidence admitting held/null/gap/default-off — 16
+candidates classified):
+- RELABEL partial: P0-27 (protected leg held NOT ENFORCED, list not
+  supplied; LeanPlay doctrine re-pointed), AN-F13 (parry/guard-break
+  clips null named gaps; Aura Verify presentation unverified).
+- KEEP, flag-enablement class (acceptance logic executed flag-on in
+  pins; default-off is the programme-wide 230-flag enablement
+  decision, Ramaj's call, named per row): CI-17 (refusal tests +
+  spellbook tradeable-only unconditional; FF_ASSET_LICENSE_GATE
+  arming is deployment decision), CI-03, MU-04, PF-02, AN-F22,
+  AN-F11, SY-C06, SY-C18 (opt-in court arg = cf.combat.courtRefusal
+  mechanism; arena caller-asserted named), SY-04 (Court refusal
+  executed in pin).
+- KEEP, clause met as written: AN-08 (coverage 60%/50% meets >=50
+  both; 7 null gaps named, not the clause), AR-CX-01 (147 accounting
+  closes; HUD bind editor riding), AD-A25 (missing score null
+  neutral-labelled, matches GET shape), MA-07 (10 families counted;
+  gore default off is Q11 safest-default ruling), CP-W15 (7 specs
+  reconcile; placement editor riding), AU-03 (gaps closed-or-listed
+  audit executed; presentation checklist editor riding).
+
+Status after Pass 5: **95 done-headless / 174 partial-headless /
+1 partial-blocked = 270.** Sweep: 95 keep + 108 relabel = 203.
+Done-headless must never be quoted as acceptance proven live.

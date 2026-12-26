@@ -7,6 +7,12 @@
 // a client ack may apply combat outcomes is the P0-14 divergence
 // still awaiting Ramaj's call — this consumer never mutates hp,
 // loot, or state. Behind cf.combat.eventConsumer (default OFF).
+// Pass 5 (RE-AUDIT-4): attacker identity is never trusted from the
+// payload. When the dispatch ctx carries an authenticated userId
+// (guest loopback auth = "unity-local-guest", matching the client
+// fallback), combat:hit attackerId is overwritten with it before
+// validation, dedupe, and recording — a spoofed payload attackerId
+// is ignored, never recorded.
 export const CONSUMED_EVENTS = Object.freeze(
   ["combat:hit", "combat:kill", "npc:attack"]);
 const REQUIRED = Object.freeze({
@@ -26,11 +32,13 @@ export function createCombatEventConsumer({ maxSeen = 4096 } = {}) {
       payload.damage ?? "", payload.ts ?? payload.tsMs ?? ""].join("|");
   }
   return {
-    consume(kind, payload = {}, nowMs = 0) {
+    consume(kind, payload = {}, nowMs = 0, authUserId = null) {
       if (!CONSUMED_EVENTS.includes(kind))
         {return { ok: false, reason: "unconsumed-event", kind };}
       if (!payload || typeof payload !== "object")
         {return { ok: false, reason: "invalid-payload" };}
+      if (kind === "combat:hit" && authUserId)
+        {payload = { ...payload, attackerId: String(authUserId) };}
       for (const field of REQUIRED[kind]) {
         const alt = field === "npcId" ? payload.attackerId : undefined;
         if (payload[field] === undefined && alt === undefined)
@@ -43,6 +51,9 @@ export function createCombatEventConsumer({ maxSeen = 4096 } = {}) {
       const prior = seen.get(key);
       if (prior) return { ok: true, duplicate: true, ack: prior };
       const ack = Object.freeze({ kind, dedupeKey: key,
+        ...(kind === "combat:hit"
+          ? { attackerId: payload.attackerId, victimId: payload.victimId }
+          : {}),
         recordedAtMs: nowMs, applied: false,
         note: "ack recorded not applied (P0-14 divergence, Ramaj call)" });
       seen.set(key, ack); acks.push(ack);

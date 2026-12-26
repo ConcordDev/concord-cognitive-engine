@@ -388,7 +388,15 @@ public static string Offer(WorldBook.Quest q, WorldId world)
             /// <summary>Pass 4: journal-entry shape the server
             /// quest-tracker actually consumes (objectives[] with
             /// current/required/done + objectivesKnown). A questId-only
-            /// entry returns no-objectives-recorded server-side.</summary>
+            /// entry returns no-objectives-recorded server-side.
+            /// Pass 5 label: progress source here is boolean done[]
+            /// over HashSet membership (Talked/Places/Kills/Held) —
+            /// no numeric per-objective progress exists in this
+            /// client, so partial counts not carried: current is
+            /// binary done/current (required when done, else 0),
+            /// never an invented partial count. Carrying real
+            /// partial counts needs a counted progress source
+            /// (substrate remainder, named in Pass 5 handoff).</summary>
             public string TrackerEntryJson()
             {
                 SyncFromWorld();

@@ -157,8 +157,10 @@ reg("combat-events", "SY-C21", "cf.combat.eventConsumer", {
   consume: op((ctx, input) => {
     if (typeof input.kind !== "string" || !isObj(input.payload))
       return bad("kind/payload");
+    // Pass 5: attacker identity forced to authenticated ctx.userId
+    // inside the consumer; payload attackerId is never recorded.
     return stateful(ctx, "consumer", () => createCombatEventConsumer())
-      .consume(input.kind, input.payload, nowOf(ctx, input));
+      .consume(input.kind, input.payload, nowOf(ctx, input), ctx.userId);
   }),
 });
 

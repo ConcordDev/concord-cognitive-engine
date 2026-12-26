@@ -115,19 +115,75 @@ function reachableSpans(text) {
   return spans;
 }
 
-// Dead branches: if(false)/while(false) braced or single-statement.
-function deadSpans(text) {
-  const spans = [];
-  for (const m of text.matchAll(/\b(?:if|while)\s*\(\s*false\s*\)/g)) {
-    let j = m.index + m[0].length;
+// Pass 5 (RE-AUDIT-4): constant-false conditions generalized —
+// false, !true, false==true, true==false, and integer literal
+// comparisons that evaluate false (1==0, 0==1, 1!=1, 0>1, ...).
+function isConstantFalse(cond) {
+  const c = cond.replace(/\s+/g, "");
+  if (c === "false" || c === "!true" || c === "false==true"
+      || c === "true==false" || c === "false!=false"
+      || c === "true!=true") return true;
+  const m = c.match(/^(-?\d+)(==|!=|<=|>=|<|>)(-?\d+)$/);
+  if (!m) return false;
+  const a = Number(m[1]), b = Number(m[3]);
+  return { "==": a === b, "!=": a !== b, "<": a < b, ">": a > b,
+    "<=": a <= b, ">=": a >= b }[m[2]] === false;
+}
+
+// Balanced-paren condition spans for if/while/for headers.
+function conditionalBlocks(text) {
+  const blocks = [];
+  for (const m of text.matchAll(/\b(if|while|for)\s*\(/g)) {
+    const open = m.index + m[0].length - 1;
+    let depth = 0, close = -1;
+    for (let i = open; i < text.length; i++) {
+      if (text[i] === "(") depth++;
+      else if (text[i] === ")" && --depth === 0) { close = i; break; }
+    }
+    if (close < 0) continue;
+    let cond = text.slice(open + 1, close);
+    if (m[1] === "for") cond = cond.split(";")[1] ?? "";
+    let j = close + 1;
     while (j < text.length && /\s/.test(text[j])) j++;
-    if (text[j] === "{") spans.push(braceSpan(text, j));
+    let body;
+    if (text[j] === "{") body = braceSpan(text, j);
     else {
       const semi = text.indexOf(";", j);
-      spans.push([j, semi < 0 ? text.length : semi]);
+      body = [j, semi < 0 ? text.length : semi];
+    }
+    blocks.push({ kind: m[1], cond, head: [m.index, close], body });
+  }
+  return blocks;
+}
+
+// Dead branches: constant-false if/while/for, braced or single-stmt.
+function deadSpans(text) {
+  return conditionalBlocks(text)
+    .filter((b) => isConstantFalse(b.cond))
+    .map((b) => b.body);
+}
+
+// First unconditional return/throw at method-body top level (brace
+// depth 1, statement starts with return/throw — `if (x) return;`
+// and `else return;` are conditional and do not count). A call site
+// after it in the same method is unreachable (RE-AUDIT-4 early
+// return fixture).
+function firstUnconditionalReturn(text, span) {
+  let depth = 0, stmtStart = span[0] + 1;
+  for (let i = span[0]; i <= span[1] && i < text.length; i++) {
+    const c = text[i];
+    if (c === "{") { depth++; if (depth === 2) stmtStart = i + 1; }
+    else if (c === "}") { depth--; if (depth === 1) stmtStart = i + 1; }
+    else if (c === ";" && depth === 1) {
+      const stmt = text.slice(stmtStart, i).trim();
+      if (/^(return|throw)\b/.test(stmt)) {
+        const at = text.indexOf(stmt.split(/\s/)[0], stmtStart);
+        return at;
+      }
+      stmtStart = i + 1;
     }
   }
-  return spans;
+  return -1;
 }
 
 function csFiles(dir) {
@@ -165,6 +221,9 @@ function reachableCalls(name, definingSuffix, allowOwnPanel = false) {
       if (f.dead.some((s) => inSpan(m.index, s))) continue;
       const ctx = f.reach.find((r) => inSpan(m.index, r.span));
       if (!ctx) continue;
+      // Pass 5: unreachable after unconditional top-level return.
+      const cut = firstUnconditionalReturn(f.text, ctx.span);
+      if (cut >= 0 && m.index > cut) continue;
       if (own && ctx.method !== "OnGUI") continue;
       hits.push(f.path.replace(S, "") + ":" + ctx.method);
     }
@@ -218,16 +277,49 @@ test("panel Visible toggle in HUD.Update same block F10+MasterOn; model lines ca
   assert.ok(hud && panel && vendor && store);
   const update = methodSpan(hud, "Update");
   assert.ok(update, "HUD.Update span");
-  assert.match(update.body, /KeyCode\.F10/);
-  assert.match(update.body, /MasterOn/);
-  assert.match(update.body, /\.Visible\s*=\s*!\s*\w+\.Visible/);
   assert.match(update.body, /_relockCursorWhenFree/);
+  // Pass 5 (RE-AUDIT-4): toggle must be INSIDE the F10+MasterOn
+  // conditional block (not merely same method), every Visible toggle
+  // assignment in Update must be so gated (ungated-toggle fixture),
+  // and no unconditional top-level return may precede it
+  // (early-return fixture).
+  const gated = conditionalBlocks(hud.text).filter((b) =>
+    b.kind === "if" && /MasterOn/.test(b.cond)
+    && /KeyCode\.F10/.test(b.cond)
+    && inSpan(b.head[0], update.span));
+  assert.ok(gated.length >= 1, "F10+MasterOn conditional block in Update");
+  const toggles = [...hud.text.matchAll(/\.Visible\s*=\s*!\s*\w+\.Visible/g)]
+    .map((m) => m.index)
+    .filter((idx) => inSpan(idx, update.span));
+  assert.ok(toggles.length >= 1, "Visible toggle in Update");
+  for (const idx of toggles) {
+    assert.ok(gated.some((b) => inSpan(idx, b.body)),
+      "Visible toggle outside F10+MasterOn block at " + idx);
+    assert.ok(!hud.dead.some((s) => inSpan(idx, s)),
+      "Visible toggle inside constant-false dead branch at " + idx);
+  }
+  const cut = firstUnconditionalReturn(hud.text, update.span);
+  assert.ok(cut < 0 || cut > Math.max(...toggles),
+    "unconditional return before Visible toggle in Update");
+  // Pass 5: HUD tracker TrackQuest call specifically (panel call site
+  // must not mask a dead/early-returned HUD call): inside Update,
+  // outside constant-false dead spans, before any unconditional cut.
+  const trackCalls = [...hud.text.matchAll(/\bTrackQuest\s*\(/g)]
+    .map((m) => m.index).filter((idx) => inSpan(idx, update.span));
+  assert.ok(trackCalls.length >= 1, "TrackQuest call in HUD.Update");
+  assert.ok(trackCalls.some((idx) =>
+    !hud.dead.some((s) => inSpan(idx, s)) && (cut < 0 || idx < cut)),
+    "HUD TrackQuest call dead-branch/early-return unreachable");
   // SystemConsumerLines CALLED from OnGUI specifically (not mere
   // presence after OnGUI text), and its body carries all six lines
   // in the rendered array.
   const ongui = methodSpan(hud, "OnGUI");
   assert.ok(ongui, "HUD.OnGUI span");
   assert.match(ongui.body, /\bSystemConsumerLines\s*\(/);
+  const guiCut = firstUnconditionalReturn(hud.text, ongui.span);
+  const linesCall = hud.text.indexOf("SystemConsumerLines", ongui.span[0]);
+  assert.ok(guiCut < 0 || guiCut > linesCall,
+    "unconditional return before SystemConsumerLines call in OnGUI");
   const lines = methodSpan(hud, "SystemConsumerLines");
   assert.ok(lines, "SystemConsumerLines span");
   assert.match(lines.body, /MasterOn/);
@@ -256,6 +348,11 @@ test("Vendor Buy reachable + balance shown + 402 honest; storefront record-only"
   const vendor = fileOf("Aura/VendorPanel.cs");
   const gui = methodSpan(vendor, "OnGUI");
   assert.match(gui.body, /\bBuy\s*\(/, "Buy call site in VendorPanel.OnGUI");
+  const buyCut = firstUnconditionalReturn(vendor.text, gui.span);
+  const buyCall = gui.span[0]
+    + vendor.text.slice(gui.span[0], gui.span[1]).search(/\bBuy\s*\(/);
+  assert.ok(buyCut < 0 || buyCall < buyCut,
+    "unconditional return before Buy call in VendorPanel.OnGUI");
   const buy = methodSpan(vendor, "Buy");
   assert.ok(buy, "Buy span");
   // Strings are stripped, so assert parse + shown wiring structurally:
@@ -389,4 +486,79 @@ test("probe kinds: inventory set-equal code sets, construct definition pinned", 
       drift.push(ticket + " invoke-but-no-call " + lambda.slice(0, 60));
   }
   assert.deepEqual(drift, [], drift.join("\n"));
+});
+
+// Pass 5 (RE-AUDIT-4): adversarial fixtures for the residual
+// gameability list. Each synthetic mutation must be DETECTED by the
+// same helpers the real assertions use; the unmutated shape passes.
+test("adversarial: early return / ungated toggle / constant-false detected", () => {
+  const gatedShape = `void Update() {
+    if (MasterOn && Input.GetKeyDown(KeyCode.F10)) {
+      if (sysPanel != null) { sysPanel.Visible = !sysPanel.Visible; }
+    }
+    TrackQuest(entry, pos);
+  }`;
+  const spanOf = (src) => {
+    const open = src.indexOf("{");
+    return braceSpan(src, open);
+  };
+  const toggleGated = (src) => {
+    const span = spanOf(src);
+    const gated = conditionalBlocks(src).filter((b) =>
+      b.kind === "if" && /MasterOn/.test(b.cond)
+      && /KeyCode\.F10/.test(b.cond));
+    const toggles = [...src.matchAll(/\.Visible\s*=\s*!\s*\w+\.Visible/g)]
+      .map((m) => m.index);
+    const cut = firstUnconditionalReturn(src, span);
+    return toggles.length >= 1
+      && toggles.every((idx) => gated.some((b) => inSpan(idx, b.body)))
+      && (cut < 0 || cut > Math.max(...toggles));
+  };
+  // Current-code shape passes.
+  assert.equal(toggleGated(gatedShape), true, "gated shape must pass");
+  // Early unconditional return before toggle/call sites: detected.
+  const early = gatedShape.replace("void Update() {",
+    "void Update() { return;");
+  assert.equal(toggleGated(early), false, "early return must fail");
+  const earlySpan = spanOf(early);
+  const earlyCut = firstUnconditionalReturn(early, earlySpan);
+  assert.ok(earlyCut >= 0 && earlyCut < early.indexOf("TrackQuest"),
+    "early return precedes TrackQuest call site");
+  // Conditional return is NOT unconditional (no false positive).
+  const condReturn = gatedShape.replace("void Update() {",
+    "void Update() { if (!player) return;");
+  assert.equal(toggleGated(condReturn), true,
+    "conditional return must not fail the gate");
+  assert.equal(firstUnconditionalReturn(condReturn, spanOf(condReturn)), -1);
+  // Ungated toggle with F10+MasterOn present elsewhere: detected.
+  const ungated = `void Update() {
+    if (MasterOn && Input.GetKeyDown(KeyCode.F10)) { EnsurePanels(); }
+    sysPanel.Visible = !sysPanel.Visible;
+  }`;
+  assert.equal(toggleGated(ungated), false, "ungated toggle must fail");
+  // Extra ungated toggle beside a gated one: detected (every-toggle).
+  const extra = gatedShape.replace("TrackQuest(entry, pos);",
+    "other.Visible = !other.Visible; TrackQuest(entry, pos);");
+  assert.equal(toggleGated(extra), false, "extra ungated toggle must fail");
+  // Constant-false dead branches generalized: call inside is dead.
+  for (const cond of ["false", "!true", "1 == 0", "0 == 1", "1 != 1",
+      "false == true", "true == false", "0 > 1", "2 <= 1"]) {
+    const src = `void Update() { if (${cond}) { TrackQuest(e, p); } }`;
+    const dead = deadSpans(src);
+    const call = src.indexOf("TrackQuest");
+    assert.ok(dead.some((s) => inSpan(call, s)),
+      `if (${cond}) must be a dead span`);
+  }
+  for (const cond of ["false", "1 == 0", "0 == 1"]) {
+    const src = `void Update() { while (${cond}) { TrackQuest(e, p); } }`;
+    const dead = deadSpans(src);
+    assert.ok(dead.some((s) => inSpan(src.indexOf("TrackQuest"), s)),
+      `while (${cond}) must be a dead span`);
+  }
+  // Constant-true / real conditions are not dead (no false positive).
+  for (const cond of ["true", "1 == 1", "MasterOn", "x > 0"]) {
+    const src = `void Update() { if (${cond}) { TrackQuest(e, p); } }`;
+    assert.equal(deadSpans(src).length, 0,
+      `if (${cond}) must not be dead`);
+  }
 });
