@@ -21,6 +21,8 @@
 | [INVARIANTS.md](INVARIANTS.md) | Rules the code depends on |
 | [WORKING_METHOD.md](WORKING_METHOD.md) | How changes are checked |
 | [LENS_REDESIGN_PLAYBOOK.md](LENS_REDESIGN_PLAYBOOK.md) | How an app gets finished |
+| [IDENTITY_REGISTRY.md](IDENTITY_REGISTRY.md) | Every finished app's look, so no two match |
+| [FIRST_DRAFT_CHECKLIST.md](FIRST_DRAFT_CHECKLIST.md) | What a first draft has to pass before it is handed over |
 | [adr/](adr/README.md) | Why big choices were made |
 | [WIRING.md](WIRING.md) | Generated counts |
 

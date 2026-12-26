@@ -21,6 +21,8 @@ node scripts/new-lens.mjs <lens> --identity "The Stall" [--list <action>] [--pag
 | **Dialog** | `<LensDialog>` | Built to the app's one keyboard listener (`lib/a11y/overlay-keyboard.ts`): `aria-modal`, a labelled title, a Close marked `data-overlay-close` (so Escape works), and focus moved in and given back. A sheet on a phone, a card above that. |
 | **Contrast contract** | `lib/lens-kit/contrast.ts`, `lens-kit.css` | A lens's token file defines the `--lk-*` tokens in its own colours. Each pair that carries text or a control must reach its WCAG ratio (4.5:1 for text, 3:1 for controls) in every mode the file defines. |
 | **One envelope** | `lensCall()`, `unwrapLensResponse()` | A refusal, nested or at the top level, comes back as `ok: false` with the server's words, and never reads as a success. Replaces each lens's own copy (`retailApi`, `linerApi`, …). |
+| **One board** | `useAppBoard()`, `appRun()` in `lib/app-board.ts` | Reads the board again after each save; queues presses and sends the same one once; never lets a late answer cover a newer one; replays a visitor's steps in the sample; never calls a save that landed a failure. |
+| **Working parts** | `appPieces(css)` in `components/lens/app-pieces.tsx` | Card, field, form, fold, remove and copy in the app's own stylesheet. A form keeps what was typed when the server says no. |
 | **Starter template** | `scripts/new-lens.mjs` | The app with rooms and honest states, a `lensCall` to the action you name, a token file that passes contrast, a test file, two check specs (fits 390px; loads with no console errors) and a capability-map stub. It never overwrites a page unless asked, and never overwrites a capability map. |
 
 ## The number rule

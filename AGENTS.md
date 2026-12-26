@@ -8,10 +8,13 @@ Follow [`docs/LENS_REDESIGN_PLAYBOOK.md`](docs/LENS_REDESIGN_PLAYBOOK.md). An ap
 
 Before removing or merging a screen, list its `lensRun(`, `useLensData(` and `/api/lens/run` calls, and confirm each one still exists afterwards. A feature that quietly disappears is a bug.
 
+Start with `node scripts/redesign.mjs brief <lens>` and push only when `node scripts/redesign.mjs check <lens>` says it is ready. If you are drafting an app for someone else to finish, use [`docs/FIRST_DRAFT_CHECKLIST.md`](docs/FIRST_DRAFT_CHECKLIST.md).
+
 ## Use the data layer that exists
 
 | Need | Use | Not |
 |---|---|---|
+| One board an app reads and saves to | `useAppBoard` | your own load, save and sample code |
 | Saved lists and items | `useLensData` | a new `useEffect` and `fetch` |
 | An app's actions | `lensRun(domain, name, input)` | your own `fetch('/api/lens/run')` |
 | Live updates | `useLensRealtime` | a polling timer |
