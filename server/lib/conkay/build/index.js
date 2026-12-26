@@ -17,7 +17,7 @@ import { framePoses, localPart, transformPositions } from "./place.js";
 
 /**
  * Model call through the person's brain routing; null when unavailable.
- * Bounded at the planner timeout (60 s default, was 180 s): planBuild also
+ * Bounded at the planner timeout (180 s default, env CONKAY_BUILD_PLANNER_TIMEOUT_MS): planBuild also
  * races the call, so a provider that ignores its own timeout still cannot
  * hang a build. Budget/limit fields pass through so the planner can tell a
  * terminal budget stop from a transient failure.

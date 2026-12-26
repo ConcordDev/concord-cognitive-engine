@@ -168,6 +168,29 @@ S
 """
 
 
+ASSEMBLY_MODULES = ("gmsh", "numpy", "OCP")
+
+
+def assembly_import_status():
+    """Whether calculix_assembly.py's imports can load in this interpreter.
+
+    health still runs the stdlib + ccx tension case, so a host that can
+    solve single-element tension stays healthy. assemblyReady / missing
+    modules tell the truth about whole-assembly FEA before a real run
+    fails with No module named 'gmsh'.
+    """
+    missing = []
+    for name in ASSEMBLY_MODULES:
+        try:
+            __import__(name)
+        except Exception:
+            missing.append(name)
+    return {
+        "assemblyReady": len(missing) == 0,
+        "assemblyMissingModules": missing,
+    }
+
+
 def tension():
     c = TENSION
     dat = run_ccx("tension", tension_deck(c))
@@ -301,6 +324,8 @@ def main():
     request = payload.get("request") or {}
     if op in ("health", "tension"):
         result = tension()
+        if op == "health":
+            result.update(assembly_import_status())
     elif op == "cantilever":
         result = cantilever(request)
     elif op == "assembly":

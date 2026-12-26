@@ -25,9 +25,8 @@ const plan = (patch = {}) => JSON.stringify({
 });
 const NOVEL = "a hinged greenhouse vent opener with a wax cylinder";
 
-test("default planner timeout is bounded well under the old 180 s", () => {
-  assert.equal(PLANNER_TIMEOUT_MS, 60000);
-  assert.ok(PLANNER_TIMEOUT_MS < 180000);
+test("default planner timeout is 180 s so multi-part assemblies can finish planning", () => {
+  assert.equal(PLANNER_TIMEOUT_MS, 180000);
 });
 
 test("a hanging planner times out fast with a plain code and fallback suggestions", async () => {

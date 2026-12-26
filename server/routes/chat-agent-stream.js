@@ -52,7 +52,7 @@ export function conkayDtuBlock(lines, { strong = false } = {}) {
     + text.slice(0, 6000);
 }
 
-export function mountChatAgentStream({ app, auth, runMacro, lensActions, retrieveDtuContext = null, brain = brainChat }) {
+export function mountChatAgentStream({ app, auth, runMacro, lensActions, retrieveDtuContext = null, brain = brainChat, runLoop = runAgentLoop }) {
   app.post("/api/chat-agent/stream", auth, async (req, res) => {
     // `persona` — an OPTIONAL client-supplied system-prompt addendum. Added
     // for ConKay: its free-form chat path (ConKayOverlay.tsx#chatWithBrain)
@@ -102,11 +102,32 @@ export function mountChatAgentStream({ app, auth, runMacro, lensActions, retriev
     if (!message) return res.status(400).json({ ok: false, error: "missing_message" });
     if (!userId) return res.status(401).json({ ok: false, error: "no_actor" });
 
-    startSSE(res);
+    // startSSE writes `:keepalive` immediately and every ~15 s so a long
+    // tool (conkay_build planning, assembly FEA) cannot sit idle past
+    // Cloudflare Tunnel's ~100 s drop. The returned stop() is also bound
+    // to finish/error: startSSE itself only listens for close.
+    const stopHeartbeat = startSSE(res);
+    let sseStopped = false;
+    const stopSse = () => {
+      if (sseStopped) return;
+      sseStopped = true;
+      try { stopHeartbeat(); } catch { /* already stopped */ }
+    };
+    const endSse = () => {
+      stopSse();
+      try { res.end(); } catch { /* noop */ }
+    };
+    if (typeof res.on === "function") {
+      res.on("close", stopSse);
+      res.on("finish", stopSse);
+      res.on("error", stopSse);
+    }
 
     const send = (event, data) => {
+      if (sseStopped || res.writableEnded || res.destroyed) return;
       try {
         res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+        if (typeof res.flush === "function") res.flush();
       } catch { /* client gone */ }
     };
 
@@ -133,7 +154,7 @@ export function mountChatAgentStream({ app, auth, runMacro, lensActions, retriev
           for (let i = 0; i < answer.length; i += 80) send("token", { chunk: answer.slice(i, i + 80) });
           console.log(`[chat-agent-stream] done surface=${surface} ok=true turns=0 route=${plan.route} error=""`);
           send("done", { ok: true, provider: null, model: null, turns: 0, route: plan.route });
-          try { res.end(); } catch { /* noop */ }
+          endSse();
           return;
         }
       } catch { /* fall through to the agent loop */ }
@@ -145,7 +166,7 @@ export function mountChatAgentStream({ app, auth, runMacro, lensActions, retriev
       for (let i = 0; i < answer.length; i += 80) send("token", { chunk: answer.slice(i, i + 80) });
       console.log(`[chat-agent-stream] done surface=${surface} ok=true turns=0 route=${plan.route} error=""`);
       send("done", { ok: true, provider: null, model: null, turns: 0, route: plan.route });
-      try { res.end(); } catch { /* noop */ }
+      endSse();
       return;
     }
 
@@ -171,7 +192,7 @@ export function mountChatAgentStream({ app, auth, runMacro, lensActions, retriev
             for (let i = 0; i < answer.length; i += 80) send("token", { chunk: answer.slice(i, i + 80) });
             console.log(`[chat-agent-stream] done surface=${surface} ok=true turns=1 route=notes error=""`);
             send("done", { ok: true, provider: direct.provider || null, model: direct.model || null, turns: 1, route: "notes", ...(answerConfidence({ provider: direct.provider, model: direct.model }) || {}) });
-            try { res.end(); } catch { /* noop */ }
+            endSse();
             return;
           }
         }
@@ -193,14 +214,14 @@ export function mountChatAgentStream({ app, auth, runMacro, lensActions, retriev
         if (turn?.handled) {
           send("token", { chunk: withNotices(turn.reply) });
           send("done", { ok: true, provider: null, model: null, turns: 0, route: "cockpit", cockpitRunId: turn.meta?.cockpit?.runId || null });
-          try { res.end(); } catch { /* noop */ }
+          endSse();
           return;
         }
       }
     } catch (ckErr) { console.warn("[chat-agent-stream] cockpit turn failed, using the old loop:", ckErr?.message || ckErr); }
 
     try {
-      const result = await runAgentLoop({
+      const loopArgs = {
         db: req.db || req.app.locals.db,
         userId,
         // "Yes run it": the loop gets the confirmation plus what it confirms.
@@ -218,7 +239,21 @@ export function mountChatAgentStream({ app, auth, runMacro, lensActions, retriev
           else if (type === "tool_progress") send("tool_progress", payload);
           else if (type === "turn_end") send("status", { phase: "turn_end", turn: payload.turn, willCallTools: payload.willCallTools });
         },
-      });
+      };
+      // Keep the production call as `await runAgentLoop({` so the cockpit
+      // wiring pin still finds the old loop after the ROUTE flag.
+      const result = runLoop !== runAgentLoop
+        ? await runLoop(loopArgs)
+        : await runAgentLoop({
+          db: loopArgs.db,
+          userId: loopArgs.userId,
+          message: loopArgs.message,
+          runMacro: loopArgs.runMacro,
+          lensActions: loopArgs.lensActions,
+          history: loopArgs.history,
+          opts: loopArgs.opts,
+          onEvent: loopArgs.onEvent,
+        });
 
       for (const art of (result.artifacts || [])) {
         send("artifact", art);
@@ -261,6 +296,6 @@ export function mountChatAgentStream({ app, auth, runMacro, lensActions, retriev
       console.warn(`[chat-agent-stream] done surface=${surface} ok=false turns=? error=${JSON.stringify(String(err?.message || err).replace(/\s+/g, " ").slice(0, 160))}`);
       send("done", { ok: false, error: err?.message || String(err) });
     }
-    try { res.end(); } catch { /* noop */ }
+    endSse();
   });
 }
