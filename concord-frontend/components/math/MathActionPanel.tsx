@@ -3,20 +3,20 @@
 /**
  * MathActionPanel — math workbench. Surfaces
  * statisticalAnalysis / matrixOperations / polynomialAnalysis /
- * regressionFit + mint/DM/publish/agent.
+ * regressionFit + mint/agent.
  */
 
 import { readAgentReply } from '@/lib/agent-reply';
 import { useState } from 'react';
 import {
   Sigma, Calculator, Grid3x3, FunctionSquare, TrendingUp,
-  Sparkles, Send, Globe, Wand2, Orbit,
+  Sparkles, Wand2, Orbit,
   Loader2, Check, AlertTriangle,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { api, apiHelpers } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
-import { usePipe, useRecallableAction, RecallSlot } from '@/components/panel-polish';
+import { usePipe } from '@/components/panel-polish';
 import { withContentLicense } from '@/components/dtu/ContentClassLicenseFields';
 
 interface MacroEnvelope<T> { ok: boolean; result?: T; error?: string }
@@ -31,7 +31,7 @@ async function callMacro<T>(action: string, input: Record<string, unknown>): Pro
 }
 
 type Feedback = { kind: 'ok' | 'err'; text: string } | null;
-type ActionId = 'stats' | 'matrix' | 'poly' | 'polyGeneral' | 'regress' | 'mint' | 'dm' | 'publish' | 'agent';
+type ActionId = 'stats' | 'matrix' | 'poly' | 'polyGeneral' | 'regress' | 'mint' | 'agent';
 
 function pickMessage(e: unknown): string {
   const ax = e as { response?: { data?: { error?: string } }; message?: string };
@@ -69,7 +69,6 @@ export function MathActionPanel() {
   const [polyCoef, setPolyCoef] = useState('');
   const [regressX, setRegressX] = useState('');
   const [regressY, setRegressY] = useState('');
-  const [recipient, setRecipient] = useState('');
 
   const [busy, setBusy] = useState<ActionId | null>(null);
   const [feedback, setFeedback] = useState<Feedback>(null);
@@ -79,26 +78,12 @@ export function MathActionPanel() {
   const [polyGeneralResult, setPolyGeneralResult] = useState<PolyGeneralResult | null>(null);
   const [regressResult, setRegressResult] = useState<RegressResult | null>(null);
   const [mintedDtuId, setMintedDtuId] = useState<string | null>(null);
-  const [publishedDtuId, setPublishedDtuId] = useState<string | null>(null);
   const [agentReply, setAgentReply] = useState<string | null>(null);
 
   const ok = (t: string) => setFeedback({ kind: 'ok', text: t });
   const err = (t: string) => setFeedback({ kind: 'err', text: t });
 
   const pipe = usePipe();
-  const dmRecall = useRecallableAction({
-    label: 'DM',
-    windowMs: 60_000,
-    onUndo: async (id) => { await api.delete(`/api/social/dm/${encodeURIComponent(id)}`); },
-  });
-  const publishRecall = useRecallableAction({
-    label: 'publish',
-    windowMs: 30_000,
-    onUndo: async (id) => {
-      await api.delete(`/api/dtus/${encodeURIComponent(id)}/publish`);
-      setPublishedDtuId(null);
-    },
-  });
 
   function parseList(s: string) { return s.split(/[,\s]+/).map(x => parseFloat(x)).filter(x => !isNaN(x)); }
   function parseMatrix(s: string) { return s.split('\n').map(l => l.split(',').map(x => parseFloat(x.trim())).filter(x => !isNaN(x))); }
@@ -167,33 +152,6 @@ export function MathActionPanel() {
       if (id) { setMintedDtuId(id); pipe.publish('math.mintedDtuId', id, { label: `analysis ${id.slice(0, 8)}` }); ok(`Math DTU ${id}`); } else err('No DTU id.');
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
-  async function actDm() {
-    if (!recipient.trim()) { err('Recipient required.'); return; }
-    setBusy('dm'); setFeedback(null);
-    const body = [`Σ Math brief: ${problem || 'analysis'}`, '', statsResult ? `Stats: μ=${statsResult.mean?.toFixed(2)} σ (population)=${statsResult.stdDev?.toFixed(2)} (n=${statsResult.count})` : '', regressResult ? `Regression: ${regressResult.equation} (R²=${regressResult.rSquared?.toFixed(4)})` : '', polyResult ? `Polynomial: deg ${polyResult.degree}, roots ${polyResult.roots?.map(r => r.toFixed(3)).join(', ')}` : '', mintedDtuId ? `\n[DTU ${mintedDtuId}]` : ''].filter(Boolean).join('\n');
-    try {
-      const messageId = await dmRecall.run(async () => {
-        const r = await api.post('/api/social/dm', { toUserId: recipient.trim(), content: body });
-        if (r.data?.ok === false) throw new Error(r.data?.error ?? 'send failed');
-        return r.data?.message?.id as string;
-      });
-      if (messageId) { ok('Sent. 60s to recall.'); setRecipient(''); }
-    } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
-  }
-  async function actPublish() {
-    setBusy('publish'); setFeedback(null);
-    try {
-      const id = await publishRecall.run(async () => {
-        const r = await api.post('/api/lens/run', { domain: 'dtu', name: 'create', input: withContentLicense({ title: `Public derivation — ${problem.trim() || 'analysis'}`, tags: ['math', 'public', 'derivation'], source: 'math:derivation:publish', meta: { visibility: 'public', consent: { allowCitations: true }, derivation: { problem, stats: statsResult, regression: regressResult, poly: polyResult } } }, 'knowledge', ['private', 'public_view', 'social_post']) });
-        const newId = r.data?.result?.dtu?.id ?? r.data?.dtu?.id ?? r.data?.result?.id;
-        if (!newId) throw new Error('No DTU id.');
-        const pub = await api.post(`/api/dtus/${encodeURIComponent(newId)}/publish`);
-        if (pub.data?.ok === false) throw new Error(pub.data?.error ?? 'publish failed');
-        return newId as string;
-      });
-      if (id) { setPublishedDtuId(id); pipe.publish('math.publishedDtuId', id, { label: `derivation ${id.slice(0, 8)}` }); ok(`Derivation published ${id} · 30s to recall.`); }
-    } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
-  }
   async function actAgent() {
     if (!problem.trim()) { err('Problem statement required.'); return; }
     setBusy('agent'); setFeedback(null); setAgentReply(null);
@@ -245,8 +203,6 @@ export function MathActionPanel() {
     { id: 'polyGeneral' as ActionId, label: 'Poly⁺', desc: 'polynomialRootsGeneral — any degree, complex roots (Durand-Kerner)', icon: Orbit, accent: '#14b8a6', handler: actPolyGeneral },
     { id: 'regress' as ActionId, label: 'Regress', desc: 'regressionFit R² + equation', icon: TrendingUp, accent: '#f97316', handler: actRegress },
     { id: 'mint' as ActionId, label: mintedDtuId ? 'Saved' : 'Mint', desc: mintedDtuId ? mintedDtuId : 'Private analysis DTU', icon: Sparkles, accent: '#3b82f6', handler: actMint },
-    { id: 'dm' as ActionId, label: 'DM', desc: 'Send analysis brief', icon: Send, accent: '#f472b6', handler: actDm },
-    { id: 'publish' as ActionId, label: publishedDtuId ? 'Published' : 'Publish', desc: publishedDtuId ? publishedDtuId : 'Public derivation + federation', icon: Globe, accent: '#15803d', handler: actPublish },
     { id: 'agent' as ActionId, label: 'Steps', desc: 'Agent: step-by-step solution path', icon: Wand2, accent: '#eab308', handler: actAgent },
   ];
 
@@ -279,12 +235,7 @@ export function MathActionPanel() {
         <div><label className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold mb-1 block">Regression Y</label><textarea aria-label="Regression Y values" value={regressY} onChange={(e) => setRegressY(e.target.value)} rows={2} className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-indigo-200 font-mono focus:outline-none focus:ring-2 focus:ring-indigo-400/40 resize-none" /></div>
       </div>
 
-      <input type="text" aria-label="DM recipient" value={recipient} onChange={(e) => setRecipient(e.target.value)} className="w-full bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white" placeholder="DM recipient" />
 
-      <div className="flex items-center gap-2 flex-wrap">
-        <RecallSlot ctl={dmRecall} />
-        <RecallSlot ctl={publishRecall} />
-      </div>
 
       <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-2">
         {actions.map(a => {
