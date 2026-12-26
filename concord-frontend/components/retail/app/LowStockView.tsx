@@ -1,6 +1,8 @@
 'use client';
 
-/** Low stock — retail.low-stock at a merchant-chosen reorder point. */
+/** Low stock — retail.low-stock. A product with a lead time and daily sales
+ *  gets its own reorder point (sales during the lead time plus a buffer);
+ *  the rest use the merchant's default point. */
 
 import { useCallback, useEffect, useState } from 'react';
 import { cn } from '@/lib/utils';
@@ -8,12 +10,12 @@ import { retail, money, type Product } from './retailApi';
 
 export function LowStockView({ onEditCatalog }: { onEditCatalog: () => void }) {
   const [threshold, setThreshold] = useState(5);
-  const [items, setItems] = useState<(Product & { atThreshold?: boolean })[] | null>(null);
+  const [items, setItems] = useState<(Product & { atThreshold?: boolean; reorderPoint?: number; reorderBasis?: string; reorderFormula?: string })[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
   const load = useCallback(async (t: number) => {
     setItems(null);
-    const r = await retail<{ lowStock: (Product & { atThreshold?: boolean })[] }>('low-stock', { threshold: t });
+    const r = await retail<{ lowStock: (Product & { atThreshold?: boolean; reorderPoint?: number; reorderBasis?: string; reorderFormula?: string })[] }>('low-stock', { threshold: t });
     if (r.ok && r.result) { setItems(r.result.lowStock); setErr(null); } else { setItems([]); setErr(r.error || 'Could not read stock.'); }
   }, []);
   useEffect(() => { load(threshold); }, [load, threshold]);
@@ -22,8 +24,8 @@ export function LowStockView({ onEditCatalog }: { onEditCatalog: () => void }) {
     <div>
       <div className="flex flex-wrap items-center gap-3">
         <label className="flex items-center gap-2 text-[13px] text-[color:var(--stall-chalk-dim)]">
-          Reorder point
-          <input name="reorder-point" aria-label="Reorder point" type="number" min={1} max={999} value={threshold} onChange={(e) => setThreshold(Math.max(1, Math.min(999, Math.floor(Number(e.target.value) || 1))))}
+          Default reorder point
+          <input name="reorder-point" aria-label="Default reorder point" type="number" min={1} max={999} value={threshold} onChange={(e) => setThreshold(Math.max(1, Math.min(999, Math.floor(Number(e.target.value) || 1))))}
             className="h-8 w-20 rounded-md border border-[color:var(--stall-line)] bg-transparent px-2 font-mono text-[13px] text-[color:var(--stall-chalk)] focus:border-[color:var(--stall-brass)] focus:outline-none" />
         </label>
         <span className="text-[12px] text-[color:var(--stall-chalk-faint)]">{items ? `${items.length} product${items.length === 1 ? '' : 's'} at or below` : ''}</span>
@@ -34,16 +36,19 @@ export function LowStockView({ onEditCatalog }: { onEditCatalog: () => void }) {
         {items === null ? (
           <div className="space-y-1">{Array.from({ length: 5 }).map((_, i) => <div key={i} className="h-10 animate-pulse rounded bg-white/[0.03]" />)}</div>
         ) : items.length === 0 ? (
-          <p className="py-10 text-center text-[13px] text-[color:var(--stall-chalk-faint)]">Everything is stocked above {threshold}.</p>
+          <p className="py-10 text-center text-[13px] text-[color:var(--stall-chalk-faint)]">Everything is stocked above its reorder point.</p>
         ) : (
           <table className="w-full max-w-3xl text-[13px] tabular-nums">
-            <thead className="text-left text-[11px] text-[color:var(--stall-chalk-faint)]"><tr><th className="py-1.5 font-normal">Product</th><th className="py-1.5 font-normal">SKU</th><th className="py-1.5 text-right font-normal">Price</th><th className="py-1.5 text-right font-normal">On hand</th></tr></thead>
+            <thead className="text-left text-[11px] text-[color:var(--stall-chalk-faint)]"><tr><th className="py-1.5 font-normal">Product</th><th className="py-1.5 font-normal">SKU</th><th className="py-1.5 text-right font-normal">Price</th><th className="py-1.5 text-right font-normal">Reorder at</th><th className="py-1.5 text-right font-normal">On hand</th></tr></thead>
             <tbody>
               {items.map((p) => (
                 <tr key={p.sku} className="border-t border-[color:var(--stall-line)]">
                   <td className="py-2 text-[color:var(--stall-chalk)]">{p.name}</td>
                   <td className="py-2 font-mono text-[12px] text-[color:var(--stall-chalk-faint)]">{p.sku}</td>
                   <td className="py-2 text-right font-mono text-[color:var(--stall-chalk-dim)]">{money(p.price)}</td>
+                  <td className="py-2 text-right font-mono text-[color:var(--stall-chalk-dim)]" title={p.reorderFormula || 'Default reorder point; add lead time and daily sales in Catalog to set its own.'}>
+                    {p.reorderPoint ?? threshold}<span className="ml-1 text-[11px] text-[color:var(--stall-chalk-faint)]">{p.reorderBasis === 'lead_time' ? 'lead time' : 'default'}</span>
+                  </td>
                   <td className={cn('py-2 text-right font-mono', p.stock <= 0 ? 'text-[color:var(--stall-tomato)]' : p.atThreshold ? 'text-[color:var(--stall-chalk-dim)]' : 'text-[color:var(--stall-brass)]')}>{p.stock <= 0 ? 'out' : p.stock}{p.atThreshold ? ' · at point' : ''}</td>
                 </tr>
               ))}
