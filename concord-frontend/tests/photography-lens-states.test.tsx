@@ -337,4 +337,22 @@ describe('photography card', () => {
     expect(call?.[0]).toBe('photography');
     expect(call?.[2]).toEqual({ id: 'img_1', adjustments: { exposure: 1 } });
   });
+
+  it('Develop reaches a roll photo: it lists it, and clicking the frame selects it there', async () => {
+    const frames = [{ id: 'img_a', filename: 'door.jpg', mediaId: 'media_a' }, { id: 'img_b', filename: 'gate.jpg', mediaId: 'media_b' }];
+    lensRun.mockImplementation(async (_d: string, action: string) => {
+      if (action === 'shoot-list') return listed([{ id: 'roll_1', name: 'TEST roll', frames }]);
+      if (action === 'photo-list') return { data: { ok: true, result: { photos: [
+        { id: 'img_b', title: 'gate.jpg', filename: 'gate.jpg', develop: {} },
+        { id: 'img_a', title: 'door.jpg', filename: 'door.jpg', develop: { exposure: 0.5 } },
+      ] }, error: null } };
+      return { data: { ok: true, result: {}, error: null } };
+    });
+    const view = render(<PhotographyLens />);
+    const pick = await view.findByLabelText('Photo to edit') as HTMLSelectElement;
+    expect(view.queryByText('No photos to develop yet.')).toBeNull();
+    fireEvent.click(view.getByRole('button', { name: 'Develop door.jpg' }));
+    await waitFor(() => expect((view.getByLabelText('Photo to edit') as HTMLSelectElement).value).toBe('img_a'));
+    expect(pick).toBeTruthy();
+  });
 });

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { lensRun } from '@/lib/api/client';
 
 /**
@@ -51,9 +51,11 @@ function rows<T>(value: unknown): T[] {
   return Array.isArray(value) ? (value as T[]) : [];
 }
 
-export function EditingPanel() {
+export function EditingPanel({ reloadKey = '', focusPhotoId = null }: { reloadKey?: string; focusPhotoId?: string | null } = {}) {
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [photoId, setPhotoId] = useState('');
+  const photoIdRef = useRef('');
+  photoIdRef.current = photoId;
   const [adjustments, setAdjustments] = useState<Record<string, number>>({});
   const [presets, setPresets] = useState<Preset[]>([]);
   const [presetName, setPresetName] = useState('');
@@ -70,9 +72,13 @@ export function EditingPanel() {
         if (cancelled) return;
         const list = rows<Photo>(res.data?.result?.photos);
         setPhotos(list);
-        if (list.length > 0) {
-          setPhotoId(list[0].id);
-          setAdjustments(list[0].develop || {});
+        // Keep the photo being edited if it's still there; else the one the
+        // roll asked for; else the newest.
+        const cur = photoIdRef.current;
+        const pick = list.find((p) => p.id === focusPhotoId) || list.find((p) => p.id === cur) || list[0];
+        if (pick && pick.id !== cur) {
+          setPhotoId(pick.id);
+          setAdjustments(pick.develop || {});
         }
       })
       .catch(() => { if (!cancelled) setStatus('Could not load photos.'); });
@@ -83,7 +89,7 @@ export function EditingPanel() {
       })
       .catch(() => {});
     return () => { cancelled = true; };
-  }, []);
+  }, [reloadKey, focusPhotoId]);
 
   useEffect(() => {
     if (!photoId) return;
