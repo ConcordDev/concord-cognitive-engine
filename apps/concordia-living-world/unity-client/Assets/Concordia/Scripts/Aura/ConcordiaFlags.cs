@@ -689,6 +689,30 @@ namespace Concordia.Aura
         /// <summary>cf.net.gate6Checklist — GATE-6 M6 gate (QA-6) headless half. Default OFF.</summary>
         public const string NetGate6Checklist = "cf.net.gate6Checklist";
 
+        /// <summary>cf.content.companionsContent — CP-11 companions content S22. Default OFF.</summary>
+        public const string ContentCompanionsContent = "cf.content.companionsContent";
+
+        /// <summary>cf.content.raidRoster — CP-12 raid roster content S23. Default OFF.</summary>
+        public const string ContentRaidRoster = "cf.content.raidRoster";
+
+        /// <summary>cf.play.dungeonRoster — AD-03 dungeon roster ~35. Default OFF.</summary>
+        public const string PlayDungeonRoster = "cf.play.dungeonRoster";
+
+        /// <summary>cf.play.raids — AD-04 raids S23. Default OFF.</summary>
+        public const string PlayRaids = "cf.play.raids";
+
+        /// <summary>cf.play.companions — AD-05 companions S22. Default OFF.</summary>
+        public const string PlayCompanions = "cf.play.companions";
+
+        /// <summary>cf.perf.cloudStreamingSpike — PF-08 cloud streaming spike. Default OFF.</summary>
+        public const string PerfCloudStreamingSpike = "cf.perf.cloudStreamingSpike";
+
+        /// <summary>cf.ui.localization — AU-02 localization framework. Default OFF.</summary>
+        public const string UiLocalization = "cf.ui.localization";
+
+        /// <summary>cf.ui.accessibilityAudit — AU-03 accessibility + presentation pass. Default OFF.</summary>
+        public const string UiAccessibilityAudit = "cf.ui.accessibilityAudit";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -912,6 +936,14 @@ namespace Concordia.Aura
             { NetTwoClientTest, false },
             { NetOverflowInstances, false },
             { NetGate6Checklist, false },
+            { ContentCompanionsContent, false },
+            { ContentRaidRoster, false },
+            { PlayDungeonRoster, false },
+            { PlayRaids, false },
+            { PlayCompanions, false },
+            { PerfCloudStreamingSpike, false },
+            { UiLocalization, false },
+            { UiAccessibilityAudit, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();

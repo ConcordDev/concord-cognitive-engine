@@ -238,6 +238,14 @@ const EXPECTED_FLAGS = {
   "cf.net.twoClientTest": false, // MU-M10
   "cf.net.overflowInstances": false, // MU-05
   "cf.net.gate6Checklist": false, // GATE-6
+  "cf.content.companionsContent": false, // CP-11
+  "cf.content.raidRoster": false, // CP-12
+  "cf.play.dungeonRoster": false, // AD-03
+  "cf.play.raids": false, // AD-04
+  "cf.play.companions": false, // AD-05
+  "cf.perf.cloudStreamingSpike": false, // PF-08
+  "cf.ui.localization": false, // AU-02
+  "cf.ui.accessibilityAudit": false, // AU-03
 };
 
 const stubDeps = {

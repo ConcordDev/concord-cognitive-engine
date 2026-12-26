@@ -272,6 +272,14 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.net.twoClientTest': false, // MU-M10 Two-client test, automated (REQ-4)
   'cf.net.overflowInstances': false, // MU-05 Overflow instances per cell
   'cf.net.gate6Checklist': false, // GATE-6 M6 gate (QA-6) headless half
+  'cf.content.companionsContent': false, // CP-11 companions content S22
+  'cf.content.raidRoster': false, // CP-12 raid roster content S23
+  'cf.play.dungeonRoster': false, // AD-03 dungeon roster ~35
+  'cf.play.raids': false, // AD-04 raids S23
+  'cf.play.companions': false, // AD-05 companions S22
+  'cf.perf.cloudStreamingSpike': false, // PF-08 cloud streaming spike
+  'cf.ui.localization': false, // AU-02 localization framework
+  'cf.ui.accessibilityAudit': false, // AU-03 accessibility + presentation pass
 });
 
 const FLAG_ENV = Object.freeze({
@@ -496,6 +504,14 @@ const FLAG_ENV = Object.freeze({
   'cf.net.twoClientTest': 'CONCORDIA_FF_NET_TWO_CLIENT_TEST',
   'cf.net.overflowInstances': 'CONCORDIA_FF_NET_OVERFLOW_INSTANCES',
   'cf.net.gate6Checklist': 'CONCORDIA_FF_NET_GATE6_CHECKLIST',
+  'cf.content.companionsContent': 'CONCORDIA_FF_CONTENT_COMPANIONS_CONTENT',
+  'cf.content.raidRoster': 'CONCORDIA_FF_CONTENT_RAID_ROSTER',
+  'cf.play.dungeonRoster': 'CONCORDIA_FF_PLAY_DUNGEON_ROSTER',
+  'cf.play.raids': 'CONCORDIA_FF_PLAY_RAIDS',
+  'cf.play.companions': 'CONCORDIA_FF_PLAY_COMPANIONS',
+  'cf.perf.cloudStreamingSpike': 'CONCORDIA_FF_PERF_CLOUD_STREAMING_SPIKE',
+  'cf.ui.localization': 'CONCORDIA_FF_UI_LOCALIZATION',
+  'cf.ui.accessibilityAudit': 'CONCORDIA_FF_UI_ACCESSIBILITY_AUDIT',
 });
 
 /**
