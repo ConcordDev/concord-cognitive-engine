@@ -477,12 +477,12 @@ describe('LegalCaseSearch round 2 — detail, courts, unavailable', () => {
 });
 
 describe('LegalActionPanel round 2 — every action', () => {
-  it('drives deadline, renewal, audit, mint, publish and agent actions', async () => {
+  it('drives deadline, renewal, audit, mint and agent actions, with no Publish or DM beside them', async () => {
     render(<LegalActionPanel />);
     fireEvent.change(screen.getByPlaceholderText('Case / matter name'), { target: { value: 'Probe Matter' } });
     fireEvent.change(screen.getByPlaceholderText('Party A'), { target: { value: 'Probe Client' } });
     fireEvent.change(screen.getByPlaceholderText('Party B'), { target: { value: 'Probe Opposing' } });
-    fireEvent.change(screen.getByPlaceholderText('DM recipient'), { target: { value: 'user_1' } });
+    expect(screen.queryByPlaceholderText('DM recipient')).toBeNull();
     const areas = screen.getAllByRole('textbox').filter((el) => el.tagName === 'TEXTAREA');
     if (areas[0]) fireEvent.change(areas[0], { target: { value: 'Filing 2026-11-20 high' } });
     if (areas[1]) fireEvent.change(areas[1], { target: { value: 'MSA Agreement 2027-01-15' } });
@@ -498,9 +498,8 @@ describe('LegalActionPanel round 2 — every action', () => {
     await clickBy(/audit/i);
     await clickBy(/conflict/i);
     await clickBy(/mint|save/i);
-    await clickBy(/publish/i);
     await clickBy(/agent|risk/i);
-    await clickBy(/dm|send/i);
+    expect(screen.queryByRole('button', { name: /^(publish|dm)\b/i })).toBeNull();
     expect(lensRunMock.mock.calls.length + runDomainMock.mock.calls.length).toBeGreaterThan(3);
   });
 });
