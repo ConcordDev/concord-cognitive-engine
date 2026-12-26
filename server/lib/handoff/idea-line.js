@@ -218,7 +218,7 @@ async function runDesign(db, row, { userId, deps }) {
 }
 
 /** Confirm the plan: create the line and take the design step. */
-export function startIdeaLine(db, { userId, idea, idempotencyKey = null, ctx = null, deps = null } = {}) {
+export function startIdeaLine(db, { userId, idea, idempotencyKey = null, deps = null } = {}) {
   return inTurn(userId, async () => {
     const prep = prepareIdea({ idea });
     if (!prep.ok) return prep;

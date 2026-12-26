@@ -52,7 +52,7 @@ import { recordTurn, listTurns, getTurn, verifyTurn } from "../lib/conkay/nextge
 import { runAgentSolverTool, CONKAY_SOLVER_TOOL } from "../lib/conkay/nextgen/agent-tool.js";
 import { optimizeChain, optimizeContinuous, runUQ } from "../lib/conkay/optimize/index.js";
 import { createArtifact, roundTripEdit, runInWorldStress, solveDesignSnapshot, spawnArtifact } from "../lib/conkay/inhabit/index.js";
-import { checkWorldPhysics, readWorldPhysics, placeWorldPhysics } from "../lib/conkay/inhabit/world-physics.js";
+import { checkWorldPhysics, placeableWorlds, readWorldPhysics, placeWorldPhysics } from "../lib/conkay/inhabit/world-physics.js";
 import {
   ensureConkayState, putAssignment, getAssignment, putBranch, getBranch,
   putSubmission, listSubmissions, putCertificate, getCertificate,
@@ -774,7 +774,7 @@ export default function registerConkayDesignActions(registerLensActionRaw, deps 
     const me = signedIn(ctx); if (!me) return { ok: false, error: "sign in" };
     const r = readWorldPhysics(ctx?.db, { ownerId: me, buildId: params?.buildId || params?.designId, worldId: params?.worldId });
     return r.ok ? { ok: true, result: { state: r.state, result: r.result, history: r.history,
-      historyTotal: r.historyTotal, historyTruncated: r.historyTruncated, message: r.message } }
+      historyTotal: r.historyTotal, historyTruncated: r.historyTruncated, message: r.message, worlds: placeableWorlds(ctx?.db) } }
       : refusal(r.error, [r.message || r.error]);
   });
   registerLensAction("conkay_design", "inhabit.physics-place", async (ctx, _a, params) => {
@@ -1104,7 +1104,7 @@ export default function registerConkayDesignActions(registerLensActionRaw, deps 
     return r.ok ? { ok: true, result: r } : { ...r, result: { errors: r.errors || (r.message ? [r.message] : []), ...(r.line ? { line: r.line } : {}) } };
   });
   idea("idea-prepare", (_db, _me, p) => prepareIdea({ idea: p.idea }));
-  idea("idea-start", (db, me, p, ctx) => startIdeaLine(db, { userId: me, idea: p.idea, idempotencyKey: p.idempotencyKey || null, ctx }));
+  idea("idea-start", (db, me, p) => startIdeaLine(db, { userId: me, idea: p.idea, idempotencyKey: p.idempotencyKey || null }));
   idea("idea-get", (db, me, p) => getIdeaLine(db, { userId: me, lineId: p.lineId }));
   idea("idea-list", (db, me, p) => listIdeaLines(db, { userId: me, limit: p.limit }));
   idea("idea-print-choices", (db, me, p, ctx) => printChoices(db, { userId: me, lineId: p.lineId, ctx }));

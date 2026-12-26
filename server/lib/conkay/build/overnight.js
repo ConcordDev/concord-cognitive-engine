@@ -38,6 +38,7 @@ import { loadBuild, saveBuild, checkBuild } from "./index.js";
 import { parseAmount } from "../units/universal.js";
 import { autonomyLevel } from "../../autonomy/daily-job.js";
 import { recordRun } from "../../autonomy/runs.js";
+import { getMemoryPressureLevel } from "../../memory-pressure.js";
 import { recordLineage, ensureWinnerLineage } from "./family-tree.js";
 
 export const OVERNIGHT_GOALS = ["lighter", "cheaper", "stronger"];
@@ -45,7 +46,9 @@ export const OVERNIGHT_DEFAULT_CAP = 300;
 export const OVERNIGHT_MAX_CAP = 1000;
 export const OVERNIGHT_KEEP_OTHERS = 500;
 const MAX_VARIABLES = 8;
-const STEP_BUDGET_MS = 800;
+// The worker shares one process with the live site, so it takes about a
+// quarter of a core: one run per tick, up to this long, then it waits.
+const STEP_BUDGET_MS = 250;
 const LEASE_MS = 30_000; // a crashed stepper's run is claimable again after this
 const OPEN_CLAIM_MS = 120_000;
 export const OVERNIGHT_MAX_VARIABLES = 8;
@@ -693,7 +696,7 @@ function whyLines(goal, original, r, checks) {
     stronger: [strengthLine, massLine, costLine],
   }[goal] || [massLine, strengthLine, costLine];
   for (const make of byGoal) { const line = make(); if (line) why.push(line); }
-  if (checks.length) why.push(`passed the ${checks.length} checks we ran`);
+  if (checks.length) why.push(checks.length === 1 ? "passed the 1 check we ran" : `passed the ${checks.length} checks we ran`);
   return why;
 }
 
@@ -1101,7 +1104,7 @@ export async function openOvernightWinner(db, { userId, runId, versionId, _testH
 
 // ── worker ───────────────────────────────────────────────────────────────────
 // One interval per database, unref'd so it never keeps a process alive.
-// Ticks are single-flight (a tick stepping 3 runs outlives the 1 s
+// Ticks are single-flight (a slow version can outlive the 1 s
 // interval; overlapping ticks were audit defect 1), and each run step
 // additionally holds the DB lease, so a second instance cannot step the
 // same run either. A run whose heartbeat is stale (server restarted)
@@ -1115,8 +1118,11 @@ export async function tickOvernightWorker(db) {
   if (state) state.ticking = true;
   try {
     if (!hasTables(db) || autonomyLevel() === "off") return { skipped: "off_or_not_ready" };
+    // A run is saved after every version, so waiting out a short-of-memory
+    // spell loses nothing.
+    if (getMemoryPressureLevel() !== "normal") return { skipped: "memory_pressure" };
     ensureOvernightSchema(db);
-    const rows = db.prepare("SELECT id FROM conkay_overnight_runs WHERE status = 'running' ORDER BY heartbeat_at ASC LIMIT 3").all();
+    const rows = db.prepare("SELECT id FROM conkay_overnight_runs WHERE status = 'running' ORDER BY heartbeat_at ASC, updated_at ASC LIMIT 1").all();
     for (const r of rows) {
       try { await stepOvernightRun(db, r.id, { budgetMs: STEP_BUDGET_MS }); }
       catch (e) { failOvernightRun(db, r.id, e); }

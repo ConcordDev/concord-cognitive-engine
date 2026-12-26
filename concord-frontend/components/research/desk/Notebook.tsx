@@ -157,7 +157,7 @@ export function Notebook() {
               <h3>{counts && counts.total > 0 ? 'Nothing under this filter yet' : 'No tries yet'}</h3>
               <p>{counts && counts.total > 0
                 ? 'Other filters hold the tries Concord has made.'
-                : 'The notebook fills when Concord tests an idea of its own. Nothing here is sample data.'}</p>
+                : 'The notebook fills when Concord tests an idea of its own. Everything here is a real try.'}</p>
             </div>
           ) : (
             <>

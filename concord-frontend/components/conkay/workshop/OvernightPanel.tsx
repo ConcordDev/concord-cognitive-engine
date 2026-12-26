@@ -355,7 +355,7 @@ export function OvernightPanel({ buildId, onOpenBuild }: { buildId: string; onOp
                 {(run.winners ?? []).map((w, i) => (
                   <article key={w.versionId} className="rounded-md border border-[color:var(--ws-arc)]/50 p-2.5" data-testid={`overnight-winner-${i}`}>
                     <p className="text-[14px] font-semibold text-[color:var(--ws-text)]">
-                      Winner {i + 1} <span className="font-normal text-[color:var(--ws-faint)]">· version {w.idx + 1}{w.onParetoFront ? ' · on the Pareto front' : ''}</span>
+                      Winner {i + 1} <span className="font-normal text-[color:var(--ws-faint)]">· version {w.idx + 1}{w.onParetoFront ? ' · no version tried beats it on everything' : ''}</span>
                     </p>
                     <dl className="ws-num mt-1 space-y-0.5 text-[14px]">
                       <div className="flex justify-between"><dt>mass</dt><dd>{kg(w.massKg)}</dd></div>

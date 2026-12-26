@@ -125,7 +125,7 @@ describe('Notebook', () => {
     listDown = false; empty = true;
     render(<Notebook />);
     expect(await screen.findByText('No tries yet')).toBeInTheDocument();
-    expect(screen.getByText(/Nothing here is sample data/)).toBeInTheDocument();
+    expect(screen.getByText(/Everything here is a real try/)).toBeInTheDocument();
   });
 });
 

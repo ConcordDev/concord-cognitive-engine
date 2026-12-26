@@ -27,7 +27,7 @@ export default function registerTownSquareActions(registerLensAction) {
   town("week", (db, me, p) => townWeek(db, {
     userId: me, limit: p.limit, offset: p.offset, decisionsOffset: p.decisionsOffset,
   }));
-  town("citizens", (db, me, p) => townCitizens(db, { userId: me, limit: p.limit, offset: p.offset }));
+  town("citizens", (db, _me, p) => townCitizens(db, { limit: p.limit, offset: p.offset }));
   town("citizen", (db, me, p) => townCitizen(db, { userId: me, id: p.id || p.citizenId, limit: p.limit, offset: p.offset }));
   town("council", (db, me, p) => townCouncil(db, { userId: me, limit: p.limit, offset: p.offset }));
   town("my-petitions", (db, me, p) => townMyPetitions(db, { userId: me, limit: p.limit, offset: p.offset }));

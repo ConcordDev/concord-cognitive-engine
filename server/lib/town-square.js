@@ -423,7 +423,7 @@ export function townWeek(db, { userId, now = Date.now(), limit, offset, decision
 }
 
 /** The citizen rail: Concord itself first, then named citizens. */
-export function townCitizens(db, { userId, now = Date.now(), limit, offset } = {}) {
+export function townCitizens(db, { limit, offset } = {}) {
   if (!db) return no("no_database", "No database is available for the town square.");
   ensureTownSchema(db);
   const citizens = citizensById(db);
@@ -456,7 +456,7 @@ export function townCitizens(db, { userId, now = Date.now(), limit, offset } = {
 }
 
 /** One citizen's page, newest first. A person's id is not a citizen page. */
-export function townCitizen(db, { userId, id, now = Date.now(), limit, offset } = {}) {
+export function townCitizen(db, { userId, id, limit, offset } = {}) {
   if (!db) return no("no_database", "No database is available for the town square.");
   ensureTownSchema(db);
   const me = signedIn(userId);
@@ -588,7 +588,7 @@ export function townRealms(db) {
 }
 
 /** The council notice board: realms + petitions in sitting sessions. */
-export function townCouncil(db, { userId, now = Date.now(), limit, offset } = {}) {
+export function townCouncil(db, { userId, limit, offset } = {}) {
   if (!db) return no("no_database", "No database is available for the town square.");
   ensureTownSchema(db);
   const me = signedIn(userId);
@@ -618,7 +618,7 @@ export function townCouncil(db, { userId, now = Date.now(), limit, offset } = {}
 }
 
 /** Your own petitions, with the decision when there is one. */
-export function townMyPetitions(db, { userId, now = Date.now(), limit, offset } = {}) {
+export function townMyPetitions(db, { userId, limit, offset } = {}) {
   if (!db) return no("no_database", "No database is available for the town square.");
   ensureTownSchema(db);
   const me = signedIn(userId);

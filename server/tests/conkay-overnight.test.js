@@ -118,7 +118,7 @@ test("finishes and saves: winners ranked by the goal, receipts kept, original un
   assert.equal(done.originalBest, false);
   for (const w of done.winners) {
     assert.ok(w.checks.length >= 1 && w.checks.every((c) => c.utilization <= 1), "winner passed the checks we ran");
-    assert.ok(w.why.some((t) => /passed the \d+ checks we ran/.test(t)), w.why.join("; "));
+    assert.ok(w.why.some((t) => /passed the \d+ checks? we ran/.test(t)), w.why.join("; "));
     assert.ok(w.uncertainty && (w.uncertainty.probabilityAnyNotMet || w.uncertainty.unavailable), "finalist uncertainty recorded or honestly unavailable");
   }
   const receipts = db.prepare("SELECT COUNT(*) AS n FROM conkay_overnight_versions WHERE run_id = ? AND receipt_json IS NOT NULL").get(s.run.id).n;
@@ -799,3 +799,26 @@ test("pass3: weakerThan refuses dim-mismatch limits; limit display carries the u
   assert.equal(limits.find((w) => /length/.test(w.label)).value, "at least 0.5 m");
   assert.ok(!limits.some((w) => /\(SI\)/.test(w.value)), "no (SI) jargon on the sheet");
 });
+
+test("the worker steps one run per tick and takes turns between runs", async () => {
+  const { db, shelfId } = setup();
+  const start = (userId) => startOvernightRun(db, { userId, buildId: saveFor(db, shelfId, userId), input: { goal: "lighter", cap: 1000, variables: shelfVars }, startWorker: false }).run.id;
+  const ids = [start("u1"), start("turn-2")];
+  const tried = () => ids.map((id) => db.prepare("SELECT tried FROM conkay_overnight_runs WHERE id = ?").get(id).tried);
+  const first = await tickOvernightWorker(db);
+  assert.equal(first.stepped, 1, "one run at a time, so the site keeps the rest of the core");
+  assert.equal(tried().filter((n) => n > 0).length, 1);
+  await new Promise((r) => { setTimeout(r, 5); });
+  await tickOvernightWorker(db);
+  assert.ok(tried().every((n) => n > 0), "the waiting run went next");
+});
+
+/** The same design in another person's account. */
+function saveFor(db, buildId, userId) {
+  const row = db.prepare("SELECT * FROM conkay_builds WHERE id = ?").get(buildId);
+  if (row.user_id === userId) return buildId;
+  const id = `${buildId}_${userId}`;
+  db.prepare("INSERT INTO conkay_builds (id, user_id, brief, answers_json, plan_json, report_json, status) VALUES (?, ?, ?, ?, ?, ?, ?)")
+    .run(id, userId, row.brief, row.answers_json, row.plan_json, row.report_json, row.status);
+  return id;
+}

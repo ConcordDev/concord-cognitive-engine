@@ -177,7 +177,7 @@ export function checkSummary(row) {
     state: failed ? "some_failed" : "passed",
     label: failed
       ? `passed ${passed} of ${checked.length} checks we ran — ${failed} did not pass`
-      : `passed the ${checked.length} checks we ran`,
+      : checked.length === 1 ? "passed the 1 check we ran" : `passed the ${checked.length} checks we ran`,
     passed, failed, total: checked.length,
   };
 }

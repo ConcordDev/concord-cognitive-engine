@@ -42,7 +42,8 @@ export interface WorldPhysicsResult {
   superseded?: boolean;
 }
 interface ReadState { state: 'current' | 'superseded' | 'not_checked'; result: WorldPhysicsResult | null;
-  history: WorldPhysicsResult[]; historyTotal?: number; historyTruncated?: boolean; message?: string }
+  history: WorldPhysicsResult[]; historyTotal?: number; historyTruncated?: boolean; message?: string;
+  worlds?: Array<{ id: string; name: string }> | null }
 
 type LensResult<T> = { data: { ok?: boolean; result?: T; error?: string; message?: string } };
 async function act<T>(name: string, params: Record<string, unknown>):
@@ -153,7 +154,8 @@ export function WorldPhysicsPanel({ buildId, onImprove }: { buildId: string; onI
   const cfg = useClientConfig();
   const [scenario, setScenario] = useState<Scenario>('people');
   const [people, setPeople] = useState('10');
-  const [worldId, setWorldId] = useState('concordia');
+  const [worldId, setWorldId] = useState('concordia-hub');
+  const [worlds, setWorlds] = useState<Array<{ id: string; name: string }>>([]);
   const [pos, setPos] = useState({ x: '0', y: '0', z: '0' });
   const [read, setRead] = useState<ReadState | null>(null);
   const [readFor, setReadFor] = useState<string | null>(null);
@@ -171,7 +173,7 @@ export function WorldPhysicsPanel({ buildId, onImprove }: { buildId: string; onI
     const key = `${buildId}|${worldId}`;
     const r = await act<ReadState>('inhabit.physics-result', { buildId, worldId });
     if (seq !== readSeq.current) return;
-    if (r.ok && r.result) { setRead(r.result); setReadError(null); }
+    if (r.ok && r.result) { setRead(r.result); if (r.result.worlds?.length) setWorlds(r.result.worlds); setReadError(null); }
     else { setRead(null); setReadError({ key, message: r.message || 'The stored result could not be read.' }); }
     setReadFor(key);
   }, [buildId, worldId]);
@@ -228,7 +230,7 @@ export function WorldPhysicsPanel({ buildId, onImprove }: { buildId: string; onI
     setBusy(null);
     if (!r.ok) { setError(r.message || 'It was not placed.'); return; }
     const at = r.result?.position || position;
-    setPlaced({ key: readKey, message: `${r.result?.moved ? 'Moved in' : 'Placed in'} ${worldId} at real size (${at.x}, ${at.y}, ${at.z} m) — `
+    setPlaced({ key: readKey, message: `${r.result?.moved ? 'Moved in' : 'Placed in'} ${worlds.find((w) => w.id === worldId)?.name ?? worldId} at real size (${at.x}, ${at.y}, ${at.z} m) — `
       + `${r.result?.state === 'damaged' ? 'damaged, because it failed the check' : 'standing'}. `
       + 'The building shown is the true-size envelope; no mesh (GLB) is carried for this check.' });
     await refresh();
@@ -286,8 +288,15 @@ export function WorldPhysicsPanel({ buildId, onImprove }: { buildId: string; onI
       </div>
       <div className="flex flex-wrap items-end gap-2">
         <label className="flex flex-col gap-1">World
-          <input aria-label="World" value={worldId} onChange={(e) => setWorldId(e.target.value)}
-            className="min-h-10 w-36 rounded-md border border-zinc-300 bg-transparent px-2 dark:border-zinc-700" />
+          {worlds.length > 0 ? (
+            <select aria-label="World" value={worldId} onChange={(e) => setWorldId(e.target.value)}
+              className="min-h-10 w-44 rounded-md border border-zinc-300 bg-transparent px-2 dark:border-zinc-700 dark:bg-zinc-900">
+              {worlds.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+            </select>
+          ) : (
+            <input aria-label="World" value={worldId} onChange={(e) => setWorldId(e.target.value)}
+              className="min-h-10 w-36 rounded-md border border-zinc-300 bg-transparent px-2 dark:border-zinc-700" />
+          )}
         </label>
         {(['x', 'y', 'z'] as const).map((axis) => (
           <label key={axis} className="flex flex-col gap-1">{axis} (m)

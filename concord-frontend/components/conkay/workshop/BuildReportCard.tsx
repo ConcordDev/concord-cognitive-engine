@@ -428,12 +428,12 @@ export function BuildReportCard({ part = 'all', headlineShown = false, onSeeAll,
           </Section>
         ) : null}
         {shows('design') && buildId && clientCfg.flags.worldRealPhysics ? (
-          <Section title="Put it in the world" open testId="build-world-physics-section">
+          <Section title="Put it in the world" open={false} testId="build-world-physics-section">
             <WorldPhysicsPanel key={buildId} buildId={buildId} />
           </Section>
         ) : null}
         {shows('design') && buildId ? (
-          <Section title="Family tree" open testId="build-family-section">
+          <Section title="Family tree" open={false} testId="build-family-section">
             <FamilyTreePanel key={buildId} buildId={buildId} onOpenBuild={onOpenBuild} />
           </Section>
         ) : null}

@@ -837,7 +837,7 @@ test("pass3 shared view: view-only design is viewable read-only from the sanitiz
   assert.equal(view.ok, true, view.message);
   assert.equal(view.canCopy, false);
   assert.equal(view.allowVersions, false);
-  assert.equal(view.checks.label, "passed the 1 checks we ran");
+  assert.equal(view.checks.label, "passed the 1 check we ran");
   const board = view.design.parts.find((n) => n.geometry?.height);
   assert.ok(board, "view shows parts with geometry before any copy press");
   assert.equal(String(board.geometry.height), "3/4 in");

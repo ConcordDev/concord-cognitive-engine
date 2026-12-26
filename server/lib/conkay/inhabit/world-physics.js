@@ -21,6 +21,7 @@ import { openDesign } from "../index.js";
 import { parseAmount } from "../units/universal.js";
 import { canonicalStringify, sha256Hex } from "../nextgen/store.js";
 import { buildSpawnManifest, classifyVerdict } from "./manifest.js";
+import { checkPlan } from "../build/planner.js";
 import { solveDesignSnapshot, verdictFromSession } from "./solve.js";
 import { spawnArtifact } from "./spawn.js";
 import { GAME_LOAD_LABEL } from "./stress.js";
@@ -247,6 +248,18 @@ function marginsOf(session, ir) {
   return { margins, adjacency, partName };
 }
 
+/**
+ * The verdict on whether it stands. A part with no price on file leaves the
+ * cost estimate not computed, and that says nothing about the load, so it
+ * never turns a finished strength check into "couldn't check".
+ */
+function loadVerdict(session) {
+  const v = verdictFromSession(session);
+  const unpriced = v.notComputed.filter((n) => /^cost\./.test(n.solver || ""));
+  if (v.status !== "NOT_COMPUTED" || !unpriced.length || unpriced.length !== v.notComputed.length || !v.summary.runs) return v;
+  return { ...v, status: v.summary.warn > 0 ? "WARN" : "PASS", notComputed: [], notPriced: unpriced };
+}
+
 const gameLoadBadge = () => ({
   label: GAME_LOAD_LABEL,
   note: "Separate game-load model. It is not run by this check and never changes, merges with, or hides the engineering result above.",
@@ -258,12 +271,20 @@ const gameLoadBadge = () => ({
  * persistence is checkWorldPhysics. solveSnapshot is injectable so a
  * reload pin can prove the solver is not re-run.
  */
-export async function runWorldPhysicsCheck({ ir, designId, name = null, scenario, inputs = {}, solveSnapshot = solveDesignSnapshot } = {}) {
+export async function runWorldPhysicsCheck({ ir: planned, designId, name = null, scenario, inputs = {}, solveSnapshot = solveDesignSnapshot } = {}) {
   const valid = validateScenarioInputs(scenario, inputs);
   if (!valid.ok) {
     return { status: "invalid", scenario, error: valid.error, reason: valid.message,
       animation: null, gameLoad: gameLoadBadge(), envelopeM: null, manifest: null, manifestHash: null };
   }
+  // A saved build keeps the person's units; the solvers read SI, with frame
+  // parts sitting on their joints. The same step every ConKay check takes.
+  const ready = checkPlan(planned);
+  if (!ready.ok) {
+    return { status: "couldnt", scenario, reason: `couldn't check: the design did not compile (${(ready.errors || []).join("; ")})`,
+      animation: null, gameLoad: gameLoadBadge(), envelopeM: null, manifest: null, manifestHash: null };
+  }
+  const ir = ready.ir;
   const snap = await solveSnapshot(ir, { designId, revision: 0, withGlb: false });
   if (!snap.ok) {
     return { status: "couldnt", scenario, reason: `couldn't check: ${snap.message || snap.error}`,
@@ -283,7 +304,7 @@ export async function runWorldPhysicsCheck({ ir, designId, name = null, scenario
       animation: null, gameLoad: gameLoadBadge(), envelopeM: snap.envelopeM, massKg: snap.massKg,
       manifest: null, manifestHash: null };
   }
-  const verdict = verdictFromSession(opened.session);
+  const verdict = loadVerdict(opened.session);
   const { margins, adjacency, partName } = marginsOf(opened.session, derivedLoad.ir);
   const finite = margins.filter((m) => Number.isFinite(m.utilization));
   const closest = finite.length ? finite.reduce((a, b) => (b.utilization > a.utilization ? b : a)) : null;
@@ -412,6 +433,19 @@ function rowToResult(row, { superseded = false } = {}) {
   };
 }
 
+/** Worlds a design can be put in. Null when this database keeps no list. */
+export function placeableWorlds(db) {
+  try {
+    return db.prepare("SELECT id, name FROM worlds WHERE status = 'active' ORDER BY id != 'concordia-hub', name LIMIT 200").all();
+  } catch { return null; }
+}
+/** A building saved under a world that isn't there is never seen again. */
+function unknownWorld(db, worldId) {
+  const worlds = placeableWorlds(db);
+  return worlds && !worlds.some((w) => w.id === worldId)
+    ? { ok: false, error: "world_not_found", message: "That world isn't here. Pick one from the list." } : null;
+}
+
 export async function checkWorldPhysics(db, {
   ownerId, buildId, worldId, scenario, inputs = {}, idempotencyKey,
   enabled = worldPhysicsEnabled(), solveSnapshot,
@@ -420,6 +454,8 @@ export async function checkWorldPhysics(db, {
     message: "Real physics in the world is switched off (CONCORD_WORLD_REAL_PHYSICS). Nothing was checked." };}
   if (!db) return { ok: false, error: "no_database", message: "no database" };
   if (!worldId || typeof worldId !== "string") return { ok: false, error: "world_id_required", message: "worldId is required" };
+  const missing = unknownWorld(db, worldId);
+  if (missing) return missing;
   if (!idempotencyKey || typeof idempotencyKey !== "string" || idempotencyKey.length > 200) {
     return { ok: false, error: "idempotency_key_required", message: "send an idempotency key for this press" };
   }
@@ -524,6 +560,8 @@ export async function placeWorldPhysics(db, {
     return { ok: false, error: "position_out_of_bounds",
       message: "position coordinates must be within 100000 m of the world origin" };
   }
+  const missing = unknownWorld(db, worldId);
+  if (missing) return missing;
   const read = readWorldPhysics(db, { ownerId, buildId, worldId });
   if (!read.ok) return read;
   if (read.state !== "current" || !["holds", "fails"].includes(read.result.status)) {

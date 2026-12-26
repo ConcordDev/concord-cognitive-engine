@@ -33,7 +33,7 @@ const Analyze = dynamic(() => import('./AnalyzeLibrary').then((m) => m.AnalyzeLi
 
 const Upkeep = dynamic(() => import('./Upkeep').then((m) => m.Upkeep), { ssr: false, loading: () => <LensLoading /> });
 
-export const TABS = [{ id: 'library', name: 'Library', keys: 'l' }, { id: 'ask', name: 'Ask', keys: 'k' }, { id: 'notes', name: 'Notes', keys: 'o' }, { id: 'claims', name: 'Claims', keys: 'c' }, { id: 'notebook', name: "Concord's notebook", keys: 'b' }, { id: 'maps', name: 'Maps', keys: 'm' }, { id: 'review', name: 'Review', keys: 'r' }] as const;
+export const TABS = [{ id: 'library', name: 'Library', keys: 'l' }, { id: 'ask', name: 'Ask', keys: 'k' }, { id: 'notes', name: 'Notes', keys: 'o' }, { id: 'claims', name: 'Claims', keys: 'c' }, { id: 'notebook', name: 'Notebook', keys: 'b' }, { id: 'maps', name: 'Maps', keys: 'm' }, { id: 'review', name: 'Review', keys: 'r' }] as const;
 type Tab = (typeof TABS)[number]['id'];
 const isTab = (v: string | null): v is Tab => TABS.some((t) => t.id === v);
 

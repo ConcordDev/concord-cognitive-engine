@@ -82,7 +82,7 @@ describe('WorldPhysicsPanel', () => {
     expect(screen.getByText(/NOT an engineering verdict/)).toBeInTheDocument();
     expect(screen.queryByText(/\bsafe\b|certified|guaranteed/i)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Place in the world/ }));
-    expect(await screen.findByText(/Placed in concordia at real size \(0, 0, 0 m\) — standing/)).toBeInTheDocument();
+    expect(await screen.findByText(/Placed in concordia-hub at real size \(0, 0, 0 m\) — standing/)).toBeInTheDocument();
   });
 
   it('fails: named part, replay, not-a-simulation copy, damaged placement', async () => {
@@ -226,5 +226,14 @@ describe('WorldPhysicsPanel pass2', () => {
     fireEvent.click(screen.getByRole('button', { name: /Improve this design/ }));
     expect(scroll).toHaveBeenCalled();
     expect(document.activeElement).toBe(screen.getByLabelText('Deck height'));
+  });
+
+  it('offers the worlds that exist, starting at the hub', async () => {
+    readState = { ...readState, worlds: [{ id: 'concordia-hub', name: 'Concordia Hub' }, { id: 'tunya', name: 'Tunya' }] } as typeof readState;
+    render(<WorldPhysicsPanel buildId="b1" />);
+    await screen.findByRole('option', { name: 'Tunya' });
+    expect(screen.getByLabelText('World')).toHaveValue('concordia-hub');
+    fireEvent.change(screen.getByLabelText('World'), { target: { value: 'tunya' } });
+    await waitFor(() => expect(lensRun).toHaveBeenCalledWith('conkay_design', 'inhabit.physics-result', { buildId: 'b1', worldId: 'tunya' }));
   });
 });

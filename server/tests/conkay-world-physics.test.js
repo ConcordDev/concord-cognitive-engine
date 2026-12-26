@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 
 import {
   worldPhysicsEnabled, deriveScenarioLoad, runWorldPhysicsCheck,
-  checkWorldPhysics, readWorldPhysics, placeWorldPhysics,
+  checkWorldPhysics, placeableWorlds, readWorldPhysics, placeWorldPhysics,
   ensureWorldPhysicsSchema, hasWorldPhysicsSchema, GAME_LOAD_LABEL,
 } from "../lib/conkay/inhabit/world-physics.js";
 import { up as up560 } from "../migrations/560_conkay_world_physics.js";
@@ -1903,4 +1903,41 @@ test("pass12 migration 560: attempted arbiters only where ON CONFLICT needs them
       "multi-extra writes nothing canonical");
     db.close();
   }
+});
+
+test("a world that isn't here is refused before anything is checked or placed", async () => {
+  const db = setupDb(); seedBuild(db);
+  db.exec("CREATE TABLE worlds (id TEXT PRIMARY KEY, name TEXT, status TEXT)");
+  db.exec("INSERT INTO worlds VALUES ('concordia-hub','Concordia Hub','active'), ('aside','Aside','active'), ('draft','Draft','preview')");
+  assert.deepEqual(placeableWorlds(db).map((w) => w.id), ["concordia-hub", "aside"], "hub first, unfinished worlds left out");
+  for (const worldId of ["concordia", "draft"]) {
+    const checked = await checkWorldPhysics(db, { ownerId: "u1", buildId: "bld_bridge", worldId, scenario: "wind", idempotencyKey: `w-${worldId}`, ...ON });
+    assert.equal(checked.error, "world_not_found");
+    const placed = await placeWorldPhysics(db, { ownerId: "u1", buildId: "bld_bridge", worldId, position: { x: 0, y: 0, z: 0 }, ...ON });
+    assert.equal(placed.error, "world_not_found");
+  }
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM conkay_world_physics_results").get().n, 0);
+  const ok = await checkWorldPhysics(db, { ownerId: "u1", buildId: "bld_bridge", worldId: "concordia-hub", scenario: "wind", idempotencyKey: "hub", ...ON });
+  assert.equal(ok.ok, true, JSON.stringify(ok));
+});
+
+test("a build saved in the person's own units is really checked, priced or not", async () => {
+  const ir = {
+    design: { id: "shelf", name: "TEST wall shelf" },
+    materials: { "white-pine": { label: "Eastern white pine", density: { value: "350 kg/m3", source: "t" }, youngsModulus: { value: "8.5 GPa", source: "t" }, poisson: { value: 0.33, source: "t" }, yield: { value: "33 MPa", source: "t" } } },
+    nodes: [
+      { id: "SHELF", kind: "Assembly", name: "wall shelf", props: { frameModel: { nodes: [{ id: "A", x: 0, y: 0, z: 0 }, { id: "B", x: "3 ft", y: 0, z: 0 }], members: [{ id: "M1", i: "A", j: "B", part: "BOARD" }],
+        supports: [{ node: "A", fix: ["x", "y", "z", "rx"] }, { node: "B", fix: ["y", "z"] }], loadCases: [{ id: "books", udl: [{ member: "M1", w: [0, 0, "-24.3 lbf/ft"] }] }], factorOfSafety: { value: 2, basis: "the person" } } } },
+      { id: "BOARD", kind: "Part", name: "board", material: "white-pine", position: { x: "1.5 ft", y: 0, z: 0 }, geometry: { shape: "box", length: "3 ft", width: "10 in", height: "3/4 in" } }],
+    edges: [{ from: "SHELF", to: "BOARD", type: "CONTAINS" }] };
+  const run = (people) => runWorldPhysicsCheck({ ir, designId: "s", scenario: "people", inputs: { people } });
+  // Simply supported board, L 0.9144 m, 254 x 19.05 mm: Z = b h^2 / 6 = 1.5363e-5 m3.
+  // Allowable 33/2 = 16.5 MPa. 80 kg spread out is 858.3 N/m; M = w L^2 / 8 = 89.7 N m,
+  // stress 5.84 MPa: holds. Ten people are ten times that, 58.4 MPa: fails.
+  const one = await run(1), ten = await run(10);
+  assert.equal(one.status, "holds", one.reason);
+  assert.equal(ten.status, "fails", ten.reason);
+  assert.equal(ten.failing.partId, "BOARD");
+  assert.ok(Math.abs(ten.failing.demand / 58.4e6 - 1) < 0.02, `bending stress ${ten.failing.demand}`);
+  assert.deepEqual(one.verdict.notPriced.map((n) => n.solver).sort(), ["cost.assembly", "cost.part"]);
 });

@@ -152,8 +152,8 @@ test("one app unavailable keeps the rest and retry only takes that step", async 
   const { db, deps } = setup();
   let studioDown = true;
   const flaky = { ...deps, call: async (d, a, i) => {
-    if (d === "studio" && studioDown) throw Object.assign(new Error("That app isn't available right now."),
-      { refusal: { ok: false, error: "app_unavailable", message: "That app isn't available right now." } });
+    if (d === "studio" && studioDown) {throw Object.assign(new Error("That app isn't available right now."),
+      { refusal: { ok: false, error: "app_unavailable", message: "That app isn't available right now." } });}
     return deps.call(d, a, i);
   } };
   const r = await startIdeaLine(db, { userId: "u1", idea: PASS_IDEA, deps: flaky });

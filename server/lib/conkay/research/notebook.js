@@ -312,17 +312,50 @@ const questionView = (row) => ({
 // non-space, non-slash run, where a quoted segment may carry a space
 // inside it ("$HOME\"a b\"/secret"). A literal space outside quotes
 // breaks the run, so prose stays prose.
-const gluedRun = String.raw`(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\s\\/])*`;
+//
+// Walked position by position, never as one regular expression: a quote
+// can be read as a plain character or as the start of a quoted segment,
+// and a pattern that allows both backtracks exponentially, so a short
+// crafted question could stall the server. Each position is visited once.
+function gluedSlashes(text, start) {
+  const slashes = [];
+  const seen = new Set([start]);
+  const queue = [start];
+  while (queue.length) {
+    const at = queue.pop();
+    const c = text[at];
+    if (c === undefined) continue;
+    if (c === "/" || c === "\\") { slashes.push(at); continue; }
+    const go = (next) => { if (!seen.has(next)) { seen.add(next); queue.push(next); } };
+    if (!/\s/.test(c)) go(at + 1);
+    if (c === '"' || c === "'") {
+      let end = at + 1;
+      while (end < text.length && text[end] !== c) end += text[end] === "\\" ? 2 : 1;
+      if (end < text.length) go(end + 1);
+    }
+  }
+  return slashes;
+}
+/** Every place `head` matches, overlapping included, as end positions. */
+function headEnds(text, head) {
+  const re = new RegExp(head.source, "gi");
+  const ends = [];
+  for (let m = re.exec(text); m; m = re.exec(text)) {
+    ends.push(m.index + m[0].length);
+    re.lastIndex = m.index + 1;
+  }
+  return ends;
+}
+// Braced (any expansion operator inside), percent, ANSI-C/locale quoted,
+// special-parameter and named tokens. "$-/secret" is the flags parameter;
+// "$-5/unit" is a negative price, judged with the digit prices below.
+const ENV_HEADS = [
+  /%[a-z_][a-z0-9_]*%/, /\$\{[^}]*\}/, /\$'(?:\\.|[^'\\])*'/, /\$"(?:\\.|[^"\\])*"/,
+  /\$[@*#?$!_]/, /\$-(?!\d)/, /\$[a-z_][a-z0-9_]*/,
+];
 function envPathLike(text) {
-  const suffix = gluedRun;
-  // Braced (any expansion operator inside), percent, ANSI-C/locale
-  // quoted and special-parameter tokens, each with optional glued
-  // suffix before the slash.
-  if (new RegExp(String.raw`(?:%[a-z_][a-z0-9_]*%|\$\{[^}]*\}|\$'(?:\\.|[^'\\])*'|\$"(?:\\.|[^"\\])*"|\$[@*#?$!_])${suffix}[\\/]`, "i").test(text)) return true;
-  // "$-/secret" is the flags parameter with any glued suffix;
-  // "$-5/unit" is a negative price, judged with the digit prices below.
-  if (new RegExp(String.raw`\$-(?!\d)${suffix}[\\/]`, "i").test(text)) return true;
-  if (new RegExp(String.raw`\$[a-z_][a-z0-9_]*${suffix}[\\/]`, "i").test(text)) return true;
+  const reachesSlash = (at) => gluedSlashes(text, at).length > 0;
+  if (ENV_HEADS.some((head) => headEnds(text, head).some(reachesSlash))) return true;
   // Positional parameters ($9/secret) decline, but "$5/unit" and
   // "$10-20/unit" are prices: exactly one per-unit segment after the
   // slash keeps a digit parameter prose. The glued run after the
@@ -347,8 +380,12 @@ function envPathLike(text) {
     "visits", "session", "sessions", "class", "classes", "course",
     "courses", "book", "books", "watt", "watts", "kw", "mw",
   ]);
-  for (const m of text.matchAll(new RegExp(String.raw`\$-?\d${suffix}[\\/]([a-z]+)${suffix}([\\/][^\s]*)?`, "gi"))) {
-    if (!perUnit.has(m[1].toLowerCase()) || m[2]) return true;
+  for (const at of headEnds(text, /\$-?\d/)) {
+    for (const slash of gluedSlashes(text, at)) {
+      const word = /^[a-z]+/i.exec(text.slice(slash + 1))?.[0];
+      if (!word) continue;
+      if (!perUnit.has(word.toLowerCase()) || reachesSlash(slash + 1 + word.length)) return true;
+    }
   }
   // Command and process substitution: $(…), <(…), >(…), balanced
   // parens, optional glued suffix before the slash.
@@ -378,8 +415,7 @@ function envPathLike(text) {
       // quote hides the close ("$(echo don't)/secret"), quote-blind.
       let close = closeOf(i, true);
       if (close === -1) close = closeOf(i, false);
-      if (close !== -1
-        && new RegExp(String.raw`^${suffix}[\\/]`, "i").test(text.slice(close + 1))) return true;
+      if (close !== -1 && reachesSlash(close + 1)) return true;
     }
   }
   return false;
@@ -455,7 +491,9 @@ function linkGrammar(rawText, placeholder) {
   // ("~+a!b/secret", "~+#suffix/secret") — and a space breaks it
   // ("~+a!b change" stays prose). "x~y/z" is prose: the tilde must
   // open the token.
-  if (new RegExp(String.raw`(?:^|[\s("'])(?:~${gluedRun}|\.{1,2})[\\/]\S`).test(text)) return true;
+  if (/(?:^|[\s("'])\.{1,2}[\\/]\S/.test(text)) return true;
+  if (headEnds(text, /(?:^|[\s("'])~/).some((at) =>
+    gluedSlashes(text, at).some((slash) => /\S/.test(text[slash + 1] || "")))) return true;
   // Env-var / command-substitution path starts (see envPathLike):
   // glued, nested, arithmetic and long forms included.
   if (envPathLike(text)) return true;

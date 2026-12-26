@@ -1021,3 +1021,17 @@ test("pass13 suggest encoded-whitespace and quoted glued runs decline; prose pen
     assert.equal(r.question.status, "pending", question);
   });
 });
+
+test("a crafted question never stalls the server", () => {
+  // Each of these took exponential time in the first link check: about 20
+  // quote pairs held the only event loop for seconds, 100 for ever.
+  const shapes = ["$a" + "\"\"".repeat(110), "~" + "''".repeat(110), "$1" + "\"\"".repeat(110),
+    "$(a)" + "\"''\"".repeat(50), "%a%" + "'\"\"'".repeat(50)];
+  const db = setup();
+  shapes.forEach((shape, i) => {
+    const t = performance.now();
+    const r = suggestQuestion(db, { userId: `crafted-${i}`, question: `${shape} does heat rise` });
+    assert.equal(r.ok, true);
+    assert.ok(performance.now() - t < 1000, `shape ${i} took too long`);
+  });
+});

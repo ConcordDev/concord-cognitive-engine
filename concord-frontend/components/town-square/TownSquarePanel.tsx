@@ -257,6 +257,7 @@ export function TownSquarePanel() {
   const [body, setBody] = useState('');
   const [note, setNote] = useState<string | null>(null);
   const pressKey = useRef<string>(crypto.randomUUID());
+  const filing = useRef(false);
   const newPress = () => { pressKey.current = crypto.randomUUID(); };
 
   const petition = useMutation({
@@ -480,7 +481,13 @@ export function TownSquarePanel() {
             {councilFirst && councilFirst.realms.length > 0 ? (
               <form
                 className="mt-3 grid gap-3"
-                onSubmit={(e) => { e.preventDefault(); if (!petition.isPending) petition.mutate(); }}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  // A double press lands before the button greys out.
+                  if (filing.current) return;
+                  filing.current = true;
+                  petition.mutate(undefined, { onSettled: () => { filing.current = false; } });
+                }}
               >
                 {(councilFirst.realmsTotal ?? councilFirst.realms.length) > councilFirst.realms.length && (
                   <p className="text-sm text-[#6b5836]">
