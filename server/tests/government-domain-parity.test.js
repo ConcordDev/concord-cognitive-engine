@@ -71,7 +71,44 @@ describe("government.representatives-find (api.congress.gov live)", () => {
     const r = await call("representatives-find", ctxA, { address: "1 Civic Center, Albany, NY" });
     assert.equal(r.ok, true);
     assert.equal(r.result.state, "NY");
-    assert.match(urls[0], /\/v3\/member\/NY\?/);
+    // a street address is looked up for its district first, then the members
+    assert.ok(urls.some((u) => /\/v3\/member\/NY\?/.test(u)));
+  });
+
+  it("a street address finds its House district and marks that member and both senators as yours", async () => {
+    process.env.CONGRESS_GOV_API_KEY = "test-key";
+    const urls = [];
+    globalThis.fetch = async (url) => {
+      const u = String(url); urls.push(u);
+      if (u.startsWith("https://geocoding.geo.census.gov/")) {
+        return { ok: true, json: async () => ({ result: { addressMatches: [{
+          matchedAddress: "62 CIVIC CTR PLZ, POUGHKEEPSIE, NY, 12601",
+          addressComponents: { state: "NY" },
+          geographies: { "119th Congressional Districts": [{ CD119: "18", BASENAME: "18" }] },
+        }] } }) };
+      }
+      return { ok: true, json: async () => ({ members: [
+        { bioguideId: "S000148", name: "Schumer, Charles E.", partyName: "Democratic", state: "New York", district: null, terms: { item: [{ chamber: "Senate", startYear: 2023 }] } },
+        { bioguideId: "R000579", name: "Ryan, Patrick", partyName: "Democratic", state: "New York", district: 18, terms: { item: [{ chamber: "House of Representatives", startYear: 2023 }] } },
+        { bioguideId: "L000599", name: "Lawler, Michael", partyName: "Republican", state: "New York", district: 17, terms: { item: [{ chamber: "House of Representatives", startYear: 2023 }] } },
+      ], pagination: { count: 3 } }) };
+    };
+    const r = await call("representatives-find", ctxA, { address: "62 Civic Center Plaza, Poughkeepsie, NY 12601" });
+    assert.equal(r.ok, true);
+    assert.equal(r.result.district, "18");
+    assert.equal(r.result.matchedAddress, "62 CIVIC CTR PLZ, POUGHKEEPSIE, NY, 12601");
+    const yours = r.result.representatives.filter((m) => m.yours).map((m) => m.bioguideId).sort();
+    assert.deepEqual(yours, ["R000579", "S000148"]);
+    assert.match(urls[0], /onelineaddress\?address=62%20Civic/);
+  });
+
+  it("a bare ZIP gets no district lookup (it can span several districts)", async () => {
+    process.env.CONGRESS_GOV_API_KEY = "test-key";
+    const urls = [];
+    globalThis.fetch = async (url) => { urls.push(String(url)); return { ok: true, json: async () => ({ members: [], pagination: { count: 0 } }) }; };
+    const r = await call("representatives-find", ctxA, { address: "12601" });
+    assert.equal(r.result.district, null);
+    assert.ok(!urls.some((u) => u.includes("census.gov")));
   });
 
   it("an input with neither ZIP nor state code still fails with the state-required error", async () => {
