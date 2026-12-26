@@ -121,3 +121,5 @@ export function pageNameAt(pathname: string | null): string | undefined {
 }
 /** Where an app's link preview picture is drawn (app/card/[app]/route.tsx). */
 export const cardFor = (app: ShelfApp) => `/card/${app.id}.jpg`;
+/** Concord's own link preview picture, for every page that isn't an app (same route). */
+export const SITE_CARD = '/card/concord.jpg';
