@@ -644,6 +644,51 @@ namespace Concordia.Aura
         /// <summary>cf.world.worldLawMechanics — SY-08 WorldLaw mechanics per land. Default OFF.</summary>
         public const string WorldWorldLawMechanics = "cf.world.worldLawMechanics";
 
+        /// <summary>cf.net.aoiInterest — WF-09 Server interest management (AOI). Default OFF.</summary>
+        public const string NetAoiInterest = "cf.net.aoiInterest";
+
+        /// <summary>cf.net.movementAuthority — WF-10 Server cell/terrain movement authority. Default OFF.</summary>
+        public const string NetMovementAuthority = "cf.net.movementAuthority";
+
+        /// <summary>cf.net.remotePlayers — MU-M02 Remote players. Default OFF.</summary>
+        public const string NetRemotePlayers = "cf.net.remotePlayers";
+
+        /// <summary>cf.ui.nameplates — MU-M03 Nameplates + report/block menu. Default OFF.</summary>
+        public const string UiNameplates = "cf.ui.nameplates";
+
+        /// <summary>cf.combat.remotePresentation — MU-M04 Remote combat presentation. Default OFF.</summary>
+        public const string CombatRemotePresentation = "cf.combat.remotePresentation";
+
+        /// <summary>cf.social.chatPanel — MU-M05 Chat panel (REQ-1). Default OFF.</summary>
+        public const string SocialChatPanel = "cf.social.chatPanel";
+
+        /// <summary>cf.social.partyInvite — MU-M06 Party invite. Default OFF.</summary>
+        public const string SocialPartyInvite = "cf.social.partyInvite";
+
+        /// <summary>cf.ui.partyHud — MU-M07 Party HUD. Default OFF.</summary>
+        public const string UiPartyHud = "cf.ui.partyHud";
+
+        /// <summary>cf.net.presenceVisibility — MU-M09 Visibility + presence. Default OFF.</summary>
+        public const string NetPresenceVisibility = "cf.net.presenceVisibility";
+
+        /// <summary>cf.net.loadBots — MU-01 Load bots + capacity numbers. Default OFF.</summary>
+        public const string NetLoadBots = "cf.net.loadBots";
+
+        /// <summary>cf.net.antiCheat — MU-02 Anti-cheat basics. Default OFF.</summary>
+        public const string NetAntiCheat = "cf.net.antiCheat";
+
+        /// <summary>cf.social.partyDungeon — MU-M08 Party dungeon. Default OFF.</summary>
+        public const string SocialPartyDungeon = "cf.social.partyDungeon";
+
+        /// <summary>cf.net.twoClientTest — MU-M10 Two-client test, automated (REQ-4). Default OFF.</summary>
+        public const string NetTwoClientTest = "cf.net.twoClientTest";
+
+        /// <summary>cf.net.overflowInstances — MU-05 Overflow instances per cell. Default OFF.</summary>
+        public const string NetOverflowInstances = "cf.net.overflowInstances";
+
+        /// <summary>cf.net.gate6Checklist — GATE-6 M6 gate (QA-6) headless half. Default OFF.</summary>
+        public const string NetGate6Checklist = "cf.net.gate6Checklist";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -852,6 +897,21 @@ namespace Concordia.Aura
             { VehicleMountsPerLand, false },
             { WorldJobsOccupations, false },
             { WorldWorldLawMechanics, false },
+            { NetAoiInterest, false },
+            { NetMovementAuthority, false },
+            { NetRemotePlayers, false },
+            { UiNameplates, false },
+            { CombatRemotePresentation, false },
+            { SocialChatPanel, false },
+            { SocialPartyInvite, false },
+            { UiPartyHud, false },
+            { NetPresenceVisibility, false },
+            { NetLoadBots, false },
+            { NetAntiCheat, false },
+            { SocialPartyDungeon, false },
+            { NetTwoClientTest, false },
+            { NetOverflowInstances, false },
+            { NetGate6Checklist, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();

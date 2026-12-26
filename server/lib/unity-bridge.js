@@ -257,6 +257,21 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.vehicle.mountsPerLand': false, // SY-05 Mounts per land
   'cf.world.jobsOccupations': false, // SY-07 Jobs, occupations, world-sim surfaces
   'cf.world.worldLawMechanics': false, // SY-08 WorldLaw mechanics per land
+  'cf.net.aoiInterest': false, // WF-09 Server interest management (AOI)
+  'cf.net.movementAuthority': false, // WF-10 Server cell/terrain movement authority
+  'cf.net.remotePlayers': false, // MU-M02 Remote players
+  'cf.ui.nameplates': false, // MU-M03 Nameplates + report/block menu
+  'cf.combat.remotePresentation': false, // MU-M04 Remote combat presentation
+  'cf.social.chatPanel': false, // MU-M05 Chat panel (REQ-1)
+  'cf.social.partyInvite': false, // MU-M06 Party invite
+  'cf.ui.partyHud': false, // MU-M07 Party HUD
+  'cf.net.presenceVisibility': false, // MU-M09 Visibility + presence
+  'cf.net.loadBots': false, // MU-01 Load bots + capacity numbers
+  'cf.net.antiCheat': false, // MU-02 Anti-cheat basics
+  'cf.social.partyDungeon': false, // MU-M08 Party dungeon
+  'cf.net.twoClientTest': false, // MU-M10 Two-client test, automated (REQ-4)
+  'cf.net.overflowInstances': false, // MU-05 Overflow instances per cell
+  'cf.net.gate6Checklist': false, // GATE-6 M6 gate (QA-6) headless half
 });
 
 const FLAG_ENV = Object.freeze({
@@ -466,6 +481,21 @@ const FLAG_ENV = Object.freeze({
   'cf.vehicle.mountsPerLand': 'CONCORDIA_FF_VEHICLE_MOUNTS_PER_LAND',
   'cf.world.jobsOccupations': 'CONCORDIA_FF_WORLD_JOBS_OCCUPATIONS',
   'cf.world.worldLawMechanics': 'CONCORDIA_FF_WORLD_WORLD_LAW_MECHANICS',
+  'cf.net.aoiInterest': 'CONCORDIA_FF_NET_AOI_INTEREST',
+  'cf.net.movementAuthority': 'CONCORDIA_FF_NET_MOVEMENT_AUTHORITY',
+  'cf.net.remotePlayers': 'CONCORDIA_FF_NET_REMOTE_PLAYERS',
+  'cf.ui.nameplates': 'CONCORDIA_FF_UI_NAMEPLATES',
+  'cf.combat.remotePresentation': 'CONCORDIA_FF_COMBAT_REMOTE_PRESENTATION',
+  'cf.social.chatPanel': 'CONCORDIA_FF_SOCIAL_CHAT_PANEL',
+  'cf.social.partyInvite': 'CONCORDIA_FF_SOCIAL_PARTY_INVITE',
+  'cf.ui.partyHud': 'CONCORDIA_FF_UI_PARTY_HUD',
+  'cf.net.presenceVisibility': 'CONCORDIA_FF_NET_PRESENCE_VISIBILITY',
+  'cf.net.loadBots': 'CONCORDIA_FF_NET_LOAD_BOTS',
+  'cf.net.antiCheat': 'CONCORDIA_FF_NET_ANTI_CHEAT',
+  'cf.social.partyDungeon': 'CONCORDIA_FF_SOCIAL_PARTY_DUNGEON',
+  'cf.net.twoClientTest': 'CONCORDIA_FF_NET_TWO_CLIENT_TEST',
+  'cf.net.overflowInstances': 'CONCORDIA_FF_NET_OVERFLOW_INSTANCES',
+  'cf.net.gate6Checklist': 'CONCORDIA_FF_NET_GATE6_CHECKLIST',
 });
 
 /**
