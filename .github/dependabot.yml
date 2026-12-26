@@ -1,5 +1,8 @@
 version: 2
 
+# Days are spread out so the PRs don't all start CI at once: Monday for the
+# server and frontend, Wednesday for actions and docker, Friday for the shell
+# and the VS Code extension.
 updates:
   # Server (Node.js backend)
   - package-ecosystem: "npm"
@@ -7,9 +10,9 @@ updates:
     schedule:
       interval: "weekly"
       day: "monday"
-    open-pull-requests-limit: 10
-    # Weekly, grouped: one PR for all minor+patch bumps in this ecosystem;
-    # semver-major bumps stay as separate PRs (not matched by any group).
+    open-pull-requests-limit: 2
+    # Grouped: one PR for minor+patch bumps and one for majors. The limit of 2
+    # leaves room for the routine PR while a major waits for a person.
     groups:
       # vitest and @vitest/* (coverage-v8, ui) must move together: a version
       # skew between vitest and @vitest/coverage-v8 breaks the test run.
@@ -23,8 +26,11 @@ updates:
         update-types:
           - "minor"
           - "patch"
-    reviewers:
-      - "ryttps94jq-gif"
+      major:
+        patterns:
+          - "*"
+        update-types:
+          - "major"
     labels:
       - "dependencies"
       - "server"
@@ -35,9 +41,9 @@ updates:
     schedule:
       interval: "weekly"
       day: "monday"
-    open-pull-requests-limit: 10
-    # Weekly, grouped: one PR for all minor+patch bumps in this ecosystem;
-    # semver-major bumps stay as separate PRs (not matched by any group).
+    open-pull-requests-limit: 2
+    # Grouped: one PR for minor+patch bumps and one for majors. The limit of 2
+    # leaves room for the routine PR while a major waits for a person.
     groups:
       # vitest and @vitest/* (coverage-v8, ui) must move together: a version
       # skew between vitest and @vitest/coverage-v8 breaks the test run.
@@ -51,8 +57,11 @@ updates:
         update-types:
           - "minor"
           - "patch"
-    reviewers:
-      - "ryttps94jq-gif"
+      major:
+        patterns:
+          - "*"
+        update-types:
+          - "major"
     labels:
       - "dependencies"
       - "frontend"
@@ -62,10 +71,10 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
-      day: "monday"
-    open-pull-requests-limit: 5
-    # Weekly, grouped: one PR for all minor+patch bumps in this ecosystem;
-    # semver-major bumps stay as separate PRs (not matched by any group).
+      day: "wednesday"
+    open-pull-requests-limit: 2
+    # Grouped: one PR for minor+patch bumps and one for majors. The limit of 2
+    # leaves room for the routine PR while a major waits for a person.
     groups:
       minor-and-patch:
         patterns:
@@ -73,6 +82,11 @@ updates:
         update-types:
           - "minor"
           - "patch"
+      major:
+        patterns:
+          - "*"
+        update-types:
+          - "major"
     labels:
       - "dependencies"
       - "ci"
@@ -85,14 +99,14 @@ updates:
     directory: "/concord-vscode"
     schedule:
       interval: "weekly"
-      day: "monday"
-    open-pull-requests-limit: 3
+      day: "friday"
+    open-pull-requests-limit: 2
     # @types/vscode must track engines.vscode (^1.140.0) or vsce refuses to
     # package. Raise both together by hand when the minimum VS Code moves.
     ignore:
       - dependency-name: "@types/vscode"
-    # Weekly, grouped: one PR for all minor+patch bumps in this ecosystem;
-    # semver-major bumps stay as separate PRs (not matched by any group).
+    # Grouped: one PR for minor+patch bumps and one for majors. The limit of 2
+    # leaves room for the routine PR while a major waits for a person.
     groups:
       minor-and-patch:
         patterns:
@@ -100,6 +114,11 @@ updates:
         update-types:
           - "minor"
           - "patch"
+      major:
+        patterns:
+          - "*"
+        update-types:
+          - "major"
     labels:
       - "dependencies"
 
@@ -115,10 +134,10 @@ updates:
     directory: "/concord-shell"
     schedule:
       interval: "weekly"
-      day: "monday"
-    open-pull-requests-limit: 5
-    # Weekly, grouped: one PR for all minor+patch bumps in this ecosystem;
-    # semver-major bumps stay as separate PRs (not matched by any group).
+      day: "friday"
+    open-pull-requests-limit: 2
+    # Grouped: one PR for minor+patch bumps and one for majors. The limit of 2
+    # leaves room for the routine PR while a major waits for a person.
     groups:
       minor-and-patch:
         patterns:
@@ -126,6 +145,11 @@ updates:
         update-types:
           - "minor"
           - "patch"
+      major:
+        patterns:
+          - "*"
+        update-types:
+          - "major"
     labels:
       - "dependencies"
       - "rust"
@@ -140,16 +164,19 @@ updates:
   # understands both `image:tag` and `image:tag@sha256:...` and rewrites them,
   # so the pins stay current instead of silently rotting.
   #
-  # One entry per directory containing a Dockerfile; `docker-compose` files are
+  # One entry covers every directory listed; `docker-compose` files are
   # picked up by the docker ecosystem at the directory they live in.
   - package-ecosystem: "docker"
-    directory: "/server"
+    directories:
+      - "/"
+      - "/server"
+      - "/concord-frontend"
     schedule:
       interval: "weekly"
-      day: "monday"
-    open-pull-requests-limit: 3
-    # Weekly, grouped: one PR for all minor+patch bumps in this ecosystem;
-    # semver-major bumps stay as separate PRs (not matched by any group).
+      day: "wednesday"
+    open-pull-requests-limit: 2
+    # Grouped: one PR for minor+patch bumps and one for majors. The limit of 2
+    # leaves room for the routine PR while a major waits for a person.
     groups:
       minor-and-patch:
         patterns:
@@ -157,44 +184,11 @@ updates:
         update-types:
           - "minor"
           - "patch"
-    labels:
-      - "dependencies"
-      - "docker"
-
-  - package-ecosystem: "docker"
-    directory: "/concord-frontend"
-    schedule:
-      interval: "weekly"
-      day: "monday"
-    open-pull-requests-limit: 3
-    # Weekly, grouped: one PR for all minor+patch bumps in this ecosystem;
-    # semver-major bumps stay as separate PRs (not matched by any group).
-    groups:
-      minor-and-patch:
+      major:
         patterns:
           - "*"
         update-types:
-          - "minor"
-          - "patch"
-    labels:
-      - "dependencies"
-      - "docker"
-
-  - package-ecosystem: "docker"
-    directory: "/"
-    schedule:
-      interval: "weekly"
-      day: "monday"
-    open-pull-requests-limit: 5
-    # Weekly, grouped: one PR for all minor+patch bumps in this ecosystem;
-    # semver-major bumps stay as separate PRs (not matched by any group).
-    groups:
-      minor-and-patch:
-        patterns:
-          - "*"
-        update-types:
-          - "minor"
-          - "patch"
+          - "major"
     labels:
       - "dependencies"
       - "docker"
