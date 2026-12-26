@@ -162,6 +162,24 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.perf.threadsSpike': false, // PF-05 Threads spike (COOP/COEP)
   'cf.perf.rendererReduction': false, // PF-P08 Renderer reduction
   'cf.perf.skinnedLod': false, // PF-P09 Skinned NPC LOD + animator culling
+  'cf.mature.woundStates': false, // MA-03 Wound states
+  'cf.economy.worldMarketSparks': false, // CI-02 World market to Sparks
+  'cf.economy.servicesSparks': false, // CI-15 Services/repair/rewards to Sparks
+  'cf.economy.worldMarketScreen': false, // CI-G15 World market screen (Sparks)
+  'cf.economy.dualWalletHud': false, // CI-G16 Dual wallet HUD
+  'cf.economy.dtuWorldObjects': false, // CI-05 DTUs as in-world objects
+  'cf.economy.evoAssetProvenance': false, // CI-06 Crafted/looted to evo-asset
+  'cf.economy.spellbookDtu': false, // CI-07 Spell-book DTU publish/sell/use
+  'cf.economy.housing': false, // CI-09 Housing
+  'cf.economy.lensDistricts': false, // CI-11 Lens districts + portals
+  'cf.hud.caravanTrade': false, // SY-G17 Caravans and trade HUD
+  'cf.standing.panel': false, // AD-A25 Standing panel per country
+  'cf.standing.effects': false, // AD-A26 Reputation effects
+  'cf.play.skillSheet': false, // AD-A31 Skill sheet upgrade
+  'cf.play.progressionPresentation': false, // SY-02 Progression presentation server-driven
+  'cf.audio.uiSounds': false, // AU-P05 UI sounds
+  'cf.audio.subtitles': false, // AU-P12 Subtitles + text scale
+  'cf.audio.reducedMotionAudit': false, // AU-P14 Reduced-motion audit
 });
 
 const FLAG_ENV = Object.freeze({
@@ -276,6 +294,24 @@ const FLAG_ENV = Object.freeze({
   'cf.perf.threadsSpike': 'CONCORDIA_FF_PERF_THREADS_SPIKE',
   'cf.perf.rendererReduction': 'CONCORDIA_FF_PERF_RENDERER_REDUCTION',
   'cf.perf.skinnedLod': 'CONCORDIA_FF_PERF_SKINNED_LOD',
+  'cf.mature.woundStates': 'CONCORDIA_FF_MATURE_WOUND_STATES',
+  'cf.economy.worldMarketSparks': 'CONCORDIA_FF_ECONOMY_WORLD_MARKET_SPARKS',
+  'cf.economy.servicesSparks': 'CONCORDIA_FF_ECONOMY_SERVICES_SPARKS',
+  'cf.economy.worldMarketScreen': 'CONCORDIA_FF_ECONOMY_WORLD_MARKET_SCREEN',
+  'cf.economy.dualWalletHud': 'CONCORDIA_FF_ECONOMY_DUAL_WALLET_HUD',
+  'cf.economy.dtuWorldObjects': 'CONCORDIA_FF_ECONOMY_DTU_WORLD_OBJECTS',
+  'cf.economy.evoAssetProvenance': 'CONCORDIA_FF_ECONOMY_EVO_ASSET_PROVENANCE',
+  'cf.economy.spellbookDtu': 'CONCORDIA_FF_ECONOMY_SPELLBOOK_DTU',
+  'cf.economy.housing': 'CONCORDIA_FF_ECONOMY_HOUSING',
+  'cf.economy.lensDistricts': 'CONCORDIA_FF_ECONOMY_LENS_DISTRICTS',
+  'cf.hud.caravanTrade': 'CONCORDIA_FF_HUD_CARAVAN_TRADE',
+  'cf.standing.panel': 'CONCORDIA_FF_STANDING_PANEL',
+  'cf.standing.effects': 'CONCORDIA_FF_STANDING_EFFECTS',
+  'cf.play.skillSheet': 'CONCORDIA_FF_PLAY_SKILL_SHEET',
+  'cf.play.progressionPresentation': 'CONCORDIA_FF_PLAY_PROGRESSION_PRESENTATION',
+  'cf.audio.uiSounds': 'CONCORDIA_FF_AUDIO_UI_SOUNDS',
+  'cf.audio.subtitles': 'CONCORDIA_FF_AUDIO_SUBTITLES',
+  'cf.audio.reducedMotionAudit': 'CONCORDIA_FF_AUDIO_REDUCED_MOTION_AUDIT',
 });
 
 /**

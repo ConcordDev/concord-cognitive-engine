@@ -128,6 +128,24 @@ const EXPECTED_FLAGS = {
   "cf.perf.threadsSpike": false, // PF-05
   "cf.perf.rendererReduction": false, // PF-P08
   "cf.perf.skinnedLod": false, // PF-P09
+  "cf.mature.woundStates": false, // MA-03
+  "cf.economy.worldMarketSparks": false, // CI-02
+  "cf.economy.servicesSparks": false, // CI-15
+  "cf.economy.worldMarketScreen": false, // CI-G15
+  "cf.economy.dualWalletHud": false, // CI-G16
+  "cf.economy.dtuWorldObjects": false, // CI-05
+  "cf.economy.evoAssetProvenance": false, // CI-06
+  "cf.economy.spellbookDtu": false, // CI-07
+  "cf.economy.housing": false, // CI-09
+  "cf.economy.lensDistricts": false, // CI-11
+  "cf.hud.caravanTrade": false, // SY-G17
+  "cf.standing.panel": false, // AD-A25
+  "cf.standing.effects": false, // AD-A26
+  "cf.play.skillSheet": false, // AD-A31
+  "cf.play.progressionPresentation": false, // SY-02
+  "cf.audio.uiSounds": false, // AU-P05
+  "cf.audio.subtitles": false, // AU-P12
+  "cf.audio.reducedMotionAudit": false, // AU-P14
 };
 
 const stubDeps = {

@@ -359,6 +359,60 @@ namespace Concordia.Aura
         /// <summary>cf.perf.skinnedLod — PF-P09 Skinned NPC LOD + animator culling. Default OFF.</summary>
         public const string PerfSkinnedLod = "cf.perf.skinnedLod";
 
+        /// <summary>cf.mature.woundStates — MA-03 Wound states. Default OFF.</summary>
+        public const string MatureWoundStates = "cf.mature.woundStates";
+
+        /// <summary>cf.economy.worldMarketSparks — CI-02 World market to Sparks. Default OFF.</summary>
+        public const string EconomyWorldMarketSparks = "cf.economy.worldMarketSparks";
+
+        /// <summary>cf.economy.servicesSparks — CI-15 Services/repair/rewards to Sparks. Default OFF.</summary>
+        public const string EconomyServicesSparks = "cf.economy.servicesSparks";
+
+        /// <summary>cf.economy.worldMarketScreen — CI-G15 World market screen (Sparks). Default OFF.</summary>
+        public const string EconomyWorldMarketScreen = "cf.economy.worldMarketScreen";
+
+        /// <summary>cf.economy.dualWalletHud — CI-G16 Dual wallet HUD. Default OFF.</summary>
+        public const string EconomyDualWalletHud = "cf.economy.dualWalletHud";
+
+        /// <summary>cf.economy.dtuWorldObjects — CI-05 DTUs as in-world objects. Default OFF.</summary>
+        public const string EconomyDtuWorldObjects = "cf.economy.dtuWorldObjects";
+
+        /// <summary>cf.economy.evoAssetProvenance — CI-06 Crafted/looted to evo-asset. Default OFF.</summary>
+        public const string EconomyEvoAssetProvenance = "cf.economy.evoAssetProvenance";
+
+        /// <summary>cf.economy.spellbookDtu — CI-07 Spell-book DTU publish/sell/use. Default OFF.</summary>
+        public const string EconomySpellbookDtu = "cf.economy.spellbookDtu";
+
+        /// <summary>cf.economy.housing — CI-09 Housing. Default OFF.</summary>
+        public const string EconomyHousing = "cf.economy.housing";
+
+        /// <summary>cf.economy.lensDistricts — CI-11 Lens districts + portals. Default OFF.</summary>
+        public const string EconomyLensDistricts = "cf.economy.lensDistricts";
+
+        /// <summary>cf.hud.caravanTrade — SY-G17 Caravans and trade HUD. Default OFF.</summary>
+        public const string HudCaravanTrade = "cf.hud.caravanTrade";
+
+        /// <summary>cf.standing.panel — AD-A25 Standing panel per country. Default OFF.</summary>
+        public const string StandingPanel = "cf.standing.panel";
+
+        /// <summary>cf.standing.effects — AD-A26 Reputation effects. Default OFF.</summary>
+        public const string StandingEffects = "cf.standing.effects";
+
+        /// <summary>cf.play.skillSheet — AD-A31 Skill sheet upgrade. Default OFF.</summary>
+        public const string PlaySkillSheet = "cf.play.skillSheet";
+
+        /// <summary>cf.play.progressionPresentation — SY-02 Progression presentation server-driven. Default OFF.</summary>
+        public const string PlayProgressionPresentation = "cf.play.progressionPresentation";
+
+        /// <summary>cf.audio.uiSounds — AU-P05 UI sounds. Default OFF.</summary>
+        public const string AudioUiSounds = "cf.audio.uiSounds";
+
+        /// <summary>cf.audio.subtitles — AU-P12 Subtitles + text scale. Default OFF.</summary>
+        public const string AudioSubtitles = "cf.audio.subtitles";
+
+        /// <summary>cf.audio.reducedMotionAudit — AU-P14 Reduced-motion audit. Default OFF.</summary>
+        public const string AudioReducedMotionAudit = "cf.audio.reducedMotionAudit";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -472,6 +526,24 @@ namespace Concordia.Aura
             { PerfThreadsSpike, false },
             { PerfRendererReduction, false },
             { PerfSkinnedLod, false },
+            { MatureWoundStates, false },
+            { EconomyWorldMarketSparks, false },
+            { EconomyServicesSparks, false },
+            { EconomyWorldMarketScreen, false },
+            { EconomyDualWalletHud, false },
+            { EconomyDtuWorldObjects, false },
+            { EconomyEvoAssetProvenance, false },
+            { EconomySpellbookDtu, false },
+            { EconomyHousing, false },
+            { EconomyLensDistricts, false },
+            { HudCaravanTrade, false },
+            { StandingPanel, false },
+            { StandingEffects, false },
+            { PlaySkillSheet, false },
+            { PlayProgressionPresentation, false },
+            { AudioUiSounds, false },
+            { AudioSubtitles, false },
+            { AudioReducedMotionAudit, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
