@@ -3,16 +3,16 @@
 /**
  * RoboticsActionPanel — manipulator + autonomy workbench.
  * kinematicsCalc / pathPlan / sensorFusion / batteryLife +
- * mint/DM/publish/agent.
+ * mint/agent.
  */
 
 import { readAgentReply } from '@/lib/agent-reply';
 import { useState } from 'react';
-import { Bot, GitBranch, Cpu, BatteryFull, Sparkles, Send, Globe, Wand2, Loader2, Check, AlertTriangle } from 'lucide-react';
+import { Bot, GitBranch, Cpu, BatteryFull, Sparkles, Wand2, Loader2, Check, AlertTriangle } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { api, apiHelpers } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
-import { usePipe, useRecallableAction, RecallSlot } from '@/components/panel-polish';
+import { usePipe } from '@/components/panel-polish';
 import { withContentLicense } from '@/components/dtu/ContentClassLicenseFields';
 
 interface MacroEnvelope<T> { ok: boolean; result?: T; error?: string }
@@ -25,7 +25,7 @@ async function callMacro<T>(action: string, input: Record<string, unknown>): Pro
 }
 
 type Feedback = { kind: 'ok' | 'err'; text: string } | null;
-type ActionId = 'kin' | 'path' | 'fuse' | 'bat' | 'mint' | 'dm' | 'publish' | 'agent';
+type ActionId = 'kin' | 'path' | 'fuse' | 'bat' | 'mint' | 'agent';
 function pickMessage(e: unknown): string { const ax = e as { response?: { data?: { error?: string } }; message?: string }; return ax?.response?.data?.error ?? ax?.message ?? 'request failed'; }
 
 interface KinJoint { joint: number; type: string; angle: number; length: number; range: [number, number] }
@@ -45,7 +45,6 @@ export function RoboticsActionPanel() {
   const [motorW, setMotorW] = useState('');
   const [sensorW, setSensorW] = useState('');
   const [computeW, setComputeW] = useState('');
-  const [recipient, setRecipient] = useState('');
 
   const [busy, setBusy] = useState<ActionId | null>(null);
   const [feedback, setFeedback] = useState<Feedback>(null);
@@ -54,7 +53,6 @@ export function RoboticsActionPanel() {
   const [fuseResult, setFuseResult] = useState<FuseResult | null>(null);
   const [batResult, setBatResult] = useState<BatResult | null>(null);
   const [mintedDtuId, setMintedDtuId] = useState<string | null>(null);
-  const [publishedDtuId, setPublishedDtuId] = useState<string | null>(null);
   const [agentReply, setAgentReply] = useState<string | null>(null);
 
   const ok = (m: string) => setFeedback({ kind: 'ok', text: m });
@@ -63,8 +61,6 @@ export function RoboticsActionPanel() {
   function parseJSON<T>(text: string): T | null { try { return JSON.parse(text) as T; } catch { return null; } }
 
   const pipe = usePipe();
-  const dmRecall = useRecallableAction({ label: 'DM', windowMs: 60_000, onUndo: async (id) => { await api.delete(`/api/social/dm/${encodeURIComponent(id)}`); } });
-  const publishRecall = useRecallableAction({ label: 'publish', windowMs: 30_000, onUndo: async (id) => { await api.delete(`/api/dtus/${encodeURIComponent(id)}/publish`); setPublishedDtuId(null); } });
 
   async function actKin() {
     if (!jointsText.trim()) { err('Paste joints JSON first.'); return; }
@@ -110,40 +106,6 @@ export function RoboticsActionPanel() {
       if (id) { setMintedDtuId(id); pipe.publish('robotics.mintedDtuId', id, { label: `Robot DTU ${id.slice(0, 8)}…` }); ok(`Robot DTU ${id.slice(0, 8)}…`); } else err('No DTU id.');
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
-  async function actDm() {
-    if (!recipient.trim()) { err('Recipient required.'); return; }
-    setBusy('dm'); setFeedback(null);
-    const body = [`🤖 Robotics bench`, '',
-      kinResult ? `${kinResult.degreesOfFreedom}-DOF ${kinResult.type} · reach ${kinResult.maxReach}` : '',
-      pathResult ? `Path: ${pathResult.totalDistance} mm over ${pathResult.waypoints} waypoints · ${pathResult.estimatedTime}` : '',
-      fuseResult ? `Sensor fusion: ${fuseResult.fusedValue} (${fuseResult.fusedConfidence}% conf, ${fuseResult.sensorCount} sensors)` : '',
-      batResult ? `Battery: ${batResult.estimatedRuntime} (safe ${batResult.safeRuntime})` : '',
-      mintedDtuId ? `\n[DTU ${mintedDtuId}]` : '',
-    ].filter(Boolean).join('\n');
-    try {
-      const messageId = await dmRecall.run(async () => {
-        const r = await api.post('/api/social/dm', { toUserId: recipient.trim(), content: body });
-        if (r.data?.ok === false) throw new Error(r.data?.error ?? 'send failed');
-        return r.data?.message?.id as string;
-      });
-      if (messageId) { ok('Sent. 60s to recall.'); setRecipient(''); }
-    } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
-  }
-  async function actPublish() {
-    if (!kinResult) { err('Run kinematics first.'); return; }
-    setBusy('publish'); setFeedback(null);
-    try {
-      const id = await publishRecall.run(async () => {
-        const r = await api.post('/api/lens/run', { domain: 'dtu', name: 'create', input: withContentLicense({ title: `Robot spec — ${kinResult.degreesOfFreedom}-DOF`, tags: ['robotics', 'spec', 'public'], source: 'robotics:spec:publish', meta: { visibility: 'public', consent: { allowCitations: true }, kin: kinResult, bat: batResult } }, 'software', ['private', 'public_view', 'social_post']) });
-        const newId = r.data?.result?.dtu?.id ?? r.data?.dtu?.id ?? r.data?.result?.id;
-        if (!newId) throw new Error('No DTU id.');
-        const pub = await api.post(`/api/dtus/${encodeURIComponent(newId)}/publish`);
-        if (pub.data?.ok === false) throw new Error(pub.data?.error ?? 'publish failed');
-        return newId as string;
-      });
-      if (id) { setPublishedDtuId(id); pipe.publish('robotics.publishedDtuId', id, { label: `Public robot spec ${id.slice(0, 8)}…` }); ok(`Published ${id.slice(0, 8)}… · 30s to recall.`); }
-    } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
-  }
   async function actAgent() {
     setBusy('agent'); setFeedback(null); setAgentReply(null);
     try {
@@ -160,8 +122,6 @@ export function RoboticsActionPanel() {
     { id: 'fuse' as ActionId, label: 'Sensor fusion', desc: 'weighted-avg estimator', icon: Cpu, accent: '#06b6d4', handler: actFuse },
     { id: 'bat' as ActionId, label: 'Battery', desc: 'runtime + safe budget', icon: BatteryFull, accent: '#22c55e', handler: actBat },
     { id: 'mint' as ActionId, label: mintedDtuId ? 'Saved' : 'Mint', desc: mintedDtuId ? `${mintedDtuId.slice(0, 8)}…` : 'Private robot DTU', icon: Sparkles, accent: '#f97316', handler: actMint },
-    { id: 'dm' as ActionId, label: 'DM', desc: 'Send spec brief', icon: Send, accent: '#f472b6', handler: actDm },
-    { id: 'publish' as ActionId, label: publishedDtuId ? 'Published' : 'Publish', desc: publishedDtuId ? `${publishedDtuId.slice(0, 8)}…` : 'Public robot spec', icon: Globe, accent: '#15803d', handler: actPublish },
     { id: 'agent' as ActionId, label: 'Review', desc: 'Agent: deployment + risk', icon: Wand2, accent: '#eab308', handler: actAgent },
   ];
 
@@ -191,11 +151,6 @@ export function RoboticsActionPanel() {
           <input type="text" value={motorW} onChange={(e) => setMotorW(e.target.value)} className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-white font-mono" placeholder="Motor W" />
           <input type="text" value={sensorW} onChange={(e) => setSensorW(e.target.value)} className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-white font-mono" placeholder="Sensor W" />
           <input type="text" value={computeW} onChange={(e) => setComputeW(e.target.value)} className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-white font-mono" placeholder="Compute W" />
-          <input type="text" value={recipient} onChange={(e) => setRecipient(e.target.value)} className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-white" placeholder="DM recipient" />
-        </div>
-        <div className="md:col-span-3 flex items-center gap-2 flex-wrap">
-          <RecallSlot ctl={dmRecall} />
-          <RecallSlot ctl={publishRecall} />
         </div>
       </div>
 
