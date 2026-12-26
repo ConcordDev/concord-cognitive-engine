@@ -33,10 +33,45 @@ import { parisLifeClosedForm } from "../../simulation/degradation-kinetics.js";
 import { listSolvers } from "../physics/registry.js";
 import { listTieredSolvers, engineAvailability, ENGINE_TIER_EXCEPTIONS } from "../select.js";
 import { directChecks, directCatalogue, directSolverIds } from "./direct.js";
+import { runEngine as defaultRunEngine } from "../engines/run-engine.js";
 import { FAMILIES, taughtSolverIds } from "../build/catalogue.js";
 import "../index.js"; // registers every solver, so catalogue counts are import-path independent
 
 const port = (name, dim, unit, opts = {}) => ({ name, dim, unit, required: opts.required !== false, ...opts });
+
+/**
+ * One engine-tier call through runEngine (local binary or RPC to the
+ * second machine — engines/rpc.js decides; the chain never knows).
+ * Anything but a PASS with every declared field finite is NOT_COMPUTED
+ * carrying runEngine's exact reason (engine_unavailable:<id>,
+ * engine_failed:<id>:<detail>, engine_not_converged:<id>) — never a
+ * fallback number, never a claimed PASS. ctx.runEngine is the test
+ * override seam; production defaults to the real runEngine.
+ */
+async function callEngine(ctx, engine, op, request, fields) {
+  const run = ctx?.runEngine || defaultRunEngine;
+  let r;
+  try {
+    r = await run(engine, op, request);
+  } catch (e) {
+    return { notComputed: `engine_failed:${engine}:${e?.message || e}`,
+      engine: { id: engine, op, provenance: null } };
+  }
+  const meta = { id: engine, op, provenance: r?.provenance ?? null,
+    ...(r?.cached ? { cached: true } : {}),
+    ...(Number.isFinite(r?.runtimeMs) ? { runtimeMs: r.runtimeMs } : {}) };
+  if (!r || r.status !== "PASS") {
+    return { notComputed: r?.reason || `engine_unavailable:${engine}`, engine: meta };
+  }
+  const outputs = r.outputs || {};
+  const bad = fields.find((f) => !Number.isFinite(outputs[f]));
+  if (bad) {
+    return { notComputed: `engine_failed:${engine}:non-finite ${bad} in engine result — rejected, not plugged downstream`,
+      engine: meta };
+  }
+  return { outputs, engine: meta,
+    notes: [`engine ${engine} op ${op} via runEngine${meta.provenance?.version ? ` v${meta.provenance.version}` : ""}${meta.cached ? " (cached run)" : ""}`] };
+}
 
 /**
  * Chainable checks. inputs/outputs are typed ports; run(v) receives SI
@@ -168,9 +203,98 @@ const BASE_CHECKS = {
   },
 };
 
+/**
+ * Engine-tier checks (async: true) — typed plugs around the live kernel
+ * contracts in engines/kernels/, read field-for-field. Only outputs a
+ * kernel actually returns are declared: the OpenFOAM cavity kernel
+ * serves centreline velocities (no drag force/pressure), the Code_Aster
+ * kernel is a uniaxial tension bar (no cantilever, no stress field —
+ * axialStress below is the derived F/A, labelled derived), the SWMM
+ * kernel serves outfall volume (no peak flow), and the Elmer kernel is
+ * a magnetodynamics coil scalar with no temperature/heat-flux output,
+ * so no engine.elmer.thermal check exists until a thermal kernel does.
+ * These run only via runChainAsync; sync runChain refuses them as
+ * NOT_COMPUTED. An absent engine is NOT_COMPUTED engine_unavailable.
+ */
+const ENGINE_CHECKS = {
+  "engine.openfoam.cavity": {
+    title: "OpenFOAM lid-driven cavity centreline (fixed Re=100 benchmark case)",
+    solver: "engine.openfoam", async: true, engine: "openfoam", op: "cavity",
+    reference: "kernel-openfoam.py cavity: unit square, lid 1 m/s, nu=0.01, centreline u vs Ghia et al. 1982; fixed case, endTime is the only input",
+    inputs: [port("endTime", "time", "s", { required: false })],
+    outputs: [port("uY08516", "velocity", "m/s"), port("uY06172", "velocity", "m/s"),
+      port("uY04531", "velocity", "m/s"), port("uY01719", "velocity", "m/s"),
+      port("uLid", "velocity", "m/s"), port("maxDeviation", "ratio", "1")],
+    async run(v, _step, ctx) {
+      const endTime = v.endTime ?? 10;
+      if (!(endTime >= 1 && endTime <= 60)) {
+        return { notComputed: `endTime ${endTime} s is outside the cavity kernel's [1, 60] s range` };
+      }
+      const r = await callEngine(ctx, "openfoam", "cavity", { endTime },
+        ["uY08516", "uY06172", "uY04531", "uY01719", "uLid", "maxDeviation"]);
+      if (r.notComputed) return r;
+      const o = r.outputs;
+      return { outputs: { uY08516: o.uY08516, uY06172: o.uY06172, uY04531: o.uY04531,
+          uY01719: o.uY01719, uLid: o.uLid, maxDeviation: o.maxDeviation },
+        margins: [{ check: "centreline deviation vs Ghia reference ≤ 0.05", demand: o.maxDeviation, capacity: 0.05, unit: "1" }],
+        notes: [...r.notes, "fixed benchmark case (Re=100, lid 1 m/s, unit square): velocities are this case's, not a general drag/pressure result"],
+        engine: r.engine };
+    },
+  },
+  "engine.code-aster.tension": {
+    title: "Code_Aster uniaxial tension bar (tip displacement)",
+    solver: "engine.code-aster", async: true, engine: "code-aster", op: "tension",
+    reference: "kernel-code-aster.py tension: single HEXA8 bar, delta vs exact PL/(EA); axialStress is derived F/A, not an engine field",
+    inputs: [port("length", "length", "m"), port("area", "area", "m2"),
+      port("youngsModulus", "pressure", "GPa", { required: false, defaultFrom: "material" }),
+      port("force", "force", "N"),
+      port("yield", "pressure", "MPa", { required: false, defaultFrom: "material" })],
+    outputs: [port("displacement", "length", "m"), port("expectedDisplacement", "length", "m"),
+      port("relError", "ratio", "1"), port("axialStress", "pressure", "MPa")],
+    async run(v, _step, ctx) {
+      for (const name of ["length", "area", "youngsModulus", "force"]) {
+        if (!(v[name] > 0)) return { notComputed: `${name} must be positive for the tension kernel, got ${v[name]}` };
+      }
+      const r = await callEngine(ctx, "code-aster", "tension",
+        { lengthM: v.length, areaM2: v.area, ePa: v.youngsModulus, forceN: v.force },
+        ["tipDisplacement", "expectedDisplacement", "relError"]);
+      if (r.notComputed) return r;
+      const o = r.outputs;
+      const axialStress = v.force / v.area;
+      return { outputs: { displacement: o.tipDisplacement, expectedDisplacement: o.expectedDisplacement,
+          relError: o.relError, axialStress },
+        margins: [
+          { check: "engine displacement vs exact PL/(EA), relError ≤ 1e-3", demand: o.relError, capacity: 1e-3, unit: "1" },
+          ...(v.yield != null ? [{ check: "axial stress (derived F/A) ≤ yield", demand: axialStress, capacity: v.yield, unit: "Pa" }] : []),
+        ],
+        notes: [...r.notes, "axialStress is derived F/A for the uniaxial bar, not a Code_Aster stress field; displacement/relError are the engine's"],
+        engine: r.engine };
+    },
+  },
+  "engine.swmm.runoff": {
+    title: "EPA SWMM runoff (fixed 1 ha impervious catchment, outfall volume)",
+    solver: "engine.swmm", async: true, engine: "swmm", op: "runoff",
+    reference: "kernel-swmm.py runoff: 1 ha, 100% impervious, zero depression storage, 1 h design storm; volume vs analytic rain×area",
+    inputs: [port("rainDepth", "length", "mm")],
+    outputs: [port("outfallVolume", "volume", "m3"), port("expectedVolume", "volume", "m3"),
+      port("relError", "ratio", "1")],
+    async run(v, _step, ctx) {
+      if (!(v.rainDepth > 0)) return { notComputed: `rainDepth must be positive for the runoff kernel, got ${v.rainDepth} m` };
+      const r = await callEngine(ctx, "swmm", "runoff", { rainMm: v.rainDepth * 1000 },
+        ["outfallVolumeM3", "expectedVolumeM3", "relError"]);
+      if (r.notComputed) return r;
+      const o = r.outputs;
+      return { outputs: { outfallVolume: o.outfallVolumeM3, expectedVolume: o.expectedVolumeM3, relError: o.relError },
+        margins: [{ check: "outfall volume vs analytic rain×area, relError ≤ 0.15", demand: o.relError, capacity: 0.15, unit: "1" }],
+        notes: [...r.notes, "fixed catchment (1 ha, 100% impervious, no losses): volume is this case's, and the kernel returns no peak flow"],
+        engine: r.engine };
+    },
+  },
+};
+
 // Dimension-typed direct-call solvers join as checks too (props.material
 // per property, von Mises, mesh-convergence GCI) — same typed plugs.
-export const CHECKS = Object.freeze({ ...BASE_CHECKS, ...directChecks() });
+export const CHECKS = Object.freeze({ ...BASE_CHECKS, ...directChecks(), ...ENGINE_CHECKS });
 
 const MATERIAL_PORTS = {
   density: (m) => m.densityKgM3, pricePerKg: (m) => m.costPerKgUsd,
@@ -271,89 +395,157 @@ export function validateChain(steps) {
 }
 
 /**
- * Run a chain in dependency order. Returns per-step envelopes with
- * provenance plugs: every input records { port, si, unit, display, from }
- * where from is "stated", "default: <source>", "material:<id>", or
- * "stepId.output (value unit → converted)".
+ * Shared chain core: validation gate, per-step input plugging (typed
+ * conversion + provenance), and result finishing (margins, FAIL /
+ * NOT_COMPUTED gating) are identical for runChain and runChainAsync —
+ * the only difference is whether an async engine check may run.
  */
-export function runChain(steps) {
+function chainGate(steps) {
   const v = validateChain(steps);
-  if (!v.ok) return { ok: false, errors: v.errors, questions: v.questions, steps: [] };
-  if (v.questions.length) {return { ok: false, error: "missing_inputs", questions: v.questions, steps: [],
-    message: `Missing inputs — ask, don't assume: ${v.questions.map((q) => q.ask).join(" ")}` };}
-  const byId = new Map(steps.map((s) => [s.id, s]));
-  const results = new Map();
-  const out = [];
-  for (const id of v.order) {
-    const s = byId.get(id), check = CHECKS[s.check];
-    const values = {}, plugs = [];
-    let blocked = null;
-    const mat = s.material ? getMaterial(resolveMaterialName(s.material)?.id || s.material) : null;
-    for (const p of check.inputs) {
-      const spec = (s.inputs || {})[p.name];
-      if (spec?.from) {
-        const [srcId, outName] = String(spec.from).split(".");
-        const srcRes = results.get(srcId);
-        const srcOut = CHECKS[byId.get(srcId).check].outputs.find((o) => o.name === outName);
-        if (!srcRes || srcRes.status === "FAIL" || srcRes.status === "NOT_COMPUTED" || srcRes.outputs[outName] == null) {
-          blocked = `input ${p.name} plugs from ${spec.from}, but step ${srcId} ${srcRes ? `ended ${srcRes.status}` : "did not run"} — downstream not computed on a failed step`;
-          break;
-        }
-        const si = srcRes.outputs[outName].si;
-        values[p.name] = si;
-        plugs.push({ port: p.name, si, unit: p.unit, display: `${convertFromSI(si, p.unit)} ${p.unit}`,
-          from: `${spec.from} (${srcRes.outputs[outName].display} → ${convertFromSI(si, p.unit)} ${p.unit})` });
-      } else if (spec != null && p.type && p.type !== "quantity") {
-        values[p.name] = spec;
-        plugs.push({ port: p.name, type: p.type, display: Array.isArray(spec) ? `[${spec.length} entries]` : String(spec).slice(0, 60), from: "stated" });
-      } else if (spec != null) {
-        const errs = [];
-        const lit = literalSI(spec.default != null ? { value: spec.default, unit: spec.unit } : spec, p, `step ${id}.${p.name}`, errs);
-        values[p.name] = lit.si;
-        plugs.push({ port: p.name, si: lit.si, unit: p.unit, display: lit.display,
-          from: spec.default != null ? `default: ${spec.source}` : (spec.source || "stated") });
-      } else if (p.defaultFrom === "material" && mat && MATERIAL_PORTS[p.name]?.(mat) != null) {
-        const si = MATERIAL_PORTS[p.name](mat);
-        values[p.name] = si;
-        plugs.push({ port: p.name, si, unit: p.unit, display: `${convertFromSI(si, p.unit)} ${p.unit}`, from: `material:${mat.id}` });
-      } else if (p.required) {
-        blocked = `missing required input ${p.name}`;
+  if (!v.ok) return { refusal: { ok: false, errors: v.errors, questions: v.questions, steps: [] } };
+  if (v.questions.length) {return { refusal: { ok: false, error: "missing_inputs", questions: v.questions, steps: [],
+    message: `Missing inputs — ask, don't assume: ${v.questions.map((q) => q.ask).join(" ")}` }};}
+  return { v, byId: new Map(steps.map((s) => [s.id, s])) };
+}
+
+function stepInputs(id, s, check, byId, results) {
+  const values = {}, plugs = [];
+  let blocked = null;
+  const mat = s.material ? getMaterial(resolveMaterialName(s.material)?.id || s.material) : null;
+  for (const p of check.inputs) {
+    const spec = (s.inputs || {})[p.name];
+    if (spec?.from) {
+      const [srcId, outName] = String(spec.from).split(".");
+      const srcRes = results.get(srcId);
+      const srcOut = CHECKS[byId.get(srcId).check].outputs.find((o) => o.name === outName);
+      if (!srcRes || srcRes.status === "FAIL" || srcRes.status === "NOT_COMPUTED" || srcRes.outputs[outName] == null) {
+        blocked = `input ${p.name} plugs from ${spec.from}, but step ${srcId} ${srcRes ? `ended ${srcRes.status}` : "did not run"} — downstream not computed on a failed step`;
         break;
       }
+      const si = srcRes.outputs[outName].si;
+      values[p.name] = si;
+      plugs.push({ port: p.name, si, unit: p.unit, display: `${convertFromSI(si, p.unit)} ${p.unit}`,
+        from: `${spec.from} (${srcRes.outputs[outName].display} → ${convertFromSI(si, p.unit)} ${p.unit})` });
+    } else if (spec != null && p.type && p.type !== "quantity") {
+      values[p.name] = spec;
+      plugs.push({ port: p.name, type: p.type, display: Array.isArray(spec) ? `[${spec.length} entries]` : String(spec).slice(0, 60), from: "stated" });
+    } else if (spec != null) {
+      const errs = [];
+      const lit = literalSI(spec.default != null ? { value: spec.default, unit: spec.unit } : spec, p, `step ${id}.${p.name}`, errs);
+      values[p.name] = lit.si;
+      plugs.push({ port: p.name, si: lit.si, unit: p.unit, display: lit.display,
+        from: spec.default != null ? `default: ${spec.source}` : (spec.source || "stated") });
+    } else if (p.defaultFrom === "material" && mat && MATERIAL_PORTS[p.name]?.(mat) != null) {
+      const si = MATERIAL_PORTS[p.name](mat);
+      values[p.name] = si;
+      plugs.push({ port: p.name, si, unit: p.unit, display: `${convertFromSI(si, p.unit)} ${p.unit}`, from: `material:${mat.id}` });
+    } else if (p.required) {
+      blocked = `missing required input ${p.name}`;
+      break;
     }
-    let result;
-    if (blocked) {
-      result = { id, check: s.check, solver: check.solver, status: "NOT_COMPUTED", reason: blocked, inputs: plugs, outputs: {} };
-    } else {
-      let raw;
-      try { raw = check.run(values, s); } catch (e) { raw = { notComputed: e.message }; }
-      const missingOut = raw.notComputed ? null
-        : check.outputs.find((o) => !Number.isFinite(raw.outputs?.[o.name]));
-      if (raw.notComputed || missingOut) {
-        // A check that returns NaN/missing for a declared output (e.g.
-        // conduction with no conductivity on the material) is
-        // NOT_COMPUTED naming the output — never a PASS with holes.
-        result = { id, check: s.check, solver: check.solver, status: "NOT_COMPUTED",
-          reason: raw.notComputed || `${s.check} returned no finite ${missingOut.name} (a required input value was absent — e.g. the named material carries no such property; state it or plug it)`,
-          inputs: plugs, outputs: {} };
-      } else {
-        const outputs = {};
-        for (const o of check.outputs) {
-          const si = raw.outputs[o.name];
-          if (Number.isFinite(si)) outputs[o.name] = { si, unit: o.unit, dim: o.dim, display: `${Number(convertFromSI(si, o.unit).toPrecision(6))} ${o.unit}` };
-        }
-        const margins = (raw.margins || []).map((m) => ({ ...m, utilization: m.demand / m.capacity }));
-        result = { id, check: s.check, solver: check.solver, reference: check.reference,
-          status: margins.some((m) => m.utilization > 1) ? "FAIL" : "PASS",
-          inputs: plugs, outputs, margins, notes: raw.notes || [] };
-      }
-    }
-    results.set(id, result); out.push(result);
   }
+  return { values, plugs, blocked };
+}
+
+function finishStep(id, s, check, plugs, raw) {
+  const meta = check.async ? { async: true, engine: check.engine, op: check.op } : {};
+  const missingOut = raw.notComputed ? null
+    : check.outputs.find((o) => !Number.isFinite(raw.outputs?.[o.name]));
+  if (raw.notComputed || missingOut) {
+    // A check that returns NaN/missing for a declared output (e.g.
+    // conduction with no conductivity on the material) is
+    // NOT_COMPUTED naming the output — never a PASS with holes.
+    return { id, check: s.check, solver: check.solver, ...meta, status: "NOT_COMPUTED",
+      reason: raw.notComputed || `${s.check} returned no finite ${missingOut.name} (a required input value was absent — e.g. the named material carries no such property; state it or plug it)`,
+      inputs: plugs, outputs: {}, ...(raw.engine ? { engineRun: raw.engine } : {}) };
+  }
+  const outputs = {};
+  for (const o of check.outputs) {
+    const si = raw.outputs[o.name];
+    if (Number.isFinite(si)) outputs[o.name] = { si, unit: o.unit, dim: o.dim, display: `${Number(convertFromSI(si, o.unit).toPrecision(6))} ${o.unit}` };
+  }
+  const margins = (raw.margins || []).map((m) => ({ ...m, utilization: m.demand / m.capacity }));
+  return { id, check: s.check, solver: check.solver, reference: check.reference, ...meta,
+    status: margins.some((m) => m.utilization > 1) ? "FAIL" : "PASS",
+    inputs: plugs, outputs, margins, notes: raw.notes || [],
+    ...(raw.engine ? { engineRun: raw.engine } : {}) };
+}
+
+function chainResult(v, out) {
   const verdict = out.some((r) => r.status === "FAIL") ? "FAIL"
     : out.some((r) => r.status === "NOT_COMPUTED") ? "NOT_COMPUTED" : "PASS";
   return { ok: true, verdict, order: v.order, steps: out,
     trace: out.flatMap((r) => r.inputs.map((i) => `${r.id}.${i.port} ← ${i.from}`)) };
+}
+
+/**
+ * Run a chain in dependency order. Returns per-step envelopes with
+ * provenance plugs: every input records { port, si, unit, display, from }
+ * where from is "stated", "default: <source>", "material:<id>", or
+ * "stepId.output (value unit → converted)".
+ *
+ * Synchronous and unchanged for in-process checks: an async engine
+ * check in a sync chain is NOT_COMPUTED naming runChainAsync, and its
+ * downstream plugs block exactly like any NOT_COMPUTED step.
+ */
+export function runChain(steps) {
+  const gate = chainGate(steps);
+  if (gate.refusal) return gate.refusal;
+  const { v, byId } = gate;
+  const results = new Map();
+  const out = [];
+  for (const id of v.order) {
+    const s = byId.get(id), check = CHECKS[s.check];
+    const { values, plugs, blocked } = stepInputs(id, s, check, byId, results);
+    let result;
+    if (blocked) {
+      result = { id, check: s.check, solver: check.solver,
+        ...(check.async ? { async: true, engine: check.engine, op: check.op } : {}),
+        status: "NOT_COMPUTED", reason: blocked, inputs: plugs, outputs: {} };
+    } else if (check.async) {
+      result = finishStep(id, s, check, plugs,
+        { notComputed: `engine check requires runChainAsync (${s.check} runs engine ${check.engine} op ${check.op}; the synchronous runChain cannot await it)` });
+    } else {
+      let raw;
+      try { raw = check.run(values, s); } catch (e) { raw = { notComputed: e.message }; }
+      result = finishStep(id, s, check, plugs, raw);
+    }
+    results.set(id, result); out.push(result);
+  }
+  return chainResult(v, out);
+}
+
+/**
+ * Async twin of runChain: identical validation, typed-port conversion,
+ * provenance trace, and FAIL / NOT_COMPUTED gating, but async engine
+ * checks are awaited — check.run(values, step, ctx) with
+ * ctx.runEngine defaulting to engines/run-engine.js (local binary or
+ * RPC to the second machine). opts.runEngine overrides it so tests can
+ * mock engine calls without live binaries. Sync checks run as before.
+ */
+export async function runChainAsync(steps, opts = {}) {
+  const gate = chainGate(steps);
+  if (gate.refusal) return gate.refusal;
+  const { v, byId } = gate;
+  const ctx = { runEngine: opts.runEngine || defaultRunEngine };
+  const results = new Map();
+  const out = [];
+  for (const id of v.order) {
+    const s = byId.get(id), check = CHECKS[s.check];
+    const { values, plugs, blocked } = stepInputs(id, s, check, byId, results);
+    let result;
+    if (blocked) {
+      result = { id, check: s.check, solver: check.solver,
+        ...(check.async ? { async: true, engine: check.engine, op: check.op } : {}),
+        status: "NOT_COMPUTED", reason: blocked, inputs: plugs, outputs: {} };
+    } else {
+      let raw;
+      try { raw = await check.run(values, s, ctx); } catch (e) { raw = { notComputed: e.message }; }
+      result = finishStep(id, s, check, plugs, raw || { notComputed: `${s.check} returned no result` });
+    }
+    results.set(id, result); out.push(result);
+  }
+  return chainResult(v, out);
 }
 
 /**
@@ -401,12 +593,13 @@ export function solverCatalogue() {
     families: FAMILIES.map((f) => f.id),
     chainable: Object.entries(CHECKS).map(([id, c]) => ({
       id, title: c.title, solver: c.solver, reference: c.reference,
+      async: Boolean(c.async), engine: c.engine ?? null, op: c.op ?? null,
       inputs: c.inputs, outputs: c.outputs,
     })),
     direct: directCat,
     engines,
     engineTierExceptions: ENGINE_TIER_EXCEPTIONS,
-    note: "Chainable checks compose via runChain with typed plugs. Direct-call solvers run via conkay_design.solve.direct "
+    note: "Chainable checks compose via runChain (sync) / runChainAsync (async engine checks, marked async with engine+op) with typed plugs. Direct-call solvers run via conkay_design.solve.direct "
       + "{ solver, target, inputs, tier? } with typed port schemas (see direct). Graph solvers run on a design graph "
       + "(openDesign) when their targets match. " + engines.note
       + " Per-target engine classes (engineTierExceptions) refuse in run() as NOT_COMPUTED requires_engine_tier:* — route around them the same way.",
@@ -416,7 +609,7 @@ export function solverCatalogue() {
 /** Planner-facing text: chainable checks with ports, for the system prompt. */
 export function composeCatalogueText() {
   const lines = Object.entries(CHECKS).map(([id, c]) =>
-    `- ${id} (${c.title}): in [${c.inputs.map((p) => `${p.name}:${p.dim || p.type}${p.unit ? ` ${p.unit}` : ""}${p.required ? "" : "?"}`).join(", ")}] → out [${c.outputs.map((p) => `${p.name}:${p.dim || p.type}${p.unit ? ` ${p.unit}` : ""}`).join(", ")}]`);
+    `- ${id} (${c.title})${c.async ? ` [async engine:${c.engine} op:${c.op} — runChainAsync only; absent engine is NOT_COMPUTED engine_unavailable:${c.engine}]` : ""}: in [${c.inputs.map((p) => `${p.name}:${p.dim || p.type}${p.unit ? ` ${p.unit}` : ""}${p.required ? "" : "?"}`).join(", ")}] → out [${c.outputs.map((p) => `${p.name}:${p.dim || p.type}${p.unit ? ` ${p.unit}` : ""}`).join(", ")}]`);
   const engines = engineAvailability();
   const direct = directSolverIds();
   return [
@@ -426,18 +619,18 @@ export function composeCatalogueText() {
     "## Direct-call solvers and engine availability (route around what cannot run)",
     `Direct-call solvers (${direct.length}: ${direct.join(", ")}) run one at a time via solve.direct with typed inputs; the dimension-typed ones are already chain checks above, the rest are dimensionless/expression/array-shaped and do not plug into chains.`,
     engines.note,
-    "So: never plan a result that needs an absent engine (FEA/CFD/Meep/FEniCSx/Cantera/OCC tiers and the per-target engine classes). Use the in-process tier, a screening check, or a chain instead, and say plainly that the engine-tier result is NOT_COMPUTED (not checked) rather than implying it passed.",
+    "Engine chain checks (marked async above) run only through runChainAsync entrypoints and only serve the fixed kernel cases their references name — never generalise one into a drag/stress/peak-flow claim it does not return. When the engine is absent the step is NOT_COMPUTED (not checked) engine_unavailable:<id> and downstream plugs block; say that plainly rather than implying it passed. For every other engine tier, never plan a result that needs an absent engine (FEA/CFD/Meep/FEniCSx/Cantera/OCC tiers and the per-target engine classes): use the in-process tier, a screening check, or a sync chain instead.",
   ].join("\n");
 }
 
 /**
  * Plan a chain with a model: the model proposes steps (checks + plugs),
  * validation errors feed one repair round, then the chain runs. The model
- * never states a result — every number comes from runChain. chat(messages)
+ * never states a result — every number comes from runChainAsync. chat(messages)
  * is injected (mock in tests); brains-off returns honest no_model with the
  * chainable catalogue so a person can state steps directly.
  */
-export async function planChain({ brief, chat } = {}) {
+export async function planChain({ brief, chat, runEngine } = {}) {
   if (!String(brief || "").trim()) return { ok: false, error: "empty_brief", message: "Tell me what to check, with sizes, loads and units." };
   if (typeof chat !== "function") {return { ok: false, error: "no_model",
     message: "I need my language model to compose a novel solver chain, and I can't reach it right now. State the steps directly, or use a known design phrasing.",
@@ -466,7 +659,7 @@ export async function planChain({ brief, chat } = {}) {
         { role: "user", content: `Chain validation refused:\n${v.errors.map((e) => `- ${e}`).join("\n")}\nFix the plugs/ports and reply with the full JSON object.` });
       continue;
     }
-    const ran = runChain(plan.steps);
+    const ran = await runChainAsync(plan.steps, { runEngine });
     return { ok: ran.ok, summary: String(plan.summary || "").slice(0, 400),
       questions: [...(plan.questions || []), ...(ran.questions || [])],
       assumptions: plan.assumptions || [], steps: plan.steps, result: ran, attempts: attempt };

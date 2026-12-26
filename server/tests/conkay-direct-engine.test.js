@@ -24,7 +24,7 @@ test("inventory counted at source: 33 direct, 0 unreachable, catalogue reachabil
   assert.equal(c.counts.plannerTaught, 138); // taughtSolverIds at source, not the stale hardcoded 21
   assert.equal(c.counts.graph, 0); // graph-capable but untaught
   assert.equal(c.counts.graphCapable, 138);
-  assert.equal(c.counts.chainableChecks, 18); // 8 base + 8 props + von-mises + gci
+  assert.equal(c.counts.chainableChecks, 21); // 8 base + 8 props + von-mises + gci + 3 async engine checks
   for (const s of c.solvers) assert.ok(["direct", "planner-taught", "graph"].includes(s.reachability), s.id);
   assert.ok(!JSON.stringify(c).includes("graph-or-direct"));
   assert.ok(!c.note.includes("no graph/API route yet"));
