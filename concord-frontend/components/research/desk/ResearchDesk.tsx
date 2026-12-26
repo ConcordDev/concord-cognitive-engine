@@ -24,6 +24,7 @@ const PdfReader = dynamic(() => import('./PdfReader').then((m) => m.PdfReader), 
 const LinkMap = dynamic(() => import('./LinkMap').then((m) => m.LinkMap), { ssr: false, loading: () => <LensLoading /> });
 const Board = dynamic(() => import('./Board').then((m) => m.Board), { ssr: false, loading: () => <LensLoading /> });
 const Claims = dynamic(() => import('./Claims').then((m) => m.Claims), { ssr: false, loading: () => <LensLoading /> });
+const Notebook = dynamic(() => import('./Notebook').then((m) => m.Notebook), { ssr: false, loading: () => <LensLoading /> });
 const Ask = dynamic(() => import('./Ask').then((m) => m.Ask), { ssr: false, loading: () => <LensLoading /> });
 const Connect = dynamic(() => import('./Connect').then((m) => m.Connect), { ssr: false });
 const SaveFromAddress = dynamic(() => import('./SavePage').then((m) => m.SaveFromAddress), { ssr: false });
@@ -32,7 +33,7 @@ const Analyze = dynamic(() => import('./AnalyzeLibrary').then((m) => m.AnalyzeLi
 
 const Upkeep = dynamic(() => import('./Upkeep').then((m) => m.Upkeep), { ssr: false, loading: () => <LensLoading /> });
 
-export const TABS = [{ id: 'library', name: 'Library', keys: 'l' }, { id: 'ask', name: 'Ask', keys: 'k' }, { id: 'notes', name: 'Notes', keys: 'o' }, { id: 'claims', name: 'Claims', keys: 'c' }, { id: 'maps', name: 'Maps', keys: 'm' }, { id: 'review', name: 'Review', keys: 'r' }] as const;
+export const TABS = [{ id: 'library', name: 'Library', keys: 'l' }, { id: 'ask', name: 'Ask', keys: 'k' }, { id: 'notes', name: 'Notes', keys: 'o' }, { id: 'claims', name: 'Claims', keys: 'c' }, { id: 'notebook', name: "Concord's notebook", keys: 'b' }, { id: 'maps', name: 'Maps', keys: 'm' }, { id: 'review', name: 'Review', keys: 'r' }] as const;
 type Tab = (typeof TABS)[number]['id'];
 const isTab = (v: string | null): v is Tab => TABS.some((t) => t.id === v);
 
@@ -148,6 +149,7 @@ export function ResearchDesk() {
         {tab === 'notes' ? <NotesDesk noteId={noteId} onOpen={openNote} sources={all} onOpenSource={openSource} />
           : tab === 'ask' ? <Ask key={about || ''} sources={all} ready={sources.isSuccess} about={about} onAbout={(id) => go({ about: id }, true)} onOpenAt={(id, n) => go({ tab: null, about: null, source: id, q: null, read: n ? '1' : null, page: n ? String(n) : null })} onNote={(topic, body) => newNote({ topic, body })} onAdd={() => setAdding(true)} />
           : tab === 'claims' ? <Claims sources={all} claimId={claimId} share={share} onOpen={(id) => go({ claim: id, share: null })} onOpenSource={openSource} onFind={find} />
+          : tab === 'notebook' ? <Notebook />
           : tab === 'maps' ? (
             <div className="rs-wide">
               <div className="rs-switch" role="group" aria-label="Kind of map">{([['links', 'Links'], ['board', 'Board']] as const).map(([id, name]) => <button key={id} type="button" aria-pressed={map === id} onClick={() => setMap(id)}>{name}</button>)}</div>
