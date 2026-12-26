@@ -27,6 +27,7 @@ function renderPanel() {
 describe('EnviroPanel air quality', () => {
   beforeEach(() => {
     runDomain.mockReset();
+    localStorage.clear();
   });
 
   it('does not fetch AQI on mount, then renders the Open-Meteo reading', async () => {
@@ -69,6 +70,7 @@ describe('EnviroPanel air quality', () => {
     });
     expect(runDomain).not.toHaveBeenCalled();
 
+    fireEvent.change(screen.getByPlaceholderText('ZIP, e.g. 12601'), { target: { value: '94110' } });
     fireEvent.click(screen.getByRole('button', { name: 'Load AQI' }));
     await waitFor(() => expect(runDomain).toHaveBeenCalledTimes(1));
     expect(runDomain).toHaveBeenCalledWith('environment', 'airnow-current', { input: { zipCode: '94110' } });
@@ -79,4 +81,21 @@ describe('EnviroPanel air quality', () => {
     expect(screen.getByText('Modeled CAMS data, not EPA monitor readings')).toBeInTheDocument();
     expect(screen.queryByText('API key required')).not.toBeInTheDocument();
   });
+
+  it('opens with no California example place in any feed', () => {
+    renderPanel();
+    expect(screen.getByPlaceholderText('ZIP, e.g. 12601')).toHaveValue('');
+    expect(screen.getByPlaceholderText('State')).toHaveValue('');
+    expect(screen.getByPlaceholderText('Site code')).toHaveValue('');
+    expect(screen.getByPlaceholderText('Lat')).toHaveValue('');
+    expect(screen.getByPlaceholderText('Lng')).toHaveValue('');
+  });
+
+  it('shares a saved ZIP and state across the feeds', async () => {
+    localStorage.setItem('earth-feeds-place', JSON.stringify({ zip: '12601', state: 'NY' }));
+    renderPanel();
+    await waitFor(() => expect(screen.getByPlaceholderText('ZIP, e.g. 12601')).toHaveValue('12601'));
+    expect(screen.getByPlaceholderText('State')).toHaveValue('NY');
+  });
 });
+

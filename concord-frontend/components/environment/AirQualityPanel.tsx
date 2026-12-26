@@ -2,14 +2,15 @@
 
 /**
  * AirQualityPanel — current US AQI by ZIP from Open-Meteo (CAMS model).
- * No API key. The request waits for Load AQI; the ZIP field starts at
- * 94110 only as an editable example.
+ * No API key. The request waits for Load AQI. The ZIP field starts empty,
+ * or on the ZIP this person last used here.
  */
 
 import { useState, useCallback, type FormEvent } from 'react';
 import { Wind, RefreshCw, AlertTriangle } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
+import { useFeedsPlace } from './feeds-place';
 
 interface Observation {
   reportingArea?: string | null;
@@ -97,7 +98,7 @@ export interface AirQualityPanelProps {
 }
 
 export function AirQualityPanel({ className }: AirQualityPanelProps) {
-  const [zip, setZip] = useState('94110');
+  const [zip, setZip] = useFeedsPlace('zip');
   const [data, setData] = useState<AQResponse | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -125,12 +126,12 @@ export function AirQualityPanel({ className }: AirQualityPanelProps) {
     >
       <header className="flex items-center gap-2 px-3 py-2 border-b border-zinc-800/80 bg-zinc-900/40">
         <Wind className="w-4 h-4 text-sky-300" aria-hidden="true" />
-        <h2 className="text-sm font-medium text-zinc-100 flex-1">Air quality · ZIP {zip}</h2>
+        <h2 className="text-sm font-medium text-zinc-100 flex-1">{zip ? `Air quality · ZIP ${zip}` : 'Air quality'}</h2>
         <span className="text-[10px] text-emerald-400 font-mono">Open-Meteo</span>
         <button
           type="button"
           onClick={() => void fetchData(zip)}
-          disabled={loading}
+          disabled={loading || !zip}
           className="p-1 text-zinc-400 hover:text-zinc-200"
           aria-label="Refresh"
         >
@@ -141,6 +142,7 @@ export function AirQualityPanel({ className }: AirQualityPanelProps) {
       <form onSubmit={onLookup} className="px-3 py-2 border-b border-zinc-800/40 flex gap-2">
         <input
           type="text"
+          key={zip}
           name="zip"
           defaultValue={zip}
           inputMode="numeric"
