@@ -38,7 +38,18 @@ function statusBadge(status: string) {
   return <span className={ds.badge(color)}>{status.replace(/_/g, ' ')}</span>;
 }
 
-export function DashboardPanel() {
+export type DashboardJump = 'notebook' | 'samples' | 'equipment' | 'protocols';
+
+/**
+ * A quiet account (fewer than three records across the lab) opens on the
+ * bench: the latest experiment, or the question that starts one, with the
+ * next step as one button. The ~35 counters of the full dashboard all read 0
+ * there and told a new researcher nothing (Dec 25 walk, phone width); they
+ * fold under "Lab dashboard" until there is something to count.
+ */
+const QUIET_RECORDS = 3;
+
+export function DashboardPanel({ onOpen }: { onOpen?: (view: DashboardJump) => void } = {}) {
   const { items: experiments } = useLensData<Experiment>('science', 'Experiment', { seed: [] });
   const { items: samples } = useLensData<SampleData>('science', 'Sample', { seed: [] });
   const { items: equipment } = useLensData<EquipmentData>('science', 'Equipment', { seed: [] });
@@ -76,6 +87,44 @@ export function DashboardPanel() {
       hazardousSamples,
     };
   }, [experiments, samples, equipment, analyses, publications]);
+
+  const records = experiments.length + samples.length + equipment.length + analyses.length + publications.length;
+  if (records < QUIET_RECORDS) {
+    const latest = experiments[0];
+    const latestData = latest ? (latest.data as unknown as Experiment) : null;
+    return (
+      <div className="space-y-4" data-testid="science-bench">
+        <section className="rounded-xl border border-neon-purple/30 bg-lattice-elevated/30 p-5">
+          {latest ? (
+            <>
+              <p className="text-[11px] uppercase tracking-wider text-gray-400">On your bench</p>
+              <h2 className="mt-1 text-lg font-semibold text-white">{latest.title}</h2>
+              {latestData?.hypothesis && <p className="mt-1 text-sm text-gray-300">{latestData.hypothesis}</p>}
+              <div className="mt-2">{statusBadge(latest.meta.status)}</div>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <button type="button" onClick={() => onOpen?.('notebook')} className="rounded-lg bg-neon-purple/20 px-4 py-2 text-sm font-medium text-white hover:bg-neon-purple/30">Open the notebook</button>
+                <button type="button" onClick={() => onOpen?.('samples')} className="rounded-lg border border-white/10 px-4 py-2 text-sm text-gray-200 hover:bg-white/5">Log a sample</button>
+              </div>
+            </>
+          ) : (
+            <>
+              <h2 className="text-lg font-semibold text-white">What are you testing?</h2>
+              <p className="mt-1 text-sm text-gray-300">Write the question and your hypothesis. Samples, equipment and results attach to it as you go.</p>
+              <button type="button" onClick={() => onOpen?.('notebook')} className="mt-4 rounded-lg bg-neon-purple/20 px-4 py-2 text-sm font-medium text-white hover:bg-neon-purple/30">New experiment</button>
+            </>
+          )}
+        </section>
+        <div className="flex flex-wrap gap-2 text-sm">
+          <button type="button" onClick={() => onOpen?.('protocols')} className="rounded-lg border border-white/10 px-3 py-1.5 text-gray-300 hover:bg-white/5">Write a protocol</button>
+          <button type="button" onClick={() => onOpen?.('equipment')} className="rounded-lg border border-white/10 px-3 py-1.5 text-gray-300 hover:bg-white/5">Add equipment</button>
+        </div>
+        <details className={ds.panel}>
+          <summary className="cursor-pointer text-sm text-gray-300">Lab dashboard</summary>
+          <p className={cn(ds.textMuted, 'mt-2 text-xs')}>Counts for experiments, samples, equipment, analyses and publications show here once you have a few records.</p>
+        </details>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
