@@ -247,4 +247,15 @@ describe('voice lens — four UX states', () => {
     // The newest take is selected on load, so the clock also shows in transport.
     expect(getAllByText('01:35').length).toBeGreaterThan(0);
   });
+
+  it('shows one record button in the booth, and the floating Record only on other views', async () => {
+    const { getByRole, queryByTitle } = render(<VoiceLensPage />);
+    expect(queryByTitle('Start recording')).toBeNull();
+    const nav = getByRole('navigation', { name: 'Voice views' });
+    await act(async () => { fireEvent.click(within(nav).getByText(/Transcripts/i)); });
+    expect(queryByTitle('Start recording')).not.toBeNull();
+    await act(async () => { fireEvent.click(queryByTitle('Start recording')!); });
+    expect(queryByTitle('Start recording')).toBeNull();
+  });
 });
+
