@@ -145,3 +145,29 @@ describe('voice take playback after reload', () => {
     expect(screen.getByText('Best')).toBeInTheDocument();
   });
 });
+
+describe('microphone picker', () => {
+  it('shows "Allow microphone" until permission, then the real devices, and records from the one picked', async () => {
+    let allowed = false;
+    const getUserMedia = vi.fn(async () => { allowed = true; return { getTracks: () => [{ stop: vi.fn() }] }; });
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: {
+        getUserMedia,
+        enumerateDevices: vi.fn(async () => (allowed
+          ? [{ kind: 'audioinput', deviceId: 'usb-1', label: 'USB Mic' }, { kind: 'audioinput', deviceId: 'int-1', label: 'MacBook Microphone' }]
+          : [{ kind: 'audioinput', deviceId: '', label: '' }])),
+      },
+    });
+    render(<VoiceBoothPanel />);
+    const allow = await screen.findByTestId('voice-allow-mic');
+    expect(allow.textContent).toBe('Allow microphone');
+    expect(screen.queryByText('Built-in Microphone')).toBeNull();
+    fireEvent.click(allow);
+    const picker = await screen.findByRole('combobox', { name: 'Microphone' });
+    expect(Array.from((picker as HTMLSelectElement).options).map((o) => o.textContent)).toEqual(['USB Mic', 'MacBook Microphone']);
+    fireEvent.change(picker, { target: { value: 'int-1' } });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Record' })[0]);
+    await waitFor(() => expect(getUserMedia).toHaveBeenLastCalledWith({ audio: { deviceId: { exact: 'int-1' } } }));
+  });
+});
