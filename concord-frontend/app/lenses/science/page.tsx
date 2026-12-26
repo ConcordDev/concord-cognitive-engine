@@ -128,7 +128,7 @@ export default function ScienceLensPage() {
       >
         <div className="space-y-5">
           <div id="science-skip">
-            {active === 'dashboard' && <DashboardPanel />}
+            {active === 'dashboard' && <DashboardPanel onOpen={setActive} />}
             {artifactType && <ArtifactRoute type={artifactType} />}
             {active === 'lab' && <LabPanel />}
             {active === 'arxiv' && <ArxivPanel />}
