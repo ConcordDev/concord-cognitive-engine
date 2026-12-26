@@ -7,7 +7,7 @@
 
 import { Box, FlaskConical, FolderOpen, Hammer } from 'lucide-react';
 
-export type WorkshopView = 'table' | 'hood' | 'chain' | 'phase2' | 'make' | 'duct' | 'wall';
+export type WorkshopView = 'table' | 'hood' | 'chain' | 'phase2' | 'make' | 'duct' | 'wall' | 'idea';
 export type PlaceId = 'build' | 'test' | 'make' | 'work';
 
 export interface Place { id: PlaceId; label: string; icon: typeof Box; tools: Array<{ view: WorkshopView; label: string }> }
@@ -15,7 +15,7 @@ export interface Place { id: PlaceId; label: string; icon: typeof Box; tools: Ar
 export const PLACES: Place[] = [
   { id: 'build', label: 'Build', icon: Box, tools: [{ view: 'table', label: 'Design' }] },
   { id: 'test', label: 'Test', icon: FlaskConical, tools: [{ view: 'hood', label: 'Results' }, { view: 'chain', label: 'Solver chain' }, { view: 'phase2', label: 'Test bench' }] },
-  { id: 'make', label: 'Make', icon: Hammer, tools: [{ view: 'make', label: 'This design' }, { view: 'duct', label: 'Duct takeoff' }] },
+  { id: 'make', label: 'Make', icon: Hammer, tools: [{ view: 'make', label: 'This design' }, { view: 'idea', label: 'One idea' }, { view: 'duct', label: 'Duct takeoff' }] },
   { id: 'work', label: 'My work', icon: FolderOpen, tools: [{ view: 'wall', label: 'Everything' }] },
 ];
 
