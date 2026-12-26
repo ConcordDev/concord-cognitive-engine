@@ -13,7 +13,7 @@ import {
 import "./concordia-integration-phase1.js";
 import "./concordia-integration-phase2.js";
 import "./concordia-integration-phase3.js";
-// import "./concordia-integration-phase4.js";
+import "./concordia-integration-phase4.js";
 
 export {
   registerConcordiaSystem,

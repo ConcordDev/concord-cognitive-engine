@@ -301,6 +301,8 @@ reg("ambient-density", "AD-A24", "cf.world.ambientDensity", {
     return wrap(ambientDensity({ npcs,
       daySeed: typeof input.daySeed === "string" ? input.daySeed : "day",
       phase: Number.isFinite(input.phase) ? input.phase : 0.5,
+      reducedMotion: input.reducedMotion === true
+        || input.settings?.reducedMotion === true,
       profileId: typeof input.profileId === "string" ? input.profileId : "Q-Web2" }),
       { source });
   }),

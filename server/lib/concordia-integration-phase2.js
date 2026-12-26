@@ -11,7 +11,7 @@
 // headers + ConcordiaFlags constants (inventory corrections:
 // industrial-districts cf.gear.forgePanel. -> cf.hub.industrialDistricts,
 // market-plaza-anchors cf.econ.vendors -> cf.hub.marketPlaza,
-// dtu-world-objects trailing dot dropped -> cf.economy.dtuWorldObjects).
+// dtu-world-objects terminal dot dropped -> cf.economy.dtuWorldObjects).
 // Library-by-design rows are NOT registered: concordia-heap-download-
 // budget (PF-06, build/download pipeline gate), concordia-renderer-
 // reduction (PF-P08, editor/perf scene analysis), concordia-threads-spike
