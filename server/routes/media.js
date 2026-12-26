@@ -61,6 +61,7 @@ import {
   ANON_PREVIEW_SECONDS,
   viewerMayStreamFull,
 } from "../lib/media-preview-window.js";
+import { PUBLIC_AUDIO_CACHE_CONTROL, PRIVATE_CACHE_CONTROL } from "../lib/launch-protection.js";
 
 // Content types for derived thumbnail files served by GET /:id/thumbnail,
 // keyed by file extension (the original-artifact case takes its type from
@@ -593,6 +594,37 @@ export default function createMediaRouter({ STATE }) {
             "X-Concord-Preview-Method": anon.method,
             "X-Concord-Full-Requires": "sign-in",
           });
+          // Bandwidth protection: the anonymous preview of a PUBLIC,
+          // unpriced audio track is the one stream response a shared
+          // cache may keep — same bytes for every signed-out visitor.
+          // Any credential on the request, a priced tier, a share token
+          // (handled above) or a non-public privacy keeps it private.
+          // The ETag hashes the exact preview bytes served, so a
+          // revalidation after the track changes cannot 304 stale audio.
+          const anyPrice = pricedCreateOrCommercial(mediaDTU)
+            || (mediaDTU.tiers || []).some((t) => t?.enabled !== false && Number(t?.price) > 0)
+            || Number(mediaDTU.priceCc) > 0;
+          const publicAudio = (mediaDTU.privacy || "public") === "public"
+            && !mediaDTU.reviewedRelease
+            && !anyPrice
+            && mediaDTU.mediaType === "audio"
+            && String(contentType).startsWith("audio/")
+            // Only a strict preview cut is shared-cacheable. A short
+            // track served whole stays private, so a later privatize
+            // cannot leave the complete work in a shared cache.
+            && anon.buffer.length < buffer.length
+            && !req.headers.authorization
+            && !req.headers.cookie
+            && !req.headers["x-api-key"];
+          if (publicAudio) {
+            const etag = `"${createHash("sha256").update(anon.buffer).digest("hex")}"`;
+            return sendRangedBuffer(res, anon.buffer, contentType, req.headers.range, {
+              cacheControl: PUBLIC_AUDIO_CACHE_CONTROL,
+              etag,
+              ifNoneMatch: req.headers["if-none-match"],
+              ifRange: req.headers["if-range"],
+            });
+          }
           return sendRangedBuffer(res, anon.buffer, contentType, req.headers.range, { privateCache: true });
         }
         const resolved = resolvePlaybackBuffer(buffer, mediaDTU, viewerId, STATE);
@@ -604,10 +636,11 @@ export default function createMediaRouter({ STATE }) {
           res.set({ "X-Concord-Preview": "true", "X-Concord-Full-Requires": "license" });
         }
         return sendRangedBuffer(res, resolved.buffer, contentType, req.headers.range, {
-          privateCache: resolved.preview || priced,
+          privateCache: true,
           // Never a shared/CDN cache: the same URL serves a 30 s preview to a
-          // signed-out visitor and the full file to a signed-in one.
-          cacheControl: resolved.preview || priced ? null : "private, max-age=3600",
+          // signed-out visitor and the full file to a signed-in one, and a
+          // priced/private track must not linger in any cache.
+          cacheControl: PRIVATE_CACHE_CONTROL,
         });
       }
     }

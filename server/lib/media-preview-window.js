@@ -240,11 +240,34 @@ function parseByteRange(header, total) {
  * viewer is allowed to see (full file or preview). Ranges past that window
  * are 416 — they are never satisfied from a larger original.
  */
-export function sendRangedBuffer(res, buffer, contentType, rangeHeader, { privateCache = false, cacheControl = null } = {}) {
+export function sendRangedBuffer(res, buffer, contentType, rangeHeader, {
+  privateCache = false,
+  cacheControl = null,
+  etag = null,
+  ifNoneMatch = null,
+  ifRange = null,
+} = {}) {
   const total = buffer.length;
   const cache = cacheControl || (privateCache ? "private, no-store" : "public, max-age=86400");
   const type = contentType || "application/octet-stream";
-  if (rangeHeader) {
+  // Conditional request against the exact bytes being served. Only a
+  // caller that supplied an ETag for these bytes gets a 304; private
+  // responses never carry one from the media route.
+  if (etag && ifNoneMatch) {
+    const candidates = String(ifNoneMatch).split(",").map((v) => v.trim().replace(/^W\//, ""));
+    if (candidates.includes("*") || candidates.includes(etag)) {
+      res.status(304);
+      res.set({ "Cache-Control": cache, ETag: etag, "Accept-Ranges": "bytes" });
+      return res.end();
+    }
+  }
+  // If-Range: a range is only honoured against the version the client
+  // already holds; a stale validator gets the full current body (200).
+  const effectiveRange = rangeHeader && (!ifRange || !etag || String(ifRange).trim() === etag)
+    ? rangeHeader
+    : null;
+  if (effectiveRange) {
+    const rangeHeader = effectiveRange;
     const parsed = parseByteRange(rangeHeader, total);
     if (parsed.error) {
       res.status(416);
@@ -252,6 +275,7 @@ export function sendRangedBuffer(res, buffer, contentType, rangeHeader, { privat
         "Content-Range": `bytes */${total}`,
         "Accept-Ranges": "bytes",
         "Cache-Control": cache,
+        ...(etag ? { ETag: etag } : {}),
       });
       return res.json({ ok: false, error: "range_not_satisfiable" });
     }
@@ -263,6 +287,7 @@ export function sendRangedBuffer(res, buffer, contentType, rangeHeader, { privat
       "Content-Length": String(chunk.length),
       "Content-Type": type,
       "Cache-Control": cache,
+      ...(etag ? { ETag: etag } : {}),
     });
     return res.end(chunk);
   }
@@ -272,6 +297,7 @@ export function sendRangedBuffer(res, buffer, contentType, rangeHeader, { privat
     "Content-Length": String(total),
     "Accept-Ranges": "bytes",
     "Cache-Control": cache,
+    ...(etag ? { ETag: etag } : {}),
   });
   return res.end(buffer);
 }

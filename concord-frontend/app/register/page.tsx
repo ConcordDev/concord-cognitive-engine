@@ -1,6 +1,6 @@
 'use client';
 
-import { serverErrorMessage } from '@/lib/errors';
+import { serverErrorCode, serverErrorMessage } from '@/lib/errors';
 import { Suspense, useState, useRef, useEffect, FormEvent } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
@@ -90,6 +90,11 @@ function RegisterForm() {
         setError(res.data?.error || 'Registration failed');
       }
     } catch (err: unknown) {
+      // Capacity gate on: new anonymous sign-ups go to the waitlist page.
+      if (serverErrorCode(err) === 'CAPACITY_PACKED') {
+        window.location.href = '/packed';
+        return;
+      }
       setError(serverErrorMessage(err, 'Registration failed. Please try again.'));
     } finally {
       setLoading(false);

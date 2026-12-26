@@ -3,6 +3,7 @@
  * Mounted at /api/auth
  */
 import { registerFillElapsedMs, isTooFastFill } from "../lib/register-fill-timing.js";
+import { capacityGateBlocks, WAITLIST_PATH } from "../lib/launch-protection.js";
 import express from "express";
 import crypto from "crypto";
 import logger from '../logger.js';
@@ -157,6 +158,17 @@ export default function createAuthRouter({
 
   // AUTH: prod-write-mw — productionWriteAuthMiddleware (server.js:5808) enforces req.user for all writes in production
   router.post("/register", authRateLimitMiddleware, validate("userRegister"), async (req, res) => {
+    // Capacity gate (off unless CONCORD_CAPACITY_GATE=1): anonymous
+    // sign-ups go to the packed/waitlist page. A signed-in caller is
+    // never blocked by it.
+    if (capacityGateBlocks(req)) {
+      return res.status(503).json({
+        ok: false,
+        error: "We're packed right now. Join the waitlist and we'll make room.",
+        code: "CAPACITY_PACKED",
+        redirect: WAITLIST_PATH,
+      });
+    }
     const { username, password, dateOfBirth } = req.validated || req.body;
     // Stored lower-cased so login (exact, then lower-cased lookup) and the duplicate
     // check agree. Rows registered before this keep their original case and still
