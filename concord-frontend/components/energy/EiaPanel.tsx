@@ -16,6 +16,7 @@ import { motion } from 'framer-motion';
 import { Zap, Loader2, TrendingUp, TrendingDown } from 'lucide-react';
 import { apiHelpers } from '@/lib/api/client';
 import { SaveAsDtuButton } from '@/components/dtu/SaveAsDtuButton';
+import { US_STATE_CODES } from '@/lib/us-states';
 
 interface RateResult {
   state: string; sector: string;
@@ -73,7 +74,8 @@ const FUEL_COLOR: Record<string, string> = {
   'other': 'bg-zinc-800 text-zinc-400',
 };
 
-const STATES = ['US', 'CA', 'TX', 'NY', 'FL', 'IL', 'PA', 'OH', 'MA', 'WA'];
+// Every state, and no stand-in: the person picks theirs (it used to open on California for everyone).
+const STATES = ['US', ...US_STATE_CODES];
 
 function MixBars({ mix }: { mix: MixResult }) {
   const rows = mix.mix.map((m) => {
@@ -117,7 +119,7 @@ function MixBars({ mix }: { mix: MixResult }) {
 }
 
 export function EiaPanel() {
-  const [state, setState] = useState('CA');
+  const [state, setState] = useState('');
   const [region, setRegion] = useState('US');
   const [rate, setRate] = useState<RateResult | null>(null);
   const [mix, setMix] = useState<MixResult | null>(null);
@@ -151,10 +153,11 @@ export function EiaPanel() {
         <div className="rounded-lg border border-cyan-500/20 bg-zinc-950/60 p-3 space-y-2">
           <div className="flex items-center gap-2">
             <label className="text-[10px] uppercase tracking-wider text-zinc-400">State</label>
-            <select value={state} onChange={(e) => setState(e.target.value)} className="rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-white">
-              {STATES.map((s) => <option key={s} value={s}>{s}</option>)}
+            <select value={state} onChange={(e) => setState(e.target.value)} aria-label="State" className="rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-white">
+              <option value="">Pick a state</option>
+              {STATES.map((s) => <option key={s} value={s}>{s === 'US' ? 'US average' : s}</option>)}
             </select>
-            <button type="button" onClick={() => rateMutation.mutate()} disabled={rateMutation.isPending} className="ml-auto inline-flex items-center gap-1.5 rounded-md border border-cyan-500/30 bg-cyan-500/10 px-3 py-1 text-xs text-cyan-200 hover:bg-cyan-500/20 disabled:opacity-50">
+            <button type="button" onClick={() => rateMutation.mutate()} disabled={rateMutation.isPending || !state} className="ml-auto inline-flex items-center gap-1.5 rounded-md border border-cyan-500/30 bg-cyan-500/10 px-3 py-1 text-xs text-cyan-200 hover:bg-cyan-500/20 disabled:opacity-50">
               {rateMutation.isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : 'Load rates'}
             </button>
           </div>
