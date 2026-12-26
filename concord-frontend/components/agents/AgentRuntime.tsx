@@ -339,7 +339,12 @@ function RunsPanel({ agents, onChange }: { agents: AgentLite[]; onChange: () => 
               {selectedRun.steps.map((st) => (
                 <div key={st.index} className="rounded border border-zinc-800 bg-zinc-900 p-2">
                   <div className="flex items-center justify-between text-[11px]">
-                    <span className="font-mono text-cyan-300">{st.index}. {st.tool}</span>
+                    <span className="font-mono text-cyan-300">
+                      {st.index}. {st.tool}
+                      {(st.output?.model || st.output?.brain) && (
+                        <span className="ml-1.5 text-zinc-400" data-testid="step-model">· {st.output?.model || `${st.output?.brain} brain`}</span>
+                      )}
+                    </span>
                     <span className="text-zinc-400">
                       <span className={STEP_TONE[st.status] || 'text-zinc-400'}>{st.status === 'not_connected' ? 'not connected' : st.status}</span>
                       {' · '}{st.latencyMs}ms · ~{st.tokens} tok
