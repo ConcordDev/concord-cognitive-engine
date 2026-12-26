@@ -866,7 +866,9 @@ export default function registerProductivityActions(registerLensAction) {
     const arr = map.get(userId) || [];
     let changed = 0;
     for (const r of arr) {
-      if (r && idSet.has(r.id) && r.fired !== true) { r.fired = true; changed += 1; }
+      // firedAt + seen: a reminder that fires with no tab open stays "missed"
+      // until the member sees it (reminders-missed / reminders-seen).
+      if (r && idSet.has(r.id) && r.fired !== true) { r.fired = true; r.firedAt = new Date().toISOString(); r.seen = false; changed += 1; }
     }
     return changed;
   }
@@ -929,6 +931,28 @@ export default function registerProductivityActions(registerLensAction) {
       saveProdState();
     }
     return { ok: true, result: { due, count: due.length } };
+  });
+  // Reminders that fired while no tab was open. The sweep marks a reminder
+  // fired the moment it comes due; before this, one that came due with the
+  // tab closed was gone from "Check what is due now" (it only lists unfired).
+  registerLensAction("productivity", "reminders-missed", (ctx, _a, _params = {}) => {
+    const s = getProdState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = pdAid(ctx);
+    const missed = (getRemMap().get(userId) || [])
+      .filter((r) => r && r.fired === true && r.seen === false)
+      .map((r) => ({ ...r, task: r.taskId ? (findTask(s, userId, r.taskId)?.content || null) : null }));
+    return { ok: true, result: { missed, count: missed.length } };
+  });
+  registerLensAction("productivity", "reminders-seen", (ctx, _a, params = {}) => {
+    const s = getProdState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const ids = new Set((Array.isArray(params.ids) ? params.ids : []).map(String));
+    if (!ids.size) return { ok: false, error: "ids required" };
+    let marked = 0;
+    for (const r of getRemMap().get(pdAid(ctx)) || []) {
+      if (r && ids.has(r.id) && r.fired === true && r.seen === false) { r.seen = true; marked += 1; }
+    }
+    if (marked) saveProdState();
+    return { ok: true, result: { marked } };
   });
   registerLensAction("productivity", "reminder-delete", (ctx, _a, params = {}) => {
     const s = getProdState(); if (!s) return { ok: false, error: "STATE unavailable" };

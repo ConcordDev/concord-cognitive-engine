@@ -282,6 +282,23 @@ describe("productivity reminders + notifications", () => {
     assert.equal(call("reminders-due", ctxA, {}).result.count, 0);
   });
 
+  it("a reminder that fired with no tab open stays missed until it is seen", () => {
+    const t = call("task-add", ctxA, { content: "Call the landlord" }).result.task;
+    const r = call("reminder-add", ctxA, { taskId: t.id, remindAt: dayOffset(-1) + "T09:00" }).result.reminder;
+    // the sweep (or any check) marks it fired
+    call("reminders-due", ctxA, { markFired: true });
+    const missed = call("reminders-missed", ctxA, {}).result;
+    assert.equal(missed.count, 1);
+    assert.equal(missed.missed[0].id, r.id);
+    assert.equal(missed.missed[0].task, "Call the landlord");
+    assert.ok(missed.missed[0].firedAt);
+    assert.equal(call("reminders-missed", ctxB, {}).result.count, 0);
+    assert.equal(call("reminders-seen", ctxB, { ids: [r.id] }).result.marked, 0);
+    assert.equal(call("reminders-seen", ctxA, { ids: [r.id] }).result.marked, 1);
+    assert.equal(call("reminders-missed", ctxA, {}).result.count, 0);
+    assert.equal(call("reminders-seen", ctxA, {}).ok, false);
+  });
+
   it("reminder-delete removes a reminder", () => {
     const t = call("task-add", ctxA, { content: "Z" }).result.task;
     const r = call("reminder-add", ctxA, { taskId: t.id, remindAt: dayOffset(2) }).result.reminder;
