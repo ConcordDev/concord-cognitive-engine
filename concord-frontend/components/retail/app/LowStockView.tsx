@@ -28,14 +28,14 @@ export function LowStockView({ onEditCatalog }: { onEditCatalog: () => void }) {
           <input name="reorder-point" aria-label="Default reorder point" type="number" min={1} max={999} value={threshold} onChange={(e) => setThreshold(Math.max(1, Math.min(999, Math.floor(Number(e.target.value) || 1))))}
             className="h-8 w-20 rounded-md border border-[color:var(--stall-line)] bg-transparent px-2 font-mono text-[13px] text-[color:var(--stall-chalk)] focus:border-[color:var(--stall-brass)] focus:outline-none" />
         </label>
-        <span className="text-[12px] text-[color:var(--stall-chalk-faint)]">{items ? `${items.length} product${items.length === 1 ? '' : 's'} at or below` : ''}</span>
+        <span className="text-[12px] text-[color:var(--stall-chalk-faint)]">{items && !err ? `${items.length} product${items.length === 1 ? '' : 's'} at or below` : ''}</span>
         <button type="button" onClick={onEditCatalog} className="ml-auto h-8 rounded-md px-3 text-[12px] text-[color:var(--stall-chalk-dim)] hover:bg-white/5">Edit stock in Catalog →</button>
       </div>
       {err && <div role="alert" className="mt-4 rounded-md bg-[color:var(--stall-tomato-dim)] px-3 py-2 text-[12px] text-[color:var(--stall-tomato)]">{err}</div>}
       <div className="mt-4" aria-busy={items === null}>
         {items === null ? (
           <div className="space-y-1">{Array.from({ length: 5 }).map((_, i) => <div key={i} className="h-10 animate-pulse rounded bg-white/[0.03]" />)}</div>
-        ) : items.length === 0 ? (
+        ) : err ? null : items.length === 0 ? (
           <p className="py-10 text-center text-[13px] text-[color:var(--stall-chalk-faint)]">Everything is stocked above its reorder point.</p>
         ) : (
           <table className="w-full max-w-3xl text-[13px] tabular-nums">
