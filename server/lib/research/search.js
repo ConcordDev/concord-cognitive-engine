@@ -147,6 +147,34 @@ export function arxivTextSearchQuery(query) {
     .map((t) => `all:${encodeURIComponent(t)}`).join("+AND+");
 }
 
+// Small words arXiv's index drops. ANDing "all:is" with real words can leave
+// a title like "Attention Is All You Need" unfound, so the word clauses skip
+// them; the exact-title phrase below still carries every word.
+const ARXIV_STOPWORDS = new Set(["a", "an", "and", "are", "as", "at", "be", "by", "for", "from", "in", "is", "it", "of", "on", "or", "the", "to", "was", "with"]);
+// New-style ids (1706.03762, 2401.01234v2) and old-style (hep-th/9901001).
+const ARXIV_ID_RE = /^(?:arxiv:\s*)?((?:\d{4}\.\d{4,5}|[a-z-]+(?:\.[A-Z]{2})?\/\d{7})(?:v\d+)?)$/i;
+
+/** The arXiv id a search names, or null ("1706.03762", "arXiv:1706.03762v7"). */
+export function arxivIdOf(query) {
+  return String(query || "").trim().match(ARXIV_ID_RE)?.[1] || null;
+}
+
+/**
+ * The arXiv query for a search: an id goes to id_list; words become
+ * (ti:"the whole phrase" OR (every meaningful word)), so an exact title
+ * comes back and ranks first, and a loose search still finds papers.
+ */
+export function arxivSearchParams(query) {
+  const id = arxivIdOf(query);
+  if (id) return `id_list=${encodeURIComponent(id)}`;
+  const words = String(query || "").split(/\s+/).map((t) => t.replace(/["()]/g, "")).filter(Boolean).slice(0, 10);
+  const meaningful = words.filter((w) => !ARXIV_STOPWORDS.has(w.toLowerCase()));
+  const andPart = arxivTextSearchQuery((meaningful.length ? meaningful : words).join(" "));
+  if (words.length < 2) return `search_query=${andPart}`;
+  const phrase = `ti:%22${words.map(encodeURIComponent).join("+")}%22`;
+  return `search_query=%28${phrase}%29+OR+%28${andPart}%29`;
+}
+
 async function openalex(q) {
   const filter = [
     q.yearFrom && `from_publication_date:${q.yearFrom}-01-01`,
@@ -185,7 +213,10 @@ async function arxiv(q) {
     registerSource(ARXIV_CACHE, { ttlMs: TTL_MS, maxKeys: 200, breaker: false, license: "public", fetcher: () => { throw new Error("per-call fetcher required"); } });
   }
   const years = q.yearFrom || q.yearTo ? `+AND+submittedDate:[${q.yearFrom || 1991}01010000+TO+${q.yearTo || 9999}12312359]` : "";
-  const url = `https://export.arxiv.org/api/query?search_query=${arxivTextSearchQuery(q.query)}${years}&start=${(q.page - 1) * PAGE_SIZE}&max_results=${PAGE_SIZE}&sortBy=${q.sort === "newest" ? "submittedDate" : "relevance"}&sortOrder=descending`;
+  let ask = arxivSearchParams(q.query);
+  // The year range has to apply to the whole (phrase OR words) query.
+  if (years && ask.startsWith("search_query=")) ask = `search_query=%28${ask.slice("search_query=".length)}%29${years}`;
+  const url = `https://export.arxiv.org/api/query?${ask}&start=${(q.page - 1) * PAGE_SIZE}&max_results=${PAGE_SIZE}&sortBy=${q.sort === "newest" ? "submittedDate" : "relevance"}&sortOrder=descending`;
   const xml = await getOrThrow(ARXIV_CACHE, url, {
     ttlMs: TTL_MS, allowStale: false,
     fetcher: async () => {
@@ -205,6 +236,7 @@ async function arxiv(q) {
 }
 
 const ENGINE = { openalex, crossref, arxiv };
+
 
 const yearOf = (v) => {
   if (v === undefined || v === null || v === "") return null;
