@@ -75,6 +75,9 @@ import {
   overnightPrepare, startOvernightRun, getOvernightRun, listOvernightRuns,
   pauseOvernightRun, resumeOvernightRun, cancelOvernightRun, openOvernightWinner,
 } from "../lib/conkay/build/overnight.js";
+import {
+  setBuildSharing, familySettings, listSharedBuilds, copyBuildVersion, familyTree, sharedDesignView,
+} from "../lib/conkay/build/family-tree.js";
 
 const SESSION_CACHE_MAX = 64;
 const sessions = new Map(); // designId -> session (LRU by insertion order)
@@ -1017,4 +1020,29 @@ export default function registerConkayDesignActions(registerLensActionRaw, deps 
   overnight("overnight-resume", (db, me, p) => resumeOvernightRun(db, { userId: me, runId: p.runId }));
   overnight("overnight-cancel", (db, me, p) => cancelOvernightRun(db, { userId: me, runId: p.runId }));
   overnight("overnight-open-winner", (db, me, p) => openOvernightWinner(db, { userId: me, runId: p.runId, versionId: p.versionId }));
+
+  // ── Family tree of inventions (wild sweep F2) ─────────────────────────────
+  // One action set for the button and for Kay. Sharing (publishing) and
+  // making a version are ask-first for an agent (lib/ask-first.js): Kay
+  // prepares the exact press, the person takes it. Every action checks
+  // ownership/permission server-side in lib/conkay/build/family-tree.js;
+  // a private design reads as not found and shows in trees only as
+  // "a private design". Credit only, never amounts.
+  const family = (name, fn) => registerLensAction("conkay_design", name, async (ctx, _a, params) => {
+    const me = signedIn(ctx);
+    if (!me) return { ok: false, error: "auth_required", message: "Sign in to use the family tree." };
+    if (!ctx?.db) return { ok: false, error: "no_database", message: "No database is available for the family tree." };
+    const r = await fn(ctx.db, me, params || {});
+    return r.ok ? { ok: true, result: r } : { ...r, result: { errors: r.errors || (r.message ? [r.message] : []) } };
+  });
+  family("family-settings", (db, me, p) => familySettings(db, { userId: me, buildId: p.buildId }));
+  family("family-share", (db, me, p) => setBuildSharing(db, {
+    userId: me, buildId: p.buildId, shared: p.shared, allowVersions: p.allowVersions,
+  }));
+  family("family-shared-list", (db, me, p) => listSharedBuilds(db, { userId: me, limit: p.limit, offset: p.offset }));
+  family("family-copy", (db, me, p) => copyBuildVersion(db, { userId: me, buildId: p.buildId, another: p.another })); // strict boolean in lib: "false" never copies
+  family("family-tree", (db, me, p) => familyTree(db, { userId: me, buildId: p.buildId }));
+  // Read-only shared view (sanitized allowlist, view-only included): no
+  // ask-first — reading a design someone shared publishes/contacts nothing.
+  family("family-shared-view", (db, me, p) => sharedDesignView(db, { userId: me, buildId: p.buildId }));
 }
