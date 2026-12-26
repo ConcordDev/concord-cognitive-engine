@@ -122,6 +122,17 @@ describe('aviation records', () => {
     }
   });
 
+  it('an empty hangar asks what you are flying, and each step goes to its view', () => {
+    const onNavigate = vi.fn();
+    show(<DashboardPanel onNavigate={onNavigate} />);
+    expect(screen.getByTestId('aviation-empty-hangar')).toHaveTextContent('What are you flying?');
+    expect(screen.queryByText('Charter Revenue')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Add an aircraft/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Add yourself as a pilot/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Check the weather/ }));
+    expect(onNavigate.mock.calls.map((c) => c[0])).toEqual(['fleet', 'pilots', 'weather']);
+  });
+
   it('the dashboard shows the worked-out category, not the saved one', () => {
     for (const [t, d, s] of Object.values(RECORDS)) store[t] = [rec(`${t}1`, `My ${t}`, s, d)];
     show(<DashboardPanel onNavigate={vi.fn()} />);
