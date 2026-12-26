@@ -87,8 +87,9 @@ interface CommentThread {
   anchor: { start: number; end: number } | null;
   resolved: boolean; commentCount: number; comments: Comment[]; updatedAt: number;
 }
+type OpenTier = Tier | 'none';
 interface PermEntry { userId?: string; displayName?: string; tier: Tier }
-interface PermResult { ownerId?: string; ownerDisplayName?: string; defaultTier: Tier; entries: PermEntry[]; myTier: Tier }
+interface PermResult { ownerId?: string; ownerDisplayName?: string; defaultTier: OpenTier; isOwner?: boolean; entries: PermEntry[]; myTier: Tier }
 interface Notification {
   id: string; kind: string; docId: string; commentId: string;
   fromId: string; fromName: string; text: string; read: boolean; createdAt: number;
@@ -579,21 +580,22 @@ export function CollabDocWorkspace() {
     const r = await call<PermResult>('getPermissions', { docId: activeDocId });
     setPerms(r);
   }, [activeDocId]);
-  const grantPerm = useCallback(async () => {
-    if (!activeDocId || !permUser.trim()) return;
+  const setAccess = useCallback(async (input: Record<string, unknown>, done: string) => {
+    if (!activeDocId) return false;
     setBusy(true);
-    const r = await call<{ permissions: Record<string, Tier> }>('setPermission', {
-      docId: activeDocId, userId: permUser.trim(), tier: permTier,
-    });
+    const res = await lensRun('collab', 'setPermission', { docId: activeDocId, ...input }).catch(() => null);
     setBusy(false);
-    if (r) { setPermUser(''); await loadPerms(); flash('ok', `Granted ${permTier} to ${permUser.trim()}.`); }
-    else flash('err', 'Only the owner can change permissions.');
-  }, [activeDocId, permUser, permTier, loadPerms]);
-  const setDefaultTier = useCallback(async (tier: Tier) => {
-    if (!activeDocId) return;
-    const r = await call<{ defaultTier: Tier }>('setPermission', { docId: activeDocId, isDefault: true, tier });
-    if (r) { await loadPerms(); flash('ok', `Default access set to ${tier}.`); }
+    if (!res?.data?.ok) { flash('err', res?.data?.error || 'Access was not changed.'); return false; }
+    await loadPerms();
+    flash('ok', done);
+    return true;
   }, [activeDocId, loadPerms]);
+  const grantPerm = useCallback(async () => {
+    const name = permUser.trim();
+    if (name && await setAccess({ userId: name, tier: permTier }, `${name} can now ${permTier}.`)) setPermUser('');
+  }, [permUser, permTier, setAccess]);
+  const setDefaultTier = useCallback((tier: OpenTier) => setAccess({ isDefault: true, tier },
+    tier === 'none' ? 'Only people you add can open this.' : `Everyone on Concord can now ${tier}.`), [setAccess]);
 
   // ── Follow-mode ──────────────────────────────────────────────────────────
   const toggleFollow = useCallback(async (targetId: string) => {
@@ -684,7 +686,7 @@ export function CollabDocWorkspace() {
           </div>
         ) : docs.length === 0 ? (
           <p className="text-xs text-zinc-400 py-6 text-center">
-            No shared documents yet. Create one to start co-editing in real time.
+            No documents yet. One you create is yours alone until you add people.
           </p>
         ) : (
           <div className="space-y-1.5">
@@ -1033,35 +1035,46 @@ export function CollabDocWorkspace() {
                 Owner: <span className="font-mono text-zinc-200">{perms.ownerDisplayName || perms.ownerId}</span>
                 {' · '}your tier: <span className="font-mono text-blue-300">{perms.myTier}</span>
               </div>
-              <div className="flex items-center gap-2">
-                <span className="text-[10px] text-zinc-400">Default access for anyone not listed:</span>
-                {(['view', 'comment', 'edit'] as Tier[]).map((t) => (
-                  <button key={t} onClick={() => setDefaultTier(t)}
-                    disabled={perms.myTier !== 'edit' || perms.ownerId === ''}
-                    className={`px-2 py-0.5 rounded text-[10px] font-semibold ${
-                      perms.defaultTier === t ? 'bg-blue-500/30 text-blue-200' : 'bg-zinc-800 text-zinc-400'
-                    } disabled:opacity-40`}>
-                    {t}
-                  </button>
-                ))}
-              </div>
-              <div className="flex items-center gap-2">
-                <input value={permUser} onChange={(e) => setPermUser(e.target.value)}
-                  placeholder="User ID to grant"
-                  className="flex-1 bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-xs text-white" />
-                <select value={permTier} onChange={(e) => setPermTier(e.target.value as Tier)}
-                  className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-xs text-white">
-                  <option value="view">view</option>
-                  <option value="comment">comment</option>
-                  <option value="edit">edit</option>
-                </select>
-                <button onClick={grantPerm} disabled={busy || !permUser.trim()}
-                  className="px-3 py-1.5 rounded bg-blue-500/20 text-blue-300 text-xs font-semibold disabled:opacity-40">
-                  {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Grant'}
-                </button>
-              </div>
+              <p className="text-xs text-zinc-200" data-testid="doc-audience">
+                {perms.defaultTier === 'none'
+                  ? perms.entries.length === 0
+                    ? 'Only the owner can open this document.'
+                    : 'Only the owner and the people below can open this document.'
+                  : `Everyone on Concord can find this document and ${perms.defaultTier} it.`}
+              </p>
+              {perms.isOwner && (
+                <>
+                  <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Who can open this">
+                    <span className="text-[10px] text-zinc-400">Who can open this:</span>
+                    {(['none', 'view', 'comment', 'edit'] as OpenTier[]).map((t) => (
+                      <button key={t} type="button" onClick={() => setDefaultTier(t)} disabled={busy}
+                        aria-pressed={perms.defaultTier === t}
+                        className={`px-2 py-1 rounded text-[10px] font-semibold ${
+                          perms.defaultTier === t ? 'bg-blue-500/30 text-blue-200' : 'bg-zinc-800 text-zinc-300'
+                        } disabled:opacity-40`}>
+                        {t === 'none' ? 'Only people I add' : `Everyone can ${t}`}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input value={permUser} onChange={(e) => setPermUser(e.target.value)}
+                      placeholder="Username to add" aria-label="Username to add"
+                      className="flex-1 min-w-0 bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-xs text-white" />
+                    <select value={permTier} onChange={(e) => setPermTier(e.target.value as Tier)} aria-label="What they can do"
+                      className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-xs text-white">
+                      <option value="view">view</option>
+                      <option value="comment">comment</option>
+                      <option value="edit">edit</option>
+                    </select>
+                    <button type="button" onClick={grantPerm} disabled={busy || !permUser.trim()}
+                      className="px-3 py-1.5 rounded bg-blue-500/20 text-blue-300 text-xs font-semibold disabled:opacity-40">
+                      {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Add'}
+                    </button>
+                  </div>
+                </>
+              )}
               {perms.entries.length === 0 ? (
-                <p className="text-xs text-zinc-400 py-2 text-center">No per-user grants — everyone gets {perms.defaultTier}.</p>
+                <p className="text-xs text-zinc-400 py-2 text-center">Nobody has been added.</p>
               ) : (
                 <div className="space-y-1">
                   {perms.entries.map((e) => (
@@ -1074,6 +1087,14 @@ export function CollabDocWorkspace() {
                         }}>
                         {e.tier}
                       </span>
+                      {perms.isOwner && e.userId && (
+                        <button type="button" disabled={busy}
+                          onClick={() => setAccess({ userId: e.userId, tier: 'none' }, `${e.displayName || e.userId} was removed.`)}
+                          aria-label={`Remove ${e.displayName || e.userId}`}
+                          className="ml-2 px-2 py-1 rounded text-[10px] font-semibold bg-zinc-800 text-zinc-300 disabled:opacity-40">
+                          Remove
+                        </button>
+                      )}
                     </div>
                   ))}
                 </div>

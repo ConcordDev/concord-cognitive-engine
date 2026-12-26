@@ -23,6 +23,8 @@ import { createEdge } from "./edges.js";
 import {
   createLensProposal, getLensProposal, recordProposalApplication,
 } from "../lib/emergent-proposals.js";
+import { isAllowedLensUse } from "../lib/autonomy/lens-uses.js";
+import { invokeLensHandler, lensActionSpec } from "../lib/lens-action-dispatch.js";
 
 // ── DTU Enricher Registry ──────────────────────────────────────────────────
 
@@ -266,6 +268,7 @@ export function checkEmergentLensAccess(emergent, domain, action) {
  * @param {string} opts.justification - Why the emergent wants this
  * @param {Function} opts.runMacro - The macro runner function
  * @param {Function} opts.makeCtx - Context builder
+ * @param {string} [opts.domain] - With no artifactId: the app to use on inputs of its own
  * @returns {{ ok, result?, proposal? }}
  */
 /**
@@ -304,8 +307,33 @@ function _executeViaMacro(STATE, { artifact, artifactId, action, params, emergen
   }
 }
 
+/**
+ * Use an app as this emergent, on nothing anybody owns: the action gets its
+ * inputs in a throwaway artifact and only the emergent's own identity, with no
+ * database, no server state and no raised rights. Only actions on the short
+ * list in lib/autonomy/lens-uses.js; everything else is refused.
+ */
+async function _useLens({ emergentId, domain, action, params, lensActions }) {
+  if (!emergentId) return { ok: false, executed: false, error: "emergentId_required" };
+  if (!isAllowedLensUse(domain, action)) return { ok: false, executed: false, error: "not_allowlisted" };
+  const handler = (lensActions || globalThis.__concordLensActions)?.get(`${domain}.${action}`);
+  if (!handler) return { ok: false, executed: false, error: "action_not_found" };
+  try {
+    const ctx = { actor: { userId: `emergent:${emergentId}`, role: "emergent" } };
+    const artifact = { id: null, domain, type: "domain_action", data: structuredClone(params), meta: {} };
+    const answer = await invokeLensHandler(handler, ctx, artifact, structuredClone(params), lensActionSpec(domain, action));
+    if (answer?.ok === false) return { ok: false, executed: true, error: String(answer.error || answer.reason || "no_answer") };
+    return { ok: true, executed: true, result: answer?.result ?? answer, emergentId, domain, action };
+  } catch (err) {
+    return { ok: false, executed: false, error: `execution_failed: ${err.message}` };
+  }
+}
+
 export function executeEmergentLensAction(STATE, opts = {}) {
   const { emergentId, artifactId, action, params = {}, justification, submittedBy = null, runMacro, makeCtx } = opts;
+
+  // An app and no artifact: a calculation of the emergent's own. Returns a promise.
+  if (!artifactId && opts.domain && action) return _useLens({ emergentId, domain: opts.domain, action, params, lensActions: opts.lensActions });
 
   if (!artifactId || !action) {
     return { ok: false, error: "artifactId_and_action_required" };

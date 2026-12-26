@@ -16,6 +16,7 @@
 // loop (chat_agent.do). Everything else keeps the conversational path.
 // CONCORD_CHAT_AGENT_ROUTE=0 turns the routing off.
 
+import { isSmallTalk } from "./small-talk.js";
 import { trustedNote } from "./agent-history-sanitize.js";
 import { resolveDueDate } from "./today.js";
 import { collectRetrievedDtus, guardDtuCitations } from "./dtu-citation-guard.js";
@@ -25,6 +26,7 @@ import { CHAT_HISTORY_TURNS, resolveAgentMaxTurns } from "../chat-reply-policy.j
 import { isRecallAsk, formulaContextBlock, memoryDtuRefs, parseRememberAsk, recallRemembered, rememberAckReply, recallRememberedReply } from "./session-memory.js";
 import { stripToolCalls } from "../chat-agent.js";
 import { budgetLeftMs } from "./gen-budget.js";
+import { isResearchAsk, runResearchPass, offeredBackground, BACKGROUND_OFFER } from "./research-pass.js";
 import { budgetExhaustedReply, sanitizeUserReply } from "./tool-turn-reply.js";
 import { isLongTaskAsk, isLongTaskStatusAsk, startLongTask, kickLongTask, longTaskStartedReply, longTaskStatus, formatLongTaskStatus } from "../long-task.js";
 
@@ -73,7 +75,6 @@ function casualNews(p) {
 // Any factual, current, how-to, lookup or make/do ask goes to the agent loop ("lookup");
 // only small talk, questions about the assistant, creative writing and personal/emotional
 // chat stay conversational.
-const SMALLTALK_RE = /^(?:(?:yo+|hi+|hey+|hello|hiya|sup|wass?up|what'?s\s+(?:up|good|good\s+bro)|gm|gn|good\s+(?:morning|night|evening|afternoon)|thanks?|thank\s+you|thx|ty|ok(?:ay)?|k|cool|nice|great|awesome|lol|lmao|haha\w*|bye|yes|no|yeah|yep|nope|nah|sure|bet|word|facts|bro|dude|man|fam)[\s,!.?]*)+$/i;
 const ABOUT_ASSISTANT_RE = /\b(?:who|what)\s+(?:are|r)\s+(?:you|u)\b|\bhow\s+(?:are|r)\s+(?:you|u)\b|\bhow'?s\s+it\s+going\b|\bwhat\s+(?:else\s+)?can\s+(?:you|u)\s+do\b|\bwhat\s+do\s+(?:you|u)\s+(?:do|think|feel|like|want|know about yourself)\b|\b(?:who|what)\s+(?:made|built|created|trained|owns)\s+(?:you|u)\b|\byour\s+(?:name|opinion|favou?rite|feelings?|thoughts|purpose)\b|\babout\s+yourself\b|\b(?:do|can|are|did|will|would)\s+(?:you|u)\s+(?:like|love|feel|remember|think|dream|real|alive|sentient|conscious|ok|okay|there|human|a bot)\b|\b(?:you|u)\s+(?:been\s+)?(?:doing|up to)\b|\bnew\s+with\s+(?:you|u)\b/i;
 const CREATIVE_RE = /\b(?:write|draft|rewrite|rephrase|reword|proofread|paraphrase)\b|\b(?:poem|story|joke|haiku|lyrics|essay|sentence|paragraph|limerick|riddle|roast|pickup line|rap|caption|bio)\b|\b(?:play a game|let'?s play|role-?play|pretend|imagine)\b/i;
 const PERSONAL_RE = /\b(?:my|our)\s+(?:brother|sister|mom|mother|dad|father|wife|husband|girlfriend|boyfriend|gf|bf|friends?|kids?|son|daughter|family|boss|coworkers?|day|life|feelings?|mood|relationship|ex)\b|\bi(?:'m|\s+am)\s+(?:so\s+)?(?:sad|tired|bored|lonely|stressed|depressed|anxious|happy|excited|angry|upset|hungry)\b|\bi\s+feel\b|\bshould\s+i\s+(?:break up|text|call|forgive)\b/i;
@@ -87,7 +88,7 @@ function contentWords(p) {
 /** A factual / current / how-to / lookup / do request that should get a tool, not model memory. */
 export function needsToolByDefault(prompt) {
   const p = String(prompt || "").trim();
-  if (!p || SMALLTALK_RE.test(p) || ABOUT_ASSISTANT_RE.test(p) || CREATIVE_RE.test(p) || PERSONAL_RE.test(p)) return false;
+  if (!p || isSmallTalk(p) || ABOUT_ASSISTANT_RE.test(p) || CREATIVE_RE.test(p) || PERSONAL_RE.test(p)) return false;
   if (contentWords(p).length < 1) return false;
   return QUESTION_START_RE.test(p) || LOOKUP_VERB_RE.test(p) || TOPIC_RE.test(p) || /\?\s*$/.test(p);
 }
@@ -349,7 +350,7 @@ export function chatAgentRoute(prompt, opts = {}) {
   if (opts?.prevRoute === "lookup" && WEB_FOLLOWUP_RE.test(p)) return "lookup";
   // A bare topic right after a search turn ("Trump") is the next search.
   if ((opts?.prevRoute === "web" || opts?.prevRoute === "lookup") && p.split(/\s+/).length <= 3
-    && !SMALLTALK_RE.test(p) && !ABOUT_ASSISTANT_RE.test(p) && contentWords(p).length >= 1) return opts.prevRoute;
+    && !isSmallTalk(p) && !ABOUT_ASSISTANT_RE.test(p) && contentWords(p).length >= 1) return opts.prevRoute;
   if (needsToolByDefault(p)) return "lookup";
   // Everything else that is real work ("build me…", "work on…", "make a plan for…")
   // goes through the tool loop too. The keyword lists above can't cover how people
@@ -363,7 +364,7 @@ export function chatAgentRoute(prompt, opts = {}) {
 export function agentByDefault(prompt) {
   if (String(process.env.CONCORD_CHAT_AGENT_DEFAULT || "1") === "0") return false;
   const p = String(prompt || "").trim();
-  if (!p || SMALLTALK_RE.test(p) || ABOUT_ASSISTANT_RE.test(p) || CREATIVE_RE.test(p) || PERSONAL_RE.test(p)) return false;
+  if (!p || isSmallTalk(p) || ABOUT_ASSISTANT_RE.test(p) || CREATIVE_RE.test(p) || PERSONAL_RE.test(p)) return false;
   return contentWords(p).length >= 2;
 }
 
@@ -393,8 +394,8 @@ export function isCodeAsk(text) {
 
 const ROUTE_HINT = {
   long: "This is a big multi-step job. Call start_long_task with the user's goal in their own words (mode research, plan, code or general). Then tell the user the job id, that it keeps working in the background, and that the result will be posted here. Don't try to do the whole job in this reply.",
-  think: "The user wants your own thinking: an opinion, advice, an explanation, or help deciding, learning or planning. Take it seriously and engage with their actual situation. Give your real view and your reasons, the trade-offs or risks that matter, what you would ask them to pin it down, and a concrete next step. Be direct: if something is a bad idea, say so kindly and say why; if it depends, say on what. Use a tool only when a specific fact you need is uncertain or current (a price, a figure, a recent event, a law) and say what you looked up. Do not answer with a list of links, do not hedge into nothing, and do not tell them to ask someone else instead of answering.",
-  general: "Do the work, don't just describe it. Use your tools whenever they help: find_lens_actions then run_lens_action to make or change something in Concord as this user, web_search or browse_url for anything current or factual, run_compute for math, textbook_lookup for science and engineering facts, create_dtu to save, start_long_task for a big multi-step job. Chain several tool calls in this turn when the task needs it, then report what you did and what the tools returned. Answer directly without tools only when it is plainly conversation or opinion. Never claim you did something a tool did not return.",
+  think: "If a CONCORD KNOWLEDGE note above bears on the question, build on it and name the DTU title you used. When Concord may hold knowledge on the topic and no note covers it, call dtu_search before relying on memory. The user wants your own thinking: an opinion, advice, an explanation, or help deciding, learning or planning. Take it seriously and engage with their actual situation. Give your real view and your reasons, the trade-offs or risks that matter, what you would ask them to pin it down, and a concrete next step. Be direct: if something is a bad idea, say so kindly and say why; if it depends, say on what. Use a tool only when a specific fact you need is uncertain or current (a price, a figure, a recent event, a law) and say what you looked up. Do not answer with a list of links, do not hedge into nothing, and do not tell them to ask someone else instead of answering.",
+  general: "If a CONCORD KNOWLEDGE note above bears on the request, build on it and name the DTU title you used. Do the work, don't just describe it. Use your tools whenever they help: dtu_search for what Concord already knows before answering from memory or the web, find_lens_actions then run_lens_action to make or change something in Concord as this user, web_search or browse_url for anything current or factual, run_compute for math, textbook_lookup for science and engineering facts, create_dtu to save, start_long_task for a big multi-step job. Chain several tool calls in this turn when the task needs it, then report what you did and what the tools returned. Answer directly without tools only when it is plainly conversation or opinion. Never claim you did something a tool did not return.",
   jobs: "The user is asking about their background jobs. Call check_long_task (with the job id if they gave one) and report only what it returned: status, tool steps, latest notes, and the result if it finished.",
   lookup: "If a CONCORD KNOWLEDGE note above answers it (or the user asks about a Concord DTU), answer from that note and name the DTU; no web_search needed. Otherwise answer this with a tool, not from memory. Facts, current events, prices, scores, products, how-to steps, recipes, places: call web_search first with a short query in the user's own words (no year unless they gave one; add news or latest for anything recent), then answer from its results with each item's link (you may explain the results in your own words). For news, lead with the newest dated items and name each outlet and date. For the game last night with no team named, report the ESPN finals the search returns across the major US leagues instead of asking which game. Textbook, science and engineering facts (material constants, physical laws, definitions, derivations), or any ask for a textbook or OpenStax source: call textbook_lookup first and answer from its passages with the book, section and link. The user's own Concord data, or making/doing something in Concord (tasks, calendar, notes, recipes, budgets, plans, music, designs): call find_lens_actions with the intent, then run_lens_action with the best match, as this user. If the tools return nothing useful, say so plainly before giving any general answer. When the question has several parts or the first results are thin, run two or three searches from different angles in the same turn, and browse_url the best source when its snippet does not answer the question.",
   web: "This request needs live web information: call web_search first and answer only from its results, with each item's link. For what a person or group is doing lately, put news in the query. Lead with the newest dated items and name each outlet and date; scores and prices come from the live feed rows (ESPN, Coinbase) when present. For a follow-up about a story already listed in this conversation, answer from that list (title, outlet, URL) and search again only if it is not there. When the question has several parts or the first results are thin, run two or three searches from different angles in the same turn, and browse_url the best source when its snippet does not answer the question.",
@@ -407,6 +408,7 @@ const ROUTE_HINT = {
   action: "The user wants something created or changed in a Concord lens. Use run_lens_action with the right action (tasks: productivity.task-add; calendar events: calendar.events-create; otherwise call list_lens_actions for the domain first). Use the user's own words for the item text, unchanged. Report only what the tool returned. If no action fits or the tool failed, say plainly that nothing was created and why. Never say it was added unless a tool call succeeded.",
   code: "This is a coding request: use Concord's code tools through run_lens_action, not a prose answer. New program or script: code.build with {\"request\": the user's words, \"language\": \"python\"|\"javascript\"|...}; it generates, runs where execution is enabled, type-checks and repairs, and its status is honest (say done only if it returned done; if it says unrun, say the code was not executed). Tests for given code: code.test-generate with {\"code\": ..., \"framework\": ...}. A change across several files: code.multi-file-plan with {\"prompt\", \"files\"}, then code.multi-file-apply with the returned edits. A verified fix to a project or repo: code.propose-verified-patch with {\"projectId\" or \"repo\", \"taskQuery\"}. If run_python is in your tool list you can check pure Python yourself with it. Show the code the tool returned. A big multi-step build: start_long_task with mode code.",
   design: "This request is a ConKay design or a 3D/CAD model. Engineered or functional objects the user named (beams, brackets, stands, trusses, gearboxes, enclosures, furniture, robots, cars, parts, mechanisms): call the conkay_design tool with the user's own words; it returns the solver's numbers or a concept 3D assembly the interface shows below your reply. Say that assembly is a layout approximation. Free-form objects (a creature, character, statue, plant, figurine, prop, sculpture): call generate_3d. If generate_3d fails, tell the user 3D generation is busy or unavailable and to try again in a minute. Do not call conkay_design for those, and do not substitute a different object. Never use generate_image for a 3D or CAD ask. Report only what the tool returned. For a full design from a brief, use run_lens_action conkay_design.from-brief.",
+  research: "The user asked something that needs several sources. The research note above holds searches and pages already read for it. Answer every part of the question from that evidence: lead with the answer, then the reasoning and figures behind it. Put the link of the source beside each claim it supports, using only links from the evidence. Where sources disagree, say so and say which is stronger. Name anything the evidence does not settle. Use one more web_search or browse_url only for a part it does not cover.",
   continue: "The user just said yes to what you offered or planned in your last reply. Do it now with real tool calls (the same tool and inputs you proposed; conkay_design or conkay_design.from-brief for a design, web_search for research, studio.compose for a song). Do not ask for confirmation again and do not just describe the step. If it fails, try one other way, then report plainly what happened.",
   remember: "The user asked you to remember something. Confirm in one short sentence what you will remember, using their exact words and values.",
   status: "The user is asking what happened with the last step. Explain from the conversation above which tool failed and why, in plain words, and offer to retry another way. Do not call web_search.",
@@ -469,6 +471,29 @@ export function sourcesFromToolCalls(toolCalls) {
     }
   }
   return out;
+}
+
+const dtuSource = (d) => ({ type: "dtu", title: d.title || d.id, id: d.id, url: `/lenses/dtus?card=${encodeURIComponent(d.id)}`, source: `Concord ${["mega", "hyper"].includes(d.tier) ? d.tier.toUpperCase() : "DTU"}`, snippet: String(d.body || d.summary || d.snippet || "").slice(0, 300) });
+
+/**
+ * The retrieved DTUs a reply used: it names the id or the title, as the notes
+ * ask. Being retrieved is not enough, so a reply is never credited with a DTU
+ * it ignored. A one-word title could match by chance and needs its id.
+ */
+export function usedDtus(reply, dtus = []) {
+  const plain = (s) => ` ${String(s || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `;
+  const text = plain(reply);
+  return dtus.filter((d) => {
+    if (!d?.id) return false;
+    const title = plain(d.title);
+    return String(reply).includes(d.id) || (title.trim().includes(" ") && title.trim().length >= 8 && text.includes(title));
+  });
+}
+
+/** Routes that answer a question or do real work: Concord's own knowledge is looked up first. */
+const KNOWLEDGE_ROUTES = new Set(["lookup", "web", "dtu", "general", "think", "recall", "compute", "design"]);
+export function routeUsesKnowledge(route) {
+  return KNOWLEDGE_ROUTES.has(route);
 }
 
 /**
@@ -578,7 +603,7 @@ export function withSourceLinks(reply, sources) {
  * Background jobs, answered without a model call: start one, or report on them.
  * @returns {object|null} the answerViaAgent result shape, or null for other routes
  */
-export function answerLongTaskRoute({ runMacro, ctx, prompt, route, lensActions = null, sessionId = null, surface = "chat" }) {
+export function answerLongTaskRoute({ runMacro, ctx, prompt, route, lensActions = null, sessionId = null, surface = "chat", mode = null }) {
   if (route !== "long" && route !== "jobs") return null;
   const userId = ctx?.actor?.userId;
   if (!ctx?.db || !userId) return null;
@@ -592,7 +617,7 @@ export function answerLongTaskRoute({ runMacro, ctx, prompt, route, lensActions 
     if (st?.ok && !(st.jobs || []).length && !jobId && !/\b(?:background|long)\s+(?:jobs?|tasks?)\b/i.test(prompt)) return null;
     return { ...base, reply: formatLongTaskStatus(st), toolCalls: [{ tool: "check_long_task", ok: !!st.ok, jobs: (st.jobs || []).map((j) => ({ jobId: j.jobId, status: j.status, steps: j.steps, turns: j.turns })) }] };
   }
-  const r = startLongTask(ctx.db, { userId, goal: prompt, origin: { surface, sessionId } });
+  const r = startLongTask(ctx.db, { userId, goal: prompt, mode, origin: { surface, sessionId } });
   if (r.ok) kickLongTask({ db: ctx.db, jobId: r.jobId, runMacro, lensActions });
   return { ...base, reply: longTaskStartedReply(r, prompt), toolCalls: [{ tool: "start_long_task", ok: !!r.ok, jobId: r.jobId || null, mode: r.mode || null, ...(r.ok ? {} : { error: r.reason }) }] };
 }
@@ -613,7 +638,10 @@ export async function answerViaAgent({ runMacro, ctx, history = [], prompt, rout
   // the loop can pin lens tool calls to it. Absent/invalid = unscoped.
   const _lensFwd = typeof lens === "string" && lens.trim() ? { lens: lens.trim().slice(0, 64) } : {};
   const _roomFor = (ms) => !_deadline || budgetLeftMs(_deadline) >= ms;
-  const longOut = answerLongTaskRoute({ runMacro, ctx, prompt, route, lensActions, sessionId, surface: "chat" });
+  const lastReply = [...history].reverse().find((h) => h?.role === "assistant")?.content;
+  // "Yes" to "want me to keep working on it in the background?" starts that job.
+  const toBackground = route === "continue" && offeredBackground(lastReply) ? confirmedAsk(history) : "";
+  const longOut = answerLongTaskRoute({ runMacro, ctx, prompt: toBackground || prompt, route: toBackground ? "long" : route, lensActions, sessionId, surface: "chat", ...(toBackground ? { mode: "research" } : {}) });
   if (longOut) return longOut;
   const recap = recapReply(prompt, history, memoryBlock);
   if (recap) return { reply: recap, toolCalls: [], artifacts: [], sources: [], provider: null, model: null, linksRemoved: [], dtuRefsRemoved: [] };
@@ -622,13 +650,14 @@ export async function answerViaAgent({ runMacro, ctx, history = [], prompt, rout
   const fixed = deterministicRouteReply(route, prompt, history, memoryBlock);
   if (fixed) return { reply: fixed, toolCalls: [], artifacts: [], sources: [], provider: null, model: null, linksRemoved: [], dtuRefsRemoved: [] };
   const agentHistory = agentHistoryWithNotes(history, { memoryBlock, formulaDtus, recallDtus, knowledgeDtus, knowledgeStrong });
+  const research = isResearchAsk(prompt, route) ? await runResearchPass({ ctx, runMacro, lensActions, prompt, deadlineMs: _deadline }) : null;
   let r = null;
   try {
     r = await runMacro("chat_agent", "do", {
       message: route === "web" ? webAgentMessage(prompt, history) : route === "continue" ? continueAgentMessage(prompt, history) : prompt,
-      history: agentHistory,
-      maxTurns: resolveAgentMaxTurns(),
-      routeHint: routeHint(route),
+      history: research?.note ? [...agentHistory, research.note] : agentHistory,
+      maxTurns: research?.note ? Math.min(4, resolveAgentMaxTurns()) : resolveAgentMaxTurns(),
+      routeHint: routeHint(research?.note ? "research" : route),
       // Concord's voice for the reply (CONCORD_VOICE); the route hint stays last.
       voiceBlock: compactVoiceBlock(),
       surface: "chat",
@@ -640,6 +669,13 @@ export async function answerViaAgent({ runMacro, ctx, history = [], prompt, rout
   } catch (e) {
     r = { ok: false, error: String(e?.message || e) };
   }
+  if (research) r = { ...r, toolCalls: [...research.toolCalls, ...(r?.toolCalls || [])] };
+  const withOffer = (text) => (research && (research.outOfTime || r?.budgetStopped) ? `${String(text).trim()}\n\n${BACKGROUND_OFFER}` : text);
+  const sourcesOf = (calls) => {
+    // Pages that were read come before links that were only listed.
+    const seen = new Set((research?.sources || []).map((s) => s.url));
+    return [...(research?.sources || []), ...sourcesFromToolCalls(calls).filter((s) => !seen.has(s.url))];
+  };
   // Out of time: reply from what came back. Never fall through to the
   // conversational path (another full brain call) or start a retry.
   if (_deadline && (r?.budgetStopped || ((!r?.ok || !String(r?.answer || "").trim()) && !_roomFor(20_000)))) {
@@ -647,10 +683,10 @@ export async function answerViaAgent({ runMacro, ctx, history = [], prompt, rout
     if (!answer || !r?.ok) answer = budgetExhaustedReply(r?.toolCalls || [], { prompt });
     const toolCalls = Array.isArray(r?.toolCalls) ? r.toolCalls : [];
     return {
-      reply: sanitizeUserReply(answer, { prompt }),
+      reply: withOffer(sanitizeUserReply(answer, { prompt })),
       toolCalls: toolCalls.map(clientToolCall),
       artifacts: Array.isArray(r?.artifacts) ? r.artifacts : [],
-      sources: sourcesFromToolCalls(toolCalls),
+      sources: sourcesOf(toolCalls),
       provider: r?.provider || null,
       model: r?.model || null,
       linksRemoved: r?.linksRemoved || [],
@@ -677,6 +713,7 @@ export async function answerViaAgent({ runMacro, ctx, history = [], prompt, rout
           maxTurns: 2,
           routeHint: routeHint("web"),
           voiceBlock: compactVoiceBlock(),
+          surface: "chat",
           ..._lensFwd,
           ..._budget,
         }, ctx);
@@ -688,7 +725,7 @@ export async function answerViaAgent({ runMacro, ctx, history = [], prompt, rout
   if (route === "action" && r?.ok !== undefined && !(r?.toolCalls || []).some((t) => t?.tool === "run_lens_action") && _roomFor(30_000)) {
     try {
       const retry = await runMacro("chat_agent", "do", {
-        message: prompt, history: agentHistory, maxTurns: resolveAgentMaxTurns(), routeHint: routeHint("action"), voiceBlock: compactVoiceBlock(), ..._lensFwd, ..._budget,
+        message: prompt, history: agentHistory, maxTurns: resolveAgentMaxTurns(), routeHint: routeHint("action"), voiceBlock: compactVoiceBlock(), surface: "chat", ..._lensFwd, ..._budget,
       }, ctx);
       if (retry?.ok && (retry.toolCalls || []).some((t) => t?.tool === "run_lens_action")) r = retry;
     } catch { /* keep the honest failure below */ }
@@ -715,7 +752,7 @@ export async function answerViaAgent({ runMacro, ctx, history = [], prompt, rout
       try {
         const retry = await runMacro("chat_agent", "do", {
           message: `${prompt}\n\n(Write the formula as one arithmetic expression with the numbers filled in and call run_compute with key "symbolic.evaluate" and input {"expression": "..."}; ^ for powers.)`,
-          history: agentHistory, maxTurns: 4, routeHint: routeHint("compute"), voiceBlock: compactVoiceBlock(), ..._lensFwd, ..._budget,
+          history: agentHistory, maxTurns: 4, routeHint: routeHint("compute"), voiceBlock: compactVoiceBlock(), surface: "chat", ..._lensFwd, ..._budget,
         }, ctx);
         if (retry?.ok && (retry.toolCalls || []).some((t) => t && t.ok !== false && /^(?:run_compute|compute_router|run_python)$/.test(t.tool))) r = retry;
       } catch { /* keep the honest failure below */ }
@@ -726,6 +763,8 @@ export async function answerViaAgent({ runMacro, ctx, history = [], prompt, rout
   let answer = String(r?.answer || "").trim();
   // A malformed [TOOL_CALL: …] the loop could not run must never be the visible reply.
   if (answer.includes("[TOOL_CALL")) answer = stripToolCalls(answer).replace(/\[TOOL_CALL:[\s\S]*$/, "").trim();
+
+  const modelAnswer = answer;
 
   // Real music the loop did not fetch: look the artist/song up on iTunes directly,
   // so "play a real song by X" never gets "ready to play below" with nothing below.
@@ -769,23 +808,30 @@ export async function answerViaAgent({ runMacro, ctx, history = [], prompt, rout
     // invented id and nothing stored (long-chat probe 2026-10-17).
     else if (WRITE_CLAIM_RE.test(answer) && !NOTHING_SAVED_RE.test(answer)) answer = "I couldn't complete that, so nothing was created or saved. No write tool ran. Try again and I'll add it.";
   }
+  // The model's own answer, not a receipt or a "couldn't do it" written above.
+  const answered = Boolean(r?.ok && modelAnswer && answer === modelAnswer);
   // DTUs the reply may cite: the ones the loop put in its prompt plus any a
   // tool returned. Anything else is invented.
   // DTUs named in the chat memory note or the recall list are real and may be cited.
   answer = stripInventedToolErrors(answer, toolCalls);
   answer = songRecallFix(answer, history, memoryBlock);
   const g = guardDtuCitations(answer, collectRetrievedDtus(r?.contextDtus || [], toolCalls, recallDtus || [], knowledgeDtus || [], memoryDtuRefs(memoryBlock), formulaDtus || [], historyItemTitles(history)), { prompt });
-  const sources = sourcesFromToolCalls(toolCalls);
+  const sources = sourcesOf(toolCalls);
   let replyText = g.text;
   // Math/physics: cite the formula DTU when a solver actually produced the numbers.
   const solved = toolCalls.some((t) => t && t.ok !== false && (t.tool === "run_compute" || t.tool === "compute_router" || t.tool === "run_python"));
   if (route === "compute" && solved && formulaDtus?.length) {
     const cited = formulaDtus.filter((f) => !replyText.includes(f.id));
     if (cited.length) replyText = `${replyText.trim()}\n\nFormula reference: ${cited.map((f) => `${f.title} (DTU ${f.id})`).join("; ")}.`;
-    for (const f of formulaDtus) sources.push({ type: "dtu", title: f.title, id: f.id, url: `/dtus/${f.id}` });
+    for (const f of formulaDtus) sources.push(dtuSource(f));
+  }
+  const listed = new Set(sources.map((x) => x.id));
+  for (const d of usedDtus(replyText, [...knowledgeDtus, ...recallDtus, ...toolCalls.flatMap((t) => (t?.tool === "dtu_search" && t.ok !== false && Array.isArray(t.dtus) ? t.dtus : []))])) {
+    if (!listed.has(d.id)) sources.push(dtuSource(d));
+    listed.add(d.id);
   }
   return {
-    reply: sanitizeUserReply(withSourceLinks(replyText, sources.filter((x) => x.type !== "dtu")), { prompt }),
+    reply: withOffer(sanitizeUserReply(withSourceLinks(replyText, sources.filter((x) => x.type !== "dtu")), { prompt })),
     toolCalls: toolCalls.map(clientToolCall),
     artifacts,
     sources,
@@ -793,6 +839,7 @@ export async function answerViaAgent({ runMacro, ctx, history = [], prompt, rout
     model: r?.model || null,
     linksRemoved: r?.linksRemoved || [],
     dtuRefsRemoved: g.removed,
+    answered, // false: a receipt, a status line or a failure notice
     ...(r?.selfContinuation ? { selfContinuation: r.selfContinuation } : {}),
   };
 }

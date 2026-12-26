@@ -26,6 +26,7 @@
  */
 
 import "../lib/ollama-request-guard-install.js"; // brain requests: pinned num_ctx + thread cap (worker has its own fetch)
+import { runAsBackground, setBackgroundAiLevel } from "../lib/background-ai.js";
 import { parentPort } from "node:worker_threads";
 import { execFileSync } from "node:child_process";
 import { runPipeline, ensurePipelineState } from "../emergent/autogen-pipeline.js";
@@ -104,7 +105,10 @@ async function runCognitiveTick(msg) {
   const STATE = hydrateSnapshot(snapshot);
   ensurePipelineState(STATE);
 
-  const callOllama = makeOllamaCallback(ollamaConfig);
+  // The main thread sends no model at all when background AI is spent or off.
+  setBackgroundAiLevel("normal");
+  const generate = makeOllamaCallback(ollamaConfig);
+  const callOllama = generate && ((...args) => runAsBackground("cognitive-worker", () => generate(...args)));
   const results = {
     candidates: [],
     pipelineStateDelta: null,

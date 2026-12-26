@@ -5,6 +5,7 @@
  * and full-text search.
  */
 
+import { CrisisCard } from '@/components/mental-health/CrisisCard';
 import { useCallback, useEffect, useState } from 'react';
 import { Loader2, Plus, Search, Trash2, BookMarked, MapPin, CloudSun } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
@@ -88,6 +89,7 @@ export function RfEntriesPanel({ onChange }: { onChange: () => void }) {
     await refresh();
   };
 
+  const [risk, setRisk] = useState(false);
   const addEntry = async () => {
     if (!form.text.trim()) { setError('Write something before saving.'); return; }
     const r = await lensRun('reflection', 'entry-create', {
@@ -102,6 +104,7 @@ export function RfEntriesPanel({ onChange }: { onChange: () => void }) {
       photoCount: Number(form.photoCount) || 0,
     });
     if (r.data?.ok === false) { setError(r.data?.error || 'Failed'); return; }
+    if ((r.data?.result as { riskFlag?: boolean } | undefined)?.riskFlag) setRisk(true);
     setForm({ title: '', text: '', mood: '', tags: '', location: '', weather: '', photoCount: '' });
     setError(null);
     await refresh();
@@ -131,6 +134,7 @@ export function RfEntriesPanel({ onChange }: { onChange: () => void }) {
 
   return (
     <div className="space-y-4">
+      {risk && <div className="mb-3"><CrisisCard onDismiss={() => setRisk(false)} /></div>}
       {error && <div className="text-xs text-rose-400 bg-rose-950/40 border border-rose-900/50 rounded-lg px-3 py-2">{error}</div>}
 
       {/* Journals */}

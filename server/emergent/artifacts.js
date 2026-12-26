@@ -3,6 +3,7 @@
 // Emergent-produced DTUs start as shadows and promote through governance.
 
 import crypto from "node:crypto";
+import { modelMaker, recordMaker } from "../lib/dtu-write-guard.js";
 
 /**
  * Determine whether a task result should produce a visible artifact.
@@ -67,10 +68,11 @@ function extractLineage(task, result) {
  * @param {{id: string, task_type: string, task_data: object}} task
  * @param {{finalText?: string, steps?: object[], dtuContributors?: object[], brainUsed?: string, tokensIn?: number, tokensOut?: number, metadata?: object}} result
  * @param {object} db
- * @returns {object|null} artifact record
+ * @returns {object|null} artifact record, or null when there is no text to keep
  */
 export function createAttributedArtifact(emergentIdentity, task, result, db) {
   if (!db) return null;
+  if (!String(result?.finalText || "").trim()) return null; // a title alone is not knowledge
 
   const id = `edtu_${crypto.randomBytes(8).toString("hex")}`;
   const type = classifyArtifactType(task);
@@ -155,6 +157,7 @@ export function createAttributedArtifact(emergentIdentity, task, result, db) {
       createdAt,
       createdAt
     );
+    recordMaker(db, id, modelMaker(result.modelUsed || result.model));
   } catch (e) {
     console.error("[artifacts] dtu insert failed:", e?.message);
   }

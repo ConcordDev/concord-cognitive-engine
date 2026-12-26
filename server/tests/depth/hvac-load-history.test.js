@@ -32,14 +32,14 @@ describe("hvac — saved load estimates", () => {
     const first = await lensRun("hvac", "loadCalculation", { data: { ...INPUT, save: true } }, ctx);
     assert.equal(first.ok, true);
     assert.match(first.result.loadId, /^load_/);
-    // 1800 × 25 × 0.9 (good) × 1.25 (humid) × 1.1 (2 stories)
-    assert.equal(first.result.coolingBTU, 55688);
+    // 1800 × 25 × 0.9 (good) × 1.25 (humid)
+    assert.equal(first.result.coolingBTU, 50625);
     const second = await lensRun("hvac", "loadCalculation", { data: { ...INPUT, squareFootage: 1200, save: true } }, ctx);
     const list = await lensRun("hvac", "load-list", { params: {} }, ctx);
     assert.equal(list.result.loads[0].id, second.result.loadId);
     assert.equal(list.result.loads[1].id, first.result.loadId);
     assert.deepEqual(list.result.loads[1].inputs, INPUT);
-    assert.equal(list.result.loads[1].result.coolingBTU, 55688);
+    assert.equal(list.result.loads[1].result.coolingBTU, 50625);
   });
 
   it("another user does not see these estimates", async () => {

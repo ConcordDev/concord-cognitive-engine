@@ -2,6 +2,7 @@
 // Discrete NPC behaviour actions called from NPCAgent.tick().
 
 import crypto from "crypto";
+import { DETERMINISTIC, modelMaker, recordMaker } from "./dtu-write-guard.js";
 
 /**
  * Per-NPC cap on emitted creation DTUs (GB-1729): the sprawl audit
@@ -66,6 +67,7 @@ export async function buildStructure(npc, structureType, location, db) {
         npc.worldId,
         structureType,
       );
+      recordMaker(db, creationId, DETERMINISTIC);
     } catch (_e) {
       // dtus table schema may vary; non-fatal
     }
@@ -200,6 +202,7 @@ Adapt this skill to the NPC's substrate and capabilities. Return JSON:
 
     const parsed = JSON.parse(match[0]);
     if (!parsed.viable) return;
+    if (!String(parsed.title || "").trim() || !String(parsed.content?.description || "").trim()) return; // nothing was learned
 
     const newSkillId = crypto.randomUUID();
     db.prepare(`
@@ -212,6 +215,7 @@ Adapt this skill to the NPC's substrate and capabilities. Return JSON:
       npc.id,
       npc.worldId,
     );
+    recordMaker(db, newSkillId, modelMaker(handle.model));
 
     npc.state.adoptedSkills = [...(npc.state.adoptedSkills || []), observedSkillUse.skillId];
     db.prepare("UPDATE world_npcs SET state = ? WHERE id = ?").run(

@@ -219,7 +219,7 @@ export function ChemSafetyPanel() {
                 <p className="text-zinc-200">{interResult.summary}</p>
                 {interResult.severity === 'high' && (
                   <p role="alert" className="rounded bg-red-500/15 px-2 py-1.5 font-medium text-red-200">
-                    Never mix these. It can make a poison gas. Leave the area and tell an adult.
+                    Never mix these. It can make a poison gas. If you already have, leave the area and get fresh air. Call Poison Control (1-800-222-1222 in the US) if anyone feels unwell.
                   </p>
                 )}
                 {interResult.interactions.map((it, i) => (

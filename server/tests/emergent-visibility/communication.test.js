@@ -1,7 +1,11 @@
 // server/tests/emergent-visibility/communication.test.js
-import { describe, it } from "node:test";
+import { describe, it, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { initiateCommunication, listCommunications } from "../../emergent/communication.js";
+import { _resetGovernorForTest } from "../../lib/background-governor.js";
+
+// The governor refuses the same message twice in a day; each test starts clean.
+beforeEach(() => _resetGovernorForTest({}));
 
 function makeMockDb() {
   const commsRows = [];

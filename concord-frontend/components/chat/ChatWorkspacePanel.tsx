@@ -13,6 +13,7 @@ import { useGuest, useGuestAction, useRestoredDraft } from '@/lib/guest';
 import { useState, useRef, useMemo, useCallback, useEffect } from 'react';
 import Image from 'next/image';
 import { useLensCommand } from '@/hooks/useLensCommand';
+import { useClientConfig } from '@/hooks/useClientConfig';
 import { useTilePush } from '@/hooks/useTilePush';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, apiHelpers, lensRun } from '@/lib/api/client';
@@ -1218,6 +1219,7 @@ export function ChatWorkspacePanel(_props: ChatWorkspacePanelProps = {}) {
   // ──────────────────────────────────────────────
 
   const chatAbortControllerRef = useRef<AbortController | null>(null);
+  const { streamTotalMs } = useClientConfig().chat;
 
   // Abort in-flight chat requests on unmount
   useEffect(() => {
@@ -1332,8 +1334,8 @@ export function ChatWorkspacePanel(_props: ChatWorkspacePanelProps = {}) {
       // re-arms it forever and the fallback/error paths never run. The stream
       // leg also carries a TOTAL deadline (the proxy ceiling the buffered
       // POST already lives under); expiry is treated exactly like a stall.
+      // The server sets that total (/api/config/client), so both ends agree.
       const IDLE_STALL_MS = 45000;
-      const STREAM_TOTAL_MS = 120000;
       let idleStalled = false;
 
       // If delivery fails after the server already finished the turn (stream
@@ -1442,7 +1444,7 @@ export function ChatWorkspacePanel(_props: ChatWorkspacePanelProps = {}) {
           if (reader) {
             const deadline = createStreamDeadline({
               idleMs: IDLE_STALL_MS,
-              totalMs: STREAM_TOTAL_MS,
+              totalMs: streamTotalMs,
               onExpire: () => {
                 idleStalled = true;
                 try { reader.cancel(); } catch { /* already closed */ }
@@ -2586,12 +2588,12 @@ export function ChatWorkspacePanel(_props: ChatWorkspacePanelProps = {}) {
                   <CitationChips dtuRefs={message.dtuRefs} />
                 )}
 
-                {/* Web sources panel */}
+                {/* Sources: web pages and Concord's own DTUs */}
                 {message.sources && message.sources.length > 0 && (
                   <div className="mt-3 pt-3 border-t border-[color:var(--nb-rule,rgb(var(--lattice-border-rgb)/0.5))]">
                     <div className="flex items-center gap-1.5 text-xs text-[color:var(--nb-blue,rgba(0,255,247,0.8))] mb-2">
                       <Globe className="w-3 h-3" />
-                      <span>Web Sources</span>
+                      <span>Sources</span>
                     </div>
                     <div className="space-y-1.5">
                       {message.sources.map((src, i) => (

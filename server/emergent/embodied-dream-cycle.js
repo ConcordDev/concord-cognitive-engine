@@ -12,6 +12,8 @@
 //   1. Discovers candidate users — anyone with pain_signals OR damage_events
 //      OR player_inventory rows from the last WINDOW_HOURS, AND no
 //      world_visits row with departed_at IS NULL (i.e. logged off).
+//      Only people's own accounts count: an id must be in `users` and not be
+//      an agent, so generated townsfolk (pn_…) and system ids never dream.
 //   2. For each candidate, calls tryComposeForUser() which throttles via
 //      MIN_COMPOSE_INTERVAL_S (default 6h) and dedupes by signature.
 //   3. Wraps each user in try/catch — one failure doesn't stop the pass.
@@ -26,6 +28,8 @@
 
 import logger from "../logger.js";
 import { tryComposeForUser, WINDOW_HOURS } from "../lib/embodied/dream-engine.js";
+import { backgroundAiOpen } from "../lib/background-ai.js";
+import { isTestUser } from "../lib/presence-idle.js";
 
 export async function runEmbodiedDreamCycle({ db, state: _state, tickCount: _tickCount } = {}) {
   if (!db) return { ok: false, reason: "no_db" };
@@ -49,13 +53,18 @@ export async function runEmbodiedDreamCycle({ db, state: _state, tickCount: _tic
         UNION
         SELECT creator_id AS user_id FROM dtus WHERE created_at >= @since AND creator_id IS NOT NULL
       )
-      WHERE user_id IS NOT NULL
+      WHERE user_id IN (SELECT id FROM users WHERE COALESCE(is_agent, 0) = 0)
         AND user_id NOT IN (
           SELECT user_id FROM world_visits WHERE departed_at IS NULL
         )
     `).all({ since });
   } catch (err) {
     return { ok: false, reason: "candidate_query_failed", error: err?.message };
+  }
+  // With no demand, only people dream: not citizens, agents or test accounts.
+  if (candidates?.length && !backgroundAiOpen()) {
+    const account = db.prepare("SELECT * FROM users WHERE id = ?");
+    candidates = candidates.filter((c) => { const u = account.get(c.user_id); return u && !isTestUser(u); });
   }
   if (!candidates || candidates.length === 0) {
     return { ok: true, candidates: 0, composed: 0 };

@@ -7,6 +7,10 @@
 //     (realm, season, year); inserts council_sessions row.
 //   - closeSession(db, sessionId) — close + tally pending petitions.
 //   - submitPetition(db, sessionId, petitioner, topic, body)
+//   - petitionRealm(db, realmId, petitioner, topic, body, seasonId, year) —
+//     goes to the realm's open session, or waits for the next one.
+//   - openSessionsWithBusiness(db, seasonId, year) — opens a session only
+//     where a petition or agenda item is waiting.
 //   - listPetitions(db, sessionId)
 //   - castVote(db, petitionId, memberId, vote) — idempotent on
 //     (petition, member); ON CONFLICT UPDATE.
@@ -77,6 +81,10 @@ export function submitPetition(db, sessionId, petitioner, topic, body = null) {
   const session = db.prepare(`SELECT status FROM council_sessions WHERE id = ?`).get(sessionId);
   if (!session) return { ok: false, reason: "session_not_found" };
   if (session.status !== "open") return { ok: false, reason: "session_not_open" };
+  return insertPetition(db, sessionId, petitioner, topic, body);
+}
+
+function insertPetition(db, sessionId, petitioner, topic, body) {
   const id = makePetitionId();
   try {
     db.prepare(`
@@ -87,6 +95,48 @@ export function submitPetition(db, sessionId, petitioner, topic, body = null) {
   } catch (err) {
     return { ok: false, reason: "insert_failed", error: err?.message };
   }
+}
+
+/**
+ * Ask a realm's council for something without needing a session to be open.
+ * With one open, the petition joins it. Otherwise it waits on a 'scheduled'
+ * session, which openSessionsWithBusiness opens.
+ */
+export function petitionRealm(db, realmId, petitioner, topic, body, seasonId, year = 1) {
+  if (!db || !realmId || !petitioner?.id || !topic || !Number.isFinite(seasonId)) return { ok: false, reason: "missing_inputs" };
+  if (!["player", "npc"].includes(petitioner.kind)) return { ok: false, reason: "bad_petitioner_kind" };
+  if (!db.prepare(`SELECT 1 FROM realms WHERE id = ?`).get(realmId)) return { ok: false, reason: "realm_not_found" };
+  // Not one left over from a past season: that is about to close.
+  const open = listOpenSessions(db, realmId).find((x) => x.season_id === seasonId && x.year === year);
+  if (open) return { ...insertPetition(db, open.id, petitioner, topic, body), sessionId: open.id, waiting: false };
+  const { id } = db.prepare(`
+    INSERT INTO council_sessions (id, realm_id, season_id, year, status)
+    VALUES (?, ?, ?, ?, 'scheduled')
+    ON CONFLICT(realm_id, season_id, year) DO UPDATE SET status = 'scheduled', closed_at = NULL
+    RETURNING id
+  `).get(makeSessionId(realmId, seasonId, year), realmId, seasonId, year);
+  return { ...insertPetition(db, id, petitioner, topic, body), sessionId: id, waiting: true };
+}
+
+/** Open this season's session for each realm with something waiting. */
+export function openSessionsWithBusiness(db, seasonId, year = 1) {
+  const waiting = db.prepare(`
+    SELECT s.id, s.realm_id, s.agenda_json FROM council_sessions s
+     WHERE s.status = 'scheduled'
+       AND (COALESCE(s.agenda_json, '') NOT IN ('', '[]', '{}', 'null')
+            OR EXISTS (SELECT 1 FROM council_petitions p WHERE p.session_id = s.id AND p.resolution IS NULL))
+  `).all();
+  const move = db.prepare(`UPDATE council_petitions SET session_id = ? WHERE session_id = ? AND resolution IS NULL`);
+  const carry = db.prepare(`UPDATE council_sessions SET agenda_json = COALESCE(agenda_json, ?) WHERE id = ?`);
+  let opened = 0;
+  for (const s of waiting) {
+    const r = openSession(db, s.realm_id, seasonId, year);
+    if (!r.ok) continue;
+    opened++;
+    // Waiting since an earlier season: its business moves to this one.
+    if (r.sessionId !== s.id) { move.run(r.sessionId, s.id); carry.run(s.agenda_json, r.sessionId); }
+  }
+  return opened;
 }
 
 export function listPetitions(db, sessionId) {

@@ -40,7 +40,7 @@ async function callMason<T>(action: string, data: Record<string, unknown>): Prom
 
 interface MaterialResult { squareFootage?: number; material?: string; unitsNeeded?: number; mortarBags80lb?: number; materialCost?: number; mortarCost?: number; totalMaterialCost?: number; laborEstimate?: number; grandTotal?: number; recommendation?: string }
 interface MortarResult { application?: string; type?: string; ratio?: string; strength?: string; use?: string; waterRatio?: string; cureTime?: string; temperature?: string }
-interface WallResult { heightFeet?: number; thicknessInches?: number; slendernessRatio?: number; maxAllowedRatio?: number; passesSlenderness?: boolean; reinforced?: boolean; loadBearing?: boolean; recommendation?: string }
+interface WallResult { limits?: string; heightFeet?: number; thicknessInches?: number; slendernessRatio?: number; maxAllowedRatio?: number; passesSlenderness?: boolean; reinforced?: boolean; loadBearing?: boolean; recommendation?: string }
 interface JobItem { name: string; hours: string; rate: string; materialCost: string }
 interface JobResult { items?: Array<{ item: string; laborHours: number; laborRate: number; laborCost: number; materialCost: number; totalCost: number }>; subtotalLabor?: number; subtotalMaterials?: number; overhead?: number; profit?: number; grandTotal?: number }
 
@@ -262,6 +262,7 @@ function WallStrengthCheck() {
                 <div className="mt-1 text-[10px] text-zinc-400">Max allowed = {result.reinforced ? 25 : 20} for {result.reinforced ? 'reinforced' : 'unreinforced'} walls</div>
               </div>
               {result.recommendation && <div className={`rounded border px-2 py-1.5 text-[11px] ${result.passesSlenderness ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200' : 'border-rose-500/30 bg-rose-500/10 text-rose-200'}`}>{result.recommendation}</div>}
+              {result.limits && <p className="text-[11px] text-zinc-400">{result.limits}</p>}
             </>
           )}
         </div>

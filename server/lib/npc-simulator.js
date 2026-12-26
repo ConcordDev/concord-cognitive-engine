@@ -11,7 +11,7 @@ import { getDayPhase } from "./world-clock.js";
 import { isPeopleArchetype } from "./npc-kind.js";
 import { actionXp, levelAfterXp, tradeSkillFor, loadActiveNpcQuests, npcTakeOpenQuests, progressNpcQuest } from "./npc-life.js";
 import { awardNpcXp } from "./npc-skill-progression.js";
-import { composeExchange, pairOnCooldown, recordConversation, backstorySentence } from "./npc-conversation.js";
+import { composeExchange, pairOnCooldown, recordConversation, backstorySentence, someoneCanHear } from "./npc-conversation.js";
 import { activeNpcQuest } from "./npc-life.js";
 export { isPeopleArchetype };
 import logger from "../logger.js";
@@ -1821,7 +1821,7 @@ export class NPCSimulator {
   async _tickNPCConversations(autonomousAgents, _consciousAgents) {
     const people = autonomousAgents.filter((a) => isPeopleArchetype(a.archetype) && a.state?.name && a.state.name !== a.archetype && a.location);
     const speakers = people.filter((a) => a._lastAction === "socialize").slice(0, NPC_CONVERSATIONS_PER_TICK);
-    if (speakers.length === 0) return;
+    if (speakers.length === 0 || !someoneCanHear(this._db, this.worldId)) return;
     const segment = getDayPhase();
     const questTitle = _prep(this._db, "SELECT title FROM world_quests WHERE giver_npc_id = ? AND status = 'available' LIMIT 1");
     const talked = new Set();

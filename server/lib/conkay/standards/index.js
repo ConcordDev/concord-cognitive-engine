@@ -122,7 +122,7 @@ export const DOMAIN_RULES = Object.freeze({
   "nfpa70.310.16.ampacity": {
     standardId: "NFPA70", section: "310.16",
     title: "Conductor ampacity at 75 °C copper (125% continuous)",
-    source: { path: "server/domains/electrical.js", action: "electrical.wireSize", basis: "NEC Table 310.16 ampacity table in electrical.js (AMPACITY_75C)" },
+    source: { path: "server/domains/electrical.js", action: "electrical.wireSize", basis: "NEC Table 310.16 ampacity table in electrical.js (AMPACITY_75C), small conductors held to NEC 240.4(D)" },
     validate: (v) => {
       if (!finitePos(v?.loadAmps)) return "values.loadAmps (finite, > 0) is required";
       if (typeof v.continuous !== "boolean") return "values.continuous (boolean) must be stated — the 125% factor is never assumed";
@@ -131,6 +131,8 @@ export const DOMAIN_RULES = Object.freeze({
     },
     evaluate: (v) => {
       const r = electricalCall("wireSize", { loadAmps: v.loadAmps, continuous: v.continuous });
+      // Past the table there is no wire to compare against, so nothing can pass.
+      if (r.overRange) return { status: "FAIL", evidence: { designAmps: r.designAmps, conductorAwg: String(v.conductorAwg), note: r.message } };
       const required = String(r.ampacityRequiredWire).replace(" AWG", "");
       const pass = AWG_LADDER.indexOf(String(v.conductorAwg)) >= AWG_LADDER.indexOf(required);
       return { status: pass ? "PASS" : "FAIL",

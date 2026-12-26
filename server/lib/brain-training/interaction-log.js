@@ -46,6 +46,30 @@ function _charCount(v) {
   try { return JSON.stringify(v).length; } catch { return 0; }
 }
 
+/** The words of an answer, whether it was logged as text or as { content }. */
+function _answerText(response) {
+  if (response == null) return "";
+  if (typeof response === "string") return response.trim();
+  const text = response.content ?? response.text ?? response.finalText;
+  return typeof text === "string" ? text.trim() : JSON.stringify(response);
+}
+
+/** True when a stored row's answer was missing or blank. */
+function _answerWasEmpty(row) {
+  const meta = _safeParse(row.prompt_json);
+  if (row.response_json == null && meta?.stored === false) {
+    // Text is not kept; the count of the answer's characters is. Rows from
+    // before answerChars have only the size of the whole response record.
+    return Number(meta.answerChars ?? meta.responseChars) === 0;
+  }
+  return _answerText(_safeParse(row.response_json)) === "";
+}
+
+/** A lens or domain id ("game-design", "chat"), or null. Never a sentence. */
+function _domainName(domain) {
+  return typeof domain === "string" && /^[\w.:/-]{1,64}$/.test(domain) ? domain : null;
+}
+
 function _messageCount(prompt) {
   if (Array.isArray(prompt)) return prompt.length;
   if (Array.isArray(prompt?.messages)) return prompt.messages.length;
@@ -72,7 +96,8 @@ const VALID_OUTCOMES = new Set(["pending", "positive", "negative", "neutral", "e
  * @param {string|null} opts.userId   — nullable for system-internal calls
  * @param {object|string} opts.prompt — the input (object will be JSON-stringified)
  * @param {object|string|null} opts.response
- * @param {string|null} opts.domain   — lens / domain that triggered the call
+ * @param {string|null} opts.domain   — lens / domain that triggered the call.
+ *                                       A short name; anything else is stored as null.
  * @param {number} opts.latencyMs
  * @param {number} opts.tokensIn
  * @param {number} opts.tokensOut
@@ -81,10 +106,11 @@ const VALID_OUTCOMES = new Set(["pending", "positive", "negative", "neutral", "e
 export function logBrainInteraction(db, opts = {}) {
   if (!db) return null;
   if (!opts.brainId || !VALID_BRAINS.has(opts.brainId)) return null;
+  const domain = _domainName(opts.domain);
   try {
     const id = `bi_${crypto.randomBytes(8).toString("hex")}`;
     let promptJson; let responseJson; let promptHash;
-    const store = brainLogContentMode(db, opts) === "redacted";
+    const store = brainLogContentMode(db, { ...opts, domain }) === "redacted";
     if (store) {
       const prompt = redactDeep(opts.prompt ?? null);
       const response = opts.response == null ? null : redactDeep(opts.response);
@@ -98,6 +124,7 @@ export function logBrainInteraction(db, opts = {}) {
         messages: _messageCount(opts.prompt),
         promptChars: _charCount(opts.prompt),
         responseChars: _charCount(opts.response),
+        answerChars: _answerText(opts.response).length,
       });
       responseJson = null;
       promptHash = METADATA_ONLY_HASH;
@@ -114,7 +141,7 @@ export function logBrainInteraction(db, opts = {}) {
       promptHash,
       promptJson,
       responseJson,
-      opts.domain ?? null,
+      domain,
       Number.isFinite(opts.latencyMs) ? Math.round(opts.latencyMs) : null,
       Number.isFinite(opts.tokensIn) ? Math.round(opts.tokensIn) : null,
       Number.isFinite(opts.tokensOut) ? Math.round(opts.tokensOut) : null,
@@ -130,11 +157,19 @@ export function logBrainInteraction(db, opts = {}) {
  * Record the outcome of a brain interaction. Called by the resolver
  * heartbeat once an outcome can be inferred (citation appeared,
  * error stayed fixed, synthesis got promoted to MEGA, etc.).
+ * An empty answer is never positive, whatever happened after it.
  */
 export function resolveBrainInteraction(db, interactionId, outcome, signal) {
   if (!db || !interactionId) return false;
   if (!VALID_OUTCOMES.has(outcome)) return false;
   try {
+    if (outcome === "positive") {
+      const row = db.prepare("SELECT prompt_json, response_json FROM brain_interactions WHERE id = ?").get(interactionId);
+      if (row && _answerWasEmpty(row)) {
+        outcome = "negative";
+        signal = { ...signal, reason: "empty_response" };
+      }
+    }
     const r = db.prepare(
       `UPDATE brain_interactions
           SET outcome = ?, outcome_signal = ?, outcome_at = unixepoch()
@@ -230,6 +265,7 @@ function _safeParse(s) {
  * (~every 5-15 minutes) so resolution happens within hours of the call.
  *
  * Resolution heuristics (conservative defaults; refine over time):
+ *   - 'negative' if the answer was empty.
  *   - 'positive' if the same user made another brain call within 30 min
  *     of this one (engagement signal: they kept using the platform).
  *   - 'expired' if the row is older than 7 days and still pending
@@ -247,16 +283,17 @@ function _safeParse(s) {
  * @param {number} [opts.batchSize=200] — max rows to walk per call
  * @param {number} [opts.engagementWindowSec=1800] — 30min default
  * @param {number} [opts.expireAfterSec=604800] — 7 days default
- * @returns {{ scanned: number, positive: number, expired: number, stillPending: number }}
+ * @returns {{ scanned: number, positive: number, negative: number, expired: number, stillPending: number }}
  */
 export function resolvePendingOutcomes(db, opts = {}) {
-  if (!db) return { scanned: 0, positive: 0, expired: 0, stillPending: 0 };
+  if (!db) return { scanned: 0, positive: 0, negative: 0, expired: 0, stillPending: 0 };
   const batchSize = Math.max(1, Math.min(opts.batchSize ?? 200, 5000));
   const engageSec = Math.max(60, opts.engagementWindowSec ?? 1800);
   const expireSec = Math.max(3600, opts.expireAfterSec ?? 7 * 86400);
   const now = Math.floor(Date.now() / 1000);
 
   let positive = 0;
+  let negative = 0;
   let expired = 0;
   let stillPending = 0;
   let scanned = 0;
@@ -265,7 +302,7 @@ export function resolvePendingOutcomes(db, opts = {}) {
   // and ensures resolver progresses through the backlog rather than getting
   // stuck on a hot tail).
   const rows = db.prepare(
-    `SELECT id, brain_id, user_id, created_at
+    `SELECT id, brain_id, user_id, created_at, prompt_json, response_json
        FROM brain_interactions
       WHERE outcome = 'pending'
       ORDER BY created_at ASC
@@ -289,6 +326,10 @@ export function resolvePendingOutcomes(db, opts = {}) {
       if (ok) expired++;
       continue;
     }
+    if (_answerWasEmpty(r)) {
+      if (resolveBrainInteraction(db, r.id, "negative", { reason: "empty_response" })) negative++;
+      continue;
+    }
     // Engagement check: only meaningful when we can attribute follow-ups
     // to the same user. System-internal calls (user_id null) can't be
     // engagement-resolved this way — leave them pending until expire.
@@ -310,7 +351,7 @@ export function resolvePendingOutcomes(db, opts = {}) {
     }
   }
 
-  return { scanned, positive, expired, stillPending };
+  return { scanned, positive, negative, expired, stillPending };
 }
 
 export const _internal = { VALID_BRAINS, VALID_OUTCOMES };

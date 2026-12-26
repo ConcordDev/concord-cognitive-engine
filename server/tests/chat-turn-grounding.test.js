@@ -166,7 +166,7 @@ describe("chat.respond wiring (server.js)", () => {
   const impl = src.slice(src.indexOf("async function __chatRespondImpl("), src.indexOf('register("chat", "respond"'));
   it("routes tool-worthy prompts to the agent loop before the conversational brain call", () => {
     const route = impl.indexOf("_ar.chatAgentRoute(prompt");
-    const brain = impl.indexOf("const r = await ctx.llm.chat({");
+    const brain = impl.indexOf("const r = _light || await ctx.llm.chat({");
     assert.ok(route > 0 && brain > 0 && route < brain);
     assert.ok(impl.indexOf("sess.messages.push({ role: \"user\", content: prompt") < route, "user turn is recorded first");
     assert.match(impl, /_persistDeterministicTurn\(_agentReply, _persistMeta\)/);

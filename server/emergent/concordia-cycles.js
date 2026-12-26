@@ -10,15 +10,15 @@
 // Heartbeats registered (caller does the registerHeartbeat()):
 //   aging-cycle              freq=480  (~2h) — advances NPC ages, marks death
 //   ration-floor-cycle       freq=1440 (~6h) — mints monthly rations
-//   council-session-cycle    freq=480  (~2h) — opens new seasonal sessions
+//   council-session-cycle    freq=480  (~2h) — opens sessions realms were asked for
 //   underwater-threat-cycle  (caller — invoked from dive-pos handler)
 //
 // `runAgingCycle(STATE)` reads current Concordia day from
 // seasons.js (best-effort) and emits onNpcDeath for due NPCs.
 // `runRationFloorCycle(STATE)` calls mintRationsForEligible with the
 // wallet's mintCoins fn.
-// `runCouncilSessionCycle(STATE)` walks every realm and opens a
-// session if one isn't already open for the current season+year.
+// `runCouncilSessionCycle(STATE)` opens a session for each
+// realm with a petition or agenda item waiting, and closes past seasons'.
 
 import logger from "../logger.js";
 import { npcNameFromRow } from "../lib/npc-name.js";
@@ -43,7 +43,7 @@ function currentConcordiaDay(_db) {
   return Math.floor(Date.now() / 1000 / SECONDS_PER_CONCORDIA_DAY);
 }
 
-function currentSeasonId(db) {
+export function currentSeasonId(db) {
   try {
     const row = db.prepare(`SELECT season_idx AS season_index FROM world_seasons ORDER BY transitioned_at DESC LIMIT 1`).get();
     if (row && Number.isFinite(row.season_index)) return Number(row.season_index);
@@ -51,7 +51,7 @@ function currentSeasonId(db) {
   return 1;
 }
 
-function currentYear(db) {
+export function currentYear(db) {
   try {
     const row = db.prepare(`SELECT year_n AS year FROM world_seasons ORDER BY transitioned_at DESC LIMIT 1`).get();
     if (row && Number.isFinite(row.year)) return Number(row.year);
@@ -119,30 +119,19 @@ export const runRationFloorCycle = safeRun("ration-floor-cycle", async (state) =
 export const runCouncilSessionCycle = safeRun("council-session-cycle", async (state) => {
   const db = state?.db;
   if (!db) return { reason: "no_db" };
-  const { openSession, closeSession, listOpenSessions } = await import("../lib/council-engine.js");
+  const { openSessionsWithBusiness, closeSession, listOpenSessions } = await import("../lib/council-engine.js");
 
   // Close any session whose season has advanced past it.
   const seasonId = currentSeasonId(db);
   const year = currentYear(db);
 
-  // Try to enumerate realms; fall back gracefully if the table is missing.
-  let realms = [];
-  try {
-    realms = db.prepare(`SELECT id FROM realms`).all() || [];
-  } catch { /* realms not yet seeded */ }
-  if (realms.length === 0) return { opened: 0, closed: 0, reason: "no_realms" };
-
-  let opened = 0;
-  for (const realm of realms) {
-    try {
-      const r = openSession(db, realm.id, seasonId, year);
-      if (r.action === "opened") opened++;
-    } catch { /* skip per-realm failure */ }
-  }
+  // A council sits only when it was asked something. Petitions wait for it
+  // (council-engine.js#petitionRealm).
+  const opened = openSessionsWithBusiness(db, seasonId, year);
   // Close stale sessions from prior seasons.
   let closed = 0;
   try {
-    const stale = db.prepare(`SELECT id FROM council_sessions WHERE status = 'open' AND (season_id != ? OR year != ?)`).all(seasonId, year);
+    const stale = db.prepare(`SELECT id FROM council_sessions WHERE status IN ('open', 'scheduled') AND (season_id != ? OR year != ?)`).all(seasonId, year);
     for (const s of stale) {
       try { closeSession(db, s.id); closed++; } catch { /* skip */ }
     }

@@ -251,6 +251,8 @@ export async function emitCodeDtus(db, root, opts = {}) {
   if (hasCreatedAt)  { colList.push("created_at");   vals.push("?"); projectFns.push(_d => new Date().toISOString()); }
   if (hasUpdatedAt)  { colList.push("updated_at");   vals.push("?"); projectFns.push(_d => new Date().toISOString()); }
 
+  if (cols.has("minted_by_provider")) { colList.push("minted_by_provider"); vals.push("?"); projectFns.push(_d => "deterministic"); }
+
   const sql = `INSERT OR REPLACE INTO dtus (${colList.join(", ")}) VALUES (${vals.join(", ")})`;
   const stmt = db.prepare(sql);
   const tx = db.transaction((rows) => {

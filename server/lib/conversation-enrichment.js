@@ -270,7 +270,7 @@ export function consolidationCheck(STATE, sessionId) {
  */
 export function isAcceleratedPromotionDue(sess) {
   if (!sess || !sess.messages) return false;
-  const exchangeCount = Math.floor(sess.messages.length / 2);
+  const exchangeCount = sess._exchanges ?? Math.floor(sess.messages.length / 2);
   const lastCheck = sess._lastAcceleratedPromotionCheck || 0;
   return exchangeCount > 0 && exchangeCount >= lastCheck + ACCELERATED_PROMOTION_INTERVAL;
 }
@@ -425,9 +425,53 @@ export function acceleratedChatPromotion(STATE, sessionId, userId) {
  */
 export function isConsolidationDue(sess) {
   if (!sess || !sess.messages) return false;
-  const exchangeCount = Math.floor(sess.messages.length / 2);
+  const exchangeCount = sess._exchanges ?? Math.floor(sess.messages.length / 2);
   const lastCheck = sess._lastConsolidationCheck || 0;
   return exchangeCount > 0 && exchangeCount >= lastCheck + CONSOLIDATION_CHECK_INTERVAL;
+}
+
+// ── One reply, all three steps ──────────────────────────────────────────────
+
+const FAILURE_NOTICE_RE = /^\s*(?:(?:i'?m )?sorry[,.!]?\s+(?:but\s+)?)?(?:I (?:couldn['’]?t|could not|can['’]?t|cannot|wasn['’]?t able to|was unable to|ran the tools but couldn['’]?t)|Finished, but the last step returned no text)\b/i;
+
+/**
+ * Keep a chat reply as knowledge: mint its output DTU, then run the
+ * consolidation check and the accelerated promotion when they are due.
+ * Every path that answers in chat calls this after it pushed the reply onto
+ * the session. A reply that says it failed mints nothing.
+ *
+ * @param {Object} STATE
+ * @param {Object} sess - The session, with this reply already in sess.messages
+ * @param {Object} opts - createOutputDTU's options
+ * @param {Function} [log] - ctx.log
+ * @returns {{ dtuId: string|null, promoted: number, megaId: string|null }}
+ */
+export function enrichFromReply(STATE, sess, opts, log = () => {}) {
+  const { sessionId, userId } = opts;
+  const out = { dtuId: null, promoted: 0, megaId: null };
+  // The session keeps only its last 60 messages, so exchanges are counted here;
+  // counting messages stopped every check at the 30th exchange.
+  sess._exchanges = Math.max((sess._exchanges || 0) + 1, Math.floor((sess.messages?.length || 0) / 2));
+  if (!FAILURE_NOTICE_RE.test(String(opts.response || ""))) {
+    try { out.dtuId = createOutputDTU(STATE, opts).dtuId || null; } catch { /* never blocks a reply */ }
+  }
+  try {
+    if (isConsolidationDue(sess)) {
+      const r = consolidationCheck(STATE, sessionId);
+      if (r.shouldConsolidate) log("chat_enrichment", "Session DTUs flagged for consolidation", { sessionId, flaggedCount: r.flaggedCount, domains: r.domains });
+      sess._lastConsolidationCheck = sess._exchanges;
+    }
+  } catch { /* never blocks a reply */ }
+  try {
+    if (isAcceleratedPromotionDue(sess)) {
+      const r = acceleratedChatPromotion(STATE, sessionId, userId || null);
+      out.promoted = r.promoted || 0;
+      out.megaId = r.megaId || null;
+      if (r.promoted > 0 || r.megaCreated) log("chat_enrichment", "Accelerated chat DTU promotion", { sessionId, promoted: r.promoted, megaCreated: r.megaCreated, megaId: r.megaId });
+      sess._lastAcceleratedPromotionCheck = sess._exchanges;
+    }
+  } catch { /* never blocks a reply */ }
+  return out;
 }
 
 // ── Pruning ──────────────────────────────────────────────────────────────────

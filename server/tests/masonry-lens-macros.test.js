@@ -204,7 +204,8 @@ describe("masonry lens — wallStrength (the MasonStuff wall-strength gauge)", (
     assert.equal(res.passesSlenderness, true);
     assert.equal(res.reinforced, true);
     assert.equal(res.loadBearing, true);
-    assert.equal(res.recommendation, "Wall dimensions are adequate");
+    assert.equal(res.recommendation, "Passes this height-to-thickness check");
+    assert.match(res.limits, /need an engineer or your building department/);
   });
 
   it("an over-slender unreinforced wall fails with the increase-thickness recommendation", () => {

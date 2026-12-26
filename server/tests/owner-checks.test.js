@@ -131,6 +131,7 @@ describe("council: secret ballots and an append-only audit", () => {
   });
 
   it("nobody can edit or delete an audit row, and the actor can't be forged from the body", () => {
+    call("member-join", A, {});
     const e = call("audit-append", A, { action: "Noted", details: "x", authorName: "The Chair", actorName: "Someone Else" }).result.entry;
     assert.notEqual(e.actor, "The Chair");
     assert.notEqual(e.actor, "Someone Else");

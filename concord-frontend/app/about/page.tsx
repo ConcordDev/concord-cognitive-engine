@@ -11,7 +11,7 @@ import { LandingPage } from '@/components/landing/LandingPage';
 export const metadata: Metadata = {
   title: 'About Concord',
   description:
-    'Concord gives engineers AI answers they can check: a real solver, the textbook hand check beside it, and a reproducible record of the inputs and assumptions.',
+    'Make music, design, code, run real engineering checks, and get everyday work done under one free account. Bring your own AI agent to work alongside you. Free, no ads, no subscriptions.',
   alternates: {
     canonical: '/about',
   },

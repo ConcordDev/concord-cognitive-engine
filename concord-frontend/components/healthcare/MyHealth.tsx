@@ -20,14 +20,14 @@ import { summaryHtml, printHtml, downloadText } from './healthSummary';
 
 export interface Person { id: string; kind: 'self' | 'dependent' | 'pet'; displayName: string; dob?: string; species?: string }
 interface Dose { medId: string; medName: string; time: string; doseAmount: string; status: string }
-interface Med { id: string; name: string; strength?: string | null; quantity: number; refillsRemaining: number; hasSchedule?: boolean }
+interface Med { id: string; name: string; strength?: string | null; quantity: number; refillsRemaining: number; hasSchedule?: boolean; childWarning?: { sentence: string; source: string; advice: string } | null }
 interface Refill { id: string; medId: string; medName: string; status: string; requestedAt: string }
 interface Due { medId: string; name: string; daysOfSupply: number; urgency: string }
 interface Appt { id: string; title: string; date: string; time: string; place?: string; status: string }
 interface LabelPair { drug1: string; drug2: string; sentence: string; labelName: string; labelDate: string | null }
 interface LabelNoMatch { drug1: string; drug2: string; reason: string }
 interface Imm { id: string; vaccine: string; administeredAt: string }
-interface DueItem { id: string; name: string; status: 'due' | 'coming_up' | 'complete'; dose?: number | null; of?: number; recommendedAtMonths?: number }
+interface DueItem { id: string; name: string; status: 'due' | 'coming_up' | 'complete' | 'past_age'; note?: string; dose?: number | null; of?: number; recommendedAtMonths?: number }
 interface DueResult { supported: boolean; message?: string; items: DueItem[]; source: string; scheduleYear: number; caveat: string }
 interface CheckResult { interactions: LabelPair[]; noMatch: LabelNoMatch[]; disclaimer?: string }
 
@@ -292,6 +292,12 @@ function PersonDay({ person, onOpenChart, onNotice }: { person: Person; onOpenCh
           onRefill={(m) => run('pharmacy', 'refill-request', { medId: m.id }, `Refill requested for ${m.name}. Call your pharmacy to confirm; this app does not send it.`)}
           onCancelRefill={(id) => run('pharmacy', 'refill-update', { id, status: 'cancelled' }, 'Refill request cancelled.')}
           onCheckList={() => checkList()} onNotice={(text) => onNotice({ text, tone: 'error' })} />
+        {meds.filter((m) => m.childWarning).map((m) => (
+          <div key={m.id} role="alert" className="mt-3 rounded border border-amber-700/50 bg-amber-950/30 p-2 text-xs text-amber-100">
+            <strong>{m.name} and {person.displayName}&apos;s age:</strong> The label says: &ldquo;{m.childWarning?.sentence}&rdquo; {m.childWarning?.advice}
+            <span className="mt-1 block text-[11px] opacity-80">{m.childWarning?.source}</span>
+          </div>
+        ))}
         {check && (
           <div className="mt-3 space-y-2" aria-live="polite">
             {check.interactions.map((ix, i) => (
@@ -325,8 +331,9 @@ function PersonDay({ person, onOpenChart, onNotice }: { person: Person; onOpenCh
               : <ul className="space-y-1 text-sm">
                   {vdue.items.filter((i) => i.status !== 'complete').map((i) => (
                     <li key={i.id} className="text-gray-100">
-                      <span className="mr-2 rounded border border-amber-700/50 bg-amber-950/30 px-1.5 py-0.5 text-[10px] uppercase text-amber-200">{i.status === 'due' ? 'Due' : 'Coming up'}</span>
+                      <span className="mr-2 rounded border border-amber-700/50 bg-amber-950/30 px-1.5 py-0.5 text-[10px] uppercase text-amber-200">{i.status === 'due' ? 'Due' : i.status === 'past_age' ? 'Past the routine age' : 'Coming up'}</span>
                       {i.name}{i.dose && i.of ? ` — dose ${i.dose} of ${i.of}` : ''}
+                      {i.note && <span className="block text-xs text-gray-400">{i.note}</span>}
                     </li>
                   ))}
                 </ul>}

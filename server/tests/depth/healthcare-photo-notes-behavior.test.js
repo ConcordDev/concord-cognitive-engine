@@ -29,6 +29,8 @@ import { describe, it, before } from "node:test";
 import assert from "node:assert/strict";
 import { lensRun, depthCtx, load } from "./_harness.js";
 
+process.env.CONCORD_AI_INTENSITY = "normal"; // a macro run directly has no person attached
+
 describe("healthcare — photo notes (photo-notes-add/list/delete)", () => {
   let ctx, STATE, patientA, patientB;
 

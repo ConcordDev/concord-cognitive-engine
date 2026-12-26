@@ -1068,7 +1068,7 @@ const AVIATION_FRONTEND_STATUSES = [
   // Charter (CHARTER_STATUSES; "completed"/"cancelled" shared above)
   "inquiry", "quoted", "confirmed",
   // Weather (FLIGHT_CATEGORIES ride the status field)
-  "VFR", "MVFR", "IFR", "LIFR",
+  "VFR", "MVFR", "IFR", "LIFR", "UNK",
 ];
 EXTENDED_DOMAIN_RULES.set("aviation", {
   types: ["flight-plan", "inspection", "logbook", "checklist", "incident",
