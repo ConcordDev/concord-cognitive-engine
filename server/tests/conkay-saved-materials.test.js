@@ -8,7 +8,7 @@ import { withSavedMaterials, savedMaterialsText } from "../lib/conkay/build/plan
 import { buildFromBrief, saveBuild, loadBuild } from "../lib/conkay/build/index.js";
 import { executeToolCall } from "../lib/chat-agent.js";
 import { up as migrate518 } from "../migrations/518_conkay_builds.js";
-import { up as migrate555 } from "../migrations/555_conkay_saved_materials.js";
+import { up as migrate555 } from "../migrations/562_conkay_saved_materials.js";
 
 const db0 = () => { const db = new Database(":memory:"); migrate518(db); migrate555(db); return db; };
 const blend = { label: "USB blend", category: "polymer", source: "stated by the person (shop test bars, Dec 2026)", density: "1240 kg/m3", youngsModulus: "2.1 GPa", yield: "38 MPa", poisson: "0.36" };

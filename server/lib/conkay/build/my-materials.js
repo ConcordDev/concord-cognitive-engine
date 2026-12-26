@@ -7,7 +7,7 @@
 // must (compileCustomMaterial), and is checked by those same rules every time
 // it is saved or read. A saved material never replaces a library material:
 // an id the library already carries is refused, so "steel-a36" always means
-// the library's A36. Rows live in conkay_saved_materials (migration 555).
+// the library's A36. Rows live in conkay_saved_materials (migration 562).
 
 import { compileCustomMaterial } from "../compiler/design-ir.js";
 import { canonicalMaterial } from "../compiler/soften-ir.js";
