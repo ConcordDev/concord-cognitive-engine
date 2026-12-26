@@ -4,7 +4,8 @@
  * BracketView — renders the live bracket / match list for any format and
  * lets the organizer report scores inline (auto-advance UI).
  *
- * - single/double elimination → round columns of bout cards
+ * - single/double elimination → a tree: one column per round, named back
+ *   from the final, with undecided bouts shown as "Winners of …"
  * - round robin / swiss        → flat round-grouped match list
  */
 
@@ -118,12 +119,11 @@ export function BracketView({
     );
   }
 
+  const winners = t.matches.filter((m) => m.bracket === 'winners');
+  if (winners.length > 0) return <EliminationTree t={t} winners={winners} canReport={canReport} onReport={onReport} busy={busy} />;
+
   const rounds = [...new Set(t.matches.map((m) => `${m.bracket}|${m.round}`))]
-    .sort((x, y) => {
-      const [, rx] = x.split('|');
-      const [, ry] = y.split('|');
-      return Number(rx) - Number(ry);
-    });
+    .sort((x, y) => Number(x.split('|')[1]) - Number(y.split('|')[1]));
 
   return (
     <div
@@ -131,15 +131,13 @@ export function BracketView({
       style={{ gridTemplateColumns: `repeat(${rounds.length}, minmax(180px, 1fr))` }}
     >
       {rounds.map((rk) => {
-        const [bracket, round] = rk.split('|');
+        const [, round] = rk.split('|');
         const bouts = t.matches
-          .filter((m) => m.bracket === bracket && String(m.round) === round)
+          .filter((m) => `${m.bracket}|${m.round}` === rk)
           .sort((m1, m2) => m1.slotIndex - m2.slotIndex);
         return (
           <div key={rk}>
-            <div className="mb-2 text-[10px] uppercase tracking-wider text-slate-400">
-              {bracket === 'grand_final' ? 'Grand Final' : `${bracket} · R${round}`}
-            </div>
+            <div className="mb-2 text-[10px] uppercase tracking-wider text-slate-400">Round {round}</div>
             <div className="space-y-2">
               {bouts.map((m) => (
                 <MatchCard key={m.id} t={t} m={m} canReport={canReport} onReport={onReport} busy={busy} />
@@ -148,6 +146,58 @@ export function BracketView({
           </div>
         );
       })}
+    </div>
+  );
+}
+
+/** What a winners-bracket round is called, counted back from the final. */
+export function roundName(round: number, totalRounds: number, doubleElim: boolean): string {
+  const left = totalRounds - round;
+  if (left === 0) return doubleElim ? 'Winners final' : 'Final';
+  if (left === 1) return 'Semifinals';
+  if (left === 2) return 'Quarterfinals';
+  return `Round ${round}`;
+}
+
+/**
+ * An elimination bracket drawn as a tree: every round is a column, later
+ * rounds sit between the two bouts that feed them, and bouts that aren't
+ * decided yet show as "Winner of …" until the server creates them.
+ */
+function EliminationTree({ t, winners, canReport, onReport, busy }: {
+  t: Tournament; winners: TMatch[]; canReport: boolean;
+  onReport: (matchId: string, a: number, b: number) => void; busy: boolean;
+}) {
+  const firstRound = winners.filter((m) => m.round === 1).length || 1;
+  const totalRounds = Math.round(Math.log2(firstRound)) + 1;
+  const doubleElim = t.matches.some((m) => m.bracket === 'grand_final');
+  const columns = Array.from({ length: totalRounds }, (_, i) => {
+    const round = i + 1, slots = Math.max(1, firstRound / 2 ** i);
+    const byIndex = new Map(winners.filter((m) => m.round === round).map((m) => [m.slotIndex, m]));
+    return { round, bouts: Array.from({ length: slots }, (_, slot) => ({ slot, match: byIndex.get(slot) || null })) };
+  });
+  const finals = t.matches.filter((m) => m.bracket === 'grand_final');
+  const prev = (round: number, slot: number) => `${roundName(round - 1, totalRounds, doubleElim)} bouts ${slot * 2 + 1} and ${slot * 2 + 2}`;
+  return (
+    <div className="overflow-x-auto pb-2" role="group" aria-label="Bracket">
+      <div className="grid gap-6" style={{ gridTemplateColumns: `repeat(${columns.length + finals.length}, minmax(180px, 1fr))`, minHeight: `${firstRound * 84}px` }}>
+        {columns.map((c) => (
+          <div key={c.round} className="flex flex-col" data-testid={`bracket-round-${c.round}`}>
+            <div className="mb-2 text-[10px] uppercase tracking-wider text-slate-400">{roundName(c.round, totalRounds, doubleElim)}</div>
+            <div className="flex flex-1 flex-col justify-around gap-2">
+              {c.bouts.map(({ slot, match }) => match
+                ? <MatchCard key={match.id} t={t} m={match} canReport={canReport} onReport={onReport} busy={busy} />
+                : <div key={`tbd-${slot}`} className="rounded-lg border border-dashed border-slate-700 p-2 text-[11px] text-slate-400">Winners of {prev(c.round, slot)}</div>)}
+            </div>
+          </div>
+        ))}
+        {finals.map((m) => (
+          <div key={m.id} className="flex flex-col">
+            <div className="mb-2 text-[10px] uppercase tracking-wider text-slate-400">Grand final</div>
+            <div className="flex flex-1 flex-col justify-around"><MatchCard t={t} m={m} canReport={canReport} onReport={onReport} busy={busy} /></div>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
