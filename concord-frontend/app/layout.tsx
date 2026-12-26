@@ -9,7 +9,7 @@ import { ANON_BROWSE_HEADER } from '@/lib/anon-browse-constants';
 import { GuestProvider, GuestAuthProvider } from '@/lib/guest';
 import { GUEST_HEADER } from '@/lib/guest-constants';
 import { PAGE_PATH_HEADER } from '@/lib/page-path';
-import { APP_LINES, appAt, cardFor } from '@/lib/shell/app-lines';
+import { APP_LINES, appAt, cardFor, pageNameAt } from '@/lib/shell/app-lines';
 
 /**
  * Self-hosted fonts via next/font — no render-blocking @import in globals.css.
@@ -143,7 +143,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const title = `${app.name} on Concord`, description = APP_LINES[app.id], alt = `${app.name}. ${description}`;
   return {
     ...siteMetadata,
-    title: { default: `${app.name} | Concord OS`, template: '%s | Concord OS' },
+    title: { default: `${pageNameAt(path) ?? app.name} | Concord OS`, template: '%s | Concord OS' },
     description,
     openGraph: { type: 'website', locale: 'en_US', siteName: 'Concord OS', url: path, title, description, images: [{ url: cardFor(app), width: 1200, height: 630, alt }] },
     twitter: { card: 'summary_large_image', title, description, images: [{ url: cardFor(app), alt }] },

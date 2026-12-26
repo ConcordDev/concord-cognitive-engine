@@ -5,6 +5,8 @@ import { usePathname } from 'next/navigation';
 import { CoreLensNav } from '@/components/common/CoreLensNav';
 import { DestinationNav } from '@/components/common/DestinationNav';
 import { HostLensNav } from '@/components/common/HostLensNav';
+import { ShelfAppNav } from '@/components/common/ShelfAppNav';
+import { parentApp } from '@/lib/shell/shelf';
 import { getDestinationForLens } from '@/lib/destinations';
 import { getHostChildren, getHostForLens } from '@/lib/lens-hosts';
 import { ConKayOverlay } from '@/components/conkay/ConKayOverlay';
@@ -42,6 +44,12 @@ function CoreLensNavWrapper() {
   const slug = match?.[1];
 
   if (!slug) return null;
+
+  // A lens on the owner's shelf names its shelf app, so "More in …", the
+  // browser tab and the header agree. Lenses off the shelf keep the older
+  // core / host / destination grouping below.
+  const shelfApp = parentApp(slug);
+  if (shelfApp) return <ShelfAppNav appId={shelfApp.id} />;
 
   if (isCoreLens(slug)) {
     return <CoreLensNav coreLensId={slug as CoreLensId} />;

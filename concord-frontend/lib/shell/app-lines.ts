@@ -6,6 +6,7 @@
  */
 
 import { parentApp, type ShelfApp } from './shelf';
+import { getLensById } from '@/lib/lens-registry';
 
 export const APP_LINES: Readonly<Record<string, string>> = {
   healthcare: 'A clinic’s desk: patients, visits, notes and medicines in one place.',
@@ -107,6 +108,16 @@ export const SITE_LINE = 'Apps for work, home, study, art and play, all in one p
 export function appAt(pathname: string | null): ShelfApp | undefined {
   const lens = /^\/lenses\/([a-z0-9-]+)/.exec(pathname ?? '')?.[1];
   return lens ? parentApp(lens) : undefined;
+}
+/**
+ * The name the page's own header shows: the lens itself (Carpentry), not the
+ * shelf app it belongs to (Trades). The browser tab uses this, so tab and
+ * header name the same thing; the link preview still shares the shelf app.
+ */
+export function pageNameAt(pathname: string | null): string | undefined {
+  const lens = /^\/lenses\/([a-z0-9-]+)/.exec(pathname ?? '')?.[1];
+  if (!lens) return undefined;
+  return getLensById(lens)?.name ?? parentApp(lens)?.name;
 }
 /** Where an app's link preview picture is drawn (app/card/[app]/route.tsx). */
 export const cardFor = (app: ShelfApp) => `/card/${app.id}.jpg`;
