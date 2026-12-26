@@ -214,6 +214,15 @@ describe("plumbing lens — drainSlope (the PlumbCalc drain-slope card)", () => 
     assert.equal(numIn(r.result.slopePerFoot), 0.125);
     assert.equal(r.result.totalDrop, '2.5"');
   });
+
+  it("follows IPC Table 704.1's three steps: 3\" is 1/8, 2½\" is 1/4, 8\" is 1/16", () => {
+    // 3" over 20 ft was cited as needing 3/16"/ft (3.75" drop); the table says 1/8 (2.5").
+    const three = call("drainSlope", ctxA, { pipeSizeInches: 3, lengthFeet: 20 }).result;
+    assert.equal(numIn(three.slopePerFoot), 0.125);
+    assert.equal(three.totalDrop, '2.5"');
+    assert.equal(numIn(call("drainSlope", ctxA, { pipeSizeInches: 2.5, lengthFeet: 10 }).result.slopePerFoot), 0.25);
+    assert.equal(numIn(call("drainSlope", ctxA, { pipeSizeInches: 8, lengthFeet: 16 }).result.slopePerFoot), 0.0625);
+  });
 });
 
 /* ───── FixtureSupplyCalc: WSFU + meter card ───── */
