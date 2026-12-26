@@ -1324,13 +1324,30 @@ export default function registerRetailActions(registerLensAction) {
     const threshold = Number(params.threshold) || 5;
     const map = s.products.get(userId);
     if (!map) return { ok: true, result: { lowStock: [] } };
+    // Each product's own reorder point when its lead time and daily sales
+    // are known: what sells while the reorder is on its way, plus a safety
+    // buffer (half the lead time's sales unless safetyDays is given). A
+    // product missing either falls back to the flat threshold, and says so.
+    const safetyArg = params.safetyDays === undefined || params.safetyDays === "" ? null : Number(params.safetyDays);
+    const reorderFor = (p) => {
+      const rate = Number(p.dailySalesRate);
+      const lead = Number(p.leadTimeDays);
+      if (!(rate > 0) || !(lead > 0)) return { reorderPoint: threshold, reorderBasis: "flat" };
+      const safetyDays = Number.isFinite(safetyArg) && safetyArg >= 0 ? safetyArg : lead / 2;
+      return {
+        reorderPoint: Math.ceil(rate * lead + rate * safetyDays),
+        reorderBasis: "lead_time",
+        reorderFormula: `${rate}/day × ${lead} days lead + ${rate}/day × ${safetyDays} days safety`,
+      };
+    };
     const lowStock = Array.from(map.values())
-      .filter((p) => p.stock <= threshold)
+      .map((p) => ({ ...p, ...reorderFor(p) }))
+      .filter((p) => p.stock <= p.reorderPoint)
       .sort((a, b) => a.stock - b.stock)
       // atThreshold marks stock sitting exactly AT the reorder point, so
       // surfaces can say "at reorder point" instead of crying low stock
       // over a product stocked exactly to its point.
-      .map((p) => ({ ...p, atThreshold: p.stock === threshold }));
+      .map((p) => ({ ...p, atThreshold: p.stock === p.reorderPoint }));
     return { ok: true, result: { lowStock, threshold } };
   });
 
