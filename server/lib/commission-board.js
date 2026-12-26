@@ -56,7 +56,10 @@ function heldBack(c) {
 function canSee(c, u) {
   if (isParty(c, u)) return true;
   if (c.status === "cancelled" || heldBack(c) || isBlocked(state(), c.posterId, u)) return false;
-  return c.seenBy === "everyone" || c.invited.includes(u);
+  if (c.seenBy === "everyone") return true;
+  // "members": anyone signed in to Concord, never a visitor without an account
+  if (c.seenBy === "members") return Boolean(u) && !["anon", "anonymous", "guest"].includes(String(u).toLowerCase());
+  return c.invited.includes(u);
 }
 
 /** Reads the parts of a commission a person can write. Only what was sent is returned. */
@@ -85,7 +88,8 @@ function readForm(p, was) {
     }
   }
   if (p.pick !== undefined || !was) out.pick = p.pick === "ask" ? "ask" : "first";
-  if (p.seenBy !== undefined || !was) out.seenBy = p.seenBy === "invited" ? "invited" : "everyone";
+  // A new notice is seen by signed-in members unless the poster chooses the open web or an invite list.
+  if (p.seenBy !== undefined || !was) out.seenBy = p.seenBy === "invited" || p.seenBy === "everyone" ? p.seenBy : "members";
   return { out };
 }
 const step = (raw) => ({ id: newId("step"), title: text(typeof raw === "string" ? raw : raw?.title, 160), status: "open", at: null });
@@ -102,7 +106,7 @@ function namer(ctx) {
   const db = ctx?.db || state()?.db || null, known = new Map();
   return (u) => { if (!u) return null; if (!known.has(u)) known.set(u, lookupUserIdentity(db, u).displayName || "Someone who left"); return known.get(u); };
 }
-const finishedBy = (all, u) => all.filter((c) => c.status === "finished" && c.workerId === u && c.seenBy === "everyone").length;
+const finishedBy = (all, u) => all.filter((c) => c.status === "finished" && c.workerId === u && c.seenBy !== "invited").length;
 const fileView = (f) => ({ id: f.id, name: f.file.name, mime: f.file.mime, size: f.file.size, url: `/api/media/${encodeURIComponent(f.file.mediaId)}/stream` });
 
 function view(c, u, name, all) {

@@ -15,7 +15,7 @@ const STARTS: (Draft & { name: string })[] = [
 interface Advisory { ghsa_id: string; summary: string; severity: string; html_url: string; published_at: string }
 
 export default function PostRoom({ w, act, busy, open, draft }: RoomProps) {
-  const blank = { title: '', brief: '', kind: 'other', level: 'anyone', size: '', due: '', links: '', steps: '', seenBy: 'everyone', invite: '', pick: 'first' };
+  const blank = { title: '', brief: '', kind: 'other', level: 'anyone', size: '', due: '', links: '', steps: '', seenBy: 'members', invite: '', pick: 'first' };
   const from = (d: Draft | null) => ({ ...blank, ...(d ? { title: d.title || '', brief: d.brief || '', kind: d.kind || 'other', level: d.level || 'anyone', size: d.size || '', links: (d.links || []).join('\n'), steps: (d.steps || []).join('\n') } : {}) });
   const [f, setF] = useState(() => from(draft));
   const [advisory, setAdvisory] = useState<Commission['advisory']>(draft?.advisory || null);
@@ -54,7 +54,7 @@ export default function PostRoom({ w, act, busy, open, draft }: RoomProps) {
             <Field label="How long it takes"><Choose options={w.sizes} value={f.size} onChange={set('size')} blank="Not sure" /></Field>
             <Field label="Needed by" hint="optional"><input type="date" min={today()} value={f.due} onChange={set('due')} /></Field>
             <Field label="Who picks it up"><Choose options={{ first: 'First person to claim it', ask: 'I choose from people who ask' }} value={f.pick} onChange={set('pick')} /></Field>
-            <Field label="Who can see it"><Choose options={{ everyone: 'Everyone, signed in or not', invited: 'Only people I invite' }} value={f.seenBy} onChange={set('seenBy')} /></Field>
+            <Field label="Who can see it"><Choose options={{ members: 'People signed in to Concord', everyone: 'Everyone, signed in or not', invited: 'Only people I invite' }} value={f.seenBy} onChange={set('seenBy')} /></Field>
           </div>
           <Field label={f.seenBy === 'invited' ? 'Who to invite' : 'Invite someone'} hint={f.seenBy === 'invited' ? 'usernames, with commas between' : 'optional, usernames with commas between'} wide><input value={f.invite} onChange={set('invite')} required={f.seenBy === 'invited'} placeholder="@maria, @tom" /></Field>
           <div className={css.two}>
