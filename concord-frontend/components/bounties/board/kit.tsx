@@ -14,7 +14,7 @@ export interface Dispute { id: string; status: 'open' | 'settled' | 'dropped'; m
 export interface Milestone { id: string; title: string; status: 'open' | 'ready' | 'confirmed' }
 export interface Commission {
   id: string; title: string; brief: string; kind: string; kindName: string; level: string; levelName: string; size: string | null; sizeName: string | null; status: Status; late: boolean; due: string | null; tz: string; links: string[];
-  pick: 'first' | 'ask'; seenBy: 'everyone' | 'invited'; advisory: { id: string; url: string; publishedAt: string } | null; role: 'poster' | 'worker' | null; poster: string; worker: string | null; workerFinished: number;
+  pick: 'first' | 'ask'; seenBy: 'everyone' | 'members' | 'invited'; advisory: { id: string; url: string; publishedAt: string } | null; role: 'poster' | 'worker' | null; poster: string; worker: string | null; workerFinished: number;
   claimedAt: string | null; finishedAt: string | null; thanks: string | null; createdAt: string; updatedAt: string; steps: Milestone[]; questions: Said[]; versions: number; asks: { id: string; name: string; note: string; finished: number; at: string }[]; asked: boolean;
   invited: string[]; hidden: boolean; claimNote: string | null; files: StoredFile[]; notes: Said[]; work: Work[]; disputes: Dispute[]; disputed: boolean; history: { text: string; name: string; at: string }[]; task: { id: string; ref: string; project: string } | null; inCalendar: boolean;
 }
