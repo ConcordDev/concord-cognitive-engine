@@ -1,6 +1,7 @@
 import { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { SITE_CARD } from '@/lib/shell/app-lines';
 
 /**
  * Public Lens Artifact Page — /lens/[domain]/[id]
@@ -65,7 +66,7 @@ export async function generateMetadata({
       type: 'article',
       siteName: 'Concord OS',
       url: `${SITE_URL}/lens/${domain}/${id}`,
-      images: [{ url: '/og-image.png', width: 1200, height: 630 }],
+      images: [{ url: SITE_CARD, width: 1200, height: 630 }],
     },
     twitter: {
       card: 'summary_large_image',

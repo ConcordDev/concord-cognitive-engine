@@ -3,10 +3,11 @@ import { shareCard } from '@/lib/shell/share-card';
 
 export const runtime = 'nodejs';
 
-/** /card/trades.jpg: the picture for a shared link to that app. */
+/** /card/trades.jpg: the picture for a shared link to that app. /card/concord.jpg is Concord's own. */
 export async function GET(_request: Request, { params }: { params: Promise<{ app: string }> }) {
-  const app = getShelfApp((await params).app.replace(/\.jpg$/, ''));
-  if (!app) return new Response('No such app', { status: 404 });
+  const id = (await params).app.replace(/\.jpg$/, '');
+  const app = id === 'concord' ? undefined : getShelfApp(id);
+  if (id !== 'concord' && !app) return new Response('No such app', { status: 404 });
   const card = await shareCard(app), png = Buffer.from(await card.arrayBuffer()), headers = { 'Cache-Control': card.headers.get('cache-control')! };
   // Some messaging apps drop a picture over about 600 KB, and artwork as a PNG is twice that.
   try {
