@@ -71,12 +71,16 @@ export function FashionClosetPanel({ onChange }: { onChange: () => void }) {
   const [visionNote, setVisionNote] = useState<string | null>(null);
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
+  // The preview is built from the id the upload returned, never from text in
+  // the photo-link box, so nothing typed there reaches an image address.
+  const [photoMediaId, setPhotoMediaId] = useState<string | null>(null);
   const pickPhoto = async (file: File | undefined) => {
     if (!file) return;
     setError(null); setVisionNote(null); setUploading(true);
     try {
       await keepFile(file, form.name.trim() || 'Closet photo', async (mediaId) => {
-        setForm((f) => ({ ...f, photo: `/api/media/${mediaId}/stream` }));
+        setPhotoMediaId(mediaId);
+        setForm((f) => ({ ...f, photo: `/api/media/${encodeURIComponent(mediaId)}/stream` }));
       }, 'fashion-closet');
       setPhotoFile(file);
     } catch (e) {
@@ -119,7 +123,7 @@ export function FashionClosetPanel({ onChange }: { onChange: () => void }) {
     });
     if (r.data?.ok === false) { setError(r.data?.error || 'Failed'); return; }
     setForm({ name: '', category: 'top', brand: '', color: '', cost: '', photo: '' });
-    setPhotoFile(null);
+    setPhotoFile(null); setPhotoMediaId(null);
     setShowAdd(false); setError(null); setVisionNote(null);
     await refresh(); onChange();
   };
@@ -247,16 +251,16 @@ export function FashionClosetPanel({ onChange }: { onChange: () => void }) {
           <div className="col-span-2 flex items-center gap-2">
             <label className="flex shrink-0 cursor-pointer items-center gap-1 rounded-lg bg-zinc-800 px-2 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-700">
               {uploading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Camera className="w-3.5 h-3.5" />}
-              {form.photo.startsWith('/api/media/') ? 'Change photo' : 'Add photo'}
+              {photoMediaId ? 'Change photo' : 'Add photo'}
               <input type="file" accept="image/*" capture="environment" className="sr-only" aria-label="Add a photo"
                 data-testid="closet-photo-input" disabled={uploading}
                 onChange={(e) => { void pickPhoto(e.target.files?.[0]); e.target.value = ''; }} />
             </label>
-            {form.photo.startsWith('/api/media/') ? (
+            {photoMediaId ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={form.photo} alt="Photo to add" className="h-8 w-8 rounded object-cover" data-testid="closet-photo-preview" />
+              <img src={`/api/media/${encodeURIComponent(photoMediaId)}/stream`} alt="Photo to add" className="h-8 w-8 rounded object-cover" data-testid="closet-photo-preview" />
             ) : (
-              <input placeholder="or paste a photo link" value={form.photo} onChange={(e) => { setForm({ ...form, photo: e.target.value }); setPhotoFile(null); setVisionNote(null); }}
+              <input placeholder="or paste a photo link" value={form.photo} onChange={(e) => { setForm({ ...form, photo: e.target.value }); setPhotoFile(null); setPhotoMediaId(null); setVisionNote(null); }}
                 className="min-w-0 flex-1 bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
             )}
           </div>
