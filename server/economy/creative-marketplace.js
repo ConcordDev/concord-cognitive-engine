@@ -16,11 +16,9 @@
 
 import { randomUUID, createHash } from "crypto";
 import { alternativeMusicDenial } from "../lib/dtu-product.js";
-import { marketplaceLicenseDenial } from "../lib/asset-license-gate.js";
 import { recordTransactionBatch, generateTxId } from "./ledger.js";
 import { PLATFORM_ACCOUNT_ID } from "./fees.js";
-import { assertPaidPurchaseAllowed, moneyLive } from "./money-gate.js";
-import { storesEnabled, recordOnlyPurchase } from "../lib/storefront-record.js";
+import { assertPaidPurchaseAllowed } from "./money-gate.js";
 import { distributeFee } from "./fee-split.js";
 import { economyAudit } from "./audit.js";
 import { validateBalance } from "./validators.js";
@@ -220,15 +218,6 @@ export function publishArtifact(db, {
   creatorId, type, title, description, filePath, fileSize, fileHash,
   price, tierPrices, creative = {}, license = {}, previewPath,
 }) {
-  // CI-17: licence-class enforcement on the listing path (the storefront
-  // path CI-04 builds on), same gate as marketplace.sell. Behind
-  // FF_ASSET_LICENSE_GATE (default off = unchanged). Runs before any db
-  // touch so a refusal never half-lists.
-  const licenseDenied = marketplaceLicenseDenial({
-    meta: { ...creative, ...license, file: filePath },
-    data: { ...(creative?.data || {}) },
-  });
-  if (licenseDenied) return licenseDenied;
   ensureTierPricingColumn(db);
 
   if (!creatorId) return { ok: false, error: "missing_creator_id" };
@@ -264,9 +253,7 @@ export function publishArtifact(db, {
   // If only a single `price` was passed, we still require it to be valid
   // so listings have at least one purchase entry point.
   if (!normalizedTierPrices) {
-    // Price-0 free listings are valid (standing rule); only negative or
-    // non-numeric prices are invalid.
-    if (typeof price !== "number" || !Number.isFinite(price) || price < 0) return { ok: false, error: "invalid_price" };
+    if (!price || price <= 0) return { ok: false, error: "invalid_price" };
     if (price > 50000) return { ok: false, error: "price_exceeds_maximum", maxPrice: 50000 };
   } else {
     // Headline price = max non-zero tier, or fallback to caller-supplied
@@ -644,28 +631,7 @@ export function purchaseArtifact(db, {
   if (!washCheck.ok) return washCheck;
 
   const price = tierPrice;
-  if (typeof price !== "number" || !Number.isFinite(price) || price < 0) {
-    return { ok: false, error: "invalid_price" };
-  }
-
-  // CI-04 storefront record-only guard: cf.econ.stores on + money off =>
-  // record licence intent + labelled cascade estimate, move NO coin.
-  // CI-17 licence gate is re-checked on the artifact being bought.
-  // Flag off: legacy behaviour below is unchanged (money_off refusal for
-  // paid, invalid_price for price-0 on this settlement path).
-  if (storesEnabled() && !moneyLive()) {
-    let lic = {};
-    try { lic = JSON.parse(artifact.license_json || "{}"); } catch { lic = {}; }
-    const denied = marketplaceLicenseDenial({
-      meta: { ...lic, file: artifact.file_path }, data: {},
-    });
-    if (denied) return denied;
-    return recordOnlyPurchase(db, {
-      buyerId, creatorId: artifact.creator_id, artifactId,
-      tier: resolvedTier, price,
-    });
-  }
-  if (!price) return { ok: false, error: "invalid_price" };
+  if (!price || price < 0) return { ok: false, error: "invalid_price" };
 
   // Money-off hard gate (money-gate.js): this rail settles directly via
   // recordTransactionBatch, so it gates here, before balance/settlement.

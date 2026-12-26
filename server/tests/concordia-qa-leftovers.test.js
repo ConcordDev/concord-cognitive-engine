@@ -9,7 +9,7 @@ describe("concordia QA leftovers", () => {
       "Hand-walk test quest 2026-11-29 B", "Hand-walk test quest FIX-quests-001",
       "Sweep realm skmmv85q4oo", "PR4 Kingdoms Review 2026-10-30", "QA LT3 kingdoms 2026-11-09 Mobile",
       "PR4 Deities Probe 2026-12-02", "qa-lt2-deities-2026-11-09-a",
-      "B2PROBE-CB002-NEG5", "PR2CB6-pass2-xxxx", "QA Cap Bond 1205", "PR2CB12-1205 probe", "probe",
+      "B2PROBE-CB002-NEG5", "B4P7 responder probe", "PR2CB6-pass2-xxxx", "QA Cap Bond 1205", "PR2CB12-1205 probe", "probe",
       "walk-mvausm7j p0", "Sweep bond scbmv84tcoq", "Probe World 008", "QA 12 World",
       "qa-lt2-world-creator-2026-11-09-c", "tz1026220427mi name harness value",
     ]) assert.equal(isQaLeftoverName(n), true, n);
@@ -17,7 +17,7 @@ describe("concordia QA leftovers", () => {
 
   it("leaves ordinary names alone", () => {
     for (const n of [
-      "The Coalition of Ash", "Probability Garden", "Quarry Bond for the North Gate", "QAnon is not a realm name",
+      "The Coalition of Ash", "The Lost Probe", "Recover the crashed probe", "Probability Garden", "Quarry Bond for the North Gate", "QAnon is not a realm name",
       "Sweeping Hills", "A New Compact", "Walking the Wall", "Prairie Realm", "Harness the River",
     ]) assert.equal(isQaLeftoverName(n), false, n);
   });

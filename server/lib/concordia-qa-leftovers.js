@@ -9,7 +9,11 @@
  */
 
 const NAME_PATTERNS = [
-  /probe\b/i,                        // "PR4 Deities Probe", "B2PROBE-CB002", "B4P7 responder probe"
+  // "probe" alone is an ordinary word ("The Lost Probe"), so it needs a test-run
+  // marker beside it, or to be the whole name.
+  /^probe$/i,
+  /^B\d+(?:P\d+|PROBE)\b/i,          // "B4P7 responder probe", "B2PROBE-CB002"
+  /^Probe World \d{3}\b/i,           // "Probe World 008"
   /^PR\d+[A-Z0-9]*[\s-]/i,           // "PR4 Kingdoms Review", "PR2CB6-pass2"
   /^QA[\s_-]/i,                      // "QA LT3 kingdoms", "QA 12 World", "QA Cap Bond 1205"
   /^qa-lt\d/i,                       // "qa-lt2-world-creator-2026-11-09-c"
