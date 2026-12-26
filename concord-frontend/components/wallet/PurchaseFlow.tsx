@@ -266,18 +266,19 @@ export function PurchaseFlow({
   // ── Render: Purchases gated (FIX-sponsorship-006) ─────────────────────────
 
   if (paymentsState !== 'open' && flowState === 'select') {
+    // No "Buy CC Tokens · 1 CC = $1.00" heading while buying isn't possible:
+    // the walk saw a price card under a page that says purchases are closed.
     return (
       <Wrapper mode={mode} onClose={onClose} className={className}>
         <div className="space-y-4 py-2">
-          <div className="flex items-center gap-3">
-            <div className="p-2 rounded-lg bg-neon-blue/20">
-              <Coins className="w-5 h-5 text-neon-blue" />
+          {paymentsState === 'closed' && (
+            <div className="flex items-center gap-3">
+              <div className="p-2 rounded-lg bg-neon-blue/20">
+                <Coins className="w-5 h-5 text-neon-blue" />
+              </div>
+              <h3 className={ds.heading3}>Concord Coin</h3>
             </div>
-            <div>
-              <h3 className={ds.heading3}>Buy CC Tokens</h3>
-              <p className={ds.textMuted}>1 CC = $1.00 USD</p>
-            </div>
-          </div>
+          )}
           {paymentsState === 'checking' ? (
             <p role="status" className="flex items-center gap-2 text-sm text-gray-400">
               <Loader2 className="w-4 h-4 animate-spin" /> Checking purchase availability…

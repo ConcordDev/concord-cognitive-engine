@@ -223,6 +223,17 @@ describe('PurchaseFlow', () => {
     expect(screen.queryByText(/processed securely by Stripe/i)).toBeNull();
     expect(screen.queryByText(/buy \d+ cc for/i)).toBeNull();
     expect(mockedApi.post).not.toHaveBeenCalled();
+    // No price heading over a closed shop.
+    expect(screen.queryByText(/buy cc tokens/i)).toBeNull();
+    expect(screen.queryByText(/1 CC = \$1\.00/)).toBeNull();
+  });
+
+  it('shows no price heading while it is still checking', async () => {
+    mockedApi.get.mockReturnValue(new Promise(() => {}));
+    render(<PurchaseFlow />);
+    expect(await screen.findByText(/checking purchase availability/i)).toBeDefined();
+    expect(screen.queryByText(/buy cc tokens/i)).toBeNull();
+    expect(screen.queryByText(/1 CC = \$1\.00/)).toBeNull();
   });
 
   it('fails closed when the config check errors (FIX-sponsorship-006)', async () => {
