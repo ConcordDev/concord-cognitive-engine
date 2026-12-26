@@ -25,7 +25,8 @@
 //               wait a short bounded queue (CONCORD_LOAD_SHED_ADMISSION_WAIT_MS).
 //               If the loop recovers, they proceed. If it doesn't, the
 //               response is 503 `busy_retry` with Retry-After — a clear
-//               "busy, retry", not a disconnect.
+//               "busy, retry", not a disconnect. The queue is shared: when it
+//               is full, whoever holds the most places gives one up.
 //   SHEDDABLE — anonymous traffic. Sheds once pressure is sustained, with 503
 //               service_overloaded + Retry-After.
 //   BACKGROUND — bulk I/O, the shell's background poll endpoints and any request
@@ -90,7 +91,8 @@ const _INTERACTIVE_PATH_RE = /^\/api\/(?:lens\/run|chat-agent(?:\/|$|\?)|chat(?:
 let _sheddableStrikes = 0;
 let _protectedStrikes = 0;
 let _backgroundStrikes = 0;
-let _interactiveWaiters = 0;
+/** @type {{ person: string, gaveWay: boolean }[]} people waiting for the loop to recover, oldest first */
+const _waiting = [];
 
 // Shedding-rate / admitting signals for the repair cortex. A handful of
 // counters only: one observe() per window once 503s cross a small threshold,
@@ -201,7 +203,7 @@ export function _resetAdmissionForTest() {
   _sheddableStrikes = 0;
   _backgroundStrikes = 0;
   _protectedStrikes = 0;
-  _interactiveWaiters = 0;
+  _waiting.length = 0;
   _shedWindowStart = 0;
   _shedWindowCount = 0;
   _shedWindowEmitted = false;
@@ -434,7 +436,26 @@ function _sleep(ms) {
   });
 }
 
-async function _waitForInteractiveAdmission(getLagMs, priority) {
+/**
+ * A place in the short waiting line, or null when it is full. When it is full
+ * the person holding the most places gives up their newest one to somebody
+ * holding fewer, so one person's loop can't take every place.
+ */
+function _takePlace(person) {
+  if (_waiting.length >= getInteractiveQueueCap()) {
+    const held = new Map();
+    for (const w of _waiting) held.set(w.person, (held.get(w.person) || 0) + 1);
+    const [most, count] = [...held].reduce((a, b) => (b[1] > a[1] ? b : a));
+    if (count <= (held.get(person) || 0) + 1) return null;
+    const i = _waiting.findLastIndex((w) => w.person === most);
+    _waiting.splice(i, 1)[0].gaveWay = true;
+  }
+  const place = { person, gaveWay: false };
+  _waiting.push(place);
+  return place;
+}
+
+async function _waitForInteractiveAdmission(getLagMs, priority, place) {
   const waitMs = getAdmissionWaitMs();
   const pollMs = getAdmissionPollMs();
   const started = Date.now();
@@ -443,7 +464,7 @@ async function _waitForInteractiveAdmission(getLagMs, priority) {
   if (decision.admit || waitMs === 0) {
     return { decision, queuedMs: Date.now() - started };
   }
-  while (Date.now() < deadline) {
+  while (Date.now() < deadline && !place.gaveWay) {
     const remaining = deadline - Date.now();
     await _sleep(Math.min(pollMs, Math.max(1, remaining)));
     decision = decideAdmission(priority, getLagMs(), { strikes: strikesFor(priority) });
@@ -483,7 +504,8 @@ export function createLoadSheddingMiddleware(deps = {}) {
 
 async function _admitInteractiveOrBusy(req, res, next, getLagMs, priority, onShed) {
   const retryAfterS = getRetryAfterSeconds();
-  if (_interactiveWaiters >= getInteractiveQueueCap()) {
+  const place = _takePlace(String(req.user.id));
+  if (!place) {
     const decision = decideAdmission(priority, getLagMs(), { strikes: strikesFor(priority) });
     try { onShed(priority, "interactive_queue_full"); } catch { /* best-effort */ }
     return _writeShed(req, res, {
@@ -496,9 +518,8 @@ async function _admitInteractiveOrBusy(req, res, next, getLagMs, priority, onShe
     });
   }
 
-  _interactiveWaiters += 1;
   try {
-    const { decision, queuedMs } = await _waitForInteractiveAdmission(getLagMs, priority);
+    const { decision, queuedMs } = await _waitForInteractiveAdmission(getLagMs, priority, place);
     if (decision.admit) {
       if (!res.headersSent) return next();
       return undefined;
@@ -514,6 +535,7 @@ async function _admitInteractiveOrBusy(req, res, next, getLagMs, priority, onShe
       queuedMs,
     });
   } finally {
-    _interactiveWaiters -= 1;
+    const i = _waiting.indexOf(place);
+    if (i >= 0) _waiting.splice(i, 1);
   }
 }

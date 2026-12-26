@@ -31,6 +31,12 @@
  *     declared queue budget is NOT_COMPUTED
  *     `engine_rpc_queue_timeout:<id>` naming the wait —
  *     never a silent hang.
+ *   - The host's queue is first come, first served, and
+ *     doesn't know people. So the line is kept on this
+ *     side: two calls at a time go to a host (one running,
+ *     one ready behind it) and the rest wait in fair turns
+ *     between people (lib/fair-share.js). Time spent in
+ *     that line comes out of the same queue budget.
  *   - An engine the host does not carry answers
  *     `engine_unavailable:<id>` — removal is a refusal,
  *     never a crash (the ticket's adversarial leg).
@@ -50,6 +56,8 @@ import { createServer } from "node:http";
 import { timingSafeEqual } from "node:crypto";
 import { getEngine, listEngines } from "./manifest.js";
 import { resolveEngineBinary, runProcessKernel } from "./run-engine.js";
+import { currentAiCaller } from "../../ai-caller.js";
+import { createFairGate } from "../../fair-share.js";
 
 const DEFAULT_TIMEOUT_MS = 180_000; // covers queue wait + run
 const DEFAULT_QUEUE_TIMEOUT_MS = 120_000;
@@ -71,6 +79,13 @@ const envKeyFor = (engineId) => `CONKAY_ENGINE_${engineId.toUpperCase().replace(
 export function resolveRpcEndpoint(engineId, env = process.env) {
   const url = env[envKeyFor(engineId)] || env.CONKAY_ENGINE_RPC_URL;
   return typeof url === "string" && url.length > 0 ? url : null;
+}
+
+const gates = new Map(); // host address -> the fair line in front of it
+function gateFor(endpoint) {
+  let gate = gates.get(endpoint);
+  if (!gate) { gate = createFairGate({ limit: 2, maxWaiting: 200 }); gates.set(endpoint, gate); }
+  return gate;
 }
 
 const hostProbes = new Map(); // address -> what it answered, and when
@@ -153,8 +168,17 @@ export async function runRemoteEngine(engineId, op, request, opts = {}) {
   const queueTimeoutMs = opts.queueTimeoutMs ?? DEFAULT_QUEUE_TIMEOUT_MS;
   let res;
   try {
-    res = await askHost(endpoint, token, timeoutMs, { engineId, op, request, queueTimeoutMs });
+    res = await gateFor(endpoint).run((waitedMs) => askHost(endpoint, token, Math.max(1, timeoutMs - waitedMs),
+      { engineId, op, request, queueTimeoutMs: Math.max(1, queueTimeoutMs - waitedMs) }),
+    { person: currentAiCaller()?.userId ?? null, maxWaitMs: Math.min(queueTimeoutMs, timeoutMs) });
   } catch (err) {
+    if (err?.code === "FAIR_GATE_WAIT") {
+      return refusal(engineId, entry, `engine_rpc_queue_timeout:${engineId}`,
+        [`the run did not start within its queue budget (${queueTimeoutMs} ms; waited ${err.waitedMs} ms) — the line for the engine host is long`], started);
+    }
+    if (err?.code === "FAIR_GATE_FULL") {
+      return refusal(engineId, entry, `engine_unavailable:${engineId}`, ["the line for the engine host is full"], started);
+    }
     return refusal(engineId, entry, `engine_unavailable:${engineId}`,
       [`engine host unreachable at ${endpoint}: ${err?.cause?.code ?? err?.name ?? "network error"} — treated as absence, never a fallback`], started);
   }
