@@ -34,7 +34,7 @@ const VIEWS: { id: SecurityView; label: string; keys: string; hint: string; icon
   { id: 'soc', label: 'SOC', keys: '1', hint: 'CrowdStrike-shape SIEM', icon: Siren },
   { id: 'ops', label: 'Cases', keys: '2', hint: 'Incidents · assets · patrols', icon: Shield },
   { id: 'advisories', label: 'Advisories', keys: '3', hint: 'External CVE feed', icon: ShieldAlert },
-  { id: 'scanner', label: 'Scanner', keys: '4', hint: 'Threat + vuln scan', icon: Radar },
+  { id: 'scanner', label: 'Self-assessment', keys: '4', hint: 'Score threats and systems you describe', icon: Radar },
   { id: 'vulns', label: 'Vulns', keys: '5', hint: 'Tenable/OpenCVE manager', icon: Bug },
 ];
 

@@ -52,4 +52,12 @@ describe('security a11y names and heading order (FIX-security-009)', () => {
     expect(removes.length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: 'Remove' })).toBeNull();
   });
+
+  it('Self-assessment says what it is: it scores what you type, it does not scan machines', () => {
+    render(<ThreatVulnPanel />);
+    expect(screen.getByRole('heading', { name: 'Security self-assessment' })).toBeTruthy();
+    expect(screen.getByTestId('self-assessment-note').textContent).toMatch(/doesn.t connect to or scan your machines/);
+    expect(screen.getByRole('button', { name: /Score it/ })).toBeTruthy();
+    expect(screen.queryByText(/vulnerability scanner/i)).toBeNull();
+  });
 });
