@@ -1,0 +1,286 @@
+diff --git a/concord-frontend/components/research/desk/Notebook.test.tsx b/concord-frontend/components/research/desk/Notebook.test.tsx
+index 9995a2b309..0a7e3795d3 100644
+--- a/concord-frontend/components/research/desk/Notebook.test.tsx
++++ b/concord-frontend/components/research/desk/Notebook.test.tsx
+@@ -33,10 +33,11 @@ const COUNTS = { total: 3, supported: 1, refuted: 1, couldnt: 1 };
+ 
+ let listDown = false;
+ let empty = false;
+-let questionsMode: 'empty'|'loading'|'many' = 'empty';
++let questionsMode: 'empty'|'loading'|'many'|'stale-empty' = 'empty';
++let questionsReads = 0;
+ let resolveQuestions: ((v: unknown) => void) | null = null;
+ beforeEach(() => {
+-  listDown = false; empty = false; questionsMode = 'empty'; resolveQuestions = null;
++  listDown = false; empty = false; questionsMode = 'empty'; questionsReads = 0; resolveQuestions = null;
+   lensCall.mockReset();
+   lensCall.mockImplementation(async (_domain: string, action: string, input: Record<string, unknown>) => {
+     if (action === 'notebook-list') {
+@@ -47,6 +48,10 @@ beforeEach(() => {
+         total: entries.length, hasMore: false, note: 'Concord tests an idea when its autonomy setting allows.' } };
+     }
+     if (action === 'notebook-questions') {
++      questionsReads += 1;
++      if (questionsMode === 'stale-empty' && questionsReads > 1) {
++        return { ok: false, error: 'Questions refresh failed.' };
++      }
+       if (questionsMode === 'loading') return new Promise((resolve) => { resolveQuestions = resolve; });
+       if (questionsMode === 'many') {
+         const offset = Number(input.offset || 0);
+@@ -151,3 +156,17 @@ describe('Notebook pass2 questions', () => {
+     expect(screen.getByText(/29 of 280 characters/)).toBeInTheDocument();
+   });
+ });
++
++describe('Notebook pass3 stale-empty questions', () => {
++  it('refresh failure after an empty read labels None yet as stale', async () => {
++    questionsMode = 'stale-empty';
++    render(<Notebook />);
++    expect(await screen.findByText(/None yet/)).toBeInTheDocument();
++    fireEvent.change(screen.getByLabelText('Your question'), {
++      target: { value: 'Does wind cool a battery pack down?' },
++    });
++    fireEvent.click(screen.getByRole('button', { name: /Suggest this question/ }));
++    expect(await screen.findByText(/Showing the last read — refreshing failed: Questions refresh failed/)).toBeInTheDocument();
++    expect(screen.getByText(/None yet/)).toBeInTheDocument();
++  });
++});
+diff --git a/concord-frontend/components/research/desk/Notebook.tsx b/concord-frontend/components/research/desk/Notebook.tsx
+index 7133144682..a29ed91aef 100644
+--- a/concord-frontend/components/research/desk/Notebook.tsx
++++ b/concord-frontend/components/research/desk/Notebook.tsx
+@@ -87,7 +87,7 @@ export function Notebook() {
+   const hasMore = !!list.hasNextPage;
+   const note = first?.note ?? null;
+   const error = list.error ? list.error.message : null;
+-  const stale = !!error && !!entries?.length;
++  const stale = !!error && entries !== null;
+   const loading = list.isLoading || list.isFetchingNextPage;
+   const questions = mine.data ? mine.data.pages.flatMap((p) => p.questions) : null;
+   const questionTotal = mine.data?.pages[0]?.total ?? 0;
+@@ -153,6 +153,7 @@ export function Notebook() {
+             <p className="rs-notebook-note">Opening the notebook…</p>
+           ) : entries.length === 0 ? (
+             <div className="rs-notebook-blank">
++              {stale && error ? <p role="status" className="rs-notebook-note">Showing the last read — refreshing failed: {error}</p> : null}
+               <h3>{counts && counts.total > 0 ? 'Nothing under this filter yet' : 'No tries yet'}</h3>
+               <p>{counts && counts.total > 0
+                 ? 'Other filters hold the tries Concord has made.'
+@@ -243,7 +244,10 @@ export function Notebook() {
+           ) : questions === null ? (
+             <p className="rs-notebook-note">Reading your suggested questions…</p>
+           ) : questions.length === 0 ? (
++            <>
++            {questionError ? <p role="status" className="rs-notebook-note">Showing the last read — refreshing failed: {questionError}</p> : null}
+             <p className="rs-notebook-note">None yet. Yours will appear here with where they stand.</p>
++            </>
+           ) : (
+             <>
+             {questionError ? <p role="status" className="rs-notebook-note">Showing the last read — refreshing failed: {questionError}</p> : null}
+diff --git a/server/lib/conkay/research/notebook.js b/server/lib/conkay/research/notebook.js
+index 075f305396..827ed14baf 100644
+--- a/server/lib/conkay/research/notebook.js
++++ b/server/lib/conkay/research/notebook.js
+@@ -57,24 +57,26 @@ const signedIn = (userId) => {
+ const QUESTION_COLUMNS = ["id", "user_id", "question", "normalized_hash", "status", "reason", "claim_id", "created_at", "decided_at"];
+ const CHECK_COLUMNS = ["id", "user_id", "claim_id", "status", "verdict", "measured", "reason", "created_at", "finished_at"];
+ 
+-/** Shape truth, fail closed: columns AND the unique question index. */
++const EXPECTED_INDEXES = {
++  idx_notebook_questions_user: { table: "lab_notebook_questions", cols: "user_id,created_at", uniq: 0, partial: 0 },
++  idx_notebook_questions_hash: { table: "lab_notebook_questions", cols: "user_id,normalized_hash", uniq: 1, partial: 1 },
++  idx_notebook_checks_user: { table: "lab_notebook_checks", cols: "user_id,created_at", uniq: 0, partial: 0 },
++  idx_notebook_checks_claim: { table: "lab_notebook_checks", cols: "claim_id,status,created_at", uniq: 0, partial: 0 },
++};
++
++/** Shape truth, fail closed: columns AND all four expected indexes. */
+ export function hasNotebookTables(db) {
+   try {
+     if (!db) return false;
+     const cols = (t) => new Set(db.prepare(`SELECT name FROM pragma_table_info('${t}')`).all().map((r) => r.name));
+     if (!QUESTION_COLUMNS.every((c) => cols("lab_notebook_questions").has(c))) return false;
+     if (!CHECK_COLUMNS.every((c) => cols("lab_notebook_checks").has(c))) return false;
+-    const indexShape = (table, name) => {
+-      const row = db.prepare(`SELECT "unique" AS uniq, partial FROM pragma_index_list('${table}') WHERE name = ?`).get(name);
+-      if (!row) return null;
+-      const cols = db.prepare(`SELECT name FROM pragma_index_info('${name}') ORDER BY seqno`).all().map((r) => r.name);
+-      return { uniq: row.uniq, partial: row.partial, cols };
+-    };
+-    const hash = indexShape("lab_notebook_questions", "idx_notebook_questions_hash");
+-    const user = indexShape("lab_notebook_questions", "idx_notebook_questions_user");
+-    return !!hash && hash.uniq === 1 && hash.partial === 1
+-      && hash.cols.join(",") === "user_id,normalized_hash"
+-      && !!user && user.cols.join(",") === "user_id,created_at";
++    return Object.entries(EXPECTED_INDEXES).every(([name, want]) => {
++      const row = db.prepare(`SELECT "unique" AS uniq, partial FROM pragma_index_list('${want.table}') WHERE name = ?`).get(name);
++      if (!row || row.uniq !== want.uniq || row.partial !== want.partial) return false;
++      const indexCols = db.prepare(`SELECT name FROM pragma_index_info('${name}') ORDER BY seqno`).all().map((r) => r.name);
++      return indexCols.join(",") === want.cols;
++    });
+   } catch { return false; }
+ }
+ 
+@@ -117,8 +119,10 @@ function reasonWords(reason) {
+  * 17.4.0-rc1). A provider/model token in a corrupt row is not a version
+  * and never surfaces (provider-name rule).
+  */
++const VERSION_SUFFIX = String.raw`(?:(?:alpha|beta|rc|dev|preview|build)\d*|\d+)`;
+ const versionOf = (v) => (typeof v === "string"
+-  && /^v?\d+(?:\.\d+){0,3}(?:[-+][0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?$/.test(v) && v.length <= 40 ? v : null);
++  && new RegExp(`^v?\\d+(?:\\.\\d+){0,3}(?:[-+]${VERSION_SUFFIX}(?:[.-]${VERSION_SUFFIX})*)*$`, "i").test(v)
++  && v.length <= 40 ? v : null);
+ 
+ /**
+  * One claim row as a notebook entry: an allowlist projection. The idea is
+@@ -254,12 +258,35 @@ const questionView = (row) => ({
+   createdAt: row.created_at, decidedAt: row.decided_at ?? null,
+ });
+ 
+-const LINK_LIKE = /https?:\/\/|www\.|\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b|\b(?:[a-z0-9][a-z0-9-]{1,}\.)+(?:com|org|net|io|ai|dev|co|edu|gov|mil|info|biz|xyz|app|site|online|tech|me|us|uk|de|fr|jp|cn|in|au|ca|eu|tv|cc|gg|sh|fm|ly|to|gl|be|at|it|es|nl|se|no|fi|dk|nz|za|br|mx|kr|tw|hk|sg|ch|pl|ru|tr|il|ae|sa|eg|ng|ke|ar|cl|pe|ve|id|th|vn|ph|my|pk|bd|lk|np|mm|kh|la|ie|pt|gr|cz|hu|ro|bg|hr|sk|si|lt|lv|ee|is|lu|mt|cy|ad|mc|li|sm|va|me|rs|ba|mk|al|md|ua|by|ge|am|az|kz|uz|kg|tj|tm|af|iq|ir|sy|lb|jo|ye|om|qa|kw|bh|dz|ma|tn|ly|sd|et|gh|ci|cm|sn|ml|bf|ne|td|so|ug|tz|rw|zm|zw|bw|na|mz|ao|mg|mu|sc|fj|pg|sb|vu|nc|pf|ws|to|ki|fm|mh|pw|nr|tv|ck|nu|tk|as|gu|mp|pr|vi|ai|aw|cw|sx|bq|bl|mf|pm|wf|yt|re|gp|mq|gf|sr|gy|bz|cr|sv|gt|hn|ni|pa|cu|do|ht|jm|tt|bs|bb|lc|vc|gd|ag|dm|kn|bm|ky|tc|vg|fk|gs|sh|io|ac|ta|eu|su|yu|tp|um|bv|hm|aq|tf|sj|ax|fo|gg|im|je|eu|int|arpa|onion|local|internal|home|lan|corp|example|test|invalid|localhost)(?:[/:?#]\S*)?\b|\b[a-z0-9-]+(?:\.[a-z0-9-]+)+\/\S*/i;
++/**
++ * Links are declined structurally, not by enumerating TLDs: a dotted
++ * host (any final label), a spaced dotted host, an email-shaped token,
++ * a host:port / IPv4 address, or an absolute Unix/Windows/UNC path.
++ * Decimal and version numbers are not hosts — their dotted labels are
++ * numeric — so "1.6 versus 0.8" and "version 3.1.2" stay pending.
++ */
++function linkLike(text) {
++  if (/https?:\/\/|www\.|mailto:|\S+@\S+/i.test(text)) return true;
++  if (/(?:^|\s)[a-z]:\\/i.test(text) || /\\\\[^\s\\]+\\/.test(text)) return true;
++  if (/(?:^|\s)\/[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)+\b/.test(text)) return true;
++  if (/\b(?:localhost|[a-z0-9][a-z0-9-]*):\d{1,5}\b/i.test(text)) return true;
++  if (/\b\d{1,3}(?:\.\d{1,3}){3}(?::\d{1,5})?\b/.test(text)) return true;
++  if (/\blocalhost(?:[/:?#]|\b)/i.test(text)) return true;
++  if (/\b[a-z0-9][a-z0-9-]*\s+\.\s*[a-z]{2,}\b/i.test(text)
++    || /\b[a-z0-9][a-z0-9-]*\s*\.\s+[a-z]{2,}\b/i.test(text)) return true;
++  for (const token of text.match(/\b[a-z0-9][a-z0-9-]*(?:\.[a-z0-9][a-z0-9-]*)+(?:[/:?#]\S*)?/gi) || []) {
++    const host = token.split(/[/:?#]/)[0];
++    const labels = host.split(".");
++    if (/^[a-z]{2,}$/i.test(labels.at(-1)) && labels.some((label) => /[a-z]/i.test(label))) return true;
++    if (/[/:?#]/.test(token) && labels.some((label) => /[a-z]/i.test(label))) return true;
++  }
++  return false;
++}
+ function declineReason(text) {
+   if (codePoints(text) > NOTEBOOK_LIMITS.questionMax) {
+     return `Too long — a suggested question is at most ${NOTEBOOK_LIMITS.questionMax} characters, so it can become one testable idea.`;
+   }
+-  if (LINK_LIKE.test(text)) return "Links are not accepted here — say the question in your own words.";
++  if (linkLike(text)) return "Links are not accepted here — say the question in your own words.";
+   if (codePoints(text) < NOTEBOOK_LIMITS.questionMin) return "Too short to test — say a little more about what should be checked.";
+   return null;
+ }
+diff --git a/server/migrations/558_lab_notebook_questions.js b/server/migrations/558_lab_notebook_questions.js
+index 656b3b1602..1aeff20974 100644
+--- a/server/migrations/558_lab_notebook_questions.js
++++ b/server/migrations/558_lab_notebook_questions.js
+@@ -53,6 +53,14 @@ const EXPECTED_INDEXES = {
+  */
+ function dropWrongShapeIndexes(db) {
+   for (const [name, want] of Object.entries(EXPECTED_INDEXES)) {
++    // Index names are database-global: a name squatted on another table
++    // blocks the create below just as surely as a wrong shape here.
++    const owner = db.prepare("SELECT tbl_name FROM sqlite_master WHERE type = 'index' AND name = ?").get(name);
++    if (!owner) continue;
++    if (owner.tbl_name !== want.table) {
++      db.exec(`DROP INDEX IF EXISTS ${name}`);
++      continue;
++    }
+     const row = db.prepare(`SELECT "unique" AS uniq, partial FROM pragma_index_list('${want.table}') WHERE name = ?`).get(name);
+     if (!row) continue;
+     const cols = db.prepare(`SELECT name FROM pragma_index_info('${name}') ORDER BY seqno`).all().map((r) => r.name);
+diff --git a/server/tests/conkay-lab-notebook.test.js b/server/tests/conkay-lab-notebook.test.js
+index f71b2cbecc..3fc69e300b 100644
+--- a/server/tests/conkay-lab-notebook.test.js
++++ b/server/tests/conkay-lab-notebook.test.js
+@@ -409,6 +409,90 @@ test("pass2 suggest edges: bare domain, ß folding, full hash, emoji code points
+   assert.equal(huge.error, "question_too_long");
+ });
+ 
++test("pass3 version suffix vocabulary drops tokens, keeps prerelease shapes", () => {
++  const db = setup();
++  const ins = db.prepare(`INSERT INTO conkay_research_claims
++    (id, user_id, subject, property, value, unit, locator, tier, evidence_sha, status, detail_json, created_at)
++    VALUES (?, ?, 'TEST version shape', 'losses', NULL, 'MW', NULL, NULL, NULL, 'supported', ?, ?)`);
++  const versions = [
++    ["v-secret-dash", "1.0-SECRETmodel", null],
++    ["v-secret-build", "1.0+SECRETbuild", null],
++    ["v-secret-short", "v2-SECRET", null],
++    ["v-rc", "17.4.0-rc1", "17.4.0-rc1"],
++    ["v-alpha", "2.0.0-alpha.2", "2.0.0-alpha.2"],
++    ["v-beta-build", "2.0.0-beta+build.7", "2.0.0-beta+build.7"],
++    ["v-dev", "2.0-dev20261225", "2.0-dev20261225"],
++    ["v-preview", "2.0-preview3", "2.0-preview3"],
++  ];
++  versions.forEach(([id, version], i) => ins.run(id, RESEARCHER,
++    JSON.stringify({ hypothesis: H, engine: { version } }), `2026-12-27T0${i}:00:00.000Z`));
++  const all = listNotebook(db, { limit: 50 });
++  assert.doesNotMatch(JSON.stringify(all), /SECRET/);
++  for (const [id, , want] of versions) {
++    assert.equal(all.entries.find((e) => e.id === id).engine.version, want, id);
++  }
++});
++
++test("pass3 suggest structural host, email and path shapes declined", () => {
++  const db = setup();
++  const declined = [
++    "What does secret.technology say about heat?",
++    "What does secret.museum say about heat?",
++    "What does example . com say about heat?",
++    "Can secret@host explain heat runtime?",
++    "What is in /etc/passwd about heat?",
++    String.raw`What is in C:\secret\file about heat?`,
++    String.raw`What is on \\secretserver\share about heat?`,
++    "What does localhost:3000 say about heat?",
++    "What does 127.0.0.1 say about heat?",
++  ];
++  declined.forEach((question, i) => {
++    const r = suggestQuestion(db, { userId: `person-link-${i}`, question });
++    assert.equal(r.question.status, "declined", question);
++    assert.match(r.question.reason, /link/i, question);
++  });
++  const decimal = suggestQuestion(db, { userId: "person-decimal", question: "Is 1.6 versus 0.8 load hotter?" });
++  assert.equal(decimal.question.status, "pending");
++  const version = suggestQuestion(db, { userId: "person-version", question: "Does version 3.1.2 change heat runtime?" });
++  assert.equal(version.question.status, "pending");
++});
++
++test("pass3 migration 558 verifies all indexes and drops name squats anywhere", () => {
++  const shapes = [
++    ["idx_notebook_questions_user", "CREATE UNIQUE INDEX idx_notebook_questions_user ON lab_notebook_questions (user_id, created_at)"],
++    ["idx_notebook_checks_user", "CREATE INDEX idx_notebook_checks_user ON lab_notebook_checks (created_at)"],
++    ["idx_notebook_checks_claim", "CREATE UNIQUE INDEX idx_notebook_checks_claim ON lab_notebook_checks (claim_id, status, created_at)"],
++  ];
++  for (const [name, squat] of shapes) {
++    const db = new Database(":memory:");
++    m558(db);
++    db.exec(`DROP INDEX ${name}`);
++    db.exec(squat);
++    assert.equal(hasNotebookTables(db), false, squat);
++    m558(db);
++    assert.ok(hasNotebookTables(db), squat);
++    m558(db);
++    assert.ok(hasNotebookTables(db), squat);
++  }
++  for (const name of [
++    "idx_notebook_questions_user", "idx_notebook_questions_hash",
++    "idx_notebook_checks_user", "idx_notebook_checks_claim",
++  ]) {
++    const db = new Database(":memory:");
++    m558(db);
++    db.exec(`DROP INDEX ${name}`);
++    db.exec("CREATE TABLE squatter (id TEXT, other TEXT)");
++    db.exec(`CREATE INDEX ${name} ON squatter (other)`);
++    assert.equal(hasNotebookTables(db), false, name);
++    m558(db);
++    assert.ok(hasNotebookTables(db), name);
++    const row = db.prepare("SELECT tbl_name FROM sqlite_master WHERE type='index' AND name=?").get(name);
++    assert.notEqual(row.tbl_name, "squatter", name);
++    m558(db);
++    assert.ok(hasNotebookTables(db), name);
++  }
++});
++
+ test("pass2 migration 558 repairs wrong-shape named indexes, idempotent", () => {
+   for (const squat of [
+     "CREATE INDEX idx_notebook_questions_hash ON lab_notebook_questions (user_id, normalized_hash)",

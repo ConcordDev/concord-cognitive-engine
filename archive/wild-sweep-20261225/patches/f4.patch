@@ -1,0 +1,2575 @@
+diff --git a/concord-frontend/components/research/desk/Notebook.test.tsx b/concord-frontend/components/research/desk/Notebook.test.tsx
+new file mode 100644
+index 0000000000..0a7e3795d3
+--- /dev/null
++++ b/concord-frontend/components/research/desk/Notebook.test.tsx
+@@ -0,0 +1,172 @@
++/// <reference types="@testing-library/jest-dom/vitest" />
++import React from 'react';
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
++import { cleanup, fireEvent, render as rtlRender, screen, waitFor } from '@testing-library/react';
++import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
++const render = (ui: React.ReactElement) => rtlRender(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>);
++
++const lensCall = vi.fn();
++vi.mock('@/lib/lens-kit/api', () => ({ lensCall: (...a: unknown[]) => lensCall(...a) }));
++import { Notebook, type NotebookEntry } from './Notebook';
++
++// TEST fixtures: shapes copied from the server notebook projection.
++const entry = (over: Partial<NotebookEntry>): NotebookEntry => ({
++  id: 'c1', idea: 'TEST idea', status: 'supported', group: 'supported', label: 'Supported',
++  reason: null, experiment: 'grid-losses', setup: 'the IEEE 14-bus test grid',
++  inputs: [{ key: 'load', label: 'load as a share of the standard case', value: 1.6, unit: null }],
++  comparedTo: [{ key: 'load', label: 'load as a share of the standard case', value: 0.8, unit: null }],
++  prediction: { output: 'losses', label: 'power lost in lines and transformers', unit: null, is: 'above', value: 3, high: null, ratio: true },
++  measured: 7.36969, value: 39.87, unit: 'MW',
++  engine: { name: 'pandapower', op: 'load-flow', version: '3.1.2' },
++  evidenceSha: 'a'.repeat(64), dtuId: 'dtu_theory_test1', createdAt: '2026-12-25T00:00:00.000Z',
++  canCheck: true, checkRefusal: null, ...over,
++});
++const ENTRIES = [
++  entry({ id: 'c-supported', idea: 'TEST supported idea' }),
++  entry({ id: 'c-refuted', idea: 'TEST refuted idea', status: 'refuted', group: 'refuted', label: 'Refuted', dtuId: null }),
++  entry({ id: 'c-failed', idea: 'TEST failed try', status: 'failed', group: 'couldnt',
++    label: "Couldn't be tested — the try failed", reason: 'The solver run failed before it gave an answer.',
++    measured: null, value: null, evidenceSha: null, dtuId: null, canCheck: false,
++    checkRefusal: 'No test was recorded for this entry, so there is nothing to re-run.' }),
++];
++const COUNTS = { total: 3, supported: 1, refuted: 1, couldnt: 1 };
++
++let listDown = false;
++let empty = false;
++let questionsMode: 'empty'|'loading'|'many'|'stale-empty' = 'empty';
++let questionsReads = 0;
++let resolveQuestions: ((v: unknown) => void) | null = null;
++beforeEach(() => {
++  listDown = false; empty = false; questionsMode = 'empty'; questionsReads = 0; resolveQuestions = null;
++  lensCall.mockReset();
++  lensCall.mockImplementation(async (_domain: string, action: string, input: Record<string, unknown>) => {
++    if (action === 'notebook-list') {
++      if (listDown) return { ok: false, error: 'The notebook could not be read.' };
++      const filter = String(input.filter || 'all');
++      const entries = empty ? [] : ENTRIES.filter((e) => filter === 'all' || e.group === filter);
++      return { ok: true, result: { entries, counts: empty ? { total: 0, supported: 0, refuted: 0, couldnt: 0 } : COUNTS,
++        total: entries.length, hasMore: false, note: 'Concord tests an idea when its autonomy setting allows.' } };
++    }
++    if (action === 'notebook-questions') {
++      questionsReads += 1;
++      if (questionsMode === 'stale-empty' && questionsReads > 1) {
++        return { ok: false, error: 'Questions refresh failed.' };
++      }
++      if (questionsMode === 'loading') return new Promise((resolve) => { resolveQuestions = resolve; });
++      if (questionsMode === 'many') {
++        const offset = Number(input.offset || 0);
++        const all = Array.from({ length: 25 }, (_, i) => ({ id: `q${i + 1}`, question: `TEST own question ${i + 1}?`, status: 'pending', reason: null, claimId: null, createdAt: 100 - i }));
++        const page = all.slice(offset, offset + 20);
++        return { ok: true, result: { questions: page, total: 25, hasMore: offset + page.length < 25 } };
++      }
++      return { ok: true, result: { questions: [], total: 0, hasMore: false } };
++    }
++    if (action === 'notebook-suggest') {
++      const q = String(input.question || '');
++      if (q.length > 280) return { ok: true, result: { alreadySuggested: false, note: 'Turned down.',
++        question: { id: 'q-long', question: q, status: 'declined', reason: 'Too long — at most 280 characters.', claimId: null, createdAt: 1 } } };
++      if (/hotter cell/i.test(q)) return { ok: true, result: { alreadySuggested: true, note: 'Saved.',
++        question: { id: 'q1', question: q, status: 'pending', reason: null, claimId: null, createdAt: 1 } } };
++      return { ok: true, result: { alreadySuggested: false, note: 'Saved for the picker. This does not promise your question will be tested.',
++        question: { id: 'q2', question: q, status: 'pending', reason: null, claimId: null, createdAt: 2 } } };
++    }
++    if (action === 'notebook-check') return { ok: true, result: { check: {
++      id: 'nbc1', status: 'checked', verdict: 'supported', measured: 7.36969, value: 39.87,
++      baselineValue: 5.41, sameVerdict: true, reason: null,
++      recorded: { status: 'supported', label: 'Supported', measured: 7.36969, value: 39.87 } } } };
++    return { ok: false, error: `unexpected ${action}` };
++  });
++});
++afterEach(() => cleanup());
++
++describe('Notebook', () => {
++  it('filters with true counts; refuted proud, failed never refuted', async () => {
++    render(<Notebook />);
++    expect(await screen.findByText('TEST supported idea')).toBeInTheDocument();
++    expect(screen.getByText('TEST refuted idea')).toBeInTheDocument();
++    expect(screen.getByText("Couldn't be tested — the try failed")).toBeInTheDocument();
++    expect(screen.getByRole('button', { name: /Every try \(3\)/ })).toBeInTheDocument();
++    fireEvent.click(screen.getByRole('button', { name: /Refuted \(1\)/ }));
++    await waitFor(() => expect(screen.queryByText('TEST supported idea')).not.toBeInTheDocument());
++    expect(await screen.findByText('TEST refuted idea')).toBeInTheDocument();
++    expect(screen.queryByText('TEST failed try')).not.toBeInTheDocument();
++    fireEvent.click(screen.getByRole('button', { name: /Couldn't be tested \(1\)/ }));
++    expect(await screen.findByText('TEST failed try')).toBeInTheDocument();
++    expect(screen.getByText(/No test was recorded/)).toBeInTheDocument();
++  });
++
++  it('suggest shows counter, duplicate saved once, too-long declined with reason', async () => {
++    render(<Notebook />);
++    await screen.findByText('TEST supported idea');
++    const box = screen.getByLabelText('Your question');
++    fireEvent.change(box, { target: { value: 'Does a hotter cell run for less time?' } });
++    expect(screen.getByText(/37 of 280 characters/)).toBeInTheDocument();
++    fireEvent.click(screen.getByRole('button', { name: /Suggest this question/ }));
++    expect(await screen.findByText(/already suggested that — it is saved once/)).toBeInTheDocument();
++    fireEvent.change(box, { target: { value: `Why ${'x'.repeat(300)}?` } });
++    fireEvent.click(screen.getByRole('button', { name: /Suggest this question/ }));
++    expect((await screen.findAllByText(/Turned down: Too long/)).length).toBeGreaterThan(0);
++  });
++
++  it('check myself shows same inputs verdict inline against recorded', async () => {
++    render(<Notebook />);
++    await screen.findByText('TEST supported idea');
++    fireEvent.click(screen.getAllByRole('button', { name: /Check this myself/ })[0]);
++    expect(await screen.findByText(/Same test, same inputs, run again just now: supported/)).toBeInTheDocument();
++    expect(screen.getByText(/The same verdict/)).toBeInTheDocument();
++  });
++
++  it('list failure is error with retry, never false-empty; empty is honest', async () => {
++    listDown = true;
++    const { unmount } = render(<Notebook />);
++    expect(await screen.findByText('The notebook could not be read')).toBeInTheDocument();
++    expect(screen.queryByText('No tries yet')).not.toBeInTheDocument();
++    unmount();
++    listDown = false; empty = true;
++    render(<Notebook />);
++    expect(await screen.findByText('No tries yet')).toBeInTheDocument();
++    expect(screen.getByText(/Nothing here is sample data/)).toBeInTheDocument();
++  });
++});
++
++
++describe('Notebook pass2 questions', () => {
++  it('questions loading is not None yet; pagination Showing X of Y + Show more', async () => {
++    questionsMode = 'loading';
++    const { unmount } = render(<Notebook />);
++    expect(await screen.findByText(/Reading your suggested questions/)).toBeInTheDocument();
++    expect(screen.queryByText(/None yet/)).not.toBeInTheDocument();
++    resolveQuestions?.({ ok: true, result: { questions: [], total: 0, hasMore: false } });
++    expect(await screen.findByText(/None yet/)).toBeInTheDocument();
++    unmount();
++    questionsMode = 'many';
++    render(<Notebook />);
++    expect(await screen.findByText('Showing 20 of 25')).toBeInTheDocument();
++    expect(screen.getByText('TEST own question 20?')).toBeInTheDocument();
++    expect(screen.queryByText('TEST own question 25?')).not.toBeInTheDocument();
++    fireEvent.click(screen.getByRole('button', { name: /Show more \(5 more\)/ }));
++    expect(await screen.findByText('TEST own question 25?')).toBeInTheDocument();
++    expect(screen.getByText('Showing 25 of 25')).toBeInTheDocument();
++  });
++
++  it('question counter counts emoji as code points', async () => {
++    render(<Notebook />);
++    await screen.findByText('TEST supported idea');
++    fireEvent.change(screen.getByLabelText('Your question'), { target: { value: '🔥🔥🔥 does heat change runtime?' } });
++    expect(screen.getByText(/29 of 280 characters/)).toBeInTheDocument();
++  });
++});
++
++describe('Notebook pass3 stale-empty questions', () => {
++  it('refresh failure after an empty read labels None yet as stale', async () => {
++    questionsMode = 'stale-empty';
++    render(<Notebook />);
++    expect(await screen.findByText(/None yet/)).toBeInTheDocument();
++    fireEvent.change(screen.getByLabelText('Your question'), {
++      target: { value: 'Does wind cool a battery pack down?' },
++    });
++    fireEvent.click(screen.getByRole('button', { name: /Suggest this question/ }));
++    expect(await screen.findByText(/Showing the last read — refreshing failed: Questions refresh failed/)).toBeInTheDocument();
++    expect(screen.getByText(/None yet/)).toBeInTheDocument();
++  });
++});
+diff --git a/concord-frontend/components/research/desk/Notebook.tsx b/concord-frontend/components/research/desk/Notebook.tsx
+new file mode 100644
+index 0000000000..a29ed91aef
+--- /dev/null
++++ b/concord-frontend/components/research/desk/Notebook.tsx
+@@ -0,0 +1,280 @@
++'use client';
++
++/**
++ * Concord's notebook (wild sweep F4): the ideas Concord tested by itself,
++ * how each was tested, the result and the evidence. Refuted entries stand
++ * as proudly as supported ones; a try that failed to run is labelled
++ * couldn't-be-tested, never refuted. Suggesting a question saves it for
++ * the picker and starts nothing; checking a test yourself re-runs the
++ * same test with the same inputs and never overwrites the recorded
++ * verdict. This is Concord's own record — your claims live in Claims.
++ */
++
++import { useState } from 'react';
++import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
++import { call } from './data';
++
++export interface NotebookEntry {
++  id: string; idea: string; status: string; group: 'supported' | 'refuted' | 'couldnt';
++  label: string; reason: string | null; experiment: string | null; setup: string | null;
++  inputs: { key: string; label: string; value: number; unit: string | null }[] | null;
++  comparedTo: { key: string; label: string; value: number; unit: string | null }[] | null;
++  prediction: { output: string; label: string; unit: string | null; is: string; value: number; high: number | null; ratio: boolean } | null;
++  measured: number | null; value: number | null; unit: string | null;
++  engine: { name: string; op: string; version: string | null } | null;
++  evidenceSha: string | null; dtuId: string | null; createdAt: string;
++  canCheck: boolean; checkRefusal: string | null;
++}
++interface Counts { total: number; supported: number; refuted: number; couldnt: number }
++interface Question { id: string; question: string; status: string; reason: string | null; claimId: string | null; createdAt: number }
++interface Check {
++  id: string; status: string; verdict: string | null; measured: number | null;
++  value: number | null; baselineValue: number | null; sameVerdict: boolean | null;
++  reason: string | null; recorded: { status: string; label: string; measured: number | null; value: number | null };
++}
++type Filter = 'all' | 'supported' | 'refuted' | 'couldnt';
++const FILTERS: { id: Filter; name: string }[] = [
++  { id: 'all', name: 'Every try' },
++  { id: 'supported', name: 'Supported' },
++  { id: 'refuted', name: 'Refuted' },
++  { id: 'couldnt', name: "Couldn't be tested" },
++];
++const QUESTION_MAX = 280;
++const num = (n: number | null) => (n == null ? null : String(Number(n.toPrecision(6))));
++const day = (iso: string) => {
++  const d = new Date(iso);
++  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
++};
++
++export function Notebook() {
++  const qc = useQueryClient();
++  const [filter, setFilter] = useState<Filter>('all');
++  const [words, setWords] = useState('');
++  const [said, setSaid] = useState<string | null>(null);
++  const [busy, setBusy] = useState(false);
++  const [checks, setChecks] = useState<Record<string, Check>>({});
++  const [checking, setChecking] = useState<string | null>(null);
++  const [checkError, setCheckError] = useState<Record<string, string>>({});
++
++  const list = useInfiniteQuery({
++    queryKey: ['research', 'notebook', filter],
++    initialPageParam: 0,
++    queryFn: async ({ pageParam }) => {
++      const r = await call<{ entries: NotebookEntry[]; counts: Counts; total: number; hasMore: boolean; note: string }>(
++        'notebook-list', { filter, limit: 20, offset: pageParam });
++      if (!r.ok || !r.result) throw new Error(r.error || 'The notebook could not be read.');
++      return r.result;
++    },
++    getNextPageParam: (last, pages) => (last.hasMore ? pages.reduce((n, p) => n + p.entries.length, 0) : undefined),
++    retry: false,
++  });
++  const mine = useInfiniteQuery({
++    queryKey: ['research', 'notebook-questions'],
++    initialPageParam: 0,
++    queryFn: async ({ pageParam }) => {
++      const r = await call<{ questions: Question[]; total: number; hasMore: boolean }>(
++        'notebook-questions', { limit: 20, offset: pageParam });
++      if (!r.ok || !r.result) throw new Error(r.error || 'Your suggested questions could not be read.');
++      return r.result;
++    },
++    getNextPageParam: (last, pages) => (last.hasMore ? pages.reduce((n, p) => n + p.questions.length, 0) : undefined),
++    retry: false,
++  });
++  const first = list.data?.pages[0];
++  const entries = list.data ? list.data.pages.flatMap((p) => p.entries) : null;
++  const counts = first?.counts ?? null;
++  const total = first?.total ?? 0;
++  const hasMore = !!list.hasNextPage;
++  const note = first?.note ?? null;
++  const error = list.error ? list.error.message : null;
++  const stale = !!error && entries !== null;
++  const loading = list.isLoading || list.isFetchingNextPage;
++  const questions = mine.data ? mine.data.pages.flatMap((p) => p.questions) : null;
++  const questionTotal = mine.data?.pages[0]?.total ?? 0;
++  const questionError = mine.error ? mine.error.message : null;
++
++  const suggest = async () => {
++    if (!words.trim() || busy) return;
++    setBusy(true); setSaid(null);
++    const r = await call<{ question: Question; alreadySuggested: boolean; note: string }>('notebook-suggest', { question: words });
++    setBusy(false);
++    if (!r.ok || !r.result) { setSaid(r.error || 'Your question was not saved.'); return; }
++    const q = r.result.question;
++    await qc.invalidateQueries({ queryKey: ['research', 'notebook-questions'] });
++    setWords('');
++    setSaid(r.result.alreadySuggested
++      ? 'You had already suggested that — it is saved once, below.'
++      : q.status === 'declined' ? `Turned down: ${q.reason}` : r.result.note);
++  };
++
++  const check = async (entry: NotebookEntry) => {
++    if (checking) return;
++    setChecking(entry.id);
++    setCheckError((prev) => ({ ...prev, [entry.id]: '' }));
++    const r = await call<{ check: Check }>('notebook-check', { claimId: entry.id });
++    setChecking(null);
++    if (!r.ok || !r.result) {
++      setCheckError((prev) => ({ ...prev, [entry.id]: r.error || 'The check did not finish.' }));
++      return;
++    }
++    setChecks((prev) => ({ ...prev, [entry.id]: r.result!.check }));
++  };
++
++  const countFor = (f: Filter) => (counts ? (f === 'all' ? counts.total : counts[f]) : null);
++
++  return (
++    <div className="rs-notebook" data-testid="lab-notebook">
++      <header className="rs-notebook-head">
++        <div>
++          <h2>Concord&rsquo;s notebook</h2>
++          <p>Ideas Concord tested by itself, how each was tested, and what came back.
++            Refuted ideas stand here as proudly as supported ones — a try that failed
++            to run is never shown as refuted. Your own claims live in the Claims tab.</p>
++          {note ? <p className="rs-notebook-note">{note}</p> : null}
++        </div>
++        <div className="rs-notebook-filters" role="group" aria-label="Filter notebook entries">
++          {FILTERS.map((f) => (
++            <button key={f.id} type="button" aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>
++              {f.name}{countFor(f.id) != null ? ` (${countFor(f.id)})` : ''}
++            </button>
++          ))}
++        </div>
++      </header>
++
++      <div className="rs-notebook-cols">
++        <section aria-label="Notebook entries" className="rs-notebook-entries">
++          {error && !entries ? (
++            <div className="rs-notebook-blank">
++              <h3>The notebook could not be read</h3>
++              <p>{error}</p>
++              <button type="button" className="rs-btn" onClick={() => void list.refetch()}>Try again</button>
++            </div>
++          ) : entries === null || (loading && !entries.length) ? (
++            <p className="rs-notebook-note">Opening the notebook…</p>
++          ) : entries.length === 0 ? (
++            <div className="rs-notebook-blank">
++              {stale && error ? <p role="status" className="rs-notebook-note">Showing the last read — refreshing failed: {error}</p> : null}
++              <h3>{counts && counts.total > 0 ? 'Nothing under this filter yet' : 'No tries yet'}</h3>
++              <p>{counts && counts.total > 0
++                ? 'Other filters hold the tries Concord has made.'
++                : 'The notebook fills when Concord tests an idea of its own. Nothing here is sample data.'}</p>
++            </div>
++          ) : (
++            <>
++              {stale && error ? <p role="status" className="rs-notebook-note">Showing the last read — refreshing failed: {error}</p> : null}
++              <p className="rs-notebook-note">Showing {entries.length} of {total}</p>
++              <ol className="rs-notebook-list">
++                {entries.map((e) => {
++                  const c = checks[e.id];
++                  return (
++                    <li key={e.id} className="rs-notebook-entry" data-group={e.group}>
++                      <div className="rs-notebook-entry-top">
++                        <span className="rs-notebook-stamp" data-group={e.group}>{e.label}</span>
++                        <span className="rs-meta">{day(e.createdAt)}</span>
++                      </div>
++                      <h3>{e.idea}</h3>
++                      {e.setup ? <p><b>Set-up:</b> {e.setup}.</p> : null}
++                      {e.inputs ? (
++                        <p><b>Inputs:</b> {e.inputs.map((i) => `${i.label} ${i.value}${i.unit ? ` ${i.unit}` : ''}`).join(', ')}
++                          {e.comparedTo ? <> — compared with {e.comparedTo.map((i) => `${i.label} ${i.value}${i.unit ? ` ${i.unit}` : ''}`).join(', ')}</> : null}</p>
++                      ) : null}
++                      {e.prediction ? (
++                        <p><b>Prediction:</b> {e.prediction.label} {e.prediction.is} {e.prediction.value}
++                          {e.prediction.high != null ? ` and ${e.prediction.high}` : ''}{e.prediction.unit ? ` ${e.prediction.unit}` : ''}
++                          {e.prediction.ratio ? ' times the compared run' : ''}.</p>
++                      ) : null}
++                      {e.measured != null ? (
++                        <p><b>What came back:</b> {num(e.measured)}{e.prediction?.ratio ? ' times' : e.unit ? ` ${e.unit}` : ''}
++                          {e.value != null && e.prediction?.ratio ? ` (${num(e.value)}${e.unit ? ` ${e.unit}` : ''} at the first inputs)` : ''}.</p>
++                      ) : null}
++                      {e.reason ? <p>{e.reason}</p> : null}
++                      <p className="rs-meta">
++                        {e.engine ? <>Solver: {e.engine.name}{e.engine.version ? ` ${e.engine.version}` : ''} ({e.engine.op}). </> : null}
++                        {e.evidenceSha ? <>Evidence receipt <span title={e.evidenceSha}>{e.evidenceSha.slice(0, 12)}…</span>. </> : null}
++                        {e.dtuId ? <a href={`/lenses/dtus?id=${encodeURIComponent(e.dtuId)}`}>Open the published note</a> : null}
++                      </p>
++                      {e.canCheck ? (
++                        <button type="button" className="rs-btn rs-notebook-check" disabled={checking === e.id} onClick={() => void check(e)}>
++                          {checking === e.id ? 'Running the same test…' : 'Check this myself'}
++                        </button>
++                      ) : <p className="rs-meta">{e.checkRefusal}</p>}
++                      {checkError[e.id] ? <p role="status" className="rs-bad">{checkError[e.id]}</p> : null}
++                      {c ? (
++                        <div className="rs-notebook-check-result" role="status">
++                          {c.status === 'checked' ? (
++                            <p><b>{`Same test, same inputs, run again just now: ${c.verdict}`}</b>
++                              {c.measured != null ? <> — {num(c.measured)}{e.prediction?.ratio ? ' times' : e.unit ? ` ${e.unit}` : ''}</> : null}.
++                              {' '}Recorded then: {c.recorded.label.toLowerCase()}
++                              {c.recorded.measured != null ? <> at {num(c.recorded.measured)}</> : null}.{' '}
++                              {c.sameVerdict ? 'The same verdict.' : 'A different verdict this time — the recorded entry above is unchanged.'}</p>
++                          ) : <p><b>Couldn&rsquo;t be tested just now.</b> {c.reason}</p>}
++                        </div>
++                      ) : null}
++                    </li>
++                  );
++                })}
++              </ol>
++              {hasMore ? (
++                <button type="button" className="rs-btn" disabled={loading} onClick={() => void list.fetchNextPage()}>
++                  {loading ? 'Reading…' : `Show more (${total - entries.length} more)`}
++                </button>
++              ) : null}
++            </>
++          )}
++        </section>
++
++        <aside aria-label="Suggest a question" className="rs-notebook-side">
++          <h3>Suggest a question</h3>
++          <p>One question a solver could prove wrong. It is saved for the picker —
++            suggesting it does not start a run and does not promise it will be tested.
++            At most {QUESTION_MAX} characters, five suggestions a day. Only you see yours.</p>
++          <label className="rs-area" htmlFor="rs-notebook-question">Your question</label>
++          <textarea id="rs-notebook-question" rows={4} maxLength={10000} value={words}
++            onChange={(ev) => setWords(ev.target.value)}
++            placeholder="Does a hotter cell run for less time?" />
++          <p className="rs-meta" aria-live="polite">{`${[...words].length} of ${QUESTION_MAX} characters`}</p>
++          <button type="button" className="rs-btn rs-main" disabled={!words.trim() || busy} onClick={() => void suggest()}>
++            {busy ? 'Saving…' : 'Suggest this question'}
++          </button>
++          {said ? <p role="status">{said}</p> : null}
++          <h3>Your suggested questions</h3>
++          {questionError && !questions ? (
++            <><p className="rs-bad">{questionError}</p>
++            <button type="button" className="rs-btn" onClick={() => void mine.refetch()}>Try again</button></>
++          ) : questions === null ? (
++            <p className="rs-notebook-note">Reading your suggested questions…</p>
++          ) : questions.length === 0 ? (
++            <>
++            {questionError ? <p role="status" className="rs-notebook-note">Showing the last read — refreshing failed: {questionError}</p> : null}
++            <p className="rs-notebook-note">None yet. Yours will appear here with where they stand.</p>
++            </>
++          ) : (
++            <>
++            {questionError ? <p role="status" className="rs-notebook-note">Showing the last read — refreshing failed: {questionError}</p> : null}
++            <p className="rs-notebook-note">Showing {questions.length} of {questionTotal}</p>
++            <ul className="rs-notebook-questions">
++              {questions.map((q) => (
++                <li key={q.id}>
++                  <p>{q.question}</p>
++                  <p className="rs-meta">
++                    {q.status === 'pending' ? 'Saved for the picker — not promised, no place in a queue.'
++                      : q.status === 'declined' ? `Turned down: ${q.reason}`
++                      : q.status === 'accepted' ? 'Tested — see the notebook entry.'
++                      : q.status}
++                  </p>
++                </li>
++              ))}
++            </ul>
++            {mine.hasNextPage ? (
++              <button type="button" className="rs-btn" disabled={mine.isFetchingNextPage}
++                onClick={() => void mine.fetchNextPage()}>
++                {mine.isFetchingNextPage ? 'Reading…' : `Show more (${questionTotal - questions.length} more)`}
++              </button>
++            ) : null}
++            </>
++          )}
++        </aside>
++      </div>
++    </div>
++  );
++}
+diff --git a/concord-frontend/components/research/desk/ResearchDesk.tsx b/concord-frontend/components/research/desk/ResearchDesk.tsx
+index 35351461f2..240f284830 100644
+--- a/concord-frontend/components/research/desk/ResearchDesk.tsx
++++ b/concord-frontend/components/research/desk/ResearchDesk.tsx
+@@ -24,6 +24,7 @@ const PdfReader = dynamic(() => import('./PdfReader').then((m) => m.PdfReader),
+ const LinkMap = dynamic(() => import('./LinkMap').then((m) => m.LinkMap), { ssr: false, loading: () => <LensLoading /> });
+ const Board = dynamic(() => import('./Board').then((m) => m.Board), { ssr: false, loading: () => <LensLoading /> });
+ const Claims = dynamic(() => import('./Claims').then((m) => m.Claims), { ssr: false, loading: () => <LensLoading /> });
++const Notebook = dynamic(() => import('./Notebook').then((m) => m.Notebook), { ssr: false, loading: () => <LensLoading /> });
+ const Ask = dynamic(() => import('./Ask').then((m) => m.Ask), { ssr: false, loading: () => <LensLoading /> });
+ const Connect = dynamic(() => import('./Connect').then((m) => m.Connect), { ssr: false });
+ const SaveFromAddress = dynamic(() => import('./SavePage').then((m) => m.SaveFromAddress), { ssr: false });
+@@ -32,7 +33,7 @@ const Analyze = dynamic(() => import('./AnalyzeLibrary').then((m) => m.AnalyzeLi
+ 
+ const Upkeep = dynamic(() => import('./Upkeep').then((m) => m.Upkeep), { ssr: false, loading: () => <LensLoading /> });
+ 
+-export const TABS = [{ id: 'library', name: 'Library', keys: 'l' }, { id: 'ask', name: 'Ask', keys: 'k' }, { id: 'notes', name: 'Notes', keys: 'o' }, { id: 'claims', name: 'Claims', keys: 'c' }, { id: 'maps', name: 'Maps', keys: 'm' }, { id: 'review', name: 'Review', keys: 'r' }] as const;
++export const TABS = [{ id: 'library', name: 'Library', keys: 'l' }, { id: 'ask', name: 'Ask', keys: 'k' }, { id: 'notes', name: 'Notes', keys: 'o' }, { id: 'claims', name: 'Claims', keys: 'c' }, { id: 'notebook', name: "Concord's notebook", keys: 'b' }, { id: 'maps', name: 'Maps', keys: 'm' }, { id: 'review', name: 'Review', keys: 'r' }] as const;
+ type Tab = (typeof TABS)[number]['id'];
+ const isTab = (v: string | null): v is Tab => TABS.some((t) => t.id === v);
+ 
+@@ -148,6 +149,7 @@ export function ResearchDesk() {
+         {tab === 'notes' ? <NotesDesk noteId={noteId} onOpen={openNote} sources={all} onOpenSource={openSource} />
+           : tab === 'ask' ? <Ask key={about || ''} sources={all} ready={sources.isSuccess} about={about} onAbout={(id) => go({ about: id }, true)} onOpenAt={(id, n) => go({ tab: null, about: null, source: id, q: null, read: n ? '1' : null, page: n ? String(n) : null })} onNote={(topic, body) => newNote({ topic, body })} onAdd={() => setAdding(true)} />
+           : tab === 'claims' ? <Claims sources={all} claimId={claimId} share={share} onOpen={(id) => go({ claim: id, share: null })} onOpenSource={openSource} onFind={find} />
++          : tab === 'notebook' ? <Notebook />
+           : tab === 'maps' ? (
+             <div className="rs-wide">
+               <div className="rs-switch" role="group" aria-label="Kind of map">{([['links', 'Links'], ['board', 'Board']] as const).map(([id, name]) => <button key={id} type="button" aria-pressed={map === id} onClick={() => setMap(id)}>{name}</button>)}</div>
+diff --git a/concord-frontend/components/research/desk/desk.css b/concord-frontend/components/research/desk/desk.css
+index 8443e0eff1..b1af433934 100644
+--- a/concord-frontend/components/research/desk/desk.css
++++ b/concord-frontend/components/research/desk/desk.css
+@@ -424,3 +424,54 @@
+ .rs-bookmark { cursor: grab; }
+ .rs-keys > .rs-btn { justify-self: start; }
+ @media (max-width: 640px) { .rs-ask form { flex-direction: column; } .rs-ask form .rs-btn { justify-content: center; } .rs .rs-ask form input { flex: none; } .rs-ask-of { flex-direction: column; align-items: stretch; } .rs-ask-of select { flex: none; } }
++
++/* Concord's notebook: a ruled lab page. Every verdict is a stamp the same
++   size — refuted stands as proudly as supported, couldn't-be-tested is
++   its own stamp, never a quieter refuted. */
++.rs-notebook { display: grid; gap: 18px; padding: 20px; max-width: 1240px; margin: 0 auto; font-size: 14px; }
++.rs-notebook-head { display: grid; gap: 14px; }
++.rs-notebook-head h2 { font-size: clamp(24px, 3vw, 32px); line-height: 1.15; }
++.rs-notebook-head p { max-width: 76ch; margin-top: 6px; }
++.rs-notebook-note { color: var(--lk-text-muted); }
++.rs-notebook-filters { display: flex; flex-wrap: wrap; gap: 8px; }
++.rs-notebook-filters button { min-height: 44px; padding: 0 14px; border: 1px solid var(--rs-control); border-radius: 999px; background: transparent; color: var(--lk-text); font: 500 14px var(--rs-ui); cursor: pointer; }
++.rs-notebook-filters button[aria-pressed='true'] { background: var(--lk-accent); border-color: var(--lk-accent); color: var(--lk-on-accent); }
++.rs-notebook-cols { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 28px; align-items: start; }
++.rs-notebook-entries { display: grid; gap: 14px; justify-items: start; min-width: 0; }
++.rs-notebook-list { list-style: none; display: grid; gap: 16px; width: 100%; }
++.rs-notebook-entry {
++  display: grid; gap: 8px; padding: 18px 20px 18px 28px; position: relative;
++  background:
++    linear-gradient(to right, transparent 0 18px, color-mix(in srgb, var(--lk-danger) 45%, transparent) 18px 19px, transparent 19px),
++    repeating-linear-gradient(to bottom, transparent 0 27px, color-mix(in srgb, var(--lk-accent) 14%, transparent) 27px 28px),
++    var(--lk-surface-raised);
++  border: 1px solid var(--lk-line); border-radius: 4px; box-shadow: var(--rs-leaves);
++}
++.rs-notebook-entry h3 { font: 600 19px/1.35 var(--rs-serif); max-width: 68ch; }
++.rs-notebook-entry p { max-width: 76ch; }
++.rs-notebook-entry-top { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
++.rs-notebook-stamp {
++  display: inline-block; padding: 5px 10px; border: 2px solid currentColor; border-radius: 3px;
++  font: 700 13px/1.2 var(--rs-ui); letter-spacing: .04em; text-transform: uppercase; transform: rotate(-1.2deg);
++}
++.rs-notebook-stamp[data-group='supported'] { color: var(--lk-accent); }
++.rs-notebook-stamp[data-group='refuted'] { color: var(--lk-danger); }
++.rs-notebook-stamp[data-group='couldnt'] { color: var(--lk-warn); }
++.rs-notebook-check { min-height: 44px; justify-self: start; }
++.rs-notebook-check-result { border-top: 1px dashed var(--rs-control); padding-top: 10px; }
++.rs-notebook-blank { display: grid; gap: 12px; justify-items: start; max-width: 560px; padding: 40px 0; }
++.rs-notebook-blank h3 { font: 600 22px var(--rs-serif); }
++.rs-notebook-side { display: grid; gap: 12px; align-content: start; padding: 18px; border: 1px solid var(--lk-line); border-radius: 4px; background: var(--lk-surface-raised); box-shadow: var(--rs-leaves); position: sticky; top: 16px; min-width: 0; }
++.rs-notebook-side h3 { font: 600 18px var(--rs-serif); }
++.rs-notebook-side p, .rs-notebook-questions li { overflow-wrap: anywhere; }
++.rs-notebook-side textarea { font-size: 16px; width: 100%; box-sizing: border-box; }
++.rs-notebook-side .rs-btn { min-height: 44px; justify-content: center; }
++.rs-notebook-questions { list-style: none; display: grid; gap: 14px; }
++.rs-notebook-questions li { border-top: 1px dashed var(--rs-control); padding-top: 10px; display: grid; gap: 4px; }
++@media (max-width: 900px) {
++  .rs-notebook { padding: 16px 14px 40px; }
++  .rs-notebook-cols { grid-template-columns: minmax(0, 1fr); }
++  .rs-notebook-side { position: static; }
++  .rs-notebook-entry { padding: 16px 14px 16px 24px; }
++  .rs-tabs { overflow-x: auto; }
++}
+diff --git a/server/domains/research.js b/server/domains/research.js
+index 1ac371a875..4a40c8673a 100644
+--- a/server/domains/research.js
++++ b/server/domains/research.js
+@@ -3,7 +3,8 @@
+ // reproducibility assessment, and literature gap detection.
+ 
+ import { sourceOf } from "../lib/handoff/source.js";
+-import { guardAnonWrites, refuseAnonWrite } from "../lib/lens-authz.js";
++import { actorId, guardAnonWrites, refuseAnonWrite } from "../lib/lens-authz.js";
++import { listNotebook, getNotebookEntry, suggestQuestion, listMyQuestions, checkMyself } from "../lib/conkay/research/notebook.js";
+ import { autoSource, publishAutoSourceSummary, buildSummaryPrompt, autoSourceEnabled, autoSourceUsage } from "../lib/auto-source.js";
+ import { callVision, callVisionUrl, visionPromptForDomain } from "../lib/vision-inference.js";
+ import { cachedFetchJson } from "../lib/external-fetch.js";
+@@ -2634,4 +2635,26 @@ ${corpus}`;
+     if (!r.ok) return { ok: false, status: r.status || 400, error: r.error || "publish_failed", ...(r.missing ? { missing: r.missing } : {}) };
+     return { ok: true, result: r };
+   });
++
++  // ── Concord's notebook (wild sweep F4) ─────────────────────────────
++  // The ideas Concord tested by itself, read from the solver research
++  // cycle's claims through an allowlist projection (lib/conkay/research/
++  // notebook.js): only the researcher's own tries appear, a failed try
++  // is never refuted, and no model, seed or path is surfaced. Reading
++  // needs a signed-in person, like the desk. Suggesting a question and
++  // checking a test yourself are ask-first for an agent
++  // (lib/ask-first.js): Kay prepares the exact words or press, the
++  // person takes it. Suggesting never starts a run.
++  const notebook = (name, fn) => registerLensAction("research", name, async (ctx, _a, params) => {
++    const me = actorId(ctx);
++    if (!me) return { ok: false, error: "auth_required", message: "Sign in to read Concord's notebook." };
++    if (!ctx?.db) return { ok: false, error: "no_database", message: "No database is available for the notebook." };
++    const r = await fn(ctx.db, me, params || {});
++    return r.ok ? { ok: true, result: r } : { ...r, result: { errors: r.errors || (r.message ? [r.message] : []) } };
++  });
++  notebook("notebook-list", (db, _me, p) => listNotebook(db, { filter: p.filter, limit: p.limit, offset: p.offset }));
++  notebook("notebook-get", (db, _me, p) => getNotebookEntry(db, { id: p.id || p.claimId }));
++  notebook("notebook-suggest", (db, me, p) => suggestQuestion(db, { userId: me, question: p.question }));
++  notebook("notebook-questions", (db, me, p) => listMyQuestions(db, { userId: me, limit: p.limit, offset: p.offset }));
++  notebook("notebook-check", (db, me, p) => checkMyself(db, { userId: me, claimId: p.claimId || p.id }));
+ }
+diff --git a/server/emergent/solver-research-cycle.js b/server/emergent/solver-research-cycle.js
+index 09e850390f..9a73269c4a 100644
+--- a/server/emergent/solver-research-cycle.js
++++ b/server/emergent/solver-research-cycle.js
+@@ -99,19 +99,45 @@ async function tryOnce(deps) {
+   try { return await test(deps, record, at); } catch (err) { return record("failed", {}, { reason: String(err?.message || err).slice(0, 200) }); }
+ }
+ 
++/**
++ * Claude seam (wild sweep F4): stopping Concord repeating itself. Today
++ * that is the dedupe key over earlier tries plus the already-tested list
++ * in the proposal prompt. Behaviour is unchanged; a smarter repeat guard
++ * replaces this one function.
++ */
++export function avoidRepeat(past) {
++  const tested = (past || []).filter((p) => p.key);
++  return {
++    tested,
++    promptPast: tested.slice(0, 20),
++    alreadyTested: (key) => tested.some((p) => p.key === key),
++  };
++}
++
++/**
++ * Claude seam (wild sweep F4): how the next idea is picked. Today the
++ * brain is asked with the reachable experiments and the already-tested
++ * list, and proposes one hypothesis. Behaviour is unchanged; a smarter
++ * picker (for example one that reads suggested questions) replaces this
++ * one function. It never supplies a measurement or a verdict.
++ */
++export async function pickNextIdea({ names, past, think }) {
++  return think(prompt(names, avoidRepeat(past).promptPast));
++}
++
+ async function test({ db, think, run, remote, saveDtu, evidence }, record, at) {
+   const reachable = new Set(await reachableEngines([...new Set(Object.values(EXPERIMENTS).map((e) => e.engine))], { remote }));
+   const names = Object.keys(EXPERIMENTS).filter((n) => reachable.has(EXPERIMENTS[n].engine));
+   if (!names.length) return record("not_computed", {}, { reason: "engine_unavailable" });
+ 
+-  const past = earlier(db), tested = past.filter((p) => p.key);
+-  const said = await think(prompt(names, tested.slice(0, 20)));
++  const past = earlier(db), guard = avoidRepeat(past);
++  const said = await pickNextIdea({ names, past, think });
+   if (said?.error || !said?.finalText) return record("no_hypothesis", {}, { reason: said?.error || "empty_answer" });
+   const model = said.modelUsed || null;
+   const read = readHypothesis(parseJson(said.finalText));
+   if (!read.ok || !names.includes(read.hypothesis.experiment)) return record("no_hypothesis", {}, { reason: "not_testable", errors: read.errors || ["experiment: not available"], model });
+   const h = read.hypothesis, exp = EXPERIMENTS[h.experiment], claim = sentence(h), key = sha256(canonicalRequest(h));
+-  if (tested.some((p) => p.key === key)) return record("no_hypothesis", {}, { reason: "already_tested", model });
++  if (guard.alreadyTested(key)) return record("no_hypothesis", {}, { reason: "already_tested", model });
+   const about = { subject: claim, property: h.prediction.output, unit: exp.outputs[h.prediction.output].unit || null };
+ 
+   const well = await engineIsWell(exp.engine, { run });
+diff --git a/server/lib/ask-first.js b/server/lib/ask-first.js
+index 86a85e54f5..23e49a913d 100644
+--- a/server/lib/ask-first.js
++++ b/server/lib/ask-first.js
+@@ -27,6 +27,8 @@ const ASK_FIRST = Object.freeze({
+   "conkay_design.overnight-start": "Start improving this design overnight",
+   "conkay_design.family-share": "Share this design (and whether others may make their own version)",
+   "conkay_design.family-copy": "Make your own version of this shared design",
++  "research.notebook-suggest": "Suggest this question for Concord's notebook",
++  "research.notebook-check": "Check this recorded test yourself (run the solver again)",
+   "lab.notebook-sign": "Sign this lab page",
+   "lab.notebook-witness-request": "Ask this person to witness the page",
+   "lab.org-set-role": "Change this person's role on the bench",
+diff --git a/server/lib/conkay/research/notebook.js b/server/lib/conkay/research/notebook.js
+new file mode 100644
+index 0000000000..d0993e85ed
+--- /dev/null
++++ b/server/lib/conkay/research/notebook.js
+@@ -0,0 +1,755 @@
++// server/lib/conkay/research/notebook.js
++//
++// Concord's notebook (wild sweep F4): the ideas Concord tested by itself,
++// how each was tested, the result and the evidence — read from the claims
++// the solver research cycle already writes (emergent/solver-research-
++// cycle.js, migration 541). There is no second record: entries are those
++// claims, projected through an allowlist so nothing private becomes
++// public. Only claims written under the researcher's own id are notebook
++// material; a person's own claims in the same table never appear. The
++// model that proposed an idea, seeds, file paths and provider details in
++// a claim's detail are never surfaced — the solver's name and version are
++// the identity that matters, and they are already in the published DTU.
++//
++// A try that failed to run is never shown as refuted: supported and
++// refuted are verdicts a solver's number earned; not_computed, failed and
++// no_hypothesis are couldn't-be-tested, each with its own plain label.
++// Refuted entries are shown exactly as proudly as supported ones.
++//
++// People may suggest a question (saved, length-checked, limited per
++// person, may be turned down with a reason only they see) and may check a
++// recorded test themselves: the same test with the same inputs, run again
++// now, compared with the recorded verdict, which is never overwritten.
++// Suggesting triggers no run — Concord tests an idea when its autonomy
++// setting allows (lib/autonomy/daily-job.js, semantics unchanged), and
++// how the next idea is picked is Claude's seam (pickNextIdea /
++// avoidRepeat in the cycle). Money is off; nothing here publishes,
++// contacts anyone, or promises a suggested question will be tested.
++
++import crypto from "node:crypto";
++import { RESEARCHER } from "../../../emergent/solver-research-cycle.js";
++import { EXPERIMENTS, readHypothesis, sentence, readOutput, judge } from "./experiments.js";
++import { runEngine } from "../engines/run-engine.js";
++import { reachableEngines, engineIsWell } from "../select.js";
++import { autonomyLevel } from "../../autonomy/daily-job.js";
++import { up as migrate558 } from "../../../migrations/558_lab_notebook_questions.js";
++
++export const NOTEBOOK_LIMITS = Object.freeze({
++  questionMax: 280,
++  questionMin: 10,
++  questionsPerDay: 5,
++  checksPerDay: 10,
++  pageMax: 50,
++  questionInputMax: 10_000,
++});
++const DAY_SECONDS = 86_400;
++const CHECK_STALE_SECONDS = 900;
++const ANON = new Set(["anon", "anonymous", "guest"]);
++
++const no = (error, message, more = {}) => ({ ok: false, error, message, ...more });
++const parse = (s, d) => { try { return JSON.parse(s); } catch { return d; } };
++const finite = (n) => typeof n === "number" && Number.isFinite(n);
++const signedIn = (userId) => {
++  const id = userId == null ? "" : String(userId);
++  return id && !ANON.has(id.toLowerCase()) ? id : null;
++};
++
++const QUESTION_COLUMNS = ["id", "user_id", "question", "normalized_hash", "status", "reason", "claim_id", "created_at", "decided_at"];
++const CHECK_COLUMNS = ["id", "user_id", "claim_id", "status", "verdict", "measured", "reason", "created_at", "finished_at"];
++
++const EXPECTED_INDEXES = {
++  idx_notebook_questions_user: { table: "lab_notebook_questions", cols: "user_id,created_at", uniq: 0, partial: 0 },
++  idx_notebook_questions_hash: { table: "lab_notebook_questions", cols: "user_id,normalized_hash", uniq: 1, partial: 1 },
++  idx_notebook_checks_user: { table: "lab_notebook_checks", cols: "user_id,created_at", uniq: 0, partial: 0 },
++  idx_notebook_checks_claim: { table: "lab_notebook_checks", cols: "claim_id,status,created_at", uniq: 0, partial: 0 },
++};
++
++/** Shape truth, fail closed: columns AND all four expected indexes. */
++export function hasNotebookTables(db) {
++  try {
++    if (!db) return false;
++    const cols = (t) => new Set(db.prepare(`SELECT name FROM pragma_table_info('${t}')`).all().map((r) => r.name));
++    if (!QUESTION_COLUMNS.every((c) => cols("lab_notebook_questions").has(c))) return false;
++    if (!CHECK_COLUMNS.every((c) => cols("lab_notebook_checks").has(c))) return false;
++    return Object.entries(EXPECTED_INDEXES).every(([name, want]) => {
++      const row = db.prepare(`SELECT "unique" AS uniq, partial FROM pragma_index_list('${want.table}') WHERE name = ?`).get(name);
++      if (!row || row.uniq !== want.uniq || row.partial !== want.partial) return false;
++      const indexCols = db.prepare(`SELECT name FROM pragma_index_info('${name}') ORDER BY seqno`).all().map((r) => r.name);
++      return indexCols.join(",") === want.cols;
++    });
++  } catch { return false; }
++}
++
++/** Repair a partial 558 shape in place (unlanded in-stack, fix is free). */
++export function ensureNotebookSchema(db) {
++  if (!db || hasNotebookTables(db)) return;
++  try { db.pragma("busy_timeout = 5000"); } catch { /* read-only handle */ }
++  migrate558(db);
++}
++
++const GROUP = { supported: "supported", refuted: "refuted" };
++const LABEL = {
++  supported: "Supported",
++  refuted: "Refuted",
++  not_computed: "Couldn't be tested — the solver gave no answer",
++  failed: "Couldn't be tested — the try failed",
++  no_hypothesis: "Couldn't be tested — no testable idea",
++};
++const KNOWN_STATUSES = new Set(Object.keys(LABEL));
++const statusOf = (status) => (KNOWN_STATUSES.has(status) ? status : "unknown");
++const labelOf = (status) => LABEL[status] || "Couldn't be tested — no verdict was recorded";
++
++/** Plain words for a recorded reason code; raw detail never reaches a reader. */
++function reasonWords(reason) {
++  const r = String(reason || "");
++  if (!r) return null;
++  if (r === "engine_unavailable") return "No solver that could run this test was available.";
++  if (r.startsWith("engine_not_converged")) return "The solver did not settle on an answer for these inputs.";
++  if (r.startsWith("engine_failed")) return "The solver run failed before it gave an answer.";
++  if (r === "already_tested") return "This exact test had already been tried, so it was not run again.";
++  if (r === "not_testable") return "The idea proposed was not one a solver could prove wrong.";
++  if (r === "empty_answer") return "No idea was proposed this time.";
++  if (r === "output_not_comparable") return "The solver's answer could not be compared with the prediction.";
++  if (r.startsWith("dtu_refused")) return "The result was recorded here, but the published note was refused, so there is no note to open.";
++  return "The recorded reason is not shown here.";
++}
++
++/**
++ * A solver version is numeric/version-shaped only (3.1.2, v2.0,
++ * 17.4.0-rc1). A provider/model token in a corrupt row is not a version
++ * and never surfaces (provider-name rule).
++ */
++const VERSION_SUFFIX = String.raw`(?:(?:alpha|beta|rc|dev|preview|build)\d*|\d+)`;
++const versionOf = (v) => (typeof v === "string"
++  && new RegExp(`^v?\\d+(?:\\.\\d+){0,3}(?:[-+]${VERSION_SUFFIX}(?:[.-]${VERSION_SUFFIX})*)*$`, "i").test(v)
++  && v.length <= 40 ? v : null);
++
++/**
++ * One claim row as a notebook entry: an allowlist projection. The idea is
++ * rewritten from the validated hypothesis when there is one, so the words
++ * cannot say more than was tested; engine identity comes from the
++ * experiment, never from free-form detail.
++ */
++function entryOf(row) {
++  const detail = parse(row.detail_json, {}) || {};
++  const read = detail.hypothesis ? readHypothesis(detail.hypothesis) : { ok: false };
++  const h = read.ok ? read.hypothesis : null;
++  const exp = h ? EXPERIMENTS[h.experiment] : null;
++  const status = statusOf(String(row.status || ""));
++  const group = GROUP[status] || "couldnt";
++  const inputsOf = (values) => (exp && values
++    ? Object.entries(exp.inputs).map(([key, spec]) => ({ key, label: spec.label, value: values[key], unit: spec.unit || null }))
++    : null);
++  // No validated hypothesis, no free-form subject: a corrupt subject can
++  // carry paths, domains or model words, so the fallback is generic.
++  const idea = h ? sentence(h)
++    : status === "no_hypothesis" ? "No testable idea was proposed this time."
++    : "A recorded try whose test details are not readable.";
++  const dtuId = (status === "supported" || status === "refuted")
++    && typeof detail.dtuId === "string" && /^dtu_[A-Za-z0-9_-]{1,80}$/.test(detail.dtuId) ? detail.dtuId : null;
++  return {
++    id: row.id,
++    idea,
++    status,
++    group,
++    label: labelOf(status),
++    reason: reasonWords(detail.reason),
++    experiment: h ? h.experiment : null,
++    setup: exp ? exp.setup : null,
++    inputs: inputsOf(h?.inputs),
++    comparedTo: inputsOf(h?.comparedTo),
++    prediction: h ? {
++      output: h.prediction.output,
++      label: exp.outputs[h.prediction.output].label,
++      unit: h.comparedTo ? null : exp.outputs[h.prediction.output].unit || null,
++      is: h.prediction.is,
++      value: h.prediction.value,
++      high: h.prediction.high ?? null,
++      ratio: !!h.comparedTo,
++    } : null,
++    measured: finite(detail.measured) ? detail.measured : null,
++    value: finite(row.value) ? row.value : null,
++    unit: exp ? exp.outputs[h.prediction.output].unit || null : null,
++    engine: exp ? { name: exp.engine, op: exp.op, version: versionOf(detail.engine?.version) } : null,
++    evidenceSha: typeof row.evidence_sha === "string" && /^[0-9a-f]{64}$/.test(row.evidence_sha) ? row.evidence_sha : null,
++    dtuId,
++    createdAt: row.created_at,
++    canCheck: !!h,
++    checkRefusal: h ? null : "No test was recorded for this entry, so there is nothing to re-run.",
++  };
++}
++
++const FILTERS = {
++  all: null,
++  supported: ["supported"],
++  refuted: ["refuted"],
++  couldnt: null, // everything that is not a verdict
++};
++
++function countsOf(db) {
++  const rows = db.prepare("SELECT status, COUNT(*) AS n FROM conkay_research_claims WHERE user_id = ? GROUP BY status").all(RESEARCHER);
++  const byStatus = {};
++  let total = 0, supported = 0, refuted = 0;
++  for (const r of rows) {
++    const key = statusOf(String(r.status || ""));
++    byStatus[key] = (byStatus[key] || 0) + r.n;
++    total += r.n;
++    if (r.status === "supported") supported += r.n;
++    if (r.status === "refuted") refuted += r.n;
++  }
++  return { total, supported, refuted, couldnt: total - supported - refuted, byStatus };
++}
++
++const intensityNote = (level) => (level === "off"
++  ? "Concord is not testing new ideas by itself right now — its autonomy setting is off. This notebook is the record of tries already made."
++  : level === "idle"
++    ? "Concord tests an idea when somebody asks, or when its autonomy setting allows. Suggesting a question saves it for the picker; it does not start a run."
++    : "Concord tests an idea of its own when its autonomy setting allows. Suggesting a question saves it for the picker; it does not start a run.");
++
++/** The notebook, newest first. Counts always reconcile: total = the three filters. */
++export function listNotebook(db, { filter = "all", limit = 20, offset = 0 } = {}) {
++  if (!db) return no("no_database", "No database is available for the notebook.");
++  if (!Object.hasOwn(FILTERS, filter)) return no("bad_filter", "Filter by supported, refuted, or couldn't be tested.");
++  ensureNotebookSchema(db);
++  const pageSize = Math.min(NOTEBOOK_LIMITS.pageMax, Math.max(1, Math.floor(Number(limit)) || 20));
++  const skip = Math.max(0, Math.floor(Number(offset)) || 0);
++  const where = filter === "all" ? "" : filter === "couldnt"
++    ? " AND status NOT IN ('supported', 'refuted')" : " AND status = ?";
++  const args = filter === "supported" || filter === "refuted" ? [RESEARCHER, filter] : [RESEARCHER];
++  const total = db.prepare(`SELECT COUNT(*) AS n FROM conkay_research_claims WHERE user_id = ?${where}`).get(...args).n;
++  const rows = db.prepare(`SELECT * FROM conkay_research_claims WHERE user_id = ?${where}
++    ORDER BY created_at DESC, rowid DESC LIMIT ? OFFSET ?`).all(...args, pageSize, skip);
++  const level = autonomyLevel();
++  return {
++    ok: true,
++    entries: rows.map(entryOf),
++    counts: countsOf(db),
++    filter, total, limit: pageSize, offset: skip,
++    hasMore: skip + rows.length < total,
++    intensity: level,
++    note: intensityNote(level),
++    limits: { ...NOTEBOOK_LIMITS },
++  };
++}
++
++/** One entry. Another person's claim reads as not found, never as private. */
++export function getNotebookEntry(db, { id } = {}) {
++  if (!db) return no("no_database", "No database is available for the notebook.");
++  const row = db.prepare("SELECT * FROM conkay_research_claims WHERE id = ? AND user_id = ?")
++    .get(String(id || ""), RESEARCHER);
++  if (!row) return no("not_found", "That notebook entry is not here.");
++  return { ok: true, entry: entryOf(row) };
++}
++
++/** Same words, same question: case, spacing, punctuation and accents folded. */
++export function normalizeQuestion(question) {
++  return String(question || "")
++    .replace(/ß/g, "ss").replace(/ẞ/g, "ss")
++    .replace(/æ/g, "ae").replace(/Æ/g, "ae")
++    .replace(/œ/g, "oe").replace(/Œ/g, "oe")
++    .toLowerCase().normalize("NFKD")
++    .replace(/[\u0300-\u036f]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
++}
++const codePoints = (text) => [...text].length;
++
++const questionView = (row) => ({
++  id: row.id, question: row.question, status: row.status,
++  reason: row.reason || null, claimId: row.claim_id || null,
++  createdAt: row.created_at, decidedAt: row.decided_at ?? null,
++});
++
++/**
++ * Links are declined structurally, not by enumerating TLDs or schemes:
++ * any scheme:// or scheme:token link, a dotted host (any final label,
++ * underscore labels included), a spaced/defanged dotted host, an
++ * email-shaped token, a host:port / IPv4 (plain, octal, hex-dotted or
++ * short numeric forms) / bare-or-bracket IPv6 / hex-or-decimal IPv4
++ * address, or a path (absolute Unix incl. single segment, Windows
++ * drive either slash or drive-relative, UNC/root backslash, ~ or ~user
++ * home, ../ or ./ relative, env-var starts). Defanged ([.] / (.) /
++ * [dot] / word "dot"/"at"), unicode dots and middle/bullet dots between
++ * host labels are normalized before detection, as are fullwidth forms
++ * (NFKC), invisible format/mark characters (Cf, variation selectors
++ * and U+034F, stripped in the link normalizer only), percent-encoded
++ * bytes (bounded repeat decode, so encoded
++ * traversal and encoded host dots surface), semicolon dot segments
++ * ("..;/") and collapsed dot runs ("....//"). Decimal and version
++ * numbers are not hosts — their dotted labels are numeric — so "1.6
++ * versus 0.8", "version 3.1.2", fractions, and/or words, dates, times,
++ * ratios, colon-space prose and title abbreviations ("Dr. Smith") stay
++ * pending.
++ */
++/**
++ * Env-var / substitution path starts: %HOME%\secret, $HOME/secret,
++ * ${HOME}/secret, $(echo HOME)/secret, process substitution
++ * <(echo HOME)/secret and >(cat)/secret, special/positional
++ * parameters ($9/secret, $$/secret, $?/secret), parameter-expansion
++ * operators (${!HOME}/, ${#HOME}/, ${HOME^^}/, ${HOME/foo/bar}/) and
++ * ANSI-C / locale quoting ($'HOME'/secret, $"HOME"/secret). Glued
++ * prefixes count ("x$HOME/secret") — a separator before the token is
++ * not required — and a glued suffix may sit between the token and
++ * the slash ("$HOME-suffix/secret", "${HOME}suffix/secret",
++ * "$(echo HOME)-suffix/secret", "%HOME%suffix\secret"). The suffix
++ * is structural, not a separator list: any non-space, non-slash run
++ * glued to the token, with the slash following the run directly
++ * ("$HOME!suffix/secret", "${HOME}?suffix/secret",
++ * "$(echo HOME)|suffix/secret"), so "$heat-load/runtime" declines
++ * like "$HOME/runtime" already did. A space breaks the run, so
++ * "$HOME! change" stays prose.
++ * Substitutions are parsed with balanced parens (quotes and escapes
++ * honoured), so nested "$(echo $(HOME))/" and arithmetic
++ * "$((HOME))/" meet the same grammar, with no body length bound
++ * below the question cap; an unbalanced quote inside ("$(echo
++ * don't)/secret") falls back to a quote-blind scan so the apostrophe
++ * cannot hide the closing paren. The slash must follow the token
++ * (plus any glued suffix) directly, so "$(heat + load) / runtime",
++ * "$(heat) change" and "$HOME-suffix change" stay prose, and a
++ * digit parameter before exactly one per-unit segment is a price
++ * ("$5/unit", "$10-20/unit", "$5/hour", "$5/unit-change"), not a
++ * path — a further segment ("$5/unit/secret") declines.
++ */
++// Glued run between a token and a directly following slash: any
++// non-space, non-slash run, where a quoted segment may carry a space
++// inside it ("$HOME\"a b\"/secret"). A literal space outside quotes
++// breaks the run, so prose stays prose.
++const gluedRun = String.raw`(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\s\\/])*`;
++function envPathLike(text) {
++  const suffix = gluedRun;
++  // Braced (any expansion operator inside), percent, ANSI-C/locale
++  // quoted and special-parameter tokens, each with optional glued
++  // suffix before the slash.
++  if (new RegExp(String.raw`(?:%[a-z_][a-z0-9_]*%|\$\{[^}]*\}|\$'(?:\\.|[^'\\])*'|\$"(?:\\.|[^"\\])*"|\$[@*#?$!_])${suffix}[\\/]`, "i").test(text)) return true;
++  // "$-/secret" is the flags parameter with any glued suffix;
++  // "$-5/unit" is a negative price, judged with the digit prices below.
++  if (new RegExp(String.raw`\$-(?!\d)${suffix}[\\/]`, "i").test(text)) return true;
++  if (new RegExp(String.raw`\$[a-z_][a-z0-9_]*${suffix}[\\/]`, "i").test(text)) return true;
++  // Positional parameters ($9/secret) decline, but "$5/unit" and
++  // "$10-20/unit" are prices: exactly one per-unit segment after the
++  // slash keeps a digit parameter prose. The glued run after the
++  // per-unit segment is structural too — any non-space, non-slash
++  // run followed directly by a further slash is depth
++  // ("$5/unit!foo/secret" declines), while a space breaks it
++  // ("$5/unit! change", "$5/unit, heat/load" stay prose).
++  const perUnit = new Set([
++    "unit", "units", "hour", "hours", "day", "days", "week", "weeks",
++    "month", "months", "year", "years", "minute", "minutes", "second",
++    "seconds", "night", "nights", "person", "people", "guest", "guests",
++    "student", "students", "member", "members", "item", "items", "each",
++    "kg", "g", "lb", "lbs", "ton", "tons", "tonne", "tonnes", "kwh",
++    "mwh", "liter", "liters", "litre", "litres", "gallon", "gallons",
++    "mile", "miles", "km", "m", "ft", "acre", "acres", "hectare",
++    "hectares", "seat", "seats", "ticket", "tickets", "copy", "copies",
++    "page", "pages", "word", "words", "device", "devices", "machine",
++    "machines", "run", "runs", "test", "tests", "sample", "samples",
++    "batch", "batches", "part", "parts", "piece", "pieces", "box",
++    "boxes", "bag", "bags", "bottle", "bottles", "can", "cans", "dose",
++    "doses", "meal", "meals", "ride", "rides", "trip", "trips", "visit",
++    "visits", "session", "sessions", "class", "classes", "course",
++    "courses", "book", "books", "watt", "watts", "kw", "mw",
++  ]);
++  for (const m of text.matchAll(new RegExp(String.raw`\$-?\d${suffix}[\\/]([a-z]+)${suffix}([\\/][^\s]*)?`, "gi"))) {
++    if (!perUnit.has(m[1].toLowerCase()) || m[2]) return true;
++  }
++  // Command and process substitution: $(…), <(…), >(…), balanced
++  // parens, optional glued suffix before the slash.
++  const closeOf = (open, honourQuotes) => {
++    let depth = 0;
++    let quote = null;
++    for (let j = open + 1; j < text.length; j += 1) {
++      const c = text[j];
++      if (quote) {
++        if (c === "\\") j += 1;
++        else if (c === quote) quote = null;
++        continue;
++      }
++      if (honourQuotes && (c === '"' || c === "'")) { quote = c; continue; }
++      if (c === "\\") { j += 1; continue; }
++      if (c === "(") depth += 1;
++      else if (c === ")") {
++        depth -= 1;
++        if (depth === 0) return j;
++      }
++    }
++    return -1;
++  };
++  for (const token of ["$(", "<(", ">("]) {
++    for (let i = text.indexOf(token); i !== -1; i = text.indexOf(token, i + 2)) {
++      // Quote-aware first ("$(echo \")\")/secret"); if an unbalanced
++      // quote hides the close ("$(echo don't)/secret"), quote-blind.
++      let close = closeOf(i, true);
++      if (close === -1) close = closeOf(i, false);
++      if (close !== -1
++        && new RegExp(String.raw`^${suffix}[\\/]`, "i").test(text.slice(close + 1))) return true;
++    }
++  }
++  return false;
++}
++function linkLike(rawText) {
++  // Two decode passes: plain, and one where percent-decoded
++  // whitespace bytes become a non-space placeholder, so decoding
++  // cannot invent a prose break inside a glued run the raw text
++  // never had ("$HOME%20suffix/secret", double-encoded "%2520",
++  // encoded NBSP "%c2%a0"). The plain pass keeps every decline
++  // that relies on the decoded space itself (spaced hosts); a
++  // literal space still breaks the run in both passes, and an
++  // encoded space with no slash after the run ("$5/unit%20
++  // change", "50%20 of load") stays prose.
++  return linkGrammar(rawText, false) || linkGrammar(rawText, true);
++}
++function linkGrammar(rawText, placeholder) {
++  // Percent-decode ASCII bytes a bounded number of times so encoded
++  // traversal ("..%2f", "%2e%2e/") and encoded host dots
++  // ("secret%2etechnology") meet the same grammar as their plain
++  // forms. A lone "%" ("50% of") is not a hex pair and stays.
++  // Invisible format characters (zero-width space/joiner, soft
++  // hyphen, word joiner — Unicode Cf) and invisible marks
++  // (variation selectors U+FE00–FE0F / U+E0100–E01EF, combining
++  // grapheme joiner U+034F) break host/path grammar on plain paste
++  // shapes ("secret\u200b.technology", "secret\ufe0f.technology"),
++  // so the link normalizer strips them. Visible combining marks
++  // (accents) stay. Question text and counting untouched.
++  let decoded = String(rawText).normalize("NFKC")
++    .replace(/[\p{Cf}\u034f\ufe00-\ufe0f\u{E0100}-\u{E01EF}]/gu, "");
++  for (let i = 0; i < 3; i += 1) {
++    const next = decoded.replace(/%([0-9a-f]{2})/gi, (m, hex) => {
++      const byte = parseInt(hex, 16);
++      // Whitespace bytes (tab..CR, space, NBSP) placeholder in pass two.
++      if (placeholder && [0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x20, 0xa0].includes(byte)) return "\uE000";
++      return String.fromCharCode(byte);
++    });
++    if (next === decoded) break;
++    decoded = next;
++  }
++  const text = decoded
++    // Overlong UTF-8 slash/backslash bytes and unicode slashes meet
++    // the same path grammar; a fraction slash becomes "1/2", pending.
++    .replace(/\u00c0\u00af/g, "/").replace(/\u00c0\u009c/g, "\\")
++    .replace(/[\u2044\u2215\u29f8]/g, "/")
++    // Semicolon dot segments and collapsed dot runs are traversal.
++    .replace(/\.\.;/g, "../")
++    .replace(/\.{3,}\/+/g, "../")
++    .replace(/[\u3002\uff0e\u2024\uff61]/g, ".")
++    .replace(/\[\s*(?:\.|dot)\s*\]|\(\s*(?:\.|dot)\s*\)|\{\s*(?:\.|dot)\s*\}/gi, ".")
++    // Middle/bullet dot between host labels only — "3 N·m" is a unit.
++    .replace(/([a-z0-9_-]+)[\u00b7\u2022]([a-z]{2,})/gi, "$1.$2")
++    // Defanged word forms: "secret dot technology", then
++    // "secret at host.technology" (from "secret at host dot technology").
++    .replace(/\b([a-z0-9_-]+)\s+dot\s+([a-z]{2,})\b/gi, "$1.$2")
++    .replace(/\b([a-z0-9._%+-]+)\s+at\s+([a-z0-9_-]+\.[a-z]{2,})\b/gi, "$1@$2");
++  if (/\b[a-z][a-z0-9+.-]*:\/\//i.test(text)) return true;
++  // Scheme-colon token with no space after the colon (javascript:…,
++  // data:…, tel:+…, magnet:?…, https:secret). Time ("12:30"), ratio
++  // ("3:2") and colon-space prose ("Note: heating") stay pending:
++  // the scheme is letter-led with at least two characters and the
++  // value does not start with a digit or whitespace.
++  if (/\b[a-z][a-z0-9+.-]+:[^\s\d]/i.test(text)) return true;
++  if (/www\.|mailto:|\S+@\S+/i.test(text)) return true;
++  if (/(?:^|[\s("'])[a-z]:[\\/]/i.test(text) || /\\\\[^\s\\]+\\/.test(text)) return true;
++  // Drive-relative (C:secret\file), root backslash (\secret\file).
++  if (/(?:^|[\s("'])[a-z]:[\w.-]+[\\/]/i.test(text)) return true;
++  if (/(?:^|[\s("'])\\[^\s\\]+\\/.test(text)) return true;
++  // Home/relative paths, incl. ~user/file and the dir-stack forms
++  // ~+/file, ~+1/file, ~-1/file. The segment glued to the tilde is
++  // the same structural run as the env suffix — any non-space,
++  // non-slash run with the slash directly after it
++  // ("~+a!b/secret", "~+#suffix/secret") — and a space breaks it
++  // ("~+a!b change" stays prose). "x~y/z" is prose: the tilde must
++  // open the token.
++  if (new RegExp(String.raw`(?:^|[\s("'])(?:~${gluedRun}|\.{1,2})[\\/]\S`).test(text)) return true;
++  // Env-var / command-substitution path starts (see envPathLike):
++  // glued, nested, arithmetic and long forms included.
++  if (envPathLike(text)) return true;
++  // Absolute Unix path, single segment included (/secret, /etc/passwd).
++  if (/(?:^|\s)\/[A-Za-z][A-Za-z0-9._-]{1,}(?:\/[A-Za-z0-9._-]+)*\b/.test(text)) return true;
++  if (/\b(?:localhost|[a-z][a-z0-9-]*):\d{1,5}\b/i.test(text)) return true;
++  // Dotted quad with a port is an address outright; the bare quad
++  // is judged in the numeric loop below, where a unit or "version"
++  // beside it ("10.0.0.5 degrees", "version 1.2.3.4") keeps it prose.
++  if (/\b\d{1,3}(?:\.\d{1,3}){3}:\d{1,5}\b/.test(text)) return true;
++  // Bare IPv6: a "::" compression ("::1", "fe80::1") or four-plus
++  // colon-separated hex groups with a letter or six-plus groups
++  // ("2001:db8:…:7348"). Time ("12:30") and ratio ("3:2") carry one
++  // colon and stay pending.
++  if (/(?:^|[\s("'])(?:[0-9a-f]{1,4})?::(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4})*)?(?=$|[\s)"'.,?])/i.test(text)) return true;
++  for (const token of text.match(/\b[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){3,}\b/gi) || []) {
++    const groups = token.split(":");
++    if (groups.length >= 6 || /[a-f]/i.test(token)) return true;
++  }
++  // Numeric IPv4 in its other written forms: octal ("0177.0.0.1"),
++  // hex-dotted ("0x7f.0.0.1") and short ("127.1", "192.168.1").
++  // Four numeric labels each within a byte in their radix are an
++  // address, as is the plain dotted-quad shape. A unit or "version"
++  // beside any numeric token keeps it a measurement or a version:
++  // "10.0.0.5 degrees", "version 1.2.3.4" and "version 127.1" pend.
++  // Three-label short forms need an address-shaped signal — a
++  // reserved first octet, a first label of 100+, a later label past
++  // a byte, or a radix marker — and a dotted calendar date in any
++  // order ("2026.12.25", "31.12.2026", "12.25.2026") is a date.
++  // Two labels are a decimal number ("100.200 hotter", "192.168
++  // change") unless the loopback first octet or a radix marker
++  // makes it an address ("127.1", "0x7f.1").
++  const radixValue = (label) => {
++    if (/^0x[0-9a-f]+$/i.test(label)) return parseInt(label, 16);
++    if (/^0[0-7]+$/.test(label)) return parseInt(label, 8);
++    if (/^\d+$/.test(label)) return Number(label);
++    return null;
++  };
++  const reservedFirst = new Set([10, 100, 127, 169, 172, 192]);
++  const unitAfter = /^\s*(?:degrees?|°|%|percent|kg|kw|mw|w|m|km|mm|cm|s|ms|hz|pa|kpa|mpa|v|a|j|kj|kwh|mwh|rpm|versus|vs\.?|than)\b/i;
++  for (const m of text.matchAll(/(?<![\w.])(0x[0-9a-f]+|\d+)(?:\.(0x[0-9a-f]+|\d+)){1,3}(?![\w.])/gi)) {
++    const labels = m[0].split(".");
++    const values = labels.map(radixValue);
++    if (values.some((v) => v === null)) continue;
++    const marked = labels.some((label) => /^0x/i.test(label) || /^0\d/.test(label));
++    const after = text.slice(m.index + m[0].length);
++    const before = text.slice(Math.max(0, m.index - 12), m.index);
++    // "version 1.2.3.4", "the version: 1.2.3.4", "version = 1.2.3.4".
++    if (/\bversion\s*[:=]?\s*$/i.test(before) || unitAfter.test(after)) continue;
++    if (labels.length === 4) {
++      if (values.every((v) => v <= 255)) return true;
++      if (labels.every((label) => /^\d{1,3}$/.test(label))) return true;
++      continue;
++    }
++    if (labels.length === 3) {
++      // A dotted calendar date in any order is a date, not an address.
++      const [a, b, c] = values;
++      const year = (v) => v >= 1900 && v <= 2099;
++      if ((year(a) && b >= 1 && b <= 12 && c >= 1 && c <= 31)
++        || (year(c) && ((a >= 1 && a <= 31 && b >= 1 && b <= 12)
++          || (a >= 1 && a <= 12 && b >= 1 && b <= 31)))) continue;
++      if (marked || reservedFirst.has(values[0]) || values[0] >= 100
++        || values.slice(1).some((v) => v > 255)) return true;
++      continue;
++    }
++    if (marked || values[0] === 127) return true;
++  }
++  // Bracket IPv6 ([::1], [2001:db8::1]), hex IPv4 (0x7f000001) and
++  // decimal IPv4 (2130706433, value within the IPv4 range).
++  if (/\[(?:[0-9a-f]{0,4}:){2,}[0-9a-f:]*\]/i.test(text)) return true;
++  if (/\b0x[0-9a-f]{8}\b/i.test(text)) return true;
++  for (const token of text.match(/\b\d{10}\b/g) || []) {
++    if (Number(token) <= 4294967295) return true;
++  }
++  if (/\blocalhost(?:[/:?#]|\b)/i.test(text)) return true;
++  // Spaced dotted host, but not an abbreviation chain (e.g. / U.S.):
++  // the label before the spaced dot must not itself follow "x.".
++  // Title abbreviations before a capitalized word ("Dr. Smith",
++  // "St. Louis") are prose, not a spaced host.
++  const titles = new Set([
++    "dr", "mr", "mrs", "ms", "prof", "st", "approx", "etc", "fig",
++    "no", "vs", "dept", "est", "jr", "sr", "hon", "rev",
++  ]);
++  for (const m of text.matchAll(/(?<![a-z]\.)\b([a-z0-9][a-z0-9-]*)\s+\.\s*([a-z]{2,})\b/gi)) {
++    if (!titles.has(m[1].toLowerCase())) return true;
++  }
++  for (const m of text.matchAll(/(?<![a-z]\.)\b([a-z0-9][a-z0-9-]*)\s*\.\s+([a-z]{2,})\b/g)) {
++    if (!titles.has(m[1].toLowerCase())) return true;
++  }
++  for (const token of text.match(/\b[a-z0-9][a-z0-9_-]*(?:\.[a-z0-9][a-z0-9_-]*)+(?:[/:?#]\S*)?/gi) || []) {
++    const host = token.split(/[/:?#]/)[0];
++    const labels = host.split(".");
++    // First label must carry a letter: "3.5kW/2.5kW" is a ratio of
++    // quantities, not a host with a path.
++    if (!/[a-z]/i.test(labels[0])) continue;
++    if (/^[a-z]{2,}$/i.test(labels.at(-1)) && labels.some((label) => /[a-z]/i.test(label))) return true;
++    if (/[/:?#]/.test(token) && labels.some((label) => /[a-z]/i.test(label))) return true;
++  }
++  return false;
++}
++function declineReason(text) {
++  if (codePoints(text) > NOTEBOOK_LIMITS.questionMax) {
++    return `Too long — a suggested question is at most ${NOTEBOOK_LIMITS.questionMax} characters, so it can become one testable idea.`;
++  }
++  if (linkLike(text)) return "Links are not accepted here — say the question in your own words.";
++  if (codePoints(text) < NOTEBOOK_LIMITS.questionMin) return "Too short to test — say a little more about what should be checked.";
++  return null;
++}
++
++/**
++ * Suggest a question. Saved pending for the picker, or declined with a
++ * reason only the suggester sees. The same normalized words from the same
++ * person return the existing question, even at the rate cap; another
++ * person's identical words are their own row and are never revealed.
++ * Suggesting never triggers a run, whatever the autonomy setting.
++ */
++export function suggestQuestion(db, { userId, question, now = Date.now() } = {}) {
++  const me = signedIn(userId);
++  if (!me) return no("auth_required", "Sign in to suggest a question.");
++  if (!db) return no("no_database", "No database is available for the notebook.");
++  ensureNotebookSchema(db);
++  try { db.pragma("busy_timeout = 5000"); } catch { /* read-only handle */ }
++  const raw = String(question || "").replace(/\p{Cc}/gu, " ").replace(/\s+/g, " ").trim();
++  if (!raw) return no("question_needed", "Write the question first.");
++  if (codePoints(raw) > NOTEBOOK_LIMITS.questionInputMax) {
++    return no("question_too_long",
++      `That is far longer than a suggested question can be (at most ${NOTEBOOK_LIMITS.questionMax} characters). Nothing was saved.`);
++  }
++  const hash = crypto.createHash("sha256").update(normalizeQuestion(raw)).digest("hex");
++  const reason = declineReason(raw);
++  const at = Math.floor(now / 1000);
++  const write = db.transaction(() => {
++    const existing = db.prepare("SELECT * FROM lab_notebook_questions WHERE user_id = ? AND normalized_hash = ?").get(me, hash);
++    if (existing) return { row: existing, already: true };
++    const recent = db.prepare("SELECT COUNT(*) AS n FROM lab_notebook_questions WHERE user_id = ? AND created_at > ?")
++      .get(me, at - DAY_SECONDS).n;
++    if (recent >= NOTEBOOK_LIMITS.questionsPerDay) return { rateLimited: true, recent };
++    const id = `nbq_${crypto.randomUUID().replace(/-/g, "").slice(0, 20)}`;
++    db.prepare(`INSERT INTO lab_notebook_questions
++      (id, user_id, question, normalized_hash, status, reason, claim_id, created_at, decided_at)
++      VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?)`)
++      .run(id, me, raw, hash, reason ? "declined" : "pending", reason, at, reason ? at : null);
++    return { row: db.prepare("SELECT * FROM lab_notebook_questions WHERE id = ?").get(id), already: false };
++  });
++  let out;
++  try { out = write.immediate(); } catch (err) {
++    if (String(err?.code || "").includes("SQLITE_BUSY")) {
++      return no("busy_try_again", "Your question is being saved right now. Wait a moment and press again.");
++    }
++    throw err;
++  }
++  if (out.rateLimited) {
++    return no("rate_limited",
++      `You have suggested ${NOTEBOOK_LIMITS.questionsPerDay} questions in the last day, which is the limit. Nothing was saved; try again tomorrow.`,
++      { limit: NOTEBOOK_LIMITS.questionsPerDay });
++  }
++  return {
++    ok: true,
++    question: questionView(out.row),
++    alreadySuggested: out.already,
++    note: out.row.status === "pending"
++      ? "Saved for the picker. Concord tests an idea when its autonomy setting allows — this does not promise your question will be the one tested, or when."
++      : "Turned down for the reason shown. Only you can see it.",
++  };
++}
++
++/** Your own suggested questions, newest first. Nobody else's, ever. */
++export function listMyQuestions(db, { userId, limit = 20, offset = 0 } = {}) {
++  const me = signedIn(userId);
++  if (!me) return no("auth_required", "Sign in to see your suggested questions.");
++  if (!db) return no("no_database", "No database is available for the notebook.");
++  ensureNotebookSchema(db);
++  const pageSize = Math.min(NOTEBOOK_LIMITS.pageMax, Math.max(1, Math.floor(Number(limit)) || 20));
++  const skip = Math.max(0, Math.floor(Number(offset)) || 0);
++  const total = db.prepare("SELECT COUNT(*) AS n FROM lab_notebook_questions WHERE user_id = ?").get(me).n;
++  const rows = db.prepare(`SELECT * FROM lab_notebook_questions WHERE user_id = ?
++    ORDER BY created_at DESC, rowid DESC LIMIT ? OFFSET ?`).all(me, pageSize, skip);
++  return { ok: true, questions: rows.map(questionView), total, limit: pageSize, offset: skip, hasMore: skip + rows.length < total };
++}
++
++/**
++ * Check this myself: the same test with the same inputs, run again now.
++ * The recorded verdict is compared, never overwritten; no claim or DTU is
++ * written. An unavailable solver is couldn't-test-now, never refuted.
++ * Every attempt is recorded (lab_notebook_checks) and rate-limited; a
++ * running check on the same entry answers busy instead of double-running.
++ */
++export async function checkMyself(db, { userId, claimId, run = runEngine, reachable, well, now = Date.now() } = {}) {
++  const me = signedIn(userId);
++  if (!me) return no("auth_required", "Sign in to check a test yourself.");
++  if (!db) return no("no_database", "No database is available for the notebook.");
++  ensureNotebookSchema(db);
++  try { db.pragma("busy_timeout = 5000"); } catch { /* read-only handle */ }
++  const row = db.prepare("SELECT * FROM conkay_research_claims WHERE id = ? AND user_id = ?")
++    .get(String(claimId || ""), RESEARCHER);
++  if (!row) return no("not_found", "That notebook entry is not here.");
++  const detail = parse(row.detail_json, {}) || {};
++  const read = detail.hypothesis ? readHypothesis(detail.hypothesis) : { ok: false };
++  if (!read.ok) return no("no_test_recorded", "No test was recorded for this entry, so there is nothing to re-run.");
++  const h = read.hypothesis, exp = EXPERIMENTS[h.experiment];
++  const at = Math.floor(now / 1000);
++  const checkId = `nbc_${crypto.randomUUID().replace(/-/g, "").slice(0, 20)}`;
++  const claim = db.transaction(() => {
++    db.prepare(`UPDATE lab_notebook_checks SET status = 'couldnt_test_now', reason = 'The earlier check did not finish.', finished_at = ?
++      WHERE claim_id = ? AND status = 'running' AND created_at <= ?`).run(at, row.id, at - CHECK_STALE_SECONDS);
++    const recent = db.prepare("SELECT COUNT(*) AS n FROM lab_notebook_checks WHERE user_id = ? AND created_at > ?")
++      .get(me, at - DAY_SECONDS).n;
++    if (recent >= NOTEBOOK_LIMITS.checksPerDay) return { rateLimited: true };
++    const running = db.prepare("SELECT id FROM lab_notebook_checks WHERE claim_id = ? AND status = 'running'").get(row.id);
++    if (running) return { busy: true };
++    db.prepare(`INSERT INTO lab_notebook_checks (id, user_id, claim_id, status, created_at) VALUES (?, ?, ?, 'running', ?)`)
++      .run(checkId, me, row.id, at);
++    return { claimed: true };
++  });
++  let gate;
++  try { gate = claim.immediate(); } catch (err) {
++    if (String(err?.code || "").includes("SQLITE_BUSY")) {
++      return no("busy_try_again", "This test is being checked right now. Wait a moment and press again.");
++    }
++    throw err;
++  }
++  if (gate.rateLimited) {
++    return no("rate_limited",
++      `You have checked ${NOTEBOOK_LIMITS.checksPerDay} tests in the last day, which is the limit. Nothing was run; try again tomorrow.`,
++      { limit: NOTEBOOK_LIMITS.checksPerDay });
++  }
++  if (gate.busy) return no("busy_try_again", "This test is being checked right now, so it was not run twice. Wait a moment and press again.");
++
++  const recorded = {
++    status: statusOf(String(row.status || "")), label: labelOf(statusOf(String(row.status || ""))),
++    measured: finite(detail.measured) ? detail.measured : null,
++    value: finite(row.value) ? row.value : null,
++  };
++  const finish = (check) => {
++    try {
++      db.prepare(`UPDATE lab_notebook_checks SET status = ?, verdict = ?, measured = ?, reason = ?, finished_at = ?
++        WHERE id = ? AND user_id = ?`)
++        .run(check.status, check.verdict, check.measured, check.reason, Math.floor(Date.now() / 1000), checkId, me);
++    } catch { /* the answer below is the record the person sees; the row expires as stale */ }
++    return { ok: true, entry: entryOf(row), check: { id: checkId, ...check, recorded } };
++  };
++  const couldnt = (reason) => finish({
++    status: "couldnt_test_now", verdict: null, measured: null, value: null, baselineValue: null,
++    sameVerdict: null, engine: { name: exp.engine, op: exp.op, version: null }, reason,
++  });
++  // A person is waiting on this press, so it is bounded far tighter than
++  // the daily cycle's ten minutes: availability and the engine's own
++  // reference case first (the cycle's own gates), then ninety seconds a
++  // run. Injected test runs skip the gates unless they inject them too.
++  if (run === runEngine || reachable || well) {
++    const reach = reachable || ((ids) => reachableEngines(ids));
++    const healthy = well || ((id) => engineIsWell(id, {
++      run: (i, op, inputs) => runEngine(i, op, inputs, { timeoutMs: 60_000 }),
++    }));
++    let available = [];
++    try { available = await reach([exp.engine]); } catch { available = []; }
++    if (!available.includes(exp.engine)) {
++      return couldnt(`The ${exp.engine} solver isn't available here right now, so this couldn't be tested. The recorded result stands.`);
++    }
++    let health;
++    try { health = await healthy(exp.engine); } catch { health = { ok: false }; }
++    if (!health?.ok) {
++      return couldnt(`The ${exp.engine} solver isn't passing its own reference case right now, so this couldn't be tested. The recorded result stands.`);
++    }
++  }
++  try {
++    const results = [];
++    for (const values of [h.inputs, h.comparedTo].filter(Boolean)) {
++      const r = await run(exp.engine, exp.op, exp.request(values), { timeoutMs: 90_000, fresh: true });
++      if (!r || r.status !== "PASS") {
++        const why = String(r?.reason || "");
++        return couldnt(why.startsWith("engine_unavailable")
++          ? "That solver is not available right now, so the test could not be run again. The recorded result stands."
++          : why.startsWith("engine_not_converged")
++            ? "The solver did not settle on an answer this time. The recorded result stands."
++            : "The solver gave no answer this time, so nothing was decided. The recorded result stands.");
++      }
++      results.push(r);
++    }
++    const [result, baseline = null] = results;
++    const value = readOutput(h, result.outputs);
++    const found = judge(h, value, baseline && readOutput(h, baseline.outputs));
++    if (!found) return couldnt("The solver's answer could not be compared with the prediction this time. The recorded result stands.");
++    return finish({
++      status: "checked",
++      verdict: found.verdict,
++      measured: found.measured,
++      value,
++      baselineValue: baseline ? readOutput(h, baseline.outputs) : null,
++      sameVerdict: found.verdict === recorded.status,
++      engine: { name: exp.engine, op: exp.op, version: versionOf(result.provenance?.version) },
++      reason: null,
++    });
++  } catch {
++    return couldnt("The test could not be run again right now. The recorded result stands.");
++  }
++}
+diff --git a/server/migrations/558_lab_notebook_questions.js b/server/migrations/558_lab_notebook_questions.js
+new file mode 100644
+index 0000000000..1aeff20974
+--- /dev/null
++++ b/server/migrations/558_lab_notebook_questions.js
+@@ -0,0 +1,120 @@
++// Lab notebook (wild sweep F4): questions people suggest for Concord's
++// own experiments, and the record of a person re-running a recorded test
++// themselves. The notebook entries themselves are the claims the solver
++// research cycle already writes (migration 541) — no entries table here.
++// A suggested question is private to the person who suggested it; the
++// same words twice from one person are one question (unique hash).
++// No money, and suggesting a question never runs anything by itself.
++
++export const description = "Lab notebook suggested questions and check-myself records";
++
++const QUESTION_COLUMNS = {
++  id: "TEXT",
++  user_id: "TEXT NOT NULL DEFAULT ''",
++  question: "TEXT NOT NULL DEFAULT ''",
++  normalized_hash: "TEXT NOT NULL DEFAULT ''",
++  status: "TEXT NOT NULL DEFAULT 'pending'",
++  reason: "TEXT",
++  claim_id: "TEXT",
++  created_at: "INTEGER NOT NULL DEFAULT 0",
++  decided_at: "INTEGER",
++};
++const CHECK_COLUMNS = {
++  id: "TEXT",
++  user_id: "TEXT NOT NULL DEFAULT ''",
++  claim_id: "TEXT NOT NULL DEFAULT ''",
++  status: "TEXT NOT NULL DEFAULT 'running'",
++  verdict: "TEXT",
++  measured: "REAL",
++  reason: "TEXT",
++  created_at: "INTEGER NOT NULL DEFAULT 0",
++  finished_at: "INTEGER",
++};
++
++function addColumns(db, table, columns) {
++  const have = new Set(db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name));
++  for (const [name, type] of Object.entries(columns)) {
++    if (!have.has(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
++  }
++}
++
++const EXPECTED_INDEXES = {
++  idx_notebook_questions_user: { table: "lab_notebook_questions", cols: ["user_id", "created_at"], unique: 0, partial: 0 },
++  idx_notebook_questions_hash: { table: "lab_notebook_questions", cols: ["user_id", "normalized_hash"], unique: 1, partial: 1 },
++  idx_notebook_checks_user: { table: "lab_notebook_checks", cols: ["user_id", "created_at"], unique: 0, partial: 0 },
++  idx_notebook_checks_claim: { table: "lab_notebook_checks", cols: ["claim_id", "status", "created_at"], unique: 0, partial: 0 },
++};
++
++/**
++ * A pre-existing index squatting on one of our names with the wrong shape
++ * (non-unique hash index, wrong columns, missing partial predicate) is
++ * dropped so the create below rebuilds it — 558 is unlanded in-stack, so
++ * repairing the shape is free and no row is touched.
++ */
++function dropWrongShapeIndexes(db) {
++  for (const [name, want] of Object.entries(EXPECTED_INDEXES)) {
++    // Index names are database-global: a name squatted on another table
++    // blocks the create below just as surely as a wrong shape here.
++    const owner = db.prepare("SELECT tbl_name FROM sqlite_master WHERE type = 'index' AND name = ?").get(name);
++    if (!owner) continue;
++    if (owner.tbl_name !== want.table) {
++      db.exec(`DROP INDEX IF EXISTS ${name}`);
++      continue;
++    }
++    const row = db.prepare(`SELECT "unique" AS uniq, partial FROM pragma_index_list('${want.table}') WHERE name = ?`).get(name);
++    if (!row) continue;
++    const cols = db.prepare(`SELECT name FROM pragma_index_info('${name}') ORDER BY seqno`).all().map((r) => r.name);
++    if (row.uniq !== want.unique || row.partial !== want.partial || cols.join(",") !== want.cols.join(",")) {
++      db.exec(`DROP INDEX IF EXISTS ${name}`);
++    }
++  }
++}
++
++export function up(db) {
++  db.exec(`CREATE TABLE IF NOT EXISTS lab_notebook_questions (
++    id TEXT PRIMARY KEY,
++    user_id TEXT NOT NULL DEFAULT '',
++    question TEXT NOT NULL DEFAULT '',
++    normalized_hash TEXT NOT NULL DEFAULT '',
++    status TEXT NOT NULL DEFAULT 'pending',
++    reason TEXT,
++    claim_id TEXT,
++    created_at INTEGER NOT NULL DEFAULT 0,
++    decided_at INTEGER
++  )`);
++  db.exec(`CREATE TABLE IF NOT EXISTS lab_notebook_checks (
++    id TEXT PRIMARY KEY,
++    user_id TEXT NOT NULL DEFAULT '',
++    claim_id TEXT NOT NULL DEFAULT '',
++    status TEXT NOT NULL DEFAULT 'running',
++    verdict TEXT,
++    measured REAL,
++    reason TEXT,
++    created_at INTEGER NOT NULL DEFAULT 0,
++    finished_at INTEGER
++  )`);
++  addColumns(db, "lab_notebook_questions", QUESTION_COLUMNS);
++  addColumns(db, "lab_notebook_checks", CHECK_COLUMNS);
++  dropWrongShapeIndexes(db);
++  // Duplicate question rows from before the unique index existed: the
++  // earliest row keeps the hash, later rows keep everything except the
++  // hash, so no question is deleted to make the index fit (558 is
++  // unlanded in-stack).
++  try {
++    db.exec(`UPDATE lab_notebook_questions SET normalized_hash = ''
++      WHERE normalized_hash <> '' AND EXISTS (
++        SELECT 1 FROM lab_notebook_questions AS earlier
++        WHERE earlier.user_id = lab_notebook_questions.user_id
++          AND earlier.normalized_hash = lab_notebook_questions.normalized_hash
++          AND earlier.rowid < lab_notebook_questions.rowid)`);
++  } catch { /* a shape without rowid still gets its columns and indexes below */ }
++  db.exec(`CREATE INDEX IF NOT EXISTS idx_notebook_questions_user ON lab_notebook_questions (user_id, created_at DESC)`);
++  db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_notebook_questions_hash ON lab_notebook_questions (user_id, normalized_hash) WHERE normalized_hash <> ''`);
++  db.exec(`CREATE INDEX IF NOT EXISTS idx_notebook_checks_user ON lab_notebook_checks (user_id, created_at DESC)`);
++  db.exec(`CREATE INDEX IF NOT EXISTS idx_notebook_checks_claim ON lab_notebook_checks (claim_id, status, created_at DESC)`);
++}
++
++export function down(db) {
++  db.exec(`DROP TABLE IF EXISTS lab_notebook_checks`);
++  db.exec(`DROP TABLE IF EXISTS lab_notebook_questions`);
++}
+diff --git a/server/tests/conkay-lab-notebook.test.js b/server/tests/conkay-lab-notebook.test.js
+new file mode 100644
+index 0000000000..22ea3529a2
+--- /dev/null
++++ b/server/tests/conkay-lab-notebook.test.js
+@@ -0,0 +1,1023 @@
++// Lab notebook (wild sweep F4): Concord's own solver tries, read honestly.
++// Fixtures are TEST claims seeded in the real claims table shape; the
++// private plant proves nothing private becomes public, and failed tries
++// are never shown as refuted.
++import { test } from "node:test";
++import assert from "node:assert/strict";
++import Database from "better-sqlite3";
++import { up as m541 } from "../migrations/541_conkay_nextgen_blockers.js";
++import { up as m558, down as m558down } from "../migrations/558_lab_notebook_questions.js";
++import {
++  NOTEBOOK_LIMITS, hasNotebookTables, listNotebook, getNotebookEntry,
++  suggestQuestion, listMyQuestions, checkMyself, normalizeQuestion,
++} from "../lib/conkay/research/notebook.js";
++import { RESEARCHER, pickNextIdea, avoidRepeat } from "../emergent/solver-research-cycle.js";
++import { askFirst } from "../lib/ask-first.js";
++
++const H = { experiment: "grid-losses", inputs: { load: 1.6 }, comparedTo: { load: 0.8 }, prediction: { output: "losses", is: "above", value: 3 } };
++const SHA = "a".repeat(64);
++const SECRET = /SECRETmodel|SECRETprovider|SECRETseed|\/home\/secret/;
++
++function setup() {
++  const db = new Database(":memory:");
++  m541(db); m558(db);
++  const ins = db.prepare(`INSERT INTO conkay_research_claims
++    (id, user_id, subject, property, value, unit, locator, tier, evidence_sha, status, detail_json, created_at)
++    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
++  const row = (id, status, detail = {}, over = {}) => ins.run(
++    id, over.userId || RESEARCHER, over.subject || `TEST subject ${id}`, over.property || "losses",
++    over.value ?? null, over.unit ?? "MW", over.locator ?? "conkay-engine:pandapower/load-flow",
++    null, over.evidenceSha ?? null, status, JSON.stringify(detail), over.at || "2026-12-25T00:00:00.000Z");
++  row("c-supported", "supported",
++    { key: "k1", hypothesis: H, measured: 7.36969, engine: { engine: "pandapower", version: "3.1.2", kernelHash: "abc" }, model: "SECRETmodel", seed: "SECRETseed", path: "/home/secret/x", provider: "SECRETprovider", dtuId: "dtu_theory_test1" },
++    { value: 39.87, evidenceSha: SHA, subject: "TEST supported subject /home/secret/leak" });
++  row("c-refuted", "refuted",
++    { key: "k2", hypothesis: { ...H, prediction: { output: "losses", is: "below", value: 2 } }, measured: 7.36969, engine: { engine: "pandapower", version: "3.1.2" }, model: "SECRETmodel", dtuId: null, reason: "dtu_refused:duplicate_title" },
++    { value: 39.87, evidenceSha: SHA, at: "2026-12-24T00:00:00.000Z" });
++  row("c-notcomputed", "not_computed",
++    { hypothesis: H, model: "SECRETmodel", reason: "engine_not_converged:pandapower", dtuId: "dtu_theory_planted" },
++    { at: "2026-12-23T00:00:00.000Z" });
++  row("c-failed", "failed", { reason: "boom /home/secret SECRETmodel" }, { at: "2026-12-22T00:00:00.000Z" });
++  row("c-nohyp", "no_hypothesis", { reason: "already_tested", model: "SECRETmodel" },
++    { subject: "no hypothesis", property: "none", unit: null, locator: null, at: "2026-12-21T00:00:00.000Z" });
++  row("c-private", "supported",
++    { hypothesis: H, measured: 1, model: "SECRETmodel", dtuId: "dtu_private_plant" },
++    { userId: "person-a", subject: "TEST PRIVATE PLANT subject", value: 1, evidenceSha: SHA });
++  return db;
++}
++const claimsCount = (db) => db.prepare("SELECT COUNT(*) n FROM conkay_research_claims").get().n;
++
++test("migration 558 up/down/up, 558 was free after 557", () => {
++  const db = new Database(":memory:");
++  m558(db);
++  assert.ok(hasNotebookTables(db));
++  m558down(db);
++  assert.equal(hasNotebookTables(db), false);
++  m558(db);
++  assert.ok(hasNotebookTables(db));
++  assert.equal(NOTEBOOK_LIMITS.questionMax, 280);
++});
++
++test("list maps five statuses, counts reconcile, failed is never refuted", () => {
++  const db = setup();
++  const all = listNotebook(db, {});
++  assert.equal(all.ok, true);
++  assert.deepEqual(all.counts, { total: 5, supported: 1, refuted: 1, couldnt: 3,
++    byStatus: { supported: 1, refuted: 1, not_computed: 1, failed: 1, no_hypothesis: 1 } });
++  assert.equal(all.total, 5);
++  assert.equal(all.entries.length, 5);
++  const refuted = listNotebook(db, { filter: "refuted" });
++  assert.deepEqual(refuted.entries.map((e) => e.id), ["c-refuted"]);
++  const couldnt = listNotebook(db, { filter: "couldnt" });
++  assert.deepEqual(couldnt.entries.map((e) => e.id).sort(), ["c-failed", "c-nohyp", "c-notcomputed"]);
++  assert.ok(couldnt.entries.every((e) => e.group === "couldnt" && /Couldn't be tested/.test(e.label)));
++  const labels = Object.fromEntries(couldnt.entries.map((e) => [e.id, e.label]));
++  assert.match(labels["c-notcomputed"], /solver gave no answer/);
++  assert.match(labels["c-failed"], /try failed/);
++  assert.match(labels["c-nohyp"], /no testable idea/);
++  assert.equal(listNotebook(db, { filter: "nonsense" }).ok, false);
++  // Pagination: total is the filtered total, pages do not overlap.
++  const p1 = listNotebook(db, { limit: 2, offset: 0 });
++  const p2 = listNotebook(db, { limit: 2, offset: 2 });
++  assert.equal(p1.hasMore, true);
++  assert.equal(new Set([...p1.entries, ...p2.entries].map((e) => e.id)).size, 4);
++  assert.equal(listNotebook(db, { limit: 9999 }).limit, NOTEBOOK_LIMITS.pageMax);
++});
++
++test("nothing private becomes public; model/seed/path/provider stripped deep", () => {
++  const db = setup();
++  const all = listNotebook(db, {});
++  assert.doesNotMatch(JSON.stringify(all), /PRIVATE PLANT|dtu_private_plant/);
++  assert.doesNotMatch(JSON.stringify(all), SECRET);
++  assert.equal(getNotebookEntry(db, { id: "c-private" }).ok, false);
++  assert.equal(getNotebookEntry(db, { id: "c-private" }).error, "not_found");
++  const got = getNotebookEntry(db, { id: "c-supported" });
++  assert.equal(got.ok, true);
++  assert.doesNotMatch(JSON.stringify(got), SECRET);
++  assert.equal(got.entry.dtuId, "dtu_theory_test1");
++  assert.equal(got.entry.evidenceSha, SHA);
++  assert.equal(got.entry.engine.name, "pandapower");
++  assert.equal(got.entry.engine.op, "load-flow");
++  assert.equal(got.entry.measured, 7.36969);
++  assert.match(got.entry.idea, /power lost in lines/);
++  assert.equal(got.entry.canCheck, true);
++  // Refused DTU and planted DTU on a couldn't-test entry never link.
++  assert.equal(getNotebookEntry(db, { id: "c-refuted" }).entry.dtuId, null);
++  assert.equal(getNotebookEntry(db, { id: "c-notcomputed" }).entry.dtuId, null);
++  assert.equal(getNotebookEntry(db, { id: "c-nohyp" }).entry.canCheck, false);
++});
++
++test("suggest: saved pending, duplicate normalized is one, cross-person separate", () => {
++  const db = setup();
++  const before = claimsCount(db);
++  const a = suggestQuestion(db, { userId: "person-a", question: "Does a hotter cell run for less time?" });
++  assert.equal(a.ok, true);
++  assert.equal(a.question.status, "pending");
++  assert.equal(a.alreadySuggested, false);
++  const dup = suggestQuestion(db, { userId: "person-a", question: "  does a HOTTER cell run for less time!! " });
++  assert.equal(dup.question.id, a.question.id);
++  assert.equal(dup.alreadySuggested, true);
++  assert.equal(db.prepare("SELECT COUNT(*) n FROM lab_notebook_questions").get().n, 1);
++  const other = suggestQuestion(db, { userId: "person-b", question: "Does a hotter cell run for less time?" });
++  assert.notEqual(other.question.id, a.question.id, "another person's same words are their own row, never revealed");
++  assert.deepEqual(listMyQuestions(db, { userId: "person-a" }).questions.map((q) => q.id), [a.question.id]);
++  assert.deepEqual(listMyQuestions(db, { userId: "person-b" }).questions.map((q) => q.id), [other.question.id]);
++  assert.equal(claimsCount(db), before, "suggesting triggers no run and writes no claim");
++  assert.equal(normalizeQuestion("  Héllo,   WORLD?! "), "hello world");
++});
++
++test("suggest: length, link-only and empty declined with reason; rate cap counts declined", () => {
++  const db = setup();
++  const long = suggestQuestion(db, { userId: "person-a", question: `Why ${"x".repeat(300)}?` });
++  assert.equal(long.ok, true);
++  assert.equal(long.question.status, "declined");
++  assert.match(long.question.reason, /280/);
++  const link = suggestQuestion(db, { userId: "person-a", question: "https://example.com/secret-question" });
++  assert.equal(link.question.status, "declined");
++  assert.match(link.question.reason, /link/i);
++  const short = suggestQuestion(db, { userId: "person-a", question: "Why?" });
++  assert.equal(short.question.status, "declined");
++  assert.equal(suggestQuestion(db, { userId: "person-a", question: "   " }).ok, false);
++  assert.equal(suggestQuestion(db, { userId: "anon", question: "Does heat change runtime at all?" }).error, "auth_required");
++  // Two more valid reach the daily cap of five rows (declined counted).
++  suggestQuestion(db, { userId: "person-a", question: "Does wind cool a battery pack down?" });
++  suggestQuestion(db, { userId: "person-a", question: "Does load change grid losses much?" });
++  const over = suggestQuestion(db, { userId: "person-a", question: "Does sunlight warm the whole Earth?" });
++  assert.equal(over.ok, false);
++  assert.equal(over.error, "rate_limited");
++  assert.match(over.message, /5/);
++  // Duplicate of an existing question still returns it at the cap.
++  const dup = suggestQuestion(db, { userId: "person-a", question: "Does wind cool a battery pack down?" });
++  assert.equal(dup.ok, true);
++  assert.equal(dup.alreadySuggested, true);
++  // Declined reason is the suggester's own: person-b sees none of it.
++  assert.equal(listMyQuestions(db, { userId: "person-b" }).questions.length, 0);
++});
++
++test("suggest concurrent across processes makes one row, no raw throws", async () => {
++  const { spawn } = await import("node:child_process");
++  const { mkdtempSync, rmSync } = await import("node:fs");
++  const { tmpdir } = await import("node:os");
++  const { join } = await import("node:path");
++  const dir = mkdtempSync(join(tmpdir(), "f4-notebook-"));
++  const dbPath = join(dir, "test.db");
++  try {
++    const db = new Database(dbPath);
++    db.pragma("journal_mode = WAL");
++    m541(db); m558(db); db.close();
++    const libUrl = new URL("../lib/conkay/research/notebook.js", import.meta.url).href;
++    const script = `
++      import Database from "better-sqlite3";
++      import { suggestQuestion } from ${JSON.stringify(libUrl)};
++      const db = new Database(${JSON.stringify(dbPath)});
++      db.pragma("journal_mode = WAL"); db.pragma("busy_timeout = 5000");
++      try {
++        const r = suggestQuestion(db, { userId: "person-a", question: "Does a hotter cell run for less time?" });
++        console.log(JSON.stringify({ ok: r.ok, id: r.question?.id || null, already: !!r.alreadySuggested }));
++      } catch (e) { console.log(JSON.stringify({ ok: false, threw: String(e.code || e.message) })); }
++      db.close();`;
++    const runChild = () => new Promise((resolve) => {
++      const child = spawn(process.execPath, ["--input-type=module", "-e", script],
++        { cwd: new URL("..", import.meta.url).pathname });
++      let out = "";
++      child.stdout.on("data", (d) => { out += d; });
++      child.stderr.on("data", (d) => { out += d; });
++      child.on("close", () => {
++        const lines = out.trim().split("\n").map((l) => { try { return JSON.parse(l); } catch { return null; } })
++          .filter((x) => x && (x.ok !== undefined || x.threw));
++        resolve(lines[0] || { ok: false, threw: out.slice(0, 300) });
++      });
++    });
++    const results = await Promise.all([runChild(), runChild(), runChild(), runChild()]);
++    assert.ok(results.every((r) => r.ok && !r.threw), JSON.stringify(results));
++    assert.equal(new Set(results.map((r) => r.id)).size, 1, "one question across processes");
++    const check = new Database(dbPath, { readonly: true });
++    assert.equal(check.prepare("SELECT COUNT(*) n FROM lab_notebook_questions").get().n, 1);
++    check.close();
++  } finally { rmSync(dir, { recursive: true, force: true }); }
++});
++
++const solver = (outputs) => {
++  const calls = [];
++  const run = async (engine, op, request, opts) => {
++    calls.push({ engine, op, request, opts });
++    const scale = request.scaleLoad;
++    return { status: "PASS", provenance: { engine, version: "3.1.2", kernelHash: "abc", path: "/home/secret" },
++      outputs: outputs ? outputs(scale) : { totalLossMW: scale > 1 ? 39.87 : 5.41, minVmPu: 0.98 } };
++  };
++  return { run, calls };
++};
++
++test("check myself: same test, same inputs, verdict compared, claim untouched", async () => {
++  const db = setup();
++  const { run, calls } = solver();
++  const before = claimsCount(db);
++  const r = await checkMyself(db, { userId: "person-a", claimId: "c-supported", run });
++  assert.equal(r.ok, true);
++  assert.deepEqual(calls.map((c) => [c.engine, c.op, c.request]),
++    [["pandapower", "load-flow", { scaleLoad: 1.6 }], ["pandapower", "load-flow", { scaleLoad: 0.8 }]]);
++  assert.ok(calls.every((c) => c.opts.fresh === true));
++  assert.equal(r.check.status, "checked");
++  assert.equal(r.check.verdict, "supported");
++  assert.equal(r.check.sameVerdict, true);
++  assert.equal(r.check.recorded.status, "supported");
++  assert.doesNotMatch(JSON.stringify(r), SECRET);
++  assert.equal(claimsCount(db), before, "check writes no claim");
++  assert.equal(db.prepare("SELECT status FROM conkay_research_claims WHERE id='c-supported'").get().status, "supported");
++  const row = db.prepare("SELECT * FROM lab_notebook_checks").get();
++  assert.equal(row.status, "checked");
++  assert.equal(row.verdict, "supported");
++});
++
++test("check myself: changed result shown both ways; unavailable is couldn't-test now", async () => {
++  const db = setup();
++  const changed = solver(() => ({ totalLossMW: 1, minVmPu: 0.98 }));
++  const r = await checkMyself(db, { userId: "person-a", claimId: "c-supported", run: changed.run });
++  assert.equal(r.check.verdict, "refuted", "1/1 is not above 3");
++  assert.equal(r.check.sameVerdict, false);
++  assert.equal(r.check.recorded.status, "supported", "recorded verdict unchanged");
++  assert.equal(db.prepare("SELECT status FROM conkay_research_claims WHERE id='c-supported'").get().status, "supported");
++
++  const down = async () => ({ status: "NOT_COMPUTED", reason: "engine_unavailable:pandapower", provenance: { engine: "pandapower", version: null } });
++  const u = await checkMyself(db, { userId: "person-a", claimId: "c-supported", run: down });
++  assert.equal(u.ok, true);
++  assert.equal(u.check.status, "couldnt_test_now");
++  assert.equal(u.check.verdict, null);
++  assert.match(u.check.reason, /not available/);
++  assert.equal(u.check.recorded.status, "supported");
++
++  const boom = async () => { throw new Error("lost /home/secret SECRETmodel"); };
++  const b = await checkMyself(db, { userId: "person-a", claimId: "c-supported", run: boom });
++  assert.equal(b.check.status, "couldnt_test_now");
++  assert.doesNotMatch(JSON.stringify(b), SECRET);
++
++  const fail = async () => ({ status: "FAIL", reason: "engine_failed:pandapower:timeout", provenance: { engine: "pandapower", version: "3.1.2" } });
++  const f = await checkMyself(db, { userId: "person-a", claimId: "c-supported", run: fail });
++  assert.equal(f.check.status, "couldnt_test_now", "engine FAIL is not a refuted hypothesis");
++  assert.equal(f.check.verdict, null);
++});
++
++test("check myself: unavailable or unhealthy solver is couldnt-test-now, run never called", async () => {
++  const db = setup();
++  const { run, calls } = solver();
++  const away = await checkMyself(db, { userId: "person-a", claimId: "c-supported", run, reachable: async () => [] });
++  assert.equal(away.check.status, "couldnt_test_now");
++  assert.match(away.check.reason, /isn't available here/);
++  const sick = await checkMyself(db, {
++    userId: "person-a", claimId: "c-supported", run,
++    reachable: async (ids) => ids, well: async () => ({ ok: false, reason: "engine_failed" }),
++  });
++  assert.equal(sick.check.status, "couldnt_test_now");
++  assert.match(sick.check.reason, /reference case/);
++  assert.equal(calls.length, 0, "gates run before any engine run");
++  const rows = db.prepare("SELECT status FROM lab_notebook_checks ORDER BY created_at, rowid").all();
++  assert.deepEqual(rows.map((r) => r.status), ["couldnt_test_now", "couldnt_test_now"]);
++});
++
++test("check myself: no recorded test refused, private not found, guest refused, rate cap", async () => {
++  const db = setup();
++  const { run, calls } = solver();
++  assert.equal((await checkMyself(db, { userId: "person-a", claimId: "c-nohyp", run })).error, "no_test_recorded");
++  assert.equal((await checkMyself(db, { userId: "person-a", claimId: "c-private", run })).error, "not_found");
++  assert.equal((await checkMyself(db, { userId: "anon", claimId: "c-supported", run })).error, "auth_required");
++  assert.equal(calls.length, 0, "refusals run no engine");
++  for (let i = 0; i < NOTEBOOK_LIMITS.checksPerDay; i++) {
++    assert.equal((await checkMyself(db, { userId: "person-a", claimId: "c-supported", run })).ok, true);
++  }
++  const over = await checkMyself(db, { userId: "person-a", claimId: "c-supported", run });
++  assert.equal(over.ok, false);
++  assert.equal(over.error, "rate_limited");
++});
++
++test("migration 558 repairs partial and duplicate shapes, rows preserved", () => {
++  const partial = new Database(":memory:");
++  partial.exec("CREATE TABLE lab_notebook_questions (id TEXT PRIMARY KEY, user_id TEXT, question TEXT)");
++  m558(partial);
++  assert.ok(hasNotebookTables(partial));
++  m558(partial);
++
++  const dup = new Database(":memory:");
++  dup.exec(`CREATE TABLE lab_notebook_questions (id TEXT PRIMARY KEY, user_id TEXT NOT NULL DEFAULT '',
++    question TEXT NOT NULL DEFAULT '', normalized_hash TEXT NOT NULL DEFAULT '',
++    status TEXT NOT NULL DEFAULT 'pending', reason TEXT, claim_id TEXT,
++    created_at INTEGER NOT NULL DEFAULT 0, decided_at INTEGER)`);
++  const ins = dup.prepare("INSERT INTO lab_notebook_questions (id, user_id, question, normalized_hash, created_at) VALUES (?, 'u1', ?, 'samehash', ?)");
++  ins.run("q_a", "TEST first question?", 100);
++  ins.run("q_b", "TEST second question?", 200);
++  m558(dup); // must not throw UNIQUE
++  m558(dup);
++  const rows = dup.prepare("SELECT id, normalized_hash FROM lab_notebook_questions ORDER BY created_at").all();
++  assert.equal(rows.length, 2);
++  assert.equal(rows[0].normalized_hash, "samehash");
++  assert.equal(rows[1].normalized_hash, "");
++  assert.ok(hasNotebookTables(dup));
++});
++
++test("Claude seams pickNextIdea and avoidRepeat keep today's behaviour", async () => {
++  const past = [
++    { subject: "TEST earlier one", status: "supported", key: "k1" },
++    { subject: "TEST no key", status: "failed", key: null },
++    ...Array.from({ length: 25 }, (_, i) => ({ subject: `TEST past ${i}`, status: "refuted", key: `k${i + 2}` })),
++  ];
++  const guard = avoidRepeat(past);
++  assert.equal(guard.alreadyTested("k1"), true);
++  assert.equal(guard.alreadyTested("nope"), false);
++  assert.equal(guard.promptPast.length, 20, "prompt lists at most 20 tested");
++  assert.ok(guard.promptPast.every((p) => p.key));
++  let promptSeen = null;
++  const said = await pickNextIdea({ names: ["grid-losses"], past, think: async (p) => { promptSeen = p; return { finalText: "{}" }; } });
++  assert.equal(said.finalText, "{}");
++  assert.match(promptSeen, /grid-losses/);
++  assert.match(promptSeen, /Already tested, so choose something different/);
++  assert.match(promptSeen, /TEST earlier one \(supported\)/);
++  assert.doesNotMatch(promptSeen, /TEST no key/);
++});
++
++test("ask-first: suggest and check are the person's press, reading is not", async () => {
++  assert.ok(askFirst("research", "notebook-suggest"));
++  assert.ok(askFirst("research", "notebook-check"));
++  assert.equal(askFirst("research", "notebook-list"), null);
++  assert.equal(askFirst("research", "notebook-get"), null);
++  const { classifyLensActionRisk, BRIDGE_RISK } = await import("../lib/mcp-hermes-identity.js");
++  assert.equal(classifyLensActionRisk("research", "notebook-suggest"), BRIDGE_RISK.HIGH);
++  assert.equal(classifyLensActionRisk("research", "notebook-check"), BRIDGE_RISK.HIGH);
++});
++
++test("intensity copy is honest and suggesting never runs anything", () => {
++  const db = setup();
++  const prev = process.env.CONCORD_AI_INTENSITY;
++  try {
++    process.env.CONCORD_AI_INTENSITY = "off";
++    const off = listNotebook(db, {});
++    assert.equal(off.intensity, "off");
++    assert.match(off.note, /autonomy setting/);
++    assert.doesNotMatch(off.note, /every day|daily/i);
++    const before = claimsCount(db);
++    assert.equal(suggestQuestion(db, { userId: "person-a", question: "Does heat change runtime at all?" }).ok, true);
++    assert.equal(claimsCount(db), before);
++  } finally {
++    if (prev === undefined) delete process.env.CONCORD_AI_INTENSITY;
++    else process.env.CONCORD_AI_INTENSITY = prev;
++  }
++});
++
++test("pass2 sanitizer: corrupt status/version/subject never launder tokens", () => {
++  const db = setup();
++  const ins = db.prepare(`INSERT INTO conkay_research_claims
++    (id, user_id, subject, property, value, unit, locator, tier, evidence_sha, status, detail_json, created_at)
++    VALUES (?, ?, ?, 'losses', NULL, 'MW', NULL, NULL, NULL, ?, ?, ?)`);
++  ins.run("c-corrupt", RESEARCHER, "/SECRETpath C:\\SECRETwin\\file example.com SECRETmodel words",
++    "SECRETstatus", JSON.stringify({ hypothesis: H, engine: { version: "SECRETmodel-v9" } }),
++    "2026-12-26T00:00:00.000Z");
++  ins.run("c-corrupt2", RESEARCHER, "\\\\SECRETserver\\share ~/SECRETtilde ./SECRETdot file:///SECRETfile",
++    "anotherSECRETstatus", JSON.stringify({ reason: "boom" }), "2026-12-26T01:00:00.000Z");
++  const all = listNotebook(db, { limit: 50 });
++  const text = JSON.stringify(all);
++  assert.doesNotMatch(text, /SECRET|example\.com/);
++  assert.equal(all.counts.byStatus.unknown, 2);
++  assert.equal(all.counts.byStatus.SECRETstatus, undefined);
++  const corrupt = all.entries.find((e) => e.id === "c-corrupt");
++  assert.equal(corrupt.status, "unknown");
++  assert.equal(corrupt.group, "couldnt");
++  assert.equal(corrupt.engine.version, null);
++  assert.equal(getNotebookEntry(db, { id: "c-supported" }).entry.engine.version, "3.1.2");
++});
++
++test("pass2 suggest edges: bare domain, ß folding, full hash, emoji code points", () => {
++  const db = setup();
++  const bare = suggestQuestion(db, { userId: "person-a", question: "What does example.com say about heat?" });
++  assert.equal(bare.question.status, "declined");
++  assert.match(bare.question.reason, /link/i);
++  const sharp = suggestQuestion(db, { userId: "person-a", question: "Does Straße heat change runtime?" });
++  const folded = suggestQuestion(db, { userId: "person-a", question: "Does STRASSE heat change runtime?" });
++  assert.equal(folded.question.id, sharp.question.id);
++  assert.equal(folded.alreadySuggested, true);
++  assert.equal(normalizeQuestion("Straße"), normalizeQuestion("STRASSE"));
++  const prefix = `Why ${"x".repeat(6000)}`;
++  const longA = suggestQuestion(db, { userId: "person-b", question: `${prefix} alpha?` });
++  const longB = suggestQuestion(db, { userId: "person-b", question: `${prefix} beta?` });
++  assert.equal(longA.question.status, "declined");
++  assert.equal(longB.question.status, "declined");
++  assert.notEqual(longB.question.id, longA.question.id);
++  assert.equal(longB.alreadySuggested, false);
++  assert.ok([...longA.question.question].length > 5000, "stored declined text is not silently truncated");
++  assert.match(longA.question.question, /alpha\?$/);
++  const emoji = suggestQuestion(db, { userId: "person-c", question: `${"🔥".repeat(200)} does heat change runtime?` });
++  assert.equal(emoji.question.status, "pending", "200 emoji + words is within 280 code points");
++  const huge = suggestQuestion(db, { userId: "person-c", question: `Why ${"y".repeat(20000)}?` });
++  assert.equal(huge.ok, false);
++  assert.equal(huge.error, "question_too_long");
++});
++
++test("pass3 version suffix vocabulary drops tokens, keeps prerelease shapes", () => {
++  const db = setup();
++  const ins = db.prepare(`INSERT INTO conkay_research_claims
++    (id, user_id, subject, property, value, unit, locator, tier, evidence_sha, status, detail_json, created_at)
++    VALUES (?, ?, 'TEST version shape', 'losses', NULL, 'MW', NULL, NULL, NULL, 'supported', ?, ?)`);
++  const versions = [
++    ["v-secret-dash", "1.0-SECRETmodel", null],
++    ["v-secret-build", "1.0+SECRETbuild", null],
++    ["v-secret-short", "v2-SECRET", null],
++    ["v-rc", "17.4.0-rc1", "17.4.0-rc1"],
++    ["v-alpha", "2.0.0-alpha.2", "2.0.0-alpha.2"],
++    ["v-beta-build", "2.0.0-beta+build.7", "2.0.0-beta+build.7"],
++    ["v-dev", "2.0-dev20261225", "2.0-dev20261225"],
++    ["v-preview", "2.0-preview3", "2.0-preview3"],
++  ];
++  versions.forEach(([id, version], i) => ins.run(id, RESEARCHER,
++    JSON.stringify({ hypothesis: H, engine: { version } }), `2026-12-27T0${i}:00:00.000Z`));
++  const all = listNotebook(db, { limit: 50 });
++  assert.doesNotMatch(JSON.stringify(all), /SECRET/);
++  for (const [id, , want] of versions) {
++    assert.equal(all.entries.find((e) => e.id === id).engine.version, want, id);
++  }
++});
++
++test("pass3 suggest structural host, email and path shapes declined", () => {
++  const db = setup();
++  const declined = [
++    "What does secret.technology say about heat?",
++    "What does secret.museum say about heat?",
++    "What does example . com say about heat?",
++    "Can secret@host explain heat runtime?",
++    "What is in /etc/passwd about heat?",
++    String.raw`What is in C:\secret\file about heat?`,
++    String.raw`What is on \\secretserver\share about heat?`,
++    "What does localhost:3000 say about heat?",
++    "What does 127.0.0.1 say about heat?",
++  ];
++  declined.forEach((question, i) => {
++    const r = suggestQuestion(db, { userId: `person-link-${i}`, question });
++    assert.equal(r.question.status, "declined", question);
++    assert.match(r.question.reason, /link/i, question);
++  });
++  const decimal = suggestQuestion(db, { userId: "person-decimal", question: "Is 1.6 versus 0.8 load hotter?" });
++  assert.equal(decimal.question.status, "pending");
++  const version = suggestQuestion(db, { userId: "person-version", question: "Does version 3.1.2 change heat runtime?" });
++  assert.equal(version.question.status, "pending");
++});
++
++test("pass4 suggest scheme, drive, home, relative and defanged shapes declined", () => {
++  const db = setup();
++  const declined = [
++    "What is in file:///etc/passwd about heat?",
++    "What does gopher://secret.example say about heat?",
++    "What is in C:/secret/file about heat?",
++    "What does secret[.]technology say about heat?",
++    "What does secret(.)technology say about heat?",
++    "What does secret [.] technology say about heat?",
++    "What does secret。technology say about heat?",
++    "What does secret．technology say about heat?",
++    "What is in ~/secret/file about heat?",
++    "What is in ../secret/file about heat?",
++    "What is in ./secret/file about heat?",
++  ];
++  declined.forEach((question, i) => {
++    const r = suggestQuestion(db, { userId: `person-pass4-${i}`, question });
++    assert.equal(r.question.status, "declined", question);
++    assert.match(r.question.reason, /link/i, question);
++  });
++  const pending = [
++    "Is 1.6 versus 0.8 load hotter?",
++    "Does version 3.1.2 change heat runtime?",
++    "Does a 1/2 load heat faster than full load?",
++    "Does heating and/or cooling change runtime?",
++    "Did the 2026-12-25 run change heat runtime?",
++    "Did the 12/25/2026 run change heat runtime?",
++    "Does e.g. heating change runtime at all?",
++    "Does the U.S. grid lose more heat at peak?",
++    "Is a 3:2 ratio hotter than a 2:1 ratio?",
++  ];
++  pending.forEach((question, i) => {
++    const r = suggestQuestion(db, { userId: `person-pass4-ok-${i}`, question });
++    assert.equal(r.question.status, "pending", question);
++  });
++});
++
++test("pass5 suggest scheme-colon, defanged, IP and path-start shapes declined; titles pending", () => {
++  const db = setup();
++  const declined = [
++    "What does javascript:alert(1) do to heat?",
++    "What does data:text/plain;base64,aGVhdA== say about heat?",
++    "Can tel:+15551234567 explain heat runtime?",
++    "What does magnet:?xt=urn:btih:secret say about heat?",
++    "What does https:secret say about heat runtime?",
++    "What does secret dot technology say about heat?",
++    "Can secret at host dot technology explain heat?",
++    "What does secret·technology say about heat?",
++    "What does secret•technology say about heat?",
++    "What does secret_host.technology say about heat?",
++    "What does [::1] say about heat runtime?",
++    "What does [2001:db8::1] say about heat?",
++    "What does 0x7f000001 say about heat runtime?",
++    "What does 2130706433 say about heat runtime?",
++    "What is in ~secret/file about heat runtime?",
++    "What is in /secret about heat runtime today?",
++    String.raw`What is in C:secret\file about heat?`,
++    "What is in C:secret/file about heat runtime?",
++    String.raw`What is in \secret\file about heat runtime?`,
++    String.raw`What is in %USERPROFILE%\secret about heat?`,
++    "What is in $HOME/secret about heat runtime?",
++    "What is in ${HOME}/secret about heat runtime?",
++  ];
++  declined.forEach((question, i) => {
++    const r = suggestQuestion(db, { userId: `person-pass5-${i}`, question });
++    assert.equal(r.question.status, "declined", question);
++    assert.match(r.question.reason, /link/i, question);
++  });
++  const pending = [
++    "Does Dr. Smith heating change runtime?",
++    "Does Prof. Johnson heating change runtime?",
++    "Does St. Louis heating change runtime?",
++    "Does Mr. Carter heating change runtime?",
++    "Does Mrs. Lee heating change runtime?",
++    "Does Ms. Park heating change runtime?",
++    "Note: heating changes runtime at peak load?",
++    "Does a 12:30 schedule change heat runtime?",
++    "Is a 3:2 ratio hotter than a 2:1 ratio?",
++    "Is 1.6 versus 0.8 load hotter at peak?",
++    "Does version 3.1.2 change heat runtime?",
++    "Does a 1/2 load heat faster than full load?",
++    "Does heating and/or cooling change runtime?",
++    "Did the 2026-12-25 run change heat runtime?",
++    "Does e.g. heating change runtime at all?",
++    "Does the U.S. grid lose more heat at peak?",
++    "Does kg/m3 density change heat runtime?",
++    "Does 50/50 heating change runtime at peak?",
++    "Does heat/cooling balance change runtime?",
++    "Does approx. heating change runtime at peak?",
++    "Does No. 5 heating change runtime at peak?",
++    "Does AC/DC heating change runtime at peak?",
++    "Does W/m2K heating change runtime at peak?",
++    "Does 3 N·m torque change heat runtime?",
++    "Does 3.5kW/2.5kW heating change runtime?",
++    "Does kg·m/s momentum change heat runtime?",
++  ];
++  pending.forEach((question, i) => {
++    const r = suggestQuestion(db, { userId: `person-pass5-ok-${i}`, question });
++    assert.equal(r.question.status, "pending", question);
++  });
++});
++
++test("pass6 suggest normalization holes declined; legit numbers pending", () => {
++  const db = setup();
++  const declined = [
++    "What does ｓｅｃｒｅｔ．ｔｅｃｈｎｏｌｏｇｙ say about heat?",
++    "What does ::1 say about heat runtime today?",
++    "What does 2001:db8:85a3:8d3:1319:8a2e:370:7348 say about heat?",
++    "What does 0177.0.0.1 say about heat runtime?",
++    "What does 127.1 say about heat runtime today?",
++    "What does 0x7f.0.0.1 say about heat runtime?",
++    "What does 192.168.1 say about heat runtime?",
++    "What is in ..%2fsecret/file about heat runtime?",
++    "What is in %2e%2e/secret/file about heat runtime?",
++    "What is in %2e%2e%2fsecret about heat runtime?",
++    "What is in ..;/secret/file about heat runtime?",
++    "What is in ....//secret/file about heat runtime?",
++    "What is in $(HOME)/secret about heat runtime?",
++    "What does secret%2etechnology say about heat?",
++    "What does ｈｔｔｐｓ：／／secret say about heat?",
++    String.raw`What is in ..%5csecret\file about heat?`,
++    "What is in %252e%252e%252fsecret about heat?",
++    "What is in ..%c0%afsecret about heat runtime?",
++  ];
++  declined.forEach((question, i) => {
++    const r = suggestQuestion(db, { userId: `person-pass6-${i}`, question });
++    assert.equal(r.question.status, "declined", question);
++    assert.match(r.question.reason, /link/i, question);
++  });
++  const pending = [
++    "Is 1.6 versus 0.8 load hotter at peak?",
++    "Does version 3.1.2 change heat runtime?",
++    "Does version 17.4.0-rc1 change heat runtime?",
++    "Does version 127.1 change heat runtime at all?",
++    "Is 100.5 degrees hotter than 99.9 degrees?",
++    "Does a 1/2 load heat faster than full load?",
++    "Does Dr. Smith heating change runtime?",
++    "Does a 12:30 schedule change heat runtime?",
++    "Is a 3:2 ratio hotter than a 2:1 ratio?",
++    "Wait... does heating change runtime at peak?",
++    "Does 50% of heating change runtime at peak?",
++    "Did the 2026.12.25 run change heat runtime?",
++    "Does a ½ load heat faster than full load?",
++  ];
++  pending.forEach((question, i) => {
++    const r = suggestQuestion(db, { userId: `person-pass6-ok-${i}`, question });
++    assert.equal(r.question.status, "pending", question);
++  });
++});
++
++test("pass7 suggest invisible-format declines; version/date/measurement pending", () => {
++  const db = setup();
++  const declined = [
++    "What does secret\u200b.technology say about heat?",
++    "What does secret.\u200btechnology say about heat?",
++    "What does secret\u200d.technology say about heat?",
++    "What does secret\u00ad.technology say about heat?",
++    "What does secret\u2060.technology say about heat?",
++    "What is in .. \u200b/secret/file about heat runtime?",
++    "What is in $( HOME )/secret about heat runtime?",
++    "What does 127.1 say about heat runtime today?",
++    "What does 192.168.1 say about heat runtime?",
++    "What does 0177.0.0.1 say about heat runtime?",
++    "What does 0x7f.0.0.1 say about heat runtime?",
++    "What does 0x7f.1 say about heat runtime today?",
++    "What does 10.0.0.5 say about heat runtime today?",
++  ];
++  declined.forEach((question, i) => {
++    const r = suggestQuestion(db, { userId: `person-pass7-${i}`, question });
++    assert.equal(r.question.status, "declined", question);
++    assert.match(r.question.reason, /link/i, question);
++  });
++  const pending = [
++    "Does version 1.2.3.4 change heat runtime?",
++    "Is 10.0.0.5 degrees hotter than 9.9 degrees?",
++    "Did the 31.12.2026 run change heat runtime?",
++    "Did the 12.25.2026 run change heat runtime?",
++    "Did the 2026.12.25 run change heat runtime?",
++    "Is 100.200 hotter than 99.100 at peak load?",
++    "Does a 192.168 change alter heat runtime?",
++    "Does Dr. Smith heating change runtime?",
++    "Does version 3.1.2 change heat runtime?",
++    "Does version 127.1 change heat runtime at all?",
++    "Is 100.5 degrees hotter than 99.9 degrees?",
++    "Does a 12:30 schedule change heat runtime?",
++    "Is a 3:2 ratio hotter than a 2:1 ratio?",
++    "Is 1.6 versus 0.8 load hotter at peak?",
++    "Does e.g. heating change runtime at peak?",
++  ];
++  pending.forEach((question, i) => {
++    const r = suggestQuestion(db, { userId: `person-pass7-ok-${i}`, question });
++    assert.equal(r.question.status, "pending", question);
++  });
++});
++
++test("pass8 suggest Mn-invisible/cmd-subst declines; version-colon pending", () => {
++  const db = setup();
++  const declined = [
++    "What does secret\ufe0f.technology say about heat?",
++    "What does secret\u034f.technology say about heat?",
++    "What does secret.\ufe0ftechnology say about heat?",
++    "What does secret\u{E0100}.technology say about heat?",
++    "What is in $(echo HOME)/secret about heat runtime?",
++    "What is in $(printf %s HOME)/secret about heat?",
++    "What does 10.0.0.5 say about heat runtime today?",
++    "What does 10.0.0.5:8080 say about heat runtime?",
++  ];
++  declined.forEach((question, i) => {
++    const r = suggestQuestion(db, { userId: `person-pass8-${i}`, question });
++    assert.equal(r.question.status, "declined", question);
++    assert.match(r.question.reason, /link/i, question);
++    // Stripping is normalizer-only: stored text byte-identical.
++    assert.equal(r.question.question, question);
++  });
++  const pending = [
++    "Does the version: 1.2.3.4 change heat runtime?",
++    "Does version = 1.2.3.4 change heat runtime?",
++    "Does Version: 127.1 change heat runtime at all?",
++    "Does version 1.2.3.4 change heat runtime?",
++    "Does cafe\u0301 heating change runtime at peak?",
++    "Does \u{1f525}\ufe0f heating change runtime at peak?",
++    "Does (heat + load) / runtime change at peak?",
++    "Does $(heat) change runtime at peak load?",
++    "Note: heating changes runtime at peak load?",
++    "Does a 12:30 schedule change heat runtime?",
++    "Is a 3:2 ratio hotter than a 2:1 ratio?",
++    "Does Dr. Smith heating change runtime?",
++  ];
++  pending.forEach((question, i) => {
++    const r = suggestQuestion(db, { userId: `person-pass8-ok-${i}`, question });
++    assert.equal(r.question.status, "pending", question);
++  });
++});
++
++test("pass3 migration 558 verifies all indexes and drops name squats anywhere", () => {
++  const shapes = [
++    ["idx_notebook_questions_user", "CREATE UNIQUE INDEX idx_notebook_questions_user ON lab_notebook_questions (user_id, created_at)"],
++    ["idx_notebook_checks_user", "CREATE INDEX idx_notebook_checks_user ON lab_notebook_checks (created_at)"],
++    ["idx_notebook_checks_claim", "CREATE UNIQUE INDEX idx_notebook_checks_claim ON lab_notebook_checks (claim_id, status, created_at)"],
++  ];
++  for (const [name, squat] of shapes) {
++    const db = new Database(":memory:");
++    m558(db);
++    db.exec(`DROP INDEX ${name}`);
++    db.exec(squat);
++    assert.equal(hasNotebookTables(db), false, squat);
++    m558(db);
++    assert.ok(hasNotebookTables(db), squat);
++    m558(db);
++    assert.ok(hasNotebookTables(db), squat);
++  }
++  for (const name of [
++    "idx_notebook_questions_user", "idx_notebook_questions_hash",
++    "idx_notebook_checks_user", "idx_notebook_checks_claim",
++  ]) {
++    const db = new Database(":memory:");
++    m558(db);
++    db.exec(`DROP INDEX ${name}`);
++    db.exec("CREATE TABLE squatter (id TEXT, other TEXT)");
++    db.exec(`CREATE INDEX ${name} ON squatter (other)`);
++    assert.equal(hasNotebookTables(db), false, name);
++    m558(db);
++    assert.ok(hasNotebookTables(db), name);
++    const row = db.prepare("SELECT tbl_name FROM sqlite_master WHERE type='index' AND name=?").get(name);
++    assert.notEqual(row.tbl_name, "squatter", name);
++    m558(db);
++    assert.ok(hasNotebookTables(db), name);
++  }
++});
++
++test("pass2 migration 558 repairs wrong-shape named indexes, idempotent", () => {
++  for (const squat of [
++    "CREATE INDEX idx_notebook_questions_hash ON lab_notebook_questions (user_id, normalized_hash)",
++    "CREATE UNIQUE INDEX idx_notebook_questions_hash ON lab_notebook_questions (question)",
++    "CREATE UNIQUE INDEX idx_notebook_questions_hash ON lab_notebook_questions (user_id, normalized_hash)",
++    "CREATE INDEX idx_notebook_questions_hash ON lab_notebook_questions (normalized_hash)",
++  ]) {
++    const db = new Database(":memory:");
++    m558(db);
++    db.exec("DROP INDEX idx_notebook_questions_hash");
++    db.exec(squat);
++    assert.equal(hasNotebookTables(db), false, squat);
++    m558(db);
++    assert.ok(hasNotebookTables(db), squat);
++    const idx = db.prepare("SELECT \"unique\" AS uniq, partial FROM pragma_index_list('lab_notebook_questions') WHERE name='idx_notebook_questions_hash'").get();
++    assert.deepEqual(idx, { uniq: 1, partial: 1 });
++    m558(db);
++    assert.ok(hasNotebookTables(db));
++  }
++});
++
++test("pass9 suggest nested/arithmetic/glued/long cmd-subst declines; prose pending", () => {
++  const db = setup();
++  const declined = [
++    "What is in $(echo $(HOME))/secret about heat?",
++    "What is in $((HOME))/secret about heat runtime?",
++    "What is in x$(echo HOME)/secret about heat?",
++    "What is in x$HOME/secret about heat runtime?",
++    "What is in x${HOME}/secret about heat runtime?",
++    `What is in $(echo ${"a".repeat(90)})/secret about heat?`,
++    "What is in $(echo $(echo $(HOME)))/secret heat?",
++    "What is in $((HOME + 1))/secret about heat?",
++    "What is in $(echo \")\")/secret about heat?",
++    "What is in x$(echo HOME)\\secret about heat?",
++    "What is in x%HOME%/secret about heat runtime?",
++  ];
++  declined.forEach((question, i) => {
++    const r = suggestQuestion(db, { userId: `person-pass9-${i}`, question });
++    assert.equal(r.question.status, "declined", question);
++    assert.match(r.question.reason, /link/i, question);
++    assert.equal(r.question.question, question);
++  });
++  const pending = [
++    "Does $(heat + load) / runtime change at peak?",
++    "Does $(heat) change runtime at peak load?",
++    "Does (heat + load) / runtime change at peak?",
++    "Does $(load) / (runtime) change at peak?",
++    "Does x$(heat) change runtime at peak load?",
++    "Does the version: 1.2.3.4 change heat runtime?",
++    "Does Dr. Smith heating change runtime?",
++    "Does cafe\u0301 heating change runtime at peak?",
++  ];
++  pending.forEach((question, i) => {
++    const r = suggestQuestion(db, { userId: `person-pass9-ok-${i}`, question });
++    assert.equal(r.question.status, "pending", question);
++  });
++});
++
++test("pass10 suggest env suffix/process/special/expansion declines; prose pending", () => {
++  const db = setup();
++  const declined = [
++    "What is in $HOME-suffix/secret about heat?",
++    "What is in ${HOME}suffix/secret about heat?",
++    "What is in ${HOME}.txt/secret about heat?",
++    "What is in $(echo HOME)suffix/secret about heat?",
++    "What is in $(echo HOME)-suffix/secret about heat?",
++    "What is in %HOME%suffix\\secret about heat?",
++    "What is in x$HOME-suffix/secret about heat?",
++    "What is in <(echo HOME)/secret about heat?",
++    "What is in >(cat)/secret about heat runtime?",
++    "What is in $9/secret about heat runtime?",
++    "What is in $0/secret about heat runtime?",
++    "What is in $*/secret about heat runtime?",
++    "What is in $$/secret about heat runtime?",
++    "What is in $?/secret about heat runtime?",
++    "What is in $!/secret about heat runtime?",
++    "What is in $-/secret about heat runtime?",
++    "What is in ${!HOME}/secret about heat?",
++    "What is in ${#HOME}/secret about heat?",
++    "What is in ${HOME^^}/secret about heat?",
++    "What is in ${HOME/foo/bar}/secret about heat?",
++    "What is in $'HOME'/secret about heat?",
++    "What is in $(echo don't)/secret about heat?",
++    "What is in <(echo don't)/secret about heat?",
++    "What is in $heat-load/runtime about peak?",
++  ];
++  declined.forEach((question, i) => {
++    const r = suggestQuestion(db, { userId: `person-pass10-${i}`, question });
++    assert.equal(r.question.status, "declined", question);
++    assert.match(r.question.reason, /link/i, question);
++    assert.equal(r.question.question, question);
++  });
++  const pending = [
++    "Does $5/unit change heat runtime at peak?",
++    "Does $10-20/unit change heat runtime?",
++    "Does $5/hour change heat runtime at peak?",
++    "Does $(heat) change runtime at peak load?",
++    "Does $(heat + load) / runtime change at peak?",
++    "Does <(heat) change runtime at peak load?",
++    "Does $HOME-suffix change heat runtime?",
++    "Does ${HOME}suffix change heat runtime?",
++    "Doesn't heating change runtime at peak?",
++    "Does $(don't) change runtime at peak?",
++    "Does Dr. Smith heating change runtime?",
++  ];
++  pending.forEach((question, i) => {
++    const r = suggestQuestion(db, { userId: `person-pass10-ok-${i}`, question });
++    assert.equal(r.question.status, "pending", question);
++  });
++});
++
++test("pass11 suggest suffix separators/tilde-stack/price-depth declines; prose pending", () => {
++  const db = setup();
++  const declined = [
++    "What is in $HOME+suffix/secret about heat?",
++    "What is in $HOME~suffix/secret about heat?",
++    "What is in $HOME#suffix/secret about heat?",
++    "What is in $HOME=suffix/secret about heat?",
++    "What is in $HOME;suffix/secret about heat?",
++    "What is in $HOME,suffix/secret about heat?",
++    "What is in ${HOME}+suffix/secret about heat?",
++    "What is in ${HOME}~suffix/secret about heat?",
++    "What is in $(echo HOME)+suffix/secret about heat?",
++    "What is in %HOME%+suffix\\secret about heat?",
++    "What is in <(cat)+suffix/secret about heat?",
++    "What is in $'HOME'+suffix/secret about heat?",
++    "What is in $*+suffix/secret about heat?",
++    "What is in $9+suffix/secret about heat?",
++    "What is in ~+/secret about heat runtime?",
++    "What is in ~+1/secret about heat runtime?",
++    "What is in ~+suffix/secret about heat?",
++    "What is in $5/unit/secret about heat?",
++    "What is in $9/unit/secret about heat?",
++    "What is in $10-20/unit/secret about heat?",
++    "What is in $5/hour/secret about heat?",
++    "What is in $5.50/unit/secret about heat?",
++    "What is in $5/kWh/secret about heat?",
++    "What is in $5/unit/x/y about heat runtime?",
++  ];
++  declined.forEach((question, i) => {
++    const r = suggestQuestion(db, { userId: `person-pass11-${i}`, question });
++    assert.equal(r.question.status, "declined", question);
++    assert.match(r.question.reason, /link/i, question);
++    assert.equal(r.question.question, question);
++  });
++  const pending = [
++    "Does $5/unit change heat runtime at peak?",
++    "Does $5/unit-change change heat runtime?",
++    "Does $10-20/unit change heat runtime?",
++    "Does a+b/c change heat runtime at peak?",
++    "Does x~y/z change heat runtime at peak?",
++    "Does $(heat) change runtime at peak load?",
++    "Does $HOME+suffix change heat runtime?",
++    "Does $5/unit, heat/load change runtime?",
++  ];
++  pending.forEach((question, i) => {
++    const r = suggestQuestion(db, { userId: `person-pass11-ok-${i}`, question });
++    assert.equal(r.question.status, "pending", question);
++  });
++});
++
++test("pass12 suggest glued suffix any non-space run declines; prose pending", () => {
++  const db = setup();
++  const declined = [
++    // Remaining punctuation after a bare env token: the glued suffix is
++    // any non-space, non-slash run, not a separator list.
++    "What is in $HOME!suffix/secret about heat?",
++    "What is in $HOME?suffix/secret about heat?",
++    "What is in $HOME%suffix/secret about heat?",
++    "What is in $HOME^suffix/secret about heat?",
++    "What is in $HOME&suffix/secret about heat?",
++    "What is in $HOME*suffix/secret about heat?",
++    "What is in $HOME(suffix)/secret about heat?",
++    "What is in $HOME[suffix]/secret about heat?",
++    "What is in $HOME|suffix/secret about heat?",
++    "What is in $HOME<suffix/secret about heat?",
++    "What is in $HOME>suffix/secret about heat?",
++    "What is in $HOME'suffix'/secret about heat?",
++    'What is in $HOME"suffix"/secret about heat?',
++    "What is in $HOME`suffix`/secret about heat?",
++    // Every other env token kind takes the same glued run.
++    "What is in ${HOME}!suffix/secret about heat?",
++    "What is in ${HOME}?suffix/secret about heat?",
++    "What is in $(echo HOME)!suffix/secret about heat?",
++    "What is in %HOME%!suffix\\secret about heat?",
++    "What is in <(cat)!suffix/secret about heat?",
++    "What is in $'HOME'!suffix/secret about heat?",
++    "What is in $*!suffix/secret about heat?",
++    "What is in $9!suffix/secret about heat?",
++    "What is in $-!suffix/secret about heat?",
++    // Punctuation outside every earlier list proves the structural rule.
++    "What is in $HOME§suffix/secret about heat?",
++    "What is in $HOME!/secret about heat runtime?",
++    "What is in $HOME!suffix\\secret about heat?",
++    // Tilde dir-stack segment takes the same glued run.
++    "What is in ~+a+b/secret about heat runtime?",
++    "What is in ~+#suffix/secret about heat?",
++    "What is in ~+a!b/secret about heat runtime?",
++    "What is in ~+a#b/secret about heat runtime?",
++    "What is in ~+a=b/secret about heat runtime?",
++    "What is in ~+a;b/secret about heat runtime?",
++    "What is in ~+a,b/secret about heat runtime?",
++    "What is in ~+a~b/secret about heat runtime?",
++    "What is in ~+a§b/secret about heat runtime?",
++    "What is in ~+!/secret about heat runtime?",
++    // Price second segment: glued run then a further slash is depth.
++    "What is in $5/unit!foo/secret about heat?",
++    "What is in $5/unit?foo/secret about heat?",
++    "What is in $5/unit%foo/secret about heat?",
++    "What is in $5/unit^foo/secret about heat?",
++    "What is in $5/unit&foo/secret about heat?",
++    "What is in $5/unit*foo/secret about heat?",
++    "What is in $5/unit(foo)/secret about heat?",
++    "What is in $5/unit[foo]/secret about heat?",
++    "What is in $5/unit|foo/secret about heat?",
++    "What is in $5/unit§foo/secret about heat?",
++    "What is in $5/unit!/secret about heat runtime?",
++    "What is in $5/unit!foo\\secret about heat?",
++  ];
++  declined.forEach((question, i) => {
++    const r = suggestQuestion(db, { userId: `person-pass12-${i}`, question });
++    assert.equal(r.question.status, "declined", question);
++    assert.match(r.question.reason, /link/i, question);
++    assert.equal(r.question.question, question);
++  });
++  const pending = [
++    // A space breaks the glued run: these stay prose.
++    "Does $HOME! change heat runtime at peak?",
++    "Does $HOME? change heat runtime at peak?",
++    "Does $HOME+suffix change heat runtime?",
++    "Does a!b/c change heat runtime at peak?",
++    "Does x|y/z change heat runtime at peak?",
++    "Does $5/unit! change heat runtime at peak?",
++    "Does $5/unit!foo change heat runtime?",
++    "Does $5/unit-change change heat runtime?",
++    "Does $5/unit, heat/load change runtime?",
++    "Does x~y/z change heat runtime at peak?",
++    "Does ~+a!b change heat runtime at peak?",
++    "Does $(heat) change runtime at peak load?",
++    "Does $-5/unit change heat runtime at peak?",
++  ];
++  pending.forEach((question, i) => {
++    const r = suggestQuestion(db, { userId: `person-pass12-ok-${i}`, question });
++    assert.equal(r.question.status, "pending", question);
++  });
++});
++
++test("pass13 suggest encoded-whitespace and quoted glued runs decline; prose pending", () => {
++  const db = setup();
++  const declined = [
++    // Percent-encoded whitespace inside the glued run, every token kind:
++    // decoding must not invent a prose break the raw text never had.
++    "What is in $HOME%20suffix/secret about heat?",
++    "What is in $HOME%09suffix/secret about heat?",
++    "What is in $HOME%0asuffix/secret about heat?",
++    "What is in ${HOME}%20suffix/secret about heat?",
++    "What is in $(echo HOME)%20suffix/secret about heat?",
++    "What is in ~+a%20b/secret about heat runtime?",
++    "What is in $5/unit%20foo/secret about heat?",
++    "What is in $5/unit%09foo/secret about heat?",
++    // Double-encoded space and encoded NBSP meet the same grammar.
++    "What is in $HOME%2520suffix/secret about heat?",
++    "What is in $HOME%c2%a0suffix/secret about heat?",
++    // A quoted suffix segment may carry a space inside the run.
++    'What is in $HOME"a b"/secret about heat runtime?',
++    "What is in $HOME'a b'/secret about heat runtime?",
++    'What is in $HOME"a b"c/secret about heat runtime?',
++    'What is in ~+"a b"/secret about heat runtime?',
++    'What is in $5/unit"a b"/secret about heat runtime?',
++  ];
++  declined.forEach((question, i) => {
++    const r = suggestQuestion(db, { userId: `person-pass13-${i}`, question });
++    assert.equal(r.question.status, "declined", question);
++    assert.match(r.question.reason, /link/i, question);
++    assert.equal(r.question.question, question);
++  });
++  const pending = [
++    // A literal space still breaks the run: prose stays prose.
++    "Does $HOME suffix/secret change heat runtime?",
++    "Does $HOME! change heat runtime at peak?",
++    // Encoded space with no slash after the run is not a path.
++    "Does $5/unit%20 change heat runtime at peak?",
++    "Does $HOME%20 change heat runtime at peak?",
++    "Does 50%20 of load change heat runtime?",
++    "Does $5/unit%20-change change heat runtime?",
++    // A quoted segment with no slash after it is prose too.
++    'Does $HOME"a b" change heat runtime at peak?',
++    "Does $5/unit change heat runtime at peak?",
++  ];
++  pending.forEach((question, i) => {
++    const r = suggestQuestion(db, { userId: `person-pass13-ok-${i}`, question });
++    assert.equal(r.question.status, "pending", question);
++  });
++});

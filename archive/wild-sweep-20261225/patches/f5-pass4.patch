@@ -1,0 +1,265 @@
+diff --git a/concord-frontend/components/town-square/TownSquarePanel.test.tsx b/concord-frontend/components/town-square/TownSquarePanel.test.tsx
+index 841af8c36d..b5860223fa 100644
+--- a/concord-frontend/components/town-square/TownSquarePanel.test.tsx
++++ b/concord-frontend/components/town-square/TownSquarePanel.test.tsx
+@@ -301,3 +301,41 @@ describe('TownSquarePanel pass 3', () => {
+     expect(await screen.findByText(/At least 500 more were made but are no longer available/)).toBeInTheDocument();
+   });
+ });
++
++describe('TownSquarePanel pass 4', () => {
++  it('citizen verified stories behind unavailable head do not read as none openable', async () => {
++    lensCall.mockImplementation(async (_d: string, action: string, input: Record<string, unknown>) => {
++      if (action === 'week') return { ok: true, result: {
++        window: { start: NOW - 7 * 86_400_000, end: NOW, basis: 'the last seven days' },
++        stories: [WORKED], total: 1, totalIsLowerBound: false, unavailable: 0, hasMore: false,
++        decisions: [], decisionsTotal: 0, decisionsHasMore: false,
++        tries: { total: 1, kept: 1, reasons: [] }, quiet: false, quietLine: null,
++        triesLine: 'Concord tried 1 time this week and kept 1.', orderNote: 'Newest first.',
++      } };
++      if (action === 'citizen') {
++        if (Number(input?.offset ?? 0) > 0) return { ok: true, result: {
++          citizen: { id: 'citizen-1', name: 'Wren', label: 'Concord citizen' },
++          activity: [{ id: 'run:r29', type: 'made', at: WORKED.at, story: { ...WORKED, id: 'run:r29', title: 'TEST kept example 29' } }],
++          total: 30, totalIsLowerBound: false, unavailable: 600, unavailableIsLowerBound: false, hasMore: false,
++        } };
++        return { ok: true, result: {
++          citizen: { id: 'citizen-1', name: 'Wren', label: 'Concord citizen' },
++          activity: [{ id: WORKED.id, type: 'made', at: WORKED.at, story: WORKED }],
++          total: 21, totalIsLowerBound: true, unavailable: 600, unavailableIsLowerBound: true, hasMore: true,
++        } };
++      }
++      return { ok: false, error: 'unexpected' };
++    });
++    render(<TownSquarePanel />);
++    fireEvent.click(await screen.findByRole('button', { name: /Wren, a Concord citizen/ }));
++    expect(await screen.findByText(/Showing 1 of 21 or more/)).toBeInTheDocument();
++    expect(screen.getByText(/At least 600 made things are no longer available to open/)).toBeInTheDocument();
++    expect(screen.getByText('TEST worked example')).toBeInTheDocument();
++    expect(screen.queryByText(/none of them can be opened any more/)).not.toBeInTheDocument();
++    fireEvent.click(screen.getByRole('button', { name: 'Show more', exact: true }));
++    // Latest page total is exact once the scan exhausts.
++    expect(await screen.findByText(/Showing 2 of 30, newest first/)).toBeInTheDocument();
++    expect(screen.getByText(/600 made things are no longer available to open/)).toBeInTheDocument();
++    expect(screen.queryByText(/At least 600/)).not.toBeInTheDocument();
++  });
++});
+diff --git a/concord-frontend/components/town-square/TownSquarePanel.tsx b/concord-frontend/components/town-square/TownSquarePanel.tsx
+index afc9609a9a..8820075fc1 100644
+--- a/concord-frontend/components/town-square/TownSquarePanel.tsx
++++ b/concord-frontend/components/town-square/TownSquarePanel.tsx
+@@ -297,6 +297,9 @@ export function TownSquarePanel() {
+   const decisionRows = decisions.data?.pages.flatMap((p) => p.decisions) ?? firstWeek?.decisions ?? [];
+   const decisionsTotal = decisions.data?.pages[0]?.decisionsTotal ?? firstWeek?.decisionsTotal ?? 0;
+   const citizenRows = citizens.data?.pages.flatMap((p) => p.citizens) ?? [];
++  // Latest citizen page carries the tightest total: a lower bound
++  // while runs remain unscanned, exact once the scan exhausts.
++  const citizenLatest = citizen.data?.pages[citizen.data.pages.length - 1];
+   const councilFirst = council.data?.pages[0];
+   const openRows = council.data?.pages.flatMap((p) => p.open) ?? [];
+   const myRows = mine.data?.pages.flatMap((p) => p.petitions) ?? [];
+@@ -336,10 +339,10 @@ export function TownSquarePanel() {
+               </h3>
+               {citizen.isError ? <p className="mt-2 text-sm text-red-900">Showing the last read — refreshing failed.</p> : null}
+               <p className="mt-1 text-sm text-[#5b4a2a]">
+-                Showing {citizen.data.pages.flatMap((p) => p.activity).length} of {citizen.data.pages[0].total}
+-                {citizen.data.pages[0].totalIsLowerBound ? ' or more' : ''}, newest first.
+-                {citizen.data.pages[0].unavailable > 0
+-                  ? ` ${citizen.data.pages[0].unavailableIsLowerBound ? 'At least ' : ''}${citizen.data.pages[0].unavailable} made ${citizen.data.pages[0].unavailable === 1 ? 'thing is' : 'things are'} no longer available to open.`
++                Showing {citizen.data.pages.flatMap((p) => p.activity).length} of {citizenLatest?.total ?? citizen.data.pages[0].total}
++                {citizenLatest?.totalIsLowerBound ? ' or more' : ''}, newest first.
++                {(citizenLatest?.unavailable ?? 0) > 0
++                  ? ` ${citizenLatest?.unavailableIsLowerBound ? 'At least ' : ''}${citizenLatest?.unavailable} made ${citizenLatest?.unavailable === 1 ? 'thing is' : 'things are'} no longer available to open.`
+                   : ''}
+               </p>
+               <div className="mt-3 grid gap-3">
+@@ -359,12 +362,12 @@ export function TownSquarePanel() {
+                     </article>
+                   )
+                 ))}
+-                {citizen.data.pages[0].total === 0 && citizen.data.pages[0].unavailable === 0 ? (
++                {(citizenLatest?.total ?? 0) === 0 && (citizenLatest?.unavailable ?? 0) === 0 ? (
+                   <p className="rounded-xl border border-[#d8c9a3] bg-[#fffaf0] p-4 text-sm">
+                     Nothing recorded yet. When this citizen makes something or brings a problem to a council, it will show here.
+                   </p>
+                 ) : null}
+-                {citizen.data.pages[0].total === 0 && citizen.data.pages[0].unavailable > 0 ? (
++                {(citizenLatest?.total ?? 0) === 0 && (citizenLatest?.unavailable ?? 0) > 0 ? (
+                   <p className="rounded-xl border border-[#d8c9a3] bg-[#fffaf0] p-4 text-sm">
+                     Things were made here, but none of them can be opened any more.
+                   </p>
+diff --git a/server/lib/town-square.js b/server/lib/town-square.js
+index 96d56472bd..c5118cea53 100644
+--- a/server/lib/town-square.js
++++ b/server/lib/town-square.js
+@@ -467,12 +467,18 @@ export function townCitizen(db, { userId, id, now = Date.now(), limit, offset }
+     return no("not_found", "That citizen is not here.");
+   }
+   const page = pageOf(limit, offset);
+-  // Fetch enough of each source to fill the asked page: the bound is
+-  // the asked page itself, with no fixed ceiling that would strand
+-  // activity past it behind an empty show-more page. Petition and
+-  // vote totals are exact counts, so the total does not change with
+-  // offset; only unverified runs past the fetch make it a lower bound.
++  // Page over verified activity, not raw runs: an unavailable head
++  // (outputs made private or deleted — an expected state) must not
++  // strand older verified stories behind empty show-more pages.
++  // Scan runs newest-first in batches until one verified story past
++  // the asked page is in hand (that extra story proves hasMore) or
++  // the runs exhaust (then totals are exact). The scan is bounded by
++  // the asked page plus the unavailable/non-story runs skipped to
++  // fill it. Petition and vote totals are exact counts. Source
++  // fetches order ties by activity id, matching the merged sort, so
++  // a fetched prefix is exactly what can enter the asked page.
+   const fetchCap = Math.max(CANDIDATE_CAP, page.offset + page.limit);
++  const verifiedTarget = page.offset + page.limit + 1;
+   const activity = [];
+   let unavailable = 0;
+   let truncated = false;
+@@ -481,18 +487,30 @@ export function townCitizen(db, { userId, id, now = Date.now(), limit, offset }
+   let petitionsTotal = 0;
+   let votesTotal = 0;
+   if (tableExists(db, "autonomy_runs")) {
+-    const rows = db.prepare(`
++    const stmt = db.prepare(`
+       SELECT id, job, actor_id, output_id, detail_json, created_at FROM autonomy_runs
+        WHERE status = 'done' AND actor_id = ? AND job IN ('art', 'music', 'use_lens')
+-       ORDER BY created_at DESC, rowid DESC LIMIT ?
+-    `).all(citizenId, fetchCap + 1);
+-    runsTruncated = rows.length > fetchCap;
+-    if (runsTruncated) truncated = true;
+-    for (const row of rows.slice(0, fetchCap)) {
+-      const r = storyOfRun(db, row, citizens);
+-      if (r.story) { storiesVerified++; activity.push({ id: r.story.id, type: "made", at: r.story.at, story: r.story }); }
+-      else if (r.unavailable) unavailable++;
++       ORDER BY created_at DESC, id ASC LIMIT ? OFFSET ?
++    `);
++    let scanned = 0;
++    while (storiesVerified < verifiedTarget) {
++      const rows = stmt.all(citizenId, CANDIDATE_CAP + 1, scanned);
++      const windowRows = rows.slice(0, CANDIDATE_CAP);
++      let consumed = 0;
++      for (const row of windowRows) {
++        consumed++;
++        const r = storyOfRun(db, row, citizens);
++        if (r.story) { storiesVerified++; activity.push({ id: r.story.id, type: "made", at: r.story.at, story: r.story }); }
++        else if (r.unavailable) unavailable++;
++        if (storiesVerified >= verifiedTarget) break;
++      }
++      scanned += consumed;
++      // More runs exist when this batch had an extra row or the
++      // target stopped the scan mid-window.
++      runsTruncated = rows.length > CANDIDATE_CAP || consumed < windowRows.length;
++      if (!runsTruncated || consumed === 0) break;
+     }
++    if (runsTruncated) truncated = true;
+   }
+   if (!isResident && tableExists(db, "council_petitions")) {
+     petitionsTotal = db.prepare(
+@@ -500,20 +518,26 @@ export function townCitizen(db, { userId, id, now = Date.now(), limit, offset }
+     ).get(citizenId).n;
+     const petitionRows = db.prepare(`${PETITION_SELECT}
+       WHERE p.petitioner_kind = 'npc' AND p.petitioner_id = ?
+-      ORDER BY p.submitted_at DESC, p.rowid DESC LIMIT ?`).all(citizenId, fetchCap + 1);
++      ORDER BY p.submitted_at DESC, p.id ASC LIMIT ?`).all(citizenId, fetchCap + 1);
+     if (petitionRows.length > fetchCap) truncated = true;
+     for (const row of petitionRows.slice(0, fetchCap)) {
+       const p = projectPetition(db, row, me, citizens);
+       activity.push({ id: `petition:${p.id}`, type: "petition", at: p.submittedAt || 0, petition: p });
+     }
+-    votesTotal = db.prepare("SELECT COUNT(*) AS n FROM council_votes WHERE member_id = ?").get(citizenId).n;
++    // Count only votes the page query can show: a vote whose
++    // petition row is gone (no FK) joins to nothing and counts
++    // nowhere, never in total alone.
++    votesTotal = db.prepare(`
++      SELECT COUNT(*) AS n FROM council_votes v
++        JOIN council_petitions p ON p.id = v.petition_id
++       WHERE v.member_id = ?`).get(citizenId).n;
+     const voteRows = db.prepare(`
+       SELECT v.vote, v.cast_at, p.id AS petition_id, p.topic, p.resolution, r.name AS realm_name
+         FROM council_votes v
+         JOIN council_petitions p ON p.id = v.petition_id
+         LEFT JOIN council_sessions s ON s.id = p.session_id
+         LEFT JOIN realms r ON r.id = s.realm_id
+-       WHERE v.member_id = ? ORDER BY v.cast_at DESC, v.rowid DESC LIMIT ?
++       WHERE v.member_id = ? ORDER BY v.cast_at DESC, p.id ASC LIMIT ?
+     `).all(citizenId, fetchCap + 1);
+     if (voteRows.length > fetchCap) truncated = true;
+     for (const row of voteRows.slice(0, fetchCap)) {
+diff --git a/server/tests/town-square.test.js b/server/tests/town-square.test.js
+index a6e359a42f..113e974556 100644
+--- a/server/tests/town-square.test.js
++++ b/server/tests/town-square.test.js
+@@ -665,3 +665,72 @@ describe("town square — pass 3 audit defects", () => {
+     assert.ok(!JSON.stringify(r).includes("person-9"));
+   });
+ });
++
++describe("town square — pass 4 audit defects", () => {
++  it("verified citizen stories reachable behind an unavailable head", () => {
++    const db = setupDb(); citizen(db);
++    // 600 newest runs whose outputs are gone, then 30 verified older.
++    for (let i = 0; i < 600; i++) {
++      run(db, { id: `r-gone-${i}`, job: "use_lens", actor: "citizen-1", output: `dtu-gone-${i}`, at: NOW - i * 1000, detail: {} });
++    }
++    for (let i = 0; i < 30; i++) {
++      dtu(db, { id: `dtu-kept-${i}`, title: `TEST kept example ${i}` });
++      run(db, { id: `r-kept-${i}`, job: "use_lens", actor: "citizen-1", output: `dtu-kept-${i}`, at: NOW - (600 + i) * 1000, detail: {} });
++    }
++    const first = townCitizen(db, { userId: "p1", id: "citizen-1", now: NOW, limit: 20, offset: 0 });
++    assert.equal(first.activity.length, 20, "first page fills with verified stories past the unavailable head");
++    assert.ok(first.activity.every((a) => a.type === "made"));
++    assert.equal(first.hasMore, true);
++    assert.equal(first.unavailable, 600);
++    assert.equal(first.totalIsLowerBound, true, "unscanned runs may hold more verified stories");
++    assert.ok(first.total >= 21, `total is a truthful lower bound past the page, got ${first.total}`);
++    const second = townCitizen(db, { userId: "p1", id: "citizen-1", now: NOW, limit: 20, offset: 20 });
++    assert.equal(second.activity.length, 10, "remaining verified stories reachable, no empty show-more page");
++    assert.equal(second.total, 30, "exhausted scan: total exact");
++    assert.equal(second.totalIsLowerBound, false);
++    assert.equal(second.unavailable, 600);
++    assert.equal(second.unavailableIsLowerBound, false);
++    assert.equal(second.hasMore, false);
++    const ids = new Set([...first.activity, ...second.activity].map((a) => a.id));
++    assert.equal(ids.size, 30, "every verified story on exactly one page");
++    const past = townCitizen(db, { userId: "p1", id: "citizen-1", now: NOW, limit: 20, offset: 30 });
++    assert.equal(past.activity.length, 0);
++    assert.equal(past.total, 30);
++    assert.equal(past.hasMore, false);
++  });
++
++  it("verified resident stories reachable behind an unavailable head", () => {
++    const db = setupDb(); citizen(db);
++    for (let i = 0; i < 600; i++) {
++      run(db, { id: `r-art-gone-${i}`, job: "art", actor: "concord-resident", output: `media-gone-${i}`, at: NOW - i * 1000, detail: {} });
++    }
++    for (let i = 0; i < 30; i++) {
++      media(db, { id: `media-kept-${i}`, title: `TEST kept picture ${i}` });
++      run(db, { id: `r-art-kept-${i}`, job: "art", actor: "concord-resident", output: `media-kept-${i}`, at: NOW - (600 + i) * 1000, detail: {} });
++    }
++    const first = townCitizen(db, { userId: "p1", id: "concord-resident", now: NOW, limit: 20, offset: 0 });
++    assert.equal(first.activity.length, 20, "resident first page fills past the unavailable head");
++    assert.equal(first.hasMore, true);
++    assert.equal(first.unavailable, 600);
++    const second = townCitizen(db, { userId: "p1", id: "concord-resident", now: NOW, limit: 20, offset: 20 });
++    assert.equal(second.activity.length, 10);
++    assert.equal(second.total, 30);
++    assert.equal(second.totalIsLowerBound, false);
++    assert.equal(second.hasMore, false);
++  });
++
++  it("orphan vote is not counted in citizen total", () => {
++    const db = setupDb(); citizen(db); realm(db);
++    const s = openSession(db, "realm-1", 1, 1);
++    const p = submitPetition(db, s.sessionId, { kind: "player", id: "person-9" }, "TEST mend the bridge", null);
++    castVote(db, p.petitionId, "citizen-1", "aye");
++    // Corrupt/manual row: petition gone, no FK to stop it.
++    db.prepare("INSERT INTO council_votes (petition_id, member_id, vote, cast_at) VALUES (?,?,?,?)")
++      .run("cp_missing_petition", "citizen-1", "nay", Math.floor(NOW / 1000));
++    const page = townCitizen(db, { userId: "p1", id: "citizen-1", now: NOW, limit: 20, offset: 0 });
++    assert.equal(page.activity.length, 1, "only the joined vote can show");
++    assert.equal(page.activity[0].type, "vote");
++    assert.equal(page.total, 1, "count joins petitions: orphan counted nowhere");
++    assert.equal(page.hasMore, false);
++  });
++});

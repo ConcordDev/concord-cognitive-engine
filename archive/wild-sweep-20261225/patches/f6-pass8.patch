@@ -1,0 +1,115 @@
+diff --git a/server/migrations/560_conkay_world_physics.js b/server/migrations/560_conkay_world_physics.js
+index 2f317edf5d..184f7d4266 100644
+--- a/server/migrations/560_conkay_world_physics.js
++++ b/server/migrations/560_conkay_world_physics.js
+@@ -105,7 +105,12 @@ function extraObjects(db) {
+     (row.sql && !(row.name in WORLD_PHYSICS_INDEXES)));
+ }
+ 
+-const IDENT = String.raw`(?:"[^"]+"|\[[^\]]+\]|` + "`[^`]+`" + String.raw`|[A-Za-z_][\w$]*)`;
++// Quoted identifiers escape an embedded quote by doubling it
++// ("a""b", `a``b`); the alternatives must allow that or a match
++// stops at the first doubled quote (INDEXED BY hint kept on the
++// aside copy, escaped-quote index name mangling the ref).
++const IDENT = String.raw`(?:"(?:[^"]|"")+"|\[[^\]]+\]|` +
++  "`(?:[^`]|``)+`" + String.raw`|[A-Za-z_][\w$]*)`;
+ // Comments are whitespace to SQLite, so every keyword/schema gap
+ // in stored SQL may carry them (`ON /*x*/ main.T` stayed live on
+ // canonical under a gap pattern of \s+ alone).
+diff --git a/server/tests/conkay-world-physics.test.js b/server/tests/conkay-world-physics.test.js
+index 0da8b3cc9e..293b8d3ddb 100644
+--- a/server/tests/conkay-world-physics.test.js
++++ b/server/tests/conkay-world-physics.test.js
+@@ -1031,6 +1031,92 @@ test("pass7 migration 560: nested-paren comma factors + INDEXED BY detach aside"
+   }
+ });
+ 
++test("pass8 migration 560: doubled-quote escapes in quoted identifiers detach aside", () => {
++  const T = "conkay_world_physics_results";
++  const insert = (db, id, owner, key) => db.prepare(`INSERT INTO ${T}
++    (id, owner_id, design_id, idempotency_key) VALUES (?, ?, 'd1', ?)`).run(id, owner, key);
++  const snapshots = (db) => db.prepare(`SELECT name FROM sqlite_master
++    WHERE type='table' AND name LIKE '${T}_squat%'`).all();
++  // SQLite quoted identifiers escape an embedded quote by doubling
++  // it ("a""b", `a``b`). IDENT must match the whole identifier:
++  // stopping at the first doubled quote kept INDEXED BY hints on
++  // the aside copy (no such index when fired), mangled the ref
++  // after an escaped-quote index name, made ensure throw on the
++  // backtick form, and recreated extra indexes under mangled names.
++  const BT = "`";
++  const echoShapes = [
++    { label: 'escaped-quote alias AS "a""b" + INDEXED BY',
++      stmt: `INSERT INTO ${T} (id, owner_id, design_id)
++        SELECT 'echo-' || "a""b".id, "a""b".owner_id, 'd1'
++        FROM ${T} AS "a""b" INDEXED BY idx_world_physics_lookup
++        WHERE "a""b".id = NEW.id` },
++    { label: "escaped-quote alias AS `a``b` + INDEXED BY",
++      stmt: `INSERT INTO ${T} (id, owner_id, design_id)
++        SELECT 'echo-' || ${BT}a${BT}${BT}b${BT}.id, ${BT}a${BT}${BT}b${BT}.owner_id, 'd1'
++        FROM ${T} AS ${BT}a${BT}${BT}b${BT} INDEXED BY idx_world_physics_lookup
++        WHERE ${BT}a${BT}${BT}b${BT}.id = NEW.id` },
++    { label: 'escaped-quote index INDEXED BY "idx""evil"',
++      setup: `CREATE INDEX "idx""evil" ON ${T} (owner_id)`,
++      asideIndexPrefix: 'idx"evil_squat560',
++      stmt: `INSERT INTO ${T} (id, owner_id, design_id)
++        SELECT 'echo-' || id, owner_id, 'd1' FROM ${T}
++        INDEXED BY "idx""evil" WHERE id = NEW.id` },
++    { label: "escaped-quote index INDEXED BY `idx``evil`",
++      setup: `CREATE INDEX ${BT}idx${BT}${BT}evil${BT} ON ${T} (owner_id)`,
++      asideIndexPrefix: 'idx`evil_squat560',
++      stmt: `INSERT INTO ${T} (id, owner_id, design_id)
++        SELECT 'echo-' || id, owner_id, 'd1' FROM ${T}
++        INDEXED BY ${BT}idx${BT}${BT}evil${BT} WHERE id = NEW.id` },
++    { label: 'escaped-quote trigger name "echo""x" + INDEXED BY',
++      triggerName: '"echo""x"',
++      stmt: `INSERT INTO ${T} (id, owner_id, design_id)
++        SELECT 'echo-' || id, owner_id, 'd1' FROM ${T}
++        INDEXED BY idx_world_physics_lookup WHERE id = NEW.id` },
++  ];
++  for (const { label, stmt, setup, asideIndexPrefix, triggerName } of echoShapes) {
++    const db = new Database(":memory:");
++    up560(db); insert(db, "old", "u2", "k0");
++    if (setup) db.exec(setup);
++    db.exec(`CREATE TRIGGER ${triggerName || "echo"} AFTER INSERT ON ${T}
++      BEGIN ${stmt}; END`);
++    ensureWorldPhysicsSchema(db);
++    const stableCount = snapshots(db).length;
++    ensureWorldPhysicsSchema(db);
++    ensureWorldPhysicsSchema(db);
++    assert.equal(hasWorldPhysicsSchema(db), true, `body ${label} converges`);
++    assert.equal(snapshots(db).length, stableCount,
++      `body ${label} aside snapshots stable across ensures`);
++    assert.ok(stableCount >= 1, `body ${label} aside snapshot exists`);
++    if (!setup) assert.equal(stableCount, 1, `body ${label} one aside snapshot`);
++    const trg = db.prepare(`SELECT tbl_name, sql FROM sqlite_master
++      WHERE type='trigger' AND name LIKE 'echo%squat%'`).get();
++    assert.ok(trg, `body ${label} trigger preserved aside`);
++    assert.notEqual(trg.tbl_name, T, `body ${label} trigger on aside`);
++    assert.ok(!/INDEXED\s+BY/i.test(trg.sql),
++      `body ${label} hint dropped from aside copy: ${trg.sql}`);
++    if (asideIndexPrefix) {
++      const idx = db.prepare(`SELECT name FROM sqlite_master
++        WHERE type='index' AND name LIKE '%squat560%'`).all()
++        .map((r) => r.name);
++      assert.ok(idx.some((n) => n.startsWith(asideIndexPrefix)),
++        `body ${label} extra index aside name unmangled: ${idx.join(", ")}`);
++      assert.ok(!idx.some((n) => /_squat560["`]evil/.test(n)),
++        `body ${label} no mangled aside index name: ${idx.join(", ")}`);
++    }
++    const canonBefore = db.prepare(`SELECT COUNT(*) c FROM ${T}`).get().c;
++    db.prepare(`INSERT INTO "${trg.tbl_name}" (id, owner_id, design_id)
++      VALUES ('probe', 'u9', 'd1')`).run();
++    assert.equal(db.prepare(`SELECT COUNT(*) c FROM ${T}`).get().c, canonBefore,
++      `body ${label} aside insert writes nothing canonical`);
++    assert.equal(db.prepare(`SELECT COUNT(*) c FROM "${trg.tbl_name}" WHERE id='echo-probe'`).get().c, 1,
++      `body ${label} echo lands aside`);
++    insert(db, "new1", "u1", "k1");
++    assert.equal(db.prepare(`SELECT COUNT(*) c FROM ${T} WHERE id='echo-new1'`).get().c, 0,
++      `body ${label} canonical insert does not fire aside trigger`);
++    db.close();
++  }
++});
++
+ test("pass2 forgery: IR manifest cannot claim another design id; spawn owner-bound", async () => {
+   const actions = {};
+   register((_d, name, fn) => { actions[name] = fn; });

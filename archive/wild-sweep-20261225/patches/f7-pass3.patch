@@ -1,0 +1,246 @@
+diff --git a/server/lib/shared-computers.js b/server/lib/shared-computers.js
+index 56ca2c3bed..c31d17cdae 100644
+--- a/server/lib/shared-computers.js
++++ b/server/lib/shared-computers.js
+@@ -701,26 +701,52 @@ export function sweepLeases(db, opts = {}) {
+ const machineUsable = (machine) =>
+   !!machine && ["active", "paused"].includes(machine.status);
+ 
++// The caller's machine object is never trusted (pass 3): claim,
++// complete, and heartbeat re-read the row, so a machine removed or
++// paused after authentication (or a stale object held by any other
++// caller) cannot act on its old status. The key hash must match the
++// row too — an id alone is not a credential.
++function freshMachine(db, machine) {
++  if (!machine?.id || typeof machine.key_hash !== "string") return null;
++  if (!ensureSharedSchema(db)) return null;
++  const row = db.prepare("SELECT * FROM shared_machines WHERE id = ?")
++    .get(String(machine.id));
++  if (!row || row.key_hash !== machine.key_hash || !machineUsable(row)) return null;
++  return row;
++}
++const KEY_REFUSED = () => fail("machine_key_refused", "That computer key did not work.");
++
+ export function machineHeartbeat(db, machine, opts = {}) {
+-  if (!machineUsable(machine)) {
+-    return fail("machine_key_refused", "That computer key did not work.");
+-  }
++  const fresh = freshMachine(db, machine);
++  if (!fresh) return KEY_REFUSED();
+   const at = nowMs(opts);
+-  db.prepare("UPDATE shared_machines SET last_seen_at = ? WHERE id = ?").run(at, machine.id);
++  db.prepare(`UPDATE shared_machines SET last_seen_at = ?
++    WHERE id = ? AND status IN ('active', 'paused')`).run(at, fresh.id);
+   // A live machine keeps its lease while it works, but only up to
+-  // the total hold cap from claim (pass 2) — never forever.
++  // the total hold cap from claim (pass 2) — never forever. A
++  // missing/corrupt/future leased_at (every pre-pass-2 lease has it
++  // NULL) anchors to a bounded stamp persisted on first heartbeat
++  // (pass 3): lease_until − LEASE_MS, never after now, so the cap
++  // converges instead of resetting on every beat. A corrupt
++  // far-future lease_until is clamped down to the cap.
+   const leased = db.prepare(
+     "SELECT id, leased_at, lease_until FROM shared_jobs WHERE machine_id = ? AND status = 'leased'")
+-    .all(machine.id);
++    .all(fresh.id);
+   for (const job of leased) {
+-    const holdStart = Number.isFinite(job.leased_at) ? job.leased_at : at;
++    const leasedAt = Number.isFinite(job.leased_at) ? job.leased_at : null;
++    const leaseUntil = Number.isFinite(job.lease_until) ? job.lease_until : null;
++    const anchorSane = leasedAt != null && leasedAt <= at
++      && (leaseUntil == null || leasedAt <= leaseUntil);
++    const holdStart = anchorSane ? leasedAt
++      : Math.min(at, leaseUntil != null ? leaseUntil - LEASE_MS : at);
+     const until = Math.min(at + LEASE_MS, holdStart + MAX_LEASE_HOLD_MS);
+-    if (until > (job.lease_until ?? 0)) {
+-      db.prepare("UPDATE shared_jobs SET lease_until = ? WHERE id = ? AND status = 'leased'")
+-        .run(until, job.id);
+-    }
++    db.prepare(`UPDATE shared_jobs SET leased_at = ?, lease_until = ?
++      WHERE id = ? AND status = 'leased' AND machine_id = ?
++        AND EXISTS (SELECT 1 FROM shared_machines
++          WHERE id = ? AND status IN ('active', 'paused'))`)
++      .run(holdStart, until, job.id, fresh.id, fresh.id);
+   }
+-  return { ok: true, status: machine.status };
++  return { ok: true, status: fresh.status };
+ }
+ 
+ /**
+@@ -732,9 +758,9 @@ export function machineHeartbeat(db, machine, opts = {}) {
+  * or reaching a machine (pass 2).
+  */
+ export function machineClaim(db, machine, opts = {}) {
+-  if (!machineUsable(machine)) {
+-    return fail("machine_key_refused", "That computer key did not work.");
+-  }
++  const fresh = freshMachine(db, machine);
++  if (!fresh) return KEY_REFUSED();
++  machine = fresh;
+   const at = nowMs(opts);
+   sweepLeases(db, opts);
+   machineHeartbeat(db, machine, opts);
+@@ -742,7 +768,13 @@ export function machineClaim(db, machine, opts = {}) {
+     return { ok: true, job: null, paused: true, message: "Paused by its owner; no new jobs." };
+   }
+   let claimed = null;
++  let pausedInTxn = false;
+   db.transaction(() => {
++    // Removal/pause landing between auth and this transaction wins.
++    const rowNow = db.prepare("SELECT status FROM shared_machines WHERE id = ?")
++      .get(machine.id);
++    if (!rowNow || rowNow.status === "removed" || !machineUsable(rowNow)) return;
++    if (rowNow.status === "paused") { pausedInTxn = true; return; }
+     const busy = db.prepare(
+       "SELECT 1 FROM shared_jobs WHERE machine_id = ? AND status = 'leased'").get(machine.id);
+     if (busy) return;
+@@ -774,7 +806,14 @@ export function machineClaim(db, machine, opts = {}) {
+       return;
+     }
+   }).immediate();
+-  if (!claimed) return { ok: true, job: null };
++  if (pausedInTxn) {
++    return { ok: true, job: null, paused: true, message: "Paused by its owner; no new jobs." };
++  }
++  if (!claimed) {
++    // Distinguish removal during the claim from an empty queue.
++    if (!freshMachine(db, machine)) return KEY_REFUSED();
++    return { ok: true, job: null };
++  }
+   const spec = jobByKind.get(claimed.kind);
+   return { ok: true, job: {
+     id: claimed.id, kind: claimed.kind, engineId: spec.engineId, op: spec.op,
+@@ -805,9 +844,9 @@ function refuseResult(db, job, machine, reason, at) {
+  * stays unverified — never silently trusted either way.
+  */
+ export function machineComplete(db, machine, { jobId, result } = {}, opts = {}) {
+-  if (!machineUsable(machine)) {
+-    return fail("machine_key_refused", "That computer key did not work.");
+-  }
++  const fresh = freshMachine(db, machine);
++  if (!fresh) return KEY_REFUSED();
++  machine = fresh;
+   const at = nowMs(opts);
+   machineHeartbeat(db, machine, opts);
+   const job = db.prepare("SELECT * FROM shared_jobs WHERE id = ?").get(String(jobId || ""));
+@@ -872,8 +911,10 @@ export function machineComplete(db, machine, { jobId, result } = {}, opts = {})
+       : `Ran on ${machine.name} and reported by it; kernel not verified. Treat the numbers as reported, not proven.`,
+   };
+   const done = db.prepare(`UPDATE shared_jobs SET status = 'done', result_json = ?,
+-    refusal_reason = NULL, finished_at = ? WHERE id = ? AND status = 'leased' AND machine_id = ?`)
+-    .run(JSON.stringify(kept), at, job.id, machine.id);
++    refusal_reason = NULL, finished_at = ? WHERE id = ? AND status = 'leased' AND machine_id = ?
++      AND EXISTS (SELECT 1 FROM shared_machines
++        WHERE id = ? AND status IN ('active', 'paused'))`)
++    .run(JSON.stringify(kept), at, job.id, machine.id, machine.id);
+   if (done.changes !== 1) return fail("not_leased", "That job is not leased to this computer.");
+   event(db, job.owner_id, machine.id, "finished",
+     `${spec.label}: ${result.status}${kernelVerified ? " (kernel verified)" : " (machine-reported)"}`, at);
+diff --git a/server/tests/shared-computers.test.js b/server/tests/shared-computers.test.js
+index 42e8efd003..74cc4c61db 100644
+--- a/server/tests/shared-computers.test.js
++++ b/server/tests/shared-computers.test.js
+@@ -703,3 +703,103 @@ describe("pass 2: audit-1 defects", () => {
+       .result_json, null);
+   });
+ });
++
++describe("pass 3: audit-2 defects", () => {
++  it("defect 1: legacy NULL / future / corrupt leased_at anchors to a bounded hard cap", () => {
++    const MIN = 60_000;
++    // Legacy lease taken before leased_at existed: NULL anchor.
++    {
++      const db = setupDb();
++      const { machine } = pair(db);
++      const job = queueSwmm(db, "user-a", "legacy-lease", 1000);
++      machineClaim(db, machine, at(10_000));
++      db.prepare("UPDATE shared_jobs SET leased_at = NULL, lease_until = ? WHERE id = ?")
++        .run(T0 + 70 * MIN, job.id);
++      for (const m of [64, 70, 80, 110, 121, 200]) {
++        assert.equal(machineHeartbeat(db, machine, at(m * MIN)).ok, true);
++        const row = db.prepare("SELECT leased_at, lease_until FROM shared_jobs WHERE id = ?")
++          .get(job.id);
++        assert.ok(Number.isFinite(row.leased_at), `anchor stamped at ${m}m`);
++        assert.ok(row.leased_at <= T0 + 64 * MIN, `anchor bounded at ${m}m`);
++        assert.ok(row.lease_until <= T0 + 124 * MIN, `hard cap at ${m}m: ${row.lease_until}`);
++      }
++      const row = db.prepare("SELECT leased_at, lease_until FROM shared_jobs WHERE id = ?")
++        .get(job.id);
++      assert.equal(row.leased_at, T0 + 60 * MIN);
++      assert.equal(row.lease_until, T0 + 120 * MIN);
++    }
++    // Far-future leased_at must not push the cap a year out.
++    {
++      const db = setupDb();
++      const { machine } = pair(db);
++      const job = queueSwmm(db, "user-a", "future-lease", 1000);
++      machineClaim(db, machine, at(10_000));
++      db.prepare("UPDATE shared_jobs SET leased_at = ?, lease_until = ? WHERE id = ?")
++        .run(T0 + 365 * 24 * 60 * MIN, T0 + 70 * MIN, job.id);
++      for (const m of [64, 84, 90, 121, 200]) {
++        machineHeartbeat(db, machine, at(m * MIN));
++        const row = db.prepare("SELECT leased_at, lease_until FROM shared_jobs WHERE id = ?")
++          .get(job.id);
++        assert.ok(row.leased_at <= T0 + 64 * MIN, `future anchor clamped at ${m}m`);
++        assert.ok(row.lease_until <= T0 + 124 * MIN, `future hard cap at ${m}m`);
++      }
++    }
++    // Corrupt (non-numeric) leased_at and corrupt far-future lease_until.
++    {
++      const db = setupDb();
++      const { machine } = pair(db);
++      const job = queueSwmm(db, "user-a", "corrupt-lease", 1000);
++      machineClaim(db, machine, at(10_000));
++      db.prepare("UPDATE shared_jobs SET leased_at = 'banana', lease_until = ? WHERE id = ?")
++        .run(T0 + 365 * 24 * 60 * MIN, job.id);
++      machineHeartbeat(db, machine, at(15 * MIN));
++      const row = db.prepare("SELECT leased_at, lease_until FROM shared_jobs WHERE id = ?")
++        .get(job.id);
++      assert.ok(Number.isFinite(row.leased_at) && row.leased_at <= T0 + 15 * MIN);
++      assert.ok(row.lease_until <= T0 + 75 * MIN, `corrupt lease_until bounded: ${row.lease_until}`);
++    }
++  });
++
++  it("defect 2: machine lib re-reads the row — stale object after removal/pause cannot act", () => {
++    const db = setupDb();
++    const { machine } = pair(db);
++    const job = queueSwmm(db, "user-a", "stale-1", 1000);
++    const staleActive = { ...machine };
++    assert.equal(machineClaim(db, machine, at(10_000)).job?.id, job.id);
++    machineSetStatus(db, { userId: "user-a", machineId: machine.id, status: "removed" }, at(11_000));
++    // Pre-removal object: claim, heartbeat, and complete all refused;
++    // the requeued job is not leased to the removed machine.
++    assert.equal(machineClaim(db, staleActive, at(12_000)).error, "machine_key_refused");
++    assert.equal(machineHeartbeat(db, staleActive, at(12_000)).error, "machine_key_refused");
++    assert.equal(machineComplete(db, staleActive,
++      { jobId: job.id, result: swmmResult() }, at(12_000)).error, "machine_key_refused");
++    const row = db.prepare("SELECT status, machine_id FROM shared_jobs WHERE id = ?").get(job.id);
++    assert.deepEqual({ ...row }, { status: "queued", machine_id: null });
++
++    // Stale active object after pause: claims nothing, heartbeat
++    // reports the fresh paused status, in-flight job still completes.
++    const db2 = setupDb();
++    const p = pair(db2);
++    const job2 = queueSwmm(db2, "user-a", "stale-2", 1000);
++    const stale2 = { ...p.machine };
++    assert.equal(machineClaim(db2, p.machine, at(10_000)).job?.id, job2.id);
++    machineSetStatus(db2, { userId: "user-a", machineId: p.machine.id, status: "paused" }, at(11_000));
++    const beat = machineHeartbeat(db2, stale2, at(11_500));
++    assert.equal(beat.ok, true);
++    assert.equal(beat.status, "paused");
++    assert.equal(machineComplete(db2, stale2,
++      { jobId: job2.id, result: swmmResult() }, at(12_000)).ok, true);
++    queueSwmm(db2, "user-a", "stale-3", 13_000);
++    const nothing = machineClaim(db2, stale2, at(14_000));
++    assert.equal(nothing.job, null);
++    assert.equal(nothing.paused, true);
++    // Stale paused object after resume claims again (fresh row wins).
++    const stalePaused = { ...p.machine, status: "paused" };
++    machineSetStatus(db2, { userId: "user-a", machineId: p.machine.id, status: "active" }, at(15_000));
++    assert.ok(machineClaim(db2, stalePaused, at(16_000)).job);
++    // Corrupt status in the row refuses even with an active object.
++    db2.prepare("UPDATE shared_machines SET status = 'banana' WHERE id = ?").run(p.machine.id);
++    assert.equal(machineHeartbeat(db2, stale2, at(17_000)).error, "machine_key_refused");
++    assert.equal(machineClaim(db2, stale2, at(17_000)).error, "machine_key_refused");
++  });
++});

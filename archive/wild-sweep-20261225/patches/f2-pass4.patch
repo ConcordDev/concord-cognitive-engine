@@ -1,0 +1,516 @@
+diff --git a/concord-frontend/components/conkay/workshop/FamilyTreePanel.test.tsx b/concord-frontend/components/conkay/workshop/FamilyTreePanel.test.tsx
+index bac6e1396c..b800cb470b 100644
+--- a/concord-frontend/components/conkay/workshop/FamilyTreePanel.test.tsx
++++ b/concord-frontend/components/conkay/workshop/FamilyTreePanel.test.tsx
+@@ -65,7 +65,8 @@ beforeEach(() => {
+               loadCases: [{ id: 'case-1', udl: [{ member: 'member-1', w: [0, 0, '-24.3 lbf/ft'] }] }],
+               factorOfSafety: { value: 2 } } } },
+             { id: 'part-2', kind: 'Part', material: 'material-1',
+-              geometry: { shape: 'box', length: '3 ft', width: '10 in', height: '3/4 in' } },
++              geometry: { shape: 'box', length: '3 ft', width: '10 in', height: '3/4 in' },
++              props: { environment: 'outdoor-urban', designLifeYears: 25, fatigueCategory: 'C' } },
+           ],
+           materials: { 'material-1': { label: 'material-1', density: { value: '350 kg/m3' } } },
+           loadCases: [{ id: 'case-1', loads: [{ target: 'part-2', pointLoad: '50 lbf' }] }],
+@@ -340,6 +341,8 @@ describe('FamilyTreePanel pass 3', () => {
+     expect(view).toHaveTextContent(/-24\.3 lbf\/ft/);
+     expect(view).toHaveTextContent(/50 lbf on part-2/);
+     expect(view).toHaveTextContent(/at most 20/);
++    expect(view).toHaveTextContent(/environment outdoor-urban/);
++    expect(view).toHaveTextContent(/fatigueCategory C/);
+     expect(view).toHaveTextContent(/brief, answers and report text are not included/);
+     expect(screen.queryByTestId('family-copy-shared')).not.toBeInTheDocument();
+     expect(screen.getByText(/no global shared-designs surface yet/)).toBeInTheDocument();
+diff --git a/concord-frontend/components/conkay/workshop/FamilyTreePanel.tsx b/concord-frontend/components/conkay/workshop/FamilyTreePanel.tsx
+index ab003056ae..2beb0d69f5 100644
+--- a/concord-frontend/components/conkay/workshop/FamilyTreePanel.tsx
++++ b/concord-frontend/components/conkay/workshop/FamilyTreePanel.tsx
+@@ -347,6 +347,13 @@ function SharedView({ view }: { view: SharedDesignView }) {
+             {part.position ? (
+               <span className="text-[color:var(--ws-faint)]"> · at {Object.entries(part.position).map(([k, v]) => `${k} ${fmtVal(v)}`).join(', ')}</span>
+             ) : null}
++            {part.props && Object.keys(part.props).some((k) => k !== 'frameModel') ? (
++              <span className="block text-[color:var(--ws-faint)]">
++                inputs: {Object.entries(part.props)
++                  .filter(([k]) => k !== 'frameModel')
++                  .map(([k, v]) => `${k} ${fmtVal(v)}`).join(' · ')}
++              </span>
++            ) : null}
+           </li>
+         ))}
+       </ul>
+diff --git a/server/lib/conkay/build/family-tree.js b/server/lib/conkay/build/family-tree.js
+index 8254f13bc9..2f268f99e9 100644
+--- a/server/lib/conkay/build/family-tree.js
++++ b/server/lib/conkay/build/family-tree.js
+@@ -488,7 +488,9 @@ const QUANTITY_LIKE = /^[-+]?(\d+(\.\d+)?|\d+\/\d+)(\s*[A-Za-zµ°][A-Za-z0-9µ
+ const STRING_KEYS = new Set([
+   "shape", "kind", "type", "material", "axis", "role", "component", "salt",
+   "fix", "part", "member", "node", "i", "j", "id", "support", "fayingSurface",
+-  "holeType", "fatigueCategory", "dim", "solver",
++  "holeType", "fatigueCategory", "dim", "solver", "function", "train",
++  "trains", "components", "requires", "anyOf", "dcBus", "contacts",
++  "dragCoefficientFrom", "frontalAreaFrom", "stanceLegBodies",
+ ]);
+ const PROP_KEYS = new Set([
+   "frameModel", "pressureVessel", "chemistry", "vehicle", "micromechanics",
+@@ -517,6 +519,134 @@ const PROP_KEYS = new Set([
+   "nodal", "udl", "factorOfSafety", "chord", "sections", "clearance",
+   "outerDiameter", "wall", "flangeWidth", "webThickness", "fillet", "skin",
+ ]);
++
++// Pass 4 (F2-AUDIT-3 defect 1): solver-read (ctx.get "props.…") and
++// catalogue-example props keys, swept so a copy/view cannot silently
++// drop whole solver-input classes (fatigue trio, corrosion declaration,
++// kFactor…). Values still pass cleanString: numbers/booleans/quantities
++// carry, strings only in a real vocabulary below. The completeness pin
++// derives this list from the solver + catalogue sources, so the next
++// domain cannot thin silently. Keys intentionally not carried are named
++// in FAMILY_COPY_DROPPED_PROP_KEYS with the reason.
++const SOLVER_PROP_KEYS = [
++  "C11", "C12", "C13", "C14", "C33", "C44",
++  "E", "Einf", "I", "Ixx", "Ixy", "Ixz",
++  "Iyy", "Iyz", "Izz", "Kt", "L1", "L2",
++  "L3", "P", "R", "R_th", "T", "T_ambK",
++  "T_maxK", "a", "aabb", "acceptance", "actuation", "actuation.thermal",
++  "actuation.torqueScreen", "actuator", "actuatorMap", "actuatorSpec", "airDensity", "allowableSectionLoss",
++  "allowableStress", "ambientK", "angleFromVertical", "anyOf", "articulatedBody", "aspectRatio",
++  "axle", "basis", "batteryBudget", "bbox", "bending", "blockShearPath",
++  "bodies", "brakeThermal", "capacity", "capacityWh", "capturePointReach", "cell",
++  "cfd", "chassisLoadFactor", "classId", "coP", "com", "comFraction",
++  "comHeight", "comInit", "comMass", "comOffsetFromAnkleM", "comPos", "comTrajectory",
++  "comVel", "components", "conductivityWmK", "constituents", "contacts", "controllerEfficiency",
++  "coolantLoop", "critical", "crystal", "cte", "cx", "cy",
++  "cycles", "dcBudget", "dcBus", "dcdcEfficiency", "decelerationG", "densityKgM3",
++  "designLifeYears", "df", "displacementLimit", "distributed", "domain", "dragCoefficient",
++  "dragCoefficientFrom", "drivelineEfficiency", "dt", "durationS", "dutyCycle", "dynamic",
++  "dynamics", "dynamics.forwardDeps", "dynamics.fullBody", "dynamics.parameterId", "edgeDistancePerpendicular", "effectiveMassKg",
++  "electrical.batteryBudget", "electrical.motorThermal", "endA", "endB", "energyWh", "envelope",
++  "fatigueCategory", "fatigueCycles", "fatigueStressRange", "fcen", "fibreLengthM", "finalDrive",
++  "foot", "footLengthM", "footPatch", "footWidth", "footstepSequence", "forwardDeps",
++  "fractions", "frames", "frequencyHz", "frictionCoeff", "frictionCoefficient", "frontAxleX",
++  "frontShare", "frontalArea", "frontalAreaFrom", "fuelType", "fullBody", "function",
++  "gait.capturePointReach", "gait.footstepSequence", "gait.preview", "gait.slope", "gait.swingCollision", "gearRatio",
++  "gearRatios", "glass", "gravity", "grossArea", "h", "h2Vessel",
++  "halfX", "halfY", "hdpe", "hip", "hipPos", "holding",
++  "icpPos", "icpVel", "impedance", "inertia", "initialTempC", "innerAreaM2",
++  "interfacialShearStrengthPa", "irradianceDaily", "jointOmegaRad", "jointType", "joints", "k",
++  "kFactor", "kd", "kinematics", "kinematics.legIK", "kinematics.rangeCheck", "kinematics.selfCollision",
++  "knee", "kp", "layers", "legIK", "lever", "lewisNielsen",
++  "limits", "linerThicknessM", "linkAxis", "linkLengthM", "linkOriginLocal", "links",
++  "loadIndex", "logical", "mass.inertiaMoment", "massBudget", "massKg", "massRequirement",
++  "matrixStressAtFailurePa", "maxContinuousA", "maxFluxDensity", "maxInputRpm", "maxReflectance", "maxSimultaneousPeak",
++  "maxStepLengthM", "maxTempK", "maxTorqueNm", "maxV", "maxX", "maxY",
++  "mesh", "minClearanceM", "minFluxDensity", "minTransmittance", "minV", "minX",
++  "minY", "motor", "motorThermal", "muR", "n", "nIncident",
++  "nSubstrate", "nameplateW", "noctC", "nominal", "nominalV", "normal",
++  "nu", "omega", "operatingHoursPerDay", "orientationFactor", "origin", "outerRadiusM",
++  "p", "padRadialHeightM", "panel", "payloadKg", "pct", "peakCurrentA",
++  "peakPowerRpm", "peakTorqueNm", "peakW", "permeability", "phases", "pipeNetwork",
++  "poisson", "policy", "pos", "pose", "positionW", "preview",
++  "previewHorizonS", "probes", "process", "profile", "prony", "properties",
++  "pushImpulseNs", "pushRecovery", "q", "qInit", "qddot", "qdot",
++  "qdotInit", "r", "rail", "range", "rangeCheck", "ratedCurrentA",
++  "ratedTorqueNm", "rearAxleX", "redlineRange", "redlineRpm", "referenceTempC", "regions",
++  "requires", "reserveFraction", "resistanceOhm", "resolution", "robotics", "robotics.impedance",
++  "rollingResistance", "rootAt", "rotationW", "rotor", "rotorHeatShare", "rotorsOnAxle",
++  "samplePeriod", "samples", "schema", "selfCollision", "serviceAccess", "share",
++  "size", "slope", "slopeDeg", "solar", "solidusC", "solution",
++  "specificHeatJkgK", "speedLimiter", "speedMax", "speedRating", "stability.dynamic", "stability.pressure",
++  "stability.pushRecovery", "stanceLegBodies", "stanceWidth", "standLoadFactor", "startCom", "state",
++  "statedTotal", "step", "stepDuration", "stepLandingPos", "steps", "strain",
++  "strainAmplitude", "stressRangePa", "successCriterion", "supportFootPos", "supportKind", "supportPatch",
++  "swingCollision", "swingFootTrajectory", "systemLosses", "t", "tStubA", "tStubB",
++  "targetFootPos", "tau", "tau_th", "tempCoeffPctPerC", "temperatureC", "temperatureK",
++  "tensileStrength", "terms", "thermal", "thermalCapacitanceJK", "thermalResistanceKW", "thigh",
++  "threadsExcluded", "timesS", "tireMaxSpeedKmh", "tireRadius", "tolerance", "torqueContinuous",
++  "torqueLimitNm", "torqueNm", "torquePeak", "torqueScreen", "totalNormalForceN", "train",
++  "trains", "tree", "tributaryWidth", "trigonal", "tubOpenings", "typicalW",
++  "uncertainty", "unit", "usableFraction", "v", "voltageV", "vx",
++  "vy", "walk", "walkFraction", "walkLoadFactor", "waterVolumeL", "widthM",
++  "windingResistanceOhm", "worldFrame", "x0", "x1", "xDesired", "y0",
++  "y1", "youngsModulus", "zmpTrajectory", "face", "metric", "jointLimits",
++  "minRad", "maxRad", "swingFoot", "supportFoot", "maxTorque", "gains",
++];
++for (const k of SOLVER_PROP_KEYS) PROP_KEYS.add(k);
++export const FAMILY_COPY_PROP_KEYS = PROP_KEYS;
++export const FAMILY_COPY_DROPPED_PROP_KEYS = {
++  "actuatorSpecs": "per-link spec map keyed by link id; not genericised (seam)",
++  "applicability": "free-text applicability note, not a solver scalar",
++  "assembly": "assembly label/reference with no vocabulary; structure carries via edges",
++  "basisNote": "free-text basis note (provenance prose)",
++  "body": "compiler body reference, regenerated on the copy",
++  "bodyShell": "compiler-generated packaging layout, regenerated from vehicle/seats/components",
++  "claim": "free-text claim prose",
++  "claimRef": "provenance claim reference",
++  "construction": "free-text construction description, no vocabulary",
++  "covers": "free-text coverage list",
++  "designChoices": "compiler packaging choices, regenerated on the copy",
++  "dimensionsSource": "provenance source text",
++  "dragCoefficientSource": "provenance source text",
++  "drawing": "drawing number/title metadata, not a solver input",
++  "engine": "external engine request identity; engineRun payloads are not carried",
++  "engineRun": "external engine request payload may embed private inputs; not carried",
++  "estimates": "estimate prose/metadata, not declared solver scalars",
++  "filler": "free-text filler description, no vocabulary",
++  "finalDriveSource": "provenance source text",
++  "frontalAreaSource": "provenance source text",
++  "gearRatiosSource": "provenance source text",
++  "integrator": "dynamics integrator label with no vocabulary",
++  "linkId": "link identifier reference; not genericised (seam)",
++  "massCoveredElsewhere": "free-text mass-coverage list",
++  "massExcludes": "free-text excluded-items list",
++  "method": "free-text method prose",
++  "model": "free-text model label, no vocabulary",
++  "name": "free-text name",
++  "notFitted": "free-text not-fitted reason prose",
++  "number": "drawing/document number metadata",
++  "op": "external engine operation in an engineRun payload; not carried",
++  "packaging": "compiler-generated packaging layout, regenerated from vehicle/seats/components",
++  "parameterId": "parameter identifier reference with no genericisation map",
++  "parent": "link-tree parent id; link ids genericise only with a tree map (seam)",
++  "planArgs": "nested planner arguments; not genericised (seam)",
++  "reason": "free-text reason prose",
++  "recovered": "recovered-value provenance metadata",
++  "redlineBasis": "free-text basis prose",
++  "request": "external engine request payload; not carried",
++  "robotTree": "nested robot tree with link ids; not genericised (seam)",
++  "solarPanel": "panel label/reference with no vocabulary",
++  "source": "provenance source text",
++  "stopFromRequirement": "requirement reference with no genericisation map",
++  "tipMassFrom": "node reference in a nested dynamics block; not genericised (seam)",
++  "tireMaxSpeedSource": "provenance source text",
++  "title": "free-text title",
++  "unitCost": "money is off; cost figures are not carried",
++  "unitCostSource": "provenance source text",
++  "url": "external URL",
++};
++
+ const GEOMETRY_KEYS = new Set([
+   "shape", "length", "width", "height", "thickness", "diameter",
+   "outerDiameter", "wall", "flangeWidth", "flangeThickness", "webThickness",
+@@ -570,6 +700,28 @@ const ENUM_VOCAB = {
+   support: new Set(["simply-supported", "cantilever", "fixed", "pinned", "free", "guided"]),
+   type: new Set(["CONTAINS", "SUPPORTS", "CONNECTS", "point", "udl", "rect", "disk",
+     "annulus", "pipe", "adiabatic", "conv", "q", "T"]),
++  // Pass 4 vocabularies for newly-carried solver enum inputs. Each mirrors
++  // the solver/catalogue contract; anything else drops, never launders.
++  environment: new Set(["indoor-dry", "outdoor-urban", "outdoor-rural",
++    "marine-atmospheric", "marine-submerged", "chemical"]),
++  supportKind: new Set(["dc-bus", "ac-division", "battery", "battery-charger",
++    "emergency-generator", "offsite-power", "room-fire-area", "hvac",
++    "ic-channel", "cooling", "structure", "common-cause-trains", "cross-function"]),
++  fuelType: new Set(["electric", "combustion", "hybrid", "petrol", "diesel"]),
++  speedRating: new Set(["L", "M", "N", "P", "Q", "R", "S", "T", "U", "H", "V",
++    "W", "Y", "(Y)", "ZR"]),
++  axle: new Set(["front", "rear", "both"]),
++  jointType: new Set(["revolute", "prismatic", "fixed", "spherical"]),
++  classId: new Set(["hdpe", "graphene", "basalt_fiber"]),
++  basis: new Set(["mass", "volume", "unknown"]),
++  schema: new Set(["conkay.material-ir/1"]),
++  state: new Set(["estimated", "measured", "computed", "declared"]),
++  foot: new Set(["L", "R"]),
++  rail: new Set(["actuators", "sensors", "compute", "power"]),
++  face: new Set(["+x", "-x", "+y", "-y", "+z", "-z"]),
++  metric: new Set(["mass_fraction", "molarity", "mass_concentration"]),
++  unit: new Set(["kg/m3", "g/cm3", "Pa", "kPa", "MPa", "GPa", "m", "mm", "kg",
++    "g", "mol", "L", "K", "W/mK", "J/kgK", "1/K"]),
+ };
+ // Component ids are validated against the real component library; anything
+ // not in it (including a planted token) is dropped.
+@@ -591,13 +743,28 @@ function cleanString(key, value) {
+   return QUANTITY_LIKE.test(value.trim()) ? value.trim() : undefined;
+ }
+ 
+-function cleanValue(key, value, depth = 0) {
++// Node-id reference props (safety graph, stability contacts, vehicle
++// frontal-area/drag sources): genericise through the copy's part map so
++// references still resolve; unmapped references drop, never dangle or
++// carry a planted token.
++const ID_REF_KEYS = new Set(["function", "train", "trains", "components",
++  "requires", "anyOf", "dcBus", "contacts", "dragCoefficientFrom",
++  "frontalAreaFrom", "stanceLegBodies"]);
++function cleanValue(key, value, depth = 0, nodeIdMap = new Map()) {
++  if (ID_REF_KEYS.has(key)) {
++    if (typeof value === "string") return nodeIdMap.get(value);
++    if (Array.isArray(value)) {
++      const out = value.slice(0, 500).map((v) => nodeIdMap.get(v)).filter(Boolean);
++      return out.length ? out : undefined;
++    }
++    return undefined;
++  }
+   if (value == null || typeof value === "boolean") return value;
+   if (typeof value === "number") return Number.isFinite(value) ? value : undefined;
+   if (typeof value === "string") return cleanString(key, value);
+   if (depth > 8) return undefined;
+   if (Array.isArray(value)) {
+-    const out = value.slice(0, 500).map((v) => cleanValue(key, v, depth + 1))
++    const out = value.slice(0, 500).map((v) => cleanValue(key, v, depth + 1, nodeIdMap))
+       .filter((v) => v !== undefined);
+     return out;
+   }
+@@ -605,7 +772,7 @@ function cleanValue(key, value, depth = 0) {
+     const out = {};
+     for (const [k, v] of Object.entries(value).slice(0, 80)) {
+       if (!PROP_KEYS.has(k)) continue;
+-      const cleaned = cleanValue(k, v, depth + 1);
++      const cleaned = cleanValue(k, v, depth + 1, nodeIdMap);
+       if (cleaned !== undefined) out[k] = cleaned;
+     }
+     return out;
+@@ -670,7 +837,7 @@ function cleanProps(props, nodeIdMap = new Map()) {
+   const out = {};
+   for (const [k, v] of Object.entries(props).slice(0, 80)) {
+     if (!PROP_KEYS.has(k)) continue;
+-    const cleaned = k === "frameModel" ? cleanFrameModel(v, nodeIdMap) : cleanValue(k, v);
++    const cleaned = k === "frameModel" ? cleanFrameModel(v, nodeIdMap) : cleanValue(k, v, 0, nodeIdMap);
+     if (cleaned !== undefined) out[k] = cleaned;
+   }
+   return Object.keys(out).length ? out : undefined;
+@@ -708,12 +875,14 @@ function cleanMaterials(materials) {
+     if (entry && typeof entry === "object") {
+       for (const [k, v] of Object.entries(entry)) {
+         if (!MATERIAL_PROP_KEYS.has(k)) continue;
+-        if (v && typeof v === "object") {
+-          const value = cleanValue("value", v.value);
+-          if (value !== undefined) clean[k] = { value };
+-        } else {
+-          const value = cleanValue(k, v);
+-          if (value !== undefined) clean[k] = value;
++        // Solver IR property name is "ultimate"; honest carried source so
++        // the copy is valid IR without inventing provenance (pass 4).
++        const outKey = k === "ultimateTensile" ? "ultimate" : k;
++        const raw = v && typeof v === "object" ? v.value : v;
++        const value = cleanValue("value", raw);
++        if (value !== undefined) {
++          clean[outKey] = { value,
++            source: "carried from a shared design; the original source was not copied" };
+         }
+       }
+     }
+@@ -741,11 +910,12 @@ function sanitizedCopy(parent, name) {
+     if (!lib) continue;
+     const key = `material-${Object.keys(materials).length + 1}`;
+     const entry = { label: key };
+-    if (Number.isFinite(lib.densityKgM3)) entry.density = { value: `${lib.densityKgM3} kg/m3` };
+-    if (Number.isFinite(lib.youngsModulusPa)) entry.youngsModulus = { value: `${lib.youngsModulusPa} Pa` };
+-    if (Number.isFinite(lib.poisson)) entry.poisson = { value: lib.poisson };
+-    if (Number.isFinite(lib.yieldPa)) entry.yield = { value: `${lib.yieldPa} Pa` };
+-    if (Number.isFinite(lib.ultimatePa)) entry.ultimateTensile = { value: `${lib.ultimatePa} Pa` };
++    const libSource = "ConKay material library properties carried from a shared design; the library label was not copied";
++    if (Number.isFinite(lib.densityKgM3)) entry.density = { value: `${lib.densityKgM3} kg/m3`, source: libSource };
++    if (Number.isFinite(lib.youngsModulusPa)) entry.youngsModulus = { value: `${lib.youngsModulusPa} Pa`, source: libSource };
++    if (Number.isFinite(lib.poisson)) entry.poisson = { value: lib.poisson, source: libSource };
++    if (Number.isFinite(lib.yieldPa)) entry.yield = { value: `${lib.yieldPa} Pa`, source: libSource };
++    if (Number.isFinite(lib.ultimatePa)) entry.ultimate = { value: `${lib.ultimatePa} Pa`, source: libSource };
+     materials[key] = entry;
+     materialMap.set(ref, key);
+   }
+@@ -1227,9 +1397,15 @@ function changesBetween(db, parentRow, childRow, viewerId) {
+   const edge = lineageRow(db, childRow.id);
+   if (edge && String(edge.parent_build_id) === String(parentRow.id)
+     && edge.source_kind === "manual_copy") {
+-    const baseline = parse(
+-      sanitizedCopy(parentRow, after.design?.name || "My version").planJson, null,
+-    )?.ir;
++    // Baseline name is the generic copy name the press carried (pass 4):
++    // a fresh copy shows no name artifact, a later rename diffs against it.
++    const slot = Number(edge.copy_slot) || 0;
++    // Legacy/hand-edited copies that kept the parent's design name carry
++    // no rename evidence; align those instead of inventing a rename.
++    const copyName = after.design?.name && after.design.name === parentIr.design?.name
++      ? after.design.name
++      : (slot > 0 ? `My version ${slot + 1}` : "My version");
++    const baseline = parse(sanitizedCopy(parentRow, copyName).planJson, null)?.ir;
+     if (baseline) {
+       before = alignCopyBaseline(baseline, after);
+       copyNote = "copied as their own version — brief, answers and report details were not carried, and part names, identifiers and material labels were genericised";
+diff --git a/server/tests/conkay-family-tree.test.js b/server/tests/conkay-family-tree.test.js
+index a477b809f5..c97b4086ed 100644
+--- a/server/tests/conkay-family-tree.test.js
++++ b/server/tests/conkay-family-tree.test.js
+@@ -1036,3 +1036,184 @@ test("pass3 enum tokens: one-token secrets in known solver keys cannot launder c
+       "library material label genericised");
+   }
+ });
++
++// ── Pass 4 pins: F2-AUDIT-3 defects 1–2 ─────────────────────────────────
++
++test("pass4 solver inputs: catalogue joint fatigue+corrosion inputs retained view+copy; copy re-runs fatigue PASS; tokens in new keys cannot launder", async () => {
++  const { db } = setup();
++  const { openDesign } = await import("../lib/conkay/index.js");
++  // Catalogue durability example (catalogue-domains durability-process),
++  // plus planted tokens in newly-carried keys and a safety-graph node set.
++  const ir = {
++    design: { id: "joint-design", name: "TEST outdoor joint" },
++    materials: {},
++    nodes: [
++      { id: "J1", kind: "Joint", name: "outdoor joint", props: { environment: "outdoor-urban", designLifeYears: 25, allowableSectionLoss: 0.1,
++        fatigueCategory: "C", fatigueCycles: 100000, fatigueStressRange: 60e6, shearPlanes: 1, edgeDistance: 0.04, holeDiameter: 0.011 } },
++      { id: "P1", kind: "Plate", name: "plate", material: "steel-a36", geometry: { shape: "plate", length: "200 mm", width: "100 mm", thickness: "10 mm" },
++        props: { environment: "outdoor-urban", designLifeYears: 25, allowableSectionLoss: 0.1 } },
++      { id: "B1", kind: "Bolt", name: "M10 bolt", material: "astm-a325", geometry: { shape: "bolt", diameter: "10 mm", length: "40 mm" },
++        props: { environment: "outdoor-urban", designLifeYears: 25, allowableSectionLoss: 0.1, stressArea: 58e-6 } },
++      { id: "ACT1", kind: "Actuator", name: "actuator", material: "steel-a36", geometry: { shape: "cylinder", diameter: "80 mm", length: "150 mm" },
++        props: { fatigue: { stressRangePa: 120e6, cycles: 100000 }, kFactor: 0.2, tributaryWidth: 1.5, grossArea: 0.002 } },
++      { id: "TOK", kind: "Part", name: "token carrier", geometry: { shape: "box", length: "1 m", width: "1 m", height: "1 m" },
++        props: { environment: "SECRETenv", supportKind: "SECRETsupport", speedRating: "SECRETspeed",
++          vehicle: { fuelType: "SECRETfuel", dragCoefficient: 0.3, dragCoefficientSource: "SECRETsource" },
++          designLifeYears: 10, redlineBasis: "SECRETbasis", unitCost: 42, unitCostSource: "SECRETcost" } },
++      { id: "SF1", kind: "SafetyFunction", name: "cooling", props: { trains: ["T-A", "T-B"], successCriterion: { k: 1 } } },
++      { id: "T-A", kind: "SafetyTrain", name: "train A", props: { function: "SF1", components: ["PUMP-A"] } },
++      { id: "T-B", kind: "SafetyTrain", name: "train B", props: { function: "SF1", components: ["PUMP-B"] } },
++      { id: "PUMP-A", kind: "SafetyComponent", name: "pump A", props: { train: "T-A", requires: ["BUS-A"] } },
++      { id: "PUMP-B", kind: "SafetyComponent", name: "pump B", props: { train: "T-B", requires: ["BUS-B"], anyOf: ["BUS-A", "BUS-B"] } },
++      { id: "BUS-A", kind: "SupportItem", name: "bus A", props: { supportKind: "dc-bus" } },
++      { id: "BUS-B", kind: "SupportItem", name: "bus B", props: { supportKind: "dc-bus" } },
++    ],
++    edges: [{ from: "J1", to: "P1", type: "CONTAINS" }, { from: "J1", to: "B1", type: "CONTAINS" }],
++    loadCases: [{ id: "LC1", loads: [{ target: "J1", shear: "5 kN" }] }],
++  };
++  insertBuild(db, "bld_joint_parent", "u1", ir);
++  shareAllow(db, "bld_joint_parent");
++  const view = sharedDesignView(db, { userId: "u2", buildId: "bld_joint_parent" });
++  assert.equal(view.ok, true, view.message);
++  const child = copyBuildVersion(db, { userId: "u2", buildId: "bld_joint_parent" });
++  assert.equal(child.ok, true, child.message);
++  const childIr = loadBuild(db, child.buildId, "u2").plan.ir;
++  assert.deepEqual(view.design.parts, childIr.nodes, "view parts == copy parts (joint)");
++  const joint = childIr.nodes.find((n) => n.kind === "Joint");
++  for (const [k, v] of Object.entries({ environment: "outdoor-urban", designLifeYears: 25,
++    allowableSectionLoss: 0.1, fatigueCategory: "C", fatigueCycles: 100000,
++    fatigueStressRange: 60e6, shearPlanes: 1, edgeDistance: 0.04, holeDiameter: 0.011 })) {
++    assert.equal(joint.props[k], v, `joint props.${k} retained in copy`);
++  }
++  const plate = childIr.nodes.find((n) => n.kind === "Plate");
++  assert.equal(plate.props.environment, "outdoor-urban");
++  assert.equal(plate.props.designLifeYears, 25);
++  assert.equal(plate.props.allowableSectionLoss, 0.1);
++  const act = childIr.nodes.find((n) => n.kind === "Actuator");
++  assert.deepEqual(act.props.fatigue, { stressRangePa: 120e6, cycles: 100000 });
++  assert.equal(act.props.kFactor, 0.2);
++  assert.equal(act.props.tributaryWidth, 1.5);
++  assert.equal(act.props.grossArea, 0.002);
++  // Safety graph references genericise consistently and still resolve.
++  const ids = new Set(childIr.nodes.map((n) => n.id));
++  const sf = childIr.nodes.find((n) => n.kind === "SafetyFunction");
++  assert.equal(sf.props.successCriterion.k, 1);
++  assert.ok(sf.props.trains.every((t) => ids.has(t)), "trains remapped to copy ids");
++  const train = childIr.nodes.find((n) => n.kind === "SafetyTrain");
++  assert.ok(ids.has(train.props.function), "function reference remapped");
++  assert.ok(train.props.components.every((c) => ids.has(c)), "components remapped");
++  const pump = childIr.nodes.find((n) => n.kind === "SafetyComponent" && n.props.anyOf);
++  assert.ok(pump.props.requires.every((r) => ids.has(r)), "requires remapped");
++  assert.ok(pump.props.anyOf.every((r) => ids.has(r)), "anyOf remapped");
++  assert.ok(childIr.nodes.some((n) => n.props?.supportKind === "dc-bus"), "legitimate supportKind retained");
++  // Copy re-runs the fatigue solver to the same verdict as the original.
++  const jointOnly = (x) => ({ ...x,
++    nodes: x.nodes.filter((n) => ["Joint", "Plate", "Bolt"].includes(n.kind)),
++    edges: x.edges.filter((e) => x.nodes.some((n) => n.id === e.from)
++      && x.nodes.some((n) => n.id === e.to)) });
++  const origOpen = openDesign(jointOnly(ir));
++  assert.equal(origOpen.ok, true, JSON.stringify(origOpen.errors));
++  const copyOpen = openDesign(jointOnly(childIr));
++  assert.equal(copyOpen.ok, true, JSON.stringify(copyOpen.errors));
++  const origSession = origOpen.session;
++  const copySession = copyOpen.session;
++  const origFatigue = origSession.result("joint.fatigue@J1");
++  const copyFatigue = copySession.result(`joint.fatigue@${joint.id}`);
++  assert.equal(origFatigue.status, "PASS", JSON.stringify(origFatigue));
++  assert.equal(copyFatigue.status, "PASS", `copy fatigue re-run: ${JSON.stringify(copyFatigue)}`);
++  assert.equal(copyFatigue.outputs.allowableStressRange.value,
++    origFatigue.outputs.allowableStressRange.value, "same allowable on copy");
++  // Tokens in newly-carried keys + named-drop fields never launder.
++  shareAllow(db, child.buildId, "u2");
++  const grandchild = copyBuildVersion(db, { userId: "u3", buildId: child.buildId });
++  assert.equal(grandchild.ok, true, grandchild.message);
++  const secrets = ["SECRETenv", "SECRETsupport", "SECRETspeed", "SECRETfuel",
++    "SECRETsource", "SECRETbasis", "SECRETcost"];
++  for (const [id, owner] of [[child.buildId, "u2"], [grandchild.buildId, "u3"]]) {
++    const blob = JSON.stringify(db.prepare("SELECT * FROM conkay_builds WHERE id = ?").get(id))
++      + JSON.stringify(loadBuild(db, id, owner))
++      + JSON.stringify(sharedDesignView(db, { userId: owner, buildId: id }));
++    for (const secret of secrets) assert.ok(!blob.includes(secret), `${id} laundered ${secret}`);
++  }
++  assert.ok(!JSON.stringify(view).includes("SECRET"), "view laundered a token");
++  const gJoint = loadBuild(db, grandchild.buildId, "u3").plan.ir.nodes.find((n) => n.kind === "Joint");
++  assert.equal(gJoint.props.fatigueCategory, "C", "fatigue inputs survive grandchild");
++  assert.equal(gJoint.props.environment, "outdoor-urban", "environment survives grandchild");
++});
++
++test("pass4 completeness: every solver-read/catalogue props key is carried or named dropped with a reason", async () => {
++  const { FAMILY_COPY_PROP_KEYS, FAMILY_COPY_DROPPED_PROP_KEYS } =
++    await import("../lib/conkay/build/family-tree.js");
++  assert.ok(FAMILY_COPY_PROP_KEYS instanceof Set, "carried key set exported");
++  assert.ok(FAMILY_COPY_DROPPED_PROP_KEYS && typeof FAMILY_COPY_DROPPED_PROP_KEYS === "object",
++    "dropped key map exported");
++  const { readdirSync, readFileSync } = await import("node:fs");
++  const { fileURLToPath } = await import("node:url");
++  const libDir = fileURLToPath(new URL("../lib/conkay/", import.meta.url));
++  const solverKeys = new Set();
++  const walkDir = (dir) => {
++    for (const e of readdirSync(dir, { withFileTypes: true })) {
++      if (e.isDirectory()) walkDir(`${dir}/${e.name}`);
++      else if (e.name.endsWith(".js")) {
++        const text = readFileSync(`${dir}/${e.name}`, "utf8");
++        for (const m of text.matchAll(/"props\.([A-Za-z0-9_.]+)"/g)) {
++          for (const seg of m[1].split(".")) solverKeys.add(seg);
++        }
++      }
++    }
++  };
++  walkDir(libDir.replace(/\/$/, ""));
++  solverKeys.delete("some"); solverKeys.delete("path"); // doc-example placeholder path
++  const catalogue = await import("../lib/conkay/build/catalogue-domains.js");
++  const catalogueKeys = new Set();
++  const collectExamples = (o, depth = 0) => {
++    if (!o || typeof o !== "object" || depth > 6) return;
++    if (Array.isArray(o.nodes)) {
++      for (const node of o.nodes) {
++        const inner = (x, d = 0) => {
++          if (!x || typeof x !== "object" || d > 8) return;
++          for (const [kk, vv] of Object.entries(x)) {
++            if (!/^\d+$/.test(kk)) catalogueKeys.add(kk);
++            inner(vv, d + 1);
++          }
++        };
++        if (node?.props) inner(node.props);
++      }
++      return;
++    }
++    for (const v of Object.values(o)) collectExamples(v, depth + 1);
++  };
++  collectExamples(catalogue);
++  const unaccounted = [...new Set([...solverKeys, ...catalogueKeys])]
++    .filter((k) => !FAMILY_COPY_PROP_KEYS.has(k) && !(k in FAMILY_COPY_DROPPED_PROP_KEYS))
++    .sort();
++  assert.deepEqual(unaccounted, [],
++    `props keys neither carried nor named dropped: ${unaccounted.join(", ")}`);
++  for (const [k, reason] of Object.entries(FAMILY_COPY_DROPPED_PROP_KEYS)) {
++    assert.ok(typeof reason === "string" && reason.length > 8, `dropped ${k} needs a reason`);
++    assert.ok(!FAMILY_COPY_PROP_KEYS.has(k), `dropped ${k} must not also be carried`);
++  }
++});
++
++test("pass4 rename: fresh copy shows no name artifact; renaming the copy shows as a change", () => {
++  const { db } = setup();
++  insertBuild(db, "bld_rename_parent", "u1", shelf("TEST rename shelf"));
++  shareAllow(db, "bld_rename_parent");
++  const copy = copyBuildVersion(db, { userId: "u2", buildId: "bld_rename_parent" });
++  assert.equal(copy.ok, true, copy.message);
++  const fresh = familyTree(db, { userId: "u2", buildId: copy.buildId }).cameFrom.changes.join("\n");
++  assert.ok(!/^name:/m.test(fresh), `fresh copy must show no name artifact:\n${fresh}`);
++  assert.match(fresh, /no recorded changes since the copy/);
++  const row = db.prepare("SELECT plan_json FROM conkay_builds WHERE id = ?").get(copy.buildId);
++  const plan = JSON.parse(row.plan_json);
++  plan.ir.design.name = "Renamed by copier";
++  db.prepare("UPDATE conkay_builds SET plan_json = ? WHERE id = ?").run(JSON.stringify(plan), copy.buildId);
++  const renamed = familyTree(db, { userId: "u2", buildId: copy.buildId }).cameFrom.changes.join("\n");
++  assert.match(renamed, /name: My version → Renamed by copier/,
++    `rename shows against the generic copy name:\n${renamed}`);
++  // Slot copies baseline against their slot name too.
++  const another = copyBuildVersion(db, { userId: "u2", buildId: "bld_rename_parent", another: true });
++  assert.equal(another.ok, true, another.message);
++  const fresh2 = familyTree(db, { userId: "u2", buildId: another.buildId }).cameFrom.changes.join("\n");
++  assert.ok(!/^name:/m.test(fresh2), `fresh slot copy no name artifact:\n${fresh2}`);
++});

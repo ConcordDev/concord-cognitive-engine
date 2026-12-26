@@ -1,0 +1,168 @@
+diff --git a/server/lib/conkay/research/notebook.js b/server/lib/conkay/research/notebook.js
+index ec6e0ec549..fef9484b26 100644
+--- a/server/lib/conkay/research/notebook.js
++++ b/server/lib/conkay/research/notebook.js
+@@ -262,19 +262,41 @@ const questionView = (row) => ({
+  * Links are declined structurally, not by enumerating TLDs or schemes:
+  * any scheme:// or scheme:token link, a dotted host (any final label,
+  * underscore labels included), a spaced/defanged dotted host, an
+- * email-shaped token, a host:port / IPv4 / bracket-IPv6 / hex-or-decimal
+- * IPv4 address, or a path (absolute Unix incl. single segment, Windows
++ * email-shaped token, a host:port / IPv4 (plain, octal, hex-dotted or
++ * short numeric forms) / bare-or-bracket IPv6 / hex-or-decimal IPv4
++ * address, or a path (absolute Unix incl. single segment, Windows
+  * drive either slash or drive-relative, UNC/root backslash, ~ or ~user
+  * home, ../ or ./ relative, env-var starts). Defanged ([.] / (.) /
+  * [dot] / word "dot"/"at"), unicode dots and middle/bullet dots between
+- * host labels are normalized before detection. Decimal and version
++ * host labels are normalized before detection, as are fullwidth forms
++ * (NFKC), percent-encoded bytes (bounded repeat decode, so encoded
++ * traversal and encoded host dots surface), semicolon dot segments
++ * ("..;/") and collapsed dot runs ("....//"). Decimal and version
+  * numbers are not hosts — their dotted labels are numeric — so "1.6
+  * versus 0.8", "version 3.1.2", fractions, and/or words, dates, times,
+  * ratios, colon-space prose and title abbreviations ("Dr. Smith") stay
+  * pending.
+  */
+ function linkLike(rawText) {
+-  const text = String(rawText)
++  // Percent-decode ASCII bytes a bounded number of times so encoded
++  // traversal ("..%2f", "%2e%2e/") and encoded host dots
++  // ("secret%2etechnology") meet the same grammar as their plain
++  // forms. A lone "%" ("50% of") is not a hex pair and stays.
++  let decoded = String(rawText).normalize("NFKC");
++  for (let i = 0; i < 3; i += 1) {
++    const next = decoded.replace(/%([0-9a-f]{2})/gi,
++      (m, hex) => String.fromCharCode(parseInt(hex, 16)));
++    if (next === decoded) break;
++    decoded = next;
++  }
++  const text = decoded
++    // Overlong UTF-8 slash/backslash bytes and unicode slashes meet
++    // the same path grammar; a fraction slash becomes "1/2", pending.
++    .replace(/\u00c0\u00af/g, "/").replace(/\u00c0\u009c/g, "\\")
++    .replace(/[\u2044\u2215\u29f8]/g, "/")
++    // Semicolon dot segments and collapsed dot runs are traversal.
++    .replace(/\.\.;/g, "../")
++    .replace(/\.{3,}\/+/g, "../")
+     .replace(/[\u3002\uff0e\u2024\uff61]/g, ".")
+     .replace(/\[\s*(?:\.|dot)\s*\]|\(\s*(?:\.|dot)\s*\)|\{\s*(?:\.|dot)\s*\}/gi, ".")
+     // Middle/bullet dot between host labels only — "3 N·m" is a unit.
+@@ -297,12 +319,56 @@ function linkLike(rawText) {
+   if (/(?:^|[\s("'])\\[^\s\\]+\\/.test(text)) return true;
+   // Home/relative paths, incl. ~user/file.
+   if (/(?:^|[\s("'])(?:~[\w-]*|\.{1,2})[\\/]\S/.test(text)) return true;
+-  // Env-var path starts: %USERPROFILE%\secret, $HOME/secret, ${HOME}/secret.
+-  if (/(?:^|[\s("'])(?:%[a-z_][a-z0-9_]*%|\$\{?[a-z_][a-z0-9_]*\}?)[\\/]/i.test(text)) return true;
++  // Env-var path starts: %USERPROFILE%\secret, $HOME/secret, ${HOME}/secret,
++  // and command substitution $(HOME)/secret.
++  if (/(?:^|[\s("'])(?:%[a-z_][a-z0-9_]*%|\$\{?[a-z_][a-z0-9_]*\}?|\$\([^)\s]+\))[\\/]/i.test(text)) return true;
+   // Absolute Unix path, single segment included (/secret, /etc/passwd).
+   if (/(?:^|\s)\/[A-Za-z][A-Za-z0-9._-]{1,}(?:\/[A-Za-z0-9._-]+)*\b/.test(text)) return true;
+   if (/\b(?:localhost|[a-z][a-z0-9-]*):\d{1,5}\b/i.test(text)) return true;
+   if (/\b\d{1,3}(?:\.\d{1,3}){3}(?::\d{1,5})?\b/.test(text)) return true;
++  // Bare IPv6: a "::" compression ("::1", "fe80::1") or four-plus
++  // colon-separated hex groups with a letter or six-plus groups
++  // ("2001:db8:…:7348"). Time ("12:30") and ratio ("3:2") carry one
++  // colon and stay pending.
++  if (/(?:^|[\s("'])(?:[0-9a-f]{1,4})?::(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4})*)?(?=$|[\s)"'.,?])/i.test(text)) return true;
++  for (const token of text.match(/\b[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){3,}\b/gi) || []) {
++    const groups = token.split(":");
++    if (groups.length >= 6 || /[a-f]/i.test(token)) return true;
++  }
++  // Numeric IPv4 in its other written forms: octal ("0177.0.0.1"),
++  // hex-dotted ("0x7f.0.0.1") and short ("127.1", "192.168.1").
++  // Four numeric labels each within a byte in their radix are an
++  // address, as the plain form already was. Short forms need an
++  // address-shaped signal — a reserved first octet, a first label
++  // of 100+, a later label past a byte, or a radix marker — and a
++  // unit or "version" beside the token keeps it a measurement:
++  // "1.6 versus 0.8", "100.5 degrees" and "version 127.1" pend.
++  const radixValue = (label) => {
++    if (/^0x[0-9a-f]+$/i.test(label)) return parseInt(label, 16);
++    if (/^0[0-7]+$/.test(label)) return parseInt(label, 8);
++    if (/^\d+$/.test(label)) return Number(label);
++    return null;
++  };
++  const reservedFirst = new Set([10, 100, 127, 169, 172, 192]);
++  const unitAfter = /^\s*(?:degrees?|°|%|percent|kg|kw|mw|w|m|km|mm|cm|s|ms|hz|pa|kpa|mpa|v|a|j|kj|kwh|mwh|rpm|versus|vs\.?|than)\b/i;
++  for (const m of text.matchAll(/(?<![\w.])(0x[0-9a-f]+|\d+)(?:\.(0x[0-9a-f]+|\d+)){1,3}(?![\w.])/gi)) {
++    const labels = m[0].split(".");
++    const values = labels.map(radixValue);
++    if (values.some((v) => v === null)) continue;
++    const marked = labels.some((label) => /^0x/i.test(label) || /^0\d/.test(label));
++    if (labels.length === 4) {
++      if (values.every((v) => v <= 255)) return true;
++      continue;
++    }
++    // A dotted calendar date ("2026.12.25") is a date, not an address.
++    if (labels.length === 3 && values[0] >= 1900 && values[0] <= 2099
++      && values[1] >= 1 && values[1] <= 12 && values[2] >= 1 && values[2] <= 31) continue;
++    const after = text.slice(m.index + m[0].length);
++    const before = text.slice(Math.max(0, m.index - 12), m.index);
++    if (/\bversion\s*$/i.test(before) || unitAfter.test(after)) continue;
++    if (marked || reservedFirst.has(values[0]) || values[0] >= 100
++      || values.slice(1).some((v) => v > 255)) return true;
++  }
+   // Bracket IPv6 ([::1], [2001:db8::1]), hex IPv4 (0x7f000001) and
+   // decimal IPv4 (2130706433, value within the IPv4 range).
+   if (/\[(?:[0-9a-f]{0,4}:){2,}[0-9a-f:]*\]/i.test(text)) return true;
+diff --git a/server/tests/conkay-lab-notebook.test.js b/server/tests/conkay-lab-notebook.test.js
+index 02b2f6c2a1..c905dd483c 100644
+--- a/server/tests/conkay-lab-notebook.test.js
++++ b/server/tests/conkay-lab-notebook.test.js
+@@ -559,6 +559,54 @@ test("pass5 suggest scheme-colon, defanged, IP and path-start shapes declined; t
+   });
+ });
+ 
++test("pass6 suggest normalization holes declined; legit numbers pending", () => {
++  const db = setup();
++  const declined = [
++    "What does ｓｅｃｒｅｔ．ｔｅｃｈｎｏｌｏｇｙ say about heat?",
++    "What does ::1 say about heat runtime today?",
++    "What does 2001:db8:85a3:8d3:1319:8a2e:370:7348 say about heat?",
++    "What does 0177.0.0.1 say about heat runtime?",
++    "What does 127.1 say about heat runtime today?",
++    "What does 0x7f.0.0.1 say about heat runtime?",
++    "What does 192.168.1 say about heat runtime?",
++    "What is in ..%2fsecret/file about heat runtime?",
++    "What is in %2e%2e/secret/file about heat runtime?",
++    "What is in %2e%2e%2fsecret about heat runtime?",
++    "What is in ..;/secret/file about heat runtime?",
++    "What is in ....//secret/file about heat runtime?",
++    "What is in $(HOME)/secret about heat runtime?",
++    "What does secret%2etechnology say about heat?",
++    "What does ｈｔｔｐｓ：／／secret say about heat?",
++    String.raw`What is in ..%5csecret\file about heat?`,
++    "What is in %252e%252e%252fsecret about heat?",
++    "What is in ..%c0%afsecret about heat runtime?",
++  ];
++  declined.forEach((question, i) => {
++    const r = suggestQuestion(db, { userId: `person-pass6-${i}`, question });
++    assert.equal(r.question.status, "declined", question);
++    assert.match(r.question.reason, /link/i, question);
++  });
++  const pending = [
++    "Is 1.6 versus 0.8 load hotter at peak?",
++    "Does version 3.1.2 change heat runtime?",
++    "Does version 17.4.0-rc1 change heat runtime?",
++    "Does version 127.1 change heat runtime at all?",
++    "Is 100.5 degrees hotter than 99.9 degrees?",
++    "Does a 1/2 load heat faster than full load?",
++    "Does Dr. Smith heating change runtime?",
++    "Does a 12:30 schedule change heat runtime?",
++    "Is a 3:2 ratio hotter than a 2:1 ratio?",
++    "Wait... does heating change runtime at peak?",
++    "Does 50% of heating change runtime at peak?",
++    "Did the 2026.12.25 run change heat runtime?",
++    "Does a ½ load heat faster than full load?",
++  ];
++  pending.forEach((question, i) => {
++    const r = suggestQuestion(db, { userId: `person-pass6-ok-${i}`, question });
++    assert.equal(r.question.status, "pending", question);
++  });
++});
++
+ test("pass3 migration 558 verifies all indexes and drops name squats anywhere", () => {
+   const shapes = [
+     ["idx_notebook_questions_user", "CREATE UNIQUE INDEX idx_notebook_questions_user ON lab_notebook_questions (user_id, created_at)"],

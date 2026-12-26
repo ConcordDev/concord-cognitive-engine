@@ -1,0 +1,1153 @@
+diff --git a/concord-frontend/components/town-square/TownSquarePanel.test.tsx b/concord-frontend/components/town-square/TownSquarePanel.test.tsx
+index 3da4f16ddc..ec5c3499db 100644
+--- a/concord-frontend/components/town-square/TownSquarePanel.test.tsx
++++ b/concord-frontend/components/town-square/TownSquarePanel.test.tsx
+@@ -157,3 +157,129 @@ describe('TownSquarePanel', () => {
+     expect(screen.getByText(/Brought by a Concord member/)).toBeInTheDocument();
+   });
+ });
++
++describe('TownSquarePanel pass 2', () => {
++  it('unavailable-only week is not quiet; evidence story links to notebook', async () => {
++    lensCall.mockImplementation(async (_d: string, action: string) => {
++      if (action === 'week') return { ok: true, result: {
++        window: { start: NOW - 7 * 86_400_000, end: NOW, basis: 'the last seven days' },
++        stories: [{ id: 'claim:1', kind: 'tested-idea', title: 'TEST evidence idea', verdict: 'Supported',
++          byline: 'Tested by Concord, by itself', citizenId: null, citizenLabel: 'Concord, by itself',
++          at: NOW - 86_400_000, dtuId: null, evidenceSha: 'b'.repeat(64), evidenceUrl: '/lenses/research?tab=notebook' }],
++        total: 1, totalIsLowerBound: false, unavailable: 1, hasMore: false,
++        decisions: [], decisionsTotal: 0, decisionsHasMore: false,
++        tries: { total: 2, kept: 2, reasons: [] }, quiet: false, quietLine: null,
++        weekLine: null, triesLine: 'Concord tried 2 times this week and kept 2.',
++        orderNote: 'Newest first. Nothing here is ranked or featured yet.',
++      } };
++      return { ok: false, error: 'unexpected' };
++    });
++    render(<TownSquarePanel />);
++    expect(await screen.findByText('TEST evidence idea')).toBeInTheDocument();
++    expect(screen.getByText(/Open the notebook evidence/).getAttribute('href')).toBe('/lenses/research?tab=notebook');
++    expect(screen.queryByText(/quiet week/i)).not.toBeInTheDocument();
++  });
++
++  it('show-more reaches citizens, council petitions past 20, mine and decisions', async () => {
++    const pet = (i: number) => ({ ...PETITION, id: `cp_${i}`, topic: `TEST petition ${i}` });
++    lensCall.mockImplementation(async (_d: string, action: string, input: Record<string, unknown>) => {
++      const offset = Number(input.offset || 0);
++      if (action === 'week') {
++        const dOff = Number(input.decisionsOffset || 0);
++        return { ok: true, result: {
++          window: { start: NOW - 7 * 86_400_000, end: NOW, basis: 'the last seven days' },
++          stories: [], total: 0, totalIsLowerBound: false, unavailable: 0, hasMore: false,
++          decisions: dOff ? [pet(21)] : Array.from({ length: 20 }, (_, i) => pet(i + 1)),
++          decisionsTotal: 21, decisionsHasMore: dOff === 0,
++          tries: { total: 0, kept: 0, reasons: [] }, quiet: false, quietLine: null, weekLine: null,
++          triesLine: 'Nothing was tried this week.', orderNote: 'Newest first.',
++        } };
++      }
++      if (action === 'citizens') return { ok: true, result: {
++        citizens: Array.from({ length: offset ? 5 : 20 }, (_, i) => ({
++          id: `citizen-${offset + i}`, name: `TEST Citizen ${offset + i}`, label: 'Concord citizen', madeCount: 0,
++        })),
++        total: 25, hasMore: offset === 0, countBasis: 'finished tries',
++      } };
++      if (action === 'council') return { ok: true, result: {
++        realms: [{ id: 'realm-1', name: 'TEST Realm' }], realmsTotal: 1,
++        open: offset ? [pet(21)] : Array.from({ length: 20 }, (_, i) => pet(i + 1)),
++        openTotal: 21, hasMore: offset === 0,
++      } };
++      if (action === 'my-petitions') return { ok: true, result: {
++        petitions: offset ? [{ ...pet(21), topic: 'TEST my petition 21' }] : Array.from({ length: 20 }, (_, i) => ({ ...pet(i + 1), topic: `TEST my petition ${i + 1}` })),
++        total: 21, hasMore: offset === 0,
++      } };
++      if (action === 'vote') { votePresses.push(input); return { ok: true, result: { vote: input.vote, tally: { aye: 1, nay: 0, abstain: 0 } } }; }
++      return { ok: false, error: `unexpected ${action}` };
++    });
++    render(<TownSquarePanel />);
++    // Decisions past 20.
++    fireEvent.click(await screen.findByRole('button', { name: /Show more decisions/ }));
++    expect(await screen.findByText('TEST petition 21')).toBeInTheDocument();
++    // Citizens past 20.
++    fireEvent.click(screen.getByRole('button', { name: 'Citizens' }));
++    expect(await screen.findByText(/Showing 20 of 25/)).toBeInTheDocument();
++    fireEvent.click(screen.getByRole('button', { name: /Show more citizens/ }));
++    expect(await screen.findByText('TEST Citizen 24')).toBeInTheDocument();
++    // Council open past 20 is votable; mine past 20 reachable.
++    fireEvent.click(screen.getByRole('button', { name: 'Council' }));
++    expect((await screen.findAllByText(/Showing 20 of 21/)).length).toBeGreaterThanOrEqual(2);
++    fireEvent.click(screen.getByRole('button', { name: /Show more petitions before the councils/ }));
++    expect(await screen.findByText('TEST petition 21')).toBeInTheDocument();
++    const voteButtons = screen.getAllByRole('button', { name: 'Aye' });
++    fireEvent.click(voteButtons[voteButtons.length - 1]);
++    await waitFor(() => expect(votePresses).toHaveLength(1));
++    expect(votePresses[0]).toMatchObject({ petitionId: 'cp_21', vote: 'aye' });
++    fireEvent.click(screen.getByRole('button', { name: /Show more of your petitions/ }));
++    expect(await screen.findByText('TEST my petition 21')).toBeInTheDocument();
++  });
++
++  it('citizen page lower-bound and unavailable-empty said truthfully', async () => {
++    lensCall.mockImplementation(async (_d: string, action: string) => {
++      if (action === 'week') return { ok: true, result: {
++        window: { start: NOW - 7 * 86_400_000, end: NOW, basis: 'the last seven days' },
++        stories: [WORKED], total: 1, totalIsLowerBound: false, unavailable: 0, hasMore: false,
++        decisions: [], decisionsTotal: 0, decisionsHasMore: false,
++        tries: { total: 1, kept: 1, reasons: [] }, quiet: false, quietLine: null, weekLine: null,
++        triesLine: 'Concord tried 1 time this week and kept 1.', orderNote: 'Newest first.',
++      } };
++      if (action === 'citizen') return { ok: true, result: {
++        citizen: { id: 'citizen-1', name: 'Wren', label: 'Concord citizen' },
++        activity: [], total: 0, totalIsLowerBound: true, unavailable: 1, hasMore: false,
++      } };
++      return { ok: false, error: 'unexpected' };
++    });
++    render(<TownSquarePanel />);
++    fireEvent.click(await screen.findByRole('button', { name: /Wren, a Concord citizen/ }));
++    expect(await screen.findByText(/Showing 0 of 0 or more/)).toBeInTheDocument();
++    expect(screen.getByText(/no longer available to open/)).toBeInTheDocument();
++    expect(screen.queryByText(/Nothing recorded yet/)).not.toBeInTheDocument();
++  });
++});
++
++describe('TownSquarePanel pass 2 stale labels', () => {
++  it('council and mine refresh failure keeps last read labelled stale', async () => {
++    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
++    const ui = (<QueryClientProvider client={client}><TownSquarePanel /></QueryClientProvider>);
++    const first = rtlRender(ui);
++    fireEvent.click(await screen.findByRole('button', { name: 'Council' }));
++    expect(await screen.findByText('TEST mend the bridge')).toBeInTheDocument();
++    first.unmount();
++    lensCall.mockImplementation(async (_d: string, action: string) => {
++      if (action === 'week') return { ok: true, result: {
++        window: { start: NOW - 7 * 86_400_000, end: NOW, basis: 'the last seven days' },
++        stories: [], total: 0, totalIsLowerBound: false, unavailable: 0, hasMore: false,
++        decisions: [], decisionsTotal: 0, decisionsHasMore: false,
++        tries: { total: 0, kept: 0, reasons: [] }, quiet: true,
++        quietLine: 'It was a quiet week in town — nothing was made and no council decided anything.',
++        weekLine: null, triesLine: 'Nothing was tried this week.', orderNote: 'Newest first.',
++      } };
++      return { ok: false, error: 'read failed' };
++    });
++    rtlRender(ui);
++    fireEvent.click(await screen.findByRole('button', { name: 'Council' }));
++    expect(await screen.findByText('TEST mend the bridge')).toBeInTheDocument();
++    await waitFor(() => expect(screen.getAllByText(/Showing the last read — refreshing failed/).length).toBeGreaterThanOrEqual(2));
++  });
++});
+diff --git a/concord-frontend/components/town-square/TownSquarePanel.tsx b/concord-frontend/components/town-square/TownSquarePanel.tsx
+index 00eb7da0bb..bd12712039 100644
+--- a/concord-frontend/components/town-square/TownSquarePanel.tsx
++++ b/concord-frontend/components/town-square/TownSquarePanel.tsx
+@@ -11,7 +11,7 @@
+  */
+ 
+ import { useRef, useState } from 'react';
+-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
++import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+ import { lensCall } from '@/lib/lens-kit/api';
+ 
+ export interface TownStory {
+@@ -32,6 +32,7 @@ export interface TownStory {
+   sourceDtuId?: string | null;
+   dtuId?: string | null;
+   evidenceSha?: string | null;
++  evidenceUrl?: string | null;
+ }
+ 
+ export interface TownPetition {
+@@ -64,6 +65,7 @@ interface WeekPage {
+   tries: { total: number; kept: number; reasons: { words: string; n: number }[] };
+   quiet: boolean;
+   quietLine: string | null;
++  weekLine?: string | null;
+   triesLine: string;
+   orderNote: string;
+ }
+@@ -139,6 +141,11 @@ function StoryCard({ story, onCitizen }: { story: TownStory; onCitizen: (id: str
+             Open the real thing
+           </a>
+         ) : null}
++        {story.evidenceUrl ? (
++          <a className="inline-flex min-h-10 items-center font-medium text-[#7a5a1e] underline underline-offset-4" href={story.evidenceUrl} title={story.evidenceSha || undefined}>
++            Open the notebook evidence
++          </a>
++        ) : null}
+         {story.sourceTitle && story.sourceDtuId ? (
+           <a className="inline-flex min-h-10 items-center text-[#5b4a2a] underline decoration-dotted underline-offset-4" href={`/lenses/dtus?id=${encodeURIComponent(story.sourceDtuId)}`}>
+             Started from “{story.sourceTitle}”
+@@ -205,31 +212,44 @@ export function TownSquarePanel() {
+     initialPageParam: 0,
+     getNextPageParam: (last, pages) => (last.hasMore ? pages.length * PAGE : undefined),
+   });
+-  const citizens = useQuery({
++  const citizens = useInfiniteQuery({
+     queryKey: ['town-square-citizens'],
+-    queryFn: () => call<{ citizens: CitizenRow[]; total: number; countBasis: string }>('citizens', { limit: 50, offset: 0 }),
++    queryFn: ({ pageParam }) => call<{ citizens: CitizenRow[]; total: number; hasMore: boolean; countBasis: string }>('citizens', { limit: PAGE, offset: pageParam }),
++    initialPageParam: 0,
++    getNextPageParam: (last, pages) => (last.hasMore ? pages.length * PAGE : undefined),
+     enabled: room === 'citizens' && !citizenId,
+   });
+   const citizen = useInfiniteQuery({
+     queryKey: ['town-square-citizen', citizenId],
+     queryFn: ({ pageParam }) => call<{
+       citizen: { id: string; name: string; label: string };
+-      activity: ActivityItem[]; total: number; hasMore: boolean; unavailable: number;
++      activity: ActivityItem[]; total: number; totalIsLowerBound?: boolean; hasMore: boolean; unavailable: number; unavailableIsLowerBound?: boolean;
+     }>('citizen', { id: citizenId, limit: PAGE, offset: pageParam }),
+     initialPageParam: 0,
+     getNextPageParam: (last, pages) => (last.hasMore ? pages.length * PAGE : undefined),
+     enabled: !!citizenId,
+   });
+-  const council = useQuery({
++  const council = useInfiniteQuery({
+     queryKey: ['town-square-council'],
+-    queryFn: () => call<{ realms: { id: string; name: string; sitting?: boolean }[]; realmsTotal?: number; open: TownPetition[]; openTotal: number }>('council', { limit: PAGE, offset: 0 }),
++    queryFn: ({ pageParam }) => call<{ realms: { id: string; name: string; sitting?: boolean }[]; realmsTotal?: number; open: TownPetition[]; openTotal: number; hasMore: boolean }>('council', { limit: PAGE, offset: pageParam }),
++    initialPageParam: 0,
++    getNextPageParam: (last, pages) => (last.hasMore ? pages.length * PAGE : undefined),
+     enabled: room === 'council',
+   });
+-  const mine = useQuery({
++  const mine = useInfiniteQuery({
+     queryKey: ['town-square-my-petitions'],
+-    queryFn: () => call<{ petitions: TownPetition[]; total: number }>('my-petitions', { limit: PAGE, offset: 0 }),
++    queryFn: ({ pageParam }) => call<{ petitions: TownPetition[]; total: number; hasMore: boolean }>('my-petitions', { limit: PAGE, offset: pageParam }),
++    initialPageParam: 0,
++    getNextPageParam: (last, pages) => (last.hasMore ? pages.length * PAGE : undefined),
+     enabled: room === 'council',
+   });
++  const decisions = useInfiniteQuery({
++    queryKey: ['town-square-decisions'],
++    queryFn: ({ pageParam }) => call<WeekPage>('week', { limit: PAGE, offset: 0, decisionsOffset: pageParam }),
++    initialPageParam: 0,
++    getNextPageParam: (last, pages) => (last.decisionsHasMore ? pages.length * PAGE : undefined),
++    enabled: room === 'week' && !citizenId,
++  });
+ 
+   const [realmId, setRealmId] = useState('');
+   const [topic, setTopic] = useState('');
+@@ -240,7 +260,7 @@ export function TownSquarePanel() {
+ 
+   const petition = useMutation({
+     mutationFn: () => call<{ petition: TownPetition; waiting: boolean; alreadyFiled: boolean }>('petition', {
+-      realmId: realmId || council.data?.realms[0]?.id,
++      realmId: realmId || council.data?.pages[0]?.realms[0]?.id,
+       topic: topic.trim(),
+       body: body.trim() || null,
+       idempotencyKey: pressKey.current,
+@@ -273,6 +293,12 @@ export function TownSquarePanel() {
+   const openCitizen = (id: string) => { setCitizenId(id); setRoom('citizens'); };
+   const firstWeek = week.data?.pages[0];
+   const stories = week.data?.pages.flatMap((p) => p.stories) ?? [];
++  const decisionRows = decisions.data?.pages.flatMap((p) => p.decisions) ?? firstWeek?.decisions ?? [];
++  const decisionsTotal = decisions.data?.pages[0]?.decisionsTotal ?? firstWeek?.decisionsTotal ?? 0;
++  const citizenRows = citizens.data?.pages.flatMap((p) => p.citizens) ?? [];
++  const councilFirst = council.data?.pages[0];
++  const openRows = council.data?.pages.flatMap((p) => p.open) ?? [];
++  const myRows = mine.data?.pages.flatMap((p) => p.petitions) ?? [];
+ 
+   return (
+     <section data-testid="town-square" className="rounded-2xl border border-[#d8c9a3] bg-[#f7efdb] p-4 text-[#2b1d08] sm:p-6">
+@@ -309,9 +335,10 @@ export function TownSquarePanel() {
+               </h3>
+               {citizen.isError ? <p className="mt-2 text-sm text-red-900">Showing the last read — refreshing failed.</p> : null}
+               <p className="mt-1 text-sm text-[#5b4a2a]">
+-                Showing {citizen.data.pages.flatMap((p) => p.activity).length} of {citizen.data.pages[0].total}, newest first.
++                Showing {citizen.data.pages.flatMap((p) => p.activity).length} of {citizen.data.pages[0].total}
++                {citizen.data.pages[0].totalIsLowerBound ? ' or more' : ''}, newest first.
+                 {citizen.data.pages[0].unavailable > 0
+-                  ? ` ${citizen.data.pages[0].unavailable} made ${citizen.data.pages[0].unavailable === 1 ? 'thing is' : 'things are'} no longer available to open.`
++                  ? ` ${citizen.data.pages[0].unavailableIsLowerBound ? 'At least ' : ''}${citizen.data.pages[0].unavailable} made ${citizen.data.pages[0].unavailable === 1 ? 'thing is' : 'things are'} no longer available to open.`
+                   : ''}
+               </p>
+               <div className="mt-3 grid gap-3">
+@@ -331,11 +358,16 @@ export function TownSquarePanel() {
+                     </article>
+                   )
+                 ))}
+-                {citizen.data.pages[0].total === 0 ? (
++                {citizen.data.pages[0].total === 0 && citizen.data.pages[0].unavailable === 0 ? (
+                   <p className="rounded-xl border border-[#d8c9a3] bg-[#fffaf0] p-4 text-sm">
+                     Nothing recorded yet. When this citizen makes something or brings a problem to a council, it will show here.
+                   </p>
+                 ) : null}
++                {citizen.data.pages[0].total === 0 && citizen.data.pages[0].unavailable > 0 ? (
++                  <p className="rounded-xl border border-[#d8c9a3] bg-[#fffaf0] p-4 text-sm">
++                    Things were made here, but none of them can be opened any more.
++                  </p>
++                ) : null}
+               </div>
+               {citizen.hasNextPage ? (
+                 <button type="button" className={`${btn} mt-3`} disabled={citizen.isFetchingNextPage} onClick={() => void citizen.fetchNextPage()}>
+@@ -356,6 +388,7 @@ export function TownSquarePanel() {
+                 The week to {fmtDay(firstWeek.window.end)} ({firstWeek.window.basis}). {firstWeek.orderNote}
+               </p>
+               <p className="mt-1 text-sm text-[#5b4a2a]">{firstWeek.triesLine}</p>
++              {firstWeek.weekLine ? <p className="mt-1 text-sm text-[#5b4a2a]">{firstWeek.weekLine}</p> : null}
+               {firstWeek.tries.reasons.length > 0 && firstWeek.tries.kept === 0 ? (
+                 <p className="mt-1 text-sm text-[#5b4a2a]">
+                   Why nothing was kept: {firstWeek.tries.reasons.map((r) => `${r.words} (${r.n})`).join('; ')}.
+@@ -381,13 +414,19 @@ export function TownSquarePanel() {
+                   ) : null}
+                 </>
+               )}
+-              {firstWeek.decisionsTotal > 0 ? (
++              {decisionsTotal > 0 ? (
+                 <>
+                   <h3 className="mt-6 font-serif text-lg font-bold">Council decisions</h3>
+-                  <p className="mt-1 text-sm text-[#5b4a2a]">Showing {firstWeek.decisions.length} of {firstWeek.decisionsTotal} decided this week.</p>
++                  {decisions.isError && decisions.data ? <p className="mt-1 text-sm text-red-900">Showing the last read — refreshing failed.</p> : null}
++                  <p className="mt-1 text-sm text-[#5b4a2a]">Showing {decisionRows.length} of {decisionsTotal} decided this week.</p>
+                   <div className="mt-3 grid gap-3 lg:grid-cols-2">
+-                    {firstWeek.decisions.map((d) => <PetitionCard key={d.id} petition={d} />)}
++                    {decisionRows.map((d) => <PetitionCard key={d.id} petition={d} />)}
+                   </div>
++                  {decisions.hasNextPage ? (
++                    <button type="button" className={`${btn} mt-3`} disabled={decisions.isFetchingNextPage} onClick={() => void decisions.fetchNextPage()}>
++                      Show more decisions
++                    </button>
++                  ) : null}
+                 </>
+               ) : null}
+             </>
+@@ -401,10 +440,10 @@ export function TownSquarePanel() {
+             <>
+               {citizens.isError ? <p className="mb-2 text-sm text-red-900">Showing the last read — refreshing failed.</p> : null}
+               <p className="text-sm text-[#5b4a2a]">
+-                {citizens.data.total} on the roll. Counts are {citizens.data.countBasis}.
++                Showing {citizenRows.length} of {citizens.data.pages[0].total} on the roll. Counts are {citizens.data.pages[0].countBasis}.
+               </p>
+               <ul className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+-                {citizens.data.citizens.map((c) => (
++                {citizenRows.map((c) => (
+                   <li key={c.id}>
+                     <button type="button" className={`${card} min-h-10 w-full text-left transition hover:border-[#8a6d3b]`} onClick={() => openCitizen(c.id)}>
+                       <span className="block text-base font-semibold">{c.name}</span>
+@@ -414,6 +453,11 @@ export function TownSquarePanel() {
+                   </li>
+                 ))}
+               </ul>
++              {citizens.hasNextPage ? (
++                <button type="button" className={`${btn} mt-3`} disabled={citizens.isFetchingNextPage} onClick={() => void citizens.fetchNextPage()}>
++                  Show more citizens
++                </button>
++              ) : null}
+             </>
+           ) : null}
+         </div>
+@@ -423,19 +467,20 @@ export function TownSquarePanel() {
+             <h3 className="font-serif text-lg font-bold">Bring a problem to the council</h3>
+             {council.isLoading ? <p className="mt-2 text-sm">Reading the notice board…</p> : null}
+             {council.isError && !council.data ? <div className="mt-3"><ErrorBox label="The notice board" onRetry={() => void council.refetch()} /></div> : null}
+-            {council.data && council.data.realms.length === 0 ? (
++            {council.isError && council.data ? <p className="mt-2 text-sm text-red-900">Showing the last read — refreshing failed.</p> : null}
++            {councilFirst && councilFirst.realms.length === 0 ? (
+               <p className="mt-3 rounded-xl border border-[#d8c9a3] bg-[#fffaf0] p-4 text-sm">
+                 No realm here has a council yet, so there is nowhere to bring a problem.
+               </p>
+             ) : null}
+-            {council.data && council.data.realms.length > 0 ? (
++            {councilFirst && councilFirst.realms.length > 0 ? (
+               <form
+                 className="mt-3 grid gap-3"
+                 onSubmit={(e) => { e.preventDefault(); if (!petition.isPending) petition.mutate(); }}
+               >
+-                {(council.data.realmsTotal ?? council.data.realms.length) > council.data.realms.length && (
++                {(councilFirst.realmsTotal ?? councilFirst.realms.length) > councilFirst.realms.length && (
+                   <p className="text-sm text-[#6b5836]">
+-                    Showing {council.data.realms.length} of {council.data.realmsTotal} councils — ones sitting now first.
++                    Showing {councilFirst.realms.length} of {councilFirst.realmsTotal} councils — ones sitting now first.
+                   </p>
+                 )}
+                 <label className="grid gap-1 text-sm font-medium">
+@@ -443,11 +488,11 @@ export function TownSquarePanel() {
+                   <select
+                     aria-label="Council to petition"
+                     className="min-h-10 rounded-lg border border-[#d8c9a3] bg-white px-3 text-sm"
+-                    value={realmId || council.data.realms[0].id}
++                    value={realmId || councilFirst.realms[0].id}
+                     disabled={petition.isPending}
+                     onChange={(e) => { setRealmId(e.target.value); newPress(); }}
+                   >
+-                    {council.data.realms.map((r) => <option key={r.id} value={r.id}>{r.name}{r.sitting ? ' (sitting now)' : ''}</option>)}
++                    {councilFirst.realms.map((r) => <option key={r.id} value={r.id}>{r.name}{r.sitting ? ' (sitting now)' : ''}</option>)}
+                   </select>
+                 </label>
+                 <label className="grid gap-1 text-sm font-medium">
+@@ -483,31 +528,40 @@ export function TownSquarePanel() {
+             <h3 className="mt-6 font-serif text-lg font-bold">Your petitions</h3>
+             {mine.isLoading ? <p className="mt-2 text-sm">Reading your petitions…</p> : null}
+             {mine.isError && !mine.data ? <div className="mt-3"><ErrorBox label="Your petitions" onRetry={() => void mine.refetch()} /></div> : null}
++            {mine.isError && mine.data ? <p className="mt-2 text-sm text-red-900">Showing the last read — refreshing failed.</p> : null}
+             {mine.data ? (
+-              mine.data.total === 0 ? (
++              mine.data.pages[0].total === 0 ? (
+                 <p className="mt-3 rounded-xl border border-[#d8c9a3] bg-[#fffaf0] p-4 text-sm">
+                   You have not brought a problem to a council yet. When you do, its decision will show here.
+                 </p>
+               ) : (
+-                <div className="mt-3 grid gap-3">
+-                  {mine.data.petitions.map((p) => <PetitionCard key={p.id} petition={p} />)}
+-                </div>
++                <>
++                  <p className="mt-1 text-sm text-[#5b4a2a]">Showing {myRows.length} of {mine.data.pages[0].total}.</p>
++                  <div className="mt-3 grid gap-3">
++                    {myRows.map((p) => <PetitionCard key={p.id} petition={p} />)}
++                  </div>
++                  {mine.hasNextPage ? (
++                    <button type="button" className={`${btn} mt-3`} disabled={mine.isFetchingNextPage} onClick={() => void mine.fetchNextPage()}>
++                      Show more of your petitions
++                    </button>
++                  ) : null}
++                </>
+               )
+             ) : null}
+           </div>
+ 
+           <div>
+             <h3 className="font-serif text-lg font-bold">Before the councils now</h3>
+-            {council.data ? (
+-              council.data.openTotal === 0 ? (
++            {councilFirst ? (
++              councilFirst.openTotal === 0 ? (
+                 <p className="mt-3 rounded-xl border border-[#d8c9a3] bg-[#fffaf0] p-4 text-sm">
+                   No council is sitting with a petition before it. One sits when somebody brings a problem.
+                 </p>
+               ) : (
+                 <>
+-                  <p className="mt-1 text-sm text-[#5b4a2a]">Showing {council.data.open.length} of {council.data.openTotal}. One vote per person; changing your vote replaces it.</p>
++                  <p className="mt-1 text-sm text-[#5b4a2a]">Showing {openRows.length} of {councilFirst.openTotal}. One vote per person; changing your vote replaces it.</p>
+                   <div className="mt-3 grid gap-3">
+-                    {council.data.open.map((p) => (
++                    {openRows.map((p) => (
+                       <PetitionCard
+                         key={p.id}
+                         petition={p}
+@@ -516,6 +570,11 @@ export function TownSquarePanel() {
+                       />
+                     ))}
+                   </div>
++                  {council.hasNextPage ? (
++                    <button type="button" className={`${btn} mt-3`} disabled={council.isFetchingNextPage} onClick={() => void council.fetchNextPage()}>
++                      Show more petitions before the councils
++                    </button>
++                  ) : null}
+                 </>
+               )
+             ) : null}
+diff --git a/server/domains/realm-council.js b/server/domains/realm-council.js
+index 36ff31070d..6438dd9b7e 100644
+--- a/server/domains/realm-council.js
++++ b/server/domains/realm-council.js
+@@ -19,13 +19,12 @@
+ import {
+   openSession,
+   closeSession,
+-  submitPetition,
+-  petitionRealm,
+   tallyVotes,
+   playerLobby,
+   listOpenSessions,
+ } from "../lib/council-engine.js";
+-import { projectPetition, townVote, ensureTownSchema } from "../lib/town-square.js";
++import { projectPetition, townPetition, townVote, ensureTownSchema } from "../lib/town-square.js";
++import { randomUUID } from "node:crypto";
+ import { currentSeasonId, currentYear } from "../emergent/concordia-cycles.js";
+ 
+ const runsServer = (ctx) =>
+@@ -62,13 +61,28 @@ export default function registerRealmCouncilMacros(register) {
+     const sessionId = String(input?.sessionId || "").trim();
+     const realmId = String(input?.realmId || "").trim();
+     const topic = String(input?.topic || "").trim();
+-    const body = input?.body == null ? null : String(input.body);
+     if (!(sessionId || realmId) || !topic) return { ok: false, reason: "missing_inputs" };
+-    if (topic.length > 200) return { ok: false, reason: "topic_too_long" };
+-    if (body && body.length > 2000) return { ok: false, reason: "body_too_long" };
+-    // Naming the realm works whether or not its council is sitting.
+-    if (!sessionId) return petitionRealm(db, realmId, { kind: "player", id: userId }, topic, body, currentSeasonId(db), currentYear(db));
+-    return submitPetition(db, sessionId, { kind: "player", id: userId }, topic, body);
++    // Same signed-in/cap/rate/idempotency path as Town Square — the
++    // legacy macro is not a side door around them. Callers that send
++    // no key get a fresh one per press (rate still applies).
++    const r = townPetition(db, {
++      userId,
++      realmId: realmId || undefined,
++      sessionId: sessionId || undefined,
++      topic,
++      body: input?.body == null ? null : String(input.body),
++      idempotencyKey: typeof input?.idempotencyKey === "string" && input.idempotencyKey.trim()
++        ? input.idempotencyKey.trim()
++        : randomUUID(),
++      seasonId: currentSeasonId(db),
++      year: currentYear(db),
++    });
++    if (!r.ok) return { ok: false, reason: r.error, message: r.message };
++    return {
++      ok: true, action: "submitted", petitionId: r.petition.id,
++      sessionId: r.petition.sessionId, waiting: r.waiting,
++      alreadyFiled: r.alreadyFiled, petition: r.petition,
++    };
+   });
+ 
+   register("realm_council", "list_petitions", async (ctx, input = {}) => {
+diff --git a/server/emergent/concordia-cycles.js b/server/emergent/concordia-cycles.js
+index dc31a4853d..abde9fd840 100644
+--- a/server/emergent/concordia-cycles.js
++++ b/server/emergent/concordia-cycles.js
+@@ -128,10 +128,11 @@ export const runCouncilSessionCycle = safeRun("council-session-cycle", async (st
+   // A council sits only when it was asked something. Petitions wait for it
+   // (council-engine.js#petitionRealm).
+   const opened = openSessionsWithBusiness(db, seasonId, year);
+-  // Close stale sessions from prior seasons.
++  // Close stale open sessions from prior seasons. Scheduled ones
++  // never sat: their waiting business was carried above, not decided.
+   let closed = 0;
+   try {
+-    const stale = db.prepare(`SELECT id FROM council_sessions WHERE status IN ('open', 'scheduled') AND (season_id != ? OR year != ?)`).all(seasonId, year);
++    const stale = db.prepare(`SELECT id FROM council_sessions WHERE status = 'open' AND (season_id != ? OR year != ?)`).all(seasonId, year);
+     for (const s of stale) {
+       try { closeSession(db, s.id); closed++; } catch { /* skip */ }
+     }
+diff --git a/server/lib/council-engine.js b/server/lib/council-engine.js
+index c5acc61301..6c021fe7da 100644
+--- a/server/lib/council-engine.js
++++ b/server/lib/council-engine.js
+@@ -37,12 +37,18 @@ export function openSession(db, realmId, seasonId, year = 1) {
+   if (!db || !realmId || !Number.isFinite(seasonId)) return { ok: false, reason: "missing_inputs" };
+   const id = makeSessionId(realmId, seasonId, year);
+   try {
++    // A closed session is history: reopening it would rewrite when its
++    // decisions were made. The next sitting is a new season's session.
++    const existing = db.prepare(
++      "SELECT id, status FROM council_sessions WHERE realm_id = ? AND season_id = ? AND year = ?",
++    ).get(realmId, seasonId, year);
++    if (existing?.status === "closed") return { ok: false, reason: "session_closed", sessionId: existing.id };
+     db.prepare(`
+       INSERT INTO council_sessions (id, realm_id, season_id, year, status)
+       VALUES (?, ?, ?, ?, 'open')
+-      ON CONFLICT(realm_id, season_id, year) DO UPDATE SET status = 'open'
++      ON CONFLICT(realm_id, season_id, year) DO UPDATE SET status = 'open', closed_at = NULL
+     `).run(id, realmId, seasonId, year);
+-    return { ok: true, action: "opened", sessionId: id };
++    return { ok: true, action: "opened", sessionId: existing?.id || id };
+   } catch (err) {
+     try { logger.warn?.("council_open_failed", { error: err?.message }); } catch { /* noop */ }
+     return { ok: false, reason: "insert_failed" };
+@@ -51,28 +57,41 @@ export function openSession(db, realmId, seasonId, year = 1) {
+ 
+ export function closeSession(db, sessionId) {
+   if (!db || !sessionId) return { ok: false, reason: "missing_inputs" };
+-  const petitions = listPetitions(db, sessionId);
+-  let approved = 0, rejected = 0, tabled = 0;
+-  const setResolution = db.prepare(`UPDATE council_petitions SET resolution = ? WHERE id = ?`);
+-  for (const p of petitions) {
+-    if (p.resolution) continue;  // already resolved
+-    const tally = tallyVotes(db, p.id);
+-    const resolution = tally.resolution;
+-    setResolution.run(resolution, p.id);
+-    if (resolution === "approved") {
+-      approved++;
+-      // Give the verdict teeth (never for rejected/tabled). Best-effort:
+-      // a petition whose topic has no mapped effect, or whose effect
+-      // application fails, must not block the rest of the close pass.
+-      try { applyPetitionEffect(db, { ...p, resolution }); } catch (err) {
+-        try { logger.warn?.("petition_effect_failed", { petitionId: p.id, error: err?.message }); } catch { /* noop */ }
++  // One immediate transaction, open sessions only: a scheduled session
++  // never sat (closing it would table petitions unheard), a closed one
++  // keeps its first closed_at, and a vote cannot interleave the tally.
++  const run = db.transaction(() => {
++    const session = db.prepare("SELECT status FROM council_sessions WHERE id = ?").get(sessionId);
++    if (!session) return { ok: false, reason: "session_not_found" };
++    if (session.status === "closed") return { ok: false, reason: "already_closed" };
++    if (session.status !== "open") return { ok: false, reason: "session_not_open" };
++    const petitions = listPetitions(db, sessionId);
++    let approved = 0, rejected = 0, tabled = 0;
++    const setResolution = db.prepare(`UPDATE council_petitions SET resolution = ? WHERE id = ? AND resolution IS NULL`);
++    for (const p of petitions) {
++      if (p.resolution) continue;  // already resolved
++      const tally = tallyVotes(db, p.id);
++      const resolution = tally.resolution;
++      setResolution.run(resolution, p.id);
++      if (resolution === "approved") {
++        approved++;
++        // Give the verdict teeth (never for rejected/tabled). Best-effort:
++        // a petition whose topic has no mapped effect, or whose effect
++        // application fails, must not block the rest of the close pass.
++        try { applyPetitionEffect(db, { ...p, resolution }); } catch (err) {
++          try { logger.warn?.("petition_effect_failed", { petitionId: p.id, error: err?.message }); } catch { /* noop */ }
++        }
+       }
++      else if (resolution === "rejected") rejected++;
++      else tabled++;
+     }
+-    else if (resolution === "rejected") rejected++;
+-    else tabled++;
++    db.prepare(`UPDATE council_sessions SET status = 'closed', closed_at = unixepoch() WHERE id = ? AND status = 'open'`).run(sessionId);
++    return { ok: true, action: "closed", approved, rejected, tabled };
++  });
++  try { return run.immediate(); } catch (err) {
++    try { logger.warn?.("council_close_failed", { error: err?.message }); } catch { /* noop */ }
++    return { ok: false, reason: "close_failed" };
+   }
+-  db.prepare(`UPDATE council_sessions SET status = 'closed', closed_at = unixepoch() WHERE id = ?`).run(sessionId);
+-  return { ok: true, action: "closed", approved, rejected, tabled };
+ }
+ 
+ export function submitPetition(db, sessionId, petitioner, topic, body = null, opts = {}) {
+@@ -105,8 +124,8 @@ function insertPetition(db, sessionId, petitioner, topic, body, opts = {}) {
+     // double press that lost the race reads back the winner's petition.
+     if (key && /UNIQUE constraint failed/.test(String(err?.message || ""))) {
+       const winner = db.prepare(
+-        "SELECT id, session_id FROM council_petitions WHERE petitioner_id = ? AND idempotency_key = ?",
+-      ).get(petitioner.id, key);
++        "SELECT id, session_id FROM council_petitions WHERE petitioner_kind = ? AND petitioner_id = ? AND idempotency_key = ?",
++      ).get(petitioner.kind, petitioner.id, key);
+       if (winner) return { ok: true, action: "submitted", petitionId: winner.id, sessionId: winner.session_id, alreadyFiled: true };
+     }
+     return { ok: false, reason: "insert_failed", error: err?.message };
+@@ -140,14 +159,29 @@ export function petitionRealm(db, realmId, petitioner, topic, body, seasonId, ye
+     const r = insertPetition(db, open.id, petitioner, topic, body, opts);
+     return { ...r, sessionId: r.sessionId || open.id, waiting: false };
+   }
+-  const { id } = db.prepare(`
+-    INSERT INTO council_sessions (id, realm_id, season_id, year, status)
+-    VALUES (?, ?, ?, ?, 'scheduled')
+-    ON CONFLICT(realm_id, season_id, year) DO UPDATE SET status = 'scheduled', closed_at = NULL
+-    RETURNING id
+-  `).get(makeSessionId(realmId, seasonId, year), realmId, seasonId, year);
+-  const r = insertPetition(db, id, petitioner, topic, body, opts);
+-  return { ...r, sessionId: r.sessionId || id, waiting: !r.alreadyFiled };
++  // Wait on a scheduled session. A closed session for this season is
++  // history and is never flipped back: the petition waits on the next
++  // season's scheduled session instead, so decisions already made stay
++  // in the record with their original closed_at.
++  for (let ahead = 0; ahead < 100; ahead++) {
++    const season = seasonId + ahead;
++    const existing = db.prepare(
++      "SELECT id, status FROM council_sessions WHERE realm_id = ? AND season_id = ? AND year = ?",
++    ).get(realmId, season, year);
++    if (existing?.status === "closed") continue;
++    if (existing?.status === "open") {
++      const r = insertPetition(db, existing.id, petitioner, topic, body, opts);
++      return { ...r, sessionId: r.sessionId || existing.id, waiting: false };
++    }
++    const id = existing?.id || db.prepare(`
++      INSERT INTO council_sessions (id, realm_id, season_id, year, status)
++      VALUES (?, ?, ?, ?, 'scheduled')
++      RETURNING id
++    `).get(makeSessionId(realmId, season, year), realmId, season, year).id;
++    const r = insertPetition(db, id, petitioner, topic, body, opts);
++    return { ...r, sessionId: r.sessionId || id, waiting: true };
++  }
++  return { ok: false, reason: "no_session_available" };
+ }
+ 
+ /** Open this season's session for each realm with something waiting. */
+@@ -166,7 +200,14 @@ export function openSessionsWithBusiness(db, seasonId, year = 1) {
+     if (!r.ok) continue;
+     opened++;
+     // Waiting since an earlier season: its business moves to this one.
+-    if (r.sessionId !== s.id) { move.run(r.sessionId, s.id); carry.run(s.agenda_json, r.sessionId); }
++    // The emptied scheduled row never sat and holds nothing now; remove
++    // it rather than closing it as if a sitting had happened.
++    if (r.sessionId !== s.id) {
++      move.run(r.sessionId, s.id);
++      carry.run(s.agenda_json, r.sessionId);
++      db.prepare(`DELETE FROM council_sessions WHERE id = ? AND status = 'scheduled'
++        AND NOT EXISTS (SELECT 1 FROM council_petitions p WHERE p.session_id = council_sessions.id)`).run(s.id);
++    }
+   }
+   return opened;
+ }
+diff --git a/server/lib/town-square.js b/server/lib/town-square.js
+index 3a205d1297..d9f554ea94 100644
+--- a/server/lib/town-square.js
++++ b/server/lib/town-square.js
+@@ -73,7 +73,7 @@ const pageOf = (limit, offset) => ({
+ });
+ 
+ const EXPECTED_INDEXES = {
+-  idx_town_petition_key: { table: "council_petitions", cols: "petitioner_id,idempotency_key", uniq: 1, partial: 1 },
++  idx_town_petition_key: { table: "council_petitions", cols: "petitioner_kind,petitioner_id,idempotency_key", uniq: 1, partial: 1 },
+   idx_town_runs_week: { table: "autonomy_runs", cols: "created_at,job,status", uniq: 0, partial: 0 },
+   idx_town_decisions: { table: "council_petitions", cols: "resolution,submitted_at", uniq: 0, partial: 0 },
+   idx_town_my_petitions: { table: "council_petitions", cols: "petitioner_kind,petitioner_id,submitted_at", uniq: 0, partial: 0 },
+@@ -125,11 +125,15 @@ function citizensById(db) {
+ function publicDtu(db, id) {
+   if (!id || !tableExists(db, "dtu_store")) return null;
+   const row = db.prepare(
+-    "SELECT id, title, data FROM dtu_store WHERE id = ? AND visibility = 'public' AND scope = 'global'",
++    "SELECT id, title, data, owner_user_id FROM dtu_store WHERE id = ? AND visibility = 'public' AND scope = 'global'",
+   ).get(String(id));
+   if (!row) return null;
+   const data = parse(row.data, {}) || {};
+-  return { id: row.id, title: cleanText(row.title, 200), summary: cleanText(data?.human?.summary, 400) };
++  return {
++    id: row.id, title: cleanText(row.title, 200), summary: cleanText(data?.human?.summary, 400),
++    authoredBy: typeof data?.meta?.authoredBy === "string" ? data.meta.authoredBy : null,
++    ownerUserId: row.owner_user_id || null,
++  };
+ }
+ 
+ function publicMedia(db, id, mediaType) {
+@@ -175,7 +179,13 @@ function storyOfRun(db, runRow, citizens) {
+   }
+   if (runRow.job === "use_lens" && citizens.has(runRow.actor_id)) {
+     const dtuRow = publicDtu(db, runRow.output_id);
+-    if (!dtuRow) return { unavailable: true };
++    // Authorship is verified, not assumed from the run row: a person's
++    // public DTU (or another citizen's) pointed at by this run is not
++    // this citizen's worked example. Use-lens DTUs carry
++    // meta.authoredBy = emergent:<citizen id> and no person owner.
++    if (!dtuRow || dtuRow.authoredBy !== `emergent:${runRow.actor_id}` || dtuRow.ownerUserId) {
++      return { unavailable: true };
++    }
+     const name = citizens.get(runRow.actor_id);
+     return {
+       story: {
+@@ -226,6 +236,7 @@ function testedStories(db, startMs, endMs) {
+         at,
+         dtuId: note?.id || null,
+         evidenceSha: e.evidenceSha || null,
++        evidenceUrl: e.evidenceSha ? "/lenses/research?tab=notebook" : null,
+       });
+     }
+   }
+@@ -260,10 +271,12 @@ function triesInWindow(db, startMs, endMs, citizens) {
+   const mine = rows.filter((r) =>
+     ((r.job === "art" || r.job === "music") && r.actor_id === RESIDENT)
+     || (r.job === "use_lens" && citizens.has(r.actor_id)));
++  const KNOWN_STATUSES = new Set(["done", "failed", "not_kept", "nothing_done", "refused"]);
+   const byStatus = {};
+   const reasons = new Map();
+   for (const r of mine) {
+-    byStatus[r.status] = (byStatus[r.status] || 0) + 1;
++    const status = KNOWN_STATUSES.has(r.status) ? r.status : "unknown";
++    byStatus[status] = (byStatus[status] || 0) + 1;
+     if (r.status !== "done") {
+       const words = reasonWords(r.reason);
+       reasons.set(words, (reasons.get(words) || 0) + 1);
+@@ -362,13 +375,16 @@ export function townWeek(db, { userId, now = Date.now(), limit, offset, decision
+   }
+ 
+   const tries = triesInWindow(db, startMs, endMs, citizens);
+-  const quiet = stories.length === 0 && decisionsTotal === 0;
++  const totalIsLowerBound = candidatesTruncated || tested.truncated;
++  // Quiet means nothing made and nothing decided — not "made but no
++  // longer available", and not "more candidates than were read".
++  const quiet = stories.length === 0 && decisionsTotal === 0 && unavailable === 0 && !totalIsLowerBound;
+   return {
+     ok: true,
+     window: { start: startMs, end: endMs, basis: "the last seven days" },
+     stories: stories.slice(page.offset, page.offset + page.limit),
+     total: stories.length,
+-    totalIsLowerBound: candidatesTruncated || tested.truncated,
++    totalIsLowerBound,
+     unavailable,
+     limit: page.limit,
+     offset: page.offset,
+@@ -380,6 +396,12 @@ export function townWeek(db, { userId, now = Date.now(), limit, offset, decision
+     tries,
+     quiet,
+     quietLine: quiet ? "It was a quiet week in town — nothing was made and no council decided anything." : null,
++    weekLine: quiet ? null
++      : stories.length === 0 && unavailable > 0
++        ? `${unavailable} ${unavailable === 1 ? "thing was" : "things were"} made this week but ${unavailable === 1 ? "is" : "are"} no longer available to open.`
++        : stories.length === 0 && totalIsLowerBound
++          ? "More was made this week than this page could read; what is shown is a lower bound, not the whole week."
++          : null,
+     triesLine: tries.total === 0
+       ? "Nothing was tried this week."
+       : tries.kept === 0
+@@ -398,8 +420,11 @@ export function townCitizens(db, { userId, now = Date.now(), limit, offset } = {
+   if (tableExists(db, "autonomy_runs")) {
+     for (const r of db.prepare(`
+       SELECT actor_id, COUNT(*) AS n FROM autonomy_runs
+-       WHERE status = 'done' AND job IN ('art', 'music', 'use_lens') GROUP BY actor_id
+-    `).all()) counts.set(r.actor_id, r.n);
++       WHERE status = 'done'
++         AND ((actor_id = ? AND job IN ('art', 'music'))
++           OR (actor_id != ? AND job = 'use_lens'))
++       GROUP BY actor_id
++    `).all(RESIDENT, RESIDENT)) counts.set(r.actor_id, r.n);
+   }
+   const all = [
+     { id: RESIDENT, name: "Concord itself", label: "Concord, by itself", madeCount: counts.get(RESIDENT) || 0 },
+@@ -415,7 +440,7 @@ export function townCitizens(db, { userId, now = Date.now(), limit, offset } = {
+     limit: page.limit,
+     offset: page.offset,
+     hasMore: page.offset + page.limit < all.length,
+-    countBasis: "finished tries recorded for each maker; a made thing whose link no longer holds is counted here but not shown on their page",
++    countBasis: "finished tries in the jobs shown on each maker's page; a made thing whose link no longer holds is counted here but not shown on their page",
+   };
+ }
+ 
+@@ -430,6 +455,10 @@ export function townCitizen(db, { userId, id, now = Date.now(), limit, offset }
+   if (!isResident && !citizens.has(citizenId)) {
+     return no("not_found", "That citizen is not here.");
+   }
++  const page = pageOf(limit, offset);
++  // Fetch enough of each source to fill the asked page (bounded), and
++  // flag truncation on every source — runs, petitions and votes alike.
++  const fetchCap = Math.min(1000, Math.max(CANDIDATE_CAP, page.offset + page.limit));
+   const activity = [];
+   let unavailable = 0;
+   let truncated = false;
+@@ -438,29 +467,33 @@ export function townCitizen(db, { userId, id, now = Date.now(), limit, offset }
+       SELECT id, job, actor_id, output_id, detail_json, created_at FROM autonomy_runs
+        WHERE status = 'done' AND actor_id = ? AND job IN ('art', 'music', 'use_lens')
+        ORDER BY created_at DESC, rowid DESC LIMIT ?
+-    `).all(citizenId, CANDIDATE_CAP + 1);
+-    truncated = rows.length > CANDIDATE_CAP;
+-    for (const row of rows.slice(0, CANDIDATE_CAP)) {
++    `).all(citizenId, fetchCap + 1);
++    truncated = rows.length > fetchCap;
++    for (const row of rows.slice(0, fetchCap)) {
+       const r = storyOfRun(db, row, citizens);
+       if (r.story) activity.push({ id: r.story.id, type: "made", at: r.story.at, story: r.story });
+       else if (r.unavailable) unavailable++;
+     }
+   }
+   if (!isResident && tableExists(db, "council_petitions")) {
+-    for (const row of db.prepare(`${PETITION_SELECT}
++    const petitionRows = db.prepare(`${PETITION_SELECT}
+       WHERE p.petitioner_kind = 'npc' AND p.petitioner_id = ?
+-      ORDER BY p.submitted_at DESC, p.rowid DESC LIMIT ?`).all(citizenId, CANDIDATE_CAP)) {
++      ORDER BY p.submitted_at DESC, p.rowid DESC LIMIT ?`).all(citizenId, fetchCap + 1);
++    if (petitionRows.length > fetchCap) truncated = true;
++    for (const row of petitionRows.slice(0, fetchCap)) {
+       const p = projectPetition(db, row, me, citizens);
+       activity.push({ id: `petition:${p.id}`, type: "petition", at: p.submittedAt || 0, petition: p });
+     }
+-    for (const row of db.prepare(`
++    const voteRows = db.prepare(`
+       SELECT v.vote, v.cast_at, p.id AS petition_id, p.topic, p.resolution, r.name AS realm_name
+         FROM council_votes v
+         JOIN council_petitions p ON p.id = v.petition_id
+         LEFT JOIN council_sessions s ON s.id = p.session_id
+         LEFT JOIN realms r ON r.id = s.realm_id
+-       WHERE v.member_id = ? ORDER BY v.cast_at DESC LIMIT ?
+-    `).all(citizenId, CANDIDATE_CAP)) {
++       WHERE v.member_id = ? ORDER BY v.cast_at DESC, v.rowid DESC LIMIT ?
++    `).all(citizenId, fetchCap + 1);
++    if (voteRows.length > fetchCap) truncated = true;
++    for (const row of voteRows.slice(0, fetchCap)) {
+       activity.push({
+         id: `vote:${row.petition_id}`,
+         type: "vote",
+@@ -474,7 +507,6 @@ export function townCitizen(db, { userId, id, now = Date.now(), limit, offset }
+     }
+   }
+   activity.sort((a, b) => b.at - a.at || String(a.id).localeCompare(String(b.id)));
+-  const page = pageOf(limit, offset);
+   return {
+     ok: true,
+     citizen: isResident
+@@ -484,9 +516,10 @@ export function townCitizen(db, { userId, id, now = Date.now(), limit, offset }
+     total: activity.length,
+     totalIsLowerBound: truncated,
+     unavailable,
++    unavailableIsLowerBound: truncated,
+     limit: page.limit,
+     offset: page.offset,
+-    hasMore: page.offset + page.limit < activity.length,
++    hasMore: page.offset + page.limit < activity.length || (truncated && page.offset < 1000),
+   };
+ }
+ 
+@@ -564,7 +597,7 @@ export function townPetitionDetail(db, { userId, id } = {}) {
+  * same press twice is one petition, the same key with different words
+  * is refused. Waiting vs in-session is read back from the session.
+  */
+-export function townPetition(db, { userId, realmId, topic, body = null, idempotencyKey, seasonId = 1, year = 1, now = Date.now() } = {}) {
++export function townPetition(db, { userId, realmId, sessionId, topic, body = null, idempotencyKey, seasonId = 1, year = 1, now = Date.now() } = {}) {
+   if (!db) return no("no_database", "No database is available for the town square.");
+   ensureTownSchema(db);
+   const me = signedIn(userId);
+@@ -576,12 +609,26 @@ export function townPetition(db, { userId, realmId, topic, body = null, idempote
+   if (cleanBody && cleanBody.length > TOWN_LIMITS.bodyMax) return no("body_too_long", `Keep the detail to ${TOWN_LIMITS.bodyMax} characters or fewer.`);
+   const key = typeof idempotencyKey === "string" ? idempotencyKey.trim() : "";
+   if (key.length < 8 || key.length > 80) return no("bad_idempotency_key", "That petition press could not be told apart from another. Try again.");
+-  const realm = String(realmId || "");
++  // A named session (legacy macro) fixes realm/season/year; a closed
++  // session refuses rather than filing into rewritten history.
++  let realm = String(realmId || "");
++  let season = seasonId, yr = year;
++  if (sessionId) {
++    const session = tableExists(db, "council_sessions")
++      ? db.prepare("SELECT realm_id, season_id, year, status FROM council_sessions WHERE id = ?").get(String(sessionId))
++      : null;
++    if (!session) return no("session_not_found", "That council session is not here.");
++    if (realm && realm !== session.realm_id) return no("realm_mismatch", "That session belongs to a different council.");
++    if (session.status === "closed") return no("session_not_open", "That council session has closed. Bring the problem to the realm and it will wait for the next sitting.");
++    realm = session.realm_id; season = session.season_id; yr = session.year;
++  }
+   if (!tableExists(db, "realms") || !db.prepare("SELECT 1 FROM realms WHERE id = ?").get(realm)) {
+     return no("realm_not_found", "That realm has no council here.");
+   }
+   try { db.pragma("busy_timeout = 5000"); } catch { /* read-only handle */ }
+-  const existing = () => db.prepare(`${PETITION_SELECT} WHERE p.petitioner_id = ? AND p.idempotency_key = ?`).get(me, key);
++  const existing = () => db.prepare(
++    `${PETITION_SELECT} WHERE p.petitioner_kind = 'player' AND p.petitioner_id = ? AND p.idempotency_key = ?`,
++  ).get(me, key);
+   const replay = (row) => {
+     const same = row.realm_id === realm && row.topic === cleanTopic && (row.body || null) === cleanBody;
+     if (!same) return no("idempotency_key_reused", "That press was already used for different words. Nothing new was filed.");
+@@ -591,18 +638,18 @@ export function townPetition(db, { userId, realmId, topic, body = null, idempote
+   const before = existing();
+   if (before) return replay(before);
+   const nowSec = Math.floor((Number.isFinite(Number(now)) ? Number(now) : Date.now()) / 1000);
+-  const filedToday = db.prepare(
+-    "SELECT COUNT(*) AS n FROM council_petitions WHERE petitioner_kind = 'player' AND petitioner_id = ? AND submitted_at >= ?",
+-  ).get(me, nowSec - 86_400).n;
+-  if (filedToday >= TOWN_LIMITS.petitionsPerDay) {
+-    return no("petition_rate_limited", `You have brought ${TOWN_LIMITS.petitionsPerDay} problems to councils in the last day. The council can hear more tomorrow.`);
+-  }
+   let filed;
+   try {
++    // Replay, rate count and filing in one immediate transaction, so
++    // parallel presses in other processes cannot each pass the cap.
+     filed = db.transaction(() => {
+       const again = existing();
+       if (again) return { replayRow: again };
+-      return petitionRealm(db, realm, { kind: "player", id: me }, cleanTopic, cleanBody, seasonId, year, { idempotencyKey: key });
++      const filedToday = db.prepare(
++        "SELECT COUNT(*) AS n FROM council_petitions WHERE petitioner_kind = 'player' AND petitioner_id = ? AND submitted_at >= ?",
++      ).get(me, nowSec - 86_400).n;
++      if (filedToday >= TOWN_LIMITS.petitionsPerDay) return { rateLimited: true };
++      return petitionRealm(db, realm, { kind: "player", id: me }, cleanTopic, cleanBody, season, yr, { idempotencyKey: key });
+     }).immediate();
+   } catch (err) {
+     if (/database is locked|busy/i.test(String(err?.message || ""))) {
+@@ -611,6 +658,9 @@ export function townPetition(db, { userId, realmId, topic, body = null, idempote
+     throw err;
+   }
+   if (filed.replayRow) return replay(filed.replayRow);
++  if (filed.rateLimited) {
++    return no("petition_rate_limited", `You have brought ${TOWN_LIMITS.petitionsPerDay} problems to councils in the last day. The council can hear more tomorrow.`);
++  }
+   if (!filed.ok) return no(filed.reason || "petition_failed", "That petition was not filed. Try again.");
+   const row = db.prepare(`${PETITION_SELECT} WHERE p.id = ?`).get(filed.petitionId);
+   const petition = projectPetition(db, row, me);
+diff --git a/server/migrations/559_town_square.js b/server/migrations/559_town_square.js
+index 183efa1338..06184a472b 100644
+--- a/server/migrations/559_town_square.js
++++ b/server/migrations/559_town_square.js
+@@ -10,7 +10,7 @@
+ export const description = "Town Square petition idempotency key and weekly-read indexes";
+ 
+ const EXPECTED_INDEXES = {
+-  idx_town_petition_key: { table: "council_petitions", cols: ["petitioner_id", "idempotency_key"], unique: 1, partial: 1 },
++  idx_town_petition_key: { table: "council_petitions", cols: ["petitioner_kind", "petitioner_id", "idempotency_key"], unique: 1, partial: 1 },
+   idx_town_runs_week: { table: "autonomy_runs", cols: ["created_at", "job", "status"], unique: 0, partial: 0 },
+   idx_town_decisions: { table: "council_petitions", cols: ["resolution", "submitted_at"], unique: 0, partial: 0 },
+   idx_town_my_petitions: { table: "council_petitions", cols: ["petitioner_kind", "petitioner_id", "submitted_at"], unique: 0, partial: 0 },
+@@ -59,12 +59,13 @@ export function up(db) {
+       db.exec(`UPDATE council_petitions SET idempotency_key = NULL
+         WHERE idempotency_key IS NOT NULL AND idempotency_key <> '' AND EXISTS (
+           SELECT 1 FROM council_petitions AS earlier
+-          WHERE earlier.petitioner_id = council_petitions.petitioner_id
++          WHERE earlier.petitioner_kind = council_petitions.petitioner_kind
++            AND earlier.petitioner_id = council_petitions.petitioner_id
+             AND earlier.idempotency_key = council_petitions.idempotency_key
+             AND earlier.rowid < council_petitions.rowid)`);
+     } catch { /* a shape without rowid still gets its indexes below */ }
+     db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_town_petition_key
+-      ON council_petitions (petitioner_id, idempotency_key)
++      ON council_petitions (petitioner_kind, petitioner_id, idempotency_key)
+       WHERE idempotency_key IS NOT NULL AND idempotency_key <> ''`);
+     db.exec("CREATE INDEX IF NOT EXISTS idx_town_decisions ON council_petitions (resolution, submitted_at DESC)");
+     db.exec("CREATE INDEX IF NOT EXISTS idx_town_my_petitions ON council_petitions (petitioner_kind, petitioner_id, submitted_at DESC)");
+diff --git a/server/tests/town-square.test.js b/server/tests/town-square.test.js
+index 08f82e202e..ea9d84431e 100644
+--- a/server/tests/town-square.test.js
++++ b/server/tests/town-square.test.js
+@@ -13,7 +13,7 @@ import Database from "better-sqlite3";
+ import fs from "node:fs";
+ import os from "node:os";
+ import path from "node:path";
+-import { spawnSync } from "node:child_process";
++import { spawn, spawnSync } from "node:child_process";
+ import { fileURLToPath } from "node:url";
+ 
+ import {
+@@ -21,6 +21,7 @@ import {
+   townPetitionDetail, townPetition, townVote, ensureTownSchema, hasTownSchema,
+ } from "../lib/town-square.js";
+ import { castVote, openSession, closeSession, submitPetition } from "../lib/council-engine.js";
++import registerRealmCouncilMacros from "../domains/realm-council.js";
+ import { askFirst } from "../lib/ask-first.js";
+ import { classifyLensActionRisk, BRIDGE_RISK } from "../lib/mcp-hermes-identity.js";
+ import { up as up039 } from "../migrations/039_emergent_identity.js";
+@@ -56,11 +57,11 @@ const media = (db, { id, owner = "concord-resident", privacy = "public", type =
+     VALUES (?,?,?,?,?,?,?,?,?,?)`)
+     .run(id, owner, privacy, type === "audio" ? "audio/wav" : "image/png", type, title, duration, "{}", "2026-12-25", "2026-12-25");
+ 
+-const dtu = (db, { id, title = "TEST worked example", visibility = "public", scope = "global", summary = "TEST summary of the worked example." }) =>
+-  db.prepare(`INSERT INTO dtu_store (id, title, scope, created_at, updated_at, data, visibility)
+-    VALUES (?,?,?,?,?,?,?)`)
++const dtu = (db, { id, title = "TEST worked example", visibility = "public", scope = "global", summary = "TEST summary of the worked example.", authoredBy = "emergent:citizen-1", owner = null }) =>
++  db.prepare(`INSERT INTO dtu_store (id, title, scope, created_at, updated_at, data, visibility, owner_user_id)
++    VALUES (?,?,?,?,?,?,?,?)`)
+     .run(id, title, scope, "2026-12-25", "2026-12-25",
+-      JSON.stringify({ human: { summary }, meta: { authoredBy: "emergent:citizen-1" } }), visibility);
++      JSON.stringify({ human: { summary }, meta: { authoredBy } }), visibility, owner);
+ 
+ const citizen = (db, id = "citizen-1", name = "Wren") =>
+   db.prepare("INSERT INTO emergent_identity (emergent_id, given_name, current_focus, naming_metadata, last_active_at) VALUES (?,?,?,?,?)")
+@@ -407,3 +408,156 @@ describe("town square — migration 559 shape repair", () => {
+     fs.rmSync(dir, { recursive: true, force: true });
+   });
+ });
++
++describe("town square — pass 2 audit defects", () => {
++  it("worked example authorship verified; tries statuses allowlisted", () => {
++    const db = setupDb(); citizen(db); citizen(db, "citizen-2", "Alder");
++    dtu(db, { id: "dtu-person", title: `${SECRET} person title`, summary: `${SECRET} person summary`, authoredBy: "person-9", owner: "person-9" });
++    run(db, { id: "r-person-dtu", job: "use_lens", actor: "citizen-1", output: "dtu-person", detail: {} });
++    dtu(db, { id: "dtu-other", title: "TEST other citizen example", authoredBy: "emergent:citizen-2" });
++    run(db, { id: "r-other-dtu", job: "use_lens", actor: "citizen-1", output: "dtu-other", detail: {} });
++    run(db, { id: "r-secret-status", job: "art", actor: "concord-resident", status: `${SECRET}status`, reason: "idea_not_new", detail: {} });
++    const r = townWeek(db, { userId: "person-1", now: NOW });
++    assert.equal(r.total, 0, "person/other-citizen DTUs are not Wren's story");
++    assert.equal(r.unavailable, 2);
++    assert.equal(r.tries.byStatus.unknown, 1);
++    assert.ok(!JSON.stringify(r).includes(SECRET));
++    assert.ok(!JSON.stringify(r).includes("person-9"));
++  });
++
++  it("unavailable-only and candidate-cap weeks are not quiet", () => {
++    const db = setupDb(); citizen(db);
++    media(db, { id: "media-gone-private", privacy: "private", title: "TEST made then private" });
++    run(db, { id: "r-unavail", job: "art", actor: "concord-resident", output: "media-gone-private", detail: {} });
++    const r = townWeek(db, { userId: "p1", now: NOW });
++    assert.equal(r.total, 0);
++    assert.equal(r.unavailable, 1);
++    assert.equal(r.quiet, false, "something was made, it is just no longer available");
++    assert.equal(r.quietLine, null);
++    assert.match(r.weekLine, /no longer available/i);
++    const resident = townCitizen(db, { userId: "p1", id: "concord-resident", now: NOW });
++    assert.equal(resident.total, 0);
++    assert.equal(resident.unavailable, 1);
++
++    const capped = setupDb(); citizen(capped);
++    for (let i = 0; i < 501; i++) {
++      run(capped, { id: `cap-${i}`, job: "art", actor: "concord-resident", output: `missing-${i}`, at: NOW - i * 1000, detail: {} });
++    }
++    const cr = townWeek(capped, { userId: "p1", now: NOW });
++    assert.equal(cr.totalIsLowerBound, true);
++    assert.equal(cr.quiet, false, "truncated candidate list cannot claim nothing was made");
++    assert.equal(cr.quietLine, null);
++  });
++
++  it("citizen truncation flags, page past cap, madeCount only showable pairs, evidence link", () => {
++    const db = setupDb(); citizen(db); realm(db);
++    const s = openSession(db, "realm-1", 1, 1);
++    const ins = db.prepare("INSERT INTO council_petitions (id, session_id, petitioner_kind, petitioner_id, topic, submitted_at) VALUES (?,?,?,?,?,?)");
++    for (let i = 0; i < 501; i++) ins.run(`cp_cap_${i}`, s.sessionId, "npc", "citizen-1", `TEST petition ${i}`, Math.floor(NOW / 1000) - i);
++    const page = townCitizen(db, { userId: "p1", id: "citizen-1", now: NOW, limit: 20, offset: 500 });
++    assert.equal(page.total, 501, "501 petitions counted exact, not capped at 500");
++    assert.equal(page.totalIsLowerBound, false);
++    assert.equal(page.activity.length, 1, "the 501st petition is reachable");
++    // madeCount: citizen art and resident use_lens are not page-showable pairs.
++    media(db, { id: "media-citizen-art", title: "TEST citizen art run" });
++    run(db, { id: "r-citizen-art", job: "art", actor: "citizen-1", output: "media-citizen-art", detail: {} });
++    dtu(db, { id: "dtu-resident-use", authoredBy: "emergent:citizen-1" });
++    run(db, { id: "r-resident-use", job: "use_lens", actor: "concord-resident", output: "dtu-resident-use", detail: {} });
++    const rail = townCitizens(db, { userId: "p1", now: NOW });
++    assert.equal(rail.citizens.find((c) => c.id === "citizen-1").madeCount, 0);
++    assert.equal(rail.citizens.find((c) => c.id === "concord-resident").madeCount, 0);
++    // Evidence-only tested idea links to the notebook.
++    db.prepare(`INSERT INTO conkay_research_claims (id, user_id, subject, property, value, unit, evidence_sha, status, detail_json, created_at)
++      VALUES (?,?,?,?,?,?,?,?,?,?)`).run("claim-evidence", "concord-solver-research", "TEST subject", "losses", 1, "MW",
++      "b".repeat(64), "supported",
++      JSON.stringify({ hypothesis: { experiment: "grid-losses", inputs: { load: 1.6 }, comparedTo: { load: 0.8 }, prediction: { output: "losses", is: "above", value: 3 } }, measured: 2 }),
++      new Date(NOW - DAY).toISOString());
++    const week = townWeek(db, { userId: "p1", now: NOW });
++    const tested = week.stories.find((x) => x.kind === "tested-idea");
++    assert.ok(tested, "evidence-only claim is a story");
++    assert.equal(tested.evidenceUrl, "/lenses/research?tab=notebook");
++  });
++
++  it("legacy submit_petition shares auth, caps, rate and idempotency", async () => {
++    const db = setupDb(); realm(db);
++    const macros = new Map();
++    registerRealmCouncilMacros((_d, name, fn) => macros.set(name, fn));
++    const as = (userId, input) => macros.get("submit_petition")({ db, actor: { userId } }, input);
++    assert.equal((await as("anon", { realmId: "realm-1", topic: "TEST anon ask" })).ok, false);
++    assert.equal((await as("guest", { realmId: "realm-1", topic: "TEST guest ask" })).ok, false);
++    assert.equal((await as("person-1", { realmId: "realm-1", topic: "x".repeat(121) })).reason, "topic_too_long");
++    const first = await as("person-1", { realmId: "realm-1", topic: "TEST legacy ask", idempotencyKey: "legacy-key-1" });
++    assert.equal(first.ok, true, JSON.stringify(first));
++    const again = await as("person-1", { realmId: "realm-1", topic: "TEST legacy ask", idempotencyKey: "legacy-key-1" });
++    assert.equal(again.petitionId, first.petitionId, "same key same petition");
++    for (let i = 2; i <= 5; i++) {
++      assert.equal((await as("person-1", { realmId: "realm-1", topic: `TEST legacy ask ${i}`, idempotencyKey: `legacy-key-${i}` })).ok, true);
++    }
++    const sixth = await as("person-1", { realmId: "realm-1", topic: "TEST legacy ask 6", idempotencyKey: "legacy-key-6" });
++    assert.equal(sixth.ok, false, "rate cap applies on the legacy macro too");
++    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM council_petitions WHERE petitioner_id = 'person-1'").get().n, 5);
++  });
++
++  it("rate cap holds cross-process; idempotency key scoped by petitioner kind", async () => {
++    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "town-rate-"));
++    const file = path.join(dir, "town.db");
++    const db = setupDb(file); realm(db);
++    const s = openSession(db, "realm-1", 1, 1);
++    const ins = db.prepare("INSERT INTO council_petitions (id, session_id, petitioner_kind, petitioner_id, topic, submitted_at, idempotency_key) VALUES (?,?,?,?,?,?,?)");
++    for (let i = 0; i < 4; i++) ins.run(`cp_seed_${i}`, s.sessionId, "player", "person-1", `TEST seed ${i}`, Math.floor(NOW / 1000), `seed-key-${i}`);
++    ins.run("cp_npc_key", s.sessionId, "npc", "person-2", "TEST npc same id", Math.floor(NOW / 1000), "shared-key");
++    db.close();
++    const lib = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "lib", "town-square.js");
++    const child = (key) => new Promise((resolve, reject) => {
++      const code = `
++        import Database from "better-sqlite3";
++        import { townPetition } from ${JSON.stringify(lib)};
++        const db = new Database(${JSON.stringify(file)});
++        const r = townPetition(db, { userId: "person-1", realmId: "realm-1", topic: "TEST race ask ${key}", body: null, idempotencyKey: ${JSON.stringify(key)}, seasonId: 1, year: 1, now: ${NOW} });
++        console.log(JSON.stringify({ ok: r.ok, error: r.error || null }));
++      `;
++      const p = spawn(process.execPath, ["--input-type=module", "-e", code], { encoding: "utf8" });
++      let out = "", err = "";
++      p.stdout.on("data", (d) => { out += d; });
++      p.stderr.on("data", (d) => { err += d; });
++      p.on("error", reject);
++      p.on("close", (status) => (status === 0 ? resolve(JSON.parse(out.trim())) : reject(new Error(err))));
++    });
++    const results = await Promise.all([0, 1, 2, 3, 4, 5].map((i) => child(`race-key-${i}`)));
++    assert.equal(results.filter((r) => r.ok).length, 1, `cap 5 with 4 filed: exactly one of six presses lands (${JSON.stringify(results)})`);
++    const check = new Database(file);
++    assert.equal(check.prepare("SELECT COUNT(*) AS n FROM council_petitions WHERE petitioner_kind = 'player' AND petitioner_id = 'person-1'").get().n, 5);
++    // NPC row with same id+key does not block the person's own key.
++    const own = townPetition(check, { userId: "person-2", realmId: "realm-1", topic: "TEST other person", body: null, idempotencyKey: "shared-key", seasonId: 1, year: 1, now: NOW });
++    assert.equal(own.ok, true, JSON.stringify(own));
++    check.close();
++    fs.rmSync(dir, { recursive: true, force: true });
++  });
++
++  it("petition after close keeps the decision; close/open guards truthful", () => {
++    const db = setupDb(); realm(db); citizen(db);
++    const s = openSession(db, "realm-1", 1, 1);
++    const p = submitPetition(db, s.sessionId, { kind: "player", id: "person-9" }, "TEST decided ask", null);
++    castVote(db, p.petitionId, "person-1", "aye");
++    assert.equal(closeSession(db, s.sessionId).ok, true);
++    db.prepare("UPDATE council_sessions SET closed_at = ? WHERE id = ?").run(Math.floor((NOW - DAY) / 1000), s.sessionId);
++    assert.equal(townWeek(db, { userId: "person-1", now: NOW }).decisionsTotal, 1);
++    const filed = townPetition(db, { userId: "person-1", realmId: "realm-1", topic: "TEST after close ask", body: null, idempotencyKey: "after-close-1", seasonId: 1, year: 1, now: NOW });
++    assert.equal(filed.ok, true, JSON.stringify(filed));
++    assert.equal(filed.waiting, true, "waits for the next sitting, does not reopen history");
++    const closedRow = db.prepare("SELECT status, closed_at FROM council_sessions WHERE id = ?").get(s.sessionId);
++    assert.equal(closedRow.status, "closed");
++    assert.equal(closedRow.closed_at, Math.floor((NOW - DAY) / 1000), "closed_at written once");
++    assert.equal(townWeek(db, { userId: "person-1", now: NOW }).decisionsTotal, 1, "decision stays in the paper");
++    // Guards: nonexistent, scheduled, reclose, reopen.
++    assert.equal(closeSession(db, "cs_missing").ok, false);
++    const sched = db.prepare("SELECT id, status FROM council_sessions WHERE id = ?").get(filed.petition.sessionId);
++    assert.equal(sched.status, "scheduled");
++    assert.equal(closeSession(db, sched.id).ok, false, "a waiting session never sat; closing it decides nothing");
++    assert.equal(db.prepare("SELECT resolution FROM council_petitions WHERE id = ?").get(filed.petition.id).resolution, null);
++    assert.equal(closeSession(db, s.sessionId).ok, false, "reclose refused");
++    assert.equal(db.prepare("SELECT closed_at FROM council_sessions WHERE id = ?").get(s.sessionId).closed_at, Math.floor((NOW - DAY) / 1000));
++    assert.equal(openSession(db, "realm-1", 1, 1).ok, false, "reopening a closed session refused");
++    assert.equal(db.prepare("SELECT status FROM council_sessions WHERE id = ?").get(s.sessionId).status, "closed");
++  });
++});

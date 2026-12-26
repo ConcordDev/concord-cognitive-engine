@@ -1,0 +1,128 @@
+diff --git a/server/lib/conkay/research/notebook.js b/server/lib/conkay/research/notebook.js
+index 04c639ca9f..3fad27d332 100644
+--- a/server/lib/conkay/research/notebook.js
++++ b/server/lib/conkay/research/notebook.js
+@@ -289,7 +289,9 @@ const questionView = (row) => ({
+  * prefixes count ("x$HOME/secret") — a separator before the token is
+  * not required — and a glued suffix segment may sit between the token
+  * and the slash ("$HOME-suffix/secret", "${HOME}suffix/secret",
+- * "$(echo HOME)-suffix/secret", "%HOME%suffix\secret"), so
++ * "$(echo HOME)-suffix/secret", "%HOME%suffix\secret"), with any of
++ * the separator characters . _ - + ~ # = ; , opening or joining the
++ * suffix ("$HOME+suffix/secret", "${HOME}~suffix/secret"), so
+  * "$heat-load/runtime" declines like "$HOME/runtime" already did.
+  * Substitutions are parsed with balanced parens (quotes and escapes
+  * honoured), so nested "$(echo $(HOME))/" and arithmetic
+@@ -299,22 +301,23 @@ const questionView = (row) => ({
+  * cannot hide the closing paren. The slash must follow the token
+  * (plus any glued suffix) directly, so "$(heat + load) / runtime",
+  * "$(heat) change" and "$HOME-suffix change" stay prose, and a
+- * digit parameter before a per-unit segment is a price ("$5/unit",
+- * "$10-20/unit", "$5/hour"), not a path.
++ * digit parameter before exactly one per-unit segment is a price
++ * ("$5/unit", "$10-20/unit", "$5/hour", "$5/unit-change"), not a
++ * path — a further segment ("$5/unit/secret") declines.
+  */
+ function envPathLike(text) {
+-  const suffix = String.raw`[a-z0-9._-]*`;
++  const suffix = String.raw`[a-z0-9._+~#=;,-]*`;
+   // Braced (any expansion operator inside), percent, ANSI-C/locale
+   // quoted and special-parameter tokens, each with optional glued
+   // suffix before the slash. A bare $NAME absorbs glued letters into
+   // the name, so its suffix must start with a separator character.
+   if (new RegExp(String.raw`(?:%[a-z_][a-z0-9_]*%|\$\{[^}]*\}|\$'(?:\\.|[^'\\])*'|\$"(?:\\.|[^"\\])*"|\$[@*#?$!_])${suffix}[\\/]`, "i").test(text)) return true;
+   // "$-/secret" is the flags parameter; "$-5/unit" is a negative price.
+-  if (new RegExp(String.raw`\$-` + String.raw`(?:[a-z._-]${suffix})?[\\/]`, "i").test(text)) return true;
+-  if (new RegExp(String.raw`\$[a-z_][a-z0-9_]*(?:[-._]${suffix})?[\\/]`, "i").test(text)) return true;
++  if (new RegExp(String.raw`\$-` + String.raw`(?:[a-z._+~#=;,-]${suffix})?[\\/]`, "i").test(text)) return true;
++  if (new RegExp(String.raw`\$[a-z_][a-z0-9_]*(?:[-._+~#=;,]${suffix})?[\\/]`, "i").test(text)) return true;
+   // Positional parameters ($9/secret) decline, but "$5/unit" and
+-  // "$10-20/unit" are prices: a per-unit segment after the slash
+-  // keeps a digit parameter prose.
++  // "$10-20/unit" are prices: exactly one per-unit segment after the
++  // slash keeps a digit parameter prose; a further segment declines.
+   const perUnit = new Set([
+     "unit", "units", "hour", "hours", "day", "days", "week", "weeks",
+     "month", "months", "year", "years", "minute", "minutes", "second",
+@@ -332,8 +335,8 @@ function envPathLike(text) {
+     "visits", "session", "sessions", "class", "classes", "course",
+     "courses", "book", "books", "watt", "watts", "kw", "mw",
+   ]);
+-  for (const m of text.matchAll(/\$\d[a-z0-9._-]*[\\/]([a-z]+)/gi)) {
+-    if (!perUnit.has(m[1].toLowerCase())) return true;
++  for (const m of text.matchAll(/\$\d[a-z0-9._+~#=;,-]*[\\/]([a-z]+)[a-z0-9._+~#=;,-]*([\\/][^\s]*)?/gi)) {
++    if (!perUnit.has(m[1].toLowerCase()) || m[2]) return true;
+   }
+   // Command and process substitution: $(…), <(…), >(…), balanced
+   // parens, optional glued suffix before the slash.
+@@ -417,8 +420,10 @@ function linkLike(rawText) {
+   // Drive-relative (C:secret\file), root backslash (\secret\file).
+   if (/(?:^|[\s("'])[a-z]:[\w.-]+[\\/]/i.test(text)) return true;
+   if (/(?:^|[\s("'])\\[^\s\\]+\\/.test(text)) return true;
+-  // Home/relative paths, incl. ~user/file.
+-  if (/(?:^|[\s("'])(?:~[\w-]*|\.{1,2})[\\/]\S/.test(text)) return true;
++  // Home/relative paths, incl. ~user/file and the dir-stack forms
++  // ~+/file, ~+1/file, ~-1/file. "x~y/z" is prose: the tilde must
++  // open the token.
++  if (/(?:^|[\s("'])(?:~[+-][\w-]*|~[\w-]*|\.{1,2})[\\/]\S/.test(text)) return true;
+   // Env-var / command-substitution path starts (see envPathLike):
+   // glued, nested, arithmetic and long forms included.
+   if (envPathLike(text)) return true;
+diff --git a/server/tests/conkay-lab-notebook.test.js b/server/tests/conkay-lab-notebook.test.js
+index 8acb1f05b1..4c60712b29 100644
+--- a/server/tests/conkay-lab-notebook.test.js
++++ b/server/tests/conkay-lab-notebook.test.js
+@@ -837,3 +837,53 @@ test("pass10 suggest env suffix/process/special/expansion declines; prose pendin
+     assert.equal(r.question.status, "pending", question);
+   });
+ });
++
++test("pass11 suggest suffix separators/tilde-stack/price-depth declines; prose pending", () => {
++  const db = setup();
++  const declined = [
++    "What is in $HOME+suffix/secret about heat?",
++    "What is in $HOME~suffix/secret about heat?",
++    "What is in $HOME#suffix/secret about heat?",
++    "What is in $HOME=suffix/secret about heat?",
++    "What is in $HOME;suffix/secret about heat?",
++    "What is in $HOME,suffix/secret about heat?",
++    "What is in ${HOME}+suffix/secret about heat?",
++    "What is in ${HOME}~suffix/secret about heat?",
++    "What is in $(echo HOME)+suffix/secret about heat?",
++    "What is in %HOME%+suffix\\secret about heat?",
++    "What is in <(cat)+suffix/secret about heat?",
++    "What is in $'HOME'+suffix/secret about heat?",
++    "What is in $*+suffix/secret about heat?",
++    "What is in $9+suffix/secret about heat?",
++    "What is in ~+/secret about heat runtime?",
++    "What is in ~+1/secret about heat runtime?",
++    "What is in ~+suffix/secret about heat?",
++    "What is in $5/unit/secret about heat?",
++    "What is in $9/unit/secret about heat?",
++    "What is in $10-20/unit/secret about heat?",
++    "What is in $5/hour/secret about heat?",
++    "What is in $5.50/unit/secret about heat?",
++    "What is in $5/kWh/secret about heat?",
++    "What is in $5/unit/x/y about heat runtime?",
++  ];
++  declined.forEach((question, i) => {
++    const r = suggestQuestion(db, { userId: `person-pass11-${i}`, question });
++    assert.equal(r.question.status, "declined", question);
++    assert.match(r.question.reason, /link/i, question);
++    assert.equal(r.question.question, question);
++  });
++  const pending = [
++    "Does $5/unit change heat runtime at peak?",
++    "Does $5/unit-change change heat runtime?",
++    "Does $10-20/unit change heat runtime?",
++    "Does a+b/c change heat runtime at peak?",
++    "Does x~y/z change heat runtime at peak?",
++    "Does $(heat) change runtime at peak load?",
++    "Does $HOME+suffix change heat runtime?",
++    "Does $5/unit, heat/load change runtime?",
++  ];
++  pending.forEach((question, i) => {
++    const r = suggestQuestion(db, { userId: `person-pass11-ok-${i}`, question });
++    assert.equal(r.question.status, "pending", question);
++  });
++});

@@ -1,0 +1,1139 @@
+diff --git a/concord-frontend/components/conkay/workshop/FamilyTreePanel.test.tsx b/concord-frontend/components/conkay/workshop/FamilyTreePanel.test.tsx
+index 0a061cbefb..bac6e1396c 100644
+--- a/concord-frontend/components/conkay/workshop/FamilyTreePanel.test.tsx
++++ b/concord-frontend/components/conkay/workshop/FamilyTreePanel.test.tsx
+@@ -54,6 +54,25 @@ beforeEach(() => {
+         root: { ...tree.root, shared: !!input.shared, allowVersions: !!input.allowVersions } };
+       return { data: { ok: true, result: { note: 'Sharing updated.' } } };
+     }
++    if (action === 'family-shared-view') {
++      return { data: { ok: true, result: {
++        buildId: input.buildId, name: 'TEST view shelf', owner: 'TEST-maker-three',
++        mine: false, shared: true, allowVersions: false, canCopy: false, checks,
++        note: 'Shared for viewing: this is the design itself. The brief, answers and report text are not included, and versions are not allowed.',
++        design: {
++          parts: [
++            { id: 'part-1', kind: 'Assembly', props: { frameModel: {
++              loadCases: [{ id: 'case-1', udl: [{ member: 'member-1', w: [0, 0, '-24.3 lbf/ft'] }] }],
++              factorOfSafety: { value: 2 } } } },
++            { id: 'part-2', kind: 'Part', material: 'material-1',
++              geometry: { shape: 'box', length: '3 ft', width: '10 in', height: '3/4 in' } },
++          ],
++          materials: { 'material-1': { label: 'material-1', density: { value: '350 kg/m3' } } },
++          loadCases: [{ id: 'case-1', loads: [{ target: 'part-2', pointLoad: '50 lbf' }] }],
++          requirements: [{ id: 'requirement-1', max: { si: 20, dim: 'mass' } }],
++        },
++      } } };
++    }
+     if (action === 'family-copy') {
+       return { data: { ok: true, result: { buildId: 'bld_my_version', name: 'My version', alreadyCopied: false, message: 'Your own version is saved in your work.', credits: [], creditSummary: { total: 1, recorded: 1, failed: 0, complete: true } } } };
+     }
+@@ -302,3 +321,27 @@ describe('FamilyTreePanel pass 2', () => {
+     expect(await screen.findByText('part29 height: 1 in → 2 in')).toBeInTheDocument();
+   });
+ });
++
++describe('FamilyTreePanel pass 3', () => {
++  it('shared view: view-only design renders parts/material/loads/limits read-only, no copy press', async () => {
++    sharedList = [
++      { buildId: 'bld_viewonly', name: 'TEST view shelf', owner: 'TEST-maker-three', allowVersions: false, checks, myCopyBuildId: null },
++    ];
++    render(<FamilyTreePanel buildId="bld_test" onOpenBuild={vi.fn()} />);
++    fireEvent.click(await screen.findByTestId('family-view-shared-design'));
++    const view = await screen.findByTestId('family-shared-view');
++    expect(calls('family-shared-view')).toHaveLength(1);
++    expect(calls('family-shared-view')[0][2]).toMatchObject({ buildId: 'bld_viewonly' });
++    expect(view).toHaveTextContent(/read-only/);
++    expect(view).toHaveTextContent(/viewing only/);
++    expect(view).toHaveTextContent(/part-2/);
++    expect(view).toHaveTextContent(/height 3\/4 in/);
++    expect(view).toHaveTextContent(/density 350 kg\/m3/);
++    expect(view).toHaveTextContent(/-24\.3 lbf\/ft/);
++    expect(view).toHaveTextContent(/50 lbf on part-2/);
++    expect(view).toHaveTextContent(/at most 20/);
++    expect(view).toHaveTextContent(/brief, answers and report text are not included/);
++    expect(screen.queryByTestId('family-copy-shared')).not.toBeInTheDocument();
++    expect(screen.getByText(/no global shared-designs surface yet/)).toBeInTheDocument();
++  });
++});
+diff --git a/concord-frontend/components/conkay/workshop/FamilyTreePanel.tsx b/concord-frontend/components/conkay/workshop/FamilyTreePanel.tsx
+index 06fab9d4a9..ab003056ae 100644
+--- a/concord-frontend/components/conkay/workshop/FamilyTreePanel.tsx
++++ b/concord-frontend/components/conkay/workshop/FamilyTreePanel.tsx
+@@ -17,7 +17,7 @@
+  */
+ 
+ import { useCallback, useEffect, useState } from 'react';
+-import { CopyPlus, GitBranch, Loader2, Lock, MoonStar, Share2, Trash2 } from 'lucide-react';
++import { CopyPlus, Eye, GitBranch, Loader2, Lock, MoonStar, Share2, Trash2 } from 'lucide-react';
+ import { lensRun } from '@/lib/api/client';
+ import { cn } from '@/lib/utils';
+ 
+@@ -75,6 +75,22 @@ interface SharedDesign {
+   buildId: string; name: string; owner: string; allowVersions: boolean;
+   checks: FamilyChecks; myCopyBuildId: string | null; myCopyDeleted?: boolean;
+ }
++export interface SharedDesignView {
++  buildId: string; name: string; owner: string; mine: boolean;
++  shared: boolean; allowVersions: boolean; canCopy: boolean;
++  checks: FamilyChecks; note: string;
++  design: {
++    parts: Array<{
++      id: string; kind: string; material?: string;
++      geometry?: Record<string, unknown>;
++      position?: Record<string, unknown>;
++      props?: Record<string, unknown>;
++    }>;
++    materials: Record<string, Record<string, unknown>>;
++    loadCases: Array<{ id: string; loads?: Array<{ target: string; pointLoad: unknown }> }>;
++    requirements: Array<Record<string, unknown>>;
++  };
++}
+ interface SharedListResult {
+   shared: SharedDesign[]; total?: number; truncated?: boolean; nextOffset?: number | null;
+ }
+@@ -280,6 +296,99 @@ function TreeView({ tree, currentBuildId, onOpenBuild, testId }: {
+   );
+ }
+ 
++const fmtVal = (v: unknown): string => {
++  if (v == null) return '';
++  if (typeof v === 'object') {
++    const o = v as Record<string, unknown>;
++    if ('value' in o) return fmtVal(o.value);
++    if ('si' in o) return `${fmtVal(o.si)}${o.dim ? ` (${String(o.dim)}, SI)` : ''}`;
++    return Object.entries(o).map(([k, val]) => `${k} ${fmtVal(val)}`).join(', ');
++  }
++  return String(v);
++};
++
++/**
++ * Read-only view of a shared design: exactly the sanitized design a copy
++ * would carry (parts, geometry, material properties, loads, limits, check
++ * counts), shown before any copy press — view-only designs included.
++ * Brief, answers and report text never arrive from the server.
++ */
++function SharedView({ view }: { view: SharedDesignView }) {
++  const { design } = view;
++  const frameLoads = design.parts.flatMap((part) => {
++    const fm = (part.props?.frameModel || {}) as {
++      loadCases?: Array<{ id: string; udl?: Array<{ member: string; w: unknown[] }>;
++        nodal?: Array<{ node: string; F: unknown[] }> }>;
++      factorOfSafety?: { value: unknown };
++    };
++    const lines: string[] = [];
++    for (const c of fm.loadCases || []) {
++      for (const l of c.udl || []) lines.push(`${part.id} ${c.id}: spread load on ${l.member} [${(l.w || []).map(fmtVal).join(', ')}]`);
++      for (const l of c.nodal || []) lines.push(`${part.id} ${c.id}: load at ${l.node} [${(l.F || []).map(fmtVal).join(', ')}]`);
++    }
++    if (fm.factorOfSafety?.value != null) lines.push(`${part.id} safety factor ${fmtVal(fm.factorOfSafety.value)}`);
++    return lines;
++  });
++  return (
++    <div data-testid="family-shared-view" className="space-y-2 rounded-lg border border-[color:var(--ws-line)] p-3">
++      <p className="font-semibold">{view.name} — the shared design, read-only</p>
++      <p className="text-[color:var(--ws-faint)]">
++        by {view.owner} · {view.allowVersions ? 'versions allowed' : 'viewing only'} · {view.checks.label}
++      </p>
++      <p className="text-[color:var(--ws-faint)]">{view.note}</p>
++      <ul className="space-y-1.5">
++        {design.parts.map((part) => (
++          <li key={part.id} data-testid="family-shared-view-part" className="rounded-md border border-[color:var(--ws-line-strong)] px-2.5 py-1.5">
++            <strong>{part.id}</strong> <span className="text-[color:var(--ws-faint)]">{part.kind}</span>
++            {part.geometry ? (
++              <span> · {Object.entries(part.geometry).map(([k, v]) => `${k} ${fmtVal(v)}`).join(' · ')}</span>
++            ) : null}
++            {part.material ? <span> · material {part.material}</span> : null}
++            {part.position ? (
++              <span className="text-[color:var(--ws-faint)]"> · at {Object.entries(part.position).map(([k, v]) => `${k} ${fmtVal(v)}`).join(', ')}</span>
++            ) : null}
++          </li>
++        ))}
++      </ul>
++      {Object.keys(design.materials).length ? (
++        <div data-testid="family-shared-view-materials">
++          <p className="font-medium">Materials</p>
++          <ul className="list-disc pl-5">
++            {Object.entries(design.materials).map(([key, entry]) => (
++              <li key={key}>{key}: {Object.entries(entry)
++                .filter(([k]) => k !== 'label')
++                .map(([k, v]) => `${k} ${fmtVal(v)}`).join(' · ') || 'no properties recorded'}</li>
++            ))}
++          </ul>
++        </div>
++      ) : null}
++      {frameLoads.length || design.loadCases.some((c) => c.loads?.length) ? (
++        <div data-testid="family-shared-view-loads">
++          <p className="font-medium">Loads</p>
++          <ul className="list-disc pl-5">
++            {frameLoads.map((l, i) => <li key={`frame-${i}`}>{l}</li>)}
++            {design.loadCases.flatMap((c) => (c.loads || []).map((l, i) => (
++              <li key={`${c.id}-${i}`}>{c.id}: {fmtVal(l.pointLoad)} on {l.target}</li>
++            )))}
++          </ul>
++        </div>
++      ) : null}
++      {design.requirements.length ? (
++        <div data-testid="family-shared-view-limits">
++          <p className="font-medium">Limits</p>
++          <ul className="list-disc pl-5">
++            {design.requirements.map((r, i) => (
++              <li key={i}>{String(r.id || `limit ${i + 1}`)}
++                {r.min != null ? ` at least ${fmtVal(r.min)}` : ''}
++                {r.max != null ? ` at most ${fmtVal(r.max)}` : ''}</li>
++            ))}
++          </ul>
++        </div>
++      ) : null}
++    </div>
++  );
++}
++
+ export function FamilyTreePanel({ buildId, onOpenBuild }: { buildId: string; onOpenBuild?: (id: string) => void }) {
+   const [tree, setTree] = useState<FamilyTree | null>(null);
+   const [shared, setShared] = useState<SharedDesign[]>([]);
+@@ -288,6 +397,7 @@ export function FamilyTreePanel({ buildId, onOpenBuild }: { buildId: string; onO
+   const [sharedError, setSharedError] = useState('');
+   const [sharedLoaded, setSharedLoaded] = useState(false);
+   const [sharedTree, setSharedTree] = useState<FamilyTree | null>(null);
++  const [sharedView, setSharedView] = useState<SharedDesignView | null>(null);
+   const [error, setError] = useState('');
+   const [notice, setNotice] = useState('');
+   const [creditLines, setCreditLines] = useState<FamilyCredit[]>([]);
+@@ -353,6 +463,15 @@ export function FamilyTreePanel({ buildId, onOpenBuild }: { buildId: string; onO
+     onOpenBuild?.(r.result.buildId);
+   };
+ 
++  const viewSharedDesign = async (targetBuildId: string) => {
++    if (sharedView?.buildId === targetBuildId) { setSharedView(null); return; }
++    setBusy(`view:${targetBuildId}`); setError('');
++    const r = await act<SharedDesignView>('family-shared-view', { buildId: targetBuildId });
++    setBusy('');
++    if (!r.ok || !r.result) { setError(r.message || 'That design could not be viewed.'); return; }
++    setSharedView(r.result);
++  };
++
+   const viewSharedTree = async (targetBuildId: string) => {
+     setBusy(`tree:${targetBuildId}`); setError('');
+     const r = await act<FamilyTree>('family-tree', { buildId: targetBuildId });
+@@ -371,7 +490,7 @@ export function FamilyTreePanel({ buildId, onOpenBuild }: { buildId: string; onO
+       <p className="leading-relaxed">
+         Share this design and choose whether others may build on it. Their copy is theirs, your original
+         never changes, and everybody in the line keeps credit. Credit only — this tree never shows amounts.
+-        A copy carries the design itself, never your brief, answers or report text.
++        A copy carries the design itself, never your brief, answers or report text; part names and design identifiers are genericised in the view and the copy.
+       </p>
+       {error ? <p role="alert" className="text-[color:var(--ws-amber)]">{error}</p> : null}
+       {notice ? (
+@@ -422,12 +541,17 @@ export function FamilyTreePanel({ buildId, onOpenBuild }: { buildId: string; onO
+               ? 'Private. Nobody else can see it; in other people’s trees it shows only as “a private design”, and versions behind it are not shown through it.'
+               : tree.allowVersions
+                 ? 'Shared, and others may make their own version of the design itself — not your brief, answers or report text. Turning this off later stops new versions; existing copies and their credit stay.'
+-                : 'Shared for viewing. Others cannot make their own version, and viewing alone does not record citation credit, until you allow versions.'}
++                : 'Shared for viewing: others can view the design itself (parts, materials, loads and check counts — never your brief, answers or report text), but cannot make their own version, and viewing alone does not record citation credit, until you allow versions.'}
+           </p>
+         </section>
+       ) : (
+         <section aria-label="Make your own version" className="space-y-2">
+           <div className="flex flex-wrap gap-2">
++            <button type="button" className={btn} disabled={!!busy}
++              onClick={() => void viewSharedDesign(buildId)} data-testid="family-view-shared-design-root">
++              <Eye className="h-4 w-4" aria-hidden />
++              {sharedView?.buildId === buildId ? 'Hide the shared design' : 'View the shared design'}
++            </button>
+             {tree.myCopyBuildId ? (
+               <button type="button" className={btn} disabled={!!busy}
+                 onClick={() => onOpenBuild?.(tree.myCopyBuildId!)} data-testid="family-open-my-copy">
+@@ -462,12 +586,16 @@ export function FamilyTreePanel({ buildId, onOpenBuild }: { buildId: string; onO
+         </section>
+       )}
+ 
++      {sharedView && sharedView.buildId === buildId ? <SharedView view={sharedView} /> : null}
++
+       <TreeView tree={tree} currentBuildId={buildId} onOpenBuild={onOpenBuild} testId="family-tree" />
+ 
+       <section aria-label="Shared designs" data-testid="family-shared-list" className="space-y-2 border-t border-[color:var(--ws-line)] pt-3">
+         <h4 className="text-[15px] font-semibold">Shared designs</h4>
+         <p className="text-[color:var(--ws-faint)]">
+           Designs other people shared. Some allow versions; some are shared for viewing only.
++          View any of them read-only before deciding. Shared designs appear here inside a
++          design page for now — there is no global shared-designs surface yet.
+         </p>
+         {sharedError ? (
+           <div role="alert" data-testid="family-shared-error" className="space-y-2">
+@@ -501,6 +629,11 @@ export function FamilyTreePanel({ buildId, onOpenBuild }: { buildId: string; onO
+                   </div>
+                   <p className={d.checks.state === 'passed' ? 'text-[color:var(--ws-go)]' : 'text-[color:var(--ws-faint)]'}>{d.checks.label}</p>
+                   <div className="mt-2 flex flex-wrap gap-2">
++                    <button type="button" className={btn} disabled={!!busy}
++                      onClick={() => void viewSharedDesign(d.buildId)} data-testid="family-view-shared-design">
++                      <Eye className="h-4 w-4" aria-hidden />
++                      {sharedView?.buildId === d.buildId ? 'Hide the design' : 'View the design'}
++                    </button>
+                     <button type="button" className={btn} disabled={!!busy}
+                       onClick={() => void viewSharedTree(d.buildId)} data-testid="family-view-shared-tree">
+                       <GitBranch className="h-4 w-4" aria-hidden /> See its family tree
+@@ -539,6 +672,7 @@ export function FamilyTreePanel({ buildId, onOpenBuild }: { buildId: string; onO
+             ) : null}
+           </>
+         ) : null}
++        {sharedView && sharedView.buildId !== buildId ? <SharedView view={sharedView} /> : null}
+         {sharedTree ? (
+           <div data-testid="family-shared-tree" className="space-y-2 rounded-lg border border-[color:var(--ws-line)] p-3">
+             <p className="font-semibold">{sharedTree.root.name} — its line</p>
+diff --git a/server/domains/conkay-design.js b/server/domains/conkay-design.js
+index e119a9195f..5903edeacb 100644
+--- a/server/domains/conkay-design.js
++++ b/server/domains/conkay-design.js
+@@ -76,7 +76,7 @@ import {
+   pauseOvernightRun, resumeOvernightRun, cancelOvernightRun, openOvernightWinner,
+ } from "../lib/conkay/build/overnight.js";
+ import {
+-  setBuildSharing, familySettings, listSharedBuilds, copyBuildVersion, familyTree,
++  setBuildSharing, familySettings, listSharedBuilds, copyBuildVersion, familyTree, sharedDesignView,
+ } from "../lib/conkay/build/family-tree.js";
+ 
+ const SESSION_CACHE_MAX = 64;
+@@ -1042,4 +1042,7 @@ export default function registerConkayDesignActions(registerLensActionRaw, deps
+   family("family-shared-list", (db, me, p) => listSharedBuilds(db, { userId: me, limit: p.limit, offset: p.offset }));
+   family("family-copy", (db, me, p) => copyBuildVersion(db, { userId: me, buildId: p.buildId, another: p.another })); // strict boolean in lib: "false" never copies
+   family("family-tree", (db, me, p) => familyTree(db, { userId: me, buildId: p.buildId }));
++  // Read-only shared view (sanitized allowlist, view-only included): no
++  // ask-first — reading a design someone shared publishes/contacts nothing.
++  family("family-shared-view", (db, me, p) => sharedDesignView(db, { userId: me, buildId: p.buildId }));
+ }
+diff --git a/server/lib/conkay/build/family-tree.js b/server/lib/conkay/build/family-tree.js
+index e322e44fe8..8254f13bc9 100644
+--- a/server/lib/conkay/build/family-tree.js
++++ b/server/lib/conkay/build/family-tree.js
+@@ -23,6 +23,13 @@
+ // answers, report headline/text, plan summary/assumptions/sources, design
+ // name/id, node names or unknown extra fields: none of those are shown on
+ // the shared surface and none are copied, so re-sharing a copy cannot
++// launder them. Design identifiers are genericised too (parts become
++// part-N, joints/members/cases likewise) and enum strings in known solver
++// keys survive only when they are in that key's real vocabulary (shape,
++// kind, axis, salt, component-library id, …), so a one-token client name
++// planted in a solver key cannot launder through a re-share either. A
++// shared design can be viewed read-only through the same sanitized
++// allowlist (sharedDesignView) before any copy press, view-only included.
+ // launder a now-private ancestor's brief to a third person. The copy gets a
+ // generic brief/name, a fresh design id, generic node names, sanitized
+ // materials/props (known solver keys, quantity/enum strings only) and a
+@@ -49,6 +56,8 @@
+ import crypto from "node:crypto";
+ import { registerCitation } from "../../../economy/royalty-cascade.js";
+ import { listParameters } from "./edit.js";
++import { getComponent } from "../components/index.js";
++import { getMaterial } from "../materials/index.js";
+ 
+ export const FAMILY_SOURCE_KINDS = ["manual_copy", "overnight_winner"];
+ export const FAMILY_MAX_ANCESTORS = 50;
+@@ -79,7 +88,14 @@ const REQUIRED_COLUMNS = {
+     "source_kind", "copy_slot", "run_id", "version_id", "created_at"],
+ };
+ 
+-/** Column-level truth: a partial table shape is not ready (fail closed). */
++const REQUIRED_CLAIM_INDEXES = ["idx_conkay_lineage_manual_claim", "idx_conkay_lineage_winner_claim"];
++
++/**
++ * Shape truth, fail closed: required columns AND the unique claim indexes
++ * must exist. Columns alone overclaim — a hand-made lineage table with
++ * duplicate claim rows has the columns but no claim protection, and the
++ * copy claim depends on those indexes (migration 556 repairs the shape).
++ */
+ export function hasFamilyTables(db) {
+   try {
+     if (!db) return false;
+@@ -89,7 +105,11 @@ export function hasFamilyTables(db) {
+       );
+       if (!columns.every((c) => present.has(c))) return false;
+     }
+-    return true;
++    const indexes = new Map(
++      db.prepare("SELECT name, \"unique\" AS uniq FROM pragma_index_list('conkay_build_lineage')")
++        .all().map((r) => [r.name, r.uniq]),
++    );
++    return REQUIRED_CLAIM_INDEXES.every((name) => indexes.get(name) === 1);
+   } catch { return false; }
+ }
+ 
+@@ -233,8 +253,8 @@ export function setBuildSharing(db, { userId, buildId, shared, allowVersions } =
+     note: !nextShared
+       ? "Private again. Existing copies and their credit stay; in other people's trees this design shows only as “a private design”, and versions behind it are not shown through it."
+       : nextAllow
+-        ? "Shared, and others may make their own version of the design itself — not your brief, answers or report text. Their copy is theirs; your original never changes. Credit is recorded for ancestors who allowed versions or citation, and any partial credit is reported plainly."
+-        : "Shared for viewing. Others cannot make their own version, and viewing alone does not record citation credit, until you allow versions.",
++        ? "Shared, and others may view the design itself and make their own version of it — not your brief, answers or report text. Part names and design identifiers are genericised in the view and the copy. Their copy is theirs; your original never changes. Credit is recorded for ancestors who allowed versions or citation, and any partial credit is reported plainly."
++        : "Shared for viewing: others can view the design itself (parts, materials, loads and check counts — never your brief, answers or report text), but cannot make their own version, and viewing alone does not record citation credit, until you allow versions.",
+   };
+ }
+ 
+@@ -291,6 +311,46 @@ export function listSharedBuilds(db, { userId, limit = 30, offset = 0 } = {}) {
+   };
+ }
+ 
++/**
++ * Read-only view of a shared design, before any copy press (pass 3).
++ * "Shared for viewing" must mean viewable: parts with geometry, material
++ * properties, loads, limits and check counts — served from the SAME
++ * sanitized allowlist a copy carries, so the view can never exceed copy
++ * consent and exactly matches what "Make my own version" would transfer.
++ * Brief, answers and report text are never in the payload. Private (or
++ * corrupt-sharing) designs read as not_found; viewing never grants copy.
++ */
++export function sharedDesignView(db, { userId, buildId } = {}) {
++  if (!hasFamilyTables(db)) return notReady();
++  if (isGuest(userId)) return authRequired();
++  const row = buildRow(db, buildId);
++  if (!row) return notFound();
++  const mine = row.user_id === userId;
++  const sharing = sharingForRow(db, row);
++  if (!mine && !sharing.shared) return notFound();
++  const payload = sanitizedCopy(row, designName(row) || "Shared design");
++  const ir = parse(payload.planJson, null)?.ir || {};
++  const copy = myCopyState(db, userId, row.id);
++  return {
++    ok: true, buildId: row.id, name: designName(row) || "Untitled design",
++    owner: ownerName(db, row.user_id, userId), mine,
++    shared: sharing.shared, allowVersions: sharing.allowVersions,
++    canCopy: !mine && sharing.shared && sharing.allowVersions,
++    myCopyBuildId: copy.myCopyBuildId,
++    myCopyDeleted: copy.myCopyDeleted,
++    checks: checkSummary(row),
++    design: {
++      parts: ir.nodes || [],
++      materials: ir.materials || {},
++      loadCases: ir.loadCases || [],
++      requirements: ir.requirements || [],
++    },
++    note: sharing.allowVersions
++      ? "This is exactly what your own version would carry: the design itself, with part names and identifiers genericised. The brief, answers and report text are not included."
++      : "Shared for viewing: this is the design itself, with part names and identifiers genericised. The brief, answers and report text are not included, and versions are not allowed.",
++  };
++}
++
+ function lineageRow(db, childBuildId) {
+   return db.prepare("SELECT * FROM conkay_build_lineage WHERE child_build_id = ?").get(String(childBuildId || "")) || null;
+ }
+@@ -468,9 +528,66 @@ const MATERIAL_PROP_KEYS = new Set([
+   "compressiveStrength", "shearModulus", "thermalExpansion",
+ ]);
+ 
++// Real vocabularies for enum strings in known solver keys (pass 3): a
++// one-token client/project name planted in shape/component/salt/… must not
++// launder through a re-share. Where no vocabulary exists, the string is
++// dropped or genericised — never carried on trust.
++const SHAPE_VOCAB = new Set([
++  "box", "plate", "rect", "bar", "cylinder", "round", "rod", "sphere",
++  "i-beam", "rect-tube", "round-tube", "channel", "angle", "tee", "pipe",
++  "tube", "bolt", "extrude", "revolve", "loft", "cad-body", "properties",
++  "shell", "ellipsoid-shell", "circle", "ellipse", "naca", "fibre",
++  "platelet", "disk", "annulus", "cone", "torus", "wedge", "prism",
++]);
++const KIND_VOCAB = new Set([
++  "Part", "Assembly", "Beam", "Bolt", "Joint", "Plate", "Seat", "Tire",
++  "Actuator", "Limb", "Material", "SafetyCase", "SafetyFunction",
++  "SafetyTrain", "SafetyComponent", "SupportItem",
++]);
++const SALT_VOCAB = new Set([
++  "NaCl", "KCl", "CaCl2", "CaCl2·2H2O", "MgCl2", "MgCl2·6H2O", "MgSO4·7H2O",
++  "CaSO4·2H2O", "Na2SO4", "K2SO4", "NaHCO3", "KHCO3", "Na2CO3", "CaCO3",
++  "Ca(NO3)2·4H2O", "KNO3", "KH2PO4", "K2HPO4", "(NH4)2SO4", "NH4Cl",
++  "NaOH", "KOH", "HCl", "H3PO4",
++]); // mirrors SALT_NAMES in physics/solvers/science-engines.js
++const DIM_VOCAB = new Set([
++  "length", "area", "volume", "mass", "force", "force_per_length",
++  "pressure", "stress", "temperature", "time", "velocity", "acceleration",
++  "energy", "power", "torque", "angle", "density", "ratio", "material",
++  "mass_concentration", "amount", "voltage", "current", "resistance",
++  "frequency", "stiffness", "thermal_conductivity",
++]);
++const ENUM_VOCAB = {
++  shape: SHAPE_VOCAB,
++  kind: KIND_VOCAB,
++  salt: SALT_VOCAB,
++  dim: DIM_VOCAB,
++  axis: new Set(["x", "y", "z"]),
++  fix: new Set(["x", "y", "z", "rx", "ry", "rz"]),
++  fayingSurface: new Set(["A", "B", "C"]),
++  holeType: new Set(["standard", "oversize", "slotted", "short-slotted", "long-slotted"]),
++  fatigueCategory: new Set(["A", "B", "C", "D", "E", "Eprime", "F"]),
++  support: new Set(["simply-supported", "cantilever", "fixed", "pinned", "free", "guided"]),
++  type: new Set(["CONTAINS", "SUPPORTS", "CONNECTS", "point", "udl", "rect", "disk",
++    "annulus", "pipe", "adiabatic", "conv", "q", "T"]),
++};
++// Component ids are validated against the real component library; anything
++// not in it (including a planted token) is dropped.
++function isLibraryComponent(id) {
++  try { return !!getComponent(id); } catch { return false; }
++}
++
+ function cleanString(key, value) {
+   if (typeof value !== "string" || value.length > 80) return undefined;
+-  if (STRING_KEYS.has(key)) return ENUM_LIKE.test(value) || ID_LIKE.test(value) ? value : undefined;
++  if (key === "component") return isLibraryComponent(value) ? value : undefined;
++  if (ENUM_VOCAB[key]) return ENUM_VOCAB[key].has(value) ? value : undefined;
++  if (STRING_KEYS.has(key)) {
++    // id/member/node/part/i/j/material/role/solver: structural references
++    // are remapped by the caller where they must survive; a bare string
++    // here is never carried (material refs remap-or-drop in sanitizedCopy,
++    // report solver is genericised, role has no vocabulary).
++    return undefined;
++  }
+   return QUANTITY_LIKE.test(value.trim()) ? value.trim() : undefined;
+ }
+ 
+@@ -496,34 +613,47 @@ function cleanValue(key, value, depth = 0) {
+   return undefined;
+ }
+ 
+-function cleanFrameModel(fm) {
++function cleanFrameModel(fm, nodeIdMap = new Map()) {
+   if (!fm || typeof fm !== "object") return undefined;
+-  const idOf = (v) => (typeof v === "string" && ID_LIKE.test(v) ? v : undefined);
++  // Structural identifiers are genericised consistently (joint-N/member-N/
++  // case-N; part references remap to the copy's part-N), so a planted token
++  // in a joint/member/case id cannot launder, and references still resolve.
++  const jointMap = new Map();
++  const joints = (Array.isArray(fm.nodes) ? fm.nodes : []).slice(0, 500)
++    .filter((n) => n && typeof n.id === "string" && ID_LIKE.test(n.id));
++  joints.forEach((n, i) => jointMap.set(n.id, `joint-${i + 1}`));
++  const memberMap = new Map();
++  const members = (Array.isArray(fm.members) ? fm.members : []).slice(0, 500)
++    .filter((m) => m && jointMap.has(m.i) && jointMap.has(m.j));
++  members.forEach((m, i) => { if (typeof m.id === "string") memberMap.set(m.id, `member-${i + 1}`); });
+   const vec = (a) => (Array.isArray(a)
+     ? a.slice(0, 3).map((v) => cleanValue("w", v)).filter((v) => v !== undefined)
+     : undefined);
+   const out = {
+-    nodes: (Array.isArray(fm.nodes) ? fm.nodes : []).slice(0, 500)
+-      .filter((n) => idOf(n?.id))
+-      .map((n) => ({ id: n.id, x: cleanValue("x", n.x ?? 0), y: cleanValue("y", n.y ?? 0), z: cleanValue("z", n.z ?? 0) })),
+-    members: (Array.isArray(fm.members) ? fm.members : []).slice(0, 500)
+-      .filter((m) => idOf(m?.id) && idOf(m?.i) && idOf(m?.j))
+-      .map((m) => ({ id: m.id, i: m.i, j: m.j, ...(idOf(m.part) ? { part: m.part } : {}) })),
++    nodes: joints.map((n) => ({
++      id: jointMap.get(n.id),
++      x: cleanValue("x", n.x ?? 0), y: cleanValue("y", n.y ?? 0), z: cleanValue("z", n.z ?? 0),
++    })),
++    members: members.map((m, i) => ({
++      id: `member-${i + 1}`, i: jointMap.get(m.i), j: jointMap.get(m.j),
++      ...(nodeIdMap.has(m.part) ? { part: nodeIdMap.get(m.part) } : {}),
++    })),
+     supports: (Array.isArray(fm.supports) ? fm.supports : []).slice(0, 200)
+-      .filter((s) => idOf(s?.node))
+-      .map((s) => ({
+-        node: s.node,
+-        fix: (Array.isArray(s.fix) ? s.fix : []).filter((f) => ENUM_LIKE.test(String(f))).slice(0, 6),
++      .filter((sup) => jointMap.has(sup?.node))
++      .map((sup) => ({
++        node: jointMap.get(sup.node),
++        fix: (Array.isArray(sup.fix) ? sup.fix : [])
++          .filter((f) => ENUM_VOCAB.fix.has(String(f))).slice(0, 6),
+       })),
+     loadCases: (Array.isArray(fm.loadCases) ? fm.loadCases : []).slice(0, 100).map((c, ci) => ({
+-      id: idOf(c?.id) || `case-${ci + 1}`,
++      id: `case-${ci + 1}`,
+       ...(Array.isArray(c?.nodal) ? {
+-        nodal: c.nodal.slice(0, 200).filter((l) => idOf(l?.node))
+-          .map((l) => ({ node: l.node, F: vec(l.F), ...(l.M ? { M: vec(l.M) } : {}) })),
++        nodal: c.nodal.slice(0, 200).filter((l) => jointMap.has(l?.node))
++          .map((l) => ({ node: jointMap.get(l.node), F: vec(l.F), ...(l.M ? { M: vec(l.M) } : {}) })),
+       } : {}),
+       ...(Array.isArray(c?.udl) ? {
+-        udl: c.udl.slice(0, 200).filter((l) => idOf(l?.member))
+-          .map((l) => ({ member: l.member, w: vec(l.w) })),
++        udl: c.udl.slice(0, 200).filter((l) => memberMap.has(l?.member))
++          .map((l) => ({ member: memberMap.get(l.member), w: vec(l.w) })),
+       } : {}),
+     })),
+   };
+@@ -535,12 +665,12 @@ function cleanFrameModel(fm) {
+   return out;
+ }
+ 
+-function cleanProps(props) {
++function cleanProps(props, nodeIdMap = new Map()) {
+   if (!props || typeof props !== "object") return undefined;
+   const out = {};
+   for (const [k, v] of Object.entries(props).slice(0, 80)) {
+     if (!PROP_KEYS.has(k)) continue;
+-    const cleaned = k === "frameModel" ? cleanFrameModel(v) : cleanValue(k, v);
++    const cleaned = k === "frameModel" ? cleanFrameModel(v, nodeIdMap) : cleanValue(k, v);
+     if (cleaned !== undefined) out[k] = cleaned;
+   }
+   return Object.keys(out).length ? out : undefined;
+@@ -599,19 +729,43 @@ function sanitizedCopy(parent, name) {
+   const plan = parse(parent.plan_json, null);
+   const ir = plan?.ir || {};
+   const { materials, map: materialMap } = cleanMaterials(ir.materials);
+-  const nodes = (Array.isArray(ir.nodes) ? ir.nodes : []).slice(0, 1000)
+-    .filter((n) => n && typeof n.id === "string" && ID_LIKE.test(n.id))
++  // A part may reference a library material by id with no entry in
++  // ir.materials (e.g. steel-a36): resolve it to a sanitized property
++  // entry under a generic key, or the copy/view would lose the material.
++  // Unknown references still drop — never carried dangling or as a token.
++  for (const n of Array.isArray(ir.nodes) ? ir.nodes : []) {
++    const ref = n?.material;
++    if (typeof ref !== "string" || materialMap.has(ref)) continue;
++    let lib = null;
++    try { lib = getMaterial(ref); } catch { lib = null; }
++    if (!lib) continue;
++    const key = `material-${Object.keys(materials).length + 1}`;
++    const entry = { label: key };
++    if (Number.isFinite(lib.densityKgM3)) entry.density = { value: `${lib.densityKgM3} kg/m3` };
++    if (Number.isFinite(lib.youngsModulusPa)) entry.youngsModulus = { value: `${lib.youngsModulusPa} Pa` };
++    if (Number.isFinite(lib.poisson)) entry.poisson = { value: lib.poisson };
++    if (Number.isFinite(lib.yieldPa)) entry.yield = { value: `${lib.yieldPa} Pa` };
++    if (Number.isFinite(lib.ultimatePa)) entry.ultimateTensile = { value: `${lib.ultimatePa} Pa` };
++    materials[key] = entry;
++    materialMap.set(ref, key);
++  }
++  const rawNodes = (Array.isArray(ir.nodes) ? ir.nodes : []).slice(0, 1000)
++    .filter((n) => n && typeof n.id === "string" && ID_LIKE.test(n.id));
++  // Part identifiers genericise consistently (part-N): node names are free
++  // text the shared surface never showed, and a planted token in a node id
++  // must not launder through a re-share. References remap through this map.
++  const nodeIdMap = new Map(rawNodes.map((n, i) => [n.id, `part-${i + 1}`]));
++  const nodes = rawNodes
+     .map((n) => {
+       const node = {
+-        id: n.id,
+-        kind: typeof n.kind === "string" && ENUM_LIKE.test(n.kind) ? n.kind : "Part",
+-        // Node names are free text the shared surface never showed; the
+-        // structural id is the name a copy carries.
+-        name: n.id,
++        id: nodeIdMap.get(n.id),
++        kind: KIND_VOCAB.has(n.kind) ? n.kind : "Part",
++        name: nodeIdMap.get(n.id),
+       };
+       if (typeof n.material === "string") {
+-        const mapped = materialMap.get(n.material)
+-          || (ENUM_LIKE.test(n.material) ? n.material : undefined);
++        // Remap-or-drop: a material reference absent from the materials map
++        // is dropped, never carried dangling (or as a planted token).
++        const mapped = materialMap.get(n.material);
+         if (mapped) node.material = mapped;
+       }
+       if (n.position && typeof n.position === "object") {
+@@ -624,23 +778,22 @@ function sanitizedCopy(parent, name) {
+       }
+       const geometry = cleanGeometry(n.geometry);
+       if (geometry) node.geometry = geometry;
+-      const props = cleanProps(n.props);
++      const props = cleanProps(n.props, nodeIdMap);
+       if (props) node.props = props;
+       return node;
+     });
+-  const nodeIds = new Set(nodes.map((n) => n.id));
+   const edges = (Array.isArray(ir.edges) ? ir.edges : []).slice(0, 2000)
+-    .filter((e) => nodeIds.has(e?.from) && nodeIds.has(e?.to))
++    .filter((e) => nodeIdMap.has(e?.from) && nodeIdMap.has(e?.to))
+     .map((e) => ({
+-      from: e.from, to: e.to,
+-      type: typeof e.type === "string" && ENUM_LIKE.test(e.type) ? e.type : "CONTAINS",
++      from: nodeIdMap.get(e.from), to: nodeIdMap.get(e.to),
++      type: ENUM_VOCAB.type.has(e.type) ? e.type : "CONTAINS",
+     }));
+   const loadCases = (Array.isArray(ir.loadCases) ? ir.loadCases : []).slice(0, 100)
+     .map((c, ci) => ({
+-      id: typeof c?.id === "string" && ID_LIKE.test(c.id) ? c.id : `case-${ci + 1}`,
++      id: `case-${ci + 1}`,
+       loads: (Array.isArray(c?.loads) ? c.loads : []).slice(0, 200)
+-        .filter((l) => typeof l?.target === "string" && ID_LIKE.test(l.target))
+-        .map((l) => ({ target: l.target, pointLoad: cleanValue("pointLoad", l.pointLoad) }))
++        .filter((l) => nodeIdMap.has(l?.target))
++        .map((l) => ({ target: nodeIdMap.get(l.target), pointLoad: cleanValue("pointLoad", l.pointLoad) }))
+         .filter((l) => l.pointLoad !== undefined),
+     }));
+   const requirements = (Array.isArray(ir.requirements) ? ir.requirements : []).slice(0, 100)
+@@ -649,11 +802,11 @@ function sanitizedCopy(parent, name) {
+         if (v && typeof v === "object") {
+           const si = cleanValue("si", v.si);
+           return si === undefined ? undefined
+-            : { si, ...(typeof v.dim === "string" && ENUM_LIKE.test(v.dim) ? { dim: v.dim } : {}) };
++            : { si, ...(DIM_VOCAB.has(v.dim) ? { dim: v.dim } : {}) };
+         }
+         return cleanValue("min", v);
+       };
+-      const out = { id: typeof r?.id === "string" && ID_LIKE.test(r.id) ? r.id : `requirement-${ri + 1}` };
++      const out = { id: `requirement-${ri + 1}` };
+       const min = bound(r?.min); if (min !== undefined) out.min = min;
+       const max = bound(r?.max); if (max !== undefined) out.max = max;
+       return out;
+@@ -662,7 +815,8 @@ function sanitizedCopy(parent, name) {
+   const verdict = REPORT_VERDICTS.has(report?.verdict) ? report.verdict : "planned";
+   const checked = Array.isArray(report?.checked)
+     ? report.checked.slice(0, 500).map((c, i) => ({
+-      solver: typeof c?.solver === "string" && ENUM_LIKE.test(c.solver) ? c.solver : "solver",
++      // Report detail text is not copied; the solver name genericises too.
++      solver: "solver",
+       target: "design",
+       targetName: name,
+       status: c?.pass ? "PASS" : "FAIL",
+@@ -984,14 +1138,103 @@ const canonical = (v) => {
+  * limits, and any other solver-input block that differs. The full list is
+  * returned with its total; the panel caps display at 20 with an expand
+  * marker. "Exact copy" is never claimed — only that the compared fields
+- * match. Null when either side is not visible to the viewer.
++ * match. A manual-copy edge diffs against the sanitized copy baseline so
++ * sanitization is never reported as copier edits or dropped-field names.
++ * Null when either side is not visible to the viewer.
++ */
++/**
++ * Align a sanitized copy baseline to the child's own identifiers before
++ * diffing: copies made before identifier genericisation (and hand-edited
++ * records) keep original part/joint/member/case ids and material keys, so
++ * rename the baseline's generic ids to the child's by position — the copy
++ * preserved order — or every part would read as added+removed.
+  */
++function alignCopyBaseline(baseline, after) {
++  const ir = JSON.parse(JSON.stringify(baseline));
++  const afterNodes = Array.isArray(after.nodes) ? after.nodes : [];
++  const rename = new Map();
++  (ir.nodes || []).forEach((node, i) => {
++    const target = afterNodes[i];
++    if (target?.id && target.id !== node.id) rename.set(node.id, target.id);
++  });
++  (ir.nodes || []).forEach((node, i) => {
++    const target = afterNodes[i];
++    if (target?.id) { node.id = target.id; node.name = target.name || target.id; }
++    const fm = node.props?.frameModel;
++    const afm = target?.props?.frameModel;
++    if (fm && afm) {
++      const jointRename = new Map((fm.nodes || []).map((j, ji) => [j.id, afm.nodes?.[ji]?.id || j.id]));
++      const memberRename = new Map((fm.members || []).map((m, mi) => [m.id, afm.members?.[mi]?.id || m.id]));
++      fm.nodes = (fm.nodes || []).map((j) => ({ ...j, id: jointRename.get(j.id) || j.id }));
++      fm.members = (fm.members || []).map((m) => ({
++        ...m, id: memberRename.get(m.id) || m.id,
++        i: jointRename.get(m.i) || m.i, j: jointRename.get(m.j) || m.j,
++        ...(m.part && rename.has(m.part) ? { part: rename.get(m.part) } : {}),
++      }));
++      fm.supports = (fm.supports || []).map((sup) => ({ ...sup, node: jointRename.get(sup.node) || sup.node }));
++      fm.loadCases = (fm.loadCases || []).map((c, ci) => ({
++        ...c, id: afm.loadCases?.[ci]?.id || c.id,
++        ...(c.nodal ? { nodal: c.nodal.map((l) => ({ ...l, node: jointRename.get(l.node) || l.node })) } : {}),
++        ...(c.udl ? { udl: c.udl.map((l) => ({ ...l, member: memberRename.get(l.member) || l.member })) } : {}),
++      }));
++    }
++  });
++  ir.edges = (ir.edges || []).map((e) => ({
++    ...e, from: rename.get(e.from) || e.from, to: rename.get(e.to) || e.to,
++  }));
++  ir.loadCases = (ir.loadCases || []).map((c, ci) => ({
++    ...c, id: after.loadCases?.[ci]?.id || c.id,
++    loads: (c.loads || []).map((l) => ({ ...l, target: rename.get(l.target) || l.target })),
++  }));
++  ir.requirements = (ir.requirements || []).map((r, ri) => ({
++    ...r, id: after.requirements?.[ri]?.id || r.id,
++  }));
++  // Material keys: baseline material-N aligns to the child key that
++  // sanitizes to material-N (order preserved), when the child kept its keys.
++  const { map: childMaterialMap } = cleanMaterials(after.materials);
++  const materialRename = new Map();
++  for (const [childKey, generic] of childMaterialMap) {
++    if (ir.materials?.[generic] && childKey !== generic) materialRename.set(generic, childKey);
++  }
++  if (materialRename.size) {
++    const materials = {};
++    for (const [k, v] of Object.entries(ir.materials || {})) {
++      const key = materialRename.get(k) || k;
++      materials[key] = { ...v, label: after.materials?.[key]?.label || v.label };
++    }
++    ir.materials = materials;
++    for (const node of ir.nodes || []) {
++      if (node.material && materialRename.has(node.material)) node.material = materialRename.get(node.material);
++    }
++  }
++  return ir;
++}
++
+ function changesBetween(db, parentRow, childRow, viewerId) {
+   if (!parentRow || !childRow) return null;
+   if (!canSee(db, parentRow, viewerId) || !canSee(db, childRow, viewerId)) return null;
+-  const before = parse(parentRow.plan_json, null)?.ir;
++  const parentIr = parse(parentRow.plan_json, null)?.ir;
+   const after = parse(childRow.plan_json, null)?.ir;
+-  if (!before || !after) return null;
++  if (!parentIr || !after) return null;
++  // A manual-copy step reads as a copy, not as copier edits (pass 3):
++  // diff the child against the sanitized copy payload the press actually
++  // carried, so genericised name/material labels, dropped private fields
++  // (whose names must never be disclosed) and allowlist load/limit shaping
++  // are not reported as changes nobody made. Real edits after the copy
++  // still diff against that baseline and show normally.
++  let before = parentIr;
++  let copyNote = null;
++  const edge = lineageRow(db, childRow.id);
++  if (edge && String(edge.parent_build_id) === String(parentRow.id)
++    && edge.source_kind === "manual_copy") {
++    const baseline = parse(
++      sanitizedCopy(parentRow, after.design?.name || "My version").planJson, null,
++    )?.ir;
++    if (baseline) {
++      before = alignCopyBaseline(baseline, after);
++      copyNote = "copied as their own version — brief, answers and report details were not carried, and part names, identifiers and material labels were genericised";
++    }
++  }
+   const out = [];
+   const beforeName = before.design?.name || null;
+   const afterName = after.design?.name || null;
+@@ -1071,13 +1314,19 @@ function changesBetween(db, parentRow, childRow, viewerId) {
+   if (canonical(before.requirements ?? []) !== canonical(after.requirements ?? [])) {
+     out.push("limits (requirements) changed");
+   }
+-  if (canonical(before.materials ?? {}) !== canonical(after.materials ?? {})
++  // Material definitions compare sanitized on both sides: source text and
++  // labels are not design changes, numeric properties are.
++  if (canonical(cleanMaterials(before.materials).materials)
++    !== canonical(cleanMaterials(after.materials).materials)
+     && !out.some((c) => /material:/.test(c))) {
+     out.push("material definitions changed");
+   }
+   if (!out.length) {
+-    out.push("no recorded changes in name, parts, sizes, material, loads, safety or conditions — the compared fields match");
++    out.push(copyNote
++      ? "no recorded changes since the copy in name, parts, sizes, material, loads, safety or conditions — the compared fields match"
++      : "no recorded changes in name, parts, sizes, material, loads, safety or conditions — the compared fields match");
+   }
++  if (copyNote) out.unshift(copyNote);
+   return { changes: out, total: out.length };
+ }
+ 
+diff --git a/server/migrations/556_conkay_family_tree.js b/server/migrations/556_conkay_family_tree.js
+index 1b7a7337d4..0ac62cc50f 100644
+--- a/server/migrations/556_conkay_family_tree.js
++++ b/server/migrations/556_conkay_family_tree.js
+@@ -11,9 +11,14 @@
+ //                       parent per copy slot, one build per overnight winner.
+ //
+ // up() is shape-repairing: a pre-existing partial table (an interrupted or
+-// hand-made shape) gains its missing columns instead of throwing at index
+-// creation. hasFamilyTables() in family-tree.js column-checks the result
+-// and fails closed until the full shape is present.
++// hand-made shape) gains its missing columns, and duplicate rows that
++// would make the unique claim indexes throw are repaired first — duplicate
++// manual-claim slots are reassigned to the next free slot (rows preserved),
++// a duplicate overnight-winner claim keeps the earliest row's run/version
++// and clears the later row's, duplicate child rows keep the earliest, and
++// duplicate sharing rows keep the latest state. hasFamilyTables() in
++// family-tree.js verifies columns AND the claim indexes, failing closed
++// until the full shape is present.
+ 
+ export const description = "ConKay build sharing consent and invention family-tree lineage";
+ 
+@@ -51,9 +56,54 @@ function ensureTable(db, table, columns, primaryKey) {
+   }
+ }
+ 
++
++function repairDuplicates(db) {
++  // Duplicate sharing rows (no-PK shape): latest state wins.
++  db.exec(`DELETE FROM conkay_build_sharing WHERE rowid NOT IN (
++    SELECT rowid FROM conkay_build_sharing s
++    WHERE s.rowid = (SELECT rowid FROM conkay_build_sharing
++      WHERE build_id = s.build_id ORDER BY updated_at DESC, rowid DESC LIMIT 1))`);
++  // Duplicate child rows: earliest lineage wins.
++  db.exec(`DELETE FROM conkay_build_lineage WHERE rowid NOT IN (
++    SELECT MIN(rowid) FROM conkay_build_lineage GROUP BY child_build_id)`);
++  // Duplicate manual-claim slots: reassign later rows to the next free
++  // slot for that copier+parent, preserving every lineage row.
++  const manual = db.prepare(`SELECT rowid, copied_by, parent_build_id, copy_slot
++    FROM conkay_build_lineage WHERE source_kind = 'manual_copy' ORDER BY rowid`).all();
++  const seen = new Set();
++  const maxSlot = new Map();
++  const groupOf = (r) => JSON.stringify([r.copied_by, r.parent_build_id]);
++  for (const r of manual) {
++    const group = groupOf(r);
++    maxSlot.set(group, Math.max(maxSlot.get(group) ?? -1, r.copy_slot));
++  }
++  for (const r of manual) {
++    const group = groupOf(r);
++    const key = JSON.stringify([group, r.copy_slot]);
++    if (!seen.has(key)) { seen.add(key); continue; }
++    const next = (maxSlot.get(group) ?? -1) + 1;
++    maxSlot.set(group, next);
++    seen.add(JSON.stringify([group, next]));
++    db.prepare("UPDATE conkay_build_lineage SET copy_slot = ? WHERE rowid = ?").run(next, r.rowid);
++  }
++  // Duplicate overnight-winner claims: earliest keeps run/version, later
++  // rows keep their lineage with the claim identity cleared.
++  const winners = db.prepare(`SELECT rowid, run_id, version_id FROM conkay_build_lineage
++    WHERE source_kind = 'overnight_winner' AND run_id IS NOT NULL AND version_id IS NOT NULL
++    ORDER BY rowid`).all();
++  const seenWinner = new Set();
++  for (const r of winners) {
++    const key = JSON.stringify([r.run_id, r.version_id]);
++    if (!seenWinner.has(key)) { seenWinner.add(key); continue; }
++    db.prepare("UPDATE conkay_build_lineage SET run_id = NULL, version_id = NULL WHERE rowid = ?")
++      .run(r.rowid);
++  }
++}
++
+ export function up(db) {
+   ensureTable(db, "conkay_build_sharing", SHARING_COLUMNS, "build_id");
+   ensureTable(db, "conkay_build_lineage", LINEAGE_COLUMNS, "child_build_id");
++  repairDuplicates(db);
+   db.exec(`
+     CREATE INDEX IF NOT EXISTS idx_conkay_sharing_shared
+       ON conkay_build_sharing(shared, updated_at DESC);
+diff --git a/server/tests/conkay-family-tree.test.js b/server/tests/conkay-family-tree.test.js
+index 3d30540d59..a477b809f5 100644
+--- a/server/tests/conkay-family-tree.test.js
++++ b/server/tests/conkay-family-tree.test.js
+@@ -11,7 +11,8 @@ import { up as m556, down as m556down } from "../migrations/556_conkay_family_tr
+ import { saveBuild, loadBuild } from "../lib/conkay/build/index.js";
+ import {
+   setBuildSharing, familySettings, listSharedBuilds, copyBuildVersion,
+-  familyTree, recordLineage, assertNoCycle, sharingOf,
++  familyTree, recordLineage, assertNoCycle, sharingOf, sharedDesignView,
++  hasFamilyTables,
+ } from "../lib/conkay/build/family-tree.js";
+ import { startOvernightRun, stepOvernightRun, openOvernightWinner } from "../lib/conkay/build/overnight.js";
+ import { askFirst } from "../lib/ask-first.js";
+@@ -242,7 +243,7 @@ test("tree shows what changed and whether checks passed, from real records; not-
+   // edit save would land it) and their report now has a failing check.
+   const childRow = db.prepare("SELECT * FROM conkay_builds WHERE id = ?").get(child.buildId);
+   const plan = JSON.parse(childRow.plan_json);
+-  plan.ir.nodes.find((n) => n.id === "BOARD").geometry.height = "1 in";
++  plan.ir.nodes.find((n) => n.geometry?.height).geometry.height = "1 in"; // copy part ids are genericised (part-N)
+   db.prepare("UPDATE conkay_builds SET plan_json = ?, report_json = ? WHERE id = ?")
+     .run(JSON.stringify(plan), JSON.stringify(report(2, 1)), child.buildId);
+   shareAllow(db, child.buildId, "u2");
+@@ -601,8 +602,10 @@ test("pass2 changes honesty: name/load/safety/conditions/material/size/part dete
+   insertLineage(db, "bld_many_child", "bld_many_parent", "u2");
+   shareAllow(db, "bld_many_child", "u2");
+   const manyTree = familyTree(db, { userId: "u1", buildId: "bld_many_parent" });
+-  assert.equal(manyTree.descendants[0].changesTotal, 30);
+-  assert.equal(manyTree.descendants[0].changes.length, 30, "full list available for expand, cap is display-only");
++  // 30 height edits + the copy-step note (pass 3) = 31, all returned.
++  assert.equal(manyTree.descendants[0].changesTotal, 31);
++  assert.equal(manyTree.descendants[0].changes.length, 31, "full list available for expand, cap is display-only");
++  assert.equal(manyTree.descendants[0].changes.filter((c) => /height/.test(c)).length, 30);
+ });
+ 
+ test("pass2 private descendant: placeholder exact keys, subtree collapsed, shared grandchild not traversed to", () => {
+@@ -814,3 +817,222 @@ test("pass2 cross-process copies: different users and another x4 resolve without
+     check.close();
+   } finally { rmSync(dir, { recursive: true, force: true }); }
+ });
++
++test("pass3 shared view: view-only design is viewable read-only from the sanitized allowlist; private is not_found; view matches copy payload", () => {
++  const { db } = setup();
++  const ir = shelf("TEST viewable shelf");
++  ir.loadCases = [{ id: "books-top", loads: [{ target: "BOARD", pointLoad: "50 lbf" }] }];
++  ir.requirements = [{ id: "REQ-1", max: { si: 20, dim: "mass" } }];
++  insertBuild(db, "bld_view_parent", "u1", ir, {
++    brief: "SECRET-view-brief", answers: [{ q: "x", answer: "SECRET-view-answer" }],
++    report: { verdict: "passes_checked", headline: "SECRET-view-headline",
++      checked: [{ solver: "SECRET-view-solver", check: "SECRET-view-check", pass: true }] },
++  });
++  // Private: no view, no existence leak. Guest: auth required.
++  assert.equal(sharedDesignView(db, { userId: "u2", buildId: "bld_view_parent" }).error, "not_found");
++  assert.equal(sharedDesignView(db, { userId: null, buildId: "bld_view_parent" }).error, "auth_required");
++  // Shared for viewing only: the design itself is viewable, copy still refused.
++  setBuildSharing(db, { userId: "u1", buildId: "bld_view_parent", shared: true, allowVersions: false });
++  const view = sharedDesignView(db, { userId: "u2", buildId: "bld_view_parent" });
++  assert.equal(view.ok, true, view.message);
++  assert.equal(view.canCopy, false);
++  assert.equal(view.allowVersions, false);
++  assert.equal(view.checks.label, "passed the 1 checks we ran");
++  const board = view.design.parts.find((n) => n.geometry?.height);
++  assert.ok(board, "view shows parts with geometry before any copy press");
++  assert.equal(String(board.geometry.height), "3/4 in");
++  assert.ok(JSON.stringify(view.design.materials).includes("350 kg/m3"), "material properties in view");
++  assert.ok(JSON.stringify(view.design).includes("-24.3 lbf/ft"), "frame loads in view");
++  assert.ok(JSON.stringify(view.design.loadCases).includes("50 lbf"), "top-level loads in view");
++  assert.ok(JSON.stringify(view.design.requirements).includes("20"), "limits in view");
++  for (const secret of ["SECRET-view-brief", "SECRET-view-answer", "SECRET-view-headline", "SECRET-view-check", "SECRET-view-solver", "white-pine", "Eastern white pine"]) {
++    assert.ok(!JSON.stringify(view).includes(secret), `view leaked ${secret}`);
++  }
++  assert.equal(copyBuildVersion(db, { userId: "u2", buildId: "bld_view_parent" }).error, "versions_not_allowed",
++    "viewing never grants copy");
++  // Allow versions: what the view showed is exactly what the copy carries.
++  shareAllow(db, "bld_view_parent");
++  const view2 = sharedDesignView(db, { userId: "u2", buildId: "bld_view_parent" });
++  const copy = copyBuildVersion(db, { userId: "u2", buildId: "bld_view_parent" });
++  assert.equal(copy.ok, true, copy.message);
++  const childIr = loadBuild(db, copy.buildId, "u2").plan.ir;
++  assert.deepEqual(view2.design.parts, childIr.nodes, "view parts == copy parts");
++  assert.deepEqual(view2.design.materials, childIr.materials, "view materials == copy materials");
++  assert.deepEqual(view2.design.loadCases, childIr.loadCases, "view loads == copy loads");
++  assert.deepEqual(view2.design.requirements, childIr.requirements, "view limits == copy limits");
++  // Owner can view their own; unsharing closes the view again.
++  assert.equal(sharedDesignView(db, { userId: "u1", buildId: "bld_view_parent" }).mine, true);
++  setBuildSharing(db, { userId: "u1", buildId: "bld_view_parent", shared: false, allowVersions: false });
++  assert.equal(sharedDesignView(db, { userId: "u2", buildId: "bld_view_parent" }).error, "not_found");
++});
++
++test("pass3 fresh-copy changes: copy step reads as a copy, no sanitization artifacts or dropped field names; real edits still show", () => {
++  const { db } = setup();
++  const ir = shelf("TEST wall shelf");
++  ir.nodes[1].props = { ownerNote: "SECRET-note", solutes: "SECRET-solutes", chemistry: "SECRET-chem" };
++  ir.loadCases = [{ id: "books-top", loads: [{ target: "BOARD", pointLoad: "50 lbf" }] }];
++  ir.requirements = [{ id: "REQ-1", max: { si: 20, dim: "mass" } }];
++  insertBuild(db, "bld_changes_parent", "u1", ir);
++  shareAllow(db, "bld_changes_parent");
++  const copy = copyBuildVersion(db, { userId: "u2", buildId: "bld_changes_parent" });
++  assert.equal(copy.ok, true, copy.message);
++  const fresh = familyTree(db, { userId: "u2", buildId: copy.buildId }).cameFrom.changes.join("\n");
++  assert.match(fresh, /copied/i, "copy step reads as a copy");
++  for (const artifact of ["white-pine", "material-1", "ownerNote", "solutes", "chemistry",
++    "conditions/inputs changed", "load cases changed", "limits (requirements) changed",
++    "material definitions changed", "name: TEST wall shelf"]) {
++    assert.ok(!fresh.includes(artifact), `fresh-copy changes reported sanitization artifact: ${artifact}\n${fresh}`);
++  }
++  // Parent-side descendant node carries the same honest copy step once the
++  // copier shares their version (a private copy correctly placeholders).
++  shareAllow(db, copy.buildId, "u2");
++  const desc = familyTree(db, { userId: "u1", buildId: "bld_changes_parent" }).descendants[0];
++  assert.ok(desc?.changes?.length && !desc.changes.join("\n").includes("ownerNote"),
++    "descendant edge has no dropped-field names");
++  // Real edits after the copy still diff: height + safety factor.
++  const childRow = db.prepare("SELECT plan_json FROM conkay_builds WHERE id = ?").get(copy.buildId);
++  const plan = JSON.parse(childRow.plan_json);
++  plan.ir.nodes.find((n) => n.geometry?.height).geometry.height = "1 in";
++  plan.ir.nodes[0].props.frameModel.factorOfSafety.value = 3;
++  db.prepare("UPDATE conkay_builds SET plan_json = ? WHERE id = ?").run(JSON.stringify(plan), copy.buildId);
++  const edited = familyTree(db, { userId: "u2", buildId: copy.buildId }).cameFrom.changes.join("\n");
++  assert.match(edited, /height.*3\/4 in.*1 in/, `edited height shows:\n${edited}`);
++  assert.match(edited, /safety/i, `edited safety factor shows:\n${edited}`);
++  for (const artifact of ["ownerNote", "solutes", "chemistry", "white-pine"]) {
++    assert.ok(!edited.includes(artifact), `edited-copy changes leaked artifact ${artifact}`);
++  }
++});
++
++test("pass3 migration 556 dup-claim shapes repair without throwing; hasFamilyTables verifies claim indexes", () => {
++  const lineageCols = `child_build_id TEXT, parent_build_id TEXT NOT NULL DEFAULT '',
++    parent_owner_id TEXT NOT NULL DEFAULT '', copied_by TEXT NOT NULL DEFAULT '',
++    source_kind TEXT NOT NULL DEFAULT 'manual_copy', copy_slot INTEGER NOT NULL DEFAULT 0,
++    run_id TEXT, version_id TEXT, created_at INTEGER NOT NULL DEFAULT 0`;
++  const sharingCols = `build_id TEXT, owner_id TEXT NOT NULL DEFAULT '',
++    shared INTEGER NOT NULL DEFAULT 0, allow_versions INTEGER NOT NULL DEFAULT 0,
++    updated_at INTEGER NOT NULL DEFAULT 0`;
++  const base = () => { const db = new Database(":memory:"); m518(db); return db; };
++  // (a) duplicate manual-claim rows, no PK: slots reassigned, rows preserved.
++  {
++    const db = base();
++    db.exec(`CREATE TABLE conkay_build_sharing (${sharingCols});
++      CREATE TABLE conkay_build_lineage (${lineageCols});
++      INSERT INTO conkay_build_lineage VALUES
++        ('child-a','parent-1','u1','u2','manual_copy',0,NULL,NULL,1),
++        ('child-b','parent-1','u1','u2','manual_copy',0,NULL,NULL,2);`);
++    assert.equal(hasFamilyTables(db), false, "claim indexes absent: not ready, fail closed");
++    m556(db); // must not throw UNIQUE constraint
++    assert.equal(hasFamilyTables(db), true);
++    const rows = db.prepare("SELECT child_build_id, copy_slot FROM conkay_build_lineage ORDER BY created_at").all();
++    assert.equal(rows.length, 2, "both lineage rows preserved");
++    assert.notEqual(rows[0].copy_slot, rows[1].copy_slot, "duplicate claim slot reassigned");
++    m556(db); // idempotent
++    assert.equal(hasFamilyTables(db), true);
++  }
++  // (b) duplicate overnight-winner claim: one keeps run/version, rows preserved.
++  {
++    const db = base();
++    db.exec(`CREATE TABLE conkay_build_sharing (${sharingCols});
++      CREATE TABLE conkay_build_lineage (${lineageCols});
++      INSERT INTO conkay_build_lineage VALUES
++        ('child-a','parent-1','u1','u1','overnight_winner',0,'run-1','v1',1),
++        ('child-b','parent-1','u1','u1','overnight_winner',0,'run-1','v1',2);`);
++    m556(db);
++    assert.equal(hasFamilyTables(db), true);
++    const rows = db.prepare("SELECT * FROM conkay_build_lineage ORDER BY created_at").all();
++    assert.equal(rows.length, 2, "winner lineage rows preserved");
++    assert.equal(rows.filter((r) => r.run_id === "run-1" && r.version_id === "v1").length, 1,
++      "exactly one row keeps the winner claim");
++  }
++  // (c) duplicate child + duplicate sharing rows: earliest lineage, latest sharing.
++  {
++    const db = base();
++    db.exec(`CREATE TABLE conkay_build_sharing (${sharingCols});
++      CREATE TABLE conkay_build_lineage (${lineageCols});
++      INSERT INTO conkay_build_lineage VALUES
++        ('child-a','parent-1','u1','u2','manual_copy',0,NULL,NULL,1),
++        ('child-a','parent-2','u1','u2','manual_copy',0,NULL,NULL,2);
++      INSERT INTO conkay_build_sharing VALUES
++        ('build-1','u1',1,1,100), ('build-1','u1',0,0,200);`);
++    m556(db);
++    assert.equal(hasFamilyTables(db), true);
++    const lin = db.prepare("SELECT * FROM conkay_build_lineage").all();
++    assert.equal(lin.length, 1);
++    assert.equal(lin[0].parent_build_id, "parent-1", "earliest lineage kept");
++    const shr = db.prepare("SELECT * FROM conkay_build_sharing").all();
++    assert.equal(shr.length, 1);
++    assert.equal(shr[0].shared, 0, "latest sharing state kept");
++  }
++  // (d) full columns but no indexes at all: hasFamilyTables false until up().
++  {
++    const db = base();
++    db.exec(`CREATE TABLE conkay_build_sharing (${sharingCols});
++      CREATE TABLE conkay_build_lineage (${lineageCols});`);
++    assert.equal(hasFamilyTables(db), false, "columns alone are not ready");
++    m556(db);
++    assert.equal(hasFamilyTables(db), true);
++  }
++});
++
++test("pass3 enum tokens: one-token secrets in known solver keys cannot launder child to grandchild; legitimate vocabulary retained", async () => {
++  const { db } = setup();
++  const { listComponents } = await import("../lib/conkay/components/index.js");
++  const legitComponent = listComponents()[0]?.id;
++  assert.ok(legitComponent, "component library has a legitimate id to retain");
++  const ir = shelf("TEST token shelf");
++  ir.nodes[1].id = "SECRETnode";
++  ir.nodes[1].kind = "SECRETkind";
++  ir.nodes[1].material = "SECRETmat";
++  ir.nodes[1].geometry.shape = "SECRETshape";
++  ir.nodes[1].props = {
++    component: "SECRETcomponent", salt: "SECRETsalt", axis: "SECRETaxis", role: "SECRETrole",
++    waterChemistry: { volume: "20 L", solutes: [
++      { salt: "SECRETsolute", mass: "1 g" }, { salt: "KNO3", mass: "6 g" }] },
++  };
++  ir.nodes.push({ id: "LEGIT", kind: "Part", name: "legit", material: "white-pine",
++    geometry: { shape: "box", length: "1 m", width: "1 m", height: "1 m" },
++    props: { component: legitComponent, axis: "z" } });
++  ir.nodes.push({ id: "STEEL", kind: "Beam", name: "steel", material: "steel-a36",
++    geometry: { shape: "i-beam", length: "4 m", height: "200 mm" } });
++  ir.edges = [{ from: "SHELF", to: "SECRETnode", type: "SECRETedge" }];
++  ir.loadCases = [{ id: "SECRETcase", loads: [{ target: "SECRETnode", pointLoad: "50 lbf" }] }];
++  ir.requirements = [{ id: "SECRETreq", max: { si: 20, dim: "SECRETdim" } }];
++  insertBuild(db, "bld_token_parent", "u1", ir, {
++    report: { verdict: "passes_checked", headline: "h",
++      checked: [{ solver: "SECRETsolver", check: "c", pass: true }] },
++  });
++  shareAllow(db, "bld_token_parent");
++  const child = copyBuildVersion(db, { userId: "u2", buildId: "bld_token_parent" });
++  assert.equal(child.ok, true, child.message);
++  setBuildSharing(db, { userId: "u1", buildId: "bld_token_parent", shared: false, allowVersions: false });
++  shareAllow(db, child.buildId, "u2");
++  const grandchild = copyBuildVersion(db, { userId: "u3", buildId: child.buildId });
++  assert.equal(grandchild.ok, true, grandchild.message);
++  const secrets = ["SECRETnode", "SECRETkind", "SECRETmat", "SECRETshape", "SECRETcomponent",
++    "SECRETsalt", "SECRETaxis", "SECRETrole", "SECRETsolute", "SECRETedge", "SECRETcase",
++    "SECRETreq", "SECRETdim", "SECRETsolver"];
++  for (const [id, owner] of [[child.buildId, "u2"], [grandchild.buildId, "u3"]]) {
++    const blob = JSON.stringify(db.prepare("SELECT * FROM conkay_builds WHERE id = ?").get(id))
++      + JSON.stringify(loadBuild(db, id, owner))
++      + JSON.stringify(sharedDesignView(db, { userId: owner, buildId: id }));
++    for (const secret of secrets) assert.ok(!blob.includes(secret), `${id} laundered ${secret}`);
++    const loaded = loadBuild(db, id, owner);
++    const legit = loaded.plan.ir.nodes.find((n) => n.geometry?.shape === "box");
++    assert.ok(legit, "legitimate shape retained");
++    assert.equal(legit.props.component, legitComponent, "legitimate component id retained");
++    assert.equal(legit.props.axis, "z", "legitimate axis retained");
++    assert.ok(JSON.stringify(loaded.plan.ir).includes("KNO3"), "legitimate salt retained");
++    const board = loaded.plan.ir.nodes.find((n) => n.geometry?.height === "3/4 in");
++    assert.ok(board, "geometry retained even when shape token was dropped");
++    assert.ok(!board.material || loaded.plan.ir.materials[board.material],
++      "material reference remapped or dropped, never dangling");
++    assert.equal(loaded.report.checked[0].solver, "solver", "report solver genericised");
++    const steel = loaded.plan.ir.nodes.find((n) => n.geometry?.shape === "i-beam");
++    assert.ok(steel?.material && loaded.plan.ir.materials[steel.material],
++      "library material reference resolves to a sanitized entry, not dropped");
++    assert.ok(JSON.stringify(loaded.plan.ir.materials[steel.material]).includes("7850"),
++      "library material properties carried");
++    assert.ok(!JSON.stringify(loaded.plan.ir).includes("steel-a36"),
++      "library material label genericised");
++  }
++});

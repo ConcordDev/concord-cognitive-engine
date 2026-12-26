@@ -1,0 +1,129 @@
+diff --git a/server/lib/conkay/research/notebook.js b/server/lib/conkay/research/notebook.js
+index a767c67f35..d0993e85ed 100644
+--- a/server/lib/conkay/research/notebook.js
++++ b/server/lib/conkay/research/notebook.js
+@@ -308,10 +308,13 @@ const questionView = (row) => ({
+  * ("$5/unit", "$10-20/unit", "$5/hour", "$5/unit-change"), not a
+  * path — a further segment ("$5/unit/secret") declines.
+  */
++// Glued run between a token and a directly following slash: any
++// non-space, non-slash run, where a quoted segment may carry a space
++// inside it ("$HOME\"a b\"/secret"). A literal space outside quotes
++// breaks the run, so prose stays prose.
++const gluedRun = String.raw`(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\s\\/])*`;
+ function envPathLike(text) {
+-  // Glued suffix: any non-space, non-slash run between the token and
+-  // a directly following slash. Space breaks the run (prose).
+-  const suffix = String.raw`[^\s\\/]*`;
++  const suffix = gluedRun;
+   // Braced (any expansion operator inside), percent, ANSI-C/locale
+   // quoted and special-parameter tokens, each with optional glued
+   // suffix before the slash.
+@@ -344,7 +347,7 @@ function envPathLike(text) {
+     "visits", "session", "sessions", "class", "classes", "course",
+     "courses", "book", "books", "watt", "watts", "kw", "mw",
+   ]);
+-  for (const m of text.matchAll(/\$-?\d[^\s\\/]*[\\/]([a-z]+)[^\s\\/]*([\\/][^\s]*)?/gi)) {
++  for (const m of text.matchAll(new RegExp(String.raw`\$-?\d${suffix}[\\/]([a-z]+)${suffix}([\\/][^\s]*)?`, "gi"))) {
+     if (!perUnit.has(m[1].toLowerCase()) || m[2]) return true;
+   }
+   // Command and process substitution: $(…), <(…), >(…), balanced
+@@ -382,6 +385,18 @@ function envPathLike(text) {
+   return false;
+ }
+ function linkLike(rawText) {
++  // Two decode passes: plain, and one where percent-decoded
++  // whitespace bytes become a non-space placeholder, so decoding
++  // cannot invent a prose break inside a glued run the raw text
++  // never had ("$HOME%20suffix/secret", double-encoded "%2520",
++  // encoded NBSP "%c2%a0"). The plain pass keeps every decline
++  // that relies on the decoded space itself (spaced hosts); a
++  // literal space still breaks the run in both passes, and an
++  // encoded space with no slash after the run ("$5/unit%20
++  // change", "50%20 of load") stays prose.
++  return linkGrammar(rawText, false) || linkGrammar(rawText, true);
++}
++function linkGrammar(rawText, placeholder) {
+   // Percent-decode ASCII bytes a bounded number of times so encoded
+   // traversal ("..%2f", "%2e%2e/") and encoded host dots
+   // ("secret%2etechnology") meet the same grammar as their plain
+@@ -396,8 +411,12 @@ function linkLike(rawText) {
+   let decoded = String(rawText).normalize("NFKC")
+     .replace(/[\p{Cf}\u034f\ufe00-\ufe0f\u{E0100}-\u{E01EF}]/gu, "");
+   for (let i = 0; i < 3; i += 1) {
+-    const next = decoded.replace(/%([0-9a-f]{2})/gi,
+-      (m, hex) => String.fromCharCode(parseInt(hex, 16)));
++    const next = decoded.replace(/%([0-9a-f]{2})/gi, (m, hex) => {
++      const byte = parseInt(hex, 16);
++      // Whitespace bytes (tab..CR, space, NBSP) placeholder in pass two.
++      if (placeholder && [0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x20, 0xa0].includes(byte)) return "\uE000";
++      return String.fromCharCode(byte);
++    });
+     if (next === decoded) break;
+     decoded = next;
+   }
+@@ -436,7 +455,7 @@ function linkLike(rawText) {
+   // ("~+a!b/secret", "~+#suffix/secret") — and a space breaks it
+   // ("~+a!b change" stays prose). "x~y/z" is prose: the tilde must
+   // open the token.
+-  if (/(?:^|[\s("'])(?:~[^\s\\/]*|\.{1,2})[\\/]\S/.test(text)) return true;
++  if (new RegExp(String.raw`(?:^|[\s("'])(?:~${gluedRun}|\.{1,2})[\\/]\S`).test(text)) return true;
+   // Env-var / command-substitution path starts (see envPathLike):
+   // glued, nested, arithmetic and long forms included.
+   if (envPathLike(text)) return true;
+diff --git a/server/tests/conkay-lab-notebook.test.js b/server/tests/conkay-lab-notebook.test.js
+index ce68a6a216..22ea3529a2 100644
+--- a/server/tests/conkay-lab-notebook.test.js
++++ b/server/tests/conkay-lab-notebook.test.js
+@@ -973,3 +973,51 @@ test("pass12 suggest glued suffix any non-space run declines; prose pending", ()
+     assert.equal(r.question.status, "pending", question);
+   });
+ });
++
++test("pass13 suggest encoded-whitespace and quoted glued runs decline; prose pending", () => {
++  const db = setup();
++  const declined = [
++    // Percent-encoded whitespace inside the glued run, every token kind:
++    // decoding must not invent a prose break the raw text never had.
++    "What is in $HOME%20suffix/secret about heat?",
++    "What is in $HOME%09suffix/secret about heat?",
++    "What is in $HOME%0asuffix/secret about heat?",
++    "What is in ${HOME}%20suffix/secret about heat?",
++    "What is in $(echo HOME)%20suffix/secret about heat?",
++    "What is in ~+a%20b/secret about heat runtime?",
++    "What is in $5/unit%20foo/secret about heat?",
++    "What is in $5/unit%09foo/secret about heat?",
++    // Double-encoded space and encoded NBSP meet the same grammar.
++    "What is in $HOME%2520suffix/secret about heat?",
++    "What is in $HOME%c2%a0suffix/secret about heat?",
++    // A quoted suffix segment may carry a space inside the run.
++    'What is in $HOME"a b"/secret about heat runtime?',
++    "What is in $HOME'a b'/secret about heat runtime?",
++    'What is in $HOME"a b"c/secret about heat runtime?',
++    'What is in ~+"a b"/secret about heat runtime?',
++    'What is in $5/unit"a b"/secret about heat runtime?',
++  ];
++  declined.forEach((question, i) => {
++    const r = suggestQuestion(db, { userId: `person-pass13-${i}`, question });
++    assert.equal(r.question.status, "declined", question);
++    assert.match(r.question.reason, /link/i, question);
++    assert.equal(r.question.question, question);
++  });
++  const pending = [
++    // A literal space still breaks the run: prose stays prose.
++    "Does $HOME suffix/secret change heat runtime?",
++    "Does $HOME! change heat runtime at peak?",
++    // Encoded space with no slash after the run is not a path.
++    "Does $5/unit%20 change heat runtime at peak?",
++    "Does $HOME%20 change heat runtime at peak?",
++    "Does 50%20 of load change heat runtime?",
++    "Does $5/unit%20-change change heat runtime?",
++    // A quoted segment with no slash after it is prose too.
++    'Does $HOME"a b" change heat runtime at peak?',
++    "Does $5/unit change heat runtime at peak?",
++  ];
++  pending.forEach((question, i) => {
++    const r = suggestQuestion(db, { userId: `person-pass13-ok-${i}`, question });
++    assert.equal(r.question.status, "pending", question);
++  });
++});

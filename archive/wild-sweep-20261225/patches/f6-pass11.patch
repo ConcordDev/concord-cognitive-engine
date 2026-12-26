@@ -1,0 +1,351 @@
+diff --git a/server/migrations/560_conkay_world_physics.js b/server/migrations/560_conkay_world_physics.js
+index b1b477f1a5..b743e82ea7 100644
+--- a/server/migrations/560_conkay_world_physics.js
++++ b/server/migrations/560_conkay_world_physics.js
+@@ -220,7 +220,9 @@ function maskSql(sql) {
+  * (`FROM'T'`, `ON"T"`, `INDEXED BY'idx'`, `AS'café'`), so
+  * keyword gaps may be empty only before a quoted / masked
+  * single-quoted token — never before a bare word, which would
+- * merge into the keyword.
++ * merge into the keyword. A quoted canonical spelling must be
++ * the whole identifier: `"T""café"` is another table, never a
++ * canonical ref with a glued alias.
+  */
+ function rewriteDetached(sql, asideTable) {
+   const { masked, commentPh, litPh, litOpen, close, saved, restore } = maskSql(sql);
+@@ -241,11 +243,19 @@ function rewriteDetached(sql, asideTable) {
+   // Bare spellings must not be the tail/head of a longer bare
+   // identifier (non-ASCII bytes included: `mainé.T`, `Té`).
+   const notIdent = String.raw`(?![\w$\u0080-\uFFFF])`;
+-  const schemaQ = String.raw`(?:"(?:main|temp)"|\[(?:main|temp)\]|` +
+-    "`(?:main|temp)`" + String.raw`|${litPh})`;
++  // A quoted spelling must be the whole identifier: `"T""café"`
++  // is a different table (T"café), not canonical T with a glued
++  // alias. The canonical spelling consumes the first quote of
++  // the escaped pair as its closing quote, so any quote char
++  // immediately after it means the identifier continues — block
++  // the match in every ref position (the single-quoted spelling
++  // is masked whole and already safe; a legit glued alias
++  // `"T"café` has no quote there and still matches).
++  const schemaQ = String.raw`(?:"(?:main|temp)"(?!")|\[(?:main|temp)\]|` +
++    "`(?:main|temp)`(?!`)" + String.raw`|${litPh})`;
+   const schemaB = String.raw`(?:main|temp)${notIdent}`;
+-  const tableQ = String.raw`(?:"${TABLE}"|\[${TABLE}\]|` + "`" + TABLE + "`" +
+-    String.raw`|${litPh})`;
++  const tableQ = String.raw`(?:"${TABLE}"(?!")|\[${TABLE}\]|` +
++    "`" + TABLE + "`(?!`)" + String.raw`|${litPh})`;
+   const tableB = String.raw`${TABLE}${notIdent}`;
+   const ref = String.raw`(?:(?:${schemaQ}|${schemaB})${ogap}\.${ogap})?` +
+     String.raw`(?:${tableQ}|${tableB})`;
+@@ -406,17 +416,85 @@ function renameAside(db, row, temp = false) {
+   db.exec(`DROP ${row.type.toUpperCase()} IF EXISTS ${schema}.${quoteIdent(row.name)}`);
+ }
+ 
++/**
++ * An UPSERT conflict target needs a PRIMARY KEY / UNIQUE arbiter
++ * (`ON CONFLICT(id) DO UPDATE`); a bare CTAS snapshot has none,
++ * so the preserved copy threw when fired. Mirror every unique
++ * constraint the canonical table actually carries (PK/UNIQUE
++ * autoindexes, unique indexes incl. expression/partial/collate
++ * forms via their stored SQL) onto the snapshot, and attempt the
++ * canonical arbiters (id; owner+idempotency_key partial) when
++ * the columns exist. Each attempt is best-effort: corrupt data
++ * that already violates a canonical arbiter (duplicate ids on a
++ * wrong-shape table) must not stop ensure converging — the
++ * snapshot then simply lacks that arbiter, as canonical did.
++ */
++function collectArbiterDefs(db) {
++  if (!tableExists(db, TABLE)) return [];
++  return db.prepare(`PRAGMA main.index_list(${quoteIdent(TABLE)})`).all()
++    .filter((r) => r.unique)
++    .map((idx) => ({
++      name: idx.name,
++      partial: idx.partial,
++      sql: masterRow(db, idx.name)?.sql || null,
++      cols: db.prepare(
++        `SELECT name, desc, coll FROM main.pragma_index_xinfo('${String(idx.name).replaceAll("'", "''")}')
++         WHERE key = 1 ORDER BY seqno`).all(),
++    }));
++}
++
++function addSnapshotArbiters(db, asideTable, defs) {
++  const asideCols = new Set(db.prepare(`PRAGMA table_info(${quoteIdent(asideTable)})`)
++    .all().map((c) => c.name));
++  const covered = new Set();
++  const attempt = (sql) => { try { db.exec(sql); } catch { /* data violates it */ } };
++  for (const idx of defs) {
++    const info = idx.cols;
++    covered.add(`${info.map((r) => r.name).join(",")}|${idx.partial}`);
++    if (idx.sql) {
++      // Arbiter names live under the snapshot name so they never
++      // collide with the detached object's own aside name when
++      // the extra object being moved is that unique index.
++      const renamed = renameObjectSql(idx.sql,
++        asideName(db, `${asideTable}_arb_${idx.name}`));
++      attempt(rewriteDetached(renamed, asideTable));
++    } else if (info.length && info.every((r) => r.name && asideCols.has(r.name))) {
++      const cols = info
++        .map((r) => `${quoteIdent(r.name)}${r.coll && r.coll.toUpperCase() !== "BINARY"
++          ? ` COLLATE ${quoteIdent(r.coll)}` : ""}${r.desc ? " DESC" : ""}`).join(", ");
++      // Autoindex names start sqlite_ (reserved for new objects).
++      attempt(`CREATE UNIQUE INDEX ${quoteIdent(asideName(db, `${asideTable}_arb_${idx.name}`))}
++        ON ${quoteIdent(asideTable)} (${cols})`);
++    }
++  }
++  if (asideCols.has("id") && !covered.has("id|0")) {
++    attempt(`CREATE UNIQUE INDEX ${quoteIdent(asideName(db, `${asideTable}_arb_id`))}
++      ON ${quoteIdent(asideTable)} (id)`);
++  }
++  if (asideCols.has("owner_id") && asideCols.has("idempotency_key") &&
++      !covered.has("owner_id,idempotency_key|1")) {
++    attempt(`CREATE UNIQUE INDEX ${quoteIdent(asideName(db, `${asideTable}_arb_key`))}
++      ON ${quoteIdent(asideTable)} (owner_id, idempotency_key) WHERE ${KEY_PREDICATE}`);
++  }
++}
++
+ /**
+  * Extra index/trigger on the canonical table: preserving it live
+  * on the table would keep rejecting valid rows, so it is recreated
+  * detached on an aside snapshot copy of the table's rows, then the
+  * original is dropped. Definition and data both survive aside.
+  */
+-function moveExtraAside(db, row, temp = false) {
++function moveExtraAside(db, row, temp = false, arbiterCache = {}) {
+   const asideTable = asideName(db, TABLE);
+   const asideObject = asideName(db, row.name);
+   const schema = temp ? "temp" : "main";
++  // Arbiter definitions are captured once per ensure, before the
++  // first extra object detaches: later snapshots must still carry
++  // arbiters whose unique index was itself detached earlier in
++  // the same ensure (expression-index upsert target).
++  if (!arbiterCache.defs) arbiterCache.defs = collectArbiterDefs(db);
+   db.exec(`CREATE ${temp ? "TEMP " : ""}TABLE ${quoteIdent(asideTable)} AS SELECT * FROM main.${quoteIdent(TABLE)}`);
++  addSnapshotArbiters(db, asideTable, arbiterCache.defs);
+   let sql = row.sql;
+   if (temp && !new RegExp(String.raw`^CREATE${RAW_GAP}(?:TEMP|TEMPORARY)\b`, "i").test(sql)) {
+     sql = sql.replace(new RegExp(String.raw`^CREATE(${RAW_GAP})`, "i"), "CREATE TEMP$1");
+@@ -537,6 +615,7 @@ function rebuildTable(db, shape) {
+ }
+ 
+ export function ensureWorldPhysicsSchema(db) {
++  const arbiterCache = {};
+   // Temp-schema squats first: they shadow every unqualified query
+   // below (the dedupe UPDATE included).
+   // Re-query each round: renaming a temp table rewrites its
+@@ -547,7 +626,7 @@ export function ensureWorldPhysicsSchema(db) {
+     // A temp trigger ON the canonical table must detach onto an
+     // aside snapshot; renaming it alone leaves it firing.
+     if (row.type === "trigger" && row.tbl_name === TABLE && tableExists(db, TABLE)) {
+-      moveExtraAside(db, row, true);
++      moveExtraAside(db, row, true, arbiterCache);
+     } else {
+       renameAside(db, row, true);
+     }
+@@ -569,7 +648,7 @@ export function ensureWorldPhysicsSchema(db) {
+   // Extra indexes/triggers on the canonical table detach aside
+   // before any rebuild, so their definitions survive either way.
+   if (tableExists(db, TABLE)) {
+-    for (const row of extraObjects(db)) moveExtraAside(db, row);
++    for (const row of extraObjects(db)) moveExtraAside(db, row, false, arbiterCache);
+   }
+   if (!tableExists(db, TABLE)) {
+     db.exec(createTableSql(TABLE));
+diff --git a/server/tests/conkay-world-physics.test.js b/server/tests/conkay-world-physics.test.js
+index 85ebd29632..f96768ca6e 100644
+--- a/server/tests/conkay-world-physics.test.js
++++ b/server/tests/conkay-world-physics.test.js
+@@ -723,15 +723,17 @@ test("pass5 migration 560: schema-qualified trigger ON + body refs detach, ensur
+     const db = new Database(":memory:");
+     up560(db); insert(db, "old", "u2", "k0");
+     db.exec(`CREATE TRIGGER mark AFTER INSERT ON ${T} BEGIN
+-      UPDATE ${T} SET owner_id = 'echoed' WHERE id = NEW.id; END`);
++      UPDATE ${T} SET owner_id = 'echoed' WHERE id = 'old'; END`);
+     ensureWorldPhysicsSchema(db);
+     ensureWorldPhysicsSchema(db);
+     assert.equal(hasWorldPhysicsSchema(db), true, "UPDATE body converges");
+     assert.equal(snapshots(db).length, 1, "UPDATE body one aside snapshot");
+     const trg = db.prepare(`SELECT tbl_name FROM sqlite_master
+       WHERE type='trigger' AND name LIKE 'mark_squat%'`).get();
++    // Aside snapshot carries the canonical PK arbiter (pass11), so
++    // firing is via a probe row, not a duplicate 'old' insert.
+     db.prepare(`INSERT INTO "${trg.tbl_name}" (id, owner_id, design_id)
+-      VALUES ('old', 'u9', 'd1')`).run();
++      VALUES ('probe', 'u9', 'd1')`).run();
+     assert.equal(db.prepare(`SELECT owner_id FROM "${trg.tbl_name}" WHERE id='old'`).get().owner_id, "echoed");
+     assert.equal(db.prepare(`SELECT owner_id FROM ${T} WHERE id='old'`).get().owner_id, "u2",
+       "UPDATE body aside firing leaves canonical untouched");
+@@ -862,7 +864,7 @@ test("pass6 migration 560: comments are whitespace, comma-join/paren body refs d
+     const db = new Database(":memory:");
+     up560(db); insert(db, "old", "u2", "k0");
+     db.exec(`CREATE TRIGGER mark AFTER INSERT ON ${T} BEGIN
+-      UPDATE /*x*/ ${T} SET owner_id = 'echoed' WHERE id = NEW.id; END`);
++      UPDATE /*x*/ ${T} SET owner_id = 'echoed' WHERE id = 'old'; END`);
+     ensureWorldPhysicsSchema(db);
+     ensureWorldPhysicsSchema(db);
+     assert.equal(hasWorldPhysicsSchema(db), true, "UPDATE /*x*/ converges");
+@@ -870,7 +872,7 @@ test("pass6 migration 560: comments are whitespace, comma-join/paren body refs d
+     const trg = db.prepare(`SELECT tbl_name FROM sqlite_master
+       WHERE type='trigger' AND name LIKE 'mark_squat%'`).get();
+     db.prepare(`INSERT INTO "${trg.tbl_name}" (id, owner_id, design_id)
+-      VALUES ('old', 'u9', 'd1')`).run();
++      VALUES ('probe', 'u9', 'd1')`).run();
+     assert.equal(db.prepare(`SELECT owner_id FROM "${trg.tbl_name}" WHERE id='old'`).get().owner_id, "echoed");
+     assert.equal(db.prepare(`SELECT owner_id FROM ${T} WHERE id='old'`).get().owner_id, "u2",
+       "UPDATE /*x*/ aside firing leaves canonical untouched");
+@@ -1466,6 +1468,156 @@ test("pass10 migration 560: zero-gap quoted identifiers detach aside", () => {
+   }
+ });
+ 
++test("pass11 migration 560: escaped-quote other tables + upsert arbiters detach aside", () => {
++  const T = "conkay_world_physics_results";
++  const insert = (db, id, owner, key) => db.prepare(`INSERT INTO ${T}
++    (id, owner_id, design_id, idempotency_key) VALUES (?, ?, 'd1', ?)`).run(id, owner, key);
++  const snapshots = (db) => db.prepare(`SELECT name FROM sqlite_master
++    WHERE type='table' AND name LIKE '${T}_squat%'`).all();
++  // A different table whose name starts with the canonical name
++  // plus an escaped quote (`"T""café"` is identifier T"café) is
++  // not the canonical table: the detach rewrite must match the
++  // whole quoted identifier, never the `"T"` prefix inside it
++  // (double-quoted form threw `no such table: …_squat560"café`
++  // aside; backtick form silently read the aside snapshot).
++  // And an UPSERT with a conflict target needs a PRIMARY KEY /
++  // UNIQUE arbiter: the aside snapshot must carry the canonical
++  // arbiters or the preserved copy throws when fired. Legit
++  // glued alias FROM"T"café and ON CONFLICT DO NOTHING stay green.
++  const dqOther = `${T}"café`;
++  const btOther = `${T}\`café`;
++  const dqQ = `"${T}""café"`;
++  const btQ = "`" + T + "``café`";
++  const otherSetup = (quoted) => (db) => {
++    db.exec(`CREATE TABLE ${quoted} (id TEXT, owner_id TEXT, design_id TEXT)`);
++    db.prepare(`INSERT INTO ${quoted} VALUES ('probe', 'other-owner', 'd1')`).run();
++  };
++  const echoFrom = (ref) => `INSERT INTO ${T} (id, owner_id, design_id)
++    SELECT 'echo-' || id, owner_id, 'd1' FROM${ref} WHERE id = NEW.id`;
++  const echoOwnerOther = (db, trg) => assert.equal(
++    db.prepare(`SELECT owner_id FROM "${trg.tbl_name}" WHERE id='echo-probe'`).get()?.owner_id,
++    "other-owner", "echo reads the other table, not the aside snapshot");
++  const shapes = [
++    { label: 'zero-gap FROM"T""café" other table', setup: otherSetup(dqQ),
++      stmt: echoFrom(dqQ), check: echoOwnerOther },
++    { label: "zero-gap FROM`T``café` other table", setup: otherSetup(btQ),
++      stmt: echoFrom(btQ), check: echoOwnerOther },
++    { label: 'spaced FROM "T""café" other table', setup: otherSetup(dqQ),
++      stmt: echoFrom(` ${dqQ}`), check: echoOwnerOther },
++    { label: 'schema FROM main."T""café" other table', setup: otherSetup(dqQ),
++      stmt: echoFrom(` main.${dqQ}`), check: echoOwnerOther },
++    { label: "schema FROM main.`T``café` other table", setup: otherSetup(btQ),
++      stmt: echoFrom(` main.${btQ}`), check: echoOwnerOther },
++    { label: 'JOIN"T""café" + qualifier other table', setup: otherSetup(dqQ),
++      stmt: `INSERT INTO ${T} (id, owner_id, design_id)
++        SELECT 'echo-' || a.id, ${dqQ}.owner_id, 'd1' FROM ${T} a
++        JOIN${dqQ} ON${dqQ}.id = a.id WHERE a.id = NEW.id`,
++      check: echoOwnerOther },
++    { label: 'comma "T""café" other table', setup: otherSetup(dqQ),
++      stmt: `INSERT INTO ${T} (id, owner_id, design_id)
++        SELECT 'echo-' || a.id, ${dqQ}.owner_id, 'd1' FROM ${T} a, ${dqQ}
++        WHERE ${dqQ}.id = a.id AND a.id = NEW.id`,
++      check: echoOwnerOther },
++    { label: 'INSERT INTO"T""café" other table', setup: otherSetup(dqQ), echoAside: false,
++      stmt: `INSERT INTO${dqQ} (id, owner_id, design_id)
++        VALUES ('echo-' || NEW.id, NEW.owner_id, 'd1')`,
++      check: (db) => assert.equal(
++        db.prepare(`SELECT COUNT(*) c FROM ${dqQ} WHERE id='echo-probe'`).get().c, 1,
++        "INSERT INTO other table lands in the other table") },
++    { label: 'UPDATE"T""café" other table', setup: otherSetup(dqQ), echoAside: false,
++      stmt: `UPDATE${dqQ} SET owner_id = 'other-updated' WHERE id = NEW.id`,
++      check: (db) => assert.equal(
++        db.prepare(`SELECT owner_id FROM ${dqQ} WHERE id='probe'`).get().owner_id,
++        "other-updated", "UPDATE other table lands in the other table") },
++    { label: 'DELETE FROM"T""café" other table', setup: otherSetup(dqQ), echoAside: false,
++      stmt: `DELETE FROM${dqQ} WHERE id = NEW.id`,
++      check: (db) => assert.equal(
++        db.prepare(`SELECT COUNT(*) c FROM ${dqQ} WHERE id='probe'`).get().c, 0,
++        "DELETE FROM other table lands in the other table") },
++    { label: 'legit glued alias FROM"T"café + INDEXED BY',
++      stmt: `INSERT INTO ${T} (id, owner_id, design_id)
++        SELECT 'echo-' || café.id, café.owner_id, 'd1' FROM"${T}"café
++        INDEXED BY idx_world_physics_lookup WHERE café.id = NEW.id` },
++    { label: "upsert ON CONFLICT(id) DO UPDATE", echoAside: false,
++      stmt: `INSERT INTO ${T} (id, owner_id, design_id)
++        VALUES ('old', 'upserted', 'dX')
++        ON CONFLICT(id) DO UPDATE SET owner_id = excluded.owner_id,
++          design_id = excluded.design_id`,
++      check: (db, trg) => {
++        assert.equal(db.prepare(`SELECT owner_id FROM "${trg.tbl_name}" WHERE id='old'`).get().owner_id,
++          "upserted", "upsert updates the aside row");
++        assert.equal(db.prepare(`SELECT owner_id FROM ${T} WHERE id='old'`).get().owner_id, "u2",
++          "upsert writes nothing canonical");
++      } },
++    { label: "upsert ON CONFLICT(owner_id, idempotency_key) DO UPDATE", echoAside: false,
++      stmt: `INSERT INTO ${T} (id, owner_id, design_id, idempotency_key)
++        VALUES ('upsert-new', 'u2', 'dX', 'k0')
++        ON CONFLICT(owner_id, idempotency_key)
++          WHERE idempotency_key IS NOT NULL AND idempotency_key <> ''
++        DO UPDATE SET design_id = excluded.design_id`,
++      check: (db, trg) => {
++        assert.equal(db.prepare(`SELECT design_id FROM "${trg.tbl_name}" WHERE id='old'`).get().design_id,
++          "dX", "key upsert updates the aside row");
++        assert.equal(db.prepare(`SELECT COUNT(*) c FROM "${trg.tbl_name}" WHERE id='upsert-new'`).get().c, 0,
++          "key upsert inserts no aside row");
++        assert.equal(db.prepare(`SELECT design_id FROM ${T} WHERE id='old'`).get().design_id, "d1",
++          "key upsert writes nothing canonical");
++      } },
++    { label: "upsert DO NOTHING target + no target", echoAside: false,
++      stmt: `INSERT INTO ${T} (id, owner_id, design_id)
++          VALUES ('old', 'nope', 'dX') ON CONFLICT(id) DO NOTHING;
++        INSERT INTO ${T} (id, owner_id, design_id)
++          VALUES ('aside-only', 'u9', 'd1') ON CONFLICT DO NOTHING`,
++      check: (db, trg) => {
++        assert.equal(db.prepare(`SELECT owner_id FROM "${trg.tbl_name}" WHERE id='old'`).get().owner_id,
++          "u2", "DO NOTHING leaves the aside row");
++        assert.equal(db.prepare(`SELECT COUNT(*) c FROM "${trg.tbl_name}" WHERE id='aside-only'`).get().c, 1,
++          "no-target DO NOTHING inserts aside");
++        assert.equal(db.prepare(`SELECT COUNT(*) c FROM ${T} WHERE id='aside-only'`).get().c, 0,
++          "DO NOTHING writes nothing canonical");
++      } },
++    { label: "upsert SELECT echo ON CONFLICT(id) DO UPDATE",
++      stmt: `INSERT INTO ${T} (id, owner_id, design_id)
++        SELECT 'echo-' || id, owner_id, 'd1' FROM ${T} WHERE id = NEW.id
++        ON CONFLICT(id) DO UPDATE SET owner_id = excluded.owner_id` },
++  ];
++  for (const shape of shapes) {
++    const { label, stmt } = shape;
++    const db = new Database(":memory:");
++    up560(db); insert(db, "old", "u2", "k0");
++    if (shape.setup) shape.setup(db);
++    db.exec(`CREATE TRIGGER echo AFTER INSERT ON ${T} BEGIN ${stmt}; END`);
++    ensureWorldPhysicsSchema(db);
++    const stableCount = snapshots(db).length;
++    ensureWorldPhysicsSchema(db);
++    ensureWorldPhysicsSchema(db);
++    assert.equal(hasWorldPhysicsSchema(db), true, `body ${label} converges`);
++    assert.equal(snapshots(db).length, stableCount,
++      `body ${label} aside snapshots stable across ensures`);
++    assert.equal(stableCount, 1, `body ${label} one aside snapshot`);
++    const trg = db.prepare(`SELECT tbl_name, sql FROM sqlite_master
++      WHERE type='trigger' AND name LIKE 'echo%squat%'`).get();
++    assert.ok(trg, `body ${label} trigger preserved aside`);
++    assert.notEqual(trg.tbl_name, T, `body ${label} trigger on aside`);
++    assert.ok(!/INDEXED\s*BY/i.test(trg.sql),
++      `body ${label} hint dropped from aside copy: ${trg.sql}`);
++    const canonBefore = db.prepare(`SELECT COUNT(*) c FROM ${T}`).get().c;
++    db.prepare(`INSERT INTO "${trg.tbl_name}" (id, owner_id, design_id)
++      VALUES ('probe', 'u9', 'd1')`).run();
++    assert.equal(db.prepare(`SELECT COUNT(*) c FROM ${T}`).get().c, canonBefore,
++      `body ${label} aside insert writes nothing canonical`);
++    if (shape.echoAside !== false) {
++      assert.equal(db.prepare(`SELECT COUNT(*) c FROM "${trg.tbl_name}" WHERE id='echo-probe'`).get().c, 1,
++        `body ${label} echo lands aside`);
++    }
++    if (shape.check) shape.check(db, trg);
++    insert(db, "new1", "u1", "k1");
++    assert.equal(db.prepare(`SELECT COUNT(*) c FROM ${T} WHERE id='echo-new1'`).get().c, 0,
++      `body ${label} canonical insert does not fire aside trigger`);
++    db.close();
++  }
++});
++
+ test("pass2 forgery: IR manifest cannot claim another design id; spawn owner-bound", async () => {
+   const actions = {};
+   register((_d, name, fn) => { actions[name] = fn; });

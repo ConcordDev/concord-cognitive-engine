@@ -1,0 +1,1512 @@
+diff --git a/concord-frontend/components/settings/SharedComputersPanel.test.tsx b/concord-frontend/components/settings/SharedComputersPanel.test.tsx
+index 3f92d761fa..5a7f45f15a 100644
+--- a/concord-frontend/components/settings/SharedComputersPanel.test.tsx
++++ b/concord-frontend/components/settings/SharedComputersPanel.test.tsx
+@@ -27,10 +27,15 @@ beforeEach(() => {
+   status = { enabled: true, machines: [], jobs: [], jobsTotal: 0, ledger: [], ledgerTotal: 0 };
+   lensRun.mockReset();
+   lensRun.mockImplementation(async (_d: string, action: string, input: Record<string, unknown>) => {
+-    if (action === 'status') return { data: { ok: true, result: status } };
++    if (action === 'status') {
++      // Separate jobs/ledger pagination (pass 2): honour jobsLimit.
++      const jobsLimit = Number(input.jobsLimit ?? input.limit ?? 20);
++      const jobs = (status.jobs as unknown[]).slice(0, jobsLimit);
++      return { data: { ok: true, result: { ...status, jobs } } };
++    }
+     if (action === 'pair-start') {
+       return { data: { ok: true, result: { code: 'ABCD-EFGH-JKMN', name: input.name,
+-        expiresAt: 1766741400000, message: 'Type this code on your computer within 10 minutes. It works once.' } } };
++        expiresAt: Date.now() + 600_000, message: 'Type this code on your computer within 10 minutes. It works once.' } } };
+     }
+     if (action === 'enqueue') {
+       status = { ...status, jobs: [doneJob], jobsTotal: 1,
+@@ -82,6 +87,48 @@ describe('SharedComputersPanel', () => {
+       lensRun.mock.calls.filter((c) => c[1] === 'remove')).toHaveLength(1));
+   });
+ 
++  it('pass 2: jobs show-more works when the ledger is short', async () => {
++    const manyJobs = Array.from({ length: 25 }, (_, i) => ({
++      ...doneJob, id: `scj_${i}`, label: `Job number ${i}` }));
++    status = { enabled: true, machines: [machine], jobs: manyJobs, jobsTotal: 25,
++      ledger: [{ id: 'e1', machineId: 'scm_1', kind: 'paired', detail: 'Spare laptop', at: 1766740800000 }],
++      ledgerTotal: 1 };
++    render(<SharedComputersPanel />);
++    expect(await screen.findByText(/Showing 20 of 25 jobs/)).toBeInTheDocument();
++    expect(screen.queryByText(/Job number 24/)).toBeNull();
++    fireEvent.click(screen.getByRole('button', { name: /Show more jobs/ }));
++    expect(await screen.findByText(/Job number 24/)).toBeInTheDocument();
++  });
++
++  it('pass 2: an empty numeric field is not queued as 0', async () => {
++    status = { enabled: true, machines: [machine], jobs: [], jobsTotal: 0, ledger: [], ledgerTotal: 0 };
++    render(<SharedComputersPanel />);
++    expect(await screen.findByText('Spare laptop')).toBeInTheDocument();
++    fireEvent.change(screen.getByLabelText(/Rain/), { target: { value: '' } });
++    fireEvent.click(screen.getByRole('button', { name: 'Queue for my computer' }));
++    expect(await screen.findByText(/needs a number/)).toBeInTheDocument();
++    expect(lensRun.mock.calls.filter((c) => c[1] === 'enqueue')).toHaveLength(0);
++  });
++
++  it('pass 2: pairing code display clears when it expires', async () => {
++    lensRun.mockImplementation(async (_d: string, action: string, input: Record<string, unknown>) => {
++      if (action === 'status') return { data: { ok: true, result: status } };
++      if (action === 'pair-start') {
++        return { data: { ok: true, result: { code: 'ABCD-EFGH-JKMN', name: input.name,
++          expiresAt: Date.now() + 300, message: 'Type this code on your computer within 10 minutes. It works once.' } } };
++      }
++      throw new Error(`unexpected ${action}`);
++    });
++    render(<SharedComputersPanel />);
++    expect(await screen.findByText('No computers paired yet.')).toBeInTheDocument();
++    fireEvent.change(screen.getByPlaceholderText('Spare laptop'), { target: { value: 'Spare laptop' } });
++    fireEvent.click(screen.getByRole('button', { name: /Add my computer/ }));
++    expect(await screen.findByText('ABCD-EFGH-JKMN')).toBeInTheDocument();
++    await waitFor(() => expect(screen.queryByText('ABCD-EFGH-JKMN')).toBeNull(),
++      { timeout: 4000 });
++    expect(screen.getByText(/expired/i)).toBeInTheDocument();
++  });
++
+   it('load failure is shown, never a false empty list', async () => {
+     lensRun.mockImplementation(async () => { throw new Error('network down'); });
+     render(<SharedComputersPanel />);
+diff --git a/concord-frontend/components/settings/SharedComputersPanel.tsx b/concord-frontend/components/settings/SharedComputersPanel.tsx
+index a85a3cada3..80963d2e87 100644
+--- a/concord-frontend/components/settings/SharedComputersPanel.tsx
++++ b/concord-frontend/components/settings/SharedComputersPanel.tsx
+@@ -69,17 +69,37 @@ export function SharedComputersPanel() {
+   const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
+   const [jobKind, setJobKind] = useState<string>(JOB_FORMS[0].kind);
+   const [fields, setFields] = useState<Record<string, string>>({ rainMm: '25' });
+-  const [shown, setShown] = useState(20);
++  const [jobsShown, setJobsShown] = useState(20);
++  const [ledgerShown, setLedgerShown] = useState(20);
++  const [now, setNow] = useState(() => Date.now());
+   const pressKey = useRef<string | null>(null);
+ 
+-  const refresh = useCallback(async (limit = shown) => {
+-    const r = await act<Status>('status', { limit, offset: 0 });
++  const refresh = useCallback(async (jobs = jobsShown, ledger = ledgerShown) => {
++    const r = await act<Status>('status',
++      { jobsLimit: jobs, jobsOffset: 0, ledgerLimit: ledger, ledgerOffset: 0 });
+     if (r.ok && r.result) { setStatus(r.result); setLoadError(null); }
+     else setLoadError(r.message || 'Could not load your computers.');
+-  }, [shown]);
++  }, [jobsShown, ledgerShown]);
+ 
+   useEffect(() => { if (enabled) void refresh(); }, [enabled, refresh]);
+ 
++  // The pairing code display counts down and clears itself at
++  // expiry (pass 2) — a stale code never stays on screen.
++  useEffect(() => {
++    if (!pairing) return;
++    const tick = () => {
++      const t = Date.now();
++      setNow(t);
++      if (t >= pairing.expiresAt) {
++        setPairing(null);
++        setNote('That pairing code expired. Make a new one when you are ready.');
++      }
++    };
++    tick();
++    const timer = setInterval(tick, 250);
++    return () => clearInterval(timer);
++  }, [pairing]);
++
+   if (!enabled) {
+     return (
+       <section aria-label="Your computers" className="rounded-xl border border-zinc-800 bg-zinc-950/40 p-4">
+@@ -120,7 +140,8 @@ export function SharedComputersPanel() {
+     const form = JOB_FORMS.find((f) => f.kind === jobKind) || JOB_FORMS[0];
+     const request: Record<string, number> = {};
+     for (const f of form.fields) {
+-      const v = Number(fields[f.name]);
++      const raw = (fields[f.name] ?? '').trim();
++      const v = raw === '' ? Number.NaN : Number(raw);
+       if (!Number.isFinite(v)) { setNote(`${f.label} needs a number.`); return; }
+       request[f.name] = v;
+     }
+@@ -180,7 +201,8 @@ export function SharedComputersPanel() {
+           Pairing code for <strong>{pairing.name}</strong>:{' '}
+           <span className="font-mono text-base tracking-widest">{pairing.code}</span>
+           <span className="block text-teal-200/80">
+-            Type it on that computer before {when(pairing.expiresAt)}. It works once.
++            Type it on that computer before {when(pairing.expiresAt)} (
++            {Math.max(0, Math.ceil((pairing.expiresAt - now) / 1000))}s left). It works once.
+           </span>
+         </div>
+       )}
+@@ -219,7 +241,7 @@ export function SharedComputersPanel() {
+             )}
+             {confirmRemove === m.id && (
+               <span className="flex flex-wrap items-center gap-2 text-sm text-red-200">
+-                Its key stops at once. Queued jobs stay yours.
++                Its key stops at once. Its jobs queue again for your other computers.
+                 <button type="button" disabled={busy === `remove-${m.id}`}
+                   onClick={() => void setMachine(m, 'remove')}
+                   className={cn(btn, 'bg-red-700 text-white')}>Remove it</button>
+@@ -283,7 +305,11 @@ export function SharedComputersPanel() {
+       </ul>
+       {status && (status.jobsTotal ?? 0) > status.jobs.length && (
+         <p className="mt-2 text-sm text-zinc-400">
+-          Showing {status.jobs.length} of {status.jobsTotal} jobs.
++          Showing {status.jobs.length} of {status.jobsTotal} jobs.{' '}
++          <button type="button" className={cn(btn, 'border border-zinc-700 text-zinc-200')}
++            onClick={() => { const next = jobsShown + 20; setJobsShown(next); void refresh(next, ledgerShown); }}>
++            Show more jobs
++          </button>
+         </p>
+       )}
+ 
+@@ -301,7 +327,7 @@ export function SharedComputersPanel() {
+       </ul>
+       {status && (status.ledgerTotal ?? 0) > status.ledger.length && (
+         <button type="button" className={cn(btn, 'mt-2 border border-zinc-700 text-zinc-200')}
+-          onClick={() => { const next = shown + 20; setShown(next); void refresh(next); }}>
++          onClick={() => { const next = ledgerShown + 20; setLedgerShown(next); void refresh(jobsShown, next); }}>
+           Show more (showing {status.ledger.length} of {status.ledgerTotal})
+         </button>
+       )}
+diff --git a/docs/SHARED_COMPUTERS.md b/docs/SHARED_COMPUTERS.md
+index aa7eead876..045b7d33c1 100644
+--- a/docs/SHARED_COMPUTERS.md
++++ b/docs/SHARED_COMPUTERS.md
+@@ -16,7 +16,8 @@ or be seen by anyone else's computer.
+   cavity check, a Code_Aster tension check, an EPA SWMM runoff
+   check).
+ - That job's checked numeric inputs — exactly the fields its
+-  catalogue contract names, nothing extra.
++  catalogue contract names, nothing extra, each inside a named
++  sane range (absurd values are refused, never clamped).
+ - A job id, so the result can be matched back.
+ 
+ ## What is never sent
+@@ -34,9 +35,10 @@ or be seen by anyone else's computer.
+ ## What could go wrong, and what stops it
+ 
+ - **Someone guesses a pairing code.** Codes are long, stored only as
+-  hashes, expire in 10 minutes, work once, and pairing attempts are
+-  rate-limited. A wrong, expired, or used code all get the same
+-  refusal.
++  hashes, expire in 10 minutes, and work once. Failed attempts are
++  recorded per source and a success clears them; a valid code is
++  never locked out by failures from a shared network address. A
++  wrong, expired, or used code all get the same refusal.
+ - **A key is stolen, or the database leaks.** Only key hashes are
+   stored, so a leak does not hand out working keys. Removing a
+   computer stops its key on its very next call. One key reaches
+@@ -50,7 +52,11 @@ or be seen by anyone else's computer.
+   A result that passes is "passed the checks we ran" on reported
+   numbers, never a guarantee.
+ - **Your computer disappears mid-job.** The lease runs out and the
+-  job queues again, up to three attempts, then fails by name.
++  job queues again, up to three attempts, then fails by name. A
++  lease can be extended by heartbeat only up to one hour total, so
++  no job runs forever. Removing a computer requeues its leased job
++  at once for your other computers. A corrupt queued job fails by
++  name in the ledger and is never sent.
+ - **Your computer is compromised.** It can only ever receive your
+   own checked jobs and report numbers back. Pause it to stop new
+   jobs, remove it to cut its key at once.
+diff --git a/server/domains/shared-computers.js b/server/domains/shared-computers.js
+index 27c7317910..489f5e6eca 100644
+--- a/server/domains/shared-computers.js
++++ b/server/domains/shared-computers.js
+@@ -25,7 +25,9 @@ export default function registerSharedComputersActions(registerLensAction) {
+     return r.ok ? { ok: true, result: r } : { ...r, result: { errors: r.errors || (r.message ? [r.message] : []) } };
+   });
+ 
+-  act("status", (db, me, p) => sharedStatus(db, { userId: me, limit: p.limit, offset: p.offset }));
++  act("status", (db, me, p) => sharedStatus(db, { userId: me, limit: p.limit, offset: p.offset,
++    jobsLimit: p.jobsLimit, jobsOffset: p.jobsOffset,
++    ledgerLimit: p.ledgerLimit, ledgerOffset: p.ledgerOffset }));
+   act("pair-start", (db, me, p) => pairStart(db, { userId: me, name: p.name }));
+   act("pause", (db, me, p) => machineSetStatus(db, { userId: me, machineId: p.machineId || p.id, status: "paused" }));
+   act("resume", (db, me, p) => machineSetStatus(db, { userId: me, machineId: p.machineId || p.id, status: "active" }));
+diff --git a/server/lib/shared-computers.js b/server/lib/shared-computers.js
+index 9cc8ba0345..56ca2c3bed 100644
+--- a/server/lib/shared-computers.js
++++ b/server/lib/shared-computers.js
+@@ -50,7 +50,23 @@ const jobByKind = new Map(SHARED_JOBS.map((j) => [j.kind, j]));
+ 
+ export const PAIRING_TTL_MS = 10 * 60_000;
+ export const LEASE_MS = 10 * 60_000;
++// Heartbeats extend a lease only up to this total hold from claim,
++// so a job can never run forever on an owner's computer (pass 2).
++// Engine timeouts are 15–30 min; 60 min is generous headroom.
++export const MAX_LEASE_HOLD_MS = 60 * 60_000;
+ export const MAX_ATTEMPTS = 3;
++// Named sane input ranges per fixed job (pass 2): type-only checks
++// let absurd values (rainMm 1e308, endTime 1e9) queue a run-forever
++// job on the owner's own computer. Out-of-range refuses, never
++// clamps. Bounds are builder-chosen for Claude's review.
++export const JOB_RANGES = Object.freeze({
++  "engine.swmm.runoff": Object.freeze({ rainMm: [0, 1000] }),
++  "engine.openfoam.cavity": Object.freeze({ endTime: [0, 120] }),
++  "engine.code-aster.tension": Object.freeze({
++    lengthM: [0, 1000], areaM2: [0, 10], ePa: [0, 1e13], forceN: [-1e9, 1e9] }),
++});
++// Fields that must be strictly above the lower bound.
++const RANGE_EXCLUSIVE_MIN = new Set(["endTime", "lengthM", "areaM2", "ePa"]);
+ export const MAX_REQUEST_BYTES = 256 * 1024;
+ export const MAX_RESULT_BYTES = 256 * 1024;
+ const PAIR_ATTEMPT_CAP = 10;          // per source per hour
+@@ -62,6 +78,18 @@ const sha256 = (s) => crypto.createHash("sha256").update(String(s)).digest("hex"
+ const nowMs = (opts) => (Number.isFinite(opts?.now) ? opts.now : Date.now());
+ const id = (prefix) => `${prefix}_${crypto.randomBytes(12).toString("base64url")}`;
+ const fail = (error, message) => ({ ok: false, error, message });
++const UNAVAILABLE = Object.freeze({
++  ok: false, error: "shared_computers_unavailable",
++  message: "Shared computers are not available right now. Nothing was paired, sent, or changed.",
++});
++// Canonical JSON (sorted keys) so idempotency fingerprints and
++// double-complete comparison ignore key order (pass 2).
++export function canonicalJson(value) {
++  if (value === null || typeof value !== "object") return JSON.stringify(value ?? null);
++  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
++  const keys = Object.keys(value).sort();
++  return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalJson(value[k])}`).join(",")}}`;
++}
+ 
+ // ---------------------------------------------------------------- schema
+ 
+@@ -79,7 +107,7 @@ const TABLES = {
+     id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, machine_id TEXT,
+     kind TEXT NOT NULL, request_json TEXT NOT NULL,
+     status TEXT NOT NULL DEFAULT 'queued', attempts INTEGER NOT NULL DEFAULT 0,
+-    lease_until INTEGER, result_json TEXT, refusal_reason TEXT,
++    lease_until INTEGER, leased_at INTEGER, result_json TEXT, refusal_reason TEXT,
+     idempotency_key TEXT, fingerprint TEXT,
+     created_at INTEGER NOT NULL, finished_at INTEGER)`,
+   shared_machine_events: `CREATE TABLE IF NOT EXISTS shared_machine_events (
+@@ -89,65 +117,260 @@ const TABLES = {
+     id TEXT PRIMARY KEY, source_hash TEXT NOT NULL, ok INTEGER NOT NULL,
+     created_at INTEGER NOT NULL)`,
+ };
++// Canonical columns: [name, affinity, add-column definition]. The
++// add definition is used only to repair a partial (missing-column)
++// table; a present column with the wrong affinity is hostile shape.
+ const COLUMNS = {
+-  shared_machines: ["id", "owner_id", "name", "key_hash", "key_prefix", "status", "created_at", "last_seen_at", "removed_at"],
+-  shared_pairing_codes: ["id", "owner_id", "name", "code_hash", "expires_at", "consumed_at", "machine_id", "created_at"],
+-  shared_jobs: ["id", "owner_id", "machine_id", "kind", "request_json", "status", "attempts", "lease_until", "result_json", "refusal_reason", "idempotency_key", "fingerprint", "created_at", "finished_at"],
+-  shared_machine_events: ["id", "owner_id", "machine_id", "kind", "detail", "created_at"],
+-  shared_pairing_attempts: ["id", "source_hash", "ok", "created_at"],
++  shared_machines: [
++    ["id", "TEXT", "TEXT"], ["owner_id", "TEXT", "TEXT NOT NULL DEFAULT ''"],
++    ["name", "TEXT", "TEXT NOT NULL DEFAULT ''"],
++    ["key_hash", "TEXT", "TEXT NOT NULL DEFAULT ''"],
++    ["key_prefix", "TEXT", "TEXT NOT NULL DEFAULT ''"],
++    ["status", "TEXT", "TEXT NOT NULL DEFAULT 'active'"],
++    ["created_at", "INTEGER", "INTEGER NOT NULL DEFAULT 0"],
++    ["last_seen_at", "INTEGER", "INTEGER"], ["removed_at", "INTEGER", "INTEGER"]],
++  shared_pairing_codes: [
++    ["id", "TEXT", "TEXT"], ["owner_id", "TEXT", "TEXT NOT NULL DEFAULT ''"],
++    ["name", "TEXT", "TEXT NOT NULL DEFAULT ''"],
++    ["code_hash", "TEXT", "TEXT NOT NULL DEFAULT ''"],
++    ["expires_at", "INTEGER", "INTEGER NOT NULL DEFAULT 0"],
++    ["consumed_at", "INTEGER", "INTEGER"], ["machine_id", "TEXT", "TEXT"],
++    ["created_at", "INTEGER", "INTEGER NOT NULL DEFAULT 0"]],
++  shared_jobs: [
++    ["id", "TEXT", "TEXT"], ["owner_id", "TEXT", "TEXT NOT NULL DEFAULT ''"],
++    ["machine_id", "TEXT", "TEXT"], ["kind", "TEXT", "TEXT NOT NULL DEFAULT ''"],
++    ["request_json", "TEXT", "TEXT NOT NULL DEFAULT '{}'"],
++    ["status", "TEXT", "TEXT NOT NULL DEFAULT 'queued'"],
++    ["attempts", "INTEGER", "INTEGER NOT NULL DEFAULT 0"],
++    ["lease_until", "INTEGER", "INTEGER"], ["leased_at", "INTEGER", "INTEGER"],
++    ["result_json", "TEXT", "TEXT"], ["refusal_reason", "TEXT", "TEXT"],
++    ["idempotency_key", "TEXT", "TEXT"], ["fingerprint", "TEXT", "TEXT"],
++    ["created_at", "INTEGER", "INTEGER NOT NULL DEFAULT 0"],
++    ["finished_at", "INTEGER", "INTEGER"]],
++  shared_machine_events: [
++    ["id", "TEXT", "TEXT"], ["owner_id", "TEXT", "TEXT NOT NULL DEFAULT ''"],
++    ["machine_id", "TEXT", "TEXT"], ["kind", "TEXT", "TEXT NOT NULL DEFAULT ''"],
++    ["detail", "TEXT", "TEXT"], ["created_at", "INTEGER", "INTEGER NOT NULL DEFAULT 0"]],
++  shared_pairing_attempts: [
++    ["id", "TEXT", "TEXT"], ["source_hash", "TEXT", "TEXT NOT NULL DEFAULT ''"],
++    ["ok", "INTEGER", "INTEGER NOT NULL DEFAULT 0"],
++    ["created_at", "INTEGER", "INTEGER NOT NULL DEFAULT 0"]],
++};
++// Named indexes with exact semantics: [table, columns, unique, partial]
++const INDEX_DEFS = {
++  idx_shared_machines_owner: ["shared_machines", ["owner_id", "status"], 0, 0],
++  idx_shared_jobs_claim: ["shared_jobs", ["owner_id", "status", "created_at"], 0, 0],
++  idx_shared_jobs_lease: ["shared_jobs", ["status", "lease_until"], 0, 0],
++  idx_shared_jobs_key: ["shared_jobs", ["owner_id", "idempotency_key"], 1, 1],
++  idx_shared_events_owner: ["shared_machine_events", ["owner_id", "created_at"], 0, 0],
++  idx_shared_attempts_source: ["shared_pairing_attempts", ["source_hash", "created_at"], 0, 0],
++  // Repair indexes used only when a table lacks its UNIQUE constraint.
++  idx_shared_machines_keyhash: ["shared_machines", ["key_hash"], 1, 0],
++  idx_shared_codes_codehash: ["shared_pairing_codes", ["code_hash"], 1, 0],
+ };
+-const INDEXES = {
+-  idx_shared_machines_owner: "CREATE INDEX IF NOT EXISTS idx_shared_machines_owner ON shared_machines(owner_id, status)",
+-  idx_shared_jobs_claim: "CREATE INDEX IF NOT EXISTS idx_shared_jobs_claim ON shared_jobs(owner_id, status, created_at)",
+-  idx_shared_jobs_lease: "CREATE INDEX IF NOT EXISTS idx_shared_jobs_lease ON shared_jobs(status, lease_until)",
+-  idx_shared_jobs_key: "CREATE UNIQUE INDEX IF NOT EXISTS idx_shared_jobs_key ON shared_jobs(owner_id, idempotency_key) WHERE idempotency_key IS NOT NULL",
+-  idx_shared_events_owner: "CREATE INDEX IF NOT EXISTS idx_shared_events_owner ON shared_machine_events(owner_id, created_at)",
+-  idx_shared_attempts_source: "CREATE INDEX IF NOT EXISTS idx_shared_attempts_source ON shared_pairing_attempts(source_hash, created_at)",
++const INDEX_SQL = {
++  idx_shared_machines_owner: "CREATE INDEX idx_shared_machines_owner ON shared_machines(owner_id, status)",
++  idx_shared_jobs_claim: "CREATE INDEX idx_shared_jobs_claim ON shared_jobs(owner_id, status, created_at)",
++  idx_shared_jobs_lease: "CREATE INDEX idx_shared_jobs_lease ON shared_jobs(status, lease_until)",
++  idx_shared_jobs_key: "CREATE UNIQUE INDEX idx_shared_jobs_key ON shared_jobs(owner_id, idempotency_key) WHERE idempotency_key IS NOT NULL",
++  idx_shared_events_owner: "CREATE INDEX idx_shared_events_owner ON shared_machine_events(owner_id, created_at)",
++  idx_shared_attempts_source: "CREATE INDEX idx_shared_attempts_source ON shared_pairing_attempts(source_hash, created_at)",
++  idx_shared_machines_keyhash: "CREATE UNIQUE INDEX idx_shared_machines_keyhash ON shared_machines(key_hash)",
++  idx_shared_codes_codehash: "CREATE UNIQUE INDEX idx_shared_codes_codehash ON shared_pairing_codes(code_hash)",
++};
++const REQUIRED_INDEXES = Object.keys(INDEX_DEFS).filter(
++  (n) => !n.endsWith("_keyhash") && !n.endsWith("_codehash"));
++const RESERVED_NAMES = [...Object.keys(TABLES), ...Object.keys(INDEX_DEFS)];
++// Unique single-column constraint each of these tables must carry,
++// as a table UNIQUE (autoindex) or the repair index above.
++const REQUIRED_UNIQUE = {
++  shared_machines: ["key_hash", "idx_shared_machines_keyhash"],
++  shared_pairing_codes: ["code_hash", "idx_shared_codes_codehash"],
++};
++
++const affinityOf = (type) => {
++  const t = String(type || "").toUpperCase();
++  if (/INT/.test(t)) return "INTEGER";
++  if (/CHAR|CLOB|TEXT/.test(t)) return "TEXT";
++  if (/BLOB/.test(t) || t === "") return "BLOB";
++  if (/REAL|FLOA|DOUB/.test(t)) return "REAL";
++  return "NUMERIC";
+ };
++const normalizeSql = (sql) => String(sql || "").toLowerCase()
++  .replace(/["'`[\]]/g, "").replace(/\s+/g, "");
++
++function indexSemanticsOk(db, name) {
++  const [table, cols, unique, partial] = INDEX_DEFS[name];
++  const row = db.prepare(
++    "SELECT type, tbl_name, sql FROM sqlite_master WHERE name = ?").get(name);
++  if (!row || row.type !== "index" || row.tbl_name !== table) return false;
++  const info = db.prepare(`PRAGMA index_list(${table})`).all()
++    .find((i) => i.name === name);
++  if (!info || info.unique !== unique || info.partial !== partial) return false;
++  const xinfo = db.prepare(`PRAGMA index_xinfo(${name})`).all()
++    .filter((c) => c.key === 1).sort((a, b) => a.seqno - b.seqno);
++  if (xinfo.length !== cols.length) return false;
++  for (let i = 0; i < cols.length; i++) {
++    if (xinfo[i].name !== cols[i] || xinfo[i].desc !== 0
++        || String(xinfo[i].coll || "BINARY").toUpperCase() !== "BINARY") return false;
++  }
++  if (partial) {
++    const pred = normalizeSql(row.sql).split("where")[1] || "";
++    if (pred.replace(/[()]/g, "") !== "idempotency_keyisnotnull") return false;
++  }
++  return true;
++}
+ 
++/**
++ * Shape truth (pass 2): has=true only when every canonical table is
++ * a real table with the right columns/affinities, no hostile extras
++ * (extra NOT NULL column, trigger, CHECK/FK/generated/strict/
++ * without-rowid/collate in table SQL, extra unique constraint or
++ * index), the required UNIQUE constraints, and exact named-index
++ * semantics. Anything else is false — never a raw throw later.
++ */
+ export function hasSharedSchema(db) {
+   try {
++    // Reserved names squatted in temp schema shadow unqualified use.
++    const tempSquats = db.prepare(
++      `SELECT COUNT(*) AS n FROM sqlite_temp_master WHERE name IN (${RESERVED_NAMES.map(() => "?").join(",")})`)
++      .get(...RESERVED_NAMES).n;
++    if (tempSquats > 0) return false;
+     for (const [table, cols] of Object.entries(COLUMNS)) {
+-      const have = new Set(db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name));
+-      if (!cols.every((c) => have.has(c))) return false;
++      const master = db.prepare(
++        "SELECT type, sql FROM sqlite_master WHERE name = ?").get(table);
++      if (!master || master.type !== "table") return false;
++      const sql = String(master.sql || "");
++      if (/\bCHECK\b|\bFOREIGN\s+KEY\b|\bREFERENCES\b|\bGENERATED\b|\bAUTOINCREMENT\b|\bCOLLATE\b|WITHOUT\s+ROWID|\bSTRICT\b/i.test(sql)) {
++        return false;
++      }
++      const xinfo = db.prepare(`PRAGMA table_xinfo(${table})`).all();
++      const byName = new Map(xinfo.map((c) => [c.name, c]));
++      for (const [name, affinity] of cols) {
++        const col = byName.get(name);
++        if (!col || affinityOf(col.type) !== affinity) return false;
++        if (name === "id" ? col.pk !== 1 : col.pk !== 0) return false;
++      }
++      for (const col of xinfo) {
++        if (col.hidden !== 0) return false; // generated column
++        const canonical = cols.some(([n]) => n === col.name);
++        // Extra column the code cannot fill would wedge every insert.
++        if (!canonical && col.notnull === 1 && col.dflt_value == null) return false;
++        if (!canonical && col.pk !== 0) return false;
++      }
++      if (db.prepare(`PRAGMA foreign_key_list(${table})`).all().length) return false;
++      if (db.prepare(
++        "SELECT COUNT(*) AS n FROM sqlite_master WHERE type='trigger' AND tbl_name = ?")
++        .get(table).n > 0) return false;
++      // Indexes on the table: only exact named indexes, the PK
++      // autoindex, and the required UNIQUE autoindex may exist.
++      const requiredUnique = REQUIRED_UNIQUE[table];
++      let uniqueOk = !requiredUnique;
++      for (const idx of db.prepare(`PRAGMA index_list(${table})`).all()) {
++        if (idx.origin === "pk") continue;
++        if (idx.origin === "u") {
++          const colsOf = db.prepare(`PRAGMA index_xinfo(${idx.name})`).all()
++            .filter((c) => c.key === 1).map((c) => c.name);
++          if (requiredUnique && colsOf.length === 1 && colsOf[0] === requiredUnique[0]) {
++            uniqueOk = true; continue;
++          }
++          return false; // extra unique constraint could reject inserts
++        }
++        if (!(idx.name in INDEX_DEFS) || INDEX_DEFS[idx.name][0] !== table) return false;
++        if (!indexSemanticsOk(db, idx.name)) return false;
++        if (requiredUnique && idx.name === requiredUnique[1]) uniqueOk = true;
++      }
++      if (!uniqueOk) return false;
+     }
+-    const idx = new Set(db.prepare(
+-      "SELECT name FROM sqlite_master WHERE type='index'").all().map((r) => r.name));
+-    return Object.keys(INDEXES).every((n) => idx.has(n));
++    return REQUIRED_INDEXES.every((n) => indexSemanticsOk(db, n));
+   } catch { return false; }
+ }
+ 
+-/** Create/repair the 561 tables. Idempotent; safe on partial shapes. */
++// Ensure runs DDL once per db handle per schema version (pass 2):
++// unauthenticated pair/auth calls must not run CREATE+scan writes.
++// A schema_version change (corruption, migration down/up, another
++// process) re-verifies. Data-only corruption is handled at row level.
++const ensureCache = new WeakMap();
++function schemaFingerprint(db) {
++  return `${db.pragma("schema_version", { simple: true })}:`
++    + `${db.pragma("temp.schema_version", { simple: true })}`;
++}
++
++/**
++ * Create/repair the 561 tables. Returns true only when the shape is
++ * exactly right afterwards. Safe partial shapes repair (missing
++ * tables/columns, wrong named indexes, missing UNIQUE with no dup
++ * rows, dup idempotency keys). Hostile shapes (view/trigger/CHECK
++ * squats, extra NOT NULL, dup key rows) are preserved untouched and
++ * reported false so callers refuse generically — never raw throws.
++ */
+ export function ensureSharedSchema(db) {
+-  for (const sql of Object.values(TABLES)) db.exec(sql);
+-  // Partial shape: a table that exists but is missing columns gains
+-  // them (nullable adds; unlanded in-stack, no row is rewritten).
+-  const types = { attempts: "INTEGER NOT NULL DEFAULT 0", ok: "INTEGER NOT NULL DEFAULT 0" };
+-  for (const [table, cols] of Object.entries(COLUMNS)) {
+-    const have = new Set(db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name));
+-    for (const col of cols) {
+-      if (!have.has(col)) {
+-        try { db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${types[col] || "TEXT"}`); }
+-        catch { /* a concurrent ensure added it first */ }
+-      }
+-    }
+-  }
+-  // Duplicate idempotency keys from before the unique index: earliest
+-  // job keeps the key, later rows keep everything except the key.
+   try {
+-    db.exec(`UPDATE shared_jobs SET idempotency_key = NULL
+-      WHERE idempotency_key IS NOT NULL AND EXISTS (
+-        SELECT 1 FROM shared_jobs earlier
+-        WHERE earlier.owner_id = shared_jobs.owner_id
+-          AND earlier.idempotency_key = shared_jobs.idempotency_key
+-          AND (earlier.created_at < shared_jobs.created_at
+-            OR (earlier.created_at = shared_jobs.created_at AND earlier.id < shared_jobs.id)))`);
+-  } catch { /* table shape still settling; index create below is guarded */ }
+-  for (const sql of Object.values(INDEXES)) {
+-    try { db.exec(sql); } catch { /* wrong-shape squat: hasSharedSchema reports it */ }
+-  }
++    const fp = schemaFingerprint(db);
++    const cached = ensureCache.get(db);
++    if (cached && cached.fp === fp) return cached.ok;
++    let ok = hasSharedSchema(db);
++    if (!ok) {
++      try {
++        db.transaction(() => {
++          // Reserved-name squats that are not our tables/indexes are
++          // preserved: refuse rather than drop unknown objects.
++          for (const name of RESERVED_NAMES) {
++            const row = db.prepare(
++              "SELECT type FROM sqlite_master WHERE name = ?").get(name);
++            if (!row) continue;
++            const wantTable = name in TABLES;
++            if (wantTable && row.type !== "table") throw new Error("squat");
++            if (!wantTable && row.type !== "index") throw new Error("squat");
++          }
++          for (const sql of Object.values(TABLES)) db.exec(sql);
++          for (const [table, cols] of Object.entries(COLUMNS)) {
++            const have = new Set(db.prepare(`PRAGMA table_info(${table})`).all()
++              .map((c) => c.name));
++            for (const [col, , addDef] of cols) {
++              if (!have.has(col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${addDef}`);
++            }
++          }
++          // Duplicate idempotency keys from before the unique index:
++          // earliest job keeps the key, later rows keep everything else.
++          db.exec(`UPDATE shared_jobs SET idempotency_key = NULL
++            WHERE idempotency_key IS NOT NULL AND EXISTS (
++              SELECT 1 FROM shared_jobs earlier
++              WHERE earlier.owner_id = shared_jobs.owner_id
++                AND earlier.idempotency_key = shared_jobs.idempotency_key
++                AND (earlier.created_at < shared_jobs.created_at
++                  OR (earlier.created_at = shared_jobs.created_at AND earlier.id < shared_jobs.id)))`);
++          // Wrong named indexes (an index holds no data) are rebuilt.
++          for (const name of Object.keys(INDEX_DEFS)) {
++            const row = db.prepare(
++              "SELECT type FROM sqlite_master WHERE name = ?").get(name);
++            if (row && !indexSemanticsOk(db, name)) db.exec(`DROP INDEX ${name}`);
++          }
++          for (const name of REQUIRED_INDEXES) {
++            if (!indexSemanticsOk(db, name)) db.exec(INDEX_SQL[name]);
++          }
++          // Missing UNIQUE key/code hash: add the repair index. Dup
++          // rows make this throw, rolling back — rows preserved,
++          // shape reported false, callers refuse generically.
++          for (const [table, [col, idxName]] of Object.entries(REQUIRED_UNIQUE)) {
++            const hasUnique = db.prepare(`PRAGMA index_list(${table})`).all()
++              .some((idx) => idx.unique === 1 && db.prepare(
++                `PRAGMA index_xinfo(${idx.name})`).all()
++                .filter((c) => c.key === 1).map((c) => c.name).join() === col);
++            if (!hasUnique) db.exec(INDEX_SQL[idxName]);
++          }
++        }).immediate();
++      } catch { /* hostile shape: preserved, reported below */ }
++      ok = hasSharedSchema(db);
++    }
++    ensureCache.set(db, { fp: schemaFingerprint(db), ok });
++    return ok;
++  } catch { return false; }
+ }
+ 
++/** Forget the ensure cache (migration down drops the tables). */
++export function forgetSharedSchema(db) { ensureCache.delete(db); }
++
+ function event(db, ownerId, machineId, kind, detail, at) {
+   db.prepare(`INSERT INTO shared_machine_events (id, owner_id, machine_id, kind, detail, created_at)
+     VALUES (?, ?, ?, ?, ?, ?)`).run(id("sce"), ownerId, machineId || null, kind,
+@@ -173,21 +396,25 @@ const normalizeCode = (code) => String(code || "").toUpperCase().replace(/[^A-Z0
+ /** Person presses "Add my computer": mint a one-time pairing code. */
+ export function pairStart(db, { userId, name } = {}, opts = {}) {
+   if (!sharedComputersEnabled(opts.env)) return { ...OFF };
+-  ensureSharedSchema(db);
++  if (!ensureSharedSchema(db)) return { ...UNAVAILABLE };
+   const at = nowMs(opts);
+   const clean = cleanName(name);
+   if (!clean) return fail("bad_name", `Name your computer in ${NAME_MAX} characters or fewer.`);
+-  const recent = db.prepare(
+-    "SELECT COUNT(*) AS n FROM shared_pairing_codes WHERE owner_id = ? AND created_at > ?")
+-    .get(userId, at - 3_600_000).n;
+-  if (recent >= PAIR_CODE_CAP_PER_HOUR) {
++  const code = mintCode();
++  let limited = false;
++  // Count + insert atomically so concurrent mints cannot pass the cap.
++  db.transaction(() => {
++    const recent = db.prepare(
++      "SELECT COUNT(*) AS n FROM shared_pairing_codes WHERE owner_id = ? AND created_at > ?")
++      .get(userId, at - 3_600_000).n;
++    if (recent >= PAIR_CODE_CAP_PER_HOUR) { limited = true; return; }
++    db.prepare(`INSERT INTO shared_pairing_codes
++      (id, owner_id, name, code_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)`)
++      .run(id("scp"), userId, clean, sha256(normalizeCode(code)), at + PAIRING_TTL_MS, at);
++  }).immediate();
++  if (limited) {
+     return fail("pairing_rate_limited", "Too many pairing codes in the last hour. Wait, then try again.");
+   }
+-  const code = mintCode();
+-  const rowId = id("scp");
+-  db.prepare(`INSERT INTO shared_pairing_codes
+-    (id, owner_id, name, code_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)`)
+-    .run(rowId, userId, clean, sha256(normalizeCode(code)), at + PAIRING_TTL_MS, at);
+   return { ok: true, code, name: clean, expiresAt: at + PAIRING_TTL_MS,
+     message: "Type this code on your computer within 10 minutes. It works once." };
+ }
+@@ -195,30 +422,43 @@ export function pairStart(db, { userId, name } = {}, opts = {}) {
+ /**
+  * The computer presents the code once and receives its own key.
+  * Every refusal is the same generic sentence — no oracle for which
+- * part was wrong — and attempts are rate-limited per source.
++ * part was wrong. Failed attempts are recorded atomically per
++ * source (rows capped), success resets that source's failures, and
++ * a valid code is never hard-blocked solely by shared-source
++ * failures (pass 2): ~59 bits of entropy plus 10-minute expiry is
++ * the brute-force stop, and a NAT neighbour must not lock the
++ * owner out. Rate numbers remain Claude's seam.
+  */
+ export function pairComplete(db, { code, source } = {}, opts = {}) {
+   if (!sharedComputersEnabled(opts.env)) return { ...OFF };
+-  ensureSharedSchema(db);
++  if (!ensureSharedSchema(db)) return { ...UNAVAILABLE };
+   const at = nowMs(opts);
+   const sourceHash = sha256(`pair-source:${String(source || "unknown")}`);
+-  db.prepare("DELETE FROM shared_pairing_attempts WHERE created_at <= ?").run(at - 3_600_000);
+-  const attempts = db.prepare(
+-    "SELECT COUNT(*) AS n FROM shared_pairing_attempts WHERE source_hash = ? AND ok = 0")
+-    .get(sourceHash).n;
+   const generic = fail("pairing_refused",
+     "That code did not work. Check it, or make a new one on your account page.");
+-  if (attempts >= PAIR_ATTEMPT_CAP) return generic;
+-
+-  const normalized = normalizeCode(code);
+-  const codeHash = sha256(normalized);
++  const codeHash = sha256(normalizeCode(code));
+   const key = `sc_${crypto.randomBytes(32).toString("base64url")}`;
+   const machineId = id("scm");
+   let paired = null;
+-  const txn = db.transaction(() => {
++  db.transaction(() => {
++    db.prepare("DELETE FROM shared_pairing_attempts WHERE created_at <= ?")
++      .run(at - 3_600_000);
+     const row = db.prepare(
+       "SELECT * FROM shared_pairing_codes WHERE code_hash = ?").get(codeHash);
+-    if (!row || row.consumed_at != null || row.expires_at <= at) return;
++    if (!row || row.consumed_at != null || row.expires_at <= at) {
++      // Record the failure only under the cap, in the same immediate
++      // transaction, so concurrent wrong codes cannot exceed it.
++      const failures = db.prepare(
++        `SELECT COUNT(*) AS n FROM shared_pairing_attempts
++         WHERE source_hash = ? AND ok = 0 AND created_at > ?`)
++        .get(sourceHash, at - 3_600_000).n;
++      if (failures < PAIR_ATTEMPT_CAP) {
++        db.prepare(`INSERT INTO shared_pairing_attempts
++          (id, source_hash, ok, created_at) VALUES (?, ?, 0, ?)`)
++          .run(id("sca"), sourceHash, at);
++      }
++      return;
++    }
+     // Atomic single use: only the transaction that flips consumed_at
+     // from NULL creates the machine.
+     const claimed = db.prepare(
+@@ -230,11 +470,14 @@ export function pairComplete(db, { code, source } = {}, opts = {}) {
+       VALUES (?, ?, ?, ?, ?, 'active', ?, ?)`)
+       .run(machineId, row.owner_id, row.name, sha256(key), key.slice(0, 10), at, at);
+     event(db, row.owner_id, machineId, "paired", row.name, at);
++    // Success resets this source's failures (shared-NAT lockout fix).
++    db.prepare("DELETE FROM shared_pairing_attempts WHERE source_hash = ? AND ok = 0")
++      .run(sourceHash);
++    db.prepare(`INSERT INTO shared_pairing_attempts
++      (id, source_hash, ok, created_at) VALUES (?, ?, 1, ?)`)
++      .run(id("sca"), sourceHash, at);
+     paired = { ownerId: row.owner_id, name: row.name };
+-  });
+-  txn.immediate();
+-  db.prepare("INSERT INTO shared_pairing_attempts (id, source_hash, ok, created_at) VALUES (?, ?, ?, ?)")
+-    .run(id("sca"), sourceHash, paired ? 1 : 0, at);
++  }).immediate();
+   if (!paired) return generic;
+   return { ok: true, machineId, name: paired.name, key,
+     message: "Paired. Keep this key on that computer only; it is shown once." };
+@@ -243,11 +486,12 @@ export function pairComplete(db, { code, source } = {}, opts = {}) {
+ /** Authenticate a machine key. Removed machines fail at once. */
+ export function machineAuth(db, key, opts = {}) {
+   if (!sharedComputersEnabled(opts.env)) return null;
+-  ensureSharedSchema(db);
++  if (!ensureSharedSchema(db)) return null;
+   if (typeof key !== "string" || key.length < 20 || key.length > 200) return null;
+   const hash = sha256(key);
+   const row = db.prepare("SELECT * FROM shared_machines WHERE key_hash = ?").get(hash);
+-  if (!row || row.status === "removed") return null;
++  // Status allowlist (pass 2): a corrupt status authenticates nothing.
++  if (!row || !["active", "paused"].includes(row.status)) return null;
+   const a = Buffer.from(hash), b = Buffer.from(row.key_hash);
+   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+   return row;
+@@ -260,32 +504,43 @@ const machineView = (r) => ({
+   createdAt: r.created_at, lastSeenAt: r.last_seen_at, removedAt: r.removed_at,
+ });
+ 
+-export function sharedStatus(db, { userId, limit, offset } = {}, opts = {}) {
++export function sharedStatus(db, { userId, limit, offset,
++  jobsLimit, jobsOffset, ledgerLimit, ledgerOffset } = {}, opts = {}) {
+   const enabled = sharedComputersEnabled(opts.env);
+   if (!enabled) {
+     return { ok: true, enabled: false, machines: [], jobs: [], ledger: [],
+       jobKinds: SHARED_JOBS.map(({ kind, label }) => ({ kind, label })),
+       message: "Shared computers are switched off. Nothing is paired and nothing is sent anywhere." };
+   }
+-  ensureSharedSchema(db);
++  if (!ensureSharedSchema(db)) {
++    return { ok: false, enabled: true, error: UNAVAILABLE.error,
++      machines: [], jobs: [], jobsTotal: 0, ledger: [], ledgerTotal: 0,
++      jobKinds: SHARED_JOBS.map(({ kind, label }) => ({ kind, label })),
++      message: UNAVAILABLE.message };
++  }
+   sweepLeases(db, opts);
+   const machines = db.prepare(
+     "SELECT * FROM shared_machines WHERE owner_id = ? ORDER BY created_at").all(userId)
+     .map(machineView);
+-  const lim = Math.min(Math.max(Number(limit) || 20, 1), 100);
+-  const off = Math.max(Number(offset) || 0, 0);
++  // Jobs and ledger paginate separately (pass 2); limit/offset stay
++  // as the shared default for older callers.
++  const clampLim = (v) => Math.min(Math.max(Number(v) || 20, 1), 100);
++  const clampOff = (v) => Math.max(Number(v) || 0, 0);
++  const jLim = clampLim(jobsLimit ?? limit), jOff = clampOff(jobsOffset ?? offset);
++  const lLim = clampLim(ledgerLimit ?? limit), lOff = clampOff(ledgerOffset ?? offset);
+   const jobsTotal = db.prepare("SELECT COUNT(*) AS n FROM shared_jobs WHERE owner_id = ?").get(userId).n;
+   const jobs = db.prepare(
+-    "SELECT * FROM shared_jobs WHERE owner_id = ? ORDER BY created_at DESC LIMIT ? OFFSET ?")
+-    .all(userId, lim, off).map(jobView);
++    "SELECT * FROM shared_jobs WHERE owner_id = ? ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?")
++    .all(userId, jLim, jOff).map(jobView);
+   const ledgerTotal = db.prepare(
+     "SELECT COUNT(*) AS n FROM shared_machine_events WHERE owner_id = ?").get(userId).n;
+   const ledger = db.prepare(
+-    "SELECT * FROM shared_machine_events WHERE owner_id = ? ORDER BY created_at DESC LIMIT ? OFFSET ?")
+-    .all(userId, lim, off).map((r) => ({
++    "SELECT * FROM shared_machine_events WHERE owner_id = ? ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?")
++    .all(userId, lLim, lOff).map((r) => ({
+       id: r.id, machineId: r.machine_id, kind: r.kind, detail: r.detail, at: r.created_at }));
+   return { ok: true, enabled: true, machines, jobs, jobsTotal, ledger, ledgerTotal,
+-    limit: lim, offset: off,
++    limit: jLim, offset: jOff, jobsLimit: jLim, jobsOffset: jOff,
++    ledgerLimit: lLim, ledgerOffset: lOff,
+     jobKinds: SHARED_JOBS.map(({ kind, label }) => ({ kind, label })) };
+ }
+ 
+@@ -296,7 +551,7 @@ function ownMachine(db, userId, machineId) {
+ 
+ export function machineSetStatus(db, { userId, machineId, status } = {}, opts = {}) {
+   if (!sharedComputersEnabled(opts.env)) return { ...OFF };
+-  ensureSharedSchema(db);
++  if (!ensureSharedSchema(db)) return { ...UNAVAILABLE };
+   if (!["active", "paused", "removed"].includes(status)) {
+     return fail("bad_status", "That is not a state a computer can be in here.");
+   }
+@@ -305,12 +560,28 @@ export function machineSetStatus(db, { userId, machineId, status } = {}, opts =
+   if (!row || row.status === "removed") {
+     return fail("not_found", "That computer is not on your account.");
+   }
+-  db.prepare("UPDATE shared_machines SET status = ?, removed_at = ? WHERE id = ?")
+-    .run(status, status === "removed" ? at : null, row.id);
+-  event(db, userId, row.id, status === "active" ? "resumed" : status, row.name, at);
++  db.transaction(() => {
++    db.prepare("UPDATE shared_machines SET status = ?, removed_at = ? WHERE id = ?")
++      .run(status, status === "removed" ? at : null, row.id);
++    if (status === "removed") {
++      // A disappeared machine's leased job requeues at once (pass 2),
++      // attempts unchanged, so another of the owner's computers can
++      // take it instead of waiting out the lease.
++      const leased = db.prepare(
++        "SELECT * FROM shared_jobs WHERE machine_id = ? AND status = 'leased'").all(row.id);
++      for (const job of leased) {
++        db.prepare(`UPDATE shared_jobs SET status = 'queued', machine_id = NULL,
++          lease_until = NULL, leased_at = NULL WHERE id = ? AND status = 'leased'`)
++          .run(job.id);
++        event(db, userId, row.id, "requeued",
++          `${jobByKind.get(job.kind)?.label || job.kind}: computer removed, queued again`, at);
++      }
++    }
++    event(db, userId, row.id, status === "active" ? "resumed" : status, row.name, at);
++  }).immediate();
+   return { ok: true, machine: machineView(ownMachine(db, userId, machineId)),
+     message: status === "removed"
+-      ? "Removed. Its key stopped working at once; queued jobs stay yours."
++      ? "Removed. Its key stopped working at once; its jobs are queued again for your other computers."
+       : status === "paused" ? "Paused. It will not take new jobs." : "Resumed." };
+ }
+ 
+@@ -330,7 +601,17 @@ function checkRequest(kind, request) {
+   }
+   const violations = validateAgainstSpec(request, spec, "request");
+   if (violations.length) return { error: fail("bad_request", violations.join("; ")) };
+-  const json = JSON.stringify(request);
++  // Named sane ranges (pass 2): refuse absurd values, never clamp.
++  for (const [field, [min, max]] of Object.entries(JOB_RANGES[kind] || {})) {
++    const v = request[field];
++    const exclusive = RANGE_EXCLUSIVE_MIN.has(field);
++    if (typeof v !== "number" || !Number.isFinite(v)
++        || (exclusive ? v <= min : v < min) || v > max) {
++      return { error: fail("bad_request",
++        `${field} must be ${exclusive ? "greater than" : "between"} ${min} and at most ${max} for this check.`) };
++    }
++  }
++  const json = canonicalJson(request);
+   if (Buffer.byteLength(json) > MAX_REQUEST_BYTES) {
+     return { error: fail("request_too_large", "Those job inputs are too large to send.") };
+   }
+@@ -340,7 +621,7 @@ function checkRequest(kind, request) {
+ /** Person (or Kay, ask-first) queues a named check for their computer. */
+ export function enqueueJob(db, { userId, kind, request, idempotencyKey } = {}, opts = {}) {
+   if (!sharedComputersEnabled(opts.env)) return { ...OFF };
+-  ensureSharedSchema(db);
++  if (!ensureSharedSchema(db)) return { ...UNAVAILABLE };
+   const at = nowMs(opts);
+   const checked = checkRequest(kind, request);
+   if (checked.error) return checked.error;
+@@ -348,39 +629,41 @@ export function enqueueJob(db, { userId, kind, request, idempotencyKey } = {}, o
+     ? idempotencyKey.trim().slice(0, 200) : null;
+   if (!key) return fail("idempotency_key_required", "This press needs its one-time key so a double press queues one job.");
+   const fingerprint = sha256(`${kind}\n${checked.json}`);
+-  const existing = db.prepare(
+-    "SELECT * FROM shared_jobs WHERE owner_id = ? AND idempotency_key = ?").get(userId, key);
+-  if (existing) {
+-    if (existing.fingerprint !== fingerprint) {
+-      return fail("idempotency_key_reused", "That press key was already used for a different job.");
++  let outcome = null;
++  // Existing-key check, queue cap, insert, and ledger in one
++  // immediate transaction: concurrent presses cannot double-queue
++  // or pass the cap.
++  db.transaction(() => {
++    const existing = db.prepare(
++      "SELECT * FROM shared_jobs WHERE owner_id = ? AND idempotency_key = ?").get(userId, key);
++    if (existing) {
++      outcome = existing.fingerprint !== fingerprint
++        ? fail("idempotency_key_reused", "That press key was already used for a different job.")
++        : { ok: true, job: jobView(existing), alreadyQueued: true };
++      return;
+     }
+-    return { ok: true, job: jobView(existing), alreadyQueued: true };
+-  }
+-  const queued = db.prepare(
+-    "SELECT COUNT(*) AS n FROM shared_jobs WHERE owner_id = ? AND status IN ('queued','leased')")
+-    .get(userId).n;
+-  if (queued >= QUEUED_CAP) return fail("queue_full", "Your computer already has plenty queued. Let it catch up first.");
+-  const jobId = id("scj");
+-  try {
++    const queued = db.prepare(
++      "SELECT COUNT(*) AS n FROM shared_jobs WHERE owner_id = ? AND status IN ('queued','leased')")
++      .get(userId).n;
++    if (queued >= QUEUED_CAP) {
++      outcome = fail("queue_full", "Your computer already has plenty queued. Let it catch up first.");
++      return;
++    }
++    const jobId = id("scj");
+     db.prepare(`INSERT INTO shared_jobs
+       (id, owner_id, kind, request_json, status, idempotency_key, fingerprint, created_at)
+       VALUES (?, ?, ?, ?, 'queued', ?, ?, ?)`)
+       .run(jobId, userId, kind, checked.json, key, fingerprint, at);
+-  } catch {
+-    const raced = db.prepare(
+-      "SELECT * FROM shared_jobs WHERE owner_id = ? AND idempotency_key = ?").get(userId, key);
+-    if (raced && raced.fingerprint === fingerprint) {
+-      return { ok: true, job: jobView(raced), alreadyQueued: true };
+-    }
+-    return fail("idempotency_key_reused", "That press key was already used for a different job.");
+-  }
+-  event(db, userId, null, "queued", checked.job.label, at);
+-  return { ok: true, job: jobView(db.prepare("SELECT * FROM shared_jobs WHERE id = ?").get(jobId)) };
++    event(db, userId, null, "queued", checked.job.label, at);
++    outcome = { ok: true,
++      job: jobView(db.prepare("SELECT * FROM shared_jobs WHERE id = ?").get(jobId)) };
++  }).immediate();
++  return outcome;
+ }
+ 
+ const jobView = (r) => ({
+   id: r.id, kind: r.kind, label: jobByKind.get(r.kind)?.label || r.kind,
+-  status: r.status, attempts: r.attempts, machineId: r.machine_id,
++  status: r.status, attempts: r.attempts ?? 0, machineId: r.machine_id,
+   request: safeParse(r.request_json), result: safeParse(r.result_json),
+   refusalReason: r.refusal_reason, createdAt: r.created_at, finishedAt: r.finished_at,
+ });
+@@ -390,43 +673,68 @@ const safeParse = (s) => { try { return s ? JSON.parse(s) : null; } catch { retu
+ 
+ /** Expired leases requeue; after MAX_ATTEMPTS the job fails by name. */
+ export function sweepLeases(db, opts = {}) {
+-  ensureSharedSchema(db);
++  if (!ensureSharedSchema(db)) return 0;
+   const at = nowMs(opts);
+   const expired = db.prepare(
+     "SELECT * FROM shared_jobs WHERE status = 'leased' AND lease_until <= ?").all(at);
++  let swept = 0;
+   for (const job of expired) {
+-    const attempts = job.attempts + 1;
+-    if (attempts >= MAX_ATTEMPTS) {
+-      db.prepare(`UPDATE shared_jobs SET status = 'failed', attempts = ?, machine_id = NULL,
+-        lease_until = NULL, refusal_reason = 'shared_job_failed_attempts', finished_at = ?
+-        WHERE id = ? AND status = 'leased'`).run(attempts, at, job.id);
+-      event(db, job.owner_id, job.machine_id, "failed",
+-        `${jobByKind.get(job.kind)?.label || job.kind}: the computer disappeared too many times`, at);
+-    } else {
+-      db.prepare(`UPDATE shared_jobs SET status = 'queued', attempts = ?, machine_id = NULL,
+-        lease_until = NULL WHERE id = ? AND status = 'leased'`).run(attempts, job.id);
+-      event(db, job.owner_id, job.machine_id, "requeued",
+-        `${jobByKind.get(job.kind)?.label || job.kind}: lease ran out, queued again`, at);
+-    }
++    const attempts = (job.attempts ?? 0) + 1;
++    const dead = attempts >= MAX_ATTEMPTS;
++    const changed = db.prepare(`UPDATE shared_jobs SET status = ?, attempts = ?,
++        machine_id = NULL, lease_until = NULL, leased_at = NULL,
++        refusal_reason = ?, finished_at = ?
++        WHERE id = ? AND status = 'leased' AND lease_until <= ?`)
++      .run(dead ? "failed" : "queued", attempts,
++        dead ? "shared_job_failed_attempts" : job.refusal_reason,
++        dead ? at : null, job.id, at);
++    if (changed.changes !== 1) continue;
++    swept++;
++    event(db, job.owner_id, job.machine_id, dead ? "failed" : "requeued",
++      dead
++        ? `${jobByKind.get(job.kind)?.label || job.kind}: the computer disappeared too many times`
++        : `${jobByKind.get(job.kind)?.label || job.kind}: lease ran out, queued again`, at);
+   }
+-  return expired.length;
++  return swept;
+ }
+ 
++const machineUsable = (machine) =>
++  !!machine && ["active", "paused"].includes(machine.status);
++
+ export function machineHeartbeat(db, machine, opts = {}) {
++  if (!machineUsable(machine)) {
++    return fail("machine_key_refused", "That computer key did not work.");
++  }
+   const at = nowMs(opts);
+   db.prepare("UPDATE shared_machines SET last_seen_at = ? WHERE id = ?").run(at, machine.id);
+-  // A live machine keeps its lease while it works.
+-  db.prepare("UPDATE shared_jobs SET lease_until = ? WHERE machine_id = ? AND status = 'leased'")
+-    .run(at + LEASE_MS, machine.id);
++  // A live machine keeps its lease while it works, but only up to
++  // the total hold cap from claim (pass 2) — never forever.
++  const leased = db.prepare(
++    "SELECT id, leased_at, lease_until FROM shared_jobs WHERE machine_id = ? AND status = 'leased'")
++    .all(machine.id);
++  for (const job of leased) {
++    const holdStart = Number.isFinite(job.leased_at) ? job.leased_at : at;
++    const until = Math.min(at + LEASE_MS, holdStart + MAX_LEASE_HOLD_MS);
++    if (until > (job.lease_until ?? 0)) {
++      db.prepare("UPDATE shared_jobs SET lease_until = ? WHERE id = ? AND status = 'leased'")
++        .run(until, job.id);
++    }
++  }
+   return { ok: true, status: machine.status };
+ }
+ 
+ /**
+  * Claim the oldest queued job belonging to this machine's owner.
+  * The payload is the job id, the named check, and its checked
+- * numbers — no owner name, no files, nothing else.
++ * numbers — no owner name, no files, nothing else. Corrupt queued
++ * rows (non-listed kind, unparseable or out-of-range request) fail
++ * by name in the ledger and are skipped, never wedging the queue
++ * or reaching a machine (pass 2).
+  */
+ export function machineClaim(db, machine, opts = {}) {
++  if (!machineUsable(machine)) {
++    return fail("machine_key_refused", "That computer key did not work.");
++  }
+   const at = nowMs(opts);
+   sweepLeases(db, opts);
+   machineHeartbeat(db, machine, opts);
+@@ -434,36 +742,57 @@ export function machineClaim(db, machine, opts = {}) {
+     return { ok: true, job: null, paused: true, message: "Paused by its owner; no new jobs." };
+   }
+   let claimed = null;
+-  const txn = db.transaction(() => {
++  db.transaction(() => {
+     const busy = db.prepare(
+       "SELECT 1 FROM shared_jobs WHERE machine_id = ? AND status = 'leased'").get(machine.id);
+     if (busy) return;
+-    const job = db.prepare(
+-      `SELECT * FROM shared_jobs WHERE owner_id = ? AND status = 'queued'
+-       ORDER BY created_at, id LIMIT 1`).get(machine.owner_id);
+-    if (!job || !jobByKind.has(job.kind)) return;
+-    const took = db.prepare(
+-      `UPDATE shared_jobs SET status = 'leased', machine_id = ?, lease_until = ?
+-       WHERE id = ? AND status = 'queued'`).run(machine.id, at + LEASE_MS, job.id);
+-    if (took.changes === 1) claimed = job;
+-  });
+-  txn.immediate();
++    for (;;) {
++      const job = db.prepare(
++        `SELECT * FROM shared_jobs WHERE owner_id = ? AND status = 'queued'
++         ORDER BY created_at, id LIMIT 1`).get(machine.owner_id);
++      if (!job) return;
++      const request = safeParse(job.request_json);
++      const checked = jobByKind.has(job.kind) && request
++        ? checkRequest(job.kind, request) : { error: true };
++      if (checked.error) {
++        const changed = db.prepare(`UPDATE shared_jobs SET status = 'failed',
++            machine_id = NULL, lease_until = NULL, leased_at = NULL,
++            refusal_reason = 'shared_job_corrupt', finished_at = ?
++            WHERE id = ? AND status = 'queued'`).run(at, job.id);
++        if (changed.changes === 1) {
++          event(db, job.owner_id, null, "failed",
++            `${jobByKind.get(job.kind)?.label || "A queued job"}: corrupt queued job, failed without sending`, at);
++        }
++        continue;
++      }
++      const took = db.prepare(
++        `UPDATE shared_jobs SET status = 'leased', machine_id = ?,
++           lease_until = ?, leased_at = ?
++         WHERE id = ? AND status = 'queued'`)
++        .run(machine.id, at + LEASE_MS, at, job.id);
++      if (took.changes === 1) claimed = { ...job, request };
++      return;
++    }
++  }).immediate();
+   if (!claimed) return { ok: true, job: null };
+   const spec = jobByKind.get(claimed.kind);
+   return { ok: true, job: {
+     id: claimed.id, kind: claimed.kind, engineId: spec.engineId, op: spec.op,
+-    request: safeParse(claimed.request_json), leaseUntil: at + LEASE_MS } };
++    request: claimed.request, leaseUntil: at + LEASE_MS } };
+ }
+ 
+ function refuseResult(db, job, machine, reason, at) {
+-  const attempts = job.attempts + 1;
++  const attempts = (job.attempts ?? 0) + 1;
+   const dead = attempts >= MAX_ATTEMPTS;
+-  db.prepare(`UPDATE shared_jobs SET status = ?, attempts = ?, machine_id = NULL,
+-    lease_until = NULL, refusal_reason = ?, finished_at = ?
+-    WHERE id = ? AND status = 'leased' AND machine_id = ?`)
++  const changed = db.prepare(`UPDATE shared_jobs SET status = ?, attempts = ?,
++      machine_id = NULL, lease_until = NULL, leased_at = NULL,
++      refusal_reason = ?, finished_at = ?
++      WHERE id = ? AND status = 'leased' AND machine_id = ?`)
+     .run(dead ? "failed" : "queued", attempts, reason, dead ? at : null, job.id, machine.id);
+-  event(db, job.owner_id, machine.id, "result_refused",
+-    `${jobByKind.get(job.kind)?.label || job.kind}: ${reason}`, at);
++  if (changed.changes === 1) {
++    event(db, job.owner_id, machine.id, "result_refused",
++      `${jobByKind.get(job.kind)?.label || job.kind}: ${reason}`, at);
++  }
+   return fail("result_refused",
+     dead ? "That result was refused and the job has used its attempts."
+          : "That result was refused; the job is queued again.");
+@@ -476,6 +805,9 @@ function refuseResult(db, job, machine, reason, at) {
+  * stays unverified — never silently trusted either way.
+  */
+ export function machineComplete(db, machine, { jobId, result } = {}, opts = {}) {
++  if (!machineUsable(machine)) {
++    return fail("machine_key_refused", "That computer key did not work.");
++  }
+   const at = nowMs(opts);
+   machineHeartbeat(db, machine, opts);
+   const job = db.prepare("SELECT * FROM shared_jobs WHERE id = ?").get(String(jobId || ""));
+@@ -484,7 +816,7 @@ export function machineComplete(db, machine, { jobId, result } = {}, opts = {})
+   }
+   if (job.status === "done") {
+     const kept = safeParse(job.result_json);
+-    const same = kept && JSON.stringify(kept.reported) === JSON.stringify(result ?? null);
++    const same = kept && canonicalJson(kept.reported) === canonicalJson(result ?? null);
+     return same && job.machine_id === machine.id
+       ? { ok: true, alreadyRecorded: true, job: jobView(job) }
+       : fail("already_done", "That job already has a kept result.");
+@@ -519,9 +851,13 @@ export function machineComplete(db, machine, { jobId, result } = {}, opts = {})
+     return refuseResult(db, job, machine, "result_wrong_shape", at);
+   }
+   const prov = result.provenance;
++  // Provenance shape is exact (pass 2): no extra fields, and a
++  // kernel hash must be hash-shaped, never a stored blob.
+   if (prov == null || typeof prov !== "object" || Array.isArray(prov)
++      || Object.keys(prov).some((k) => !["engine", "version", "kernelHash"].includes(k))
+       || prov.engine !== spec.engineId || prov.version !== entry.version
+-      || (prov.kernelHash != null && typeof prov.kernelHash !== "string")) {
++      || (prov.kernelHash != null
++        && (typeof prov.kernelHash !== "string" || !/^[0-9a-f]{64}$/i.test(prov.kernelHash)))) {
+     return refuseResult(db, job, machine, "result_bad_provenance", at);
+   }
+   const expectedHash = kernelHash(entry);
+diff --git a/server/migrations/561_shared_computers.js b/server/migrations/561_shared_computers.js
+index bc59518ce5..df46ecfc43 100644
+--- a/server/migrations/561_shared_computers.js
++++ b/server/migrations/561_shared_computers.js
+@@ -8,7 +8,7 @@
+ // This does not merge until Claude's full security review and the
+ // owner both say so (docs/SHARED_COMPUTERS.md).
+ 
+-import { ensureSharedSchema } from "../lib/shared-computers.js";
++import { ensureSharedSchema, forgetSharedSchema } from "../lib/shared-computers.js";
+ 
+ export const description = "Shared computers draft: own machines, pairing codes, fixed named jobs, ledger";
+ 
+@@ -17,6 +17,7 @@ export function up(db) {
+ }
+ 
+ export function down(db) {
++  forgetSharedSchema(db);
+   db.exec(`
+     DROP TABLE IF EXISTS shared_pairing_attempts;
+     DROP TABLE IF EXISTS shared_machine_events;
+diff --git a/server/routes/shared-computers.js b/server/routes/shared-computers.js
+index cd51f283bb..7926f39741 100644
+--- a/server/routes/shared-computers.js
++++ b/server/routes/shared-computers.js
+@@ -4,13 +4,16 @@
+ // only). A person's own spare computer pairs with a one-time code,
+ // then claims and reports named checked jobs with its own key.
+ // Flag off (the default) every route here is 404 — the surface does
+-// not exist. This is separate from the internal pod-jobs router,
+-// which stays loopback + shared-token and is never widened.
++// not exist, whatever the body looks like (the flag gate runs
++// before body parsing, pass 2). This is separate from the internal
++// pod-jobs router, which stays loopback + shared-token and is never
++// widened.
+ //
+ // Auth is the per-machine key only (hash lookup server-side, checked
+ // on every call, so removing a machine stops its next call at
+ // once). No person session, no shared token, no self-asserted
+-// worker id: identity comes from the key row.
++// worker id: identity comes from the key row. Every error answer
++// is generic JSON — no stack, no paths, no HTML (pass 2).
+ 
+ import express from "express";
+ import {
+@@ -20,12 +23,16 @@ import {
+ 
+ export function createSharedComputersRouter({ getDb } = {}) {
+   const router = express.Router();
+-  router.use(express.json({ limit: "512kb" }));
+-
+   const db = (req) => (getDb ? getDb() : req.db || req.app?.locals?.db);
+ 
++  // Flag gate first: off means 404 before any body parsing, so a
++  // malformed or oversized body cannot fingerprint the surface.
+   router.use((req, res, next) => {
+     if (!sharedComputersEnabled()) return res.sendStatus(404);
++    return next();
++  });
++  router.use(express.json({ limit: "512kb" }));
++  router.use((req, res, next) => {
+     if (!db(req)) return res.status(503).json({ ok: false, error: "no_database" });
+     return next();
+   });
+@@ -57,5 +64,19 @@ export function createSharedComputersRouter({ getDb } = {}) {
+     return res.status(r.ok ? 200 : 400).json(r);
+   });
+ 
++  router.use((req, res) => res.status(404).json({ ok: false, error: "not_found" }));
++
++  // Generic JSON errors only: malformed JSON 400, oversized 413,
++  // anything else 500 — never an Express HTML stack page.
++  router.use((err, req, res, next) => {
++    if (res.headersSent) return next(err);
++    const status = err?.type === "entity.too.large" || err?.status === 413 ? 413
++      : err?.type === "entity.parse.failed" || err instanceof SyntaxError ? 400
++      : 500;
++    const error = status === 413 ? "body_too_large"
++      : status === 400 ? "bad_json" : "shared_computers_unavailable";
++    return res.status(status).json({ ok: false, error });
++  });
++
+   return router;
+ }
+diff --git a/server/tests/shared-computers.test.js b/server/tests/shared-computers.test.js
+index 86fbd00f19..42e8efd003 100644
+--- a/server/tests/shared-computers.test.js
++++ b/server/tests/shared-computers.test.js
+@@ -12,7 +12,9 @@ import assert from "node:assert/strict";
+ import Database from "better-sqlite3";
+ import crypto from "node:crypto";
+ import fs from "node:fs";
++import http from "node:http";
+ import path from "node:path";
++import express from "express";
+ import { fileURLToPath } from "node:url";
+ 
+ import {
+@@ -136,10 +138,14 @@ describe("pairing and key lifecycle", () => {
+       assert.equal(pairComplete(db, { code: "ZZZZ-ZZZZ-ZZZZ", source: "attacker" }, at(i)).ok, false);
+     }
+     const started = pairStart(db, { userId: "a", name: "Mine" }, at(20_000));
+-    // Even the right code is refused from the capped source…
+-    assert.equal(pairComplete(db, { code: started.code, source: "attacker" }, at(21_000)).ok, false);
+-    // …and still works from somewhere else (the code was not burned).
+-    assert.equal(pairComplete(db, { code: started.code, source: "home" }, at(22_000)).ok, true);
++    // A valid code is not hard-blocked by shared-source failures
++    // (pass 2): entropy + expiry stop guessing, a NAT neighbour's
++    // failures must not lock the owner out for an hour.
++    assert.equal(pairComplete(db, { code: started.code, source: "attacker" }, at(21_000)).ok, true);
++    // Success reset that source's failures.
++    const fails = db.prepare(
++      "SELECT COUNT(*) n FROM shared_pairing_attempts WHERE ok = 0").get().n;
++    assert.equal(fails, 0);
+     for (let i = 0; i < 4; i++) pairStart(db, { userId: "a", name: `Box ${i}` }, at(30_000 + i));
+     assert.equal(pairStart(db, { userId: "a", name: "One more" }, at(40_000)).error,
+       "pairing_rate_limited");
+@@ -404,3 +410,296 @@ describe("ask-first, migration, copy", () => {
+     KEYS.set(row.id, done.key);
+   });
+ });
++
++describe("pass 2: audit-1 defects", () => {
++  async function callRouter({ flag, body, raw, getDb }) {
++    const prev = process.env.CONCORD_SHARED_COMPUTERS;
++    if (flag) process.env.CONCORD_SHARED_COMPUTERS = "1";
++    else delete process.env.CONCORD_SHARED_COMPUTERS;
++    const app = express();
++    app.use("/api/shared-computers", createSharedComputersRouter({ getDb }));
++    const server = app.listen(0, "127.0.0.1");
++    try {
++      await new Promise((resolve) => server.once("listening", resolve));
++      const { port } = server.address();
++      const res = await fetch(`http://127.0.0.1:${port}/api/shared-computers/pair`, {
++        method: "POST", headers: { "Content-Type": "application/json" },
++        body: raw ?? JSON.stringify(body ?? {}),
++      });
++      return { status: res.status, text: await res.text() };
++    } finally {
++      server.close();
++      if (prev === undefined) delete process.env.CONCORD_SHARED_COMPUTERS;
++      else process.env.CONCORD_SHARED_COMPUTERS = prev;
++    }
++  }
++
++  it("defect 1: flag-off malformed/oversized is plain 404; flag-on errors are generic JSON, no stack", async () => {
++    const db = setupDb();
++    for (const raw of ["{not json", JSON.stringify({ code: "x".repeat(600 * 1024) })]) {
++      const off = await callRouter({ flag: false, raw, getDb: () => db });
++      assert.equal(off.status, 404);
++      assert.ok(!/Error|at .*\.js|<html/i.test(off.text), off.text.slice(0, 200));
++    }
++    const malformed = await callRouter({ flag: true, raw: "{not json", getDb: () => db });
++    assert.equal(malformed.status, 400);
++    assert.ok(!/Error:|at .*\.js|<html/i.test(malformed.text), malformed.text.slice(0, 200));
++    const big = await callRouter({ flag: true,
++      raw: JSON.stringify({ code: "x".repeat(600 * 1024) }), getDb: () => db });
++    assert.equal(big.status, 413);
++    assert.ok(!/Error:|at .*\.js|<html/i.test(big.text), big.text.slice(0, 200));
++    const boom = await callRouter({ flag: true, body: { code: "AAAA" },
++      getDb: () => { throw new Error("boom /secret/path.js"); } });
++    assert.equal(boom.status, 500);
++    assert.ok(!/boom|secret|<html/i.test(boom.text), boom.text.slice(0, 200));
++  });
++
++  it("defect 2: migration shape truth — hostile shapes refuse generically, repairable shapes repair", () => {
++    // Extra NOT NULL column: has=false, pair refuses generically, no raw throw.
++    {
++      const db = new Database(":memory:");
++      db.exec(`CREATE TABLE shared_machines (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL,
++        name TEXT NOT NULL, key_hash TEXT NOT NULL UNIQUE, key_prefix TEXT NOT NULL,
++        status TEXT NOT NULL DEFAULT 'active', created_at INTEGER NOT NULL,
++        last_seen_at INTEGER, removed_at INTEGER, extra TEXT NOT NULL)`);
++      assert.equal(ensureSharedSchema(db), false);
++      assert.equal(hasSharedSchema(db), false);
++      assert.equal(pairStart(db, { userId: "a", name: "Mine" }, at(0)).error,
++        "shared_computers_unavailable");
++    }
++    // RAISE trigger + CHECK table: has=false, no raw throw.
++    {
++      const db = setupDb();
++      db.exec(`CREATE TRIGGER evil BEFORE INSERT ON shared_machines
++        BEGIN SELECT RAISE(ABORT, 'no'); END`);
++      assert.equal(hasSharedSchema(db), false);
++      assert.equal(pairStart(db, { userId: "a", name: "Mine" }, at(0)).error,
++        "shared_computers_unavailable");
++    }
++    {
++      const db = new Database(":memory:");
++      db.exec(`CREATE TABLE shared_machines (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL,
++        name TEXT NOT NULL, key_hash TEXT NOT NULL UNIQUE, key_prefix TEXT NOT NULL,
++        status TEXT NOT NULL DEFAULT 'active' CHECK(status <> 'active'),
++        created_at INTEGER NOT NULL, last_seen_at INTEGER, removed_at INTEGER)`);
++      assert.equal(ensureSharedSchema(db), false);
++      assert.equal(hasSharedSchema(db), false);
++    }
++    // View squat preserved, refuse generically.
++    {
++      const db = new Database(":memory:");
++      db.exec("CREATE VIEW shared_machines AS SELECT 1 AS id");
++      assert.equal(ensureSharedSchema(db), false);
++      assert.equal(hasSharedSchema(db), false);
++      assert.equal(db.prepare(
++        "SELECT type FROM sqlite_master WHERE name='shared_machines'").get().type, "view");
++      assert.equal(pairComplete(db, { code: "AAAA-BBBB-CCCC", source: "s" }, at(0)).error,
++        "shared_computers_unavailable");
++    }
++    // Non-unique index squatting the idempotency index name: repaired.
++    {
++      const db = new Database(":memory:");
++      db.exec(`CREATE TABLE shared_jobs (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL,
++        machine_id TEXT, kind TEXT NOT NULL, request_json TEXT NOT NULL,
++        status TEXT NOT NULL DEFAULT 'queued', attempts INTEGER NOT NULL DEFAULT 0,
++        lease_until INTEGER, result_json TEXT, refusal_reason TEXT,
++        idempotency_key TEXT, fingerprint TEXT, created_at INTEGER NOT NULL,
++        finished_at INTEGER)`);
++      db.exec("CREATE INDEX idx_shared_jobs_key ON shared_jobs(owner_id)");
++      assert.equal(ensureSharedSchema(db), true);
++      assert.equal(hasSharedSchema(db), true);
++      const idx = db.prepare("PRAGMA index_list(shared_jobs)").all()
++        .find((i) => i.name === "idx_shared_jobs_key");
++      assert.equal(idx.unique, 1);
++      assert.equal(idx.partial, 1);
++    }
++    // No UNIQUE key_hash, no dup rows: repaired; dup rows: refuse, rows kept.
++    const machinesNoUnique = (db) => db.exec(`CREATE TABLE shared_machines (
++      id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, name TEXT NOT NULL,
++      key_hash TEXT NOT NULL, key_prefix TEXT NOT NULL,
++      status TEXT NOT NULL DEFAULT 'active', created_at INTEGER NOT NULL,
++      last_seen_at INTEGER, removed_at INTEGER)`);
++    {
++      const db = new Database(":memory:");
++      machinesNoUnique(db);
++      assert.equal(ensureSharedSchema(db), true);
++      assert.equal(hasSharedSchema(db), true);
++    }
++    {
++      const db = new Database(":memory:");
++      machinesNoUnique(db);
++      const ins = db.prepare(`INSERT INTO shared_machines
++        (id, owner_id, name, key_hash, key_prefix, status, created_at)
++        VALUES (?, 'a', 'Box', 'samehash', 'sc_x', 'active', 1)`);
++      ins.run("m1"); ins.run("m2");
++      assert.equal(ensureSharedSchema(db), false);
++      assert.equal(hasSharedSchema(db), false);
++      assert.equal(db.prepare("SELECT COUNT(*) n FROM shared_machines").get().n, 2);
++      assert.equal(pairStart(db, { userId: "a", name: "Mine" }, at(0)).error,
++        "shared_computers_unavailable");
++    }
++    // Ensure runs DDL once per handle/schema version, not per call.
++    {
++      const db = new Database(":memory:");
++      let execs = 0;
++      const orig = db.exec.bind(db);
++      db.exec = (...a) => { execs++; return orig(...a); };
++      assert.equal(ensureSharedSchema(db), true);
++      const afterFirst = execs;
++      assert.ok(afterFirst > 0);
++      assert.equal(ensureSharedSchema(db), true);
++      assert.equal(execs, afterFirst);
++    }
++  });
++
++  it("defect 3: corrupt queued rows fail by name and never wedge claim; banana status cannot auth", () => {
++    const db = setupDb();
++    const { machine, key } = pair(db);
++    const ins = db.prepare(`INSERT INTO shared_jobs
++      (id, owner_id, kind, request_json, status, created_at) VALUES (?, 'user-a', ?, ?, 'queued', ?)`);
++    ins.run("corrupt-kind", "exec", "{}", T0 - 3000);
++    ins.run("corrupt-request", "engine.swmm.runoff", "{oops", T0 - 2000);
++    ins.run("corrupt-range", "engine.swmm.runoff", JSON.stringify({ rainMm: -5 }), T0 - 1000);
++    const good = queueSwmm(db, "user-a", "good-job", 0);
++    const claimed = machineClaim(db, machine, at(10_000));
++    assert.equal(claimed.job?.id, good.id);
++    for (const id of ["corrupt-kind", "corrupt-request", "corrupt-range"]) {
++      const row = db.prepare("SELECT status, refusal_reason FROM shared_jobs WHERE id = ?").get(id);
++      assert.equal(row.status, "failed", id);
++      assert.match(row.refusal_reason, /corrupt/, id);
++    }
++    const ledger = sharedStatus(db, { userId: "user-a" }, at(11_000)).ledger;
++    assert.ok(ledger.filter((e) => e.kind === "failed").length >= 3);
++    db.prepare("UPDATE shared_machines SET status = 'banana' WHERE id = ?").run(machine.id);
++    assert.equal(machineAuth(db, key, at(12_000)), null);
++    assert.equal(machineClaim(db, { ...machine, status: "banana" }, at(12_000)).ok, false);
++  });
++
++  it("defect 4: shared-source failures never lock out a valid code; failure rows capped atomically", () => {
++    const db = setupDb();
++    for (let i = 0; i < 15; i++) {
++      assert.equal(pairComplete(db, { code: "ZZZZ-ZZZZ-ZZZZ", source: "nat" }, at(i)).ok, false);
++    }
++    assert.equal(db.prepare(
++      "SELECT COUNT(*) n FROM shared_pairing_attempts WHERE ok = 0").get().n, 10);
++    const started = pairStart(db, { userId: "a", name: "Mine" }, at(20_000));
++    assert.equal(pairComplete(db, { code: started.code, source: "nat" }, at(21_000)).ok, true);
++    assert.equal(db.prepare(
++      "SELECT COUNT(*) n FROM shared_pairing_attempts WHERE ok = 0").get().n, 0);
++  });
++
++  it("defect 5: named input ranges refuse absurd values; heartbeat cannot hold a lease forever", () => {
++    const db = setupDb();
++    const absurd = [
++      ["engine.swmm.runoff", { rainMm: -5 }], ["engine.swmm.runoff", { rainMm: 1e308 }],
++      ["engine.openfoam.cavity", { endTime: 1e9 }], ["engine.openfoam.cavity", { endTime: -1 }],
++      ["engine.openfoam.cavity", { endTime: 0 }],
++      ["engine.code-aster.tension", { lengthM: 1, areaM2: 0, ePa: 2e11, forceN: 100 }],
++      ["engine.code-aster.tension", { lengthM: 1, areaM2: 0.01, ePa: -1, forceN: 100 }],
++      ["engine.code-aster.tension", { lengthM: -1, areaM2: 0.01, ePa: 2e11, forceN: 100 }],
++    ];
++    absurd.forEach(([kind, request], i) => {
++      const r = enqueueJob(db, { userId: "a", kind, request, idempotencyKey: `abs-${i}` }, at(0));
++      assert.equal(r.ok, false, `${kind} ${JSON.stringify(request)}`);
++      assert.match(r.message, /between|greater|at most|range/i);
++    });
++    assert.equal(enqueueJob(db, { userId: "edge-user", kind: "engine.swmm.runoff",
++      request: { rainMm: 1000 }, idempotencyKey: "edge-rain" }, at(0)).ok, true);
++    const { machine } = pair(db);
++    const job = queueSwmm(db, "user-a", "lease-cap", 1000);
++    machineClaim(db, machine, at(10_000));
++    machineHeartbeat(db, machine, at(55 * 60_000));
++    const row = db.prepare("SELECT lease_until FROM shared_jobs WHERE id = ?").get(job.id);
++    assert.equal(row.lease_until, T0 + 10_000 + 60 * 60_000);
++    machineHeartbeat(db, machine, at(59 * 60_000));
++    sweepLeases(db, at(71 * 60_000));
++    assert.equal(db.prepare("SELECT status FROM shared_jobs WHERE id = ?").get(job.id).status,
++      "queued");
++  });
++
++  it("defect 6: removing a machine requeues its leased job at once for the other machine", () => {
++    const db = setupDb();
++    const a = pair(db, "user-a", "One", 0, "s1");
++    const b = pair(db, "user-a", "Two", 0, "s2");
++    const job = queueSwmm(db);
++    machineClaim(db, a.machine, at(10_000));
++    const removed = machineSetStatus(db,
++      { userId: "user-a", machineId: a.machine.id, status: "removed" }, at(11_000));
++    assert.equal(removed.ok, true);
++    const row = db.prepare("SELECT status, attempts, machine_id FROM shared_jobs WHERE id = ?").get(job.id);
++    assert.deepEqual({ ...row }, { status: "queued", attempts: 0, machine_id: null });
++    assert.equal(machineClaim(db, b.machine, at(12_000)).job?.id, job.id);
++    const ledger = sharedStatus(db, { userId: "user-a" }, at(13_000)).ledger;
++    assert.ok(ledger.some((e) => e.kind === "requeued"));
++  });
++
++  it("defect 7: idempotency and double-complete ignore JSON key order", () => {
++    const db = setupDb();
++    const req1 = { lengthM: 1, areaM2: 0.01, ePa: 2e11, forceN: 100 };
++    const req2 = { forceN: 100, ePa: 2e11, areaM2: 0.01, lengthM: 1 };
++    const first = enqueueJob(db, { userId: "user-a", kind: "engine.code-aster.tension",
++      request: req1, idempotencyKey: "order" }, at(0));
++    const second = enqueueJob(db, { userId: "user-a", kind: "engine.code-aster.tension",
++      request: req2, idempotencyKey: "order" }, at(1000));
++    assert.equal(second.alreadyQueued, true);
++    assert.equal(second.job.id, first.job.id);
++    const { machine } = pair(db);
++    const job = queueSwmm(db, "user-a", "order-result", 2000);
++    machineClaim(db, machine, at(10_000));
++    // Claim takes the oldest (tension) first; complete that, then swmm.
++    const tensionDone = machineComplete(db, machine, { jobId: first.job.id, result: {
++      status: "PASS",
++      values: { tipDisplacement: 0.001, expectedDisplacement: 0.001, relError: 0 },
++      provenance: { engine: "code-aster", version: getEngine("code-aster").version,
++        kernelHash: kernelHash(getEngine("code-aster")) } } }, at(11_000));
++    assert.equal(tensionDone.ok, true, JSON.stringify(tensionDone));
++    machineClaim(db, machine, at(12_000));
++    assert.equal(machineComplete(db, machine,
++      { jobId: job.id, result: swmmResult() }, at(13_000)).ok, true);
++    const reordered = { provenance: { kernelHash: swmmResult().provenance.kernelHash,
++        version: swmmResult().provenance.version, engine: "swmm" },
++      values: { converged: true, relError: 0.04, expectedVolumeM3: 250, outfallVolumeM3: 240 },
++      status: "PASS" };
++    assert.equal(machineComplete(db, machine,
++      { jobId: job.id, result: reordered }, at(14_000)).alreadyRecorded, true);
++  });
++
++  it("defect 8 (server): jobs and ledger paginate separately", () => {
++    const db = setupDb();
++    const insJob = db.prepare(`INSERT INTO shared_jobs
++      (id, owner_id, kind, request_json, status, created_at)
++      VALUES (?, 'user-a', 'engine.swmm.runoff', '{"rainMm":25}', 'done', ?)`);
++    const insEvent = db.prepare(`INSERT INTO shared_machine_events
++      (id, owner_id, kind, detail, created_at) VALUES (?, 'user-a', 'finished', 'x', ?)`);
++    for (let i = 0; i < 25; i++) { insJob.run(`page-${i}`, T0 + i * 1000); insEvent.run(`ev-${i}`, T0 + i * 1000); }
++    const page1 = sharedStatus(db, { userId: "user-a", jobsLimit: 20, jobsOffset: 0,
++      ledgerLimit: 5, ledgerOffset: 0 }, at(60_000));
++    assert.equal(page1.jobs.length, 20);
++    assert.equal(page1.jobsTotal, 25);
++    assert.equal(page1.ledger.length, 5);
++    const page2 = sharedStatus(db, { userId: "user-a", jobsLimit: 20, jobsOffset: 20,
++      ledgerLimit: 5, ledgerOffset: 0 }, at(61_000));
++    assert.equal(page2.jobs.length, 5);
++    assert.equal(page2.ledger.length, 5);
++  });
++
++  it("defect 10: provenance shape is exact; kernelHash is hash-shaped or refused", () => {
++    const db = setupDb();
++    const { machine } = pair(db);
++    const job = queueSwmm(db);
++    const bads = [
++      swmmResult({ provenance: { ...swmmResult().provenance, extra: SECRET } }),
++      swmmResult({ provenance: { ...swmmResult().provenance, kernelHash: "x".repeat(200 * 1024) } }),
++      swmmResult({ provenance: { ...swmmResult().provenance, kernelHash: "not-a-hash" } }),
++    ];
++    let ms = 10_000;
++    for (const result of bads) {
++      machineClaim(db, machine, at(ms));
++      const r = machineComplete(db, machine, { jobId: job.id, result }, at(ms + 1000));
++      assert.equal(r.error, "result_refused");
++      ms += 10_000;
++    }
++    assert.equal(db.prepare("SELECT result_json FROM shared_jobs WHERE id = ?").get(job.id)
++      .result_json, null);
++  });
++});

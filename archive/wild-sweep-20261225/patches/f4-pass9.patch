@@ -1,0 +1,108 @@
+diff --git a/server/lib/conkay/research/notebook.js b/server/lib/conkay/research/notebook.js
+index 3033e39bd2..74ae59ca41 100644
+--- a/server/lib/conkay/research/notebook.js
++++ b/server/lib/conkay/research/notebook.js
+@@ -279,6 +279,43 @@ const questionView = (row) => ({
+  * ratios, colon-space prose and title abbreviations ("Dr. Smith") stay
+  * pending.
+  */
++/**
++ * Env-var / command-substitution path starts: %HOME%\secret,
++ * $HOME/secret, ${HOME}/secret, $(echo HOME)/secret. Glued prefixes
++ * count ("x$HOME/secret", "x$(echo HOME)/secret") — a separator before
++ * the $ is not required. Command substitution is parsed with balanced
++ * parens (quotes and escapes honoured), so nested "$(echo $(HOME))/"
++ * and arithmetic "$((HOME))/" meet the same grammar, with no body
++ * length bound below the question cap. The slash must follow the
++ * closing paren directly, so "$(heat + load) / runtime" and
++ * "$(heat) change" stay prose.
++ */
++function envPathLike(text) {
++  if (/(?:%[a-z_][a-z0-9_]*%|\$\{\s*[a-z_][a-z0-9_]*\s*\}|\$[a-z_][a-z0-9_]*)[\\/]/i.test(text)) return true;
++  for (let i = text.indexOf("$("); i !== -1; i = text.indexOf("$(", i + 2)) {
++    let depth = 0;
++    let quote = null;
++    for (let j = i + 1; j < text.length; j += 1) {
++      const c = text[j];
++      if (quote) {
++        if (c === "\\") j += 1;
++        else if (c === quote) quote = null;
++        continue;
++      }
++      if (c === '"' || c === "'") { quote = c; continue; }
++      if (c === "\\") { j += 1; continue; }
++      if (c === "(") depth += 1;
++      else if (c === ")") {
++        depth -= 1;
++        if (depth === 0) {
++          if (text[j + 1] === "/" || text[j + 1] === "\\") return true;
++          break;
++        }
++      }
++    }
++  }
++  return false;
++}
+ function linkLike(rawText) {
+   // Percent-decode ASCII bytes a bounded number of times so encoded
+   // traversal ("..%2f", "%2e%2e/") and encoded host dots
+@@ -329,11 +366,9 @@ function linkLike(rawText) {
+   if (/(?:^|[\s("'])\\[^\s\\]+\\/.test(text)) return true;
+   // Home/relative paths, incl. ~user/file.
+   if (/(?:^|[\s("'])(?:~[\w-]*|\.{1,2})[\\/]\S/.test(text)) return true;
+-  // Env-var path starts: %USERPROFILE%\secret, $HOME/secret, ${HOME}/secret,
+-  // and command substitution $(HOME)/secret — spaced and multi-token
+-  // ("$(echo HOME)/secret") forms included. The slash must follow the
+-  // closing paren directly, so "$(heat) change / runtime" stays prose.
+-  if (/(?:^|[\s("'])(?:%[a-z_][a-z0-9_]*%|\$\{\s*[a-z_][a-z0-9_]*\s*\}|\$[a-z_][a-z0-9_]*|\$\([^)]{1,80}\))[\\/]/i.test(text)) return true;
++  // Env-var / command-substitution path starts (see envPathLike):
++  // glued, nested, arithmetic and long forms included.
++  if (envPathLike(text)) return true;
+   // Absolute Unix path, single segment included (/secret, /etc/passwd).
+   if (/(?:^|\s)\/[A-Za-z][A-Za-z0-9._-]{1,}(?:\/[A-Za-z0-9._-]+)*\b/.test(text)) return true;
+   if (/\b(?:localhost|[a-z][a-z0-9-]*):\d{1,5}\b/i.test(text)) return true;
+diff --git a/server/tests/conkay-lab-notebook.test.js b/server/tests/conkay-lab-notebook.test.js
+index f12c2e9e95..a8d64a33a4 100644
+--- a/server/tests/conkay-lab-notebook.test.js
++++ b/server/tests/conkay-lab-notebook.test.js
+@@ -747,3 +747,40 @@ test("pass2 migration 558 repairs wrong-shape named indexes, idempotent", () =>
+     assert.ok(hasNotebookTables(db));
+   }
+ });
++
++test("pass9 suggest nested/arithmetic/glued/long cmd-subst declines; prose pending", () => {
++  const db = setup();
++  const declined = [
++    "What is in $(echo $(HOME))/secret about heat?",
++    "What is in $((HOME))/secret about heat runtime?",
++    "What is in x$(echo HOME)/secret about heat?",
++    "What is in x$HOME/secret about heat runtime?",
++    "What is in x${HOME}/secret about heat runtime?",
++    `What is in $(echo ${"a".repeat(90)})/secret about heat?`,
++    "What is in $(echo $(echo $(HOME)))/secret heat?",
++    "What is in $((HOME + 1))/secret about heat?",
++    "What is in $(echo \")\")/secret about heat?",
++    "What is in x$(echo HOME)\\secret about heat?",
++    "What is in x%HOME%/secret about heat runtime?",
++  ];
++  declined.forEach((question, i) => {
++    const r = suggestQuestion(db, { userId: `person-pass9-${i}`, question });
++    assert.equal(r.question.status, "declined", question);
++    assert.match(r.question.reason, /link/i, question);
++    assert.equal(r.question.question, question);
++  });
++  const pending = [
++    "Does $(heat + load) / runtime change at peak?",
++    "Does $(heat) change runtime at peak load?",
++    "Does (heat + load) / runtime change at peak?",
++    "Does $(load) / (runtime) change at peak?",
++    "Does x$(heat) change runtime at peak load?",
++    "Does the version: 1.2.3.4 change heat runtime?",
++    "Does Dr. Smith heating change runtime?",
++    "Does cafe\u0301 heating change runtime at peak?",
++  ];
++  pending.forEach((question, i) => {
++    const r = suggestQuestion(db, { userId: `person-pass9-ok-${i}`, question });
++    assert.equal(r.question.status, "pending", question);
++  });
++});

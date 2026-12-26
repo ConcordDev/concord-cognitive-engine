@@ -1,0 +1,176 @@
+diff --git a/server/migrations/560_conkay_world_physics.js b/server/migrations/560_conkay_world_physics.js
+index 6b7aa8fb11..57bfc8ba72 100644
+--- a/server/migrations/560_conkay_world_physics.js
++++ b/server/migrations/560_conkay_world_physics.js
+@@ -105,6 +105,44 @@ function extraObjects(db) {
+     (row.sql && !(row.name in WORLD_PHYSICS_INDEXES)));
+ }
+ 
++const IDENT = String.raw`(?:"[^"]+"|\[[^\]]+\]|` + "`[^`]+`" + String.raw`|[A-Za-z_][\w$]*)`;
++const renameObjectSql = (sql, aside) => sql.replace(
++  new RegExp(String.raw`^(CREATE\s+(?:UNIQUE\s+|TEMP\s+|TEMPORARY\s+)?(?:TRIGGER|INDEX|VIEW)\s+(?:IF\s+NOT\s+EXISTS\s+)?)(?:${IDENT}\s*\.\s*)?${IDENT}`, "i"),
++  `$1${quoteIdent(aside)}`);
++
++/** A reference to the canonical table in any quoting form, bare or
++ * schema-qualified (`main.T`, `"main"."T"`, `[main].[T]`,
++ * `` `main`.`T` ``). */
++const canonicalRef = () => String.raw`(?:(?:"(?:main|temp)"|\[(?:main|temp)\]|` +
++  "`(?:main|temp)`" + String.raw`|(?:main|temp)\b)\s*\.\s*)?` +
++  String.raw`(?:"${TABLE}"|\[${TABLE}\]|` + "`" + TABLE + "`" + String.raw`|${TABLE}\b)`;
++
++/**
++ * Point a detached extra object's SQL at its aside snapshot: the
++ * ON target (schema-qualified forms included — a bare-name-only
++ * rewrite left `ON main.T` abort triggers live on canonical,
++ * spawning a fresh snapshot every ensure) and trigger-body
++ * references (`INSERT INTO T …` fired from the aside snapshot
++ * wrote canonical rows). Body refs are keyword-anchored
++ * (INTO/FROM/JOIN/UPDATE) plus `T.column` qualifiers, applied
++ * outside string literals and comments so preserved text is
++ * untouched; other-schema references (`other.T`) never match.
++ */
++function rewriteDetached(sql, asideTable) {
++  const ref = canonicalRef();
++  const aside = quoteIdent(asideTable);
++  const onDone = sql.replace(new RegExp(String.raw`\bON\s+${ref}`, "i"), `ON ${aside}`);
++  return onDone.split(/('(?:[^']|'')*'|--[^\n]*|\/\*[\s\S]*?\*\/)/g)
++    .map((part, i) => {
++      if (i % 2 === 1) return part; // literal / comment, preserved verbatim
++      return part
++        .replace(new RegExp(String.raw`\b(INTO|FROM|JOIN|UPDATE(?:\s+OR\s+(?:IGNORE|REPLACE|ABORT|FAIL|ROLLBACK))?)\s+${ref}`, "gi"),
++          `$1 ${aside}`)
++        .replace(new RegExp(String.raw`(?<![\w$.])${ref}(?=\s*\.\s*(?:"|\[|` + "`" + String.raw`|[A-Za-z_]))`, "gi"),
++          aside);
++    }).join("");
++}
++
+ /**
+  * Rename any squat on a reserved name aside, preserving it: tables
+  * rename in place; views, triggers and indexes (which SQLite
+@@ -125,9 +163,7 @@ function renameAside(db, row, temp = false) {
+     if (temp && !/^CREATE\s+(?:UNIQUE\s+)?(?:TEMP|TEMPORARY)\b/i.test(sql)) {
+       sql = sql.replace(/^CREATE\s+(UNIQUE\s+)?/i, "CREATE TEMP $1");
+     }
+-    const renamed = sql.replace(
+-      /^(CREATE\s+(?:UNIQUE\s+|TEMP\s+|TEMPORARY\s+)?(?:TRIGGER|INDEX|VIEW)\s+(?:IF\s+NOT\s+EXISTS\s+)?)("[^"]+"|\[[^\]]+\]|\S+)/i,
+-      `$1${quoteIdent(aside)}`);
++    const renamed = renameObjectSql(sql, aside);
+     if (renamed !== sql) {
+       db.exec(renamed);
+       db.exec(`DROP ${row.type.toUpperCase()} IF EXISTS ${schema}.${quoteIdent(row.name)}`);
+@@ -154,12 +190,7 @@ function moveExtraAside(db, row, temp = false) {
+   if (temp && !/^CREATE\s+(?:TEMP|TEMPORARY)\b/i.test(sql)) {
+     sql = sql.replace(/^CREATE\s+/i, "CREATE TEMP ");
+   }
+-  const renamed = sql
+-    .replace(
+-      /^(CREATE\s+(?:UNIQUE\s+|TEMP\s+|TEMPORARY\s+)?(?:TRIGGER|INDEX)\s+(?:IF\s+NOT\s+EXISTS\s+)?)("[^"]+"|\[[^\]]+\]|\S+)/i,
+-      `$1${quoteIdent(asideObject)}`)
+-    .replace(new RegExp(`\\bON\\s+("?${TABLE}"?|\\[${TABLE}\\])`, "i"),
+-      `ON ${quoteIdent(asideTable)}`);
++  const renamed = rewriteDetached(renameObjectSql(sql, asideObject), asideTable);
+   db.exec(renamed);
+   db.exec(`DROP ${row.type.toUpperCase()} IF EXISTS ${schema}.${quoteIdent(row.name)}`);
+ }
+diff --git a/server/tests/conkay-world-physics.test.js b/server/tests/conkay-world-physics.test.js
+index 2404e0175e..0fc4a94800 100644
+--- a/server/tests/conkay-world-physics.test.js
++++ b/server/tests/conkay-world-physics.test.js
+@@ -648,6 +648,97 @@ test("pass4 migration 560: extra objects, collate/predicate, FK rebuild, temp sq
+   }
+ });
+ 
++test("pass5 migration 560: schema-qualified trigger ON + body refs detach, ensure converges", () => {
++  const T = "conkay_world_physics_results";
++  const insert = (db, id, owner, key) => db.prepare(`INSERT INTO ${T}
++    (id, owner_id, design_id, idempotency_key) VALUES (?, ?, 'd1', ?)`).run(id, owner, key);
++  const snapshots = (db) => db.prepare(`SELECT name FROM sqlite_master
++    WHERE type='table' AND name LIKE '${T}_squat%'`).all();
++  // Schema-qualified ON target, every quoting form: the abort
++  // trigger must detach onto the aside snapshot, not stay live on
++  // canonical under the aside name spawning a snapshot per ensure.
++  for (const on of [`main.${T}`, `"main"."${T}"`, `[main].[${T}]`, `\`main\`.\`${T}\``]) {
++    const db = new Database(":memory:");
++    up560(db); insert(db, "old", "u2", "k0");
++    db.exec(`CREATE TRIGGER evil BEFORE INSERT ON ${on}
++      WHEN NEW.owner_id='u1' BEGIN SELECT RAISE(ABORT, 'no'); END`);
++    assert.equal(hasWorldPhysicsSchema(db), false, `ON ${on} has=false before`);
++    ensureWorldPhysicsSchema(db);
++    ensureWorldPhysicsSchema(db);
++    ensureWorldPhysicsSchema(db);
++    assert.equal(hasWorldPhysicsSchema(db), true, `ON ${on} converges has=true`);
++    assert.equal(snapshots(db).length, 1, `ON ${on} one aside snapshot, no repeats`);
++    const trg = db.prepare(`SELECT name, tbl_name FROM sqlite_master
++      WHERE type='trigger' AND name LIKE 'evil_squat%'`).all();
++    assert.equal(trg.length, 1, `ON ${on} trigger preserved aside once`);
++    assert.notEqual(trg[0].tbl_name, T, `ON ${on} trigger detached from canonical`);
++    insert(db, "new1", "u1", "k1"); // abort no longer live on canonical
++    assert.equal(db.prepare(`SELECT owner_id FROM ${T} WHERE id='old'`).get().owner_id, "u2");
++    assert.equal(db.prepare(`SELECT COUNT(*) c FROM "${snapshots(db)[0].name}"`).get().c, 1,
++      `ON ${on} aside snapshot keeps old row`);
++    db.close();
++  }
++  // Aside trigger body INSERT INTO canonical must be rewritten to
++  // the aside table: firing the preserved copy writes aside, never
++  // canonical. (SQLite forbids schema-qualified INSERT/UPDATE/
++  // DELETE inside triggers, so body write refs are bare/quoted;
++  // schema-qualified refs arrive via SELECT … FROM.)
++  const bodyShapes = [
++    ...[T, `"${T}"`, `[${T}]`, `\`${T}\``].map((ref) => ({
++      label: `INSERT INTO ${ref}`,
++      stmt: `INSERT INTO ${ref} (id, owner_id, design_id)
++        VALUES ('echo-' || NEW.id, NEW.owner_id, 'd1')`,
++    })),
++    { label: "INSERT INTO T SELECT FROM main.T",
++      stmt: `INSERT INTO ${T} (id, owner_id, design_id)
++        SELECT 'echo-' || id, owner_id, 'd1' FROM main."${T}" WHERE id = NEW.id` },
++  ];
++  for (const { label: ref, stmt } of bodyShapes) {
++    const db = new Database(":memory:");
++    up560(db); insert(db, "old", "u2", "k0");
++    db.exec(`CREATE TRIGGER echo AFTER INSERT ON ${T} BEGIN ${stmt}; END`);
++    ensureWorldPhysicsSchema(db);
++    ensureWorldPhysicsSchema(db);
++    assert.equal(hasWorldPhysicsSchema(db), true, `body ${ref} converges`);
++    assert.equal(snapshots(db).length, 1, `body ${ref} one aside snapshot`);
++    const trg = db.prepare(`SELECT tbl_name, sql FROM sqlite_master
++      WHERE type='trigger' AND name LIKE 'echo_squat%'`).get();
++    assert.ok(trg, `body ${ref} trigger preserved aside`);
++    assert.notEqual(trg.tbl_name, T, `body ${ref} trigger on aside`);
++    const canonBefore = db.prepare(`SELECT COUNT(*) c FROM ${T}`).get().c;
++    db.prepare(`INSERT INTO "${trg.tbl_name}" (id, owner_id, design_id)
++      VALUES ('probe', 'u9', 'd1')`).run();
++    assert.equal(db.prepare(`SELECT COUNT(*) c FROM ${T}`).get().c, canonBefore,
++      `body ${ref} aside insert writes nothing canonical`);
++    assert.equal(db.prepare(`SELECT COUNT(*) c FROM "${trg.tbl_name}" WHERE id='echo-probe'`).get().c, 1,
++      `body ${ref} aside insert echoes into aside`);
++    insert(db, "new1", "u1", "k1");
++    assert.equal(db.prepare(`SELECT COUNT(*) c FROM ${T} WHERE id='echo-new1'`).get().c, 0,
++      `body ${ref} canonical insert does not fire aside trigger`);
++    db.close();
++  }
++  // UPDATE body ref likewise: aside firing rewrites the aside row,
++  // canonical row with the same id is untouched.
++  {
++    const db = new Database(":memory:");
++    up560(db); insert(db, "old", "u2", "k0");
++    db.exec(`CREATE TRIGGER mark AFTER INSERT ON ${T} BEGIN
++      UPDATE ${T} SET owner_id = 'echoed' WHERE id = NEW.id; END`);
++    ensureWorldPhysicsSchema(db);
++    ensureWorldPhysicsSchema(db);
++    assert.equal(hasWorldPhysicsSchema(db), true, "UPDATE body converges");
++    assert.equal(snapshots(db).length, 1, "UPDATE body one aside snapshot");
++    const trg = db.prepare(`SELECT tbl_name FROM sqlite_master
++      WHERE type='trigger' AND name LIKE 'mark_squat%'`).get();
++    db.prepare(`INSERT INTO "${trg.tbl_name}" (id, owner_id, design_id)
++      VALUES ('old', 'u9', 'd1')`).run();
++    assert.equal(db.prepare(`SELECT owner_id FROM "${trg.tbl_name}" WHERE id='old'`).get().owner_id, "echoed");
++    assert.equal(db.prepare(`SELECT owner_id FROM ${T} WHERE id='old'`).get().owner_id, "u2",
++      "UPDATE body aside firing leaves canonical untouched");
++    db.close();
++  }
++});
++
+ test("pass2 forgery: IR manifest cannot claim another design id; spawn owner-bound", async () => {
+   const actions = {};
+   register((_d, name, fn) => { actions[name] = fn; });

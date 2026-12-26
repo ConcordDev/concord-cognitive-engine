@@ -1,0 +1,397 @@
+diff --git a/concord-frontend/components/town-square/TownSquarePanel.test.tsx b/concord-frontend/components/town-square/TownSquarePanel.test.tsx
+index ec5c3499db..841af8c36d 100644
+--- a/concord-frontend/components/town-square/TownSquarePanel.test.tsx
++++ b/concord-frontend/components/town-square/TownSquarePanel.test.tsx
+@@ -283,3 +283,21 @@ describe('TownSquarePanel pass 2 stale labels', () => {
+     await waitFor(() => expect(screen.getAllByText(/Showing the last read — refreshing failed/).length).toBeGreaterThanOrEqual(2));
+   });
+ });
++
++describe('TownSquarePanel pass 3', () => {
++  it('week unavailable lower bound said as at least', async () => {
++    lensCall.mockImplementation(async (_d: string, action: string) => {
++      if (action === 'week') return { ok: true, result: {
++        window: { start: NOW - 7 * 86_400_000, end: NOW, basis: 'the last seven days' },
++        stories: [WORKED], total: 1, totalIsLowerBound: true, unavailable: 500, unavailableIsLowerBound: true, hasMore: false,
++        decisions: [], decisionsTotal: 0, decisionsHasMore: false,
++        tries: { total: 501, kept: 1, reasons: [] }, quiet: false, quietLine: null,
++        weekLine: null, triesLine: 'Concord tried 501 times this week and kept 1.',
++        orderNote: 'Newest first. Nothing here is ranked or featured yet.',
++      } };
++      return { ok: false, error: 'unexpected' };
++    });
++    render(<TownSquarePanel />);
++    expect(await screen.findByText(/At least 500 more were made but are no longer available/)).toBeInTheDocument();
++  });
++});
+diff --git a/concord-frontend/components/town-square/TownSquarePanel.tsx b/concord-frontend/components/town-square/TownSquarePanel.tsx
+index bd12712039..afc9609a9a 100644
+--- a/concord-frontend/components/town-square/TownSquarePanel.tsx
++++ b/concord-frontend/components/town-square/TownSquarePanel.tsx
+@@ -58,6 +58,7 @@ interface WeekPage {
+   total: number;
+   totalIsLowerBound: boolean;
+   unavailable: number;
++  unavailableIsLowerBound?: boolean;
+   hasMore: boolean;
+   decisions: TownPetition[];
+   decisionsTotal: number;
+@@ -401,7 +402,7 @@ export function TownSquarePanel() {
+                   <p className="mt-3 text-sm text-[#5b4a2a]">
+                     Showing {stories.length} of {firstWeek.total}{firstWeek.totalIsLowerBound ? ' or more' : ''} made things.
+                     {firstWeek.unavailable > 0
+-                      ? ` ${firstWeek.unavailable} more ${firstWeek.unavailable === 1 ? 'was' : 'were'} made but ${firstWeek.unavailable === 1 ? 'is' : 'are'} no longer available to open.`
++                      ? ` ${firstWeek.unavailableIsLowerBound ? 'At least ' : ''}${firstWeek.unavailable} more ${firstWeek.unavailable === 1 ? 'was' : 'were'} made but ${firstWeek.unavailable === 1 ? 'is' : 'are'} no longer available to open.`
+                       : ''}
+                   </p>
+                   <div className="mt-3 grid gap-3 lg:grid-cols-2">
+diff --git a/server/lib/council-engine.js b/server/lib/council-engine.js
+index 6c021fe7da..5be6545661 100644
+--- a/server/lib/council-engine.js
++++ b/server/lib/council-engine.js
+@@ -33,22 +33,35 @@ function makePetitionId() {
+   return `cp_${crypto.randomUUID().slice(0, 16)}`;
+ }
+ 
++// History is every status that is neither sitting nor waiting to sit:
++// closed, archived, or anything else a later migration adds. History
++// is never reopened, filed into, or moved into — the next sitting is
++// a new season's session.
++const isHistory = (status) => !!status && status !== "open" && status !== "scheduled";
++
+ export function openSession(db, realmId, seasonId, year = 1) {
+   if (!db || !realmId || !Number.isFinite(seasonId)) return { ok: false, reason: "missing_inputs" };
+   const id = makeSessionId(realmId, seasonId, year);
+   try {
+-    // A closed session is history: reopening it would rewrite when its
+-    // decisions were made. The next sitting is a new season's session.
+     const existing = db.prepare(
+       "SELECT id, status FROM council_sessions WHERE realm_id = ? AND season_id = ? AND year = ?",
+     ).get(realmId, seasonId, year);
+-    if (existing?.status === "closed") return { ok: false, reason: "session_closed", sessionId: existing.id };
++    if (isHistory(existing?.status)) {
++      return { ok: false, reason: existing.status === "closed" ? "session_closed" : "session_not_open", sessionId: existing.id, status: existing.status };
++    }
+     db.prepare(`
+       INSERT INTO council_sessions (id, realm_id, season_id, year, status)
+       VALUES (?, ?, ?, ?, 'open')
+       ON CONFLICT(realm_id, season_id, year) DO UPDATE SET status = 'open', closed_at = NULL
++      WHERE council_sessions.status IN ('open', 'scheduled')
+     `).run(id, realmId, seasonId, year);
+-    return { ok: true, action: "opened", sessionId: existing?.id || id };
++    const after = db.prepare(
++      "SELECT id, status FROM council_sessions WHERE realm_id = ? AND season_id = ? AND year = ?",
++    ).get(realmId, seasonId, year);
++    if (after?.status !== "open") {
++      return { ok: false, reason: "session_not_open", sessionId: after?.id || existing?.id || id, status: after?.status || null };
++    }
++    return { ok: true, action: "opened", sessionId: after.id };
+   } catch (err) {
+     try { logger.warn?.("council_open_failed", { error: err?.message }); } catch { /* noop */ }
+     return { ok: false, reason: "insert_failed" };
+@@ -159,16 +172,16 @@ export function petitionRealm(db, realmId, petitioner, topic, body, seasonId, ye
+     const r = insertPetition(db, open.id, petitioner, topic, body, opts);
+     return { ...r, sessionId: r.sessionId || open.id, waiting: false };
+   }
+-  // Wait on a scheduled session. A closed session for this season is
+-  // history and is never flipped back: the petition waits on the next
+-  // season's scheduled session instead, so decisions already made stay
+-  // in the record with their original closed_at.
++  // Wait on a scheduled session. A history session for this season
++  // (closed, archived, …) is never flipped back or filed into: the
++  // petition waits on the next season's scheduled session instead, so
++  // decisions already made stay in the record with their closed_at.
+   for (let ahead = 0; ahead < 100; ahead++) {
+     const season = seasonId + ahead;
+     const existing = db.prepare(
+       "SELECT id, status FROM council_sessions WHERE realm_id = ? AND season_id = ? AND year = ?",
+     ).get(realmId, season, year);
+-    if (existing?.status === "closed") continue;
++    if (isHistory(existing?.status)) continue;
+     if (existing?.status === "open") {
+       const r = insertPetition(db, existing.id, petitioner, topic, body, opts);
+       return { ...r, sessionId: r.sessionId || existing.id, waiting: false };
+@@ -196,6 +209,9 @@ export function openSessionsWithBusiness(db, seasonId, year = 1) {
+   const carry = db.prepare(`UPDATE council_sessions SET agenda_json = COALESCE(agenda_json, ?) WHERE id = ?`);
+   let opened = 0;
+   for (const s of waiting) {
++    // A history session for this season refuses in openSession: the
++    // waiting business stays scheduled for a later season, never
++    // moved into or resurrecting the archive.
+     const r = openSession(db, s.realm_id, seasonId, year);
+     if (!r.ok) continue;
+     opened++;
+diff --git a/server/lib/town-square.js b/server/lib/town-square.js
+index d9f554ea94..96d56472bd 100644
+--- a/server/lib/town-square.js
++++ b/server/lib/town-square.js
+@@ -38,6 +38,7 @@
+ 
+ import { RESIDENT } from "./autonomy/creative.js";
+ import { listNotebook } from "./conkay/research/notebook.js";
++import { RESEARCHER } from "../emergent/solver-research-cycle.js";
+ import { petitionRealm, castVote, tallyVotes } from "./council-engine.js";
+ import { up as migrate559 } from "../migrations/559_town_square.js";
+ 
+@@ -222,8 +223,14 @@ function testedStories(db, startMs, endMs) {
+       const at = Date.parse(e.createdAt);
+       if (!Number.isFinite(at) || at < startMs || at > endMs) continue;
+       // Only a verdict with a real public note or evidence features.
+-      const note = e.dtuId ? publicDtu(db, e.dtuId) : null;
+-      if (e.dtuId && !note) { unavailable++; continue; }
++      // The note link is authorship-verified like a worked example:
++      // real published notes carry authoredBy = RESEARCHER and no
++      // person owner. A person's (or anyone else's) DTU pointed at
++      // by the claim is not linked under "Tested by Concord"; the
++      // evidence link stands on its own, and with no evidence the
++      // story is unavailable rather than a borrowed link.
++      const rawNote = e.dtuId ? publicDtu(db, e.dtuId) : null;
++      const note = rawNote && rawNote.authoredBy === RESEARCHER && !rawNote.ownerUserId ? rawNote : null;
+       if (!note && !e.evidenceSha) { unavailable++; continue; }
+       stories.push({
+         id: `claim:${e.id}`,
+@@ -376,6 +383,9 @@ export function townWeek(db, { userId, now = Date.now(), limit, offset, decision
+ 
+   const tries = triesInWindow(db, startMs, endMs, citizens);
+   const totalIsLowerBound = candidatesTruncated || tested.truncated;
++  // Unread candidates/tested entries may also be unavailable, so the
++  // unavailable count is a lower bound whenever reading truncated.
++  const unavailableIsLowerBound = totalIsLowerBound;
+   // Quiet means nothing made and nothing decided — not "made but no
+   // longer available", and not "more candidates than were read".
+   const quiet = stories.length === 0 && decisionsTotal === 0 && unavailable === 0 && !totalIsLowerBound;
+@@ -386,6 +396,7 @@ export function townWeek(db, { userId, now = Date.now(), limit, offset, decision
+     total: stories.length,
+     totalIsLowerBound,
+     unavailable,
++    unavailableIsLowerBound,
+     limit: page.limit,
+     offset: page.offset,
+     hasMore: page.offset + page.limit < stories.length,
+@@ -398,7 +409,7 @@ export function townWeek(db, { userId, now = Date.now(), limit, offset, decision
+     quietLine: quiet ? "It was a quiet week in town — nothing was made and no council decided anything." : null,
+     weekLine: quiet ? null
+       : stories.length === 0 && unavailable > 0
+-        ? `${unavailable} ${unavailable === 1 ? "thing was" : "things were"} made this week but ${unavailable === 1 ? "is" : "are"} no longer available to open.`
++        ? `${unavailableIsLowerBound ? "At least " : ""}${unavailable} ${unavailable === 1 ? "thing was" : "things were"} made this week but ${unavailable === 1 ? "is" : "are"} no longer available to open.`
+         : stories.length === 0 && totalIsLowerBound
+           ? "More was made this week than this page could read; what is shown is a lower bound, not the whole week."
+           : null,
+@@ -456,26 +467,37 @@ export function townCitizen(db, { userId, id, now = Date.now(), limit, offset }
+     return no("not_found", "That citizen is not here.");
+   }
+   const page = pageOf(limit, offset);
+-  // Fetch enough of each source to fill the asked page (bounded), and
+-  // flag truncation on every source — runs, petitions and votes alike.
+-  const fetchCap = Math.min(1000, Math.max(CANDIDATE_CAP, page.offset + page.limit));
++  // Fetch enough of each source to fill the asked page: the bound is
++  // the asked page itself, with no fixed ceiling that would strand
++  // activity past it behind an empty show-more page. Petition and
++  // vote totals are exact counts, so the total does not change with
++  // offset; only unverified runs past the fetch make it a lower bound.
++  const fetchCap = Math.max(CANDIDATE_CAP, page.offset + page.limit);
+   const activity = [];
+   let unavailable = 0;
+   let truncated = false;
++  let runsTruncated = false;
++  let storiesVerified = 0;
++  let petitionsTotal = 0;
++  let votesTotal = 0;
+   if (tableExists(db, "autonomy_runs")) {
+     const rows = db.prepare(`
+       SELECT id, job, actor_id, output_id, detail_json, created_at FROM autonomy_runs
+        WHERE status = 'done' AND actor_id = ? AND job IN ('art', 'music', 'use_lens')
+        ORDER BY created_at DESC, rowid DESC LIMIT ?
+     `).all(citizenId, fetchCap + 1);
+-    truncated = rows.length > fetchCap;
++    runsTruncated = rows.length > fetchCap;
++    if (runsTruncated) truncated = true;
+     for (const row of rows.slice(0, fetchCap)) {
+       const r = storyOfRun(db, row, citizens);
+-      if (r.story) activity.push({ id: r.story.id, type: "made", at: r.story.at, story: r.story });
++      if (r.story) { storiesVerified++; activity.push({ id: r.story.id, type: "made", at: r.story.at, story: r.story }); }
+       else if (r.unavailable) unavailable++;
+     }
+   }
+   if (!isResident && tableExists(db, "council_petitions")) {
++    petitionsTotal = db.prepare(
++      "SELECT COUNT(*) AS n FROM council_petitions WHERE petitioner_kind = 'npc' AND petitioner_id = ?",
++    ).get(citizenId).n;
+     const petitionRows = db.prepare(`${PETITION_SELECT}
+       WHERE p.petitioner_kind = 'npc' AND p.petitioner_id = ?
+       ORDER BY p.submitted_at DESC, p.rowid DESC LIMIT ?`).all(citizenId, fetchCap + 1);
+@@ -484,6 +506,7 @@ export function townCitizen(db, { userId, id, now = Date.now(), limit, offset }
+       const p = projectPetition(db, row, me, citizens);
+       activity.push({ id: `petition:${p.id}`, type: "petition", at: p.submittedAt || 0, petition: p });
+     }
++    votesTotal = db.prepare("SELECT COUNT(*) AS n FROM council_votes WHERE member_id = ?").get(citizenId).n;
+     const voteRows = db.prepare(`
+       SELECT v.vote, v.cast_at, p.id AS petition_id, p.topic, p.resolution, r.name AS realm_name
+         FROM council_votes v
+@@ -507,19 +530,23 @@ export function townCitizen(db, { userId, id, now = Date.now(), limit, offset }
+     }
+   }
+   activity.sort((a, b) => b.at - a.at || String(a.id).localeCompare(String(b.id)));
++  // Exact for petitions/votes at every offset; verified stories only
++  // for runs, so unfetched runs make the total a lower bound, never
++  // an exact claim that shrinks or grows as pages are asked.
++  const total = storiesVerified + petitionsTotal + votesTotal;
+   return {
+     ok: true,
+     citizen: isResident
+       ? { id: RESIDENT, name: "Concord itself", label: "Concord, by itself" }
+       : { id: citizenId, name: citizens.get(citizenId), label: "Concord citizen" },
+     activity: activity.slice(page.offset, page.offset + page.limit),
+-    total: activity.length,
+-    totalIsLowerBound: truncated,
++    total,
++    totalIsLowerBound: runsTruncated,
+     unavailable,
+-    unavailableIsLowerBound: truncated,
++    unavailableIsLowerBound: runsTruncated,
+     limit: page.limit,
+     offset: page.offset,
+-    hasMore: page.offset + page.limit < activity.length || (truncated && page.offset < 1000),
++    hasMore: page.offset + page.limit < activity.length || truncated,
+   };
+ }
+ 
+@@ -619,7 +646,7 @@ export function townPetition(db, { userId, realmId, sessionId, topic, body = nul
+       : null;
+     if (!session) return no("session_not_found", "That council session is not here.");
+     if (realm && realm !== session.realm_id) return no("realm_mismatch", "That session belongs to a different council.");
+-    if (session.status === "closed") return no("session_not_open", "That council session has closed. Bring the problem to the realm and it will wait for the next sitting.");
++    if (session.status !== "open" && session.status !== "scheduled") return no("session_not_open", "That council session is no longer sitting. Bring the problem to the realm and it will wait for the next sitting.");
+     realm = session.realm_id; season = session.season_id; yr = session.year;
+   }
+   if (!tableExists(db, "realms") || !db.prepare("SELECT 1 FROM realms WHERE id = ?").get(realm)) {
+diff --git a/server/tests/town-square.test.js b/server/tests/town-square.test.js
+index ea9d84431e..a6e359a42f 100644
+--- a/server/tests/town-square.test.js
++++ b/server/tests/town-square.test.js
+@@ -20,7 +20,7 @@ import {
+   townWeek, townCitizens, townCitizen, townCouncil, townMyPetitions,
+   townPetitionDetail, townPetition, townVote, ensureTownSchema, hasTownSchema,
+ } from "../lib/town-square.js";
+-import { castVote, openSession, closeSession, submitPetition } from "../lib/council-engine.js";
++import { castVote, openSession, closeSession, submitPetition, petitionRealm, openSessionsWithBusiness } from "../lib/council-engine.js";
+ import registerRealmCouncilMacros from "../domains/realm-council.js";
+ import { askFirst } from "../lib/ask-first.js";
+ import { classifyLensActionRisk, BRIDGE_RISK } from "../lib/mcp-hermes-identity.js";
+@@ -83,7 +83,7 @@ function seedWeek(db) {
+   run(db, { id: "r-use", job: "use_lens", actor: "citizen-1", output: "dtu-worked-1", at: NOW - 3 * DAY,
+     detail: { use: "physics-load", inputs: { secret: SECRET }, given: `${SECRET} given` } });
+   // Tested idea: supported claim with a public published note.
+-  dtu(db, { id: "dtu_theory1", title: "TEST published note" });
++  dtu(db, { id: "dtu_theory1", title: "TEST published note", authoredBy: "concord-solver-research" });
+   db.prepare(`INSERT INTO conkay_research_claims (id, user_id, subject, property, value, unit, evidence_sha, status, detail_json, created_at)
+     VALUES (?,?,?,?,?,?,?,?,?,?)`).run("claim-1", "concord-solver-research", `${SECRET} subject`, "losses", 39.87, "MW",
+     "a".repeat(64), "supported",
+@@ -561,3 +561,107 @@ describe("town square — pass 2 audit defects", () => {
+     assert.equal(db.prepare("SELECT status FROM council_sessions WHERE id = ?").get(s.sessionId).status, "closed");
+   });
+ });
++
++describe("town square — pass 3 audit defects", () => {
++  it("archived session is history: no resurrect, petition waits, cycle skips", () => {
++    const db = setupDb(); realm(db); citizen(db);
++    const s = openSession(db, "realm-1", 1, 1);
++    const p = submitPetition(db, s.sessionId, { kind: "player", id: "person-9" }, "TEST decided ask", null);
++    castVote(db, p.petitionId, "person-1", "aye");
++    assert.equal(closeSession(db, s.sessionId).ok, true);
++    const closedAt = Math.floor((NOW - DAY) / 1000);
++    db.prepare("UPDATE council_sessions SET closed_at = ?, status = 'archived' WHERE id = ?").run(closedAt, s.sessionId);
++    assert.equal(townWeek(db, { userId: "person-1", now: NOW }).decisionsTotal, 1);
++    // Open refuses; archived row untouched.
++    assert.equal(openSession(db, "realm-1", 1, 1).ok, false, "archived session cannot be resurrected");
++    let row = db.prepare("SELECT status, closed_at FROM council_sessions WHERE id = ?").get(s.sessionId);
++    assert.equal(row.status, "archived");
++    assert.equal(row.closed_at, closedAt);
++    // Session-targeted filing refuses; realm filing waits on next season.
++    const targeted = townPetition(db, { userId: "person-1", sessionId: s.sessionId, topic: "TEST into archive", body: null, idempotencyKey: "archived-target-1", now: NOW });
++    assert.equal(targeted.ok, false);
++    assert.equal(targeted.error, "session_not_open");
++    assert.equal(submitPetition(db, s.sessionId, { kind: "player", id: "person-1" }, "TEST direct archive", null).ok, false);
++    const filed = petitionRealm(db, "realm-1", { kind: "player", id: "person-1" }, "TEST after archive ask", null, 1, 1, { idempotencyKey: "archived-wait-1" });
++    assert.equal(filed.ok, true, JSON.stringify(filed));
++    assert.equal(filed.waiting, true, "waits for the next sitting, not filed into the archive");
++    assert.notEqual(filed.sessionId, s.sessionId);
++    const waiting = db.prepare("SELECT season_id, status FROM council_sessions WHERE id = ?").get(filed.sessionId);
++    assert.equal(waiting.season_id, 2);
++    assert.equal(waiting.status, "scheduled");
++    // Same-season cycle cannot resurrect or move business into the archive.
++    openSessionsWithBusiness(db, 1, 1);
++    row = db.prepare("SELECT status, closed_at FROM council_sessions WHERE id = ?").get(s.sessionId);
++    assert.equal(row.status, "archived", "cycle does not resurrect archived history");
++    assert.equal(row.closed_at, closedAt);
++    assert.equal(db.prepare("SELECT session_id FROM council_petitions WHERE id = ?").get(filed.petitionId).session_id, filed.sessionId);
++    assert.equal(townWeek(db, { userId: "person-1", now: NOW }).decisionsTotal, 1, "decision stays in the paper");
++    // Next-season cycle opens the waiting sitting; its vote lands.
++    openSessionsWithBusiness(db, 2, 1);
++    assert.equal(db.prepare("SELECT status FROM council_sessions WHERE id = ?").get(filed.sessionId).status, "open");
++    assert.equal(castVote(db, filed.petitionId, "person-2", "aye").ok, true);
++  });
++
++  it("citizen activity past 1000 reachable, total stable", () => {
++    const db = setupDb(); citizen(db); realm(db);
++    const s = openSession(db, "realm-1", 1, 1);
++    const ins = db.prepare("INSERT INTO council_petitions (id, session_id, petitioner_kind, petitioner_id, topic, submitted_at) VALUES (?,?,?,?,?,?)");
++    for (let i = 0; i < 1501; i++) ins.run(`cp_deep_${i}`, s.sessionId, "npc", "citizen-1", `TEST deep petition ${i}`, Math.floor(NOW / 1000) - i);
++    for (const [offset, len, hasMore] of [[0, 20, true], [950, 20, true], [1000, 20, true], [1450, 20, true], [1500, 1, false]]) {
++      const page = townCitizen(db, { userId: "p1", id: "citizen-1", now: NOW, limit: 20, offset });
++      assert.equal(page.activity.length, len, `offset ${offset} reachable, no empty show-more page`);
++      assert.equal(page.hasMore, hasMore, `offset ${offset} hasMore truthful`);
++      assert.equal(page.total, 1501, `offset ${offset} total stable exact`);
++      assert.equal(page.totalIsLowerBound, false);
++    }
++  });
++
++  it("week unavailable count is a lower bound under truncation", () => {
++    const db = setupDb(); citizen(db);
++    for (let i = 0; i < 501; i++) {
++      run(db, { id: `capu-${i}`, job: "art", actor: "concord-resident", output: `missing-u-${i}`, at: NOW - i * 1000, detail: {} });
++    }
++    const r = townWeek(db, { userId: "p1", now: NOW });
++    assert.equal(r.unavailable, 500);
++    assert.equal(r.unavailableIsLowerBound, true, "501st candidate unread: 500 is a lower bound");
++    assert.match(r.weekLine, /^At least 500 things were made/);
++    const exact = setupDb(); citizen(exact);
++    run(exact, { id: "r-one-gone", job: "art", actor: "concord-resident", output: "missing-one", detail: {} });
++    const er = townWeek(exact, { userId: "p1", now: NOW });
++    assert.equal(er.unavailable, 1);
++    assert.equal(er.unavailableIsLowerBound, false);
++    assert.match(er.weekLine, /^1 thing was made/);
++  });
++
++  it("tested idea DTU authorship verified: person/other/owned notes not linked", () => {
++    const db = setupDb(); citizen(db);
++    const claim = (id, dtuId, evidence) => db.prepare(
++      `INSERT INTO conkay_research_claims (id, user_id, subject, property, value, unit, evidence_sha, status, detail_json, created_at)
++       VALUES (?,?,?,?,?,?,?,?,?,?)`).run(id, "concord-solver-research", "TEST subject", "losses", 1, "MW",
++      evidence, "supported",
++      JSON.stringify({ hypothesis: { experiment: "grid-losses", inputs: { load: 1.6 }, comparedTo: { load: 0.8 }, prediction: { output: "losses", is: "above", value: 3 } }, measured: 2, dtuId }),
++      new Date(NOW - DAY).toISOString());
++    dtu(db, { id: "dtu_personnote", title: `${SECRET} person note`, authoredBy: "person-9", owner: "person-9" });
++    claim("claim-person-note", "dtu_personnote", "c".repeat(64));
++    dtu(db, { id: "dtu_othernote", title: "TEST other note", authoredBy: "emergent:citizen-1" });
++    claim("claim-other-note", "dtu_othernote", "d".repeat(64));
++    dtu(db, { id: "dtu_ownednote", title: "TEST owned note", authoredBy: "concord-solver-research", owner: "person-9" });
++    claim("claim-owned-note", "dtu_ownednote", null);
++    dtu(db, { id: "dtu_realnote", title: "TEST real note", authoredBy: "concord-solver-research" });
++    claim("claim-real-note", "dtu_realnote", "e".repeat(64));
++    const r = townWeek(db, { userId: "p1", now: NOW });
++    const tested = r.stories.filter((x) => x.kind === "tested-idea");
++    const byDtu = tested.map((x) => x.dtuId);
++    assert.ok(!byDtu.includes("dtu_personnote"), "person-owned DTU not linked under Tested by Concord");
++    assert.ok(!byDtu.includes("dtu_othernote"), "other-authored DTU not linked");
++    assert.ok(!byDtu.includes("dtu_ownednote"), "researcher-authored but person-owned DTU not linked");
++    assert.ok(byDtu.includes("dtu_realnote"), "real published note still linked");
++    // Evidence-backed claims keep the evidence link without the DTU link;
++    // the owned note with no evidence is unavailable, never a dead claim.
++    assert.equal(tested.length, 3);
++    assert.equal(r.unavailable, 1);
++    for (const x of tested.filter((y) => !y.dtuId)) assert.equal(x.evidenceUrl, "/lenses/research?tab=notebook");
++    assert.ok(!JSON.stringify(r).includes(SECRET));
++    assert.ok(!JSON.stringify(r).includes("person-9"));
++  });
++});

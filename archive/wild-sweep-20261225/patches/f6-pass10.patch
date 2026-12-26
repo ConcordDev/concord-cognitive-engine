@@ -1,0 +1,288 @@
+diff --git a/server/migrations/560_conkay_world_physics.js b/server/migrations/560_conkay_world_physics.js
+index 54346074cc..b1b477f1a5 100644
+--- a/server/migrations/560_conkay_world_physics.js
++++ b/server/migrations/560_conkay_world_physics.js
+@@ -214,13 +214,22 @@ function maskSql(sql) {
+  * the aside snapshot has no such index).
+  * Comments count as gap whitespace in every gap; literals and
+  * comments are restored verbatim, never matched inside;
+- * other-schema references (`other.T`) never match.
++ * other-schema references (`other.T`) never match. SQLite needs
++ * no separator before a quoted identifier or single-quoted
++ * spelling and stored SQL keeps that zero-gap form verbatim
++ * (`FROM'T'`, `ON"T"`, `INDEXED BY'idx'`, `AS'café'`), so
++ * keyword gaps may be empty only before a quoted / masked
++ * single-quoted token — never before a bare word, which would
++ * merge into the keyword.
+  */
+ function rewriteDetached(sql, asideTable) {
+   const { masked, commentPh, litPh, litOpen, close, saved, restore } = maskSql(sql);
+   const aside = quoteIdent(asideTable);
+   const gap = String.raw`(?:\s|${commentPh})+`;
+   const ogap = String.raw`(?:\s|${commentPh})*`;
++  const quotedStart = String.raw`(?:"|\[|` + "`" + String.raw`|${litPh})`;
++  const gapZ = String.raw`(?:${gap}|(?=${quotedStart}))`;
++  const gapP = String.raw`(?:${gap}|(?=${quotedStart}|\())`;
+   // A masked single-quoted token in an identifier position is an
+   // identifier spelling ('a''b' alias, 'idx''evil' hint name);
+   // in a canonical-ref position it counts only when its saved
+@@ -232,10 +241,22 @@ function rewriteDetached(sql, asideTable) {
+   // Bare spellings must not be the tail/head of a longer bare
+   // identifier (non-ASCII bytes included: `mainé.T`, `Té`).
+   const notIdent = String.raw`(?![\w$\u0080-\uFFFF])`;
+-  const ref = String.raw`(?:(?:"(?:main|temp)"|\[(?:main|temp)\]|` +
+-    "`(?:main|temp)`" + String.raw`|(?:main|temp)${notIdent}|${litPh})${ogap}\.${ogap})?` +
+-    String.raw`(?:"${TABLE}"|\[${TABLE}\]|` + "`" + TABLE + "`" +
+-    String.raw`|${TABLE}${notIdent}|${litPh})`;
++  const schemaQ = String.raw`(?:"(?:main|temp)"|\[(?:main|temp)\]|` +
++    "`(?:main|temp)`" + String.raw`|${litPh})`;
++  const schemaB = String.raw`(?:main|temp)${notIdent}`;
++  const tableQ = String.raw`(?:"${TABLE}"|\[${TABLE}\]|` + "`" + TABLE + "`" +
++    String.raw`|${litPh})`;
++  const tableB = String.raw`${TABLE}${notIdent}`;
++  const ref = String.raw`(?:(?:${schemaQ}|${schemaB})${ogap}\.${ogap})?` +
++    String.raw`(?:${tableQ}|${tableB})`;
++  // Standalone ref matches (INDEXED BY, qualifiers) guard what
++  // precedes them: a bare-start ref must not be the tail of a
++  // longer identifier or an other-schema reference, while a
++  // quoted-start ref may sit zero-gap after a keyword (`FROM'T'`
++  // INDEXED BY …) and is only blocked by a preceding schema dot.
++  const refGuarded = String.raw`((?:(?<![\w$.\u0080-\uFFFF])` +
++    String.raw`(?:${schemaB}${ogap}\.${ogap}(?:${tableQ}|${tableB})|${tableB})` +
++    String.raw`|(?<!\.)(?:${schemaQ}${ogap}\.${ogap}(?:${tableQ}|${tableB})|${tableQ})))`;
+   const unquote = (text) => text.slice(1, -1).replaceAll("''", "'").toLowerCase();
+   const validRef = (text) => {
+     const parts = text.replace(new RegExp(commentPh, "g"), "").split(".");
+@@ -249,6 +270,11 @@ function rewriteDetached(sql, asideTable) {
+         : name === TABLE;
+     });
+   };
++  // A standalone ref match is the tail of an other-schema
++  // reference when a schema dot precedes it, comments aside
++  // (`other./*x*/"T"` — the dot lookbehind alone misses that).
++  const refStartOk = (index) => !masked.slice(0, index)
++    .replace(new RegExp(String.raw`(?:\s|${commentPh})+$`), "").endsWith(".");
+   // Comments swallowed inside a matched ref ride along after the
+   // aside name so no preserved text is lost.
+   const carried = (text) => {
+@@ -264,7 +290,7 @@ function rewriteDetached(sql, asideTable) {
+   };
+   // ON target: first ON <ref> in the object definition whose
+   // single-quoted spelling (if any) resolves canonical.
+-  for (const m of masked.matchAll(new RegExp(String.raw`\b(ON)(${gap})(${ref})`, "gi"))) {
++  for (const m of masked.matchAll(new RegExp(String.raw`\b(ON)(${gapZ})(${ref})`, "gi"))) {
+     if (!validRef(m[3])) continue;
+     edits.push({ start: m.index, end: m.index + m[0].length,
+       text: `${m[1]}${m[2]}${aside}${carried(m[3])}` });
+@@ -272,7 +298,7 @@ function rewriteDetached(sql, asideTable) {
+   }
+   // Keyword-anchored body refs, parenthesized factors included:
+   // FROM (T), JOIN ((main.T)), INSERT INTO /*x*/ T, UPDATE /*x*/ T.
+-  collect(new RegExp(String.raw`\b(INTO|FROM|JOIN|UPDATE(?:${gap}OR${gap}(?:IGNORE|REPLACE|ABORT|FAIL|ROLLBACK))?)(${gap})((?:\(${ogap})*)(${ref})`, "gi"),
++  collect(new RegExp(String.raw`\b(INTO|FROM|JOIN|UPDATE(?:${gap}OR${gap}(?:IGNORE|REPLACE|ABORT|FAIL|ROLLBACK))?)(${gapP})((?:\(${ogap})*)(${ref})`, "gi"),
+     (m) => (validRef(m[4]) ? `${m[1]}${m[2]}${m[3]}${aside}${carried(m[4])}` : null));
+   // Comma-join factors: `FROM T a, T b`, `FROM (T a, T b)`. A
+   // comma only separates table factors inside a FROM/JOIN table
+@@ -326,16 +352,16 @@ function rewriteDetached(sql, asideTable) {
+   // Other tables' hints are untouched (ref must be canonical,
+   // not the tail of an other-schema reference).
+   for (const m of masked.matchAll(new RegExp(
+-    String.raw`(?<![\w$.\u0080-\uFFFF])(${ref})(?:${gap}(?:AS${gap})?${identM})?(${gap}INDEXED${gap}BY${gap}${identM})`, "gi"))) {
+-    if (!validRef(m[1])) continue;
++    String.raw`${refGuarded}(?:${ogap}(?:AS${gapZ})?${identM})?(${ogap}INDEXED${gap}BY${gapZ}${identM})`, "gi"))) {
++    if (!validRef(m[1]) || !refStartOk(m.index)) continue;
+     edits.push({ start: m.index + m[1].length +
+         (m[0].length - m[1].length - m[2].length),
+       end: m.index + m[0].length, text: carried(m[2]) });
+   }
+   // `T.column` / `main.T.column` / `'T'.column` qualifiers,
+   // comments around dots.
+-  collect(new RegExp(String.raw`(?<![\w$.\u0080-\uFFFF])(${ref})(${ogap}\.${ogap})(?="|\[|` + "`" + String.raw`|[A-Za-z_\u0080-\uFFFF]|${litPh})`, "gi"),
+-    (m) => (validRef(m[1]) ? `${aside}${carried(m[1])}${m[2]}` : null));
++  collect(new RegExp(String.raw`${refGuarded}(${ogap}\.${ogap})(?="|\[|` + "`" + String.raw`|[A-Za-z_\u0080-\uFFFF]|${litPh})`, "gi"),
++    (m) => (validRef(m[1]) && refStartOk(m.index) ? `${aside}${carried(m[1])}${m[2]}` : null));
+   edits.sort((a, b) => a.start - b.start || b.end - a.end);
+   let out = "";
+   let cursor = 0;
+diff --git a/server/tests/conkay-world-physics.test.js b/server/tests/conkay-world-physics.test.js
+index 98dddd7a62..85ebd29632 100644
+--- a/server/tests/conkay-world-physics.test.js
++++ b/server/tests/conkay-world-physics.test.js
+@@ -1295,6 +1295,177 @@ test("pass9 migration 560: non-ASCII bare + single-quoted identifiers detach asi
+   }
+ });
+ 
++test("pass10 migration 560: zero-gap quoted identifiers detach aside", () => {
++  const T = "conkay_world_physics_results";
++  const insert = (db, id, owner, key) => db.prepare(`INSERT INTO ${T}
++    (id, owner_id, design_id, idempotency_key) VALUES (?, ?, 'd1', ?)`).run(id, owner, key);
++  const snapshots = (db) => db.prepare(`SELECT name FROM sqlite_master
++    WHERE type='table' AND name LIKE '${T}_squat%'`).all();
++  // SQLite needs no separator before a quoted identifier or a
++  // single-quoted spelling, and stored trigger SQL keeps the
++  // zero-gap form verbatim (FROM'T', ON"T", INDEXED BY'idx',
++  // AS'café'). Keyword gaps in the detach rewrite must allow a
++  // zero gap only before a quoted / masked single-quoted token,
++  // never before a bare word (which would merge into the
++  // keyword): a whitespace-only gap left ON'T' abort triggers
++  // live on canonical spawning a snapshot per ensure, aside
++  // copies reading/writing/deleting canonical rows, and INDEXED
++  // BY hints that throw `no such index` when fired. Literals
++  // and comments carrying zero-gap text stay verbatim.
++  const echo = (fromRef) => `INSERT INTO ${T} (id, owner_id, design_id)
++    SELECT 'echo-' || id, owner_id, 'd1' FROM${fromRef}
++    WHERE id = NEW.id`;
++  const echoShapes = [
++    { label: "zero-gap FROM'T'", stmt: echo(`'${T}'`) },
++    { label: 'zero-gap FROM"T"', stmt: echo(`"${T}"`) },
++    { label: "zero-gap FROM[T]", stmt: echo(`[${T}]`) },
++    { label: "zero-gap FROM`T`", stmt: echo("`" + T + "`") },
++    { label: "zero-gap FROM('T') paren factor", stmt: echo(`('${T}')`) },
++    { label: "zero-gap JOIN'T'",
++      stmt: `INSERT INTO ${T} (id, owner_id, design_id)
++        SELECT 'echo-' || a.id, a.owner_id, 'd1' FROM ${T} a
++        JOIN'${T}' b ON b.id = a.id WHERE a.id = NEW.id` },
++    { label: "zero-gap INSERT INTO'T'",
++      stmt: `INSERT INTO'${T}' (id, owner_id, design_id)
++        SELECT 'echo-' || id, owner_id, 'd1' FROM ${T}
++        WHERE id = NEW.id` },
++    { label: 'zero-gap INSERT INTO"T"',
++      stmt: `INSERT INTO"${T}" (id, owner_id, design_id)
++        SELECT 'echo-' || id, owner_id, 'd1' FROM ${T}
++        WHERE id = NEW.id` },
++    { label: "zero-gap FROM'main'.'T' schema ref",
++      stmt: `INSERT INTO ${T} (id, owner_id, design_id)
++        SELECT 'echo-' || id, owner_id, 'd1' FROM'main'.'${T}'
++        WHERE id = NEW.id` },
++    { label: "zero-gap UPDATE'T'/DELETE FROM'T'",
++      seedExtra: (db) => insert(db, "delete-me", "u2", "k9"),
++      stmt: `INSERT INTO ${T} (id, owner_id, design_id)
++          SELECT 'echo-' || id, owner_id, 'd1' FROM ${T} WHERE id = NEW.id;
++        UPDATE'${T}' SET owner_id = 'aside-updated' WHERE id = 'old';
++        DELETE FROM'${T}' WHERE id = 'delete-me'`,
++      check: (db, trg) => {
++        assert.equal(db.prepare(`SELECT owner_id FROM ${T} WHERE id='old'`).get().owner_id, "u2",
++          "UPDATE'T' writes nothing canonical");
++        assert.equal(db.prepare(`SELECT COUNT(*) c FROM ${T} WHERE id='delete-me'`).get().c, 1,
++          "DELETE FROM'T' deletes nothing canonical");
++        assert.equal(db.prepare(`SELECT owner_id FROM "${trg.tbl_name}" WHERE id='old'`).get().owner_id,
++          "aside-updated", "UPDATE'T' lands aside");
++        assert.equal(db.prepare(`SELECT COUNT(*) c FROM "${trg.tbl_name}" WHERE id='delete-me'`).get().c, 0,
++          "DELETE FROM'T' lands aside");
++      } },
++    { label: "zero-gap INDEXED BY'idx…' hint",
++      stmt: `INSERT INTO ${T} (id, owner_id, design_id)
++        SELECT 'echo-' || id, owner_id, 'd1' FROM ${T}
++        INDEXED BY'idx_world_physics_lookup' WHERE id = NEW.id` },
++    { label: 'zero-gap INDEXED BY"idx…" hint',
++      stmt: `INSERT INTO ${T} (id, owner_id, design_id)
++        SELECT 'echo-' || id, owner_id, 'd1' FROM ${T}
++        INDEXED BY"idx_world_physics_lookup" WHERE id = NEW.id` },
++    { label: "zero-gap AS'café' alias + INDEXED BY",
++      stmt: `INSERT INTO ${T} (id, owner_id, design_id)
++        SELECT 'echo-' || 'café'.id, 'café'.owner_id, 'd1'
++        FROM ${T} AS'café' INDEXED BY idx_world_physics_lookup
++        WHERE 'café'.id = NEW.id` },
++    { label: 'zero-gap AS"café" alias + INDEXED BY\'idx…\'',
++      stmt: `INSERT INTO ${T} (id, owner_id, design_id)
++        SELECT 'echo-' || "café".id, "café".owner_id, 'd1'
++        FROM ${T} AS"café" INDEXED BY'idx_world_physics_lookup'
++        WHERE "café".id = NEW.id` },
++    { label: "zero-gap ref'INDEXED BY hint ('T'INDEXED BY'idx…')",
++      stmt: `INSERT INTO ${T} (id, owner_id, design_id)
++        SELECT 'echo-' || id, owner_id, 'd1' FROM'${T}'INDEXED BY'idx_world_physics_lookup'
++        WHERE id = NEW.id` },
++    { label: 'zero-gap ref"INDEXED BY hint ("T"INDEXED BY"idx…")',
++      stmt: `INSERT INTO ${T} (id, owner_id, design_id)
++        SELECT 'echo-' || id, owner_id, 'd1' FROM"${T}"INDEXED BY"idx_world_physics_lookup"
++        WHERE id = NEW.id` },
++    { label: "zero-gap qualifier WHERE'T'.id",
++      stmt: `INSERT INTO ${T} (id, owner_id, design_id)
++        SELECT 'echo-' || '${T}'.id, '${T}'.owner_id, 'd1' FROM ${T}
++        WHERE'${T}'.id = NEW.id` },
++    { label: "literal/comment zero-gap text verbatim",
++      stmt: `INSERT INTO ${T} (id, owner_id, design_id)
++        SELECT 'echo-' || id, 'FROM''${T}'' verbatim', 'd1' FROM ${T}
++        WHERE id = NEW.id AND owner_id <> 'x'
++        -- keep FROM'${T}' and ON'T' verbatim
++        `,
++      check: (db, trg) => {
++        assert.ok(trg.sql.includes(`'FROM''${T}'' verbatim', 'd1'`),
++          `string literal verbatim: ${trg.sql}`);
++        assert.ok(trg.sql.includes(`-- keep FROM'${T}' and ON'T' verbatim`),
++          `comment verbatim: ${trg.sql}`);
++        assert.equal(db.prepare(`SELECT owner_id FROM "${trg.tbl_name}"
++          WHERE id='echo-probe'`).get().owner_id, `FROM'${T}' verbatim`,
++          "literal echo value lands aside unchanged");
++      } },
++  ];
++  for (const shape of echoShapes) {
++    const { label, stmt } = shape;
++    const db = new Database(":memory:");
++    up560(db); insert(db, "old", "u2", "k0");
++    if (shape.seedExtra) shape.seedExtra(db);
++    if (shape.setup) db.exec(shape.setup);
++    db.exec(`CREATE TRIGGER echo AFTER INSERT ON ${T} BEGIN ${stmt}; END`);
++    ensureWorldPhysicsSchema(db);
++    const stableCount = snapshots(db).length;
++    ensureWorldPhysicsSchema(db);
++    ensureWorldPhysicsSchema(db);
++    assert.equal(hasWorldPhysicsSchema(db), true, `body ${label} converges`);
++    assert.equal(snapshots(db).length, stableCount,
++      `body ${label} aside snapshots stable across ensures`);
++    assert.equal(stableCount, 1, `body ${label} one aside snapshot`);
++    const trg = db.prepare(`SELECT tbl_name, sql FROM sqlite_master
++      WHERE type='trigger' AND name LIKE 'echo%squat%'`).get();
++    assert.ok(trg, `body ${label} trigger preserved aside`);
++    assert.notEqual(trg.tbl_name, T, `body ${label} trigger on aside`);
++    if (shape.keepHint) {
++      assert.ok(trg.sql.includes(shape.keepHint),
++        `body ${label} other-schema hint preserved: ${trg.sql}`);
++    } else {
++      assert.ok(!/INDEXED\s*BY/i.test(trg.sql),
++        `body ${label} hint dropped from aside copy: ${trg.sql}`);
++    }
++    const canonBefore = db.prepare(`SELECT COUNT(*) c FROM ${T}`).get().c;
++    db.prepare(`INSERT INTO "${trg.tbl_name}" (id, owner_id, design_id)
++      VALUES ('probe', 'u9', 'd1')`).run();
++    assert.equal(db.prepare(`SELECT COUNT(*) c FROM ${T}`).get().c, canonBefore,
++      `body ${label} aside insert writes nothing canonical`);
++    assert.equal(db.prepare(`SELECT COUNT(*) c FROM "${trg.tbl_name}" WHERE id='echo-probe'`).get().c, 1,
++      `body ${label} echo lands aside`);
++    if (shape.check) shape.check(db, trg);
++    insert(db, "new1", "u1", "k1");
++    assert.equal(db.prepare(`SELECT COUNT(*) c FROM ${T} WHERE id='echo-new1'`).get().c, 0,
++      `body ${label} canonical insert does not fire aside trigger`);
++    db.close();
++  }
++  // Zero-gap ON abort triggers: detached aside, canonical inserts
++  // work, ensure converges with one stable snapshot, the preserved
++  // copy still aborts aside inserts.
++  for (const onRef of [`'${T}'`, `"${T}"`, `[${T}]`, "`" + T + "`", `'main'.'${T}'`]) {
++    const db = new Database(":memory:");
++    up560(db); insert(db, "old", "u2", "k0");
++    db.exec(`CREATE TRIGGER evil BEFORE INSERT ON${onRef}
++      BEGIN SELECT RAISE(ABORT, 'no'); END`);
++    ensureWorldPhysicsSchema(db);
++    const stableCount = snapshots(db).length;
++    ensureWorldPhysicsSchema(db);
++    ensureWorldPhysicsSchema(db);
++    assert.equal(hasWorldPhysicsSchema(db), true, `ON${onRef} abort converges`);
++    assert.equal(snapshots(db).length, stableCount,
++      `ON${onRef} aside snapshots stable across ensures`);
++    assert.equal(stableCount, 1, `ON${onRef} one aside snapshot`);
++    const trg = db.prepare(`SELECT tbl_name FROM sqlite_master
++      WHERE type='trigger' AND name LIKE 'evil%squat%'`).get();
++    assert.ok(trg, `ON${onRef} trigger preserved aside`);
++    assert.notEqual(trg.tbl_name, T, `ON${onRef} trigger on aside`);
++    insert(db, "new1", "u1", "k1");
++    assert.throws(() => db.prepare(`INSERT INTO "${trg.tbl_name}"
++      (id, owner_id, design_id) VALUES ('probe', 'u9', 'd1')`).run(),
++      /no/, `ON${onRef} preserved copy still aborts aside`);
++    db.close();
++  }
++});
++
+ test("pass2 forgery: IR manifest cannot claim another design id; spawn owner-bound", async () => {
+   const actions = {};
+   register((_d, name, fn) => { actions[name] = fn; });

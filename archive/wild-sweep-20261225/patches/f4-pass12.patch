@@ -1,0 +1,177 @@
+diff --git a/server/lib/conkay/research/notebook.js b/server/lib/conkay/research/notebook.js
+index 3fad27d332..a767c67f35 100644
+--- a/server/lib/conkay/research/notebook.js
++++ b/server/lib/conkay/research/notebook.js
+@@ -287,12 +287,15 @@ const questionView = (row) => ({
+  * operators (${!HOME}/, ${#HOME}/, ${HOME^^}/, ${HOME/foo/bar}/) and
+  * ANSI-C / locale quoting ($'HOME'/secret, $"HOME"/secret). Glued
+  * prefixes count ("x$HOME/secret") — a separator before the token is
+- * not required — and a glued suffix segment may sit between the token
+- * and the slash ("$HOME-suffix/secret", "${HOME}suffix/secret",
+- * "$(echo HOME)-suffix/secret", "%HOME%suffix\secret"), with any of
+- * the separator characters . _ - + ~ # = ; , opening or joining the
+- * suffix ("$HOME+suffix/secret", "${HOME}~suffix/secret"), so
+- * "$heat-load/runtime" declines like "$HOME/runtime" already did.
++ * not required — and a glued suffix may sit between the token and
++ * the slash ("$HOME-suffix/secret", "${HOME}suffix/secret",
++ * "$(echo HOME)-suffix/secret", "%HOME%suffix\secret"). The suffix
++ * is structural, not a separator list: any non-space, non-slash run
++ * glued to the token, with the slash following the run directly
++ * ("$HOME!suffix/secret", "${HOME}?suffix/secret",
++ * "$(echo HOME)|suffix/secret"), so "$heat-load/runtime" declines
++ * like "$HOME/runtime" already did. A space breaks the run, so
++ * "$HOME! change" stays prose.
+  * Substitutions are parsed with balanced parens (quotes and escapes
+  * honoured), so nested "$(echo $(HOME))/" and arithmetic
+  * "$((HOME))/" meet the same grammar, with no body length bound
+@@ -306,18 +309,24 @@ const questionView = (row) => ({
+  * path — a further segment ("$5/unit/secret") declines.
+  */
+ function envPathLike(text) {
+-  const suffix = String.raw`[a-z0-9._+~#=;,-]*`;
++  // Glued suffix: any non-space, non-slash run between the token and
++  // a directly following slash. Space breaks the run (prose).
++  const suffix = String.raw`[^\s\\/]*`;
+   // Braced (any expansion operator inside), percent, ANSI-C/locale
+   // quoted and special-parameter tokens, each with optional glued
+-  // suffix before the slash. A bare $NAME absorbs glued letters into
+-  // the name, so its suffix must start with a separator character.
++  // suffix before the slash.
+   if (new RegExp(String.raw`(?:%[a-z_][a-z0-9_]*%|\$\{[^}]*\}|\$'(?:\\.|[^'\\])*'|\$"(?:\\.|[^"\\])*"|\$[@*#?$!_])${suffix}[\\/]`, "i").test(text)) return true;
+-  // "$-/secret" is the flags parameter; "$-5/unit" is a negative price.
+-  if (new RegExp(String.raw`\$-` + String.raw`(?:[a-z._+~#=;,-]${suffix})?[\\/]`, "i").test(text)) return true;
+-  if (new RegExp(String.raw`\$[a-z_][a-z0-9_]*(?:[-._+~#=;,]${suffix})?[\\/]`, "i").test(text)) return true;
++  // "$-/secret" is the flags parameter with any glued suffix;
++  // "$-5/unit" is a negative price, judged with the digit prices below.
++  if (new RegExp(String.raw`\$-(?!\d)${suffix}[\\/]`, "i").test(text)) return true;
++  if (new RegExp(String.raw`\$[a-z_][a-z0-9_]*${suffix}[\\/]`, "i").test(text)) return true;
+   // Positional parameters ($9/secret) decline, but "$5/unit" and
+   // "$10-20/unit" are prices: exactly one per-unit segment after the
+-  // slash keeps a digit parameter prose; a further segment declines.
++  // slash keeps a digit parameter prose. The glued run after the
++  // per-unit segment is structural too — any non-space, non-slash
++  // run followed directly by a further slash is depth
++  // ("$5/unit!foo/secret" declines), while a space breaks it
++  // ("$5/unit! change", "$5/unit, heat/load" stay prose).
+   const perUnit = new Set([
+     "unit", "units", "hour", "hours", "day", "days", "week", "weeks",
+     "month", "months", "year", "years", "minute", "minutes", "second",
+@@ -335,7 +344,7 @@ function envPathLike(text) {
+     "visits", "session", "sessions", "class", "classes", "course",
+     "courses", "book", "books", "watt", "watts", "kw", "mw",
+   ]);
+-  for (const m of text.matchAll(/\$\d[a-z0-9._+~#=;,-]*[\\/]([a-z]+)[a-z0-9._+~#=;,-]*([\\/][^\s]*)?/gi)) {
++  for (const m of text.matchAll(/\$-?\d[^\s\\/]*[\\/]([a-z]+)[^\s\\/]*([\\/][^\s]*)?/gi)) {
+     if (!perUnit.has(m[1].toLowerCase()) || m[2]) return true;
+   }
+   // Command and process substitution: $(…), <(…), >(…), balanced
+@@ -421,9 +430,13 @@ function linkLike(rawText) {
+   if (/(?:^|[\s("'])[a-z]:[\w.-]+[\\/]/i.test(text)) return true;
+   if (/(?:^|[\s("'])\\[^\s\\]+\\/.test(text)) return true;
+   // Home/relative paths, incl. ~user/file and the dir-stack forms
+-  // ~+/file, ~+1/file, ~-1/file. "x~y/z" is prose: the tilde must
++  // ~+/file, ~+1/file, ~-1/file. The segment glued to the tilde is
++  // the same structural run as the env suffix — any non-space,
++  // non-slash run with the slash directly after it
++  // ("~+a!b/secret", "~+#suffix/secret") — and a space breaks it
++  // ("~+a!b change" stays prose). "x~y/z" is prose: the tilde must
+   // open the token.
+-  if (/(?:^|[\s("'])(?:~[+-][\w-]*|~[\w-]*|\.{1,2})[\\/]\S/.test(text)) return true;
++  if (/(?:^|[\s("'])(?:~[^\s\\/]*|\.{1,2})[\\/]\S/.test(text)) return true;
+   // Env-var / command-substitution path starts (see envPathLike):
+   // glued, nested, arithmetic and long forms included.
+   if (envPathLike(text)) return true;
+diff --git a/server/tests/conkay-lab-notebook.test.js b/server/tests/conkay-lab-notebook.test.js
+index 4c60712b29..ce68a6a216 100644
+--- a/server/tests/conkay-lab-notebook.test.js
++++ b/server/tests/conkay-lab-notebook.test.js
+@@ -887,3 +887,89 @@ test("pass11 suggest suffix separators/tilde-stack/price-depth declines; prose p
+     assert.equal(r.question.status, "pending", question);
+   });
+ });
++
++test("pass12 suggest glued suffix any non-space run declines; prose pending", () => {
++  const db = setup();
++  const declined = [
++    // Remaining punctuation after a bare env token: the glued suffix is
++    // any non-space, non-slash run, not a separator list.
++    "What is in $HOME!suffix/secret about heat?",
++    "What is in $HOME?suffix/secret about heat?",
++    "What is in $HOME%suffix/secret about heat?",
++    "What is in $HOME^suffix/secret about heat?",
++    "What is in $HOME&suffix/secret about heat?",
++    "What is in $HOME*suffix/secret about heat?",
++    "What is in $HOME(suffix)/secret about heat?",
++    "What is in $HOME[suffix]/secret about heat?",
++    "What is in $HOME|suffix/secret about heat?",
++    "What is in $HOME<suffix/secret about heat?",
++    "What is in $HOME>suffix/secret about heat?",
++    "What is in $HOME'suffix'/secret about heat?",
++    'What is in $HOME"suffix"/secret about heat?',
++    "What is in $HOME`suffix`/secret about heat?",
++    // Every other env token kind takes the same glued run.
++    "What is in ${HOME}!suffix/secret about heat?",
++    "What is in ${HOME}?suffix/secret about heat?",
++    "What is in $(echo HOME)!suffix/secret about heat?",
++    "What is in %HOME%!suffix\\secret about heat?",
++    "What is in <(cat)!suffix/secret about heat?",
++    "What is in $'HOME'!suffix/secret about heat?",
++    "What is in $*!suffix/secret about heat?",
++    "What is in $9!suffix/secret about heat?",
++    "What is in $-!suffix/secret about heat?",
++    // Punctuation outside every earlier list proves the structural rule.
++    "What is in $HOME§suffix/secret about heat?",
++    "What is in $HOME!/secret about heat runtime?",
++    "What is in $HOME!suffix\\secret about heat?",
++    // Tilde dir-stack segment takes the same glued run.
++    "What is in ~+a+b/secret about heat runtime?",
++    "What is in ~+#suffix/secret about heat?",
++    "What is in ~+a!b/secret about heat runtime?",
++    "What is in ~+a#b/secret about heat runtime?",
++    "What is in ~+a=b/secret about heat runtime?",
++    "What is in ~+a;b/secret about heat runtime?",
++    "What is in ~+a,b/secret about heat runtime?",
++    "What is in ~+a~b/secret about heat runtime?",
++    "What is in ~+a§b/secret about heat runtime?",
++    "What is in ~+!/secret about heat runtime?",
++    // Price second segment: glued run then a further slash is depth.
++    "What is in $5/unit!foo/secret about heat?",
++    "What is in $5/unit?foo/secret about heat?",
++    "What is in $5/unit%foo/secret about heat?",
++    "What is in $5/unit^foo/secret about heat?",
++    "What is in $5/unit&foo/secret about heat?",
++    "What is in $5/unit*foo/secret about heat?",
++    "What is in $5/unit(foo)/secret about heat?",
++    "What is in $5/unit[foo]/secret about heat?",
++    "What is in $5/unit|foo/secret about heat?",
++    "What is in $5/unit§foo/secret about heat?",
++    "What is in $5/unit!/secret about heat runtime?",
++    "What is in $5/unit!foo\\secret about heat?",
++  ];
++  declined.forEach((question, i) => {
++    const r = suggestQuestion(db, { userId: `person-pass12-${i}`, question });
++    assert.equal(r.question.status, "declined", question);
++    assert.match(r.question.reason, /link/i, question);
++    assert.equal(r.question.question, question);
++  });
++  const pending = [
++    // A space breaks the glued run: these stay prose.
++    "Does $HOME! change heat runtime at peak?",
++    "Does $HOME? change heat runtime at peak?",
++    "Does $HOME+suffix change heat runtime?",
++    "Does a!b/c change heat runtime at peak?",
++    "Does x|y/z change heat runtime at peak?",
++    "Does $5/unit! change heat runtime at peak?",
++    "Does $5/unit!foo change heat runtime?",
++    "Does $5/unit-change change heat runtime?",
++    "Does $5/unit, heat/load change runtime?",
++    "Does x~y/z change heat runtime at peak?",
++    "Does ~+a!b change heat runtime at peak?",
++    "Does $(heat) change runtime at peak load?",
++    "Does $-5/unit change heat runtime at peak?",
++  ];
++  pending.forEach((question, i) => {
++    const r = suggestQuestion(db, { userId: `person-pass12-ok-${i}`, question });
++    assert.equal(r.question.status, "pending", question);
++  });
++});

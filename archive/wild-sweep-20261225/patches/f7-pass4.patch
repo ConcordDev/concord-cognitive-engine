@@ -1,0 +1,180 @@
+diff --git a/server/lib/shared-computers.js b/server/lib/shared-computers.js
+index c31d17cdae..e85cf964cc 100644
+--- a/server/lib/shared-computers.js
++++ b/server/lib/shared-computers.js
+@@ -722,6 +722,18 @@ export function machineHeartbeat(db, machine, opts = {}) {
+   const at = nowMs(opts);
+   db.prepare(`UPDATE shared_machines SET last_seen_at = ?
+     WHERE id = ? AND status IN ('active', 'paused')`).run(at, fresh.id);
++  // An expired lease never resurrects (pass 4): a heartbeat at or
++  // after lease_until sweeps/requeues the job (attempt counted as a
++  // disappearance) instead of extending it to the hold cap. Lease
++  // expiry semantics must not depend on who calls first.
++  const expired = db.prepare(
++    `SELECT 1 FROM shared_jobs WHERE machine_id = ? AND status = 'leased'
++       AND lease_until <= ?`).get(fresh.id, at);
++  if (expired) {
++    sweepLeases(db, opts);
++    return { ...fail("lease_expired", "The lease ran out; the job is queued again."),
++      status: fresh.status };
++  }
+   // A live machine keeps its lease while it works, but only up to
+   // the total hold cap from claim (pass 2) — never forever. A
+   // missing/corrupt/future leased_at (every pre-pass-2 lease has it
+@@ -742,9 +754,10 @@ export function machineHeartbeat(db, machine, opts = {}) {
+     const until = Math.min(at + LEASE_MS, holdStart + MAX_LEASE_HOLD_MS);
+     db.prepare(`UPDATE shared_jobs SET leased_at = ?, lease_until = ?
+       WHERE id = ? AND status = 'leased' AND machine_id = ?
++        AND (lease_until IS NULL OR lease_until > ?)
+         AND EXISTS (SELECT 1 FROM shared_machines
+           WHERE id = ? AND status IN ('active', 'paused'))`)
+-      .run(holdStart, until, job.id, fresh.id, fresh.id);
++      .run(holdStart, until, job.id, fresh.id, at, fresh.id);
+   }
+   return { ok: true, status: fresh.status };
+ }
+@@ -848,7 +861,9 @@ export function machineComplete(db, machine, { jobId, result } = {}, opts = {})
+   if (!fresh) return KEY_REFUSED();
+   machine = fresh;
+   const at = nowMs(opts);
+-  machineHeartbeat(db, machine, opts);
++  // Expiry is checked before any heartbeat extension (pass 4):
++  // heartbeating first extended an expired lease to the hold cap
++  // and made the lease_expired refusal below unreachable.
+   const job = db.prepare("SELECT * FROM shared_jobs WHERE id = ?").get(String(jobId || ""));
+   if (!job || job.owner_id !== machine.owner_id) {
+     return fail("not_found", "That job is not yours to report on.");
+@@ -867,6 +882,7 @@ export function machineComplete(db, machine, { jobId, result } = {}, opts = {})
+     sweepLeases(db, opts);
+     return fail("lease_expired", "The lease ran out; the job is queued again.");
+   }
++  machineHeartbeat(db, machine, opts);
+   const spec = jobByKind.get(job.kind);
+   const entry = spec && getEngine(spec.engineId);
+   const resultSpec = entry?.opSchemas?.[spec.op]?.result;
+@@ -912,9 +928,10 @@ export function machineComplete(db, machine, { jobId, result } = {}, opts = {})
+   };
+   const done = db.prepare(`UPDATE shared_jobs SET status = 'done', result_json = ?,
+     refusal_reason = NULL, finished_at = ? WHERE id = ? AND status = 'leased' AND machine_id = ?
++      AND lease_until > ?
+       AND EXISTS (SELECT 1 FROM shared_machines
+         WHERE id = ? AND status IN ('active', 'paused'))`)
+-    .run(JSON.stringify(kept), at, job.id, machine.id, machine.id);
++    .run(JSON.stringify(kept), at, job.id, machine.id, at, machine.id);
+   if (done.changes !== 1) return fail("not_leased", "That job is not leased to this computer.");
+   event(db, job.owner_id, machine.id, "finished",
+     `${spec.label}: ${result.status}${kernelVerified ? " (kernel verified)" : " (machine-reported)"}`, at);
+diff --git a/server/tests/shared-computers.test.js b/server/tests/shared-computers.test.js
+index 74cc4c61db..28f70c40a1 100644
+--- a/server/tests/shared-computers.test.js
++++ b/server/tests/shared-computers.test.js
+@@ -608,7 +608,11 @@ describe("pass 2: audit-1 defects", () => {
+     const { machine } = pair(db);
+     const job = queueSwmm(db, "user-a", "lease-cap", 1000);
+     machineClaim(db, machine, at(10_000));
+-    machineHeartbeat(db, machine, at(55 * 60_000));
++    // Live heartbeat chain (each beat before expiry, pass 4): the
++    // hold cap still stops extension at claim + 60 minutes.
++    for (const m of [9, 18, 27, 36, 45, 54, 55]) {
++      assert.equal(machineHeartbeat(db, machine, at(m * 60_000)).ok, true, `${m}m`);
++    }
+     const row = db.prepare("SELECT lease_until FROM shared_jobs WHERE id = ?").get(job.id);
+     assert.equal(row.lease_until, T0 + 10_000 + 60 * 60_000);
+     machineHeartbeat(db, machine, at(59 * 60_000));
+@@ -715,7 +719,9 @@ describe("pass 3: audit-2 defects", () => {
+       machineClaim(db, machine, at(10_000));
+       db.prepare("UPDATE shared_jobs SET leased_at = NULL, lease_until = ? WHERE id = ?")
+         .run(T0 + 70 * MIN, job.id);
+-      for (const m of [64, 70, 80, 110, 121, 200]) {
++      // Live chain, each beat before expiry (pass 4: an expired
++      // lease requeues instead of extending).
++      for (const m of [64, 73, 82, 91, 100, 109, 118]) {
+         assert.equal(machineHeartbeat(db, machine, at(m * MIN)).ok, true);
+         const row = db.prepare("SELECT leased_at, lease_until FROM shared_jobs WHERE id = ?")
+           .get(job.id);
+@@ -736,7 +742,7 @@ describe("pass 3: audit-2 defects", () => {
+       machineClaim(db, machine, at(10_000));
+       db.prepare("UPDATE shared_jobs SET leased_at = ?, lease_until = ? WHERE id = ?")
+         .run(T0 + 365 * 24 * 60 * MIN, T0 + 70 * MIN, job.id);
+-      for (const m of [64, 84, 90, 121, 200]) {
++      for (const m of [64, 73, 82, 91, 100, 109, 118]) {
+         machineHeartbeat(db, machine, at(m * MIN));
+         const row = db.prepare("SELECT leased_at, lease_until FROM shared_jobs WHERE id = ?")
+           .get(job.id);
+@@ -803,3 +809,76 @@ describe("pass 3: audit-2 defects", () => {
+     assert.equal(machineClaim(db2, stale2, at(17_000)).error, "machine_key_refused");
+   });
+ });
++
++describe("pass 4: audit-3 expired lease", () => {
++  it("expired lease never resurrects on heartbeat or complete; just-before-expiry still extends", () => {
++    const MIN = 60_000;
++    // Heartbeat long past expiry: refused lease_expired, job requeued
++    // with the attempt counted, never extended to the hold cap.
++    {
++      const db = setupDb();
++      const { machine } = pair(db);
++      const job = queueSwmm(db, "user-a", "expired-beat", 1000);
++      assert.equal(machineClaim(db, machine, at(10_000)).job?.id, job.id);
++      const beat = machineHeartbeat(db, machine, at(55 * MIN));
++      assert.equal(beat.ok, false, JSON.stringify(beat));
++      assert.equal(beat.error, "lease_expired");
++      const row = db.prepare("SELECT status, attempts, machine_id, lease_until, leased_at, result_json FROM shared_jobs WHERE id = ?").get(job.id);
++      assert.deepEqual({ ...row }, { status: "queued", attempts: 1, machine_id: null,
++        lease_until: null, leased_at: null, result_json: null });
++      const ledger = sharedStatus(db, { userId: "user-a" }, at(56 * MIN)).ledger;
++      assert.ok(ledger.some((e) => e.kind === "requeued" && /lease ran out/.test(e.detail)));
++      // A later heartbeat is a plain liveness beat: ok, no double count.
++      assert.equal(machineHeartbeat(db, machine, at(57 * MIN)).ok, true);
++      assert.equal(db.prepare("SELECT attempts FROM shared_jobs WHERE id = ?").get(job.id).attempts, 1);
++      // The requeued job can be claimed again (attempts preserved).
++      assert.equal(machineClaim(db, machine, at(58 * MIN)).job?.id, job.id);
++      assert.equal(db.prepare("SELECT attempts FROM shared_jobs WHERE id = ?").get(job.id).attempts, 1);
++    }
++    // Heartbeat exactly at lease_until is already expired.
++    {
++      const db = setupDb();
++      const { machine } = pair(db);
++      const job = queueSwmm(db, "user-a", "exact-expiry", 1000);
++      machineClaim(db, machine, at(10_000)); // lease_until = T0 + 610s
++      const beat = machineHeartbeat(db, machine, at(610_000));
++      assert.equal(beat.error, "lease_expired");
++      const row = db.prepare("SELECT status, attempts FROM shared_jobs WHERE id = ?").get(job.id);
++      assert.deepEqual({ ...row }, { status: "queued", attempts: 1 });
++    }
++    // Complete long past expiry: expiry is checked before any
++    // heartbeat extension, so the result is not kept.
++    {
++      const db = setupDb();
++      const { machine } = pair(db);
++      const job = queueSwmm(db, "user-a", "expired-complete", 1000);
++      machineClaim(db, machine, at(10_000));
++      const done = machineComplete(db, machine,
++        { jobId: job.id, result: swmmResult() }, at(55 * MIN));
++      assert.equal(done.ok, false, JSON.stringify(done));
++      assert.equal(done.error, "lease_expired");
++      const row = db.prepare("SELECT status, attempts, machine_id, lease_until, result_json FROM shared_jobs WHERE id = ?").get(job.id);
++      assert.deepEqual({ ...row }, { status: "queued", attempts: 1, machine_id: null,
++        lease_until: null, result_json: null });
++      const ledger = sharedStatus(db, { userId: "user-a" }, at(56 * MIN)).ledger;
++      assert.ok(ledger.some((e) => e.kind === "requeued" && /lease ran out/.test(e.detail)));
++      assert.ok(!ledger.some((e) => e.kind === "finished"));
++    }
++    // Just before expiry the heartbeat still extends, and a complete
++    // inside the extended lease (past the original expiry) is kept.
++    {
++      const db = setupDb();
++      const { machine } = pair(db);
++      const job = queueSwmm(db, "user-a", "just-in-time", 1000);
++      machineClaim(db, machine, at(10_000)); // lease_until = T0 + 610s
++      const beat = machineHeartbeat(db, machine, at(609_000));
++      assert.equal(beat.ok, true, JSON.stringify(beat));
++      assert.equal(db.prepare("SELECT lease_until FROM shared_jobs WHERE id = ?").get(job.id)
++        .lease_until, T0 + 609_000 + 10 * MIN);
++      const done = machineComplete(db, machine,
++        { jobId: job.id, result: swmmResult() }, at(611_000));
++      assert.equal(done.ok, true, JSON.stringify(done));
++      assert.equal(done.job.status, "done");
++    }
++  });
++});

@@ -1,0 +1,95 @@
+diff --git a/server/lib/conkay/research/notebook.js b/server/lib/conkay/research/notebook.js
+index 827ed14baf..7541939ce9 100644
+--- a/server/lib/conkay/research/notebook.js
++++ b/server/lib/conkay/research/notebook.js
+@@ -259,21 +259,31 @@ const questionView = (row) => ({
+ });
+ 
+ /**
+- * Links are declined structurally, not by enumerating TLDs: a dotted
+- * host (any final label), a spaced dotted host, an email-shaped token,
+- * a host:port / IPv4 address, or an absolute Unix/Windows/UNC path.
+- * Decimal and version numbers are not hosts — their dotted labels are
+- * numeric — so "1.6 versus 0.8" and "version 3.1.2" stay pending.
++ * Links are declined structurally, not by enumerating TLDs or schemes:
++ * any scheme:// link, a dotted host (any final label), a spaced dotted
++ * host, an email-shaped token, a host:port / IPv4 address, or a path
++ * (absolute Unix, Windows drive either slash, UNC, ~/ home, ../ or ./
++ * relative). Defanged ([.] / (.) / [dot]) and unicode dot variants are
++ * normalized to "." before host detection. Decimal and version numbers
++ * are not hosts — their dotted labels are numeric — so "1.6 versus 0.8",
++ * "version 3.1.2", fractions, and/or words and dates stay pending.
+  */
+-function linkLike(text) {
+-  if (/https?:\/\/|www\.|mailto:|\S+@\S+/i.test(text)) return true;
+-  if (/(?:^|\s)[a-z]:\\/i.test(text) || /\\\\[^\s\\]+\\/.test(text)) return true;
++function linkLike(rawText) {
++  const text = String(rawText)
++    .replace(/[\u3002\uff0e\u2024\uff61]/g, ".")
++    .replace(/\[\s*(?:\.|dot)\s*\]|\(\s*(?:\.|dot)\s*\)|\{\s*(?:\.|dot)\s*\}/gi, ".");
++  if (/\b[a-z][a-z0-9+.-]*:\/\//i.test(text)) return true;
++  if (/www\.|mailto:|\S+@\S+/i.test(text)) return true;
++  if (/(?:^|[\s("'])[a-z]:[\\/]/i.test(text) || /\\\\[^\s\\]+\\/.test(text)) return true;
++  if (/(?:^|[\s("'])(?:~|\.{1,2})[\\/]\S/.test(text)) return true;
+   if (/(?:^|\s)\/[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)+\b/.test(text)) return true;
+-  if (/\b(?:localhost|[a-z0-9][a-z0-9-]*):\d{1,5}\b/i.test(text)) return true;
++  if (/\b(?:localhost|[a-z][a-z0-9-]*):\d{1,5}\b/i.test(text)) return true;
+   if (/\b\d{1,3}(?:\.\d{1,3}){3}(?::\d{1,5})?\b/.test(text)) return true;
+   if (/\blocalhost(?:[/:?#]|\b)/i.test(text)) return true;
+-  if (/\b[a-z0-9][a-z0-9-]*\s+\.\s*[a-z]{2,}\b/i.test(text)
+-    || /\b[a-z0-9][a-z0-9-]*\s*\.\s+[a-z]{2,}\b/i.test(text)) return true;
++  // Spaced dotted host, but not an abbreviation chain (e.g. / U.S.):
++  // the label before the spaced dot must not itself follow "x.".
++  if (/(?<![a-z]\.)\b[a-z0-9][a-z0-9-]*\s+\.\s*[a-z]{2,}\b/i.test(text)
++    || /(?<![a-z]\.)\b[a-z0-9][a-z0-9-]*\s*\.\s+[a-z]{2,}\b/i.test(text)) return true;
+   for (const token of text.match(/\b[a-z0-9][a-z0-9-]*(?:\.[a-z0-9][a-z0-9-]*)+(?:[/:?#]\S*)?/gi) || []) {
+     const host = token.split(/[/:?#]/)[0];
+     const labels = host.split(".");
+diff --git a/server/tests/conkay-lab-notebook.test.js b/server/tests/conkay-lab-notebook.test.js
+index 3fc69e300b..fcd67fe464 100644
+--- a/server/tests/conkay-lab-notebook.test.js
++++ b/server/tests/conkay-lab-notebook.test.js
+@@ -457,6 +457,43 @@ test("pass3 suggest structural host, email and path shapes declined", () => {
+   assert.equal(version.question.status, "pending");
+ });
+ 
++test("pass4 suggest scheme, drive, home, relative and defanged shapes declined", () => {
++  const db = setup();
++  const declined = [
++    "What is in file:///etc/passwd about heat?",
++    "What does gopher://secret.example say about heat?",
++    "What is in C:/secret/file about heat?",
++    "What does secret[.]technology say about heat?",
++    "What does secret(.)technology say about heat?",
++    "What does secret [.] technology say about heat?",
++    "What does secret。technology say about heat?",
++    "What does secret．technology say about heat?",
++    "What is in ~/secret/file about heat?",
++    "What is in ../secret/file about heat?",
++    "What is in ./secret/file about heat?",
++  ];
++  declined.forEach((question, i) => {
++    const r = suggestQuestion(db, { userId: `person-pass4-${i}`, question });
++    assert.equal(r.question.status, "declined", question);
++    assert.match(r.question.reason, /link/i, question);
++  });
++  const pending = [
++    "Is 1.6 versus 0.8 load hotter?",
++    "Does version 3.1.2 change heat runtime?",
++    "Does a 1/2 load heat faster than full load?",
++    "Does heating and/or cooling change runtime?",
++    "Did the 2026-12-25 run change heat runtime?",
++    "Did the 12/25/2026 run change heat runtime?",
++    "Does e.g. heating change runtime at all?",
++    "Does the U.S. grid lose more heat at peak?",
++    "Is a 3:2 ratio hotter than a 2:1 ratio?",
++  ];
++  pending.forEach((question, i) => {
++    const r = suggestQuestion(db, { userId: `person-pass4-ok-${i}`, question });
++    assert.equal(r.question.status, "pending", question);
++  });
++});
++
+ test("pass3 migration 558 verifies all indexes and drops name squats anywhere", () => {
+   const shapes = [
+     ["idx_notebook_questions_user", "CREATE UNIQUE INDEX idx_notebook_questions_user ON lab_notebook_questions (user_id, created_at)"],

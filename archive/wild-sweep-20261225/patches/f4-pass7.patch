@@ -1,0 +1,159 @@
+diff --git a/server/lib/conkay/research/notebook.js b/server/lib/conkay/research/notebook.js
+index fef9484b26..73f299e90a 100644
+--- a/server/lib/conkay/research/notebook.js
++++ b/server/lib/conkay/research/notebook.js
+@@ -269,7 +269,8 @@ const questionView = (row) => ({
+  * home, ../ or ./ relative, env-var starts). Defanged ([.] / (.) /
+  * [dot] / word "dot"/"at"), unicode dots and middle/bullet dots between
+  * host labels are normalized before detection, as are fullwidth forms
+- * (NFKC), percent-encoded bytes (bounded repeat decode, so encoded
++ * (NFKC), invisible format characters (Cf, stripped in the link
++ * normalizer only), percent-encoded bytes (bounded repeat decode, so encoded
+  * traversal and encoded host dots surface), semicolon dot segments
+  * ("..;/") and collapsed dot runs ("....//"). Decimal and version
+  * numbers are not hosts — their dotted labels are numeric — so "1.6
+@@ -282,7 +283,11 @@ function linkLike(rawText) {
+   // traversal ("..%2f", "%2e%2e/") and encoded host dots
+   // ("secret%2etechnology") meet the same grammar as their plain
+   // forms. A lone "%" ("50% of") is not a hex pair and stays.
+-  let decoded = String(rawText).normalize("NFKC");
++  // Invisible format characters (zero-width space/joiner, soft
++  // hyphen, word joiner — Unicode Cf) break host/path grammar on
++  // plain paste shapes ("secret\u200b.technology"), so the link
++  // normalizer strips them. Question text and counting untouched.
++  let decoded = String(rawText).normalize("NFKC").replace(/\p{Cf}/gu, "");
+   for (let i = 0; i < 3; i += 1) {
+     const next = decoded.replace(/%([0-9a-f]{2})/gi,
+       (m, hex) => String.fromCharCode(parseInt(hex, 16)));
+@@ -320,12 +325,15 @@ function linkLike(rawText) {
+   // Home/relative paths, incl. ~user/file.
+   if (/(?:^|[\s("'])(?:~[\w-]*|\.{1,2})[\\/]\S/.test(text)) return true;
+   // Env-var path starts: %USERPROFILE%\secret, $HOME/secret, ${HOME}/secret,
+-  // and command substitution $(HOME)/secret.
+-  if (/(?:^|[\s("'])(?:%[a-z_][a-z0-9_]*%|\$\{?[a-z_][a-z0-9_]*\}?|\$\([^)\s]+\))[\\/]/i.test(text)) return true;
++  // and command substitution $(HOME)/secret, spaced forms included.
++  if (/(?:^|[\s("'])(?:%[a-z_][a-z0-9_]*%|\$\{\s*[a-z_][a-z0-9_]*\s*\}|\$[a-z_][a-z0-9_]*|\$\(\s*[^)\s]+\s*\))[\\/]/i.test(text)) return true;
+   // Absolute Unix path, single segment included (/secret, /etc/passwd).
+   if (/(?:^|\s)\/[A-Za-z][A-Za-z0-9._-]{1,}(?:\/[A-Za-z0-9._-]+)*\b/.test(text)) return true;
+   if (/\b(?:localhost|[a-z][a-z0-9-]*):\d{1,5}\b/i.test(text)) return true;
+-  if (/\b\d{1,3}(?:\.\d{1,3}){3}(?::\d{1,5})?\b/.test(text)) return true;
++  // Dotted quad with a port is an address outright; the bare quad
++  // is judged in the numeric loop below, where a unit or "version"
++  // beside it ("10.0.0.5 degrees", "version 1.2.3.4") keeps it prose.
++  if (/\b\d{1,3}(?:\.\d{1,3}){3}:\d{1,5}\b/.test(text)) return true;
+   // Bare IPv6: a "::" compression ("::1", "fe80::1") or four-plus
+   // colon-separated hex groups with a letter or six-plus groups
+   // ("2001:db8:…:7348"). Time ("12:30") and ratio ("3:2") carry one
+@@ -338,11 +346,16 @@ function linkLike(rawText) {
+   // Numeric IPv4 in its other written forms: octal ("0177.0.0.1"),
+   // hex-dotted ("0x7f.0.0.1") and short ("127.1", "192.168.1").
+   // Four numeric labels each within a byte in their radix are an
+-  // address, as the plain form already was. Short forms need an
+-  // address-shaped signal — a reserved first octet, a first label
+-  // of 100+, a later label past a byte, or a radix marker — and a
+-  // unit or "version" beside the token keeps it a measurement:
+-  // "1.6 versus 0.8", "100.5 degrees" and "version 127.1" pend.
++  // address, as is the plain dotted-quad shape. A unit or "version"
++  // beside any numeric token keeps it a measurement or a version:
++  // "10.0.0.5 degrees", "version 1.2.3.4" and "version 127.1" pend.
++  // Three-label short forms need an address-shaped signal — a
++  // reserved first octet, a first label of 100+, a later label past
++  // a byte, or a radix marker — and a dotted calendar date in any
++  // order ("2026.12.25", "31.12.2026", "12.25.2026") is a date.
++  // Two labels are a decimal number ("100.200 hotter", "192.168
++  // change") unless the loopback first octet or a radix marker
++  // makes it an address ("127.1", "0x7f.1").
+   const radixValue = (label) => {
+     if (/^0x[0-9a-f]+$/i.test(label)) return parseInt(label, 16);
+     if (/^0[0-7]+$/.test(label)) return parseInt(label, 8);
+@@ -356,18 +369,26 @@ function linkLike(rawText) {
+     const values = labels.map(radixValue);
+     if (values.some((v) => v === null)) continue;
+     const marked = labels.some((label) => /^0x/i.test(label) || /^0\d/.test(label));
++    const after = text.slice(m.index + m[0].length);
++    const before = text.slice(Math.max(0, m.index - 12), m.index);
++    if (/\bversion\s*$/i.test(before) || unitAfter.test(after)) continue;
+     if (labels.length === 4) {
+       if (values.every((v) => v <= 255)) return true;
++      if (labels.every((label) => /^\d{1,3}$/.test(label))) return true;
+       continue;
+     }
+-    // A dotted calendar date ("2026.12.25") is a date, not an address.
+-    if (labels.length === 3 && values[0] >= 1900 && values[0] <= 2099
+-      && values[1] >= 1 && values[1] <= 12 && values[2] >= 1 && values[2] <= 31) continue;
+-    const after = text.slice(m.index + m[0].length);
+-    const before = text.slice(Math.max(0, m.index - 12), m.index);
+-    if (/\bversion\s*$/i.test(before) || unitAfter.test(after)) continue;
+-    if (marked || reservedFirst.has(values[0]) || values[0] >= 100
+-      || values.slice(1).some((v) => v > 255)) return true;
++    if (labels.length === 3) {
++      // A dotted calendar date in any order is a date, not an address.
++      const [a, b, c] = values;
++      const year = (v) => v >= 1900 && v <= 2099;
++      if ((year(a) && b >= 1 && b <= 12 && c >= 1 && c <= 31)
++        || (year(c) && ((a >= 1 && a <= 31 && b >= 1 && b <= 12)
++          || (a >= 1 && a <= 12 && b >= 1 && b <= 31)))) continue;
++      if (marked || reservedFirst.has(values[0]) || values[0] >= 100
++        || values.slice(1).some((v) => v > 255)) return true;
++      continue;
++    }
++    if (marked || values[0] === 127) return true;
+   }
+   // Bracket IPv6 ([::1], [2001:db8::1]), hex IPv4 (0x7f000001) and
+   // decimal IPv4 (2130706433, value within the IPv4 range).
+diff --git a/server/tests/conkay-lab-notebook.test.js b/server/tests/conkay-lab-notebook.test.js
+index c905dd483c..6de61e5671 100644
+--- a/server/tests/conkay-lab-notebook.test.js
++++ b/server/tests/conkay-lab-notebook.test.js
+@@ -607,6 +607,51 @@ test("pass6 suggest normalization holes declined; legit numbers pending", () =>
+   });
+ });
+ 
++test("pass7 suggest invisible-format declines; version/date/measurement pending", () => {
++  const db = setup();
++  const declined = [
++    "What does secret\u200b.technology say about heat?",
++    "What does secret.\u200btechnology say about heat?",
++    "What does secret\u200d.technology say about heat?",
++    "What does secret\u00ad.technology say about heat?",
++    "What does secret\u2060.technology say about heat?",
++    "What is in .. \u200b/secret/file about heat runtime?",
++    "What is in $( HOME )/secret about heat runtime?",
++    "What does 127.1 say about heat runtime today?",
++    "What does 192.168.1 say about heat runtime?",
++    "What does 0177.0.0.1 say about heat runtime?",
++    "What does 0x7f.0.0.1 say about heat runtime?",
++    "What does 0x7f.1 say about heat runtime today?",
++    "What does 10.0.0.5 say about heat runtime today?",
++  ];
++  declined.forEach((question, i) => {
++    const r = suggestQuestion(db, { userId: `person-pass7-${i}`, question });
++    assert.equal(r.question.status, "declined", question);
++    assert.match(r.question.reason, /link/i, question);
++  });
++  const pending = [
++    "Does version 1.2.3.4 change heat runtime?",
++    "Is 10.0.0.5 degrees hotter than 9.9 degrees?",
++    "Did the 31.12.2026 run change heat runtime?",
++    "Did the 12.25.2026 run change heat runtime?",
++    "Did the 2026.12.25 run change heat runtime?",
++    "Is 100.200 hotter than 99.100 at peak load?",
++    "Does a 192.168 change alter heat runtime?",
++    "Does Dr. Smith heating change runtime?",
++    "Does version 3.1.2 change heat runtime?",
++    "Does version 127.1 change heat runtime at all?",
++    "Is 100.5 degrees hotter than 99.9 degrees?",
++    "Does a 12:30 schedule change heat runtime?",
++    "Is a 3:2 ratio hotter than a 2:1 ratio?",
++    "Is 1.6 versus 0.8 load hotter at peak?",
++    "Does e.g. heating change runtime at peak?",
++  ];
++  pending.forEach((question, i) => {
++    const r = suggestQuestion(db, { userId: `person-pass7-ok-${i}`, question });
++    assert.equal(r.question.status, "pending", question);
++  });
++});
++
+ test("pass3 migration 558 verifies all indexes and drops name squats anywhere", () => {
+   const shapes = [
+     ["idx_notebook_questions_user", "CREATE UNIQUE INDEX idx_notebook_questions_user ON lab_notebook_questions (user_id, created_at)"],

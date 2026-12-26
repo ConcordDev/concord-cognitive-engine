@@ -1,0 +1,766 @@
+diff --git a/concord-frontend/components/conkay/workshop/OvernightPanel.test.tsx b/concord-frontend/components/conkay/workshop/OvernightPanel.test.tsx
+index 4b434c0f5f..ef3dd20359 100644
+--- a/concord-frontend/components/conkay/workshop/OvernightPanel.test.tsx
++++ b/concord-frontend/components/conkay/workshop/OvernightPanel.test.tsx
+@@ -293,4 +293,79 @@ describe('OvernightPanel', () => {
+     expect(sent.seed).toBe(12345);
+   });
+ 
++
++  it('pass3: nothing-passes morning never says already the best; original-best and failing-original are distinct', async () => {
++    const nothing: OvernightRun = {
++      ...doneRun, id: 'ovn_nothing', tried: 10, passed: 0, failed: 10, winners: [],
++      originalBest: true, // legacy-shaped row: panel must still not contradict itself
++      message: 'Nothing passed: 10 versions tried, every one failed a check or was refused.',
++    };
++    runs = [nothing]; current = nothing;
++    const { unmount } = render(<OvernightPanel buildId="bld_test" />);
++    expect(await screen.findByTestId('overnight-original')).toHaveTextContent('Starting design — no version passed');
++    expect(screen.getByTestId('overnight-original')).not.toHaveTextContent('already the best');
++    expect(screen.getByTestId('overnight-message')).toHaveTextContent('Nothing passed');
++    unmount(); cleanup();
++
++    const best: OvernightRun = {
++      ...doneRun, id: 'ovn_best', tried: 10, passed: 10, failed: 0, failureReasons: [],
++      originalBest: true,
++      message: 'The starting design is already the best of everything tried on this goal.',
++    };
++    runs = [best]; current = best;
++    const second = render(<OvernightPanel buildId="bld_test" />);
++    expect(await screen.findByTestId('overnight-original')).toHaveTextContent('Starting design — already the best');
++    second.unmount(); cleanup();
++
++    const failing: OvernightRun = {
++      ...doneRun, id: 'ovn_failing', originalBest: false,
++      original: {
++        feasible: false, massKg: 0.07, costUsd: 1.2, worstUtilization: 9.58,
++        checks: [{ check: 'tip: M1 von Mises ≤ Fy / 3', plain: 'stress in the material (von Mises)', utilization: 9.58 }],
++        failing: [{ check: 'tip: M1 von Mises ≤ Fy / 3', plain: 'stress in the material (von Mises)', utilization: 9.58 }],
++      },
++    };
++    runs = [failing]; current = failing;
++    render(<OvernightPanel buildId="bld_test" />);
++    const card = await screen.findByTestId('overnight-original');
++    expect(card).toHaveTextContent('Starting design — does not pass yet');
++    expect(card).toHaveTextContent('Starting design does not pass: stress in the material (von Mises) at 958 % of its limit');
++    expect(card).toHaveTextContent('tip: M1 von Mises ≤ Fy / 3'); // raw retained secondary
++  });
++
++  it('pass3: failure reasons over six expand with a count, never silently sliced; uncertainty warnings render', async () => {
++    const many: OvernightRun = {
++      ...doneRun, id: 'ovn_many', failed: 28,
++      failureReasons: Array.from({ length: 8 }, (_, i) => ({
++        reason: `plain reason ${i + 1}`, rawReason: `raw check ${i + 1}`, count: 8 - i, closestUtilization: 1.5,
++      })),
++      winners: [{
++        ...doneRun.winners![0],
++        uncertainty: {
++          samples: 100,
++          probabilityAnyNotMet: { p: 0, low: 0, high: 0.0295, zeroFailures: true },
++          warnings: ['TEST pine: not varied — no sourced scatter for a design-defined material'],
++          method: 'seeded Monte Carlo over sourced coefficients of variation',
++        },
++      }],
++    };
++    runs = [many]; current = many;
++    render(<OvernightPanel buildId="bld_test" />);
++    expect(await screen.findByText(/showing 6 of 8 reasons/)).toBeInTheDocument();
++    expect(screen.getByText('plain reason 6')).toBeInTheDocument();
++    expect(screen.queryByText('plain reason 7')).toBeNull();
++    fireEvent.click(screen.getByTestId('overnight-reasons-toggle'));
++    expect(await screen.findByText('plain reason 8')).toBeInTheDocument();
++    expect(screen.getByTestId('overnight-reasons-toggle')).toHaveTextContent('Show fewer reasons');
++    expect(screen.getByTestId('overnight-uncertainty-warnings-0')).toHaveTextContent('Scatter check note: TEST pine: not varied');
++    expect(screen.getByText(/Scatter method: seeded Monte Carlo/)).toBeInTheDocument();
++  });
++
++  it('pass3: seed placeholder fits the rail (short words, shrinkable input)', async () => {
++    render(<OvernightPanel buildId="bld_test" />);
++    fireEvent.click(await screen.findByTestId('overnight-setup'));
++    const seed = await screen.findByLabelText('Seed (optional)');
++    expect(seed).toHaveAttribute('placeholder', 'fresh seed');
++    expect(seed.className).toContain('min-w-0');
++  });
+ });
+diff --git a/concord-frontend/components/conkay/workshop/OvernightPanel.tsx b/concord-frontend/components/conkay/workshop/OvernightPanel.tsx
+index fe346264ab..0c7dc95960 100644
+--- a/concord-frontend/components/conkay/workshop/OvernightPanel.tsx
++++ b/concord-frontend/components/conkay/workshop/OvernightPanel.tsx
+@@ -22,7 +22,7 @@ export interface OvernightWinner {
+   massKg: number | null; costUsd: number | null; worstUtilization: number | null;
+   checks: Array<{ check: string; plain?: string; utilization: number }>;
+   why: string[]; openedBuildId: string | null; onParetoFront?: boolean;
+-  uncertainty?: { samples?: number; probabilityAnyNotMet?: { p: number; low: number; high: number; zeroFailures?: boolean }; unavailable?: string } | null;
++  uncertainty?: { samples?: number; probabilityAnyNotMet?: { p: number; low: number; high: number; zeroFailures?: boolean }; warnings?: string[]; method?: string; unavailable?: string } | null;
+ }
+ export interface OvernightRun {
+   id: string; buildId: string; designName: string | null; goal: string; cap: number; seed?: number;
+@@ -95,6 +95,7 @@ export function OvernightPanel({ buildId, onOpenBuild }: { buildId: string; onOp
+   const [busy, setBusy] = useState('');
+   const [opened, setOpened] = useState('');
+   const [setupOpen, setSetupOpen] = useState(false);
++  const [showAllReasons, setShowAllReasons] = useState(false);
+   const pressKey = useRef<string>('');
+ 
+   const loadHistory = useCallback(async () => {
+@@ -312,7 +313,10 @@ export function OvernightPanel({ buildId, onOpenBuild }: { buildId: string; onOp
+                   side-by-side cards crush the numbers. */}
+               <div className="flex flex-col gap-2">
+                 <article className="rounded-md border border-[color:var(--ws-line)] p-2.5" data-testid="overnight-original">
+-                  <p className="text-[14px] font-semibold text-[color:var(--ws-text)]">Starting design{run.originalBest ? ' — already the best' : ''}</p>
++                  {/* Distinct morning states, never contradictory: already-the-best
++                      only when versions passed and none beat it; nothing-passed and
++                      a failing starting design say their own thing. */}
++                  <p className="text-[14px] font-semibold text-[color:var(--ws-text)]">Starting design{run.originalBest && run.passed > 0 ? ' — already the best' : run.status === 'done' && run.passed === 0 ? ' — no version passed' : run.original && !run.original.feasible ? ' — does not pass yet' : ''}</p>
+                   {run.original ? (
+                     <>
+                     <dl className="ws-num mt-1 space-y-0.5 text-[14px]">
+@@ -333,7 +337,13 @@ export function OvernightPanel({ buildId, onOpenBuild }: { buildId: string; onOp
+                     ) : null}
+                     {run.original.failing?.length ? (
+                       <p className="mt-1.5 leading-relaxed">
+-                        Starting design does not pass: {run.original.failing.map((f) => `${f.plain ?? f.check} at ${pctUse(f.utilization)}`).join('; ')}.
++                        Starting design does not pass:{' '}
++                        {run.original.failing.map((f, fi) => (
++                          <span key={`${f.check}-${fi}`}>
++                            {fi > 0 ? '; ' : ''}{f.plain ?? f.check} at {pctUse(f.utilization)}
++                            {f.plain && f.plain !== f.check ? <span className="block text-[color:var(--ws-faint)]">{f.check}</span> : null}
++                          </span>
++                        ))}.
+                       </p>
+                     ) : null}
+                     </>
+@@ -380,6 +390,14 @@ export function OvernightPanel({ buildId, onOpenBuild }: { buildId: string; onOp
+                     ) : w.uncertainty?.unavailable ? (
+                       <p className="mt-1.5 text-[14px] text-[color:var(--ws-faint)]">Scatter check unavailable: {w.uncertainty.unavailable}</p>
+                     ) : null}
++                    {w.uncertainty?.warnings?.length ? (
++                      <ul className="mt-1 list-disc space-y-0.5 pl-4 text-[14px] text-[color:var(--ws-faint)]" data-testid={`overnight-uncertainty-warnings-${i}`}>
++                        {w.uncertainty.warnings.map((warning) => <li key={warning}>Scatter check note: {warning}</li>)}
++                      </ul>
++                    ) : null}
++                    {w.uncertainty?.method ? (
++                      <p className="mt-1 text-[14px] text-[color:var(--ws-faint)]">Scatter method: {w.uncertainty.method}</p>
++                    ) : null}
+                     <button type="button" className={cn(btn, 'mt-2.5 w-full justify-center border-[color:var(--ws-arc)] text-[color:var(--ws-arc)]')}
+                       disabled={!!busy} onClick={() => void openWinner(w)} data-testid={`overnight-open-${i}`}>
+                       {busy === w.versionId ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : null}
+@@ -390,9 +408,11 @@ export function OvernightPanel({ buildId, onOpenBuild }: { buildId: string; onOp
+               </div>
+               {run.failureReasons.length ? (
+                 <div>
+-                  <p className="text-[14px] font-medium text-[color:var(--ws-text)]">Why versions failed</p>
++                  <p className="text-[14px] font-medium text-[color:var(--ws-text)]">
++                    Why versions failed{run.failureReasons.length > 6 && !showAllReasons ? ` — showing 6 of ${run.failureReasons.length} reasons` : ''}
++                  </p>
+                   <ul className="mt-1 space-y-0.5 text-[14px]">
+-                    {run.failureReasons.slice(0, 6).map((r) => (
++                    {(showAllReasons ? run.failureReasons : run.failureReasons.slice(0, 6)).map((r) => (
+                       <li key={`${r.reason}-${r.rawReason ?? ''}`} className="flex justify-between gap-3">
+                         <span className="min-w-0">
+                           {r.reason}
+@@ -405,6 +425,12 @@ export function OvernightPanel({ buildId, onOpenBuild }: { buildId: string; onOp
+                       </li>
+                     ))}
+                   </ul>
++                  {run.failureReasons.length > 6 ? (
++                    <button type="button" className={cn(btn, 'mt-1.5')} data-testid="overnight-reasons-toggle"
++                      onClick={() => setShowAllReasons((v) => !v)}>
++                      {showAllReasons ? 'Show fewer reasons' : `Show all ${run.failureReasons.length} reasons`}
++                    </button>
++                  ) : null}
+                 </div>
+               ) : null}
+               <p className="text-[14px] text-[color:var(--ws-faint)]">
+@@ -507,8 +533,8 @@ export function OvernightPanel({ buildId, onOpenBuild }: { buildId: string; onOp
+                 </label>
+                 <label className="text-[14px]">
+                   <span className="mb-1 block font-medium text-[color:var(--ws-text)]">Seed (optional)</span>
+-                  <input value={seed} inputMode="numeric" aria-label="Seed (optional)" placeholder="fresh each run"
+-                    className={`${input} w-32 text-left`}
++                  <input value={seed} inputMode="numeric" aria-label="Seed (optional)" placeholder="fresh seed"
++                    className={cn(input, 'w-36 min-w-0 text-left')}
+                     onChange={(e) => setSeed(e.target.value.replace(/[^0-9-]/g, ''))} />
+                 </label>
+                 <button type="button" disabled={!!busy || !chosen.length || overCap || setupBlocked || prep.intensity === 'off'} onClick={() => void start()}
+diff --git a/server/lib/conkay/build/overnight.js b/server/lib/conkay/build/overnight.js
+index fc8c1ec71e..b5633cbc52 100644
+--- a/server/lib/conkay/build/overnight.js
++++ b/server/lib/conkay/build/overnight.js
+@@ -131,7 +131,19 @@ export function willNotChange(ir, demands = null) {
+   for (const r of reqs.values()) {
+     const bound = (v, word) => {
+       if (v == null) return null;
+-      const text = typeof v === "object" ? (limitValue(v) != null && Number.isFinite(limitValue(v)) ? `${limitValue(v)} (SI)` : JSON.stringify(v)) : String(v);
++      // A compiled bound is an SI number with a dimension: show the unit
++      // word a person reads ("at most 20 kg"), never "20 (SI)".
++      const UNIT_WORD = { mass: "kg", length: "m", force: "N", pressure: "Pa", stress: "Pa",
++        energy: "J", power: "W", torque: "N·m", temperature: "K", area: "m²", volume: "m³",
++        density: "kg/m³", velocity: "m/s", acceleration: "m/s²", angle: "rad", time: "s" };
++      let text;
++      if (typeof v === "object") {
++        const si = limitValue(v);
++        if (si != null && Number.isFinite(si)) {
++          const unit = UNIT_WORD[v.dim] || (v.dim ? String(v.dim).replace(/_/g, " ") : "");
++          text = unit ? `${Number(si.toPrecision(6))} ${unit}` : `${Number(si.toPrecision(6))}`;
++        } else text = JSON.stringify(v);
++      } else text = String(v);
+       return `${word} ${text}`;
+     };
+     const parts = [bound(r.min, "at least"), bound(r.max, "at most")].filter(Boolean);
+@@ -289,7 +301,15 @@ export function ensureOvernightSchema(db) {
+   try { db.pragma("busy_timeout = 5000"); } catch { /* read-only handle */ }
+   const cols = (table) => new Set(db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name));
+   const add = (table, col, type) => {
+-    if (!cols(table).has(col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${type}`);
++    if (cols(table).has(col)) return;
++    try {
++      db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${type}`);
++    } catch (e) {
++      // Two processes upgrading a pass-1 DB at once can both pass the
++      // column check; the loser's ALTER throws duplicate-column. That is
++      // the upgrade landing, not a failure — anything else still throws.
++      if (!/duplicate column|already exists/i.test(String(e?.message || e))) throw e;
++    }
+   };
+   add("conkay_overnight_runs", "fingerprint", "TEXT");
+   add("conkay_overnight_runs", "lease_owner", "TEXT");
+@@ -298,7 +318,14 @@ export function ensureOvernightSchema(db) {
+   add("conkay_overnight_versions", "opening_claim_until", "INTEGER");
+   try {
+     db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_conkay_overnight_one_active ON conkay_overnight_runs(owner_id) WHERE status IN ('running','paused')");
+-  } catch { /* legacy duplicate active runs: named in the handoff */ }
++  } catch (e) {
++    // Legacy duplicate active runs block the index: skip it, say so in
++    // the log (never silently), and let the start transaction's own
++    // active check hold. Any other index error is a real failure.
++    if (!/unique constraint|already exists/i.test(String(e?.message || e))) throw e;
++    console.warn(`[conkay-overnight] one-active index skipped (legacy duplicate active runs): ${e.message}`);
++  }
++  upgradeLegacyTerminalRuns(db);
+   ensured.add(db);
+ }
+ 
+@@ -320,9 +347,10 @@ function parseReasons(json) {
+     return {
+       counts: raw.counts || {}, pruned: raw.pruned || {}, closest: raw.closest || {},
+       prunedVersions: raw.prunedVersions || 0, prunedPassed: raw.prunedPassed || 0,
++      baselineUnknown: raw.baselineUnknown || 0, legacy: false,
+     };
+   }
+-  return { counts: raw && typeof raw === "object" ? raw : {}, pruned: {}, closest: {}, prunedVersions: 0, prunedPassed: 0 };
++  return { counts: raw && typeof raw === "object" ? raw : {}, pruned: {}, closest: {}, prunedVersions: 0, prunedPassed: 0, baselineUnknown: 0, legacy: true };
+ }
+ 
+ function failureReasonKey(result) {
+@@ -354,12 +382,38 @@ function recomputeTotals(db, row) {
+   }
+   const tried = rows.length + prunedVersions;
+   const passed = keptPassed + prunedPassed;
++  const failed = tried - passed;
++  // Versions pruned before a baseline was kept (pass-1 legacy) have no
++  // recoverable reason. Name that remainder instead of inventing one:
++  // counts + baselineUnknown always reconciles with the true failed total.
++  const counted = Object.values(counts).reduce((n, c) => n + c, 0);
++  const baselineUnknown = Math.max(0, failed - counted);
+   return {
+-    tried, passed, failed: tried - passed,
+-    reasons: { counts, pruned: stored.pruned, closest, prunedVersions, prunedPassed },
++    tried, passed, failed,
++    reasons: { counts, pruned: stored.pruned, closest, prunedVersions, prunedPassed, baselineUnknown },
+   };
+ }
+ 
++/** One-time upgrade for terminal runs written before reasons were
++ *  recomputed from rows: a pass-1 row can carry plain-object counts that
++ *  disagree with its own failed total (audit probe: 999 vs 433). Recompute
++ *  from kept rows + pruned baseline where derivable; the unrecoverable
++ *  pruned remainder is stored as baselineUnknown and named in the view.
++ *  Idempotent: an upgraded row's counts + baselineUnknown equals failed,
++ *  so a second ensure (any connection) rewrites nothing. */
++function upgradeLegacyTerminalRuns(db) {
++  const rows = db.prepare(
++    "SELECT * FROM conkay_overnight_runs WHERE status IN ('done','cancelled','failed')").all();
++  for (const row of rows) {
++    const stored = parseReasons(row.failure_reasons_json);
++    const counted = Object.values(stored.counts).reduce((n, c) => n + c, 0);
++    if (!stored.legacy && counted + (stored.baselineUnknown || 0) === (row.failed || 0)) continue;
++    const totals = recomputeTotals(db, row);
++    db.prepare("UPDATE conkay_overnight_runs SET tried = ?, passed = ?, failed = ?, failure_reasons_json = ? WHERE id = ?")
++      .run(totals.tried, totals.passed, totals.failed, JSON.stringify(totals.reasons), row.id);
++  }
++}
++
+ const withPlainChecks = (checks) => (Array.isArray(checks)
+   ? checks.map((c) => ({ ...c, plain: c.plain || plainCheckName(c.check) }))
+   : checks);
+@@ -383,10 +437,32 @@ export function runView(db, row) {
+     }
+   }
+   const reasons = [...byPlain.values()].sort((a, b) => b.count - a.count);
++  if (stored.baselineUnknown > 0) {
++    reasons.push({
++      reason: "versions pruned before their reason was kept (older run format)",
++      rawReason: "legacy pruned baseline unknown",
++      count: stored.baselineUnknown, closestUtilization: null,
++    });
++  }
+   const original = parse(row.original_json, null);
+-  if (original) original.checks = withPlainChecks(original.checks);
++  if (original) {
++    original.checks = withPlainChecks(original.checks);
++    original.failing = withPlainChecks(original.failing);
++  }
+   const winners = parse(row.winners_json, null);
+-  if (Array.isArray(winners)) for (const w of winners) w.checks = withPlainChecks(w.checks);
++  if (Array.isArray(winners)) {
++    // openedBuildId's single source of truth is the version row. The copy
++    // inside winners_json went stale when two different winners were
++    // opened concurrently (stale-snapshot overwrite, audit defect 1), so
++    // the view always derives it from the rows.
++    const opened = new Map(db.prepare(
++      "SELECT id, opened_build_id FROM conkay_overnight_versions WHERE run_id = ? AND opened_build_id IS NOT NULL")
++      .all(row.id).map((r) => [r.id, r.opened_build_id]));
++    for (const w of winners) {
++      w.checks = withPlainChecks(w.checks);
++      w.openedBuildId = opened.get(w.versionId) || null;
++    }
++  }
+   return {
+     id: row.id, buildId: row.build_id, designName: row.design_name,
+     goal: row.goal, seed: row.seed, cap: row.cap, status: row.status,
+@@ -395,7 +471,8 @@ export function runView(db, row) {
+     tried: row.tried, passed: row.passed, failed: row.failed,
+     failureReasons: reasons,
+     winners,
+-    originalBest: !!row.original_best,
++    // Never "already the best" when nothing passed (legacy rows included).
++    originalBest: !!row.original_best && (row.passed || 0) > 0 && Array.isArray(winners) && winners.length > 0,
+     message: row.message,
+     keptVersions: kept,
+     createdAt: row.created_at, updatedAt: row.updated_at,
+@@ -478,7 +555,7 @@ export function startOvernightRun(db, { userId, buildId, input = {}, idempotency
+   const ts = now();
+   const originalJson = {
+     feasible: original.feasible, massKg: original.mass, costUsd: original.costUsd,
+-    worstUtilization: original.worst, checks: withPlainChecks(original.checks), failing: original.failing,
++    worstUtilization: original.worst, checks: withPlainChecks(original.checks), failing: withPlainChecks(original.failing),
+     demands: original.demands, receipt: original.receipt,
+     score: original.feasible && original.checks.length ? scoreOf(v.settings.goal, original) : null,
+   };
+@@ -670,7 +747,7 @@ async function finalizeRun(db, row, leaseToken, { onFinalist = null } = {}) {
+   const fresh = db.prepare("SELECT * FROM conkay_overnight_runs WHERE id = ?").get(row.id);
+   const totals = recomputeTotals(db, fresh);
+   const bestScore = winnerViews.length ? Math.min(...winnerViews.map((w) => w.score)) : null;
+-  const originalBest = !!(original.feasible && original.score != null && (bestScore == null || original.score <= bestScore * (1 + 1e-9)));
++  const originalBest = !!(passedRows.length > 0 && original.feasible && original.score != null && bestScore != null && original.score <= bestScore * (1 + 1e-9));
+   const message = !passedRows.length
+     ? `Nothing passed: ${totals.tried} versions tried, every one failed a check or was refused. The commonest reasons are listed; widen the ranges or change the design and try again.`
+     : originalBest
+@@ -898,8 +975,15 @@ export function failOvernightRun(db, runId, error) {
+  *  One build only, even under concurrent presses (button + Kay, two
+  *  tabs): the first caller claims the version row conditionally, losers
+  *  wait for the winner's build and return it. A claim whose owner died
+- *  expires and can be taken over; a failed save clears its own claim. */
+-export async function openOvernightWinner(db, { userId, runId, versionId }) {
++ *  expires and can be taken over; a failed save clears its own claim.
++ *  The pre-save renew's change count is checked: if a slow check outlived
++ *  the claim and another caller took over, this caller saves NOTHING —
++ *  it returns the takeover's build, or waits and re-claims if the
++ *  takeover died. openedBuildId lives only on the version row; runView
++ *  derives the winners' copies from there (no winners_json maintenance).
++ *  _testHooks.beforeSave is a test seam for the slow-check expiry path;
++ *  the lens actions never pass it. */
++export async function openOvernightWinner(db, { userId, runId, versionId, _testHooks = null }) {
+   if (!hasTables(db)) return { ok: false, error: "not_ready", message: "Overnight runs are not set up on this server yet." };
+   ensureOvernightSchema(db);
+   const row = runRow(db, runId, userId);
+@@ -917,66 +1001,80 @@ export async function openOvernightWinner(db, { userId, runId, versionId }) {
+ 
+   const token = `open_${crypto.randomBytes(8).toString("hex")}`;
+   const claimDeadline = Date.now() + OPEN_CLAIM_MS + 30_000;
+-  for (;;) {
+-    const ts = now();
+-    const claimed = db.prepare(`UPDATE conkay_overnight_versions SET opening_claim = ?, opening_claim_until = ?
+-      WHERE id = ? AND opened_build_id IS NULL AND (opening_claim IS NULL OR opening_claim_until IS NULL OR opening_claim_until < ?)`)
+-      .run(token, ts + OPEN_CLAIM_MS, version.id, ts);
+-    if (claimed.changes === 1) break;
+-    version = readVersion();
+-    const winner = already(version);
+-    if (winner) return winner;
+-    if (Date.now() >= claimDeadline) {
+-      return { ok: false, error: "opening_in_progress", message: "This winner is already being opened as a new design. Give it a moment and press again — opening twice never makes two builds." };
+-    }
+-    await new Promise((r) => { setTimeout(r, 25); });
+-  }
+   const clearClaim = () => {
+     try {
+       db.prepare("UPDATE conkay_overnight_versions SET opening_claim = NULL, opening_claim_until = NULL WHERE id = ? AND opening_claim = ?")
+         .run(version.id, token);
+     } catch { /* claim expiry is the backstop */ }
+   };
+-  try {
+-    version = readVersion();
+-    const winner = already(version);
+-    if (winner) { clearClaim(); return winner; }
+-    const original = loadBuild(db, row.build_id, userId);
+-    const baseIr = parse(row.base_ir_json, null);
+-    const ed = applyEdits(baseIr, parse(version.settings_json, []));
+-    if (!ed.ok) { clearClaim(); return { ok: false, error: "invalid_edit", errors: ed.errors, message: ed.errors.join("; ") }; }
+-    const ir = { ...ed.ir, design: { ...ed.ir.design, name: `${ed.ir.design?.name || "design"} — overnight winner` } };
+-    const plan = { ir, summary: original?.plan?.summary || "", questions: [], assumptions: original?.plan?.assumptions || [], sources: original?.plan?.sources || [] };
+-    const ran = await checkBuild(ir, { text: original?.brief || "", plan, settle: false });
+-    if (!ran.ok) { clearClaim(); return { ok: false, error: "compile", errors: ran.errors, message: `The winning version did not compile on reopening: ${(ran.errors || []).join("; ")}` }; }
+-    // Renew before saving so a slow check cannot let the claim lapse and a
+-    // second build slip in beside this one.
+-    db.prepare("UPDATE conkay_overnight_versions SET opening_claim_until = ? WHERE id = ? AND opening_claim = ?")
+-      .run(now() + OPEN_CLAIM_MS, version.id, token);
+-    const result = { ok: true, summary: plan.summary, ir, plan, report: ran.report };
+-    const buildId = saveBuild(db, {
+-      userId, brief: `${original?.brief || ir.design.name}\n(overnight winner from run ${row.id}, version ${version.idx + 1} of ${row.cap}; the starting design was not changed)`,
+-      answers: original?.answers || [], result,
+-    });
+-    if (!buildId) { clearClaim(); return { ok: false, error: "save_failed", message: "The new design could not be saved." }; }
+-    const landed = db.prepare("UPDATE conkay_overnight_versions SET opened_build_id = ?, opening_claim = NULL, opening_claim_until = NULL WHERE id = ? AND opening_claim = ? AND opened_build_id IS NULL")
+-      .run(buildId, version.id, token);
+-    if (!landed.changes) {
+-      // Claim was taken over after expiry and another build won. Return
+-      // the winner; the duplicate save is named in the handoff as the
+-      // expiry-path cost (claim TTL is minutes, checkBuild is seconds).
+-      const winner2 = already(readVersion());
+-      if (winner2) return winner2;
++  for (;;) {
++    // Claim, waiting out a live claim held by another caller.
++    for (;;) {
++      const ts = now();
++      const claimed = db.prepare(`UPDATE conkay_overnight_versions SET opening_claim = ?, opening_claim_until = ?
++        WHERE id = ? AND opened_build_id IS NULL AND (opening_claim IS NULL OR opening_claim_until IS NULL OR opening_claim_until < ?)`)
++        .run(token, ts + OPEN_CLAIM_MS, version.id, ts);
++      if (claimed.changes === 1) break;
++      version = readVersion();
++      const winner = already(version);
++      if (winner) return winner;
++      if (Date.now() >= claimDeadline) {
++        return { ok: false, error: "opening_in_progress", message: "This winner is already being opened as a new design. Give it a moment and press again — opening twice never makes two builds." };
++      }
++      await new Promise((r) => { setTimeout(r, 25); });
+     }
+-    const winners = parse(row.winners_json, []);
+-    if (Array.isArray(winners)) {
+-      for (const w of winners) if (w.versionId === version.id) w.openedBuildId = buildId;
+-      db.prepare("UPDATE conkay_overnight_runs SET winners_json = ? WHERE id = ?").run(JSON.stringify(winners), row.id);
++    try {
++      version = readVersion();
++      const winner = already(version);
++      if (winner) { clearClaim(); return winner; }
++      const original = loadBuild(db, row.build_id, userId);
++      const baseIr = parse(row.base_ir_json, null);
++      const ed = applyEdits(baseIr, parse(version.settings_json, []));
++      if (!ed.ok) { clearClaim(); return { ok: false, error: "invalid_edit", errors: ed.errors, message: ed.errors.join("; ") }; }
++      const ir = { ...ed.ir, design: { ...ed.ir.design, name: `${ed.ir.design?.name || "design"} — overnight winner` } };
++      const plan = { ir, summary: original?.plan?.summary || "", questions: [], assumptions: original?.plan?.assumptions || [], sources: original?.plan?.sources || [] };
++      const ran = await checkBuild(ir, { text: original?.brief || "", plan, settle: false });
++      if (!ran.ok) { clearClaim(); return { ok: false, error: "compile", errors: ran.errors, message: `The winning version did not compile on reopening: ${(ran.errors || []).join("; ")}` }; }
++      if (_testHooks?.beforeSave) await _testHooks.beforeSave();
++      // Renew before saving so a slow check cannot let the claim lapse and
++      // a second build slip in beside this one — and CHECK it landed. A
++      // renew that touches 0 rows means the claim expired during the check
++      // and another caller owns it now: save nothing, return their build
++      // if it landed, otherwise loop back to wait/re-claim.
++      const renewed = db.prepare("UPDATE conkay_overnight_versions SET opening_claim_until = ? WHERE id = ? AND opening_claim = ? AND opened_build_id IS NULL")
++        .run(now() + OPEN_CLAIM_MS, version.id, token);
++      if (!renewed.changes) {
++        version = readVersion();
++        const takeover = already(version);
++        if (takeover) return takeover;
++        if (Date.now() >= claimDeadline) {
++          return { ok: false, error: "opening_in_progress", message: "This winner is already being opened as a new design. Give it a moment and press again — opening twice never makes two builds." };
++        }
++        continue;
++      }
++      // Renew -> save -> record is synchronous from here: no await, so no
++      // in-process caller can interleave inside the claim window.
++      const result = { ok: true, summary: plan.summary, ir, plan, report: ran.report };
++      const buildId = saveBuild(db, {
++        userId, brief: `${original?.brief || ir.design.name}\n(overnight winner from run ${row.id}, version ${version.idx + 1} of ${row.cap}; the starting design was not changed)`,
++        answers: original?.answers || [], result,
++      });
++      if (!buildId) { clearClaim(); return { ok: false, error: "save_failed", message: "The new design could not be saved." }; }
++      const landed = db.prepare("UPDATE conkay_overnight_versions SET opened_build_id = ?, opening_claim = NULL, opening_claim_until = NULL WHERE id = ? AND opening_claim = ? AND opened_build_id IS NULL")
++        .run(buildId, version.id, token);
++      if (!landed.changes) {
++        // Cross-process takeover inside the synchronous window (claim had
++        // expired and been re-claimed between renew and record). Return
++        // the recorded winner; the unrecorded save is the named cost of
++        // that window, bounded by the renewed 120 s claim.
++        const winner2 = already(readVersion());
++        if (winner2) return winner2;
++      }
++      return { ok: true, buildId, name: ir.design.name, headline: ran.report.headline, artifact: ran.artifact ? { ...ran.artifact, buildId, report: ran.report, summary: plan.summary } : null };
++    } catch (e) {
++      clearClaim();
++      throw e;
+     }
+-    return { ok: true, buildId, name: ir.design.name, headline: ran.report.headline, artifact: ran.artifact ? { ...ran.artifact, buildId, report: ran.report, summary: plan.summary } : null };
+-  } catch (e) {
+-    clearClaim();
+-    throw e;
+   }
+ }
+ 
+diff --git a/server/lib/conkay/build/repair.js b/server/lib/conkay/build/repair.js
+index 9bf2047e6c..015d53c684 100644
+--- a/server/lib/conkay/build/repair.js
++++ b/server/lib/conkay/build/repair.js
+@@ -84,6 +84,17 @@ export function limitValue(v) {
+   return p.ok ? p.si : Number(v);
+ }
+ 
++/** A limit bound's dimension when it states one: compiled { si, dim }, or
++ *  an authored quantity with a unit ("20 kg"). Bare numbers state no
++ *  dimension and return null — they compare numerically as before. */
++export function limitDim(v) {
++  if (v == null) return null;
++  if (typeof v === "object") return v.dim ? String(v.dim) : null;
++  if (typeof v === "number") return null;
++  const parsed = parseAmount(String(v));
++  return parsed.ok && parsed.dim && parsed.dim !== "ratio" ? parsed.dim : null;
++}
++
+ /** Why a revision asks less of the design than the plan before it, or null. */
+ export function weakerThan(before, after) {
+   if (before.total > 0 && after.total < 0.99 * before.total) return "it carried less load than was asked for";
+@@ -91,6 +102,15 @@ export function weakerThan(before, after) {
+   for (const r of before.limits) {
+     const now = after.limits.find((x) => x.id === r.id);
+     if (!now) return `it dropped the limit ${r.id}`;
++    // Incomparable dimensions are not a kept limit: 20 kg of mass limit
++    // "kept" as 19 m of length asks a different question entirely, and
++    // comparing the bare SI numbers would wave it through.
++    for (const [beforeBound, afterBound] of [[r.max, now.max], [r.min, now.min]]) {
++      const beforeDim = limitDim(beforeBound), afterDim = limitDim(afterBound);
++      if (beforeDim && afterDim && beforeDim !== afterDim) {
++        return `it changed the limit ${r.id} from ${beforeDim} to ${afterDim}, which cannot be compared`;
++      }
++    }
+     const rMax = limitValue(r.max), rMin = limitValue(r.min), nMax = limitValue(now.max), nMin = limitValue(now.min);
+     if ((rMax != null && !(nMax <= rMax * 1.001 + 1e-12)) || (rMin != null && !(nMin >= rMin * 0.999 - 1e-12))) return `it loosened the limit ${r.id}`;
+   }
+diff --git a/server/tests/conkay-overnight.test.js b/server/tests/conkay-overnight.test.js
+index 9f4cddb054..73c4c0edb3 100644
+--- a/server/tests/conkay-overnight.test.js
++++ b/server/tests/conkay-overnight.test.js
+@@ -14,8 +14,9 @@ import {
+   listOvernightRuns, pauseOvernightRun, resumeOvernightRun, cancelOvernightRun,
+   openOvernightWinner, validateOvernightSettings, planSearchPoints, candidateAt,
+   runVersion, pruneVersions, willNotChange, plainCheckName,
+-  tickOvernightWorker, failOvernightRun,
++  tickOvernightWorker, failOvernightRun, ensureOvernightSchema,
+ } from "../lib/conkay/build/overnight.js";
++import { weakerThan } from "../lib/conkay/build/repair.js";
+ import { evaluate } from "../lib/conkay/build/size.js";
+ import fs from "node:fs";
+ import os from "node:os";
+@@ -599,3 +600,202 @@ test("pass2: evaluate cost/demands are opt-in so sizeBuild's loop does not pay",
+   assert.equal(plainCheckName("books: M1 von Mises ≤ Fy / 2"), "stress in the material (von Mises)");
+   assert.equal(plainCheckName("deflection ≤ span/240"), "how much it bends (deflection)");
+ });
++
++// ── pass 3 pins (F1-AUDIT-2 defects, each reproduced fail-before) ──────────
++
++test("pass3: concurrent opens of different winners — view derives openedBuildId from version rows", async () => {
++  const { db, shelfId } = setup();
++  const s = startOvernightRun(db, { userId: "u1", buildId: shelfId, input: { goal: "lighter", cap: 20, seed: 7, variables: shelfVars }, startWorker: false });
++  const done = await finish(db, s.run.id);
++  assert.ok(done.winners.length >= 2, "need two winners");
++  const buildsBefore = db.prepare("SELECT COUNT(*) AS n FROM conkay_builds").get().n;
++  const [a, b, aAgain] = await Promise.all([
++    openOvernightWinner(db, { userId: "u1", runId: s.run.id, versionId: done.winners[0].versionId }),
++    openOvernightWinner(db, { userId: "u1", runId: s.run.id, versionId: done.winners[1].versionId }),
++    openOvernightWinner(db, { userId: "u1", runId: s.run.id, versionId: done.winners[0].versionId }),
++  ]);
++  assert.equal(a.ok, true, a.message); assert.equal(b.ok, true, b.message);
++  assert.notEqual(a.buildId, b.buildId, "different winners, different builds");
++  assert.equal(aAgain.buildId, a.buildId, "same winner concurrently still one build");
++  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM conkay_builds").get().n, buildsBefore + 2, "exactly two builds saved");
++  const view = getOvernightRun(db, { userId: "u1", runId: s.run.id }).run;
++  assert.equal(view.winners[0].openedBuildId, a.buildId, "winner 1 opened id in view (was lost to stale winners_json)");
++  assert.equal(view.winners[1].openedBuildId, b.buildId, "winner 2 opened id in view");
++  if (view.winners[2]) assert.equal(view.winners[2].openedBuildId, null, "unopened winner stays null");
++  const reopen = await openOvernightWinner(db, { userId: "u1", runId: s.run.id, versionId: done.winners[1].versionId });
++  assert.equal(reopen.buildId, b.buildId); assert.equal(reopen.alreadyOpened, true);
++});
++
++test("pass3: claim-expiry takeover during slow check saves no duplicate", async () => {
++  const { db, shelfId } = setup();
++  const s = startOvernightRun(db, { userId: "u1", buildId: shelfId, input: { goal: "lighter", cap: 20, seed: 7, variables: shelfVars }, startWorker: false });
++  const done = await finish(db, s.run.id);
++  const buildsBefore = db.prepare("SELECT COUNT(*) AS n FROM conkay_builds").get().n;
++  // Takeover landed while this caller was checking: claim stolen and the
++  // version already opened (to the shelf build, standing in for theirs).
++  const landed = await openOvernightWinner(db, { userId: "u1", runId: s.run.id, versionId: done.winners[0].versionId,
++    _testHooks: { beforeSave: () => {
++      db.prepare("UPDATE conkay_overnight_versions SET opening_claim = 'takeover', opening_claim_until = ?, opened_build_id = ? WHERE id = ?")
++        .run(Date.now() + 120_000, shelfId, done.winners[0].versionId);
++    } } });
++  assert.equal(landed.ok, true, landed.message);
++  assert.equal(landed.buildId, shelfId, "returns the takeover's build");
++  assert.equal(landed.alreadyOpened, true);
++  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM conkay_builds").get().n, buildsBefore, "loser saved nothing — no orphan duplicate");
++  // Takeover claimed but died before landing: wait out its short claim,
++  // re-claim, and save exactly one build.
++  let stolen = false;
++  const retried = await openOvernightWinner(db, { userId: "u1", runId: s.run.id, versionId: done.winners[1].versionId,
++    _testHooks: { beforeSave: () => {
++      if (stolen) return; stolen = true;
++      db.prepare("UPDATE conkay_overnight_versions SET opening_claim = 'takeover', opening_claim_until = ? WHERE id = ?")
++        .run(Date.now() + 150, done.winners[1].versionId);
++    } } });
++  assert.equal(retried.ok, true, retried.message);
++  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM conkay_builds").get().n, buildsBefore + 1, "exactly one build after re-claim");
++  const view = getOvernightRun(db, { userId: "u1", runId: s.run.id }).run;
++  assert.equal(view.winners[1].openedBuildId, retried.buildId);
++});
++
++test("pass3: original failing checks carry plain name with raw retained; nothing-passes is not original-best", async () => {
++  const { db, shelfId, postId } = setup();
++  const sp = startOvernightRun(db, { userId: "u1", buildId: postId, input: { goal: "stronger", cap: 5, seed: 9, variables: [postVars[0]] }, startWorker: false });
++  assert.ok(sp.run.original.failing.length >= 1, "post starts failing");
++  assert.match(sp.run.original.failing[0].plain, /stress in the material/, "plain name on starting-design failing line");
++  assert.match(sp.run.original.failing[0].check, /von Mises/, "raw solver name retained secondary");
++  const strongDone = await finish(db, sp.run.id);
++  assert.equal(strongDone.originalBest, false, "failing original with winners is not already-best");
++  assert.match(strongDone.original.failing[0].plain, /stress in the material/, "plain survives into morning view");
++  const sn = startOvernightRun(db, { userId: "u1", buildId: shelfId,
++    input: { goal: "lighter", cap: 10, seed: 3, variables: [{ id: "BOARD:geometry.height", min: "1 mm", max: "2 mm" }] }, startWorker: false });
++  const nothing = await finish(db, sn.run.id);
++  assert.equal(nothing.passed, 0);
++  assert.match(nothing.message, /Nothing passed/);
++  assert.equal(nothing.originalBest, false, "nothing passed must not read as already the best");
++  assert.deepEqual(nothing.winners, []);
++});
++
++test("pass3: legacy terminal run reasons recomputed on ensure-upgrade, baseline unknown named, idempotent", () => {
++  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "f1-legacy-"));
++  const file = path.join(dir, "legacy.db");
++  let db = new Database(file); m518(db); m553(db); m555(db);
++  const buildId = saveBuild(db, { userId: "u1", brief: "TEST legacy", answers: [],
++    result: { ok: true, summary: "s", ir: shelf(), plan: { questions: [], assumptions: [], sources: [] }, report: { verdict: "passes_checked", headline: "h" } } });
++  // Pass-1 terminal row: plain-object reasons summing 999 against failed 433,
++  // 503 kept rows of 650 tried (147 pruned with no baseline kept).
++  db.prepare(`INSERT INTO conkay_overnight_runs (id, owner_id, build_id, goal, seed, cap, status, settings_json, base_ir_json, original_json, tried, passed, failed, failure_reasons_json, created_at, updated_at)
++    VALUES ('legacy1','u1',?,'lighter',1,650,'done','{}','{}','{}',650,217,433,?,1,1)`)
++    .run(buildId, JSON.stringify({ "old reason": 999 }));
++  const ins = db.prepare(`INSERT INTO conkay_overnight_versions (id, run_id, idx, settings_json, values_json, passed, failing_json, is_winner, created_at)
++    VALUES (?,?,?,?,?,?,?,?,1)`);
++  for (let i = 0; i < 503; i++) {
++    ins.run(`lv${i}`, "legacy1", i, "[]", "[]", i < 217 ? 1 : 0,
++      i < 217 ? "[]" : JSON.stringify([{ check: "tip: M1 von Mises ≤ Fy / 3", utilization: 2 }]), i < 3 ? 1 : 0);
++  }
++  db.close();
++  db = new Database(file);
++  ensureOvernightSchema(db);
++  const view = getOvernightRun(db, { userId: "u1", runId: "legacy1" }).run;
++  assert.equal(view.tried, 650); assert.equal(view.passed, 217); assert.equal(view.failed, 433);
++  assert.equal(view.failureReasons.reduce((n, r) => n + r.count, 0), 433, "reasons reconcile with failed, not stale 999");
++  const kept = view.failureReasons.find((r) => /stress in the material/.test(r.reason));
++  assert.equal(kept.count, 286, "kept-row reasons recomputed from rows");
++  assert.match(kept.rawReason, /von Mises/);
++  const unknown = view.failureReasons.find((r) => r.rawReason === "legacy pruned baseline unknown");
++  assert.ok(unknown, "unrecoverable pruned remainder named, not invented");
++  assert.equal(unknown.count, 147);
++  const storedOnce = db.prepare("SELECT failure_reasons_json FROM conkay_overnight_runs WHERE id = 'legacy1'").get().failure_reasons_json;
++  db.close();
++  db = new Database(file);
++  ensureOvernightSchema(db);
++  const storedTwice = db.prepare("SELECT failure_reasons_json FROM conkay_overnight_runs WHERE id = 'legacy1'").get().failure_reasons_json;
++  assert.equal(storedTwice, storedOnce, "second ensure rewrites nothing");
++  db.close();
++  fs.rmSync(dir, { recursive: true, force: true });
++});
++
++test("pass3: ensure-schema tolerates concurrent ALTER, logs skipped index, throws non-legacy index errors", () => {
++  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "f1-ensure-"));
++  const file = path.join(dir, "ensure.db");
++  let db = new Database(file); m518(db); m553(db); m555(db);
++  // Pass-1 shape: drop the pass-2 columns and the one-active index.
++  db.exec("DROP INDEX IF EXISTS idx_conkay_overnight_one_active");
++  for (const [t, c] of [["conkay_overnight_runs", "fingerprint"], ["conkay_overnight_runs", "lease_owner"],
++    ["conkay_overnight_runs", "lease_until"], ["conkay_overnight_versions", "opening_claim"],
++    ["conkay_overnight_versions", "opening_claim_until"]]) {
++    try { db.exec(`ALTER TABLE ${t} DROP COLUMN ${c}`); } catch { /* older sqlite: column absent is the point */ }
++  }
++  // Concurrent upgrader wins the first ALTER; ours then throws duplicate.
++  let raced = false;
++  const racing = {
++    pragma: (...a) => db.pragma(...a),
++    prepare: (...a) => db.prepare(...a),
++    exec: (sql) => {
++      if (!raced && /ADD COLUMN fingerprint/.test(sql)) {
++        raced = true;
++        db.exec(sql);
++        throw new Error("duplicate column name: fingerprint");
++      }
++      return db.exec(sql);
++    },
++  };
++  ensureOvernightSchema(racing);
++  const cols = db.prepare("PRAGMA table_info(conkay_overnight_runs)").all().map((c) => c.name);
++  assert.ok(cols.includes("fingerprint") && cols.includes("lease_owner"), "upgrade landed despite ALTER race");
++  db.close();
++  // Legacy duplicate active runs: index skipped with a named log, no throw.
++  db = new Database(file);
++  db.exec("DROP INDEX IF EXISTS idx_conkay_overnight_one_active");
++  const buildId = saveBuild(db, { userId: "u1", brief: "TEST dup", answers: [],
++    result: { ok: true, summary: "s", ir: shelf(), plan: { questions: [], assumptions: [], sources: [] }, report: { verdict: "passes_checked", headline: "h" } } });
++  for (const id of ["dup1", "dup2"]) {
++    db.prepare(`INSERT INTO conkay_overnight_runs (id, owner_id, build_id, goal, seed, cap, status, settings_json, base_ir_json, original_json, created_at, updated_at)
++      VALUES (?,'u1',?,'lighter',1,10,'running','{}','{}','{}',1,1)`).run(id, buildId);
++  }
++  const warnings = [];
++  const origWarn = console.warn;
++  console.warn = (...a) => warnings.push(a.join(" "));
++  try { ensureOvernightSchema(db); } finally { console.warn = origWarn; }
++  assert.ok(warnings.some((w) => /one-active index skipped/.test(w)), `skipped index logged by name: ${warnings}`);
++  // Non-legacy index failure must throw, never swallow silently.
++  const broken = {
++    pragma: (...a) => db.pragma(...a),
++    prepare: (...a) => db.prepare(...a),
++    exec: (sql) => {
++      if (/CREATE UNIQUE INDEX/.test(sql)) throw new Error("disk I/O error");
++      return db.exec(sql);
++    },
++  };
++  assert.throws(() => ensureOvernightSchema(broken), /disk I\/O error/);
++  db.close();
++  fs.rmSync(dir, { recursive: true, force: true });
++});
++
++test("pass3: weakerThan refuses dim-mismatch limits; limit display carries the unit word", () => {
++  const base = { total: 0, factor: null, solvers: new Set() };
++  assert.match(
++    weakerThan({ ...base, limits: [{ id: "R", max: { si: 20, dim: "mass" } }] },
++               { ...base, limits: [{ id: "R", max: { si: 19, dim: "length" } }] }),
++    /changed the limit R from mass to length/, "incomparable dims refused, not waved through on SI numbers");
++  assert.equal(
++    weakerThan({ ...base, limits: [{ id: "R", max: { si: 20, dim: "mass" } }] },
++               { ...base, limits: [{ id: "R", max: "20 kg" }] }),
++    null, "compiled vs authored same dim and bound is kept");
++  assert.match(
++    weakerThan({ ...base, limits: [{ id: "R", max: "20 kg" }] },
++               { ...base, limits: [{ id: "R", max: "21 kg" }] }),
++    /loosened the limit R/);
++  assert.equal(
++    weakerThan({ ...base, limits: [{ id: "R", max: 20 }] },
++               { ...base, limits: [{ id: "R", max: { si: 19, dim: "mass" } }] }),
++    null, "bare number states no dim; numeric comparison as before");
++  const ir = shelf();
++  ir.requirements = [
++    { id: "REQ-MASS", label: "board mass", max: { si: 20, dim: "mass" } },
++    { id: "REQ-LEN", label: "board length", min: { si: 0.5, dim: "length" } },
++  ];
++  const limits = willNotChange(ir).filter((w) => w.kind === "limit");
++  assert.equal(limits.find((w) => /mass/.test(w.label)).value, "at most 20 kg");
++  assert.equal(limits.find((w) => /length/.test(w.label)).value, "at least 0.5 m");
++  assert.ok(!limits.some((w) => /\(SI\)/.test(w.value)), "no (SI) jargon on the sheet");
++});

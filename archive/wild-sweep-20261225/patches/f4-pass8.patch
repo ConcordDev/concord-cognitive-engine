@@ -1,0 +1,108 @@
+diff --git a/server/lib/conkay/research/notebook.js b/server/lib/conkay/research/notebook.js
+index 73f299e90a..3033e39bd2 100644
+--- a/server/lib/conkay/research/notebook.js
++++ b/server/lib/conkay/research/notebook.js
+@@ -269,8 +269,9 @@ const questionView = (row) => ({
+  * home, ../ or ./ relative, env-var starts). Defanged ([.] / (.) /
+  * [dot] / word "dot"/"at"), unicode dots and middle/bullet dots between
+  * host labels are normalized before detection, as are fullwidth forms
+- * (NFKC), invisible format characters (Cf, stripped in the link
+- * normalizer only), percent-encoded bytes (bounded repeat decode, so encoded
++ * (NFKC), invisible format/mark characters (Cf, variation selectors
++ * and U+034F, stripped in the link normalizer only), percent-encoded
++ * bytes (bounded repeat decode, so encoded
+  * traversal and encoded host dots surface), semicolon dot segments
+  * ("..;/") and collapsed dot runs ("....//"). Decimal and version
+  * numbers are not hosts — their dotted labels are numeric — so "1.6
+@@ -284,10 +285,14 @@ function linkLike(rawText) {
+   // ("secret%2etechnology") meet the same grammar as their plain
+   // forms. A lone "%" ("50% of") is not a hex pair and stays.
+   // Invisible format characters (zero-width space/joiner, soft
+-  // hyphen, word joiner — Unicode Cf) break host/path grammar on
+-  // plain paste shapes ("secret\u200b.technology"), so the link
+-  // normalizer strips them. Question text and counting untouched.
+-  let decoded = String(rawText).normalize("NFKC").replace(/\p{Cf}/gu, "");
++  // hyphen, word joiner — Unicode Cf) and invisible marks
++  // (variation selectors U+FE00–FE0F / U+E0100–E01EF, combining
++  // grapheme joiner U+034F) break host/path grammar on plain paste
++  // shapes ("secret\u200b.technology", "secret\ufe0f.technology"),
++  // so the link normalizer strips them. Visible combining marks
++  // (accents) stay. Question text and counting untouched.
++  let decoded = String(rawText).normalize("NFKC")
++    .replace(/[\p{Cf}\u034f\ufe00-\ufe0f\u{E0100}-\u{E01EF}]/gu, "");
+   for (let i = 0; i < 3; i += 1) {
+     const next = decoded.replace(/%([0-9a-f]{2})/gi,
+       (m, hex) => String.fromCharCode(parseInt(hex, 16)));
+@@ -325,8 +330,10 @@ function linkLike(rawText) {
+   // Home/relative paths, incl. ~user/file.
+   if (/(?:^|[\s("'])(?:~[\w-]*|\.{1,2})[\\/]\S/.test(text)) return true;
+   // Env-var path starts: %USERPROFILE%\secret, $HOME/secret, ${HOME}/secret,
+-  // and command substitution $(HOME)/secret, spaced forms included.
+-  if (/(?:^|[\s("'])(?:%[a-z_][a-z0-9_]*%|\$\{\s*[a-z_][a-z0-9_]*\s*\}|\$[a-z_][a-z0-9_]*|\$\(\s*[^)\s]+\s*\))[\\/]/i.test(text)) return true;
++  // and command substitution $(HOME)/secret — spaced and multi-token
++  // ("$(echo HOME)/secret") forms included. The slash must follow the
++  // closing paren directly, so "$(heat) change / runtime" stays prose.
++  if (/(?:^|[\s("'])(?:%[a-z_][a-z0-9_]*%|\$\{\s*[a-z_][a-z0-9_]*\s*\}|\$[a-z_][a-z0-9_]*|\$\([^)]{1,80}\))[\\/]/i.test(text)) return true;
+   // Absolute Unix path, single segment included (/secret, /etc/passwd).
+   if (/(?:^|\s)\/[A-Za-z][A-Za-z0-9._-]{1,}(?:\/[A-Za-z0-9._-]+)*\b/.test(text)) return true;
+   if (/\b(?:localhost|[a-z][a-z0-9-]*):\d{1,5}\b/i.test(text)) return true;
+@@ -371,7 +378,8 @@ function linkLike(rawText) {
+     const marked = labels.some((label) => /^0x/i.test(label) || /^0\d/.test(label));
+     const after = text.slice(m.index + m[0].length);
+     const before = text.slice(Math.max(0, m.index - 12), m.index);
+-    if (/\bversion\s*$/i.test(before) || unitAfter.test(after)) continue;
++    // "version 1.2.3.4", "the version: 1.2.3.4", "version = 1.2.3.4".
++    if (/\bversion\s*[:=]?\s*$/i.test(before) || unitAfter.test(after)) continue;
+     if (labels.length === 4) {
+       if (values.every((v) => v <= 255)) return true;
+       if (labels.every((label) => /^\d{1,3}$/.test(label))) return true;
+diff --git a/server/tests/conkay-lab-notebook.test.js b/server/tests/conkay-lab-notebook.test.js
+index 6de61e5671..f12c2e9e95 100644
+--- a/server/tests/conkay-lab-notebook.test.js
++++ b/server/tests/conkay-lab-notebook.test.js
+@@ -652,6 +652,45 @@ test("pass7 suggest invisible-format declines; version/date/measurement pending"
+   });
+ });
+ 
++test("pass8 suggest Mn-invisible/cmd-subst declines; version-colon pending", () => {
++  const db = setup();
++  const declined = [
++    "What does secret\ufe0f.technology say about heat?",
++    "What does secret\u034f.technology say about heat?",
++    "What does secret.\ufe0ftechnology say about heat?",
++    "What does secret\u{E0100}.technology say about heat?",
++    "What is in $(echo HOME)/secret about heat runtime?",
++    "What is in $(printf %s HOME)/secret about heat?",
++    "What does 10.0.0.5 say about heat runtime today?",
++    "What does 10.0.0.5:8080 say about heat runtime?",
++  ];
++  declined.forEach((question, i) => {
++    const r = suggestQuestion(db, { userId: `person-pass8-${i}`, question });
++    assert.equal(r.question.status, "declined", question);
++    assert.match(r.question.reason, /link/i, question);
++    // Stripping is normalizer-only: stored text byte-identical.
++    assert.equal(r.question.question, question);
++  });
++  const pending = [
++    "Does the version: 1.2.3.4 change heat runtime?",
++    "Does version = 1.2.3.4 change heat runtime?",
++    "Does Version: 127.1 change heat runtime at all?",
++    "Does version 1.2.3.4 change heat runtime?",
++    "Does cafe\u0301 heating change runtime at peak?",
++    "Does \u{1f525}\ufe0f heating change runtime at peak?",
++    "Does (heat + load) / runtime change at peak?",
++    "Does $(heat) change runtime at peak load?",
++    "Note: heating changes runtime at peak load?",
++    "Does a 12:30 schedule change heat runtime?",
++    "Is a 3:2 ratio hotter than a 2:1 ratio?",
++    "Does Dr. Smith heating change runtime?",
++  ];
++  pending.forEach((question, i) => {
++    const r = suggestQuestion(db, { userId: `person-pass8-ok-${i}`, question });
++    assert.equal(r.question.status, "pending", question);
++  });
++});
++
+ test("pass3 migration 558 verifies all indexes and drops name squats anywhere", () => {
+   const shapes = [
+     ["idx_notebook_questions_user", "CREATE UNIQUE INDEX idx_notebook_questions_user ON lab_notebook_questions (user_id, created_at)"],

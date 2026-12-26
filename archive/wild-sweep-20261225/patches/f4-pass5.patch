@@ -1,0 +1,171 @@
+diff --git a/server/lib/conkay/research/notebook.js b/server/lib/conkay/research/notebook.js
+index 7541939ce9..ec6e0ec549 100644
+--- a/server/lib/conkay/research/notebook.js
++++ b/server/lib/conkay/research/notebook.js
+@@ -260,33 +260,77 @@ const questionView = (row) => ({
+ 
+ /**
+  * Links are declined structurally, not by enumerating TLDs or schemes:
+- * any scheme:// link, a dotted host (any final label), a spaced dotted
+- * host, an email-shaped token, a host:port / IPv4 address, or a path
+- * (absolute Unix, Windows drive either slash, UNC, ~/ home, ../ or ./
+- * relative). Defanged ([.] / (.) / [dot]) and unicode dot variants are
+- * normalized to "." before host detection. Decimal and version numbers
+- * are not hosts — their dotted labels are numeric — so "1.6 versus 0.8",
+- * "version 3.1.2", fractions, and/or words and dates stay pending.
++ * any scheme:// or scheme:token link, a dotted host (any final label,
++ * underscore labels included), a spaced/defanged dotted host, an
++ * email-shaped token, a host:port / IPv4 / bracket-IPv6 / hex-or-decimal
++ * IPv4 address, or a path (absolute Unix incl. single segment, Windows
++ * drive either slash or drive-relative, UNC/root backslash, ~ or ~user
++ * home, ../ or ./ relative, env-var starts). Defanged ([.] / (.) /
++ * [dot] / word "dot"/"at"), unicode dots and middle/bullet dots between
++ * host labels are normalized before detection. Decimal and version
++ * numbers are not hosts — their dotted labels are numeric — so "1.6
++ * versus 0.8", "version 3.1.2", fractions, and/or words, dates, times,
++ * ratios, colon-space prose and title abbreviations ("Dr. Smith") stay
++ * pending.
+  */
+ function linkLike(rawText) {
+   const text = String(rawText)
+     .replace(/[\u3002\uff0e\u2024\uff61]/g, ".")
+-    .replace(/\[\s*(?:\.|dot)\s*\]|\(\s*(?:\.|dot)\s*\)|\{\s*(?:\.|dot)\s*\}/gi, ".");
++    .replace(/\[\s*(?:\.|dot)\s*\]|\(\s*(?:\.|dot)\s*\)|\{\s*(?:\.|dot)\s*\}/gi, ".")
++    // Middle/bullet dot between host labels only — "3 N·m" is a unit.
++    .replace(/([a-z0-9_-]+)[\u00b7\u2022]([a-z]{2,})/gi, "$1.$2")
++    // Defanged word forms: "secret dot technology", then
++    // "secret at host.technology" (from "secret at host dot technology").
++    .replace(/\b([a-z0-9_-]+)\s+dot\s+([a-z]{2,})\b/gi, "$1.$2")
++    .replace(/\b([a-z0-9._%+-]+)\s+at\s+([a-z0-9_-]+\.[a-z]{2,})\b/gi, "$1@$2");
+   if (/\b[a-z][a-z0-9+.-]*:\/\//i.test(text)) return true;
++  // Scheme-colon token with no space after the colon (javascript:…,
++  // data:…, tel:+…, magnet:?…, https:secret). Time ("12:30"), ratio
++  // ("3:2") and colon-space prose ("Note: heating") stay pending:
++  // the scheme is letter-led with at least two characters and the
++  // value does not start with a digit or whitespace.
++  if (/\b[a-z][a-z0-9+.-]+:[^\s\d]/i.test(text)) return true;
+   if (/www\.|mailto:|\S+@\S+/i.test(text)) return true;
+   if (/(?:^|[\s("'])[a-z]:[\\/]/i.test(text) || /\\\\[^\s\\]+\\/.test(text)) return true;
+-  if (/(?:^|[\s("'])(?:~|\.{1,2})[\\/]\S/.test(text)) return true;
+-  if (/(?:^|\s)\/[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)+\b/.test(text)) return true;
++  // Drive-relative (C:secret\file), root backslash (\secret\file).
++  if (/(?:^|[\s("'])[a-z]:[\w.-]+[\\/]/i.test(text)) return true;
++  if (/(?:^|[\s("'])\\[^\s\\]+\\/.test(text)) return true;
++  // Home/relative paths, incl. ~user/file.
++  if (/(?:^|[\s("'])(?:~[\w-]*|\.{1,2})[\\/]\S/.test(text)) return true;
++  // Env-var path starts: %USERPROFILE%\secret, $HOME/secret, ${HOME}/secret.
++  if (/(?:^|[\s("'])(?:%[a-z_][a-z0-9_]*%|\$\{?[a-z_][a-z0-9_]*\}?)[\\/]/i.test(text)) return true;
++  // Absolute Unix path, single segment included (/secret, /etc/passwd).
++  if (/(?:^|\s)\/[A-Za-z][A-Za-z0-9._-]{1,}(?:\/[A-Za-z0-9._-]+)*\b/.test(text)) return true;
+   if (/\b(?:localhost|[a-z][a-z0-9-]*):\d{1,5}\b/i.test(text)) return true;
+   if (/\b\d{1,3}(?:\.\d{1,3}){3}(?::\d{1,5})?\b/.test(text)) return true;
++  // Bracket IPv6 ([::1], [2001:db8::1]), hex IPv4 (0x7f000001) and
++  // decimal IPv4 (2130706433, value within the IPv4 range).
++  if (/\[(?:[0-9a-f]{0,4}:){2,}[0-9a-f:]*\]/i.test(text)) return true;
++  if (/\b0x[0-9a-f]{8}\b/i.test(text)) return true;
++  for (const token of text.match(/\b\d{10}\b/g) || []) {
++    if (Number(token) <= 4294967295) return true;
++  }
+   if (/\blocalhost(?:[/:?#]|\b)/i.test(text)) return true;
+   // Spaced dotted host, but not an abbreviation chain (e.g. / U.S.):
+   // the label before the spaced dot must not itself follow "x.".
+-  if (/(?<![a-z]\.)\b[a-z0-9][a-z0-9-]*\s+\.\s*[a-z]{2,}\b/i.test(text)
+-    || /(?<![a-z]\.)\b[a-z0-9][a-z0-9-]*\s*\.\s+[a-z]{2,}\b/i.test(text)) return true;
+-  for (const token of text.match(/\b[a-z0-9][a-z0-9-]*(?:\.[a-z0-9][a-z0-9-]*)+(?:[/:?#]\S*)?/gi) || []) {
++  // Title abbreviations before a capitalized word ("Dr. Smith",
++  // "St. Louis") are prose, not a spaced host.
++  const titles = new Set([
++    "dr", "mr", "mrs", "ms", "prof", "st", "approx", "etc", "fig",
++    "no", "vs", "dept", "est", "jr", "sr", "hon", "rev",
++  ]);
++  for (const m of text.matchAll(/(?<![a-z]\.)\b([a-z0-9][a-z0-9-]*)\s+\.\s*([a-z]{2,})\b/gi)) {
++    if (!titles.has(m[1].toLowerCase())) return true;
++  }
++  for (const m of text.matchAll(/(?<![a-z]\.)\b([a-z0-9][a-z0-9-]*)\s*\.\s+([a-z]{2,})\b/g)) {
++    if (!titles.has(m[1].toLowerCase())) return true;
++  }
++  for (const token of text.match(/\b[a-z0-9][a-z0-9_-]*(?:\.[a-z0-9][a-z0-9_-]*)+(?:[/:?#]\S*)?/gi) || []) {
+     const host = token.split(/[/:?#]/)[0];
+     const labels = host.split(".");
++    // First label must carry a letter: "3.5kW/2.5kW" is a ratio of
++    // quantities, not a host with a path.
++    if (!/[a-z]/i.test(labels[0])) continue;
+     if (/^[a-z]{2,}$/i.test(labels.at(-1)) && labels.some((label) => /[a-z]/i.test(label))) return true;
+     if (/[/:?#]/.test(token) && labels.some((label) => /[a-z]/i.test(label))) return true;
+   }
+diff --git a/server/tests/conkay-lab-notebook.test.js b/server/tests/conkay-lab-notebook.test.js
+index fcd67fe464..02b2f6c2a1 100644
+--- a/server/tests/conkay-lab-notebook.test.js
++++ b/server/tests/conkay-lab-notebook.test.js
+@@ -494,6 +494,71 @@ test("pass4 suggest scheme, drive, home, relative and defanged shapes declined",
+   });
+ });
+ 
++test("pass5 suggest scheme-colon, defanged, IP and path-start shapes declined; titles pending", () => {
++  const db = setup();
++  const declined = [
++    "What does javascript:alert(1) do to heat?",
++    "What does data:text/plain;base64,aGVhdA== say about heat?",
++    "Can tel:+15551234567 explain heat runtime?",
++    "What does magnet:?xt=urn:btih:secret say about heat?",
++    "What does https:secret say about heat runtime?",
++    "What does secret dot technology say about heat?",
++    "Can secret at host dot technology explain heat?",
++    "What does secret·technology say about heat?",
++    "What does secret•technology say about heat?",
++    "What does secret_host.technology say about heat?",
++    "What does [::1] say about heat runtime?",
++    "What does [2001:db8::1] say about heat?",
++    "What does 0x7f000001 say about heat runtime?",
++    "What does 2130706433 say about heat runtime?",
++    "What is in ~secret/file about heat runtime?",
++    "What is in /secret about heat runtime today?",
++    String.raw`What is in C:secret\file about heat?`,
++    "What is in C:secret/file about heat runtime?",
++    String.raw`What is in \secret\file about heat runtime?`,
++    String.raw`What is in %USERPROFILE%\secret about heat?`,
++    "What is in $HOME/secret about heat runtime?",
++    "What is in ${HOME}/secret about heat runtime?",
++  ];
++  declined.forEach((question, i) => {
++    const r = suggestQuestion(db, { userId: `person-pass5-${i}`, question });
++    assert.equal(r.question.status, "declined", question);
++    assert.match(r.question.reason, /link/i, question);
++  });
++  const pending = [
++    "Does Dr. Smith heating change runtime?",
++    "Does Prof. Johnson heating change runtime?",
++    "Does St. Louis heating change runtime?",
++    "Does Mr. Carter heating change runtime?",
++    "Does Mrs. Lee heating change runtime?",
++    "Does Ms. Park heating change runtime?",
++    "Note: heating changes runtime at peak load?",
++    "Does a 12:30 schedule change heat runtime?",
++    "Is a 3:2 ratio hotter than a 2:1 ratio?",
++    "Is 1.6 versus 0.8 load hotter at peak?",
++    "Does version 3.1.2 change heat runtime?",
++    "Does a 1/2 load heat faster than full load?",
++    "Does heating and/or cooling change runtime?",
++    "Did the 2026-12-25 run change heat runtime?",
++    "Does e.g. heating change runtime at all?",
++    "Does the U.S. grid lose more heat at peak?",
++    "Does kg/m3 density change heat runtime?",
++    "Does 50/50 heating change runtime at peak?",
++    "Does heat/cooling balance change runtime?",
++    "Does approx. heating change runtime at peak?",
++    "Does No. 5 heating change runtime at peak?",
++    "Does AC/DC heating change runtime at peak?",
++    "Does W/m2K heating change runtime at peak?",
++    "Does 3 N·m torque change heat runtime?",
++    "Does 3.5kW/2.5kW heating change runtime?",
++    "Does kg·m/s momentum change heat runtime?",
++  ];
++  pending.forEach((question, i) => {
++    const r = suggestQuestion(db, { userId: `person-pass5-ok-${i}`, question });
++    assert.equal(r.question.status, "pending", question);
++  });
++});
++
+ test("pass3 migration 558 verifies all indexes and drops name squats anywhere", () => {
+   const shapes = [
+     ["idx_notebook_questions_user", "CREATE UNIQUE INDEX idx_notebook_questions_user ON lab_notebook_questions (user_id, created_at)"],

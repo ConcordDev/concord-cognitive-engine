@@ -1,0 +1,344 @@
+diff --git a/server/migrations/560_conkay_world_physics.js b/server/migrations/560_conkay_world_physics.js
+index 5870c657d9..6b7aa8fb11 100644
+--- a/server/migrations/560_conkay_world_physics.js
++++ b/server/migrations/560_conkay_world_physics.js
+@@ -78,35 +78,90 @@ const quoteIdent = (name) => `"${String(name).replaceAll('"', '""')}"`;
+ function asideName(db, name) {
+   let aside = `${name}_squat560`;
+   let n = 2;
+-  while (masterRow(db, aside)) { aside = `${name}_squat560_${n}`; n += 1; }
++  const taken = (candidate) => masterRow(db, candidate) ||
++    db.prepare("SELECT 1 FROM sqlite_temp_master WHERE name=?").get(candidate);
++  while (taken(aside)) { aside = `${name}_squat560_${n}`; n += 1; }
+   return aside;
+ }
+ 
++const RESERVED = () => [TABLE, ...Object.keys(WORLD_PHYSICS_INDEXES)];
++
++/** Temp-schema squats shadow the canonical names for every
++ * unqualified query, so they are judged before anything else. */
++function tempSquats(db) {
++  return db.prepare("SELECT type, name, tbl_name, sql FROM sqlite_temp_master").all()
++    .filter((row) => RESERVED().includes(row.name) ||
++      (row.type === "trigger" && row.tbl_name === TABLE));
++}
++
++/** Extra indexes/triggers ON the canonical table can reject or
++ * rewrite valid rows (unique index, RAISE(ABORT) trigger) even
++ * when every reserved name is canonical. Autoindexes (sql NULL,
++ * from PK/UNIQUE constraints) are the table shape's business. */
++function extraObjects(db) {
++  return db.prepare(
++    "SELECT type, name, tbl_name, sql FROM sqlite_master WHERE tbl_name=? AND type IN ('index','trigger')",
++  ).all(TABLE).filter((row) => row.type === "trigger" ||
++    (row.sql && !(row.name in WORLD_PHYSICS_INDEXES)));
++}
++
+ /**
+  * Rename any squat on a reserved name aside, preserving it: tables
+  * rename in place; views, triggers and indexes (which SQLite
+  * cannot rename) are recreated under the aside name from their
+  * stored SQL first, then the original is dropped.
+  */
+-function renameAside(db, row) {
++function renameAside(db, row, temp = false) {
+   const aside = asideName(db, row.name);
++  const schema = temp ? "temp" : "main";
+   if (row.type === "table") {
+-    db.exec(`ALTER TABLE ${quoteIdent(row.name)} RENAME TO ${quoteIdent(aside)}`);
++    db.exec(`ALTER TABLE ${schema}.${quoteIdent(row.name)} RENAME TO ${quoteIdent(aside)}`);
+     return;
+   }
+   if (row.sql) {
+-    const renamed = row.sql.replace(
++    // Stored temp SQL loses its TEMP keyword; put it back so the
++    // aside copy lands in the temp schema, not main.
++    let sql = row.sql;
++    if (temp && !/^CREATE\s+(?:UNIQUE\s+)?(?:TEMP|TEMPORARY)\b/i.test(sql)) {
++      sql = sql.replace(/^CREATE\s+(UNIQUE\s+)?/i, "CREATE TEMP $1");
++    }
++    const renamed = sql.replace(
+       /^(CREATE\s+(?:UNIQUE\s+|TEMP\s+|TEMPORARY\s+)?(?:TRIGGER|INDEX|VIEW)\s+(?:IF\s+NOT\s+EXISTS\s+)?)("[^"]+"|\[[^\]]+\]|\S+)/i,
+       `$1${quoteIdent(aside)}`);
+-    if (renamed !== row.sql) {
++    if (renamed !== sql) {
+       db.exec(renamed);
+-      db.exec(`DROP ${row.type.toUpperCase()} IF EXISTS ${quoteIdent(row.name)}`);
++      db.exec(`DROP ${row.type.toUpperCase()} IF EXISTS ${schema}.${quoteIdent(row.name)}`);
+       return;
+     }
+   }
+   // Unrecreatable squat (no stored SQL): drop is the only way to
+   // free the reserved name.
+-  db.exec(`DROP ${row.type.toUpperCase()} IF EXISTS ${quoteIdent(row.name)}`);
++  db.exec(`DROP ${row.type.toUpperCase()} IF EXISTS ${schema}.${quoteIdent(row.name)}`);
++}
++
++/**
++ * Extra index/trigger on the canonical table: preserving it live
++ * on the table would keep rejecting valid rows, so it is recreated
++ * detached on an aside snapshot copy of the table's rows, then the
++ * original is dropped. Definition and data both survive aside.
++ */
++function moveExtraAside(db, row, temp = false) {
++  const asideTable = asideName(db, TABLE);
++  const asideObject = asideName(db, row.name);
++  const schema = temp ? "temp" : "main";
++  db.exec(`CREATE ${temp ? "TEMP " : ""}TABLE ${quoteIdent(asideTable)} AS SELECT * FROM main.${quoteIdent(TABLE)}`);
++  let sql = row.sql;
++  if (temp && !/^CREATE\s+(?:TEMP|TEMPORARY)\b/i.test(sql)) {
++    sql = sql.replace(/^CREATE\s+/i, "CREATE TEMP ");
++  }
++  const renamed = sql
++    .replace(
++      /^(CREATE\s+(?:UNIQUE\s+|TEMP\s+|TEMPORARY\s+)?(?:TRIGGER|INDEX)\s+(?:IF\s+NOT\s+EXISTS\s+)?)("[^"]+"|\[[^\]]+\]|\S+)/i,
++      `$1${quoteIdent(asideObject)}`)
++    .replace(new RegExp(`\\bON\\s+("?${TABLE}"?|\\[${TABLE}\\])`, "i"),
++      `ON ${quoteIdent(asideTable)}`);
++  db.exec(renamed);
++  db.exec(`DROP ${row.type.toUpperCase()} IF EXISTS ${schema}.${quoteIdent(row.name)}`);
+ }
+ 
+ function indexShapeOk(db, name, want) {
+@@ -117,14 +172,20 @@ function indexShapeOk(db, name, want) {
+     `SELECT "unique" AS uniq, partial FROM pragma_index_list('${TABLE}') WHERE name=?`,
+   ).get(name);
+   if (!row || row.uniq !== want.unique || row.partial !== want.partial) return false;
+-  const info = db.prepare(`SELECT name, desc FROM pragma_index_xinfo('${name}') WHERE key=1 ORDER BY seqno`).all();
++  const info = db.prepare(`SELECT name, desc, coll FROM pragma_index_xinfo('${name}') WHERE key=1 ORDER BY seqno`).all();
+   if (info.map((r) => r.name).join(",") !== want.cols.join(",")) return false;
+   // Lookup is checked_at DESC; key index is plain ASC.
+   const wantDesc = name === "idx_world_physics_lookup" ? [0, 0, 0, 1] : want.cols.map(() => 0);
+   if (info.map((r) => r.desc).join(",") !== wantDesc.join(",")) return false;
++  // Collation is semantics: COLLATE NOCASE on owner_id would merge
++  // distinct owners U1/u1 into one idempotency key.
++  if (info.some((r) => String(r.coll || "BINARY").toUpperCase() !== "BINARY")) return false;
+   if (want.partial) {
+-    const sql = normSql(owner.sql);
+-    if (!sql.includes(`where ${KEY_PREDICATE.toLowerCase()}`)) return false;
++    // Exact predicate, not substring: an extra AND owner_id<>'u1'
++    // silently switches idempotency off for that owner.
++    const canon = (s) => s.toLowerCase().replace(/[\s();]/g, "");
++    const predicate = normSql(owner.sql).split(/\bwhere\b/)[1] || "";
++    if (canon(predicate) !== canon(KEY_PREDICATE)) return false;
+   }
+   return true;
+ }
+@@ -140,17 +201,38 @@ const createTableSql = (name) => {
+  * every row: values cast to the declared type, duplicate ids keep
+  * their row under a suffixed id, duplicate idempotency keys keep the
+  * earliest and clear later ones. 560 is unlanded in-stack.
++ *
++ * The old table is renamed aside, never dropped: DROP would fire
++ * ON DELETE CASCADE into child tables referencing it (the migration
++ * runner wraps up() in a transaction with foreign_keys ON, where
++ * the pragma cannot be turned off), and extra-column values would
++ * be lost. The aside table keeps every old row and column; child
++ * FK references follow the rename to the preserved aside table.
++ * Views / trigger bodies that referenced the canonical name are
++ * rewritten back to it after the rebuild.
+  */
+ function rebuildTable(db, shape) {
+-  const tmp = `${TABLE}_rebuild560`;
+-  db.exec(`DROP TABLE IF EXISTS ${tmp}`);
+-  db.exec(createTableSql(tmp));
+   const have = shape.byName;
+   const order = shape.withoutRowid ? "id" : "rowid";
+-  const rows = db.prepare(`SELECT * FROM ${TABLE} ORDER BY ${order}`).all();
++  const rows = db.prepare(`SELECT * FROM main.${TABLE} ORDER BY ${order}`).all();
++  const referencing = db.prepare(
++    "SELECT type, name, tbl_name, sql FROM sqlite_master WHERE type IN ('view','trigger') AND tbl_name <> ? AND sql IS NOT NULL",
++  ).all(TABLE).filter((row) => new RegExp(`\\b${TABLE}\\b`).test(row.sql));
++  // Canonical-named indexes move with the rename and would block
++  // recreating them on the new table; their definitions are the
++  // canonical ones ensure recreates, so drop them first.
++  for (const name of Object.keys(WORLD_PHYSICS_INDEXES)) {
++    const owner = masterRow(db, name);
++    if (owner?.type === "index" && owner.tbl_name === TABLE) {
++      db.exec(`DROP INDEX IF EXISTS main.${quoteIdent(name)}`);
++    }
++  }
++  const aside = asideName(db, TABLE);
++  db.exec(`ALTER TABLE main.${quoteIdent(TABLE)} RENAME TO ${quoteIdent(aside)}`);
++  db.exec(createTableSql(TABLE));
+   const names = Object.keys(WORLD_PHYSICS_COLUMNS);
+   const insert = db.prepare(
+-    `INSERT INTO ${tmp} (${names.join(", ")}) VALUES (${names.map(() => "?").join(", ")})`);
++    `INSERT INTO ${TABLE} (${names.join(", ")}) VALUES (${names.map(() => "?").join(", ")})`);
+   const seenIds = new Set();
+   const seenKeys = new Set();
+   const cast = (name, value) => {
+@@ -180,11 +262,34 @@ function rebuildTable(db, shape) {
+     }
+     insert.run(...names.map((n) => out[n]));
+   }
+-  db.exec(`DROP TABLE ${TABLE}`);
+-  db.exec(`ALTER TABLE ${tmp} RENAME TO ${TABLE}`);
++  // The rename rewrote referencing views / trigger bodies to the
++  // aside name; point them back at the rebuilt canonical table.
++  for (const row of referencing) {
++    const current = masterRow(db, row.name);
++    if (!current?.sql || !new RegExp(`\\b${aside}\\b`).test(current.sql)) continue;
++    const restored = current.sql.replaceAll(`"${aside}"`, `"${TABLE}"`)
++      .replace(new RegExp(`\\b${aside}\\b`, "g"), TABLE);
++    db.exec(`DROP ${row.type.toUpperCase()} IF EXISTS main.${quoteIdent(row.name)}`);
++    db.exec(restored);
++  }
+ }
+ 
+ export function ensureWorldPhysicsSchema(db) {
++  // Temp-schema squats first: they shadow every unqualified query
++  // below (the dedupe UPDATE included).
++  // Re-query each round: renaming a temp table rewrites its
++  // triggers' tbl_name, so a snapshot list goes stale.
++  for (let guard = 0; guard < 50; guard += 1) {
++    const [row] = tempSquats(db);
++    if (!row) break;
++    // A temp trigger ON the canonical table must detach onto an
++    // aside snapshot; renaming it alone leaves it firing.
++    if (row.type === "trigger" && row.tbl_name === TABLE && tableExists(db, TABLE)) {
++      moveExtraAside(db, row, true);
++    } else {
++      renameAside(db, row, true);
++    }
++  }
+   // Reserved-name squats: anything wearing the table name that is
+   // not the table, or an index name that is not that index on the
+   // table, is renamed aside preserving it (rows/definitions kept).
+@@ -199,6 +304,11 @@ export function ensureWorldPhysicsSchema(db) {
+       renameAside(db, owner);
+     }
+   }
++  // Extra indexes/triggers on the canonical table detach aside
++  // before any rebuild, so their definitions survive either way.
++  if (tableExists(db, TABLE)) {
++    for (const row of extraObjects(db)) moveExtraAside(db, row);
++  }
+   if (!tableExists(db, TABLE)) {
+     db.exec(createTableSql(TABLE));
+   } else {
+@@ -231,8 +341,10 @@ export function ensureWorldPhysicsSchema(db) {
+ }
+ 
+ export function hasWorldPhysicsSchema(db) {
++  if (tempSquats(db).length) return false;
+   const shape = tableShape(db);
+   if (!shape?.ok) return false;
++  if (extraObjects(db).length) return false;
+   return Object.entries(WORLD_PHYSICS_INDEXES)
+     .every(([name, want]) => indexShapeOk(db, name, want));
+ }
+diff --git a/server/tests/conkay-world-physics.test.js b/server/tests/conkay-world-physics.test.js
+index 92c29db261..2404e0175e 100644
+--- a/server/tests/conkay-world-physics.test.js
++++ b/server/tests/conkay-world-physics.test.js
+@@ -545,6 +545,109 @@ test("pass3 migration 560: non-table squats renamed aside, constraint table rebu
+   }
+ });
+ 
++test("pass4 migration 560: extra objects, collate/predicate, FK rebuild, temp squat", () => {
++  const insert = (db, id, owner, key) => db.prepare(`INSERT INTO conkay_world_physics_results
++    (id, owner_id, design_id, idempotency_key) VALUES (?, ?, 'd1', ?)`).run(id, owner, key);
++  const shapes = {
++    "extra unique index on canonical": {
++      setup: (db) => { up560(db); insert(db, "old", "u1", "k0");
++        db.exec("CREATE UNIQUE INDEX evil ON conkay_world_physics_results(owner_id)"); },
++      kept: (db) => {
++        const idx = db.prepare(`SELECT name, tbl_name FROM sqlite_master
++          WHERE type='index' AND name LIKE 'evil_squat%'`).all();
++        assert.equal(idx.length, 1, "extra index preserved aside detached");
++        assert.notEqual(idx[0].tbl_name, "conkay_world_physics_results");
++        assert.equal(db.prepare("SELECT owner_id FROM conkay_world_physics_results WHERE id='old'").get().owner_id, "u1");
++      },
++      after: (db) => insert(db, "new1", "u1", "k1"),
++    },
++    "abort trigger on canonical": {
++      setup: (db) => { up560(db); insert(db, "old", "u2", "k0");
++        db.exec(`CREATE TRIGGER evil_trg BEFORE INSERT ON conkay_world_physics_results
++          WHEN NEW.owner_id='u1' BEGIN SELECT RAISE(ABORT, 'no'); END`); },
++      kept: (db) => {
++        const trg = db.prepare(`SELECT name, tbl_name FROM sqlite_master
++          WHERE type='trigger' AND name LIKE 'evil_trg_squat%'`).all();
++        assert.equal(trg.length, 1, "extra trigger preserved aside detached");
++        assert.notEqual(trg[0].tbl_name, "conkay_world_physics_results");
++      },
++      after: (db) => insert(db, "new1", "u1", "k1"),
++    },
++    "key index collate nocase": {
++      setup: (db) => { up560(db); db.exec(`DROP INDEX idx_world_physics_key;
++        CREATE UNIQUE INDEX idx_world_physics_key ON conkay_world_physics_results
++        (owner_id COLLATE NOCASE, idempotency_key)
++        WHERE idempotency_key IS NOT NULL AND idempotency_key <> ''`); },
++      kept: () => {},
++      after: (db) => { insert(db, "a", "U1", "k"); insert(db, "b", "u1", "k"); },
++    },
++    "key predicate extra owner exclusion": {
++      setup: (db) => { up560(db); db.exec(`DROP INDEX idx_world_physics_key;
++        CREATE UNIQUE INDEX idx_world_physics_key ON conkay_world_physics_results
++        (owner_id, idempotency_key)
++        WHERE idempotency_key IS NOT NULL AND idempotency_key <> '' AND owner_id <> 'u1'`);
++        insert(db, "a", "u1", "k"); insert(db, "b", "u1", "k"); },
++      kept: (db) => {
++        const rows = db.prepare("SELECT idempotency_key FROM conkay_world_physics_results ORDER BY id").all();
++        assert.equal(rows.length, 2, "rows preserved");
++        assert.equal(rows.filter((r) => r.idempotency_key === "k").length, 1, "dup key deduped");
++      },
++      after: (db) => assert.throws(() => insert(db, "c", "u1", "k"), /UNIQUE/),
++    },
++    "FK cascade child survives rebuild": {
++      setup: (db) => { db.pragma("foreign_keys=ON"); db.exec(`CREATE TABLE conkay_world_physics_results
++        (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL DEFAULT '', CHECK (owner_id <> 'u1'));
++        CREATE TABLE wp_child (id TEXT PRIMARY KEY,
++          pid TEXT REFERENCES conkay_world_physics_results(id) ON DELETE CASCADE);
++        INSERT INTO conkay_world_physics_results VALUES ('old', 'u2');
++        INSERT INTO wp_child VALUES ('c1', 'old')`); },
++      kept: (db) => {
++        assert.equal(db.prepare("SELECT COUNT(*) c FROM wp_child").get().c, 1, "child row preserved");
++        assert.equal(db.prepare("SELECT owner_id FROM conkay_world_physics_results WHERE id='old'").get().owner_id, "u2");
++      },
++      after: (db) => insert(db, "new1", "u1", "k1"),
++    },
++    "extra column values preserved aside on rebuild": {
++      setup: (db) => db.exec(`CREATE TABLE conkay_world_physics_results
++        (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL DEFAULT '', note TEXT,
++         CHECK (owner_id <> 'u1'));
++        INSERT INTO conkay_world_physics_results VALUES ('old', 'u2', 'keepme')`),
++      kept: (db) => {
++        const aside = db.prepare(`SELECT name FROM sqlite_master WHERE type='table'
++          AND name LIKE 'conkay_world_physics_results_squat%'`).all();
++        assert.equal(aside.length, 1, "old table preserved aside");
++        assert.equal(db.prepare(`SELECT note FROM "${aside[0].name}" WHERE id='old'`).get().note, "keepme");
++        assert.equal(db.prepare("SELECT owner_id FROM conkay_world_physics_results WHERE id='old'").get().owner_id, "u2");
++      },
++      after: (db) => insert(db, "new1", "u1", "k1"),
++    },
++    "temp view squat beside canonical": {
++      setup: (db) => { up560(db); insert(db, "old", "u2", "k0");
++        db.exec("CREATE TEMP VIEW conkay_world_physics_results AS SELECT 'keep me' AS note"); },
++      kept: (db) => {
++        const v = db.prepare(`SELECT name FROM sqlite_temp_master WHERE type='view'
++          AND name LIKE 'conkay_world_physics_results_squat%'`).all();
++        assert.equal(v.length, 1, "temp view preserved aside");
++        assert.equal(db.prepare(`SELECT note FROM "${v[0].name}"`).get().note, "keep me");
++        assert.equal(db.prepare("SELECT owner_id FROM conkay_world_physics_results WHERE id='old'").get().owner_id, "u2");
++      },
++      after: (db) => insert(db, "new1", "u1", "k1"),
++    },
++  };
++  for (const [name, { setup, kept, after }] of Object.entries(shapes)) {
++    const db = new Database(":memory:");
++    setup(db);
++    ensureWorldPhysicsSchema(db);
++    ensureWorldPhysicsSchema(db);
++    assert.equal(hasWorldPhysicsSchema(db), true, name);
++    kept(db);
++    after(db);
++    ensureWorldPhysicsSchema(db);
++    assert.equal(hasWorldPhysicsSchema(db), true, `${name} idempotent`);
++    db.close();
++  }
++});
++
+ test("pass2 forgery: IR manifest cannot claim another design id; spawn owner-bound", async () => {
+   const actions = {};
+   register((_d, name, fn) => { actions[name] = fn; });

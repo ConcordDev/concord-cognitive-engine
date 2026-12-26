@@ -1,0 +1,1001 @@
+diff --git a/concord-frontend/components/conkay/workshop/IdeaLinePanel.test.tsx b/concord-frontend/components/conkay/workshop/IdeaLinePanel.test.tsx
+index 8fdcd27cee..fe8ba7f18e 100644
+--- a/concord-frontend/components/conkay/workshop/IdeaLinePanel.test.tsx
++++ b/concord-frontend/components/conkay/workshop/IdeaLinePanel.test.tsx
+@@ -29,7 +29,7 @@ beforeEach(() => {
+     if (action === 'idea-list') return { data: { ok: true, result: { lines: [] } } };
+     if (action === 'idea-prepare') return { data: { ok: true, result: { idea: input.idea, steps } } };
+     if (action === 'idea-start') return { data: { ok: true, result: { line } } };
+-    if (action === 'idea-print-choices') return { data: { ok: true, result: { printers: [], parts: [], downloadNote: "None of this design's parts are 3D printed. Download the making files instead.", printerNote: null } } };
++    if (action === 'idea-print-choices') return { data: { ok: true, result: { printers: [], parts: [], downloadNote: "None of this design's parts are 3D printed. Download beam.stl instead.", printerNote: null, downloadFile: { name: 'beam.stl', bytes: 24 } } } };
+     if (action === 'idea-press' && input.step === 'print') {
+       line = lineAt('music', { design: 'done', print: 'done', music: 'ready' }, { print: 'Downloaded beam.stl. Nothing was printed.' });
+       return { data: { ok: true, result: { line, download: { name: 'beam.stl', base64: btoa('solid TEST') } } } };
+@@ -68,7 +68,7 @@ describe('IdeaLinePanel', () => {
+     fireEvent.change(screen.getByLabelText('Your idea'), { target: { value: 'TEST phone stand' } });
+     fireEvent.click(screen.getByRole('button', { name: /Show me the steps/ }));
+     fireEvent.click(await screen.findByRole('button', { name: /Start — design and check it/ }));
+-    fireEvent.click(await screen.findByRole('button', { name: /Download the making files/ }));
++    fireEvent.click(await screen.findByRole('button', { name: /Download beam\.stl/ }));
+     expect(await screen.findByText(/Nothing was printed/)).toBeInTheDocument();
+     fireEvent.click(screen.getByRole('button', { name: /Make the music/ }));
+     fireEvent.click(await screen.findByRole('button', { name: /Draft the launch words/ }));
+@@ -82,3 +82,47 @@ describe('IdeaLinePanel', () => {
+     expect(lensRun).not.toHaveBeenCalled();
+   });
+ });
++
++describe('IdeaLinePanel pass2 honesty', () => {
++  it('list failure is an error with retry, never a false-empty earlier-lines list', async () => {
++    let listDown = true;
++    lensRun.mockImplementation(async (arg: { action: string }) => {
++      if (arg.action === 'idea-list') {
++        return listDown
++          ? { data: { ok: false, error: 'app_unavailable', message: 'Earlier lines could not be read just now.' } }
++          : { data: { ok: true, result: { lines: [] } } };
++      }
++      return { data: { ok: false, error: 'unexpected', message: 'unexpected' } };
++    });
++    render(<IdeaLinePanel />);
++    expect(await screen.findByText(/Earlier lines could not be read/)).toBeInTheDocument();
++    expect(screen.queryByText(/No earlier lines yet/)).not.toBeInTheDocument();
++    listDown = false;
++    fireEvent.click(screen.getByRole('button', { name: /Try reading earlier lines again/ }));
++    expect(await screen.findByText(/No earlier lines yet/)).toBeInTheDocument();
++  });
++
++  it('download button names the actual file and step links say where they go', async () => {
++    const linked = lineAt('print', { design: 'done', print: 'ready' }, { design: 'Passed the checks we ran.' });
++    linked.steps[0].link = '/lenses/conkay?build=bld_test';
++    lensRun.mockImplementation(async (arg: { action: string; input: Record<string, unknown> }) => {
++      const { action, input } = arg;
++      if (action === 'idea-list') return { data: { ok: true, result: { lines: [] } } };
++      if (action === 'idea-prepare') return { data: { ok: true, result: { idea: input.idea, steps } } };
++      if (action === 'idea-start') return { data: { ok: true, result: { line: linked } } };
++      if (action === 'idea-print-choices') return { data: { ok: true, result: {
++        printers: [], parts: [], printerNote: null,
++        downloadNote: "None of this design's parts are 3D printed. Download the build sheet instead.",
++        downloadFile: { name: 'BUILD.md', bytes: 1971 } } } };
++      return { data: { ok: false, error: 'unexpected', message: `unexpected ${action}` } };
++    });
++    render(<IdeaLinePanel />);
++    fireEvent.change(screen.getByLabelText('Your idea'), { target: { value: 'TEST phone stand' } });
++    fireEvent.click(screen.getByRole('button', { name: /Show me the steps/ }));
++    fireEvent.click(await screen.findByRole('button', { name: /Start — design and check it/ }));
++    expect(await screen.findByRole('button', { name: /Download BUILD\.md/ })).toBeInTheDocument();
++    expect(screen.queryByRole('button', { name: /Download the making files/ })).not.toBeInTheDocument();
++    expect(screen.getByRole('link', { name: /Open the design in ConKay/ })).toBeInTheDocument();
++    expect(screen.queryByText(/Open it in its app/)).not.toBeInTheDocument();
++  });
++});
+diff --git a/concord-frontend/components/conkay/workshop/IdeaLinePanel.tsx b/concord-frontend/components/conkay/workshop/IdeaLinePanel.tsx
+index 31f74882cd..963585c427 100644
+--- a/concord-frontend/components/conkay/workshop/IdeaLinePanel.tsx
++++ b/concord-frontend/components/conkay/workshop/IdeaLinePanel.tsx
+@@ -19,6 +19,7 @@ import { cn } from '@/lib/utils';
+ export interface IdeaStep {
+   id: string; app: string; label: string; ask: boolean; does: string[];
+   state: string; message: string | null; link: string | null; record: string | null;
++  detail?: { how?: string; file?: string } | null;
+ }
+ export interface IdeaLine {
+   id: string; idea: string; status: string; buildId: string | null;
+@@ -27,7 +28,7 @@ export interface IdeaLine {
+ }
+ interface Printer { id: string; name: string; reachable: boolean; why: string | null; materials: string[] }
+ interface Part { name: string; qty: number; material: string | null }
+-interface Choices { printers: Printer[]; parts: Part[]; downloadNote: string | null; printerNote: string | null }
++interface Choices { printers: Printer[]; parts: Part[]; downloadNote: string | null; printerNote: string | null; downloadFile?: { name: string; bytes: number } | null }
+ 
+ class Refused extends Error { constructor(message: string, readonly code: string) { super(message); } }
+ async function act<T>(action: string, input: Record<string, unknown> = {}): Promise<T> {
+@@ -41,6 +42,13 @@ const btn = 'flex min-h-[44px] items-center gap-2 rounded-md bg-[color:var(--ws-
+ const quiet = 'flex min-h-[44px] items-center gap-2 rounded-md border border-[color:var(--ws-line-strong)] px-4 py-2 text-[14px] font-medium text-[color:var(--ws-text)] hover:bg-[color:var(--ws-arc-soft)] disabled:opacity-40';
+ const field = 'min-h-[44px] w-full rounded-md border border-[color:var(--ws-line-strong)] bg-transparent px-3 py-2 text-[15px] text-[color:var(--ws-text)]';
+ 
++const linkLabel = (s: IdeaStep): string =>
++  s.id === 'design' ? 'Open the design in ConKay'
++  : s.id === 'print' ? (s.detail?.how === 'download' ? 'Open the making files in Make' : 'Open printing in Make')
++  : s.id === 'music' ? 'Open the project in Studio'
++  : s.id === 'launch' ? 'Open the draft on your Marketing board'
++  : 'Open it in its app';
++
+ const STATE_SAYS: Record<string, string> = {
+   waiting: 'Waiting', ready: 'Your press', done: 'Done', stopped: 'Stopped here', unavailable: 'App unavailable — retry',
+ };
+@@ -50,6 +58,8 @@ export function IdeaLinePanel({ guest = false }: { guest?: boolean }) {
+   const [plan, setPlan] = useState<IdeaStep[] | null>(null);
+   const [line, setLine] = useState<IdeaLine | null>(null);
+   const [lines, setLines] = useState<IdeaLine[]>([]);
++  const [listState, setListState] = useState<'loading' | 'ok' | 'error'>('loading');
++  const [listError, setListError] = useState('');
+   const [choices, setChoices] = useState<Choices | null>(null);
+   const [printerId, setPrinterId] = useState('');
+   const [part, setPart] = useState('');
+@@ -59,8 +69,14 @@ export function IdeaLinePanel({ guest = false }: { guest?: boolean }) {
+ 
+   const refreshList = useCallback(async () => {
+     if (guest) return;
+-    try { const r = await act<{ lines: IdeaLine[] }>('idea-list', { limit: 20 }); setLines(r.lines); }
+-    catch { /* the list is a convenience; starting still works */ }
++    try {
++      const r = await act<{ lines: IdeaLine[] }>('idea-list', { limit: 20 });
++      setLines(r.lines); setListState('ok'); setListError('');
++    } catch (e) {
++      // A failed read is an error with a retry, never a false-empty list.
++      setListState('error');
++      setListError(e instanceof Error ? e.message : 'Earlier lines could not be read just now.');
++    }
+   }, [guest]);
+ 
+   useEffect(() => { void refreshList(); }, [refreshList]);
+@@ -139,7 +155,7 @@ export function IdeaLinePanel({ guest = false }: { guest?: boolean }) {
+             </button>)}
+           <button type="button" className={choices?.parts.length ? quiet : btn} disabled={!!busy}
+             onClick={() => press('print', { how: 'download' })}>
+-            <Download className="h-4 w-4" aria-hidden /> Download the making files
++            <Download className="h-4 w-4" aria-hidden /> {choices?.downloadFile ? `Download ${choices.downloadFile.name}` : 'Download the design file'}
+           </button>
+         </div>
+         <p className="text-[14px] text-[color:var(--ws-muted)]">Nothing prints until you press print, and your computer asks you there too.</p>
+@@ -221,7 +237,7 @@ export function IdeaLinePanel({ guest = false }: { guest?: boolean }) {
+                         {s.label} <span className="text-[14px] font-normal text-[color:var(--ws-muted)]">· {STATE_SAYS[s.state] || s.state}</span>
+                       </p>
+                       {s.message && <p className="mt-1 text-[14px] text-[color:var(--ws-muted)]">{s.message}</p>}
+-                      {s.link && <Link href={s.link} className="mt-1 inline-block min-h-[44px] py-2 text-[14px] font-medium text-[color:var(--ws-arc)] underline underline-offset-2">Open it in its app</Link>}
++                      {s.link && <Link href={s.link} className="mt-1 inline-block min-h-[44px] py-2 text-[14px] font-medium text-[color:var(--ws-arc)] underline underline-offset-2">{linkLabel(s)}</Link>}
+                       <div className="mt-2">{stepButton(s)}</div>
+                     </div>
+                   </li>))}
+@@ -237,6 +253,19 @@ export function IdeaLinePanel({ guest = false }: { guest?: boolean }) {
+             </section>
+           )}
+ 
++          {listState === 'error' && (
++            <section aria-label="Earlier idea lines" className="rounded-md border border-[color:var(--ws-line-strong)] p-4">
++              <p role="alert" className="text-[14px] text-[color:var(--ws-text)]">
++                {listError}{lines.length > 0 ? ' Showing the last list that did load.' : ''}
++              </p>
++              <button type="button" className={cn(quiet, 'mt-2')} disabled={!!busy} onClick={() => void refreshList()}>
++                <RotateCcw className="h-4 w-4" aria-hidden /> Try reading earlier lines again
++              </button>
++            </section>
++          )}
++          {listState === 'ok' && lines.length === 0 && !line && !plan && (
++            <p className="text-[14px] text-[color:var(--ws-muted)]">No earlier lines yet — your first idea starts above.</p>
++          )}
+           {lines.length > 0 && (
+             <section aria-label="Earlier idea lines">
+               <h3 className="text-[16px] font-semibold text-[color:var(--ws-text)]">Carry on where you left off</h3>
+diff --git a/concord-frontend/next-env.d.ts b/concord-frontend/next-env.d.ts
+index a419cbe4e3..ce4e94a6b1 100644
+--- a/concord-frontend/next-env.d.ts
++++ b/concord-frontend/next-env.d.ts
+@@ -1,7 +1,7 @@
+ /// <reference types="next" />
+ /// <reference types="next/image-types/global" />
+-import "./.next/dev/types/routes.d.ts";
+-import "./.next/dev/types/root-params.d.ts";
++import "./.next/types/routes.d.ts";
++import "./.next/types/root-params.d.ts";
+ 
+ // NOTE: This file should not be edited
+ // see https://nextjs.org/docs/app/api-reference/config/typescript for more information.
+diff --git a/server/domains/conkay-design.js b/server/domains/conkay-design.js
+index b1b3d688c0..c83c2a74e2 100644
+--- a/server/domains/conkay-design.js
++++ b/server/domains/conkay-design.js
+@@ -1050,8 +1050,9 @@ export default function registerConkayDesignActions(registerLensActionRaw, deps
+   family("family-shared-view", (db, me, p) => sharedDesignView(db, { userId: me, buildId: p.buildId }));
+ 
+   // ── One idea, whole business (wild sweep F3) ─────────────────────────────
+-  // One action set for the button and for Kay. Starting a line and pressing
+-  // print are ask-first for an agent (lib/ask-first.js): Kay prepares the
++  // One action set for the button and for Kay. Starting a line, pressing
++  // any step, printing and undoing are ask-first for an agent
++  // (lib/ask-first.js): Kay prepares the
+   // exact press, the person takes it. A failed design stops the line;
+   // nothing is sent or published; there is no selling step. Ownership is
+   // checked server-side in lib/handoff/idea-line.js — someone else's line
+@@ -1068,7 +1069,9 @@ export default function registerConkayDesignActions(registerLensActionRaw, deps
+   idea("idea-get", (db, me, p) => getIdeaLine(db, { userId: me, lineId: p.lineId }));
+   idea("idea-list", (db, me, p) => listIdeaLines(db, { userId: me, limit: p.limit }));
+   idea("idea-print-choices", (db, me, p, ctx) => printChoices(db, { userId: me, lineId: p.lineId, ctx }));
+-  idea("idea-press", (db, me, p, ctx) => pressIdeaStep(db, { userId: me, lineId: p.lineId, step: p.step, input: p.input || {}, ctx }));
++  // Generic press is ask-first for an agent and refuses print outright;
++  // download/music/launch/design-retry ride it, print is idea-print only.
++  idea("idea-press", (db, me, p, ctx) => pressIdeaStep(db, { userId: me, lineId: p.lineId, step: p.step, input: p.input || {}, ctx, generic: true }));
+   // The print press as its own action, so ask-first can name it exactly:
+   // an agent prepares it, only the person presses it.
+   idea("idea-print", (db, me, p, ctx) => pressIdeaStep(db, { userId: me, lineId: p.lineId, step: "print", input: p.input || {}, ctx }));
+diff --git a/server/lib/ask-first.js b/server/lib/ask-first.js
+index 19a86ed692..86a85e54f5 100644
+--- a/server/lib/ask-first.js
++++ b/server/lib/ask-first.js
+@@ -22,6 +22,8 @@ const ASK_FIRST = Object.freeze({
+   "printers.print": "Print this part on your printer",
+   "conkay_design.idea-start": "Start this idea line (design and check it)",
+   "conkay_design.idea-print": "Print this part on your printer",
++  "conkay_design.idea-press": "Press this step on your idea line",
++  "conkay_design.idea-undo": "Undo the last step on your idea line",
+   "conkay_design.overnight-start": "Start improving this design overnight",
+   "conkay_design.family-share": "Share this design (and whether others may make their own version)",
+   "conkay_design.family-copy": "Make your own version of this shared design",
+diff --git a/server/lib/handoff/idea-line.js b/server/lib/handoff/idea-line.js
+index 8fb1db7751..93848e34c1 100644
+--- a/server/lib/handoff/idea-line.js
++++ b/server/lib/handoff/idea-line.js
+@@ -19,9 +19,15 @@
+ // limit for stops too — it has not passed the checks we ran, and this
+ // line will not print it as if it had. (Claude seam: print safety, and
+ // whether an unchecked design may proceed on the person's say-so.)
+-// A print always waits for the person's press: printers.print and
+-// conkay_design.idea-print are ask-first for an agent (lib/ask-first.js),
+-// and no step here ever presses print by itself, including on resume.
++// A print always waits for the person's press: printers.print,
++// conkay_design.idea-print, the generic conkay_design.idea-press and
++// conkay_design.idea-undo are all ask-first for an agent
++// (lib/ask-first.js), the generic press refuses print outright (the exact
++// print press is its own action), and no step here ever presses print by
++// itself, including on resume. Every later press reloads the design and
++// refuses named if it was deleted or edited out of passing since the
++// line checked it. Presses hold a DB claim (claim_owner/claim_until) so
++// two processes cannot double-print or double-start one line.
+ // One app being unavailable marks that step unavailable and keeps the
+ // rest; pressing it again retries only that step.
+ 
+@@ -49,10 +55,50 @@ export const IDEA_STEPS = [
+ ];
+ const ORDER = IDEA_STEPS.map((s) => s.id);
+ 
++const REQUIRED_COLUMNS = ["id", "user_id", "idea", "status", "build_id", "steps_json",
++  "history_json", "idempotency_key", "created_at", "updated_at", "claim_owner", "claim_until"];
++
++/** Shape truth, fail closed: columns AND the unique idempotency index. */
++export function hasIdeaTables(db) {
++  try {
++    if (!db) return false;
++    const present = new Set(db.prepare("SELECT name FROM pragma_table_info('conkay_idea_lines')").all().map((r) => r.name));
++    if (!REQUIRED_COLUMNS.every((c) => present.has(c))) return false;
++    const indexes = new Map(db.prepare("SELECT name, \"unique\" AS uniq FROM pragma_index_list('conkay_idea_lines')")
++      .all().map((r) => [r.name, r.uniq]));
++    return indexes.get("idx_idea_lines_idem") === 1 && indexes.has("idx_idea_lines_user");
++  } catch { return false; }
++}
++
++/** Repair a partial 557 shape in place (unlanded in-stack, fix is free). */
+ export function ensureIdeaSchema(db) {
+-  const t = db?.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='conkay_idea_lines'").get();
+-  if (!t) migrate557(db);
++  if (!db || hasIdeaTables(db)) return;
++  try { db.pragma("busy_timeout = 5000"); } catch { /* read-only handle */ }
++  migrate557(db);
++}
++
++// One press at a time across processes: a conditional claim UPDATE, the
++// F1 lease shape. inTurn serialises this process; the claim stops a
++// second process double-printing while the first press is in flight.
++const CLAIM_SECONDS = 300;
++function claimLine(db, row) {
++  try { db.pragma("busy_timeout = 5000"); } catch { /* read-only handle */ }
++  const token = `claim_${crypto.randomBytes(8).toString("hex")}`;
++  const r = db.prepare(`UPDATE conkay_idea_lines SET claim_owner = ?, claim_until = ?
++    WHERE id = ? AND user_id = ? AND (claim_until IS NULL OR claim_until < ? OR claim_owner = ?)`)
++    .run(token, now() + CLAIM_SECONDS, row.id, row.user_id, now(), token);
++  return r.changes === 1 ? token : null;
+ }
++function releaseLine(db, row, token) {
++  if (!token) return;
++  try {
++    db.prepare("UPDATE conkay_idea_lines SET claim_owner = NULL, claim_until = NULL WHERE id = ? AND claim_owner = ?")
++      .run(row.id, token);
++  } catch { /* the claim expires on its own; the saved line is the record */ }
++}
++const busyLine = (row) => no("busy_try_again",
++  "This line is being pressed right now, so nothing was pressed twice. Wait a moment and press again.",
++  { line: viewOf(row) });
+ 
+ const cleanIdea = (idea) => String(idea || "").trim().replace(/\s+/g, " ").slice(0, 500);
+ 
+@@ -101,6 +147,33 @@ const load = (db, userId, lineId) => {
+ const callOf = (ctx, userId, deps) => deps?.call || contextFor(ctx, userId).call;
+ const titleOf = (idea) => cleanIdea(idea).replace(/^i want to make (a |an |the )?/i, "").slice(0, 80) || "My idea";
+ 
++/**
++ * The design as it is NOW, not as the line remembers it. A design deleted
++ * or edited out of passing after the line checked it stops every later
++ * press with the reason named — the line never prints, scores or drafts
++ * launch words for a design that no longer passes, or no longer exists.
++ */
++function designRecheck(db, row) {
++  const build = row.build_id ? loadBuild(db, row.build_id, row.user_id) : null;
++  if (!build) {
++    return no("design_missing",
++      "The design this line checked is no longer in your ConKay work, so this step will not run. Start a new line for a design that is still there.");
++  }
++  const questions = (build.plan?.questions || []).filter((q) => q.blocking);
++  if (questions.length) {
++    return no("design_needs_answers",
++      `The design changed since this line checked it, and ConKay needs an answer before it can check it: ${questions.map((q) => q.text || q.question).filter(Boolean).join(" ")} Open the design to answer, then press again.`);
++  }
++  const verdict = build.report?.verdict, headline = build.report?.headline || "";
++  if (verdict !== "passes_checked") {
++    const failed = verdict === "fails" || verdict === "mismatch";
++    return no("design_no_longer_passes", failed
++      ? `The design changed since this line checked it, and it now fails the checks we ran, so this step will not run. ${headline} Open the design to fix it, then press again.`.trim()
++      : `The design changed since this line checked it, and it has not passed the checks we ran, so this step will not run. ${headline} Open the design to finish checking it, then press again.`.trim());
++  }
++  return { ok: true, build };
++}
++
+ /** Step 1: design + check. A failure stops the line; it never runs on. */
+ async function runDesign(db, row, { userId, deps }) {
+   const build = deps?.build || ((brief) => buildFromBrief({ brief, db, userId }));
+@@ -150,21 +223,59 @@ export function startIdeaLine(db, { userId, idea, idempotencyKey = null, ctx = n
+     const prep = prepareIdea({ idea });
+     if (!prep.ok) return prep;
+     ensureIdeaSchema(db);
+-    if (idempotencyKey) {
+-      const prior = db.prepare("SELECT id FROM conkay_idea_lines WHERE user_id = ? AND idempotency_key = ?").get(String(userId), String(idempotencyKey));
+-      if (prior) { const row = load(db, userId, prior.id); return { ok: true, alreadyStarted: true, line: viewOf(row) }; }
+-    }
++    try { db.pragma("busy_timeout = 5000"); } catch { /* read-only handle */ }
++    const key = idempotencyKey ? String(idempotencyKey).slice(0, 120) : null;
++    const token = `claim_${crypto.randomBytes(8).toString("hex")}`;
+     const row = { id: `idea_${crypto.randomBytes(8).toString("hex")}`, user_id: String(userId), idea: prep.idea,
+       status: "at_design", build_id: null, steps: { design: { state: "ready" } }, history: [],
+       created_at: now(), updated_at: now() };
+-    db.prepare(`INSERT INTO conkay_idea_lines (id, user_id, idea, status, build_id, steps_json, history_json, idempotency_key, created_at, updated_at)
+-      VALUES (?, ?, ?, ?, NULL, ?, '[]', ?, ?, ?)`)
+-      .run(row.id, row.user_id, row.idea, row.status, JSON.stringify(row.steps),
+-        idempotencyKey ? String(idempotencyKey).slice(0, 120) : null, row.created_at, row.updated_at);
+-    event(row, "design", "started");
+-    await runDesign(db, row, { userId, deps });
+-    save(db, row);
+-    return { ok: true, line: viewOf(row) };
++    // Check-then-insert in one immediate transaction: two processes with
++    // the same key make one line, and the same key with a different idea
++    // is refused named instead of silently returning the prior line.
++    let outcome;
++    try {
++      outcome = db.transaction(() => {
++        if (key) {
++          const prior = db.prepare("SELECT id, idea FROM conkay_idea_lines WHERE user_id = ? AND idempotency_key = ?")
++            .get(String(userId), key);
++          if (prior) {
++            if (cleanIdea(prior.idea) !== prep.idea) {
++              return { refused: no("idempotency_key_reused",
++                "That start key was already used for a different idea, so nothing was started. Show the steps again to mint a fresh key.") };
++            }
++            return { priorId: prior.id };
++          }
++        }
++        db.prepare(`INSERT INTO conkay_idea_lines (id, user_id, idea, status, build_id, steps_json, history_json, idempotency_key, created_at, updated_at, claim_owner, claim_until)
++          VALUES (?, ?, ?, ?, NULL, ?, '[]', ?, ?, ?, ?, ?)`)
++          .run(row.id, row.user_id, row.idea, row.status, JSON.stringify(row.steps),
++            key, row.created_at, row.updated_at, token, now() + CLAIM_SECONDS);
++        return { created: true };
++      }).immediate();
++    } catch (e) {
++      if (!/constraint/i.test(String(e?.message || e))) throw e;
++      // Lost a cross-process race: answer from the row that won, never throw raw.
++      const prior = key && db.prepare("SELECT id, idea FROM conkay_idea_lines WHERE user_id = ? AND idempotency_key = ?")
++        .get(String(userId), key);
++      if (!prior) throw e;
++      outcome = cleanIdea(prior.idea) !== prep.idea
++        ? { refused: no("idempotency_key_reused",
++            "That start key was already used for a different idea, so nothing was started. Show the steps again to mint a fresh key.") }
++        : { priorId: prior.id };
++    }
++    if (outcome.refused) return outcome.refused;
++    if (outcome.priorId) {
++      const prior = load(db, userId, outcome.priorId);
++      return { ok: true, alreadyStarted: true, line: viewOf(prior) };
++    }
++    try {
++      event(row, "design", "started");
++      await runDesign(db, row, { userId, deps });
++      save(db, row);
++      return { ok: true, line: viewOf(row) };
++    } finally {
++      releaseLine(db, row, token);
++    }
+   });
+ }
+ 
+@@ -185,6 +296,8 @@ export async function printChoices(db, { userId, lineId, ctx = null, deps = null
+   const row = load(db, userId, lineId);
+   if (!row) return no("not_found", "That idea line isn't in your account.");
+   if (!row.build_id) return no("no_design", "There is no design to print yet.");
++  const recheck = designRecheck(db, row);
++  if (!recheck.ok) return recheck;
+   const call = callOf(ctx, userId, deps);
+   let printers = [], printerNote = null, parts = [], design = null, ready = null;
+   try { printers = (await call("printers", "list", {})).printers || []; }
+@@ -193,8 +306,22 @@ export async function printChoices(db, { userId, lineId, ctx = null, deps = null
+     const r = await call("printers", "parts", { buildId: row.build_id });
+     parts = r.parts || []; design = r.design || null; ready = r.ready ?? null;
+   } catch (e) { printerNote = printerNote || e.message; }
+-  return { ok: true, printers, parts, design, ready, printerNote,
+-    downloadNote: parts.length ? null : "None of this design's parts are 3D printed. Download the making files instead." };
++  // Name the actual file the download press will hand over, so the button
++  // never promises making files when the file is the build sheet.
++  let downloadFile = null;
++  try {
++    const pack = deps?.pack ? await deps.pack(row.build_id) : await makePackForBuild(db, { id: row.build_id, userId });
++    const picked = pack?.ok ? pickDownloadFile(pack.files || []) : null;
++    if (picked) {
++      downloadFile = { name: picked.name,
++        bytes: Buffer.isBuffer(picked.data) ? picked.data.length : String(picked.data ?? "").length };
++    }
++  } catch { downloadFile = null; }
++  return { ok: true, printers, parts, design, ready, printerNote, downloadFile,
++    downloadNote: parts.length ? null
++      : downloadFile && downloadFile.name !== "BUILD.md"
++        ? `None of this design's parts are 3D printed. Download ${downloadFile.name} instead.`
++        : "None of this design's parts are 3D printed. Download the build sheet instead." };
+ }
+ 
+ async function pressPrint(db, row, { userId, input, ctx, deps }) {
+@@ -203,6 +330,7 @@ async function pressPrint(db, row, { userId, input, ctx, deps }) {
+     part: input.part, material: input.material, otherMaterial: input.otherMaterial === true });
+   const job = r.job || {};
+   row.steps.print = { state: "done", at: new Date().toISOString(), record: job.id || null,
++    link: `/lenses/conkay?view=make&build=${row.build_id}`,
+     message: `Sent to ${job.printer || "your printer"}${job.part ? ` — ${job.part}` : ""}. Your computer asks you there before anything prints; this line has not printed it yet.`,
+     detail: { how: "print", jobState: job.state || null, printer: job.printer || null, part: job.part || null, material: job.material || null } };
+   row.steps.music = { state: "ready" }; row.status = "at_music";
+@@ -210,15 +338,19 @@ async function pressPrint(db, row, { userId, input, ctx, deps }) {
+   return {};
+ }
+ 
++const pickDownloadFile = (files, wanted = null) => wanted
++  ? files.find((f) => f.name === wanted)
++  : files.find((f) => f.name.endsWith(".stl")) || files.find((f) => /\.(dxf|step|stp)$/i.test(f.name)) || files[0];
++
+ async function pressDownload(db, row, { userId, input, deps }) {
+   const pack = deps?.pack ? await deps.pack(row.build_id) : await makePackForBuild(db, { id: row.build_id, userId });
+   if (!pack?.ok) throw Object.assign(new Error(pack?.message || "The making files could not be made."), { refusal: no(pack?.error || "pack_failed", pack?.message || "The making files could not be made.") });
+   const files = pack.files || [];
+-  const picked = input.file ? files.find((f) => f.name === input.file)
+-    : files.find((f) => f.name.endsWith(".stl")) || files.find((f) => /\.(dxf|step|stp)$/i.test(f.name)) || files[0];
++  const picked = pickDownloadFile(files, input.file);
+   if (!picked) throw Object.assign(new Error("This design has no making files to download."), { refusal: no("no_files", "This design has no making files to download.") });
+   const data = Buffer.isBuffer(picked.data) ? picked.data : Buffer.from(String(picked.data ?? ""));
+   row.steps.print = { state: "done", at: new Date().toISOString(), record: picked.name,
++    link: `/lenses/conkay?view=make&build=${row.build_id}`,
+     message: `Downloaded ${picked.name} (${data.length.toLocaleString("en-US")} bytes). Nothing was printed.`,
+     detail: { how: "download", file: picked.name, bytes: data.length,
+       files: files.map((f) => ({ name: f.name, bytes: Buffer.isBuffer(f.data) ? f.data.length : String(f.data ?? "").length })) } };
+@@ -238,7 +370,10 @@ async function pressMusic(db, row, { userId, input, ctx, deps }) {
+     link: project.id ? `/lenses/studio?project=${project.id}` : "/lenses/studio",
+     message: `Studio made “${project.name || title}”${project.bpm ? ` at ${project.bpm} bpm` : ""} and saved it as your project.`,
+     detail: { title: project.name || title, bpm: project.bpm || null, key: project.key || null } };
+-  row.steps.launch = { state: "ready" }; row.status = "at_launch";
++  const keptCampaign = row.steps.launch?.detail?.campaignId || null;
++  row.steps.launch = { state: "ready", ...(keptCampaign ? { detail: { campaignId: keptCampaign },
++    message: "The launch campaign already on your board is kept and stays linked, so this press adds the words to it." } : {}) };
++  row.status = "at_launch";
+   event(row, "music", "composed", project.id);
+   return {};
+ }
+@@ -258,7 +393,13 @@ async function pressLaunch(db, row, { userId, input, ctx, deps }) {
+   }
+   const design = loadBuild(db, row.build_id, userId);
+   const designName = design?.plan?.ir?.design?.name || titleOf(row.idea);
+-  const body = String(input.body || `Meet ${designName}. It started as one idea — “${row.idea}” — was designed and checked in ConKay, and made by hand. More soon.`).slice(0, 20000);
++  const printDetail = row.steps.print?.detail || {};
++  const made = printDetail.how === "download"
++    ? `The making files were downloaded from the line (${printDetail.file || "the design file"}).`
++    : printDetail.how === "print"
++      ? `It was sent to ${printDetail.printer || "your printer"}${printDetail.part ? ` — ${printDetail.part}` : ""} from the line.`
++      : "It has not been made yet.";
++  const body = String(input.body || `Meet ${designName}. It started as one idea — “${row.idea}” — and was designed and checked in ConKay. ${made} More soon.`).slice(0, 20000);
+   const r = await call("marketing", "board-piece-save", { campaignId, channel: input.channel || "other",
+     title: String(input.title || `Meet ${designName}`).slice(0, 160), body, origin: "generated_draft" });
+   row.steps.launch = { state: "done", at: new Date().toISOString(), record: campaignId,
+@@ -271,11 +412,31 @@ async function pressLaunch(db, row, { userId, input, ctx, deps }) {
+ }
+ 
+ /** Press the current step. Double presses and unavailable apps lose nothing. */
+-export function pressIdeaStep(db, { userId, lineId, step, input = {}, ctx = null, deps = null } = {}) {
++export function pressIdeaStep(db, { userId, lineId, step, input = {}, ctx = null, deps = null, generic = false } = {}) {
+   return inTurn(userId, async () => {
+-    const row = load(db, userId, lineId);
++    let row = load(db, userId, lineId);
+     if (!row) return no("not_found", "That idea line isn't in your account.");
+     if (!ORDER.includes(step)) return no("no_such_step", `Steps: ${ORDER.join(", ")}.`);
++    // The generic press never prints, whoever calls it: printing is the
++    // exact idea-print action, ask-first for an agent, so no internal
++    // call path can move a printer past the person's approval card.
++    if (generic && step === "print" && input.how !== "download") {
++      return { ...no("use_idea_print",
++        "Printing is its own press on this line. Use the print press, which asks the person first."),
++        line: viewOf(row) };
++    }
++    const token = claimLine(db, row);
++    if (!token) return busyLine(row);
++    try {
++      row = load(db, userId, lineId) || row;
++      return await pressClaimed(db, row, { userId, step, input, ctx, deps });
++    } finally {
++      releaseLine(db, row, token);
++    }
++  });
++}
++
++async function pressClaimed(db, row, { userId, step, input, ctx, deps }) {
+     const st = row.steps[step] || {};
+     if (st.state === "done") return { ok: true, alreadyDone: true, line: viewOf(row) };
+     if (step === "design") {
+@@ -286,6 +447,13 @@ export function pressIdeaStep(db, { userId, lineId, step, input = {}, ctx = null
+     if (!["ready", "unavailable"].includes(st.state)) {
+       return no("not_now", "That step isn't open on this line yet. The line stops at each step until you press it.", { line: viewOf(row) });
+     }
++    const recheck = designRecheck(db, row);
++    if (!recheck.ok) {
++      row.steps[step] = { ...row.steps[step], message: recheck.message };
++      event(row, step, "refused", recheck.message);
++      save(db, row);
++      return { ...recheck, line: viewOf(row) };
++    }
+     try {
+       const extra = step === "print"
+         ? (input.how === "download" ? await pressDownload(db, row, { userId, input, deps })
+@@ -306,14 +474,25 @@ export function pressIdeaStep(db, { userId, lineId, step, input = {}, ctx = null
+       return unavailable ? { ok: true, unavailable: true, line: viewOf(row) }
+         : { ...no(refusal.error || "refused", refusal.message), line: viewOf(row) };
+     }
+-  });
+ }
+ 
+ /** Take back the last step taken, where the app it made things in allows. */
+ export function undoIdeaStep(db, { userId, lineId, ctx = null, deps = null } = {}) {
+   return inTurn(userId, async () => {
+-    const row = load(db, userId, lineId);
++    let row = load(db, userId, lineId);
+     if (!row) return no("not_found", "That idea line isn't in your account.");
++    const token = claimLine(db, row);
++    if (!token) return busyLine(row);
++    try {
++      row = load(db, userId, lineId) || row;
++      return await undoClaimed(db, row, { userId, ctx, deps });
++    } finally {
++      releaseLine(db, row, token);
++    }
++  });
++}
++
++async function undoClaimed(db, row, { userId, ctx, deps }) {
+     const last = [...ORDER].reverse().find((s) => row.steps[s]?.state === "done");
+     if (!last) return no("nothing_to_undo", "No step on this line can be taken back.");
+     const call = callOf(ctx, userId, deps);
+@@ -333,9 +512,22 @@ export function undoIdeaStep(db, { userId, lineId, ctx = null, deps = null } = {
+       } else {
+         return no("cannot_undo_design", "The design stays in your ConKay work — it is yours either way. Start a new line for a different idea.", { line: viewOf(row) });
+       }
++      // A launch campaign kept from an unavailable press stays linked
++      // through undo, so retrying adds words to it instead of orphaning
++      // it and creating a duplicate.
++      const keptCampaign = last !== "launch" ? row.steps.launch?.detail?.campaignId || null : null;
++      if (keptCampaign) {
++        said += " The launch campaign already on your board is kept and stays linked, so retrying adds the words to it instead of making another.";
++      }
+       row.steps[last] = { state: "ready", message: said };
+       const idx = ORDER.indexOf(last);
+-      for (const s of ORDER.slice(idx + 1)) if (row.steps[s]?.state !== "done") row.steps[s] = { state: "waiting" };
++      for (const s of ORDER.slice(idx + 1)) {
++        if (row.steps[s]?.state === "done") continue;
++        row.steps[s] = s === "launch" && keptCampaign
++          ? { state: "waiting", detail: { campaignId: keptCampaign },
++              message: "The launch campaign already on your board is kept and stays linked." }
++          : { state: "waiting" };
++      }
+       row.status = `at_${last}`;
+       event(row, last, "undone");
+       save(db, row);
+@@ -344,5 +536,4 @@ export function undoIdeaStep(db, { userId, lineId, ctx = null, deps = null } = {
+       const refusal = e?.refusal || { error: "refused", message: e.message };
+       return { ...no(refusal.error || "refused", `That step could not be taken back: ${refusal.message}`), line: viewOf(row) };
+     }
+-  });
+ }
+diff --git a/server/lib/handoff/steps.js b/server/lib/handoff/steps.js
+index 74d302d167..bde0f6305f 100644
+--- a/server/lib/handoff/steps.js
++++ b/server/lib/handoff/steps.js
+@@ -397,8 +397,14 @@ export const STEPS = [
+     id: "launch-draft", from: "conkay.design", app: "marketing", makes: "Campaign", label: "Draft the launch",
+     offer: () => false, // there when asked for; never the suggestion over the work itself
+     fits: (t) => t.here.kind === "conkay.design" && !get(t, "marketing.campaign"),
+-    stop: (b) => (b.report?.verdict === "passes_checked" ? null
+-      : "This design has not passed the checks we ran, so it doesn't get launch words yet. Finish it in ConKay first."),
++    stop: (b) => {
++      const questions = (b.plan?.questions || []).filter((q) => q.blocking);
++      if (questions.length) {
++        return `ConKay needs an answer before it can check this design: ${questions.map((q) => q.text || q.question).filter(Boolean).join(" ")} Answer in ConKay first.`;
++      }
++      return b.report?.verdict === "passes_checked" ? null
++        : "This design has not passed the checks we ran, so it doesn't get launch words yet. Finish it in ConKay first.";
++    },
+     does: (b) => [
+       { app: "marketing", text: `Drafts launch words for ${b.plan?.ir?.design?.name || "this design"} on your board` },
+       { app: "marketing", text: "Nothing is sent and nothing is published" },
+@@ -408,9 +414,23 @@ export const STEPS = [
+       const { campaign } = await call("marketing", "board-campaign-create", {
+         name: `${name} launch`.slice(0, 120), goal: `Tell people about ${name}`.slice(0, 300),
+         source: { product: "conkay", kind: "design", id: b.id } });
+-      await call("marketing", "board-piece-save", { campaignId: campaign.id, channel: "other",
+-        title: `Meet ${name}`.slice(0, 160), origin: "generated_draft",
+-        body: `Meet ${name}. It was designed and checked in ConKay, and made by hand. More soon.` });
++      try {
++        await call("marketing", "board-piece-save", { campaignId: campaign.id, channel: "other",
++          title: `Meet ${name}`.slice(0, 160), origin: "generated_draft",
++          body: `Meet ${name}. It was designed and checked in ConKay. More soon.` });
++      } catch (e) {
++        // No orphan campaign with no undo record: take back the campaign
++        // this run just created, then surface the original failure. If
++        // even the cleanup fails, name the kept campaign in the refusal.
++        try {
++          await call("marketing", "board-campaign-delete", { campaignId: campaign.id });
++        } catch {
++          const refusal = e?.refusal || { error: "refused", message: e.message };
++          throw stop(refusal.error || "refused",
++            `${refusal.message} The empty launch campaign ${campaign.id} is kept on your Marketing board — delete it there or add words to it.`);
++        }
++        throw e;
++      }
+       return { made: `marketing.campaign:${campaign.id}`, said: "Launch words are drafted. Nothing has been sent or published." };
+     },
+     undo: async ({ made }, { call }) => { await call("marketing", "board-campaign-delete", { campaignId: made.split(":")[1] }); return "The launch draft is gone. Nothing was ever sent."; },
+diff --git a/server/migrations/557_conkay_idea_line.js b/server/migrations/557_conkay_idea_line.js
+index cfee5902c6..6c5361ef91 100644
+--- a/server/migrations/557_conkay_idea_line.js
++++ b/server/migrations/557_conkay_idea_line.js
+@@ -18,6 +18,8 @@ const COLUMNS = {
+   idempotency_key: "TEXT",
+   created_at: "INTEGER NOT NULL DEFAULT 0",
+   updated_at: "INTEGER NOT NULL DEFAULT 0",
++  claim_owner: "TEXT",
++  claim_until: "INTEGER",
+ };
+ 
+ export function up(db) {
+@@ -31,12 +33,25 @@ export function up(db) {
+     history_json TEXT NOT NULL DEFAULT '[]',
+     idempotency_key TEXT,
+     created_at INTEGER NOT NULL DEFAULT 0,
+-    updated_at INTEGER NOT NULL DEFAULT 0
++    updated_at INTEGER NOT NULL DEFAULT 0,
++    claim_owner TEXT,
++    claim_until INTEGER
+   )`);
+   const have = new Set(db.prepare("PRAGMA table_info(conkay_idea_lines)").all().map((c) => c.name));
+   for (const [name, type] of Object.entries(COLUMNS)) {
+     if (!have.has(name)) db.exec(`ALTER TABLE conkay_idea_lines ADD COLUMN ${name} ${type}`);
+   }
++  // Duplicate idempotency rows from before the unique index existed: the
++  // earliest row keeps the key, later rows keep everything except the key,
++  // so no line is deleted to make the index fit (557 is unlanded in-stack).
++  try {
++    db.exec(`UPDATE conkay_idea_lines SET idempotency_key = NULL
++      WHERE idempotency_key IS NOT NULL AND EXISTS (
++        SELECT 1 FROM conkay_idea_lines AS earlier
++        WHERE earlier.user_id = conkay_idea_lines.user_id
++          AND earlier.idempotency_key = conkay_idea_lines.idempotency_key
++          AND earlier.rowid < conkay_idea_lines.rowid)`);
++  } catch { /* a shape without rowid still gets its columns and indexes below */ }
+   db.exec(`CREATE INDEX IF NOT EXISTS idx_idea_lines_user ON conkay_idea_lines (user_id, updated_at DESC)`);
+   db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_idea_lines_idem ON conkay_idea_lines (user_id, idempotency_key) WHERE idempotency_key IS NOT NULL`);
+ }
+diff --git a/server/tests/conkay-idea-line.test.js b/server/tests/conkay-idea-line.test.js
+index 8acbcf5f31..d4c31bd0e3 100644
+--- a/server/tests/conkay-idea-line.test.js
++++ b/server/tests/conkay-idea-line.test.js
+@@ -184,3 +184,306 @@ test("Threads launch-draft step refuses an unchecked design", () => {
+   assert.match(step.stop({ report: { verdict: "unchecked" } }), /has not passed/);
+   assert.equal(step.stop({ report: { verdict: "passes_checked" } }), null);
+ });
++
++// ── Pass 2 (F3-AUDIT-1 defects 1–6) ─────────────────────────────────────
++
++test("pass2 ask-first: idea-press and idea-undo classified, generic print refused", async () => {
++  const { classifyLensActionRisk, BRIDGE_RISK } = await import("../lib/mcp-hermes-identity.js");
++  assert.ok(askFirst("conkay_design", "idea-press"), "generic press is ask-first for Kay");
++  assert.ok(askFirst("conkay_design", "idea-undo"), "undo is ask-first for Kay (handoff.undo parity)");
++  assert.equal(classifyLensActionRisk("conkay_design", "idea-press"), BRIDGE_RISK.HIGH);
++  assert.equal(classifyLensActionRisk("conkay_design", "idea-undo"), BRIDGE_RISK.HIGH);
++  assert.equal(classifyLensActionRisk("conkay_design", "idea-print"), BRIDGE_RISK.HIGH);
++  assert.equal(classifyLensActionRisk("printers", "print"), BRIDGE_RISK.HIGH);
++  // Even a person-shaped call on the generic action cannot print: the
++  // exact print press is its own action. Download via generic still works.
++  const { db, calls, deps } = setup();
++  const r = await startIdeaLine(db, { userId: "u1", idea: PASS_IDEA, deps });
++  const generic = await pressIdeaStep(db, { userId: "u1", lineId: r.line.id, step: "print",
++    input: { printerId: "pr1", part: "TEST part", material: "PLA" }, deps, generic: true });
++  assert.equal(generic.ok, false);
++  assert.equal(generic.error, "use_idea_print");
++  assert.equal(calls.filter((c) => c.action === "print").length, 0, "no print job from generic press");
++  const dl = await pressIdeaStep(db, { userId: "u1", lineId: r.line.id, step: "print",
++    input: { how: "download" }, deps, generic: true });
++  assert.equal(dl.ok, true, "person download path unchanged");
++});
++
++test("pass2 design deleted or edited after passing: every later press rechecks and refuses named", async () => {
++  // Deleted before print/download.
++  {
++    const { db, calls, deps } = setup();
++    const r = await startIdeaLine(db, { userId: "u1", idea: PASS_IDEA, deps });
++    db.prepare("DELETE FROM conkay_builds WHERE id = ?").run(r.line.buildId);
++    const print = await pressIdeaStep(db, { userId: "u1", lineId: r.line.id, step: "print",
++      input: { printerId: "pr1", part: "TEST part", material: "PLA" }, deps });
++    assert.equal(print.ok, false);
++    assert.equal(print.error, "design_missing");
++    assert.match(print.message, /no longer in your ConKay work/);
++    const dl = await pressIdeaStep(db, { userId: "u1", lineId: r.line.id, step: "print",
++      input: { how: "download" }, deps });
++    assert.equal(dl.ok, false);
++    assert.equal(dl.error, "design_missing");
++    assert.equal(calls.length, 0, "nothing downstream ran for a deleted design");
++    const choices = await printChoices(db, { userId: "u1", lineId: r.line.id, deps });
++    assert.equal(choices.ok, false);
++    assert.equal(choices.error, "design_missing");
++  }
++  // Edited into failing before music; edited into unchecked before launch.
++  {
++    const { db, calls, deps } = setup();
++    const r = await startIdeaLine(db, { userId: "u1", idea: PASS_IDEA, deps });
++    await pressIdeaStep(db, { userId: "u1", lineId: r.line.id, step: "print", input: { how: "download" }, deps });
++    const row = db.prepare("SELECT report_json FROM conkay_builds WHERE id = ?").get(r.line.buildId);
++    const report = JSON.parse(row.report_json);
++    db.prepare("UPDATE conkay_builds SET report_json = ?, status = 'fails' WHERE id = ?")
++      .run(JSON.stringify({ ...report, verdict: "fails", headline: "TEST edited: flange stress over the limit." }), r.line.buildId);
++    const music = await pressIdeaStep(db, { userId: "u1", lineId: r.line.id, step: "music", input: {}, deps });
++    assert.equal(music.ok, false);
++    assert.equal(music.error, "design_no_longer_passes");
++    assert.match(music.message, /changed since this line checked it/);
++    assert.match(music.message, /flange stress over the limit/);
++    assert.equal(calls.filter((c) => c.domain === "studio").length, 0);
++    // Fix it back to passing and the same press works — refusal kept the step.
++    db.prepare("UPDATE conkay_builds SET report_json = ?, status = 'passes_checked' WHERE id = ?")
++      .run(JSON.stringify(report), r.line.buildId);
++    const music2 = await pressIdeaStep(db, { userId: "u1", lineId: r.line.id, step: "music", input: {}, deps });
++    assert.equal(music2.ok, true);
++    db.prepare("UPDATE conkay_builds SET report_json = ?, status = 'unchecked' WHERE id = ?")
++      .run(JSON.stringify({ ...report, verdict: "unchecked", headline: "TEST edited: nothing checked." }), r.line.buildId);
++    const launch = await pressIdeaStep(db, { userId: "u1", lineId: r.line.id, step: "launch", input: {}, deps });
++    assert.equal(launch.ok, false);
++    assert.equal(launch.error, "design_no_longer_passes");
++    assert.match(launch.message, /not passed the checks we ran/);
++    assert.equal(calls.filter((c) => c.domain === "marketing").length, 0);
++  }
++  // Blocking questions appearing after the pass also stop the press.
++  {
++    const { db, deps } = setup();
++    const r = await startIdeaLine(db, { userId: "u1", idea: PASS_IDEA, deps });
++    const row = db.prepare("SELECT plan_json FROM conkay_builds WHERE id = ?").get(r.line.buildId);
++    const plan = JSON.parse(row.plan_json);
++    plan.questions = [{ blocking: true, text: "TEST: how much must it carry?" }];
++    db.prepare("UPDATE conkay_builds SET plan_json = ? WHERE id = ?").run(JSON.stringify(plan), r.line.buildId);
++    const dl = await pressIdeaStep(db, { userId: "u1", lineId: r.line.id, step: "print",
++      input: { how: "download" }, deps });
++    assert.equal(dl.ok, false);
++    assert.equal(dl.error, "design_needs_answers");
++    assert.match(dl.message, /how much must it carry/);
++  }
++});
++
++test("pass2 undo after unavailable launch keeps the campaign link; retry makes one campaign total", async () => {
++  const { db, deps } = setup();
++  let pieceDown = true, creates = 0;
++  const flaky = { ...deps, call: async (d, a, i) => {
++    if (d === "marketing" && a === "board-campaign-create") creates += 1;
++    if (d === "marketing" && a === "board-piece-save" && pieceDown) {
++      throw Object.assign(new Error("That app isn't available right now."),
++        { refusal: { ok: false, error: "app_unavailable", message: "That app isn't available right now." } });
++    }
++    return deps.call(d, a, i);
++  } };
++  const r = await startIdeaLine(db, { userId: "u1", idea: PASS_IDEA, deps: flaky });
++  await pressIdeaStep(db, { userId: "u1", lineId: r.line.id, step: "print", input: { how: "download" }, deps: flaky });
++  await pressIdeaStep(db, { userId: "u1", lineId: r.line.id, step: "music", input: {}, deps: flaky });
++  const down = await pressIdeaStep(db, { userId: "u1", lineId: r.line.id, step: "launch", input: {}, deps: flaky });
++  assert.equal(down.unavailable, true);
++  assert.equal(down.line.steps[3].detail.campaignId, "cmp1", "kept campaign named on the step");
++  const undo = await undoIdeaStep(db, { userId: "u1", lineId: r.line.id, deps: flaky });
++  assert.equal(undo.ok, true);
++  assert.match(undo.said, /campaign.*kept|kept.*campaign/i, "undo says the kept campaign stays linked");
++  assert.equal(undo.line.steps[3].detail?.campaignId, "cmp1", "link preserved through undo");
++  pieceDown = false;
++  await pressIdeaStep(db, { userId: "u1", lineId: r.line.id, step: "music", input: {}, deps: flaky });
++  const launch = await pressIdeaStep(db, { userId: "u1", lineId: r.line.id, step: "launch", input: {}, deps: flaky });
++  assert.equal(launch.ok, true);
++  assert.equal(creates, 1, "one campaign total — no orphan, no duplicate");
++  assert.equal(launch.line.steps[3].record, "cmp1");
++});
++
++test("pass2 launch words say what really happened; Threads stop and piece-fail cleanup", async () => {
++  // Download-only line: no "made by hand", the download is named.
++  {
++    const { db, calls, deps } = setup();
++    const r = await startIdeaLine(db, { userId: "u1", idea: PASS_IDEA, deps });
++    await pressIdeaStep(db, { userId: "u1", lineId: r.line.id, step: "print", input: { how: "download" }, deps });
++    await pressIdeaStep(db, { userId: "u1", lineId: r.line.id, step: "music", input: {}, deps });
++    await pressIdeaStep(db, { userId: "u1", lineId: r.line.id, step: "launch", input: {}, deps });
++    const body = calls.find((c) => c.action === "board-piece-save").input.body;
++    assert.doesNotMatch(body, /made by hand/);
++    assert.match(body, /downloaded/);
++    assert.match(body, /beam\.stl/);
++    assert.match(body, /designed and checked in ConKay/);
++  }
++  // Printed line: sent to the printer, not yet printed, never "made".
++  {
++    const { db, calls, deps } = setup();
++    const r = await startIdeaLine(db, { userId: "u1", idea: PASS_IDEA, deps });
++    await pressIdeaStep(db, { userId: "u1", lineId: r.line.id, step: "print",
++      input: { printerId: "pr1", part: "TEST part", material: "PLA" }, deps });
++    await pressIdeaStep(db, { userId: "u1", lineId: r.line.id, step: "music", input: {}, deps });
++    await pressIdeaStep(db, { userId: "u1", lineId: r.line.id, step: "launch", input: {}, deps });
++    const body = calls.find((c) => c.action === "board-piece-save").input.body;
++    assert.doesNotMatch(body, /made by hand/);
++    assert.match(body, /sent to TEST printer/);
++  }
++  // Threads step: blocking questions stop it; body claims no making;
++  // a piece-save failure deletes the created campaign (no orphan).
++  const step = stepById("launch-draft");
++  assert.match(step.stop({ report: { verdict: "passes_checked" },
++    plan: { questions: [{ blocking: true, text: "TEST carry?" }] } }), /answer/);
++  const build = { id: "bld_t", report: { verdict: "passes_checked" },
++    plan: { ir: { design: { name: "TEST beam" } }, questions: [] } };
++  const seen = [];
++  const okCall = async (d, a, i) => { seen.push({ d, a, i });
++    return a === "board-campaign-create" ? { campaign: { id: "cmpT" } } : { campaign: { id: i.campaignId } }; };
++  const made = await step.run(build, {}, { call: okCall });
++  assert.equal(made.made, "marketing.campaign:cmpT");
++  assert.doesNotMatch(seen.find((c) => c.a === "board-piece-save").i.body, /made by hand/);
++  const seen2 = [];
++  const failCall = async (d, a, i) => { seen2.push({ d, a, i });
++    if (a === "board-campaign-create") return { campaign: { id: "cmpT2" } };
++    if (a === "board-piece-save") {
++      throw Object.assign(new Error("That app isn't available right now."),
++        { refusal: { ok: false, error: "app_unavailable", message: "That app isn't available right now." } });
++    }
++    return { deleted: i.campaignId }; };
++  await assert.rejects(() => step.run(build, {}, { call: failCall }), /isn't available/);
++  assert.deepEqual(seen2.map((c) => c.a),
++    ["board-campaign-create", "board-piece-save", "board-campaign-delete"],
++    "piece failure cleans up the campaign it created");
++});
++
++test("pass2 idempotency fingerprint, migration 557 shape repair, dup idem rows", async () => {
++  const { db, deps } = setup();
++  const r = await startIdeaLine(db, { userId: "u1", idea: PASS_IDEA, idempotencyKey: "k-dup", deps });
++  const mismatch = await startIdeaLine(db, { userId: "u1", idea: FAIL_IDEA, idempotencyKey: "k-dup", deps });
++  assert.equal(mismatch.ok, false);
++  assert.equal(mismatch.error, "idempotency_key_reused");
++  assert.equal(db.prepare("SELECT COUNT(*) n FROM conkay_idea_lines").get().n, 1);
++  const same = await startIdeaLine(db, { userId: "u1", idea: PASS_IDEA, idempotencyKey: "k-dup", deps });
++  assert.equal(same.alreadyStarted, true);
++  assert.equal(same.line.id, r.line.id);
++
++  // Partial table (missing columns incl. updated_at) repairs on ensure.
++  const partial = new Database(":memory:");
++  partial.exec("CREATE TABLE conkay_idea_lines (id TEXT PRIMARY KEY, user_id TEXT, idea TEXT)");
++  partial.prepare("INSERT INTO conkay_idea_lines VALUES ('idea_p', 'u1', 'TEST partial')").run();
++  const listed = listIdeaLines(partial, { userId: "u1" });
++  assert.equal(listed.ok, true);
++  assert.equal(listed.lines[0].idea, "TEST partial");
++  const cols = new Set(partial.prepare("PRAGMA table_info(conkay_idea_lines)").all().map((c) => c.name));
++  for (const c of ["status", "build_id", "steps_json", "history_json", "idempotency_key", "created_at", "updated_at", "claim_owner", "claim_until"]) {
++    assert.ok(cols.has(c), `repaired column ${c}`);
++  }
++  assert.ok(partial.prepare("SELECT name FROM sqlite_master WHERE name='idx_idea_lines_idem'").get());
++
++  // Duplicate idempotency rows pre-index: migration repairs, rows preserved.
++  const dup = new Database(":memory:");
++  dup.exec(`CREATE TABLE conkay_idea_lines (id TEXT PRIMARY KEY, user_id TEXT NOT NULL DEFAULT '',
++    idea TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'at_design', build_id TEXT,
++    steps_json TEXT NOT NULL DEFAULT '{}', history_json TEXT NOT NULL DEFAULT '[]',
++    idempotency_key TEXT, created_at INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL DEFAULT 0)`);
++  const ins = dup.prepare("INSERT INTO conkay_idea_lines (id, user_id, idea, idempotency_key, created_at, updated_at) VALUES (?, 'u1', ?, 'same-key', ?, ?)");
++  ins.run("idea_a", "TEST first", 100, 100);
++  ins.run("idea_b", "TEST second", 200, 200);
++  m557(dup); // must not throw UNIQUE
++  m557(dup); // idempotent re-up
++  const rows = dup.prepare("SELECT id, idempotency_key FROM conkay_idea_lines ORDER BY created_at").all();
++  assert.equal(rows.length, 2, "both rows preserved");
++  assert.equal(rows[0].idempotency_key, "same-key", "earliest keeps the key");
++  assert.equal(rows[1].idempotency_key, null, "later duplicate key cleared, row kept");
++  assert.ok(dup.prepare("SELECT name FROM sqlite_master WHERE name='idx_idea_lines_idem'").get());
++});
++
++test("pass2 cross-process: double print makes one job, double start one line, no raw throws", async () => {
++  const { spawn } = await import("node:child_process");
++  const { mkdtempSync, rmSync } = await import("node:fs");
++  const { tmpdir } = await import("node:os");
++  const { join } = await import("node:path");
++  const dir = mkdtempSync(join(tmpdir(), "f3-pass2-"));
++  const dbPath = join(dir, "test.db");
++  try {
++    const db = new Database(dbPath);
++    db.pragma("journal_mode = WAL");
++    m518(db); m557(db);
++    db.exec("CREATE TABLE print_jobs (id INTEGER PRIMARY KEY AUTOINCREMENT, line_id TEXT)");
++    const { deps } = setup();
++    const started = await startIdeaLine(db, { userId: "u1", idea: PASS_IDEA, deps });
++    const lineId = started.line.id;
++    db.close();
++    const libUrl = new URL("../lib/handoff/idea-line.js", import.meta.url).href;
++    const runChild = (script) => new Promise((resolve) => {
++      const child = spawn(process.execPath, ["--input-type=module", "-e", script],
++        { cwd: new URL("..", import.meta.url).pathname });
++      let out = "";
++      child.stdout.on("data", (d) => { out += d; });
++      child.stderr.on("data", (d) => { out += d; });
++      child.on("close", () => {
++        const lines = out.trim().split("\n").map((l) => { try { return JSON.parse(l); } catch { return null; } })
++          .filter((x) => x && (x.ok !== undefined || x.threw));
++        resolve(lines[0] || { ok: false, threw: out.slice(0, 300) });
++      });
++    });
++    const pressScript = `
++      import Database from "better-sqlite3";
++      import { pressIdeaStep } from ${JSON.stringify(libUrl)};
++      const db = new Database(${JSON.stringify(dbPath)});
++      db.pragma("journal_mode = WAL"); db.pragma("busy_timeout = 5000");
++      const call = async (domain, action, input) => {
++        await new Promise((r) => setTimeout(r, 400));
++        db.prepare("INSERT INTO print_jobs (line_id) VALUES (?)").run(${JSON.stringify(lineId)});
++        return { job: { id: "job-x", printer: "TEST printer", part: input.part, material: input.material, state: "waiting" } };
++      };
++      try {
++        const r = await pressIdeaStep(db, { userId: "u1", lineId: ${JSON.stringify(lineId)}, step: "print",
++          input: { printerId: "pr1", part: "TEST part", material: "PLA" }, deps: { call } });
++        console.log(JSON.stringify({ ok: r.ok, error: r.error || null, alreadyDone: !!r.alreadyDone }));
++      } catch (e) { console.log(JSON.stringify({ ok: false, threw: String(e.code || e.message) })); }
++      db.close();`;
++    const presses = await Promise.all([runChild(pressScript), runChild(pressScript)]);
++    assert.ok(presses.every((p) => !p.threw), `no raw throws: ${JSON.stringify(presses)}`);
++    assert.equal(presses.filter((p) => p.ok && !p.alreadyDone).length, 1, "exactly one press printed");
++    const check = new Database(dbPath, { readonly: true });
++    assert.equal(check.prepare("SELECT COUNT(*) n FROM print_jobs").get().n, 1, "one print job across processes");
++    check.close();
++
++    const startScript = (idea) => `
++      import Database from "better-sqlite3";
++      import { startIdeaLine } from ${JSON.stringify(libUrl)};
++      const db = new Database(${JSON.stringify(dbPath)});
++      db.pragma("journal_mode = WAL"); db.pragma("busy_timeout = 5000");
++      const build = async () => { await new Promise((r) => setTimeout(r, 400));
++        return { ok: true, summary: "TEST", ir: { design: { name: "TEST beam" } },
++          plan: { questions: [], assumptions: [], sources: [] },
++          report: { verdict: "passes_checked", headline: "TEST passed" } }; };
++      try {
++        const r = await startIdeaLine(db, { userId: "u1", idea: ${JSON.stringify(idea)},
++          idempotencyKey: "xproc-key", deps: { build } });
++        console.log(JSON.stringify({ ok: r.ok, error: r.error || null,
++          lineId: r.line?.id || null, alreadyStarted: !!r.alreadyStarted }));
++      } catch (e) { console.log(JSON.stringify({ ok: false, threw: String(e.code || e.message) })); }
++      db.close();`;
++    const starts = await Promise.all([runChild(startScript(PASS_IDEA)), runChild(startScript(PASS_IDEA))]);
++    assert.ok(starts.every((s) => s.ok && !s.threw), `double start resolves: ${JSON.stringify(starts)}`);
++    assert.equal(new Set(starts.map((s) => s.lineId)).size, 1, "one line across processes");
++    const mismatch = await runChild(startScript(FAIL_IDEA));
++    assert.equal(mismatch.ok, false);
++    assert.equal(mismatch.error, "idempotency_key_reused");
++    const check2 = new Database(dbPath, { readonly: true });
++    assert.equal(check2.prepare("SELECT COUNT(*) n FROM conkay_idea_lines WHERE idempotency_key='xproc-key'").get().n, 1);
++    check2.close();
++  } finally { rmSync(dir, { recursive: true, force: true }); }
++});
++
++test("pass2 print step carries its app link; choices name the actual download file", async () => {
++  const { db, deps } = setup();
++  const r = await startIdeaLine(db, { userId: "u1", idea: PASS_IDEA, deps });
++  const choices = await printChoices(db, { userId: "u1", lineId: r.line.id, deps });
++  assert.equal(choices.downloadFile?.name, "beam.stl", "button can name the real file/format");
++  const printed = await pressIdeaStep(db, { userId: "u1", lineId: r.line.id, step: "print",
++    input: { printerId: "pr1", part: "TEST part", material: "PLA" }, deps });
++  assert.match(printed.line.steps[1].link, /view=make/);
++  assert.match(printed.line.steps[1].link, new RegExp(r.line.buildId));
++});

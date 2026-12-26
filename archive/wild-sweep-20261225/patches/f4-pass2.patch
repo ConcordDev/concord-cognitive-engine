@@ -1,0 +1,462 @@
+diff --git a/concord-frontend/components/research/desk/Notebook.test.tsx b/concord-frontend/components/research/desk/Notebook.test.tsx
+index dba1d9bcc6..9995a2b309 100644
+--- a/concord-frontend/components/research/desk/Notebook.test.tsx
++++ b/concord-frontend/components/research/desk/Notebook.test.tsx
+@@ -33,8 +33,10 @@ const COUNTS = { total: 3, supported: 1, refuted: 1, couldnt: 1 };
+ 
+ let listDown = false;
+ let empty = false;
++let questionsMode: 'empty'|'loading'|'many' = 'empty';
++let resolveQuestions: ((v: unknown) => void) | null = null;
+ beforeEach(() => {
+-  listDown = false; empty = false;
++  listDown = false; empty = false; questionsMode = 'empty'; resolveQuestions = null;
+   lensCall.mockReset();
+   lensCall.mockImplementation(async (_domain: string, action: string, input: Record<string, unknown>) => {
+     if (action === 'notebook-list') {
+@@ -44,7 +46,16 @@ beforeEach(() => {
+       return { ok: true, result: { entries, counts: empty ? { total: 0, supported: 0, refuted: 0, couldnt: 0 } : COUNTS,
+         total: entries.length, hasMore: false, note: 'Concord tests an idea when its autonomy setting allows.' } };
+     }
+-    if (action === 'notebook-questions') return { ok: true, result: { questions: [] } };
++    if (action === 'notebook-questions') {
++      if (questionsMode === 'loading') return new Promise((resolve) => { resolveQuestions = resolve; });
++      if (questionsMode === 'many') {
++        const offset = Number(input.offset || 0);
++        const all = Array.from({ length: 25 }, (_, i) => ({ id: `q${i + 1}`, question: `TEST own question ${i + 1}?`, status: 'pending', reason: null, claimId: null, createdAt: 100 - i }));
++        const page = all.slice(offset, offset + 20);
++        return { ok: true, result: { questions: page, total: 25, hasMore: offset + page.length < 25 } };
++      }
++      return { ok: true, result: { questions: [], total: 0, hasMore: false } };
++    }
+     if (action === 'notebook-suggest') {
+       const q = String(input.question || '');
+       if (q.length > 280) return { ok: true, result: { alreadySuggested: false, note: 'Turned down.',
+@@ -112,3 +123,31 @@ describe('Notebook', () => {
+     expect(screen.getByText(/Nothing here is sample data/)).toBeInTheDocument();
+   });
+ });
++
++
++describe('Notebook pass2 questions', () => {
++  it('questions loading is not None yet; pagination Showing X of Y + Show more', async () => {
++    questionsMode = 'loading';
++    const { unmount } = render(<Notebook />);
++    expect(await screen.findByText(/Reading your suggested questions/)).toBeInTheDocument();
++    expect(screen.queryByText(/None yet/)).not.toBeInTheDocument();
++    resolveQuestions?.({ ok: true, result: { questions: [], total: 0, hasMore: false } });
++    expect(await screen.findByText(/None yet/)).toBeInTheDocument();
++    unmount();
++    questionsMode = 'many';
++    render(<Notebook />);
++    expect(await screen.findByText('Showing 20 of 25')).toBeInTheDocument();
++    expect(screen.getByText('TEST own question 20?')).toBeInTheDocument();
++    expect(screen.queryByText('TEST own question 25?')).not.toBeInTheDocument();
++    fireEvent.click(screen.getByRole('button', { name: /Show more \(5 more\)/ }));
++    expect(await screen.findByText('TEST own question 25?')).toBeInTheDocument();
++    expect(screen.getByText('Showing 25 of 25')).toBeInTheDocument();
++  });
++
++  it('question counter counts emoji as code points', async () => {
++    render(<Notebook />);
++    await screen.findByText('TEST supported idea');
++    fireEvent.change(screen.getByLabelText('Your question'), { target: { value: '🔥🔥🔥 does heat change runtime?' } });
++    expect(screen.getByText(/29 of 280 characters/)).toBeInTheDocument();
++  });
++});
+diff --git a/concord-frontend/components/research/desk/Notebook.tsx b/concord-frontend/components/research/desk/Notebook.tsx
+index 95e9ff0d32..7133144682 100644
+--- a/concord-frontend/components/research/desk/Notebook.tsx
++++ b/concord-frontend/components/research/desk/Notebook.tsx
+@@ -11,7 +11,7 @@
+  */
+ 
+ import { useState } from 'react';
+-import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
++import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
+ import { call } from './data';
+ 
+ export interface NotebookEntry {
+@@ -68,13 +68,16 @@ export function Notebook() {
+     getNextPageParam: (last, pages) => (last.hasMore ? pages.reduce((n, p) => n + p.entries.length, 0) : undefined),
+     retry: false,
+   });
+-  const mine = useQuery({
++  const mine = useInfiniteQuery({
+     queryKey: ['research', 'notebook-questions'],
+-    queryFn: async () => {
+-      const r = await call<{ questions: Question[] }>('notebook-questions', { limit: 20, offset: 0 });
++    initialPageParam: 0,
++    queryFn: async ({ pageParam }) => {
++      const r = await call<{ questions: Question[]; total: number; hasMore: boolean }>(
++        'notebook-questions', { limit: 20, offset: pageParam });
+       if (!r.ok || !r.result) throw new Error(r.error || 'Your suggested questions could not be read.');
+-      return r.result.questions;
++      return r.result;
+     },
++    getNextPageParam: (last, pages) => (last.hasMore ? pages.reduce((n, p) => n + p.questions.length, 0) : undefined),
+     retry: false,
+   });
+   const first = list.data?.pages[0];
+@@ -86,7 +89,8 @@ export function Notebook() {
+   const error = list.error ? list.error.message : null;
+   const stale = !!error && !!entries?.length;
+   const loading = list.isLoading || list.isFetchingNextPage;
+-  const questions = mine.data || [];
++  const questions = mine.data ? mine.data.pages.flatMap((p) => p.questions) : null;
++  const questionTotal = mine.data?.pages[0]?.total ?? 0;
+   const questionError = mine.error ? mine.error.message : null;
+ 
+   const suggest = async () => {
+@@ -96,8 +100,7 @@ export function Notebook() {
+     setBusy(false);
+     if (!r.ok || !r.result) { setSaid(r.error || 'Your question was not saved.'); return; }
+     const q = r.result.question;
+-    qc.setQueryData<Question[]>(['research', 'notebook-questions'],
+-      (prev) => [q, ...(prev || []).filter((x) => x.id !== q.id)]);
++    await qc.invalidateQueries({ queryKey: ['research', 'notebook-questions'] });
+     setWords('');
+     setSaid(r.result.alreadySuggested
+       ? 'You had already suggested that — it is saved once, below.'
+@@ -225,21 +228,26 @@ export function Notebook() {
+             suggesting it does not start a run and does not promise it will be tested.
+             At most {QUESTION_MAX} characters, five suggestions a day. Only you see yours.</p>
+           <label className="rs-area" htmlFor="rs-notebook-question">Your question</label>
+-          <textarea id="rs-notebook-question" rows={4} maxLength={1000} value={words}
++          <textarea id="rs-notebook-question" rows={4} maxLength={10000} value={words}
+             onChange={(ev) => setWords(ev.target.value)}
+             placeholder="Does a hotter cell run for less time?" />
+-          <p className="rs-meta" aria-live="polite">{`${words.length} of ${QUESTION_MAX} characters`}</p>
++          <p className="rs-meta" aria-live="polite">{`${[...words].length} of ${QUESTION_MAX} characters`}</p>
+           <button type="button" className="rs-btn rs-main" disabled={!words.trim() || busy} onClick={() => void suggest()}>
+             {busy ? 'Saving…' : 'Suggest this question'}
+           </button>
+           {said ? <p role="status">{said}</p> : null}
+           <h3>Your suggested questions</h3>
+-          {questionError ? (
++          {questionError && !questions ? (
+             <><p className="rs-bad">{questionError}</p>
+             <button type="button" className="rs-btn" onClick={() => void mine.refetch()}>Try again</button></>
++          ) : questions === null ? (
++            <p className="rs-notebook-note">Reading your suggested questions…</p>
+           ) : questions.length === 0 ? (
+             <p className="rs-notebook-note">None yet. Yours will appear here with where they stand.</p>
+           ) : (
++            <>
++            {questionError ? <p role="status" className="rs-notebook-note">Showing the last read — refreshing failed: {questionError}</p> : null}
++            <p className="rs-notebook-note">Showing {questions.length} of {questionTotal}</p>
+             <ul className="rs-notebook-questions">
+               {questions.map((q) => (
+                 <li key={q.id}>
+@@ -253,6 +261,13 @@ export function Notebook() {
+                 </li>
+               ))}
+             </ul>
++            {mine.hasNextPage ? (
++              <button type="button" className="rs-btn" disabled={mine.isFetchingNextPage}
++                onClick={() => void mine.fetchNextPage()}>
++                {mine.isFetchingNextPage ? 'Reading…' : `Show more (${questionTotal - questions.length} more)`}
++              </button>
++            ) : null}
++            </>
+           )}
+         </aside>
+       </div>
+diff --git a/server/lib/conkay/research/notebook.js b/server/lib/conkay/research/notebook.js
+index fb62b797bc..075f305396 100644
+--- a/server/lib/conkay/research/notebook.js
++++ b/server/lib/conkay/research/notebook.js
+@@ -40,6 +40,7 @@ export const NOTEBOOK_LIMITS = Object.freeze({
+   questionsPerDay: 5,
+   checksPerDay: 10,
+   pageMax: 50,
++  questionInputMax: 10_000,
+ });
+ const DAY_SECONDS = 86_400;
+ const CHECK_STALE_SECONDS = 900;
+@@ -63,9 +64,17 @@ export function hasNotebookTables(db) {
+     const cols = (t) => new Set(db.prepare(`SELECT name FROM pragma_table_info('${t}')`).all().map((r) => r.name));
+     if (!QUESTION_COLUMNS.every((c) => cols("lab_notebook_questions").has(c))) return false;
+     if (!CHECK_COLUMNS.every((c) => cols("lab_notebook_checks").has(c))) return false;
+-    const indexes = new Map(db.prepare("SELECT name, \"unique\" AS uniq FROM pragma_index_list('lab_notebook_questions')")
+-      .all().map((r) => [r.name, r.uniq]));
+-    return indexes.get("idx_notebook_questions_hash") === 1 && indexes.has("idx_notebook_questions_user");
++    const indexShape = (table, name) => {
++      const row = db.prepare(`SELECT "unique" AS uniq, partial FROM pragma_index_list('${table}') WHERE name = ?`).get(name);
++      if (!row) return null;
++      const cols = db.prepare(`SELECT name FROM pragma_index_info('${name}') ORDER BY seqno`).all().map((r) => r.name);
++      return { uniq: row.uniq, partial: row.partial, cols };
++    };
++    const hash = indexShape("lab_notebook_questions", "idx_notebook_questions_hash");
++    const user = indexShape("lab_notebook_questions", "idx_notebook_questions_user");
++    return !!hash && hash.uniq === 1 && hash.partial === 1
++      && hash.cols.join(",") === "user_id,normalized_hash"
++      && !!user && user.cols.join(",") === "user_id,created_at";
+   } catch { return false; }
+ }
+ 
+@@ -84,6 +93,8 @@ const LABEL = {
+   failed: "Couldn't be tested — the try failed",
+   no_hypothesis: "Couldn't be tested — no testable idea",
+ };
++const KNOWN_STATUSES = new Set(Object.keys(LABEL));
++const statusOf = (status) => (KNOWN_STATUSES.has(status) ? status : "unknown");
+ const labelOf = (status) => LABEL[status] || "Couldn't be tested — no verdict was recorded";
+ 
+ /** Plain words for a recorded reason code; raw detail never reaches a reader. */
+@@ -101,14 +112,13 @@ function reasonWords(reason) {
+   return "The recorded reason is not shown here.";
+ }
+ 
+-/** A subject line with anything path- or link-shaped taken out. */
+-const cleanSubject = (s) => String(s || "")
+-  .replace(/\p{Cc}/gu, " ")
+-  .replace(/(?:[A-Za-z]:)?(?:\/[\w.@-]+){2,}/g, "[removed]")
+-  .replace(/https?:\/\/\S+/g, "[removed]")
+-  .replace(/\s+/g, " ").trim().slice(0, 500);
+-
+-const token = (v, max = 40) => (typeof v === "string" && new RegExp(`^[A-Za-z0-9._+\\-]{1,${max}}$`).test(v) ? v : null);
++/**
++ * A solver version is numeric/version-shaped only (3.1.2, v2.0,
++ * 17.4.0-rc1). A provider/model token in a corrupt row is not a version
++ * and never surfaces (provider-name rule).
++ */
++const versionOf = (v) => (typeof v === "string"
++  && /^v?\d+(?:\.\d+){0,3}(?:[-+][0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?$/.test(v) && v.length <= 40 ? v : null);
+ 
+ /**
+  * One claim row as a notebook entry: an allowlist projection. The idea is
+@@ -121,14 +131,16 @@ function entryOf(row) {
+   const read = detail.hypothesis ? readHypothesis(detail.hypothesis) : { ok: false };
+   const h = read.ok ? read.hypothesis : null;
+   const exp = h ? EXPERIMENTS[h.experiment] : null;
+-  const status = String(row.status || "");
++  const status = statusOf(String(row.status || ""));
+   const group = GROUP[status] || "couldnt";
+   const inputsOf = (values) => (exp && values
+     ? Object.entries(exp.inputs).map(([key, spec]) => ({ key, label: spec.label, value: values[key], unit: spec.unit || null }))
+     : null);
++  // No validated hypothesis, no free-form subject: a corrupt subject can
++  // carry paths, domains or model words, so the fallback is generic.
+   const idea = h ? sentence(h)
+     : status === "no_hypothesis" ? "No testable idea was proposed this time."
+-    : cleanSubject(row.subject) || "A recorded try whose test details are not readable.";
++    : "A recorded try whose test details are not readable.";
+   const dtuId = (status === "supported" || status === "refuted")
+     && typeof detail.dtuId === "string" && /^dtu_[A-Za-z0-9_-]{1,80}$/.test(detail.dtuId) ? detail.dtuId : null;
+   return {
+@@ -154,7 +166,7 @@ function entryOf(row) {
+     measured: finite(detail.measured) ? detail.measured : null,
+     value: finite(row.value) ? row.value : null,
+     unit: exp ? exp.outputs[h.prediction.output].unit || null : null,
+-    engine: exp ? { name: exp.engine, op: exp.op, version: token(detail.engine?.version) } : null,
++    engine: exp ? { name: exp.engine, op: exp.op, version: versionOf(detail.engine?.version) } : null,
+     evidenceSha: typeof row.evidence_sha === "string" && /^[0-9a-f]{64}$/.test(row.evidence_sha) ? row.evidence_sha : null,
+     dtuId,
+     createdAt: row.created_at,
+@@ -175,7 +187,8 @@ function countsOf(db) {
+   const byStatus = {};
+   let total = 0, supported = 0, refuted = 0;
+   for (const r of rows) {
+-    byStatus[r.status] = r.n;
++    const key = statusOf(String(r.status || ""));
++    byStatus[key] = (byStatus[key] || 0) + r.n;
+     total += r.n;
+     if (r.status === "supported") supported += r.n;
+     if (r.status === "refuted") refuted += r.n;
+@@ -226,9 +239,14 @@ export function getNotebookEntry(db, { id } = {}) {
+ 
+ /** Same words, same question: case, spacing, punctuation and accents folded. */
+ export function normalizeQuestion(question) {
+-  return String(question || "").toLowerCase().normalize("NFKD")
++  return String(question || "")
++    .replace(/ß/g, "ss").replace(/ẞ/g, "ss")
++    .replace(/æ/g, "ae").replace(/Æ/g, "ae")
++    .replace(/œ/g, "oe").replace(/Œ/g, "oe")
++    .toLowerCase().normalize("NFKD")
+     .replace(/[\u0300-\u036f]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+ }
++const codePoints = (text) => [...text].length;
+ 
+ const questionView = (row) => ({
+   id: row.id, question: row.question, status: row.status,
+@@ -236,12 +254,13 @@ const questionView = (row) => ({
+   createdAt: row.created_at, decidedAt: row.decided_at ?? null,
+ });
+ 
++const LINK_LIKE = /https?:\/\/|www\.|\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b|\b(?:[a-z0-9][a-z0-9-]{1,}\.)+(?:com|org|net|io|ai|dev|co|edu|gov|mil|info|biz|xyz|app|site|online|tech|me|us|uk|de|fr|jp|cn|in|au|ca|eu|tv|cc|gg|sh|fm|ly|to|gl|be|at|it|es|nl|se|no|fi|dk|nz|za|br|mx|kr|tw|hk|sg|ch|pl|ru|tr|il|ae|sa|eg|ng|ke|ar|cl|pe|ve|id|th|vn|ph|my|pk|bd|lk|np|mm|kh|la|ie|pt|gr|cz|hu|ro|bg|hr|sk|si|lt|lv|ee|is|lu|mt|cy|ad|mc|li|sm|va|me|rs|ba|mk|al|md|ua|by|ge|am|az|kz|uz|kg|tj|tm|af|iq|ir|sy|lb|jo|ye|om|qa|kw|bh|dz|ma|tn|ly|sd|et|gh|ci|cm|sn|ml|bf|ne|td|so|ug|tz|rw|zm|zw|bw|na|mz|ao|mg|mu|sc|fj|pg|sb|vu|nc|pf|ws|to|ki|fm|mh|pw|nr|tv|ck|nu|tk|as|gu|mp|pr|vi|ai|aw|cw|sx|bq|bl|mf|pm|wf|yt|re|gp|mq|gf|sr|gy|bz|cr|sv|gt|hn|ni|pa|cu|do|ht|jm|tt|bs|bb|lc|vc|gd|ag|dm|kn|bm|ky|tc|vg|fk|gs|sh|io|ac|ta|eu|su|yu|tp|um|bv|hm|aq|tf|sj|ax|fo|gg|im|je|eu|int|arpa|onion|local|internal|home|lan|corp|example|test|invalid|localhost)(?:[/:?#]\S*)?\b|\b[a-z0-9-]+(?:\.[a-z0-9-]+)+\/\S*/i;
+ function declineReason(text) {
+-  if (text.length > NOTEBOOK_LIMITS.questionMax) {
++  if (codePoints(text) > NOTEBOOK_LIMITS.questionMax) {
+     return `Too long — a suggested question is at most ${NOTEBOOK_LIMITS.questionMax} characters, so it can become one testable idea.`;
+   }
+-  if (/https?:\/\/|www\./i.test(text)) return "Links are not accepted here — say the question in your own words.";
+-  if (text.length < NOTEBOOK_LIMITS.questionMin) return "Too short to test — say a little more about what should be checked.";
++  if (LINK_LIKE.test(text)) return "Links are not accepted here — say the question in your own words.";
++  if (codePoints(text) < NOTEBOOK_LIMITS.questionMin) return "Too short to test — say a little more about what should be checked.";
+   return null;
+ }
+ 
+@@ -258,8 +277,12 @@ export function suggestQuestion(db, { userId, question, now = Date.now() } = {})
+   if (!db) return no("no_database", "No database is available for the notebook.");
+   ensureNotebookSchema(db);
+   try { db.pragma("busy_timeout = 5000"); } catch { /* read-only handle */ }
+-  const raw = String(question || "").replace(/\p{Cc}/gu, " ").replace(/\s+/g, " ").trim().slice(0, 5000);
++  const raw = String(question || "").replace(/\p{Cc}/gu, " ").replace(/\s+/g, " ").trim();
+   if (!raw) return no("question_needed", "Write the question first.");
++  if (codePoints(raw) > NOTEBOOK_LIMITS.questionInputMax) {
++    return no("question_too_long",
++      `That is far longer than a suggested question can be (at most ${NOTEBOOK_LIMITS.questionMax} characters). Nothing was saved.`);
++  }
+   const hash = crypto.createHash("sha256").update(normalizeQuestion(raw)).digest("hex");
+   const reason = declineReason(raw);
+   const at = Math.floor(now / 1000);
+@@ -273,7 +296,7 @@ export function suggestQuestion(db, { userId, question, now = Date.now() } = {})
+     db.prepare(`INSERT INTO lab_notebook_questions
+       (id, user_id, question, normalized_hash, status, reason, claim_id, created_at, decided_at)
+       VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?)`)
+-      .run(id, me, raw.slice(0, 1000), hash, reason ? "declined" : "pending", reason, at, reason ? at : null);
++      .run(id, me, raw, hash, reason ? "declined" : "pending", reason, at, reason ? at : null);
+     return { row: db.prepare("SELECT * FROM lab_notebook_questions WHERE id = ?").get(id), already: false };
+   });
+   let out;
+@@ -361,7 +384,7 @@ export async function checkMyself(db, { userId, claimId, run = runEngine, reacha
+   if (gate.busy) return no("busy_try_again", "This test is being checked right now, so it was not run twice. Wait a moment and press again.");
+ 
+   const recorded = {
+-    status: row.status, label: labelOf(row.status),
++    status: statusOf(String(row.status || "")), label: labelOf(statusOf(String(row.status || ""))),
+     measured: finite(detail.measured) ? detail.measured : null,
+     value: finite(row.value) ? row.value : null,
+   };
+@@ -421,8 +444,8 @@ export async function checkMyself(db, { userId, claimId, run = runEngine, reacha
+       measured: found.measured,
+       value,
+       baselineValue: baseline ? readOutput(h, baseline.outputs) : null,
+-      sameVerdict: found.verdict === row.status,
+-      engine: { name: exp.engine, op: exp.op, version: token(result.provenance?.version) },
++      sameVerdict: found.verdict === recorded.status,
++      engine: { name: exp.engine, op: exp.op, version: versionOf(result.provenance?.version) },
+       reason: null,
+     });
+   } catch {
+diff --git a/server/migrations/558_lab_notebook_questions.js b/server/migrations/558_lab_notebook_questions.js
+index e10336bd12..656b3b1602 100644
+--- a/server/migrations/558_lab_notebook_questions.js
++++ b/server/migrations/558_lab_notebook_questions.js
+@@ -38,6 +38,30 @@ function addColumns(db, table, columns) {
+   }
+ }
+ 
++const EXPECTED_INDEXES = {
++  idx_notebook_questions_user: { table: "lab_notebook_questions", cols: ["user_id", "created_at"], unique: 0, partial: 0 },
++  idx_notebook_questions_hash: { table: "lab_notebook_questions", cols: ["user_id", "normalized_hash"], unique: 1, partial: 1 },
++  idx_notebook_checks_user: { table: "lab_notebook_checks", cols: ["user_id", "created_at"], unique: 0, partial: 0 },
++  idx_notebook_checks_claim: { table: "lab_notebook_checks", cols: ["claim_id", "status", "created_at"], unique: 0, partial: 0 },
++};
++
++/**
++ * A pre-existing index squatting on one of our names with the wrong shape
++ * (non-unique hash index, wrong columns, missing partial predicate) is
++ * dropped so the create below rebuilds it — 558 is unlanded in-stack, so
++ * repairing the shape is free and no row is touched.
++ */
++function dropWrongShapeIndexes(db) {
++  for (const [name, want] of Object.entries(EXPECTED_INDEXES)) {
++    const row = db.prepare(`SELECT "unique" AS uniq, partial FROM pragma_index_list('${want.table}') WHERE name = ?`).get(name);
++    if (!row) continue;
++    const cols = db.prepare(`SELECT name FROM pragma_index_info('${name}') ORDER BY seqno`).all().map((r) => r.name);
++    if (row.uniq !== want.unique || row.partial !== want.partial || cols.join(",") !== want.cols.join(",")) {
++      db.exec(`DROP INDEX IF EXISTS ${name}`);
++    }
++  }
++}
++
+ export function up(db) {
+   db.exec(`CREATE TABLE IF NOT EXISTS lab_notebook_questions (
+     id TEXT PRIMARY KEY,
+@@ -63,6 +87,7 @@ export function up(db) {
+   )`);
+   addColumns(db, "lab_notebook_questions", QUESTION_COLUMNS);
+   addColumns(db, "lab_notebook_checks", CHECK_COLUMNS);
++  dropWrongShapeIndexes(db);
+   // Duplicate question rows from before the unique index existed: the
+   // earliest row keeps the hash, later rows keep everything except the
+   // hash, so no question is deleted to make the index fit (558 is
+diff --git a/server/tests/conkay-lab-notebook.test.js b/server/tests/conkay-lab-notebook.test.js
+index 211b0b0a7d..f71b2cbecc 100644
+--- a/server/tests/conkay-lab-notebook.test.js
++++ b/server/tests/conkay-lab-notebook.test.js
+@@ -360,3 +360,72 @@ test("intensity copy is honest and suggesting never runs anything", () => {
+     else process.env.CONCORD_AI_INTENSITY = prev;
+   }
+ });
++
++test("pass2 sanitizer: corrupt status/version/subject never launder tokens", () => {
++  const db = setup();
++  const ins = db.prepare(`INSERT INTO conkay_research_claims
++    (id, user_id, subject, property, value, unit, locator, tier, evidence_sha, status, detail_json, created_at)
++    VALUES (?, ?, ?, 'losses', NULL, 'MW', NULL, NULL, NULL, ?, ?, ?)`);
++  ins.run("c-corrupt", RESEARCHER, "/SECRETpath C:\\SECRETwin\\file example.com SECRETmodel words",
++    "SECRETstatus", JSON.stringify({ hypothesis: H, engine: { version: "SECRETmodel-v9" } }),
++    "2026-12-26T00:00:00.000Z");
++  ins.run("c-corrupt2", RESEARCHER, "\\\\SECRETserver\\share ~/SECRETtilde ./SECRETdot file:///SECRETfile",
++    "anotherSECRETstatus", JSON.stringify({ reason: "boom" }), "2026-12-26T01:00:00.000Z");
++  const all = listNotebook(db, { limit: 50 });
++  const text = JSON.stringify(all);
++  assert.doesNotMatch(text, /SECRET|example\.com/);
++  assert.equal(all.counts.byStatus.unknown, 2);
++  assert.equal(all.counts.byStatus.SECRETstatus, undefined);
++  const corrupt = all.entries.find((e) => e.id === "c-corrupt");
++  assert.equal(corrupt.status, "unknown");
++  assert.equal(corrupt.group, "couldnt");
++  assert.equal(corrupt.engine.version, null);
++  assert.equal(getNotebookEntry(db, { id: "c-supported" }).entry.engine.version, "3.1.2");
++});
++
++test("pass2 suggest edges: bare domain, ß folding, full hash, emoji code points", () => {
++  const db = setup();
++  const bare = suggestQuestion(db, { userId: "person-a", question: "What does example.com say about heat?" });
++  assert.equal(bare.question.status, "declined");
++  assert.match(bare.question.reason, /link/i);
++  const sharp = suggestQuestion(db, { userId: "person-a", question: "Does Straße heat change runtime?" });
++  const folded = suggestQuestion(db, { userId: "person-a", question: "Does STRASSE heat change runtime?" });
++  assert.equal(folded.question.id, sharp.question.id);
++  assert.equal(folded.alreadySuggested, true);
++  assert.equal(normalizeQuestion("Straße"), normalizeQuestion("STRASSE"));
++  const prefix = `Why ${"x".repeat(6000)}`;
++  const longA = suggestQuestion(db, { userId: "person-b", question: `${prefix} alpha?` });
++  const longB = suggestQuestion(db, { userId: "person-b", question: `${prefix} beta?` });
++  assert.equal(longA.question.status, "declined");
++  assert.equal(longB.question.status, "declined");
++  assert.notEqual(longB.question.id, longA.question.id);
++  assert.equal(longB.alreadySuggested, false);
++  assert.ok([...longA.question.question].length > 5000, "stored declined text is not silently truncated");
++  assert.match(longA.question.question, /alpha\?$/);
++  const emoji = suggestQuestion(db, { userId: "person-c", question: `${"🔥".repeat(200)} does heat change runtime?` });
++  assert.equal(emoji.question.status, "pending", "200 emoji + words is within 280 code points");
++  const huge = suggestQuestion(db, { userId: "person-c", question: `Why ${"y".repeat(20000)}?` });
++  assert.equal(huge.ok, false);
++  assert.equal(huge.error, "question_too_long");
++});
++
++test("pass2 migration 558 repairs wrong-shape named indexes, idempotent", () => {
++  for (const squat of [
++    "CREATE INDEX idx_notebook_questions_hash ON lab_notebook_questions (user_id, normalized_hash)",
++    "CREATE UNIQUE INDEX idx_notebook_questions_hash ON lab_notebook_questions (question)",
++    "CREATE UNIQUE INDEX idx_notebook_questions_hash ON lab_notebook_questions (user_id, normalized_hash)",
++    "CREATE INDEX idx_notebook_questions_hash ON lab_notebook_questions (normalized_hash)",
++  ]) {
++    const db = new Database(":memory:");
++    m558(db);
++    db.exec("DROP INDEX idx_notebook_questions_hash");
++    db.exec(squat);
++    assert.equal(hasNotebookTables(db), false, squat);
++    m558(db);
++    assert.ok(hasNotebookTables(db), squat);
++    const idx = db.prepare("SELECT \"unique\" AS uniq, partial FROM pragma_index_list('lab_notebook_questions') WHERE name='idx_notebook_questions_hash'").get();
++    assert.deepEqual(idx, { uniq: 1, partial: 1 });
++    m558(db);
++    assert.ok(hasNotebookTables(db));
++  }
++});

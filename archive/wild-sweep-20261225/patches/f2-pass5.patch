@@ -1,0 +1,664 @@
+diff --git a/server/lib/conkay/build/family-tree.js b/server/lib/conkay/build/family-tree.js
+index 2f268f99e9..dc9d536d40 100644
+--- a/server/lib/conkay/build/family-tree.js
++++ b/server/lib/conkay/build/family-tree.js
+@@ -594,10 +594,38 @@ const SOLVER_PROP_KEYS = [
+   "minRad", "maxRad", "swingFoot", "supportFoot", "maxTorque", "gains",
+ ];
+ for (const k of SOLVER_PROP_KEYS) PROP_KEYS.add(k);
++
++// Pass 5 (F2-AUDIT-4 defects 1–2): declared inputs the pass-4 derivation
++// missed — validator-schema keys (kind-qualified props paths),
++// catalogue.js example keys, direct props reads — plus the
++// presence/structured keys whose drop reasons misdescribed them
++// (notFitted/applicability/massExcludes/drawing carry sanitized below).
++// The completeness pin now derives from all of those sources, so every
++// declared key is carried here or named in FAMILY_COPY_DROPPED_PROP_KEYS.
++const DECLARED_PROP_KEYS = [
++  // Validator schema + direct reads (bolt-joint inputs, make buy-vs-make).
++  "spacing", "holeCountLoadDirection", "boltPretension", "plateGrossWidth",
++  "boltCoordinates", "loadVector", "grade", "qty", "flangeYield",
++  "purchased", "shear", "tension", "axial", "moment",
++  // catalogue.js example inputs (thermal/pipe/chemistry/bolt-screen/…).
++  "Tinf", "air", "at", "awg", "axialForceN", "base", "boltScreen", "bolts",
++  "crash", "emissivity", "energyJ", "fluid", "from", "fuel", "geometry",
++  "head", "joint", "joint.boltScreen", "kinematicViscosity", "left", "link",
++  "liquid", "maxVoltageDrop", "mechanism", "minFlow", "minRuntime",
++  "molarMass", "momentNm", "mustLift", "openToAir", "op", "oxidizer", "pH",
++  "phi", "plates", "prandtl", "resistivity", "right", "roughness",
++  "shearForceN", "specificHeat", "stallAngle", "supply", "targetTemperature",
++  "tiltRequired", "to", "ultimatePa", "viscosity", "wallConductivity",
++  "wire", "yieldPa",
++  // Presence/structured solver keys (sanitized in cleanValue) + their
++  // structured subkeys.
++  "notFitted", "applicability", "massExcludes", "massCoveredElsewhere",
++  "drawing", "field", "required", "actual", "mismatches", "unchecked", "ok",
++];
++for (const k of DECLARED_PROP_KEYS) PROP_KEYS.add(k);
+ export const FAMILY_COPY_PROP_KEYS = PROP_KEYS;
+ export const FAMILY_COPY_DROPPED_PROP_KEYS = {
+   "actuatorSpecs": "per-link spec map keyed by link id; not genericised (seam)",
+-  "applicability": "free-text applicability note, not a solver scalar",
+   "assembly": "assembly label/reference with no vocabulary; structure carries via edges",
+   "basisNote": "free-text basis note (provenance prose)",
+   "body": "compiler body reference, regenerated on the copy",
+@@ -607,9 +635,12 @@ export const FAMILY_COPY_DROPPED_PROP_KEYS = {
+   "construction": "free-text construction description, no vocabulary",
+   "covers": "free-text coverage list",
+   "designChoices": "compiler packaging choices, regenerated on the copy",
++  "designChoice": "free-text design-choice prose, no vocabulary",
++  "needs": "applicability needs list of provide-tokens; mismatch/unchecked structure carries, needs do not",
++  "output": "external engine request output name in an engineRun payload; not carried",
++  "smiles": "external engine request molecule string in an engineRun payload; not carried",
+   "dimensionsSource": "provenance source text",
+   "dragCoefficientSource": "provenance source text",
+-  "drawing": "drawing number/title metadata, not a solver input",
+   "engine": "external engine request identity; engineRun payloads are not carried",
+   "engineRun": "external engine request payload may embed private inputs; not carried",
+   "estimates": "estimate prose/metadata, not declared solver scalars",
+@@ -619,14 +650,10 @@ export const FAMILY_COPY_DROPPED_PROP_KEYS = {
+   "gearRatiosSource": "provenance source text",
+   "integrator": "dynamics integrator label with no vocabulary",
+   "linkId": "link identifier reference; not genericised (seam)",
+-  "massCoveredElsewhere": "free-text mass-coverage list",
+-  "massExcludes": "free-text excluded-items list",
+   "method": "free-text method prose",
+   "model": "free-text model label, no vocabulary",
+   "name": "free-text name",
+-  "notFitted": "free-text not-fitted reason prose",
+   "number": "drawing/document number metadata",
+-  "op": "external engine operation in an engineRun payload; not carried",
+   "packaging": "compiler-generated packaging layout, regenerated from vehicle/seats/components",
+   "parameterId": "parameter identifier reference with no genericisation map",
+   "parent": "link-tree parent id; link ids genericise only with a tree map (seam)",
+@@ -673,6 +700,10 @@ const KIND_VOCAB = new Set([
+   "Part", "Assembly", "Beam", "Bolt", "Joint", "Plate", "Seat", "Tire",
+   "Actuator", "Limb", "Material", "SafetyCase", "SafetyFunction",
+   "SafetyTrain", "SafetyComponent", "SupportItem",
++  // Joint.props.kind values (bolt-joint-inputs schema, pass 5): the same
++  // "kind" key carries the joint design kind inside Joint props.
++  "bearing", "slip-critical", "friction-grip", "preloaded-tension",
++  "tension-control",
+ ]);
+ const SALT_VOCAB = new Set([
+   "NaCl", "KCl", "CaCl2", "CaCl2·2H2O", "MgCl2", "MgCl2·6H2O", "MgSO4·7H2O",
+@@ -695,11 +726,18 @@ const ENUM_VOCAB = {
+   axis: new Set(["x", "y", "z"]),
+   fix: new Set(["x", "y", "z", "rx", "ry", "rz"]),
+   fayingSurface: new Set(["A", "B", "C"]),
+-  holeType: new Set(["standard", "oversize", "slotted", "short-slotted", "long-slotted"]),
+-  fatigueCategory: new Set(["A", "B", "C", "D", "E", "Eprime", "F"]),
++  holeType: new Set(["standard", "oversize", "oversized", "slotted", "short-slotted",
++    "long-slotted", "parallel-to-load", "perpendicular-to-load"]),
++  fatigueCategory: new Set(["A", "B", "B'", "C", "C'", "D", "E", "E'", "Eprime", "F"]),
+   support: new Set(["simply-supported", "cantilever", "fixed", "pinned", "free", "guided"]),
+   type: new Set(["CONTAINS", "SUPPORTS", "CONNECTS", "point", "udl", "rect", "disk",
+-    "annulus", "pipe", "adiabatic", "conv", "q", "T"]),
++    "annulus", "pipe", "pump", "adiabatic", "conv", "q", "T"]),
++  // Pass 5 vocabularies: bolt grade (bolt-joint-inputs schema), chemistry
++  // mechanism/op (reacting-chemistry solver contract).
++  grade: new Set(["astm-a307", "astm-a325", "astm-a490", "astm-f1852",
++    "astm-f2280", "iso-3506-a2-70", "iso-3506-a2-80"]),
++  mechanism: new Set(["gri30.yaml", "h2o2.yaml"]),
++  op: new Set(["equilibrium", "ignition", "flameSpeed", "descriptors"]),
+   // Pass 4 vocabularies for newly-carried solver enum inputs. Each mirrors
+   // the solver/catalogue contract; anything else drops, never launders.
+   environment: new Set(["indoor-dry", "outdoor-urban", "outdoor-rural",
+@@ -715,7 +753,8 @@ const ENUM_VOCAB = {
+   classId: new Set(["hdpe", "graphene", "basalt_fiber"]),
+   basis: new Set(["mass", "volume", "unknown"]),
+   schema: new Set(["conkay.material-ir/1"]),
+-  state: new Set(["estimated", "measured", "computed", "declared"]),
++  state: new Set(["estimated", "measured", "computed", "declared",
++    "sourced", "placeholder", "requirement"]),
+   foot: new Set(["L", "R"]),
+   rail: new Set(["actuators", "sensors", "compute", "power"]),
+   face: new Set(["+x", "-x", "+y", "-y", "+z", "-z"]),
+@@ -729,9 +768,39 @@ function isLibraryComponent(id) {
+   try { return !!getComponent(id); } catch { return false; }
+ }
+ 
++// Chemistry composition strings ("CH4:1", "O2:1, N2:3.76"): every species
++// must parse as real element symbols, so a planted one-token name cannot
++// launder through fuel/oxidizer (pass 5).
++const ELEMENTS = new Set(("H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca "
++  + "Sc Ti V Cr Mn Fe Co Ni Cu Zn Ga Ge As Se Br Kr Rb Sr Y Zr Nb Mo Tc Ru Rh "
++  + "Pd Ag Cd In Sn Sb Te I Xe Cs Ba La Ce Pr Nd Pm Sm Eu Gd Tb Dy Ho Er Tm "
++  + "Yb Lu Hf Ta W Re Os Ir Pt Au Hg Tl Pb Bi Po At Rn Fr Ra Ac Th Pa U").split(" "));
++function isSpeciesFormula(s) {
++  if (!s || s.length > 24) return false;
++  let i = 0;
++  while (i < s.length) {
++    const two = s.slice(i, i + 2);
++    if (ELEMENTS.has(two)) i += 2;
++    else if (ELEMENTS.has(s[i])) i += 1;
++    else return false;
++    while (i < s.length && /\d/.test(s[i])) i += 1;
++  }
++  return i === s.length;
++}
++function cleanComposition(value) {
++  const parts = value.split(",").map((p) => p.trim()).filter(Boolean);
++  if (!parts.length || parts.length > 8) return undefined;
++  for (const part of parts) {
++    const m = part.match(/^([A-Za-z0-9]+)(?::(\d+(?:\.\d+)?))?$/);
++    if (!m || !isSpeciesFormula(m[1])) return undefined;
++  }
++  return parts.join(", ");
++}
++
+ function cleanString(key, value) {
+   if (typeof value !== "string" || value.length > 80) return undefined;
+   if (key === "component") return isLibraryComponent(value) ? value : undefined;
++  if (key === "fuel" || key === "oxidizer") return cleanComposition(value.trim());
+   if (ENUM_VOCAB[key]) return ENUM_VOCAB[key].has(value) ? value : undefined;
+   if (STRING_KEYS.has(key)) {
+     // id/member/node/part/i/j/material/role/solver: structural references
+@@ -749,8 +818,128 @@ function cleanString(key, value) {
+ // carry a planted token.
+ const ID_REF_KEYS = new Set(["function", "train", "trains", "components",
+   "requires", "anyOf", "dcBus", "contacts", "dragCoefficientFrom",
+-  "frontalAreaFrom", "stanceLegBodies"]);
++  "frontalAreaFrom", "stanceLegBodies", "base", "from", "to", "link"]);
++
++// Presence/structured solver keys (pass 5, F2-AUDIT-4 defect 2): these are
++// read by solvers with presence/structured semantics, so dropping them
++// silently changed copy verdicts (not-fitted mass counted, variant
++// warning removed). They carry sanitized: presence and structure survive,
++// prose and planted tokens do not.
++const APPLICABILITY_FIELDS = new Set(["fuelType", "drivetrain", "enginePattern",
++  "engineTorqueNm", "engineMaxRpm", "boltPattern", "wheelDiameterIn",
++  "wheelWidthIn", "loadPerTyreKg", "requiredTopSpeedKmh", "spindle",
++  "frontSuspension", "rearSuspension", "engineId", "seatHipBreadthM",
++  "transmissionType", "vehicleMassKg"]);
++function cleanApplicabilityValue(v, depth = 0) {
++  if (v == null || typeof v === "boolean") return v;
++  if (typeof v === "number") return Number.isFinite(v) ? v : undefined;
++  if (typeof v === "string") {
++    // Enum/quantity strings carry; prose and tokens genericise so the
++    // mismatch warning still reads as a warning.
++    const cleaned = cleanString("fuelType", v) ?? cleanString("value", v);
++    return cleaned ?? "stated value (details not carried in a shared copy)";
++  }
++  if (depth > 3) return undefined;
++  if (Array.isArray(v)) {
++    return v.slice(0, 20).map((x) => cleanApplicabilityValue(x, depth + 1))
++      .filter((x) => x !== undefined);
++  }
++  if (typeof v === "object") {
++    const out = {};
++    for (const k of ["min", "max"]) {
++      const cleaned = cleanApplicabilityValue(v[k], depth + 1);
++      if (cleaned !== undefined) out[k] = cleaned;
++    }
++    return Object.keys(out).length ? out : undefined;
++  }
++  return undefined;
++}
++function cleanApplicability(value) {
++  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
++  const out = {};
++  if (typeof value.ok === "boolean") out.ok = value.ok;
++  if (Array.isArray(value.mismatches)) {
++    out.mismatches = value.mismatches.slice(0, 50)
++      .filter((m) => m && APPLICABILITY_FIELDS.has(m.field))
++      .map((m) => ({ field: m.field,
++        required: cleanApplicabilityValue(m.required),
++        actual: cleanApplicabilityValue(m.actual) }));
++  }
++  if (Array.isArray(value.unchecked)) {
++    out.unchecked = value.unchecked.slice(0, 50)
++      .filter((u) => u && APPLICABILITY_FIELDS.has(u.field))
++      .map((u) => ({ field: u.field,
++        reason: "not checked (details not carried in a shared copy)" }));
++  }
++  return Object.keys(out).length ? out : undefined;
++}
++
++// Pipe network sub-ids (nodes/links inside props.pipeNetwork) genericise
++// consistently so from/to/minFlow references still resolve in the copy
++// and a planted sub-id cannot launder (pass 5).
++function cleanPipeNetwork(value, nodeIdMap = new Map()) {
++  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
++  const pipeNodeMap = new Map();
++  const pipeNodes = (Array.isArray(value.nodes) ? value.nodes : []).slice(0, 500)
++    .filter((n) => n && typeof n.id === "string" && ID_LIKE.test(n.id));
++  pipeNodes.forEach((n, i) => pipeNodeMap.set(n.id, `pipe-node-${i + 1}`));
++  const pipeLinkMap = new Map();
++  const pipeLinks = (Array.isArray(value.links) ? value.links : []).slice(0, 500)
++    .filter((l) => l && typeof l.id === "string" && ID_LIKE.test(l.id)
++      && pipeNodeMap.has(l.from) && pipeNodeMap.has(l.to));
++  pipeLinks.forEach((l, i) => pipeLinkMap.set(l.id, `pipe-link-${i + 1}`));
++  const cleanRest = (obj, skip) => {
++    const out = {};
++    for (const [k, v] of Object.entries(obj)) {
++      if (skip.has(k) || !PROP_KEYS.has(k)) continue;
++      const cleaned = cleanValue(k, v, 1, nodeIdMap);
++      if (cleaned !== undefined) out[k] = cleaned;
++    }
++    return out;
++  };
++  const out = {};
++  for (const [k, v] of Object.entries(value)) {
++    if (k === "nodes") {
++      out.nodes = pipeNodes.map((n) => ({ id: pipeNodeMap.get(n.id),
++        ...cleanRest(n, new Set(["id"])) }));
++    } else if (k === "links") {
++      out.links = pipeLinks.map((l) => ({ id: pipeLinkMap.get(l.id),
++        from: pipeNodeMap.get(l.from), to: pipeNodeMap.get(l.to),
++        ...cleanRest(l, new Set(["id", "from", "to"])) }));
++    } else if (k === "minFlow" && Array.isArray(v)) {
++      out.minFlow = v.slice(0, 100)
++        .filter((m) => m && pipeLinkMap.has(m.link))
++        .map((m) => ({ link: pipeLinkMap.get(m.link),
++          ...(cleanValue("value", m.value) !== undefined
++            ? { value: cleanValue("value", m.value) } : {}) }));
++    } else if (PROP_KEYS.has(k)) {
++      const cleaned = cleanValue(k, v, 1, nodeIdMap);
++      if (cleaned !== undefined) out[k] = cleaned;
++    }
++  }
++  return Object.keys(out).length ? out : undefined;
++}
++
+ function cleanValue(key, value, depth = 0, nodeIdMap = new Map()) {
++  // Presence/structured keys first: their semantics are not scalar.
++  if (key === "notFitted") {
++    if (!value) return value === false ? false : undefined;
++    return { reason: "not fitted in this design (reason not carried in a shared copy)" };
++  }
++  if (key === "applicability") return cleanApplicability(value);
++  if (key === "massExcludes" || key === "massCoveredElsewhere") {
++    if (!Array.isArray(value)) return undefined;
++    // Count preserved (the kerb-mass caveat counts excluded items);
++    // item prose does not carry.
++    return value.slice(0, 500)
++      .map(() => "excluded item (details not carried in a shared copy)");
++  }
++  if (key === "drawing") {
++    // Presence targets the GA-drawing solver; number/title are metadata
++    // and stay dropped (solver defaults apply on the copy).
++    return value && typeof value === "object" ? {} : undefined;
++  }
++  if (key === "pipeNetwork") return cleanPipeNetwork(value, nodeIdMap);
+   if (ID_REF_KEYS.has(key)) {
+     if (typeof value === "string") return nodeIdMap.get(value);
+     if (Array.isArray(value)) {
+@@ -770,7 +959,12 @@ function cleanValue(key, value, depth = 0, nodeIdMap = new Map()) {
+   }
+   if (typeof value === "object") {
+     const out = {};
+-    for (const [k, v] of Object.entries(value).slice(0, 80)) {
++    // Filter first, then a generous cap (pass 5): the old slice(0, 80)
++    // before filtering silently dropped solver inputs by position on
++    // rich nodes. The bound sits above the distinct carried-key count,
++    // so it cannot bind on real designs.
++    for (const [k, v] of Object.entries(value)) {
++      if (Object.keys(out).length >= 1000) break;
+       if (!PROP_KEYS.has(k)) continue;
+       const cleaned = cleanValue(k, v, depth + 1, nodeIdMap);
+       if (cleaned !== undefined) out[k] = cleaned;
+@@ -835,7 +1029,9 @@ function cleanFrameModel(fm, nodeIdMap = new Map()) {
+ function cleanProps(props, nodeIdMap = new Map()) {
+   if (!props || typeof props !== "object") return undefined;
+   const out = {};
+-  for (const [k, v] of Object.entries(props).slice(0, 80)) {
++  // Filter first, generous cap — see cleanValue (pass 5).
++  for (const [k, v] of Object.entries(props)) {
++    if (Object.keys(out).length >= 1000) break;
+     if (!PROP_KEYS.has(k)) continue;
+     const cleaned = k === "frameModel" ? cleanFrameModel(v, nodeIdMap) : cleanValue(k, v, 0, nodeIdMap);
+     if (cleaned !== undefined) out[k] = cleaned;
+@@ -963,8 +1159,18 @@ function sanitizedCopy(parent, name) {
+       id: `case-${ci + 1}`,
+       loads: (Array.isArray(c?.loads) ? c.loads : []).slice(0, 200)
+         .filter((l) => nodeIdMap.has(l?.target))
+-        .map((l) => ({ target: nodeIdMap.get(l.target), pointLoad: cleanValue("pointLoad", l.pointLoad) }))
+-        .filter((l) => l.pointLoad !== undefined),
++        .map((l) => {
++          // Declared load components (LoadCase.loads schema, pass 5):
++          // shear/tension/axial/moment carry like pointLoad, or the copy
++          // silently loses its loads and every joint verdict with them.
++          const out = { target: nodeIdMap.get(l.target) };
++          for (const k of ["pointLoad", "shear", "tension", "axial", "moment"]) {
++            const cleaned = cleanValue(k, l[k]);
++            if (cleaned !== undefined) out[k] = cleaned;
++          }
++          return out;
++        })
++        .filter((l) => Object.keys(l).length > 1),
+     }));
+   const requirements = (Array.isArray(ir.requirements) ? ir.requirements : []).slice(0, 100)
+     .map((r, ri) => {
+diff --git a/server/tests/conkay-family-tree.test.js b/server/tests/conkay-family-tree.test.js
+index c97b4086ed..d0b41bcb75 100644
+--- a/server/tests/conkay-family-tree.test.js
++++ b/server/tests/conkay-family-tree.test.js
+@@ -1141,7 +1141,7 @@ test("pass4 solver inputs: catalogue joint fatigue+corrosion inputs retained vie
+   assert.equal(gJoint.props.environment, "outdoor-urban", "environment survives grandchild");
+ });
+ 
+-test("pass4 completeness: every solver-read/catalogue props key is carried or named dropped with a reason", async () => {
++test("pass5 completeness: every declared props key (solver-read, validator schema, catalogue examples, direct .props reads) is carried or named dropped with a reason", async () => {
+   const { FAMILY_COPY_PROP_KEYS, FAMILY_COPY_DROPPED_PROP_KEYS } =
+     await import("../lib/conkay/build/family-tree.js");
+   assert.ok(FAMILY_COPY_PROP_KEYS instanceof Set, "carried key set exported");
+@@ -1156,15 +1156,33 @@ test("pass4 completeness: every solver-read/catalogue props key is carried or na
+       if (e.isDirectory()) walkDir(`${dir}/${e.name}`);
+       else if (e.name.endsWith(".js")) {
+         const text = readFileSync(`${dir}/${e.name}`, "utf8");
++        // Solver reads: ctx.get(id, "props.…").
+         for (const m of text.matchAll(/"props\.([A-Za-z0-9_.]+)"/g)) {
+           for (const seg of m[1].split(".")) solverKeys.add(seg);
+         }
++        // Validator schema keys: "Joint.props.X" / "Bolt.props.X" (pass 5).
++        for (const m of text.matchAll(/"[A-Z][A-Za-z]*\.(?:props|geometry|material|loads\[\])\.([A-Za-z0-9_.]+)"/g)) {
++          for (const seg of m[1].split(".")) solverKeys.add(seg);
++        }
++        // Direct reads: node.props.X / node.props?.X (pass 5).
++        for (const m of text.matchAll(/\.props\??\.([A-Za-z][A-Za-z0-9_]*)/g)) {
++          solverKeys.add(m[1]);
++        }
+       }
+     }
+   };
+   walkDir(libDir.replace(/\/$/, ""));
+   solverKeys.delete("some"); solverKeys.delete("path"); // doc-example placeholder path
++  // Validator schema JSON field keys (pass 5): "Kind.props.X" in the schema
++  // file itself, not only the validator's RULES map.
++  const schema = JSON.parse(readFileSync(
++    `${libDir}compiler/schemas/bolt-joint-inputs.v1.json`, "utf8"));
++  for (const field of Object.keys(schema.fields || {})) {
++    const m = field.match(/^[A-Z][A-Za-z]*\.(?:props|geometry|material|loads\[\])\.([A-Za-z0-9_.]+)$/);
++    if (m) for (const seg of m[1].split(".")) solverKeys.add(seg);
++  }
+   const catalogue = await import("../lib/conkay/build/catalogue-domains.js");
++  const catalogueMain = await import("../lib/conkay/build/catalogue.js");
+   const catalogueKeys = new Set();
+   const collectExamples = (o, depth = 0) => {
+     if (!o || typeof o !== "object" || depth > 6) return;
+@@ -1184,6 +1202,7 @@ test("pass4 completeness: every solver-read/catalogue props key is carried or na
+     for (const v of Object.values(o)) collectExamples(v, depth + 1);
+   };
+   collectExamples(catalogue);
++  collectExamples(catalogueMain); // catalogue.js examples too (pass 5)
+   const unaccounted = [...new Set([...solverKeys, ...catalogueKeys])]
+     .filter((k) => !FAMILY_COPY_PROP_KEYS.has(k) && !(k in FAMILY_COPY_DROPPED_PROP_KEYS))
+     .sort();
+@@ -1217,3 +1236,276 @@ test("pass4 rename: fresh copy shows no name artifact; renaming the copy shows a
+   const fresh2 = familyTree(db, { userId: "u2", buildId: another.buildId }).cameFrom.changes.join("\n");
+   assert.ok(!/^name:/m.test(fresh2), `fresh slot copy no name artifact:\n${fresh2}`);
+ });
++
++// ── Pass 5 pins: F2-AUDIT-4 defects 1–3 ─────────────────────────────────
++
++test("pass5 validator inputs: schema/catalogue/direct-read joint inputs retained view+copy; copy re-runs same verdicts; purchased stays bought; tokens cannot launder", async () => {
++  const { db } = setup();
++  const { openDesign } = await import("../lib/conkay/index.js");
++  const { howMade } = await import("../lib/conkay/build/make.js");
++  const coords = [{ x: 0.03, y: 0.025 }, { x: 0.09, y: 0.025 },
++    { x: 0.03, y: 0.075 }, { x: 0.09, y: 0.075 }];
++  const ir = {
++    design: { id: "joint5", name: "TEST validator joint" },
++    materials: {},
++    nodes: [
++      { id: "J1", kind: "Joint", name: "joint", props: { kind: "slip-critical",
++        shearPlanes: 1, threadsExcluded: true, edgeDistance: 0.04,
++        edgeDistancePerpendicular: 0.03, holeDiameter: 0.011, spacing: 0.06,
++        holeCountLoadDirection: 2, fayingSurface: "B", holeType: "oversized",
++        boltPretension: 40000, flangeThickness: 0.01, plateGrossWidth: 0.12,
++        shearLagFactor: 0.9, holePattern: coords, boltCoordinates: coords,
++        loadVector: { x: 5000, y: 1000, z: 0 }, eccentricity: { x: 0.02, y: 0.01 },
++        flangeYield: 250e6, designChoice: "SECRETchoice" } },
++      { id: "P1", kind: "Plate", name: "plate", material: "steel-a36",
++        geometry: { shape: "plate", length: "200 mm", width: "120 mm", thickness: "10 mm" },
++        props: { designChoice: "SECRETplate" } },
++      { id: "B1", kind: "Bolt", name: "bolt", material: "astm-a325",
++        geometry: { shape: "bolt", diameter: "10 mm", length: "40 mm" },
++        props: { grade: "astm-a490", qty: 4, stressArea: 58e-6, pretension: 40000 } },
++      { id: "B2", kind: "Bolt", name: "token bolt", material: "astm-a325",
++        geometry: { shape: "bolt", diameter: "10 mm", length: "40 mm" },
++        props: { grade: "SECRETgrade", qty: 2 } },
++      { id: "BUY1", kind: "Part", name: "plain block",
++        geometry: { shape: "box", length: "1 m", width: "1 m", height: "1 m" },
++        props: { purchased: true } },
++    ],
++    edges: [{ from: "J1", to: "P1", type: "CONTAINS" },
++      { from: "J1", to: "B1", type: "CONTAINS" }],
++    loadCases: [{ id: "LC1", loads: [{ target: "J1", shear: "5 kN" }] }],
++  };
++  insertBuild(db, "bld_joint5_parent", "u1", ir);
++  shareAllow(db, "bld_joint5_parent");
++  const view = sharedDesignView(db, { userId: "u2", buildId: "bld_joint5_parent" });
++  assert.equal(view.ok, true, view.message);
++  const child = copyBuildVersion(db, { userId: "u2", buildId: "bld_joint5_parent" });
++  assert.equal(child.ok, true, child.message);
++  const childIr = loadBuild(db, child.buildId, "u2").plan.ir;
++  assert.deepEqual(view.design.parts, childIr.nodes, "view parts == copy parts (validator joint)");
++  const joint = childIr.nodes.find((n) => n.kind === "Joint");
++  for (const [k, v] of Object.entries({ kind: "slip-critical", spacing: 0.06,
++    holeCountLoadDirection: 2, boltPretension: 40000, plateGrossWidth: 0.12,
++    flangeYield: 250e6, holeType: "oversized" })) {
++    assert.equal(joint.props[k], v, `joint props.${k} retained in copy`);
++  }
++  assert.deepEqual(joint.props.boltCoordinates, coords, "boltCoordinates retained");
++  assert.deepEqual(joint.props.loadVector, { x: 5000, y: 1000, z: 0 }, "loadVector retained");
++  const bolt = childIr.nodes.find((n) => n.kind === "Bolt" && n.props.qty === 4);
++  assert.equal(bolt.props.grade, "astm-a490", "bolt grade retained with IR vocabulary");
++  const tokenBolt = childIr.nodes.find((n) => n.kind === "Bolt" && n.props.qty === 2);
++  assert.equal(tokenBolt.props.grade, undefined, "planted grade token dropped, qty retained");
++  const bought = childIr.nodes.find((n) => n.props?.purchased !== undefined);
++  assert.ok(bought, "purchased flag retained in copy");
++  assert.equal(howMade(bought, {}), "buy", "bought part stays bought in the copy");
++  // Copy re-runs the joint solvers to the same verdicts as the original.
++  const jointOnly = (x) => ({ ...x,
++    nodes: x.nodes.filter((n) => ["Joint", "Plate"].includes(n.kind)
++      || (n.kind === "Bolt" && n.props.qty === 4)),
++    edges: x.edges });
++  const origOpen = openDesign(jointOnly(ir));
++  assert.equal(origOpen.ok, true, JSON.stringify(origOpen.errors));
++  const copyOpen = openDesign(jointOnly(childIr));
++  assert.equal(copyOpen.ok, true, JSON.stringify(copyOpen.errors));
++  for (const solver of ["joint.bolt-bearing", "joint.bolt-tearout",
++    "joint.gross-section", "joint.net-section", "joint.block-shear",
++    "joint.bolt-group-distribution", "joint.slip-critical"]) {
++    const orig = origOpen.session.result(`${solver}@J1`);
++    const copy = copyOpen.session.result(`${solver}@${joint.id}`);
++    assert.equal(copy.status, orig.status,
++      `${solver}: copy ${copy.status} != original ${orig.status} (${copy.reason || ""})`);
++  }
++  // Bolt-shear capacity is identical; status is WARN on the copy because
++  // the material label genericises (solver warns its AISC ratio applied
++  // to a generic material is a screening extrapolation) — honest seam,
++  // never a fake PASS.
++  const origShear = origOpen.session.result("joint.bolt-shear@J1");
++  const copyShear = copyOpen.session.result(`joint.bolt-shear@${joint.id}`);
++  assert.equal(origShear.status, "PASS");
++  assert.equal(copyShear.status, "WARN");
++  assert.equal(copyShear.outputs.governingCapacity.value,
++    origShear.outputs.governingCapacity.value, "bolt-shear capacity identical");
++  assert.equal(origOpen.session.result("joint.slip-critical@J1").status, "PASS",
++    "fixture slip-critical passes on the original");
++  shareAllow(db, child.buildId, "u2");
++  const grandchild = copyBuildVersion(db, { userId: "u3", buildId: child.buildId });
++  assert.equal(grandchild.ok, true, grandchild.message);
++  for (const [id, owner] of [[child.buildId, "u2"], [grandchild.buildId, "u3"]]) {
++    const blob = JSON.stringify(db.prepare("SELECT * FROM conkay_builds WHERE id = ?").get(id))
++      + JSON.stringify(loadBuild(db, id, owner))
++      + JSON.stringify(sharedDesignView(db, { userId: owner, buildId: id }));
++    for (const secret of ["SECRETchoice", "SECRETplate", "SECRETgrade"]) {
++      assert.ok(!blob.includes(secret), `${id} laundered ${secret}`);
++    }
++  }
++  const gJoint = loadBuild(db, grandchild.buildId, "u3").plan.ir.nodes
++    .find((n) => n.kind === "Joint");
++  assert.equal(gJoint.props.spacing, 0.06, "validator inputs survive grandchild");
++  assert.equal(gJoint.props.kind, "slip-critical", "joint kind survives grandchild");
++});
++
++test("pass5 presence/structured keys: notFitted/applicability/massExcludes/drawing carry sanitized; copy mass excludes not-fitted; warning preserved", async () => {
++  const { db } = setup();
++  const { openDesign } = await import("../lib/conkay/index.js");
++  const ir = {
++    design: { id: "mass5", name: "TEST mass assembly" },
++    materials: {},
++    nodes: [
++      { id: "ASM", kind: "Assembly", name: "assembly",
++        props: { massBudget: true, drawing: { number: "SECRETdrawing", title: "SECRETtitle" } } },
++      { id: "A1", kind: "Part", name: "known part", position: { x: 0, y: 0, z: 0 },
++        geometry: { shape: "box", length: "1 m", width: "1 m", height: "1 m" },
++        props: { mass: 10, massRequirement: true, massSource: "TEST person" } },
++      { id: "NF1", kind: "Part", name: "not fitted part", position: { x: 1, y: 0, z: 0 },
++        geometry: { shape: "box", length: "1 m", width: "1 m", height: "1 m" },
++        props: { mass: 100, massRequirement: true, massSource: "TEST person",
++          notFitted: { reason: "SECRETreason not fitted in this design" } } },
++      { id: "C1", kind: "Part", name: "mismatched part", position: { x: 2, y: 0, z: 0 },
++        geometry: { shape: "box", length: "1 m", width: "1 m", height: "1 m" },
++        props: { mass: 5, massRequirement: true, massSource: "TEST person",
++          applicability: { ok: false,
++            mismatches: [{ field: "fuelType", required: ["diesel"], actual: "petrol" },
++              { field: "SECRETfield", required: "SECRETreq", actual: "SECRETact" }],
++            unchecked: [{ field: "boltPattern", reason: "SECRETunchecked" }],
++            needs: ["SECRETneed"] },
++          massExcludes: ["SECRETexcluded item", "another SECRETitem"],
++          massCoveredElsewhere: ["SECRETcovered item"] } },
++    ],
++    edges: [{ from: "ASM", to: "A1", type: "CONTAINS" },
++      { from: "ASM", to: "NF1", type: "CONTAINS" },
++      { from: "ASM", to: "C1", type: "CONTAINS" }],
++    loadCases: [],
++  };
++  insertBuild(db, "bld_mass5_parent", "u1", ir);
++  shareAllow(db, "bld_mass5_parent");
++  const view = sharedDesignView(db, { userId: "u2", buildId: "bld_mass5_parent" });
++  assert.equal(view.ok, true, view.message);
++  const child = copyBuildVersion(db, { userId: "u2", buildId: "bld_mass5_parent" });
++  assert.equal(child.ok, true, child.message);
++  const childIr = loadBuild(db, child.buildId, "u2").plan.ir;
++  assert.deepEqual(view.design.parts, childIr.nodes, "view parts == copy parts (mass)");
++  const asm = childIr.nodes.find((n) => n.kind === "Assembly");
++  assert.ok(asm.props.drawing && typeof asm.props.drawing === "object",
++    "drawing presence carried (GA solver still targets the copy)");
++  const nf = childIr.nodes.find((n) => n.props?.notFitted);
++  assert.ok(nf, "notFitted presence carried");
++  const c1 = childIr.nodes.find((n) => n.props?.applicability);
++  assert.ok(c1, "applicability carried");
++  assert.equal(c1.props.applicability.ok, false, "mismatch warning preserved");
++  assert.deepEqual(c1.props.applicability.mismatches,
++    [{ field: "fuelType", required: ["diesel"], actual: "petrol" }],
++    "structured mismatch sanitized, planted field dropped");
++  assert.deepEqual(c1.props.applicability.unchecked.map((u) => u.field), ["boltPattern"],
++    "unchecked field names carried, reasons genericised");
++  assert.equal(c1.props.massExcludes.length, 2, "massExcludes count preserved");
++  assert.equal(c1.props.massCoveredElsewhere.length, 1, "massCoveredElsewhere count preserved");
++  const blob = JSON.stringify(childIr) + JSON.stringify(view);
++  assert.ok(!blob.includes("SECRET"), "no planted secret in copy/view");
++  // Copy mass budget excludes the not-fitted part, same known mass as original.
++  const origOpen = openDesign(ir);
++  assert.equal(origOpen.ok, true, JSON.stringify(origOpen.errors));
++  const copyOpen = openDesign(childIr);
++  assert.equal(copyOpen.ok, true, JSON.stringify(copyOpen.errors));
++  const origMass = origOpen.session.result("mass.budget@ASM");
++  const copyMass = copyOpen.session.result(`mass.budget@${asm.id}`);
++  assert.equal(copyMass.status, origMass.status, "mass.budget verdict matches");
++  assert.equal(copyMass.outputs.knownMass.value, origMass.outputs.knownMass.value,
++    "known mass identical (not-fitted excluded both sides)");
++  assert.equal(origMass.outputs.knownMass.value, 15, "fixture known mass is 10 + 5");
++  assert.equal(copyMass.outputs.notFitted.value.length, 1, "copy lists one not-fitted part");
++});
++
++test("pass5 rich node: >80 props keys retain fatigue inputs regardless of position, nested too", async () => {
++  const { db } = setup();
++  const { FAMILY_COPY_PROP_KEYS } = await import("../lib/conkay/build/family-tree.js");
++  const filler = [...FAMILY_COPY_PROP_KEYS]
++    .filter((k) => !["designLifeYears", "fatigueCategory", "environment",
++      "frameModel", "vehicle"].includes(k))
++    .slice(0, 90);
++  assert.equal(filler.length, 90);
++  const props = {};
++  for (const k of filler) props[k] = 1;
++  props.designLifeYears = 25;
++  props.fatigueCategory = "C";
++  props.environment = "outdoor-urban";
++  const nested = {};
++  for (const k of filler) nested[k] = 2;
++  nested.designLifeYears = 30;
++  nested.fatigueCategory = "D";
++  props.vehicle = nested;
++  assert.ok(Object.keys(props).length > 80, "fixture node really has >80 props keys");
++  const ir = { design: { id: "rich5", name: "TEST rich joint" }, materials: {},
++    nodes: [{ id: "J1", kind: "Joint", name: "rich joint", props }],
++    edges: [], loadCases: [] };
++  insertBuild(db, "bld_rich5_parent", "u1", ir);
++  shareAllow(db, "bld_rich5_parent");
++  const child = copyBuildVersion(db, { userId: "u2", buildId: "bld_rich5_parent" });
++  assert.equal(child.ok, true, child.message);
++  const joint = loadBuild(db, child.buildId, "u2").plan.ir.nodes[0];
++  assert.equal(joint.props.designLifeYears, 25, "designLifeYears past the old cap retained");
++  assert.equal(joint.props.fatigueCategory, "C", "fatigueCategory past the old cap retained");
++  assert.equal(joint.props.environment, "outdoor-urban", "environment past the old cap retained");
++  assert.equal(joint.props.vehicle.designLifeYears, 30, "nested designLifeYears retained");
++  assert.equal(joint.props.vehicle.fatigueCategory, "D", "nested fatigueCategory retained");
++});
++
++test("pass5 catalogue examples: pipe/chemistry/tipping/conduction inputs carry sanitized, sub-ids genericise, tokens cannot launder", () => {
++  const { db } = setup();
++  const ir = { design: { id: "cat5", name: "TEST catalogue examples" }, materials: {},
++    nodes: [
++      { id: "LOOP", kind: "Part", name: "garden line", props: { pipeNetwork: {
++        fluid: { density: "998 kg/m3", viscosity: "1 cP", source: "SECRETsource" },
++        nodes: [{ id: "SECRETTANK", head: "2 m" }, { id: "OUT", head: "0 m" }],
++        links: [{ id: "SECRETHOSE", from: "SECRETTANK", to: "OUT", type: "pipe",
++          diameter: "3/4 in", length: "20 ft", roughness: "0.0015 mm" }],
++        minFlow: [{ link: "SECRETHOSE", value: "5 gpm", source: "SECRETperson" }] } } },
++      { id: "BURNER", kind: "Part", name: "burner", props: { chemistry: {
++        op: "equilibrium", mechanism: "gri30.yaml", fuel: "CH4:1",
++        oxidizer: "O2:1, N2:3.76", phi: 1, T0: "300 K", P0: "1 atm" } } },
++      { id: "TOKCHEM", kind: "Part", name: "token chemistry", props: { chemistry: {
++        op: "SECRET op", mechanism: "SECRET.yaml", fuel: "SECRET:1",
++        oxidizer: "Acme:1", phi: 1 } } },
++      { id: "LAMP", kind: "Assembly", name: "desk lamp", props: { tipping: {
++        base: "BASEPART", masses: [{ mass: "600 g", at: ["250 mm", 0, "450 mm"] }],
++        tiltRequired: { value: "10 deg", source: "SECRETperson" } } } },
++      { id: "BASEPART", kind: "Part", name: "base",
++        geometry: { shape: "box", length: "200 mm", width: "200 mm", height: "20 mm" } },
++      { id: "WALL", kind: "Part", name: "wall", props: { conduction: {
++        left: { type: "T", T: "35 °F" },
++        right: { type: "conv", h: "10 W/m²K", Tinf: "90 °F" } } } },
++    ],
++    edges: [{ from: "LAMP", to: "BASEPART", type: "CONTAINS" }], loadCases: [] };
++  insertBuild(db, "bld_cat5_parent", "u1", ir);
++  shareAllow(db, "bld_cat5_parent");
++  const view = sharedDesignView(db, { userId: "u2", buildId: "bld_cat5_parent" });
++  assert.equal(view.ok, true, view.message);
++  const child = copyBuildVersion(db, { userId: "u2", buildId: "bld_cat5_parent" });
++  assert.equal(child.ok, true, child.message);
++  const childIr = loadBuild(db, child.buildId, "u2").plan.ir;
++  assert.deepEqual(view.design.parts, childIr.nodes, "view parts == copy parts (catalogue)");
++  const pipe = childIr.nodes.find((n) => n.props?.pipeNetwork).props.pipeNetwork;
++  assert.equal(pipe.fluid.density, "998 kg/m3");
++  assert.equal(pipe.fluid.viscosity, "1 cP");
++  assert.equal(pipe.nodes.length, 2);
++  assert.equal(pipe.nodes[0].head, "2 m");
++  assert.equal(pipe.links[0].from, pipe.nodes[0].id, "pipe from remapped");
++  assert.equal(pipe.links[0].to, pipe.nodes[1].id, "pipe to remapped");
++  assert.equal(pipe.links[0].roughness, "0.0015 mm");
++  assert.equal(pipe.minFlow[0].link, pipe.links[0].id, "minFlow link remapped");
++  assert.equal(pipe.minFlow[0].value, "5 gpm");
++  const chem = childIr.nodes.find((n) => n.props?.chemistry?.mechanism).props.chemistry;
++  assert.deepEqual(chem, { op: "equilibrium", mechanism: "gri30.yaml",
++    fuel: "CH4:1", oxidizer: "O2:1, N2:3.76", phi: 1, T0: "300 K", P0: "1 atm" });
++  const tokChem = childIr.nodes.filter((n) => n.props?.chemistry)
++    .map((n) => n.props.chemistry).find((c) => !c.mechanism);
++  assert.deepEqual(tokChem, { phi: 1 }, "token chemistry strings all dropped");
++  const lamp = childIr.nodes.find((n) => n.props?.tipping);
++  const base = childIr.nodes.find((n) => n.kind === "Part" && n.geometry?.shape === "box");
++  assert.equal(lamp.props.tipping.base, base.id, "tipping base remapped to copy part");
++  assert.deepEqual(lamp.props.tipping.masses[0].at, ["250 mm", 0, "450 mm"]);
++  assert.equal(lamp.props.tipping.tiltRequired.value, "10 deg");
++  const wall = childIr.nodes.find((n) => n.props?.conduction).props.conduction;
++  assert.equal(wall.left.T, "35 °F");
++  assert.equal(wall.right.Tinf, "90 °F");
++  const blob = JSON.stringify(childIr) + JSON.stringify(view);
++  assert.ok(!blob.includes("SECRET"), "no planted secret in copy/view");
++});

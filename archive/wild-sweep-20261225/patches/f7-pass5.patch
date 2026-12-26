@@ -1,0 +1,145 @@
+diff --git a/server/lib/shared-computers.js b/server/lib/shared-computers.js
+index e85cf964cc..9c8e4790f6 100644
+--- a/server/lib/shared-computers.js
++++ b/server/lib/shared-computers.js
+@@ -698,6 +698,29 @@ export function sweepLeases(db, opts = {}) {
+   return swept;
+ }
+ 
++// The expired-lease refusal is worded from the post-sweep status
++// (pass 5): at the attempts cap the sweep fails the job permanently,
++// so "queued again" would name a state that does not exist. Mixed
++// or raced outcomes get copy that claims neither.
++function leaseExpiredFail(statuses) {
++  const uniq = [...new Set(statuses)];
++  if (uniq.length === 1 && uniq[0] === "failed") {
++    return fail("lease_expired", statuses.length === 1
++      ? "The lease ran out and the job has used its attempts."
++      : "The lease ran out and the jobs have used their attempts.");
++  }
++  if (uniq.length === 1 && uniq[0] === "queued") {
++    return fail("lease_expired", statuses.length === 1
++      ? "The lease ran out; the job is queued again."
++      : "The lease ran out; the jobs are queued again.");
++  }
++  if (uniq.every((s) => s === "queued" || s === "failed")) {
++    return fail("lease_expired",
++      "The lease ran out; some jobs are queued again and some have used their attempts.");
++  }
++  return fail("lease_expired", "The lease ran out.");
++}
++
+ const machineUsable = (machine) =>
+   !!machine && ["active", "paused"].includes(machine.status);
+ 
+@@ -727,12 +750,13 @@ export function machineHeartbeat(db, machine, opts = {}) {
+   // disappearance) instead of extending it to the hold cap. Lease
+   // expiry semantics must not depend on who calls first.
+   const expired = db.prepare(
+-    `SELECT 1 FROM shared_jobs WHERE machine_id = ? AND status = 'leased'
+-       AND lease_until <= ?`).get(fresh.id, at);
+-  if (expired) {
++    `SELECT id FROM shared_jobs WHERE machine_id = ? AND status = 'leased'
++       AND lease_until <= ?`).all(fresh.id, at);
++  if (expired.length) {
+     sweepLeases(db, opts);
+-    return { ...fail("lease_expired", "The lease ran out; the job is queued again."),
+-      status: fresh.status };
++    const statuses = expired.map((j) =>
++      db.prepare("SELECT status FROM shared_jobs WHERE id = ?").get(j.id)?.status);
++    return { ...leaseExpiredFail(statuses), status: fresh.status };
+   }
+   // A live machine keeps its lease while it works, but only up to
+   // the total hold cap from claim (pass 2) — never forever. A
+@@ -880,7 +904,9 @@ export function machineComplete(db, machine, { jobId, result } = {}, opts = {})
+   }
+   if (job.lease_until <= at) {
+     sweepLeases(db, opts);
+-    return fail("lease_expired", "The lease ran out; the job is queued again.");
++    const status = db.prepare("SELECT status FROM shared_jobs WHERE id = ?")
++      .get(job.id)?.status;
++    return leaseExpiredFail([status]);
+   }
+   machineHeartbeat(db, machine, opts);
+   const spec = jobByKind.get(job.kind);
+diff --git a/server/tests/shared-computers.test.js b/server/tests/shared-computers.test.js
+index 28f70c40a1..653a190c2f 100644
+--- a/server/tests/shared-computers.test.js
++++ b/server/tests/shared-computers.test.js
+@@ -882,3 +882,76 @@ describe("pass 4: audit-3 expired lease", () => {
+     }
+   });
+ });
++
++describe("pass 5: audit-4 attempts-cap copy", () => {
++  it("expired heartbeat/complete at the cap say failed, under cap say queued again", () => {
++    const MIN = 60_000;
++    // Under the cap the existing copy is the truth: queued again.
++    {
++      const db = setupDb();
++      const { machine } = pair(db);
++      const job = queueSwmm(db, "user-a", "cap-under-beat", 1000);
++      machineClaim(db, machine, at(10_000));
++      const beat = machineHeartbeat(db, machine, at(55 * MIN));
++      assert.equal(beat.error, "lease_expired");
++      assert.equal(beat.message, "The lease ran out; the job is queued again.");
++      assert.equal(db.prepare("SELECT status FROM shared_jobs WHERE id = ?").get(job.id).status,
++        "queued");
++    }
++    {
++      const db = setupDb();
++      const { machine } = pair(db);
++      const job = queueSwmm(db, "user-a", "cap-under-complete", 1000);
++      machineClaim(db, machine, at(10_000));
++      const done = machineComplete(db, machine,
++        { jobId: job.id, result: swmmResult() }, at(55 * MIN));
++      assert.equal(done.error, "lease_expired");
++      assert.equal(done.message, "The lease ran out; the job is queued again.");
++      assert.equal(db.prepare("SELECT status FROM shared_jobs WHERE id = ?").get(job.id).status,
++        "queued");
++    }
++    // At the cap (attempts 2, third expiry) the sweep fails the job
++    // permanently; the refusal must not claim it is queued again.
++    {
++      const db = setupDb();
++      const { machine } = pair(db);
++      const job = queueSwmm(db, "user-a", "cap-beat", 1000);
++      db.prepare("UPDATE shared_jobs SET attempts = 2 WHERE id = ?").run(job.id);
++      machineClaim(db, machine, at(10_000));
++      const beat = machineHeartbeat(db, machine, at(55 * MIN));
++      assert.equal(beat.ok, false, JSON.stringify(beat));
++      assert.equal(beat.error, "lease_expired");
++      assert.match(beat.message, /used its attempts/);
++      assert.doesNotMatch(beat.message, /queued again/);
++      const row = db.prepare(
++        "SELECT status, attempts, refusal_reason, machine_id, lease_until FROM shared_jobs WHERE id = ?")
++        .get(job.id);
++      assert.deepEqual({ ...row }, { status: "failed", attempts: 3,
++        refusal_reason: "shared_job_failed_attempts", machine_id: null, lease_until: null });
++      const ledger = sharedStatus(db, { userId: "user-a" }, at(56 * MIN)).ledger;
++      assert.ok(ledger.some((e) => e.kind === "failed" && /disappeared too many times/.test(e.detail)));
++      assert.ok(!ledger.some((e) => e.kind === "requeued"));
++    }
++    {
++      const db = setupDb();
++      const { machine } = pair(db);
++      const job = queueSwmm(db, "user-a", "cap-complete", 1000);
++      db.prepare("UPDATE shared_jobs SET attempts = 2 WHERE id = ?").run(job.id);
++      machineClaim(db, machine, at(10_000));
++      const done = machineComplete(db, machine,
++        { jobId: job.id, result: swmmResult() }, at(55 * MIN));
++      assert.equal(done.ok, false, JSON.stringify(done));
++      assert.equal(done.error, "lease_expired");
++      assert.match(done.message, /used its attempts/);
++      assert.doesNotMatch(done.message, /queued again/);
++      const row = db.prepare(
++        "SELECT status, attempts, refusal_reason, result_json FROM shared_jobs WHERE id = ?")
++        .get(job.id);
++      assert.deepEqual({ ...row }, { status: "failed", attempts: 3,
++        refusal_reason: "shared_job_failed_attempts", result_json: null });
++      const ledger = sharedStatus(db, { userId: "user-a" }, at(56 * MIN)).ledger;
++      assert.ok(ledger.some((e) => e.kind === "failed" && /disappeared too many times/.test(e.detail)));
++      assert.ok(!ledger.some((e) => e.kind === "requeued" || e.kind === "finished"));
++    }
++  });
++});

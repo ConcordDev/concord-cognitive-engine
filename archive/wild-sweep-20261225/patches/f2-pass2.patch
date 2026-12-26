@@ -1,0 +1,2774 @@
+diff --git a/concord-frontend/components/conkay/workshop/FamilyTreePanel.test.tsx b/concord-frontend/components/conkay/workshop/FamilyTreePanel.test.tsx
+index a7c9a42fc1..0a061cbefb 100644
+--- a/concord-frontend/components/conkay/workshop/FamilyTreePanel.test.tsx
++++ b/concord-frontend/components/conkay/workshop/FamilyTreePanel.test.tsx
+@@ -18,16 +18,23 @@ const baseTree: FamilyTree = {
+   cameFrom: null,
+   ancestors: [],
+   ancestorsTruncated: false,
++  ancestorsOmitted: 0,
++  ancestorCap: 50,
+   creditLine: [],
+   privateAncestors: 0,
++  deletedAncestors: 0,
+   descendants: [],
+   omittedDescendants: 0,
++  omittedByDepth: 0,
++  omittedByNodeCap: 0,
+   descendantDepthCap: 6,
++  descendantNodeCap: 120,
+   mine: true,
+   shared: false,
+   allowVersions: false,
+   canCopy: false,
+   myCopyBuildId: null,
++  myCopyDeleted: false,
+   empty: true,
+   note: 'Credit only — this tree never shows amounts.',
+ };
+@@ -41,14 +48,14 @@ beforeEach(() => {
+   lensRun.mockReset();
+   lensRun.mockImplementation(async (_domain: string, action: string, input: Record<string, unknown>) => {
+     if (action === 'family-tree') return { data: { ok: true, result: tree } };
+-    if (action === 'family-shared-list') return { data: { ok: true, result: { shared: sharedList } } };
++    if (action === 'family-shared-list') return { data: { ok: true, result: { shared: sharedList, total: sharedList.length, truncated: false, nextOffset: null } } };
+     if (action === 'family-share') {
+       tree = { ...tree, shared: !!input.shared, allowVersions: !!input.allowVersions,
+         root: { ...tree.root, shared: !!input.shared, allowVersions: !!input.allowVersions } };
+       return { data: { ok: true, result: { note: 'Sharing updated.' } } };
+     }
+     if (action === 'family-copy') {
+-      return { data: { ok: true, result: { buildId: 'bld_my_version', name: 'My version', alreadyCopied: false, message: 'Your own version is saved in your work.' } } };
++      return { data: { ok: true, result: { buildId: 'bld_my_version', name: 'My version', alreadyCopied: false, message: 'Your own version is saved in your work.', credits: [], creditSummary: { total: 1, recorded: 1, failed: 0, complete: true } } } };
+     }
+     return { data: { ok: false, error: 'unknown_action', message: `unknown ${action}` } };
+   });
+@@ -147,3 +154,151 @@ describe('FamilyTreePanel', () => {
+     expect(await screen.findByText(/Nobody has shared a design yet/)).toBeInTheDocument();
+   });
+ });
++
++describe('FamilyTreePanel pass 2', () => {
++  it('shared-list failure is an error state, never a false empty', async () => {
++    lensRun.mockImplementation(async (_d: string, action: string) => {
++      if (action === 'family-tree') return { data: { ok: true, result: tree } };
++      if (action === 'family-shared-list') return { data: { ok: false, error: 'boom', message: 'TEST list failed' } };
++      return { data: { ok: false, message: 'unknown' } };
++    });
++    render(<FamilyTreePanel buildId="bld_test" />);
++    expect(await screen.findByTestId('family-shared-error')).toHaveTextContent(/could not be loaded/);
++    expect(screen.queryByText(/Nobody has shared a design yet/)).not.toBeInTheDocument();
++    expect(screen.getByTestId('family-shared-retry')).toBeInTheDocument();
++  });
++
++  it('heading is accurate for view-only rows; truncation shown with pagination press', async () => {
++    const page1 = Array.from({ length: 30 }, (_, i) => ({
++      buildId: `bld_s${i}`, name: `TEST shared ${i}`, owner: 'TEST-maker-two',
++      allowVersions: i % 2 === 0, checks, myCopyBuildId: null,
++    }));
++    const page2 = [{ buildId: 'bld_s30', name: 'TEST shared 30', owner: 'TEST-maker-two', allowVersions: false, checks, myCopyBuildId: null }];
++    lensRun.mockImplementation(async (_d: string, action: string, input: Record<string, unknown>) => {
++      if (action === 'family-tree') return { data: { ok: true, result: tree } };
++      if (action === 'family-shared-list') {
++        return input.offset === 30
++          ? { data: { ok: true, result: { shared: page2, total: 31, truncated: false, nextOffset: null } } }
++          : { data: { ok: true, result: { shared: page1, total: 31, truncated: true, nextOffset: 30 } } };
++      }
++      return { data: { ok: false, message: 'unknown' } };
++    });
++    render(<FamilyTreePanel buildId="bld_test" />);
++    expect(await screen.findByText('Shared designs')).toBeInTheDocument();
++    expect(screen.queryByText(/Shared designs you can build on/)).not.toBeInTheDocument();
++    expect(screen.getByTestId('family-shared-count')).toHaveTextContent('Showing 30 of 31');
++    fireEvent.click(screen.getByTestId('family-shared-more'));
++    await waitFor(() => expect(screen.getByTestId('family-shared-count')).toHaveTextContent('Showing 31 of 31'));
++    expect(screen.getByText('TEST shared 30')).toBeInTheDocument();
++    expect(calls('family-shared-list').at(-1)?.[2]).toMatchObject({ limit: 30, offset: 30 });
++  });
++
++  it('root open-my-version survives revoke; deleted copy offers fresh press', async () => {
++    tree = {
++      ...structuredClone(baseTree), mine: false, shared: true, allowVersions: false,
++      canCopy: false, myCopyBuildId: 'bld_mine', empty: false,
++      root: { ...baseTree.root, mine: false, owner: 'TEST-maker-two', shared: true, allowVersions: false },
++    };
++    const onOpenBuild = vi.fn();
++    render(<FamilyTreePanel buildId="bld_test" onOpenBuild={onOpenBuild} />);
++    const open = await screen.findByTestId('family-open-my-copy');
++    expect(screen.getByText(/stopped new versions; your existing version stays yours/)).toBeInTheDocument();
++    fireEvent.click(open);
++    expect(onOpenBuild).toHaveBeenCalledWith('bld_mine');
++    cleanup();
++    tree = {
++      ...structuredClone(baseTree), mine: false, shared: true, allowVersions: true,
++      canCopy: true, myCopyBuildId: null, myCopyDeleted: true, empty: false,
++      root: { ...baseTree.root, mine: false, owner: 'TEST-maker-two', shared: true, allowVersions: true },
++    };
++    render(<FamilyTreePanel buildId="bld_test" onOpenBuild={onOpenBuild} />);
++    expect(await screen.findByTestId('family-copy')).toHaveTextContent(/earlier copy was deleted — make a fresh version/);
++  });
++
++  it('partial credit is shown who/why and navigation waits for the person', async () => {
++    const onOpenBuild = vi.fn();
++    sharedList = [{ buildId: 'bld_shared', name: 'TEST shared shelf', owner: 'TEST-maker-two', allowVersions: true, checks, myCopyBuildId: null }];
++    lensRun.mockImplementation(async (_d: string, action: string) => {
++      if (action === 'family-tree') return { data: { ok: true, result: tree } };
++      if (action === 'family-shared-list') return { data: { ok: true, result: { shared: sharedList, total: 1, truncated: false, nextOffset: null } } };
++      if (action === 'family-copy') return { data: { ok: true, result: {
++        buildId: 'bld_my_version', name: 'My version', alreadyCopied: false,
++        message: 'Your own version is saved in your work. The original was not changed. Credit recorded for 1 of 2; 1 could not be recorded — the credit list says who and why. Credit only — nothing is paid.',
++        credits: [
++          { generation: 1, ok: true, name: 'TEST shared shelf', owner: 'TEST-maker-two', basis: 'allow_versions', reason: 'allowed versions, so credit was recorded' },
++          { generation: 2, ok: false, label: 'a private design', reason: 'a private design whose owner has not allowed citation, so no credit record was made' },
++        ],
++        creditSummary: { total: 2, recorded: 1, failed: 1, complete: false },
++      } } };
++      return { data: { ok: false, message: 'unknown' } };
++    });
++    render(<FamilyTreePanel buildId="bld_test" onOpenBuild={onOpenBuild} />);
++    fireEvent.click(await screen.findByTestId('family-copy-shared'));
++    const list = await screen.findByTestId('family-credit-result');
++    expect(list).toHaveTextContent(/TEST shared shelf by TEST-maker-two.*credit was recorded/);
++    expect(list).toHaveTextContent(/a private design \(generation 2\).*has not allowed citation/);
++    expect(onOpenBuild).not.toHaveBeenCalled();
++    fireEvent.click(screen.getByTestId('family-open-after-credit'));
++    expect(onOpenBuild).toHaveBeenCalledWith('bld_my_version');
++  });
++
++  it('private siblings and deleted descendant render distinctly with server keys', async () => {
++    tree = {
++      ...structuredClone(baseTree), empty: false,
++      descendants: [
++        { private: true, label: 'a private design', relation: 'version', depth: 1, key: 'private-1' },
++        { private: true, label: 'a private design', relation: 'version', depth: 1, key: 'private-2' },
++        { private: false, deleted: true, label: 'a version that is no longer there', relation: 'version', depth: 1, key: 'deleted-3' },
++      ],
++    };
++    render(<FamilyTreePanel buildId="bld_test" />);
++    expect(await screen.findAllByTestId('family-private-node')).toHaveLength(2);
++    expect(screen.getByTestId('family-deleted-node')).toHaveTextContent(/no longer there/);
++    expect(screen.getByTestId('family-deleted-node')).not.toHaveTextContent(/^a private design/);
++  });
++
++  it('shared tree has credit/private/truncation/came-from parity; truncation wording distinguishes caps', async () => {
++    const sharedTree: FamilyTree = {
++      ...structuredClone(baseTree), mine: false, shared: true, allowVersions: true, canCopy: true, empty: false,
++      root: { ...baseTree.root, buildId: 'bld_shared', name: 'TEST shared shelf', owner: 'TEST-maker-two', mine: false, shared: true, allowVersions: true },
++      cameFrom: { sourceKind: 'manual_copy', overnightRunId: null, changes: ['board height: 3/4 in → 1 in'], changesTotal: 1, parentPrivate: false },
++      ancestors: [{ private: true, label: 'a private design', relation: 'parent', depth: 1, key: 'private-ancestor-1' }],
++      ancestorsTruncated: true, ancestorsOmitted: 5,
++      creditLine: [], privateAncestors: 1, deletedAncestors: 0,
++      omittedDescendants: 145, omittedByDepth: 4, omittedByNodeCap: 141,
++    };
++    sharedList = [{ buildId: 'bld_shared', name: 'TEST shared shelf', owner: 'TEST-maker-two', allowVersions: true, checks, myCopyBuildId: null }];
++    lensRun.mockImplementation(async (_d: string, action: string, input: Record<string, unknown>) => {
++      if (action === 'family-tree') return { data: { ok: true, result: input.buildId === 'bld_shared' ? sharedTree : tree } };
++      if (action === 'family-shared-list') return { data: { ok: true, result: { shared: sharedList, total: 1, truncated: false, nextOffset: null } } };
++      return { data: { ok: false, message: 'unknown' } };
++    });
++    render(<FamilyTreePanel buildId="bld_test" />);
++    fireEvent.click(await screen.findByTestId('family-view-shared-tree'));
++    const view = await screen.findByTestId('family-shared-tree');
++    expect(view).toHaveTextContent(/1 private design in the line/);
++    expect(view).toHaveTextContent(/What changed from the design it came from/);
++    expect(view).toHaveTextContent(/board height/);
++    expect(view).toHaveTextContent(/5 earlier designs in the line are not shown/);
++    expect(view).toHaveTextContent(/4 more versions deeper than 6 generations are not shown/);
++    expect(view).toHaveTextContent(/141 more versions are not shown \(the tree shows up to 120 versions\)/);
++  });
++
++  it('30 changes show 20 with true-total expand marker', async () => {
++    const changes = Array.from({ length: 30 }, (_, i) => `part${i} height: 1 in → 2 in`);
++    tree = {
++      ...structuredClone(baseTree), empty: false,
++      cameFrom: { sourceKind: 'manual_copy', overnightRunId: null, changes, changesTotal: 30, parentPrivate: false },
++      ancestors: [{
++        private: false, buildId: 'bld_parent', name: 'TEST parent', owner: 'TEST-maker-two', mine: false,
++        shared: true, allowVersions: true, relation: 'parent', depth: 1, checks,
++      }],
++    };
++    render(<FamilyTreePanel buildId="bld_test" />);
++    const expand = await screen.findByTestId('family-changes-expand');
++    expect(expand).toHaveTextContent('+10 more changes — showing 20 of 30');
++    expect(screen.queryByText('part29 height: 1 in → 2 in')).not.toBeInTheDocument();
++    fireEvent.click(expand);
++    expect(await screen.findByText('part29 height: 1 in → 2 in')).toBeInTheDocument();
++  });
++});
+diff --git a/concord-frontend/components/conkay/workshop/FamilyTreePanel.tsx b/concord-frontend/components/conkay/workshop/FamilyTreePanel.tsx
+index 900692696f..06fab9d4a9 100644
+--- a/concord-frontend/components/conkay/workshop/FamilyTreePanel.tsx
++++ b/concord-frontend/components/conkay/workshop/FamilyTreePanel.tsx
+@@ -9,18 +9,24 @@
+  * Every name, count and change here came from the family-tree actions.
+  * A design that is not shared arrives from the server only as
+  * "a private design" — the redaction is server-side, this panel never
+- * receives the name to hide. Credit only: no amounts anywhere.
++ * receives the name to hide, and versions behind a private design are
++ * not shown through it. A deleted version is labelled as deleted, never
++ * private. Credit only: no amounts anywhere, and partial credit after a
++ * copy is shown plainly (who was credited, who could not be, and why)
++ * before the person is taken to their copy.
+  */
+ 
+ import { useCallback, useEffect, useState } from 'react';
+-import { CopyPlus, GitBranch, Loader2, Lock, MoonStar, Share2 } from 'lucide-react';
++import { CopyPlus, GitBranch, Loader2, Lock, MoonStar, Share2, Trash2 } from 'lucide-react';
+ import { lensRun } from '@/lib/api/client';
+ import { cn } from '@/lib/utils';
+ 
+ export interface FamilyChecks { state: string; label: string; passed: number; failed: number; total: number }
+ export interface FamilyNode {
+   private: boolean;
++  deleted?: boolean;
+   label?: string;
++  key?: string;
+   buildId?: string;
+   name?: string;
+   owner?: string;
+@@ -33,29 +39,53 @@ export interface FamilyNode {
+   overnightRunId?: string | null;
+   checks?: FamilyChecks;
+   changes?: string[] | null;
++  changesTotal?: number;
+   parentBuildId?: string | null;
+ }
+ export interface FamilyTree {
+   root: FamilyNode;
+-  cameFrom: { sourceKind: string; overnightRunId: string | null; changes: string[] | null; parentPrivate: boolean } | null;
++  cameFrom: {
++    sourceKind: string; overnightRunId: string | null;
++    changes: string[] | null; changesTotal?: number;
++    parentPrivate: boolean; parentDeleted?: boolean;
++  } | null;
+   ancestors: FamilyNode[];
+   ancestorsTruncated: boolean;
++  ancestorsOmitted?: number | null;
++  ancestorCap?: number;
+   creditLine: Array<{ name: string; owner: string; generation: number }>;
+   privateAncestors: number;
++  deletedAncestors?: number;
+   descendants: FamilyNode[];
+   omittedDescendants: number;
++  omittedByDepth?: number;
++  omittedByNodeCap?: number;
+   descendantDepthCap: number;
++  descendantNodeCap?: number;
+   mine: boolean;
+   shared: boolean;
+   allowVersions: boolean;
+   canCopy: boolean;
+   myCopyBuildId: string | null;
++  myCopyDeleted?: boolean;
+   empty: boolean;
+   note: string;
+ }
+ interface SharedDesign {
+   buildId: string; name: string; owner: string; allowVersions: boolean;
+-  checks: FamilyChecks; myCopyBuildId: string | null;
++  checks: FamilyChecks; myCopyBuildId: string | null; myCopyDeleted?: boolean;
++}
++interface SharedListResult {
++  shared: SharedDesign[]; total?: number; truncated?: boolean; nextOffset?: number | null;
++}
++export interface FamilyCredit {
++  generation: number; ok: boolean; self?: boolean;
++  name?: string; owner?: string; label?: string; basis?: string; reason?: string;
++}
++interface CopyResult {
++  buildId: string; name: string; message: string; alreadyCopied: boolean;
++  credits?: FamilyCredit[];
++  creditSummary?: { total: number; recorded: number; failed: number; complete: boolean } | null;
+ }
+ 
+ type LensResult<T> = { data: { ok?: boolean; result?: T; error?: string; message?: string } };
+@@ -69,6 +99,7 @@ async function act<T>(name: string, params: Record<string, unknown>): Promise<{
+ }
+ 
+ const btn = 'inline-flex min-h-[40px] items-center gap-1.5 rounded-md border border-[color:var(--ws-line-strong)] px-3 py-1.5 text-[14px] font-medium text-[color:var(--ws-text)] transition-colors hover:bg-[color:var(--ws-arc-soft)] disabled:opacity-50';
++const CHANGES_SHOWN = 20;
+ 
+ function sourceLabel(node: FamilyNode): string | null {
+   if (node.sourceKind === 'overnight_winner') return 'improved overnight';
+@@ -76,9 +107,40 @@ function sourceLabel(node: FamilyNode): string | null {
+   return null;
+ }
+ 
++/** Change list capped at 20 on screen, with the true total and an expand press. */
++function ChangesList({ changes, total }: { changes: string[]; total?: number }) {
++  const [expanded, setExpanded] = useState(false);
++  const trueTotal = total ?? changes.length;
++  const shown = expanded ? changes : changes.slice(0, CHANGES_SHOWN);
++  return (
++    <div>
++      <ul className="mt-1 list-disc space-y-0.5 pl-5 text-[color:var(--ws-text)]">
++        {shown.map((c, i) => <li key={`${i}-${c}`}>{c}</li>)}
++      </ul>
++      {trueTotal > CHANGES_SHOWN ? (
++        <button type="button" className={`${btn} mt-1`} data-testid="family-changes-expand"
++          aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
++          {expanded
++            ? `Show fewer changes`
++            : `+${trueTotal - CHANGES_SHOWN} more changes — showing ${CHANGES_SHOWN} of ${trueTotal}, press to show all`}
++        </button>
++      ) : null}
++    </div>
++  );
++}
++
+ function NodeCard({ node, currentBuildId, onOpenBuild, root = false }: {
+   node: FamilyNode; currentBuildId: string; onOpenBuild?: (id: string) => void; root?: boolean;
+ }) {
++  if (node.deleted) {
++    return (
++      <div data-testid="family-deleted-node" className="flex min-h-[40px] items-center gap-2 rounded-lg border border-dashed border-[color:var(--ws-line-strong)] px-3 py-2 text-[14px] text-[color:var(--ws-faint)]">
++        <Trash2 className="h-4 w-4 shrink-0" aria-hidden />
++        <span>a version that is no longer there</span>
++        <span className="text-[color:var(--ws-faint)]">· {node.relation}</span>
++      </div>
++    );
++  }
+   if (node.private) {
+     return (
+       <div data-testid="family-private-node" className="flex min-h-[40px] items-center gap-2 rounded-lg border border-dashed border-[color:var(--ws-line-strong)] px-3 py-2 text-[14px] text-[color:var(--ws-faint)]">
+@@ -103,7 +165,7 @@ function NodeCard({ node, currentBuildId, onOpenBuild, root = false }: {
+             {source}
+           </span>
+         ) : null}
+-        {node.shared ? <span className="text-[color:var(--ws-faint)]">shared{node.allowVersions ? ', versions allowed' : ''}</span> : null}
++        {node.shared ? <span className="text-[color:var(--ws-faint)]">shared{node.allowVersions ? ', versions allowed' : ', viewing only'}</span> : null}
+       </div>
+       {node.checks ? (
+         <p className={cn('mt-0.5', node.checks.state === 'passed' ? 'text-[color:var(--ws-go)]'
+@@ -111,11 +173,7 @@ function NodeCard({ node, currentBuildId, onOpenBuild, root = false }: {
+           {node.checks.label}
+         </p>
+       ) : null}
+-      {node.changes?.length ? (
+-        <ul className="mt-1 list-disc space-y-0.5 pl-5 text-[color:var(--ws-text)]">
+-          {node.changes.map((c) => <li key={c}>{c}</li>)}
+-        </ul>
+-      ) : null}
++      {node.changes?.length ? <ChangesList changes={node.changes} total={node.changesTotal} /> : null}
+       {onOpenBuild && node.buildId && node.buildId !== currentBuildId && node.mine ? (
+         <button type="button" className={`${btn} mt-2`} onClick={() => onOpenBuild(node.buildId!)}
+           data-testid="family-open-node">
+@@ -126,23 +184,140 @@ function NodeCard({ node, currentBuildId, onOpenBuild, root = false }: {
+   );
+ }
+ 
++const nodeKey = (node: FamilyNode, fallback: string) => node.key ?? node.buildId ?? fallback;
++
++/**
++ * One tree rendering for the main panel and a shared design's tree, so the
++ * credit line, private/deleted counts, came-from changes and truncation
++ * notes can never drift apart between the two.
++ */
++function TreeView({ tree, currentBuildId, onOpenBuild, testId }: {
++  tree: FamilyTree; currentBuildId: string;
++  onOpenBuild?: (id: string) => void; testId: string;
++}) {
++  const ancestorsOldestFirst = [...tree.ancestors].reverse();
++  const omittedByDepth = tree.omittedByDepth ?? 0;
++  const omittedByNodeCap = tree.omittedByNodeCap ?? 0;
++  return (
++    <section aria-label="Family tree" data-testid={testId} className="space-y-2">
++      {tree.creditLine.length || tree.privateAncestors || tree.deletedAncestors ? (
++        <p data-testid="family-credit-line" className="leading-relaxed">
++          <GitBranch className="mr-1 inline h-4 w-4 text-[color:var(--ws-arc)]" aria-hidden />
++          Built on{' '}
++          {tree.creditLine.map((c, i) => (
++            <span key={`${c.generation}-${c.name}`}>
++              {i > 0 ? ', then ' : ''}<strong>{c.name}</strong> by {c.owner}
++            </span>
++          ))}
++          {tree.privateAncestors ? (
++            <span>{tree.creditLine.length ? ', and ' : ''}{tree.privateAncestors} private design{tree.privateAncestors === 1 ? '' : 's'} in the line</span>
++          ) : null}
++          {tree.deletedAncestors ? (
++            <span>{tree.creditLine.length || tree.privateAncestors ? ', and ' : ''}{tree.deletedAncestors} design{tree.deletedAncestors === 1 ? '' : 's'} that {tree.deletedAncestors === 1 ? 'is' : 'are'} no longer there</span>
++          ) : null}
++          .
++        </p>
++      ) : null}
++      {tree.empty ? (
++        <p className="text-[color:var(--ws-faint)]">
++          No line yet — this design did not come from another, and nobody has made a version of it.
++          {tree.mine && !tree.shared ? ' Share it and allow versions, and the first version will start the tree.' : ''}
++        </p>
++      ) : null}
++      <ol className="space-y-2 border-l-2 border-[color:var(--ws-line-strong)] pl-3">
++        {ancestorsOldestFirst.map((node, i) => (
++          <li key={nodeKey(node, `ancestor-${i}`)} style={{ marginLeft: `${Math.min(i, 4) * 12}px` }}>
++            <NodeCard node={node} currentBuildId={currentBuildId} onOpenBuild={onOpenBuild} />
++          </li>
++        ))}
++        <li style={{ marginLeft: `${Math.min(ancestorsOldestFirst.length, 4) * 12}px` }}>
++          <NodeCard node={tree.root} currentBuildId={currentBuildId} onOpenBuild={onOpenBuild} root />
++          {tree.cameFrom?.changes?.length ? (
++            <div className="mt-1 pl-3 text-[color:var(--ws-text)]">
++              <p className="text-[color:var(--ws-faint)]">
++                {tree.cameFrom.sourceKind === 'overnight_winner'
++                  ? 'What the overnight run changed to get here:'
++                  : 'What changed from the design it came from:'}
++              </p>
++              <ChangesList changes={tree.cameFrom.changes} total={tree.cameFrom.changesTotal} />
++            </div>
++          ) : tree.cameFrom?.parentPrivate ? (
++            <p className="mt-1 pl-3 text-[color:var(--ws-faint)]">
++              It came from a private design, so what changed is not shown.
++            </p>
++          ) : tree.cameFrom?.parentDeleted ? (
++            <p className="mt-1 pl-3 text-[color:var(--ws-faint)]">
++              It came from a design that is no longer there, so what changed is not shown.
++            </p>
++          ) : null}
++        </li>
++        {tree.descendants.map((node, i) => (
++          <li key={nodeKey(node, `descendant-${i}`)}
++            style={{ marginLeft: `${Math.min(ancestorsOldestFirst.length + node.depth, 6) * 12}px` }}>
++            <NodeCard node={node} currentBuildId={currentBuildId} onOpenBuild={onOpenBuild} />
++          </li>
++        ))}
++      </ol>
++      {tree.ancestorsTruncated ? (
++        <p data-testid="family-ancestors-truncated" className="text-[color:var(--ws-faint)]">
++          {tree.ancestorsOmitted != null
++            ? `${tree.ancestorsOmitted} earlier design${tree.ancestorsOmitted === 1 ? '' : 's'} in the line ${tree.ancestorsOmitted === 1 ? 'is' : 'are'} not shown (the tree shows up to ${tree.ancestorCap ?? 50} generations back).`
++            : 'The line goes further back than shown here.'}
++        </p>
++      ) : null}
++      {omittedByDepth > 0 ? (
++        <p data-testid="family-omitted-depth" className="text-[color:var(--ws-faint)]">
++          {omittedByDepth} more version{omittedByDepth === 1 ? '' : 's'} deeper than {tree.descendantDepthCap} generations {omittedByDepth === 1 ? 'is' : 'are'} not shown.
++        </p>
++      ) : null}
++      {omittedByNodeCap > 0 ? (
++        <p data-testid="family-omitted-cap" className="text-[color:var(--ws-faint)]">
++          {omittedByNodeCap} more version{omittedByNodeCap === 1 ? '' : 's'} {omittedByNodeCap === 1 ? 'is' : 'are'} not shown
++          (the tree shows up to {tree.descendantNodeCap ?? 120} versions).
++        </p>
++      ) : null}
++    </section>
++  );
++}
++
+ export function FamilyTreePanel({ buildId, onOpenBuild }: { buildId: string; onOpenBuild?: (id: string) => void }) {
+   const [tree, setTree] = useState<FamilyTree | null>(null);
+   const [shared, setShared] = useState<SharedDesign[]>([]);
++  const [sharedTotal, setSharedTotal] = useState(0);
++  const [sharedNextOffset, setSharedNextOffset] = useState<number | null>(null);
++  const [sharedError, setSharedError] = useState('');
++  const [sharedLoaded, setSharedLoaded] = useState(false);
+   const [sharedTree, setSharedTree] = useState<FamilyTree | null>(null);
+   const [error, setError] = useState('');
+   const [notice, setNotice] = useState('');
++  const [creditLines, setCreditLines] = useState<FamilyCredit[]>([]);
++  const [pendingOpen, setPendingOpen] = useState<string | null>(null);
+   const [busy, setBusy] = useState('');
+ 
++  const loadShared = useCallback(async (offset = 0) => {
++    const s = await act<SharedListResult>('family-shared-list', { limit: 30, offset });
++    if (s.ok && s.result) {
++      setSharedError('');
++      setSharedLoaded(true);
++      setSharedTotal(s.result.total ?? s.result.shared.length);
++      setSharedNextOffset(s.result.nextOffset ?? null);
++      setShared((prev) => {
++        if (offset === 0) return s.result!.shared;
++        const seen = new Set(prev.map((d) => d.buildId));
++        return [...prev, ...s.result!.shared.filter((d) => !seen.has(d.buildId))];
++      });
++    } else {
++      // A failed load is an error state, never a false "nobody shared".
++      setSharedError(s.message || 'Shared designs could not be loaded.');
++    }
++  }, []);
++
+   const load = useCallback(async () => {
+-    const [t, s] = await Promise.all([
+-      act<FamilyTree>('family-tree', { buildId }),
+-      act<{ shared: SharedDesign[] }>('family-shared-list', { limit: 30 }),
+-    ]);
++    const t = await act<FamilyTree>('family-tree', { buildId });
+     if (t.ok && t.result) setTree(t.result);
+     else setError(t.message || 'The family tree could not be loaded.');
+-    if (s.ok && s.result) setShared(s.result.shared);
+-  }, [buildId]);
++    await loadShared(0);
++  }, [buildId, loadShared]);
+ 
+   // The parent keys this panel by buildId, so state starts fresh per design.
+   useEffect(() => {
+@@ -152,7 +327,7 @@ export function FamilyTreePanel({ buildId, onOpenBuild }: { buildId: string; onO
+   }, [load]);
+ 
+   const setSharing = async (sharedNext: boolean, allowNext: boolean) => {
+-    setBusy('share'); setError(''); setNotice('');
++    setBusy('share'); setError(''); setNotice(''); setCreditLines([]); setPendingOpen(null);
+     const r = await act<{ note: string }>('family-share', { buildId, shared: sharedNext, allowVersions: allowNext });
+     setBusy('');
+     if (!r.ok) { setError(r.message || 'Sharing could not be changed.'); return; }
+@@ -162,13 +337,19 @@ export function FamilyTreePanel({ buildId, onOpenBuild }: { buildId: string; onO
+ 
+   const copy = async (targetBuildId: string, another = false) => {
+     if (busy) return; // double press: the server also returns the one copy
+-    setBusy(`copy:${targetBuildId}`); setError(''); setNotice('');
+-    const r = await act<{ buildId: string; name: string; message: string; alreadyCopied: boolean }>(
+-      'family-copy', { buildId: targetBuildId, another });
++    setBusy(`copy:${targetBuildId}`); setError(''); setNotice(''); setCreditLines([]); setPendingOpen(null);
++    const r = await act<CopyResult>('family-copy', { buildId: targetBuildId, another });
+     setBusy('');
+     if (!r.ok || !r.result) { setError(r.message || 'Your version could not be made.'); return; }
+     setNotice(r.result.message);
+     await load();
++    if (r.result.creditSummary && !r.result.creditSummary.complete) {
++      // Partial credit is shown before navigation discards it: who was
++      // credited, who could not be, and why — then the person opens it.
++      setCreditLines(r.result.credits || []);
++      setPendingOpen(r.result.buildId);
++      return;
++    }
+     onOpenBuild?.(r.result.buildId);
+   };
+ 
+@@ -185,16 +366,38 @@ export function FamilyTreePanel({ buildId, onOpenBuild }: { buildId: string; onO
+   }
+   if (!tree) return <p role="alert" className="text-[14px] text-[color:var(--ws-amber)]">{error}</p>;
+ 
+-  const ancestorsOldestFirst = [...tree.ancestors].reverse();
+-
+   return (
+     <div data-testid="family-tree-panel" className="space-y-3 text-[14px]">
+       <p className="leading-relaxed">
+         Share this design and choose whether others may build on it. Their copy is theirs, your original
+         never changes, and everybody in the line keeps credit. Credit only — this tree never shows amounts.
++        A copy carries the design itself, never your brief, answers or report text.
+       </p>
+       {error ? <p role="alert" className="text-[color:var(--ws-amber)]">{error}</p> : null}
+-      {notice ? <p role="status" className="text-[color:var(--ws-go)]">{notice}</p> : null}
++      {notice ? (
++        <div role="status" className="space-y-2">
++          <p className="text-[color:var(--ws-go)]">{notice}</p>
++          {creditLines.length ? (
++            <ul data-testid="family-credit-result" className="list-disc space-y-0.5 pl-5">
++              {creditLines.map((c) => (
++                <li key={c.generation} className={c.ok ? 'text-[color:var(--ws-go)]' : 'text-[color:var(--ws-amber)]'}>
++                  {c.self
++                    ? `Generation ${c.generation}: ${c.reason}`
++                    : c.name
++                      ? `${c.name} by ${c.owner} (generation ${c.generation}): ${c.reason}`
++                      : `${c.label || 'a private design'} (generation ${c.generation}): ${c.reason}`}
++                </li>
++              ))}
++            </ul>
++          ) : null}
++          {pendingOpen ? (
++            <button type="button" className={btn} data-testid="family-open-after-credit"
++              onClick={() => onOpenBuild?.(pendingOpen)}>
++              Open my version
++            </button>
++          ) : null}
++        </div>
++      ) : null}
+ 
+       {tree.mine ? (
+         <section aria-label="Sharing" data-testid="family-sharing" className="space-y-2">
+@@ -216,158 +419,130 @@ export function FamilyTreePanel({ buildId, onOpenBuild }: { buildId: string; onO
+           </div>
+           <p className="text-[color:var(--ws-faint)]">
+             {!tree.shared
+-              ? 'Private. Nobody else can see it, and in other people’s trees it shows only as “a private design”.'
++              ? 'Private. Nobody else can see it; in other people’s trees it shows only as “a private design”, and versions behind it are not shown through it.'
+               : tree.allowVersions
+-                ? 'Shared, and others may make their own version. Turning this off later stops new versions; existing copies and their credit stay.'
+-                : 'Shared for viewing. Others cannot make their own version until you allow it.'}
++                ? 'Shared, and others may make their own version of the design itself — not your brief, answers or report text. Turning this off later stops new versions; existing copies and their credit stay.'
++                : 'Shared for viewing. Others cannot make their own version, and viewing alone does not record citation credit, until you allow versions.'}
+           </p>
+         </section>
+-      ) : tree.canCopy ? (
+-        <section aria-label="Make your own version" className="flex flex-wrap gap-2">
+-          {tree.myCopyBuildId ? (
+-            <>
++      ) : (
++        <section aria-label="Make your own version" className="space-y-2">
++          <div className="flex flex-wrap gap-2">
++            {tree.myCopyBuildId ? (
+               <button type="button" className={btn} disabled={!!busy}
+                 onClick={() => onOpenBuild?.(tree.myCopyBuildId!)} data-testid="family-open-my-copy">
+                 Open my version
+               </button>
++            ) : null}
++            {tree.canCopy ? (
+               <button type="button" className={btn} disabled={!!busy}
+-                onClick={() => void copy(buildId, true)} data-testid="family-copy-another">
+-                <CopyPlus className="h-4 w-4" aria-hidden /> Make another version
++                onClick={() => void copy(buildId, !!tree.myCopyBuildId)} data-testid={tree.myCopyBuildId ? 'family-copy-another' : 'family-copy'}>
++                <CopyPlus className="h-4 w-4" aria-hidden />
++                {tree.myCopyBuildId ? 'Make another version'
++                  : tree.myCopyDeleted ? 'Your earlier copy was deleted — make a fresh version'
++                    : 'Make my own version'}
+               </button>
+-            </>
+-          ) : (
+-            <button type="button" className={btn} disabled={!!busy}
+-              onClick={() => void copy(buildId)} data-testid="family-copy">
+-              <CopyPlus className="h-4 w-4" aria-hidden /> Make my own version
+-            </button>
+-          )}
+-        </section>
+-      ) : null}
+-
+-      {tree.creditLine.length || tree.privateAncestors ? (
+-        <p data-testid="family-credit-line" className="leading-relaxed">
+-          <GitBranch className="mr-1 inline h-4 w-4 text-[color:var(--ws-arc)]" aria-hidden />
+-          Built on{' '}
+-          {tree.creditLine.map((c, i) => (
+-            <span key={`${c.generation}-${c.name}`}>
+-              {i > 0 ? ', then ' : ''}<strong>{c.name}</strong> by {c.owner}
+-            </span>
+-          ))}
+-          {tree.privateAncestors ? (
+-            <span>{tree.creditLine.length ? ', and ' : ''}{tree.privateAncestors} private design{tree.privateAncestors === 1 ? '' : 's'} in the line</span>
++            ) : null}
++          </div>
++          {!tree.canCopy && tree.myCopyBuildId ? (
++            <p className="text-[color:var(--ws-faint)]">
++              The owner has stopped new versions; your existing version stays yours.
++            </p>
+           ) : null}
+-          .
+-        </p>
+-      ) : null}
++          {!tree.canCopy && !tree.myCopyBuildId && tree.myCopyDeleted ? (
++            <p className="text-[color:var(--ws-faint)]">
++              Your earlier copy was deleted, and the owner is not allowing new versions right now.
++            </p>
++          ) : null}
++          {!tree.canCopy && !tree.myCopyBuildId && !tree.myCopyDeleted ? (
++            <p className="text-[color:var(--ws-faint)]">
++              Shared for viewing — versions not allowed.
++            </p>
++          ) : null}
++        </section>
++      )}
+ 
+-      <section aria-label="Family tree" data-testid="family-tree" className="space-y-2">
+-        {tree.empty ? (
+-          <p className="text-[color:var(--ws-faint)]">
+-            No line yet — this design did not come from another, and nobody has made a version of it.
+-            {tree.mine && !tree.shared ? ' Share it and allow versions, and the first version will start the tree.' : ''}
+-          </p>
+-        ) : null}
+-        <ol className="space-y-2 border-l-2 border-[color:var(--ws-line-strong)] pl-3">
+-          {ancestorsOldestFirst.map((node, i) => (
+-            <li key={node.buildId ?? `private-${node.depth}`} style={{ marginLeft: `${Math.min(i, 4) * 12}px` }}>
+-              <NodeCard node={node} currentBuildId={buildId} onOpenBuild={onOpenBuild} />
+-            </li>
+-          ))}
+-          <li style={{ marginLeft: `${Math.min(ancestorsOldestFirst.length, 4) * 12}px` }}>
+-            <NodeCard node={tree.root} currentBuildId={buildId} onOpenBuild={onOpenBuild} root />
+-            {tree.cameFrom?.changes?.length ? (
+-              <div className="mt-1 pl-3 text-[color:var(--ws-text)]">
+-                <p className="text-[color:var(--ws-faint)]">
+-                  {tree.cameFrom.sourceKind === 'overnight_winner'
+-                    ? 'What the overnight run changed to get here:'
+-                    : 'What changed from the design it came from:'}
+-                </p>
+-                <ul className="list-disc space-y-0.5 pl-5">
+-                  {tree.cameFrom.changes.map((c) => <li key={c}>{c}</li>)}
+-                </ul>
+-              </div>
+-            ) : null}
+-          </li>
+-          {tree.descendants.map((node) => (
+-            <li key={node.buildId ?? `private-desc-${node.depth}-${node.relation}`}
+-              style={{ marginLeft: `${Math.min(ancestorsOldestFirst.length + node.depth, 6) * 12}px` }}>
+-              <NodeCard node={node} currentBuildId={buildId} onOpenBuild={onOpenBuild} />
+-            </li>
+-          ))}
+-        </ol>
+-        {tree.ancestorsTruncated ? (
+-          <p className="text-[color:var(--ws-faint)]">The line goes further back than shown here.</p>
+-        ) : null}
+-        {tree.omittedDescendants > 0 ? (
+-          <p className="text-[color:var(--ws-faint)]">
+-            {tree.omittedDescendants} more version{tree.omittedDescendants === 1 ? '' : 's'} deeper than {tree.descendantDepthCap} generations are not shown.
+-          </p>
+-        ) : null}
+-      </section>
++      <TreeView tree={tree} currentBuildId={buildId} onOpenBuild={onOpenBuild} testId="family-tree" />
+ 
+       <section aria-label="Shared designs" data-testid="family-shared-list" className="space-y-2 border-t border-[color:var(--ws-line)] pt-3">
+-        <h4 className="text-[15px] font-semibold">Shared designs you can build on</h4>
+-        {shared.length === 0 ? (
++        <h4 className="text-[15px] font-semibold">Shared designs</h4>
++        <p className="text-[color:var(--ws-faint)]">
++          Designs other people shared. Some allow versions; some are shared for viewing only.
++        </p>
++        {sharedError ? (
++          <div role="alert" data-testid="family-shared-error" className="space-y-2">
++            <p className="text-[color:var(--ws-amber)]">
++              Shared designs could not be loaded: {sharedError}
++              {shared.length ? ' Showing the last list that loaded.' : ''}
++            </p>
++            <button type="button" className={btn} disabled={!!busy}
++              onClick={() => void loadShared(0)} data-testid="family-shared-retry">
++              Try loading shared designs again
++            </button>
++          </div>
++        ) : null}
++        {sharedLoaded && !sharedError && shared.length === 0 ? (
+           <p className="text-[color:var(--ws-faint)]">Nobody has shared a design yet. When someone does, it will appear here with its line of credit.</p>
+-        ) : (
+-          <ul className="space-y-2">
+-            {shared.map((d) => (
+-              <li key={d.buildId} className="rounded-lg border border-[color:var(--ws-line-strong)] px-3 py-2">
+-                <div className="flex flex-wrap items-baseline gap-x-2">
+-                  <strong className="text-[15px]">{d.name}</strong>
+-                  <span className="text-[color:var(--ws-faint)]">by {d.owner}</span>
+-                </div>
+-                <p className={d.checks.state === 'passed' ? 'text-[color:var(--ws-go)]' : 'text-[color:var(--ws-faint)]'}>{d.checks.label}</p>
+-                <div className="mt-2 flex flex-wrap gap-2">
+-                  <button type="button" className={btn} disabled={!!busy}
+-                    onClick={() => void viewSharedTree(d.buildId)} data-testid="family-view-shared-tree">
+-                    <GitBranch className="h-4 w-4" aria-hidden /> See its family tree
+-                  </button>
+-                  {d.myCopyBuildId ? (
+-                    <>
++        ) : null}
++        {shared.length ? (
++          <>
++            <p data-testid="family-shared-count" className="text-[color:var(--ws-faint)]">
++              Showing {shared.length} of {sharedTotal} shared design{sharedTotal === 1 ? '' : 's'}.
++            </p>
++            <ul className="space-y-2">
++              {shared.map((d) => (
++                <li key={d.buildId} className="rounded-lg border border-[color:var(--ws-line-strong)] px-3 py-2">
++                  <div className="flex flex-wrap items-baseline gap-x-2">
++                    <strong className="text-[15px]">{d.name}</strong>
++                    <span className="text-[color:var(--ws-faint)]">by {d.owner}</span>
++                    <span className="text-[color:var(--ws-faint)]">
++                      {d.allowVersions ? 'versions allowed' : 'viewing only'}
++                    </span>
++                  </div>
++                  <p className={d.checks.state === 'passed' ? 'text-[color:var(--ws-go)]' : 'text-[color:var(--ws-faint)]'}>{d.checks.label}</p>
++                  <div className="mt-2 flex flex-wrap gap-2">
++                    <button type="button" className={btn} disabled={!!busy}
++                      onClick={() => void viewSharedTree(d.buildId)} data-testid="family-view-shared-tree">
++                      <GitBranch className="h-4 w-4" aria-hidden /> See its family tree
++                    </button>
++                    {d.myCopyBuildId ? (
+                       <button type="button" className={btn} disabled={!!busy}
+                         onClick={() => onOpenBuild?.(d.myCopyBuildId!)} data-testid="family-open-my-copy-shared">
+                         Open my version
+                       </button>
+-                      {d.allowVersions ? (
+-                        <button type="button" className={btn} disabled={!!busy}
+-                          onClick={() => void copy(d.buildId, true)} data-testid="family-copy-another-shared">
+-                          <CopyPlus className="h-4 w-4" aria-hidden /> Make another version
+-                        </button>
+-                      ) : null}
+-                    </>
+-                  ) : d.allowVersions ? (
+-                    <button type="button" className={btn} disabled={!!busy}
+-                      onClick={() => void copy(d.buildId)} data-testid="family-copy-shared">
+-                      <CopyPlus className="h-4 w-4" aria-hidden /> Make my own version
+-                    </button>
+-                  ) : (
+-                    <span className="inline-flex min-h-[40px] items-center text-[color:var(--ws-faint)]">
+-                      Shared for viewing — versions not allowed
+-                    </span>
+-                  )}
+-                </div>
+-              </li>
+-            ))}
+-          </ul>
+-        )}
++                    ) : null}
++                    {d.allowVersions ? (
++                      <button type="button" className={btn} disabled={!!busy}
++                        onClick={() => void copy(d.buildId, !!d.myCopyBuildId)}
++                        data-testid={d.myCopyBuildId ? 'family-copy-another-shared' : 'family-copy-shared'}>
++                        <CopyPlus className="h-4 w-4" aria-hidden />
++                        {d.myCopyBuildId ? 'Make another version'
++                          : d.myCopyDeleted ? 'Your earlier copy was deleted — make a fresh version'
++                            : 'Make my own version'}
++                      </button>
++                    ) : !d.myCopyBuildId ? (
++                      <span className="inline-flex min-h-[40px] items-center text-[color:var(--ws-faint)]">
++                        {d.myCopyDeleted
++                          ? 'Your earlier copy was deleted, and versions are not allowed right now'
++                          : 'Shared for viewing — versions not allowed'}
++                      </span>
++                    ) : null}
++                  </div>
++                </li>
++              ))}
++            </ul>
++            {sharedNextOffset != null ? (
++              <button type="button" className={btn} disabled={!!busy}
++                onClick={() => void loadShared(sharedNextOffset)} data-testid="family-shared-more">
++                Show more shared designs ({sharedTotal - shared.length} more)
++              </button>
++            ) : null}
++          </>
++        ) : null}
+         {sharedTree ? (
+           <div data-testid="family-shared-tree" className="space-y-2 rounded-lg border border-[color:var(--ws-line)] p-3">
+             <p className="font-semibold">{sharedTree.root.name} — its line</p>
+-            <ol className="space-y-2 border-l-2 border-[color:var(--ws-line-strong)] pl-3">
+-              {[...sharedTree.ancestors].reverse().map((node) => (
+-                <li key={node.buildId ?? `shared-private-${node.depth}`}>
+-                  <NodeCard node={node} currentBuildId={buildId} onOpenBuild={onOpenBuild} />
+-                </li>
+-              ))}
+-              <li><NodeCard node={sharedTree.root} currentBuildId={buildId} onOpenBuild={onOpenBuild} root /></li>
+-              {sharedTree.descendants.map((node) => (
+-                <li key={node.buildId ?? `shared-desc-${node.depth}`} style={{ marginLeft: `${Math.min(node.depth, 4) * 12}px` }}>
+-                  <NodeCard node={node} currentBuildId={buildId} onOpenBuild={onOpenBuild} />
+-                </li>
+-              ))}
+-            </ol>
+-            {sharedTree.empty ? <p className="text-[color:var(--ws-faint)]">No line yet — nobody has made a version of it.</p> : null}
++            <TreeView tree={sharedTree} currentBuildId={buildId} onOpenBuild={onOpenBuild} testId="family-shared-tree-view" />
+           </div>
+         ) : null}
+       </section>
+diff --git a/server/domains/conkay-design.js b/server/domains/conkay-design.js
+index cb1413965f..e119a9195f 100644
+--- a/server/domains/conkay-design.js
++++ b/server/domains/conkay-design.js
+@@ -1039,7 +1039,7 @@ export default function registerConkayDesignActions(registerLensActionRaw, deps
+   family("family-share", (db, me, p) => setBuildSharing(db, {
+     userId: me, buildId: p.buildId, shared: p.shared, allowVersions: p.allowVersions,
+   }));
+-  family("family-shared-list", (db, me, p) => listSharedBuilds(db, { userId: me, limit: p.limit }));
+-  family("family-copy", (db, me, p) => copyBuildVersion(db, { userId: me, buildId: p.buildId, another: !!p.another }));
++  family("family-shared-list", (db, me, p) => listSharedBuilds(db, { userId: me, limit: p.limit, offset: p.offset }));
++  family("family-copy", (db, me, p) => copyBuildVersion(db, { userId: me, buildId: p.buildId, another: p.another })); // strict boolean in lib: "false" never copies
+   family("family-tree", (db, me, p) => familyTree(db, { userId: me, buildId: p.buildId }));
+ }
+diff --git a/server/lib/conkay/build/family-tree.js b/server/lib/conkay/build/family-tree.js
+index 52424b0133..e322e44fe8 100644
+--- a/server/lib/conkay/build/family-tree.js
++++ b/server/lib/conkay/build/family-tree.js
+@@ -4,20 +4,39 @@
+ // build and chooses whether others may build on it (off unless they turn it
+ // on). Another person presses "Make my own version" and gets a copy that is
+ // theirs; the original never changes. The tree shows who a design came from
+-// and what came from it, what changed at each step (repair.js planChanges)
+-// and whether each version passed the checks we ran (its stored report).
++// and what came from it, what changed at each step and whether each version
++// passed the checks we ran (its stored report counts).
+ //
+ // Credit, never amounts: every non-self ancestor gets a registerCitation
+-// record (economy/royalty-cascade.js, untouched) at copy time. What any
+-// royalty or licence would mean is Claude's later work; nothing here shows
+-// or moves money.
++// attempt (economy/royalty-cascade.js, untouched) at copy time, but only on
++// a truthful consent basis — an ancestor who allowed versions, or whose
++// owner granted allow_citation. Shared-for-viewing is NOT citation consent
++// and is never passed to the gate as "public". Partial credit is reported
++// plainly in the copy result; the message never claims the line "stays
++// attached" when a credit could not be recorded. What any royalty or
++// licence would mean is Claude's later work; nothing here shows or moves
++// money.
++//
++// Copy payload is an allowlist, not the row. Allow-versions consent covers
++// the design itself — geometry, materials and solver inputs — which is what
++// the shared surface stands behind. It does not cover the working brief,
++// answers, report headline/text, plan summary/assumptions/sources, design
++// name/id, node names or unknown extra fields: none of those are shown on
++// the shared surface and none are copied, so re-sharing a copy cannot
++// launder a now-private ancestor's brief to a third person. The copy gets a
++// generic brief/name, a fresh design id, generic node names, sanitized
++// materials/props (known solver keys, quantity/enum strings only) and a
++// report reduced to verdict + checked pass/fail counts.
+ //
+ // Privacy is server-side, not hidden in the UI: a build that is not shared
+-// and not the viewer's own appears in a tree only as "a private design" —
+-// no id, name, owner, brief, metrics, changes or check details leave this
+-// module for it. Turning sharing off redacts the node from then on;
+-// turning allow-versions off stops new copies and keeps existing copies
+-// and their credit exactly as they are.
++// and not the viewer's own appears in a tree only as "a private design"
++// with exact minimal keys. Descendant traversal stops at a private node —
++// its subtree is collapsed to that one placeholder, so a private version's
++// branching/depth and anything behind it (even a shared grandchild) is not
++// revealed through the tree. A deleted build is its own state ("a version
++// that is no longer there"), never labelled private. Turning sharing off
++// redacts prospectively; turning allow-versions off stops new copies and
++// keeps existing copies and their credit exactly as they are.
+ //
+ // Builds are not DTUs, so dtu_surface.provenance_trail / where_used and
+ // dtus.lineageTree cannot carry this tree (they walk DTU citation/surface
+@@ -29,7 +48,7 @@
+ 
+ import crypto from "node:crypto";
+ import { registerCitation } from "../../../economy/royalty-cascade.js";
+-import { planChanges } from "./repair.js";
++import { listParameters } from "./edit.js";
+ 
+ export const FAMILY_SOURCE_KINDS = ["manual_copy", "overnight_winner"];
+ export const FAMILY_MAX_ANCESTORS = 50;
+@@ -38,18 +57,42 @@ export const FAMILY_MAX_NODES = 120;
+ 
+ const parse = (s, d) => { try { return s ? JSON.parse(s) : d; } catch { return d; } };
+ const now = () => Date.now();
++const isGuest = (userId) => !userId || String(userId) === "anon";
++const authRequired = () => ({ ok: false, error: "auth_required", message: "Sign in to use the family tree." });
++const notReady = () => ({ ok: false, error: "not_ready", message: "The family tree is not set up on this server yet." });
++const notFound = () => ({ ok: false, error: "not_found", message: "That design was not found." });
++const badBoolean = (field) => ({
++  ok: false, error: "bad_boolean",
++  message: `${field} must be true or false — it was not changed.`,
++});
++/** Strict boolean: only true/false/null/undefined pass; "false" never turns anything on. */
++function strictBool(value, field) {
++  if (value == null) return { ok: true, value: null };
++  if (typeof value !== "boolean") return { ok: false, result: badBoolean(field) };
++  return { ok: true, value };
++}
++
++const REQUIRED_COLUMNS = {
++  conkay_builds: ["id", "user_id", "brief", "answers_json", "plan_json", "report_json", "status"],
++  conkay_build_sharing: ["build_id", "owner_id", "shared", "allow_versions", "updated_at"],
++  conkay_build_lineage: ["child_build_id", "parent_build_id", "parent_owner_id", "copied_by",
++    "source_kind", "copy_slot", "run_id", "version_id", "created_at"],
++};
+ 
++/** Column-level truth: a partial table shape is not ready (fail closed). */
+ export function hasFamilyTables(db) {
+   try {
+-    return !!db?.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='conkay_build_lineage'").get()
+-      && !!db?.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='conkay_build_sharing'").get()
+-      && !!db?.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='conkay_builds'").get();
++    if (!db) return false;
++    for (const [table, columns] of Object.entries(REQUIRED_COLUMNS)) {
++      const present = new Set(
++        db.prepare(`SELECT name FROM pragma_table_info('${table}')`).all().map((r) => r.name),
++      );
++      if (!columns.every((c) => present.has(c))) return false;
++    }
++    return true;
+   } catch { return false; }
+ }
+ 
+-const notReady = () => ({ ok: false, error: "not_ready", message: "The family tree is not set up on this server yet." });
+-const notFound = () => ({ ok: false, error: "not_found", message: "That design was not found." });
+-
+ function buildRow(db, buildId) {
+   return db.prepare("SELECT * FROM conkay_builds WHERE id = ?").get(String(buildId || "")) || null;
+ }
+@@ -58,30 +101,40 @@ function sharingRow(db, buildId) {
+   return db.prepare("SELECT * FROM conkay_build_sharing WHERE build_id = ?").get(String(buildId || "")) || null;
+ }
+ 
+-/** Sharing state for a build; no row means private, versions not allowed. */
++/**
++ * Sharing state validated against the build's real owner. A corrupt row
++ * whose owner_id is not the build owner fails closed: private, no versions.
++ */
++function sharingForRow(db, row) {
++  if (!row) return { shared: false, allowVersions: false, updatedAt: null };
++  const s = sharingRow(db, row.id);
++  if (!s || String(s.owner_id) !== String(row.user_id)) {
++    return { shared: false, allowVersions: false, updatedAt: null };
++  }
++  return { shared: !!s.shared, allowVersions: !!s.allow_versions, updatedAt: s.updated_at ?? null };
++}
++
++/** Sharing state for a build; no row (or a corrupt row) means private. */
+ export function sharingOf(db, buildId) {
+-  const row = sharingRow(db, buildId);
+-  return {
+-    shared: !!row?.shared,
+-    allowVersions: !!row?.allow_versions,
+-    updatedAt: row?.updated_at ?? null,
+-  };
++  return sharingForRow(db, buildRow(db, buildId));
+ }
+ 
+ function ownerName(db, userId, viewerId) {
+   if (userId === viewerId) return "you";
+   try {
+     const row = db.prepare("SELECT username FROM users WHERE id = ?").get(String(userId));
+-    if (row?.username) return String(row.username);
++    const name = row?.username ? String(row.username) : "";
++    // Never display an email-shaped legacy username as the maker name.
++    if (name && !name.includes("@")) return name;
+   } catch { /* users table shape differs in some test DBs */ }
+   return "a Concord maker";
+ }
+ 
+ /** Can this viewer see this build's details? Owner, or the owner shared it. */
+ function canSee(db, row, viewerId) {
+-  if (!row || !viewerId) return false;
++  if (!row || isGuest(viewerId)) return false;
+   if (row.user_id === viewerId) return true;
+-  return sharingOf(db, row.id).shared;
++  return sharingForRow(db, row).shared;
+ }
+ 
+ function designName(row) {
+@@ -107,20 +160,53 @@ export function checkSummary(row) {
+   };
+ }
+ 
++/**
++ * The viewer's manual copies of a parent, validated against live builds.
++ * A deleted copy is a distinct state, never a dead "already copied" id.
++ */
++function myCopyState(db, userId, parentId) {
++  const rows = db.prepare(
++    `SELECT child_build_id, copy_slot FROM conkay_build_lineage
++     WHERE copied_by = ? AND parent_build_id = ? AND source_kind = 'manual_copy'
++     ORDER BY copy_slot`,
++  ).all(String(userId), String(parentId));
++  let live = null;
++  let deleted = false;
++  let maxSlot = -1;
++  for (const r of rows) {
++    maxSlot = Math.max(maxSlot, r.copy_slot);
++    if (buildRow(db, r.child_build_id)) { if (!live) live = r; }
++    else deleted = true;
++  }
++  return {
++    myCopyBuildId: live?.child_build_id || null,
++    myCopySlot: live?.copy_slot ?? null,
++    myCopyDeleted: deleted && !live,
++    hadDeletedCopy: deleted,
++    maxSlot,
++  };
++}
++
+ /**
+  * Owner-only sharing switches. `shared` makes the design visible to signed-in
+  * people (tree node details + the shared list); `allowVersions` additionally
+- * lets them make their own version. Allow without shared is refused — nobody
+- * can build on a design they cannot see. Turning either off never touches
+- * existing copies or their credit.
++ * lets them make their own version of the design itself (geometry/materials/
++ * solver inputs — never the brief, answers or report text). Allow without
++ * shared is refused. Turning either off never touches existing copies or
++ * their credit.
+  */
+ export function setBuildSharing(db, { userId, buildId, shared, allowVersions } = {}) {
+   if (!hasFamilyTables(db)) return notReady();
++  if (isGuest(userId)) return authRequired();
++  const sharedArg = strictBool(shared, "shared");
++  if (!sharedArg.ok) return sharedArg.result;
++  const allowArg = strictBool(allowVersions, "allowVersions");
++  if (!allowArg.ok) return allowArg.result;
+   const row = buildRow(db, buildId);
+   if (!row || row.user_id !== userId) return notFound();
+-  const current = sharingOf(db, buildId);
+-  const nextShared = shared == null ? current.shared : !!shared;
+-  const nextAllow = allowVersions == null ? current.allowVersions : !!allowVersions;
++  const current = sharingForRow(db, row);
++  const nextShared = sharedArg.value == null ? current.shared : sharedArg.value;
++  const nextAllow = allowArg.value == null ? current.allowVersions : allowArg.value;
+   if (nextAllow && !nextShared) {
+     return {
+       ok: false, error: "share_first",
+@@ -128,63 +214,80 @@ export function setBuildSharing(db, { userId, buildId, shared, allowVersions } =
+     };
+   }
+   const ts = now();
+-  db.prepare(`INSERT INTO conkay_build_sharing (build_id, owner_id, shared, allow_versions, updated_at)
+-    VALUES (?, ?, ?, ?, ?)
+-    ON CONFLICT(build_id) DO UPDATE SET shared = excluded.shared,
+-      allow_versions = excluded.allow_versions, updated_at = excluded.updated_at`)
+-    .run(row.id, userId, nextShared ? 1 : 0, nextAllow ? 1 : 0, ts);
++  try {
++    db.pragma("busy_timeout = 5000");
++    db.transaction(() => {
++      db.prepare(`INSERT INTO conkay_build_sharing (build_id, owner_id, shared, allow_versions, updated_at)
++        VALUES (?, ?, ?, ?, ?)
++        ON CONFLICT(build_id) DO UPDATE SET owner_id = excluded.owner_id, shared = excluded.shared,
++          allow_versions = excluded.allow_versions, updated_at = excluded.updated_at`)
++        .run(row.id, userId, nextShared ? 1 : 0, nextAllow ? 1 : 0, ts);
++    }).immediate();
++  } catch (e) {
++    if (isBusy(e)) return busyResult();
++    throw e;
++  }
+   return {
+     ok: true, buildId: row.id, name: designName(row),
+     shared: nextShared, allowVersions: nextAllow, updatedAt: ts,
+     note: !nextShared
+-      ? "Private again. Existing copies and their credit stay; the tree now shows this design only as “a private design” to everyone else."
++      ? "Private again. Existing copies and their credit stay; in other people's trees this design shows only as “a private design”, and versions behind it are not shown through it."
+       : nextAllow
+-        ? "Shared, and others may make their own version. Their copy is theirs; your original never changes, and the line of credit stays attached."
+-        : "Shared for viewing. Others cannot make their own version until you allow it.",
++        ? "Shared, and others may make their own version of the design itself — not your brief, answers or report text. Their copy is theirs; your original never changes. Credit is recorded for ancestors who allowed versions or citation, and any partial credit is reported plainly."
++        : "Shared for viewing. Others cannot make their own version, and viewing alone does not record citation credit, until you allow versions.",
+   };
+ }
+ 
+ /** The viewer's own sharing state + whether they already copied this build. */
+ export function familySettings(db, { userId, buildId } = {}) {
+   if (!hasFamilyTables(db)) return notReady();
++  if (isGuest(userId)) return authRequired();
+   const row = buildRow(db, buildId);
+   if (!row) return notFound();
+   const mine = row.user_id === userId;
+-  const sharing = sharingOf(db, buildId);
++  const sharing = sharingForRow(db, row);
+   if (!mine && !sharing.shared) return notFound();
+-  const myCopy = db.prepare(
+-    "SELECT child_build_id FROM conkay_build_lineage WHERE copied_by = ? AND parent_build_id = ? AND source_kind = 'manual_copy' ORDER BY copy_slot LIMIT 1",
+-  ).get(String(userId), row.id);
++  const copy = myCopyState(db, userId, row.id);
+   return {
+     ok: true, buildId: row.id, name: designName(row), mine,
+     owner: ownerName(db, row.user_id, userId),
+     shared: sharing.shared, allowVersions: sharing.allowVersions,
+     canCopy: !mine && sharing.shared && sharing.allowVersions,
+-    myCopyBuildId: myCopy?.child_build_id || null,
++    myCopyBuildId: copy.myCopyBuildId,
++    myCopyDeleted: copy.myCopyDeleted,
+     checks: checkSummary(row),
+   };
+ }
+ 
+-/** Shared designs a signed-in person can see and (where allowed) build on. */
+-export function listSharedBuilds(db, { userId, limit = 30 } = {}) {
++/** Shared designs a signed-in person can see, paginated with true totals. */
++export function listSharedBuilds(db, { userId, limit = 30, offset = 0 } = {}) {
+   if (!hasFamilyTables(db)) return notReady();
++  if (isGuest(userId)) return authRequired();
+   const cap = Math.min(100, Math.max(1, Math.round(Number(limit)) || 30));
++  const off = Math.max(0, Math.round(Number(offset)) || 0);
++  const where = `FROM conkay_build_sharing s JOIN conkay_builds b ON b.id = s.build_id
++    WHERE s.shared = 1 AND s.owner_id = b.user_id AND b.user_id != ?`;
++  const total = db.prepare(`SELECT COUNT(*) AS n ${where}`).get(String(userId)).n;
+   const rows = db.prepare(`
+-    SELECT b.*, s.allow_versions, s.updated_at AS shared_at
+-    FROM conkay_build_sharing s JOIN conkay_builds b ON b.id = s.build_id
+-    WHERE s.shared = 1 AND b.user_id != ?
+-    ORDER BY s.updated_at DESC LIMIT ?`).all(String(userId), cap);
++    SELECT b.*, s.allow_versions, s.updated_at AS shared_at ${where}
++    ORDER BY s.updated_at DESC, b.id LIMIT ? OFFSET ?`).all(String(userId), cap, off);
++  const nextOffset = off + rows.length < total ? off + rows.length : null;
+   return {
+     ok: true,
+-    shared: rows.map((row) => ({
+-      buildId: row.id, name: designName(row) || "Untitled design",
+-      owner: ownerName(db, row.user_id, userId),
+-      allowVersions: !!row.allow_versions, sharedAt: row.shared_at,
+-      checks: checkSummary(row),
+-      myCopyBuildId: db.prepare(
+-        "SELECT child_build_id FROM conkay_build_lineage WHERE copied_by = ? AND parent_build_id = ? AND source_kind = 'manual_copy' ORDER BY copy_slot LIMIT 1",
+-      ).get(String(userId), row.id)?.child_build_id || null,
+-    })),
++    total, limit: cap, offset: off,
++    truncated: nextOffset != null,
++    nextOffset,
++    shared: rows.map((row) => {
++      const copy = myCopyState(db, userId, row.id);
++      return {
++        buildId: row.id, name: designName(row) || "Untitled design",
++        owner: ownerName(db, row.user_id, userId),
++        allowVersions: !!row.allow_versions, sharedAt: row.shared_at,
++        checks: checkSummary(row),
++        myCopyBuildId: copy.myCopyBuildId,
++        myCopyDeleted: copy.myCopyDeleted,
++      };
++    }),
+   };
+ }
+ 
+@@ -192,41 +295,62 @@ function lineageRow(db, childBuildId) {
+   return db.prepare("SELECT * FROM conkay_build_lineage WHERE child_build_id = ?").get(String(childBuildId || "")) || null;
+ }
+ 
+-/** Ancestor build ids, nearest first. Terminates even on corrupt cycles. */
+-export function ancestorIds(db, buildId, cap = FAMILY_MAX_ANCESTORS) {
++/** Full ancestor chain, nearest first. Terminates even on corrupt cycles. */
++function ancestorChain(db, buildId) {
+   const out = [];
+   const seen = new Set([String(buildId)]);
+   let cursor = String(buildId);
+-  let truncated = false;
++  let cycle = false;
+   for (;;) {
+     const row = lineageRow(db, cursor);
+     if (!row) break;
+     const parentId = String(row.parent_build_id);
+-    if (seen.has(parentId)) { truncated = true; break; } // corrupt cycle: stop, say so
+-    if (out.length >= cap) { truncated = true; break; }
++    if (seen.has(parentId)) { cycle = true; break; }
+     seen.add(parentId);
+-    out.push({ buildId: parentId, sourceKind: row.source_kind, runId: row.run_id, versionId: row.version_id, createdAt: row.created_at });
++    out.push({
++      buildId: parentId, sourceKind: row.source_kind, runId: row.run_id,
++      versionId: row.version_id, createdAt: row.created_at,
++    });
+     cursor = parentId;
+   }
+-  return { ancestors: out, truncated };
++  return { ancestors: out, cycle };
++}
++
++/** Ancestor build ids, nearest first, capped with an exact omitted count. */
++export function ancestorIds(db, buildId, cap = FAMILY_MAX_ANCESTORS) {
++  const { ancestors, cycle } = ancestorChain(db, buildId);
++  const shown = cap === Infinity ? ancestors : ancestors.slice(0, cap);
++  return {
++    ancestors: shown,
++    truncated: cycle || shown.length < ancestors.length,
++    omitted: cycle ? null : ancestors.length - shown.length,
++    cycle,
++  };
+ }
+ 
+ /**
+- * A design can never become its own ancestor. Checked before any lineage
+- * row lands, whichever path derived the child (manual copy, overnight).
++ * A design can never become its own ancestor. The full chain is walked
++ * (seen-set bounded by the table), whichever path derived the child.
+  */
+ export function assertNoCycle(db, { childBuildId, parentBuildId } = {}) {
+   if (!childBuildId || !parentBuildId) return { ok: false, error: "missing_ids" };
+   if (String(childBuildId) === String(parentBuildId)) {
+     return { ok: false, error: "own_ancestor", message: "A design cannot come from itself." };
+   }
+-  const { ancestors } = ancestorIds(db, parentBuildId, FAMILY_MAX_ANCESTORS + 1);
++  const { ancestors } = ancestorChain(db, parentBuildId);
+   if (ancestors.some((a) => a.buildId === String(childBuildId))) {
+     return { ok: false, error: "own_ancestor", message: "That would make this design its own ancestor, so it was refused." };
+   }
+   return { ok: true };
+ }
+ 
++const isBusy = (e) => e?.code === "SQLITE_BUSY" || e?.code === "SQLITE_BUSY_SNAPSHOT"
++  || /database is locked|SQLITE_BUSY/i.test(String(e?.message || e));
++const busyResult = () => ({
++  ok: false, error: "busy_try_again",
++  message: "The server was busy recording that just now — nothing was changed. Press again.",
++});
++
+ /**
+  * Record one derivation. The unique indexes are the claim: a second caller
+  * for the same manual copy slot / overnight winner gets the existing child
+@@ -251,6 +375,7 @@ export function recordLineage(db, { childBuildId, parentBuildId, parentOwnerId,
+         sourceKind, Math.max(0, Math.round(Number(copySlot)) || 0), runId || null, versionId || null, now());
+     return { ok: true, existing: false, childBuildId };
+   } catch (e) {
++    if (isBusy(e)) return busyResult();
+     if (!/unique constraint/i.test(String(e?.message || e))) throw e;
+     const winner = sourceKind === "manual_copy"
+       ? db.prepare("SELECT child_build_id FROM conkay_build_lineage WHERE copied_by = ? AND parent_build_id = ? AND copy_slot = ? AND source_kind = 'manual_copy'")
+@@ -285,86 +410,435 @@ export function ensureWinnerLineage(db, buildId) {
+   } catch { return null; }
+ }
+ 
++// ── Copy payload allowlist ────────────────────────────────────────────────
++// Retained, and why: node geometry/position/material and known solver
++// props (the design allow-versions consents to transfer), edges between
++// retained nodes, top-level load cases/requirements (solver demands),
++// material numeric properties (solvers need them; source text dropped),
++// report verdict + checked pass/fail counts (the check label the shared
++// surface already shows). Dropped/genericised: brief, answers, summary,
++// questions, assumptions, sources, report headline/check text, design
++// name/id (fresh), node names (derived from structural id), material
++// labels/sources, and every unknown field at every level. Strings survive
++// only as validated quantities or short enum/id tokens in known keys.
++
++const ID_LIKE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
++const ENUM_LIKE = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
++const QUANTITY_LIKE = /^[-+]?(\d+(\.\d+)?|\d+\/\d+)(\s*[A-Za-zµ°][A-Za-z0-9µ°/^.-]*)?$/;
++const STRING_KEYS = new Set([
++  "shape", "kind", "type", "material", "axis", "role", "component", "salt",
++  "fix", "part", "member", "node", "i", "j", "id", "support", "fayingSurface",
++  "holeType", "fatigueCategory", "dim", "solver",
++]);
++const PROP_KEYS = new Set([
++  "frameModel", "pressureVessel", "chemistry", "vehicle", "micromechanics",
++  "holePattern", "mass", "viscoelastic", "impact", "environment",
++  "holeDiameter", "edgeDistance", "fea", "massState", "eccentricity",
++  "component", "material", "magnetics", "gait", "electrical", "axis",
++  "stability", "em", "battery", "formulation", "fatigue", "pretension",
++  "tubBox", "stressArea", "shearPlanes", "fayingSurface", "role",
++  "massSource", "limb", "kind", "tipping", "support", "netAreaEffective",
++  "holeType", "flangeThickness", "shearLagFactor", "maxPower", "aero",
++  "speed", "angleOfAttack", "cooling", "startTemperature", "fill",
++  "batteryPack", "power", "series", "parallel", "ambient", "health",
++  "conduction", "conductivity", "value", "waterChemistry", "solutes",
++  "salt", "temperature", "pressure", "T0", "P0", "masses", "x", "y", "z",
++  "F", "M", "w", "node", "member", "fix", "i", "j", "part", "id", "type",
++  "shape", "count", "diameter", "thickness", "width", "height", "radius",
++  "depth", "angle", "force", "load", "velocity", "acceleration", "torque",
++  "voltage", "current", "resistance", "capacitance", "inductance",
++  "frequency", "period", "amplitude", "damping", "stiffness", "coefficient",
++  "friction", "efficiency", "ratio", "fraction", "area", "volume",
++  "density", "modulus", "strength", "yield", "ultimate", "hardness",
++  "innerRadius", "innerRadiusM", "wallThickness", "wallThicknessM",
++  "length", "lengthM", "workingPressure", "nwp", "nwpPa", "wallStrength",
++  "wallStrengthPa", "lo", "hi", "si", "dim", "min", "max", "target",
++  "pointLoad", "loads", "nodes", "members", "supports", "loadCases",
++  "nodal", "udl", "factorOfSafety", "chord", "sections", "clearance",
++  "outerDiameter", "wall", "flangeWidth", "webThickness", "fillet", "skin",
++]);
++const GEOMETRY_KEYS = new Set([
++  "shape", "length", "width", "height", "thickness", "diameter",
++  "outerDiameter", "wall", "flangeWidth", "flangeThickness", "webThickness",
++  "fillet", "skin", "depth", "clearance", "radius",
++]);
++const MATERIAL_PROP_KEYS = new Set([
++  "density", "youngsModulus", "poisson", "yield", "ultimateTensile",
++  "thermalConductivity", "specificHeat", "meltingPoint", "hardness",
++  "compressiveStrength", "shearModulus", "thermalExpansion",
++]);
++
++function cleanString(key, value) {
++  if (typeof value !== "string" || value.length > 80) return undefined;
++  if (STRING_KEYS.has(key)) return ENUM_LIKE.test(value) || ID_LIKE.test(value) ? value : undefined;
++  return QUANTITY_LIKE.test(value.trim()) ? value.trim() : undefined;
++}
++
++function cleanValue(key, value, depth = 0) {
++  if (value == null || typeof value === "boolean") return value;
++  if (typeof value === "number") return Number.isFinite(value) ? value : undefined;
++  if (typeof value === "string") return cleanString(key, value);
++  if (depth > 8) return undefined;
++  if (Array.isArray(value)) {
++    const out = value.slice(0, 500).map((v) => cleanValue(key, v, depth + 1))
++      .filter((v) => v !== undefined);
++    return out;
++  }
++  if (typeof value === "object") {
++    const out = {};
++    for (const [k, v] of Object.entries(value).slice(0, 80)) {
++      if (!PROP_KEYS.has(k)) continue;
++      const cleaned = cleanValue(k, v, depth + 1);
++      if (cleaned !== undefined) out[k] = cleaned;
++    }
++    return out;
++  }
++  return undefined;
++}
++
++function cleanFrameModel(fm) {
++  if (!fm || typeof fm !== "object") return undefined;
++  const idOf = (v) => (typeof v === "string" && ID_LIKE.test(v) ? v : undefined);
++  const vec = (a) => (Array.isArray(a)
++    ? a.slice(0, 3).map((v) => cleanValue("w", v)).filter((v) => v !== undefined)
++    : undefined);
++  const out = {
++    nodes: (Array.isArray(fm.nodes) ? fm.nodes : []).slice(0, 500)
++      .filter((n) => idOf(n?.id))
++      .map((n) => ({ id: n.id, x: cleanValue("x", n.x ?? 0), y: cleanValue("y", n.y ?? 0), z: cleanValue("z", n.z ?? 0) })),
++    members: (Array.isArray(fm.members) ? fm.members : []).slice(0, 500)
++      .filter((m) => idOf(m?.id) && idOf(m?.i) && idOf(m?.j))
++      .map((m) => ({ id: m.id, i: m.i, j: m.j, ...(idOf(m.part) ? { part: m.part } : {}) })),
++    supports: (Array.isArray(fm.supports) ? fm.supports : []).slice(0, 200)
++      .filter((s) => idOf(s?.node))
++      .map((s) => ({
++        node: s.node,
++        fix: (Array.isArray(s.fix) ? s.fix : []).filter((f) => ENUM_LIKE.test(String(f))).slice(0, 6),
++      })),
++    loadCases: (Array.isArray(fm.loadCases) ? fm.loadCases : []).slice(0, 100).map((c, ci) => ({
++      id: idOf(c?.id) || `case-${ci + 1}`,
++      ...(Array.isArray(c?.nodal) ? {
++        nodal: c.nodal.slice(0, 200).filter((l) => idOf(l?.node))
++          .map((l) => ({ node: l.node, F: vec(l.F), ...(l.M ? { M: vec(l.M) } : {}) })),
++      } : {}),
++      ...(Array.isArray(c?.udl) ? {
++        udl: c.udl.slice(0, 200).filter((l) => idOf(l?.member))
++          .map((l) => ({ member: l.member, w: vec(l.w) })),
++      } : {}),
++    })),
++  };
++  const fos = fm.factorOfSafety;
++  const fosValue = typeof fos === "object" ? fos?.value : fos;
++  if (fosValue != null && cleanValue("value", fosValue) !== undefined) {
++    out.factorOfSafety = { value: cleanValue("value", fosValue) };
++  }
++  return out;
++}
++
++function cleanProps(props) {
++  if (!props || typeof props !== "object") return undefined;
++  const out = {};
++  for (const [k, v] of Object.entries(props).slice(0, 80)) {
++    if (!PROP_KEYS.has(k)) continue;
++    const cleaned = k === "frameModel" ? cleanFrameModel(v) : cleanValue(k, v);
++    if (cleaned !== undefined) out[k] = cleaned;
++  }
++  return Object.keys(out).length ? out : undefined;
++}
++
++function cleanGeometry(geometry) {
++  if (!geometry || typeof geometry !== "object") return undefined;
++  const out = {};
++  for (const [k, v] of Object.entries(geometry)) {
++    if (k === "sections" && Array.isArray(v)) {
++      out.sections = v.slice(0, 200).map((sec) => {
++        const s = {};
++        for (const sk of ["chord", "width", "height"]) {
++          const cleaned = cleanValue(sk, sec?.[sk]);
++          if (cleaned !== undefined) s[sk] = cleaned;
++        }
++        return s;
++      });
++    } else if (GEOMETRY_KEYS.has(k)) {
++      const cleaned = cleanValue(k, v);
++      if (cleaned !== undefined) out[k] = cleaned;
++    }
++  }
++  return Object.keys(out).length ? out : undefined;
++}
++
++function cleanMaterials(materials) {
++  const map = new Map();
++  const out = {};
++  if (!materials || typeof materials !== "object") return { materials: out, map };
++  Object.entries(materials).slice(0, 100).forEach(([key, entry], i) => {
++    const newKey = `material-${i + 1}`;
++    map.set(key, newKey);
++    const clean = { label: newKey };
++    if (entry && typeof entry === "object") {
++      for (const [k, v] of Object.entries(entry)) {
++        if (!MATERIAL_PROP_KEYS.has(k)) continue;
++        if (v && typeof v === "object") {
++          const value = cleanValue("value", v.value);
++          if (value !== undefined) clean[k] = { value };
++        } else {
++          const value = cleanValue(k, v);
++          if (value !== undefined) clean[k] = value;
++        }
++      }
++    }
++    out[newKey] = clean;
++  });
++  return { materials: out, map };
++}
++
++const REPORT_VERDICTS = new Set(["passes_checked", "fails", "planned", "needs_answers"]);
++
++/** Sanitized copy payload: allowlisted design, generic brief, count-only report. */
++function sanitizedCopy(parent, name) {
++  const plan = parse(parent.plan_json, null);
++  const ir = plan?.ir || {};
++  const { materials, map: materialMap } = cleanMaterials(ir.materials);
++  const nodes = (Array.isArray(ir.nodes) ? ir.nodes : []).slice(0, 1000)
++    .filter((n) => n && typeof n.id === "string" && ID_LIKE.test(n.id))
++    .map((n) => {
++      const node = {
++        id: n.id,
++        kind: typeof n.kind === "string" && ENUM_LIKE.test(n.kind) ? n.kind : "Part",
++        // Node names are free text the shared surface never showed; the
++        // structural id is the name a copy carries.
++        name: n.id,
++      };
++      if (typeof n.material === "string") {
++        const mapped = materialMap.get(n.material)
++          || (ENUM_LIKE.test(n.material) ? n.material : undefined);
++        if (mapped) node.material = mapped;
++      }
++      if (n.position && typeof n.position === "object") {
++        const position = {};
++        for (const k of ["x", "y", "z"]) {
++          const cleaned = cleanValue(k, n.position[k]);
++          if (cleaned !== undefined) position[k] = cleaned;
++        }
++        if (Object.keys(position).length) node.position = position;
++      }
++      const geometry = cleanGeometry(n.geometry);
++      if (geometry) node.geometry = geometry;
++      const props = cleanProps(n.props);
++      if (props) node.props = props;
++      return node;
++    });
++  const nodeIds = new Set(nodes.map((n) => n.id));
++  const edges = (Array.isArray(ir.edges) ? ir.edges : []).slice(0, 2000)
++    .filter((e) => nodeIds.has(e?.from) && nodeIds.has(e?.to))
++    .map((e) => ({
++      from: e.from, to: e.to,
++      type: typeof e.type === "string" && ENUM_LIKE.test(e.type) ? e.type : "CONTAINS",
++    }));
++  const loadCases = (Array.isArray(ir.loadCases) ? ir.loadCases : []).slice(0, 100)
++    .map((c, ci) => ({
++      id: typeof c?.id === "string" && ID_LIKE.test(c.id) ? c.id : `case-${ci + 1}`,
++      loads: (Array.isArray(c?.loads) ? c.loads : []).slice(0, 200)
++        .filter((l) => typeof l?.target === "string" && ID_LIKE.test(l.target))
++        .map((l) => ({ target: l.target, pointLoad: cleanValue("pointLoad", l.pointLoad) }))
++        .filter((l) => l.pointLoad !== undefined),
++    }));
++  const requirements = (Array.isArray(ir.requirements) ? ir.requirements : []).slice(0, 100)
++    .map((r, ri) => {
++      const bound = (v) => {
++        if (v && typeof v === "object") {
++          const si = cleanValue("si", v.si);
++          return si === undefined ? undefined
++            : { si, ...(typeof v.dim === "string" && ENUM_LIKE.test(v.dim) ? { dim: v.dim } : {}) };
++        }
++        return cleanValue("min", v);
++      };
++      const out = { id: typeof r?.id === "string" && ID_LIKE.test(r.id) ? r.id : `requirement-${ri + 1}` };
++      const min = bound(r?.min); if (min !== undefined) out.min = min;
++      const max = bound(r?.max); if (max !== undefined) out.max = max;
++      return out;
++    });
++  const report = parse(parent.report_json, null);
++  const verdict = REPORT_VERDICTS.has(report?.verdict) ? report.verdict : "planned";
++  const checked = Array.isArray(report?.checked)
++    ? report.checked.slice(0, 500).map((c, i) => ({
++      solver: typeof c?.solver === "string" && ENUM_LIKE.test(c.solver) ? c.solver : "solver",
++      target: "design",
++      targetName: name,
++      status: c?.pass ? "PASS" : "FAIL",
++      check: `check ${i + 1} (count carried from the original; details were not copied)`,
++      pass: !!c?.pass,
++      demand: "not copied",
++      capacity: "not copied",
++      utilization: null,
++      basis: "Edit your copy and the checks re-run on it.",
++    }))
++    : [];
++  const cleanIr = {
++    design: { id: `design_${crypto.randomBytes(8).toString("hex")}`, name },
++    materials, nodes, edges, loadCases, requirements,
++  };
++  // Structurally complete, honest report: the workshop only opens a build
++  // whose report carries checked/gaps/parts, and editing needs parameters.
++  // Parts/parameters derive from the sanitized design itself (node ids as
++  // names); check detail text, gaps, questions, assumptions and sources
++  // from the original never copy — the one gap says exactly that.
++  let parameters = [];
++  try { parameters = listParameters(cleanIr); } catch { parameters = []; }
++  return {
++    brief: "My own version of a shared design. The original brief and answers were not copied.",
++    answersJson: "[]",
++    planJson: JSON.stringify({
++      ir: cleanIr,
++      summary: "Your own version of a shared design. Edit it and the checks re-run on your copy.",
++      questions: [], assumptions: [], sources: [],
++    }),
++    reportJson: JSON.stringify({
++      verdict,
++      headline: "Copied from a shared design — check counts carried over; edit to re-run the checks on your copy.",
++      units: {},
++      parts: nodes.map((n) => ({
++        id: n.id, name: n.id, kind: n.kind,
++        ...(n.material ? { material: n.material } : {}),
++        ...(typeof n.geometry?.shape === "string" ? { shape: n.geometry.shape } : {}),
++        children: [],
++      })),
++      masses: nodes.map((n) => ({ id: n.id, name: n.id, mass: null })),
++      partStatus: {},
++      parameters,
++      checked,
++      computed: [],
++      gaps: [{
++        target: "design", targetName: name,
++        reason: "check details from the original were not copied — only the pass/fail counts carried over. Edit your copy and the checks re-run on it.",
++        needs: null,
++      }],
++      questions: [], assumptions: [], sources: [],
++    }),
++    status: verdict,
++  };
++}
++
+ /**
+- * Credit every non-self ancestor through registerCitation, nearest first.
+- * Shared ancestors pass the consent gate as shared designs; a private
+- * ancestor's gate result is recorded honestly in the returned list and
+- * never blocks the copy — the tree still carries the credit line, redacted.
+- * Credit only: no amounts are read, returned or shown.
++ * Credit every non-self ancestor through registerCitation, nearest first,
++ * all the way back (no generation cap). Consent basis is truthful per
++ * ancestor: shared + allow-versions passes as that consent; anything else
++ * (view-only, private) goes through the owner's allow_citation gate and is
++ * never dressed up as public. Failures are plain, sanitized, and never
++ * block the copy. Credit only: no amounts are read, returned or shown.
+  */
+ export function creditAncestors(db, { childBuildId, parentBuildId, creatorId } = {}) {
+   const credits = [];
+-  const chain = [{ buildId: String(parentBuildId) }, ...ancestorIds(db, parentBuildId).ancestors];
++  const chain = [{ buildId: String(parentBuildId) }, ...ancestorChain(db, parentBuildId).ancestors];
+   chain.forEach((entry, i) => {
++    const generation = i + 1;
+     const row = buildRow(db, entry.buildId);
+-    if (!row) { credits.push({ generation: i + 1, ok: false, error: "ancestor_missing" }); return; }
++    if (!row) {
++      credits.push({
++        generation, ok: false, error: "ancestor_missing", label: "a version that is no longer there",
++        reason: "that design is no longer there, so no credit record could be made",
++      });
++      return;
++    }
+     if (row.user_id === creatorId) {
+-      credits.push({ generation: i + 1, ok: true, self: true, note: "your own earlier design — no citation with yourself" });
++      credits.push({ generation, ok: true, self: true, reason: "your own earlier design — no citation with yourself" });
+       return;
+     }
+-    const shared = sharingOf(db, row.id).shared;
++    const sharing = sharingForRow(db, row);
++    const visible = sharing.shared;
++    const identity = visible
++      ? { name: designName(row) || "Untitled design", owner: ownerName(db, row.user_id, creatorId) }
++      : { label: "a private design" };
++    const allowVersions = sharing.shared && sharing.allowVersions;
+     try {
+       const r = registerCitation(db, {
+         childId: String(childBuildId),
+         parentId: row.id,
+         creatorId: String(creatorId),
+         parentCreatorId: row.user_id,
+-        // A shared build is visible to signed-in people and, where versions
+-        // are allowed, explicitly consented to be built on with credit —
+-        // that is the consent this gate asks for. A private ancestor is
+-        // passed as private and the gate decides on the owner's own
+-        // allow_citation consent.
+-        parentDtu: { ownerId: row.user_id, visibility: shared ? "public" : "private" },
+-        generation: i + 1,
++        // Only allow-versions is consent to be built on with credit. A
++        // view-only or private ancestor is passed as private so the gate
++        // decides on the owner's own allow_citation — never fabricated.
++        parentDtu: { ownerId: row.user_id, visibility: allowVersions ? "public" : "private" },
++        generation,
++      });
++      if (r?.ok) {
++        credits.push({
++          generation, ok: true, ...identity,
++          basis: allowVersions ? "allow_versions" : "allow_citation",
++          reason: allowVersions
++            ? "allowed versions, so credit was recorded"
++            : "its owner allows citation, so credit was recorded",
++          lineageId: r.lineageId || null, existing: !!r.existing,
++        });
++      } else {
++        credits.push({
++          generation, ok: false, ...identity,
++          error: r?.error || "citation_failed",
++          reason: visible
++            ? "shared for viewing only — versions and citation were not allowed, so no credit record was made"
++            : "a private design whose owner has not allowed citation, so no credit record was made",
++        });
++      }
++    } catch {
++      credits.push({
++        generation, ok: false, ...identity, error: "citation_error",
++        reason: "credit could not be recorded just now",
+       });
+-      credits.push(r?.ok
+-        ? { generation: i + 1, ok: true, lineageId: r.lineageId || null, existing: !!r.existing }
+-        : { generation: i + 1, ok: false, error: r?.error || "citation_failed" });
+-    } catch (e) {
+-      credits.push({ generation: i + 1, ok: false, error: "citation_error", message: String(e?.message || e) });
+     }
+   });
+-  return credits;
++  const nonSelf = credits.filter((c) => !c.self);
++  const recorded = nonSelf.filter((c) => c.ok).length;
++  const summary = {
++    total: nonSelf.length,
++    recorded,
++    failed: nonSelf.length - recorded,
++    self: credits.length - nonSelf.length,
++    truncated: 0,
++    complete: nonSelf.length - recorded === 0,
++  };
++  return { credits, summary };
++}
++
++function creditSentence(summary) {
++  if (!summary || summary.total === 0) return "No earlier designs needed credit.";
++  if (summary.complete) {
++    return `Credit recorded for ${summary.recorded === 1 ? "the 1 ancestor" : `all ${summary.recorded} ancestors`} who could be credited. Credit only — nothing is paid.`;
++  }
++  return `Credit recorded for ${summary.recorded} of ${summary.total}; ${summary.failed} could not be recorded — the credit list says who and why. Credit only — nothing is paid.`;
+ }
+ 
+ /**
+  * "Make my own version": copy a shared, versions-allowed build into the
+- * copier's account. Synchronous claim-copy: permission check, existing-copy
+- * check, build insert, lineage insert and credit all land in one
+- * transaction, and the unique claim index makes a concurrent double-press
+- * (even cross-process) return the one copy instead of making two.
+- * Pressing again returns your existing version; `another: true` is the
+- * explicit "make another version" press and takes the next copy slot.
++ * copier's account. The claim runs in an IMMEDIATE transaction (house
++ * pattern: claims/ai-allowance/overnight) so cross-process presses
++ * serialise on busy_timeout instead of throwing SQLITE_BUSY on a deferred
++ * read-then-write upgrade; slot allocation and permission recheck happen
++ * inside it. A bounded retry maps any residual busy to a named
++ * busy_try_again — never a raw throw. Pressing again returns your existing
++ * live version; a deleted copy is named and a fresh copy can be made;
++ * `another: true` is the explicit second-copy press.
+  */
+ export function copyBuildVersion(db, { userId, buildId, another = false } = {}) {
+   if (!hasFamilyTables(db)) return notReady();
+-  if (!userId) return { ok: false, error: "auth_required", message: "Sign in to make your own version." };
++  if (isGuest(userId)) return authRequired();
++  if (typeof another !== "boolean") return badBoolean("another");
+   const parent = buildRow(db, buildId);
+   if (!parent) return notFound();
+   ensureWinnerLineage(db, parent.id);
+   if (parent.user_id === userId) {
+     return { ok: false, error: "own_design", message: "This is already your design. Edit it, or improve it overnight — a copy of your own design adds nothing to the tree." };
+   }
+-  const existingCopy = (slot) => db.prepare(
+-    "SELECT child_build_id FROM conkay_build_lineage WHERE copied_by = ? AND parent_build_id = ? AND source_kind = 'manual_copy' AND copy_slot = ?",
+-  ).get(String(userId), parent.id, slot);
+-
+-  // An existing copy stays reachable after any revoke: pressing again
+-  // returns your version, never a refusal and never a second copy. This
+-  // reveals nothing to anyone else — only the copier has a row to find.
+-  let slot = 0;
+-  if (!another) {
+-    const already = existingCopy(0);
+-    if (already) {
+-      const child = buildRow(db, already.child_build_id);
+-      return {
+-        ok: true, buildId: already.child_build_id, alreadyCopied: true,
+-        name: child ? designName(child) : null,
+-        message: "You already have your own version of this design — opening that one. Press “Make another version” if you really want a second copy.",
+-      };
+-    }
++  const before = myCopyState(db, userId, parent.id);
++  if (!another && before.myCopyBuildId) {
++    const child = buildRow(db, before.myCopyBuildId);
++    return {
++      ok: true, buildId: before.myCopyBuildId, alreadyCopied: true,
++      name: child ? designName(child) : null, credits: [], creditSummary: null,
++      message: "You already have your own version of this design — opening that one. Press “Make another version” if you really want a second copy.",
++    };
+   }
+-  const sharing = sharingOf(db, parent.id);
++  const sharing = sharingForRow(db, parent);
+   if (!sharing.shared) return notFound(); // private reads as not found, no existence leak
+   if (!sharing.allowVersions) {
+     return { ok: false, error: "versions_not_allowed", message: "The owner shared this design for viewing, but has not allowed others to make their own version." };
+@@ -372,44 +846,43 @@ export function copyBuildVersion(db, { userId, buildId, another = false } = {})
+   if (!parse(parent.plan_json, null)?.ir) {
+     return { ok: false, error: "no_plan", message: "This design has no finished plan to copy yet." };
+   }
+-  if (another) {
+-    const top = db.prepare(
+-      "SELECT MAX(copy_slot) AS m FROM conkay_build_lineage WHERE copied_by = ? AND parent_build_id = ? AND source_kind = 'manual_copy'",
+-    ).get(String(userId), parent.id);
+-    slot = (top?.m == null ? 0 : top.m + 1);
+-  }
+ 
+-  const childId = `bld_${crypto.randomBytes(8).toString("hex")}`;
+-  const plan = parse(parent.plan_json, null);
+-  const childPlan = {
+-    ...plan,
+-    // The copy's name never embeds the parent's name: if the parent later
+-    // goes private, a derived name would leak it — including to third
+-    // parties viewing this copy shared. The tree carries the credit line.
+-    ir: { ...plan.ir, design: { ...plan.ir.design, name: slot > 0 ? `My version ${slot + 1}` : "My version" } },
+-  };
+-  let credits = [];
+-  try {
+-    db.transaction(() => {
+-      // Re-check permission inside the transaction: a revoke that landed
+-      // between the check above and the claim stops the copy.
+-      const again = sharingOf(db, parent.id);
+-      if (!again.shared || !again.allowVersions) {
+-        const err = new Error("versions_not_allowed");
+-        err.code = "versions_not_allowed";
+-        throw err;
++  const attempt = () => {
++    db.pragma("busy_timeout = 5000");
++    return db.transaction(() => {
++      // Re-read inside the immediate transaction: permission, existing
++      // copy and slot allocation are all decided on committed state.
++      const freshParent = buildRow(db, parent.id);
++      if (!freshParent) return notFound();
++      const state = myCopyState(db, userId, parent.id);
++      if (!another && state.myCopyBuildId) {
++        const child = buildRow(db, state.myCopyBuildId);
++        return {
++          ok: true, buildId: state.myCopyBuildId, alreadyCopied: true,
++          name: child ? designName(child) : null, credits: [], creditSummary: null,
++          message: "You already have your own version of this design — opening that one.",
++        };
++      }
++      const again = sharingForRow(db, freshParent);
++      if (!again.shared) return notFound();
++      if (!again.allowVersions) {
++        return { ok: false, error: "versions_not_allowed", message: "The owner just turned versions off, so no copy was made." };
+       }
++      const slot = state.maxSlot + 1;
++      const freshAfterDeleted = state.hadDeletedCopy && !state.myCopyBuildId;
++      const childId = `bld_${crypto.randomBytes(8).toString("hex")}`;
++      const name = slot > 0 ? `My version ${slot + 1}` : "My version";
++      const payload = sanitizedCopy(freshParent, name);
+       db.prepare(`INSERT INTO conkay_builds (id, user_id, brief, answers_json, plan_json, report_json, status)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`)
+-        .run(childId, String(userId), parent.brief, parent.answers_json,
+-          JSON.stringify(childPlan), parent.report_json, parent.status);
++        .run(childId, String(userId), payload.brief, payload.answersJson,
++          payload.planJson, payload.reportJson, payload.status);
+       const recorded = recordLineage(db, {
+-        childBuildId: childId, parentBuildId: parent.id, parentOwnerId: parent.user_id,
++        childBuildId: childId, parentBuildId: parent.id, parentOwnerId: freshParent.user_id,
+         copiedBy: userId, sourceKind: "manual_copy", copySlot: slot,
+       });
+       if (!recorded.ok) {
+         const err = new Error(recorded.error || "lineage_failed");
+-        err.code = recorded.error;
+         err.recorded = recorded;
+         throw err;
+       }
+@@ -419,111 +892,276 @@ export function copyBuildVersion(db, { userId, buildId, another = false } = {})
+         err.childBuildId = recorded.childBuildId;
+         throw err;
+       }
+-      credits = creditAncestors(db, { childBuildId: childId, parentBuildId: parent.id, creatorId: userId });
+-    })();
+-  } catch (e) {
+-    if (e?.code === "already_copied" || /unique constraint/i.test(String(e?.message || e))) {
+-      const winner = existingCopy(slot) || existingCopy(0);
+-      if (winner) {
+-        const child = buildRow(db, winner.child_build_id);
+-        return {
+-          ok: true, buildId: winner.child_build_id, alreadyCopied: true,
+-          name: child ? designName(child) : null,
+-          message: "You already have your own version of this design — opening that one.",
+-        };
++      const { credits, summary } = creditAncestors(db, {
++        childBuildId: childId, parentBuildId: parent.id, creatorId: userId,
++      });
++      return {
++        ok: true, buildId: childId, alreadyCopied: false, copySlot: slot,
++        freshAfterDeleted,
++        name,
++        parent: { buildId: parent.id, name: designName(freshParent), owner: ownerName(db, freshParent.user_id, userId) },
++        credits, creditSummary: summary,
++        message: `${freshAfterDeleted
++          ? "Your earlier copy was deleted, so a fresh version was made from the shared design."
++          : "Your own version is saved in your work."} The original was not changed. ${creditSentence(summary)}`,
++      };
++    }).immediate();
++  };
++
++  for (let tries = 0; tries < 5; tries++) {
++    try {
++      return attempt();
++    } catch (e) {
++      if (e?.code === "already_copied") {
++        const state = myCopyState(db, userId, parent.id);
++        if (state.myCopyBuildId) {
++          const child = buildRow(db, state.myCopyBuildId);
++          return {
++            ok: true, buildId: state.myCopyBuildId, alreadyCopied: true,
++            name: child ? designName(child) : null, credits: [], creditSummary: null,
++            message: "You already have your own version of this design — opening that one.",
++          };
++        }
+       }
++      if (e?.recorded) return e.recorded;
++      if (isBusy(e)) {
++        if (tries < 4) {
++          const until = Date.now() + 25 * (tries + 1);
++          while (Date.now() < until) { /* bounded sync back-off, busy_timeout does the waiting */ }
++          continue;
++        }
++        return busyResult();
++      }
++      throw e;
+     }
+-    if (e?.code === "versions_not_allowed") {
+-      return { ok: false, error: "versions_not_allowed", message: "The owner just turned versions off, so no copy was made." };
+-    }
+-    if (e?.recorded) return e.recorded;
+-    throw e;
+   }
++  return busyResult();
++}
++
++function privateNode(relation, depth, key) {
++  // Exactly this and nothing else: no id, name, owner, dates or metrics.
++  return { private: true, label: "a private design", relation, depth, key };
++}
++function deletedNode(relation, depth, key) {
+   return {
+-    ok: true, buildId: childId, alreadyCopied: false, copySlot: slot,
+-    name: childPlan.ir.design.name,
+-    parent: { buildId: parent.id, name: designName(parent), owner: ownerName(db, parent.user_id, userId) },
+-    credits,
+-    message: "Your own version is saved in your work. The original was not changed, and the line of credit stays attached to yours.",
++    private: false, deleted: true, label: "a version that is no longer there",
++    relation, depth, key,
+   };
+ }
+ 
+ function nodeView(db, row, viewerId, { relation, depth, sourceKind = null, runId = null, changes = null } = {}) {
+-  if (!row || !canSee(db, row, viewerId)) {
+-    // Exactly this and nothing else: no id, name, owner, dates or metrics.
+-    return { private: true, label: "a private design", relation, depth };
+-  }
+-  const sharing = sharingOf(db, row.id);
++  const sharing = sharingForRow(db, row);
++  const mine = row.user_id === viewerId;
+   return {
+     private: false,
++    key: row.id,
+     buildId: row.id,
+     name: designName(row) || "Untitled design",
+     owner: ownerName(db, row.user_id, viewerId),
+-    mine: row.user_id === viewerId,
++    mine,
+     shared: sharing.shared,
+     allowVersions: sharing.allowVersions,
+     relation, depth,
+     sourceKind,
+-    ...(sourceKind === "overnight_winner" ? { overnightRunId: runId || null } : {}),
++    // Run identifiers are the owner's business; shared viewers do not get them.
++    ...(sourceKind === "overnight_winner" && mine ? { overnightRunId: runId || null } : {}),
+     checks: checkSummary(row),
+-    ...(changes ? { changes } : {}),
++    ...(changes ? { changes: changes.changes, changesTotal: changes.total } : {}),
+     createdAt: row.created_at, updatedAt: row.updated_at,
+   };
+ }
+ 
++const canonical = (v) => {
++  if (v == null || typeof v !== "object") return JSON.stringify(v ?? null);
++  if (Array.isArray(v)) return `[${v.map(canonical).join(",")}]`;
++  return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`).join(",")}}`;
++};
++
++/**
++ * What changed between two visible designs, honestly scoped: name, parts
++ * added/removed, every listed parameter (sizes, material, loads, safety
++ * factor, condition scalars), frame structure, top-level load cases and
++ * limits, and any other solver-input block that differs. The full list is
++ * returned with its total; the panel caps display at 20 with an expand
++ * marker. "Exact copy" is never claimed — only that the compared fields
++ * match. Null when either side is not visible to the viewer.
++ */
+ function changesBetween(db, parentRow, childRow, viewerId) {
+   if (!parentRow || !childRow) return null;
+   if (!canSee(db, parentRow, viewerId) || !canSee(db, childRow, viewerId)) return null;
+   const before = parse(parentRow.plan_json, null)?.ir;
+   const after = parse(childRow.plan_json, null)?.ir;
+   if (!before || !after) return null;
++  const out = [];
++  const beforeName = before.design?.name || null;
++  const afterName = after.design?.name || null;
++  if (beforeName !== afterName) out.push(`name: ${beforeName ?? "(unnamed)"} → ${afterName ?? "(unnamed)"}`);
++  const beforeNodes = new Map((before.nodes || []).map((n) => [n.id, n]));
++  const afterNodes = new Map((after.nodes || []).map((n) => [n.id, n]));
++  for (const [id, n] of afterNodes) if (!beforeNodes.has(id)) out.push(`added ${n.name || id}`);
++  for (const [id, n] of beforeNodes) if (!afterNodes.has(id)) out.push(`removed ${n.name || id}`);
++  // Listed parameters: sizes, material, spread/nodal loads, safety factor,
++  // condition scalars (flight, cooling, battery, chemistry inputs…).
++  const paramChangedNodes = new Set();
++  const paramCoveredProps = new Map(); // node -> props top-keys a listed parameter already explains
+   try {
+-    const changes = planChanges(before, after);
+-    return changes.length ? changes : ["no size or part changes recorded yet — an exact copy so far"];
+-  } catch { return null; }
++    const was = new Map(listParameters(before).map((p) => [p.id, p]));
++    const nowParams = new Map(listParameters(after).map((p) => [p.id, p]));
++    for (const p of [...was.values(), ...nowParams.values()]) {
++      if (p.path?.[0] === "props" && p.path[1]) {
++        if (!paramCoveredProps.has(p.node)) paramCoveredProps.set(p.node, new Set());
++        paramCoveredProps.get(p.node).add(p.path[1]);
++      }
++    }
++    for (const p of nowParams.values()) {
++      const o = was.get(p.id);
++      if (!o) { out.push(`${p.nodeName} ${p.label}: added (${p.value})`); paramChangedNodes.add(p.node); }
++      else if (String(o.value) !== String(p.value)) {
++        out.push(`${p.nodeName} ${p.label}: ${o.value} → ${p.value}`);
++        paramChangedNodes.add(p.node);
++      }
++    }
++    for (const p of was.values()) {
++      if (!nowParams.has(p.id)) { out.push(`${p.nodeName} ${p.label}: removed (was ${p.value})`); paramChangedNodes.add(p.node); }
++    }
++  } catch { /* parameter listing is best-effort; structural compares below still run */ }
++  for (const [id, afterNode] of afterNodes) {
++    const beforeNode = beforeNodes.get(id);
++    if (!beforeNode) continue;
++    const label = afterNode.name || id;
++    if ((beforeNode.kind || null) !== (afterNode.kind || null)) {
++      out.push(`${label} kind: ${beforeNode.kind ?? "?"} → ${afterNode.kind ?? "?"}`);
++    }
++    if (canonical(beforeNode.position ?? null) !== canonical(afterNode.position ?? null)) {
++      out.push(`${label} position changed`);
++    }
++    const bfm = beforeNode.props?.frameModel;
++    const afm = afterNode.props?.frameModel;
++    if (canonical(bfm?.members ?? null) !== canonical(afm?.members ?? null)
++      || canonical(bfm?.supports ?? null) !== canonical(afm?.supports ?? null)
++      || canonical(bfm?.nodes ?? null) !== canonical(afm?.nodes ?? null)) {
++      out.push(`${label} frame structure (joints, members or supports) changed`);
++    }
++    if (canonical(bfm?.loadCases ?? null) !== canonical(afm?.loadCases ?? null)
++      && !paramChangedNodes.has(id)) {
++      out.push(`${label} loads changed`);
++    }
++    // Any other solver-input/conditions block that differs and was not
++    // already explained by a listed-parameter change on this node.
++    const stripFrame = (props) => {
++      if (!props || typeof props !== "object") return null;
++      const { frameModel, ...rest } = props;
++      return Object.keys(rest).length ? rest : null;
++    };
++    const beforeProps = stripFrame(beforeNode.props);
++    const afterProps = stripFrame(afterNode.props);
++    if (canonical(beforeProps) !== canonical(afterProps)) {
++      const covered = paramCoveredProps.get(id) || new Set();
++      const keys = new Set([...Object.keys(beforeProps || {}), ...Object.keys(afterProps || {})]);
++      const changedKeys = [...keys].filter(
++        (k) => !covered.has(k)
++          && canonical(beforeProps?.[k] ?? null) !== canonical(afterProps?.[k] ?? null),
++      );
++      if (changedKeys.length) out.push(`${label} conditions/inputs changed: ${changedKeys.join(", ")}`);
++    }
++  }
++  if (canonical(before.loadCases ?? []) !== canonical(after.loadCases ?? [])) {
++    out.push("load cases changed");
++  }
++  if (canonical(before.requirements ?? []) !== canonical(after.requirements ?? [])) {
++    out.push("limits (requirements) changed");
++  }
++  if (canonical(before.materials ?? {}) !== canonical(after.materials ?? {})
++    && !out.some((c) => /material:/.test(c))) {
++    out.push("material definitions changed");
++  }
++  if (!out.length) {
++    out.push("no recorded changes in name, parts, sizes, material, loads, safety or conditions — the compared fields match");
++  }
++  return { changes: out, total: out.length };
++}
++
++/**
++ * Count a subtree the way the tree would show it: visible nodes count and
++ * recurse; a private or deleted node counts once and its subtree stays
++ * collapsed (counting behind it would leak its structure).
++ */
++function countShownSubtree(db, buildId, viewerId, seen) {
++  let count = 0;
++  const kids = db.prepare(
++    "SELECT child_build_id FROM conkay_build_lineage WHERE parent_build_id = ?",
++  ).all(String(buildId));
++  for (const kid of kids) {
++    if (seen.has(kid.child_build_id)) continue;
++    seen.add(kid.child_build_id);
++    count += 1;
++    const row = buildRow(db, kid.child_build_id);
++    if (row && canSee(db, row, viewerId)) count += countShownSubtree(db, kid.child_build_id, viewerId, seen);
++  }
++  return count;
+ }
+ 
+ /**
+  * The family tree for one build: ancestors nearest-first with the credit
+  * line, descendants breadth-first, every node redacted server-side where
+- * the viewer may not see it. Caps are honest: truncated counts say how
+- * much of the line is not shown.
++ * the viewer may not see it. Caps are honest and counted exactly:
++ * ancestors 50 (+ exact omitted), descendant depth 6 and nodes 120 with
++ * omitted split by which cap bit. Private descendant subtrees collapse to
++ * one placeholder; deleted builds are their own labelled state.
+  */
+ export function familyTree(db, { userId, buildId } = {}) {
+   if (!hasFamilyTables(db)) return notReady();
++  if (isGuest(userId)) return authRequired();
+   const root = buildRow(db, buildId);
+   if (!root || !canSee(db, root, userId)) return notFound();
+   ensureWinnerLineage(db, root.id);
+ 
+-  // Ancestors + credit line.
+-  const { ancestors: chain, truncated: ancestorsTruncated } = ancestorIds(db, root.id);
++  // Ancestors + credit line (full chain walked; display capped at 50).
++  const { ancestors: fullChain, cycle } = ancestorChain(db, root.id);
++  const chain = fullChain.slice(0, FAMILY_MAX_ANCESTORS);
++  const ancestorsOmitted = cycle ? null : fullChain.length - chain.length;
+   const ancestorNodes = [];
+   const creditLine = [];
+   let privateAncestors = 0;
++  let deletedAncestors = 0;
+   const ancestorRows = chain.map((entry) => buildRow(db, entry.buildId));
+   chain.forEach((entry, i) => {
+     const row = ancestorRows[i];
++    const relation = i === 0 ? "parent" : "ancestor";
++    if (!row) {
++      deletedAncestors += 1;
++      ancestorNodes.push(deletedNode(relation, i + 1, `deleted-ancestor-${i + 1}`));
++      return;
++    }
++    if (!canSee(db, row, userId)) {
++      privateAncestors += 1;
++      ancestorNodes.push(privateNode(relation, i + 1, `private-ancestor-${i + 1}`));
++      return;
++    }
+     // An ancestor node's source/changes describe how IT was derived from
+     // ITS parent (the next link), never how the root derived from it —
+     // that edge is cameFrom below, shown once.
+-    const ownLineage = row ? lineageRow(db, row.id) : null;
++    const ownLineage = lineageRow(db, row.id);
+     const view = nodeView(db, row, userId, {
+-      relation: i === 0 ? "parent" : "ancestor", depth: i + 1,
++      relation, depth: i + 1,
+       sourceKind: ownLineage?.source_kind || null,
+       runId: ownLineage?.run_id || null,
+       changes: changesBetween(db, ancestorRows[i + 1] || null, row, userId),
+     });
+     ancestorNodes.push(view);
+-    if (view.private) privateAncestors += 1;
+-    else if (!view.mine) creditLine.push({ name: view.name, owner: view.owner, generation: i + 1 });
+-    else creditLine.push({ name: view.name, owner: "you", generation: i + 1 });
++    creditLine.push({ name: view.name, owner: view.owner, generation: i + 1 });
+   });
+   const rootLineage = lineageRow(db, root.id);
+   const rootParentRow = rootLineage ? buildRow(db, rootLineage.parent_build_id) : null;
++  const cameFromChanges = rootLineage ? changesBetween(db, rootParentRow, root, userId) : null;
+ 
+-  // Descendants, breadth-first with caps.
++  // Descendants, breadth-first. Traversal continues only through visible
++  // nodes; private/deleted children render as one placeholder each and
++  // their subtrees stay collapsed.
+   const descendants = [];
+-  let omittedDescendants = 0;
++  let omittedByDepth = 0;
++  let omittedByNodeCap = 0;
++  let placeholderOrdinal = 0;
+   let frontier = [{ id: root.id, depth: 0 }];
+   const seen = new Set([root.id]);
+   while (frontier.length) {
+@@ -535,30 +1173,45 @@ export function familyTree(db, { userId, buildId } = {}) {
+       for (const kid of kids) {
+         if (seen.has(kid.child_build_id)) continue;
+         seen.add(kid.child_build_id);
+-        if (depth + 1 > FAMILY_MAX_DESCENDANT_DEPTH || descendants.length >= FAMILY_MAX_NODES) {
+-          omittedDescendants += 1;
++        const kidDepth = depth + 1;
++        if (kidDepth > FAMILY_MAX_DESCENDANT_DEPTH) {
++          omittedByDepth += 1 + countShownSubtree(db, kid.child_build_id, userId, seen);
++          continue;
++        }
++        if (descendants.length >= FAMILY_MAX_NODES) {
++          omittedByNodeCap += 1 + countShownSubtree(db, kid.child_build_id, userId, seen);
+           continue;
+         }
+         const kidRow = buildRow(db, kid.child_build_id);
++        const relation = depth === 0 ? "version" : "descendant";
++        if (!kidRow) {
++          placeholderOrdinal += 1;
++          descendants.push(deletedNode(relation, kidDepth, `deleted-${placeholderOrdinal}`));
++          continue;
++        }
++        if (!canSee(db, kidRow, userId)) {
++          placeholderOrdinal += 1;
++          descendants.push(privateNode(relation, kidDepth, `private-${placeholderOrdinal}`));
++          continue;
++        }
+         const parentRow = buildRow(db, id);
+         descendants.push({
+           ...nodeView(db, kidRow, userId, {
+-            relation: depth === 0 ? "version" : "descendant", depth: depth + 1,
++            relation, depth: kidDepth,
+             sourceKind: kid.source_kind, runId: kid.run_id,
+             changes: changesBetween(db, parentRow, kidRow, userId),
+           }),
+-          parentBuildId: canSee(db, parentRow, userId) ? id : null,
++          parentBuildId: id,
+         });
+-        next.push({ id: kid.child_build_id, depth: depth + 1 });
++        next.push({ id: kid.child_build_id, depth: kidDepth });
+       }
+     }
+     frontier = next;
+   }
+ 
+-  const sharing = sharingOf(db, root.id);
+-  const myCopy = db.prepare(
+-    "SELECT child_build_id FROM conkay_build_lineage WHERE copied_by = ? AND parent_build_id = ? AND source_kind = 'manual_copy' ORDER BY copy_slot LIMIT 1",
+-  ).get(String(userId), root.id);
++  const sharing = sharingForRow(db, root);
++  const copy = myCopyState(db, userId, root.id);
++  const mine = root.user_id === userId;
+   return {
+     ok: true,
+     root: nodeView(db, root, userId, {
+@@ -567,23 +1220,32 @@ export function familyTree(db, { userId, buildId } = {}) {
+     }),
+     cameFrom: rootLineage ? {
+       sourceKind: rootLineage.source_kind,
+-      overnightRunId: rootLineage.run_id || null,
+-      changes: changesBetween(db, rootParentRow, root, userId),
+-      parentPrivate: !rootParentRow || !canSee(db, rootParentRow, userId),
++      overnightRunId: mine ? rootLineage.run_id || null : null,
++      changes: cameFromChanges?.changes ?? null,
++      changesTotal: cameFromChanges?.total ?? 0,
++      parentPrivate: !!rootParentRow && !canSee(db, rootParentRow, userId),
++      parentDeleted: !rootParentRow,
+     } : null,
+     ancestors: ancestorNodes,
+-    ancestorsTruncated,
++    ancestorsTruncated: cycle || ancestorsOmitted > 0,
++    ancestorsOmitted,
++    ancestorCap: FAMILY_MAX_ANCESTORS,
+     creditLine,
+     privateAncestors,
++    deletedAncestors,
+     descendants,
+-    omittedDescendants,
++    omittedDescendants: omittedByDepth + omittedByNodeCap,
++    omittedByDepth,
++    omittedByNodeCap,
+     descendantDepthCap: FAMILY_MAX_DESCENDANT_DEPTH,
+-    mine: root.user_id === userId,
++    descendantNodeCap: FAMILY_MAX_NODES,
++    mine,
+     shared: sharing.shared,
+     allowVersions: sharing.allowVersions,
+-    canCopy: root.user_id !== userId && sharing.shared && sharing.allowVersions,
+-    myCopyBuildId: myCopy?.child_build_id || null,
++    canCopy: !mine && sharing.shared && sharing.allowVersions,
++    myCopyBuildId: copy.myCopyBuildId,
++    myCopyDeleted: copy.myCopyDeleted,
+     empty: !ancestorNodes.length && !descendants.length,
+-    note: "Credit only — this tree never shows amounts. A design that is not shared shows only as “a private design”.",
++    note: "Credit only — this tree never shows amounts. A design that is not shared shows only as “a private design”, and versions behind a private design are not shown through it.",
+   };
+ }
+diff --git a/server/migrations/556_conkay_family_tree.js b/server/migrations/556_conkay_family_tree.js
+index f29dd6132e..1b7a7337d4 100644
+--- a/server/migrations/556_conkay_family_tree.js
++++ b/server/migrations/556_conkay_family_tree.js
+@@ -9,31 +9,54 @@
+ //                       derived, who copied it). The unique indexes are the
+ //                       double-press claim: one manual copy per person per
+ //                       parent per copy slot, one build per overnight winner.
++//
++// up() is shape-repairing: a pre-existing partial table (an interrupted or
++// hand-made shape) gains its missing columns instead of throwing at index
++// creation. hasFamilyTables() in family-tree.js column-checks the result
++// and fails closed until the full shape is present.
+ 
+ export const description = "ConKay build sharing consent and invention family-tree lineage";
+ 
++const SHARING_COLUMNS = {
++  build_id: "TEXT",
++  owner_id: "TEXT NOT NULL DEFAULT ''",
++  shared: "INTEGER NOT NULL DEFAULT 0",
++  allow_versions: "INTEGER NOT NULL DEFAULT 0",
++  updated_at: "INTEGER NOT NULL DEFAULT 0",
++};
++const LINEAGE_COLUMNS = {
++  child_build_id: "TEXT",
++  parent_build_id: "TEXT NOT NULL DEFAULT ''",
++  parent_owner_id: "TEXT NOT NULL DEFAULT ''",
++  copied_by: "TEXT NOT NULL DEFAULT ''",
++  source_kind: "TEXT NOT NULL DEFAULT 'manual_copy'",
++  copy_slot: "INTEGER NOT NULL DEFAULT 0",
++  run_id: "TEXT",
++  version_id: "TEXT",
++  created_at: "INTEGER NOT NULL DEFAULT 0",
++};
++
++function ensureTable(db, table, columns, primaryKey) {
++  const present = new Set(
++    db.prepare(`SELECT name FROM pragma_table_info('${table}')`).all().map((r) => r.name),
++  );
++  if (!present.size) {
++    const defs = Object.entries(columns).map(([name, type]) =>
++      name === primaryKey ? `${name} TEXT PRIMARY KEY` : `${name} ${type}`);
++    db.exec(`CREATE TABLE IF NOT EXISTS ${table} (${defs.join(", ")})`);
++    return;
++  }
++  for (const [name, type] of Object.entries(columns)) {
++    if (!present.has(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
++  }
++}
++
+ export function up(db) {
++  ensureTable(db, "conkay_build_sharing", SHARING_COLUMNS, "build_id");
++  ensureTable(db, "conkay_build_lineage", LINEAGE_COLUMNS, "child_build_id");
+   db.exec(`
+-    CREATE TABLE IF NOT EXISTS conkay_build_sharing (
+-      build_id       TEXT PRIMARY KEY,
+-      owner_id       TEXT NOT NULL,
+-      shared         INTEGER NOT NULL DEFAULT 0,
+-      allow_versions INTEGER NOT NULL DEFAULT 0,
+-      updated_at     INTEGER NOT NULL
+-    );
+     CREATE INDEX IF NOT EXISTS idx_conkay_sharing_shared
+       ON conkay_build_sharing(shared, updated_at DESC);
+-    CREATE TABLE IF NOT EXISTS conkay_build_lineage (
+-      child_build_id  TEXT PRIMARY KEY,
+-      parent_build_id TEXT NOT NULL,
+-      parent_owner_id TEXT NOT NULL,
+-      copied_by       TEXT NOT NULL,
+-      source_kind     TEXT NOT NULL,
+-      copy_slot       INTEGER NOT NULL DEFAULT 0,
+-      run_id          TEXT,
+-      version_id      TEXT,
+-      created_at      INTEGER NOT NULL
+-    );
+     CREATE INDEX IF NOT EXISTS idx_conkay_lineage_parent
+       ON conkay_build_lineage(parent_build_id, created_at);
+     CREATE INDEX IF NOT EXISTS idx_conkay_lineage_copier
+diff --git a/server/tests/conkay-family-tree.test.js b/server/tests/conkay-family-tree.test.js
+index 402d1c2508..3d30540d59 100644
+--- a/server/tests/conkay-family-tree.test.js
++++ b/server/tests/conkay-family-tree.test.js
+@@ -179,7 +179,8 @@ test("private parent shows only 'a private design' — deep scan finds no name,
+   const tree = familyTree(db, { userId: "u2", buildId: child.buildId });
+   assert.equal(tree.ok, true);
+   assert.equal(tree.ancestors.length, 1);
+-  assert.deepEqual(Object.keys(tree.ancestors[0]).sort(), ["depth", "label", "private", "relation"]);
++  assert.deepEqual(Object.keys(tree.ancestors[0]).sort(), ["depth", "key", "label", "private", "relation"],
++    "exact minimal keys + positional non-leaking key (pass 2)");
+   assert.equal(tree.ancestors[0].label, "a private design");
+   assert.equal(tree.cameFrom.parentPrivate, true);
+   assert.equal(tree.cameFrom.changes, null, "changes would leak the private parent's sizes");
+@@ -374,3 +375,442 @@ test("domain actions: same set for button and Kay, auth required, share+copy ask
+   const crossShare = await actions.get("conkay_design.family-share")(ctx("u2"), {}, { buildId: rootId, shared: false });
+   assert.equal(crossShare.ok, false, "only the owner changes sharing");
+ });
++
++// ── Pass 2 pins: every test below pins a defect F2-AUDIT-1 executed ──────
++
++const insertBuild = (db, id, userId, ir, extra = {}) => {
++  db.prepare(`INSERT INTO conkay_builds (id, user_id, brief, answers_json, plan_json, report_json, status)
++    VALUES (?, ?, ?, ?, ?, ?, ?)`).run(
++    id, userId, extra.brief ?? "TEST brief", JSON.stringify(extra.answers ?? []),
++    JSON.stringify(extra.plan ?? { ir, summary: extra.summary ?? "s", questions: [], assumptions: extra.assumptions ?? [], sources: [] }),
++    JSON.stringify(extra.report ?? report(3, 0)), extra.status ?? "passes_checked");
++  return id;
++};
++const insertLineage = (db, child, parent, copiedBy, slot = 0) => db.prepare(
++  `INSERT INTO conkay_build_lineage (child_build_id, parent_build_id, parent_owner_id, copied_by, source_kind, copy_slot, created_at)
++   VALUES (?, ?, ?, ?, 'manual_copy', ?, ?)`,
++).run(child, parent, copiedBy, copiedBy, slot, Date.now());
++
++test("pass2 copy allowlist: 7 planted secrets absent from child and grandchild rows/loads/API", () => {
++  const { db } = setup();
++  const secrets = ["SECRET-brief-7f1", "SECRET-answer-7f2", "SECRET-headline-7f3",
++    "SECRET-assumption-7f4", "SECRET-design-id-7f5", "SECRET-node-name-7f6", "SECRET-owner-note-7f7"];
++  const ir = shelf("TEST shared shelf");
++  ir.design.id = secrets[4];
++  ir.design.ownerNote = secrets[6];
++  ir.nodes[1].name = secrets[5];
++  ir.nodes[1].privateNote = secrets[6];
++  insertBuild(db, "bld_secret_parent", "u1", ir, {
++    brief: `client at ${secrets[0]}`, answers: [{ q: "budget", answer: secrets[1] }],
++    summary: secrets[3], assumptions: [secrets[3]],
++    report: { verdict: "passes_checked", headline: secrets[2], checked: [{ check: secrets[2], pass: true }] },
++  });
++  shareAllow(db, "bld_secret_parent");
++  const parentBefore = JSON.stringify(db.prepare("SELECT * FROM conkay_builds WHERE id='bld_secret_parent'").get());
++  const child = copyBuildVersion(db, { userId: "u2", buildId: "bld_secret_parent" });
++  assert.equal(child.ok, true, child.message);
++  // Original goes private; child is reshared and copied by a third person.
++  setBuildSharing(db, { userId: "u1", buildId: "bld_secret_parent", shared: false, allowVersions: false });
++  shareAllow(db, child.buildId, "u2");
++  const grandchild = copyBuildVersion(db, { userId: "u3", buildId: child.buildId });
++  assert.equal(grandchild.ok, true, grandchild.message);
++  for (const [id, owner] of [[child.buildId, "u2"], [grandchild.buildId, "u3"]]) {
++    const rowBlob = JSON.stringify(db.prepare("SELECT * FROM conkay_builds WHERE id = ?").get(id));
++    const loadBlob = JSON.stringify(loadBuild(db, id, owner));
++    const treeBlob = JSON.stringify(familyTree(db, { userId: owner, buildId: id }));
++    for (const secret of secrets) {
++      assert.ok(!rowBlob.includes(secret), `${id} row leaked ${secret}`);
++      assert.ok(!loadBlob.includes(secret), `${id} load leaked ${secret}`);
++      assert.ok(!treeBlob.includes(secret), `${id} tree leaked ${secret}`);
++    }
++    const loaded = loadBuild(db, id, owner);
++    assert.deepEqual(loaded.answers, [], "answers are never copied");
++    assert.ok(!loaded.brief.includes("SECRET"), "brief is generic");
++    assert.notEqual(loaded.plan.ir.design.id, secrets[4], "fresh design id");
++    const board = loaded.plan.ir.nodes.find((n) => n.geometry?.height);
++    assert.ok(board, "geometry still copies — the design itself transfers");
++    assert.equal(String(board.geometry.height), "3/4 in");
++    assert.ok(loaded.plan.ir.materials, "materials needed by solvers copy (sanitized)");
++    assert.ok(!JSON.stringify(loaded.plan.ir.materials).includes("OpenStax"), "material source text does not copy");
++    assert.equal(loaded.report.checked.length, 1, "checked count carries, headline text does not");
++    // The copy must open as a real build: report shape the workshop
++    // requires (checked/gaps/parts arrays) plus editable parameters
++    // derived from the sanitized design — walk-found defect, pass 2.
++    for (const k of ["checked", "gaps", "parts", "computed", "questions", "assumptions", "sources", "masses", "parameters"]) {
++      assert.ok(Array.isArray(loaded.report[k]), `copy report.${k} is an array so the copy opens`);
++    }
++    assert.ok(loaded.report.parts.length >= 1 && loaded.report.parameters.length >= 1,
++      "parts and parameters derive from the sanitized design");
++    assert.ok(!JSON.stringify(loaded.report).includes("SECRET"), "report deep scan clean");
++  }
++  assert.equal(JSON.stringify(db.prepare("SELECT * FROM conkay_builds WHERE id='bld_secret_parent'").get()), parentBefore,
++    "original byte-identical");
++});
++
++test("pass2 credit consent: view-only ancestor gets no royalty row; allow_citation or allow-versions does; partial surfaced", () => {
++  const { db, rootId } = setup();
++  // Ancestor shared view-only, descendant shared+allowed.
++  setBuildSharing(db, { userId: "u1", buildId: rootId, shared: true, allowVersions: false });
++  const midId = insertBuild(db, "bld_mid", "u2", shelf("TEST mid shelf"));
++  insertLineage(db, midId, rootId, "u2");
++  shareAllow(db, midId, "u2");
++  const copy = copyBuildVersion(db, { userId: "u3", buildId: midId });
++  assert.equal(copy.ok, true, copy.message);
++  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM royalty_lineage WHERE child_id = ? AND parent_id = ?").get(copy.buildId, rootId).n, 0,
++    "view-only ancestor: no fabricated public consent, no royalty row");
++  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM royalty_lineage WHERE child_id = ? AND parent_id = ?").get(copy.buildId, midId).n, 1,
++    "allow-versions parent credited");
++  assert.equal(copy.creditSummary.recorded, 1);
++  assert.equal(copy.creditSummary.failed, 1);
++  assert.equal(copy.creditSummary.total, 2);
++  assert.match(copy.message, /credit recorded for 1 of 2/i);
++  assert.doesNotMatch(copy.message, /stays attached/i, "never claims attached when partial");
++  const failed = copy.credits.find((c) => !c.ok);
++  assert.match(failed.reason, /viewing only|not allowed/i);
++  assert.equal(failed.name, "TEST secret shelf", "shared ancestor may be named in the partial-credit line");
++  // Owner grants allow_citation: a fresh copy now credits the view-only ancestor.
++  db.prepare("INSERT INTO user_consent (user_id, action, granted, revoked_at) VALUES ('u1','allow_citation',1,NULL)").run();
++  const copy2 = copyBuildVersion(db, { userId: "u3", buildId: midId, another: true });
++  assert.equal(copy2.creditSummary.failed, 0, JSON.stringify(copy2.credits));
++  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM royalty_lineage WHERE child_id = ? AND parent_id = ?").get(copy2.buildId, rootId).n, 1);
++  assert.equal(copy2.credits.find((c) => c.generation === 2).basis, "allow_citation");
++});
++
++test("pass2 credit: private ancestor failure is plain, unnamed, and message never claims attached", () => {
++  const { db, rootId } = setup();
++  const midId = insertBuild(db, "bld_mid2", "u2", shelf("TEST mid two"));
++  insertLineage(db, midId, rootId, "u2"); // root stays private
++  shareAllow(db, midId, "u2");
++  const copy = copyBuildVersion(db, { userId: "u3", buildId: midId });
++  assert.equal(copy.ok, true);
++  assert.equal(copy.creditSummary.failed, 1);
++  assert.doesNotMatch(copy.message, /stays attached/i);
++  const blob = JSON.stringify(copy.credits);
++  assert.ok(!blob.includes("TEST secret shelf"), "private ancestor never named in credit result");
++  assert.ok(!blob.includes("TEST-maker-one"), "private ancestor owner never named");
++  assert.match(copy.credits.find((c) => !c.ok).reason, /private design/i);
++});
++
++test("pass2 credit deep chain: 55 ancestors all credited, no silent 51 cap", () => {
++  const { db } = setup();
++  let parent = null;
++  for (let i = 0; i <= 55; i++) {
++    const id = `bld_deep_${i}`;
++    db.prepare("INSERT OR IGNORE INTO users (id, username) VALUES (?, ?)").run(`deep${i}`, `TEST-deep-${i}`);
++    insertBuild(db, id, `deep${i}`, shelf(`TEST deep ${i}`));
++    if (parent) insertLineage(db, id, parent, `deep${i}`);
++    shareAllow(db, id, `deep${i}`);
++    parent = id;
++  }
++  db.prepare("INSERT INTO users (id, username) VALUES ('deepcopy','TEST-deep-copy')").run();
++  const copy = copyBuildVersion(db, { userId: "deepcopy", buildId: "bld_deep_55" });
++  assert.equal(copy.ok, true, copy.message);
++  assert.equal(copy.credits.length, 56, "parent + 55 ancestors");
++  assert.equal(copy.creditSummary.recorded, 56);
++  assert.equal(copy.creditSummary.failed, 0);
++  assert.equal(Math.max(...copy.credits.map((c) => c.generation)), 56);
++  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM royalty_lineage WHERE child_id = ?").get(copy.buildId).n, 56);
++});
++
++test("pass2 truncation counts true: depth chain omitted 4, branching 261 shown 120 omitted 141, ancestor cap exact", () => {
++  const { db, rootId } = setup();
++  shareAllow(db, rootId);
++  let parent = rootId;
++  for (let i = 1; i <= 10; i++) {
++    const id = `bld_chain_${i}`;
++    insertBuild(db, id, "u2", shelf(`TEST chain ${i}`));
++    insertLineage(db, id, parent, "u2");
++    shareAllow(db, id, "u2");
++    parent = id;
++  }
++  const chainTree = familyTree(db, { userId: "u1", buildId: rootId });
++  assert.equal(chainTree.descendants.length, 6);
++  assert.equal(chainTree.omittedDescendants, 4, "all beyond-depth counted, not just frontier");
++  assert.equal(chainTree.omittedByDepth, 4);
++  assert.equal(chainTree.omittedByNodeCap, 0);
++  // Branching: 261 direct versions.
++  const branchRoot = insertBuild(db, "bld_branch_root", "u1", shelf("TEST branch root"));
++  shareAllow(db, branchRoot);
++  for (let i = 0; i < 261; i++) {
++    const id = `bld_branch_${i}`;
++    insertBuild(db, id, "u2", shelf(`TEST branch ${i}`));
++    insertLineage(db, id, branchRoot, "u2", i);
++    shareAllow(db, id, "u2");
++  }
++  const branchTree = familyTree(db, { userId: "u3", buildId: branchRoot });
++  assert.equal(branchTree.descendants.length, 120);
++  assert.equal(branchTree.omittedDescendants, 141);
++  assert.equal(branchTree.omittedByNodeCap, 141);
++  assert.equal(branchTree.omittedByDepth, 0);
++  assert.equal(branchTree.descendantNodeCap, 120);
++  // Ancestor cap: leaf of the deep chain has 10 ancestors, cap is 50 so
++  // build a 55-deep leaf instead and count omitted exactly.
++  let p = null;
++  for (let i = 0; i <= 55; i++) {
++    const id = `bld_anc_${i}`;
++    insertBuild(db, id, "u1", shelf(`TEST anc ${i}`));
++    if (p) insertLineage(db, id, p, "u1");
++    shareAllow(db, id);
++    p = id;
++  }
++  const leafTree = familyTree(db, { userId: "u2", buildId: "bld_anc_55" });
++  assert.equal(leafTree.ancestors.length, 50);
++  assert.equal(leafTree.ancestorsTruncated, true);
++  assert.equal(leafTree.ancestorsOmitted, 5, "55 ancestors, 50 shown, 5 omitted — exact");
++});
++
++test("pass2 changes honesty: name/load/safety/conditions/material/size/part detected; no false exact copy; 30-change total", () => {
++  const { db, rootId } = setup();
++  shareAllow(db, rootId);
++  const childIr = shelf("TEST renamed shelf", "1 in");
++  childIr.nodes[1].material = "steel-test";
++  childIr.materials = { ...pine, "steel-test": { label: "Steel", density: { value: "7850 kg/m3" } } }; // clone: shelf() shares the pine object
++  childIr.nodes[0].props.frameModel.loadCases[0].udl[0].w = [0, 0, "-999 kN/m"];
++  childIr.nodes[0].props.frameModel.factorOfSafety = { value: 0.1, basis: "the person" };
++  childIr.nodes[1].props = { environment: { temperature: "40 C" } };
++  childIr.nodes.push({ id: "BRACE", kind: "Part", name: "brace", material: "white-pine",
++    position: { x: 0, y: 0, z: 0 }, geometry: { shape: "box", length: "1 ft", width: "2 in", height: "1 in" } });
++  insertBuild(db, "bld_changed", "u2", childIr);
++  insertLineage(db, "bld_changed", rootId, "u2");
++  shareAllow(db, "bld_changed", "u2");
++  const tree = familyTree(db, { userId: "u1", buildId: rootId });
++  const changes = tree.descendants[0].changes.join("\n");
++  assert.match(changes, /name/i);
++  assert.match(changes, /load/i);
++  assert.match(changes, /safety/i);
++  assert.match(changes, /condition|environment|temperature/i);
++  assert.match(changes, /material/i);
++  assert.match(changes, /height/);
++  assert.match(changes, /added brace/i);
++  assert.doesNotMatch(changes, /exact copy/i);
++  // Identical compared fields: narrowed wording, never "exact copy".
++  insertBuild(db, "bld_same", "u3", shelf("TEST secret shelf"));
++  insertLineage(db, "bld_same", rootId, "u3");
++  shareAllow(db, "bld_same", "u3");
++  const sameTree = familyTree(db, { userId: "u3", buildId: "bld_same" });
++  assert.doesNotMatch(JSON.stringify(sameTree.cameFrom.changes), /exact copy/i);
++  assert.match(sameTree.cameFrom.changes.join(" "), /no recorded changes/i);
++  // 30 size changes: API carries all 30 + total for the expand marker.
++  const many = (h) => ({ design: { id: "many", name: "TEST many" }, materials: pine,
++    nodes: Array.from({ length: 30 }, (_, i) => ({ id: `P${i}`, kind: "Part", name: `part${i}`,
++      material: "white-pine", position: { x: 0, y: 0, z: 0 },
++      geometry: { shape: "box", length: "1 ft", width: "2 in", height: h } })), edges: [] });
++  insertBuild(db, "bld_many_parent", "u1", many("1 in"));
++  shareAllow(db, "bld_many_parent");
++  insertBuild(db, "bld_many_child", "u2", many("2 in"));
++  insertLineage(db, "bld_many_child", "bld_many_parent", "u2");
++  shareAllow(db, "bld_many_child", "u2");
++  const manyTree = familyTree(db, { userId: "u1", buildId: "bld_many_parent" });
++  assert.equal(manyTree.descendants[0].changesTotal, 30);
++  assert.equal(manyTree.descendants[0].changes.length, 30, "full list available for expand, cap is display-only");
++});
++
++test("pass2 private descendant: placeholder exact keys, subtree collapsed, shared grandchild not traversed to", () => {
++  const { db, rootId } = setup();
++  shareAllow(db, rootId);
++  insertBuild(db, "bld_priv_child", "u2", shelf("TEST private child"));
++  insertLineage(db, "bld_priv_child", rootId, "u2");
++  insertBuild(db, "bld_shared_grand", "u3", shelf("TEST shared grandchild"));
++  insertLineage(db, "bld_shared_grand", "bld_priv_child", "u3");
++  shareAllow(db, "bld_shared_grand", "u3");
++  insertBuild(db, "bld_priv_sibling", "u3", shelf("TEST private sibling"));
++  insertLineage(db, "bld_priv_sibling", rootId, "u3");
++  const tree = familyTree(db, { userId: "u1", buildId: rootId });
++  const placeholders = tree.descendants.filter((n) => n.private);
++  assert.equal(placeholders.length, 2, "two private children, grandchild behind private not shown");
++  assert.ok(!JSON.stringify(tree).includes("TEST shared grandchild"), "no traversal through private");
++  assert.ok(!JSON.stringify(tree).includes("bld_shared_grand"));
++  for (const ph of placeholders) {
++    assert.deepEqual(Object.keys(ph).sort(), ["depth", "key", "label", "private", "relation"],
++      "placeholder exact minimal keys, no parentBuildId");
++  }
++  assert.notEqual(placeholders[0].key, placeholders[1].key, "stable unique non-leaking keys for siblings");
++  assert.ok(!JSON.stringify(placeholders).includes("bld_priv"), "key leaks no id");
++  // The private child's owner still sees their own subtree.
++  const ownTree = familyTree(db, { userId: "u2", buildId: "bld_priv_child" });
++  assert.equal(ownTree.descendants.length, 1);
++  assert.equal(ownTree.descendants[0].name, "TEST shared grandchild");
++});
++
++test("pass2 deleted copy: settings/press-again/shared-list validate existence; fresh copy path; deleted node distinct", () => {
++  const { db, rootId } = setup();
++  shareAllow(db, rootId);
++  const copy = copyBuildVersion(db, { userId: "u2", buildId: rootId });
++  db.prepare("DELETE FROM conkay_builds WHERE id = ?").run(copy.buildId);
++  const settings = familySettings(db, { userId: "u2", buildId: rootId });
++  assert.equal(settings.myCopyBuildId, null, "dead id never returned as my copy");
++  assert.equal(settings.myCopyDeleted, true);
++  const list = listSharedBuilds(db, { userId: "u2" });
++  assert.equal(list.shared[0].myCopyBuildId, null);
++  assert.equal(list.shared[0].myCopyDeleted, true);
++  const tree = familyTree(db, { userId: "u1", buildId: rootId });
++  assert.equal(tree.descendants.length, 1);
++  assert.equal(tree.descendants[0].deleted, true);
++  assert.match(tree.descendants[0].label, /no longer there/i);
++  assert.notEqual(tree.descendants[0].label, "a private design");
++  // Press again: fresh copy, distinct state named, not ok dead id.
++  const fresh = copyBuildVersion(db, { userId: "u2", buildId: rootId });
++  assert.equal(fresh.ok, true, fresh.message);
++  assert.notEqual(fresh.buildId, copy.buildId);
++  assert.ok(loadBuild(db, fresh.buildId, "u2"));
++  assert.match(fresh.message, /deleted|no longer/i);
++  // another:true after deleting the fresh copy also makes a live copy.
++  db.prepare("DELETE FROM conkay_builds WHERE id = ?").run(fresh.buildId);
++  const another = copyBuildVersion(db, { userId: "u2", buildId: rootId, another: true });
++  assert.equal(another.ok, true);
++  assert.ok(loadBuild(db, another.buildId, "u2"));
++  // Deleted parent: no leak, not_found both presses.
++  db.prepare("DELETE FROM conkay_builds WHERE id = ?").run(rootId);
++  assert.equal(copyBuildVersion(db, { userId: "u3", buildId: rootId }).error, "not_found");
++  assert.equal(copyBuildVersion(db, { userId: "u3", buildId: rootId, another: true }).error, "not_found");
++});
++
++test("pass2 robustness: cycle60, corrupt sharing owner, strict booleans, guest lib, email username, sanitized credit error, run id owner-only", () => {
++  const { db, rootId } = setup();
++  let parent = null;
++  for (let i = 0; i < 60; i++) {
++    const id = `bld_cyc_${i}`;
++    insertBuild(db, id, "u1", shelf(`TEST cyc ${i}`));
++    if (parent) insertLineage(db, id, parent, "u1");
++    parent = id;
++  }
++  assert.equal(assertNoCycle(db, { childBuildId: "bld_cyc_0", parentBuildId: "bld_cyc_59" }).error, "own_ancestor",
++    "full-chain cycle guard, no 51 cap");
++  // Corrupt sharing row: owner mismatch fails closed.
++  db.prepare("INSERT INTO conkay_build_sharing (build_id, owner_id, shared, allow_versions, updated_at) VALUES (?, 'u2', 1, 1, 1)").run(rootId);
++  assert.equal(familySettings(db, { userId: "u3", buildId: rootId }).error, "not_found");
++  assert.equal(copyBuildVersion(db, { userId: "u3", buildId: rootId }).error, "not_found");
++  assert.equal(listSharedBuilds(db, { userId: "u3" }).shared.length, 0);
++  db.prepare("DELETE FROM conkay_build_sharing WHERE build_id = ?").run(rootId);
++  // Strict booleans: "false" never turns sharing on.
++  const bad = setBuildSharing(db, { userId: "u1", buildId: rootId, shared: "false", allowVersions: "false" });
++  assert.equal(bad.ok, false);
++  assert.equal(sharingOf(db, rootId).shared, false);
++  shareAllow(db, rootId);
++  assert.equal(copyBuildVersion(db, { userId: "u2", buildId: rootId, another: "false" }).ok, false,
++    "another:'false' refused by type, never a surprise second copy");
++  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM conkay_builds WHERE user_id='u2'").get().n, 0);
++  // Guest defence in depth at lib level.
++  assert.equal(familySettings(db, { userId: null, buildId: rootId }).error, "auth_required");
++  assert.equal(listSharedBuilds(db, { userId: null }).error, "auth_required");
++  assert.equal(listSharedBuilds(db, { userId: "anon" }).error, "auth_required");
++  assert.equal(familyTree(db, { userId: null, buildId: rootId }).error, "auth_required");
++  // Email-shaped legacy username never displayed.
++  db.prepare("UPDATE users SET username = 'person@example.com' WHERE id = 'u1'").run();
++  assert.equal(familySettings(db, { userId: "u2", buildId: rootId }).owner, "a Concord maker");
++  db.prepare("UPDATE users SET username = 'TEST-maker-one' WHERE id = 'u1'").run();
++  // Run ids are owner-only: a shared viewer sees the source kind, never
++  // the overnight run identifier; the owner still sees their own.
++  insertBuild(db, "bld_run_child", "u2", shelf("TEST run child"));
++  db.prepare(`INSERT INTO conkay_build_lineage
++    (child_build_id, parent_build_id, parent_owner_id, copied_by, source_kind, copy_slot, run_id, version_id, created_at)
++    VALUES ('bld_run_child', ?, 'u1', 'u2', 'overnight_winner', 0, 'run_TEST_secret_id', 'v1', ?)`).run(rootId, Date.now());
++  shareAllow(db, "bld_run_child", "u2");
++  const asViewer = familyTree(db, { userId: "u3", buildId: "bld_run_child" });
++  assert.equal(asViewer.ok, true);
++  assert.equal(asViewer.cameFrom.sourceKind, "overnight_winner");
++  assert.equal(asViewer.cameFrom.overnightRunId, null, "run id not exposed to shared viewers");
++  assert.ok(!JSON.stringify(asViewer).includes("run_TEST_secret_id"), "run id nowhere in shared tree API");
++  const asOwner = familyTree(db, { userId: "u2", buildId: "bld_run_child" });
++  assert.equal(asOwner.cameFrom.overnightRunId, "run_TEST_secret_id", "owner sees their own run id");
++  // Credit substrate failure: sanitized named error, no raw exception text.
++  db.exec("DROP TABLE royalty_lineage");
++  const copy = copyBuildVersion(db, { userId: "u2", buildId: rootId });
++  assert.equal(copy.ok, true, "copy still lands; credit failure is partial, named");
++  assert.equal(copy.creditSummary.failed, 1);
++  assert.doesNotMatch(JSON.stringify(copy.credits), /no such table|SQLITE/i);
++  assert.match(copy.credits[0].reason, /could not be recorded/i);
++});
++
++test("pass2 migration 556 repairs partial lineage table; hasFamilyTables column truth", async () => {
++  const { hasFamilyTables } = await import("../lib/conkay/build/family-tree.js");
++  const db = new Database(":memory:");
++  m518(db);
++  db.exec("CREATE TABLE conkay_build_lineage (child_build_id TEXT PRIMARY KEY)");
++  assert.equal(hasFamilyTables(db), false, "partial shape is not ready, fail closed");
++  m556(db); // ensure/repair, must not throw
++  assert.equal(hasFamilyTables(db), true);
++  const cols = db.prepare("SELECT name FROM pragma_table_info('conkay_build_lineage')").all().map((r) => r.name);
++  for (const c of ["parent_build_id", "parent_owner_id", "copied_by", "source_kind", "copy_slot", "run_id", "version_id", "created_at"]) {
++    assert.ok(cols.includes(c), `repaired column ${c}`);
++  }
++});
++
++test("pass2 shared list truncation + pagination exact", () => {
++  const { db } = setup();
++  for (let i = 0; i < 35; i++) {
++    const id = `bld_shared_${i}`;
++    insertBuild(db, id, "u1", shelf(`TEST shared ${i}`));
++    db.prepare("INSERT INTO conkay_build_sharing (build_id, owner_id, shared, allow_versions, updated_at) VALUES (?, 'u1', 1, ?, ?)")
++      .run(id, i % 2, 1000 + i);
++  }
++  const page1 = listSharedBuilds(db, { userId: "u2", limit: 30 });
++  assert.equal(page1.shared.length, 30);
++  assert.equal(page1.total, 35);
++  assert.equal(page1.truncated, true);
++  assert.equal(page1.nextOffset, 30);
++  const page2 = listSharedBuilds(db, { userId: "u2", limit: 30, offset: page1.nextOffset });
++  assert.equal(page2.shared.length, 5);
++  assert.equal(page2.truncated, false);
++  assert.equal(page2.nextOffset, null);
++  const ids = new Set([...page1.shared, ...page2.shared].map((s) => s.buildId));
++  assert.equal(ids.size, 35, "pages disjoint and complete");
++});
++
++test("pass2 cross-process copies: different users and another x4 resolve without raw SQLITE_BUSY", async () => {
++  const { spawn } = await import("node:child_process");
++  const { mkdtempSync, rmSync } = await import("node:fs");
++  const { tmpdir } = await import("node:os");
++  const { join } = await import("node:path");
++  const dir = mkdtempSync(join(tmpdir(), "f2-pass2-"));
++  const dbPath = join(dir, "test.db");
++  try {
++    const db = new Database(dbPath);
++    db.pragma("journal_mode = WAL");
++    m518(db); m553(db); m555(db); m556(db);
++    db.exec(`CREATE TABLE royalty_lineage (id TEXT PRIMARY KEY, child_id TEXT NOT NULL, parent_id TEXT NOT NULL,
++      generation INTEGER NOT NULL DEFAULT 1, creator_id TEXT NOT NULL, parent_creator TEXT NOT NULL,
++      created_at TEXT NOT NULL DEFAULT (datetime('now')), UNIQUE(child_id, parent_id));
++      CREATE TABLE user_consent (user_id TEXT, action TEXT, granted INTEGER, revoked_at TEXT);
++      CREATE TABLE users (id TEXT PRIMARY KEY, username TEXT UNIQUE NOT NULL);
++      INSERT INTO users VALUES ('u1','TEST-one'),('u2','TEST-two'),('u3','TEST-three'),('u4','TEST-four'),('u5','TEST-five');`);
++    insertBuild(db, "bld_xproc_parent", "u1", shelf("TEST xproc shelf"));
++    shareAllow(db, "bld_xproc_parent");
++    db.close();
++    const libUrl = new URL("../lib/conkay/build/family-tree.js", import.meta.url).href;
++    const runChild = (userId, another) => new Promise((resolve) => {
++      const script = `
++        import Database from "better-sqlite3";
++        import { copyBuildVersion } from ${JSON.stringify(libUrl)};
++        const db = new Database(${JSON.stringify(dbPath)});
++        db.pragma("journal_mode = WAL"); db.pragma("busy_timeout = 5000");
++        const t = Date.now() + 400; while (Date.now() < t) {}
++        try {
++          const r = copyBuildVersion(db, { userId: ${JSON.stringify(userId)}, buildId: "bld_xproc_parent", another: ${another} });
++          console.log(JSON.stringify({ ok: r.ok, buildId: r.buildId || null, error: r.error || null }));
++        } catch (e) { console.log(JSON.stringify({ ok: false, threw: String(e.code || e.message) })); }
++        db.close();`;
++      const child = spawn(process.execPath, ["--input-type=module", "-e", script],
++        { cwd: new URL("..", import.meta.url).pathname });
++      let out = "";
++      child.stdout.on("data", (d) => { out += d; });
++      child.stderr.on("data", (d) => { out += d; });
++      child.on("close", () => {
++        // Async citation-hook warnings may print JSON lines after the result.
++        const lines = out.trim().split("\n").map((l) => { try { return JSON.parse(l); } catch { return null; } })
++          .filter((r) => r && (r.ok !== undefined || r.threw));
++        resolve(lines[0] || { ok: false, threw: out.slice(0, 200) });
++      });
++    });
++    const diffUsers = await Promise.all([runChild("u2", false), runChild("u3", false), runChild("u4", false), runChild("u5", false)]);
++    assert.ok(diffUsers.every((r) => r.ok && !r.threw), `different users all resolve: ${JSON.stringify(diffUsers)}`);
++    assert.equal(new Set(diffUsers.map((r) => r.buildId)).size, 4, "four distinct copies");
++    const anothers = await Promise.all([runChild("u2", true), runChild("u2", true), runChild("u2", true), runChild("u2", true)]);
++    assert.ok(anothers.every((r) => r.ok && !r.threw), `another x4 all resolve: ${JSON.stringify(anothers)}`);
++    assert.equal(new Set(anothers.map((r) => r.buildId)).size, 4, "four distinct another slots, no raw busy");
++    const check = new Database(dbPath, { readonly: true });
++    assert.equal(check.prepare("SELECT COUNT(*) AS n FROM conkay_build_lineage WHERE parent_build_id='bld_xproc_parent'").get().n, 8);
++    assert.equal(check.prepare("SELECT COUNT(*) AS n FROM royalty_lineage").get().n, 8, "credit exactly once per copy");
++    check.close();
++  } finally { rmSync(dir, { recursive: true, force: true }); }
++});

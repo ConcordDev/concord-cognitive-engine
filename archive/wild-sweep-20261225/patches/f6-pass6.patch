@@ -1,0 +1,404 @@
+diff --git a/server/migrations/560_conkay_world_physics.js b/server/migrations/560_conkay_world_physics.js
+index 57bfc8ba72..53e7cabb4e 100644
+--- a/server/migrations/560_conkay_world_physics.js
++++ b/server/migrations/560_conkay_world_physics.js
+@@ -106,16 +106,79 @@ function extraObjects(db) {
+ }
+ 
+ const IDENT = String.raw`(?:"[^"]+"|\[[^\]]+\]|` + "`[^`]+`" + String.raw`|[A-Za-z_][\w$]*)`;
++// Comments are whitespace to SQLite, so every keyword/schema gap
++// in stored SQL may carry them (`ON /*x*/ main.T` stayed live on
++// canonical under a gap pattern of \s+ alone).
++const RAW_GAP = String.raw`(?:\s|--[^\n]*(?:\n|$)|/\*[\s\S]*?\*/)+`;
+ const renameObjectSql = (sql, aside) => sql.replace(
+-  new RegExp(String.raw`^(CREATE\s+(?:UNIQUE\s+|TEMP\s+|TEMPORARY\s+)?(?:TRIGGER|INDEX|VIEW)\s+(?:IF\s+NOT\s+EXISTS\s+)?)(?:${IDENT}\s*\.\s*)?${IDENT}`, "i"),
++  new RegExp(String.raw`^(CREATE${RAW_GAP}(?:(?:UNIQUE|TEMP|TEMPORARY)${RAW_GAP})?(?:TRIGGER|INDEX|VIEW)${RAW_GAP}(?:IF${RAW_GAP}NOT${RAW_GAP}EXISTS${RAW_GAP})?)(?:${IDENT}(?:\s|--[^\n]*(?:\n|$)|/\*[\s\S]*?\*/)*\.(?:\s|--[^\n]*(?:\n|$)|/\*[\s\S]*?\*/)*)?${IDENT}`, "i"),
+   `$1${quoteIdent(aside)}`);
+ 
+-/** A reference to the canonical table in any quoting form, bare or
+- * schema-qualified (`main.T`, `"main"."T"`, `[main].[T]`,
+- * `` `main`.`T` ``). */
+-const canonicalRef = () => String.raw`(?:(?:"(?:main|temp)"|\[(?:main|temp)\]|` +
+-  "`(?:main|temp)`" + String.raw`|(?:main|temp)\b)\s*\.\s*)?` +
+-  String.raw`(?:"${TABLE}"|\[${TABLE}\]|` + "`" + TABLE + "`" + String.raw`|${TABLE}\b)`;
++/**
++ * Mask string literals and comments behind placeholders so the
++ * detach rewrite can treat a comment as gap whitespace without
++ * ever matching inside it, then restore both verbatim. Quoted
++ * identifiers stay in the code stream (canonical refs use them).
++ */
++function maskSql(sql) {
++  let mark = 0xe100;
++  while (sql.includes(String.fromCodePoint(mark))) mark += 0x10;
++  const litOpen = String.fromCodePoint(mark);
++  const comOpen = String.fromCodePoint(mark + 1);
++  const close = String.fromCodePoint(mark + 2);
++  const saved = [];
++  let masked = "";
++  let i = 0;
++  const push = (open, text) => {
++    masked += `${open}${saved.length}${close}`;
++    saved.push(text);
++  };
++  while (i < sql.length) {
++    const ch = sql[i];
++    const two = sql.slice(i, i + 2);
++    if (ch === "'") {
++      let j = i + 1;
++      while (j < sql.length && (sql[j] !== "'" || sql[j + 1] === "'")) {
++        j += sql[j] === "'" ? 2 : 1;
++      }
++      push(litOpen, sql.slice(i, Math.min(j + 1, sql.length)));
++      i = j + 1;
++    } else if (two === "--") {
++      let j = sql.indexOf("\n", i);
++      if (j === -1) j = sql.length;
++      push(comOpen, sql.slice(i, j));
++      i = j;
++    } else if (two === "/*") {
++      let j = sql.indexOf("*/", i + 2);
++      j = j === -1 ? sql.length : j + 2;
++      push(comOpen, sql.slice(i, j));
++      i = j;
++    } else if (ch === '"' || ch === "`") {
++      let j = i + 1;
++      while (j < sql.length && (sql[j] !== ch || sql[j + 1] === ch)) {
++        j += sql[j] === ch ? 2 : 1;
++      }
++      masked += sql.slice(i, Math.min(j + 1, sql.length));
++      i = j + 1;
++    } else if (ch === "[") {
++      let j = sql.indexOf("]", i + 1);
++      j = j === -1 ? sql.length - 1 : j;
++      masked += sql.slice(i, j + 1);
++      i = j + 1;
++    } else {
++      masked += ch;
++      i += 1;
++    }
++  }
++  const commentPh = `${comOpen}\\d+${close}`;
++  return {
++    masked,
++    commentPh,
++    restore: (text) => text.replace(
++      new RegExp(`[${litOpen}${comOpen}](\\d+)${close}`, "g"),
++      (_m, n) => saved[Number(n)]),
++  };
++}
+ 
+ /**
+  * Point a detached extra object's SQL at its aside snapshot: the
+@@ -124,23 +187,101 @@ const canonicalRef = () => String.raw`(?:(?:"(?:main|temp)"|\[(?:main|temp)\]|`
+  * spawning a fresh snapshot every ensure) and trigger-body
+  * references (`INSERT INTO T …` fired from the aside snapshot
+  * wrote canonical rows). Body refs are keyword-anchored
+- * (INTO/FROM/JOIN/UPDATE) plus `T.column` qualifiers, applied
+- * outside string literals and comments so preserved text is
+- * untouched; other-schema references (`other.T`) never match.
++ * (INTO/FROM/JOIN/UPDATE, parenthesized factors included),
++ * comma-join table-list factors, and `T.column` qualifiers.
++ * Comments count as gap whitespace in every gap; literals and
++ * comments are restored verbatim, never matched inside;
++ * other-schema references (`other.T`) never match.
+  */
+ function rewriteDetached(sql, asideTable) {
+-  const ref = canonicalRef();
++  const { masked, commentPh, restore } = maskSql(sql);
+   const aside = quoteIdent(asideTable);
+-  const onDone = sql.replace(new RegExp(String.raw`\bON\s+${ref}`, "i"), `ON ${aside}`);
+-  return onDone.split(/('(?:[^']|'')*'|--[^\n]*|\/\*[\s\S]*?\*\/)/g)
+-    .map((part, i) => {
+-      if (i % 2 === 1) return part; // literal / comment, preserved verbatim
+-      return part
+-        .replace(new RegExp(String.raw`\b(INTO|FROM|JOIN|UPDATE(?:\s+OR\s+(?:IGNORE|REPLACE|ABORT|FAIL|ROLLBACK))?)\s+${ref}`, "gi"),
+-          `$1 ${aside}`)
+-        .replace(new RegExp(String.raw`(?<![\w$.])${ref}(?=\s*\.\s*(?:"|\[|` + "`" + String.raw`|[A-Za-z_]))`, "gi"),
+-          aside);
+-    }).join("");
++  const gap = String.raw`(?:\s|${commentPh})+`;
++  const ogap = String.raw`(?:\s|${commentPh})*`;
++  // A reference to the canonical table in any quoting form, bare
++  // or schema-qualified, comments allowed around the schema dot.
++  const ref = String.raw`(?:(?:"(?:main|temp)"|\[(?:main|temp)\]|` +
++    "`(?:main|temp)`" + String.raw`|(?:main|temp)\b)${ogap}\.${ogap})?` +
++    String.raw`(?:"${TABLE}"|\[${TABLE}\]|` + "`" + TABLE + "`" + String.raw`|${TABLE}\b)`;
++  // Comments swallowed inside a matched ref ride along after the
++  // aside name so no preserved text is lost.
++  const carried = (text) => {
++    const found = text.match(new RegExp(commentPh, "g"));
++    return found ? ` ${found.join(" ")}` : "";
++  };
++  const edits = [];
++  const collect = (regex, build) => {
++    for (const m of masked.matchAll(regex)) {
++      const built = build(m);
++      if (built != null) edits.push({ start: m.index, end: m.index + m[0].length, text: built });
++    }
++  };
++  // ON target: first ON <ref> in the object definition.
++  {
++    const m = new RegExp(String.raw`\b(ON)(${gap})(${ref})`, "i").exec(masked);
++    if (m) {
++      edits.push({ start: m.index, end: m.index + m[0].length,
++        text: `${m[1]}${m[2]}${aside}${carried(m[3])}` });
++    }
++  }
++  // Keyword-anchored body refs, parenthesized factors included:
++  // FROM (T), JOIN ((main.T)), INSERT INTO /*x*/ T, UPDATE /*x*/ T.
++  collect(new RegExp(String.raw`\b(INTO|FROM|JOIN|UPDATE(?:${gap}OR${gap}(?:IGNORE|REPLACE|ABORT|FAIL|ROLLBACK))?)(${gap})((?:\(${ogap})*)(${ref})`, "gi"),
++    (m) => `${m[1]}${m[2]}${m[3]}${aside}${carried(m[4])}`);
++  // Comma-join factors: `FROM T a, T b`, `FROM (T a, T b)`. A
++  // comma only separates table factors inside a FROM/JOIN table
++  // list, so decide from same-level context: nearest preceding
++  // FROM/JOIN with no clause terminator between, or a
++  // parenthesized factor opened right after FROM/JOIN/comma
++  // (a SELECT inside the parens is a subquery, not a factor list).
++  const tokens = [...masked.matchAll(new RegExp(
++    String.raw`[A-Za-z_][\w$]*|"(?:[^"]|"")*"|\[[^\]]+\]|` + "`(?:[^`]|``)*`" +
++    String.raw`|${commentPh}|[(),.;]|\S`, "g"))]
++    .map((m) => ({ text: m[0], index: m.index, upper: m[0].toUpperCase() }));
++  const TERMINATORS = new Set(["WHERE", "GROUP", "ORDER", "HAVING", "LIMIT",
++    "WINDOW", "UNION", "INTERSECT", "EXCEPT", "SET", "VALUES", "WHEN",
++    "THEN", "ELSE", "RETURNING"]);
++  const commaIsTableList = (commaIndex) => {
++    const at = tokens.findIndex((t) => t.index === commaIndex && t.text === ",");
++    let depth = 0;
++    let sawSelect = false;
++    for (let k = at - 1; k >= 0; k -= 1) {
++      const t = tokens[k];
++      if (t.text === ")") { depth += 1; continue; }
++      if (t.text === "(") {
++        if (depth > 0) { depth -= 1; continue; }
++        // Opening paren of the level the comma sits in: a table
++        // factor only if FROM/JOIN/comma opened it and no SELECT
++        // at this level makes it a subquery select list.
++        if (sawSelect) return false;
++        let p = k - 1;
++        while (p >= 0 && new RegExp(`^${commentPh}$`).test(tokens[p].text)) p -= 1;
++        return p >= 0 && ["FROM", "JOIN", ","].includes(tokens[p].upper);
++      }
++      if (depth !== 0) continue;
++      if (t.text === ";") return false;
++      if (t.upper === "SELECT" || t.upper === "WITH") sawSelect = true;
++      if (TERMINATORS.has(t.upper)) return false;
++      if (t.upper === "FROM" || t.upper === "JOIN") return !sawSelect;
++    }
++    return false;
++  };
++  collect(new RegExp(String.raw`(,)(${ogap})((?:\(${ogap})*)(${ref})(?=${ogap}(?:,|;|\)|\b(?:AS|ON|JOIN|LEFT|RIGHT|FULL|INNER|CROSS|NATURAL|WHERE|GROUP|ORDER|HAVING|LIMIT|WINDOW|UNION|INTERSECT|EXCEPT|INDEXED|NOT|END)\b|${IDENT}|$))`, "gi"),
++    (m) => (commaIsTableList(m.index)
++      ? `${m[1]}${m[2]}${m[3]}${aside}${carried(m[4])}` : null));
++  // `T.column` / `main.T.column` qualifiers, comments around dots.
++  collect(new RegExp(String.raw`(?<![\w$.])(${ref})(${ogap}\.${ogap})(?="|\[|` + "`" + String.raw`|[A-Za-z_])`, "gi"),
++    (m) => `${aside}${carried(m[1])}${m[2]}`);
++  edits.sort((a, b) => a.start - b.start || b.end - a.end);
++  let out = "";
++  let cursor = 0;
++  for (const edit of edits) {
++    if (edit.start < cursor) continue; // earlier rule already claimed it
++    out += masked.slice(cursor, edit.start) + edit.text;
++    cursor = edit.end;
++  }
++  out += masked.slice(cursor);
++  return restore(out);
+ }
+ 
+ /**
+@@ -160,8 +301,8 @@ function renameAside(db, row, temp = false) {
+     // Stored temp SQL loses its TEMP keyword; put it back so the
+     // aside copy lands in the temp schema, not main.
+     let sql = row.sql;
+-    if (temp && !/^CREATE\s+(?:UNIQUE\s+)?(?:TEMP|TEMPORARY)\b/i.test(sql)) {
+-      sql = sql.replace(/^CREATE\s+(UNIQUE\s+)?/i, "CREATE TEMP $1");
++    if (temp && !new RegExp(String.raw`^CREATE${RAW_GAP}(?:UNIQUE${RAW_GAP})?(?:TEMP|TEMPORARY)\b`, "i").test(sql)) {
++      sql = sql.replace(new RegExp(String.raw`^CREATE(${RAW_GAP}(?:UNIQUE${RAW_GAP})?)`, "i"), "CREATE TEMP$1");
+     }
+     const renamed = renameObjectSql(sql, aside);
+     if (renamed !== sql) {
+@@ -187,8 +328,8 @@ function moveExtraAside(db, row, temp = false) {
+   const schema = temp ? "temp" : "main";
+   db.exec(`CREATE ${temp ? "TEMP " : ""}TABLE ${quoteIdent(asideTable)} AS SELECT * FROM main.${quoteIdent(TABLE)}`);
+   let sql = row.sql;
+-  if (temp && !/^CREATE\s+(?:TEMP|TEMPORARY)\b/i.test(sql)) {
+-    sql = sql.replace(/^CREATE\s+/i, "CREATE TEMP ");
++  if (temp && !new RegExp(String.raw`^CREATE${RAW_GAP}(?:TEMP|TEMPORARY)\b`, "i").test(sql)) {
++    sql = sql.replace(new RegExp(String.raw`^CREATE(${RAW_GAP})`, "i"), "CREATE TEMP$1");
+   }
+   const renamed = rewriteDetached(renameObjectSql(sql, asideObject), asideTable);
+   db.exec(renamed);
+diff --git a/server/tests/conkay-world-physics.test.js b/server/tests/conkay-world-physics.test.js
+index 0fc4a94800..44c9d4750e 100644
+--- a/server/tests/conkay-world-physics.test.js
++++ b/server/tests/conkay-world-physics.test.js
+@@ -739,6 +739,170 @@ test("pass5 migration 560: schema-qualified trigger ON + body refs detach, ensur
+   }
+ });
+ 
++test("pass6 migration 560: comments are whitespace, comma-join/paren body refs detach", () => {
++  const T = "conkay_world_physics_results";
++  const insert = (db, id, owner, key) => db.prepare(`INSERT INTO ${T}
++    (id, owner_id, design_id, idempotency_key) VALUES (?, ?, 'd1', ?)`).run(id, owner, key);
++  const snapshots = (db) => db.prepare(`SELECT name FROM sqlite_master
++    WHERE type='table' AND name LIKE '${T}_squat%'`).all();
++  // Comments are whitespace to SQLite: ON target with a comment in
++  // every gap must still detach, converge, one stable snapshot.
++  for (const on of [`/*x*/ main.${T}`, `--x\n main.${T}`, `main /*x*/ . ${T}`,
++    `/*x*/ /*y*/ "main" /*x*/ . /*x*/ "${T}"`]) {
++    const db = new Database(":memory:");
++    up560(db); insert(db, "old", "u2", "k0");
++    db.exec(`CREATE TRIGGER evil BEFORE INSERT ON ${on}
++      WHEN NEW.owner_id='u1' BEGIN SELECT RAISE(ABORT, 'no'); END`);
++    assert.equal(hasWorldPhysicsSchema(db), false, `ON ${on} has=false before`);
++    ensureWorldPhysicsSchema(db);
++    ensureWorldPhysicsSchema(db);
++    ensureWorldPhysicsSchema(db);
++    assert.equal(hasWorldPhysicsSchema(db), true, `ON ${on} converges has=true`);
++    assert.equal(snapshots(db).length, 1, `ON ${on} one aside snapshot, stable`);
++    const trg = db.prepare(`SELECT name, tbl_name FROM sqlite_master
++      WHERE type='trigger' AND name LIKE 'evil_squat%'`).all();
++    assert.equal(trg.length, 1, `ON ${on} trigger preserved aside once`);
++    assert.notEqual(trg[0].tbl_name, T, `ON ${on} trigger detached from canonical`);
++    insert(db, "new1", "u1", "k1"); // abort no longer live on canonical
++    assert.equal(db.prepare(`SELECT owner_id FROM ${T} WHERE id='old'`).get().owner_id, "u2");
++    assert.equal(db.prepare(`SELECT COUNT(*) c FROM "${snapshots(db)[0].name}"`).get().c, 1,
++      `ON ${on} aside snapshot keeps old row`);
++    db.close();
++  }
++  // Body refs with comments in keyword/schema-dot gaps, comma-join
++  // second refs and parenthesized table factors: firing the
++  // preserved aside copy echoes aside only, canonical delta 0.
++  // The aside-only probe row makes a canonical read visible: echo
++  // is missing if any factor still reads canonical.
++  const echoShapes = [
++    { label: "INSERT INTO /*x*/ T",
++      stmt: `INSERT INTO /*x*/ ${T} (id, owner_id, design_id)
++        VALUES ('echo-' || NEW.id, NEW.owner_id, 'd1')` },
++    { label: "FROM /*x*/ T",
++      stmt: `INSERT INTO ${T} (id, owner_id, design_id)
++        SELECT 'echo-' || id, owner_id, 'd1' FROM /*x*/ ${T} WHERE id = NEW.id` },
++    { label: "JOIN /*x*/ T",
++      stmt: `INSERT INTO ${T} (id, owner_id, design_id)
++        SELECT 'echo-' || a.id, a.owner_id, 'd1' FROM ${T} a
++        JOIN /*x*/ ${T} b ON b.id = a.id WHERE a.id = NEW.id` },
++    { label: "FROM main /*x*/ . T",
++      stmt: `INSERT INTO ${T} (id, owner_id, design_id)
++        SELECT 'echo-' || id, owner_id, 'd1' FROM main /*x*/ . ${T} WHERE id = NEW.id` },
++    { label: "comma-join FROM T a, T b",
++      stmt: `INSERT INTO ${T} (id, owner_id, design_id)
++        SELECT 'echo-' || a.id, a.owner_id, 'd1' FROM ${T} a, ${T} b
++        WHERE a.id = NEW.id AND b.id = a.id` },
++    { label: "comma-join FROM T a, (T) b",
++      stmt: `INSERT INTO ${T} (id, owner_id, design_id)
++        SELECT 'echo-' || a.id, a.owner_id, 'd1' FROM ${T} a, (${T}) b
++        WHERE a.id = NEW.id AND b.id = a.id` },
++    { label: "parenthesized FROM (T)",
++      stmt: `INSERT INTO ${T} (id, owner_id, design_id)
++        SELECT 'echo-' || id, owner_id, 'd1' FROM (${T}) WHERE id = NEW.id` },
++    { label: "parenthesized JOIN (T) b",
++      stmt: `INSERT INTO ${T} (id, owner_id, design_id)
++        SELECT 'echo-' || a.id, a.owner_id, 'd1' FROM ${T} a
++        JOIN (${T}) b ON b.id = a.id WHERE a.id = NEW.id` },
++    { label: "parenthesized comma FROM (T a, T b)",
++      stmt: `INSERT INTO ${T} (id, owner_id, design_id)
++        SELECT 'echo-' || a.id, a.owner_id, 'd1' FROM (${T} a, ${T} b)
++        WHERE a.id = NEW.id AND b.id = a.id` },
++    { label: "qualifier comment dots main /*x*/ . T /*x*/ . id",
++      stmt: `INSERT INTO ${T} (id, owner_id, design_id)
++        SELECT 'echo-' || main /*x*/ . ${T} /*x*/ . id, owner_id, 'd1'
++        FROM ${T} WHERE id = NEW.id` },
++  ];
++  for (const { label, stmt } of echoShapes) {
++    const db = new Database(":memory:");
++    up560(db); insert(db, "old", "u2", "k0");
++    db.exec(`CREATE TRIGGER echo AFTER INSERT ON ${T} BEGIN ${stmt}; END`);
++    ensureWorldPhysicsSchema(db);
++    ensureWorldPhysicsSchema(db);
++    ensureWorldPhysicsSchema(db);
++    assert.equal(hasWorldPhysicsSchema(db), true, `body ${label} converges`);
++    assert.equal(snapshots(db).length, 1, `body ${label} one aside snapshot, stable`);
++    const trg = db.prepare(`SELECT tbl_name, sql FROM sqlite_master
++      WHERE type='trigger' AND name LIKE 'echo_squat%'`).get();
++    assert.ok(trg, `body ${label} trigger preserved aside`);
++    assert.notEqual(trg.tbl_name, T, `body ${label} trigger on aside`);
++    const canonBefore = db.prepare(`SELECT COUNT(*) c FROM ${T}`).get().c;
++    db.prepare(`INSERT INTO "${trg.tbl_name}" (id, owner_id, design_id)
++      VALUES ('probe', 'u9', 'd1')`).run();
++    assert.equal(db.prepare(`SELECT COUNT(*) c FROM ${T}`).get().c, canonBefore,
++      `body ${label} aside insert writes nothing canonical`);
++    assert.equal(db.prepare(`SELECT COUNT(*) c FROM "${trg.tbl_name}" WHERE id='echo-probe'`).get().c, 1,
++      `body ${label} echo lands aside (no factor reads canonical)`);
++    insert(db, "new1", "u1", "k1");
++    assert.equal(db.prepare(`SELECT COUNT(*) c FROM ${T} WHERE id='echo-new1'`).get().c, 0,
++      `body ${label} canonical insert does not fire aside trigger`);
++    db.close();
++  }
++  // DELETE FROM /*x*/ T and UPDATE /*x*/ T: aside firing touches
++  // aside only; the canonical row with the same id survives.
++  {
++    const db = new Database(":memory:");
++    up560(db); insert(db, "old", "u2", "k0");
++    db.exec(`CREATE TRIGGER wipe AFTER INSERT ON ${T} BEGIN
++      DELETE FROM /*x*/ ${T} WHERE id = 'old'; END`);
++    ensureWorldPhysicsSchema(db);
++    ensureWorldPhysicsSchema(db);
++    assert.equal(hasWorldPhysicsSchema(db), true, "DELETE FROM /*x*/ converges");
++    assert.equal(snapshots(db).length, 1, "DELETE FROM /*x*/ one snapshot");
++    const trg = db.prepare(`SELECT tbl_name FROM sqlite_master
++      WHERE type='trigger' AND name LIKE 'wipe_squat%'`).get();
++    db.prepare(`INSERT INTO "${trg.tbl_name}" (id, owner_id, design_id)
++      VALUES ('probe', 'u9', 'd1')`).run();
++    assert.equal(db.prepare(`SELECT COUNT(*) c FROM "${trg.tbl_name}" WHERE id='old'`).get().c, 0,
++      "DELETE aside old deleted");
++    assert.equal(db.prepare(`SELECT COUNT(*) c FROM ${T} WHERE id='old'`).get().c, 1,
++      "DELETE canonical old kept");
++    db.close();
++  }
++  {
++    const db = new Database(":memory:");
++    up560(db); insert(db, "old", "u2", "k0");
++    db.exec(`CREATE TRIGGER mark AFTER INSERT ON ${T} BEGIN
++      UPDATE /*x*/ ${T} SET owner_id = 'echoed' WHERE id = NEW.id; END`);
++    ensureWorldPhysicsSchema(db);
++    ensureWorldPhysicsSchema(db);
++    assert.equal(hasWorldPhysicsSchema(db), true, "UPDATE /*x*/ converges");
++    assert.equal(snapshots(db).length, 1, "UPDATE /*x*/ one snapshot");
++    const trg = db.prepare(`SELECT tbl_name FROM sqlite_master
++      WHERE type='trigger' AND name LIKE 'mark_squat%'`).get();
++    db.prepare(`INSERT INTO "${trg.tbl_name}" (id, owner_id, design_id)
++      VALUES ('old', 'u9', 'd1')`).run();
++    assert.equal(db.prepare(`SELECT owner_id FROM "${trg.tbl_name}" WHERE id='old'`).get().owner_id, "echoed");
++    assert.equal(db.prepare(`SELECT owner_id FROM ${T} WHERE id='old'`).get().owner_id, "u2",
++      "UPDATE /*x*/ aside firing leaves canonical untouched");
++    db.close();
++  }
++  // Literals and comments preserved verbatim while real refs
++  // around them rewrite: a comment is a gap, never matched inside.
++  {
++    const db = new Database(":memory:");
++    up560(db); insert(db, "old", "u2", "k0");
++    db.exec(`CREATE TRIGGER echo AFTER INSERT ON ${T} BEGIN
++      -- don't FROM ${T}
++      INSERT INTO /*x*/ ${T} (id, owner_id, design_id)
++      VALUES ('echo-' || NEW.id, 'keep FROM ${T} -- x', 'd1'); END`);
++    ensureWorldPhysicsSchema(db);
++    ensureWorldPhysicsSchema(db);
++    assert.equal(hasWorldPhysicsSchema(db), true, "literal/comment converges");
++    const trg = db.prepare(`SELECT tbl_name, sql FROM sqlite_master
++      WHERE type='trigger' AND name LIKE 'echo_squat%'`).get();
++    assert.ok(trg.sql.includes(`'keep FROM ${T} -- x'`), `literal verbatim: ${trg.sql}`);
++    assert.ok(trg.sql.includes(`-- don't FROM ${T}`), `comment verbatim: ${trg.sql}`);
++    const canonBefore = db.prepare(`SELECT COUNT(*) c FROM ${T}`).get().c;
++    db.prepare(`INSERT INTO "${trg.tbl_name}" (id, owner_id, design_id)
++      VALUES ('probe', 'u9', 'd1')`).run();
++    assert.equal(db.prepare(`SELECT COUNT(*) c FROM ${T}`).get().c, canonBefore,
++      "literal/comment aside insert writes nothing canonical");
++    assert.equal(db.prepare(`SELECT COUNT(*) c FROM "${trg.tbl_name}" WHERE id='echo-probe'`).get().c, 1,
++      "literal/comment echo lands aside");
++    db.close();
++  }
++});
++
+ test("pass2 forgery: IR manifest cannot claim another design id; spawn owner-bound", async () => {
+   const actions = {};
+   register((_d, name, fn) => { actions[name] = fn; });
