@@ -35,6 +35,7 @@ export interface ClientConfig {
   flags: {
     worldDensity: boolean;
     worldRealPhysics?: boolean;
+    sharedComputers?: boolean;
     expression?: boolean;
     adaptiveScore?: boolean;
     worldAudio?: boolean;

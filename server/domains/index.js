@@ -61,6 +61,7 @@ import debug from './debug.js';
 import lab from './lab.js';
 import research from './research.js';
 import townSquare from './town-square.js';
+import sharedComputers from './shared-computers.js';
 import chat from './chat.js';
 import commandcenter from './commandcenter.js';
 import commonsense from './commonsense.js';
@@ -402,6 +403,7 @@ export default [
   lab,
   research,
   townSquare,
+  sharedComputers,
   chat,
   commandcenter,
   commonsense,
