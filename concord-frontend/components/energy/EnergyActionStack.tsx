@@ -19,6 +19,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { apiHelpers, lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import { withContentLicense } from '@/components/dtu/ContentClassLicenseFields';
+import { US_STATE_CODES } from '@/lib/us-states';
 import {
   ABSENT_ENERGY_SHARE_ACTIONS,
   estimatedBillUsd,
@@ -43,7 +44,8 @@ async function callMacro<T>(action: string, input: Record<string, unknown>): Pro
   return data as MacroEnvelope<T>;
 }
 
-const STATES = ['CA', 'NY', 'TX', 'FL', 'WA', 'MA', 'IL', 'CO', 'OR', 'GA'];
+// Every state, and no stand-in: the person picks theirs (it used to open on California for everyone).
+const STATES = US_STATE_CODES;
 
 type Feedback = { kind: 'ok' | 'err'; text: string } | null;
 type ActionId = 'mint' | 'csv';
@@ -54,7 +56,7 @@ function pickMessage(e: unknown): string {
 }
 
 export function EnergyActionStack() {
-  const [state, setState] = useState('CA');
+  const [state, setState] = useState('');
   const [sector, setSector] = useState<'RES' | 'COM' | 'IND'>('RES');
   const [monthlyKwh, setMonthlyKwh] = useState('800');
   const [rate, setRate] = useState<RateResult | null>(null);
@@ -146,7 +148,8 @@ export function EnergyActionStack() {
 
       <div className="flex flex-wrap items-center gap-2">
         <label className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold">State</label>
-        <select value={state} onChange={(e) => setState(e.target.value)} className="rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-white font-mono uppercase">
+        <select value={state} onChange={(e) => setState(e.target.value)} aria-label="State" className="rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-white font-mono">
+          <option value="">Pick a state</option>
           {STATES.map(s => <option key={s} value={s}>{s}</option>)}
         </select>
         <label className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold">Sector</label>
@@ -157,7 +160,7 @@ export function EnergyActionStack() {
         </select>
         <label className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold">kWh/mo</label>
         <input type="text" inputMode="numeric" value={monthlyKwh} onChange={(e) => setMonthlyKwh(e.target.value.replace(/\D/g, ''))} aria-label="Monthly kWh" className="w-20 rounded border border-zinc-800 bg-zinc-950 px-2 py-1 font-mono text-xs text-white focus:outline-none focus:ring-2 focus:ring-amber-400/40" />
-        <button type="button" onClick={() => load.mutate()} disabled={load.isPending} className="ml-auto inline-flex items-center gap-1.5 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-xs text-amber-200 hover:bg-amber-500/20 disabled:opacity-50">
+        <button type="button" onClick={() => load.mutate()} disabled={load.isPending || !state} className="ml-auto inline-flex items-center gap-1.5 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-xs text-amber-200 hover:bg-amber-500/20 disabled:opacity-50">
           {load.isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : 'Load rate'}
         </button>
       </div>
