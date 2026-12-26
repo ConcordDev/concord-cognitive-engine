@@ -1,0 +1,1556 @@
+{
+ "POST /api/lens/run pharmacy.med-list": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "medications": [
+      {
+       "id": "rx_my3wo9ws_11fj2k",
+       "name": "Sample",
+       "strength": "Sample",
+       "form": "tablet",
+       "condition": "Sample",
+       "prescriber": "Sample",
+       "quantity": 5,
+       "refillsRemaining": 5,
+       "archived": false,
+       "createdAt": "2026-12-26T04:14:48.364Z",
+       "personId": "pat_my3wo9xb_42hek6",
+       "hasSchedule": false,
+       "childWarning": null
+      },
+      {
+       "id": "rx_my3wvceg_nrv5ar",
+       "name": "Sample",
+       "strength": "Sample",
+       "form": "tablet",
+       "condition": null,
+       "prescriber": null,
+       "quantity": 5,
+       "refillsRemaining": 5,
+       "archived": false,
+       "createdAt": "2026-12-26T04:20:18.184Z",
+       "personId": "pat_my3wo9xb_42hek6",
+       "hasSchedule": true,
+       "childWarning": null
+      }
+     ],
+     "count": 2
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "medications": [
+      {
+       "id": "rx_my3wo9ws_11fj2k",
+       "name": "Sample",
+       "strength": "Sample",
+       "form": "tablet",
+       "condition": "Sample",
+       "prescriber": "Sample",
+       "quantity": 5,
+       "refillsRemaining": 5,
+       "archived": false,
+       "createdAt": "2026-12-26T04:14:48.364Z",
+       "personId": "pat_my3wo9xb_42hek6",
+       "hasSchedule": false,
+       "childWarning": null
+      },
+      {
+       "id": "rx_my3wvceg_nrv5ar",
+       "name": "Sample",
+       "strength": "Sample",
+       "form": "tablet",
+       "condition": null,
+       "prescriber": null,
+       "quantity": 4,
+       "refillsRemaining": 5,
+       "archived": false,
+       "createdAt": "2026-12-26T04:20:18.184Z",
+       "personId": "pat_my3wo9xb_42hek6",
+       "hasSchedule": true,
+       "childWarning": null
+      }
+     ],
+     "count": 2
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "medications": [
+      {
+       "id": "rx_my3wo9ws_11fj2k",
+       "name": "Sample",
+       "strength": "Sample",
+       "form": "tablet",
+       "condition": "Sample",
+       "prescriber": "Sample",
+       "quantity": 5,
+       "refillsRemaining": 5,
+       "archived": false,
+       "createdAt": "2026-12-26T04:14:48.364Z",
+       "personId": "pat_my3wo9xb_42hek6",
+       "hasSchedule": false,
+       "childWarning": null
+      },
+      {
+       "id": "rx_my3wvceg_nrv5ar",
+       "name": "Sample",
+       "strength": "Sample",
+       "form": "tablet",
+       "condition": null,
+       "prescriber": null,
+       "quantity": 5,
+       "refillsRemaining": 5,
+       "archived": false,
+       "createdAt": "2026-12-26T04:20:18.184Z",
+       "personId": "pat_my3wo9xb_42hek6",
+       "hasSchedule": true,
+       "childWarning": null
+      }
+     ],
+     "count": 2
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "medications": [
+      {
+       "id": "rx_my3wo9ws_11fj2k",
+       "name": "Sample",
+       "strength": "Sample",
+       "form": "tablet",
+       "condition": "Sample",
+       "prescriber": "Sample",
+       "quantity": 5,
+       "refillsRemaining": 5,
+       "archived": false,
+       "createdAt": "2026-12-26T04:14:48.364Z",
+       "personId": "pat_my3wo9xb_42hek6",
+       "hasSchedule": false,
+       "childWarning": null
+      },
+      {
+       "id": "rx_my3wvceg_nrv5ar",
+       "name": "Sample",
+       "strength": "Sample",
+       "form": "tablet",
+       "condition": null,
+       "prescriber": null,
+       "quantity": 5,
+       "refillsRemaining": 5,
+       "archived": false,
+       "createdAt": "2026-12-26T04:20:18.184Z",
+       "personId": "pat_my3wo9xb_42hek6",
+       "hasSchedule": true,
+       "childWarning": null
+      }
+     ],
+     "count": 2
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "medications": [
+      {
+       "id": "rx_my3wo9ws_11fj2k",
+       "name": "Sample",
+       "strength": "Sample",
+       "form": "tablet",
+       "condition": "Sample",
+       "prescriber": "Sample",
+       "quantity": 5,
+       "refillsRemaining": 5,
+       "archived": false,
+       "createdAt": "2026-12-26T04:14:48.364Z",
+       "personId": "pat_my3wo9xb_42hek6",
+       "hasSchedule": false,
+       "childWarning": null
+      },
+      {
+       "id": "rx_my3wvceg_nrv5ar",
+       "name": "Sample",
+       "strength": "Sample",
+       "form": "tablet",
+       "condition": null,
+       "prescriber": null,
+       "quantity": 5,
+       "refillsRemaining": 5,
+       "archived": false,
+       "createdAt": "2026-12-26T04:20:18.184Z",
+       "personId": "pat_my3wo9xb_42hek6",
+       "hasSchedule": true,
+       "childWarning": null
+      },
+      {
+       "id": "rx_my3wxvlo_tp8wo2",
+       "name": "Sample",
+       "strength": "Sample",
+       "form": "tablet",
+       "condition": null,
+       "prescriber": null,
+       "quantity": 5,
+       "refillsRemaining": 5,
+       "archived": false,
+       "createdAt": "2026-12-26T04:22:16.380Z",
+       "personId": null,
+       "hasSchedule": false,
+       "childWarning": null
+      }
+     ],
+     "count": 3
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "medications": [
+      {
+       "id": "rx_my3wo9ws_11fj2k",
+       "name": "Sample",
+       "strength": "Sample",
+       "form": "tablet",
+       "condition": "Sample",
+       "prescriber": "Sample",
+       "quantity": 5,
+       "refillsRemaining": 5,
+       "archived": false,
+       "createdAt": "2026-12-26T04:14:48.364Z",
+       "personId": "pat_my3wo9xb_42hek6",
+       "hasSchedule": false,
+       "childWarning": null
+      },
+      {
+       "id": "rx_my3wvceg_nrv5ar",
+       "name": "Sample",
+       "strength": "Sample",
+       "form": "tablet",
+       "condition": null,
+       "prescriber": null,
+       "quantity": 5,
+       "refillsRemaining": 5,
+       "archived": false,
+       "createdAt": "2026-12-26T04:20:18.184Z",
+       "personId": "pat_my3wo9xb_42hek6",
+       "hasSchedule": true,
+       "childWarning": null
+      },
+      {
+       "id": "rx_my3wxvlo_tp8wo2",
+       "name": "Sample",
+       "strength": "Sample",
+       "form": "tablet",
+       "condition": null,
+       "prescriber": null,
+       "quantity": 5,
+       "refillsRemaining": 5,
+       "archived": false,
+       "createdAt": "2026-12-26T04:22:16.380Z",
+       "personId": "pat_my3wo9xb_42hek6",
+       "hasSchedule": false,
+       "childWarning": null
+      }
+     ],
+     "count": 3
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "medications": [
+      {
+       "id": "rx_my3wo9ws_11fj2k",
+       "name": "Sample",
+       "strength": "Sample",
+       "form": "tablet",
+       "condition": "Sample",
+       "prescriber": "Sample",
+       "quantity": 5,
+       "refillsRemaining": 5,
+       "archived": true,
+       "createdAt": "2026-12-26T04:14:48.364Z",
+       "personId": "pat_my3wo9xb_42hek6",
+       "hasSchedule": false,
+       "childWarning": null
+      },
+      {
+       "id": "rx_my3wvceg_nrv5ar",
+       "name": "Sample",
+       "strength": "Sample",
+       "form": "tablet",
+       "condition": null,
+       "prescriber": null,
+       "quantity": 5,
+       "refillsRemaining": 5,
+       "archived": false,
+       "createdAt": "2026-12-26T04:20:18.184Z",
+       "personId": "pat_my3wo9xb_42hek6",
+       "hasSchedule": true,
+       "childWarning": null
+      },
+      {
+       "id": "rx_my3wxvlo_tp8wo2",
+       "name": "Sample",
+       "strength": "Sample",
+       "form": "tablet",
+       "condition": null,
+       "prescriber": null,
+       "quantity": 5,
+       "refillsRemaining": 5,
+       "archived": false,
+       "createdAt": "2026-12-26T04:22:16.380Z",
+       "personId": "pat_my3wo9xb_42hek6",
+       "hasSchedule": false,
+       "childWarning": null
+      }
+     ],
+     "count": 3
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "medications": [
+      {
+       "id": "rx_my3wo9ws_11fj2k",
+       "name": "Sample",
+       "strength": "Sample",
+       "form": "tablet",
+       "condition": "Sample",
+       "prescriber": "Sample",
+       "quantity": 5,
+       "refillsRemaining": 5,
+       "archived": false,
+       "createdAt": "2026-12-26T04:14:48.364Z",
+       "personId": "pat_my3wo9xb_42hek6",
+       "hasSchedule": false,
+       "childWarning": null
+      },
+      {
+       "id": "rx_my3wvceg_nrv5ar",
+       "name": "Sample",
+       "strength": "Sample",
+       "form": "tablet",
+       "condition": null,
+       "prescriber": null,
+       "quantity": 5,
+       "refillsRemaining": 5,
+       "archived": false,
+       "createdAt": "2026-12-26T04:20:18.184Z",
+       "personId": "pat_my3wo9xb_42hek6",
+       "hasSchedule": true,
+       "childWarning": null
+      },
+      {
+       "id": "rx_my3wxvlo_tp8wo2",
+       "name": "Sample",
+       "strength": "Sample",
+       "form": "tablet",
+       "condition": null,
+       "prescriber": null,
+       "quantity": 5,
+       "refillsRemaining": 5,
+       "archived": false,
+       "createdAt": "2026-12-26T04:22:16.380Z",
+       "personId": "pat_my3wo9xb_42hek6",
+       "hasSchedule": false,
+       "childWarning": null
+      }
+     ],
+     "count": 3
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run pharmacy.today-doses": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "doses": [
+      {
+       "medId": "rx_my3wvceg_nrv5ar",
+       "medName": "Sample",
+       "personId": "pat_my3wo9xb_42hek6",
+       "time": "08:00",
+       "doseAmount": "1 dose",
+       "status": "skipped"
+      },
+      {
+       "medId": "rx_my3wvceg_nrv5ar",
+       "medName": "Sample",
+       "personId": "pat_my3wo9xb_42hek6",
+       "time": "20:00",
+       "doseAmount": "1 dose",
+       "status": "pending"
+      }
+     ],
+     "total": 2,
+     "taken": 0,
+     "pending": 1
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "doses": [
+      {
+       "medId": "rx_my3wvceg_nrv5ar",
+       "medName": "Sample",
+       "personId": "pat_my3wo9xb_42hek6",
+       "time": "08:00",
+       "doseAmount": "1 dose",
+       "status": "skipped"
+      },
+      {
+       "medId": "rx_my3wvceg_nrv5ar",
+       "medName": "Sample",
+       "personId": "pat_my3wo9xb_42hek6",
+       "time": "20:00",
+       "doseAmount": "1 dose",
+       "status": "taken"
+      }
+     ],
+     "total": 2,
+     "taken": 1,
+     "pending": 0
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "doses": [
+      {
+       "medId": "rx_my3wvceg_nrv5ar",
+       "medName": "Sample",
+       "personId": "pat_my3wo9xb_42hek6",
+       "time": "08:00",
+       "doseAmount": "1 dose",
+       "status": "skipped"
+      },
+      {
+       "medId": "rx_my3wvceg_nrv5ar",
+       "medName": "Sample",
+       "personId": "pat_my3wo9xb_42hek6",
+       "time": "20:00",
+       "doseAmount": "1 dose",
+       "status": "pending"
+      }
+     ],
+     "total": 2,
+     "taken": 0,
+     "pending": 1
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "doses": [
+      {
+       "medId": "rx_my3wvceg_nrv5ar",
+       "medName": "Sample",
+       "personId": "pat_my3wo9xb_42hek6",
+       "time": "08:00",
+       "doseAmount": "1 dose",
+       "status": "skipped"
+      },
+      {
+       "medId": "rx_my3wvceg_nrv5ar",
+       "medName": "Sample",
+       "personId": "pat_my3wo9xb_42hek6",
+       "time": "20:00",
+       "doseAmount": "1 dose",
+       "status": "skipped"
+      }
+     ],
+     "total": 2,
+     "taken": 0,
+     "pending": 0
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "doses": [
+      {
+       "medId": "rx_my3wvceg_nrv5ar",
+       "medName": "Sample",
+       "personId": "pat_my3wo9xb_42hek6",
+       "time": "08:00",
+       "doseAmount": "1 dose",
+       "status": "skipped"
+      },
+      {
+       "medId": "rx_my3wvceg_nrv5ar",
+       "medName": "Sample",
+       "personId": "pat_my3wo9xb_42hek6",
+       "time": "20:00",
+       "doseAmount": "1 dose",
+       "status": "skipped"
+      }
+     ],
+     "total": 2,
+     "taken": 0,
+     "pending": 0
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "doses": [
+      {
+       "medId": "rx_my3wvceg_nrv5ar",
+       "medName": "Sample",
+       "personId": "pat_my3wo9xb_42hek6",
+       "time": "08:00",
+       "doseAmount": "1 dose",
+       "status": "skipped"
+      },
+      {
+       "medId": "rx_my3wvceg_nrv5ar",
+       "medName": "Sample",
+       "personId": "pat_my3wo9xb_42hek6",
+       "time": "20:00",
+       "doseAmount": "1 dose",
+       "status": "skipped"
+      }
+     ],
+     "total": 2,
+     "taken": 0,
+     "pending": 0
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "doses": [
+      {
+       "medId": "rx_my3wvceg_nrv5ar",
+       "medName": "Sample",
+       "personId": "pat_my3wo9xb_42hek6",
+       "time": "08:00",
+       "doseAmount": "1 dose",
+       "status": "skipped"
+      },
+      {
+       "medId": "rx_my3wvceg_nrv5ar",
+       "medName": "Sample",
+       "personId": "pat_my3wo9xb_42hek6",
+       "time": "20:00",
+       "doseAmount": "1 dose",
+       "status": "skipped"
+      }
+     ],
+     "total": 2,
+     "taken": 0,
+     "pending": 0
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "doses": [
+      {
+       "medId": "rx_my3wvceg_nrv5ar",
+       "medName": "Sample",
+       "personId": "pat_my3wo9xb_42hek6",
+       "time": "08:00",
+       "doseAmount": "1 dose",
+       "status": "skipped"
+      },
+      {
+       "medId": "rx_my3wvceg_nrv5ar",
+       "medName": "Sample",
+       "personId": "pat_my3wo9xb_42hek6",
+       "time": "20:00",
+       "doseAmount": "1 dose",
+       "status": "skipped"
+      }
+     ],
+     "total": 2,
+     "taken": 0,
+     "pending": 0
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run pharmacy.adherence-report": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "windowDays": 30,
+     "overall": 0,
+     "perMed": [
+      {
+       "medId": "rx_my3wo9ws_11fj2k",
+       "name": "Sample",
+       "personId": "pat_my3wo9xb_42hek6",
+       "scheduled": 0,
+       "taken": 0,
+       "pct": null
+      },
+      {
+       "medId": "rx_my3wvceg_nrv5ar",
+       "name": "Sample",
+       "personId": "pat_my3wo9xb_42hek6",
+       "scheduled": 2,
+       "taken": 0,
+       "pct": 0,
+       "daysActive": 1
+      }
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "windowDays": 30,
+     "overall": 50,
+     "perMed": [
+      {
+       "medId": "rx_my3wo9ws_11fj2k",
+       "name": "Sample",
+       "personId": "pat_my3wo9xb_42hek6",
+       "scheduled": 0,
+       "taken": 0,
+       "pct": null
+      },
+      {
+       "medId": "rx_my3wvceg_nrv5ar",
+       "name": "Sample",
+       "personId": "pat_my3wo9xb_42hek6",
+       "scheduled": 2,
+       "taken": 1,
+       "pct": 50,
+       "daysActive": 1
+      }
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "windowDays": 30,
+     "overall": 0,
+     "perMed": [
+      {
+       "medId": "rx_my3wo9ws_11fj2k",
+       "name": "Sample",
+       "personId": "pat_my3wo9xb_42hek6",
+       "scheduled": 0,
+       "taken": 0,
+       "pct": null
+      },
+      {
+       "medId": "rx_my3wvceg_nrv5ar",
+       "name": "Sample",
+       "personId": "pat_my3wo9xb_42hek6",
+       "scheduled": 2,
+       "taken": 0,
+       "pct": 0,
+       "daysActive": 1
+      }
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "windowDays": 30,
+     "overall": 0,
+     "perMed": [
+      {
+       "medId": "rx_my3wo9ws_11fj2k",
+       "name": "Sample",
+       "personId": "pat_my3wo9xb_42hek6",
+       "scheduled": 0,
+       "taken": 0,
+       "pct": null
+      },
+      {
+       "medId": "rx_my3wvceg_nrv5ar",
+       "name": "Sample",
+       "personId": "pat_my3wo9xb_42hek6",
+       "scheduled": 2,
+       "taken": 0,
+       "pct": 0,
+       "daysActive": 1
+      }
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "windowDays": 30,
+     "overall": 0,
+     "perMed": [
+      {
+       "medId": "rx_my3wo9ws_11fj2k",
+       "name": "Sample",
+       "personId": "pat_my3wo9xb_42hek6",
+       "scheduled": 0,
+       "taken": 0,
+       "pct": null
+      },
+      {
+       "medId": "rx_my3wvceg_nrv5ar",
+       "name": "Sample",
+       "personId": "pat_my3wo9xb_42hek6",
+       "scheduled": 2,
+       "taken": 0,
+       "pct": 0,
+       "daysActive": 1
+      },
+      {
+       "medId": "rx_my3wxvlo_tp8wo2",
+       "name": "Sample",
+       "personId": null,
+       "scheduled": 0,
+       "taken": 0,
+       "pct": null
+      }
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "windowDays": 30,
+     "overall": 0,
+     "perMed": [
+      {
+       "medId": "rx_my3wo9ws_11fj2k",
+       "name": "Sample",
+       "personId": "pat_my3wo9xb_42hek6",
+       "scheduled": 0,
+       "taken": 0,
+       "pct": null
+      },
+      {
+       "medId": "rx_my3wvceg_nrv5ar",
+       "name": "Sample",
+       "personId": "pat_my3wo9xb_42hek6",
+       "scheduled": 2,
+       "taken": 0,
+       "pct": 0,
+       "daysActive": 1
+      },
+      {
+       "medId": "rx_my3wxvlo_tp8wo2",
+       "name": "Sample",
+       "personId": "pat_my3wo9xb_42hek6",
+       "scheduled": 0,
+       "taken": 0,
+       "pct": null
+      }
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "windowDays": 30,
+     "overall": 0,
+     "perMed": [
+      {
+       "medId": "rx_my3wvceg_nrv5ar",
+       "name": "Sample",
+       "personId": "pat_my3wo9xb_42hek6",
+       "scheduled": 2,
+       "taken": 0,
+       "pct": 0,
+       "daysActive": 1
+      },
+      {
+       "medId": "rx_my3wxvlo_tp8wo2",
+       "name": "Sample",
+       "personId": "pat_my3wo9xb_42hek6",
+       "scheduled": 0,
+       "taken": 0,
+       "pct": null
+      }
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "windowDays": 30,
+     "overall": 0,
+     "perMed": [
+      {
+       "medId": "rx_my3wo9ws_11fj2k",
+       "name": "Sample",
+       "personId": "pat_my3wo9xb_42hek6",
+       "scheduled": 0,
+       "taken": 0,
+       "pct": null
+      },
+      {
+       "medId": "rx_my3wvceg_nrv5ar",
+       "name": "Sample",
+       "personId": "pat_my3wo9xb_42hek6",
+       "scheduled": 2,
+       "taken": 0,
+       "pct": 0,
+       "daysActive": 1
+      },
+      {
+       "medId": "rx_my3wxvlo_tp8wo2",
+       "name": "Sample",
+       "personId": "pat_my3wo9xb_42hek6",
+       "scheduled": 0,
+       "taken": 0,
+       "pct": null
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run healthcare.people-list": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "people": [
+      {
+       "id": "pat_my3wo9xb_42hek6",
+       "mrn": "MRN-000001",
+       "kind": "self",
+       "firstName": "Me",
+       "lastName": "",
+       "dob": "",
+       "sex": "U",
+       "species": "",
+       "pronouns": "",
+       "phone": "",
+       "email": "",
+       "address": "",
+       "insurancePlan": "",
+       "insuranceMemberId": "",
+       "emergencyContact": "",
+       "preferredPharmacy": "",
+       "createdAt": "2026-12-26T04:14:48.383Z",
+       "displayName": "Me"
+      }
+     ],
+     "count": 1,
+     "migrated": 0
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "people": [
+      {
+       "id": "pat_my3wo9xb_42hek6",
+       "mrn": "MRN-000001",
+       "kind": "self",
+       "firstName": "Me",
+       "lastName": "",
+       "dob": "",
+       "sex": "U",
+       "species": "",
+       "pronouns": "",
+       "phone": "",
+       "email": "",
+       "address": "",
+       "insurancePlan": "",
+       "insuranceMemberId": "",
+       "emergencyContact": "",
+       "preferredPharmacy": "",
+       "createdAt": "2026-12-26T04:14:48.383Z",
+       "displayName": "Me"
+      }
+     ],
+     "count": 1,
+     "migrated": 0
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "people": [
+      {
+       "id": "pat_my3wo9xb_42hek6",
+       "mrn": "MRN-000001",
+       "kind": "self",
+       "firstName": "Me",
+       "lastName": "",
+       "dob": "",
+       "sex": "U",
+       "species": "",
+       "pronouns": "",
+       "phone": "",
+       "email": "",
+       "address": "",
+       "insurancePlan": "",
+       "insuranceMemberId": "",
+       "emergencyContact": "",
+       "preferredPharmacy": "",
+       "createdAt": "2026-12-26T04:14:48.383Z",
+       "displayName": "Me"
+      }
+     ],
+     "count": 1,
+     "migrated": 0
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "people": [
+      {
+       "id": "pat_my3wo9xb_42hek6",
+       "mrn": "MRN-000001",
+       "kind": "self",
+       "firstName": "Me",
+       "lastName": "",
+       "dob": "",
+       "sex": "U",
+       "species": "",
+       "pronouns": "",
+       "phone": "",
+       "email": "",
+       "address": "",
+       "insurancePlan": "",
+       "insuranceMemberId": "",
+       "emergencyContact": "",
+       "preferredPharmacy": "",
+       "createdAt": "2026-12-26T04:14:48.383Z",
+       "displayName": "Me"
+      }
+     ],
+     "count": 1,
+     "migrated": 0
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "people": [
+      {
+       "id": "pat_my3wo9xb_42hek6",
+       "mrn": "MRN-000001",
+       "kind": "self",
+       "firstName": "Me",
+       "lastName": "",
+       "dob": "",
+       "sex": "U",
+       "species": "",
+       "pronouns": "",
+       "phone": "",
+       "email": "",
+       "address": "",
+       "insurancePlan": "",
+       "insuranceMemberId": "",
+       "emergencyContact": "",
+       "preferredPharmacy": "",
+       "createdAt": "2026-12-26T04:14:48.383Z",
+       "displayName": "Me"
+      }
+     ],
+     "count": 1,
+     "migrated": 1
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "people": [
+      {
+       "id": "pat_my3wo9xb_42hek6",
+       "mrn": "MRN-000001",
+       "kind": "self",
+       "firstName": "Me",
+       "lastName": "",
+       "dob": "",
+       "sex": "U",
+       "species": "",
+       "pronouns": "",
+       "phone": "",
+       "email": "",
+       "address": "",
+       "insurancePlan": "",
+       "insuranceMemberId": "",
+       "emergencyContact": "",
+       "preferredPharmacy": "",
+       "createdAt": "2026-12-26T04:14:48.383Z",
+       "displayName": "Me"
+      }
+     ],
+     "count": 1,
+     "migrated": 0
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "people": [
+      {
+       "id": "pat_my3wo9xb_42hek6",
+       "mrn": "MRN-000001",
+       "kind": "self",
+       "firstName": "Me",
+       "lastName": "",
+       "dob": "",
+       "sex": "U",
+       "species": "",
+       "pronouns": "",
+       "phone": "",
+       "email": "",
+       "address": "",
+       "insurancePlan": "",
+       "insuranceMemberId": "",
+       "emergencyContact": "",
+       "preferredPharmacy": "",
+       "createdAt": "2026-12-26T04:14:48.383Z",
+       "displayName": "Me"
+      }
+     ],
+     "count": 1,
+     "migrated": 0
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "people": [
+      {
+       "id": "pat_my3wo9xb_42hek6",
+       "mrn": "MRN-000001",
+       "kind": "self",
+       "firstName": "Me",
+       "lastName": "",
+       "dob": "",
+       "sex": "U",
+       "species": "",
+       "pronouns": "",
+       "phone": "",
+       "email": "",
+       "address": "",
+       "insurancePlan": "",
+       "insuranceMemberId": "",
+       "emergencyContact": "",
+       "preferredPharmacy": "",
+       "createdAt": "2026-12-26T04:14:48.383Z",
+       "displayName": "Me"
+      }
+     ],
+     "count": 1,
+     "migrated": 0
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run pharmacy.dose-log": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "dose": {
+      "id": "dose_my3wxv0a_8gemon",
+      "medId": "rx_my3wvceg_nrv5ar",
+      "status": "taken",
+      "scheduledTime": "20:00",
+      "date": "2026-12-26",
+      "createdAt": "2026-12-26T04:22:15.610Z"
+     },
+     "quantityRemaining": 4
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "dose": {
+      "id": "dose_my3wxvk4_gukvip",
+      "medId": "rx_my3wvceg_nrv5ar",
+      "status": "skipped",
+      "scheduledTime": "20:00",
+      "date": "2026-12-26",
+      "createdAt": "2026-12-26T04:22:16.324Z"
+     },
+     "quantityRemaining": 5
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run pharmacy.drugInteractionCheck": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "medications": [
+      "Sample",
+      "Sample"
+     ],
+     "medicationsChecked": 2,
+     "labels": [
+      {
+       "name": "Sample",
+       "found": true,
+       "genericName": "OCTINOXATE, OCTISALATE, TITANIUM DIOXIDE, ZINC OXIDE",
+       "brandName": "ERBORIAN DOUBLE SAMPLE CC CREME CLAIR and DORE SPF 25",
+       "manufacturer": "LABORATOIRES M&L",
+       "spIDsetId": "41b3cf18-dc11-4e1d-802e-5ba25bd87adb",
+       "effectiveTime": "2025-01-09"
+      },
+      {
+       "name": "Sample",
+       "found": true,
+       "genericName": "OCTINOXATE, OCTISALATE, TITANIUM DIOXIDE, ZINC OXIDE",
+       "brandName": "ERBORIAN DOUBLE SAMPLE CC CREME CLAIR and DORE SPF 25",
+       "manufacturer": "LABORATOIRES M&L",
+       "spIDsetId": "41b3cf18-dc11-4e1d-802e-5ba25bd87adb",
+       "effectiveTime": "2025-01-09"
+      }
+     ],
+     "matched": false,
+     "interactionsFound": 0,
+     "coMentions": [],
+     "interactions": [],
+     "noMatch": [
+      {
+       "drug1": "Sample",
+       "drug2": "Sample",
+       "reason": "no_mention"
+      }
+     ],
+     "source": "openfda-drug-label",
+     "disclaimer": "A label mention is a SIGNAL to review, not a clinical decision, and no mention is NOT proof two drugs are safe together. For pharmacy-grade interaction screening use Lexicomp / First Databank / Wolters Kluwer. ALWAYS ask a pharmacist."
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "medications": [
+      "Sample",
+      "Sample",
+      "Sample"
+     ],
+     "medicationsChecked": 3,
+     "labels": [
+      {
+       "name": "Sample",
+       "found": true,
+       "genericName": "OCTINOXATE, OCTISALATE, TITANIUM DIOXIDE, ZINC OXIDE",
+       "brandName": "ERBORIAN DOUBLE SAMPLE CC CREME CLAIR and DORE SPF 25",
+       "manufacturer": "LABORATOIRES M&L",
+       "spIDsetId": "41b3cf18-dc11-4e1d-802e-5ba25bd87adb",
+       "effectiveTime": "2025-01-09"
+      },
+      {
+       "name": "Sample",
+       "found": true,
+       "genericName": "OCTINOXATE, OCTISALATE, TITANIUM DIOXIDE, ZINC OXIDE",
+       "brandName": "ERBORIAN DOUBLE SAMPLE CC CREME CLAIR and DORE SPF 25",
+       "manufacturer": "LABORATOIRES M&L",
+       "spIDsetId": "41b3cf18-dc11-4e1d-802e-5ba25bd87adb",
+       "effectiveTime": "2025-01-09"
+      },
+      {
+       "name": "Sample",
+       "found": true,
+       "genericName": "OCTINOXATE, OCTISALATE, TITANIUM DIOXIDE, ZINC OXIDE",
+       "brandName": "ERBORIAN DOUBLE SAMPLE CC CREME CLAIR and DORE SPF 25",
+       "manufacturer": "LABORATOIRES M&L",
+       "spIDsetId": "41b3cf18-dc11-4e1d-802e-5ba25bd87adb",
+       "effectiveTime": "2025-01-09"
+      }
+     ],
+     "matched": false,
+     "interactionsFound": 0,
+     "coMentions": [],
+     "interactions": [],
+     "noMatch": [
+      {
+       "drug1": "Sample",
+       "drug2": "Sample",
+       "reason": "no_mention"
+      },
+      {
+       "drug1": "Sample",
+       "drug2": "Sample",
+       "reason": "no_mention"
+      },
+      {
+       "drug1": "Sample",
+       "drug2": "Sample",
+       "reason": "no_mention"
+      }
+     ],
+     "source": "openfda-drug-label",
+     "disclaimer": "A label mention is a SIGNAL to review, not a clinical decision, and no mention is NOT proof two drugs are safe together. For pharmacy-grade interaction screening use Lexicomp / First Databank / Wolters Kluwer. ALWAYS ask a pharmacist."
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "medications": [
+      "Sample",
+      "Sample"
+     ],
+     "medicationsChecked": 2,
+     "labels": [
+      {
+       "name": "Sample",
+       "found": true,
+       "genericName": "OCTINOXATE, OCTISALATE, TITANIUM DIOXIDE, ZINC OXIDE",
+       "brandName": "ERBORIAN DOUBLE SAMPLE CC CREME CLAIR and DORE SPF 25",
+       "manufacturer": "LABORATOIRES M&L",
+       "spIDsetId": "41b3cf18-dc11-4e1d-802e-5ba25bd87adb",
+       "effectiveTime": "2025-01-09"
+      },
+      {
+       "name": "Sample",
+       "found": true,
+       "genericName": "OCTINOXATE, OCTISALATE, TITANIUM DIOXIDE, ZINC OXIDE",
+       "brandName": "ERBORIAN DOUBLE SAMPLE CC CREME CLAIR and DORE SPF 25",
+       "manufacturer": "LABORATOIRES M&L",
+       "spIDsetId": "41b3cf18-dc11-4e1d-802e-5ba25bd87adb",
+       "effectiveTime": "2025-01-09"
+      }
+     ],
+     "matched": false,
+     "interactionsFound": 0,
+     "coMentions": [],
+     "interactions": [],
+     "noMatch": [
+      {
+       "drug1": "Sample",
+       "drug2": "Sample",
+       "reason": "no_mention"
+      }
+     ],
+     "source": "openfda-drug-label",
+     "disclaimer": "A label mention is a SIGNAL to review, not a clinical decision, and no mention is NOT proof two drugs are safe together. For pharmacy-grade interaction screening use Lexicomp / First Databank / Wolters Kluwer. ALWAYS ask a pharmacist."
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "medications": [
+      "Sample",
+      "Sample",
+      "Sample"
+     ],
+     "medicationsChecked": 3,
+     "labels": [
+      {
+       "name": "Sample",
+       "found": true,
+       "genericName": "OCTINOXATE, OCTISALATE, TITANIUM DIOXIDE, ZINC OXIDE",
+       "brandName": "ERBORIAN DOUBLE SAMPLE CC CREME CLAIR and DORE SPF 25",
+       "manufacturer": "LABORATOIRES M&L",
+       "spIDsetId": "41b3cf18-dc11-4e1d-802e-5ba25bd87adb",
+       "effectiveTime": "2025-01-09"
+      },
+      {
+       "name": "Sample",
+       "found": true,
+       "genericName": "OCTINOXATE, OCTISALATE, TITANIUM DIOXIDE, ZINC OXIDE",
+       "brandName": "ERBORIAN DOUBLE SAMPLE CC CREME CLAIR and DORE SPF 25",
+       "manufacturer": "LABORATOIRES M&L",
+       "spIDsetId": "41b3cf18-dc11-4e1d-802e-5ba25bd87adb",
+       "effectiveTime": "2025-01-09"
+      },
+      {
+       "name": "Sample",
+       "found": true,
+       "genericName": "OCTINOXATE, OCTISALATE, TITANIUM DIOXIDE, ZINC OXIDE",
+       "brandName": "ERBORIAN DOUBLE SAMPLE CC CREME CLAIR and DORE SPF 25",
+       "manufacturer": "LABORATOIRES M&L",
+       "spIDsetId": "41b3cf18-dc11-4e1d-802e-5ba25bd87adb",
+       "effectiveTime": "2025-01-09"
+      }
+     ],
+     "matched": false,
+     "interactionsFound": 0,
+     "coMentions": [],
+     "interactions": [],
+     "noMatch": [
+      {
+       "drug1": "Sample",
+       "drug2": "Sample",
+       "reason": "no_mention"
+      },
+      {
+       "drug1": "Sample",
+       "drug2": "Sample",
+       "reason": "no_mention"
+      },
+      {
+       "drug1": "Sample",
+       "drug2": "Sample",
+       "reason": "no_mention"
+      }
+     ],
+     "source": "openfda-drug-label",
+     "disclaimer": "A label mention is a SIGNAL to review, not a clinical decision, and no mention is NOT proof two drugs are safe together. For pharmacy-grade interaction screening use Lexicomp / First Databank / Wolters Kluwer. ALWAYS ask a pharmacist."
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run pharmacy.dose-undo": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "dose": {
+      "id": "dose_my3wxv0a_8gemon",
+      "medId": "rx_my3wvceg_nrv5ar",
+      "status": "taken",
+      "scheduledTime": "20:00",
+      "date": "2026-12-26",
+      "createdAt": "2026-12-26T04:22:15.610Z"
+     },
+     "quantityRemaining": 5
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run pharmacy.med-add": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "medication": {
+      "id": "rx_my3wxvlo_tp8wo2",
+      "name": "Sample",
+      "strength": "Sample",
+      "form": "tablet",
+      "condition": null,
+      "prescriber": null,
+      "quantity": 5,
+      "refillsRemaining": 5,
+      "archived": false,
+      "createdAt": "2026-12-26T04:22:16.380Z",
+      "personId": null
+     },
+     "childWarning": null
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run pharmacy.med-update": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "medication": {
+      "id": "rx_my3wo9ws_11fj2k",
+      "name": "Sample",
+      "strength": "Sample",
+      "form": "tablet",
+      "condition": "Sample",
+      "prescriber": "Sample",
+      "quantity": 5,
+      "refillsRemaining": 5,
+      "archived": false,
+      "createdAt": "2026-12-26T04:14:48.364Z",
+      "personId": "pat_my3wo9xb_42hek6"
+     }
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run pharmacy.med-detail": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "medication": {
+      "id": "rx_my3wo9ws_11fj2k",
+      "name": "Sample",
+      "strength": "Sample",
+      "form": "tablet",
+      "condition": "Sample",
+      "prescriber": "Sample",
+      "quantity": 5,
+      "refillsRemaining": 5,
+      "archived": false,
+      "createdAt": "2026-12-26T04:14:48.364Z",
+      "personId": "pat_my3wo9xb_42hek6"
+     },
+     "schedule": null,
+     "adherence30d": {
+      "scheduled": 0,
+      "taken": 0,
+      "pct": null
+     },
+     "daysOfSupply": null
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run pharmacy.dose-history": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "doses": [],
+     "count": 0
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run pharmacy.med-archive": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "medication": {
+      "id": "rx_my3wo9ws_11fj2k",
+      "name": "Sample",
+      "strength": "Sample",
+      "form": "tablet",
+      "condition": "Sample",
+      "prescriber": "Sample",
+      "quantity": 5,
+      "refillsRemaining": 5,
+      "archived": true,
+      "createdAt": "2026-12-26T04:14:48.364Z",
+      "personId": "pat_my3wo9xb_42hek6"
+     }
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "medication": {
+      "id": "rx_my3wo9ws_11fj2k",
+      "name": "Sample",
+      "strength": "Sample",
+      "form": "tablet",
+      "condition": "Sample",
+      "prescriber": "Sample",
+      "quantity": 5,
+      "refillsRemaining": 5,
+      "archived": false,
+      "createdAt": "2026-12-26T04:14:48.364Z",
+      "personId": "pat_my3wo9xb_42hek6"
+     }
+    }
+   }
+  }
+ ]
+}

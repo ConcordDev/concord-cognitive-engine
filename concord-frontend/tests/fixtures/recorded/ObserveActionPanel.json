@@ -1,0 +1,243 @@
+{
+ "POST /api/lens/run observe.serviceLog": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "windowMinutes": 60,
+     "count": 2,
+     "received": 2,
+     "outsideWindow": 2,
+     "byLevel": {
+      "ERROR": 1,
+      "INFO": 1
+     },
+     "errorRate": 50,
+     "topService": "api",
+     "sourceNote": "Summary covers every line handed to it (the bench box); it does not read the Telemetry log store."
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run observe.alertSummary": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "total": 2,
+     "firingNow": 1,
+     "resolved": 1,
+     "meanResolveMin": 15,
+     "byService": {
+      "api": {
+       "firing": 0,
+       "resolved": 1
+      },
+      "db": {
+       "firing": 1,
+       "resolved": 0
+      }
+     },
+     "generatedAt": "2026-12-26T04:22:13.643Z"
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run observe.incidentTrack": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "incident": {
+      "id": "inc-1798258933670",
+      "title": "Sample",
+      "severity": "sev3",
+      "affectedService": "Sample",
+      "status": "open",
+      "openedAt": "2026-12-26T04:22:13.670Z",
+      "timeline": [
+       {
+        "at": "2026-12-26T04:22:13.670Z",
+        "event": "opened"
+       }
+      ]
+     },
+     "total": 1
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run observe.sloCheck": [
+  {
+   "status": 422,
+   "data": {
+    "ok": false,
+    "reason": "actualPct required",
+    "error": "actualPct required"
+   }
+  }
+ ],
+ "POST /api/lens/run dtu.create": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "ok": true,
+     "dtu": {
+      "id": "dtu_eb7930f3c35faf69e821",
+      "title": "Observability snapshot — 2026-06-15",
+      "tags": [
+       "observe",
+       "snapshot",
+       "unknown"
+      ],
+      "tier": "regular",
+      "lineage": [],
+      "source": "observe:snapshot:mint",
+      "meta": {
+       "visibility": "private",
+       "consent": {
+        "allowCitations": false
+       },
+       "observability": {
+        "logs": {
+         "windowMinutes": 60,
+         "count": 2,
+         "received": 2,
+         "outsideWindow": 2,
+         "byLevel": {
+          "ERROR": 1,
+          "INFO": 1
+         },
+         "errorRate": 50,
+         "topService": "api",
+         "sourceNote": "Summary covers every line handed to it (the bench box); it does not read the Telemetry log store."
+        },
+        "alerts": {
+         "total": 2,
+         "firingNow": 1,
+         "resolved": 1,
+         "meanResolveMin": 15,
+         "byService": {
+          "api": {
+           "firing": 0,
+           "resolved": 1
+          },
+          "db": {
+           "firing": 1,
+           "resolved": 0
+          }
+         },
+         "generatedAt": "2026-12-26T04:22:13.643Z"
+        },
+        "slo": null,
+        "incident": {
+         "incident": {
+          "id": "inc-1798258933670",
+          "title": "Sample",
+          "severity": "sev3",
+          "affectedService": "Sample",
+          "status": "open",
+          "openedAt": "2026-12-26T04:22:13.670Z",
+          "timeline": [
+           {
+            "at": "2026-12-26T04:22:13.670Z",
+            "event": "opened"
+           }
+          ]
+         },
+         "total": 1
+        }
+       },
+       "contentClass": "knowledge",
+       "skipAutoTag": true
+      },
+      "origin": {
+       "kind": "native"
+      },
+      "ownerId": "recorder",
+      "visibility": "private",
+      "consent": {
+       "publishToMarketplace": false,
+       "shareToFeed": false,
+       "allowCitations": false,
+       "allowAiTraining": false
+      },
+      "federation_tier": "local",
+      "location_regional": null,
+      "location_national": null,
+      "creatorType": "user",
+      "core": {
+       "definitions": [],
+       "invariants": [],
+       "examples": [],
+       "claims": [],
+       "nextActions": []
+      },
+      "human": {
+       "summary": "",
+       "bullets": [],
+       "examples": []
+      },
+      "machine": {},
+      "cretiHuman": "# Observability snapshot — 2026-06-15",
+      "scope": "local",
+      "createdAt": "2026-12-26T04:22:13.721Z",
+      "updatedAt": "2026-12-26T04:22:13.721Z",
+      "authority": {
+       "model": "council",
+       "score": 1,
+       "votes": {},
+       "contentClass": "knowledge"
+      },
+      "domain": null,
+      "contentClass": "knowledge",
+      "license": {
+       "scopes": [
+        "private"
+       ],
+       "holderScopes": {},
+       "listingScopes": [],
+       "version": 1,
+       "updatedAt": "2026-12-26T04:22:13.721Z"
+      },
+      "hash": "6974acfad20624d2",
+      "_skipAutoTag": true,
+      "skipAutoTag": true,
+      "stats": {
+       "uses": 0,
+       "lastUsedAt": null,
+       "contexts": []
+      },
+      "abstraction": {
+       "score": 0,
+       "uses": 0,
+       "contexts": 0,
+       "hasTests": false,
+       "richness": 0
+      }
+     }
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run chat_agent.do": [
+  {
+   "status": 200,
+   "data": {
+    "ok": false,
+    "error": "fetch failed",
+    "toolCalls": [],
+    "artifacts": [],
+    "turns": 1,
+    "provider": "concord_default",
+    "model": "a-model",
+    "reply": null
+   }
+  }
+ ]
+}

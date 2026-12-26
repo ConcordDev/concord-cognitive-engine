@@ -1,0 +1,64 @@
+{
+ "POST /api/lens/run questmarket.walletGet": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "balance": 1000,
+     "escrowed": 0,
+     "available": 1000,
+     "userId": "recorder"
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run questmarket.postQuest": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "quest": {
+      "id": "q_my3wxxas_8dzeum",
+      "kind": "quest",
+      "title": "Sample",
+      "description": "Sample",
+      "reward": 5,
+      "difficulty": "medium",
+      "tags": [
+       "Sample"
+      ],
+      "maxClaimants": 1,
+      "poster": "recorder",
+      "status": "open",
+      "escrowReleased": false,
+      "claims": [],
+      "createdAt": "2026-12-26T04:22:18.580Z",
+      "guildId": null
+     },
+     "walletBalance": 995,
+     "escrowed": 5
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run questmarket.acceptQuest": [
+  {
+   "status": 404,
+   "data": {
+    "ok": false,
+    "error": "quest not found"
+   }
+  }
+ ],
+ "POST /api/lens/run questmarket.cancelQuest": [
+  {
+   "status": 404,
+   "data": {
+    "ok": false,
+    "error": "quest not found"
+   }
+  }
+ ]
+}

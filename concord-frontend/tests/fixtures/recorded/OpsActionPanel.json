@@ -1,0 +1,223 @@
+{
+ "POST /api/lens/run ops.runbookLookup": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "matches": 0,
+     "suggestion": "no runbook — log + escalate"
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run ops.escalationCheck": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "severity": "sev2",
+     "minutesOpen": 0,
+     "thresholdMinutes": 15,
+     "breached": false,
+     "recommendation": "Within window (0m of 15m). Continue triage; re-check in 8m."
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run ops.postmortemDraft": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "title": "Sample",
+     "incidentId": "inc-1798258935070",
+     "severity": "sev2",
+     "affected": "Sample",
+     "startedAt": "2026-12-26T03:22:15.070Z",
+     "resolvedAt": "2026-12-26T04:22:15.070Z",
+     "durationMin": 60,
+     "sections": [
+      {
+       "name": "summary",
+       "placeholder": "1-2 sentence summary of what happened, when, who was paged, scope of impact."
+      },
+      {
+       "name": "timeline",
+       "placeholder": "UTC timestamps of: detect → page → mitigate → resolve. Include the human pager + their action at each step."
+      },
+      {
+       "name": "impact",
+       "placeholder": "Quantify user impact (requests dropped, $ revenue, customers affected). State explicit zero if nothing."
+      },
+      {
+       "name": "root_cause",
+       "placeholder": "5-whys; root cause + contributing factors. Don't conflate triggering event with cause."
+      },
+      {
+       "name": "action_items",
+       "placeholder": "Owners + due dates. Prefer 1-2 high-leverage AIs over 10 small ones. Each AI must prevent THIS class of incident, not a one-off."
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run dtu.create": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "ok": true,
+     "dtu": {
+      "id": "dtu_03542585a909712ead89",
+      "title": "Ops snapshot — 2026-06-15",
+      "tags": [
+       "ops",
+       "snapshot",
+       "ok"
+      ],
+      "tier": "regular",
+      "lineage": [],
+      "source": "ops:snapshot:mint",
+      "meta": {
+       "visibility": "private",
+       "consent": {
+        "allowCitations": false
+       },
+       "ops": {
+        "oncall": null,
+        "runbook": {
+         "matches": 0,
+         "suggestion": "no runbook — log + escalate"
+        },
+        "escalation": {
+         "severity": "sev2",
+         "minutesOpen": 0,
+         "thresholdMinutes": 15,
+         "breached": false,
+         "recommendation": "Within window (0m of 15m). Continue triage; re-check in 8m."
+        },
+        "postmortem": {
+         "title": "Sample",
+         "incidentId": "inc-1798258935070",
+         "severity": "sev2",
+         "affected": "Sample",
+         "startedAt": "2026-12-26T03:22:15.070Z",
+         "resolvedAt": "2026-12-26T04:22:15.070Z",
+         "durationMin": 60,
+         "sections": [
+          {
+           "name": "summary",
+           "placeholder": "1-2 sentence summary of what happened, when, who was paged, scope of impact."
+          },
+          {
+           "name": "timeline",
+           "placeholder": "UTC timestamps of: detect → page → mitigate → resolve. Include the human pager + their action at each step."
+          },
+          {
+           "name": "impact",
+           "placeholder": "Quantify user impact (requests dropped, $ revenue, customers affected). State explicit zero if nothing."
+          },
+          {
+           "name": "root_cause",
+           "placeholder": "5-whys; root cause + contributing factors. Don't conflate triggering event with cause."
+          },
+          {
+           "name": "action_items",
+           "placeholder": "Owners + due dates. Prefer 1-2 high-leverage AIs over 10 small ones. Each AI must prevent THIS class of incident, not a one-off."
+          }
+         ]
+        }
+       },
+       "contentClass": "knowledge",
+       "skipAutoTag": true
+      },
+      "origin": {
+       "kind": "native"
+      },
+      "ownerId": "recorder",
+      "visibility": "private",
+      "consent": {
+       "publishToMarketplace": false,
+       "shareToFeed": false,
+       "allowCitations": false,
+       "allowAiTraining": false
+      },
+      "federation_tier": "local",
+      "location_regional": null,
+      "location_national": null,
+      "creatorType": "user",
+      "core": {
+       "definitions": [],
+       "invariants": [],
+       "examples": [],
+       "claims": [],
+       "nextActions": []
+      },
+      "human": {
+       "summary": "",
+       "bullets": [],
+       "examples": []
+      },
+      "machine": {},
+      "cretiHuman": "# Ops snapshot — 2026-06-15",
+      "scope": "local",
+      "createdAt": "2026-12-26T04:22:15.101Z",
+      "updatedAt": "2026-12-26T04:22:15.101Z",
+      "authority": {
+       "model": "council",
+       "score": 1,
+       "votes": {},
+       "contentClass": "knowledge"
+      },
+      "domain": null,
+      "contentClass": "knowledge",
+      "license": {
+       "scopes": [
+        "private"
+       ],
+       "holderScopes": {},
+       "listingScopes": [],
+       "version": 1,
+       "updatedAt": "2026-12-26T04:22:15.101Z"
+      },
+      "hash": "463cd7c95352c1eb",
+      "_skipAutoTag": true,
+      "skipAutoTag": true,
+      "stats": {
+       "uses": 0,
+       "lastUsedAt": null,
+       "contexts": []
+      },
+      "abstraction": {
+       "score": 0,
+       "uses": 0,
+       "contexts": 0,
+       "hasTests": false,
+       "richness": 0
+      }
+     }
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run chat_agent.do": [
+  {
+   "status": 200,
+   "data": {
+    "ok": false,
+    "error": "fetch failed",
+    "toolCalls": [],
+    "artifacts": [],
+    "turns": 1,
+    "provider": "concord_default",
+    "model": "a-model",
+    "reply": null
+   }
+  }
+ ]
+}

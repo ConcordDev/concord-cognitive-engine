@@ -28,7 +28,7 @@ type Feedback = { kind: 'ok' | 'err'; text: string } | null;
 type ActionId = 'gap' | 'loss' | 'renewal' | 'risk' | 'commission' | 'claimStatus' | 'premiumHistory' | 'mint' | 'agent';
 function pickMessage(e: unknown): string { const ax = e as { response?: { data?: { error?: string } }; message?: string }; return ax?.response?.data?.error ?? ax?.message ?? 'request failed'; }
 
-interface GapResult { coveredTypes?: string[]; gaps?: string[]; gapCount?: number; expiringSoon?: unknown[]; totalPolicies?: number }
+interface GapResult { recordedCurrentTypes?: string[]; typesWithNoCurrentRecord?: string[]; noCurrentRecordCount?: number; expiringSoon?: unknown[]; totalPolicies?: number }
 interface LossResult { lossRatio?: number; premiumsCollected?: number; claimsPaid?: number; assessment?: string; claimFrequency?: number; averageSeverity?: number }
 interface RenewalEntry { policyNumber?: string; holder?: string; type?: string; expiryDate?: string; daysUntilRenewal?: number; premium?: number }
 interface RenewalResult { totalUpcomingRenewals?: number; premiumAtRisk?: number; within30Days?: RenewalEntry[]; within60Days?: RenewalEntry[]; urgentCount?: number }
@@ -98,7 +98,7 @@ export function InsuranceActionPanel() {
   async function actGap() {
     const a = bookArtifact(); if (!a) { err('Invalid book JSON.'); return; }
     setBusy('gap'); setFeedback(null);
-    try { const r = await callMacro<GapResult>('coverageGap', { artifact: a }); if (r.ok && r.result) { setGapResult(r.result); pipe.publish('insurance.gap', r.result, { label: `Gaps ${r.result.gapCount}` }); ok(`${r.result.gapCount} gaps, ${r.result.expiringSoon?.length ?? 0} expiring.`); } else err(r.error ?? 'gap failed'); }
+    try { const r = await callMacro<GapResult>('coverageGap', { artifact: a }); if (r.ok && r.result) { setGapResult(r.result); pipe.publish('insurance.gap', r.result, { label: `Gaps ${r.result.noCurrentRecordCount}` }); ok(`${r.result.noCurrentRecordCount} gaps, ${r.result.expiringSoon?.length ?? 0} expiring.`); } else err(r.error ?? 'gap failed'); }
     catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
   async function actLoss() {
@@ -161,7 +161,7 @@ export function InsuranceActionPanel() {
   async function actAgent() {
     setBusy('agent'); setFeedback(null); setAgentReply(null);
     try {
-      const task = `Insurance book review. ${gapResult ? `${gapResult.gapCount} coverage gaps (${(gapResult.gaps || []).join(', ')}).` : ''} ${lossResult ? `Loss ratio ${lossResult.lossRatio}% — ${lossResult.assessment}.` : ''} ${renewalResult ? `${renewalResult.urgentCount} renewals due in 30 days.` : ''} ${riskResult ? `Top risk: ${riskResult.risk} at ${riskResult.level}.` : ''} Identify the single highest-leverage cross-sell or risk-mitigation play this quarter. Plain text, 3 sentences max.`;
+      const task = `Insurance book review. ${gapResult ? `${gapResult.noCurrentRecordCount} coverage gaps (${(gapResult.typesWithNoCurrentRecord || []).join(', ')}).` : ''} ${lossResult ? `Loss ratio ${lossResult.lossRatio}% — ${lossResult.assessment}.` : ''} ${renewalResult ? `${renewalResult.urgentCount} renewals due in 30 days.` : ''} ${riskResult ? `Top risk: ${riskResult.risk} at ${riskResult.level}.` : ''} Identify the single highest-leverage cross-sell or risk-mitigation play this quarter. Plain text, 3 sentences max.`;
       const r = await lensRun({ domain: 'chat_agent', name: 'do', input: { task, maxTurns: 3 } });
       const reply = readAgentReply(r.data);
       if (reply.ok) { setAgentReply(reply.text); ok('Play ready.'); } else err(reply.reason);
@@ -257,8 +257,8 @@ export function InsuranceActionPanel() {
         {gapResult && (
           <div className="rounded-md border border-amber-500/30 bg-amber-500/5 p-2.5">
             <div className="text-[10px] uppercase tracking-wider text-amber-300 font-semibold">Coverage gaps</div>
-            <div className="text-2xl font-bold text-amber-300">{gapResult.gapCount}</div>
-            <div className="text-[10px] text-zinc-400 line-clamp-2">missing: {(gapResult.gaps ?? []).join(', ') || 'none'}</div>
+            <div className="text-2xl font-bold text-amber-300">{gapResult.noCurrentRecordCount}</div>
+            <div className="text-[10px] text-zinc-400 line-clamp-2">missing: {(gapResult.typesWithNoCurrentRecord ?? []).join(', ') || 'none'}</div>
             <div className="text-[10px] text-zinc-400 mt-1">expiring ≤30d: {gapResult.expiringSoon?.length ?? 0}</div>
           </div>
         )}

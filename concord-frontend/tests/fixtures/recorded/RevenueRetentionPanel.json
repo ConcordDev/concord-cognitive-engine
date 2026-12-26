@@ -1,0 +1,142 @@
+{
+ "POST /api/lens/run services.revenueByProvider": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "period": 30,
+     "summary": [],
+     "totalRevenue": 0
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run services.clientRetentionReport": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "generatedAt": "2026-12-26T04:22:21.049Z",
+     "totalClients": 2,
+     "repeatClients": 2,
+     "repeatRate": 100,
+     "averageLifetimeValue": 5,
+     "totalRevenue": 10,
+     "atRiskCount": 2,
+     "atRiskClients": [
+      {
+       "name": "Sample",
+       "daysSinceVisit": 194,
+       "churnRisk": "high",
+       "lifetimeValue": 5
+      },
+      {
+       "name": "Sample",
+       "daysSinceVisit": 194,
+       "churnRisk": "high",
+       "lifetimeValue": 5
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "POST /api/dtus": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "dtu": {
+     "id": "dtu_ec9517a094d2547db6ac",
+     "title": "Services — $0 · 100% repeat",
+     "tags": [
+      "real-data",
+      "concord-services-revenue-retention",
+      "services",
+      "revenue",
+      "retention"
+     ],
+     "tier": "regular",
+     "lineage": [],
+     "source": "concord-services-revenue-retention",
+     "meta": {
+      "apiProvider": "concord-services-revenue-retention",
+      "fetchedAt": "2026-06-15T16:00:00.000Z",
+      "rawSnapshot": "{\"appts\":[{\"provider\":\"Sample\",\"date\":\"2026-06-15\",\"price\":\"5\",\"status\":\"completed\"},{\"provider\":\"Sample\",\"date\":\"2026-06-15\",\"price\":\"5\",\"status\":\"completed\"}],\"clients\":[{\"name\":\"Sample\",\"visits\":\"5\",\"totalRevenue\":\"5\",\"lastVisit\":\"2026-06-15\"},{\"name\":\"Sample\",\"visits\":\"5\",\"totalRevenue\":\"5\",\"lastVisit\":\"2026-06-15\"}],\"period\":30,\"revenue\":{\"period\":30,\"summary\":[],\"totalRevenue\":0},\"retention\":{\"generatedAt\":\"2026-12-26T04:22:21.049Z\",\"totalClients\":2,\"repeatClients\":2,\"repeatRate\":100,\"averageLifetimeValue\":5,\"totalRevenue\":10,\"atRiskCount\":2,\"atRiskClients\":[{\"name\":\"Sample\",\"daysSinceVisit\":194,\"churnRisk\":\"high\",\"lifetimeValue\":5},{\"name\":\"Sample\",\"daysSinceVisit\":194,\"churnRisk\":\"high\",\"lifetimeValue\":5}]}}",
+      "contentClass": "dataset",
+      "skipAutoTag": true
+     },
+     "origin": {
+      "kind": "native"
+     },
+     "ownerId": "recorder",
+     "visibility": "private",
+     "consent": {
+      "publishToMarketplace": false,
+      "shareToFeed": false,
+      "allowCitations": false,
+      "allowAiTraining": false
+     },
+     "federation_tier": "local",
+     "location_regional": null,
+     "location_national": null,
+     "creatorType": "user",
+     "core": {
+      "definitions": [],
+      "invariants": [],
+      "examples": [],
+      "claims": [],
+      "nextActions": []
+     },
+     "human": {
+      "summary": "Period: 30d Total revenue: $0 By provider: Retention: Clients: 2 | Repeat: 100% | Avg LTV: $5 At-risk: 2 Sample — 194d ago (high, $5 LTV) Sample — 194d ago (high, $5 LTV)",
+      "bullets": [],
+      "examples": []
+     },
+     "machine": {
+      "notes": "Period: 30d\nTotal revenue: $0\nBy provider:\n\n\nRetention:\n  Clients: 2 | Repeat: 100% | Avg LTV: $5\n  At-risk: 2\n    Sample — 194d ago (high, $5 LTV)\n    Sample — 194d ago (high, $5 LTV)"
+     },
+     "cretiHuman": "# Services — $0 · 100% repeat\n\n## Summary\nPeriod: 30d Total revenue: $0 By provider: Retention: Clients: 2 | Repeat: 100% | Avg LTV: $5 At-risk: 2 Sample — 194d ago (high, $5 LTV) Sample — 194d ago (high, $5 LTV)",
+     "scope": "local",
+     "createdAt": "2026-12-26T04:22:21.110Z",
+     "updatedAt": "2026-12-26T04:22:21.111Z",
+     "authority": {
+      "model": "council",
+      "score": 1,
+      "votes": {},
+      "contentClass": "dataset"
+     },
+     "domain": null,
+     "contentClass": "dataset",
+     "license": {
+      "scopes": [
+       "private"
+      ],
+      "holderScopes": {},
+      "listingScopes": [],
+      "version": 1,
+      "updatedAt": "2026-12-26T04:22:21.110Z"
+     },
+     "content": "Period: 30d\nTotal revenue: $0\nBy provider:\n\n\nRetention:\n  Clients: 2 | Repeat: 100% | Avg LTV: $5\n  At-risk: 2\n    Sample — 194d ago (high, $5 LTV)\n    Sample — 194d ago (high, $5 LTV)",
+     "hash": "54a95610fe7833bc",
+     "_skipAutoTag": true,
+     "skipAutoTag": true,
+     "stats": {
+      "uses": 0,
+      "lastUsedAt": null,
+      "contexts": []
+     },
+     "abstraction": {
+      "score": 0,
+      "uses": 0,
+      "contexts": 0,
+      "hasTests": false,
+      "richness": 0
+     }
+    }
+   }
+  }
+ ]
+}

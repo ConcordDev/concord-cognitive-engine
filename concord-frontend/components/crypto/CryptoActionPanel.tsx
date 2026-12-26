@@ -42,7 +42,9 @@ function pickMessage(e: unknown): string {
 interface PortfolioResult { totalUsd?: number; topAllocation?: string; diversificationScore?: number; concentrationRisk?: string }
 interface Token { id?: string; symbol: string; name?: string; priceUsd?: number; change24h?: number }
 interface SwapResult { fromAmount?: number; toAmount?: number; priceImpact?: number; route?: string[] }
-interface GasResult { gwei?: number; usdCost?: number; congestion?: string }
+interface GasResult { gasLimit?: number; recommendations?: Record<'slow' | 'standard' | 'fast', { maxFeeGwei: number; waitBlocks: string }>; source?: string }
+/** The usual-speed fee, or a dash when the server had none. */
+const usualGwei = (g: GasResult) => g.recommendations?.standard?.maxFeeGwei ?? '—';
 
 export function CryptoActionPanel() {
   const [holdings, setHoldings] = useState('');
@@ -99,7 +101,7 @@ export function CryptoActionPanel() {
     setBusy('gas'); setFeedback(null);
     try {
       const r = await callMacro<GasResult>('estimateGas', { network: gasNetwork, operation: 'swap' });
-      if (r.ok && r.result) { setGasResult(r.result); pipe.publish('crypto.gas', r.result, { label: `Gas ${r.result.gwei} gwei` }); ok(`Gas: ${r.result.gwei} gwei.`); } else err(r.error ?? 'gas failed');
+      if (r.ok && r.result) { setGasResult(r.result); pipe.publish('crypto.gas', r.result, { label: `Gas ${usualGwei(r.result)} gwei` }); ok(`Gas: ${usualGwei(r.result)} gwei${r.result.source === 'fallback' ? ' (a typical figure, not a live one)' : ''}.`); } else err(r.error ?? 'gas failed');
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
   async function actMint() {
@@ -113,7 +115,7 @@ export function CryptoActionPanel() {
   async function actAgent() {
     setBusy('agent'); setFeedback(null); setAgentReply(null);
     try {
-      const task = `Crypto state: ${portfolioResult ? `$${portfolioResult.totalUsd?.toLocaleString()} portfolio, top alloc ${portfolioResult.topAllocation}, concentration ${portfolioResult.concentrationRisk}.` : ''} ${gasResult ? `${gasNetwork} gas ${gasResult.gwei} gwei (${gasResult.congestion}).` : ''} Suggest the single best rebalance or hedge move for this week. Plain text. Be specific about asset + size.`;
+      const task = `Crypto state: ${portfolioResult ? `$${portfolioResult.totalUsd?.toLocaleString()} portfolio, top alloc ${portfolioResult.topAllocation}, concentration ${portfolioResult.concentrationRisk}.` : ''} ${gasResult ? `${gasNetwork} gas ${usualGwei(gasResult)} gwei.` : ''} Suggest the single best rebalance or hedge move for this week. Plain text. Be specific about asset + size.`;
       const r = await lensRun({ domain: 'chat_agent', name: 'do', input: { task, maxTurns: 3 } });
       const reply = readAgentReply(r.data);
       if (reply.ok) { setAgentReply(reply.text); ok('Move ready.'); } else err(reply.reason);
@@ -191,10 +193,9 @@ export function CryptoActionPanel() {
           </div>
         )}
         {gasResult && (
-          <div className={cn('rounded-md border p-2.5', gasResult.congestion === 'high' ? 'border-rose-500/40 bg-rose-500/5' : gasResult.congestion === 'medium' ? 'border-amber-500/40 bg-amber-500/5' : 'border-emerald-500/40 bg-emerald-500/5')}>
-            <div className="text-[10px] uppercase tracking-wider text-orange-300 font-semibold">{gasNetwork} gas · {gasResult.congestion}</div>
-            <div className="text-2xl font-bold text-orange-300 font-mono tabular-nums">{gasResult.gwei} <span className="text-xs text-gray-400">gwei</span></div>
-            {gasResult.usdCost != null && <div className="text-[10px] text-gray-400">~${gasResult.usdCost.toFixed(2)} per swap</div>}
+          <div className={cn('rounded-md border p-2.5', gasResult.source === 'fallback' ? 'border-amber-500/40 bg-amber-500/5' : 'border-emerald-500/40 bg-emerald-500/5')}>
+            <div className="text-[10px] uppercase tracking-wider text-orange-300 font-semibold">{gasNetwork} gas{gasResult.source === 'fallback' ? ' · typical, not live' : ''}</div>
+            <div className="text-2xl font-bold text-orange-300 font-mono tabular-nums">{usualGwei(gasResult)} <span className="text-xs text-gray-400">gwei</span></div>
           </div>
         )}
       </div>

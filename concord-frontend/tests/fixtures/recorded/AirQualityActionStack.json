@@ -1,0 +1,155 @@
+{
+ "POST /api/lens/run dtu.create": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "ok": true,
+     "dtu": {
+      "id": "dtu_3d900fd750d630b98698",
+      "title": "AQI snapshot — ZIP 94103 — PM2.5 42",
+      "tags": [
+       "environment",
+       "aqi",
+       "open-meteo",
+       "zip:94103",
+       "param:pm2.5"
+      ],
+      "tier": "regular",
+      "lineage": [],
+      "source": "environment:aqi:snapshot",
+      "meta": {
+       "visibility": "private",
+       "consent": {
+        "allowCitations": false
+       },
+       "aqi": {
+        "zip": "94103",
+        "dominantAqi": 42,
+        "dominantParam": "PM2.5",
+        "category": "Good",
+        "dateObserved": "2026-06-15",
+        "hourObserved": 9,
+        "reportingArea": "San Francisco",
+        "stateCode": "CA",
+        "observations": [
+         {
+          "dateObserved": "2026-06-15",
+          "hourObserved": 9,
+          "reportingArea": "San Francisco",
+          "stateCode": "CA",
+          "parameterName": "PM2.5",
+          "aqi": 42,
+          "category": "Good"
+         }
+        ]
+       },
+       "contentClass": "dataset",
+       "skipAutoTag": true
+      },
+      "origin": {
+       "kind": "native"
+      },
+      "ownerId": "recorder",
+      "visibility": "private",
+      "consent": {
+       "publishToMarketplace": false,
+       "shareToFeed": false,
+       "allowCitations": false,
+       "allowAiTraining": false
+      },
+      "federation_tier": "local",
+      "location_regional": null,
+      "location_national": null,
+      "creatorType": "user",
+      "core": {
+       "definitions": [],
+       "invariants": [],
+       "examples": [],
+       "claims": [],
+       "nextActions": []
+      },
+      "human": {
+       "summary": "",
+       "bullets": [],
+       "examples": []
+      },
+      "machine": {},
+      "cretiHuman": "# AQI snapshot — ZIP 94103 — PM2.5 42",
+      "scope": "local",
+      "createdAt": "2026-12-26T04:22:05.705Z",
+      "updatedAt": "2026-12-26T04:22:05.706Z",
+      "authority": {
+       "model": "council",
+       "score": 1,
+       "votes": {},
+       "contentClass": "dataset"
+      },
+      "domain": null,
+      "contentClass": "dataset",
+      "license": {
+       "scopes": [
+        "private"
+       ],
+       "holderScopes": {},
+       "listingScopes": [],
+       "version": 1,
+       "updatedAt": "2026-12-26T04:22:05.705Z"
+      },
+      "hash": "14dbaf3ede61c1f0",
+      "_skipAutoTag": true,
+      "skipAutoTag": true,
+      "stats": {
+       "uses": 0,
+       "lastUsedAt": null,
+       "contexts": []
+      },
+      "abstraction": {
+       "score": 0,
+       "uses": 0,
+       "contexts": 0,
+       "hasTests": false,
+       "richness": 0
+      }
+     }
+    }
+   }
+  },
+  {
+   "status": 400,
+   "data": {
+    "ok": false,
+    "error": "Council rejected DTU",
+    "reason": "dataset_insufficient_structure",
+    "score": 1,
+    "minScore": 2,
+    "contentClass": "dataset"
+   }
+  }
+ ],
+ "POST /api/social/dm": [
+  {
+   "status": 404,
+   "data": {
+    "ok": false,
+    "error": "recipient not found"
+   }
+  }
+ ],
+ "POST /api/lens/run chat_agent.do": [
+  {
+   "status": 200,
+   "data": {
+    "ok": false,
+    "error": "fetch failed",
+    "toolCalls": [],
+    "artifacts": [],
+    "turns": 1,
+    "provider": "concord_default",
+    "model": "a-model",
+    "reply": null
+   }
+  }
+ ]
+}

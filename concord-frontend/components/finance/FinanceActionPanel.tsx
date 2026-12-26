@@ -40,8 +40,8 @@ function pickMessage(e: unknown): string {
 }
 
 interface NetWorthResult { netWorth?: number; assetsTotal?: number; liabilitiesTotal?: number; snapshotId?: string; date?: string }
-interface TaxResult { totalIncome?: number; estimatedTax?: number; effectiveRate?: number; bracket?: string }
-interface MonteCarloResult { successRate?: number; medianFinal?: number; p10Final?: number; p90Final?: number; yearsSimulated?: number }
+interface TaxResult { totalIncome?: number; totalTax?: number; effectiveRate?: number; bracket?: string }
+interface MonteCarloResult { status?: string; message?: string; successRate?: number; medianFinal?: number; p10Final?: number; p90Final?: number; yearsSimulated?: number }
 interface SubsResult { subscriptions?: Array<{ name: string; monthlyAmount: number; flagged?: boolean }>; monthlyTotal?: number }
 
 export function FinanceActionPanel() {
@@ -105,7 +105,7 @@ export function FinanceActionPanel() {
     setBusy('tax'); setFeedback(null);
     try {
       const r = await callMacro<TaxResult>('tax-estimate', { income: parseFloat(taxIncome), filingStatus: taxStatus, year: new Date().getFullYear() });
-      if (r.ok && r.result) { setTaxResult(r.result); pipe.publish('finance.tax', r.result, { label: `Tax $${(r.result.estimatedTax ?? 0).toLocaleString()}` }); ok(`Tax: $${(r.result.estimatedTax ?? 0).toLocaleString()}.`); }
+      if (r.ok && r.result) { setTaxResult(r.result); pipe.publish('finance.tax', r.result, { label: `Tax $${(r.result.totalTax ?? 0).toLocaleString()}` }); ok(`Tax: $${(r.result.totalTax ?? 0).toLocaleString()}.`); }
       else err(r.error ?? 'tax failed');
     } catch (e) { err(pickMessage(e)); }
     finally { setBusy(null); }
@@ -119,7 +119,8 @@ export function FinanceActionPanel() {
         currentBalance: parseFloat(mcCurrentBalance),
         monthlyContribution: parseFloat(mcMonthlyContrib),
       });
-      if (r.ok && r.result) { setMcResult(r.result); pipe.publish('finance.mc', r.result, { label: `MC ${r.result.successRate}% success` }); ok(`MC success rate: ${r.result.successRate}%.`); }
+      if (r.ok && r.result && r.result.successRate == null) err(r.result.message ?? 'The simulation needs more inputs.');
+      else if (r.ok && r.result) { setMcResult(r.result); pipe.publish('finance.mc', r.result, { label: `MC ${r.result.successRate}% success` }); ok(`MC success rate: ${r.result.successRate}%.`); }
       else err(r.error ?? 'monte carlo failed');
     } catch (e) { err(pickMessage(e)); }
     finally { setBusy(null); }
@@ -159,7 +160,7 @@ export function FinanceActionPanel() {
       const task = [
         `Finance state:`,
         netWorthResult ? `net worth $${netWorthResult.netWorth?.toLocaleString()}.` : '',
-        taxResult ? `est. tax $${taxResult.estimatedTax?.toLocaleString()} (effective ${taxResult.effectiveRate}%).` : '',
+        taxResult ? `est. tax $${taxResult.totalTax?.toLocaleString()} (effective ${taxResult.effectiveRate}%).` : '',
         mcResult ? `retirement MC: ${mcResult.successRate}% success.` : '',
         subsResult ? `${subsResult.subscriptions?.length} subscriptions ($${subsResult.monthlyTotal}/mo).` : '',
         '',
@@ -247,7 +248,7 @@ export function FinanceActionPanel() {
         {taxResult && (
           <div className="rounded-md border border-yellow-500/40 bg-yellow-500/5 p-2.5">
             <div className="text-[10px] uppercase tracking-wider text-yellow-300 font-semibold flex items-center gap-1.5"><Calculator className="w-3 h-3" /> Tax est.</div>
-            <div className="text-xl font-bold text-zinc-100 mt-1">${taxResult.estimatedTax?.toLocaleString()}</div>
+            <div className="text-xl font-bold text-zinc-100 mt-1">${taxResult.totalTax?.toLocaleString()}</div>
             <div className="text-[10px] text-zinc-400">{taxResult.effectiveRate}% effective · {taxResult.bracket}</div>
           </div>
         )}

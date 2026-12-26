@@ -1,0 +1,112 @@
+{
+ "POST /api/lens/run robotics.kinematicsCalc": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "degreesOfFreedom": 2,
+     "joints": [
+      {
+       "joint": 1,
+       "type": "revolute",
+       "angle": 30,
+       "length": 300,
+       "range": [
+        -180,
+        180
+       ]
+      },
+      {
+       "joint": 2,
+       "type": "revolute",
+       "angle": 45,
+       "length": 200,
+       "range": [
+        -180,
+        180
+       ]
+      }
+     ],
+     "maxReach": "500mm",
+     "workspace": "2-DOF limited",
+     "type": "simple"
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run robotics.pathPlan": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "waypoints": 2,
+     "segments": [
+      {
+       "from": 1,
+       "to": 2,
+       "distance": 111.8
+      }
+     ],
+     "totalDistance": 111.8,
+     "estimatedTime": "1.1s at 100mm/s",
+     "collisionCheck": "Use simulation to verify clearance"
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run robotics.sensorFusion": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "sensorCount": 2,
+     "fusedValue": 10.4,
+     "fusedConfidence": 100,
+     "method": "weighted-average",
+     "sensors": [
+      {
+       "sensor": "lidar",
+       "value": 10,
+       "confidence": 90,
+       "weight": 1
+      },
+      {
+       "sensor": "sonar",
+       "value": 11,
+       "confidence": 60,
+       "weight": 1
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run dtu.create": [
+  {
+   "status": 400,
+   "data": {
+    "ok": false,
+    "error": "duplicate_blocked",
+    "reason": "duplicate_blocked"
+   }
+  }
+ ],
+ "POST /api/lens/run chat_agent.do": [
+  {
+   "status": 200,
+   "data": {
+    "ok": false,
+    "error": "fetch failed",
+    "toolCalls": [],
+    "artifacts": [],
+    "turns": 1,
+    "provider": "concord_default",
+    "model": "a-model",
+    "reply": null
+   }
+  }
+ ]
+}

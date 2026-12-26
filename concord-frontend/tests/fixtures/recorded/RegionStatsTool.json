@@ -1,0 +1,72 @@
+{
+ "POST /api/lens/run atlas.regionStats": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "regionCount": 1,
+     "totals": {
+      "population": 5,
+      "area": 5,
+      "gdp": 120
+     },
+     "averages": {
+      "population": 5,
+      "density": 1,
+      "gdpPerCapita": 24,
+      "growthRate": 5
+     },
+     "distribution": {
+      "populationStdDev": 0,
+      "populationGini": 0,
+      "concentration": "evenly-distributed"
+     },
+     "rankings": {
+      "byPopulation": [
+       {
+        "rank": 1,
+        "name": "Sample",
+        "value": 5
+       }
+      ],
+      "byGdp": [
+       {
+        "rank": 1,
+        "name": "Sample",
+        "value": 120
+       }
+      ],
+      "byDensity": [
+       {
+        "rank": 1,
+        "name": "Sample",
+        "value": 1
+       }
+      ],
+      "byGrowth": [
+       {
+        "rank": 1,
+        "name": "Sample",
+        "value": 5
+       }
+      ]
+     },
+     "perCapita": [
+      {
+       "name": "Sample",
+       "gdpPerCapita": 24
+      }
+     ],
+     "incomeTiers": [
+      {
+       "name": "Sample",
+       "gdpPerCapita": 24,
+       "tier": "low-income"
+      }
+     ]
+    }
+   }
+  }
+ ]
+}

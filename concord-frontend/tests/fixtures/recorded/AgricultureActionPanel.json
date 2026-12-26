@@ -1,0 +1,117 @@
+{
+ "POST /api/lens/run agriculture.weather-for-field": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "lat": 37.77,
+     "lng": -122.42,
+     "today": {
+      "tempMax": 13.3,
+      "tempMin": 8.4,
+      "precipSum": 3.6,
+      "et0": 1.28
+     },
+     "forecast7": [
+      {
+       "date": "2026-12-25",
+       "tempMax": 13.3,
+       "tempMin": 8.4,
+       "precip": 3.6,
+       "et0": 1.28
+      },
+      {
+       "date": "2026-12-26",
+       "tempMax": 14.7,
+       "tempMin": 8.6,
+       "precip": 15.9,
+       "et0": 0.74
+      },
+      {
+       "date": "2026-12-27",
+       "tempMax": 14.1,
+       "tempMin": 7.2,
+       "precip": 0,
+       "et0": 1.42
+      },
+      {
+       "date": "2026-12-28",
+       "tempMax": 15.3,
+       "tempMin": 10.7,
+       "precip": 33.1,
+       "et0": 1.36
+      },
+      {
+       "date": "2026-12-29",
+       "tempMax": 14.1,
+       "tempMin": 8.9,
+       "precip": 5,
+       "et0": 1.89
+      }
+     ],
+     "currentSoilMoisture": 0.381,
+     "currentSoilTemp": 13.5,
+     "source": "open-meteo"
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run agriculture.rotationPlan": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "fields": [
+      {
+       "fieldId": "op-field",
+       "fieldName": "3000",
+       "acreage": 0,
+       "soilType": "loam",
+       "lastCrop": "Sample",
+       "last3Crops": [
+        "Sample"
+       ],
+       "suggestedNext": [
+        "soybeans",
+        "wheat",
+        "alfalfa",
+        "corn"
+       ],
+       "avoid": [
+        "sample"
+       ],
+       "soilNote": ""
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run dtu.create": [
+  {
+   "status": 400,
+   "data": {
+    "ok": false,
+    "error": "duplicate_blocked",
+    "reason": "duplicate_blocked"
+   }
+  }
+ ],
+ "POST /api/lens/run chat_agent.do": [
+  {
+   "status": 200,
+   "data": {
+    "ok": false,
+    "error": "fetch failed",
+    "toolCalls": [],
+    "artifacts": [],
+    "turns": 1,
+    "provider": "concord_default",
+    "model": "a-model",
+    "reply": null
+   }
+  }
+ ]
+}

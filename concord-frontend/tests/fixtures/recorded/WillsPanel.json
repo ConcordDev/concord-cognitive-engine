@@ -1,0 +1,914 @@
+{
+ "POST /api/lens/run inheritance.estate_overview": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "beneficiaryCount": 0,
+     "assetCount": 0,
+     "willCount": 1,
+     "executorCount": 0,
+     "lockCount": 0,
+     "totalSharePct": 0,
+     "shareBalanced": false,
+     "totalAssetValueCc": 0,
+     "activeWillVersion": 1,
+     "executorsConsented": 0,
+     "updatedAt": 1798258817653
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "beneficiaryCount": 0,
+     "assetCount": 0,
+     "willCount": 2,
+     "executorCount": 0,
+     "lockCount": 0,
+     "totalSharePct": 0,
+     "shareBalanced": false,
+     "totalAssetValueCc": 0,
+     "activeWillVersion": 2,
+     "executorsConsented": 0,
+     "updatedAt": 1798258929703
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "beneficiaryCount": 0,
+     "assetCount": 0,
+     "willCount": 3,
+     "executorCount": 0,
+     "lockCount": 0,
+     "totalSharePct": 0,
+     "shareBalanced": false,
+     "totalAssetValueCc": 0,
+     "activeWillVersion": 3,
+     "executorsConsented": 0,
+     "updatedAt": 1798258929763
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "beneficiaryCount": 0,
+     "assetCount": 0,
+     "willCount": 3,
+     "executorCount": 0,
+     "lockCount": 0,
+     "totalSharePct": 0,
+     "shareBalanced": false,
+     "totalAssetValueCc": 0,
+     "activeWillVersion": 3,
+     "executorsConsented": 0,
+     "updatedAt": 1798258929827
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "beneficiaryCount": 0,
+     "assetCount": 0,
+     "willCount": 3,
+     "executorCount": 0,
+     "lockCount": 0,
+     "totalSharePct": 0,
+     "shareBalanced": false,
+     "totalAssetValueCc": 0,
+     "activeWillVersion": 3,
+     "executorsConsented": 0,
+     "updatedAt": 1798258929877
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run inheritance.list_beneficiaries": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "beneficiaries": [],
+     "totalSharePct": 0,
+     "balanced": false,
+     "remainderPct": 100
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "beneficiaries": [],
+     "totalSharePct": 0,
+     "balanced": false,
+     "remainderPct": 100
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "beneficiaries": [],
+     "totalSharePct": 0,
+     "balanced": false,
+     "remainderPct": 100
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "beneficiaries": [],
+     "totalSharePct": 0,
+     "balanced": false,
+     "remainderPct": 100
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "beneficiaries": [],
+     "totalSharePct": 0,
+     "balanced": false,
+     "remainderPct": 100
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run inheritance.list_will_versions": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "versions": [
+      {
+       "version": 1,
+       "title": "Sample",
+       "body": "Sample",
+       "kind": "will",
+       "status": "active",
+       "authoredAt": 1798258817653,
+       "bodyPreview": "Sample"
+      }
+     ],
+     "activeVersion": 1
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "versions": [
+      {
+       "version": 1,
+       "title": "Sample",
+       "body": "Sample",
+       "kind": "will",
+       "status": "superseded",
+       "authoredAt": 1798258817653,
+       "bodyPreview": "Sample"
+      },
+      {
+       "version": 2,
+       "title": "Sample",
+       "body": "Sample",
+       "kind": "will",
+       "status": "active",
+       "authoredAt": 1798258929703,
+       "bodyPreview": "Sample"
+      }
+     ],
+     "activeVersion": 2
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "versions": [
+      {
+       "version": 1,
+       "title": "Sample",
+       "body": "Sample",
+       "kind": "will",
+       "status": "superseded",
+       "authoredAt": 1798258817653,
+       "bodyPreview": "Sample"
+      },
+      {
+       "version": 2,
+       "title": "Sample",
+       "body": "Sample",
+       "kind": "will",
+       "status": "superseded",
+       "authoredAt": 1798258929703,
+       "bodyPreview": "Sample"
+      },
+      {
+       "version": 3,
+       "title": "Sample (restored)",
+       "body": "Sample",
+       "kind": "will",
+       "status": "active",
+       "authoredAt": 1798258929763,
+       "restoredFrom": 1,
+       "bodyPreview": "Sample"
+      }
+     ],
+     "activeVersion": 3
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "versions": [
+      {
+       "version": 1,
+       "title": "Sample",
+       "body": "Sample",
+       "kind": "will",
+       "status": "superseded",
+       "authoredAt": 1798258817653,
+       "bodyPreview": "Sample"
+      },
+      {
+       "version": 3,
+       "title": "Sample (restored)",
+       "body": "Sample",
+       "kind": "will",
+       "status": "active",
+       "authoredAt": 1798258929763,
+       "restoredFrom": 1,
+       "bodyPreview": "Sample"
+      }
+     ],
+     "activeVersion": 3
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "versions": [
+      {
+       "version": 3,
+       "title": "Sample (restored)",
+       "body": "Sample",
+       "kind": "will",
+       "status": "active",
+       "authoredAt": 1798258929763,
+       "restoredFrom": 1,
+       "bodyPreview": "Sample"
+      }
+     ],
+     "activeVersion": 3
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run inheritance.list_assets": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "assets": [],
+     "totalValueCc": 0,
+     "byCategory": {}
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "assets": [],
+     "totalValueCc": 0,
+     "byCategory": {}
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "assets": [],
+     "totalValueCc": 0,
+     "byCategory": {}
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "assets": [],
+     "totalValueCc": 0,
+     "byCategory": {}
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "assets": [],
+     "totalValueCc": 0,
+     "byCategory": {}
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run inheritance.list_executors": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "executors": [],
+     "consentSummary": {
+      "pending": 0,
+      "accepted": 0,
+      "declined": 0
+     },
+     "fullyConsented": false
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "executors": [],
+     "consentSummary": {
+      "pending": 0,
+      "accepted": 0,
+      "declined": 0
+     },
+     "fullyConsented": false
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "executors": [],
+     "consentSummary": {
+      "pending": 0,
+      "accepted": 0,
+      "declined": 0
+     },
+     "fullyConsented": false
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "executors": [],
+     "consentSummary": {
+      "pending": 0,
+      "accepted": 0,
+      "declined": 0
+     },
+     "fullyConsented": false
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "executors": [],
+     "consentSummary": {
+      "pending": 0,
+      "accepted": 0,
+      "declined": 0
+     },
+     "fullyConsented": false
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run inheritance.list_locks": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "locks": [],
+     "escrowedCc": 0
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "locks": [],
+     "escrowedCc": 0
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "locks": [],
+     "escrowedCc": 0
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "locks": [],
+     "escrowedCc": 0
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "locks": [],
+     "escrowedCc": 0
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run inheritance.probate_timeline": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "events": [
+      {
+       "id": "will-1",
+       "time": 1798258817653,
+       "label": "Sample authored",
+       "kind": "will",
+       "tone": "good"
+      }
+     ],
+     "pendingTransfers": 0,
+     "resolvedTransfers": 0
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "events": [
+      {
+       "id": "will-1",
+       "time": 1798258817653,
+       "label": "Sample authored",
+       "kind": "will",
+       "tone": "default"
+      },
+      {
+       "id": "will-2",
+       "time": 1798258929703,
+       "label": "Sample authored",
+       "kind": "will",
+       "tone": "good"
+      }
+     ],
+     "pendingTransfers": 0,
+     "resolvedTransfers": 0
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "events": [
+      {
+       "id": "will-1",
+       "time": 1798258817653,
+       "label": "Sample authored",
+       "kind": "will",
+       "tone": "default"
+      },
+      {
+       "id": "will-2",
+       "time": 1798258929703,
+       "label": "Sample authored",
+       "kind": "will",
+       "tone": "default"
+      },
+      {
+       "id": "will-3",
+       "time": 1798258929763,
+       "label": "Sample (restored) authored",
+       "kind": "will",
+       "tone": "good"
+      }
+     ],
+     "pendingTransfers": 0,
+     "resolvedTransfers": 0
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "events": [
+      {
+       "id": "will-1",
+       "time": 1798258817653,
+       "label": "Sample authored",
+       "kind": "will",
+       "tone": "default"
+      },
+      {
+       "id": "will-2",
+       "time": 1798258929703,
+       "label": "Sample authored",
+       "kind": "will",
+       "tone": "default"
+      },
+      {
+       "id": "will-3",
+       "time": 1798258929763,
+       "label": "Sample (restored) authored",
+       "kind": "will",
+       "tone": "good"
+      }
+     ],
+     "pendingTransfers": 0,
+     "resolvedTransfers": 0
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "events": [
+      {
+       "id": "will-1",
+       "time": 1798258817653,
+       "label": "Sample authored",
+       "kind": "will",
+       "tone": "default"
+      },
+      {
+       "id": "will-2",
+       "time": 1798258929703,
+       "label": "Sample authored",
+       "kind": "will",
+       "tone": "default"
+      },
+      {
+       "id": "will-3",
+       "time": 1798258929763,
+       "label": "Sample (restored) authored",
+       "kind": "will",
+       "tone": "good"
+      }
+     ],
+     "pendingTransfers": 0,
+     "resolvedTransfers": 0
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run inheritance.list_notices": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "notices": [],
+     "unreadCount": 0
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "notices": [],
+     "unreadCount": 0
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "notices": [],
+     "unreadCount": 0
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "notices": [],
+     "unreadCount": 0
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "notices": [],
+     "unreadCount": 0
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run inheritance.list_open": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "ok": true,
+     "listings": []
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "ok": true,
+     "listings": []
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "ok": true,
+     "listings": []
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "ok": true,
+     "listings": []
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "ok": true,
+     "listings": []
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run inheritance.intestacy-states-list": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "statesCovered": [
+      {
+       "state": "California",
+       "stateCode": "CA",
+       "propertyRegime": "community_property"
+      },
+      {
+       "state": "Texas",
+       "stateCode": "TX",
+       "propertyRegime": "community_property"
+      },
+      {
+       "state": "New York",
+       "stateCode": "NY",
+       "propertyRegime": "common_law"
+      },
+      {
+       "state": "Florida",
+       "stateCode": "FL",
+       "propertyRegime": "common_law"
+      },
+      {
+       "state": "Illinois",
+       "stateCode": "IL",
+       "propertyRegime": "common_law"
+      }
+     ],
+     "total": 8,
+     "representativeSubset": true,
+     "message": "Representative subset of US states, not full 50-state coverage.",
+     "disclaimer": "This is a simplified, paraphrased summary of a real published statute for educational reference only — it is NOT legal advice. It does not capture every scenario (adopted children, half-relatives, disclaimers, advancements, putative spouses, and more) and statutes are amended over time. Verify the current statute and consult a licensed estate-planning attorney before relying on this for an actual estate."
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run inheritance.author_will": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "will": {
+      "version": 2,
+      "title": "Sample",
+      "body": "Sample",
+      "kind": "will",
+      "status": "active",
+      "authoredAt": 1798258929703
+     },
+     "version": 2,
+     "totalVersions": 2
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run inheritance.intestacy-lookup": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "covered": true,
+     "state": "California",
+     "stateCode": "CA",
+     "propertyRegime": "community_property",
+     "citation": "Cal. Prob. Code §§ 6401–6402",
+     "source": "California Probate Code, Division 6, Part 2, Chapter 1 (Intestate Succession)",
+     "summary": "California is a community property state. Community/quasi-community property and separate property are treated differently when there is no valid will.",
+     "scenarios": [
+      {
+       "survivedBy": "Spouse only (no descendants, no parents, no siblings)",
+       "share": "Spouse takes the entire estate — all community/quasi-community property and all separate property."
+      },
+      {
+       "survivedBy": "Spouse + one child (or the descendants of one deceased child)",
+       "share": "Spouse takes all community property, plus one-half of the decedent's separate property; the child (or that child's descendants) takes the remaining one-half of the separate property."
+      },
+      {
+       "survivedBy": "Spouse + two or more children (or their descendants)",
+       "share": "Spouse takes all community property, plus one-third of separate property; the descendants share the remaining two-thirds per stirpes."
+      },
+      {
+       "survivedBy": "Spouse + no descendants, but a parent or sibling survives",
+       "share": "Spouse takes all community property, plus one-half of separate property; the surviving parent(s) or sibling(s) take the remaining one-half of separate property."
+      },
+      {
+       "survivedBy": "Descendants only, no surviving spouse",
+       "share": "Descendants take the entire estate, per stirpes."
+      }
+     ],
+     "representativeSubset": true,
+     "disclaimer": "This is a simplified summary of a real statute for educational reference only — it is not legal advice. Intestacy law has many exceptions (adopted children, half-relatives, putative spouses, disclaimers, advancements, registered domestic partners, etc.) not captured here, and statutes are amended over time. Verify the current statute and consult a licensed estate-planning attorney before relying on this for an actual estate."
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run inheritance.get_will_version": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "will": {
+      "version": 2,
+      "title": "Sample",
+      "body": "Sample",
+      "kind": "will",
+      "status": "active",
+      "authoredAt": 1798258929703
+     }
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "will": {
+      "version": 3,
+      "title": "Sample (restored)",
+      "body": "Sample",
+      "kind": "will",
+      "status": "active",
+      "authoredAt": 1798258929763,
+      "restoredFrom": 1
+     }
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run inheritance.restore_will_version": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "will": {
+      "version": 3,
+      "title": "Sample (restored)",
+      "body": "Sample",
+      "kind": "will",
+      "status": "active",
+      "authoredAt": 1798258929763,
+      "restoredFrom": 1
+     }
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run inheritance.delete_will_version": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "deleted": 2
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "deleted": 1
+    }
+   }
+  }
+ ]
+}

@@ -57,7 +57,7 @@ function AuditLogSection() {
         success: log.success !== false,
       }));
       const created = await createArtifact.mutateAsync({
-        type: 'AuditSnapshot',
+        type: 'audit-log',
         title: `Audit Log Analysis ${new Date().toLocaleString()}`,
         data: { entries } as Record<string, unknown>,
       });
@@ -246,7 +246,7 @@ function SystemHealthScoringSection() {
         .then((r) => r.data);
       if (!live?.ok || !Array.isArray(live.series)) throw new Error('Failed to load health time series');
       const created = await createArtifact.mutateAsync({
-        type: 'HealthSnapshot',
+        type: 'system-report',
         title: `System Health Check ${new Date().toLocaleString()}`,
         data: { metrics: live.series } as Record<string, unknown>,
       });

@@ -1,0 +1,124 @@
+{
+ "POST /api/lens/run retail.reorderCheck": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "checkedAt": "2026-12-26T04:22:19.535Z",
+     "totalProducts": 1,
+     "criticalCount": 1,
+     "reorderCount": 0,
+     "sufficientCount": 0,
+     "critical": [
+      {
+       "sku": "A1",
+       "name": "Mug",
+       "onHand": 2,
+       "reorderPoint": 10,
+       "reorderQty": 0,
+       "daysOfStock": 2,
+       "leadTimeDays": 7,
+       "status": "critical-low"
+      }
+     ],
+     "needsReorder": []
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run retail.pipelineValue": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "generatedAt": "2026-12-26T04:22:19.553Z",
+     "dealSource": "pasted",
+     "totalDeals": 1,
+     "totalUnweighted": 900,
+     "totalWeighted": 450,
+     "expectedRevenue": 450,
+     "conversionRate": 50,
+     "byStage": {
+      "quote": {
+       "count": 1,
+       "totalValue": 900,
+       "weightedValue": 450,
+       "weighted": 450
+      }
+     },
+     "dealCount": 1,
+     "totalUnweightedValue": 900,
+     "totalWeightedValue": 450,
+     "avgDealSize": 900,
+     "closingThisMonth": {
+      "count": 0,
+      "weightedValue": 0
+     }
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run retail.customerLTV": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "generatedAt": "2026-12-26T04:22:19.571Z",
+     "avgOrderValue": 12,
+     "purchaseFrequency": 12,
+     "customerLifespanYears": 12,
+     "ltv": 1728,
+     "cac": 12,
+     "ltvToCacRatio": 144,
+     "profitable": true
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run retail.slaStatus": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "checkedAt": "2026-12-26T04:22:19.592Z",
+     "totalIncidents": 1,
+     "withinSLA": 1,
+     "breaches": 0,
+     "complianceRate": 100,
+     "reason": null,
+     "avgResponseMinutes": 30,
+     "tier": "platinum"
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run dtu.create": [
+  {
+   "status": 400,
+   "data": {
+    "ok": false,
+    "error": "duplicate_blocked",
+    "reason": "duplicate_blocked"
+   }
+  }
+ ],
+ "POST /api/lens/run chat_agent.do": [
+  {
+   "status": 200,
+   "data": {
+    "ok": false,
+    "error": "fetch failed",
+    "toolCalls": [],
+    "artifacts": [],
+    "turns": 1,
+    "provider": "concord_default",
+    "model": "a-model",
+    "reply": null
+   }
+  }
+ ]
+}

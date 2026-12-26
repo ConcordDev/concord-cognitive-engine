@@ -1,0 +1,290 @@
+{
+ "GET /api/v1/keys": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "keys": [
+     {
+      "id": "req_my3wnuhu_490b04d2",
+      "name": "Sample",
+      "keyPreview": "ck_c17d4a8...",
+      "createdAt": "2026-12-26T04:14:28.386Z",
+      "active": false
+     }
+    ]
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "keys": [
+     {
+      "id": "req_my3wnuhu_490b04d2",
+      "name": "Sample",
+      "keyPreview": "ck_c17d4a8...",
+      "createdAt": "2026-12-26T04:14:28.386Z",
+      "active": false
+     },
+     {
+      "id": "req_my3wxd4q_55c22f16",
+      "name": "Sample",
+      "keyPreview": "ck_7d82430...",
+      "createdAt": "2026-12-26T04:21:52.442Z",
+      "active": true
+     }
+    ]
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "keys": [
+     {
+      "id": "req_my3wnuhu_490b04d2",
+      "name": "Sample",
+      "keyPreview": "ck_c17d4a8...",
+      "createdAt": "2026-12-26T04:14:28.386Z",
+      "active": false
+     },
+     {
+      "id": "req_my3wxd4q_55c22f16",
+      "name": "Sample",
+      "keyPreview": "ck_7d82430...",
+      "createdAt": "2026-12-26T04:21:52.442Z",
+      "active": true
+     }
+    ]
+   }
+  }
+ ],
+ "GET /api/org/list": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "orgs": []
+   }
+  }
+ ],
+ "POST /api/v1/keys/create": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "key": "ck_7d82430908e97bea9e0747c369972c8c9640a97868a02a95c0e0924fc8921eed",
+    "id": "req_my3wxd4q_55c22f16"
+   }
+  }
+ ],
+ "GET /api/admin/permission-matrix/data": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "roles": [
+     {
+      "name": "founder",
+      "permissions": [
+       "read",
+       "write",
+       "delete",
+       "manage-users",
+       "manage-roles"
+      ]
+     },
+     {
+      "name": "owner",
+      "permissions": [
+       "read",
+       "write",
+       "delete",
+       "manage-users",
+       "manage-roles"
+      ]
+     },
+     {
+      "name": "admin",
+      "permissions": [
+       "read",
+       "write",
+       "delete",
+       "manage-users",
+       "view-audit"
+      ]
+     },
+     {
+      "name": "moderator",
+      "permissions": [
+       "read",
+       "write",
+       "delete",
+       "view-audit"
+      ]
+     },
+     {
+      "name": "editor",
+      "permissions": [
+       "read",
+       "write",
+       "view-audit"
+      ]
+     }
+    ],
+    "users": [
+     {
+      "userId": "user_401c76ac6beac41fd071",
+      "roles": [
+       "owner"
+      ]
+     }
+    ],
+    "sodRules": [
+     {
+      "name": "write-delete-separation",
+      "conflicting": [
+       "write",
+       "delete"
+      ]
+     },
+     {
+      "name": "manage-roles-audit-separation",
+      "conflicting": [
+       "manage-roles",
+       "view-audit"
+      ]
+     },
+     {
+      "name": "manage-keys-govern-separation",
+      "conflicting": [
+       "manage-keys",
+       "govern"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "roles": [
+     {
+      "name": "founder",
+      "permissions": [
+       "read",
+       "write",
+       "delete",
+       "manage-users",
+       "manage-roles"
+      ]
+     },
+     {
+      "name": "owner",
+      "permissions": [
+       "read",
+       "write",
+       "delete",
+       "manage-users",
+       "manage-roles"
+      ]
+     },
+     {
+      "name": "admin",
+      "permissions": [
+       "read",
+       "write",
+       "delete",
+       "manage-users",
+       "view-audit"
+      ]
+     },
+     {
+      "name": "moderator",
+      "permissions": [
+       "read",
+       "write",
+       "delete",
+       "view-audit"
+      ]
+     },
+     {
+      "name": "editor",
+      "permissions": [
+       "read",
+       "write",
+       "view-audit"
+      ]
+     }
+    ],
+    "users": [
+     {
+      "userId": "user_401c76ac6beac41fd071",
+      "roles": [
+       "owner"
+      ]
+     }
+    ],
+    "sodRules": [
+     {
+      "name": "write-delete-separation",
+      "conflicting": [
+       "write",
+       "delete"
+      ]
+     },
+     {
+      "name": "manage-roles-audit-separation",
+      "conflicting": [
+       "manage-roles",
+       "view-audit"
+      ]
+     },
+     {
+      "name": "manage-keys-govern-separation",
+      "conflicting": [
+       "manage-keys",
+       "govern"
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "POST /api/lens/admin": [
+  {
+   "status": 422,
+   "data": {
+    "ok": false,
+    "error": "validation_failed",
+    "errors": [
+     "Invalid type \"PermSnapshot\" for domain \"admin\". Valid types: config, user-management, audit-log, permission, system-report, integration, capture"
+    ],
+    "warnings": [],
+    "message": "Invalid type \"PermSnapshot\" for domain \"admin\". Valid types: config, user-management, audit-log, permission, system-report, integration, capture"
+   }
+  },
+  {
+   "status": 422,
+   "data": {
+    "ok": false,
+    "error": "validation_failed",
+    "errors": [
+     "Invalid type \"PermSnapshot\" for domain \"admin\". Valid types: config, user-management, audit-log, permission, system-report, integration, capture"
+    ],
+    "warnings": [],
+    "message": "Invalid type \"PermSnapshot\" for domain \"admin\". Valid types: config, user-management, audit-log, permission, system-report, integration, capture"
+   }
+  }
+ ],
+ "DELETE /api/v1/keys/req_my3wnuhu_490b04d2": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true
+   }
+  }
+ ]
+}

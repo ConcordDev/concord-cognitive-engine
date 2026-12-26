@@ -1,0 +1,376 @@
+{
+ "GET /api/admin/logs": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "logs": [
+     {
+      "id": "log_91464eeacc9bf3ce3c21",
+      "ts": "2026-12-26T04:21:51.663Z",
+      "type": "dtu",
+      "message": "create: Books — 2026-01-01 → 2026-12-26 — failed (duplicate_blocked)",
+      "meta": {
+       "domain": "dtu",
+       "action": "create"
+      },
+      "userId": "recorder",
+      "at": "2026-12-26T04:21:51.663Z"
+     },
+     {
+      "id": "log_432cb0b3e63ac74a3b4d",
+      "ts": "2026-12-26T04:21:51.663Z",
+      "type": "dtu.create.reject",
+      "message": "DTU not committed: Books — 2026-01-01 → 2026-12-26",
+      "meta": {
+       "id": "dtu_9c0e2d3ac858ba207032",
+       "reason": "duplicate_blocked"
+      },
+      "userId": "recorder",
+      "at": "2026-12-26T04:21:51.663Z"
+     },
+     {
+      "id": "log_7a713e89cdd035a3e0d5",
+      "ts": "2026-12-26T04:21:51.542Z",
+      "type": "accounting",
+      "message": "profit loss",
+      "meta": {
+       "domain": "accounting",
+       "action": "profitLoss"
+      },
+      "userId": "recorder",
+      "at": "2026-12-26T04:21:51.542Z"
+     },
+     {
+      "id": "log_596820edbdedd269aefa",
+      "ts": "2026-12-26T04:21:47.414Z",
+      "type": "plugin.pending.my3wlojt.v3exdm",
+      "message": "[error] daily publish failed: macro_runner_not_available",
+      "meta": {},
+      "at": "2026-12-26T04:21:47.414Z"
+     },
+     {
+      "id": "log_d853038bfd2fa8381c55",
+      "ts": "2026-12-26T04:21:47.414Z",
+      "type": "plugin.pending.my3wlojt.v3exdm",
+      "message": "[warn] discovery.trending unavailable: macro_runner_not_available",
+      "meta": {},
+      "at": "2026-12-26T04:21:47.414Z"
+     }
+    ],
+    "count": 20
+   }
+  }
+ ],
+ "POST /api/lens/admin": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "artifact": {
+     "id": "lart_80e64c56c0cab9eb8180",
+     "domain": "admin",
+     "type": "audit-log",
+     "ownerId": "recorder",
+     "title": "Audit Log Analysis 6/15/2026, 4:00:00 PM",
+     "data": {
+      "entries": [
+       {
+        "timestamp": "2026-12-26T04:21:51.663Z",
+        "userId": "recorder",
+        "action": "dtu",
+        "resource": "create: Books — 2026-01-01 → 2026-12-26 — failed (duplicate_blocked)",
+        "ip": "127.0.0.1",
+        "success": true
+       },
+       {
+        "timestamp": "2026-12-26T04:21:51.663Z",
+        "userId": "recorder",
+        "action": "dtu.create.reject",
+        "resource": "DTU not committed: Books — 2026-01-01 → 2026-12-26",
+        "ip": "127.0.0.1",
+        "success": true
+       },
+       {
+        "timestamp": "2026-12-26T04:21:51.542Z",
+        "userId": "recorder",
+        "action": "accounting",
+        "resource": "profit loss",
+        "ip": "127.0.0.1",
+        "success": true
+       },
+       {
+        "timestamp": "2026-12-26T04:21:47.414Z",
+        "userId": "system",
+        "action": "plugin.pending.my3wlojt.v3exdm",
+        "resource": "[error] daily publish failed: macro_runner_not_available",
+        "ip": "127.0.0.1",
+        "success": true
+       },
+       {
+        "timestamp": "2026-12-26T04:21:47.414Z",
+        "userId": "system",
+        "action": "plugin.pending.my3wlojt.v3exdm",
+        "resource": "[warn] discovery.trending unavailable: macro_runner_not_available",
+        "ip": "127.0.0.1",
+        "success": true
+       }
+      ],
+      "userCount": 0,
+      "activeIntegrations": 0,
+      "auditEntries": 0
+     },
+     "meta": {
+      "tags": [],
+      "status": "draft",
+      "visibility": "private",
+      "scope": "local",
+      "consent": {
+       "publishToMarketplace": false,
+       "shareToFeed": false,
+       "allowCitations": false,
+       "allowAiTraining": false
+      },
+      "visibilitySetByOwner": false
+     },
+     "createdAt": "2026-12-26T04:21:52.737Z",
+     "updatedAt": "2026-12-26T04:21:52.737Z",
+     "version": 1,
+     "qualityScore": 0.1,
+     "_dtuIds": [
+      "dtu_4963ec4fe541939f6511"
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "artifact": {
+     "id": "lart_385cd9fb2d764139d792",
+     "domain": "admin",
+     "type": "system-report",
+     "ownerId": "recorder",
+     "title": "System Health Check 6/15/2026, 4:00:00 PM",
+     "data": {
+      "metrics": [
+       {
+        "timestamp": "2026-12-26T04:21:49.155Z",
+        "cpu": 3.4,
+        "memory": 96.9,
+        "disk": 0,
+        "latencyMs": 0,
+        "errorRate": 0
+       },
+       {
+        "timestamp": "2026-12-26T04:21:49.155Z",
+        "cpu": 3.4,
+        "memory": 96.9,
+        "disk": 0,
+        "latencyMs": 0,
+        "errorRate": 0
+       },
+       {
+        "timestamp": "2026-12-26T04:21:49.155Z",
+        "cpu": 3.4,
+        "memory": 96.9,
+        "disk": 0,
+        "latencyMs": 0,
+        "errorRate": 0
+       },
+       {
+        "timestamp": "2026-12-26T04:21:49.155Z",
+        "cpu": 3.4,
+        "memory": 96.9,
+        "disk": 0,
+        "latencyMs": 0,
+        "errorRate": 0
+       },
+       {
+        "timestamp": "2026-12-26T04:21:49.155Z",
+        "cpu": 3.4,
+        "memory": 96.9,
+        "disk": 0,
+        "latencyMs": 0,
+        "errorRate": 0
+       }
+      ],
+      "userCount": 0,
+      "activeIntegrations": 0,
+      "auditEntries": 0
+     },
+     "meta": {
+      "tags": [],
+      "status": "draft",
+      "visibility": "private",
+      "scope": "local",
+      "consent": {
+       "publishToMarketplace": false,
+       "shareToFeed": false,
+       "allowCitations": false,
+       "allowAiTraining": false
+      },
+      "visibilitySetByOwner": false
+     },
+     "createdAt": "2026-12-26T04:21:52.778Z",
+     "updatedAt": "2026-12-26T04:21:52.778Z",
+     "version": 1,
+     "qualityScore": 0.1,
+     "_dtuIds": [
+      "dtu_1f63fc8238fecfce1053"
+     ]
+    }
+   }
+  }
+ ],
+ "POST /api/lens/admin/lart_80e64c56c0cab9eb8180/run": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "analyzedAt": "2026-12-26T04:21:52.747Z",
+     "totalEntries": 5,
+     "uniqueUsers": 2,
+     "timeSpan": {
+      "from": "2026-12-26T04:21:47.414Z",
+      "to": "2026-12-26T04:21:51.663Z"
+     },
+     "anomalies": [],
+     "failedAccessAlerts": [],
+     "ipAlerts": [],
+     "summary": {
+      "totalAnomalies": 0,
+      "rapidFireCount": 0,
+      "frequencySpikeCount": 0,
+      "dormancyAlertCount": 0,
+      "failedAccessAlertCount": 0,
+      "suspiciousIpCount": 0
+     }
+    }
+   }
+  }
+ ],
+ "GET /api/admin/system-health/series": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "series": [
+     {
+      "timestamp": "2026-12-26T04:21:49.155Z",
+      "cpu": 3.4,
+      "memory": 96.9,
+      "disk": 0,
+      "latencyMs": 0,
+      "errorRate": 0
+     },
+     {
+      "timestamp": "2026-12-26T04:21:49.155Z",
+      "cpu": 3.4,
+      "memory": 96.9,
+      "disk": 0,
+      "latencyMs": 0,
+      "errorRate": 0
+     },
+     {
+      "timestamp": "2026-12-26T04:21:49.155Z",
+      "cpu": 3.4,
+      "memory": 96.9,
+      "disk": 0,
+      "latencyMs": 0,
+      "errorRate": 0
+     },
+     {
+      "timestamp": "2026-12-26T04:21:49.155Z",
+      "cpu": 3.4,
+      "memory": 96.9,
+      "disk": 0,
+      "latencyMs": 0,
+      "errorRate": 0
+     },
+     {
+      "timestamp": "2026-12-26T04:21:49.155Z",
+      "cpu": 3.4,
+      "memory": 96.9,
+      "disk": 0,
+      "latencyMs": 0,
+      "errorRate": 0
+     }
+    ],
+    "capacity": 60
+   }
+  }
+ ],
+ "POST /api/lens/admin/lart_385cd9fb2d764139d792/run": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "analyzedAt": "2026-12-26T04:21:52.786Z",
+     "dataPoints": 5,
+     "compositeScore": 79.97,
+     "healthStatus": "degraded",
+     "currentValues": {
+      "cpu": 3.4,
+      "memory": 96.9,
+      "disk": 0,
+      "latencyMs": 0,
+      "errorRate": 0
+     },
+     "componentScores": {
+      "cpu": 99.86,
+      "memory": 0,
+      "disk": 100,
+      "latency": 100,
+      "errorRate": 100
+     },
+     "weights": {
+      "cpu": 0.25,
+      "memory": 0.2,
+      "disk": 0.15,
+      "latency": 0.25,
+      "errorRate": 0.15
+     },
+     "trends": {
+      "cpu": {
+       "slope": 0,
+       "direction": "stable",
+       "concern": "improving"
+      },
+      "memory": {
+       "slope": 0,
+       "direction": "stable",
+       "concern": "improving"
+      },
+      "disk": {
+       "slope": 0,
+       "direction": "stable",
+       "concern": "improving"
+      },
+      "latency": {
+       "slope": 0,
+       "direction": "stable",
+       "concern": "improving"
+      },
+      "errorRate": {
+       "slope": 0,
+       "direction": "stable",
+       "concern": "improving"
+      }
+     },
+     "alerts": [
+      {
+       "metric": "memory",
+       "value": 96.9,
+       "threshold": 90,
+       "severity": "critical"
+      }
+     ]
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,20 @@
+{
+ "POST /api/lens/run atlas.distanceMatrix": [
+  {
+   "status": 400,
+   "data": {
+    "ok": false,
+    "error": "each point needs a finite lat (-90..90) + lon/lng (-180..180)"
+   }
+  }
+ ],
+ "POST /api/lens/run atlas.routeOptimize": [
+  {
+   "status": 400,
+   "data": {
+    "ok": false,
+    "error": "each waypoint needs a finite lat (-90..90) + lon/lng (-180..180)"
+   }
+  }
+ ]
+}

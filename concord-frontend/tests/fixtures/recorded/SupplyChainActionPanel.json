@@ -1,0 +1,73 @@
+{
+ "POST /api/lens/run supplychain.leadTimeAnalysis": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "ordersAnalyzed": 1,
+     "avgLeadTimeDays": 8,
+     "minDays": 8,
+     "maxDays": 8,
+     "reliability": "good"
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run supplychain.supplierScore": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "suppliers": [
+      {
+       "supplier": "Acme",
+       "quality": 90,
+       "delivery": 95,
+       "price": 70,
+       "responsiveness": 80,
+       "scoredOn": [
+        "qualityScore",
+        "onTimePercent",
+        "priceCompetitiveness",
+        "responsiveness"
+       ],
+       "missingInputs": [],
+       "totalScore": 86,
+       "tier": "preferred"
+      }
+     ],
+     "topSupplier": "Acme",
+     "atRisk": 0,
+     "method": "Weighted score over the metrics supplied for each supplier (quality 30 · on-time 30 · price 20 · responsiveness 20); when a metric is absent the weights renormalize over the metrics present, and scoredOn names them."
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run dtu.create": [
+  {
+   "status": 400,
+   "data": {
+    "ok": false,
+    "error": "duplicate_blocked",
+    "reason": "duplicate_blocked"
+   }
+  }
+ ],
+ "POST /api/lens/run chat_agent.do": [
+  {
+   "status": 200,
+   "data": {
+    "ok": false,
+    "error": "fetch failed",
+    "toolCalls": [],
+    "artifacts": [],
+    "turns": 1,
+    "provider": "concord_default",
+    "model": "a-model",
+    "reply": null
+   }
+  }
+ ]
+}

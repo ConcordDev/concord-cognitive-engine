@@ -1,0 +1,125 @@
+{
+ "POST /api/lens/run realestate.capRate": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "capRate": 96,
+     "capRatePct": 96,
+     "noi": 2880,
+     "purchasePrice": 3000,
+     "rating": "excellent",
+     "band": "excellent"
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run realestate.cashFlow": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "estimateOnly": true,
+     "assumptions": [
+      "Vacancy 5% assumed — state vacancyRate to use your figure"
+     ],
+     "monthly": {
+      "grossRent": 250,
+      "effectiveRent": 238,
+      "expenses": 10,
+      "mortgage": 0,
+      "cashFlow": 228
+     },
+     "annual": {
+      "cashFlow": 2730
+     },
+     "positive": true
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run realestate.calc-affordability": [
+  {
+   "status": 400,
+   "data": {
+    "ok": false,
+    "error": "grossIncome must be > 0"
+   }
+  }
+ ],
+ "POST /api/lens/run realestate.calc-rent-vs-buy": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "breakEvenYear": 1,
+     "monthlyBuyTotal": 20,
+     "monthlyRent": 3000,
+     "chartPoints": [
+      {
+       "year": 1,
+       "buyNet": 148,
+       "rentNet": 36000
+      },
+      {
+       "year": 2,
+       "buyNet": 292,
+       "rentNet": 73080
+      },
+      {
+       "year": 3,
+       "buyNet": 435,
+       "rentNet": 111272
+      },
+      {
+       "year": 4,
+       "buyNet": 574,
+       "rentNet": 150611
+      },
+      {
+       "year": 5,
+       "buyNet": 710,
+       "rentNet": 191129
+      }
+     ],
+     "estimateOnly": true,
+     "assumptions": [
+      "Appreciation 3%/yr assumed",
+      "Rent inflation 3%/yr assumed",
+      "Taxes/insurance/maintenance approximated at 1.8% of price per year",
+      "Past-style arithmetic on stated assumptions — not a prediction or advice"
+     ],
+     "verdict": "On these assumptions, buying breaks even after 1 years."
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run dtu.create": [
+  {
+   "status": 400,
+   "data": {
+    "ok": false,
+    "error": "duplicate_blocked",
+    "reason": "duplicate_blocked"
+   }
+  }
+ ],
+ "POST /api/lens/run chat_agent.do": [
+  {
+   "status": 200,
+   "data": {
+    "ok": false,
+    "error": "fetch failed",
+    "toolCalls": [],
+    "artifacts": [],
+    "turns": 1,
+    "provider": "concord_default",
+    "model": "a-model",
+    "reply": null
+   }
+  }
+ ]
+}

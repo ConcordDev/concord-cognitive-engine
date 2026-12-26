@@ -1,0 +1,160 @@
+{
+ "POST /api/lens/run electrical.diagramList": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "diagrams": []
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "diagrams": [
+      {
+       "id": "diag_l_my3wxmbz",
+       "name": "Sample",
+       "nodes": [],
+       "edges": [],
+       "createdAt": "2026-12-26T04:22:04.367Z",
+       "updatedAt": "2026-12-26T04:22:04.367Z"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "diagrams": [
+      {
+       "id": "diag_l_my3wxmbz",
+       "name": "Sample",
+       "nodes": [
+        {
+         "id": "node_m_my3wxmcz",
+         "kind": "utility",
+         "label": "Sample",
+         "rating": "Sample",
+         "parentId": null
+        }
+       ],
+       "edges": [],
+       "createdAt": "2026-12-26T04:22:04.367Z",
+       "updatedAt": "2026-12-26T04:22:04.403Z"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "diagrams": [
+      {
+       "id": "diag_l_my3wxmbz",
+       "name": "Sample",
+       "nodes": [],
+       "edges": [],
+       "createdAt": "2026-12-26T04:22:04.367Z",
+       "updatedAt": "2026-12-26T04:22:04.458Z"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "diagrams": []
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run electrical.diagramCreate": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "id": "diag_l_my3wxmbz",
+     "name": "Sample",
+     "nodes": [],
+     "edges": [],
+     "createdAt": "2026-12-26T04:22:04.367Z",
+     "updatedAt": "2026-12-26T04:22:04.367Z"
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run electrical.diagramAddNode": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "diagram": {
+      "id": "diag_l_my3wxmbz",
+      "name": "Sample",
+      "nodes": [
+       {
+        "id": "node_m_my3wxmcz",
+        "kind": "utility",
+        "label": "Sample",
+        "rating": "Sample",
+        "parentId": null
+       }
+      ],
+      "edges": [],
+      "createdAt": "2026-12-26T04:22:04.367Z",
+      "updatedAt": "2026-12-26T04:22:04.403Z"
+     },
+     "node": {
+      "id": "node_m_my3wxmcz",
+      "kind": "utility",
+      "label": "Sample",
+      "rating": "Sample",
+      "parentId": null
+     }
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run electrical.diagramRemoveNode": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "id": "diag_l_my3wxmbz",
+     "name": "Sample",
+     "nodes": [],
+     "edges": [],
+     "createdAt": "2026-12-26T04:22:04.367Z",
+     "updatedAt": "2026-12-26T04:22:04.458Z"
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run electrical.diagramDelete": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "deleted": 1
+    }
+   }
+  }
+ ]
+}

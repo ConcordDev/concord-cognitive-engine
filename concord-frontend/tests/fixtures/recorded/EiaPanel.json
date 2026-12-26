@@ -1,0 +1,98 @@
+{
+ "POST /api/dtus": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "dtu": {
+     "id": "dtu_cbbedb564af9e02e18df",
+     "title": "US electricity rate — 16.4¢/kWh (2026-03)",
+     "tags": [
+      "real-data",
+      "eia",
+      "energy",
+      "electricity",
+      "rates"
+     ],
+     "tier": "regular",
+     "lineage": [],
+     "source": "eia",
+     "meta": {
+      "apiProvider": "eia",
+      "fetchedAt": "2026-06-15T16:00:00.000Z",
+      "rawSnapshot": "{\"state\":\"CA\",\"sector\":\"RES\",\"latest\":{\"period\":\"2026-03\",\"priceCentsPerKwh\":16.4},\"yearOverYearChangePct\":2.4,\"monthlySeries\":[{\"period\":\"2026-03\",\"priceCentsPerKwh\":16.4},{\"period\":\"2026-02\",\"priceCentsPerKwh\":16.1}]}",
+      "contentClass": "dataset",
+      "skipAutoTag": true
+     },
+     "origin": {
+      "kind": "native"
+     },
+     "ownerId": "recorder",
+     "visibility": "private",
+     "consent": {
+      "publishToMarketplace": false,
+      "shareToFeed": false,
+      "allowCitations": false,
+      "allowAiTraining": false
+     },
+     "federation_tier": "local",
+     "location_regional": null,
+     "location_national": null,
+     "creatorType": "user",
+     "core": {
+      "definitions": [],
+      "invariants": [],
+      "examples": [],
+      "claims": [],
+      "nextActions": []
+     },
+     "human": {
+      "summary": "State: US Latest: 2026-03 · 16.4¢/kWh YoY change: 2.4% Monthly series (12 months): [{\"period\":\"2026-03\",\"priceCentsPerKwh\":16.4},{\"period\":\"2026-02\",\"priceCentsPerKwh\":16.1}]",
+      "bullets": [],
+      "examples": []
+     },
+     "machine": {
+      "notes": "State: US\nLatest: 2026-03 · 16.4¢/kWh\nYoY change: 2.4%\nMonthly series (12 months): [{\"period\":\"2026-03\",\"priceCentsPerKwh\":16.4},{\"period\":\"2026-02\",\"priceCentsPerKwh\":16.1}]"
+     },
+     "cretiHuman": "# US electricity rate — 16.4¢/kWh (2026-03)\n\n## Summary\nState: US Latest: 2026-03 · 16.4¢/kWh YoY change: 2.4% Monthly series (12 months): [{\"period\":\"2026-03\",\"priceCentsPerKwh\":16.4},{\"period\":\"2026-02\",\"priceCentsPerKwh\":16.1}]",
+     "scope": "local",
+     "createdAt": "2026-12-26T04:22:05.252Z",
+     "updatedAt": "2026-12-26T04:22:05.253Z",
+     "authority": {
+      "model": "council",
+      "score": 1,
+      "votes": {},
+      "contentClass": "dataset"
+     },
+     "domain": null,
+     "contentClass": "dataset",
+     "license": {
+      "scopes": [
+       "private"
+      ],
+      "holderScopes": {},
+      "listingScopes": [],
+      "version": 1,
+      "updatedAt": "2026-12-26T04:22:05.252Z"
+     },
+     "content": "State: US\nLatest: 2026-03 · 16.4¢/kWh\nYoY change: 2.4%\nMonthly series (12 months): [{\"period\":\"2026-03\",\"priceCentsPerKwh\":16.4},{\"period\":\"2026-02\",\"priceCentsPerKwh\":16.1}]",
+     "hash": "1609afbd31f2546f",
+     "_skipAutoTag": true,
+     "skipAutoTag": true,
+     "stats": {
+      "uses": 0,
+      "lastUsedAt": null,
+      "contexts": []
+     },
+     "abstraction": {
+      "score": 0,
+      "uses": 0,
+      "contexts": 0,
+      "hasTests": false,
+      "richness": 0
+     }
+    }
+   }
+  }
+ ]
+}

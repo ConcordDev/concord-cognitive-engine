@@ -1,0 +1,291 @@
+{
+ "POST /api/lens/run insurance.coverageGap": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "recordedCurrentTypes": [],
+     "typesWithNoCurrentRecord": [
+      "health",
+      "auto",
+      "home",
+      "life",
+      "liability"
+     ],
+     "noCurrentRecordCount": 6,
+     "expiringSoon": [],
+     "totalPolicies": 1,
+     "today": "2026-12-26",
+     "note": "No cover recorded here — check your documents. This shows what you have recorded. It is not advice and not a coverage determination."
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run insurance.lossRatioReport": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "generatedAt": "2026-12-26T04:22:10.127Z",
+     "premiumsCollected": 1200,
+     "claimsPaid": 3200,
+     "lossRatio": 266.67,
+     "claimFrequency": 1,
+     "averageSeverity": 3200,
+     "totalPolicies": 1,
+     "totalClaims": 1,
+     "assessment": "unprofitable"
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run insurance.renewalAlert": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "checkedAt": "2026-12-26T04:22:10.170Z",
+     "totalPolicies": 1,
+     "totalUpcomingRenewals": 0,
+     "premiumAtRisk": 0,
+     "within30Days": [],
+     "within60Days": [],
+     "within90Days": [],
+     "urgentCount": 0
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run insurance.riskScore": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "risk": "Sample",
+     "probability": 1,
+     "impact": 1,
+     "rawScore": 1,
+     "normalizedScore": 4,
+     "mitigations": 0,
+     "mitigatedScore": 1,
+     "level": "low"
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run insurance.commissionSummary": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "totalPolicies": 1,
+     "totalPremium": 1200,
+     "totalCommission": 144,
+     "effectiveRate": 12,
+     "byTier": [
+      {
+       "tier": "standard",
+       "policyCount": 1,
+       "totalPremium": 1200,
+       "totalCommission": 144,
+       "avgRate": 12
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run insurance.claimStatus": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "byStatus": {
+      "paid": 1
+     },
+     "aging": {
+      "under30": 0,
+      "between30_60": 0,
+      "between60_90": 0,
+      "over90": 1
+     },
+     "totalClaims": 1,
+     "totalAmount": 3200,
+     "openClaims": 0
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run dtu.create": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "ok": true,
+     "dtu": {
+      "id": "dtu_65f2d6f8cc31989730a3",
+      "title": "Insurance — Sample",
+      "tags": [
+       "insurance",
+       "risk",
+       "low"
+      ],
+      "tier": "regular",
+      "lineage": [],
+      "source": "insurance:book:mint",
+      "meta": {
+       "visibility": "private",
+       "consent": {
+        "allowCitations": false
+       },
+       "insurance": {
+        "gap": {
+         "recordedCurrentTypes": [],
+         "typesWithNoCurrentRecord": [
+          "health",
+          "auto",
+          "home",
+          "life",
+          "liability"
+         ],
+         "noCurrentRecordCount": 6,
+         "expiringSoon": [],
+         "totalPolicies": 1,
+         "today": "2026-12-26",
+         "note": "No cover recorded here — check your documents. This shows what you have recorded. It is not advice and not a coverage determination."
+        },
+        "loss": {
+         "generatedAt": "2026-12-26T04:22:10.127Z",
+         "premiumsCollected": 1200,
+         "claimsPaid": 3200,
+         "lossRatio": 266.67,
+         "claimFrequency": 1,
+         "averageSeverity": 3200,
+         "totalPolicies": 1,
+         "totalClaims": 1,
+         "assessment": "unprofitable"
+        },
+        "renewal": {
+         "checkedAt": "2026-12-26T04:22:10.170Z",
+         "totalPolicies": 1,
+         "totalUpcomingRenewals": 0,
+         "premiumAtRisk": 0,
+         "within30Days": [],
+         "within60Days": [],
+         "within90Days": [],
+         "urgentCount": 0
+        },
+        "risk": {
+         "risk": "Sample",
+         "probability": 1,
+         "impact": 1,
+         "rawScore": 1,
+         "normalizedScore": 4,
+         "mitigations": 0,
+         "mitigatedScore": 1,
+         "level": "low"
+        }
+       },
+       "contentClass": "knowledge",
+       "skipAutoTag": true
+      },
+      "origin": {
+       "kind": "native"
+      },
+      "ownerId": "recorder",
+      "visibility": "private",
+      "consent": {
+       "publishToMarketplace": false,
+       "shareToFeed": false,
+       "allowCitations": false,
+       "allowAiTraining": false
+      },
+      "federation_tier": "local",
+      "location_regional": null,
+      "location_national": null,
+      "creatorType": "user",
+      "core": {
+       "definitions": [],
+       "invariants": [],
+       "examples": [],
+       "claims": [],
+       "nextActions": []
+      },
+      "human": {
+       "summary": "",
+       "bullets": [],
+       "examples": []
+      },
+      "machine": {},
+      "cretiHuman": "# Insurance — Sample",
+      "scope": "local",
+      "createdAt": "2026-12-26T04:22:10.386Z",
+      "updatedAt": "2026-12-26T04:22:10.386Z",
+      "authority": {
+       "model": "council",
+       "score": 1,
+       "votes": {},
+       "contentClass": "knowledge"
+      },
+      "domain": null,
+      "contentClass": "knowledge",
+      "license": {
+       "scopes": [
+        "private"
+       ],
+       "holderScopes": {},
+       "listingScopes": [],
+       "version": 1,
+       "updatedAt": "2026-12-26T04:22:10.386Z"
+      },
+      "hash": "fce9862564ce6286",
+      "_skipAutoTag": true,
+      "skipAutoTag": true,
+      "stats": {
+       "uses": 0,
+       "lastUsedAt": null,
+       "contexts": []
+      },
+      "abstraction": {
+       "score": 0,
+       "uses": 0,
+       "contexts": 0,
+       "hasTests": false,
+       "richness": 0
+      }
+     }
+    }
+   }
+  },
+  {
+   "status": 400,
+   "data": {
+    "ok": false,
+    "error": "duplicate_blocked",
+    "reason": "duplicate_blocked"
+   }
+  }
+ ],
+ "POST /api/lens/run chat_agent.do": [
+  {
+   "status": 200,
+   "data": {
+    "ok": false,
+    "error": "fetch failed",
+    "toolCalls": [],
+    "artifacts": [],
+    "turns": 1,
+    "provider": "concord_default",
+    "model": "a-model",
+    "reply": null
+   }
+  }
+ ]
+}

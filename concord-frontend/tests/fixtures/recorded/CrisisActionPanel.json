@@ -1,0 +1,234 @@
+{
+ "POST /api/lens/run cri.east-region power outage": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "timeline": [
+      {
+       "name": "Detect & triage",
+       "startMinute": 0,
+       "endMinute": 15,
+       "duration": 15,
+       "slack": 0,
+       "isCritical": true,
+       "absoluteStart": "2026-12-26T04:22:01.073Z",
+       "absoluteEnd": "2026-12-26T04:37:01.073Z",
+       "resources": [],
+       "slaStatus": "no_sla",
+       "slaDeadline": null
+      },
+      {
+       "name": "Contain",
+       "startMinute": 15,
+       "endMinute": 75,
+       "duration": 60,
+       "slack": 0,
+       "isCritical": true,
+       "absoluteStart": "2026-12-26T04:37:01.073Z",
+       "absoluteEnd": "2026-12-26T05:37:01.073Z",
+       "resources": [],
+       "slaStatus": "no_sla",
+       "slaDeadline": null
+      },
+      {
+       "name": "Eradicate & mitigate",
+       "startMinute": 75,
+       "endMinute": 315,
+       "duration": 240,
+       "slack": 0,
+       "isCritical": true,
+       "absoluteStart": "2026-12-26T05:37:01.073Z",
+       "absoluteEnd": "2026-12-26T09:37:01.073Z",
+       "resources": [],
+       "slaStatus": "no_sla",
+       "slaDeadline": null
+      },
+      {
+       "name": "Recover",
+       "startMinute": 315,
+       "endMinute": 795,
+       "duration": 480,
+       "slack": 0,
+       "isCritical": true,
+       "absoluteStart": "2026-12-26T09:37:01.073Z",
+       "absoluteEnd": "2026-12-26T17:37:01.073Z",
+       "resources": [],
+       "slaStatus": "no_sla",
+       "slaDeadline": null
+      },
+      {
+       "name": "Review & learn",
+       "startMinute": 795,
+       "endMinute": 915,
+       "duration": 120,
+       "slack": 0,
+       "isCritical": true,
+       "absoluteStart": "2026-12-26T17:37:01.073Z",
+       "absoluteEnd": "2026-12-26T19:37:01.073Z",
+       "resources": [],
+       "slaStatus": "no_sla",
+       "slaDeadline": null
+      }
+     ],
+     "planSource": "standard-5-phase",
+     "phases": [
+      {
+       "phase": "Detect & triage",
+       "window": "0–15 min",
+       "actions": [
+        "Confirm the incident and open the crisis record",
+        "Classify severity and notify the response lead"
+       ]
+      },
+      {
+       "phase": "Contain",
+       "window": "15–75 min",
+       "actions": [
+        "Stop the spread: isolate affected systems or areas",
+        "Freeze changes that could worsen impact"
+       ]
+      },
+      {
+       "phase": "Eradicate & mitigate",
+       "window": "75–315 min",
+       "actions": [
+        "Remove the root cause",
+        "Apply mitigations for affected stakeholders"
+       ]
+      },
+      {
+       "phase": "Recover",
+       "window": "315–795 min",
+       "actions": [
+        "Restore normal operations in stages",
+        "Verify recovery against pre-incident baselines"
+       ]
+      },
+      {
+       "phase": "Review & learn",
+       "window": "795–915 min",
+       "actions": [
+        "Run a blameless post-incident review",
+        "Record corrective actions with owners and dates"
+       ]
+      }
+     ],
+     "totalDurationHours": 15.3,
+     "criticalPath": [
+      "Detect & triage",
+      "Contain",
+      "Eradicate & mitigate",
+      "Recover",
+      "Review & learn"
+     ],
+     "totalDurationMinutes": 915,
+     "estimatedCompletion": "2026-12-26T19:37:01.073Z",
+     "startTime": "2026-12-26T04:22:01.073Z",
+     "resourceAllocation": {},
+     "sla": {
+      "breaches": 0,
+      "breachedSteps": [],
+      "allWithinSla": true
+     },
+     "stepCount": 5,
+     "criticalPathLength": 5
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run cri.stakeholderImpact": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "stakeholders": [
+      {
+       "name": "Sample",
+       "type": "internal",
+       "influence": 3,
+       "dependence": 3,
+       "proximity": 3,
+       "impactScore": 6,
+       "urgencyScore": 6,
+       "quadrant": "manage_closely",
+       "communicationTier": 1,
+       "communicationTimeframe": "within 1 hour",
+       "group": "Sample",
+       "impact": "high",
+       "priority": "tier 1 — within 1 hour"
+      }
+     ],
+     "totalAffected": 1,
+     "communicationPriority": [
+      {
+       "name": "Sample",
+       "type": "internal",
+       "influence": 3,
+       "dependence": 3,
+       "proximity": 3,
+       "impactScore": 6,
+       "urgencyScore": 6,
+       "quadrant": "manage_closely",
+       "communicationTier": 1,
+       "communicationTimeframe": "within 1 hour"
+      }
+     ],
+     "quadrantAnalysis": {
+      "manage_closely": {
+       "count": 1,
+       "stakeholders": [
+        "Sample"
+       ]
+      }
+     },
+     "typeDistribution": {
+      "internal": 1
+     },
+     "typeImpactSummary": [
+      {
+       "type": "internal",
+       "count": 1,
+       "avgImpact": 6
+      }
+     ],
+     "metrics": {
+      "totalStakeholders": 1,
+      "avgImpactScore": 6,
+      "maxImpactScore": 6,
+      "tier1Count": 1,
+      "regulatoryCount": 0
+     },
+     "crisisType": "general"
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run dtu.create": [
+  {
+   "status": 400,
+   "data": {
+    "ok": false,
+    "error": "duplicate_blocked",
+    "reason": "duplicate_blocked"
+   }
+  }
+ ],
+ "POST /api/lens/run chat_agent.do": [
+  {
+   "status": 200,
+   "data": {
+    "ok": false,
+    "error": "fetch failed",
+    "toolCalls": [],
+    "artifacts": [],
+    "turns": 1,
+    "provider": "concord_default",
+    "model": "a-model",
+    "reply": null
+   }
+  }
+ ]
+}

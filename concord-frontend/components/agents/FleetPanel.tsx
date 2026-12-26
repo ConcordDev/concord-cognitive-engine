@@ -540,7 +540,7 @@ export function FleetPanel() {
                               <TypeIcon className="w-5 h-5" />
                             </div>
                             <div>
-                              <h3 className="font-bold text-white group-hover:text-neon-cyan transition-colors">{agent.name}</h3>
+                              <h3 className="font-bold text-white group-hover:text-neon-cyan transition-colors"><button type="button" className="text-left">{agent.name}</button></h3>
                               <span className="text-[10px] text-gray-400 uppercase tracking-wider">{agent.type}</span>
                             </div>
                           </div>
@@ -875,7 +875,7 @@ export function FleetPanel() {
                       <h3 className="font-semibold text-white flex items-center gap-2">
                         <BarChart3 className="w-4 h-4 text-neon-cyan" /> Action Result
                       </h3>
-                      <button onClick={() => setActionResult(null)} className="text-gray-400 hover:text-white" aria-label="Xcircle">
+                      <button onClick={() => setActionResult(null)} className="text-gray-400 hover:text-white" aria-label="Close">
                         <XCircle className="w-4 h-4" />
                       </button>
                     </div>
@@ -1286,7 +1286,7 @@ export function FleetPanel() {
                 <h2 className="text-lg font-bold text-white flex items-center gap-2">
                   <Plus className="w-5 h-5 text-neon-cyan" /> Create New Agent
                 </h2>
-                <button onClick={() => setShowCreate(false)} className="text-gray-400 hover:text-white" aria-label="Xcircle">
+                <button onClick={() => setShowCreate(false)} className="text-gray-400 hover:text-white" aria-label="Close">
                   <XCircle className="w-5 h-5" />
                 </button>
               </div>

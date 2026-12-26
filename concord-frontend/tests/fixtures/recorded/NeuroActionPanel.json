@@ -1,0 +1,282 @@
+{
+ "POST /api/lens/run neuro.frequencyAnalysis": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "channels": [
+      {
+       "channel": "Fz",
+       "sampleRate": 256,
+       "sampleCount": 1024,
+       "bands": {
+        "delta": {
+         "absolutePower": 0.000473,
+         "relativePower": 0.59,
+         "label": "Delta (0.5-4 Hz)",
+         "association": "deep sleep"
+        },
+        "theta": {
+         "absolutePower": 0.000001,
+         "relativePower": 0,
+         "label": "Theta (4-8 Hz)",
+         "association": "drowsiness, meditation"
+        },
+        "alpha": {
+         "absolutePower": 0.067476,
+         "relativePower": 84.56,
+         "label": "Alpha (8-13 Hz)",
+         "association": "relaxed wakefulness"
+        },
+        "beta": {
+         "absolutePower": 0.011789,
+         "relativePower": 14.77,
+         "label": "Beta (13-30 Hz)",
+         "association": "active thinking, focus"
+        },
+        "gamma": {
+         "absolutePower": 0.000045,
+         "relativePower": 0.06,
+         "label": "Gamma (30-100 Hz)",
+         "association": "higher cognition, binding"
+        }
+       },
+       "peakFrequency": 10,
+       "totalPower": 0.079798,
+       "dominantBand": {
+        "name": "alpha",
+        "absolutePower": 0.067476,
+        "relativePower": 84.56,
+        "label": "Alpha (8-13 Hz)",
+        "association": "relaxed wakefulness"
+       },
+       "indices": {
+        "alphaBetaRatio": 5.724,
+        "thetaBetaRatio": 0,
+        "arousalLevel": "relaxed",
+        "attentionIndex": "high"
+       }
+      },
+      {
+       "channel": "Pz",
+       "sampleRate": 256,
+       "sampleCount": 1024,
+       "bands": {
+        "delta": {
+         "absolutePower": 0.09184,
+         "relativePower": 95.47,
+         "label": "Delta (0.5-4 Hz)",
+         "association": "deep sleep"
+        },
+        "theta": {
+         "absolutePower": 0.000004,
+         "relativePower": 0,
+         "label": "Theta (4-8 Hz)",
+         "association": "drowsiness, meditation"
+        },
+        "alpha": {
+         "absolutePower": 0.004252,
+         "relativePower": 4.42,
+         "label": "Alpha (8-13 Hz)",
+         "association": "relaxed wakefulness"
+        },
+        "beta": {
+         "absolutePower": 0.000013,
+         "relativePower": 0.01,
+         "label": "Beta (13-30 Hz)",
+         "association": "active thinking, focus"
+        },
+        "gamma": {
+         "absolutePower": 0.000059,
+         "relativePower": 0.06,
+         "label": "Gamma (30-100 Hz)",
+         "association": "higher cognition, binding"
+        }
+       },
+       "peakFrequency": 2,
+       "totalPower": 0.096197,
+       "dominantBand": {
+        "name": "delta",
+        "absolutePower": 0.09184,
+        "relativePower": 95.47,
+        "label": "Delta (0.5-4 Hz)",
+        "association": "deep sleep"
+       },
+       "indices": {
+        "alphaBetaRatio": 327.077,
+        "thetaBetaRatio": 0.308,
+        "arousalLevel": "relaxed",
+        "attentionIndex": "high"
+       }
+      }
+     ],
+     "channelCount": 2
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run neuro.connectivityAnalysis": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "channelCount": 2,
+     "correlationMatrix": {
+      "labels": [
+       "Fz",
+       "Pz"
+      ],
+      "matrix": [
+       [
+        1,
+        0.2688
+       ],
+       [
+        0.2688,
+        1
+       ]
+      ]
+     },
+     "significantConnections": [],
+     "totalConnections": 0,
+     "networkMetrics": {
+      "averageConnectivity": 0,
+      "density": 0,
+      "strongConnections": 0
+     },
+     "hubs": [
+      {
+       "channel": "Fz",
+       "connectivityScore": 0
+      },
+      {
+       "channel": "Pz",
+       "connectivityScore": 0
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run neuro.erpAnalysis": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "epochCount": 1,
+     "epochLength": 256,
+     "sampleRate": 256,
+     "durationMs": 1000,
+     "grandAverage": [
+      0.079,
+      0.335,
+      0.55,
+      0.694,
+      0.734
+     ],
+     "peaks": [
+      {
+       "latencyMs": 16,
+       "amplitude": 0.734,
+       "polarity": "positive",
+       "component": null,
+       "sampleIndex": 4,
+       "standardError": null
+      },
+      {
+       "latencyMs": 82,
+       "amplitude": -0.731,
+       "polarity": "negative",
+       "component": "N100",
+       "sampleIndex": 21,
+       "standardError": null
+      },
+      {
+       "latencyMs": 117,
+       "amplitude": 0.751,
+       "polarity": "positive",
+       "component": "P100",
+       "sampleIndex": 30,
+       "standardError": null
+      },
+      {
+       "latencyMs": 219,
+       "amplitude": 0.788,
+       "polarity": "positive",
+       "component": null,
+       "sampleIndex": 56,
+       "standardError": null
+      },
+      {
+       "latencyMs": 316,
+       "amplitude": 0.817,
+       "polarity": "positive",
+       "component": "P300",
+       "sampleIndex": 81,
+       "standardError": null
+      }
+     ],
+     "snr": 1.73,
+     "snrQuality": "poor",
+     "baselineRms": 0.471,
+     "peakAmplitude": 0.817,
+     "identifiedComponents": [
+      {
+       "component": "N100",
+       "latencyMs": 82,
+       "amplitude": -0.731
+      },
+      {
+       "component": "P100",
+       "latencyMs": 117,
+       "amplitude": 0.751
+      },
+      {
+       "component": "P300",
+       "latencyMs": 316,
+       "amplitude": 0.817
+      },
+      {
+       "component": "N400",
+       "latencyMs": 484,
+       "amplitude": -0.732
+      },
+      {
+       "component": "P600",
+       "latencyMs": 516,
+       "amplitude": 0.752
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run dtu.create": [
+  {
+   "status": 400,
+   "data": {
+    "ok": false,
+    "error": "duplicate_blocked",
+    "reason": "duplicate_blocked"
+   }
+  }
+ ],
+ "POST /api/lens/run chat_agent.do": [
+  {
+   "status": 200,
+   "data": {
+    "ok": false,
+    "error": "fetch failed",
+    "toolCalls": [],
+    "artifacts": [],
+    "turns": 1,
+    "provider": "concord_default",
+    "model": "a-model",
+    "reply": null
+   }
+  }
+ ]
+}

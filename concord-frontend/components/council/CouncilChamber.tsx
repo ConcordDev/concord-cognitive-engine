@@ -2315,7 +2315,7 @@ export default function CouncilLensPage() {
                         <button
                           onClick={() => handleApproveBudgetItem(b.id, false)}
                           className="p-1 text-red-400 hover:bg-red-500/20 rounded"
-                        aria-label="Xcircle">
+                        aria-label="Close">
                           <XCircle className="w-4 h-4" />
                         </button>
                       </div>
@@ -2393,7 +2393,7 @@ export default function CouncilLensPage() {
                         <button
                           onClick={() => handleApproveBudgetItem(b.id, false)}
                           className="p-1 text-red-400 hover:bg-red-500/20 rounded"
-                        aria-label="Xcircle">
+                        aria-label="Close">
                           <XCircle className="w-4 h-4" />
                         </button>
                       </div>

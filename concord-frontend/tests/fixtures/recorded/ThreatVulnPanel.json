@@ -1,0 +1,164 @@
+{
+ "POST /api/lens/run security.threatAssessment": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "assessedAt": "2026-12-26T04:22:20.567Z",
+     "threatsAssessed": 2,
+     "overallRiskScore": 9,
+     "overallRiskLevel": "medium",
+     "criticalCount": 0,
+     "highCount": 0,
+     "assessments": [
+      {
+       "name": "Sample",
+       "type": "Sample",
+       "probability": 3,
+       "impact": 3,
+       "riskScore": 9,
+       "riskLevel": "medium",
+       "vulnerabilities": 5,
+       "existingControls": 5,
+       "controlEffectiveness": 100,
+       "residualRisk": 0,
+       "mitigations": [
+        "Address 5 identified vulnerabilities"
+       ]
+      },
+      {
+       "name": "Sample",
+       "type": "Sample",
+       "probability": 3,
+       "impact": 3,
+       "riskScore": 9,
+       "riskLevel": "medium",
+       "vulnerabilities": 5,
+       "existingControls": 5,
+       "controlEffectiveness": 100,
+       "residualRisk": 0,
+       "mitigations": [
+        "Address 5 identified vulnerabilities"
+       ]
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run security.vulnerabilityScan": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "scannedAt": "2026-12-26T04:22:20.570Z",
+     "systemsScanned": 2,
+     "totalFindings": 0,
+     "criticalCount": 0,
+     "highCount": 0,
+     "mediumCount": 0,
+     "bySeverity": {},
+     "findings": []
+    }
+   }
+  }
+ ],
+ "POST /api/dtus": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "dtu": {
+     "id": "dtu_b4f59369b124f9682c5b",
+     "title": "Security — 2 threats · 0 findings",
+     "tags": [
+      "real-data",
+      "concord-security-threats-vulns",
+      "security",
+      "risk",
+      "vulnerability"
+     ],
+     "tier": "regular",
+     "lineage": [],
+     "source": "concord-security-threats-vulns",
+     "meta": {
+      "apiProvider": "concord-security-threats-vulns",
+      "fetchedAt": "2026-06-15T16:00:00.000Z",
+      "rawSnapshot": "{\"threats\":[{\"name\":\"Sample\",\"type\":\"Sample\",\"probability\":3,\"impact\":3,\"vulnerabilities\":5,\"activeControls\":5,\"totalControls\":5},{\"name\":\"Sample\",\"type\":\"Sample\",\"probability\":3,\"impact\":3,\"vulnerabilities\":5,\"activeControls\":5,\"totalControls\":5}],\"systems\":[{\"hostname\":\"Sample\",\"firewall\":true,\"encryption\":true,\"mfa\":true,\"defaultCredentials\":false},{\"hostname\":\"Sample\",\"firewall\":true,\"encryption\":true,\"mfa\":true,\"defaultCredentials\":false}],\"threatResult\":{\"assessedAt\":\"2026-12-26T04:22:20.567Z\",\"threatsAssessed\":2,\"overallRiskScore\":9,\"overallRiskLevel\":\"medium\",\"criticalCount\":0,\"highCount\":0,\"assessments\":[{\"name\":\"Sample\",\"type\":\"Sample\",\"probability\":3,\"impact\":3,\"riskScore\":9,\"riskLevel\":\"medium\",\"vulnerabilities\":5,\"existingControls\":5,\"controlEffectiveness\":100,\"residualRisk\":0,\"mitigations\":[\"Address 5 identified vulnerabilities\"]},{\"name\":\"Sample\",\"type\":\"Sample\",\"probability\":3,\"impact\":3,\"riskScore\":9,\"riskLevel\":\"medium\",\"vulnerabilities\":5,\"existingControls\":5,\"controlEffectiveness\":100,\"residualRisk\":0,\"mitigations\":[\"Address 5 identified vulnerabilities\"]}]},\"scanResult\":{\"scannedAt\":\"2026-12-26T04:22:20.570Z\",\"systemsScanned\":2,\"totalFindings\":0,\"criticalCount\":0,\"highCount\":0,\"mediumCount\":0,\"bySeverity\":{},\"findings\":[]}}",
+      "contentClass": "dataset",
+      "skipAutoTag": true
+     },
+     "origin": {
+      "kind": "native"
+     },
+     "ownerId": "recorder",
+     "visibility": "private",
+     "consent": {
+      "publishToMarketplace": false,
+      "shareToFeed": false,
+      "allowCitations": false,
+      "allowAiTraining": false
+     },
+     "federation_tier": "local",
+     "location_regional": null,
+     "location_national": null,
+     "creatorType": "user",
+     "core": {
+      "definitions": [],
+      "invariants": [],
+      "examples": [],
+      "claims": [],
+      "nextActions": []
+     },
+     "human": {
+      "summary": "Threats: Sample (medium) — risk 9, residual 0, controls 100% Mitigations: Address 5 identified vulnerabilities Sample (medium) — risk 9, residual 0, controls 100% Mitigations: Address 5 identified vulnerabilities Vulnerability findings (0):",
+      "bullets": [],
+      "examples": []
+     },
+     "machine": {
+      "notes": "Threats:\n  Sample (medium) — risk 9, residual 0, controls 100%\n    Mitigations: Address 5 identified vulnerabilities\n  Sample (medium) — risk 9, residual 0, controls 100%\n    Mitigations: Address 5 identified vulnerabilities\n\nVulnerability findings (0):\n"
+     },
+     "cretiHuman": "# Security — 2 threats · 0 findings\n\n## Summary\nThreats: Sample (medium) — risk 9, residual 0, controls 100% Mitigations: Address 5 identified vulnerabilities Sample (medium) — risk 9, residual 0, controls 100% Mitigations: Address 5 identified vulnerabilities Vulnerability findings (0):",
+     "scope": "local",
+     "createdAt": "2026-12-26T04:22:20.624Z",
+     "updatedAt": "2026-12-26T04:22:20.625Z",
+     "authority": {
+      "model": "council",
+      "score": 1,
+      "votes": {},
+      "contentClass": "dataset"
+     },
+     "domain": null,
+     "contentClass": "dataset",
+     "license": {
+      "scopes": [
+       "private"
+      ],
+      "holderScopes": {},
+      "listingScopes": [],
+      "version": 1,
+      "updatedAt": "2026-12-26T04:22:20.624Z"
+     },
+     "content": "Threats:\n  Sample (medium) — risk 9, residual 0, controls 100%\n    Mitigations: Address 5 identified vulnerabilities\n  Sample (medium) — risk 9, residual 0, controls 100%\n    Mitigations: Address 5 identified vulnerabilities\n\nVulnerability findings (0):\n",
+     "hash": "f448b42e6a55d2b7",
+     "_skipAutoTag": true,
+     "skipAutoTag": true,
+     "stats": {
+      "uses": 0,
+      "lastUsedAt": null,
+      "contexts": []
+     },
+     "abstraction": {
+      "score": 0,
+      "uses": 0,
+      "contexts": 0,
+      "hasTests": false,
+      "richness": 0
+     }
+    }
+   }
+  }
+ ]
+}

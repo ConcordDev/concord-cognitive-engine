@@ -1395,7 +1395,6 @@ async function _executeToolCallImpl(ctx, runMacro, lensActions, call) {
         const brief = (run) => run && ({ samples: run.samples, mode: run.mode, anyCheckNotMet: run.probabilityAnyNotMet, checks: run.checks.slice(0, 10).map((c) => ({ check: c.check, utilization: c.nominalUtilization, range90: [c.utilization.p05, c.utilization.p95], probabilityNotMet: c.probabilityNotMet, movedMostBy: c.driver?.input || null })), varied: run.inputs.map((i) => `${i.input}: CoV ${i.cov} (${i.source})`), notVaried: run.warnings });
         return { tool: call.tool, ok: true, key: "conkay_build_uncertainty", input, result: { asWritten: brief(r.asWritten), withoutSafetyFactors: brief(r.withoutSafetyFactors) } };
       }
-      case "conkay_build_make":
       case "conkay_materials": {
         const p = call.params, db = ctx?.db || null, userId = ctx?.userId || null;
         const action = String(p.action || "list").toLowerCase();
@@ -1415,6 +1414,7 @@ async function _executeToolCallImpl(ctx, runMacro, lensActions, call) {
         }
         return { tool: call.tool, ok: false, error: `conkay_materials action is list, save or delete (got "${action}")` };
       }
+      case "conkay_build_make":
       case "conkay_build_measured": {
         const p = call.params, buildId = String(p.buildId || p.id || "").slice(0, 64), db = ctx?.db || null, userId = ctx?.userId || null;
         if (!buildId) return { tool: call.tool, ok: false, error: `${call.tool} needs the open build's id` };

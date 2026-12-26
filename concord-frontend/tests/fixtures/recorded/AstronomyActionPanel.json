@@ -1,0 +1,82 @@
+{
+ "POST /api/lens/run astronomy.apod": [
+  {
+   "status": 200,
+   "data": {
+    "ok": false,
+    "error": "nasa apod unreachable: fetch failed"
+   }
+  }
+ ],
+ "POST /api/lens/run astronomy.iss-current-location": [
+  {
+   "status": 200,
+   "data": {
+    "ok": false,
+    "error": "iss api unreachable: fetch failed"
+   }
+  }
+ ],
+ "POST /api/lens/run astronomy.near-earth-objects": [
+  {
+   "status": 200,
+   "data": {
+    "ok": false,
+    "error": "neows unreachable: fetch failed"
+   }
+  }
+ ],
+ "POST /api/lens/run astronomy.celestialPosition": [
+  {
+   "status": 200,
+   "data": {
+    "ok": true,
+    "result": {
+     "object": "Mars",
+     "ra": "3.19h",
+     "dec": "17.32°",
+     "altitude": 59.2,
+     "azimuth": 124.3,
+     "body": "Mars",
+     "alt": 59.2,
+     "az": 124.3,
+     "kind": "planet",
+     "constellation": null,
+     "magnitude": null,
+     "visible": true,
+     "bestViewing": "excellent",
+     "when": "2026-06-15T16:00:00.000Z",
+     "observerLocation": {
+      "lat": 37.77,
+      "lon": -122.42
+     }
+    }
+   }
+  }
+ ],
+ "POST /api/lens/run dtu.create": [
+  {
+   "status": 400,
+   "data": {
+    "ok": false,
+    "error": "duplicate_blocked",
+    "reason": "duplicate_blocked"
+   }
+  }
+ ],
+ "POST /api/lens/run chat_agent.do": [
+  {
+   "status": 200,
+   "data": {
+    "ok": false,
+    "error": "fetch failed",
+    "toolCalls": [],
+    "artifacts": [],
+    "turns": 1,
+    "provider": "concord_default",
+    "model": "a-model",
+    "reply": null
+   }
+  }
+ ]
+}
