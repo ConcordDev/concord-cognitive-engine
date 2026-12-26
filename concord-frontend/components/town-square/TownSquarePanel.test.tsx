@@ -332,7 +332,7 @@ describe('TownSquarePanel pass 4', () => {
     expect(screen.getByText(/At least 600 made things are no longer available to open/)).toBeInTheDocument();
     expect(screen.getByText('TEST worked example')).toBeInTheDocument();
     expect(screen.queryByText(/none of them can be opened any more/)).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Show more', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
     // Latest page total is exact once the scan exhausts.
     expect(await screen.findByText(/Showing 2 of 30, newest first/)).toBeInTheDocument();
     expect(screen.getByText(/600 made things are no longer available to open/)).toBeInTheDocument();
