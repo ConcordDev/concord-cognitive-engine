@@ -18,6 +18,7 @@ import {
 } from "../lib/stripe.js";
 import { clawBackTokenPurchase, restoreDisputedPurchase, findTokenPurchase } from "./purchase-clawback.js";
 import { earnedCoversWithdrawal } from "./withdrawals.js";
+import { moneyLive } from "./money-gate.js";
 
 // ── Config ──────────────────────────────────────────────────────────────────
 
@@ -192,6 +193,11 @@ export function coinsPurchasedLast24h(db, userId) {
 export async function createCheckoutSession(db, { userId, tokens, requestId, ip }) {
   const stripeClient = await getStripe();
   if (!stripeClient) return { ok: false, error: "stripe_not_configured" };
+  // Founder money switch: configured Stripe is NOT the switch. While money
+  // is off, no coin checkout opens (web and mobile share this path).
+  if (!moneyLive()) {
+    return { ok: false, error: "money_off", message: "Coin purchases are not live yet; money switches on only by founder ruling (CONCORD_MONEY_LIVE=1)." };
+  }
 
   const capCoins = MAX_COIN_PURCHASE_PER_DAY_CENTS / CENTS_PER_COIN;
   if (!Number.isInteger(tokens) || tokens > capCoins) {
@@ -215,7 +221,7 @@ export async function createCheckoutSession(db, { userId, tokens, requestId, ip 
   // open their own checkout session, so this guards a single request's network
   // retries (Stripe recommends a key on every mutating request), NOT cross-click
   // dedup. Authoritative double-credit prevention lives at the webhook, where
-  // executePurchase is idempotent on refId = `stripe_checkout:${event.id}`.
+  // fulfillment is idempotent on the checkout session id (see handleWebhook).
   const nonce = randomUUID();
   const idempotencyKey = createHash("sha256")
     .update(`${userId}:${tokens}:${nonce}`)
@@ -239,8 +245,8 @@ export async function createCheckoutSession(db, { userId, tokens, requestId, ip 
       // Stripe's minimum. An abandoned checkout stops counting against the
       // daily cap once Stripe expires it (checkout.session.expired).
       expires_at: Math.floor(Date.now() / 1000) + 30 * 60,
-      success_url: `${frontendUrl()}/billing?success=true&tokens=${tokens}`,
-      cancel_url: `${frontendUrl()}/billing?canceled=true`,
+      success_url: `${frontendUrl()}/lenses/billing?success=true&tokens=${tokens}`,
+      cancel_url: `${frontendUrl()}/lenses/billing?canceled=true`,
       metadata: {
         userId,
         tokens: String(tokens),
@@ -431,92 +437,171 @@ export async function handleWebhook(db, { rawBody, signature, requestId, ip }) {
 
   try {
     switch (event.type) {
-    case "checkout.session.completed": {
-      const session = event.data.object;
+    case "checkout.session.completed":
+    case "checkout.session.async_payment_succeeded": {
+      const session = event.data.object || {};
       const { userId, tokens, purpose } = session.metadata || {};
+      if (purpose !== "TOKEN_PURCHASE") break;
 
-      if (purpose === "TOKEN_PURCHASE" && userId && tokens) {
-        const tokenCount = parseInt(tokens, 10);
-        if (tokenCount > 0) {
-          // Determine purchase source (web, ios_app, android_app)
-          const purchaseSource = session.metadata?.source || "web";
+      // Never trust metadata alone. A signature proves Stripe sent the
+      // event; it does not prove this session paid for these coins to this
+      // account (another product/env sharing the Stripe account, a legacy
+      // or tampered session, an unpaid async session). Validate against
+      // what Stripe says was paid and the session row we recorded at
+      // creation. Every field a genuine session carries is REQUIRED:
+      // recorded row (user/coins match, not expired), currency "usd",
+      // payment_status "paid", and amount_total EXACTLY coins x
+      // CENTS_PER_COIN — creation prices exactly that (no gross-up), so
+      // an overpayment is a foreign/tampered session, not a tip. Sessions
+      // expire in 30 minutes and creation has always recorded the row,
+      // so there is no legacy session this can strand.
+      const mismatch = (reason) => {
+        economyAudit(db, {
+          action: "checkout_session_mismatch",
+          userId: userId || "unknown",
+          details: {
+            reason, stripeSessionId: session.id || null, eventId: event.id,
+            amountTotal: session.amount_total ?? null, currency: session.currency ?? null,
+            paymentStatus: session.payment_status ?? null, tokens: tokens ?? null,
+          },
+          requestId, ip,
+        });
+        // Not marked processed: Stripe retries and the audit row is the
+        // operator's signal that a paid session needs a human look.
+        return { ok: false, error: "checkout_session_mismatch", reason };
+      };
 
-          // Read the cash Stripe actually paid out for this charge (after its
-          // ~2.9% + 30¢) BEFORE writing anything, so nothing is committed
-          // until every write below can land together.
-          const amountCents = Number.isFinite(session.amount_total)
-            ? session.amount_total
-            : tokenCount * CENTS_PER_COIN;
-          const cash = await netCashCents(stripeClient, session.payment_intent, amountCents);
+      if (!session.id || !userId) return mismatch("missing_session_or_user");
+      if (!/^\d+$/.test(String(tokens ?? ""))) return mismatch("tokens_not_an_integer");
+      const tokenCount = parseInt(tokens, 10);
+      const capCoins = MAX_COIN_PURCHASE_PER_DAY_CENTS / CENTS_PER_COIN;
+      if (tokenCount < MIN_COIN_PURCHASE || tokenCount > capCoins) return mismatch("tokens_out_of_range");
+      if (session.currency !== "usd") return mismatch("currency_mismatch");
+      if (!Number.isInteger(session.amount_total) || session.amount_total !== tokenCount * CENTS_PER_COIN) {
+        return mismatch("amount_mismatch");
+      }
+      let recorded = null;
+      try {
+        recorded = db.prepare(
+          "SELECT user_id, coins, status FROM coin_checkout_sessions WHERE session_id = ?",
+        ).get(session.id);
+      } catch { /* table absent: fail closed below, never fulfill unrecorded */ }
+      if (!recorded) return mismatch("session_not_recorded");
+      if (recorded.user_id !== userId) return mismatch("session_account_mismatch");
+      if (recorded.coins !== tokenCount) return mismatch("session_coins_mismatch");
+      if (recorded.status === "expired") return mismatch("session_expired");
+      if (!session.payment_status) return mismatch("payment_status_missing");
+      if (event.type === "checkout.session.async_payment_succeeded" && session.payment_status !== "paid") {
+        return mismatch("payment_status_not_paid");
+      }
 
-          // The buyer's credit, the treasury mint and the processed-event
-          // marker commit in ONE transaction (spec P0, R9). A failed mint used
-          // to be only audited after the credit had committed and the event
-          // was still marked processed, leaving coin in a wallet with no
-          // treasury backing and no retry. Now any failure rolls everything
-          // back and returns ok:false, so Stripe re-delivers the event.
-          let result;
-          try {
-            db.transaction(() => {
-              result = executePurchase(db, {
-                userId,
-                amount: tokenCount,
-                metadata: {
-                  source: purchaseSource,
-                  stripeSessionId: session.id,
-                  stripePaymentIntentId: session.payment_intent,
-                },
-                refId: `stripe_checkout:${event.id}`,
-                requestId,
-                ip,
-              });
-              if (!result.ok) throw Object.assign(new Error("token_credit_failed"), { detail: result.error });
-              const mintResult = mintCoins(db, {
-                amount: tokenCount,
-                usdAmount: cash.cents / 100,
-                userId,
-                refId: `stripe_mint:${event.id}`,
-                requestId,
-                ip,
-              });
-              if (!mintResult.ok) throw Object.assign(new Error("mint_failed"), { detail: mintResult.error });
-              markEventProcessed(db, event.id, event.type);
-            })();
-          } catch (err) {
-            console.error(`[Stripe Webhook] purchase not booked for session ${session.id}:`, err.message, err.detail);
-            economyAudit(db, {
-              action: "token_purchase_not_booked",
-              userId,
-              amount: tokenCount,
-              details: { stripeSessionId: session.id, eventId: event.id, error: err.message, detail: err.detail },
-              requestId,
-              ip,
-            });
-            return { ok: false, error: err.message === "mint_failed" ? "mint_failed" : "token_credit_failed", detail: err.detail };
+      // Completed but not yet paid (delayed/async payment method): credit
+      // nothing now; checkout.session.async_payment_succeeded fulfills when
+      // the money actually lands, async_payment_failed audits the failure.
+      if (session.payment_status !== "paid") {
+        economyAudit(db, {
+          action: "checkout_session_unpaid",
+          userId,
+          amount: tokenCount,
+          details: { stripeSessionId: session.id, eventId: event.id, paymentStatus: session.payment_status },
+          requestId, ip,
+        });
+        break;
+      }
+
+      const purchaseSource = session.metadata?.source || "web";
+      const amountCents = session.amount_total;
+      // Read the cash Stripe actually paid out BEFORE writing anything.
+      const cash = await netCashCents(stripeClient, session.payment_intent, amountCents);
+
+      // Credit + mint + processed marker commit in ONE transaction (spec
+      // P0, R9). Fulfillment is idempotent on the SESSION, not the event:
+      // the same session delivered again under a new event id (completed +
+      // async success, a re-sent event) must not credit or mint twice.
+      // The ledger-metadata check also covers sessions fulfilled before
+      // this change, whose refIds were event-keyed.
+      let result;
+      try {
+        db.transaction(() => {
+          const already = db.prepare(
+            `SELECT 1 FROM economy_ledger WHERE type = 'TOKEN_PURCHASE'
+               AND json_extract(metadata_json, '$.stripeSessionId') = ? LIMIT 1`,
+          ).get(session.id);
+          if (already) {
+            result = { ok: true, idempotent: true, alreadyFulfilled: true };
+            markEventProcessed(db, event.id, event.type);
+            return;
           }
-
-          log("info", "economy", "checkout_complete", { tokenCount, userId, purchaseSource });
-
-          economyAudit(db, {
-            action: "token_purchase_completed",
+          result = executePurchase(db, {
             userId,
             amount: tokenCount,
-            txId: result.batchId,
-            details: {
+            metadata: {
+              source: purchaseSource,
               stripeSessionId: session.id,
               stripePaymentIntentId: session.payment_intent,
-              fee: result.fee,
-              net: result.net,
-              source: purchaseSource,
-              stripeFeeCents: cash.feeCents,
-              cashReceivedCents: cash.cents,
-              cashSource: cash.source,
             },
+            refId: `stripe_checkout_session:${session.id}`,
             requestId,
             ip,
           });
-        }
+          if (!result.ok) throw Object.assign(new Error("token_credit_failed"), { detail: result.error });
+          const mintResult = mintCoins(db, {
+            amount: tokenCount,
+            usdAmount: cash.cents / 100,
+            userId,
+            refId: `stripe_mint_session:${session.id}`,
+            requestId,
+            ip,
+          });
+          if (!mintResult.ok) throw Object.assign(new Error("mint_failed"), { detail: mintResult.error });
+          markEventProcessed(db, event.id, event.type);
+        })();
+      } catch (err) {
+        console.error(`[Stripe Webhook] purchase not booked for session ${session.id}:`, err.message, err.detail);
+        economyAudit(db, {
+          action: "token_purchase_not_booked",
+          userId,
+          amount: tokenCount,
+          details: { stripeSessionId: session.id, eventId: event.id, error: err.message, detail: err.detail },
+          requestId,
+          ip,
+        });
+        return { ok: false, error: err.message === "mint_failed" ? "mint_failed" : "token_credit_failed", detail: err.detail };
       }
+
+      if (!result.alreadyFulfilled) {
+        log("info", "economy", "checkout_complete", { tokenCount, userId, purchaseSource });
+        economyAudit(db, {
+          action: "token_purchase_completed",
+          userId,
+          amount: tokenCount,
+          txId: result.batchId,
+          details: {
+            stripeSessionId: session.id,
+            stripePaymentIntentId: session.payment_intent,
+            fee: result.fee,
+            net: result.net,
+            source: purchaseSource,
+            stripeFeeCents: cash.feeCents,
+            cashReceivedCents: cash.cents,
+            cashSource: cash.source,
+          },
+          requestId,
+          ip,
+        });
+      }
+      break;
+    }
+
+    case "checkout.session.async_payment_failed": {
+      const session = event.data.object || {};
+      economyAudit(db, {
+        action: "checkout_async_payment_failed",
+        userId: session.metadata?.userId || "unknown",
+        amount: session.metadata?.tokens ? parseInt(session.metadata.tokens, 10) || 0 : 0,
+        details: { stripeSessionId: session.id || null, eventId: event.id },
+        requestId, ip,
+      });
       break;
     }
 
@@ -963,8 +1048,8 @@ export async function createConnectOnboarding(db, { userId, requestId, ip }) {
   try {
     const accountLink = await stripeClient.accountLinks.create({
       account: accountId,
-      refresh_url: `${frontendUrl()}/billing?connect_refresh=true`,
-      return_url: `${frontendUrl()}/billing?connect_return=true`,
+      refresh_url: `${frontendUrl()}/lenses/billing?connect_refresh=true`,
+      return_url: `${frontendUrl()}/lenses/billing?connect_return=true`,
       type: "account_onboarding",
     });
 
@@ -1003,6 +1088,11 @@ export function getConnectStatus(db, userId) {
 export async function processStripeWithdrawal(db, { withdrawalId, requestId, ip }) {
   const stripeClient = await getStripe();
   if (!stripeClient) return { ok: false, error: "stripe_not_configured" };
+  // Founder money switch: no Connect payout while money is off, however
+  // Stripe is configured. The withdrawal stays approved, coin untouched.
+  if (!moneyLive()) {
+    return { ok: false, error: "money_off", message: "Payouts are not live yet; money switches on only by founder ruling (CONCORD_MONEY_LIVE=1)." };
+  }
 
   // Get withdrawal record
   const wd = db.prepare("SELECT * FROM economy_withdrawals WHERE id = ?").get(withdrawalId);
@@ -1045,9 +1135,18 @@ export async function processStripeWithdrawal(db, { withdrawalId, requestId, ip 
   const now = nowISO();
   let ledgerResults;
 
-  // Step 1: Debit ledger with pending_payout status
+  // Step 1: Debit ledger with pending_payout status. The withdrawal is
+  // CLAIMED atomically first (approved -> processing): two concurrent
+  // processors both passed the status check above (the Connect refresh
+  // awaits in between), and both used to debit the ledger even though
+  // Stripe deduped the transfer. The loser's claim changes 0 rows and
+  // its whole transaction — debit included — rolls back.
   try {
     const doLedgerDebit = db.transaction(() => {
+      const claim = db.prepare(
+        "UPDATE economy_withdrawals SET status = 'processing', updated_at = ? WHERE id = ? AND status = 'approved'",
+      ).run(now, withdrawalId);
+      if (claim.changes !== 1) throw new Error("withdrawal_not_approved");
       const entries = [{
         id: generateTxId(),
         type: "WITHDRAWAL",
@@ -1085,17 +1184,19 @@ export async function processStripeWithdrawal(db, { withdrawalId, requestId, ip 
 
       const results = recordTransactionBatch(db, entries);
 
-      db.prepare(`
-        UPDATE economy_withdrawals
-        SET status = 'processing', ledger_id = ?, updated_at = ?
-        WHERE id = ?
-      `).run(results[0].id, now, withdrawalId);
+      db.prepare(
+        "UPDATE economy_withdrawals SET ledger_id = ?, updated_at = ? WHERE id = ? AND status = 'processing'",
+      ).run(results[0].id, now, withdrawalId);
 
       return results;
     });
 
     ledgerResults = doLedgerDebit();
   } catch (err) {
+    if (err.message === "withdrawal_not_approved") {
+      const current = db.prepare("SELECT status FROM economy_withdrawals WHERE id = ?").get(withdrawalId);
+      return { ok: false, error: "withdrawal_not_approved", currentStatus: current?.status };
+    }
     console.error("[economy] ledger_debit_failed:", err.message);
     return { ok: false, error: "ledger_debit_failed" };
   }
