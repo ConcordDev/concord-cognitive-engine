@@ -249,7 +249,7 @@ export default function registerTournamentsActions(registerLensAction) {
     return {
       id: tId("tour"),
       title: clean(p.title || "Untitled Tournament", 120) || "Untitled Tournament",
-      game: clean(p.game || "Concord PvP", 60),
+      game: clean(p.game || "", 60),
       format,
       mode: p.teamSize && num(p.teamSize) > 1 ? "team" : "solo",
       teamSize: Math.max(1, Math.min(10, num(p.teamSize, 1))),
