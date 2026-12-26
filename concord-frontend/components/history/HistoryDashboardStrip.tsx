@@ -59,6 +59,11 @@ export function HistoryDashboardStrip({ refreshToken = 0 }: { refreshToken?: num
         </div>
       ) : status === 'error' || !result ? (
         <p className="text-xs text-rose-400">Could not load dashboard stats.</p>
+      ) : !result.timelines && !result.totalEvents && !result.totalEras ? (
+        <div data-testid="history-first-timeline" className="rounded-lg border border-amber-500/20 bg-amber-500/[0.04] px-3 py-2.5">
+          <p className="font-serif text-[15px] text-amber-100">What period are you working on?</p>
+          <p className="text-xs text-zinc-400">Name it in the timeline builder below; events, eras and the map fill in from there.</p>
+        </div>
       ) : (
         <StatTileGrid columns={5}>
           <StatTile label="Timelines" value={result.timelines} icon={<Layers className="h-3.5 w-3.5" />} size="sm" />
