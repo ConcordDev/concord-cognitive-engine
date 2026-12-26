@@ -116,6 +116,12 @@ export const ALLOWLIST = [
     reason:
       "event-race deadline, not animation: real completion is the Unity `glb_loaded` event (the onUnityEvent listener resolves + clearTimeout on receipt); this one-shot setTimeout only bounds the wait at waitMs (15s default) so a silent Unity never hangs the caller. Fires once, no poll loop, no motion.",
   },
+  {
+    file: "concord-frontend/components/conkay/workshop/OvernightPanel.tsx",
+    snippet: "setTimeout(() => { void poll(); }, pollDelay.current)",
+    reason:
+      "real-data poll, not animation: while an overnight run is 'running' it re-reads that run with overnight-get, starting at 1.5 s and backing off to 10 s when the tried count hasn't moved; skipped while the tab is hidden, stopped when the run ends, cleared on unmount. Every number shown comes from the server's run record; nothing is animated on this clock. Owner approved this entry on 2026-12-26.",
+  },
 ];
 
 // ---------------------------------------------------------------------------
