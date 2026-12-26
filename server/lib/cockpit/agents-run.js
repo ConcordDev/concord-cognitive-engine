@@ -26,6 +26,26 @@ export function mapSteps(steps) {
   });
 }
 
+/**
+ * A run whose plan stops at a gathering step (web_search, dtu_read …) ends
+ * "completed" with no answer: the walk asked for three bullets on heat
+ * pumps and got one search step. When the agent is allowed to summarize and
+ * the plan doesn't already end by writing something, add a last summarize
+ * step that reads every earlier step, as long as it fits under maxSteps.
+ */
+export function withClosingSummary(steps, { allowTools, maxSteps, goal }) {
+  const allow = Array.isArray(allowTools) ? allowTools : [];
+  if (!allow.includes("summarize") || !Array.isArray(steps) || steps.length === 0) return steps;
+  const last = steps[steps.length - 1];
+  if (!last.tool || last.tool === "summarize" || last.tool === "answer") return steps;
+  if (steps.length >= maxSteps) return steps;
+  const key = `s${steps.length + 1}`;
+  return [...steps, {
+    key, goal: `Answer the task from what the earlier steps found: ${String(goal).slice(0, 160)}`,
+    tool: "summarize", args: null, expects: [{ kind: "ok" }], dependsOn: steps.map((x) => x.key), required: true,
+  }];
+}
+
 /** @returns {Promise<null | { cockpitRunId: string, status: string, steps: object[] }>} */
 export async function runAgentOnCore({ db, userId, goal, allowTools, maxSteps, runMacro, lensActions, deps = {}, deadlineMs = Date.now() + 25000 }) {
   if (!db || !tablesReady(db)) return null;
@@ -34,7 +54,7 @@ export async function runAgentOnCore({ db, userId, goal, allowTools, maxSteps, r
   if (!plan.ok) return null;
   const created = createRun(db, { userId, surface: "agents_lens", goal, modelProfile: profile, budget: { ...budgetFromEnv(), maxSteps, allowTools } });
   if (!created.ok) return null;
-  materializePlan(db, created.run.id, 1, plan.steps);
+  materializePlan(db, created.run.id, 1, withClosingSummary(plan.steps, { allowTools, maxSteps, goal }));
   const runId = created.run.id;
   await driveRun({
     db, runId, owner: `agents:${process.pid}`, deadlineMs,
