@@ -12,6 +12,7 @@ import { PreferencesPanel } from '@/components/settings/PreferencesPanel';
 import { KeybindingPanel } from '@/components/settings/KeybindingPanel';
 import { SnapshotManager } from '@/components/settings/SnapshotManager';
 import { AccountSecurityPanel } from '@/components/settings/AccountSecurityPanel';
+import { SharedComputersPanel } from '@/components/settings/SharedComputersPanel';
 import { PresenceStatusControl } from '@/components/settings/PresenceStatusControl';
 import { WorldVisibilityControl } from '@/components/settings/WorldVisibilityControl';
 import { useLensCommand } from '@/hooks/useLensCommand';
@@ -85,6 +86,7 @@ export default function SettingsPage() {
           {tab === 'account' && (
             <section aria-label="Account and security" className="space-y-6">
               <AccountSecurityPanel />
+              <SharedComputersPanel />
               <PresenceStatusControl />
               <p className="text-sm text-zinc-400">
                 Data controls — download, sharing, and deletion — live in{' '}

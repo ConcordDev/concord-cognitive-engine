@@ -2313,6 +2313,7 @@ const infrastructureConfig = _require("./config/infrastructure.cjs");
 // ---- Route modules (ESM) ----
 import registerSystemRoutes from "./routes/system.js";
 import { createPodJobsRouter, podJobsEnabled } from "./routes/pod-jobs.js";
+import { createSharedComputersRouter } from "./routes/shared-computers.js";
 import { podJobs } from "./lib/pod-jobs.js";
 import { wasmExecEnabled, wasmExecSelfTest, CODE_EXEC_ROLES } from "./lib/wasm-code-exec.js";
 import createAuthRouter from "./routes/auth.js";
@@ -41007,6 +41008,12 @@ const app = express();
 // upload) and routes/auth.js checkLoginRateLimit / the register cap all
 // key on req.ip, so they follow this. See lib/trusted-client-ip.js.
 installTrustedClientIp(app);
+
+// Shared computers draft (wild sweep F7): a person's own computer pairs
+// with a one-time code and claims named checked jobs with its own key.
+// Mounted before global auth/CSRF/rate-limit so the machine key is the
+// only auth surface; flag off (default) every route is 404.
+app.use("/api/shared-computers", createSharedComputersRouter());
 
 // Pull-based pod job API (dark-launched). Mounted before global auth/CSRF/rate-limit
 // so the bearer token is the only auth surface; the route itself enforces loopback.
