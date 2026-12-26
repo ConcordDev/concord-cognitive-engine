@@ -117,6 +117,22 @@ describe("retail — orders + low stock", () => {
     assert.equal(r.result.lowStock.length, 1);
     assert.equal(r.result.lowStock[0].sku, "LOW");
   });
+
+  it("low-stock uses each product's lead time and daily sales for its reorder point", () => {
+    // 2 a day, 10-day lead: 20 sell before the reorder lands, plus 5 days'
+    // safety (half the lead) = 30. Stock 25 is under it even though it is
+    // far above the flat threshold of 5.
+    call("product-upsert", ctxA, { sku: "LEAD", name: "lead", price: 1, stock: 25, dailySalesRate: 2, leadTimeDays: 10 });
+    call("product-upsert", ctxA, { sku: "SLOW", name: "slow", price: 1, stock: 25, dailySalesRate: 0.1, leadTimeDays: 10 });
+    const r = call("low-stock", ctxA, { threshold: 5 });
+    const lead = r.result.lowStock.find((p) => p.sku === "LEAD");
+    assert.equal(lead.reorderPoint, 30);
+    assert.equal(lead.reorderBasis, "lead_time");
+    assert.match(lead.reorderFormula, /2\/day × 10 days lead/);
+    assert.equal(r.result.lowStock.find((p) => p.sku === "SLOW"), undefined, "0.1/day × 15 days = 2, stock 25 is fine");
+    // With no safety buffer the point is 20, so 25 on hand is no longer low.
+    assert.equal(call("low-stock", ctxA, { threshold: 5, safetyDays: 0 }).result.lowStock.find((p) => p.sku === "LEAD"), undefined);
+  });
 });
 
 describe("retail — Stripe PaymentIntent POS (real card tender)", () => {
