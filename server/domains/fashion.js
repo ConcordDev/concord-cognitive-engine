@@ -1011,6 +1011,7 @@ export default function registerFashionActions(registerLensAction) {
   });
 
   // ── [S] Resale / declutter flagging + marketplace listing handoff ───
+  const DECLUTTER_GRACE_DAYS = 30;
   registerLensAction("fashion", "declutter-suggestions", (ctx, _a, params = {}) => {
   try {
     const s = getFashionStateExt(); if (!s) return { ok: false, error: "STATE unavailable" };
@@ -1018,8 +1019,14 @@ export default function registerFashionActions(registerLensAction) {
     const items = (s.items.get(userId) || []).filter((i) => !i.archived);
     const monthsUnworn = Math.max(1, Math.round(Number(params.monthsUnworn) || 6));
     const cutoff = new Date(Date.now() - monthsUnworn * 30 * 86400000).toISOString().slice(0, 10);
+    // A piece added in the last 30 days hasn't had a chance to be worn, so
+    // "never worn" and cost-per-wear say nothing about it yet. The walk saw
+    // a coat added that day, worn once, offered up to sell for $144.
+    const settledBy = new Date(Date.now() - DECLUTTER_GRACE_DAYS * 86400000).toISOString();
     const flagged = [];
+    let tooNew = 0;
     for (const it of items) {
+      if (it.createdAt && String(it.createdAt) > settledBy) { tooNew++; continue; }
       const reasons = [];
       if (it.timesWorn === 0) reasons.push("never worn");
       else if (it.lastWorn && it.lastWorn < cutoff) reasons.push(`not worn since ${it.lastWorn}`);
@@ -1039,7 +1046,7 @@ export default function registerFashionActions(registerLensAction) {
     return {
       ok: true,
       result: {
-        flagged, count: flagged.length,
+        flagged, count: flagged.length, tooNew, graceDays: DECLUTTER_GRACE_DAYS,
         potentialResale: Math.round(flagged.reduce((a, f) => a + f.resaleEstimate, 0) * 100) / 100,
       },
     };

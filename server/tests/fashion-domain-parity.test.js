@@ -312,8 +312,20 @@ describe("fashion.style-quiz", () => {
 });
 
 describe("fashion.resale / declutter", () => {
+  it("leaves a piece added in the last 30 days out of declutter", () => {
+    const fresh = newItem(ctxA, { name: "New coat", cost: 160, timesWorn: 1 });
+    const d = call("declutter-suggestions", ctxA, {});
+    assert.equal(d.ok, true);
+    assert.ok(!d.result.flagged.some((f) => f.id === fresh.id));
+    assert.ok(d.result.tooNew >= 1);
+    assert.equal(d.result.graceDays, 30);
+  });
+
   it("flags never-worn items for declutter and lists for resale", () => {
     const item = newItem(ctxA, { name: "Dead stock", cost: 100 });
+    // Owned for two months: past the 30-day settling-in window.
+    const stored = globalThis._concordSTATE.fashionLens.items.get("user_a").find((i) => i.id === item.id);
+    stored.createdAt = new Date(Date.now() - 60 * 86400000).toISOString();
     const d = call("declutter-suggestions", ctxA, {});
     assert.equal(d.ok, true);
     assert.ok(d.result.flagged.some((f) => f.id === item.id));
