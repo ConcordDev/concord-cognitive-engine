@@ -180,6 +180,83 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.audio.uiSounds': false, // AU-P05 UI sounds
   'cf.audio.subtitles': false, // AU-P12 Subtitles + text scale
   'cf.audio.reducedMotionAudit': false, // AU-P14 Reduced-motion audit
+  'cf.quest.stealthTraverse': false, // AD-A08 stealth_traverse objective
+  'cf.quest.timeWindow': false, // AD-A09 time_window objective
+  'cf.quest.branchClue': false, // AD-A10 branch_decision + perceive_clue
+  'cf.quest.craftObjectives': false, // AD-A11 craft/cook/consume/gather objectives
+  'cf.quest.attendEvent': false, // AD-A12 attend_event objective
+  'cf.quest.hubStories': false, // AD-A16 Hub stories
+  'cf.quest.dialogueTrees': false, // AD-A22 Authored dialogue trees + S24
+  'cf.world.npcSchedules': false, // AD-A23 NPC schedules S11
+  'cf.world.ambientDensity': false, // AD-A24 Ambient life density
+  'cf.world.livingLoop': false, // AD-02 Living loop generalized
+  'cf.content.heroArchetypes': false, // CP-09 Hero archetypes + KayKit undead
+  'cf.play.characterCreator': false, // AU-04 Character creator + HUD unification
+  'cf.anim.creatureRigAudit': false, // AN-06 Creature rig audit + retarget
+  'cf.anim.creatureLocomotion': false, // AN-F20 Creature locomotion families
+  'cf.mature.creatureGore': false, // MA-07 Creature gore by family
+  'cf.content.meshyPlacement': false, // CP-07 Meshy placement tables (66)
+  'cf.content.creaturesCompile': false, // CP-05 Creatures/bosses to creatures.json + spawn tables
+  'cf.play.bestiaryRuinsHub': false, // SY-C26 Ruins + Hub fauna bestiary
+  'cf.play.bestiarySunderingTunya': false, // SY-C27 Sundering + Tunya bestiary
+  'cf.content.interiorGrammar': false, // CP-INT-01 Interior room grammar S9
+  'cf.content.ruinsSettlements': false, // CP-W12 Sovereign Ruins 6 settlements
+  'cf.content.sunderingSettlements': false, // CP-W13 The Sundering 8 settlements
+  'cf.content.roomProps': false, // CP-INT-02 Room props dressing (S10)
+  'cf.content.capitalInteriors': false, // CP-W21 Interiors, capitals part 1 (S8)
+  'cf.world.hlodImpostor': false, // WF-06 HLOD + impostor bake
+  'cf.world.scatterInstancing': false, // WF-07 GPU-instanced vegetation/scatter
+  'cf.world.navTiles': false, // WF-08 Per-tile NavMesh
+  'cf.world.waterCoasts': false, // WF-11 Water, rivers, coasts
+  'cf.world.streetGrid': false, // WF-W23 Street-grid generator
+  'cf.world.regionalRoads': false, // WF-W24 Regional roads (a)
+  'cf.content.grokQuestImport': false, // CP-04 Grok side quests to quest content
+  'cf.content.activityDensity': false, // CP-10 Activity density compiler
+  'cf.content.wildernessPois': false, // CP-W26 Wilderness POIs (a)
+  'cf.hud.bossPresenter': false, // SY-C31 Boss presenter + bar
+  'cf.combat.hollowWarden': false, // SY-C32 The Hollow Warden
+  'cf.play.dungeonHold': false, // AD-A29 Dungeon hold flow
+  'cf.play.hordeExtraction': false, // AD-A30 Horde / extraction runs
+  'cf.world.packHorse': false, // SY-W33 Pack horse (lead)
+  'cf.world.hitchedWagon': false, // SY-W34 Hitched wagon
+  'cf.creative.throwables': false, // SY-04 Explosives/throwables (Creative)
+  'cf.content.tunyaSettlements': false, // CP-W14 Tunya: 12
+  'cf.content.crimeSettlements': false, // CP-W15 Crime World: 7
+  'cf.content.gridSettlements': false, // CP-W16 The Grid: 7
+  'cf.play.bestiaryCrimeGrid': false, // SY-C28 Crime + Grid bestiary
+  'cf.play.bestiaryDawnFrontier': false, // SY-C29 Dawn + Frontier bestiary
+  'cf.assets.primReplacement': false, // AR-14 Replace continent prim Presents (S6)
+  'cf.content.frontierSettlements': false, // CP-W17 The Frontier
+  'cf.content.dawnSettlements': false, // CP-W18 The Permanent Dawn
+  'cf.content.crucibleSettlements': false, // CP-W19 The Crucible
+  'cf.content.sereSettlements': false, // CP-W20 Sere
+  'cf.content.capitalInteriorsPart2': false, // CP-W22 Interiors part 2 + Seven Spokes Inn
+  'cf.content.wildernessPoisB': false, // CP-W27 Wilderness POIs (b)
+  'cf.world.regionalRoadsB': false, // WF-W25 Regional roads (b)
+  'cf.play.bestiaryCrucibleSere': false, // SY-C30 Crucible + Sere bestiary
+  'cf.combat.tideColossus': false, // SY-C33 Tide Colossus
+  'cf.play.worldBossSpawns': false, // SY-C34 World boss spawns + Dawn nemesis
+  'cf.quest.mainArc': false, // AD-06 Main arc completion (incl. Sere)
+  'cf.play.crimeHeat': false, // AD-A27 Crime heat
+  'cf.play.factionWarsVisible': false, // AD-A28 Faction wars visible
+  'cf.quest.frontierRuinsChains': false, // AD-A17 Frontier + Ruins quest chains
+  'cf.quest.crimeGridChains': false, // AD-A18 Crime + Grid quest chains
+  'cf.quest.sunderingDawnChains': false, // AD-A19 Sundering + Dawn quest chains
+  'cf.quest.crucibleTunyaSereChains': false, // AD-A20 Crucible + Tunya + Sere quest chains
+  'cf.city.guildHalls': false, // CI-10 Guild halls
+  'cf.city.streamScreens': false, // CI-12 City stream screens
+  'cf.city.minigames': false, // CI-13 Minigames registry + state
+  'cf.economy.concordExchange': false, // CI-16 Concord Exchange + lens marketplace
+  'cf.economy.blackMarketCrime': false, // CI-14 Black market (Crime World)
+  'cf.mature.ratingSelfAssessment': false, // MA-09 Rating self-assessment
+  'cf.audio.ambientPerLand': false, // AU-P06 Ambient audio per land
+  'cf.audio.musicSourcing': false, // AU-01 Music sourcing (no fake score)
+  'cf.world.legacyRingRetirement': false, // WF-13 Legacy ring retirement path
+  'cf.vehicle.meshPipeline': false, // SY-06 Vehicle meshes FLUX to TRELLIS pipeline
+  'cf.vehicle.groundVehicles': false, // SY-W35 Ground vehicles
+  'cf.vehicle.mountsPerLand': false, // SY-05 Mounts per land
+  'cf.world.jobsOccupations': false, // SY-07 Jobs, occupations, world-sim surfaces
+  'cf.world.worldLawMechanics': false, // SY-08 WorldLaw mechanics per land
 });
 
 const FLAG_ENV = Object.freeze({
@@ -312,6 +389,83 @@ const FLAG_ENV = Object.freeze({
   'cf.audio.uiSounds': 'CONCORDIA_FF_AUDIO_UI_SOUNDS',
   'cf.audio.subtitles': 'CONCORDIA_FF_AUDIO_SUBTITLES',
   'cf.audio.reducedMotionAudit': 'CONCORDIA_FF_AUDIO_REDUCED_MOTION_AUDIT',
+  'cf.quest.stealthTraverse': 'CONCORDIA_FF_QUEST_STEALTH_TRAVERSE',
+  'cf.quest.timeWindow': 'CONCORDIA_FF_QUEST_TIME_WINDOW',
+  'cf.quest.branchClue': 'CONCORDIA_FF_QUEST_BRANCH_CLUE',
+  'cf.quest.craftObjectives': 'CONCORDIA_FF_QUEST_CRAFT_OBJECTIVES',
+  'cf.quest.attendEvent': 'CONCORDIA_FF_QUEST_ATTEND_EVENT',
+  'cf.quest.hubStories': 'CONCORDIA_FF_QUEST_HUB_STORIES',
+  'cf.quest.dialogueTrees': 'CONCORDIA_FF_QUEST_DIALOGUE_TREES',
+  'cf.world.npcSchedules': 'CONCORDIA_FF_WORLD_NPC_SCHEDULES',
+  'cf.world.ambientDensity': 'CONCORDIA_FF_WORLD_AMBIENT_DENSITY',
+  'cf.world.livingLoop': 'CONCORDIA_FF_WORLD_LIVING_LOOP',
+  'cf.content.heroArchetypes': 'CONCORDIA_FF_CONTENT_HERO_ARCHETYPES',
+  'cf.play.characterCreator': 'CONCORDIA_FF_PLAY_CHARACTER_CREATOR',
+  'cf.anim.creatureRigAudit': 'CONCORDIA_FF_ANIM_CREATURE_RIG_AUDIT',
+  'cf.anim.creatureLocomotion': 'CONCORDIA_FF_ANIM_CREATURE_LOCOMOTION',
+  'cf.mature.creatureGore': 'CONCORDIA_FF_MATURE_CREATURE_GORE',
+  'cf.content.meshyPlacement': 'CONCORDIA_FF_CONTENT_MESHY_PLACEMENT',
+  'cf.content.creaturesCompile': 'CONCORDIA_FF_CONTENT_CREATURES_COMPILE',
+  'cf.play.bestiaryRuinsHub': 'CONCORDIA_FF_PLAY_BESTIARY_RUINS_HUB',
+  'cf.play.bestiarySunderingTunya': 'CONCORDIA_FF_PLAY_BESTIARY_SUNDERING_TUNYA',
+  'cf.content.interiorGrammar': 'CONCORDIA_FF_CONTENT_INTERIOR_GRAMMAR',
+  'cf.content.ruinsSettlements': 'CONCORDIA_FF_CONTENT_RUINS_SETTLEMENTS',
+  'cf.content.sunderingSettlements': 'CONCORDIA_FF_CONTENT_SUNDERING_SETTLEMENTS',
+  'cf.content.roomProps': 'CONCORDIA_FF_CONTENT_ROOM_PROPS',
+  'cf.content.capitalInteriors': 'CONCORDIA_FF_CONTENT_CAPITAL_INTERIORS',
+  'cf.world.hlodImpostor': 'CONCORDIA_FF_WORLD_HLOD_IMPOSTOR',
+  'cf.world.scatterInstancing': 'CONCORDIA_FF_WORLD_SCATTER_INSTANCING',
+  'cf.world.navTiles': 'CONCORDIA_FF_WORLD_NAV_TILES',
+  'cf.world.waterCoasts': 'CONCORDIA_FF_WORLD_WATER_COASTS',
+  'cf.world.streetGrid': 'CONCORDIA_FF_WORLD_STREET_GRID',
+  'cf.world.regionalRoads': 'CONCORDIA_FF_WORLD_REGIONAL_ROADS',
+  'cf.content.grokQuestImport': 'CONCORDIA_FF_CONTENT_GROK_QUEST_IMPORT',
+  'cf.content.activityDensity': 'CONCORDIA_FF_CONTENT_ACTIVITY_DENSITY',
+  'cf.content.wildernessPois': 'CONCORDIA_FF_CONTENT_WILDERNESS_POIS',
+  'cf.hud.bossPresenter': 'CONCORDIA_FF_HUD_BOSS_PRESENTER',
+  'cf.combat.hollowWarden': 'CONCORDIA_FF_COMBAT_HOLLOW_WARDEN',
+  'cf.play.dungeonHold': 'CONCORDIA_FF_PLAY_DUNGEON_HOLD',
+  'cf.play.hordeExtraction': 'CONCORDIA_FF_PLAY_HORDE_EXTRACTION',
+  'cf.world.packHorse': 'CONCORDIA_FF_WORLD_PACK_HORSE',
+  'cf.world.hitchedWagon': 'CONCORDIA_FF_WORLD_HITCHED_WAGON',
+  'cf.creative.throwables': 'CONCORDIA_FF_CREATIVE_THROWABLES',
+  'cf.content.tunyaSettlements': 'CONCORDIA_FF_CONTENT_TUNYA_SETTLEMENTS',
+  'cf.content.crimeSettlements': 'CONCORDIA_FF_CONTENT_CRIME_SETTLEMENTS',
+  'cf.content.gridSettlements': 'CONCORDIA_FF_CONTENT_GRID_SETTLEMENTS',
+  'cf.play.bestiaryCrimeGrid': 'CONCORDIA_FF_PLAY_BESTIARY_CRIME_GRID',
+  'cf.play.bestiaryDawnFrontier': 'CONCORDIA_FF_PLAY_BESTIARY_DAWN_FRONTIER',
+  'cf.assets.primReplacement': 'CONCORDIA_FF_ASSETS_PRIM_REPLACEMENT',
+  'cf.content.frontierSettlements': 'CONCORDIA_FF_CONTENT_FRONTIER_SETTLEMENTS',
+  'cf.content.dawnSettlements': 'CONCORDIA_FF_CONTENT_DAWN_SETTLEMENTS',
+  'cf.content.crucibleSettlements': 'CONCORDIA_FF_CONTENT_CRUCIBLE_SETTLEMENTS',
+  'cf.content.sereSettlements': 'CONCORDIA_FF_CONTENT_SERE_SETTLEMENTS',
+  'cf.content.capitalInteriorsPart2': 'CONCORDIA_FF_CONTENT_CAPITAL_INTERIORS_PART2',
+  'cf.content.wildernessPoisB': 'CONCORDIA_FF_CONTENT_WILDERNESS_POIS_B',
+  'cf.world.regionalRoadsB': 'CONCORDIA_FF_WORLD_REGIONAL_ROADS_B',
+  'cf.play.bestiaryCrucibleSere': 'CONCORDIA_FF_PLAY_BESTIARY_CRUCIBLE_SERE',
+  'cf.combat.tideColossus': 'CONCORDIA_FF_COMBAT_TIDE_COLOSSUS',
+  'cf.play.worldBossSpawns': 'CONCORDIA_FF_PLAY_WORLD_BOSS_SPAWNS',
+  'cf.quest.mainArc': 'CONCORDIA_FF_QUEST_MAIN_ARC',
+  'cf.play.crimeHeat': 'CONCORDIA_FF_PLAY_CRIME_HEAT',
+  'cf.play.factionWarsVisible': 'CONCORDIA_FF_PLAY_FACTION_WARS_VISIBLE',
+  'cf.quest.frontierRuinsChains': 'CONCORDIA_FF_QUEST_FRONTIER_RUINS_CHAINS',
+  'cf.quest.crimeGridChains': 'CONCORDIA_FF_QUEST_CRIME_GRID_CHAINS',
+  'cf.quest.sunderingDawnChains': 'CONCORDIA_FF_QUEST_SUNDERING_DAWN_CHAINS',
+  'cf.quest.crucibleTunyaSereChains': 'CONCORDIA_FF_QUEST_CRUCIBLE_TUNYA_SERE_CHAINS',
+  'cf.city.guildHalls': 'CONCORDIA_FF_CITY_GUILD_HALLS',
+  'cf.city.streamScreens': 'CONCORDIA_FF_CITY_STREAM_SCREENS',
+  'cf.city.minigames': 'CONCORDIA_FF_CITY_MINIGAMES',
+  'cf.economy.concordExchange': 'CONCORDIA_FF_ECONOMY_CONCORD_EXCHANGE',
+  'cf.economy.blackMarketCrime': 'CONCORDIA_FF_ECONOMY_BLACK_MARKET_CRIME',
+  'cf.mature.ratingSelfAssessment': 'CONCORDIA_FF_MATURE_RATING_SELF_ASSESSMENT',
+  'cf.audio.ambientPerLand': 'CONCORDIA_FF_AUDIO_AMBIENT_PER_LAND',
+  'cf.audio.musicSourcing': 'CONCORDIA_FF_AUDIO_MUSIC_SOURCING',
+  'cf.world.legacyRingRetirement': 'CONCORDIA_FF_WORLD_LEGACY_RING_RETIREMENT',
+  'cf.vehicle.meshPipeline': 'CONCORDIA_FF_VEHICLE_MESH_PIPELINE',
+  'cf.vehicle.groundVehicles': 'CONCORDIA_FF_VEHICLE_GROUND_VEHICLES',
+  'cf.vehicle.mountsPerLand': 'CONCORDIA_FF_VEHICLE_MOUNTS_PER_LAND',
+  'cf.world.jobsOccupations': 'CONCORDIA_FF_WORLD_JOBS_OCCUPATIONS',
+  'cf.world.worldLawMechanics': 'CONCORDIA_FF_WORLD_WORLD_LAW_MECHANICS',
 });
 
 /**

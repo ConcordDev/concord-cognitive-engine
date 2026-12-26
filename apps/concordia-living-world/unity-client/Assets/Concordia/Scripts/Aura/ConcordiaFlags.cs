@@ -413,6 +413,237 @@ namespace Concordia.Aura
         /// <summary>cf.audio.reducedMotionAudit — AU-P14 Reduced-motion audit. Default OFF.</summary>
         public const string AudioReducedMotionAudit = "cf.audio.reducedMotionAudit";
 
+        /// <summary>cf.quest.stealthTraverse — AD-A08 stealth_traverse objective. Default OFF.</summary>
+        public const string QuestStealthTraverse = "cf.quest.stealthTraverse";
+
+        /// <summary>cf.quest.timeWindow — AD-A09 time_window objective. Default OFF.</summary>
+        public const string QuestTimeWindow = "cf.quest.timeWindow";
+
+        /// <summary>cf.quest.branchClue — AD-A10 branch_decision + perceive_clue. Default OFF.</summary>
+        public const string QuestBranchClue = "cf.quest.branchClue";
+
+        /// <summary>cf.quest.craftObjectives — AD-A11 craft/cook/consume/gather objectives. Default OFF.</summary>
+        public const string QuestCraftObjectives = "cf.quest.craftObjectives";
+
+        /// <summary>cf.quest.attendEvent — AD-A12 attend_event objective. Default OFF.</summary>
+        public const string QuestAttendEvent = "cf.quest.attendEvent";
+
+        /// <summary>cf.quest.hubStories — AD-A16 Hub stories. Default OFF.</summary>
+        public const string QuestHubStories = "cf.quest.hubStories";
+
+        /// <summary>cf.quest.dialogueTrees — AD-A22 Authored dialogue trees + S24. Default OFF.</summary>
+        public const string QuestDialogueTrees = "cf.quest.dialogueTrees";
+
+        /// <summary>cf.world.npcSchedules — AD-A23 NPC schedules S11. Default OFF.</summary>
+        public const string WorldNpcSchedules = "cf.world.npcSchedules";
+
+        /// <summary>cf.world.ambientDensity — AD-A24 Ambient life density. Default OFF.</summary>
+        public const string WorldAmbientDensity = "cf.world.ambientDensity";
+
+        /// <summary>cf.world.livingLoop — AD-02 Living loop generalized. Default OFF.</summary>
+        public const string WorldLivingLoop = "cf.world.livingLoop";
+
+        /// <summary>cf.content.heroArchetypes — CP-09 Hero archetypes + KayKit undead. Default OFF.</summary>
+        public const string ContentHeroArchetypes = "cf.content.heroArchetypes";
+
+        /// <summary>cf.play.characterCreator — AU-04 Character creator + HUD unification. Default OFF.</summary>
+        public const string PlayCharacterCreator = "cf.play.characterCreator";
+
+        /// <summary>cf.anim.creatureRigAudit — AN-06 Creature rig audit + retarget. Default OFF.</summary>
+        public const string AnimCreatureRigAudit = "cf.anim.creatureRigAudit";
+
+        /// <summary>cf.anim.creatureLocomotion — AN-F20 Creature locomotion families. Default OFF.</summary>
+        public const string AnimCreatureLocomotion = "cf.anim.creatureLocomotion";
+
+        /// <summary>cf.mature.creatureGore — MA-07 Creature gore by family. Default OFF.</summary>
+        public const string MatureCreatureGore = "cf.mature.creatureGore";
+
+        /// <summary>cf.content.meshyPlacement — CP-07 Meshy placement tables (66). Default OFF.</summary>
+        public const string ContentMeshyPlacement = "cf.content.meshyPlacement";
+
+        /// <summary>cf.content.creaturesCompile — CP-05 Creatures/bosses to creatures.json + spawn tables. Default OFF.</summary>
+        public const string ContentCreaturesCompile = "cf.content.creaturesCompile";
+
+        /// <summary>cf.play.bestiaryRuinsHub — SY-C26 Ruins + Hub fauna bestiary. Default OFF.</summary>
+        public const string PlayBestiaryRuinsHub = "cf.play.bestiaryRuinsHub";
+
+        /// <summary>cf.play.bestiarySunderingTunya — SY-C27 Sundering + Tunya bestiary. Default OFF.</summary>
+        public const string PlayBestiarySunderingTunya = "cf.play.bestiarySunderingTunya";
+
+        /// <summary>cf.content.interiorGrammar — CP-INT-01 Interior room grammar S9. Default OFF.</summary>
+        public const string ContentInteriorGrammar = "cf.content.interiorGrammar";
+
+        /// <summary>cf.content.ruinsSettlements — CP-W12 Sovereign Ruins 6 settlements. Default OFF.</summary>
+        public const string ContentRuinsSettlements = "cf.content.ruinsSettlements";
+
+        /// <summary>cf.content.sunderingSettlements — CP-W13 The Sundering 8 settlements. Default OFF.</summary>
+        public const string ContentSunderingSettlements = "cf.content.sunderingSettlements";
+
+        /// <summary>cf.content.roomProps — CP-INT-02 Room props dressing (S10). Default OFF.</summary>
+        public const string ContentRoomProps = "cf.content.roomProps";
+
+        /// <summary>cf.content.capitalInteriors — CP-W21 Interiors, capitals part 1 (S8). Default OFF.</summary>
+        public const string ContentCapitalInteriors = "cf.content.capitalInteriors";
+
+        /// <summary>cf.world.hlodImpostor — WF-06 HLOD + impostor bake. Default OFF.</summary>
+        public const string WorldHlodImpostor = "cf.world.hlodImpostor";
+
+        /// <summary>cf.world.scatterInstancing — WF-07 GPU-instanced vegetation/scatter. Default OFF.</summary>
+        public const string WorldScatterInstancing = "cf.world.scatterInstancing";
+
+        /// <summary>cf.world.navTiles — WF-08 Per-tile NavMesh. Default OFF.</summary>
+        public const string WorldNavTiles = "cf.world.navTiles";
+
+        /// <summary>cf.world.waterCoasts — WF-11 Water, rivers, coasts. Default OFF.</summary>
+        public const string WorldWaterCoasts = "cf.world.waterCoasts";
+
+        /// <summary>cf.world.streetGrid — WF-W23 Street-grid generator. Default OFF.</summary>
+        public const string WorldStreetGrid = "cf.world.streetGrid";
+
+        /// <summary>cf.world.regionalRoads — WF-W24 Regional roads (a). Default OFF.</summary>
+        public const string WorldRegionalRoads = "cf.world.regionalRoads";
+
+        /// <summary>cf.content.grokQuestImport — CP-04 Grok side quests to quest content. Default OFF.</summary>
+        public const string ContentGrokQuestImport = "cf.content.grokQuestImport";
+
+        /// <summary>cf.content.activityDensity — CP-10 Activity density compiler. Default OFF.</summary>
+        public const string ContentActivityDensity = "cf.content.activityDensity";
+
+        /// <summary>cf.content.wildernessPois — CP-W26 Wilderness POIs (a). Default OFF.</summary>
+        public const string ContentWildernessPois = "cf.content.wildernessPois";
+
+        /// <summary>cf.hud.bossPresenter — SY-C31 Boss presenter + bar. Default OFF.</summary>
+        public const string HudBossPresenter = "cf.hud.bossPresenter";
+
+        /// <summary>cf.combat.hollowWarden — SY-C32 The Hollow Warden. Default OFF.</summary>
+        public const string CombatHollowWarden = "cf.combat.hollowWarden";
+
+        /// <summary>cf.play.dungeonHold — AD-A29 Dungeon hold flow. Default OFF.</summary>
+        public const string PlayDungeonHold = "cf.play.dungeonHold";
+
+        /// <summary>cf.play.hordeExtraction — AD-A30 Horde / extraction runs. Default OFF.</summary>
+        public const string PlayHordeExtraction = "cf.play.hordeExtraction";
+
+        /// <summary>cf.world.packHorse — SY-W33 Pack horse (lead). Default OFF.</summary>
+        public const string WorldPackHorse = "cf.world.packHorse";
+
+        /// <summary>cf.world.hitchedWagon — SY-W34 Hitched wagon. Default OFF.</summary>
+        public const string WorldHitchedWagon = "cf.world.hitchedWagon";
+
+        /// <summary>cf.creative.throwables — SY-04 Explosives/throwables (Creative). Default OFF.</summary>
+        public const string CreativeThrowables = "cf.creative.throwables";
+
+        /// <summary>cf.content.tunyaSettlements — CP-W14 Tunya: 12. Default OFF.</summary>
+        public const string ContentTunyaSettlements = "cf.content.tunyaSettlements";
+
+        /// <summary>cf.content.crimeSettlements — CP-W15 Crime World: 7. Default OFF.</summary>
+        public const string ContentCrimeSettlements = "cf.content.crimeSettlements";
+
+        /// <summary>cf.content.gridSettlements — CP-W16 The Grid: 7. Default OFF.</summary>
+        public const string ContentGridSettlements = "cf.content.gridSettlements";
+
+        /// <summary>cf.play.bestiaryCrimeGrid — SY-C28 Crime + Grid bestiary. Default OFF.</summary>
+        public const string PlayBestiaryCrimeGrid = "cf.play.bestiaryCrimeGrid";
+
+        /// <summary>cf.play.bestiaryDawnFrontier — SY-C29 Dawn + Frontier bestiary. Default OFF.</summary>
+        public const string PlayBestiaryDawnFrontier = "cf.play.bestiaryDawnFrontier";
+
+        /// <summary>cf.assets.primReplacement — AR-14 Replace continent prim Presents (S6). Default OFF.</summary>
+        public const string AssetsPrimReplacement = "cf.assets.primReplacement";
+
+        /// <summary>cf.content.frontierSettlements — CP-W17 The Frontier. Default OFF.</summary>
+        public const string ContentFrontierSettlements = "cf.content.frontierSettlements";
+
+        /// <summary>cf.content.dawnSettlements — CP-W18 The Permanent Dawn. Default OFF.</summary>
+        public const string ContentDawnSettlements = "cf.content.dawnSettlements";
+
+        /// <summary>cf.content.crucibleSettlements — CP-W19 The Crucible. Default OFF.</summary>
+        public const string ContentCrucibleSettlements = "cf.content.crucibleSettlements";
+
+        /// <summary>cf.content.sereSettlements — CP-W20 Sere. Default OFF.</summary>
+        public const string ContentSereSettlements = "cf.content.sereSettlements";
+
+        /// <summary>cf.content.capitalInteriorsPart2 — CP-W22 Interiors part 2 + Seven Spokes Inn. Default OFF.</summary>
+        public const string ContentCapitalInteriorsPart2 = "cf.content.capitalInteriorsPart2";
+
+        /// <summary>cf.content.wildernessPoisB — CP-W27 Wilderness POIs (b). Default OFF.</summary>
+        public const string ContentWildernessPoisB = "cf.content.wildernessPoisB";
+
+        /// <summary>cf.world.regionalRoadsB — WF-W25 Regional roads (b). Default OFF.</summary>
+        public const string WorldRegionalRoadsB = "cf.world.regionalRoadsB";
+
+        /// <summary>cf.play.bestiaryCrucibleSere — SY-C30 Crucible + Sere bestiary. Default OFF.</summary>
+        public const string PlayBestiaryCrucibleSere = "cf.play.bestiaryCrucibleSere";
+
+        /// <summary>cf.combat.tideColossus — SY-C33 Tide Colossus. Default OFF.</summary>
+        public const string CombatTideColossus = "cf.combat.tideColossus";
+
+        /// <summary>cf.play.worldBossSpawns — SY-C34 World boss spawns + Dawn nemesis. Default OFF.</summary>
+        public const string PlayWorldBossSpawns = "cf.play.worldBossSpawns";
+
+        /// <summary>cf.quest.mainArc — AD-06 Main arc completion (incl. Sere). Default OFF.</summary>
+        public const string QuestMainArc = "cf.quest.mainArc";
+
+        /// <summary>cf.play.crimeHeat — AD-A27 Crime heat. Default OFF.</summary>
+        public const string PlayCrimeHeat = "cf.play.crimeHeat";
+
+        /// <summary>cf.play.factionWarsVisible — AD-A28 Faction wars visible. Default OFF.</summary>
+        public const string PlayFactionWarsVisible = "cf.play.factionWarsVisible";
+
+        /// <summary>cf.quest.frontierRuinsChains — AD-A17 Frontier + Ruins quest chains. Default OFF.</summary>
+        public const string QuestFrontierRuinsChains = "cf.quest.frontierRuinsChains";
+
+        /// <summary>cf.quest.crimeGridChains — AD-A18 Crime + Grid quest chains. Default OFF.</summary>
+        public const string QuestCrimeGridChains = "cf.quest.crimeGridChains";
+
+        /// <summary>cf.quest.sunderingDawnChains — AD-A19 Sundering + Dawn quest chains. Default OFF.</summary>
+        public const string QuestSunderingDawnChains = "cf.quest.sunderingDawnChains";
+
+        /// <summary>cf.quest.crucibleTunyaSereChains — AD-A20 Crucible + Tunya + Sere quest chains. Default OFF.</summary>
+        public const string QuestCrucibleTunyaSereChains = "cf.quest.crucibleTunyaSereChains";
+
+        /// <summary>cf.city.guildHalls — CI-10 Guild halls. Default OFF.</summary>
+        public const string CityGuildHalls = "cf.city.guildHalls";
+
+        /// <summary>cf.city.streamScreens — CI-12 City stream screens. Default OFF.</summary>
+        public const string CityStreamScreens = "cf.city.streamScreens";
+
+        /// <summary>cf.city.minigames — CI-13 Minigames registry + state. Default OFF.</summary>
+        public const string CityMinigames = "cf.city.minigames";
+
+        /// <summary>cf.economy.concordExchange — CI-16 Concord Exchange + lens marketplace. Default OFF.</summary>
+        public const string EconomyConcordExchange = "cf.economy.concordExchange";
+
+        /// <summary>cf.economy.blackMarketCrime — CI-14 Black market (Crime World). Default OFF.</summary>
+        public const string EconomyBlackMarketCrime = "cf.economy.blackMarketCrime";
+
+        /// <summary>cf.mature.ratingSelfAssessment — MA-09 Rating self-assessment. Default OFF.</summary>
+        public const string MatureRatingSelfAssessment = "cf.mature.ratingSelfAssessment";
+
+        /// <summary>cf.audio.ambientPerLand — AU-P06 Ambient audio per land. Default OFF.</summary>
+        public const string AudioAmbientPerLand = "cf.audio.ambientPerLand";
+
+        /// <summary>cf.audio.musicSourcing — AU-01 Music sourcing (no fake score). Default OFF.</summary>
+        public const string AudioMusicSourcing = "cf.audio.musicSourcing";
+
+        /// <summary>cf.world.legacyRingRetirement — WF-13 Legacy ring retirement path. Default OFF.</summary>
+        public const string WorldLegacyRingRetirement = "cf.world.legacyRingRetirement";
+
+        /// <summary>cf.vehicle.meshPipeline — SY-06 Vehicle meshes FLUX to TRELLIS pipeline. Default OFF.</summary>
+        public const string VehicleMeshPipeline = "cf.vehicle.meshPipeline";
+
+        /// <summary>cf.vehicle.groundVehicles — SY-W35 Ground vehicles. Default OFF.</summary>
+        public const string VehicleGroundVehicles = "cf.vehicle.groundVehicles";
+
+        /// <summary>cf.vehicle.mountsPerLand — SY-05 Mounts per land. Default OFF.</summary>
+        public const string VehicleMountsPerLand = "cf.vehicle.mountsPerLand";
+
+        /// <summary>cf.world.jobsOccupations — SY-07 Jobs, occupations, world-sim surfaces. Default OFF.</summary>
+        public const string WorldJobsOccupations = "cf.world.jobsOccupations";
+
+        /// <summary>cf.world.worldLawMechanics — SY-08 WorldLaw mechanics per land. Default OFF.</summary>
+        public const string WorldWorldLawMechanics = "cf.world.worldLawMechanics";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -544,6 +775,83 @@ namespace Concordia.Aura
             { AudioUiSounds, false },
             { AudioSubtitles, false },
             { AudioReducedMotionAudit, false },
+            { QuestStealthTraverse, false },
+            { QuestTimeWindow, false },
+            { QuestBranchClue, false },
+            { QuestCraftObjectives, false },
+            { QuestAttendEvent, false },
+            { QuestHubStories, false },
+            { QuestDialogueTrees, false },
+            { WorldNpcSchedules, false },
+            { WorldAmbientDensity, false },
+            { WorldLivingLoop, false },
+            { ContentHeroArchetypes, false },
+            { PlayCharacterCreator, false },
+            { AnimCreatureRigAudit, false },
+            { AnimCreatureLocomotion, false },
+            { MatureCreatureGore, false },
+            { ContentMeshyPlacement, false },
+            { ContentCreaturesCompile, false },
+            { PlayBestiaryRuinsHub, false },
+            { PlayBestiarySunderingTunya, false },
+            { ContentInteriorGrammar, false },
+            { ContentRuinsSettlements, false },
+            { ContentSunderingSettlements, false },
+            { ContentRoomProps, false },
+            { ContentCapitalInteriors, false },
+            { WorldHlodImpostor, false },
+            { WorldScatterInstancing, false },
+            { WorldNavTiles, false },
+            { WorldWaterCoasts, false },
+            { WorldStreetGrid, false },
+            { WorldRegionalRoads, false },
+            { ContentGrokQuestImport, false },
+            { ContentActivityDensity, false },
+            { ContentWildernessPois, false },
+            { HudBossPresenter, false },
+            { CombatHollowWarden, false },
+            { PlayDungeonHold, false },
+            { PlayHordeExtraction, false },
+            { WorldPackHorse, false },
+            { WorldHitchedWagon, false },
+            { CreativeThrowables, false },
+            { ContentTunyaSettlements, false },
+            { ContentCrimeSettlements, false },
+            { ContentGridSettlements, false },
+            { PlayBestiaryCrimeGrid, false },
+            { PlayBestiaryDawnFrontier, false },
+            { AssetsPrimReplacement, false },
+            { ContentFrontierSettlements, false },
+            { ContentDawnSettlements, false },
+            { ContentCrucibleSettlements, false },
+            { ContentSereSettlements, false },
+            { ContentCapitalInteriorsPart2, false },
+            { ContentWildernessPoisB, false },
+            { WorldRegionalRoadsB, false },
+            { PlayBestiaryCrucibleSere, false },
+            { CombatTideColossus, false },
+            { PlayWorldBossSpawns, false },
+            { QuestMainArc, false },
+            { PlayCrimeHeat, false },
+            { PlayFactionWarsVisible, false },
+            { QuestFrontierRuinsChains, false },
+            { QuestCrimeGridChains, false },
+            { QuestSunderingDawnChains, false },
+            { QuestCrucibleTunyaSereChains, false },
+            { CityGuildHalls, false },
+            { CityStreamScreens, false },
+            { CityMinigames, false },
+            { EconomyConcordExchange, false },
+            { EconomyBlackMarketCrime, false },
+            { MatureRatingSelfAssessment, false },
+            { AudioAmbientPerLand, false },
+            { AudioMusicSourcing, false },
+            { WorldLegacyRingRetirement, false },
+            { VehicleMeshPipeline, false },
+            { VehicleGroundVehicles, false },
+            { VehicleMountsPerLand, false },
+            { WorldJobsOccupations, false },
+            { WorldWorldLawMechanics, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
