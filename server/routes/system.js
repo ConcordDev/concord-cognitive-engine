@@ -16,6 +16,8 @@ import { noteAdmittingTransition } from "../lib/request-admission.js";
 import { getHostIdentity } from "../lib/host-profile.js";
 import { getMemorySnapshot } from "../lib/heap-limit.js";
 import { resolveBuildSha } from "../lib/build-sha.js";
+import { callerIsPrivate } from "./heartbeat-worker.js";
+import { viewerCanSeeBrainUrls } from "../lib/brain-status-public.js";
 import { engineFleetReport } from "../lib/conkay/engines/index.js";
 import { dtuMatchesQuery, shapePaginatedBody, dtuListedOwner, tagFilterTerms, dtuMatchesTagFilter } from "../lib/dtu-list-source.js";
 import { viewerIdFromCtx } from "../lib/dtu-read-access.js";
@@ -128,6 +130,11 @@ export default function registerSystemRoutes(app, {
       }
     } else {
       checks.database = "no_db";
+    }
+    // Only this machine, the private network or a signed-in operator sees the
+    // details. The visitor's address rides in a header behind the local proxies.
+    if (!callerIsPrivate(req) && !viewerCanSeeBrainUrls(req.user)) {
+      return res.status(200).json({ status: checks.database === false ? "unhealthy" : "healthy" });
     }
     // INC-149: report REAL memory. heapUsed/heapTotal alone hid that the process
     // was ~3 GB from its V8 ceiling; the old limit fallback (32768) was wrong too.
