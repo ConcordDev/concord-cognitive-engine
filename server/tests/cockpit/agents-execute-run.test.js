@@ -1,7 +1,7 @@
 import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
 import { memDb, fakeExec } from "./_helpers.js";
-import { runAgentOnCore } from "../../lib/cockpit/agents-run.js";
+import { runAgentOnCore, withClosingSummary } from "../../lib/cockpit/agents-run.js";
 import { planRun } from "../../lib/cockpit/planner.js";
 import { createMockModel } from "../../lib/cockpit/mock-model.js";
 import { getRun, listSteps } from "../../lib/cockpit/run-store.js";
@@ -70,4 +70,30 @@ test("maxSteps caps the plan", async () => {
     deps: { planRun: async () => ({ ok: true, source: "template", steps: [1, 2, 3, 4].map((i) => st(i, "dtu_read", `read ${i}`)) }), engineDeps: { exec, sleep: async () => {}, stepCall: (a) => mock.next(a) } },
   });
   assert.ok(r.steps.length <= 2);
+});
+
+test("a plan that stops at a search gets a closing summarize step when summarize is allowed", () => {
+  const goal = "Summarize recent news on cold-climate heat pumps in three bullet points";
+  const plan = [st(1, "web_search", "search the news")];
+  const out = withClosingSummary(plan, { allowTools: ["web_search", "summarize"], maxSteps: 5, goal });
+  assert.equal(out.length, 2);
+  assert.equal(out[1].tool, "summarize");
+  assert.deepEqual(out[1].dependsOn, ["s1"]);
+  assert.match(out[1].goal, /cold-climate heat pumps/);
+  // not when summarize isn't allowed, the plan already ends by writing, or there's no room
+  assert.equal(withClosingSummary(plan, { allowTools: ["web_search"], maxSteps: 5, goal }).length, 1);
+  assert.equal(withClosingSummary([...plan, st(2, "summarize", "sum")], { allowTools: ["web_search", "summarize"], maxSteps: 5, goal }).length, 2);
+  assert.equal(withClosingSummary([st(1, "answer", "a")], { allowTools: ["summarize"], maxSteps: 5, goal }).length, 1);
+  assert.equal(withClosingSummary(plan, { allowTools: ["web_search", "summarize"], maxSteps: 1, goal }).length, 1);
+});
+
+test("the run materializes the closing summarize step after the search", async () => {
+  const db = memDb();
+  const r = await runAgentOnCore({
+    db, userId: "u1", goal: "news on heat pumps in three bullets", allowTools: ["web_search", "summarize"], maxSteps: 5, deadlineMs: 1,
+    deps: { planRun: async () => ({ ok: true, steps: [{ ...st(1, "web_search", "search"), args: { query: "heat pumps" } }] }) },
+  });
+  const steps = listSteps(db, r.cockpitRunId);
+  assert.deepEqual(steps.map((x) => x.tool), ["web_search", "summarize"]);
+  assert.deepEqual(steps[1].dependsOn, [steps[0].id]);
 });
