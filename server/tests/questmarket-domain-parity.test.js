@@ -31,6 +31,22 @@ const ctxA = { actor: { userId: "user_a" }, userId: "user_a" };
 const ctxB = { actor: { userId: "user_b" }, userId: "user_b" };
 const ctxC = { actor: { userId: "user_c" }, userId: "user_c" };
 
+
+describe("questmarket — claimed count matches the slots in use (Dec 25 walk)", () => {
+  it("a rejected claim frees its slot and stops counting, so a 1-slot quest never shows 2/1", () => {
+    const q = call("postQuest", ctxA, { title: "One slot", reward: 0, maxClaimants: 1 }).result.quest;
+    const c1 = call("acceptQuest", ctxB, { questId: q.id }).result.claim;
+    assert.equal(call("submitProof", ctxB, { claimId: c1.id, summary: "done" }).ok, true);
+    assert.equal(call("verifyClaim", ctxA, { claimId: c1.id, approve: false, note: "no" }).ok, true);
+    assert.equal(call("acceptQuest", ctxC, { questId: q.id }).ok, true);
+    const row = call("listQuests", ctxC, {}).result.quests.find((x) => x.id === q.id);
+    assert.equal(row.claimCount, 1);
+    assert.equal(row.maxClaimants, 1);
+    // Full now: a third person can't claim past the limit.
+    assert.equal(call("acceptQuest", { actor: { userId: "user_d" }, userId: "user_d" }, { questId: q.id }).ok, false);
+  });
+});
+
 describe("questmarket — pure-math macros", () => {
   it("balanceDifficulty flags under-rewarded quests", () => {
     const r = callArtifact("balanceDifficulty", ctxA, { difficulty: "hard", reward: 10 });

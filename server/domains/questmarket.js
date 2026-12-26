@@ -637,7 +637,11 @@ export default function registerQuestmarketActions(registerLensAction) {
       const isMine = poster === userId;
       return {
         ...rest,
-        claimCount: q.claims.length,
+        // Slots in use: the same accepted/submitted count the claim step
+        // checks capacity against. Counting rejected and abandoned claims
+        // too showed "2/1 claimed" on quests that had re-opened.
+        claimCount: q.claims.map((cid) => s.claims.get(cid))
+          .filter((c) => c && (c.status === "accepted" || c.status === "submitted")).length,
         myClaimStatus: myClaim ? myClaim.status : null,
         myClaimId: myClaim ? myClaim.id : null,
         isMine,
@@ -1057,7 +1061,11 @@ export default function registerQuestmarketActions(registerLensAction) {
       .map((q) => ({
         id: q.id, title: q.title, kind: q.kind,
         reward: q.reward, difficulty: q.difficulty, status: q.status,
-        claimCount: q.claims.length,
+        // Slots in use: the same accepted/submitted count the claim step
+        // checks capacity against. Counting rejected and abandoned claims
+        // too showed "2/1 claimed" on quests that had re-opened.
+        claimCount: q.claims.map((cid) => s.claims.get(cid))
+          .filter((c) => c && (c.status === "accepted" || c.status === "submitted")).length,
       }));
     return {
       ok: true,
