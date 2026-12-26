@@ -103,6 +103,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.combat.blockArc': false, // SY-C07 block frontal arc
   'cf.combat.weaponSwitch': false, // SY-C05 weapon switching
   'cf.net.restRetry': false, // SY-G05 REST helper retry/offline policy
+  'cf.net.systemClient': false, // Pass2 Unity concordia:system client master gate
   'cf.gear.inventoryModel': false, // SY-G01 inventory model
   'cf.gear.equipmentSlots': false, // SY-G03 equipment slots
   'cf.gear.tooltips': false, // SY-G04 tooltips + affixes
@@ -335,6 +336,7 @@ const FLAG_ENV = Object.freeze({
   'cf.combat.blockArc': 'CONCORDIA_FF_COMBAT_BLOCK_ARC',
   'cf.combat.weaponSwitch': 'CONCORDIA_FF_COMBAT_WEAPON_SWITCH',
   'cf.net.restRetry': 'CONCORDIA_FF_NET_REST_RETRY',
+  'cf.net.systemClient': 'CONCORDIA_FF_NET_SYSTEM_CLIENT',
   'cf.gear.inventoryModel': 'CONCORDIA_FF_GEAR_INVENTORY_MODEL',
   'cf.gear.equipmentSlots': 'CONCORDIA_FF_GEAR_EQUIPMENT_SLOTS',
   'cf.gear.tooltips': 'CONCORDIA_FF_GEAR_TOOLTIPS',

@@ -6,7 +6,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", ".
 const U = path.join(ROOT, "apps/concordia-living-world/unity-client/Assets/Concordia");
 const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p), "utf8");
 
-import Database from "../../server/node_modules/better-sqlite3/lib/index.js";
+import { Database } from "./test-deps.mjs";
 import { listWorldMarket, quoteWorldMarket, buyWithSparks, sellForSparks }
   from "../../server/lib/concordia-world-market-sparks.js";
 // TEST db only — labelled test data, no live balances touched.

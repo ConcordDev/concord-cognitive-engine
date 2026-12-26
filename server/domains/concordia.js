@@ -8,11 +8,14 @@
 import { registerCapability } from "../lib/runtime/capability-registry.js";
 import { concordiaPresence } from "../lib/runtime/concordia-presence.js";
 import { resolveSisterHomes } from "../lib/runtime/sister-homes.js";
+import { dispatchConcordiaSystem, concordiaSystemCatalog } from "../lib/concordia-integration-index.js";
+import { getConcordiaHelloFlags } from "../lib/unity-bridge.js";
 
 const CAPABILITY_DESCRIPTORS = [
   { capability: "concordia.status", owner: "concordia", risk: "read", description: "Presence of Three.js / Godot / Unity clients + seeded worlds.", dependencies: [] },
   { capability: "concordia.world", owner: "concordia", risk: "read", description: "List seeded Concordia worlds from content/world.", dependencies: [] },
   { capability: "concordia.simulation", owner: "concordia", risk: "read", description: "Honest handle for the in-repo simulation clients.", dependencies: ["concordia.status"] },
+  { capability: "concordia.system", owner: "concordia", risk: "write", description: "Flag-gated dispatch to integrated Concordia headless systems (money off, CC record-only).", dependencies: [] },
   { capability: "concordia.asset", owner: "concordia", risk: "read", description: "Which Concordia clients (Three.js / Godot / Unity) are in tree.", dependencies: [] },
 ];
 for (const descriptor of CAPABILITY_DESCRIPTORS) registerCapability(descriptor);
@@ -47,6 +50,23 @@ export default function registerConcordia(registerLensAction) {
       godotGateway: snap.godotGateway,
       note: snap.note,
     };
+  });
+
+  registerLensAction("concordia", "systems", () => {
+    return { ok: true, systems: concordiaSystemCatalog() };
+  });
+
+  registerLensAction("concordia", "system", async (ctx, artifact, params) => {
+    const p = payloadOf(artifact, params);
+    return dispatchConcordiaSystem({
+      db: ctx?.db ?? null,
+      userId: ctx?.actor?.userId ?? ctx?.userId ?? null,
+      worldId: typeof p.worldId === "string" ? p.worldId : null,
+      system: typeof p.system === "string" ? p.system : "",
+      action: typeof p.action === "string" ? p.action : "",
+      input: p.input && typeof p.input === "object" && !Array.isArray(p.input) ? p.input : {},
+      flags: getConcordiaHelloFlags(),
+    });
   });
 
   registerLensAction("concordia", "asset", (ctx, artifact, params) => {

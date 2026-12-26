@@ -53,6 +53,7 @@ import { listActiveBosses } from "./world-bosses.js";
 import { snapshotCreatures, snapshotEcology } from "./concordia-creatures.js";
 import { notePlayerWorld } from "./world-loader.js";
 import { listResidentsForGateway } from "./world-npc-snapshot.js";
+import { dispatchConcordiaSystem, concordiaSystemCatalog, forgetConcordiaSystemUser } from "./concordia-integration-index.js";
 
 const ROOM_RE = /^(world|user):[A-Za-z0-9_.-]{1,64}$/;
 
@@ -977,6 +978,46 @@ function isBinaryMovePayload(p) {
         relayVoice(client, "webrtc:ice", data);
         return;
 
+      case "concordia:systems": {
+        // Integration catalog: which headless systems are wired through
+        // the shared consumer, with their flags/actions. Read-only.
+        // Pass 3: master gate cf.net.systemClient enforced server-side;
+        // flag-off refuses by name and lists nothing.
+        const catalogRequestId = typeof data.requestId === "string" ? data.requestId.slice(0, 64) : undefined;
+        if (!flagOn("cf.net.systemClient")) {
+          send(client.ws, "concordia:systems:result", {
+            ok: false, reason: "flag_off", flag: "cf.net.systemClient",
+            systems: [], requestId: catalogRequestId,
+          });
+          return;
+        }
+        send(client.ws, "concordia:systems:result", {
+          ok: true, systems: concordiaSystemCatalog(),
+          requestId: catalogRequestId,
+        });
+        return;
+      }
+
+      case "concordia:system": {
+        // Integration consumer: authenticated dispatch to a flag-gated
+        // Concordia system module. userId is the socket's, never payload.
+        const requestId = typeof data.requestId === "string" ? data.requestId.slice(0, 64) : undefined;
+        let flags = {};
+        try { flags = (typeof getHelloFlags === "function" && getHelloFlags()) || {}; } catch { flags = {}; }
+        const result = await dispatchConcordiaSystem({
+          db,
+          userId: client.userId,
+          worldId: typeof data.worldId === "string" ? data.worldId : null,
+          system: typeof data.system === "string" ? data.system : "",
+          action: typeof data.action === "string" ? data.action : "",
+          input: data.input && typeof data.input === "object" && !Array.isArray(data.input) ? data.input : {},
+          flags,
+          requireMasterFlag: true,
+        });
+        send(client.ws, "concordia:system:result", { ...result, requestId });
+        return;
+      }
+
       case "player:move": {
         // MU-04: enforce one position stream per user when flagged on.
         if (flagOn("cf.mmo.singleStream")
@@ -1067,6 +1108,12 @@ function isBinaryMovePayload(p) {
       leaveAllRooms(client);
       leaveAllVoice(client);
       clients.delete(client);
+      // Integration consumer state is per user/world; forget it only when
+      // no other live authenticated socket for this user remains (resume
+      // sockets keep their state).
+      if (client.userId && ![...clients].some((c) => c.authenticated && c.userId === client.userId)) {
+        try { forgetConcordiaSystemUser(client.userId); } catch { /* survive */ }
+      }
     });
   }
 

@@ -14,11 +14,19 @@ export const OKABE_ITO = Object.freeze({
   orange: "#E69F00", skyBlue: "#56B4E9", bluishGreen: "#009E73",
   yellow: "#F0E442", blue: "#0072B2", vermillion: "#D55E00",
   reddishPurple: "#CC79A7", black: "#000000" });
+// AU-03 fix (integration Phase 4): published Okabe-Ito blue #0072B2
+// as the player role measured 3.567:1 on the #101418 UI background,
+// below WCAG AA normal text (4.5). The player role therefore uses
+// an AA-lightened derivative of the same hue (#1F8AC0, 4.805:1 on
+// #101418, still distinct from neutral skyBlue #56B4E9); OKABE_ITO
+// above keeps the published data set verbatim for provenance, and
+// the deviation is named here rather than silently relabelled.
+export const OKABE_ITO_PLAYER_AA = "#1F8AC0";
 export const PALETTES = Object.freeze({
   "okabe-ito": Object.freeze({ hostile: OKABE_ITO.vermillion,
     friendly: OKABE_ITO.bluishGreen, neutral: OKABE_ITO.skyBlue,
     loot: OKABE_ITO.orange, objective: OKABE_ITO.yellow,
-    player: OKABE_ITO.blue }),
+    player: OKABE_ITO_PLAYER_AA }),
   "high-contrast": Object.freeze({ hostile: "#FF3B30",
     friendly: "#00E676", neutral: "#FFFFFF", loot: "#FFD600",
     objective: "#00E5FF", player: "#2979FF" }) });

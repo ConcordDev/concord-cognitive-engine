@@ -6,8 +6,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", ".
 const U = path.join(ROOT, "apps/concordia-living-world/unity-client/Assets/Concordia");
 const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p), "utf8");
 
-import { createRequire } from "node:module";
-const Database = createRequire(new URL("../../server/package.json", import.meta.url))("better-sqlite3");
+import { Database } from "./test-deps.mjs";
 import { createSyncState, diffInventory, applyDelta, inventoryVersion,
   saveSnapshot, loadSnapshot } from "../../server/lib/concordia-inventory-sync.js";
 const A = [{ item_id: "wood", quantity: 3, quality: 50 },

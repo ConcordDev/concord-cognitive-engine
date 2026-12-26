@@ -33,6 +33,8 @@ namespace Concordia
         int _menuTab;
         static readonly string[] _menuTabs = { "KIT", "SETTINGS", "CONTROLS" };
         float _hurtT;
+        float _nextQuestTrack;
+        bool _relockCursorWhenFree;
         float _lastHp = -1f;
         public static WorldGate Bearing;
 
@@ -51,6 +53,8 @@ namespace Concordia
         void Awake()
         {
             if (!player) player = GetComponentInParent<ConcordiaPlayer>();
+            // Integration panels (vendor/storefront) exist only flag-on.
+            Concordia.Aura.ConcordiaAuraComposition.EnsurePanels(gameObject);
         }
 
         static void Enqueue(string title, string line, float duration, bool film)
@@ -102,6 +106,16 @@ namespace Concordia
 
         void Update()
         {
+            if (_relockCursorWhenFree && player && !player.Busy)
+            {
+                var sp = GetComponent<Aura.ConcordiaSystemPanel>();
+                if (sp == null || !sp.Visible)
+                {
+                    Cursor.lockState = CursorLockMode.Locked;
+                    Cursor.visible = false;
+                }
+                _relockCursorWhenFree = false;
+            }
             if (Input.GetKeyDown(KeyCode.F8)) DebugHud = !DebugHud;
             if (DebugHud && Input.GetKeyDown(KeyCode.F9)) AgentAvatar.KitchenBind();
             if (Input.GetKeyDown(KeyCode.F1))
@@ -109,6 +123,48 @@ namespace Concordia
                 WorldAaa.DebugDump = !WorldAaa.DebugDump;
                 DebugHud = WorldAaa.DebugDump;
                 PlayerPrefs.SetInt("concordia-p0-no-debug", DebugHud ? 0 : 1);
+            }
+            // Pass 3 reachability: F10 toggles the generic system panel
+            // in game. Master flag off = key does nothing, legacy input
+            // unchanged; panel component is ensured at toggle time so a
+            // flag that turned on at hello still gets its panel.
+            if (Aura.ConcordiaSystemClient.MasterOn
+                && Input.GetKeyDown(KeyCode.F10))
+            {
+                Concordia.Aura.ConcordiaAuraComposition.EnsurePanels(gameObject);
+                var sysPanel = GetComponent<Aura.ConcordiaSystemPanel>();
+                if (sysPanel != null)
+                {
+                    sysPanel.Visible = !sysPanel.Visible;
+                    if (sysPanel.Visible)
+                    {
+                        Cursor.lockState = CursorLockMode.None;
+                        Cursor.visible = true;
+                    }
+                    else if (player && !player.Busy)
+                    {
+                        Cursor.lockState = CursorLockMode.Locked;
+                        Cursor.visible = false;
+                        _relockCursorWhenFree = false;
+                    }
+                    // Pass 4: closing while Busy (talk/menu/skill owns
+                    // the free cursor) must not strand it free forever;
+                    // relock on the first Update where player is free.
+                    else if (player && player.Busy)
+                        _relockCursorWhenFree = true;
+                }
+            }
+            // Pass 3: quest tracker update path — real active quest +
+            // real player position, throttled, master-flag gated.
+            if (Aura.ConcordiaSystemClient.MasterOn && player
+                && QuestLog.Active.Count > 0 && Time.time >= _nextQuestTrack)
+            {
+                _nextQuestTrack = Time.time + 5f;
+                var active = QuestLog.Active[0];
+                if (active?.quest != null)
+                    _ = Aura.ConcordiaSystemConsumers.TrackQuest(
+                        active.TrackerEntryJson(),
+                        player.transform.position);
             }
             TickHurt();
             TickQueue();
@@ -243,6 +299,34 @@ namespace Concordia
             Hints(w, h);
             AutosaveIndicator(w, h);
             ConnectionIndicator(w, h);
+            SystemConsumerLines(w, h);
+        }
+
+        // Pass 3: vendor/storefront/quest/combat/rest/player model
+        // lines rendered in HUD, master-flag gated (flag-off draws
+        // nothing, legacy HUD byte-identical). Static text only —
+        // reduced-motion safe; refusal/offline lines render verbatim.
+        void SystemConsumerLines(float w, float h)
+        {
+            if (!Aura.ConcordiaSystemClient.MasterOn) return;
+            var lines = new[]
+            {
+                Aura.ConcordiaSystemConsumers.VendorLine,
+                Aura.ConcordiaSystemConsumers.StorefrontLine,
+                Aura.ConcordiaSystemConsumers.QuestLine,
+                Aura.ConcordiaSystemConsumers.CombatLine,
+                Aura.ConcordiaSystemConsumers.RestLine,
+                Aura.ConcordiaSystemConsumers.PlayerLine,
+            };
+            float bw = Mathf.Min(560f, w - 24f);
+            float bh = lines.Length * 16f + 10f;
+            float x = 12f, y = h - bh - 44f;
+            GUI.color = new Color(0f, 0f, 0f, 0.45f);
+            GUI.DrawTexture(new Rect(x, y, bw, bh), _white);
+            GUI.color = Color.white;
+            for (int i = 0; i < lines.Length; i++)
+                GUI.Label(new Rect(x + 8f, y + 5f + i * 16f, bw - 16f, 16f),
+                    lines[i], _small);
         }
 
         bool _everConnected;
@@ -254,12 +338,10 @@ namespace Concordia
         {
             if (!Aura.ConnectionHud.Enabled) return;
             var c = ConcordClient.Live;
-            bool open = c != null && c.Connected;
             bool ready = c != null && c.Ready;
             if (ready) _everConnected = true;
-            var state = Aura.ConnectionHud.Derive(open, ready, _everConnected);
-            string text = Aura.ConnectionHud.Label(
-                state, c != null ? c.WorldId : null, ConcordClient.LastReason);
+            // Pass 2: connection + last system outcome in one line.
+            string text = Aura.ConcordiaSystemConsumers.ConnectionLine;
             GUI.Label(new Rect(12f, h - 34f, 320f, 24f), text);
         }
 
@@ -372,7 +454,10 @@ namespace Concordia
                 + (string.IsNullOrEmpty(player.kitWeapon) ? "" : "  ·  " + KitBag.PrettyWeapon(player.kitWeapon))
                 + "  ·  " + SkillLattice.HudLine(), _small);
             GUI.Label(new Rect(32, 86 + extra, 250, 16), WorldClock.HudClock()
-                + (string.IsNullOrEmpty(ConcordClient.HudLine) ? "" : "  ·  " + ConcordClient.HudLine), _small);
+                + (string.IsNullOrEmpty(ConcordClient.HudLine) ? "" : "  ·  " + ConcordClient.HudLine)
+                + (string.IsNullOrEmpty(ConcordClient.AuraCompositionLine) ? "" : "  ·  " + ConcordClient.AuraCompositionLine)
+                + (Aura.ConcordiaSystemClient.MasterOn
+                    ? "  ·  " + Aura.ConcordiaSystemConsumers.SystemLine : ""), _small);
             GUI.Label(new Rect(32, 102 + extra, 250, 16),
                 player.LandLine, _small);
             var field = WorldField.HudLine(player.world, player.transform.position);
@@ -1069,7 +1154,19 @@ namespace Concordia
             GUI.DrawTexture(new Rect(cx - 160, y, 320, string.IsNullOrEmpty(peril) ? 36 : 52), _white);
             GUI.color = Color.white;
             var label = dummy ? ActorLabel(dummy) : (host ? ActorLabel(host) : "foe");
-            float hpT = dummy ? Mathf.Clamp01(dummy.hp / 80f) : 1f;
+            // SY-C14: behind cf.hud.enemyHealthBars the fill derives
+            // through EnemyHealthBar.Fraction from real hp/maxHp
+            // (-1 = hidden: dead/no-server-hp); flag off = legacy.
+            float hpT = 1f;
+            if (dummy)
+            {
+                if (Aura.ConcordiaFlags.On(Aura.ConcordiaFlags.HudEnemyHealthBars))
+                {
+                    float f = Aura.EnemyHealthBar.Fraction(dummy.hp, dummy.maxHp, true);
+                    hpT = f < 0f ? 0f : f;
+                }
+                else hpT = Mathf.Clamp01(dummy.hp / dummy.maxHp);
+            }
             GUI.Label(new Rect(cx - 150, y + 2, 300, 16), label, _center);
             DrawBar(cx - 140, y + 20, 280, 8, hpT, new Color(0.82f, 0.16f, 0.14f));
             if (!string.IsNullOrEmpty(peril))

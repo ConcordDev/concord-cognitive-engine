@@ -10,7 +10,7 @@ import { buildMarketScreen, marketScreenSummary }
   from "../../server/lib/concordia-world-market-screen.js";
 import { listWorldMarket }
   from "../../server/lib/concordia-world-market-sparks.js";
-import Database from "../../server/node_modules/better-sqlite3/lib/index.js";
+import { Database } from "./test-deps.mjs";
 describe("CI-G15 market screen", () => {
   it("rows derive from CI-02 listings; affordability real or unknown", () => {
     const db = new Database(":memory:");

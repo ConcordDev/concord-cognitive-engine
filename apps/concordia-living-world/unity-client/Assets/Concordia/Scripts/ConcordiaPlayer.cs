@@ -738,6 +738,16 @@ namespace Concordia
                 }
             }
             if (!dummy) return false;
+            // Pass 3 reachability: real strike on a real target also
+            // runs the swing-registry + ack-record consumer, master-
+            // flag gated (flag-off sends nothing, legacy hit path
+            // unchanged). Ack recorded, not applied (P0-14 label in
+            // CombatLine); hp resolution below is untouched.
+            if (Aura.ConcordiaSystemClient.MasterOn)
+                _ = Aura.ConcordiaSystemConsumers.CombatStrike(
+                    System.Guid.NewGuid().ToString("N"), dummy.name,
+                    ConcordClient.Live != null ? ConcordClient.Live.UserId : "",
+                    dmg);
             var client = ConcordClient.Live;
             var boss = dummy.GetComponent<WorldBoss>() ?? dummy.GetComponentInParent<WorldBoss>();
             if (boss != null && client && client.Connected && !string.IsNullOrEmpty(client.DungeonInstanceId))
@@ -1105,8 +1115,30 @@ namespace Concordia
                 return;
             }
 #if ENABLE_INPUT_SYSTEM
-            if (Mouse.current == null) return;
-            cam.Look(Mouse.current.delta.ReadValue());
+            if (Mouse.current != null)
+                cam.Look(Mouse.current.delta.ReadValue());
+            // AN-F23: right-stick look through GamepadLook shaping +
+            // persisted settings, behind cf.input.gamepadLook.
+            // Flag off / no pad = mouse-only legacy exactly.
+            // LookDelta returns degrees; ChaseCamera.Look scales
+            // delta.x*0.0022 rad and pitch -= delta.y*0.0018, so
+            // convert deg->rad and divide by those constants.
+            var pad = Gamepad.current;
+            if (pad != null && Concordia.Aura.ConcordiaFlags.On(
+                    Concordia.Aura.ConcordiaFlags.InputGamepadLook))
+            {
+                var stick = pad.rightStick.ReadValue();
+                Concordia.Aura.GamepadLook.LookDelta(stick.x, stick.y,
+                    Time.deltaTime,
+                    ConcordiaSettings.GamepadSensitivity,
+                    ConcordiaSettings.GamepadDeadzone,
+                    ConcordiaSettings.GamepadCurveExponent,
+                    ConcordiaSettings.GamepadInvertY, true,
+                    out float yawDeg, out float pitchDeg);
+                const float Deg2Rad = 0.017453292f;
+                cam.Look(new Vector2(yawDeg * Deg2Rad / 0.0022f,
+                    -pitchDeg * Deg2Rad / 0.0018f));
+            }
 #else
             cam.Look(new Vector2(Input.GetAxis("Mouse X") * 22f, Input.GetAxis("Mouse Y") * 22f));
 #endif

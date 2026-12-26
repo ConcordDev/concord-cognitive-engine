@@ -182,6 +182,9 @@ namespace Concordia.Aura
         /// <summary>cf.net.restRetry — SY-G05 REST helper retry/offline policy. Default OFF.</summary>
         public const string NetRestRetry = "cf.net.restRetry";
 
+        /// <summary>cf.net.systemClient — Pass 2 Unity concordia:system client master gate. Default OFF: flag-off sends nothing, legacy paths unchanged. Per-system catalog flag must also be on.</summary>
+        public const string NetSystemClient = "cf.net.systemClient";
+
         /// <summary>cf.gear.inventoryModel — SY-G01 inventory model. Default OFF.</summary>
         public const string GearInventoryModel = "cf.gear.inventoryModel";
 
@@ -767,6 +770,7 @@ namespace Concordia.Aura
             { MatureNotice, false },
             { SocialReportBlockMute, false },
             { NetRestRetry, false },
+            { NetSystemClient, false },
             { GearInventoryModel, false },
             { GearEquipmentSlots, false },
             { GearTooltips, false },
