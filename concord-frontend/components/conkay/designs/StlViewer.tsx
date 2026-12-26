@@ -10,6 +10,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
+import { hasWebGL2 } from '@/lib/maplibre/webgl';
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js';
 
 export default function StlViewer({ url, onError }: { url: string; onError?: (msg: string) => void }) {
@@ -40,6 +41,12 @@ export default function StlViewer({ url, onError }: { url: string; onError?: (ms
     geometry.boundingBox.getSize(s);
     return Math.max(s.x, s.y, s.z);
   }, [geometry]);
+
+  // Checked after mount: without WebGL the Canvas throws and takes the page down.
+  const [gl, setGl] = useState<boolean | null>(null);
+  useEffect(() => { setGl(hasWebGL2()); }, []);
+  if (gl === null) return null;
+  if (!gl) return <p role="status" data-testid="no-webgl" className="flex h-full items-center justify-center px-6 text-center text-sm text-slate-300">The 3D model needs WebGL, which this browser has turned off. The design's numbers and checks are still on this page.</p>;
 
   return (
     <Canvas camera={{ position: [size * 0.9, size * 0.45, size * 0.9], fov: 35 }} dpr={[1, 2]}>

@@ -6,6 +6,8 @@ import { render } from '@/tests/render-with-queries';
 
 vi.mock('next/dynamic', () => ({ default: () => () => <div data-testid="model" /> }));
 vi.mock('@/lib/api/client', () => ({ lensRun: vi.fn(), api: { get: vi.fn(), post: vi.fn() } }));
+const webgl = vi.hoisted(() => ({ on: true }));
+vi.mock('@/lib/maplibre/webgl', () => ({ hasWebGL2: () => webgl.on }));
 import { BuildStage, NothingToMake, useBuildTable } from './BuildStage';
 import type { WorkshopController } from './useWorkshopController';
 
@@ -20,6 +22,7 @@ const run = (n: number, verdict: string, detail: string) => ({ n, verdict, detai
 let c: Record<string, unknown> & { ws: Record<string, unknown> };
 
 beforeEach(() => {
+  webgl.on = true;
   c = {
     inputs: { name: 'Shelf beam', dims: { length: 1200, height: 300, flangeWidth: 150, flangeThickness: 15, webThickness: 9 }, support: 'cantilever', loadN: 1000, materialId: 'steel' },
     setInputs: vi.fn(), materials: [], result: RESULT, ws: { stale: false, fresh: false, error: null, notice: null, partId: 'p1', startBeam: vi.fn() }, status: 'solved', busy: false,
@@ -116,5 +119,20 @@ describe('BuildStage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Open my work' }));
     fireEvent.click(screen.getByRole('button', { name: 'Lay out sheet-metal duct' }));
     expect([work.mock.calls.length, duct.mock.calls.length]).toEqual([1, 1]);
+  });
+
+  it('with WebGL off, the table says so in place of the 3D model and the verdict and checks stay', async () => {
+    webgl.on = false;
+    render(<Table />);
+    const note = await screen.findByTestId('stage-no-webgl');
+    expect(note).toHaveTextContent('needs WebGL');
+    expect(screen.queryByTestId('model')).toBeNull();
+    expect(summary()).toBe('Passes · SF 3.41 · 101.2 MPa · δ 0.42 mm');
+  });
+
+  it('with WebGL on, the 3D model draws', async () => {
+    render(<Table />);
+    expect(await screen.findByTestId('model')).toBeInTheDocument();
+    expect(screen.queryByTestId('stage-no-webgl')).toBeNull();
   });
 });
