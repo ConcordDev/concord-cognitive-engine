@@ -19,6 +19,7 @@ const ASK_FIRST = Object.freeze({
   "trades.payments-create-link": "Make this payment link",
   "trades.payments-mark-paid": "Mark this as paid",
   "printers.stop": "Stop this print",
+  "conkay_design.overnight-start": "Start improving this design overnight",
   "lab.notebook-sign": "Sign this lab page",
   "lab.notebook-witness-request": "Ask this person to witness the page",
   "lab.org-set-role": "Change this person's role on the bench",

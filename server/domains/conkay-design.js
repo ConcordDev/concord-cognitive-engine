@@ -71,6 +71,10 @@ import { computeGeometry } from "../lib/conkay/phase3/occ-geometry.js";
 import { createScriptDtu, runScript, firmwareSkeleton } from "../lib/conkay/phase3/codecad.js";
 import { createToolRegistry } from "../lib/conkay/phase3/toolauthoring.js";
 import { fatigueScreening, toleranceStack, dfmChecks, modalScreening, geometryDescriptor } from "../lib/conkay/phase3/physics.js";
+import {
+  overnightPrepare, startOvernightRun, getOvernightRun, listOvernightRuns,
+  pauseOvernightRun, resumeOvernightRun, cancelOvernightRun, openOvernightWinner,
+} from "../lib/conkay/build/overnight.js";
 
 const SESSION_CACHE_MAX = 64;
 const sessions = new Map(); // designId -> session (LRU by insertion order)
@@ -988,4 +992,29 @@ export default function registerConkayDesignActions(registerLensActionRaw, deps 
   p3("physics.dfm", (_c, p) => dfmChecks(p));
   p3("physics.modal", (_c, p) => modalScreening(p));
   p3("geometry.descriptor", (_c, p) => geometryDescriptor(p));
+
+  // ── Overnight inventions (wild sweep F1) ─────────────────────────────────
+  // One action set for the button and for Kay. Starting a run is ask-first
+  // for an agent (lib/ask-first.js): Kay prepares the exact start, the
+  // person presses it. Every action checks the signed-in owner server-side
+  // in lib/conkay/build/overnight.js; someone else's run reads as not found.
+  const overnight = (name, fn) => registerLensAction("conkay_design", name, async (ctx, _a, params) => {
+    const me = signedIn(ctx);
+    if (!me) return { ok: false, error: "auth_required", message: "Sign in to improve a design overnight." };
+    if (!ctx?.db) return { ok: false, error: "no_database", message: "No database is available for overnight runs." };
+    const r = await fn(ctx.db, me, params || {});
+    return r.ok ? { ok: true, result: r } : { ...r, result: { errors: r.errors || (r.message ? [r.message] : []) } };
+  });
+  overnight("overnight-prepare", (db, me, p) => overnightPrepare(db, { userId: me, buildId: p.buildId }));
+  overnight("overnight-start", (db, me, p) => startOvernightRun(db, {
+    userId: me, buildId: p.buildId,
+    input: { goal: p.goal, cap: p.cap, seed: p.seed, variables: p.variables },
+    idempotencyKey: p.idempotencyKey || p.idempotency_key || null,
+  }));
+  overnight("overnight-get", (db, me, p) => getOvernightRun(db, { userId: me, runId: p.runId }));
+  overnight("overnight-list", (db, me, p) => listOvernightRuns(db, { userId: me, buildId: p.buildId || null, limit: p.limit }));
+  overnight("overnight-pause", (db, me, p) => pauseOvernightRun(db, { userId: me, runId: p.runId }));
+  overnight("overnight-resume", (db, me, p) => resumeOvernightRun(db, { userId: me, runId: p.runId }));
+  overnight("overnight-cancel", (db, me, p) => cancelOvernightRun(db, { userId: me, runId: p.runId }));
+  overnight("overnight-open-winner", (db, me, p) => openOvernightWinner(db, { userId: me, runId: p.runId, versionId: p.versionId }));
 }
