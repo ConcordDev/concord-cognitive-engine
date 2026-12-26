@@ -13,11 +13,15 @@
  * Features:
  *   - Configurable concurrency cap (defaults to 2)
  *   - Queue depth limit with rejection for low-priority overflow
+ *   - Fair turns between people inside a priority (lib/fair-share.js): with a line,
+ *     whoever has used the least lately goes next; with no line, nothing changes
  *   - Per-priority metrics (queued, inflight, completed, rejected, avg latency)
  *   - Drain support for graceful shutdown
  */
 
 import { AsyncResource } from "node:async_hooks";
+import { currentAiCaller } from "./ai-caller.js";
+import { createFairShare } from "./fair-share.js";
 
 export const PRIORITY = Object.freeze({
   CRITICAL: 0,
@@ -64,6 +68,8 @@ export function createLLMQueue(opts = {}) {
 
   // Priority buckets: array of arrays, index = priority level
   const buckets = [[], [], [], []];  // CRITICAL, HIGH, NORMAL, LOW
+  const fair = opts.fair || createFairShare();
+  const takeFrom = (bucket) => bucket.splice(fair.next(bucket), 1)[0];
   let inflight = 0;
   let draining = false;
 
@@ -87,10 +93,10 @@ export function createLLMQueue(opts = {}) {
    * full concurrency ceiling in pump() below.
    */
   function dequeue(capacity = concurrency) {
-    if (buckets[PRIORITY.CRITICAL].length > 0) return buckets[PRIORITY.CRITICAL].shift();
+    if (buckets[PRIORITY.CRITICAL].length > 0) return takeFrom(buckets[PRIORITY.CRITICAL]);
     if (capacity <= 0) return null;
     for (let p = 1; p < buckets.length; p++) {
-      if (buckets[p].length > 0) return buckets[p].shift();
+      if (buckets[p].length > 0) return takeFrom(buckets[p]);
     }
     return null;
   }
@@ -109,6 +115,7 @@ export function createLLMQueue(opts = {}) {
 
       inflight++;
       const start = Date.now();
+      const finishTurn = fair.start(item.person);
 
       Promise.resolve()
         .then(() => item.fn())
@@ -124,6 +131,7 @@ export function createLLMQueue(opts = {}) {
         })
         .finally(() => {
           inflight--;
+          finishTurn();
           pump();
         });
     }
@@ -134,9 +142,10 @@ export function createLLMQueue(opts = {}) {
    *
    * @param {Function} fn - Async function that performs the LLM call
    * @param {number} [priority=PRIORITY.NORMAL] - Priority level
+   * @param {string|null} [person] - Whose call it is; by default whoever the request belongs to
    * @returns {Promise<*>} Resolves with the LLM call result
    */
-  function enqueue(fn, priority = PRIORITY.NORMAL) {
+  function enqueue(fn, priority = PRIORITY.NORMAL, person = currentAiCaller()?.userId ?? null) {
     if (draining) {
       return Promise.reject(new Error("llm_queue_draining"));
     }
@@ -148,7 +157,7 @@ export function createLLMQueue(opts = {}) {
       // Try shedding from lowest priority bucket
       for (let shed = 3; shed > p; shed--) {
         if (buckets[shed].length > 0) {
-          const dropped = buckets[shed].pop();
+          const dropped = buckets[shed].splice(fair.last(buckets[shed]), 1)[0]; // the heaviest user gives way first
           metrics.rejected[shed]++;
           dropped.reject(new Error("llm_queue_shed"));
           onReject(shed, "queue_full_shed");
@@ -166,7 +175,7 @@ export function createLLMQueue(opts = {}) {
     return new Promise((resolve, reject) => {
       // The slot that frees up belongs to someone else's request; run this
       // item in the context it was asked in (whose AI allowance it spends).
-      const item = { fn: AsyncResource.bind(fn), priority: p, resolve, reject, enqueuedAt: Date.now() };
+      const item = { fn: AsyncResource.bind(fn), priority: p, person, resolve, reject, enqueuedAt: Date.now() };
       buckets[p].push(item);
       metrics.enqueued[p]++;
       pump();
@@ -201,6 +210,7 @@ export function createLLMQueue(opts = {}) {
       inflight,
       totalQueued: totalQueued(),
       draining,
+      fairTurns: fair.snapshot(),
       byPriority: {},
     };
     for (let p = 0; p < 4; p++) {
@@ -275,14 +285,17 @@ export function createLLMQueue(opts = {}) {
    * @param {number} [priority=PRIORITY.NORMAL]
    * @returns {{ position: number, estimatedWaitMs: number, pressure: number, inflight: number }}
    */
-  function estimatePosition(priority = PRIORITY.NORMAL) {
+  function estimatePosition(priority = PRIORITY.NORMAL, person = currentAiCaller()?.userId ?? null) {
     // Position counts items ahead of this one in the same or higher
     // priority bucket — lower numeric priority drains first, so a
     // NORMAL request is held behind every CRITICAL + HIGH item.
     let ahead = 0;
-    for (let p = 0; p <= priority; p++) {
+    for (let p = 0; p < priority; p++) {
       ahead += buckets[p].length;
     }
+    // Inside the same priority, only people who have used no more than this one go first.
+    const mine = fair.score(person);
+    ahead += buckets[priority].filter((item) => item.person === person || fair.score(item.person) <= mine).length;
     const completedAcross = metrics.completed.reduce((s, n) => s + n, 0);
     const totalLatency = metrics.totalLatencyMs.reduce((s, n) => s + n, 0);
     const avgLatencyMs = completedAcross > 0

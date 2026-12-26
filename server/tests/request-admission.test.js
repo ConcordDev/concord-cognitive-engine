@@ -289,6 +289,27 @@ describe("request-admission — createLoadSheddingMiddleware (integration, real 
     delete process.env.CONCORD_LOAD_SHED_RETRY_AFTER_S;
   });
 
+  it("the waiting line is shared: one person's loop can't take every place", async () => {
+    Object.assign(process.env, { CONCORD_LOAD_SHED_LAG_MS_PROTECTED: "900", CONCORD_LOAD_SHED_ADMISSION_WAIT_MS: "2000", CONCORD_LOAD_SHED_ADMISSION_POLL_MS: "5", CONCORD_LOAD_SHED_INTERACTIVE_QUEUE: "4" });
+    _setLagMsForTest(1500);
+    _setStrikesForTest(3);
+    const middleware = createLoadSheddingMiddleware();
+    const got = [];
+    const ask = (id) => {
+      const res = makeRes(), place = got.length;
+      got.push(null);
+      return Promise.resolve(middleware({ ...makeReq({ path: "/api/lens/run", authed: true }), user: { id } }, res, () => { got[place] = "in"; }))
+        .then(() => { if (got[place] === null) got[place] = `${res.statusCode} ${res.body.code}`; });
+    };
+    const all = [ask("loop"), ask("loop"), ask("loop"), ask("loop"), ask("loop"), ask("b"), ask("c")];
+    await new Promise((r) => { setTimeout(r, 30); });
+    assert.deepEqual(got, [null, null, "503 busy_retry", "503 busy_retry", "503 busy_retry", null, null]);
+    _setLagMsForTest(0);
+    _setStrikesForTest(0);
+    await Promise.all(all);
+    assert.deepEqual(got, ["in", "in", "503 busy_retry", "503 busy_retry", "503 busy_retry", "in", "in"]);
+  });
+
   it("a shed response carries CORS headers for an allowed browser origin (GB-1767)", () => {
     process.env.ALLOWED_ORIGINS = "https://concord-os.org, https://www.concord-os.org";
     process.env.CONCORD_LOAD_SHED_LAG_MS = "300";
