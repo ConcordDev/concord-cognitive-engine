@@ -23,7 +23,7 @@ function money(n: number): string {
   return `$${n.toLocaleString()}`;
 }
 
-export function NonprofitOverviewPanel() {
+export function NonprofitOverviewPanel({ onOpen }: { onOpen?: (view: 'Workbench' | 'Campaigns' | 'Explorer') => void } = {}) {
   const [dash, setDash] = useState<Dash | null>(null);
   const [donorCount, setDonorCount] = useState<number | null>(null);
   const [lifetimeGiven, setLifetimeGiven] = useState<number | null>(null);
@@ -60,6 +60,34 @@ export function NonprofitOverviewPanel() {
       <div role="status" aria-live="polite" aria-busy="true" className="flex items-center gap-2 py-6 justify-center text-zinc-400">
         <Loader2 className="w-4 h-4 animate-spin" /> <span className="text-xs">Loading overview…</span>
       </div>
+    );
+  }
+
+  const nothingYet = !error && dash != null && (donorCount ?? 0) === 0 && (volHours ?? 0) === 0
+    && dash.campaigns === 0 && dash.donations === 0 && dash.totalRaised === 0;
+  if (nothingYet) {
+    return (
+      <section data-testid="nonprofit-first-gift" className="rounded-xl border border-rose-500/25 bg-zinc-950/60 p-5">
+        <p className="text-[11px] uppercase tracking-[0.18em] text-rose-300/80">Your donor book is empty</p>
+        <h2 className="mt-1 text-lg font-semibold text-zinc-100">Who gave first?</h2>
+        <p className="mt-1 text-sm text-zinc-400">
+          Record one gift and the donor, the receipt and your totals start from it.
+        </p>
+        <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+          <button type="button" onClick={() => onOpen?.('Workbench')}
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-rose-500/90 px-4 text-sm font-medium text-white hover:bg-rose-500">
+            <Heart className="h-4 w-4" aria-hidden="true" /> Record the first gift
+          </button>
+          <button type="button" onClick={() => onOpen?.('Campaigns')}
+            className="inline-flex min-h-11 items-center justify-center rounded-lg border border-zinc-700 px-4 text-sm text-zinc-200 hover:border-zinc-500">
+            Start a campaign
+          </button>
+        </div>
+        <button type="button" onClick={() => onOpen?.('Explorer')}
+          className="mt-4 block text-left text-sm text-rose-300 underline-offset-4 hover:underline">
+          Look up a peer charity&apos;s 990 filings (public, no gift needed)
+        </button>
+      </section>
     );
   }
 
