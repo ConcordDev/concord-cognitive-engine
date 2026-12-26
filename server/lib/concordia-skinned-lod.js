@@ -19,11 +19,11 @@ export function tierForDistance(profileId, distanceM) {
   const p = LOD_PROFILES[profileId];
   if (!p) return { ok: false, reason: "unknown-profile", profileId };
   if (!Number.isFinite(distanceM) || distanceM < 0)
-    return { ok: false, reason: "bad-distance", distanceM };
-  if (distanceM <= p.l3M) return { ok: true, tier: "L3-full",
-    animator: "full", skinned: true };
-  if (distanceM <= p.l2M) return { ok: true, tier: "L2-lod",
-    animator: "reduced-rate", skinned: true };
+    {return { ok: false, reason: "bad-distance", distanceM };}
+  if (distanceM <= p.l3M) {return { ok: true, tier: "L3-full",
+    animator: "full", skinned: true };}
+  if (distanceM <= p.l2M) {return { ok: true, tier: "L2-lod",
+    animator: "reduced-rate", skinned: true };}
   return { ok: true, tier: "beyond-L2", animator: "culled",
     skinned: false, note: "impostor/hidden presentation is editor work" };
 }

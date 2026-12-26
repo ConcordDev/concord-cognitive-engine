@@ -20,8 +20,8 @@ export function createTravelBookStore({ knownWorlds = CANON_WORLD_IDS } = {}) {
       if (!known.has(id)) return { ok: false, reason: "unknown-world", worldId: id };
       let mine = byUser.get(userId);
       if (!mine) { mine = new Map(); byUser.set(userId, mine); }
-      if (mine.has(id)) return { ok: true, alreadyDiscovered: true,
-        record: mine.get(id) };
+      if (mine.has(id)) {return { ok: true, alreadyDiscovered: true,
+        record: mine.get(id) };}
       const record = Object.freeze({ userId, worldId: id,
         discoveredAtMs: nowMs, via });
       mine.set(id, record);

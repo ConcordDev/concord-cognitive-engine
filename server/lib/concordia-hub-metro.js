@@ -30,9 +30,9 @@ export function deriveMetro(layout) {
       .slice(0, 2);
     for (const n of near) {
       const key = [d.id, n.id].sort().join("|");
-      if (!edges.has(key)) edges.set(key,
+      if (!edges.has(key)) {edges.set(key,
         { a: key.split("|")[0], b: key.split("|")[1], distM: n.distM,
-          derivation: "district-centroid nearest-neighbour (table, not a built road)" });
+          derivation: "district-centroid nearest-neighbour (table, not a built road)" });}
     }
   }
   return { worldId: layout?.worldId ?? null, districts,
@@ -50,29 +50,29 @@ export function validateMetro(layout, metro) {
   const districtIds = new Set(metro.districts.map((d) => d.id));
   for (const b of layout.buildings || []) {
     if (!districtIds.has(b.district_id))
-      errors.push(`building ${b.id} district ${b.district_id} unknown`);
+      {errors.push(`building ${b.id} district ${b.district_id} unknown`);}
     if (!Number.isFinite(b.position?.x) || !Number.isFinite(b.position?.z))
-      errors.push(`building ${b.id} position not finite`);
+      {errors.push(`building ${b.id} position not finite`);}
   }
   const counted = metro.districts.reduce((s, d) => s + d.buildingCount, 0);
   if (counted !== (layout.buildings || []).length)
-    errors.push(`district counts ${counted} != buildings ${(layout.buildings || []).length}`);
+    {errors.push(`district counts ${counted} != buildings ${(layout.buildings || []).length}`);}
   // connectivity over districts that have centroids
   const adj = new Map(metro.districts.filter((d) => d.centroid)
     .map((d) => [d.id, []]));
   for (const e of metro.edges) { adj.get(e.a)?.push(e.b); adj.get(e.b)?.push(e.a); }
   const start = [...adj.keys()][0], seen = new Set([start]), queue = [start];
-  while (queue.length) for (const n of adj.get(queue.pop()) || [])
-    if (!seen.has(n)) { seen.add(n); queue.push(n); }
+  while (queue.length) {for (const n of adj.get(queue.pop()) || [])
+    {if (!seen.has(n)) { seen.add(n); queue.push(n); }}}
   if (seen.size !== adj.size)
-    errors.push(`district graph disconnected: ${seen.size}/${adj.size} reachable`);
+    {errors.push(`district graph disconnected: ${seen.size}/${adj.size} reachable`);}
   let minPairM = null;
   const bs = layout.buildings || [];
-  for (let i = 0; i < bs.length; i++) for (let j = i + 1; j < bs.length; j++) {
+  for (let i = 0; i < bs.length; i++) {for (let j = i + 1; j < bs.length; j++) {
     const d = Math.hypot(bs[i].position.x - bs[j].position.x,
       bs[i].position.z - bs[j].position.z);
     if (minPairM === null || d < minPairM) minPairM = d;
-  }
+  }}
   return { ok: errors.length === 0, errors,
     closestBuildingPairM: minPairM,
     reachableDistricts: seen.size };

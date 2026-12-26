@@ -72,10 +72,10 @@ export function validatePlacementTable(table, rows = []) {
     seen.add(r.stem);
   }
   if (seen.size !== stems.size)
-    errors.push(`coverage ${seen.size} != manifest organics ${stems.size}`);
+    {errors.push(`coverage ${seen.size} != manifest organics ${stems.size}`);}
   for (const r of table.ruled)
-    if (r.license_class === "blocked_pending")
-      errors.push(`blocked row ruled: ${r.stem}`);
+    {if (r.license_class === "blocked_pending")
+      {errors.push(`blocked row ruled: ${r.stem}`);}}
   return { ok: errors.length === 0, errors,
     counts: { manifest: stems.size, covered: seen.size,
       ruled: table.ruled.length, reasoned: table.reasoned.length } };

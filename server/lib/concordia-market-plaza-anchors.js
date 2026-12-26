@@ -35,10 +35,10 @@ export function createAnchorRegistry(layout) {
       if (!byId.has(anchorId)) return { ok: false, reason: "unknown-anchor", anchorId };
       if (!occupantId) return { ok: false, reason: "missing-occupant" };
       if (!ANCHOR_KINDS.includes(kind))
-        return { ok: false, reason: "unknown-kind", kinds: ANCHOR_KINDS };
+        {return { ok: false, reason: "unknown-kind", kinds: ANCHOR_KINDS };}
       if (occupants.has(anchorId))
-        return { ok: false, reason: "anchor-occupied",
-          occupant: occupants.get(anchorId).occupantId };
+        {return { ok: false, reason: "anchor-occupied",
+          occupant: occupants.get(anchorId).occupantId };}
       const record = Object.freeze({ anchorId, occupantId, kind,
         recordOnly: true, moneyMoved: 0,
         integrationFlags: ["cf.econ.vendors", "cf.econ.stores"] });

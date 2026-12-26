@@ -10,9 +10,9 @@
 // Behind cf.hub.academyObservatory (default OFF).
 export function serviceStatus(building) {
   if (building.source === "lens_portal" && building.lens)
-    return { status: "lens-portal", lens: building.lens };
+    {return { status: "lens-portal", lens: building.lens };}
   if (building.source === "station" && building.lens)
-    return { status: "station-lens", lens: building.lens };
+    {return { status: "station-lens", lens: building.lens };}
   return { status: "not-configured", lens: building.lens ?? null,
     note: "no backing system named in layout; honest not-configured" };
 }

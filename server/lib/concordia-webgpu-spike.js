@@ -9,11 +9,11 @@
 // proof-blocked-editor/runner. Behind cf.perf.webgpuSpike (OFF).
 export function detectWebGpu(env = {}) {
   const gpu = env?.navigator?.gpu;
-  if (!gpu) return { webgpu: false, reason: "navigator.gpu absent",
-    profile: "Q-Web2", fallback: true };
+  if (!gpu) {return { webgpu: false, reason: "navigator.gpu absent",
+    profile: "Q-Web2", fallback: true };}
   if (typeof gpu.requestAdapter !== "function")
-    return { webgpu: false, reason: "navigator.gpu without requestAdapter",
-      profile: "Q-Web2", fallback: true };
+    {return { webgpu: false, reason: "navigator.gpu without requestAdapter",
+      profile: "Q-Web2", fallback: true };}
   return { webgpu: "adapter-unrequested", reason: "navigator.gpu present",
     profile: "Q-WebGPU", fallback: false };
 }
@@ -22,8 +22,8 @@ export async function probeWebGpuAdapter(env = {}) {
   if (detected.webgpu !== "adapter-unrequested") return detected;
   try {
     const adapter = await env.navigator.gpu.requestAdapter();
-    if (!adapter) return { webgpu: false, reason: "requestAdapter returned null",
-      profile: "Q-Web2", fallback: true };
+    if (!adapter) {return { webgpu: false, reason: "requestAdapter returned null",
+      profile: "Q-Web2", fallback: true };}
     return { webgpu: true, reason: "adapter acquired",
       profile: "Q-WebGPU", fallback: false,
       adapterInfo: adapter.info ? { vendor: adapter.info.vendor ?? null,

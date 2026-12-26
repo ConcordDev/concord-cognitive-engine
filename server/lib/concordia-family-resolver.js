@@ -13,12 +13,12 @@ import { organicPrefix, ORGANIC_ROLE, CREATURE_PREFIXES }
   from "./concordia-organic-placement.js";
 export function resolveFamily(row) {
   if (!row || !row.path)
-    return { ok: false, reason: "missing", note: "no row; no fallback substituted" };
+    {return { ok: false, reason: "missing", note: "no row; no fallback substituted" };}
   const base = { path: row.path, manifestFamily: row.family ?? null,
     license_class: row.license_class ?? null, source: row.source ?? null };
   if (row.license_class === "blocked_pending")
-    return { ok: false, reason: "blocked_pending", ...base,
-      note: "blocked stays blocked; classification never upgrades licence" };
+    {return { ok: false, reason: "blocked_pending", ...base,
+      note: "blocked stays blocked; classification never upgrades licence" };}
   if (row.family === "hubkit") {
     const c = classifyHubKitRow(row);
     return { ok: true, family: `hubkit/${c.family}`, rule: c.rule, ...base };
@@ -30,7 +30,7 @@ export function resolveFamily(row) {
     return { ok: true, family: `models/organic/${role}`, rule: `prefix:${prefix}`, ...base };
   }
   if (!row.family)
-    return { ok: false, reason: "no-family-in-catalog", ...base };
+    {return { ok: false, reason: "no-family-in-catalog", ...base };}
   return { ok: true, family: row.family, rule: "manifest-verbatim", ...base };
 }
 export function resolveByPath(rows, path) {

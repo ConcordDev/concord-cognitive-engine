@@ -19,9 +19,9 @@ export function threadHeaders({ enabled = false } = {}) {
 export function detectThreads(env = {}) {
   const isolated = env.crossOriginIsolated === true;
   const sab = typeof env.SharedArrayBuffer === "function";
-  if (isolated && sab) return { threads: true,
+  if (isolated && sab) {return { threads: true,
     reason: "crossOriginIsolated + SharedArrayBuffer present",
-    mode: "multithreaded" };
+    mode: "multithreaded" };}
   return { threads: false, mode: "single-thread-fallback",
     reason: !isolated
       ? "not cross-origin isolated (COOP/COEP headers not in effect)"

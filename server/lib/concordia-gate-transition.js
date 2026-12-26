@@ -38,17 +38,17 @@ export function createGateTransition({ knownWorlds = CANON_WORLD_IDS } = {}) {
     },
     advance(stage) {
       if (state !== "validating" && state !== "loading")
-        return { ok: false, reason: "not-loading", state };
+        {return { ok: false, reason: "not-loading", state };}
       const expected = GATE_STAGES[stagesDone.length];
       if (stage !== expected)
-        return { ok: false, reason: "stage-out-of-order", expected, got: stage };
+        {return { ok: false, reason: "stage-out-of-order", expected, got: stage };}
       stagesDone.push(stage);
       state = stagesDone.length === GATE_STAGES.length ? "arrived" : "loading";
       return { ok: true, state, progress: this.progress() };
     },
     fail(reason = "load-failed") {
       if (!NEXT[state].includes("failed"))
-        return { ok: false, reason: "cannot-fail-from-state", state };
+        {return { ok: false, reason: "cannot-fail-from-state", state };}
       state = "failed"; return { ok: true, state, failReason: reason };
     },
     progress() {

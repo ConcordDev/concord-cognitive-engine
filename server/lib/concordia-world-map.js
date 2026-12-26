@@ -35,13 +35,13 @@ export function deriveMarkers({ discoveredGates = [], gatePositions = {},
     markers.push({ kind: "gate", id: `gate:${g.worldId}`,
       worldId: g.worldId, position: pos, source: "travel-book discovery" });
   }
-  for (const a of anchors) if (a.occupant)
-    markers.push({ kind: a.occupant.kind, id: a.anchorId,
+  for (const a of anchors) {if (a.occupant)
+    {markers.push({ kind: a.occupant.kind, id: a.anchorId,
       occupantId: a.occupant.occupantId, position: a.position,
-      source: "market/plaza anchor registry" });
-  for (const q of questMarkers) if (q?.position)
-    markers.push({ kind: "quest", id: q.id, position: q.position,
-      source: "quest system input" });
+      source: "market/plaza anchor registry" });}}
+  for (const q of questMarkers) {if (q?.position)
+    {markers.push({ kind: "quest", id: q.id, position: q.position,
+      source: "quest system input" });}}
   return markers.sort((a, b) => a.id.localeCompare(b.id));
 }
 /** Minimap: offset from player, clamped to radiusM; bearing deg. */

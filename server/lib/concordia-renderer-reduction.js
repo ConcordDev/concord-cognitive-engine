@@ -15,7 +15,7 @@ export function analyzeSceneText(text = "") {
   const lights = count(/^Light:/gm);
   const meshRefs = new Map();
   for (const m of text.matchAll(/m_Mesh:\s*\{[^}]*guid:\s*([0-9a-f]{32})/g))
-    meshRefs.set(m[1], (meshRefs.get(m[1]) || 0) + 1);
+    {meshRefs.set(m[1], (meshRefs.get(m[1]) || 0) + 1);}
   const candidates = [...meshRefs.entries()]
     .filter(([, n]) => n >= 2)
     .map(([guid, refs]) => ({ guid, refs,

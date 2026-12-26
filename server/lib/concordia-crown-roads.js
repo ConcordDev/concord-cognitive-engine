@@ -23,9 +23,9 @@ export function waypostRegistry(layout) {
   const posts = metro.districts.filter((d) => d.centroid).map((d) => ({
     id: `waypost:${d.id}`, kind: "district", district_id: d.id,
     position: d.centroid, derivation: "district centroid of real buildings" }));
-  for (const p of metro.landingPads) posts.push({
+  for (const p of metro.landingPads) {posts.push({
     id: `waypost:${p.id}`, kind: "landing-pad", district_id: p.district_id,
-    position: p.position, derivation: "layout landingPads row verbatim" });
+    position: p.position, derivation: "layout landingPads row verbatim" });}
   return posts.sort((a, b) => a.id.localeCompare(b.id));
 }
 export function shortestRoute(graph, fromId, toId) {

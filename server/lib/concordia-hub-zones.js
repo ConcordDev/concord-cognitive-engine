@@ -25,7 +25,7 @@ export function zoneRegistry(zonesJson = []) {
 }
 export function zoneAt(registry, x, z) {
   for (const zone of registry) // smallest radius first: most specific wins
-    if (Math.hypot(x - zone.x, z - zone.z) <= zone.radius) return zone;
+    {if (Math.hypot(x - zone.x, z - zone.z) <= zone.radius) return zone;}
   return null; // open Hub ground: no authored zone, not an invented one
 }
 export function combatRuleAt(registry, x, z, worldId = "concordia-hub") {
@@ -44,8 +44,8 @@ export function districtAt(layout, x, z) {
     if (!d.centroid) continue;
     const distM = Math.hypot(x - d.centroid.x, z - d.centroid.z);
     if (!best || distM < best.distM)
-      best = { district_id: d.id, concept: d.concept, distM,
-        derivation: "nearest district centroid of real buildings (not an authored boundary)" };
+      {best = { district_id: d.id, concept: d.concept, distM,
+        derivation: "nearest district centroid of real buildings (not an authored boundary)" };}
   }
   return best;
 }

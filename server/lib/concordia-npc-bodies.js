@@ -21,10 +21,10 @@ export function assignBody(character) {
   const tokens = name.toLowerCase().split(/[_\-\s]+/).filter(Boolean);
   for (const [archetype, words] of BODY_RULES) {
     const hit = tokens.find((t) => words.some((w) => t.includes(w)));
-    if (hit) return { name: character.name, archetype,
+    if (hit) {return { name: character.name, archetype,
       rule: `${archetype}:${hit}`,
       license_class: character.license_class ?? null,
-      imported: character.guid != null };
+      imported: character.guid != null };}
   }
   return { name: character.name, archetype: null, rule: null,
     reason: "no archetype rule matched; unassigned, not force-matched",
@@ -35,8 +35,8 @@ export function assignBodies(characters = []) {
   const assignments = characters.map(assignBody);
   const byArchetype = {};
   for (const a of assignments)
-    if (a.archetype) byArchetype[a.archetype] =
-      (byArchetype[a.archetype] || 0) + 1;
+    {if (a.archetype) {byArchetype[a.archetype] =
+      (byArchetype[a.archetype] || 0) + 1;}}
   const unassigned = assignments.filter((a) => !a.archetype)
     .map((a) => a.name).sort();
   return { assignments, byArchetype, unassigned,
