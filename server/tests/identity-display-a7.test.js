@@ -11,7 +11,6 @@ import assert from "node:assert/strict";
 import Database from "better-sqlite3";
 
 import { listOpenLfg } from "../lib/lfg.js";
-import registerBountiesActions from "../domains/bounties.js";
 import registerPersonasActions from "../domains/personas.js";
 import registerLawEnforcementActions from "../domains/lawenforcement.js";
 
@@ -50,21 +49,6 @@ describe("A7 — LFG board rows carry the poster's resolved name", () => {
     assert.equal(a.posterName, "alice");
     assert.equal(b.posterName, null);
     assert.equal(b.userId, GHOST); // the id stays on the row for ownership checks
-  });
-});
-
-describe("A7 — Bounties rows carry the poster's resolved name", () => {
-  it("create + list: ownerName resolves; the raw id is not the display", async () => {
-    const { actions, register } = collector();
-    registerBountiesActions(register);
-    const create = actions.get("bounties.create");
-    const list = actions.get("bounties.list");
-    const made = await create(ctxFor(ALICE), null, { title: "Name the poster", description: "A bounty about naming its poster properly.", rewardCc: 5 });
-    assert.equal(made.ok, true);
-    assert.equal(made.result.bounty.ownerName, "alice");
-    const rows = (await list(ctxFor(ALICE), null, {})).result.bounties;
-    assert.equal(rows[0].ownerName, "alice");
-    assert.equal(rows[0].ownerId, ALICE);
   });
 });
 

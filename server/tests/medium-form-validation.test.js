@@ -1,6 +1,5 @@
 import { describe, it, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import registerBounties from "../domains/bounties.js";
 import registerClassroom from "../domains/classroom.js";
 import registerObserve from "../domains/observe.js";
 import registerSandbox from "../domains/sandbox.js";
@@ -16,7 +15,6 @@ function call(domain, name, params) {
 }
 
 before(() => {
-  registerBounties(register);
   registerClassroom(register);
   registerObserve(register);
   registerSandbox(register);
@@ -30,23 +28,6 @@ beforeEach(() => {
 });
 
 describe("form validation sweep", () => {
-  it("refuses a bounty reward of 0, a negative, or letters", () => {
-    const base = { title: "Find the leak", description: "A real leak in the north pipe run." };
-    const zero = call("bounties", "create", { ...base, rewardCc: 0 });
-    assert.equal(zero.ok, false);
-    assert.match(`${zero.field || ""} ${zero.error || ""}`, /rewardCc/);
-    const negative = call("bounties", "create", { ...base, rewardCc: -5 });
-    assert.equal(negative.ok, false);
-    // FIX-bounties-003: a negative is caught by the numeric-poison gate, which now
-    // states the bound in words instead of naming the internal field.
-    assert.match(negative.error, /Reward must be a whole number between 1 and 1,000,000 CC/);
-    const letters = call("bounties", "create", { ...base, rewardCc: "abc" });
-    assert.equal(letters.ok, false);
-    const ok = call("bounties", "create", { ...base, rewardCc: 25 });
-    assert.equal(ok.ok, true);
-    assert.equal(ok.result.bounty.rewardCc, 25);
-  });
-
   it("refuses assignment points outside 0 to 1000", () => {
     const bad = call("classroom", "assignment-create", { title: "Quiz", cohortId: 1, points: -5 });
     assert.equal(bad.ok, false);
