@@ -37,6 +37,28 @@ function makeWithEntrants(format, names, extra = {}) {
   return { id, t };
 }
 
+describe("tournaments — standard seeding and byes (Dec 25 walk)", () => {
+  it("5 entrants: seeds 1–3 get byes, 4 plays 5, and 1 and 2 are in opposite halves", () => {
+    const { id } = makeWithEntrants("single_elimination", ["S1", "S2", "S3", "S4", "S5"]);
+    const st = call("start", ctxA, { id, confirm: true });
+    assert.equal(st.ok, true, st.error);
+    const t = st.result.tournament;
+    const seedOf = Object.fromEntries(t.entrants.map((e) => [e.id, e.seed]));
+    const r1 = t.matches.filter((m) => m.round === 1).sort((a, b) => a.slotIndex - b.slotIndex)
+      .map((m) => [seedOf[m.aId] ?? null, seedOf[m.bId] ?? null]);
+    // Standard 8-slot order 1,8,4,5,2,7,3,6 with seeds 6–8 empty.
+    assert.deepEqual(r1, [[1, null], [4, 5], [2, null], [3, null]]);
+    assert.ok(!r1.some(([a, b]) => a === null && b === null), "no empty vs-bye slot");
+  });
+
+  it("refuses a payout split that doesn't add up to 100%", () => {
+    const bad = call("create", ctxA, { title: "Night", payoutSplit: [70, 50] });
+    assert.equal(bad.ok, false);
+    assert.equal(bad.error, "payout_split_not_100");
+    assert.equal(call("create", ctxA, { title: "Night", payoutSplit: [70, 30] }).ok, true);
+  });
+});
+
 describe("tournaments.create", () => {
   it("FIX-tournaments-003: refuses an out-of-range maxEntrants instead of silently clamping it", () => {
     const zero = call("create", ctxA, { title: "Zero", maxEntrants: 0 });

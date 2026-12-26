@@ -50,8 +50,14 @@ export function TournamentCreatePanel({
       setFormError('Max entrants must be a whole number between 2 and 128.');
       return;
     }
-    setFormError(null);
     const split = payoutSplit.split(',').map((x) => Number(x.trim())).filter((n) => Number.isFinite(n) && n >= 0);
+    // The split is percentages of the pool; "70, 50" promised 120%.
+    const splitTotal = split.reduce((a, n) => a + n, 0);
+    if (split.length && Math.abs(splitTotal - 100) >= 0.01) {
+      setFormError(`The payout split must add up to 100% (it adds up to ${Math.round(splitTotal * 100) / 100}%).`);
+      return;
+    }
+    setFormError(null);
     const t = await run('create', {
       title,
       game,
