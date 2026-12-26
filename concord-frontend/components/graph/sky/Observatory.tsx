@@ -64,8 +64,9 @@ export default function Observatory() {
 
   const loadSky = useCallback(async () => {
     const r = await gx<Sky>('sky', { limit: 600, include });
-    if (!r.ok) { setErr(r.error); setSky((s) => s || { visibleTotal: 0, shown: 0, stars: [], constellations: [], lines: [] }); return; }
-    setErr(null); setSky(r.result);
+    // An answer without stars in it is a failed load, not a sky.
+    if (!r.ok || !Array.isArray(r.result?.stars)) { setErr(r.error || 'The sky did not load. Try again.'); setSky((s) => s || { visibleTotal: 0, shown: 0, stars: [], constellations: [], lines: [] }); return; }
+    setErr(null); setSky({ ...r.result, constellations: r.result.constellations || [], lines: r.result.lines || [] });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [includeKey, rev]);
   useEffect(() => { void loadSky(); }, [loadSky]);
