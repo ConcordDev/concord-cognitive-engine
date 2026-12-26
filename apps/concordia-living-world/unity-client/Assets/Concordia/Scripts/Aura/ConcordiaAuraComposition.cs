@@ -34,6 +34,9 @@ namespace Concordia.Aura
         static partial void AddPhase2(List<Descriptor> systems);
         static partial void AddPhase3(List<Descriptor> systems);
         static partial void AddPhase4(List<Descriptor> systems);
+        // Phase 2: flag-gated vendor/storefront refresh after hello flags
+        // are applied (post-auth); elided if the Phase 2 file is absent.
+        static partial void RefreshPanelsOnHello();
 
         public static List<Descriptor> All()
         {
@@ -65,6 +68,7 @@ namespace Concordia.Aura
             LastEnabledCount = enabled;
             LastSnapshotLine = "aura " + enabled + "/" + systems.Count + " systems on"
                 + (failed > 0 ? " (" + failed + " probe-failed)" : "");
+            RefreshPanelsOnHello();
             return LastSnapshotLine;
         }
 
