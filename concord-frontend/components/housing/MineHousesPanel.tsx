@@ -442,7 +442,7 @@ export function MineHousesPanel({
 
       <div className="lg:col-span-2 rounded-xl border border-emerald-500/20 bg-zinc-950/60 p-4">
         {!selectedHouse ? (
-          <div className="py-12 text-center text-[12px] text-slate-400">Select a house to manage it, or use &quot;Claim&quot; on the left to turn a building on your land into a house.</div>
+          <div className="py-12 text-center text-[12px] text-slate-400">Pick one of your houses to manage it, or use &quot;Claim&quot; to turn a building on your land in Concordia into a house.</div>
         ) : (
           <>
             <header className="mb-3 flex items-baseline justify-between gap-2">

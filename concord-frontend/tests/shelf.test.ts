@@ -3,6 +3,7 @@ import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { LENS_REGISTRY } from '@/lib/lens-registry';
+import { DESTINATIONS } from '@/lib/destinations';
 import { SHELF, SHELF_CATEGORIES, PLATFORM_PAGES, OPERATOR_PAGES, getShelfApp, homeLens, parentApp } from '@/lib/shell/shelf';
 
 const pages = readdirSync(join(process.cwd(), 'app/lenses'), { withFileTypes: true })
@@ -49,6 +50,14 @@ describe('the shelf', () => {
   it('has a registry entry, and so a working address, for every app', () => {
     const known = new Set(LENS_REGISTRY.map((l) => l.id));
     expect(SHELF.map(homeLens).filter((id) => !known.has(id))).toEqual([]);
+  });
+
+  it('files Housing under Concordia with Careers and Garage, not under Real estate', () => {
+    // Housing is the game's claim-build-decorate screen, so its header, tab
+    // title and side menu all name Concordia; Real estate no longer holds it.
+    for (const lens of ['housing', 'careers', 'garage']) expect(parentApp(lens)?.id).toBe('world');
+    expect(getShelfApp('realestate')?.folds).not.toContain('housing');
+    expect(DESTINATIONS.filter((d) => d.absorbs?.includes('housing')).map((d) => d.id)).toEqual([]);
   });
 
   it('matches docs/SHELF_LIST.md', () => {
