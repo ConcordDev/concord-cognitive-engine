@@ -113,6 +113,12 @@ function lengthLabel(raw, index, matchLen, meters = null) {
   if (post(/^\s*flange\s+width\b/)) return "flangeWidth";
   if (post(/^\s*flange\s+thickness\b/)) return "flangeThickness";
   if (post(/^\s*web\s+thickness\b/)) return "webThickness";
+  // I-section words that follow the size: "9 mm web", "150 mm wide
+  // flanges", and "flanges 15 mm thick" (the thickness of the flanges
+  // just named, not a plate thickness).
+  if (post(/^\s*web\b/)) return "webThickness";
+  if (post(/^\s*(?:wide\s+)?flanges?\b/)) return "flangeWidth";
+  if (/\bflanges?\s*$/.test(before) && post(/^\s*(?:thick|thickness)\b/)) return "flangeThickness";
   if (pre(new RegExp(`\\b(?:diameter|dia)${sep}`))) return "diameter";
   if (pre(new RegExp(`\\b(?:radius|rad)${sep}`))) return "radius";
   if (pre(new RegExp(`\\bleg(?:\\s+height)?${sep}`))) return "legHeight";
@@ -284,7 +290,11 @@ function extractDimGroups(raw, part) {
     const meters = vals.map((v, i) => toMeters(v, units[i] || trailing).meters);
     if (meters.some((v) => !(v > 0 && v < 500))) continue;
     let labels;
-    if (meters.length === 3) labels = ["span", "width", "thickness"];
+    // "100 × 12 mm flanges": an I-section's flange width × thickness, not
+    // a span × width.
+    const groupTail = raw.slice(m.index + m[0].length, m.index + m[0].length + 16).toLowerCase();
+    if (meters.length === 2 && /^\s*flanges?\b/.test(groupTail)) labels = ["flangeWidth", "flangeThickness"];
+    else if (meters.length === 3) labels = ["span", "width", "thickness"];
     else if (part === "bracket" && Math.min(...meters) <= 0.025 && Math.min(...meters) * 3 <= Math.max(...meters)) {
       labels = meters[0] >= meters[1] ? ["width", "thickness"] : ["thickness", "width"];
     } else labels = ["span", "width"];
