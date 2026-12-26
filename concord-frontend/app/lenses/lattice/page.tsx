@@ -16,6 +16,8 @@ import { DepthBadge } from '@/components/lens/DepthBadge';
 import { useLensNav } from '@/hooks/useLensNav';
 import { useLensCommand } from '@/hooks/useLensCommand';
 import { cn } from '@/lib/utils';
+import { useAuth } from '@/hooks/useAuth';
+import { canViewPlatformInternalLens } from '@/components/lens/platform-internal-access';
 import { OverviewPanel } from '@/components/lattice/OverviewPanel';
 import { ConsentPanel } from '@/components/lattice/ConsentPanel';
 import { BrainsPanel } from '@/components/lattice/BrainsPanel';
@@ -95,9 +97,18 @@ const PANELS: Record<LatticeView, ComponentType> = {
   repos: ReposPanel,
 };
 
+// Members come here for one thing: whether their own work may train
+// Concord's brains (Consent). Brains, training, refresh, audit, federation
+// and repos run Concord itself and are for operators.
+const MEMBER_VIEWS: LatticeView[] = ['consent'];
+
 export default function LatticeLensPage() {
   useLensNav('lattice');
-  const [active, setActive] = useState<LatticeView>('overview');
+  const { user, isLoading } = useAuth();
+  const operator = canViewPlatformInternalLens(user);
+  const views = operator ? VIEWS : VIEWS.filter((v) => MEMBER_VIEWS.includes(v.id));
+  const [picked, setActive] = useState<LatticeView>('overview');
+  const active: LatticeView = views.some((v) => v.id === picked) ? picked : views[0].id;
   const [brainPickerOpen, setBrainPickerOpen] = useState(false);
   const openBrain = (brainId: string) => {
     setBrainPickerOpen(false);
@@ -108,19 +119,27 @@ export default function LatticeLensPage() {
 
   useLensCommand(
     [
-      ...VIEWS.map((v) => ({
+      ...views.map((v) => ({
         id: `tab-${v.id}`,
         keys: v.keys,
         description: `${v.label} — ${v.hint}`,
         category: 'navigation' as const,
         action: () => setActive(v.id),
       })),
-      { id: 'open-brain', keys: 'n', description: 'Open a brain', category: 'actions' as const, action: () => setBrainPickerOpen((v) => !v) },
+      ...(operator ? [{ id: 'open-brain', keys: 'n', description: 'Open a brain', category: 'actions' as const, action: () => setBrainPickerOpen((v) => !v) }] : []),
     ],
     { lensId: 'lattice' },
   );
 
   const Panel = PANELS[active];
+
+  if (isLoading) {
+    return (
+      <LensShell lensId="lattice" asMain={false}>
+        <p role="status" className="p-8 text-sm text-zinc-400">Checking access…</p>
+      </LensShell>
+    );
+  }
 
   return (
     <LensShell lensId="lattice" asMain={false}>
@@ -134,7 +153,7 @@ export default function LatticeLensPage() {
             active state, instead of trailing off the scroll edge where
             the highlight could not be seen to track the open panel. */}
         <nav className="mb-6 flex max-w-full flex-wrap items-center gap-1 rounded-3xl border border-white/10 bg-white/[0.03] p-1 sm:inline-flex sm:flex-nowrap sm:overflow-x-auto sm:rounded-full" aria-label="Lattice sections">
-          {VIEWS.map(({ id, label, keys, hint, icon: Icon }) => {
+          {views.map(({ id, label, keys, hint, icon: Icon }) => {
             const on = active === id;
             return (
               <button
@@ -156,7 +175,9 @@ export default function LatticeLensPage() {
         </nav>
 
         <p className="mb-5 max-w-3xl text-[13px] leading-relaxed text-zinc-500">
-          Brain self-training · consent corpus · daily refresh · federation.
+          {operator
+            ? 'Brain self-training · consent corpus · daily refresh · federation.'
+            : 'Choose whether your work may be used to train Concord’s brains. The rest of Lattice is for the people who run Concord.'}
         </p>
 
         <div className="rounded-2xl border border-white/10 bg-[#111] p-5 text-fuchsia-50">
@@ -165,7 +186,7 @@ export default function LatticeLensPage() {
 
         <CrossLensRecentsPanel lensId="lattice" sinceDays={7} limit={6} hideWhenEmpty className="mt-8" />
 
-        {brainPickerOpen && (
+        {operator && brainPickerOpen && (
           <div className="fixed bottom-24 right-8 z-30 w-52 rounded-xl border border-white/10 bg-zinc-900 p-2 shadow-xl" role="menu" aria-label="Open a brain">
             <p className="px-2 pb-1 pt-1 text-[11px] uppercase tracking-wider text-zinc-500">Open a brain</p>
             {['conscious', 'subconscious', 'utility', 'repair', 'multimodal', 'lattice'].map((b) => (
@@ -181,7 +202,7 @@ export default function LatticeLensPage() {
             ))}
           </div>
         )}
-        <button
+        {operator && <button
           type="button"
           onClick={() => setBrainPickerOpen((v) => !v)}
           title="Open a brain (N)"
@@ -190,7 +211,7 @@ export default function LatticeLensPage() {
         >
           <BrainIcon className="h-4 w-4" />
           Open a brain
-        </button>
+        </button>}
       </div>
     </LensShell>
   );

@@ -13,6 +13,8 @@ import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
+// Lattice's operator sections show only to an operator; these tests render as one.
+vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { id: 'u_op', role: 'admin' }, isLoading: false, isAuthenticated: true }) }));
 vi.mock('@/components/lens/LensShell', () => ({
   LensShell: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
