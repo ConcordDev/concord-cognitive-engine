@@ -1,3 +1,4 @@
+import { triggersEnabled, MIN_AUTO_INTERVAL_MS, MAX_AUTO_RUNS_PER_USER_PER_DAY } from "../lib/agent-trigger-runner.js";
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { TASK_PROMPTS } from "../lib/prompt-registry.js";
 import { executeToolCall } from "../lib/chat-agent.js";
@@ -720,6 +721,12 @@ export default function registerAgentsActions(registerLensAction) {
   });
 
   // ── Feature 4: scheduled / triggered runs ────────────────────────────
+  /** Whether the server fires triggers on their own, and the limits it keeps. */
+  const runnerStatus = () => ({
+    on: triggersEnabled(),
+    minIntervalMinutes: MIN_AUTO_INTERVAL_MS / 60_000,
+    maxRunsPerDay: MAX_AUTO_RUNS_PER_USER_PER_DAY,
+  });
   const SCHEDULE_KINDS = ["interval", "cron", "webhook", "event"];
   registerLensAction("agents", "createSchedule", (ctx, _a, params = {}) => {
     try {
@@ -744,6 +751,8 @@ export default function registerAgentsActions(registerLensAction) {
         createdAt: new Date().toISOString(),
         lastFiredAt: null,
         fireCount: 0,
+        // Off until the owner switches "Run on its own" on (setScheduleAuto).
+        auto: false,
       };
       const schedules = arr(s.schedules, userId);
       schedules.unshift(schedule);
@@ -759,7 +768,7 @@ export default function registerAgentsActions(registerLensAction) {
     try {
       const s = getAgentState(); if (!s) return { ok: false, error: "STATE unavailable" };
       const schedules = arr(s.schedules, aActor(ctx));
-      return { ok: true, result: { schedules, total: schedules.length } };
+      return { ok: true, result: { schedules, total: schedules.length, runner: runnerStatus() } };
     } catch (e) {
       return { ok: false, error: e instanceof Error ? e.message : String(e) };
     }
@@ -774,6 +783,26 @@ export default function registerAgentsActions(registerLensAction) {
       sch.enabled = !sch.enabled;
       saveAgents();
       return { ok: true, result: { schedule: sch } };
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : String(e) };
+    }
+  });
+
+  // "Run on its own": the background runner (lib/agent-trigger-runner.js)
+  // fires an interval trigger only while this is on, and only when the
+  // server has the runner switched on too.
+  registerLensAction("agents", "setScheduleAuto", (ctx, _a, params = {}) => {
+    try {
+      const s = getAgentState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const schedules = arr(s.schedules, aActor(ctx));
+      const sch = schedules.find(x => x.id === aClean(params.id, 80));
+      if (!sch) return { ok: false, error: "schedule not found" };
+      if (sch.kind !== "interval") return { ok: false, error: "only_interval", message: "Only an interval trigger can run on its own." };
+      const on = params.auto === true;
+      if (on && !sch.auto) sch.autoSince = new Date().toISOString(); // first run one interval from now
+      sch.auto = on;
+      saveAgents();
+      return { ok: true, result: { schedule: sch, runner: runnerStatus() } };
     } catch (e) {
       return { ok: false, error: e instanceof Error ? e.message : String(e) };
     }
@@ -812,6 +841,7 @@ export default function registerAgentsActions(registerLensAction) {
       }
       sch.kind = kind;
       sch.spec = spec;
+      if (kind !== "interval") sch.auto = false;
       if (params.agentName != null) sch.agentName = aClean(params.agentName, 120) || sch.agentName;
       if (params.goal != null) sch.goal = aClean(params.goal, 500) || sch.goal;
       saveAgents();
@@ -849,7 +879,7 @@ export default function registerAgentsActions(registerLensAction) {
         goal: sch.goal,
         status: runStatus(steps),
         stoppedReason: null,
-        trigger: `schedule:${sch.kind}`,
+        trigger: params.auto === true ? "schedule:auto" : `schedule:${sch.kind}`,
         tokensEstimated: true,
         steps, stepCount: steps.length,
         totalLatencyMs: steps.reduce((x, st) => x + st.latencyMs, 0),

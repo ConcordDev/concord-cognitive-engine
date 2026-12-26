@@ -6,6 +6,7 @@
 import { describe, it, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import registerAgentsActions from "../domains/agents.js";
+import { runDueTriggers, dueTriggers, MAX_AUTO_RUNS_PER_TICK } from "../lib/agent-trigger-runner.js";
 
 const ACTIONS = new Map();
 function register(domain, name, fn) { ACTIONS.set(`${domain}.${name}`, fn); }
@@ -206,6 +207,64 @@ describe("agents — scheduled / triggered runs", () => {
 
   it("createSchedule rejects missing spec", async () => {
     assert.equal((await call("createSchedule", ctxA, { agentId: "ag1" })).ok, false);
+  });
+
+  // The background runner (lib/agent-trigger-runner.js), driven through the
+  // real fireSchedule with each trigger's own owner as the actor.
+  const fireAs = (ctxs) => (userId, id) => call("fireSchedule", ctxs[userId], { id, auto: true });
+  const HOUR = 3_600_000;
+
+  it("a trigger runs on its own only with the server flag on and its owner's switch on", async () => {
+    const sch = (await call("createSchedule", ctxA, { agentId: "ag1", agentName: "Scout", kind: "interval", spec: String(HOUR), goal: "poll news" })).result.schedule;
+    assert.equal(sch.auto, false);
+    const state = globalThis._concordSTATE;
+    const later = Date.parse(sch.createdAt) + 2 * HOUR;
+    const fire = fireAs({ agents_user_a: ctxA });
+    // switch off: nothing due even with the flag on
+    assert.equal((await runDueTriggers({ state, fire, now: later, env: { CONCORD_AGENT_TRIGGERS: "1" } })).fired, 0);
+    const on = await call("setScheduleAuto", ctxA, { id: sch.id, auto: true });
+    assert.equal(on.ok, true);
+    assert.equal(on.result.runner.minIntervalMinutes, 15);
+    // flag off: nothing runs
+    assert.equal((await runDueTriggers({ state, fire, now: later + 2 * HOUR, env: {} })).skipped, "flag_off");
+    // both on: one run, labelled, as the owner
+    const r = await runDueTriggers({ state, fire, now: Date.now() + 2 * HOUR, env: { CONCORD_AGENT_TRIGGERS: "1" } });
+    assert.equal(r.fired, 1);
+    assert.equal(r.results[0].ok, true);
+    const runs = (await call("listRuns", ctxA, {})).result.runs;
+    assert.equal(runs[0].trigger, "schedule:auto");
+    assert.equal((await call("listRuns", ctxB, {})).result.runs.length, 0);
+    // not due again until a full interval has passed
+    assert.equal(dueTriggers(state.agentsLens, Date.now() + 30 * 60_000).length, 0);
+  });
+
+  it("keeps a 15-minute floor, a per-tick cap and skips a spent budget", async () => {
+    const state = globalThis._concordSTATE;
+    const ids = [];
+    for (let i = 0; i < MAX_AUTO_RUNS_PER_TICK + 2; i++) {
+      const sch = (await call("createSchedule", ctxA, { agentId: `ag${i}`, kind: "interval", spec: "1000", goal: `g${i}` })).result.schedule;
+      await call("setScheduleAuto", ctxA, { id: sch.id, auto: true });
+      ids.push(sch.id);
+    }
+    const t0 = Date.now();
+    // a 1-second interval still waits 15 minutes
+    assert.equal(dueTriggers(state.agentsLens, t0 + 5 * 60_000).length, 0);
+    assert.equal(dueTriggers(state.agentsLens, t0 + 16 * 60_000).length, ids.length);
+    const r = await runDueTriggers({ state, fire: fireAs({ agents_user_a: ctxA }), now: t0 + 16 * 60_000, env: { CONCORD_AGENT_TRIGGERS: "1" } });
+    assert.equal(r.fired, MAX_AUTO_RUNS_PER_TICK);
+    // a spent enforced budget is skipped
+    state.agentsLens.budgets.set("agents_user_a", new Map([["ag0", { enforce: true, tokenLimit: 10, tokensUsed: 10 }]]));
+    const sch0 = state.agentsLens.schedules.get("agents_user_a").find((x) => x.id === ids[0]);
+    sch0.lastFiredAt = null; sch0.autoSince = new Date(t0 - HOUR).toISOString();
+    const r2 = await runDueTriggers({ state, fire: fireAs({ agents_user_a: ctxA }), now: t0 + 17 * 60_000, env: { CONCORD_AGENT_TRIGGERS: "1" } });
+    assert.ok(r2.results.some((x) => x.id === ids[0] && x.skipped === "budget_spent"));
+  });
+
+  it("only an interval trigger can run on its own", async () => {
+    const sch = (await call("createSchedule", ctxA, { agentId: "ag1", kind: "webhook", spec: "/hook" })).result.schedule;
+    const r = await call("setScheduleAuto", ctxA, { id: sch.id, auto: true });
+    assert.equal(r.ok, false);
+    assert.equal(r.error, "only_interval");
   });
 });
 
