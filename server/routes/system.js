@@ -245,6 +245,8 @@ export default function registerSystemRoutes(app, {
     const ready = Object.values(checks).every(v => v === true || v === "no_db");
     checks.admitting = !overBar;
     try { noteAdmittingTransition(checks.admitting); } catch { /* admission signal is best-effort */ }
+    // Same rule as /health: outside callers get the verdict and its status code only.
+    if (!callerIsPrivate(req) && !viewerCanSeeBrainUrls(req.user)) return res.status(ready ? 200 : 503).json({ ready });
     res.status(ready ? 200 : 503).json({
       ready,
       checks,
@@ -429,6 +431,9 @@ export default function registerSystemRoutes(app, {
 
   // ---- Status ----
   app.get("/api/status", (req, res) => {
+    const isAuthed = req.user || req.apiKeyUser;
+    // Signed-out visitors learn that the site is up and whether AI is on.
+    if (!isAuthed && !callerIsPrivate(req)) return res.json({ ok: true, llm: { enabled: getLLMReady() } });
     const base = {
       ok: true,
       version: VERSION,
@@ -448,8 +453,9 @@ export default function registerSystemRoutes(app, {
       },
       sims: STATE.lastSim ? 1 : 0,
     };
-    const isAuthed = req.user || req.apiKeyUser;
-    if (isAuthed) {
+    // Any signed-in screen may read how sign-in works; the rest is for operators.
+    if (isAuthed) base.infrastructure = { auth: { mode: AUTH_MODE, usesJwt: AUTH_USES_JWT, usesApiKey: AUTH_USES_APIKEY } };
+    if (isAuthed && (callerIsPrivate(req) || viewerCanSeeBrainUrls(req.user))) {
       Object.assign(base, {
         port: PORT,
         llmModel: { fast: LLM_MODEL_FAST, smart: LLM_MODEL_SMART },
