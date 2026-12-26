@@ -6,6 +6,7 @@
  */
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
 import {
@@ -221,6 +222,31 @@ export function AnalyticsDeskPanel({ mode }: { mode: DeskMode }) {
           </p>
         </div>
       </div>
+    );
+  }
+
+  // A new creator's Overview was nine counters at zero plus a 0.0%
+  // engagement card (Dec 25 walk, phone width). Until anyone has cited,
+  // followed, paid or posted, say what is true in one line and give the one
+  // next step; the counters come back with the first signal.
+  const allPending = dtusPending || followersPending || txPending || socialPending;
+  const quietCreator = mode === 'overview' && !allPending
+    && totalCitations === 0 && followerCount === 0 && revenue.total === 0 && totalPosts === 0;
+  if (quietCreator) {
+    return (
+      <section data-testid="analytics-quiet-creator" className="rounded-xl border border-neon-cyan/25 bg-lattice-deep p-5">
+        <h2 className="text-lg font-semibold text-white">
+          {totalDTUs > 0
+            ? `You've made ${totalDTUs} ${totalDTUs === 1 ? 'thing' : 'things'}. Nobody has cited, followed or bought yet.`
+            : 'Nothing published yet.'}
+        </h2>
+        <p className="mt-1 text-sm text-gray-300">
+          Citations, followers, earnings and post engagement show here as soon as the first one comes in.
+        </p>
+        <Link href="/lenses/social" className="mt-4 inline-block rounded-lg bg-neon-cyan/20 px-4 py-2 text-sm font-medium text-white hover:bg-neon-cyan/30">
+          Share something on Social
+        </Link>
+      </section>
     );
   }
 
