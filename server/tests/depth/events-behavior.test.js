@@ -110,16 +110,16 @@ describe("events — ticketing CRUD round-trips + capacity math (shared ctx)", (
     assert.equal(found.budget, 20000);
   });
 
-  it("register-attendee: amountPaid = price × quantity; tier.sold increments", async () => {
+  it("register-attendee: amountListed = price × quantity; tier.sold increments", async () => {
     const reg = await lensRun("events", "register-attendee", { params: { eventId, tierId, name: "Ada", email: "ada@x.io", quantity: 2 } }, ctx);
     assert.equal(reg.ok, true);
-    assert.equal(reg.result.registration.amountPaid, 100);   // 50 × 2
+    assert.equal(reg.result.registration.amountListed, 100);   // 50 × 2, listed, not paid
     const tiers = await lensRun("events", "tier-list", { params: { eventId } }, ctx);
     const ga = tiers.result.tiers.find((t) => t.id === tierId);
     assert.equal(ga.sold, 2);
     assert.equal(ga.remaining, 0);
     assert.equal(ga.soldOut, true);
-    assert.equal(ga.revenue, 100);
+    assert.equal(ga.listedValue, 100);
   });
 
   it("register-attendee: a sold-out tier rejects further registrations", async () => {
@@ -129,11 +129,12 @@ describe("events — ticketing CRUD round-trips + capacity math (shared ctx)", (
     assert.match(bad.result.error, /sold out/);
   });
 
-  it("registration-list: capacity %, revenue, total tickets roll up correctly", async () => {
+  it("registration-list: capacity %, listed total, total tickets roll up correctly", async () => {
     const list = await lensRun("events", "registration-list", { params: { eventId } }, ctx);
     assert.equal(list.result.totalTickets, 2);       // Ada's 2 tickets
     assert.equal(list.result.capacity, 2);           // GA quantity
-    assert.equal(list.result.revenue, 100);
+    assert.equal(list.result.listedTotal, 100);
+    assert.equal(list.result.collected, 0);
     assert.equal(list.result.capacityPct, 100);      // 2/2
   });
 
@@ -184,19 +185,20 @@ describe("events — agenda + budget-summary + floor-plan (shared ctx)", () => {
     assert.equal(workshop.endTime, "12:30");          // 11:00 + 90m
   });
 
-  it("budget-summary: ticket revenue folds in tier sales; variance computed", async () => {
-    // a tier with sold seats contributes ticketRevenue without budget lines
+  it("budget-summary: listed ticket value stays out of revenue; variance computed", async () => {
+    // a tier with sold seats shows ticketListed; it isn't money received
     const tier = await lensRun("events", "tier-create", { params: { eventId, name: "Pass", price: 200, quantity: 10 } }, ctx);
     const tierId = tier.result.tier.id;
     await lensRun("events", "register-attendee", { params: { eventId, tierId, name: "Lin", email: "lin@x.io", quantity: 3 } }, ctx);
     await lensRun("events", "budget-line-add", { params: { eventId, label: "Catering", category: "food", kind: "expense", budgeted: 1000, actual: 1200 } }, ctx);
     const sum = await lensRun("events", "budget-summary", { params: { eventId } }, ctx);
-    assert.equal(sum.result.ticketRevenue, 600);     // 3 × 200
+    assert.equal(sum.result.ticketListed, 600);      // 3 × 200, listed
     assert.equal(sum.result.budgetedExpense, 1000);
     assert.equal(sum.result.actualExpense, 1200);
     assert.equal(sum.result.variance, -200);         // 1000 − 1200
     assert.equal(sum.result.overBudget, true);
-    assert.equal(sum.result.netProfit, -600);        // 600 actualRevenue − 1200 actualExpense
+    assert.equal(sum.result.actualRevenue, 0);       // no revenue lines
+    assert.equal(sum.result.netProfit, -1200);       // 0 actualRevenue − 1200 actualExpense
   });
 
   it("table-add → seat-assign → floor-plan: open seats = totalSeats − assigned", async () => {
@@ -364,7 +366,7 @@ describe("events — tier update/delete + registration-cancel + public page (sha
     const tiers = await lensRun("events", "tier-list", { params: { eventId } }, ctx);
     const t = tiers.result.tiers.find((x) => x.id === tierId);
     assert.equal(t.remaining, 0);                         // 2 capacity − 2 sold
-    assert.equal(t.revenue, 110);                         // 2 × 55
+    assert.equal(t.listedValue, 110);                     // 2 × 55, listed
   });
 
   it("registration-cancel: releases tickets back to the tier's sold count", async () => {
