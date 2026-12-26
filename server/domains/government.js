@@ -305,6 +305,38 @@ export default function registerGovernmentActions(registerLensAction) {
    * ranges below, and an address may carry its state code ("Albany, NY"
    * / "…, NY 12203"). F10: the labelled input must work as labelled.
    */
+  /**
+   * The congressional district for a street address, from the US Census
+   * geocoder (public domain, no key). Null for a bare ZIP, an address it
+   * can't match, or when the service doesn't answer.
+   */
+  async function districtForAddress(address) {
+    const text = String(address || "").trim();
+    // A street address has a house number and a street name, not just a ZIP.
+    if (!/\d+\s+\S+/.test(text) || /^\d{5}(-\d{4})?$/.test(text)) return null;
+    const url = `https://geocoding.geo.census.gov/geocoder/geographies/onelineaddress?address=${encodeURIComponent(text)}&benchmark=Public_AR_Current&vintage=Current_Current&format=json`;
+    try {
+      const r = await globalThis.fetch(url);
+      if (!r.ok) return null;
+      const data = await r.json();
+      const match = (data?.result?.addressMatches || [])[0];
+      if (!match) return { matched: false };
+      const geos = match.geographies || {};
+      const cdKey = Object.keys(geos).find((k) => /Congressional District/i.test(k));
+      const cd = cdKey ? geos[cdKey]?.[0] : null;
+      if (!cd) return { matched: true, district: null, matchedAddress: match.matchedAddress || null };
+      const code = String(Object.entries(cd).find(([k]) => /^CD\d+$/.test(k))?.[1] ?? cd.BASENAME ?? "").trim();
+      // "00" and "98" are at-large / non-voting: the state's one House seat.
+      const n = Number(code);
+      return {
+        matched: true,
+        district: Number.isFinite(n) && n > 0 && n < 98 ? String(n) : (/^0+$/.test(code) || code === "98" ? "at-large" : null),
+        state: match.addressComponents?.state || null,
+        matchedAddress: match.matchedAddress || null,
+      };
+    } catch { return null; }
+  }
+
   registerLensAction("government", "representatives-find", async (_ctx, _artifact, params = {}) => {
     const apiKey = process.env.CONGRESS_GOV_API_KEY;
     if (!apiKey) {
@@ -314,6 +346,8 @@ export default function registerGovernmentActions(registerLensAction) {
     if (!state || state.length !== 2) {
       state = stateFromZipOrAddress(params.zip || params.address || params.query || "");
     }
+    const where = params.address ? await districtForAddress(params.address) : null;
+    if ((!state || state.length !== 2) && where?.state) state = String(where.state).toUpperCase();
     if (!state || state.length !== 2) {
       return { ok: false, error: "state required as 2-letter code (e.g. CA, NY, TX)" };
     }
@@ -387,7 +421,13 @@ export default function registerGovernmentActions(registerLensAction) {
       offset = nxt;
       if (page === CONGRESS_MEMBER_MAX_PAGES - 1) truncated = true;
     }
-    const representatives = raw.filter((m) => memberRepresentsState(m, state)).map(mapCongressMember);
+    const yourDistrict = where?.district || null;
+    const representatives = raw.filter((m) => memberRepresentsState(m, state)).map(mapCongressMember)
+      .map((m) => {
+        const yours = m.office === "U.S. Senate"
+          || (yourDistrict && m.office === "U.S. House" && (yourDistrict === "at-large" ? true : m.district === yourDistrict));
+        return yourDistrict ? { ...m, yours: !!yours } : m;
+      });
     const partial = truncated || (reportedCount != null && raw.length < reportedCount);
     const notes = partial
       ? `Partial list of current US House + Senate members for ${state}. congress.gov reported ${reportedCount == null ? "more members than were returned" : `${reportedCount} members`} and this response did not receive the full set (${representatives.length} after keeping only ${state}). State + local representatives require OpenStates API (separate integration).`
@@ -399,6 +439,11 @@ export default function registerGovernmentActions(registerLensAction) {
         state,
         total: representatives.length,
         partial,
+        // Set from a street address: the House district it's in, so the
+        // member's own representative can be shown first. Null for a ZIP.
+        district: yourDistrict,
+        matchedAddress: where?.matchedAddress || null,
+        addressMatched: where ? where.matched !== false : null,
         source: "api.congress.gov (current Congress)",
         notes,
       },
