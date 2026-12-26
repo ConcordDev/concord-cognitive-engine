@@ -6,8 +6,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", ".
 const U = path.join(ROOT, "apps/concordia-living-world/unity-client/Assets/Concordia");
 const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p), "utf8");
 
-import { createRequire } from "node:module";
-const Database = createRequire(new URL("../../server/package.json", import.meta.url))("better-sqlite3");
+import { Database } from "./test-deps.mjs";
 import { planCraft, executeCraftPlan }
   from "../../server/lib/concordia-craft-path.js";
 const recipe = { id: "TEST-recipe", title: "TEST Ingot",

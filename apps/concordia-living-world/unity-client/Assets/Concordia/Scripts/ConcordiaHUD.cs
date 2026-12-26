@@ -51,6 +51,8 @@ namespace Concordia
         void Awake()
         {
             if (!player) player = GetComponentInParent<ConcordiaPlayer>();
+            // Integration panels (vendor/storefront) exist only flag-on.
+            Concordia.Aura.ConcordiaAuraComposition.EnsurePanels(gameObject);
         }
 
         static void Enqueue(string title, string line, float duration, bool film)
@@ -372,7 +374,8 @@ namespace Concordia
                 + (string.IsNullOrEmpty(player.kitWeapon) ? "" : "  ·  " + KitBag.PrettyWeapon(player.kitWeapon))
                 + "  ·  " + SkillLattice.HudLine(), _small);
             GUI.Label(new Rect(32, 86 + extra, 250, 16), WorldClock.HudClock()
-                + (string.IsNullOrEmpty(ConcordClient.HudLine) ? "" : "  ·  " + ConcordClient.HudLine), _small);
+                + (string.IsNullOrEmpty(ConcordClient.HudLine) ? "" : "  ·  " + ConcordClient.HudLine)
+                + (string.IsNullOrEmpty(ConcordClient.AuraCompositionLine) ? "" : "  ·  " + ConcordClient.AuraCompositionLine), _small);
             GUI.Label(new Rect(32, 102 + extra, 250, 16),
                 player.LandLine, _small);
             var field = WorldField.HudLine(player.world, player.transform.position);

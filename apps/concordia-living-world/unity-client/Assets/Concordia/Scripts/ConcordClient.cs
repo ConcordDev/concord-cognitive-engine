@@ -50,6 +50,7 @@ namespace Concordia
         public static string StatusJson { get; private set; } = "{\"ok\":false,\"reason\":\"no_gateway\"}";
         public static string LastReason { get; private set; } = "no_gateway";
         public static string HudLine { get; private set; } = "";
+        public static string AuraCompositionLine { get; private set; } = "";
         public static string FieldBecause { get; private set; } = "";
         public static int AbandonedCount { get; private set; }
         public static string SnapshotJson { get; private set; } = "";
@@ -386,6 +387,9 @@ namespace Concordia
                 // ConcordiaFlags registry. Absent flags: nothing changes.
                 var flagsJson = JsonObjectSpan(text, "flags");
                 if (!string.IsNullOrEmpty(flagsJson)) ConcordiaFlags.ApplyServerFlagsJson(flagsJson);
+                // Integration composition: probe enabled Aura systems once
+                // per hello; flag-off systems are never probed.
+                AuraCompositionLine = Concordia.Aura.ConcordiaAuraComposition.OnHello();
                 // MU-06: remember the session token + whether this hello
                 // resumed. State re-fetch rides the P0-22/23 calls below.
                 var sessionToken = JsonString(text, "sessionToken");
