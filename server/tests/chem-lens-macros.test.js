@@ -106,6 +106,14 @@ describe("chem — path-3 dispatch faithfulness (virtualArtifact.data === input)
     assert.equal(r.result.formula, "M1V1 = M2V2");
   });
 
+  it("calc-ph: a very dilute strong acid stays acidic, a given [H+] is used as-is", () => {
+    const acid = call("calc-ph", ctxA, { concentration: 1e-8, kind: "acid" });
+    assert.equal(acid.result.pH, 6.98);
+    assert.equal(acid.result.classification, "acidic");
+    assert.equal(call("calc-ph", ctxA, { concentration: 0.01, kind: "acid" }).result.pH, 2);
+    assert.equal(call("calc-ph", ctxA, { concentration: 1e-8, kind: "h_plus" }).result.pH, 8);
+  });
+
   it("calc-gas-law: PV=nRT solves P from V,n,T (1 mol, 22.414 L, 273.15 K ≈ 1 atm)", () => {
     const r = call("calc-gas-law", ctxA, { V: 22.414, n: 1, T: 273.15 });
     assert.equal(r.ok, true);
@@ -419,6 +427,22 @@ describe("chem — page Computational Actions panel (chem.js molecularAnalysis/b
     assert.equal(x.concentration, 0.01);
     assert.equal(x.pOH, 12);
     assert.ok(Number.isFinite(x.hydrogenIonConc));
+  });
+
+  it("a very dilute strong acid stays acidic: water's own H+ counts", () => {
+    // [H+]² − C·[H+] − Kw = 0 at C = 1e-8: [H+] = 1.0512e-7, pH = 6.9783.
+    // Plain −log10(C) gave "pH 8 basic", which an acid can't make.
+    const r = call("solutionChemistry", ctxA, { solution: { type: "strong-acid", concentration: 1e-8 }, operation: "pH" });
+    assert.equal(r.ok, true);
+    assert.equal(r.result.pH, 6.9783);
+    assert.equal(r.result.nature, "acidic");
+    assert.equal(r.result.hydrogenIonConc, 1.051e-7); // not rounded to 0
+  });
+
+  it("a very dilute strong base stays basic", () => {
+    const r = call("solutionChemistry", ctxA, { solution: { type: "strong-base", concentration: 1e-8 }, operation: "pH" });
+    assert.equal(r.result.pH, 7.0217);
+    assert.equal(r.result.nature, "basic");
   });
 });
 
