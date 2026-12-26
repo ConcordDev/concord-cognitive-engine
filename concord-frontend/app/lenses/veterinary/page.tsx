@@ -147,7 +147,7 @@ export default function VeterinaryLensPage() {
             </StatTileGrid>
           ) : stats.status === 'error' ? (
             <ErrorState message={stats.error || 'Failed to load practice stats.'} onRetry={loadStats} retrying={statsLoading} variant="inline" />
-          ) : dash ? (
+          ) : dash && activeMode !== 'Dashboard' ? (
             <StatTileGrid columns={3}>
               <StatTile label="Patients on file" value={dash.patients} icon={<Heart className="h-3.5 w-3.5" />} />
               <StatTile label="Visits logged" value={dash.visits} />
@@ -155,7 +155,7 @@ export default function VeterinaryLensPage() {
             </StatTileGrid>
           ) : null}
 
-          {activeMode === 'Dashboard' && <DashboardPanel refreshKey={refreshKey} />}
+          {activeMode === 'Dashboard' && <DashboardPanel refreshKey={refreshKey} onOpen={(m) => setActiveMode(m)} />}
           {activeMode === 'Patients' && <PatientsPanel onChanged={bumpDashboard} />}
           {activeMode === 'Appointments' && <AppointmentsPanel onChanged={bumpDashboard} />}
           {activeMode === 'Billing' && <BillingPanel onChanged={bumpDashboard} />}
