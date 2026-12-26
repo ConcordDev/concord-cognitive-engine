@@ -16,6 +16,7 @@
 // /godot-ws endpoint (renamed to /multi-ws in spirit; alias preserved).
 
 import { mountGodotGateway } from './godot-gateway.js';
+import { matureEligible } from './concordia-mature.js'; // MA-01
 
 function isLoopback(addr) {
   const a = String(addr || "");
@@ -72,6 +73,75 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.anim.social': false, // AN-F17 interact clips
   'cf.anim.combat': false, // AN-F09 action clip sync
   'cf.perf.probe': false, // PF-01 perf probe
+  'cf.combat.stamina': false, // SY-C06 stamina model
+  'cf.combat.oneHitPerSwing': false, // SY-C02 one hit per target per swing
+  'cf.combat.unifiedTarget': false, // SY-C01 unified combat target
+  'cf.audio.footsteps': false, // AU-P03 footsteps by surface
+  'cf.anim.npcJobs': false, // AN-F19 NPC job animations
+  'cf.anim.weaponSets': false, // AN-08 magic/firearm clip sets
+  'cf.world.weather': false, // AR-W29 weather
+  'cf.world.dayNight': false, // AR-W28 day/night
+  'cf.input.gamepadLook': false, // AN-F23 gamepad look curves
+  'cf.feel.shakeSettings': false, // AN-F22 shake respects settings
+  'cf.social.reportBlockMute': false, // MA-08 in-world report/block/mute
+  'cf.mature.notice': false, // MA-11 first-launch mature notice
+  'cf.combat.projectiles': false, // SY-C25 ranged projectiles
+  'cf.combat.attackTokens': false, // SY-C23 attack tokens
+  'cf.combat.archetypes': false, // SY-C22 enemy archetype framework
+  'cf.combat.eventConsumer': false, // SY-C21 combat event consumer
+  'cf.combat.stableHostileIds': false, // SY-C20 stable hostile ids
+  'cf.combat.courtRefusal': false, // SY-C18 Court refusal regression
+  'cf.hud.playerVitals': false, // SY-C16 player vitals
+  'cf.hud.damageNumbers': false, // SY-C15 damage numbers
+  'cf.hud.enemyHealthBars': false, // SY-C14 enemy health bars
+  'cf.combat.aimAssist': false, // SY-C13 soft aim assist
+  'cf.combat.lockOn': false, // SY-C12 lock-on
+  'cf.feel.hitstop': false, // SY-C11 hitstop + impact
+  'cf.combat.poise': false, // SY-C10 enemy poise + stagger
+  'cf.combat.perilCounters': false, // SY-C09 peril counters + perfect dodge
+  'cf.combat.parry': false, // SY-C08 parry to riposte
+  'cf.combat.blockArc': false, // SY-C07 block frontal arc
+  'cf.combat.weaponSwitch': false, // SY-C05 weapon switching
+  'cf.net.restRetry': false, // SY-G05 REST helper retry/offline policy
+  'cf.gear.inventoryModel': false, // SY-G01 inventory model
+  'cf.gear.equipmentSlots': false, // SY-G03 equipment slots
+  'cf.gear.tooltips': false, // SY-G04 tooltips + affixes
+  'cf.gear.inventorySync': false, // SY-G06 server inventory sync
+  'cf.gear.containers': false, // SY-G08 containers
+  'cf.gear.forgePanel': false, // SY-G09 forge/fabrication panel
+  'cf.gear.craftPath': false, // SY-G10 server craft path
+  'cf.gear.gatheringNodes': false, // SY-G13 gathering nodes (all lands)
+  'cf.gear.cooking': false, // SY-G14 cooking
+  'cf.quest.journal': false, // AD-A02 quest journal
+  'cf.quest.tracker': false, // AD-A03 tracker + waypoints
+  'cf.quest.giverMarkers': false, // AD-A04 quest givers marked
+  'cf.quest.sync': false, // AD-A05 server quest sync
+  'cf.quest.authority': false, // AD-01 quest authority unification
+  'cf.quest.defeat': false, // AD-A13 defeat (server-confirmed)
+  'cf.quest.dialogue': false, // AD-A21 dialogue panel
+  'cf.loot.identity': false, // SY-09 loot identity
+  'cf.loot.drops': false, // SY-C35 loot drops (server only)
+  'cf.loot.pickup': false, // SY-G07 loot pickup to inventory
+  'cf.creative.conkayBridge': false, // CI-08 ConKay Creative-mode bridge
+  'cf.combat.firearms': false, // SY-C36 Firearms (Creative-mode items)
+  'cf.combat.spellcasting': false, // SY-C37 Spellcasting
+  'cf.creative.gunsmithingBench': false, // SY-G11 Gunsmithing bench (Creative mode)
+  'cf.creative.spellcraftingDesk': false, // SY-G12 Spellcrafting desk
+  'cf.mature.ragdolls': false, // MA-05 Ragdolls (mature-gated)
+  'cf.mature.corpses': false, // MA-06 Death presentation + corpses
+  'cf.mature.deathRespawn': false, // SY-C17 Death & respawn flow (mature)
+  'cf.combat.skillSheetCounts': false, // SY-C38 Combat counts on skill sheet
+  'cf.anim.validationPass': false, // AN-F24 Animation validation pass
+  'cf.mature.courtHubGoreGuard': false, // MA-10 Court/Hub gore regression
+  'cf.core.contentPacks': false, // SY-01 GameplayCore content packs
+  'cf.combat.unifiedDefense': false, // SY-10 Retire CombatDefenseEvaluator
+  'cf.core.tunyaSliceVerify': false, // SY-03 Tunya Golden Slice runtime re-verify
+  'cf.audio.combatMixer': false, // AU-P04 Combat audio + mixer
+  'cf.combat.weaponTrails': false, // AR-P02 Weapon trails
+  'cf.quest.observeObjective': false, // AD-A06 Observe objective
+  'cf.quest.relicAnyOfTravel': false, // AD-A07 Relic / any_of / travel objectives
+  'cf.play.progressionSlot': false, // AD-A32 Progression slot (Play check)
+  'cf.ui.colorblindPalettes': false, // AU-P13 Colorblind palettes
 });
 
 const FLAG_ENV = Object.freeze({
@@ -97,6 +167,75 @@ const FLAG_ENV = Object.freeze({
   'cf.anim.social': 'CONCORDIA_FF_ANIM_SOCIAL',
   'cf.anim.combat': 'CONCORDIA_FF_ANIM_COMBAT',
   'cf.perf.probe': 'CONCORDIA_FF_PERF_PROBE',
+  'cf.combat.stamina': 'CONCORDIA_FF_COMBAT_STAMINA',
+  'cf.combat.oneHitPerSwing': 'CONCORDIA_FF_COMBAT_ONE_HIT_PER_SWING',
+  'cf.combat.unifiedTarget': 'CONCORDIA_FF_COMBAT_UNIFIED_TARGET',
+  'cf.audio.footsteps': 'CONCORDIA_FF_AUDIO_FOOTSTEPS',
+  'cf.anim.npcJobs': 'CONCORDIA_FF_ANIM_NPC_JOBS',
+  'cf.anim.weaponSets': 'CONCORDIA_FF_ANIM_WEAPON_SETS',
+  'cf.world.weather': 'CONCORDIA_FF_WORLD_WEATHER',
+  'cf.world.dayNight': 'CONCORDIA_FF_WORLD_DAY_NIGHT',
+  'cf.input.gamepadLook': 'CONCORDIA_FF_INPUT_GAMEPAD_LOOK',
+  'cf.feel.shakeSettings': 'CONCORDIA_FF_FEEL_SHAKE_SETTINGS',
+  'cf.social.reportBlockMute': 'CONCORDIA_FF_SOCIAL_REPORT_BLOCK_MUTE',
+  'cf.mature.notice': 'CONCORDIA_FF_MATURE_NOTICE',
+  'cf.combat.projectiles': 'CONCORDIA_FF_COMBAT_PROJECTILES',
+  'cf.combat.attackTokens': 'CONCORDIA_FF_COMBAT_ATTACK_TOKENS',
+  'cf.combat.archetypes': 'CONCORDIA_FF_COMBAT_ARCHETYPES',
+  'cf.combat.eventConsumer': 'CONCORDIA_FF_COMBAT_EVENT_CONSUMER',
+  'cf.combat.stableHostileIds': 'CONCORDIA_FF_COMBAT_STABLE_HOSTILE_IDS',
+  'cf.combat.courtRefusal': 'CONCORDIA_FF_COMBAT_COURT_REFUSAL',
+  'cf.hud.playerVitals': 'CONCORDIA_FF_HUD_PLAYER_VITALS',
+  'cf.hud.damageNumbers': 'CONCORDIA_FF_HUD_DAMAGE_NUMBERS',
+  'cf.hud.enemyHealthBars': 'CONCORDIA_FF_HUD_ENEMY_HEALTH_BARS',
+  'cf.combat.aimAssist': 'CONCORDIA_FF_COMBAT_AIM_ASSIST',
+  'cf.combat.lockOn': 'CONCORDIA_FF_COMBAT_LOCK_ON',
+  'cf.feel.hitstop': 'CONCORDIA_FF_FEEL_HITSTOP',
+  'cf.combat.poise': 'CONCORDIA_FF_COMBAT_POISE',
+  'cf.combat.perilCounters': 'CONCORDIA_FF_COMBAT_PERIL_COUNTERS',
+  'cf.combat.parry': 'CONCORDIA_FF_COMBAT_PARRY',
+  'cf.combat.blockArc': 'CONCORDIA_FF_COMBAT_BLOCK_ARC',
+  'cf.combat.weaponSwitch': 'CONCORDIA_FF_COMBAT_WEAPON_SWITCH',
+  'cf.net.restRetry': 'CONCORDIA_FF_NET_REST_RETRY',
+  'cf.gear.inventoryModel': 'CONCORDIA_FF_GEAR_INVENTORY_MODEL',
+  'cf.gear.equipmentSlots': 'CONCORDIA_FF_GEAR_EQUIPMENT_SLOTS',
+  'cf.gear.tooltips': 'CONCORDIA_FF_GEAR_TOOLTIPS',
+  'cf.gear.inventorySync': 'CONCORDIA_FF_GEAR_INVENTORY_SYNC',
+  'cf.gear.containers': 'CONCORDIA_FF_GEAR_CONTAINERS',
+  'cf.gear.forgePanel': 'CONCORDIA_FF_GEAR_FORGE_PANEL',
+  'cf.gear.craftPath': 'CONCORDIA_FF_GEAR_CRAFT_PATH',
+  'cf.gear.gatheringNodes': 'CONCORDIA_FF_GEAR_GATHERING_NODES',
+  'cf.gear.cooking': 'CONCORDIA_FF_GEAR_COOKING',
+  'cf.quest.journal': 'CONCORDIA_FF_QUEST_JOURNAL',
+  'cf.quest.tracker': 'CONCORDIA_FF_QUEST_TRACKER',
+  'cf.quest.giverMarkers': 'CONCORDIA_FF_QUEST_GIVER_MARKERS',
+  'cf.quest.sync': 'CONCORDIA_FF_QUEST_SYNC',
+  'cf.quest.authority': 'CONCORDIA_FF_QUEST_AUTHORITY',
+  'cf.quest.defeat': 'CONCORDIA_FF_QUEST_DEFEAT',
+  'cf.quest.dialogue': 'CONCORDIA_FF_QUEST_DIALOGUE',
+  'cf.loot.identity': 'CONCORDIA_FF_LOOT_IDENTITY',
+  'cf.loot.drops': 'CONCORDIA_FF_LOOT_DROPS',
+  'cf.loot.pickup': 'CONCORDIA_FF_LOOT_PICKUP',
+  'cf.creative.conkayBridge': 'CONCORDIA_FF_CREATIVE_CONKAY_BRIDGE',
+  'cf.combat.firearms': 'CONCORDIA_FF_COMBAT_FIREARMS',
+  'cf.combat.spellcasting': 'CONCORDIA_FF_COMBAT_SPELLCASTING',
+  'cf.creative.gunsmithingBench': 'CONCORDIA_FF_CREATIVE_GUNSMITHING_BENCH',
+  'cf.creative.spellcraftingDesk': 'CONCORDIA_FF_CREATIVE_SPELLCRAFTING_DESK',
+  'cf.mature.ragdolls': 'CONCORDIA_FF_MATURE_RAGDOLLS',
+  'cf.mature.corpses': 'CONCORDIA_FF_MATURE_CORPSES',
+  'cf.mature.deathRespawn': 'CONCORDIA_FF_MATURE_DEATH_RESPAWN',
+  'cf.combat.skillSheetCounts': 'CONCORDIA_FF_COMBAT_SKILL_SHEET_COUNTS',
+  'cf.anim.validationPass': 'CONCORDIA_FF_ANIM_VALIDATION_PASS',
+  'cf.mature.courtHubGoreGuard': 'CONCORDIA_FF_MATURE_COURT_HUB_GORE_GUARD',
+  'cf.core.contentPacks': 'CONCORDIA_FF_CORE_CONTENT_PACKS',
+  'cf.combat.unifiedDefense': 'CONCORDIA_FF_COMBAT_UNIFIED_DEFENSE',
+  'cf.core.tunyaSliceVerify': 'CONCORDIA_FF_CORE_TUNYA_SLICE_VERIFY',
+  'cf.audio.combatMixer': 'CONCORDIA_FF_AUDIO_COMBAT_MIXER',
+  'cf.combat.weaponTrails': 'CONCORDIA_FF_COMBAT_WEAPON_TRAILS',
+  'cf.quest.observeObjective': 'CONCORDIA_FF_QUEST_OBSERVE_OBJECTIVE',
+  'cf.quest.relicAnyOfTravel': 'CONCORDIA_FF_QUEST_RELIC_ANY_OF_TRAVEL',
+  'cf.play.progressionSlot': 'CONCORDIA_FF_PLAY_PROGRESSION_SLOT',
+  'cf.ui.colorblindPalettes': 'CONCORDIA_FF_UI_COLORBLIND_PALETTES',
 });
 
 /**
@@ -164,6 +303,15 @@ export function mountUnityGateway(server, deps) {
     path: '/unity-ws',
     clientHint: 'unity',
     getHelloFlags: getConcordiaHelloFlags,
+    // MA-01: hello advertises matureEligible from the account data
+    // shape only (deps.getAccountShape(userId) sync provider; absent
+    // provider or absent data = false, never inferred). cf.mature
+    // itself stays default OFF in the flag set above.
+    getHelloExtras: (payload) => ({
+      matureEligible: matureEligible(
+        typeof deps.getAccountShape === "function"
+          ? deps.getAccountShape(payload?.userId) : null),
+    }),
   });
 }
 

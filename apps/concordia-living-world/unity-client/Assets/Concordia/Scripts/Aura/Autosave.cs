@@ -15,8 +15,9 @@ namespace Concordia
     /// reduced motion (no pulse), per A-38.
     ///
     /// Call sites: Tick + quit are wired in ConcordiaGame. Quest-step
-    /// has no client quest system to call from yet (Batch 6 quest
-    /// spine owns that call site); travel callers use NotifyTravel.
+    /// is wired in QuestSync (AD-A05): a quest:report ack that advanced
+    /// progress fires NotifyQuestStep, gated by cf.quest.sync there and
+    /// cf.save.autosave in this class; travel callers use NotifyTravel.
     /// The policy itself is fully exercised by EditMode tests with an
     /// injected saver — no save is ever claimed that did not run.
     /// </summary>

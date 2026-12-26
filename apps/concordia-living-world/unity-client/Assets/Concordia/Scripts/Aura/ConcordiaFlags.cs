@@ -92,6 +92,213 @@ namespace Concordia.Aura
         /// <summary>cf.perf.probe — PF-01 perf probe. Default OFF.</summary>
         public const string PerfProbe = "cf.perf.probe";
 
+        /// <summary>cf.feel.shakeSettings — AN-F22 shake respects settings. Default OFF.</summary>
+        public const string FeelShakeSettings = "cf.feel.shakeSettings";
+
+        /// <summary>cf.input.gamepadLook — AN-F23 gamepad look curves. Default OFF.</summary>
+        public const string InputGamepadLook = "cf.input.gamepadLook";
+
+        /// <summary>cf.world.dayNight — AR-W28 day/night. Default OFF.</summary>
+        public const string WorldDayNight = "cf.world.dayNight";
+
+        /// <summary>cf.world.weather — AR-W29 weather. Default OFF.</summary>
+        public const string WorldWeather = "cf.world.weather";
+
+        /// <summary>cf.anim.weaponSets — AN-08 magic/firearm clip sets. Default OFF.</summary>
+        public const string AnimWeaponSets = "cf.anim.weaponSets";
+
+        /// <summary>cf.anim.npcJobs — AN-F19 NPC job animations. Default OFF.</summary>
+        public const string AnimNpcJobs = "cf.anim.npcJobs";
+
+        /// <summary>cf.audio.footsteps — AU-P03 footsteps by surface. Default OFF.</summary>
+        public const string AudioFootsteps = "cf.audio.footsteps";
+
+        /// <summary>cf.combat.unifiedTarget — SY-C01 unified combat target. Default OFF.</summary>
+        public const string CombatUnifiedTarget = "cf.combat.unifiedTarget";
+
+        /// <summary>cf.combat.oneHitPerSwing — SY-C02 one hit per target per swing. Default OFF.</summary>
+        public const string CombatOneHitPerSwing = "cf.combat.oneHitPerSwing";
+
+        /// <summary>cf.combat.stamina — SY-C06 stamina model. Default OFF.</summary>
+        public const string CombatStamina = "cf.combat.stamina";
+
+        /// <summary>cf.combat.weaponSwitch — SY-C05 weapon switching. Default OFF.</summary>
+        public const string CombatWeaponSwitch = "cf.combat.weaponSwitch";
+
+        /// <summary>cf.combat.blockArc — SY-C07 block frontal arc. Default OFF.</summary>
+        public const string CombatBlockArc = "cf.combat.blockArc";
+
+        /// <summary>cf.combat.parry — SY-C08 parry to riposte. Default OFF.</summary>
+        public const string CombatParry = "cf.combat.parry";
+
+        /// <summary>cf.combat.perilCounters — SY-C09 peril counters + perfect dodge. Default OFF.</summary>
+        public const string CombatPerilCounters = "cf.combat.perilCounters";
+
+        /// <summary>cf.combat.poise — SY-C10 enemy poise + stagger. Default OFF.</summary>
+        public const string CombatPoise = "cf.combat.poise";
+
+        /// <summary>cf.feel.hitstop — SY-C11 hitstop + impact. Default OFF.</summary>
+        public const string FeelHitstop = "cf.feel.hitstop";
+
+        /// <summary>cf.combat.lockOn — SY-C12 lock-on. Default OFF.</summary>
+        public const string CombatLockOn = "cf.combat.lockOn";
+
+        /// <summary>cf.combat.aimAssist — SY-C13 soft aim assist. Default OFF.</summary>
+        public const string CombatAimAssist = "cf.combat.aimAssist";
+
+        /// <summary>cf.hud.enemyHealthBars — SY-C14 enemy health bars. Default OFF.</summary>
+        public const string HudEnemyHealthBars = "cf.hud.enemyHealthBars";
+
+        /// <summary>cf.hud.damageNumbers — SY-C15 damage numbers. Default OFF.</summary>
+        public const string HudDamageNumbers = "cf.hud.damageNumbers";
+
+        /// <summary>cf.hud.playerVitals — SY-C16 player vitals. Default OFF.</summary>
+        public const string HudPlayerVitals = "cf.hud.playerVitals";
+
+        /// <summary>cf.combat.courtRefusal — SY-C18 Court refusal regression. Default OFF.</summary>
+        public const string CombatCourtRefusal = "cf.combat.courtRefusal";
+
+        /// <summary>cf.combat.stableHostileIds — SY-C20 stable hostile ids. Default OFF.</summary>
+        public const string CombatStableHostileIds = "cf.combat.stableHostileIds";
+
+        /// <summary>cf.combat.eventConsumer — SY-C21 combat event consumer. Default OFF.</summary>
+        public const string CombatEventConsumer = "cf.combat.eventConsumer";
+
+        /// <summary>cf.combat.archetypes — SY-C22 enemy archetype framework. Default OFF.</summary>
+        public const string CombatArchetypes = "cf.combat.archetypes";
+
+        /// <summary>cf.combat.attackTokens — SY-C23 attack tokens. Default OFF.</summary>
+        public const string CombatAttackTokens = "cf.combat.attackTokens";
+
+        /// <summary>cf.combat.projectiles — SY-C25 ranged projectiles. Default OFF.</summary>
+        public const string CombatProjectiles = "cf.combat.projectiles";
+
+        /// <summary>cf.mature.notice — MA-11 first-launch mature notice. Default OFF.</summary>
+        public const string MatureNotice = "cf.mature.notice";
+
+        /// <summary>cf.social.reportBlockMute — MA-08 in-world report/block/mute. Default OFF.</summary>
+        public const string SocialReportBlockMute = "cf.social.reportBlockMute";
+
+        /// <summary>cf.net.restRetry — SY-G05 REST helper retry/offline policy. Default OFF.</summary>
+        public const string NetRestRetry = "cf.net.restRetry";
+
+        /// <summary>cf.gear.inventoryModel — SY-G01 inventory model. Default OFF.</summary>
+        public const string GearInventoryModel = "cf.gear.inventoryModel";
+
+        /// <summary>cf.gear.equipmentSlots — SY-G03 equipment slots. Default OFF.</summary>
+        public const string GearEquipmentSlots = "cf.gear.equipmentSlots";
+
+        /// <summary>cf.gear.tooltips — SY-G04 tooltips + affixes. Default OFF.</summary>
+        public const string GearTooltips = "cf.gear.tooltips";
+
+        /// <summary>cf.gear.inventorySync — SY-G06 server inventory sync. Default OFF.</summary>
+        public const string GearInventorySync = "cf.gear.inventorySync";
+
+        /// <summary>cf.gear.containers — SY-G08 containers. Default OFF.</summary>
+        public const string GearContainers = "cf.gear.containers";
+
+        /// <summary>cf.gear.forgePanel — SY-G09 forge/fabrication panel. Default OFF.</summary>
+        public const string GearForgePanel = "cf.gear.forgePanel";
+
+        /// <summary>cf.gear.craftPath — SY-G10 server craft path. Default OFF.</summary>
+        public const string GearCraftPath = "cf.gear.craftPath";
+
+        /// <summary>cf.gear.gatheringNodes — SY-G13 gathering nodes (all lands). Default OFF.</summary>
+        public const string GearGatheringNodes = "cf.gear.gatheringNodes";
+
+        /// <summary>cf.gear.cooking — SY-G14 cooking. Default OFF.</summary>
+        public const string GearCooking = "cf.gear.cooking";
+
+        /// <summary>cf.quest.journal — AD-A02 quest journal. Default OFF.</summary>
+        public const string QuestJournal = "cf.quest.journal";
+
+        /// <summary>cf.quest.tracker — AD-A03 tracker + waypoints. Default OFF.</summary>
+        public const string QuestTracker = "cf.quest.tracker";
+
+        /// <summary>cf.quest.giverMarkers — AD-A04 quest givers marked. Default OFF.</summary>
+        public const string QuestGiverMarkers = "cf.quest.giverMarkers";
+
+        /// <summary>cf.quest.sync — AD-A05 server quest sync. Default OFF.</summary>
+        public const string QuestSync = "cf.quest.sync";
+
+        /// <summary>cf.quest.authority — AD-01 quest authority unification. Default OFF.</summary>
+        public const string QuestAuthority = "cf.quest.authority";
+
+        /// <summary>cf.quest.defeat — AD-A13 defeat (server-confirmed). Default OFF.</summary>
+        public const string QuestDefeat = "cf.quest.defeat";
+
+        /// <summary>cf.quest.dialogue — AD-A21 dialogue panel. Default OFF.</summary>
+        public const string QuestDialogue = "cf.quest.dialogue";
+
+        /// <summary>cf.loot.identity — SY-09 loot identity. Default OFF.</summary>
+        public const string LootIdentity = "cf.loot.identity";
+
+        /// <summary>cf.loot.drops — SY-C35 loot drops (server only). Default OFF.</summary>
+        public const string LootDrops = "cf.loot.drops";
+
+        /// <summary>cf.loot.pickup — SY-G07 loot pickup to inventory. Default OFF.</summary>
+        public const string LootPickup = "cf.loot.pickup";
+
+        /// <summary>cf.creative.conkayBridge — CI-08 ConKay Creative-mode bridge. Default OFF.</summary>
+        public const string CreativeConkayBridge = "cf.creative.conkayBridge";
+
+        /// <summary>cf.combat.firearms — SY-C36 Firearms (Creative-mode items). Default OFF.</summary>
+        public const string CombatFirearms = "cf.combat.firearms";
+
+        /// <summary>cf.combat.spellcasting — SY-C37 Spellcasting. Default OFF.</summary>
+        public const string CombatSpellcasting = "cf.combat.spellcasting";
+
+        /// <summary>cf.creative.gunsmithingBench — SY-G11 Gunsmithing bench (Creative mode). Default OFF.</summary>
+        public const string CreativeGunsmithingBench = "cf.creative.gunsmithingBench";
+
+        /// <summary>cf.creative.spellcraftingDesk — SY-G12 Spellcrafting desk. Default OFF.</summary>
+        public const string CreativeSpellcraftingDesk = "cf.creative.spellcraftingDesk";
+
+        /// <summary>cf.mature.ragdolls — MA-05 Ragdolls (mature-gated). Default OFF.</summary>
+        public const string MatureRagdolls = "cf.mature.ragdolls";
+
+        /// <summary>cf.mature.corpses — MA-06 Death presentation + corpses. Default OFF.</summary>
+        public const string MatureCorpses = "cf.mature.corpses";
+
+        /// <summary>cf.mature.deathRespawn — SY-C17 Death & respawn flow (mature). Default OFF.</summary>
+        public const string MatureDeathRespawn = "cf.mature.deathRespawn";
+
+        /// <summary>cf.combat.skillSheetCounts — SY-C38 Combat counts on skill sheet. Default OFF.</summary>
+        public const string CombatSkillSheetCounts = "cf.combat.skillSheetCounts";
+
+        /// <summary>cf.anim.validationPass — AN-F24 Animation validation pass. Default OFF.</summary>
+        public const string AnimValidationPass = "cf.anim.validationPass";
+
+        /// <summary>cf.mature.courtHubGoreGuard — MA-10 Court/Hub gore regression. Default OFF.</summary>
+        public const string MatureCourtHubGoreGuard = "cf.mature.courtHubGoreGuard";
+
+        /// <summary>cf.core.contentPacks — SY-01 GameplayCore content packs. Default OFF.</summary>
+        public const string CoreContentPacks = "cf.core.contentPacks";
+
+        /// <summary>cf.combat.unifiedDefense — SY-10 Retire CombatDefenseEvaluator. Default OFF.</summary>
+        public const string CombatUnifiedDefense = "cf.combat.unifiedDefense";
+
+        /// <summary>cf.core.tunyaSliceVerify — SY-03 Tunya Golden Slice runtime re-verify. Default OFF.</summary>
+        public const string CoreTunyaSliceVerify = "cf.core.tunyaSliceVerify";
+
+        /// <summary>cf.audio.combatMixer — AU-P04 Combat audio + mixer. Default OFF.</summary>
+        public const string AudioCombatMixer = "cf.audio.combatMixer";
+
+        /// <summary>cf.combat.weaponTrails — AR-P02 Weapon trails. Default OFF.</summary>
+        public const string CombatWeaponTrails = "cf.combat.weaponTrails";
+
+        /// <summary>cf.quest.observeObjective — AD-A06 Observe objective. Default OFF.</summary>
+        public const string QuestObserveObjective = "cf.quest.observeObjective";
+
+        /// <summary>cf.quest.relicAnyOfTravel — AD-A07 Relic / any_of / travel objectives. Default OFF.</summary>
+        public const string QuestRelicAnyOfTravel = "cf.quest.relicAnyOfTravel";
+
+        /// <summary>cf.play.progressionSlot — AD-A32 Progression slot (Play check). Default OFF.</summary>
+        public const string PlayProgressionSlot = "cf.play.progressionSlot";
+
+        /// <summary>cf.ui.colorblindPalettes — AU-P13 Colorblind palettes. Default OFF.</summary>
+        public const string UiColorblindPalettes = "cf.ui.colorblindPalettes";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -116,6 +323,75 @@ namespace Concordia.Aura
             { AnimSocial, false },
             { AnimCombat, false },
             { PerfProbe, false },
+            { CombatStamina, false },
+            { CombatOneHitPerSwing, false },
+            { CombatUnifiedTarget, false },
+            { AudioFootsteps, false },
+            { AnimNpcJobs, false },
+            { AnimWeaponSets, false },
+            { WorldWeather, false },
+            { WorldDayNight, false },
+            { InputGamepadLook, false },
+            { FeelShakeSettings, false },
+            { CombatWeaponSwitch, false },
+            { CombatBlockArc, false },
+            { CombatParry, false },
+            { CombatPerilCounters, false },
+            { CombatPoise, false },
+            { FeelHitstop, false },
+            { CombatLockOn, false },
+            { CombatAimAssist, false },
+            { HudEnemyHealthBars, false },
+            { HudDamageNumbers, false },
+            { HudPlayerVitals, false },
+            { CombatCourtRefusal, false },
+            { CombatStableHostileIds, false },
+            { CombatEventConsumer, false },
+            { CombatArchetypes, false },
+            { CombatAttackTokens, false },
+            { CombatProjectiles, false },
+            { MatureNotice, false },
+            { SocialReportBlockMute, false },
+            { NetRestRetry, false },
+            { GearInventoryModel, false },
+            { GearEquipmentSlots, false },
+            { GearTooltips, false },
+            { GearInventorySync, false },
+            { GearContainers, false },
+            { GearForgePanel, false },
+            { GearCraftPath, false },
+            { GearGatheringNodes, false },
+            { GearCooking, false },
+            { QuestJournal, false },
+            { QuestTracker, false },
+            { QuestGiverMarkers, false },
+            { QuestSync, false },
+            { QuestAuthority, false },
+            { QuestDefeat, false },
+            { QuestDialogue, false },
+            { LootIdentity, false },
+            { LootDrops, false },
+            { LootPickup, false },
+            { CreativeConkayBridge, false },
+            { CombatFirearms, false },
+            { CombatSpellcasting, false },
+            { CreativeGunsmithingBench, false },
+            { CreativeSpellcraftingDesk, false },
+            { MatureRagdolls, false },
+            { MatureCorpses, false },
+            { MatureDeathRespawn, false },
+            { CombatSkillSheetCounts, false },
+            { AnimValidationPass, false },
+            { MatureCourtHubGoreGuard, false },
+            { CoreContentPacks, false },
+            { CombatUnifiedDefense, false },
+            { CoreTunyaSliceVerify, false },
+            { AudioCombatMixer, false },
+            { CombatWeaponTrails, false },
+            { QuestObserveObjective, false },
+            { QuestRelicAnyOfTravel, false },
+            { PlayProgressionSlot, false },
+            { UiColorblindPalettes, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();

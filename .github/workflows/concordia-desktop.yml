@@ -1,0 +1,42 @@
+
+# PF-03 desktop build pipeline. Manual dispatch only — never on push/PR.
+# Builds UNSIGNED artifacts; signing/notarization is Ramaj gate Q19
+# (desktop signing / Apple developer) and stays gated off until he
+# decides and sets the repo variable. No signing secrets are wired.
+name: concordia-desktop
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to stamp (x.y.z)"
+        required: true
+permissions:
+  contents: read
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate build plan (headless)
+        run: |
+          node --test scripts/concordia/pf-03-desktop-build.test.mjs
+          node -e "import('./scripts/concordia/desktop-build.mjs').then(m=>{const p=m.desktopBuildPlan({version:process.env.V,sign:true});console.log(JSON.stringify(p,null,2));if(p.error)process.exit(1)})"
+        env:
+          V: ${{ inputs.version }}
+  build:
+    # Player build needs a Unity-licensed runner (editor seat); this job
+    # is a named placeholder until that runner exists. It does not fake
+    # artifacts: it fails loudly instead of uploading an empty build.
+    needs: plan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Unity player build (runner seat required)
+        run: |
+          echo "::error::No Unity-licensed desktop runner configured; player build proof-blocked-runner. See docs/concordia/DESKTOP_BUILD.md (Q19 signing gate)."
+          exit 1
+      - name: Sign artifacts (Q19 gate — off until Ramaj approves)
+        if: ${{ vars.CONCORDIA_DESKTOP_SIGNING == 'approved' }}
+        run: echo "Signing approved via Q19; wire platform signing here."

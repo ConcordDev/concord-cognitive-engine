@@ -39,6 +39,75 @@ const EXPECTED_FLAGS = {
   "cf.anim.social": false,
   "cf.anim.combat": false,
   "cf.perf.probe": false,
+  "cf.combat.stamina": false,
+  "cf.combat.oneHitPerSwing": false,
+  "cf.combat.unifiedTarget": false,
+  "cf.audio.footsteps": false,
+  "cf.anim.npcJobs": false,
+  "cf.anim.weaponSets": false,
+  "cf.world.weather": false,
+  "cf.world.dayNight": false,
+  "cf.input.gamepadLook": false,
+  "cf.feel.shakeSettings": false,
+  "cf.social.reportBlockMute": false, // MA-08
+  "cf.mature.notice": false, // MA-11
+  "cf.combat.projectiles": false, // SY-C25
+  "cf.combat.attackTokens": false, // SY-C23
+  "cf.combat.archetypes": false, // SY-C22
+  "cf.combat.eventConsumer": false, // SY-C21
+  "cf.combat.stableHostileIds": false, // SY-C20
+  "cf.combat.courtRefusal": false, // SY-C18
+  "cf.hud.playerVitals": false, // SY-C16
+  "cf.hud.damageNumbers": false, // SY-C15
+  "cf.hud.enemyHealthBars": false, // SY-C14
+  "cf.combat.aimAssist": false, // SY-C13
+  "cf.combat.lockOn": false, // SY-C12
+  "cf.feel.hitstop": false, // SY-C11
+  "cf.combat.poise": false, // SY-C10
+  "cf.combat.perilCounters": false, // SY-C09
+  "cf.combat.parry": false, // SY-C08
+  "cf.combat.blockArc": false, // SY-C07
+  "cf.combat.weaponSwitch": false, // SY-C05
+  "cf.net.restRetry": false, // SY-G05
+  "cf.gear.inventoryModel": false, // SY-G01
+  "cf.gear.equipmentSlots": false, // SY-G03
+  "cf.gear.tooltips": false, // SY-G04
+  "cf.gear.inventorySync": false, // SY-G06
+  "cf.gear.containers": false, // SY-G08
+  "cf.gear.forgePanel": false, // SY-G09
+  "cf.gear.craftPath": false, // SY-G10
+  "cf.gear.gatheringNodes": false, // SY-G13
+  "cf.gear.cooking": false, // SY-G14
+  "cf.quest.journal": false, // AD-A02
+  "cf.quest.tracker": false, // AD-A03
+  "cf.quest.giverMarkers": false, // AD-A04
+  "cf.quest.sync": false, // AD-A05
+  "cf.quest.authority": false, // AD-01
+  "cf.quest.defeat": false, // AD-A13
+  "cf.quest.dialogue": false, // AD-A21
+  "cf.loot.identity": false, // SY-09
+  "cf.loot.drops": false, // SY-C35
+  "cf.loot.pickup": false, // SY-G07
+  "cf.creative.conkayBridge": false, // CI-08
+  "cf.combat.firearms": false, // SY-C36
+  "cf.combat.spellcasting": false, // SY-C37
+  "cf.creative.gunsmithingBench": false, // SY-G11
+  "cf.creative.spellcraftingDesk": false, // SY-G12
+  "cf.mature.ragdolls": false, // MA-05
+  "cf.mature.corpses": false, // MA-06
+  "cf.mature.deathRespawn": false, // SY-C17
+  "cf.combat.skillSheetCounts": false, // SY-C38
+  "cf.anim.validationPass": false, // AN-F24
+  "cf.mature.courtHubGoreGuard": false, // MA-10
+  "cf.core.contentPacks": false, // SY-01
+  "cf.combat.unifiedDefense": false, // SY-10
+  "cf.core.tunyaSliceVerify": false, // SY-03
+  "cf.audio.combatMixer": false, // AU-P04
+  "cf.combat.weaponTrails": false, // AR-P02
+  "cf.quest.observeObjective": false, // AD-A06
+  "cf.quest.relicAnyOfTravel": false, // AD-A07
+  "cf.play.progressionSlot": false, // AD-A32
+  "cf.ui.colorblindPalettes": false, // AU-P13
 };
 
 const stubDeps = {
