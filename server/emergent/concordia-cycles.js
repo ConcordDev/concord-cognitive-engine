@@ -128,10 +128,11 @@ export const runCouncilSessionCycle = safeRun("council-session-cycle", async (st
   // A council sits only when it was asked something. Petitions wait for it
   // (council-engine.js#petitionRealm).
   const opened = openSessionsWithBusiness(db, seasonId, year);
-  // Close stale sessions from prior seasons.
+  // Close stale open sessions from prior seasons. Scheduled ones
+  // never sat: their waiting business was carried above, not decided.
   let closed = 0;
   try {
-    const stale = db.prepare(`SELECT id FROM council_sessions WHERE status IN ('open', 'scheduled') AND (season_id != ? OR year != ?)`).all(seasonId, year);
+    const stale = db.prepare(`SELECT id FROM council_sessions WHERE status = 'open' AND (season_id != ? OR year != ?)`).all(seasonId, year);
     for (const s of stale) {
       try { closeSession(db, s.id); closed++; } catch { /* skip */ }
     }

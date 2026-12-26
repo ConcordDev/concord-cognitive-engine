@@ -16,6 +16,10 @@ import type { BuildCheck, BuildParameter, BuildPart, BuildReport, BuildSizing, B
 import { parseNumberText } from '@/lib/conkay/field-units';
 import type { ChatArtifact } from '@/components/chat/ChatArtifacts';
 import { BuiltIt, MakeIt } from './BuildMakePanel';
+import { OvernightPanel } from './OvernightPanel';
+import { FamilyTreePanel } from './FamilyTreePanel';
+import { WorldPhysicsPanel } from './WorldPhysicsPanel';
+import { useClientConfig } from '@/hooks/useClientConfig';
 import { byUse, checkName, partNames, plainCheck, tightest } from '@/lib/conkay/plain-check';
 import { passGateForReport, type ReportGate } from '@/lib/conkay/proving-ground';
 
@@ -285,7 +289,7 @@ function UncertaintyPanel({ names, busy, onRun }: { names: Map<string, string>; 
 /** Which of the report a place shows: the design and its sizes, what was tested, or how to make it. */
 export type ReportPart = 'all' | 'design' | 'test' | 'make';
 
-export function BuildReportCard({ part = 'all', headlineShown = false, onSeeAll, report, title, onClose, className, selected = null, onSelect, onEdit, onSize, onUncertainty, lastSizing, busy = false, stepHref, buildId, onCorrected }: {
+export function BuildReportCard({ part = 'all', headlineShown = false, onSeeAll, report, title, onClose, className, selected = null, onSelect, onEdit, onSize, onUncertainty, lastSizing, busy = false, stepHref, buildId, onCorrected, onOpenBuild }: {
   part?: ReportPart;
   /** The headline is already on screen (the phone drawer's handle). */
   headlineShown?: boolean;
@@ -293,6 +297,8 @@ export function BuildReportCard({ part = 'all', headlineShown = false, onSeeAll,
   onSeeAll?: () => void;
   /** The saved build: with it, how to make it and what the real one measured. */
   buildId?: string; onCorrected?: (artifact: ChatArtifact) => void;
+  /** Opens another saved build on the table (an overnight winner). */
+  onOpenBuild?: (id: string) => void;
   /** How sure every check is (Monte Carlo on the server; read-only). */
   onUncertainty?: (o: UncertaintyOptions) => Promise<UncertaintyResult>;
   onSize?: (variables: SizeVariable[]) => Promise<SizeResult>;
@@ -304,6 +310,7 @@ export function BuildReportCard({ part = 'all', headlineShown = false, onSeeAll,
   selected?: string | null; onSelect?: (id: string | null) => void;
   onEdit?: (edits: BuildEdit[]) => Promise<EditResult>; busy?: boolean;
 }) {
+  const clientCfg = useClientConfig();
   const shows = (...p: ReportPart[]) => part === 'all' || p.includes(part);
   const names = partNames(report.parts);
   const mass = new Map(report.masses.map((m) => [m.id, m.mass]));
@@ -413,6 +420,21 @@ export function BuildReportCard({ part = 'all', headlineShown = false, onSeeAll,
           <Section title="Size it with the solvers" count={params.filter((p) => p.dim === 'length' && !isCondition(p)).length} open={Boolean(lastSizing?.feasible)} testId="build-size-section">
             {lastSizing?.feasible ? <SizeResultView sizing={lastSizing} names={names} /> : null}
             <SizePanel names={names} key={params.map((p) => `${p.id}=${p.value}`).join('|')} params={params.filter((p) => p.dim === 'length' && !isCondition(p))} busy={busy} onSize={onSize} />
+          </Section>
+        ) : null}
+        {shows('design') && buildId ? (
+          <Section title="Improve overnight" open testId="build-overnight-section">
+            <OvernightPanel key={buildId} buildId={buildId} onOpenBuild={onOpenBuild} />
+          </Section>
+        ) : null}
+        {shows('design') && buildId && clientCfg.flags.worldRealPhysics ? (
+          <Section title="Put it in the world" open={false} testId="build-world-physics-section">
+            <WorldPhysicsPanel key={buildId} buildId={buildId} />
+          </Section>
+        ) : null}
+        {shows('design') && buildId ? (
+          <Section title="Family tree" open={false} testId="build-family-section">
+            <FamilyTreePanel key={buildId} buildId={buildId} onOpenBuild={onOpenBuild} />
           </Section>
         ) : null}
         {shows('test') && onUncertainty && report.checked.length > 0 ? (

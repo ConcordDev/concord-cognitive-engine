@@ -33,24 +33,26 @@ const AgentBuilder = dynamic(
   { ssr: false },
 );
 import {
-  Users, Coins, Scale, GraduationCap, Gavel, Sparkles, Loader2,
+  Users, Coins, Scale, GraduationCap, Gavel, Sparkles, Loader2, Newspaper,
   Database, Wrench, RefreshCw,
   type LucideIcon,
 } from 'lucide-react';
 import { DataExplorer } from '@/components/society/DataExplorer';
 import { SocietyActionPanel } from '@/components/society/SocietyActionPanel';
+import { TownSquarePanel } from '@/components/town-square/TownSquarePanel';
 import { PipingProvider } from '@/components/panel-polish';
 
-type TabKey = 'culture' | 'economy' | 'autonomy' | 'conflict' | 'teaching' | 'persona' | 'explorer' | 'actions';
+type TabKey = 'town' | 'culture' | 'economy' | 'autonomy' | 'conflict' | 'teaching' | 'persona' | 'explorer' | 'actions';
 
 
 export default function SocietyLensPage() {
   useLensNav('society');
-  const [activeTab, setActiveTab] = useState<TabKey>('culture');
+  const [activeTab, setActiveTab] = useState<TabKey>('town');
 
   // Lens-scoped keyboard commands.
   useLensCommand(
     [
+      { id: 'tab-town', keys: 'w', description: 'Town Square', category: 'navigation', action: () => setActiveTab('town') },
       { id: 'tab-culture', keys: 'c', description: 'Culture', category: 'navigation', action: () => setActiveTab('culture') },
       { id: 'tab-economy', keys: 'e', description: 'Economy', category: 'navigation', action: () => setActiveTab('economy') },
       { id: 'tab-autonomy', keys: 'a', description: 'Autonomy', category: 'navigation', action: () => setActiveTab('autonomy') },
@@ -64,6 +66,7 @@ export default function SocietyLensPage() {
   );
 
   const culture = useQuery({
+    enabled: activeTab === 'culture',
     queryKey: ['society-culture'],
     queryFn: async () => {
       const r = await apiHelpers.lens.runDomain('culture', 'list_traditions', { status: 'active' });
@@ -72,6 +75,7 @@ export default function SocietyLensPage() {
   });
 
   const economy = useQuery({
+    enabled: activeTab === 'economy',
     queryKey: ['society-economy'],
     queryFn: async () => {
       const m = await apiHelpers.lens.runDomain('entity_economy', 'metrics', {});
@@ -87,6 +91,7 @@ export default function SocietyLensPage() {
   });
 
   const autonomy = useQuery({
+    enabled: activeTab === 'autonomy',
     queryKey: ['society-autonomy'],
     queryFn: async () => {
       const r = await apiHelpers.lens.runDomain('autonomy', 'metrics', {});
@@ -96,6 +101,7 @@ export default function SocietyLensPage() {
   });
 
   const conflict = useQuery({
+    enabled: activeTab === 'conflict',
     queryKey: ['society-conflict'],
     queryFn: async () => {
       const r = await apiHelpers.lens.runDomain('conflict', 'list_disputes', { limit: 30 });
@@ -105,6 +111,7 @@ export default function SocietyLensPage() {
   });
 
   const teaching = useQuery({
+    enabled: activeTab === 'teaching',
     queryKey: ['society-teaching'],
     queryFn: async () => {
       const m = await apiHelpers.lens.runDomain('teaching', 'metrics', {});
@@ -117,6 +124,7 @@ export default function SocietyLensPage() {
   });
 
   const persona = useQuery({
+    enabled: activeTab === 'persona',
     queryKey: ['society-persona'],
     queryFn: async () => {
       // Personas live in the persona domain — try a "list" / "metrics" macro.
@@ -129,6 +137,7 @@ export default function SocietyLensPage() {
   });
 
   const tabs: { key: TabKey; label: string; icon: LucideIcon; keys: string; count?: number }[] = [
+    { key: 'town',      label: 'Town Square', icon: Newspaper, keys: 'w' },
     { key: 'culture',   label: 'Culture',   icon: Users,       keys: 'c', count: culture.data?.traditions?.length },
     { key: 'economy',   label: 'Economy',   icon: Coins,       keys: 'e', count: economy.data?.accounts?.accounts?.length },
     { key: 'autonomy',  label: 'Autonomy',  icon: Scale,       keys: 'a', count: autonomy.data?.activeRefusals },
@@ -150,7 +159,7 @@ export default function SocietyLensPage() {
       <NorthStarFrame
         lensId="society"
         crumb="Society"
-        subtitle="Culture, entity economy, autonomy, conflict, teaching and personas across the NPC society."
+        subtitle="The town square newspaper, plus culture, entity economy, autonomy, conflict, teaching and personas across the NPC society."
         tabs={tabs.map((t) => ({ id: t.key, label: t.count != null ? `${t.label} ${t.count}` : t.label, icon: t.icon, keys: t.keys }))}
         activeTab={activeTab}
         onTab={(id) => setActiveTab(id as TabKey)}
@@ -158,6 +167,7 @@ export default function SocietyLensPage() {
         cta={{ label: 'Refresh society', icon: RefreshCw, onClick: refreshAll, title: 'Re-read every society domain' }}
       >
         <div className="space-y-5">
+          {activeTab === 'town' && <TownSquarePanel />}
           {activeTab === 'culture' && <SectionCulture data={culture.data} loading={culture.isLoading} />}
           {activeTab === 'economy' && <SectionEconomy data={economy.data} loading={economy.isLoading} />}
           {activeTab === 'autonomy' && <SectionAutonomy data={autonomy.data} loading={autonomy.isLoading} />}

@@ -69,14 +69,18 @@ test("lab flow: assignment -> branch -> grade PASS -> certificate", async () => 
   assert.equal(v.result.ok, true);
 });
 
-test("inhabit manifest from artifact params + stress label separation", async () => {
-  const made = await actions["inhabit.manifest"](ctx, null, { artifact: {
-    designId: "hut1", revision: 1, name: "Hut", envelope: { x: 4, y: 3, z: 2.6 },
-    massKg: 900, verdict: { status: "PASS" }, material: "wood",
-    openings: [{ kind: "door", widthM: 0.9, heightM: 2.1 }] } });
+test("inhabit manifest solves the ir server-side + stress label separation; client artifact refused", async () => {
+  const forged = await actions["inhabit.manifest"](ctx, null, { artifact: {
+    designId: "hut1", revision: 1, verdict: { status: "PASS" } } });
+  assert.equal(forged.ok, false);
+  assert.equal(forged.error, "client_artifact_refused");
+  const made = await actions["inhabit.manifest"](ctx, null, { designId: "plate1", ir: {
+    design: { id: "plate", name: "Steel plate" },
+    nodes: [{ id: "p", kind: "Part", name: "plate", material: "steel-a36",
+      geometry: { shape: "box", length: "200 mm", width: "100 mm", height: "6 mm" } }], edges: [] } });
   assert.equal(made.ok, true, JSON.stringify(made));
   const artifact = made.result.artifact ?? made.result;
-  const stress = await actions["inhabit.stress"](ctx, null, { artifact, scenario: "earthquake", magnitude: 9 });
+  const stress = await actions["inhabit.stress"](ctx, null, { artifactId: artifact.artifactId, scenario: "earthquake", magnitude: 9 });
   assert.equal(stress.ok, true, JSON.stringify(stress));
   assert.match(JSON.stringify(stress.result), /GAME-LOAD/);
 });

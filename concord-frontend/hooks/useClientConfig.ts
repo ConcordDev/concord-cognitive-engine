@@ -34,6 +34,7 @@ export interface ClientConfig {
   };
   flags: {
     worldDensity: boolean;
+    worldRealPhysics?: boolean;
     expression?: boolean;
     adaptiveScore?: boolean;
     worldAudio?: boolean;

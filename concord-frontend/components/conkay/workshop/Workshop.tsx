@@ -33,6 +33,7 @@ import { ChainEditor } from './ChainEditor';
 import { Phase2Panel } from './Phase2Panel';
 import { HoodDesign, HoodStudy } from './UnderTheHood';
 import { MyWork } from './MyWork';
+import { IdeaLinePanel } from './IdeaLinePanel';
 import { PlacesBar } from './PlacesBar';
 import { isView, placeOf, viewForStage, type WorkshopView } from './places';
 import './workshop.css';
@@ -182,6 +183,7 @@ function WorkshopInner({ guest = false, initialView, designId: initialDesign = n
             {view === 'hood' && !onStage && (designId ? <HoodDesign id={designId} onBack={() => go('table')} /> : <HoodStudy c={c} onTable={() => go('table', null)} />)}
             {view === 'make' && !onStage && !ownPanel && <NothingToMake onWork={() => go('wall')} onDuct={() => go('duct')} />}
             {view === 'wall' && <MyWork c={c} designId={designId} onTable={() => go('table', null)} onOpenDesign={(id) => go('table', id)} onOpenBuild={(id) => { setPanelTab('design'); void c.openBuild(id); go('table', null, id); }} />}
+            {view === 'idea' && <IdeaLinePanel guest={guest} />}
             {view === 'duct' && <DuctTakeoffPanel guest={guest} />}
             {view === 'chain' && <ChainEditor guest={guest} />}
             {view === 'phase2' && <Phase2Panel guest={guest} />}

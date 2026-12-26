@@ -96,9 +96,10 @@ const REVIEWED = {
   // copy in a throwaway process that never opens Concord's file. Every value is bound.
   "lib/sql-copy-child.js": 2,
   // ── Reviewed 2026-12-22 (ConKay proving ground); no request data reaches SQL text.
-  // lib/conkay/inhabit/spawn.js (2) — UPDATE joins fixed "col = ?" literals gated by a schema probe;
+  // lib/conkay/inhabit/spawn.js (3) — the SELECT adds only owner_id / spawned_by_user_id, two literals kept when
+  // the schema probe finds them (reviewed 2026-12-26); UPDATE joins fixed "col = ?" literals gated by a schema probe;
   // INSERT names are the keys of a literal object filtered to real columns. Every value bound.
-  "lib/conkay/inhabit/spawn.js": 2,
+  "lib/conkay/inhabit/spawn.js": 3,
   // lib/conkay/nextgen/store.js (1) — `table` is RESOURCE_TABLES[type], a two-literal map; unknown types
   // return before the query; id bound.
   "lib/conkay/nextgen/store.js": 1,
@@ -522,6 +523,17 @@ const REVIEWED = {
   // lib/event-timeline.js (1) — reviewed 2026-12-23: "?"-count placeholders over the fixed PRIVATE_CHANNELS
   // list; the cutoff and channels are bound.
   "lib/event-timeline.js": 1,
+  // ── Reviewed 2026-12-26 (family tree, world physics, notebook, town square); every value is bound.
+  // lib/conkay/build/family-tree.js — pragma over the keys of the REQUIRED_COLUMNS literal; `where` is one fixed clause.
+  "lib/conkay/build/family-tree.js": 3,
+  // lib/conkay/inhabit/world-physics.js — `where` is one fixed clause; owner, design, world and hash are bound.
+  "lib/conkay/inhabit/world-physics.js": 3,
+  // lib/conkay/research/notebook.js — pragma names come from the EXPECTED_INDEXES literal; `where` is one of three
+  // fixed fragments chosen after the filter passes the FILTERS allowlist.
+  "lib/conkay/research/notebook.js": 5,
+  // lib/town-square.js — pragma names from its EXPECTED_INDEXES literal; PETITION_SELECT, `where` and `sitting` are
+  // fixed text; people, dates and page sizes are bound.
+  "lib/town-square.js": 13,
 };
 
 function walk(dir, out = []) {

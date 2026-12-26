@@ -175,9 +175,10 @@ test("what a device says about its printers is checked, kept over a restart, and
   } finally { globalThis._concordSTATE = before; }
 });
 
-test("an agent may ask to print, but stopping someone's print waits for the person", () => {
-  assert.equal(classifyLensActionRisk("printers", "print"), "write");
+test("starting or stopping a print waits for the person", () => {
+  assert.equal(classifyLensActionRisk("printers", "print"), "high");
   assert.equal(classifyLensActionRisk("printers", "list"), "compute");
   assert.equal(classifyLensActionRisk("printers", "stop"), "high");
+  assert.ok(askFirst("printers", "print"));
   assert.ok(askFirst("printers", "stop"));
 });

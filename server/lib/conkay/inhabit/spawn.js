@@ -66,6 +66,13 @@ export function spawnArtifact(db, { artifact, ownerId, worldId = null, position 
   if (!pos || ![pos.x, pos.y, pos.z].every(Number.isFinite)) {
     return { ok: false, error: "position_required", message: "position {x,y,z} in world metres is required — never invented" };
   }
+  if (![pos.x, pos.y, pos.z].every((v) => Math.abs(v) <= 100000)) {
+    return { ok: false, error: "position_out_of_bounds",
+      message: "position coordinates must be within 100000 m of the world origin" };
+  }
+  if (artifact.ownerId && artifact.ownerId !== ownerId) {
+    return { ok: false, error: "not_found", message: "not_found" };
+  }
   if (!hasTable(db, "world_buildings") || !hasTable(db, "dtus")) {
     return { ok: false, error: "world_tables_missing", message: "world_buildings/dtus tables are not present on this database" };
   }
@@ -77,13 +84,23 @@ export function spawnArtifact(db, { artifact, ownerId, worldId = null, position 
 
   // Existing spawn for this artifact in this world? Blueprint meta is
   // the binding (designId+revision); building row is the placement.
+  const wbCols = columnsOf(db, "world_buildings");
+  const ownerCols = ["owner_id", "spawned_by_user_id"].filter((c) => wbCols.has(c));
   const existing = db.prepare(
-    `SELECT wb.id AS building_id, wb.blueprint_dtu_id, d.body_json FROM world_buildings wb
+    `SELECT wb.id AS building_id, wb.blueprint_dtu_id, wb.x, wb.y, wb.z,
+            ${ownerCols.length ? ownerCols.map((c) => `wb.${c} AS wb_${c}`).join(", ") + "," : ""}
+            d.body_json, d.owner_user_id AS dtu_owner
+     FROM world_buildings wb
      LEFT JOIN dtus d ON d.id = wb.blueprint_dtu_id WHERE wb.world_id = ?`,
   ).all(world).find((row) => {
     try {
       const meta = JSON.parse(row.body_json || "{}")?.meta;
-      return meta?.kind === "conkay-design" && meta?.designId === artifact.designId;
+      if (meta?.kind !== "conkay-design" || meta?.designId !== artifact.designId) return false;
+      // Owner+design binding: another owner's building is never
+      // updated or returned as this owner's placement (audit 1 #1).
+      const owners = [meta.ownerId, row.dtu_owner,
+        ...ownerCols.map((c) => row[`wb_${c}`])].filter(Boolean);
+      return owners.length > 0 && owners.every((o) => o === ownerId);
     } catch { return false; }
   });
 
@@ -91,16 +108,27 @@ export function spawnArtifact(db, { artifact, ownerId, worldId = null, position 
     let meta = {};
     try { meta = JSON.parse(existing.body_json || "{}")?.meta || {}; } catch { /* replaced below */ }
     if (meta.revision === artifact.revision && meta.manifestHash === manifest.manifestHash) {
+      const sameSpot = existing.x === pos.x && existing.y === pos.y && existing.z === pos.z;
+      if (!sameSpot) {
+        const clash = overlapAt(db, world, pos, width, depth, existing.building_id);
+        if (clash) return clash;
+        db.prepare("UPDATE world_buildings SET x = ?, y = ?, z = ? WHERE id = ?")
+          .run(pos.x, pos.y, pos.z, existing.building_id);
+      }
       return {
-        ok: true, spawned: true, idempotent: true,
+        ok: true, spawned: true, idempotent: true, moved: !sameSpot, position: pos,
         buildingId: existing.building_id, blueprintDtuId: existing.blueprint_dtu_id,
         worldId: world, revision: artifact.revision,
         verdictStatus: manifest.engineeringVerdictStatus,
         label: manifest.verdictLabel,
-        note: "same artifact revision already spawned in this world — existing building returned, nothing duplicated",
+        note: sameSpot
+          ? "same artifact revision already spawned in this world at this position — existing building returned, nothing duplicated"
+          : "same artifact revision already spawned in this world — building moved to the new position",
       };
     }
     // New revision of the same artifact: update placement in place.
+    const clash = overlapAt(db, world, pos, width, depth, existing.building_id);
+    if (clash) return clash;
     const cols = columnsOf(db, "world_buildings");
     const sets = ["width = ?", "height = ?", "depth = ?", "x = ?", "y = ?", "z = ?"];
     const vals = [width, height, depth, pos.x, pos.y, pos.z];
@@ -108,7 +136,7 @@ export function spawnArtifact(db, { artifact, ownerId, worldId = null, position 
     if (cols.has("rotation_y")) { sets.push("rotation_y = ?"); vals.push(wb.rotation_y || 0); }
     if (cols.has("updated_at")) { sets.push("updated_at = ?"); vals.push(ts); }
     db.prepare(`UPDATE world_buildings SET ${sets.join(", ")} WHERE id = ?`).run(...vals, existing.building_id);
-    const body = blueprintBody(artifact, manifest);
+    const body = blueprintBody(artifact, manifest, ownerId);
     db.prepare("UPDATE dtus SET title = ?, body_json = ?, updated_at = ? WHERE id = ?")
       .run(manifest.name, JSON.stringify(body), ts, existing.blueprint_dtu_id);
     const emitted = emitSpawn(emit, world, {
@@ -117,7 +145,8 @@ export function spawnArtifact(db, { artifact, ownerId, worldId = null, position 
       conkay: spawnPayload(artifact, manifest),
     });
     return {
-      ok: true, spawned: true, updated: true, emitted,
+      ok: true, spawned: true, updated: true, emitted, position: pos,
+      moved: !(existing.x === pos.x && existing.y === pos.y && existing.z === pos.z),
       buildingId: existing.building_id, blueprintDtuId: existing.blueprint_dtu_id,
       worldId: world, revision: artifact.revision,
       verdictStatus: manifest.engineeringVerdictStatus, label: manifest.verdictLabel,
@@ -127,17 +156,12 @@ export function spawnArtifact(db, { artifact, ownerId, worldId = null, position 
 
   // Overlap check BEFORE any insert (gamedesign discipline): a refused
   // spawn leaves zero rows behind.
-  const overlap = db.prepare(
-    "SELECT id FROM world_buildings WHERE world_id = ? AND ABS(x - ?) < ? AND ABS(z - ?) < ? LIMIT 1",
-  ).get(world, pos.x, Math.abs(width) / 2 + PAD, pos.z, Math.abs(depth) / 2 + PAD);
-  if (overlap) {
-    return { ok: false, error: "overlap", existingId: overlap.id,
-      message: `spawn position overlaps building ${overlap.id} (bounding box + ${PAD} m pad) — move it and retry` };
-  }
+  const clash = overlapAt(db, world, pos, width, depth, null);
+  if (clash) return clash;
 
   const dtuId = `dtu_${crypto.randomUUID()}`;
   const buildingId = `wb_${crypto.randomUUID()}`;
-  const body = blueprintBody(artifact, manifest);
+  const body = blueprintBody(artifact, manifest, ownerId);
   const insert = db.transaction(() => {
     db.prepare(
       "INSERT INTO dtus (id, owner_user_id, title, body_json, tags_json, visibility, tier, created_at, updated_at) "
@@ -165,7 +189,7 @@ export function spawnArtifact(db, { artifact, ownerId, worldId = null, position 
     conkay: spawnPayload(artifact, manifest),
   });
   return {
-    ok: true, spawned: true, emitted,
+    ok: true, spawned: true, emitted, position: pos, moved: false,
     buildingId, blueprintDtuId: dtuId, worldId: world, revision: artifact.revision,
     verdictStatus: manifest.engineeringVerdictStatus, label: manifest.verdictLabel,
     glb: manifest.glb ? { ref: manifest.glb.ref, url: manifest.glb.url || null } : null,
@@ -188,12 +212,22 @@ function spawnPayload(artifact, manifest) {
   };
 }
 
-function blueprintBody(artifact, manifest) {
+function overlapAt(db, world, pos, width, depth, excludeId) {
+  const row = db.prepare(
+    `SELECT id FROM world_buildings WHERE world_id = ? AND ABS(x - ?) < ? AND ABS(z - ?) < ?
+     AND (? IS NULL OR id <> ?) LIMIT 1`,
+  ).get(world, pos.x, Math.abs(width) / 2 + PAD, pos.z, Math.abs(depth) / 2 + PAD, excludeId, excludeId);
+  return row ? { ok: false, error: "overlap", existingId: row.id,
+    message: `spawn position overlaps building ${row.id} (bounding box + ${PAD} m pad) — move it and retry` } : null;
+}
+
+function blueprintBody(artifact, manifest, ownerId = null) {
   return {
     title: manifest.name,
     meta: {
       type: "blueprint", kind: "conkay-design",
       designId: artifact.designId, artifactId: artifact.artifactId, revision: artifact.revision,
+      ownerId: ownerId || artifact.ownerId || null,
       manifestHash: manifest.manifestHash,
       dimensions: { x: manifest.worldBuilding.width, z: manifest.worldBuilding.depth, height: manifest.worldBuilding.height },
       trueScale: manifest.scale?.trueScale ?? null, displayScale: manifest.scale?.displayScale ?? null,

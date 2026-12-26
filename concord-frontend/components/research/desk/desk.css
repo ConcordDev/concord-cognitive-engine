@@ -424,3 +424,54 @@
 .rs-bookmark { cursor: grab; }
 .rs-keys > .rs-btn { justify-self: start; }
 @media (max-width: 640px) { .rs-ask form { flex-direction: column; } .rs-ask form .rs-btn { justify-content: center; } .rs .rs-ask form input { flex: none; } .rs-ask-of { flex-direction: column; align-items: stretch; } .rs-ask-of select { flex: none; } }
+
+/* Concord's notebook: a ruled lab page. Every verdict is a stamp the same
+   size — refuted stands as proudly as supported, couldn't-be-tested is
+   its own stamp, never a quieter refuted. */
+.rs-notebook { display: grid; gap: 18px; padding: 20px; max-width: 1240px; margin: 0 auto; font-size: 14px; }
+.rs-notebook-head { display: grid; gap: 14px; }
+.rs-notebook-head h2 { font-size: clamp(24px, 3vw, 32px); line-height: 1.15; }
+.rs-notebook-head p { max-width: 76ch; margin-top: 6px; }
+.rs-notebook-note { color: var(--lk-text-muted); }
+.rs-notebook-filters { display: flex; flex-wrap: wrap; gap: 8px; }
+.rs-notebook-filters button { min-height: 44px; padding: 0 14px; border: 1px solid var(--rs-control); border-radius: 999px; background: transparent; color: var(--lk-text); font: 500 14px var(--rs-ui); cursor: pointer; }
+.rs-notebook-filters button[aria-pressed='true'] { background: var(--lk-accent); border-color: var(--lk-accent); color: var(--lk-on-accent); }
+.rs-notebook-cols { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 28px; align-items: start; }
+.rs-notebook-entries { display: grid; gap: 14px; justify-items: start; min-width: 0; }
+.rs-notebook-list { list-style: none; display: grid; gap: 16px; width: 100%; }
+.rs-notebook-entry {
+  display: grid; gap: 8px; padding: 18px 20px 18px 28px; position: relative;
+  background:
+    linear-gradient(to right, transparent 0 18px, color-mix(in srgb, var(--lk-danger) 45%, transparent) 18px 19px, transparent 19px),
+    repeating-linear-gradient(to bottom, transparent 0 27px, color-mix(in srgb, var(--lk-accent) 14%, transparent) 27px 28px),
+    var(--lk-surface-raised);
+  border: 1px solid var(--lk-line); border-radius: 4px; box-shadow: var(--rs-leaves);
+}
+.rs-notebook-entry h3 { font: 600 19px/1.35 var(--rs-serif); max-width: 68ch; }
+.rs-notebook-entry p { max-width: 76ch; }
+.rs-notebook-entry-top { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+.rs-notebook-stamp {
+  display: inline-block; padding: 5px 10px; border: 2px solid currentColor; border-radius: 3px;
+  font: 700 13px/1.2 var(--rs-ui); letter-spacing: .04em; text-transform: uppercase; transform: rotate(-1.2deg);
+}
+.rs-notebook-stamp[data-group='supported'] { color: var(--lk-accent); }
+.rs-notebook-stamp[data-group='refuted'] { color: var(--lk-danger); }
+.rs-notebook-stamp[data-group='couldnt'] { color: var(--lk-warn); }
+.rs-notebook-check { min-height: 44px; justify-self: start; }
+.rs-notebook-check-result { border-top: 1px dashed var(--rs-control); padding-top: 10px; }
+.rs-notebook-blank { display: grid; gap: 12px; justify-items: start; max-width: 560px; padding: 40px 0; }
+.rs-notebook-blank h3 { font: 600 22px var(--rs-serif); }
+.rs-notebook-side { display: grid; gap: 12px; align-content: start; padding: 18px; border: 1px solid var(--lk-line); border-radius: 4px; background: var(--lk-surface-raised); box-shadow: var(--rs-leaves); position: sticky; top: 16px; min-width: 0; }
+.rs-notebook-side h3 { font: 600 18px var(--rs-serif); }
+.rs-notebook-side p, .rs-notebook-questions li { overflow-wrap: anywhere; }
+.rs-notebook-side textarea { font-size: 16px; width: 100%; box-sizing: border-box; }
+.rs-notebook-side .rs-btn { min-height: 44px; justify-content: center; }
+.rs-notebook-questions { list-style: none; display: grid; gap: 14px; }
+.rs-notebook-questions li { border-top: 1px dashed var(--rs-control); padding-top: 10px; display: grid; gap: 4px; }
+@media (max-width: 900px) {
+  .rs-notebook { padding: 16px 14px 40px; }
+  .rs-notebook-cols { grid-template-columns: minmax(0, 1fr); }
+  .rs-notebook-side { position: static; }
+  .rs-notebook-entry { padding: 16px 14px 16px 24px; }
+  .rs-tabs { overflow-x: auto; }
+}

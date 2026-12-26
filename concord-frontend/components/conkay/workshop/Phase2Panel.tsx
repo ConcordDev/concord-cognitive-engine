@@ -94,10 +94,7 @@ export function Phase2Panel({ guest = false }: { guest?: boolean }) {
         <div className="rounded-lg border border-[color:var(--ws-line)] p-3">
           <h2 className="text-[14px] font-semibold text-[color:var(--ws-text)]">Concordia inhabit</h2>
           <p className="mb-2 text-[12px] text-[color:var(--ws-muted)]">Spawn manifest at true scale; in-world stress is GAME-LOAD, never an engineering verdict. Spawn insert/emit + per-design GLB serving wired; camera preview below. Godot/Unity rigs + interior collision meshes are named hand gaps.</p>
-          {B("Build example manifest", "inhabit.manifest", { artifact: {
-            designId: 'hut-example', revision: 1, name: 'Hut (example)', envelope: { x: 4, y: 3, z: 2.6 },
-            massKg: 900, verdict: { status: 'PASS' }, material: 'wood',
-            openings: [{ kind: 'door', widthM: 0.9, heightM: 2.1 }] } })}
+          {B("Build example manifest", "inhabit.manifest", { designId: 'plate-example', ir: EXAMPLE_IR })}
         </div>
         <div className="rounded-lg border border-[color:var(--ws-line)] p-3 md:col-span-2">
           <h2 className="text-[14px] font-semibold text-[color:var(--ws-text)]">Education labs</h2>

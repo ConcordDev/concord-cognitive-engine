@@ -3,7 +3,8 @@
 // reproducibility assessment, and literature gap detection.
 
 import { sourceOf } from "../lib/handoff/source.js";
-import { guardAnonWrites, refuseAnonWrite } from "../lib/lens-authz.js";
+import { actorId, guardAnonWrites, refuseAnonWrite } from "../lib/lens-authz.js";
+import { listNotebook, getNotebookEntry, suggestQuestion, listMyQuestions, checkMyself } from "../lib/conkay/research/notebook.js";
 import { autoSource, publishAutoSourceSummary, buildSummaryPrompt, autoSourceEnabled, autoSourceUsage } from "../lib/auto-source.js";
 import { callVision, callVisionUrl, visionPromptForDomain } from "../lib/vision-inference.js";
 import { cachedFetchJson } from "../lib/external-fetch.js";
@@ -2634,4 +2635,26 @@ ${corpus}`;
     if (!r.ok) return { ok: false, status: r.status || 400, error: r.error || "publish_failed", ...(r.missing ? { missing: r.missing } : {}) };
     return { ok: true, result: r };
   });
+
+  // ── Concord's notebook (wild sweep F4) ─────────────────────────────
+  // The ideas Concord tested by itself, read from the solver research
+  // cycle's claims through an allowlist projection (lib/conkay/research/
+  // notebook.js): only the researcher's own tries appear, a failed try
+  // is never refuted, and no model, seed or path is surfaced. Reading
+  // needs a signed-in person, like the desk. Suggesting a question and
+  // checking a test yourself are ask-first for an agent
+  // (lib/ask-first.js): Kay prepares the exact words or press, the
+  // person takes it. Suggesting never starts a run.
+  const notebook = (name, fn) => registerLensAction("research", name, async (ctx, _a, params) => {
+    const me = actorId(ctx);
+    if (!me) return { ok: false, error: "auth_required", message: "Sign in to read Concord's notebook." };
+    if (!ctx?.db) return { ok: false, error: "no_database", message: "No database is available for the notebook." };
+    const r = await fn(ctx.db, me, params || {});
+    return r.ok ? { ok: true, result: r } : { ...r, result: { errors: r.errors || (r.message ? [r.message] : []) } };
+  });
+  notebook("notebook-list", (db, _me, p) => listNotebook(db, { filter: p.filter, limit: p.limit, offset: p.offset }));
+  notebook("notebook-get", (db, _me, p) => getNotebookEntry(db, { id: p.id || p.claimId }));
+  notebook("notebook-suggest", (db, me, p) => suggestQuestion(db, { userId: me, question: p.question }));
+  notebook("notebook-questions", (db, me, p) => listMyQuestions(db, { userId: me, limit: p.limit, offset: p.offset }));
+  notebook("notebook-check", (db, me, p) => checkMyself(db, { userId: me, claimId: p.claimId || p.id }));
 }
