@@ -112,7 +112,9 @@ describe("mentorship directory / discovery", () => {
     const qa = { actor: { userId: "user_qa", displayName: "QA Harness" }, userId: "user_qa" };
     call("mentor-register", qa, { name: "QA mentor smtmv820475", headline: "QA bio smtmv820475 is the only mentor acctl may request.", skills: ["rust"] });
     call("mentor-register", ctxM, { name: "Ada", skills: ["rust"] });
-    const dir = call("mentor-directory", ctxE, {});
+    // The public directory leaves QA profiles out (Dec 25 walk); asked for, they come back labelled.
+    assert.ok(!call("mentor-directory", ctxE, {}).result.mentors.find((m) => m.name.startsWith("QA mentor")));
+    const dir = call("mentor-directory", ctxE, { includeSamples: true });
     const qaRow = dir.result.mentors.find((m) => m.name.startsWith("QA mentor"));
     const adaRow = dir.result.mentors.find((m) => m.name === "Ada");
     assert.equal(qaRow.sample, true);
@@ -136,6 +138,20 @@ describe("mentorship directory / discovery", () => {
     const sample = dir.result.mentors.find((m) => m.name === "Sample Row");
     assert.equal(ada.hasAccount, true);
     assert.equal(sample.hasAccount, false);
+  });
+
+  it("the walk's probe profiles stay out of the directory and the program figures", () => {
+    call("mentor-register", ctxM, { name: "Ada", skills: ["rust"] });
+    const probes = ["PR2MENTOR-PROBE-1101", "Mentor smtmv820475", "tz1026220427mi name harness value"];
+    probes.forEach((name, i) => {
+      call("mentor-register", { actor: { userId: `p${i}` }, userId: `p${i}` }, { name, headline: "Edited headline smtmv820475", skills: ["x"] });
+    });
+    const names = call("mentor-directory", ctxE, {}).result.mentors.map((m) => m.name);
+    assert.deepEqual(names, ["Ada"]);
+    assert.equal(call("program-report", ctxE, {}).result.mentors, 1);
+    // A member still sees their own listing, even with a probe-looking name.
+    const own = call("mentor-directory", { actor: { userId: "p0" }, userId: "p0" }, {}).result.mentors.map((m) => m.name);
+    assert.ok(own.includes("PR2MENTOR-PROBE-1101"));
   });
 
   it("mentor-directory filters by skill", () => {
