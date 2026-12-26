@@ -3,7 +3,7 @@
 /**
  * ActivityActionPanel — ESPN Fantasy + Strava-shape action surface for
  * the sports lens. Self-contained input lets you log an activity
- * snapshot, then run the 4 sports macros + the mint/DM/publish/agent
+ * snapshot, then run the 4 sports macros + the mint/agent
  * quartet.
  *
  *   1. Performance stats → sports.performanceStats (trend + consistency)
@@ -19,13 +19,13 @@
 import { useState } from 'react';
 import {
   Trophy, BarChart3, ClipboardList, AlertTriangle, Users,
-  Sparkles, Send, Globe, Wand2,
+  Sparkles, Wand2,
   Loader2, Check,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { api, apiHelpers, lensRun } from '@/lib/api/client';
+import { apiHelpers, lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
-import { usePipe, useRecallableAction, RecallSlot } from '@/components/panel-polish';
+import { usePipe } from '@/components/panel-polish';
 import { withContentLicense } from '@/components/dtu/ContentClassLicenseFields';
 
 interface MacroEnvelope<T> { ok: boolean; result?: T; error?: string }
@@ -40,7 +40,7 @@ async function callMacro<T>(action: string, input: Record<string, unknown>): Pro
 }
 
 type Feedback = { kind: 'ok' | 'err'; text: string } | null;
-type ActionId = 'stats' | 'plan' | 'risk' | 'team' | 'mint' | 'dm' | 'publish' | 'agent';
+type ActionId = 'stats' | 'plan' | 'risk' | 'team' | 'mint' | 'agent';
 
 function pickMessage(e: unknown): string {
   const ax = e as { response?: { data?: { error?: string } }; message?: string };
@@ -74,26 +74,12 @@ export function ActivityActionPanel() {
   const [planResult, setPlanResult] = useState<PlanResult | null>(null);
   const [riskResult, setRiskResult] = useState<RiskResult | null>(null);
   const [mintedDtuId, setMintedDtuId] = useState<string | null>(null);
-  const [publishedDtuId, setPublishedDtuId] = useState<string | null>(null);
   const [agentReply, setAgentReply] = useState<string | null>(null);
 
   const ok  = (text: string) => setFeedback({ kind: 'ok',  text });
   const err = (text: string) => setFeedback({ kind: 'err', text });
 
   const pipe = usePipe();
-  const dmRecall = useRecallableAction({
-    label: 'DM',
-    windowMs: 60_000,
-    onUndo: async (id) => { await api.delete(`/api/social/dm/${encodeURIComponent(id)}`); },
-  });
-  const publishRecall = useRecallableAction({
-    label: 'publish',
-    windowMs: 30_000,
-    onUndo: async (id) => {
-      await api.delete(`/api/dtus/${encodeURIComponent(id)}/publish`);
-      setPublishedDtuId(null);
-    },
-  });
 
   const statsArray = statsText.split('\n').map(s => s.trim()).filter(Boolean).map(v => ({ metric: 'value', value: parseFloat(v) || 0 }));
 
@@ -170,52 +156,7 @@ export function ActivityActionPanel() {
     finally { setBusy(null); }
   }
 
-  async function actDm() {
-    if (!coachId.trim()) { err('Enter a coach user id.'); return; }
-    setBusy('dm'); setFeedback(null);
-    const body = [
-      `🏃 ${sport} snapshot — ${level}`,
-      ``,
-      `Volume: ${weeklyHours} h/wk · ${restDays} rest day(s) · sleep ${sleepHours}h`,
-      riskResult?.riskLevel ? `Injury risk: ${riskResult.riskLevel} (${riskResult.riskScore})` : '',
-      statsResult?.trend ? `Performance trend: ${statsResult.trend} (avg ${statsResult.average})` : '',
-      mintedDtuId ? `\n[DTU ${mintedDtuId}]` : '',
-    ].filter(Boolean).join('\n');
-    try {
-      const messageId = await dmRecall.run(async () => {
-        const r = await api.post('/api/social/dm', { toUserId: coachId.trim(), content: body });
-        if (r.data?.ok === false) throw new Error(r.data?.error ?? 'send failed');
-        return r.data?.message?.id as string;
-      });
-      if (messageId) { ok('Sent. 60s to recall.'); setCoachId(''); }
-    } catch (e) { err(pickMessage(e)); }
-    finally { setBusy(null); }
-  }
 
-  async function actPublish() {
-    setBusy('publish'); setFeedback(null);
-    try {
-      const id = await publishRecall.run(async () => {
-        const r = await lensRun({
-          domain: 'dtu', name: 'create',
-          input: withContentLicense({
-            title: `${sport} race report — ${new Date().toISOString().slice(0, 10)}`,
-            tags: ['sports', sport, 'race-report', 'public'],
-            source: 'sports:report:publish',
-            meta: { visibility: 'public', consent: { allowCitations: true }, race: { sport, level, stats: statsArray, trend: statsResult?.trend, plan: planResult } },
-          }, 'knowledge', ['private', 'public_view', 'social_post']),
-        });
-        const dtu = r.data?.result?.dtu ?? r.data?.result;
-        const newId = dtu?.id ?? dtu?.dtuId;
-        if (!newId) throw new Error('No DTU id returned.');
-        const pub = await api.post(`/api/dtus/${encodeURIComponent(newId)}/publish`);
-        if (pub.data?.ok === false) throw new Error(pub.data?.error ?? 'publish flag failed');
-        return newId as string;
-      });
-      if (id) { setPublishedDtuId(id); pipe.publish('sports.publishedDtuId', id, { label: `report ${id.slice(0, 8)}` }); ok(`Race report published ${id.slice(0, 8)}… · 30s to recall.`); }
-    } catch (e) { err(pickMessage(e)); }
-    finally { setBusy(null); }
-  }
 
   async function actAgent() {
     setBusy('agent'); setFeedback(null); setAgentReply(null);
@@ -243,8 +184,6 @@ export function ActivityActionPanel() {
     { id: 'risk',    label: 'Injury risk',   desc: 'Load + recovery factors',                     icon: AlertTriangle, accent: '#ef4444', handler: actRisk },
     { id: 'team',    label: 'Team',          desc: 'Roster analysis (paste players)',             icon: Users,         accent: '#8b5cf6', handler: actTeam },
     { id: 'mint',    label: mintedDtuId      ? 'Saved'     : 'Mint',         desc: mintedDtuId      ? `DTU ${mintedDtuId.slice(0, 8)}…`     : 'Private snapshot DTU',                       icon: Sparkles, accent: '#3b82f6', handler: actMint,    disabled: !!mintedDtuId },
-    { id: 'dm',      label: 'DM coach',      desc: 'Snapshot + risk + trend to coach user',       icon: Send,          accent: '#f472b6', handler: actDm },
-    { id: 'publish', label: publishedDtuId ? 'Published' : 'Publish report', desc: publishedDtuId ? `DTU ${publishedDtuId.slice(0, 8)}…` : 'Public race report + federation',           icon: Globe,    accent: '#15803d', handler: actPublish, disabled: !!publishedDtuId },
     { id: 'agent',   label: 'Race plan',     desc: 'Agent drafts race-day plan',                  icon: Wand2,         accent: '#eab308', handler: actAgent },
   ];
 
@@ -297,10 +236,6 @@ export function ActivityActionPanel() {
         </div>
       </div>
 
-      <div className="flex items-center gap-2 flex-wrap">
-        <RecallSlot ctl={dmRecall} />
-        <RecallSlot ctl={publishRecall} />
-      </div>
 
       <div>
         <label className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold mb-1 block">Performance values (one per line — e.g. 5k times in min)</label>
