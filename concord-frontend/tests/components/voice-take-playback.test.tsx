@@ -171,3 +171,22 @@ describe('microphone picker', () => {
     await waitFor(() => expect(getUserMedia).toHaveBeenLastCalledWith({ audio: { deviceId: { exact: 'int-1' } } }));
   });
 });
+
+describe('upload a recording', () => {
+  it('turns an audio file into a private take named after the file, and refuses a non-audio file', async () => {
+    render(<VoiceBoothPanel />);
+    const input = await screen.findByTestId('voice-upload-input');
+    expect((input as HTMLInputElement).accept).toBe('audio/*');
+    fireEvent.change(input, { target: { files: [new File(['x'], 'notes.pdf', { type: 'application/pdf' })] } });
+    expect(store.create).not.toHaveBeenCalled();
+    const file = new File([Uint8Array.from([1, 2, 3, 4])], 'Podcast intro.m4a', { type: 'audio/mp4' });
+    fireEvent.change(input, { target: { files: [file] } });
+    await waitFor(() => expect(store.create).toHaveBeenCalled());
+    const saved = store.create.mock.calls[0][0] as { title: string; data: { mediaId?: string; name: string } };
+    expect(saved.title).toBe('Podcast intro');
+    expect(saved.data.mediaId).toBe('media-take-1');
+    expect(uploads[0]?.privacy).toBe('private');
+    expect(uploads[0]?.mimeType).toBe('audio/mp4');
+    expect(uploads[0]?.originalFilename).toBe('Podcast intro.m4a');
+  });
+});
