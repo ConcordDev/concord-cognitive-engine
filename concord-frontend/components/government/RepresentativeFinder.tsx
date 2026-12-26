@@ -8,6 +8,8 @@ import { MapPin, Phone, Mail, Globe, Search, Loader2, Users, X as Twitter } from
 import { lensRun } from '@/lib/api/client';
 
 export interface Rep {
+  /** True for your own senators and House member, when found from a street address. */
+  yours?: boolean;
   name: string;
   party: 'D' | 'R' | 'I' | 'L' | 'G' | string;
   office: string;
@@ -24,7 +26,7 @@ export interface Rep {
 export function RepresentativeFinder() {
   const [address, setAddress] = useState('');
   const [reps, setReps] = useState<Rep[]>([]);
-  const [delegation, setDelegation] = useState<{ state: string; total: number; notes: string } | null>(null);
+  const [delegation, setDelegation] = useState<{ state: string; total: number; notes: string; district: string | null; matchedAddress: string | null; addressMatched: boolean | null } | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -47,6 +49,9 @@ export function RepresentativeFinder() {
       // members as "my reps" for one ZIP. The delegation header now
       // carries the macro's own framing, and senators list first.
       const sorted = [...list].sort((a, b) => {
+        // Your own members (from a street address) come first.
+        const mine = (r: Rep) => (r.yours ? 0 : 1);
+        if (mine(a) !== mine(b)) return mine(a) - mine(b);
         const rank = (r: Rep) => (r.office === 'U.S. Senate' ? 0 : 1);
         if (rank(a) !== rank(b)) return rank(a) - rank(b);
         return (Number(a.district) || 0) - (Number(b.district) || 0);
@@ -57,6 +62,9 @@ export function RepresentativeFinder() {
           state: String(res.data.result.state),
           total: Number(res.data.result.total) || list.length,
           notes: String(res.data.result.notes || ''),
+          district: res.data.result.district ? String(res.data.result.district) : null,
+          matchedAddress: res.data.result.matchedAddress ? String(res.data.result.matchedAddress) : null,
+          addressMatched: typeof res.data.result.addressMatched === 'boolean' ? res.data.result.addressMatched : null,
         });
       }
       // Not-found copy only for a successful empty result — never for 422/errors.
@@ -93,9 +101,12 @@ export function RepresentativeFinder() {
             <p className="text-gray-300 font-medium">
               {delegation.state} federal delegation — {delegation.total} members (Senate + House)
             </p>
-            <p>
-              A ZIP resolves to its state&apos;s full delegation; your own House member is your
-              district&apos;s entry below. {delegation.notes}
+            <p data-testid="rep-district-note">
+              {delegation.district
+                ? `Your House district is ${delegation.state}-${delegation.district === 'at-large' ? 'at large' : delegation.district}${delegation.matchedAddress ? ` (for ${delegation.matchedAddress})` : ''}. Your members are marked and listed first.`
+                : delegation.addressMatched === false
+                  ? 'That address wasn\u2019t found, so this is the whole state. Check the street and town to find your own House member.'
+                  : 'A ZIP can cross more than one House district, so this is the whole state. Enter your street address to find your own House member.'}
             </p>
           </div>
         )}
@@ -116,6 +127,7 @@ export function RepresentativeFinder() {
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2">
                         <span className="text-sm font-bold text-white">{r.name}</span>
+                        {r.yours && <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-200" data-testid="rep-yours">Yours</span>}
                         <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${
                           r.party === 'D' ? 'bg-blue-500/30 text-blue-200' :
                           r.party === 'R' ? 'bg-red-500/30 text-red-200' :
