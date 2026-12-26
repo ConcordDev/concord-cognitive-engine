@@ -3,16 +3,16 @@
 /**
  * RetailActionPanel — store ops bench.
  * reorderCheck / pipelineValue / customerLTV / slaStatus +
- * mint/DM/publish/agent.
+ * mint/agent.
  */
 
 import { readAgentReply } from '@/lib/agent-reply';
 import { useState } from 'react';
-import { ShoppingCart, Target, Users, Clock, Sparkles, Send, Globe, Wand2, Loader2, Check, AlertTriangle } from 'lucide-react';
+import { ShoppingCart, Target, Users, Clock, Sparkles, Wand2, Loader2, Check, AlertTriangle } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { api, apiHelpers, lensRun } from '@/lib/api/client';
+import { apiHelpers, lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
-import { usePipe, useRecallableAction, RecallSlot } from '@/components/panel-polish';
+import { usePipe } from '@/components/panel-polish';
 import { withContentLicense } from '@/components/dtu/ContentClassLicenseFields';
 
 interface MacroEnvelope<T> { ok: boolean; result?: T; error?: string }
@@ -25,7 +25,7 @@ async function callMacro<T>(action: string, input: Record<string, unknown>): Pro
 }
 
 type Feedback = { kind: 'ok' | 'err'; text: string } | null;
-type ActionId = 'reorder' | 'pipe' | 'ltv' | 'sla' | 'mint' | 'dm' | 'publish' | 'agent';
+type ActionId = 'reorder' | 'pipe' | 'ltv' | 'sla' | 'mint' | 'agent';
 function pickMessage(e: unknown): string { const ax = e as { response?: { data?: { error?: string } }; message?: string }; return ax?.response?.data?.error ?? ax?.message ?? 'request failed'; }
 
 interface ReorderEntry { sku?: string; name?: string; onHand: number; reorderPoint: number; daysOfStock: number | string; status: string }
@@ -44,7 +44,6 @@ export function RetailActionPanel() {
   const [lifespan, setLifespan] = useState('');
   const [cac, setCac] = useState('');
   const [incidentsText, setIncidentsText] = useState('');
-  const [recipient, setRecipient] = useState('');
 
   const [busy, setBusy] = useState<ActionId | null>(null);
   const [feedback, setFeedback] = useState<Feedback>(null);
@@ -53,7 +52,6 @@ export function RetailActionPanel() {
   const [ltvResult, setLtvResult] = useState<LtvResult | null>(null);
   const [slaResult, setSlaResult] = useState<SlaResult | null>(null);
   const [mintedDtuId, setMintedDtuId] = useState<string | null>(null);
-  const [publishedDtuId, setPublishedDtuId] = useState<string | null>(null);
   const [agentReply, setAgentReply] = useState<string | null>(null);
 
   const ok = (m: string) => setFeedback({ kind: 'ok', text: m });
@@ -62,8 +60,6 @@ export function RetailActionPanel() {
   function parseJSON<T>(text: string): T | null { try { return JSON.parse(text) as T; } catch { return null; } }
 
   const pipe = usePipe();
-  const dmRecall = useRecallableAction({ label: 'DM', windowMs: 60_000, onUndo: async (id) => { await api.delete(`/api/social/dm/${encodeURIComponent(id)}`); } });
-  const publishRecall = useRecallableAction({ label: 'publish', windowMs: 30_000, onUndo: async (id) => { await api.delete(`/api/dtus/${encodeURIComponent(id)}/publish`); setPublishedDtuId(null); } });
 
   async function actReorder() {
     if (!productsText.trim()) { err('Paste products JSON first.'); return; }
@@ -109,40 +105,6 @@ export function RetailActionPanel() {
       if (id) { setMintedDtuId(id); pipe.publish('retail.mintedDtuId', id, { label: `Ops DTU ${id.slice(0, 8)}…` }); ok(`Ops DTU ${id.slice(0, 8)}…`); } else err('No DTU id.');
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
-  async function actDm() {
-    if (!recipient.trim()) { err('Recipient required.'); return; }
-    setBusy('dm'); setFeedback(null);
-    const body = [`🛒 Retail brief`, '',
-      reorderResult ? `Reorder: ${reorderResult.criticalCount} critical · ${reorderResult.reorderCount} below ROP · ${reorderResult.sufficientCount} OK` : '',
-      pipeResult ? `Pipeline: $${pipeResult.totalWeighted?.toLocaleString()} weighted (${pipeResult.totalDeals} deals)` : '',
-      ltvResult ? `LTV $${ltvResult.ltv} · CAC $${ltvResult.cac} · ratio ${ltvResult.ltvToCacRatio?.toFixed(1)}×` : '',
-      slaResult ? `SLA: ${slaResult.complianceRate}% · ${slaResult.breaches} breaches` : '',
-      mintedDtuId ? `\n[DTU ${mintedDtuId}]` : '',
-    ].filter(Boolean).join('\n');
-    try {
-      const messageId = await dmRecall.run(async () => {
-        const r = await api.post('/api/social/dm', { toUserId: recipient.trim(), content: body });
-        if (r.data?.ok === false) throw new Error(r.data?.error ?? 'send failed');
-        return r.data?.message?.id as string;
-      });
-      if (messageId) { ok('Sent. 60s to recall.'); setRecipient(''); }
-    } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
-  }
-  async function actPublish() {
-    if (!ltvResult) { err('Run LTV first.'); return; }
-    setBusy('publish'); setFeedback(null);
-    try {
-      const id = await publishRecall.run(async () => {
-        const r = await lensRun({ domain: 'dtu', name: 'create', input: withContentLicense({ title: `Retail unit econ`, tags: ['retail', 'ltv', 'public'], source: 'retail:ltv:publish', meta: { visibility: 'public', consent: { allowCitations: true }, anon: true, ltv: ltvResult } }, 'knowledge', ['private', 'public_view', 'social_post']) });
-        const newId = r.data?.result?.dtu?.id ?? r.data?.result?.id;
-        if (!newId) throw new Error('No DTU id.');
-        const pub = await api.post(`/api/dtus/${encodeURIComponent(newId)}/publish`);
-        if (pub.data?.ok === false) throw new Error(pub.data?.error ?? 'publish failed');
-        return newId as string;
-      });
-      if (id) { setPublishedDtuId(id); pipe.publish('retail.publishedDtuId', id, { label: `Public unit econ ${id.slice(0, 8)}…` }); ok(`Published ${id.slice(0, 8)}… · 30s to recall.`); }
-    } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
-  }
   async function actAgent() {
     setBusy('agent'); setFeedback(null); setAgentReply(null);
     try {
@@ -159,8 +121,6 @@ export function RetailActionPanel() {
     { id: 'ltv' as ActionId, label: 'LTV', desc: 'customerLTV', icon: Users, accent: '#22c55e', handler: actLtv },
     { id: 'sla' as ActionId, label: 'SLA', desc: 'slaStatus', icon: Clock, accent: '#f59e0b', handler: actSla },
     { id: 'mint' as ActionId, label: mintedDtuId ? 'Saved' : 'Mint', desc: mintedDtuId ? `${mintedDtuId.slice(0, 8)}…` : 'Private ops DTU', icon: Sparkles, accent: '#c084fc', handler: actMint },
-    { id: 'dm' as ActionId, label: 'DM', desc: 'Send ops brief', icon: Send, accent: '#f472b6', handler: actDm },
-    { id: 'publish' as ActionId, label: publishedDtuId ? 'Published' : 'Publish', desc: publishedDtuId ? `${publishedDtuId.slice(0, 8)}…` : 'Anon unit econ', icon: Globe, accent: '#15803d', handler: actPublish },
     { id: 'agent' as ActionId, label: 'Lever', desc: 'Agent: top lever', icon: Wand2, accent: '#eab308', handler: actAgent },
   ];
 
@@ -191,11 +151,6 @@ export function RetailActionPanel() {
           </div>
           <div className="text-[10px] uppercase tracking-wider text-amber-400 font-semibold mt-1.5">Incidents JSON</div>
           <textarea id="retail-incidentstext" name="incidentstext" value={incidentsText} onChange={(e) => setIncidentsText(e.target.value)} rows={2} className="w-full bg-lattice-surface border border-lattice-border rounded px-3 py-1 text-[10px] text-white font-mono" />
-          <input id="retail-dm-recipient" name="dm-recipient" aria-label="DM recipient" type="text" value={recipient} onChange={(e) => setRecipient(e.target.value)} className="w-full bg-lattice-surface border border-lattice-border rounded px-3 py-1 text-[11px] text-white" placeholder="DM recipient" />
-          <div className="flex items-center gap-2 flex-wrap">
-            <RecallSlot ctl={dmRecall} />
-            <RecallSlot ctl={publishRecall} />
-          </div>
         </div>
       </div>
 
