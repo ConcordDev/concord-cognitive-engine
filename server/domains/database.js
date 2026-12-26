@@ -2,6 +2,7 @@
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { encryptKeySync, decryptKeySync } from "../lib/byo-crypto.js";
 import { testRemotePostgres, runRemoteQuery } from "../lib/db-dial.js";
+import Database from "better-sqlite3";
 export default function registerDatabaseActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
   // The analysis quartet reads its input from the artifact when one is
@@ -1301,8 +1302,75 @@ export default function registerDatabaseActions(registerLensAction) {
 
   const RESULT_CAP = 1000;
   const SCAN_BUDGET = 2000000;
+
+  // SELECTs the small interpreter above can't read (GROUP BY, SUM/AVG/MIN/
+  // MAX, HAVING, DISTINCT, expressions, subqueries, UNION) run on a
+  // throwaway in-memory SQLite copy of the connection's tables. It's a copy,
+  // so nothing can change the workspace; only a read-only statement runs,
+  // and RECURSIVE and oversized cross products are refused so a query can't
+  // hang the server. Results are not editable (no row ids).
+  function runSelectOnCopy(c, sql) {
+    const text = sql.trim().replace(/;\s*$/, "");
+    if (/\bRECURSIVE\b/i.test(text)) return { error: "WITH RECURSIVE isn't supported here" };
+    const words = text.toLowerCase();
+    let product = 1;
+    for (const ds of c.datasets) {
+      const hits = (words.match(new RegExp(`\\b${ds.name.toLowerCase().replace(/[^a-z0-9_]/g, "")}\\b`, "g")) || []).length;
+      for (let i = 0; i < hits; i++) product *= Math.max(1, ds.rows.length);
+    }
+    if (product > SCAN_BUDGET * 10) {
+      return { error: "query aborted: the tables it combines are too large to cross; add a join condition or a filter" };
+    }
+    const db = new Database(":memory:");
+    try {
+      const qi = (n) => `"${String(n).replace(/"/g, '""')}"`;
+      const cell = (v) => (v == null ? null : typeof v === "boolean" ? (v ? 1 : 0)
+        : typeof v === "object" ? JSON.stringify(v) : v);
+      for (const ds of c.datasets) {
+        const cols = ds.columns.map((cl) => cl.name);
+        if (!cols.length) continue;
+        db.prepare(`CREATE TABLE ${qi(ds.name)} (${cols.map(qi).join(", ")})`).run();
+        const ins = db.prepare(`INSERT INTO ${qi(ds.name)} VALUES (${cols.map(() => "?").join(", ")})`);
+        db.transaction((rows) => { for (const r of rows) ins.run(cols.map((n) => cell(r[n]))); })(ds.rows);
+      }
+      const stmt = db.prepare(text);
+      if (!stmt.reader) return { error: "Only a SELECT can run here" };
+      const columns = stmt.columns().map((col) => col.name);
+      const rows = [];
+      let rowCount = 0;
+      for (const r of stmt.iterate()) {
+        rowCount += 1;
+        if (rows.length < RESULT_CAP) rows.push(r);
+      }
+      return {
+        columns, rows, rowCount, engine: "sqlite-copy", editable: false,
+        scannedRows: c.datasets.reduce((n, d) => n + d.rows.length, 0),
+        ...(rowCount > RESULT_CAP ? { truncated: true, cap: RESULT_CAP } : {}),
+      };
+    } catch (e) {
+      // Name the problem, not "character 0".
+      return { error: String(e?.message || e).replace(/^SqliteError:\s*/, "") };
+    } finally {
+      db.close();
+    }
+  }
+
   function runSqlOnConnection(c, sql, opts = {}) {
+    // Features the small interpreter doesn't have go straight to the copy;
+    // a plain COUNT(*) and simple filters stay on the editable path.
+    const head = sql.trim();
+    if (/^(SELECT|WITH)\b/i.test(head)) {
+      const colsPart = (head.match(/^SELECT\s+(.+?)\s+FROM\b/is) || [])[1] || "";
+      const fullEngine = /^WITH\b/i.test(head)
+        || /\b(GROUP\s+BY|HAVING|UNION|INTERSECT|EXCEPT)\b/i.test(head)
+        || /^DISTINCT\b/i.test(colsPart.trim())
+        || (/\(/.test(colsPart) && !/^count\s*\(\s*\*\s*\)$/i.test(colsPart.trim()));
+      if (fullEngine) return runSelectOnCopy(c, sql);
+    }
     const plan = parseSql(sql);
+    if (plan.error && /^SELECT\b/i.test(head) && plan.error === "Unsupported SELECT syntax") {
+      return runSelectOnCopy(c, sql);
+    }
     if (plan.error) return { error: plan.error, position: plan.position ?? 0 };
     if (plan.explain) {
       const ex = buildExplainResult(c, plan);
@@ -1612,6 +1680,7 @@ export default function registerDatabaseActions(registerLensAction) {
         op: res.op || "SELECT", durationMs, success: true,
         ...(res.explain ? { explain: res.explain } : {}),
         ...(res.truncated ? { truncated: true, cap: res.cap } : {}),
+        ...(res.engine ? { engine: res.engine, editable: res.editable !== false } : {}),
       },
     };
   });
