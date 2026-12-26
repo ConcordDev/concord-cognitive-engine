@@ -27,6 +27,7 @@ function FromRetail({ hall, onClose }: { hall: HallState; onClose: () => void })
 export function ListingsRoom({ hall, first }: { hall: HallState; first?: string }) {
   const [open, setOpen] = useState(first ?? '');
   const [fresh, setFresh] = useState('');
+  useEffect(() => { if (!fresh) return; const t = setTimeout(() => setFresh(''), 2600); return () => clearTimeout(t); }, [fresh]);
   const [find, setFind] = useState('');
   const [show, setShow] = useState<'all' | 'free' | 'low'>('all');
   const { listings, views } = hall;
@@ -50,7 +51,7 @@ export function ListingsRoom({ hall, first }: { hall: HallState; first?: string 
           {back.some(match) ? row(back.filter(match), true) : <p className={s.wait}>{back.length ? 'None of these match.' : 'No drafts.'}</p>}</section>
       </div>
       {(chosen || open === 'new' || open === 'retail') && <aside className={s.side} data-sheet>{open === 'retail' ? <FromRetail hall={hall} onClose={() => setOpen('')} />
-        : <ListingEditor key={chosen?.id ?? 'new'} listing={chosen} hall={hall} onClose={() => setOpen('')} onMade={setOpen} onDeleted={() => setOpen('')} onPublished={(id) => { setOpen(''); setFresh(id); setTimeout(() => setFresh(''), 2600); }} />}</aside>}
+        : <ListingEditor key={chosen?.id ?? 'new'} listing={chosen} hall={hall} onClose={() => setOpen('')} onMade={setOpen} onDeleted={() => setOpen('')} onPublished={(id) => { setOpen(''); setFresh(id); }} />}</aside>}
     </div>
   );
 }
