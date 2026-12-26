@@ -329,7 +329,8 @@ export default function registerAgentsActions(registerLensAction) {
       });
       const text = llmText(res);
       if (!text) return done(false, { error: "llm_empty_response" });
-      return done(true, { text }, text);
+      // Name the model that answered, so a run shows what really did the work.
+      return done(true, { text, model: res?.model || null, brain: res?.brain || "utility" }, text);
     } catch (e) {
       return done(false, { error: String(e?.message || e) });
     }

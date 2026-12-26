@@ -1178,8 +1178,8 @@ export function FleetPanel() {
                           <input id="cfg-name" aria-label="Agent name" value={cfgName} onChange={(e) => setCfgName(e.target.value.slice(0, 120))} className="input-lattice w-full" maxLength={120} />
                         </div>
                         <div>
-                          <label className="text-xs text-gray-400 mb-1 block" htmlFor="cfg-model">Model</label>
-                          <input id="cfg-model" aria-label="Model" value={cfgModel} onChange={(e) => setCfgModel(e.target.value)} className="input-lattice w-full" />
+                          <p className="text-xs text-gray-400 mb-1 block">Model</p>
+                          <p id="cfg-model" className="text-sm text-gray-400">This server&apos;s utility model (not chosen per agent).</p>
                         </div>
                       </div>
                       <div>
@@ -1203,7 +1203,7 @@ export function FleetPanel() {
                     <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
                       <div className="p-3 bg-lattice-bg rounded-lg">
                         <p className="text-xs text-gray-400 mb-1">Model</p>
-                        <p className="text-sm font-mono text-white">{selectedAgent.model || 'default'}</p>
+                        <p className="text-sm text-white">Server utility model</p>
                       </div>
                       <div className="p-3 bg-lattice-bg rounded-lg">
                         <p className="text-xs text-gray-400 mb-1">Max Tokens</p>
@@ -1362,36 +1362,10 @@ export function FleetPanel() {
                 </div>
               </div>
 
-              {/* Model config */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div>
-                  <label className="text-xs text-gray-400 mb-1 block">Model</label>
-                  <select value={newModel} onChange={(e) => setNewModel(e.target.value)} className="input-lattice w-full text-xs">
-                    <option value="claude-opus-4-6">Opus 4.6</option>
-                    <option value="claude-sonnet-4-5-20250929">Sonnet 4.5</option>
-                    <option value="claude-haiku-4-5-20251001">Haiku 4.5</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="text-xs text-gray-400 mb-1 block">Temperature: {newTemp}</label>
-                  <input
-                    type="range" min="0" max="1" step="0.1"
-                    value={newTemp}
-                    onChange={(e) => setNewTemp(parseFloat(e.target.value))}
-                    className="w-full"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs text-gray-400 mb-1 block">Max Tokens</label>
-                  <select value={newMaxTokens} onChange={(e) => setNewMaxTokens(parseInt(e.target.value))} className="input-lattice w-full text-xs">
-                    <option value="1024">1,024</option>
-                    <option value="2048">2,048</option>
-                    <option value="4096">4,096</option>
-                    <option value="8192">8,192</option>
-                    <option value="16384">16,384</option>
-                  </select>
-                </div>
-              </div>
+              {/* Model: runs use this server's own model; there is no model to pick. */}
+              <p className="rounded-lg border border-lattice-border bg-lattice-bg px-3 py-2 text-[12px] text-gray-400" data-testid="agent-model-note">
+                Steps run on this server&apos;s utility model, and each step in a run names the model that answered. There&apos;s no model to choose here yet.
+              </p>
 
               {createError && <p className="text-[12px] text-rose-300" role="alert">{createError}</p>}
               <div className="flex gap-3 pt-2">

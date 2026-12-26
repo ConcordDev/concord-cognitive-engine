@@ -196,6 +196,10 @@ describe("agents — scheduled / triggered runs", () => {
     assert.equal(fire.result.run.steps.length, 3);
     assert.ok(fire.result.run.steps.every((st) => st.status === "ok"));
     assert.equal(fire.result.schedule.fireCount, 1);
+    // each model step names what answered (the stub reports no model name)
+    const sum = fire.result.run.steps.find((st) => st.tool === "summarize");
+    assert.equal(sum.output.brain, "utility");
+    assert.equal(sum.output.model, null);
   });
 
   it("toggleSchedule disables and a disabled schedule cannot fire", async () => {
