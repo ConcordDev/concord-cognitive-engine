@@ -49,7 +49,7 @@ export function DashboardPanel({ refreshKey, onOpen }: { refreshKey: number; onO
         <p className="mt-1 text-sm text-zinc-400">Add the animal and its owner, then book the visit. Charts, bills and reminders follow from it.</p>
         <div className="mt-4 flex flex-col gap-2 sm:flex-row">
           <button type="button" onClick={() => onOpen?.('Patients')}
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-pink-500/90 px-4 text-sm font-medium text-white hover:bg-pink-500">
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-pink-600 px-4 text-sm font-medium text-white hover:bg-pink-700">
             <Heart className="h-4 w-4" aria-hidden="true" /> Add a patient
           </button>
           <button type="button" onClick={() => onOpen?.('Appointments')}

@@ -668,6 +668,13 @@ function isBinaryMovePayload(p) {
         // lib/npc-attack.js the REST route uses. The ack carries the
         // REST body verbatim plus status; the client records it
         // (ServerStrikeAck) and applies nothing locally.
+        // The server's own handler answers when there is one: it reads the
+        // world from the player's live position and cleans the creature id.
+        // This branch is for a gateway mounted without it.
+        if (typeof onClientMessage === "function") {
+          try { onClientMessage(client, evt, data); } catch { /* never take down gateway */ }
+          return;
+        }
         const npcId = typeof data.npcId === "string" ? data.npcId : "";
         const worldId = typeof data.worldId === "string" ? data.worldId : "";
         if (!npcId) { send(client.ws, "npc:attack:ack", { ok: false, reason: "missing_npc", status: 400 }); return; }

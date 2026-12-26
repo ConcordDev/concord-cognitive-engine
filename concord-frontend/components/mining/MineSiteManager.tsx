@@ -92,7 +92,7 @@ export function MineSiteManager() {
       </div>
 
       {/* No site yet: one line and the form, not four zero counters stacked
-          down a phone screen (Dec 25 walk). The counters sit in one row once
+          down a phone screen (Dec 25 walk). The counters sit in two rows on a phone once
           there is a site to count. */}
       {sites.length === 0 && !editingSite && (
         <div data-testid="mining-first-site" className="mb-3">
@@ -101,7 +101,7 @@ export function MineSiteManager() {
         </div>
       )}
       {dash && sites.length > 0 && (
-        <div className="grid grid-cols-4 gap-2 mb-3">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-3">
           {([['Sites', dash.sites], ['Active', dash.active], ['Tonnes', dash.totalProduction], ['Serious incidents', dash.seriousIncidents]] as const).map(([l, v]) => (
             <div key={l} className="bg-zinc-900/60 border border-zinc-800 rounded-lg px-2 py-1.5 text-center">
               <p className="text-sm font-bold text-zinc-100">{v}</p>

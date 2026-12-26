@@ -75,7 +75,7 @@ export function NonprofitOverviewPanel({ onOpen }: { onOpen?: (view: 'Workbench'
         </p>
         <div className="mt-4 flex flex-col gap-2 sm:flex-row">
           <button type="button" onClick={() => onOpen?.('Workbench')}
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-rose-500/90 px-4 text-sm font-medium text-white hover:bg-rose-500">
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-rose-600 px-4 text-sm font-medium text-white hover:bg-rose-700">
             <Heart className="h-4 w-4" aria-hidden="true" /> Record the first gift
           </button>
           <button type="button" onClick={() => onOpen?.('Campaigns')}

@@ -77875,9 +77875,12 @@ app.post("/api/gardens/:id/bloom", async (req, res) => {
 // Bounties (server/lib/commission-board.js, the bounties.board-* actions).
 // Its routes now answer 410 and point there, so an old client gets a clear
 // answer instead of a silent 404.
-app.all(["/api/bounties", "/api/bounties/{*rest}"], (_req, res) => {
-  res.status(410).json({ ok: false, error: "retired", message: "This bounty board is retired. Use the commission board in Bounties.", use: "/lenses/bounties" });
-});
+// The five ordinary methods, not app.all: that also answers CONNECT and TRACE.
+for (const method of ["get", "post", "put", "patch", "delete"]) {
+  app[method](["/api/bounties", "/api/bounties/{*rest}"], (_req, res) => {
+    res.status(410).json({ ok: false, error: "retired", message: "This bounty board is retired. Use the commission board in Bounties.", use: "/lenses/bounties" });
+  });
+}
 
 // ---------- KNOWLEDGE FUTURES — prediction markets ----------
 // Create predictions about knowledge outcomes. Stake XP. Get rewarded for accuracy.

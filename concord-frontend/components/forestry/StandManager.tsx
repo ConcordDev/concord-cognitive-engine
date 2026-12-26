@@ -195,7 +195,7 @@ export function StandManager() {
       )}
 
       {dash && stands.length > 0 && (
-        <div className="grid grid-cols-3 gap-2 mb-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-3">
           {([['Stands', dash.stands], ['Acres', dash.totalAcres], ['Activities', dash.activities]] as const).map(([l, v]) => (
             <div key={l} className="bg-zinc-900/60 border border-zinc-800 rounded-lg px-2 py-1.5 text-center">
               <p className="text-sm font-bold text-zinc-100">{v}</p>

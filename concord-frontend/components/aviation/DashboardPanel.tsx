@@ -183,7 +183,7 @@ export function DashboardPanel({
         </p>
         <div className="mt-4 flex flex-col gap-2 sm:flex-row">
           <button type="button" onClick={() => onNavigate('fleet')}
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-sky-500/90 px-4 text-sm font-medium text-white hover:bg-sky-500">
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-sky-700 px-4 text-sm font-medium text-white hover:bg-sky-800">
             <Plane className="h-4 w-4" aria-hidden="true" /> Add an aircraft
           </button>
           <button type="button" onClick={() => onNavigate('pilots')}
