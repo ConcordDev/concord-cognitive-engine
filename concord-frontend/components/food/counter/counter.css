@@ -403,19 +403,16 @@ button.ct-chip[aria-pressed='true'] { background: var(--ct-ink); color: var(--ct
   .ct-plates { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .ct-dish { padding: 14px 10px; }
   .ct-dish-title { font-size: 17px; }
+  /* Pinned under the top bar: Concord's phone nav owns the bottom edge, and
+     the rooms used to stack right on top of it (two rows of icons). */
   .ct-tabbar {
-    display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; gap: 4px;
-    padding: 6px 4.75rem calc(6px + env(safe-area-inset-bottom)) 6px;
-    background: var(--ct-enamel); border-top: 1px solid var(--ct-line); box-shadow: 0 -8px 20px -14px rgba(43, 27, 47, 0.6);
+    display: flex; position: fixed; left: 0; right: 0; top: 3.5rem; z-index: 20; gap: 4px;
+    padding: 6px; overflow-x: auto;
+    background: var(--ct-enamel); border-bottom: 1px solid var(--ct-line); box-shadow: 0 8px 20px -14px rgba(43, 27, 47, 0.6);
   }
-  .ct-tabbar .ct-room { flex: 1 1 0; width: auto; min-width: 0; height: 56px; box-shadow: none; font-size: 11px; }
+  .ct-tabbar .ct-room { flex: 1 0 auto; width: auto; min-width: 64px; height: 44px; box-shadow: none; font-size: 11px; }
   .ct-tabbar .ct-room kbd { display: none; }
   .ct-cook-nav { grid-template-columns: 1fr 1.6fr; }
-}
-/* Below 768px the platform's own bottom nav (56px plus the safe area) is
-   fixed at the very bottom, so the kitchen's room bar sits just above it. */
-@media (max-width: 767px) {
-  .ct-tabbar { bottom: calc(3.5rem + env(safe-area-inset-bottom, 0px)); padding-bottom: 6px; }
 }
 
 /* ── Print: a recipe card, or the shopping list ───────────────────────────────────────── */
