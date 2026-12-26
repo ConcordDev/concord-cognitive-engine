@@ -38,6 +38,7 @@ import { loadBuild, saveBuild, checkBuild } from "./index.js";
 import { parseAmount } from "../units/universal.js";
 import { autonomyLevel } from "../../autonomy/daily-job.js";
 import { recordRun } from "../../autonomy/runs.js";
+import { recordLineage, ensureWinnerLineage } from "./family-tree.js";
 
 export const OVERNIGHT_GOALS = ["lighter", "cheaper", "stronger"];
 export const OVERNIGHT_DEFAULT_CAP = 300;
@@ -1005,7 +1006,7 @@ export async function openOvernightWinner(db, { userId, runId, versionId, _testH
     return existing ? { ok: true, buildId: existing.id, alreadyOpened: true, name: existing.plan?.ir?.design?.name || null } : null;
   };
   const doneAlready = already(version);
-  if (doneAlready) return doneAlready;
+  if (doneAlready) { try { ensureWinnerLineage(db, doneAlready.buildId); } catch { /* derived on tree read */ } return doneAlready; }
 
   const token = `open_${crypto.randomBytes(8).toString("hex")}`;
   const claimDeadline = Date.now() + OPEN_CLAIM_MS + 30_000;
@@ -1078,6 +1079,18 @@ export async function openOvernightWinner(db, { userId, runId, versionId, _testH
         const winner2 = already(readVersion());
         if (winner2) return winner2;
       }
+      // F2 structured lineage: the winner's parent is the starting design,
+      // derived overnight from this run/version. Best-effort beside the
+      // opened-state row (the source of truth for "already opened"): a
+      // database without migration 556 yet derives it on first tree read
+      // via ensureWinnerLineage, so a missing table never fails the open.
+      try {
+        recordLineage(db, {
+          childBuildId: buildId, parentBuildId: row.build_id,
+          parentOwnerId: userId, copiedBy: userId,
+          sourceKind: "overnight_winner", runId: row.id, versionId: version.id,
+        });
+      } catch { /* derived on first family-tree read */ }
       return { ok: true, buildId, name: ir.design.name, headline: ran.report.headline, artifact: ran.artifact ? { ...ran.artifact, buildId, report: ran.report, summary: plan.summary } : null };
     } catch (e) {
       clearClaim();

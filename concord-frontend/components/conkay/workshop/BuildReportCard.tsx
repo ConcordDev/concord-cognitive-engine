@@ -17,6 +17,7 @@ import { parseNumberText } from '@/lib/conkay/field-units';
 import type { ChatArtifact } from '@/components/chat/ChatArtifacts';
 import { BuiltIt, MakeIt } from './BuildMakePanel';
 import { OvernightPanel } from './OvernightPanel';
+import { FamilyTreePanel } from './FamilyTreePanel';
 import { byUse, checkName, partNames, plainCheck, tightest } from '@/lib/conkay/plain-check';
 import { passGateForReport, type ReportGate } from '@/lib/conkay/proving-ground';
 
@@ -421,6 +422,11 @@ export function BuildReportCard({ part = 'all', headlineShown = false, onSeeAll,
         {shows('design') && buildId ? (
           <Section title="Improve overnight" open testId="build-overnight-section">
             <OvernightPanel key={buildId} buildId={buildId} onOpenBuild={onOpenBuild} />
+          </Section>
+        ) : null}
+        {shows('design') && buildId ? (
+          <Section title="Family tree" open testId="build-family-section">
+            <FamilyTreePanel key={buildId} buildId={buildId} onOpenBuild={onOpenBuild} />
           </Section>
         ) : null}
         {shows('test') && onUncertainty && report.checked.length > 0 ? (
