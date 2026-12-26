@@ -173,6 +173,7 @@ import {
   platformInternalLensDenial,
 } from "./lib/platform-internal-lens-gate.js";
 import { startSSE } from "./lib/sse.js";
+import { isTimeQuery as _chatIsTimeQuery, isWeatherQuery as _chatIsWeatherQuery } from "./lib/chat/reality-shortcuts.js";
 import { stringifyChunked } from "./lib/chunked-json.js";
 import { writeFileChunkedYielding } from "./lib/chunked-write.js";
 import { createLensArtifactStore } from "./lib/lens-artifact-store.js";
@@ -30200,19 +30201,13 @@ function _persistDeterministicTurn(replyContent, replyMeta = {}) {
 
 // --- Reality intercepts (authoritative; no LLM) ---
 const _lowPrompt = tokenish(prompt);
-const _isTimeQuery = (s) => {
-  const t = tokenish(s);
-  if (t.includes("time complexity") || t.includes("runtime")) return false;
-  return /\b(what time|current time|time is it|date today|today'?s date|what(?:'?s| is) the date|what day|day is it)\b/i.test(String(s||""));
-};
-// "Generate an image of a red fox in fresh snow" is not a weather question
-// (chat-par probe 2026-10-17: it answered "Weather lookup failed for fresh snow at sunrise").
-const _CREATIVE_ASK_RE = /\b(image|picture|photo|drawing|draw|paint|painting|illustrat\w*|render|wallpaper|sketch|logo|song|poem|story|lyrics|haiku|music|recipe)\b/i;
-// "The average temperature was 70 degrees on day 1 and 80 on day 2. What was the mean?" is a stats
-// word problem, not a weather lookup (INC-134 verify: it answered "Weather lookup failed for …").
-const _STATS_WORD_PROBLEM_RE = /\b(?:average|mean|median|standard deviation|variance)\b/i;
-const _isWeatherQuery = (s) => /\b(weather|forecast|temperature|temp|rain|snow|wind)\b/i.test(String(s||"")) && !_CREATIVE_ASK_RE.test(String(s||""))
-  && !(_STATS_WORD_PROBLEM_RE.test(String(s||"")) && (String(s||"").match(/\d+(?:\.\d+)?/g) || []).length >= 2);
+// The clock answers only a message that is just a time or date question; one
+// that asks something else too goes to the model, which is told today's date.
+const _isTimeQuery = (s) => _chatIsTimeQuery(s);
+// Weather lookup only for a question about the sky: "What temperature should I
+// set the bed to for PLA?" used to get Plano, Texas weather. The rules (and the
+// earlier image / stats-problem exceptions) live in lib/chat/reality-shortcuts.js.
+const _isWeatherQuery = (s) => _chatIsWeatherQuery(s);
 const _extractLocation = (s) => _extractWeatherLocation(s);
 
 if (_isTimeQuery(prompt)) {
