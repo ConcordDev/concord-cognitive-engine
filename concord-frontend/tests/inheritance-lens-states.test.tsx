@@ -168,4 +168,15 @@ describe('inheritance lens — four UX states', () => {
     expect(getByText(/120 CC/)).toBeInTheDocument();
     expect(getByRole('button', { name: /Lock heir slot/i })).toBeInTheDocument();
   });
+
+  it('Wills: says a will written here is a draft and what makes one valid', async () => {
+    wire(macroReplies());
+    const { getByRole, getByTestId, queryByText } = render(<InheritancePage />);
+    await waitFor(() => expect(getByRole('button', { name: /^Will & Directives/i })).toBeInTheDocument());
+    await act(async () => { fireEvent.click(getByRole('button', { name: /^Will & Directives/i })); });
+    await waitFor(() => expect(getByTestId('will-validity-note')).toBeInTheDocument());
+    expect(getByTestId('will-validity-note').textContent).toMatch(/draft, not a legal will.*two witnesses/);
+    expect(getByRole('button', { name: 'Save as current draft' })).toBeInTheDocument();
+    expect(queryByText(/Author & activate/)).toBeNull();
+  });
 });
