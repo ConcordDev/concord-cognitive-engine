@@ -99,19 +99,45 @@ async function tryOnce(deps) {
   try { return await test(deps, record, at); } catch (err) { return record("failed", {}, { reason: String(err?.message || err).slice(0, 200) }); }
 }
 
+/**
+ * Claude seam (wild sweep F4): stopping Concord repeating itself. Today
+ * that is the dedupe key over earlier tries plus the already-tested list
+ * in the proposal prompt. Behaviour is unchanged; a smarter repeat guard
+ * replaces this one function.
+ */
+export function avoidRepeat(past) {
+  const tested = (past || []).filter((p) => p.key);
+  return {
+    tested,
+    promptPast: tested.slice(0, 20),
+    alreadyTested: (key) => tested.some((p) => p.key === key),
+  };
+}
+
+/**
+ * Claude seam (wild sweep F4): how the next idea is picked. Today the
+ * brain is asked with the reachable experiments and the already-tested
+ * list, and proposes one hypothesis. Behaviour is unchanged; a smarter
+ * picker (for example one that reads suggested questions) replaces this
+ * one function. It never supplies a measurement or a verdict.
+ */
+export async function pickNextIdea({ names, past, think }) {
+  return think(prompt(names, avoidRepeat(past).promptPast));
+}
+
 async function test({ db, think, run, remote, saveDtu, evidence }, record, at) {
   const reachable = new Set(await reachableEngines([...new Set(Object.values(EXPERIMENTS).map((e) => e.engine))], { remote }));
   const names = Object.keys(EXPERIMENTS).filter((n) => reachable.has(EXPERIMENTS[n].engine));
   if (!names.length) return record("not_computed", {}, { reason: "engine_unavailable" });
 
-  const past = earlier(db), tested = past.filter((p) => p.key);
-  const said = await think(prompt(names, tested.slice(0, 20)));
+  const past = earlier(db), guard = avoidRepeat(past);
+  const said = await pickNextIdea({ names, past, think });
   if (said?.error || !said?.finalText) return record("no_hypothesis", {}, { reason: said?.error || "empty_answer" });
   const model = said.modelUsed || null;
   const read = readHypothesis(parseJson(said.finalText));
   if (!read.ok || !names.includes(read.hypothesis.experiment)) return record("no_hypothesis", {}, { reason: "not_testable", errors: read.errors || ["experiment: not available"], model });
   const h = read.hypothesis, exp = EXPERIMENTS[h.experiment], claim = sentence(h), key = sha256(canonicalRequest(h));
-  if (tested.some((p) => p.key === key)) return record("no_hypothesis", {}, { reason: "already_tested", model });
+  if (guard.alreadyTested(key)) return record("no_hypothesis", {}, { reason: "already_tested", model });
   const about = { subject: claim, property: h.prediction.output, unit: exp.outputs[h.prediction.output].unit || null };
 
   const well = await engineIsWell(exp.engine, { run });
