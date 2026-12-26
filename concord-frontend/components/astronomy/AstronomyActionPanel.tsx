@@ -3,16 +3,16 @@
 /**
  * AstronomyActionPanel — sky-watcher bench.
  * apod (NASA Astronomy Picture of the Day) / iss-current-location /
- * near-earth-objects (NeoWs) / celestialPosition + mint/DM/publish/agent.
+ * near-earth-objects (NeoWs) / celestialPosition + mint/agent.
  */
 
 import { readAgentReply } from '@/lib/agent-reply';
 import { useState } from 'react';
-import { Orbit, Image, Satellite, Sparkles, Send, Globe, Wand2, Loader2, Check, AlertTriangle, Star } from 'lucide-react';
+import { Orbit, Image, Satellite, Sparkles, Wand2, Loader2, Check, AlertTriangle, Star } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { api, apiHelpers, lensRun } from '@/lib/api/client';
+import { apiHelpers, lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
-import { usePipe, useRecallableAction, RecallSlot } from '@/components/panel-polish';
+import { usePipe } from '@/components/panel-polish';
 import { withContentLicense } from '@/components/dtu/ContentClassLicenseFields';
 
 interface MacroEnvelope<T> { ok: boolean; result?: T; error?: string }
@@ -25,7 +25,7 @@ async function callMacro<T>(action: string, input: Record<string, unknown>): Pro
 }
 
 type Feedback = { kind: 'ok' | 'err'; text: string } | null;
-type ActionId = 'apod' | 'iss' | 'neo' | 'pos' | 'mint' | 'dm' | 'publish' | 'agent';
+type ActionId = 'apod' | 'iss' | 'neo' | 'pos' | 'mint' | 'agent';
 function pickMessage(e: unknown): string { const ax = e as { response?: { data?: { error?: string } }; message?: string }; return ax?.response?.data?.error ?? ax?.message ?? 'request failed'; }
 
 interface ApodResult { date: string; title: string; explanation: string; mediaType: string; url: string; hdurl?: string; copyright?: string }
@@ -45,7 +45,6 @@ export function AstronomyActionPanel() {
   const [body, setBody] = useState('');
   const [obsLat, setObsLat] = useState('');
   const [obsLng, setObsLng] = useState('');
-  const [recipient, setRecipient] = useState('');
 
   const [busy, setBusy] = useState<ActionId | null>(null);
   const [feedback, setFeedback] = useState<Feedback>(null);
@@ -54,15 +53,12 @@ export function AstronomyActionPanel() {
   const [neoResult, setNeoResult] = useState<NeoResult | null>(null);
   const [posResult, setPosResult] = useState<PosResult | null>(null);
   const [mintedDtuId, setMintedDtuId] = useState<string | null>(null);
-  const [publishedDtuId, setPublishedDtuId] = useState<string | null>(null);
   const [agentReply, setAgentReply] = useState<string | null>(null);
 
   const ok = (m: string) => setFeedback({ kind: 'ok', text: m });
   const err = (m: string) => setFeedback({ kind: 'err', text: m });
 
   const pipe = usePipe();
-  const dmRecall = useRecallableAction({ label: 'DM', windowMs: 60_000, onUndo: async (id) => { await api.delete(`/api/social/dm/${encodeURIComponent(id)}`); } });
-  const publishRecall = useRecallableAction({ label: 'publish', windowMs: 30_000, onUndo: async (id) => { await api.delete(`/api/dtus/${encodeURIComponent(id)}/publish`); setPublishedDtuId(null); } });
 
   async function actApod() {
     setBusy('apod'); setFeedback(null);
@@ -105,40 +101,6 @@ export function AstronomyActionPanel() {
       if (id) { setMintedDtuId(id); pipe.publish('astro.mintedDtuId', id, { label: `Sky DTU ${id.slice(0, 8)}…` }); ok(`Sky DTU ${id.slice(0, 8)}…`); } else err('No DTU id.');
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
-  async function actDm() {
-    if (!recipient.trim()) { err('Recipient required.'); return; }
-    setBusy('dm'); setFeedback(null);
-    const body_ = [`🔭 Sky log ${TODAY}`, '',
-      apodResult ? `APOD: "${apodResult.title}"` : '',
-      issResult ? `ISS: ${issResult.latitude.toFixed(2)}, ${issResult.longitude.toFixed(2)} @ ${Math.round(issResult.altitudeKm)}km · ${Math.round(issResult.velocityKmH)}km/h` : '',
-      neoResult ? `NEOs: ${neoResult.elementCount ?? neoResult.objects?.length ?? 0} in window · ${neoResult.hazardousCount ?? 0} hazardous` : '',
-      posResult ? `${posResult.body}: alt ${posResult.alt}° az ${posResult.az}° · ${posResult.visible ? '✓ visible' : '✗ below horizon'}` : '',
-      mintedDtuId ? `\n[DTU ${mintedDtuId}]` : '',
-    ].filter(Boolean).join('\n');
-    try {
-      const messageId = await dmRecall.run(async () => {
-        const r = await api.post('/api/social/dm', { toUserId: recipient.trim(), content: body_ });
-        if (r.data?.ok === false) throw new Error(r.data?.error ?? 'send failed');
-        return r.data?.message?.id as string;
-      });
-      if (messageId) { ok('Sent. 60s to recall.'); setRecipient(''); }
-    } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
-  }
-  async function actPublish() {
-    if (!apodResult && !neoResult) { err('Run APOD or NEO first.'); return; }
-    setBusy('publish'); setFeedback(null);
-    try {
-      const id = await publishRecall.run(async () => {
-        const r = await lensRun({ domain: 'dtu', name: 'create', input: withContentLicense({ title: `Sky card — ${TODAY}`, tags: ['astronomy', 'nasa', 'public'], source: 'astronomy:sky:publish', meta: { visibility: 'public', consent: { allowCitations: true }, apod: apodResult, neo: neoResult } }, 'knowledge', ['private', 'public_view', 'social_post']) });
-        const newId = r.data?.result?.dtu?.id ?? r.data?.result?.id;
-        if (!newId) throw new Error('No DTU id.');
-        const pub = await api.post(`/api/dtus/${encodeURIComponent(newId)}/publish`);
-        if (pub.data?.ok === false) throw new Error(pub.data?.error ?? 'publish failed');
-        return newId as string;
-      });
-      if (id) { setPublishedDtuId(id); pipe.publish('astro.publishedDtuId', id, { label: `Public sky card ${id.slice(0, 8)}…` }); ok(`Published ${id.slice(0, 8)}… · 30s to recall.`); }
-    } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
-  }
   async function actAgent() {
     setBusy('agent'); setFeedback(null); setAgentReply(null);
     try {
@@ -155,8 +117,6 @@ export function AstronomyActionPanel() {
     { id: 'neo' as ActionId, label: 'NEOs', desc: 'near-Earth objects', icon: AlertTriangle, accent: '#f59e0b', handler: actNeo },
     { id: 'pos' as ActionId, label: 'Position', desc: 'celestialPosition', icon: Star, accent: '#c084fc', handler: actPos },
     { id: 'mint' as ActionId, label: mintedDtuId ? 'Saved' : 'Mint', desc: mintedDtuId ? `${mintedDtuId.slice(0, 8)}…` : 'Private sky DTU', icon: Sparkles, accent: '#3b82f6', handler: actMint },
-    { id: 'dm' as ActionId, label: 'DM', desc: 'Send sky log', icon: Send, accent: '#f472b6', handler: actDm },
-    { id: 'publish' as ActionId, label: publishedDtuId ? 'Published' : 'Publish', desc: publishedDtuId ? `${publishedDtuId.slice(0, 8)}…` : 'Public sky card', icon: Globe, accent: '#15803d', handler: actPublish },
     { id: 'agent' as ActionId, label: 'Tonight', desc: 'Agent: viewing tip', icon: Wand2, accent: '#eab308', handler: actAgent },
   ];
 
@@ -175,11 +135,6 @@ export function AstronomyActionPanel() {
         <input type="text" value={body} onChange={(e) => setBody(e.target.value)} className="bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[11px] text-white" placeholder="Body (Mars)" />
         <input type="text" value={obsLat} onChange={(e) => setObsLat(e.target.value)} className="bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[11px] text-white font-mono" placeholder="Obs lat" />
         <input type="text" value={obsLng} onChange={(e) => setObsLng(e.target.value)} className="bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[11px] text-white font-mono" placeholder="Obs lng" />
-        <input type="text" value={recipient} onChange={(e) => setRecipient(e.target.value)} className="bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[11px] text-white" placeholder="DM recipient" />
-      </div>
-      <div className="flex items-center gap-2 flex-wrap">
-        <RecallSlot ctl={dmRecall} />
-        <RecallSlot ctl={publishRecall} />
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-2">
