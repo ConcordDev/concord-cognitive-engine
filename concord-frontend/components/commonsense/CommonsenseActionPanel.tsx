@@ -3,7 +3,7 @@
 /**
  * CommonsenseActionPanel — knowledge graph + reasoning bench.
  * conceptnet-edges / conceptnet-relatedness / plausibilityCheck /
- * analogyMapping / defaultReasoning + mint/DM/publish/agent.
+ * analogyMapping / defaultReasoning + mint/agent.
  *
  * Max-polish pass: empty defaults (no seed concepts/statements), pipe
  * publish/import for cross-panel hand-off, recall window on DM + publish.
@@ -21,16 +21,14 @@
 
 import { readAgentReply } from '@/lib/agent-reply';
 import { useState } from 'react';
-import { Brain, Link2, Lightbulb, ArrowLeftRight, Sparkles, Send, Globe, Wand2, Loader2, Check, AlertTriangle, GitMerge } from 'lucide-react';
+import { Brain, Link2, Lightbulb, ArrowLeftRight, Sparkles, Wand2, Loader2, Check, AlertTriangle, GitMerge } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { api, apiHelpers } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import {
   usePipe,
   PipeImporter,
-  useRecallableAction,
-  RecallSlot,
-} from '@/components/panel-polish';
+  } from '@/components/panel-polish';
 import { withContentLicense } from '@/components/dtu/ContentClassLicenseFields';
 
 interface MacroEnvelope<T> { ok: boolean; result?: T; error?: string }
@@ -43,7 +41,7 @@ async function callMacro<T>(action: string, input: Record<string, unknown>): Pro
 }
 
 type Feedback = { kind: 'ok' | 'err'; text: string } | null;
-type ActionId = 'edges' | 'rel' | 'plaus' | 'analog' | 'reason' | 'mint' | 'dm' | 'publish' | 'agent';
+type ActionId = 'edges' | 'rel' | 'plaus' | 'analog' | 'reason' | 'mint' | 'agent';
 function pickMessage(e: unknown): string { const ax = e as { response?: { data?: { error?: string } }; message?: string }; return ax?.response?.data?.error ?? ax?.message ?? 'request failed'; }
 
 interface Edge { relation?: string; start?: string; end?: string; weight?: number; surfaceText?: string }
@@ -129,7 +127,6 @@ export function CommonsenseActionPanel() {
   const [analogSource, setAnalogSource] = useState('');
   const [analogTarget, setAnalogTarget] = useState('');
   const [reasonInput, setReasonInput] = useState('');
-  const [recipient, setRecipient] = useState('');
 
   const [busy, setBusy] = useState<ActionId | null>(null);
   const [feedback, setFeedback] = useState<Feedback>(null);
@@ -139,20 +136,11 @@ export function CommonsenseActionPanel() {
   const [analogResult, setAnalogResult] = useState<AnalogResult | null>(null);
   const [reasonResult, setReasonResult] = useState<ReasonResult | null>(null);
   const [mintedDtuId, setMintedDtuId] = useState<string | null>(null);
-  const [publishedDtuId, setPublishedDtuId] = useState<string | null>(null);
   const [agentReply, setAgentReply] = useState<string | null>(null);
 
   const ok = (m: string) => setFeedback({ kind: 'ok', text: m });
   const err = (m: string) => setFeedback({ kind: 'err', text: m });
 
-  const dmRecall = useRecallableAction({
-    label: 'DM', windowMs: 60_000,
-    onUndo: async (id) => { await api.delete(`/api/social/dm/${encodeURIComponent(id)}`); },
-  });
-  const publishRecall = useRecallableAction({
-    label: 'publish', windowMs: 30_000,
-    onUndo: async (id) => { await api.delete(`/api/dtus/${encodeURIComponent(id)}/publish`); setPublishedDtuId(null); },
-  });
 
   async function actEdges() {
     if (!concept.trim()) { err('Concept required.'); return; }
@@ -232,40 +220,6 @@ export function CommonsenseActionPanel() {
       if (id) { setMintedDtuId(id); pipe.publish('commonsense.mintedDtuId', id, { label: `KG DTU ${id.slice(0, 8)}…` }); ok(`KG DTU ${id.slice(0, 8)}…`); } else err('No DTU id.');
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
-  async function actDm() {
-    if (!recipient.trim()) { err('Recipient required.'); return; }
-    setBusy('dm'); setFeedback(null);
-    const body = [`🧠 Commonsense brief`, '',
-      edgesResult ? `${edgesResult.concept}: ${edgesResult.count} edges (top: ${edgesResult.edges[0]?.surfaceText || edgesResult.edges[0]?.relation})` : '',
-      relResult ? `${relResult.concept1} ↔ ${relResult.concept2}: ${relResult.relatedness.toFixed(2)} (${relResult.interpretation})` : '',
-      plausResult ? `Plausibility: ${plausResult.plausibilityLabel} (${plausResult.plausibilityScore}%)` : '',
-      analogResult ? `Analogy ${analogResult.sourceDomain} → ${analogResult.targetDomain}: ${analogResult.entityMapping?.length} entity mappings · systematicity ${analogResult.systematicityScore}%` : '',
-      mintedDtuId ? `\n[DTU ${mintedDtuId}]` : '',
-    ].filter(Boolean).join('\n');
-    try {
-      const messageId = await dmRecall.run(async () => {
-        const r = await api.post('/api/social/dm', { toUserId: recipient.trim(), content: body });
-        if (r.data?.ok === false) throw new Error(r.data?.error ?? 'send failed');
-        return r.data?.message?.id as string;
-      });
-      if (messageId) { ok('Sent. 60s to recall.'); setRecipient(''); }
-    } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
-  }
-  async function actPublish() {
-    if (!edgesResult && !analogResult) { err('Run edges or analogy first.'); return; }
-    setBusy('publish'); setFeedback(null);
-    try {
-      const id = await publishRecall.run(async () => {
-        const r = await api.post('/api/lens/run', { domain: 'dtu', name: 'create', input: withContentLicense({ title: `KG card — ${concept || 'kg'}`, tags: ['commonsense', 'public'], source: 'commonsense:kg:publish', meta: { visibility: 'public', consent: { allowCitations: true }, edges: edgesResult, analog: analogResult } }, 'knowledge', ['private', 'public_view', 'social_post']) });
-        const newId = r.data?.result?.dtu?.id ?? r.data?.dtu?.id ?? r.data?.result?.id;
-        if (!newId) throw new Error('No DTU id.');
-        const pub = await api.post(`/api/dtus/${encodeURIComponent(newId)}/publish`);
-        if (pub.data?.ok === false) throw new Error(pub.data?.error ?? 'publish failed');
-        return newId as string;
-      });
-      if (id) { setPublishedDtuId(id); pipe.publish('commonsense.publishedDtuId', id, { label: `Public KG card ${id.slice(0, 8)}…` }); ok(`Published ${id.slice(0, 8)}… · 30s to recall.`); }
-    } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
-  }
   async function actAgent() {
     setBusy('agent'); setFeedback(null); setAgentReply(null);
     try {
@@ -291,8 +245,6 @@ export function CommonsenseActionPanel() {
     { id: 'analog' as ActionId, label: 'Analogy', desc: 'analogyMapping', icon: Brain, accent: '#c084fc', handler: actAnalog },
     { id: 'reason' as ActionId, label: 'Reason', desc: 'defaultReasoning', icon: GitMerge, accent: '#14b8a6', handler: actReason },
     { id: 'mint' as ActionId, label: mintedDtuId ? 'Saved' : 'Mint', desc: mintedDtuId ? `${mintedDtuId.slice(0, 8)}…` : 'Private KG DTU', icon: Sparkles, accent: '#06b6d4', handler: actMint },
-    { id: 'dm' as ActionId, label: 'DM', desc: 'Send brief', icon: Send, accent: '#f472b6', handler: actDm },
-    { id: 'publish' as ActionId, label: publishedDtuId ? 'Published' : 'Publish', desc: publishedDtuId ? `${publishedDtuId.slice(0, 8)}…` : 'Public KG card', icon: Globe, accent: '#15803d', handler: actPublish },
     { id: 'agent' as ActionId, label: 'Insight', desc: 'Agent: observation', icon: Wand2, accent: '#eab308', handler: actAgent },
   ];
 
@@ -317,13 +269,8 @@ export function CommonsenseActionPanel() {
         </div>
         <input type="text" value={analogSource} onChange={(e) => setAnalogSource(e.target.value)} className="bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white" placeholder="Analogy source" />
         <input type="text" value={analogTarget} onChange={(e) => setAnalogTarget(e.target.value)} className="bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white" placeholder="Analogy target" />
-        <input type="text" value={recipient} onChange={(e) => setRecipient(e.target.value)} className="bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white" placeholder="DM recipient" />
         <textarea value={statement} onChange={(e) => setStatement(e.target.value)} rows={2} className="md:col-span-5 bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[11px] text-white" placeholder="Statement to plausibility-check" />
         <textarea value={reasonInput} onChange={(e) => setReasonInput(e.target.value)} rows={4} className="md:col-span-5 bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[11px] text-white font-mono" placeholder={REASON_PLACEHOLDER} />
-        <div className="md:col-span-5 flex items-center gap-2 flex-wrap">
-          <RecallSlot ctl={dmRecall} />
-          <RecallSlot ctl={publishRecall} />
-        </div>
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-9 gap-2">
