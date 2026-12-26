@@ -81,7 +81,7 @@ reg("swing-registry", "SY-C02", "cf.combat.oneHitPerSwing", {
   }),
   hit: op((ctx, input) => {
     if (typeof input.swingId !== "string" || typeof input.targetId !== "string")
-      return bad("swingId/targetId");
+      {return bad("swingId/targetId");}
     const r = stateful(ctx, "registry", () => new SwingHitRegistry());
     const res = r.registerHit(input.swingId, input.targetId, nowOf(ctx, input));
     return { ok: res.accepted, ...res };
@@ -95,7 +95,7 @@ reg("swing-registry", "SY-C02", "cf.combat.oneHitPerSwing", {
 reg("aim-assist", "SY-C13", "cf.combat.aimAssist", {
   correction: op((ctx, input) => {
     if (!Number.isFinite(input.offsetDeg) || !Number.isFinite(input.distanceM))
-      return bad("offsetDeg/distanceM");
+      {return bad("offsetDeg/distanceM");}
     return { ok: true, ...aimCorrection({
       offsetDeg: input.offsetDeg, distanceM: input.distanceM,
       settings: isObj(input.settings) ? input.settings : {} }) };
@@ -109,7 +109,7 @@ reg("archetypes", "SY-C22", "cf.combat.archetypes", {
     const registry = buildArchetypeRegistry(input.rows);
     const out = { ok: true, ...registry };
     if (typeof input.lookup === "string")
-      out.lookup = getArchetype(registry, input.lookup);
+      {out.lookup = getArchetype(registry, input.lookup);}
     return out;
   }),
 });
@@ -137,7 +137,7 @@ reg("attack-tokens", "SY-C23", "cf.combat.attackTokens", {
 reg("block-arc", "SY-C07", "cf.combat.blockArc", {
   resolve: op((ctx, input) => {
     if (!Number.isFinite(input.facingDeg) || !Number.isFinite(input.damage))
-      return bad("facingDeg/damage");
+      {return bad("facingDeg/damage");}
     let attackerBearingDeg = input.attackerBearingDeg;
     if (!Number.isFinite(attackerBearingDeg)) {
       // Derive bearing from real positions when the caller supplies them.
@@ -156,7 +156,7 @@ reg("combat-events", "SY-C21", "cf.combat.eventConsumer", {
   // module itself enforces that; this op cannot mutate hp/loot/state.
   consume: op((ctx, input) => {
     if (typeof input.kind !== "string" || !isObj(input.payload))
-      return bad("kind/payload");
+      {return bad("kind/payload");}
     // Pass 5/6: attacker/killer identity forced to authenticated
     // ctx.userId inside the consumer; payload attacker fields are
     // never recorded. npc:attack npcId is validated against the
@@ -220,7 +220,7 @@ reg("parry", "SY-C08", "cf.combat.parry", {
   judge: op((ctx, input) => {
     if (!input.parryEventId || !input.attackerId) return bad("parryEventId/attackerId");
     if (!Number.isFinite(input.parryAtMs) || !Number.isFinite(input.impactAtMs))
-      return bad("parryAtMs/impactAtMs");
+      {return bad("parryAtMs/impactAtMs");}
     // Defender is the authenticated user; payload cannot parry for someone else.
     return judgeParry(stateful(ctx, "parry", () => createParryState()), {
       parryEventId: input.parryEventId, defenderId: ctx.userId,
@@ -238,9 +238,9 @@ reg("parry", "SY-C08", "cf.combat.parry", {
 reg("peril-counter", "SY-C09", "cf.combat.perilCounters", {
   judge: op((ctx, input) => {
     if (!isObj(input.attack) || typeof input.defenseAction !== "string")
-      return bad("attack/defenseAction");
+      {return bad("attack/defenseAction");}
     if (!Number.isFinite(input.defenseStartMs) || !Number.isFinite(input.impactAtMs))
-      return bad("defenseStartMs/impactAtMs");
+      {return bad("defenseStartMs/impactAtMs");}
     return judgePerilCounter({ attack: input.attack,
       defenseAction: input.defenseAction,
       defenseStartMs: input.defenseStartMs, impactAtMs: input.impactAtMs });
@@ -252,11 +252,11 @@ reg("poise", "SY-C10", "cf.combat.poise", {
   // derives from the actor row the caller supplies (combat-impact tuning).
   hit: op((ctx, input) => {
     if (!input.targetId || !Number.isFinite(input.poiseDamage))
-      return bad("targetId/poiseDamage");
+      {return bad("targetId/poiseDamage");}
     const states = stateful(ctx, "targets", () => new Map());
     if (!states.has(input.targetId))
-      states.set(input.targetId,
-        createPoiseState(isObj(input.actor) ? input.actor : {}));
+      {states.set(input.targetId,
+        createPoiseState(isObj(input.actor) ? input.actor : {}));}
     const state = states.get(input.targetId);
     const res = applyPoiseHit(state,
       { poiseDamage: input.poiseDamage, nowMs: nowOf(ctx, input),
@@ -270,7 +270,7 @@ reg("weapon-switch", "SY-C05", "cf.combat.weaponSwitch", {
   // refuses unowned/non-weapon rows. Equipped state persists in ctx.state.
   begin: op((ctx, input) => {
     if (typeof input.slot !== "string" || !Array.isArray(input.inventory))
-      return bad("slot/inventory");
+      {return bad("slot/inventory");}
     const state = stateful(ctx, "switch",
       () => createSwitchState(isObj(input.equipped) ? input.equipped : {}));
     return beginSwitch(state, { slot: input.slot,
@@ -306,7 +306,7 @@ reg("equipment-slots", "SY-G03", "cf.gear.equipmentSlots", {
   validate: op((ctx, input) => {
     if (typeof input.slot !== "string") return bad("slot");
     if (input.row !== null && input.row !== undefined && !isObj(input.row))
-      return bad("row");
+      {return bad("row");}
     return validateEquip({ slot: input.slot, row: input.row ?? null,
       equipped: isObj(input.equipped) ? input.equipped : {} });
   }),
@@ -406,7 +406,7 @@ reg("loot-pickup", "SY-G07", "cf.loot.pickup", {
   claim: op((ctx, input) => {
     if (!input.dropId || !input.claimId) return bad("dropId/claimId");
     if (!isObj(input.inventory) || !Array.isArray(input.inventory.rows))
-      return bad("inventory.rows");
+      {return bad("inventory.rows");}
     // Clone rows so the module's addItem cannot mutate caller objects
     // beyond the returned result.
     const inventory = { rows: input.inventory.rows.map((r) => ({ ...r })),
@@ -480,7 +480,7 @@ reg("quest-sync", "AD-A05", "cf.quest.sync", {
   report: op((ctx, input) => {
     const noDb = needDb(ctx); if (noDb) return noDb;
     if (!input.questId || !input.type || !input.target)
-      return bad("questId/type/target");
+      {return bad("questId/type/target");}
     const worldId = ctx.worldId ?? input.worldId ?? null;
     if (!worldId) return { ok: false, reason: "world_required" };
     return stateful(ctx, "sync", () => createQuestSync()).report(ctx.db, {
@@ -564,7 +564,7 @@ reg("content-packs", "SY-01", "cf.core.contentPacks", {
     const listing = stateful(ctx, "listing", () => new Set());
     listing.clear();
     for (const f of Array.isArray(input.existingFiles) ? input.existingFiles : [])
-      listing.add(f);
+      {listing.add(f);}
     const registry = stateful(ctx, "registry",
       () => createPackRegistry({ exists: (f) => listing.has(f) }));
     const res = registry.register(input.manifest);
@@ -592,8 +592,8 @@ reg("death-respawn", "SY-C17", "cf.mature.deathRespawn", {
     const gate = matureGate(ctx); if (gate) return gate;
     if (!isObj(input.player) || !input.player.id) return bad("player");
     if (String(input.player.id) !== String(ctx.userId))
-      return { ok: false, reason: "player_mismatch",
-        note: "death confirmation only for the authenticated player's own row" };
+      {return { ok: false, reason: "player_mismatch",
+        note: "death confirmation only for the authenticated player's own row" };}
     return confirmDeath(stateful(ctx, "flow", () => createDeathFlow()), {
       player: input.player,
       cause: typeof input.cause === "string" ? input.cause : "combat",
@@ -627,8 +627,8 @@ reg("firearms", "SY-C36", "cf.combat.firearms", {
   }),
   loadReload: op((ctx, input) => {
     const gun = stateful(ctx, "guns", () => new Map()).get(input.designId);
-    if (!gun) return { ok: false, reason: "unknown_firearm",
-      note: "create the Creative design first; no weapon state invented" };
+    if (!gun) {return { ok: false, reason: "unknown_firearm",
+      note: "create the Creative design first; no weapon state invented" };}
     if (Number.isInteger(input.rounds)) {
       const loaded = loadReserve(gun, input.rounds);
       if (!loaded.ok) return loaded;
@@ -643,8 +643,8 @@ reg("firearms", "SY-C36", "cf.combat.firearms", {
   }),
   fire: op((ctx, input) => {
     const gun = stateful(ctx, "guns", () => new Map()).get(input.designId);
-    if (!gun) return { ok: false, reason: "unknown_firearm",
-      note: "create the Creative design first; no weapon state invented" };
+    if (!gun) {return { ok: false, reason: "unknown_firearm",
+      note: "create the Creative design first; no weapon state invented" };}
     const res = fire(gun, {
       mode: input.mode === "projectile" ? "projectile" : "hitscan",
       origin: input.origin, direction: input.direction,
@@ -703,8 +703,8 @@ reg("retire-defense-evaluator", "SY-10", "cf.combat.unifiedDefense", {
     if (typeof input.outcome !== "string") return bad("outcome");
     const unified = mapLegacyOutcome(input.outcome);
     if (unified === null)
-      return { ok: false, reason: "unknown_legacy_outcome",
-        outcome: input.outcome, ...defenseRoute({ flagOn: true }) };
+      {return { ok: false, reason: "unknown_legacy_outcome",
+        outcome: input.outcome, ...defenseRoute({ flagOn: true }) };}
     return { ok: true, legacyOutcome: input.outcome,
       unifiedOutcome: unified, ...defenseRoute({ flagOn: true }) };
   }),

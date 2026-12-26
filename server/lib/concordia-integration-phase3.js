@@ -211,7 +211,7 @@ function questFiles() {
     };
     for (const rel of listJson("content/quests")) add(rel);
     for (const land of SUBWORLD_QUEST_LANDS)
-      for (const rel of listJson(`content/quests/sub-worlds/${land}`)) add(rel);
+      {for (const rel of listJson(`content/quests/sub-worlds/${land}`)) add(rel);}
     for (const rel of listJson("content/world/tunya/quests")) add(rel);
     for (const rel of listJson("content/world/sere/quests")) add(rel);
     cache.set("questFiles", files);
@@ -229,7 +229,7 @@ const landDirQuests = (land) => questFiles()
   .flatMap((f) => f.quests);
 function questOf(input, defaultId) {
   if (isObj(input.quest) && input.quest.id)
-    return { quest: input.quest, source: "caller-supplied quest row" };
+    {return { quest: input.quest, source: "caller-supplied quest row" };}
   const id = typeof input.questId === "string" ? input.questId : defaultId;
   const quest = allQuests().find((q) => q.id === id) ?? null;
   return { quest, source: quest ? `authored quest ${id} (content)` : null, id };
@@ -264,7 +264,7 @@ const mixamoRows = (kind) => {
 };
 function lensIdsOf(input) {
   if (strArr(input.lensIds))
-    return { lensIds: [...new Set(input.lensIds)], source: "caller-supplied registry ids" };
+    {return { lensIds: [...new Set(input.lensIds)], source: "caller-supplied registry ids" };}
   if (!cache.has("lensIds")) {
     try {
       const src = fs.readFileSync(
@@ -293,11 +293,11 @@ reg("ambient-density", "AD-A24", "cf.world.ambientDensity", {
       const land = typeof input.land === "string" ? input.land : "concordia-hub";
       npcs = npcsFor(land);
       source = `content/world/${land}/npcs.json`;
-      if (!npcs) return { ok: false, reason: "npc-rows-unavailable", land,
-        note: `no npcs.json for ${land}; ambient population not invented` };
+      if (!npcs) {return { ok: false, reason: "npc-rows-unavailable", land,
+        note: `no npcs.json for ${land}; ambient population not invented` };}
     }
     if (input.phase !== undefined && !Number.isFinite(input.phase))
-      return bad("phase");
+      {return bad("phase");}
     return wrap(ambientDensity({ npcs,
       daySeed: typeof input.daySeed === "string" ? input.daySeed : "day",
       phase: Number.isFinite(input.phase) ? input.phase : 0.5,
@@ -358,8 +358,8 @@ reg("bestiary-sundering-tunya", "SY-C27", "cf.play.bestiarySunderingTunya", {
     const caller = isObj(input.bestiary);
     const bestiary = caller ? input.bestiary
       : readJson("content/world/tunya/bestiary.json");
-    if (!bestiary) return { ok: false, reason: "tunya-bestiary-unavailable",
-      note: "content/world/tunya/bestiary.json unreadable; fauna not invented" };
+    if (!bestiary) {return { ok: false, reason: "tunya-bestiary-unavailable",
+      note: "content/world/tunya/bestiary.json unreadable; fauna not invented" };}
     return wrap(tunyaBestiary({ bestiary, discoveredIds }),
       { source: caller ? "caller-supplied bestiary doc"
           : "content/world/tunya/bestiary.json fauna registry + biome roster" });
@@ -373,7 +373,7 @@ reg("branch-clue", "AD-A10", "cf.quest.branchClue", {
     const { quest, source, id } = questOf(input, null);
     if (!quest) return noQuest(id ?? input.questId);
     if (typeof input.choiceId !== "string" || !input.choiceId)
-      return bad("choiceId");
+      {return bad("choiceId");}
     // First decision wins per (user, world, quest) session record; a
     // payload existing-record is never trusted over the session store.
     const records = stateful(ctx, "branchRecords", () => new Map());
@@ -398,7 +398,7 @@ reg("branch-clue", "AD-A10", "cf.quest.branchClue", {
     if (typeof input.clueId !== "string" || !input.clueId) return bad("clueId");
     if (input.completedObjectiveIds !== undefined
         && !strArr(input.completedObjectiveIds))
-      return bad("completedObjectiveIds");
+      {return bad("completedObjectiveIds");}
     return wrap(validatePerceiveClue({ quest, clueId: input.clueId,
       completedObjectiveIds: input.completedObjectiveIds ?? [] }),
       { source, userId: ctx.userId,
@@ -456,11 +456,11 @@ reg("craft-objectives", "AD-A11", "cf.quest.craftObjectives", {
 reg("creature-locomotion", "AN-F20", "cf.anim.creatureLocomotion", {
   resolve: op((ctx, input) => {
     if (typeof input.topology !== "string" || !input.topology)
-      return bad("topology");
+      {return bad("topology");}
     const caller = isArr(input.clipRows);
     const clipRows = caller ? input.clipRows : mixamoRows("clips");
-    if (!clipRows) return { ok: false, reason: "clip-manifest-unavailable",
-      note: "docs/concordia/mixamo-clips-manifest.json unreadable; clips not claimed" };
+    if (!clipRows) {return { ok: false, reason: "clip-manifest-unavailable",
+      note: "docs/concordia/mixamo-clips-manifest.json unreadable; clips not claimed" };}
     return wrap(resolveLocomotion({ topology: input.topology, clipRows,
       walkMps: Number.isFinite(input.walkMps) ? input.walkMps : null }),
       { source: caller ? "caller-supplied clip rows"
@@ -468,7 +468,7 @@ reg("creature-locomotion", "AN-F20", "cf.anim.creatureLocomotion", {
   }),
   coverage: op((ctx, input) => {
     if (input.topologies !== undefined && !strArr(input.topologies))
-      return bad("topologies");
+      {return bad("topologies");}
     const callerClips = isArr(input.clipRows);
     const clipRows = callerClips ? input.clipRows : mixamoRows("clips");
     if (!clipRows) return { ok: false, reason: "clip-manifest-unavailable" };
@@ -513,8 +513,8 @@ reg("hero-archetypes", "CP-09", "cf.content.heroArchetypes", {
   registry: op((ctx, input) => {
     const caller = isArr(input.characters);
     const characters = caller ? input.characters : mixamoRows("characters");
-    if (!characters) return { ok: false, reason: "character-manifest-unavailable",
-      note: "docs/concordia/mixamo-characters-manifest.json unreadable; archetypes not invented" };
+    if (!characters) {return { ok: false, reason: "character-manifest-unavailable",
+      note: "docs/concordia/mixamo-characters-manifest.json unreadable; archetypes not invented" };}
     return wrap(buildHeroArchetypes(characters),
       { source: caller ? "caller-supplied character manifest rows"
           : "docs/concordia/mixamo-characters-manifest.json (metadata only; in_game_only preserved, guid null = not imported)" });
@@ -580,8 +580,8 @@ reg("living-loop", "AD-02", "cf.world.livingLoop", {
     };
     const budgets = { ...LIVING_BUDGETS, ...(input.budgets ?? {}) };
     for (const k of Object.keys(budgets))
-      if (k !== "note" && k !== "tuningPending"
-          && !Number.isFinite(budgets[k])) return bad(`budgets.${k}`);
+      {if (k !== "note" && k !== "tuningPending"
+          && !Number.isFinite(budgets[k])) return bad(`budgets.${k}`);}
     const r = runLivingTick({ stages, budgets,
       nowMs: () => Date.now(),
       tick: Number.isInteger(input.tick) ? input.tick : 0 });
@@ -636,8 +636,8 @@ function settlementOps(land, fn, extra = {}) {
     settlements: op((ctx, input) => {
       const callerSpecs = isArr(input.specs);
       const specs = callerSpecs ? input.specs : specsFor(land);
-      if (!specs) return { ok: false, reason: "settlement-specs-unavailable",
-        land, note: `CP-01 settlements.json for ${land} unreadable; settlements not invented` };
+      if (!specs) {return { ok: false, reason: "settlement-specs-unavailable",
+        land, note: `CP-01 settlements.json for ${land} unreadable; settlements not invented` };}
       const callerNpcs = isArr(input.npcs);
       const npcs = callerNpcs ? input.npcs : (npcsFor(land) ?? []);
       return wrap(fn(specs, npcs, input),
@@ -655,9 +655,9 @@ reg("activity-density", "CP-10", "cf.content.activityDensity", {
     if (input.targets !== undefined && input.targets !== null
         && !isObj(input.targets)) return bad("targets");
     if (isArr(input.lands))
-      return wrap(compileActivityDensity(input.lands,
+      {return wrap(compileActivityDensity(input.lands,
         { targets: input.targets ?? null }),
-        { source: "caller-supplied per-land count rows" });
+        { source: "caller-supplied per-land count rows" });}
     // Real per-land counts from tree sources; a count with no source
     // stays null with the missing source named, never zero-filled.
     const questCount = (land) => SUBWORLD_QUEST_LANDS.includes(land)
@@ -670,10 +670,10 @@ reg("activity-density", "CP-10", "cf.content.activityDensity", {
       const quests = questCount(land);
       const missingSources = [];
       if (!npcs) missingSources.push(`content/world/${land}/npcs.json absent`);
-      if (!creatures) missingSources.push(
-        `content/world/${land}/creatures.json absent (bestiary registry is a separate source, not counted as creature rows)`);
-      if (quests === null) missingSources.push(
-        `no authored quest dir for ${land}`);
+      if (!creatures) {missingSources.push(
+        `content/world/${land}/creatures.json absent (bestiary registry is a separate source, not counted as creature rows)`);}
+      if (quests === null) {missingSources.push(
+        `no authored quest dir for ${land}`);}
       return { land, settlements: specs.length,
         npcs: npcs ? npcs.length : null, quests,
         creatures: creatures ? creatures.length : null,
@@ -724,8 +724,8 @@ reg("hlod-impostor", "WF-06", "cf.world.hlodImpostor", {
   catalog: op((ctx, input) => {
     const caller = isArr(input.rows);
     let rows = caller ? input.rows : manifestRows();
-    if (!rows) return { ok: false, reason: "asset-manifest-unavailable",
-      note: "ASSET_MANIFEST.json unreadable; catalog not invented" };
+    if (!rows) {return { ok: false, reason: "asset-manifest-unavailable",
+      note: "ASSET_MANIFEST.json unreadable; catalog not invented" };}
     const filters = [];
     if (typeof input.family === "string") {
       rows = rows.filter((r) => r.family === input.family);
@@ -767,19 +767,19 @@ reg("nav-tiles", "WF-08", "cf.world.navTiles", {
     const samples = input.samplesPerTileSide === undefined
       ? 9 : input.samplesPerTileSide;
     if (!Number.isFinite(sideM) || sideM < 512 || sideM > 4000)
-      return bad("sideM (512..4000)");
+      {return bad("sideM (512..4000)");}
     if (!Number.isInteger(samples) || samples < 3 || samples > 17)
-      return bad("samplesPerTileSide (3..17)");
+      {return bad("samplesPerTileSide (3..17)");}
     return wrap(buildNavTileGraph({ sideM,
       heightAt: sampleRenderedHeight, samplesPerTileSide: samples }),
       { heightSource: "world-terrain sampleRenderedHeight (production height source); tile graph only, baked:false, editor bake proof-blocked-editor" });
   }),
   path: op((ctx, input) => {
     if (typeof input.fromId !== "string" || typeof input.toId !== "string")
-      return bad("fromId/toId");
+      {return bad("fromId/toId");}
     const sideM = input.sideM === undefined ? 2000 : input.sideM;
     if (!Number.isFinite(sideM) || sideM < 512 || sideM > 4000)
-      return bad("sideM (512..4000)");
+      {return bad("sideM (512..4000)");}
     const graph = buildNavTileGraph({ sideM,
       heightAt: sampleRenderedHeight });
     return wrap(navPath(graph, input.fromId, input.toId),
@@ -791,13 +791,13 @@ reg("nav-tiles", "WF-08", "cf.world.navTiles", {
 reg("room-props", "CP-INT-02", "cf.content.roomProps", {
   assign: op((ctx, input) => {
     if (!isObj(input.layout) || !isArr(input.layout.rooms))
-      return bad("layout.rooms");
+      {return bad("layout.rooms");}
     const caller = isArr(input.manifestRows);
     const rows = caller ? input.manifestRows
       : (manifestRows() ?? []).filter((r) => r.family === "hubkit");
     if (!caller && !rows.length)
-      return { ok: false, reason: "hubkit-manifest-unavailable",
-        note: "no hubkit rows in ASSET_MANIFEST; props not invented" };
+      {return { ok: false, reason: "hubkit-manifest-unavailable",
+        note: "no hubkit rows in ASSET_MANIFEST; props not invented" };}
     return wrap(assignRoomProps(input.layout, rows),
       { source: caller ? "caller-supplied manifest rows"
           : "ASSET_MANIFEST.json family=hubkit rows via CP-08 classification",
@@ -810,13 +810,13 @@ reg("scatter-instancing", "WF-07", "cf.world.scatterInstancing", {
     const per = input.instancesPerFloraRow === undefined
       ? 16 : input.instancesPerFloraRow;
     if (!Number.isInteger(per) || per < 1 || per > 64)
-      return bad("instancesPerFloraRow (1..64)");
+      {return bad("instancesPerFloraRow (1..64)");}
     const caller = isArr(input.organicRows);
     const rows = caller ? input.organicRows
       : (manifestRows() ?? []).filter((r) => r.family === "models/organic");
     if (!caller && !rows.length)
-      return { ok: false, reason: "organic-manifest-unavailable",
-        note: "no models/organic rows in ASSET_MANIFEST; scatter not invented" };
+      {return { ok: false, reason: "organic-manifest-unavailable",
+        note: "no models/organic rows in ASSET_MANIFEST; scatter not invented" };}
     const r = buildScatter(rows, { instancesPerFloraRow: per });
     const { buffer, instances, ...rest } = r;
     return { ok: true, ...rest,
@@ -832,28 +832,28 @@ reg("street-grid", "WF-W23", "cf.world.streetGrid", {
     const spacingUnits = input.spacingUnits === undefined
       ? 5 : input.spacingUnits;
     if (!Number.isFinite(spacingUnits) || spacingUnits <= 0)
-      return bad("spacingUnits");
+      {return bad("spacingUnits");}
     let spec, source;
     if (isObj(input.spec)) {
       spec = input.spec; source = "caller-supplied settlement spec";
     } else {
       const land = typeof input.land === "string" ? input.land : "fantasy";
       const specs = specsFor(land);
-      if (!specs?.length) return { ok: false,
+      if (!specs?.length) {return { ok: false,
         reason: "settlement-specs-unavailable", land,
-        note: "no CP-01 specs for that land; grid centre not invented" };
+        note: "no CP-01 specs for that land; grid centre not invented" };}
       spec = (typeof input.countryId === "string"
         ? specs.find((s) => s.countryId === input.countryId) : specs[0])
         ?? null;
-      if (!spec) return { ok: false, reason: "settlement-not-in-specs",
+      if (!spec) {return { ok: false, reason: "settlement-not-in-specs",
         land, countryId: input.countryId,
-        knownCountryIds: specs.map((s) => s.countryId) };
+        knownCountryIds: specs.map((s) => s.countryId) };}
       source = `CP-01 ${land} settlements.json spec ${spec.countryId}`;
     }
     // Bound graph size before generating: nodes ~ pi*(r/spacing)^2.
     if (Number.isFinite(spec.territoryRadius)
         && Math.PI * (spec.territoryRadius / spacingUnits) ** 2 > 10000)
-      return bad("spacingUnits (grid would exceed 10000 nodes)");
+      {return bad("spacingUnits (grid would exceed 10000 nodes)");}
     return wrap(streetGrid(spec, { spacingUnits }), { source });
   }),
 });
@@ -872,14 +872,14 @@ reg("sundering-settlements", "CP-W13", "cf.content.sunderingSettlements",
 reg("water-coasts", "WF-11", "cf.world.waterCoasts", {
   derive: op((ctx, input) => {
     if (!Number.isFinite(input.waterLevelM))
-      return { ok: false, reason: "water-level-required",
-        note: "waterLevelM is a caller-supplied labelled estimate; no canon sea/river level in the height source, none invented" };
+      {return { ok: false, reason: "water-level-required",
+        note: "waterLevelM is a caller-supplied labelled estimate; no canon sea/river level in the height source, none invented" };}
     const sideM = input.sideM === undefined ? 2000 : input.sideM;
     const stepM = input.stepM === undefined ? 100 : input.stepM;
     if (!Number.isFinite(sideM) || sideM < 100 || sideM > 4000)
-      return bad("sideM (100..4000)");
+      {return bad("sideM (100..4000)");}
     if (!Number.isFinite(stepM) || stepM < 25 || sideM / stepM > 160)
-      return bad("stepM (>=25, grid <=161x161)");
+      {return bad("stepM (>=25, grid <=161x161)");}
     const r = deriveWater({ heightAt: sampleRenderedHeight,
       sideM, stepM, waterLevelM: input.waterLevelM });
     if (!r.ok) return r;
@@ -891,15 +891,15 @@ reg("water-coasts", "WF-11", "cf.world.waterCoasts", {
   }),
   swim: op((ctx, input) => {
     if (![input.x, input.y, input.z].every(Number.isFinite))
-      return bad("x/y/z");
+      {return bad("x/y/z");}
     if (!Number.isFinite(input.waterLevelM))
-      return { ok: false, reason: "water-level-required",
-        note: "caller-supplied labelled estimate required; none invented" };
+      {return { ok: false, reason: "water-level-required",
+        note: "caller-supplied labelled estimate required; none invented" };}
     const sideM = input.sideM === undefined ? 2000 : input.sideM;
     const stepM = input.stepM === undefined ? 100 : input.stepM;
     if (!Number.isFinite(sideM) || sideM < 100 || sideM > 4000
         || !Number.isFinite(stepM) || stepM < 25 || sideM / stepM > 160)
-      return bad("sideM/stepM");
+      {return bad("sideM/stepM");}
     const r = deriveWater({ heightAt: sampleRenderedHeight,
       sideM, stepM, waterLevelM: input.waterLevelM });
     if (!r.ok) return r;
@@ -948,7 +948,7 @@ reg("creative-throwables", "SY-04", "cf.creative.throwables", {
   }),
   throw: op((ctx, input) => {
     if (!isObj(input.design) || !isObj(input.launch))
-      return bad("design/launch");
+      {return bad("design/launch");}
     const gate = throwGate({ design: input.design,
       mode: typeof input.mode === "string" ? input.mode : null,
       field: isObj(input.field) ? input.field : null,
@@ -1006,8 +1006,8 @@ reg("hitched-wagon", "SY-W34", "cf.world.hitchedWagon", {
   }),
   hitch: op((ctx, input) => {
     const wagon = ctx.state.get("wagon");
-    if (!wagon) return { ok: false, reason: "no-wagon-in-session",
-      note: "create a wagon first; session state is per user/world" };
+    if (!wagon) {return { ok: false, reason: "no-wagon-in-session",
+      note: "create a wagon first; session state is per user/world" };}
     const event = typeof input.event === "string" ? input.event : "hitch";
     return wrap(hitchEvent(wagon, event,
       { horse: isObj(input.horse) ? input.horse : null }),
@@ -1026,7 +1026,7 @@ reg("hitched-wagon", "SY-W34", "cf.world.hitchedWagon", {
     const wagon = ctx.state.get("wagon");
     if (!wagon) return { ok: false, reason: "no-wagon-in-session" };
     if (typeof input.itemId !== "string" || !input.itemId)
-      return bad("itemId");
+      {return bad("itemId");}
     const other = otherContainer(ctx, input, wagon.id);
     if (!other.ok) return wrap(other, { cargoBasis });
     return wrap(wagonCargo(wagon, other.container, {
@@ -1037,12 +1037,12 @@ reg("hitched-wagon", "SY-W34", "cf.world.hitchedWagon", {
   }),
   route: op((ctx, input) => {
     if (typeof input.fromId !== "string" || typeof input.toId !== "string")
-      return bad("fromId/toId");
+      {return bad("fromId/toId");}
     const caller = isArr(input.specs);
     const land = typeof input.land === "string" ? input.land : "fantasy";
     const specs = caller ? input.specs : specsFor(land);
-    if (!specs) return { ok: false, reason: "settlement-specs-unavailable",
-      land, note: "no CP-01 specs for that land; no road invented" };
+    if (!specs) {return { ok: false, reason: "settlement-specs-unavailable",
+      land, note: "no CP-01 specs for that land; no road invented" };}
     return wrap(wagonRoute(specs, input.fromId, input.toId),
       { source: caller ? "caller-supplied settlement specs"
           : `CP-01 ${land} neighbourRoads declared edges only; disconnected pairs honest-unreachable` });
@@ -1128,7 +1128,7 @@ reg("pack-horse", "SY-W33", "cf.world.packHorse", {
     const horse = ctx.state.get("horse");
     if (!horse) return { ok: false, reason: "no-horse-in-session" };
     if (typeof input.itemId !== "string" || !input.itemId)
-      return bad("itemId");
+      {return bad("itemId");}
     const other = otherContainer(ctx, input, horse.id);
     if (!other.ok) return wrap(other, { cargoBasis });
     return wrap(loadCargo(horse, other.container, {
@@ -1140,7 +1140,7 @@ reg("pack-horse", "SY-W33", "cf.world.packHorse", {
     const horse = ctx.state.get("horse");
     if (!horse) return { ok: false, reason: "no-horse-in-session" };
     if (typeof input.itemId !== "string" || !input.itemId)
-      return bad("itemId");
+      {return bad("itemId");}
     const other = otherContainer(ctx, input, horse.id);
     if (!other.ok) return wrap(other, { cargoBasis });
     return wrap(unloadCargo(horse, other.container, {
@@ -1176,9 +1176,9 @@ reg("capital-interiors-part2", "CP-W22", "cf.content.capitalInteriorsPart2", {
     const caller = isArr(input.landDocs);
     const docs = caller ? input.landDocs
       : landDocs(["fantasy", "sovereign-ruins"]);
-    if (!docs.length) return { ok: false,
+    if (!docs.length) {return { ok: false,
       reason: "settlement-specs-unavailable",
-      note: "fantasy/sovereign-ruins CP-01 specs unreadable; interiors not invented" };
+      note: "fantasy/sovereign-ruins CP-01 specs unreadable; interiors not invented" };}
     return wrap(capitalInteriorsPart2(docs),
       { source: caller ? "caller-supplied land docs"
           : "CP-01 fantasy (Sundering, part 1) + sovereign-ruins (part 2 queue) specs; generated layout data, editor placement proof-blocked-editor" });
@@ -1209,7 +1209,7 @@ reg("frontier-settlements", "CP-W17", "cf.content.frontierSettlements",
 reg("faction-wars-visible", "AD-A28", "cf.play.factionWarsVisible", {
   wars: op((ctx, input) => {
     if (input.warRecords !== undefined && !isArr(input.warRecords))
-      return bad("warRecords");
+      {return bad("warRecords");}
     const callerEdges = isArr(input.diplomaticEdges);
     const callerFactions = isArr(input.factions);
     const callerSettlements = isArr(input.settlements);
@@ -1235,11 +1235,11 @@ reg("regional-roads-b", "WF-W25", "cf.world.regionalRoadsB", {
     const caller = isArr(input.landDocs);
     let docs = caller ? input.landDocs : landDocs();
     if (typeof input.land === "string")
-      docs = docs.filter((d) => d.land === input.land);
-    if (!docs.length) return { ok: false,
+      {docs = docs.filter((d) => d.land === input.land);}
+    if (!docs.length) {return { ok: false,
       reason: "settlement-specs-unavailable",
       land: input.land ?? null,
-      note: "no CP-01 specs for that land; roads not invented" };
+      note: "no CP-01 specs for that land; roads not invented" };}
     return wrap(regionalRoadsReport(docs),
       { source: caller ? "caller-supplied land docs"
           : "CP-01 neighbourRoads declared edges for every spec land; disconnected lands/components/unreachable pairs reported honestly, no road invented to force connectivity" });
@@ -1270,8 +1270,8 @@ reg("tide-colossus", "SY-C33", "cf.combat.tideColossus", {
   }),
   hit: op((ctx, input) => {
     const enc = ctx.state.get("encounter");
-    if (!enc) return { ok: false, reason: "no-encounter-in-session",
-      note: "create the encounter first; session state is per user/world" };
+    if (!enc) {return { ok: false, reason: "no-encounter-in-session",
+      note: "create the encounter first; session state is per user/world" };}
     // Attacker is the authenticated user; payload userId never trusted.
     // Damage is server-validated by the module against the shared cap.
     return wrap(applyTideHit(enc,
@@ -1295,10 +1295,10 @@ reg("wilderness-pois-b", "CP-W27", "cf.content.wildernessPoisB", {
     const caller = isArr(input.landDocs);
     let docs = caller ? input.landDocs : landDocs();
     if (typeof input.land === "string")
-      docs = docs.filter((d) => d.land === input.land);
-    if (!docs.length) return { ok: false,
+      {docs = docs.filter((d) => d.land === input.land);}
+    if (!docs.length) {return { ok: false,
       reason: "settlement-specs-unavailable", land: input.land ?? null,
-      note: "no CP-01 specs for that land; POIs not invented" };
+      note: "no CP-01 specs for that land; POIs not invented" };}
     return wrap(wildernessPoisByLand(docs, { discoveredIds,
       assetRows: isArr(input.assetRows) ? input.assetRows : [] }),
       { source: caller ? "caller-supplied land docs"
@@ -1327,7 +1327,7 @@ const audioAssets = () => {
 reg("ambient-audio-per-land", "AU-P06", "cf.audio.ambientPerLand", {
   perLand: op((ctx, input) => {
     if (input.landIds !== undefined && !strArr(input.landIds))
-      return bad("landIds");
+      {return bad("landIds");}
     const callerAssets = isArr(input.assets);
     return wrap(ambientPerLand({
       landIds: input.landIds ?? WORLD_LANDS,
@@ -1339,7 +1339,7 @@ reg("ambient-audio-per-land", "AU-P06", "cf.audio.ambientPerLand", {
   }),
   forLand: op((ctx, input) => {
     if (typeof input.landId !== "string" || !input.landId)
-      return bad("landId");
+      {return bad("landId");}
     const callerAssets = isArr(input.assets);
     return wrap(ambientForLand({ landId: input.landId,
       assets: callerAssets ? input.assets : audioAssets() }),
@@ -1379,7 +1379,7 @@ reg("black-market-crime", "CI-14", "cf.economy.blackMarketCrime", {
 reg("city-stream-screens", "CI-12", "cf.city.streamScreens", {
   screens: op((ctx, input) => {
     if (input.streams !== undefined && !isArr(input.streams))
-      return bad("streams");
+      {return bad("streams");}
     return wrap(cityStreamScreens({
       cityId: typeof input.cityId === "string" ? input.cityId : null,
       streams: input.streams ?? [] }),
@@ -1422,7 +1422,7 @@ reg("concord-exchange", "CI-16", "cf.economy.concordExchange", {
 reg("ground-vehicles", "SY-W35", "cf.vehicle.groundVehicles", {
   state: op((ctx, input) => {
     if (input.occupants !== undefined && !isArr(input.occupants))
-      return bad("occupants");
+      {return bad("occupants");}
     return wrap(groundVehicleState({
       kind: typeof input.kind === "string" ? input.kind : null,
       occupants: input.occupants ?? [],
@@ -1441,10 +1441,10 @@ reg("ground-vehicles", "SY-W35", "cf.vehicle.groundVehicles", {
 
 function guildTowns(input) {
   if (isArr(input.towns))
-    return { towns: input.towns, source: "caller-supplied derived-town rows" };
+    {return { towns: input.towns, source: "caller-supplied derived-town rows" };}
   const layout = readJson("content/world/concordia-hub/city-layout.json");
   if (!layout || !isArr(layout.buildings))
-    return { towns: null, source: null };
+    {return { towns: null, source: null };}
   return { towns: deriveTowns(layout).towns,
     source: "B8 deriveTowns over content/world/concordia-hub/city-layout.json" };
 }
@@ -1452,8 +1452,8 @@ function guildTowns(input) {
 reg("guild-halls", "CI-10", "cf.city.guildHalls", {
   record: op((ctx, input) => {
     const { towns, source } = guildTowns(input);
-    if (!towns) return { ok: false, reason: "hub-layout-unavailable",
-      note: "city-layout content unreadable; hall anchor not invented" };
+    if (!towns) {return { ok: false, reason: "hub-layout-unavailable",
+      note: "city-layout content unreadable; hall anchor not invented" };}
     return wrap(guildHallRecord({
       claim: isObj(input.claim) ? input.claim : null, towns,
       members: isArr(input.members) ? input.members : [] }),
@@ -1480,7 +1480,7 @@ reg("guild-halls", "CI-10", "cf.city.guildHalls", {
     const { towns, source } = guildTowns(input);
     if (!towns) return { ok: false, reason: "hub-layout-unavailable" };
     if (input.claims !== undefined && !isArr(input.claims))
-      return bad("claims");
+      {return bad("claims");}
     return wrap(guildHalls({ claims: input.claims ?? [], towns,
       membersByOrg: isObj(input.membersByOrg) ? input.membersByOrg : {} }),
       { source,
@@ -1497,9 +1497,9 @@ reg("jobs-occupations", "SY-07", "cf.world.jobsOccupations", {
     if (!caller) {
       census = {};
       for (const land of WORLD_LANDS)
-        for (const npc of npcsFor(land) ?? [])
-          if (npc.archetype)
-            census[npc.archetype] = (census[npc.archetype] ?? 0) + 1;
+        {for (const npc of npcsFor(land) ?? [])
+          {if (npc.archetype)
+            {census[npc.archetype] = (census[npc.archetype] ?? 0) + 1;}}}
     }
     return wrap(jobRegistry({ archetypeCensus: census }),
       { source: caller ? "caller-supplied archetype census"
@@ -1608,7 +1608,7 @@ reg("mounts-per-land", "SY-05", "cf.vehicle.mountsPerLand", {
   }),
   forLand: op((ctx, input) => {
     if (typeof input.landId !== "string" || !input.landId)
-      return bad("landId");
+      {return bad("landId");}
     const caller = isArr(input.creatures);
     return wrap(mountsForLand({ landId: input.landId,
       creatures: caller ? input.creatures : creaturesFor(input.landId) }),
@@ -1622,8 +1622,8 @@ reg("worldlaw-mechanics", "SY-08", "cf.world.worldLawMechanics", {
     const landId = typeof input.landId === "string" ? input.landId : "tunya";
     const callerMeta = isObj(input.meta);
     const meta = callerMeta ? input.meta : metaFor(landId);
-    if (!meta) return { ok: false, reason: "canon-meta-unavailable",
-      landId, note: `content/world/${landId}/meta.json unreadable; land not invented` };
+    if (!meta) {return { ok: false, reason: "canon-meta-unavailable",
+      landId, note: `content/world/${landId}/meta.json unreadable; land not invented` };}
     // Q12a mechanics OFF: flagOn is forced false regardless of payload
     // or the cf.world.worldLawMechanics dispatch flag — describe only.
     return wrap(worldLawForLand({ meta,

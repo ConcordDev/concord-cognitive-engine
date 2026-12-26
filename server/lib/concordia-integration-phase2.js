@@ -89,7 +89,7 @@ function readJson(rel) {
 }
 function layoutOf(input) {
   if (isObj(input.layout) && isArr(input.layout.buildings))
-    return { layout: input.layout, source: "caller-supplied layout rows" };
+    {return { layout: input.layout, source: "caller-supplied layout rows" };}
   const layout = readJson("content/world/concordia-hub/city-layout.json");
   return layout && isArr(layout.buildings)
     ? { layout, source: "content/world/concordia-hub/city-layout.json" }
@@ -106,7 +106,7 @@ function zonesOf(input) {
 }
 function lensIdsOf(input) {
   if (isArr(input.lensIds) && input.lensIds.every((x) => typeof x === "string"))
-    return { lensIds: [...new Set(input.lensIds)], source: "caller-supplied registry ids" };
+    {return { lensIds: [...new Set(input.lensIds)], source: "caller-supplied registry ids" };}
   if (!cache.has("lensIds")) {
     try {
       const src = fs.readFileSync(
@@ -123,7 +123,7 @@ function lensIdsOf(input) {
 }
 function countriesOf(input) {
   if (isArr(input.countries))
-    return { countries: input.countries, source: "caller-supplied country rows" };
+    {return { countries: input.countries, source: "caller-supplied country rows" };}
   if (!cache.has("countries")) {
     const base = path.join(ROOT,
       "apps/concordia-living-world/unity-client/Assets/Concordia/Resources/Concordia/Canon");
@@ -134,7 +134,7 @@ function countriesOf(input) {
           path.join(base, world, "countries.json")));
         if (isArr(rows)) for (const r of rows) out.push({ ...r, world_id: world });
         else if (isArr(rows?.countries))
-          for (const r of rows.countries) out.push({ ...r, world_id: world });
+          {for (const r of rows.countries) out.push({ ...r, world_id: world });}
       }
     } catch { /* honest empty below */ }
     cache.set("countries", out.length ? out : null);
@@ -158,7 +158,7 @@ reg("emotes", "AN-09", "cf.anim.emotes", {
   deliver: op((ctx, input) => {
     if (!isArr(input.recipientIds)
         || !input.recipientIds.every((x) => typeof x === "string"))
-      return bad("recipientIds");
+      {return bad("recipientIds");}
     // Block/mute rows are caller (server-side) safety data; absent rows =
     // module's named unfiltered result, never a claimed filter.
     let safetyStore = null;
@@ -188,8 +188,8 @@ reg("hub-towns", "CP-W07", "cf.hub.towns", {
 reg("hub-zones", "CP-W06", "cf.hub.zones", {
   registry: op((ctx, input) => {
     const { zones, source } = zonesOf(input);
-    if (!zones) return { ok: false, reason: "zones_unavailable",
-      note: "no caller zone rows and hub zones content unreadable; no authored zone invented" };
+    if (!zones) {return { ok: false, reason: "zones_unavailable",
+      note: "no caller zone rows and hub zones content unreadable; no authored zone invented" };}
     const registry = zoneRegistry(zones);
     return { ok: true, source, zones: registry, count: registry.length,
       empty: registry.length === 0,
@@ -244,7 +244,7 @@ reg("market-plaza-anchors", "CP-W03", "cf.hub.marketPlaza", {
   assign: op((ctx, input) => {
     if (typeof input.anchorId !== "string" || typeof input.occupantId !== "string"
         || typeof input.kind !== "string")
-      return bad("anchorId/occupantId/kind");
+      {return bad("anchorId/occupantId/kind");}
     const { layout } = layoutOf(input);
     if (!layout) return noLayout();
     // Record-only binding (module moves no money); assigner is ctx user.
@@ -322,9 +322,9 @@ reg("world-map", "AU-W31", "cf.hub.worldMap", {
     // Markers only from records supplied (discovered gates / occupied
     // anchors / quest markers); absent records = honest empty, no pins.
     for (const k of ["discoveredGates", "anchors", "questMarkers"])
-      if (input[k] !== undefined && !isArr(input[k])) return bad(k);
+      {if (input[k] !== undefined && !isArr(input[k])) return bad(k);}
     if (input.gatePositions !== undefined && !isObj(input.gatePositions))
-      return bad("gatePositions");
+      {return bad("gatePositions");}
     const markers = deriveMarkers({
       discoveredGates: input.discoveredGates ?? [],
       gatePositions: input.gatePositions ?? {},
@@ -339,7 +339,7 @@ reg("world-map", "AU-W31", "cf.hub.worldMap", {
     if (!isObj(input.player) || !xz(input.player)
         || !isObj(input.target) || !xz(input.target)
         || !Number.isFinite(input.radiusM) || input.radiusM <= 0)
-      return bad("player/target/radiusM");
+      {return bad("player/target/radiusM");}
     return { ok: true, ...minimapPoint(input.player, input.target, input.radiusM) };
   }),
 });
@@ -349,7 +349,7 @@ reg("world-map", "AU-W31", "cf.hub.worldMap", {
 reg("caravan-trade-hud", "SY-G17", "cf.hud.caravanTrade", {
   state: op((ctx, input) => {
     if (typeof input.fromId !== "string" || typeof input.toId !== "string")
-      return bad("fromId/toId");
+      {return bad("fromId/toId");}
     const { layout, source } = layoutOf(input);
     if (!layout) return noLayout();
     const r = caravanState(layout, { fromId: input.fromId, toId: input.toId,
@@ -364,7 +364,7 @@ reg("caravan-trade-hud", "SY-G17", "cf.hud.caravanTrade", {
   }),
   hud: op((ctx, input) => {
     if (typeof input.fromId !== "string" || typeof input.toId !== "string")
-      return bad("fromId/toId");
+      {return bad("fromId/toId");}
     if (input.cargo !== undefined && !isArr(input.cargo)) return bad("cargo");
     const { layout, source } = layoutOf(input);
     if (!layout) return noLayout();
@@ -381,7 +381,7 @@ reg("dtu-world-objects", "CI-05", "cf.economy.dtuWorldObjects", {
     if (input.anchorIds !== undefined
         && !(isArr(input.anchorIds)
           && input.anchorIds.every((x) => typeof x === "string")))
-      return bad("anchorIds");
+      {return bad("anchorIds");}
     // Licence gate is the module's: blocked_pending / raw Mixamo
     // in_game_only / unknown provenance refused, never placeable.
     return describeWorldObject(input.dtu, {
@@ -391,7 +391,7 @@ reg("dtu-world-objects", "CI-05", "cf.economy.dtuWorldObjects", {
   describeMany: op((ctx, input) => {
     if (!isArr(input.dtus)) return bad("dtus");
     if (input.anchorIds !== undefined && !isArr(input.anchorIds))
-      return bad("anchorIds");
+      {return bad("anchorIds");}
     return { ok: true, ...describeWorldObjects(input.dtus, {
       anchorId: typeof input.anchorId === "string" ? input.anchorId : null,
       anchorIds: input.anchorIds ?? [] }) };
@@ -412,7 +412,7 @@ reg("dual-wallet-hud", "CI-G16", "cf.economy.dualWalletHud", {
   spendDecision: op((ctx, input) => {
     if (typeof input.currency !== "string"
         || !Number.isFinite(input.amount) || input.amount <= 0)
-      return bad("currency/amount");
+      {return bad("currency/amount");}
     const wallet = deriveDualWallet({
       sparks: Number.isFinite(input.sparks) ? input.sparks : null,
       concordCoinRecord: Number.isFinite(input.concordCoinRecord)
@@ -447,7 +447,7 @@ reg("housing", "CI-09", "cf.economy.housing", {
   access: op((ctx, input) => {
     if (!isObj(input.house)) return bad("house");
     if (input.friendIds !== undefined && !isArr(input.friendIds))
-      return bad("friendIds");
+      {return bad("friendIds");}
     // Visitor is the authenticated user; payload visitorId never trusted,
     // so a private house cannot be entered by claiming to be its owner.
     return housingAccess(input.house,
@@ -463,7 +463,7 @@ reg("housing", "CI-09", "cf.economy.housing", {
 function townDistrictIds(input) {
   if (isArr(input.townDistrictIds)
       && input.townDistrictIds.every((x) => typeof x === "string"))
-    return input.townDistrictIds;
+    {return input.townDistrictIds;}
   const { layout } = layoutOf(input);
   return layout?.conceptsByDistrict
     ? Object.keys(layout.conceptsByDistrict) : [];
@@ -472,8 +472,8 @@ function townDistrictIds(input) {
 reg("lens-districts", "CI-11", "cf.economy.lensDistricts", {
   registry: op((ctx, input) => {
     const { lensIds, source } = lensIdsOf(input);
-    if (!lensIds) return { ok: false, reason: "lens_registry_unavailable",
-      note: "no caller registry ids and lens-registry.ts unreadable; no portal invented" };
+    if (!lensIds) {return { ok: false, reason: "lens_registry_unavailable",
+      note: "no caller registry ids and lens-registry.ts unreadable; no portal invented" };}
     // Portals are always the substrate LENS_PORTALS rows (module default);
     // caller-supplied portal rows are never accepted, so a fake portal
     // with requiredSkillLevel 0 cannot be injected for a real lens.
@@ -483,12 +483,12 @@ reg("lens-districts", "CI-11", "cf.economy.lensDistricts", {
     if (typeof input.lensId !== "string" || !input.lensId) return bad("lensId");
     if (input.skillLevel !== undefined
         && (!Number.isFinite(input.skillLevel) || input.skillLevel < 0))
-      return bad("skillLevel");
+      {return bad("skillLevel");}
     const { lensIds, source } = lensIdsOf(input);
     if (!lensIds) return { ok: false, reason: "lens_registry_unavailable" };
     if (!lensIds.includes(input.lensId))
-      return { ok: false, lensId: input.lensId,
-        reason: "lens-not-in-registry", source };
+      {return { ok: false, lensId: input.lensId,
+        reason: "lens-not-in-registry", source };}
     const registry = lensDistrictRegistry({ lensIds });
     return { ...validatePortalTransition(registry,
       { lensId: input.lensId, skillLevel: input.skillLevel ?? 0 }), source,
@@ -552,7 +552,7 @@ reg("services-sparks", "CI-15", "cf.economy.servicesSparks", {
   award: op((ctx, input) => {
     const noDb = needDb(ctx); if (noDb) return noDb;
     if (typeof input.origin !== "string" || !Number.isFinite(input.amount))
-      return bad("origin/amount");
+      {return bad("origin/amount");}
     // CC-territory origins (user_dtu_sale/creator_storefront) and unknown
     // provenance are refused by the module; Sparks only, ctx user only.
     return awardRewardSparks(ctx.db, { userId: ctx.userId,
@@ -564,11 +564,11 @@ reg("services-sparks", "CI-15", "cf.economy.servicesSparks", {
 reg("skill-sheet", "AD-A31", "cf.play.skillSheet", {
   sheet: op((ctx, input) => {
     if (input.skillRows !== undefined && !isArr(input.skillRows))
-      return bad("skillRows");
+      {return bad("skillRows");}
     if (input.expBySkill !== undefined && !isObj(input.expBySkill))
-      return bad("expBySkill");
+      {return bad("expBySkill");}
     if (input.combatEvents !== undefined && !isArr(input.combatEvents))
-      return bad("combatEvents");
+      {return bad("combatEvents");}
     // Sheet owner is the authenticated user (combat counts attribute to
     // ctx.userId); levels derive from exp rows, never a claimed level.
     return { ok: true, userId: ctx.userId, ...buildSkillSheet({
@@ -587,15 +587,15 @@ reg("spellbook-dtu", "CI-07", "cf.economy.spellbookDtu", {
     // / unknown licence classes never publish or sell through here.
     const r = publishSpellbook(input.dtu);
     if (r.ok && r.licenseClass !== "tradeable")
-      return { ok: false, dtuId: r.dtuId, licenseClass: r.licenseClass,
-        reason: `licence-${r.licenseClass}-not-tradeable`, moneyMoved: 0 };
+      {return { ok: false, dtuId: r.dtuId, licenseClass: r.licenseClass,
+        reason: `licence-${r.licenseClass}-not-tradeable`, moneyMoved: 0 };}
     return r;
   }),
   sell: op((ctx, input) => {
     if (!isObj(input.dtu)) return bad("dtu");
     if (input.price !== undefined
         && (!Number.isFinite(input.price) || input.price < 0))
-      return bad("price");
+      {return bad("price");}
     // Buyer is the authenticated user (payload buyerId never trusted);
     // record-only intent, moneyMoved/ccMoved 0 while money is off.
     // Price-0 free listings stay valid (recorded_free). Tradeable-only
@@ -603,15 +603,15 @@ reg("spellbook-dtu", "CI-07", "cf.economy.spellbookDtu", {
     // unknown never sell, even declared non-raw).
     const pub = publishSpellbook(input.dtu);
     if (pub.ok && pub.licenseClass !== "tradeable")
-      return { ok: false, dtuId: pub.dtuId, licenseClass: pub.licenseClass,
+      {return { ok: false, dtuId: pub.dtuId, licenseClass: pub.licenseClass,
         reason: `licence-${pub.licenseClass}-not-tradeable`,
-        moneyMoved: 0, ccMoved: 0 };
+        moneyMoved: 0, ccMoved: 0 };}
     return sellSpellbookIntent(input.dtu,
       { buyerId: ctx.userId, price: input.price ?? 0 });
   }),
   use: op((ctx, input) => {
     if (!isObj(input.dtu) || typeof input.spellId !== "string")
-      return bad("dtu/spellId");
+      {return bad("dtu/spellId");}
     // Owner check is the module's against ctx.userId: claiming another
     // owner in the payload cannot make the caller the owner of record
     // for a book whose row names someone else.
@@ -623,10 +623,10 @@ reg("spellbook-dtu", "CI-07", "cf.economy.spellbookDtu", {
 reg("standing-panel", "AD-A25", "cf.standing.panel", {
   panel: op((ctx, input) => {
     if (input.reputations !== undefined && !isObj(input.reputations))
-      return bad("reputations");
+      {return bad("reputations");}
     const { countries, source } = countriesOf(input);
-    if (!countries) return { ok: false, reason: "countries_unavailable",
-      note: "no caller country rows and Canon countries unreadable; no standing invented" };
+    if (!countries) {return { ok: false, reason: "countries_unavailable",
+      note: "no caller country rows and Canon countries unreadable; no standing invented" };}
     // No reputation record = score null + neutral-labelled no-record
     // state from the module; tier/rank only from real scores.
     return { ok: true, source, userId: ctx.userId,
@@ -635,7 +635,7 @@ reg("standing-panel", "AD-A25", "cf.standing.panel", {
   country: op((ctx, input) => {
     if (typeof input.countryId !== "string") return bad("countryId");
     if (input.reputations !== undefined && !isObj(input.reputations))
-      return bad("reputations");
+      {return bad("reputations");}
     const { countries, source } = countriesOf(input);
     if (!countries) return { ok: false, reason: "countries_unavailable" };
     const panel = standingPanel(
@@ -648,7 +648,7 @@ reg("ui-sounds", "AU-P05", "cf.audio.uiSounds", {
   resolve: op((ctx, input) => {
     if (typeof input.eventKind !== "string") return bad("eventKind");
     if (input.settings !== undefined && !isObj(input.settings))
-      return bad("settings");
+      {return bad("settings");}
     // No UI clips exist in tree: module resolves to missing-honest with
     // real mixer gain derivation; no placeholder sound claimed playable.
     return resolveUiCue(input.eventKind,
@@ -656,7 +656,7 @@ reg("ui-sounds", "AU-P05", "cf.audio.uiSounds", {
   }),
   inventory: op((ctx, input) => {
     if (input.availableAssets !== undefined && !isArr(input.availableAssets))
-      return bad("availableAssets");
+      {return bad("availableAssets");}
     return { ok: true, ...uiCueInventory(input.availableAssets ?? []) };
   }),
 });
@@ -678,10 +678,10 @@ function marketScreen(ctx, input) {
   if (isObj(input.market)) {
     if (!isArr(input.market.listings)) return bad("market.listings");
     for (const l of input.market.listings)
-      if (!isObj(l) || typeof l.resourceId !== "string"
+      {if (!isObj(l) || typeof l.resourceId !== "string"
           || !Number.isFinite(l.priceSparks) || l.priceSparks < 0)
-        return { ok: false, reason: "invalid_listing_row",
-          note: "every shown price must come from a real listing row with a Sparks price" };
+        {return { ok: false, reason: "invalid_listing_row",
+          note: "every shown price must come from a real listing row with a Sparks price" };}}
     market = input.market; source = "caller-supplied listing rows";
   } else if (ctx.db) {
     market = listWorldMarket(ctx.db, ctx.worldId ?? input.worldId ?? null);

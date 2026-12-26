@@ -70,9 +70,9 @@ export function npcShopQuote(db, { npcId, itemId, quantity = 1 } = {}) {
   const item = shop.inventory.find((i) => i.id === itemId);
   if (!item) return { ok: false, reason: "item_not_in_shop" };
   if (!Number.isInteger(quantity) || quantity < 1)
-    return { ok: false, reason: "invalid_quantity" };
+    {return { ok: false, reason: "invalid_quantity" };}
   if (quantity > item.quantity)
-    return { ok: false, reason: "insufficient_stock", stock: item.quantity };
+    {return { ok: false, reason: "insufficient_stock", stock: item.quantity };}
   let scarcityMult = 1.0;
   if (db) {
     try { scarcityMult = priceModulator(db, shop.worldId, item.resourceKind || item.id); }

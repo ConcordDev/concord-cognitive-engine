@@ -123,13 +123,13 @@ const sampleOf = (rows, limit) => ({
 function partyOf(ctx, input) {
   const party = isObj(input.party) ? input.party : null;
   if (!party || !strArr(party.members) || !party.members.length)
-    return { error: { ok: false, reason: "party-required",
-      note: "party.members must be non-empty caller-supplied member ids" } };
+    {return { error: { ok: false, reason: "party-required",
+      note: "party.members must be non-empty caller-supplied member ids" } };}
   const members = [...new Set(party.members)];
   if (!members.includes(ctx.userId))
-    return { error: { ok: false, reason: "viewer-not-in-party",
+    {return { error: { ok: false, reason: "viewer-not-in-party",
       userId: ctx.userId,
-      note: "authenticated user is not in the supplied party roster; roster not trusted for other parties" } };
+      note: "authenticated user is not in the supplied party roster; roster not trusted for other parties" } };}
   return { party: { id: typeof party.id === "string" ? party.id : null,
     leaderId: typeof party.leaderId === "string" ? party.leaderId : null,
     members } };
@@ -172,12 +172,12 @@ function allQuests() {
   if (!cache.has("allQuests")) {
     const quests = [...rootQuests()];
     for (const land of SUBWORLD_QUEST_LANDS)
-      for (const rel of listJson(`content/quests/sub-worlds/${land}`))
-        quests.push(...(rowsOf(rel) ?? []));
+      {for (const rel of listJson(`content/quests/sub-worlds/${land}`))
+        {quests.push(...(rowsOf(rel) ?? []));}}
     for (const rel of listJson("content/world/tunya/quests"))
-      quests.push(...(rowsOf(rel) ?? []));
+      {quests.push(...(rowsOf(rel) ?? []));}
     for (const rel of listJson("content/world/sere/quests"))
-      quests.push(...(rowsOf(rel) ?? []));
+      {quests.push(...(rowsOf(rel) ?? []));}
     cache.set("allQuests", quests);
   }
   return cache.get("allQuests");
@@ -216,7 +216,7 @@ reg("anti-cheat-basics", "MU-02", "cf.net.antiCheat", {
   checkMove: op((ctx, input) => {
     const next = isObj(input.next) ? input.next : null;
     if (!next || ![next.x, next.y, next.z].every(Number.isFinite))
-      return bad("next");
+      {return bad("next");}
     const store = stateful(ctx, "anticheat", () => ({
       ac: createAntiCheat({ enabled: true, enforce: false }),
       prev: null, prevAtMs: null, seq: 0 }));
@@ -249,7 +249,7 @@ reg("anti-cheat-basics", "MU-02", "cf.net.antiCheat", {
 reg("nameplates", "MU-M03", "cf.ui.nameplates", {
   plates: op((ctx, input) => {
     if (input.players !== undefined && !isArr(input.players))
-      return bad("players");
+      {return bad("players");}
     const safety = stateful(ctx, "safety", () => createSocialSafetyStore());
     const plates = deriveNameplates({ viewerId: ctx.userId,
       players: input.players ?? [], safety });
@@ -260,7 +260,7 @@ reg("nameplates", "MU-M03", "cf.ui.nameplates", {
   }),
   action: op((ctx, input) => {
     if (typeof input.targetId !== "string" || !input.targetId)
-      return bad("targetId");
+      {return bad("targetId");}
     if (typeof input.action !== "string") return bad("action");
     const safety = stateful(ctx, "safety", () => createSocialSafetyStore());
     const r = nameplateAction({ safety, viewerId: ctx.userId,
@@ -276,10 +276,10 @@ reg("nameplates", "MU-M03", "cf.ui.nameplates", {
 reg("overflow-instances", "MU-05", "cf.net.overflowInstances", {
   assign: op((ctx, input) => {
     if (typeof input.cellKey !== "string" || !input.cellKey)
-      return bad("cellKey");
+      {return bad("cellKey");}
     if (input.population !== undefined
         && (!Number.isInteger(input.population) || input.population < 0))
-      return bad("population");
+      {return bad("population");}
     // partyInstance is a server party-record assertion; a client
     // naming an instance could join another party's cell, so it is
     // stripped until a server party substrate feeds ctx (named).
@@ -311,7 +311,7 @@ reg("party-dungeon", "MU-M08", "cf.social.partyDungeon", {
   }),
   hit: op((ctx, input) => {
     if (typeof input.instanceId !== "string" || !input.instanceId)
-      return bad("instanceId");
+      {return bad("instanceId");}
     const store = stateful(ctx, "partyDungeon",
       () => createPartyDungeonStore());
     const r = store.hit({ instanceId: input.instanceId,
@@ -334,7 +334,7 @@ reg("party-hud", "MU-M07", "cf.ui.partyHud", {
     const { party, error } = partyOf(ctx, input);
     if (error) return error;
     if (input.vitalsByUser !== undefined && !isObj(input.vitalsByUser))
-      return bad("vitalsByUser");
+      {return bad("vitalsByUser");}
     const r = derivePartyHud({ party,
       vitalsByUser: input.vitalsByUser ?? {} });
     return wrap(r, { viewerId: ctx.userId,
@@ -345,7 +345,7 @@ reg("party-hud", "MU-M07", "cf.ui.partyHud", {
 reg("remote-players", "MU-M02", "cf.net.remotePlayers", {
   derive: op((ctx, input) => {
     if (input.streams !== undefined && !isObj(input.streams))
-      return bad("streams");
+      {return bad("streams");}
     const streams = { ...(input.streams ?? {}) };
     const selfExcluded = Object.hasOwn(streams, ctx.userId);
     delete streams[ctx.userId];
@@ -367,7 +367,7 @@ reg("remote-players", "MU-M02", "cf.net.remotePlayers", {
 reg("accessibility-audit", "AU-03", "cf.ui.accessibilityAudit", {
   audit: op((ctx, input) => {
     if (input.lines !== undefined && !isArr(input.lines))
-      return bad("lines");
+      {return bad("lines");}
     // Sources are the real server/lib concordia tree, never caller
     // text: a client cannot audit a doctored source set into a pass.
     const r = accessibilityAudit({ sources: libSources(),
@@ -384,7 +384,7 @@ reg("accessibility-audit", "AU-03", "cf.ui.accessibilityAudit", {
       note: "WCAG AA normal-text minimum; failing role pairs named with exact ratios" })),
   subtitles: op((ctx, input) => {
     if (input.lines !== undefined && !isArr(input.lines))
-      return bad("lines");
+      {return bad("lines");}
     return wrap(auditSubtitles({ lines: input.lines ?? [] }),
       { source: "caller-supplied subtitle lines; speaker null where source has none, not invented" });
   }),
@@ -406,7 +406,7 @@ reg("companions", "AD-05", "cf.play.companions", {
   }),
   recruit: op((ctx, input) => {
     if (typeof input.companionId !== "string" || !input.companionId)
-      return bad("companionId");
+      {return bad("companionId");}
     // Registry is server-compiled from authored rows only; a caller
     // registry would invent companions and is never accepted.
     const store = stateful(ctx, "companions", () => createCompanionStore({
@@ -443,7 +443,7 @@ reg("companions", "AD-05", "cf.play.companions", {
 reg("dungeon-roster", "AD-03", "cf.play.dungeonRoster", {
   roster: op((ctx, input) => {
     if (input.landIds !== undefined && !strArr(input.landIds))
-      return bad("landIds");
+      {return bad("landIds");}
     const landIds = (input.landIds ?? SPEC_LANDS).slice(0, 32);
     const r = compileDungeonRoster({ landIds });
     return wrap(r, { userId: ctx.userId, target: DUNGEON_TARGET,
@@ -451,14 +451,14 @@ reg("dungeon-roster", "AD-03", "cf.play.dungeonRoster", {
   }),
   encounter: op((ctx, input) => {
     if (typeof input.dungeonId !== "string" || !input.dungeonId)
-      return bad("dungeonId");
+      {return bad("dungeonId");}
     const r = compileDungeonRoster({ landIds: SPEC_LANDS });
     const dungeon = r.dungeons.find((d) => d.dungeonId === input.dungeonId);
-    if (!dungeon) return { ok: false, reason: "unknown-dungeon",
+    if (!dungeon) {return { ok: false, reason: "unknown-dungeon",
       dungeonId: input.dungeonId,
       authored: r.dungeons.map((d) => d.dungeonId),
       gap: r.reconciliation.gap,
-      note: "only authored encounters resolve; the 33-dungeon gap is not filled by guess" };
+      note: "only authored encounters resolve; the 33-dungeon gap is not filled by guess" };}
     return { ok: true, userId: ctx.userId, dungeon,
       reconciliation: r.reconciliation };
   }),
@@ -471,9 +471,9 @@ reg("localization", "AU-02", "cf.ui.localization", {
   // rows are labelled; locales exist only if caller supplies tables.
   report: op((ctx, input) => {
     if (input.quests !== undefined && !isArr(input.quests))
-      return bad("quests");
+      {return bad("quests");}
     if (input.locales !== undefined && !isObj(input.locales))
-      return bad("locales");
+      {return bad("locales");}
     const quests = input.quests ?? rootQuests();
     const r = localizationReport({ quests,
       uiStrings: isObj(input.uiStrings) ? input.uiStrings : {},
@@ -497,9 +497,9 @@ reg("localization", "AU-02", "cf.ui.localization", {
   }),
   validate: op((ctx, input) => {
     if (typeof input.locale !== "string" || !input.locale)
-      return bad("locale");
+      {return bad("locale");}
     if (input.translations !== undefined && !isObj(input.translations))
-      return bad("translations");
+      {return bad("translations");}
     const table = extractStringTable({ quests: rootQuests(),
       uiStrings: isObj(input.uiStrings) ? input.uiStrings : {} });
     const r = validateLocale(table, input.locale,
@@ -515,7 +515,7 @@ reg("localization", "AU-02", "cf.ui.localization", {
   localize: op((ctx, input) => {
     if (typeof input.key !== "string" || !input.key) return bad("key");
     if (typeof input.locale !== "string" || !input.locale)
-      return bad("locale");
+      {return bad("locale");}
     const table = extractStringTable({ quests: rootQuests() });
     const r = localize(table, isObj(input.locales) ? input.locales : {},
       input.locale, input.key);
@@ -539,7 +539,7 @@ reg("raids", "AD-04", "cf.play.raids", {
   }),
   open: op((ctx, input) => {
     if (typeof input.raidId !== "string" || !input.raidId)
-      return bad("raidId");
+      {return bad("raidId");}
     const { party, error } = partyOf(ctx, input);
     if (error) return error;
     const store = raidStore();
@@ -553,7 +553,7 @@ reg("raids", "AD-04", "cf.play.raids", {
   }),
   hit: op((ctx, input) => {
     if (typeof input.instanceId !== "string" || !input.instanceId)
-      return bad("instanceId");
+      {return bad("instanceId");}
     const store = raidStore();
     const r = store.hit({ instanceId: input.instanceId,
       userId: ctx.userId, damage: input.damage,
@@ -563,18 +563,18 @@ reg("raids", "AD-04", "cf.play.raids", {
   }),
   abandon: op((ctx, input) => {
     if (typeof input.instanceId !== "string" || !input.instanceId)
-      return bad("instanceId");
+      {return bad("instanceId");}
     const members = raidMembers.get(input.instanceId);
     if (members && !members.includes(ctx.userId))
-      return { ok: false, reason: "not-a-raid-member",
-        userId: ctx.userId };
+      {return { ok: false, reason: "not-a-raid-member",
+        userId: ctx.userId };}
     const store = raidStore();
     return wrap(store.abandon({ instanceId: input.instanceId }),
       { userId: ctx.userId, ccMoved: 0 });
   }),
   lockout: op((ctx, input) => {
     if (typeof input.raidId !== "string" || !input.raidId)
-      return bad("raidId");
+      {return bad("raidId");}
     const store = raidStore();
     return { ok: true, userId: ctx.userId, raidId: input.raidId,
       ...store.lockoutFor(input.raidId, ctx.userId, nowOf(ctx, input)),

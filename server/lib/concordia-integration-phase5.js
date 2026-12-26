@@ -79,7 +79,7 @@ reg("hub-vendors", "CI-03", "cf.econ.vendors", {
   // Quote only (scarcity-priced, same math as buy); debit stays REST.
   quote: op((ctx, input) => {
     if (typeof input.npcId !== "string" || typeof input.itemId !== "string")
-      return bad("npcId/itemId");
+      {return bad("npcId/itemId");}
     return npcShopQuote(ctx.db, { npcId: input.npcId,
       itemId: input.itemId, quantity: input.quantity ?? 1 });
   }),
@@ -104,7 +104,7 @@ reg("creator-storefronts", "CI-04", "cf.econ.stores", {
   recordIntent: op((ctx, input) => {
     const noDb = needDb(ctx); if (noDb) return noDb;
     if (typeof input.artifactId !== "string" || !input.artifactId)
-      return bad("artifactId");
+      {return bad("artifactId");}
     const r = purchaseArtifact(ctx.db, { buyerId: ctx.userId,
       artifactId: input.artifactId,
       tier: typeof input.tier === "string" ? input.tier : undefined });
@@ -192,8 +192,8 @@ reg("hollow-warden", "SY-C32", "cf.combat.hollowWarden", {
   // shared cap by the module (over-cap rejected whole).
   hit: op((ctx, input) => {
     const enc = ctx.state.get("encounter");
-    if (!enc) return { ok: false, reason: "no_encounter",
-      note: "create the encounter first; no boss state invented" };
+    if (!enc) {return { ok: false, reason: "no_encounter",
+      note: "create the encounter first; no boss state invented" };}
     if (!Number.isFinite(input.damage)) return bad("damage");
     const r = applyWardenHit(enc, { userId: ctx.userId, damage: input.damage });
     return r.ok ? { ...r, presenter: wardenPresenter(enc) } : r;
@@ -281,12 +281,12 @@ reg("spellcasting", "SY-C37", "cf.combat.spellcasting", {
 
 function hubLayout(input) {
   if (isObj(input.layout) && isArr(input.layout.buildings))
-    return { layout: input.layout, source: "caller-supplied layout rows" };
+    {return { layout: input.layout, source: "caller-supplied layout rows" };}
   try {
     const layout = JSON.parse(readFileSync(
       "content/world/concordia-hub/city-layout.json", "utf8"));
     if (layout && isArr(layout.buildings))
-      return { layout, source: "content/world/concordia-hub/city-layout.json" };
+      {return { layout, source: "content/world/concordia-hub/city-layout.json" };}
   } catch { /* fall through to honest refusal */ }
   return { layout: null, source: null };
 }
