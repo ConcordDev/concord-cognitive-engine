@@ -3,20 +3,20 @@
 /**
  * RealEstateActionPanel — Zillow + Redfin + Stessa-shape investor
  * workbench. Surfaces capRate / calc-mortgage / calc-affordability /
- * calc-rent-vs-buy + mint/DM/publish/agent.
+ * calc-rent-vs-buy + mint/agent.
  */
 
 import { readAgentReply } from '@/lib/agent-reply';
 import { useState } from 'react';
 import {
   Home, Percent, Calculator, Wallet, Scale,
-  Sparkles, Send, Globe, Wand2, Banknote,
+  Sparkles, Wand2, Banknote,
   Loader2, Check, AlertTriangle,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { api, apiHelpers, lensRun } from '@/lib/api/client';
+import { apiHelpers, lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
-import { usePipe, useRecallableAction, RecallSlot } from '@/components/panel-polish';
+import { usePipe } from '@/components/panel-polish';
 import { withContentLicense } from '@/components/dtu/ContentClassLicenseFields';
 
 interface MacroEnvelope<T> { ok: boolean; result?: T; error?: string }
@@ -31,7 +31,7 @@ async function callMacro<T>(action: string, input: Record<string, unknown>): Pro
 }
 
 type Feedback = { kind: 'ok' | 'err'; text: string } | null;
-type ActionId = 'cap' | 'cash' | 'mortgage' | 'afford' | 'rentBuy' | 'mint' | 'dm' | 'publish' | 'agent';
+type ActionId = 'cap' | 'cash' | 'mortgage' | 'afford' | 'rentBuy' | 'mint' | 'agent';
 
 function pickMessage(e: unknown): string {
   const ax = e as { response?: { data?: { error?: string } }; message?: string };
@@ -60,7 +60,6 @@ export function RealEstateActionPanel() {
   const [income, setIncome] = useState('');
   const [debts, setDebts] = useState('');
   const [monthlyRent, setMonthlyRent] = useState('');
-  const [recipient, setRecipient] = useState('');
 
   const [busy, setBusy] = useState<ActionId | null>(null);
   const [feedback, setFeedback] = useState<Feedback>(null);
@@ -70,26 +69,12 @@ export function RealEstateActionPanel() {
   const [affordResult, setAffordResult] = useState<AffordResult | null>(null);
   const [rentBuyResult, setRentBuyResult] = useState<RentBuyResult | null>(null);
   const [mintedDtuId, setMintedDtuId] = useState<string | null>(null);
-  const [publishedDtuId, setPublishedDtuId] = useState<string | null>(null);
   const [agentReply, setAgentReply] = useState<string | null>(null);
 
   const ok = (t: string) => setFeedback({ kind: 'ok', text: t });
   const err = (t: string) => setFeedback({ kind: 'err', text: t });
 
   const pipe = usePipe();
-  const dmRecall = useRecallableAction({
-    label: 'DM',
-    windowMs: 60_000,
-    onUndo: async (id) => { await api.delete(`/api/social/dm/${encodeURIComponent(id)}`); },
-  });
-  const publishRecall = useRecallableAction({
-    label: 'publish',
-    windowMs: 30_000,
-    onUndo: async (id) => {
-      await api.delete(`/api/dtus/${encodeURIComponent(id)}/publish`);
-      setPublishedDtuId(null);
-    },
-  });
 
   async function actCap() {
     setBusy('cap'); setFeedback(null);
@@ -152,33 +137,6 @@ export function RealEstateActionPanel() {
       if (id) { setMintedDtuId(id); pipe.publish('realestate.mintedDtuId', id, { label: `property ${id.slice(0, 8)}` }); ok(`Property DTU ${id.slice(0, 8)}…`); } else err('No DTU id.');
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
-  async function actDm() {
-    if (!recipient.trim()) { err('Recipient required.'); return; }
-    setBusy('dm'); setFeedback(null);
-    const body = [`🏠 Property: ${address || price}`, '', `Asking: $${parseFloat(price).toLocaleString()}`, capResult ? `Cap rate: ${capResult.capRatePct?.toFixed(2)}% (${capResult.band})` : '', mortgageResult ? `Mortgage: $${mortgageResult.monthly?.total?.toFixed(0)}/mo` : '', rentBuyResult ? `Rent-vs-buy: ${rentBuyResult.verdict}` : '', mintedDtuId ? `\n[DTU ${mintedDtuId}]` : ''].filter(Boolean).join('\n');
-    try {
-      const messageId = await dmRecall.run(async () => {
-        const r = await api.post('/api/social/dm', { toUserId: recipient.trim(), content: body });
-        if (r.data?.ok === false) throw new Error(r.data?.error ?? 'send failed');
-        return r.data?.message?.id as string;
-      });
-      if (messageId) { ok('Sent. 60s to recall.'); setRecipient(''); }
-    } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
-  }
-  async function actPublish() {
-    setBusy('publish'); setFeedback(null);
-    try {
-      const id = await publishRecall.run(async () => {
-        const r = await lensRun({ domain: 'dtu', name: 'create', input: withContentLicense({ title: `Investor analysis — ${address || price}`, tags: ['realestate', 'analysis', 'public'], source: 'realestate:analysis:publish', meta: { visibility: 'public', consent: { allowCitations: true }, anonymized: true, analysis: { price, capRate: capResult?.capRatePct, monthlyPayment: mortgageResult?.monthly?.total, rentBuy: rentBuyResult?.verdict } } }, 'knowledge', ['private', 'public_view', 'social_post']) });
-        const newId = r.data?.result?.dtu?.id ?? r.data?.result?.id;
-        if (!newId) throw new Error('No DTU id.');
-        const pub = await api.post(`/api/dtus/${encodeURIComponent(newId)}/publish`);
-        if (pub.data?.ok === false) throw new Error(pub.data?.error ?? 'publish failed');
-        return newId as string;
-      });
-      if (id) { setPublishedDtuId(id); pipe.publish('realestate.publishedDtuId', id, { label: `analysis ${id.slice(0, 8)}` }); ok(`Analysis published ${id.slice(0, 8)}… · 30s to recall.`); }
-    } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
-  }
   async function actAgent() {
     setBusy('agent'); setFeedback(null); setAgentReply(null);
     try {
@@ -196,8 +154,6 @@ export function RealEstateActionPanel() {
     { id: 'afford' as ActionId, label: 'Afford', desc: 'calc-affordability max price', icon: Wallet, accent: '#8b5cf6', handler: actAfford },
     { id: 'rentBuy' as ActionId, label: 'Rent v buy', desc: 'calc-rent-vs-buy break-even', icon: Scale, accent: '#f97316', handler: actRentBuy },
     { id: 'mint' as ActionId, label: mintedDtuId ? 'Saved' : 'Mint', desc: mintedDtuId ? `${mintedDtuId.slice(0, 8)}…` : 'Private property DTU', icon: Sparkles, accent: '#3b82f6', handler: actMint },
-    { id: 'dm' as ActionId, label: 'DM', desc: 'Send property analysis', icon: Send, accent: '#f472b6', handler: actDm },
-    { id: 'publish' as ActionId, label: publishedDtuId ? 'Published' : 'Publish', desc: publishedDtuId ? `${publishedDtuId.slice(0, 8)}…` : 'Anonymized analysis + federation', icon: Globe, accent: '#15803d', handler: actPublish },
     { id: 'agent' as ActionId, label: 'Negotiate', desc: 'Agent: best negotiation lever', icon: Wand2, accent: '#eab308', handler: actAgent },
   ];
 
@@ -211,7 +167,6 @@ export function RealEstateActionPanel() {
       <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
         <input type="text" value={address} onChange={(e) => setAddress(e.target.value)} className="md:col-span-3 bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white" placeholder="Address" />
         <input type="text" value={price} onChange={(e) => setPrice(e.target.value.replace(/\D/g, ''))} className="bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white font-mono" placeholder="Price $" />
-        <input type="text" value={recipient} onChange={(e) => setRecipient(e.target.value)} className="bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white" placeholder="DM recipient" />
         <input type="text" value={rentAnnual} onChange={(e) => setRentAnnual(e.target.value.replace(/\D/g, ''))} className="bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white font-mono" placeholder="Annual rent $" />
         <input type="text" value={expensesAnnual} onChange={(e) => setExpensesAnnual(e.target.value.replace(/\D/g, ''))} className="bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white font-mono" placeholder="Annual expenses $" />
         <input type="text" value={downPct} onChange={(e) => setDownPct(e.target.value.replace(/[^\d.]/g, ''))} className="bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white font-mono" placeholder="Down %" />
@@ -224,10 +179,6 @@ export function RealEstateActionPanel() {
         <input type="text" value={monthlyRent} onChange={(e) => setMonthlyRent(e.target.value.replace(/\D/g, ''))} className="bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white font-mono" placeholder="Comp rent $/mo" />
       </div>
 
-      <div className="flex items-center gap-2 flex-wrap">
-        <RecallSlot ctl={dmRecall} />
-        <RecallSlot ctl={publishRecall} />
-      </div>
 
       <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-2">
         {actions.map(a => {
