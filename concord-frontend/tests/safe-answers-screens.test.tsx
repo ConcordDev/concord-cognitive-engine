@@ -20,8 +20,9 @@ const store: Record<string, Array<Record<string, unknown>>> = {};
 const create = vi.fn(async (_v: Record<string, unknown>) => ({}));
 const update = vi.fn(async (_id: string, _v: Record<string, unknown>) => ({}));
 const remove = vi.fn(async (_id: string) => ({}));
+const loadFailed = vi.hoisted(() => ({ on: false }));
 vi.mock('@/lib/hooks/use-lens-data', () => ({
-  useLensData: (_d: string, type: string) => ({ items: store[type] || [], create, update, remove, isLoading: false, isError: false, error: null, refetch: vi.fn() }),
+  useLensData: (_d: string, type: string) => ({ items: store[type] || [], create, update, remove, isLoading: false, isError: loadFailed.on, error: null, refetch: vi.fn() }),
 }));
 const mutateAsync = vi.fn(async (_v: Record<string, unknown>) => ({ ok: true, result: { message: 'done' } }) as Record<string, unknown>);
 vi.mock('@/lib/hooks/use-lens-artifacts', () => ({ useRunArtifact: () => ({ mutateAsync, isPending: false }) }));
@@ -131,6 +132,14 @@ describe('aviation records', () => {
     fireEvent.click(screen.getByRole('button', { name: /Add yourself as a pilot/ }));
     fireEvent.click(screen.getByRole('button', { name: /Check the weather/ }));
     expect(onNavigate.mock.calls.map((c) => c[0])).toEqual(['fleet', 'pilots', 'weather']);
+  });
+
+  it('records that failed to load are not called an empty hangar', () => {
+    loadFailed.on = true;
+    try {
+      show(<DashboardPanel onNavigate={vi.fn()} />);
+      expect(screen.queryByTestId('aviation-empty-hangar')).toBeNull();
+    } finally { loadFailed.on = false; }
   });
 
   it('the dashboard shows the worked-out category, not the saved one', () => {

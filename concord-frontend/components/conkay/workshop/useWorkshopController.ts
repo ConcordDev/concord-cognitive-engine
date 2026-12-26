@@ -871,6 +871,9 @@ export function useWorkshopController({ guest = false, onDesigned, studyActive }
     guest, router, pathname, params, workspaceId, workspaceName,
     ws, inputs, setInputs, result, materials, status,
     section, setSection, workspaces, workspacesError, goWorkspace, createWorkspace,
+    // True until the stored conversation has come back, so the welcome
+    // never shows over a conversation that is still loading.
+    logLoading: !guest && logLoaded !== workspaceId,
     refreshKey, messages, busy, design, setDesign, viewMesh, setViewMesh, build, setBuild, selectedPart, setSelectedPart, liveBuild, buildBusy, editBuild, sizeBuild, checkUncertainty, openBuild, showBuild, buildError,
     keeping, runs, recordRun, view, setView, display, setDisplay, showDims, setShowDims,
     queue, cancelQueued, blank, setBlank, table, newDesign, openSavedModel, openShowcase,

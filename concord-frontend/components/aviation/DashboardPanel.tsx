@@ -169,7 +169,9 @@ export function DashboardPanel({
   });
 
   const anyLoading = flightQuery.isLoading || pilotQuery.isLoading || fleetQuery.isLoading || charterQuery.isLoading;
-  const emptyHangar = !anyLoading && flights.length === 0 && pilots.length === 0 && fleet.length === 0
+  // A list that failed to load is not an empty hangar.
+  const loadFailed = [flightQuery, pilotQuery, fleetQuery, mxQuery, charterQuery].some((q) => q.isError);
+  const emptyHangar = !anyLoading && !loadFailed && flights.length === 0 && pilots.length === 0 && fleet.length === 0
     && charters.length === 0 && workOrders.length === 0;
   if (emptyHangar) {
     return (

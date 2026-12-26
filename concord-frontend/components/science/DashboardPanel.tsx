@@ -50,11 +50,11 @@ export type DashboardJump = 'notebook' | 'samples' | 'equipment' | 'protocols';
 const QUIET_RECORDS = 3;
 
 export function DashboardPanel({ onOpen }: { onOpen?: (view: DashboardJump) => void } = {}) {
-  const { items: experiments } = useLensData<Experiment>('science', 'Experiment', { seed: [] });
-  const { items: samples } = useLensData<SampleData>('science', 'Sample', { seed: [] });
-  const { items: equipment } = useLensData<EquipmentData>('science', 'Equipment', { seed: [] });
-  const { items: analyses } = useLensData<AnalysisData>('science', 'Analysis', { seed: [] });
-  const { items: publications } = useLensData<PublicationData>('science', 'Publication', { seed: [] });
+  const { items: experiments, isError: experimentsFailed } = useLensData<Experiment>('science', 'Experiment', { seed: [] });
+  const { items: samples, isError: samplesFailed } = useLensData<SampleData>('science', 'Sample', { seed: [] });
+  const { items: equipment, isError: equipmentFailed } = useLensData<EquipmentData>('science', 'Equipment', { seed: [] });
+  const { items: analyses, isError: analysesFailed } = useLensData<AnalysisData>('science', 'Analysis', { seed: [] });
+  const { items: publications, isError: publicationsFailed } = useLensData<PublicationData>('science', 'Publication', { seed: [] });
 
   const dashboardStats = useMemo(() => {
     const activeExperiments = experiments.filter((i) => i.meta.status === 'active').length;
@@ -89,7 +89,9 @@ export function DashboardPanel({ onOpen }: { onOpen?: (view: DashboardJump) => v
   }, [experiments, samples, equipment, analyses, publications]);
 
   const records = experiments.length + samples.length + equipment.length + analyses.length + publications.length;
-  if (records < QUIET_RECORDS) {
+  // A list that failed to load is not an empty lab.
+  const loadFailed = experimentsFailed || samplesFailed || equipmentFailed || analysesFailed || publicationsFailed;
+  if (records < QUIET_RECORDS && !loadFailed) {
     const latest = experiments[0];
     const latestData = latest ? (latest.data as unknown as Experiment) : null;
     return (

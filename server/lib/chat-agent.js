@@ -1621,7 +1621,19 @@ async function _executeToolCallImpl(ctx, runMacro, lensActions, call) {
             }
           }
         }
-        const { solveDesignText, summarizeDesignSolve, feaUtilToColor } = await import("./conkay/nlp-design-intent.js");
+        const { solveDesignText, summarizeDesignSolve, feaUtilToColor, solveDistributedBeam } = await import("./conkay/nlp-design-intent.js");
+        // A beam under a distributed load (kN/m) has a closed form: answer with
+        // the checked numbers, no 3D step, so the check never dead-ends on a
+        // refusal or a busy 3D tool (Dec 25 walk).
+        {
+          const udl = solveDistributedBeam(text);
+          if (udl?.ok) {
+            return {
+              tool: call.tool, ok: true, key: "conkay_design.beam-udl", input: { text },
+              result: { ...udl, instruction: "Quote these figures with their steps: moment, stress against the allowable, utilization and pass or fail, deflection. Then list what was assumed and what was not checked. No 3D model was made; do not say one is shown." },
+            };
+          }
+        }
         const solved = solveDesignText(text);
         const summary = summarizeDesignSolve(solved);
         // Everyday CAD objects with no solver (phone stand, truss, gearbox,

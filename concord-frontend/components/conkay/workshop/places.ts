@@ -22,3 +22,12 @@ export const PLACES: Place[] = [
 const VIEWS = new Set<string>(PLACES.flatMap((p) => p.tools.map((t) => t.view)));
 export const isView = (v: string | null): v is WorkshopView => Boolean(v && VIEWS.has(v));
 export const placeOf = (v: WorkshopView): Place => PLACES.find((p) => p.tools.some((t) => t.view === v)) ?? PLACES[0];
+
+/** `?stage=` names a place (build, test, make, work; "workshop" means Build)
+ *  and opens that place's first tool. Anything else is not a place. */
+export function viewForStage(stage: string | null): WorkshopView | null {
+  if (!stage) return null;
+  const id = stage.toLowerCase() === 'workshop' ? 'build' : stage.toLowerCase();
+  const place = PLACES.find((p) => p.id === id || p.label.toLowerCase() === id);
+  return place ? place.tools[0].view : null;
+}
