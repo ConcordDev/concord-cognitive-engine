@@ -192,6 +192,19 @@ const EXPECTED_FLAGS = {
   "cf.play.bestiaryCrimeGrid": false, // SY-C28
   "cf.play.bestiaryDawnFrontier": false, // SY-C29
   "cf.assets.primReplacement": false, // AR-14
+  "cf.content.frontierSettlements": false, // CP-W17
+  "cf.content.dawnSettlements": false, // CP-W18
+  "cf.content.crucibleSettlements": false, // CP-W19
+  "cf.content.sereSettlements": false, // CP-W20
+  "cf.content.capitalInteriorsPart2": false, // CP-W22
+  "cf.content.wildernessPoisB": false, // CP-W27
+  "cf.world.regionalRoadsB": false, // WF-W25
+  "cf.play.bestiaryCrucibleSere": false, // SY-C30
+  "cf.combat.tideColossus": false, // SY-C33
+  "cf.play.worldBossSpawns": false, // SY-C34
+  "cf.quest.mainArc": false, // AD-06
+  "cf.play.crimeHeat": false, // AD-A27
+  "cf.play.factionWarsVisible": false, // AD-A28
 };
 
 const stubDeps = {

@@ -226,6 +226,19 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.play.bestiaryCrimeGrid': false, // SY-C28 Crime + Grid bestiary
   'cf.play.bestiaryDawnFrontier': false, // SY-C29 Dawn + Frontier bestiary
   'cf.assets.primReplacement': false, // AR-14 Replace continent prim Presents (S6)
+  'cf.content.frontierSettlements': false, // CP-W17 The Frontier
+  'cf.content.dawnSettlements': false, // CP-W18 The Permanent Dawn
+  'cf.content.crucibleSettlements': false, // CP-W19 The Crucible
+  'cf.content.sereSettlements': false, // CP-W20 Sere
+  'cf.content.capitalInteriorsPart2': false, // CP-W22 Interiors part 2 + Seven Spokes Inn
+  'cf.content.wildernessPoisB': false, // CP-W27 Wilderness POIs (b)
+  'cf.world.regionalRoadsB': false, // WF-W25 Regional roads (b)
+  'cf.play.bestiaryCrucibleSere': false, // SY-C30 Crucible + Sere bestiary
+  'cf.combat.tideColossus': false, // SY-C33 Tide Colossus
+  'cf.play.worldBossSpawns': false, // SY-C34 World boss spawns + Dawn nemesis
+  'cf.quest.mainArc': false, // AD-06 Main arc completion (incl. Sere)
+  'cf.play.crimeHeat': false, // AD-A27 Crime heat
+  'cf.play.factionWarsVisible': false, // AD-A28 Faction wars visible
 });
 
 const FLAG_ENV = Object.freeze({
@@ -404,6 +417,19 @@ const FLAG_ENV = Object.freeze({
   'cf.play.bestiaryCrimeGrid': 'CONCORDIA_FF_PLAY_BESTIARY_CRIME_GRID',
   'cf.play.bestiaryDawnFrontier': 'CONCORDIA_FF_PLAY_BESTIARY_DAWN_FRONTIER',
   'cf.assets.primReplacement': 'CONCORDIA_FF_ASSETS_PRIM_REPLACEMENT',
+  'cf.content.frontierSettlements': 'CONCORDIA_FF_CONTENT_FRONTIER_SETTLEMENTS',
+  'cf.content.dawnSettlements': 'CONCORDIA_FF_CONTENT_DAWN_SETTLEMENTS',
+  'cf.content.crucibleSettlements': 'CONCORDIA_FF_CONTENT_CRUCIBLE_SETTLEMENTS',
+  'cf.content.sereSettlements': 'CONCORDIA_FF_CONTENT_SERE_SETTLEMENTS',
+  'cf.content.capitalInteriorsPart2': 'CONCORDIA_FF_CONTENT_CAPITAL_INTERIORS_PART2',
+  'cf.content.wildernessPoisB': 'CONCORDIA_FF_CONTENT_WILDERNESS_POIS_B',
+  'cf.world.regionalRoadsB': 'CONCORDIA_FF_WORLD_REGIONAL_ROADS_B',
+  'cf.play.bestiaryCrucibleSere': 'CONCORDIA_FF_PLAY_BESTIARY_CRUCIBLE_SERE',
+  'cf.combat.tideColossus': 'CONCORDIA_FF_COMBAT_TIDE_COLOSSUS',
+  'cf.play.worldBossSpawns': 'CONCORDIA_FF_PLAY_WORLD_BOSS_SPAWNS',
+  'cf.quest.mainArc': 'CONCORDIA_FF_QUEST_MAIN_ARC',
+  'cf.play.crimeHeat': 'CONCORDIA_FF_PLAY_CRIME_HEAT',
+  'cf.play.factionWarsVisible': 'CONCORDIA_FF_PLAY_FACTION_WARS_VISIBLE',
 });
 
 /**

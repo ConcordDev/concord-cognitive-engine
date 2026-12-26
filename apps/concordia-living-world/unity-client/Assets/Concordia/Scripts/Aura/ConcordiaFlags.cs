@@ -551,6 +551,45 @@ namespace Concordia.Aura
         /// <summary>cf.assets.primReplacement — AR-14 Replace continent prim Presents (S6). Default OFF.</summary>
         public const string AssetsPrimReplacement = "cf.assets.primReplacement";
 
+        /// <summary>cf.content.frontierSettlements — CP-W17 The Frontier. Default OFF.</summary>
+        public const string ContentFrontierSettlements = "cf.content.frontierSettlements";
+
+        /// <summary>cf.content.dawnSettlements — CP-W18 The Permanent Dawn. Default OFF.</summary>
+        public const string ContentDawnSettlements = "cf.content.dawnSettlements";
+
+        /// <summary>cf.content.crucibleSettlements — CP-W19 The Crucible. Default OFF.</summary>
+        public const string ContentCrucibleSettlements = "cf.content.crucibleSettlements";
+
+        /// <summary>cf.content.sereSettlements — CP-W20 Sere. Default OFF.</summary>
+        public const string ContentSereSettlements = "cf.content.sereSettlements";
+
+        /// <summary>cf.content.capitalInteriorsPart2 — CP-W22 Interiors part 2 + Seven Spokes Inn. Default OFF.</summary>
+        public const string ContentCapitalInteriorsPart2 = "cf.content.capitalInteriorsPart2";
+
+        /// <summary>cf.content.wildernessPoisB — CP-W27 Wilderness POIs (b). Default OFF.</summary>
+        public const string ContentWildernessPoisB = "cf.content.wildernessPoisB";
+
+        /// <summary>cf.world.regionalRoadsB — WF-W25 Regional roads (b). Default OFF.</summary>
+        public const string WorldRegionalRoadsB = "cf.world.regionalRoadsB";
+
+        /// <summary>cf.play.bestiaryCrucibleSere — SY-C30 Crucible + Sere bestiary. Default OFF.</summary>
+        public const string PlayBestiaryCrucibleSere = "cf.play.bestiaryCrucibleSere";
+
+        /// <summary>cf.combat.tideColossus — SY-C33 Tide Colossus. Default OFF.</summary>
+        public const string CombatTideColossus = "cf.combat.tideColossus";
+
+        /// <summary>cf.play.worldBossSpawns — SY-C34 World boss spawns + Dawn nemesis. Default OFF.</summary>
+        public const string PlayWorldBossSpawns = "cf.play.worldBossSpawns";
+
+        /// <summary>cf.quest.mainArc — AD-06 Main arc completion (incl. Sere). Default OFF.</summary>
+        public const string QuestMainArc = "cf.quest.mainArc";
+
+        /// <summary>cf.play.crimeHeat — AD-A27 Crime heat. Default OFF.</summary>
+        public const string PlayCrimeHeat = "cf.play.crimeHeat";
+
+        /// <summary>cf.play.factionWarsVisible — AD-A28 Faction wars visible. Default OFF.</summary>
+        public const string PlayFactionWarsVisible = "cf.play.factionWarsVisible";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -728,6 +767,19 @@ namespace Concordia.Aura
             { PlayBestiaryCrimeGrid, false },
             { PlayBestiaryDawnFrontier, false },
             { AssetsPrimReplacement, false },
+            { ContentFrontierSettlements, false },
+            { ContentDawnSettlements, false },
+            { ContentCrucibleSettlements, false },
+            { ContentSereSettlements, false },
+            { ContentCapitalInteriorsPart2, false },
+            { ContentWildernessPoisB, false },
+            { WorldRegionalRoadsB, false },
+            { PlayBestiaryCrucibleSere, false },
+            { CombatTideColossus, false },
+            { PlayWorldBossSpawns, false },
+            { QuestMainArc, false },
+            { PlayCrimeHeat, false },
+            { PlayFactionWarsVisible, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
