@@ -20,7 +20,8 @@ import {
   AlertTriangle, CheckCircle2,
   Layers, FileJson, FileSpreadsheet, Save, FolderOpen, X,
   Shuffle, Sigma, Boxes, DollarSign, Users,
-  Hash, ToggleLeft, ToggleRight, Info, Workflow
+  Hash, ToggleLeft, ToggleRight, Info, Workflow,
+  Loader2,
 } from 'lucide-react';
 import { ErrorState } from '@/components/common/EmptyState';
 import { useUIStore } from '@/store/ui';
@@ -738,8 +739,9 @@ export function SimConsole() {
 
   // ── Handlers ───────────────────────────────────────────────────────────────
 
+  const [savingScenario, setSavingScenario] = useState(false);
   const handleSaveScenario = useCallback(async () => {
-    if (!editingScenario) return;
+    if (!editingScenario || savingScenario) return;
     const rangeProblem = variableRangeProblem(editingScenario.variables || []);
     if (rangeProblem) {
       useUIStore.getState().addToast({ type: 'error', message: rangeProblem });
@@ -750,6 +752,7 @@ export function SimConsole() {
       data: { ...editingScenario, updatedAt: new Date().toISOString() },
       meta: { tags: [editingScenario.modelType], status: 'draft' },
     };
+    setSavingScenario(true);
     try {
       if (editingScenario.id && scenarios.find(s => s.id === editingScenario.id)) {
         await updateScenarioArtifact(editingScenario.id, payload);
@@ -767,8 +770,10 @@ export function SimConsole() {
         type: 'error',
         message: err instanceof Error ? err.message : 'Save scenario failed',
       });
+    } finally {
+      setSavingScenario(false);
     }
-  }, [editingScenario, scenarios, createScenarioArtifact, updateScenarioArtifact]);
+  }, [editingScenario, savingScenario, scenarios, createScenarioArtifact, updateScenarioArtifact]);
 
   const handleDeleteScenario = useCallback(async (id: string) => {
     await removeScenarioArtifact(id);
@@ -835,6 +840,7 @@ export function SimConsole() {
       meta: { tags: ['run', scenario.modelType], status: 'running' },
     });
     const artifactId = extractRunArtifactId(created, runId);
+    setSelectedRunId(artifactId);
     setActiveTab('runs');
 
     try {
@@ -864,6 +870,9 @@ export function SimConsole() {
         meta: { tags: ['run', scenario.modelType], status: 'completed' },
       });
 
+      // The run just finished is the one the person wants to read: open it in Results.
+      setSelectedRunId(artifactId);
+      setActiveTab('results');
       useUIStore.getState().addToast({
         type: 'success',
         message: `Simulation "${scenario.name}" completed — ${iterations.toLocaleString()} iterations in ${formatDuration(duration)}.`,
@@ -1644,10 +1653,11 @@ export function SimConsole() {
                 </button>
                 <button
                   onClick={handleSaveScenario}
-                  disabled={!editingScenario.name}
+                  disabled={!editingScenario.name || savingScenario}
+                  aria-busy={savingScenario}
                   className={ds.btnPrimary}
                 >
-                  <Save className="w-4 h-4" /> Save Scenario
+                  {savingScenario ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} {savingScenario ? 'Saving…' : 'Save Scenario'}
                 </button>
               </div>
             </div>
