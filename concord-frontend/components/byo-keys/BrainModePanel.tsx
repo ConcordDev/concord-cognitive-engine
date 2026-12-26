@@ -135,7 +135,7 @@ export function BrainModePanel({ onModeChange, compact = false }: Props = {}) {
     // pretending the account is already Private.
     const next: BrainMode = isPrivate ? 'high_power' : 'private';
     const canToggle = next === 'private' || highPowerAllowed;
-    const label = isPrivate ? 'Private' : isHighPower ? 'High Power' : 'Mode?';
+    const label = isPrivate ? 'Standard' : isHighPower ? 'High Power' : 'Mode?';
     return (
       <div className="relative">
         <button
@@ -147,10 +147,10 @@ export function BrainModePanel({ onModeChange, compact = false }: Props = {}) {
           aria-label={`Brain mode: ${label}`}
           title={
             isPrivate
-              ? 'Private — replies come only from Concord’s shared AI, which runs at an outside provider for now. Tap to switch to High Power.'
+              ? 'Standard — replies come only from Concord’s shared AI, which runs at an outside provider for now. Tap to switch to High Power.'
               : isHighPower
-              ? 'High Power — messages may go to Google/Mistral/Groq. Tap to switch back to Private.'
-              : 'Brain mode could not be read. Tap to set Private.'
+              ? 'High Power — messages may go to Google/Mistral/Groq. Tap to switch back to Standard.'
+              : 'Brain mode could not be read. Tap to set Standard.'
           }
           className={`flex items-center gap-1.5 px-2.5 py-2 rounded-lg border text-sm font-medium transition-colors disabled:opacity-60 ${
             isPrivate
@@ -172,7 +172,7 @@ export function BrainModePanel({ onModeChange, compact = false }: Props = {}) {
             data-testid="brain-mode-confirm"
             className="absolute right-0 z-20 mt-2 w-72 rounded-lg border border-amber-500/40 bg-zinc-950 p-3"
           >
-            <p id="brain-mode-confirm-title" className="text-xs font-medium text-amber-200">Leave Private mode?</p>
+            <p id="brain-mode-confirm-title" className="text-xs font-medium text-amber-200">Leave Standard mode?</p>
             <p className="mt-1 text-[11px] text-zinc-300 leading-snug">{highPowerConfirmCopy()}</p>
             <div className="mt-3 flex gap-2">
               <button
@@ -206,7 +206,7 @@ export function BrainModePanel({ onModeChange, compact = false }: Props = {}) {
       className="rounded-xl bg-zinc-900/60 ring-1 ring-zinc-800 p-4 sm:p-6 mb-6"
     >
       <div className="flex items-center justify-between gap-3 mb-3">
-        <h2 className="text-sm font-semibold text-zinc-100">Private Mode / High Power Mode</h2>
+        <h2 className="text-sm font-semibold text-zinc-100">Standard Mode / High Power Mode</h2>
         {loaded && (
           <span
             data-testid="brain-mode-current"
@@ -214,7 +214,7 @@ export function BrainModePanel({ onModeChange, compact = false }: Props = {}) {
               isPrivate ? 'bg-emerald-500/15 text-emerald-300' : isHighPower ? 'bg-amber-500/15 text-amber-300' : 'bg-zinc-700/40 text-zinc-300'
             }`}
           >
-            {isPrivate ? 'PRIVATE' : isHighPower ? 'HIGH POWER' : 'UNKNOWN'}
+            {isPrivate ? 'STANDARD' : isHighPower ? 'HIGH POWER' : 'UNKNOWN'}
           </span>
         )}
       </div>
@@ -244,7 +244,7 @@ export function BrainModePanel({ onModeChange, compact = false }: Props = {}) {
               </span>
             )}
           </div>
-          <div className="text-xs font-medium text-zinc-100">Private — Concord&apos;s shared AI</div>
+          <div className="text-xs font-medium text-zinc-100">Standard — Concord&apos;s shared AI</div>
           <p className="mt-1 text-[11px] text-zinc-400 leading-snug">
             For now, Concord&apos;s AI runs on a cloud model from an outside provider. What you send to
             the AI, and any saved work it uses, goes to that provider. Everything else you do
@@ -293,7 +293,7 @@ export function BrainModePanel({ onModeChange, compact = false }: Props = {}) {
           className="mt-3 rounded-lg border border-amber-500/40 bg-zinc-950 p-3"
         >
           <p id="brain-mode-confirm-title" className="text-xs font-medium text-amber-200">
-            Leave Private mode?
+            Leave Standard mode?
           </p>
           <p className="mt-1 text-[11px] text-zinc-300 leading-snug" data-testid="brain-mode-confirm-copy">
             {highPowerConfirmCopy()}
@@ -329,7 +329,7 @@ export function BrainModePanel({ onModeChange, compact = false }: Props = {}) {
       )}
       {isPrivate && (
         <p className="mt-3 text-[11px] text-zinc-400" data-testid="brain-mode-private-note">
-          Private Mode never uses High Power&apos;s providers. Your own keys are a separate choice, above.
+          Standard Mode never uses High Power&apos;s providers. Your own keys are a separate choice, above.
         </p>
       )}
     </section>

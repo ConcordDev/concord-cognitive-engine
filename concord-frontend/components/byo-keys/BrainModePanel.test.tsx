@@ -36,7 +36,7 @@ describe('BrainModePanel', () => {
     render(<BrainModePanel />);
 
     await waitFor(() => expect(lensRunMock).toHaveBeenCalledWith('byo_keys', 'get_brain_mode', {}));
-    expect(await screen.findByTestId('brain-mode-current')).toHaveTextContent('PRIVATE');
+    expect(await screen.findByTestId('brain-mode-current')).toHaveTextContent('STANDARD');
     expect(screen.getByTestId('brain-mode-select-private')).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByTestId('brain-mode-select-high-power')).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByTestId('brain-mode-private-note')).toBeInTheDocument();
@@ -84,7 +84,7 @@ describe('BrainModePanel', () => {
     });
 
     render(<BrainModePanel />);
-    await waitFor(() => expect(screen.getByTestId('brain-mode-current')).toHaveTextContent('PRIVATE'));
+    await waitFor(() => expect(screen.getByTestId('brain-mode-current')).toHaveTextContent('STANDARD'));
 
     fireEvent.click(screen.getByTestId('brain-mode-select-high-power'));
     expect(screen.getByTestId('brain-mode-confirm')).toBeInTheDocument();
@@ -109,7 +109,7 @@ describe('BrainModePanel', () => {
 
     expect(screen.queryByTestId('brain-mode-confirm')).toBeNull();
     expect(lensRunMock).toHaveBeenCalledTimes(1);
-    expect(screen.getByTestId('brain-mode-current')).toHaveTextContent('PRIVATE');
+    expect(screen.getByTestId('brain-mode-current')).toHaveTextContent('STANDARD');
   });
 
   it('switching from High Power back to Private writes immediately, with no confirm', async () => {
@@ -186,14 +186,14 @@ describe('BrainModePanel', () => {
     });
 
     render(<BrainModePanel />);
-    await waitFor(() => expect(screen.getByTestId('brain-mode-current')).toHaveTextContent('PRIVATE'));
+    await waitFor(() => expect(screen.getByTestId('brain-mode-current')).toHaveTextContent('STANDARD'));
 
     fireEvent.click(screen.getByTestId('brain-mode-select-high-power'));
     fireEvent.click(screen.getByTestId('brain-mode-confirm-high-power'));
 
     expect(await screen.findByTestId('brain-mode-error')).toHaveTextContent('invalid_brain_mode');
     // The badge must NOT have flipped on a failed write.
-    expect(screen.getByTestId('brain-mode-current')).toHaveTextContent('PRIVATE');
+    expect(screen.getByTestId('brain-mode-current')).toHaveTextContent('STANDARD');
   });
 
   describe('rollout gate (CONCORD_HIGH_POWER_ALLOWLIST, highPowerAllowed from get_brain_mode)', () => {
@@ -251,7 +251,7 @@ describe('BrainModePanel', () => {
 
       fireEvent.click(screen.getByTestId('brain-mode-select-private'));
       await waitFor(() => expect(lensRunMock).toHaveBeenCalledWith('byo_keys', 'set_brain_mode', { brainMode: 'private' }));
-      await waitFor(() => expect(screen.getByTestId('brain-mode-current')).toHaveTextContent('PRIVATE'));
+      await waitFor(() => expect(screen.getByTestId('brain-mode-current')).toHaveTextContent('STANDARD'));
     });
 
     it('compact pill always shows a text label, including High Power', async () => {
@@ -274,7 +274,7 @@ describe('BrainModePanel', () => {
       fireEvent.click(screen.getByTestId('brain-mode-panel'));
       expect(screen.queryByTestId('brain-mode-confirm')).toBeNull();
       await waitFor(() => expect(lensRunMock).toHaveBeenCalledWith('byo_keys', 'set_brain_mode', { brainMode: 'private' }));
-      await waitFor(() => expect(screen.getByTestId('brain-mode-pill-label')).toHaveTextContent('Private'));
+      await waitFor(() => expect(screen.getByTestId('brain-mode-pill-label')).toHaveTextContent('Standard'));
     });
 
     it('re-reads the mode when the tab regains focus (changed on another device)', async () => {
@@ -285,7 +285,7 @@ describe('BrainModePanel', () => {
         data: { ok: true, result: { brainMode: 'high_power', brainModeSetAt: 2 }, error: null },
       });
       render(<BrainModePanel compact />);
-      await waitFor(() => expect(screen.getByTestId('brain-mode-pill-label')).toHaveTextContent('Private'));
+      await waitFor(() => expect(screen.getByTestId('brain-mode-pill-label')).toHaveTextContent('Standard'));
 
       fireEvent.focus(window);
       await waitFor(() => expect(screen.getByTestId('brain-mode-pill-label')).toHaveTextContent('High Power'));

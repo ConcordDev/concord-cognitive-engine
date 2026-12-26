@@ -91,6 +91,21 @@ export function writeSovereignty(state, authUsers, userId, record) {
  * a failed audit names the same invariants the monitor shows as
  * violated, and a fully-enforced record passes whole.
  */
+// The two ethos lines that are only true while the shared AI runs locally.
+export const LOCAL_ONLY_INVARIANTS = Object.freeze(["LOCAL_FIRST_DEFAULT", "CLOUD_LLM_OPT_IN_ONLY"]);
+const CLOUD_NOTE = "Not in effect right now: Concord's shared AI runs on a cloud model from an outside provider, so what you send it leaves Concord's servers. This turns back on when the shared AI runs locally again.";
+
+/**
+ * Lock used to show every ethos line as "enforced" by construction. The two
+ * local-only lines are false while the shared AI runs in the cloud, so they
+ * read "warning" with the plain reason instead.
+ */
+export function withCloudTruth(invariants, sharedAiInCloud) {
+  const list = Array.isArray(invariants) ? invariants : [];
+  if (!sharedAiInCloud) return list;
+  return list.map((inv) => (LOCAL_ONLY_INVARIANTS.includes(inv?.name) ? { ...inv, status: "warning", description: CLOUD_NOTE } : inv));
+}
+
 export function auditChecksFromInvariants(invariants) {
   const list = Array.isArray(invariants) ? invariants : [];
   return list.map((inv) => ({
