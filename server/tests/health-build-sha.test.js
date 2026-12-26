@@ -59,7 +59,7 @@ function mountHealth() {
 function callHealth(handler) {
   return new Promise((resolve, reject) => {
     const res = { _code: 200, status(c) { this._code = c; return this; }, json(j) { resolve({ code: this._code, body: j }); } };
-    handler({ headers: {} }, res, (e) => reject(e || new Error("next() called")));
+    handler({ headers: {}, socket: { remoteAddress: "127.0.0.1" } }, res, (e) => reject(e || new Error("next() called")));
   });
 }
 
