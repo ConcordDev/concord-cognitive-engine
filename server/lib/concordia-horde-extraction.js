@@ -15,12 +15,12 @@ const finite = (v) => Number.isFinite(v);
 export function createRun({ durationMs, extractionZone,
     nowMs = 0 } = {}) {
   if (!finite(durationMs) || durationMs <= 0)
-    return { ok: false, reason: "duration-required",
-      note: "no canon run duration in tree; caller supplies it" };
+    {return { ok: false, reason: "duration-required",
+      note: "no canon run duration in tree; caller supplies it" };}
   const z = extractionZone;
   if (!z || !finite(z.x) || !finite(z.z) ||
       !finite(z.radiusM) || z.radiusM <= 0)
-    return { ok: false, reason: "extraction-zone-required" };
+    {return { ok: false, reason: "extraction-zone-required" };}
   if (!finite(nowMs)) return { ok: false, reason: "invalid-clock" };
   return { ok: true, run: { status: "active", startedAtMs: nowMs,
     deadlineMs: nowMs + durationMs, durationMs,
@@ -29,8 +29,8 @@ export function createRun({ durationMs, extractionZone,
 }
 export function tickRun(run, nowMs) {
   if (!run || run.status !== "active")
-    return { ok: false, reason: "run-not-active",
-      status: run?.status ?? null };
+    {return { ok: false, reason: "run-not-active",
+      status: run?.status ?? null };}
   if (!finite(nowMs)) return { ok: false, reason: "invalid-clock" };
   if (nowMs > run.deadlineMs) run.status = "failed-timeout";
   return { ok: true, status: run.status,
@@ -38,21 +38,21 @@ export function tickRun(run, nowMs) {
 }
 export function recordWaveClear(run, { serverEvent = false } = {}) {
   if (!run || run.status !== "active")
-    return { ok: false, reason: "run-not-active" };
+    {return { ok: false, reason: "run-not-active" };}
   if (serverEvent !== true)
-    return { ok: false, reason: "client-claim-refused",
-      note: "wave clears are server events only" };
+    {return { ok: false, reason: "client-claim-refused",
+      note: "wave clears are server events only" };}
   run.wavesCleared++;
   return { ok: true, wavesCleared: run.wavesCleared };
 }
 export function extractRun(run, { position, nowMs,
     rewardOrigin = "gameplay", rewardSparks = null } = {}) {
   if (!run || run.status !== "active")
-    return { ok: false, reason: "run-not-active",
-      status: run?.status ?? null };
+    {return { ok: false, reason: "run-not-active",
+      status: run?.status ?? null };}
   if (!position || !finite(position.x) || !finite(position.z) ||
       !finite(nowMs))
-    return { ok: false, reason: "invalid-position-or-clock" };
+    {return { ok: false, reason: "invalid-position-or-clock" };}
   if (nowMs > run.deadlineMs) {
     run.status = "failed-timeout";
     return { ok: false, reason: "deadline-passed",
@@ -61,14 +61,14 @@ export function extractRun(run, { position, nowMs,
   const distanceM = Math.hypot(position.x - run.extractionZone.x,
     position.z - run.extractionZone.z);
   if (distanceM > run.extractionZone.radiusM)
-    return { ok: false, reason: "outside-extraction-zone",
-      distanceM, radiusM: run.extractionZone.radiusM };
+    {return { ok: false, reason: "outside-extraction-zone",
+      distanceM, radiusM: run.extractionZone.radiusM };}
   const currency = currencyForProvenance(rewardOrigin);
   if (currency !== "sparks")
-    return { ok: false, reason: currency
+    {return { ok: false, reason: currency
         ? "concord-coin-territory-record-only-money-off"
         : "unknown-provenance-never-guessed",
-      currency, ccMoved: 0, status: run.status };
+      currency, ccMoved: 0, status: run.status };}
   run.status = "extracted";
   return { ok: true, status: run.status, distanceM,
     wavesCleared: run.wavesCleared,

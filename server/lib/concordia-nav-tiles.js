@@ -16,10 +16,10 @@ export const NAV_THRESHOLDS = Object.freeze({
 export function buildNavTileGraph({ sideM = 2000, heightAt,
     samplesPerTileSide = 9, thresholds = NAV_THRESHOLDS } = {}) {
   if (typeof heightAt !== "function")
-    return { ok: false, reason: "heightAt sample function required; no heights invented" };
+    {return { ok: false, reason: "heightAt sample function required; no heights invented" };}
   const perSide = Math.ceil(sideM / TILE_SIZE_M);
   const tiles = [];
-  for (let tz = 0; tz < perSide; tz++) for (let tx = 0; tx < perSide; tx++) {
+  for (let tz = 0; tz < perSide; tz++) {for (let tx = 0; tx < perSide; tx++) {
     const minX = -sideM / 2 + tx * TILE_SIZE_M;
     const minZ = -sideM / 2 + tz * TILE_SIZE_M;
     const maxX = Math.min(minX + TILE_SIZE_M, sideM / 2);
@@ -28,7 +28,7 @@ export function buildNavTileGraph({ sideM = 2000, heightAt,
     const stepX = (maxX - minX) / (samplesPerTileSide - 1);
     const stepZ = (maxZ - minZ) / (samplesPerTileSide - 1);
     for (let iz = 0; iz < samplesPerTileSide - 1; iz++)
-      for (let ix = 0; ix < samplesPerTileSide - 1; ix++) {
+      {for (let ix = 0; ix < samplesPerTileSide - 1; ix++) {
         const x = minX + ix * stepX, z = minZ + iz * stepZ;
         const h = heightAt(x, z);
         hMin = Math.min(hMin, h); hMax = Math.max(hMax, h);
@@ -36,20 +36,20 @@ export function buildNavTileGraph({ sideM = 2000, heightAt,
           Math.abs(heightAt(x + stepX, z) - h) / stepX,
           Math.abs(heightAt(x, z + stepZ) - h) / stepZ);
         cells++; if (slope <= thresholds.maxSlope) walkableCells++;
-      }
+      }}
     const walkableFraction = cells ? walkableCells / cells : 0;
     tiles.push({ id: `t${tx}_${tz}`, tx, tz, minX, minZ, maxX, maxZ,
       heightMin: hMin, heightMax: hMax, walkableFraction,
       walkable: walkableFraction >= thresholds.minWalkableFraction });
-  }
+  }}
   const byId = new Map(tiles.map((t) => [t.id, t]));
   const edges = [];
   for (const t of tiles) {
     if (!t.walkable) continue;
     for (const [dx, dz] of [[1, 0], [0, 1]]) {
       const n = byId.get(`t${t.tx + dx}_${t.tz + dz}`);
-      if (n?.walkable) edges.push({ from: t.id, to: n.id,
-        cost: TILE_SIZE_M });
+      if (n?.walkable) {edges.push({ from: t.id, to: n.id,
+        cost: TILE_SIZE_M });}
     }
   }
   return { ok: true, sideM, tileSizeM: TILE_SIZE_M, perSide, tiles,
@@ -84,8 +84,8 @@ export function navPath(graph, fromId, toId) {
     }
   }
   if (!dist.has(toId))
-    return { ok: false, reason: "unreachable in tile graph",
-      from: fromId, to: toId, baked: false };
+    {return { ok: false, reason: "unreachable in tile graph",
+      from: fromId, to: toId, baked: false };}
   const path = [toId];
   while (path[0] !== fromId) path.unshift(prev.get(path[0]));
   return { ok: true, path, costM: dist.get(toId), baked: false,

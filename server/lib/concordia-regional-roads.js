@@ -13,7 +13,7 @@ export function regionalRoadGraph(specs = []) {
   const byId = new Map(list.map((s) => [s.countryId, s]));
   const edges = [], asymmetric = [], unknownTargets = [];
   for (const s of list)
-    for (const r of s.neighbourRoads ?? []) {
+    {for (const r of s.neighbourRoads ?? []) {
       const target = byId.get(r.to);
       if (!target) { unknownTargets.push(
         { from: s.countryId, to: r.to }); continue; }
@@ -25,7 +25,7 @@ export function regionalRoadGraph(specs = []) {
       const back = (target.neighbourRoads ?? [])
         .some((x) => x.to === s.countryId);
       if (!back) asymmetric.push({ from: s.countryId, to: r.to });
-    }
+    }}
   edges.sort((a, b) => a.from.localeCompare(b.from)
     || a.to.localeCompare(b.to));
   return { nodes: list.map((s) => ({ countryId: s.countryId,
@@ -50,8 +50,8 @@ export function roadPath(graph, fromId, toId,
     adj.get(e.to).push([e.from, e.distanceUnits]);
   }
   if (!adj.has(fromId) && fromId !== toId)
-    return { ok: false, reason: "origin has no declared roads",
-      from: fromId, to: toId };
+    {return { ok: false, reason: "origin has no declared roads",
+      from: fromId, to: toId };}
   const dist = new Map([[fromId, 0]]), prev = new Map();
   const queue = [[0, fromId]];
   while (queue.length) {
@@ -66,8 +66,8 @@ export function roadPath(graph, fromId, toId,
     }
   }
   if (!dist.has(toId))
-    return { ok: false, reason: "unreachable via declared roads",
-      from: fromId, to: toId };
+    {return { ok: false, reason: "unreachable via declared roads",
+      from: fromId, to: toId };}
   const path = [toId];
   while (path[0] !== fromId) path.unshift(prev.get(path[0]));
   const distanceUnits = dist.get(toId);
@@ -82,7 +82,7 @@ export function roadPath(graph, fromId, toId,
 export function unreachablePairs(graph) {
   const ids = (graph?.nodes ?? []).map((n) => n.countryId);
   const out = [];
-  for (const a of ids) for (const b of ids)
-    if (a < b && !roadPath(graph, a, b).ok) out.push([a, b]);
+  for (const a of ids) {for (const b of ids)
+    {if (a < b && !roadPath(graph, a, b).ok) out.push([a, b]);}}
   return out;
 }

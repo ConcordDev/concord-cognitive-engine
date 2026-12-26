@@ -12,9 +12,9 @@
 export function deriveWater({ heightAt, sideM = 2000, stepM = 50,
     waterLevelM } = {}) {
   if (typeof heightAt !== "function")
-    return { ok: false, reason: "heightAt sample function required" };
+    {return { ok: false, reason: "heightAt sample function required" };}
   if (!Number.isFinite(waterLevelM))
-    return { ok: false, reason: "waterLevelM required (labelled estimate; no canon level in height source)" };
+    {return { ok: false, reason: "waterLevelM required (labelled estimate; no canon level in height source)" };}
   const n = Math.floor(sideM / stepM) + 1;
   const heights = [], water = [];
   for (let iz = 0; iz < n; iz++) { heights.push([]); water.push([]);
@@ -26,24 +26,24 @@ export function deriveWater({ heightAt, sideM = 2000, stepM = 50,
   const coast = [], flow = [];
   let waterCells = 0;
   const dirs = [[1,0],[-1,0],[0,1],[0,-1]];
-  for (let iz = 0; iz < n; iz++) for (let ix = 0; ix < n; ix++) {
+  for (let iz = 0; iz < n; iz++) {for (let ix = 0; ix < n; ix++) {
     if (water[iz][ix]) { waterCells++; continue; }
     if (dirs.some(([dx, dz]) => water[iz + dz]?.[ix + dx]))
-      coast.push({ ix, iz, x: -sideM / 2 + ix * stepM,
-        z: -sideM / 2 + iz * stepM, heightM: heights[iz][ix] });
+      {coast.push({ ix, iz, x: -sideM / 2 + ix * stepM,
+        z: -sideM / 2 + iz * stepM, heightM: heights[iz][ix] });}
     let best = null;
     for (const [dx, dz] of dirs) {
       const h = heights[iz + dz]?.[ix + dx];
       if (h !== undefined && h < heights[iz][ix]
           && (!best || h < best.toHeightM))
-        best = { ix, iz, dx, dz, fromHeightM: heights[iz][ix],
-          toHeightM: h };
+        {best = { ix, iz, dx, dz, fromHeightM: heights[iz][ix],
+          toHeightM: h };}
     }
     if (best) flow.push(best);
-  }
+  }}
   // Connected water components -> swim volume descriptors.
   const seen = new Set(), volumes = [];
-  for (let iz = 0; iz < n; iz++) for (let ix = 0; ix < n; ix++) {
+  for (let iz = 0; iz < n; iz++) {for (let ix = 0; ix < n; ix++) {
     const key = `${ix},${iz}`;
     if (!water[iz][ix] || seen.has(key)) continue;
     const stack = [[ix, iz]]; seen.add(key);
@@ -65,7 +65,7 @@ export function deriveWater({ heightAt, sideM = 2000, stepM = 50,
       minZ: -sideM / 2 + minIz * stepM, maxZ: -sideM / 2 + maxIz * stepM,
       surfaceY: waterLevelM, maxDepthM: maxDepth,
       claim: "swim volume descriptor from height samples; not rendered water" });
-  }
+  }}
   const total = n * n;
   return { ok: true, sideM, stepM, waterLevelM,
     waterLevelBasis: "caller-supplied estimate (tuning-pending); heights are metres above river level",

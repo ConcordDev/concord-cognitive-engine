@@ -33,25 +33,25 @@ export function validateTimeWindow({ quest, objectiveId = null, target,
   window = null, nowMs = null, phase = null } = {}) {
   const objectives = authoredTimeWindowObjectives(quest);
   if (!objectives.length)
-    return { ok: false, reason: "quest-has-no-time-window-objective",
-      honestEmpty: true };
+    {return { ok: false, reason: "quest-has-no-time-window-objective",
+      honestEmpty: true };}
   const obj = objectives.find((o) =>
     (objectiveId ? o.id === objectiveId : true) && o.target === target);
-  if (!obj) return { ok: false, reason: "time-window-target-not-authored",
-    authoredTargets: objectives.map((o) => o.target) };
+  if (!obj) {return { ok: false, reason: "time-window-target-not-authored",
+    authoredTargets: objectives.map((o) => o.target) };}
   const spec = window ?? obj.window ?? null;
   if (!spec)
-    return { ok: false, reason: "window-undefined-honest",
+    {return { ok: false, reason: "window-undefined-honest",
       note: "authored target names no clock mapping in tree; server must supply window spec, none invented",
-      target: obj.target };
+      target: obj.target };}
   const p = Number.isFinite(phase) ? phase
     : getWorldPhase(nowMs ?? Date.now());
   const inside = phaseInWindow(p, spec);
   if (inside === null)
-    return { ok: false, reason: "window-spec-invalid", window: spec };
+    {return { ok: false, reason: "window-spec-invalid", window: spec };}
   if (!inside)
-    return { ok: false, reason: "outside-time-window", phase: p,
-      segment: getDayPhase(((p % 1) + 1) % 1), window: spec };
+    {return { ok: false, reason: "outside-time-window", phase: p,
+      segment: getDayPhase(((p % 1) + 1) % 1), window: spec };}
   return { ok: true, objectiveId: obj.id, target: obj.target, phase: p,
     segment: getDayPhase(((p % 1) + 1) % 1), window: spec,
     report: { type: "time_window", target: obj.target } };

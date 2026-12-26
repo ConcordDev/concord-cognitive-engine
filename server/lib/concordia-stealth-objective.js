@@ -18,20 +18,20 @@ export function validateStealthReport({ quest, objectiveId = null, target,
   serverState = null } = {}) {
   const objectives = authoredStealthObjectives(quest);
   if (!objectives.length)
-    return { ok: false, reason: "quest-has-no-stealth-traverse-objective",
-      honestEmpty: true };
+    {return { ok: false, reason: "quest-has-no-stealth-traverse-objective",
+      honestEmpty: true };}
   const obj = objectives.find((o) =>
     (objectiveId ? o.id === objectiveId : true) && o.target === target);
-  if (!obj) return { ok: false, reason: "stealth-target-not-authored",
-    authoredTargets: objectives.map((o) => o.target) };
+  if (!obj) {return { ok: false, reason: "stealth-target-not-authored",
+    authoredTargets: objectives.map((o) => o.target) };}
   if (!serverState || typeof serverState !== "object"
       || typeof serverState.detected !== "boolean")
-    return { ok: false, reason: "detection-unverified",
-      note: "server detection state required; client claim alone never passes" };
+    {return { ok: false, reason: "detection-unverified",
+      note: "server detection state required; client claim alone never passes" };}
   if (serverState.detected)
-    return { ok: false, reason: "detection-triggered",
+    {return { ok: false, reason: "detection-triggered",
       maxDetection: Number.isFinite(serverState.maxDetection)
-        ? serverState.maxDetection : null };
+        ? serverState.maxDetection : null };}
   return { ok: true, objectiveId: obj.id, target: obj.target,
     requiredCount: obj.required_count ?? 1,
     crouching: typeof serverState.crouching === "boolean"

@@ -34,12 +34,12 @@ export function assignRoomProps(layout, manifestRows = []) {
       const ft = tokens(furniture);
       const hit = candidates.find((c) =>
         ft.some((t) => c.stemTokens.includes(t)));
-      if (hit) assignments.push({ roomId: room.roomId, slot, furniture,
+      if (hit) {assignments.push({ roomId: room.roomId, slot, furniture,
         stem: hit.stem, family: hit.family,
         license_class: hit.license_class, source: hit.source,
-        claim: "prop assignment data; not placed in a scene" });
-      else gaps.push({ roomId: room.roomId, slot, furniture,
-        reason: "no non-blocked HubKit furniture/props stem token match" });
+        claim: "prop assignment data; not placed in a scene" });}
+      else {gaps.push({ roomId: room.roomId, slot, furniture,
+        reason: "no non-blocked HubKit furniture/props stem token match" });}
     });
   }
   const slots = rooms.reduce((n, r) => n + (r.furniture ?? []).length, 0);

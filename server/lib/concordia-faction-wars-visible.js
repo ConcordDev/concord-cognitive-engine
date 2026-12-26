@@ -15,10 +15,10 @@ export function factionWarsVisible({ diplomaticEdges = [],
     factions = [], warRecords = [], settlements = [] } = {}) {
   const capitalByFaction = new Map();
   for (const s of Array.isArray(settlements) ? settlements : [])
-    if (s?.capital && (s.factionId ?? s.countryId))
-      capitalByFaction.set(s.factionId ?? s.countryId,
+    {if (s?.capital && (s.factionId ?? s.countryId))
+      {capitalByFaction.set(s.factionId ?? s.countryId,
         { name: s.capital.name ?? null,
-          x: s.capital.x ?? null, z: s.capital.z ?? null });
+          x: s.capital.x ?? null, z: s.capital.z ?? null });}}
   const wars = [], hostileNotWar = [];
   for (const e of Array.isArray(diplomaticEdges)
       ? diplomaticEdges : []) {
@@ -28,7 +28,7 @@ export function factionWarsVisible({ diplomaticEdges = [],
       source: "diplomatic_graph edge" };
     if (e.relationship === "war") wars.push(row);
     else if (HOSTILE_NOT_WAR.includes(e.relationship))
-      hostileNotWar.push(row);
+      {hostileNotWar.push(row);}
   }
   for (const w of Array.isArray(warRecords) ? warRecords : []) {
     if (!w?.attackerRealmId || !w?.defenderRealmId) continue;
@@ -39,9 +39,9 @@ export function factionWarsVisible({ diplomaticEdges = [],
   }
   const rivalries = [];
   for (const f of Array.isArray(factions) ? factions : [])
-    for (const rival of f?.rival_factions ?? [])
-      rivalries.push({ from: f.id, to: rival,
-        relationship: "rivalry-not-war" });
+    {for (const rival of f?.rival_factions ?? [])
+      {rivalries.push({ from: f.id, to: rival,
+        relationship: "rivalry-not-war" });}}
   const markers = wars.map((w) => ({
     markerId: `war:${[w.from, w.to].sort().join("|")}`,
     kind: "faction-war", factions: [w.from, w.to],

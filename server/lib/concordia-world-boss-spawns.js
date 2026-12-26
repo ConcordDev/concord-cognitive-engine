@@ -37,8 +37,8 @@ export function bossSpawnBoard({ schedule = [], nowEpoch = null,
     if (Number.isFinite(nowEpoch)) {
       if (nowEpoch < entry.startsAtEpoch) state = "upcoming";
       else if (Number.isFinite(windowSeconds) && windowSeconds > 0)
-        state = nowEpoch < entry.startsAtEpoch + windowSeconds
-          ? "active-window" : "window-passed";
+        {state = nowEpoch < entry.startsAtEpoch + windowSeconds
+          ? "active-window" : "window-passed";}
       else state = "started-window-unspecified";
     }
     spawns.push({ bossId: boss.id, name: boss.name,
@@ -64,9 +64,9 @@ export function bossSpawnBoard({ schedule = [], nowEpoch = null,
 export function dawnNemesisLinks(npcs = []) {
   const links = [], seen = new Set();
   for (const npc of Array.isArray(npcs) ? npcs : [])
-    for (const rel of npc?.relationships ?? []) {
+    {for (const rel of npc?.relationships ?? []) {
       if (rel?.type !== "ideological_nemesis" || !rel.npc_id)
-        continue;
+        {continue;}
       const pair = [npc.id, rel.npc_id].sort();
       const key = pair.join("|");
       if (seen.has(key)) continue;
@@ -75,7 +75,7 @@ export function dawnNemesisLinks(npcs = []) {
         source: "content/world/superhero/npcs.json relationships",
         spawnable: false,
         note: "authored nemesis link only; no nemesis boss/encounter authored — none invented" });
-    }
+    }}
   links.sort((a, b) => a.pair.join("|").localeCompare(b.pair.join("|")));
   return { links, counts: { nemesisLinks: links.length,
       spawnable: 0 },

@@ -15,22 +15,22 @@ export function exchangeListing({ sellerId = null, artifact = null,
     lensId = null, lensIds = [], priceCc = null,
     existingListingIds = [] } = {}) {
   if (!sellerId || !artifact?.id)
-    return { ok: false, reason: "missing-seller-or-artifact", moneyMoved: 0, ccMoved: 0 };
+    {return { ok: false, reason: "missing-seller-or-artifact", moneyMoved: 0, ccMoved: 0 };}
   if (!Number.isFinite(priceCc) || priceCc < 0)
-    return { ok: false, reason: "price-cc-must-be-recorded-nonnegative", moneyMoved: 0, ccMoved: 0 };
+    {return { ok: false, reason: "price-cc-must-be-recorded-nonnegative", moneyMoved: 0, ccMoved: 0 };}
   if (lensId !== null && !lensIds.includes(lensId))
-    return { ok: false, reason: "lens-not-in-registry-refused", lensId, moneyMoved: 0, ccMoved: 0 };
+    {return { ok: false, reason: "lens-not-in-registry-refused", lensId, moneyMoved: 0, ccMoved: 0 };}
   const c = classifyProvenance(artifact);
   if (c.licenseClass !== "tradeable")
-    return { ok: false, reason: `licence-${c.licenseClass}-refused-not-upgraded`,
+    {return { ok: false, reason: `licence-${c.licenseClass}-refused-not-upgraded`,
       licenseClass: c.licenseClass, isRawAsset: c.isRawAsset,
-      moneyMoved: 0, ccMoved: 0 };
+      moneyMoved: 0, ccMoved: 0 };}
   const listingId = "xchg_" + createHash("sha256")
     .update([sellerId, artifact.id, lensId ?? "", priceCc].join("|"))
     .digest("hex").slice(0, 16);
   if (existingListingIds.includes(listingId))
-    return { ok: false, reason: "duplicate-listing-refused", listingId,
-      moneyMoved: 0, ccMoved: 0 };
+    {return { ok: false, reason: "duplicate-listing-refused", listingId,
+      moneyMoved: 0, ccMoved: 0 };}
   return { ok: true, listing: { listingId, sellerId,
     artifactId: artifact.id, lensId, priceCc,
     licenseClass: c.licenseClass, recordOnly: true,

@@ -25,10 +25,10 @@ export function deriveNpcSchedule(npc, daySeed) {
   const blocks = composeScheduleForNpc(npc, daySeed);
   const problems = [];
   if (blocks.length !== BLOCKS_PER_DAY)
-    problems.push(`expected ${BLOCKS_PER_DAY} blocks, got ${blocks.length}`);
+    {problems.push(`expected ${BLOCKS_PER_DAY} blocks, got ${blocks.length}`);}
   for (const b of blocks)
-    if (!b.activity_kind || !b.location_kind)
-      problems.push(`block ${b.block_idx} missing activity/location`);
+    {if (!b.activity_kind || !b.location_kind)
+      {problems.push(`block ${b.block_idx} missing activity/location`);}}
   return { ok: problems.length === 0, npcId: npc.id, archetype,
     archetypeKnownToScheduleLib: NPC_SCHEDULE_ARCHETYPES.includes(archetype),
     fallbackLabelled: !NPC_SCHEDULE_ARCHETYPES.includes(archetype)

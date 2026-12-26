@@ -21,19 +21,19 @@ export function compileDialogueTrees(quests = []) {
     for (const ref of [...(q.follow_up_quest_ids ?? []),
         ...(q.next_quest_id ? [q.next_quest_id] : [])]) {
       edges.push({ from: q.id, to: ref, kind: "follow-up" });
-      if (!ids.has(ref)) brokenLinks.push({ from: q.id, to: ref,
-        kind: "follow-up" });
+      if (!ids.has(ref)) {brokenLinks.push({ from: q.id, to: ref,
+        kind: "follow-up" });}
     }
     for (const ref of q.prerequisites ?? []) {
       edges.push({ from: ref, to: q.id, kind: "prerequisite" });
-      if (!ids.has(ref)) brokenLinks.push({ from: q.id, to: ref,
-        kind: "prerequisite" });
+      if (!ids.has(ref)) {brokenLinks.push({ from: q.id, to: ref,
+        kind: "prerequisite" });}
     }
     for (const opt of q.moral_branch?.options ?? []) {
       nodes.push({ nodeId: `${q.id}:${opt.id}`, kind: "branch-option" });
       edges.push({ from: q.id, to: `${q.id}:${opt.id}`, kind: "branch" });
       if (!opt.trigger && !opt.consequence)
-        orphanOptions.push({ questId: q.id, optionId: opt.id });
+        {orphanOptions.push({ questId: q.id, optionId: opt.id });}
     }
     const objectiveIds = new Set((q.objectives ?? []).map((o) => o.id));
     for (const b of q.breadcrumbs ?? []) {
@@ -41,17 +41,17 @@ export function compileDialogueTrees(quests = []) {
       nodes.push({ nodeId: b.id, kind: "clue" });
       edges.push({ from: q.id, to: b.id, kind: "breadcrumb" });
       if (b.unlocks_after && !objectiveIds.has(b.unlocks_after))
-        brokenLinks.push({ from: b.id, to: b.unlocks_after,
-          kind: "unlocks_after" });
+        {brokenLinks.push({ from: b.id, to: b.unlocks_after,
+          kind: "unlocks_after" });}
     }
   }
   // Cycle detection over follow-up edges only (prereq edges point
   // backward by design and would false-positive).
   const adj = new Map();
-  for (const e of edges) if (e.kind === "follow-up" && ids.has(e.to)) {
+  for (const e of edges) {if (e.kind === "follow-up" && ids.has(e.to)) {
     if (!adj.has(e.from)) adj.set(e.from, []);
     adj.get(e.from).push(e.to);
-  }
+  }}
   const cycles = []; const state = new Map();
   const visit = (n, stack) => {
     state.set(n, 1); stack.push(n);

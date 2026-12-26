@@ -15,9 +15,9 @@ import { RIDEABLE_TOPOLOGIES, isTopologyRideable }
 export function mountsForLand({ landId = null, creatures = null } = {}) {
   if (!landId) return { ok: false, reason: "missing-land-id" };
   if (!Array.isArray(creatures))
-    return { ok: true, landId, candidates: [], confirmed: [],
+    {return { ok: true, landId, candidates: [], confirmed: [],
       missing: `no creatures.json rows supplied for ${landId}; honest-missing`,
-      speed: null, speedNote: "tuning-pending; no speed invented" };
+      speed: null, speedNote: "tuning-pending; no speed invented" };}
   const candidates = creatures
     .filter((c) => RIDEABLE_TOPOLOGIES.has(c?.topology_hint))
     .map((c) => ({ id: c.id, topology: c.topology_hint,

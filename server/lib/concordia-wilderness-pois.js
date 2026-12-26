@@ -16,16 +16,16 @@ export function deriveWildernessPois(specs = [],
   const byId = new Map(list.map((s) => [s.countryId, s]));
   const pois = [];
   for (const s of list)
-    for (const a of s.npcAnchors ?? []) {
+    {for (const a of s.npcAnchors ?? []) {
       if (a.kind === "lore_anchor" && a.id === s.gate?.id) continue;
       pois.push({ poiId: `poi:anchor:${a.id}`, kind: "district-anchor",
         land: s.land ?? null, countryId: s.countryId,
         name: a.name, x: a.x, z: a.z, anchorKind: a.kind ?? null,
         provenance: "authored CP-01 npcAnchor" });
-    }
+    }}
   const seenEdges = new Set();
   for (const s of list)
-    for (const r of s.neighbourRoads ?? []) {
+    {for (const r of s.neighbourRoads ?? []) {
       const key = [s.countryId, r.to].sort().join("|");
       const target = byId.get(r.to);
       if (!target || seenEdges.has(key)) continue;
@@ -37,7 +37,7 @@ export function deriveWildernessPois(specs = [],
         z: (s.capital.z + target.capital.z) / 2,
         between: [s.countryId, r.to],
         provenance: "derived midpoint of declared road; unverified candidate, not an authored place" });
-    }
+    }}
   pois.sort((a, b) => a.poiId.localeCompare(b.poiId));
   // Licence-safe dressing asset: first non-blocked nature/props row.
   const safe = (Array.isArray(assetRows) ? assetRows : [])

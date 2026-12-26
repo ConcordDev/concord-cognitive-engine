@@ -37,7 +37,7 @@ export function ambientDensity({ npcs = [], daySeed = "day",
   const culled = cap === null ? [] : sortedActive.slice(cap);
   const byLocation = {};
   for (const e of active)
-    byLocation[e.locationKind] = (byLocation[e.locationKind] ?? 0) + 1;
+    {byLocation[e.locationKind] = (byLocation[e.locationKind] ?? 0) + 1;}
   return { ok: true, profileId, phase, cap,
     capNote: cap === null
       ? "Ultra maxSkinned plan-unset (PF-P09); no cap invented" : null,

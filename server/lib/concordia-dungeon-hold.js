@@ -32,8 +32,8 @@ export function createHold({ dungeonId, waves, lootCapacity,
     lootRows = [] } = {}) {
   if (!dungeonId) return { ok: false, reason: "missing-dungeon-id" };
   if (!Number.isInteger(waves) || waves <= 0)
-    return { ok: false, reason: "waves-required",
-      note: "no canon wave count in tree; caller/authored supplies it" };
+    {return { ok: false, reason: "waves-required",
+      note: "no canon wave count in tree; caller/authored supplies it" };}
   const loot = createContainer({ id: `${dungeonId}:loot`,
     capacity: lootCapacity, rows: lootRows });
   if (!loot.ok) return loot;
@@ -49,16 +49,16 @@ export function holdEvent(hold, event) {
     if (hold.wavesCleared >= hold.wavesTotal) hold.status = "complete";
   } else if (event === "partyWipe" &&
       (from === "holding" || from === "idle")) hold.status = "failed";
-  else return { ok: false, reason: `illegal ${from} + ${event}`,
-    status: from };
+  else {return { ok: false, reason: `illegal ${from} + ${event}`,
+    status: from };}
   return { ok: true, status: hold.status,
     wavesCleared: hold.wavesCleared, wavesTotal: hold.wavesTotal };
 }
 export function claimHoldLoot(hold, playerContainer,
     { itemId, quantity = 1 } = {}) {
   if (!hold || hold.status !== "complete")
-    return { ok: false, reason: "loot-locked-until-complete",
-      status: hold?.status ?? null };
+    {return { ok: false, reason: "loot-locked-until-complete",
+      status: hold?.status ?? null };}
   const r = transfer(hold.loot, playerContainer, { itemId, quantity });
   return r.ok ? { ...r, loot: containerView(hold.loot) } : r;
 }

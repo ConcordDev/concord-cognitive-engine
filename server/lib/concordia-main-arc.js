@@ -33,18 +33,18 @@ export function validateArcChain(quests = [],
       if (ids.has(pre)) {
         const back = rows.find((x) => x.id === pre);
         if (!back.followUps.includes(r.id))
-          asymmetric.push({ from: pre, to: r.id,
-            note: "prerequisite declared without follow-up back-link" });
-      } else if (known.has(pre)) externalGates.push(
+          {asymmetric.push({ from: pre, to: r.id,
+            note: "prerequisite declared without follow-up back-link" });}
+      } else if (known.has(pre)) {externalGates.push(
         { quest: r.id, gate: pre,
-          note: "known authored quest outside this arc" });
-      else missingLinks.push({ quest: r.id, missing: pre,
-        kind: "prerequisite" });
+          note: "known authored quest outside this arc" });}
+      else {missingLinks.push({ quest: r.id, missing: pre,
+        kind: "prerequisite" });}
     }
     for (const next of r.followUps)
-      if (!ids.has(next) && !known.has(next))
-        missingLinks.push({ quest: r.id, missing: next,
-          kind: "follow-up" });
+      {if (!ids.has(next) && !known.has(next))
+        {missingLinks.push({ quest: r.id, missing: next,
+          kind: "follow-up" });}}
   }
   const entries = rows.filter((r) => r.prerequisites
     .every((p) => !ids.has(p))).map((r) => r.id);

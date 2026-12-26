@@ -10,27 +10,27 @@
 // Behind cf.world.streetGrid (default OFF).
 export function streetGrid(spec, { spacingUnits = 5 } = {}) {
   if (!spec?.capital || !Number.isFinite(spec?.territoryRadius))
-    return { ok: false, reason: "spec needs capital + territoryRadius from CP-01 data" };
+    {return { ok: false, reason: "spec needs capital + territoryRadius from CP-01 data" };}
   if (!(spacingUnits > 0))
-    return { ok: false, reason: "spacingUnits must be positive" };
+    {return { ok: false, reason: "spacingUnits must be positive" };}
   const { x: cx, z: cz } = spec.capital, r = spec.territoryRadius;
   const steps = Math.floor(r / spacingUnits);
   const nodes = [], index = new Map();
   for (let iz = -steps; iz <= steps; iz++)
-    for (let ix = -steps; ix <= steps; ix++) {
+    {for (let ix = -steps; ix <= steps; ix++) {
       const x = cx + ix * spacingUnits, z = cz + iz * spacingUnits;
       if (Math.hypot(x - cx, z - cz) > r) continue;
       const id = `n${ix}_${iz}`;
       index.set(id, nodes.length);
       nodes.push({ id, ix, iz, x, z });
-    }
+    }}
   const edges = [];
   for (const n of nodes)
-    for (const [dx, dz] of [[1, 0], [0, 1]]) {
+    {for (const [dx, dz] of [[1, 0], [0, 1]]) {
       const m = `n${n.ix + dx}_${n.iz + dz}`;
-      if (index.has(m)) edges.push({ from: n.id, to: m,
-        lengthUnits: spacingUnits });
-    }
+      if (index.has(m)) {edges.push({ from: n.id, to: m,
+        lengthUnits: spacingUnits });}
+    }}
   // BFS connectivity from the capital node.
   const adj = new Map(nodes.map((n) => [n.id, []]));
   for (const e of edges) { adj.get(e.from).push(e.to);
@@ -39,14 +39,14 @@ export function streetGrid(spec, { spacingUnits = 5 } = {}) {
   while (queue.length) {
     const id = queue.shift();
     for (const next of adj.get(id) ?? [])
-      if (!seen.has(next)) { seen.add(next); queue.push(next); }
+      {if (!seen.has(next)) { seen.add(next); queue.push(next); }}
   }
   const snap = (point) => {
     let best = null;
     for (const n of nodes) {
       const d = Math.hypot(n.x - point.x, n.z - point.z);
       if (!best || d < best.snapDistanceUnits)
-        best = { nodeId: n.id, snapDistanceUnits: d };
+        {best = { nodeId: n.id, snapDistanceUnits: d };}
     }
     return best;
   };

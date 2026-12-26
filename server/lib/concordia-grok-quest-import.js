@@ -18,29 +18,29 @@ export function validateQuestRow(row) {
   if (!row?.id) problems.push("missing id");
   if (!row?.title) problems.push("missing title");
   if (!Array.isArray(row?.objectives) || !row.objectives.length)
-    problems.push("missing objectives");
-  else for (const o of row.objectives) {
+    {problems.push("missing objectives");}
+  else {for (const o of row.objectives) {
     if (!o?.id) problems.push("objective missing id");
     if (!AUTHORED_OBJECTIVE_TYPES.includes(o?.type))
-      problems.push(`unknown objective type: ${o?.type ?? "(none)"}`);
-  }
+      {problems.push(`unknown objective type: ${o?.type ?? "(none)"}`);}
+  }}
   return { ok: problems.length === 0, problems };
 }
 export function importGrokQuests(rows, { sourceLabel = null } = {}) {
   if (!Array.isArray(rows) || rows.length === 0)
-    return { imported: [], rejected: [], honestEmpty: true,
+    {return { imported: [], rejected: [], honestEmpty: true,
       source: sourceLabel,
       note: "CP-03 Grok slices NOT FOUND in tree; import honest-empty, no quest content invented",
-      counts: { received: 0, imported: 0, rejected: 0 } };
+      counts: { received: 0, imported: 0, rejected: 0 } };}
   const seen = new Set(), imported = [], rejected = [];
   for (const row of rows) {
     const v = validateQuestRow(row);
     if (row?.id && seen.has(row.id))
-      v.problems.push(`duplicate id: ${row.id}`), v.ok = false;
+      {v.problems.push(`duplicate id: ${row.id}`); v.ok = false;}
     if (row?.id) seen.add(row.id);
-    if (v.ok) imported.push({ id: row.id, title: row.title,
+    if (v.ok) {imported.push({ id: row.id, title: row.title,
       objectives: row.objectives.length,
-      provenance: sourceLabel ?? "grok-import" });
+      provenance: sourceLabel ?? "grok-import" });}
     else rejected.push({ id: row?.id ?? null, problems: v.problems });
   }
   return { imported, rejected, honestEmpty: false, source: sourceLabel,
@@ -64,7 +64,7 @@ export function classifyAuthoredQuests(files = []) {
       if (q?.id) ids.add(q.id);
       if (!validateQuestRow(q).ok) invalid++;
       for (const o of q?.objectives ?? [])
-        objectiveTypes[o.type] = (objectiveTypes[o.type] ?? 0) + 1;
+        {objectiveTypes[o.type] = (objectiveTypes[o.type] ?? 0) + 1;}
     }
   }
   return { bySource, objectiveTypes, duplicates,

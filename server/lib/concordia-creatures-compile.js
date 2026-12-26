@@ -18,8 +18,8 @@ export function compileCreatures(rows = []) {
     if (row?.id && seen.has(row.id)) duplicates.push(row.id);
     if (row?.id) seen.add(row.id);
     for (const f of REQUIRED)
-      if (!row?.[f]) problems.push({ id: row?.id ?? null,
-        missingField: f });
+      {if (!row?.[f]) {problems.push({ id: row?.id ?? null,
+        missingField: f });}}
   }
   const creatures = [...list]
     .filter((r) => r?.id && r?.world_id)
@@ -32,7 +32,7 @@ export function compileCreatures(rows = []) {
       boss: r.boss === true ? true : null }));
   const byWorld = {};
   for (const c of creatures)
-    byWorld[c.worldId] = (byWorld[c.worldId] ?? 0) + 1;
+    {byWorld[c.worldId] = (byWorld[c.worldId] ?? 0) + 1;}
   return { creatures, byWorld, duplicates, problems,
     bosses: creatures.filter((c) => c.boss === true),
     bossNote: "no authored boss flag in creatures.json rows; 5 Meshy bosses licence-blocked (CP-07); none invented",

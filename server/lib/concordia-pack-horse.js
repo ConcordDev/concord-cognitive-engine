@@ -30,28 +30,28 @@ export function leadEvent(horse, event, { leaderId = null } = {}) {
   if (event === "lead" && from === "idle" && leaderId) {
     horse.status = "led"; horse.leaderId = leaderId;
   } else if (event === "follow" && from === "led")
-    horse.status = "following";
+    {horse.status = "following";}
   else if (event === "halt" && from === "following")
-    horse.status = "led";
+    {horse.status = "led";}
   else if (event === "release" && (from === "led" || from === "following")) {
     horse.status = "idle"; horse.leaderId = null;
-  } else return { ok: false, reason: `illegal ${from} + ${event}` +
+  } else {return { ok: false, reason: `illegal ${from} + ${event}` +
     (event === "lead" && !leaderId ? " (leaderId required)" : ""),
-    status: from };
+    status: from };}
   return { ok: true, status: horse.status, leaderId: horse.leaderId };
 }
 export function followStep(horse, { leaderPosition, heading,
     leadDistanceM, speedMps, dtMs } = {}) {
   if (!horse || horse.status !== "following")
-    return { ok: false, reason: "not-following",
-      status: horse?.status ?? null };
+    {return { ok: false, reason: "not-following",
+      status: horse?.status ?? null };}
   if (!finitePos(leaderPosition) || !finitePos(heading))
-    return { ok: false, reason: "invalid-leader-transform" };
+    {return { ok: false, reason: "invalid-leader-transform" };}
   if (!Number.isFinite(leadDistanceM) || leadDistanceM < 0 ||
       !Number.isFinite(speedMps) || speedMps <= 0 ||
       !Number.isFinite(dtMs) || dtMs <= 0)
-    return { ok: false, reason: "lead-distance-and-speed-required",
-      note: "no canon horse speed/lead distance in tree; caller supplies, tuning-pending" };
+    {return { ok: false, reason: "lead-distance-and-speed-required",
+      note: "no canon horse speed/lead distance in tree; caller supplies, tuning-pending" };}
   const hLen = Math.hypot(heading.x, heading.z);
   if (hLen === 0) return { ok: false, reason: "zero-heading" };
   const target = { x: leaderPosition.x - heading.x / hLen * leadDistanceM,
@@ -60,9 +60,9 @@ export function followStep(horse, { leaderPosition, heading,
   const dist = Math.hypot(dx, dz);
   const maxStep = speedMps * dtMs / 1000;
   const step = Math.min(dist, maxStep);
-  if (dist > 0) horse.position = {
+  if (dist > 0) {horse.position = {
     x: horse.position.x + dx / dist * step,
-    z: horse.position.z + dz / dist * step };
+    z: horse.position.z + dz / dist * step };}
   return { ok: true, position: { ...horse.position }, target,
     distanceToTargetM: dist - step, arrived: dist <= maxStep,
     basis: "derived follow target; speed/lead caller tuning-pending" };

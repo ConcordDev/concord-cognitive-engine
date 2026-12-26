@@ -20,8 +20,8 @@ export const PIPELINE_STAGES = Object.freeze([
 export function vehicleMeshManifest({ meshRows = [] } = {}) {
   const rows = VEHICLE_KINDS.map((kind) => {
     const row = meshRows.find((r) => r?.kind === kind) || null;
-    if (!row) return { kind, mesh: null, present: false,
-      missing: `no ${kind} mesh row supplied; missing-named, none generated` };
+    if (!row) {return { kind, mesh: null, present: false,
+      missing: `no ${kind} mesh row supplied; missing-named, none generated` };}
     const c = classifyProvenance({ meta: row.meta ?? {},
       data: row.data ?? {} });
     return { kind, mesh: row.meshId ?? null, present: true,

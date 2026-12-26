@@ -24,8 +24,8 @@ function seedFor(id) {
 export function capitalInteriorsPart1(landDocs = [], partSize = 8) {
   const capitals = [];
   for (const doc of landDocs)
-    for (const s of doc?.settlements ?? [])
-      capitals.push({ land: doc.land ?? s.land, spec: s });
+    {for (const s of doc?.settlements ?? [])
+      {capitals.push({ land: doc.land ?? s.land, spec: s });}}
   capitals.sort((a, b) => String(a.land).localeCompare(String(b.land))
     || (a.spec.preferredVisitOrder ?? 999)
        - (b.spec.preferredVisitOrder ?? 999)

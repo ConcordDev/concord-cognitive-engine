@@ -31,36 +31,36 @@ export function hitchEvent(wagon, event, { horse = null } = {}) {
   if (!wagon) return { ok: false, reason: "no-wagon" };
   if (event === "hitch" && wagon.status === "unhitched") {
     if (!horse || !["led", "following"].includes(horse.status))
-      return { ok: false, reason: "horse-not-led",
+      {return { ok: false, reason: "horse-not-led",
         horseStatus: horse?.status ?? null,
-        note: "hitch requires SY-W33 led/following horse" };
+        note: "hitch requires SY-W33 led/following horse" };}
     wagon.status = "hitched"; wagon.horseId = horse.id;
   } else if (event === "unhitch" && wagon.status === "hitched") {
     wagon.status = "unhitched"; wagon.horseId = null;
-  } else return { ok: false,
-    reason: `illegal ${wagon.status} + ${event}`, status: wagon.status };
+  } else {return { ok: false,
+    reason: `illegal ${wagon.status} + ${event}`, status: wagon.status };}
   return { ok: true, status: wagon.status, horseId: wagon.horseId };
 }
 export function wagonStep(wagon, { horseFrom, horseTo,
     hitchLengthM } = {}) {
   if (!wagon || wagon.status !== "hitched")
-    return { ok: false, reason: "not-hitched",
-      status: wagon?.status ?? null };
+    {return { ok: false, reason: "not-hitched",
+      status: wagon?.status ?? null };}
   if (!finitePos(horseFrom) || !finitePos(horseTo))
-    return { ok: false, reason: "invalid-horse-transform" };
+    {return { ok: false, reason: "invalid-horse-transform" };}
   if (!Number.isFinite(hitchLengthM) || hitchLengthM <= 0)
-    return { ok: false, reason: "hitch-length-required",
-      note: "no canon wagon geometry in tree; caller supplies, tuning-pending" };
+    {return { ok: false, reason: "hitch-length-required",
+      note: "no canon wagon geometry in tree; caller supplies, tuning-pending" };}
   const mx = horseTo.x - horseFrom.x, mz = horseTo.z - horseFrom.z;
   const moveLen = Math.hypot(mx, mz);
   let headingBasis;
   if (moveLen > 0) {
     wagon.heading = { x: mx / moveLen, z: mz / moveLen };
     headingBasis = "derived from horse movement vector";
-  } else if (wagon.heading) headingBasis =
-    "horse stationary; last heading kept";
-  else return { ok: false, reason: "no-heading-yet",
-    note: "stationary horse and no prior heading; none invented" };
+  } else if (wagon.heading) {headingBasis =
+    "horse stationary; last heading kept";}
+  else {return { ok: false, reason: "no-heading-yet",
+    note: "stationary horse and no prior heading; none invented" };}
   wagon.position = { x: horseTo.x - wagon.heading.x * hitchLengthM,
     z: horseTo.z - wagon.heading.z * hitchLengthM };
   return { ok: true, position: { ...wagon.position },

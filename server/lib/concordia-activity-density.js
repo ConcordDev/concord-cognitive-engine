@@ -25,14 +25,14 @@ export function compileActivityDensity(lands = [],
       npcs: land.npcs ?? null, quests: land.quests ?? null,
       creatures: land.creatures ?? null, anchors: land.anchors ?? null };
     const gaps = [];
-    if (targets) for (const [key, target] of Object.entries(targets)) {
+    if (targets) {for (const [key, target] of Object.entries(targets)) {
       const actual = counts[key];
       if (actual === null || actual === undefined)
-        gaps.push({ key, target, actual: null,
-          note: "source missing; gap not computable, not zero-filled" });
+        {gaps.push({ key, target, actual: null,
+          note: "source missing; gap not computable, not zero-filled" });}
       else if (actual < target)
-        gaps.push({ key, target, actual, shortfall: target - actual });
-    }
+        {gaps.push({ key, target, actual, shortfall: target - actual });}
+    }}
     return { land: land.land, counts,
       territoryAreaUnits2: area,
       densities: { npcs: density(counts.npcs),

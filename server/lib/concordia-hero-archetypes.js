@@ -21,11 +21,11 @@ export function buildHeroArchetypes(characters = []) {
   const undead = [], creatureNonUndead = [];
   for (const row of characters) {
     const c = classifyUndead(row?.name);
-    if (c.undead) undead.push({ name: row.name, token: c.token,
+    if (c.undead) {undead.push({ name: row.name, token: c.token,
       license_class: row.license_class ?? null,
-      imported: row.guid != null });
+      imported: row.guid != null });}
     else if (/demon|mutant|monster|brute/i.test(String(row?.name)))
-      creatureNonUndead.push(row.name);
+      {creatureNonUndead.push(row.name);}
   }
   const heroArchetypes = Object.entries(bodies.byArchetype)
     .filter(([k]) => k !== "creature")

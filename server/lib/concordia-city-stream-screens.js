@@ -9,10 +9,10 @@
 // refused. Behind cf.city.streamScreens (default OFF).
 export function streamScreenDescriptor(stream) {
   if (!stream?.streamId || !stream?.cityId)
-    return { ok: false, reason: "stream-record-missing-id-or-city" };
+    {return { ok: false, reason: "stream-record-missing-id-or-city" };}
   if (stream.endedAt || stream.live === false)
-    return { ok: false, reason: "stream-not-live-refused",
-      streamId: stream.streamId };
+    {return { ok: false, reason: "stream-not-live-refused",
+      streamId: stream.streamId };}
   const viewers = Number.isFinite(stream.viewerCount)
     ? Math.max(0, Math.floor(stream.viewerCount)) : null;
   return { ok: true, screen: { streamId: stream.streamId,

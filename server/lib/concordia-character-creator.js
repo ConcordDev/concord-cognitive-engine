@@ -17,17 +17,17 @@ export function validateCreatorState(state = {}, archetypes = []) {
   const hairStyle = state.hairStyle ?? 0;
   if (!Number.isInteger(hairStyle) || hairStyle < 0
       || hairStyle >= HAIR_NAMES.length)
-    problems.push({ field: "hairStyle", reason: "unknown-hair-style",
-      valid: HAIR_NAMES.map((n, i) => `${i}:${n}`) });
+    {problems.push({ field: "hairStyle", reason: "unknown-hair-style",
+      valid: HAIR_NAMES.map((n, i) => `${i}:${n}`) });}
   const known = (Array.isArray(archetypes) ? archetypes : [])
     .map((a) => (typeof a === "string" ? a : a?.archetype)).filter(Boolean);
   if (state.archetype != null && known.length
       && !known.includes(state.archetype))
-    problems.push({ field: "archetype", reason: "unknown-archetype",
-      valid: known });
+    {problems.push({ field: "archetype", reason: "unknown-archetype",
+      valid: known });}
   if (state.archetype != null && !known.length)
-    problems.push({ field: "archetype",
-      reason: "no-archetype-registry-supplied-honest" });
+    {problems.push({ field: "archetype",
+      reason: "no-archetype-registry-supplied-honest" });}
   const sliders = {};
   for (const [field, [lo, hi]] of Object.entries(SLIDER_RANGES)) {
     const v = state[field];

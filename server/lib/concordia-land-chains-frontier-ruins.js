@@ -18,9 +18,9 @@ function chainComponents(validation) {
   const adj = new Map(validation.ids.map((id) => [id, new Set()]));
   for (const q of validation.quests) {
     for (const p of q.prerequisites)
-      if (adj.has(p)) { adj.get(p).add(q.id); adj.get(q.id).add(p); }
+      {if (adj.has(p)) { adj.get(p).add(q.id); adj.get(q.id).add(p); }}
     for (const f of q.followUps)
-      if (adj.has(f)) { adj.get(f).add(q.id); adj.get(q.id).add(f); }
+      {if (adj.has(f)) { adj.get(f).add(q.id); adj.get(q.id).add(f); }}
   }
   const seen = new Set(), chains = [];
   for (const id of validation.ids) {

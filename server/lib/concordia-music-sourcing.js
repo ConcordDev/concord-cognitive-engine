@@ -15,9 +15,9 @@ export const MUSIC_Q20_GATE = Object.freeze({ decided: false,
 export function classifyMusicRow(row) {
   if (!row?.id) return { ok: false, reason: "missing-row-id" };
   if (row.kind && row.kind !== "music")
-    return { ok: true, id: row.id, classification: "not-music",
+    {return { ok: true, id: row.id, classification: "not-music",
       kind: row.kind, cleared: false,
-      note: "existing row is not a music asset; not relabelled" };
+      note: "existing row is not a music asset; not relabelled" };}
   const c = classifyProvenance({ meta: row.meta ?? {},
     data: row.data ?? {} });
   return { ok: true, id: row.id, classification: "music-row",

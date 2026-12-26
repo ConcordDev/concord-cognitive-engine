@@ -24,10 +24,10 @@ export function bossRegistry() {
 export function createWardenEncounter({ partySize = 1,
     healthMul = 1 } = {}) {
   if (!Number.isInteger(partySize) || partySize < 1)
-    return { ok: false, reason: "invalid-party-size" };
+    {return { ok: false, reason: "invalid-party-size" };}
   if (!Number.isFinite(healthMul) || healthMul <= 0)
-    return { ok: false, reason: "invalid-health-mul",
-      note: "tier multiplier comes from run-difficulty; not defaulted here beyond caller 1" };
+    {return { ok: false, reason: "invalid-health-mul",
+      note: "tier multiplier comes from run-difficulty; not defaulted here beyond caller 1" };}
   const sizeFactor = 1 + (partySize - 1) * 0.6;
   const maxHp = Math.round(HOLLOW_WARDEN.baseHp * healthMul * sizeFactor);
   return { ok: true, encounter: { id: HOLLOW_WARDEN.id,
@@ -53,16 +53,16 @@ export function wardenPresenter(enc, previousHp = null) {
 }
 export function applyWardenHit(enc, { userId, damage } = {}) {
   if (!enc || enc.status !== "active")
-    return { ok: false, reason: "encounter-not-active",
-      status: enc?.status ?? null };
+    {return { ok: false, reason: "encounter-not-active",
+      status: enc?.status ?? null };}
   if (!userId) return { ok: false, reason: "missing-user" };
   const requested = Number(damage);
   if (!Number.isFinite(requested) || requested <= 0)
-    return { ok: false, reason: "invalid-damage" };
+    {return { ok: false, reason: "invalid-damage" };}
   const cap = resolvedDamageCap();
   if (requested > cap)
-    return { ok: false, reason: "damage_cap_exceeded", cap,
-      requested, hp: enc.hp, note: "rejected whole, never clamped" };
+    {return { ok: false, reason: "damage_cap_exceeded", cap,
+      requested, hp: enc.hp, note: "rejected whole, never clamped" };}
   const previousHp = enc.hp, prevPhase = enc.phaseIndex;
   enc.hp = Math.max(0, enc.hp - requested);
   enc.hits++; enc.damageBy[userId] =

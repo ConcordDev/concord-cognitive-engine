@@ -24,9 +24,9 @@ export function ambientForLand({ landId = null, assets = [] } = {}) {
 export function ambientModulation({ weather = "clear",
     phase = "day" } = {}) {
   if (!WEATHER_TYPES.includes(weather))
-    return { ok: false, reason: "unknown-weather-type-refused", weather };
+    {return { ok: false, reason: "unknown-weather-type-refused", weather };}
   if (!["day", "night", "dawn", "dusk"].includes(phase))
-    return { ok: false, reason: "unknown-phase-refused", phase };
+    {return { ok: false, reason: "unknown-phase-refused", phase };}
   const phaseGain = phase === "night" ? 0.6
     : phase === "day" ? 1 : 0.8;
   return { ok: true, weather, phase,

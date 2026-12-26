@@ -20,13 +20,13 @@ export function primInventory(sources = []) {
     const lines = String(text ?? "").split("\n");
     lines.forEach((line, i) => {
       for (const m of line.matchAll(PRIM_RE))
-        sites.push({ file, line: i + 1, primitiveType: m[1] });
+        {sites.push({ file, line: i + 1, primitiveType: m[1] });}
       dynamicSites += [...line.matchAll(DYNAMIC_RE)].length;
     });
   }
   const byType = {};
-  for (const s of sites) byType[s.primitiveType] =
-    (byType[s.primitiveType] ?? 0) + 1;
+  for (const s of sites) {byType[s.primitiveType] =
+    (byType[s.primitiveType] ?? 0) + 1;}
   return { sites, byType, dynamicSites,
     counts: { literalSites: sites.length, dynamicSites,
       files: (sources ?? []).length },

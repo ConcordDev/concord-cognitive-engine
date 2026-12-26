@@ -38,8 +38,8 @@ export function minigameRegistry() {
 }
 export function scoreMinigame(id, input = {}) {
   if (isMinigame(id))
-    return { ok: true, id, kind: "sport-pack",
-      score: scoreInput(id, input), deterministic: true, ccMoved: 0 };
+    {return { ok: true, id, kind: "sport-pack",
+      score: scoreInput(id, input), deterministic: true, ccMoved: 0 };}
   if (RESOLVERS[id]) {
     const r = RESOLVERS[id](input);
     return { ok: r?.ok !== false, id, kind: "resolver",
@@ -47,7 +47,7 @@ export function scoreMinigame(id, input = {}) {
       result: r, deterministic: true, ccMoved: 0 };
   }
   if (MATCH_GAMES.includes(id))
-    return { ok: false, id, kind: "match-state",
-      reason: "match/race state lives in its DB substrate; no stateless score invented" };
+    {return { ok: false, id, kind: "match-state",
+      reason: "match/race state lives in its DB substrate; no stateless score invented" };}
   return { ok: false, id: id ?? null, reason: "unknown-minigame-refused" };
 }

@@ -22,22 +22,22 @@ export function blackMarketQuote({ worldId = null, artifact = null,
   const deny = (reason, extra = {}) =>
     ({ ok: false, reason, ccMoved: 0, ...extra });
   if (worldId !== "crime")
-    return deny("black-market-is-crime-world-only", { worldId });
+    {return deny("black-market-is-crime-world-only", { worldId });}
   if (CC_NAMES.has(String(currency).toLowerCase()))
-    return deny("cc-refused-black-market-is-sparks-only");
+    {return deny("cc-refused-black-market-is-sparks-only");}
   if (!FICTIONAL.has(String(senderKind || "")))
-    return deny("fictional-traffic-only-user-system-refused");
+    {return deny("fictional-traffic-only-user-system-refused");}
   if (!artifact?.id) return deny("missing-artifact");
   if (!Number.isFinite(priceSparks) || priceSparks <= 0)
-    return deny("price-sparks-required-from-listing-record");
+    {return deny("price-sparks-required-from-listing-record");}
   const c = classifyProvenance(artifact);
   if (c.licenseClass !== "tradeable")
-    return deny(`licence-${c.licenseClass}-refused-even-on-black-market`,
-      { licenseClass: c.licenseClass });
+    {return deny(`licence-${c.licenseClass}-refused-even-on-black-market`,
+      { licenseClass: c.licenseClass });}
   const heat = Number.isFinite(heatState?.heat) ? heatState.heat : null;
   if (heat !== null && heat >= HEAT_MAX)
-    return deny("too-hot-heat-at-max-refused",
-      { heat, heatMax: HEAT_MAX, suspicion: heatState.suspicion ?? null });
+    {return deny("too-hot-heat-at-max-refused",
+      { heat, heatMax: HEAT_MAX, suspicion: heatState.suspicion ?? null });}
   return { ok: true, worldId, artifactId: artifact.id,
     priceSparks, currency: "sparks", ccMoved: 0,
     heat, heatMax: HEAT_MAX,

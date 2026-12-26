@@ -22,7 +22,7 @@ export function roadComponents(graph) {
     while (stack.length) {
       const cur = stack.pop(); comp.push(cur);
       for (const next of adj.get(cur) ?? [])
-        if (!seen.has(next)) { seen.add(next); stack.push(next); }
+        {if (!seen.has(next)) { seen.add(next); stack.push(next); }}
     }
     components.push(comp.sort());
   }

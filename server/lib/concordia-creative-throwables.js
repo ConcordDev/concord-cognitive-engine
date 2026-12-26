@@ -22,7 +22,7 @@ export const THROWABLE_SUBKINDS = Object.freeze(["throwable", "explosive"]);
 export function validateThrowableDesign(design = {}) {
   const errors = [];
   if (!THROWABLE_SUBKINDS.includes(design.subkind))
-    errors.push("unknown-throwable-subkind");
+    {errors.push("unknown-throwable-subkind");}
   const bridge = validateCreativeDesign({ ...design,
     kind: "creative-item" });
   errors.push(...bridge.errors);
@@ -34,20 +34,20 @@ export function throwGate({ design, mode, field = null,
   const v = validateThrowableDesign(design ?? {});
   if (!v.ok) return { ok: false, reason: v.errors[0], errors: v.errors };
   if (mode !== "creative")
-    return { ok: false, reason: "creative-mode-only",
-      note: "throwables exist only as Creative designs (SY-04)" };
+    {return { ok: false, reason: "creative-mode-only",
+      note: "throwables exist only as Creative designs (SY-04)" };}
   const court = courtRefusal({ field, flowerLaw, inArena });
-  if (court.refused) return { ok: false, reason: court.reason,
-    law: court.law };
+  if (court.refused) {return { ok: false, reason: court.reason,
+    law: court.law };}
   if (inHubSafeZone)
-    return { ok: false, reason: "hub-safe-zone",
-      note: "caller-asserted Hub safe zone; geometry not guessed here" };
+    {return { ok: false, reason: "hub-safe-zone",
+      note: "caller-asserted Hub safe zone; geometry not guessed here" };}
   return { ok: true, label: CREATIVE_LABEL, licence: v.licence,
     subkind: v.subkind, gore: false };
 }
 export function throwProjectile(gate, launch) {
-  if (!gate?.ok) return { ok: false,
-    reason: gate?.reason ?? "gate-not-passed" };
+  if (!gate?.ok) {return { ok: false,
+    reason: gate?.reason ?? "gate-not-passed" };}
   const made = createProjectile(launch);
   return made.ok ? { ok: true, projectile: made.projectile,
     label: CREATIVE_LABEL, gore: false } : made;
@@ -57,11 +57,11 @@ export function blastEffect({ centre, radiusM, maxEffect,
     targets = [] } = {}) {
   if (!centre || !Number.isFinite(centre.x) ||
       !Number.isFinite(centre.z))
-    return { ok: false, reason: "invalid-centre" };
+    {return { ok: false, reason: "invalid-centre" };}
   if (!Number.isFinite(radiusM) || radiusM <= 0 ||
       !Number.isFinite(maxEffect) || maxEffect < 0)
-    return { ok: false, reason: "radius-and-max-required",
-      note: "no canon blast numbers in tree; caller supplies, tuning-pending" };
+    {return { ok: false, reason: "radius-and-max-required",
+      note: "no canon blast numbers in tree; caller supplies, tuning-pending" };}
   const effects = [];
   for (const t of targets ?? []) {
     if (!t?.id || !Number.isFinite(t.position?.x) ||

@@ -45,8 +45,8 @@ export function capitalInteriorsPart2(landDocs = []) {
 }
 export function sevenSpokesInn(zoneRow = null) {
   if (!zoneRow || zoneRow.name !== "The Seven Spokes Inn")
-    return { ok: false, reason: "seven-spokes-zone-row-not-supplied",
-      note: "real row is content/world/concordia-hub/zones.json; none invented" };
+    {return { ok: false, reason: "seven-spokes-zone-row-not-supplied",
+      note: "real row is content/world/concordia-hub/zones.json; none invented" };}
   const roomKinds = (BUILDING_ROOM_BLUEPRINTS.inn ?? [])
     .map((r) => r.room_type);
   const gen = generateInterior(

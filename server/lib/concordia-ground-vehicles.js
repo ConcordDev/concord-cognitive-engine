@@ -14,7 +14,7 @@ const { MAX_POS_DELTA_M, DEFAULT_CAPACITY, DEFAULT_FARE_CC } =
 export function groundVehicleState({ kind = null, occupants = [],
     meshManifest = null } = {}) {
   if (!Object.hasOwn(DEFAULT_CAPACITY, kind) && kind !== "car")
-    return { ok: false, reason: "unknown-vehicle-kind-refused", kind };
+    {return { ok: false, reason: "unknown-vehicle-kind-refused", kind };}
   const capacity = DEFAULT_CAPACITY[kind] ?? null;
   const meshRow = meshManifest?.rows?.find((r) => r.kind === kind);
   return { ok: true, kind, capacity,
@@ -33,10 +33,10 @@ export function groundVehicleState({ kind = null, occupants = [],
 export function validateVehicleMove({ from = null, to = null } = {}) {
   if (!from || !to || ![from.x, from.y, from.z, to.x, to.y, to.z]
       .every(Number.isFinite))
-    return { ok: false, reason: "move-positions-required-finite" };
+    {return { ok: false, reason: "move-positions-required-finite" };}
   const deltaM = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z);
   if (deltaM > MAX_POS_DELTA_M)
-    return { ok: false, reason: "move-over-max-delta-refused-not-clamped",
-      deltaM, maxDeltaM: MAX_POS_DELTA_M };
+    {return { ok: false, reason: "move-over-max-delta-refused-not-clamped",
+      deltaM, maxDeltaM: MAX_POS_DELTA_M };}
   return { ok: true, deltaM, maxDeltaM: MAX_POS_DELTA_M };
 }

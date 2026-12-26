@@ -24,10 +24,10 @@ export function buildBestiary({ creatureRows = [], universes = [],
         "arid", "water"]) {
       for (const s of speciesForBiome(universe, biome)) {
         if (!entries.has(s.id))
-          entries.set(s.id, { id: s.id, name: null, description: null,
+          {entries.set(s.id, { id: s.id, name: null, description: null,
             worldId: universe, topology: s.topology ?? null,
             lifestyle: s.lifestyle ?? null, source: "biome-roster",
-            nameNote: "roster carries species id only; display name not invented" });
+            nameNote: "roster carries species id only; display name not invented" });}
       }
     }
   }

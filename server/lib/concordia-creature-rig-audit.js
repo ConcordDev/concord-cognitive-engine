@@ -36,13 +36,13 @@ export function auditCreatureRigs({ species = {}, creatureRows = [],
         : "missing-rig-clips-named" });
   };
   for (const [id, row] of Object.entries(species ?? {}))
-    add(id, row?.topology, "species-taxonomy");
+    {add(id, row?.topology, "species-taxonomy");}
   for (const row of creatureRows ?? [])
-    add(row?.id, row?.topology_hint, "creatures.json");
+    {add(row?.id, row?.topology_hint, "creatures.json");}
   const missingByRig = {};
-  for (const e of entries) if (e.rigStatus !== "clips-evidenced")
-    missingByRig[e.rig ?? "unknown"] =
-      (missingByRig[e.rig ?? "unknown"] ?? 0) + 1;
+  for (const e of entries) {if (e.rigStatus !== "clips-evidenced")
+    {missingByRig[e.rig ?? "unknown"] =
+      (missingByRig[e.rig ?? "unknown"] ?? 0) + 1;}}
   return { entries, byTopology, missingByRig,
     counts: { total: entries.length,
       evidenced: entries.filter(
@@ -56,16 +56,16 @@ export function auditCreatureRigs({ species = {}, creatureRows = [],
 export function retargetRule(fromTopology, toTopology) {
   const from = TOPOLOGY_RIG[fromTopology], to = TOPOLOGY_RIG[toTopology];
   if (!from || !to)
-    return { ok: false, reason: "unknown-topology",
-      fromTopology, toTopology };
+    {return { ok: false, reason: "unknown-topology",
+      fromTopology, toTopology };}
   if (from === to) return { ok: true, mode: "direct", from, to };
   if (from === "winged-biped" && to === "biped")
-    return { ok: true, mode: "partial", from, to,
-      unrigged: ["wings"], note: "wing bones have no biped target; named" };
+    {return { ok: true, mode: "partial", from, to,
+      unrigged: ["wings"], note: "wing bones have no biped target; named" };}
   if (from.startsWith("aquatic") || from === "serpentine"
       || from === "cephalopod" || from === "amorphous")
-    return { ok: false, reason: "no-humanoid-retarget-for-family",
-      from, to };
+    {return { ok: false, reason: "no-humanoid-retarget-for-family",
+      from, to };}
   return { ok: false, reason: "cross-family-retarget-unproven", from, to,
     note: "needs editor rig work; not claimed headless" };
 }

@@ -21,10 +21,10 @@ export function tunyaBestiary({ bestiary = null,
       habitat: f.habitat ?? null, source: "tunya-bestiary.json" });
   }
   for (const biome of ["plains", "forest", "highland", "arid"])
-    for (const s of speciesForBiome("tunya", biome))
-      if (!entries.has(s.id))
-        entries.set(s.id, { id: s.id, kind: null, origin: null,
-          lifestyle: s.lifestyle ?? null, source: "biome-roster" });
+    {for (const s of speciesForBiome("tunya", biome))
+      {if (!entries.has(s.id))
+        {entries.set(s.id, { id: s.id, kind: null, origin: null,
+          lifestyle: s.lifestyle ?? null, source: "biome-roster" });}}}
   const list = [...entries.values()]
     .sort((a, b) => (a.id < b.id ? -1 : 1))
     .map((e) => discovered.has(e.id)

@@ -16,8 +16,8 @@ export function buildLandSettlements(specs = [], opts = {}) {
   const list = Array.isArray(specs) ? specs : [];
   const npcByFaction = {};
   for (const n of Array.isArray(npcs) ? npcs : [])
-    if (n?.faction_id) npcByFaction[n.faction_id] =
-      (npcByFaction[n.faction_id] ?? 0) + 1;
+    {if (n?.faction_id) {npcByFaction[n.faction_id] =
+      (npcByFaction[n.faction_id] ?? 0) + 1;}}
   const seen = new Set(), duplicates = [], problems = [];
   const settlements = list.map((s) => {
     if (!s?.countryId) problems.push("spec without countryId");

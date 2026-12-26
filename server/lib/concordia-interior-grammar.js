@@ -20,10 +20,10 @@ export function generateInterior({ seed = 1, roomKinds = [] } = {}) {
   const kinds = Array.isArray(roomKinds) ? roomKinds : [];
   const unknown = kinds.filter((k) => !ROOM_TEMPLATES[k]);
   if (unknown.length)
-    return { ok: false, reason: "unknown-room-kind", unknown,
-      knownKinds: Object.keys(ROOM_TEMPLATES).length };
+    {return { ok: false, reason: "unknown-room-kind", unknown,
+      knownKinds: Object.keys(ROOM_TEMPLATES).length };}
   if (!kinds.length)
-    return { ok: false, reason: "no-rooms-requested", honestEmpty: true };
+    {return { ok: false, reason: "no-rooms-requested", honestEmpty: true };}
   const rand = mulberry32(Number.isFinite(seed) ? seed : 1);
   // Deterministic row packing: rooms left-to-right, wrap by seeded
   // row width; adjacency = consecutive rooms + row links, so the
@@ -52,18 +52,18 @@ export function validateInterior(layout) {
     const t = ROOM_TEMPLATES[r.kind];
     if (!t) { problems.push(`${r.roomId}: unknown kind ${r.kind}`); continue; }
     if (r.width !== t.width || r.depth !== t.depth)
-      problems.push(`${r.roomId}: dimensions differ from template`);
+      {problems.push(`${r.roomId}: dimensions differ from template`);}
     for (const f of r.furniture ?? [])
-      if (!t.typical_furniture.includes(f))
-        problems.push(`${r.roomId}: furniture ${f} not in template`);
+      {if (!t.typical_furniture.includes(f))
+        {problems.push(`${r.roomId}: furniture ${f} not in template`);}}
   }
   for (let i = 0; i < rooms.length; i++)
-    for (let j = i + 1; j < rooms.length; j++) {
+    {for (let j = i + 1; j < rooms.length; j++) {
       const a = rooms[i], b = rooms[j];
       if (a.x < b.x + b.width && b.x < a.x + a.width
           && a.y < b.y + b.depth && b.y < a.y + a.depth)
-        problems.push(`${a.roomId} overlaps ${b.roomId}`);
-    }
+        {problems.push(`${a.roomId} overlaps ${b.roomId}`);}
+    }}
   const adj = new Map(rooms.map((r) => [r.roomId, []]));
   for (const d of layout?.doors ?? []) {
     if (!adj.has(d.from) || !adj.has(d.to)) {
@@ -75,10 +75,10 @@ export function validateInterior(layout) {
   if (rooms.length) {
     const seen = new Set([rooms[0].roomId]);
     const queue = [rooms[0].roomId];
-    while (queue.length) for (const n of adj.get(queue.pop()) ?? [])
-      if (!seen.has(n)) { seen.add(n); queue.push(n); }
+    while (queue.length) {for (const n of adj.get(queue.pop()) ?? [])
+      {if (!seen.has(n)) { seen.add(n); queue.push(n); }}}
     if (seen.size !== rooms.length)
-      problems.push(`adjacency disconnected: ${seen.size}/${rooms.length} reachable`);
+      {problems.push(`adjacency disconnected: ${seen.size}/${rooms.length} reachable`);}
   }
   return { valid: problems.length === 0, problems,
     counts: { rooms: rooms.length, doors: (layout?.doors ?? []).length,

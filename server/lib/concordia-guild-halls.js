@@ -12,14 +12,14 @@
 export function guildHallRecord({ claim = null, towns = [],
     members = [] } = {}) {
   if (!claim?.orgId || !claim?.hallBuildingId)
-    return { ok: false, hall: null,
-      reason: "no-hall-claim-record-honest-empty" };
+    {return { ok: false, hall: null,
+      reason: "no-hall-claim-record-honest-empty" };}
   const town = towns.find((t) => (t.districts || [])
     .includes(claim.districtId)) || null;
   if (claim.districtId && !town)
-    return { ok: false, hall: null,
+    {return { ok: false, hall: null,
       reason: "anchor-district-not-in-derived-towns-refused",
-      districtId: claim.districtId };
+      districtId: claim.districtId };}
   const roster = members.filter((m) => m?.userId);
   return { ok: true, hall: { orgId: claim.orgId,
     hallBuildingId: claim.hallBuildingId,
@@ -33,8 +33,8 @@ export function guildHallRecord({ claim = null, towns = [],
 }
 export function guildHallAccess({ hall = null, userId = null,
     members = [] } = {}) {
-  if (!hall || !userId) return { access: "none",
-    reason: "no-hall-or-user" };
+  if (!hall || !userId) {return { access: "none",
+    reason: "no-hall-or-user" };}
   const m = members.find((x) => x?.userId === userId);
   if (!m) return { access: "visitor", reason: "not-a-member" };
   return m.officer === true

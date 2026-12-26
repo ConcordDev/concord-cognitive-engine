@@ -13,7 +13,7 @@ export function gaitFamilyFor(topology) {
   const t = String(topology || "");
   if (t.startsWith("winged") || t === "avian") return "winged";
   if (["serpentine", "eel", "fish", "shark", "cephalopod"].includes(t))
-    return t;
+    {return t;}
   if (t === "polyped") return "polyped";
   if (t === "amorphous") return "amorphous";
   if (t === "humanoid") return "biped";
@@ -32,7 +32,7 @@ export function resolveLocomotion({ topology, clipRows = [],
   walkMps = null } = {}) {
   const family = gaitFamilyFor(topology);
   if (!family)
-    return { ok: false, reason: "unknown-topology", topology: topology ?? null };
+    {return { ok: false, reason: "unknown-topology", topology: topology ?? null };}
   const clipNames = new Set((clipRows ?? []).map((c) => c?.name));
   const wanted = FAMILY_CLIPS[family] ?? {};
   const clips = {}, gaps = [];
@@ -41,8 +41,8 @@ export function resolveLocomotion({ topology, clipRows = [],
     else gaps.push({ slot, clip, reason: "clip-not-in-manifest" });
   }
   if (!Object.keys(wanted).length)
-    gaps.push({ slot: "all", clip: null,
-      reason: `no ${family} locomotion clips in humanoid Mixamo set; gap named` });
+    {gaps.push({ slot: "all", clip: null,
+      reason: `no ${family} locomotion clips in humanoid Mixamo set; gap named` });}
   return { ok: true, family, topology, clips, gaps,
     evidenced: Object.keys(clips).length > 0,
     walkMps: Number.isFinite(walkMps) ? walkMps : null,

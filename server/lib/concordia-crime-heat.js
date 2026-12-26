@@ -19,10 +19,10 @@ export function crimeHeatEvent({ worldId, entityId, amount,
     now = Date.now(), wantedLevel = 0, standingScore = null,
     factionId = null } = {}) {
   if (!worldId || !entityId)
-    return { ok: false, reason: "missing-world-or-entity" };
+    {return { ok: false, reason: "missing-world-or-entity" };}
   if (!Number.isFinite(amount))
-    return { ok: false, reason: "amount-required-caller-supplied",
-      note: "no crime-weight table invented; caller supplies event amount" };
+    {return { ok: false, reason: "amount-required-caller-supplied",
+      note: "no crime-weight table invented; caller supplies event amount" };}
   const heat = addHeat(worldId, entityId, amount, now);
   return { ok: true, worldId, entityId, heat, heatMax: HEAT_MAX,
     suspicion: suspicionState(heat),

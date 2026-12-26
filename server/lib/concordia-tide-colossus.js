@@ -23,12 +23,12 @@ export function tideLandAssignment() {
 export function createTideEncounter({ partySize = 1,
     healthMul = 1, land = null } = {}) {
   if (land !== null && land !== undefined)
-    return { ok: false, reason: "land-unassigned-q14",
-      ...tideLandAssignment() };
+    {return { ok: false, reason: "land-unassigned-q14",
+      ...tideLandAssignment() };}
   if (!Number.isInteger(partySize) || partySize < 1)
-    return { ok: false, reason: "invalid-party-size" };
+    {return { ok: false, reason: "invalid-party-size" };}
   if (!Number.isFinite(healthMul) || healthMul <= 0)
-    return { ok: false, reason: "invalid-health-mul" };
+    {return { ok: false, reason: "invalid-health-mul" };}
   const sizeFactor = 1 + (partySize - 1) * 0.6;
   const maxHp = Math.round(
     TIDE_COLOSSUS.baseHp * healthMul * sizeFactor);
@@ -56,16 +56,16 @@ export function tidePresenter(enc, previousHp = null) {
 }
 export function applyTideHit(enc, { userId, damage } = {}) {
   if (!enc || enc.status !== "active")
-    return { ok: false, reason: "encounter-not-active",
-      status: enc?.status ?? null };
+    {return { ok: false, reason: "encounter-not-active",
+      status: enc?.status ?? null };}
   if (!userId) return { ok: false, reason: "missing-user" };
   const requested = Number(damage);
   if (!Number.isFinite(requested) || requested <= 0)
-    return { ok: false, reason: "invalid-damage" };
+    {return { ok: false, reason: "invalid-damage" };}
   const cap = resolvedDamageCap();
   if (requested > cap)
-    return { ok: false, reason: "damage_cap_exceeded", cap,
-      requested, hp: enc.hp, note: "rejected whole, never clamped" };
+    {return { ok: false, reason: "damage_cap_exceeded", cap,
+      requested, hp: enc.hp, note: "rejected whole, never clamped" };}
   const previousHp = enc.hp, prevPhase = enc.phaseIndex;
   enc.hp = Math.max(0, enc.hp - requested);
   enc.hits++; enc.damageBy[userId] =

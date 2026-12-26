@@ -17,7 +17,7 @@ export const WORLDLAW_Q12A_GATE = Object.freeze({ decided: false,
 export function worldLawForLand({ meta = null, lorePresent = false,
     worldLaws = null, flagOn = false } = {}) {
   if (!meta?.world_id)
-    return { ok: false, reason: "canon-meta-required-no-land-invented" };
+    {return { ok: false, reason: "canon-meta-required-no-land-invented" };}
   const laws = lawsFor(worldLaws);
   return { ok: true, landId: meta.world_id,
     worldName: meta.world_name ?? null,

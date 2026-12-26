@@ -19,21 +19,21 @@ export function creatureGoreDecision({ family = null, account = null,
   const eff = effectiveMatureSettings({ account, stored, flagOn });
   let decision;
   if (!family)
-    decision = { presentation: "fade", gore: "off",
-      reason: "unknown-family-safest" };
+    {decision = { presentation: "fade", gore: "off",
+      reason: "unknown-family-safest" };}
   else if (!eff.applied || eff.gore === "off")
-    decision = { presentation: "fade", gore: "off",
+    {decision = { presentation: "fade", gore: "off",
       reason: eff.applied ? "gore-setting-off-q11-default" : eff.reason,
-      q11Pending: true };
+      q11Pending: true };}
   else if (NO_BLOOD_FAMILIES.includes(String(family).toLowerCase()))
-    decision = { presentation: "dissolve", gore: "off",
+    {decision = { presentation: "dissolve", gore: "off",
       reason: "no-blood-family-proposal", family,
-      tuningPending: true };
+      tuningPending: true };}
   else
-    decision = { presentation: eff.gore === "full"
+    {decision = { presentation: eff.gore === "full"
         ? "creature-wound-detail" : "bandage-marker",
       gore: eff.gore, reason: "eligible-family-gore-proposal",
-      family, tuningPending: true };
+      family, tuningPending: true };}
   const guarded = guardPresentation(decision, zone);
   return { ...guarded, zoneSuppressed: goreSuppressedInZone(zone),
     editorPresentation: "proof-blocked-editor (MA-02)" };
