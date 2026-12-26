@@ -68,6 +68,23 @@ describe("market — lots: consign, find, buy", () => {
     assert.deepEqual(asc, [...asc].sort((a, b) => a - b));
   });
 
+  it("hides QA probe lots from the public floor; their seller still sees them", async () => {
+    const qa = await depthCtx("mh-qa-prober");
+    const visitor = await depthCtx("mh-visitor-q");
+    const probeId = await makeDtu(qa, { title: "PR3MKT-PROBE-1201" });
+    const realId = await makeDtu(qa, { title: "Timber joinery field guide" });
+    const probe = (await house("house-consign", { dtuId: probeId, price: 5, license: "nonexclusive" }, qa)).result.lot;
+    const real = (await house("house-consign", { dtuId: realId, price: 5, license: "nonexclusive" }, qa)).result.lot;
+    const seen = await house("house-catalogue", { pageSize: 60, seller: "mh-qa-prober" }, visitor);
+    assert.equal(seen.ok, true, JSON.stringify(seen));
+    const ids = seen.result.lots.map((l) => l.id);
+    assert.ok(ids.includes(real.id));
+    assert.ok(!ids.includes(probe.id), "a probe lot must not reach a visitor");
+    assert.ok(seen.result.hiddenTestLots >= 1);
+    const own = await house("house-catalogue", { pageSize: 60, seller: "mh-qa-prober" }, qa);
+    assert.ok(own.result.lots.some((l) => l.id === probe.id), "the seller still sees their own lot");
+  });
+
   it("a sale debits the buyer, pays the seller net of the market fee, and opens the DTU only to them", async () => {
     const seller = await depthCtx("mh-seller-b");
     const buyer = await depthCtx("mh-buyer-b");
