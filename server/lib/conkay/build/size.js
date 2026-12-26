@@ -27,6 +27,8 @@
 
 import { listParameters, applyEdits } from "./edit.js";
 import { checkPlan } from "./planner.js";
+import { demandsOf } from "./repair.js";
+import { makeReceipt } from "../iterate/receipt.js";
 import { openDesign } from "../index.js";
 import { parseAmount, convertFromSI } from "../units/universal.js";
 
@@ -35,8 +37,21 @@ const BISECT_STEPS = 22;                      // 2^-22 of a log-span: < 1e-6 rel
 const MAX_ROUNDS = 6;
 const MAX_EVALUATIONS = 4000;                  // a bound on work, reported in the receipt
 
-/** Run every solver on an IR (no kernels): { ok, feasible, mass, failing, worst, envelopes }. */
-export function evaluate(ir) {
+/**
+ * Run every solver on an IR (no kernels):
+ * { ok, feasible, mass, failing, worst, checks, costUsd, notPriced, demands }.
+ * costUsd is the existing indicative material estimate (part mass × the
+ * material library's costPerKg, the same basis as build/make.js); it is null
+ * when any part with mass has no priced material — an absent price is never
+ * treated as zero. demands is repair.js demandsOf (loads, safety factor,
+ * limits, check kinds) so a caller can refuse a version that weakened the
+ * question. Both are opt-in ({ cost: true }, { demands: true }) so
+ * sizeBuild's inner loop does not pay for them on every trial; without the
+ * opt-in costUsd/demands are null and notPriced is empty. With
+ * { receipt: true } a loop receipt for this exact IR is attached
+ * (iterate/receipt.js).
+ */
+export function evaluate(ir, { receipt = false, cost = false, demands: wantDemands = false } = {}) {
   const ready = checkPlan(ir);
   if (!ready.ok) return { ok: false, errors: ready.errors };
   const o = openDesign(ready.ir);
@@ -53,8 +68,31 @@ export function evaluate(ir) {
     }
     if (e.status === "FAIL" && !(e.margins || []).some((m) => !(Number(m.demand) <= Number(m.capacity)))) failing.push({ solver: e.solver.id, target: e.target, check: (e.warnings || []).join("; ") || "failed", utilization: Infinity });
   }
-  const mass = env.filter((e) => e.solver?.id === "mass.part" && Number.isFinite(e.outputs?.mass?.value)).reduce((s, e) => s + e.outputs.mass.value, 0);
-  return { ok: true, feasible: failing.length === 0, mass, failing, worst, checks };
+  const massParts = env.filter((e) => e.solver?.id === "mass.part" && Number.isFinite(e.outputs?.mass?.value));
+  const mass = massParts.reduce((s, e) => s + e.outputs.mass.value, 0);
+  // Indicative material cost, only when every part with mass is priced.
+  let costUsd = cost && massParts.length ? 0 : null;
+  const notPriced = [];
+  for (const e of cost ? massParts : []) {
+    const node = o.session.graph.node(e.target);
+    // Effective material: library, design-defined, and person overrides.
+    const perKg = o.session.graph.materialOf(e.target)?.costPerKgUsd ?? null;
+    if (perKg == null || !Number.isFinite(perKg)) { notPriced.push(node?.name || e.target); costUsd = null; }
+    else if (costUsd != null) costUsd += e.outputs.mass.value * perKg;
+  }
+  const demands = wantDemands ? (() => {
+    const demandsRaw = demandsOf(o.session, { requirements: o.session.graph.requirements, checked: checks });
+    return { total: demandsRaw.total, factor: demandsRaw.factor, limits: demandsRaw.limits, solvers: [...demandsRaw.solvers] };
+  })() : null;
+  const out = { ok: true, feasible: failing.length === 0, mass, failing, worst, checks, costUsd, notPriced, demands };
+  if (receipt) {
+    out.receipt = makeReceipt({
+      ir, finalDesign: ir, loopVersion: "evaluate-1",
+      solverIds: [...new Set(env.map((e) => e.solver?.id).filter(Boolean))],
+      envelopes: env,
+    });
+  }
+  return out;
 }
 
 const sig = (n) => Number(Number(n).toPrecision(6));

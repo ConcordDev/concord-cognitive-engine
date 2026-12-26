@@ -19,6 +19,7 @@ import { buildFromBrief, saveBuild, loadBuild, listBuilds, editBuild, openBuild,
 import { recordKayTurn, receiptIdsFromReport } from '../lib/conkay/nextgen/kay-turn.js';
 import { ensureConkayState, getGlb } from '../lib/conkay/durable/state-store.js';
 import { dragEdit } from '../lib/conkay/build/drag.js';
+import { ensureOvernightWorker } from '../lib/conkay/build/overnight.js';
 
 const ARCHETYPES = Object.freeze(['sword', 'spear', 'staff', 'mace', 'shield']);
 // Accept compound FE prompts like "longsword" / "warhammer→mace" without forcing
@@ -78,6 +79,10 @@ function absoluteGlbUrl(req, relativeUrl) {
 export default function createConkayDesignRouter({ requireAuth, db, state = null }) {
   const router = Router();
   const auth = requireAuth;
+  // Overnight invention runs resume from their saved cursor after a
+  // restart; the worker yields between versions and respects
+  // CONCORD_AI_INTENSITY=off. It never throws into boot.
+  try { if (db) ensureOvernightWorker(db); } catch { /* runs resume on next start action */ }
 
   /**
    * POST /api/conkay/design

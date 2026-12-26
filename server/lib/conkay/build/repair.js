@@ -12,6 +12,7 @@
 // than the one before it is thrown away.
 
 import { listParameters } from "./edit.js";
+import { parseAmount } from "../units/universal.js";
 
 export const MAX_ROUNDS = 3;
 /** Time all the rounds together may take, and the least worth starting one with. */
@@ -72,6 +73,28 @@ export function demandsOf(session, report) {
   };
 }
 
+/** A limit bound as an SI number: compiled requirements carry { si, dim },
+ *  authored ones may carry "20 kg" or a bare number. NaN when unreadable —
+ *  an unreadable bound must never silently compare as loosened or kept. */
+export function limitValue(v) {
+  if (v == null) return null;
+  if (typeof v === "object") return Number.isFinite(Number(v.si)) ? Number(v.si) : NaN;
+  if (typeof v === "number") return v;
+  const p = parseAmount(String(v));
+  return p.ok ? p.si : Number(v);
+}
+
+/** A limit bound's dimension when it states one: compiled { si, dim }, or
+ *  an authored quantity with a unit ("20 kg"). Bare numbers state no
+ *  dimension and return null — they compare numerically as before. */
+export function limitDim(v) {
+  if (v == null) return null;
+  if (typeof v === "object") return v.dim ? String(v.dim) : null;
+  if (typeof v === "number") return null;
+  const parsed = parseAmount(String(v));
+  return parsed.ok && parsed.dim && parsed.dim !== "ratio" ? parsed.dim : null;
+}
+
 /** Why a revision asks less of the design than the plan before it, or null. */
 export function weakerThan(before, after) {
   if (before.total > 0 && after.total < 0.99 * before.total) return "it carried less load than was asked for";
@@ -79,7 +102,17 @@ export function weakerThan(before, after) {
   for (const r of before.limits) {
     const now = after.limits.find((x) => x.id === r.id);
     if (!now) return `it dropped the limit ${r.id}`;
-    if ((r.max != null && !(Number(now.max) <= Number(r.max) * 1.001)) || (r.min != null && !(Number(now.min) >= Number(r.min) * 0.999))) return `it loosened the limit ${r.id}`;
+    // Incomparable dimensions are not a kept limit: 20 kg of mass limit
+    // "kept" as 19 m of length asks a different question entirely, and
+    // comparing the bare SI numbers would wave it through.
+    for (const [beforeBound, afterBound] of [[r.max, now.max], [r.min, now.min]]) {
+      const beforeDim = limitDim(beforeBound), afterDim = limitDim(afterBound);
+      if (beforeDim && afterDim && beforeDim !== afterDim) {
+        return `it changed the limit ${r.id} from ${beforeDim} to ${afterDim}, which cannot be compared`;
+      }
+    }
+    const rMax = limitValue(r.max), rMin = limitValue(r.min), nMax = limitValue(now.max), nMin = limitValue(now.min);
+    if ((rMax != null && !(nMax <= rMax * 1.001 + 1e-12)) || (rMin != null && !(nMin >= rMin * 0.999 - 1e-12))) return `it loosened the limit ${r.id}`;
   }
   const lost = [...before.solvers].filter((s) => !after.solvers.has(s));
   return lost.length ? `it dropped a check (${lost.join(", ")})` : null;

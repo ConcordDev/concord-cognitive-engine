@@ -80,7 +80,7 @@ export function useBuildTable(c: WorkshopController, place: PlaceId, phone: bool
   const reportCard = report && (
     <BuildReportCard key={part} headlineShown={phone} part={part} onSeeAll={onSeeChecks} report={report} title={build?.title} onClose={() => { c.setBuild(null); c.setViewMesh(null); c.setSelectedPart(null); }}
       selected={c.selectedPart} onSelect={c.setSelectedPart} onEdit={c.editBuild} onSize={c.sizeBuild} onUncertainty={c.checkUncertainty} lastSizing={build?.sizing ?? null} busy={c.buildBusy}
-      stepHref={build?.buildId ? `/api/conkay/build/${encodeURIComponent(build.buildId)}/step` : undefined} buildId={build?.buildId ?? undefined} onCorrected={c.showBuild}
+      stepHref={build?.buildId ? `/api/conkay/build/${encodeURIComponent(build.buildId)}/step` : undefined} buildId={build?.buildId ?? undefined} onCorrected={c.showBuild} onOpenBuild={(id) => { void c.openBuild(id); }}
       className="border-0 bg-transparent" />
   );
   const partList = viewMesh?.partList ?? viewMesh?.partRanges ?? [];
