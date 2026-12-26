@@ -189,7 +189,7 @@ export function PetCareSection() {
           </select>
           <input placeholder="Breed" value={form.breed} onChange={(e) => setForm({ ...form, breed: e.target.value })}
             className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
-          <input type="date" value={form.birthdate} onChange={(e) => setForm({ ...form, birthdate: e.target.value })}
+          <input type="date" max={new Date().toISOString().slice(0, 10)} value={form.birthdate} onChange={(e) => setForm({ ...form, birthdate: e.target.value })}
             className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
           <input placeholder="Weight (kg)" inputMode="decimal" value={form.weightKg} onChange={(e) => setForm({ ...form, weightKg: e.target.value })}
             className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />

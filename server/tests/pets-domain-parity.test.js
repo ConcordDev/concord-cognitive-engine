@@ -462,4 +462,25 @@ describe("pets planner reads the record", () => {
     assert.equal(r.result.medications[0].hoursUntilDue, null);
     assert.match(r.result.medications[0].action, /No time of day/);
   });
+
+  describe("birth date (walk: a future date was taken and shown as 0 months)", () => {
+    it("refuses a birth date in the future, on add and on update", () => {
+      const future = new Date(Date.now() + 40 * 86400000).toISOString().slice(0, 10);
+      const r = call("pet-add", ctxA, { name: "Soon", species: "dog", birthdate: future });
+      assert.equal(r.ok, false);
+      assert.equal(r.field, "birthdate");
+      assert.match(r.message, /can't be in the future/);
+      const pet = newPet();
+      const u = call("pet-update", ctxA, { id: pet.id, birthdate: future });
+      assert.equal(u.ok, false);
+      assert.equal(call("pet-list", ctxA).result.pets.find((p) => p.id === pet.id).birthdate, "2022-01-01");
+    });
+    it("refuses a date that isn't real, and still takes today, a past date or none", () => {
+      assert.equal(call("pet-add", ctxA, { name: "Bad", birthdate: "2022-02-30" }).ok, false);
+      const today = new Date().toISOString().slice(0, 10);
+      assert.equal(call("pet-add", ctxA, { name: "Today", birthdate: today }).ok, true);
+      assert.equal(call("pet-add", ctxA, { name: "Old", birthdate: "2015-06-01" }).result.pet.birthdate, "2015-06-01");
+      assert.equal(call("pet-add", ctxA, { name: "Unknown" }).result.pet.birthdate, null);
+    });
+  });
 });
