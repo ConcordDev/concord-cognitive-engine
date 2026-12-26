@@ -299,6 +299,66 @@ namespace Concordia.Aura
         /// <summary>cf.ui.colorblindPalettes — AU-P13 Colorblind palettes. Default OFF.</summary>
         public const string UiColorblindPalettes = "cf.ui.colorblindPalettes";
 
+        /// <summary>cf.hub.organicPlacement — CP-06 Organic placement tables (125). Default OFF.</summary>
+        public const string HubOrganicPlacement = "cf.hub.organicPlacement";
+
+        /// <summary>cf.hub.hubkitFamilies — CP-08 HubKit family classification. Default OFF.</summary>
+        public const string HubHubkitFamilies = "cf.hub.hubkitFamilies";
+
+        /// <summary>cf.hub.metro — WF-W02 Hub metro from server layout. Default OFF.</summary>
+        public const string HubMetro = "cf.hub.metro";
+
+        /// <summary>cf.hub.crownRoads — WF-W11 Crown Roads + wayposts. Default OFF.</summary>
+        public const string HubCrownRoads = "cf.hub.crownRoads";
+
+        /// <summary>cf.hub.gateTransition — WF-12 Gate transition + Sere waystone. Default OFF.</summary>
+        public const string HubGateTransition = "cf.hub.gateTransition";
+
+        /// <summary>cf.hub.travelBook — WF-W30 Discovered gates + TravelBook. Default OFF.</summary>
+        public const string HubTravelBook = "cf.hub.travelBook";
+
+        /// <summary>cf.hub.marketPlaza — CP-W03 Market + plaza districts (stalls, storefront anchors). Default OFF.</summary>
+        public const string HubMarketPlaza = "cf.hub.marketPlaza";
+
+        /// <summary>cf.hub.academyObservatory — CP-W04 Academy + observatory districts. Default OFF.</summary>
+        public const string HubAcademyObservatory = "cf.hub.academyObservatory";
+
+        /// <summary>cf.hub.industrialDistricts — CP-W05 Industrial + riverside + landing + forge + Creative bench. Default OFF.</summary>
+        public const string HubIndustrialDistricts = "cf.hub.industrialDistricts";
+
+        /// <summary>cf.hub.zones — CP-W06 Hub zones. Default OFF.</summary>
+        public const string HubZones = "cf.hub.zones";
+
+        /// <summary>cf.hub.towns — CP-W07 Hub towns (4) with district roles. Default OFF.</summary>
+        public const string HubTowns = "cf.hub.towns";
+
+        /// <summary>cf.hub.worldMap — AU-W31 World map + minimap markers. Default OFF.</summary>
+        public const string HubWorldMap = "cf.hub.worldMap";
+
+        /// <summary>cf.assets.familyResolver — AR-12 One family resolver. Default OFF.</summary>
+        public const string AssetsFamilyResolver = "cf.assets.familyResolver";
+
+        /// <summary>cf.anim.npcBodies — AN-02 Mixamo characters to NPC bodies. Default OFF.</summary>
+        public const string AnimNpcBodies = "cf.anim.npcBodies";
+
+        /// <summary>cf.anim.emotes — AN-09 Social / emotes. Default OFF.</summary>
+        public const string AnimEmotes = "cf.anim.emotes";
+
+        /// <summary>cf.perf.heapDownloadBudget — PF-06 Heap + download budget. Default OFF.</summary>
+        public const string PerfHeapDownloadBudget = "cf.perf.heapDownloadBudget";
+
+        /// <summary>cf.perf.webgpuSpike — PF-04 WebGPU spike. Default OFF.</summary>
+        public const string PerfWebgpuSpike = "cf.perf.webgpuSpike";
+
+        /// <summary>cf.perf.threadsSpike — PF-05 Threads spike (COOP/COEP). Default OFF.</summary>
+        public const string PerfThreadsSpike = "cf.perf.threadsSpike";
+
+        /// <summary>cf.perf.rendererReduction — PF-P08 Renderer reduction. Default OFF.</summary>
+        public const string PerfRendererReduction = "cf.perf.rendererReduction";
+
+        /// <summary>cf.perf.skinnedLod — PF-P09 Skinned NPC LOD + animator culling. Default OFF.</summary>
+        public const string PerfSkinnedLod = "cf.perf.skinnedLod";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -392,6 +452,26 @@ namespace Concordia.Aura
             { QuestRelicAnyOfTravel, false },
             { PlayProgressionSlot, false },
             { UiColorblindPalettes, false },
+            { HubOrganicPlacement, false },
+            { HubHubkitFamilies, false },
+            { HubMetro, false },
+            { HubCrownRoads, false },
+            { HubGateTransition, false },
+            { HubTravelBook, false },
+            { HubMarketPlaza, false },
+            { HubAcademyObservatory, false },
+            { HubIndustrialDistricts, false },
+            { HubZones, false },
+            { HubTowns, false },
+            { HubWorldMap, false },
+            { AssetsFamilyResolver, false },
+            { AnimNpcBodies, false },
+            { AnimEmotes, false },
+            { PerfHeapDownloadBudget, false },
+            { PerfWebgpuSpike, false },
+            { PerfThreadsSpike, false },
+            { PerfRendererReduction, false },
+            { PerfSkinnedLod, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();

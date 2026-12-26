@@ -108,6 +108,26 @@ const EXPECTED_FLAGS = {
   "cf.quest.relicAnyOfTravel": false, // AD-A07
   "cf.play.progressionSlot": false, // AD-A32
   "cf.ui.colorblindPalettes": false, // AU-P13
+  "cf.hub.organicPlacement": false, // CP-06
+  "cf.hub.hubkitFamilies": false, // CP-08
+  "cf.hub.metro": false, // WF-W02
+  "cf.hub.crownRoads": false, // WF-W11
+  "cf.hub.gateTransition": false, // WF-12
+  "cf.hub.travelBook": false, // WF-W30
+  "cf.hub.marketPlaza": false, // CP-W03
+  "cf.hub.academyObservatory": false, // CP-W04
+  "cf.hub.industrialDistricts": false, // CP-W05
+  "cf.hub.zones": false, // CP-W06
+  "cf.hub.towns": false, // CP-W07
+  "cf.hub.worldMap": false, // AU-W31
+  "cf.assets.familyResolver": false, // AR-12
+  "cf.anim.npcBodies": false, // AN-02
+  "cf.anim.emotes": false, // AN-09
+  "cf.perf.heapDownloadBudget": false, // PF-06
+  "cf.perf.webgpuSpike": false, // PF-04
+  "cf.perf.threadsSpike": false, // PF-05
+  "cf.perf.rendererReduction": false, // PF-P08
+  "cf.perf.skinnedLod": false, // PF-P09
 };
 
 const stubDeps = {

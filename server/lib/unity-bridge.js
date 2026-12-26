@@ -142,6 +142,26 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.quest.relicAnyOfTravel': false, // AD-A07 Relic / any_of / travel objectives
   'cf.play.progressionSlot': false, // AD-A32 Progression slot (Play check)
   'cf.ui.colorblindPalettes': false, // AU-P13 Colorblind palettes
+  'cf.hub.organicPlacement': false, // CP-06 Organic placement tables (125)
+  'cf.hub.hubkitFamilies': false, // CP-08 HubKit family classification
+  'cf.hub.metro': false, // WF-W02 Hub metro from server layout
+  'cf.hub.crownRoads': false, // WF-W11 Crown Roads + wayposts
+  'cf.hub.gateTransition': false, // WF-12 Gate transition + Sere waystone
+  'cf.hub.travelBook': false, // WF-W30 Discovered gates + TravelBook
+  'cf.hub.marketPlaza': false, // CP-W03 Market + plaza districts (stalls, storefront anchors)
+  'cf.hub.academyObservatory': false, // CP-W04 Academy + observatory districts
+  'cf.hub.industrialDistricts': false, // CP-W05 Industrial + riverside + landing + forge + Creative bench
+  'cf.hub.zones': false, // CP-W06 Hub zones
+  'cf.hub.towns': false, // CP-W07 Hub towns (4) with district roles
+  'cf.hub.worldMap': false, // AU-W31 World map + minimap markers
+  'cf.assets.familyResolver': false, // AR-12 One family resolver
+  'cf.anim.npcBodies': false, // AN-02 Mixamo characters to NPC bodies
+  'cf.anim.emotes': false, // AN-09 Social / emotes
+  'cf.perf.heapDownloadBudget': false, // PF-06 Heap + download budget
+  'cf.perf.webgpuSpike': false, // PF-04 WebGPU spike
+  'cf.perf.threadsSpike': false, // PF-05 Threads spike (COOP/COEP)
+  'cf.perf.rendererReduction': false, // PF-P08 Renderer reduction
+  'cf.perf.skinnedLod': false, // PF-P09 Skinned NPC LOD + animator culling
 });
 
 const FLAG_ENV = Object.freeze({
@@ -236,6 +256,26 @@ const FLAG_ENV = Object.freeze({
   'cf.quest.relicAnyOfTravel': 'CONCORDIA_FF_QUEST_RELIC_ANY_OF_TRAVEL',
   'cf.play.progressionSlot': 'CONCORDIA_FF_PLAY_PROGRESSION_SLOT',
   'cf.ui.colorblindPalettes': 'CONCORDIA_FF_UI_COLORBLIND_PALETTES',
+  'cf.hub.organicPlacement': 'CONCORDIA_FF_HUB_ORGANIC_PLACEMENT',
+  'cf.hub.hubkitFamilies': 'CONCORDIA_FF_HUB_HUBKIT_FAMILIES',
+  'cf.hub.metro': 'CONCORDIA_FF_HUB_METRO',
+  'cf.hub.crownRoads': 'CONCORDIA_FF_HUB_CROWN_ROADS',
+  'cf.hub.gateTransition': 'CONCORDIA_FF_HUB_GATE_TRANSITION',
+  'cf.hub.travelBook': 'CONCORDIA_FF_HUB_TRAVEL_BOOK',
+  'cf.hub.marketPlaza': 'CONCORDIA_FF_HUB_MARKET_PLAZA',
+  'cf.hub.academyObservatory': 'CONCORDIA_FF_HUB_ACADEMY_OBSERVATORY',
+  'cf.hub.industrialDistricts': 'CONCORDIA_FF_HUB_INDUSTRIAL_DISTRICTS',
+  'cf.hub.zones': 'CONCORDIA_FF_HUB_ZONES',
+  'cf.hub.towns': 'CONCORDIA_FF_HUB_TOWNS',
+  'cf.hub.worldMap': 'CONCORDIA_FF_HUB_WORLD_MAP',
+  'cf.assets.familyResolver': 'CONCORDIA_FF_ASSETS_FAMILY_RESOLVER',
+  'cf.anim.npcBodies': 'CONCORDIA_FF_ANIM_NPC_BODIES',
+  'cf.anim.emotes': 'CONCORDIA_FF_ANIM_EMOTES',
+  'cf.perf.heapDownloadBudget': 'CONCORDIA_FF_PERF_HEAP_DOWNLOAD_BUDGET',
+  'cf.perf.webgpuSpike': 'CONCORDIA_FF_PERF_WEBGPU_SPIKE',
+  'cf.perf.threadsSpike': 'CONCORDIA_FF_PERF_THREADS_SPIKE',
+  'cf.perf.rendererReduction': 'CONCORDIA_FF_PERF_RENDERER_REDUCTION',
+  'cf.perf.skinnedLod': 'CONCORDIA_FF_PERF_SKINNED_LOD',
 });
 
 /**
