@@ -100,8 +100,9 @@ export function OvernightPanel({ buildId, onOpenBuild }: { buildId: string; onOp
 
   const loadHistory = useCallback(async () => {
     const r = await act<{ runs: OvernightRun[] }>('overnight-list', { buildId, limit: 20 });
-    if (r.ok && r.result) setHistory(r.result.runs);
-    return r.result?.runs ?? [];
+    const runs = r.ok && Array.isArray(r.result?.runs) ? r.result.runs : [];
+    if (r.ok) setHistory(runs);
+    return runs;
   }, [buildId]);
 
   // The parent keys this panel by buildId, so state starts fresh per design.
@@ -110,13 +111,15 @@ export function OvernightPanel({ buildId, onOpenBuild }: { buildId: string; onOp
     void (async () => {
       const r = await act<Prepare>('overnight-prepare', { buildId });
       if (!live) return;
-      if (!r.ok || !r.result) { setError(r.message || 'Overnight runs could not be loaded.'); return; }
+      // A reply without the variables list is a failed load, not a crash.
+      if (!r.ok || !r.result || !Array.isArray(r.result.variables)) { setError(r.message || 'Overnight runs could not be loaded.'); return; }
+      const variables = r.result.variables;
       setPrep(r.result);
       // Default selection respects the server cap: first labelled section
       // sizes up to the max, never a sheet that starts over the limit.
       const maxVars = r.result.maxVariables ?? 8;
       let defaulted = 0;
-      setRows(r.result.variables.map((v) => {
+      setRows(variables.map((v) => {
         const on = SECTION_LABEL.test(v.label) && defaulted < maxVars;
         if (on) defaulted += 1;
         return { v, on, ...defaultBounds(v.value) };

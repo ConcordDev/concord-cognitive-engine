@@ -111,6 +111,12 @@ afterEach(() => cleanup());
 const calls = (action: string) => lensRun.mock.calls.filter((c) => c[1] === action);
 
 describe('OvernightPanel', () => {
+  it('a prepare reply with no variables list says it could not load, instead of crashing', async () => {
+    lensRun.mockImplementation(async () => ({ data: { ok: true, result: { buildId: 'bld_test' } } }));
+    render(<OvernightPanel buildId="bld_test" />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Overnight runs could not be loaded.');
+  });
+
   it('start sheet: ranges, will-not-change, cheaper not offered without a cost estimate; start sends one press key', async () => {
     render(<OvernightPanel buildId="bld_test" />);
     fireEvent.click(await screen.findByTestId('overnight-setup'));
