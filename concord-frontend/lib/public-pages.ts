@@ -15,6 +15,7 @@ export const PUBLIC_PAGE_PATHS: readonly string[] = [
   '/conkay/demo',
   '/conkay/designs',
   '/verify',
+  '/proof',
   '/login',
   '/login/2fa',
   '/register',
