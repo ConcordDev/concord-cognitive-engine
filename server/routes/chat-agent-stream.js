@@ -117,11 +117,17 @@ export function mountChatAgentStream({ app, auth, runMacro, lensActions, retriev
       stopSse();
       try { res.end(); } catch { /* noop */ }
     };
+    // Stop/disconnect aborts the agent loop itself, not just the SSE.
+    const _ac = new AbortController();
+    let _finished = false;
     if (typeof res.on === "function") {
-      res.on("close", stopSse);
+      res.on("close", () => { stopSse(); if (!_finished) _ac.abort(); });
       res.on("finish", stopSse);
       res.on("error", stopSse);
     }
+    // No req "close" listener: it fires when the request body finishes
+    // arriving, which would abort every turn. res close (above) is the
+    // client-disconnect signal.
 
     const send = (event, data) => {
       if (sseStopped || res.writableEnded || res.destroyed) return;
@@ -230,7 +236,12 @@ export function mountChatAgentStream({ app, auth, runMacro, lensActions, retriev
         lensActions,
         // Style note last (newest), so the history caps never drop it.
         history: [...(Array.isArray(history) ? history : []), ...(personaNote ? [personaNote] : []), ...(dtuNote ? [dtuNote] : [])],
-        opts: { maxTurns: resolveAgentMaxTurns({ requested: maxTurns }), slot: isConKay ? "conkay" : slot, extraSystemBlock, surface, ...(openBuildId ? { openBuildId } : {}), ...(plan?.fallbackCall ? { fallbackCall: forcedPlanCall(plan) } : {}) },
+        opts: { maxTurns: resolveAgentMaxTurns({ requested: maxTurns }), slot: isConKay ? "conkay" : slot, extraSystemBlock, surface,
+          signal: _ac.signal,
+          // Live typing of the round being written; preview is replaced
+          // by the final checked reply carried on `done`.
+          onPreview: (chunk) => send("preview", { chunk }),
+          ...(openBuildId ? { openBuildId } : {}), ...(plan?.fallbackCall ? { fallbackCall: forcedPlanCall(plan) } : {}) },
         // Real-time bridge — fires as each turn/tool call actually
         // completes inside the loop, not after the whole thing finishes.
         onEvent: (type, payload) => {
@@ -283,8 +294,10 @@ export function mountChatAgentStream({ app, auth, runMacro, lensActions, retriev
 
       // Outcome only (no message text, no user id): makes a dead agent loop visible in the backend log.
       console.log(`[chat-agent-stream] done surface=${surface} ok=${!!result.ok} turns=${result.turns ?? "?"} error=${JSON.stringify(String(result.error || "").replace(/\s+/g, " ").slice(0, 160))}`);
+      _finished = true;
       send("done", {
         ok: result.ok,
+        reply: answer,
         provider: result.provider,
         model: result.model,
         turns: result.turns,

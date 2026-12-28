@@ -3,24 +3,19 @@
 // F4 — royalty-cascade solvency sim (executable form of the constitutional
 // economy invariant).
 //
-// The cascade pays ancestors a generational royalty (calculateGenerationalRate:
-// DEFAULT_INITIAL_RATE / 2^gen, floored at ROYALTY_FLOOR) but the TOTAL ancestor
-// pool is capped at MAX_ROYALTY_RATE of the sale, and the platform takes
-// FEE_RATE. This module reproduces that math from the real cascade functions and
-// proves the seller always keeps a healthy floor — at ANY cascade depth up to
-// MAX_CASCADE_DEPTH. It's the L3-tier contract that screams if anyone edits the
-// constants in a way that lets ancestors+fees eat the seller.
+// Ruled 2026-12-26 (royalty-engine.js): generation n = max(21%/2^n,
+// 0.05%) of NET after the 6% marketplace fee, pool cap 30% of net,
+// seller floor 70% of net. This sim quotes the real engine and
+// proves the floor at any depth to 50.
 //
-// Pure, never throws, no DB. (MAX_ROYALTY_RATE / FEE_RATE are function-local in
-// royalty-cascade.js + creative-marketplace-constants.js respectively; mirrored
-// here as documented constants — the sim's whole job is to catch drift from them.)
+// Pure, never throws, no DB.
 
 import { calculateGenerationalRate, DEFAULT_INITIAL_RATE, MAX_CASCADE_DEPTH, ROYALTY_FLOOR } from "../economy/royalty-cascade.js";
+import { quoteRoyalties } from "../economy/royalty-engine.js";
+import { ECONOMIC_POLICY } from "../economy/policy-registry.js";
 
-// Mirrors royalty-cascade.js:297 (MAX_ROYALTY_RATE) + the 6% coin+marketplace
-// fee (creative-marketplace-constants.js PLATFORM_FEE_RATE 0.02 + MARKETPLACE_FEE_RATE 0.04).
-export const MAX_ROYALTY_RATE = 0.30;
-export const FEE_RATE = 0.06;
+export const MAX_ROYALTY_RATE = ECONOMIC_POLICY.royalty.poolCapRate;
+export const FEE_RATE = ECONOMIC_POLICY.marketplace.rate;
 
 /**
  * Simulate the payout split for a sale whose content sits atop `depth` ancestors.
@@ -33,10 +28,23 @@ export const FEE_RATE = 0.06;
 export function simulateCascadeSolvency({ depth = 1, initialRate = DEFAULT_INITIAL_RATE, transactionAmount = 100 } = {}) {
   const d = Math.max(0, Math.min(Math.floor(depth), MAX_CASCADE_DEPTH));
   let uncapped = 0;
-  for (let g = 1; g <= d; g++) uncapped += calculateGenerationalRate(g, initialRate);
+  for (let g = 0; g < d; g++) uncapped += calculateGenerationalRate(g, initialRate);
   uncapped = Math.round(uncapped * 1e6) / 1e6;
   const capped = Math.min(uncapped, MAX_ROYALTY_RATE);
-  const sellerKeepsRate = Math.round((1 - FEE_RATE - capped) * 1e6) / 1e6;
+  // Quote the real engine at the ruled initial rate; a custom
+  // initialRate is preview-only arithmetic on the same shape.
+  const quote = initialRate === DEFAULT_INITIAL_RATE
+    ? quoteRoyalties({
+        gross: transactionAmount, sellerId: "__sim_seller__",
+        recipients: Array.from({ length: d }, (_, g) => ({
+          recipientId: `__sim_${g}__`, contentId: `sim_${g}`, generation: g,
+        })),
+      })
+    : null;
+  const netRate = 1 - FEE_RATE;
+  const sellerKeepsRate = quote
+    ? Math.round((quote.sellerCents / quote.grossCents) * 1e6) / 1e6
+    : Math.round(netRate * (1 - capped) * 1e6) / 1e6;
   return {
     depth: d,
     uncappedPoolRate: uncapped,
@@ -44,9 +52,11 @@ export function simulateCascadeSolvency({ depth = 1, initialRate = DEFAULT_INITI
     capBinds: uncapped > MAX_ROYALTY_RATE,
     feeRate: FEE_RATE,
     sellerKeepsRate,
-    sellerKeepsAmount: Math.round(transactionAmount * sellerKeepsRate * 100) / 100,
-    royaltyAmount: Math.round(transactionAmount * capped * 100) / 100,
-    solvent: sellerKeepsRate >= 0,
+    sellerKeepsAmount: quote ? quote.seller
+      : Math.round(transactionAmount * sellerKeepsRate * 100) / 100,
+    royaltyAmount: quote ? quote.pool
+      : Math.round(transactionAmount * netRate * capped * 100) / 100,
+    solvent: sellerKeepsRate >= netRate * ECONOMIC_POLICY.royalty.sellerFloorRate - 1e-9,
   };
 }
 
@@ -66,8 +76,9 @@ export function royaltySolvencyReport({ maxDepth = MAX_CASCADE_DEPTH, initialRat
     if (s.capBinds) capEverBinds = true;
     deepest = s;
   }
-  // The contractual seller floor: 1 − fees − the royalty cap = 64.54%.
-  const floorSellerKeepsRate = Math.round((1 - FEE_RATE - MAX_ROYALTY_RATE) * 1e6) / 1e6;
+  // Contractual seller floor: 70% of net (94% of gross) = 65.8% of gross.
+  const floorSellerKeepsRate = Math.round(
+    (1 - FEE_RATE) * ECONOMIC_POLICY.royalty.sellerFloorRate * 1e6) / 1e6;
   return {
     ok: true,
     maxDepth,

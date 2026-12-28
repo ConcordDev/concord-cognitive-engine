@@ -1,19 +1,20 @@
 // server/lib/tournaments.js
 //
-// Phase S — real-money tournaments per world. Lattice-crucible PvP, sports
-// leagues in concord-link-frontier, heists in crime. Buy-in feeds the
-// prize pool; placement distributes 60/25/10 with 5% platform fee.
+// Phase S — tournaments per world. CC buy-in/prize-pool wagering is
+// disabled permanently (2026-12-26 never-touch: wagers/rake): buy-in
+// creation/registration refuse, legacy pools finalize as full refunds.
 
 import logger from "../logger.js";
 import crypto from "node:crypto";
 
 const PRIZE_DISTRIBUTION = [0.60, 0.25, 0.10]; // 1st / 2nd / 3rd
-const PLATFORM_FEE_RATE = 0.05;
+// No platform rake: wagering disabled permanently; no fee rate exists.
 
 export function createTournament(db, input) {
   const { worldId, kind = "pvp", title, buyinCc = 0, startsAt, endsAt = null, rulesetDtuId = null, organizerUserId } = input || {};
   if (!db || !worldId || !title || !startsAt) return { ok: false, error: "missing_inputs" };
   if (!["pvp", "league", "heist", "custom"].includes(kind)) return { ok: false, error: "bad_kind" };
+  if (Number(buyinCc) > 0) return { ok: false, error: "cc_wagering_disabled" };
   const id = `tour_${crypto.randomBytes(6).toString("hex")}`;
   try {
     db.prepare(`
@@ -32,6 +33,7 @@ export function registerForTournament(db, tournamentId, userId) {
   try {
     const t = db.prepare(`SELECT buyin_cc, status FROM world_tournaments WHERE id = ?`).get(tournamentId);
     if (!t) return { ok: false, error: "no_tournament" };
+    if (Number(t.buyin_cc) > 0) return { ok: false, error: "cc_wagering_disabled" };
     if (t.status !== "open") return { ok: false, error: "registration_closed" };
     db.prepare(`
       INSERT INTO tournament_entries (tournament_id, user_id) VALUES (?, ?)
@@ -132,24 +134,20 @@ export function finalizeTournament(db, tournamentId) {
       ORDER BY eliminated_at DESC NULLS FIRST
     `).all(tournamentId);
 
-    // Compute payouts.
+    // CC prize payout disabled: legacy pool finalizes as a full-refund
+    // plan (each entrant's buy-in back), no placement prizes, no fee.
     const grossPool = Number(t.prize_pool_cc) || 0;
-    const platformFee = grossPool * PLATFORM_FEE_RATE;
-    const netPool = grossPool - platformFee;
+    const buyin = Number(t.buyin_cc) || 0;
     const payouts = [];
-    for (let i = 0; i < entries.length && i < PRIZE_DISTRIBUTION.length; i++) {
-      const share = PRIZE_DISTRIBUTION[i];
-      const amount = Math.round(netPool * share * 100) / 100;
-      if (amount > 0) {
-        payouts.push({ userId: entries[i].user_id, placement: i + 1, amountCC: amount });
-        db.prepare(`UPDATE tournament_entries SET placement = ? WHERE tournament_id = ? AND user_id = ?`)
-          .run(i + 1, tournamentId, entries[i].user_id);
-      }
-    }
+    const refunds = buyin > 0
+      ? entries.map((e) => ({ userId: e.user_id, amountCC: buyin }))
+      : [];
+    const platformFee = 0;
+    const netPool = 0;
 
     db.prepare(`UPDATE world_tournaments SET status = 'complete', ends_at = unixepoch() WHERE id = ?`).run(tournamentId);
     logger.info?.("world_tournaments", "finalized", { tournamentId, payouts, platformFee });
-    return { ok: true, payouts, platformFee, netPool, grossPool };
+    return { ok: true, payouts, refunds, platformFee, netPool, grossPool };
   } catch (err) {
     return { ok: false, error: err?.message };
   }

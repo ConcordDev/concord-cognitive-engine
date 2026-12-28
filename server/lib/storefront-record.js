@@ -6,14 +6,13 @@
 // collect Concord Coin, fees, or payouts: it records a licence intent
 // (who wanted what, at what listed price) and returns a royalty-cascade
 // PREVIEW labelled estimate/record-only. No balance, ledger, licence, or
-// payout row is written — intent is not settlement, and the preview's
-// fee figures are the existing CREATIVE_MARKETPLACE rates shown as an
-// estimate, not a fee ruling (figures stay unresolved until Ramaj's
-// canonical ruling; nothing here settles at them).
+// payout row is written — intent is not settlement. The preview quotes
+// the ruled 6% marketplace fee (policy-registry) as an estimate; the
+// quote equals what settlement will charge when money is on.
 // Price-0 free listings record the same intent with moneyMoved 0.
 
 import { randomUUID } from "crypto";
-import { CREATIVE_MARKETPLACE } from "./creative-marketplace-constants.js";
+import { marketplaceFeeCents, POLICY_VERSION } from "../economy/policy-registry.js";
 
 export function storesEnabled(env = process.env) {
   const v = String(env?.CONCORDIA_FF_ECON_STORES ?? "").trim().toLowerCase();
@@ -34,16 +33,21 @@ function ensureIntentTable(db) {
     )`).run();
 }
 
-/** Labelled estimate only — computed from existing rate constants. */
+/**
+ * Labelled estimate only — priced in integer cents through the policy
+ * registry, so the preview fee equals the settlement fee to the cent
+ * on every price (Audit 1 A4; float-dollar rounding drifted 1c).
+ */
 export function royaltyCascadePreview(price) {
-  const platformFee = Math.round(price * CREATIVE_MARKETPLACE.PLATFORM_FEE_RATE * 100) / 100;
-  const marketplaceFee = Math.round(price * CREATIVE_MARKETPLACE.MARKETPLACE_FEE_RATE * 100) / 100;
-  const totalFees = Math.round((platformFee + marketplaceFee) * 100) / 100;
+  const priceCents = Math.round(Number(price) * 100);
+  const feeCents = marketplaceFeeCents(priceCents);
+  const totalFees = feeCents / 100;
   return {
     label: "estimate — record-only while money is off; no coin, fee, or payout moves",
     price,
-    platformFee, marketplaceFee, totalFees,
-    creatorShareBeforeCascade: Math.round((price - totalFees) * 100) / 100,
+    marketplaceFee: totalFees, totalFees,
+    policyVersion: POLICY_VERSION,
+    creatorShareBeforeCascade: (priceCents - feeCents) / 100,
     cascadeNote: "derivative royalties would cascade from the creator share at settlement; not computed or paid here",
   };
 }

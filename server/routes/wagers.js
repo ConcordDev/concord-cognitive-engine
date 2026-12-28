@@ -1,5 +1,7 @@
 // server/routes/wagers.js
-// Consensual wager system. CC wagers require explicit two-party consent before money moves.
+// Consensual wager system, SPARKS (gameplay) only. CC wagering is disabled
+// permanently (2026-12-26 never-touch: wagers/rake) — propose refuses cc,
+// legacy cc wagers refund every escrowed stake in full, no fee, no payout.
 // Mounted at /api/wagers.
 
 import { Router } from "express";
@@ -38,8 +40,11 @@ export default function createWagersRouter({ requireAuth, db, realtimeEmit }) {
       if (!opponentId || !amount || !currency) {
         return res.status(400).json({ ok: false, error: "opponentId, amount, currency required" });
       }
-      if (!["sparks", "cc"].includes(currency)) {
-        return res.status(400).json({ ok: false, error: "currency must be sparks or cc" });
+      if (currency === "cc") {
+        return res.status(400).json({ ok: false, error: "cc_wagering_disabled" });
+      }
+      if (currency !== "sparks") {
+        return res.status(400).json({ ok: false, error: "currency must be sparks" });
       }
       if (amount <= 0) return res.status(400).json({ ok: false, error: "amount must be positive" });
       // Playtest #V1: a self-wager (proposer == opponent) escrows from and pays
@@ -96,6 +101,10 @@ export default function createWagersRouter({ requireAuth, db, realtimeEmit }) {
       if (!wager) return res.status(404).json({ ok: false, error: "wager_not_found" });
       if (wager.opponent_id !== userId) return res.status(403).json({ ok: false, error: "not_your_wager" });
       if (wager.status !== "pending") return res.status(400).json({ ok: false, error: "wager_not_pending" });
+      if (wager.currency === "cc") {
+        _cancelAndRefund(db, wager); // legacy escrow back to proposer in full
+        return res.status(400).json({ ok: false, error: "cc_wagering_disabled" });
+      }
 
       const now = Math.floor(Date.now() / 1000);
       if (now > wager.expires_at) {
@@ -148,6 +157,10 @@ export default function createWagersRouter({ requireAuth, db, realtimeEmit }) {
       if (wager.status !== "active") return res.status(400).json({ ok: false, error: "wager_not_active" });
       if (winnerId !== wager.proposer_id && winnerId !== wager.opponent_id) {
         return res.status(400).json({ ok: false, error: "winner_not_a_participant" });
+      }
+      if (wager.currency === "cc") {
+        _refundBothAndCancel(db, wager); // legacy: both stakes back, no fee/payout
+        return res.status(400).json({ ok: false, error: "cc_wagering_disabled" });
       }
 
       const pot = wager.amount * 2;
@@ -218,6 +231,16 @@ export function _cancelAndRefund(db, wager) {
   const balanceCol = BALANCE_COLS[wager.currency] ?? "sparks";
   const tx = db.transaction(() => {
     db.prepare(`UPDATE users SET ${balanceCol} = ${balanceCol} + ? WHERE id = ?`).run(wager.amount, wager.proposer_id);
+    db.prepare(`UPDATE wagers SET status = 'cancelled' WHERE id = ?`).run(wager.id);
+  });
+  tx();
+}
+
+export function _refundBothAndCancel(db, wager) {
+  const balanceCol = BALANCE_COLS[wager.currency] ?? "sparks";
+  const tx = db.transaction(() => {
+    db.prepare(`UPDATE users SET ${balanceCol} = ${balanceCol} + ? WHERE id = ?`).run(wager.amount, wager.proposer_id);
+    db.prepare(`UPDATE users SET ${balanceCol} = ${balanceCol} + ? WHERE id = ?`).run(wager.amount, wager.opponent_id);
     db.prepare(`UPDATE wagers SET status = 'cancelled' WHERE id = ?`).run(wager.id);
   });
   tx();

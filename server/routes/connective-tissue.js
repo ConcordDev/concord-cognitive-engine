@@ -107,14 +107,21 @@ export default function connectiveTissueRoutes({ db, requireAuth }) {
     }
   });
 
-  router.post("/bounties/:bountyId/claim", requireAuth(), validateBody(bountyClaimSchema), requireSelf("claimerId", "claimerId"), async (req, res) => {
+  // Audit 1 D3: awarding a bounty is the POSTER's act. The authenticated
+  // actor must be the poster (requireSelf on posterId); claimerId is the
+  // recipient the poster awards. Previously the claimer was bound to the
+  // actor and posterId was copyable from GET /bounties, so anyone could
+  // claim any open escrow to themselves. AUTH_MODE=public (no req.user,
+  // single-user) keeps the documented requireSelf exception.
+  router.post("/bounties/:bountyId/claim", requireAuth(), validateBody(bountyClaimSchema), requireSelf("posterId", "posterId"), async (req, res) => {
     try {
       const { claimerId, posterId, solutionDtuId } = req.body;
       if (!claimerId || !posterId || !solutionDtuId) {
         return res.status(400).json({ error: "Missing required fields: claimerId, posterId, solutionDtuId" });
       }
       const result = await claimBounty(db, {
-        bountyId: req.params.bountyId, claimerId, posterId, solutionDtuId,
+        bountyId: req.params.bountyId, claimerId, posterId,
+        actorId: req.user?.id || posterId, solutionDtuId,
         requestId: req.requestId, ip: req.ip,
       });
       res.json(result);

@@ -17,10 +17,10 @@
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import { randomBytes } from "node:crypto";
+import { randomBytes, createHash, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { makeActorActionCap } from "./agent-guardrails.js";
-import { validateMcpToken, authServerMetadata, exchangeCode, issueAuthCode } from "./mcp-oauth.js";
+import { validateMcpToken, authServerMetadata, exchangeCode, issueAuthCode, normalizeMcpScope, isValidMcpRedirectUri, validateMcpClient } from "./mcp-oauth.js";
 
 // Per-caller rate cap for MCP tool calls (the endpoint was previously unbounded).
 // Keyed by authed userId, else session id, else a shared anon bucket. Override via
@@ -30,6 +30,9 @@ const _mcpCap = makeActorActionCap({ perActorPerMin: Number(process.env.CONCORD_
 // sessionId → authenticated actor (populated by the Express handler from the
 // Bearer token; read by the tool handler). Cleared on transport close.
 const _mcpActors = new Map();
+const _mcpSessionIps = new Map(); // sessionId → client IP (anon rate key)
+const MCP_SESSION_TTL_MS = 30 * 60 * 1000;
+const MCP_MAX_SESSIONS = Math.max(16, Number(process.env.CONCORD_MCP_MAX_SESSIONS) || 512);
 export function resolveMcpActor(extra) {
   return (extra?.sessionId && _mcpActors.get(extra.sessionId)) || extra?.authInfo?.actor || null;
 }
@@ -40,10 +43,23 @@ export function resolveMcpActor(extra) {
  * @returns {{ allow: boolean, error?: string }}
  */
 export function mcpCallGuard(tool, extra, cap = _mcpCap) {
-  if (tool?.requiresAuth && !extra?.authInfo?.actor) {
+  const actor = extra?.authInfo?.actor;
+  if (tool?.requiresAuth && !actor) {
     return { allow: false, error: "authentication_required: connect with an authorized Concord token to use this tool" };
   }
-  const callerId = extra?.authInfo?.actor?.userId || extra?.sessionId || "mcp:anon";
+  // Scope enforcement: a token granted only concord:read must not reach
+  // write tools (tool.write). Auth-required read/compute tools (recipes)
+  // stay reachable with a read grant. Actors with no scope list (legacy
+  // API keys, in-process callers) keep their historical unrestricted
+  // grant; any explicit scope list must contain concord:write (or *)
+  // for a write tool.
+  if (tool?.write && Array.isArray(actor?.scopes) && actor.scopes.length
+      && !actor.scopes.includes("concord:write") && !actor.scopes.includes("*")) {
+    return { allow: false, error: "insufficient_scope: this tool requires the concord:write scope" };
+  }
+  // Anonymous callers key by IP when the transport supplies one — keying by
+  // session id let a caller reset the cap by re-initializing.
+  const callerId = actor?.userId || (extra?.ip ? `mcp:ip:${extra.ip}` : null) || extra?.sessionId || "mcp:anon";
   if (!cap.tryConsume(callerId)) {
     return { allow: false, error: "rate_limited: too many MCP calls — slow down" };
   }
@@ -60,33 +76,33 @@ const EXPOSED_TOOLS = [
     name: "concord.recipes.list",
     description: "Discover deterministic calculations with required fields and units before running one.",
     domain: "recipes", macro: "list",
-    inputSchema: { query: z.string().optional() },
+    inputSchema: { query: z.string().max(500).optional() },
     requiresAuth: true,
   },
   {
     name: "concord.recipes.run",
     description: "Run a listed calculation. Report failed checks even when execution succeeds. Never invent missing inputs.",
     domain: "recipes", macro: "run",
-    inputSchema: { recipe: z.string().min(1), inputs: z.record(z.string(), z.unknown()) },
+    inputSchema: { recipe: z.string().min(1).max(200), inputs: z.record(z.string().max(200), z.unknown()).refine((v) => JSON.stringify(v).length <= 16384, "inputs too large") },
     requiresAuth: true,
   },
   {
     name: "concord.dtu.search",
     description: "Search Concord's DTU corpus for matches to a query string.",
     domain: "discovery", macro: "search",
-    inputSchema: { query: z.string().describe("Search query"), limit: z.number().int().optional() },
+    inputSchema: { query: z.string().min(1).max(2000).describe("Search query"), limit: z.number().int().min(1).max(100).optional() },
   },
   {
     name: "concord.expert_mode.answer",
     description: "Get a Perplexity-style cited answer over Concord's substrate. Returns answer + numbered sources + provenance.",
     domain: "expert_mode", macro: "answer",
-    inputSchema: { query: z.string().describe("Question to answer") },
+    inputSchema: { query: z.string().min(1).max(4000).describe("Question to answer") },
   },
   {
     name: "concord.web_search",
     description: "Search the web (DuckDuckGo or SearxNG) for current information.",
     domain: "tools", macro: "web_search",
-    inputSchema: { query: z.string() },
+    inputSchema: { query: z.string().min(1).max(2000) },
   },
   {
     name: "concord.lens.list",
@@ -98,13 +114,13 @@ const EXPOSED_TOOLS = [
     name: "concord.event_timeline.recent",
     description: "Recent substrate events (the unified event timeline).",
     domain: "event_timeline", macro: "recent",
-    inputSchema: { limit: z.number().int().optional() },
+    inputSchema: { limit: z.number().int().min(1).max(100).optional() },
   },
   {
     name: "concord.cross_world_effectiveness.explain",
     description: "Explain how a skill performs in a given Concordia world (cross-world potency).",
     domain: "cross_world_effectiveness", macro: "explain",
-    inputSchema: { domain: z.string(), worldId: z.string(), level: z.number().optional() },
+    inputSchema: { domain: z.string().min(1).max(200), worldId: z.string().min(1).max(200), level: z.number().finite().optional() },
   },
   // B2 — the verified-compute wedge: the differentiators that make Concord worth
   // an agent reaching for it. Read-only + deterministic → safe for anonymous use.
@@ -112,20 +128,21 @@ const EXPOSED_TOOLS = [
     name: "concord.verify",
     description: "Verify a claim against its cited DTUs — a deterministic citation-resolution floor (catches fabricated citations) plus a multi-brain council judge. Returns a grounded/unsupported verdict with evidence. The 'substrate that verifies'.",
     domain: "reason", macro: "verify",
-    inputSchema: { claim: z.string().describe("The claim to verify"), citations: z.array(z.string()).optional().describe("DTU ids that back the claim") },
+    inputSchema: { claim: z.string().min(1).max(8000).describe("The claim to verify"), citations: z.array(z.string().min(1).max(200)).max(50).optional().describe("DTU ids that back the claim") },
   },
   {
     name: "concord.math",
     description: "Exact symbolic computation (CAS): simplify, differentiate, or integrate an expression. Deterministic — compute, don't guess.",
     domain: "math", macro: "symbolicCompute",
-    inputSchema: { expression: z.string().describe("e.g. 'x^2 + 2*x + 1'"), operation: z.string().optional().describe("simplify | differentiate | integrate"), variable: z.string().optional().describe("default 'x'") },
+    inputSchema: { expression: z.string().min(1).max(2000).describe("e.g. 'x^2 + 2*x + 1'"), operation: z.enum(["simplify", "differentiate", "integrate"]).optional().describe("simplify | differentiate | integrate"), variable: z.string().min(1).max(10).optional().describe("default 'x'") },
   },
   {
     name: "concord.dtu.create",
     description: "Mint a DTU (Discrete Thought Unit) into Concord's substrate. Requires an authenticated Concord token.",
     domain: "dtu", macro: "create",
-    inputSchema: { title: z.string(), body: z.string().optional(), tags: z.array(z.string()).optional() },
+    inputSchema: { title: z.string().min(1).max(300), body: z.string().max(20000).optional(), tags: z.array(z.string().min(1).max(64)).max(20).optional() },
     requiresAuth: true,
+    write: true,
   },
 ];
 
@@ -154,7 +171,15 @@ export function buildMcpServer({ runMacro, ctxFor }) {
           // Resolve the OAuth actor (from the Bearer token, by session) so
           // write/personal tools and per-user rate limits see the real user.
           const actor = resolveMcpActor(extra);
-          const authedExtra = { ...extra, authInfo: { ...(extra?.authInfo || {}), actor } };
+          const authedExtra = { ...extra, ip: extra?.sessionId ? _mcpSessionIps.get(extra.sessionId) : undefined, authInfo: { ...(extra?.authInfo || {}), actor } };
+          // Hard argument-size ceiling regardless of per-tool schemas.
+          try {
+            if (JSON.stringify(args || {}).length > 65536) {
+              return { content: [{ type: "text", text: "arguments_too_large: tool arguments exceed 64KB" }], isError: true };
+            }
+          } catch {
+            return { content: [{ type: "text", text: "arguments_not_serializable" }], isError: true };
+          }
           // B1 — gate: write/personal tools need auth; every call is rate-limited.
           const guard = mcpCallGuard(t, authedExtra);
           if (!guard.allow) {
@@ -217,6 +242,12 @@ export function mountMcpServer({ app, runMacro, ctxFor, authMW }) {
   // "Already connected to a transport" if a singleton server.connect()s twice.
   const sessions = _activeTransports; // sessionId → { transport, server }
 
+  // Auditor fix 3: initialize mints a session/transport, so it is
+  // rate-limited per IP (and per account when authed) — the global session
+  // cap alone let one caller churn sessions up to the ceiling.
+  const _initCap = makeActorActionCap({
+    perActorPerMin: Math.max(1, Number(process.env.CONCORD_MCP_INIT_RATE) || 30),
+  });
   const isInitialize = (body) => {
     const msg = Array.isArray(body) ? body[0] : body;
     return !!(msg && typeof msg === "object" && msg.method === "initialize");
@@ -232,6 +263,34 @@ export function mountMcpServer({ app, runMacro, ctxFor, authMW }) {
 
       if (incomingSid && sessions.has(incomingSid)) {
         const slot = sessions.get(incomingSid);
+        if (Date.now() - (slot.createdAt || 0) > MCP_SESSION_TTL_MS) {
+          sessions.delete(incomingSid); _mcpActors.delete(incomingSid); _mcpSessionIps.delete(incomingSid);
+          try { slot.transport.close?.(); } catch { /* ignore */ }
+          if (!res.headersSent) res.status(400).json({ error: "mcp_session_expired", message: "Session expired; re-initialize" });
+          return;
+        }
+        // Session↔actor binding: a session initialized by an authenticated
+        // actor only ever serves that actor. Presenting the session id
+        // without (or with a different) token must not inherit the actor.
+        const bound = _mcpActors.get(incomingSid) || null;
+        if (bound && !auth) {
+          if (!res.headersSent) res.status(401).json({ error: "authentication_required", message: "This MCP session requires its original token" });
+          return;
+        }
+        if (bound && auth && String(auth.actor.userId) !== String(bound.userId)) {
+          if (!res.headersSent) res.status(403).json({ error: "session_actor_mismatch", message: "Session is bound to a different account" });
+          return;
+        }
+        // Auditor fix 3: the tool catalogue is not anonymous surface.
+        const methods = (Array.isArray(req.body) ? req.body : [req.body]).map((m) => m?.method);
+        if (!auth && methods.includes("tools/list")) {
+          if (!res.headersSent) res.status(401).json({ error: "authentication_required", message: "tools/list requires an authorized Concord token" });
+          return;
+        }
+        // Auditor fix 2: rebind scopes from the token presented on THIS
+        // request. A session initialized with concord:write must not keep
+        // write scope when later requests present a read-only token (or a
+        // narrowed API key) for the same account.
         if (auth) _mcpActors.set(incomingSid, auth.actor);
         await slot.transport.handleRequest(req, res, req.body);
         return;
@@ -246,23 +305,48 @@ export function mountMcpServer({ app, runMacro, ctxFor, authMW }) {
         return;
       }
 
+      if (!auth && (Array.isArray(req.body) ? req.body : [req.body]).some((m) => m?.method === "tools/list")) {
+        if (!res.headersSent) res.status(401).json({ error: "authentication_required", message: "tools/list requires an authorized Concord token" });
+        return;
+      }
       if (!incomingSid && isInitialize(req.body)) {
+        const initKeys = [`mcp:init:ip:${req.ip || "unknown"}`];
+        if (auth?.actor?.userId) initKeys.push(`mcp:init:user:${auth.actor.userId}`);
+        if (!initKeys.every((k) => _initCap.tryConsume(k))) {
+          if (!res.headersSent) res.status(429).json({ error: "rate_limited", message: "Too many MCP initialize requests — slow down" });
+          return;
+        }
+        // Bound live sessions: sweep expired, refuse past the cap instead of
+        // letting an initialize flood grow transports without limit.
+        const nowMs = Date.now();
+        for (const [sid, slot] of sessions) {
+          if (nowMs - (slot.createdAt || 0) > MCP_SESSION_TTL_MS) {
+            sessions.delete(sid); _mcpActors.delete(sid); _mcpSessionIps.delete(sid);
+            try { slot.transport.close?.(); } catch { /* ignore */ }
+          }
+        }
+        if (sessions.size >= MCP_MAX_SESSIONS) {
+          if (!res.headersSent) res.status(503).json({ error: "mcp_session_capacity", message: "Too many MCP sessions; retry shortly" });
+          return;
+        }
         const sessionId = `s_${Date.now()}_${randomBytes(12).toString("hex")}`;
         if (auth) _mcpActors.set(sessionId, auth.actor);
+        if (req.ip) _mcpSessionIps.set(sessionId, String(req.ip));
         const server = buildMcpServer({ runMacro, ctxFor });
         const transport = new StreamableHTTPServerTransport({
           sessionIdGenerator: () => sessionId,
           enableJsonResponse: true,
           onsessioninitialized: (sid) => {
-            sessions.set(sid, { transport, server });
+            sessions.set(sid, { transport, server, createdAt: Date.now() });
           },
         });
         transport.onclose = () => {
           sessions.delete(sessionId);
           _mcpActors.delete(sessionId);
+          _mcpSessionIps.delete(sessionId);
           try { server.close?.(); } catch { /* ignore */ }
         };
-        sessions.set(sessionId, { transport, server });
+        sessions.set(sessionId, { transport, server, createdAt: Date.now() });
         await server.connect(transport);
         await transport.handleRequest(req, res, req.body);
         return;
@@ -314,30 +398,156 @@ export function mountMcpServer({ app, runMacro, ctxFor, authMW }) {
   // Authorization endpoint — reuses Concord's web session (authMW) to identify the
   // user, then issues a PKCE-bound authorization code.
   const authGate = typeof authMW === "function" ? authMW : (_req, _res, next) => next();
-  app.get("/mcp/authorize", authGate, (req, res) => {
-    const userId = req.user?.id || req.actor?.userId || req.ctx?.actor?.userId;
+  // Per-IP cap on the OAuth endpoints (code issuance + exchange are the
+  // credential-minting surface; unbounded they invite flooding/brute force).
+  const _oauthCap = makeActorActionCap({ perActorPerMin: Math.max(5, Number(process.env.CONCORD_MCP_OAUTH_RATE) || 30) });
+  const oauthRate = (req, res, next) => {
+    if (!_oauthCap.tryConsume(`oauth:${req.ip || "unknown"}`)) {
+      return res.status(429).json({ error: "rate_limited", message: "Too many authorization attempts — slow down" });
+    }
+    return next();
+  };
+  // Auditor fix 1: GET /mcp/authorize renders a consent screen and issues
+  // NOTHING. A code is minted only by an explicit POST carrying a
+  // single-use, user+parameter-bound CSRF consent token, and only for a
+  // client registered in CONCORD_MCP_OAUTH_CLIENTS with that exact
+  // redirect_uri and scope allowlist. Previously a bare GET from a
+  // signed-in browser immediately redirected a live code to any https
+  // redirect_uri — a textbook authorization CSRF / code theft.
+  const _consents = new Map(); // sha256(token) -> {userId, fingerprint, exp}
+  const esc = (v) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  const authorizeParams = (src) => ({
+    client_id: src.client_id ? String(src.client_id) : "",
+    redirect_uri: src.redirect_uri ? String(src.redirect_uri) : "",
+    code_challenge: src.code_challenge ? String(src.code_challenge) : "",
+    code_challenge_method: src.code_challenge_method ? String(src.code_challenge_method) : "S256",
+    scope: src.scope ? String(src.scope) : "concord:read",
+    state: src.state ? String(src.state) : "",
+    response_type: src.response_type ? String(src.response_type) : "code",
+  });
+  const validateAuthorize = (params) => {
+    if (params.response_type !== "code") return { error: "unsupported_response_type", message: "only response_type=code is supported" };
+    if (!/^[A-Za-z0-9_-]{43,128}$/.test(params.code_challenge)) {
+      return { error: "invalid_request", message: "code_challenge required (PKCE S256)" };
+    }
+    if (params.code_challenge_method.toUpperCase() !== "S256") {
+      return { error: "invalid_request", message: "only S256 code_challenge_method is supported" };
+    }
+    if (params.state.length > 512) return { error: "invalid_request", message: "state too long" };
+    if (params.redirect_uri && !isValidMcpRedirectUri(params.redirect_uri)) {
+      return { error: "invalid_redirect_uri", message: "redirect_uri must be https or loopback http, without fragment or credentials" };
+    }
+    const normalizedScope = normalizeMcpScope(params.scope);
+    if (!normalizedScope) return { error: "invalid_scope", message: "supported scopes: concord:read, concord:write" };
+    const clientCheck = validateMcpClient({
+      clientId: params.client_id, redirectUri: params.redirect_uri, scope: normalizedScope,
+    });
+    if (!clientCheck.ok) return { error: clientCheck.error, message: clientCheck.message };
+    return { ok: true, scope: normalizedScope };
+  };
+  const consentFingerprint = (userId, params) => createHash("sha256")
+    .update(JSON.stringify([userId, params.client_id, params.redirect_uri,
+      params.code_challenge, params.code_challenge_method.toUpperCase(), params.scope, params.state]))
+    .digest("hex");
+  const authorizeUser = (req) => req.user?.id || req.actor?.userId || req.ctx?.actor?.userId || null;
+  const noStore = (res) => {
+    res.set("Cache-Control", "no-store");
+    res.set("Referrer-Policy", "no-referrer");
+    res.set("X-Frame-Options", "DENY");
+    res.set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'");
+  };
+
+  app.get("/mcp/authorize", oauthRate, authGate, (req, res) => {
+    const userId = authorizeUser(req);
     if (!userId) return res.status(401).json({ error: "login_required", message: "Sign in to Concord, then retry authorization." });
-    const { redirect_uri, code_challenge, code_challenge_method, scope, state, client_id } = req.query;
-    if (!code_challenge) return res.status(400).json({ error: "invalid_request", message: "code_challenge required (PKCE)" });
-    if (code_challenge_method && String(code_challenge_method).toUpperCase() !== "S256") {
-      return res.status(400).json({ error: "invalid_request", message: "only S256 code_challenge_method is supported" });
-    }
-    const code = issueAuthCode({ userId, clientId: client_id, redirectUri: redirect_uri, codeChallenge: String(code_challenge), scope: String(scope || "concord:read") });
-    if (!redirect_uri) return res.json({ code }); // out-of-band
-    try {
-      const u = new URL(String(redirect_uri));
-      u.searchParams.set("code", code);
-      if (state) u.searchParams.set("state", String(state));
+    const params = authorizeParams(req.query || {});
+    const check = validateAuthorize(params);
+    if (!check.ok) return res.status(400).json({ error: check.error, message: check.message });
+    params.scope = check.scope;
+    const now = Date.now();
+    for (const [k, v] of _consents) if (v.exp < now) _consents.delete(k);
+    if (_consents.size >= 1000) return res.status(503).json({ error: "temporarily_unavailable" });
+    const consentToken = randomBytes(24).toString("base64url");
+    _consents.set(createHash("sha256").update(consentToken).digest("hex"), {
+      userId: String(userId), fingerprint: consentFingerprint(String(userId), params), exp: now + 10 * 60 * 1000,
+    });
+    const hidden = Object.entries(params)
+      .map(([k, v]) => `<input type="hidden" name="${esc(k)}" value="${esc(v)}">`).join("");
+    const scopeList = check.scope.split(/\s+/).map((sc) => `<li><code>${esc(sc)}</code></li>`).join("");
+    noStore(res);
+    return res.status(200).type("html").send(`<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Authorize MCP client — Concord</title>
+<style>body{font-family:system-ui,sans-serif;max-width:520px;margin:3rem auto;padding:0 1rem;line-height:1.55}
+button{padding:.6rem 1.2rem;margin-right:.6rem;cursor:pointer}</style></head><body>
+<h1>Authorize MCP client</h1>
+<p><strong>${esc(params.client_id)}</strong> is asking to act on your Concord account with these scopes:</p>
+<ul>${scopeList}</ul>
+<p>After approval it will be redirected to <code>${esc(params.redirect_uri)}</code> with a short-lived authorization code.</p>
+<form method="post" action="/mcp/authorize">${hidden}
+<input type="hidden" name="consent_token" value="${esc(consentToken)}">
+<button type="submit" name="decision" value="approve">Approve</button>
+<button type="submit" name="decision" value="deny">Deny</button>
+</form></body></html>`);
+  });
+
+  // Consent POST body: JSON (API/tests) or the form's urlencoded body.
+  const consentBody = (req, res, next) => {
+    if (req.body && Object.keys(req.body).length) return next();
+    let raw = "";
+    req.on("data", (chunk) => {
+      raw += chunk;
+      if (raw.length > 16384) req.destroy();
+    });
+    req.on("end", () => {
+      try {
+        req.body = String(req.headers["content-type"] || "").includes("application/json")
+          ? JSON.parse(raw || "{}")
+          : Object.fromEntries(new URLSearchParams(raw));
+      } catch { req.body = {}; }
+      next();
+    });
+    req.on("error", () => { req.body = {}; next(); });
+  };
+  app.post("/mcp/authorize", oauthRate, authGate, consentBody, (req, res) => {
+    const userId = authorizeUser(req);
+    if (!userId) return res.status(401).json({ error: "login_required", message: "Sign in to Concord, then retry authorization." });
+    const params = authorizeParams(req.body || {});
+    const check = validateAuthorize(params);
+    if (!check.ok) return res.status(400).json({ error: check.error, message: check.message });
+    params.scope = check.scope;
+    const token = String(req.body?.consent_token || "");
+    const key = createHash("sha256").update(token).digest("hex");
+    const consent = token ? _consents.get(key) : null;
+    if (consent) _consents.delete(key); // single-use, even on mismatch
+    const fingerprint = consentFingerprint(String(userId), params);
+    const bound = consent && consent.exp >= Date.now()
+      && consent.userId === String(userId)
+      && consent.fingerprint.length === fingerprint.length
+      && timingSafeEqual(Buffer.from(consent.fingerprint), Buffer.from(fingerprint));
+    if (!bound) return res.status(403).json({ error: "consent_required", message: "Authorization requires approving the consent screen" });
+    const redirectWith = (fields) => {
+      const u = new URL(params.redirect_uri);
+      for (const [k, v] of Object.entries(fields)) if (v) u.searchParams.set(k, v);
+      noStore(res);
       return res.redirect(u.toString());
-    } catch {
-      return res.status(400).json({ error: "invalid_redirect_uri" });
+    };
+    if (String(req.body?.decision || "") !== "approve") {
+      return redirectWith({ error: "access_denied", state: params.state });
     }
+    const code = issueAuthCode({
+      userId, clientId: params.client_id, redirectUri: params.redirect_uri,
+      codeChallenge: params.code_challenge, scope: check.scope,
+    });
+    if (!code) return res.status(503).json({ error: "temporarily_unavailable", message: "Authorization is not available right now" });
+    return redirectWith({ code, state: params.state });
   });
   // Token endpoint — exchanges the code + PKCE verifier for a Bearer token.
-  app.post("/mcp/token", (req, res) => {
-    const { grant_type, code, code_verifier, redirect_uri } = req.body || {};
+  app.post("/mcp/token", oauthRate, (req, res) => {
+    const { grant_type, code, code_verifier, redirect_uri, client_id } = req.body || {};
     if (grant_type !== "authorization_code") return res.status(400).json({ error: "unsupported_grant_type" });
-    const r = exchangeCode({ code, codeVerifier: code_verifier, redirectUri: redirect_uri });
+    const r = exchangeCode({ code, codeVerifier: code_verifier, redirectUri: redirect_uri, clientId: client_id });
     if (!r.ok) return res.status(400).json({ error: r.error });
     return res.json({ access_token: r.access_token, token_type: r.token_type, expires_in: r.expires_in, scope: r.scope });
   });
@@ -368,6 +578,7 @@ export function listExposedTools() {
     domain: t.domain,
     macro: t.macro,
     requiresAuth: !!t.requiresAuth,
+    write: !!t.write,
   }));
 }
 

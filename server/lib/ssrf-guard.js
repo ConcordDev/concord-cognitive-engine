@@ -92,44 +92,42 @@ function normalizeIPv6(ip) {
   return s;
 }
 
-function isIPv4MappedIPv6(ip) {
-  // Matches ::ffff:a.b.c.d and ::ffff:0:a.b.c.d (dotted-quad form)
-  const dotted = ip.match(/^::ffff:(?:0:)?(\d+\.\d+\.\d+\.\d+)$/i);
-  if (dotted) return dotted[1];
-  // WHATWG URL parser canonicalizes ::ffff:127.0.0.1 to ::ffff:7f00:1
-  // (compressed hex). Accept that form too: two 16-bit hex groups after
-  // the ::ffff: prefix get unpacked back into four dotted-quad octets.
-  const hex = ip.match(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i);
-  if (hex) {
-    const hi = parseInt(hex[1], 16);
-    const lo = parseInt(hex[2], 16);
-    if (Number.isFinite(hi) && Number.isFinite(lo)) {
-      const a = (hi >> 8) & 0xff;
-      const b = hi & 0xff;
-      const c = (lo >> 8) & 0xff;
-      const d = lo & 0xff;
-      return `${a}.${b}.${c}.${d}`;
-    }
-  }
-  return null;
+
+function embeddedIPv4(hi, lo) {
+  return `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
 }
 
 function isPrivateIPv6(ip) {
   const s = normalizeIPv6(ip);
-  if (s === "::1" || s === "::") return true;                  // loopback, unspecified
-  if (s.startsWith("fe80:") || s.startsWith("fe8") || s.startsWith("fe9") || s.startsWith("fea") || s.startsWith("feb")) return true; // link-local
-  if (s.startsWith("fc") || s.startsWith("fd")) return true;   // unique-local fc00::/7
-  if (s.startsWith("ff")) return true;                         // multicast
-  // Cloud metadata over IPv6 (AWS/GCP/Azure)
-  if (s === "fd00:ec2::254") return true;
-  // IPv4-mapped — check the embedded v4
-  const mapped = isIPv4MappedIPv6(s);
-  if (mapped && isPrivateIPv4(mapped)) return true;
-  // NAT64 translation prefixes carry an IPv4 in the last 32 bits —
-  // check the embedded v4 the same way. A public embedded address is
-  // the prefix's designed function and stays reachable.
+  // Classify on the expanded groups, not the text: non-canonical forms
+  // (leading zeros, alternate compression) must not slip a prefix check.
+  const g = ipv6Groups(s);
+  if (!g) return true; // not a well-formed IPv6 address → reject defensively
+  // IPv4-mapped ::ffff:0:0/96 and IPv4-translated ::ffff:0:0:0/96 both
+  // carry an IPv4 in the last 32 bits — the embedded v4 decides. (The
+  // translated form canonicalizes to e.g. ::ffff:0:7f00:1, which a
+  // text-prefix check for the mapped form misses.)
+  const mapped = g.slice(0, 5).every((x) => x === 0) && g[5] === 0xffff;
+  const translated = g.slice(0, 4).every((x) => x === 0) && g[4] === 0xffff && g[5] === 0;
+  if (mapped || translated) return isPrivateIPv4(embeddedIPv4(g[6], g[7]));
+  // NAT64 translation prefixes (64:ff9b::/96, 64:ff9b:1::/48) likewise:
+  // a public embedded address is the prefix's designed function and
+  // stays reachable; a private one is refused.
   const nat64 = nat64EmbeddedIPv4(s);
-  if (nat64 && isPrivateIPv4(nat64)) return true;
+  if (nat64) return isPrivateIPv4(nat64);
+  // Everything outside global unicast 2000::/3 is non-public: ::/96
+  // (unspecified, loopback, IPv4-compatible), discard-only 100::/64 and
+  // the dummy prefix 100:0:0:1::/64, SRv6 5f00::/16, unique-local
+  // fc00::/7 (incl. fd00:ec2::254 metadata), link-local fe80::/10,
+  // site-local fec0::/10, multicast ff00::/8, and unallocated space.
+  if ((g[0] & 0xe000) !== 0x2000) return true;
+  // Special ranges inside 2000::/3 that are not ordinary public hosts:
+  if (g[0] === 0x2001 && g[1] < 0x0200) return true;           // IETF protocol assignments 2001::/23 (Teredo, benchmarking, AMT 2001:3::/32, AS112, ORCHID/ORCHIDv2 2001:10::/28 + 2001:20::/28)
+  if (g[0] === 0x2001 && g[1] === 0x0db8) return true;         // documentation 2001:db8::/32
+  if (g[0] === 0x3fff && (g[1] & 0xf000) === 0) return true;   // documentation 3fff::/20
+  if (g[0] === 0x2620 && g[1] === 0x004f && g[2] === 0x8000) return true; // AS112 direct delegation 2620:4f:8000::/48
+  // 6to4 2002::/16 carries an IPv4 in groups 1-2.
+  if (g[0] === 0x2002 && isPrivateIPv4(embeddedIPv4(g[1], g[2]))) return true;
   return false;
 }
 
@@ -219,7 +217,9 @@ export async function validateSafeFetchUrl(urlString, opts = {}) {
     return { ok: false, error: "URLs with embedded credentials are not allowed" };
   }
 
-  const rawHost = parsed.hostname.toLowerCase();
+  // A trailing dot is the same host (metadata.google.internal. ===
+  // metadata.google.internal) — strip it before every name check.
+  const rawHost = parsed.hostname.toLowerCase().replace(/\.$/, "");
   if (!rawHost) {
     return { ok: false, error: "URL has no hostname" };
   }

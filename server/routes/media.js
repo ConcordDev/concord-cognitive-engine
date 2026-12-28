@@ -90,6 +90,14 @@ function _skipReservedMediaSegment(req, _res, next) {
   return next();
 }
 
+// Answers that depend on who is asking (privacy, liked state, feed
+// personalization, preview vs full stream) are never stored, and any
+// cache that sees them must key on the credentials that shaped them.
+function _privateNoStore(res) {
+  res.set("Cache-Control", "private, no-store");
+  res.set("Vary", "Authorization, Cookie");
+}
+
 /**
  * Create the media routes router.
  * Follows the same pattern as film-studio and connective-tissue routes.
@@ -502,6 +510,7 @@ export default function createMediaRouter({ STATE }) {
    * followers-only uploads by the author or an active follower.
    */
   router.get("/:id", _skipReservedMediaSegment, asyncHandler(async (req, res) => {
+    _privateNoStore(res);
     const viewerId = req.user?.id || null;
     const gated = getMediaDTUForViewer(STATE, req.params.id, viewerId);
     if (!gated.ok) {
@@ -547,6 +556,9 @@ export default function createMediaRouter({ STATE }) {
    * Here we return metadata about the stream and simulate range support.
    */
   router.get("/:id/stream", asyncHandler(async (req, res) => {
+    // Every stream answer — bytes, errors, and the metadata-only
+    // fallback — depends on the viewer, so nothing shared may store it.
+    _privateNoStore(res);
     const viewerId = req.user?.id || null;
     const shareToken = typeof req.query.share === "string" ? req.query.share : null;
     const gated = getMediaDTUForViewer(STATE, req.params.id, viewerId, { shareToken });
@@ -579,14 +591,27 @@ export default function createMediaRouter({ STATE }) {
         // and the ranged send below is applied to the cut buffer, so no Range
         // or repeated request can reach the rest. Signed-in viewers fall through
         // to the normal (owner / license / priced-tier) logic unchanged.
-        res.set("Vary", "Authorization, Cookie");
+        // Cache policy set at handler start; sendRangedBuffer agrees.
         // A share link the maker made for this file: the whole file, to
         // whoever holds the link, never cached by anything shared.
         if (gated.viaShare && !pricedCreateOrCommercial(mediaDTU)) {
           return sendRangedBuffer(res, buffer, contentType, req.headers.range, { privateCache: true });
         }
         if (!viewerId && !(mediaDTU.reviewedRelease && pricedCreateOrCommercial(mediaDTU))) {
-          const anon = sliceAnonymousPreview(buffer, mediaDTU);
+          // Priced media: the creator's preview window binds first, then
+          // the signed-out cap applies inside it — an anonymous caller
+          // never hears more than either limit allows.
+          let anonSource = buffer;
+          let anonMeta = mediaDTU;
+          if (pricedCreateOrCommercial(mediaDTU)) {
+            const windowed = resolvePlaybackBuffer(buffer, mediaDTU, viewerId, STATE);
+            if (!windowed.ok) {
+              return res.status(windowed.status).json({ ok: false, error: windowed.error });
+            }
+            anonSource = windowed.buffer;
+            anonMeta = { ...mediaDTU, duration: Number(mediaDTU.previewDuration) || 0 };
+          }
+          const anon = sliceAnonymousPreview(anonSource, anonMeta);
           res.set({
             "X-Concord-Preview": "true",
             "X-Concord-Preview-Seconds": String(ANON_PREVIEW_SECONDS),
@@ -599,15 +624,15 @@ export default function createMediaRouter({ STATE }) {
         if (!resolved.ok) {
           return res.status(resolved.status).json({ ok: false, error: resolved.error });
         }
-        const priced = pricedCreateOrCommercial(mediaDTU);
         if (resolved.preview) {
           res.set({ "X-Concord-Preview": "true", "X-Concord-Full-Requires": "license" });
         }
+        // Never stored, shared or private: the same URL serves a 30 s
+        // preview signed-out, a priced preview to a non-licensee, and
+        // the full file to the owner/licensee/follower — and privacy or
+        // price can change under a cached copy.
         return sendRangedBuffer(res, resolved.buffer, contentType, req.headers.range, {
-          privateCache: resolved.preview || priced,
-          // Never a shared/CDN cache: the same URL serves a 30 s preview to a
-          // signed-out visitor and the full file to a signed-in one.
-          cacheControl: resolved.preview || priced ? null : "private, max-age=3600",
+          privateCache: true,
         });
       }
     }
@@ -670,6 +695,7 @@ export default function createMediaRouter({ STATE }) {
    * describing bytes that were never served.
    */
   router.get("/:id/thumbnail", asyncHandler(async (req, res) => {
+    _privateNoStore(res);
     const viewerId = req.user?.id || null;
     const gated = getMediaDTUForViewer(STATE, req.params.id, viewerId);
     if (!gated.ok) {
@@ -715,6 +741,7 @@ export default function createMediaRouter({ STATE }) {
    * GET /:id/manifest.m3u8 — Get HLS master playlist.
    */
   router.get("/:id/manifest.m3u8", asyncHandler(async (req, res) => {
+    _privateNoStore(res);
     const viewerId = req.user?.id || null;
     const gated = getMediaDTUForViewer(STATE, req.params.id, viewerId);
     if (!gated.ok) {
@@ -775,12 +802,13 @@ export default function createMediaRouter({ STATE }) {
    */
   router.get("/public-feed", asyncHandler(async (req, res) => {
     const { tab, mediaType, q, limit, offset } = req.query;
-    res.set("Cache-Control", "public, max-age=30");
+    res.set("Cache-Control", "public, max-age=30, s-maxage=30");
     res.json(getPublicMediaCatalog(STATE, { tab, mediaType, q, limit, offset }));
   }));
 
   router.get("/feed", asyncHandler(async (req, res) => {
-     
+    _privateNoStore(res);
+
     // eslint-disable-next-line no-restricted-syntax
     const userId = req.user?.id || req.query.userId || "anonymous"; // safe: public-filter
     const { tab, mediaType, limit, offset } = req.query;
@@ -843,9 +871,17 @@ export default function createMediaRouter({ STATE }) {
    *   - text: string (required)
    */
   router.post("/:id/comment", asyncHandler(async (req, res) => {
+    _privateNoStore(res);
     // SECURITY: userId always comes from the authenticated session.
     const userId = req.user?.id;
     if (!userId) return res.status(401).json({ ok: false, error: "Authentication required" });
+    // Commenting requires the same access as reading the media: a
+    // stranger cannot post into (or probe) a private item's thread.
+    const gated = getMediaDTUForViewer(STATE, req.params.id, userId);
+    if (!gated.ok) {
+      if (gated.status === 401) return res.status(401).json({ ok: false, error: gated.error });
+      throw new NotFoundError("Media", req.params.id);
+    }
 
     const { text } = req.body;
     if (!text) throw new ValidationError("Comment text is required");
@@ -867,6 +903,16 @@ export default function createMediaRouter({ STATE }) {
    *   - offset: number (default: 0)
    */
   router.get("/:id/comments", asyncHandler(async (req, res) => {
+    // Comments inherit the media's privacy: private/followers-only
+    // threads are readable only by viewers who may access the media.
+    // The answer depends on the viewer, so it is never stored.
+    _privateNoStore(res);
+    const viewerId = req.user?.id || null;
+    const gated = getMediaDTUForViewer(STATE, req.params.id, viewerId);
+    if (!gated.ok) {
+      if (gated.status === 401) return res.status(401).json({ ok: false, error: gated.error });
+      throw new NotFoundError("Media", req.params.id);
+    }
     const { limit, offset } = req.query;
 
     const result = getComments(STATE, req.params.id, {
@@ -914,6 +960,7 @@ export default function createMediaRouter({ STATE }) {
    * GET /author/:authorId — Get all media by a specific author.
    */
   router.get("/author/:authorId", asyncHandler(async (req, res) => {
+    _privateNoStore(res);
     const viewerId = req.user?.id;
     const { limit, offset } = req.query;
 
@@ -932,6 +979,8 @@ export default function createMediaRouter({ STATE }) {
    * GET /metrics — Get media system metrics.
    */
   router.get("/metrics", asyncHandler(async (_req, res) => {
+    // Aggregates count private media too; never stored shared.
+    _privateNoStore(res);
     const result = getMediaMetrics(STATE);
     res.json(result);
   }));
@@ -942,6 +991,8 @@ export default function createMediaRouter({ STATE }) {
    * GET /constants — Get media system constants.
    */
   router.get("/constants", (_req, res) => {
+    // Truly static, viewer-independent: short shared caching is safe.
+    res.set("Cache-Control", "public, max-age=300, s-maxage=300");
     res.json({
       mediaTypes: MEDIA_TYPES,
       qualityPresets: QUALITY_PRESETS,

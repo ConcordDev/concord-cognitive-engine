@@ -100,9 +100,14 @@ export function createTournament(db, {
   if (!db) return { ok: false, error: "db_required" };
   if (!title) return { ok: false, error: "title_required" };
   if (!organizerId) return { ok: false, error: "organizer_required" };
+  const merged = _ensureRules(rules);
+  // CC wagering disabled (2026-12-26 never-touch): no organizer seed, no
+  // entrant stake. Free tournaments only.
+  if (Number(organizerSeedCC) > 0 || Number(merged.stake_cc) > 0) {
+    return { ok: false, error: "cc_wagering_disabled" };
+  }
   const id = _newId("tour");
   const escrowUser = `${ESCROW_USER_PREFIX}${id}`;
-  const merged = _ensureRules(rules);
 
   try {
     db.prepare(`
@@ -150,6 +155,7 @@ export function registerEntrant(db, tournamentId, userId) {
   if ((count?.n || 0) >= t.max_entrants) return { ok: false, error: "tournament_full" };
   const rules = JSON.parse(t.rules_json || "{}");
   const stake = Number(rules.stake_cc || 0);
+  if (stake > 0) return { ok: false, error: "cc_wagering_disabled" }; // legacy staked tournament
 
   const id = _newId("ent");
   // Atomic: stake-move + entrant-insert + prize-pool-bump must all
@@ -312,32 +318,45 @@ export function completeTournament(db, tournamentId, championId, chronicleDtuId 
   if (!t) return { ok: false, error: "tournament_not_found" };
   if (t.status === "completed") return { ok: true, alreadyComplete: true };
 
-  // Disburse the prize pool
-  if (t.prize_pool_cc > 0 && championId) {
+  // CC prize payout disabled (2026-12-26 never-touch): a legacy escrowed
+  // pool refunds each contributor their own seed/stake in full via
+  // compensating ledger entries linked to the original refIds. The
+  // champion receives no prize.
+  let refundedCC = 0;
+  let alreadyRefundedCC = 0;
+  if (t.prize_pool_cc > 0) {
     try {
-      _ccMove(db, {
-        fromUserId: t.escrow_user_id, toUserId: championId,
-        amount: t.prize_pool_cc,
-        refId: `tournament_payout:${tournamentId}:${championId}`,
-      });
-    } catch (err) {
-      // Payout failed — log but still mark completion so escrow can be
-      // reclaimed manually. Don't strand the tournament.
-      // Payout failed: log via the ledger (zero-amount marker) so ops
-      // can see the stuck escrow. Wrap in try/catch — even the marker
-      // recording shouldn't throw if the ledger is unavailable.
-      try {
-        recordTransaction(db, {
-          type: "tournament_payout_failed",
-          from: t.escrow_user_id,
-          to:   championId,
-          amount: 0,
-          fee: 0,
-          net: 0,
-          metadata: { tournamentId, error: err.message },
+      const contribs = db.prepare(
+        `SELECT id, from_user_id, amount, ref_id FROM economy_ledger
+          WHERE to_user_id = ? AND status = 'complete' AND amount > 0
+            AND (ref_id LIKE ? OR ref_id LIKE ?)
+          ORDER BY created_at ASC, id ASC`,
+      ).all(t.escrow_user_id, `tournament_seed:${tournamentId}:%`, `tournament_stake:${tournamentId}:%`);
+      // Audit 1 D6: refund refId is per CONTRIBUTION row. The previous
+      // per-user refId made seed+stake contributors lose every refund
+      // after the first to idempotency, while refundedCC still counted
+      // them. A legacy per-user refund row (pre-fix partial refund)
+      // covers that user's first contribution only.
+      const legacyCovered = new Set();
+      for (const c of contribs) {
+        const legacyRef = `tournament_refund:${tournamentId}:${c.from_user_id}`;
+        if (!legacyCovered.has(c.from_user_id) && checkRefIdProcessed(db, legacyRef)?.exists) {
+          legacyCovered.add(c.from_user_id);
+          alreadyRefundedCC += c.amount;
+          continue;
+        }
+        const moved = _ccMove(db, {
+          fromUserId: t.escrow_user_id, toUserId: c.from_user_id,
+          amount: c.amount,
+          refId: `tournament_refund:${c.ref_id || c.id}`,
+          type: "REVERSAL",
         });
-      } catch { /* ok */ }
-      return { ok: false, error: `payout_failed: ${err.message}` };
+        // Report only what actually moved in this call.
+        if (moved.skipped) alreadyRefundedCC += c.amount;
+        else refundedCC += c.amount;
+      }
+    } catch (err) {
+      return { ok: false, error: `refund_failed: ${err.message}` };
     }
   }
 
@@ -346,7 +365,7 @@ export function completeTournament(db, tournamentId, championId, chronicleDtuId 
     SET status = 'completed', winner_id = ?, completed_at = unixepoch(), chronicle_dtu_id = ?
     WHERE id = ?
   `).run(championId, chronicleDtuId, tournamentId);
-  return { ok: true, championId, payoutCC: t.prize_pool_cc };
+  return { ok: true, championId, payoutCC: 0, refundedCC, alreadyRefundedCC };
 }
 
 /**

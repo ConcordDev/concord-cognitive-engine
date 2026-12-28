@@ -129,7 +129,7 @@ export default function openapiRoutes() {
       "/ct/dtu/purchase": {
         post: {
           tags: ["DTU", "Marketplace"],
-          summary: "Purchase a DTU (95% creator / 5% platform, with royalty cascade)",
+          summary: "Purchase a DTU (94% creator pool / 6% marketplace fee, with royalty cascade)",
           responses: { 200: { description: "Purchase complete with royalty cascade" } },
         },
       },

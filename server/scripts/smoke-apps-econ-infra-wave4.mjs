@@ -275,15 +275,18 @@ await loop("reserves", async () => {
       payroll_amount REAL NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
   `);
-  // A 200-coin fee splits 80/10/10, so the pool receives 160.
-  const alloc = distributeFee(db, { feeAmount: 200, sourceTxId: "tx_wave4" });
+  // Ruled allocation: distributable fee profit only, bounded by the
+  // platform balance, bootstrap stage 50/25/25 — pool receives 100.
+  db.prepare(`INSERT INTO economy_ledger (id,type,from_user_id,to_user_id,amount,fee,net,status,metadata_json,created_at)
+    VALUES ('seed_platform','FEE',NULL,'__PLATFORM__',200,0,200,'complete','{}',datetime('now'))`).run();
+  const alloc = distributeFee(db, { distributableFeeProfit: 200, reserveMonths: 0, sourceTxId: "tx_wave4" });
   const bal = getTreasuryBalance(db);
   const health = getReserveHealth(db);
   const cb = payChargeback(db, { chargebackAmount: 10, sourceTxId: "tx_cb_wave4" });
   const bal2 = getTreasuryBalance(db);
   db.close();
   return {
-    ok: alloc.ok && bal === 160 && health.status === "healthy" && health.chargebackReserve === 160 && cb.ok && bal2 === 150,
+    ok: alloc.ok && bal === 100 && health.status === "healthy" && health.chargebackReserve === 100 && cb.ok && bal2 === 90,
     alloc, balance_after_alloc: bal, health, chargeback: cb, balance_after_cb: bal2,
   };
 });

@@ -10,6 +10,12 @@
  */
 
 import { EXTENDED_FEATURES, UNIVERSAL_FEATURES } from "./lens-features-extended.js";
+import { ECONOMIC_POLICY } from "../economy/policy-registry.js";
+
+// Creator share presented in this served catalog derives from the
+// policy registry (ruled 6% marketplace fee -> 94% creator pool
+// before royalties), never a restated retired figure.
+const CREATOR_PCT = Math.round((1 - ECONOMIC_POLICY.marketplace.rate) * 100);
 
 export { UNIVERSAL_FEATURES };
 
@@ -715,7 +721,7 @@ const _FEATURES = {
     features: [
       f("rule_engine_dashboard", "Rule Engine Dashboard", "All system invariants visible and auditable in real-time", "governance", ["transparency"]),
       f("favoritism_detector", "Favoritism Detector", "Continuous monitoring for any form of algorithmic bias or paid promotion", "safety", ["anti_manipulation"]),
-      f("95_pct_enforcement", "95% Enforcement", "Real-time verification that creator revenue share never drops below 95%", "economy", ["concord_coin", "invariant"]),
+      f(`${CREATOR_PCT}_pct_enforcement`, `${CREATOR_PCT}% Enforcement`, `Real-time verification that the creator pool share never drops below ${CREATOR_PCT}% before citation royalties`, "economy", ["concord_coin", "invariant"]),
       f("sovereignty_lock_monitor", "Sovereignty Lock Monitor", "70% sovereignty threshold continuously verified", "governance", ["sovereignty"]),
       f("data_selling_prevention", "Data Selling Prevention", "Continuous audit that zero user data is sold or shared externally", "safety", ["privacy"]),
       f("marketplace_fairness_score", "Marketplace Fairness Score", "Public metric showing how fair the marketplace is operating", "analysis", ["marketplace", "transparency"]),
@@ -1088,7 +1094,7 @@ const _FEATURES = {
     category: "INDUSTRY",
     features: [
       f("portfolio_builder", "Portfolio Builder", "Assemble creative portfolio as Mega DTU", "creation", ["dtu", "mega_dtu"]),
-      f("stock_asset_marketplace", "Stock Asset Marketplace", "Photos, videos, graphics at 95% creator share (vs Getty's 15%)", "marketplace", ["dtu_marketplace", "concord_coin"]),
+      f("stock_asset_marketplace", "Stock Asset Marketplace", `Photos, videos, graphics at ${CREATOR_PCT}% creator share before royalties (vs Getty's 15%)`, "marketplace", ["dtu_marketplace", "concord_coin"]),
       f("lut_preset_marketplace", "LUT/Preset Marketplace", "Color grading, photo editing presets", "marketplace", ["dtu_marketplace"]),
       f("project_management", "Project Management", "Creative project tracking from concept to delivery", "collaboration", []),
       f("client_collaboration", "Client Collaboration", "Share proofs, get approvals, revision tracking as DTUs", "collaboration", ["dtu"]),
