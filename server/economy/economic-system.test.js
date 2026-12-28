@@ -13,7 +13,8 @@ import path from "path";
 import { fileURLToPath } from "url";
 
 // Core economy modules
-import { calculateFee, FEES, PLATFORM_ACCOUNT_ID, FEE_SPLIT, UNIVERSAL_FEE_RATE } from "./fees.js";
+import { calculateFee, FEES, PLATFORM_ACCOUNT_ID } from "./fees.js";
+import { ALLOCATION_STAGES } from "./policy-registry.js";
 import { recordTransaction, recordTransactionBatch, generateTxId } from "./ledger.js";
 import { getBalance } from "./balances.js";
 import { executePurchase, executeTransfer, executeMarketplacePurchase } from "./transfer.js";
@@ -239,36 +240,35 @@ describe("Concord Economic System", () => {
 
   // ── Fee Structure ─────────────────────────────────────────────────────
   describe("Fee Structure", () => {
-    it("marketplace fee should be 4% (0.04), not 5%", () => {
-      assert.equal(FEES.MARKETPLACE_PURCHASE, 0.04);
+    it("marketplace fee is the ruled 6% flat total", () => {
+      assert.equal(FEES.MARKETPLACE_PURCHASE, 0.06);
     });
 
-    it("universal (coin) fee should be 2%", () => {
-      assert.equal(FEES.TRANSFER, 0.02);
-      assert.equal(FEES.TOKEN_PURCHASE, 0.0146); // deposit pricing lands in its own PR
-      assert.equal(FEES.WITHDRAWAL, 0.02);
-      assert.equal(UNIVERSAL_FEE_RATE, 0.02);
+    it("no coin skim: transfer 0%, cash-out 1% capped", () => {
+      assert.equal(FEES.TRANSFER, 0);
+      assert.equal(FEES.TOKEN_PURCHASE, 0.0146); // legacy deposit rate; candidate unruled
+      assert.equal(FEES.WITHDRAWAL, 0.01);
     });
 
-    it("marketplace purchase should apply combined fee (2% + 4% = 6%)", () => {
+    it("marketplace purchase applies the flat 6%", () => {
       const { fee, net, rate } = calculateFee("MARKETPLACE_PURCHASE", 100);
       assert.equal(rate, 0.06);
       assert.equal(fee, 6);
       assert.equal(net, 94);
     });
 
-    it("royalty payouts should carry the 2% coin fee", () => {
-      assert.equal(FEES.ROYALTY_PAYOUT, 0.02);
+    it("royalty payouts carry no Concord skim", () => {
+      assert.equal(FEES.ROYALTY_PAYOUT, 0);
     });
 
-    it("emergent transfers should incur 2% fee", () => {
-      assert.equal(FEES.EMERGENT_TRANSFER, 0.02);
+    it("emergent transfers are fee-free", () => {
+      assert.equal(FEES.EMERGENT_TRANSFER, 0);
     });
 
-    it("fee split should be 80/10/10", () => {
-      assert.equal(FEE_SPLIT.TREASURY, 0.80);
-      assert.equal(FEE_SPLIT.OPERATING_COSTS, 0.10);
-      assert.equal(FEE_SPLIT.PAYROLL, 0.10);
+    it("allocation is staged 50/25/25 -> 35/32.5/32.5 -> 20/40/40", () => {
+      assert.deepEqual(
+        ALLOCATION_STAGES.map((s) => [s.treasury, s.operating, s.payroll]),
+        [[0.5, 0.25, 0.25], [0.35, 0.325, 0.325], [0.2, 0.4, 0.4]]);
     });
   });
 
@@ -335,8 +335,8 @@ describe("Concord Economic System", () => {
       assert.ok(rateGen9 >= ROYALTY_FLOOR);
     });
 
-    it("royalties should never reach zero", () => {
-      for (let i = 0; i < 100; i++) {
+    it("royalties never reach zero within depth 50 (ruled cap)", () => {
+      for (let i = 0; i <= 50; i++) {
         const rate = calculateGenerationalRate(i);
         assert.ok(rate > 0, `Generation ${i} rate should be > 0`);
         assert.ok(rate >= ROYALTY_FLOOR, `Generation ${i} rate should be >= floor`);
@@ -467,7 +467,7 @@ describe("Concord Economic System", () => {
       assert.equal(result.error, "emergent_account_exists");
     });
 
-    it("should transfer from operating to reserve with fee", () => {
+    it("should transfer from operating to reserve fee-free", () => {
       // emergent_alpha was created with zero balance (seeding is disabled —
       // see previous test). Fund its operating wallet the real way an
       // emergent earns money: creditOperatingWallet from a marketplace sale.
@@ -483,8 +483,8 @@ describe("Concord Economic System", () => {
         amount: 5,
       });
       assert.equal(result.ok, true);
-      assert.ok(result.fee > 0); // 2% coin fee
-      assert.ok(result.net < 5); // Net is less due to fee
+      assert.equal(result.fee, 0); // ruled: emergent internal transfer 0%
+      assert.equal(result.net, 5);
 
       const account = getEmergentAccount(db, "emergent_alpha");
       assert.equal(account.operatingBalance, 5);
@@ -680,20 +680,26 @@ describe("Concord Economic System", () => {
 
   // ── Fee Split Engine ──────────────────────────────────────────────────
   describe("Fee Split Engine", () => {
-    it("should distribute fees 80/10/10", () => {
+    it("allocates declared distributable profit 50/25/25 at bootstrap; gross refused", () => {
+      assert.equal(distributeFee(db, { feeAmount: 100, sourceTxId: "gross" }).ok, false);
+      // Allocation is bounded by collected platform fees (Audit 1 A2).
+      db.prepare(`INSERT INTO economy_ledger (id,type,from_user_id,to_user_id,amount,fee,net,status,metadata_json,created_at)
+        VALUES ('seed_platform_fees','FEE',NULL,?,200,0,200,'complete','{}',datetime('now'))`).run(PLATFORM_ACCOUNT_ID);
       const result = distributeFee(db, {
-        feeAmount: 100,
+        distributableFeeProfit: 100,
+        reserveMonths: 0,
         sourceTxId: "test_fee_source",
       });
       assert.equal(result.ok, true);
-      assert.equal(result.distribution.treasury, 80);
-      assert.equal(result.distribution.operating, 10);
-      assert.equal(result.distribution.payroll, 10);
+      assert.equal(result.distribution.treasury, 50);
+      assert.equal(result.distribution.operating, 25);
+      assert.equal(result.distribution.payroll, 25);
     });
 
-    it("should handle small fee amounts correctly", () => {
+    it("should handle small profit amounts correctly", () => {
       const result = distributeFee(db, {
-        feeAmount: 1.46,
+        distributableFeeProfit: 1.46,
+        reserveMonths: 0,
         sourceTxId: "test_small_fee",
       });
       assert.equal(result.ok, true);
@@ -703,9 +709,9 @@ describe("Concord Economic System", () => {
       assert.ok(Math.abs(sum - 1.46) < 0.02);
     });
 
-    it("should reject zero or negative fees", () => {
-      assert.equal(distributeFee(db, { feeAmount: 0, sourceTxId: "x" }).ok, false);
-      assert.equal(distributeFee(db, { feeAmount: -5, sourceTxId: "x" }).ok, false);
+    it("should reject zero or negative profit", () => {
+      assert.equal(distributeFee(db, { distributableFeeProfit: 0, sourceTxId: "x" }).ok, false);
+      assert.equal(distributeFee(db, { distributableFeeProfit: -5, sourceTxId: "x" }).ok, false);
     });
   });
 

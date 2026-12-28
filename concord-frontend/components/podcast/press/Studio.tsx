@@ -219,7 +219,7 @@ function PassPanel({ show }: { show: Show }) {
   return (
     <section>
       <h2 className="tp-display tp-rule pt-2 text-[22px]">Supporter pass</h2>
-      <p className="mt-1 text-[12.5px] text-[color:var(--tp-muted)]">One payment unlocks every supporters-only episode, now and later. Sold through the marketplace: you get 95%, withdrawable after 48 hours.</p>
+      <p className="mt-1 text-[12.5px] text-[color:var(--tp-muted)]">One payment unlocks every supporters-only episode, now and later. Sold through the marketplace: you get 94%, withdrawable after 48 hours.</p>
       <div className="mt-3 grid gap-3 sm:grid-cols-[140px_minmax(0,1fr)]">
         <label className="block"><span className="tp-label">Price in CC</span><input className="tp-input tp-mono mt-1" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value.replace(/[^0-9.]/g, ''))} aria-invalid={!valid} /></label>
         <label className="block"><span className="tp-label">What supporters get</span><input className="tp-input mt-1" maxLength={600} placeholder="Bonus episodes, ad-free, early" value={perks} onChange={(e) => setPerks(e.target.value)} /></label>

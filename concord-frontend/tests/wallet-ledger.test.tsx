@@ -5,18 +5,21 @@ import { coinFee, LEDGER_FEES, receiveLink, releaseLabel } from '@/components/wa
 
 describe('wallet ledger pins', () => {
   it('fee display mirrors server calculateFee rounding', () => {
-    expect(LEDGER_FEES.transferRate).toBe(0.02);
-    expect(LEDGER_FEES.withdrawalRate).toBe(0.02);
+    // Ruled policy mirror: typed transfer 0%, cash-out 1% capped $25,
+    // marketplace 6% flat total, royalty 0%, $5 minimum.
+    expect(LEDGER_FEES.transferRate).toBe(0);
+    expect(LEDGER_FEES.withdrawalRate).toBe(0.01);
+    expect(LEDGER_FEES.withdrawalFeeCap).toBe(25);
     expect(LEDGER_FEES.marketplaceTotalRate).toBe(0.06);
-    expect(LEDGER_FEES.minWithdrawCoins).toBe(15);
-    expect(coinFee(50)).toBe(1);
-    expect(coinFee(33)).toBe(0.66);
-    expect(coinFee(1)).toBe(0.02);
+    expect(LEDGER_FEES.royaltyRate).toBe(0);
+    expect(LEDGER_FEES.minWithdrawCoins).toBe(5);
+    expect(coinFee(50)).toBe(0);
+    expect(coinFee(50, LEDGER_FEES.marketplaceRate)).toBe(3);
   });
 
-  it('fee table states cash-out 2%, 15 CC min, 48h hold, purchases closed', () => {
+  it('fee table states cash-out 1% capped $25, 5 CC min, 48h hold, purchases closed', () => {
     render(<FeeTable />);
-    expect(screen.getByText(/2% platform fee · minimum 15 CC/)).toBeInTheDocument();
+    expect(screen.getByText(/1% of earned funds, capped at \$25 · minimum 5 CC/)).toBeInTheDocument();
     expect(screen.getByText(/48 hours before earned CC can cash out/)).toBeInTheDocument();
     expect(screen.getByText(/Closed — CC is earned/)).toBeInTheDocument();
     expect(screen.getByText(/6% total/)).toBeInTheDocument();

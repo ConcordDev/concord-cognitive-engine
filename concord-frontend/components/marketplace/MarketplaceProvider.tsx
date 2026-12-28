@@ -17,6 +17,7 @@ import { useLensData } from '@/lib/hooks/use-lens-data';
 import { useAuth } from '@/hooks/useAuth';
 import { useTilePush } from '@/hooks/useTilePush';
 import { useUIStore } from '@/store/ui';
+import { ECONOMIC_POLICY_MIRROR } from '@/lib/economic-policy';
 import {
   EMPTY_LISTING_FORM,
   normalizeArt,
@@ -350,11 +351,11 @@ export function MarketplaceProvider({ children }: { children: ReactNode }) {
         .then((r) => r.data)
         .catch((err) => {
           console.error('Failed to fetch fees:', err instanceof Error ? err.message : err);
-          return { fees: { MARKETPLACE_PURCHASE: 0.05 } };
+          return { fees: { MARKETPLACE_PURCHASE: ECONOMIC_POLICY_MIRROR.marketplaceRate } };
         }),
   });
 
-  const marketplaceFeeRate = feeData?.fees?.MARKETPLACE_PURCHASE ?? 0.05;
+  const marketplaceFeeRate = feeData?.fees?.MARKETPLACE_PURCHASE ?? ECONOMIC_POLICY_MIRROR.marketplaceRate;
   const userBalance = balanceData?.balance ?? 0;
 
   const allItems = useMemo(() => {

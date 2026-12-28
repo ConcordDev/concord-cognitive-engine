@@ -83,6 +83,19 @@ describe('fix: the replacement clears AA on every tail ground', () => {
   });
 });
 
+describe('fix: the muted token the migrated classes name actually resolves', () => {
+  it('tailwind lattice.muted reads --lattice-muted-rgb, defined dark and light', () => {
+    const config = readFileSync(resolve(root, 'tailwind.config.js'), 'utf8');
+    expect(config).toMatch(/muted:\s*'rgb\(var\(--lattice-muted-rgb\)/);
+    const css = readFileSync(resolve(root, 'app/globals.css'), 'utf8');
+    expect(css).toContain('--lattice-muted: #a1a1aa;');
+    expect(css).toContain('--lattice-muted-rgb: 161 161 170;');
+    // Light grounds need the dark shade to clear AA on white.
+    expect(contrastRatio('#52525b', '#ffffff')).toBeGreaterThanOrEqual(4.5);
+    expect(css).toContain('--lattice-muted: #52525b;');
+  });
+});
+
 describe('fix: no failing muted class or hex remains in the named lenses', () => {
   for (const lens of LENSES) {
     it(`${lens}: migrated`, () => {

@@ -8,6 +8,7 @@ import { executeTransfer } from "./transfer.js";
 import { recordTransaction, generateTxId } from "./ledger.js";
 import { registerCitation, distributeRoyalties } from "./royalty-cascade.js";
 import { getBalance } from "./balances.js";
+import { assertPaidPurchaseAllowed } from "./money-gate.js";
 import logger from '../logger.js';
 
 function uid(prefix = "lew") {
@@ -41,6 +42,7 @@ export function tipContent(db, {
     to: creatorId,
     amount,
     type: "TRANSFER",
+    internalKind: "tip",
     metadata: {
       subtype: "TIP",
       contentId,
@@ -139,7 +141,7 @@ export function postBounty(db, {
  * Claim a bounty — poster awards it to a claimer.
  */
 export function claimBounty(db, {
-  bountyId, claimerId, posterId, solutionDtuId,
+  bountyId, claimerId, posterId, actorId, solutionDtuId,
   requestId, ip,
 }) {
   if (!bountyId || !claimerId || !posterId) return { ok: false, error: "missing_ids" };
@@ -147,6 +149,13 @@ export function claimBounty(db, {
   const bounty = db.prepare("SELECT * FROM bounties WHERE id = ? AND status = 'OPEN'").get(bountyId);
   if (!bounty) return { ok: false, error: "bounty_not_found_or_closed" };
   if (bounty.poster_id !== posterId) return { ok: false, error: "only_poster_can_award" };
+  // Audit 1 D3: the poster must be the ACTOR (award), not merely a
+  // posterId copied from the public bounty listing. Routes bind actorId
+  // to the authenticated session; a claimer naming the real poster
+  // cannot award themselves the escrow.
+  if (!actorId || String(actorId) !== String(bounty.poster_id)) {
+    return { ok: false, error: "only_poster_can_award" };
+  }
 
   const refId = `bounty_claim:${bountyId}:${claimerId}`;
   const now = nowISO();
@@ -160,7 +169,7 @@ export function claimBounty(db, {
       to: claimerId,
       amount: bounty.amount,
       type: "BOUNTY_CLAIM",
-      metadata: { subtype: "BOUNTY_CLAIM", bountyId, solutionDtuId },
+      metadata: { subtype: "BOUNTY_CLAIM", bountyId, solutionDtuId, escrowPayerId: posterId },
       refId,
       requestId,
       ip,
@@ -260,49 +269,96 @@ export function checkLoanEligibility(db, userId) {
 
 /**
  * Purchase a DTU from the marketplace.
- * Applies 95% creator / 5% platform split with royalty cascades.
+ * Ruled marketplace take is 6% (2026-12-26): seller nets 94% before
+ * royalties, via calculateFee("MARKETPLACE_PURCHASE") in executeTransfer.
+ * (This doc previously claimed 95/5 while the code charged 6% — the code
+ * matched the ruling; the doc was wrong.) Money-off: paid purchases
+ * refuse before any ledger/ownership row (Phase 1 slice 4).
  */
 export function purchaseDTU(db, {
   buyerId, dtuId, sellerId, amount, lensId,
   requestId, ip,
 }) {
-  if (!buyerId || !sellerId || !dtuId) return { ok: false, error: "missing_ids" };
-  if (!amount || amount <= 0) return { ok: false, error: "invalid_amount" };
-  if (buyerId === sellerId) return { ok: false, error: "cannot_purchase_own" };
+  if (!buyerId || !dtuId) return { ok: false, error: "missing_ids" };
 
-  const refId = `dtu_purchase:${buyerId}:${dtuId}:${Date.now()}`;
+  // Audit 1 D3: seller + price resolve from a real active listing record,
+  // never from the caller. The previous shape took sellerId/amount from
+  // the body with no listing check — a disguised P2P transfer that
+  // laundered purchased CC into earned, withdrawable seller credit.
+  // No listing record => refuse (canonical Phase 2 engine owns any
+  // listing shape this table does not carry).
+  let listing = null;
+  try {
+    listing = db.prepare(
+      "SELECT * FROM marketplace_economy_listings WHERE (content_id = ? OR id = ?) AND status = 'active' ORDER BY created_at DESC LIMIT 1",
+    ).get(dtuId, dtuId);
+  } catch { listing = null; }
+  if (!listing) return { ok: false, error: "listing_not_found" };
+  const listingSeller = listing.seller_id;
+  const price = listing.price;
+  if (!listingSeller) return { ok: false, error: "listing_has_no_seller" };
+  if (!(typeof price === "number" && Number.isFinite(price) && price >= 0)) {
+    return { ok: false, error: "invalid_price" };
+  }
+  if (sellerId && String(sellerId) !== String(listingSeller)) {
+    return { ok: false, error: "seller_mismatch" };
+  }
+  if (amount !== undefined && amount !== null &&
+      !(typeof amount === "number" && Math.round(amount * 100) === Math.round(price * 100))) {
+    return { ok: false, error: "price_mismatch", price };
+  }
+  if (String(buyerId) === String(listingSeller)) return { ok: false, error: "cannot_purchase_own" };
 
-  // Execute the marketplace transfer (fee calculation is built into executeTransfer)
-  const transferResult = executeTransfer(db, {
-    from: buyerId,
-    to: sellerId,
-    amount,
-    type: "MARKETPLACE_PURCHASE",
-    metadata: { dtuId, lensId: lensId || "marketplace", subtype: "DTU_PURCHASE" },
-    refId,
-    requestId,
-    ip,
-  });
+  const moneyGate = assertPaidPurchaseAllowed(price);
+  if (!moneyGate.ok) return moneyGate;
 
-  if (!transferResult.ok) return transferResult;
+  // Deterministic idempotency: one purchase per buyer per listing;
+  // a retry never charges again (previously Date.now()-unique refId).
+  const refId = `dtu_purchase:${listing.id}:${buyerId}`;
+  const alreadyOwned = (() => {
+    try {
+      return db.prepare("SELECT id FROM dtu_ownership WHERE dtu_id = ? AND owner_id = ?").get(dtuId, buyerId);
+    } catch { return null; }
+  })();
+  if (alreadyOwned) {
+    return { ok: true, idempotent: true, purchase: { buyerId, dtuId, sellerId: listingSeller, amount: price, fee: 0, sellerNet: price, refId } };
+  }
 
-  // Record the purchase in the DTU ownership table
+  let fee = 0, sellerNet = price, idempotent = false;
+  if (price > 0) {
+    const transferResult = executeTransfer(db, {
+      from: buyerId,
+      to: listingSeller,
+      amount: price,
+      type: "MARKETPLACE_PURCHASE",
+      metadata: { dtuId, listingId: listing.id, lensId: lensId || "marketplace", subtype: "DTU_PURCHASE" },
+      refId,
+      requestId,
+      ip,
+    });
+    if (!transferResult.ok) return transferResult;
+    fee = transferResult.fee ?? Math.round(price * 6) / 100;
+    sellerNet = transferResult.net ?? Math.round((price - fee) * 100) / 100;
+    idempotent = transferResult.idempotent === true;
+    if (!idempotent) {
+      try {
+        distributeRoyalties(db, { contentId: dtuId, transactionAmount: price, sourceTxId: refId, buyerId, sellerId: listingSeller, requestId, ip });
+      } catch (_e) { logger.debug('lens-economy-wiring', 'cascade is supplementary, purchase still valid', { error: _e?.message }); }
+    }
+  }
+
   try {
     db.prepare(`
       INSERT OR IGNORE INTO dtu_ownership (id, dtu_id, owner_id, acquired_via,
         purchase_amount, ledger_ref_id, created_at)
       VALUES (?, ?, ?, 'PURCHASE', ?, ?, ?)
-    `).run(uid("own"), dtuId, buyerId, amount, refId, nowISO());
+    `).run(uid("own"), dtuId, buyerId, price, refId, nowISO());
   } catch (_e) { logger.debug('lens-economy-wiring', 'ownership table may not exist yet', { error: _e?.message }); }
 
-  // Execute royalty cascade if this DTU cites others
-  try {
-    distributeRoyalties(db, { contentId: dtuId, transactionAmount: amount, buyerId, sellerId, requestId, ip });
-  } catch (_e) { logger.debug('lens-economy-wiring', 'cascade is supplementary, purchase still valid', { error: _e?.message }); }
+  if (!idempotent) {
+    awardMeritCredit(db, buyerId, "dtu_purchased", 2, { dtuId, lensId });
+    awardMeritCredit(db, listingSeller, "dtu_sold", 5, { dtuId, lensId });
+  }
 
-  // Award merit
-  awardMeritCredit(db, buyerId, "dtu_purchased", 2, { dtuId, lensId });
-  awardMeritCredit(db, sellerId, "dtu_sold", 5, { dtuId, lensId });
-
-  return { ok: true, purchase: { buyerId, dtuId, sellerId, amount, refId } };
+  return { ok: true, ...(idempotent ? { idempotent: true } : {}), purchase: { buyerId, dtuId, sellerId: listingSeller, amount: price, fee, sellerNet, refId } };
 }

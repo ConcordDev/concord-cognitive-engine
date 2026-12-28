@@ -206,21 +206,21 @@ describe("Balances", () => {
 // ═══════════════════════════════════════════════════════════════════════════════
 
 describe("Fees", () => {
-  it("calculates 2% fee on transfers", () => {
+  it("typed transfer is fee-free (ruled 2026-12-26; plain P2P disabled)", () => {
     const { fee, net } = calculateFee("TRANSFER", 100);
-    assert.equal(fee, 2);
-    assert.equal(net, 98);
+    assert.equal(fee, 0);
+    assert.equal(net, 100);
   });
 
-  it("calculates 6% combined fee on marketplace (2% coin fee + 4% marketplace)", () => {
+  it("calculates the ruled 6% flat marketplace fee", () => {
     const { fee, net } = calculateFee("MARKETPLACE_PURCHASE", 200);
     assert.equal(fee, 12); // 6% of 200
     assert.equal(net, 188);
   });
 
-  it("takes the 2% coin fee on royalty payouts", () => {
+  it("takes no fee on royalty payouts (Concord keeps only the 6%)", () => {
     const { fee } = calculateFee("ROYALTY_PAYOUT", 50);
-    assert.equal(fee, 1);
+    assert.equal(fee, 0);
   });
 });
 
@@ -269,10 +269,11 @@ describe("Atomic Transfers", () => {
       from: "user-transfer",
       to: "user-recipient",
       amount: 100,
+      internalKind: "tip",
     });
 
     assert.ok(result.ok, `Transfer failed: ${result.error}`);
-    assert.ok(result.fee > 0);
+    assert.equal(result.fee, 0);
 
     const afterSender = getBalance(db, "user-transfer").balance;
     const afterRecipient = getBalance(db, "user-recipient").balance;
@@ -283,8 +284,8 @@ describe("Atomic Transfers", () => {
     assert.equal(senderDelta, 100);
     // Recipient gained tokens
     assert.ok(afterRecipient > beforeRecipient, "Recipient should gain tokens");
-    // Platform increased (fees from both purchase and transfer)
-    assert.ok(afterPlatform > beforePlatform, "Platform should gain fees");
+    // Platform unchanged by the fee-free typed tip
+    assert.equal(afterPlatform, beforePlatform);
   });
 
   it("rejects transfer when insufficient balance", () => {
@@ -292,6 +293,7 @@ describe("Atomic Transfers", () => {
       from: "broke-user",
       to: "user-recipient",
       amount: 500,
+      internalKind: "tip",
     });
     assert.equal(result.ok, false);
     assert.equal(result.error, "insufficient_balance");
@@ -326,11 +328,11 @@ describe("Double-Spend Prevention", () => {
 
     // First transfer uses most of the balance
     const transferAmount = Math.floor(availableBalance);
-    const r1 = executeTransfer(db, { from: "double-user", to: "target1", amount: transferAmount });
+    const r1 = executeTransfer(db, { from: "double-user", to: "target1", amount: transferAmount, internalKind: "tip" });
     assert.ok(r1.ok, `First transfer failed: ${r1.error}`);
 
     // Second transfer for same amount should fail (balance depleted)
-    const r2 = executeTransfer(db, { from: "double-user", to: "target2", amount: transferAmount });
+    const r2 = executeTransfer(db, { from: "double-user", to: "target2", amount: transferAmount, internalKind: "tip" });
     assert.equal(r2.ok, false);
     assert.equal(r2.error, "insufficient_balance");
   });
@@ -343,16 +345,21 @@ describe("Double-Spend Prevention", () => {
 describe("Reversals", () => {
   it("creates reversal entry, never deletes original", () => {
     executePurchase(db, { userId: "reversal-user", amount: 200 });
-    const tx = executeTransfer(db, { from: "reversal-user", to: "other-user", amount: 50 });
+    const tx = executeTransfer(db, { from: "reversal-user", to: "other-user", amount: 50, internalKind: "tip" });
     assert.ok(tx.ok);
 
     const originalTxId = tx.transactions[0].id;
     const reversal = executeReversal(db, { originalTxId, reason: "test" });
     assert.ok(reversal.ok);
 
-    // Original still exists (marked reversed)
+    // Original still exists, never updated in place (Phase 3-1
+    // append-only): status stays 'complete', history marks reversed.
     const original = db.prepare("SELECT * FROM economy_ledger WHERE id = ?").get(originalTxId);
-    assert.equal(original.status, "reversed");
+    assert.equal(original.status, "complete");
+    const hist = db.prepare(
+      "SELECT to_status FROM economy_ledger_status_history WHERE ledger_id = ? ORDER BY rowid DESC LIMIT 1",
+    ).get(originalTxId);
+    assert.equal(hist.to_status, "reversed");
 
     // Reversal entry exists
     assert.ok(reversal.transactions.length > 0);
@@ -361,7 +368,10 @@ describe("Reversals", () => {
   it("cannot reverse an already-reversed transaction", () => {
     // The previous test already reversed the tx; try again
     const allTxs = getTransactions(db, "reversal-user");
-    const reversedTx = allTxs.items.find(t => t.status === "reversed");
+    const reversedIds = new Set(db.prepare(
+      "SELECT ledger_id FROM economy_ledger_status_history WHERE to_status = 'reversed'",
+    ).all().map((r) => r.ledger_id));
+    const reversedTx = allTxs.items.find(t => reversedIds.has(t.id));
     if (reversedTx) {
       const result = executeReversal(db, { originalTxId: reversedTx.id, reason: "double" });
       assert.equal(result.ok, false);

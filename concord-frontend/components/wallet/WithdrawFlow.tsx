@@ -34,13 +34,13 @@ import { ds } from '@/lib/design-system';
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
-const MIN_WITHDRAWAL = 15; // spec D8: minimum cash-out is 15 coin (locked)
+const MIN_WITHDRAWAL = 5; // ruled 2026-12-26: $5 minimum external cash-out
 const MAX_DAILY_WITHDRAWAL = 5_000;
-// Must match calculateFee("WITHDRAWAL", amount) in server/economy/fees.js
-// (FEES.WITHDRAWAL = COIN_FEE_RATE — the 2% coin fee on transfers, cash-out
-// and royalties). This is a display-only mirror of that constant, not a
-// second source of truth for the fee itself.
-const PLATFORM_FEE_PERCENT = 2;
+// Display-only mirror of the ruled cash-out policy
+// (server/economy/policy-registry.js): 1% capped at $25. The server
+// calculateFee("WITHDRAWAL", amount) is the source of truth.
+const PLATFORM_FEE_PERCENT = 1;
+const PLATFORM_FEE_CAP = 25;
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -129,7 +129,7 @@ function WithdrawFlow({
   const parsedAmount = parseInt(amount, 10) || 0;
   // Cent-precise rounding matching calculateFee's Math.round(amount * rate * 100) / 100 —
   // the previous Math.ceil()-to-whole-CC rounding overstated the fee shown to the user.
-  const fee = Math.round(parsedAmount * (PLATFORM_FEE_PERCENT / 100) * 100) / 100;
+  const fee = Math.min(PLATFORM_FEE_CAP, Math.round(parsedAmount * (PLATFORM_FEE_PERCENT / 100) * 100) / 100);
   const netPayout = Math.round((parsedAmount - fee) * 100) / 100;
   const isValidAmount =
     parsedAmount >= MIN_WITHDRAWAL &&

@@ -26,10 +26,15 @@ export function streamResult(
   accumulated: string,
 ): Rec {
   const o = finalOut ?? {};
+  // No done envelope at all: the stream died mid-turn. Accumulated
+  // preview/chunk text is partial, never a complete reply.
+  const noDone = !finalOut && !topLevel;
   const failed =
-    o.ok === false || !!o.error || (!finalOut && (topLevel?.ok === false || !!topLevel?.error));
+    noDone || o.ok === false || !!o.error || (!finalOut && (topLevel?.ok === false || !!topLevel?.error));
   return {
-    reply: accumulated || (o.reply as string) || '',
+    // Final checked text replaces any live preview/accumulated chunk.
+    reply: (typeof o.reply === 'string' && o.reply) ? o.reply : (noDone ? '' : accumulated),
+    ...(noDone ? { ok: false, error: 'stream_ended_without_done' } : {}),
     refs: o.refs,
     sources: o.sources,
     webAugmented: o.webAugmented,

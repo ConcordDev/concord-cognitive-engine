@@ -301,6 +301,11 @@ import constellation from './constellation.js';
 import silver from './silver.js';
 import aiCost from './ai-cost.js';
 import video from './video.js';
+import localBusiness from './local-business.js';
+import botBuilder from './bot-builder.js';
+import tenantBridge from './tenant-bridge.js';
+import smsProvisioning from './sms-provisioning.js';
+import clientStatus from './client-status.js';
 // Civic Bonds lives primarily in MACROS (`registerCivicBondsMacros(register)`
 // in server.js). Bridge the same handlers into LENS_ACTIONS so COMMON_ACTIONS
 // cannot shadow civic_bonds.vote (INC-SWEEP F1 — see domains/civic-bonds.js).
@@ -640,4 +645,9 @@ export default [
   silver,
   aiCost,
   video,
+  localBusiness,
+  botBuilder,
+  tenantBridge,
+  smsProvisioning,
+  clientStatus,
 ];

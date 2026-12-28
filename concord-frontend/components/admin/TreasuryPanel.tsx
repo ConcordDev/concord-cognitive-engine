@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { apiHelpers } from '@/lib/api/client';
 import { DollarSign, PieChart, BarChart3, TrendingUp } from 'lucide-react';
 import { ds } from '@/lib/design-system';
+import { ECONOMIC_POLICY_MIRROR } from '@/lib/economic-policy';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
@@ -11,9 +12,14 @@ import { ErrorState } from '@/components/ui/ErrorState';
 interface TreasuryData {
   ok: boolean;
   totalBalance: number;
-  reserve80: number;
-  operating10: number;
-  payroll10: number;
+  treasury: number;
+  operating: number;
+  payroll: number;
+  allocation?: {
+    basis: string;
+    policyVersion: string;
+    stages: Array<{ id: string; treasury: number; operating: number; payroll: number }>;
+  };
   platformBalance: number;
   revenueHistory: Array<{
     date: string;
@@ -68,10 +74,14 @@ export function TreasuryPanel() {
     );
   }
 
-  const totalSplit = data.reserve80 + data.operating10 + data.payroll10;
-  const reservePct = totalSplit > 0 ? (data.reserve80 / totalSplit) * 100 : 80;
-  const operatingPct = totalSplit > 0 ? (data.operating10 / totalSplit) * 100 : 10;
-  const payrollPct = totalSplit > 0 ? (data.payroll10 / totalSplit) * 100 : 10;
+  const totalSplit = data.treasury + data.operating + data.payroll;
+  const reservePct = totalSplit > 0 ? (data.treasury / totalSplit) * 100 : 0;
+  const operatingPct = totalSplit > 0 ? (data.operating / totalSplit) * 100 : 0;
+  const payrollPct = totalSplit > 0 ? (data.payroll / totalSplit) * 100 : 0;
+  const stages = data.allocation?.stages ?? ECONOMIC_POLICY_MIRROR.allocationStages;
+  const stageLabel = stages
+    .map((st) => `${st.id} ${Math.round(st.treasury * 100)}/${Math.round(st.operating * 1000) / 10}/${Math.round(st.payroll * 1000) / 10}`)
+    .join(' · ');
   const maxFee = Math.max(...data.revenueHistory.map((d) => d.totalFees), 1);
 
   return (
@@ -115,12 +125,16 @@ export function TreasuryPanel() {
       <div className={ds.panel}>
         <h3 className="font-semibold mb-4 flex items-center gap-2 text-sm">
           <PieChart className="w-4 h-4" />
-          Fee split (80/10/10)
+          Allocation of distributable fee profit
         </h3>
+        <p className="text-xs text-gray-400 mb-4">
+          Staged by reserve position (treasury/operating/payroll): {stageLabel}.
+          Gross fees and creator funds are never allocated.
+        </p>
         <div className="space-y-4">
-          <SplitRow label="Reserves (80%)" amount={data.reserve80} pct={reservePct} />
-          <SplitRow label="Operating (10%)" amount={data.operating10} pct={operatingPct} />
-          <SplitRow label="Payroll (10%)" amount={data.payroll10} pct={payrollPct} />
+          <SplitRow label="Treasury / reserves" amount={data.treasury} pct={reservePct} />
+          <SplitRow label="Operating" amount={data.operating} pct={operatingPct} />
+          <SplitRow label="Payroll" amount={data.payroll} pct={payrollPct} />
         </div>
       </div>
 

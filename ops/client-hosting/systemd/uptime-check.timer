@@ -1,0 +1,10 @@
+[Unit]
+Description=Run uptime check every minute
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=60s
+Unit=uptime-check.service
+
+[Install]
+WantedBy=timers.target

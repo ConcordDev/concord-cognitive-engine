@@ -13,6 +13,15 @@
 //   EMERGENT_TRANSFER    — Operating wallet → Reserve account
 
 import { randomUUID } from "crypto";
+import { POLICY_VERSION } from "./policy-registry.js";
+
+// Every new ledger row records the policy version that priced it
+// (policy-registry.js). Forced here, at the single writer, so no caller
+// can omit or spoof it; historical rows keep the version they settled
+// under because rows are never rewritten.
+function stampedMetadata(tx) {
+  return JSON.stringify({ ...(tx.metadata || {}), policyVersion: POLICY_VERSION });
+}
 
 function uid() {
   return "txn_" + randomUUID().replace(/-/g, "").slice(0, 16);
@@ -67,7 +76,7 @@ export function recordTransaction(db, tx) {
       tx.fee ?? 0,
       tx.net ?? (tx.amount - (tx.fee ?? 0)),
       tx.status || "complete",
-      JSON.stringify(tx.metadata || {}),
+      stampedMetadata(tx),
       tx.requestId || null,
       tx.ip || null,
       createdAt,
@@ -83,7 +92,7 @@ export function recordTransaction(db, tx) {
       `).run(
         id, tx.type, tx.from || null, tx.to || null, tx.amount,
         tx.fee ?? 0, tx.net ?? (tx.amount - (tx.fee ?? 0)),
-        tx.status || "complete", JSON.stringify(tx.metadata || {}),
+        tx.status || "complete", stampedMetadata(tx),
         tx.requestId || null, tx.ip || null, createdAt,
       );
     } else {
@@ -132,14 +141,14 @@ export function recordTransactionBatch(db, entries) {
       stmt.run(
         id, tx.type, tx.from || null, tx.to || null, tx.amount,
         tx.fee ?? 0, tx.net ?? (tx.amount - (tx.fee ?? 0)),
-        tx.status || "complete", JSON.stringify(tx.metadata || {}),
+        tx.status || "complete", stampedMetadata(tx),
         tx.requestId || null, tx.ip || null, now, tx.refId || null,
       );
     } else {
       stmt.run(
         id, tx.type, tx.from || null, tx.to || null, tx.amount,
         tx.fee ?? 0, tx.net ?? (tx.amount - (tx.fee ?? 0)),
-        tx.status || "complete", JSON.stringify(tx.metadata || {}),
+        tx.status || "complete", stampedMetadata(tx),
         tx.requestId || null, tx.ip || null, now,
       );
     }
@@ -230,6 +239,136 @@ function parseRow(row) {
 
 function safeJsonParse(str) {
   try { return JSON.parse(str); } catch (err) { console.debug('[ledger] JSON parse failed', err?.message); return {}; }
+}
+
+/**
+ * Append-only ledger status history (Phase 3-1, doc 16 amendment E).
+ * Ledger rows are NEVER updated in place: a status transition (reversed,
+ * superseded, settled) is a new history row here, and any money effect
+ * is a compensating ledger entry. The original row keeps the status it
+ * was written with, so every `status='complete'` balance reader keeps
+ * seeing original + compensating entries netting correctly.
+ * Table from migration 569; ensured here for minimal builds.
+ */
+export function ensureLedgerStatusHistoryTable(db) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS economy_ledger_status_history (
+      id TEXT PRIMARY KEY, ledger_id TEXT NOT NULL, from_status TEXT,
+      to_status TEXT NOT NULL, reason TEXT, actor TEXT,
+      compensating_tx_id TEXT, ref_id TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_ledger_status_history_ref
+      ON economy_ledger_status_history(ref_id, ledger_id) WHERE ref_id IS NOT NULL;
+    CREATE TRIGGER IF NOT EXISTS trg_ledger_status_history_immutable_update
+      BEFORE UPDATE ON economy_ledger_status_history
+      BEGIN SELECT RAISE(ABORT, 'economy_ledger_status_history is immutable'); END;
+    CREATE TRIGGER IF NOT EXISTS trg_ledger_status_history_immutable_delete
+      BEFORE DELETE ON economy_ledger_status_history
+      BEGIN SELECT RAISE(ABORT, 'economy_ledger_status_history is immutable'); END;
+  `);
+}
+
+/** Effective status: latest history transition, else the row's own status. */
+export function effectiveLedgerStatus(db, ledgerId) {
+  const row = db.prepare("SELECT status FROM economy_ledger WHERE id = ?").get(ledgerId);
+  if (!row) return null;
+  try {
+    const h = db.prepare(
+      "SELECT to_status FROM economy_ledger_status_history WHERE ledger_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1",
+    ).get(ledgerId);
+    return h ? h.to_status : row.status;
+  } catch { return row.status; }
+}
+
+export function ledgerStatusHistory(db, ledgerId) {
+  try {
+    return db.prepare(
+      "SELECT * FROM economy_ledger_status_history WHERE ledger_id = ? ORDER BY created_at ASC, rowid ASC",
+    ).all(ledgerId);
+  } catch { return []; }
+}
+
+/**
+ * Record a status transition without touching the ledger row.
+ * Idempotent by (refId, ledgerId) when refId is given.
+ */
+export function appendLedgerStatus(db, { ledgerId, toStatus, reason = null, actor = null, compensatingTxId = null, refId = null } = {}) {
+  if (!ledgerId || !toStatus) return { ok: false, error: "ledger_id_and_to_status_required" };
+  ensureLedgerStatusHistoryTable(db);
+  if (refId) {
+    const prior = db.prepare(
+      "SELECT id FROM economy_ledger_status_history WHERE ref_id = ? AND ledger_id = ?",
+    ).get(refId, ledgerId);
+    if (prior) return { ok: true, idempotent: true, id: prior.id };
+  }
+  const fromStatus = effectiveLedgerStatus(db, ledgerId);
+  const id = "lsh_" + randomUUID().replace(/-/g, "").slice(0, 16);
+  db.prepare(`
+    INSERT INTO economy_ledger_status_history
+      (id, ledger_id, from_status, to_status, reason, actor, compensating_tx_id, ref_id, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(id, ledgerId, fromStatus, toStatus, reason, actor, compensatingTxId, refId, nowISO());
+  return { ok: true, id, fromStatus, toStatus };
+}
+
+/**
+ * Compensating entries that exactly negate the BALANCE effect of each
+ * original row (Phase 3-1). A row's effect is: from_user debited
+ * `amount`; to_user credited `net` unless the row is the redundant
+ * debit-half of a split batch (balances.js CREDIT_ROW_PREDICATE).
+ * Negation is therefore up to two single-sided REVERSAL entries per
+ * original — credit the payer back `amount`, debit the recipient
+ * `net` — never a naive from/to swap, which double-counts debit
+ * halves and loses the fee wedge on debit-only rows.
+ */
+export function compensatingEntriesFor(originals, { refId = null, metadata = {}, requestId = null, ip = null } = {}) {
+  const entries = [];
+  for (const orig of originals) {
+    const meta = (() => { try { return JSON.parse(orig.metadata_json || "{}"); } catch { return {}; } })();
+    const isDebitHalf = orig.from_user_id != null && (
+      ["TRANSFER", "MARKETPLACE_PURCHASE", "BOUNTY_ESCROW", "BOUNTY_CLAIM"].includes(orig.type)
+      || (["REFUND", "FEE", "REVERSAL"].includes(orig.type) && meta.role === "debit"));
+    const base = {
+      type: "REVERSAL", fee: 0, status: "complete", refId,
+      metadata: { ...metadata, role: "reversal", originalTxId: orig.id, originalType: orig.type },
+      requestId, ip,
+    };
+    if (orig.from_user_id != null && orig.amount > 0) {
+      entries.push({ ...base, id: uid(), from: null, to: orig.from_user_id, amount: orig.amount, net: orig.amount });
+    }
+    if (orig.to_user_id != null && !isDebitHalf && orig.net > 0) {
+      entries.push({ ...base, id: uid(), from: orig.to_user_id, to: null, amount: orig.net, net: orig.net });
+    }
+  }
+  return entries;
+}
+
+/**
+ * SQL fragment excluding rows whose append-only status history marks
+ * them reversed (Phase 3 Audit 1 D1/D2/D4: reversed originals stay
+ * status='complete' forever, so every aggregate reader must net them
+ * out explicitly). Empty fragment when the history table does not
+ * exist yet (minimal builds) — no reversal can have been recorded.
+ */
+export function notReversedPredicate(db, alias = "economy_ledger") {
+  try {
+    const exists = db.prepare(
+      "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'economy_ledger_status_history'",
+    ).get();
+    if (!exists) return "";
+  } catch { return ""; }
+  return `NOT EXISTS (SELECT 1 FROM economy_ledger_status_history h
+    WHERE h.ledger_id = ${alias}.id AND h.to_status = 'reversed')`;
+}
+
+/** True for a compensating REVERSAL leg written to negate an original. */
+export function isCompensatingReversalLeg(row) {
+  if (!row || row.type !== "REVERSAL") return false;
+  try {
+    const meta = JSON.parse(row.metadata_json || "{}");
+    return meta.role === "reversal" && Boolean(meta.originalTxId);
+  } catch { return false; }
 }
 
 export { uid as generateTxId, nowISO };

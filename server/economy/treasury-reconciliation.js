@@ -175,25 +175,39 @@ export function runTreasuryReconciliation(db, { stripeBalance, alertCallback } =
  * Calculate expected treasury balance from ledger entries.
  */
 function calculateLedgerTotals(db) {
+  // Append-only status (Phase 3-1): reversed originals stay 'complete'
+  // with compensating entries; category totals subtract the reversed
+  // originals via status history so they match pre-fix semantics.
+  const reversedNet = (type, extra = "", params = []) => {
+    try {
+      return db.prepare(`
+        SELECT COALESCE(SUM(l.net), 0) as total FROM economy_ledger l
+        WHERE l.type = ? AND l.status = 'complete' ${extra}
+          AND EXISTS (SELECT 1 FROM economy_ledger_status_history h
+                      WHERE h.ledger_id = l.id AND h.to_status = 'reversed')
+      `).get(type, ...params)?.total || 0;
+    } catch { return 0; }
+  };
   // Total minted (coins entering the system)
-  const totalMinted = db.prepare(`
+  const totalMinted = (db.prepare(`
     SELECT COALESCE(SUM(net), 0) as total FROM economy_ledger
     WHERE type = 'TOKEN_PURCHASE' AND status = 'complete'
-  `).get()?.total || 0;
+  `).get()?.total || 0) - reversedNet("TOKEN_PURCHASE");
 
   // Total withdrawn: the NET paid out (spec §5.6). A payout sends wd.net and
   // burns wd.net; its fee coin stays circulating in __PLATFORM__. Counting the
   // gross amount reported a false drift equal to the fee on every cash-out.
-  const totalWithdrawn = db.prepare(`
+  const totalWithdrawn = (db.prepare(`
     SELECT COALESCE(SUM(net), 0) as total FROM economy_ledger
     WHERE type = 'WITHDRAWAL' AND status = 'complete'
-  `).get()?.total || 0;
+  `).get()?.total || 0) - reversedNet("WITHDRAWAL");
 
   // Platform fees collected
-  const totalFees = db.prepare(`
+  const totalFees = (db.prepare(`
     SELECT COALESCE(SUM(net), 0) as total FROM economy_ledger
     WHERE type = 'FEE' AND to_user_id = ? AND status = 'complete'
-  `).get(PLATFORM_ACCOUNT_ID)?.total || 0;
+  `).get(PLATFORM_ACCOUNT_ID)?.total || 0)
+    - reversedNet("FEE", "AND l.to_user_id = ?", [PLATFORM_ACCOUNT_ID]);
 
   // Circulating coins (all non-platform, non-withdrawn balance)
   const totalCredits = db.prepare(`
@@ -214,13 +228,15 @@ function calculateLedgerTotals(db) {
     WHERE status IN ('pending', 'approved', 'processing')
   `).get()?.total || 0;
 
-  // The purchase fee (1.46%) is cash Concord received too: the buyer paid the
+  // The legacy purchase fee (1.46%, unruled deposit rate) is cash Concord
+  // received too: the buyer paid the
   // gross, so cash in = buyer credits + the purchase-fee rows.
-  const purchaseFees = db.prepare(`
+  const purchaseFees = (db.prepare(`
     SELECT COALESCE(SUM(net), 0) as total FROM economy_ledger
     WHERE type = 'FEE' AND status = 'complete'
       AND json_extract(metadata_json, '$.sourceType') = 'TOKEN_PURCHASE'
-  `).get()?.total || 0;
+  `).get()?.total || 0)
+    - reversedNet("FEE", "AND json_extract(l.metadata_json, '$.sourceType') = 'TOKEN_PURCHASE'");
 
   // Card processing: Stripe keeps ~2.9% + 30¢ of every purchase, and a lost
   // chargeback also costs its dispute fee. mintCoins/burnCoins record the

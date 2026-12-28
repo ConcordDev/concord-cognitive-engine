@@ -1,4 +1,9 @@
 // server/domains/staking.js
+// RETIRED (Phase 1 slice 6, 2026-12-26 rulings — never-touch staking/yield):
+// no new stakes, no yield accrual or payout, no early-exit penalty, no
+// compounding. Existing positions return principal in full via
+// redeem_stake/early_unstake; yield already paid is not clawed back from
+// innocent holders. Historical rows/earnings remain readable for records.
 // Staking lens — CC staking products: pools, positions, auto-compound,
 // early-unstake with penalty, earnings ledger, APR history, liquid-staking
 // receipt tokens, and maturity reminders.
@@ -106,11 +111,16 @@ function badNumericField(params, keys) {
 
 // Accrued yield is computed live from elapsed time — always fresh without a
 // heartbeat. APR is per-second prorated, capped at the lock end.
-function accruedYieldRow(row, now) {
-  const elapsed = Math.max(0, Math.min(now, row.unlocks_at) - row.locked_at);
-  const rate = row.yield_rate_bps / 10000;
-  return round2(row.principal_cc * rate * (elapsed / YEAR));
+function accruedYieldRow(_row, _now) {
+  // Retired: accrual is zero. (final_yield_cc on already-redeemed rows is
+  // historical record, shown as-is by publicPositionRow.)
+  return 0;
 }
+
+const RETIRED = Object.freeze({
+  ok: false, error: "staking_retired",
+  message: "Staking is retired. No new stakes or yield; existing principal can be withdrawn in full.",
+});
 
 // ── DB helpers ────────────────────────────────────────────────────────────
 function hasStakingTables(db) {
@@ -215,27 +225,13 @@ export function stakingExportRows(ctx) {
 export default function registerStakingActions(registerLensAction) {
   registerLensExportProvider("staking", stakingExportRows);
   // ── list_pools ──────────────────────────────────────────────────────────
-  registerLensAction("staking", "list_pools", (ctx, artifact, params = {}) => {
-    try {
-      const now = Math.floor(Date.now() / 1000);
-      const previewMonths = Math.max(1, Math.min(60, Math.floor(Number(params.months) || 12)));
-      const pools = POOLS.map((p) => {
-        const bps = aprBpsFor(p, previewMonths);
-        recordAprSample(p.id, bps, now);
-        return {
-          id: p.id, name: p.name, risk: p.risk, description: p.description,
-          minStake: p.minStake, baseAprPct: round2(p.baseBps / 100), capAprPct: round2(p.capBps / 100),
-          earlyPenaltyPct: p.earlyPenaltyPct, previewMonths, previewAprPct: round2(bps / 100), perMonthBps: p.perMonth,
-        };
-      });
-      return { ok: true, result: { pools, count: pools.length } };
-    } catch (err) {
-      return { ok: false, error: String(err?.message || err) };
-    }
-  }, { note: "Staking pools / products at low/medium/high risk-reward tiers." });
+  registerLensAction("staking", "list_pools", () => {
+    return { ok: true, result: { retired: true, pools: [], count: 0, message: RETIRED.message } };
+  }, { note: "Staking retired — no pools offered." });
 
   // ── estimate_rewards ──────────────────────────────────────────────────────
   registerLensAction("staking", "estimate_rewards", (ctx, artifact, params = {}) => {
+    return { ...RETIRED };
     try {
       const bad = badNumericField(params, ["principalCc", "months"]);
       if (bad) return { ok: false, error: `invalid_${bad}`, message: `${bad === "principalCc" ? "Principal" : "Months"} must be a finite number from 0 to 1,000,000,000.` };
@@ -277,6 +273,7 @@ export default function registerStakingActions(registerLensAction) {
 
   // ── open_stake — escrow REAL CC from the user's wallet ────────────────────
   registerLensAction("staking", "open_stake", (ctx, artifact, params = {}) => {
+    return { ...RETIRED };
     try {
       const db = ctx?.db;
       if (!db) return { ok: false, error: "no_db" };
@@ -355,7 +352,7 @@ export default function registerStakingActions(registerLensAction) {
       return {
         ok: true,
         result: {
-          positions, count: positions.length,
+          retired: true, positions, count: positions.length,
           totalPrincipalCc: round2(active.reduce((s, p) => s + p.principalCc, 0)),
           totalAccruedYieldCc: round2(active.reduce((s, p) => s + p.accruedYieldCc, 0)),
         },
@@ -381,11 +378,8 @@ export default function registerStakingActions(registerLensAction) {
       const now = Math.floor(Date.now() / 1000);
       if (now < row.unlocks_at) return { ok: false, error: "still_locked", result: { unlocksAt: row.unlocks_at } };
 
-      const yieldCc = accruedYieldRow(row, now);
-      // Yield is paid from the fee-funded platform wallet — capped by its real
-      // balance so nothing is minted from nothing.
-      const platformBal = getBalance(db, PLATFORM_ACCOUNT_ID).balance;
-      const yieldPaid = round2(Math.min(yieldCc, Math.max(0, platformBal)));
+      const yieldCc = 0; // retired: no yield accrual or payout
+      const yieldPaid = 0;
 
       const tx = db.transaction(() => {
         moveCC(db, { type: "STAKE_RETURN", from: STAKING_ESCROW_ID, to: userId, amount: row.principal_cc, refId: `stake_return:${row.id}`, meta: { posId: row.id, role: "principal_return" } });
@@ -429,11 +423,9 @@ export default function registerStakingActions(registerLensAction) {
       const now = Math.floor(Date.now() / 1000);
       if (now >= row.unlocks_at) return { ok: false, error: "already_matured_use_redeem" };
 
-      const pool = poolById(row.pool_id) || POOLS[1];
-      // Yield accrued so far is forfeited (it is only ever paid at redeem).
-      const remainFrac = (row.unlocks_at - now) / (row.unlocks_at - row.locked_at);
-      const principalPenalty = round2(row.principal_cc * pool.earlyPenaltyPct * remainFrac);
-      const returned = round2(row.principal_cc - principalPenalty);
+      // Retired: full principal back, no early-exit penalty.
+      const principalPenalty = 0;
+      const returned = round2(row.principal_cc);
 
       const tx = db.transaction(() => {
         moveCC(db, { type: "STAKE_RETURN", from: STAKING_ESCROW_ID, to: userId, amount: returned, refId: `stake_early:${row.id}`, meta: { posId: row.id, role: "early_principal" } });
@@ -473,7 +465,8 @@ export default function registerStakingActions(registerLensAction) {
       if (!row) return { ok: false, error: "not_found" };
       if (row.status !== "active") return { ok: false, error: "not_active" };
       const enabled = !!params.enabled;
-      db.prepare("UPDATE staking_positions SET auto_compound=? WHERE id=?").run(enabled ? 1 : 0, row.id);
+      if (enabled) return { ...RETIRED };
+      db.prepare("UPDATE staking_positions SET auto_compound=? WHERE id=?").run(0, row.id);
       return { ok: true, result: { stakeId: row.id, autoCompound: enabled } };
     } catch (err) {
       return { ok: false, error: String(err?.message || err) };
@@ -482,6 +475,7 @@ export default function registerStakingActions(registerLensAction) {
 
   // ── compound_now — re-stake a matured position (principal + funded yield) ──
   registerLensAction("staking", "compound_now", (ctx, artifact, params = {}) => {
+    return { ...RETIRED };
     try {
       const db = ctx?.db;
       if (!db) return { ok: false, error: "no_db" };
@@ -573,29 +567,9 @@ export default function registerStakingActions(registerLensAction) {
   }, { note: "Rewards / earnings history ledger with a cumulative-yield timeline." });
 
   // ── apr_history ───────────────────────────────────────────────────────────
-  registerLensAction("staking", "apr_history", (ctx, artifact, params = {}) => {
-    try {
-      const poolId = String(params.poolId || "core");
-      const pool = poolById(poolId);
-      if (!pool) return { ok: false, error: "unknown_pool" };
-      const now = Math.floor(Date.now() / 1000);
-      const months = Math.max(1, Math.min(60, Math.floor(Number(params.months) || 12)));
-      recordAprSample(pool.id, aprBpsFor(pool, months), now);
-      const series = (aprState().get(pool.id) || []).map((s) => ({ t: s.t, aprPct: round2(s.bps / 100), aprBps: s.bps }));
-      const bpsVals = series.map((s) => s.aprBps);
-      return {
-        ok: true,
-        result: {
-          poolId: pool.id, poolName: pool.name, previewMonths: months, series, points: series.length,
-          currentAprPct: series.length ? series[series.length - 1].aprPct : round2(aprBpsFor(pool, months) / 100),
-          minAprPct: bpsVals.length ? round2(Math.min(...bpsVals) / 100) : 0,
-          maxAprPct: bpsVals.length ? round2(Math.max(...bpsVals) / 100) : 0,
-        },
-      };
-    } catch (err) {
-      return { ok: false, error: String(err?.message || err) };
-    }
-  }, { note: "APR history series for a pool so users can judge the variable rate." });
+  registerLensAction("staking", "apr_history", () => {
+    return { ok: true, result: { retired: true, poolId: null, series: [], points: 0, currentAprPct: 0, minAprPct: 0, maxAprPct: 0 } };
+  }, { note: "Staking retired — no APR." });
 
   // ── list_receipts ─────────────────────────────────────────────────────────
   registerLensAction("staking", "list_receipts", (ctx, artifact, _params = {}) => {
@@ -621,6 +595,7 @@ export default function registerStakingActions(registerLensAction) {
 
   // ── transfer_receipt — reassign a receipt token's holder (tracking only) ───
   registerLensAction("staking", "transfer_receipt", (ctx, artifact, params = {}) => {
+    return { ...RETIRED };
     try {
       const db = ctx?.db;
       if (!db) return { ok: false, error: "no_db" };
@@ -659,9 +634,7 @@ export default function registerStakingActions(registerLensAction) {
       const matured = active.filter((p) => now >= p.unlocks_at).map((p) => ({
         stakeId: p.id, poolName: p.pool_name, principalCc: p.principal_cc, accruedYieldCc: accruedYieldRow(p, now),
         unlocksAt: p.unlocks_at, autoCompound: !!p.auto_compound, state: "matured",
-        message: p.auto_compound
-          ? `${p.pool_name} stake matured — auto-compound is ON, ready to re-stake.`
-          : `${p.pool_name} stake matured — redeem ${p.principal_cc} CC + yield now.`,
+        message: `Staking is retired — withdraw your ${p.principal_cc} CC principal in full.`,
       }));
       const upcoming = active.filter((p) => now < p.unlocks_at && p.unlocks_at <= windowEnd).map((p) => {
         const daysLeft = Math.ceil((p.unlocks_at - now) / DAY);

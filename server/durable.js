@@ -17,6 +17,7 @@ import { randomUUID } from "crypto";
 import { gateLogRead, sendGate, isLogAdmin, redactLogValue, actorFromReq } from "./lib/log-access.js";
 import { createStorageAdapter } from "./storage/index.js";
 import { musicPilot } from "./lib/dtu-product.js";
+import { executeMarketplacePurchase } from "./economy/transfer.js";
 
 const storage = createStorageAdapter();
 
@@ -314,6 +315,11 @@ export function registerDurableEndpoints(app, db) {
 
       const { title, description = "", price_cents = 0, currency = "USD", license_id } = req.body;
       if (!title) return res.status(400).json({ error: "title required" });
+      // Audit 1 D1: price_cents must be a non-negative integer number;
+      // negative/string values previously granted paid content free.
+      if (!(typeof price_cents === "number" && Number.isInteger(price_cents) && price_cents >= 0)) {
+        return res.status(400).json({ ok: false, error: "invalid_price" });
+      }
       const owner_user_id = actor.userId;
 
       const id = uid("lst");
@@ -458,23 +464,64 @@ export function registerDurableEndpoints(app, db) {
         });
       }
 
-      const { user_id } = req.body;
-      if (!user_id) return res.status(400).json({ error: "user_id required" });
+      // Buyer is the session actor, never body user_id (Phase 1 slice 3):
+      // before this fix any caller could grant any named user a paid
+      // entitlement with no payment at all. A body user_id that disagrees
+      // with the actor is refused, not silently overridden.
+      const actor = actorFromReq(req);
+      if (!actor.userId) return res.status(401).json({ ok: false, error: "authentication_required" });
+      const { user_id } = req.body || {};
+      if (user_id && String(user_id) !== String(actor.userId)) {
+        return res.status(403).json({ ok: false, error: "user_id_mismatch" });
+      }
+      const buyerId = actor.userId;
 
-      // Check if already entitled
-      const existing = db.prepare("SELECT id FROM entitlements WHERE user_id = ? AND listing_id = ?").get(user_id, req.params.id);
+      // Check if already entitled (pre-existing grants are grandfathered;
+      // no second charge on retry).
+      const existing = db.prepare("SELECT id FROM entitlements WHERE user_id = ? AND listing_id = ?").get(buyerId, req.params.id);
       if (existing) return res.json({ ok: true, message: "Already entitled", entitlement_id: existing.id });
+
+      // Paid content is never free: settle FIRST (money gate, balance,
+      // 6% marketplace fee inside executeMarketplacePurchase), grant only
+      // after verified settlement. The refId makes a retry after a failed
+      // entitlement insert idempotent — settlement is never charged twice.
+      // Price-0 grants with no ledger movement, money on or off.
+      const priceCents = listing.price_cents;
+      if (!(typeof priceCents === "number" && Number.isInteger(priceCents) && priceCents >= 0)) {
+        return res.status(400).json({ ok: false, error: "invalid_price" });
+      }
+      let settlement = null;
+      if (priceCents > 0) {
+        const sellerId = ownerId || listing.seller_id || null;
+        if (!sellerId) return res.status(400).json({ ok: false, error: "listing_has_no_seller" });
+        if (String(sellerId) === String(buyerId)) {
+          return res.status(400).json({ ok: false, error: "cannot_buy_from_self" });
+        }
+        settlement = executeMarketplacePurchase(db, {
+          buyerId,
+          sellerId,
+          amount: priceCents / 100,
+          listingId: listing.id,
+          refId: `durable_entitlement:${listing.id}:${buyerId}`,
+          metadata: { source: "durable_entitlement", priceCents },
+          requestId: req.headers["x-request-id"],
+          ip: req.ip,
+        });
+        if (!settlement.ok) {
+          return res.status(settlement.error === "money_off" ? 402 : 400).json(settlement);
+        }
+      }
 
       const entId = uid("ent");
       const now = nowISO();
 
       const tx = db.transaction(() => {
-        db.prepare("INSERT INTO entitlements (id, user_id, listing_id, created_at) VALUES (?, ?, ?, ?)").run(entId, user_id, req.params.id, now);
-        logEvent(db, "marketplace.purchase", user_id, { listingId: req.params.id, entitlementId: entId, priceCents: listing.price_cents }, req.headers["x-request-id"]);
+        db.prepare("INSERT INTO entitlements (id, user_id, listing_id, created_at) VALUES (?, ?, ?, ?)").run(entId, buyerId, req.params.id, now);
+        logEvent(db, "marketplace.purchase", buyerId, { listingId: req.params.id, entitlementId: entId, priceCents: listing.price_cents, settlementBatchId: settlement?.batchId || null }, req.headers["x-request-id"]);
       });
       tx();
 
-      res.json({ ok: true, entitlement_id: entId });
+      res.json({ ok: true, entitlement_id: entId, settlement: settlement ? { batchId: settlement.batchId, fee: settlement.fee, net: settlement.net } : null });
     } catch (e) {
       sendDbError(res, e, "durable");
     }

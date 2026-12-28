@@ -247,7 +247,11 @@ export function registerCreatorEconomyRoutes(app, db, opts = {}) {
       if (dtu.meta?.forkedFrom || dtu.meta?.parentDtuId) {
         try {
           const { distributeRoyalties } = await import("./royalty-cascade.js");
-          distributeRoyalties(db, dtuId, finalPrice);
+          distributeRoyalties(db, {
+            contentId: dtuId, transactionAmount: finalPrice,
+            sourceTxId: txResult.batchId || txResult.transactions?.[0]?.id,
+            buyerId: userId, sellerId,
+          });
         } catch { /* royalty distribution is best-effort */ }
       }
 

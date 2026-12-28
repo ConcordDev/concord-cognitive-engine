@@ -3,7 +3,8 @@
 //
 // Policy: platform reserves cover chargebacks; cascade recipients keep their
 // distributions. The reserve is the canonical __TREASURY__ pool, funded by
-// the 80/10/10 fee split (see fee-split.js) and debited via treasury.js.
+// the staged allocation of distributable fee profit (see fee-split.js /
+// policy-registry) and debited via treasury.js.
 
 import { economyAudit } from "./audit.js";
 import { payChargeback } from "./treasury.js";

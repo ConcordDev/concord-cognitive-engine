@@ -1,10 +1,9 @@
 'use client';
 
 /**
- * /lenses/staking — CC staking products. Multiple risk-reward pools,
- * auto-compound, early-exit with penalty, earnings ledger, APR history,
- * liquid-staking receipt tokens, maturity reminders.
- * Currency: CC. Yield from the treasury share of marketplace fees.
+ * /lenses/staking — RETIRED (2026-12-26): staking/yield is never-touch.
+ * No new stakes, no APR, no yield. Existing positions withdraw principal
+ * in full from the Positions view; history remains readable.
  */
 // Error handling: LensErrorBoundary (auto-mounted by LensShell) catches render/effect errors.
 // Empty state: handled inline per panel.
@@ -137,7 +136,7 @@ export default function StakingPage() {
       <NorthStarFrame
         lensId="staking"
         crumb="Staking"
-        subtitle="Lock Concord Coin and earn yield from the treasury share of marketplace fees. APR is honestly variable, based on real marketplace activity. Currency: CC."
+        subtitle="Staking is retired. No new stakes or yield — existing principal can be withdrawn in full from Positions."
         tabs={VIEWS.map((v) => ({ id: v.id, label: v.label, icon: v.icon, keys: v.keys }))}
         activeTab={view}
         onTab={(id) => setView(id as StakeView)}

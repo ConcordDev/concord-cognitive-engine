@@ -5,6 +5,18 @@ import { guardAnonWrites } from "../lib/lens-authz.js";
 import { checkDuration, checkQuantity, checkPercent, checkMoney, firstBoundsFailure } from "../lib/bounds.js";
 import { handlerFailure } from "../lib/lens-action-dispatch.js";
 import { requireList } from "../lib/lens-inputs.js";
+import {
+  createOrgAccount, addOrgMember, createQuote, createBoxQuote, acceptQuote,
+  createInvoiceFromQuote, getInvoice, reconcileInvoice, exportOrgRecords,
+  createMaintenanceAgreement, openServiceRequest, completeServiceRequest,
+  ensureCommercialTables, BOX_CATALOG,
+} from "../economy/commercial-invoicing.js";
+import {
+  taxCenterPosition, listTaxDocuments, deliverTaxDocument,
+  acknowledgeTaxDocument, listAccountantGrants, grantAccountantAccess,
+  revokeAccountantAccess, accountantAccessLog, taxIdentityStatus,
+  assessW9Necessity,
+} from "../economy/tax-center.js";
 export default function registerBillingActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
   // Finite-coercion guard for money compute. parseFloat("Infinity")||0 === Infinity
@@ -1197,7 +1209,10 @@ export default function registerBillingActions(registerLensAction) {
 
   // ─── Feature: Tax calculation per jurisdiction ───
 
-  // Jurisdiction → effective sales/VAT rate table (representative real-world rates).
+  // Jurisdiction → effective sales/VAT rate table (representative
+  // real-world rates). ESTIMATE ONLY (Phase 2b-3): hardcoded
+  // representative rates are not an authoritative tax determination;
+  // use the user's tax codes / Stripe Tax / an accountant as applicable.
   const TAX_RATES = {
     "US-CA": { rate: 0.0725, label: "California sales tax", kind: "sales_tax" },
     "US-NY": { rate: 0.08875, label: "New York sales tax", kind: "sales_tax" },
@@ -1216,8 +1231,12 @@ export default function registerBillingActions(registerLensAction) {
   registerLensAction("billing", "tax-jurisdictions", () => ({
     ok: true,
     result: {
+      estimateOnly: true,
+      authority: "estimate_only_not_authoritative",
+      note: "Hardcoded representative rates — estimate only, not an authoritative tax determination. Use your tax codes, Stripe Tax, or an accountant as applicable.",
       jurisdictions: Object.entries(TAX_RATES).map(([code, t]) => ({
         code, rate: t.rate, ratePct: round2(t.rate * 100), label: t.label, kind: t.kind,
+        estimateOnly: true,
       })),
     },
   }));
@@ -1246,7 +1265,10 @@ export default function registerBillingActions(registerLensAction) {
           taxAmount,
           grossAmount: round2(amount + taxAmount),
           reverseCharge,
-          note: reverseCharge ? "B2B reverse charge applied — customer self-accounts for VAT" : null,
+          estimateOnly: true,
+          authority: "estimate_only_not_authoritative",
+          note: (reverseCharge ? "B2B reverse charge applied — customer self-accounts for VAT. " : "")
+            + "Estimate only: hardcoded representative rate, not an authoritative tax determination.",
         },
       };
     } catch (e) { return { ok: false, error: e.message }; }
@@ -1426,4 +1448,94 @@ export default function registerBillingActions(registerLensAction) {
       };
     } catch (e) { return { ok: false, error: e.message }; }
   });
+
+  // ─── Commercial (Box/org invoicing) + Tax Center macros ───
+  // Real economy modules over ctx.db; actor always from ctx, never
+  // params. Money OFF: no payment macro here — invoices reconcile
+  // against recorded payments only, and the overview names moneyLive.
+  const commDb = (ctx) => ctx?.db || null;
+  const commWrap = (fn) => (ctx, _artifact, params = {}) => {
+    try {
+      const db = commDb(ctx);
+      if (!db) return { ok: false, error: "db_unavailable" };
+      const actorId = billAid(ctx);
+      if (!actorId || actorId === "anon") return { ok: false, error: "sign_in_required" };
+      const r = fn(db, actorId, params || {});
+      if (!r || r.ok === false) return { ok: false, error: r?.error || "failed", ...(r?.message ? { message: r.message } : {}) };
+      const { ok: _ok, ...rest } = r;
+      return { ok: true, result: rest };
+    } catch (e) { return { ok: false, error: e.message }; }
+  };
+  registerLensAction("billing", "commercial-org-list", commWrap((db, actorId) => {
+    ensureCommercialTables(db);
+    const orgs = db.prepare(`SELECT o.*, m.role FROM commercial_orgs o
+      JOIN commercial_org_members m ON m.org_id = o.id
+      WHERE m.user_id = ? ORDER BY o.created_at, o.rowid`).all(actorId)
+      .map((r) => ({ id: r.id, name: r.name, kind: r.kind, billingMode: r.billing_mode,
+        ownerUserId: r.owner_user_id, role: r.role, createdAt: r.created_at }));
+    return { ok: true, orgs, boxCatalog: BOX_CATALOG,
+      moneyLive: process.env.CONCORD_MONEY_LIVE === "1" };
+  }));
+  registerLensAction("billing", "commercial-org-create", commWrap((db, actorId, p) =>
+    createOrgAccount(db, { ownerUserId: actorId, name: p.name, kind: p.kind || "business",
+      billingMode: p.billingMode || "concord_direct" })));
+  registerLensAction("billing", "commercial-org-add-member", commWrap((db, actorId, p) =>
+    addOrgMember(db, { orgId: p.orgId, actorId, userId: p.userId, role: p.role || "member" })));
+  registerLensAction("billing", "commercial-overview", commWrap((db, actorId, p) => {
+    const r = exportOrgRecords(db, { orgId: p.orgId, actorId });
+    if (!r.ok) return r;
+    return { ok: true, ...r.export,
+      moneyLive: process.env.CONCORD_MONEY_LIVE === "1" };
+  }));
+  registerLensAction("billing", "commercial-box-quote", commWrap((db, actorId, p) =>
+    createBoxQuote(db, { orgId: p.orgId, actorId,
+      includeInstall: p.includeInstall === true, includeNode: p.includeNode === true,
+      appointments: Array.isArray(p.appointments) ? p.appointments : [],
+      maintenanceMonths: Number(p.maintenanceMonths) || 0 })));
+  registerLensAction("billing", "commercial-quote-create", commWrap((db, actorId, p) =>
+    createQuote(db, { orgId: p.orgId, actorId, kind: p.kind || "manual",
+      lines: Array.isArray(p.lines) ? p.lines : [] })));
+  registerLensAction("billing", "commercial-quote-accept", commWrap((db, actorId, p) =>
+    acceptQuote(db, { quoteId: p.quoteId, actorId, installDate: p.installDate || null })));
+  registerLensAction("billing", "commercial-invoice-from-quote", commWrap((db, actorId, p) =>
+    createInvoiceFromQuote(db, { quoteId: p.quoteId, actorId,
+      milestone: Number(p.milestone) || 1 })));
+  registerLensAction("billing", "commercial-invoice-get", commWrap((db, actorId, p) =>
+    getInvoice(db, { invoiceId: p.invoiceId, actorId })));
+  registerLensAction("billing", "commercial-invoice-reconcile", commWrap((db, actorId, p) =>
+    reconcileInvoice(db, { invoiceId: p.invoiceId, actorId })));
+  registerLensAction("billing", "commercial-maintenance-create", commWrap((db, actorId, p) =>
+    createMaintenanceAgreement(db, { orgId: p.orgId, actorId, quoteId: p.quoteId,
+      startPeriod: p.startPeriod || null })));
+  registerLensAction("billing", "commercial-service-request-open", commWrap((db, actorId, p) =>
+    openServiceRequest(db, { agreementId: p.agreementId, actorId, title: p.title })));
+  registerLensAction("billing", "commercial-service-request-complete", commWrap((db, actorId, p) =>
+    completeServiceRequest(db, { requestId: p.requestId, actorId,
+      minutesUsed: Number(p.minutesUsed) || 0 })));
+
+  // Tax Center (agent-excluded in lib/tax-id.js; owner drives these).
+  registerLensAction("billing", "tax-center-position", commWrap((db, actorId, p) =>
+    taxCenterPosition(db, actorId, { taxYear: Number(p.taxYear) || undefined })));
+  registerLensAction("billing", "tax-center-documents", commWrap((db, actorId, p) =>
+    ({ ok: true, documents: listTaxDocuments(db, actorId,
+      { taxYear: Number(p.taxYear) || null }) })));
+  registerLensAction("billing", "tax-center-document-deliver", commWrap((db, actorId, p) =>
+    deliverTaxDocument(db, { ownerId: actorId, documentId: p.documentId })));
+  registerLensAction("billing", "tax-center-document-acknowledge", commWrap((db, actorId, p) =>
+    acknowledgeTaxDocument(db, { ownerId: actorId, documentId: p.documentId })));
+  registerLensAction("billing", "tax-center-accountant-grants", commWrap((db, actorId) =>
+    ({ ok: true, grants: listAccountantGrants(db, actorId) })));
+  registerLensAction("billing", "tax-center-accountant-grant", commWrap((db, actorId, p) =>
+    grantAccountantAccess(db, { ownerId: actorId, accountantId: p.accountantId,
+      expiresAt: p.expiresAt })));
+  registerLensAction("billing", "tax-center-accountant-revoke", commWrap((db, actorId, p) =>
+    revokeAccountantAccess(db, { ownerId: actorId, grantId: p.grantId || null })));
+  registerLensAction("billing", "tax-center-accountant-log", commWrap((db, actorId) =>
+    ({ ok: true, log: accountantAccessLog(db, actorId) })));
+  registerLensAction("billing", "tax-center-w9-status", commWrap((db, actorId, p) => ({
+    ok: true, ...taxIdentityStatus(db, actorId),
+    necessity: assessW9Necessity({ arrangement: p.arrangement || "marketplace",
+      paymentType: p.paymentType || null,
+      amountCentsYtd: Number(p.amountCentsYtd) || 0 }),
+  })));
 }

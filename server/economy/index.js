@@ -19,7 +19,8 @@ export function registerEconomyEndpoints(app, db, opts = {}) {
 
 // Re-export core modules for direct use by other server modules
 export { getBalance, getBalancePreferSidecar, hasSufficientBalance, getSystemBalanceSummary } from "./balances.js";
-export { calculateFee, FEES, PLATFORM_ACCOUNT_ID, FEE_SPLIT, UNIVERSAL_FEE_RATE } from "./fees.js";
+export { calculateFee, FEES, PLATFORM_ACCOUNT_ID } from "./fees.js";
+export { ECONOMIC_POLICY, POLICY_VERSION, allocationStageForReserveMonths } from "./policy-registry.js";
 export { executeTransfer, executePurchase, executeMarketplacePurchase, executeReversal } from "./transfer.js";
 export { moneyLive, assertPaidPurchaseAllowed, FEE_RAIL_BRIEF } from "./money-gate.js";
 export { recordTransaction, recordTransactionBatch, getTransactions, generateTxId, checkRefIdProcessed } from "./ledger.js";
@@ -41,6 +42,11 @@ export {
   getCreatorRoyalties, getContentRoyalties, getDescendants,
   ROYALTY_FLOOR, DEFAULT_INITIAL_RATE, CONCORD_SYSTEM_ID,
 } from "./royalty-cascade.js";
+export {
+  quoteRoyalties, settleRoyaltyAllocations, reverseRoyalties,
+  claimRoyaltyEscrow, getRoyaltyAccrual, getRoyaltyOffset,
+  ROYALTY_ACCRUAL_ACCOUNT_ID, ROYALTY_ESCROW_ACCOUNT_ID,
+} from "./royalty-engine.js";
 export {
   createEmergentAccount, transferToReserve, creditOperatingWallet, debitReserveAccount,
   getEmergentAccount, listEmergentAccounts, suspendEmergentAccount,

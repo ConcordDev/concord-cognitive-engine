@@ -29,6 +29,7 @@ import { recordTransactionBatch, generateTxId, checkRefIdProcessed } from "../ec
 import { validateBalance } from "../economy/validators.js";
 import { getBalance } from "../economy/balances.js";
 import { calculateFee } from "../economy/fees.js";
+import { assertMoneyMovementAllowed } from "../economy/money-gate.js";
 import { publicRead, actorOf, loadDtu, ownerOf, unsellableReason, dtuFacts, userNames } from "./market-house.js";
 import { getAncestorChain } from "../economy/royalty-cascade.js";
 
@@ -40,7 +41,13 @@ const MAX_ACTIVE_SUBMISSIONS = 3;
 const round2 = (n) => Math.round(Number(n) * 100) / 100;
 
 /** Move CC fee-free (escrow hold / return). Two-row TRANSFER, balance checked inside the transaction. */
-export function escrowMove(db, { from, to, amount, refId, metadata = {} }) {
+export function escrowMove(db, { from, to, amount, refId, metadata = {}, internalKind }) {
+  // Money-off gate (slice 5): escrow HOLD (commission post) refuses
+  // while off; escrow RETURN (cancel/expire refund to poster) carves out.
+  // Audit 1 D11: declared via internalKind by the internal caller, never
+  // trusted from metadata.role.
+  const movement = assertMoneyMovementAllowed(internalKind === "refund" ? "refund" : "commission");
+  if (!movement.ok) return movement;
   if (checkRefIdProcessed(db, refId).exists) return { ok: true, idempotent: true };
   const batchId = generateTxId();
   const run = db.transaction(() => {
@@ -132,7 +139,7 @@ export function sweepExpired(db, now = Date.now()) {
   for (const c of rows) {
     if (parseTime(c.deadline) + ACCEPT_GRACE_DAYS * DAY > now) continue;
     const done = db.transaction(() => {
-      const r = escrowMove(db, { from: ESCROW, to: c.poster_id, amount: c.escrow_held, refId: `house_commission_return:${c.id}`, metadata: { houseCommissionId: c.id, role: "escrow_return", reason: "expired" } });
+      const r = escrowMove(db, { from: ESCROW, to: c.poster_id, amount: c.escrow_held, refId: `house_commission_return:${c.id}`, internalKind: "refund", metadata: { houseCommissionId: c.id, role: "escrow_return", reason: "expired" } });
       if (!r.ok) throw new Error(r.error);
       db.prepare("UPDATE house_commissions SET status = 'expired', refunded = ?, updated_at = datetime('now') WHERE id = ? AND status = 'open'").run(c.escrow_held, c.id);
       db.prepare("UPDATE house_commission_submissions SET status = 'declined', note = COALESCE(note, 'The request expired.'), updated_at = datetime('now') WHERE commission_id = ? AND status = 'submitted'").run(c.id);
@@ -241,7 +248,7 @@ export function registerMarketBoard(registerLensAction) {
     const id = `hc_${randomUUID()}`;
     try {
       db.transaction(() => {
-        const r = escrowMove(db, { from: me, to: ESCROW, amount: reward, refId: `house_commission_hold:${id}`, metadata: { houseCommissionId: id, role: "escrow_hold" } });
+        const r = escrowMove(db, { from: me, to: ESCROW, amount: reward, refId: `house_commission_hold:${id}`, internalKind: "commission", metadata: { houseCommissionId: id, role: "escrow_hold" } });
         if (!r.ok) throw Object.assign(new Error(r.error), { result: r });
         db.prepare(`INSERT INTO house_commissions (id, poster_id, title, brief, reward, escrow_held, hold_fee, criteria_json, status, deadline) VALUES (?, ?, ?, ?, ?, ?, 0, ?, 'open', ?)`)
           .run(id, me, title, brief, reward, reward, JSON.stringify(norm.criteria), new Date(deadline).toISOString());
@@ -314,7 +321,7 @@ export function registerMarketBoard(registerLensAction) {
     let released;
     try {
       db.transaction(() => {
-        const r = executeTransfer(db, { from: ESCROW, to: s.creator_id, amount: c.escrow_held, type: "MARKETPLACE_PURCHASE", metadata: { houseCommissionId: c.id, submissionId: s.id, role: "escrow_release" }, refId: `house_commission_release:${c.id}` });
+        const r = executeTransfer(db, { from: ESCROW, to: s.creator_id, amount: c.escrow_held, type: "MARKETPLACE_PURCHASE", metadata: { houseCommissionId: c.id, submissionId: s.id, role: "escrow_release", escrowPayerId: c.poster_id }, refId: `house_commission_release:${c.id}` });
         if (!r.ok) throw Object.assign(new Error(r.error), { result: r });
         released = { fee: r.fee ?? calculateFee("MARKETPLACE_PURCHASE", c.escrow_held).fee, net: r.net ?? calculateFee("MARKETPLACE_PURCHASE", c.escrow_held).net };
         const u = db.prepare("UPDATE house_commissions SET status = 'awarded', awarded_submission_id = ?, released_net = ?, released_fee = ?, updated_at = datetime('now') WHERE id = ? AND status = 'open'").run(s.id, released.net, released.fee, c.id);
@@ -363,7 +370,7 @@ export function registerMarketBoard(registerLensAction) {
     if (!c || c.poster_id !== me) return { ok: false, error: "not_commissioner" };
     if (c.status !== "open") return { ok: false, error: "commission_closed" };
     db.transaction(() => {
-      const r = escrowMove(db, { from: ESCROW, to: me, amount: c.escrow_held, refId: `house_commission_return:${c.id}`, metadata: { houseCommissionId: c.id, role: "escrow_return", reason: "cancelled" } });
+      const r = escrowMove(db, { from: ESCROW, to: me, amount: c.escrow_held, refId: `house_commission_return:${c.id}`, internalKind: "refund", metadata: { houseCommissionId: c.id, role: "escrow_return", reason: "cancelled" } });
       if (!r.ok) throw new Error(r.error);
       db.prepare("UPDATE house_commissions SET status = 'cancelled', refunded = ?, updated_at = datetime('now') WHERE id = ?").run(c.escrow_held, c.id);
       db.prepare("UPDATE house_commission_submissions SET status = 'declined', note = COALESCE(note, 'The request was cancelled.'), updated_at = datetime('now') WHERE commission_id = ? AND status = 'submitted'").run(c.id);

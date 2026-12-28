@@ -25,7 +25,6 @@ interface StudioTerms {
   paidSales: boolean;
   paymentPath: string;
   marketplaceFeeRate: number;
-  universalFeeRate: number;
   combinedRate: number;
   exampleAmount: number;
   exampleFee: number;
@@ -201,7 +200,7 @@ export function PublishDialog({ project, getAudio, onClose }: { project: DAWProj
       {termsError && <div className="rounded bg-red-500/10 p-2 text-xs text-red-300" data-testid="studio-publish-terms-error">{termsError} Publishing stays off until the fee terms load.</div>}
       {terms && (
         <p className="text-[10px] leading-relaxed text-zinc-400" data-testid="studio-publish-terms">
-          {terms.note} Marketplace {pct(terms.marketplaceFeeRate)} + universal {pct(terms.universalFeeRate)} = {pct(terms.combinedRate)} combined.
+          {terms.note} Marketplace fee {pct(terms.combinedRate)} flat total.
           On {terms.exampleAmount} coins the fee is {terms.exampleFee} and the seller receives {terms.exampleNet}.
           {terms.paidSales ? ' Paid listings debit the buyer’s Concord balance.' : ' Paid listings are disabled.'}
         </p>

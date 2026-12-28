@@ -239,6 +239,7 @@ export function ConKayOverlay() {
     });
   }, []);
   const inputRef = useRef<HTMLInputElement>(null);
+  const chatAbortRef = useRef<AbortController | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const spokeRef = useRef<string | null>(null);
   // The correlation id of the macro run currently in flight. The lifecycle
@@ -349,7 +350,10 @@ export function ConKayOverlay() {
     }
     const refresh = () => setUnityPresent(unityIframePresent());
     refresh();
-    const t = window.setInterval(refresh, 2000);
+    // Event-driven presence (no polling timer): watch DOM mutations.
+    const observer = typeof MutationObserver !== 'undefined'
+      ? new MutationObserver(refresh) : null;
+    observer?.observe(document.body, { childList: true, subtree: true });
     const off = onUnityEvent((msg) => {
       // Honest telemetry only — never invent a CAD/physics result.
       if (msg.event === 'ready' || msg.event === 'pong' || msg.event === 'ack' || msg.event === 'spawned' || msg.event === 'mesh_applied' || msg.event === 'glb_loaded' || msg.event === 'transform_set') {
@@ -362,7 +366,7 @@ export function ConKayOverlay() {
       postUnityCmd('ping', { source: 'conkay-overlay' });
     }
     return () => {
-      window.clearInterval(t);
+      observer?.disconnect();
       off();
     };
   }, [open, lens?.id]);
@@ -1093,7 +1097,7 @@ export function ConKayOverlay() {
     setSteps((prev) => prev.map((s) => (s.id === id ? { ...s, state } : s)));
     if (status) setWorkStatus(status);
   }, []);
-  const clearWork = useCallback(() => { setTimeout(() => { setSteps([]); setWorkStatus(''); }, 1400); }, []);
+  const clearWork = useCallback(() => { setWorkStatus(''); }, []); // steps stay until next beginWork
 
   // Unit A2 — the gate itself. Resolves immediately (true) for a macro
   // `isMutatingMacro` doesn't flag as a write — reads run instantly, never
@@ -1298,7 +1302,7 @@ export function ConKayOverlay() {
       const citeIds = (result.dtuRefs || []).map((d) => d.id).filter(Boolean);
       if (citeIds.length || looksProvable(result.spoken)) verifyMessage(aid, result.spoken, citeIds, result.dtuRefs || [], text);
       persistArtifact(`Skill: ${match.skill.label}`, { task: text, skill: match.skill.id, spoken: result.spoken, viz: result.viz ?? null });
-      if (result.navigate) { const dest = result.navigate; setTimeout(() => { window.location.href = dest; }, 900); }
+      if (result.navigate) { window.location.href = result.navigate; }
     } catch {
       setStep('render', 'error', 'Hit a snag');
       append({ id: `a-${Date.now()}`, role: 'assistant', content: 'I hit a snag running that — mind trying again?' });
@@ -1510,6 +1514,8 @@ export function ConKayOverlay() {
     const aid = `a-${Date.now()}`;
     let placed = false;
     let liveText = '';
+    let previewText = '';
+    let tokenText = '';
     const liveToolCalls: unknown[] = [];
     const liveDtuRefs: Array<{ id: string; title: string | null; tier: string | null; content?: string | null }> = [];
     const liveArtifacts: ChatArtifact[] = [];
@@ -1542,8 +1548,10 @@ export function ConKayOverlay() {
     try {
       const base = getApiBase();
       const history = messages.slice(-20).map((m) => ({ role: m.role, content: m.content }));
+      const abort = new AbortController();
+      chatAbortRef.current = abort;
       const res = await fetch(`${base}/api/chat-agent/stream`, {
-        method: 'POST', credentials: 'include',
+        method: 'POST', credentials: 'include', signal: abort.signal,
         headers: { 'Content-Type': 'application/json' },
         // `persona` — server threads this into runAgentLoop's
         // opts.extraSystemBlock (see routes/chat-agent-stream.js). Without
@@ -1640,15 +1648,42 @@ export function ConKayOverlay() {
               }
             }
             syncMessage();
+          } else if (event === 'status') {
+            const phase = String((data as { phase?: string }).phase || '');
+            if (phase === 'turn_start') setWorkStatus('Reasoning…');
+            else if (phase === 'turn_end') setWorkStatus((data as { willCallTools?: boolean }).willCallTools ? 'Running tools…' : 'Writing the answer…');
+            else if (phase === 'started') setWorkStatus('Thinking…');
+          } else if (event === 'tool_progress') {
+            const label = String((data as { label?: string; stage?: string; tool?: string }).label
+              || (data as { stage?: string }).stage || (data as { tool?: string }).tool || 'Working…');
+            setWorkStatus(label);
+            setSteps((prev) => [...prev, { id: `prog-${prev.length}`, label, state: 'active' }]);
+          } else if (event === 'preview') {
+            // Live typing; replaced wholesale by done.reply (checked).
+            if (!tokenText) { liveText = previewText + String((data as { chunk?: string }).chunk || ''); previewText = liveText; }
+            syncMessage();
           } else if (event === 'token') {
-            liveText += String((data as { chunk?: string }).chunk || '');
+            tokenText += String((data as { chunk?: string }).chunk || '');
+            liveText = tokenText;
             syncMessage();
           } else if (event === 'done') {
             finalOk = data.ok !== false;
             finalErr = String(data.error || '');
+            if (typeof (data as { reply?: string }).reply === 'string' && (data as { reply?: string }).reply) {
+              liveText = String((data as { reply?: string }).reply);
+              syncMessage();
+            }
             done_ = true;
           }
         }
+      }
+      if (!done_) {
+        finalOk = false;
+        finalErr = 'stream_ended_without_done';
+        liveText = liveText.trim()
+          ? `${liveText}\n\n_(stream ended before the final answer — partial only)_`
+          : 'The stream ended before a final answer arrived. Please ask again.';
+        syncMessage();
       }
       setStep('agent', finalOk ? 'done' : 'error', finalOk ? 'Done' : 'Hit a snag');
       const clean = stripToolCallLeak(liveText);
@@ -2136,6 +2171,12 @@ export function ConKayOverlay() {
             className="flex-1 bg-transparent text-sm text-cyan-50 placeholder:text-cyan-200/40 outline-none"
             aria-label="Message ConKay"
           />
+          {running && (
+            <button type="button" onClick={() => chatAbortRef.current?.abort()}
+              className="min-h-[44px] rounded-full border border-red-500/60 px-4 text-sm text-red-300" aria-label="Stop">
+              Stop
+            </button>
+          )}
           <button type="submit" disabled={!input.trim() || running}
             className="rounded-full bg-[color:var(--ws-arc)] p-2.5 text-[color:var(--ws-void)] shadow-[0_0_16px_rgba(242,118,46,0.35)] disabled:opacity-40" aria-label="Send">
             <Send className="h-4 w-4" />

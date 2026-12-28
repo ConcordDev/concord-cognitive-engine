@@ -16,6 +16,7 @@ import { showToast } from '@/components/common/Toasts';
 import { analyzeFile } from '@/lib/music/analyze';
 import { fmtCC, fmtDuration, listeningTerms, MAX_TRACK_UPLOAD_BYTES, music, trackTooLargeMessage, TYPE_LABEL, uploadCover, uploadTrackFile, type ArtistCard, type Release } from './linerApi';
 import { Cover, Empty } from './parts';
+import { marketplaceQuoteCents } from '@/lib/economic-policy';
 
 interface Mine {
   releases: Release[]; artist: ArtistCard | null; salesGrossCC: number; creatorPoolCC: number;
@@ -443,7 +444,7 @@ function Editor({ release, onChange, onView, onDeleted, onPublished }: {
         )}
       </div>
       <p className="mt-2 text-xs text-[color:var(--ln-muted)]">
-        {price > 0 ? `Each sale of ${fmtCC(price)}: ${fmtCC(Math.round(price * 0.95 * 100) / 100)} to your creator pool (shared with the artists you remix), ${fmtCC(Math.round(price * 0.05 * 100) / 100)} platform.` : 'Free: anyone can stream it; nobody pays.'}
+        {price > 0 ? `Each sale of ${fmtCC(price)}: ${fmtCC(marketplaceQuoteCents(price).netCents / 100)} to your creator pool (shared with the artists you remix), ${fmtCC(marketplaceQuoteCents(price).feeCents / 100)} marketplace fee.` : 'Free: anyone can stream it; nobody pays.'}
         {form.streaming === 'preview' && price === 0 ? ' Previews only apply to priced releases.' : ''}
       </p>
 

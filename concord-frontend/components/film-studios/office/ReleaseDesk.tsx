@@ -3,7 +3,7 @@
 /**
  * The release desk. A finished film (an uploaded video from this production)
  * goes out free to everyone or priced in Concord Coin through the
- * marketplace, where 95% of each sale goes to the filmmaker. Non-buyers see a
+ * marketplace, where 94% of each sale goes to the filmmaker. Non-buyers see a
  * preview of up to 90 seconds; the stream itself enforces it. Festivals are
  * tracked below.
  */
@@ -13,6 +13,7 @@ import { ImagePlus } from 'lucide-react';
 import { FsDistributionPanel } from '@/components/film-studios/FsDistributionPanel';
 import { cc, fs, runtime, uploadPoster, type Footage, type Release } from './fo';
 import { safeObjectUrl } from '@/lib/safe-media-url';
+import { marketplaceQuoteCents } from '@/lib/economic-policy';
 
 export function ReleaseDesk({ projectId, onOpenCinema }: { projectId: string; onOpenCinema?: (releaseId: string) => void }) {
   const [mine, setMine] = useState<Release[] | null>(null);
@@ -88,7 +89,7 @@ export function ReleaseDesk({ projectId, onOpenCinema }: { projectId: string; on
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
         <section className="fo-sheet p-4" aria-label="Release a film">
           <h3 className="fo-slate text-[17px]">Release a film</h3>
-          <p className="mt-1 text-[13px] text-[var(--fo-muted)]">Free to everyone, or sold in CC: 95% of each sale goes to you. Buyers keep it even if you withdraw.</p>
+          <p className="mt-1 text-[13px] text-[var(--fo-muted)]">Free to everyone, or sold in CC: 94% of each sale goes to you. Buyers keep it even if you withdraw.</p>
           {msg && <p className={`mt-3 ${msg.kind === 'ok' ? 'fo-ok' : 'fo-error'}`} role={msg.kind === 'error' ? 'alert' : 'status'}>{msg.text}</p>}
           <div className="mt-3 grid gap-3 sm:grid-cols-[150px_minmax(0,1fr)]">
             <button type="button" className="fo-onesheet flex items-center justify-center text-[#bbb]" onClick={() => posterRef.current?.click()} aria-label={poster ? 'Change the poster' : 'Add a poster'} data-testid="fo-poster-pick">
@@ -118,7 +119,7 @@ export function ReleaseDesk({ projectId, onOpenCinema }: { projectId: string; on
                   </>
                 )}
               </div>
-              {form.priced && Number(form.price) >= 0.5 && <p className="text-[12px] text-[var(--fo-muted)]">Each sale: about {cc(Math.round(Number(form.price) * 95) / 100)} to you{chosen?.durationSec ? `; non-buyers see the first ${form.previewSec} s of ${runtime(chosen.durationSec)}` : ''}.</p>}
+              {form.priced && Number(form.price) >= 0.5 && <p className="text-[12px] text-[var(--fo-muted)]">Each sale: {cc(marketplaceQuoteCents(Number(form.price)).netCents / 100)} to you before citation royalties{chosen?.durationSec ? `; non-buyers see the first ${form.previewSec} s of ${runtime(chosen.durationSec)}` : ''}.</p>}
               <button type="button" className="fo-btn fo-btn-tape" onClick={() => { void release(); }} disabled={busy || !form.mediaId} data-testid="fo-release-create">{busy ? 'Releasing…' : 'Release'}</button>
             </div>
           </div>

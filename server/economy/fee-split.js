@@ -1,124 +1,185 @@
 // economy/fee-split.js
-// Fee Split Engine: Automatic 80/10/10 distribution of collected fees.
-// All collected fees are split into:
-//   - 80% Treasury (the canonical pool: war chest / chargeback backstop /
-//     operational buffer — see economy/treasury.js)
-//   - 10% Operating Costs (infrastructure, compute, Stripe fees)
-//   - 10% Payroll (team compensation)
+// Allocation of DISTRIBUTABLE FEE PROFIT (owner ruling 2026-12-26, doc 16
+// §3): fee revenue minus processor costs, Concord-borne refunds/
+// chargebacks and the fraud-reserve contribution — never gross fees,
+// never creator funds. Staged by reserve position (policy-registry):
+//   bootstrap 50/25/25 (treasury/operating/payroll)
+//   growth    35/32.5/32.5 at 6 reserve-months
+//   mature    20/40/40 at 12 reserve-months, revert one stage below 9.
+// The retired 80/10/10 gross-fee split is dead: a caller that hands this
+// module a gross feeAmount without declaring the distributable-profit
+// basis is refused, so no sale path can allocate money Concord has not
+// yet earned net of costs. Sale paths therefore do NOT call this at
+// settlement; fees accrue in the platform account until the Phase 3
+// treasury reconciliation declares distributable profit and allocates it
+// with the policy version recorded on every row.
 
 import { randomUUID } from "crypto";
 import { recordTransactionBatch, generateTxId } from "./ledger.js";
+import { getBalance } from "./balances.js";
 import {
-  FEE_SPLIT,
   PLATFORM_ACCOUNT_ID,
   TREASURY_ACCOUNT_ID,
   OPERATING_ACCOUNT_ID,
   PAYROLL_ACCOUNT_ID,
 } from "./fees.js";
+import {
+  POLICY_VERSION,
+  allocationStageForReserveMonths,
+} from "./policy-registry.js";
 
 function uid(prefix = "fsd") {
   return `${prefix}_` + randomUUID().replace(/-/g, "").slice(0, 16);
+}
+
+/**
+ * R1 (Phase 3 Audit 2): fee_distributions period attribution columns
+ * (migration 572). Ensured at runtime too so minimal builds that
+ * create the table by hand still record period + inputs. Returns true
+ * when the columns are available.
+ */
+export function ensureFeeDistributionPeriodColumns(db) {
+  try {
+    const table = db.prepare(
+      "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'fee_distributions'").get();
+    if (!table) return false;
+    const existing = new Set(
+      db.prepare("PRAGMA table_info(fee_distributions)").all().map((c) => c.name));
+    for (const [name, type] of [
+      ["period_from", "TEXT"], ["period_to", "TEXT"],
+      ["distributable_cents", "INTEGER"], ["profit_inputs_json", "TEXT"],
+    ]) {
+      if (!existing.has(name)) db.exec(`ALTER TABLE fee_distributions ADD COLUMN ${name} ${type}`);
+    }
+    return true;
+  } catch { return false; }
 }
 
 function nowISO() {
   return new Date().toISOString().replace("T", " ").replace("Z", "");
 }
 
-// Payroll cap: $150,000/year. Excess redirected to treasury.
-const ANNUAL_PAYROLL_CAP = 150_000;
-
 /**
- * Distribute a fee payment across the 80/10/10 split.
- * Called after every fee collection event.
+ * Allocate declared distributable fee profit across the staged split.
  *
  * @param {object} db
  * @param {object} opts
- * @param {number} opts.feeAmount — total fee collected
- * @param {string} opts.sourceTxId — the originating transaction
+ * @param {number} opts.distributableFeeProfit — profit basis (required;
+ *   gross fees are refused: pass feeAmount alone and this returns
+ *   { ok:false, error:"allocation_basis_required" })
+ * @param {number} [opts.reserveMonths=0] — Concord-owned segregated
+ *   reserve / trailing-3-month burn; selects the allocation stage
+ * @param {string} [opts.currentStageId] — for <9mo revert hysteresis
+ * @param {string} opts.sourceTxId — the reconciliation/allocation source
  * @param {string} [opts.refId]
  * @param {string} [opts.requestId]
  * @param {string} [opts.ip]
- * @returns {{ ok: boolean, distribution: object }}
+ * @returns {{ ok: boolean, distribution?: object, stage?: object, policyVersion?: string }}
  */
-export function distributeFee(db, { feeAmount, sourceTxId, refId, requestId, ip }) {
-  if (!feeAmount || feeAmount <= 0) return { ok: false, error: "invalid_fee_amount" };
-
-  let treasuryAmount = Math.round(feeAmount * FEE_SPLIT.TREASURY * 100) / 100;
-  const operatingAmount = Math.round(feeAmount * FEE_SPLIT.OPERATING_COSTS * 100) / 100;
-  // Payroll gets the remainder to avoid rounding drift
-  let payrollAmount = Math.round((feeAmount - treasuryAmount - operatingAmount) * 100) / 100;
-
-  // Payroll cap enforcement: $150,000/year — excess redirected to treasury
-  const yearStart = `${new Date().getFullYear()}-01-01`;
-  const ytdPayroll = db.prepare(`
-    SELECT COALESCE(SUM(CAST(ROUND(net * 100) AS INTEGER)), 0) AS total_cents
-    FROM economy_ledger
-    WHERE to_user_id = ? AND type = 'FEE' AND status = 'complete'
-      AND created_at >= ?
-  `).get(PAYROLL_ACCOUNT_ID, yearStart)?.total_cents || 0;
-  const ytdPayrollDollars = ytdPayroll / 100;
-
-  if (ytdPayrollDollars + payrollAmount > ANNUAL_PAYROLL_CAP) {
-    const remaining = Math.max(0, Math.round((ANNUAL_PAYROLL_CAP - ytdPayrollDollars) * 100) / 100);
-    const overflow = Math.round((payrollAmount - remaining) * 100) / 100;
-    treasuryAmount = Math.round((treasuryAmount + overflow) * 100) / 100;
-    payrollAmount = remaining;
+export function distributeFee(db, {
+  feeAmount, distributableFeeProfit, reserveMonths = 0, currentStageId = null,
+  sourceTxId, refId, requestId, ip,
+  allocationPeriod = null, allocationDistributableCents = null, allocationInputs = null,
+} = {}) {
+  if (distributableFeeProfit === undefined || distributableFeeProfit === null) {
+    return {
+      ok: false,
+      error: "allocation_basis_required",
+      detail: "Allocation applies only to distributable fee profit (fees − processor costs − Concord-borne refunds/chargebacks − fraud-reserve contribution), never to gross fees.",
+      ...(feeAmount !== undefined ? { grossFeeAmount: feeAmount } : {}),
+    };
   }
+  const profit = distributableFeeProfit;
+  if (!(typeof profit === "number" && Number.isFinite(profit) && profit > 0)) {
+    return { ok: false, error: "invalid_distributable_fee_profit" };
+  }
+  // Idempotency key is mandatory (Audit 1 A2): without a sourceTxId a
+  // replay cannot be recognised, so allocation refuses rather than
+  // risk allocating the same profit twice.
+  if (!sourceTxId || typeof sourceTxId !== "string") {
+    return { ok: false, error: "missing_source_tx_id" };
+  }
+
+  let stage;
+  try {
+    stage = allocationStageForReserveMonths(reserveMonths, currentStageId);
+  } catch {
+    return { ok: false, error: "invalid_reserve_months" };
+  }
+
+  // Integer cents; payroll takes the remainder so the three shares always
+  // reconcile exactly to the declared profit.
+  const profitCents = Math.round(profit * 100);
+  const treasuryCents = Math.round(profitCents * stage.treasury);
+  const operatingCents = Math.round(profitCents * stage.operating);
+  const payrollCents = profitCents - treasuryCents - operatingCents;
+  const treasuryAmount = treasuryCents / 100;
+  const operatingAmount = operatingCents / 100;
+  const payrollAmount = payrollCents / 100;
 
   const batchId = generateTxId();
 
   const doDistribute = db.transaction(() => {
+    // Idempotent by sourceTxId (A2): a replay returns the recorded
+    // distribution and writes nothing. Unique index (migration 565)
+    // backs this at the schema level where the table exists.
+    try {
+      db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_fee_dist_source_unique
+        ON fee_distributions(source_tx_id)`);
+    } catch { /* legacy duplicate rows: check-first below still guards */ }
+    const prior = db.prepare(
+      "SELECT * FROM fee_distributions WHERE source_tx_id = ?").get(sourceTxId);
+    if (prior) {
+      return {
+        idempotent: true,
+        distribution: {
+          totalFee: prior.total_fee,
+          distributableFeeProfit: prior.total_fee,
+          treasury: prior.reserves_amount,
+          operating: prior.operating_amount,
+          payroll: prior.payroll_amount,
+        },
+      };
+    }
+    // Bounded by the platform fee balance (A2): declared profit the
+    // platform does not hold is refused — allocation can never mint
+    // or drive __PLATFORM__ negative. Creator funds are never in this
+    // account; only collected fees are.
+    const platformBalanceCents =
+      Math.round(getBalance(db, PLATFORM_ACCOUNT_ID).balance * 100);
+    if (profitCents > platformBalanceCents) {
+      return {
+        refused: true,
+        error: "allocation_exceeds_platform_balance",
+        platformBalance: platformBalanceCents / 100,
+        distributableFeeProfit: profitCents / 100,
+      };
+    }
     const entries = [];
-
-    // Transfer from platform to treasury (80%)
-    if (treasuryAmount > 0) {
+    const legs = [
+      [TREASURY_ACCOUNT_ID, treasuryAmount, "fee_split_treasury", stage.treasury],
+      [OPERATING_ACCOUNT_ID, operatingAmount, "fee_split_operating", stage.operating],
+      [PAYROLL_ACCOUNT_ID, payrollAmount, "fee_split_payroll", stage.payroll],
+    ];
+    for (const [to, amount, role, splitRate] of legs) {
+      if (amount <= 0) continue;
       entries.push({
         id: generateTxId(),
         type: "FEE",
         from: PLATFORM_ACCOUNT_ID,
-        to: TREASURY_ACCOUNT_ID,
-        amount: treasuryAmount,
+        to,
+        amount,
         fee: 0,
-        net: treasuryAmount,
+        net: amount,
         status: "complete",
-        refId: refId || `fee_split:${sourceTxId}`,
-        metadata: { batchId, role: "fee_split_treasury", sourceTxId, splitRate: FEE_SPLIT.TREASURY },
-        requestId,
-        ip,
-      });
-    }
-
-    // Transfer from platform to operating (10%)
-    if (operatingAmount > 0) {
-      entries.push({
-        id: generateTxId(),
-        type: "FEE",
-        from: PLATFORM_ACCOUNT_ID,
-        to: OPERATING_ACCOUNT_ID,
-        amount: operatingAmount,
-        fee: 0,
-        net: operatingAmount,
-        status: "complete",
-        refId: refId || `fee_split:${sourceTxId}`,
-        metadata: { batchId, role: "fee_split_operating", sourceTxId, splitRate: FEE_SPLIT.OPERATING_COSTS },
-        requestId,
-        ip,
-      });
-    }
-
-    // Transfer from platform to payroll (10%)
-    if (payrollAmount > 0) {
-      entries.push({
-        id: generateTxId(),
-        type: "FEE",
-        from: PLATFORM_ACCOUNT_ID,
-        to: PAYROLL_ACCOUNT_ID,
-        amount: payrollAmount,
-        fee: 0,
-        net: payrollAmount,
-        status: "complete",
-        refId: refId || `fee_split:${sourceTxId}`,
-        metadata: { batchId, role: "fee_split_payroll", sourceTxId, splitRate: FEE_SPLIT.PAYROLL },
+        refId: refId || `fee_allocation:${sourceTxId}`,
+        metadata: {
+          batchId, role, sourceTxId, splitRate,
+          allocationStage: stage.id,
+          allocationBasis: "distributable_fee_profit",
+          reserveMonths,
+          policyVersion: POLICY_VERSION,
+        },
         requestId,
         ip,
       });
@@ -126,22 +187,52 @@ export function distributeFee(db, { feeAmount, sourceTxId, refId, requestId, ip 
 
     const results = recordTransactionBatch(db, entries);
 
-    // Record in fee_distributions table
-    db.prepare(`
-      INSERT INTO fee_distributions (id, source_tx_id, total_fee, reserves_amount, operating_amount, payroll_amount, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-    `).run(uid("fsd"), sourceTxId, feeAmount, treasuryAmount, operatingAmount, payrollAmount, nowISO());
+    if (ensureFeeDistributionPeriodColumns(db)) {
+      db.prepare(`
+        INSERT INTO fee_distributions (id, source_tx_id, total_fee, reserves_amount, operating_amount, payroll_amount, created_at,
+          period_from, period_to, distributable_cents, profit_inputs_json)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(uid("fsd"), sourceTxId, profitCents / 100, treasuryAmount, operatingAmount, payrollAmount, nowISO(),
+        allocationPeriod?.from ?? null, allocationPeriod?.to ?? null,
+        allocationDistributableCents,
+        allocationInputs ? JSON.stringify(allocationInputs) : null);
+    } else {
+      db.prepare(`
+        INSERT INTO fee_distributions (id, source_tx_id, total_fee, reserves_amount, operating_amount, payroll_amount, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+      `).run(uid("fsd"), sourceTxId, profitCents / 100, treasuryAmount, operatingAmount, payrollAmount, nowISO());
+    }
 
     return results;
   });
 
   try {
-    const results = doDistribute();
+    const outcome = doDistribute();
+    if (outcome?.refused) {
+      return {
+        ok: false, error: outcome.error,
+        platformBalance: outcome.platformBalance,
+        distributableFeeProfit: outcome.distributableFeeProfit,
+        policyVersion: POLICY_VERSION,
+      };
+    }
+    if (outcome?.idempotent) {
+      return {
+        ok: true, idempotent: true, policyVersion: POLICY_VERSION,
+        stage: { id: stage.id, treasury: stage.treasury, operating: stage.operating, payroll: stage.payroll },
+        distribution: outcome.distribution,
+        transactions: [],
+      };
+    }
+    const results = outcome;
     return {
       ok: true,
       batchId,
+      policyVersion: POLICY_VERSION,
+      stage: { id: stage.id, treasury: stage.treasury, operating: stage.operating, payroll: stage.payroll },
       distribution: {
-        totalFee: feeAmount,
+        totalFee: profitCents / 100,
+        distributableFeeProfit: profitCents / 100,
         treasury: treasuryAmount,
         operating: operatingAmount,
         payroll: payrollAmount,

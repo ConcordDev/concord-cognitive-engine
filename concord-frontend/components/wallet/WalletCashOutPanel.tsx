@@ -61,7 +61,7 @@ export function WalletCashOutPanel(_props: WalletPanelProps) {
             </p>
             <p className="text-xs text-gray-400 flex items-center gap-1">
               <Clock className="w-3 h-3" />
-              Platform fee 2%. Minimum 15 CC. Eligible now:{' '}
+              Cash-out fee 1% capped at $25. Minimum $5. Eligible now:{' '}
               {(summary?.eligibleCashOut ?? 0).toLocaleString()} CC
               {summary && summary.onHold > 0
                 ? ` · ${summary.onHold.toLocaleString()} CC still settling`

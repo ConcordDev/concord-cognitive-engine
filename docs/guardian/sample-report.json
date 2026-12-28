@@ -1,0 +1,116 @@
+{
+  "report": "guardian-audit",
+  "version": 1,
+  "generatedAt": "2026-12-28T10:37:46.139Z",
+  "client": {
+    "name": "Concord (self-audit sample)"
+  },
+  "engagement": {
+    "title": "Concord inbound MCP + static detector practice audit",
+    "state": "verifying",
+    "scope": "Local/static review of client-provided material; no external requests were made."
+  },
+  "executiveSummary": "Every verified finding in this report has been fixed and retested. Nothing reproduced remains open within the agreed scope.",
+  "summary": {
+    "total": 6,
+    "bySeverity": {
+      "critical": 1,
+      "high": 3,
+      "medium": 2,
+      "low": 0,
+      "info": 0
+    },
+    "byCategory": {
+      "crypto": 1,
+      "broken_access_control": 2,
+      "session": 1,
+      "auth": 2
+    },
+    "fixed": 6,
+    "open": 0,
+    "excluded": {
+      "total": 27,
+      "byStatus": {
+        "unverified": 27,
+        "refuted": 0,
+        "accepted_risk": 0
+      }
+    }
+  },
+  "methodology": "Findings are listed only after reproduction (manual repro or a re-run check) with hashed evidence. Observations that were not reproduced are excluded from the findings detail, and their counts by status are disclosed in the summary so the exclusion itself is visible. Severity reflects reproduced impact, not scanner output alone.",
+  "limitations": "This report covers the agreed scope and window only. It is not a guarantee that no other issues exist, and it does not cover third-party services, physical access, or social engineering unless listed in scope.",
+  "findings": [
+    {
+      "title": "MCP tokens could be forged with the known dev fallback secret in production",
+      "severity": "critical",
+      "category": "crypto",
+      "status": "fixed",
+      "location": "server/lib/mcp-oauth.js",
+      "repro": "With MCP_TOKEN_SECRET/JWT_SECRET unset, tokens were signed and verified with a hardcoded dev secret, so anyone could mint a token for any user.",
+      "evidenceSha256": "0a51b1af9a1f26ad4102c2e646da26ba2e9fa248c5f840708df3e33693a82410",
+      "fixGuidance": "Fail closed in production when no signing secret is configured; pin HS256 and require a subject claim.",
+      "verifiedAt": "2026-12-28T10:37:46.113Z",
+      "verificationMethod": "manual_repro"
+    },
+    {
+      "title": "JSON-RPC batch bypassed the MCP tool authorization gate",
+      "severity": "high",
+      "category": "broken_access_control",
+      "status": "fixed",
+      "location": "server/routes/mcp.js",
+      "repro": "POST /api/mcp with a batch array containing initialize + tools/call admin.shutdown as a non-admin member: the gate only inspected req.body.method, so the batch reached the dispatcher.",
+      "evidenceSha256": "a6ddabd19a806732a9fb3f60d1ba79eb016bd95c8bdfcaab463fddffc3be485f",
+      "fixGuidance": "Authorize every tools/call message in single and batch bodies; cap batch size.",
+      "verifiedAt": "2026-12-28T10:37:46.112Z",
+      "verificationMethod": "manual_repro"
+    },
+    {
+      "title": "MCP session id inherited the authenticated actor (session fixation/hijack)",
+      "severity": "high",
+      "category": "session",
+      "status": "fixed",
+      "location": "server/lib/mcp-server-host.js",
+      "repro": "Initialize /mcp with user A's token, then POST with only the mcp-session-id (no token) or with user B's token: the session kept serving as user A.",
+      "evidenceSha256": "84e581fa7afd01c20fa5d8fe3ed4ffbec3b927e75b80ef4747975a78bd305390",
+      "fixGuidance": "Bind each MCP session to its initializing actor; refuse missing/mismatched tokens; cap and expire sessions.",
+      "verifiedAt": "2026-12-28T10:37:46.111Z",
+      "verificationMethod": "manual_repro"
+    },
+    {
+      "title": "OAuth authorize endpoint was an open redirect with unchecked scopes",
+      "severity": "high",
+      "category": "auth",
+      "status": "fixed",
+      "location": "server/lib/mcp-oauth.js",
+      "repro": "Request an authorization code with redirect_uri=http://evil.example/cb (or javascript:) and scope=concord:admin: both were accepted; exchanging while omitting redirect_uri also skipped the binding check.",
+      "evidenceSha256": "bb4e4176ffbd3f7a2dd7696193eef3158247cab6c19daba656b1d0dad92fe3ca",
+      "fixGuidance": "Allowlist scopes; require https or loopback redirect URIs without fragment/credentials; exact-match redirect_uri and client_id at exchange.",
+      "verifiedAt": "2026-12-28T10:37:46.113Z",
+      "verificationMethod": "manual_repro"
+    },
+    {
+      "title": "External MCP server management and SSE tool results were unauthenticated/unscoped",
+      "severity": "medium",
+      "category": "broken_access_control",
+      "status": "fixed",
+      "location": "server/routes/mcp.js",
+      "repro": "GET/DELETE /api/mcp/servers, POST /api/mcp/tools/list, GET /api/mcp/sse and /api/mcp/status needed no auth; tool results were broadcast to every SSE client; ext: tools were callable by any member; money/destructive verbs (wallet.withdraw) were not admin-gated.",
+      "evidenceSha256": "91dadb1c98099de37bbb562c07645f835811978e73e7667854fef88c709f1aaf",
+      "fixGuidance": "Require auth for listing/SSE/status, admin for external-server management and ext: tools and money/destructive verbs; broadcast results only to the caller's clients; per-account rate limits.",
+      "verifiedAt": "2026-12-28T10:37:46.115Z",
+      "verificationMethod": "manual_repro"
+    },
+    {
+      "title": "Read-scope MCP tokens could call write tools; anonymous rate cap reset per session",
+      "severity": "medium",
+      "category": "auth",
+      "status": "fixed",
+      "location": "server/lib/mcp-server-host.js",
+      "repro": "A concord:read token could call concord.dtu.create; anonymous callers were rate-keyed by session id, so re-initializing reset the cap.",
+      "evidenceSha256": "96c632aeb9e71597d8693f28794a9d7a982c1a6f1a6ce03d00bd69955b002b91",
+      "fixGuidance": "Enforce concord:write for write tools; key anonymous limits by IP; bound tool argument sizes.",
+      "verifiedAt": "2026-12-28T10:37:46.114Z",
+      "verificationMethod": "manual_repro"
+    }
+  ]
+}

@@ -4,7 +4,7 @@
 // Never edits history; always creates counter-entries (REVERSAL, ADJUSTMENT, MAKE_GOOD).
 
 import { findPurchasesByStatus, transitionPurchase, getPurchase } from "./purchases.js";
-import { checkRefIdProcessed, generateTxId, recordTransactionBatch } from "./ledger.js";
+import { checkRefIdProcessed, generateTxId, recordTransactionBatch, appendLedgerStatus, effectiveLedgerStatus, compensatingEntriesFor } from "./ledger.js";
 import { economyAudit } from "./audit.js";
 import logger from '../logger.js';
 
@@ -311,30 +311,17 @@ function executeReversalCorrection(db, purchase, { correctionRefId, batchId, rea
   }
 
   // Build reversal entries — fetch full originals to get from/to
+  // Append-only (Phase 3-1): originals stay 'complete' forever; ones
+  // already reversed via status history are excluded so a second
+  // correction under a different ref cannot double-reverse.
   const originals = db.prepare(
     "SELECT * FROM economy_ledger WHERE ref_id = ? AND status = 'complete'"
-  ).all(refId);
+  ).all(refId).filter((o) => effectiveLedgerStatus(db, o.id) !== "reversed");
 
-  const reversalEntries = originals.map(orig => ({
-    id: generateTxId(),
-    type: "REVERSAL",
-    from: orig.to_user_id,
-    to: orig.from_user_id,
-    amount: orig.net,
-    fee: 0,
-    net: orig.net,
-    status: "complete",
+  const reversalEntries = compensatingEntriesFor(originals, {
     refId: correctionRefId,
-    metadata: {
-      batchId,
-      role: "reversal",
-      originalTxId: orig.id,
-      originalType: orig.type,
-      purchaseId: purchase.purchase_id,
-      reason,
-      correctionType: "REVERSAL",
-    },
-  }));
+    metadata: { batchId, purchaseId: purchase.purchase_id, reason, correctionType: "REVERSAL" },
+  });
 
   const doReversal = db.transaction(() => {
     const dupe = checkRefIdProcessed(db, correctionRefId);
@@ -342,13 +329,14 @@ function executeReversalCorrection(db, purchase, { correctionRefId, batchId, rea
 
     const results = recordTransactionBatch(db, reversalEntries);
 
-    // Mark originals as reversed — single batched UPDATE (was N+1).
-    const origIds = originals.map(o => o.id);
-    if (origIds.length > 0) {
-      const placeholders = origIds.map(() => "?").join(",");
-      db.prepare(
-        `UPDATE economy_ledger SET status = 'reversed' WHERE id IN (${placeholders})`,
-      ).run(...origIds);
+    // Status transition is append-only history, never UPDATE-in-place
+    // (Phase 3-1); compensating entries above carry the money effect.
+    for (const orig of originals) {
+      appendLedgerStatus(db, {
+        ledgerId: orig.id, toStatus: "reversed", reason, actor,
+        compensatingTxId: reversalEntries.find((e) => e.metadata.originalTxId === orig.id)?.id || null,
+        refId: correctionRefId,
+      });
     }
 
     return results;

@@ -7,6 +7,7 @@ import { randomUUID } from "crypto";
 import { recordTransaction, generateTxId } from "./ledger.js";
 import { economyAudit } from "./audit.js";
 import { CREDIT_ROW_PREDICATE } from "./balances.js";
+import { assertMoneyMovementAllowed } from "./money-gate.js";
 
 function uid(prefix = "tev") {
   return `${prefix}_` + randomUUID().replace(/-/g, "").slice(0, 16);
@@ -62,7 +63,16 @@ function eventMetadata(userId, requestId, ip, usd) {
  *   Defaults to `amount` (internal mints with no card fee).
  * @returns {{ ok: boolean, treasury?: object, error?: string }}
  */
-export function mintCoins(db, { amount, userId, refId, requestId, ip, usdAmount }) {
+// Audit 1 D11: mint/burn carve-outs are explicit internal-only options
+// set by system writers (signature-verified webhook, clawback, earned
+// withdrawal), never refId prefixes a caller could assert.
+const MINT_CARVEOUTS = new Set(["paid_checkout_settlement", "clawback", "earned_withdrawal"]);
+const BURN_CARVEOUTS = new Set(["clawback", "earned_withdrawal"]);
+
+export function mintCoins(db, { amount, userId, refId, requestId, ip, usdAmount, internalCarveout }) {
+  const mintGate = assertMoneyMovementAllowed(
+    MINT_CARVEOUTS.has(internalCarveout) ? internalCarveout : "admin_mint");
+  if (!mintGate.ok) return mintGate;
   if (!amount || amount <= 0) return { ok: false, error: "invalid_mint_amount" };
   const usdIn = usdAmount === undefined || usdAmount === null ? amount : Number(usdAmount);
   if (!Number.isFinite(usdIn) || usdIn < 0) return { ok: false, error: "invalid_usd_amount" };
@@ -140,7 +150,10 @@ export function mintCoins(db, { amount, userId, refId, requestId, ip, usdAmount 
  * Burn coins — called when a user withdraws to fiat.
  * Atomically decreases both USD and coin supply in the treasury.
  */
-export function burnCoins(db, { amount, userId, refId, requestId, ip, usdAmount }) {
+export function burnCoins(db, { amount, userId, refId, requestId, ip, usdAmount, internalCarveout }) {
+  const burnGate = assertMoneyMovementAllowed(
+    BURN_CARVEOUTS.has(internalCarveout) ? internalCarveout : "burn");
+  if (!burnGate.ok) return burnGate;
   if (!amount || amount <= 0) return { ok: false, error: "invalid_burn_amount" };
   if (!userId) return { ok: false, error: "missing_user_id" };
   // Cash that actually left Concord, when it differs from the coins burned —

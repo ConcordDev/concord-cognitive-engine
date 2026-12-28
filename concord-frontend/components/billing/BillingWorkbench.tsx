@@ -18,14 +18,17 @@ import { useRunArtifact } from '@/lib/hooks/use-lens-artifacts';
 import { useLensData } from '@/lib/hooks/use-lens-data';
 import { EconomyDashboard } from '@/components/billing/EconomyDashboard';
 import { SubscriptionBillingSuite } from '@/components/billing/SubscriptionBillingSuite';
+import { CommercialBillingPanel } from '@/components/billing/CommercialBillingPanel';
+import { TaxCenterPanel } from '@/components/billing/TaxCenterPanel';
 import { ErrorState } from '@/components/common/EmptyState';
 import { useRealtimeLens } from '@/hooks/useRealtimeLens';
 import { LiveIndicator } from '@/components/lens/LiveIndicator';
 import { DTUExportButton } from '@/components/lens/DTUExportButton';
 import { RealtimeDataPanel } from '@/components/lens/RealtimeDataPanel';
 import { activateOnEnterOrSpace } from '@/lib/a11y/editable-target';
+import { ECONOMIC_POLICY_MIRROR } from '@/lib/economic-policy';
 
-export type BillingView = 'overview' | 'transactions' | 'subscriptions' | 'billing' | 'economy';
+export type BillingView = 'overview' | 'transactions' | 'subscriptions' | 'billing' | 'economy' | 'commercial' | 'tax';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -509,8 +512,8 @@ export function BillingWorkbench({ tab }: { tab: BillingView }) {
               <p className="text-white font-medium">Free — the whole platform</p>
               <p className="text-gray-400 text-sm mt-1">
                 Every lens, marketplace access and unlimited DTUs are free, forever.
-                Concord earns only when you transact: a 2% coin fee and a 4%
-                marketplace fee, charged at transaction — never a subscription.
+                Concord earns only when you transact: a 6% marketplace fee,
+                charged at transaction — never a subscription.
               </p>
             </div>
           </div>
@@ -519,8 +522,9 @@ export function BillingWorkbench({ tab }: { tab: BillingView }) {
           <div>
             <h2 className="text-xl font-semibold text-white mb-2">Buy Tokens</h2>
             <p className="text-gray-400 text-sm mb-4">
-              Concord Tokens (CT) are used for marketplace purchases and premium features.
-              <span className="text-neon-cyan"> 1.46% fee</span> supports platform development.
+              Concord Tokens (CT) are used for marketplace purchases.
+              Token purchases currently carry the legacy 1.46% deposit rate
+              (unruled — a replacement deposit price has not been approved).
             </p>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -583,20 +587,21 @@ export function BillingWorkbench({ tab }: { tab: BillingView }) {
               <div>
                 <h3 className="font-semibold text-white mb-2">Marketplace Fees</h3>
                 <ul className="space-y-1 text-gray-400">
-                  <li>* 4% marketplace fee on sales</li>
-                  <li>* Of the fees collected, 80% goes to treasury reserves</li>
-                  <li>* 10% goes to operating costs</li>
-                  <li>* 10% goes to payroll</li>
+                  <li>* {Math.round(ECONOMIC_POLICY_MIRROR.marketplaceRate * 100)}% marketplace fee on sales — creators keep {Math.round(ECONOMIC_POLICY_MIRROR.creatorShareRate * 100)}% before citation royalties</li>
+                  <li>* Distributable fee profit (after processor costs, refunds and fraud reserve) is allocated by reserve stage:</li>
+                  {ECONOMIC_POLICY_MIRROR.allocationStages.map((s) => (
+                    <li key={s.id}>* {s.id}: {Math.round(s.treasury * 100)}% treasury / {s.operating * 100}% operating / {s.payroll * 100}% payroll</li>
+                  ))}
                 </ul>
               </div>
 
               <div>
-                <h3 className="font-semibold text-white mb-2">Royalty Wheel</h3>
+                <h3 className="font-semibold text-white mb-2">Royalty Cascade</h3>
                 <ul className="space-y-1 text-gray-400">
-                  <li>* Gen 1 references: 30% of royalty pool</li>
-                  <li>* Gen 2 references: 20%</li>
-                  <li>* Gen 3 references: 10%</li>
-                  <li>* Deeper generations: 1-5%</li>
+                  <li>* Directly cited creators share {Math.round(ECONOMIC_POLICY_MIRROR.royalty.initialRate * 100)}% of net proceeds</li>
+                  <li>* Each deeper generation halves, down to a {ECONOMIC_POLICY_MIRROR.royalty.floorRate * 100}% floor</li>
+                  <li>* The royalty pool is capped at {Math.round(ECONOMIC_POLICY_MIRROR.royalty.poolCapRate * 100)}% of net; the seller keeps at least {Math.round(ECONOMIC_POLICY_MIRROR.royalty.sellerFloorRate * 100)}% of net</li>
+                  <li>* Royalty payouts themselves are fee-free</li>
                 </ul>
               </div>
             </div>
@@ -619,6 +624,18 @@ export function BillingWorkbench({ tab }: { tab: BillingView }) {
       {tab === 'billing' && (
         <section className="rounded-xl border border-lattice-border bg-lattice-surface p-4">
           <SubscriptionBillingSuite />
+        </section>
+      )}
+
+      {tab === 'commercial' && (
+        <section className="rounded-xl border border-lattice-border bg-lattice-surface p-4">
+          <CommercialBillingPanel />
+        </section>
+      )}
+
+      {tab === 'tax' && (
+        <section className="rounded-xl border border-lattice-border bg-lattice-surface p-4">
+          <TaxCenterPanel />
         </section>
       )}
 

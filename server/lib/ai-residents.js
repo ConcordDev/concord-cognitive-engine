@@ -11,6 +11,7 @@
 
 import logger from "../logger.js";
 import crypto from "node:crypto";
+import { settleTransaction } from "../economy/transaction-engine.js";
 
 const DEFAULT_DEPOSIT_CC = 100;
 
@@ -146,18 +147,58 @@ export function listMyResidents(db, userId) {
 
 /**
  * Route earnings from an in-world transaction to the resident's owner.
- * Caller invokes this when the resident NPC sells a recipe or completes
- * a quest. 95% to owner, 5% to platform — matches the standard split.
+ * Canonical service settlement (Phase 2b-1): a real payer pays, the
+ * owner receives 94%, Concord's 6% lands in the economy ledger —
+ * never reward_ledger, never minted. Without a payer there is no
+ * earnings source, so the call refuses resident_earnings_source_required
+ * (the pre-2b shape credited earnings_cc + a reward_ledger fee from
+ * nowhere). earnings_cc remains a cumulative record, updated only
+ * after canonical settlement, inside the same transaction.
  */
-export function recordResidentEarnings(db, npcId, ccAmount) {
+export function recordResidentEarnings(db, npcId, ccAmount, opts = {}) {
   if (!db || !npcId || !Number.isFinite(ccAmount) || ccAmount <= 0) return { ok: false };
+  const { payerId, refId } = opts;
+  if (!payerId) return { ok: false, error: "resident_earnings_source_required" };
   try {
-    const ownerShare = Math.round(ccAmount * 0.95 * 100) / 100;
-    db.prepare(`
-      UPDATE ai_residents SET earnings_cc = earnings_cc + ?
-      WHERE npc_id = ?
-    `).run(ownerShare, npcId);
-    return { ok: true, ownerShare };
+    let ownerId = opts.ownerId || null;
+    if (!ownerId) {
+      try {
+        ownerId = db.prepare(
+          "SELECT owner_user_id FROM ai_residents WHERE npc_id = ?").get(npcId)?.owner_user_id;
+      } catch { /* owner column optional on minimal builds */ }
+    }
+    if (!ownerId) return { ok: false, error: "resident_owner_required" };
+    const exists = db.prepare(
+      "SELECT npc_id FROM ai_residents WHERE npc_id = ?").get(npcId);
+    // No such resident: no earnings, no platform fee (Audit 1 A6).
+    if (!exists) return { ok: false, error: "resident_not_found" };
+    let settled;
+    const tx = db.transaction(() => {
+      settled = settleTransaction(db, {
+        type: "service", payerId, payeeId: ownerId, amount: ccAmount,
+        refId: refId || `resident_earnings:${npcId}:${Date.now()}`,
+        metadata: { rail: "resident_earnings", npcId },
+      });
+      if (!settled.ok) throw new Error(settled.error || "settlement_failed");
+      // Idempotent replay settled nothing new: earnings_cc is a
+      // cumulative record of settled earnings, counted once
+      // (Audit 1 D8).
+      if (!settled.idempotent) {
+        const updated = db.prepare(`
+          UPDATE ai_residents SET earnings_cc = earnings_cc + ?
+          WHERE npc_id = ?
+        `).run(settled.quote.seller, npcId);
+        if (!updated.changes) throw new Error("resident_not_found");
+      }
+    });
+    tx();
+    return {
+      ok: true,
+      ...(settled.idempotent ? { idempotent: true } : {}),
+      ownerShare: settled.quote.seller,
+      platformFee: settled.quote.fee,
+      quote: settled.quote,
+    };
   } catch (err) {
     return { ok: false, error: err?.message };
   }

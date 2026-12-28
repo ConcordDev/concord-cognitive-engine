@@ -7,7 +7,7 @@
  * artist gets paid: chunky cover-art grid, audio preview on hover /
  * tap, "name your price" minimum + suggested, "support the creator"
  * CTA in the artist's own colour. Concord's marketplace is already
- * 95/5 to creators, so this grid is the *honest* version of what
+ * 94/6 to creators, so this grid is the *honest* version of what
  * a creator-first marketplace surfaces.
  *
  * Drop-in for the marketplace lens browse tab. Each tile carries
