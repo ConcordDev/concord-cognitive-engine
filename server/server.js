@@ -22,6 +22,26 @@ import { persistToolCall as _persistToolCall } from "./lib/chat/tool-call-normal
 import { stripeSecretKey as _economyStripeSecretKey } from "./lib/stripe.js";
 import { getBalance as ledgerBalanceOf } from "./economy/balances.js";
 installSlowSyncIoOnce();
+// Air-gap kill-switch (lib/airgap.js): CONCORD_AIRGAP=1 wraps global fetch
+// so any non-local egress is refused before a socket opens. Installed as
+// early as module body execution allows; feature-level refusals and job
+// auto-disable layer on top. Inert when the env is unset.
+import { isAirgapEnabled as _isAirgapEnabled, installAirgapFetchGuard as _installAirgapFetchGuard, configureTransformersEnv as _configureTransformersEnv, hfLocalModelConfig as _hfLocalModelConfig, isLocalOrInternalHost as _isLocalOrInternalHost } from "./lib/airgap.js";
+if (_installAirgapFetchGuard()) {
+  console.log("[airgap] CONCORD_AIRGAP=1 — zero-egress guard installed; cloud providers, external jobs and model downloads are disabled");
+}
+// Air-gap census: operator-infrastructure URLs (Redis/Postgres) are
+// local by configuration — a local/internal instance keeps working
+// offline, a public host is egress and must not be dialled. Every
+// native-socket infra dial in this file goes through this check.
+function _airgapInfraUrlAllowed(url) {
+  if (!_isAirgapEnabled()) return true;
+  try {
+    return _isLocalOrInternalHost(new URL(String(url || "")).hostname);
+  } catch {
+    return false;
+  }
+}
 import expressRateLimit from "express-rate-limit";
 import { findActiveUserRowByEmail, emailsMatchIgnoreCase } from "./lib/user-email-lookup.js";
 import { whiteboardRoomAllowed } from "./lib/whiteboard-room.js";
@@ -2843,8 +2863,18 @@ if (process.env.CONCORD_SQL_PROFILE === "1") {
   _sqlProfileTimer.unref?.();
 }
 
-// Sentry — only activates when SENTRY_DSN is set; completely no-op otherwise
-if (process.env.SENTRY_DSN) {
+// Sentry — only activates when SENTRY_DSN is set; completely no-op otherwise.
+// Air-gap (census): the Sentry transport dials out over https (invisible
+// to the fetch guard), so init is skipped offline unless the DSN itself
+// points at a local/internal (self-hosted) Sentry.
+const _sentryDsnLocal = (() => {
+  try {
+    return _isLocalOrInternalHost(new URL(process.env.SENTRY_DSN || "").hostname);
+  } catch { return false; }
+})();
+if (process.env.SENTRY_DSN && _isAirgapEnabled() && !_sentryDsnLocal) {
+  console.log("[Sentry] Skipped under air-gap (CONCORD_AIRGAP=1): external DSN would egress.");
+} else if (process.env.SENTRY_DSN) {
   try {
     const Sentry = await import("@sentry/node");
     Sentry.init({
@@ -7138,6 +7168,22 @@ if (db && !READ_REPLICA) {
     });
   } catch (e) {
     structuredLog("warn", "runtime_tables_ensure_failed", { error: e?.message });
+  }
+
+  // Re-apply the saved deployment profile on boot (lib/runtime/
+  // deployment-profiles.js): its runtime effects (worker allowlist,
+  // autonomous gate, marathon default, cloudProviders) must survive a
+  // restart. CONCORD_AIRGAP=1 forces the airgapped profile here.
+  try {
+    const { reapplyDeploymentProfileOnBoot } = await import("./lib/runtime/deployment-profiles.js");
+    const applied = reapplyDeploymentProfileOnBoot(db);
+    structuredLog("info", "deployment_profile_applied", {
+      profile: applied?.profile?.id || null,
+      cloudProviders: applied?.profile?.cloudProviders ?? null,
+      airgap: _isAirgapEnabled(),
+    });
+  } catch (e) {
+    structuredLog("warn", "deployment_profile_apply_failed", { error: String(e?.message || e) });
   }
 
   // Validate dtu_store schema before using it (Sprint 32 E6 — binary attachments)
@@ -11534,7 +11580,9 @@ async function tryInitWebSockets(server) {
   // Best-effort: a Redis failure logs + falls back to single-process, never
   // blocks boot.
   const _redisUrl = process.env.REDIS_URL || process.env.CONCORD_REDIS_URL || null;
-  if (_redisUrl) {
+  if (_redisUrl && !_airgapInfraUrlAllowed(_redisUrl)) {
+    structuredLog("info", "socketio_redis_adapter_skipped_airgap", { reason: "airgap_offline" });
+  } else if (_redisUrl) {
     (async () => {
       try {
         const { createAdapter } = await import("@socket.io/redis-adapter");
@@ -11643,7 +11691,9 @@ async function tryInitWebSockets(server) {
   }
 
   // Horizontal scaling: attach Redis pub/sub adapter when REDIS_URL is set
-  if (process.env.REDIS_URL) {
+  if (process.env.REDIS_URL && !_airgapInfraUrlAllowed(process.env.REDIS_URL)) {
+    structuredLog("info", "socketio_redis_adapter_skipped_airgap", { reason: "airgap_offline" });
+  } else if (process.env.REDIS_URL) {
     try {
       const { createAdapter } = await import("@socket.io/redis-adapter");
       const { createClient } = await import("redis");
@@ -21410,7 +21460,7 @@ async function initLocalEmbeddings() {
   // which npm package loads it, and Xenova's ONNX-converted models remain
   // hosted there under the same org.
   try {
-    const { pipeline } = await import("@huggingface/transformers").catch(() => ({}));
+    const { pipeline, env: _hfEnv } = await import("@huggingface/transformers").catch(() => ({}));
     if (!pipeline) {
       structuredLog("warn", "embeddings_unavailable", { reason: "transformers not installed" });
       return { ok: false, reason: "package_not_installed" };
@@ -21428,6 +21478,14 @@ async function initLocalEmbeddings() {
     // native code, so in-process every embedding held the event loop ~1s on a
     // small box (see workers/embedding-worker.js). In-process stays only as a
     // logged fallback if the worker can't start.
+    // Air-gap: embeddings must load from the local model dir only —
+    // allowRemoteModels=false, no cold download from Hugging Face. If the
+    // model was not pre-bundled, loading fails honestly below and
+    // embeddings report unavailable instead of reaching the network.
+    const _hfLocal = _configureTransformersEnv(_hfEnv);
+    if (_hfLocal) {
+      structuredLog("info", "embeddings_airgap_local_only", { localModelPath: _hfLocal.localModelPath });
+    }
     try {
       const { startEmbeddingWorker } = await import("./lib/embedding-worker-client.js");
       const embedWorker = await startEmbeddingWorker({ model: "Xenova/all-MiniLM-L6-v2", threads: _onnxThreads });
@@ -21438,6 +21496,7 @@ async function initLocalEmbeddings() {
       structuredLog("warn", "embeddings_worker_unavailable", { error: String(workerErr?.message || workerErr), fallback: "in_process" });
       EMBEDDINGS.model = await pipeline("feature-extraction", "Xenova/all-MiniLM-L6-v2", {
         session_options: { intraOpNumThreads: _onnxThreads, interOpNumThreads: 1 },
+        ...(_hfLocal ? { local_files_only: true, cache_dir: _hfLocal.cacheDir } : {}),
       });
       EMBEDDINGS.inWorker = false;
     }
@@ -31786,6 +31845,9 @@ ${_operatorV6Block}` : "";
               eng.fetchRenderedPage(browseUrl, { selector: browseSelector }),
               new Promise((_, rej) => { setTimeout(() => rej(new Error("browse_url timeout")), 15000); }),
             ]);
+            if (page && page.ok === false) {
+              return { tool: call.tool, ok: false, url: browseUrl, error: page.error || "browse_url failed", ...(page.offline ? { offline: true, code: page.code } : {}) };
+            }
             return {
               tool: call.tool, ok: true,
               url: browseUrl,
@@ -43171,6 +43233,11 @@ app.get("/api/promotion/queue", asyncHandler(async (req, res) => {
 // short-lived and visit-specific (the room ACL is the actual privacy layer,
 // not the TURN handshake).
 app.get("/api/webrtc/ice-servers", asyncHandler(async (_req, res) => {
+  // Air-gap (census): public STUN/TURN are browser UDP egress CSP cannot
+  // govern — serve no external ICE servers offline (host candidates only).
+  if (_isAirgapEnabled()) {
+    return res.json({ ok: true, iceServers: [], source: "airgap_offline", offline: true });
+  }
   // Static STUN baseline — works for ~80% of users without any external
   // dependency. STUN is free; Google's public servers are the de-facto
   // reference. We always include these.
@@ -45852,6 +45919,9 @@ function _checkFederationReplay(envelope) {
 
 async function startChicken3Federation() {
   try {
+    // Air-gap census: federation is a cross-instance relay — refused
+    // offline even over a local Redis, like the messaging bridges.
+    if (_isAirgapEnabled()) return { ok:false, reason:"airgap_offline" };
     const on = (String(process.env.FEDERATION_ENABLED || "").toLowerCase() === "true") || Boolean(STATE.__chicken3?.federationEnabled);
     if (!on) return { ok:false, reason:"disabled" };
     enforceEthosInvariant("federation");
@@ -45912,6 +45982,7 @@ let _federationOutSeq = 0;
 
 // Publish DTU/event to federation channel (Redis pub/sub)
 async function federationPublish(eventType, payload) {
+  if (_isAirgapEnabled()) return { ok: false, reason: "airgap_offline" };
   if (!_c3Federation.enabled || !_c3Federation.client) {
     return { ok: false, reason: "federation_not_enabled" };
   }
@@ -46198,6 +46269,7 @@ registerHeartbeat("news-feed-warm", {
 let _realtimeFeedsRunning = false;
 let _realtimeFeedsFirstRunDone = false;
 function _runRealtimeFeeds(tickCount) {
+  if (_isAirgapEnabled()) return; // air-gap: realtime feeds are external egress
   if (_realtimeFeedsRunning) return;
   _realtimeFeedsRunning = true;
   const tick = _realtimeFeedsFirstRunDone ? tickCount : 0;
@@ -64167,6 +64239,7 @@ let pgPool = null;
 
 async function initPostgres() {
   if (!PG_CONFIG.enabled) return { ok: false, reason: "PostgreSQL not configured" };
+  if (!_airgapInfraUrlAllowed(PG_CONFIG.url)) return { ok: false, reason: "airgap_offline" };
   try {
     const { default: pg } = await import("pg");
     pgPool = new pg.Pool({ connectionString: PG_CONFIG.url, min: PG_CONFIG.pool.min, max: PG_CONFIG.pool.max, idleTimeoutMillis: PG_CONFIG.pool.idleTimeoutMillis, ssl: PG_CONFIG.ssl });
@@ -64241,6 +64314,7 @@ _socketRoomBridge = createSocketRoomBridge(() => redisClient);
 
 async function initRedis() {
   if (!REDIS_CONFIG.enabled) return { ok: false, reason: "Redis not configured" };
+  if (!_airgapInfraUrlAllowed(REDIS_CONFIG.url)) return { ok: false, reason: "airgap_offline" };
   try {
     const { createClient } = await import("redis");
     redisClient = createClient({ url: REDIS_CONFIG.url });
