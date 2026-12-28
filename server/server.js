@@ -208,7 +208,8 @@ import { initAll as initLoaf } from "./loaf/index.js";
 import { init as initEmergent } from "./emergent/index.js";
 import { tickAllRegistered, registerHeartbeat, getRegistryScheduleSummary, getRegistrySkipStats, runEssentialLivenessIfDue } from "./emergent/heartbeat-registry.js";
 import * as presenceIdle from "./lib/presence-idle.js";
-import { checkSystemDuplicate, isEmptyShell, isSystemGenerated, hasEvidence, shouldBlockByQuality, evaluateAutogenCandidate } from "./lib/dtu-write-guard.js";
+import { checkSystemDuplicate, isEmptyShell, isSystemGenerated, hasEvidence, shouldBlockByQuality, evaluateAutogenCandidate, evaluateGeneratedCandidate } from "./lib/dtu-write-guard.js";
+import { isHiddenSystemDtu as _isHiddenSystemDtuShared, SYSTEM_DTU_SOURCES as _SHARED_SYSTEM_SOURCES } from "./lib/system-dtu-visibility.js";
 import { metaTickDecision, metaDtuIdFor } from "./lib/meta-lattice-policy.js";
 // Background DTU generators skipped by the idle path of the heartbeat registry.
 // The embodied dream cycle is deliberately not listed: it composes while players are offline.
@@ -347,6 +348,7 @@ import {
   assertAgentContextSafe as _assertAgentContextSafe,
 } from "./lib/agent-guardrails.js";
 import { makeActorActionCap as _makeActorActionCap } from "./lib/agent-guardrails.js";
+import { isAgentExcludedTaxMacro as _isAgentExcludedTaxMacro } from "./lib/tax-id.js";
 const _agentActionCap = _makeActorActionCap({
   perActorPerMin: Number(process.env.CONCORD_AGENT_ACTION_CAP) || 60,
 });
@@ -445,6 +447,16 @@ registerHeartbeat("economy-anomaly-cycle", {
   frequency: 240,
   scope: "global",
   handler: ({ db } = {}) => runEconomyAnomalyCycle({ db }),
+});
+
+// Maintenance scheduler: elapsed-period rollover for Box/org service
+// agreements (term/paid-scope/bank-cap gated in commercial-invoicing).
+// Kill-switch CONCORD_MAINTENANCE_ROLLOVER=0. freq 240 (~1h), global.
+import { runMaintenanceRolloverHeartbeat } from "./emergent/maintenance-rollover-cycle.js";
+registerHeartbeat("maintenance-rollover-cycle", {
+  frequency: 240,
+  scope: "global",
+  handler: ({ db } = {}) => runMaintenanceRolloverHeartbeat({ db }),
 });
 
 // LRL Phase 2 — literary cross-domain resonance. Crystallizes embedding-near
@@ -747,7 +759,7 @@ registerHeartbeat("event-reminder-sweep", {
 
 // Phase V1 — auction settler (~1min cadence). Auctions whose ends_at
 // passed get settled: winner gets the item, seller gets payout minus
-// 5% platform fee.
+// the ruled 6% marketplace fee (policy-registry).
 registerHeartbeat("auction-settler", {
   frequency: 4,
   scope: "global",
@@ -2245,6 +2257,8 @@ import { BoundedMap } from "./lib/bounded-map.js";
 import { generateEntityName, migrateEntityNames as runEntityNameMigration, isFunctionLabel as isEntityFunctionLabel } from "./lib/entity-naming.js";
 import { validateSafeFetchUrl as _ssrfValidate, isUrlSafeAsync as _ssrfIsSafeAsync, fetchWithPinnedIp as _ssrfFetchPinned } from "./lib/ssrf-guard.js";
 import { distributeRoyalties as economyDistributeRoyalties, registerCitation as economyRegisterCitation, getAncestorChain as _dtuLineageAncestorChain, getDescendants as _dtuLineageDescendants } from "./economy/royalty-cascade.js";
+import { quoteRoyalties, settleRoyaltyAllocations } from "./economy/royalty-engine.js";
+import { settleTransaction } from "./economy/transaction-engine.js";
 import { checkAccess as economyCheckAccess, TIER_HIERARCHY as ECONOMY_TIER_HIERARCHY } from "./economy/rights-enforcement.js";
 import { inferClass as dtuInferContentClass, scoreAdmission as dtuScoreAdmission } from "./lib/dtu-content-classes.js";
 import {
@@ -2546,8 +2560,8 @@ import {
   registerEconomyEndpoints,
   calculateFee,
   FEES,
-  FEE_SPLIT,
-  UNIVERSAL_FEE_RATE,
+  ECONOMIC_POLICY,
+  POLICY_VERSION,
   PLATFORM_ACCOUNT_ID,
   recordTransactionBatch,
   generateTxId,
@@ -15881,6 +15895,11 @@ async function runMacro(domain, name, input, ctx) {
       logger.error("agent-guardrail", "blocked unsafe agent context", { reason: safe.reason, domain, name });
       return { ok: false, error: "agent_context_unsafe", reason: safe.reason };
     }
+    // Audit 1 D5 (§K.4): tax identity/document macros are never
+    // agent-callable, even if the domain is later allowlisted.
+    if (_isAgentExcludedTaxMacro(domain, name)) {
+      return { ok: false, error: "agent_tax_macro_excluded", reason: `agent may not reach '${domain}.${name}'` };
+    }
     // capability whitelist: code/repair/admin/config are simply absent
     if (!_isAgentDomainAllowed(domain)) {
       return { ok: false, error: "agent_domain_forbidden", reason: `agent may not reach '${domain}'` };
@@ -20369,14 +20388,10 @@ const _SYSTEM_DTU_SOURCES = new Set([
  * Privacy (privateDtuHiddenFrom) is applied separately and still holds.
  */
 function _isHiddenSystemDtu(d) {
-  if (!d) return true;
-  // visibility "internal" is the ownership boundary (lib/dtu-ownership.js:
-  // ownerless system rows that are not public). It applies to every tier;
-  // ctxMayReadDtu enforces the same rule on by-id reads.
-  if (d.scope === "system" || d.visibility === "internal") return true;
-  // Megas/hypers are exempt only from the system-source filter.
-  if (d.tier === "mega" || d.tier === "hyper") return false;
-  return _SYSTEM_DTU_SOURCES.has(d.source) || _SYSTEM_DTU_SOURCES.has(d.creatorType);
+  // Shared predicate (lib/system-dtu-visibility.js): shadow tier/tag
+  // unreachable in search/chat, system/generated sources filtered,
+  // megas/hypers stay visible. Privacy applied separately.
+  return _isHiddenSystemDtuShared(d);
 }
 
 /** All DTUs (including system/internal). Use for admin endpoints only. */
@@ -32045,6 +32060,9 @@ ${_operatorV6Block}` : "";
       macroRefs: ["chat.respond"],
       grcMode: mode,
       think: _think,
+      // Live typing on the main answer + stop signal (stream route).
+      ...(ctx?.chatSignal ? { signal: ctx.chatSignal } : {}),
+      ...(typeof ctx?.chatToken === "function" ? { onDelta: ctx.chatToken } : {}),
     }).finally(_waiting.stop);
     if (r.ok) {
       _lastBrainMessage = r.message || r.raw || r;
@@ -32084,13 +32102,15 @@ ${_operatorV6Block}` : "";
           body: JSON.stringify({
             model: brainModel,
             messages: [{ role: "system", content: _selfContSystem }, ...messages],
-            stream: false,
+            stream: typeof ctx?.chatToken === "function",
             think: _think,
             options: { temperature: _llmTemp, num_predict: _selfContFirstTokens(_llmMaxTokens) }
           }),
-          signal: _fbAc.signal
-        }).finally(() => clearTimeout(_fbTimeout));
-        const _fbJson = await _fbRes.json().catch(() => ({}));
+          signal: ctx?.chatSignal ? AbortSignal.any([_fbAc.signal, ctx.chatSignal]) : _fbAc.signal
+        }).finally(() => { if (typeof ctx?.chatToken !== "function") clearTimeout(_fbTimeout); });
+        const _fbJson = (typeof ctx?.chatToken === "function" && _fbRes.ok)
+          ? await _readOllamaChatStream(_fbRes, ctx.chatToken).catch(() => ({})).finally(() => clearTimeout(_fbTimeout))
+          : await _fbRes.json().catch(() => ({}));
         const _fbElapsed = Date.now() - _fbStart;
         BRAIN.conscious.stats.requests++;
         BRAIN.conscious.stats.totalMs += _fbElapsed;
@@ -32160,13 +32180,15 @@ ${_operatorV6Block}` : "";
         body: JSON.stringify({
           model: brainModel,
           messages: _directMessages,
-          stream: false,
+          stream: typeof ctx?.chatToken === "function",
           think: _think,
           options: { temperature: _directParams.temperature || 0.75, num_predict: _selfContFirstTokens(_chatMaxTokens) }
         }),
-        signal: _directAc.signal
-      }).finally(() => clearTimeout(_directTimeout));
-      const _directJson = await _directRes.json().catch(() => ({}));
+        signal: ctx?.chatSignal ? AbortSignal.any([_directAc.signal, ctx.chatSignal]) : _directAc.signal
+      }).finally(() => { if (typeof ctx?.chatToken !== "function") clearTimeout(_directTimeout); });
+      const _directJson = (typeof ctx?.chatToken === "function" && _directRes.ok)
+          ? await _readOllamaChatStream(_directRes, ctx.chatToken).catch(() => ({})).finally(() => clearTimeout(_directTimeout))
+          : await _directRes.json().catch(() => ({}));
       const _directElapsed = Date.now() - _directStart;
       BRAIN.conscious.stats.requests++;
       BRAIN.conscious.stats.totalMs += _directElapsed;
@@ -32196,6 +32218,10 @@ ${_operatorV6Block}` : "";
   // After the brain responds, check for [TOOL_CALL: ...] markers / v6 JSON / native tool_calls.
   // If found, execute the tools and make a follow-up brain call with results.
   let _toolCallsExecuted = [];
+  if (ctx?.chatSignal?.aborted) {
+    // Stopped: no tool execution, no saved fake-complete reply.
+    return { ok: false, error: "stopped", stopped: true, reply: "" };
+  }
   if (_toolsAvailable && llmUsed && finalReply) {
     try {
       let _toolCalls = _parseToolCalls(finalReply, typeof _lastBrainMessage !== "undefined" ? _lastBrainMessage : null);
@@ -32332,7 +32358,7 @@ ${_operatorV6Block}` : "";
               think: _think,
               options: { temperature: 0.4, num_predict: _chatMaxTokens }
             }),
-            signal: _fuAc.signal
+            signal: ctx?.chatSignal ? AbortSignal.any([_fuAc.signal, ctx.chatSignal]) : _fuAc.signal
           }).finally(() => { if (!_fuStream) clearTimeout(_fuTimeout); });
           const _fuJson = _fuStream && _fuRes.ok
             ? await _readOllamaChatStream(_fuRes, ctx.chatToken).catch(() => ({})).finally(() => clearTimeout(_fuTimeout))
@@ -32492,19 +32518,25 @@ ${_operatorV6Block}` : "";
           const _g = await ctx.llm.chat({
             system: msgs[0]?.content || "", messages: msgs.slice(1), temperature: 0.4, maxTokens: _scTokens,
             macroRefs: ["chat.respond.continue"], grcMode: mode, think: _think, timeout: _scTimeoutMs,
+            // Continuation is part of the same turn: stop + live preview apply.
+            ...(ctx?.chatSignal ? { signal: ctx.chatSignal } : {}),
+            ...(typeof ctx?.chatToken === "function" ? { onDelta: ctx.chatToken } : {}),
           });
           if (_g?.ok) return { ok: true, text: String(_g.content || ""), doneReason: _g.doneReason || _g.raw?.done_reason || null };
         }
         const _scAc = new AbortController();
         const _scT = setTimeout(() => _scAc.abort(), _scTimeoutMs);
         try {
+          const _scStream = typeof ctx?.chatToken === "function";
           const _scRes = await fetch(`${brainUrl}/api/chat`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ model: brainModel, messages: msgs, stream: false, think: _think, options: { temperature: 0.4, num_predict: _scTokens } }),
-            signal: _scAc.signal,
+            body: JSON.stringify({ model: brainModel, messages: msgs, stream: _scStream, think: _think, options: { temperature: 0.4, num_predict: _scTokens } }),
+            signal: ctx?.chatSignal ? AbortSignal.any([_scAc.signal, ctx.chatSignal]) : _scAc.signal,
           });
-          const _scJson = await _scRes.json().catch(() => ({}));
+          const _scJson = (_scStream && _scRes.ok)
+            ? await _readOllamaChatStream(_scRes, ctx.chatToken).catch(() => ({}))
+            : await _scRes.json().catch(() => ({}));
           return { ok: _scRes.ok, text: String(_scJson.message?.content || ""), doneReason: _scJson.done_reason || null };
         } finally {
           clearTimeout(_scT);
@@ -32540,6 +32572,7 @@ ${_operatorV6Block}` : "";
           const _cTokens = Math.min(CHAT_CONTINUE_TOKENS, _chatMaxTokens);
           const _cTimeout = setTimeout(() => _cAc.abort(), resolveChatTimeoutMs(_cTokens));
           try {
+            const _cStream = typeof ctx?.chatToken === "function";
             const _cRes = await fetch(`${brainUrl}/api/chat`, {
               method: "POST",
               headers: { "Content-Type": "application/json" },
@@ -32550,13 +32583,15 @@ ${_operatorV6Block}` : "";
                   { role: "assistant", content: partial },
                   { role: "user", content: "Continue from the cutoff. Do not repeat earlier paragraphs." },
                 ],
-                stream: false,
+                stream: _cStream,
                 think: _think,
                 options: { temperature: 0.3, num_predict: withThinkingRoom(_cTokens, _think) },
               }),
-              signal: _cAc.signal,
+              signal: ctx?.chatSignal ? AbortSignal.any([_cAc.signal, ctx.chatSignal]) : _cAc.signal,
             });
-            const _cJson = await _cRes.json().catch(() => ({}));
+            const _cJson = (_cStream && _cRes.ok)
+              ? await _readOllamaChatStream(_cRes, ctx.chatToken).catch(() => ({}))
+              : await _cRes.json().catch(() => ({}));
             if (!_cRes.ok) return { content: "", doneReason: null };
             return { content: String(_cJson.message?.content || ""), doneReason: _cJson.done_reason || null };
           } finally {
@@ -34471,6 +34506,11 @@ register("system", "cartograph", async (_ctx, input = {}) => {
 import registerDetectorMacros from "./domains/detectors.js";
 registerDetectorMacros(register);
 
+// Guardian — paid security/QA audit engagements (operator-only macros,
+// owner-scoped store, permission lock on every external request).
+import registerGuardianMacros from "./domains/guardian.js";
+registerGuardianMacros(register);
+
 // Phase 1 — Skill Evolution. The lifelong content engine for player AND NPC
 // progression. Every 10 levels of XP, an entity can commit a revision that
 // mutates the recipe's max_damage / range_m / costs / current_name on top
@@ -35905,6 +35945,8 @@ register("system", "dream", async (ctx, input) => {
     return { ok: false, error: result?.error || "Pipeline produced no candidate", trace: result?.trace };
   }
 
+  const gate = evaluateGeneratedCandidate({ kind: "dream", result, candidate: result.candidate });
+  if (!gate.ok) return { ok: false, error: gate.error, trace: result.trace };
   // Commit the pipeline candidate as a DTU
   const spec = {
     ...result.candidate,
@@ -35997,7 +36039,9 @@ register("system", "evolution", async (ctx, input) => {
     return { ok: true, mega: r.dtu, cluster: best, pipelineTrace: result.trace };
   }
 
-  // Small/no cluster → commit pipeline candidate as regular DTU
+  // Small/no cluster → commit pipeline candidate as regular DTU (gated)
+  const gate = evaluateGeneratedCandidate({ kind: "evolution", result, candidate: result.candidate });
+  if (!gate.ok) return { ok: false, error: gate.error, trace: result.trace };
   const spec = {
     ...result.candidate,
     source: "system.evolution",
@@ -36155,6 +36199,8 @@ register("system", "synthesize", async (ctx, input) => {
     return { ok: false, error: result?.error || "Pipeline produced no candidate", trace: result?.trace };
   }
 
+  const gate = evaluateGeneratedCandidate({ kind: "synthesize", result, candidate: result.candidate });
+  if (!gate.ok) return { ok: false, error: gate.error, trace: result.trace };
   const spec = {
     ...result.candidate,
     source: "system.synthesize",
@@ -42192,6 +42238,8 @@ async function mergeCognitiveResults(results) {
         }
 
       } else if (entry.task === "dream") {
+        const gate = evaluateGeneratedCandidate({ kind: "dream", result: entry, candidate: entry.candidate });
+        if (!gate.ok) continue;
         // Dream: commit DTU directly
         const spec = {
           ...entry.candidate,
@@ -42203,6 +42251,8 @@ async function mergeCognitiveResults(results) {
         try { globalThis.qualiaHooks?.hookDreamSynthesis("system", { connections: entry.trace?.connections, coherence: entry.candidate?.meta?.coherence, entropy: entry.candidate?.meta?.entropy }); } catch (_e) { logger.debug('server', 'silent', { error: _e?.message }); }
 
       } else if (entry.task === "evolution") {
+        const gate = evaluateGeneratedCandidate({ kind: "evolution", result: entry, candidate: entry.candidate });
+        if (!gate.ok) continue;
         // Evolution: commit as regular DTU (cluster→MEGA logic stays on main thread fallback)
         const spec = {
           ...entry.candidate,
@@ -42213,6 +42263,8 @@ async function mergeCognitiveResults(results) {
         await runMacro("dtu", "create", spec, ctx).catch((err) => { console.error("[system] Worker evolution commit error:", err); });
 
       } else if (entry.task === "synthesize") {
+        const gate = evaluateGeneratedCandidate({ kind: "synthesize", result: entry, candidate: entry.candidate });
+        if (!gate.ok) continue;
         // Synthesize: commit as regular DTU (HYPER logic stays on main thread fallback)
         const spec = {
           ...entry.candidate,
@@ -43861,7 +43913,13 @@ app.post("/mcp/call", express.json({ limit: "1mb" }), asyncHandler(async (req, r
     // AbortSignal path — a Promise.race timeout would fake interruption while
     // work kept running — so we shed excess at the door with busy_retry.
     // See server/lib/mcp-call-guard.js.
-    const { runGuardedMcpCall } = await import("./lib/mcp-call-guard.js");
+    const { runGuardedMcpCall, tryConsumeMcpCallRate } = await import("./lib/mcp-call-guard.js");
+    // Per-account rate limit (anon bypass keyed by IP so session rotation
+    // does not reset it); concurrency cap is per-account inside the guard.
+    const _mcpActorKey = req.user?.id && req.authMethod !== "mcp-bypass" ? `user:${req.user.id}` : `ip:${req.ip || "unknown"}`;
+    if (!tryConsumeMcpCallRate(_mcpActorKey)) {
+      return res.status(429).json({ ok: false, error: "rate_limited", reason: "too many MCP calls for this account" });
+    }
     try {
       const guarded = await runGuardedMcpCall(tool, async () => {
         // F0.5: wrap callMCPTool with AuthGate composition layer (lib/auth-gate/dispatch.js).
@@ -43875,7 +43933,7 @@ app.post("/mcp/call", express.json({ limit: "1mb" }), asyncHandler(async (req, r
           STATE: globalThis.STATE || null,
           trace_id: req.headers['x-trace-id'] || null,
         });
-      });
+      }, { actorId: _mcpActorKey });
       if (!guarded.admitted) {
         res.set("Retry-After", String(guarded.retryAfterS));
         return res.status(503).json(guarded.body);
@@ -49496,6 +49554,11 @@ function listedMediaMarketItems({ search, category } = {}) {
 
 register("marketplace", "list", async (ctx, input) => {
   const { dtuId, price, currency, contentType, title, description, tags, preview } = input || {};
+  // Audit 1 D1: price must be numeric finite >= 0 at list time; a stored
+  // string/negative price previously bypassed the money-off gate / cloned free.
+  if (price !== undefined && !(typeof price === "number" && Number.isFinite(price) && price >= 0)) {
+    return { ok: false, error: "invalid_price" };
+  }
   const dtu = resolveMarketplaceDtu(dtuId);
   if (!dtu) return { ok: false, error: "dtu_not_found" };
 
@@ -49678,6 +49741,27 @@ register("marketplace", "purchase", async (ctx, input) => {
   if (alternativeMusicDenial(dtu)) return { ok: false, error: "use_music_release_checkout" };
   if (dtu.marketplace.listenOnly) return { ok: false, error: "listen_only_listing" };
 
+  // Paid content is never free (Phase 1 slice 2): a priced listing grants
+  // ONLY after verified settlement. This macro used to clone+license at
+  // any price with no payment, balance check or money gate. Paid now
+  // delegates to purchaseWithRoyalties — the settlement macro, which
+  // money-gates (CONCORD_MONEY_LIVE=1), balance-checks, debits the buyer
+  // and credits seller/royalties/platform before granting the clone.
+  // Price-0 keeps the free clone path below, unchanged.
+  const price = dtu.marketplace.price ?? 0;
+  if (!(typeof price === "number" && Number.isFinite(price) && price >= 0)) {
+    return { ok: false, error: "invalid_price" };
+  }
+  if (price > 0) {
+    const buyerIdPaid = ctx?.actor?.userId || ctx?.actor?.id;
+    if (!buyerIdPaid) return { ok: false, error: "authentication_required" };
+    const sellerId = dtu.marketplace.seller || dtu.ownerId;
+    if (sellerId && String(sellerId) === String(buyerIdPaid)) {
+      return { ok: false, error: "cannot_buy_from_self" };
+    }
+    return runMacro("marketplace", "purchaseWithRoyalties", input, ctx);
+  }
+
   const buyerId = ctx?.actor?.userId || ctx?.actor?.id;
   const grant = buyerId
     ? dtuGrantPurchaseScopes(dtu, buyerId, dtu.marketplace || {})
@@ -49739,6 +49823,9 @@ app.post("/api/marketplace/submit", requireAuth(), perEndpointRateLimit("marketp
   try {
     const userId = req.user?.id;
     const { dtuId, price } = req.body;
+    if (price !== undefined && !(typeof price === "number" && Number.isFinite(price) && price >= 0)) {
+      return res.status(400).json({ ok: false, error: "invalid_price" });
+    }
     const dtu = STATE.dtus.get(dtuId);
     if (!dtu) return res.status(404).json({ ok: false, error: "DTU not found" });
     if (dtu.ownerId !== userId) return res.status(403).json({ ok: false, error: "Not your DTU" });
@@ -49783,7 +49870,7 @@ app.post("/api/marketplace/submit", requireAuth(), perEndpointRateLimit("marketp
       artifact: dtu.artifact ? { ...dtu.artifact } : null,
       qualityTier: dtu.meta?.qualityTier,
       qualityScore: dtu.meta?.qualityScore,
-      price: Number(price || 0),
+      price: price ?? 0,
       currency: "concord_coin",
       listedAt: nowISO(),
       downloads: 0,
@@ -49837,14 +49924,15 @@ const COUNCIL_GATES = Object.freeze({
   },
 });
 
-// ── Royalty Rate Constants ───────────────────────────────────────────────────
+// ── Royalty policy (ruled 2026-12-26, policy-registry via engine) ──────────
+// Citation-type rates (derivative/adaptation/reference/extension) are
+// retired: generation alone prices the cascade in royalty-engine.js.
 const ROYALTY_RATES = Object.freeze({
-  derivative: 0.15,
-  adaptation: 0.10,
-  reference: 0.05,
-  extension: 0.08,
-  MAX_TOTAL: 0.30,
-  DEPTH_DECAY: 0.5,
+  initialRate: ECONOMIC_POLICY.royalty.initialRate,
+  floorRate: ECONOMIC_POLICY.royalty.floorRate,
+  maxDepth: ECONOMIC_POLICY.royalty.maxDepth,
+  poolCapRate: ECONOMIC_POLICY.royalty.poolCapRate,
+  sellerFloorRate: ECONOMIC_POLICY.royalty.sellerFloorRate,
 });
 
 // ── Creative Registry (in-memory) ───────────────────────────────────────────
@@ -50156,54 +50244,60 @@ function evaluateForCreativeGlobal(entityId, dtu) {
 
 // ── Royalty Cascade Computation ──────────────────────────────────────────────
 
-function computeRoyaltyCascade(dtu) {
-  const royalties = [];
+function royaltyRecipientsForDtu(dtu) {
+  // BFS lineage parents: direct parents are generation 0, their
+  // parents generation 1, to depth 50. Citation weights ride the
+  // lineage record when present (equal default). A parent with no
+  // resolvable creator is an invalid recipient -> engine escrow.
+  const recipients = [];
   const visited = new Set();
-
-  function walkLineage(currentDtu, depth) {
-    const parents = currentDtu.lineage?.parents || [];
+  const queue = [{ node: dtu, generation: -1 }];
+  while (queue.length) {
+    const { node, generation } = queue.shift();
+    const parents = node.lineage?.parents || [];
     for (const parentId of parents) {
-      if (visited.has(parentId)) continue;
+      const gen = generation + 1;
+      if (gen > ROYALTY_RATES.maxDepth || visited.has(parentId)) continue;
       visited.add(parentId);
       const parent = STATE.dtus.get(parentId) || rehydrateDTU(parentId);
-      if (!parent) continue;
-      if (!parent.meta?.createdBy && !parent.ownerId) continue;
-
-      const citationType = currentDtu.lineage?.citationType || "reference";
-      const baseRate = ROYALTY_RATES[citationType] || ROYALTY_RATES.reference;
-      const depthMultiplier = Math.pow(ROYALTY_RATES.DEPTH_DECAY, depth);
-      const rate = baseRate * depthMultiplier;
-
-      if (rate >= 0.005) {
-        royalties.push({
-          sourceDtuId: parentId,
-          originalCreator: parent.meta?.createdBy || parent.ownerId,
-          citationType,
-          rate,
-          depth,
-          sourceTitle: (parent.human?.summary || parent.title || "").slice(0, 50),
-        });
-      }
-
-      if (depth < 5) {
-        walkLineage(parent, depth + 1);
-      }
+      const weight = Number(
+        node.lineage?.citationWeights?.[parentId] ??
+        node.lineage?.weights?.[parentId] ?? 1);
+      recipients.push({
+        recipientId: parent?.meta?.createdBy || parent?.ownerId || null,
+        contentId: parentId,
+        generation: gen,
+        weight: Number.isFinite(weight) && weight > 0 ? weight : 1,
+        valid: !!(parent?.meta?.createdBy || parent?.ownerId),
+        sourceTitle: (parent?.human?.summary || parent?.title || "").slice(0, 50),
+      });
+      if (parent) queue.push({ node: parent, generation: gen });
     }
   }
+  return recipients;
+}
 
-  walkLineage(dtu, 0);
-
-  // Cap total royalties
-  const totalRate = royalties.reduce((sum, r) => sum + r.rate, 0);
-  if (totalRate > ROYALTY_RATES.MAX_TOTAL) {
-    const scaleFactor = ROYALTY_RATES.MAX_TOTAL / totalRate;
-    for (const r of royalties) {
-      r.rate *= scaleFactor;
-      r.rate = Math.round(r.rate * 10000) / 10000;
-    }
-  }
-
-  return royalties;
+function computeRoyaltyCascade(dtu, grossPrice = null) {
+  const price = grossPrice ?? dtu.marketplace?.price ?? 100;
+  const sellerId = dtu.marketplace?.seller || dtu.meta?.createdBy || dtu.ownerId;
+  const quote = quoteRoyalties({
+    gross: price,
+    sellerId,
+    emergent: typeof sellerId === "string" &&
+      (sellerId.startsWith("ent_") || sellerId.startsWith("__")),
+    recipients: royaltyRecipientsForDtu(dtu),
+  });
+  return quote.allocations.map(a => ({
+    sourceDtuId: a.contentId,
+    originalCreator: a.recipientId,
+    generation: a.generation,
+    depth: a.generation,
+    weight: a.weight,
+    rate: a.effectiveRate,
+    amount: a.amount,
+    amountCents: a.amountCents,
+    escrow: a.escrow,
+  }));
 }
 
 // ── Scope Promotion Macro (Dual Global) ─────────────────────────────────────
@@ -50511,81 +50605,135 @@ register("marketplace", "purchaseWithRoyalties", async (ctx, input) => {
     return { ok: true, purchasedDtuId: clone.id, price: 0, royalties: [], grantedScopes: clone.license.scopes };
   }
 
-  const platformFee = price * 0.05;
-  const creatorPool = price * 0.95;
+  // Ruled 2026-12-26: 6% marketplace fee, royalties through THE
+  // royalty engine on net (gen 0 = 21% of net, pool cap 30% of net,
+  // seller floor 70% of net). Quote amounts are settlement amounts.
+  const sellerIdPaid = dtu.marketplace.seller || dtu.meta?.createdBy || dtu.ownerId;
+  const buyerIdPaid = ctx?.actor?.userId || ctx?.actor?.id;
+  const copyId = uid("dtu");
+  const royaltyQuote = quoteRoyalties({
+    gross: price,
+    sellerId: sellerIdPaid,
+    buyerId: buyerIdPaid,
+    emergent: typeof sellerIdPaid === "string" &&
+      (sellerIdPaid.startsWith("ent_") || sellerIdPaid.startsWith("__")),
+    recipients: royaltyRecipientsForDtu(dtu),
+  });
+  const platformFee = royaltyQuote.fee;
+  const remainingPool = royaltyQuote.seller;
+  const royalties = royaltyQuote.allocations;
 
-  const royalties = computeRoyaltyCascade(dtu);
+  // Settle the royalty pool through the engine. Music sales write
+  // their legs via the music settler (external mode: payment targets sum
+  // with seller + fee to the price); other sales write engine ledger
+  // rows directly (seller remainder credited separately below).
+  // Micro-allocations accrue, invalid recipients escrow, refund
+  // offsets repay — never Concord revenue, never a royalty keep.
+  // Audit 1 A1: the WHOLE paid settlement — royalty-engine state,
+  // music outer settle (settleMusic), platform-fee bridge, seller
+  // credit, buyer debit — commits or rolls back as one db.transaction.
+  // Engine state can no longer commit before an outer settle throws;
+  // a failed checkout leaves nothing and the buyer may retry.
+  let clone = null;
   const payments = [];
-  let remainingPool = reviewedOffer ? price - Math.round(platformFee * 100) / 100 : creatorPool;
-
-  const pendingRoyaltyRecords = [];
-  for (const royalty of royalties) {
-    const amount = Math.round(creatorPool * royalty.rate * 100) / 100;
-    remainingPool -= amount;
-
-    // Hold in escrow only when the recipient is no account at all: a real user
-    // with no in-memory wallet entry yet is still paid (their balance lives on
-    // the ledger).
-    const recipientWallet = STATE.economic?.wallets?.get(royalty.originalCreator) || (isKnownAccount(royalty.originalCreator) ? getWallet(royalty.originalCreator) : null);
-    const paymentTarget = recipientWallet ? royalty.originalCreator : "escrow";
-    payments.push({
-      recipient: paymentTarget,
-      originalRecipient: recipientWallet ? undefined : royalty.originalCreator,
-      amount,
-      type: "royalty",
-      citationType: royalty.citationType,
-      sourceDtuId: royalty.sourceDtuId,
-      depth: royalty.depth,
-      escrowed: !recipientWallet,
+  const pendingRoyaltyRecordIds = [];
+  const settlePaidSale = () => {
+  let royaltySettlement = { payouts: [] };
+  if (db && !reviewedOffer) {
+    // Canonical settlement (Phase 2b-1): buyer debit, seller credit
+    // (earned-stamped MARKETPLACE_PURCHASE), 6% fee and royalty legs
+    // in one engine settle — no wallet-bridge TRANSFER rows. The
+    // in-memory wallet cache syncs from the ledger on read.
+    const settled = settleTransaction(db, {
+      type: "marketplace",
+      payerId: buyerIdPaid,
+      payeeId: sellerIdPaid,
+      amount: price,
+      refId: `purchase:${copyId}`,
+      royaltyRecipients: royaltyRecipientsForDtu(dtu),
+      emergent: typeof sellerIdPaid === "string" &&
+        (sellerIdPaid.startsWith("ent_") || sellerIdPaid.startsWith("__")),
+      royaltyRole: "royalty",
+      royaltyRefId: `purchase:${dtuId}:${copyId}:royalties`,
+      sourceTxId: `purchase:${copyId}`,
+      contentId: dtuId,
+      metadata: { rail: "macro_purchase_with_royalties", dtuId },
     });
+    if (!settled.ok) throw new Error(settled.error || "settlement_failed");
+    royaltySettlement = settled.royaltySettlement || { payouts: [] };
+  } else if (db && royalties.length) {
+    // FENCED (named reason): music reviewed-offer legs are written by
+    // settleMusic against the external offer; royalty state settles
+    // here in external mode, atomically with those legs (Audit 1 A1).
+    royaltySettlement = settleRoyaltyAllocations(db, {
+      allocations: royalties,
+      sellerId: sellerIdPaid,
+      sourceTxId: `purchase:${copyId}`,
+      contentId: dtuId,
+      refId: `purchase:${dtuId}:${copyId}:royalties`,
+      role: "royalty",
+      debitSeller: false,
+      ledgerMode: "external",
+    });
+  }
 
-    // Create royalty DTU for audit trail
-    const royaltyDtuId = uid("dtu");
+  payments.length = 0;
+  const pendingRoyaltyRecords = [];
+  for (const payout of royaltySettlement.payouts) {
+    for (const leg of payout.legs.filter(l => !l.fromAccrual)) {
+      payments.push({
+        recipient: leg.target,
+        originalRecipient: leg.target !== payout.recipientId ? payout.recipientId : undefined,
+        amount: leg.amountCents / 100,
+        type: "royalty",
+        sourceDtuId: payout.contentId,
+        depth: payout.generation,
+        generation: payout.generation,
+        status: payout.status,
+        escrowed: payout.status === "escrow" || payout.status === "accrued",
+      });
+    }
     pendingRoyaltyRecords.push({
-      id: royaltyDtuId,
-      title: `Royalty: $${amount} to ${royalty.originalCreator}`,
+      id: uid("dtu"),
+      title: `Royalty: $${payout.amount} to ${payout.recipientId || "escrow"}`,
       tier: "regular",
       scope: "local",
       domain: "economy",
       tags: ["royalty", "audit"],
-      human: { summary: `Royalty: $${amount} to ${royalty.originalCreator} for ${royalty.citationType} of ${royalty.sourceTitle}` },
-      core: { claims: [`Amount: $${amount}`, `Type: ${royalty.citationType}`, `Depth: ${royalty.depth}`], definitions: [], invariants: [], examples: [], nextActions: [] },
+      human: { summary: `Royalty: $${payout.amount} to ${payout.recipientId || "escrow"} generation ${payout.generation} (${payout.status})` },
+      core: { claims: [`Amount: $${payout.amount}`, `Generation: ${payout.generation}`, `Status: ${payout.status}`], definitions: [], invariants: [], examples: [], nextActions: [] },
       machine: { kind: "royalty_record" },
-      lineage: { parents: [dtuId, royalty.sourceDtuId] },
+      lineage: { parents: [dtuId, payout.contentId] },
       authority: { score: 0.5 },
       meta: { createdBy: "system", type: "royalty_record", createdAt: new Date().toISOString() },
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     });
   }
-
-  // Seller gets the remainder
-  payments.push({
-    recipient: dtu.marketplace.seller || dtu.meta?.createdBy || dtu.ownerId,
-    amount: Math.round(remainingPool * 100) / 100,
-    type: "sale",
-  });
-
-  // Platform fee
-  payments.push({ recipient: "platform", amount: Math.round(platformFee * 100) / 100, type: "platform_fee" });
-
-  // Clone DTU to buyer — created BEFORE the credit loop because the
-  // idempotency key below references clone.id. (Previously the `const clone`
-  // declaration sat after this loop, so `clone.id` here hit a temporal-dead-zone
-  // ReferenceError and every PAID purchase threw before any wallet was credited.)
-  const buyerIdPaid = ctx?.actor?.userId || ctx?.actor?.id;
-  const copyId = uid("dtu");
-  if (reviewedOffer) {
-    try {
-      settleMusic(db, reviewedOffer, copyId, dtuId, buyerIdPaid, payments, PLATFORM_ACCOUNT_ID);
-    } catch (error) {
-      structuredLog("error", "music_checkout_failed", { dtuId, error: error.message });
-      return { ok: false, error: "Checkout was not completed. Check your library before retrying." };
+  // No DB (minimal build): royalty legs still price into payments so
+  // the split conserves; wallet credits below carry them.
+  if (!db) {
+    for (const a of royalties) {
+      payments.push({
+        recipient: a.escrow ? "escrow" : a.recipientId,
+        originalRecipient: a.escrow ? a.recipientId : undefined,
+        amount: a.amount, type: "royalty", sourceDtuId: a.contentId,
+        depth: a.generation, generation: a.generation, escrowed: a.escrow,
+      });
     }
   }
-  for (const record of pendingRoyaltyRecords) STATE.dtus.set(record.id, record);
+
+  payments.push({ recipient: sellerIdPaid, amount: remainingPool, type: "sale" });
+  payments.push({ recipient: "platform", amount: platformFee, type: "platform_fee" });
+
+  if (reviewedOffer) {
+    // Throws propagate: the outer db.transaction rolls back the
+    // royalty-engine state with the music legs (Audit 1 A1).
+    settleMusic(db, reviewedOffer, copyId, dtuId, buyerIdPaid, payments, PLATFORM_ACCOUNT_ID);
+  }
+  for (const record of pendingRoyaltyRecords) { pendingRoyaltyRecordIds.push(record.id); STATE.dtus.set(record.id, record); }
   const grantPaid = buyerIdPaid ? dtuGrantPurchaseScopes(dtu, buyerIdPaid, dtu.marketplace || {}) : { scopes: [] };
-  const clone = JSON.parse(JSON.stringify(dtu));
+  clone = JSON.parse(JSON.stringify(dtu));
   clone.id = copyId;
   clone.origin = { kind: "acquired", parentId: dtuId, recordedAt: nowISO() };
   clone.visibility = "private";
@@ -50606,44 +50754,17 @@ register("marketplace", "purchaseWithRoyalties", async (ctx, input) => {
   // ── ACTUALLY CREDIT WALLETS ──────────────────────────────────────
   // Every payment computed above MUST hit the wallet immediately.
   // No deferred settlement — creators get paid the instant a sale happens.
-  for (const payment of reviewedOffer ? [] : payments) {
-    if (payment.type === "platform_fee" && payment.amount > 0) {
-      // Platform fee — bridge straight into economy_ledger under the
-      // canonical PLATFORM_ACCOUNT_ID, mirroring the "Bridge marketplace fee
-      // to economy ledger" pattern the /api/economic/marketplace purchase
-      // path already uses (server.js, `credit-wallet: 'marketplace_sale'`
-      // handler above). Money-hygiene fix (found proving P-D's dream-purchase
-      // conservation test): this branch used to be skipped entirely
-      // (`payment.recipient !== "platform"` excluded it), so the 5% platform
-      // fee was debited from the buyer's payment but never credited to
-      // anyone — real revenue silently vanishing from the ledger on every
-      // paid dtu.marketplace purchase, not just dreams.
-      if (db) {
-        try {
-          db.prepare(`
-            INSERT INTO economy_ledger (id, type, from_user_id, to_user_id, amount, fee, net, status, metadata_json, request_id, ip, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-          `).run(
-            generateTxId(), 'FEE', null, PLATFORM_ACCOUNT_ID, payment.amount, 0, payment.amount, 'complete',
-            JSON.stringify({ source: 'purchase_with_royalties', dtuId, sourceType: 'MARKETPLACE_PURCHASE', bridged: true }),
-            null, null, new Date().toISOString().replace('T', ' ').replace('Z', ''),
-          );
-        } catch (e) {
-          structuredLog("error", "platform_fee_bridge_failed", { amount: payment.amount, error: e?.message });
-        }
-      }
-      continue;
-    }
+  for (const payment of (reviewedOffer || db) ? [] : payments.filter(p => p.type !== "royalty")) {
     if (payment.recipient && payment.recipient !== "platform" && payment.amount > 0) {
-      try {
-        creditWallet(
-          payment.recipient,
-          payment.amount,
-          `${payment.type === "royalty" ? "Royalty" : "Sale"}: ${dtu.title || dtuId} (${payment.type})`,
-          `purchase:${dtuId}:${clone.id}:${payment.recipient}`  // idempotency key
-        );
-      } catch (_e) {
-        structuredLog("error", "wallet_credit_failed", { recipient: payment.recipient, amount: payment.amount, error: _e?.message });
+      const creditRefId = `purchase:${dtuId}:${clone.id}:${payment.recipient}`;
+      creditWallet(
+        payment.recipient,
+        payment.amount,
+        `${payment.type === "royalty" ? "Royalty" : "Sale"}: ${dtu.title || dtuId} (${payment.type})`,
+        creditRefId  // idempotency key
+      );
+      if (db && !checkRefIdProcessed(db, creditRefId).exists) {
+        throw new Error(`wallet_credit_failed: ${payment.recipient}`);
       }
     }
   }
@@ -50660,13 +50781,26 @@ register("marketplace", "purchaseWithRoyalties", async (ctx, input) => {
   // from nothing on every paid dtu.marketplace purchase. debitWallet() closes
   // that gap with a single-sided TRANSFER row (from=buyerId, to=null) that
   // CREDIT_ROW_PREDICATE already treats correctly.
-  try {
+  {
     const buyerId = ctx?.actor?.userId;
-    if (!reviewedOffer && buyerId && price > 0) {
-      debitWallet(buyerId, price, `Purchase: ${dtu.title || dtuId}`, `purchase:${dtuId}:${clone.id}:${buyerId}:debit`);
+    if (!reviewedOffer && !db && buyerId && price > 0) {
+      const debitRefId = `purchase:${dtuId}:${clone.id}:${buyerId}:debit`;
+      debitWallet(buyerId, price, `Purchase: ${dtu.title || dtuId}`, debitRefId);
+      if (db && !checkRefIdProcessed(db, debitRefId).exists) {
+        throw new Error("buyer_debit_failed");
+      }
     }
-  } catch (_e) {
-    structuredLog("error", "buyer_debit_failed", { error: _e?.message });
+  }
+  };
+  try {
+    if (db) db.transaction(settlePaidSale)();
+    else settlePaidSale();
+  } catch (error) {
+    // Rollback already undid every DB leg; drop the in-memory copies.
+    STATE.dtus.delete(copyId);
+    for (const id of pendingRoyaltyRecordIds) STATE.dtus.delete(id);
+    structuredLog("error", "purchase_checkout_failed", { dtuId, error: error.message });
+    return { ok: false, error: "Checkout was not completed. Check your library before retrying." };
   }
   // Sprint 1 — award marketplace XP to seller + buyer. awardMarketplaceSaleXP
   // was built-but-unwired (zero non-test callers); the royalty-aware purchase
@@ -50745,7 +50879,8 @@ register("marketplace", "purchaseWithRoyalties", async (ctx, input) => {
       platformFee: Math.round(platformFee * 100) / 100,
       sellerReceived: Math.round(remainingPool * 100) / 100,
       royaltiesPaid: payments.filter(p => p.type === "royalty"),
-      totalRoyaltyPercent: Math.round(royalties.reduce((s, r) => s + r.rate, 0) * 100),
+      totalRoyaltyPercent: royaltyQuote.netCents ? Math.round((royaltyQuote.poolCents / royaltyQuote.netCents) * 100) : 0,
+      royaltyQuote: { fee: royaltyQuote.fee, net: royaltyQuote.net, pool: royaltyQuote.pool, seller: royaltyQuote.seller, policyVersion: royaltyQuote.policyVersion },
     },
   };
 }, { description: "Purchase a marketplace listing with royalty cascade." });
@@ -50846,8 +50981,8 @@ register("scope", "royaltyPreview", async (ctx, input) => {
   // handler's not-found body).
   const royaltyReadDenial = dtuReadDenial(ctx, dtu, ctxMayReadDtu, { ok: false, status: 404, error: "dtu_not_found" });
   if (royaltyReadDenial) return royaltyReadDenial;
-  const royalties = computeRoyaltyCascade(dtu);
-  return { ok: true, royalties, totalRate: royalties.reduce((s, r) => s + r.rate, 0) };
+  const royalties = computeRoyaltyCascade(dtu, input?.price ?? dtu.marketplace?.price ?? 100);
+  return { ok: true, royalties, totalRate: royalties.reduce((s, r) => s + r.rate, 0), policyVersion: POLICY_VERSION };
   } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 }, { description: "Preview royalty cascade for a DTU." });
 
@@ -61411,7 +61546,7 @@ function initChatSocketHandlers(io) {
                       const _cTokens = Math.min(CHAT_CONTINUE_TOKENS, _streamMaxTokens);
                       const _cTimeout = setTimeout(() => _cAc.abort(), resolveChatTimeoutMs(_cTokens));
                       try {
-                        const _cRes = await fetch(`${_streamBrainUrl}/api/chat`, {
+                          const _cRes = await fetch(`${_streamBrainUrl}/api/chat`, {
                           method: "POST",
                           headers: { "Content-Type": "application/json" },
                           body: JSON.stringify({
@@ -71449,14 +71584,13 @@ app.get("/api/economy/balance", requireAuth(), (req, res) => {
 });
 
 // GET /api/economy/fees — return the public fee schedule.
-// GB-1630 (founder ruling, 2026-12-02): this endpoint serves the ONE public
-// model from server/economy/fees.js — a 2% Concord Coin fee plus a 4%
-// marketplace fee (6% combined on a marketplace purchase), charged only
-// at transaction, with fee revenue split 80/10/10. It previously served the
-// retired ECONOMIC_CONFIG schedule (4% plus a 70/20/10 seller split).
-// server/economy/routes.js serves the identical payload for the same path.
+// Ramaj ruling 2026-12-26: this endpoint serves the ONE ruled model from
+// server/economy/policy-registry.js — 6% flat marketplace total, cash-out
+// 1% capped $25 ($5 minimum), royalty payout 0%, allocation staged on
+// distributable fee profit only. server/economy/routes.js serves the
+// identical payload for the same path.
 app.get("/api/economy/fees", (req, res) => {
-  res.json({ ok: true, fees: FEES, feeSplit: FEE_SPLIT, platformAccount: PLATFORM_ACCOUNT_ID });
+  res.json({ ok: true, fees: FEES, policy: ECONOMIC_POLICY, policyVersion: POLICY_VERSION, platformAccount: PLATFORM_ACCOUNT_ID });
 });
 
 // GET /api/economy/transactions — list the current user's transactions.
@@ -90153,15 +90287,18 @@ const STRIPE_ENABLED = _economyStripeSecretKey() !== '';
 
 // ---- Economic Constants ----
 const ECONOMIC_CONFIG = Object.freeze({
-  TOKEN_PURCHASE_FEE: 0.0146,        // 1.46% fee on token purchases
-  MARKETPLACE_FEE: 0.04,              // 4% marketplace fee (plus the 2% coin fee = 6% marketplace total)
+  // Derived from the policy registry via fees.js — never restated here.
+  // TOKEN_PURCHASE is the legacy 1.46% deposit rate (unruled; the ruled
+  // deposit figure is still an unapproved candidate, never settled at).
+  TOKEN_PURCHASE_FEE: FEES.TOKEN_PURCHASE,
+  MARKETPLACE_FEE: FEES.MARKETPLACE_PURCHASE, // ruled 6% flat total
 
   // GB-1630 (founder ruling, 2026-12-02): the Pro $12/mo and Teams
   // $29/seat subscription tiers are RETIRED — the platform has no
   // subscriptions and no ads; the only tier is free. The old 70/20/10
   // seller split and the royalty decay wheel are retired with them:
   // marketplace sales charge the one public model (server/economy/fees.js,
-  // 4% + 2% at transaction) and royalties run through
+  // 6% flat total at transaction) and royalties run through
   // server/economy/royalty-cascade.js, the schedule of record.
 
   // Token packages (CT = Concord Tokens)
@@ -90359,7 +90496,7 @@ function logTransaction(tx) {
   }
 }
 
-// ---- Token Purchase System (1.46% fee) ----
+// ---- Token Purchase System (legacy 1.46% deposit rate, unruled) ----
 
 // GET /api/economic/config — return the plan and fee model for the billing page.
 // GB-1630 (2026-12-02): no subscription tiers exist to return. The payload
@@ -90373,10 +90510,11 @@ app.get('/api/economic/config', (req, res) => {
     fees: {
       tokenPurchase: FEES.TOKEN_PURCHASE,
       marketplace: FEES.MARKETPLACE_PURCHASE,
-      marketplaceTotal: Math.round((FEES.MARKETPLACE_PURCHASE + UNIVERSAL_FEE_RATE) * 10000) / 10000,
+      marketplaceTotal: FEES.MARKETPLACE_PURCHASE,
       withdrawal: FEES.WITHDRAWAL,
     },
-    feeSplit: FEE_SPLIT,
+    policy: ECONOMIC_POLICY,
+    policyVersion: POLICY_VERSION,
     stripeEnabled: STRIPE_ENABLED,
   });
 });
@@ -90689,7 +90827,7 @@ app.get('/api/economic/marketplace/types', (req, res) => {
   res.json({ assetTypes: MARKETPLACE_ASSET_TYPES });
 });
 
-// ---- Royalty Wheel ----
+// ---- Royalty cascade (retired wheel removed) ----
 // GB-1630 (2026-12-02): REMOVED. Royalties run through
 // server/economy/royalty-cascade.js (see the marketplace buy handler).
 
@@ -92173,6 +92311,13 @@ app.post('/api/artistry/marketplace/purchase', (req, res) => {
     if (!sellerId) return res.status(400).json({ error: 'Listing has no owner' });
     if (buyerId === sellerId) return res.status(400).json({ error: 'Cannot purchase your own listing' });
 
+    // Money-off gate (Phase 1 slice 5): paid artistry purchases refuse
+    // before any purchase record/ledger/license; price-0 still grants.
+    // Paid with no DB cannot settle, so it must not grant either.
+    const moneyGate = assertPaidPurchaseAllowed(price);
+    if (!moneyGate.ok) return res.status(402).json(moneyGate);
+    if (price > 0 && !db) return res.status(503).json({ ok: false, error: 'settlement_unavailable' });
+
     // ── Wash Trading Detection (Category 1: Adversarial) ───────────────
     const _washResult = detectWashTrading(buyerId, sellerId, req);
     let _artistryWashSuspicious = false;
@@ -92218,7 +92363,7 @@ app.post('/api/artistry/marketplace/purchase', (req, res) => {
       // State Machine: transition to PAID (balance validated, about to settle)
       try { transitionPurchase(db, purchaseId, 'PAID', { reason: 'balance_validated', actor: 'system' }); } catch (_e) { logger.debug('server', 'silent catch', { error: _e?.message }); }
 
-      // 2. Calculate marketplace fee (5%)
+      // 2. Calculate marketplace fee (ruled 6% flat total, fees.js / policy-registry)
       const { fee: marketplaceFee } = calculateFee('MARKETPLACE_PURCHASE', price);
       const afterFee = Math.round((price - marketplaceFee) * 100) / 100;
 
@@ -96965,7 +97110,7 @@ register("bounty", "resolve", (_ctx, input = {}) => {
     const losers  = stakes.filter(s => s.patch_choice !== Number(winningChoice));
     const winnerPool = winners.reduce((sum, s) => sum + s.stake_cc, 0);
     const loserPool  = losers.reduce((sum, s) => sum + s.stake_cc, 0);
-    const platformCut = Math.floor(loserPool * 0.05);
+    const platformCut = Math.floor(loserPool * ECONOMIC_POLICY.marketplace.rate);
     const distributable = loserPool - platformCut;
     let totalPaid = 0;
     if (winnerPool > 0) {
@@ -96980,7 +97125,7 @@ register("bounty", "resolve", (_ctx, input = {}) => {
     db.prepare(`UPDATE autofix_proposals SET status = 'resolved', pr_url = ? WHERE id = ?`).run(prUrl, autofixId);
     return { ok: true, autofixId, winningChoice, paid: totalPaid, winnerCount: winners.length, currency: "CC" };
   } catch (err) { return { ok: false, error: String(err?.message || err) }; }
-}, { note: "Resolve a bounty after maintainer merge. Pays winners proportionally; 5% platform cut on losing pool." });
+}, { note: "Resolve a bounty after maintainer merge. Pays winners proportionally; 6% platform cut on losing pool (ruled marketplace rate)." });
 
 // HV-13 port gate (Mega Plan v2 §6): the propose_from_fix macro registers
 // only when CONCORD_BOUNTY_PROPOSE_FROM_FIX=1 — off by default, the macro

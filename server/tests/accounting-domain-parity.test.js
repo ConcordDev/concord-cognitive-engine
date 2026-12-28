@@ -451,7 +451,7 @@ describe("accounting — customers + vendors", () => {
     assert.equal(listB.result.customers.length, 0);
   });
 
-  it("creates a 1099 vendor and stores tax id", () => {
+  it("creates a 1099 vendor and stores only masked tax id (slice 10)", () => {
     call("coa-list", ctxA);
     const r = call("vendors-create", ctxA, { name: "Designer Jane", is1099: true, taxId: "12-3456789", paymentTerms: "net15" });
     assert.equal(r.ok, true);
@@ -1151,7 +1151,7 @@ describe("accounting — [M] 1099 / W-2 IRS FIRE export", () => {
     const day = `${year}-06-01`;
     const bill = call("bills-create", ctxA, { vendorId: v.id, total: 2500, expenseAccountId: exp.id, issuedAt: day, dueAt: day }).result.bill;
     call("bills-pay", ctxA, { id: bill.id, paidAt: day });
-    const r = call("efile-1099-fire", ctxA, { year, payer: { name: "My LLC", tin: "98-7654321" } });
+    const r = call("efile-1099-fire", ctxA, { year, payer: { name: "My LLC", tin: "98-7654321" }, payeeTins: { [v.id]: "12-3456789" } }); // TIN transient, not stored (slice 10)
     assert.equal(r.ok, true);
     assert.equal(r.result.payeeCount, 1);
     assert.equal(r.result.totalReported, 2500);

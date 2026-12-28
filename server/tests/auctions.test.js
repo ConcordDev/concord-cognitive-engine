@@ -74,21 +74,22 @@ function memDb() {
             }
             return { changes: 1 };
           }
-          if (n.startsWith("SELECT concordia_credits AS balance FROM users")) {
+          if (n.startsWith("SELECT sparks AS balance FROM users")) {
             // get
             return null;
           }
-          if (n.startsWith("UPDATE users SET concordia_credits = concordia_credits - ?")) {
+          if (n.startsWith("UPDATE users SET sparks = sparks - ?")) {
             const [amount, userId] = args;
+            if ((t.wallets.get(userId) || 0) < amount) return { changes: 0 };
             t.wallets.set(userId, (t.wallets.get(userId) || 0) - amount);
             return { changes: 1 };
           }
-          if (n.startsWith("UPDATE users SET concordia_credits = concordia_credits + ?")) {
+          if (n.startsWith("UPDATE users SET sparks = sparks + ?")) {
             const [amount, userId] = args;
             t.wallets.set(userId, (t.wallets.get(userId) || 0) + amount);
             return { changes: 1 };
           }
-          if (n.startsWith("INSERT INTO reward_ledger")) {
+          if (n.startsWith("INSERT INTO sparks_ledger")) {
             t.ledger.push({ userId: args[1], amount: args[2], ref: args[3] });
             return { changes: 1 };
           }
@@ -101,7 +102,7 @@ function memDb() {
           return { changes: 0 };
         },
         get: (...args) => {
-          if (n.startsWith("SELECT concordia_credits AS balance FROM users WHERE id = ?")) {
+          if (n.startsWith("SELECT sparks AS balance FROM users WHERE id = ?")) {
             const balance = t.wallets.get(args[0]);
             return balance !== undefined ? { balance } : null;
           }
@@ -205,29 +206,32 @@ describe("Phase V1 — auctions", () => {
   });
 
   it("buyout triggers instant settle", () => {
-    db._seedDtu("dtu_1", "seller");
-    const c = createAuction(db, "seller", { itemId: "dtu_1", startCc: 100, buyoutCc: 500 });
+    // Gameplay inventory item (Sparks); DTU canonical CC buyout is
+    // covered against real sqlite in auctions-realdb + phase2b pin.
+    db._seedInventory("seller", "widget", 1);
+    const c = createAuction(db, "seller", { itemKind: "inventory", itemId: "widget", startCc: 100, buyoutCc: 500 });
     db._seedWallet("buyer", 1000);
+    db._seedWallet("seller", 0);
     const r = placeBid(db, c.auctionId, "buyer", 500);
     assert.equal(r.ok, true);
     assert.equal(r.settled, true);
-    // DTU ownership transferred.
-    assert.equal(db._t.dtus.get("dtu_1").creator_id, "buyer");
+    assert.equal(db._t.wallets.get("seller"), 470); // 500 - 6% fee
     // Auction marked sold.
     assert.equal(db._t.auctions.get(c.auctionId).status, "sold");
   });
 
-  it("seller payout = bid - 5% platform fee", () => {
-    db._seedDtu("dtu_1", "seller");
-    const c = createAuction(db, "seller", { itemId: "dtu_1", startCc: 100 });
+  it("seller payout = bid - ruled 6% marketplace fee (Ramaj 2026-12-26)", () => {
+    db._seedInventory("seller", "widget", 1);
+    const c = createAuction(db, "seller", { itemKind: "inventory", itemId: "widget", startCc: 100 });
     db._seedWallet("bidder", 500);
+    db._seedWallet("seller", 0);
     placeBid(db, c.auctionId, "bidder", 200);
     // Force settle.
     const r = settleAuction(db, c.auctionId, { reason: "manual" });
     assert.equal(r.ok, true);
-    assert.equal(r.platformFee, 10);  // 5% of 200
-    assert.equal(r.sellerPayout, 190);
-    assert.equal(db._t.wallets.get("seller"), 190);
+    assert.equal(r.platformFee, 12);  // 6% of 200
+    assert.equal(r.sellerPayout, 188);
+    assert.equal(db._t.wallets.get("seller"), 188);
   });
 
   it("cancel with bids rejected", () => {

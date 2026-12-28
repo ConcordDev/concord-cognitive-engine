@@ -7,7 +7,7 @@
 // assertion below is a genuine DB round-trip: the SQL really ran, the wallet
 // column really moved, the price-history row was really written.
 //
-// It asserts COMPUTED values (5% platform fee math, snipe-window extension,
+// It asserts COMPUTED values (6% platform fee math, snipe-window extension,
 // refund of the outbid leader, price-history stats) — not just { ok:true }.
 
 import { describe, it, beforeEach } from "node:test";
@@ -27,18 +27,29 @@ import {
 } from "../lib/auctions.js";
 import { up as upAuctions } from "../migrations/220_auction_house.js";
 import { up as upPriceHistory } from "../migrations/271_auction_price_history.js";
+import { getBalance } from "../economy/balances.js";
 
 function freshDb() {
   const db = new Database(":memory:");
   upAuctions(db);
   upPriceHistory(db);
-  // Concord Coin balances live in users.concordia_credits; the wallet
-  // primitives log to reward_ledger. dtus is needed for the DTU ownership
-  // transfer on settlement.
+  // Phase 2b-1: DTU auctions settle canonical CC escrow through the
+  // economy ledger (money-on in-file); inventory is Sparks. dtus is
+  // needed for the DTU ownership transfer on settlement.
+  process.env.CONCORD_MONEY_LIVE = "1";
   db.exec(`
     CREATE TABLE users (
       id TEXT PRIMARY KEY,
-      concordia_credits REAL NOT NULL DEFAULT 0
+      concordia_credits REAL NOT NULL DEFAULT 0,
+      sparks INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE TABLE sparks_ledger (
+      id TEXT PRIMARY KEY, user_id TEXT, delta REAL, reason TEXT, world_id TEXT
+    );
+    CREATE TABLE economy_ledger (
+      id TEXT PRIMARY KEY, type TEXT, from_user_id TEXT, to_user_id TEXT,
+      amount REAL, fee REAL, net REAL, status TEXT, metadata_json TEXT,
+      request_id TEXT, ip TEXT, created_at TEXT, ref_id TEXT
     );
     CREATE TABLE reward_ledger (
       id TEXT PRIMARY KEY, user_id TEXT, kind TEXT,
@@ -59,14 +70,19 @@ function freshDb() {
   return db;
 }
 
+let fundSeq = 0;
 function fund(db, userId, amount) {
-  db.prepare(`
-    INSERT INTO users (id, concordia_credits) VALUES (?, ?)
-    ON CONFLICT(id) DO UPDATE SET concordia_credits = concordia_credits + excluded.concordia_credits
-  `).run(userId, amount);
+  db.prepare(`INSERT INTO users (id, sparks) VALUES (?, ?)
+    ON CONFLICT(id) DO UPDATE SET sparks = sparks + excluded.sparks`).run(userId, amount);
+  if (amount > 0) {
+    db.prepare(`INSERT INTO economy_ledger
+      (id,type,from_user_id,to_user_id,amount,fee,net,status,metadata_json,created_at,ref_id)
+      VALUES (?, 'TOKEN_PURCHASE', NULL, ?, ?, 0, ?, 'complete', '{}', datetime('now'), ?)`)
+      .run(`seed_${userId}_${++fundSeq}`, userId, amount, amount, `seed:${userId}:${fundSeq}`);
+  }
 }
 function balance(db, userId) {
-  return db.prepare(`SELECT concordia_credits AS b FROM users WHERE id = ?`).get(userId)?.b ?? 0;
+  return getBalance(db, userId).balance;
 }
 function seedDtu(db, id, owner) {
   db.prepare(`INSERT INTO dtus (id, creator_id) VALUES (?, ?)`).run(id, owner);
@@ -158,16 +174,16 @@ describe("auctions — real sqlite round-trip", () => {
     assert.equal(a.ends_at, endSoon + 60, "snipe extends by 60s");
   });
 
-  it("settle pays seller bid − 5% fee, transfers DTU, writes price-history", () => {
+  it("settle pays seller bid - 6% ruled fee, transfers DTU, writes price-history", () => {
     fund(db, "bidder", 1000);
     fund(db, "seller", 0);
     const c = createAuction(db, "seller", { itemKind: "dtu", itemId: "dtu_1", startCc: 100, worldId: "tunya" });
     placeBid(db, c.auctionId, "bidder", 200);
     const s = settleAuction(db, c.auctionId, { reason: "manual" });
     assert.equal(s.ok, true);
-    assert.equal(s.platformFee, 10);      // 5% of 200
-    assert.equal(s.sellerPayout, 190);
-    assert.equal(balance(db, "seller"), 190);
+    assert.equal(s.platformFee, 12);      // 6% ruled fee of 200
+    assert.equal(s.sellerPayout, 188);
+    assert.equal(balance(db, "seller"), 188, "200 - 6% ruled fee");
     // DTU ownership really transferred.
     assert.equal(db.prepare(`SELECT creator_id FROM dtus WHERE id = 'dtu_1'`).get().creator_id, "bidder");
     // Auction marked sold.
@@ -187,7 +203,7 @@ describe("auctions — real sqlite round-trip", () => {
     assert.equal(r.ok, true);
     assert.equal(r.settled, true);
     assert.equal(db.prepare(`SELECT status FROM auctions WHERE id = ?`).get(c.auctionId).status, "sold");
-    assert.equal(balance(db, "seller"), 475, "500 − 5% fee");
+    assert.equal(balance(db, "seller"), 470, "500 - 6% ruled fee");
   });
 
   it("sweepEndedAuctions settles past-deadline auctions", () => {

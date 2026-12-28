@@ -20,13 +20,18 @@ import { up as upBuyOrders } from "../migrations/227_auction_buy_orders.js";
 function freshDb() {
   const db = new Database(":memory:");
   upBuyOrders(db);
-  // Concord Coin balances live in users.concordia_credits (migration 045) and the
-  // wallet primitives in auctions.js log to reward_ledger (migration 296).
+  // Phase 2b-1: inventory buy orders are gameplay — Sparks wallet
+  // (users.sparks + sparks_ledger), CC refused. DTU orders settle
+  // canonical CC escrow (pinned in phase2b-canonical-engine).
   // player_inventory is needed for sell-side fills to prove ownership + delivery.
   db.exec(`
     CREATE TABLE users (
       id TEXT PRIMARY KEY,
-      concordia_credits REAL NOT NULL DEFAULT 0
+      concordia_credits REAL NOT NULL DEFAULT 0,
+      sparks INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE TABLE sparks_ledger (
+      id TEXT PRIMARY KEY, user_id TEXT, delta REAL, reason TEXT, world_id TEXT
     );
     CREATE TABLE reward_ledger (
       id TEXT PRIMARY KEY,
@@ -52,13 +57,13 @@ function freshDb() {
 
 function fund(db, userId, amount) {
   db.prepare(`
-    INSERT INTO users (id, concordia_credits) VALUES (?, ?)
-    ON CONFLICT(id) DO UPDATE SET concordia_credits = concordia_credits + excluded.concordia_credits
+    INSERT INTO users (id, sparks) VALUES (?, ?)
+    ON CONFLICT(id) DO UPDATE SET sparks = sparks + excluded.sparks
   `).run(userId, amount);
 }
 
 function balance(db, userId) {
-  return db.prepare(`SELECT concordia_credits AS balance FROM users WHERE id = ?`).get(userId)?.balance || 0;
+  return db.prepare(`SELECT sparks AS balance FROM users WHERE id = ?`).get(userId)?.balance || 0;
 }
 
 describe("Phase AC — buy orders", () => {
@@ -72,7 +77,7 @@ describe("Phase AC — buy orders", () => {
   it("placeBuyOrder escrows total = unit × qty up-front", () => {
     fund(db, "buyer", 1000);
     const r = placeBuyOrder(db, "buyer", {
-      worldId: "tunya",
+      worldId: "tunya", itemKind: "inventory",
       itemDescriptor: "rare_herb",
       unitPriceCc: 5,
       quantity: 100,
@@ -85,7 +90,7 @@ describe("Phase AC — buy orders", () => {
   it("placeBuyOrder rejects insufficient balance", () => {
     fund(db, "buyer", 50);
     const r = placeBuyOrder(db, "buyer", {
-      worldId: "tunya",
+      worldId: "tunya", itemKind: "inventory",
       itemDescriptor: "rare_herb",
       unitPriceCc: 5,
       quantity: 100,
@@ -106,8 +111,11 @@ describe("Phase AC — buy orders", () => {
     assert.equal(f.ok, true);
     assert.equal(f.fillQty, 40);
     assert.equal(f.payment, 200);
+    // Ruled 6% marketplace fee on fills too (Ramaj 2026-12-26).
+    assert.equal(f.platformFee, 12);
+    assert.equal(f.sellerPayout, 188);
     assert.equal(f.newStatus, "partial");
-    assert.equal(balance(db, "seller"), 200);
+    assert.equal(balance(db, "seller"), 188);
   });
 
   it("fillBuyOrder full flips status to 'filled'", () => {
@@ -163,8 +171,8 @@ describe("Phase AC — buy orders", () => {
 
   it("listOpenBuyOrders filters by world + item, sorts price-desc", () => {
     fund(db, "b1", 1000); fund(db, "b2", 1000); fund(db, "b3", 1000);
-    placeBuyOrder(db, "b1", { worldId: "tunya", itemDescriptor: "herb", unitPriceCc: 3, quantity: 10 });
-    placeBuyOrder(db, "b2", { worldId: "tunya", itemDescriptor: "herb", unitPriceCc: 7, quantity: 10 });
+    placeBuyOrder(db, "b1", { worldId: "tunya", itemKind: "inventory", itemDescriptor: "herb", unitPriceCc: 3, quantity: 10 });
+    placeBuyOrder(db, "b2", { worldId: "tunya", itemKind: "inventory", itemDescriptor: "herb", unitPriceCc: 7, quantity: 10 });
     placeBuyOrder(db, "b3", {       worldId: "cyber", itemKind: "inventory", itemDescriptor: "herb", unitPriceCc: 99, quantity: 10 });
     const open = listOpenBuyOrders(db, { worldId: "tunya", itemDescriptor: "herb" });
     assert.equal(open.length, 2);
