@@ -237,7 +237,7 @@ describe('poetry page', () => {
   });
 
   it('HEADER: shows the lens name signed-in', async () => {
-    authUser.current = { username: 'ramaj' };
+    authUser.current = { username: 'alex' };
     lensRun.mockResolvedValue(listed([]));
     const view = render(<PoetryLens />);
     expect(await view.findByRole('heading', { name: 'Poetry' })).toBeInTheDocument();

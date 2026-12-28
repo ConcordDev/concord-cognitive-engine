@@ -92,7 +92,7 @@ the explorer), and the shared Export button (Export as JSON / Export as CSV).
 - The explorer's two-step actions (Rank regions, Render map) sit idle-looking
   until pressed; a first-time user can read the empty tabs as broken. Surfacing
   what each tab will do before the press would help. (No visual decisions —
-  Ramaj decides look and feel.)
+  owner decides look and feel.)
 - The Actions cards mix data tools (Indicator, Compare, Catalog) with sharing
   tools (DM, Publish, Mint) in one undifferentiated list; grouping by intent
   would make the DM path easier to find.

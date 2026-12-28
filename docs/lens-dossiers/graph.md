@@ -44,4 +44,4 @@ Two views, switched by the buttons at the top of the lens:
 - The sky metaphor is strong but the two views' names (THE SKY / CHART ROOM) don't tell a first-time user which one is "browse everything" vs "my maps" until they click both; the Chart Room's explanatory copy does that work well once you're there.
 - The detail panel's lineage is presented as a raw list of DTU ids inside prose — accurate, but a reader can't act on those ids from the panel (no per-member open control was found in this walk).
 - The class key (B/A/F letters) reads as grades rather than categories until the legend is noticed.
-- No visual decisions are made here — look and feel are Ramaj's call.
+- No visual decisions are made here — look and feel are owner's call.

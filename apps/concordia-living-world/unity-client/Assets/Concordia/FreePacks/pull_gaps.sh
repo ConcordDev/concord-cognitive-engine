@@ -1,6 +1,6 @@
 #!/bin/bash
 set -u
-DEST="/Users/dutch/concord vs code/concord-cognitive-engine/apps/concordia-living-world/unity-client/Assets/Concordia/FreePacks"
+DEST="$HOME/concord vs code/concord-cognitive-engine/apps/concordia-living-world/unity-client/Assets/Concordia/FreePacks"
 LOG="$DEST/Logs/gaps.log"
 UA="ConcordiaFreePacksGaps/1.0"
 mkdir -p "$DEST"/{Fauna,Nature,VFX,Audio,Polish,Logs}
@@ -64,7 +64,7 @@ done
 # Expanded Aura manifest (gaps + polish — polish settings are bind steps, not files)
 python3 - <<'PY' >> "$LOG" 2>&1
 import json, os, time
-root = "/Users/dutch/concord vs code/concord-cognitive-engine/apps/concordia-living-world/unity-client/Assets/Concordia/FreePacks"
+root = os.path.expanduser("~/concord vs code/concord-cognitive-engine/apps/concordia-living-world/unity-client/Assets/Concordia/FreePacks")
 sections = ["Quaternius","KenneyUI","GameIcons","FoozleUI","TinyRPGUI","ambientCG","Fauna","Nature","VFX","Audio","Polish"]
 packs = {}
 for name in sections:
@@ -141,4 +141,4 @@ PY
 
 echo "---- $(date) GAPS DONE ----" >> "$LOG"
 du -sh "$DEST"/* >> "$LOG" 2>/dev/null
-df -h /Users/dutch | tail -1 >> "$LOG"
+df -h ~ | tail -1 >> "$LOG"

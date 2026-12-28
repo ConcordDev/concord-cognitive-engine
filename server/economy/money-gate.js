@@ -4,7 +4,7 @@
 //
 // Founder ruling (standing): money stays OFF until the lens walk is done
 // and every surface is usable and trustworthy; money switches on only by
-// Ramaj's explicit ruling. Before this module, "money off" was config
+// Owner's explicit ruling. Before this module, "money off" was config
 // (Stripe unconfigured, earned-only cash-out), NOT a purchase-path gate:
 // a paid purchase settled whenever the buyer had a balance. This gate
 // closes that hole at the settle paths themselves.
@@ -13,7 +13,7 @@
 //   - Default OFF. Unset, empty, "0", "true", "yes" — all OFF.
 //   - The ONLY value that turns money on is the exact string "1":
 //         CONCORD_MONEY_LIVE=1
-//   - Do not set it in production without Ramaj's money-on ruling.
+//   - Do not set it in production without owner's money-on ruling.
 //   - Tests whose subject is settlement math may set it in test setup.
 //
 // Price-0 (free) listings are ALWAYS allowed, money on or off: they move
@@ -21,7 +21,7 @@
 // shape. Only a positive amount is gated.
 //
 // This module changes NO fee figure. It exports the current divergent
-// fee/rail figures as brief data (FEE_RAIL_BRIEF) for Ramaj's canonical
+// fee/rail figures as brief data (FEE_RAIL_BRIEF) for owner's canonical
 // ruling — see ~/workspace/conkay-build/FEE-RAIL-BRIEF.md. No ruling is
 // made here; figures imported from fees.js stay single-sourced there,
 // and divergent literals carry their file:line citation.
@@ -78,7 +78,7 @@ export function assertPaidPurchaseAllowed(amount, env = process.env) {
 
 /**
  * Fee/rail brief data: every figure currently in code, with citations,
- * and the options awaiting Ramaj's canonical ruling. DATA ONLY — nothing
+ * and the options awaiting owner's canonical ruling. DATA ONLY — nothing
  * here is applied, and no figure is changed by this module. Values that
  * live in fees.js are imported (single source); divergent figures that
  * live elsewhere are literals pinned to their citation.
@@ -135,17 +135,17 @@ export const FEE_RAIL_BRIEF = Object.freeze({
     }),
   }),
 
-  // ── Divergences Ramaj must rule on ────────────────────────────────
+  // ── Divergences owner must rule on ────────────────────────────────
   divergences: Object.freeze([
     "Marketplace take: 6% total on economy rail (4% + 2% coin, fees.js:9-10) vs flat 5% on macro rail (server.js:50309). Same purchase, different platform cut depending on entry point.",
     "Royalty formula: 21% halving to 0.05% floor, depth 50 (royalty-cascade.js:32-34) vs citation-type rates 15/10/5/8% halving by depth, depth<5, 0.5% floor (server.js:49652-49659).",
     "Royalty payout fee: 2% in fees.js ROYALTY_PAYOUT vs 0 bps in micro-cc.js FEE_RATES_BPS.ROYALTY_PAYOUT (economy/micro-cc.js:65).",
     "Token purchase fee: 1.46% legacy (fees.js:21) vs locked deposit pricing (Stripe 2.9%+30c + 10c gross-up, no coin fee on the way in; docs/COIN_MONEY_SPEC.md D1) — gross-up not yet landed in code.",
     "Cash-out hold: code enforces 48h (withdrawals.js:25) vs locked 14-day hold (docs/COIN_MONEY_SPEC.md D3).",
-    "Historical figures (1.46% per leg / 5.46% marketplace / 10 CC minimum) vs code today (2% / 6% / 15 CC): docs/COIN_MONEY_SPEC.md records these as founder-locked 2026-12-10 (D0/D5/D8); this seat's memory had no confirmation on record — Ramaj to confirm the record, figures unchanged either way here.",
+    "Historical figures (1.46% per leg / 5.46% marketplace / 10 CC minimum) vs code today (2% / 6% / 15 CC): docs/COIN_MONEY_SPEC.md records these as founder-locked 2026-12-10 (D0/D5/D8); this seat's memory had no confirmation on record — owner to confirm the record, figures unchanged either way here.",
   ]),
 
-  // ── Options for Ramaj (no ruling made here) ───────────────────────
+  // ── Options for owner (no ruling made here) ───────────────────────
   options: Object.freeze([
     Object.freeze({
       id: "A",
@@ -203,7 +203,7 @@ export const FEE_RAIL_BRIEF = Object.freeze({
         "Lower fees across every leg",
       ],
       cons: [
-        "Directly contradicts the locked spec doc (D0/D5/D8) and fees.js header — only if Ramaj says that lock never happened",
+        "Directly contradicts the locked spec doc (D0/D5/D8) and fees.js header — only if owner says that lock never happened",
         "15 CC minimum covers Connect payout cost at 2% (fees.js:12-14); 10 CC may lose money per cash-out",
         "Reopens deposit pricing: locked D1 gross-up assumes no coin fee on the way in",
       ],

@@ -38,14 +38,14 @@ fs.mkdirSync(PROOF_DIR, { recursive: true });
 
 function diskFreeGb() {
   try {
-    const out = execSync('df -g /Users/dutch | tail -1', { encoding: 'utf8' });
+    const out = execSync(`df -g ${os.homedir()} | tail -1`, { encoding: 'utf8' });
     const parts = out.trim().split(/\s+/);
     // macOS df -g: Filesystem Size Used Avail % iused ifree % mounted
     const avail = Number(parts[3]);
     return Number.isFinite(avail) ? avail : null;
   } catch {
     try {
-      const out = execSync('df -h /Users/dutch | tail -1', { encoding: 'utf8' });
+      const out = execSync(`df -h ${os.homedir()} | tail -1`, { encoding: 'utf8' });
       const m = out.match(/\s(\d+)Gi?\s+(\d+)%/);
       // fallback parse Avail column
       const parts = out.trim().split(/\s+/);

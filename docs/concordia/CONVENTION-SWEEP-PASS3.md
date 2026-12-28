@@ -105,7 +105,7 @@ candidates classified: 2 relabel + 9 flag-enablement + 5 clause-met
   clips null named gaps; Aura Verify presentation unverified).
 - KEEP, flag-enablement class (acceptance logic executed flag-on in
   pins; default-off is the programme-wide 230-flag enablement
-  decision, Ramaj's call, named per row): CI-17 (refusal tests +
+  decision, owner's call, named per row): CI-17 (refusal tests +
   spellbook tradeable-only unconditional; FF_ASSET_LICENSE_GATE
   arming is deployment decision), CI-03, MU-04, PF-02, AN-F22,
   AN-F11, SY-C06, SY-C18 (opt-in court arg = cf.combat.courtRefusal

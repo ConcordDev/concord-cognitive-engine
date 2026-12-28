@@ -141,7 +141,7 @@ test("docs arithmetic 2+9+5+1=17 and CI-17 licence caveat wording", () => {
   assert.match(ci17,
     /marketplace licence gate is FF_ASSET_LICENSE_GATE-armed, default OFF = everything allowed until FF armed/);
   assert.match(ci17, /spellbook tradeable-only path is unconditional only/);
-  // Gate stays unarmed by default in code (wording only, Ramaj call).
+  // Gate stays unarmed by default in code (wording only, owner call).
   const gate = read("server/lib/asset-license-gate.js");
   assert.match(gate, /FF_ASSET_LICENSE_GATE/);
   assert.doesNotMatch(gate, /FF_ASSET_LICENSE_GATE\s*\?\?\s*"(1|true)"/);

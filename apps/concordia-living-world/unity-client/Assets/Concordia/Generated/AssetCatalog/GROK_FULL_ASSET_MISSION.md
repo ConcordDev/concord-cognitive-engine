@@ -9,7 +9,7 @@
 - Flower Law 42m (Hub-local). CX ≠ Quaternius. No Vinewood. No rifles. Pinewood Crossing lettering only when milepost canon requires it.
 - Art north-star: `~/.zuko/ART_STYLE_GTA_PALWORLD_TEN_WORLD.md` + `~/.zuko/lookfeel/` (COMPLETE — do not redo map/styles; reference only).
 - Native bible: `~/.zuko/native-bible/`. Organic feed: `~/.zuko/lookfeel/PIPELINE_FEED.md` + `server/lib/asset-gen/organic/prompts.js`.
-- Unity cwd: `/Users/dutch/concord vs code/concord-cognitive-engine/apps/concordia-living-world/unity-client`
+- Unity cwd: `~/concord vs code/concord-cognitive-engine/apps/concordia-living-world/unity-client`
 
 ## Existing inventory (baseline at mission start)
 - `PROMPTS_INDEX.json` count ≈ 354 across B2–B11 + B18–B20 (lookfeel env/arch/flora).

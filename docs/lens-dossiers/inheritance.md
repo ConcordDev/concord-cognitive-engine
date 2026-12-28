@@ -40,4 +40,4 @@ Nine tabs: **Overview** · **Beneficiaries** · **Will & Directives** · **Asset
 - The beneficiary form's silent gate (Add does nothing, with no message, until Share % is filled) is the one rough edge found in the core flow — the form knows what's missing and could say so; every other field reads optional by its label, so the user has no way to guess it's the share.
 - The nine-tab strip is a lot of near-equal labels; the Overview's "start planning" trio (beneficiary / will / asset) is a good guided entry that the tab order doesn't mirror.
 - The Intestacy Reference's honesty about being a subset ("not full 50") is exactly right for legal reference content and worth keeping verbatim in any redesign.
-- No visual decisions are made here — look and feel are Ramaj's call.
+- No visual decisions are made here — look and feel are owner's call.

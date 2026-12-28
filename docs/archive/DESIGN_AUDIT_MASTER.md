@@ -45,7 +45,7 @@ BEFORE/AFTER CONCEPT, IMPLEMENTATION PLAN, PRIORITY, DESIGN SCORE, UPGRADE POTEN
 
 ### Batch 1
 
-See: `/Users/dutch/concord vs code/concord-cognitive-engine/audit/design_audit_2026-08-17/batch_1_FINDINGS.md`
+See: `~/concord vs code/concord-cognitive-engine/audit/design_audit_2026-08-17/batch_1_FINDINGS.md`
 
 ```
 **ACCOUNTING LENS**
@@ -518,7 +518,7 @@ UPGRADE POTENTIAL: 8/10
 
 ### Batch 2
 
-See: `/Users/dutch/concord vs code/concord-cognitive-engine/audit/design_audit_2026-08-17/batch_2_FINDINGS.md`
+See: `~/concord vs code/concord-cognitive-engine/audit/design_audit_2026-08-17/batch_2_FINDINGS.md`
 
 ```
 # Batch 2 — Lens Design Audit Findings (27 lenses)
@@ -1623,7 +1623,7 @@ None in this batch. All 27 lenses are functional and have reasonable visual stru
 
 ### Batch 3
 
-See: `/Users/dutch/concord vs code/concord-cognitive-engine/audit/design_audit_2026-08-17/batch_3_FINDINGS.md`
+See: `~/concord vs code/concord-cognitive-engine/audit/design_audit_2026-08-17/batch_3_FINDINGS.md`
 
 ```
 ---
@@ -2381,7 +2381,7 @@ The engineering lens is visually distinct through its use of a clean and organiz
 
 ### Batch 4
 
-See: `/Users/dutch/concord vs code/concord-cognitive-engine/audit/design_audit_2026-08-17/batch_4_FINDINGS.md`
+See: `~/concord vs code/concord-cognitive-engine/audit/design_audit_2026-08-17/batch_4_FINDINGS.md`
 
 ```
 # Batch 4 Design Audit Findings — entity → gallery (27 lenses)
@@ -3336,7 +3336,7 @@ Before: Generic tabbed interface with 7 scaffolds, false Disconnected pill, text
 
 ### Batch 5
 
-See: `/Users/dutch/concord vs code/concord-cognitive-engine/audit/design_audit_2026-08-17/batch_5_FINDINGS.md`
+See: `~/concord vs code/concord-cognitive-engine/audit/design_audit_2026-08-17/batch_5_FINDINGS.md`
 
 ```
 # Batch 5 Design Audit — 27 Lenses
@@ -4387,7 +4387,7 @@ Generated 2026-08-17 | 27 lenses audited
 
 ### Batch 6
 
-See: `/Users/dutch/concord vs code/concord-cognitive-engine/audit/design_audit_2026-08-17/batch_6_FINDINGS.md`
+See: `~/concord vs code/concord-cognitive-engine/audit/design_audit_2026-08-17/batch_6_FINDINGS.md`
 
 ```
 # Batch 6 — Design Audit Findings (27 Lenses)
@@ -5512,7 +5512,7 @@ COMP
 
 ### Batch 7
 
-See: `/Users/dutch/concord vs code/concord-cognitive-engine/audit/design_audit_2026-08-17/batch_7_FINDINGS.md`
+See: `~/concord vs code/concord-cognitive-engine/audit/design_audit_2026-08-17/batch_7_FINDINGS.md`
 
 ```
 # Batch 7 Design Audit — Lenses 158–182
@@ -6334,7 +6334,7 @@ Argument mapping + ethical frameworks + Are.na-shape channel/block idea-curation
 
 ### Batch 8
 
-See: `/Users/dutch/concord vs code/concord-cognitive-engine/audit/design_audit_2026-08-17/batch_8_FINDINGS.md`
+See: `~/concord vs code/concord-cognitive-engine/audit/design_audit_2026-08-17/batch_8_FINDINGS.md`
 
 ```
 # BATCH 8 DESIGN AUDIT FINDINGS — 27 Lenses
@@ -7249,7 +7249,7 @@ P
 
 ### Batch 9
 
-See: `/Users/dutch/concord vs code/concord-cognitive-engine/audit/design_audit_2026-08-17/batch_9_FINDINGS.md`
+See: `~/concord vs code/concord-cognitive-engine/audit/design_audit_2026-08-17/batch_9_FINDINGS.md`
 
 ```
 # Batch 9 Design Audit — 27 Lenses (saved → temporal)
@@ -8304,7 +8304,7 @@ See: `/Users/dutch/concord vs code/concord-cognitive-engine/audit/design_audit_2
 
 ### Batch 10
 
-See: `/Users/dutch/concord vs code/concord-cognitive-engine/audit/design_audit_2026-08-17/batch_10_FINDINGS.md`
+See: `~/concord vs code/concord-cognitive-engine/audit/design_audit_2026-08-17/batch_10_FINDINGS.md`
 
 ```
 **Thread Lens Audit**

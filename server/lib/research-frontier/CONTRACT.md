@@ -120,7 +120,7 @@ Threshold: > 0.5 means worth invoking LLM.
 
 ## Storage
 
-**SQLite database** at `/Users/dutch/.local/share/concord/research.db`:
+**SQLite database** at `~/.local/share/concord/research.db`:
 
 ```sql
 CREATE TABLE research_state (

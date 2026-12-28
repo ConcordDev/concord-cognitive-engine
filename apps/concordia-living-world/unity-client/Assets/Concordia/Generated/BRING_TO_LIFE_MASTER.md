@@ -1,4 +1,4 @@
-# Concordia Bring-to-Life Master Plan
+# Concordia Bring-to-Life Overall plan
 **Synthesized:** 2026-09-22 00:54   
 **Inputs:** `DEEP_BUILT_VS_PRESENTED.md` (Mac live: 144 scripts, 440 domains, GameplayCore stack) · `LIVING_SURFACE_RESEARCH.md` · prior LIFE_PROOF / FULL_SCALE audits
 

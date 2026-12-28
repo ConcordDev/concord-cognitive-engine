@@ -24,7 +24,7 @@ import { bodyLimitForUrl } from "../middleware/index.js";
 
 const TOKEN = "sk_live_abcd1234EFGH5678";
 const JWT = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U";
-const EMAIL = "ramaj@example.com";
+const EMAIL = "owner@example.com";
 const SECRET = "hunter2hunter2";
 
 describe("frontend-error intake", { concurrency: false }, () => {
@@ -37,7 +37,7 @@ describe("frontend-error intake", { concurrency: false }, () => {
     const result = ingestFrontendError({
       error: {
         message: `Boom for ${EMAIL} Bearer ${JWT} password=${SECRET} key ${TOKEN}`,
-        stack: `Error: boom\n    at render (/Users/ramaj/app/page.js:1:1)\n    token=${TOKEN}`,
+        stack: `Error: boom\n    at render (/Users/example/app/page.js:1:1)\n    token=${TOKEN}`,
         name: "TypeError",
         digest: "abc123",
       },
@@ -58,7 +58,7 @@ describe("frontend-error intake", { concurrency: false }, () => {
     assert.equal(observed.includes(JWT), false);
     assert.equal(observed.includes(EMAIL), false);
     assert.equal(observed.includes(SECRET), false);
-    assert.equal(observed.includes("/Users/ramaj"), false);
+    assert.equal(observed.includes("/Users/alex"), false);
 
     const entry = ERROR_CONTEXT.getRecent(20).find((e) => e.id === result.errorId);
     assert.ok(entry);

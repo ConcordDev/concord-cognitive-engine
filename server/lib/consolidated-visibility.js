@@ -1,7 +1,7 @@
 /**
  * Visibility of a consolidated node (mega or hyper) from its members.
  *
- * Rule (Ramaj, 2026-10-27): a mega or hyper built only from public content is
+ * Rule (owner, 2026-10-27): a mega or hyper built only from public content is
  * public. Otherwise it takes the most restrictive member visibility, so
  * private and internal content never leaks into a public summary. A hyper's
  * members are its megas, so a hyper is public only when every mega is.

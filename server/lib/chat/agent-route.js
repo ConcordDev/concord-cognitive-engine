@@ -47,7 +47,7 @@ const WEB_RE = [
   /\bnews\b[^.?!]{0,30}\b(?:today|tonight|this week|right now|lately)\b/i,
   /\b(?:headlines?|news stories)\b/i,
   /\bwhat'?s\s+(?:happening|going on|new)\b[^.?!]{0,40}\b(?:today|now|this week|in the world|in tech|in ai)\b/i,
-  // Casual asks from a phone (Ramaj, 2026-10-17 20:10 ET): "Use web search", "What trump doing
+  // Casual asks from a phone (owner, 2026-10-17 20:10 ET): "Use web search", "What trump doing
   // lately", "what's Elon been up to", "any updates on the strike". These fell to the
   // conversational path, which answered from stale memory and said "I'll run a web search".
   /\b(?:web|internet|online|google)\s+search\b/i,
@@ -71,7 +71,7 @@ function casualNews(p) {
   return CASUAL_NEWS_RE.some((r) => { const m = p.match(r); return m && !SELF_RE.test(m[1]); });
 }
 
-// Tools by default (Ramaj 2026-10-17: Chat "falls back to the model's limited knowledge").
+// Tools by default (owner 2026-10-17: Chat "falls back to the model's limited knowledge").
 // Any factual, current, how-to, lookup or make/do ask goes to the agent loop ("lookup");
 // only small talk, questions about the assistant, creative writing and personal/emotional
 // chat stay conversational.

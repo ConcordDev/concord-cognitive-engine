@@ -106,7 +106,7 @@ test("a lens write is reported from the stored record", async () => {
   assert.equal(writeReceipt([{ tool: "run_lens_action", ok: true, domain: "food", action: "recipe-list", result: {} }]), "");
 });
 
-// Ramaj's iPhone asks, 2026-10-17 20:09-20:11 ET (role founder, long pre-fix session):
+// Owner's iPhone asks, 2026-10-17 20:09-20:11 ET (role founder, long pre-fix session):
 // all answered from memory with toolCallCount 0 because none matched a route.
 test("casual phone asks reach the tools", () => {
   const cases = [
@@ -158,7 +158,7 @@ test("unpunctuated user turns stay in chat history", async () => {
   assert.match(webAgentMessage("Use web search ", h.slice(0, -1)), /search the web for: What trump doing lately$/);
 });
 
-// Tools by default (Ramaj 2026-10-17 20:24 ET): factual / current / how-to / lookup asks.
+// Tools by default (owner 2026-10-17 20:24 ET): factual / current / how-to / lookup asks.
 test("factual, current, how-to and lookup asks default to a tool", () => {
   for (const p of ["who won the game last night", "latest iPhone price", "how do I fix a leaky faucet",
     "find me a good ramen recipe", "what is the capital of peru", "whats on my calendar today", "how much is bitcoin",

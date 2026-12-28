@@ -1,10 +1,10 @@
 # Mission: Concord lens north-star RUN-THROUGH (no approval gates)
 
-You are Grok on Ramaj’s Mac. Owner instruction (2026-10-02 ~14:46 ET): **do not wait for human approval between lenses.** Run current + concept pairs continuously. Owner reviews the pack later. Save Grok Bot usage by doing this work here.
+You are Grok on owner’s Mac. Owner instruction (2026-10-02 ~14:46 ET): **do not wait for human approval between lenses.** Run current + concept pairs continuously. Owner reviews the pack later. Save Grok Bot usage by doing this work here.
 
 ## Canonical pack
 `~/.zuko/lens-northstar/`
-Mirror into: `/Users/dutch/concord vs code/concord-web/docs/lens-northstar/`
+Mirror into: `~/concord vs code/concord-web/docs/lens-northstar/`
 
 Read first: `NORTHSTAR.md`, `STATUS.md`, `LENSES.md`, approved Chat/Board concepts (`02`, `04`), and reuse the HTML/CSS mock approach from the last PASS (exact type > image-gen garble).
 

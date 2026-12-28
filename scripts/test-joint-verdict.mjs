@@ -10,9 +10,9 @@
 //   4. A failed applicable check produces an overall FAIL.
 //   5. All applicable checks passing, with prerequisites satisfied, permits PASS.
 
-import { openDesign } from "/Users/dutch/concord vs code/concord-cognitive-engine/server/lib/conkay/index.js";
-import { aggregateJointVerdict, JOINT_VERDICT } from "/Users/dutch/concord vs code/concord-cognitive-engine/server/lib/conkay/physics/solvers/joint-governing-check.js";
-import { KIND_DOMAINS } from "/Users/dutch/concord vs code/concord-cognitive-engine/server/lib/conkay/verification/coverage.js";
+import { openDesign } from "../server/lib/conkay/index.js";
+import { aggregateJointVerdict, JOINT_VERDICT } from "../server/lib/conkay/physics/solvers/joint-governing-check.js";
+import { KIND_DOMAINS } from "../server/lib/conkay/verification/coverage.js";
 
 let pass = 0, fail = 0;
 const ok = (name) => { pass++; console.log(`  ✓ ${name}`); };

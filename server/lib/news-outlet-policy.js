@@ -44,7 +44,7 @@ export const EXCLUDED_HOSTS = Object.freeze([
   "abc.net.au",
 ]);
 
-/** Dead / unlicensed relays removed everywhere (Ramaj D7). Also treated as excluded. */
+/** Dead / unlicensed relays removed everywhere (owner D7). Also treated as excluded. */
 export const DEAD_HOSTS = Object.freeze([
   "feeds.reuters.com",
   "rsshub.app",

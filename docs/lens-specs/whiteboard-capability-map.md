@@ -93,7 +93,7 @@
 >   board ID with copy, the real participant list, and an honest
 >   capability note; the Collab Shared tab joins by ID. Membership
 >   writes and permission levels are NOT built — they wait on B2's
->   platform ACL slice (Ramaj's 2026-10-29 decision) as a named
+>   platform ACL slice (owner's 2026-10-29 decision) as a named
 >   follow-up in this PR's line; Review 4 judges S14 in two parts.
 > - **D1/D6 (identity strip):** name / live element count / kept-DTU
 >   version + time / last-saved time above the canvas; a plain health

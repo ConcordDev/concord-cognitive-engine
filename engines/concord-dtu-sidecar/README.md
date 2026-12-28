@@ -100,7 +100,7 @@ hangs in dyld (state `UE`, socket never created). If you strip manually, re-sign
 ## Run (macOS, launchd)
 
 ```sh
-cp engines/concord-dtu-sidecar/com.concord.dtu-sidecar.plist ~/Library/LaunchAgents/
+cp engines/concord-dtu-sidecar/com.concord.dtu-sidecar.plist.example ~/Library/LaunchAgents/com.concord.dtu-sidecar.plist
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.concord.dtu-sidecar.plist
 # then enable the wire on the backend:
 #   add  CONCORD_DTU_SIDECAR=1  to com.concord.backend's EnvironmentVariables

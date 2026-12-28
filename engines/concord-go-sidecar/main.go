@@ -42,10 +42,18 @@ var sandboxAllowed = map[string]bool{
 }
 var chainOps = regexp.MustCompile("[;&|`$(){}]")
 
+func mustHomeDir() string {
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return "."
+	}
+	return home
+}
+
 func main() {
 	sock := os.Getenv("CONCORD_GO_SIDECAR_SOCK")
 	if sock == "" {
-		sock = "/Users/dutch/concord/run/concord-go-sidecar.sock"
+		sock = filepath.Join(mustHomeDir(), "concord/run/concord-go-sidecar.sock")
 	}
 	_ = os.Remove(sock) // stale socket from an unclean exit
 	if err := os.MkdirAll(filepath.Dir(sock), 0o755); err != nil {

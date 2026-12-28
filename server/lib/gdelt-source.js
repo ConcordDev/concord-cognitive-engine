@@ -39,7 +39,7 @@ export const CATEGORY_QUERIES = {
 };
 export const NEWS_CATEGORIES = Object.keys(CATEGORY_QUERIES);
 
-/** Shared GDELT budget: one upstream request per this many ms across ALL callers (Ramaj D1). */
+/** Shared GDELT budget: one upstream request per this many ms across ALL callers (owner D1). */
 export const GDELT_BUDGET_EVERY_MS = 100_000;
 
 export const GDELT_TIMEOUT_MS = 20_000;

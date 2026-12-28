@@ -55,7 +55,7 @@ vi.mock('@/lib/hooks/use-lens-artifacts', () => ({
     return { mutateAsync: vi.fn(), isPending: false };
   },
 }));
-vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { username: 'ramaj' } }) }));
+vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { username: 'alex' } }) }));
 vi.mock('@/hooks/useRealtimeLens', () => ({
   useRealtimeLens: () => ({ latestData: { event: 'consulting:update' }, isLive: true, lastUpdated: 1, insights: [] }),
 }));

@@ -1,6 +1,6 @@
 // Slow, bounded archive embedding backfill.
 //
-// Ramaj, 2026-10-27: under 8% of dtu_store_archive had a vector, so archived
+// Owner, 2026-10-27: under 8% of dtu_store_archive had a vector, so archived
 // knowledge (including 951 archived megas, none embedded) was invisible to
 // semantic retrieval. The hot backfill only walks STATE.dtus. This walks the
 // archive tables in small, time-budgeted slices with a persisted cursor:

@@ -6,7 +6,7 @@
 > and the no-account sample is `server/lib/restaurant-sample.js`. Money stays off.
 
 For Claude to open the PR from this branch. One app per PR.
-**Not ready** until Ramaj merges/deploys and an independent live
+**Not ready** until owner merges/deploys and an independent live
 second walk passes (desktop + fresh-load 390px). Money off.
 
 - Lens: Restaurant

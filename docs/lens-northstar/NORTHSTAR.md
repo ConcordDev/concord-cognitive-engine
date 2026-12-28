@@ -12,7 +12,7 @@ When Claude usage is back: read this file first, open the matching `*-current.pn
 
 ## Shared design principles (all lenses)
 
-Derived from approved Chat north star + Ramaj direction:
+Derived from approved Chat north star + owner direction:
 
 1. **Claude-clean, not cockpit.** Deep black empty canvas. Breathing room. No stacked dual chrome.
 2. **One primary surface.** After the first interaction, still one clean thread/workspace — not panels multiplying.
@@ -136,7 +136,7 @@ Dense multi-panel Chat cockpit: app sidebar + Chat DTU tree + sub-tabs (Threads/
 
 ### What it should be
 - Empty deep-black canvas
-- Personalized serif greeting (e.g. “Good afternoon, Ramaj”)
+- Personalized serif greeting (e.g. “Good afternoon, owner”)
 - 2–3 soft suggestion chips
 - One clean message thread (user / assistant bubbles only)
 - Floating bottom composer: `+` / mode pill / mic / send
@@ -159,7 +159,7 @@ See `02-chat-northstar-concept.jpg`.
 Kanban cockpit: Board/Goals/Calendar/Timeline/Study/Whiteboard tabs, DTU count, Ask about Board, stats cards, Workflow Analysis / Burndown, quick tour overlay, Agent · board FAB, right strip. See `03-board-current.png`.
 
 ### What it should be
-- Same family as Chat: thin icon rail, black canvas, serif “What’s next, Ramaj”
+- Same family as Chat: thin icon rail, black canvas, serif “What’s next, owner”
 - Minimal Board · Goals · Calendar segmented control
 - Clean 3-lane kanban only
 - Single floating “+ Add task”
@@ -186,7 +186,7 @@ A short list of what matters this quarter, with honest progress.
 - Agent FAB, Ask about Goals, DTU count, right utility strip
 
 ### Empty state
-Serif “What matters this quarter, Ramaj” with 1–2 chips (Review OKRs / Set a weekly focus).
+Serif “What matters this quarter, owner” with 1–2 chips (Review OKRs / Set a weekly focus).
 
 ### Primary CTA / composer
 Floating `+ New goal`
@@ -210,7 +210,7 @@ A month (or week) of real events. One calendar.
 - Agent FAB, Ask about Calendar, status bar
 
 ### Empty state
-Serif “Your week, Ramaj” over a quiet grid.
+Serif “Your week, owner” over a quiet grid.
 
 ### Primary CTA / composer
 `+ Event`
@@ -233,7 +233,7 @@ When Board work lands — a due-date swimlane of real tasks/milestones. This is 
 - Agent FAB, Ask about Timeline, DTU count, right strip
 
 ### Empty state
-Serif “When it lands, Ramaj” over empty lanes.
+Serif “When it lands, owner” over empty lanes.
 
 ### Primary CTA / composer
 `+ Add milestone`
@@ -258,7 +258,7 @@ One card at a time: spaced review of DTUs the user already saved. Space flips; 1
 - Duplicate “Add a DTU to review” buttons, Agent FAB, Ask about SRS
 
 ### Empty state
-Serif “What do you still know, Ramaj” and a single add path.
+Serif “What do you still know, owner” and a single add path.
 
 ### Primary CTA / composer
 `+ Add to review` (DTU picker). Keyboard: Space, 1–4.
@@ -282,7 +282,7 @@ An infinite sketch canvas. FigJam-quiet: tools on the left, cards on the board, 
 - Whiteboard Workbench FAB, Agent FAB, Ask about Whiteboard, Cross-lens recents
 
 ### Empty state
-Serif “Sketch it, Ramaj” on deep black; first stroke or `+ New board` starts.
+Serif “Sketch it, owner” on deep black; first stroke or `+ New board` starts.
 
 ### Primary CTA / composer
 `+ New board`
@@ -307,7 +307,7 @@ See how things connect. The canvas **is** the graph (Neo4j Bloom / Obsidian grap
 - Right tool strip, Agent FAB, “Waiting for graph data…” chrome, Ask about Graph
 
 ### Empty state
-Serif “How it connects, Ramaj” and an empty field + search. Honest empty if the lattice has no nodes — do not fabricate a graph.
+Serif “How it connects, owner” and an empty field + search. Honest empty if the lattice has no nodes — do not fabricate a graph.
 
 ### Primary CTA / composer
 `+ Add node`
@@ -334,7 +334,7 @@ Show the shape of the data as a quiet ER of registered schemas.
 - Stats row (in substrate / last 7 days / 46 actions)
 
 ### Empty state
-Serif “The shape of the data, Ramaj” and `+ New schema`.
+Serif “The shape of the data, owner” and `+ New schema`.
 
 ### Primary CTA / composer
 `+ New schema`
@@ -358,7 +358,7 @@ A short, honest list of entities in the graph.
 - Entity Activity Timeline sparkline wall, Agent FAB
 
 ### Empty state
-Serif “Who is in the graph, Ramaj”.
+Serif “Who is in the graph, owner”.
 
 ### Primary CTA / composer
 `+ Spawn entity`
@@ -381,7 +381,7 @@ One imported series and its forecast. Prophet-quiet.
 - Tool desks until a series exists
 
 ### Empty state
-Serif “What the series says, Ramaj” and `+ Import series`.
+Serif “What the series says, owner” and `+ Import series`.
 
 ### Primary CTA / composer
 `+ Import series`
@@ -404,7 +404,7 @@ The air and ecology around the user — one honest reading from Open-Meteo / eco
 - Agent FAB, waiting bars, Ask about Eco
 
 ### Empty state
-Serif “The air around you, Ramaj”. If the feed has no coordinate, say so — do not invent AQI.
+Serif “The air around you, owner”. If the feed has no coordinate, say so — do not invent AQI.
 
 ### Primary CTA / composer
 `+ Log a sighting`
@@ -427,7 +427,7 @@ Three true numbers about the running system. Inventory, not a second IDE.
 - Agent FAB, Ask about Meta
 
 ### Empty state
-Serif “What the system is, Ramaj” while inventory loads; never fake counts.
+Serif “What the system is, owner” while inventory loads; never fake counts.
 
 ### Primary CTA / composer
 `Refresh inventory`
@@ -450,7 +450,7 @@ One editor. A file, a cursor, Run.
 - Explorer-plus-DTU column, Ask about Code, Agent FAB, brain dots, wallet, Install banner
 
 ### Empty state
-Serif “What are we building, Ramaj” over an empty buffer.
+Serif “What are we building, owner” over an empty buffer.
 
 ### Primary CTA / composer
 `Run`
@@ -473,7 +473,7 @@ One issue list. Live copy was “Waiting for debug data…”.
 - Service tiles (Database, Jobs, Memory), quick tour, Agent FAB
 
 ### Empty state
-Serif “What broke, Ramaj” and “No open issue”.
+Serif “What broke, owner” and “No open issue”.
 
 ### Primary CTA / composer
 `Refresh`
@@ -495,7 +495,7 @@ One query and its rows. The tour said schema-inspect covers 459 tables — that 
 - SQLite / PostgreSQL / Redis connection card row, DBeaver subtitle, Refresh All, quick tour, Agent FAB
 
 ### Empty state
-Serif “Ask the data, Ramaj”.
+Serif “Ask the data, owner”.
 
 ### Primary CTA / composer
 `Run query`
@@ -517,7 +517,7 @@ The repo list. Live was honest: substrate 0 repos, “No repos yet.”
 - Your repos / Explore GitHub split, quick tour, Agent FAB, Install banner
 
 ### Empty state
-Serif “Your repos, Ramaj”.
+Serif “Your repos, owner”.
 
 ### Primary CTA / composer
 `+ New repo`
@@ -539,7 +539,7 @@ An arrangement. Tracks and a playhead, not a product brochure.
 - “Concord Studio / full DAW” hero, feature cards under it, Ask about Studio, Agent FAB, 1536 DTU chip
 
 ### Empty state
-Serif “What are we making, Ramaj” over an untitled session.
+Serif “What are we making, owner” over an untitled session.
 
 ### Primary CTA / composer
 `Play`
@@ -561,7 +561,7 @@ What is playing. Live library was all zeros (tracks, liked, playlists, following
 - Six zero stat tiles, New Releases / Now Playing / Radio / Stats / Pro desks, quick tour, Agent FAB
 
 ### Empty state
-Serif “What are we hearing, Ramaj”. Do not invent tracks.
+Serif “What are we hearing, owner”. Do not invent tracks.
 
 ### Primary CTA / composer
 `Pull feed`
@@ -583,7 +583,7 @@ A canvas. Live tour: drop an image or generate; each artwork is a DTU.
 - Studio / Gallery / Canvas / Market / My art numbered desks, prompt form stacked under a tour, Agent FAB
 
 ### Empty state
-Serif “Make a mark, Ramaj”.
+Serif “Make a mark, owner”.
 
 ### Primary CTA / composer
 `+ New canvas`
@@ -605,7 +605,7 @@ One render and the knobs that change it. Live page was a 43-action featured wall
 - Featured action grid (measure, delete/export/import preset, …), quick tour, Agent FAB
 
 ### Empty state
-Serif “One image, Ramaj” until the first render. Do not fake a fractal bitmap as if it were a live render — the concept gradient is a stand-in for the surface, not a result.
+Serif “One image, owner” until the first render. Do not fake a fractal bitmap as if it were a live render — the concept gradient is a stand-in for the surface, not a result.
 
 ### Primary CTA / composer
 `Render`
@@ -627,7 +627,7 @@ One quest. Live is a gamification cockpit: 0 XP, 0d streak, Lv 1, progress to le
 - XP / streak / level strip, the secondary desk row, quick tour, Agent FAB
 
 ### Empty state
-Serif “What are you playing, Ramaj” and “No active quest”.
+Serif “What are you playing, owner” and “No active quest”.
 
 ### Primary CTA / composer
 `Start a quest`
@@ -649,7 +649,7 @@ One scenario. Live console showed 0 simulations, 0s avg, 0% success, 0 runs.
 - Four zero tiles plus Runs / Convergence / Models, Sensitivity / Export toolbars, quick tour, Agent FAB
 
 ### Empty state
-Serif “Run the scenario, Ramaj”.
+Serif “Run the scenario, owner”.
 
 ### Primary CTA / composer
 `+ New scenario`
@@ -672,7 +672,7 @@ Place an anchor. Live said no XR device and offered screen preview; image target
 - Stat tiles, quick tour, Agent FAB, density control as chrome
 
 ### Empty state
-Serif “Place it in the room, Ramaj”.
+Serif “Place it in the room, owner”.
 
 ### Primary CTA / composer
 `Start preview`
@@ -694,7 +694,7 @@ The show that is on. Live counts were all zero (subscribed, in progress, up next
 - Six zero tiles, Listen / Browse / Library as a second app, quick tour, Agent FAB
 
 ### Empty state
-Serif “What's on, Ramaj”.
+Serif “What's on, owner”.
 
 ### Primary CTA / composer
 `+ Add a show`
@@ -741,7 +741,7 @@ What you hold. Live terminal was still “loading live prices…” over skeleto
 - Do not paint indices while the feed is loading
 
 ### Empty state
-Serif “What you hold, Ramaj” and an em dash.
+Serif “What you hold, owner” and an em dash.
 
 ### Primary CTA / composer
 `Refresh`
@@ -763,7 +763,7 @@ This period’s books. Live showed Cash / Revenue / Expenses / Net at $0, badge 
 - Books / Banking / Bench plus Sales tree, Ask anything chips, Workbench card, Agent FAB, Install banner
 
 ### Empty state
-Serif “The books, Ramaj”. Zeros only if the ledger returned zeros.
+Serif “The books, owner”. Zeros only if the ledger returned zeros.
 
 ### Primary CTA / composer
 `+ Entry`
@@ -786,7 +786,7 @@ One chart. Live workbench: “EHR — open a patient record from the workbench b
 - The rest of that tab wall on this desk, Agent FAB, Install banner, sub-lens stack
 
 ### Empty state
-Serif “Who is in front of you, Ramaj” and “No chart open”. Do not invent a patient.
+Serif “Who is in front of you, owner” and “No chart open”. Do not invent a patient.
 
 ### Primary CTA / composer
 `Open a chart`
@@ -808,7 +808,7 @@ The matter in front of you. Live disclaimer: organization and practice managemen
 - Ethics / Audit / Privacy on this desk, Analyzer / Docket / Q&A toolbar, quick tour, Agent FAB
 
 ### Empty state
-Serif “The matter in front of you, Ramaj” and “No matter open”.
+Serif “The matter in front of you, owner” and “No matter open”.
 
 ### Primary CTA / composer
 `+ New matter`
@@ -830,7 +830,7 @@ What’s in flight. Live substrate count was 0, with a featured-actions wall (th
 - Featured actions grid, stat trio, the other destination tabs, quick tour, Agent FAB
 
 ### Empty state
-Serif “What's in flight, Ramaj” and “Nothing in the substrate”.
+Serif “What's in flight, owner” and “Nothing in the substrate”.
 
 ### Primary CTA / composer
 `+ New project`
@@ -852,7 +852,7 @@ One chart from one DTU stream. Live was still spinning under Overview / Revenue 
 - The double tab walls, quick tour, Agent FAB
 
 ### Empty state
-Serif “The one chart, Ramaj”.
+Serif “The one chart, owner”.
 
 ### Primary CTA / composer
 `Choose a stream`
@@ -874,7 +874,7 @@ Works for sale. Live tour: the grid is provenance, price, license. Activity was 
 - Browse / Sell / Cart / Purchases / Watchlist / Analytics plus All / Templates / Components / Artwork / Plugins, Seller Dashboard, Agent FAB, quick tour
 
 ### Empty state
-Serif “What's for sale, Ramaj”.
+Serif “What's for sale, owner”.
 
 ### Primary CTA / composer
 `+ List a work`
@@ -896,7 +896,7 @@ The job on the dispatch board. Live was “Loading your data…” under Trades 
 - The craft tab wall, quick tour, Agent FAB
 
 ### Empty state
-Serif “The job on the board, Ramaj”.
+Serif “The job on the board, owner”.
 
 ### Primary CTA / composer
 `+ New job`
@@ -918,7 +918,7 @@ The piece and its royalty. Live: stats still loading, “No significant drift”
 - Fashion / Photography / Gallery / Photos tab wall, Home / Pipeline / Listings tree, influence chart as the body, Agent FAB
 
 ### Empty state
-Serif “What you made, Ramaj”.
+Serif “What you made, owner”.
 
 ### Primary CTA / composer
 `+ Publish`
@@ -940,7 +940,7 @@ The wallet. Live portfolio was $0.00 and 0.00% over 24h, with Send / Receive / S
 - The three-up Send/Receive/Swap wall (Receive stays as the single CTA), Agent FAB, quick tour
 
 ### Empty state
-Serif “The wallet, Ramaj” and `$0.00` only when that is the balance.
+Serif “The wallet, owner” and `$0.00` only when that is the balance.
 
 ### Primary CTA / composer
 `Receive`
@@ -963,7 +963,7 @@ What you are reading. Live library chip said 4,262 DTUs, with Search / Library /
 - Paper / Science / Philosophy / Linguistics / History / Mentorship tab wall, quick tour, Agent FAB
 
 ### Empty state
-Serif “What are you reading, Ramaj”.
+Serif “What are you reading, owner”.
 
 ### Primary CTA / composer
 `Search`
@@ -985,7 +985,7 @@ The experiment. Live was SIM_GRADE_A with 0 in substrate and 59 featured actions
 - Quantum / Materials / Math / Engineering / Robotics tab wall, featured-action grid, Agent FAB
 
 ### Empty state
-Serif “The experiment, Ramaj” and “No run”.
+Serif “The experiment, owner” and “No run”.
 
 ### Primary CTA / composer
 `+ New experiment`
@@ -1007,7 +1007,7 @@ One engineering case. Live form was a cantilever in ASTM A36, fatigue (Paris), s
 - The numbered mode strip, Agent FAB, Install banner
 
 ### Empty state
-Serif “The beam, Ramaj” with the open case, not a fake stress result.
+Serif “The beam, owner” with the open case, not a fake stress result.
 
 ### Primary CTA / composer
 `Compute`
@@ -1029,7 +1029,7 @@ Who is working. Live fleet tiles were zeros (including 0% success and nothing ru
 - Fleet / Roster / Forked-self desks, the zero tiles, the four-brain story as chrome, Agent FAB
 
 ### Empty state
-Serif “Who is working, Ramaj” and “None running”.
+Serif “Who is working, owner” and “None running”.
 
 ### Primary CTA / composer
 `+ New agent`
@@ -1051,7 +1051,7 @@ One thread. Live inbox count was 0, with Workbench / Labels / Connect numbered b
 - Workbench, Labels, Connect as peer desks, quick tour, Agent FAB
 
 ### Empty state
-Serif “Who wrote, Ramaj”.
+Serif “Who wrote, owner”.
 
 ### Primary CTA / composer
 `+ New message`
@@ -1073,7 +1073,7 @@ One feed. Live had a Stories ring (“Your story”), Feed / For You / Reels / S
 - Stories, Reels, Spaces, day-streak chip, profile-setup wall, Agent FAB, quick tour
 
 ### Empty state
-Serif “What's moving, Ramaj”. Do not invent posts.
+Serif “What's moving, owner”. Do not invent posts.
 
 ### Primary CTA / composer
 `Post`
@@ -1095,7 +1095,7 @@ The question on the table. Live: 0 proposals, 0 active votes, 0% participation, 
 - Start Debate / Call Vote / Export as a tile row, the zero stat grid, Quorum Met when there is no ballot, Chat’s Threads/Forum/Daily/Anon/Voice/Feed strip, Agent FAB
 
 ### Empty state
-Serif “What's the question, Ramaj” and “No proposal on the table”.
+Serif “What's the question, owner” and “No proposal on the table”.
 
 ### Primary CTA / composer
 `Start a debate`
@@ -1117,7 +1117,7 @@ One branching thread. Live desks were Map, Composer, Studio, Feed, Tree. 2 DTUs.
 - The numbered desk row, Ask about Threads, Agent FAB, brain/wallet bar
 
 ### Empty state
-Serif “Which branch, Ramaj”.
+Serif “Which branch, owner”.
 
 ### Primary CTA / composer
 `Reply`
@@ -1139,7 +1139,7 @@ The board. Live counters under the tour were zeros (including saved and flags). 
 - Discourse / Board / Chatter / Mod tools numbered desks, quick tour, Agent FAB
 
 ### Empty state
-Serif “What's worth reading, Ramaj” and “No posts on the board”.
+Serif “What's worth reading, owner” and “No posts on the board”.
 
 ### Primary CTA / composer
 `+ New post`
@@ -1183,7 +1183,7 @@ Say it without a name. Live tour: post_anonymous strips identifying metadata bef
 - Workspace chrome, quick tour, Agent FAB
 
 ### Empty state
-Serif “Say it unnamed, Ramaj”.
+Serif “Say it unnamed, owner”.
 
 ### Primary CTA / composer
 `Post`
@@ -1205,7 +1205,7 @@ The booth. Live: built-in microphone, session timer, 0 takes, meter that auto-pa
 - Booth / Transcripts / Meetings / Library / Analyze numbered desks, processing chain, Agent FAB, quick tour
 
 ### Empty state
-Serif “Hold to talk, Ramaj” and “0 takes”.
+Serif “Hold to talk, owner” and “0 takes”.
 
 ### Primary CTA / composer
 `Record`
@@ -1227,7 +1227,7 @@ The next post. Live tour: posts can cite DTUs; ranking uses past interactions. L
 - Ask about Feed, Agent FAB, quick tour, the rest of the Chat tab strip
 
 ### Empty state
-Serif “The next thing, Ramaj” until the ranker returns a post. Do not fabricate cards.
+Serif “The next thing, owner” until the ranker returns a post. Do not fabricate cards.
 
 ### Primary CTA / composer
 `Refresh`
@@ -1249,7 +1249,7 @@ What changed. Live desk was Fetching, with Headlines 0, Sources 0, Countries 0, 
 - Four zero tiles, the category chip wall, Live Desk / My Reader as a second app, Agent FAB, cookie and install banners
 
 ### Empty state
-Serif “What changed, Ramaj” and “Fetching” until headlines exist. Do not invent stories.
+Serif “What changed, owner” and “Fetching” until headlines exist. Do not invent stories.
 
 ### Primary CTA / composer
 `Refresh`
@@ -1301,7 +1301,7 @@ Serif “What changed, Ramaj” and “Fetching” until headlines exist. Do not
 4. Claude implements toward concept on `concord-web`  
 5. Mark APPROVED in this file  
 
-Do **not** cut live traffic blindly; Ramaj is iterating live UI on the open pod.
+Do **not** cut live traffic blindly; owner is iterating live UI on the open pod.
 
 
 ## Remaining routes (packed 2026-10-02)
@@ -1310,191 +1310,191 @@ Same Claude-clean family as Code and Studio: deep black, thin icon rail, serif g
 
 | Lens | Path | Current | Concept | Greeting | CTA |
 |---|---|---|---|---|---|
-| Saved | `/lenses/saved` | `101-saved-current.png` | `102-saved-northstar-concept.jpg` | What's worth keeping, Ramaj | `Open saved` |
-| Resonance | `/lenses/resonance` | `103-resonance-current.png` | `104-resonance-northstar-concept.jpg` | What still resonates, Ramaj | `Review` |
-| Docs | `/lenses/docs` | `105-docs-current.png` | `106-docs-northstar-concept.jpg` | The document, Ramaj | `+ New doc` |
-| Paper | `/lenses/paper` | `107-paper-current.png` | `108-paper-northstar-concept.jpg` | The paper in front of you, Ramaj | `Open a paper` |
-| DTU Browser | `/lenses/dtus` | `109-dtus-current.png` | `110-dtus-northstar-concept.jpg` | One unit of thought, Ramaj | `Browse` |
-| Literary | `/lenses/literary` | `111-literary-current.png` | `112-literary-northstar-concept.jpg` | The passage, Ramaj | `Open a text` |
-| Understanding | `/lenses/understanding` | `113-understanding-current.png` | `114-understanding-northstar-concept.jpg` | What you understand, Ramaj | `Start from a DTU` |
-| Classroom | `/lenses/classroom` | `115-classroom-current.png` | `116-classroom-northstar-concept.jpg` | The room, Ramaj | `Open a class` |
-| Forecast | `/lenses/forecast` | `117-forecast-current.png` | `118-forecast-northstar-concept.jpg` | The next reading, Ramaj | `Choose a series` |
-| Productivity | `/lenses/productivity` | `119-productivity-current.png` | `120-productivity-northstar-concept.jpg` | Today's short list, Ramaj | `+ Add` |
-| The Answers | `/lenses/answers` | `121-answers-current.png` | `122-answers-northstar-concept.jpg` | The question, Ramaj | `Ask` |
-| CRI | `/lenses/cri` | `123-cri-current.png` | `124-cri-northstar-concept.jpg` | The index, Ramaj | `Open the index` |
-| History | `/lenses/history` | `125-history-current.png` | `126-history-northstar-concept.jpg` | The record, Ramaj | `Open a record` |
-| Linguistics | `/lenses/linguistics` | `127-linguistics-current.png` | `128-linguistics-northstar-concept.jpg` | The utterance, Ramaj | `Open a text` |
-| Codex | `/lenses/codex` | `129-codex-current.png` | `130-codex-northstar-concept.jpg` | The codex page, Ramaj | `Open a page` |
-| Philosophy | `/lenses/philosophy` | `131-philosophy-current.png` | `132-philosophy-northstar-concept.jpg` | The question on the table, Ramaj | `Begin` |
-| Crafting | `/lenses/crafting` | `133-crafting-current.png` | `134-crafting-northstar-concept.jpg` | The piece on the bench, Ramaj | `+ Start a piece` |
-| Photos | `/lenses/photos` | `135-photos-current.png` | `136-photos-northstar-concept.jpg` | The frame, Ramaj | `Import` |
-| Narrative trail | `/lenses/narrative-walk` | `137-narrative-walk-current.png` | `138-narrative-walk-northstar-concept.jpg` | The next step, Ramaj | `Begin the walk` |
-| Gallery | `/lenses/gallery` | `139-gallery-current.png` | `140-gallery-northstar-concept.jpg` | The wall, Ramaj | `Hang a work` |
-| Maker | `/lenses/maker` | `141-maker-current.png` | `142-maker-northstar-concept.jpg` | The make, Ramaj | `+ New make` |
-| TheVault | `/lenses/vault` | `143-vault-current.png` | `144-vault-northstar-concept.jpg` | The vault, Ramaj | `Open the vault` |
-| Animation | `/lenses/animation` | `145-animation-current.png` | `146-animation-northstar-concept.jpg` | The shot, Ramaj | `+ New shot` |
-| Artistry | `/lenses/artistry` | `147-artistry-current.png` | `148-artistry-northstar-concept.jpg` | The study, Ramaj | `+ New study` |
-| Creative Writing | `/lenses/creative-writing` | `149-creative-writing-current.png` | `150-creative-writing-northstar-concept.jpg` | The page, Ramaj | `+ New page` |
-| Film Studios | `/lenses/film-studios` | `151-film-studios-current.png` | `152-film-studios-northstar-concept.jpg` | The production, Ramaj | `+ New production` |
-| Game Design | `/lenses/game-design` | `153-game-design-current.png` | `154-game-design-northstar-concept.jpg` | The design, Ramaj | `+ New design` |
-| Photography | `/lenses/photography` | `155-photography-current.png` | `156-photography-northstar-concept.jpg` | The roll, Ramaj | `Import a roll` |
-| Poetry | `/lenses/poetry` | `157-poetry-current.png` | `158-poetry-northstar-concept.jpg` | The poem, Ramaj | `+ New poem` |
-| Cognition | `/lenses/cognition` | `159-cognition-current.png` | `160-cognition-northstar-concept.jpg` | The trace, Ramaj | `Open a trace` |
-| Cognitive Replay | `/lenses/cognitive-replay` | `161-cognitive-replay-current.png` | `162-cognitive-replay-northstar-concept.jpg` | Replay the moment, Ramaj | `Choose a moment` |
-| Dreams | `/lenses/dreams` | `163-dreams-current.png` | `164-dreams-northstar-concept.jpg` | Last night's note, Ramaj | `Record a dream` |
-| Expert Mode | `/lenses/expert-mode` | `165-expert-mode-current.png` | `166-expert-mode-northstar-concept.jpg` | The expert desk, Ramaj | `Ask the desk` |
-| Forge | `/lenses/forge` | `167-forge-current.png` | `168-forge-northstar-concept.jpg` | What's in the forge, Ramaj | `+ Start` |
-| Lattice | `/lenses/lattice` | `169-lattice-current.png` | `170-lattice-northstar-concept.jpg` | The lattice, Ramaj | `Open a cell` |
-| Personas | `/lenses/personas` | `171-personas-current.png` | `172-personas-northstar-concept.jpg` | Who you're talking with, Ramaj | `+ New persona` |
-| World Model | `/lenses/worldmodel` | `173-worldmodel-current.png` | `174-worldmodel-northstar-concept.jpg` | The model, Ramaj | `Open a model` |
-| HLR Traces | `/lenses/reasoning/traces` | `175-reasoning-traces-current.png` | `176-reasoning-traces-northstar-concept.jpg` | The trace, Ramaj | `Open a trace` |
-| Genesis | `/lenses/genesis` | `177-genesis-current.png` | `178-genesis-northstar-concept.jpg` | Where it starts, Ramaj | `Begin` |
-| ML | `/lenses/ml` | `179-ml-current.png` | `180-ml-northstar-concept.jpg` | The run, Ramaj | `Choose a run` |
-| Translation | `/lenses/translation` | `181-translation-current.png` | `182-translation-northstar-concept.jpg` | The line to translate, Ramaj | `Paste a line` |
-| Reasoning | `/lenses/reasoning` | `183-reasoning-current.png` | `184-reasoning-northstar-concept.jpg` | The argument, Ramaj | `Begin` |
-| Hypothesis | `/lenses/hypothesis` | `185-hypothesis-current.png` | `186-hypothesis-northstar-concept.jpg` | The hypothesis, Ramaj | `+ State one` |
-| Inference | `/lenses/inference` | `187-inference-current.png` | `188-inference-northstar-concept.jpg` | What follows, Ramaj | `Choose premises` |
-| Metacognition | `/lenses/metacognition` | `189-metacognition-current.png` | `190-metacognition-northstar-concept.jpg` | How you know, Ramaj | `Begin a review` |
-| Metalearning | `/lenses/metalearning` | `191-metalearning-current.png` | `192-metalearning-northstar-concept.jpg` | What improved, Ramaj | `Review a skill` |
-| Reflection | `/lenses/reflection` | `193-reflection-current.png` | `194-reflection-northstar-concept.jpg` | Sit with it, Ramaj | `Write` |
-| Affect | `/lenses/affect` | `195-affect-current.png` | `196-affect-northstar-concept.jpg` | How it feels, Ramaj | `Note a feeling` |
-| Attention | `/lenses/attention` | `197-attention-current.png` | `198-attention-northstar-concept.jpg` | Where attention went, Ramaj | `Review a session` |
-| Commonsense | `/lenses/commonsense` | `199-commonsense-current.png` | `200-commonsense-northstar-concept.jpg` | The obvious check, Ramaj | `Ask` |
-| Transfer | `/lenses/transfer` | `201-transfer-current.png` | `202-transfer-northstar-concept.jpg` | What carries over, Ramaj | `Choose a source` |
-| Grounding | `/lenses/grounding` | `203-grounding-current.png` | `204-grounding-northstar-concept.jpg` | What it's tied to, Ramaj | `Ground a claim` |
-| Experience | `/lenses/experience` | `205-experience-current.png` | `206-experience-northstar-concept.jpg` | The experience, Ramaj | `Log one` |
-| Bio | `/lenses/bio` | `207-bio-current.png` | `208-bio-northstar-concept.jpg` | The specimen, Ramaj | `Open a record` |
-| Chem | `/lenses/chem` | `209-chem-current.png` | `210-chem-northstar-concept.jpg` | The notebook, Ramaj | `Open a page` |
-| Physics | `/lenses/physics` | `211-physics-current.png` | `212-physics-northstar-concept.jpg` | The system, Ramaj | `Set up a system` |
-| Math | `/lenses/math` | `213-math-current.png` | `214-math-northstar-concept.jpg` | The expression, Ramaj | `+ New sheet` |
-| Refusal Algebra | `/lenses/root` | `215-root-current.png` | `216-root-northstar-concept.jpg` | The refusal, Ramaj | `Inspect a field` |
-| Quantum | `/lenses/quantum` | `217-quantum-current.png` | `218-quantum-northstar-concept.jpg` | The state, Ramaj | `Open a state` |
-| Neuro | `/lenses/neuro` | `219-neuro-current.png` | `220-neuro-northstar-concept.jpg` | The signal, Ramaj | `Open a recording` |
-| Astronomy | `/lenses/astronomy` | `221-astronomy-current.png` | `222-astronomy-northstar-concept.jpg` | The sky, Ramaj | `Point the chart` |
-| Atlas | `/lenses/atlas` | `223-atlas-current.png` | `224-atlas-northstar-concept.jpg` | The map, Ramaj | `Choose a place` |
-| Robotics | `/lenses/robotics` | `225-robotics-current.png` | `226-robotics-northstar-concept.jpg` | The rig, Ramaj | `Connect a rig` |
-| Space | `/lenses/space` | `227-space-current.png` | `228-space-northstar-concept.jpg` | The mission, Ramaj | `Open a mission` |
-| Federation | `/lenses/federation` | `229-federation-current.png` | `230-federation-northstar-concept.jpg` | The link, Ramaj | `Check the link` |
-| Anomaly Review | `/lenses/world-creator/anomalies` | `231-world-creator-anomalies-current.png` | `232-world-creator-anomalies-northstar-concept.jpg` | The anomaly, Ramaj | `Review the queue` |
-| Civic Bonds | `/lenses/civic-bonds` | `233-civic-bonds-current.png` | `234-civic-bonds-northstar-concept.jpg` | The bond, Ramaj | `Open a bond` |
-| Crisis Ops | `/lenses/crisis-ops` | `235-crisis-ops-current.png` | `236-crisis-ops-northstar-concept.jpg` | The incident, Ramaj | `Open an incident` |
-| Kingdoms | `/lenses/kingdoms` | `237-kingdoms-current.png` | `238-kingdoms-northstar-concept.jpg` | The realm, Ramaj | `Open a realm` |
-| PsyOps | `/lenses/psyops` | `239-psyops-current.png` | `240-psyops-northstar-concept.jpg` | The brief, Ramaj | `Open a brief` |
-| The Ledger | `/lenses/ledger` | `241-ledger-current.png` | `242-ledger-northstar-concept.jpg` | The ledger line, Ramaj | `+ Entry` |
-| Market | `/lenses/market` | `243-market-current.png` | `244-market-northstar-concept.jpg` | The book, Ramaj | `Refresh` |
-| Questmarket | `/lenses/questmarket` | `245-questmarket-current.png` | `246-questmarket-northstar-concept.jpg` | The board, Ramaj | `+ Post a quest` |
-| Vote | `/lenses/vote` | `247-vote-current.png` | `248-vote-northstar-concept.jpg` | The ballot, Ramaj | `Open a ballot` |
-| Ethics | `/lenses/ethics` | `249-ethics-current.png` | `250-ethics-northstar-concept.jpg` | The case, Ramaj | `Open a case` |
-| Alliance | `/lenses/alliance` | `251-alliance-current.png` | `252-alliance-northstar-concept.jpg` | The pact, Ramaj | `Open a pact` |
-| Billing | `/lenses/billing` | `253-billing-current.png` | `254-billing-northstar-concept.jpg` | The invoice, Ramaj | `+ New invoice` |
-| Debate | `/lenses/debate` | `255-debate-current.png` | `256-debate-northstar-concept.jpg` | The motion, Ramaj | `Open a motion` |
-| Mentorship | `/lenses/mentorship` | `257-mentorship-current.png` | `258-mentorship-northstar-concept.jpg` | The mentor, Ramaj | `Request` |
-| Disputes | `/lenses/disputes` | `259-disputes-current.png` | `260-disputes-northstar-concept.jpg` | The dispute, Ramaj | `+ Open` |
-| Privacy | `/lenses/privacy` | `261-privacy-current.png` | `262-privacy-northstar-concept.jpg` | Your controls, Ramaj | `Review` |
-| Wallet | `/lenses/wallet` | `263-wallet-current.png` | `264-wallet-northstar-concept.jpg` | What you hold, Ramaj | `Refresh` |
-| Command Center | `/lenses/command-center` | `265-command-center-current.png` | `266-command-center-northstar-concept.jpg` | The one alert, Ramaj | `Refresh` |
-| Announcements | `/lenses/announcements` | `267-announcements-current.png` | `268-announcements-northstar-concept.jpg` | The notice, Ramaj | `+ Post` |
-| UX Suite | `/lenses/ux-suite` | `269-ux-suite-current.png` | `270-ux-suite-northstar-concept.jpg` | Where the pieces live, Ramaj | `Open a surface` |
-| API Keys | `/lenses/byo-keys` | `271-byo-keys-current.png` | `272-byo-keys-northstar-concept.jpg` | Your keys, Ramaj | `+ Add a key` |
-| Code Quality | `/lenses/code-quality` | `273-code-quality-current.png` | `274-code-quality-northstar-concept.jpg` | The finding, Ramaj | `Run a check` |
-| DX Platform | `/lenses/dx-platform` | `275-dx-platform-current.png` | `276-dx-platform-northstar-concept.jpg` | The platform desk, Ramaj | `Open a tool` |
-| Mesh | `/lenses/mesh` | `277-mesh-current.png` | `278-mesh-northstar-concept.jpg` | The mesh, Ramaj | `Refresh` |
-| Observe | `/lenses/observe` | `279-observe-current.png` | `280-observe-northstar-concept.jpg` | What's happening, Ramaj | `Choose a signal` |
-| Ops | `/lenses/ops` | `281-ops-current.png` | `282-ops-northstar-concept.jpg` | The board, Ramaj | `Refresh` |
-| Sandbox | `/lenses/sandbox` | `283-sandbox-current.png` | `284-sandbox-northstar-concept.jpg` | The sandbox, Ramaj | `+ New sandbox` |
-| Sentinel | `/lenses/sentinel` | `285-sentinel-current.png` | `286-sentinel-northstar-concept.jpg` | The watch, Ramaj | `Refresh` |
-| Sessions | `/lenses/sessions` | `287-sessions-current.png` | `288-sessions-northstar-concept.jpg` | This session, Ramaj | `Open a session` |
-| Strategic Adds | `/lenses/strategic-adds` | `289-strategic-adds-current.png` | `290-strategic-adds-northstar-concept.jpg` | The add, Ramaj | `Review the list` |
-| Sync | `/lenses/sync` | `291-sync-current.png` | `292-sync-northstar-concept.jpg` | What's in sync, Ramaj | `Sync now` |
-| System | `/lenses/system` | `293-system-current.png` | `294-system-northstar-concept.jpg` | The system, Ramaj | `Refresh` |
-| Tools | `/lenses/tools` | `295-tools-current.png` | `296-tools-northstar-concept.jpg` | The tool, Ramaj | `Open a tool` |
-| Ops Telemetry | `/lenses/ops-telemetry` | `297-ops-telemetry-current.png` | `298-ops-telemetry-northstar-concept.jpg` | The heartbeat, Ramaj | `Refresh` |
-| World Observatory | `/lenses/world-observatory` | `299-world-observatory-current.png` | `300-world-observatory-northstar-concept.jpg` | From above, Ramaj | `Choose a world` |
-| Concord Link Frontier | `/lenses/concord-link-frontier` | `301-concord-link-frontier-current.png` | `302-concord-link-frontier-northstar-concept.jpg` | The frontier link, Ramaj | `Open the link` |
-| Plugin Gallery | `/lenses/plugins` | `303-plugins-current.png` | `304-plugins-northstar-concept.jpg` | The plugin, Ramaj | `Browse` |
-| Settings | `/lenses/settings` | `305-settings-current.png` | `306-settings-northstar-concept.jpg` | Your settings, Ramaj | `Review` |
-| Platform | `/lenses/platform` | `307-platform-current.png` | `308-platform-northstar-concept.jpg` | The platform, Ramaj | `Refresh` |
-| Admin | `/lenses/admin` | `309-admin-current.png` | `310-admin-northstar-concept.jpg` | The admin desk, Ramaj | `Refresh` |
-| Audit | `/lenses/audit` | `311-audit-current.png` | `312-audit-northstar-concept.jpg` | The trail, Ramaj | `Refresh` |
-| Integrations | `/lenses/integrations` | `313-integrations-current.png` | `314-integrations-northstar-concept.jpg` | The connection, Ramaj | `+ Connect` |
-| Queue | `/lenses/queue` | `315-queue-current.png` | `316-queue-northstar-concept.jpg` | The queue, Ramaj | `Refresh` |
-| Tick | `/lenses/tick` | `317-tick-current.png` | `318-tick-northstar-concept.jpg` | The tick, Ramaj | `Refresh` |
-| Lock | `/lenses/lock` | `319-lock-current.png` | `320-lock-northstar-concept.jpg` | What's locked, Ramaj | `Review locks` |
-| Offline | `/lenses/offline` | `321-offline-current.png` | `322-offline-northstar-concept.jpg` | The offline shelf, Ramaj | `Queue` |
-| App Maker | `/lenses/app-maker` | `323-app-maker-current.png` | `324-app-maker-northstar-concept.jpg` | The app you're making, Ramaj | `+ New app` |
-| Bridge | `/lenses/bridge` | `325-bridge-current.png` | `326-bridge-northstar-concept.jpg` | The bridge, Ramaj | `Open a bridge` |
-| All DTUs | `/lenses/all` | `327-all-current.png` | `328-all-northstar-concept.jpg` | Everything you can reach, Ramaj | `Search` |
-| Black Market | `/lenses/black-market` | `329-black-market-current.png` | `330-black-market-northstar-concept.jpg` | The listing, Ramaj | `Browse` |
-| Collab | `/lenses/collab` | `331-collab-current.png` | `332-collab-northstar-concept.jpg` | The room, Ramaj | `Open a room` |
-| Suffering | `/lenses/suffering` | `333-suffering-current.png` | `334-suffering-northstar-concept.jpg` | The signal, Ramaj | `Review` |
-| Invariant | `/lenses/invariant` | `335-invariant-current.png` | `336-invariant-northstar-concept.jpg` | The invariant, Ramaj | `Open one` |
-| Fork | `/lenses/fork` | `337-fork-current.png` | `338-fork-northstar-concept.jpg` | The fork, Ramaj | `Open a fork` |
-| Law | `/lenses/law` | `339-law-current.png` | `340-law-northstar-concept.jpg` | The matter, Ramaj | `+ New matter` |
-| Legacy | `/lenses/legacy` | `341-legacy-current.png` | `342-legacy-northstar-concept.jpg` | What you leave, Ramaj | `Open a record` |
-| Organ | `/lenses/organ` | `343-organ-current.png` | `344-organ-northstar-concept.jpg` | The organ, Ramaj | `Open one` |
-| Export | `/lenses/export` | `345-export-current.png` | `346-export-northstar-concept.jpg` | The export, Ramaj | `Export` |
-| Import | `/lenses/import` | `347-import-current.png` | `348-import-northstar-concept.jpg` | The import, Ramaj | `Import` |
-| Ingest | `/lenses/ingest` | `349-ingest-current.png` | `350-ingest-northstar-concept.jpg` | The intake, Ramaj | `Add a source` |
-| Courtship | `/lenses/courtship` | `351-courtship-current.png` | `352-courtship-northstar-concept.jpg` | The person, Ramaj | `Open a bond` |
-| Fishing | `/lenses/fishing` | `353-fishing-current.png` | `354-fishing-northstar-concept.jpg` | The cast, Ramaj | `Start a session` |
-| Creatures | `/lenses/creatures` | `355-creatures-current.png` | `356-creatures-northstar-concept.jpg` | The creature, Ramaj | `Open a creature` |
-| Garage | `/lenses/garage` | `357-garage-current.png` | `358-garage-northstar-concept.jpg` | The bay, Ramaj | `Open a bay` |
-| Repair Telemetry | `/lenses/repair-telemetry` | `359-repair-telemetry-current.png` | `360-repair-telemetry-northstar-concept.jpg` | The fault, Ramaj | `Refresh` |
-| Move Builder | `/lenses/move-builder` | `361-move-builder-current.png` | `362-move-builder-northstar-concept.jpg` | The move, Ramaj | `+ New move` |
-| Custom | `/lenses/custom` | `363-custom-current.png` | `364-custom-northstar-concept.jpg` | Your layout, Ramaj | `Start` |
-| Food | `/lenses/food` | `365-food-current.png` | `366-food-northstar-concept.jpg` | The meal, Ramaj | `+ Log a meal` |
-| Retail | `/lenses/retail` | `367-retail-current.png` | `368-retail-northstar-concept.jpg` | The counter, Ramaj | `Open the till` |
-| Household | `/lenses/household` | `369-household-current.png` | `370-household-northstar-concept.jpg` | The house, Ramaj | `Open a room` |
-| Agriculture | `/lenses/agriculture` | `371-agriculture-current.png` | `372-agriculture-northstar-concept.jpg` | The field, Ramaj | `Open a plot` |
-| Logistics | `/lenses/logistics` | `373-logistics-current.png` | `374-logistics-northstar-concept.jpg` | The shipment, Ramaj | `Track` |
-| Education | `/lenses/education` | `375-education-current.png` | `376-education-northstar-concept.jpg` | The lesson, Ramaj | `Open a lesson` |
-| Nonprofit | `/lenses/nonprofit` | `377-nonprofit-current.png` | `378-nonprofit-northstar-concept.jpg` | The program, Ramaj | `Open a program` |
-| Real Estate | `/lenses/realestate` | `379-realestate-current.png` | `380-realestate-northstar-concept.jpg` | The property, Ramaj | `Open a listing` |
-| Fitness | `/lenses/fitness` | `381-fitness-current.png` | `382-fitness-northstar-concept.jpg` | The session, Ramaj | `Start a session` |
-| Creative Production | `/lenses/creative` | `383-creative-current.png` | `384-creative-northstar-concept.jpg` | The production, Ramaj | `+ New` |
-| Manufacturing | `/lenses/manufacturing` | `385-manufacturing-current.png` | `386-manufacturing-northstar-concept.jpg` | The work order, Ramaj | `+ Work order` |
-| Environment | `/lenses/environment` | `387-environment-current.png` | `388-environment-northstar-concept.jpg` | The reading, Ramaj | `Choose a station` |
-| Government | `/lenses/government` | `389-government-current.png` | `390-government-northstar-concept.jpg` | The filing, Ramaj | `Open a filing` |
-| Aviation | `/lenses/aviation` | `391-aviation-current.png` | `392-aviation-northstar-concept.jpg` | The flight, Ramaj | `Open a flight` |
-| Events | `/lenses/events` | `393-events-current.png` | `394-events-northstar-concept.jpg` | The event, Ramaj | `+ New event` |
-| Science | `/lenses/science` | `395-science-current.png` | `396-science-northstar-concept.jpg` | The experiment, Ramaj | `+ New experiment` |
-| Security | `/lenses/security` | `397-security-current.png` | `398-security-northstar-concept.jpg` | The alert, Ramaj | `Refresh` |
-| Services | `/lenses/services` | `399-services-current.png` | `400-services-northstar-concept.jpg` | The engagement, Ramaj | `+ New` |
-| Insurance | `/lenses/insurance` | `401-insurance-current.png` | `402-insurance-northstar-concept.jpg` | The policy, Ramaj | `Open a policy` |
-| Travel | `/lenses/travel` | `403-travel-current.png` | `404-travel-northstar-concept.jpg` | The trip, Ramaj | `+ Plan a trip` |
-| Fashion | `/lenses/fashion` | `405-fashion-current.png` | `406-fashion-northstar-concept.jpg` | The look, Ramaj | `+ New look` |
-| Cooking | `/lenses/cooking` | `407-cooking-current.png` | `408-cooking-northstar-concept.jpg` | The recipe, Ramaj | `+ New recipe` |
-| Home Improvement | `/lenses/home-improvement` | `409-home-improvement-current.png` | `410-home-improvement-northstar-concept.jpg` | The job, Ramaj | `+ New job` |
-| Parenting | `/lenses/parenting` | `411-parenting-current.png` | `412-parenting-northstar-concept.jpg` | The note, Ramaj | `+ Add a note` |
-| Pets | `/lenses/pets` | `413-pets-current.png` | `414-pets-northstar-concept.jpg` | The animal, Ramaj | `Open a pet` |
-| Sports | `/lenses/sports` | `415-sports-current.png` | `416-sports-northstar-concept.jpg` | The match, Ramaj | `Open a league` |
-| DIY | `/lenses/diy` | `417-diy-current.png` | `418-diy-northstar-concept.jpg` | The project, Ramaj | `+ New project` |
-| Automotive | `/lenses/automotive` | `419-automotive-current.png` | `420-automotive-northstar-concept.jpg` | The vehicle, Ramaj | `Open a vehicle` |
-| Carpentry | `/lenses/carpentry` | `421-carpentry-current.png` | `422-carpentry-northstar-concept.jpg` | The job, Ramaj | `+ New job` |
-| Construction | `/lenses/construction` | `423-construction-current.png` | `424-construction-northstar-concept.jpg` | The site, Ramaj | `Open a site` |
-| Consulting | `/lenses/consulting` | `425-consulting-current.png` | `426-consulting-northstar-concept.jpg` | The engagement, Ramaj | `+ New` |
-| Defense | `/lenses/defense` | `427-defense-current.png` | `428-defense-northstar-concept.jpg` | The brief, Ramaj | `Open a brief` |
-| Electrical | `/lenses/electrical` | `429-electrical-current.png` | `430-electrical-northstar-concept.jpg` | The job, Ramaj | `+ New job` |
-| Emergency Services | `/lenses/emergency-services` | `431-emergency-services-current.png` | `432-emergency-services-northstar-concept.jpg` | The call, Ramaj | `Open the board` |
-| Energy | `/lenses/energy` | `433-energy-current.png` | `434-energy-northstar-concept.jpg` | The load, Ramaj | `Choose a meter` |
-| Engineering | `/lenses/engineering` | `435-engineering-current.png` | `436-engineering-northstar-concept.jpg` | The model, Ramaj | `+ New model` |
-| Forestry | `/lenses/forestry` | `437-forestry-current.png` | `438-forestry-northstar-concept.jpg` | The stand, Ramaj | `Open a stand` |
-| Geology | `/lenses/geology` | `439-geology-current.png` | `440-geology-northstar-concept.jpg` | The sample, Ramaj | `Open a sample` |
-| HR | `/lenses/hr` | `441-hr-current.png` | `442-hr-northstar-concept.jpg` | The file, Ramaj | `Open a file` |
-| HVAC | `/lenses/hvac` | `443-hvac-current.png` | `444-hvac-northstar-concept.jpg` | The job, Ramaj | `+ New job` |
-| Landscaping | `/lenses/landscaping` | `445-landscaping-current.png` | `446-landscaping-northstar-concept.jpg` | The site, Ramaj | `+ New site` |
-| Law Enforcement | `/lenses/law-enforcement` | `447-law-enforcement-current.png` | `448-law-enforcement-northstar-concept.jpg` | The case, Ramaj | `Open a case` |
-| Masonry | `/lenses/masonry` | `449-masonry-current.png` | `450-masonry-northstar-concept.jpg` | The job, Ramaj | `+ New job` |
-| Materials | `/lenses/materials` | `451-materials-current.png` | `452-materials-northstar-concept.jpg` | The spec, Ramaj | `Open a spec` |
-| Mining | `/lenses/mining` | `453-mining-current.png` | `454-mining-northstar-concept.jpg` | The claim, Ramaj | `Open a claim` |
-| Ocean | `/lenses/ocean` | `455-ocean-current.png` | `456-ocean-northstar-concept.jpg` | The water, Ramaj | `Choose a station` |
-| Pharmacy | `/lenses/pharmacy` | `457-pharmacy-current.png` | `458-pharmacy-northstar-concept.jpg` | The order, Ramaj | `Open the queue` |
-| Plumbing | `/lenses/plumbing` | `459-plumbing-current.png` | `460-plumbing-northstar-concept.jpg` | The job, Ramaj | `+ New job` |
-| Supply Chain | `/lenses/supplychain` | `461-supplychain-current.png` | `462-supplychain-northstar-concept.jpg` | The link, Ramaj | `Track a shipment` |
-| Telecom | `/lenses/telecommunications` | `463-telecommunications-current.png` | `464-telecommunications-northstar-concept.jpg` | The circuit, Ramaj | `Open a circuit` |
-| Urban Planning | `/lenses/urban-planning` | `465-urban-planning-current.png` | `466-urban-planning-northstar-concept.jpg` | The parcel, Ramaj | `Open the map` |
-| Veterinary | `/lenses/veterinary` | `467-veterinary-current.png` | `468-veterinary-northstar-concept.jpg` | The patient, Ramaj | `Open a chart` |
-| Welding | `/lenses/welding` | `469-welding-current.png` | `470-welding-northstar-concept.jpg` | The joint, Ramaj | `+ New job` |
-| Desert | `/lenses/desert` | `471-desert-current.png` | `472-desert-northstar-concept.jpg` | The reach, Ramaj | `Open the map` |
-| Marketing | `/lenses/marketing` | `473-marketing-current.png` | `474-marketing-northstar-concept.jpg` | The campaign, Ramaj | `+ New campaign` |
-| Mental Health | `/lenses/mental-health` | `475-mental-health-current.png` | `476-mental-health-northstar-concept.jpg` | The note, Ramaj | `Open a note` |
+| Saved | `/lenses/saved` | `101-saved-current.png` | `102-saved-northstar-concept.jpg` | What's worth keeping, owner | `Open saved` |
+| Resonance | `/lenses/resonance` | `103-resonance-current.png` | `104-resonance-northstar-concept.jpg` | What still resonates, owner | `Review` |
+| Docs | `/lenses/docs` | `105-docs-current.png` | `106-docs-northstar-concept.jpg` | The document, owner | `+ New doc` |
+| Paper | `/lenses/paper` | `107-paper-current.png` | `108-paper-northstar-concept.jpg` | The paper in front of you, owner | `Open a paper` |
+| DTU Browser | `/lenses/dtus` | `109-dtus-current.png` | `110-dtus-northstar-concept.jpg` | One unit of thought, owner | `Browse` |
+| Literary | `/lenses/literary` | `111-literary-current.png` | `112-literary-northstar-concept.jpg` | The passage, owner | `Open a text` |
+| Understanding | `/lenses/understanding` | `113-understanding-current.png` | `114-understanding-northstar-concept.jpg` | What you understand, owner | `Start from a DTU` |
+| Classroom | `/lenses/classroom` | `115-classroom-current.png` | `116-classroom-northstar-concept.jpg` | The room, owner | `Open a class` |
+| Forecast | `/lenses/forecast` | `117-forecast-current.png` | `118-forecast-northstar-concept.jpg` | The next reading, owner | `Choose a series` |
+| Productivity | `/lenses/productivity` | `119-productivity-current.png` | `120-productivity-northstar-concept.jpg` | Today's short list, owner | `+ Add` |
+| The Answers | `/lenses/answers` | `121-answers-current.png` | `122-answers-northstar-concept.jpg` | The question, owner | `Ask` |
+| CRI | `/lenses/cri` | `123-cri-current.png` | `124-cri-northstar-concept.jpg` | The index, owner | `Open the index` |
+| History | `/lenses/history` | `125-history-current.png` | `126-history-northstar-concept.jpg` | The record, owner | `Open a record` |
+| Linguistics | `/lenses/linguistics` | `127-linguistics-current.png` | `128-linguistics-northstar-concept.jpg` | The utterance, owner | `Open a text` |
+| Codex | `/lenses/codex` | `129-codex-current.png` | `130-codex-northstar-concept.jpg` | The codex page, owner | `Open a page` |
+| Philosophy | `/lenses/philosophy` | `131-philosophy-current.png` | `132-philosophy-northstar-concept.jpg` | The question on the table, owner | `Begin` |
+| Crafting | `/lenses/crafting` | `133-crafting-current.png` | `134-crafting-northstar-concept.jpg` | The piece on the bench, owner | `+ Start a piece` |
+| Photos | `/lenses/photos` | `135-photos-current.png` | `136-photos-northstar-concept.jpg` | The frame, owner | `Import` |
+| Narrative trail | `/lenses/narrative-walk` | `137-narrative-walk-current.png` | `138-narrative-walk-northstar-concept.jpg` | The next step, owner | `Begin the walk` |
+| Gallery | `/lenses/gallery` | `139-gallery-current.png` | `140-gallery-northstar-concept.jpg` | The wall, owner | `Hang a work` |
+| Maker | `/lenses/maker` | `141-maker-current.png` | `142-maker-northstar-concept.jpg` | The make, owner | `+ New make` |
+| TheVault | `/lenses/vault` | `143-vault-current.png` | `144-vault-northstar-concept.jpg` | The vault, owner | `Open the vault` |
+| Animation | `/lenses/animation` | `145-animation-current.png` | `146-animation-northstar-concept.jpg` | The shot, owner | `+ New shot` |
+| Artistry | `/lenses/artistry` | `147-artistry-current.png` | `148-artistry-northstar-concept.jpg` | The study, owner | `+ New study` |
+| Creative Writing | `/lenses/creative-writing` | `149-creative-writing-current.png` | `150-creative-writing-northstar-concept.jpg` | The page, owner | `+ New page` |
+| Film Studios | `/lenses/film-studios` | `151-film-studios-current.png` | `152-film-studios-northstar-concept.jpg` | The production, owner | `+ New production` |
+| Game Design | `/lenses/game-design` | `153-game-design-current.png` | `154-game-design-northstar-concept.jpg` | The design, owner | `+ New design` |
+| Photography | `/lenses/photography` | `155-photography-current.png` | `156-photography-northstar-concept.jpg` | The roll, owner | `Import a roll` |
+| Poetry | `/lenses/poetry` | `157-poetry-current.png` | `158-poetry-northstar-concept.jpg` | The poem, owner | `+ New poem` |
+| Cognition | `/lenses/cognition` | `159-cognition-current.png` | `160-cognition-northstar-concept.jpg` | The trace, owner | `Open a trace` |
+| Cognitive Replay | `/lenses/cognitive-replay` | `161-cognitive-replay-current.png` | `162-cognitive-replay-northstar-concept.jpg` | Replay the moment, owner | `Choose a moment` |
+| Dreams | `/lenses/dreams` | `163-dreams-current.png` | `164-dreams-northstar-concept.jpg` | Last night's note, owner | `Record a dream` |
+| Expert Mode | `/lenses/expert-mode` | `165-expert-mode-current.png` | `166-expert-mode-northstar-concept.jpg` | The expert desk, owner | `Ask the desk` |
+| Forge | `/lenses/forge` | `167-forge-current.png` | `168-forge-northstar-concept.jpg` | What's in the forge, owner | `+ Start` |
+| Lattice | `/lenses/lattice` | `169-lattice-current.png` | `170-lattice-northstar-concept.jpg` | The lattice, owner | `Open a cell` |
+| Personas | `/lenses/personas` | `171-personas-current.png` | `172-personas-northstar-concept.jpg` | Who you're talking with, owner | `+ New persona` |
+| World Model | `/lenses/worldmodel` | `173-worldmodel-current.png` | `174-worldmodel-northstar-concept.jpg` | The model, owner | `Open a model` |
+| HLR Traces | `/lenses/reasoning/traces` | `175-reasoning-traces-current.png` | `176-reasoning-traces-northstar-concept.jpg` | The trace, owner | `Open a trace` |
+| Genesis | `/lenses/genesis` | `177-genesis-current.png` | `178-genesis-northstar-concept.jpg` | Where it starts, owner | `Begin` |
+| ML | `/lenses/ml` | `179-ml-current.png` | `180-ml-northstar-concept.jpg` | The run, owner | `Choose a run` |
+| Translation | `/lenses/translation` | `181-translation-current.png` | `182-translation-northstar-concept.jpg` | The line to translate, owner | `Paste a line` |
+| Reasoning | `/lenses/reasoning` | `183-reasoning-current.png` | `184-reasoning-northstar-concept.jpg` | The argument, owner | `Begin` |
+| Hypothesis | `/lenses/hypothesis` | `185-hypothesis-current.png` | `186-hypothesis-northstar-concept.jpg` | The hypothesis, owner | `+ State one` |
+| Inference | `/lenses/inference` | `187-inference-current.png` | `188-inference-northstar-concept.jpg` | What follows, owner | `Choose premises` |
+| Metacognition | `/lenses/metacognition` | `189-metacognition-current.png` | `190-metacognition-northstar-concept.jpg` | How you know, owner | `Begin a review` |
+| Metalearning | `/lenses/metalearning` | `191-metalearning-current.png` | `192-metalearning-northstar-concept.jpg` | What improved, owner | `Review a skill` |
+| Reflection | `/lenses/reflection` | `193-reflection-current.png` | `194-reflection-northstar-concept.jpg` | Sit with it, owner | `Write` |
+| Affect | `/lenses/affect` | `195-affect-current.png` | `196-affect-northstar-concept.jpg` | How it feels, owner | `Note a feeling` |
+| Attention | `/lenses/attention` | `197-attention-current.png` | `198-attention-northstar-concept.jpg` | Where attention went, owner | `Review a session` |
+| Commonsense | `/lenses/commonsense` | `199-commonsense-current.png` | `200-commonsense-northstar-concept.jpg` | The obvious check, owner | `Ask` |
+| Transfer | `/lenses/transfer` | `201-transfer-current.png` | `202-transfer-northstar-concept.jpg` | What carries over, owner | `Choose a source` |
+| Grounding | `/lenses/grounding` | `203-grounding-current.png` | `204-grounding-northstar-concept.jpg` | What it's tied to, owner | `Ground a claim` |
+| Experience | `/lenses/experience` | `205-experience-current.png` | `206-experience-northstar-concept.jpg` | The experience, owner | `Log one` |
+| Bio | `/lenses/bio` | `207-bio-current.png` | `208-bio-northstar-concept.jpg` | The specimen, owner | `Open a record` |
+| Chem | `/lenses/chem` | `209-chem-current.png` | `210-chem-northstar-concept.jpg` | The notebook, owner | `Open a page` |
+| Physics | `/lenses/physics` | `211-physics-current.png` | `212-physics-northstar-concept.jpg` | The system, owner | `Set up a system` |
+| Math | `/lenses/math` | `213-math-current.png` | `214-math-northstar-concept.jpg` | The expression, owner | `+ New sheet` |
+| Refusal Algebra | `/lenses/root` | `215-root-current.png` | `216-root-northstar-concept.jpg` | The refusal, owner | `Inspect a field` |
+| Quantum | `/lenses/quantum` | `217-quantum-current.png` | `218-quantum-northstar-concept.jpg` | The state, owner | `Open a state` |
+| Neuro | `/lenses/neuro` | `219-neuro-current.png` | `220-neuro-northstar-concept.jpg` | The signal, owner | `Open a recording` |
+| Astronomy | `/lenses/astronomy` | `221-astronomy-current.png` | `222-astronomy-northstar-concept.jpg` | The sky, owner | `Point the chart` |
+| Atlas | `/lenses/atlas` | `223-atlas-current.png` | `224-atlas-northstar-concept.jpg` | The map, owner | `Choose a place` |
+| Robotics | `/lenses/robotics` | `225-robotics-current.png` | `226-robotics-northstar-concept.jpg` | The rig, owner | `Connect a rig` |
+| Space | `/lenses/space` | `227-space-current.png` | `228-space-northstar-concept.jpg` | The mission, owner | `Open a mission` |
+| Federation | `/lenses/federation` | `229-federation-current.png` | `230-federation-northstar-concept.jpg` | The link, owner | `Check the link` |
+| Anomaly Review | `/lenses/world-creator/anomalies` | `231-world-creator-anomalies-current.png` | `232-world-creator-anomalies-northstar-concept.jpg` | The anomaly, owner | `Review the queue` |
+| Civic Bonds | `/lenses/civic-bonds` | `233-civic-bonds-current.png` | `234-civic-bonds-northstar-concept.jpg` | The bond, owner | `Open a bond` |
+| Crisis Ops | `/lenses/crisis-ops` | `235-crisis-ops-current.png` | `236-crisis-ops-northstar-concept.jpg` | The incident, owner | `Open an incident` |
+| Kingdoms | `/lenses/kingdoms` | `237-kingdoms-current.png` | `238-kingdoms-northstar-concept.jpg` | The realm, owner | `Open a realm` |
+| PsyOps | `/lenses/psyops` | `239-psyops-current.png` | `240-psyops-northstar-concept.jpg` | The brief, owner | `Open a brief` |
+| The Ledger | `/lenses/ledger` | `241-ledger-current.png` | `242-ledger-northstar-concept.jpg` | The ledger line, owner | `+ Entry` |
+| Market | `/lenses/market` | `243-market-current.png` | `244-market-northstar-concept.jpg` | The book, owner | `Refresh` |
+| Questmarket | `/lenses/questmarket` | `245-questmarket-current.png` | `246-questmarket-northstar-concept.jpg` | The board, owner | `+ Post a quest` |
+| Vote | `/lenses/vote` | `247-vote-current.png` | `248-vote-northstar-concept.jpg` | The ballot, owner | `Open a ballot` |
+| Ethics | `/lenses/ethics` | `249-ethics-current.png` | `250-ethics-northstar-concept.jpg` | The case, owner | `Open a case` |
+| Alliance | `/lenses/alliance` | `251-alliance-current.png` | `252-alliance-northstar-concept.jpg` | The pact, owner | `Open a pact` |
+| Billing | `/lenses/billing` | `253-billing-current.png` | `254-billing-northstar-concept.jpg` | The invoice, owner | `+ New invoice` |
+| Debate | `/lenses/debate` | `255-debate-current.png` | `256-debate-northstar-concept.jpg` | The motion, owner | `Open a motion` |
+| Mentorship | `/lenses/mentorship` | `257-mentorship-current.png` | `258-mentorship-northstar-concept.jpg` | The mentor, owner | `Request` |
+| Disputes | `/lenses/disputes` | `259-disputes-current.png` | `260-disputes-northstar-concept.jpg` | The dispute, owner | `+ Open` |
+| Privacy | `/lenses/privacy` | `261-privacy-current.png` | `262-privacy-northstar-concept.jpg` | Your controls, owner | `Review` |
+| Wallet | `/lenses/wallet` | `263-wallet-current.png` | `264-wallet-northstar-concept.jpg` | What you hold, owner | `Refresh` |
+| Command Center | `/lenses/command-center` | `265-command-center-current.png` | `266-command-center-northstar-concept.jpg` | The one alert, owner | `Refresh` |
+| Announcements | `/lenses/announcements` | `267-announcements-current.png` | `268-announcements-northstar-concept.jpg` | The notice, owner | `+ Post` |
+| UX Suite | `/lenses/ux-suite` | `269-ux-suite-current.png` | `270-ux-suite-northstar-concept.jpg` | Where the pieces live, owner | `Open a surface` |
+| API Keys | `/lenses/byo-keys` | `271-byo-keys-current.png` | `272-byo-keys-northstar-concept.jpg` | Your keys, owner | `+ Add a key` |
+| Code Quality | `/lenses/code-quality` | `273-code-quality-current.png` | `274-code-quality-northstar-concept.jpg` | The finding, owner | `Run a check` |
+| DX Platform | `/lenses/dx-platform` | `275-dx-platform-current.png` | `276-dx-platform-northstar-concept.jpg` | The platform desk, owner | `Open a tool` |
+| Mesh | `/lenses/mesh` | `277-mesh-current.png` | `278-mesh-northstar-concept.jpg` | The mesh, owner | `Refresh` |
+| Observe | `/lenses/observe` | `279-observe-current.png` | `280-observe-northstar-concept.jpg` | What's happening, owner | `Choose a signal` |
+| Ops | `/lenses/ops` | `281-ops-current.png` | `282-ops-northstar-concept.jpg` | The board, owner | `Refresh` |
+| Sandbox | `/lenses/sandbox` | `283-sandbox-current.png` | `284-sandbox-northstar-concept.jpg` | The sandbox, owner | `+ New sandbox` |
+| Sentinel | `/lenses/sentinel` | `285-sentinel-current.png` | `286-sentinel-northstar-concept.jpg` | The watch, owner | `Refresh` |
+| Sessions | `/lenses/sessions` | `287-sessions-current.png` | `288-sessions-northstar-concept.jpg` | This session, owner | `Open a session` |
+| Strategic Adds | `/lenses/strategic-adds` | `289-strategic-adds-current.png` | `290-strategic-adds-northstar-concept.jpg` | The add, owner | `Review the list` |
+| Sync | `/lenses/sync` | `291-sync-current.png` | `292-sync-northstar-concept.jpg` | What's in sync, owner | `Sync now` |
+| System | `/lenses/system` | `293-system-current.png` | `294-system-northstar-concept.jpg` | The system, owner | `Refresh` |
+| Tools | `/lenses/tools` | `295-tools-current.png` | `296-tools-northstar-concept.jpg` | The tool, owner | `Open a tool` |
+| Ops Telemetry | `/lenses/ops-telemetry` | `297-ops-telemetry-current.png` | `298-ops-telemetry-northstar-concept.jpg` | The heartbeat, owner | `Refresh` |
+| World Observatory | `/lenses/world-observatory` | `299-world-observatory-current.png` | `300-world-observatory-northstar-concept.jpg` | From above, owner | `Choose a world` |
+| Concord Link Frontier | `/lenses/concord-link-frontier` | `301-concord-link-frontier-current.png` | `302-concord-link-frontier-northstar-concept.jpg` | The frontier link, owner | `Open the link` |
+| Plugin Gallery | `/lenses/plugins` | `303-plugins-current.png` | `304-plugins-northstar-concept.jpg` | The plugin, owner | `Browse` |
+| Settings | `/lenses/settings` | `305-settings-current.png` | `306-settings-northstar-concept.jpg` | Your settings, owner | `Review` |
+| Platform | `/lenses/platform` | `307-platform-current.png` | `308-platform-northstar-concept.jpg` | The platform, owner | `Refresh` |
+| Admin | `/lenses/admin` | `309-admin-current.png` | `310-admin-northstar-concept.jpg` | The admin desk, owner | `Refresh` |
+| Audit | `/lenses/audit` | `311-audit-current.png` | `312-audit-northstar-concept.jpg` | The trail, owner | `Refresh` |
+| Integrations | `/lenses/integrations` | `313-integrations-current.png` | `314-integrations-northstar-concept.jpg` | The connection, owner | `+ Connect` |
+| Queue | `/lenses/queue` | `315-queue-current.png` | `316-queue-northstar-concept.jpg` | The queue, owner | `Refresh` |
+| Tick | `/lenses/tick` | `317-tick-current.png` | `318-tick-northstar-concept.jpg` | The tick, owner | `Refresh` |
+| Lock | `/lenses/lock` | `319-lock-current.png` | `320-lock-northstar-concept.jpg` | What's locked, owner | `Review locks` |
+| Offline | `/lenses/offline` | `321-offline-current.png` | `322-offline-northstar-concept.jpg` | The offline shelf, owner | `Queue` |
+| App Maker | `/lenses/app-maker` | `323-app-maker-current.png` | `324-app-maker-northstar-concept.jpg` | The app you're making, owner | `+ New app` |
+| Bridge | `/lenses/bridge` | `325-bridge-current.png` | `326-bridge-northstar-concept.jpg` | The bridge, owner | `Open a bridge` |
+| All DTUs | `/lenses/all` | `327-all-current.png` | `328-all-northstar-concept.jpg` | Everything you can reach, owner | `Search` |
+| Black Market | `/lenses/black-market` | `329-black-market-current.png` | `330-black-market-northstar-concept.jpg` | The listing, owner | `Browse` |
+| Collab | `/lenses/collab` | `331-collab-current.png` | `332-collab-northstar-concept.jpg` | The room, owner | `Open a room` |
+| Suffering | `/lenses/suffering` | `333-suffering-current.png` | `334-suffering-northstar-concept.jpg` | The signal, owner | `Review` |
+| Invariant | `/lenses/invariant` | `335-invariant-current.png` | `336-invariant-northstar-concept.jpg` | The invariant, owner | `Open one` |
+| Fork | `/lenses/fork` | `337-fork-current.png` | `338-fork-northstar-concept.jpg` | The fork, owner | `Open a fork` |
+| Law | `/lenses/law` | `339-law-current.png` | `340-law-northstar-concept.jpg` | The matter, owner | `+ New matter` |
+| Legacy | `/lenses/legacy` | `341-legacy-current.png` | `342-legacy-northstar-concept.jpg` | What you leave, owner | `Open a record` |
+| Organ | `/lenses/organ` | `343-organ-current.png` | `344-organ-northstar-concept.jpg` | The organ, owner | `Open one` |
+| Export | `/lenses/export` | `345-export-current.png` | `346-export-northstar-concept.jpg` | The export, owner | `Export` |
+| Import | `/lenses/import` | `347-import-current.png` | `348-import-northstar-concept.jpg` | The import, owner | `Import` |
+| Ingest | `/lenses/ingest` | `349-ingest-current.png` | `350-ingest-northstar-concept.jpg` | The intake, owner | `Add a source` |
+| Courtship | `/lenses/courtship` | `351-courtship-current.png` | `352-courtship-northstar-concept.jpg` | The person, owner | `Open a bond` |
+| Fishing | `/lenses/fishing` | `353-fishing-current.png` | `354-fishing-northstar-concept.jpg` | The cast, owner | `Start a session` |
+| Creatures | `/lenses/creatures` | `355-creatures-current.png` | `356-creatures-northstar-concept.jpg` | The creature, owner | `Open a creature` |
+| Garage | `/lenses/garage` | `357-garage-current.png` | `358-garage-northstar-concept.jpg` | The bay, owner | `Open a bay` |
+| Repair Telemetry | `/lenses/repair-telemetry` | `359-repair-telemetry-current.png` | `360-repair-telemetry-northstar-concept.jpg` | The fault, owner | `Refresh` |
+| Move Builder | `/lenses/move-builder` | `361-move-builder-current.png` | `362-move-builder-northstar-concept.jpg` | The move, owner | `+ New move` |
+| Custom | `/lenses/custom` | `363-custom-current.png` | `364-custom-northstar-concept.jpg` | Your layout, owner | `Start` |
+| Food | `/lenses/food` | `365-food-current.png` | `366-food-northstar-concept.jpg` | The meal, owner | `+ Log a meal` |
+| Retail | `/lenses/retail` | `367-retail-current.png` | `368-retail-northstar-concept.jpg` | The counter, owner | `Open the till` |
+| Household | `/lenses/household` | `369-household-current.png` | `370-household-northstar-concept.jpg` | The house, owner | `Open a room` |
+| Agriculture | `/lenses/agriculture` | `371-agriculture-current.png` | `372-agriculture-northstar-concept.jpg` | The field, owner | `Open a plot` |
+| Logistics | `/lenses/logistics` | `373-logistics-current.png` | `374-logistics-northstar-concept.jpg` | The shipment, owner | `Track` |
+| Education | `/lenses/education` | `375-education-current.png` | `376-education-northstar-concept.jpg` | The lesson, owner | `Open a lesson` |
+| Nonprofit | `/lenses/nonprofit` | `377-nonprofit-current.png` | `378-nonprofit-northstar-concept.jpg` | The program, owner | `Open a program` |
+| Real Estate | `/lenses/realestate` | `379-realestate-current.png` | `380-realestate-northstar-concept.jpg` | The property, owner | `Open a listing` |
+| Fitness | `/lenses/fitness` | `381-fitness-current.png` | `382-fitness-northstar-concept.jpg` | The session, owner | `Start a session` |
+| Creative Production | `/lenses/creative` | `383-creative-current.png` | `384-creative-northstar-concept.jpg` | The production, owner | `+ New` |
+| Manufacturing | `/lenses/manufacturing` | `385-manufacturing-current.png` | `386-manufacturing-northstar-concept.jpg` | The work order, owner | `+ Work order` |
+| Environment | `/lenses/environment` | `387-environment-current.png` | `388-environment-northstar-concept.jpg` | The reading, owner | `Choose a station` |
+| Government | `/lenses/government` | `389-government-current.png` | `390-government-northstar-concept.jpg` | The filing, owner | `Open a filing` |
+| Aviation | `/lenses/aviation` | `391-aviation-current.png` | `392-aviation-northstar-concept.jpg` | The flight, owner | `Open a flight` |
+| Events | `/lenses/events` | `393-events-current.png` | `394-events-northstar-concept.jpg` | The event, owner | `+ New event` |
+| Science | `/lenses/science` | `395-science-current.png` | `396-science-northstar-concept.jpg` | The experiment, owner | `+ New experiment` |
+| Security | `/lenses/security` | `397-security-current.png` | `398-security-northstar-concept.jpg` | The alert, owner | `Refresh` |
+| Services | `/lenses/services` | `399-services-current.png` | `400-services-northstar-concept.jpg` | The engagement, owner | `+ New` |
+| Insurance | `/lenses/insurance` | `401-insurance-current.png` | `402-insurance-northstar-concept.jpg` | The policy, owner | `Open a policy` |
+| Travel | `/lenses/travel` | `403-travel-current.png` | `404-travel-northstar-concept.jpg` | The trip, owner | `+ Plan a trip` |
+| Fashion | `/lenses/fashion` | `405-fashion-current.png` | `406-fashion-northstar-concept.jpg` | The look, owner | `+ New look` |
+| Cooking | `/lenses/cooking` | `407-cooking-current.png` | `408-cooking-northstar-concept.jpg` | The recipe, owner | `+ New recipe` |
+| Home Improvement | `/lenses/home-improvement` | `409-home-improvement-current.png` | `410-home-improvement-northstar-concept.jpg` | The job, owner | `+ New job` |
+| Parenting | `/lenses/parenting` | `411-parenting-current.png` | `412-parenting-northstar-concept.jpg` | The note, owner | `+ Add a note` |
+| Pets | `/lenses/pets` | `413-pets-current.png` | `414-pets-northstar-concept.jpg` | The animal, owner | `Open a pet` |
+| Sports | `/lenses/sports` | `415-sports-current.png` | `416-sports-northstar-concept.jpg` | The match, owner | `Open a league` |
+| DIY | `/lenses/diy` | `417-diy-current.png` | `418-diy-northstar-concept.jpg` | The project, owner | `+ New project` |
+| Automotive | `/lenses/automotive` | `419-automotive-current.png` | `420-automotive-northstar-concept.jpg` | The vehicle, owner | `Open a vehicle` |
+| Carpentry | `/lenses/carpentry` | `421-carpentry-current.png` | `422-carpentry-northstar-concept.jpg` | The job, owner | `+ New job` |
+| Construction | `/lenses/construction` | `423-construction-current.png` | `424-construction-northstar-concept.jpg` | The site, owner | `Open a site` |
+| Consulting | `/lenses/consulting` | `425-consulting-current.png` | `426-consulting-northstar-concept.jpg` | The engagement, owner | `+ New` |
+| Defense | `/lenses/defense` | `427-defense-current.png` | `428-defense-northstar-concept.jpg` | The brief, owner | `Open a brief` |
+| Electrical | `/lenses/electrical` | `429-electrical-current.png` | `430-electrical-northstar-concept.jpg` | The job, owner | `+ New job` |
+| Emergency Services | `/lenses/emergency-services` | `431-emergency-services-current.png` | `432-emergency-services-northstar-concept.jpg` | The call, owner | `Open the board` |
+| Energy | `/lenses/energy` | `433-energy-current.png` | `434-energy-northstar-concept.jpg` | The load, owner | `Choose a meter` |
+| Engineering | `/lenses/engineering` | `435-engineering-current.png` | `436-engineering-northstar-concept.jpg` | The model, owner | `+ New model` |
+| Forestry | `/lenses/forestry` | `437-forestry-current.png` | `438-forestry-northstar-concept.jpg` | The stand, owner | `Open a stand` |
+| Geology | `/lenses/geology` | `439-geology-current.png` | `440-geology-northstar-concept.jpg` | The sample, owner | `Open a sample` |
+| HR | `/lenses/hr` | `441-hr-current.png` | `442-hr-northstar-concept.jpg` | The file, owner | `Open a file` |
+| HVAC | `/lenses/hvac` | `443-hvac-current.png` | `444-hvac-northstar-concept.jpg` | The job, owner | `+ New job` |
+| Landscaping | `/lenses/landscaping` | `445-landscaping-current.png` | `446-landscaping-northstar-concept.jpg` | The site, owner | `+ New site` |
+| Law Enforcement | `/lenses/law-enforcement` | `447-law-enforcement-current.png` | `448-law-enforcement-northstar-concept.jpg` | The case, owner | `Open a case` |
+| Masonry | `/lenses/masonry` | `449-masonry-current.png` | `450-masonry-northstar-concept.jpg` | The job, owner | `+ New job` |
+| Materials | `/lenses/materials` | `451-materials-current.png` | `452-materials-northstar-concept.jpg` | The spec, owner | `Open a spec` |
+| Mining | `/lenses/mining` | `453-mining-current.png` | `454-mining-northstar-concept.jpg` | The claim, owner | `Open a claim` |
+| Ocean | `/lenses/ocean` | `455-ocean-current.png` | `456-ocean-northstar-concept.jpg` | The water, owner | `Choose a station` |
+| Pharmacy | `/lenses/pharmacy` | `457-pharmacy-current.png` | `458-pharmacy-northstar-concept.jpg` | The order, owner | `Open the queue` |
+| Plumbing | `/lenses/plumbing` | `459-plumbing-current.png` | `460-plumbing-northstar-concept.jpg` | The job, owner | `+ New job` |
+| Supply Chain | `/lenses/supplychain` | `461-supplychain-current.png` | `462-supplychain-northstar-concept.jpg` | The link, owner | `Track a shipment` |
+| Telecom | `/lenses/telecommunications` | `463-telecommunications-current.png` | `464-telecommunications-northstar-concept.jpg` | The circuit, owner | `Open a circuit` |
+| Urban Planning | `/lenses/urban-planning` | `465-urban-planning-current.png` | `466-urban-planning-northstar-concept.jpg` | The parcel, owner | `Open the map` |
+| Veterinary | `/lenses/veterinary` | `467-veterinary-current.png` | `468-veterinary-northstar-concept.jpg` | The patient, owner | `Open a chart` |
+| Welding | `/lenses/welding` | `469-welding-current.png` | `470-welding-northstar-concept.jpg` | The joint, owner | `+ New job` |
+| Desert | `/lenses/desert` | `471-desert-current.png` | `472-desert-northstar-concept.jpg` | The reach, owner | `Open the map` |
+| Marketing | `/lenses/marketing` | `473-marketing-current.png` | `474-marketing-northstar-concept.jpg` | The campaign, owner | `+ New campaign` |
+| Mental Health | `/lenses/mental-health` | `475-mental-health-current.png` | `476-mental-health-northstar-concept.jpg` | The note, owner | `Open a note` |

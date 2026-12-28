@@ -5,7 +5,7 @@
  *
  * Conflicts had no home of its own: `legal.conflict-search` was called
  * from ContactsPanel and `legal.conflictCheck` from the LegalActionPanel
- * strip. Chambers gives conflicts a first home, next to Intake (Ramaj's
+ * strip. Chambers gives conflicts a first home, next to Intake (owner's
  * ruling, 2026-12-11 ~00:14 ET: six rooms, the sixth holding Intake and
  * Conflicts).
  *

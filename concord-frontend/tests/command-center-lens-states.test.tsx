@@ -218,7 +218,7 @@ describe('command center alert desk', () => {
   });
 
   it('shows the lens name signed-in and stays on the composer when filing is refused', async () => {
-    authUser.current = { username: 'ramaj' };
+    authUser.current = { username: 'alex' };
     install([]);
     const view = render(<CommandCenterPage />);
     expect(await view.findByRole('heading', { name: 'Command Center' })).toBeInTheDocument();

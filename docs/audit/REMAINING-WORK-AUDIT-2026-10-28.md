@@ -101,7 +101,7 @@ notes say who owns the item — SEC items belong to the SEC sequence
 | Q1 | SEC Fix 7 `lens.update` social bypass — after the forum-interactions feature PR; then Fix 10 (depends on 7); Fix 9 persona legacy; Fix 8b export filter if not already open | D-T3, D-T2 (Fix 8 in flight #1727) | M each | SEC sequence |
 | Q2 | Fly-mode capability gate (any authenticated user can request "fly") | A#5 | M | FIX-ALL |
 | Q3 | 2FA implementation (TOTP enrolment + login second step) | A#9 | M | FIX-ALL |
-| Q4 | CSAM provider wiring (Thorn/PhotoDNA/Cloudflare + NCMEC path) — provider account is Ramaj's call, see Needs Ramaj | A#16 | M | FIX-ALL + Ramaj |
+| Q4 | CSAM provider wiring (Thorn/PhotoDNA/Cloudflare + NCMEC path) — provider account is owner's call, see Needs owner | A#16 | M | FIX-ALL + owner |
 | Q5 | Foundry publish moderation hook — route through concord-moderate instead of the stub floor checks | A#32 | S | FIX-ALL |
 | Q6 | Fitness beacon-status leaks position + full track after the beacon ended (anyone with the shareToken) | E-88 | S | FIX-ALL |
 | Q7 | Daily lens: guard `javascript:` URLs in media fields | E-85 (partial row) | S | FIX-ALL |
@@ -188,7 +188,7 @@ notes say who owns the item — SEC items belong to the SEC sequence
 | Q | Item | Rows | Size | Lane |
 |---|---|---|---|---|
 | Q67 | Lens-spec maps: correct the 21 stale counts + 7 stale "unsurfaced" dispositions (one docs-only PR) | L1–L21, U1–U7 | S | FIX-ALL |
-| Q68 | `offline.*` spec prose downgrade decision (mergeResolve / replicationPush/Pull / syncCheckpoint / backoffSchedule) | D5 | S | Needs Ramaj (wording call) |
+| Q68 | `offline.*` spec prose downgrade decision (mergeResolve / replicationPush/Pull / syncCheckpoint / backoffSchedule) | D5 | S | Needs owner (wording call) |
 | Q69 | guidance.js: project explicit columns for the 19 `SELECT *` TODOs | A#3 | S | FIX-ALL |
 | Q70 | csl-core per-macro lock hook is reserved-but-unconsulted — wire or remove the dead hook | A#4 | S | FIX-ALL |
 | Q71 | Add the missing `ds.skeleton` design token and migrate Skeleton.tsx | B#11 | S | FIX-ALL |
@@ -221,7 +221,7 @@ notes say who owns the item — SEC items belong to the SEC sequence
   `concordia:cmd` receiver — Unity work), B#33 (hub cities, cited code not
   locatable from this checkout), B#34 (AURA raid roster runtime binding).
 
-## Needs Ramaj (decisions, listed per Step 2)
+## Needs owner (decisions, listed per Step 2)
 
 1. **CSAM provider (A#16):** which provider (Thorn / PhotoDNA /
    Cloudflare) and its credentials — the code path cannot be finished
@@ -724,7 +724,7 @@ The source audit lists these under `~/.zuko/remaining-work` — i.e. its own tex
 
 ## Addendum — post-audit platform decisions (2026-10-28)
 
-- **Platform ACL — DECIDED (Ramaj, 2026-10-29) + BUILT (B2):** one platform-level access-control model for lens artifacts (board, map, DTU): the owner grants another account view/edit, server-enforced, revocable, seeded from server/lib/dtu-rights.js. Implementation: server/lib/artifact-acl.js (one row per grant, owner-only grant/revoke, live per-kind owner resolution, fail-closed for unwired kinds), initialized in server/lib/startup-extensions.js, full negative-case matrix in server/tests/artifact-acl.test.js. No per-lens grant UI in this slice — Board's Sharing tab and Graph map sharing adopt the model via registerArtifactOwnerResolver in follow-ups. Answers the NEEDS-RAMAJ ACL flags on Board #1705 / Graph #1706. This governs CROSS-ACCOUNT grants only; it relaxes no existing per-lens check.
+- **Platform ACL — DECIDED (owner, 2026-10-29) + BUILT (B2):** one platform-level access-control model for lens artifacts (board, map, DTU): the owner grants another account view/edit, server-enforced, revocable, seeded from server/lib/dtu-rights.js. Implementation: server/lib/artifact-acl.js (one row per grant, owner-only grant/revoke, live per-kind owner resolution, fail-closed for unwired kinds), initialized in server/lib/startup-extensions.js, full negative-case matrix in server/tests/artifact-acl.test.js. No per-lens grant UI in this slice — Board's Sharing tab and Graph map sharing adopt the model via registerArtifactOwnerResolver in follow-ups. Answers the NEEDS-OWNER ACL flags on Board #1705 / Graph #1706. This governs CROSS-ACCOUNT grants only; it relaxes no existing per-lens check.
 - **Audit rows Q80–Q83 (queued; docs-PR verdicts pending):** Q80 Entities Minds qualia loader never resolves; Q81 env-var name rendered as user-facing text; Q82 second keyboard-system audit (lib/keyboard.tsx useShortcut vs the aggregate form-tag class); Q83 fleet error-copy audit (false "session may have expired" toast).
 
 ## Q78 verdict (Ghost Threads)

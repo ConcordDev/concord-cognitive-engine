@@ -462,3 +462,9 @@ apps/concordia-living-world/unity-client/Assets/Concordia/FreePacks/ambientCG/ex
 *.token
 token.txt
 /secrets.json
+
+# Machine-specific local config (paths are per-developer; templates use .example)
+.vscode/tasks.json
+launchd/*.plist
+engines/*/*.plist
+engines/*/deploy/*.plist

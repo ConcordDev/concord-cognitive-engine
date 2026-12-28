@@ -44,7 +44,7 @@
 //
 //   The governing bolt is bolt 2 (or bolt 4, by symmetry) with F = 36,056 N
 
-import { openDesign } from "/Users/dutch/concord vs code/concord-cognitive-engine/server/lib/conkay/index.js";
+import { openDesign } from "../server/lib/conkay/index.js";
 
 let pass = 0, fail = 0;
 const ok = (name) => { pass++; console.log(`  ✓ ${name}`); };

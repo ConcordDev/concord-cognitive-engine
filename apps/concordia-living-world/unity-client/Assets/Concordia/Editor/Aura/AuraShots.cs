@@ -13,7 +13,7 @@ namespace Concordia.Editor
     [InitializeOnLoad]
     public static class AuraShots
     {
-        public const string Dir = "/Users/dutch/.zuko/aura-shots";
+        public static readonly string Dir = System.Environment.GetFolderPath(System.Environment.SpecialFolder.UserProfile) + "/.zuko/aura-shots";
 
         public static int Errors;
         public static int Warnings;

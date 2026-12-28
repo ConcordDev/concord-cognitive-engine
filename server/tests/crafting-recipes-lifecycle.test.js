@@ -41,7 +41,7 @@ async function setup(userId) {
       level INTEGER NOT NULL DEFAULT 0
     );
   `);
-  seed(db, 'r-mine', 'ramaj', 'Bench hook');
+  seed(db, 'r-mine', 'alex', 'Bench hook');
   seed(db, 'r-theirs', 'someone-else', 'Not mine');
 
   const app = express();
@@ -67,7 +67,7 @@ function call(port, method, path, body) {
 }
 
 test('PATCH renames my piece: title and spec name move together', async () => {
-  const { db, port, close } = await setup('ramaj');
+  const { db, port, close } = await setup('alex');
   try {
     const res = await call(port, 'PATCH', '/api/crafting/recipes/r-mine', { title: 'Bench hook II' });
     assert.equal(res.status, 200);
@@ -83,7 +83,7 @@ test('PATCH renames my piece: title and spec name move together', async () => {
 });
 
 test('PATCH refuses an empty name and leaves the piece alone', async () => {
-  const { db, port, close } = await setup('ramaj');
+  const { db, port, close } = await setup('alex');
   try {
     const res = await call(port, 'PATCH', '/api/crafting/recipes/r-mine', { title: '   ' });
     assert.equal(res.status, 422);
@@ -93,7 +93,7 @@ test('PATCH refuses an empty name and leaves the piece alone', async () => {
 });
 
 test("PATCH on another user's piece is a 404 and changes nothing", async () => {
-  const { db, port, close } = await setup('ramaj');
+  const { db, port, close } = await setup('alex');
   try {
     const res = await call(port, 'PATCH', '/api/crafting/recipes/r-theirs', { title: 'Stolen' });
     assert.equal(res.status, 404);
@@ -102,7 +102,7 @@ test("PATCH on another user's piece is a 404 and changes nothing", async () => {
 });
 
 test('DELETE removes my piece from the bench', async () => {
-  const { port, close } = await setup('ramaj');
+  const { port, close } = await setup('alex');
   try {
     const res = await call(port, 'DELETE', '/api/crafting/recipes/r-mine');
     assert.equal(res.status, 200);
@@ -113,7 +113,7 @@ test('DELETE removes my piece from the bench', async () => {
 });
 
 test("DELETE on another user's piece is a 404 and it stays", async () => {
-  const { db, port, close } = await setup('ramaj');
+  const { db, port, close } = await setup('alex');
   try {
     const res = await call(port, 'DELETE', '/api/crafting/recipes/r-theirs');
     assert.equal(res.status, 404);
@@ -122,7 +122,7 @@ test("DELETE on another user's piece is a 404 and it stays", async () => {
 });
 
 test('DELETE on a missing piece is a 404', async () => {
-  const { port, close } = await setup('ramaj');
+  const { port, close } = await setup('alex');
   try {
     const res = await call(port, 'DELETE', '/api/crafting/recipes/r-nope');
     assert.equal(res.status, 404);

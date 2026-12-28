@@ -29,7 +29,7 @@
 //   - Missing t_flange → NOT_COMPUTED
 //   - Different a/b ratio (high prying case): a=20, b=30 → prying factor 1.5
 
-import { openDesign } from "/Users/dutch/concord vs code/concord-cognitive-engine/server/lib/conkay/index.js";
+import { openDesign } from "../server/lib/conkay/index.js";
 
 let pass = 0, fail = 0;
 const ok = (name) => { pass++; console.log(`  ✓ ${name}`); };

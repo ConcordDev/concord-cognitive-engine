@@ -162,7 +162,7 @@ Unknown senders → status = "rejected", reason_code = "sender_unknown".
 
 ## Storage
 
-**SQLite database** at `/Users/dutch/.local/share/concord/a2a-boundary.db`:
+**SQLite database** at `~/.local/share/concord/a2a-boundary.db`:
 
 ```sql
 CREATE TABLE a2a_messages (

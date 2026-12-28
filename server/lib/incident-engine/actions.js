@@ -2,6 +2,7 @@
 // Mirrors execute_recovery / send_telegram in incident-engine.py.
 
 import { spawn } from "node:child_process";
+import os from "node:os";
 import { existsSync } from "node:fs";
 
 const ALERT_TELEGRAM_CHAT =
@@ -63,7 +64,7 @@ export async function executeRecovery(recoveryAction, signal, _traceId) {
   const start = Date.now();
   try {
     if (recoveryAction === "re_run_browser_organ") {
-      const script = "/Users/dutch/.hermes/dila-tools/scripts/browser_organ_tick.sh";
+      const script = `${os.homedir()}/.hermes/dila-tools/scripts/browser_organ_tick.sh`;
       if (!existsSync(script)) {
         return {
           ok: false,
@@ -104,7 +105,7 @@ export async function executeRecovery(recoveryAction, signal, _traceId) {
           verify_detail: "missing_daemon_name",
         };
       }
-      const plist = `/Users/dutch/Library/LaunchAgents/${daemonName}.plist`;
+      const plist = `${os.homedir()}/Library/LaunchAgents/${daemonName}.plist`;
       await runCmd("launchctl", ["unload", plist], 10_000);
       const load = await runCmd("launchctl", ["load", plist], 10_000);
       return {

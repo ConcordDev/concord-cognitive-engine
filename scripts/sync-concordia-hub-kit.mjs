@@ -18,6 +18,7 @@
  */
 
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -54,7 +55,7 @@ const KITCHEN_CANDIDATES = [
     "Models",
     "kenney-free",
   ),
-  "/Users/dutch/concord vs code/concord-cognitive-engine/apps/concordia-living-world/unity-client/Assets/Concordia/Models/kenney-free",
+  `${os.homedir()}/concord vs code/concord-cognitive-engine/apps/concordia-living-world/unity-client/Assets/Concordia/Models/kenney-free`,
 ].filter(Boolean);
 
 const KITCHEN_KENNEY = KITCHEN_CANDIDATES.find((p) => fs.existsSync(p)) || KITCHEN_CANDIDATES[KITCHEN_CANDIDATES.length - 1];

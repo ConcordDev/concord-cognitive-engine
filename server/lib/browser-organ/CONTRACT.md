@@ -8,7 +8,7 @@
 
 Continuously observe external-world state that's reachable from a browser, persist observations to a queryable store, and alert when state crosses thresholds. Acts as a **sensory organ** for the larger autonomic system — feeding Sentinel (A), Opportunity Engine (C), and Economic Controller (E) with real-time external data.
 
-## The Organ Contract (per the master plan)
+## The Organ Contract (per the overall plan)
 
 Every organ follows the same 8-stage contract:
 
@@ -64,7 +64,7 @@ RECORD OUTCOME (as DTU)
 
 ## Storage
 
-**SQLite database** at `/Users/dutch/.local/share/concord/browser_organ.db`:
+**SQLite database** at `~/.local/share/concord/browser_organ.db`:
 
 ```sql
 CREATE TABLE IF NOT EXISTS observations (

@@ -115,4 +115,4 @@ chat-context fix.
   their place. Stability of the tab set matters more than its contents.
 - "Ask the analyst" promises lens-scoped answers in its label and
   placement; until the context scoping lands, the label over-promises.
-No visual decisions here — look and feel are Ramaj's.
+No visual decisions here — look and feel are owner's.

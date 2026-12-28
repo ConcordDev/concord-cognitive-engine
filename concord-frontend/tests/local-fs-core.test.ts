@@ -45,7 +45,7 @@ function setup(mode: GrantMode = "read+write", now?: () => number) {
 }
 
 const approveAsUser = (ws: LocalWorkspace, proposalId: string) => {
-  const r = ws.approve(proposalId, { actor: "user", approvedBy: "ramaj" });
+  const r = ws.approve(proposalId, { actor: "user", approvedBy: "alex" });
   if (!r.ok) throw new Error(`approve failed: ${r.code}`);
   return r.approval;
 };
@@ -198,7 +198,7 @@ describe("grant modes", () => {
     expect(p.proposal.addedLines).toBe(1);
     expect(p.proposal.removedLines).toBe(1);
 
-    const a = ws.approve(p.proposal.id, { actor: "user", approvedBy: "ramaj" });
+    const a = ws.approve(p.proposal.id, { actor: "user", approvedBy: "alex" });
     expect(a.ok).toBe(false);
     if (!a.ok) expect(a.code).toBe("mode_denied");
     expect(fs.readText("README.md")).toContain("TODO: ship it");
@@ -217,7 +217,7 @@ describe("grant modes", () => {
     expect(denied.ok).toBe(false);
     if (!denied.ok) expect(denied.code).toBe("invalid_actor");
     expect(ws.setMode("read", { actor: "user" }).ok).toBe(true);
-    const approval = ws.approve(p.proposal.id, { actor: "user", approvedBy: "ramaj" });
+    const approval = ws.approve(p.proposal.id, { actor: "user", approvedBy: "alex" });
     expect(approval.ok).toBe(false); // proposal dropped + mode no longer write
   });
 });
@@ -286,7 +286,7 @@ describe("propose → approve → apply", () => {
     const p = await ws.propose("README.md", "x\n");
     if (!p.ok) throw new Error(p.code);
     for (const actor of ["model", "tool", ""]) {
-      const r = ws.approve(p.proposal.id, { actor, approvedBy: "ramaj" });
+      const r = ws.approve(p.proposal.id, { actor, approvedBy: "alex" });
       expect(r.ok, actor).toBe(false);
       if (!r.ok) expect(r.code).toBe("invalid_actor");
     }
@@ -325,7 +325,7 @@ describe("propose → approve → apply", () => {
     const p = await ws.propose("README.md", "late\n");
     if (!p.ok) throw new Error(p.code);
     t += 16 * 60 * 1000;
-    const r = ws.approve(p.proposal.id, { actor: "user", approvedBy: "ramaj" });
+    const r = ws.approve(p.proposal.id, { actor: "user", approvedBy: "alex" });
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.code).toBe("proposal_expired");
   });

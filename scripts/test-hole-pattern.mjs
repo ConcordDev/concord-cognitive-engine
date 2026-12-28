@@ -9,7 +9,7 @@
 //      readable by solvers (smoke test through ctx.get).
 //   5. A real four-bolt pattern matches hand-converted metres.
 
-import { compileDesignIR } from "/Users/dutch/concord vs code/concord-cognitive-engine/server/lib/conkay/compiler/design-ir.js";
+import { compileDesignIR } from "../server/lib/conkay/compiler/design-ir.js";
 
 let pass = 0, fail = 0;
 const ok = (name) => { pass++; console.log(`  ✓ ${name}`); };

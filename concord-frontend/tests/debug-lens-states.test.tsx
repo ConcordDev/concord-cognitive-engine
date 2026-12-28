@@ -15,7 +15,7 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
 vi.mock('@/lib/lens-state-persistence', () => ({
   useLensStatePersistence: () => ({ restore: () => restoredState, persist, clear: vi.fn() }),
 }));
-vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { username: 'ramaj' } }) }));
+vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { username: 'alex' } }) }));
 vi.mock('@/hooks/useRealtimeLens', () => ({
   useRealtimeLens: () => ({ latestData: { event: 'debug:update' }, isLive: true, lastUpdated: 1, insights: [] }),
 }));
@@ -73,7 +73,7 @@ describe('debug lens — one observability workspace', () => {
   it('opens on the real runtime overview with one grouped navigation rail', () => {
     render(<DebugLensPage />);
     // The page opens on the northstar greeting (docs/lens-northstar), addressed to the signed-in user.
-    expect(screen.getByRole('heading', { name: 'What broke, ramaj' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'What broke, alex' })).toBeInTheDocument();
     expect(screen.getByTestId('status-panel')).toBeInTheDocument();
     expect(screen.getByRole('navigation', { name: 'Debug tools' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Issues/ })).toBeInTheDocument();

@@ -116,7 +116,7 @@ describe('artistry page shell', () => {
   });
 
   it('HEADER: shows the lens name signed-in', async () => {
-    authUser.current = { username: 'ramaj' };
+    authUser.current = { username: 'alex' };
     lensRun.mockResolvedValue(listedOk());
     const view = render(<ArtistryLens />);
     expect(view.getByRole('heading', { name: 'Artistry' })).toBeInTheDocument();

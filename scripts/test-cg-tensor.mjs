@@ -34,7 +34,7 @@
 //   I_xz = Σ −m·dx·dz
 //   I_yz = Σ −m·dy·dz
 
-import { openDesign } from "/Users/dutch/concord vs code/concord-cognitive-engine/server/lib/conkay/index.js";
+import { openDesign } from "../server/lib/conkay/index.js";
 
 let pass = 0, fail = 0;
 const ok = (name) => { pass++; console.log(`  ✓ ${name}`); };

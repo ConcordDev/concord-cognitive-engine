@@ -18,7 +18,7 @@
  * Overview's own substrate, each citing its card + endpoint; a present 0
  * renders as 0; a source that cannot be read is NAMED, never zero-filled;
  * counts of DTUs retrieved/harvested as conversation context are explicitly
- * disqualified as account totals. The founder's standard (Ramaj, 2026-10-29,
+ * disqualified as account totals. The founder's standard (owner, 2026-10-29,
  * §8 Q2 ratified): grounded-or-decline — never an estimate.
  *
  * Lens-gated: callers invoke this only for the analytics lens. Any other

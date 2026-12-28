@@ -103,7 +103,7 @@ initiative_submit(initiative_id):
 
 ## Storage
 
-**SQLite database** at `/Users/dutch/.local/share/concord/initiative.db`:
+**SQLite database** at `~/.local/share/concord/initiative.db`:
 
 ```sql
 CREATE TABLE initiative_state (

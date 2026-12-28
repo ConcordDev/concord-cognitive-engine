@@ -99,7 +99,7 @@ Fantasy (done in L3) → Tunya → Cyber(Grid) → Crime(Iron Coast) → Frontie
 Do NOT start L4 until L3 sheet is written.
 
 ## Constraints
-- Stay unity-client / ConcordiaHub. Never /Users/dutch/Concordia tutorial.
+- Stay unity-client / ConcordiaHub. Never ~/Concordia tutorial.
 - Free packs + Poly Haven = MESH; CX materials = LOOK. No paid Asset Store.
 - Poly Haven maps are _2k.jpg.
 - Do not kill Concord backends. Do not wipe Library.

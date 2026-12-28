@@ -782,7 +782,7 @@ namespace Concordia
         /// Behind cf.combat.serverAuthority (default off) and a live
         /// connection; otherwise returns an unstarted tracker and sends
         /// nothing — offline/flag-off behaviour unchanged. Acks are
-        /// recorded, never applied (P0-14 divergence is Ramaj's call).
+        /// recorded, never applied (P0-14 divergence is owner's call).
         /// </summary>
         public async System.Threading.Tasks.Task<Aura.Combat.KernelDummyRoundTrip> RunKernelDummyRoundTrip(string dummyNpcId)
         {

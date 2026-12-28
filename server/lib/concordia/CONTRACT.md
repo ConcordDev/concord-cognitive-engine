@@ -53,7 +53,7 @@ The **daemon-vs-LLM rule** says: I is **purely deterministic** — no LLM. Just 
         {
             "name": "browser-organ",
             "phase": "O001",
-            "db_path": "/Users/dutch/.local/share/concord/browser_organ.db",
+            "db_path": "~/.local/share/concord/browser_organ.db",
             "db_exists": True,
             "db_size_bytes": 12345,
             "tool_count": 3,

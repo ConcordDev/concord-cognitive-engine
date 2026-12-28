@@ -7,7 +7,7 @@ taken from the file or manifest named beside it. Counts are recorded as
 found; nothing was bent to the plan figures.
 
 **Where the sets live.** The generation checkout is
-`/Users/dutch/concord vs code/concord-cognitive-engine` (identified from a
+`~/concord vs code/concord-cognitive-engine` (identified from a
 Tripo metadata file's own recorded paths). The fleet worktrees under
 `~/concord-wt/` are sparse checkouts whose binary assets are Git LFS
 pointer stubs (131–132 B); every count below is from the generation
@@ -30,7 +30,7 @@ It is a **prompts catalog, not a file catalog**: every slice of
   *specified*, prompts authored against
   `~/.zuko/native-bible/aura/PROMPTS_INDEX.json`. The catalog header
   (`prompts_index_count: 953`) and `ASSET_STATE.json` agree; the run was
-  paused by Ramaj on 2026-09-26 with slices A01–A22 complete (A23 died on
+  paused by owner on 2026-09-26 with slices A01–A22 complete (A23 died on
   a 402).
 - **517** = the catalog's own category entries in `CATALOG_INDEX.json`
   (characters 124 · architecture 122 · audio 44 · terrain 42 · creatures

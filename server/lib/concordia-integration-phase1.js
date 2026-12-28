@@ -152,7 +152,7 @@ reg("block-arc", "SY-C07", "cf.combat.blockArc", {
 });
 
 reg("combat-events", "SY-C21", "cf.combat.eventConsumer", {
-  // Ack is recorded, never applied (P0-14 divergence, Ramaj call) — the
+  // Ack is recorded, never applied (P0-14 divergence, owner call) — the
   // module itself enforces that; this op cannot mutate hp/loot/state.
   consume: op((ctx, input) => {
     if (typeof input.kind !== "string" || !isObj(input.payload))

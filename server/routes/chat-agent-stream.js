@@ -38,7 +38,7 @@ import { takePendingLongTaskNotices } from "../lib/long-task.js";
 import { resolveAgentMaxTurns } from "../lib/chat-reply-policy.js";
 import { answerConfidence } from "../lib/answer-confidence.js";
 
-// ConKay used to answer without Concord's DTUs (Ramaj, 2026-10-27): the
+// ConKay used to answer without Concord's DTUs (owner, 2026-10-27): the
 // agent loop got no retrieval. retrieveDtuContext is Chat's DTU retrieval
 // (hot + archived, megas/hypers first), injected by server.js.
 export const CONKAY_DTU_TIMEOUT_MS = 3500;

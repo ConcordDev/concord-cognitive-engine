@@ -5,8 +5,8 @@
 **Date:** 2026-09-08  
 **Author:** Zuko 2 (Grok Bot) for Dutch Tropez  
 **Audience:** Claude RC (VS Code on Mac.lan) — execute this plan; do not soft-defer driveable work  
-**Repo:** `/Users/dutch/concord vs code/concord-cognitive-engine` · branch `handoff-cherry-pick`  
-**Runtime data/logs/db:** `/Users/dutch/concord/` (NOT a second git tree)  
+**Repo:** `~/concord vs code/concord-cognitive-engine` · branch `handoff-cherry-pick`  
+**Runtime data/logs/db:** `~/concord/` (NOT a second git tree)  
 **Kitchen:** `~/.zuko/`
 
 > **PROGRESS (2026-09-08, Claude RC — branch `concurrency-refactor`):**
@@ -152,7 +152,7 @@ Ports above are **proposals** — pick free ports; document in kitchen. Hermes f
 ### Phase 3 — Rust DTU / SQLite hot path
 **Goal:** Move hottest sync `better-sqlite3` read/write off Node event loop for DTU locker + economy hot queries.
 
-- [ ] Spike: Rust service reading `/Users/dutch/concord/concord.db` (WAL) **read-mostly** first  
+- [ ] Spike: Rust service reading `~/concord/concord.db` (WAL) **read-mostly** first  
 - [ ] API: get DTU by id, list recent, search — mirror what ConKay mint/locker needs  
 - [ ] Node `/api/dtus` GET path delegates; POST can stay Node initially  
 - [ ] Careful with dual-writer: prefer Node writes + Rust reads **or** single writer protocol  

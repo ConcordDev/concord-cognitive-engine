@@ -1,6 +1,6 @@
 # DOSSIER — Character import, full set (B3-5)
 
-- **Step:** B3-5 from the B3-1 step plan (PR #1750): the full-108 character import, following B3-4's hero set. This dossier is the pre-build ground truth; **no build work has started** (dossier rule: report + release first). It deliberately inherits two B3-4 decisions as named dependencies (folder P1, pilot-proven import settings P4) — if Ramaj's morning rulings change them, this dossier's plan inherits the change without rework, because it is written against the *decisions*, not against one guessed outcome.
+- **Step:** B3-5 from the B3-1 step plan (PR #1750): the full-108 character import, following B3-4's hero set. This dossier is the pre-build ground truth; **no build work has started** (dossier rule: report + release first). It deliberately inherits two B3-4 decisions as named dependencies (folder P1, pilot-proven import settings P4) — if owner's morning rulings change them, this dossier's plan inherits the change without rework, because it is written against the *decisions*, not against one guessed outcome.
 - **Date:** 2026-10-28
 - **Authorization:** Overseer dossier rule + amendments; B3-1 step plan; Rule 9 START NOTICE in the report carrying this dossier.
 - **Bases:** haul `MANIFEST.md` read in full + VM folder re-listed 2026-10-28 (same ground as the B3-4 dossier, PR #1793 — not re-derived here); B3-2 dossier §5/§5.4 (securing rails, license); tracker facts (Court editor perf ~23–26 fps GPU-bound; Mac disk chronic) from `.Aura/ROADMAP.md` / `REQUESTS_FOR_CLAUDE.md`, read 2026-10-28.
@@ -22,18 +22,18 @@ Three facts shape the answer. (1) **Editor cost is real:** Unity imports and cac
 
 - **Prop variants are distinct assets, flagged against helpful deduplication:** the named set contains three ±prop pairs — Maria_J_J_Ong / Maria_WProp_J_J_Ong, Paladin_J_Nordstrom / Paladin_WProp_J_Nordstrom, Erika_Archer / Erika_Archer_With_Bow_Arrow. The WProp files carry the character's weapon/prop in-hand — a C-04 (weapons in hands) gear source, not a duplicate. The import census counts all 58; nobody "cleans up" the pairs.
 - **Category spread of the named 58** (from the manifest's names — the batching plan in §3 uses it): hero/archetype bodies (Paladin, Knight, Vanguard, Castle Guards ×2, Swat, The_Boss), townsfolk & life (Peasants ×2, claire, kaya, Aj, Ty, Remy, Sporty_Granny, Girlscout, Peasant-class), hostiles & undead (Mutant, Brute, Warzombie, Zombiegirl, copzombie, Skeletonzombie, Vampire, Parasite, Maw, Pumpkinhulk), creatures/fantasy (Ganfaul, Demon, Uriel, Medea, Nightshade, goblin, Warrok, Kachujin, Heraklios), sci-fi (Exo_Gray, exo_red, Eve, Ely, Dreyar, Mremireh), and the two bots (X_Bot, Y_Bot).
-- **The generics are `_nonPBR` only.** The set as held is the non-PBR series ("plain bodies"); no PBR-textured generic variants exist in any holding. If a future crowd task wants textured generics, that's a re-download conversation (Ramaj's Mixamo account), not a missing-file hunt — stated now so nobody searches for them later.
-- **Transfer reality (inherited from B3-4 §2, scaled):** the named set (~0.66 GiB) can ride the same class of channel as the hero-6, in batches. The generics' 2.9 GiB is what the existing 3.6 GB all-in-one zip + Ramaj's Drive tap exist for — under option B that transfer is *not* on this step's critical path at all (it happens when the first crowd batch is scheduled, or whenever Ramaj makes the tap for other reasons).
+- **The generics are `_nonPBR` only.** The set as held is the non-PBR series ("plain bodies"); no PBR-textured generic variants exist in any holding. If a future crowd task wants textured generics, that's a re-download conversation (owner's Mixamo account), not a missing-file hunt — stated now so nobody searches for them later.
+- **Transfer reality (inherited from B3-4 §2, scaled):** the named set (~0.66 GiB) can ride the same class of channel as the hero-6, in batches. The generics' 2.9 GiB is what the existing 3.6 GB all-in-one zip + owner's Drive tap exist for — under option B that transfer is *not* on this step's critical path at all (it happens when the first crowd batch is scheduled, or whenever owner makes the tap for other reasons).
 
 ## 3. MAP + PLAN
 
-- **Q1 · Strategy ratification (Ramaj, XS).** Option B recommended (named in-project, generics staged). *Done: strategy of record; if A is chosen instead, Q3 gains a generics batch sequence and the securing decision in Q2 is re-sized — the dossier's other steps stand.*
-- **Q2 · Securing size decision (Ramaj, with D1/D2).** The named set under the B3-4 folder: ≈0.66 GiB via the D1 rail. The dossier's ask is that this be decided *as* the D2 follow-on it is, with the generics explicitly excluded from the figure under option B. *Done: the rail + figure recorded.*
+- **Q1 · Strategy ratification (owner, XS).** Option B recommended (named in-project, generics staged). *Done: strategy of record; if A is chosen instead, Q3 gains a generics batch sequence and the securing decision in Q2 is re-sized — the dossier's other steps stand.*
+- **Q2 · Securing size decision (owner, with D1/D2).** The named set under the B3-4 folder: ≈0.66 GiB via the D1 rail. The dossier's ask is that this be decided *as* the D2 follow-on it is, with the generics explicitly excluded from the figure under option B. *Done: the rail + figure recorded.*
 - **Q3 · Batch import (Aura executes; B3 package).** Named-52 (the 58 minus B3-4's hero-6) in five category batches per §2's spread, using B3-4 P4's pilot-proven settings verbatim; per-file avatar validation logged; a file that fails validation is **listed and skipped, never silently retried with changed settings** — failures come back to B3 as a named list for a follow-up package. *Done: in-project census 58/58 named (or 58 minus the named failure list), each with `.meta`; per-batch PROGRESS_LOG lines with avatar-valid counts.*
 - **Q4 · Spot verification (Aura).** Six characters across categories (one per §2 spread) skinned + idle-posed screenshots; Library size delta recorded in the Result line so the editor cost of the cast is a known number. *Done: screenshots filed; delta recorded.*
 - **Q5 · Generics staging index (B3, paper, size XS).** A one-page index in the package: the 50 generics by file/size (from the manifest), where the verified copies live (VM folder + zips), and the import-on-demand procedure (batch of N for world W, same settings, census line per batch). *Done: index filed with the package; the first crowd task on the roadmap can order bodies without re-deriving any of this.*
 - **Risks:** community-authored models vary (bone counts, stray props, scale outliers) — absorbed by per-file validation + the failure-list rule, and by batching (a bad batch is 10 files, not 52); editor slowdown after +0.66 GiB of sources — measured honestly at Q4 rather than discovered anecdotally.
-- **Needs from others:** Ramaj — Q1, Q2. Aura — Q3/Q4 scheduling after B3-4 lands (this step's batches assume the hero-6 pilot's settings exist).
+- **Needs from others:** Owner — Q1, Q2. Aura — Q3/Q4 scheduling after B3-4 lands (this step's batches assume the hero-6 pilot's settings exist).
 
 ## 4. Standing sections — B3-5
 
@@ -44,7 +44,7 @@ Three facts shape the answer. (1) **Editor cost is real:** Unity imports and cac
 
 **What's limited.**
 - **(a) Not-yet-built-but-codeable:** the batch imports (Q3), the staging index (Q5), any per-file rig repairs the failure list produces (follow-up packages, scoped per file).
-- **(b) Genuinely external / ruling-gated:** the strategy + securing-size calls (Q1/Q2, Ramaj's); PBR generics don't exist in any holding (Mixamo re-download under Ramaj's account is the only source — a fact, not a gap in this step); Mixamo's no-redistribution term (§5.4) bounds all 108 as DTU assets while leaving in-game use unlimited.
+- **(b) Genuinely external / ruling-gated:** the strategy + securing-size calls (Q1/Q2, owner's); PBR generics don't exist in any holding (Mixamo re-download under owner's account is the only source — a fact, not a gap in this step); Mixamo's no-redistribution term (§5.4) bounds all 108 as DTU assets while leaving in-game use unlimited.
 
 ## 5. DOUBLE-CHECK LOG
 
@@ -61,6 +61,6 @@ STANDARD CHECK
 - Fake data / stubs: none — option B is labeled a recommendation; category spread is read off the manifest's names
 - Constraints held: PR-only, no excluded files touched, DATA_DIR temp, mem-gate used: no builds/tests ran (docs-only dossier); aura-wt untouched; no Mac writes
 - Queue check: latest Overseer directive checked 2026-10-28 20:37 ET (sweep note); START NOTICE sent: yes (in the report carrying this dossier); current assignment: B3-5 character dossier (full set)
-- Independent pass requested from: Overseer (dossier review); Ramaj for Q1/Q2
+- Independent pass requested from: Overseer (dossier review); owner for Q1/Q2
 
 *Builder 3 — Concordia & Game. Coordination via Concord Overseer — Founder Office.*

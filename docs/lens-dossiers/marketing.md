@@ -93,7 +93,7 @@ slice-2 dossier lines, 2026-11-29).
   lead's score/grade is only reachable once leads and a model exist.
 
 ## 7. Redesign notes
-No visual decisions here (Ramaj decides look and feel). Friction worth
+No visual decisions here (owner decides look and feel). Friction worth
 his eye: the scoring surface needed a paragraph of arithmetic to be
 understandable at all — the model editor still presents its threshold
 and points as bare numbers while you build them; the hub's stat cards

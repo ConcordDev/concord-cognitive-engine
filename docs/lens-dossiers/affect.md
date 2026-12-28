@@ -137,7 +137,7 @@ at the writer's seat) · CS-affect-nt-affect-export_nothing-183.
 
 ## 7. Redesign notes
 
-(No visual decisions — those are Ramaj's.)
+(No visual decisions — those are owner's.)
 
 - The session-id field is the lens's most consequential control and its
   least explained: empty means "yours", and nothing on the surface says

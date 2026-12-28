@@ -14,7 +14,7 @@ const { chromium } = playwright;
 const HOME = os.homedir();
 const OUT = path.join(HOME, '.zuko', 'remaining-work', 'conkay-toolbar-browser-e2e-proof.json');
 const LOCK = path.join(HOME, '.zuko', 'remaining-work', 'conkay-toolbar-browser-e2e.lock');
-const REPO = '/Users/dutch/concord vs code/concord-cognitive-engine';
+const REPO = `${os.homedir()}/concord vs code/concord-cognitive-engine`;
 const LENS = 'goals';
 const BASE = 'http://127.0.0.1:3000';
 

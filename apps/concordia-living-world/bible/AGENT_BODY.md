@@ -140,7 +140,7 @@ Out of scope for v1: perfect animation blending, party coordination, mount comba
 
 ### Headless / dedicated client
 
-Ship path: one **agent client** process (Unity batchmode or slim runner) per shard or per N agents — **not** Ramaj’s interactive Editor.
+Ship path: one **agent client** process (Unity batchmode or slim runner) per shard or per N agents — **not** Owner’s interactive Editor.
 
 Editor MCP remains for **dev proof** only (spawn motor, force Arena).
 

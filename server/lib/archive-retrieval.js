@@ -1,6 +1,6 @@
 // Semantic retrieval over DTUs that are NOT in hot memory.
 //
-// Ramaj, 2026-10-27: megas/hypers and archived DTUs are the compressed
+// Owner, 2026-10-27: megas/hypers and archived DTUs are the compressed
 // knowledge, but retrieval only scored STATE.dtus. The cold sweep moves rows
 // to dtu_store_archive and consolidation moves members to archived_dtus;
 // both keep (or now keep) their embedding vectors, so a cosine pass over the

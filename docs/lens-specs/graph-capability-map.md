@@ -34,7 +34,7 @@
 | Path between two nodes | **Yes** — `pathFind` + the builder's "How are these connected?" (pre-existing) | | |
 | Save a map as a DTU / draft it in Thread | **Yes** — the map report menu's read-back-verified Keep chain (pre-existing) | | |
 | Physics controls (forces, arrows, label toggles) | | **Present in the field/explore views; persistence of view settings across reload is not proven** — Product's live pass settles this row | |
-| Sharing / collaborating on a map | | **Backend boundary, not a UI gap** — maps live in the owner's STATE with no ACL; cross-account access is an access-model change (NEEDS-RAMAJ), not built here | |
+| Sharing / collaborating on a map | | **Backend boundary, not a UI gap** — maps live in the owner's STATE with no ACL; cross-account access is an access-model change (NEEDS-OWNER), not built here | |
 | Real-time co-editing (Kumu's known weakness too) | | | **Missing** |
 | Presentations / published views (Kumu) | | | **Missing** |
 
@@ -42,7 +42,7 @@
 rework), 2 have-in-backend-unsurfaced-or-unproven, 2 missing.**
 
 Deliberately NOT built (stated, not faked): map sharing (access-model
-change, NEEDS-RAMAJ); a Web Worker for layout/metrics (the compute
+change, NEEDS-OWNER); a Web Worker for layout/metrics (the compute
 already runs server-side — a worker would duplicate it); XLSX import
 (CSV/JSON cover the acceptance flows).
 

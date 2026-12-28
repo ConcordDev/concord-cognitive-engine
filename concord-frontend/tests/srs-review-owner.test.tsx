@@ -9,7 +9,7 @@ import type { ReactElement } from 'react';
 
 vi.mock('@/hooks/useAuth', () => ({
   useAuth: () => ({
-    user: { id: 'user-me', username: 'ramaj', email: 'r@example.com', role: 'member' },
+    user: { id: 'user-me', username: 'alex', email: 'r@example.com', role: 'member' },
     isLoading: false,
     isAuthenticated: true,
     logout: async () => {},

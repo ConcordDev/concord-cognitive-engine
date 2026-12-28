@@ -43,7 +43,7 @@ The Auction House: time-bound bidding on items, with 60-second snipe protection 
 
 ## 7. Redesign notes
 
-_No visual decisions here — look and feel is Ramaj's call._
+_No visual decisions here — look and feel is owner's call._
 
 - The share control is an unlabelled icon in the member view: its name exists for assistive tech but a sighted user gets no text hint of what it does, unlike the labelled "Export" beside it.
 - An empty board leaves "Check the market" as the only substantive action on the page; a new member gets no explanation of how an auction would appear or what listing one involves.

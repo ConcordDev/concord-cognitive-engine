@@ -39,7 +39,7 @@
 //
 // Demand: 30 kN → utilization 48% → PASS
 
-import { openDesign } from "/Users/dutch/concord vs code/concord-cognitive-engine/server/lib/conkay/index.js";
+import { openDesign } from "../server/lib/conkay/index.js";
 
 let pass = 0, fail = 0;
 const ok = (name) => { pass++; console.log(`  ✓ ${name}`); };

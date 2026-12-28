@@ -64,7 +64,7 @@ export function guardHome(env = process.env) {
 }
 export function stillsDir(env = process.env) {
   // The Dir constant in Assets/Concordia/Editor/AuraGameViewStill.cs.
-  return env.CONCORDIA_GUARD_STILLS || "/Users/dutch/.zuko/remaining-work/aura-stills";
+  return env.CONCORDIA_GUARD_STILLS || `${os.homedir()}/.zuko/remaining-work/aura-stills`;
 }
 export function seatId(env = process.env) {
   return env.CONCORDIA_GUARD_SEAT || `${os.userInfo().username}@${os.hostname()}`;

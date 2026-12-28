@@ -3,7 +3,7 @@
 // Hermes MCP Execution Bridge — scoped service identity.
 //
 // Hermes (user id `hermes`) is a dedicated service account for agent callers.
-// It must NEVER impersonate a human operator (Ramaj / any other userId).
+// It must NEVER impersonate a human operator (owner / any other userId).
 // Calls are attributed to hermes, audited via F0 TRACE_ID, and gated by
 // least-privilege scopes + per-action risk class.
 //

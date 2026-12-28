@@ -2,7 +2,7 @@
  * /lenses/legal — Chambers room-switcher contract.
  *
  * Supersedes the five-workbench contract (Practice/Analyzer/Docket/Q&A/
- * Case Law, 2026-07 rebuild): the Chambers redesign (Ramaj-approved
+ * Case Law, 2026-07 rebuild): the Chambers redesign (owner-approved
  * looks 2026-12-10 23:34 ET; frontend pass 2026-12-11) replaces the
  * workbench switcher with six rooms — Matters, Time & Trust, Contracts,
  * Research, Docket, Intake & Conflicts — on a silk-black rail. The old

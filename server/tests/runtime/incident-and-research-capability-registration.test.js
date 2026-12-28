@@ -63,7 +63,7 @@ describe("research.invoke: real registration via the actual domain file", () => 
 describe("both capabilities get a real health answer now that they're actually registered", () => {
   it("checkCapabilityHealth resolves reachability normally for an execute-risk mcp capability", () => {
     // Env-var overrides (the same mechanism organCall itself respects) keep
-    // this hermetic — it doesn't depend on whether /Users/dutch/.local/bin/
+    // this hermetic — it doesn't depend on whether ~/.local/bin/
     // *.py happens to exist on whatever machine runs this suite.
     process.env["incident-engine_PATH"] = process.execPath;
     process.env["research-frontier_PATH"] = process.execPath;

@@ -102,4 +102,4 @@ WALK_CHECKS.md form.
 - The ERP caveat is the lens at its best — a tentative label that says
   so. More of the computed readouts could carry their confidence the
   same way.
-No visual decisions here — look and feel are Ramaj's.
+No visual decisions here — look and feel are owner's.

@@ -327,7 +327,7 @@ describe('film studios production', () => {
   });
 
   it('HEADER: shows the lens name signed-in', async () => {
-    authUser.current = { username: 'ramaj' };
+    authUser.current = { username: 'alex' };
     lensRun.mockResolvedValue(listed([]));
     const view = render(<FilmStudiosPage />);
     expect(await view.findByRole('heading', { name: 'Film Studios' })).toBeInTheDocument();

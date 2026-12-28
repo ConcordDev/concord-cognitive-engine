@@ -6,7 +6,7 @@
 // healthMul caller-supplied). Hits server-validated: over the
 // shared damage cap = rejected whole; phase from the authored
 // table only; SY-C31 presenter fed the same table. HOME LAND:
-// honest-unassigned — Q14 (Tide Colossus home land) is Ramaj's
+// honest-unassigned — Q14 (Tide Colossus home land) is owner's
 // decision (proof-blocked-decision); supplying a land is refused
 // here rather than guessed. Render proof-blocked-runner.
 // Behind cf.combat.tideColossus (default OFF).
@@ -17,7 +17,7 @@ export const TIDE_COLOSSUS = DUNGEON_ENCOUNTERS.tide_colossus;
 export function tideLandAssignment() {
   return { land: null, assigned: false,
     blocked: "proof-blocked-decision",
-    gate: "Q14 Tide Colossus home land — Ramaj decision",
+    gate: "Q14 Tide Colossus home land — owner decision",
     note: "encounter carries no land field; none assigned by guess" };
 }
 export function createTideEncounter({ partySize = 1,

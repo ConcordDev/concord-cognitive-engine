@@ -7,7 +7,7 @@ Read `AUDIT.md` (what is broken, with evidence) and `ARCHITECTURE.md` (types, st
 
 You are building this one ticket at a time. Follow these rules on every ticket.
 
-1. **Where to work.** Dutch has ruled that these tickets land on branch `fix/audit-sweep-20261110` (PR #2356). Use your own worktree of that branch under `~/concord-wt/`. Never edit the live checkout `/Users/dutch/concord vs code/concord-cognitive-engine`. Muse builders push to the same branch, so run `git pull --rebase origin fix/audit-sweep-20261110` before every push, and stage only the files your ticket names (`git add <paths>`, never `-A`).
+1. **Where to work.** Dutch has ruled that these tickets land on branch `fix/audit-sweep-20261110` (PR #2356). Use your own worktree of that branch under `~/concord-wt/`. Never edit the live checkout `~/concord vs code/concord-cognitive-engine`. Muse builders push to the same branch, so run `git pull --rebase origin fix/audit-sweep-20261110` before every push, and stage only the files your ticket names (`git add <paths>`, never `-A`).
 2. **One ticket, one commit series.** Prefix every commit subject with the ticket id, for example `CKPT-03: validate and repair tool calls`. Do not start ticket N+1 until ticket N's CI run is green.
 3. **Order.** Build in number order. A ticket's "Depends on" line is a hard requirement.
 4. **Tests run in GitHub CI only.** Never run `npm test`, `node --test`, a build, or a dev server on the Mac. Write the test files the ticket lists, push, and read the CI result with `gh run list` and `gh run view`. Test files go under `server/tests/cockpit/` and are picked up by the existing glob `tests/**/*.test.js`.

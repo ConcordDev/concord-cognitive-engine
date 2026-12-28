@@ -1,6 +1,6 @@
 // Consolidation dedupe + honest accounting helpers (pure, no STATE access).
 //
-// Ramaj, 2026-10-27: every cycle logged megaPromoted 8 / hyperPromoted 4,
+// Owner, 2026-10-27: every cycle logged megaPromoted 8 / hyperPromoted 4,
 // but _promoteClusterBatch counted a cluster before trying it, so skipped and
 // rejected clusters were reported as promotions. The store also had
 // "MEGA — MEGA …" and "HYPER — MEGA …" titles: a downgraded mega (stored as

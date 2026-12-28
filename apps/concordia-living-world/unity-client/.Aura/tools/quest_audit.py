@@ -1,6 +1,7 @@
+import os
 import json, os, glob, collections, sys
 # Repo content/ and the Unity Canon folder; override with QUEST_AUDIT_CONTENT / QUEST_AUDIT_CANON.
-REPO = os.environ.get("QUEST_AUDIT_CONTENT", "/Users/dutch/concord vs code/concord-cognitive-engine/content")
+REPO = os.environ.get("QUEST_AUDIT_CONTENT", os.path.join(os.path.expanduser("~"), "concord vs code/concord-cognitive-engine/content"))
 CANON = os.environ.get("QUEST_AUDIT_CANON", os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../Assets/Concordia/Resources/Concordia/Canon"))
 UNITY = {"talk_to","interact","reach_location","observe","defeat","gather","deliver"}   # HubObjectives.cs QuestLog.CanDo
 SERVER = {"kill","defeat","gather","talk_to"}  # recordObjectiveProgress(..., '<type>') call sites in server/

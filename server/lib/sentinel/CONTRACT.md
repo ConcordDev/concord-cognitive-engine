@@ -25,7 +25,7 @@ Sentinel is the **autonomous health watchdog** for the whole system. It continuo
 | Cadence | every 15 min | every 5 min (faster — internal state changes faster) |
 | Authority | read-only | read-only |
 
-## The Organ Contract (per master plan)
+## The Organ Contract (per overall plan)
 
 ```
 WATCH     — pull latest signals from each signal source
@@ -66,7 +66,7 @@ VERIFY    — confirm alert was actually delivered (best-effort)
 
 ## Storage
 
-**SQLite database** at `/Users/dutch/.local/share/concord/sentinel.db`:
+**SQLite database** at `~/.local/share/concord/sentinel.db`:
 
 ```sql
 CREATE TABLE sentinel_state (
