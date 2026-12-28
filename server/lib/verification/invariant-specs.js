@@ -48,8 +48,8 @@ export function buggyCreditPredicateDoubleCounts(row) {
 }
 
 const FEE_RATES = {
-  TRANSFER: 0.02, // the 2% coin fee (economy/fees.js COIN_FEE_RATE)
-  MARKETPLACE_PURCHASE: 0.06, // PLATFORM_FEE_RATE (0.02) + MARKETPLACE_FEE_RATE (0.04)
+  TRANSFER: 0, // typed circulation 0%; plain P2P disabled (policy-registry noP2P)
+  MARKETPLACE_PURCHASE: 0.06, // ruled 6% flat total (policy-registry)
 };
 
 /**

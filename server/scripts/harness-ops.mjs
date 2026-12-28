@@ -12,10 +12,28 @@ export async function probeOAuth(base, headers, concurrency = 1) {
   if (meta.json?.issuer !== base || !meta.json?.code_challenge_methods_supported?.includes("S256")) throw new Error("invalid authorization metadata");
   const verifier = randomBytes(32).toString("base64url");
   const challenge = createHash("sha256").update(verifier).digest("base64url");
-  const auth = await httpJson(base, "GET", `/mcp/authorize?code_challenge_method=S256&code_challenge=${challenge}`, headers);
-  if (!auth.json?.code) throw new Error(`authorization failed (${auth.status})`);
+  // Consent flow: the harness client must be registered server-side in
+  // CONCORD_MCP_OAUTH_CLIENTS with this exact loopback redirect_uri.
+  const clientId = process.env.CONCORD_MCP_HARNESS_CLIENT_ID || "concord-harness";
+  const redirectUri = process.env.CONCORD_MCP_HARNESS_REDIRECT_URI || "http://127.0.0.1:8765/cb";
+  const params = {
+    response_type: "code", client_id: clientId, redirect_uri: redirectUri,
+    code_challenge_method: "S256", code_challenge: challenge, scope: "concord:read",
+  };
+  const consentRes = await fetch(`${base}/mcp/authorize?${new URLSearchParams(params)}`, { headers });
+  const consentHtml = await consentRes.text();
+  const consentToken = consentHtml.match(/name="consent_token" value="([^"]+)"/)?.[1];
+  if (!consentRes.ok || !consentToken) throw new Error(`authorization failed (${consentRes.status})`);
+  const approveRes = await fetch(`${base}/mcp/authorize`, {
+    method: "POST", redirect: "manual",
+    headers: { ...headers, "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ ...params, decision: "approve", consent_token: consentToken }).toString(),
+  });
+  const code = new URL(approveRes.headers.get("location") || "http://invalid/").searchParams.get("code");
+  if (!code) throw new Error(`authorization failed (${approveRes.status})`);
   const exchange = await httpJson(base, "POST", "/mcp/token", headers, {
-    grant_type: "authorization_code", code: auth.json.code, code_verifier: verifier,
+    grant_type: "authorization_code", code, code_verifier: verifier,
+    client_id: clientId, redirect_uri: redirectUri,
   });
   if (!exchange.json?.access_token) throw new Error(`token exchange failed (${exchange.status})`);
   const transport = new StreamableHTTPClientTransport(new URL(`${base}/mcp`), {

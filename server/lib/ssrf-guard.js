@@ -149,6 +149,10 @@ function isPrivateIPv6(ip) {
   // a translator might read. A public embedded address is the
   // prefix's designed function and stays reachable.
   if (nat64EmbedsPrivate(g)) return true;
+  // Everything outside global unicast 2000::/3 is non-public (after checking mapped/translatable/NAT64 above).
+  if ((g[0] & 0xe000) !== 0x2000) return true;
+  if (g[0] === 0x2001 && g[1] < 0x0200) return true;
+  if (g[0] === 0x2620 && g[1] === 0x004f && g[2] === 0x8000) return true;
   return false;
 }
 
@@ -261,7 +265,9 @@ export async function validateSafeFetchUrl(urlString, opts = {}) {
     }
   }
 
-  const rawHost = parsed.hostname.toLowerCase();
+    // A trailing dot is the same host (metadata.google.internal. ===
+  // metadata.google.internal) — strip it before every name check.
+  const rawHost = parsed.hostname.toLowerCase().replace(/\.$/, "");
   if (!rawHost) {
     return { ok: false, error: "URL has no hostname" };
   }

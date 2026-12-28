@@ -7,7 +7,8 @@
  *
  * Core invariants:
  *   - Every user starts in DEFAULT_CITY (Concord City)
- *   - City tax capped at 2% (0.02) from platform's 5.46%
+ *   - City tax capped at 2% (0.02), a city-tax parameter of its own
+ *     (not a share of the platform marketplace fee)
  *   - Themes restricted to known set
  *   - Owner-only mutations enforced at manager level
  */

@@ -15,6 +15,13 @@
  * That legal distinction has protected platforms for 30 years.
  */
 
+import { ECONOMIC_POLICY } from "../economy/policy-registry.js";
+
+// Marketplace fee figure presented in legal copy derives from the
+// policy registry (ruled 6% flat total, 2026-12-26) — never restated
+// as a literal here, so served disclaimers cannot drift from settlement.
+const MARKETPLACE_FEE_PCT = `${ECONOMIC_POLICY.marketplace.rate * 100}%`;
+
 // ═══════════════════════════════════════════════════════════════════════════
 // CORE LEGAL POSITION — IMMUTABLE
 // ═══════════════════════════════════════════════════════════════════════════
@@ -200,7 +207,7 @@ export const LENS_SPECIFIC_DISCLAIMERS = Object.freeze({
       + "All sales are final. Disputes are between buyer "
       + "and creator. Concord provides dispute resolution "
       + "tools but is not an arbiter.\n\n"
-      + "The 5.46% transaction fee covers platform "
+      + `The ${MARKETPLACE_FEE_PCT} marketplace transaction fee covers platform `
       + "infrastructure costs. It does not establish "
       + "Concord as a seller or distributor.",
   },
@@ -434,7 +441,7 @@ export const TERMS_OF_SERVICE = Object.freeze({
 export const LIABILITY_SHIELD = Object.freeze({
   revenueStreams: {
     marketplaceFees: {
-      rate: "5.46%",
+      rate: MARKETPLACE_FEE_PCT,
       legalPosition: "Payment processing and infrastructure fee",
       classification: "platform_infrastructure_fee",
       liability: "none_for_content",

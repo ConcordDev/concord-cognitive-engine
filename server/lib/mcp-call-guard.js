@@ -17,17 +17,28 @@
 // wrap dispatchMCP for non-HTTP callers (mission runtime, organs).
 
 import logger from "../logger.js";
+import { makeActorActionCap } from "./agent-guardrails.js";
 
 const DEFAULT_MAX_CONCURRENT = 8;
 const DEFAULT_RETRY_AFTER_S = 5;
 
 let _active = 0;
+const _activeByActor = new Map(); // actorId → in-flight count
 /** @type {((entry: {tool:string, durationMs:number, ok:boolean}) => void) | null} */
 let _logSinkForTest = null;
 
 function _positiveInt(raw, fallback) {
   const n = Number(raw);
   return Number.isFinite(n) && n >= 1 ? Math.floor(n) : fallback;
+}
+
+// Per-account rate cap for /mcp/call (concurrency alone lets one account
+// hammer sequentially without bound). Keyed by account id, else client IP.
+const _rateCap = makeActorActionCap({
+  perActorPerMin: Math.max(10, Number(process.env.CONCORD_MCP_CALL_RATE) || 120),
+});
+export function tryConsumeMcpCallRate(actorKey) {
+  return _rateCap.tryConsume(String(actorKey || "mcp:anon"));
 }
 
 export function getMcpCallMaxConcurrent() {
@@ -42,12 +53,35 @@ export function getMcpCallActiveCount() {
   return _active;
 }
 
+export function getMcpCallMaxPerActor() {
+  return _positiveInt(process.env.CONCORD_MCP_CALL_MAX_PER_ACTOR, 4);
+}
+
 /**
  * Try to admit one /mcp/call execution slot.
  * @returns {{ ok: true } | { ok: false, retryAfterS: number, body: object }}
  */
-export function tryAcquireMcpCall() {
+export function tryAcquireMcpCall(actorId = null) {
   const limit = getMcpCallMaxConcurrent();
+  // Per-account ceiling inside the global one: a single account must not be
+  // able to occupy every slot and starve everyone else.
+  if (actorId && (_activeByActor.get(actorId) || 0) >= getMcpCallMaxPerActor()) {
+    const retryAfterS = getMcpCallRetryAfterS();
+    return {
+      ok: false,
+      retryAfterS,
+      body: {
+        ok: false,
+        error: "service_overloaded",
+        code: "busy_retry",
+        message: "Too many concurrent calls for this account. Retry shortly.",
+        reason: "mcp_call_per_actor_concurrency_cap",
+        active: _activeByActor.get(actorId) || 0,
+        limit: getMcpCallMaxPerActor(),
+        retryAfterS,
+      },
+    };
+  }
   if (_active >= limit) {
     const retryAfterS = getMcpCallRetryAfterS();
     return {
@@ -66,11 +100,16 @@ export function tryAcquireMcpCall() {
     };
   }
   _active += 1;
+  if (actorId) _activeByActor.set(actorId, (_activeByActor.get(actorId) || 0) + 1);
   return { ok: true };
 }
 
-export function releaseMcpCall() {
+export function releaseMcpCall(actorId = null) {
   _active = Math.max(0, _active - 1);
+  if (actorId) {
+    const next = (_activeByActor.get(actorId) || 0) - 1;
+    if (next <= 0) _activeByActor.delete(actorId); else _activeByActor.set(actorId, next);
+  }
 }
 
 function _logDuration(tool, durationMs, ok) {
@@ -94,8 +133,8 @@ function _logDuration(tool, durationMs, ok) {
  *   | { admitted: false, status: 503, retryAfterS: number, body: object }
  * >}
  */
-export async function runGuardedMcpCall(tool, fn) {
-  const gate = tryAcquireMcpCall();
+export async function runGuardedMcpCall(tool, fn, { actorId = null } = {}) {
+  const gate = tryAcquireMcpCall(actorId);
   if (!gate.ok) {
     return {
       admitted: false,
@@ -116,7 +155,7 @@ export async function runGuardedMcpCall(tool, fn) {
     throw err;
   } finally {
     const durationMs = Date.now() - started;
-    releaseMcpCall();
+    releaseMcpCall(actorId);
     _logDuration(tool, durationMs, ok);
   }
 }
@@ -128,7 +167,9 @@ export function _setMcpCallLogSinkForTest(sink) {
 
 export function _resetMcpCallGuardForTest() {
   _active = 0;
+  _activeByActor.clear();
   _logSinkForTest = null;
   delete process.env.CONCORD_MCP_CALL_MAX_CONCURRENT;
   delete process.env.CONCORD_MCP_CALL_RETRY_AFTER_S;
+  delete process.env.CONCORD_MCP_CALL_MAX_PER_ACTOR;
 }

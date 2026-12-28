@@ -55,6 +55,7 @@ import { scanForInjection } from "./provenance-guard.js";
 import { resolveDualRegistry } from "./dual-registry-resolve.js";
 import { createInitiativeEngine } from "./initiative-engine.js";
 import { MACRO_INPUT_HINTS } from "./macro-input-hints.js";
+import { isAgentExcludedTaxMacro } from "./tax-id.js";
 import { routeComputeQuestion, composeRoutedReply } from "./chat/compute-router.js";
 import { findToolCallSpans, governancePayloads, unwrapGovernancePayload } from "./v6-observe-bridge.js";
 import { parseExplicitDtuSave } from "./chat/dtu-save-intent.js";
@@ -74,6 +75,7 @@ import {
   ensureDesignSummary,
 } from "./chat/tool-turn-reply.js";
 import { budgetLeftMs, raceDeadline } from "./chat/gen-budget.js";
+import { createPreviewFilter } from "./chat/preview-filter.js";
 import { fallThroughDtuGet } from "./chat/dtu-get-fallthrough.js";
 import { guardPlaybackClaim as _guardPlaybackClaimRaw, historyHasSong } from "./chat/playback-honesty.js";
 import { guardFeaClaim } from "./chat/fea-honesty.js";
@@ -462,6 +464,72 @@ export function toolSchemaBlockFor({ role = null, env = process.env } = {}) {
     + "\n- run_python is NOT available in this session (sandboxed code execution is off for this account). Never call it; use run_compute, conkay_design or a lens action instead.";
 }
 
+
+/**
+ * Prompt slimming: only the tools relevant to this ask ride in the
+ * system prompt (core discovery/answer tools always; domain tools by
+ * message/history/surface signals). The full registry still exists —
+ * list/find lens actions stay core so nothing becomes unreachable,
+ * and an unknown-tool retry names every real tool.
+ */
+const CORE_TOOLS = ["web_search", "run_compute", "dtu_search", "list_lens_actions",
+  "find_lens_actions", "run_lens_action", "create_dtu", "textbook_lookup"];
+const TOOL_SIGNALS = [
+  [/\b(build|design|shelf|bracket|beam|stand|table|chair|tank|pipe|plumb|duct|hvac|robot|cad|3d model|stl|printable|structure|load|kg|lb|span|material|steel|wood|pine)\b/i,
+    ["conkay_build", "conkay_materials", "conkay_design", "list_recipes", "run_recipe"]],
+  [/\b(image|picture|draw|paint|photo|illustration)\b/i, ["generate_image", "art_draw"]],
+  [/\b(song|music|audio|compose|melody)\b/i, ["run_lens_action"]],
+  [/\b(3d|mesh|model of)\b/i, ["generate_3d", "conkay_design"]],
+  [/\b(weather|news|price|exchange|fx|earthquake|recall|air quality)\b/i, ["get_live_data"]],
+  [/\b(document|doc|write up|report file|export)\b/i, ["create_document", "export_dtu"]],
+  [/\b(zip|archive file|extract)\b/i, ["read_zip"]],
+  [/\b(mcp|external tool|connector)\b/i, ["mcp_list", "mcp_call", "mcp_connect", "list_capabilities", "invoke_capability"]],
+  [/\b(browse|browser|website|click|navigate|log in)\b/i, ["browser_act", "browse_url"]],
+  [/\bconkay\b/i, ["conkay_build", "conkay_build_edit", "conkay_build_uncertainty",
+    "conkay_build_make", "conkay_build_measured", "conkay_materials", "conkay_build_size",
+    "conkay_design", "conkay_ir_schema", "conkay_solver_list", "conkay_engine_list",
+    "conkay_solve", "conkay_compile_brief"]],
+  [/\b(solver|engine list|ir schema|compile (a |the )?brief|solve (this|it))\b/i,
+    ["conkay_ir_schema", "conkay_solver_list", "conkay_engine_list", "conkay_solve",
+     "conkay_compile_brief", "conkay_design"]],
+  [/\b(authored tool|run_authored|saved tool|my tool)\b/i, ["run_authored_tool"]],
+  [/\b(file on my|local file|my computer|desktop)\b/i, ["local_file"]],
+  [/\b(long task|background|overnight|later|job)\b/i, ["start_long_task", "check_long_task"]],
+  [/\b(python|code|script|program)\b/i, ["run_python"]],
+  [/\b(expert|deep dive|research thoroughly)\b/i, ["expert_mode"]],
+  [/\b(recipe|calculation|convert|conversion|balance the reaction)\b/i, ["list_recipes", "run_recipe"]],
+];
+export function selectToolSchemaBlock({ message = "", history = [], role = null,
+  env = process.env, surface = null, openBuildId = null, scopedDomain = null } = {}) {
+  const full = toolSchemaBlockFor({ role, env });
+  const hay = `${message} ${(Array.isArray(history) ? history.slice(-4) : [])
+    .map((m) => String(m?.content || "")).join(" ")}`;
+  const keep = new Set(CORE_TOOLS);
+  for (const [re, tools] of TOOL_SIGNALS) if (re.test(hay)) tools.forEach((t) => keep.add(t));
+  if (surface === "conkay") {
+    ["conkay_build", "conkay_materials", "conkay_design"].forEach((t) => keep.add(t));
+  }
+  if (openBuildId) {
+    ["conkay_build", "conkay_build_edit", "conkay_build_size", "conkay_build_make",
+     "conkay_build_measured", "conkay_build_uncertainty", "conkay_materials",
+     "conkay_design"].forEach((t) => keep.add(t));
+  }
+  if (scopedDomain) keep.add("run_lens_action");
+  const lines = full.split("\n");
+  const out = [];
+  let current = null;
+  for (const line of lines) {
+    const m = /^- ([a-z0-9_]+):/.exec(line);
+    if (m) current = m[1];
+    if (current && !keep.has(current)) {
+      if (/^\s+Example:/.test(line) || m) continue;
+      current = null; // trailing prose after the tool list stays
+    }
+    out.push(line);
+  }
+  return out.join("\n");
+}
+
 /** The tool names TOOL_SCHEMA_BLOCK offers (the registry the model sees). */
 export const AGENT_TOOL_NAMES = Object.freeze([...TOOL_SCHEMA_BLOCK.matchAll(/^- ([a-z0-9_]+):/gm)].map((m) => m[1]));
 
@@ -565,6 +633,7 @@ async function collectDomainActions(domain, lensActions) {
     // A domain-keyed registry entry (no action half) used to land here
     // as an empty name and sort to the front of the list.
     if (!name || actions.has(name)) return;
+    if (isAgentExcludedTaxMacro(domain, name)) return; // Audit 1 D5 §K.4
     const fields = MACRO_INPUT_HINTS[`${domain}.${name}`];
     actions.set(name, fields ? { action: name, fields } : { action: name });
   };
@@ -623,6 +692,7 @@ export async function findLensActions(query, lensActions, { limit = 12 } = {}) {
     const dot = key.indexOf(".");
     const domain = key.slice(0, dot);
     const action = key.slice(dot + 1);
+    if (isAgentExcludedTaxMacro(domain, action)) continue; // Audit 1 D5 §K.4
     const fields = MACRO_INPUT_HINTS[key];
     const d = new Set(nameTokens(domain).map(_stem));
     const a = new Set(nameTokens(action).map(_stem));
@@ -2900,6 +2970,20 @@ export async function runAgentLoop({ db, userId, message, runMacro, lensActions,
   }
 
   const brain = opts.brainChat || brainChat; // injectable seam (tests)
+  // Stop signal (client pressed stop / disconnected): checked before
+  // every brain round and tool batch, and threaded into brain calls.
+  const _signal = opts.signal || null;
+  const _stopped = () => !!_signal?.aborted;
+  const _stoppedResult = () => { try { _preview?.end(); } catch { /* preview only */ } return ({ ok: false, error: "stopped", stopped: true,
+    answer: "", toolCalls: allToolCalls, artifacts: allArtifacts,
+    turns: turnsTaken, provider: lastProvider, model: lastModel }); };
+  // Live preview of the round being written, marker/secret filtered;
+  // the final checked answer replaces it client-side.
+  const _preview = typeof opts.onPreview === "function"
+    ? createPreviewFilter(opts.onPreview) : null;
+  const _brainOpts = (extra = {}) => ({ temperature: 0.4,
+    ...(_signal ? { signal: _signal } : {}),
+    ...(_preview ? { onDelta: (t) => _preview.push(t) } : {}), ...extra });
   // A person asked this in Chat or Agent mode: reason at the chat level.
   // Background jobs name no surface and keep the background level.
   const _think = (opts.surface === "chat" || opts.surface === "agent") && (opts.slot || "conscious") === "conscious"
@@ -2913,7 +2997,7 @@ export async function runAgentLoop({ db, userId, message, runMacro, lensActions,
           db, userId,
           slot: opts.slot || "conscious",
           messages: msgs,
-          opts: { temperature: 0.4, maxTokens: withThinkingRoom(o.maxTokens, _think.think), timeoutMs: _brainTimeout(resolveChatTimeoutMs(withThinkingRoom(o.maxTokens, _think.think))), ..._think },
+          opts: _brainOpts({ maxTokens: withThinkingRoom(o.maxTokens, _think.think), timeoutMs: _brainTimeout(resolveChatTimeoutMs(withThinkingRoom(o.maxTokens, _think.think))), ..._think }),
         }), _brainDeadline(), _brainLate);
         // The space it opens with separates its first word from the last one already written.
         const gap = /^\s*/.exec(g?.text || "")[0];
@@ -2982,7 +3066,9 @@ export async function runAgentLoop({ db, userId, message, runMacro, lensActions,
   }
   const _elevated = _roleResolved && (callerRole === "owner" || callerRole === "founder");
   // Offer only the tools this caller can run (run_python: founder/sovereign + WASM).
-  try { messages[0].content = messages[0].content.replace(TOOL_SCHEMA_BLOCK, () => toolSchemaBlockFor({ role: callerRole })); } catch { /* keep the full schema */ }
+  try { messages[0].content = messages[0].content.replace(TOOL_SCHEMA_BLOCK, () => selectToolSchemaBlock({
+    message, history, role: callerRole, surface: opts.surface || null,
+    openBuildId: opts.openBuildId || null, scopedDomain: opts.scopedDomain || null })); } catch { /* keep the full schema */ }
   // GB-1500 CKPT-06: a short per-turn tool menu instead of all ~34 tools.
   if (cockpitFlag("MENU")) {
     try {
@@ -3049,6 +3135,7 @@ export async function runAgentLoop({ db, userId, message, runMacro, lensActions,
     turnsTaken++;
     emit("turn_start", { turn: turnsTaken });
     const _turnStart = Date.now();
+    if (_stopped()) return _stoppedResult();
     if (_deadlineMs && _left() < _minBrainMs) {
       budgetStopped = true;
       finalAnswer = budgetExhaustedReply(allToolCalls, { prompt: message });
@@ -3058,7 +3145,7 @@ export async function runAgentLoop({ db, userId, message, runMacro, lensActions,
       db, userId,
       slot: opts.slot || "conscious",
       messages,
-      opts: { temperature: 0.4, maxTokens: _agentMaxTokens, timeoutMs: _brainTimeout(_agentTimeoutMs), ..._think },
+      opts: _brainOpts({ maxTokens: _agentMaxTokens, timeoutMs: _brainTimeout(_agentTimeoutMs), ..._think }),
     }), _brainDeadline(), _brainLate);
     // Wave 7 / D2 — record the agent-loop inference span (the cost ledger). Token
     // counts use the brain's usage when present, else a ~chars/4 estimate. Best-effort.
@@ -3154,8 +3241,12 @@ export async function runAgentLoop({ db, userId, message, runMacro, lensActions,
       break;
     }
 
+    // Stop pressed while the brain wrote this round: no tool in the
+    // batch runs. Checked again per call below (abort mid-batch).
+    if (_stopped()) return _stoppedResult();
     const results = [];
     for (const call of calls.slice(0, _callsPerTurn)) {
+      if (_stopped()) return _stoppedResult();
       if (allToolCalls.length >= _maxToolCalls) {
         toolBudgetExhausted = true;
         break;
@@ -3313,6 +3404,7 @@ export async function runAgentLoop({ db, userId, message, runMacro, lensActions,
     // A textbook lookup that doesn't state the fact is backed by a web search
     // in the same turn, so the model never fills the gap from memory.
     const thinBook = results.find(textbookNeedsWeb);
+    if (_stopped()) return _stoppedResult();
     if (thinBook && !results.some((x) => x?.tool === "web_search") && !(_deadlineMs && _left() < _minSummaryMs)) {
       const q = String(thinBook.query || "").replace(/\b(?:(?:per|according to|from|in)\s+)?(?:an?\s+|the\s+)?(?:openstax\s+)?(?:text\s?book|openstax)s?\b/gi, " ").replace(/\s+/g, " ").trim();
       if (q) {
@@ -3389,7 +3481,7 @@ export async function runAgentLoop({ db, userId, message, runMacro, lensActions,
           ...messages,
           { role: "user", content: (typeof opts.wrapUpPrompt === "string" && opts.wrapUpPrompt) || "Give your final answer now, in full, based on everything above. Do not call any more tools — just answer." },
         ],
-        opts: { temperature: 0.4, maxTokens: _agentMaxTokens, timeoutMs: _brainTimeout(_agentTimeoutMs), ..._think },
+        opts: _brainOpts({ maxTokens: _agentMaxTokens, timeoutMs: _brainTimeout(_agentTimeoutMs), ..._think }),
       }), _brainDeadline(), _brainLate);
       if (wrapUp?.budgetTimeout) {
         budgetStopped = true;

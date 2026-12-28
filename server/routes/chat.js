@@ -5,6 +5,7 @@
 import { asyncHandler } from "../lib/async-handler.js";
 import logger from '../logger.js';
 import { startSSE } from "../lib/sse.js";
+import { createPreviewFilter } from "../lib/chat/preview-filter.js";
 import { buildWorkingContext } from '../lib/chat/working-context.js';
 import { needsWindowCompression, compressRollingWindow, getSessionMemoryStats, ACTIVE_WINDOW, WINDOW_THRESHOLD, COMPRESSION_BATCH } from '../lib/conversation-memory.js';
 import { attachConfidence } from '../lib/confidence-attacher.js';
@@ -104,7 +105,25 @@ export default function registerChatRoutes(app, {
 
         sse("meta", { ok:true, mode: req._concordMode, sessionId: req.body.sessionId || null });
         ctx.chatTransport = "sse";
+        // Stop/disconnect + live preview, same contract as
+        // /api/chat/stream: abort threads into brain/tool loop via ctx,
+        // preview tokens are marker/secret filtered, final replaces it.
+        const _ac = new AbortController();
+        ctx.chatSignal = _ac.signal;
+        let _finished = false;
+        // res close = client gone. (req close fires when the request
+        // body finishes arriving — aborting on it kills every turn.)
+        res.on?.("close", () => { if (!_finished) _ac.abort(); });
+        const _preview = createPreviewFilter((token) => {
+          if (res.writableEnded || res.destroyed) return;
+          res.write(`data: ${JSON.stringify({ ok: true, token, preview: true, done: false })}\n\n`);
+        });
+        ctx.chatToken = (token) => _preview.push(token);
+        ctx.chatPreviewEnd = () => _preview.end();
         const out = scrubChatFields(await runMacro("chat","respond", req.body, ctx), chatUserText(req.body));
+        _finished = true;
+        ctx.chatPreviewEnd?.();
+        if (_ac.signal.aborted) { try { res.end(); } catch { /* gone */ } return; }
 
         // An unavailable brain is a notice, not a streamed answer.
         if (out?.code !== "ai_unavailable") {
@@ -280,6 +299,13 @@ export default function registerChatRoutes(app, {
       req._concordMode = req.body.mode || "chat";
       const ctx = makeCtx(req);
       ctx.chatTransport = "sse";
+      // Stop button / disconnect really stops server work: the abort
+      // signal threads into the brain call and tool loop via ctx.
+      const _ac = new AbortController();
+      ctx.chatSignal = _ac.signal;
+      let _finished = false;
+      // res close = client gone; req close fires on body completion.
+      res.on?.("close", () => { if (!_finished) _ac.abort(); });
 
       startSSE(res);
       // Real progress: chat.respond reports each actual step (brain call, each
@@ -292,13 +318,18 @@ export default function registerChatRoutes(app, {
       ctx.chatProgress = sendProgress;
       // Previews of the answer as the brain writes it. The final, checked text still
       // arrives as `chunk` events and replaces any preview.
-      ctx.chatToken = (token) => {
+      const _preview = createPreviewFilter((token) => {
         if (res.writableEnded || res.destroyed) return;
-        res.write(`data: ${JSON.stringify({ ok: true, token, done: false })}\n\n`);
-      };
+        res.write(`data: ${JSON.stringify({ ok: true, token, preview: true, done: false })}\n\n`);
+      });
+      ctx.chatToken = (token) => _preview.push(token);
+      ctx.chatPreviewEnd = () => _preview.end();
       sendProgress({ stage: "accepted", label: "Working on it" });
 
       const out = scrubChatFields(await runMacro("chat","respond", req.body, ctx), chatUserText(req.body));
+      _finished = true;
+      ctx.chatPreviewEnd?.();
+      if (_ac.signal.aborted) { logStreamDone(false, "stopped"); return res.end(); }
       kernelTick({ type: "USER_MSG", meta: { path: req.path, stream: true }, signals: { benefit: out?.ok?0.2:0, error: out?.ok?0:0.2 } });
 
       const content = String(out?.reply || out?.content || out?.answer || out?.text || "");

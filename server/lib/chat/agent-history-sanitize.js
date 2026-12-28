@@ -28,6 +28,9 @@ export function isTrustedNote(o) {
 export const AGENT_HISTORY_MAX_ENTRIES = 24;
 export const AGENT_HISTORY_MAX_CHARS = 4000;
 export const AGENT_HISTORY_MAX_TOTAL = 24000;
+export const TRUSTED_MAX_NOTES = 6;
+export const TRUSTED_MAX_CHARS = 8000;
+export const TRUSTED_MAX_TOTAL = 20000;
 
 // Text that imitates the loop's own protocol markers is quoted, so pasted
 // "[TOOL_RESULT: ...]" in a message cannot pose as a real tool result.
@@ -56,10 +59,25 @@ export function sanitizeAgentHistory(history, {
   const out = [];
   let total = 0;
   let kept = 0;
-  // Newest first so the caps drop the oldest client turns.
+  let trustedTotal = 0;
+  let trustedKept = 0;
+  // Trusted server notes are capped too (note-dump guard): at most
+  // TRUSTED_MAX_NOTES notes, TRUSTED_MAX_CHARS each, TRUSTED_MAX_TOTAL
+  // overall, newest first, truncation named in the note itself.
   for (let i = history.length - 1; i >= 0; i--) {
     const m = history[i];
-    if (isTrustedNote(m)) { out.push(m); continue; }
+    if (isTrustedNote(m)) {
+      if (trustedKept >= TRUSTED_MAX_NOTES || trustedTotal >= TRUSTED_MAX_TOTAL) continue;
+      let content = String(m.content ?? "");
+      const room = Math.min(TRUSTED_MAX_CHARS, TRUSTED_MAX_TOTAL - trustedTotal);
+      if (content.length > room) {
+        content = `${content.slice(0, Math.max(0, room - 40))}\n[note truncated at ${room} chars]`;
+      }
+      trustedTotal += content.length;
+      trustedKept += 1;
+      out.push(content === m.content ? m : { role: m.role, content });
+      continue;
+    }
     const role = m?.role;
     if (role !== "user" && role !== "assistant") continue; // system, tool, developer, function: dropped
     if (kept >= maxEntries || total >= maxTotal) continue;

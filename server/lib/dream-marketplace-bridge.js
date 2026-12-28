@@ -13,7 +13,7 @@
  *      factor — DTUs that came from MEGA/HYPER consolidation rank higher
  *      because they already represent compressed insight)
  *   3. Auto-creates a marketplace listing under the system creator (price 0
- *      so they're surfaced as free, with a 95% royalty back to original
+ *      so they're surfaced as free, with royalty-cascade shares back to original
  *      authors via the existing citation cascade)
  *
  * Promotion floor: dream-produced DTUs need to clear repair-brain >= 60 to

@@ -14,6 +14,8 @@
  *   - Quest reward policy (constitutional: no coin rewards ever)
  */
 
+import { ECONOMIC_POLICY } from "../economy/policy-registry.js";
+
 // ═══════════════════════════════════════════════════════════════════════════
 // QUEST REWARD POLICY — Constitutional invariant
 // Quests reward XP and badges ONLY. Coins come from marketplace sales.
@@ -420,14 +422,16 @@ export const CREATIVE_LEADERBOARD = Object.freeze({
 // ═══════════════════════════════════════════════════════════════════════════
 
 export const CREATIVE_MARKETPLACE = Object.freeze({
-  PLATFORM_FEE_RATE: 0.02,   // the 2% coin fee (COIN_MONEY_SPEC D5)
-  MARKETPLACE_FEE_RATE: 0.04,
-  TOTAL_FEE_RATE: 0.06,
+  // Ruled 2026-12-26: ONE 6% marketplace fee total (policy-registry).
+  // The old 2% coin + 4% marketplace presentation is retired — same act,
+  // same charge, presented and settled as a single 6%.
+  MARKETPLACE_FEE_RATE: ECONOMIC_POLICY.marketplace.rate,
+  TOTAL_FEE_RATE: ECONOMIC_POLICY.marketplace.rate,
 
-  INITIAL_ROYALTY_RATE: 0.21,
-  ROYALTY_HALVING: 2,
-  ROYALTY_FLOOR: 0.0005,
-  MAX_CASCADE_DEPTH: 50,
+  INITIAL_ROYALTY_RATE: ECONOMIC_POLICY.royalty.initialRate,
+  ROYALTY_HALVING: ECONOMIC_POLICY.royalty.halvingDivisor,
+  ROYALTY_FLOOR: ECONOMIC_POLICY.royalty.floorRate,
+  MAX_CASCADE_DEPTH: ECONOMIC_POLICY.royalty.maxDepth,
 
   SIMILARITY_THRESHOLD: 0.90,
 

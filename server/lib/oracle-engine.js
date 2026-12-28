@@ -2022,7 +2022,11 @@ export function createOracleEngine(opts = {}) {
           royaltySummary.citationsRegistered > 0
         ) {
           try {
-            const txAmount = Number(extras.transactionAmount) || 10;
+            // Fenced (Phase 2a-3): no invented sale amount. Royalties
+            // distribute only against a real, caller-priced transaction;
+            // a default amount would pay from nothing.
+            const txAmount = Number(extras.transactionAmount);
+            if (!(txAmount > 0)) throw new Error("royalty_requires_transaction_amount");
             const dist = royalty.distributeRoyalties(db, {
               contentId: recordedId,
               transactionAmount: txAmount,

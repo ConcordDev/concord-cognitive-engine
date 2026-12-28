@@ -35,11 +35,11 @@ defineEngine({
   opSchemas: {
     "health": {
       request: {},
-      result: { resistanceOhm: "number", reactanceOhm: "number", converged: "boolean" },
+      result: { resistanceOhm: "number", reactanceOhm: "number", completed: "boolean", assessment: "string", converged: "boolean?" },
     },
     "dipole-impedance": {
       request: { freqGHz: "number" },
-      result: { resistanceOhm: "number", reactanceOhm: "number", converged: "boolean" },
+      result: { resistanceOhm: "number", reactanceOhm: "number", completed: "boolean", assessment: "string", converged: "boolean?" },
     }
   },
 });

@@ -19,6 +19,8 @@
 // CRITICAL INVARIANT — Immutable, constitutional
 // ═══════════════════════════════════════════════════════════════════════════
 
+import { ECONOMIC_POLICY } from "../economy/policy-registry.js";
+
 export const FEDERATION_FLOW = Object.freeze({
   direction: "UP_ONLY",
 
@@ -60,10 +62,10 @@ export const FEDERATION = Object.freeze({
   CRI_OFFLINE_THRESHOLD_MS: 300_000,     // 5 minutes without heartbeat = offline
 
   // Fee rate (from economic spec)
-  UNIVERSAL_FEE_RATE: 0.06,              // 6% marketplace total (4% + 2% coin fee)
-
-  // Fee split: 80% reserves / 10% operating / 10% payroll
-  FEE_SPLIT: { reserves: 0.80, operating: 0.10, payroll: 0.10 },
+  // Ruled marketplace fee: 6% flat total (economy/policy-registry.js).
+  // Allocation is staged on distributable fee profit only — no fixed
+  // split constant lives here (retired 80/10/10, 2026-12-26 ruling).
+  MARKETPLACE_FEE_RATE: ECONOMIC_POLICY.marketplace.rate,
 });
 
 /**

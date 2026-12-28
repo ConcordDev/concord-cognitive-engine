@@ -26,6 +26,7 @@ import {
 import { formatIrErrors, CONKAY_IR_MINI_EXAMPLE, CONKAY_IR_HINTS } from "./conkay/compiler/soften-ir.js";
 import { applyReceiptDeclaration, applyEnvelopeDeclaration } from "./receipts/declarations.js";
 import { compileDesignBrief } from "./conkay/compiler/design-brief.js";
+import { isAgentExcludedTaxMacro } from "./tax-id.js";
 
 const PREFERRED_LENS_ACTIONS = [
   "task-add", "task-list", "search", "create", "save", "open", "from-brief",
@@ -158,6 +159,9 @@ export async function listLensActionsMcp(db, args = {}, STATE = null, callCtx = 
   const add = (action) => {
     const name = String(action ?? "").trim();
     if (!name || actions.has(name)) return;
+    // Audit 1 D5 (§K.4): tax identity/document macros are excluded from
+    // ordinary agent access — never listed to agent/MCP callers.
+    if (isAgentExcludedTaxMacro(domain, name)) return;
     const fields = MACRO_INPUT_HINTS[`${domain}.${name}`];
     actions.set(name, fields ? { action: name, fields } : { action: name });
   };
@@ -204,6 +208,17 @@ export async function runLensActionMcp(db, args = {}, STATE = null, callCtx = nu
   const action = String(clean.action || "").trim();
   if (!domain || !action) {
     return { ok: false, reason: "invalid_input", error: "domain and action are required" };
+  }
+
+  // Audit 1 D5 (§K.4): tax identity/document macros are owner-driven in
+  // the lens, never agent-callable — refuse before auth/dispatch, even
+  // with approval/wildcard scopes. The owner path (runMacro direct from
+  // the lens UI) does not pass through this bridge.
+  if (isAgentExcludedTaxMacro(domain, action)) {
+    return {
+      ok: false, reason: "agent_tax_macro_excluded", domain, action,
+      error: `${domain}.${action} handles tax identity/documents and is excluded from agent access; the owner drives it in the Accounting lens.`,
+    };
   }
 
   const cap = getCapabilityDescriptor(`${domain}.${action}`);
