@@ -24,6 +24,10 @@ const { executePurchase } = await import("../../economy/transfer.js");
 const { clawBackTokenPurchase } = await import("../../economy/purchase-clawback.js");
 const { processWithdrawal } = await import("../../economy/withdrawals.js");
 
+// Settlement subject: mint/purchase must move here — money ON for this
+// file only (economy/money-gate.js; default OFF, Phase 1 slice 5).
+process.env.CONCORD_MONEY_LIVE = "1";
+
 function breakTreasury(db) {
   db.exec(`CREATE TRIGGER fail_treasury BEFORE INSERT ON treasury_events
            BEGIN SELECT RAISE(ABORT, 'treasury_write_failed'); END;`);
@@ -45,10 +49,16 @@ function checkoutEvent(id, userId, coins = 20) {
   return {
     id,
     type: "checkout.session.completed",
+    livemode: false,
     data: {
       object: {
         id: `cs_${id}`,
         payment_intent: `pi_${id}`,
+        status: "complete",
+        mode: "payment",
+        livemode: false,
+        payment_status: "paid",
+        currency: "usd",
         amount_total: 2101,
         metadata: { purpose: "TOKEN_PURCHASE", userId, tokens: String(coins) },
       },
@@ -73,6 +83,7 @@ afterEach(() => {
 describe("P0: checkout mint is atomic with the buyer's credit", () => {
   it("a failed mint leaves the buyer uncredited and the event unprocessed; the retry books it once", async () => {
     const event = checkoutEvent("evt_mint_1", "buyer1");
+    db.prepare("INSERT INTO coin_checkout_sessions (session_id, user_id, coins) VALUES ('cs_evt_mint_1', 'buyer1', 20)").run();
     _setStripeClientForTest(fakeStripe(event));
     const coinsBefore = getTreasuryState(db).total_coins;
 

@@ -46,6 +46,35 @@ describe("classifier level — every private edge form classifies private", () =
   it("a NAT64 form of a public address stays public", () => {
     assert.equal(isPrivateIpAddress("64:ff9b::808:808"), false); // embedded 8.8.8.8
   });
+
+  it("non-public IPv6 special ranges classify private", () => {
+    const forms = [
+      "::7f00:1",            // ::/96 IPv4-compatible form of 127.0.0.1
+      "::a9fe:a9fe",         // ::/96 form of the metadata address
+      "::808:808",           // ::/96 is not a public range even for a public tail
+      "fec0::1",             // site-local fec0::/10 (deprecated)
+      "feff::1",             // top of fec0::/10
+      "3fff::1",             // documentation 3fff::/20
+      "3fff:0fff::1",        // top of 3fff::/20
+      "2001:3::1",           // AMT 2001:3::/32
+      "2001:20::1",          // ORCHIDv2 2001:20::/28
+      "2001:2f::1",          // top of ORCHIDv2 /28
+      "2001:10::1",          // ORCHID 2001:10::/28 (deprecated)
+      "2001:4:112::1",       // AS112 2001:4:112::/48
+      "100:0:0:1::1",        // dummy prefix 100:0:0:1::/64
+      "2620:4f:8000::1",     // AS112 direct delegation 2620:4f:8000::/48
+      "4000::1",             // outside global unicast 2000::/3
+    ];
+    for (const form of forms) {
+      assert.equal(isPrivateIpAddress(form), true, form);
+    }
+  });
+
+  it("ordinary global unicast stays public at the special-range edges", () => {
+    for (const form of ["2001:4860:4860::8888", "2606:4700:4700::1111", "3fff:1000::1", "2001:200::1"]) {
+      assert.equal(isPrivateIpAddress(form), false, form);
+    }
+  });
 });
 
 describe("URL level — the validator refuses every private edge form", () => {

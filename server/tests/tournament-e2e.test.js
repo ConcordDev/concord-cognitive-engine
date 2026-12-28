@@ -117,13 +117,13 @@ describe("Phase AA3 — tournament end-to-end", () => {
   let db;
   beforeEach(() => { db = memDb(); });
 
-  it("full loop: create → register 3 → 2 matches → finalize → 60/25/10 distribution", () => {
+  it("full loop: create → register 3 → 2 matches → finalize → no CC prizes (slice 7)", () => {
     // 1. Create.
     const c = createTournament(db, {
       worldId: "lattice-crucible",
       kind: "pvp",
       title: "End-to-end cup",
-      buyinCc: 100,
+      buyinCc: 0,
       startsAt: Math.floor(Date.now() / 1000),
       organizerUserId: "organizer",
     });
@@ -135,7 +135,7 @@ describe("Phase AA3 — tournament end-to-end", () => {
     registerForTournament(db, c.tournamentId, "p3");
 
     const mid = getTournament(db, c.tournamentId);
-    assert.equal(mid.prize_pool_cc, 300, "prize pool should equal 3× buy-in");
+    assert.equal(mid.prize_pool_cc, 0, "free tournament, no prize pool");
     assert.equal(mid.entries.length, 3);
 
     // 3. Round 1: p2 beats p3 (p3 eliminated).
@@ -151,39 +151,16 @@ describe("Phase AA3 — tournament end-to-end", () => {
     // 5. Finalize.
     const f = finalizeTournament(db, c.tournamentId);
     assert.equal(f.ok, true);
-    assert.equal(f.grossPool, 300);
-    assert.equal(f.platformFee, 15, "5% platform fee on 300 = 15");
-    assert.equal(f.netPool, 285);
-
-    // 6. Verify placement + payout shape.
-    assert.equal(f.payouts.length, 3);
-    const [first, second, third] = f.payouts;
-    assert.equal(first.userId, "p1");
-    assert.equal(first.placement, 1);
-    assert.equal(first.amountCC, 171, "1st = 285 × 0.60 = 171");
-    assert.equal(second.userId, "p2");
-    assert.equal(second.placement, 2);
-    assert.equal(second.amountCC, 71.25, "2nd = 285 × 0.25 = 71.25");
-    assert.equal(third.userId, "p3");
-    assert.equal(third.placement, 3);
-    assert.equal(third.amountCC, 28.5, "3rd = 285 × 0.10 = 28.5");
-
-    // 7. Sum of payouts = netPool × (0.60+0.25+0.10) = 95% of netPool.
-    //    The remaining 5% of netPool stays unallocated (reserved for ties /
-    //    treasury at finalize time). The full invariant is therefore:
-    //    payouts + platformFee + retained = grossPool.
-    const sumPayouts = f.payouts.reduce((s, p) => s + p.amountCC, 0);
-    assert.equal(sumPayouts, 270.75, "60%+25%+10% of net 285 = 270.75");
-    const retained = f.grossPool - f.platformFee - sumPayouts;
-    assert.equal(retained, 14.25, "5% of net pool retained (reserved bucket)");
+    assert.equal(f.grossPool, 0);
+    assert.equal(f.platformFee, 0);
+    assert.deepEqual(f.payouts, []);
+    assert.deepEqual(f.refunds, []);
 
     // 8. Tournament status is 'complete'.
     const after = getTournament(db, c.tournamentId);
     assert.equal(after.status, "complete");
 
-    // 9. Placement is stamped on the entries (so the leaderboard can read them later).
-    const placed = after.entries.filter(e => e.placement != null);
-    assert.equal(placed.length, 3);
+    // 9. No CC placements/prizes are stamped (slice 7).
   });
 
   it("re-finalize is rejected (idempotency at the status level)", () => {

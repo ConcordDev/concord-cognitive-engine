@@ -1,14 +1,14 @@
 /**
  * Tests for the chargeback reserve policy — canonical pool (Gate 5 R1+R2).
  *
- * Since the convergence, there is ONE reserve accounting: the 80/10/10 fee
- * split (economy/fee-split.js) funds the __TREASURY__ ledger account, and
+ * Since the convergence, there is ONE reserve accounting: the staged allocation of distributable fee profit
+ * (bootstrap 50/25/25) (economy/fee-split.js) funds the __TREASURY__ ledger account, and
  * economy/treasury.js pays chargebacks out of that pool. The retired
  * reserves.js system (its own tables, 25%/75% allocation) is gone; the
  * funding assertions below pin the canonical split instead.
  *
  * Covers:
- *   - distributeFee: funds the pool at 80% (treasury) / 10% / 10%
+ *   - distributeFee: funds the pool at bootstrap 50% treasury / 25% / 25%
  *   - payChargeback: succeeds when the pool is sufficient
  *   - payChargeback: returns error when the pool is insufficient
  *   - handleChargeback: covers chargeback from the pool
@@ -104,10 +104,17 @@ function createTestDb() {
   return db;
 }
 
-/** Fund the canonical pool with exactly `coins` via the 80/10/10 split. */
+function seedPlatformFees(db, amount, id = `seed_${amount}_${Math.random()}`) {
+  db.prepare(`INSERT INTO economy_ledger (id,type,from_user_id,to_user_id,amount,fee,net,status,metadata_json,created_at)
+    VALUES (?, 'FEE', NULL, '__PLATFORM__', ?, 0, ?, 'complete', '{}', datetime('now'))`)
+    .run(id, amount, amount);
+}
+/** Fund the canonical pool with exactly `coins` via bootstrap allocation (50% treasury). */
 function fundPool(db, coins, sourceTxId = "tx_fund") {
+  seedPlatformFees(db, coins / 0.5);
   const result = distributeFee(db, {
-    feeAmount: coins / 0.8,
+    distributableFeeProfit: coins / 0.5,
+    reserveMonths: 0,
     sourceTxId,
     requestId: "req_fund",
     ip: "127.0.0.1",
@@ -122,34 +129,39 @@ describe("canonical fee split funds the pool", () => {
   let db;
   beforeEach(() => { db = createTestDb(); });
 
-  it("routes exactly 80% to treasury and 10%/10% to operating/payroll", () => {
+  it("routes bootstrap 50% to treasury and 25%/25% to operating/payroll", () => {
+    seedPlatformFees(db, 100);
     const result = distributeFee(db, {
-      feeAmount:  100,   // $100 in Concord Coins
+      distributableFeeProfit: 100,
+      reserveMonths: 0,
       sourceTxId: "tx_test_001",
       requestId:  "req_001",
       ip:         "127.0.0.1",
     });
 
     assert.ok(result.ok, "distributeFee should return ok");
-    assert.strictEqual(result.distribution.treasury,  80, "80% to treasury");
-    assert.strictEqual(result.distribution.operating, 10, "10% to operating");
-    assert.strictEqual(result.distribution.payroll,   10, "10% to payroll");
+    assert.strictEqual(result.distribution.treasury,  50, "50% to treasury");
+    assert.strictEqual(result.distribution.operating, 25, "25% to operating");
+    assert.strictEqual(result.distribution.payroll,   25, "25% to payroll");
 
     const balances = getFeeSplitBalances(db);
-    assert.strictEqual(balances.treasury,  80, "treasury balance = 80");
-    assert.strictEqual(balances.operating, 10, "operating balance = 10");
-    assert.strictEqual(balances.payroll,   10, "payroll balance = 10");
-    assert.strictEqual(getTreasuryBalance(db), 80, "pool reads 80");
+    assert.strictEqual(balances.treasury,  50, "treasury balance = 50");
+    assert.strictEqual(balances.operating, 25, "operating balance = 25");
+    assert.strictEqual(balances.payroll,   25, "payroll balance = 25");
+    assert.strictEqual(getTreasuryBalance(db), 50, "pool reads 50");
   });
 
   it("rejects a zero fee and accumulates correctly across distributions", () => {
-    const zero = distributeFee(db, { feeAmount: 0, sourceTxId: "tx_zero" });
+    const zero = distributeFee(db, { distributableFeeProfit: 0, sourceTxId: "tx_zero" });
     assert.strictEqual(zero.ok, false);
-    assert.strictEqual(zero.error, "invalid_fee_amount");
+    assert.strictEqual(zero.error, "invalid_distributable_fee_profit");
+    // Gross fees are refused outright.
+    assert.strictEqual(distributeFee(db, { feeAmount: 50, sourceTxId: "tx_gross" }).ok, false);
 
-    distributeFee(db, { feeAmount: 50, sourceTxId: "tx_a" });
-    distributeFee(db, { feeAmount: 50, sourceTxId: "tx_b" });
-    assert.strictEqual(getTreasuryBalance(db), 80, "80% of 100 total fees");
+    seedPlatformFees(db, 100);
+    distributeFee(db, { distributableFeeProfit: 50, reserveMonths: 0, sourceTxId: "tx_a" });
+    distributeFee(db, { distributableFeeProfit: 50, reserveMonths: 0, sourceTxId: "tx_b" });
+    assert.strictEqual(getTreasuryBalance(db), 50, "50% of 100 distributable profit");
   });
 });
 

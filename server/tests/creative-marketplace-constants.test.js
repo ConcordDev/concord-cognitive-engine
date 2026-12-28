@@ -289,9 +289,10 @@ describe("CREATIVE_MARKETPLACE", () => {
     assertImmutable(CREATIVE_MARKETPLACE, "CREATIVE_MARKETPLACE");
   });
 
-  it("TOTAL_FEE_RATE equals PLATFORM_FEE_RATE + MARKETPLACE_FEE_RATE", () => {
-    const sum = CREATIVE_MARKETPLACE.PLATFORM_FEE_RATE + CREATIVE_MARKETPLACE.MARKETPLACE_FEE_RATE;
-    assert.ok(Math.abs(sum - CREATIVE_MARKETPLACE.TOTAL_FEE_RATE) < 1e-10);
+  it("one ruled 6% marketplace fee total, no 2+4 split (Ramaj 2026-12-26)", () => {
+    assert.equal(CREATIVE_MARKETPLACE.MARKETPLACE_FEE_RATE, 0.06);
+    assert.equal(CREATIVE_MARKETPLACE.TOTAL_FEE_RATE, 0.06);
+    assert.equal(CREATIVE_MARKETPLACE.PLATFORM_FEE_RATE, undefined);
   });
 
   it("INITIAL_ROYALTY_RATE is 0.21 (21%)", () => {

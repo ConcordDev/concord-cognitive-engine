@@ -15,7 +15,8 @@ import path from "path";
 import { fileURLToPath } from "url";
 
 // ── Economy modules ──────────────────────────────────────────────────────────
-import { calculateFee, FEES, PLATFORM_ACCOUNT_ID, FEE_SPLIT, UNIVERSAL_FEE_RATE, TREASURY_ACCOUNT_ID, OPERATING_ACCOUNT_ID, PAYROLL_ACCOUNT_ID } from "../economy/fees.js";
+import { calculateFee, FEES, PLATFORM_ACCOUNT_ID, TREASURY_ACCOUNT_ID, OPERATING_ACCOUNT_ID, PAYROLL_ACCOUNT_ID } from "../economy/fees.js";
+import { ECONOMIC_POLICY } from "../economy/policy-registry.js";
 import { recordTransaction, recordTransactionBatch, generateTxId, checkRefIdProcessed } from "../economy/ledger.js";
 import { getBalance } from "../economy/balances.js";
 import { executePurchase, executeTransfer, executeMarketplacePurchase } from "../economy/transfer.js";
@@ -264,7 +265,7 @@ describe("Test 1: Economy Invariant", () => {
     record(1, "Economy Invariant", "PASS", `Minted 10 CC. Treasury: $${treasury.total_usd} USD / ${treasury.total_coins} CC. Alice balance: ${balance} CC`);
   });
 
-  it("1b — Purchase DTU for 5 CC, verify seller gets net after 6% fee, verify 80/10/10 split", () => {
+  it("1b — Purchase DTU for 5 CC, seller net after ruled 6% fee, allocation on distributable profit only", () => {
     // Seed seller
     seedUser("user_bob", 100);
 
@@ -280,27 +281,32 @@ describe("Test 1: Economy Invariant", () => {
     });
     assert.equal(result.ok, true, "marketplace purchase should succeed");
 
-    // Fee should be 6% of 5 = 0.30 (marketplace 4% + 2% coin fee)
+    // Ruled fee: 6% flat total of 5 = 0.30 (policy registry).
     const { fee, net } = calculateFee("MARKETPLACE_PURCHASE", 5);
     assert.equal(fee + net, 5, "fee + net must equal gross amount");
-    const expectedRate = FEES.MARKETPLACE_PURCHASE + UNIVERSAL_FEE_RATE;
-    assert.ok(Math.abs(expectedRate - 0.06) < 0.001, `Expected combined rate ~6%, got ${expectedRate * 100}%`);
+    assert.equal(FEES.MARKETPLACE_PURCHASE, ECONOMIC_POLICY.marketplace.rate);
+    assert.equal(ECONOMIC_POLICY.marketplace.rate, 0.06);
     assert.equal(fee, 0.3);
 
     // Verify seller got net
     const sellerBal = getBalance(db, "user_bob");
     assert.ok(sellerBal.balance >= 100 + net, `Seller should have at least ${100 + net}, got ${sellerBal.balance}`);
 
-    // Now distribute the fee through 80/10/10 split
-    const distResult = distributeFee(db, { feeAmount: fee, sourceTxId: "mp_purchase_001" });
-    assert.equal(distResult.ok, true, "fee distribution should succeed");
-    assert.ok(Math.abs(distResult.distribution.treasury - fee * 0.80) < 0.01, "Treasury should get 80%");
-    assert.ok(Math.abs(distResult.distribution.operating - fee * 0.10) < 0.01, "Operating should get 10%");
-    // Payroll gets remainder to avoid rounding drift
-    const payrollExpected = fee - distResult.distribution.treasury - distResult.distribution.operating;
-    assert.ok(Math.abs(distResult.distribution.payroll - payrollExpected) < 0.01, "Payroll should get remainder ~10%");
+    // Gross-fee allocation is refused (retired split); allocation
+    // applies only to declared distributable fee profit, bounded by
+    // the platform balance, staged 50/25/25 at bootstrap.
+    assert.equal(distributeFee(db, { feeAmount: fee, sourceTxId: "mp_gross" }).ok, false);
+    const distResult = distributeFee(db, {
+      distributableFeeProfit: fee, reserveMonths: 0, sourceTxId: "mp_purchase_001",
+    });
+    assert.equal(distResult.ok, true, JSON.stringify(distResult));
+    assert.equal(distResult.stage.id, "bootstrap");
+    assert.ok(Math.abs(distResult.distribution.treasury - fee * 0.50) < 0.01, "Treasury 50% at bootstrap");
+    const allocSum = distResult.distribution.treasury
+      + distResult.distribution.operating + distResult.distribution.payroll;
+    assert.ok(Math.abs(allocSum - fee) < 0.001, "allocation reconciles to profit");
 
-    record(1, "Economy Invariant", "PASS", `5 CC purchase: fee=${fee} (${(expectedRate * 100).toFixed(2)}%), seller net=${net}, split: treasury=${distResult.distribution.treasury}/operating=${distResult.distribution.operating}/payroll=${distResult.distribution.payroll}`);
+    record(1, "Economy Invariant", "PASS", `5 CC purchase: fee=${fee} (6% flat total), seller net=${net}, split: treasury=${distResult.distribution.treasury}/operating=${distResult.distribution.operating}/payroll=${distResult.distribution.payroll}`);
   });
 
   it("1c — Attempt overdraft withdrawal, verify rejection", () => {
@@ -327,7 +333,7 @@ describe("Test 1: Economy Invariant", () => {
     assert.equal(mintCoins(db, { amount: 50, userId: "user_dave", refId: "dave_backing" }).ok, true);
     const balBefore = getBalance(db, "user_dave").balance;
 
-    // Below the locked 15-coin minimum (spec D8) the request is refused.
+    // Below the ruled $5 minimum the request is refused.
     const tooSmall = requestWithdrawal(db, { userId: "user_dave", amount: 4 });
     assert.equal(tooSmall.ok, false);
     assert.equal(tooSmall.error, "below_minimum_withdrawal");
@@ -1072,7 +1078,8 @@ describe("Test 11: Load Behavior", () => {
       recordTransaction(loadDb, { type: "TOKEN_PURCHASE", from: null, to: uid, amount: 100, fee: 0, net: 100, status: "complete", metadata: {} });
     }
 
-    // Execute 50 transfers (user_N sends 1 CC to user_N+1)
+    // Execute 49 typed tips (plain P2P is disabled at launch; typed
+    // circulation for work settles at 0%)
     const startTime = Date.now();
     const results = [];
     for (let i = 0; i < 49; i++) {
@@ -1081,6 +1088,7 @@ describe("Test 11: Load Behavior", () => {
         to: userIds[i + 1],
         amount: 1,
         type: "TRANSFER",
+        internalKind: "tip",
       });
       results.push(r);
     }

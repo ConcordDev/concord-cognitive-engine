@@ -115,25 +115,26 @@ describe("Phase S — world_tournaments", () => {
   let db;
   beforeEach(() => { db = memDb(); });
 
-  it("creates a tournament with prize pool 0", () => {
-    const r = createTournament(db, { worldId: "lattice-crucible", kind: "pvp", title: "Spring Crucible", buyinCc: 50, startsAt: Math.floor(Date.now()/1000) + 3600, organizerUserId: "u1" });
+  it("creates a free tournament; CC buy-in refused (slice 7)", () => {
+    assert.equal(createTournament(db, { worldId: "lattice-crucible", kind: "pvp", title: "Buyin", buyinCc: 50, startsAt: Math.floor(Date.now()/1000) + 3600, organizerUserId: "u1" }).error, "cc_wagering_disabled");
+    const r = createTournament(db, { worldId: "lattice-crucible", kind: "pvp", title: "Spring Crucible", buyinCc: 0, startsAt: Math.floor(Date.now()/1000) + 3600, organizerUserId: "u1" });
     assert.equal(r.ok, true);
     const t = getTournament(db, r.tournamentId);
     assert.equal(t.title, "Spring Crucible");
     assert.equal(t.prize_pool_cc, 0);
   });
 
-  it("registering adds the buy-in to the prize pool", () => {
-    const c = createTournament(db, { worldId: "lattice-crucible", kind: "pvp", title: "Cup", buyinCc: 100, startsAt: Math.floor(Date.now()/1000) + 3600, organizerUserId: "u1" });
+  it("registering free entrants keeps prize pool 0", () => {
+    const c = createTournament(db, { worldId: "lattice-crucible", kind: "pvp", title: "Cup", buyinCc: 0, startsAt: Math.floor(Date.now()/1000) + 3600, organizerUserId: "u1" });
     registerForTournament(db, c.tournamentId, "p1");
     registerForTournament(db, c.tournamentId, "p2");
     registerForTournament(db, c.tournamentId, "p3");
     const t = getTournament(db, c.tournamentId);
-    assert.equal(t.prize_pool_cc, 300); // 3 × 100
+    assert.equal(t.prize_pool_cc, 0);
   });
 
-  it("finalize distributes 60/25/10 with 5% platform fee", () => {
-    const c = createTournament(db, { worldId: "lattice-crucible", kind: "pvp", title: "Cup", buyinCc: 100, startsAt: Math.floor(Date.now()/1000), organizerUserId: "u1" });
+  it("finalize pays no CC prizes and takes no fee (slice 7)", () => {
+    const c = createTournament(db, { worldId: "lattice-crucible", kind: "pvp", title: "Cup", buyinCc: 0, startsAt: Math.floor(Date.now()/1000), organizerUserId: "u1" });
     registerForTournament(db, c.tournamentId, "p1");
     registerForTournament(db, c.tournamentId, "p2");
     registerForTournament(db, c.tournamentId, "p3");
@@ -142,17 +143,11 @@ describe("Phase S — world_tournaments", () => {
     recordMatch(db, c.tournamentId, { round: 2, players: ["p1", "p2"], winnerUserId: "p1" });
     const r = finalizeTournament(db, c.tournamentId);
     assert.equal(r.ok, true);
-    assert.equal(r.grossPool, 300);
-    assert.equal(r.platformFee, 15); // 5%
-    assert.equal(r.netPool, 285);
-    assert.equal(r.payouts.length, 3);
-    assert.equal(r.payouts[0].userId, "p1");
-    assert.equal(r.payouts[0].placement, 1);
-    assert.equal(r.payouts[0].amountCC, 171); // 285 * 0.60
-    assert.equal(r.payouts[1].placement, 2);
-    assert.equal(r.payouts[1].amountCC, 71.25); // 285 * 0.25
-    assert.equal(r.payouts[2].placement, 3);
-    assert.equal(r.payouts[2].amountCC, 28.5);  // 285 * 0.10
+    assert.equal(r.grossPool, 0);
+    assert.equal(r.platformFee, 0);
+    assert.equal(r.netPool, 0);
+    assert.deepEqual(r.payouts, []);
+    assert.deepEqual(r.refunds, []);
   });
 
   it("cannot finalize twice", () => {

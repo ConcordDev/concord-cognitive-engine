@@ -28,21 +28,24 @@ function freshDb() {
   db.exec(`
     CREATE TABLE users (
       id TEXT PRIMARY KEY,
-      concordia_credits REAL NOT NULL DEFAULT 0
+      concordia_credits REAL NOT NULL DEFAULT 0, sparks INTEGER NOT NULL DEFAULT 0
     );
     CREATE TABLE reward_ledger (
       id TEXT PRIMARY KEY, user_id TEXT, kind TEXT,
       amount_cc REAL, ts INTEGER, ref_id TEXT
+    );
+    CREATE TABLE sparks_ledger (
+      id TEXT PRIMARY KEY, user_id TEXT, delta REAL, reason TEXT, world_id TEXT
     );
   `);
   return db;
 }
 
 function fund(db, userId, amount) {
-  db.prepare(`INSERT INTO users (id, concordia_credits) VALUES (?, ?)`).run(userId, amount);
+  db.prepare(`INSERT INTO users (id, sparks) VALUES (?, ?)`).run(userId, amount);
 }
 function balance(db, userId) {
-  return db.prepare(`SELECT concordia_credits AS b FROM users WHERE id = ?`).get(userId)?.b ?? 0;
+  return db.prepare(`SELECT sparks AS b FROM users WHERE id = ?`).get(userId)?.b ?? 0;
 }
 
 function armRunFailureAtOccurrence(db, matchSql, occurrence) {
@@ -73,7 +76,7 @@ describe("auctions.js placeBuyOrder atomicity", () => {
     armRunFailureAtOccurrence(db, /INSERT INTO auction_buy_orders/, 1);
 
     const result = placeBuyOrder(db, "buyer_1", {
-      itemDescriptor: "sand-strider-saddle",
+      itemKind: "inventory", itemDescriptor: "sand-strider-saddle",
       unitPriceCc: 100,
       quantity: 2,
     });
@@ -90,7 +93,7 @@ describe("auctions.js placeBuyOrder atomicity", () => {
     fund(db, "buyer_2", 50);
 
     const result = placeBuyOrder(db, "buyer_2", {
-      itemDescriptor: "sand-strider-saddle",
+      itemKind: "inventory", itemDescriptor: "sand-strider-saddle",
       unitPriceCc: 100,
       quantity: 2,
     });
@@ -107,7 +110,7 @@ describe("auctions.js placeBuyOrder atomicity", () => {
     fund(db, "buyer_3", 1000);
 
     const result = placeBuyOrder(db, "buyer_3", {
-      itemDescriptor: "sand-strider-saddle",
+      itemKind: "inventory", itemDescriptor: "sand-strider-saddle",
       unitPriceCc: 100,
       quantity: 2,
     });

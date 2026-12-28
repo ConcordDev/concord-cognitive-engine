@@ -235,14 +235,14 @@ describe("tournaments swiss multi-round", () => {
 
 describe("tournaments.payouts", () => {
   it("distributes the prize pool by split on completion", () => {
-    const { id } = makeWithEntrants("single_elimination", ["A", "B"], { prizePoolCc: 1000 });
+    const { id } = makeWithEntrants("single_elimination", ["A", "B"], { prizePoolCc: 0 });
     const s = call("start", ctxA, { id });
     const m = s.result.tournament.matches.find((x) => x.status === "pending");
     call("reportMatch", ctxA, { id, matchId: m.id, scoreA: 2, scoreB: 0 });
     const r = call("payouts", ctxA, { id, payoutSplit: [70, 30] });
     assert.equal(r.ok, true, r.error);
-    assert.equal(r.result.prizePoolCc, 1000);
-    assert.equal(r.result.payouts[0].amountCc, 700);
+    assert.equal(r.result.prizePoolCc, 0); // CC prize pools disabled (slice 7)
+    assert.equal(r.result.payouts[0].amountCc, 0);
     assert.equal(r.result.payouts[0].rank, 1);
   });
   it("rejects payouts before completion", () => {
