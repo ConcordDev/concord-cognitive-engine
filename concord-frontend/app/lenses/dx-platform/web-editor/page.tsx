@@ -13,8 +13,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { LensShell } from "@/components/lens/LensShell";
-
-const MONACO_VERSION = "0.45.0";
+import { ensureLocalMonaco } from "@/components/code/proof/monacoLocal";
 
 interface MonacoLike {
   editor: {
@@ -26,10 +25,6 @@ interface MonacoLike {
     };
     setModelMarkers(model: object, owner: string, markers: object[]): void;
   };
-}
-
-declare global {
-  interface Window { monaco?: MonacoLike; require?: { config: (cfg: object) => void; (deps: string[], fn: () => void): void } }
 }
 
 async function runMacro<T = unknown>(domain: string, name: string, input: Record<string, unknown> = {}): Promise<T> {
@@ -50,20 +45,11 @@ async function runMacro<T = unknown>(domain: string, name: string, input: Record
 
 async function loadMonaco(): Promise<MonacoLike> {
   if (typeof window === "undefined") throw new Error("ssr");
-  if (window.monaco) return window.monaco;
-  await new Promise<void>((resolve, reject) => {
-    const script = document.createElement("script");
-    script.src = `https://cdn.jsdelivr.net/npm/monaco-editor@${MONACO_VERSION}/min/vs/loader.js`;
-    script.onload = () => resolve();
-    script.onerror = () => reject(new Error("monaco_load_failed"));
-    document.head.appendChild(script);
-  });
-  const req = window.require;
-  if (!req) throw new Error("monaco_require_missing");
-  req.config({ paths: { vs: `https://cdn.jsdelivr.net/npm/monaco-editor@${MONACO_VERSION}/min/vs` } });
-  await new Promise<void>(resolve => req(["vs/editor/editor.main"], () => resolve()));
-  if (!window.monaco) throw new Error("monaco_after_load_missing");
-  return window.monaco;
+  // Local bundle only (components/code/proof/monacoLocal.ts): the editor
+  // and its worker load from this origin, never a CDN — air-gap safe.
+  await ensureLocalMonaco();
+  const monaco = await import("@/components/code/proof/monacoCore");
+  return monaco as unknown as MonacoLike;
 }
 
 // @fake-data-ok-file: this whole file is the Monaco-editor host page;

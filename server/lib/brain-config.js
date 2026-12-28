@@ -15,6 +15,7 @@ import { systemMonitor } from './system-monitor.js';
 // below). No cycle risk: platform-providers.js -> byo-providers.js /
 // platform-providers-budget.js, neither of which imports this file.
 import { platformProviderIdForSlot } from "./platform-providers.js";
+import { isAirgapEnabled, isLocalOrInternalHost, urlHostname } from "./airgap.js";
 
 // Environment-based toggle for adaptive brain scaling
 const ADAPTIVE_BRAIN_SCALING = process.env.CONCORD_ADAPTIVE_BRAIN_SCALING !== 'false';
@@ -570,9 +571,19 @@ function _candidatesForBrain(brainName, { includeCloud = false } = {}) {
   // Phase 4 proxy substitution already happened in _parseEndpoints when
   // BRAIN_CONFIG was built, so cfg.url/.urls are the proxy already if
   // OLLAMA_PROXY_URL is set — nothing to do here.
-  const local = cfg
+  let local = cfg
     ? (Array.isArray(cfg.urls) && cfg.urls.length ? cfg.urls : (cfg.url ? [cfg.url] : []))
     : [];
+  if (isAirgapEnabled()) {
+    // Air-gap: only loopback/internal brain endpoints are candidates, and
+    // the cloud pool never joins — even if a slot was configured with a
+    // public URL or a caller passes includeCloud.
+    local = local.filter((u) => {
+      const host = urlHostname(u);
+      return host && isLocalOrInternalHost(host);
+    });
+    return local;
+  }
   if (!includeCloud) return local;
   // Concurrency item (b) (Private/High Power Mode plan) — opt-in cloud
   // pool candidate. Only ever appended when a caller explicitly passes

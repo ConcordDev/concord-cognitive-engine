@@ -1,0 +1,61 @@
+# Air-gap overlay — zero-egress deployment.
+#
+# Usage (build while connected, run disconnected):
+#   docker compose -f docker-compose.yml -f docker-compose.airgap.yml build
+#   docker compose -f docker-compose.yml -f docker-compose.airgap.yml up -d
+#
+# What this overlay changes:
+#   - concord-network becomes internal-only: containers can reach each
+#     other (backend, frontend, Ollama brains, Redis, Qdrant) but have no
+#     route to the internet. Published ports (nginx 80/443) still serve
+#     inbound LAN traffic.
+#   - backend (+ read replica) run with CONCORD_AIRGAP=1: the server-side
+#     egress guard refuses every non-local call, cloud providers /
+#     moderation / JWKS / Stripe refuse cleanly, and the web-fetching
+#     background jobs auto-disable. See docs/AIRGAP.md.
+#   - frontend is BUILT with NEXT_PUBLIC_CONCORD_AIRGAP=1 (public env vars
+#     are baked in at build time — an air-gap frontend image must not be
+#     reused for a connected deployment). Optional local tile templates:
+#     NEXT_PUBLIC_CONCORD_TILE_URL / NEXT_PUBLIC_CONCORD_TERRAIN_TILE_URL.
+#   - certbot is gated behind a profile that is off by default: ACME
+#     renewal is egress by definition. Bring your own certificates.
+#   - models: build the backend with CONCORD_PREBUNDLE_MODELS=1 (below) to
+#     bake the embeddings + stem-separation models into the image, or
+#     mount a populated directory at /opt/concord-models.
+
+services:
+  backend:
+    build:
+      args:
+        # Bake Xenova/all-MiniLM-L6-v2 + Demucs into the image at build
+        # time (the only moment the network is used). Set to "0" only if
+        # you mount pre-populated models yourself.
+        CONCORD_PREBUNDLE_MODELS: "${CONCORD_PREBUNDLE_MODELS:-1}"
+    environment:
+      - CONCORD_AIRGAP=1
+      - CONCORD_MODELS_DIR=/opt/concord-models
+      # Local-only worker allowlist is also forced by the airgapped
+      # deployment profile on boot; stated here for operators reading env.
+      - CONCORD_DILA_WORKER_ALLOWLIST=oc-,ollama,local
+
+  backend-read:
+    environment:
+      - CONCORD_AIRGAP=1
+      - CONCORD_MODELS_DIR=/opt/concord-models
+
+  frontend:
+    build:
+      args:
+        NEXT_PUBLIC_CONCORD_AIRGAP: "1"
+        NEXT_PUBLIC_CONCORD_TILE_URL: "${NEXT_PUBLIC_CONCORD_TILE_URL:-}"
+        NEXT_PUBLIC_CONCORD_TERRAIN_TILE_URL: "${NEXT_PUBLIC_CONCORD_TERRAIN_TILE_URL:-}"
+    environment:
+      - NEXT_PUBLIC_CONCORD_AIRGAP=1
+
+  certbot:
+    # Never starts in an air-gap deployment unless explicitly requested.
+    profiles: ["connected-only"]
+
+networks:
+  concord-network:
+    internal: true

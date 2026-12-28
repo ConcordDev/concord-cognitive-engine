@@ -21,6 +21,7 @@
 import https from "https";
 import crypto from "crypto";
 import logger from "../logger.js";
+import { isAirgapEnabled, airgapOfflineResult, AirgapOfflineError } from "../lib/airgap.js";
 
 // ── Configuration ──────────────────────────────────────────────────────────
 
@@ -50,6 +51,9 @@ const INTERACTION_RESPONSE = Object.freeze({
  * @returns {Promise<object>} Parsed API response
  */
 function discordAPI(method, urlPath, body = null, headers = {}) {
+  // Air-gap backstop: https.request bypasses the fetch guard, so refuse
+  // here as well as at every exported send.
+  if (isAirgapEnabled()) return Promise.reject(new AirgapOfflineError("discord", "discord.com"));
   return new Promise((resolve, reject) => {
     const url = new URL(`${API_BASE}${urlPath}`);
     const payload = body ? JSON.stringify(body) : null;
@@ -114,6 +118,7 @@ function discordAPI(method, urlPath, body = null, headers = {}) {
  * @returns {Promise<object>}
  */
 function postWebhook(webhookUrl, body) {
+  if (isAirgapEnabled()) return Promise.reject(new AirgapOfflineError("discord", "discord.com"));
   return new Promise((resolve, reject) => {
     const url = new URL(webhookUrl);
     const payload = JSON.stringify(body);
@@ -175,6 +180,7 @@ function postWebhook(webhookUrl, body) {
  * @returns {Promise<object>}
  */
 export async function sendWebhook(webhookUrl, content) {
+  if (isAirgapEnabled()) return airgapOfflineResult("discord");
   const url = webhookUrl || DEFAULT_WEBHOOK_URL;
   if (!url) {
     logger.warn("discord", "No webhook URL configured, skipping send");
@@ -250,6 +256,7 @@ export async function sendDTUAlert(webhookUrl, opts = {}) {
  * @returns {Promise<object>}
  */
 export async function sendDM(userId, text) {
+  if (isAirgapEnabled()) return airgapOfflineResult("discord");
   if (!BOT_TOKEN) {
     logger.warn("discord", "DISCORD_BOT_TOKEN not configured, skipping DM");
     return { ok: false, error: "not_configured" };
@@ -291,6 +298,7 @@ export async function sendDM(userId, text) {
  * @returns {Promise<object>}
  */
 export async function sendEmbedDM(userId, embed) {
+  if (isAirgapEnabled()) return airgapOfflineResult("discord");
   if (!BOT_TOKEN) {
     return { ok: false, error: "not_configured" };
   }
@@ -402,6 +410,7 @@ export function handleSlashCommand(interaction) {
  * @returns {Promise<object>}
  */
 export async function sendFollowup(interactionToken, content) {
+  if (isAirgapEnabled()) return airgapOfflineResult("discord");
   if (!BOT_TOKEN) {
     return { ok: false, error: "not_configured" };
   }
@@ -465,6 +474,7 @@ export function verifyInteractionSignature(rawBody, signature, timestamp) {
  * @returns {{ bot: boolean, webhook: boolean }}
  */
 export function isConfigured() {
+  if (isAirgapEnabled()) return { bot: false, webhook: false, offline: true };
   return {
     bot: Boolean(BOT_TOKEN),
     webhook: Boolean(DEFAULT_WEBHOOK_URL),
@@ -477,6 +487,7 @@ export function isConfigured() {
  * @returns {Promise<object>}
  */
 export async function getBotInfo() {
+  if (isAirgapEnabled()) return airgapOfflineResult("discord");
   if (!BOT_TOKEN) return { ok: false, error: "not_configured" };
 
   try {

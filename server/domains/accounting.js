@@ -7,6 +7,7 @@ import { requireOwner } from "../lib/lens-authz.js";
 import { getErApiLatest, ERAPI_ATTRIBUTION, ERAPI_ATTRIBUTION_URL } from "../lib/market-feed-sources.js";
 import { assertPayable } from "../lib/money-guards.js";
 import { stripeSecretKey, payeeConnectedAccount, destinationChargeFields, PAYEE_NOT_CONNECTED, PAYEE_NOT_CONNECTED_MESSAGE } from "../lib/stripe.js";
+import { isAirgapEnabled, airgapOfflineResult } from "../lib/airgap.js";
 import { bindWave1 } from "../lib/lens-input-schemas-wave1.js";
 import { handlerFailure } from "../lib/lens-action-dispatch.js";
 import { requireList } from "../lib/lens-inputs.js";
@@ -1525,6 +1526,8 @@ function seedDefaultCoA(userId, s) {
    * must be real" directive: this is a real Stripe call, not a stub.
    */
   registerLensAction("accounting", "invoice-create-payment-link", async (ctx, _artifact, params = {}) => {
+    // Air-gap: direct api.stripe.com calls refuse structured, before any fetch.
+    if (isAirgapEnabled()) return airgapOfflineResult("stripe");
     const s = getAccountingState();
     if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = actId(ctx);

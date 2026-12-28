@@ -19,6 +19,7 @@ import {
 import { clawBackTokenPurchase, restoreDisputedPurchase, findTokenPurchase } from "./purchase-clawback.js";
 import { earnedCoversWithdrawal } from "./withdrawals.js";
 import { moneyLive } from "./money-gate.js";
+import { isAirgapEnabled, airgapOfflineResult } from "../lib/airgap.js";
 
 // ── Config ──────────────────────────────────────────────────────────────────
 
@@ -28,6 +29,10 @@ import { moneyLive } from "./money-gate.js";
 // Read lazily, on every call: this module is imported before server.js loads
 // .env, so import-time constants never saw a key that lives in .env.
 export function stripeEnabled() {
+  // Air-gap guard only (identical to lib/stripe.js): payments cannot reach
+  // Stripe offline, so they read as off instead of failing at the first
+  // charge. Fee/pricing logic is untouched.
+  if (isAirgapEnabled()) return false;
   return isStripeSecretConfigured();
 }
 
@@ -47,6 +52,9 @@ export function _setStripeClientForTest(client) {
 }
 
 async function getStripe() {
+  // The SDK opens its own https sockets (not fetch), so it must never be
+  // constructed — or handed out — under air-gap.
+  if (isAirgapEnabled()) return null;
   if (_stripeForTest) return _stripeForTest;
   if (!stripeEnabled()) return null;
   if (!_stripe) {
@@ -143,6 +151,7 @@ export function applyConnectAccountState(db, accountId, account, source) {
  * path calls it before refusing.
  */
 export async function refreshConnectStatus(db, userId) {
+  if (isAirgapEnabled()) return { ...airgapOfflineResult("stripe"), connected: false, refreshed: false };
   const account = getStripeAccount(db, userId);
   if (!account?.stripe_account_id) return { connected: false };
   const stripeClient = await getStripe();
@@ -191,6 +200,7 @@ export function coinsPurchasedLast24h(db, userId) {
 }
 
 export async function createCheckoutSession(db, { userId, tokens, requestId, ip }) {
+  if (isAirgapEnabled()) return airgapOfflineResult("stripe");
   const stripeClient = await getStripe();
   if (!stripeClient) return { ok: false, error: "stripe_not_configured" };
   // Founder money switch: configured Stripe is NOT the switch. While money
@@ -1014,6 +1024,7 @@ export async function handleWebhook(db, { rawBody, signature, requestId, ip }) {
 // ── B4: Stripe Connect Onboarding ───────────────────────────────────────────
 
 export async function createConnectOnboarding(db, { userId, requestId, ip }) {
+  if (isAirgapEnabled()) return airgapOfflineResult("stripe");
   const stripeClient = await getStripe();
   if (!stripeClient) return { ok: false, error: "stripe_not_configured" };
 
@@ -1086,6 +1097,7 @@ export function getConnectStatus(db, userId) {
 // ── B4: Process Withdrawal via Stripe Connect ───────────────────────────────
 
 export async function processStripeWithdrawal(db, { withdrawalId, requestId, ip }) {
+  if (isAirgapEnabled()) return airgapOfflineResult("stripe");
   const stripeClient = await getStripe();
   if (!stripeClient) return { ok: false, error: "stripe_not_configured" };
   // Founder money switch: no Connect payout while money is off, however

@@ -10,10 +10,20 @@
  *
  * All public methods return structured results with provenance metadata
  * (source URL, timestamps, engine version) suitable for DTU creation.
+ *
+ * Air-gap (audit M2): Chromium is a separate process the fetch guard
+ * never sees. Under CONCORD_AIRGAP=1 every method refuses non-local
+ * URLs structured `airgap_offline` BEFORE launch, and the browser
+ * context route-intercepts every subresource/redirect/websocket
+ * request so a local page cannot dial out either. Local/internal
+ * targets still render.
  */
 
 import logger from "../logger.js";
 import { fetchPublicUrl } from "./public-fetch.js";
+import {
+  isAirgapEnabled, airgapBrowserRefusal, airgapBrowserRequestAllowed,
+} from "./airgap.js";
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
@@ -153,6 +163,20 @@ async function createPage(browser, opts = {}) {
     );
   }
 
+  // Air-gap: intercept EVERY request (document, subresource, redirect,
+  // websocket) and abort anything non-local. Registered last so it runs
+  // before the blockMedia handler; allowed requests fall through to it.
+  if (isAirgapEnabled() && typeof context.route === "function") {
+    await context.route("**/*", async (route) => {
+      const reqUrl = typeof route.request === "function" ? route.request().url() : "";
+      if (airgapBrowserRequestAllowed(reqUrl)) {
+        if (typeof route.fallback === "function") return route.fallback();
+        return route.continue();
+      }
+      return route.abort("blockedbyclient");
+    });
+  }
+
   const page = await context.newPage();
   page.setDefaultTimeout(opts.timeout || DEFAULT_TIMEOUT);
   return page;
@@ -199,6 +223,8 @@ export class BrowserEngine {
    */
   async fetchRenderedPage(url, options = {}) {
     if (!url) throw new Error("url is required");
+    const refusal = airgapBrowserRefusal(url, "browser");
+    if (refusal) return { ...refusal, url, provenance: provenance(url, { error: "airgap_offline", rendered: false }) };
     let browser;
     try {
       const launch = _ensureBrowserOverride || ensureBrowser;
@@ -292,7 +318,9 @@ export class BrowserEngine {
    */
   async screenshot(url, options = {}) {
     if (!url) throw new Error("url is required");
-    const browser = await ensureBrowser();
+    const refusal = airgapBrowserRefusal(url, "browser");
+    if (refusal) return { ...refusal, url, provenance: provenance(url, { error: "airgap_offline" }) };
+    const browser = await (_ensureBrowserOverride || ensureBrowser)();
     const page = await createPage(browser, {
       timeout: options.timeout || this.timeout,
       viewport: options.viewport || this.viewport,
@@ -352,7 +380,9 @@ export class BrowserEngine {
     if (!selectors || typeof selectors !== "object") {
       throw new Error("selectors must be an object mapping names to CSS selectors");
     }
-    const browser = await ensureBrowser();
+    const refusal = airgapBrowserRefusal(url, "browser");
+    if (refusal) return { ...refusal, url, provenance: provenance(url, { error: "airgap_offline" }) };
+    const browser = await (_ensureBrowserOverride || ensureBrowser)();
     const page = await createPage(browser, {
       timeout: options.timeout || this.timeout,
       viewport: this.viewport,
@@ -426,7 +456,9 @@ export class BrowserEngine {
     if (!Array.isArray(fields) || fields.length === 0) {
       throw new Error("fields must be a non-empty array of {selector, value}");
     }
-    const browser = await ensureBrowser();
+    const refusal = airgapBrowserRefusal(url, "browser");
+    if (refusal) return { ...refusal, url, provenance: provenance(url, { error: "airgap_offline" }) };
+    const browser = await (_ensureBrowserOverride || ensureBrowser)();
     const page = await createPage(browser, {
       timeout: options.timeout || this.timeout,
       viewport: this.viewport,
@@ -517,7 +549,9 @@ export class BrowserEngine {
    */
   async scrollAndCapture(url, options = {}) {
     if (!url) throw new Error("url is required");
-    const browser = await ensureBrowser();
+    const refusal = airgapBrowserRefusal(url, "browser");
+    if (refusal) return { ...refusal, url, provenance: provenance(url, { error: "airgap_offline" }) };
+    const browser = await (_ensureBrowserOverride || ensureBrowser)();
     const page = await createPage(browser, {
       timeout: options.timeout || this.timeout,
       viewport: this.viewport,
@@ -884,6 +918,16 @@ async function readBodyCapped(res, maxBytes) {
  * The result is labeled as a fetch fallback (not a JS-rendered page).
  */
 export async function fetchHtmlFallback(url, options = {}) {
+  const refusal = airgapBrowserRefusal(url, "browser");
+  if (refusal) {
+    return {
+      ...refusal,
+      url,
+      fallback: "fetch",
+      label: "fetch fallback",
+      provenance: provenance(url, { via: "fetch-fallback", rendered: false, label: "fetch fallback", error: "airgap_offline" }),
+    };
+  }
   // options.timeout / options.maxBytes are caller-controlled. An unbounded
   // timer delay or read limit is resource exhaustion — both sit under the
   // module ceilings (10s, 1.5MB).

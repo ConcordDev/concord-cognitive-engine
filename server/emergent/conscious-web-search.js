@@ -23,6 +23,7 @@ import { checkRobotsTxt, WEB_POLICY } from "./entity-web-exploration.js";
 import { fetchPublicUrl } from "../lib/public-fetch.js";
 import { TASK_PROMPTS } from "../lib/prompt-registry.js";
 import logger from '../logger.js';
+import { isAirgapEnabled } from "../lib/airgap.js";
 
 // ── Chat User Agent ─────────────────────────────────────────────────────────
 
@@ -711,6 +712,7 @@ async function googleNewsRows(topic, q) {
  * non-Google result matches the title.
  */
 export async function resolveNewsLink(title, outlet = "") {
+  if (isAirgapEnabled()) return null;
   const t = String(title || "").trim();
   if (t.length < 12) return null;
   try {
@@ -1024,6 +1026,9 @@ async function cryptoResults(query) {
 }
 
 export async function webSearchForChat(queries) {
+  // Air-gap: web search is egress by definition. Return no results (the
+  // caller answers from local context) and dial nothing.
+  if (isAirgapEnabled()) return [];
   const allResults = [];
 
   for (const raw of (queries || []).slice(0, 3)) {
@@ -1207,6 +1212,7 @@ function extractTitleFromHtml(html) {
  * Returns { text, url, title } or null. Title comes from <title>/<h1>.
  */
 export async function fetchPublicPage(url) {
+  if (isAirgapEnabled()) return null;
   if (isBlockedUrl(url)) return null;
 
   const allowed = await checkRobotsTxt(url);

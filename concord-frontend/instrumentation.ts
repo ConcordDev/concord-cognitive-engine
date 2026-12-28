@@ -15,7 +15,16 @@
  */
 
 export async function register() {
-  const dsn = process.env.NEXT_PUBLIC_SENTRY_DSN;
+  // Air-gap (census): Sentry transport egresses; skip init in air-gap
+  // builds unless the DSN host is local/internal (self-hosted Sentry).
+  const { isAirgapEnabled, isLocalOrInternalHost } = await import('./lib/airgap');
+  const rawDsn = process.env.NEXT_PUBLIC_SENTRY_DSN;
+  let dsn = rawDsn;
+  if (rawDsn && isAirgapEnabled()) {
+    try {
+      if (!isLocalOrInternalHost(new URL(rawDsn).hostname)) dsn = undefined;
+    } catch { dsn = undefined; }
+  }
 
   if (process.env.NEXT_RUNTIME === 'nodejs' && dsn) {
     const Sentry = await import('@sentry/nextjs');

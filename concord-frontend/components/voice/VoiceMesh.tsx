@@ -29,6 +29,7 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { Mic, MicOff, Volume2, PhoneOff, Users } from 'lucide-react';
 import { subscribe } from '@/lib/realtime/socket';
+import { defaultIceServers } from '@/lib/airgap';
 
 interface PeerInfo {
   userId: string;
@@ -41,9 +42,7 @@ interface PeerInfo {
   speakingLevel: number;
 }
 
-const ICE_SERVERS = [
-  { urls: 'stun:stun.l.google.com:19302' },
-];
+const ICE_SERVERS = defaultIceServers();
 
 async function runMacro<T>(domain: string, name: string, input: Record<string, unknown> = {}): Promise<T | null> {
   const r = await fetch('/api/lens/run', {

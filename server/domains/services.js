@@ -4,6 +4,7 @@ import { handlerFailure } from "../lib/lens-action-dispatch.js";
 import { requireList } from "../lib/lens-inputs.js";
 import { saveAfterWrites } from "../lib/lens-save-on-write.js";
 import { payeeConnectedAccount, destinationChargeFields, PAYEE_NOT_CONNECTED, PAYEE_NOT_CONNECTED_MESSAGE } from "../lib/stripe.js";
+import { isAirgapEnabled, airgapOfflineResult } from "../lib/airgap.js";
 export default function registerServicesActions(registerLensAction) {
   registerLensAction = saveAfterWrites(guardAnonWrites(registerLensAction)); // anonymous callers can read, not write (lib/lens-authz.js)
   registerLensAction("services", "scheduleOptimize", (ctx, artifact, _params) => {
@@ -677,6 +678,7 @@ export default function registerServicesActions(registerLensAction) {
   // language, and Stripe's raw error (which can quote key material) is
   // never relayed to the user.
   function stripeConfigured() {
+    if (isAirgapEnabled()) return false;
     const k = process.env.STRIPE_SECRET_KEY || "";
     return /^(sk|rk)_(live|test)_[A-Za-z0-9]{4,}$/.test(k);
   }
@@ -718,6 +720,7 @@ export default function registerServicesActions(registerLensAction) {
   }
 
   registerLensAction("services", "bookingCreatePaymentIntent", async (ctx, artifact, params) => {
+    if (isAirgapEnabled()) return airgapOfflineResult("stripe");
     if (paymentsOff()) return PAYMENTS_OFF;
     try {
       const s = svcStore();
@@ -796,6 +799,7 @@ export default function registerServicesActions(registerLensAction) {
   });
 
   registerLensAction("services", "bookingConfirmPayment", async (ctx, artifact, params) => {
+    if (isAirgapEnabled()) return airgapOfflineResult("stripe");
     if (paymentsOff()) return PAYMENTS_OFF;
     try {
       const s = svcStore();

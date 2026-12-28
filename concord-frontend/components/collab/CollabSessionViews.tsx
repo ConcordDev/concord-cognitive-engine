@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { useLensData } from '@/lib/hooks/use-lens-data';
+import { defaultIceServers } from '@/lib/airgap';
 import { apiHelpers, lensRun } from '@/lib/api/client';
 import { useUIStore } from '@/store/ui';
 import { cn } from '@/lib/utils';
@@ -391,7 +392,7 @@ export function ActiveSessionView({
   const localStreamRef = useRef<MediaStream | null>(null);
   const pcRef = useRef<RTCPeerConnection | null>(null);
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
-  const ICE_SERVERS = useRef<RTCIceServer[]>([{ urls: 'stun:stun.l.google.com:19302' }]);
+  const ICE_SERVERS = useRef<RTCIceServer[]>(defaultIceServers());
   const shareRoom = `collab:${session.id}`;
 
   const stopScreenShare = useCallback(() => {

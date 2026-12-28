@@ -66,7 +66,8 @@ export async function fetchPublicUrl(url, init = {}, opts = {}) {
   const check = await validateSafeFetchUrl(url);
   if (!check.ok) {
     const err = new Error(check.error || "URL failed SSRF validation");
-    err.code = "SSRF_BLOCKED";
+    err.code = check.code || "SSRF_BLOCKED";
+    if (check.offline) err.offline = true;
     throw err;
   }
 

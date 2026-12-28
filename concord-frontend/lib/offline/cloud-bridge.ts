@@ -15,6 +15,8 @@
  * On access: stream from user's cloud, not the server.
  */
 
+import { isAirgapEnabled, AIRGAP_ERROR_CODE } from '../airgap';
+
 // ── Types ─────────────────────────────────────────────────
 
 export type CloudProvider = 'gdrive' | 'dropbox' | 'none';
@@ -65,6 +67,7 @@ export function clearCloudConfig(): void {
 }
 
 export function isCloudConnected(): boolean {
+  if (isAirgapEnabled()) return false; // air-gap: cloud backup is egress
   const config = getCloudConfig();
   return !!config && config.provider !== 'none' && !!config.accessToken;
 }
@@ -250,6 +253,7 @@ export async function uploadArtifact(
   fileName: string,
   mimeType: string
 ): Promise<CloudUploadResult> {
+  if (isAirgapEnabled()) return { ok: false, error: AIRGAP_ERROR_CODE };
   const config = getCloudConfig();
   if (!config || config.provider === 'none') {
     return { ok: false, error: 'No cloud storage connected' };
@@ -279,6 +283,7 @@ export async function uploadArtifact(
 
 /** Download an artifact from the user's cloud storage */
 export async function downloadArtifact(ref: ExternalRef): Promise<Blob | null> {
+  if (isAirgapEnabled()) return null;
   const config = getCloudConfig();
   if (!config || config.provider !== ref.provider) return null;
 
@@ -297,6 +302,7 @@ export async function downloadArtifact(ref: ExternalRef): Promise<Blob | null> {
 
 /** Delete an artifact from the user's cloud storage */
 export async function deleteArtifact(ref: ExternalRef): Promise<boolean> {
+  if (isAirgapEnabled()) return false;
   const config = getCloudConfig();
   if (!config || config.provider !== ref.provider) return false;
 
@@ -315,6 +321,7 @@ export async function deleteArtifact(ref: ExternalRef): Promise<boolean> {
 
 /** Check if a cloud provider token is still valid */
 export async function checkCloudConnection(): Promise<{ connected: boolean; email?: string; error?: string }> {
+  if (isAirgapEnabled()) return { connected: false, error: AIRGAP_ERROR_CODE };
   const config = getCloudConfig();
   if (!config || config.provider === 'none') {
     return { connected: false };
@@ -350,6 +357,7 @@ export async function checkCloudConnection(): Promise<{ connected: boolean; emai
 
 /** Get total cloud storage usage from provider */
 export async function getCloudUsage(): Promise<{ used: number; total: number } | null> {
+  if (isAirgapEnabled()) return null;
   const config = getCloudConfig();
   if (!config || config.provider === 'none') return null;
 

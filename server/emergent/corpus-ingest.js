@@ -31,8 +31,11 @@
 //   CONCORD_CORPUS_INGEST=0 disables. Default on.
 
 import logger from "../logger.js";
+import { isAirgapEnabled } from "../lib/airgap.js";
 
-const ENABLED = process.env.CONCORD_CORPUS_INGEST !== "0";
+// Read live: CONCORD_AIRGAP=1 auto-disables corpus ingest (it exists only
+// to fetch public corpora), same as the explicit CONCORD_CORPUS_INGEST=0.
+const corpusEnabled = () => process.env.CONCORD_CORPUS_INGEST !== "0" && !isAirgapEnabled();
 
 // Per-source daily caps. Tuned for a quiet, steady substrate growth
 // rather than a firehose — quality-gated DTUs are more valuable than
@@ -474,7 +477,8 @@ async function _pullCommonCrawl(bridgeEvent) {
 // Returns { ok, totalPulled, perSource } so the cycle metric can log
 // progress.
 export async function runCorpusIngest(bridgeEvent) {
-  if (!ENABLED) return { ok: true, skipped: "disabled" };
+  if (isAirgapEnabled()) return { ok: true, skipped: "airgap_offline", offline: true };
+  if (!corpusEnabled()) return { ok: true, skipped: "disabled" };
   if (typeof bridgeEvent !== "function") return { ok: false, error: "no_bridge_event" };
   _ensureToday();
 
@@ -505,7 +509,8 @@ export async function runCorpusIngest(bridgeEvent) {
 export function getCorpusIngestStatus() {
   _ensureToday();
   return {
-    enabled: ENABLED,
+    enabled: corpusEnabled(),
+    airgap: isAirgapEnabled(),
     today: _dailyResetDate.value,
     quotas: DAILY_PER_SOURCE,
     spentToday: Object.fromEntries(_dailyCount),

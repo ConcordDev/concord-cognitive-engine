@@ -4,6 +4,7 @@
 // Requires: DISCORD_BOT_TOKEN, DISCORD_APPLICATION_PUBLIC_KEY
 
 import crypto from "node:crypto";
+import { isAirgapEnabled, airgapOfflineResult } from "../../airgap.js";
 
 const BOT_TOKEN = process.env.DISCORD_BOT_TOKEN || "";
 const PUBLIC_KEY = process.env.DISCORD_APPLICATION_PUBLIC_KEY || "";
@@ -12,6 +13,7 @@ const API_BASE = "https://discord.com/api/v10";
 export const platform = "discord";
 
 export function isConfigured() {
+  if (isAirgapEnabled()) return false;
   return Boolean(BOT_TOKEN);
 }
 
@@ -73,6 +75,7 @@ export function parseIncoming(body) {
 
 /** Send a message to a Discord channel */
 export async function sendMessage(channelId, text) {
+  if (isAirgapEnabled()) return airgapOfflineResult("discord");
   if (!isConfigured()) return { ok: false, error: "discord_not_configured" };
 
   try {
@@ -100,6 +103,7 @@ export async function sendMessage(channelId, text) {
 
 /** Reply to an interaction (needed within 3s of receiving it) */
 export async function sendInteractionResponse(interactionId, token, content) {
+  if (isAirgapEnabled()) return airgapOfflineResult("discord");
   if (!isConfigured()) return { ok: false, error: "discord_not_configured" };
 
   const res = await fetch(`${API_BASE}/interactions/${interactionId}/${token}/callback`, {

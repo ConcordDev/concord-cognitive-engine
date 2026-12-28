@@ -11,6 +11,8 @@
  *   const stripe = await getStripe();
  */
 
+import { isAirgapEnabled, AirgapOfflineError } from "./airgap.js";
+
 // ── Constants ──────────────────────────────────────────────────────────────────
 
 /**
@@ -23,6 +25,10 @@
 // imports are evaluated, so an import-time constant stayed false even with a
 // real key in .env. A missing key remains the off switch.
 export function stripeEnabled() {
+  // Air-gap guard only: payments cannot reach Stripe, so they read as off
+  // (honest unavailable) instead of failing at the first charge. Fee and
+  // pricing logic below is untouched.
+  if (isAirgapEnabled()) return false;
   return isStripeSecretConfigured();
 }
 
@@ -50,6 +56,7 @@ let _stripe = null;
  * @returns {Promise<import('stripe').default | null>}
  */
 export async function getStripe() {
+  if (isAirgapEnabled()) return null; // SDK would open its own sockets; never construct it offline
   if (!stripeEnabled()) return null;
   if (_stripe) return _stripe;
 
@@ -158,6 +165,7 @@ export function destinationChargeFields(accountId, amountCents) {
 }
 
 async function stripeV1(path, { method, body } = {}) {
+  if (isAirgapEnabled()) throw new AirgapOfflineError("stripe", "api.stripe.com");
   const key = stripeSecretKey();
   if (!key) {
     const err = new Error("stripe_not_configured");

@@ -36,6 +36,7 @@ import { fileURLToPath } from "node:url";
 import {
   SAFE_ID, AUDIO_USER_QUOTA, createAudioStore, studioProjectOwner, dirBytes, readWavInfo,
 } from "./studio-audio-store.js";
+import { isAirgapEnabled } from "./airgap.js";
 
 export const STEM_ROLES = {
   vocals: { name: "Vocals", role: "vocal" },
@@ -108,9 +109,16 @@ let fetching = null;
  */
 export function fetchDemucs({ env = process.env, get = globalThis.fetch, file = DEMUCS_FILE, log = console } = {}) {
   if (fetching) return fetching;
+  // Air-gap: never download the model. A pre-bundled local file (below)
+  // still resolves; without one the honest no_separator path applies.
+  const airgap = isAirgapEnabled(env);
   fetching = (async () => {
     const to = demucsPath(env);
     try { if ((await fs.promises.stat(to)).isFile()) return to; } catch { /* fetch it */ }
+    if (airgap) {
+      log.warn?.("[studio-stems] air-gap: splitter model not present locally; not downloading");
+      return null;
+    }
     const part = `${to}.${process.pid}.part`;
     try {
       await fs.promises.mkdir(path.dirname(to), { recursive: true });
@@ -140,7 +148,7 @@ export function fetchDemucs({ env = process.env, get = globalThis.fetch, file = 
   return fetching;
 }
 
-const mayFetch = (env = process.env) => env.CONCORD_STEMS_FETCH !== "0" && env.NODE_ENV !== "test" && hasOnnx();
+const mayFetch = (env = process.env) => env.CONCORD_STEMS_FETCH !== "0" && env.NODE_ENV !== "test" && !isAirgapEnabled(env) && hasOnnx();
 
 export const NO_SEPARATOR_DETAIL =
   "No stem splitter is ready on this server yet. It fetches one by itself when it can reach the internet; "

@@ -34,6 +34,7 @@
 import dns from "node:dns/promises";
 import net from "node:net";
 import logger from "../logger.js";
+import { isAirgapEnabled, isLocalOrInternalHost, AIRGAP_ERROR_CODE } from "./airgap.js";
 
 // ── Scheme allowlist ────────────────────────────────────────────────────────
 const ALLOWED_SCHEMES = new Set(["http:", "https:"]);
@@ -272,6 +273,13 @@ export async function validateSafeFetchUrl(urlString, opts = {}) {
       || bareHost === "localdomain" || bareHost.endsWith(".localdomain")) {
       return { ok: false, error: "Local hostname targets are not allowed here" };
     }
+  }
+
+  // Air-gap: refuse external hosts BEFORE any DNS lookup — resolution is
+  // egress too. Local/internal hosts fall through to the SSRF rules below
+  // (which still block private targets on these public-fetch paths).
+  if (isAirgapEnabled() && !isLocalOrInternalHost(rawHost)) {
+    return { ok: false, error: AIRGAP_ERROR_CODE, code: AIRGAP_ERROR_CODE, offline: true };
   }
 
   // Explicit block for known metadata hostnames before DNS lookup
@@ -597,6 +605,13 @@ export function isPrivateIpAddress(address) {
 export async function validateDbTarget(host, port, opts = {}) {
   const lookup = opts.lookup || dns.lookup;
   const allowPorts = opts.allowPorts || DB_PORT_ALLOWLIST;
+
+  // Air-gap (census): a remote-DB target is by construction a public
+  // host (private/local targets are refused below as SSRF), so the
+  // dial itself is egress. Refuse before any DNS, structured.
+  if (isAirgapEnabled()) {
+    return { ok: false, code: AIRGAP_ERROR_CODE, error: AIRGAP_ERROR_CODE, offline: true };
+  }
 
   // Port first: the cheap checks run before any DNS work.
   const p = Number(port);

@@ -15,6 +15,7 @@
 //    user's bank password — Plaid Link handles bank authentication.
 
 import crypto from "node:crypto";
+import { isAirgapEnabled, AIRGAP_ERROR_CODE } from "./airgap.js";
 
 export const PLAID_ENV_NAMES = [
   "PLAID_CLIENT_ID",
@@ -36,7 +37,10 @@ export function plaidConfig(env = process.env) {
   if (!["sandbox", "production"].includes(environment)) missing.push("PLAID_ENV");
   if (!encryptionKey) missing.push("CONCORD_FINANCE_ENCRYPTION_KEY");
   return {
-    configured: missing.length === 0,
+    // Air-gap: Plaid is a hosted third party; it reads as not configured
+    // offline and the client below refuses structured (audit D7).
+    configured: missing.length === 0 && !isAirgapEnabled(env),
+    offline: isAirgapEnabled(env),
     missing,
     environment: ["sandbox", "production"].includes(environment) ? environment : null,
     sandbox: environment === "sandbox",
@@ -101,6 +105,7 @@ export class PlaidError extends Error {
 export function createPlaidClient({ env = process.env, fetchImpl = globalThis.fetch } = {}) {
   const cfg = plaidConfig(env);
   async function post(path, body) {
+    if (isAirgapEnabled(env)) throw new PlaidError(AIRGAP_ERROR_CODE, "Bank linking is unavailable offline (air-gap mode).");
     if (!cfg.configured) throw new PlaidError("PLAID_NOT_CONFIGURED", "Plaid is not configured on this server.");
     let res;
     try {

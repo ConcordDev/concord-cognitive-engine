@@ -2,6 +2,12 @@
 // Signal Messenger adapter via signal-cli HTTP API.
 // Requires: SIGNAL_CLI_URL (e.g., http://localhost:8080), SIGNAL_PHONE_NUMBER
 // Signal has no hosted bot API — this adapter talks to a local signal-cli daemon.
+//
+// Air-gap (audit M3): the daemon's whole job is relaying to the public
+// Signal network, so a local bridge URL does not make this local-only.
+// Under CONCORD_AIRGAP=1 the adapter reads unconfigured and every
+// send/poll refuses structured offline, like the other adapters.
+import { isAirgapEnabled, airgapOfflineResult } from "../../airgap.js";
 
 const CLI_URL = (process.env.SIGNAL_CLI_URL || "").replace(/\/$/, "");
 const PHONE = process.env.SIGNAL_PHONE_NUMBER || "";
@@ -9,6 +15,7 @@ const PHONE = process.env.SIGNAL_PHONE_NUMBER || "";
 export const platform = "signal";
 
 export function isConfigured() {
+  if (isAirgapEnabled()) return false;
   return Boolean(CLI_URL && PHONE);
 }
 
@@ -42,6 +49,7 @@ export function parseIncoming(body) {
 
 /** Send a message via signal-cli REST API */
 export async function sendMessage(recipient, text) {
+  if (isAirgapEnabled()) return airgapOfflineResult("signal");
   if (!isConfigured()) return { ok: false, error: "signal_not_configured" };
 
   try {
@@ -70,6 +78,7 @@ export async function sendMessage(recipient, text) {
 
 /** Poll for new messages from signal-cli (use when webhooks not available) */
 export async function pollMessages() {
+  if (isAirgapEnabled()) return [];
   if (!isConfigured()) return [];
 
   try {

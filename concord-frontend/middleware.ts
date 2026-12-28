@@ -5,6 +5,7 @@ import { SHELF_NAME_REDIRECT_MAP } from './lib/shelf-name-redirects';
 import { lookupOwnerDtu } from './lib/dtu/public-fetch';
 import { RUNNER_FRAME_PATH, runnerFrameCsp, browserOrigin } from './lib/code/runnerCsp';
 import { PAGE_PATH_HEADER } from './lib/page-path';
+import { isLocalOrInternalHost } from './lib/airgap';
 import { WORD_PANEL_CSP, WORD_PANEL_PATH } from '@/lib/research/wordPanelCsp';
 import publicCspHashManifest from './lib/public-csp-hashes.json';
 
@@ -137,7 +138,23 @@ export function publicShellScriptSrc(nodeEnv: string): string {
   return `script-src ${parts.join(' ')}; script-src-elem ${elemParts.join(' ')}`;
 }
 
-function buildCsp(
+
+/**
+ * Air-gap build (NEXT_PUBLIC_CONCORD_AIRGAP=1): the browser is part of the
+ * zero-egress boundary, and the compose/k8s network layer does NOT
+ * constrain it — only this CSP does. So img/media/connect/frame drop
+ * their https:/wss: blankets and stay same-origin (plus an explicitly
+ * configured local API origin). External user content simply does not
+ * load offline; that is the honest air-gap trade.
+ */
+export function isAirgapBuild(): boolean {
+  return ['1', 'true', 'yes', 'on'].includes(
+    String(process.env.NEXT_PUBLIC_CONCORD_AIRGAP || '').trim().toLowerCase(),
+  );
+}
+
+
+export function buildCsp(
   nonce: string | null,
   opts?: {
     frameAncestors?: "'none'" | "'self'";
@@ -171,24 +188,22 @@ function buildCsp(
       ? publicShellScriptSrc(process.env.NODE_ENV || '')
       : scriptSrcForDocument(pathname, nonce ?? '', process.env.NODE_ENV || ''),
     // See header comment: nonces cannot cover the `style` HTML attribute,
-    // and this app's React components use it pervasively. cdn.jsdelivr.net:
-    // @monaco-editor/react loads Monaco from jsdelivr — its script is allowed
-    // by 'strict-dynamic' (injected by trusted code), but without this its
-    // editor.main.css was refused and the code editor rendered unstyled.
-    `style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net`,
+    // and this app's React components use it pervasively. Monaco is bundled
+    // locally (components/code/proof/monacoLocal.ts) in every editor, so no
+    // CDN style/font origin is allowlisted.
+    `style-src 'self' 'unsafe-inline'`,
     // Generous, mirroring the API's own imgSrc precedent: user-uploaded
     // avatars/artifacts, generated thumbnails, and canvas/data-URI content
     // all need this.
-    `img-src 'self' data: blob: https:`,
+    isAirgapBuild() ? `img-src 'self' data: blob:` : `img-src 'self' data: blob: https:`,
     // Music lens streams from external free-API sources (iTunes/Jamendo/
     // Audius — see CLAUDE.md's music-lens section) whose CDN hosts aren't
     // enumerable in advance. blob:/data: — chat/agent song artifacts are
     // rendered client-side by Concord Studio (lib/daw/render-song.ts) into a
     // WAV blob URL; without blob: the <audio> refuses it ("no supported
     // sources") and the inline player never plays (INC-127).
-    `media-src 'self' data: blob: https:`,
-    // Monaco's codicon icon font ships next to its CSS on jsdelivr.
-    `font-src 'self' data: https://cdn.jsdelivr.net`,
+    isAirgapBuild() ? `media-src 'self' data: blob:` : `media-src 'self' data: blob: https:`,
+    `font-src 'self' data:`,
     // Web Workers (avatar animator, physics offload) are blob: URLs.
     `worker-src 'self' blob:`,
     // 'https:'/'wss:'/'ws:' cover every real production topology (frontend
@@ -216,12 +231,17 @@ function buildCsp(
     // https://..., already covered by 'https:' above, so this is inert
     // there and precise (not a `http://localhost:*` wildcard) everywhere
     // else.
-    `connect-src 'self' https: wss: ws:${(() => {
+    `connect-src 'self'${isAirgapBuild() ? '' : ' https: wss: ws:'}${(() => {
       const apiUrl = process.env.NEXT_PUBLIC_API_URL;
       if (!apiUrl) return '';
       try {
         const u = new URL(apiUrl);
-        return u.protocol === 'http:' ? ` ${u.origin}` : '';
+        if (u.protocol !== 'http:') return '';
+        // Air-gap (audit M4): the appended origin must actually be the
+        // local API it claims to be — a public http NEXT_PUBLIC_API_URL
+        // must not punch a hole in the air-gap connect-src.
+        if (isAirgapBuild() && !isLocalOrInternalHost(u.hostname)) return '';
+        return ` ${u.origin}`;
       } catch {
         return '';
       }
@@ -236,7 +256,7 @@ function buildCsp(
     // and NASA's APOD API links its video-of-the-day entries to YouTube
     // too (astronomy/NasaLivePanel.tsx, NasaExplorer.tsx). No other
     // external iframe source exists in the app today.
-    `frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com`,
+    isAirgapBuild() ? `frame-src 'self'` : `frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com`,
     `object-src 'none'`,
     `base-uri 'self'`,
     `form-action 'self'`,

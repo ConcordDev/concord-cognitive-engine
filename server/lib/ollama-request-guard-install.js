@@ -10,6 +10,12 @@ import { BRAIN_CONFIG } from "./brain-config.js";
 import { workerData } from "node:worker_threads";
 import { installOllamaRequestGuard } from "./ollama-request-guard.js";
 import { configureAiAllowance } from "./ai-allowance.js";
+import { installAirgapFetchGuard } from "./airgap.js";
+
+// Air-gap (census): worker threads/processes have their own fetch —
+// install the zero-egress guard here too, so a worker can only reach
+// local/internal endpoints (the local Ollama) under CONCORD_AIRGAP=1.
+try { installAirgapFetchGuard(); } catch { /* never block a worker on this */ }
 
 try { installOllamaRequestGuard(BRAIN_CONFIG); } catch { /* never block a worker on this */ }
 // Model calls made in this thread draw on the same daily allowance (lib/ai-allowance.js).

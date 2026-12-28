@@ -6,6 +6,7 @@ import type { OnMount, OnChange } from '@monaco-editor/react';
 import type { editor } from 'monaco-editor';
 import { registerConcordDsl } from '@/lib/dsl/concord-dsl-lang';
 import { createInlineCompletionsProvider } from '@/components/code/inlineCompletionsProvider';
+import { ensureLocalMonaco } from '@/components/code/proof/monacoLocal';
 import {
   extensionEnabled,
   fetchInstalledExtensions,
@@ -63,7 +64,13 @@ export function findTodoRanges(lines: string[]): Array<{ lineNumber: number; sta
   return out;
 }
 
-const Editor = dynamic(() => import('@monaco-editor/react'), { ssr: false });
+// Local bundle only: configure @monaco-editor/react's loader with the
+// installed monaco-editor package before the editor mounts, so nothing is
+// fetched from a CDN (air-gap safe; also removes the CDN CSP need).
+const Editor = dynamic(async () => {
+  await ensureLocalMonaco();
+  return import('@monaco-editor/react');
+}, { ssr: false });
 
 /**
  * The semantic providers are registered once per language per page (Monaco's provider

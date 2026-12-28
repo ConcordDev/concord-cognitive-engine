@@ -4,6 +4,7 @@ import { nwsHeaders } from "../lib/keyless-atmosphere.js";
 import { stampIngestedRecord } from "../lib/provenance-ingest.js";
 import { moneyOrNull, badNumber } from "../lib/finite-input.js";
 import { createPaymentIntent, isStripeSecretConfigured, retrievePaymentIntent, payeeConnectedAccount, destinationChargeFields, PAYEE_NOT_CONNECTED, PAYEE_NOT_CONNECTED_MESSAGE } from "../lib/stripe.js";
+import { isAirgapEnabled, airgapOfflineResult } from "../lib/airgap.js";
 
 // api.congress.gov member-list `state` is the full name (swagger example
 // "Vermont"), not the postal code. Used to drop members the state-scoped
@@ -1445,6 +1446,7 @@ export default function registerGovernmentActions(registerLensAction) {
       const paymentId = String(params.paymentId || "");
       const payment = ensureGovBucket(s, "payments", userId).find(p => p.id === paymentId);
       if (!payment) return { ok: false, error: "payment not found" };
+      if (isAirgapEnabled()) return airgapOfflineResult("stripe");
       if (!isStripeSecretConfigured()) {
         return { ok: false, error: "stripe_not_configured", message: "payment capture not wired" };
       }
@@ -1514,6 +1516,7 @@ export default function registerGovernmentActions(registerLensAction) {
       if (!target) return { ok: false, error: "payable record no longer exists" };
 
       // No mutation past this point unless Stripe has a succeeded charge.
+      if (isAirgapEnabled()) return airgapOfflineResult("stripe");
       if (!isStripeSecretConfigured()) {
         return { ok: false, error: "stripe_not_configured", message: "payment capture not wired" };
       }

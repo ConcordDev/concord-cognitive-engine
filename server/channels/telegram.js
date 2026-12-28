@@ -18,6 +18,7 @@
 import https from "https";
 import crypto from "crypto";
 import logger from "../logger.js";
+import { isAirgapEnabled, airgapOfflineResult, AirgapOfflineError } from "../lib/airgap.js";
 
 // ── Configuration ──────────────────────────────────────────────────────────
 
@@ -34,6 +35,7 @@ const API_BASE = `https://api.telegram.org/bot${BOT_TOKEN}`;
  * @returns {Promise<object>} Parsed API response
  */
 function telegramAPI(method, body) {
+  if (isAirgapEnabled()) return Promise.reject(new AirgapOfflineError("telegram", "api.telegram.org"));
   return new Promise((resolve, reject) => {
     const payload = JSON.stringify(body);
     const url = new URL(`${API_BASE}/${method}`);
@@ -94,6 +96,7 @@ function telegramAPI(method, body) {
  * @returns {Promise<object>} Telegram API response
  */
 export async function sendMessage(chatId, text, opts = {}) {
+  if (isAirgapEnabled()) return airgapOfflineResult("telegram");
   if (!BOT_TOKEN) {
     logger.warn("telegram", "TELEGRAM_BOT_TOKEN not configured, skipping send");
     return { ok: false, error: "not_configured" };
@@ -240,6 +243,7 @@ export function handleIncoming(update) {
  * @returns {Promise<object>}
  */
 export async function registerWebhook(url, opts = {}) {
+  if (isAirgapEnabled()) return airgapOfflineResult("telegram");
   if (!BOT_TOKEN) {
     logger.warn("telegram", "TELEGRAM_BOT_TOKEN not configured, cannot register webhook");
     return { ok: false, error: "not_configured" };
@@ -275,6 +279,7 @@ export async function registerWebhook(url, opts = {}) {
  * @returns {Promise<object>}
  */
 export async function removeWebhook() {
+  if (isAirgapEnabled()) return airgapOfflineResult("telegram");
   if (!BOT_TOKEN) return { ok: false, error: "not_configured" };
 
   try {
@@ -290,6 +295,7 @@ export async function removeWebhook() {
  * @returns {Promise<object>}
  */
 export async function getWebhookInfo() {
+  if (isAirgapEnabled()) return airgapOfflineResult("telegram");
   if (!BOT_TOKEN) return { ok: false, error: "not_configured" };
 
   try {
@@ -339,5 +345,6 @@ export function verifyWebhookSecret(headerValue, expectedSecret) {
  * @returns {boolean}
  */
 export function isConfigured() {
+  if (isAirgapEnabled()) return false;
   return Boolean(BOT_TOKEN);
 }

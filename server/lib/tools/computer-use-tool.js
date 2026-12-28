@@ -6,6 +6,9 @@
 // Constitutional gate: before_tool hook blocks use without explicit session opt-in.
 
 import { register } from "../agentic/hooks.js";
+import {
+  isAirgapEnabled, airgapBrowserRefusal, airgapBrowserRequestAllowed,
+} from "../airgap.js";
 
 const ENABLED = process.env.COMPUTER_USE_ENABLED === "true";
 
@@ -151,6 +154,18 @@ async function getSessionEntry(playwright, key) {
       entry.browser = await playwright.chromium.launch({ headless: true });
       entry.browser.on?.("disconnected", () => { if (_sessions.get(key) === entry) _sessions.delete(key); });
       entry.context = await entry.browser.newContext();
+      // Air-gap (audit M2): route-intercept every request so a local
+      // page cannot subresource/redirect/websocket out of the boundary.
+      if (isAirgapEnabled() && typeof entry.context.route === "function") {
+        await entry.context.route("**/*", async (route) => {
+          const reqUrl = typeof route.request === "function" ? route.request().url() : "";
+          if (airgapBrowserRequestAllowed(reqUrl)) {
+            if (typeof route.fallback === "function") return route.fallback();
+            return route.continue();
+          }
+          return route.abort("blockedbyclient");
+        });
+      }
       entry.page = await entry.context.newPage();
     })();
     try { await entry.ready; } catch (err) { _sessions.delete(key); throw err; }
@@ -178,6 +193,14 @@ export async function executeComputerUse(call, opts = {}) {
   }
 
   const { action, selector, text, url, scrollDirection, scrollAmount = 300, sandboxId } = call.args || {};
+
+  // Air-gap (audit M2): refuse external navigation before any browser
+  // launch — Chromium egress is invisible to the fetch guard. Actions
+  // without a URL act on the current (already gated) page.
+  if (url && (action === "navigate" || action === "screenshot")) {
+    const refusal = airgapBrowserRefusal(url, "computer-use");
+    if (refusal) return JSON.stringify(refusal);
+  }
 
   // Get or create the sandbox's browser session (A#36): the browser is
   // launched once per session and reused, never closed per action.
