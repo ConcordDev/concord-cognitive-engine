@@ -7,7 +7,7 @@
 # To fully pin with SHA256 digest (recommended for production):
 #   docker pull node:26-bookworm-slim && docker inspect --format='{{index .RepoDigests 0}}' node:26-bookworm-slim
 # Then replace: FROM node:26-bookworm-slim@sha256:<digest> AS base
-FROM node:26-bookworm-slim@sha256:2d49d876e96237d76de412761cf05dbfe5aee325cc4406a4d41d5824c5bb8beb AS base
+FROM node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS base
 
 # Apply OS security patches. The FROM above is digest-pinned, which freezes the
 # base at the bits it had when built — Debian security updates published
