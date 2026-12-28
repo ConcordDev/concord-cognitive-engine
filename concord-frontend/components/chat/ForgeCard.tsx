@@ -270,7 +270,7 @@ export default function ForgeCard({
       )}
       {actionTaken === 'listed' && (
         <div className="px-4 py-2 text-xs text-[color:var(--nb-ochre,#fbbf24)] bg-[var(--nb-hl,rgba(245,158,11,0.05))] border-t border-[color:var(--nb-ochre,rgba(245,158,11,0.1))]">
-          Saved and listed on marketplace. You keep 96% of every sale.
+          Saved and listed on marketplace. You keep 94% of every sale before citation royalties.
         </div>
       )}
 

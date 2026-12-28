@@ -121,7 +121,7 @@ export interface Catalogue {
   lots: Lot[]; total: number; page: number; pageSize: number; sort: string; inHouse: number;
   facets: { kind: Facet[]; domain: Facet[]; tag: Facet[]; license: Facet[]; price: { min: number; max: number; free: number } | null };
 }
-export interface Terms { currency: 'CC'; marketplaceFeeRate: number; universalFeeRate: number; combinedRate: number; example: { price: number; fee: number; sellerNet: number }; licenses: License[]; maxPrice: number; balance: number | null }
+export interface Terms { currency: 'CC'; marketplaceFeeRate: number; combinedRate: number; example: { price: number; fee: number; sellerNet: number }; licenses: License[]; maxPrice: number; balance: number | null }
 export interface LotDetail { lot: Lot; description: string; owned: boolean; isSeller: boolean; royalties: { contentId: string; creator: string; generation: number; rate: number | null }[]; moreFromSeller: Lot[]; terms: Terms; revenue?: number }
 export interface OpenDtu { id: string; title: string; summary: string; claims: string[]; definitions: string[]; examples: string[]; tags: string[]; domain: string | null; tier: string; words: number; file: { type: string | null; size: number | null } | null; parents: string[]; createdAt: string | null; fileHref?: string }
 export interface MyDtu { id: string; title: string; excerpt: string; tier: string; domain: string | null; tags: string[]; claims: number; words: number; file: { type: string | null } | null; isImage: boolean; listedAs: string | null; createdAt: string | null }

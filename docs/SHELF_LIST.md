@@ -57,7 +57,7 @@ The owner's calls on Dec 17: Pets folds into Home, Flashcards (`srs`) folds into
 | 31 | Whiteboard | `whiteboard` | Create | none | `docs/lens-specs/whiteboard-product-sheet.md` | not yet |
 | 32 | Sports | `sports` | Play | none | `docs/lens-specs/sports-product-sheet.md` | not yet |
 | 33 | Fashion | `fashion` | Everyday | none | `docs/lens-specs/fashion-product-sheet.md` | not yet |
-| 34 | Agents | `agents` | Talk and meet | `personas` | `docs/lens-specs/agents-product-sheet.md` | not yet |
+| 34 | Agents | `agents` | Talk and meet | `bot-builder`, `personas` | `docs/lens-specs/agents-product-sheet.md` | not yet |
 | 35 | Game Design | `game-design` | Create | none | `docs/lens-specs/game-design-product-sheet.md` | not yet |
 | 36 | Mind of Concord | `cognition` | Learn and explore | `affect`, `cri`, `dreams`, `genesis`, `metacognition`, `metalearning`, `resonance`, `root`, `understanding` | `docs/lens-specs/cognition-product-sheet.md` | not yet |
 | 37 | Chat (The Notebook) | `chat` | Talk and meet | `expert-mode` | identity shipped | not yet |
@@ -91,7 +91,7 @@ The owner's calls on Dec 17: Pets folds into Home, Flashcards (`srs`) folds into
 | 65 | Music (Liner Notes) | `music` | Create | none | identity shipped | not yet |
 | 66 | News (The Situation Room) | `news` | Learn and explore | none | identity shipped | not yet |
 | 67 | Podcast (The Transcript Page) | `podcast` | Create | none | identity shipped | not yet |
-| 68 | Retail (The Stall) | `retail` | Work | none | identity shipped | not yet |
+| 68 | Retail (The Stall) | `retail` | Work | `local-business` | identity shipped | not yet |
 | 69 | Studio (The Booth) | `studio` | Create | none | identity shipped | not yet |
 | 70 | Animation (The Light Table) | `animation` | Create | none | identity shipped | not yet |
 | 71 | DTUs (The Binder) | `dtus` | Learn and explore | none | identity shipped | not yet |

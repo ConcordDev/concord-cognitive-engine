@@ -7,7 +7,7 @@
 // Shape of a clawback, for a card purchase found by its PaymentIntent:
 //   - the buyer is debited their share (the CC credited to them, pro rata to
 //     the cash returned) — a REVERSAL row from the buyer;
-//   - the platform is debited its 1.46% purchase-fee share the same way;
+//   - the platform is debited its legacy 1.46% purchase-fee share the same way;
 //   - the coins leave the treasury, with the cash that actually left Concord
 //     (the refund, or the disputed amount plus Stripe's dispute fee).
 // The buyer's balance may go below zero when they already spent the coin.
@@ -119,6 +119,7 @@ export function clawBackTokenPurchase(db, { paymentIntentId, reason, fraction, c
         usdAmount: Math.max(0, Math.round(Number(cashOutCents) || 0)) / 100,
         userId: purchase.userId,
         refId: `clawback_burn:${tag}`,
+        internalCarveout: "clawback",
         requestId, ip,
       });
       if (!burn.ok) throw Object.assign(new Error("burn_failed"), { detail: burn.error });
@@ -198,6 +199,7 @@ export function restoreDisputedPurchase(db, { paymentIntentId, disputeId, cashIn
         usdAmount: Math.max(0, Math.round(Number(cashInCents) || 0)) / 100,
         userId: purchase.userId,
         refId: `dispute_won_mint:${disputeId}`,
+        internalCarveout: "clawback",
         requestId, ip,
       });
       if (!mint.ok) throw Object.assign(new Error("mint_failed"), { detail: mint.error });

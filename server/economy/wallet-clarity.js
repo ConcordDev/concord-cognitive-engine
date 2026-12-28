@@ -15,7 +15,7 @@ import { mintCoins } from "./coin-service.js";
 import { economyAudit } from "./audit.js";
 import { getBalance } from "./balances.js";
 import { earnedWithdrawableBalance, WITHDRAWAL_HOLD_HOURS } from "./withdrawals.js";
-import { FEES, UNIVERSAL_FEE_RATE, minWithdrawCoins } from "./fees.js";
+import { FEES, minWithdrawCoins } from "./fees.js";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_RECIPIENT_LEN = 254;
@@ -323,7 +323,7 @@ export function ledgerSummary(db, userId) {
       transferRate: FEES.TRANSFER,
       withdrawalRate: FEES.WITHDRAWAL,
       marketplaceRate: FEES.MARKETPLACE_PURCHASE,
-      marketplaceTotalRate: Math.round((FEES.MARKETPLACE_PURCHASE + UNIVERSAL_FEE_RATE) * 10000) / 10000,
+      marketplaceTotalRate: FEES.MARKETPLACE_PURCHASE,
       royaltyRate: FEES.ROYALTY_PAYOUT,
       minWithdrawCoins: minWithdrawCoins(),
       holdHours: WITHDRAWAL_HOLD_HOURS,

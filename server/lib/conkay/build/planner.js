@@ -422,7 +422,8 @@ export async function planBuild({ brief, answers = [], previous = null, chat, lo
     for (let more = 0; more < MAX_CONTINUATIONS && !extractJson(replyText) && looksTruncated(replyText); more++) {
       const cont = await chatBounded(chat, [...messages,
         { role: "assistant", content: replyText.slice(-MAX_REPLY_CHARS) },
-        { role: "user", content: "Your reply was cut off. Continue exactly where it stopped: no repetition, no other text." }], boundMs);
+        { role: "user", content: "Your reply was cut off. Continue exactly where it stopped: no repetition, no other text." }],
+        Math.max(1, Math.min(boundMs, endAt - Date.now())));
       if (!cont?.ok || !cont.text) break;
       replyText += stripThinking(cont.text).replace(/^\s*```(?:json)?\s*/i, "");
     }
@@ -440,16 +441,32 @@ export async function planBuild({ brief, answers = [], previous = null, chat, lo
     const asks = Array.isArray(plan.lookups) ? plan.lookups.filter((l) => l?.query).slice(0, MAX_LOOKUPS) : [];
     if (asks.length && !lookedUp && typeof lookup === "function") {
       lookedUp = true;
+      // Independent lookups run in parallel, bounded by the remaining
+      // budget; results keep ask order and per-lookup error honesty.
+      const lookupBounded = async (l) => {
+        const left = endAt - Date.now();
+        if (left <= 0) return { ok: false, error: "deadline exceeded before lookup" };
+        let timer = null;
+        try {
+          return await Promise.race([
+            Promise.resolve().then(() => lookup(String(l.query))),
+            new Promise((resolve) => { timer = setTimeout(
+              () => resolve({ ok: false, error: "lookup timed out at deadline" }),
+              Math.min(left, 30000)); }),
+          ]);
+        } catch (e) { return { ok: false, error: e.message }; }
+        finally { if (timer) clearTimeout(timer); }
+      };
+      const results = await Promise.all(asks.map(lookupBounded));
       const found = [];
-      for (const l of asks) {
-        let res = null;
-        try { res = await lookup(String(l.query)); } catch (e) { res = { ok: false, error: e.message }; }
+      asks.forEach((l, i) => {
+        const res = results[i];
         const hits = res?.ok ? (res.results || []).slice(0, 2) : [];
         for (const h of hits) sources.push({ for: l.for || l.query, query: l.query, book: h.book, section: h.section, url: h.url, passage: String(h.passage || "").slice(0, 600) });
         found.push(hits.length
           ? `For "${l.for || l.query}" (searched "${l.query}"):\n${hits.map((h) => `[${h.book}, ${h.section}] ${String(h.passage || "").slice(0, 600)}`).join("\n")}`
           : `For "${l.for || l.query}": nothing found${res?.error ? ` (${res.error})` : ""}. Ask the person or leave the value out; do not guess it.`);
-      }
+      });
       messages.push({ role: "user", content: `Textbook passages:\n\n${found.join("\n\n")}\n\nUse the values these passages state, cited as "<book>, <section>". Reply with the full revised JSON object, lookups empty.` });
       continue;
     }

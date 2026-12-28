@@ -144,7 +144,7 @@ export const CURRENCY_MAP = [
     file: "server/lib/auctions.js",
     class: CLASS_SPLIT,
     provenance:
-      "Provenance decides (SB-35): an auctioned user-made DTU settles in Concord Coin via the economy ledger + cascade; a game-made item settles in Sparks. Meshy/Tripo assets are game-made and not tradeable. The buy-order leg prices in unit_price_cc today.",
+      "Provenance decides (SB-35, implemented Phase 2b-1): an auctioned user-made DTU settles in Concord Coin via the canonical transaction engine escrow; a game-made item settles in Sparks with CC refused. Pre-2b legacy holds are returned to their owner, never settled. The buy-order leg prices in unit_price_cc today.",
     executingRow: "SB-35",
   },
   {
@@ -174,6 +174,13 @@ export const CURRENCY_MAP = [
     provenance:
       "Repairs and gameplay rewards paid in Sparks through currency.js, behind a flag that is off. It names the column only in a comment saying it never writes it.",
     executingRow: "CI-15",
+  },
+  {
+    file: "server/economy/writer-registry.js",
+    class: CLASS_SHARED,
+    provenance:
+      "The economy writer census. It names the retired column only in registry notes classifying the auction legacy-hold return; it reads and writes no balance.",
+    executingRow: "Phase 2b-1",
   },
   {
     file: "server/lib/concordia-dual-wallet-hud.js",

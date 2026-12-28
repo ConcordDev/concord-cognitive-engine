@@ -53,7 +53,7 @@ export default function AuctionLensPage() {
       <NorthStarFrame
         lensId="auction"
         crumb="Auction house"
-        subtitle="Time-bound bidding with 60s snipe protection and a 5% platform fee."
+        subtitle="Time-bound bidding with 60s snipe protection and a 6% marketplace fee."
         tabs={VIEWS.map((v) => ({ id: v.id, label: v.label, icon: v.icon, keys: v.keys, hint: v.hint }))}
         activeTab={active}
         onTab={(id) => setActive(id as AuctionView)}

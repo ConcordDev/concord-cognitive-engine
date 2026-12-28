@@ -5,9 +5,12 @@
 import { randomUUID } from "crypto";
 import { validateAmount, validateBalance } from "./validators.js";
 import { calculateFee, PLATFORM_ACCOUNT_ID, minWithdrawCoins } from "./fees.js";
-import { recordTransactionBatch, generateTxId } from "./ledger.js";
+import { generateTxId } from "./ledger.js";
+import { settleTransaction } from "./transaction-engine.js";
 import { burnCoins } from "./coin-service.js";
 import { isStripeSecretConfigured } from "../lib/stripe.js";
+import { ECONOMIC_POLICY, POLICY_VERSION } from "./policy-registry.js";
+import { evaluateWithdrawalControl, riskHoldFor } from "./recon-worker.js";
 
 function uid() {
   return "wd_" + randomUUID().replace(/-/g, "").slice(0, 16);
@@ -24,7 +27,7 @@ function nowISO() {
 // Withdrawal hold period: earnings must settle before withdrawal.
 // Exported so display surfaces (wallet-clarity ledger summary) quote the
 // same hold the gate enforces instead of restating the number.
-export const WITHDRAWAL_HOLD_HOURS = 48;
+export const WITHDRAWAL_HOLD_HOURS = ECONOMIC_POLICY.cashOut.holdHours; // ruled 48h
 
 // Concord Coin closed-loop / utility-token model.
 // Only EARNED CC is withdrawable to fiat. Purchased CC (Stripe TOKEN_PURCHASE)
@@ -73,6 +76,21 @@ export function earnedWithdrawableBalance(db, userId, { excludeWithdrawalId = nu
       )
   `).get(userId)?.cents || 0;
 
+  // Refunded/reversed earnings leave the eligible pool (Phase 5 pin):
+  // a canonical REFUND debit (seller bears gross) or compensating
+  // REVERSAL debit (chargeback/royalty reversal) from this user nets
+  // against settled earned credits. Without this, a refunded sale's
+  // headroom could withdraw purchased (spend-only) coin. Conservative
+  // by design: any REFUND/REVERSAL debit reduces eligibility.
+  const reversedCents = db.prepare(`
+    SELECT COALESCE(SUM(CAST(ROUND(amount * 100) AS INTEGER)), 0) AS cents
+    FROM economy_ledger
+    WHERE from_user_id = ?
+      AND status = 'complete'
+      AND ((type = 'REFUND' AND json_extract(metadata_json, '$.role') = 'debit')
+        OR type = 'REVERSAL')
+  `).get(userId)?.cents || 0;
+
   let claimedCents = 0;
   try {
     claimedCents = db.prepare(`
@@ -86,8 +104,9 @@ export function earnedWithdrawableBalance(db, userId, { excludeWithdrawalId = nu
 
   return {
     earnedSettled: earnedSettledCents / 100,
+    reversed: reversedCents / 100,
     claimed: claimedCents / 100,
-    eligible: Math.max(0, (earnedSettledCents - claimedCents) / 100),
+    eligible: Math.max(0, (earnedSettledCents - reversedCents - claimedCents) / 100),
   };
 }
 
@@ -107,10 +126,31 @@ const MAX_WITHDRAW_PER_DAY = Number(process.env.MAX_WITHDRAW_TOKENS_PER_DAY) || 
 export function requestWithdrawal(db, { userId, amount }) {
   const amountCheck = validateAmount(amount);
   if (!amountCheck.ok) return amountCheck;
-  // Spec D8: the minimum cash-out is 15 coin, on every path (not only the route).
+  // Ruled minimum cash-out is $5, on every path (not only the route).
   const minCoins = minWithdrawCoins();
   if (amount < minCoins) {
     return { ok: false, error: "below_minimum_withdrawal", min: minCoins };
+  }
+
+  // D6: velocity + risk-hold controls are wired into the production
+  // request path — a hold stops the request, velocity limits it.
+  const control = evaluateWithdrawalControl(db, { userId, amountCents: Math.round(amount * 100) });
+  if (!control.ok && control.error !== "velocity_limit_exceeded") return control;
+  if (!control.ok) {
+    // Velocity amount cap and the daily cap share the $5,000 bound:
+    // when the daily cap is the binding constraint keep its existing
+    // error contract (route maps it to 429); count-velocity still
+    // refuses as velocity_limit_exceeded below.
+    let used = 0;
+    try {
+      used = db.prepare(`SELECT COALESCE(SUM(amount), 0) AS total FROM economy_withdrawals
+        WHERE user_id = ? AND created_at > datetime('now', '-24 hours')
+          AND status IN ('pending','approved','processing','complete')`).get(userId)?.total || 0;
+    } catch { /* minimal builds */ }
+    if (used + amount > MAX_WITHDRAW_PER_DAY) {
+      return { ok: false, error: "daily_cap_exceeded", used, cap: MAX_WITHDRAW_PER_DAY };
+    }
+    return control;
   }
 
   let usedToday = 0;
@@ -163,7 +203,7 @@ export function requestWithdrawal(db, { userId, amount }) {
     VALUES (?, ?, ?, ?, ?, 'pending', ?, ?)
   `).run(id, userId, amount, fee, net, now, now);
 
-  return { ok: true, withdrawal: { id, userId, amount, fee, net, status: "pending", createdAt: now } };
+  return { ok: true, policyVersion: POLICY_VERSION, withdrawal: { id, userId, amount, fee, net, status: "pending", createdAt: now } };
 }
 
 /**
@@ -175,10 +215,12 @@ export function approveWithdrawal(db, { withdrawalId, reviewerId }) {
   if (wd.status !== "pending") return { ok: false, error: "withdrawal_not_pending", currentStatus: wd.status };
 
   const now = nowISO();
-  db.prepare(`
+  // Conditional: a concurrent reject/cancel that landed first wins.
+  const claim = db.prepare(`
     UPDATE economy_withdrawals SET status = 'approved', reviewed_by = ?, reviewed_at = ?, updated_at = ?
-    WHERE id = ?
+    WHERE id = ? AND status = 'pending'
   `).run(reviewerId, now, now, withdrawalId);
+  if (claim.changes !== 1) return { ok: false, error: "withdrawal_not_pending", currentStatus: db.prepare("SELECT status FROM economy_withdrawals WHERE id = ?").get(withdrawalId)?.status };
 
   return { ok: true, withdrawal: { ...wd, status: "approved", reviewed_by: reviewerId, reviewed_at: now } };
 }
@@ -192,10 +234,11 @@ export function rejectWithdrawal(db, { withdrawalId, reviewerId }) {
   if (wd.status !== "pending") return { ok: false, error: "withdrawal_not_pending", currentStatus: wd.status };
 
   const now = nowISO();
-  db.prepare(`
+  const claim = db.prepare(`
     UPDATE economy_withdrawals SET status = 'rejected', reviewed_by = ?, reviewed_at = ?, updated_at = ?
-    WHERE id = ?
+    WHERE id = ? AND status = 'pending'
   `).run(reviewerId, now, now, withdrawalId);
+  if (claim.changes !== 1) return { ok: false, error: "withdrawal_not_pending", currentStatus: db.prepare("SELECT status FROM economy_withdrawals WHERE id = ?").get(withdrawalId)?.status };
 
   return { ok: true, withdrawal: { ...wd, status: "rejected", reviewed_by: reviewerId, reviewed_at: now } };
 }
@@ -208,6 +251,10 @@ export function processWithdrawal(db, { withdrawalId, requestId, ip }) {
   const wd = db.prepare("SELECT * FROM economy_withdrawals WHERE id = ?").get(withdrawalId);
   if (!wd) return { ok: false, error: "withdrawal_not_found" };
   if (wd.status !== "approved") return { ok: false, error: "withdrawal_not_approved", currentStatus: wd.status };
+
+  // D6: a risk hold placed after approval stops processing.
+  const hold = riskHoldFor(db, wd.user_id);
+  if (hold) return { ok: false, error: "risk_hold", holdId: hold.id, reason: hold.reason };
 
   // A cash-out is money leaving Concord. With no payout rail (Stripe off) this
   // used to debit the creator and mark the withdrawal 'complete' with nothing
@@ -228,46 +275,28 @@ export function processWithdrawal(db, { withdrawalId, requestId, ip }) {
   const now = nowISO();
 
   const doProcess = db.transaction(() => {
-    // Debit user
-    const entries = [{
-      id: generateTxId(),
-      type: "WITHDRAWAL",
-      from: wd.user_id,
-      to: null,
-      amount: wd.amount,
-      fee: wd.fee,
-      net: wd.net,
-      status: "complete",
-      metadata: { withdrawalId, batchId, role: "debit" },
-      requestId,
-      ip,
-    }];
+    // Canonical withdrawal legs (Phase 2b-1): gross debit + 1%-cap-$25
+    // fee to platform + external net, conserved and policy-stamped.
+    // Earned/balance/rail checks above are the authorization; the
+    // engine stamps internalKind earned_withdrawal (money-off carve-out).
+    const settled = settleTransaction(db, {
+      type: "withdrawal", payerId: wd.user_id, amount: wd.amount,
+      refId: `withdrawal:${withdrawalId}`,
+      internalKind: "earned_withdrawal",
+      metadata: { withdrawalId },
+      requestId, ip,
+    });
+    if (!settled.ok) throw new Error(`withdrawal_settle_failed:${settled.error}`);
+    const results = settled.transactions;
 
-    // Fee to platform
-    if (wd.fee > 0) {
-      entries.push({
-        id: generateTxId(),
-        type: "FEE",
-        from: null,
-        to: PLATFORM_ACCOUNT_ID,
-        amount: wd.fee,
-        fee: 0,
-        net: wd.fee,
-        status: "complete",
-        metadata: { withdrawalId, batchId, role: "fee", sourceType: "WITHDRAWAL" },
-        requestId,
-        ip,
-      });
-    }
-
-    const results = recordTransactionBatch(db, entries);
-
-    // Update withdrawal status
-    db.prepare(`
+    // Update withdrawal status — conditional claim inside the same
+    // transaction, so a second processor can never also complete it.
+    const claim = db.prepare(`
       UPDATE economy_withdrawals
       SET status = 'complete', ledger_id = ?, processed_at = ?, updated_at = ?
-      WHERE id = ?
+      WHERE id = ? AND status = 'approved'
     `).run(results[0].id, now, now, withdrawalId);
+    if (claim.changes !== 1) throw new Error("withdrawal_already_processed");
 
     // The net is paid out, so it leaves the treasury in the same transaction
     // (spec P0, R9); the fee coin stays backed in the platform account.
@@ -275,6 +304,7 @@ export function processWithdrawal(db, { withdrawalId, requestId, ip }) {
       amount: wd.net,
       userId: wd.user_id,
       refId: `withdrawal_burn:${withdrawalId}`,
+      internalCarveout: "earned_withdrawal",
       requestId,
       ip,
     });
@@ -302,9 +332,10 @@ export function cancelWithdrawal(db, { withdrawalId, userId }) {
   if (wd.status !== "pending") return { ok: false, error: "can_only_cancel_pending", currentStatus: wd.status };
 
   const now = nowISO();
-  db.prepare(`
-    UPDATE economy_withdrawals SET status = 'cancelled', updated_at = ? WHERE id = ?
+  const claim = db.prepare(`
+    UPDATE economy_withdrawals SET status = 'cancelled', updated_at = ? WHERE id = ? AND status = 'pending'
   `).run(now, withdrawalId);
+  if (claim.changes !== 1) return { ok: false, error: "can_only_cancel_pending", currentStatus: db.prepare("SELECT status FROM economy_withdrawals WHERE id = ?").get(withdrawalId)?.status };
 
   return { ok: true, withdrawal: { ...wd, status: "cancelled" } };
 }

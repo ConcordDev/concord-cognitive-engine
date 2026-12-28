@@ -524,14 +524,20 @@ export function AssemblyViewer({ assembly, viewOnly = false, glbUrl = null, hdri
   };
   useEffect(() => {
     if (!playing) return;
-    const t = setInterval(() => {
-      setExplode((v) => {
-        const n = Math.min(EXPLODE_SUBSYSTEMS.length, Math.floor(v) + 1);
-        if (n >= EXPLODE_SUBSYSTEMS.length) setPlaying(false);
-        return n;
-      });
-    }, 1100);
-    return () => clearInterval(t);
+    let raf = 0; let last = performance.now();
+    const tick = (now: number) => {
+      if (now - last >= 1100) {
+        last = now;
+        setExplode((v) => {
+          const n = Math.min(EXPLODE_SUBSYSTEMS.length, Math.floor(v) + 1);
+          if (n >= EXPLODE_SUBSYSTEMS.length) setPlaying(false);
+          return n;
+        });
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
   }, [playing]);
   const [sectionAxis, setSectionAxis] = useState<'x' | 'y' | 'z' | null>(null);
   const [sectionPos, setSectionPos] = useState(2);

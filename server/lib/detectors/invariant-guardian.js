@@ -11,15 +11,14 @@ import { walk, readSafe, makeReport, makeError, lineOf, relPath } from "./_frame
 const REQUIRED_CONSTANTS = [
   // file glob -> [ { name, expected, regex } ]
   {
-    file: "server/lib/creative-marketplace-constants.js",
-    // Constants are object-literal entries (`KEY: value,`) — not assignments.
+    // Ruled 2026-12-26: single source is the policy registry; creative
+    // constants derive from it (no restated 2%+4% split to drift).
+    file: "server/economy/policy-registry.js",
     rules: [
-      { name: "PLATFORM_FEE_RATE", expected: "0.02", regex: /PLATFORM_FEE_RATE\s*[:=]\s*([0-9.]+)/ },
-      { name: "MARKETPLACE_FEE_RATE", expected: "0.04", regex: /MARKETPLACE_FEE_RATE\s*[:=]\s*([0-9.]+)/ },
-      { name: "INITIAL_ROYALTY_RATE", expected: "0.21", regex: /INITIAL_ROYALTY_RATE\s*[:=]\s*([0-9.]+)/ },
-      { name: "ROYALTY_HALVING", expected: "2", regex: /ROYALTY_HALVING\s*[:=]\s*([0-9.]+)/ },
-      { name: "ROYALTY_FLOOR", expected: "0.0005", regex: /ROYALTY_FLOOR\s*[:=]\s*([0-9.]+)/ },
-      { name: "MAX_CASCADE_DEPTH", expected: "50", regex: /MAX_CASCADE_DEPTH\s*[:=]\s*([0-9.]+)/ },
+      { name: "marketplace.rate", expected: "0.06", regex: /marketplace:\s*\{[^}]*rate:\s*([0-9.]+)/s },
+      { name: "royalty.initialRate", expected: "0.21", regex: /initialRate:\s*([0-9.]+)/ },
+      { name: "royalty.floorRate", expected: "0.0005", regex: /floorRate:\s*([0-9.]+)/ },
+      { name: "royalty.maxDepth", expected: "50", regex: /maxDepth:\s*([0-9.]+)/ },
     ],
   },
   {

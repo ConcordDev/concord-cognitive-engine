@@ -12,7 +12,7 @@ import dynamic from 'next/dynamic';
 import { Play } from 'lucide-react';
 import { useMediaStore } from '@/store/media';
 import type { ComposedSong } from '@/lib/daw/render-song';
-import type { BuildReport, BuildSizing } from '@/lib/conkay/build-report';
+import { isBuildReport, type BuildReport, type BuildSizing } from '@/lib/conkay/build-report';
 import { SongArtifactPlayer } from './SongArtifactPlayer';
 import { ApprovalCard } from './ApprovalCard';
 
@@ -78,6 +78,76 @@ function meshSizeCaption(a: ChatArtifact): string {
   }
   if (a.units === 'unitless' || a.scaleNote === 'unitless (not to scale)') return 'unitless (not to scale) · ';
   return '';
+}
+
+
+const VERDICT_LABEL: Record<string, string> = {
+  fails: 'Fails a check', passes_checked: 'Passes the checks that ran',
+  unchecked: 'Not checked', mismatch: 'Mismatch with the brief',
+};
+
+/** Build report card: verdict, checks, gaps — honest, nothing invented. */
+export function BuildReportCard({ a }: { a: ChatArtifact }) {
+  const r = a.report as BuildReport;
+  return (
+    <div data-testid="build-report-card" className="max-w-md space-y-2 rounded-lg bg-white/[0.04] p-3 ring-1 ring-white/10 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <strong>{a.title || 'Build report'}</strong>
+        <span>{VERDICT_LABEL[r.verdict] || r.verdict}</span>
+      </div>
+      {r.headline && <p>{r.headline}</p>}
+      {a.summary && <p className="text-xs opacity-80">{a.summary}</p>}
+      {r.checked.length > 0 ? (
+        <ul className="space-y-1">
+          {r.checked.map((c, i) => (
+            <li key={i} className="flex flex-wrap justify-between gap-2">
+              <span>{c.pass ? '✓' : '✗'} {c.targetName || c.target} — {c.check}</span>
+              <span className="text-xs opacity-80">
+                {c.demand} / {c.capacity}
+                {typeof c.utilization === 'number' ? ` · ${Math.round(c.utilization * 100)}%` : ''}
+                {c.basis ? ` · ${c.basis}` : ''}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : <p className="text-xs opacity-80">No solver checks ran for this build.</p>}
+      {r.gaps.length > 0 && (
+        <div>
+          <p className="font-medium">Not checked / gaps</p>
+          <ul className="list-disc pl-5 text-xs opacity-90">
+            {r.gaps.map((g, i) => <li key={i}>{g.targetName || g.target}: {g.reason}{g.needs ? ` (needs ${g.needs})` : ''}</li>)}
+          </ul>
+        </div>
+      )}
+      {r.computed?.length > 0 && (
+        <ul className="space-y-1 text-xs opacity-90">
+          {r.computed.map((c, i) => (
+            <li key={i}>{c.targetName || c.target}: {(c.outputs || []).map((o) => `${o.name} ${o.value}`).join(', ')}{c.note ? ` — ${c.note}` : ''}</li>
+          ))}
+        </ul>
+      )}
+      {r.questions?.length > 0 && (
+        <ul className="list-disc pl-5 text-xs opacity-90">
+          {r.questions.map((q, i) => <li key={i}>{q.ask}{q.blocking ? ' (blocking)' : ''}</li>)}
+        </ul>
+      )}
+      {r.assumptions?.length > 0 && (
+        <p className="text-xs opacity-80">Assumptions: {r.assumptions.join('; ')}</p>
+      )}
+      {r.sources?.length > 0 && (
+        <p className="text-xs opacity-80">Sources: {r.sources.map((x) => `${x.book} ${x.section}`).join('; ')}</p>
+      )}
+      {r.deepCheck?.status === 'not_run' && (
+        <p className="text-xs opacity-80">Deep solid check not run{r.deepCheck.reason ? `: ${r.deepCheck.reason}` : ''}.</p>
+      )}
+      {a.sizing && (
+        <p className="text-xs opacity-80">
+          Sizing: {a.sizing.feasible ? 'feasible' : 'not feasible'} after {a.sizing.evaluations} evaluations
+          {a.sizing.message ? ` — ${a.sizing.message}` : ''}
+        </p>
+      )}
+    </div>
+  );
 }
 
 const SAFE_SRC = /^(?:https?:\/\/|\/|data:(?:image|audio)\/)/i;
@@ -200,6 +270,9 @@ export function ChatArtifacts({ artifacts, onShowMesh }: {
               </div>
             </div>
           );
+        }
+        if ((kind === 'build' || kind === 'report' || a.report) && isBuildReport(a.report)) {
+          return <BuildReportCard key={i} a={a} />;
         }
         return null;
       })}

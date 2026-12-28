@@ -12,8 +12,12 @@
  * (source URL, timestamps, engine version) suitable for DTU creation.
  */
 
+import http from "node:http";
+import net from "node:net";
+import { randomBytes, timingSafeEqual } from "node:crypto";
 import logger from "../logger.js";
 import { fetchPublicUrl } from "./public-fetch.js";
+import { validateSafeFetchUrl, fetchWithPinnedIp, isPrivateIpAddress } from "./ssrf-guard.js";
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
@@ -131,6 +135,246 @@ function registerCleanup(browser) {
   process.on("beforeExit", cleanup);
 }
 
+
+// ── Browser URL guard ────────────────────────────────────────────────────────
+//
+// Every request a page makes — the first navigation, each redirect hop,
+// sub-resources, frame and popup loads — is checked before any connection
+// and then fetched through the pinned transport, so the connection lands
+// on the exact address that was checked (no second, unchecked resolution
+// by the browser). The handler is registered on the context, so pages,
+// frames, and popups created later inherit it. WebSockets cannot be
+// pinned this way, so they are refused; service workers are blocked at
+// context creation so they cannot fetch outside this handler.
+
+const GUARD_MAX_BYTES = 16 * 1024 * 1024;
+const GUARD_TIMEOUT_MS = 30_000;
+// Schemes that never leave the page; everything else non-http(s) is refused.
+const IN_PAGE_SCHEMES = new Set(["data:", "blob:", "about:"]);
+
+/**
+ * Check one browser target URL. Returns the validator's check object;
+ * `ok:false` means the target must not be connected to.
+ */
+export async function checkBrowserUrl(url, deps = {}) {
+  let parsed;
+  try { parsed = new URL(String(url)); } catch { return { ok: false, error: "Invalid URL" }; }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    return { ok: false, error: `Disallowed URL scheme: ${parsed.protocol}` };
+  }
+  const validate = deps.validate || validateSafeFetchUrl;
+  return validate(parsed.toString());
+}
+
+
+const BLOCKED_FIRST_HOSTS = new Set(["localhost", "metadata.google.internal", "metadata.goog"]);
+
+/**
+ * Synchronous first-address screen run before navigating: scheme, literal
+ * non-public addresses, and well-known local/metadata names. Hostnames are
+ * resolved and checked per-request by the context guard (which also pins
+ * the connection), so no DNS happens here.
+ */
+export function checkFirstBrowserUrl(url) {
+  let parsed;
+  try { parsed = new URL(String(url)); } catch { return { ok: false, error: "Invalid URL" }; }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    return { ok: false, error: `Disallowed URL scheme: ${parsed.protocol}` };
+  }
+  if (parsed.username || parsed.password) {
+    return { ok: false, error: "URLs with embedded credentials are not allowed" };
+  }
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+  if (!host || BLOCKED_FIRST_HOSTS.has(host) || host.endsWith(".localhost")) {
+    return { ok: false, error: "Blocked host" };
+  }
+  if (/^[0-9.]+$/.test(host) || host.includes(":")) {
+    if (isPrivateIpAddress(host)) return { ok: false, error: "Blocked address" };
+  }
+  return { ok: true };
+}
+
+export async function installBrowserUrlGuard(context, deps = {}) {
+  const fetchPinned = deps.fetchPinned || fetchWithPinnedIp;
+  await context.route("**/*", async (route, request) => {
+    const url = request.url();
+    let parsed;
+    try { parsed = new URL(url); } catch { await route.abort("blockedbyclient").catch(() => {}); return; }
+    if (IN_PAGE_SCHEMES.has(parsed.protocol)) {
+      await route.continue().catch(() => {});
+      return;
+    }
+    try {
+      const check = await checkBrowserUrl(url, deps);
+      if (!check.ok) { await route.abort("blockedbyclient"); return; }
+      const headers = { ...(request.headers?.() || {}) };
+      for (const h of ["host", "content-length", "accept-encoding", "connection"]) delete headers[h];
+      let body;
+      try { body = request.postDataBuffer?.() || undefined; } catch { body = undefined; }
+      // Redirect hops are re-checked and re-pinned inside the transport;
+      // a hop to a refused address throws and the request is aborted.
+      const res = await fetchPinned(check, {
+        method: request.method?.() || "GET",
+        headers,
+        body,
+        maxBytes: GUARD_MAX_BYTES,
+        timeoutMs: GUARD_TIMEOUT_MS,
+      });
+      const outHeaders = {};
+      res.headers?.forEach?.((value, key) => { outHeaders[key] = value; });
+      // Speculation-Rules is dropped here: a header-delivered ruleset
+      // would start speculative loads the route guard never sees. The
+      // guard proxy below is the backstop for every other spelling.
+      for (const h of ["content-encoding", "content-length", "transfer-encoding", "connection", "speculation-rules"]) delete outHeaders[h];
+      const buf = res.status === 204 || res.status === 304
+        ? Buffer.alloc(0)
+        : Buffer.from(await res.arrayBuffer());
+      await route.fulfill({ status: res.status, headers: outHeaders, body: buf });
+    } catch {
+      await route.abort("failed").catch(() => {});
+    }
+  });
+  // Fail closed: without websocket interception a page could open a
+  // socket straight to a non-public address, bypassing the route guard.
+  if (typeof context.routeWebSocket !== "function") {
+    throw new Error("browser context cannot intercept websockets; refusing to navigate unguarded");
+  }
+  await context.routeWebSocket("**/*", async (ws) => {
+    try { await ws.close({ code: 1008, reason: "blocked" }); } catch { /* already closed */ }
+  });
+}
+
+// ── Guard proxy (speculation backstop) ───────────────────────────────────────
+//
+// Context routing does not see speculative loads: a speculation-rules
+// prefetch/prerender (static script, dynamically injected script, or
+// Speculation-Rules response header) connects straight from the browser
+// to the target, bypassing the route guard entirely — verified live
+// against a loopback target. The context therefore also runs behind a
+// loopback proxy that applies the same check to anything the browser
+// tries to connect to directly: plain-HTTP requests are validated and
+// fetched through the pinned transport, CONNECT tunnels are opened only
+// to the validated address on port 443, and upgrades (websockets) are
+// refused. Normal page traffic is fulfilled by the route guard and
+// never reaches the proxy; only bypass traffic does. The proxy requires
+// a per-instance credential so other local processes cannot use it as
+// an open relay.
+
+export async function createGuardProxy(deps = {}) {
+  const fetchPinned = deps.fetchPinned || fetchWithPinnedIp;
+  const username = "concord-guard";
+  const password = randomBytes(24).toString("hex");
+  const expectedAuth = `Basic ${Buffer.from(`${username}:${password}`).toString("base64")}`;
+  const authorized = (req) => {
+    const got = String(req.headers?.["proxy-authorization"] || "");
+    const a = Buffer.from(got);
+    const b = Buffer.from(expectedAuth);
+    return a.length === b.length && timingSafeEqual(a, b);
+  };
+
+  const server = http.createServer(async (req, res) => {
+    if (!authorized(req)) {
+      res.writeHead(407, { "proxy-authenticate": 'Basic realm="concord-guard"' });
+      res.end();
+      return;
+    }
+    try {
+      const check = await checkBrowserUrl(req.url, deps);
+      if (!check.ok) { res.writeHead(403); res.end(); return; }
+      const chunks = [];
+      let size = 0;
+      for await (const chunk of req) {
+        size += chunk.length;
+        if (size > GUARD_MAX_BYTES) { res.writeHead(413); res.end(); req.destroy(); return; }
+        chunks.push(chunk);
+      }
+      const headers = { ...(req.headers || {}) };
+      for (const h of ["host", "content-length", "accept-encoding", "connection", "proxy-authorization", "proxy-connection"]) delete headers[h];
+      const upstream = await fetchPinned(check, {
+        method: req.method || "GET",
+        headers,
+        body: chunks.length ? Buffer.concat(chunks) : undefined,
+        maxBytes: GUARD_MAX_BYTES,
+        timeoutMs: GUARD_TIMEOUT_MS,
+      });
+      const outHeaders = {};
+      upstream.headers?.forEach?.((value, key) => { outHeaders[key] = value; });
+      for (const h of ["content-encoding", "content-length", "transfer-encoding", "connection", "speculation-rules"]) delete outHeaders[h];
+      const buf = upstream.status === 204 || upstream.status === 304
+        ? Buffer.alloc(0)
+        : Buffer.from(await upstream.arrayBuffer());
+      outHeaders["content-length"] = String(buf.length);
+      res.writeHead(upstream.status, outHeaders);
+      res.end(buf);
+    } catch {
+      if (!res.headersSent) res.writeHead(502);
+      res.end();
+    }
+  });
+
+  server.on("connect", async (req, clientSocket, head) => {
+    const refuse = (status) => {
+      clientSocket.write(`HTTP/1.1 ${status} Forbidden\r\nConnection: close\r\n\r\n`);
+      clientSocket.destroy();
+    };
+    if (!authorized(req)) { refuse(407); return; }
+    // req.url is the authority (host:port). Only TLS to a validated
+    // public address on the standard port is tunnelled; anything else
+    // the route guard would have handled is not speculative traffic.
+    let authority;
+    try { authority = new URL(`https://${req.url}`); } catch { refuse(403); return; }
+    if (authority.port && authority.port !== "443") { refuse(403); return; }
+    let check;
+    try {
+      check = await checkBrowserUrl(authority.toString(), deps);
+    } catch { refuse(403); return; }
+    if (!check.ok || !check.resolvedIp) { refuse(403); return; }
+    const upstream = net.connect(443, check.resolvedIp, () => {
+      clientSocket.write("HTTP/1.1 200 Connection Established\r\n\r\n");
+      if (head?.length) upstream.write(head);
+      upstream.pipe(clientSocket);
+      clientSocket.pipe(upstream);
+    });
+    upstream.setTimeout(GUARD_TIMEOUT_MS, () => upstream.destroy());
+    upstream.on("error", () => clientSocket.destroy());
+    clientSocket.on("error", () => upstream.destroy());
+  });
+
+  // WebSocket (and any other) upgrades are refused, matching the
+  // route-level websocket block.
+  server.on("upgrade", (req, socket) => {
+    socket.write("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+    socket.destroy();
+  });
+
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  server.unref();
+  const { port } = server.address();
+  return {
+    proxy: { server: `http://127.0.0.1:${port}`, username, password },
+    close: () => new Promise((resolve) => server.close(() => resolve())),
+  };
+}
+
+let _guardProxyPromise = null;
+function ensureGuardProxy() {
+  if (!_guardProxyPromise) {
+    _guardProxyPromise = createGuardProxy().catch((err) => {
+      _guardProxyPromise = null;
+      throw err;
+    });
+  }
+  return _guardProxyPromise;
+}
+
+async function launchBrowser() {
+  const launch = _ensureBrowserOverride || ensureBrowser;
+  return launch();
+}
+
 /**
  * Create a fresh page with standard settings.
  * @param {import('playwright').Browser} browser
@@ -138,12 +382,27 @@ function registerCleanup(browser) {
  * @returns {Promise<import('playwright').Page>}
  */
 async function createPage(browser, opts = {}) {
+  // The guard proxy is part of the URL guard: without it speculative
+  // loads connect unchecked, so a proxy that cannot start means no
+  // navigation at all (fail closed, same as the websocket check).
+  const guardProxy = await ensureGuardProxy();
   const context = await browser.newContext({
     viewport: opts.viewport || DEFAULT_VIEWPORT,
     userAgent: opts.userAgent || USER_AGENT,
-    ignoreHTTPSErrors: true,
     javaScriptEnabled: opts.javaScriptEnabled !== false,
+    serviceWorkers: "block",
+    proxy: guardProxy.proxy,
   });
+
+  // URL guard first: later-registered routes run first, so the optional
+  // media block below still short-circuits before any fetch happens.
+  // If the guard cannot be installed the context is closed, never used.
+  try {
+    await installBrowserUrlGuard(context);
+  } catch (err) {
+    await context.close().catch(() => {});
+    throw err;
+  }
 
   // Block heavy resources when we only need text content
   if (opts.blockMedia) {
@@ -199,10 +458,13 @@ export class BrowserEngine {
    */
   async fetchRenderedPage(url, options = {}) {
     if (!url) throw new Error("url is required");
+    const firstCheck = checkFirstBrowserUrl(url);
+    if (!firstCheck.ok) {
+      return { ok: false, error: "target blocked (private or invalid address)", url, provenance: provenance(url, { error: "blocked", rendered: false }) };
+    }
     let browser;
     try {
-      const launch = _ensureBrowserOverride || ensureBrowser;
-      browser = await launch();
+      browser = await launchBrowser();
     } catch (err) {
       if (isChromiumUnavailable(err)) {
         logger.warn?.(`[browser-engine] Chromium unavailable; using fetch fallback for ${url}: ${err?.message}`);
@@ -292,7 +554,9 @@ export class BrowserEngine {
    */
   async screenshot(url, options = {}) {
     if (!url) throw new Error("url is required");
-    const browser = await ensureBrowser();
+    const firstCheck = checkFirstBrowserUrl(url);
+    if (!firstCheck.ok) return { ok: false, error: "target blocked (private or invalid address)", url, provenance: provenance(url, { error: "blocked" }) };
+    const browser = await launchBrowser();
     const page = await createPage(browser, {
       timeout: options.timeout || this.timeout,
       viewport: options.viewport || this.viewport,
@@ -352,7 +616,9 @@ export class BrowserEngine {
     if (!selectors || typeof selectors !== "object") {
       throw new Error("selectors must be an object mapping names to CSS selectors");
     }
-    const browser = await ensureBrowser();
+    const firstCheck = checkFirstBrowserUrl(url);
+    if (!firstCheck.ok) return { ok: false, error: "target blocked (private or invalid address)", url, provenance: provenance(url, { error: "blocked" }) };
+    const browser = await launchBrowser();
     const page = await createPage(browser, {
       timeout: options.timeout || this.timeout,
       viewport: this.viewport,
@@ -426,7 +692,9 @@ export class BrowserEngine {
     if (!Array.isArray(fields) || fields.length === 0) {
       throw new Error("fields must be a non-empty array of {selector, value}");
     }
-    const browser = await ensureBrowser();
+    const firstCheck = checkFirstBrowserUrl(url);
+    if (!firstCheck.ok) return { ok: false, error: "target blocked (private or invalid address)", url, provenance: provenance(url, { error: "blocked" }) };
+    const browser = await launchBrowser();
     const page = await createPage(browser, {
       timeout: options.timeout || this.timeout,
       viewport: this.viewport,
@@ -517,7 +785,9 @@ export class BrowserEngine {
    */
   async scrollAndCapture(url, options = {}) {
     if (!url) throw new Error("url is required");
-    const browser = await ensureBrowser();
+    const firstCheck = checkFirstBrowserUrl(url);
+    if (!firstCheck.ok) return { ok: false, error: "target blocked (private or invalid address)", url, provenance: provenance(url, { error: "blocked" }) };
+    const browser = await launchBrowser();
     const page = await createPage(browser, {
       timeout: options.timeout || this.timeout,
       viewport: this.viewport,
@@ -675,6 +945,8 @@ function decodeHtmlEntities(s) {
     .replace(/&gt;/gi, ">")
     .replace(/&quot;/gi, '"')
     .replace(/&apos;|&#0*39;/gi, "'")
+    .replace(/&sol;/gi, "/")
+    .replace(/&colon;/gi, ":")
     .replace(/&#x([0-9a-f]+);/gi, (_, h) => safeCodePoint(parseInt(h, 16)))
     .replace(/&#(\d+);/g, (_, d) => safeCodePoint(parseInt(d, 10)))
     .replace(/&amp;/gi, "&");
@@ -685,26 +957,32 @@ function safeCodePoint(n) {
   try { return String.fromCodePoint(n); } catch { return ""; }
 }
 
-const _SKIP_HTML = new Set(["script", "style", "noscript", "head"]);
+// script/style/noscript are raw text, textarea is RCDATA, template
+// content is inert, head is chrome: none of their text is readable
+// page text, and markup spelled inside them is not markup.
+const _SKIP_HTML = new Set(["script", "style", "noscript", "head", "textarea", "template"]);
 const _BLOCK_HTML = new Set(["br", "p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "li", "tr", "blockquote", "section", "article"]);
 
 function isHtmlSpace(c) {
   return c === " " || c === "\n" || c === "\r" || c === "\t" || c === "\f";
 }
 
-function isHtmlNameChar(c) {
-  const code = c.charCodeAt(0);
-  return (code >= 48 && code <= 57)
-    || (code >= 65 && code <= 90)
-    || (code >= 97 && code <= 122)
-    || c === ":" || c === "-" || c === "_";
-}
-
 /**
- * One tag starting at `src[start] === "<"`.
- * Closing names may have whitespace before `>` (`</script >`, `</SCRIPT>`).
- * Returns null when `<` is not a tag so the caller keeps that character.
- * An unclosed `<...` with no `>` is literal text through EOF (still one pass).
+ * One tag starting at `src[start] === "<"`, parsed the way a
+ * tokenizer reads it. Tag names run to ASCII whitespace, "/", or
+ * ">" — NBSP/VT are name characters in HTML, so
+ * <script\u00a0type=...> is an unknown element, not a script. A
+ * start/end tag needs an ASCII letter after "<"/"</"; anything else
+ * is literal text or a bogus comment. Attributes are parsed
+ * properly (quoted values may contain ">" and "/>", duplicate names
+ * keep the first value, an unquoted value swallows a trailing "/"
+ * so <foo a=b/> is NOT self-closing, and a stray "/" before an
+ * attribute name or before ">" with space after it is reconsumed,
+ * not self-closing) because foreign-content tracking depends on
+ * them: annotation-xml encoding and font color/face/size decide
+ * integration points and breakouts. Returns null when `<` is not a
+ * tag so the caller keeps that character. An unclosed `<...` with
+ * no `>` is literal text through EOF (still one pass).
  */
 function readHtmlTag(src, start) {
   const n = src.length;
@@ -721,47 +999,136 @@ function readHtmlTag(src, start) {
     closing = true;
     i += 1;
   }
-  while (i < n && isHtmlSpace(src[i])) i += 1;
+  if (!/[a-z]/i.test(src[i] || "")) return null;
   const nameStart = i;
-  while (i < n && isHtmlNameChar(src[i])) i += 1;
-  if (i === nameStart) return null;
+  while (i < n && !isHtmlSpace(src[i]) && src[i] !== "/" && src[i] !== ">") i += 1;
   const name = src.slice(nameStart, i);
-  let quote = "";
-  let closed = false;
-  let selfClosing = false;
+  const attrs = new Map();
   while (i < n) {
-    const c = src[i];
-    if (quote) {
-      if (c === quote) quote = "";
-      i += 1;
+    while (i < n && isHtmlSpace(src[i])) i += 1;
+    if (i >= n) break;
+    if (src[i] === ">") return { name, closing, attrs, selfClosing: false, end: i + 1 };
+    if (src[i] === "/") {
+      if (src[i + 1] === ">") return { name, closing, attrs, selfClosing: true, end: i + 2 };
+      i += 1; // stray slash: reconsumed as before-attribute-name
       continue;
     }
-    if (c === '"' || c === "'") {
-      quote = c;
+    const attrStart = i;
+    while (i < n && !isHtmlSpace(src[i]) && src[i] !== "=" && src[i] !== "/" && src[i] !== ">") i += 1;
+    const attrName = src.slice(attrStart, i).toLowerCase();
+    while (i < n && isHtmlSpace(src[i])) i += 1;
+    let value = "";
+    if (src[i] === "=") {
       i += 1;
-      continue;
+      while (i < n && isHtmlSpace(src[i])) i += 1;
+      const quote = src[i];
+      if (quote === '"' || quote === "'") {
+        const valueStart = i + 1;
+        const valueEnd = src.indexOf(quote, valueStart);
+        if (valueEnd < 0) return { literal: true, end: n };
+        value = src.slice(valueStart, valueEnd);
+        i = valueEnd + 1;
+      } else {
+        const valueStart = i;
+        while (i < n && !isHtmlSpace(src[i]) && src[i] !== ">") i += 1;
+        value = src.slice(valueStart, i);
+      }
     }
-    if (c === "/") {
-      selfClosing = true;
-      i += 1;
-      continue;
-    }
-    if (c === ">") {
-      closed = true;
-      i += 1;
-      break;
-    }
-    if (!isHtmlSpace(c)) selfClosing = false;
-    i += 1;
+    if (attrName && !attrs.has(attrName)) attrs.set(attrName, decodeHtmlEntities(value));
   }
-  if (!closed) return { literal: true, end: n };
-  return { name, closing, selfClosing, end: i };
+  return { literal: true, end: n };
+}
+
+const _VOID_HTML = new Set([
+  "area", "base", "br", "col", "embed", "hr", "img", "input", "link",
+  "meta", "param", "source", "track", "wbr",
+]);
+// Start tags that break out of foreign content (svg/math) back into
+// HTML parsing. <font> only breaks out with color/face/size present.
+const _FOREIGN_BREAKOUT = new Set([
+  "b", "big", "blockquote", "body", "br", "center", "code", "dd", "div",
+  "dl", "dt", "em", "embed", "h1", "h2", "h3", "h4", "h5", "h6", "head",
+  "hr", "i", "img", "li", "listing", "menu", "meta", "nobr", "ol", "p",
+  "pre", "ruby", "s", "small", "span", "strong", "strike", "sub", "sup",
+  "table", "tt", "u", "ul", "var",
+]);
+const _MATH_TEXT_INTEGRATION = new Set(["mi", "mo", "mn", "ms", "mtext"]);
+const _SVG_INTEGRATION = new Set(["foreignobject", "desc", "title"]);
+
+function _attrValue(attrs, name) {
+  if (!attrs) return null;
+  const v = typeof attrs.get === "function" ? attrs.get(name) : attrs[name];
+  return v == null ? null : String(v);
+}
+
+/**
+ * Foreign-content (svg/math) context tracker for the HTML scanners.
+ * Inside foreign content, <![CDATA[...]]> is a real CDATA section
+ * running to "]]>", self-closing tags close, and script is an SVG/
+ * MathML script, not an HTML data block. HTML integration points
+ * (svg foreignObject/desc/title, math annotation-xml with an HTML
+ * encoding, MathML text elements) switch children back to HTML, and
+ * breakout start tags pop out of foreign content entirely.
+ */
+export function createHtmlForeignTracker() {
+  const stack = []; // { name, foreign, integration, root }
+  const top = () => stack[stack.length - 1] || null;
+  const inForeign = () => {
+    const t = top();
+    return !!(t && t.foreign && !t.integration);
+  };
+  return {
+    inForeign,
+    /** Record a start tag. Returns true when it was foreign content. */
+    start(rawName, attrs = null, selfClosing = false) {
+      const name = String(rawName || "").toLowerCase();
+      if (inForeign()
+        && (_FOREIGN_BREAKOUT.has(name)
+          || (name === "font" && ["color", "face", "size"].some((a) => _attrValue(attrs, a) != null)))) {
+        while (inForeign()) stack.pop();
+      }
+      if (name === "svg" || name === "math") {
+        if (!selfClosing) stack.push({ name, foreign: true, integration: false, root: name });
+        return true;
+      }
+      if (inForeign()) {
+        const root = top().root;
+        const encoding = (_attrValue(attrs, "encoding") || "")
+          .replace(/^[ \t\n\f\r]+|[ \t\n\f\r]+$/g, "").toLowerCase();
+        const integration = (root === "svg" && _SVG_INTEGRATION.has(name))
+          || (root === "math" && _MATH_TEXT_INTEGRATION.has(name))
+          || (root === "math" && name === "annotation-xml"
+            && (encoding === "text/html" || encoding === "application/xhtml+xml"));
+        if (!selfClosing) stack.push({ name, foreign: true, integration, root });
+        return true;
+      }
+      if (stack.length && !_VOID_HTML.has(name)) {
+        // HTML content inside an integration point; the self-closing
+        // slash is ignored on non-void HTML elements.
+        stack.push({ name, foreign: false, integration: false, root: top().root });
+      }
+      return false;
+    },
+    /** Record an end tag; returns the matched entry or null. */
+    close(rawName) {
+      const name = String(rawName || "").toLowerCase();
+      for (let k = stack.length - 1; k >= 0; k--) {
+        if (stack[k].name === name) {
+          const [matched] = stack.splice(k);
+          return matched;
+        }
+      }
+      return null;
+    },
+  };
 }
 
 /**
  * Readable text from a raw HTML document. Drops script/style/head chrome
  * and decodes the common entities. Single left-to-right pass — tag names
- * are case-insensitive and a closing tag may have whitespace before `>`.
+ * are case-insensitive, only ASCII whitespace separates a tag name from
+ * its attributes, and CDATA sections in svg/math foreign content are
+ * text running to "]]>", never markup.
  */
 export function extractReadableText(html) {
   const src = String(html || "");
@@ -769,8 +1136,17 @@ export function extractReadableText(html) {
   const textParts = [];
   const titleParts = [];
   let skip = "";
+  let skipDepth = 0; // nested <template> inside a skipped template
+  let skipRaw = ""; // raw-text element nested inside a skipped template
+  let skipForeign = false; // the skipped script/style is foreign (CDATA still applies)
   let inTitle = false;
   let i = 0;
+  const foreign = createHtmlForeignTracker();
+  // Raw-text/RCDATA skips: markup spelled inside is text, so the
+  // foreign tracker and CDATA handling stay out of them. Template and
+  // head skips are structural: their contents are still parsed.
+  const rawSkip = () => skip === "script" || skip === "style"
+    || skip === "textarea" || skip === "noscript" || skip === "plaintext";
 
   const pushText = (s) => {
     if (s && !skip) textParts.push(s);
@@ -792,9 +1168,27 @@ export function extractReadableText(html) {
       pushText(chunk);
       pushTitle(chunk);
     }
-    if (src.startsWith("<!--", lt)) {
-      const end = src.indexOf("-->", lt + 4);
+    if (src.startsWith("<![CDATA[", lt) && foreign.inForeign() && (!rawSkip() || skipForeign)) {
+      // Foreign-content CDATA: literal text to "]]>". A "</svg>" or
+      // "<script>" spelled inside closes/opens nothing.
+      const end = src.indexOf("]]>", lt + 9);
+      pushText(end < 0 ? src.slice(lt + 9) : src.slice(lt + 9, end));
       i = end < 0 ? n : end + 3;
+      continue;
+    }
+    if (src.startsWith("<!--", lt)) {
+      // <!--> and <!---> are complete (abruptly closed) comments;
+      // --!> also ends one. Otherwise the first --> does.
+      let end;
+      if (src.startsWith("<!-->", lt)) end = lt + 5;
+      else if (src.startsWith("<!--->", lt)) end = lt + 6;
+      else {
+        const plain = src.indexOf("-->", lt + 4);
+        const bang = src.indexOf("--!>", lt + 4);
+        end = bang >= 0 && (plain < 0 || bang < plain) ? bang + 4
+          : plain >= 0 ? plain + 3 : n;
+      }
+      i = end;
       pushText(" ");
       continue;
     }
@@ -817,28 +1211,79 @@ export function extractReadableText(html) {
       continue;
     }
     const name = tag.name.toLowerCase();
+    const foreignBefore = foreign.inForeign();
     const headStructure = skip === "head" && (name === "title" || name === "head");
     if (skip && !headStructure) {
-      if (tag.closing && name === skip) {
+      if (skip === "template") {
+        if (skipRaw) {
+          if (tag.closing && name === skipRaw) { skipRaw = ""; skipForeign = false; }
+          continue;
+        }
+        if (!tag.closing && !(foreignBefore && tag.selfClosing)
+          && (name === "script" || name === "style"
+            || (!foreignBefore && (name === "textarea" || name === "noscript")))) {
+          skipRaw = name;
+          skipForeign = foreignBefore;
+          continue;
+        }
+        if (!tag.closing && name === "template" && !foreignBefore) {
+          skipDepth += 1;
+        } else if (tag.closing && name === "template") {
+          const matched = foreign.close(name);
+          if (!matched?.foreign) {
+            if (skipDepth > 0) skipDepth -= 1;
+            else { skip = ""; pushText(" "); }
+          }
+          continue;
+        }
+        if (tag.closing) foreign.close(name);
+        else foreign.start(name, tag.attrs, tag.selfClosing);
+        continue;
+      }
+      if (tag.closing && name === skip && skip !== "plaintext") {
         skip = "";
+        skipForeign = false;
         pushText(" ");
       }
       continue;
     }
     if (tag.closing) {
-      if (name === "title") inTitle = false;
+      foreign.close(name);
+      if (!foreignBefore && name === "title") inTitle = false;
       if (name === "head") skip = "";
       pushText(_BLOCK_HTML.has(name) ? "\n" : " ");
+      continue;
+    }
+    if (foreignBefore) {
+      // Foreign script/style bodies are not readable text; other
+      // foreign elements (text, desc, integration points) are tracked
+      // so their text and CDATA land in the right context. A breakout
+      // start tag pops back to HTML inside the tracker.
+      if ((name === "script" || name === "style") && !tag.selfClosing) {
+        skip = name; skipDepth = 0; skipForeign = true; continue;
+      }
+      foreign.start(name, tag.attrs, tag.selfClosing);
+      pushText(" ");
       continue;
     }
     if (name === "title") {
       inTitle = true;
       continue;
     }
-    if (!tag.selfClosing && _SKIP_HTML.has(name)) {
-      skip = name;
+    if (name === "plaintext") {
+      skip = "plaintext"; // rest of the document is text, never readable markup
       continue;
     }
+    // The self-closing slash is ignored on non-void HTML elements:
+    // <script/> and <style/> still open a raw-text block that runs to
+    // the matching close tag, so the body is dropped either way.
+    if (_SKIP_HTML.has(name)) {
+      skip = name;
+      skipDepth = 0;
+      skipRaw = "";
+      continue;
+    }
+    foreign.start(name, tag.attrs, tag.selfClosing);
     pushText(name === "br" ? "\n" : " ");
   }
 

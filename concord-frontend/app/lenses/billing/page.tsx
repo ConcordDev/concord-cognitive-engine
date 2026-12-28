@@ -6,7 +6,7 @@
  */
 
 import { useState } from 'react';
-import { BarChart3, History, CreditCard, Layers, Landmark } from 'lucide-react';
+import { BarChart3, History, CreditCard, Layers, Landmark, Building2, FileText } from 'lucide-react';
 import { LensShell } from '@/components/lens/LensShell';
 import { DepthBadge } from '@/components/lens/DepthBadge';
 import { NorthStarFrame } from '@/components/lens/NorthStarFrame';
@@ -21,6 +21,8 @@ const TABS: { id: BillingView; label: string; icon: typeof BarChart3; keys: stri
   { id: 'transactions', label: 'Transactions', icon: History, keys: 'g t' },
   { id: 'subscriptions', label: 'Plans', icon: CreditCard, keys: 'g s' },
   { id: 'billing', label: 'Subscriptions', icon: Layers, keys: 'g b' },
+  { id: 'commercial', label: 'Commercial', icon: Building2, keys: 'g c' },
+  { id: 'tax', label: 'Tax Center', icon: FileText, keys: 'g x' },
   { id: 'economy', label: 'Economy', icon: Landmark, keys: 'g e' },
 ];
 

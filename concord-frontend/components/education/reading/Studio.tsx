@@ -12,6 +12,7 @@ import { ArrowDown, ArrowUp, Eye, Plus, Trash2, Upload } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { cc, isSignedOutError, LEVELS, rx, uploadVideo, type AuthorLesson, type AuthorQuestion, type CourseCard, type Learners, type Level, type MyLearning, type Studio as StudioData } from './rr';
+import { marketplaceQuoteCents } from '@/lib/economic-policy';
 
 export function Teaching({ onStudio, onToast }: { onStudio: (id: string) => void; onToast: (m: string) => void }) {
   const [courses, setCourses] = useState<CourseCard[] | null>(null);
@@ -144,7 +145,7 @@ function CourseForm({ data, onSaved, onToast }: { data: StudioData; onSaved: () 
       <label className="md:col-span-2"><span className="text-[12.5px] font-semibold">You will learn to… (one per line)</span><textarea className="rr-input mt-1" rows={4} value={f.outcomes} onChange={(e) => setF({ ...f, outcomes: e.target.value })} /></label>
       <label className="md:col-span-2"><span className="text-[12.5px] font-semibold">About the course (markdown)</span><textarea className="rr-input mt-1" rows={6} value={f.description} maxLength={8000} onChange={(e) => setF({ ...f, description: e.target.value })} /></label>
       <label><span className="text-[12.5px] font-semibold">Price in CC (blank or 0 is free)</span><input className="rr-input mt-1" inputMode="decimal" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} placeholder="0" data-testid="rr-price" />
-        <span className="mt-1 block text-[12px] text-[var(--rr-ink-2)]">{Number.isFinite(priceNum) && priceNum > 0 ? `Sold through the marketplace: you keep ${cc(Math.round(priceNum * 95) / 100)} of each sale (5% platform fee). ${c.status === 'published' ? 'To switch between free and paid, take the course off the shelf first.' : ''}` : 'Free: anyone can enroll.'}</span>
+        <span className="mt-1 block text-[12px] text-[var(--rr-ink-2)]">{Number.isFinite(priceNum) && priceNum > 0 ? `Sold through the marketplace: you keep ${cc(marketplaceQuoteCents(priceNum).netCents / 100)} of each sale before citation royalties (6% marketplace fee). ${c.status === 'published' ? 'To switch between free and paid, take the course off the shelf first.' : ''}` : 'Free: anyone can enroll.'}</span>
       </label>
       <div className="flex items-end md:col-span-2"><button type="submit" className="rr-btn rr-btn-lamp" disabled={saving || !f.title.trim() || !Number.isFinite(priceNum)}>{saving ? 'Saving…' : 'Save title page'}</button></div>
     </form>

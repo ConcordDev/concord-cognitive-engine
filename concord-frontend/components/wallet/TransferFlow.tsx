@@ -15,9 +15,12 @@ import { cn } from '@/lib/utils';
 import { ds } from '@/lib/design-system';
 import { LedgerAvatar } from './LedgerBits';
 import { coinFee, formatCC } from './wallet-model';
+import { ECONOMIC_POLICY_MIRROR } from '@/lib/economic-policy';
 
-// Display-only mirror of FEES.TRANSFER = COIN_FEE_RATE (2%) in server/economy/fees.js.
-const TRANSFER_FEE_RATE = 0.02;
+// Ruled policy (lib/economic-policy.ts mirror of the server registry):
+// typed circulation settles at 0%; plain person-to-person transfers are
+// disabled at launch and the backend refuses them (p2p_disabled).
+const TRANSFER_FEE_RATE = ECONOMIC_POLICY_MIRROR.transferRate;
 
 interface PickedUser { id: string; username: string; displayName: string; avatarUrl?: string | null }
 
@@ -152,7 +155,9 @@ export function TransferFlow({
         setStep('success');
         onSuccess();
       } else {
-        setErrorMessage(data.error?.replace(/_/g, ' ') || 'Transfer failed');
+        setErrorMessage(data.error === 'p2p_disabled'
+          ? 'Direct person-to-person transfers are not available at launch. CC moves through sales, tips for work, bounties and commissions.'
+          : data.error?.replace(/_/g, ' ') || 'Transfer failed');
         setStep('error');
       }
     } catch (err: unknown) {
@@ -177,6 +182,10 @@ export function TransferFlow({
             <div>
               <h3 className={ds.heading3}>Send CC</h3>
               <p className={ds.textMuted}>Pay another Concord user from your balance</p>
+              <p className="text-xs ledger-muted" role="note">
+                Direct person-to-person transfers aren&apos;t available at launch — CC moves
+                through sales, tips for work, bounties and commissions, fee-free.
+              </p>
             </div>
           </div>
 
@@ -279,7 +288,7 @@ export function TransferFlow({
               </div>
               <div className="flex items-center justify-between text-sm">
                 <span className="text-gray-400 flex items-center gap-1">
-                  Fee (2%)
+                  Fee (0%)
                   <Info className="w-3 h-3" />
                 </span>
                 <span className="font-mono text-red-400">-{fee.toFixed(2)} CC</span>
@@ -335,7 +344,7 @@ export function TransferFlow({
                 <dd className="ledger-amount">{formatCC(parsedAmount)} CC</dd>
               </div>
               <div className="ledger-row flex items-baseline justify-between py-2">
-                <dt className="text-sm ledger-secondary">Fee (2%)</dt>
+                <dt className="text-sm ledger-secondary">Fee (0%)</dt>
                 <dd className="ledger-amount ledger-muted">-{formatCC(fee)} CC</dd>
               </div>
               <div className="flex items-baseline justify-between py-2">

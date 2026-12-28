@@ -29,6 +29,8 @@ export interface AgentDone {
   confidenceReason?: string;
   /** Set when the cockpit ran this turn as a run (the `done` event carries it). */
   cockpitRunId?: string;
+  /** Final checked reply; replaces any live preview. */
+  reply?: string;
 }
 
 /** A `cockpit:*` SSE event (step / run / confirm progress) for a run the server started. */
@@ -85,6 +87,10 @@ export async function streamConKayAgent(args: {
   onCockpit?: (e: CockpitEvent) => void;
   /** A stage inside a long tool (conkay_build: planning, planned, shape, checked). */
   onToolProgress?: (p: Record<string, unknown>) => void;
+  /** Live-typing preview of the round being written; replaced by done.reply. */
+  onPreview?: (chunk: string) => void;
+  /** Real server status phases (started / turn_start / turn_end). */
+  onStatus?: (p: Record<string, unknown>) => void;
 }): Promise<AgentDone> {
   const res = await fetch(`${getApiBase()}/api/chat-agent/stream`, {
     method: 'POST',
@@ -113,6 +119,8 @@ export async function streamConKayAgent(args: {
       else if (event === 'tool_call') args.onToolCall(data as AgentToolCall);
       else if (event === 'artifact') args.onArtifact?.(data);
       else if (event === 'tool_progress') args.onToolProgress?.(data);
+      else if (event === 'preview') args.onPreview?.(String((data as { chunk?: unknown }).chunk ?? ''));
+      else if (event === 'status') args.onStatus?.(data);
       else if (event.startsWith('cockpit:')) args.onCockpit?.({ ...data, event, runId: data.runId ? String(data.runId) : undefined });
       else if (event === 'done') {
         done = {
@@ -123,6 +131,7 @@ export async function streamConKayAgent(args: {
           confidence: data.answerConfidence === 'low' ? 'low' : undefined,
           confidenceReason: data.answerConfidenceReason ? String(data.answerConfidenceReason) : undefined,
           cockpitRunId: data.cockpitRunId ? String(data.cockpitRunId) : undefined,
+          reply: typeof data.reply === 'string' ? data.reply : undefined,
         };
       }
     }

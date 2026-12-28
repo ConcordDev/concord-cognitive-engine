@@ -2494,8 +2494,8 @@ export default function registerEngineeringActions(registerLensAction) {
   // already does: mint a real DTU (via dtu.create — populates both the SQL
   // row and STATE.dtus, unlike forge-marketplace.js's raw-SQL insert), then
   // list it on the real marketplace (marketplace.list — the same macro the
-  // Creator lens Listings tab uses, backed by purchaseWithRoyalties' 95%
-  // creator / 5% platform royalty cascade). See
+  // Creator lens Listings tab uses, backed by purchaseWithRoyalties' 94%
+  // creator pool / 6% marketplace fee royalty cascade). See
   // server/lib/asset-gen/asset-marketplace.js for the full honesty contract:
   // an asset with no passing FEA check is refused by default, never minted
   // with a fabricated "verified" claim.

@@ -101,7 +101,7 @@ export function Prints({ signedIn, onToast }: { signedIn: boolean; onToast: (s: 
                 <button type="button" className="dr-btn dr-btn-safe w-full justify-center" onClick={() => setConfirm(true)} data-testid="dr-print-buy"><ShoppingBag className="h-3.5 w-3.5" /> Buy for {open.priceCC} CC</button>
               ) : (
                 <div className="space-y-1">
-                  <p>Pay {open.priceCC} CC for the full-size file? 95% goes to the photographer.</p>
+                  <p>Pay {open.priceCC} CC for the full-size file? 94% goes to the photographer.</p>
                   <div className="flex gap-2">
                     <button type="button" className="dr-btn dr-btn-safe flex-1 justify-center" disabled={busy} data-testid="dr-print-pay" onClick={async () => {
                       setBusy(true);

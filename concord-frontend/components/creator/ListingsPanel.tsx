@@ -169,8 +169,8 @@ function ListingsTab({
 }
 
 // List a personal DTU on the marketplace via the marketplace.list macro —
-// the real, purchasable dtu.marketplace + purchaseWithRoyalties system (95%
-// creator / 5% platform, royalty cascade to ancestors) that already has live
+// the real, purchasable dtu.marketplace + purchaseWithRoyalties system (94%
+// creator pool / 6% marketplace fee, royalty cascade to cited creators) that already has live
 // buyer-facing callers elsewhere in the app (PurchaseButton, TrackCard,
 // crafting/music lenses). This form previously posted to
 // `/api/marketplace/submit`, which only ever wrote STATE.marketplaceListings

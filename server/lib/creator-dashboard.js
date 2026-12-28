@@ -323,7 +323,7 @@ export function computeWithdrawalEligibility(db, userId) {
       ).all(userId);
     } catch { /* table may not exist on minimal builds */ }
 
-    const minWithdraw = minWithdrawCoins(); // spec D8: 15 coin, locked (config can only raise it)
+    const minWithdraw = minWithdrawCoins(); // ruled $5 minimum (config can only raise it)
 
     return {
       ok: true,

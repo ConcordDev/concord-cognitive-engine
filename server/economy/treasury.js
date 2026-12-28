@@ -2,7 +2,8 @@
 // The canonical platform pool: the __TREASURY__ ledger account.
 //
 // Gate 5 R1+R2 convergence (founder-approved, 2026-10-29): there is ONE
-// reserve accounting. Fees are split 80/10/10 by economy/fee-split.js into
+// reserve accounting. Distributable fee profit is allocated by reserve
+// stage (policy-registry allocation stages) via economy/fee-split.js into
 // __TREASURY__ / __OPERATING__ / __PAYROLL__ on the append-only
 // economy_ledger; this module is the pool's read + single debit path:
 //

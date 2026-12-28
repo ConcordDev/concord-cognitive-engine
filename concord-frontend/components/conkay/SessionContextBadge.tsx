@@ -4,7 +4,7 @@
 // The ConKay HUD chip for "X turns · Y% full" — a low-noise read of
 // the session-context budget. Renders the same six honest states
 // from sessionContextBudget.ts. Pure React + CSS pulse, no
-// setInterval/setTimeout (the polling cadence lives in the hook).
+// timers (refresh is event-driven in the hook).
 //
 // Pinned by tests/components/SessionContextBadge.test.tsx.
 

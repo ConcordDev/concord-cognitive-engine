@@ -545,6 +545,11 @@ export default function registerTournamentsActions(registerLensAction) {
       if (p.prizePoolCc != null && !isSaneCc(p.prizePoolCc)) {
         return { ok: false, error: "invalid_prize_pool" };
       }
+      // CC prize pools disabled (2026-12-26 never-touch wagers/rake): this
+      // lens never held a wallet, but a CC prize promise is wagering copy.
+      if (Number(p.prizePoolCc) > 0) {
+        return { ok: false, error: "cc_wagering_disabled" };
+      }
       if (Array.isArray(p.payoutSplit) && p.payoutSplit.some((x) => !isSaneCc(x))) {
         return { ok: false, error: "invalid_payout_split" };
       }

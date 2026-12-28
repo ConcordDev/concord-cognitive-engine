@@ -139,7 +139,7 @@ export function useConKayVoice(opts: {
         setListening(false);
         // auto-restart unless we're speaking or disabled/muted
         if (wantListenRef.current && !speakingRef.current) {
-          setTimeout(() => { if (wantListenRef.current && !speakingRef.current) startListening(); }, 350);
+          if (wantListenRef.current && !speakingRef.current) startListening();
         }
       };
       r.onerror = () => { recogRef.current = null; setListening(false); };
@@ -209,8 +209,8 @@ export function useConKayVoice(opts: {
       onEnd: () => {
         speakingRef.current = false; setSpeaking(false);
         pipeHandleRef.current = null;
-        if (wantListenRef.current) setTimeout(() => startListening(), 250);
-        else if (wantFallbackRef.current) setTimeout(() => startFallbackListening(), 250);
+        if (wantListenRef.current) startListening();
+        else if (wantFallbackRef.current) startFallbackListening();
       },
     }).then((h) => { pipeHandleRef.current = h; }).catch(() => {
       speakingRef.current = false; setSpeaking(false);

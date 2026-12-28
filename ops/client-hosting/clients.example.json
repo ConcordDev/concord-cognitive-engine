@@ -1,0 +1,4 @@
+{ "clients": [
+  { "id": "example-shop", "container": "example-shop", "port": 18080,
+    "enabled": true, "memoryMb": 1024, "cpus": 1, "healthPath": "/health" }
+] }

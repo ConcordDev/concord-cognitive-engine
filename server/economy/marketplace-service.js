@@ -65,8 +65,9 @@ export function createListing(db, {
     return { ok: false, error: "invalid_content_type", validTypes: Object.keys(PREVIEW_STRATEGIES) };
   }
   if (!title) return { ok: false, error: "missing_title" };
-  const priceNum = Number(price);
-  if (!Number.isFinite(priceNum) || priceNum < 0) return { ok: false, error: "invalid_price" };
+  // Audit 1 D1: numeric finite >= 0 only; string prices never store.
+  if (!(typeof price === "number" && Number.isFinite(price) && price >= 0)) return { ok: false, error: "invalid_price" };
+  const priceNum = price;
   const roundedPrice = Math.round(priceNum * 100) / 100;
   if (priceNum > 0 && roundedPrice === 0) return { ok: false, error: "invalid_price" };
   if (!contentData) return { ok: false, error: "missing_content_data" };
@@ -201,13 +202,16 @@ export function purchaseListing(db, { buyerId, listingId, refId, requestId, ip }
   // Free listings never touch the ledger. economy_ledger rejects amount/net <= 0,
   // and a zero-price sale has nothing to debit. The purchase row still moves
   // CREATED → PAID → SETTLED → FULFILLED so the buyer has a real entitlement.
-  if (Number(listing.price) === 0) {
+  if (!(typeof listing.price === "number" && Number.isFinite(listing.price) && listing.price >= 0)) {
+    return { ok: false, error: "invalid_price" };
+  }
+  if (listing.price === 0) {
     return fulfillFreeListing(db, { buyerId, listing, purchaseId, requestId, ip });
   }
 
   // Money-off hard gate (money-gate.js): paid listings refuse before a
   // purchase row or any ledger row exists. Free listings returned above.
-  const moneyGate = assertPaidPurchaseAllowed(Number(listing.price));
+  const moneyGate = assertPaidPurchaseAllowed(listing.price);
   if (!moneyGate.ok) return moneyGate;
 
   // 1. Create purchase record

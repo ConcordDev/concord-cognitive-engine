@@ -92,6 +92,11 @@
   --lattice-edge-rgb: 42 42 58;
   --lattice-text: #e4e4e7;
   --lattice-text-rgb: 228 228 231;
+  /* Muted text: zinc-400 clears AA 4.5 on every dark tail ground
+     (worst #343438 measures 4.84:1). The 500/600 shades it replaced
+     measured 2.56–4.44:1. */
+  --lattice-muted: #a1a1aa;
+  --lattice-muted-rgb: 161 161 170;
 
   /* Neon Accents */
   --neon-blue: #00d4ff;
@@ -151,6 +156,9 @@
   --lattice-edge-rgb: 229 229 232;
   --lattice-text: #18181b;
   --lattice-text-rgb: 24 24 27;
+  /* Light grounds invert the muted shade: zinc-600 clears AA on white. */
+  --lattice-muted: #52525b;
+  --lattice-muted-rgb: 82 82 91;
 
   --neon-blue: #0095cc;
   --neon-cyan: #00b8b0;

@@ -94,7 +94,7 @@ describe('ReleasePage', () => {
     render(<ReleasePage id="rel_paper" onArtist={() => {}} onRelease={() => {}} />);
     fireEvent.click(await screen.findByTestId('ln-buy'));
     expect(calls.some((c) => c.action === 'release-buy')).toBe(false);
-    expect(screen.getByText(/95% to the artist's creator pool/)).toBeTruthy();
+    expect(screen.getByText(/94% to the artist's creator pool/)).toBeTruthy();
     fireEvent.click(screen.getByTestId('ln-buy-confirm'));
     expect(await screen.findByTestId('ln-owned')).toBeTruthy();
     expect(calls.find((c) => c.action === 'release-buy')!.input).toEqual({ id: 'rel_paper' });
@@ -215,7 +215,7 @@ describe('ForArtists', () => {
     handler = (a) => (a === 'release-list-mine' ? ok({ releases: [draft], artist: draft.artist, salesGrossCC: 0, creatorPoolCC: 0 }) : ok({ profile: { bio: '', links: [] } }));
     render(<ForArtists onRelease={() => {}} onArtist={() => {}} focusId="rel_d" onFocus={() => {}} />);
     fireEvent.change(await screen.findByTestId('ln-edit-price'), { target: { value: '7' } });
-    expect(screen.getByText(/Each sale of 7 CC: 6\.65 CC to your creator pool .* 0\.35 CC platform/)).toBeTruthy();
+    expect(screen.getByText(/Each sale of 7 CC: 6\.58 CC to your creator pool .* 0\.42 CC marketplace fee/)).toBeTruthy();
   });
 });
 

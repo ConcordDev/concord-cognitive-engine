@@ -1,0 +1,16 @@
+[Unit]
+Description=Support access placeholder (operator-configured, off by default)
+# Template only: fill in the operator's approved support channel and
+# enable explicitly. Ships disabled; no inbound ports are opened here.
+After=network-online.target
+
+[Service]
+Type=simple
+User=concord-ops
+ExecStart=/bin/true
+Restart=no
+NoNewPrivileges=true
+ProtectSystem=strict
+
+[Install]
+WantedBy=multi-user.target
