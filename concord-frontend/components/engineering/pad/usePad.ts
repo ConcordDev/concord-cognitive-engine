@@ -16,9 +16,9 @@ const newId = () => `s${Date.now().toString(36)}${Math.floor(performance.now() %
 /** One place for every call the pad makes. A refusal keeps the server's words and the field it is about. */
 export async function ask<T>(domain: string, name: string, input: Record<string, unknown> = {}): Promise<T> {
   const r = await lensRun<T>({ domain, name, input, inlineError: true });
-  const data = r.data as { ok?: boolean; error?: string | null; result?: T; field?: string } | undefined;
-  const inner = data?.result as { ok?: boolean; error?: string; field?: string } | undefined;
-  if (!data?.ok || inner?.ok === false) throw Object.assign(new Error(data?.error || inner?.error || 'The server did not answer. Try again.'), { field: data?.field ?? inner?.field });
+  const data = r.data as { ok?: boolean; error?: string | null; message?: string; result?: T; field?: string } | undefined;
+  const inner = data?.result as { ok?: boolean; error?: string; message?: string; field?: string } | undefined;
+  if (!data?.ok || inner?.ok === false) throw Object.assign(new Error(data?.message || inner?.message || data?.error || inner?.error || 'The server did not answer. Try again.'), { field: data?.field ?? inner?.field });
   return data.result as T;
 }
 

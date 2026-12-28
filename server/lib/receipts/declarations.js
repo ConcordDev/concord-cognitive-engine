@@ -39,6 +39,8 @@ import { issueStoredReceipt } from "./store.js";
 import { solveBeamStudy, listBeamMaterials } from "../../domains/engineering.js";
 import { CHEM_FUELS, CHEM_BOUNDS, CHEM_OXIDIZER, chemReceiptParts } from "./chem-equilibrium.js";
 import { VESSEL_REFERENCE, VESSEL_ASSUMPTIONS, VESSEL_OUT_OF_SCOPE, VESSEL_TOLERANCE_PCT, computeVesselStresses, vesselReceiptParts } from "./vessel-stress.js";
+import { toleranceStack as detToleranceStack, calcSheet as detCalcSheet } from "../engineering/deterministic.js";
+import "../conkay/physics/solvers/engineering-deterministic.js"; // registers the declared solver ids
 
 const REGISTRY = new Map();
 
@@ -711,4 +713,196 @@ registerDeclaration("conkay_demo", "vessel", {
     return s.percentDiff > VESSEL_TOLERANCE_PCT ? `hoop stress ${s.percentDiff.toFixed(3)} % from Lamé exceeds the ${VESSEL_TOLERANCE_PCT} % band` : null;
   },
   buildParts: (i) => vesselReceiptParts(i, computeVesselStresses(i)),
+});
+
+// Engineering deterministic additions. Both references are closed-form
+// arithmetic identities, checked by re-running the solver on the reference
+// case (golden test) and by verify() re-deriving the signed numbers from
+// the signed inputs on every run. Self-reviewed, like the seeds above.
+const DET_REVIEW = {
+  kind: "self",
+  author: "Concord engineering deterministic additions",
+  reviewer: "Concord engineering deterministic additions",
+  reviewedAt: "2026-12-28",
+  note: "Declaration and solver written together; reference case is hand arithmetic reproduced in the declaration comment; awaiting independent human review.",
+};
+
+// Hand arithmetic: gap = 50 - 49.8 = 0.20 mm nominal; worst-case minimum
+// = (50 - 0.10) - (49.8 + 0.05) = 0.05 mm.
+const TOLERANCE_REFERENCE = {
+  case: "Worst-case minimum gap of a two-link directional tolerance chain (housing 50 +/-0.10 mm consuming shaft 49.8 +/-0.05 mm), by interval arithmetic",
+  value: 0.05, unit: "mm", tolerance: 1e-9,
+  inputs: {
+    unit: "mm",
+    contributors: [
+      { name: "housing", nominal: 50, plus: 0.1, minus: 0.1, direction: 1 },
+      { name: "shaft", nominal: 49.8, plus: 0.05, minus: 0.05, direction: -1 },
+    ],
+    requirement: { minGap: 0.02 },
+  },
+  source: {
+    kind: "standard",
+    citation: "ASME Y14.5.1-2019, Mathematical Definition of Dimensioning and Tolerancing Principles",
+    locator: "Tolerance-zone and worst-case (maximum-material / least-material boundary) arithmetic for a 1-D chain",
+    standardId: "ASME Y14.5.1-2019",
+    locatorVerified: false,
+    locatorNote: "standard named for the tolerance arithmetic; section numbers not checked against the standard text",
+  },
+};
+const TOLERANCE_RANGES = {
+  contributorCount: { min: 1, max: 50 },
+  unit: { oneOf: ["mm", "in"] },
+};
+registerDeclaration("engineering", "toleranceStack", {
+  certifiable: true,
+  solver: { id: "engineering.tolerance-stack", version: "1.0.0" },
+  reference: TOLERANCE_REFERENCE,
+  referenceList: [TOLERANCE_REFERENCE],
+  runReference: async (ref) => {
+    const out = detToleranceStack(ref.inputs);
+    return out.ok ? out.result.worstCase.min : null;
+  },
+  review: { ...DET_REVIEW },
+  referenceEnvelope: {
+    description: "1-D directional tolerance chain of 1-50 links in mm or inches; worst-case interval arithmetic applies at any size, RSS under its stated normal-band assumption",
+    inputRanges: TOLERANCE_RANGES,
+  },
+  envelope: {
+    inputRanges: TOLERANCE_RANGES,
+    assumptions: [
+      "1-D chain; each link adds to or consumes the closing gap with an optional sensitivity coefficient",
+      "Worst case is interval arithmetic; RSS treats each tolerance band as a normal ±3σ band, links independent",
+      "A GD&T zone contributes half its width to this 1-D gap",
+    ],
+    outOfScope: ["2-D/3-D stack-ups", "Thermal growth unless entered as a contributor", "Design-code compliance"],
+  },
+  normalizeInputs: (i) => ({
+    contributorCount: Array.isArray(i.contributors) ? i.contributors.length : 0,
+    unit: typeof i.unit === "string" ? i.unit.toLowerCase() : "mm",
+    contributors: i.contributors,
+    ...(i.requirement ? { requirement: i.requirement } : {}),
+  }),
+  computed: (r) => (r.worstCase && Number.isFinite(r.worstCase.min) ? null : "no worst-case gap computed"),
+  verify: (i, r) => {
+    const again = detToleranceStack({ unit: i.unit, contributors: i.contributors, requirement: i.requirement });
+    if (!again.ok) return "inputs no longer compute";
+    const a = again.result;
+    if (Math.abs(a.worstCase.min - r.worstCase.min) > 1e-9 || Math.abs(a.worstCase.max - r.worstCase.max) > 1e-9
+      || Math.abs(a.rss.tolerance - r.rss.tolerance) > 1e-9) return "gap differs from the solver on these inputs";
+    return null;
+  },
+  buildParts: (i, r) => ({
+    solver: { id: "engineering.tolerance-stack", version: "1.0.0" },
+    inputs: { unit: i.unit, contributors: i.contributors, ...(i.requirement ? { requirement: i.requirement } : {}) },
+    units: i.unit,
+    method: r.method,
+    assumptions: [r.rss.assumption],
+    results: {
+      unit: r.unit, nominalGap: r.nominalGap,
+      worstCaseMin: r.worstCase.min, worstCaseMax: r.worstCase.max,
+      rssMin: r.rss.min, rssMax: r.rss.max, rssTolerance: r.rss.tolerance,
+      contributorCount: r.contributorCount,
+      ...(r.requirement ? { requirementStatus: r.requirement.status, marginMin: r.requirement.marginMin, marginMax: r.requirement.marginMax } : {}),
+    },
+    verdict: r.requirement
+      ? { status: r.requirement.status, text: r.requirement.basis }
+      : { status: "WARN", text: "No requirement stated; gap computed, no pass claimed." },
+  }),
+});
+
+// Hand arithmetic: sigma = F/A = 10000 N / 100 mm2 = 100 MPa;
+// SF = 276 / 100 = 2.76 for 6061-T6 handbook yield.
+const CALC_SHEET_REFERENCE = {
+  case: "Axial stress and yield safety factor of a tie bar (F = 10000 N, A = 100 mm2, 6061-T6 yield 276 MPa): sigma = F/A, SF = yield/sigma",
+  value: 2.76, unit: "safety factor", tolerance: 1e-9,
+  inputs: {
+    title: "Reference tie bar", materialId: "aluminum-6061-t6",
+    force: { value: 10000, unit: "N" }, area: { value: 100, unit: "mm2" },
+    requiredSafetyFactor: 2,
+  },
+  source: {
+    kind: "book",
+    citation: "Budynas, R. G., Nisbett, J. K., Shigley's Mechanical Engineering Design, 10th ed., McGraw-Hill, 2015",
+    locator: "Chapter 3, Load and Stress Analysis: axial stress sigma = F/A and factor of safety against yield",
+    isbn: "9780073398204",
+    locatorVerified: false,
+    locatorNote: "chapter title only; section numbers not checked against the book",
+  },
+};
+const CALC_SHEET_RANGES = {
+  forceN: { min: 0, max: 1e9, unit: "N" },
+  areaMm2: { exclusiveMin: 0, max: 1e9, unit: "mm2" },
+  yieldStrengthMPa: { exclusiveMin: 0, max: 10000, unit: "MPa" },
+};
+registerDeclaration("engineering", "calcSheet", {
+  certifiable: true,
+  solver: { id: "engineering.calc-sheet", version: "1.0.0" },
+  reference: CALC_SHEET_REFERENCE,
+  referenceList: [CALC_SHEET_REFERENCE],
+  runReference: async (ref) => {
+    const out = detCalcSheet(ref.inputs);
+    return out.ok ? out.result.results.safetyFactor : null;
+  },
+  review: { ...DET_REVIEW },
+  referenceEnvelope: {
+    description: "Uniform axial stress sigma = F/A with a yield safety-factor check, any positive area and yield strength in the stated ranges",
+    inputRanges: CALC_SHEET_RANGES,
+  },
+  envelope: {
+    inputRanges: CALC_SHEET_RANGES,
+    assumptions: [
+      "Uniform axial stress over the stated cross-section (sigma = F/A)",
+      "Yield strength is the handbook typical value for the named material, or the caller's stated value",
+    ],
+    outOfScope: ["Buckling", "Fatigue", "Stress concentrations", "Design-code compliance"],
+  },
+  normalizeInputs: (i) => {
+    const out = detCalcSheet(i);
+    if (!out.ok) return { forceN: NaN, areaMm2: NaN, yieldStrengthMPa: NaN, raw: i };
+    return {
+      forceN: out.result.inputs.forceN,
+      areaMm2: out.result.inputs.areaMm2,
+      yieldStrengthMPa: out.result.inputs.yieldStrengthMPa,
+      requiredSafetyFactor: out.result.inputs.requiredSafetyFactor,
+      materialId: out.result.inputs.materialId,
+      title: out.result.title,
+      raw: i,
+    };
+  },
+  computed: (r) => (r.results && Number.isFinite(r.results.stressMPa) ? null : "no stress computed"),
+  verify: (i, r) => {
+    // The receipt signs the full printed field set (title, material,
+    // imperial equivalents, equations, checks, verdict, ...), so the gate
+    // recomputes the whole sheet and refuses to sign any field that
+    // differs — a forged verdict/material/checks result never gets signed.
+    const again = detCalcSheet(i.raw || {});
+    if (!again.ok) return "inputs no longer compute";
+    const stable = (v) => {
+      if (v === null || typeof v !== "object") return JSON.stringify(v ?? null);
+      if (Array.isArray(v)) return `[${v.map(stable).join(",")}]`;
+      return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${stable(v[k])}`).join(",")}}`;
+    };
+    for (const field of ["kind", "title", "inputs", "equations", "results", "checks", "verdict", "assumptions", "outOfScope"]) {
+      if (stable(again.result[field]) !== stable(r[field])) return `${field} differs from the solver on these inputs`;
+    }
+    return null;
+  },
+  buildParts: (i, r) => ({
+    solver: { id: "engineering.calc-sheet", version: "1.0.0" },
+    inputs: {
+      title: r.title, materialId: r.inputs.materialId, material: r.inputs.material,
+      materialSource: r.inputs.materialSource ?? null,
+      yieldStrengthMPa: r.inputs.yieldStrengthMPa, yieldStrengthKsi: r.inputs.yieldStrengthKsi,
+      forceN: r.inputs.forceN, forceLbf: r.inputs.forceLbf,
+      areaMm2: r.inputs.areaMm2, areaIn2: r.inputs.areaIn2,
+      requiredSafetyFactor: r.inputs.requiredSafetyFactor,
+    },
+    units: "SI (N, mm2, MPa) with imperial equivalents in inputs and results",
+    method: r.equations.join("; "),
+    designBasis: { kind: r.kind, equations: r.equations },
+    assumptions: r.assumptions,
+    outOfScope: r.outOfScope,
+    results: { ...r.results, checks: r.checks },
+    verdict: { status: r.verdict.status, text: r.verdict.basis },
+  }),
 });

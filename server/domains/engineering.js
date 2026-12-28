@@ -89,6 +89,15 @@ import { powerLawPipeFlow, carreauPipeFlow, generalisedReynolds, HONEST_BOUNDARY
 // combined-loads solve).
 import { runMultiPhysicsBundle } from '../lib/asset-gen/multi-physics-bundle.js';
 import { needNums, notComputed } from "../lib/lens-inputs.js";
+import {
+  convertUnits as detConvertUnits, toleranceStack as detToleranceStack,
+  handbookMaterials as detHandbookMaterials, boltTorque as detBoltTorque,
+  iso286Fit as detIso286Fit, fmeaScore as detFmeaScore,
+  partStep as detPartStep, partDxf as detPartDxf, calcSheet as detCalcSheet,
+} from "../lib/engineering/deterministic.js";
+import { renderCalcSheetPdf, sheetFromReceipt, calcSheetSheetMismatch } from "../lib/engineering/calc-sheet-pdf.js";
+import { verifyAttestation } from "../lib/receipts/attest.js";
+import { refuseAnonWrite } from "../lib/lens-authz.js";
 
 // ── Material library (mechanical properties — SI + imperial) ───────────────
 // E in MPa, yield/ultimate in MPa, density in kg/m³, CTE in 1e-6/K.
@@ -324,6 +333,8 @@ function engState() {
   if (!(s.workspaces instanceof Map)) s.workspaces = new Map(); // userId -> { [panelKey]: { state, updatedAt } }
   if (!(s.beamStudies instanceof Map)) s.beamStudies = new Map(); // studyKey(userId, workspaceId) -> current ConKay beam study
   if (!(s.workspaceLogs instanceof Map)) s.workspaceLogs = new Map(); // studyKey -> ConKay workspace conversation
+  if (!(s.traceRecords instanceof Map)) s.traceRecords = new Map(); // userId -> Array<requirement verification record>
+  if (!(s.fmeaRecords instanceof Map)) s.fmeaRecords = new Map(); // userId -> Array<FMEA record>
   return s;
 }
 function persist() {
@@ -2483,6 +2494,244 @@ export default function registerEngineeringActions(registerLensAction) {
     } catch (e) {
       return { ok: false, error: e instanceof Error ? e.message : String(e) };
     }
+  });
+
+  // ─── Deterministic additions ─────────────────────────────────────────────
+  // Pure calculators/lookups (compute risk on the MCP bridge, no sign-in
+  // needed beyond the bridge actor) plus authenticated, per-user records.
+  // Math lives in lib/engineering/deterministic.js; signing of
+  // toleranceStack/calcSheet results happens only through the declaration
+  // gate (lib/receipts/declarations.js) after the handler returns.
+  const detData = (artifact, params) => ({ ...(artifact?.data || {}), ...(params || {}) });
+  const detPass = (fn) => (ctx, artifact, params) => {
+    try { return fn(detData(artifact, params)); } catch (e) { return handlerFailure(e); }
+  };
+  const detFile = (fn) => detPass((data) => {
+    const r = fn(data);
+    if (!r.ok) return r;
+    const sha256 = crypto.createHash('sha256').update(r.result.content).digest('hex');
+    return { ok: true, result: { ...r.result, sha256, byteLength: Buffer.byteLength(r.result.content) } };
+  });
+  registerLensAction('engineering', 'partStep', detFile(detPartStep));
+  registerLensAction('engineering', 'partDxf', detFile(detPartDxf));
+  registerLensAction('engineering', 'toleranceStack', detPass(detToleranceStack));
+  registerLensAction('engineering', 'convertUnits', detPass(detConvertUnits));
+  registerLensAction('engineering', 'handbookMaterials', detPass(detHandbookMaterials));
+  registerLensAction('engineering', 'boltTorque', detPass(detBoltTorque));
+  registerLensAction('engineering', 'iso286Fit', detPass(detIso286Fit));
+  registerLensAction('engineering', 'fmeaScore', detPass(detFmeaScore));
+  registerLensAction('engineering', 'calcSheet', detPass(detCalcSheet));
+
+  registerLensAction('engineering', 'calcSheetPdf', async (ctx, artifact, params) => {
+    try {
+      const data = detData(artifact, params);
+      const sheet = data.sheet;
+      const receipt = data.receipt;
+      if (!sheet || typeof sheet !== 'object' || Array.isArray(sheet)) {
+        return { ok: false, error: 'invalid_input', field: 'sheet', message: 'sheet must be the calcSheet result object.' };
+      }
+      if (!receipt || typeof receipt !== 'object' || Array.isArray(receipt) || !receipt.signature?.signature) {
+        return { ok: false, error: 'invalid_input', field: 'receipt', message: 'receipt must be the signed calc receipt from the calcSheet result; an unsigned sheet is never rendered as signed.' };
+      }
+      const verdict = verifyAttestation(receipt);
+      if (!verdict.valid) {
+        return { ok: false, error: 'invalid_input', field: 'receipt', message: `receipt does not verify (${verdict.reason || 'invalid'}); refusing to render.` };
+      }
+      if (!sheetFromReceipt(receipt)) {
+        return { ok: false, error: 'invalid_input', field: 'receipt', message: 'receipt does not carry the full signed calc-sheet field set; re-run the calc sheet to issue a current receipt.' };
+      }
+      // Every printed field is checked against the signed receipt, and the
+      // PDF is rendered from the receipt alone: a forged verdict, material,
+      // checks, title or imperial field is refused, never printed as signed.
+      const mismatch = calcSheetSheetMismatch(sheet, receipt);
+      if (mismatch) {
+        return { ok: false, error: 'invalid_input', field: 'sheet', message: `sheet ${mismatch} does not match the signed receipt; refusing to render.` };
+      }
+      const pdf = await renderCalcSheetPdf({ sheet, receipt });
+      return {
+        ok: true,
+        result: {
+          filename: 'calc-sheet.pdf', contentType: 'application/pdf',
+          base64: pdf.toString('base64'), byteLength: pdf.length,
+          sha256: crypto.createHash('sha256').update(pdf).digest('hex'),
+          receiptDigest: receipt.signature.digest,
+          verifyUrl: receipt.verification?.verifyUrl || null,
+        },
+      };
+    } catch (e) {
+      return handlerFailure(e);
+    }
+  });
+
+  const detDtu = async (ctx, input) => {
+    const runMacro = ctx?.runMacro || globalThis.__concordRunMacro;
+    if (typeof runMacro !== 'function') return { dtuId: null, dtuError: 'dtu_create_unavailable' };
+    try {
+      const r = await runMacro('dtu', 'create', input, ctx);
+      const id = r?.dtu?.id || r?.id || r?.result?.dtu?.id || null;
+      return r?.ok && id ? { dtuId: id, dtuError: null } : { dtuId: null, dtuError: r?.error || r?.reason || 'dtu_create_failed' };
+    } catch (e) {
+      return { dtuId: null, dtuError: e instanceof Error ? e.message : 'dtu_create_failed' };
+    }
+  };
+  const detText = (v, max) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
+
+  // Requirement traceability: requirement -> deterministic calc -> signed
+  // receipt -> pass/fail verification record (+ private DTU). The receipt
+  // signature is verified here and the pass/fail is re-derived from the
+  // SIGNED results, so a tampered receipt cannot be filed as verified.
+  registerLensAction('engineering', 'save-requirement-record', async (ctx, artifact, params) => {
+    try {
+      const s = engState();
+      if (!s) return { ok: false, error: 'state unavailable' };
+      const data = detData(artifact, params);
+      const req = data.requirement;
+      if (!req || typeof req !== 'object' || Array.isArray(req)) {
+        return { ok: false, error: 'invalid_input', field: 'requirement', message: 'requirement must be { id, text, minGap?, maxGap?, requiredSafetyFactor? }.' };
+      }
+      const reqId = detText(req.id, 80);
+      const reqText = detText(req.text, 500);
+      if (!reqId) return { ok: false, error: 'invalid_input', field: 'requirement.id', message: 'requirement.id is required text.' };
+      if (!reqText) return { ok: false, error: 'invalid_input', field: 'requirement.text', message: 'requirement.text is required text.' };
+      for (const k of ['minGap', 'maxGap', 'requiredSafetyFactor']) {
+        if (req[k] !== undefined && (typeof req[k] !== 'number' || !Number.isFinite(req[k]))) {
+          return { ok: false, error: 'invalid_input', field: `requirement.${k}`, message: `requirement.${k} must be a number; values are not coerced.` };
+        }
+      }
+      const calcKind = data.calcKind;
+      const solverByKind = { toleranceStack: 'engineering.tolerance-stack', calcSheet: 'engineering.calc-sheet' };
+      if (!solverByKind[calcKind]) {
+        return { ok: false, error: 'invalid_input', field: 'calcKind', message: 'calcKind must be "toleranceStack" or "calcSheet".' };
+      }
+      const receipt = data.receipt;
+      if (!receipt || typeof receipt !== 'object' || Array.isArray(receipt) || !receipt.signature?.signature) {
+        return { ok: false, error: 'invalid_input', field: 'receipt', message: 'receipt must be the signed calc receipt for this calculation.' };
+      }
+      const verdict = verifyAttestation(receipt);
+      if (!verdict.valid) {
+        return { ok: false, error: 'invalid_input', field: 'receipt', message: `receipt does not verify (${verdict.reason || 'invalid'}); it cannot be filed as a verification record.` };
+      }
+      if (receipt.solver?.id !== solverByKind[calcKind]) {
+        return { ok: false, error: 'invalid_input', field: 'receipt', message: `receipt solver ${receipt.solver?.id || 'unknown'} does not match calcKind ${calcKind}.` };
+      }
+      const results = receipt.results || {};
+      let status; let detail;
+      if (calcKind === 'toleranceStack' && req.unit !== undefined
+        && (typeof req.unit !== 'string' || req.unit.toLowerCase() !== String(results.unit || 'mm').toLowerCase())) {
+        return { ok: false, error: 'invalid_input', field: 'requirement.unit', message: `requirement.unit "${String(req.unit)}" does not match the signed receipt unit "${results.unit || 'mm'}"; convert the requirement or re-run the stack in that unit.` };
+      }
+      if (calcKind === 'toleranceStack') {
+        const minGap = req.minGap ?? receipt.inputs?.requirement?.minGap;
+        const maxGap = req.maxGap ?? receipt.inputs?.requirement?.maxGap;
+        if (minGap === undefined && maxGap === undefined) {
+          return { ok: false, error: 'invalid_input', field: 'requirement.minGap', message: 'Give requirement.minGap and/or requirement.maxGap to verify against.' };
+        }
+        if (typeof results.worstCaseMin !== 'number' || typeof results.worstCaseMax !== 'number') {
+          return { ok: false, error: 'invalid_input', field: 'receipt', message: 'receipt results carry no worst-case gap.' };
+        }
+        status = (minGap === undefined || results.worstCaseMin >= minGap)
+          && (maxGap === undefined || results.worstCaseMax <= maxGap) ? 'PASS' : 'FAIL';
+        detail = `worst-case gap ${results.worstCaseMin}..${results.worstCaseMax} ${results.unit || 'mm'} vs requirement ${minGap ?? '-inf'}..${maxGap ?? '+inf'}`;
+      } else {
+        const required = req.requiredSafetyFactor ?? receipt.inputs?.requiredSafetyFactor;
+        if (typeof required !== 'number') {
+          return { ok: false, error: 'invalid_input', field: 'requirement.requiredSafetyFactor', message: 'Give requirement.requiredSafetyFactor to verify against.' };
+        }
+        if (typeof results.safetyFactor !== 'number') {
+          return { ok: false, error: 'invalid_input', field: 'receipt', message: 'receipt results carry no safety factor.' };
+        }
+        status = results.safetyFactor >= required ? 'PASS' : 'FAIL';
+        detail = `safety factor ${results.safetyFactor} vs required ${required}`;
+      }
+      const userId = egActor(ctx);
+      const list = egList(s.traceRecords, userId);
+      const idempotencyKey = detText(data.idempotencyKey, 120)
+        || `${receipt.signature.digest}:${reqId}`;
+      const existing = list.find((r) => r.idempotencyKey === idempotencyKey);
+      if (existing) return { ok: true, result: { record: existing, deduped: true } };
+      if (list.length >= 500) return { ok: false, error: 'record limit reached (500); no new record was filed' };
+      const dtu = await detDtu(ctx, {
+        title: `Requirement ${reqId}: ${status} (${calcKind})`.slice(0, 160),
+        human: { summary: `${reqText}\n${detail}\nReceipt digest: ${receipt.signature.digest}` },
+        core: { definitions: [reqText], claims: [`${reqId} verification ${status}: ${detail}`] },
+        machine: {
+          kind: 'engineering_requirement_verification', requirementId: reqId,
+          calcKind, status, receiptDigest: receipt.signature.digest,
+          solver: receipt.solver, results,
+        },
+        tags: ['engineering', 'traceability', 'requirement', status.toLowerCase()],
+        source: 'engineering-lens:traceability',
+        meta: { visibility: 'private', consent: { allowCitations: false }, createdFrom: 'engineering' },
+      });
+      const record = {
+        id: egId('req'), requirement: { id: reqId, text: reqText, minGap: req.minGap ?? null, maxGap: req.maxGap ?? null, requiredSafetyFactor: req.requiredSafetyFactor ?? null },
+        calcKind, status, detail, receiptDigest: receipt.signature.digest,
+        receipt, dtuId: dtu.dtuId, dtuError: dtu.dtuError,
+        idempotencyKey, createdAt: new Date().toISOString(),
+      };
+      list.unshift(record);
+      persist();
+      return { ok: true, result: { record, deduped: false } };
+    } catch (e) {
+      return handlerFailure(e);
+    }
+  });
+
+  registerLensAction('engineering', 'list-requirement-records', (ctx) => {
+    const no = refuseAnonWrite(ctx);
+    if (no) return no;
+    const s = engState();
+    if (!s) return { ok: true, result: { records: [] } };
+    const records = egList(s.traceRecords, egActor(ctx));
+    return { ok: true, result: { records, count: records.length } };
+  });
+
+  registerLensAction('engineering', 'save-fmea', async (ctx, artifact, params) => {
+    try {
+      const s = engState();
+      if (!s) return { ok: false, error: 'state unavailable' };
+      const data = detData(artifact, params);
+      const title = detText(data.title, 160);
+      if (!title) return { ok: false, error: 'invalid_input', field: 'title', message: 'title is required text.' };
+      const scored = detFmeaScore({ rows: data.rows });
+      if (!scored.ok) return scored;
+      const userId = egActor(ctx);
+      const list = egList(s.fmeaRecords, userId);
+      const contentHash = crypto.createHash('sha256')
+        .update(JSON.stringify({ title, rows: scored.result.rows })).digest('hex');
+      const idempotencyKey = detText(data.idempotencyKey, 120) || contentHash;
+      const existing = list.find((r) => r.idempotencyKey === idempotencyKey);
+      if (existing) return { ok: true, result: { record: existing, deduped: true } };
+      if (list.length >= 200) return { ok: false, error: 'FMEA record limit reached (200)' };
+      const dtu = await detDtu(ctx, {
+        title: `FMEA: ${title}`.slice(0, 160),
+        human: { summary: `${scored.result.summary.count} failure modes, max RPN ${scored.result.summary.maxRpn}, ${scored.result.summary.high} high priority.` },
+        core: { definitions: [title], claims: [`FMEA ${title}: max RPN ${scored.result.summary.maxRpn}`] },
+        machine: { kind: 'engineering_fmea', title, rows: scored.result.rows, summary: scored.result.summary },
+        tags: ['engineering', 'fmea'],
+        source: 'engineering-lens:fmea',
+        meta: { visibility: 'private', consent: { allowCitations: false }, createdFrom: 'engineering' },
+      });
+      const record = {
+        id: egId('fmea'), title, rows: scored.result.rows, summary: scored.result.summary,
+        method: scored.result.method, dtuId: dtu.dtuId, dtuError: dtu.dtuError,
+        idempotencyKey, createdAt: new Date().toISOString(),
+      };
+      list.unshift(record);
+      persist();
+      return { ok: true, result: { record, deduped: false } };
+    } catch (e) {
+      return handlerFailure(e);
+    }
+  });
+
+  registerLensAction('engineering', 'list-fmea', (ctx) => {
+    const no = refuseAnonWrite(ctx);
+    if (no) return no;
+    const s = engState();
+    if (!s) return { ok: true, result: { records: [] } };
+    const records = egList(s.fmeaRecords, egActor(ctx));
+    return { ok: true, result: { records, count: records.length } };
   });
 
   // ─── mint-and-list — Program C's CAS→FEA→GLB pipeline → real marketplace ──
