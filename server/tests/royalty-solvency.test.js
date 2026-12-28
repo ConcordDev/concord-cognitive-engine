@@ -5,21 +5,22 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { simulateCascadeSolvency, royaltySolvencyReport, MAX_ROYALTY_RATE, FEE_RATE } from "../lib/royalty-solvency.js";
 
-test("a single direct ancestor (gen 1) takes 10.5%, seller keeps the rest", () => {
+test("a single direct ancestor (gen 0) takes 21% of net, seller keeps the rest (ruled)", () => {
   const s = simulateCascadeSolvency({ depth: 1, transactionAmount: 100 });
-  assert.equal(s.cappedPoolRate, 0.105); // 0.21 / 2^1
+  assert.equal(s.cappedPoolRate, 0.21);
   assert.equal(s.capBinds, false);
-  assert.equal(s.sellerKeepsRate, Math.round((1 - FEE_RATE - 0.105) * 1e6) / 1e6);
+  assert.equal(s.royaltyAmount, 19.74);
+  assert.equal(s.sellerKeepsAmount, 74.26);
+  assert.equal(s.sellerKeepsRate, 0.7426);
   assert.equal(s.solvent, true);
 });
 
 test("the ancestor pool never exceeds the 30% cap, even at max depth", () => {
   const deep = simulateCascadeSolvency({ depth: 50 });
   assert.ok(deep.cappedPoolRate <= MAX_ROYALTY_RATE, `pool ${deep.cappedPoolRate} exceeds cap`);
-  // The geometric series 0.21·Σ2^-g converges to ~0.21 (+ floor tail) — well under 0.30,
-  // so the cap should NOT bind under the default constants.
-  assert.equal(deep.capBinds, false);
-  assert.ok(deep.uncappedPoolRate < MAX_ROYALTY_RATE);
+  // Ruled cascade sum exceeds the cap: cap binds, pool = 30% of net.
+  assert.equal(deep.capBinds, true);
+  assert.ok(deep.uncappedPoolRate > MAX_ROYALTY_RATE);
 });
 
 test("pool rate increases monotonically with depth then plateaus under the cap", () => {
@@ -30,12 +31,12 @@ test("pool rate increases monotonically with depth then plateaus under the cap",
   assert.ok(d50 <= MAX_ROYALTY_RATE);
 });
 
-test("report proves always-solvent and the 64% seller floor", () => {
+test("report proves always-solvent and the 70%-of-net seller floor", () => {
   const r = royaltySolvencyReport();
   assert.equal(r.ok, true);
   assert.equal(r.alwaysSolvent, true);
-  assert.equal(r.floorSellerKeepsRate, Math.round((1 - FEE_RATE - MAX_ROYALTY_RATE) * 1e6) / 1e6);
-  assert.equal(r.floorSellerKeepsRate, 0.64);
+  assert.equal(r.floorSellerKeepsRate, Math.round((1 - FEE_RATE) * 0.7 * 1e6) / 1e6);
+  assert.equal(r.floorSellerKeepsRate, 0.658);
   // worst observed seller-keeps must clear the contractual floor.
   assert.ok(r.worstSellerKeepsRate >= r.floorSellerKeepsRate);
 });

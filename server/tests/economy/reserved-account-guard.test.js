@@ -28,6 +28,13 @@ import assert from "node:assert/strict";
 import Database from "better-sqlite3";
 
 import { executeTransfer, executePurchase } from "../../economy/transfer.js";
+
+// Settlement subject: transfers/test-credit must move here, so money is
+// explicitly ON for this file only (economy/money-gate.js; default OFF,
+// Phase 1 slice 5 gates every movement path money-off). Plain TRANSFER
+// is additionally refused as P2P by slice 9 — see that slice for how
+// these fixtures were re-typed.
+process.env.CONCORD_MONEY_LIVE = "1";
 import { distributeFee, getFeeSplitBalances } from "../../economy/fee-split.js";
 import { getBalance } from "../../economy/balances.js";
 import {
@@ -35,10 +42,19 @@ import {
   TREASURY_ACCOUNT_ID,
   OPERATING_ACCOUNT_ID,
   PAYROLL_ACCOUNT_ID,
+  FRAUD_RESERVE_ACCOUNT_ID,
   RESERVED_DEBIT_ACCOUNTS,
   isReservedDebitAccount,
 } from "../../economy/fees.js";
 import { CONCORD_SYSTEM_ID } from "../../economy/royalty-cascade.js";
+
+
+function seedPlatformFees(db, amount) {
+  // Allocation bounded by collected platform fees (Audit 1 A2).
+  db.prepare(`INSERT INTO economy_ledger (id,type,from_user_id,to_user_id,amount,fee,net,status,metadata_json,created_at)
+    VALUES (?, 'FEE', NULL, ?, ?, 0, ?, 'complete', '{}', datetime('now'))`)
+    .run(`seed_platform_${amount}_${Math.random()}`, PLATFORM_ACCOUNT_ID, amount, amount);
+}
 
 function createDb() {
   const db = new Database(":memory:");
@@ -123,10 +139,11 @@ describe("reserved-account guard (Gate 5 Act 2)", () => {
       TREASURY_ACCOUNT_ID,
       OPERATING_ACCOUNT_ID,
       PAYROLL_ACCOUNT_ID,
+      FRAUD_RESERVE_ACCOUNT_ID, // Phase 3-2 fraud reserve
       "__RESERVES__",
       CONCORD_SYSTEM_ID,
     ]);
-    assert.equal(expected.size, 6);
+    assert.equal(expected.size, 7);
     assert.equal(RESERVED_DEBIT_ACCOUNTS.size, expected.size);
     for (const id of expected) {
       assert.ok(isReservedDebitAccount(id), `${id} must be a reserved debit account`);
@@ -142,7 +159,7 @@ describe("reserved-account guard (Gate 5 Act 2)", () => {
   it("refuses every reserved account as a transfer source, before balance checks, writing nothing", () => {
     for (const id of RESERVED_DEBIT_ACCOUNTS) {
       const before = ledgerCount(db);
-      const r = executeTransfer(db, { from: id, to: "alice", amount: 10 });
+      const r = executeTransfer(db, { from: id, to: "alice", amount: 10, internalKind: "tip", metadata: { subtype: "TIP" } }); // typed path reaches guard (plain = p2p_disabled, slice 9)
       assert.equal(r.ok, false, `${id} must be refused`);
       assert.equal(r.error, "reserved_account_debit");
       assert.equal(ledgerCount(db), before, `${id}: refusal must write no ledger rows`);
@@ -150,25 +167,28 @@ describe("reserved-account guard (Gate 5 Act 2)", () => {
   });
 
   it("refuses even when the reserved account holds funds (the drain the guard exists to stop)", () => {
-    const funded = distributeFee(db, { feeAmount: 100, sourceTxId: "seed_fee" });
+    seedPlatformFees(db, 100);
+    const funded = distributeFee(db, { distributableFeeProfit: 100, reserveMonths: 0, sourceTxId: "seed_fee" }); // ruled: allocation on distributable profit only
     assert.equal(funded.ok, true);
     assert.ok(getBalance(db, TREASURY_ACCOUNT_ID).balance > 0);
-    const r = executeTransfer(db, { from: TREASURY_ACCOUNT_ID, to: "attacker", amount: 10 });
+    const r = executeTransfer(db, { from: TREASURY_ACCOUNT_ID, to: "attacker", amount: 10, internalKind: "tip", metadata: { subtype: "TIP" } });
     assert.equal(r.ok, false);
     assert.equal(r.error, "reserved_account_debit");
     assert.equal(getBalance(db, "attacker").balance, 0);
   });
 
-  it("user→user transfers still move", () => {
+  it("plain user→user transfer refused (no-P2P slice 9); typed tip moves", () => {
     executePurchase(db, { userId: "alice", amount: 1000 });
-    const r = executeTransfer(db, { from: "alice", to: "bob", amount: 40 });
+    const plain = executeTransfer(db, { from: "alice", to: "bob", amount: 40 });
+    assert.equal(plain.ok, false); assert.equal(plain.error, "p2p_disabled");
+    const r = executeTransfer(db, { from: "alice", to: "bob", amount: 40, internalKind: "tip", metadata: { subtype: "TIP" } });
     assert.equal(r.ok, true);
     assert.ok(getBalance(db, "bob").balance > 0);
   });
 
   it("transfers TO a reserved account still work — the guard is debit-side only", () => {
     executePurchase(db, { userId: "alice", amount: 1000 });
-    const r = executeTransfer(db, { from: "alice", to: PLATFORM_ACCOUNT_ID, amount: 25 });
+    const r = executeTransfer(db, { from: "alice", to: PLATFORM_ACCOUNT_ID, amount: 25, internalKind: "tip", metadata: { subtype: "TIP" } });
     assert.equal(r.ok, true);
     assert.ok(getBalance(db, PLATFORM_ACCOUNT_ID).balance > 0);
   });
@@ -182,12 +202,15 @@ describe("reserved-account guard (Gate 5 Act 2)", () => {
     assert.equal(getBalance(db, "claimer").balance, 300);
   });
 
-  it("fee-split distribution (the pool's funding path) is unaffected", () => {
-    const r = distributeFee(db, { feeAmount: 100, sourceTxId: "fee_src_1" });
+  it("fee-split distribution allocates declared distributable profit 50/25/25 bootstrap (ruled)", () => {
+    const gross = distributeFee(db, { feeAmount: 100, sourceTxId: "fee_gross" });
+    assert.equal(gross.ok, false, "gross-fee allocation refused");
+    seedPlatformFees(db, 100);
+    const r = distributeFee(db, { distributableFeeProfit: 100, reserveMonths: 0, sourceTxId: "fee_src_1" });
     assert.equal(r.ok, true);
     const balances = getFeeSplitBalances(db);
-    assert.equal(balances.treasury, 80);
-    assert.equal(balances.operating, 10);
-    assert.equal(balances.payroll, 10);
+    assert.equal(balances.treasury, 50);
+    assert.equal(balances.operating, 25);
+    assert.equal(balances.payroll, 25);
   });
 });

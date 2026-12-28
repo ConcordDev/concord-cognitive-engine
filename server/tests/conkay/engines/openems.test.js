@@ -18,6 +18,7 @@ import { fileURLToPath } from "node:url";
 import {
   getEngine, validateManifestEntry, runEngine, engineListReport,
 } from "../../../lib/conkay/engines/index.js";
+import { validateAgainstSpec } from "../../../lib/conkay/engines/run-engine.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const KERNEL = join(HERE, "..", "..", "..", "lib", "conkay", "engines", "kernels", "kernel-openems.py");
@@ -71,4 +72,58 @@ test("real lane: openEMS health (CI lane only)", async (t) => {
   const h = await runEngine("openems", "health", {}, { fresh: true });
   assert.equal(h.status, "PASS", JSON.stringify(h));
   assert.ok(Number.isFinite(h.outputs.resistanceOhm), "openEMS serves a finite dipole resistance (completion-class case)");
+});
+
+test("kernel plan: resolvable wire, graded mesh, centred excitation, honest convergence", () => {
+  const script = [
+    "import importlib.util, json, sys",
+    "spec = importlib.util.spec_from_file_location('k', sys.argv[1])",
+    "m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)",
+    "def _partial(m):",
+    "    try:",
+    "        m.build_result(70.0, 5.0, '73.0', None); return 'accepted'",
+    "    except Exception as e:",
+    "        return type(e).__name__",
+    "p = m.dipole_plan(1.0)",
+    "print(json.dumps({'resFrac': p['res']/p['lam'], 'radiusCells': p['radius']/p['res'],",
+    " 'exciteCenterHz': p['exciteCenterHz'], 'f0': p['f0'], 'pmlCells': p['pmlCells'],",
+    " 'halfExtentFrac': p['halfExtent']/p['lam'], 'lineCounts': [len(x) for x in p['lines']],",
+    " 'maxGapFrac': max(max(b-a for a,b in zip(x,x[1:])) for x in p['lines'])/p['lam'],",
+    " 'noRef': m.assess_convergence(70.0, 5.0, None, None),",
+    " 'inBand': m.assess_convergence(70.0, 5.0, 73.0, 5.0),",
+    " 'drifted': m.assess_convergence(15.0, 5.0, 73.0, 5.0),",
+    " 'completionOnly': m.build_result(70.0, 5.0, None, None),",
+    " 'banded': m.build_result(70.0, 5.0, '73.0', '5.0'),",
+    " 'partialRef': _partial(m)}))",
+  ].join("\n");
+  const r = spawnSync("/usr/bin/python3", ["-c", script, KERNEL], { encoding: "utf8", timeout: 60_000 });
+  assert.equal(r.status, 0, r.stderr);
+  const p = JSON.parse(r.stdout);
+  assert.ok(p.resFrac <= 1 / 20, "fine cell at most lambda/20");
+  assert.ok(p.radiusCells >= 0.5, "wire radius resolvable by the mesh, not sub-cell");
+  assert.equal(p.exciteCenterHz, p.f0, "excitation centred on the design frequency");
+  assert.ok(p.pmlCells >= 12 && p.halfExtentFrac >= 0.8, "absorbing boundary in low-field space");
+  assert.ok(p.maxGapFrac <= 0.13, "graded lines never coarser than ~lambda/8");
+  assert.equal(p.noRef, null, "no recorded reference -> convergence not assessed, not false");
+  assert.equal(p.inBand, true);
+  assert.equal(p.drifted, false, "drifted resistance fails the reference band");
+  // Completion != convergence: without a reference the run can PASS as a
+  // completion case (converged omitted, never false -> NOT_COMPUTED), and
+  // it must not claim convergence either.
+  assert.deepEqual(p.completionOnly, { resistanceOhm: 70, reactanceOhm: 5,
+    completed: true, assessment: "completion_only" });
+  assert.deepEqual(p.banded, { resistanceOhm: 70, reactanceOhm: 5,
+    completed: true, assessment: "reference_band", converged: true });
+  assert.notEqual(p.partialRef, "accepted",
+    "a half-recorded reference is a provisioning defect, not completion-only");
+});
+
+test("openems result schema: converged optional, typed when present", () => {
+  const spec = getEngine("openems").opSchemas.health.result;
+  const base = { resistanceOhm: 70, reactanceOhm: 5, completed: true,
+    assessment: "completion_only" };
+  assert.deepEqual(validateAgainstSpec(base, spec, "result"), []);
+  assert.deepEqual(validateAgainstSpec({ ...base, converged: true }, spec, "result"), []);
+  assert.ok(validateAgainstSpec({ ...base, converged: "yes" }, spec, "result").length > 0);
+  assert.ok(validateAgainstSpec({ resistanceOhm: 70 }, spec, "result").length > 0);
 });

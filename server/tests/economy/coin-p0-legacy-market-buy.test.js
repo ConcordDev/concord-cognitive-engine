@@ -18,6 +18,23 @@ import { registerServerCleanExit } from "../lib/server-clean-exit.js";
 process.env.EMBEDDINGS_ENABLED = "false";
 process.env.CONCORD_NO_LISTEN = process.env.CONCORD_NO_LISTEN || "true";
 
+
+// Isolated DB fixture: this file boots server.js with fixed user/ref
+// ids, so it must never share the default on-disk DB (reruns and
+// full-suite neighbours collided on idempotent refIds/balances).
+// Always own a throwaway DB+state, even if the caller pinned one.
+{
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const fs = await import("node:fs");
+  const stamp = `${process.pid}-${Date.now()}`;
+  process.env.DB_PATH = path.join(os.tmpdir(), `concord-coin-p0-${stamp}.db`);
+  process.env.STATE_PATH = path.join(os.tmpdir(), `concord-coin-p0-state-${stamp}.json`);
+  const owned = [process.env.DB_PATH, `${process.env.DB_PATH}-wal`, `${process.env.DB_PATH}-shm`,
+    process.env.STATE_PATH, `${process.env.STATE_PATH}.tmp`];
+  process.on("exit", () => { for (const f of owned) { try { fs.rmSync(f, { force: true }); } catch { /* best-effort */ } } });
+}
+
 const mod = await import("../../server.js");
 const { __TEST__ } = mod;
 const { app } = __TEST__;

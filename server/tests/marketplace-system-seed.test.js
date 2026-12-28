@@ -238,13 +238,17 @@ describe("durable POST /api/marketplace/listings/:id/purchase", () => {
     assert.equal(system.body.ok, false);
     assert.equal(system.body.reason, "system_listing");
 
+    // Phase 1 slice 3: paid entitlement requires an authenticated buyer
+    // and verified settlement; money is OFF here, so a real-owner paid
+    // listing refuses money_off instead of granting free (the old
+    // assertion encoded the no-payment leak).
     const realOwner = await json(`${app.url}/api/marketplace/listings/seller-sys/purchase`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ user_id: "buyer" }),
     });
-    assert.equal(realOwner.status, 200);
-    assert.equal(realOwner.body.ok, true);
+    assert.equal(realOwner.status, 401);
+    assert.equal(realOwner.body.ok, false);
 
     const missing = await json(`${app.url}/api/marketplace/listings/nope/purchase`, {
       method: "POST",
@@ -260,9 +264,9 @@ describe("durable POST /api/marketplace/listings/:id/purchase", () => {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ user_id: "buyer" }),
     });
-    assert.equal(real.status, 200);
-    assert.equal(real.body.ok, true);
-    assert.ok(real.body.entitlement_id);
+    assert.equal(real.status, 401);
+    assert.equal(real.body.ok, false);
+    assert.equal(real.body.entitlement_id, undefined);
   });
 });
 

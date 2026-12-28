@@ -44,6 +44,7 @@ const totalSupply = () =>
 const row = (id) => db.prepare("SELECT * FROM commission_requests WHERE id = ?").get(id);
 
 function freshDb() {
+  process.env.CONCORD_MONEY_LIVE = "1"; // canonical commission hold is money-gated (2b-1)
   const d = new Database(":memory:");
   d.exec(`
     CREATE TABLE IF NOT EXISTS economy_ledger (

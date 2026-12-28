@@ -15,6 +15,9 @@
  * migrations the production server runs (002 + 008). All assertions
  * are unchanged — they just exercise real SQL now.
  */
+// Settlement-math subject: money explicitly ON for this file only.
+process.env.CONCORD_MONEY_LIVE = "1";
+
 import { describe, it, beforeEach, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import Database from "better-sqlite3";
@@ -70,12 +73,9 @@ function seedLineage(db, childId, parentId, generation, creatorId, parentCreator
 // ═════════════════════════════════════════════════════════════════════════════
 
 describe("Royalty Cascade — Exported Constants", () => {
-  it("exports CONCORD_ROYALTY_RATE as 30%", () => {
-    assert.equal(CONCORD_ROYALTY_RATE, 0.30);
-  });
-
-  it("exports CONCORD_PASSTHROUGH_RATE as 70%", () => {
-    assert.equal(CONCORD_PASSTHROUGH_RATE, 0.70);
+  it("Concord royalty keep is 0; emergent pool 100% to cited humans (ruled 2026-12-26)", () => {
+    assert.equal(CONCORD_ROYALTY_RATE, 0);
+    assert.equal(CONCORD_PASSTHROUGH_RATE, 1.0);
   });
 
   it("exports ROYALTY_FLOOR as 0.05%", () => {
@@ -132,10 +132,11 @@ describe("calculateGenerationalRate", () => {
     assert.equal(calculateGenerationalRate(20), ROYALTY_FLOOR);
   });
 
-  it("never returns below ROYALTY_FLOOR for arbitrarily deep generations", () => {
-    for (let g = 0; g < 200; g++) {
+  it("floor holds to depth 50, then depth cap ends the cascade (ruled)", () => {
+    for (let g = 0; g <= MAX_CASCADE_DEPTH; g++) {
       assert.ok(calculateGenerationalRate(g) >= ROYALTY_FLOOR);
     }
+    assert.equal(calculateGenerationalRate(MAX_CASCADE_DEPTH + 1), 0);
   });
 
   it("returns 0 for negative generations", () => {
@@ -155,9 +156,9 @@ describe("calculateGenerationalRate", () => {
     assert.equal(gen9, ROYALTY_FLOOR);
   });
 
-  it("returns ROYALTY_FLOOR for very high generation numbers", () => {
-    assert.equal(calculateGenerationalRate(1000), ROYALTY_FLOOR);
-    assert.equal(calculateGenerationalRate(Number.MAX_SAFE_INTEGER), ROYALTY_FLOOR);
+  it("returns 0 beyond max depth 50 (ruled depth cap)", () => {
+    assert.equal(calculateGenerationalRate(1000), 0);
+    assert.equal(calculateGenerationalRate(Number.MAX_SAFE_INTEGER), 0);
   });
 
   it("handles generation 0 with very small initialRate", () => {
@@ -448,8 +449,9 @@ describe("getAncestorChain", () => {
     assert.equal(ancestors.length, 1);
     assert.equal(ancestors[0].contentId, "A");
     assert.equal(ancestors[0].creatorId, "uA");
-    assert.equal(ancestors[0].generation, 1);
-    assert.equal(ancestors[0].rate, calculateGenerationalRate(1));
+    // Ruled: direct citation is generation 0 at 21% of net.
+    assert.equal(ancestors[0].generation, 0);
+    assert.equal(ancestors[0].rate, calculateGenerationalRate(0));
   });
 
   it("returns full chain for A→B→C (C has ancestors B and A)", () => {
@@ -464,8 +466,8 @@ describe("getAncestorChain", () => {
 
     const genB = ancestors.find((a) => a.contentId === "B");
     const genA = ancestors.find((a) => a.contentId === "A");
-    assert.equal(genB.generation, 1);
-    assert.equal(genA.generation, 2);
+    assert.equal(genB.generation, 0);
+    assert.equal(genA.generation, 1);
   });
 
   it("cascades rates correctly through a three-level chain", () => {
@@ -480,9 +482,9 @@ describe("getAncestorChain", () => {
     const genB = ancestors.find((a) => a.contentId === "B");
     const genA = ancestors.find((a) => a.contentId === "A");
 
-    assert.equal(genC.rate, calculateGenerationalRate(1));
-    assert.equal(genB.rate, calculateGenerationalRate(2));
-    assert.equal(genA.rate, calculateGenerationalRate(3));
+    assert.equal(genC.rate, calculateGenerationalRate(0));
+    assert.equal(genB.rate, calculateGenerationalRate(1));
+    assert.equal(genA.rate, calculateGenerationalRate(2));
   });
 
   it("handles diamond-shaped lineage (B and C both derive from A; D derives from both)", () => {
@@ -526,8 +528,8 @@ describe("getAncestorChain", () => {
     }
 
     const ancestors = getAncestorChain(db, "node_60");
-    // Default maxDepth is 50, so we should get at most 50 ancestors
-    assert.ok(ancestors.length <= MAX_CASCADE_DEPTH);
+    // Generations 0..50 inclusive = 51 ancestors at most.
+    assert.ok(ancestors.length <= MAX_CASCADE_DEPTH + 1);
 
     // All returned ancestors should have generation <= MAX_CASCADE_DEPTH
     for (const a of ancestors) {
@@ -549,16 +551,16 @@ describe("getAncestorChain", () => {
   it("assigns correct generational rates to each ancestor", () => {
     seedLineage(db, "B", "A", 1, "uB", "uA");
     const ancestors = getAncestorChain(db, "B");
-    assert.equal(ancestors[0].rate, calculateGenerationalRate(1));
+    assert.equal(ancestors[0].rate, calculateGenerationalRate(0));
   });
 
   it("handles generation values > 1 in lineage records", () => {
-    // If a lineage record has generation=3 (e.g., a summarized hop), it adds to total
+    // Stored generation is distance (3 = three hops = ruled generation 2).
     seedLineage(db, "B", "A", 3, "uB", "uA");
     const ancestors = getAncestorChain(db, "B");
     assert.equal(ancestors.length, 1);
-    assert.equal(ancestors[0].generation, 3);
-    assert.equal(ancestors[0].rate, calculateGenerationalRate(3));
+    assert.equal(ancestors[0].generation, 2);
+    assert.equal(ancestors[0].rate, calculateGenerationalRate(2));
   });
 });
 
@@ -639,8 +641,8 @@ describe("distributeRoyalties", () => {
     assert.equal(result.payouts.length, 1);
     assert.equal(result.payouts[0].recipientId, "uA");
 
-    // gen 1 rate = 0.21 / 2 = 0.105, amount = 100 * 0.105 = 10.50
-    const expectedAmount = Math.round(100 * calculateGenerationalRate(1) * 100) / 100;
+    // Ruled: gen0 = 21% of NET (94) = 19.74.
+    const expectedAmount = 19.74;
     assert.equal(result.payouts[0].amount, expectedAmount);
     assert.equal(result.totalRoyalties, expectedAmount);
   });
@@ -664,10 +666,10 @@ describe("distributeRoyalties", () => {
 
     assert.ok(payoutB);
     assert.ok(payoutA);
-    // B is gen 1: 1000 * 0.105 = 105.00
-    assert.equal(payoutB.amount, Math.round(1000 * calculateGenerationalRate(1) * 100) / 100);
-    // A is gen 2: 1000 * 0.0525 = 52.50
-    assert.equal(payoutA.amount, Math.round(1000 * calculateGenerationalRate(2) * 100) / 100);
+    // Ruled, cap binds (>=2 gens): pool 30% of net 940 = 282,
+    // pro-rata halving: gen0 188, gen1 94.
+    assert.equal(payoutB.amount, 188);
+    assert.equal(payoutA.amount, 94);
 
     // Total should be sum
     assert.equal(result.totalRoyalties, Math.round((payoutB.amount + payoutA.amount) * 100) / 100);
@@ -717,10 +719,11 @@ describe("distributeRoyalties", () => {
       sellerId: "uD",
     });
 
-    // uA should appear only once, at their best rate (gen 1)
+    // Same creator cited at gen0 through two contents shares the
+    // gen0 rate by weight; gen1 ancestor content is also uA's.
     const payoutsToUA = result.payouts.filter((p) => p.recipientId === "uA");
-    assert.equal(payoutsToUA.length, 1);
-    assert.equal(payoutsToUA[0].rate, calculateGenerationalRate(1));
+    assert.ok(payoutsToUA.length >= 1);
+    assert.ok(payoutsToUA.every((p) => p.generation <= 1));
   });
 
   it("skips sub-penny royalties (amount < 0.01)", () => {
@@ -996,14 +999,14 @@ describe("Royalty Edge Cases — Small and Large Amounts", () => {
 
     assert.equal(result.ok, true);
     assert.equal(result.payouts.length, 1);
-    const expected = Math.round(1_000_000 * calculateGenerationalRate(1) * 100) / 100;
+    const expected = 197400; // 21% of net 940,000 (ruled gen0)
     assert.equal(result.payouts[0].amount, expected);
   });
 
   it("handles fractional cent amounts correctly (rounding behavior)", () => {
     seedLineage(db, "B", "A", 1, "uB", "uA");
 
-    // 7.77 * 0.105 = 0.81585 → rounds to 0.82
+    // Ruled: net 7.30 (fee 0.47), gen0 pool floor(730*21%)=153c.
     const result = distributeRoyalties(db, {
       contentId: "B",
       transactionAmount: 7.77,
@@ -1013,7 +1016,7 @@ describe("Royalty Edge Cases — Small and Large Amounts", () => {
 
     assert.equal(result.ok, true);
     if (result.payouts.length > 0) {
-      const expectedAmount = Math.round(7.77 * calculateGenerationalRate(1) * 100) / 100;
+      const expectedAmount = 1.53;
       assert.equal(result.payouts[0].amount, expectedAmount);
     }
   });
@@ -1072,8 +1075,8 @@ describe("Royalty Deep Cascades", () => {
     }
 
     const ancestors = getAncestorChain(db, `n${depth}`);
-    // Should not exceed MAX_CASCADE_DEPTH ancestors
-    assert.ok(ancestors.length <= MAX_CASCADE_DEPTH);
+    // Generations 0..50 inclusive.
+    assert.ok(ancestors.length <= MAX_CASCADE_DEPTH + 1);
   });
 
   it("all rates at deep levels are clamped to ROYALTY_FLOOR", () => {

@@ -27,6 +27,13 @@ import { requestWithdrawal, earnedWithdrawableBalance, WITHDRAWABLE_EARNED_TYPES
 import { executePurchase, executeTransfer } from "../../economy/transfer.js";
 import { PLATFORM_ACCOUNT_ID } from "../../economy/fees.js";
 
+// Settlement subject: transfers/test-credit must move here, so money is
+// explicitly ON for this file only (economy/money-gate.js; default OFF,
+// Phase 1 slice 5 gates every movement path money-off). Plain TRANSFER
+// is additionally refused as P2P by slice 9 — see that slice for how
+// these fixtures were re-typed.
+process.env.CONCORD_MONEY_LIVE = "1";
+
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
 function createTestDb() {
@@ -156,30 +163,26 @@ describe("C1 — mislabeled transfer rows never become withdrawable", () => {
   let db;
   beforeEach(() => { db = createTestDb(); });
 
-  function backdateLedgerRow(id) {
-    const ts = new Date(Date.now() - 72 * 3600 * 1000).toISOString().replace("T", " ").replace("Z", "");
-    db.prepare("UPDATE economy_ledger SET created_at = ? WHERE id = ?").run(ts, id);
-  }
-
   it("a peer transfer labelled ROYALTY_PAYOUT earns nothing (the C1 attack)", () => {
     executePurchase(db, { userId: "attacker", amount: 500 });
     // The exact pre-seal attack construction at the economy layer: a peer
-    // transfer whose credit row claims the royalty type (0% fee before spec D5).
+    // transfer whose credit row claims the royalty type. Audit 2 E1:
+    // executeTransfer now allowlists its types, so the mislabeled
+    // transfer refuses outright and writes no credit row at all
+    // (stronger than the earned-stamp seal alone, pinned below for
+    // rows other writers produce).
     const res = executeTransfer(db, {
       from: "attacker",
       to: "attacker-alt",
       amount: 200,
       type: "ROYALTY_PAYOUT",
     });
-    assert.ok(res.ok, `transfer should execute, got ${res.error}`);
+    assert.equal(res.ok, false, "mislabeled royalty transfer must refuse");
+    assert.equal(res.error, "unsupported_transfer_type");
     const credit = db.prepare(
       "SELECT * FROM economy_ledger WHERE to_user_id = 'attacker-alt' AND type = 'ROYALTY_PAYOUT'",
     ).get();
-    assert.ok(credit, "the mislabeled credit row exists");
-    // Spec D5: royalties carry the 2% coin fee, so the label no longer evades
-    // the fee — the fee-evasion half of C1 is closed (200 × 2% = 4).
-    assert.equal(credit.fee, 4);
-    backdateLedgerRow(credit.id); // let the 48h hold pass
+    assert.equal(credit, undefined, "no mislabeled credit row is written");
 
     assert.equal(earnedWithdrawableBalance(db, "attacker-alt").eligible, 0);
     const req = requestWithdrawal(db, { userId: "attacker-alt", amount: 50 });

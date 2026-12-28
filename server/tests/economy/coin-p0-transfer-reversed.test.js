@@ -16,6 +16,10 @@
 import { describe, it, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 
+// Settlement subject: purchases/payouts must move here, so money is
+// explicitly ON for this file only (economy/money-gate.js; default OFF).
+process.env.CONCORD_MONEY_LIVE = "1";
+
 import { _reverseConnectTransfer, handleWebhook, _setStripeClientForTest } from "../../economy/stripe.js";
 import { getBalance } from "../../economy/balances.js";
 import { getTreasuryState } from "../../economy/coin-service.js";

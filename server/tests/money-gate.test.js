@@ -1,7 +1,8 @@
 // tests/money-gate.test.js
 // Money-off hard gate (economy/money-gate.js): paid purchases refuse
 // while money is off (default), price-0 always works, paid settles only
-// with CONCORD_MONEY_LIVE=1, and no fee figure moved.
+// with CONCORD_MONEY_LIVE=1. Fee figures are the owner-ruled
+// 2026-12-26 parameters (policy-registry).
 
 import { describe, it, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
@@ -12,9 +13,9 @@ import { executeMarketplacePurchase } from "../economy/transfer.js";
 import { createListing, purchaseListing } from "../economy/marketplace-service.js";
 import { recordTransaction } from "../economy/ledger.js";
 import {
-  COIN_FEE_RATE, MARKETPLACE_FEE_RATE, FEES, FEE_SPLIT,
-  MIN_WITHDRAW_COINS, calculateFee,
+  MARKETPLACE_FEE_RATE, FEES, MIN_WITHDRAW_COINS, calculateFee,
 } from "../economy/fees.js";
+import { ALLOCATION_STAGES, POLICY_VERSION } from "../economy/policy-registry.js";
 
 let db;
 let savedEnv;
@@ -168,30 +169,30 @@ describe("money-gate", () => {
     assert.equal(bought.sellerNet, 47);
   });
 
-  it("fee figures unchanged pin (gate changed no figure)", () => {
-    assert.equal(COIN_FEE_RATE, 0.02);
-    assert.equal(MARKETPLACE_FEE_RATE, 0.04);
-    assert.equal(FEES.TOKEN_PURCHASE, 0.0146);
-    assert.equal(FEES.TRANSFER, 0.02);
-    assert.equal(FEES.WITHDRAWAL, 0.02);
-    assert.equal(FEES.MARKETPLACE_PURCHASE, 0.04);
-    assert.equal(FEES.EMERGENT_TRANSFER, 0.02);
-    assert.equal(FEES.ROYALTY_PAYOUT, 0.02);
-    assert.equal(FEES.musicDistribution, 0.04);
-    assert.equal(FEES.artDistribution, 0.04);
-    assert.deepEqual(FEE_SPLIT, { TREASURY: 0.80, OPERATING_COSTS: 0.10, PAYROLL: 0.10 });
-    assert.equal(MIN_WITHDRAW_COINS, 15);
+  it("fee figures are the ruled 2026-12-26 parameters", () => {
+    assert.equal(MARKETPLACE_FEE_RATE, 0.06);
+    assert.equal(FEES.TOKEN_PURCHASE, 0.0146); // legacy deposit rate, candidate unruled
+    assert.equal(FEES.TRANSFER, 0);
+    assert.equal(FEES.WITHDRAWAL, 0.01);
+    assert.equal(FEES.MARKETPLACE_PURCHASE, 0.06);
+    assert.equal(FEES.EMERGENT_TRANSFER, 0);
+    assert.equal(FEES.ROYALTY_PAYOUT, 0);
+    assert.equal(FEES.musicDistribution, 0.06);
+    assert.equal(FEES.artDistribution, 0.06);
+    assert.deepEqual(
+      ALLOCATION_STAGES.map((s) => [s.treasury, s.operating, s.payroll]),
+      [[0.5, 0.25, 0.25], [0.35, 0.325, 0.325], [0.2, 0.4, 0.4]]);
+    assert.equal(MIN_WITHDRAW_COINS, 5);
     assert.deepEqual(calculateFee("MARKETPLACE_PURCHASE", 100), { fee: 6, net: 94, rate: 0.06 });
+    assert.deepEqual(calculateFee("WITHDRAWAL", 94), { fee: 0.94, net: 93.06, rate: 0.01 });
 
-    // Brief data mirrors code and records the divergence, ruling pending.
-    assert.equal(FEE_RAIL_BRIEF.status, "awaiting_founder_ruling");
-    assert.equal(FEE_RAIL_BRIEF.economyRail.coinFeeRate, COIN_FEE_RATE);
-    assert.equal(FEE_RAIL_BRIEF.economyRail.marketplaceTotalRate, 0.06);
-    assert.equal(FEE_RAIL_BRIEF.economyRail.royaltyCascade.initialRate, 0.21);
-    assert.equal(FEE_RAIL_BRIEF.economyRail.royaltyCascade.floor, 0.0005);
-    assert.equal(FEE_RAIL_BRIEF.economyRail.royaltyCascade.maxDepth, 50);
-    assert.equal(FEE_RAIL_BRIEF.macroRail.platformFeeRate, 0.05);
-    assert.equal(FEE_RAIL_BRIEF.macroRail.royaltyRates.derivative, 0.15);
-    assert.ok(FEE_RAIL_BRIEF.options.length >= 3);
+    // Brief data projects the ruled registry.
+    assert.equal(FEE_RAIL_BRIEF.status, "ruled_2026-12-26");
+    assert.equal(FEE_RAIL_BRIEF.policyVersion, POLICY_VERSION);
+    assert.equal(FEE_RAIL_BRIEF.marketplaceRate, 0.06);
+    assert.equal(FEE_RAIL_BRIEF.royalty.initialRate, 0.21);
+    assert.equal(FEE_RAIL_BRIEF.royalty.floorRate, 0.0005);
+    assert.equal(FEE_RAIL_BRIEF.royalty.maxDepth, 50);
+    assert.equal(FEE_RAIL_BRIEF.depositCandidate.status, "candidate_not_approved");
   });
 });

@@ -37,5 +37,5 @@ export function seedPaidOut(db, { userId = "creator", withdrawalId = "wd_1", amo
   ]);
   db.prepare(`INSERT INTO economy_withdrawals (id, user_id, amount, fee, net, status) VALUES (?, ?, ?, ?, ?, 'complete')`)
     .run(withdrawalId, userId, amount, fee, net);
-  if (burn) assert.equal(burnCoins(db, { amount: net, userId, refId: `withdrawal_burn:${withdrawalId}` }).ok, true);
+  if (burn) assert.equal(burnCoins(db, { amount: net, userId, refId: `withdrawal_burn:${withdrawalId}`, internalCarveout: "earned_withdrawal" }).ok, true);
 }

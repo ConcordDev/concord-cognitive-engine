@@ -38,7 +38,7 @@ let mockCheckRefIdResult = { exists: false };
 const mockCheckRefIdProcessed = (_db, _refId) => mockCheckRefIdResult;
 
 const mockCalculateFee = (type, amount) => {
-  const rate = type === "MARKETPLACE_PURCHASE" ? 0.0546 : 0.0146;
+  const rate = type === "MARKETPLACE_PURCHASE" ? 0.06 : 0.0146;
   const fee = Math.round(amount * rate * 100) / 100;
   const net = Math.round((amount - fee) * 100) / 100;
   return { fee, net, rate };
@@ -779,7 +779,7 @@ describe("executeMarketplacePurchase", () => {
       buyerId: "b", sellerId: "s", amount: 100, listingId: "l",
     });
     assert.equal(result.ok, true);
-    // marketplace: 100 * 0.0546 = 5.46 fee > 0, so 3 entries
+    // marketplace: 100 * 0.06 = 6 fee > 0, so 3 entries
     assert.equal(result.transactions.length, 3);
   });
 

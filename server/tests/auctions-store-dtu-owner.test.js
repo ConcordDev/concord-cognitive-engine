@@ -11,8 +11,14 @@ import { up as upPriceHistory } from "../migrations/271_auction_price_history.js
 function freshDb() {
   const db = new Database(":memory:");
   upAuctions(db); upPriceHistory(db);
+  process.env.CONCORD_MONEY_LIVE = "1"; // DTU auction = canonical CC (2b-1)
   db.exec(`
-    CREATE TABLE users (id TEXT PRIMARY KEY, username TEXT, concordia_credits REAL NOT NULL DEFAULT 0);
+    CREATE TABLE users (id TEXT PRIMARY KEY, username TEXT, concordia_credits REAL NOT NULL DEFAULT 0, sparks INTEGER NOT NULL DEFAULT 0);
+    CREATE TABLE economy_ledger (id TEXT PRIMARY KEY, type TEXT, from_user_id TEXT,
+      to_user_id TEXT, amount REAL, fee REAL, net REAL, status TEXT,
+      metadata_json TEXT, request_id TEXT, ip TEXT, created_at TEXT, ref_id TEXT);
+    INSERT INTO economy_ledger VALUES ('seed_ub','TOKEN_PURCHASE',NULL,'u_b',100,0,100,
+      'complete','{}',NULL,NULL,datetime('now'),'seed:u_b');
     CREATE TABLE reward_ledger (id TEXT PRIMARY KEY, user_id TEXT, kind TEXT, amount_cc REAL, ts INTEGER, ref_id TEXT);
     CREATE TABLE dtus (id TEXT PRIMARY KEY, creator_id TEXT, owner_user_id TEXT);
     CREATE TABLE dtu_store (id TEXT PRIMARY KEY, title TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')), updated_at TEXT NOT NULL DEFAULT (datetime('now')), data TEXT NOT NULL DEFAULT '{}');
@@ -24,7 +30,7 @@ function freshDb() {
 describe("auctions: DTUs from dtu.create", () => {
   let db; let prev;
   beforeEach(() => { db = freshDb(); prev = globalThis._concordSTATE; globalThis._concordSTATE = { dtus: new Map() }; });
-  afterEach(() => { globalThis._concordSTATE = prev; });
+  afterEach(() => { globalThis._concordSTATE = prev; delete process.env.CONCORD_MONEY_LIVE; });
 
   it("owner can list a STATE.dtus DTU stamped with their username", () => {
     globalThis._concordSTATE.dtus.set("dtu_s1", { id: "dtu_s1", ownerId: "alice" });

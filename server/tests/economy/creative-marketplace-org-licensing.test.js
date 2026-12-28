@@ -75,8 +75,9 @@ function createTestDb() {
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       CHECK(from_user_id IS NOT NULL OR to_user_id IS NOT NULL)
     );
-    CREATE UNIQUE INDEX IF NOT EXISTS idx_ledger_ref_id
-      ON economy_ledger(ref_id) WHERE ref_id IS NOT NULL;
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_ledger_ref_id_debit
+      ON economy_ledger(ref_id)
+      WHERE ref_id IS NOT NULL AND json_extract(metadata_json, '$.role') = 'debit';
 
     CREATE TABLE IF NOT EXISTS fee_distributions (
       id TEXT PRIMARY KEY,

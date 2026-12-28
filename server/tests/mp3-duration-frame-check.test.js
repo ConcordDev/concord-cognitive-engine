@@ -10,7 +10,8 @@ const frame = (b2, size) => { const f = Buffer.alloc(size); f[0] = 0xff; f[1] = 
 const real = Buffer.concat(Array.from({ length: 200 }, () => frame(0x90, 417)));
 
 it("reads the length of a real stream", () => {
-  assert.equal(durationFromAudioBuffer(real, "audio/mpeg"), (200 * 417 * 8) / 128000);
+  // Frame-sample sum: 200 frames x 1152 samples at 44.1 kHz.
+  assert.equal(durationFromAudioBuffer(real, "audio/mpeg"), (200 * 1152) / 44100);
 });
 it("ignores a lone header-shaped byte pair", () => {
   const noise = Buffer.alloc(1_000_000, 0x11);
@@ -20,8 +21,8 @@ it("ignores a lone header-shaped byte pair", () => {
 it("skips a false match and still finds the real frames after it", () => {
   const junk = Buffer.alloc(300, 0x11);
   frame(0xe0, 4).copy(junk, 20);
-  assert.equal(durationFromAudioBuffer(Buffer.concat([junk, real]), "audio/mpeg"), (200 * 417 * 8) / 128000);
+  assert.equal(durationFromAudioBuffer(Buffer.concat([junk, real]), "audio/mpeg"), (200 * 1152) / 44100);
 });
 it("accepts a single-frame file", () => {
-  assert.equal(durationFromAudioBuffer(frame(0x90, 417), "audio/mpeg"), (417 * 8) / 128000);
+  assert.equal(durationFromAudioBuffer(frame(0x90, 417), "audio/mpeg"), 1152 / 44100);
 });

@@ -20,6 +20,23 @@ process.env.CONCORD_NO_LISTEN = process.env.CONCORD_NO_LISTEN || "true";
 // a key in a developer's server/.env can't leak in and turn Connect checks on.
 process.env.STRIPE_SECRET_KEY = "";
 
+
+// Isolated DB fixture: this file boots server.js with fixed user/ref
+// ids, so it must never share the default on-disk DB (reruns and
+// full-suite neighbours collided on idempotent refIds/balances).
+// Always own a throwaway DB+state, even if the caller pinned one.
+{
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const fs = await import("node:fs");
+  const stamp = `${process.pid}-${Date.now()}`;
+  process.env.DB_PATH = path.join(os.tmpdir(), `concord-coin-p0-${stamp}.db`);
+  process.env.STATE_PATH = path.join(os.tmpdir(), `concord-coin-p0-state-${stamp}.json`);
+  const owned = [process.env.DB_PATH, `${process.env.DB_PATH}-wal`, `${process.env.DB_PATH}-shm`,
+    process.env.STATE_PATH, `${process.env.STATE_PATH}.tmp`];
+  process.on("exit", () => { for (const f of owned) { try { fs.rmSync(f, { force: true }); } catch { /* best-effort */ } } });
+}
+
 const mod = await import("../../server.js");
 const { __TEST__ } = mod;
 const { db, app } = __TEST__;
@@ -29,6 +46,10 @@ const { executePurchase } = await import("../../economy/transfer.js");
 const { recordTransactionBatch, generateTxId } = await import("../../economy/ledger.js");
 const { processWithdrawal, requestWithdrawal } = await import("../../economy/withdrawals.js");
 const { mintCoins } = await import("../../economy/coin-service.js");
+
+// Settlement subject: mint/purchase must move here — money ON for this
+// file only (economy/money-gate.js; default OFF, Phase 1 slice 5).
+process.env.CONCORD_MONEY_LIVE = "1";
 
 function withdrawRoutes() {
   const router = app._router || app.router;

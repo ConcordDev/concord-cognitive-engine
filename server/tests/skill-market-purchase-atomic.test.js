@@ -12,7 +12,7 @@
 //       grant, no purchase row, listing still active;
 //   (b) a forced failure in the credit leg rolls the debit back;
 //   (c) the split equals economy/fees.js's calculateFee output (the
-//       marketplace fee + the universal fee), never the old 0.8;
+//       ruled 6% marketplace fee), never the old 0.8;
 //   (d) a multi-license listing stays active and sells again;
 //   (e) a grant failure refunds the buyer in full, reverses the
 //       seller's credit, restores the listing, marks the row refunded;

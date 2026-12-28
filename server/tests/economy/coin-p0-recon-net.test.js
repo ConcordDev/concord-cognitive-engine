@@ -22,6 +22,8 @@ import { mintCoins, burnCoins, getTreasuryState } from "../../economy/coin-servi
 import { recordTransactionBatch, generateTxId } from "../../economy/ledger.js";
 import { PLATFORM_ACCOUNT_ID } from "../../economy/fees.js";
 
+process.env.CONCORD_MONEY_LIVE = "1"; // money-on reconciliation math
+
 let db;
 beforeEach(async () => {
   db = new Database(":memory:");
@@ -42,7 +44,7 @@ function payOut(db, { userId, amount, fee, net, withdrawalId }) {
       metadata: { withdrawalId, role: "fee", sourceType: "WITHDRAWAL" },
     },
   ]);
-  const burn = burnCoins(db, { amount: net, userId, refId: `withdrawal_burn:${withdrawalId}` });
+  const burn = burnCoins(db, { amount: net, userId, refId: `withdrawal_burn:${withdrawalId}`, internalCarveout: "earned_withdrawal" });
   assert.equal(burn.ok, true);
 }
 
@@ -51,7 +53,7 @@ describe("P0: reconciliation subtracts the net payout", () => {
     // 300 coin bought at $1 each, backed by $300 of cash.
     assert.equal(executePurchase(db, { userId: "buyer", amount: 300, refId: "p1" }).ok, true);
     assert.equal(mintCoins(db, { amount: 300, usdAmount: 300, userId: "buyer", refId: "m1" }).ok, true);
-    assert.equal(executeTransfer(db, { from: "buyer", to: "creator", amount: 150, refId: "t1" }).ok, true);
+    assert.equal(executeTransfer(db, { from: "buyer", to: "creator", amount: 150, refId: "t1", internalKind: "tip", metadata: { subtype: "TIP" } }).ok, true);
 
     const before = runTreasuryReconciliation(db);
     assert.equal(before.reconciliation.drifts.treasury, 0);
@@ -74,7 +76,7 @@ describe("P0: reconciliation subtracts the net payout", () => {
   it("several payouts at different fees stay at zero drift", () => {
     assert.equal(executePurchase(db, { userId: "buyer", amount: 1000, refId: "p2" }).ok, true);
     assert.equal(mintCoins(db, { amount: 1000, usdAmount: 1000, userId: "buyer", refId: "m2" }).ok, true);
-    assert.equal(executeTransfer(db, { from: "buyer", to: "creator", amount: 600, refId: "t2" }).ok, true);
+    assert.equal(executeTransfer(db, { from: "buyer", to: "creator", amount: 600, refId: "t2", internalKind: "tip", metadata: { subtype: "TIP" } }).ok, true);
 
     payOut(db, { userId: "creator", amount: 15, fee: 0.3, net: 14.7, withdrawalId: "wd_a" });
     payOut(db, { userId: "creator", amount: 250, fee: 5, net: 245, withdrawalId: "wd_b" });

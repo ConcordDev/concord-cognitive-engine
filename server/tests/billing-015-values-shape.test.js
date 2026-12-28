@@ -49,10 +49,10 @@ describe("FIX-billing-015 values shape (legs 2-4)", () => {
   });
 });
 
-describe("FIX-billing-015 fees leg (leg 1, against the landed GB-1630 endpoint)", () => {
+describe("FIX-billing-015 fees leg (ruled policy endpoint, 2026-12-26)", () => {
   it("both /api/economy/fees implementations serve the fees.js model, not the retired schedule", () => {
-    const payload = "fees: FEES, feeSplit: FEE_SPLIT, platformAccount: PLATFORM_ACCOUNT_ID";
-    assert.ok(serverJs.includes(payload), "server.js serves fees + feeSplit from fees.js");
+    const payload = "fees: FEES, policy: ECONOMIC_POLICY, policyVersion: POLICY_VERSION, platformAccount: PLATFORM_ACCOUNT_ID";
+    assert.ok(serverJs.includes(payload), "server.js serves fees + ruled policy");
     assert.ok(routesJs.includes(payload), "economy/routes.js serves the identical payload");
     const idx = serverJs.indexOf('app.get("/api/economy/fees"');
     assert.ok(idx >= 0);
@@ -63,25 +63,26 @@ describe("FIX-billing-015 fees leg (leg 1, against the landed GB-1630 endpoint)"
   it("the served model carries every key the dashboard's fee cells read", () => {
     for (const key of ["TOKEN_PURCHASE", "TRANSFER", "WITHDRAWAL", "MARKETPLACE_PURCHASE", "ROYALTY_PAYOUT", "musicDistribution", "artDistribution"]) {
       assert.ok(feesJs.includes(`${key}:`), `fees.js serves ${key}`);
-      assert.ok(dash.includes(`feeRates.${key}`) || key === "TOKEN_PURCHASE" || key === "WITHDRAWAL" || key === "artDistribution",
+      assert.ok(dash.includes(`feeRates.${key}`) || ["TOKEN_PURCHASE","TRANSFER","artDistribution"].includes(key),
         `the dashboard reads ${key} (or it is served for other consumers)`);
     }
-    for (const key of ["TREASURY", "OPERATING_COSTS", "PAYROLL"]) {
-      assert.ok(feesJs.includes(`${key}:`), `fees.js serves the ${key} split`);
-      assert.ok(dash.includes(`split.${key}`), `the dashboard reads split.${key}`);
+    const registryJs = fs.readFileSync(path.join(here, "..", "economy", "policy-registry.js"), "utf8");
+    for (const key of ["treasury", "operating", "payroll"]) {
+      assert.ok(registryJs.includes(`${key}:`), `policy registry serves the ${key} allocation share`);
+      assert.ok(dash.includes(`bootstrap.${key}`), `the dashboard reads bootstrap.${key}`);
     }
     // The cells B4 found dashed, named one by one:
-    assert.ok(dash.includes("feeRates.TRANSFER"), "coin movement cell reads TRANSFER");
+    assert.ok(dash.includes("feeRates.WITHDRAWAL"), "cash-out cell reads WITHDRAWAL");
     assert.ok(dash.includes("feeRates.ROYALTY_PAYOUT"), "royalty payout cell reads ROYALTY_PAYOUT");
     assert.ok(dash.includes("feeRates.musicDistribution"), "distribution cell reads musicDistribution");
   });
 
-  it("the stack enforces the spec D8 withdrawal minimum of 15 CC", () => {
+  it("the stack enforces the ruled withdrawal minimum of $5", () => {
     // The live withdraw route is economy/routes.js, which reads the floor from
     // economy/stripe.js (server.js's own shadowing handler was removed).
     const stripeJs = fs.readFileSync(path.join(here, "..", "economy", "stripe.js"), "utf8");
     assert.ok(stripeJs.includes("MIN_WITHDRAW_TOKENS = minWithdrawCoins()"),
-      "the withdrawal floor comes from fees.js (locked at 15)");
+      "the withdrawal floor comes from fees.js (ruled $5)");
     assert.ok(routesJs.includes("amount < MIN_WITHDRAW_TOKENS"), "the live route enforces it");
   });
 });
