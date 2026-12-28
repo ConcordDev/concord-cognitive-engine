@@ -7,7 +7,7 @@ namespace Concordia.Editor
     [InitializeOnLoad]
     static class AuraGameViewStill
     {
-        const string Dir = "/Users/dutch/.zuko/remaining-work/aura-stills";
+        static readonly string Dir = System.Environment.GetFolderPath(System.Environment.SpecialFolder.UserProfile) + "/.zuko/remaining-work/aura-stills";
         static double _entered = -1;
         static bool _shot;
 

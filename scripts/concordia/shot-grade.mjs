@@ -1,6 +1,6 @@
 // AR-P15 shot-gate numeric grading: luminance, near-black share, and
 // framing (rule-of-thirds energy share) from raw RGBA pixels. Numbers
-// only — pass/fail judgement against the reference plate is Ramaj/editor
+// only — pass/fail judgement against the reference plate is owner/editor
 // seat. Thresholds below are REPORTING bands from the plan's grading
 // description, not a visual verdict: a shot inside every band can still
 // fail the eye, and the tool says so in its output.
@@ -34,7 +34,7 @@ export function gradePixels(rgba, width, height) {
   if (nearBlackShare > 0.6) flags.push("mostly_near_black: >60% of pixels under 0.04 luma");
   if (lumMax - lumMin < 1e-6) flags.push("flat: zero luminance variance (blank frame?)");
   return { ok: true, width, height, meanLuminance, nearBlackShare, thirdsShare,
-    flags, verdict: "numbers only — shot judgement is Ramaj/editor seat vs the reference plate" };
+    flags, verdict: "numbers only — shot judgement is owner/editor seat vs the reference plate" };
 }
 
 /** Grade a binary PPM (P6) — the dependency-free interchange format the

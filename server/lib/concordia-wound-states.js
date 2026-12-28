@@ -2,7 +2,7 @@
 // MA-03 wound states. Derivation only from server hp/maxHp and
 // hit events; thresholds are tuning-pending proposals (no wound
 // tuning exists in tree). Presentation routes through MA-01
-// effectiveMatureSettings (gore default "off" until Ramaj Q11) and
+// effectiveMatureSettings (gore default "off" until owner Q11) and
 // the MA-10 Court/Hub guard: no combination of eligibility, stored
 // setting, or flag produces gore in Court/Hub, and the default
 // everywhere is posture-only with gore off. Editor wound visuals

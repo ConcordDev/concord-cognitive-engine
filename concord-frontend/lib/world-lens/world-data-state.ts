@@ -3,7 +3,7 @@
  *
  * The 3D scene needs *a* district object to initialize, so it boots on the
  * DEMO_DISTRICT seed geometry (lib/world-lens/district-seed). The honesty
- * rule (master-plan W4): the player must never mistake that seed render for
+ * rule (overall-plan W4): the player must never mistake that seed render for
  * live world state. Each live world fetch (nodes / buildings / npcs /
  * loot-bags) reports its outcome here, and the derived state drives an
  * unmissable-but-non-blocking overlay:

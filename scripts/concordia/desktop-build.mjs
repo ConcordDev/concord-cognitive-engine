@@ -1,7 +1,7 @@
 
 // PF-03 desktop build pipeline + download page (headless half).
 // Plan generation only: no Unity invocation, no signing, no
-// accounts. Signing/notarization is Ramaj gate Q19 (desktop
+// accounts. Signing/notarization is owner gate Q19 (desktop
 // signing / Apple developer) — a plan that asks to sign reports
 // blocked-q19 and every artifact stays labelled unsigned; nothing
 // here fakes a signed build. Player builds themselves are
@@ -20,9 +20,9 @@ export function desktopBuildPlan({ version, sign = false } = {}) {
     version,
     signing: sign
       ? { status: "blocked-q19",
-          note: "Q19 undecided: desktop signing / Apple developer account is Ramaj's gate; artifacts remain unsigned" }
+          note: "Q19 undecided: desktop signing / Apple developer account is owner's gate; artifacts remain unsigned" }
       : { status: "unsigned-by-default",
-          note: "unsigned artifacts; signing is Q19 (Ramaj gate), not wired" },
+          note: "unsigned artifacts; signing is Q19 (owner gate), not wired" },
     targets: TARGETS.map((t) => ({
       ...t,
       artifact: `concordia-${version}-${t.id}-unsigned.${t.ext}`,

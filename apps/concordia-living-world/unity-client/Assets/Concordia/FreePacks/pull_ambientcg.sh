@@ -1,6 +1,6 @@
 #!/bin/bash
 set -u
-ROOT="/Users/dutch/concord vs code/concord-cognitive-engine/apps/concordia-living-world/unity-client/Assets/Concordia/FreePacks/ambientCG"
+ROOT="$HOME/concord vs code/concord-cognitive-engine/apps/concordia-living-world/unity-client/Assets/Concordia/FreePacks/ambientCG"
 LOG="$ROOT/Logs/pull.log"
 mkdir -p "$ROOT/Logs" "$ROOT/zips" "$ROOT/extracted"
 echo "---- $(date) ambientCG START ----" >> "$LOG"
@@ -8,7 +8,7 @@ UA="ConcordiaAmbientCG/1.0"
 # Collect download file names via API for key queries
 python3 - <<'PY' >> "$LOG" 2>&1
 import json, urllib.request, os, time, random
-ROOT="/Users/dutch/concord vs code/concord-cognitive-engine/apps/concordia-living-world/unity-client/Assets/Concordia/FreePacks/ambientCG"
+ROOT="$HOME/concord vs code/concord-cognitive-engine/apps/concordia-living-world/unity-client/Assets/Concordia/FreePacks/ambientCG"
 UA={"User-Agent":"ConcordiaAmbientCG/1.0"}
 queries=["wood","rock","ground","metal","fabric","stone","brick","dirt","grass","sand","snow","plaster","roof","asphalt","concrete"]
 files=set()
@@ -63,7 +63,7 @@ while IFS= read -r fn; do
     echo "$(date +%H:%M:%S) fail $fn" >> "$LOG"
   fi
   # stop early if disk tight
-  free=$(df -g /Users/dutch | awk 'NR==2{print $4}')
+  free=$(df -g ~ | awk 'NR==2{print $4}')
   if [ "${free:-0}" -lt 8 ]; then
     echo "LOW DISK stop free=${free}G" >> "$LOG"
     break
@@ -79,4 +79,4 @@ done
 
 echo "DONE n=$n ok=$ok skip=$skip fail=$fail" >> "$LOG"
 du -sh "$ROOT" >> "$LOG"
-df -h /Users/dutch | tail -1 >> "$LOG"
+df -h ~ | tail -1 >> "$LOG"

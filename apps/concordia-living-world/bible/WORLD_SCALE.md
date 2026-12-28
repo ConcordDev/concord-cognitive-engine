@@ -37,4 +37,4 @@ only from a caller-supplied measured extent and returns NaN otherwise.
 The legacy walkable compression (`PresentMetersPerKm = 0.55`,
 ContinentStream chunks) stays untouched as the legacy path.
 
-Any rename beyond this table is Q12 (Ramaj lore call), not a code edit.
+Any rename beyond this table is Q12 (owner lore call), not a code edit.

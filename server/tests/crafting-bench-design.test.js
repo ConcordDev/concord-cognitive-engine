@@ -39,7 +39,7 @@ test('design then GET /recipes returns the same piece; a sword is rejected', asy
   const app = express();
   app.use(express.json());
   app.use((req, _res, next) => {
-    req.user = { id: 'ramaj' };
+    req.user = { id: 'alex' };
     next();
   });
   app.use('/api/crafting', createCraftingRouter({
@@ -89,7 +89,7 @@ test('design then GET /recipes returns the same piece; a sword is rejected', asy
     assert.equal(listed.recipes[0].data.spec.output_subtype, 'piece');
 
     const row = db.prepare("SELECT creator_id, type FROM dtus WHERE id = ?").get(id);
-    assert.equal(row.creator_id, 'ramaj');
+    assert.equal(row.creator_id, 'alex');
     assert.equal(row.type, 'recipe');
   } finally {
     await new Promise((resolve) => server.close(resolve));

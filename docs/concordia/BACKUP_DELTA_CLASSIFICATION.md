@@ -15,9 +15,9 @@ L7 follow-up 1 · L9 4 · L10 1 · L11 2.
   outputs, superseded duplicates, regenerable captures, tooling
   artefacts). Nothing to land.
 
-## RAMAJ CALL — isolated, NOT LANDED by this batch
+## OWNER CALL — isolated, NOT LANDED by this batch
 
-Each item below is a land-or-drop decision for Ramaj. This batch decided
+Each item below is a land-or-drop decision for owner. This batch decided
 none of them and took no backup content over the in-tree files.
 
 | Slice | Files | State in tree today | The call |
@@ -27,5 +27,5 @@ none of them and took no backup content over the in-tree files.
 | L11 render settings | `Settings/URP-Renderer.asset`, `UniversalRenderPipelineGlobalSettings.asset` | Global settings asset exists in tree; renderer asset not in this sparse checkout | Take backup render settings or keep current? Visual call — editor proof either way |
 | HubResidents variant | `Scripts/HubResidents.cs` (backup differs from landed L7 file by 66 diff lines) | In-tree L7 variant wired in Batch 1 (P0-15, `cf.net.livingHub` kill-switch) | Reconcile backup variant into the landed file, or drop it? |
 
-Until Ramaj calls each one, the in-tree state stands unchanged and the
+Until owner calls each one, the in-tree state stands unchanged and the
 backup remains the record of the alternative.

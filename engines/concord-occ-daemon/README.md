@@ -27,11 +27,11 @@ Concurrency Refactor **Phase 2** — audit finding "OCC execFile 60s stacking".
 ## Run (macOS, launchd)
 
 ```sh
-cp engines/concord-occ-daemon/com.concord.occ-daemon.plist ~/Library/LaunchAgents/
+cp engines/concord-occ-daemon/com.concord.occ-daemon.plist.example ~/Library/LaunchAgents/com.concord.occ-daemon.plist
 launchctl bootout  gui/$(id -u)/com.concord.occ-daemon 2>/dev/null || true
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.concord.occ-daemon.plist
 launchctl kickstart -k gui/$(id -u)/com.concord.occ-daemon
-curl --unix-socket /Users/dutch/concord/run/concord-occ-daemon.sock http://x/v1/health
+curl --unix-socket ~/concord/run/concord-occ-daemon.sock http://x/v1/health
 ```
 
 **Restart the daemon after editing `conkay_occ_cli.py` / `conkay_occ_industrial.py`** —

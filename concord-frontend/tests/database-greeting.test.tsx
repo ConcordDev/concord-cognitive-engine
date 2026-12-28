@@ -2,7 +2,7 @@
  * Database page northstar greeting.
  *
  * The Database concept (docs/lens-northstar/32) opens on the serif
- * headline "Ask the data, Ramaj" above the SQL console. This pins
+ * headline "Ask the data, owner" above the SQL console. This pins
  * the page header carrying it with the signed-in username. The
  * workspace panels are mocked away — the greeting lives in the
  * page's own header.
@@ -13,7 +13,7 @@ import { render, screen } from '@testing-library/react';
 import React from 'react';
 
 vi.mock('@/hooks/useAuth', () => ({
-  useAuth: () => ({ user: { username: 'ramaj' } }),
+  useAuth: () => ({ user: { username: 'alex' } }),
 }));
 vi.mock('@/hooks/useLensNav', () => ({ useLensNav: () => {} }));
 vi.mock('@/hooks/useLensCommand', () => ({ useLensCommand: () => {} }));
@@ -45,7 +45,7 @@ describe('Database page greeting', () => {
   it('opens on the concept headline addressed to the signed-in user', () => {
     render(<DatabaseLensPage />);
     const greeting = screen.getByTestId('database-greeting');
-    expect(greeting.textContent).toBe('Ask the data, ramaj');
+    expect(greeting.textContent).toBe('Ask the data, alex');
     expect(greeting.className).toContain('font-vault');
   });
 });

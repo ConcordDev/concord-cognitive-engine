@@ -14,7 +14,7 @@ and every brain points at Mac-local `:11434`, so the dead-*tunnel* case can't be
 validated end-to-end on the live stack.
 
 **To activate (2 steps):**
-1. `cp engines/concord-ollama-proxy/com.concord.ollama-proxy.plist ~/Library/LaunchAgents/`
+1. `cp engines/concord-ollama-proxy/com.concord.ollama-proxy.plist.example ~/Library/LaunchAgents/com.concord.ollama-proxy.plist`
    `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.concord.ollama-proxy.plist`
 2. add `OLLAMA_PROXY_URL=http://127.0.0.1:11480` to `com.concord.backend`'s env,
    then `launchctl kickstart -k gui/$(id -u)/com.concord.backend`

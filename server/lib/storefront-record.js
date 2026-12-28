@@ -8,7 +8,7 @@
 // PREVIEW labelled estimate/record-only. No balance, ledger, licence, or
 // payout row is written — intent is not settlement, and the preview's
 // fee figures are the existing CREATIVE_MARKETPLACE rates shown as an
-// estimate, not a fee ruling (figures stay unresolved until Ramaj's
+// estimate, not a fee ruling (figures stay unresolved until owner's
 // canonical ruling; nothing here settles at them).
 // Price-0 free listings record the same intent with moneyMoved 0.
 
@@ -68,6 +68,6 @@ export function recordOnlyPurchase(db, { buyerId, creatorId, artifactId, tier, p
     royaltyCascadePreview: royaltyCascadePreview(price),
     message: price === 0
       ? "Free listing: licence intent recorded; no currency leg."
-      : "Money is off: licence intent recorded, no Concord Coin collected. Settlement waits for Ramaj's money-on ruling.",
+      : "Money is off: licence intent recorded, no Concord Coin collected. Settlement waits for owner's money-on ruling.",
   };
 }

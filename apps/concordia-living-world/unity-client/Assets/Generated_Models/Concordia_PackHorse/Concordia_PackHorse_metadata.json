@@ -15,19 +15,19 @@
   "texture_files": [
     {
       "role": "BaseColor",
-      "path": "/Users/dutch/concord vs code/concord-cognitive-engine/apps/concordia-living-world/unity-client/Assets/Generated_Models/Concordia_PackHorse/Concordia_PackHorse_BaseColor.jpg",
+      "path": "~/concord vs code/concord-cognitive-engine/apps/concordia-living-world/unity-client/Assets/Generated_Models/Concordia_PackHorse/Concordia_PackHorse_BaseColor.jpg",
       "mime_type": "image/jpeg"
     },
     {
       "role": "MetallicRoughness",
-      "path": "/Users/dutch/concord vs code/concord-cognitive-engine/apps/concordia-living-world/unity-client/Assets/Generated_Models/Concordia_PackHorse/Concordia_PackHorse_MetallicRoughness.jpg",
+      "path": "~/concord vs code/concord-cognitive-engine/apps/concordia-living-world/unity-client/Assets/Generated_Models/Concordia_PackHorse/Concordia_PackHorse_MetallicRoughness.jpg",
       "mime_type": "image/jpeg"
     },
     {
       "role": "Normal",
-      "path": "/Users/dutch/concord vs code/concord-cognitive-engine/apps/concordia-living-world/unity-client/Assets/Generated_Models/Concordia_PackHorse/Concordia_PackHorse_Normal.jpg",
+      "path": "~/concord vs code/concord-cognitive-engine/apps/concordia-living-world/unity-client/Assets/Generated_Models/Concordia_PackHorse/Concordia_PackHorse_Normal.jpg",
       "mime_type": "image/jpeg"
     }
   ],
-  "file_path": "/Users/dutch/concord vs code/concord-cognitive-engine/apps/concordia-living-world/unity-client/Assets/Generated_Models/Concordia_PackHorse/Concordia_PackHorse.fbx"
+  "file_path": "~/concord vs code/concord-cognitive-engine/apps/concordia-living-world/unity-client/Assets/Generated_Models/Concordia_PackHorse/Concordia_PackHorse.fbx"
 }

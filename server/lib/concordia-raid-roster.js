@@ -11,7 +11,7 @@ import { worldBossRegistry }
   from "./concordia-world-boss-spawns.js";
 export const RAID_TUNING = Object.freeze({
   partySize: null, tuningPending: true,
-  note: "no canon raid party size in tree; Ramaj/tuning call, not defaulted here" });
+  note: "no canon raid party size in tree; owner/tuning call, not defaulted here" });
 export function compileRaidRoster({ targetSlots = null } = {}) {
   const bosses = worldBossRegistry();
   const raids = bosses.map((b) => ({ raidId: `raid:${b.id}`,

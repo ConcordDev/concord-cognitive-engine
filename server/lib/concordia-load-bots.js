@@ -50,5 +50,5 @@ export function runLoadBots({ bots = 50, ticks = 20, seed = 1 } = {}) {
         / (elapsedMs / 1000)) },
     capacityClaim: null,
     capacityNote: "NOT claimed: in-process derivation cost only; " +
-      "production capacity needs a real gateway load test (Ramaj/runner)" };
+      "production capacity needs a real gateway load test (owner/runner)" };
 }

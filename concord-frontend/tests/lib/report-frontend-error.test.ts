@@ -58,7 +58,7 @@ describe('reportFrontendError', () => {
 
   it('sends digest and route, and strips tokens, emails, and query secrets', async () => {
     const token = 'sk_live_abcd1234EFGH5678';
-    const email = 'ramaj@example.com';
+    const email = 'owner@example.com';
     await reportFrontendError(
       { message: `failed for ${email} key ${token}`, stack: 'at foo', name: 'Error', digest: 'abc123' },
       { route: `/lenses/world?access_token=${token}`, lens: 'world' },

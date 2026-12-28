@@ -7,7 +7,7 @@ namespace Concordia.Aura.Combat
     /// ack parsing in ServerStrikeAck. A refusal ack (e.g. hub law)
     /// still counts as a round trip: the point is the kernel answered,
     /// not that the dummy took damage. Nothing is applied locally
-    /// (P0-14 divergence call still Ramaj's); acks are recorded only.
+    /// (P0-14 divergence call still owner's); acks are recorded only.
     ///
     /// Gated by cf.combat.serverAuthority (default OFF): flag off or
     /// offline, Begin refuses and behaviour is exactly as before.

@@ -6,7 +6,7 @@ test('Download my data file contains a DTU created during the test', async ({ pa
   const dtuId = `dtu-e2e-${Date.now()}`;
 
   await blockUnmockedApi(page);
-  await mockAuthSuccess(page, { username: 'ramaj' });
+  await mockAuthSuccess(page, { username: 'alex' });
   await page.addInitScript(() => {
     try { localStorage.setItem('concord:first-run-tour:privacy', '1'); } catch { /* private mode */ }
   });
@@ -37,12 +37,12 @@ test('Download my data file contains a DTU created during the test', async ({ pa
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({
-        user: { id: 'usr_ramaj', username: 'ramaj' },
+        user: { id: 'usr_owner', username: 'alex' },
         dtus: [{ id: dtuId, title: 'Created during the test' }],
         chats: { sessions: [], messages: [] },
         sessions: { auth: [], lens: [] },
         settings: { preferences: {} },
-        privacy: { spec: 'concord-privacy-export/v1', userId: 'usr_ramaj' },
+        privacy: { spec: 'concord-privacy-export/v1', userId: 'usr_owner' },
       }),
     }),
   );
@@ -63,7 +63,7 @@ test('Export desk downloads the vault and not the shared library', async ({ page
   const dtuId = `dtu-vault-${Date.now()}`;
 
   await blockUnmockedApi(page);
-  await mockAuthSuccess(page, { username: 'ramaj' });
+  await mockAuthSuccess(page, { username: 'alex' });
   await page.addInitScript(() => {
     try { localStorage.setItem('concord:first-run-tour:export', '1'); } catch { /* private mode */ }
   });

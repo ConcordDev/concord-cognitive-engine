@@ -18,7 +18,7 @@ describe("AR-P15 shot-gate program", () => {
     assert.ok(Math.abs(g.meanLuminance - 128 / 255) < 1e-9);
     assert.equal(g.nearBlackShare, 0);
     assert.ok(g.flags.some((f) => f.startsWith("flat")));
-    assert.match(g.verdict, /Ramaj\/editor/);
+    assert.match(g.verdict, /owner\/editor/);
   });
   it("black frame: very_dark + mostly_near_black; white: blown_out", () => {
     const black = gradePixels(solid(10, 10, [0, 0, 0]), 10, 10);
@@ -50,6 +50,6 @@ describe("AR-P15 shot-gate program", () => {
     for (const s of ["SHOT 01", "SHOT 03", "SHOT 05", "SHOT 07", "SHOT 10", "SHOT 11",
       "SHOT 12", "SHOT 13", "SHOT 14", "GATE-0", "AR-SHOT-HUB", "AR-SHOT-SERE"])
       assert.ok(doc.includes(s), s);
-    assert.match(doc, /Ramaj\/editor seat/);
+    assert.match(doc, /owner\/editor seat/);
   });
 });

@@ -2,7 +2,7 @@
  * Debug workspace northstar greeting.
  *
  * The Debug concept (docs/lens-northstar/30) opens on the serif
- * headline "What broke, Ramaj" above a quiet status card. This pins
+ * headline "What broke, owner" above a quiet status card. This pins
  * the workspace header carrying it with the signed-in username. The
  * tool panels are mocked away — the greeting lives in the
  * workspace's own header.
@@ -14,7 +14,7 @@ import React from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 vi.mock('@/hooks/useAuth', () => ({
-  useAuth: () => ({ user: { username: 'ramaj' } }),
+  useAuth: () => ({ user: { username: 'alex' } }),
 }));
 vi.mock('@/hooks/useLensCommand', () => ({ useLensCommand: () => {} }));
 vi.mock('@/hooks/useLensIdentity', () => ({ useLensIdentity: () => {} }));
@@ -56,7 +56,7 @@ describe('Debug workspace greeting', () => {
       </QueryClientProvider>,
     );
     const greeting = screen.getByTestId('debug-greeting');
-    expect(greeting.textContent).toBe('What broke, ramaj');
+    expect(greeting.textContent).toBe('What broke, alex');
     expect(greeting.className).toContain('font-vault');
   });
 });

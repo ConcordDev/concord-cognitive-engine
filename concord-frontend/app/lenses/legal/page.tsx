@@ -4,11 +4,11 @@
 /**
  * Chambers — the Legal lens, with Law folded in (route /lenses/legal).
  *
- * Lens rebuild, 2026-12-11 (B6). Identity approved by Ramaj first-hand
+ * Lens rebuild, 2026-12-11 (B6). Identity approved by owner first-hand
  * 2026-12-10 23:34 ET; dossier at ~/workspace/lens-redesign/chambers/.
  *
  * Six rooms: Matters, Time & Trust, Contracts, Research, Docket, and
- * Intake & Conflicts (Ramaj's ruling, 2026-12-11 ~00:14 ET). The body is
+ * Intake & Conflicts (owner's ruling, 2026-12-11 ~00:14 ET). The body is
  * the ChambersShell; this page is a thin wrapper (playbook step 3).
  *
  * What changed from the old Legal page:

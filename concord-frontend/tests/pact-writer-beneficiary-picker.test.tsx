@@ -14,7 +14,7 @@ vi.mock('@/lib/api/client', () => ({
   api: { get: (...a: unknown[]) => apiGet(...a), post: vi.fn(async () => ({ data: {} })) },
   lensRun: (...a: unknown[]) => lensRunMock(...a),
 }));
-vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { id: 'u-me-123', username: 'ramaj' }, isLoading: false }) }));
+vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { id: 'u-me-123', username: 'alex' }, isLoading: false }) }));
 
 import { PactWriter } from '@/components/death-insurance/PactWriter';
 

@@ -1,6 +1,6 @@
-Runner note (2026-10-04 1:55 PM ET): This session is OpenCode on Ollama cloud model glm-5.2:cloud. It is a second runner. OpenCode big-pickle already owns Projects, then Code, in `/Users/dutch/concord vs code/concord-web` on branch lens-chrome-consolidation. Do not edit that checkout. Do not touch those lenses.
+Runner note (2026-10-04 1:55 PM ET): This session is OpenCode on outside provider model glm-5.2:cloud. It is a second runner. OpenCode big-pickle already owns Projects, then Code, in `~/concord vs code/concord-web` on branch lens-chrome-consolidation. Do not edit that checkout. Do not touch those lenses.
 
-You work only in `/Users/dutch/concord vs code/concord-web-ollama` on branch `lens-audit-ollama`.
+You work only in `~/concord vs code/concord-web-ollama` on branch `lens-audit-ollama`.
 Your lenses, in order: Music, then Artistry, then Forums. Stop after Forums and write the status file. Do not start Code, Projects, or any earlier Tier 1 lens. Do not start Tier 2.
 
 Follow every COMPLETE rule in ~/.zuko/lens-northstar/missions/LENS_AUDIT_INTEGRATE.md. PARTIAL is not done. A lens is COMPLETE only when the core workflow hits the real backend and persists, the real UI control was exercised (not only a unit test), a refresh and reopen show the same state, a DTU is created only after it can be read back, that DTU is sent to a lens that can consume it, the screen says what actually happened, and tests cover the workflow. UNSUPPORTED only when the system truly cannot do it, said on screen, never fake success.

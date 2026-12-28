@@ -1,5 +1,5 @@
 /**
- * Chambers rooms — six rooms (Ramaj's ruling, 2026-12-11 ~00:14 ET):
+ * Chambers rooms — six rooms (owner's ruling, 2026-12-11 ~00:14 ET):
  * the dossier's five (Matters, Time & Trust, Contracts, Research, Docket)
  * plus a sixth holding Intake and Conflicts. Intake stays out of Matters;
  * conflicts gets its first home there.

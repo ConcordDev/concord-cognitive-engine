@@ -7,12 +7,12 @@
 // contributes presence only. A land with no laws.json override
 // uses the default catalog and says so. Mechanics are flag-gated
 // default OFF: flag off returns the derived rules as inactive
-// data with enforcement off. Q12a (Ramaj WorldLaw lore/mechanics
+// data with enforcement off. Q12a (owner WorldLaw lore/mechanics
 // review) is the labelled decision gate.
 // Behind cf.world.worldLawMechanics (default OFF).
 import { DEFAULT_LAWS, assessCrime, lawsFor } from "./law.js";
 export const WORLDLAW_Q12A_GATE = Object.freeze({ decided: false,
-  gate: "Q12a Ramaj: WorldLaw lore/mechanics review",
+  gate: "Q12a owner: WorldLaw lore/mechanics review",
   effect: "mechanics flag-gated default off until review" });
 export function worldLawForLand({ meta = null, lorePresent = false,
     worldLaws = null, flagOn = false } = {}) {

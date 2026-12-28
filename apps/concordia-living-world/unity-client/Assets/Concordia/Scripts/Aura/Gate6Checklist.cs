@@ -9,6 +9,6 @@ namespace Concordia.Aura
         public const bool GatePassed = false; // headless half only
         public static readonly string[] Outstanding =
             { "unity-runner", "editmode-runner",
-              "production-capacity", "ramaj-judgement" };
+              "production-capacity", "owner-judgement" };
     }
 }

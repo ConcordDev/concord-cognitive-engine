@@ -47,7 +47,7 @@ Concord's DHTP representation substantially reduces inference context and, in th
 
 ## Artifacts
 
-- STEP_2_phase2_generalization: /Users/dutch/concord vs code/concord-cognitive-engine/server/results/dhtp-rs/rsb_6055b7b1-d0e.json
-- STEP_3_selection_ablations: /Users/dutch/concord vs code/concord-cognitive-engine/server/results/dhtp-rs/rsb_a2e7e9ed-2a1.json
-- STEP_5_full_raw_selective: /Users/dutch/concord vs code/concord-cognitive-engine/server/results/dhtp-rs/rsb_dbe4ab09-212_fullraw.json
-- STEP_6_human_blind_validation: /Users/dutch/concord vs code/concord-cognitive-engine/server/results/dhtp-rs/human_validation_rsb_6055b7b1-d0e.json
+- STEP_2_phase2_generalization: ~/concord vs code/concord-cognitive-engine/server/results/dhtp-rs/rsb_6055b7b1-d0e.json
+- STEP_3_selection_ablations: ~/concord vs code/concord-cognitive-engine/server/results/dhtp-rs/rsb_a2e7e9ed-2a1.json
+- STEP_5_full_raw_selective: ~/concord vs code/concord-cognitive-engine/server/results/dhtp-rs/rsb_dbe4ab09-212_fullraw.json
+- STEP_6_human_blind_validation: ~/concord vs code/concord-cognitive-engine/server/results/dhtp-rs/human_validation_rsb_6055b7b1-d0e.json

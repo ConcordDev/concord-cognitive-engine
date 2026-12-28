@@ -1,11 +1,11 @@
 # Mission: Concord lens UI north stars (continue)
 
-You are Grok on Ramaj’s Mac. Goal: continue the per-lens north-star pack so Claude can implement later. Save Grok Bot usage by doing screenshot + concept work here.
+You are Grok on owner’s Mac. Goal: continue the per-lens north-star pack so Claude can implement later. Save Grok Bot usage by doing screenshot + concept work here.
 
 ## Canonical pack
 `~/.zuko/lens-northstar/`
 Also mirror copies into:
-`/Users/dutch/concord vs code/concord-web/docs/lens-northstar/`
+`~/concord vs code/concord-web/docs/lens-northstar/`
 
 Read first: `NORTHSTAR.md`, `STATUS.md`, `LENSES.md`, approved Chat/Board concepts.
 

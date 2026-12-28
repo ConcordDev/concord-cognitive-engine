@@ -6,7 +6,7 @@
 // attestation field (age_verified / adult_attested === true).
 // Age is NEVER inferred from username, email, playtime, or any
 // other signal; missing data = not eligible (safest).
-// Settings default to the safest level (gore "off") until Ramaj's
+// Settings default to the safest level (gore "off") until owner's
 // Q11 (default gore level for eligible accounts) is decided —
 // stored choices only take effect when the account is eligible
 // AND cf.mature is on; cf.mature stays default OFF.

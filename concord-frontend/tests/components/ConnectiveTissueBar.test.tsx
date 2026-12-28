@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 vi.mock('@/hooks/useAuth', () => ({
   useAuth: () => ({
-    user: { id: 'user-1', username: 'ramaj', email: 'r@example.com', role: 'user' },
+    user: { id: 'user-1', username: 'alex', email: 'r@example.com', role: 'user' },
     isLoading: false,
     isAuthenticated: true,
   }),

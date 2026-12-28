@@ -1,4 +1,4 @@
-// Ramaj's iPhone: a phone that another account used keeps that account's chat
+// Owner's iPhone: a phone that another account used keeps that account's chat
 // session id in localStorage. The server refuses it (session_forbidden) and the
 // chat used to print "may be overloaded or misconfigured". It must instead start
 // a new chat, resend, and show the answer. Backend fully mocked.

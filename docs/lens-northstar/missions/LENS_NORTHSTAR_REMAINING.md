@@ -1,10 +1,10 @@
 # Mission: Concord lens north-star — REMAINING ~188 lenses
 
-You are Grok on Ramaj’s Mac. Owner (2026-10-02): finish **every remaining** lens with current + concept. **No approval gates.** Owner reviews the pack later. Save Grok Bot usage by doing this here.
+You are Grok on owner’s Mac. Owner (2026-10-02): finish **every remaining** lens with current + concept. **No approval gates.** Owner reviews the pack later. Save Grok Bot usage by doing this here.
 
 ## Canonical pack
 `~/.zuko/lens-northstar/`
-Mirror: `/Users/dutch/concord vs code/concord-web/docs/lens-northstar/`
+Mirror: `~/concord vs code/concord-web/docs/lens-northstar/`
 
 Read: `NORTHSTAR.md`, `STATUS.md`, `LENSES.md`, approved Chat/Board (`02`, `04`), prior HTML/CSS mock method from packed `27+`.
 

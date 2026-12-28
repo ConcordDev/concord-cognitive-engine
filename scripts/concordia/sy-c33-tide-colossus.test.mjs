@@ -29,7 +29,7 @@ describe("SY-C33 Tide Colossus", () => {
     const gated = createTideEncounter({ land: "TEST_land" });
     assert.equal(gated.ok, false);
     assert.equal(gated.reason, "land-unassigned-q14");
-    assert.match(tideLandAssignment().gate, /Q14.*Ramaj/);
+    assert.match(tideLandAssignment().gate, /Q14.*owner/);
     assert.equal(createTideEncounter({ partySize: 0 }).ok, false);
   });
   it("phases from server table; cap reject-not-clamp; defeat closes", () => {

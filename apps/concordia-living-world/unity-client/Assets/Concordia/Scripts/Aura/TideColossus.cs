@@ -7,6 +7,6 @@ namespace Concordia.Aura
     public static class TideColossus
     {
         public const int BaseHp = 6000;
-        public const string HomeLand = null; // Q14 Ramaj decision
+        public const string HomeLand = null; // Q14 owner decision
     }
 }

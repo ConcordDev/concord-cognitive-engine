@@ -14,7 +14,7 @@
 #   DEPLOY_BE=...  backend deploy script (default ~/.zuko/usability-tmp/deploy/deploy-be.sh)
 LABEL=${1:?label required}; PRS=${2:-}
 L=${LOCK_FILE:-$HOME/.zuko/quality/run.lock}
-R=${LIVE_DIR:-"/Users/dutch/concord vs code/concord-cognitive-engine"}
+R=${LIVE_DIR:-"$HOME/concord vs code/concord-cognitive-engine"}
 DEPLOY_BE=${DEPLOY_BE:-$HOME/.zuko/usability-tmp/deploy/deploy-be.sh}
 DRY_RUN=${DRY_RUN:-0}
 TOKEN="deploy-$LABEL-$$-$(date +%s)"

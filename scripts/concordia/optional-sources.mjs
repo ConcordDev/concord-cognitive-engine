@@ -1,7 +1,7 @@
 
 // AN-04 optional animation sources (UAL2, KCC Ethan turns):
 // importer/mapping TOOLING ONLY. Q9 (animation source route) is
-// Ramaj's undecided gate: this module downloads nothing, fetches
+// Owner's undecided gate: this module downloads nothing, fetches
 // nothing, and a plan without explicit route approval reports
 // blocked-q9. Licence class is asserted only from declared
 // metadata in the input manifest — UAL2 is commonly CC0 but this
@@ -32,7 +32,7 @@ export function planOptionalImport(manifest, verbToClip = {}, { routeApproved = 
     dryRun: true,
     mapped, missing,
     note: status === "blocked-q9"
-      ? "Q9 undecided (UAL2 download / generator route is Ramaj's call); mapping preview only"
+      ? "Q9 undecided (UAL2 download / generator route is owner's call); mapping preview only"
       : status === "blocked-licence-undeclared"
         ? "licence not declared in metadata; CC0 is never assumed"
         : "dry-run plan only; actual import runs in editor after Q9 route approval",

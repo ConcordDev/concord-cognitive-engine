@@ -6,7 +6,7 @@
 // refs ~$8/hr/GPU; one GPU serves thousands of cognition
 // requests but only a handful of render sessions; recommendation
 // there and in plan: NOT on the build path / recommends no).
-// Q17 is UNDECIDED (Ramaj go/no-go). This module claims NO
+// Q17 is UNDECIDED (owner go/no-go). This module claims NO
 // prototype, makes NO external call, and spends nothing; every
 // figure is labelled plan-estimate, never measured.
 // Behind cf.perf.cloudStreamingSpike (default OFF).
@@ -41,7 +41,7 @@ export function cloudStreamingCostModel({ concurrentUsers,
     gpus, monthlyGpuUsd,
     missingInputs: [
       ...(gpus === null
-        ? ["usersPerGpu: plan says only 'a handful' of render sessions per GPU; caller/Ramaj assumption required"] : []),
+        ? ["usersPerGpu: plan says only 'a handful' of render sessions per GPU; caller/owner assumption required"] : []),
       ...(monthlyGpuUsd === null && gpus !== null
         ? ["hoursPerMonth required for a monthly figure"] : [])],
     excludes: ["egress/bandwidth charges", "encoder/media-bridge build",
@@ -54,7 +54,7 @@ export function cloudStreamingCostModel({ concurrentUsers,
 export function cloudStreamingDecisionBrief(scenario = {}) {
   const model = cloudStreamingCostModel(scenario);
   return { ticket: "PF-08", gate: "Q17 cloud streaming go/no-go",
-    q17Status: "undecided (Ramaj call)",
+    q17Status: "undecided (owner call)",
     planRecommendation: "no — plan recommends no; DEPLOYMENT_TOPOLOGY Setup A 'deliberately not on the build path', Setup B client-render is the default",
     onlyWorthItIf: "dedicated render GPU (second card or MIG partition), never the shared cognition GPU (plan wording)",
     reuseIfPursued: ["existing WebRTC signalling (webrtc-signalling.js + simple-peer)",

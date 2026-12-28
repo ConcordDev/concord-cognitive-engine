@@ -6,7 +6,7 @@
 // lib. This is a self-assessment worksheet, NOT a rating: no
 // ESRB/PEGI/etc. rating is claimed or implied (ratingClaimed
 // null). Gore default is off (MA-01, Q11 pending). MA-04 editor
-// work is Ramaj's seat, labelled. Behind
+// work is owner's seat, labelled. Behind
 // cf.mature.ratingSelfAssessment (default OFF).
 export const MATURE_SYSTEMS = Object.freeze([
   { id: "mature-settings", source: "server/lib/concordia-mature.js",
@@ -44,6 +44,6 @@ export function ratingSelfAssessment({ presentSystemIds = [],
       present: descriptors.length,
       absent: rows.length - descriptors.length },
     absentNamed: rows.filter((r) => !r.present).map((r) => r.id),
-    editor: "MA-04 editor work (Ramaj seat) labelled, not claimed",
+    editor: "MA-04 editor work (owner seat) labelled, not claimed",
     gates: ["Q11 gore default undecided; safest off applied"] };
 }

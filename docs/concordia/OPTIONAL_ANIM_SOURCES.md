@@ -11,7 +11,7 @@ Tooling only — **nothing downloaded, Q9 undecided.**
   with no declared licence reports `unknown-undeclared` and blocks.
 - Without explicit route approval the plan is `blocked-q9`: whether
   Concordia takes the UAL2-download route, a generator route, or
-  neither is Ramaj's Q9 decision. Gaps this could fill (from AN-F17):
+  neither is owner's Q9 decision. Gaps this could fill (from AN-F17):
   repair, chopping, hammering, sawing, sweeping, reading, cooking,
   eating — still null+named until a source actually lands.
 - No raw animation files are committed by this tooling, ever;
