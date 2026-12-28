@@ -1,5 +1,5 @@
 /**
- * Concord Coin fee rates — Ramaj-ruled parameters 2026-12-26 (doc 16 §3,
+ * Concord Coin fee rates — owner-ruled parameters 2026-12-26 (doc 16 §3,
  * policy-registry.js), superseding the old 2% coin fee / 4%+2% split /
  * 15-coin minimum spec this file previously pinned:
  *

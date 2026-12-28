@@ -4,7 +4,7 @@
 //
 // Founder ruling (standing): money stays OFF until the lens walk is done
 // and every surface is usable and trustworthy; money switches on only by
-// Ramaj's explicit ruling. Before this module, "money off" was config
+// the owner's explicit ruling. Before this module, "money off" was config
 // (Stripe unconfigured, earned-only cash-out), NOT a purchase-path gate:
 // a paid purchase settled whenever the buyer had a balance. This gate
 // closes that hole at the settle paths themselves.
@@ -13,7 +13,7 @@
 //   - Default OFF. Unset, empty, "0", "true", "yes" — all OFF.
 //   - The ONLY value that turns money on is the exact string "1":
 //         CONCORD_MONEY_LIVE=1
-//   - Do not set it in production without Ramaj's money-on ruling.
+//   - Do not set it in production without the owner's money-on ruling.
 //   - Tests whose subject is settlement math may set it in test setup.
 //
 // Price-0 (free) listings are ALWAYS allowed, money on or off: they move
@@ -21,7 +21,7 @@
 // shape. Only a positive amount is gated.
 //
 // Fee figures live in the versioned policy registry
-// (economy/policy-registry.js, Ramaj rulings 2026-12-26). FEE_RAIL_BRIEF
+// (economy/policy-registry.js, owner rulings 2026-12-26). FEE_RAIL_BRIEF
 // below is a read-only projection of that registry for status surfaces;
 // it prices nothing itself.
 

@@ -111,7 +111,7 @@ describe("Phase AC — buy orders", () => {
     assert.equal(f.ok, true);
     assert.equal(f.fillQty, 40);
     assert.equal(f.payment, 200);
-    // Ruled 6% marketplace fee on fills too (Ramaj 2026-12-26).
+    // Ruled 6% marketplace fee on fills too (the owner 2026-12-26).
     assert.equal(f.platformFee, 12);
     assert.equal(f.sellerPayout, 188);
     assert.equal(f.newStatus, "partial");

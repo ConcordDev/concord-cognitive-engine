@@ -7,7 +7,7 @@
  * refused, no concordia_credits), inventory = gameplay sparks only (CC
  * refused), resident earnings need a real payer (no mint), macro rail
  * settles through the engine. Emergent seller-floor destination is an
- * explicit named policy slot, pending Ramaj's ruling, behaviour pinned.
+ * explicit named policy slot, pending the owner's ruling, behaviour pinned.
  */
 import { describe, it, before, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";

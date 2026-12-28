@@ -1,7 +1,7 @@
 // tests/money-gate.test.js
 // Money-off hard gate (economy/money-gate.js): paid purchases refuse
 // while money is off (default), price-0 always works, paid settles only
-// with CONCORD_MONEY_LIVE=1. Fee figures are the Ramaj-ruled
+// with CONCORD_MONEY_LIVE=1. Fee figures are the owner-ruled
 // 2026-12-26 parameters (policy-registry).
 
 import { describe, it, beforeEach, afterEach } from "node:test";

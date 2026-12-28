@@ -20384,7 +20384,7 @@ const _SYSTEM_DTU_SOURCES = new Set([
  * System bookkeeping DTUs hidden from user-facing lists, search and brain
  * context. Megas and hypers are exempt: they are the compressed knowledge,
  * and they inherit source "system" / visibility "internal" from the lattice
- * members they absorb, which hid every one of them (Ramaj, 2026-10-27).
+ * members they absorb, which hid every one of them (the owner, 2026-10-27).
  * Privacy (privateDtuHiddenFrom) is applied separately and still holds.
  */
 function _isHiddenSystemDtu(d) {
@@ -71584,7 +71584,7 @@ app.get("/api/economy/balance", requireAuth(), (req, res) => {
 });
 
 // GET /api/economy/fees — return the public fee schedule.
-// Ramaj ruling 2026-12-26: this endpoint serves the ONE ruled model from
+// owner ruling 2026-12-26: this endpoint serves the ONE ruled model from
 // server/economy/policy-registry.js — 6% flat marketplace total, cash-out
 // 1% capped $25 ($5 minimum), royalty payout 0%, allocation staged on
 // distributable fee profit only. server/economy/routes.js serves the

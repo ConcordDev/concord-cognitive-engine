@@ -220,7 +220,7 @@ describe("Phase V1 — auctions", () => {
     assert.equal(db._t.auctions.get(c.auctionId).status, "sold");
   });
 
-  it("seller payout = bid - ruled 6% marketplace fee (Ramaj 2026-12-26)", () => {
+  it("seller payout = bid - ruled 6% marketplace fee (the owner 2026-12-26)", () => {
     db._seedInventory("seller", "widget", 1);
     const c = createAuction(db, "seller", { itemKind: "inventory", itemId: "widget", startCc: 100 });
     db._seedWallet("bidder", 500);

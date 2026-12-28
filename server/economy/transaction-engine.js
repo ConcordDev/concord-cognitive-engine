@@ -37,7 +37,7 @@
 //      (lib/auctions.js) — Sparks never enter this engine.
 //  - Emergent seller floor: destination is the explicit named policy
 //    slot ECONOMIC_POLICY.emergentSellerFloor, status pending_ruling
-//    (Ramaj). Current behaviour (credit the emergent seller account)
+//    (the owner). Current behaviour (credit the emergent seller account)
 //    is pinned unchanged until he rules.
 //
 // Money stays OFF (money-gate.js). Rollback = compensating entries;

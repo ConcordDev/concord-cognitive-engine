@@ -2,7 +2,7 @@
  * Fee Schedule & Calculation Tests
  *
  * Comprehensive tests for economy/fees.js covering:
- * - FEES constant structure and values (Ramaj-ruled 2026-12-26:
+ * - FEES constant structure and values (owner-ruled 2026-12-26:
  *   marketplace 6% flat, cash-out 1% cap $25, royalty/emergent/typed
  *   transfer 0%; allocation staged on fee profit — policy-registry)
  * - allocation stages (must sum to 1.0)

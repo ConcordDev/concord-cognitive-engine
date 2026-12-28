@@ -409,7 +409,7 @@ export function riskHoldFor(db, userId) {
 /**
  * Deposit control: velocity + risk hold + the CANDIDATE fee slot quoted
  * for transparency. Candidate is never settled at (settleAtCandidate
- * false) until counsel classification + Ramaj ruling.
+ * false) until counsel classification + owner ruling.
  */
 export function evaluateDepositControl(db, { userId, amountCents, method = null } = {}) {
   if (!Number.isInteger(amountCents) || amountCents <= 0) return { ok: false, error: "invalid_amount_cents" };

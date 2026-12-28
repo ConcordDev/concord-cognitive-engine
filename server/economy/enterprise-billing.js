@@ -248,7 +248,7 @@ export function buildStripeBillingShape(db, { orgId, actorId, amountCents, descr
   ensureEnterpriseTables(db);
   if (livemode === true) {
     return fail("live_stripe_not_authorized", {
-      message: "Phase 4 is test-mode shapes only; live Stripe needs Ramaj activation ruling + keys by operator.",
+      message: "Phase 4 is test-mode shapes only; live Stripe needs the owner activation ruling + keys by operator.",
     });
   }
   const access = requireOrgAccess(db, orgId, actorId);

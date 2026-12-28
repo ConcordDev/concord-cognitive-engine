@@ -1,6 +1,6 @@
 // economy/fees.js
 // Fee schedule, derived from the versioned policy registry
-// (economy/policy-registry.js — Ramaj rulings 2026-12-26, doc 16 §3).
+// (economy/policy-registry.js — owner rulings 2026-12-26, doc 16 §3).
 // This module restates NO ruled figure as a literal; it maps ledger
 // transaction types onto registry policy.
 //
@@ -22,7 +22,7 @@
 // TOKEN_PURCHASE keeps the legacy 1.46% deposit rate ONLY because the
 // ruled deposit figure is still a candidate (3.5% + $0.30, not approved,
 // never settled at — policy-registry depositCandidate); new checkouts
-// stay money-gated and the rate is replaced when Ramaj rules on deposit
+// stay money-gated and the rate is replaced when the owner rules on deposit
 // pricing after counsel classification.
 
 import { ECONOMIC_POLICY, cashOutFeeCents } from "./policy-registry.js";

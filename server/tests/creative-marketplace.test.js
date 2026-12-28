@@ -1032,7 +1032,7 @@ describe("Cascade Earnings", () => {
 // ═══════════════════════════════════════════════════════════════════════════
 
 describe("Revenue Breakdown — Spec Validation", () => {
-  it("fee math: 50 CC beat sale (ruled single 6%, Ramaj 2026-12-26)", () => {
+  it("fee math: 50 CC beat sale (ruled single 6%, the owner 2026-12-26)", () => {
     const price = 50;
     const marketplaceFee = Math.round(price * CREATIVE_MARKETPLACE.MARKETPLACE_FEE_RATE * 100) / 100;
     const toCreator = Math.round((price - marketplaceFee) * 100) / 100;

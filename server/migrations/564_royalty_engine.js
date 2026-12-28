@@ -1,5 +1,5 @@
 // migrations/564_royalty_engine.js
-// Phase 2a-3 (Ramaj rulings 2026-12-26): one royalty engine.
+// Phase 2a-3 (owner rulings 2026-12-26): one royalty engine.
 // Durable state for citation weights (recorded at registration,
 // immutable), micro-royalty accrual (>= $1 credits balance, never
 // expires), invalid-recipient escrow, and refund future-earnings

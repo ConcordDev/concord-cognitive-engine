@@ -1,5 +1,5 @@
 /**
- * Phase 2a-1 pin — Ramaj-ruled parameters (2026-12-26, doc 16 §3 + 15):
+ * Phase 2a-1 pin — owner-ruled parameters (2026-12-26, doc 16 §3 + 15):
  * marketplace 6% flat total; cash-out 1% capped $25, $5 minimum, 48h hold,
  * earned-only; royalty payout fee 0; allocation staged on fee profit only
  * (50/25/25 -> 35/32.5/32.5 @6mo reserve -> 20/40/40 @12mo, revert <9mo);

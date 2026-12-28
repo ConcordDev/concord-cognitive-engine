@@ -1,5 +1,5 @@
 // economy/fee-split.js
-// Allocation of DISTRIBUTABLE FEE PROFIT (Ramaj ruling 2026-12-26, doc 16
+// Allocation of DISTRIBUTABLE FEE PROFIT (owner ruling 2026-12-26, doc 16
 // §3): fee revenue minus processor costs, Concord-borne refunds/
 // chargebacks and the fraud-reserve contribution — never gross fees,
 // never creator funds. Staged by reserve position (policy-registry):

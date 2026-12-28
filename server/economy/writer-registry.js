@@ -1,7 +1,7 @@
 // economy/writer-registry.js
 // Phase 1 slice 1 — CI enumeration of every ledger-writer and
 // entitlement-granter entry point (Concord Economy, 2026-12-26 rulings:
-// paid content is never free; money OFF until Ramaj's activation ruling).
+// paid content is never free; money OFF until the owner's activation ruling).
 //
 // Basis: reconciled against HEAD c6dbc7a5ed (audit fe8d12a757). The test
 // server/tests/economy/writer-enumeration.test.js scans server/**/*.{js,mjs,cjs}

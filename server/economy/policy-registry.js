@@ -1,7 +1,7 @@
 // economy/policy-registry.js
 // Versioned economic policy registry — the SINGLE source for every ruled
 // fee / royalty / allocation / withdrawal / deposit / no-P2P / routing
-// parameter (Ramaj rulings 2026-12-26; governing doc
+// parameter (owner rulings 2026-12-26; governing doc
 // economics-distribution-week-20261226/16-FINAL-ECONOMIC-DOCUMENT.md §3 +
 // amendments A–K, parameters 15-PARAMETER-SPEC.md).
 //
@@ -81,7 +81,7 @@ export const ECONOMIC_POLICY = freeze({
   // fee; the seller floor (70% of net when the pool cap binds, more
   // when it does not) currently credits the emergent seller account
   // (ent_*/__* creator). Whether that floor is Concord revenue, a
-  // commons account, or expands the cited-human pool is Ramaj's
+  // commons account, or expands the cited-human pool is the owner's
   // ruling, still owed. Behaviour is UNCHANGED until he rules: the
   // canonical engine stamps this slot on emergent quotes/settlements
   // so the destination is named, never implicit.
@@ -94,7 +94,7 @@ export const ECONOMIC_POLICY = freeze({
       "expand_cited_human_pool",
       "seller_account_current_behaviour",
     ]),
-    rulingOwedFrom: "Ramaj",
+    rulingOwedFrom: "owner",
   }),
 
   // Allocation applies ONLY to distributable fee profit (fee revenue −
@@ -108,7 +108,7 @@ export const ECONOMIC_POLICY = freeze({
   // Deposit fee: CANDIDATE ONLY. Not an approved parameter; no settlement
   // path may price at it. The legacy 1.46% token-purchase rate stays in
   // fees.js labelled legacy until counsel classification + card/debit/ACH/
-  // refund/chargeback modeling lands and Ramaj rules.
+  // refund/chargeback modeling lands and the owner rules.
   depositCandidate: freeze({
     status: "candidate_not_approved",
     rate: 0.035,

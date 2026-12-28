@@ -1,6 +1,6 @@
 /**
  * Phase 2a-2 pin (D12) — ruled 6% marketplace fee on EVERY rail, same act
- * same charge (Ramaj 2026-12-26): the DTU macro rail's 5%/95% split, the
+ * same charge (the owner 2026-12-26): the DTU macro rail's 5%/95% split, the
  * auction 5%, buy-order 0%, resident-earnings 95/5 and creative
  * marketplace's 2+4 presentation all unify at the policy-registry 6%.
  * Quote amounts must equal settlement amounts.

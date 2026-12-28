@@ -1,5 +1,5 @@
 /**
- * Display mirror of server/economy/policy-registry.js (Ramaj rulings
+ * Display mirror of server/economy/policy-registry.js (owner rulings
  * 2026-12-26, policy economy-policy-2026-12-26-v1). The server registry
  * is the single source and settlement truth; these constants exist so
  * frontend quotes equal settlement before/without a server payload.

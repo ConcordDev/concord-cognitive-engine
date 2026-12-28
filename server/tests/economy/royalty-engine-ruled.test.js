@@ -1,5 +1,5 @@
 /**
- * Phase 2a-3 pin — ONE royalty engine, ruled spec (Ramaj 2026-12-26):
+ * Phase 2a-3 pin — ONE royalty engine, ruled spec (the owner 2026-12-26):
  * gen n = max(21%/2^n, 0.05%) of NET after 6%, pool cap 30% net,
  * seller floor 70% net, cap pro-rata, citation weights, emergent pool
  * 100% cited humans, micro-accrual >= $1, integer cents, refund

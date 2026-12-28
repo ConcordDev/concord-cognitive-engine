@@ -1,5 +1,5 @@
 // economy/royalty-engine.js
-// THE royalty engine (Phase 2a-3, Ramaj rulings 2026-12-26; governing
+// THE royalty engine (Phase 2a-3, owner rulings 2026-12-26; governing
 // doc 16 §3 + amendment A, parameters 15-PARAMETER-SPEC.md).
 //
 // Every rail quotes and settles royalties through here — the DTU
