@@ -145,7 +145,7 @@ export const SEPARATE_PAGES: Readonly<Record<string, readonly { path: string; na
 
 /** Screens for whoever runs the site. Never listed as apps. */
 export const OPERATOR_PAGES: readonly string[] = [
-  'bridge', 'command-center', 'debug', 'invariant', 'lattice', 'lock', 'mesh', 'meta', 'ops-telemetry', 'platform', 'psyops', 'queue', 'repair-telemetry', 'system', 'tick', 'ux-suite', 'world-observatory',
+  'bridge', 'command-center', 'debug', 'invariant', 'lattice', 'lock', 'mesh', 'meta', 'model-editor-walk', 'ops-telemetry', 'platform', 'psyops', 'queue', 'repair-telemetry', 'system', 'tick', 'ux-suite', 'world-observatory',
 ];
 
 const BY_ID = new Map(SHELF.map((app) => [app.id, app]));
