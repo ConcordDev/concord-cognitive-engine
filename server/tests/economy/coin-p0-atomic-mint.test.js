@@ -14,6 +14,8 @@ import { describe, it, before, after, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import Database from "better-sqlite3";
 
+// Payout processing is money-gated; this suite is its subject, opt in explicitly.
+process.env.CONCORD_MONEY_LIVE = "1";
 process.env.STRIPE_WEBHOOK_SECRET = "whsec_test_atomic_mint";
 
 const { runMigrations } = await import("../../migrate.js");
@@ -36,7 +38,7 @@ function fakeStripe(event) {
   return {
     webhooks: { constructEvent: () => event },
     paymentIntents: {
-      retrieve: async () => ({ latest_charge: { balance_transaction: { net: 2101 - 91, fee: 91 } } }),
+      retrieve: async () => ({ latest_charge: { balance_transaction: { net: 2000 - 88, fee: 88 } } }),
     },
   };
 }
@@ -49,7 +51,9 @@ function checkoutEvent(id, userId, coins = 20) {
       object: {
         id: `cs_${id}`,
         payment_intent: `pi_${id}`,
-        amount_total: 2101,
+        payment_status: "paid",
+        currency: "usd",
+        amount_total: coins * 100,
         metadata: { purpose: "TOKEN_PURCHASE", userId, tokens: String(coins) },
       },
     },
@@ -73,6 +77,8 @@ afterEach(() => {
 describe("P0: checkout mint is atomic with the buyer's credit", () => {
   it("a failed mint leaves the buyer uncredited and the event unprocessed; the retry books it once", async () => {
     const event = checkoutEvent("evt_mint_1", "buyer1");
+    // Fulfillment requires the recorded creation row (exact session id).
+    db.prepare("INSERT INTO coin_checkout_sessions (session_id, user_id, coins) VALUES ('cs_evt_mint_1', 'buyer1', 20)").run();
     _setStripeClientForTest(fakeStripe(event));
     const coinsBefore = getTreasuryState(db).total_coins;
 

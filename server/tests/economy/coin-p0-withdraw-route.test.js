@@ -64,9 +64,12 @@ function earn(userId, amount, daysAgo) {
 /** Processing needs a payout rail (#3167); a test-mode key stands for one. */
 function withPayoutRail(fn) {
   const saved = process.env.STRIPE_SECRET_KEY;
+  const savedMoney = process.env.CONCORD_MONEY_LIVE;
   process.env.STRIPE_SECRET_KEY = "sk_test_payoutRailConfigured123";
+  process.env.CONCORD_MONEY_LIVE = "1"; // processing is money-gated; opt in
   try { return fn(); } finally {
     if (saved === undefined) delete process.env.STRIPE_SECRET_KEY; else process.env.STRIPE_SECRET_KEY = saved;
+    if (savedMoney === undefined) delete process.env.CONCORD_MONEY_LIVE; else process.env.CONCORD_MONEY_LIVE = savedMoney;
   }
 }
 

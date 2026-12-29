@@ -20,6 +20,8 @@ import * as libStripe from "../../lib/stripe.js";
 import { createCheckoutSession, handleWebhook, _setStripeClientForTest } from "../../economy/stripe.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+// Checkout creation is money-gated; this suite is its subject, opt in explicitly.
+process.env.CONCORD_MONEY_LIVE = "1";
 process.env.STRIPE_WEBHOOK_SECRET = "whsec_test_purchase_limits";
 
 let db;

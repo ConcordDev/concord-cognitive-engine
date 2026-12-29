@@ -6,6 +6,7 @@ import { api, lensRun } from '@/lib/api/client';
 import { ds } from '@/lib/design-system';
 import { StatTile } from '@/components/ui/StatTile';
 import { CreatorLeaderboard } from './CreatorLeaderboard';
+import { CreatorLaunchChecklist } from './CreatorLaunchChecklist';
 import { useCreator } from './CreatorProvider';
 import type { DashboardResponse, DriftHit, SocialProfile, WithdrawalStatus } from './types';
 
@@ -267,6 +268,7 @@ export function OverviewPanel() {
   const { me, drift, withdrawal, profile, dashboardLoading, refreshWithdrawal } = useCreator();
   return (
     <div className="space-y-0">
+      <CreatorLaunchChecklist key={profile?.userId || me?.userId || 'signed-out'} profile={profile} me={me} />
       <StudioPulse />
       <OverviewTab me={me} drift={drift} withdrawal={withdrawal} profile={profile} onWithdrawalDone={refreshWithdrawal} />
       {dashboardLoading && !me && (
