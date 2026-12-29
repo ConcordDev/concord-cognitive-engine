@@ -1,6 +1,7 @@
 import '../../app/globals.css';
 import '../../app/always-dark.css';
 import { Providers } from '@/components/Providers';
+import RefCapture from '@/components/RefCapture';
 import type { Metadata, Viewport } from 'next';
 import { DM_Sans, JetBrains_Mono, Source_Serif_4 } from 'next/font/google';
 import { headers } from 'next/headers';
@@ -195,6 +196,7 @@ export default async function AppRootLayout({ children }: { children: React.Reac
         <AnonBrowseProvider value={anonBrowse}>
           <GuestProvider value={guest}>
             <GuestAuthProvider>
+              <RefCapture />
               <Providers>{children}</Providers>
             </GuestAuthProvider>
           </GuestProvider>

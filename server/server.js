@@ -9517,7 +9517,10 @@ if (z) {
     password: z.string().min(12).max(100),
     // 18+ age gate — Concordia has mature/violent content. The route computes
     // the age and rejects < 18; here we just require a well-formed ISO date.
-    dateOfBirth: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date of birth is required (YYYY-MM-DD)")
+    dateOfBirth: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date of birth is required (YYYY-MM-DD)"),
+    // Optional first-touch referral code; allowlisted server-side,
+    // unknown values fall through to organic assignment.
+    ref: z.string().max(80).optional()
   });
 
   schemas.userLogin = z.object({

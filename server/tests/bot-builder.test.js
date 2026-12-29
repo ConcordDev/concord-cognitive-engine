@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 process.env.JWT_SECRET ||= "test-secret-for-bot-builder-unit-tests";
+process.env.CONCORD_REFERRAL_CODES = "partner-1,r1";
+process.env.CONCORD_REFERRAL_ASSIGNEES = "a,b";
 const { normalizeBotConfig, answerFromFaq, attributeRef, nextAssignee } =
   await import("../lib/bot-builder.js");
 const { default: registerBotBuilder } = await import("../domains/bot-builder.js");
@@ -50,9 +52,28 @@ test("domain: secret encrypted at rest, never returned; owner scope", () => {
   assert.equal(h.get("bot_builder.list")(ctx("u2"), null, {}).bots.length, 0);
   assert.equal(h.get("bot_builder.assign-next")(ctx("u1"), null, { id: saved.bot.id }).assignee, "a");
   assert.equal(h.get("bot_builder.assign-next")(ctx("u1"), null, { id: saved.bot.id }).assignee, "b");
-  const lead = h.get("bot_builder.attribute")(ctx("u1"), null, { id: saved.bot.id, leadId: "L1", ref: "r1" });
-  assert.equal(lead.ref, "r1");
-  assert.equal(h.get("bot_builder.attribute")(ctx("u1"), null, { id: saved.bot.id, leadId: "L1", ref: "r2" }).ref, "r1");
+  const lead = h.get("bot_builder.attribute")(ctx("u1"), null, { id: saved.bot.id, leadId: "L1", ref: "R1" });
+  assert.equal(lead.ref, "r1", "case-normalized allowlisted code");
+  assert.equal(h.get("bot_builder.attribute")(ctx("u1"), null, { id: saved.bot.id, leadId: "L1", ref: "partner-1" }).ref, "r1");
+  const organic = h.get("bot_builder.attribute")(ctx("u1"), null, { id: saved.bot.id, leadId: "L2", ref: "organic" });
+  assert.equal(organic.ref, null);
+  assert.equal(organic.source, "organic");
+  assert.ok(["a", "b"].includes(organic.assignee), "organic round-robin assigned");
+  const unknown = h.get("bot_builder.attribute")(ctx("u1"), null, { id: saved.bot.id, leadId: "L3", ref: "not-a-code" });
+  assert.equal(unknown.ref, null);
+  assert.equal(unknown.source, "organic");
+  // First touch permanent: organic-assigned lead never flips to referral.
+  const later = h.get("bot_builder.attribute")(ctx("u1"), null, { id: saved.bot.id, leadId: "L2", ref: "partner-1" });
+  assert.equal(later.assignee, organic.assignee);
+  assert.equal(later.source, "organic");
+  assert.equal(later.ref, null);
+  // No-assignees bot: organic first touch still permanent.
+  const bare = h.get("bot_builder.save")(ctx("u1"), null, { config: { name: "Bare" } });
+  const first = h.get("bot_builder.attribute")(ctx("u1"), null, { id: bare.bot.id, leadId: "L9", ref: "organic" });
+  assert.equal(first.source, "organic");
+  const flip = h.get("bot_builder.attribute")(ctx("u1"), null, { id: bare.bot.id, leadId: "L9", ref: "partner-1" });
+  assert.equal(flip.source, "organic");
+  assert.equal(flip.ref, null);
 });
 
 test("domain: clear-secret removes one ciphertext, owner-scoped, flags resync", () => {

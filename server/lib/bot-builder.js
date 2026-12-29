@@ -6,6 +6,7 @@
 // Pricing/payout values are config-driven generic numbers; no payment
 // is taken or paid out by this module (money stays off upstream).
 import { encryptKeySync } from "./byo-crypto.js";
+import { normalizeRef, referralConfig } from "./referral-attribution.js";
 
 export const BOT_CHANNELS = Object.freeze(["telegram", "discord", "sms"]);
 const str = (v, max) => (typeof v === "string" ? v.trim().slice(0, max) : "");
@@ -83,11 +84,16 @@ export function answerFromFaq(config, message) {
   return null;
 }
 
-/** Permanent attribution: first ?ref= wins, later refs never overwrite. */
-export function attributeRef(record, ref) {
-  const clean = str(ref, 80).replace(/[^A-Za-z0-9_-]/g, "");
-  if (!clean) return { record, attributed: false };
+/**
+ * Permanent attribution: first valid ?ref= wins, later refs never
+ * overwrite. Codes are allowlisted (env-configured by default) and
+ * case-normalized; unknown or "organic" refs attribute nothing here
+ * so the caller can round-robin assign instead.
+ */
+export function attributeRef(record, ref, codes = referralConfig().codes) {
   if (record.ref) return { record, attributed: false, existing: record.ref };
+  const clean = normalizeRef(ref, codes);
+  if (!clean) return { record, attributed: false, organic: true };
   return { record: { ...record, ref: clean, refAt: Date.now() }, attributed: true };
 }
 

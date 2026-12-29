@@ -6,6 +6,7 @@ import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { api } from '@/lib/api/client';
 import { signupDestination } from '@/lib/signup-destination';
+import { captureRefFromUrl, storedRef } from '@/lib/referral-capture';
 import { useHydrated } from '@/lib/hooks/use-hydrated';
 import {
   AccountButton, AccountScreen, BirthDateField, GuestLink, PasswordField, birthDateError, loginHref,
@@ -62,8 +63,10 @@ function RegisterForm() {
     try {
       // Fetch CSRF token first
       await api.get('/api/auth/csrf-token');
+      const ref = captureRefFromUrl(window.location.search) || storedRef();
       const res = await api.post('/api/auth/register', {
         username, email, password, dateOfBirth,
+        ...(ref && { ref }),
         _t: pageLoadTime.current,
         _elapsed: Math.round(performance.now() - pageLoadMark.current),
         ...(honeypot && { website: honeypot }),

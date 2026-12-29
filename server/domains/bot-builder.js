@@ -89,9 +89,22 @@ export default function registerBotBuilder(register) {
     const leadId = String(params.leadId || randomUUID());
     const existing = store().leads.get(leadId) || { leadId, botId: bot.id, ref: null };
     if (existing.botId !== bot.id) return { ok: false, reason: "forbidden" };
-    const { record, attributed } = attributeRef(existing, params.ref);
+    // First touch is permanent: an already-assigned lead (referral or
+    // organic) never changes assignee/source on a later touch.
+    let { record, attributed } = (existing.assignee || existing.source)
+      ? { record: existing, attributed: false }
+      : attributeRef(existing, params.ref);
+    if (!attributed && !record.ref && !record.assignee && !record.source) {
+      // Organic (missing/unknown/"organic" ref): round-robin assign.
+      const { assignee, cursor } = nextAssignee(bot.assignees, bot.assignCursor);
+      bot.assignCursor = cursor;
+      record = { ...record, assignee, source: "organic" };
+    } else if (attributed) {
+      record = { ...record, assignee: record.ref, source: "referral" };
+    }
     store().leads.set(leadId, record);
-    return { ok: true, leadId, ref: record.ref, attributed };
+    return { ok: true, leadId, ref: record.ref, assignee: record.assignee || null,
+      source: record.source || (record.ref ? "referral" : "organic"), attributed };
   }, { note: "Record permanent first-touch ?ref= attribution for a lead." });
 
   register("bot_builder", "assign-next", (ctx, _a, params = {}) => {
