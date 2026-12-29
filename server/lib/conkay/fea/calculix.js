@@ -7,41 +7,42 @@
 // timeout and reads displacement + stress back from the .frd.
 //
 // Python is resolved the way the Cantera / CAD kernels resolve theirs:
-// CONKAY_FEA_PYTHON, else CONKAY_OCC_PYTHON, else the ConKay sidecar venv
-// (~/.zuko/venvs/cad-occ/bin/python, where gmsh 4.15 is installed).
-// ccx is CONKAY_CCX, else ~/.zuko/envs/calculix/bin/ccx. Either missing ->
+// CONKAY_FEA_PYTHON, else CONKAY_OCC_PYTHON, else the project venv
+// (server/.venv/conkay/cad-occ/bin/python, where gmsh 4.15 is installed;
+// CONKAY_VENV_ROOT overrides the root).
+// ccx is CONKAY_CCX, else server/.venv/conkay/calculix/bin/ccx. Either missing ->
 // { ok:false, unavailable } — the honest NOT_COMPUTED reason.
 
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { runPythonKernel } from "../cad/kernel-queue.js";
+import { engineBinPath, resolveEngineBin } from "../engine-python.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const CALCULIX_SCRIPT = path.join(HERE, "calculix_kernel.py");
-const DEFAULT_VENV_PYTHON = path.join(os.homedir(), ".zuko", "venvs", "cad-occ", "bin", "python");
-const DEFAULT_CCX = path.join(os.homedir(), ".zuko", "envs", "calculix", "bin", "ccx");
+const defaultVenvPython = () => engineBinPath("cad-occ");
+const defaultCcx = () => engineBinPath("calculix", "ccx");
 // read once when the module loads: a changed kernel script is a different run (the cache key includes it)
 export const CALCULIX_SCRIPT_HASH = createHash("sha256").update(fs.readFileSync(CALCULIX_SCRIPT)).digest("hex");
 export const DEFAULT_FEA_TIMEOUT_MS = 600_000;
 
 /** The configured kernel Python (not checked). */
 export function feaPythonPath() {
-  return process.env.CONKAY_FEA_PYTHON || process.env.CONKAY_OCC_PYTHON || DEFAULT_VENV_PYTHON;
+  return resolveEngineBin("cad-occ", { envVars: ["CONKAY_FEA_PYTHON", "CONKAY_OCC_PYTHON"] });
 }
 
 /** The configured CalculiX executable (not checked). */
 export function ccxPath() {
-  return process.env.CONKAY_CCX || DEFAULT_CCX;
+  return resolveEngineBin("calculix", { bin: "ccx", envVars: ["CONKAY_CCX"] });
 }
 
 const exists = async (p) => { try { await fsp.access(p); return true; } catch { return false; } };
 
-export const FEA_PYTHON_UNAVAILABLE = `no Python with gmsh found: set CONKAY_FEA_PYTHON (or CONKAY_OCC_PYTHON) or install gmsh in ${DEFAULT_VENV_PYTHON.replace(/\/bin\/python$/, "")}`;
-export const CCX_UNAVAILABLE = `CalculiX ccx not found: set CONKAY_CCX (default ${DEFAULT_CCX})`;
+export const FEA_PYTHON_UNAVAILABLE = `no Python with gmsh found: set CONKAY_FEA_PYTHON (or CONKAY_OCC_PYTHON) or install gmsh in ${defaultVenvPython().replace(/\/bin\/python$/, "")}`;
+export const CCX_UNAVAILABLE = `CalculiX ccx not found: set CONKAY_CCX (default ${defaultCcx()})`;
 
 function canonical(v) {
   if (Array.isArray(v)) return v.map(canonical);

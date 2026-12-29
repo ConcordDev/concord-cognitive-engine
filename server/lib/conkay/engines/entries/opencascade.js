@@ -13,7 +13,8 @@
  * provisioning.
  *
  * The CAD kernels (cad/body-kernel.js et al.) resolve their Python
- * separately (CONKAY_OCC_PYTHON, else ~/.zuko/venvs/cad-occ) and
+ * separately (CONKAY_OCC_PYTHON, else the project venv
+ * server/.venv/conkay/cad-occ) and
  * keep doing so; this entry does not reroute them. A host that
  * already has that venv provisions this engine by pointing
  * CONKAY_ENGINE_OCC_BIN at its python (or symlinking the env to
@@ -42,7 +43,7 @@ defineEngine({
   ops: ["health", "measure-box"],
   kernel: KERNEL,
   installHint:
-    "OpenCascade not provisioned on this host: provision the occ driver env (cadquery-ocp 8.0.1.1.0) at /opt/concord-engines/occ, or set CONKAY_ENGINE_OCC_BIN to a Python with OCP (e.g. ~/.zuko/venvs/cad-occ/bin/python where that venv exists) — see docs/conkay/engines-provisioning.md. Until then OCC tiers are NOT_COMPUTED engine_unavailable:occ.",
+    "OpenCascade not provisioned on this host: provision the occ driver env (cadquery-ocp 8.0.1.1.0) at /opt/concord-engines/occ, or set CONKAY_ENGINE_OCC_BIN to a Python with OCP (e.g. server/.venv/conkay/cad-occ/bin/python where that venv exists) — see docs/conkay/engines-provisioning.md. Until then OCC tiers are NOT_COMPUTED engine_unavailable:occ.",
   footprint: { diskMb: 1024, memoryMb: 1024, threads: 2 },
   timeoutMs: 300000,
   opSchemas: {

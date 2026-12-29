@@ -28,6 +28,7 @@ function z3Stub({ available = true, result = "unsat" } = {}) {
   return async (smt) => {
     if (!available) return { available: false, result: null, raw: "ENOENT" };
     if (/^\s*\(check-sat\)\s*$/.test(smt)) return { available: true, result: "sat", raw: "sat" }; // probe
+    if (/get-model/.test(smt)) return { available: true, result: "sat", raw: "sat\n((define-fun n () Int 0))" };
     return { available: true, result, raw: result };
   };
 }
@@ -150,8 +151,10 @@ describe("verifyConclusions — autonomous batch (lattice-orchestrator path)", (
       return { text: "```smt\n" + smt + "\n```" };
     };
     const z3Runner = async (smt) => {
-      if (/^\s*\(check-sat\)\s*$/.test(smt)) return { available: true, result: "sat" }; // probe
-      return { available: true, result: /> n 0/.test(smt) ? "sat" : "unsat" };
+      if (/^\s*\(check-sat\)\s*$/.test(smt)) return { available: true, result: "sat", raw: "sat" }; // probe
+      if (/get-model/.test(smt)) return { available: true, result: "sat", raw: "sat\n((define-fun n () Int 0))" };
+      const result = /> n 0/.test(smt) ? "sat" : "unsat";
+      return { available: true, result, raw: result };
     };
     const out = await verifyConclusions(conclusions, { brainFn, z3Runner, max: 5 });
     assert.equal(out.checked, 2);
@@ -267,20 +270,22 @@ describe("persistProvenClaim — mint a citable proven_claim DTU", () => {
   });
   it("is idempotent on the claim (re-proving doesn't duplicate)", () => {
     const db = dtuDb();
-    const a = persistProvenClaim(db, { claim: "3 > 2", verdict: "proven" });
-    const b = persistProvenClaim(db, { claim: "3 > 2", verdict: "proven" });
+    const a = persistProvenClaim(db, { claim: "3 > 2", verdict: "proven", smt: "(assert (not (> 3 2)))\n(check-sat)" });
+    const b = persistProvenClaim(db, { claim: "3 > 2", verdict: "proven", smt: "(assert (not (> 3 2)))\n(check-sat)" });
     assert.equal(a.dtuId, b.dtuId);
     assert.equal(b.created, false);
     assert.equal(db.prepare("SELECT COUNT(*) c FROM dtus").get().c, 1);
   });
   it("defaults the autonomous author to concord-lattice", () => {
     const db = dtuDb();
-    const r = persistProvenClaim(db, { claim: "for all n, n*n >= 0", verdict: "proven" });
+    const r = persistProvenClaim(db, { claim: "for all n, n*n >= 0", verdict: "proven", smt: "(declare-const n Int)\n(assert (not (>= (* n n) 0)))\n(check-sat)" });
     assert.equal(db.prepare("SELECT creator_id FROM dtus WHERE id = ?").get(r.dtuId).creator_id, "concord-lattice");
   });
   it("rejects non-sound verdicts / missing db", () => {
     assert.equal(persistProvenClaim(dtuDb(), { claim: "x", verdict: "unknown" }).ok, false);
     assert.equal(persistProvenClaim(null, { claim: "x", verdict: "proven" }).ok, false);
+    assert.equal(persistProvenClaim(dtuDb(), { claim: "x", verdict: "proven" }).reason, "formalisation_required");
+    assert.equal(persistProvenClaim(dtuDb(), { claim: "x", verdict: "refuted", smt: "(assert true)" }).reason, "counterexample_required");
   });
 });
 

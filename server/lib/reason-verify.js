@@ -27,6 +27,7 @@
 import logger from "../logger.js";
 
 function resolveCitations(db, citationIds, requesterId) {
+  if (!db) return { resolved: [], unresolved: citationIds.map(String) };
   const resolved = [];
   const unresolved = [];
   // Prepare once, reuse per id — avoids an N+1 statement-compile on every cite.
@@ -52,12 +53,15 @@ function resolveCitations(db, citationIds, requesterId) {
 /**
  * @param {object} db
  * @param {{ claim?: string, citationIds?: string[], requesterId?: string|null,
- *           useCouncil?: boolean, useProof?: boolean,
+ *           useCouncil?: boolean, useProof?: boolean, persistProof?: boolean,
  *           proofBrainFn?: Function, proofZ3Runner?: Function }} opts
+ * `persistProof:false` records nothing: batch callers write the verdict onto
+ * the original DTU themselves instead of minting a separate one. A null db is
+ * allowed when the council is off (citations then resolve to nothing).
  * @returns {Promise<object>} verification verdict
  */
-export async function verifyClaim(db, { claim, citationIds = [], requesterId = null, useCouncil = true, useProof = true, proofBrainFn = null, proofZ3Runner = null, onStage = null } = {}) {
-  if (!db) return { ok: false, reason: "no_db" };
+export async function verifyClaim(db, { claim, citationIds = [], requesterId = null, useCouncil = true, useProof = true, persistProof = true, proofBrainFn = null, proofZ3Runner = null, proofUseLean = undefined, onStage = null } = {}) {
+  if (!db && useCouncil) return { ok: false, reason: "no_db" };
   const ids = (Array.isArray(citationIds) ? citationIds : []).map(String).filter(Boolean);
   const claimText = String(claim || "").trim();
 
@@ -138,15 +142,20 @@ export async function verifyClaim(db, { claim, citationIds = [], requesterId = n
             };
           } catch { brainFn = null; }
         }
-        proof = await proveClaim({ claim: claimText, brainFn, z3Runner: proofZ3Runner });
-        if (proof?.verdict === "proven") { supported = true; verdict = "proven"; mode = "proof"; confidence = 1; }
-        else if (proof?.verdict === "refuted") { supported = false; verdict = "refuted"; mode = "proof"; confidence = 1; }
+        proof = await proveClaim({ claim: claimText, brainFn, z3Runner: proofZ3Runner, useLean: proofUseLean });
+        // A sound verdict must carry its formalisation (and, for a
+        // refutation, its counterexample) or it upgrades nothing.
+        const sound = typeof proof?.formalisation === "string" && proof.formalisation.trim()
+          && (proof.verdict !== "refuted"
+            || (typeof proof.counterexample === "string" && proof.counterexample.trim()));
+        if (sound && proof?.verdict === "proven") { supported = true; verdict = "proven"; mode = "proof"; confidence = 1; }
+        else if (sound && proof?.verdict === "refuted") { supported = false; verdict = "refuted"; mode = "proof"; confidence = 1; }
         // A sound verdict is durable knowledge — mint it as a citable proven_claim
         // DTU (idempotent on the claim). Best-effort; never affects the verdict.
-        if (proof?.verdict === "proven" || proof?.verdict === "refuted") {
+        if (persistProof && db && sound && (proof?.verdict === "proven" || proof?.verdict === "refuted")) {
           try {
             const { persistProvenClaim } = await import("./proof-gate.js");
-            const p = persistProvenClaim(db, { claim: claimText, verdict: proof.verdict, smt: proof.smt, creatorId: requesterId });
+            const p = persistProvenClaim(db, { claim: claimText, verdict: proof.verdict, smt: proof.formalisation || proof.smt, counterexample: proof.counterexample, creatorId: requesterId });
             if (p?.ok) proof.dtuId = p.dtuId;
           } catch { /* persistence best-effort */ }
         }

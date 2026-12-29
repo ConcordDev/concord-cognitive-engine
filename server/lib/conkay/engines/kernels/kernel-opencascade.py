@@ -4,7 +4,7 @@
 Speaks the SXE-00 kernel protocol: {"op", "request"} JSON on stdin,
 one result JSON on stdout. This is the manifest/health face of the
 same OpenCascade the CAD kernels drive directly (cad/conkay_body_occ.py
-via cad/body-kernel.js, CONKAY_OCC_PYTHON / ~/.zuko/venvs/cad-occ):
+via cad/body-kernel.js, CONKAY_OCC_PYTHON / project venv):
 those kernels keep their own command protocol; this one exists so the
 engine fleet can report presence and health honestly, and so a plain
 solid measurement can run through runEngine.

@@ -19,7 +19,7 @@
 //   partial credit: what the fast path cannot decide exactly, it
 //   refuses by name.
 //
-// Grammar: numbers (decimals are exact rationals), identifiers,
+// Grammar: numbers (decimals and scientific notation are exact rationals), identifiers,
 // + - * / with implicit multiplication (2x, x(x+1)), ^ with integer
 // or rational exponents, parentheses, unary minus, the functions
 // sin cos tan exp log sqrt, and the constants pi and e (evaluation
@@ -36,34 +36,124 @@ const bgcd = (a, b) => {
   while (b) { [a, b] = [b, a % b]; }
   return a || 1n;
 };
+// Exact coefficients are materialised BigInts, so every path that can
+// grow one is bounded — not just a single scientific-notation literal.
+// Composing individually-legal pieces (((1e1000)^1000)^1000, a long
+// product of 1e1000 factors, x^1000 nested) must refuse by name or
+// stay symbolic instead of allocating an unbounded integer.
+export const MAX_COEFFICIENT_BITS = 16384;
+export const MAX_EXPRESSION_LENGTH = 10000;
+// Time bound, not just size bounds: a legal-length expression can
+// still grind — differentiating sin(sin(...)) 200 deep or a product
+// of 800 factors is quadratic-to-exponential in printed-key work
+// (mkAdd/mkMul canonicalise by printed form), and parsing a
+// 1200-term sum re-canonicalises on every term. Every exported entry
+// point runs under one work budget: deterministic spend units
+// (node visits and printed-key characters) with a wall-clock
+// backstop, refused by name when exceeded instead of occupying the
+// solver. One budget covers a whole solver run (parse + operation +
+// print), not each step separately.
+export const MAX_SYMBOLIC_WORK = 500_000;
+export const MAX_SYMBOLIC_MS = 2_000;
+let workDepth = 0;
+let workUsed = 0;
+let workDeadline = 0;
+let workLastClockCheck = 0;
+function spendWork(units) {
+  workUsed += units;
+  if (workUsed > MAX_SYMBOLIC_WORK) {
+    throw new Error(`symbolic work budget exceeded (max ${MAX_SYMBOLIC_WORK} units); expression too costly for the fast path`);
+  }
+  if (workUsed - workLastClockCheck > 65_536) {
+    workLastClockCheck = workUsed;
+    if (Date.now() > workDeadline) {
+      throw new Error(`symbolic work budget exceeded (max ${MAX_SYMBOLIC_MS} ms); expression too costly for the fast path`);
+    }
+  }
+}
+function withWorkBudget(fn) {
+  if (workDepth === 0) {
+    workUsed = 0;
+    workLastClockCheck = 0;
+    workDeadline = Date.now() + MAX_SYMBOLIC_MS;
+  }
+  workDepth += 1;
+  try { return fn(); } finally { workDepth -= 1; }
+}
+const COEFF_LIMIT = 1n << BigInt(MAX_COEFFICIENT_BITS);
+const coeffBits = (v) => {
+  const a = v < 0n ? -v : v;
+  return a === 0n ? 0 : a.toString(2).length;
+};
+function checkCoefficient(n, d) {
+  if (n >= COEFF_LIMIT || n <= -COEFF_LIMIT || d >= COEFF_LIMIT) {
+    throw new Error(`coefficient too large (max ${MAX_COEFFICIENT_BITS} bits)`);
+  }
+}
 export function rat(n, d = 1n) {
   n = BigInt(n); d = BigInt(d);
   if (d === 0n) throw new Error("rational with zero denominator");
   if (d < 0n) { n = -n; d = -d; }
   const g = bgcd(n, d);
-  return { n: n / g, d: d / g };
+  const out = { n: n / g, d: d / g };
+  checkCoefficient(out.n, out.d);
+  return out;
 }
 const R0 = rat(0n), R1 = rat(1n), RM1 = rat(-1n);
-const rAdd = (a, b) => rat(a.n * b.d + b.n * a.d, a.d * b.d);
-const rMul = (a, b) => rat(a.n * b.n, a.d * b.d);
+const rAdd = (a, b) => { spendWork(16); return rat(a.n * b.d + b.n * a.d, a.d * b.d); };
+const rMul = (a, b) => { spendWork(16); return rat(a.n * b.n, a.d * b.d); };
 const rNeg = (a) => rat(-a.n, a.d);
 const rInv = (a) => (a.n === 0n ? null : rat(a.d, a.n)); // rat() normalizes the sign
 const rEq = (a, b) => a.n === b.n && a.d === b.d;
 const rIs = (a, v) => a.n === BigInt(v) && a.d === 1n;
 const rNum = (a) => Number(a.n) / Number(a.d);
+const MAX_SCI_EXPONENT = 1000;
 function ratFromDecimal(s) {
-  const m = /^([+-]?)(\d*)(?:\.(\d*))?$/.exec(s);
+  const m = /^([+-]?)(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/.exec(s);
   if (!m || (m[2] === "" && !m[3])) throw new Error(`bad number "${s}"`);
+  // Exact rationals materialise 10^|exponent| as a BigInt: cap the
+  // exponent (and mantissa size) so 1e100000000 is refused by name
+  // instead of allocating an unbounded integer.
+  if ((m[2].length + (m[3] || "").length) > MAX_SCI_EXPONENT) {
+    throw new Error(`number mantissa too large (max ${MAX_SCI_EXPONENT} digits)`);
+  }
+  if (m[4] !== undefined) {
+    const expDigits = m[4].replace(/^[+-]/, "").replace(/^0+/, "");
+    if (expDigits.length > 4 || Number(expDigits || "0") > MAX_SCI_EXPONENT) {
+      throw new Error(`scientific notation exponent too large (max ${MAX_SCI_EXPONENT})`);
+    }
+  }
   const int = m[2] || "0";
   const frac = m[3] || "";
   const scale = 10n ** BigInt(frac.length);
   let v = rat(BigInt(int) * scale + BigInt(frac || "0"), scale);
+  if (m[4] !== undefined) {
+    // Scientific notation is exact too: 5.670374419e-8 is that decimal
+    // over 10^8, never a product with the constant e.
+    const exp = BigInt(m[4]);
+    const pow = 10n ** (exp < 0n ? -exp : exp);
+    v = exp < 0n ? rat(v.n, v.d * pow) : rat(v.n * pow, v.d);
+  }
   if (m[1] === "-") v = rNeg(v);
   return v;
 }
 function ratPow(a, r) {
-  // rational^rational only when exact: integer exponents
+  // rational^rational only when exact: integer exponents, bounded so a
+  // huge exponent stays symbolic instead of materialising a giant BigInt.
+  // The bound is on the RESULT size, not just the exponent: a legal
+  // 1e1000 base to a legal ^1000 is a million-digit coefficient, and
+  // composing that again is the DoS. Oversize stays symbolic (null).
   if (r.d !== 1n) return null;
+  if (r.n > 1000n || r.n < -1000n) return null;
+  if (a.n === 0n || a.n === a.d || a.n === -a.d) {
+    // 0, 1, -1 stay tiny at any bounded exponent.
+    if (r.n >= 0n) return rat(a.n ** r.n, a.d ** r.n);
+    const pos = ratPow(a, rat(-r.n));
+    return pos === null ? null : rInv(pos);
+  }
+  const expAbs = r.n < 0n ? -r.n : r.n;
+  const resultBits = BigInt(Math.max(coeffBits(a.n), coeffBits(a.d))) * expAbs;
+  if (resultBits > BigInt(MAX_COEFFICIENT_BITS)) return null;
   if (r.n >= 0n) return rat(a.n ** r.n, a.d ** r.n);
   const pos = ratPow(a, rat(-r.n));
   return pos === null ? null : rInv(pos);
@@ -76,7 +166,9 @@ function ratPow(a, r) {
 const num = (v) => ({ t: "num", v });
 const isNum = (a, v) => a.t === "num" && (v === undefined || rIs(a.v, v));
 
-export function print(ast) {
+export function print(...args) { return withWorkBudget(() => printInner(...args)); }
+function printInner(ast) {
+  spendWork(24);
   switch (ast.t) {
     case "num": return ast.v.d === 1n ? `${ast.v.n}` : `${ast.v.n}/${ast.v.d}`;
     case "var": return ast.name;
@@ -130,7 +222,9 @@ function degreeOf(rest) {
   return 0;
 }
 
-export function mkAdd(args) {
+export function mkAdd(...args) { return withWorkBudget(() => mkAddInner(...args)); }
+function mkAddInner(args) {
+  spendWork(16 + args.length * 8);
   const flat = [];
   for (const a of args) {
     if (a.t === "add") flat.push(...a.args);
@@ -140,15 +234,22 @@ export function mkAdd(args) {
   for (const a of flat) {
     const { coeff, rest } = splitCoeff(a);
     const key = rest ? print(rest) : "";
+    spendWork(key.length);
     const prev = byKey.get(key);
     if (prev) prev.coeff = rAdd(prev.coeff, coeff);
-    else byKey.set(key, { coeff, rest });
+    else byKey.set(key, { coeff, rest, key });
   }
   const terms = [...byKey.values()].filter((t) => !rIs(t.coeff, 0));
+  for (const t of terms) {
+    t.sortKey = t.rest ? t.key : print(num(t.coeff));
+    spendWork(t.sortKey.length);
+    t.degree = degreeOf(t.rest);
+  }
   terms.sort((x, y) => {
-    const d = degreeOf(y.rest) - degreeOf(x.rest);
+    const d = y.degree - x.degree;
     if (d !== 0) return d;
-    return print(x.rest || num(x.coeff)).localeCompare(print(y.rest || num(y.coeff)));
+    spendWork(Math.min(x.sortKey.length, y.sortKey.length));
+    return x.sortKey.localeCompare(y.sortKey);
   });
   const built = terms.map(({ coeff, rest }) => {
     if (!rest) return num(coeff);
@@ -162,7 +263,9 @@ export function mkAdd(args) {
 
 function mkMulRaw(args) { return args.length === 1 ? args[0] : { t: "mul", args }; }
 
-export function mkMul(args) {
+export function mkMul(...args) { return withWorkBudget(() => mkMulInner(...args)); }
+function mkMulInner(args) {
+  spendWork(16 + args.length * 8);
   const flat = [];
   for (const a of args) {
     if (a.t === "mul") flat.push(...a.args);
@@ -177,6 +280,7 @@ export function mkMul(args) {
     const base = a.t === "pow" ? a.base : a;
     const exp = a.t === "pow" ? a.exp : R1;
     const key = print(base);
+    spendWork(key.length);
     if (byBase.has(key)) {
       const prev = byBase.get(key);
       prev.exp = rAdd(prev.exp, exp);
@@ -190,7 +294,13 @@ export function mkMul(args) {
     factors.push(rIs(exp, 1) ? base : mkPow(base, exp));
   }
   factors.push(...others);
-  factors.sort((x, y) => print(x).localeCompare(print(y)));
+  const decorated = factors.map((f) => { const k = print(f); spendWork(k.length); return { f, k }; });
+  decorated.sort((x, y) => {
+    spendWork(Math.min(x.k.length, y.k.length));
+    return x.k.localeCompare(y.k);
+  });
+  factors.length = 0;
+  factors.push(...decorated.map((d) => d.f));
   const all = [];
   if (!rIs(coeff, 1) || factors.length === 0) all.push(num(coeff));
   all.push(...factors);
@@ -198,7 +308,9 @@ export function mkMul(args) {
   return mkMulRaw(all);
 }
 
-export function mkPow(base, exp) {
+export function mkPow(...args) { return withWorkBudget(() => mkPowInner(...args)); }
+function mkPowInner(base, exp) {
+  spendWork(8);
   if (rIs(exp, 0)) return num(R1);
   if (rIs(exp, 1)) return base;
   if (base.t === "num") {
@@ -216,7 +328,13 @@ const inv = (a) => mkPow(a, RM1);
 
 const FUNCS = new Set(["sin", "cos", "tan", "exp", "log", "sqrt"]);
 
-export function parse(src) {
+export function parse(...args) { return withWorkBudget(() => parseInner(...args)); }
+function parseInner(src) {
+  if (typeof src !== "string") throw new Error("expression must be a string");
+  spendWork(src.length);
+  if (src.length > MAX_EXPRESSION_LENGTH) {
+    throw new Error(`expression too large (max ${MAX_EXPRESSION_LENGTH} characters)`);
+  }
   const tokens = [];
   let i = 0;
   while (i < src.length) {
@@ -225,6 +343,17 @@ export function parse(src) {
     if (/[0-9.]/.test(c)) {
       let j = i;
       while (j < src.length && /[0-9.]/.test(src[j])) j += 1;
+      // Consume a scientific-notation exponent as part of the number when
+      // it is well formed (e/E, optional sign, at least one digit). A bare
+      // trailing e stays the constant, so 2e still reads as 2*e.
+      if (j < src.length && (src[j] === "e" || src[j] === "E")) {
+        let k = j + 1;
+        if (src[k] === "+" || src[k] === "-") k += 1;
+        if (k < src.length && /[0-9]/.test(src[k])) {
+          while (k < src.length && /[0-9]/.test(src[k])) k += 1;
+          j = k;
+        }
+      }
       tokens.push({ k: "num", v: src.slice(i, j), at: i });
       i = j; continue;
     }
@@ -241,6 +370,12 @@ export function parse(src) {
     throw new Error(`unexpected character "${c}" at position ${i}`);
   }
   let pos = 0;
+  let depth = 0;
+  const enter = () => {
+    depth += 1;
+    if (depth > 512) throw new Error("expression nested too deeply (max 512)");
+  };
+  const leave = () => { depth -= 1; };
   const peek = () => tokens[pos];
   const eat = (k) => {
     if (tokens[pos]?.k !== k) throw new Error(`expected "${k}" at token ${pos}`);
@@ -273,30 +408,44 @@ export function parse(src) {
     const base = parseUnary();
     if (peek()?.k === "^") {
       pos += 1;
-      const e = parseFactor();
-      if (e.t !== "num") throw new Error("exponent must be a rational literal in this grammar");
-      return mkPow(base, e.v);
+      enter();
+      try {
+        const e = parseFactor();
+        if (e.t !== "num") throw new Error("exponent must be a rational literal in this grammar");
+        return mkPow(base, e.v);
+      } finally { leave(); }
     }
     return base;
   }
   function parseUnary() {
-    if (peek()?.k === "-") { pos += 1; return neg(parseUnary()); }
-    if (peek()?.k === "+") { pos += 1; return parseUnary(); }
+    if (peek()?.k === "-" || peek()?.k === "+") {
+      const op = tokens[pos].k; pos += 1;
+      enter();
+      try {
+        const inner = parseUnary();
+        return op === "-" ? neg(inner) : inner;
+      } finally { leave(); }
+    }
     return parseAtom();
   }
   function parseAtom() {
     const tok = tokens[pos];
     if (!tok) throw new Error("unexpected end of expression");
     if (tok.k === "num") { pos += 1; return num(ratFromDecimal(tok.v)); }
-    if (tok.k === "(") { pos += 1; const e = parseExpr(); eat(")"); return e; }
+    if (tok.k === "(") {
+      pos += 1; enter();
+      try { const e = parseExpr(); eat(")"); return e; } finally { leave(); }
+    }
     if (tok.k === "id") {
       pos += 1;
       if (FUNCS.has(tok.v) && peek()?.k === "(") {
-        pos += 1;
-        const arg = parseExpr();
-        eat(")");
-        if (tok.v === "sqrt") return mkPow(arg, rat(1n, 2n));
-        return { t: "func", name: tok.v, arg };
+        pos += 1; enter();
+        try {
+          const arg = parseExpr();
+          eat(")");
+          if (tok.v === "sqrt") return mkPow(arg, rat(1n, 2n));
+          return { t: "func", name: tok.v, arg };
+        } finally { leave(); }
       }
       return { t: "var", name: tok.v };
     }
@@ -309,14 +458,18 @@ export function parse(src) {
 
 /* ---------------- calculus ---------------- */
 
-const containsVar = (ast, v) =>
-  ast.t === "var" ? ast.name === v
+const containsVar = (ast, v) => {
+  spendWork(8);
+  return ast.t === "var" ? ast.name === v
     : ast.t === "num" ? false
       : ast.t === "pow" ? containsVar(ast.base, v)
         : ast.t === "func" ? containsVar(ast.arg, v)
           : ast.args.some((a) => containsVar(a, v));
+};
 
-export function differentiate(ast, v) {
+export function differentiate(...args) { return withWorkBudget(() => differentiateInner(...args)); }
+function differentiateInner(ast, v) {
+  spendWork(24);
   switch (ast.t) {
     case "num": return num(R0);
     case "var": return num(ast.name === v ? R1 : R0);
@@ -354,7 +507,9 @@ function linearCoeff(arg, v) {
   return null;
 }
 
-export function integrate(ast, v) {
+export function integrate(...args) { return withWorkBudget(() => integrateInner(...args)); }
+function integrateInner(ast, v) {
+  spendWork(24);
   // returns an AST, or null when outside the JS-decidable class
   if (!containsVar(ast, v)) return mkMul([ast, { t: "var", name: v }]);
   switch (ast.t) {
@@ -408,7 +563,9 @@ export function integrate(ast, v) {
   }
 }
 
-export function evaluateAst(ast, env) {
+export function evaluateAst(...args) { return withWorkBudget(() => evaluateAstInner(...args)); }
+function evaluateAstInner(ast, env) {
+  spendWork(8);
   switch (ast.t) {
     case "num": return rNum(ast.v);
     case "var": {
@@ -432,6 +589,17 @@ const ENGINE_TIER_OPS = new Set(["solve", "limit", "series", "dsolve", "laplace"
 const FAST_OPS = new Set(["simplify", "differentiate", "integrate", "evaluate"]);
 
 function runSymbolic(ctx, target) {
+  try {
+    return withWorkBudget(() => runSymbolicInner(ctx, target));
+  } catch (err) {
+    if (/work budget/.test(err?.message || "")) {
+      return { notComputed: `expression_too_costly:${err.message}` };
+    }
+    throw err;
+  }
+}
+
+function runSymbolicInner(ctx, target) {
   const inputs = ctx?.inputs || {};
   if (ENGINE_TIER_OPS.has(target)) {
     return { notComputed: `requires_engine_tier:sympy (${target} is in the SymPy class; the JS fast path does not decide it)` };
@@ -450,7 +618,11 @@ function runSymbolic(ctx, target) {
   }
   const echo = { expression: expr, variable };
   if (target === "simplify") {
-    return { inputs: echo, outputs: { result: print(ast) }, margins: [], covers: [target] };
+    try {
+      return { inputs: echo, outputs: { result: print(ast) }, margins: [], covers: [target] };
+    } catch (err) {
+      return { notComputed: `invalid_input:simplification ${err.message}` };
+    }
   }
   if (target === "evaluate") {
     const point = inputs.point;
@@ -465,15 +637,29 @@ function runSymbolic(ctx, target) {
     return { inputs: { ...echo, point }, outputs: { result: value }, margins: [], covers: [target] };
   }
   if (target === "differentiate") {
-    const d = differentiate(ast, variable);
-    return { inputs: echo, outputs: { result: print(d) }, margins: [], covers: [target] };
+    try {
+      const d = differentiate(ast, variable);
+      return { inputs: echo, outputs: { result: print(d) }, margins: [], covers: [target] };
+    } catch (err) {
+      return { notComputed: `invalid_input:differentiation ${err.message}` };
+    }
   }
   // integrate: serve only after the round-trip check
-  const anti = integrate(ast, variable);
+  let anti;
+  try {
+    anti = integrate(ast, variable);
+  } catch (err) {
+    return { notComputed: `invalid_input:integration ${err.message}` };
+  }
   if (anti === null) {
     return { notComputed: `not_integrable_in_js_scope:${print(ast)} (outside the fast path's decidable class; SymPy tier)` };
   }
-  const roundTrip = print(differentiate(anti, variable));
+  let roundTrip;
+  try {
+    roundTrip = print(differentiate(anti, variable));
+  } catch (err) {
+    return { notComputed: `invalid_input:integration ${err.message}` };
+  }
   if (roundTrip !== print(ast)) {
     return {
       inputs: echo,

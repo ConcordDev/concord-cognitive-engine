@@ -12,7 +12,7 @@
 //   present    — a candidate binary/module was found AND its version
 //                probe answered within the timeout.
 //   absent     — no candidate found via env vars, the manifest
-//                defaultPath, the legacy cad-occ venv (occ/cantera),
+//                defaultPath, the project cad-occ venv (occ/cantera),
 //                or PATH.
 //   unverified — a candidate was found but the probe failed, timed
 //                out, or was not run (probe:false). A driver Python
@@ -29,10 +29,10 @@
 
 import { spawnSync } from "node:child_process";
 import { existsSync as fsExistsSync, accessSync, constants } from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { getEngine, listEngines } from "../engines/index.js";
 import { resolveEngineBinary } from "../engines/run-engine.js";
+import { engineBinPath } from "../engine-python.js";
 
 export const PHASE3_ENGINE_IDS = Object.freeze(["occ", "calculix", "cantera", "gmsh", "slicer"]);
 
@@ -64,10 +64,10 @@ const SPECS = {
     envVars: ["CONKAY_ENGINE_OCC_BIN", "CONKAY_OCC_PYTHON"],
     toolEnvVars: [],
     pathNames: [],
-    legacyVenv: true,
+    projectVenv: true,
     plan: [
       { step: "Already-installed shape (dev host): point the manifest at the existing venv; no install, no copy.",
-        commands: ['export CONKAY_ENGINE_OCC_BIN="$HOME/.zuko/venvs/cad-occ/bin/python"'] },
+        commands: ['export CONKAY_ENGINE_OCC_BIN="server/.venv/conkay/cad-occ/bin/python"'] },
       { step: "Fresh host: create the driver env at the manifest default path (pin cadquery-ocp 8.0.1.1.0).",
         commands: ["python3 -m venv /opt/concord-engines/occ",
           '/opt/concord-engines/occ/bin/pip install "cadquery-ocp==8.0.1.1.0"'] },
@@ -84,7 +84,7 @@ const SPECS = {
     envVars: ["CONKAY_ENGINE_CALCULIX_BIN", "CONKAY_CCX_BIN"],
     toolEnvVars: ["CONKAY_CCX_BIN"],
     pathNames: ["ccx"],
-    legacyVenv: false,
+    projectVenv: false,
     // The manifest binary is the driver-env Python; the kernel shells
     // out to ccx. Both halves must answer for "present".
     needsTool: "ccx",
@@ -107,7 +107,7 @@ const SPECS = {
     envVars: ["CONKAY_ENGINE_CANTERA_BIN", "CONKAY_CANTERA_PYTHON", "CONKAY_OCC_PYTHON"],
     toolEnvVars: [],
     pathNames: [],
-    legacyVenv: true,
+    projectVenv: true,
     plan: [
       { step: "Driver env at the manifest default path (pin cantera 3.2.0).",
         commands: ["python3 -m venv /opt/concord-engines/cantera",
@@ -128,7 +128,7 @@ const SPECS = {
     envVars: ["CONKAY_GMSH_BIN", "CONKAY_ENGINE_GMSH_BIN"],
     toolEnvVars: ["CONKAY_GMSH_BIN", "CONKAY_ENGINE_GMSH_BIN"],
     pathNames: ["gmsh"],
-    legacyVenv: false,
+    projectVenv: false,
     plan: [
       { step: "Host prep only. Until a manifest entry + kernel land, no solver may claim a gmsh result even if the binary exists.",
         commands: ["apt install gmsh   # or: pip install gmsh into the calculix/fenicsx driver env"] },
@@ -145,7 +145,7 @@ const SPECS = {
     envVars: ["CONKAY_SLICER_BIN", "CONKAY_PRUSASLICER_BIN", "CONKAY_ENGINE_PRUSASLICER_BIN"],
     toolEnvVars: ["CONKAY_SLICER_BIN", "CONKAY_PRUSASLICER_BIN"],
     pathNames: ["prusa-slicer", "PrusaSlicer", "prusaslicer", "CuraEngine", "curaengine"],
-    legacyVenv: false,
+    projectVenv: false,
     needsTool: "prusa-slicer",
     plan: [
       { step: "Install the stock PrusaSlicer 2.9.0 CLI unmodified (AGPL; manifest enforces unmodified: true) so prusa-slicer is on PATH, or set CONKAY_SLICER_BIN.",
@@ -224,7 +224,7 @@ export function provisioningPlan(id) {
 
 /**
  * Check one Phase 3 engine.
- * opts: { env, homeDir, probe=true, timeoutMs, runner, existsSync }
+ * opts: { env, venvRoot, probe=true, timeoutMs, runner, existsSync }
  * runner/existsSync are injectable so pins never depend on the host.
  */
 export function checkEngine(id, opts = {}) {
@@ -235,7 +235,6 @@ export function checkEngine(id, opts = {}) {
   const runner = opts.runner ?? defaultRunner;
   const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const probe = opts.probe !== false;
-  const homeDir = opts.homeDir ?? os.homedir();
 
   if (!spec) {
     // Any other manifest engine: binary existence + optional --version
@@ -269,9 +268,9 @@ export function checkEngine(id, opts = {}) {
       spec.toolEnvVars.includes(varName) ? "tool" : "python");}
   }
   if (entry) add(entry.defaultPath, "manifest defaultPath", "python");
-  if (spec.legacyVenv) {
-    add(path.join(homeDir, ".zuko", "venvs", "cad-occ", "bin", "python"),
-      "legacy venv ~/.zuko/venvs/cad-occ", "python");
+  if (spec.projectVenv) {
+    add(engineBinPath("cad-occ", "python", opts.venvRoot ? { ...env, CONKAY_VENV_ROOT: opts.venvRoot } : env),
+      "project venv server/.venv/conkay/cad-occ", "python");
   }
   for (const name of spec.pathNames) {
     const found = whichOnPath(name, env, exists);
@@ -363,7 +362,7 @@ export function checkEngine(id, opts = {}) {
       ? `${spec.label} verified via ${verified.via} (${verified.binary}), version ${verified.version}`
       : status === "unverified"
         ? `${spec.label}: candidate found but not verified${spec.needsTool ? ` (tool ${verifiedTool ? "verified" : "unverified"}, driver Python ${verifiedDriver ? "verified" : "unverified"} — both halves required)` : ""} — treat as unavailable, never present`
-        : `${spec.label}: no candidate via ${spec.envVars.join(", ")}, manifest defaultPath, ${spec.legacyVenv ? "legacy cad-occ venv, " : ""}or PATH`,
+        : `${spec.label}: no candidate via ${spec.envVars.join(", ")}, manifest defaultPath, ${spec.projectVenv ? "project cad-occ venv, " : ""}or PATH`,
     plan: provisioningPlan(engineId),
   };
 }
