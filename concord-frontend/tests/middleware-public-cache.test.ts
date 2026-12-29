@@ -1,12 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 /**
- * Edge-cache headers for logged-out public HTML.
+ * Cache headers for HTML.
  *
- * Only allowlisted marketing/read-only pages may receive a public
- * Cache-Control, and only without a session cookie or Authorization
- * header. Authenticated, login, token, and user-specific pages are
- * private/no-store.
+ * Every page carries a per-request CSP nonce, so no HTML response may
+ * enter a shared cache: a cached copy would hand every later visitor
+ * the same nonce. All page and redirect responses are private/no-store
+ * with a Vary covering cookie, Authorization, and RSC variants.
  */
 
 const makeMockHeaders = () => {
@@ -49,10 +49,11 @@ function makeRequest(
   cookies: Record<string, string> = {},
   headers: Record<string, string> = {},
   method = 'GET',
+  search = '',
 ) {
   return {
-    nextUrl: { pathname, origin: 'http://localhost:3000', clone: () => new URL(`http://localhost:3000${pathname}`) },
-    url: `http://localhost:3000${pathname}`,
+    nextUrl: { pathname, search, origin: 'http://localhost:3000', clone: () => new URL(`http://localhost:3000${pathname}${search}`) },
+    url: `http://localhost:3000${pathname}${search}`,
     method,
     headers: new Headers(headers),
     cookies: {
@@ -62,7 +63,7 @@ function makeRequest(
   };
 }
 
-type MockResponse = { headers: { get: (k: string) => string | undefined } };
+type MockResponse = { status?: number; headers: { get: (k: string) => string | undefined } };
 
 describe('middleware public HTML caching', () => {
   let middleware: (req: ReturnType<typeof makeRequest>) => MockResponse | Promise<MockResponse>;
@@ -74,14 +75,14 @@ describe('middleware public HTML caching', () => {
     middleware = mod.middleware as typeof middleware;
   });
 
-  it.each(['/', '/about', '/hub', '/proof', '/legal/terms'])(
-    'edge-caches logged-out %s',
+  it.each(['/', '/about', '/hub', '/proof', '/legal/terms', '/legal/not-a-real-page'])(
+    'never shared-caches nonce HTML at %s, even logged out',
     async (pathname) => {
       const res = await middleware(makeRequest(pathname));
-      expect(res.headers.get('cache-control')).toBe(
-        'public, s-maxage=60, stale-while-revalidate=300',
-      );
+      expect(res.headers.get('cache-control')).toBe('private, no-store');
       expect(res.headers.get('vary')).toContain('Cookie');
+      expect(res.headers.get('vary')).toContain('Authorization');
+      expect(res.headers.get('vary')).toContain('Next-Router-Segment-Prefetch');
     },
   );
 
@@ -122,12 +123,32 @@ describe('middleware public HTML caching', () => {
     expect(res.headers.get('cache-control')).toBe('private, no-store');
   });
 
-  it('does not public-cache RSC payloads or non-GET requests', async () => {
-    const rsc = await middleware(makeRequest('/about', {}, { rsc: '1' }));
-    expect(rsc.headers.get('cache-control')).toBe('private, no-store');
+  it('does not public-cache RSC, segment-prefetch, ?_rsc, or non-GET requests', async () => {
+    for (const headers of [
+      { rsc: '1' },
+      { 'next-router-prefetch': '1' },
+      { 'next-router-segment-prefetch': '/__PAGE__' },
+      { 'next-router-state-tree': '%5B%22%22%5D' },
+    ]) {
+      const res = await middleware(makeRequest('/about', {}, headers));
+      expect(res.headers.get('cache-control')).toBe('private, no-store');
+    }
+    const queryRsc = await middleware(makeRequest('/about', {}, {}, 'GET', '?_rsc=abc123'));
+    expect(queryRsc.headers.get('cache-control')).toBe('private, no-store');
     const post = await middleware(makeRequest('/about', {}, {}, 'POST'));
     expect(post.headers.get('cache-control')).toBe('private, no-store');
   });
+
+  it.each(['/signup', '/explore', '/lenses/threads'])(
+    '308 redirect from %s carries private/no-store cache headers',
+    async (pathname) => {
+      const res = await middleware(makeRequest(pathname));
+      expect(res.status).toBe(308);
+      expect(res.headers.get('cache-control')).toBe('private, no-store');
+      expect(res.headers.get('vary')).toContain('Cookie');
+      expect(res.headers.get('vary')).toContain('Authorization');
+    },
+  );
 
   it('leaves API and static-asset caching to their own handlers', async () => {
     const api = await middleware(makeRequest('/api/auth/me'));

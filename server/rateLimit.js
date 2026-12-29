@@ -52,6 +52,7 @@ const LIMITS = {
   'write.frontend-error': { max: 60, windowMs: 60000 }, // route-boundary crashes; a render loop must not flood observe()
   'read.conkay-demo':   { max: 120, windowMs: 60000 },   // no-login ConKay demo — anonymous FEA solves, compute only
   'read.receipt-keys':  { max: 120, windowMs: 60000 },   // public Ed25519 receipt public keys
+  'read.system-health': { max: 600, windowMs: 60000 },   // connection-banner poll target; anon path is cached, bucket is the abuse backstop
   'write.receipt-verify': { max: 60, windowMs: 60000 },  // anonymous POST /api/receipts/verify — no write, abuse backstop
   // Added with the CodeQL missing-rate-limiting review (#2344). consent-all is a synchronous
   // full-table UPDATE over every DTU the caller owns plus an append-only audit row per call,
@@ -80,7 +81,9 @@ const _RATE_LIMIT_BYPASS = process.env.CONCORD_RATE_LIMIT_BYPASS === "1";
 
 /**
  * Paths that must NEVER be rate-limited: the realtime transport and liveness
- * probes. Socket.IO's HTTP long-polling fallback hits `/socket.io/` with a
+ * probes. /api/system/health is deliberately NOT here: it carries its own
+ * read.system-health bucket on the route, and listing it here would make
+ * that bucket dead code. Socket.IO's HTTP long-polling fallback hits `/socket.io/` with a
  * stream of GET+POST requests during the handshake and while polling — if one
  * of those 429s, the client sees a transport error and drops the connection
  * ("connection lost mid-operation"). Health/liveness checks must also always
@@ -93,7 +96,6 @@ function isRateLimitExemptPath(req) {
   return (
     p.startsWith("/socket.io") ||
     p === "/api/health" ||
-    p === "/api/system/health" ||
     p === "/api/healthz" ||
     p === "/health" ||
     p === "/healthz" ||

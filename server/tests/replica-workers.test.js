@@ -8,6 +8,7 @@ import {
   buildReplicaEnv,
   buildReplicaExecArgv,
   spawnReplicaWorkers,
+  parentAlive,
   MAX_WORKERS,
 } from "../lib/replica-workers.js";
 
@@ -55,6 +56,41 @@ describe("replica workers", () => {
       buildReplicaExecArgv({ CONCORD_REPLICA_HEAP_MB: "2048" }, ["--max-old-space-size=8192", "--expose-gc"]),
       ["--expose-gc", "--max-old-space-size=2048"],
     );
+    // Space form: the value is a separate argv entry and must go too,
+    // or node treats it as the entry script.
+    assert.deepEqual(
+      buildReplicaExecArgv({ CONCORD_REPLICA_HEAP_MB: "2048" }, ["--max-old-space-size", "8192", "--expose-gc"]),
+      ["--expose-gc", "--max-old-space-size=2048"],
+    );
+    assert.deepEqual(
+      buildReplicaExecArgv({ CONCORD_REPLICA_HEAP_MB: "2048" }, ["--max_old_space_size", "8192"]),
+      ["--max-old-space-size=2048"],
+    );
+    // A debugger wait flag must never reach a replica: it would park
+    // the child before it listens.
+    assert.deepEqual(
+      buildReplicaExecArgv({}, ["--inspect-brk=9229", "--inspect", "--expose-gc"]),
+      ["--expose-gc"],
+    );
+    // Heap env is bounded, not trusted verbatim.
+    assert.deepEqual(
+      buildReplicaExecArgv({ CONCORD_REPLICA_HEAP_MB: "1" }, []),
+      ["--max-old-space-size=256"],
+    );
+    assert.deepEqual(
+      buildReplicaExecArgv({ CONCORD_REPLICA_HEAP_MB: "999999999" }, []),
+      ["--max-old-space-size=65536"],
+    );
+  });
+
+  it("parentAlive rejects a reused pid", () => {
+    const alive = () => {};
+    assert.equal(parentAlive(4242, "111", { killFn: alive, readStart: () => "111" }), true);
+    assert.equal(parentAlive(4242, "111", { killFn: alive, readStart: () => "222" }), false);
+    assert.equal(parentAlive(4242, null, { killFn: alive, readStart: () => "222", ppid: 4242 }), true);
+    assert.equal(parentAlive(4242, null, { killFn: alive, readStart: () => "222", ppid: 1 }), false);
+    const gone = () => { const e = new Error("gone"); e.code = "ESRCH"; throw e; };
+    assert.equal(parentAlive(4242, "111", { killFn: gone, readStart: () => "111" }), false);
   });
 
   it("spawns, restarts with backoff, and stops children", () => {
@@ -93,5 +129,45 @@ describe("replica workers", () => {
     assert.equal(spawned[1].child.killSignal, "SIGTERM");
     spawned[1].child.emit("exit", 0, "SIGTERM");
     assert.equal(timers.length, 1, "no restart once stopping");
+  });
+
+  it("restarts after a spawn error and caps consecutive restarts", () => {
+    const spawned = [];
+    const timers = [];
+    const logs = [];
+    const spawnFn = () => {
+      const child = new EventEmitter();
+      child.pid = undefined;
+      child.exitCode = null;
+      child.killed = false;
+      child.kill = () => { child.killed = true; };
+      spawned.push(child);
+      return child;
+    };
+    const handle = spawnReplicaWorkers({
+      plan: [{ instance: 1, port: 5051 }],
+      entry: "/srv/server.js",
+      env: { CONCORD_WORKERS: "2", CONCORD_REPLICA_MAX_RESTARTS: "2" },
+      execArgv: [],
+      spawnFn,
+      log: (level, event) => logs.push(event),
+      setTimeoutFn: (fn, ms) => { timers.push({ fn, ms }); return { unref() {} }; },
+      clearTimeoutFn: () => {},
+    });
+    // Spawn failure: 'error' fires, 'exit' may never. It still restarts,
+    // and a late 'exit' for the same child must not double-schedule.
+    spawned[0].emit("error", new Error("spawn ENOENT"));
+    spawned[0].emit("exit", null, null);
+    assert.equal(timers.length, 1, "spawn error schedules exactly one restart");
+    timers[0].fn();
+    assert.equal(spawned.length, 2);
+    spawned[1].emit("exit", 1, null);
+    assert.equal(timers.length, 2);
+    timers[1].fn();
+    assert.equal(spawned.length, 3);
+    spawned[2].emit("exit", 1, null);
+    assert.equal(timers.length, 2, "restart cap reached: no further restart");
+    assert.ok(logs.includes("replica_worker_restart_cap_reached"));
+    handle.stop();
   });
 });

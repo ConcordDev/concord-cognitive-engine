@@ -1,8 +1,13 @@
 // Capacity routes, proven against the real server:
 //   1. POST /api/dtus persists and responds before enrichment that scans
-//      existing records runs; the enrichment still lands afterwards.
-//   2. search.semantic is a registered macro with viewer visibility.
-//   3. GET /api/system/health is exempt from the anonymous rate cap.
+//      existing records runs; the enrichment still lands afterwards,
+//      and the periodic backstop covers a dropped enrichment.
+//   2. search.semantic is a registered macro with viewer visibility and
+//      an honest keyword fallback when no embedder/vector is available
+//      (hermetic: seeded record, no embedding poll, no network).
+//   3. Ranked search keeps global-scope records for anonymous callers.
+//   4. GET /api/system/health answers anonymous polls from a cheap
+//      cached path under its own rate bucket.
 import { describe, it, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { load } from "./depth/_harness.js";
@@ -36,7 +41,7 @@ async function api(method, path, body = null, token = null) {
     body: body ? JSON.stringify(body) : undefined,
   });
   const json = await res.json().catch(() => ({}));
-  return { status: res.status, json };
+  return { status: res.status, json, headers: res.headers };
 }
 
 async function registerAndLogin() {
@@ -103,38 +108,39 @@ describe("capacity routes", () => {
     assert.equal(shadowWithMarker(), true, "enrichment lands after the queue drains");
   });
 
-  it("search.semantic is registered and respects viewer visibility", async () => {
+  it("search.semantic is hermetic, visibility-scoped, and honestly labelled", async () => {
     assert.equal(T.MACROS.get("search")?.has("semantic"), true, "search.semantic macro registered");
-    const ownerCtx = T.makeInternalCtx(`capacity-owner-${suffix}`);
+    const ownerId = `capacity-owner-${suffix}`;
+    const ownerCtx = T.makeInternalCtx(ownerId);
     const otherCtx = T.makeInternalCtx(`capacity-other-${suffix}`);
     const phrase = `zephyrquill ${suffix} harmonic ledger`;
-    const created = await T.runMacro("dtu", "create", {
+    // Seeded directly with no embedding vector: whether or not an
+    // embedder is reachable in this environment, the macro must find
+    // the record (keyword fallback) and say which mode produced it —
+    // never a silent empty result.
+    const id = `capacity-semantic-${suffix}`;
+    T.STATE.dtus.set(id, {
+      id,
       title: `Semantic target ${suffix}`,
-      content: phrase,
+      tier: "regular",
       tags: ["capacity-test"],
-      source: "user",
+      ownerId,
       visibility: "private",
-      human: { summary: phrase },
-      core: {
-        definitions: [`${phrase} definition.`],
-        claims: [`${phrase} claim.`],
-      },
-    }, ownerCtx);
-    assert.equal(created.ok, true, JSON.stringify(created).slice(0, 300));
-    const id = created.dtu.id;
-
-    // Embedding is asynchronous; poll until the record is searchable.
-    let found = null;
-    const deadline = Date.now() + 20_000;
-    while (Date.now() < deadline) {
-      const out = await T.runMacro("search", "semantic", { q: phrase, limit: 20 }, ownerCtx);
-      assert.equal(out.ok, true, JSON.stringify(out).slice(0, 200));
-      assert.ok(Array.isArray(out.results), "results array shape");
-      found = out.results.find((r) => r.id === id) || null;
-      if (found) break;
-      await new Promise((r) => setTimeout(r, 500));
-    }
-    assert.ok(found, "owner finds their own record via search.semantic");
+      scope: "local",
+      core: { definitions: [`${phrase} definition.`], invariants: [], claims: [`${phrase} claim.`], examples: [], nextActions: [] },
+      human: { summary: phrase, bullets: [], examples: [] },
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    });
+    const out = await T.runMacro("search", "semantic", { q: phrase, limit: 20 }, ownerCtx);
+    assert.equal(out.ok, true, JSON.stringify(out).slice(0, 200));
+    assert.ok(Array.isArray(out.results), "results array shape");
+    assert.ok(
+      out.mode === "semantic" || out.mode === "keyword-fallback",
+      `mode is labelled, got ${out.mode}`,
+    );
+    assert.equal(typeof out.embedderAvailable, "boolean");
+    assert.ok(out.results.some((r) => r.id === id), "owner finds their own record without an embedding poll");
 
     const other = await T.runMacro("search", "semantic", { q: phrase, limit: 20 }, otherCtx);
     assert.equal(other.ok, true);
@@ -143,6 +149,63 @@ describe("capacity routes", () => {
       false,
       "another viewer never sees the private record",
     );
+  });
+
+  it("ranked search keeps global-scope records and labels its mode", async () => {
+    const phrase = `rankedquill ${suffix} global ledger`;
+    const id = `capacity-ranked-${suffix}`;
+    T.STATE.dtus.set(id, {
+      id,
+      title: `Ranked target ${suffix}`,
+      tier: "regular",
+      tags: ["capacity-test"],
+      ownerId: "system",
+      visibility: "public",
+      scope: "global",
+      core: { definitions: [`${phrase} definition.`], invariants: [], claims: [], examples: [], nextActions: [] },
+      human: { summary: phrase, bullets: [], examples: [] },
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    });
+    const res = await api("GET", `/api/search/ranked?q=${encodeURIComponent(phrase)}&limit=20`);
+    assert.equal(res.status, 200, JSON.stringify(res.json).slice(0, 200));
+    assert.ok(
+      res.json.mode === "semantic" || res.json.mode === "keyword-fallback",
+      `ranked mode is labelled, got ${res.json.mode}`,
+    );
+    const hit = (res.json.results || []).find((r) => (r.dtuId || r.id) === id);
+    assert.ok(hit, "global-scope record survives ranked scope filtering for anon");
+    assert.equal(hit.scope, "public");
+  });
+
+  it("post-processing backstop promotes a pattern whose enrichment was dropped", async () => {
+    const marker = `backstop invariant ${suffix} holds`;
+    for (let i = 0; i < 4; i++) {
+      T.STATE.dtus.set(`capacity-backstop-${suffix}-${i}`, {
+        id: `capacity-backstop-${suffix}-${i}`,
+        title: `Backstop seed ${suffix} ${i}`,
+        tier: "regular",
+        tags: ["capacity-test"],
+        ownerId: "system",
+        visibility: "private",
+        core: { definitions: [], invariants: [marker], claims: [], examples: [], nextActions: [] },
+        human: { summary: "seed", bullets: [], examples: [] },
+        createdAt: new Date(Date.now() + i).toISOString(),
+        updatedAt: new Date().toISOString(),
+      });
+    }
+    const shadowWithMarker = () =>
+      [...T.STATE.shadowDtus.values()].some(
+        (s) => (s.core?.invariants || []).some((inv) => String(inv).includes(suffix) && String(inv).includes("backstop")),
+      );
+    assert.equal(shadowWithMarker(), false);
+    assert.equal(typeof T.runDtuPostBackstop, "function");
+    T.runDtuPostBackstop();
+    await T.drainDtuPostQueue();
+    assert.equal(shadowWithMarker(), true, "backstop pass lands the promotion");
+    // The queue drain is registered ahead of the database-close
+    // shutdown callback, so enrichment lands before the handle closes.
+    assert.equal(T.shutdownCallbackTags()[0], "dtu-post-queue-drain");
   });
 
   it("GET /api/system/health is exempt from the anonymous rate cap", async () => {
@@ -155,6 +218,12 @@ describe("capacity routes", () => {
       assert.notEqual(res.json.code, "ANON_RATE_LIMIT", `poll ${i} hit the anonymous cap`);
       assert.equal(res.status, 200, `poll ${i} status ${res.status}`);
       assert.equal(res.json.ok, true);
+      // Anonymous shape stays minimal and cheap: status + brains only.
+      assert.deepEqual(Object.keys(res.json.health).sort(), ["brains", "status"]);
+      // Its own dedicated bucket is mounted (not a dead exemption):
+      // the bucket header rides every response.
+      assert.ok(res.headers.get("x-ratelimit-remaining") !== null, "dedicated health bucket header");
+      assert.match(res.headers.get("cache-control") || "", /private/);
     }
   });
 });
