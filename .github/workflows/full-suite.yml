@@ -6,7 +6,7 @@ name: Full Suite (sharded)
 # runtime is verified as a hard step. A final job compares the failing test names with
 # the latest main run and reports NEW vs PRE-EXISTING failures.
 #
-# This is a TRIAGE SIGNAL, not a merge gate (Ramaj, 10-10): shard jobs never fail the workflow on test failures;
+# This is a TRIAGE SIGNAL, not a merge gate: shard jobs never fail the workflow on test failures;
 # only the final `triage` job goes red, and only for failures that are NEW relative to main. One deliberate
 # exception (GB-0857): the `frontend-build` job's Pyodide check is a deterministic artifact verification, not a
 # test — if a build leaves public/pyodide missing or hash-mismatched, that job fails, by design.
