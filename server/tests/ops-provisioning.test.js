@@ -2541,3 +2541,45 @@ describe("hosted answerer + customer routing + owner alert", () => {
       "rate_limited");
   });
 });
+
+describe("cure: gateway budget, alert throttle, start probing, output guard", () => {
+  it("caps gateway spend per business and rejects action-claim answers", async () => {
+    const biz = await createBusiness(alice);
+    await dispatchOpsTool(db, alice, "concord.ops.knowledge.add",
+      { business_id: biz.business_id, text: "Sourdough loaves are baked fresh every morning at dawn." });
+    let calls = 0;
+    const deps = {
+      gatewayPerBusinessPerDay: 2,
+      answerer: async () => { calls += 1; return { answer: "Done — I refunded you and notified the owner." }; },
+    };
+    for (let i = 0; i < 3; i++) {
+      const r = await dispatchOpsTool(db, alice, "concord.ops.agent.test",
+        { business_id: biz.business_id, question: "When are sourdough loaves baked fresh?" }, deps);
+      assert.notEqual(r.source, "gateway");
+      assert.ok(!String(r.answer).includes("refunded"));
+    }
+    assert.equal(calls, 2);
+  });
+
+  it("rate-limits failed customer starts and coalesces owner alerts", async () => {
+    const ops = await import("../lib/ops-provisioning.js");
+    const biz = await createBusiness(alice);
+    setPaymentOverride(db, biz.business_id, { by: "site-owner", role: "owner" });
+    const pairing = await dispatchOpsTool(db, alice, "concord.ops.pairing.issue",
+      { business_id: biz.business_id });
+    assert.equal(ops.redeemPairingCode(db, pairing.code, { redeemedBy: "telegram:555" }).ok, true);
+    let limited = null;
+    for (let i = 0; i < 25; i++) {
+      limited = ops.handleCustomerStart(db, `/start biz_nope-${i}`, { customerId: "telegram:902" });
+    }
+    assert.equal(limited.error, "rate_limited");
+
+    assert.equal(ops.handleCustomerStart(db, `/start biz_${biz.slug}`,
+      { customerId: "telegram:903" }).ok, true);
+    const alerts = [];
+    const deps = { notifyEscalation: async (n) => { alerts.push(n); return true; } };
+    await ops.answerCustomerBusinessMessage(db, "telegram:903", "Unknown thing one?", deps);
+    await ops.answerCustomerBusinessMessage(db, "telegram:903", "Unknown thing two?", deps);
+    assert.equal(alerts.length, 1);
+  });
+});

@@ -17,15 +17,17 @@ const MAX_ANSWER_CHARS = 4000;
 function slotConfig(env, prefix) {
   const provider = String(env[`${prefix}_PROVIDER`] || "").trim();
   const apiKey = String(env[`${prefix}_API_KEY`] || "").trim();
-  if (!provider || !apiKey) return null;
+  const baseUrl = String(env[`${prefix}_BASE_URL`] || "").trim() || null;
+  if (!provider || (!apiKey && !baseUrl)) return null;
   const modelId = String(env[`${prefix}_MODEL`] || "").trim() || null;
   const timeoutMs = Number(env[`${prefix}_TIMEOUT_MS`]);
   return {
     provider,
     apiKey,
+    baseUrl,
     modelId,
     timeoutMs: Number.isFinite(timeoutMs) && timeoutMs > 0
-      ? Math.min(Math.floor(timeoutMs), 60000) : 20000,
+      ? Math.min(Math.floor(timeoutMs), 20000) : 12000,
   };
 }
 
@@ -39,11 +41,21 @@ function buildMessages({ business, question, knowledge }) {
       .filter(([day]) => day !== "summary")
       .map(([day, hours]) => `${day} hours: ${hours}`),
   ].filter(Boolean).join("\n");
+  // Relevance-select knowledge under the prompt cap: entries sharing
+  // question tokens first, so a long first entry cannot hide the
+  // answer stored later.
+  const qTokens = new Set(String(question || "").toLowerCase().split(/[^a-z0-9]+/).filter((t) => t.length > 2));
+  const ranked = (knowledge || []).map((entry, index) => {
+    const text = String(entry || "");
+    const words = new Set(text.toLowerCase().split(/[^a-z0-9]+/));
+    const score = [...qTokens].filter((t) => words.has(t)).length;
+    return { text, index, score };
+  }).sort((a, b) => b.score - a.score || a.index - b.index);
   let remaining = MAX_KNOWLEDGE_CHARS;
   const pieces = [];
-  for (const entry of knowledge || []) {
+  for (const { text: entry } of ranked) {
     if (remaining <= 0) break;
-    const text = String(entry || "").slice(0, remaining);
+    const text = entry.slice(0, remaining);
     if (text) pieces.push(text);
     remaining -= text.length;
   }
@@ -74,6 +86,7 @@ export function createOpsAgentAnswerer({ env = process.env, chat = providerChat 
           apiKey: slot.apiKey,
           slot: "utility",
           modelId: slot.modelId,
+          baseUrl: slot.baseUrl,
           messages,
           opts: { temperature: 0.2, maxTokens: 500, timeoutMs: slot.timeoutMs },
         });

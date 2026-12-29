@@ -106,7 +106,7 @@ export async function sendMessage(chatId, text, opts = {}) {
   const body = {
     chat_id: chatId,
     text: String(text).slice(0, 4096), // Telegram limit
-    parse_mode: opts.parseMode || "Markdown",
+    ...(opts.parseMode === null ? {} : { parse_mode: opts.parseMode || "Markdown" }),
   };
 
   if (opts.disableNotification) {

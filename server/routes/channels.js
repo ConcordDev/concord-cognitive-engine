@@ -45,10 +45,13 @@ export default function createChannelsRouter({ STATE, requireAuth, realtimeEmit,
       const match = /^telegram:(\d{1,20})$/.exec(String(owner_identity || ""));
       if (!match) return false;
       const text = `New customer question for ${business?.name || "your business"} needs your review:\n\n${String(question || "").slice(0, 500)}`;
-      const sent = await telegram.sendMessage(match[1], text);
+      const sent = await telegram.sendMessage(match[1], text, { parseMode: null });
       return sent?.ok !== false;
     };
   const effectiveOpsDeps = { ...(opsDeps || {}), notifyEscalation };
+  // Webhook update dedupe: a provider retry must not re-run gateway
+  // spend or double-send replies. Bounded, oldest evicted.
+  const seenUpdateIds = new Set();
   const router = express.Router();
 
   // Auth middleware for protected endpoints
@@ -79,6 +82,12 @@ export default function createChannelsRouter({ STATE, requireAuth, realtimeEmit,
     }
 
     const update = req.body;
+    if (update?.update_id !== undefined && update?.update_id !== null) {
+      const key = String(update.update_id);
+      if (seenUpdateIds.has(key)) return res.json({ ok: true, handled: true, duplicate: true });
+      seenUpdateIds.add(key);
+      if (seenUpdateIds.size > 5000) seenUpdateIds.delete(seenUpdateIds.values().next().value);
+    }
     if (!update) {
       return res.status(400).json({ ok: false, error: "empty_update" });
     }
@@ -106,7 +115,9 @@ export default function createChannelsRouter({ STATE, requireAuth, realtimeEmit,
       || "";
     const exactPairingStart = isPairingStartText(rawText)
       && normalized.type === "message" && isPairingStartText(normalized.text);
-    if (payloadContainsPairingCode(update)) {
+    const exactCustomerStart = isCustomerStartText(rawText)
+      && normalized.type === "message" && !normalized.isGroup;
+    if (payloadContainsPairingCode(update) && !exactCustomerStart) {
       if (!secretToken) {
         logger.warn("channels", "Pairing code received but TELEGRAM_WEBHOOK_SECRET is not configured; refusing to redeem");
         return res.json({ ok: true, handled: true, pairing: false, error: "webhook_secret_not_configured" });
@@ -195,7 +206,7 @@ export default function createChannelsRouter({ STATE, requireAuth, realtimeEmit,
       }
       if (routed) {
         if (routed.answer) {
-          telegram.sendMessage(normalized.chatId, routed.answer).catch((err) => {
+          telegram.sendMessage(normalized.chatId, routed.answer, { parseMode: null }).catch((err) => {
             logger.error("channels", "Paired business reply send failed", { error: err.message });
           });
         }
@@ -222,7 +233,7 @@ export default function createChannelsRouter({ STATE, requireAuth, realtimeEmit,
       }
       if (entered) {
         if (entered.answer) {
-          telegram.sendMessage(normalized.chatId, entered.answer).catch((err) => {
+          telegram.sendMessage(normalized.chatId, entered.answer, { parseMode: null }).catch((err) => {
             logger.error("channels", "Customer entry reply send failed", { error: err.message });
           });
         }
@@ -237,7 +248,8 @@ export default function createChannelsRouter({ STATE, requireAuth, realtimeEmit,
     // entered business's agent (paired-owner routing above wins when
     // an identity is both).
     if (secretToken && opsDb && normalized.type === "message" && !normalized.isGroup
-      && normalized.text && !normalized.text.trim().startsWith("/")) {
+      && normalized.text && !isCustomerStartText(normalized.text)
+      && !isPairingStartText(normalized.text)) {
       let routed = null;
       try {
         routed = await answerCustomerBusinessMessage(
@@ -247,7 +259,7 @@ export default function createChannelsRouter({ STATE, requireAuth, realtimeEmit,
       }
       if (routed) {
         if (routed.answer) {
-          telegram.sendMessage(normalized.chatId, routed.answer).catch((err) => {
+          telegram.sendMessage(normalized.chatId, routed.answer, { parseMode: null }).catch((err) => {
             logger.error("channels", "Customer business reply send failed", { error: err.message });
           });
         }
