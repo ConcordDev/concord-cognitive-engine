@@ -79,7 +79,8 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
     console.log(
       `scrutiny: packs=${summary.packs} dtus=${summary.dtus} processed=${summary.processed} `
       + `skipped=${summary.skippedUnchanged} checkedClaims=${summary.checkedClaims} `
-      + `cost=${summary.costUsed} capped=${summary.capped} `
+      + `cost=${summary.costUsed} capped=${summary.capped}`
+      + `${summary.cappedReason ? ` (${summary.cappedReason})` : ""} `
       + `proved=${v.proved} refuted=${v.refuted} unknown=${v.unknown} not_checkable=${v.not_checkable} `
       + `invalid=${summary.invalidDtus} packsSkipped=${summary.packsSkipped} errors=${summary.errors.length}`
       + (opts.write ? "" : " (dry run: pass --write to record verdicts)"),

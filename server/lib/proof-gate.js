@@ -93,32 +93,100 @@ const SMT_FORBIDDEN_HEADS = new Set([
   "get-option", "set-option", "set-info", "check-sat-assuming",
 ]);
 
-// Tokenise SMT-LIB respecting ; comments, "strings" and |quoted symbols|.
-// Returns nested arrays / atom strings, or null on unbalanced input.
+// Tokenise SMT-LIB exactly as the checker does, so the validator and
+// Z3 can never disagree about where a command starts. The lexicon is
+// the SMT-LIB one, not JavaScript's:
+//   • whitespace is space, tab, CR and LF only — a form feed, NBSP or
+//     BOM that JS /\s/ skips is not a token separator to the checker,
+//     so it is rejected rather than skipped;
+//   • a comment ends at the first line-breaking character, CR or LF
+//     alike — reading past a bare CR hid commands from the validator
+//     that the checker executed;
+//   • strings escape a quote by doubling it ("a""b"); a backslash is
+//     an ordinary character and never escapes the closing quote —
+//     treating \" as an escape let push/assert/pop hide inside what
+//     this parser read as one string while Z3 executed them;
+//   • quoted symbols hold no backslash at all (there is no escape
+//     inside the bars): |a\|b| is not one symbol to the checker;
+//   • strings and quoted symbols hold printable ASCII plus tab/CR/LF
+//     only — control and non-ASCII characters are rejected, as the
+//     standard's lexicon is ASCII;
+//   • atoms end at SMT whitespace, parens, ;, " or | (so echo"unsat"
+//     and echo|unsat| tokenise with echo as the head, as Z3 reads
+//     them) and must be a numeral, decimal, #x/#b literal, :keyword,
+//     or a simple symbol — anything else (a:b, 1#2, foo\bar) is
+//     rejected rather than guessed at.
+// Returns nested arrays / atom strings, or null on invalid input.
+const SMT_SIMPLE_SYMBOL = /^[A-Za-z~!@$%^&*_+=<>.?/-][A-Za-z0-9~!@$%^&*_+=<>.?/-]*$/;
+function isSmtAtom(atom) {
+  if (/^(0|[1-9][0-9]*)$/.test(atom)) return true;
+  if (/^(0|[1-9][0-9]*)\.[0-9]+$/.test(atom)) return true;
+  if (/^#x[0-9a-fA-F]+$/.test(atom) || /^#b[01]+$/.test(atom)) return true;
+  if (atom.startsWith(":")) return SMT_SIMPLE_SYMBOL.test(atom.slice(1));
+  return SMT_SIMPLE_SYMBOL.test(atom);
+}
+
+const SMT_MAX_DEPTH = 512;
+const isSmtWhitespace = (c) => c === " " || c === "\t" || c === "\r" || c === "\n";
+// Printable ASCII (space..tilde) plus tab/CR/LF: the only characters
+// a string literal or quoted symbol may hold.
+const isSmtPrintable = (c) => {
+  const code = c.charCodeAt(0);
+  return (code >= 0x20 && code <= 0x7e) || c === "\t" || c === "\r" || c === "\n";
+};
+const smtTrim = (text) => String(text || "").replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, "");
+
 function parseSexprs(text) {
   const roots = [];
   const stack = [roots];
   let i = 0;
   while (i < text.length) {
     const c = text[i];
-    if (/\s/.test(c)) { i += 1; continue; }
-    if (c === ";") { while (i < text.length && text[i] !== "\n") i += 1; continue; }
-    if (c === "(") { const node = []; stack[stack.length - 1].push(node); stack.push(node); i += 1; continue; }
+    if (isSmtWhitespace(c)) { i += 1; continue; }
+    if (c === ";") {
+      // A comment ends at the first line-breaking character, CR or LF.
+      while (i < text.length && text[i] !== "\n" && text[i] !== "\r") {
+        if (!isSmtPrintable(text[i])) return null;
+        i += 1;
+      }
+      continue;
+    }
+    if (c === "(") {
+      if (stack.length > SMT_MAX_DEPTH) return null;
+      const node = []; stack[stack.length - 1].push(node); stack.push(node); i += 1; continue;
+    }
     if (c === ")") { if (stack.length === 1) return null; stack.pop(); i += 1; continue; }
     if (c === '"') {
       let j = i + 1;
-      while (j < text.length && text[j] !== '"') { if (text[j] === "\\") j += 1; j += 1; }
-      if (j >= text.length) return null;
+      for (;;) {
+        if (j >= text.length) return null;
+        if (text[j] === '"') {
+          if (text[j + 1] === '"') { j += 2; continue; } // doubled quote: literal
+          break;
+        }
+        if (!isSmtPrintable(text[j])) return null;
+        j += 1;
+      }
       stack[stack.length - 1].push(text.slice(i, j + 1)); i = j + 1; continue;
     }
     if (c === "|") {
-      const j = text.indexOf("|", i + 1);
-      if (j < 0) return null;
+      let j = i + 1;
+      for (;;) {
+        if (j >= text.length) return null;
+        const ch = text[j];
+        if (ch === "|") break;
+        // No escape inside the bars: a backslash ends the symbol's
+        // validity, it does not quote the next character.
+        if (ch === "\\" || !isSmtPrintable(ch)) return null;
+        j += 1;
+      }
       stack[stack.length - 1].push(text.slice(i, j + 1)); i = j + 1; continue;
     }
     let j = i;
-    while (j < text.length && !/[\s();]/.test(text[j])) j += 1;
-    stack[stack.length - 1].push(text.slice(i, j)); i = j;
+    while (j < text.length && !isSmtWhitespace(text[j]) && !"();\"|".includes(text[j])) j += 1;
+    const atom = text.slice(i, j);
+    if (!isSmtAtom(atom)) return null;
+    stack[stack.length - 1].push(atom); i = j;
   }
   return stack.length === 1 ? roots : null;
 }
@@ -138,7 +206,7 @@ function hasForbiddenHead(node) {
  * at most one (check-sat), which must be the final command.
  */
 export function validateSmt(smt) {
-  const body = String(smt || "").trim();
+  const body = smtTrim(smt);
   if (!body) return { ok: false, reason: "empty" };
   if (body.length > SMT_MAX_BYTES) return { ok: false, reason: "too_large" };
   const forms = parseSexprs(body);
@@ -297,10 +365,117 @@ export async function formaliseClaim(claim, opts = {}) {
 // pass it straight to the checker. The exact script is echoed back as
 // `formalisation` so the verdict stays auditable against what was checked.
 export function normalisePreparedSmt(smt) {
-  const body = String(smt || "").trim();
+  const body = smtTrim(smt);
   const v = validateSmt(body);
   if (!v.ok) return null;
   return v.hasCheckSat ? body : `${body}\n(check-sat)`;
+}
+
+/**
+ * Is this text a real counterexample model for `smt` — one
+ * parenthesised list of define-fun entries that define exactly the
+ * names the script declares, with the declared argument and result
+ * sorts, and no command heads in any body? A model defining some
+ * other name, the wrong sort, or only some of the declarations is
+ * junk, however define-fun-shaped: trusting it let a planted state
+ * record "refute" a claim with a model of nothing in the script.
+ * Definitions the script itself made (define-fun / define-sort) may
+ * also appear, matching their declared sorts, since the checker
+ * echoes them; undeclared names may not. `()` is a model only when
+ * the script declares nothing.
+ *
+ * This is a consistency check, not a re-proof: it does not verify
+ * that the model satisfies the assertions. That is the trust
+ * boundary of a cached verdict — see docs/SCRUTINY.md.
+ */
+function symbolName(token) {
+  if (typeof token !== "string" || !token) return null;
+  if (token.startsWith("|") && token.endsWith("|") && token.length >= 2) {
+    return token.slice(1, -1);
+  }
+  return token.startsWith('"') ? null : token;
+}
+
+function normaliseSexpr(node) {
+  if (Array.isArray(node)) return node.map(normaliseSexpr);
+  const name = symbolName(node);
+  return name === null ? node : name;
+}
+
+const sameSexpr = (a, b) => JSON.stringify(normaliseSexpr(a)) === JSON.stringify(normaliseSexpr(b));
+
+export function isCounterexampleModel(model, smt = null) {
+  if (typeof model !== "string" || !model.trim() || /\(error\b/.test(model)) return false;
+  const forms = parseSexprs(model.trim());
+  if (!forms || forms.length !== 1 || !Array.isArray(forms[0])) return false;
+  const entries = forms[0];
+
+  // Declared names and sorts from the script, when one is given.
+  let required = null; // name -> { argSorts, resultSort }
+  let optional = new Map();
+  let declaredSorts = new Set();
+  if (typeof smt === "string") {
+    const script = parseSexprs(smt);
+    if (!script) return false;
+    required = new Map();
+    for (const form of script) {
+      if (!Array.isArray(form)) continue;
+      if (form[0] === "declare-const") {
+        const name = symbolName(form[1]);
+        if (!name || form.length !== 3) return false;
+        required.set(name, { argSorts: [], resultSort: form[2] });
+      } else if (form[0] === "declare-fun") {
+        const name = symbolName(form[1]);
+        if (!name || form.length !== 4 || !Array.isArray(form[2])) return false;
+        required.set(name, { argSorts: form[2], resultSort: form[3] });
+      } else if (form[0] === "define-fun") {
+        const name = symbolName(form[1]);
+        if (name && form.length === 5 && Array.isArray(form[2])
+          && form[2].every((a) => Array.isArray(a) && a.length === 2)) {
+          optional.set(name, { argSorts: form[2].map((a) => a[1]), resultSort: form[3] });
+        }
+      } else if (form[0] === "declare-sort" || form[0] === "define-sort") {
+        const name = symbolName(form[1]);
+        if (name) declaredSorts.add(name);
+      }
+    }
+  }
+
+  const seen = new Set();
+  let defines = 0;
+  for (const entry of entries) {
+    if (!Array.isArray(entry)) return false;
+    if (entry[0] === "define-sort") {
+      // The checker may echo a sort definition for a declared sort.
+      const name = symbolName(entry[1]);
+      if (!name || seen.has(name) || entry.length !== 4 || !Array.isArray(entry[2])) return false;
+      if (required && !declaredSorts.has(name)) return false;
+      if (hasForbiddenHead(entry[3])) return false;
+      seen.add(name);
+      continue;
+    }
+    if (entry[0] !== "define-fun" || entry.length !== 5) return false;
+    const name = symbolName(entry[1]);
+    if (!name || seen.has(name) || !Array.isArray(entry[2])) return false;
+    seen.add(name);
+    defines += 1;
+    for (const arg of entry[2]) {
+      if (!Array.isArray(arg) || arg.length !== 2 || !symbolName(arg[0])) return false;
+    }
+    if (hasForbiddenHead(entry[4])) return false;
+    if (required) {
+      const decl = required.get(name) || optional.get(name);
+      if (!decl) return false; // defines a name the script never declared
+      if (entry[2].length !== decl.argSorts.length) return false;
+      if (!entry[2].every((arg, i) => sameSexpr(arg[1], decl.argSorts[i]))) return false;
+      if (!sameSexpr(entry[3], decl.resultSort)) return false;
+    }
+  }
+  if (required) {
+    for (const name of required.keys()) if (!seen.has(name)) return false;
+    return true;
+  }
+  return defines > 0;
 }
 
 async function fetchCounterexample(smt, opts) {
@@ -313,14 +488,7 @@ async function fetchCounterexample(smt, opts) {
   if (!z.available || z.result !== "sat") return null;
   const raw = String(z.raw || "").trim();
   const model = raw.replace(/^sat\b\s*/i, "").trim();
-  if (!model || /\(error\b/.test(model)) return null;
-  const forms = parseSexprs(model);
-  if (!forms || forms.length !== 1 || !Array.isArray(forms[0])) return null;
-  const hasDecls = /\(\s*declare-(const|fun)\b/.test(smt);
-  const defines = forms[0].filter((f) => Array.isArray(f) && f[0] === "define-fun");
-  if (hasDecls && !defines.length) return null;
-  if (!hasDecls && model !== "()" && !defines.length) return null;
-  return model;
+  return isCounterexampleModel(model, smt) ? model : null;
 }
 
 /**
@@ -656,4 +824,4 @@ export async function verifyConclusions(conclusions, opts = {}) {
   return out;
 }
 
-export default { classifyAmenable, extractSmt, validateSmt, parseZ3Output, runZ3, formaliseClaim, proveClaim, provePreparedSmt, normalisePreparedSmt, verifyConclusions, persistProvenClaim, runLean, extractLean };
+export default { classifyAmenable, extractSmt, validateSmt, parseZ3Output, runZ3, formaliseClaim, proveClaim, provePreparedSmt, normalisePreparedSmt, isCounterexampleModel, verifyConclusions, persistProvenClaim, runLean, extractLean };

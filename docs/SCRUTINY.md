@@ -8,7 +8,11 @@ counterexample, and every checked claim records the exact
 formalisation and engine used. Claims with no formal content are
 `not_checkable`, never false. Claims and invariants are both checked;
 a DTU is `proved` only when every claim is proved (proved mixed with
-`not_checkable` is `unknown`).
+`not_checkable` is `unknown`). A malformed claim entry (non-string,
+empty, or a claims field of the wrong type) is recorded as `unknown`
+(`malformed_claim`), never dropped — dropping it would let the
+remaining claims prove the DTU — and never falls back to proving the
+summary instead.
 
 Routing, cheapest sound check first: a prepared SMT-LIB formalisation
 for that claim (`machine.formalisationByClaim[claim]`, or a generic
@@ -20,9 +24,22 @@ solver router or a solver chain; other formalisable claims use model
 formalisation only when explicitly enabled. A generic formalisation
 never proves every claim on a multi-claim DTU. Prepared and
 model-produced SMT is allowlist-validated (no `echo`, `push`/`pop`,
-model-reading, or multiple `check-sat` commands), a `sat` verdict
-without a real counterexample model is `unknown`, and a model verdict
-without a formalisation is never accepted.
+model-reading, or multiple `check-sat` commands) with SMT-LIB lexing
+exactly as the checker reads it — whitespace is space/tab/CR/LF only
+(a form feed or NBSP is rejected, not skipped), a comment ends at CR
+as well as LF, strings escape a quote by doubling it and a backslash
+is ordinary, quoted symbols hold no backslash at all, strings and
+quoted symbols hold printable ASCII plus tab/CR/LF only, and atoms
+end at `"`/`|` — so a command cannot hide inside what the validator
+reads as a string or a comment. A `sat` verdict
+without a real counterexample model — one defining exactly the
+declared names with their declared argument/result sorts, no
+undeclared names, no command heads in a body — is `unknown`, and a model verdict
+without a real formalisation for its engine (valid SMT for `z3`,
+valid Lean source for `lean`) is never accepted. A deterministically
+invalid formalisation or numeric spec is `unknown` at zero cost: it
+never reaches a checker/solver and never consumes the batch cap, so
+invalid claims cannot starve later claims on every rerun.
 
 ```bash
 node scripts/scrutiny-run.mjs            # report + resume state
@@ -38,13 +55,24 @@ are skipped, identical claims are checked once, and the per-run caps
 non-negative integers) bound the claims sent to a checker. Cost counts
 every checker run (availability probe, check, counterexample model,
 each chain step, Lean) and every model call, reserved at worst case
-before spending. A verdict is trusted only from the validated state
-file — a pre-planted `meta.scrutiny` in a seed pack is rechecked, not
-believed. Unknown results (missing checker/solver/model,
-timeout, no counterexample) are never cached or skipped, so a later
-run retries them. Concurrent runs are refused by a lock file beside
-the state; corrupt state is quarantined to a `.corrupt-*` file and
-corrupt packs are reported and left byte-identical.
+before spending. When a cap is below a route's worst-case reserve
+(a model claim reserves 13, a prepared claim 2, a chain its length),
+the summary names it (`cap_below_reserve:... reserve=13 maxCost=5`)
+instead of deferring forever, and cheaper and free claims behind the
+capped one still run. A verdict is trusted only from the validated
+state file — a pre-planted `meta.scrutiny` in a seed pack is
+rechecked, not believed, and a cached record whose formalisation is
+not exactly the current prepared SMT / numeric spec, or not valid
+SMT/Lean for its engine, is rechecked too. Unknown results (missing
+checker/solver/model, timeout, no counterexample) are never cached
+or skipped, so a later run retries them. Concurrent runs are refused
+by a lock file beside the state (a lock older than six hours is
+stale even if its pid is alive again — pid reuse); corrupt state is
+quarantined to a `.corrupt-*` file and corrupt packs are reported
+and left byte-identical. Manifest packs must resolve (real path,
+symlinks included) inside the seed directory, and `--write` patches
+only the effective `meta.scrutiny` span of the raw pack text, so
+numbers keep their exact precision and duplicate keys survive.
 
 ## Checker install
 

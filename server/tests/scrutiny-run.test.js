@@ -5,14 +5,16 @@
  */
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, writeFile, readFile, readdir, access } from "node:fs/promises";
+import { mkdtemp, writeFile, readFile, readdir, access, symlink, mkdir, utimes, rm } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { runScrutiny, checkClaim, extractClaims, dtuHash, aggregateVerdict, SCRUTINY_VERSION } from "../lib/scrutiny-run.js";
-import { provePreparedSmt, persistProvenClaim, proveClaim, normalisePreparedSmt, runZ3 } from "../lib/proof-gate.js";
+import { runScrutiny, checkClaim, extractClaims, dtuHash, aggregateVerdict, patchPackText, applyScrutiny, SCRUTINY_VERSION } from "../lib/scrutiny-run.js";
+import { provePreparedSmt, persistProvenClaim, proveClaim, normalisePreparedSmt, validateSmt, runZ3, isCounterexampleModel } from "../lib/proof-gate.js";
 import { verifyClaim } from "../lib/reason-verify.js";
-import { parse, print, evaluateAst } from "../lib/conkay/physics/solvers/math-symbolic.js";
+import { parse, print, evaluateAst, differentiate } from "../lib/conkay/physics/solvers/math-symbolic.js";
 import { engineBinPath, resolveEngineBin, PROJECT_VENV_ROOT } from "../lib/conkay/engine-python.js";
 import { parseArgs } from "../../scripts/scrutiny-run.mjs";
 
@@ -135,7 +137,9 @@ describe("scrutiny — claim routing", () => {
     assert.deepEqual(extractClaims({ core: { claims: [], invariants: ["a"] }, human: { summary: "b" } }), ["a"]);
     assert.deepEqual(extractClaims({ core: {}, human: { summary: "b" } }), ["b"]);
     assert.deepEqual(extractClaims(null), []);
-    assert.deepEqual(extractClaims({ core: { claims: "solo", invariants: [42, " inv "] } }), ["solo", "inv"]);
+    assert.deepEqual(extractClaims({ core: { claims: "solo", invariants: [42, " inv "] } }),
+      ["solo", "[malformed claim: core.invariants[0] (number)]", "inv"],
+      "malformed entries are surfaced, never dropped");
   });
 });
 
@@ -663,5 +667,566 @@ describe("scrutiny audit cure — M8 scientific notation cap", () => {
   it("engine venv path segments cannot traverse", () => {
     assert.throws(() => engineBinPath("../escape"));
     assert.throws(() => engineBinPath("ok", "../../bin/sh"));
+  });
+});
+
+describe("scrutiny cure2 — SMT parser string/atom divergence", () => {
+  it("backslash does not escape a quote: hidden push/pop is seen and rejected", async () => {
+    // SMT-LIB string escape is a doubled quote; backslash is ordinary.
+    // Z3 reads "a\" as a closed string, then real push/assert/pop
+    // commands; a backslash-escaping parser reads them as string text.
+    const smt = String.raw`(declare-const s String)
+(assert (= s "a\")) (push) (assert false) (pop) (assert (= s "a\"))
+(check-sat)`;
+    assert.equal(validateSmt(smt).ok, false);
+    assert.equal(normalisePreparedSmt(smt), null);
+    let called = false;
+    const r = await provePreparedSmt(smt, {
+      claim: "x",
+      z3Runner: async () => { called = true; return { available: true, result: "unsat", raw: "unsat" }; },
+    });
+    assert.notEqual(r.verdict, "proven");
+    assert.equal(called, false);
+  });
+
+  it("doubled quote is one string; backslash inside a string is ordinary", () => {
+    const smt = String.raw`(declare-const s String)
+(assert (= s "a\\""b (echo ""unsat"")"))
+(check-sat)`;
+    assert.equal(validateSmt(smt).ok, true, smt);
+    assert.equal(normalisePreparedSmt(smt), smt);
+    // A string whose content ends in a quote then a paren: "a"")" is
+    // one string (a")), not two strings around a closing paren.
+    const tricky = `(declare-const s String)\n(assert (= s "a"")"))\n(check-sat)`;
+    assert.equal(validateSmt(tricky).ok, true, tricky);
+  });
+
+  it("atoms end at quote/bar and invalid atom characters are rejected", () => {
+    // Z3 tokenises (echo"unsat") and (echo|unsat|) with echo as the head.
+    for (const smt of [
+      `(declare-const n Int)\n(assert (echo"unsat"))\n(check-sat)`,
+      `(declare-const n Int)\n(assert (echo|unsat|))\n(check-sat)`,
+      `(declare-const n Int)\n(assert (= n 1#2))\n(check-sat)`,
+      `(declare-const n Int)\n(assert (= n a:b))\n(check-sat)`,
+      String.raw`(declare-const n Int)
+(assert (= n foo\bar))
+(check-sat)`,
+    ]) {
+      assert.equal(normalisePreparedSmt(smt), null, smt);
+    }
+    // Legitimate SMT atoms still pass: keywords, hex/binary, indexed ids.
+    assert.equal(validateSmt(
+      "(declare-const x (_ BitVec 8))\n(assert (! (= x #x0f) :named a1))\n(assert (= x #b00001111))\n(check-sat)",
+    ).ok, true);
+    // SMT-LIB quoted symbols hold no backslash at all (there is no
+    // escape inside the bars): |a\|b| is not one symbol to the checker.
+    assert.equal(validateSmt(
+      String.raw`(declare-const |a\|b| Int)` + "\n(assert true)\n(check-sat)",
+    ).ok, false);
+  });
+});
+
+describe("scrutiny cure2 — exponent composition DoS bounds", () => {
+  it("composed powers do not materialise an unbounded coefficient", () => {
+    const printed = print(parse("((1e100)^100)^100"));
+    assert.ok(printed.length < 1000, `printed length ${printed.length}`);
+    const printed2 = print(parse("((1e1000)^1000)^1000"));
+    assert.ok(printed2.length < 2000, `printed length ${printed2.length}`);
+  });
+  it("coefficient growth by multiplication/addition is bounded by name", () => {
+    assert.throws(() => parse(`${"1e1000*".repeat(20)}1`), /coefficient/);
+    assert.throws(() => parse("1e1000*1e1000*1e1000*1e1000*1e1000+1"), /coefficient/);
+  });
+  it("expression input length is bounded by name", () => {
+    assert.throws(() => parse(`${"x+".repeat(6000)}x`), /expression too large/);
+    assert.equal(print(parse("x^1000")), "x^1000");
+    assert.equal(print(parse("2^10")), "1024");
+  });
+});
+
+describe("scrutiny cure2 — malformed claims are never dropped into a proof", () => {
+  it("non-string and empty claims block proved and are recorded", async () => {
+    const claim = "for all integers n, n + 0 = n";
+    const dir = await seedDirWith([
+      dtu("d1", [42, "", claim], { machine: { formalisationByClaim: { [claim]: SMT_TRUE } } }),
+    ]);
+    const z3 = z3Stub({ "(+ n 0)": "unsat" });
+    const summary = await runScrutiny({ seedDir: dir, write: true, deps: { z3Runner: z3 } });
+    assert.equal(summary.verdicts.proved, 0);
+    assert.equal(summary.verdicts.unknown, 1);
+    const pack = JSON.parse(await readFile(path.join(dir, "pack.json"), "utf8"));
+    const rec = pack[0].meta.scrutiny;
+    assert.equal(rec.verdict, "unknown");
+    assert.equal(rec.claims.length, 3);
+    assert.equal(rec.claims[0].verdict, "unknown");
+    assert.equal(rec.claims[0].reason, "malformed_claim");
+    assert.equal(rec.claims[1].reason, "malformed_claim");
+    assert.equal(rec.claims[2].verdict, "proved");
+  });
+
+  it("a malformed claims field does not fall back to the summary", async () => {
+    const bad = dtu("d1", [], { machine: { smt: SMT_TRUE } });
+    bad.core = { claims: { text: "for all integers n, n + 0 = n" }, invariants: [] };
+    bad.human = { summary: "for all integers n, n + 0 = n" };
+    const dir = await seedDirWith([bad]);
+    const z3 = z3Stub({ "(+ n 0)": "unsat" });
+    const summary = await runScrutiny({ seedDir: dir, write: true, deps: { z3Runner: z3 } });
+    assert.equal(summary.verdicts.unknown, 1);
+    assert.equal(summary.verdicts.proved, 0);
+    assert.equal(z3.calls.length, 0, "generic SMT must not prove the summary instead");
+  });
+});
+
+describe("scrutiny cure2 — deterministic-invalid claims do not starve the cap", () => {
+  it("invalid SMT and invalid numeric specs are free; later claims still run", async () => {
+    const dir = await seedDirWith([
+      dtu("bad1", ["for all integers n, n > 0"], { machine: { smt: "(echo \"unsat\")\n(assert false)\n(check-sat)" } }),
+      dtu("bad2", ["2 + 2 = 4"], { machine: { numericCheck: { solverId: "math.symbolic", expected: {}, tolerance: -1 } } }),
+      dtu("good", ["for all integers n, n + 0 = n"], { machine: { smt: SMT_TRUE } }),
+    ]);
+    const z3 = z3Stub({ "(+ n 0)": "unsat" });
+    let solverCalls = 0;
+    const deps = { z3Runner: z3, runSelected: async () => { solverCalls += 1; return { status: "PASS", outputs: {} }; } };
+    const summary = await runScrutiny({ seedDir: dir, write: true, maxClaims: 1, maxCost: 2, deps });
+    assert.equal(summary.verdicts.unknown, 2);
+    assert.equal(summary.verdicts.proved, 1, "valid claim behind invalid ones is reached");
+    assert.equal(summary.checkedClaims, 1);
+    assert.equal(summary.capped, false);
+    assert.equal(solverCalls, 0, "invalid numeric spec never reaches a solver");
+    const callsBefore = z3.calls.length;
+    const second = await runScrutiny({ seedDir: dir, write: true, maxClaims: 1, maxCost: 2, deps });
+    assert.equal(second.verdicts.proved, 1);
+    assert.equal(second.verdicts.unknown, 2);
+    assert.equal(z3.calls.length, callsBefore, "invalid claims stay free on rerun");
+  });
+});
+
+describe("scrutiny cure2 — manifest symlink escape", () => {
+  it("a manifest pack through a symlinked directory outside the seed dir is refused", async () => {
+    const base = await mkdtemp(path.join(tmpdir(), "scrutiny-link-"));
+    const seed = path.join(base, "seed");
+    const outside = path.join(base, "outside");
+    await mkdir(seed); await mkdir(outside);
+    const outsidePack = path.join(outside, "pack.json");
+    const outsideRaw = JSON.stringify([dtu("x", ["Meaning is what a life makes of its limits"])]);
+    await writeFile(outsidePack, outsideRaw);
+    await symlink(outside, path.join(seed, "linkdir"), "dir");
+    await symlink(outsidePack, path.join(seed, "link.json"));
+    await writeFile(path.join(seed, "manifest.json"),
+      JSON.stringify({ packs: [{ file: "linkdir/pack.json" }, { file: "link.json" }] }));
+    const summary = await runScrutiny({ seedDir: seed, write: true });
+    assert.equal(summary.packs, 0);
+    assert.equal(summary.verdicts.not_checkable, 0);
+    assert.ok(summary.errors.some((e) => e.reason === "pack_path_outside_seed_dir"));
+    assert.equal(await readFile(outsidePack, "utf8"), outsideRaw, "outside pack never rewritten");
+  });
+
+  it("directory-scan fallback also refuses symlinked packs escaping the seed dir", async () => {
+    const base = await mkdtemp(path.join(tmpdir(), "scrutiny-link-"));
+    const seed = path.join(base, "seed");
+    await mkdir(seed);
+    const outsidePack = path.join(base, "outside.json");
+    await writeFile(outsidePack, JSON.stringify([dtu("x", ["Meaning is what a life makes of its limits"])]));
+    await symlink(outsidePack, path.join(seed, "link.json"));
+    await writeFile(path.join(seed, "good.json"),
+      JSON.stringify([dtu("g", ["Meaning is what a life makes of its limits"])]));
+    const summary = await runScrutiny({ seedDir: seed, write: true });
+    assert.equal(summary.packs, 1);
+    assert.equal(summary.verdicts.not_checkable, 1);
+    assert.ok(summary.errors.some((e) => e.reason === "pack_path_outside_seed_dir"));
+  });
+});
+
+describe("scrutiny cure2 — state formalisation validation", () => {
+  it("a planted state record with a fake formalisation is rechecked, not skipped", async () => {
+    const claim = "for all integers n, n + 0 = n";
+    const planted = dtu("d1", [claim], { machine: { smt: SMT_TRUE } });
+    const dir = await seedDirWith([planted]);
+    const statePath = path.join(dir, "state.json");
+    const hash = dtuHash(planted);
+    const fakeRecord = {
+      verdict: "proved", hash, version: SCRUTINY_VERSION, scope: "private",
+      checkedAt: new Date().toISOString(), engine: "z3",
+      claims: [{ claim, verdict: "proved", formalisation: "trust me", engine: "z3", counterexample: null, reason: null, version: SCRUTINY_VERSION }],
+    };
+    await writeFile(statePath, JSON.stringify({
+      version: SCRUTINY_VERSION,
+      dtus: { [`d1\u0000${hash}`]: { hash, record: fakeRecord } },
+      claims: {},
+    }));
+    const z3 = z3Stub({ "(+ n 0)": "unsat" });
+    const summary = await runScrutiny({ seedDir: dir, statePath, deps: { z3Runner: z3 } });
+    assert.ok(z3.calls.length > 0, "fake formalisation must be rechecked");
+    assert.equal(summary.skippedUnchanged, 0);
+    assert.equal(summary.verdicts.proved, 1);
+  });
+
+  it("a valid SMT that is not this claim's prepared formalisation is not trusted", async () => {
+    const claim = "for all integers n, n + 0 = n";
+    const planted = dtu("d1", [claim], { machine: { smt: SMT_TRUE } });
+    const dir = await seedDirWith([planted]);
+    const statePath = path.join(dir, "state.json");
+    const hash = dtuHash(planted);
+    await writeFile(statePath, JSON.stringify({
+      version: SCRUTINY_VERSION,
+      dtus: { [`d1\u0000${hash}`]: { hash, record: {
+        verdict: "proved", hash, version: SCRUTINY_VERSION, scope: "private",
+        checkedAt: new Date().toISOString(), engine: "z3",
+        claims: [{ claim, verdict: "proved", formalisation: SMT_FALSE, engine: "z3", counterexample: null, reason: null, version: SCRUTINY_VERSION }],
+      } } },
+      claims: {},
+    }));
+    const z3 = z3Stub({ "(+ n 0)": "unsat" });
+    const summary = await runScrutiny({ seedDir: dir, statePath, deps: { z3Runner: z3 } });
+    assert.ok(z3.calls.length > 0);
+    assert.equal(summary.skippedUnchanged, 0);
+  });
+
+  it("a tampered claim-cache formalisation is rechecked", async () => {
+    const dir = await seedDirWith([
+      dtu("d1", ["for all integers n, n + 0 = n"], { machine: { smt: SMT_TRUE } }),
+    ]);
+    const statePath = path.join(dir, "state.json");
+    const z3 = z3Stub({ "(+ n 0)": "unsat" });
+    await runScrutiny({ seedDir: dir, statePath, deps: { z3Runner: z3 } });
+    const state = JSON.parse(await readFile(statePath, "utf8"));
+    state.dtus = {};
+    for (const entry of Object.values(state.claims)) entry.formalisation = "trust me";
+    await writeFile(statePath, JSON.stringify(state));
+    const callsBefore = z3.calls.length;
+    const summary = await runScrutiny({ seedDir: dir, statePath, deps: { z3Runner: z3 } });
+    assert.ok(z3.calls.length > callsBefore, "tampered claim cache must be rechecked");
+    assert.equal(summary.verdicts.proved, 1);
+  });
+});
+
+describe("scrutiny cure2 — lock pid reuse", () => {
+  it("an old lock is stolen even when its pid is alive again (pid reuse)", async () => {
+    const dir = await seedDirWith([dtu("d1", ["Meaning is what a life makes of its limits"])]);
+    const statePath = path.join(dir, "state.json");
+    const old = new Date(Date.now() - 7 * 3600_000);
+    await writeFile(`${statePath}.lock`, JSON.stringify({ pid: process.pid, at: old.toISOString() }));
+    await utimes(`${statePath}.lock`, old, old); // mtime old too: not a fresh lock
+    const summary = await runScrutiny({ seedDir: dir, statePath });
+    assert.equal(summary.verdicts.not_checkable, 1);
+    await assert.rejects(() => access(`${statePath}.lock`), "lock released after run");
+  });
+});
+
+describe("scrutiny cure2 — pack rewrite preserves precision and duplicate keys", () => {
+  it("only meta.scrutiny changes; big numbers and duplicate keys stay byte-identical", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "scrutiny-"));
+    await writeFile(path.join(dir, "manifest.json"), JSON.stringify({ packs: [{ file: "pack.json" }] }));
+    const raw = `[{"id":"d1","big":9007199254740993,"huge":1e999,"neg":-0,"dup":1,"dup":2,`
+      + `"human":{"summary":"Meaning is what a life makes of its limits"},`
+      + `"core":{"claims":["Meaning is what a life makes of its limits"],"invariants":[]},`
+      + `"machine":{},"meta":{"keep":1,"scrutiny":{"verdict":"proved"},"scrutiny":{"verdict":"unknown"}}}]`;
+    await writeFile(path.join(dir, "pack.json"), raw);
+    const summary = await runScrutiny({ seedDir: dir, write: true });
+    assert.equal(summary.verdicts.not_checkable, 1);
+    const after = await readFile(path.join(dir, "pack.json"), "utf8");
+    assert.ok(after.includes('"big":9007199254740993'), after);
+    assert.ok(after.includes('"huge":1e999'), after);
+    assert.ok(after.includes('"neg":-0'), after);
+    assert.ok(after.includes('"dup":1,"dup":2'), after);
+    assert.ok(after.includes('"scrutiny":{"verdict":"proved"}'),
+      "shadowed duplicate scrutiny key is preserved untouched");
+    const pack = JSON.parse(after);
+    assert.equal(pack[0].meta.keep, 1);
+    assert.equal(pack[0].meta.scrutiny.verdict, "not_checkable",
+      "effective (last) scrutiny key carries the new verdict");
+  });
+});
+
+describe("scrutiny cure2 — cap below reserve diagnostic", () => {
+  it("names the reserve the cap can never meet and still runs cheaper claims", async () => {
+    const dir = await seedDirWith([
+      dtu("model", ["for all integers n, n + 0 = n"]),
+      dtu("prepared", ["for all integers m, m + 0 = m"], { machine: { smt: SMT_TRUE } }),
+      dtu("free", ["Meaning is what a life makes of its limits"]),
+    ]);
+    const z3 = z3Stub({ "(+ n 0)": "unsat" });
+    const summary = await runScrutiny({
+      seedDir: dir, write: true, useModel: true, maxClaims: 10, maxCost: 5,
+      deps: { z3Runner: z3, verifyClaimFn: async () => { throw new Error("must not be called"); } },
+    });
+    assert.equal(summary.capped, true);
+    assert.match(summary.cappedReason || "", /cap_below_reserve/);
+    assert.match(summary.cappedReason || "", /reserve=13/);
+    assert.match(summary.cappedReason || "", /maxCost=5/);
+    assert.equal(summary.verdicts.proved, 1, "cheaper prepared claim behind it still runs");
+    assert.equal(summary.verdicts.not_checkable, 1, "free claim behind it still runs");
+    const deferred = summary.results.find((r) => r.deferred);
+    assert.match(deferred.reason || "", /cap_below_reserve/);
+  });
+});
+
+describe("scrutiny cure3 — F1 SMT lexer: CR comments, quoted backslash, whitespace", () => {
+  it("a comment ends at CR as well as LF, so a command after CR is seen", () => {
+    // SMT-LIB: a comment ends at the first line-breaking character.
+    // Reading past a bare CR hides the echo from the validator while
+    // the checker executes it.
+    for (const smt of [
+      `(declare-const n Int)\n; note\r(echo "unsat")\n(assert false)\n(check-sat)`,
+      `(declare-const n Int)\r; note\r(push)\r(assert false)\r(check-sat)`,
+    ]) {
+      assert.equal(validateSmt(smt).ok, false, JSON.stringify(smt));
+      assert.equal(normalisePreparedSmt(smt), null);
+    }
+    // CRLF comments and CR whitespace remain legitimate.
+    assert.equal(validateSmt(
+      "(declare-const n Int)\r\n; a comment\r\n(assert (> n 0))\r\n(check-sat)",
+    ).ok, true);
+  });
+
+  it("only space/tab/CR/LF are whitespace; other JS whitespace is rejected", () => {
+    for (const ws of ["\f", "\v", "\u00a0", "\ufeff", "\u2028"]) {
+      const smt = `(declare-const n Int)${ws}(assert true)\n(check-sat)`;
+      assert.equal(validateSmt(smt).ok, false, JSON.stringify(ws));
+    }
+    assert.equal(validateSmt("(declare-const\tn\tInt)\n(assert\ttrue)\n(check-sat)").ok, true);
+  });
+
+  it("quoted symbols and strings hold no backslash escape / control / non-ASCII", () => {
+    for (const smt of [
+      String.raw`(declare-const |a\\b| Int)` + "\n(assert true)\n(check-sat)",
+      "(declare-const s String)\n(assert (= s \"a\u0000b\"))\n(check-sat)",
+      "(declare-const s String)\n(assert (= s \"caf\u00e9\"))\n(check-sat)",
+      "(declare-const |a\u0007b| Int)\n(assert true)\n(check-sat)",
+    ]) {
+      assert.equal(validateSmt(smt).ok, false, JSON.stringify(smt));
+    }
+    // A quoted symbol with spaces is one legitimate symbol.
+    assert.equal(validateSmt(
+      "(declare-const |a b| Int)\n(assert (> |a b| 0))\n(check-sat)",
+    ).ok, true);
+  });
+});
+
+describe("scrutiny cure3 — F3 counterexample must define the declared names/sorts", () => {
+  const smt = "(declare-const n Int)\n(declare-fun f (Int) Bool)\n(assert (not (> n 0)))\n(check-sat)";
+  it("junk models are not counterexamples", () => {
+    for (const model of [
+      "((define-fun junk () Int 0) (define-fun f ((x Int)) Bool true))", // undeclared name
+      "((define-fun n () Bool true) (define-fun f ((x Int)) Bool true))", // wrong sort
+      "((define-fun n ((x Int)) Int 0) (define-fun f ((x Int)) Bool true))", // wrong arity
+      "((define-fun n () Int 0) (define-fun f ((x Bool)) Bool true))", // wrong arg sort
+      "((define-fun n () Int 0))", // missing declared f
+      "((define-fun n () Int 0) (define-fun n () Int 1) (define-fun f ((x Int)) Bool true))", // duplicate
+      "((define-fun n () Int (echo \"x\")) (define-fun f ((x Int)) Bool true))", // command in body
+      "((define-fun n () Int) (define-fun f ((x Int)) Bool true))", // no body
+    ]) {
+      assert.equal(isCounterexampleModel(model, smt), false, model);
+    }
+    assert.equal(isCounterexampleModel(
+      "((define-fun n () Int 0) (define-fun f ((x!0 Int)) Bool true))", smt), true);
+    assert.equal(isCounterexampleModel("()", "(assert false)\n(check-sat)"), true);
+    assert.equal(isCounterexampleModel("()", smt), false);
+  });
+
+  it("a planted state refutation with a junk counterexample is rechecked", async () => {
+    const claim = "for all integers n, n > 0";
+    const planted = dtu("d1", [claim], { machine: { smt: SMT_FALSE } });
+    const dir = await seedDirWith([planted]);
+    const statePath = path.join(dir, "state.json");
+    const hash = dtuHash(planted);
+    await writeFile(statePath, JSON.stringify({
+      version: SCRUTINY_VERSION,
+      dtus: { [`d1\u0000${hash}`]: { hash, record: {
+        verdict: "refuted", hash, version: SCRUTINY_VERSION, scope: "private",
+        checkedAt: new Date().toISOString(), engine: "z3",
+        claims: [{ claim, verdict: "refuted", formalisation: SMT_FALSE, engine: "z3",
+          counterexample: "((define-fun junk () Int 0))", reason: null, version: SCRUTINY_VERSION }],
+      } } },
+      claims: {},
+    }));
+    const z3 = z3Stub({ "(not (> n 0))": "sat" });
+    const summary = await runScrutiny({ seedDir: dir, statePath, deps: { z3Runner: z3 } });
+    assert.ok(z3.calls.length > 0, "junk counterexample must not be trusted from state");
+    assert.equal(summary.skippedUnchanged, 0);
+    assert.equal(summary.verdicts.refuted, 1, "real checker model still refutes");
+  });
+});
+
+describe("scrutiny cure3 — F2 deep nesting and per-pack write isolation", () => {
+  it("a deeply nested DTU is written and does not abort later packs", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "scrutiny-"));
+    await writeFile(path.join(dir, "manifest.json"),
+      JSON.stringify({ packs: [{ file: "deep.json" }, { file: "good.json" }] }));
+    const claim = "Meaning is what a life makes of its limits";
+    const deep = `[{"id":"deep","x":${"[".repeat(5000)}${"]".repeat(5000)},`
+      + `"human":{"summary":"${claim}"},"core":{"claims":["${claim}"]},"machine":{},"meta":{}}]`;
+    await writeFile(path.join(dir, "deep.json"), deep);
+    await writeFile(path.join(dir, "good.json"), JSON.stringify([dtu("g", [claim])]));
+    const summary = await runScrutiny({ seedDir: dir, write: true });
+    assert.equal(summary.packs, 2);
+    assert.equal(summary.verdicts.not_checkable, 2);
+    assert.ok((await readFile(path.join(dir, "deep.json"), "utf8")).includes('"scrutiny"'),
+      "deep pack patched in place");
+    assert.equal(JSON.parse(await readFile(path.join(dir, "good.json"), "utf8"))[0].meta.scrutiny.verdict,
+      "not_checkable");
+    // The textual patcher itself is iterative, not depth-capped.
+    assert.ok(patchPackText(deep, new Map([[0, { verdict: "unknown" }]])).includes('"scrutiny"'));
+  });
+
+  it("a pack write failure is reported per pack; the batch continues", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "scrutiny-"));
+    await writeFile(path.join(dir, "manifest.json"),
+      JSON.stringify({ packs: [{ file: "a.json" }, { file: "b.json" }] }));
+    await writeFile(path.join(dir, "a.json"), JSON.stringify([
+      dtu("d1", ["for all integers n, n + 0 = n"], { machine: { smt: SMT_TRUE } }),
+    ]));
+    await writeFile(path.join(dir, "b.json"),
+      JSON.stringify([dtu("d2", ["Meaning is what a life makes of its limits"])]));
+    let swapped = false;
+    const z3 = async () => {
+      if (!swapped) { // pack path becomes a directory mid-run: rename must fail
+        swapped = true;
+        await rm(path.join(dir, "a.json"));
+        await mkdir(path.join(dir, "a.json"));
+      }
+      return { available: true, result: "unsat", raw: "unsat" };
+    };
+    const summary = await runScrutiny({ seedDir: dir, write: true, deps: { z3Runner: z3 } });
+    assert.equal(summary.verdicts.proved, 1);
+    assert.equal(summary.verdicts.not_checkable, 1, "later pack still processed after write failure");
+    assert.ok(summary.errors.some((e) => e.pack === "a.json" && /pack_write_failed/.test(e.reason)),
+      JSON.stringify(summary.errors));
+  });
+});
+
+describe("scrutiny cure3 — F4 lock timestamps", () => {
+  it("a fresh lock with an old timestamp and a live pid is not stolen", async () => {
+    const dir = await seedDirWith([dtu("d1", ["Meaning is what a life makes of its limits"])]);
+    const statePath = path.join(dir, "state.json");
+    // mtime is now (just written); only the embedded `at` is old. That
+    // is a live holder with a skewed clock, not evidence of staleness.
+    await writeFile(`${statePath}.lock`, JSON.stringify({
+      pid: process.pid, at: new Date(Date.now() - 7 * 3600_000).toISOString(), token: "live",
+    }));
+    await assert.rejects(() => runScrutiny({ seedDir: dir, statePath }), /already running/);
+  });
+
+  it("a future timestamp is not stale even with an old mtime", async () => {
+    const dir = await seedDirWith([dtu("d1", ["Meaning is what a life makes of its limits"])]);
+    const statePath = path.join(dir, "state.json");
+    await writeFile(`${statePath}.lock`, JSON.stringify({
+      pid: process.pid, at: new Date(Date.now() + 7 * 3600_000).toISOString(), token: "live",
+    }));
+    const old = new Date(Date.now() - 7 * 3600_000);
+    await utimes(`${statePath}.lock`, old, old);
+    await assert.rejects(() => runScrutiny({ seedDir: dir, statePath }), /already running/);
+  });
+});
+
+describe("scrutiny cure3 — F5 FIFO and size bounds", () => {
+  it("a FIFO pack is reported, never blocks the batch", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "scrutiny-"));
+    await writeFile(path.join(dir, "manifest.json"),
+      JSON.stringify({ packs: [{ file: "fifo.json" }, { file: "good.json" }] }));
+    await promisify(execFile)("mkfifo", [path.join(dir, "fifo.json")]);
+    await writeFile(path.join(dir, "good.json"),
+      JSON.stringify([dtu("g", ["Meaning is what a life makes of its limits"])]));
+    const summary = await Promise.race([
+      runScrutiny({ seedDir: dir, write: true }),
+      new Promise((_, reject) => setTimeout(() => reject(new Error("batch hung on FIFO")), 8000)),
+    ]);
+    assert.equal(summary.verdicts.not_checkable, 1, "good pack still runs");
+    assert.ok(summary.errors.some((e) => e.pack === "fifo.json"), JSON.stringify(summary.errors));
+  });
+
+  it("oversized pack / manifest / state are bounded and reported", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "scrutiny-"));
+    await writeFile(path.join(dir, "manifest.json"),
+      JSON.stringify({ packs: [{ file: "big.json" }, { file: "good.json" }] }));
+    await writeFile(path.join(dir, "big.json"),
+      JSON.stringify([dtu("big", ["x".repeat(17 * 1024 * 1024)])]));
+    await writeFile(path.join(dir, "good.json"),
+      JSON.stringify([dtu("g", ["Meaning is what a life makes of its limits"])]));
+    const summary = await runScrutiny({ seedDir: dir, write: true });
+    assert.equal(summary.verdicts.not_checkable, 1);
+    assert.ok(summary.errors.some((e) => e.pack === "big.json" && /too_large/.test(e.reason)),
+      JSON.stringify(summary.errors));
+
+    const dir2 = await seedDirWith([dtu("g", ["Meaning is what a life makes of its limits"])]);
+    await writeFile(path.join(dir2, "manifest.json"),
+      `${JSON.stringify({ packs: [{ file: "pack.json" }] })}${" ".repeat(2 * 1024 * 1024)}`);
+    const s2 = await runScrutiny({ seedDir: dir2, write: true });
+    assert.ok(s2.errors.some((e) => e.pack === "manifest.json"), JSON.stringify(s2.errors));
+    assert.equal(s2.verdicts.not_checkable, 1, "scan fallback still finds the pack");
+
+    const dir3 = await seedDirWith([dtu("g", ["Meaning is what a life makes of its limits"])]);
+    const statePath = path.join(dir3, "state.json");
+    await writeFile(statePath, " ".repeat(17 * 1024 * 1024));
+    const s3 = await runScrutiny({ seedDir: dir3, statePath });
+    assert.equal(s3.stateRecovered, true, "oversized state quarantined, not loaded");
+    assert.equal(s3.verdicts.not_checkable, 1);
+  });
+});
+
+describe("scrutiny cure3 — F6 symbolic work bound", () => {
+  it("nested-function differentiation refuses by name instead of grinding", () => {
+    let expr = "x";
+    for (let i = 0; i < 200; i += 1) expr = `sin(${expr})`;
+    assert.throws(() => differentiate(parse(expr), "x"), /work budget/);
+    const product = `${Array.from({ length: 800 }, (_, i) => `v${i}`).join("*")}*x`;
+    assert.throws(() => differentiate(parse(product), "x"), /work budget/);
+    // Ordinary symbolic work is unaffected.
+    assert.equal(print(differentiate(parse("x*sin(x)"), "x")), "cos(x)*x + sin(x)");
+    assert.equal(print(parse("x^2 + 3*x + 2")), "x^2 + 3*x + 2");
+  });
+});
+
+describe("scrutiny cure3 — F7 same-DTU cap starvation", () => {
+  it("cheaper claims behind a cap-below-reserve claim in the same DTU still run", async () => {
+    const modelClaim = "for all integers n, n + 0 = n";
+    const preparedClaim = "for all integers m, m + 0 = m";
+    const dir = await seedDirWith([
+      dtu("d1", [modelClaim, preparedClaim],
+        { machine: { formalisationByClaim: { [preparedClaim]: SMT_TRUE } } }),
+    ]);
+    const z3 = z3Stub({ "(+ n 0)": "unsat" });
+    const first = await runScrutiny({
+      seedDir: dir, write: true, useModel: true, maxClaims: 10, maxCost: 5,
+      deps: { z3Runner: z3, verifyClaimFn: async () => { throw new Error("model must not run"); } },
+    });
+    assert.equal(first.capped, true);
+    assert.match(first.cappedReason || "", /cap_below_reserve/);
+    assert.equal(first.checkedClaims, 1, "prepared claim behind the model claim was checked");
+    // Raising the cap completes the DTU; the prepared claim is cached.
+    const second = await runScrutiny({
+      seedDir: dir, write: true, useModel: true, maxClaims: 10, maxCost: 25,
+      deps: {
+        z3Runner: z3,
+        verifyClaimFn: async () => ({ verdict: "proven", proof: { verdict: "proven", smt: SMT_TRUE, engine: "z3" } }),
+      },
+    });
+    assert.equal(second.verdicts.proved, 1);
+    assert.equal(second.checkedClaims, 1, "only the model claim needed checking on rerun");
+  });
+});
+
+describe("scrutiny cure3 — non-object meta is preserved, never replaced", () => {
+  it("meta string/array/null survives; other DTUs still written", async () => {
+    const claim = "Meaning is what a life makes of its limits";
+    const dir = await seedDirWith([
+      dtu("s", [claim], { meta: "keep-me" }),
+      dtu("a", [claim], { meta: [1, 2] }),
+      dtu("n", [claim], { meta: null }),
+      dtu("ok", [claim]),
+    ]);
+    const summary = await runScrutiny({ seedDir: dir, write: true });
+    assert.equal(summary.verdicts.not_checkable, 4);
+    const pack = JSON.parse(await readFile(path.join(dir, "pack.json"), "utf8"));
+    assert.equal(pack[0].meta, "keep-me");
+    assert.deepEqual(pack[1].meta, [1, 2]);
+    assert.equal(pack[2].meta, null);
+    assert.equal(pack[3].meta.scrutiny.verdict, "not_checkable");
+    assert.equal(summary.errors.filter((e) => e.reason === "meta_not_object").length, 3,
+      JSON.stringify(summary.errors));
+    assert.throws(() => applyScrutiny({ meta: "keep-me" }, { verdict: "unknown" }), /meta/);
+    assert.throws(
+      () => patchPackText('[{"id":"x","meta":"keep-me"}]', new Map([[0, { verdict: "unknown" }]])),
+      /meta/);
   });
 });
