@@ -134,7 +134,7 @@ function sniffBytes(head, totalLength = null) {
   if (ascii.startsWith("Kaydara FBX Binary")) return "fbx";
   if (ascii.startsWith("BLENDER")) return "blend";
   if (/^ply\r?\n/.test(ascii)) return "ply";
-  const text = ascii.replace(/^﻿/, "");
+  const text = ascii.replace(/^\uFEFF/, "");
   const trimmed = text.trimStart();
   if (/^;\s*FBX\b/.test(trimmed) || trimmed.includes("FBXHeaderExtension")) return "fbx";
   if (/^solid\b/i.test(trimmed) && /(\bfacet\s+normal\b|\bvertex\s+-?[\d.]+|\bendsolid\b)/i.test(text)) return "stl";
@@ -199,6 +199,7 @@ function sniffString(value) {
   if (typeof value !== "string" || !value) return null;
   let v = value.trim();
   if (!v) return null;
+  let rawFormat = null;
   if (v.startsWith("data:")) {
     const comma = v.indexOf(",");
     if (comma < 0) return null;
@@ -215,7 +216,7 @@ function sniffString(value) {
     // A JSON/text string is not an encoded payload; only fall through to
     // hex/base64 decoding when the whole head is encoding-shaped.
     if (raw === "json" || raw === "xml") return raw;
-    var rawFormat = raw;
+    rawFormat = raw;
   }
   const compact = v.slice(0, 16384).replace(/\s+/g, "");
   // Exact decoded length (for binary-STL size validation) when cheap.
@@ -237,7 +238,7 @@ function sniffString(value) {
       return sniffBytes(Buffer.from(b64.slice(0, 8192), "base64"), total);
     } catch { /* not base64 */ }
   }
-  return typeof rawFormat !== "undefined" ? rawFormat : null;
+  return rawFormat;
 }
 
 /** Decode a byte-carrier string in any common encoding (data URI,
