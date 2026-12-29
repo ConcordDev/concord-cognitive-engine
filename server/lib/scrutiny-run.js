@@ -44,11 +44,18 @@
 // A lock file (stale only on a dead pid, or on both its timestamps
 // being old — a fresh lock with a skewed embedded time is a live
 // holder, not a stale one) keeps concurrent runs from racing
-// state/packs; corrupt state/pack files are quarantined/reported,
-// never silently overwritten; manifest packs must resolve inside
-// the seed dir (symlinks included); pack/state/manifest reads are
-// regular-file-only and size-bounded (a FIFO pack is reported, it
-// never blocks the batch); and pack rewrites patch only the
+// state/packs — a tokenless lock is stolen by inode identity only,
+// and a displaced successor lock is linked back or, on conflict,
+// preserved aside and named, never deleted; corrupt state/pack
+// files are quarantined/reported, never silently overwritten;
+// manifest packs must resolve inside the seed dir (symlinks
+// included) and scan truncation past the pack cap is reported with
+// counts; pack/state/manifest reads are regular-file-only and
+// size-bounded in the read itself, so a file growing past the bound
+// mid-read is rejected without loading it whole (a FIFO pack is
+// reported, it never blocks the batch); state saves throttle on a
+// doubling interval and unchanged state is not rewritten; and pack
+// rewrites patch only the
 // meta.scrutiny span of the raw text, preserving a non-object meta
 // untouched instead of replacing it.
 //
@@ -309,6 +316,66 @@ function numericValue(v) {
   return null;
 }
 
+const nonEmptyString = (v) => typeof v === "string" && v.trim().length > 0;
+
+// Scaled comparison avoids overflow when tolerance or values are huge.
+function outsideTolerance(actual, expected, tolerance) {
+  return Math.abs(actual - expected) / Math.max(1, Math.abs(expected)) > tolerance;
+}
+
+// Solver/chain failure entries arrive in several shapes: bare
+// strings (most solvers), { name|check, detail } verification
+// failures, { kind, reason } verdict failures, and margin entries
+// { check, demand, capacity, unit }. Normalise them to the exact
+// shapes validNumericCounterexample accepts, dropping anything
+// else, bounded in count and text length so failure evidence
+// cannot bloat the state/pack record past its own read bound —
+// a raw string entry was previously produced but never
+// cache-valid, so those refutations re-ran the solver every run,
+// and junk entries ({ junk: true }, a passing margin) rode along
+// as if they were evidence.
+const MAX_FAILURE_ENTRIES = 100;
+const capFailureText = (v, max = 2000) => (v.length > max
+  ? `${v.slice(0, max)}…[truncated]` : v);
+
+function normaliseFailureEntry(entry) {
+  if (nonEmptyString(entry)) return { status: "FAIL", detail: capFailureText(entry) };
+  if (!isPlainObject(entry)) return null;
+  if (Number.isFinite(entry.demand) && Number.isFinite(entry.capacity)
+    && entry.demand > entry.capacity) {
+    const out = {};
+    if (nonEmptyString(entry.check)) out.check = capFailureText(entry.check, 500);
+    if (nonEmptyString(entry.name)) out.name = capFailureText(entry.name, 500);
+    out.demand = entry.demand;
+    out.capacity = entry.capacity;
+    if (nonEmptyString(entry.unit)) out.unit = capFailureText(entry.unit, 100);
+    if (Number.isFinite(entry.utilization)) out.utilization = entry.utilization;
+    return out;
+  }
+  if ((nonEmptyString(entry.name) || nonEmptyString(entry.check))
+    && nonEmptyString(entry.detail)) {
+    const out = {};
+    if (nonEmptyString(entry.name)) out.name = capFailureText(entry.name, 500);
+    if (nonEmptyString(entry.check)) out.check = capFailureText(entry.check, 500);
+    out.detail = capFailureText(entry.detail);
+    return out;
+  }
+  if (nonEmptyString(entry.kind) && nonEmptyString(entry.reason)) {
+    return { kind: capFailureText(entry.kind, 500), reason: capFailureText(entry.reason) };
+  }
+  if (entry.status === "FAIL" && nonEmptyString(entry.detail)) {
+    return { status: "FAIL", detail: capFailureText(entry.detail) };
+  }
+  return null;
+}
+
+function normaliseFailureEntries(failures) {
+  if (!Array.isArray(failures)) return null;
+  const entries = failures.map(normaliseFailureEntry).filter(Boolean)
+    .slice(0, MAX_FAILURE_ENTRIES);
+  return entries.length ? entries : null;
+}
+
 async function checkNumeric(spec, deps) {
   const invalid = validateNumericSpec(spec);
   const chainLength = Array.isArray(spec.chain) ? spec.chain.length : 1;
@@ -345,8 +412,8 @@ async function checkNumeric(spec, deps) {
       }
     }
     status = r.verdict || (r.steps.some((s) => s?.status === "FAIL") ? "FAIL" : "PASS");
-    failures = r.steps.flatMap((s) => (Array.isArray(s?.margins)
-      ? s.margins.filter((m) => m && m.demand > m.capacity) : []));
+    failures = normaliseFailureEntries(r.steps.flatMap((s) => (Array.isArray(s?.margins)
+      ? s.margins : [])));
   } else {
     engine = spec.solverId;
     const runSelected = deps.runSelected
@@ -361,7 +428,7 @@ async function checkNumeric(spec, deps) {
       return { verdict: "unknown", engine, reason: "no_outputs", counterexample: null, cost: 1 };
     }
     status = r.status || null;
-    failures = Array.isArray(r.failures) ? r.failures : null;
+    failures = normaliseFailureEntries(r.failures);
     if (status === "NOT_COMPUTED" || r.notComputed) {
       // Screening outputs beside NOT_COMPUTED are labelled estimates,
       // never proof of the requested tier.
@@ -382,8 +449,7 @@ async function checkNumeric(spec, deps) {
     if (!Number.isFinite(got)) {
       return { verdict: "unknown", engine, reason: `missing_output:${key}`, counterexample: null, cost: chainLength, outputs };
     }
-    // Scaled comparison avoids overflow when tolerance or values are huge.
-    if (Math.abs(got - want) / Math.max(1, Math.abs(want)) > tolerance) {
+    if (outsideTolerance(got, want, tolerance)) {
       mismatches.push({ key, expected: want, actual: got, tolerance });
     }
   }
@@ -460,7 +526,7 @@ export async function checkClaim(claim, dtu, deps = {}) {
       const r = await checkNumeric(spec, deps);
       let formalisation = null;
       try { formalisation = JSON.stringify(spec); } catch { formalisation = null; }
-      const verdict = r.verdict === "refuted" && !hasCounterexample(r.counterexample)
+      const verdict = r.verdict === "refuted" && !validNumericCounterexample(r.counterexample, spec)
         ? "unknown" : r.verdict;
       return {
         ...out, ...r, verdict,
@@ -614,10 +680,16 @@ function validClaimRecord(r, claim, ctx = null) {
   return false;
 }
 
-// A numeric counterexample is a non-empty list of plain objects:
-// expectation mismatches consistent with this spec (key, expected
-// value and tolerance all matching), a solver FAIL marker, or
-// solver failure entries. Junk like ["x"] or [{}] proves nothing.
+// A numeric counterexample is a non-empty list of plain objects in
+// exactly the shapes checkNumeric produces, each internally
+// consistent with this spec: an expectation mismatch whose actual
+// value lies *outside* tolerance (an actual inside tolerance
+// refutes nothing, however the entry is labelled), a margin whose
+// finite demand exceeds its capacity, a named verification failure
+// with a detail, a kind/reason verdict failure, or a solver FAIL
+// marker carrying a detail or the outputs for every expected key.
+// Bare shapes — { name }, { detail }, { demand }, a passing margin,
+// { status: "FAIL" } alone, a raw string — prove nothing.
 function validNumericCounterexample(counterexample, spec) {
   if (!Array.isArray(counterexample) || !counterexample.length) return false;
   const tolerance = spec.tolerance === undefined ? 1e-9 : spec.tolerance;
@@ -627,10 +699,24 @@ function validNumericCounterexample(counterexample, spec) {
       return entry.key in spec.expected
         && entry.expected === spec.expected[entry.key]
         && Number.isFinite(entry.actual)
-        && entry.tolerance === tolerance;
+        && entry.tolerance === tolerance
+        && outsideTolerance(entry.actual, entry.expected, tolerance);
     }
-    return entry.status === "FAIL" || typeof entry.name === "string"
-      || typeof entry.detail === "string" || "demand" in entry || "capacity" in entry;
+    if ("demand" in entry || "capacity" in entry) {
+      return Number.isFinite(entry.demand) && Number.isFinite(entry.capacity)
+        && entry.demand > entry.capacity
+        && (entry.check === undefined || nonEmptyString(entry.check))
+        && (entry.name === undefined || nonEmptyString(entry.name));
+    }
+    if ((nonEmptyString(entry.name) || nonEmptyString(entry.check))
+      && nonEmptyString(entry.detail)) return true;
+    if (nonEmptyString(entry.kind) && nonEmptyString(entry.reason)) return true;
+    if (entry.status === "FAIL") {
+      if (nonEmptyString(entry.detail)) return true;
+      return isPlainObject(entry.outputs)
+        && Object.keys(spec.expected).every((key) => Number.isFinite(entry.outputs[key]));
+    }
+    return false;
   });
 }
 
@@ -697,7 +783,15 @@ export const MAX_STATE_BYTES = 16 * 1024 * 1024;
 export const MAX_MANIFEST_BYTES = 1024 * 1024;
 export const MAX_PACKS = 10_000;
 
-async function readBoundedFile(file, maxBytes) {
+// Exported for tests. The read itself is chunked and stops one
+// byte past the bound: checking fstat size then readFile() whole
+// let a file that grows between the check and the read (an
+// appending writer, a swapped-in giant) load unbounded into memory
+// before the after-the-fact length check rejected it. ino/mtimeMs
+// come from the same open handle as the bytes, so lock identity
+// always describes the file actually read. `hooks.onStat` is a
+// test seam for the growth race.
+export async function readBoundedFile(file, maxBytes, hooks = {}) {
   let handle;
   try {
     handle = await open(file, fsConstants.O_RDONLY | (fsConstants.O_NONBLOCK || 0));
@@ -707,11 +801,21 @@ async function readBoundedFile(file, maxBytes) {
   }
   try {
     const info = await handle.stat();
-    if (!info.isFile()) return { ok: false, reason: "not_regular_file" };
-    if (info.size > maxBytes) return { ok: false, reason: "too_large" };
-    const raw = await handle.readFile("utf8");
-    if (Buffer.byteLength(raw, "utf8") > maxBytes) return { ok: false, reason: "too_large" };
-    return { ok: true, raw };
+    const meta = { ino: info.ino, mtimeMs: info.mtimeMs };
+    if (!info.isFile()) return { ok: false, reason: "not_regular_file", ...meta };
+    if (info.size > maxBytes) return { ok: false, reason: "too_large", ...meta };
+    await hooks.onStat?.();
+    const chunks = [];
+    let total = 0;
+    for (;;) {
+      const chunk = Buffer.alloc(Math.min(64 * 1024, maxBytes + 1 - total));
+      const { bytesRead } = await handle.read(chunk, 0, chunk.length, null);
+      if (!bytesRead) break;
+      chunks.push(chunk.subarray(0, bytesRead));
+      total += bytesRead;
+      if (total > maxBytes) return { ok: false, reason: "too_large", ...meta };
+    }
+    return { ok: true, raw: Buffer.concat(chunks, total).toString("utf8"), ...meta };
   } catch (e) {
     return { ok: false, error: e, reason: "unreadable" };
   } finally {
@@ -745,23 +849,32 @@ const MAX_LOCK_BYTES = 64 * 1024;
 // { unreadable:true } when something is there but cannot be read as
 // a lock record (treated as a live holder: never stolen blind).
 async function readLock(lockPath) {
-  let info;
-  try { info = await stat(lockPath); }
-  catch (e) { return e?.code === "ENOENT" ? null : { unreadable: true }; }
   const read = await readBoundedFile(lockPath, MAX_LOCK_BYTES);
   if (read.missing) return null;
-  if (!read.ok) return { unreadable: true, ino: info.ino, mtimeMs: info.mtimeMs };
+  if (!read.ok) {
+    if (read.ino !== undefined) {
+      return { unreadable: true, ino: read.ino, mtimeMs: read.mtimeMs };
+    }
+    // The open itself failed (e.g. permissions): fall back to stat
+    // for identity/mtime so staleness and steal-matching still work.
+    try {
+      const info = await stat(lockPath);
+      return { unreadable: true, ino: info.ino, mtimeMs: info.mtimeMs };
+    } catch (e) {
+      return e?.code === "ENOENT" ? null : { unreadable: true };
+    }
+  }
   try {
     const parsed = JSON.parse(read.raw);
     return {
       pid: Number.isInteger(parsed?.pid) ? parsed.pid : null,
       token: typeof parsed?.token === "string" ? parsed.token : null,
       atMs: Date.parse(parsed?.at || ""),
-      ino: info.ino,
-      mtimeMs: info.mtimeMs,
+      ino: read.ino,
+      mtimeMs: read.mtimeMs,
     };
   } catch {
-    return { unreadable: true, ino: info.ino, mtimeMs: info.mtimeMs };
+    return { unreadable: true, ino: read.ino, mtimeMs: read.mtimeMs };
   }
 }
 
@@ -794,21 +907,36 @@ function lockIsStale(holder) {
 // to move. Rename-then-verify closes the steal/release race where
 // unlink-by-path deletes a successor's fresh lock: whoever renames
 // first wins, and a mismatched file is linked back, never deleted.
-async function moveLockAside(lockPath, expectedToken, expectedIno) {
+// A tokenless (unreadable or tokenless) holder is matched by inode
+// only — matching "also unreadable" deleted a fresh unreadable
+// successor lock that happened to replace the stale one. When the
+// link-back itself conflicts (a third holder already recreated the
+// path), the displaced lock is preserved aside and named in the
+// result; unlinking it would silently destroy a live holder's lock
+// record. Exported for tests; `hooks.onDisplaced` is a test seam
+// for the link-back race.
+export async function moveLockAside(lockPath, expectedToken, expectedIno, hooks = {}) {
   const aside = `${lockPath}.aside-${process.pid}-${randomUUID()}`;
   try { await rename(lockPath, aside); }
   catch (e) { return e?.code === "ENOENT" ? { gone: true } : { error: e }; }
+  await hooks.onDisplaced?.();
   const moved = await readLock(aside);
-  const matches = moved && !moved.gone
+  const matches = Boolean(moved)
     && (expectedToken ? moved.token === expectedToken
-      : expectedIno === undefined || moved.ino === expectedIno || moved.unreadable);
+      : expectedIno !== undefined && expectedIno !== null && moved.ino === expectedIno);
   if (matches) {
     try { await unlink(aside); } catch { /* already gone */ }
     return { moved: true };
   }
   // We displaced someone else's lock: put it back if the path is
   // still free, and report the conflict either way.
-  try { await link(aside, lockPath); } catch { /* a successor already holds it */ }
+  try {
+    await link(aside, lockPath);
+  } catch (e) {
+    let preserved = null;
+    try { await stat(aside); preserved = aside; } catch { /* aside itself gone */ }
+    return { conflict: true, aside: preserved, linkError: e };
+  }
   try { await unlink(aside); } catch { /* already gone */ }
   return { conflict: true };
 }
@@ -855,7 +983,10 @@ async function acquireLock(statePath) {
         throw new Error(`scrutiny already running${holder.pid ? ` (pid ${holder.pid})` : ""}: ${lockPath}`);
       }
       const moved = await moveLockAside(lockPath, holder.token, holder.ino);
-      if (moved.conflict) throw new Error(`scrutiny already running: ${lockPath}`);
+      if (moved.conflict) {
+        throw new Error(`scrutiny already running: ${lockPath}`
+          + (moved.aside ? ` (displaced lock preserved at ${moved.aside})` : ""));
+      }
       // Stale lock moved aside (or gone): retry creation. If another
       // stealer won the recreate, the next loop sees its fresh lock
       // and refuses — exactly one holder survives.
@@ -870,6 +1001,7 @@ function isStateFileName(name) {
     || name.endsWith(".scrutiny-state.json")
     || /\.corrupt-/.test(name)
     || name.endsWith(".lock")
+    || /\.lock\.aside-/.test(name)
     || /\.tmp-/.test(name);
 }
 
@@ -897,7 +1029,25 @@ async function confinedRealPath(seedReal, candidate) {
   return { real };
 }
 
-async function listSeedPacksDetailed(seedDir, errors) {
+// Bounded-concurrency map preserving input order: confined-path
+// checks over a 10k-pack scan are independent realpath calls, and
+// running them one at a time made the scan itself the bottleneck.
+async function mapBounded(items, limit, fn) {
+  const results = new Array(items.length);
+  let next = 0;
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) {
+      const index = next;
+      next += 1;
+      results[index] = await fn(items[index], index);
+    }
+  });
+  await Promise.all(workers);
+  return results;
+}
+
+// Exported for tests (the truncation report is only visible here).
+export async function listSeedPacksDetailed(seedDir, errors) {
   const seedReal = await realpath(seedDir);
   const manifestPath = path.join(seedDir, "manifest.json");
   const manifestConfined = await confinedRealPath(seedReal, manifestPath);
@@ -910,50 +1060,67 @@ async function listSeedPacksDetailed(seedDir, errors) {
   if (manifest.ok) {
     if (!isPlainObject(manifest.value) || !Array.isArray(manifest.value.packs)
       || manifest.value.packs.length > MAX_PACKS) {
-      errors.push({ pack: "manifest.json", reason: "invalid_manifest" });
+      errors.push({
+        pack: "manifest.json",
+        reason: Array.isArray(manifest.value?.packs)
+          && manifest.value.packs.length > MAX_PACKS
+          ? `pack_scan_truncated:manifest lists ${manifest.value.packs.length} packs, cap ${MAX_PACKS}`
+          : "invalid_manifest",
+      });
     } else {
-      const seen = new Set();
-      const packs = [];
-      for (const entry of manifest.value.packs) {
+      const outcomes = await mapBounded(manifest.value.packs, 64, async (entry) => {
         const file = isPlainObject(entry) ? entry.file : null;
         if (typeof file !== "string" || !file.endsWith(".json") || path.isAbsolute(file)) {
-          errors.push({ pack: String(file), reason: "invalid_pack_path" });
-          continue;
+          return { error: { pack: String(file), reason: "invalid_pack_path" } };
         }
         const resolved = path.resolve(seedDir, file);
         const rel = path.relative(path.resolve(seedDir), resolved);
         if (!rel || rel === ".." || rel.startsWith(`..${path.sep}`)
           || path.isAbsolute(rel) || isStateFileName(path.basename(file))) {
-          errors.push({ pack: file, reason: "pack_path_outside_seed_dir" });
-          continue;
+          return { error: { pack: file, reason: "pack_path_outside_seed_dir" } };
         }
         const confined = await confinedRealPath(seedReal, resolved);
         if (confined.outside || confined.dangling) {
-          errors.push({ pack: file, reason: "pack_path_outside_seed_dir" });
-          continue;
+          return { error: { pack: file, reason: "pack_path_outside_seed_dir" } };
         }
-        const key = confined.real || rel;
-        if (!seen.has(key)) { seen.add(key); packs.push(rel); }
+        return { rel, key: confined.real || rel };
+      });
+      const seen = new Set();
+      const packs = [];
+      for (const outcome of outcomes) {
+        if (outcome.error) { errors.push(outcome.error); continue; }
+        if (!seen.has(outcome.key)) { seen.add(outcome.key); packs.push(outcome.rel); }
       }
       return packs;
     }
   } else if (!manifest.missing) {
     errors.push({ pack: "manifest.json", reason: "corrupt_manifest" });
   }
-  const names = (await readdir(seedDir))
-    .filter((n) => n.endsWith(".json") && !isStateFileName(n)).sort()
-    .slice(0, MAX_PACKS);
+  const found = (await readdir(seedDir))
+    .filter((n) => n.endsWith(".json") && !isStateFileName(n)).sort();
+  if (found.length > MAX_PACKS) {
+    // Truncation is reported with both counts, never silent: packs
+    // past the cap are unscanned, and the operator must know the
+    // batch did not cover the whole directory.
+    errors.push({
+      pack: null,
+      reason: `pack_scan_truncated:${found.length} packs found, first ${MAX_PACKS} scanned`,
+    });
+  }
+  const names = found.slice(0, MAX_PACKS);
+  const confinedList = await mapBounded(names, 64,
+    (name) => confinedRealPath(seedReal, path.join(seedDir, name)));
   const packs = [];
   const seen = new Set();
-  for (const name of names) {
-    const confined = await confinedRealPath(seedReal, path.join(seedDir, name));
+  names.forEach((name, i) => {
+    const confined = confinedList[i];
     if (confined.outside || confined.dangling) {
       errors.push({ pack: name, reason: "pack_path_outside_seed_dir" });
-      continue;
+      return;
     }
     const key = confined.real || name;
     if (!seen.has(key)) { seen.add(key); packs.push(name); }
-  }
+  });
   return packs;
 }
 
@@ -1102,7 +1269,7 @@ export function patchPackText(raw, edits) {
 async function loadState(statePath, now, summary) {
   const fresh = () => ({ version: SCRUTINY_VERSION, dtus: {}, claims: {} });
   const read = await readJsonFile(statePath, MAX_STATE_BYTES);
-  if (read.missing) return fresh();
+  if (read.missing) return { state: fresh(), dirty: true };
   const shapeOk = read.ok && isPlainObject(read.value)
     && read.value.version === SCRUTINY_VERSION
     && isPlainObject(read.value.dtus) && isPlainObject(read.value.claims);
@@ -1113,9 +1280,9 @@ async function loadState(statePath, now, summary) {
     const dest = await quarantine(statePath, now);
     summary.stateRecovered = true;
     summary.errors.push({ pack: null, reason: `state_quarantined:${path.basename(dest)}` });
-    return fresh();
+    return { state: fresh(), dirty: true };
   }
-  return read.value;
+  return { state: read.value, dirty: false };
 }
 
 function validateCap(name, value) {
@@ -1157,16 +1324,31 @@ export async function runScrutiny(opts = {}) {
   const releaseLock = await acquireLock(statePath);
   try {
     const seedReal = await realpath(seedDir);
-    const state = await loadState(statePath, now, summary);
+    const { state, dirty: stateInitiallyDirty } = await loadState(statePath, now, summary);
     const claimMemo = new Map();
+    // State saves rewrite the whole state file, so a fixed
+    // every-25-DTUs cadence writes O(records^2) bytes over a batch
+    // as the state grows. The interval doubles after each save
+    // (25 -> 50 -> ... -> 1000 DTUs), unchanged state is never
+    // rewritten at all, and the final forced save still lands
+    // everything; a crash loses at most one interval of records,
+    // which simply recheck on the next run.
     let sinceSave = 0;
+    let saveInterval = 25;
+    let stateDirty = stateInitiallyDirty;
     let stateWriteFailed = false;
+    const markStateDirty = () => { stateDirty = true; };
     const saveState = async (force = false) => {
-      sinceSave += 1;
-      if (!force && sinceSave < 25) return;
+      if (!stateDirty) return;
+      if (!force) {
+        sinceSave += 1;
+        if (sinceSave < saveInterval) return;
+      }
       sinceSave = 0;
+      saveInterval = Math.min(1000, saveInterval * 2);
       try {
         await writeJsonAtomic(statePath, state);
+        stateDirty = false;
       } catch (e) {
         // Losing the resume cache must not abort checking: report it
         // once and keep going; verdicts still land in the packs.
@@ -1334,6 +1516,7 @@ export async function runScrutiny(opts = {}) {
             if (cacheable && validClaimRecord(record, claim, { dtu, deps })) {
               claimMemo.set(key, record);
               state.claims[key] = record;
+              markStateDirty();
             }
           }
           if (deferred) {
@@ -1368,6 +1551,7 @@ export async function runScrutiny(opts = {}) {
           // unknown can never freeze the DTU.
           if (verdict !== "unknown" && validDtuRecord(record, hash, claims, { dtu, deps })) {
             state.dtus[stateKey] = { hash, record };
+            markStateDirty();
           }
           queuePackEdit(dtuIndex, dtu, record);
           await saveState();

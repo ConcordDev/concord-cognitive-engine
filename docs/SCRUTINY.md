@@ -67,10 +67,21 @@ SMT/Lean for its engine, is rechecked too. Unknown results (missing
 checker/solver/model, timeout, no counterexample) are never cached
 or skipped, so a later run retries them. Concurrent runs are refused
 by a lock file beside the state (a lock older than six hours is
-stale even if its pid is alive again — pid reuse); corrupt state is
+stale even if its pid is alive again — pid reuse; a tokenless or
+unreadable lock is stolen by inode identity only, and a displaced
+successor lock is linked back or, if that conflicts, preserved
+aside and named rather than deleted); corrupt state is
 quarantined to a `.corrupt-*` file and corrupt packs are reported
-and left byte-identical. Manifest packs must resolve (real path,
-symlinks included) inside the seed directory, and `--write` patches
+and left byte-identical. A numeric counterexample is trusted from
+state only when it is internally consistent — a mismatch actual
+outside tolerance, a margin whose demand exceeds capacity, or a
+real solver-failure shape. Manifest packs must resolve (real path,
+symlinks included) inside the seed directory, a directory or
+manifest scan past the pack cap is reported as
+`pack_scan_truncated` with counts, pack/state/manifest reads stop
+one byte past their size bound even if the file grows mid-read,
+state saves throttle on a doubling interval (unchanged state is
+not rewritten), and `--write` patches
 only the effective `meta.scrutiny` span of the raw pack text, so
 numbers keep their exact precision and duplicate keys survive.
 

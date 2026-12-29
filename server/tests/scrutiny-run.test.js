@@ -5,13 +5,13 @@
  */
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, writeFile, readFile, readdir, access, symlink, mkdir, utimes, rm } from "node:fs/promises";
+import { mkdtemp, writeFile, readFile, readdir, access, symlink, mkdir, utimes, rm, stat, appendFile, link } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { runScrutiny, checkClaim, extractClaims, dtuHash, aggregateVerdict, patchPackText, applyScrutiny, SCRUTINY_VERSION } from "../lib/scrutiny-run.js";
+import { runScrutiny, checkClaim, extractClaims, dtuHash, aggregateVerdict, patchPackText, applyScrutiny, SCRUTINY_VERSION, moveLockAside, readBoundedFile, listSeedPacksDetailed, MAX_PACKS } from "../lib/scrutiny-run.js";
 import { provePreparedSmt, persistProvenClaim, proveClaim, normalisePreparedSmt, validateSmt, runZ3, isCounterexampleModel } from "../lib/proof-gate.js";
 import { verifyClaim } from "../lib/reason-verify.js";
 import { parse, print, evaluateAst, differentiate } from "../lib/conkay/physics/solvers/math-symbolic.js";
@@ -1228,5 +1228,275 @@ describe("scrutiny cure3 — non-object meta is preserved, never replaced", () =
     assert.throws(
       () => patchPackText('[{"id":"x","meta":"keep-me"}]', new Map([[0, { verdict: "unknown" }]])),
       /meta/);
+  });
+});
+
+describe("scrutiny cure4 — lock steal identity and link-back conflict", () => {
+  it("an unreadable successor is matched by inode only, never by unreadability", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "scrutiny-"));
+    const lockPath = path.join(dir, "state.json.lock");
+    // A fresh successor whose contents cannot be parsed as a lock
+    // record. Stealing a *different* (stale, unreadable) lock must
+    // not delete this one just because it is also unreadable.
+    await writeFile(lockPath, "successor-not-json");
+    const successorIno = (await stat(lockPath)).ino;
+    const conflict = await moveLockAside(lockPath, null, successorIno + 1);
+    assert.equal(conflict.conflict, true);
+    assert.equal(await readFile(lockPath, "utf8"), "successor-not-json",
+      "displaced successor lock is linked back intact");
+    assert.deepEqual((await readdir(dir)).filter((n) => n.includes(".aside-")), [],
+      "successful link-back leaves no aside file");
+    // The exact inode that was judged stale is the one that moves.
+    const moved = await moveLockAside(lockPath, null, successorIno);
+    assert.equal(moved.moved, true);
+    await assert.rejects(() => access(lockPath));
+  });
+
+  it("a link-back conflict preserves the displaced lock instead of deleting it", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "scrutiny-"));
+    const lockPath = path.join(dir, "state.json.lock");
+    await writeFile(lockPath, JSON.stringify({ pid: process.pid, token: "displaced" }));
+    // Between the rename-aside and the link-back, another holder
+    // creates its lock at the path: link-back must fail, and the
+    // displaced lock must survive aside — unlinking it would
+    // silently destroy a live holder's lock record.
+    const result = await moveLockAside(lockPath, "someone-else", undefined, {
+      onDisplaced: async () => {
+        await writeFile(lockPath, JSON.stringify({ pid: process.pid, token: "new-holder" }));
+      },
+    });
+    assert.equal(result.conflict, true);
+    assert.ok(result.aside, "conflict names the preserved aside file");
+    assert.match(await readFile(result.aside, "utf8"), /displaced/);
+    assert.match(await readFile(lockPath, "utf8"), /new-holder/,
+      "the new holder's lock is untouched");
+  });
+
+  it("a fresh unreadable lock blocks; an old unreadable lock is stolen", async () => {
+    const dir = await seedDirWith([dtu("d1", ["Meaning is what a life makes of its limits"])]);
+    const statePath = path.join(dir, "state.json");
+    await writeFile(`${statePath}.lock`, "not a lock record");
+    await assert.rejects(() => runScrutiny({ seedDir: dir, statePath }), /already running/);
+    const old = new Date(Date.now() - 7 * 3600_000);
+    await utimes(`${statePath}.lock`, old, old);
+    const summary = await runScrutiny({ seedDir: dir, statePath });
+    assert.equal(summary.verdicts.not_checkable, 1);
+    await assert.rejects(() => access(`${statePath}.lock`), "lock released after run");
+  });
+});
+
+describe("scrutiny cure4 — numeric counterexample consistency", () => {
+  const claim = "the result is 100";
+  const spec = { solverId: "math.symbolic", expected: { result: 100 }, tolerance: 0.01 };
+
+  async function plantedNumeric(counterexample) {
+    const planted = dtu("d1", [claim], { machine: { numericCheck: spec } });
+    const dir = await seedDirWith([planted]);
+    const statePath = path.join(dir, "state.json");
+    const hash = dtuHash(planted);
+    await writeFile(statePath, JSON.stringify({
+      version: SCRUTINY_VERSION,
+      dtus: { [`d1\u0000${hash}`]: { hash, record: {
+        verdict: "refuted", hash, version: SCRUTINY_VERSION, scope: "private",
+        checkedAt: new Date().toISOString(), engine: "math.symbolic",
+        claims: [{ claim, verdict: "refuted", formalisation: JSON.stringify(spec),
+          engine: "math.symbolic", counterexample, reason: "solver_fail",
+          version: SCRUTINY_VERSION }],
+      } } },
+      claims: {},
+    }));
+    let calls = 0;
+    const summary = await runScrutiny({ seedDir: dir, statePath, deps: {
+      runSelected: async () => { calls += 1; return { status: "PASS", outputs: { result: 100 } }; },
+    } });
+    return { summary, calls };
+  }
+
+  it("a mismatch actual must lie outside tolerance; failure shapes must be real", async () => {
+    const valid = [
+      [{ key: "result", expected: 100, actual: 101.1, tolerance: 0.01 }],
+      [{ key: "result", expected: 100, actual: 98.9, tolerance: 0.01 }],
+      [{ demand: 2, capacity: 1 }],
+      [{ check: "stress", demand: 2, capacity: 1, unit: "Pa" }],
+      [{ name: "residual_check", detail: "residual exceeds tolerance" }],
+      [{ check: "model_verification", detail: "model does not satisfy the clauses" }],
+      [{ kind: "joint_verdict", reason: "joint failed: bending" }],
+      [{ status: "FAIL", detail: "overstress" }],
+      [{ status: "FAIL", outputs: { result: 100 } }],
+    ];
+    for (const counterexample of valid) {
+      const { summary, calls } = await plantedNumeric(counterexample);
+      assert.equal(calls, 0, `valid counterexample trusted: ${JSON.stringify(counterexample)}`);
+      assert.equal(summary.skippedUnchanged, 1);
+      assert.equal(summary.verdicts.refuted, 1);
+    }
+    const invalid = [
+      [{ key: "result", expected: 100, actual: 100, tolerance: 0.01 }], // inside tolerance
+      [{ key: "result", expected: 100, actual: 101, tolerance: 0.01 }], // exactly at tolerance
+      [{ key: "result", expected: 100, actual: 99.5, tolerance: 0.01 }],
+      [{ key: "result", expected: 100, actual: 102, tolerance: 0.02 }], // wrong tolerance
+      [{ key: "other", expected: 100, actual: 102, tolerance: 0.01 }],
+      [{ name: "residual_check" }],
+      [{ detail: "overstress" }],
+      [{ name: "residual_check", detail: "" }],
+      [{ kind: "joint_verdict" }],
+      [{ demand: 2 }],
+      [{ capacity: 1 }],
+      [{ demand: 1, capacity: 2 }], // margin that passes
+      [{ demand: "2", capacity: 1 }],
+      [{ status: "FAIL" }],
+      [{ status: "FAIL", outputs: {} }],
+      [{ status: "FAIL", outputs: { result: "100" } }],
+      ["overstress"],
+      [{}],
+    ];
+    for (const counterexample of invalid) {
+      const { summary, calls } = await plantedNumeric(counterexample);
+      assert.ok(calls > 0, `junk counterexample rechecked: ${JSON.stringify(counterexample)}`);
+      assert.equal(summary.skippedUnchanged, 0);
+      assert.equal(summary.verdicts.proved, 1, "recheck decides, not the planted record");
+    }
+  });
+
+  it("solver failure entries are normalised to cache-valid shapes", async () => {
+    const failSpec = { solverId: "math.symbolic", expected: { result: 4 } };
+    const r = await checkClaim("claim", dtu("d1", [], { machine: { numericCheck: failSpec } }), {
+      runSelected: async () => ({
+        status: "FAIL", outputs: { result: 4 },
+        failures: ["overstress", { name: "residual_check", detail: "too big" },
+          { junk: true }, 42, "", { demand: 1, capacity: 2 }],
+      }),
+    });
+    assert.equal(r.verdict, "refuted");
+    assert.deepEqual(r.counterexample, [
+      { status: "FAIL", detail: "overstress" },
+      { name: "residual_check", detail: "too big" },
+    ]);
+    assert.equal(r.cacheable, true);
+
+    // Failure evidence is bounded: entry count and string length
+    // are capped (truncation labelled), so a solver cannot bloat
+    // the state/pack record past its own read bound.
+    const bounded = await checkClaim("claim", dtu("d1", [], { machine: { numericCheck: failSpec } }), {
+      runSelected: async () => ({
+        status: "FAIL", outputs: { result: 4 },
+        failures: Array.from({ length: 500 }, (_, i) => `failure ${i} ${"x".repeat(5000)}`),
+      }),
+    });
+    assert.equal(bounded.counterexample.length, 100);
+    assert.ok(bounded.counterexample[0].detail.length <= 2100);
+    assert.match(bounded.counterexample[0].detail, /truncated/);
+
+    // A chain FAIL whose margins do not actually fail falls back to
+    // the FAIL marker bound to the outputs, never a passing margin.
+    const chain = await checkClaim("claim", dtu("d1", [], {
+      machine: { numericCheck: { chain: [{ id: "a" }], expected: { result: 4 } } },
+    }), {
+      runChainAsync: async () => ({
+        ok: true, verdict: "FAIL",
+        steps: [{ id: "a", status: "FAIL", outputs: { result: { si: 4 } },
+          margins: [{ demand: 1, capacity: 2 }, { demand: "3", capacity: 1 }] }],
+      }),
+    });
+    assert.equal(chain.verdict, "refuted");
+    assert.deepEqual(chain.counterexample, [{ status: "FAIL", outputs: { result: 4 } }]);
+    assert.equal(chain.cacheable, true);
+
+    // End to end: a string-failure refutation is cached, so the
+    // second run skips it instead of re-running the solver forever.
+    const dir = await seedDirWith([
+      dtu("d1", ["the result is 4"], { machine: { numericCheck: failSpec } }),
+    ]);
+    const statePath = path.join(dir, "state.json");
+    let calls = 0;
+    const deps = { runSelected: async () => {
+      calls += 1;
+      return { status: "FAIL", outputs: { result: 4 }, failures: ["overstress"] };
+    } };
+    const first = await runScrutiny({ seedDir: dir, statePath, deps });
+    assert.equal(first.verdicts.refuted, 1);
+    const second = await runScrutiny({ seedDir: dir, statePath, deps });
+    assert.equal(second.skippedUnchanged, 1);
+    assert.equal(calls, 1, "normalised failure counterexample is cache-valid");
+  });
+});
+
+describe("scrutiny cure4 — scan truncation, bounded-read growth, state-save throttle", () => {
+  it("directory scan truncation past MAX_PACKS is reported, not silent", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "scrutiny-"));
+    const first = path.join(dir, "pack-00000.json");
+    await writeFile(first, "[]");
+    for (let base = 1; base <= MAX_PACKS; base += 500) {
+      await Promise.all(Array.from(
+        { length: Math.min(500, MAX_PACKS - base + 1) },
+        (_, k) => link(first,
+          path.join(dir, `pack-${String(base + k).padStart(5, "0")}.json`))));
+    }
+    const errors = [];
+    const packs = await listSeedPacksDetailed(dir, errors);
+    assert.equal(packs.length, MAX_PACKS);
+    assert.ok(errors.some((e) => /pack_scan_truncated/.test(e.reason)
+      && e.reason.includes(String(MAX_PACKS + 1))), JSON.stringify(errors));
+  });
+
+  it("a file that grows after the size check is still read within the bound", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "scrutiny-"));
+    const file = path.join(dir, "pack.json");
+    await writeFile(file, "[]");
+    const grown = await readBoundedFile(file, 1024, {
+      onStat: async () => { await appendFile(file, " ".repeat(1024 * 1024)); },
+    });
+    assert.equal(grown.ok, false);
+    assert.equal(grown.reason, "too_large");
+    assert.equal(grown.raw, undefined, "oversized content is never handed back");
+
+    await writeFile(file, "x".repeat(1024));
+    const exact = await readBoundedFile(file, 1024);
+    assert.equal(exact.ok, true);
+    assert.equal(exact.raw.length, 1024);
+    await writeFile(file, "x".repeat(1025));
+    assert.equal((await readBoundedFile(file, 1024)).reason, "too_large");
+  });
+
+  it("state saves throttle geometrically and unchanged state is not rewritten", async () => {
+    const spec = { solverId: "math.symbolic", expected: { result: 4 } };
+    const dtus = Array.from({ length: 200 }, (_, i) => dtu(
+      `d${i}`, [`the result is 4 (case ${i})`], { machine: { numericCheck: spec } }));
+    const dir = await seedDirWith(dtus);
+    const statePath = path.join(dir, "state.json");
+    let calls = 0;
+    let observedAt120 = null;
+    const deps = { runSelected: async () => {
+      calls += 1;
+      if (calls === 120) {
+        try {
+          observedAt120 = Object.keys(
+            JSON.parse(await readFile(statePath, "utf8")).dtus).length;
+        } catch { observedAt120 = 0; }
+      }
+      return { status: "PASS", outputs: { result: 4 } };
+    } };
+    const summary = await runScrutiny({
+      seedDir: dir, statePath, maxClaims: 300, maxCost: 300, deps,
+    });
+    assert.equal(summary.verdicts.proved, 200);
+    // Whole-state rewrites every 25 DTUs would already hold 100
+    // records by claim 120 (quadratic write volume as state grows);
+    // the doubling interval holds at most 75 (saves at 25 and 75).
+    assert.ok(observedAt120 !== null && observedAt120 <= 75,
+      `state held ${observedAt120} records at claim 120`);
+    const finalState = JSON.parse(await readFile(statePath, "utf8"));
+    assert.equal(Object.keys(finalState.dtus).length, 200, "final save is complete");
+
+    // A rerun that changes nothing must not rewrite the state file.
+    const old = new Date(Date.now() - 3600_000);
+    await utimes(statePath, old, old);
+    const rerun = await runScrutiny({
+      seedDir: dir, statePath, maxClaims: 300, maxCost: 300, deps,
+    });
+    assert.equal(rerun.skippedUnchanged, 200);
+    assert.equal(calls, 200, "no solver re-runs on the unchanged rerun");
+    assert.equal((await stat(statePath)).mtimeMs, old.getTime(),
+      "unchanged state file is left byte- and mtime-identical");
   });
 });
