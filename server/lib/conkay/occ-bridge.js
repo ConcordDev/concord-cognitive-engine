@@ -1,5 +1,7 @@
 // server/lib/conkay/occ-bridge.js
-// Node ↔ OpenCascade (OCP) bridge via ~/.zuko/venvs/cad-occ Python CLI.
+// Node ↔ OpenCascade (OCP) bridge via the project-venv Python CLI
+// (CONKAY_OCC_PYTHON, else server/.venv/conkay/cad-occ/bin/python;
+// CONKAY_VENV_ROOT overrides the root).
 // Honesty: real advanced B-rep STEP when venv+OCP available; else unavailable.
 
 import { execFile } from 'node:child_process';
@@ -12,24 +14,24 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { listParts, getPart, getAssembly, addPart, defaultTransform, updatePartMeta, setPartMesh, pushAssemblyRevision } from './assembly-store.js';
 import * as occDaemon from '../sidecars/occ-daemon-client.js'; // Concurrency Refactor Phase 2 — warm OCC daemon, off the per-request execFile path
+import { engineBinPath, resolveEngineBin } from './engine-python.js';
 
 const execFileAsync = promisify(execFile);
 
-const DEFAULT_VENV_PYTHON = path.join(os.homedir(), '.zuko', 'venvs', 'cad-occ', 'bin', 'python');
-const DEFAULT_CLI = path.join(os.homedir(), '.zuko', 'venvs', 'cad-occ', 'bin', 'conkay_occ_cli.py');
+const defaultCli = () => engineBinPath('cad-occ', 'conkay_occ_cli.py');
 const REPO_CLI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../scripts/conkay_occ_cli.py');
 
 function resolvePython() {
-  return process.env.CONKAY_OCC_PYTHON || DEFAULT_VENV_PYTHON;
+  return resolveEngineBin('cad-occ', { envVars: ['CONKAY_OCC_PYTHON'] });
 }
 
 function resolveCli() {
   if (process.env.CONKAY_OCC_CLI && fs.existsSync(process.env.CONKAY_OCC_CLI)) {
     return process.env.CONKAY_OCC_CLI;
   }
-  if (fs.existsSync(DEFAULT_CLI)) return DEFAULT_CLI;
+  if (fs.existsSync(defaultCli())) return defaultCli();
   if (fs.existsSync(REPO_CLI)) return REPO_CLI;
-  return DEFAULT_CLI;
+  return defaultCli();
 }
 
 function brepDataDir() {
@@ -87,7 +89,7 @@ export async function runOccCli(cmd, payload = {}, opts = {}) {
       ok: false,
       reason: 'occ_venv_missing',
       detail: `python not found at ${python}`,
-      honesty: { note: 'Install cadquery-ocp into ~/.zuko/venvs/cad-occ on Mac kitchen' },
+      honesty: { note: 'Install cadquery-ocp into the project venv (server/.venv/conkay/cad-occ) or set CONKAY_OCC_PYTHON' },
     };
   }
   if (!fs.existsSync(cli)) {

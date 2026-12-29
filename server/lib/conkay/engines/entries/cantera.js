@@ -13,7 +13,8 @@
  *
  * The chemistry solvers keep driving chem/cantera_kernel.py through
  * chem/cantera.js (CONKAY_CANTERA_PYTHON / CONKAY_OCC_PYTHON /
- * ~/.zuko/venvs/cad-occ); this entry does not reroute them. The
+ * the project venv server/.venv/conkay/cad-occ); this entry does not
+ * reroute them. The
  * engine kernel delegates to that same chem kernel, so both faces
  * compute with the same validated code. A host provisions this
  * engine by installing cantera into a driver env at

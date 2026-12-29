@@ -2,7 +2,7 @@
 // (server/lib/conkay/phase3/engines.js) + CAM screening
 // (server/lib/conkay/phase3/cam.js). Engine pins inject env/runner/
 // existsSync so they never depend on the host; the one live-host pin
-// (OCC via ~/.zuko/venvs/cad-occ) skips honestly when that venv is
+// (OCC via the project venv) skips honestly when that venv is
 // absent instead of asserting a machine fact.
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -16,6 +16,7 @@ import {
 import {
   parseLengthMm, parseSTL, sliceSTL, nestParts, placementsOverlapFree,
 } from "../lib/conkay/phase3/cam.js";
+import { engineBinPath } from "../lib/conkay/engine-python.js";
 
 const near = (a, b, tol = 1e-4, what = "") =>
   assert.ok(Math.abs(a - b) <= tol, `${what} ${a} != ${b} (+/-${tol})`);
@@ -241,13 +242,13 @@ describe("phase3 engines: present/absent/unverified", () => {
     assert.equal(provisioningPlan("no-such-engine"), null);
   });
 
-  it("live host: OCC verifies through ~/.zuko/venvs/cad-occ when that venv exists", (t) => {
-    const venvPython = path.join(os.homedir(), ".zuko", "venvs", "cad-occ", "bin", "python");
+  it("live host: OCC verifies through the project venv when that venv exists", (t) => {
+    const venvPython = engineBinPath("cad-occ");
     if (!existsSync(venvPython)) { t.skip("cad-occ venv absent on this host"); return; }
     const r = checkEngine("occ", { env: { PATH: process.env.PATH || "" } });
     assert.equal(r.status, "present", JSON.stringify(r.probes));
     assert.equal(r.version, "8.0.1.1.0");
-    assert.match(r.via, /legacy venv|env:/);
+    assert.match(r.via, /project venv|env:/);
   });
 });
 

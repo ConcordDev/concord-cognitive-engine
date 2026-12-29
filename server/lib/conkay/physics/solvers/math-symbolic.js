@@ -19,7 +19,7 @@
 //   partial credit: what the fast path cannot decide exactly, it
 //   refuses by name.
 //
-// Grammar: numbers (decimals are exact rationals), identifiers,
+// Grammar: numbers (decimals and scientific notation are exact rationals), identifiers,
 // + - * / with implicit multiplication (2x, x(x+1)), ^ with integer
 // or rational exponents, parentheses, unary minus, the functions
 // sin cos tan exp log sqrt, and the constants pi and e (evaluation
@@ -52,12 +52,19 @@ const rEq = (a, b) => a.n === b.n && a.d === b.d;
 const rIs = (a, v) => a.n === BigInt(v) && a.d === 1n;
 const rNum = (a) => Number(a.n) / Number(a.d);
 function ratFromDecimal(s) {
-  const m = /^([+-]?)(\d*)(?:\.(\d*))?$/.exec(s);
+  const m = /^([+-]?)(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/.exec(s);
   if (!m || (m[2] === "" && !m[3])) throw new Error(`bad number "${s}"`);
   const int = m[2] || "0";
   const frac = m[3] || "";
   const scale = 10n ** BigInt(frac.length);
   let v = rat(BigInt(int) * scale + BigInt(frac || "0"), scale);
+  if (m[4] !== undefined) {
+    // Scientific notation is exact too: 5.670374419e-8 is that decimal
+    // over 10^8, never a product with the constant e.
+    const exp = BigInt(m[4]);
+    const pow = 10n ** (exp < 0n ? -exp : exp);
+    v = exp < 0n ? rat(v.n, v.d * pow) : rat(v.n * pow, v.d);
+  }
   if (m[1] === "-") v = rNeg(v);
   return v;
 }
@@ -225,6 +232,17 @@ export function parse(src) {
     if (/[0-9.]/.test(c)) {
       let j = i;
       while (j < src.length && /[0-9.]/.test(src[j])) j += 1;
+      // Consume a scientific-notation exponent as part of the number when
+      // it is well formed (e/E, optional sign, at least one digit). A bare
+      // trailing e stays the constant, so 2e still reads as 2*e.
+      if (j < src.length && (src[j] === "e" || src[j] === "E")) {
+        let k = j + 1;
+        if (src[k] === "+" || src[k] === "-") k += 1;
+        if (k < src.length && /[0-9]/.test(src[k])) {
+          while (k < src.length && /[0-9]/.test(src[k])) k += 1;
+          j = k;
+        }
+      }
       tokens.push({ k: "num", v: src.slice(i, j), at: i });
       i = j; continue;
     }

@@ -130,7 +130,7 @@ export const EM_REFERENCE_CASES = [
     quantity: "max |R(f) - 1/9| over the band",
     reference: FRESNEL_R,
     checks: (r) => [{ name: "max |R - 1/9|", value: fresnelError(r), limit: 5e-3 }],
-    source: "Fresnel equations at normal incidence, R = ((n1 - n2)/(n1 + n2))^2 = 1/9 for vacuum -> n = 2 (Born & Wolf, Principles of Optics, sec. 1.5.3; Hecht, Optics, sec. 4.6). Limit 5e-3 absolute at resolution 40, the criterion of the standing Meep install test (~/.zuko/tmp/meep-test/fresnel1d.py).",
+    source: "Fresnel equations at normal incidence, R = ((n1 - n2)/(n1 + n2))^2 = 1/9 for vacuum -> n = 2 (Born & Wolf, Principles of Optics, sec. 1.5.3; Hecht, Optics, sec. 4.6). Limit 5e-3 absolute at resolution 40, the criterion of the standing Meep install test.",
   },
   {
     id: "slab-fabry-perot-transmission",

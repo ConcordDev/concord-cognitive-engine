@@ -27,6 +27,7 @@
 import logger from "../logger.js";
 
 function resolveCitations(db, citationIds, requesterId) {
+  if (!db) return { resolved: [], unresolved: citationIds.map(String) };
   const resolved = [];
   const unresolved = [];
   // Prepare once, reuse per id — avoids an N+1 statement-compile on every cite.
@@ -52,12 +53,15 @@ function resolveCitations(db, citationIds, requesterId) {
 /**
  * @param {object} db
  * @param {{ claim?: string, citationIds?: string[], requesterId?: string|null,
- *           useCouncil?: boolean, useProof?: boolean,
+ *           useCouncil?: boolean, useProof?: boolean, persistProof?: boolean,
  *           proofBrainFn?: Function, proofZ3Runner?: Function }} opts
+ * `persistProof:false` records nothing: batch callers write the verdict onto
+ * the original DTU themselves instead of minting a separate one. A null db is
+ * allowed when the council is off (citations then resolve to nothing).
  * @returns {Promise<object>} verification verdict
  */
-export async function verifyClaim(db, { claim, citationIds = [], requesterId = null, useCouncil = true, useProof = true, proofBrainFn = null, proofZ3Runner = null, onStage = null } = {}) {
-  if (!db) return { ok: false, reason: "no_db" };
+export async function verifyClaim(db, { claim, citationIds = [], requesterId = null, useCouncil = true, useProof = true, persistProof = true, proofBrainFn = null, proofZ3Runner = null, onStage = null } = {}) {
+  if (!db && useCouncil) return { ok: false, reason: "no_db" };
   const ids = (Array.isArray(citationIds) ? citationIds : []).map(String).filter(Boolean);
   const claimText = String(claim || "").trim();
 
@@ -143,7 +147,7 @@ export async function verifyClaim(db, { claim, citationIds = [], requesterId = n
         else if (proof?.verdict === "refuted") { supported = false; verdict = "refuted"; mode = "proof"; confidence = 1; }
         // A sound verdict is durable knowledge — mint it as a citable proven_claim
         // DTU (idempotent on the claim). Best-effort; never affects the verdict.
-        if (proof?.verdict === "proven" || proof?.verdict === "refuted") {
+        if (persistProof && db && (proof?.verdict === "proven" || proof?.verdict === "refuted")) {
           try {
             const { persistProvenClaim } = await import("./proof-gate.js");
             const p = persistProvenClaim(db, { claim: claimText, verdict: proof.verdict, smt: proof.smt, creatorId: requesterId });

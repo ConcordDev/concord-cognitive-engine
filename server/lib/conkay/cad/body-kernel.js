@@ -10,8 +10,9 @@
 // same parameters does not rerun the kernel. The output directory is chosen
 // here, never by a request.
 //
-// Python: CONKAY_OCC_PYTHON, else the ConKay OCC venv
-// (~/.zuko/venvs/cad-occ/bin/python, the same one occ-bridge.js uses). No
+// Python: CONKAY_OCC_PYTHON, else the project venv
+// (server/.venv/conkay/cad-occ/bin/python, the same one occ-bridge.js uses;
+// root overridable with CONKAY_VENV_ROOT). No
 // Python with OCP means { unavailable } and the solver reports NOT_COMPUTED.
 
 import { createHash } from "node:crypto";
@@ -22,17 +23,18 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { requestKernel, rememberKernel, runPythonKernel } from "./kernel-queue.js";
 import { readStlFile } from "../aero/stl-sections.js";
+import { engineBinPath, resolveEngineBin } from "../engine-python.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const BODY_SCRIPT = path.join(HERE, "conkay_body_occ.py");
 export const EXTENTS_SCRIPT = path.join(HERE, "extents_occ.py");
-const DEFAULT_VENV_PYTHON = path.join(os.homedir(), ".zuko", "venvs", "cad-occ", "bin", "python");
+const defaultVenvPython = () => engineBinPath("cad-occ");
 // read once when the module loads (the kernel imports extents_occ.py: a change to either script is a different kernel)
 export const BODY_SCRIPT_HASH = createHash("sha256").update(fs.readFileSync(BODY_SCRIPT)).update(fs.readFileSync(EXTENTS_SCRIPT)).digest("hex");
 
 /** The configured kernel Python (not checked: see resolveKernelPython). */
 export function kernelPythonPath() {
-  return process.env.CONKAY_OCC_PYTHON || DEFAULT_VENV_PYTHON;
+  return resolveEngineBin("cad-occ", { envVars: ["CONKAY_OCC_PYTHON"] });
 }
 
 /** The kernel Python if it exists, else null (async). */
@@ -41,7 +43,7 @@ export async function resolveKernelPython() {
   try { await fsp.access(p); return p; } catch { return null; }
 }
 
-export const UNAVAILABLE = `no Python with OCP: set CONKAY_OCC_PYTHON or install cadquery-ocp in ${DEFAULT_VENV_PYTHON.replace(/\/bin\/python$/, "")}`;
+export const UNAVAILABLE = `no Python with OCP: set CONKAY_OCC_PYTHON or install cadquery-ocp in ${defaultVenvPython().replace(/\/bin\/python$/, "")}`;
 
 // Cached kernel results are trusted when read back, so the cache must not be a
 // shared, predictable directory another local user could pre-create or write

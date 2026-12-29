@@ -111,7 +111,7 @@ export async function computeGeometry(request = {}, { env = process.env, exists 
     : OCC_CANDIDATES.map((c) => ({ via: c.via, path: c.envVar ? env?.[c.envVar] : c.path }))
       .filter((c) => c.path && exists(c.path));
   if (!candidates.length) {
-    return notComputed("engine_unavailable:occ — no OCC python via CONKAY_ENGINE_OCC_BIN, /opt/concord-engines/occ, CONKAY_OCC_PYTHON or ~/.zuko/venvs/cad-occ",
+    return notComputed("engine_unavailable:occ — no OCC python via CONKAY_ENGINE_OCC_BIN, /opt/concord-engines/occ, CONKAY_OCC_PYTHON or the project venv (server/.venv/conkay/cad-occ)",
       { engine: { id: "occ", present: false, verified: false, status: "absent" } });
   }
   let lastFailure = null;

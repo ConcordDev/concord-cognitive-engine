@@ -29,6 +29,7 @@
 
 import fs from "node:fs";
 import { parseAmount, parseUnit } from "../units/universal.js";
+import { engineBinPath } from "../engine-python.js";
 
 const invalid = (errors) => ({
   ok: false, error: "invalid",
@@ -496,12 +497,12 @@ export function modalScreening({ kind, endCondition = "cantilever", length, widt
 
 // Engine presence, mirroring engines/entries/opencascade.js (manifest
 // env CONKAY_ENGINE_OCC_BIN, default /opt/concord-engines/occ/bin/python)
-// and occ-bridge.js (CONKAY_OCC_PYTHON, else ~/.zuko/venvs/cad-occ).
+// and occ-bridge.js (CONKAY_OCC_PYTHON, else the project venv).
 export const OCC_CANDIDATES = Object.freeze([
   { via: "CONKAY_ENGINE_OCC_BIN", envVar: "CONKAY_ENGINE_OCC_BIN" },
   { via: "manifest default path", path: "/opt/concord-engines/occ/bin/python" },
   { via: "CONKAY_OCC_PYTHON", envVar: "CONKAY_OCC_PYTHON" },
-  { via: "occ-bridge venv", path: `${process.env.HOME || "~"}/.zuko/venvs/cad-occ/bin/python` },
+  { via: "project venv", path: engineBinPath("cad-occ") },
 ]);
 
 /**
@@ -574,7 +575,7 @@ export function geometryDescriptor(request = {}, { env = process.env, exists } =
     },
     reason: occ.exists
       ? `descriptor_only — engine_unverified:occ candidate path via ${occ.via} is existence only, unverified here; compute via geometry.compute (phase3/occ-geometry.js), which probe-verifies and runs the kernel boolean/sweep op`
-      : "engine_unavailable:occ — no OCC python via CONKAY_ENGINE_OCC_BIN, /opt/concord-engines/occ, CONKAY_OCC_PYTHON or ~/.zuko/venvs/cad-occ; no geometry computed",
+      : "engine_unavailable:occ — no OCC python via CONKAY_ENGINE_OCC_BIN, /opt/concord-engines/occ, CONKAY_OCC_PYTHON or the project venv (server/.venv/conkay/cad-occ); no geometry computed",
     note: "Descriptor only. A volume/area/solid claim requires the OCC kernel receipt from geometry.compute.",
   };
 }

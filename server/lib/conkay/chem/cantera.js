@@ -6,7 +6,8 @@
 //
 // Python is resolved the way the CAD kernels resolve theirs (cad/body-kernel.js,
 // occ-bridge.js): CONKAY_CANTERA_PYTHON, else CONKAY_OCC_PYTHON, else the
-// ConKay sidecar venv (~/.zuko/venvs/cad-occ/bin/python) where Cantera 3.2.0 must be
+// project venv (server/.venv/conkay/cad-occ/bin/python; CONKAY_VENV_ROOT
+// overrides the root) where Cantera 3.2.0 must be
 // installed alongside OCP (verified absent on the 2026-12-20 sandbox host;
 // see docs/conkay/engines-provisioning.md). No Python found -> { ok:false, unavailable } — the
 // honest reason the solvers report as NOT_COMPUTED; a Python without cantera
@@ -15,14 +16,14 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { runPythonKernel } from "../cad/kernel-queue.js";
+import { engineBinPath, resolveEngineBin } from "../engine-python.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const CANTERA_SCRIPT = path.join(HERE, "cantera_kernel.py");
-const DEFAULT_VENV_PYTHON = path.join(os.homedir(), ".zuko", "venvs", "cad-occ", "bin", "python");
+const defaultVenvPython = () => engineBinPath("cad-occ");
 // read once when the module loads: a changed kernel script is a different run (the cache key includes it)
 export const CANTERA_SCRIPT_HASH = createHash("sha256").update(fs.readFileSync(CANTERA_SCRIPT)).digest("hex");
 
@@ -35,7 +36,7 @@ export const CHEM_OPS = {
 
 /** The configured kernel Python (not checked: see resolveCanteraPython). */
 export function canteraPythonPath() {
-  return process.env.CONKAY_CANTERA_PYTHON || process.env.CONKAY_OCC_PYTHON || DEFAULT_VENV_PYTHON;
+  return resolveEngineBin("cad-occ", { envVars: ["CONKAY_CANTERA_PYTHON", "CONKAY_OCC_PYTHON"] });
 }
 
 /** The kernel Python if it exists, else null (async). */
@@ -44,7 +45,7 @@ export async function resolveCanteraPython() {
   try { await fsp.access(p); return p; } catch { return null; }
 }
 
-export const CANTERA_UNAVAILABLE = `no Python with Cantera found: set CONKAY_CANTERA_PYTHON (or CONKAY_OCC_PYTHON) or install cantera in ${DEFAULT_VENV_PYTHON.replace(/\/bin\/python$/, "")}`;
+export const CANTERA_UNAVAILABLE = `no Python with Cantera found: set CONKAY_CANTERA_PYTHON (or CONKAY_OCC_PYTHON) or install cantera in ${defaultVenvPython().replace(/\/bin\/python$/, "")}`;
 
 function canonical(v) {
   if (Array.isArray(v)) return v.map(canonical);

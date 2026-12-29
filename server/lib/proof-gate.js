@@ -175,49 +175,100 @@ export async function formaliseClaim(claim, opts = {}) {
   return smt ? { smt, raw: text } : { smt: null, raw: text };
 }
 
+// ── Prepared formalisation (no model call) ───────────────────────────────────
+// A caller that already holds SMT-LIB asserting the negation of a claim can
+// pass it straight to the checker. The exact script is echoed back as
+// `formalisation` so the verdict stays auditable against what was checked.
+export function normalisePreparedSmt(smt) {
+  const body = String(smt || "").trim();
+  if (!body || body.length > SMT_MAX_BYTES) return null;
+  if (!/\(\s*assert\b/.test(body)) return null;
+  return /\(\s*check-sat\s*\)/.test(body) ? body : `${body}\n(check-sat)`;
+}
+
+async function fetchCounterexample(smt, opts) {
+  // Second run only after `sat`: appending (get-model) to the first run would
+  // make an `unsat` script end in a checker error. The model of the negated
+  // claim is the counterexample; keep it verbatim.
+  if (/\(\s*get-model\s*\)/.test(smt)) return null;
+  const z = await runZ3(`${smt}\n(get-model)`, { runner: opts.z3Runner, z3Path: opts.z3Path, timeoutMs: opts.timeoutMs });
+  if (!z.available) return null;
+  const raw = String(z.raw || "").trim();
+  const model = raw.replace(/^sat\b\s*/i, "").trim();
+  return model || raw || null;
+}
+
+/**
+ * Check a prepared SMT-LIB formalisation (negation asserted) with no model
+ * call. Same verdict vocabulary as proveClaim.
+ */
+export async function provePreparedSmt(smt, opts = {}) {
+  return proveClaim({ ...opts, claim: opts.claim || "", smt });
+}
+
 // ── Orchestrator ─────────────────────────────────────────────────────────────
 // verdicts: proven | refuted | unknown | not_amenable | unformalisable | unavailable
 /**
- * @param {{ claim:string, brainFn?:Function, z3Runner?:Function, z3Path?:string,
- *           timeoutMs?:number }} opts
+ * @param {{ claim:string, smt?:string, brainFn?:Function, z3Runner?:Function,
+ *           z3Path?:string, timeoutMs?:number }} opts
+ * `smt` (alias `preparedSmt` / `formalisation`) is a prepared formalisation:
+ * it is checked directly, with no amenability gate and no model call.
  */
 export async function proveClaim(opts = {}) {
   const claim = String(opts.claim || "").trim();
-  const out = { attempted: false, amenable: false, verdict: "not_amenable", result: null, smt: null, signals: [], z3Available: null };
+  const preparedRaw = opts.smt ?? opts.preparedSmt ?? opts.formalisation ?? null;
+  const out = { attempted: false, amenable: false, verdict: "not_amenable", result: null, smt: null, formalisation: null, counterexample: null, engine: null, signals: [], z3Available: null };
 
-  const cls = classifyAmenable(claim);
-  out.amenable = cls.amenable;
-  out.signals = cls.signals;
-  if (!cls.amenable) return out;
+  let smt = null;
+  if (preparedRaw != null) {
+    smt = normalisePreparedSmt(preparedRaw);
+    out.amenable = true;
+    if (!smt) { out.verdict = "unformalisable"; return out; }
+  } else {
+    const cls = classifyAmenable(claim);
+    out.amenable = cls.amenable;
+    out.signals = cls.signals;
+    if (!cls.amenable) return out;
 
-  // Check Z3 availability BEFORE spending a brain call — a quick (check-sat) on a
-  // trivial script tells us whether the binary exists without a real proof.
-  const probe = await runZ3("(check-sat)", { runner: opts.z3Runner, z3Path: opts.z3Path, timeoutMs: 2000 });
-  out.z3Available = probe.available === true;
-  if (!out.z3Available) { out.verdict = "unavailable"; return out; }
+    // Check Z3 availability BEFORE spending a brain call — a quick (check-sat) on a
+    // trivial script tells us whether the binary exists without a real proof.
+    const probe = await runZ3("(check-sat)", { runner: opts.z3Runner, z3Path: opts.z3Path, timeoutMs: 2000 });
+    out.z3Available = probe.available === true;
+    if (!out.z3Available) { out.verdict = "unavailable"; return out; }
 
+    out.attempted = true;
+    const f = await formaliseClaim(claim, { brainFn: opts.brainFn });
+    if (!f) { out.verdict = "unavailable"; return out; } // no brain wired
+    if (f.unformalisable || !f.smt) { out.verdict = "unformalisable"; out.smt = f.smt || null; out.formalisation = out.smt; return out; }
+    smt = f.smt;
+  }
   out.attempted = true;
-  const f = await formaliseClaim(claim, { brainFn: opts.brainFn });
-  if (!f) { out.verdict = "unavailable"; return out; } // no brain wired
-  if (f.unformalisable || !f.smt) { out.verdict = "unformalisable"; out.smt = f.smt || null; return out; }
-  out.smt = f.smt;
+  out.smt = smt;
+  out.formalisation = smt;
+  out.engine = "z3";
 
-  const z = await runZ3(f.smt, { runner: opts.z3Runner, z3Path: opts.z3Path, timeoutMs: opts.timeoutMs });
+  const z = await runZ3(smt, { runner: opts.z3Runner, z3Path: opts.z3Path, timeoutMs: opts.timeoutMs });
+  out.z3Available = z.available === true;
+  if (!out.z3Available) { out.verdict = "unavailable"; out.z3Raw = z.raw; return out; }
   out.result = z.result;
   out.z3Raw = z.raw;
   if (z.result === "unsat") { out.verdict = "proven"; out.verifier = "z3"; return out; }   // negation impossible ⇒ claim valid
-  if (z.result === "sat") { out.verdict = "refuted"; out.verifier = "z3"; return out; }     // negation has a model ⇒ counterexample
+  if (z.result === "sat") {
+    out.verdict = "refuted"; out.verifier = "z3";     // negation has a model ⇒ counterexample
+    out.counterexample = await fetchCounterexample(smt, opts);
+    return out;
+  }
 
   // Z3 said UNKNOWN — first-order SMT can't settle it (induction, higher-order,
   // nonlinear). Escalate to Lean 4, which CAN express those, as a deeper fallback.
   // Lean only ever upgrades unknown→proven (a failed Lean proof attempt is NOT a
   // disproof, so it never produces "refuted"). No-op when Lean isn't installed.
   out.verdict = "unknown"; out.verifier = "z3";
-  if (opts.useLean !== false) {
+  if (opts.useLean !== false && claim) {
     const lean = await tryLean(claim, opts);
     if (lean) {
       out.lean = { attempted: true, available: lean.available, source: lean.source || null };
-      if (lean.verdict === "proven") { out.verdict = "proven"; out.verifier = "lean"; }
+      if (lean.verdict === "proven") { out.verdict = "proven"; out.verifier = "lean"; out.engine = "lean"; }
     }
   }
   return out;
@@ -333,9 +384,41 @@ async function tryLean(claim, opts = {}) {
  * @param {{ claim:string, verdict:"proven"|"refuted", smt?:string|null, creatorId?:string|null }} o
  * @returns {{ ok:boolean, dtuId?:string, created?:boolean, reason?:string }}
  */
-export function persistProvenClaim(db, { claim, verdict, smt = null, creatorId = null } = {}) {
+export function persistProvenClaim(db, { claim, verdict, smt = null, creatorId = null, inPlace = false, dtuId: targetId = null, scrutiny = null, counterexample = null, engine = "z3" } = {}) {
   if (!db) return { ok: false, reason: "no_db" };
   const text = String(claim || "").trim();
+  // In-place mode records the verdict on the original DTU (meta.scrutiny,
+  // private scope) and never creates a separate DTU. It accepts the full
+  // batch vocabulary; the legacy minting path keeps proven/refuted only.
+  if (inPlace) {
+    const normalised = verdict === "proven" ? "proved" : verdict;
+    if (!targetId) return { ok: false, reason: "missing_dtu_id" };
+    if (!["proved", "refuted", "unknown", "not_checkable"].includes(normalised)) {
+      return { ok: false, reason: "not_sound_verdict" };
+    }
+    try {
+      const row = db.prepare("SELECT id, data FROM dtus WHERE id = ?").get(targetId);
+      if (!row) return { ok: false, reason: "dtu_not_found", dtuId: targetId };
+      let data;
+      try { data = JSON.parse(row.data || "{}"); } catch { data = {}; }
+      if (!data || typeof data !== "object" || Array.isArray(data)) data = {};
+      const record = {
+        ...(scrutiny && typeof scrutiny === "object" ? scrutiny : {}),
+        verdict: normalised,
+        formalisation: scrutiny?.formalisation ?? smt ?? null,
+        counterexample: scrutiny?.counterexample ?? counterexample ?? null,
+        engine: scrutiny?.engine ?? engine,
+        scope: "private",
+        checkedAt: scrutiny?.checkedAt || new Date().toISOString(),
+      };
+      data.meta = { ...(data.meta && typeof data.meta === "object" ? data.meta : {}), scrutiny: record };
+      const info = db.prepare("UPDATE dtus SET data = ? WHERE id = ?").run(JSON.stringify(data), targetId);
+      return { ok: info.changes > 0, dtuId: targetId, created: false, updated: info.changes > 0, scrutiny: record };
+    } catch (e) {
+      try { logger.debug?.("proof-gate", "persist_in_place_failed", { error: e?.message }); } catch { /* ignore */ }
+      return { ok: false, reason: "update_failed", dtuId: targetId };
+    }
+  }
   if (!text || (verdict !== "proven" && verdict !== "refuted")) return { ok: false, reason: "not_sound_verdict" };
   const dtuId = "dtu_proof_" + createHash("sha256").update(text).digest("hex").slice(0, 24);
   const author = creatorId || "concord-lattice";
@@ -403,4 +486,4 @@ export async function verifyConclusions(conclusions, opts = {}) {
   return out;
 }
 
-export default { classifyAmenable, extractSmt, runZ3, formaliseClaim, proveClaim, verifyConclusions, persistProvenClaim, runLean, extractLean };
+export default { classifyAmenable, extractSmt, runZ3, formaliseClaim, proveClaim, provePreparedSmt, normalisePreparedSmt, verifyConclusions, persistProvenClaim, runLean, extractLean };
