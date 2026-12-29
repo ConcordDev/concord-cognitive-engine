@@ -415,6 +415,47 @@ const PUBLIC_PREFIXES = [
 const STATIC_ASSET_RE =
   /\.(svg|png|jpe?g|gif|webp|avif|ico|woff2?|ttf|otf|mp3|ogg|wav|mp4|webm|glb|gltf|json|txt|xml|md|map)$/i;
 
+// HTML is never shared-cacheable here. Every page response carries a
+// per-request CSP nonce (in the header and in Next's inline scripts),
+// so a copy stored by a shared cache would hand every later visitor
+// the same nonce and defeat it. Marketing/read-only pages are no
+// exception while they render with a nonce. All page and redirect
+// responses are therefore private/no-store, with a Vary covering the
+// variants a cache must never merge (cookie, Authorization, and the
+// RSC/prefetch family, segment prefetch included). The edge rule that
+// mirrors this at the CDN is docs/LAUNCH_EDGE_OFFLOAD.md section 3.2.
+const PRIVATE_HTML_CACHE_CONTROL = 'private, no-store';
+const PAGE_VARY_PARTS = [
+  'Cookie',
+  'Authorization',
+  'RSC',
+  'Next-Router-State-Tree',
+  'Next-Router-Prefetch',
+  'Next-Router-Segment-Prefetch',
+];
+
+// Non-page responses keep their own caching: API/socket traffic, Next
+// internals, static-asset prefixes, and share-card images.
+const NON_PAGE_PREFIXES = [
+  '/api/',
+  '/socket.io',
+  '/_next/',
+  '/card/',
+  '/icons/',
+  '/meshes/',
+  '/music/',
+  '/sounds/',
+  '/textures/',
+  '/godot-client/',
+  '/pyodide/',
+  '/maplibre/',
+  '/runner/',
+  '/word/',
+  '/docs-tool/',
+  '/save/',
+  '/unity-client/',
+];
+
 // A single-segment /dtu/<id> page URL (not /dtu/<id>/anything).
 const DTU_PAGE_RE = /^\/dtu\/[^/]+\/?$/;
 // Not a route: rewriting here renders the app's not-found page.
@@ -422,6 +463,25 @@ const DTU_NOT_FOUND_PATH = '/dtu-not-found';
 
 export function middleware(request: NextRequest): NextResponse | Promise<NextResponse> {
   const { pathname } = request.nextUrl;
+
+  // Page/redirect cache headers (see PRIVATE_HTML_CACHE_CONTROL above).
+  // Applied to the early 308s too: a permanent redirect with no explicit
+  // Cache-Control is heuristically cacheable by shared caches, query
+  // string and all.
+  function withPageCacheHeaders(response: NextResponse): NextResponse {
+    const isPagePath =
+      !STATIC_ASSET_RE.test(pathname) &&
+      !NON_PAGE_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+    if (!isPagePath) return response;
+    response.headers.set('Cache-Control', PRIVATE_HTML_CACHE_CONTROL);
+    const vary = response.headers.get('vary');
+    const varyParts = new Set(
+      (vary ? vary.split(',') : []).map((part) => part.trim()).filter(Boolean),
+    );
+    for (const part of PAGE_VARY_PARTS) varyParts.add(part);
+    response.headers.set('Vary', [...varyParts].join(', '));
+    return response;
+  }
 
   const ALIASES: Record<string, string> = {
     '/signup': '/register',
@@ -445,7 +505,7 @@ export function middleware(request: NextRequest): NextResponse | Promise<NextRes
     // tabLabel and shelf-name aliases are permanent (neither is a lens id). /signup
     // stays the only other 308; the rest of ALIASES remain temporary.
     const status = (tabDest || pathname === '/signup') ? 308 : 307;
-    return NextResponse.redirect(dest, status);
+    return withPageCacheHeaders(NextResponse.redirect(dest, status));
   }
 
   // GB-1536: the removed post-Enter screens 308 to /hub for EVERY
@@ -453,7 +513,7 @@ export function middleware(request: NextRequest): NextResponse | Promise<NextRes
   const removedDest =
     REMOVED_FLOW_REDIRECTS[pathname] || (pathname.startsWith('/explore/') ? '/hub' : undefined);
   if (removedDest) {
-    return NextResponse.redirect(new URL(removedDest, request.url), 308);
+    return withPageCacheHeaders(NextResponse.redirect(new URL(removedDest, request.url), 308));
   }
 
   // Nonce is generated for every request (not just authenticated ones) —
@@ -487,6 +547,10 @@ export function middleware(request: NextRequest): NextResponse | Promise<NextRes
   // Sent to sign in on the way to an app, the link is still that app's.
   forwardedHeaders.set(PAGE_PATH_HEADER, encodeURI((pathname === '/login' && new URL(request.url).searchParams.get('from')) || pathname));
 
+  const hasSessionCookie =
+    request.cookies.has('concord_auth') ||
+    request.cookies.has('concord_refresh');
+
   function withCspHeaders(response: NextResponse): NextResponse {
     let effectiveCsp = csp;
     // Unity WebGL static template + ConKay smoke need classic inline scripts
@@ -516,14 +580,11 @@ export function middleware(request: NextRequest): NextResponse | Promise<NextRes
     if (pathname === WORD_PANEL_PATH) effectiveCsp = WORD_PANEL_CSP;
     response.headers.set('Content-Security-Policy', effectiveCsp);
     response.headers.set('x-nonce', nonce);
-    return response;
+
+    return withPageCacheHeaders(response);
   }
 
   const passThroughOptions = { request: { headers: forwardedHeaders } };
-
-  const hasSessionCookie =
-    request.cookies.has('concord_auth') ||
-    request.cookies.has('concord_refresh');
 
   // Authed home must never paint marketing landing. Cookie check is
   // first-party (httpOnly) so this 307 happens before HTML.

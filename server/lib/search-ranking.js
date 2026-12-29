@@ -21,6 +21,41 @@ import { LruMap, LruSet } from "./lru-map.js";
 
 const RECENCY_HALFLIFE_MS = 90 * 24 * 60 * 60 * 1000;
 
+// Two scope vocabularies meet here. Records carry federation words
+// (scope/federation_tier: local, regional, national, global, plus
+// visibility private/public); ranking speaks personal/org/public/
+// federated. Mapping, not string equality, decides filtering —
+// equality silently dropped every global record from anonymous ranked
+// search and every local record from its owner's.
+const SCOPE_MAP = {
+  local: "personal",
+  private: "personal",
+  personal: "personal",
+  user: "personal",
+  org: "org",
+  organization: "org",
+  regional: "federated",
+  national: "federated",
+  federated: "federated",
+  federation: "federated",
+  global: "public",
+  public: "public",
+};
+
+/** Normalize a record's scope onto personal/org/public/federated. */
+export function normalizeScope(dtu) {
+  const raw = String(
+    dtu?.scope || dtu?.federation_tier || dtu?.federationTier || "",
+  ).toLowerCase();
+  if (SCOPE_MAP[raw]) return SCOPE_MAP[raw];
+  if (String(dtu?.visibility || "").toLowerCase() === "private") return "personal";
+  return "public";
+}
+
+function ownerOf(dtu) {
+  return dtu?.author || dtu?.ownerId || dtu?.userId || dtu?.createdBy || null;
+}
+
 /**
  * Re-rank a list of search results.
  *
@@ -43,9 +78,15 @@ export function rankResults(results, STATE, ctx = {}) {
       continue;
     }
 
-    // Scope filter.
-    const scope = dtu.scope ?? "public";
+    // Scope filter, on the normalized vocabulary. Personal records
+    // additionally require the caller to be the owner: "personal" in
+    // allowedScopes means "my records", never anyone's.
+    const scope = normalizeScope(dtu);
     if (!allowedScopes.has(scope)) continue;
+    if (scope === "personal") {
+      const forms = [ctx.userId, ...(Array.isArray(ctx.userIdForms) ? ctx.userIdForms : [])].filter(Boolean);
+      if (!forms.includes(ownerOf(dtu))) continue;
+    }
 
     let score = r.score ?? 0;
 
@@ -67,6 +108,7 @@ export function rankResults(results, STATE, ctx = {}) {
 
     out.push({
       ...r,
+      scope,
       finalScore: score,
       lineageBoost: Math.round(lineageBoost * 100) / 100,
       recencyMult: Math.round(recencyMult * 100) / 100,

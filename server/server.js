@@ -2477,6 +2477,8 @@ import {
   admitExecution as admitBackgroundExecution,
 } from "./lib/background-governor.js";
 import { noteUserRequest, yieldToTraffic, backgroundYieldStats } from "./lib/background-yield.js";
+import { createPostProcessingQueue, parsePostQueueMax } from "./lib/dtu-post-processing-queue.js";
+import { parseWorkerCount, planReplicaWorkers, spawnReplicaWorkers, parentAlive } from "./lib/replica-workers.js";
 // Shard activation (ensureWorldActive/markWorldUserCount/recordWorldActivity) now
 // lives on the live worlds router (routes/worlds.js); the parent only needs the
 // lifecycle + tick-broadcast + health helpers.
@@ -3607,8 +3609,13 @@ let isShuttingDown = false;
 const shutdownCallbacks = [];
 const _activeTimers = new Set();
 
-function registerShutdownCallback(callback) {
-  shutdownCallbacks.push(callback);
+function registerShutdownCallback(callback, { beforeDbClose = false, tag = null } = {}) {
+  // beforeDbClose callbacks run ahead of the database-close callback
+  // (registered at DB init): work that must land writes before the
+  // handle closes — the DTU post-processing drain — registers there.
+  if (tag) callback.__shutdownTag = tag;
+  if (beforeDbClose) shutdownCallbacks.unshift(callback);
+  else shutdownCallbacks.push(callback);
 }
 
 /**
@@ -10653,7 +10660,11 @@ if (rateLimit) {
     // Published event pages, replies, the door and shared workouts (_EVENT_SHARE_RE): each has a limit of
     // its own (rateLimit.js). A room full of guests is one address, and 30 a minute
     // would lock most of them out of their own tickets at the door.
-    skip: (req) => _RATE_LIMIT_BYPASS_ENV || !!req.user?.id || _EVENT_SHARE_RE.test(req.path) || _HEALTH_PROBE_RE.test(req.path) || _STRIPE_WEBHOOK_RE.test(req.path) || req.path === "/api/auth/csrf-token" || req.path === "/api/metrics/vitals" || req.path === "/api/client-error" || req.path === "/api/world/perf-telemetry" || req.path === "/api/auth/register" || req.path === "/api/auth/login" || req.path === "/api/auth/refresh" || isPairedDeviceRequest(req),
+    // /api/system/health is the connection banner's poll target: it must
+    // answer for anonymous callers at poll cadence, so it is exempt from
+    // this anonymous cap and carries its own dedicated bucket instead
+    // (read.system-health, mounted on the route).
+    skip: (req) => _RATE_LIMIT_BYPASS_ENV || !!req.user?.id || _EVENT_SHARE_RE.test(req.path) || _HEALTH_PROBE_RE.test(req.path) || _STRIPE_WEBHOOK_RE.test(req.path) || req.path === "/api/system/health" || req.path === "/api/auth/csrf-token" || req.path === "/api/metrics/vitals" || req.path === "/api/client-error" || req.path === "/api/world/perf-telemetry" || req.path === "/api/auth/register" || req.path === "/api/auth/login" || req.path === "/api/auth/refresh" || isPairedDeviceRequest(req),
     keyGenerator: (req) => globalThis._ipKeyGenerator?.(req.ip) || req.ip,  // Sprint 32 (E5) IPv6-safe
     message: { ok: false, error: "Rate limit exceeded. Authenticate for higher limits.", code: "ANON_RATE_LIMIT" },
     standardHeaders: true,
@@ -27744,6 +27755,86 @@ async function maybeRunLocalUpgrade() {
 }
 // ================= END ABSTRACTION GOVERNOR =================
 
+// Post-processing for DTU creates that opt into deferral (the HTTP create
+// route): enrichment steps that scan existing records run after the new
+// record persists and the response returns, serially, off the request
+// path. A full queue sheds the job (logged) instead of running it
+// inline: inline-under-load put the scan back on the request path at
+// the busiest moment. The periodic backstop below re-runs the
+// idempotent steps; a graceful shutdown drains what is pending.
+const _dtuPostQueue = createPostProcessingQueue({
+  maxPending: parsePostQueueMax(),
+  onError: (err, label) => structuredLog("warn", "dtu_post_processing_failed", {
+    label,
+    error: String(err?.message || err),
+  }),
+  onDrop: (label, reason) => structuredLog("warn", "dtu_post_processing_dropped", { label, reason }),
+});
+function _enqueueDtuPostProcessing(run, opts) {
+  _dtuPostQueue.enqueue(run, opts);
+}
+
+// Periodic backstop for shed/lost enrichment. Only the idempotent
+// steps replay: shadow promotion (existing-pattern check makes a
+// rerun a no-op) over the most recent records, plus tier maintenance.
+// Decay, world-model reinforcement, and the institutional record are
+// not idempotent and are not replayed — a shed job loses those for
+// that record, which the drop log above makes visible.
+function _runDtuPostBackstop() {
+  _enqueueDtuPostProcessing(async () => {
+    const recent = [...STATE.dtus.values()]
+      .filter((d) => d && !isShadowDTU(d))
+      .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")))
+      .slice(0, 20);
+    for (const dtu of recent) {
+      if (!STATE.dtus.has(dtu.id)) continue;
+      try {
+        const promo = maybeShadowPromotion(dtu);
+        if (promo.promoted) {
+          pipeAudit("dtu.shadow_promotion", "Auto-promoted pattern to shadow DTU (backstop)", {
+            id: dtu.id, shadowId: promo.shadowId, invariants: promo.invariants,
+          });
+        }
+      } catch (e) { observe(e, "dtu_post_backstop_shadow_promotion"); }
+      try { await yieldToTraffic(); } catch { /* best-effort */ }
+    }
+    saveStateDebounced();
+  }, { key: "dtu-shadow-backstop", label: "dtu.backstop.shadow-promotion" });
+  _enqueueDtuPostProcessing(async () => {
+    try { enforceTierBudgets(); } catch (e) { observe(e, "tier_budget_enforcement_backstop"); }
+    try { await maybeRunLocalUpgrade(); } catch (e) { observe(e, "local_upgrade_attempt_backstop"); }
+    saveStateDebounced();
+  }, { key: "dtu-tier-maintenance", label: "dtu.backstop.tier-maintenance" });
+}
+if (!READ_REPLICA && !HEARTBEAT_ONLY && process.env.NODE_ENV !== "test") {
+  const backstopMs = Number(process.env.CONCORD_DTU_POST_BACKSTOP_MS);
+  const intervalMs = Number.isInteger(backstopMs) && backstopMs >= 0
+    ? Math.min(Math.max(backstopMs, backstopMs === 0 ? 0 : 10_000), 3_600_000)
+    : 300_000;
+  if (intervalMs > 0) {
+    const backstopTimer = setInterval(_runDtuPostBackstop, intervalMs);
+    backstopTimer.unref?.();
+  }
+}
+
+// Drain pending enrichment before the database closes, bounded so a
+// stuck job cannot hold shutdown past its budget. Enrichment that
+// lands here mutates state after the shutdown snapshot, so persist it
+// synchronously while the handle is still open.
+registerShutdownCallback(async () => {
+  const before = _dtuPostQueue.stats();
+  if (!before.pending && !before.running) return;
+  const result = await _dtuPostQueue.drain({ timeoutMs: 3000 });
+  structuredLog(result.drained ? "info" : "warn", "shutdown_dtu_post_queue_drained", {
+    drained: result.drained, pending: result.pending,
+  });
+  if (_dtuPostQueue.stats().completed > before.completed) {
+    try { saveStateSync(); } catch (e) {
+      structuredLog("warn", "shutdown_dtu_post_queue_save_failed", { error: String(e?.message || e) });
+    }
+  }
+}, { beforeDbClose: true, tag: "dtu-post-queue-drain" });
+
 async function pipelineCommitDTU(ctx, dtu, opts={}) {
   if (dtu && Array.isArray(dtu.tags)) dtu.tags = scrubStoredTags(dtu.tags);
   // DEDUP GATE: block templates and exact title dupes (system-generated only)
@@ -27849,42 +27940,49 @@ async function pipelineCommitDTU(ctx, dtu, opts={}) {
   }
   p.status = "approved";
 
-  // ===== QUALITY PIPELINE BACKEND ENHANCEMENTS =====
-  // [NEW] Coherence Audit — cross-check claims vs invariants internally
-  try {
-    const _coherence = coherenceAudit(dtu);
-    if (!_coherence.ok) {
-      pipeAudit("dtu.coherence_warning", "Internal coherence issues detected", {
-        proposalId: p.id,
-        issues: _coherence.issues.slice(0, 5)
-      });
-      // Don't reject — just warn. The DTU may still be valuable.
-    }
-  } catch (_e) { logger.debug('server', 'silent catch', { error: _e?.message }); }
+  // Quality enhancements scan existing records and never change whether
+  // this record persists, so a deferred create runs them from the
+  // post-processing queue after responding; other callers keep the
+  // original inline order.
+  const _runQualityEnhancements = () => {
+    // ===== QUALITY PIPELINE BACKEND ENHANCEMENTS =====
+    // [NEW] Coherence Audit — cross-check claims vs invariants internally
+    try {
+      const _coherence = coherenceAudit(dtu);
+      if (!_coherence.ok) {
+        pipeAudit("dtu.coherence_warning", "Internal coherence issues detected", {
+          proposalId: p.id,
+          issues: _coherence.issues.slice(0, 5)
+        });
+        // Don't reject — just warn. The DTU may still be valuable.
+      }
+    } catch (_e) { logger.debug('server', 'silent catch', { error: _e?.message }); }
 
-  // [NEW] Shadow Promotion — if pattern seen 3+ times, auto-create shadow DTU
-  try {
-    const _promo = maybeShadowPromotion(dtu);
-    if (_promo.promoted) {
-      pipeAudit("dtu.shadow_promotion", "Auto-promoted pattern to shadow DTU", {
-        proposalId: p.id,
-        shadowId: _promo.shadowId,
-        invariants: _promo.invariants
-      });
-    }
-  } catch (_e) { logger.debug('server', 'silent catch', { error: _e?.message }); }
+    // [NEW] Shadow Promotion — if pattern seen 3+ times, auto-create shadow DTU
+    try {
+      const _promo = maybeShadowPromotion(dtu);
+      if (_promo.promoted) {
+        pipeAudit("dtu.shadow_promotion", "Auto-promoted pattern to shadow DTU", {
+          proposalId: p.id,
+          shadowId: _promo.shadowId,
+          invariants: _promo.invariants
+        });
+      }
+    } catch (_e) { logger.debug('server', 'silent catch', { error: _e?.message }); }
 
-  // [NEW] Crispness Decay — reduce crispness of older DTUs on same topic
-  try {
-    const _decay = applyCrispnessDecay(dtu);
-    if (_decay.decayed > 0) {
-      pipeAudit("dtu.crispness_decay", `Decayed ${_decay.decayed} older DTUs on overlapping topic`, {
-        proposalId: p.id,
-        decayed: _decay.decayed
-      });
-    }
-  } catch (_e) { logger.debug('server', 'silent catch', { error: _e?.message }); }
-  // ===== END QUALITY PIPELINE BACKEND ENHANCEMENTS =====
+    // [NEW] Crispness Decay — reduce crispness of older DTUs on same topic
+    try {
+      const _decay = applyCrispnessDecay(dtu);
+      if (_decay.decayed > 0) {
+        pipeAudit("dtu.crispness_decay", `Decayed ${_decay.decayed} older DTUs on overlapping topic`, {
+          proposalId: p.id,
+          decayed: _decay.decayed
+        });
+      }
+    } catch (_e) { logger.debug('server', 'silent catch', { error: _e?.message }); }
+    // ===== END QUALITY PIPELINE BACKEND ENHANCEMENTS =====
+  };
+  if (!opts.deferPostProcessing) _runQualityEnhancements();
 
   // Save a lightweight rollback of just this DTU (not full state snapshot —
   // pipeSnapshot() was serializing the ENTIRE state on every DTU write,
@@ -27967,18 +28065,8 @@ async function pipelineCommitDTU(ctx, dtu, opts={}) {
       }
     } catch (_e) { logger.debug('server', 'silent catch', { error: _e?.message }); }
 
-    // ===== AUTO WORLD MODEL UPDATE =====
-    // Every new DTU feeds into the world model: extract entities, detect relations,
-    // find contradictions, update confidence. This makes the world model self-correcting.
-    try { autoUpdateWorldModel(dtu); } catch (e) { observe(e, "auto_world_model_update_on_dtu"); }
-    // ===== END AUTO WORLD MODEL UPDATE =====
-
     // ===== SEMANTIC EMBEDDING (async, never blocks) =====
     embedDTU(dtu).catch(() => {});
-
-    // Keep high-tier sparse & maintain metrics periodically
-    try { enforceTierBudgets(); } catch (e) { observe(e, "tier_budget_enforcement_post_dtu"); }
-    try { await maybeRunLocalUpgrade(); } catch (e) { observe(e, "local_upgrade_attempt_post_dtu"); }
 
     p.status = "installed";
     p.install = { installedAt: nowISO() };
@@ -27986,8 +28074,41 @@ async function pipelineCommitDTU(ctx, dtu, opts={}) {
     pipeWal("proposal.install", { id: p.id, action: p.action });
     pipeAudit("dtu.commit", `DTU committed: ${dtu.title}`, { id: dtu.id, proposalId: p.id, hash: dtu.hash });
 
-    // Record to institutional memory (fire-and-forget)
-    try { recordInstitutionalDecision(STATE, { category: "quality_observation", domain: "dtu", action: "commit", detail: dtu.title?.slice(0, 120), context: { dtuId: dtu.id, source: dtu.source, proposalId: p.id } }); } catch (_e) { logger.debug('server', 'silent', { error: _e?.message }); }
+    // Enrichment that scans existing records: world-model update,
+    // institutional-memory record, and (for a deferred create) the
+    // quality enhancements skipped above. None of it changes whether
+    // this record persists, so a deferred create runs it from the
+    // post-processing queue after responding. A failure there is
+    // logged by the queue and never rolls back the persisted record.
+    const _runPostPersistEnrichment = () => {
+      // A deferred job can land after the record was deleted; enriching
+      // a record that no longer exists would resurrect its side effects.
+      if (opts.deferPostProcessing && !STATE.dtus.has(dtu.id)) return;
+      if (opts.deferPostProcessing) _runQualityEnhancements();
+      // Every new DTU feeds into the world model: extract entities,
+      // detect relations, find contradictions, update confidence.
+      try { autoUpdateWorldModel(dtu); } catch (e) { observe(e, "auto_world_model_update_on_dtu"); }
+      try { recordInstitutionalDecision(STATE, { category: "quality_observation", domain: "dtu", action: "commit", detail: dtu.title?.slice(0, 120), context: { dtuId: dtu.id, source: dtu.source, proposalId: p.id } }); } catch (_e) { logger.debug('server', 'silent', { error: _e?.message }); }
+      // Persist enrichment mutations (shadow records, decay markers,
+      // world-model changes) that landed after the create's own save.
+      if (opts.deferPostProcessing) saveStateDebounced();
+    };
+    // Whole-store maintenance: tier budgets scan every record and the
+    // local upgrade can synthesize new ones. Coalesced when deferred so
+    // a burst of creates schedules it once, not once per create.
+    const _runTierMaintenance = async () => {
+      try { enforceTierBudgets(); } catch (e) { observe(e, "tier_budget_enforcement_post_dtu"); }
+      try { await maybeRunLocalUpgrade(); } catch (e) { observe(e, "local_upgrade_attempt_post_dtu"); }
+      if (opts.deferPostProcessing) saveStateDebounced();
+    };
+
+    if (opts.deferPostProcessing) {
+      await _enqueueDtuPostProcessing(_runPostPersistEnrichment, { label: "dtu.create.enrichment" });
+      await _enqueueDtuPostProcessing(_runTierMaintenance, { key: "dtu-tier-maintenance", label: "dtu.create.tier-maintenance" });
+    } else {
+      _runPostPersistEnrichment();
+      await _runTierMaintenance();
+    }
 
     return { ok:true, dtu, proposalId: p.id };
   } catch (e) {
@@ -28555,7 +28676,10 @@ register("dtu", "create", async (ctx, input) => {
     dtu.meta.skipAutoTag = true;
   }
 
-  const _commit = await pipelineCommitDTU(ctx, dtu, { op: 'dtu.create', allowRewrite: true, userInitiated: isUserInitiated, promotePublic: typeof _promotePublic !== 'undefined' && _promotePublic, contentClass: dtu.contentClass, ...(_publicFeedItem ? { minScore: 1 } : {}), ...(_autoSourceCitation ? { minScore: 1 } : {}) });
+  // Deferral is set by the HTTP create route on the server-made ctx,
+  // never from caller input: internal macro callers keep synchronous
+  // enrichment because they may read its effects immediately.
+  const _commit = await pipelineCommitDTU(ctx, dtu, { op: 'dtu.create', allowRewrite: true, userInitiated: isUserInitiated, promotePublic: typeof _promotePublic !== 'undefined' && _promotePublic, contentClass: dtu.contentClass, deferPostProcessing: ctx?.deferDtuPostProcessing === true, ...(_publicFeedItem ? { minScore: 1 } : {}), ...(_autoSourceCitation ? { minScore: 1 } : {}) });
   if (!_commit || _commit.ok === false) {
     ctx.log("dtu.create.reject", `DTU not committed: ${title}`, { id: dtu.id, reason: _commit?.error });
     return {
@@ -47959,6 +48083,72 @@ register("search", "query", (ctx, input) => {
   return { ok: true, query: q, count: results.length, dtus: results };
 });
 
+// Semantic search over the caller's visible DTUs. Callers (ranked search,
+// federation search) already invoke this macro and expect a results
+// array; it previously existed only in the worker runtime, which the
+// macro pool deliberately bypasses for search because the worker
+// snapshot has no viewer visibility filter. Registering it here keeps
+// the visibility rule in one place: userVisibleDTUs decides the pool,
+// semanticSearch only ranks inside it.
+register("search", "semantic", async (ctx, input = {}) => {
+  const q = String(input.q || input.query || "").slice(0, 500);
+  const embedderAvailable = isEmbeddingAvailable();
+  if (!q) return { ok: true, query: q, results: [], total: 0, mode: "none", embedderAvailable };
+  const limit = clamp(Number(input.limit || 20), 1, 100);
+  const viewerForms = viewerIdFormsFromCtx(ctx);
+  const pool = userVisibleDTUs(viewerForms.length ? viewerForms : viewerIdFromCtx(ctx));
+  const byId = new Map(pool.map((d) => [d.id, d]));
+  const shape = (dtu, score) => ({
+    id: dtu.id,
+    dtuId: dtu.id,
+    title: dtu.title || "",
+    tier: dtu.tier || "regular",
+    tags: dtu.tags || [],
+    domain: dtu.domain || null,
+    score: Math.round((score || 0) * 1000) / 1000,
+    summary: (dtu.human?.summary || dtu.cretiHuman || "").slice(0, 300),
+    createdAt: dtu.createdAt || null,
+  });
+  const hits = await semanticSearch(q, pool, { lens: input.lens || null, topK: limit });
+  const semanticResults = (hits || [])
+    .filter((hit) => byId.has(hit.id))
+    .map((hit) => shape(byId.get(hit.id), hit.score));
+  if (semanticResults.length > 0) {
+    return { ok: true, query: q, results: semanticResults, total: semanticResults.length, mode: "semantic", embedderAvailable };
+  }
+  // No embedder, no vectors for this pool, or no semantic hit: rank by
+  // keyword overlap inside the same visibility pool and label it.
+  // Returning a silent empty array here made a missing embedder look
+  // like "no matches" to every caller.
+  const tokens = [...new Set(q.toLowerCase().split(/[^a-z0-9]+/).filter((t) => t.length >= 3))];
+  const phrase = q.toLowerCase();
+  const scored = [];
+  for (const dtu of pool) {
+    if (input.lens && dtu.tier !== "hyper" && dtu.tier !== "mega") {
+      const tags = Array.isArray(dtu.tags) ? dtu.tags : [];
+      if (!tags.some((t) => String(t).toLowerCase() === String(input.lens).toLowerCase())) continue;
+    }
+    const title = String(dtu.title || "").toLowerCase();
+    const tagText = (Array.isArray(dtu.tags) ? dtu.tags.join(" ") : "").toLowerCase();
+    const body = [
+      dtu.human?.summary, dtu.cretiHuman, dtu.content,
+      ...(dtu.core?.definitions || []), ...(dtu.core?.claims || []),
+      ...(dtu.core?.invariants || []),
+    ].filter(Boolean).join(" ").toLowerCase();
+    let score = 0;
+    for (const token of tokens) {
+      if (title.includes(token)) score += 3;
+      if (tagText.includes(token)) score += 2;
+      if (body.includes(token)) score += 1;
+    }
+    if (phrase.length >= 3 && (title.includes(phrase) || body.includes(phrase))) score += 5;
+    if (score > 0) scored.push(shape(dtu, score / (tokens.length * 6 + 5)));
+  }
+  scored.sort((a, b) => b.score - a.score);
+  const results = scored.slice(0, limit);
+  return { ok: true, query: q, results, total: results.length, mode: "keyword-fallback", embedderAvailable };
+});
+
 register("search", "reindex", (_ctx, _input) => {
   try {
   rebuildSearchIndex();
@@ -63048,18 +63238,38 @@ app.get("/api/lattice/beacon", (_req, res) => {
   }
 });
 
-// System health — guidance panel + resonance lens
-app.get("/api/system/health", (req, res) => {
+// System health — guidance panel + resonance lens. Mounted under its
+// own rate bucket (read.system-health): exempt from the anonymous
+// 30/min cap so the connection banner can poll, but never unbucketed.
+// Non-operator callers get a cached minimal payload (status + reduced
+// brains, identical for anonymous and members) computed at most every
+// 2s, without scanning the DTU store; the full operational payload is
+// operator-only and computed per request.
+let _systemHealthPublicCache = { at: 0, body: null };
+app.get("/api/system/health", perEndpointRateLimit("read.system-health"), (req, res) => {
   try {
+    if (!viewerCanSeeBrainUrls(req.user)) {
+      const now = Date.now();
+      if (!_systemHealthPublicCache.body || now - _systemHealthPublicCache.at >= 2000) {
+        _systemHealthPublicCache = {
+          at: now,
+          body: {
+            ok: true,
+            health: {
+              status: "operational",
+              brains: brainStatusForViewer(typeof getBrainStatus === "function" ? getBrainStatus() : {}, null),
+            },
+          },
+        };
+      }
+      res.setHeader("Cache-Control", "private, max-age=2");
+      return res.json(_systemHealthPublicCache.body);
+    }
+    res.setHeader("Cache-Control", "private, no-store");
     const dtus = dtusArray();
     const total = dtus.length;
     const sessions = STATE.sessions?.size || 0;
     const brainStatus = brainStatusForViewer(typeof getBrainStatus === "function" ? getBrainStatus() : {}, req.user);
-    // Instance runtime detail (uptime, memory, DTU/session counts, store
-    // status, scheduler stats) is operator-only — the same viewer scoping
-    // brainStatusForViewer applies to the brain block above. Members and
-    // anonymous callers get the status signal and nothing operational.
-    const operatorViewer = viewerCanSeeBrainUrls(req.user);
     const uptime = process.uptime();
 
     // Heartbeat liveness. `__governorTickAt` is stamped on EVERY governorTick
@@ -63123,10 +63333,7 @@ app.get("/api/system/health", (req, res) => {
           }).length,
         },
     };
-    return res.json({
-      ok: true,
-      health: operatorViewer ? health : { status: health.status, brains: brainStatus },
-    });
+    return res.json({ ok: true, health });
   } catch (e) {
     return res.status(500).json({ ok: false, error: String(e?.message || e) });
   }
@@ -63393,6 +63600,7 @@ app.get("/api/search/ranked", asyncHandler(async (req, res) => {
   const ranked = ranking.rankResults(raw, STATE, {
     q,
     userId: req.user?.id,
+    userIdForms: viewerIdFormsFromCtx(makeCtx(req)),
     allowedScopes: scopes,
     requestedDomain,
   }).slice(0, limit);
@@ -63400,7 +63608,11 @@ app.get("/api/search/ranked", asyncHandler(async (req, res) => {
   // Record into history if authenticated.
   if (req.user?.id) ranking.recordSearchHistory(req.user.id, q);
 
-  res.json({ ok: true, q, total: ranked.length, results: ranked });
+  res.json({
+    ok: true, q, total: ranked.length, results: ranked,
+    mode: semantic?.mode || "unavailable",
+    embedderAvailable: semantic?.embedderAvailable ?? null,
+  });
 }));
 
 // Search history + saved searches (per user).
@@ -81233,6 +81445,48 @@ if (READ_REPLICA && db) {
 
 const server = SHOULD_LISTEN ? app.listen(PORT, () => {
   structuredLog("info", "server_listening", { url: `http://localhost:${PORT}`, statusUrl: `http://localhost:${PORT}/api/status` });
+  // Optional read-replica workers (CONCORD_WORKERS, default 1 = this
+  // process alone). The primary keeps its port and all writes; replicas
+  // serve vetted pure-read GETs on the following ports for the read
+  // router / reverse proxy in front. A replica never spawns its own.
+  if (!READ_REPLICA && !HEARTBEAT_ONLY) {
+    const { total, clamped, invalid } = parseWorkerCount();
+    if (invalid) structuredLog("warn", "replica_workers_invalid_count", { detail: "CONCORD_WORKERS is not a positive integer; running single-process" });
+    if (clamped) structuredLog("warn", "replica_workers_clamped", { total });
+    if (total > 1) {
+      const { ok, plan, error } = planReplicaWorkers({ total, basePort: PORT });
+      if (!ok) {
+        structuredLog("warn", "replica_workers_not_started", { error, basePort: PORT, total });
+      } else {
+        const replicas = spawnReplicaWorkers({
+          plan,
+          entry: __serverFileURLToPath(import.meta.url),
+          log: structuredLog,
+        });
+        registerShutdownCallback(() => replicas.stop());
+        structuredLog("info", "replica_workers_started", { total, replicas: plan });
+      }
+    }
+  }
+  // A spawned replica exits when its primary is gone, even if the
+  // primary was killed before shutdown callbacks could stop it.
+  // Externally managed replicas do not carry the parent pid and are
+  // unaffected. A replica is read-only, so exiting needs no flush.
+  if (READ_REPLICA) {
+    const parentPid = Number(process.env.CONCORD_REPLICA_PARENT_PID);
+    const parentStart = process.env.CONCORD_REPLICA_PARENT_START || null;
+    if (Number.isInteger(parentPid) && parentPid > 1 && parentPid !== process.pid) {
+      const parentWatch = setInterval(() => {
+        // parentAlive also checks the start time / ppid, so a reused
+        // pid belonging to a stranger does not keep this replica alive.
+        if (!parentAlive(parentPid, parentStart)) {
+          structuredLog("warn", "replica_parent_gone_exiting", { parentPid });
+          process.exit(0);
+        }
+      }, 5000);
+      parentWatch.unref?.();
+    }
+  }
   const signalReady = () => {
     // Signal PM2 that we're ready to accept connections (ecosystem.config has wait_ready: true)
     if (typeof process.send === "function") {
@@ -97839,6 +98093,12 @@ export const __TEST__ = Object.freeze({
   _promoteClusterBatch,
   _isHiddenSystemDtu,
   userVisibleDTUs,
+  // DTU create post-processing queue (deferred enrichment): lets a test
+  // prove the response returned before enrichment ran, then drain it.
+  dtuPostQueueStats: () => _dtuPostQueue.stats(),
+  drainDtuPostQueue: (opts) => _dtuPostQueue.drain(opts),
+  runDtuPostBackstop: () => _runDtuPostBackstop(),
+  shutdownCallbackTags: () => shutdownCallbacks.map((cb) => cb.__shutdownTag || cb.name || "anon"),
   searchArchivedDtus,
   formatDtuHitsForPrompt,
   _consoRejected,
