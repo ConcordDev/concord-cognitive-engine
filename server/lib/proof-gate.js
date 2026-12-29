@@ -76,23 +76,105 @@ export function classifyAmenable(claim) {
 // The brain is asked for a fenced ```smt block; be liberal in what we accept
 // (```smt / ```smt2 / ```lisp / ```scheme) and fall back to grabbing the balanced
 // S-expression region that contains a (check-sat).
+// ── SMT script validation (injection-proofing) ─────────────────────────────
+// A formalisation is data, never a program: only an allowlist of top-level
+// SMT-LIB commands may appear, exactly one (check-sat) and it must be last,
+// and no command that prints, mutates checker state, or reads a model may
+// appear at any depth. Without this, `(echo "unsat")` before a satisfiable
+// negation spoofs the verdict word, and push/pop or a second check-sat
+// changes which assertion set the verdict describes.
+const SMT_ALLOWED_COMMANDS = new Set([
+  "set-logic", "declare-const", "declare-fun", "declare-sort",
+  "define-fun", "define-sort", "assert", "check-sat",
+]);
+const SMT_FORBIDDEN_HEADS = new Set([
+  "echo", "push", "pop", "reset", "reset-assertions", "exit", "get-model",
+  "get-value", "get-proof", "get-unsat-core", "get-assertions", "get-info",
+  "get-option", "set-option", "set-info", "check-sat-assuming",
+]);
+
+// Tokenise SMT-LIB respecting ; comments, "strings" and |quoted symbols|.
+// Returns nested arrays / atom strings, or null on unbalanced input.
+function parseSexprs(text) {
+  const roots = [];
+  const stack = [roots];
+  let i = 0;
+  while (i < text.length) {
+    const c = text[i];
+    if (/\s/.test(c)) { i += 1; continue; }
+    if (c === ";") { while (i < text.length && text[i] !== "\n") i += 1; continue; }
+    if (c === "(") { const node = []; stack[stack.length - 1].push(node); stack.push(node); i += 1; continue; }
+    if (c === ")") { if (stack.length === 1) return null; stack.pop(); i += 1; continue; }
+    if (c === '"') {
+      let j = i + 1;
+      while (j < text.length && text[j] !== '"') { if (text[j] === "\\") j += 1; j += 1; }
+      if (j >= text.length) return null;
+      stack[stack.length - 1].push(text.slice(i, j + 1)); i = j + 1; continue;
+    }
+    if (c === "|") {
+      const j = text.indexOf("|", i + 1);
+      if (j < 0) return null;
+      stack[stack.length - 1].push(text.slice(i, j + 1)); i = j + 1; continue;
+    }
+    let j = i;
+    while (j < text.length && !/[\s();]/.test(text[j])) j += 1;
+    stack[stack.length - 1].push(text.slice(i, j)); i = j;
+  }
+  return stack.length === 1 ? roots : null;
+}
+
+function hasForbiddenHead(node) {
+  if (!Array.isArray(node)) return false;
+  // Commands are not terms: no command head (allowed or forbidden) may
+  // nest inside another command.
+  if (typeof node[0] === "string"
+    && (SMT_FORBIDDEN_HEADS.has(node[0]) || SMT_ALLOWED_COMMANDS.has(node[0]))) return true;
+  return node.some(hasForbiddenHead);
+}
+
+/**
+ * Validate an SMT-LIB formalisation script. Returns { ok, reason }.
+ * Requires at least one assert, only allowlisted top-level commands, and
+ * at most one (check-sat), which must be the final command.
+ */
+export function validateSmt(smt) {
+  const body = String(smt || "").trim();
+  if (!body) return { ok: false, reason: "empty" };
+  if (body.length > SMT_MAX_BYTES) return { ok: false, reason: "too_large" };
+  const forms = parseSexprs(body);
+  if (!forms || !forms.length) return { ok: false, reason: "unbalanced" };
+  let asserts = 0;
+  let checkSats = 0;
+  for (let idx = 0; idx < forms.length; idx += 1) {
+    const form = forms[idx];
+    if (!Array.isArray(form) || typeof form[0] !== "string") {
+      return { ok: false, reason: "not_a_command" };
+    }
+    if (!SMT_ALLOWED_COMMANDS.has(form[0])) return { ok: false, reason: `command_not_allowed:${form[0]}` };
+    if (form.slice(1).some(hasForbiddenHead)) return { ok: false, reason: "forbidden_command" };
+    if (form[0] === "assert") asserts += 1;
+    if (form[0] === "check-sat") {
+      checkSats += 1;
+      if (form.length !== 1) return { ok: false, reason: "check_sat_args" };
+      if (idx !== forms.length - 1) return { ok: false, reason: "check_sat_not_last" };
+    }
+  }
+  if (checkSats > 1) return { ok: false, reason: "multiple_check_sat" };
+  if (!asserts) return { ok: false, reason: "no_assert" };
+  return { ok: true, reason: null, hasCheckSat: checkSats === 1 };
+}
+
 export function extractSmt(text) {
   const raw = String(text || "");
   const fence = raw.match(/```(?:smt2?|lisp|scheme|z3)?\s*([\s\S]*?)```/i);
-  let body = fence ? fence[1] : raw;
-  // Keep only from the first declaration/assert to the check-sat (inclusive).
-  const start = body.search(/\(\s*(declare-|assert|set-logic|define-)/);
-  const end = body.search(/\(\s*check-sat\s*\)/);
-  if (start >= 0 && end >= 0) {
-    body = body.slice(start, end + body.slice(end).indexOf(")") + 1);
-  }
-  body = body.trim();
+  let body = (fence ? fence[1] : raw).trim();
   if (!body || body.length > SMT_MAX_BYTES) return null;
-  if (!/\(\s*check-sat\s*\)/.test(body)) {
-    // Be forgiving: append a check-sat if the brain forgot it but gave assertions.
-    if (/\(\s*assert\b/.test(body)) body += "\n(check-sat)";
-    else return null;
-  }
+  // The whole fenced body must be the script: anything before the first
+  // command or after check-sat is rejected by validateSmt, never sliced
+  // away (slicing is what let an injected echo hide).
+  const v = validateSmt(body);
+  if (!v.ok) return null;
+  if (!v.hasCheckSat) body += "\n(check-sat)"; // brain forgot it but gave assertions
   return body;
 }
 
@@ -106,10 +188,36 @@ function locateZ3() {
  * result ∈ "sat" | "unsat" | "unknown" | null. available:false ⇒ no Z3 binary.
  * Injectable for tests via opts.runner(smtlib) → { available, result, raw }.
  */
+// Parse checker stdout strictly: the first non-empty line must be exactly
+// the verdict word, no error forms anywhere, and no second verdict line
+// (a model may follow sat only when the script asked for one). Anything
+// else is inconclusive — never scan for the first verdict-looking word,
+// which an echoed string could spoof.
+export function parseZ3Output(out, { expectModel = false } = {}) {
+  const text = String(out || "");
+  if (/\(error\b/.test(text)) return null;
+  const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
+  if (!lines.length || !/^(sat|unsat|unknown)$/.test(lines[0])) return null;
+  const rest = lines.slice(1);
+  if (rest.some((l) => /^(sat|unsat|unknown)$/.test(l))) return null;
+  if (rest.length && !expectModel) return null;
+  return lines[0];
+}
+
 export async function runZ3(smtlib, opts = {}) {
+  const expectModel = /\(\s*get-model\s*\)/.test(String(smtlib || ""));
   if (typeof opts.runner === "function") {
-    try { return await opts.runner(smtlib); }
-    catch (e) { return { available: false, result: null, raw: String(e?.message || e) }; }
+    try {
+      const r = await opts.runner(smtlib);
+      if (!r || r.available !== true) return { available: false, result: null, raw: String(r?.raw || "") };
+      let result = ["sat", "unsat", "unknown"].includes(r.result) ? r.result : null;
+      // A structured result that contradicts its own raw output is not
+      // evidence: raw must parse to the same verdict when present.
+      if (result && typeof r.raw === "string" && r.raw.trim()) {
+        if (parseZ3Output(r.raw, { expectModel }) !== result) result = null;
+      }
+      return { available: true, result, raw: String(r.raw || ""), timedOut: r.timedOut === true };
+    } catch (e) { return { available: false, result: null, raw: String(e?.message || e) }; }
   }
   const z3 = opts.z3Path || locateZ3();
   const timeoutMs = opts.timeoutMs || DEFAULT_TIMEOUT_MS;
@@ -126,8 +234,13 @@ export async function runZ3(smtlib, opts = {}) {
           if (err && (err.code === "ENOENT" || /ENOENT|not found/i.test(String(err.message)))) {
             return resolve({ available: false, result: null, raw: String(stderr || err.message) });
           }
-          const first = (out.match(/\b(sat|unsat|unknown)\b/) || [])[1] || null;
-          resolve({ available: true, result: first, raw: out.trim() || String(stderr || "") });
+          if (err && (err.killed || err.signal)) {
+            return resolve({ available: true, result: null, timedOut: true, raw: out.trim() || "timeout" });
+          }
+          if (err) {
+            return resolve({ available: true, result: null, raw: out.trim() || String(stderr || err.message) });
+          }
+          resolve({ available: true, result: parseZ3Output(out, { expectModel }), raw: out.trim() || String(stderr || "") });
         },
       );
     } catch (e) {
@@ -168,11 +281,15 @@ export async function formaliseClaim(claim, opts = {}) {
     }
   } catch (e) {
     try { logger.debug?.("proof-gate", "formalise_failed", { error: e?.message }); } catch { /* ignore */ }
-    return null;
+    return { smt: null, raw: "", reason: "brain_error" };
   }
-  if (/;\s*UNFORMALISABLE/i.test(text)) return { smt: null, raw: text, unformalisable: true };
+  if (/;\s*UNFORMALISABLE/i.test(text)) return { smt: null, raw: text, unformalisable: true, reason: "explicit_unformalisable" };
+  if (!text.trim()) return { smt: null, raw: text, reason: "empty_output" };
   const smt = extractSmt(text);
-  return smt ? { smt, raw: text } : { smt: null, raw: text };
+  // Empty/garbage/injected output is a failed attempt, not a property of
+  // the claim: only the explicit marker is unformalisable. The rest is
+  // retryable so a later run can formalise it.
+  return smt ? { smt, raw: text } : { smt: null, raw: text, reason: "invalid_formalisation" };
 }
 
 // ── Prepared formalisation (no model call) ───────────────────────────────────
@@ -181,21 +298,29 @@ export async function formaliseClaim(claim, opts = {}) {
 // `formalisation` so the verdict stays auditable against what was checked.
 export function normalisePreparedSmt(smt) {
   const body = String(smt || "").trim();
-  if (!body || body.length > SMT_MAX_BYTES) return null;
-  if (!/\(\s*assert\b/.test(body)) return null;
-  return /\(\s*check-sat\s*\)/.test(body) ? body : `${body}\n(check-sat)`;
+  const v = validateSmt(body);
+  if (!v.ok) return null;
+  return v.hasCheckSat ? body : `${body}\n(check-sat)`;
 }
 
 async function fetchCounterexample(smt, opts) {
   // Second run only after `sat`: appending (get-model) to the first run would
   // make an `unsat` script end in a checker error. The model of the negated
-  // claim is the counterexample; keep it verbatim.
-  if (/\(\s*get-model\s*\)/.test(smt)) return null;
+  // claim is the counterexample; keep it verbatim. A sat verdict with no
+  // real model is not a refutation anyone can audit, so return null and
+  // let the caller degrade to unknown.
   const z = await runZ3(`${smt}\n(get-model)`, { runner: opts.z3Runner, z3Path: opts.z3Path, timeoutMs: opts.timeoutMs });
-  if (!z.available) return null;
+  if (!z.available || z.result !== "sat") return null;
   const raw = String(z.raw || "").trim();
   const model = raw.replace(/^sat\b\s*/i, "").trim();
-  return model || raw || null;
+  if (!model || /\(error\b/.test(model)) return null;
+  const forms = parseSexprs(model);
+  if (!forms || forms.length !== 1 || !Array.isArray(forms[0])) return null;
+  const hasDecls = /\(\s*declare-(const|fun)\b/.test(smt);
+  const defines = forms[0].filter((f) => Array.isArray(f) && f[0] === "define-fun");
+  if (hasDecls && !defines.length) return null;
+  if (!hasDecls && model !== "()" && !defines.length) return null;
+  return model;
 }
 
 /**
@@ -203,7 +328,7 @@ async function fetchCounterexample(smt, opts) {
  * call. Same verdict vocabulary as proveClaim.
  */
 export async function provePreparedSmt(smt, opts = {}) {
-  return proveClaim({ ...opts, claim: opts.claim || "", smt });
+  return proveClaim({ ...opts, claim: opts.claim || "", smt, useLean: opts.useLean === true });
 }
 
 // ── Orchestrator ─────────────────────────────────────────────────────────────
@@ -217,29 +342,38 @@ export async function provePreparedSmt(smt, opts = {}) {
 export async function proveClaim(opts = {}) {
   const claim = String(opts.claim || "").trim();
   const preparedRaw = opts.smt ?? opts.preparedSmt ?? opts.formalisation ?? null;
-  const out = { attempted: false, amenable: false, verdict: "not_amenable", result: null, smt: null, formalisation: null, counterexample: null, engine: null, signals: [], z3Available: null };
+  // cost: brain call 5, each checker run 1 (probe, check, get-model, lean).
+  // Every spend is counted so batch caps bound real work, including the
+  // second z3 run for a counterexample and the Lean escalation brain.
+  const out = { attempted: false, amenable: false, verdict: "not_amenable", reason: null, result: null, smt: null, formalisation: null, counterexample: null, engine: null, signals: [], z3Available: null, cost: 0, checkerRuns: 0, brainCalls: 0 };
+  const spendChecker = () => { out.checkerRuns += 1; out.cost += 1; };
+  const spendBrain = () => { out.brainCalls += 1; out.cost += 5; };
 
   let smt = null;
   if (preparedRaw != null) {
     smt = normalisePreparedSmt(preparedRaw);
     out.amenable = true;
-    if (!smt) { out.verdict = "unformalisable"; return out; }
+    if (!smt) { out.verdict = "unknown"; out.reason = "invalid_formalisation"; return out; }
   } else {
     const cls = classifyAmenable(claim);
     out.amenable = cls.amenable;
     out.signals = cls.signals;
-    if (!cls.amenable) return out;
+    if (!cls.amenable) { out.reason = cls.reason; return out; }
 
     // Check Z3 availability BEFORE spending a brain call — a quick (check-sat) on a
     // trivial script tells us whether the binary exists without a real proof.
+    spendChecker();
     const probe = await runZ3("(check-sat)", { runner: opts.z3Runner, z3Path: opts.z3Path, timeoutMs: 2000 });
     out.z3Available = probe.available === true;
-    if (!out.z3Available) { out.verdict = "unavailable"; return out; }
+    if (!out.z3Available) { out.verdict = "unavailable"; out.reason = "checker_unavailable"; return out; }
+    if (probe.result !== "sat") { out.verdict = "unknown"; out.reason = probe.timedOut ? "checker_timeout" : "checker_error"; return out; }
 
     out.attempted = true;
+    if (typeof opts.brainFn === "function") spendBrain();
     const f = await formaliseClaim(claim, { brainFn: opts.brainFn });
-    if (!f) { out.verdict = "unavailable"; return out; } // no brain wired
-    if (f.unformalisable || !f.smt) { out.verdict = "unformalisable"; out.smt = f.smt || null; out.formalisation = out.smt; return out; }
+    if (!f) { out.verdict = "unavailable"; out.reason = "formalisation_unavailable"; return out; } // no brain wired
+    if (f.unformalisable) { out.verdict = "unformalisable"; out.reason = "explicit_unformalisable"; return out; }
+    if (!f.smt) { out.verdict = "unavailable"; out.reason = f.reason || "formalisation_unavailable"; return out; }
     smt = f.smt;
   }
   out.attempted = true;
@@ -247,15 +381,27 @@ export async function proveClaim(opts = {}) {
   out.formalisation = smt;
   out.engine = "z3";
 
+  spendChecker();
   const z = await runZ3(smt, { runner: opts.z3Runner, z3Path: opts.z3Path, timeoutMs: opts.timeoutMs });
   out.z3Available = z.available === true;
-  if (!out.z3Available) { out.verdict = "unavailable"; out.z3Raw = z.raw; return out; }
+  if (!out.z3Available) { out.verdict = "unavailable"; out.reason = "checker_unavailable"; out.z3Raw = z.raw; return out; }
   out.result = z.result;
   out.z3Raw = z.raw;
   if (z.result === "unsat") { out.verdict = "proven"; out.verifier = "z3"; return out; }   // negation impossible ⇒ claim valid
   if (z.result === "sat") {
-    out.verdict = "refuted"; out.verifier = "z3";     // negation has a model ⇒ counterexample
+    spendChecker();
     out.counterexample = await fetchCounterexample(smt, opts);
+    if (!out.counterexample) {
+      // Sat with no auditable model is inconclusive, never a refutation.
+      out.verdict = "unknown"; out.verifier = "z3"; out.reason = "counterexample_unavailable";
+      return out;
+    }
+    out.verdict = "refuted"; out.verifier = "z3";     // negation has a model ⇒ counterexample
+    return out;
+  }
+  if (z.result !== "unknown") {
+    out.verdict = "unknown"; out.verifier = "z3";
+    out.reason = z.timedOut ? "checker_timeout" : "checker_error";
     return out;
   }
 
@@ -263,12 +409,14 @@ export async function proveClaim(opts = {}) {
   // nonlinear). Escalate to Lean 4, which CAN express those, as a deeper fallback.
   // Lean only ever upgrades unknown→proven (a failed Lean proof attempt is NOT a
   // disproof, so it never produces "refuted"). No-op when Lean isn't installed.
-  out.verdict = "unknown"; out.verifier = "z3";
-  if (opts.useLean !== false && claim) {
+  out.verdict = "unknown"; out.verifier = "z3"; out.reason = "checker_unknown";
+  if (opts.useLean !== false && claim && typeof opts.brainFn === "function") {
+    spendBrain();
     const lean = await tryLean(claim, opts);
+    if (lean?.attempted) spendChecker(); // the lean type-check run
     if (lean) {
-      out.lean = { attempted: true, available: lean.available, source: lean.source || null };
-      if (lean.verdict === "proven") { out.verdict = "proven"; out.verifier = "lean"; out.engine = "lean"; }
+      out.lean = { attempted: lean.attempted === true, available: lean.available, source: lean.source || null };
+      if (lean.verdict === "proven") { out.verdict = "proven"; out.reason = null; out.verifier = "lean"; out.engine = "lean"; out.formalisation = lean.source || smt; }
     }
   }
   return out;
@@ -292,6 +440,7 @@ export function extractLean(text) {
   if (!body || body.length > SMT_MAX_BYTES) return null;
   if (/--\s*UNPROVABLE/i.test(body)) return null;
   if (!/\btheorem\b|\bexample\b|\blemma\b/.test(body)) return null;
+  if (/\b(sorry|admit|axiom)\b/.test(body)) return null;
   return body;
 }
 
@@ -400,8 +549,25 @@ export function persistProvenClaim(db, { claim, verdict, smt = null, creatorId =
       const row = db.prepare("SELECT id, data FROM dtus WHERE id = ?").get(targetId);
       if (!row) return { ok: false, reason: "dtu_not_found", dtuId: targetId };
       let data;
-      try { data = JSON.parse(row.data || "{}"); } catch { data = {}; }
-      if (!data || typeof data !== "object" || Array.isArray(data)) data = {};
+      // Corrupt stored data is never "repaired" by overwriting it with an
+      // empty object: refuse and leave the original bytes untouched.
+      try { data = JSON.parse(row.data || "{}"); } catch { return { ok: false, reason: "corrupt_dtu_data", dtuId: targetId }; }
+      if (!data || typeof data !== "object" || Array.isArray(data)) return { ok: false, reason: "corrupt_dtu_data", dtuId: targetId };
+      if (data.meta != null && (typeof data.meta !== "object" || Array.isArray(data.meta))) {
+        return { ok: false, reason: "corrupt_dtu_data", dtuId: targetId };
+      }
+      const formalisation = scrutiny?.formalisation ?? smt ?? null;
+      const counter = scrutiny?.counterexample ?? counterexample ?? null;
+      const hasCounter = typeof counter === "string" ? counter.trim().length > 0
+        : Array.isArray(counter) ? counter.length > 0
+        : Boolean(counter && typeof counter === "object" && Object.keys(counter).length);
+      if ((normalised === "proved" || normalised === "refuted")
+        && !(typeof formalisation === "string" && formalisation.trim())) {
+        return { ok: false, reason: "formalisation_required", dtuId: targetId };
+      }
+      if (normalised === "refuted" && !hasCounter) {
+        return { ok: false, reason: "counterexample_required", dtuId: targetId };
+      }
       const record = {
         ...(scrutiny && typeof scrutiny === "object" ? scrutiny : {}),
         verdict: normalised,
@@ -420,6 +586,10 @@ export function persistProvenClaim(db, { claim, verdict, smt = null, creatorId =
     }
   }
   if (!text || (verdict !== "proven" && verdict !== "refuted")) return { ok: false, reason: "not_sound_verdict" };
+  if (!(typeof smt === "string" && smt.trim())) return { ok: false, reason: "formalisation_required" };
+  if (verdict === "refuted" && !(typeof counterexample === "string" && counterexample.trim())) {
+    return { ok: false, reason: "counterexample_required" };
+  }
   const dtuId = "dtu_proof_" + createHash("sha256").update(text).digest("hex").slice(0, 24);
   const author = creatorId || "concord-lattice";
   const now = new Date().toISOString();
@@ -463,7 +633,7 @@ export function persistProvenClaim(db, { claim, verdict, smt = null, creatorId =
  * @returns {Promise<{ checked:number, proven:number, refuted:number, results:object[] }>}
  */
 export async function verifyConclusions(conclusions, opts = {}) {
-  const max = Math.max(1, Math.min(10, opts.max ?? 3));
+  const max = Number.isInteger(opts.max) ? Math.max(1, Math.min(10, opts.max)) : 3;
   const list = (Array.isArray(conclusions) ? conclusions : [])
     .map((c) => String(c || "").trim())
     .filter(Boolean);
@@ -486,4 +656,4 @@ export async function verifyConclusions(conclusions, opts = {}) {
   return out;
 }
 
-export default { classifyAmenable, extractSmt, runZ3, formaliseClaim, proveClaim, provePreparedSmt, normalisePreparedSmt, verifyConclusions, persistProvenClaim, runLean, extractLean };
+export default { classifyAmenable, extractSmt, validateSmt, parseZ3Output, runZ3, formaliseClaim, proveClaim, provePreparedSmt, normalisePreparedSmt, verifyConclusions, persistProvenClaim, runLean, extractLean };

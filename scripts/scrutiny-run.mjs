@@ -13,7 +13,8 @@
 //
 // Environment (flags win):
 //   SCRUTINY_SEED_DIR    seed pack directory (default server/data/seed)
-//   SCRUTINY_STATE_PATH  resume/cache state file
+//   SCRUTINY_STATE_PATH  resume/cache state file (default: beside the
+//                        seed dir, never inside it)
 //   SCRUTINY_MAX_CLAIMS  claims sent to a checker per run (default 25)
 //   SCRUTINY_MAX_COST    cost units per run (default 25)
 //   SCRUTINY_USE_MODEL   "1" allows model formalisation of claims that
@@ -34,12 +35,18 @@ import { runScrutiny } from "../server/lib/scrutiny-run.js";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_SEED_DIR = path.resolve(HERE, "..", "server", "data", "seed");
 
+function parseCap(name, raw) {
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < 0) throw new Error(`${name} must be a non-negative integer`);
+  return n;
+}
+
 export function parseArgs(argv, env = process.env) {
   const opts = {
     seedDir: env.SCRUTINY_SEED_DIR || DEFAULT_SEED_DIR,
     statePath: env.SCRUTINY_STATE_PATH || undefined,
-    maxClaims: Number(env.SCRUTINY_MAX_CLAIMS || 25),
-    maxCost: Number(env.SCRUTINY_MAX_COST || 25),
+    maxClaims: parseCap("SCRUTINY_MAX_CLAIMS", env.SCRUTINY_MAX_CLAIMS || 25),
+    maxCost: parseCap("SCRUTINY_MAX_COST", env.SCRUTINY_MAX_COST || 25),
     useModel: env.SCRUTINY_USE_MODEL === "1",
     write: false,
     json: false,
@@ -49,14 +56,16 @@ export function parseArgs(argv, env = process.env) {
     if (a === "--write") opts.write = true;
     else if (a === "--use-model") opts.useModel = true;
     else if (a === "--json") opts.json = true;
-    else if (a === "--seed-dir") opts.seedDir = argv[++i];
-    else if (a === "--state") opts.statePath = argv[++i];
-    else if (a === "--max-claims") opts.maxClaims = Number(argv[++i]);
-    else if (a === "--max-cost") opts.maxCost = Number(argv[++i]);
+    else if (a === "--seed-dir" || a === "--state" || a === "--max-claims" || a === "--max-cost") {
+      const value = argv[++i];
+      if (value === undefined || value.startsWith("--")) throw new Error(`${a} requires a value`);
+      if (a === "--seed-dir") opts.seedDir = value;
+      else if (a === "--state") opts.statePath = value;
+      else if (a === "--max-claims") opts.maxClaims = parseCap("--max-claims", value);
+      else opts.maxCost = parseCap("--max-cost", value);
+    }
     else throw new Error(`unknown argument: ${a}`);
   }
-  if (!Number.isFinite(opts.maxClaims) || opts.maxClaims < 0) throw new Error("--max-claims must be a non-negative number");
-  if (!Number.isFinite(opts.maxCost) || opts.maxCost < 0) throw new Error("--max-cost must be a non-negative number");
   return opts;
 }
 
@@ -71,7 +80,8 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
       `scrutiny: packs=${summary.packs} dtus=${summary.dtus} processed=${summary.processed} `
       + `skipped=${summary.skippedUnchanged} checkedClaims=${summary.checkedClaims} `
       + `cost=${summary.costUsed} capped=${summary.capped} `
-      + `proved=${v.proved} refuted=${v.refuted} unknown=${v.unknown} not_checkable=${v.not_checkable}`
+      + `proved=${v.proved} refuted=${v.refuted} unknown=${v.unknown} not_checkable=${v.not_checkable} `
+      + `invalid=${summary.invalidDtus} packsSkipped=${summary.packsSkipped} errors=${summary.errors.length}`
       + (opts.write ? "" : " (dry run: pass --write to record verdicts)"),
     );
   }

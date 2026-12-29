@@ -37,6 +37,12 @@ data/
 server/data/*
 !server/data/seed/
 !server/data/seed/**
+# Scrutiny resume state/locks and engine venvs are operator-local,
+# never committed (the seed negation above would otherwise allow them).
+server/data/seed/scrutiny-state.json*
+**/scrutiny-state.json*
+**/*.scrutiny-state.json*
+server/.venv/
 
 # Authored Godot hub NPC data (schedules / dialogue / affinity). The root
 # `data/` rule above would otherwise swallow world-lens-godot/data/npcs/**.

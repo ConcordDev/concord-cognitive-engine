@@ -51,9 +51,22 @@ const rInv = (a) => (a.n === 0n ? null : rat(a.d, a.n)); // rat() normalizes the
 const rEq = (a, b) => a.n === b.n && a.d === b.d;
 const rIs = (a, v) => a.n === BigInt(v) && a.d === 1n;
 const rNum = (a) => Number(a.n) / Number(a.d);
+const MAX_SCI_EXPONENT = 1000;
 function ratFromDecimal(s) {
   const m = /^([+-]?)(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/.exec(s);
   if (!m || (m[2] === "" && !m[3])) throw new Error(`bad number "${s}"`);
+  // Exact rationals materialise 10^|exponent| as a BigInt: cap the
+  // exponent (and mantissa size) so 1e100000000 is refused by name
+  // instead of allocating an unbounded integer.
+  if ((m[2].length + (m[3] || "").length) > MAX_SCI_EXPONENT) {
+    throw new Error(`number mantissa too large (max ${MAX_SCI_EXPONENT} digits)`);
+  }
+  if (m[4] !== undefined) {
+    const expDigits = m[4].replace(/^[+-]/, "").replace(/^0+/, "");
+    if (expDigits.length > 4 || Number(expDigits || "0") > MAX_SCI_EXPONENT) {
+      throw new Error(`scientific notation exponent too large (max ${MAX_SCI_EXPONENT})`);
+    }
+  }
   const int = m[2] || "0";
   const frac = m[3] || "";
   const scale = 10n ** BigInt(frac.length);
@@ -69,8 +82,10 @@ function ratFromDecimal(s) {
   return v;
 }
 function ratPow(a, r) {
-  // rational^rational only when exact: integer exponents
+  // rational^rational only when exact: integer exponents, bounded so a
+  // huge exponent stays symbolic instead of materialising a giant BigInt.
   if (r.d !== 1n) return null;
+  if (r.n > 1000n || r.n < -1000n) return null;
   if (r.n >= 0n) return rat(a.n ** r.n, a.d ** r.n);
   const pos = ratPow(a, rat(-r.n));
   return pos === null ? null : rInv(pos);

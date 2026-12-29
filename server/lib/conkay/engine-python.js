@@ -18,9 +18,17 @@ export function engineVenvRoot(env = process.env) {
   return env.CONKAY_VENV_ROOT || PROJECT_VENV_ROOT;
 }
 
+const SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+function segment(value, what) {
+  if (typeof value !== "string" || !SEGMENT.test(value) || value.includes("..")) {
+    throw new Error(`invalid engine ${what}: ${JSON.stringify(value)}`);
+  }
+  return value;
+}
+
 /** Project-venv path for one engine binary, e.g. engineBinPath("cad-occ"). */
 export function engineBinPath(name, bin = "python", env = process.env) {
-  return path.join(engineVenvRoot(env), name, "bin", bin);
+  return path.join(engineVenvRoot(env), segment(name, "name"), "bin", segment(bin, "binary"));
 }
 
 /**
