@@ -2732,3 +2732,208 @@ describe("scrutiny cure7 — state symlink write-through", () => {
       "symlink preserved under quarantine name");
   });
 });
+
+describe("scrutiny cure8 — planted DTU cache reserved/malformed labels", () => {
+  it("a planted DTU record for a malformed or reserved label is rechecked, never skipped", async () => {
+    const cases = [
+      { d: dtu("d1", [42]), claim: {
+        claim: "[malformed claim: core.claims[0] (number)]", verdict: "not_checkable",
+        formalisation: null, engine: null, counterexample: null,
+        reason: "no_formal_content", version: SCRUTINY_VERSION } },
+      { d: dtu("d1", ["[malformed claim: core.claims[0] (null)]"], { machine: { smt: SMT_TRUE } }),
+        claim: {
+          claim: "[malformed claim: core.claims[0] (null)]", verdict: "proved",
+          formalisation: SMT_TRUE, engine: "z3", counterexample: null,
+          reason: null, version: SCRUTINY_VERSION } },
+      { d: dtu("d1", [`[claim count exceeds ${MAX_CLAIMS_PER_DTU}: remaining claims not checked]`],
+          { machine: { smt: SMT_TRUE } }),
+        claim: {
+          claim: `[claim count exceeds ${MAX_CLAIMS_PER_DTU}: remaining claims not checked]`,
+          verdict: "proved", formalisation: SMT_TRUE, engine: "z3",
+          counterexample: null, reason: null, version: SCRUTINY_VERSION } },
+    ];
+    for (const { d, claim } of cases) {
+      const dir = await seedDirWith([d]);
+      const hash = dtuHash(d);
+      const record = {
+        verdict: claim.verdict, hash, version: SCRUTINY_VERSION, scope: "private",
+        checkedAt: new Date().toISOString(), engine: claim.engine, claims: [claim],
+      };
+      const statePath = path.join(dir, "state.json");
+      await writeFile(statePath, JSON.stringify({
+        version: SCRUTINY_VERSION,
+        dtus: { [`d1\u0000${hash}`]: { hash, record } }, claims: {},
+      }));
+      const summary = await runScrutiny({ seedDir: dir, statePath, deps: {
+        z3Runner: z3Stub({ "(+ n 0)": "unsat" }),
+      } });
+      assert.equal(summary.skippedUnchanged, 0, claim.claim);
+      assert.equal(summary.verdicts.unknown, 1, claim.claim);
+      assert.equal(summary.verdicts.proved, 0, claim.claim);
+      assert.equal(summary.verdicts.not_checkable, 0, claim.claim);
+    }
+  });
+});
+
+describe("scrutiny cure8 — manifest appearing after listing", () => {
+  it("rechecked at pack read: appearing after listing scans and writes nothing", async () => {
+    const dir = await seedDirWith([dtu("d1", ["Meaning is what a life makes of its limits"])]);
+    await rm(path.join(dir, "manifest.json"));
+    const before = await readFile(path.join(dir, "pack.json"), "utf8");
+    const summary = await runScrutiny({ seedDir: dir, write: true, deps: {
+      fileHooks: { onPacksListed: async () => {
+        await writeFile(path.join(dir, "manifest.json"), JSON.stringify({ packs: [] }));
+      } },
+    } });
+    assert.equal(summary.packs, 0);
+    assert.equal(summary.dtus, 0);
+    assert.ok(summary.errors.some((e) => e.reason === "manifest_changed_during_scan"),
+      JSON.stringify(summary.errors));
+    assert.equal(await readFile(path.join(dir, "pack.json"), "utf8"), before,
+      "pack not written under a manifest that excludes it");
+  });
+
+  it("rechecked at pack flush: appearing during checking refuses the write and stops reads", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "scrutiny-"));
+    const spec = { solverId: "math.symbolic", expected: { result: 4 } };
+    const packA = JSON.stringify([dtu("a", ["the result is 4"], { machine: { numericCheck: spec } })]);
+    await writeFile(path.join(dir, "a.json"), packA);
+    await writeFile(path.join(dir, "b.json"),
+      JSON.stringify([dtu("b", ["Meaning is what a life makes of its limits"])]));
+    const summary = await runScrutiny({ seedDir: dir, write: true, deps: {
+      runSelected: async () => {
+        await writeFile(path.join(dir, "manifest.json"), JSON.stringify({ packs: [] }));
+        return { status: "PASS", outputs: { result: 4 } };
+      },
+    } });
+    assert.equal(summary.verdicts.proved, 1, "checked verdict still counts");
+    assert.equal(summary.packs, 1, "second pack not read after the manifest appeared");
+    assert.ok(summary.errors.some((e) => e.reason === "manifest_changed_during_scan"),
+      JSON.stringify(summary.errors));
+    assert.equal(await readFile(path.join(dir, "a.json"), "utf8"), packA,
+      "flush refused: pack byte-identical");
+  });
+});
+
+describe("scrutiny cure8 — post-install identity: parent/state symlink retarget", () => {
+  it("state symlink retargeted during the save is named, never followed", async () => {
+    const dir = await seedDirWith([dtu("d1", ["Meaning is what a life makes of its limits"])]);
+    const targetA = path.join(dir, "a-state.json");
+    const targetB = path.join(dir, "b-state.json");
+    await writeFile(targetA, JSON.stringify({ version: SCRUTINY_VERSION, dtus: {}, claims: {} }));
+    const statePath = path.join(dir, "state.json");
+    await symlink(targetA, statePath);
+    let swapped = false;
+    const summary = await runScrutiny({ seedDir: dir, statePath, deps: {
+      fileHooks: { onStateTmpWritten: async () => {
+        if (swapped) return;
+        swapped = true;
+        await rm(statePath);
+        await symlink(targetB, statePath);
+      } },
+    } });
+    assert.ok(summary.errors.some((e) => /state_changed_during_run:state parent or symlink retargeted/.test(e.reason)),
+      JSON.stringify(summary.errors));
+    await assert.rejects(() => access(targetB), "retargeted destination never written");
+    assert.ok(Object.keys(JSON.parse(await readFile(targetA, "utf8")).dtus).length > 0,
+      "install stayed on the pinned destination and was named misdirected");
+  });
+
+  it("state parent symlink retargeted during the save installs pinned and is named", async () => {
+    const dir = await seedDirWith([dtu("d1", ["Meaning is what a life makes of its limits"])]);
+    const real = path.join(dir, "real");
+    const other = path.join(dir, "other");
+    await mkdir(real);
+    await mkdir(other);
+    const linkdir = path.join(dir, "linkdir");
+    await symlink(real, linkdir);
+    const statePath = path.join(linkdir, "state.json");
+    let swapped = false;
+    const summary = await runScrutiny({ seedDir: dir, statePath, deps: {
+      fileHooks: { onStateTmpWritten: async () => {
+        if (swapped) return;
+        swapped = true;
+        await rm(linkdir);
+        await symlink(other, linkdir);
+      } },
+    } });
+    assert.ok(summary.errors.some((e) => /state_changed_during_run:state parent or symlink retargeted/.test(e.reason)),
+      JSON.stringify(summary.errors));
+    assert.ok(!summary.errors.some((e) => /state_write_failed/.test(e.reason)),
+      JSON.stringify(summary.errors));
+    assert.ok(Object.keys(JSON.parse(
+      await readFile(path.join(real, "state.json"), "utf8")).dtus).length > 0,
+      "state installed in the pinned parent, not stranded");
+    await assert.rejects(() => access(path.join(other, "state.json")),
+      "retargeted parent never written");
+  });
+
+  it("pack parent symlink retargeted during the write is named misdirected", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "scrutiny-"));
+    await mkdir(path.join(dir, "real"));
+    await mkdir(path.join(dir, "other"));
+    const spec = { solverId: "math.symbolic", expected: { result: 4 } };
+    const pack = JSON.stringify([dtu("d1", ["the result is 4"], { machine: { numericCheck: spec } })]);
+    await writeFile(path.join(dir, "real", "pack.json"), pack);
+    await writeFile(path.join(dir, "other", "pack.json"), pack);
+    await symlink(path.join(dir, "real"), path.join(dir, "sub"));
+    await writeFile(path.join(dir, "manifest.json"),
+      JSON.stringify({ packs: [{ file: "sub/pack.json" }] }));
+    let swapped = false;
+    const summary = await runScrutiny({ seedDir: dir, write: true, deps: {
+      runSelected: async () => ({ status: "PASS", outputs: { result: 4 } }),
+      fileHooks: { onPackTmpWritten: async () => {
+        if (swapped) return;
+        swapped = true;
+        await rm(path.join(dir, "sub"));
+        await symlink(path.join(dir, "other"), path.join(dir, "sub"));
+      } },
+    } });
+    assert.ok(summary.errors.some((e) => /pack_changed_during_run:pack path retargeted/.test(e.reason)),
+      JSON.stringify(summary.errors));
+    assert.ok((await readFile(path.join(dir, "real", "pack.json"), "utf8")).includes("scrutiny"),
+      "record installed in the pinned directory");
+    assert.equal(await readFile(path.join(dir, "other", "pack.json"), "utf8"), pack,
+      "retargeted pack untouched");
+  });
+});
+
+describe("scrutiny cure8 — prune order and aside naming", () => {
+  it("prunes the claim cache before DTU records, oldest first within each", () => {
+    const state = { version: SCRUTINY_VERSION,
+      claims: { c1: { pad: "x".repeat(MAX_STATE_BYTES) }, c2: { pad: "y" } },
+      dtus: { d1: { pad: "z".repeat(1000) } } };
+    const { prunedClaimKeys, prunedDtuKeys } = serializeStateBounded(state);
+    assert.deepEqual(prunedClaimKeys, ["c1"], "oldest claim pruned first");
+    assert.deepEqual(prunedDtuKeys, [], "DTU records survive while claim cache remains");
+  });
+
+  it("a preserved aside is named by its real path, never a dead /proc/self/fd path", async () => {
+    const dir = await seedDirWith([dtu("d1", ["the result is 4"], {
+      machine: { numericCheck: { solverId: "math.symbolic", expected: { result: 4 } } },
+    })]);
+    const packPath = path.join(dir, "pack.json");
+    const original = await readFile(packPath, "utf8");
+    const external = JSON.stringify([dtu("external", ["Meaning is what a life makes of its limits"])]);
+    let recreated = false;
+    const summary = await runScrutiny({ seedDir: dir, write: true, deps: {
+      runSelected: async () => ({ status: "PASS", outputs: { result: 4 } }),
+      fileHooks: { onPackBeforeInstall: async () => {
+        if (recreated) return;
+        recreated = true;
+        // Destination was renamed aside and verified; a third party
+        // recreates the pack path before the link install.
+        await writeFile(packPath, external);
+      } },
+    } });
+    const notice = summary.errors.find((e) => /pack_changed_during_run/.test(e.reason));
+    assert.ok(notice, JSON.stringify(summary.errors));
+    assert.ok(!notice.reason.includes("/proc/self/fd"), notice.reason);
+    const aside = notice.reason.split("original preserved at ")[1]?.replace(/\)$/, "");
+    assert.ok(aside && aside.startsWith(dir), notice.reason);
+    assert.equal(await readFile(aside, "utf8"), original,
+      "named aside path is openable and holds the original pack");
+    assert.equal(await readFile(packPath, "utf8"), external,
+      "recreated pack preserved, never renamed over");
+  });
+});

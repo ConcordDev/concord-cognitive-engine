@@ -39,7 +39,8 @@
 // are checked once, claims per DTU are bounded (excess is an
 // explicit claim_count_exceeded unknown, the duplicate scan itself
 // is bounded claim_scan_exceeded, generated sentinel/malformed
-// labels are reserved so a stated claim cannot collide with one,
+// labels are reserved so a stated claim cannot collide with one
+// and a planted claim/DTU cache record carrying one is rechecked,
 // and routing threads one extraction through every claim instead
 // of re-extracting per claim), and per-run claim/cost caps bound the work that
 // reaches a checker; cost counts every checker run (probe, check,
@@ -71,10 +72,18 @@
 // pack/state writes re-verify destination identity+content at
 // install time by rename-aside/restore (a FIFO/directory/edit
 // swapped in during checking or during the tmp write is
-// preserved, never renamed over; quarantine verifies likewise); a present manifest is
+// preserved, never renamed over; quarantine verifies likewise),
+// installs run through pinned parent handles, and post-install
+// identity is rechecked so a pack/state parent or state symlink
+// retargeted during the write is named as a misdirected write
+// rather than reported landed (aside names are real paths, never
+// dead /proc/self/fd paths); a present manifest is
 // authoritative, so an invalid/outside/corrupt/oversized/over-cap
 // manifest scans nothing and only a missing one falls back to
-// the directory scan, which is itself bounded (opendir, first
+// the directory scan — and a manifest appearing or changing after
+// listing is rechecked before every pack read and at pack flush,
+// stopping reads and refusing writes under the stale listing —
+// which is itself bounded (opendir, first
 // MAX_PACKS names kept) with truncation past the pack cap
 // reported with counts; pack/state/manifest reads are
 // regular-file-only,
@@ -96,8 +105,10 @@
 // mirroring every production bound, and "__proto__"-style keys
 // are ordinary keys throughout; state saves throttle on a
 // doubling interval, unchanged state is not rewritten, and
-// state is pruned least-recently-used-first (recency refreshed on
-// cache hits) to its own read bound, committed and reported with
+// state is pruned claim-cache-first, then DTU records (the claim
+// cache is the redundant copy), least-recently-used-first within
+// each (recency refreshed on cache hits), to its own read bound,
+// committed and reported with
 // a running total only once the pruned text persists (named
 // state_pruned), instead of growing into quarantine; and pack
 // rewrites patch only the meta.scrutiny
@@ -976,6 +987,12 @@ function validClaimRecord(r, claim, ctx = null) {
   // trusted record is mirrored into the pack verbatim.
   if (!isPlainObject(r) || !exactKeys(r, CLAIM_RECORD_KEYS)) return false;
   if (r.claim !== claim || r.version !== SCRUTINY_VERSION) return false;
+  // A generated label is never a checked claim: production records
+  // it unknown (malformed/reserved/sentinel) and never caches it, so
+  // a planted claim/DTU record carrying one — proved under a
+  // sentinel's name, or not_checkable for a malformed entry — is
+  // rechecked, never trusted as a skip.
+  if (typeof claim === "string" && RESERVED_CLAIM_LABEL.test(claim)) return false;
   if (!VERDICTS.includes(r.verdict) || r.verdict === "unknown") return false;
   if (r.reason !== null && !boundedText(r.reason, MAX_REASON_TEXT)) return false;
   const route = ctx
@@ -1141,6 +1158,9 @@ function validDtuRecord(record, hash, claims, ctx = null) {
   if (typeof record.checkedAt !== "string" || record.checkedAt.length > 64
     || !Number.isFinite(Date.parse(record.checkedAt))) return false;
   if (!Array.isArray(record.claims) || record.claims.length !== claims.length) return false;
+  // Any malformed/reserved/sentinel entry makes the DTU record
+  // uncacheable whatever the planted claim records say.
+  if (ctx?.entries?.some((entry) => entry.malformed)) return false;
   if (!record.claims.every((r, i) => validClaimRecord(r, claims[i], ctx))) return false;
   if ((record.engine ?? null) !== engineSummary(record.claims)) return false;
   return record.verdict === aggregateVerdict(record.claims);
@@ -1221,7 +1241,9 @@ async function syncDirBestEffort(file) {
 // the link install is no-overwrite, so a file created meanwhile is
 // preserved and the write reports "changed". The original file
 // mode is carried onto the replacement. Exported for tests;
-// `hooks.onTmpWritten(file, tmp)` is a test seam for the swap races.
+// `hooks.onTmpWritten(file, tmp)` and `hooks.onBeforeInstall(file)`
+// (after the destination is renamed aside and verified, before the
+// link install) are test seams for the swap races.
 // Returns { ok:true, ino, dev } | { ok:false, reason, aside? }.
 export async function writeGuardedAtomic(file, text, expected = {}, hooks = {}) {
   const tmp = `${file}.tmp-${process.pid}-${randomUUID()}`;
@@ -1235,6 +1257,7 @@ export async function writeGuardedAtomic(file, text, expected = {}, hooks = {}) 
     } finally { await handle.close(); }
     await hooks.onTmpWritten?.(file, tmp);
     if (expected.ino === undefined || expected.ino === null) {
+      await hooks.onBeforeInstall?.(file);
       try {
         await link(tmp, file);
       } catch (e) {
@@ -1270,6 +1293,14 @@ export async function writeGuardedAtomic(file, text, expected = {}, hooks = {}) 
       }
     }
     try { await chmod(tmp, asideEntry.mode & 0o7777); } catch { /* keep tmp mode */ }
+    try {
+      await hooks.onBeforeInstall?.(file);
+    } catch (e) {
+      // Never strand the verified original aside unnamed.
+      try { await restoreAside(aside, file); }
+      catch { return { ok: false, reason: "changed", aside, linkError: e }; }
+      throw e;
+    }
     try {
       await link(tmp, file);
     } catch (e) {
@@ -1346,18 +1377,73 @@ export async function writeConfinedPackAtomic(seedReal, realFile, text, expected
       ino: expected.ino, dev: expected.dev,
       raw: expected.raw, maxBytes: MAX_PACK_BYTES,
     }, hooks);
+    // The install ran through the pinned /proc/self/fd parent, so
+    // aside/tmp names in its result are dead paths once this handle
+    // closes. Name the real parent path the operator can open.
+    const realName = (value) => (typeof value === "string" && pinnedParent !== parent
+      ? value.split(pinnedParent).join(parent) : value);
     if (!written.ok) {
       return {
         ok: false,
+        aside: written.aside ? realName(written.aside) : null,
         reason: written.reason === "changed"
           ? "pack_changed_during_run:outside change preserved, verdicts not written to pack"
-            + (written.aside ? ` (original preserved at ${written.aside})` : "")
-          : `pack_write_failed:${written.reason}`,
+            + (written.aside ? ` (original preserved at ${realName(written.aside)})` : "")
+          : `pack_write_failed:${realName(written.reason)}`,
       };
     }
-    return { ok: true };
+    return { ok: true, ino: written.ino, dev: written.dev };
   } catch (e) {
     return { ok: false, reason: `pack_write_failed:${String(e?.message || e).slice(0, 120)}` };
+  } finally {
+    try { await dirHandle.close(); } catch { /* already closed */ }
+  }
+}
+
+// State install through a pinned parent directory handle: the
+// parent must still be the directory pinned at load, and the
+// tmp/rename/link install runs through /proc/self/fd/<dirfd> where
+// available, so a parent symlink retargeted during the tmp write
+// cannot redirect the state into a different directory (or strand
+// the tmp name there and fail unnamed). Aside/tmp names are mapped
+// back to the real parent path before naming — a /proc/self/fd
+// path is dead once the handle closes. Without /proc the verified
+// path is used and the caller's post-install check still names a
+// retarget. Returns the writeGuardedAtomic result shape.
+async function writeStatePinnedAtomic(destPath, text, expected, parentIdentity, hooks = {}) {
+  const parent = path.dirname(path.resolve(destPath));
+  const base = path.basename(destPath);
+  let dirHandle;
+  try {
+    dirHandle = await open(parent, fsConstants.O_RDONLY | (fsConstants.O_NONBLOCK || 0));
+  } catch (e) {
+    return { ok: false, reason: `write_failed:${String(e?.message || e).slice(0, 120)}` };
+  }
+  try {
+    const dirInfo = await dirHandle.stat();
+    if (!dirInfo.isDirectory() || !parentIdentity
+      || dirInfo.ino !== parentIdentity.ino || dirInfo.dev !== parentIdentity.dev) {
+      return { ok: false, reason: "changed" };
+    }
+    let pinnedParent = parent;
+    const procParent = `/proc/self/fd/${dirHandle.fd}`;
+    try {
+      const procStat = await stat(procParent);
+      if (procStat.ino === dirInfo.ino && procStat.dev === dirInfo.dev) {
+        pinnedParent = procParent;
+      }
+    } catch { /* no /proc: verified path fallback */ }
+    const written = await writeGuardedAtomic(path.join(pinnedParent, base), text,
+      expected, hooks);
+    const realName = (value) => (typeof value === "string" && pinnedParent !== parent
+      ? value.split(pinnedParent).join(parent) : value);
+    return {
+      ...written,
+      aside: written.aside ? realName(written.aside) : written.aside,
+      reason: written.reason ? realName(written.reason) : written.reason,
+    };
+  } catch (e) {
+    return { ok: false, reason: `write_failed:${String(e?.message || e).slice(0, 120)}` };
   } finally {
     try { await dirHandle.close(); } catch { /* already closed */ }
   }
@@ -1894,6 +1980,12 @@ const identityKey = (id) => (id ? `${id.dev}:${id.ino}` : null);
 // is named and excluded, never scrutinised as a pack. `hooks` is
 // the readBoundedFile test seam, threaded to the manifest read,
 // plus statePath and the onManifestChecked / onScanComplete seams.
+// Returns { packs, manifest } where manifest is the listing-time
+// baseline ({ present, ino, dev }): the caller rechecks it before
+// every pack read and at pack flush, so a manifest appearing (or
+// changing) after listing is authoritative from that moment —
+// remaining packs are not read and no pack is written under a
+// manifest that may exclude it.
 async function listSeedPacksWithIdentity(seedDir, errors, hooks = {}) {
   const seedReal = await realpath(seedDir);
   const manifestPath = path.join(seedDir, "manifest.json");
@@ -1913,7 +2005,7 @@ async function listSeedPacksWithIdentity(seedDir, errors, hooks = {}) {
   // which is worse than a named no-op the operator can fix.
   if (manifestConfined.outside || manifestConfined.dangling) {
     pushBoundedError(errors, { pack: "manifest.json", reason: "manifest_path_outside_seed_dir" });
-    return [];
+    return { packs: [], manifest: { present: true, ino: null, dev: null } };
   }
   if (!manifestConfined.missing) {
     const manifestIdentity = await identityOf(manifestPath);
@@ -1931,7 +2023,8 @@ async function listSeedPacksWithIdentity(seedDir, errors, hooks = {}) {
                 : manifest.reason === "not_regular_file" ? "manifest_not_regular_file"
                   : "corrupt_manifest",
       });
-      return [];
+      return { packs: [], manifest: { present: true,
+        ino: manifestIdentity?.ino ?? null, dev: manifestIdentity?.dev ?? null } };
     }
     if (!isPlainObject(manifest.value) || !Array.isArray(manifest.value.packs)
       || manifest.value.packs.length > MAX_PACKS) {
@@ -1942,7 +2035,8 @@ async function listSeedPacksWithIdentity(seedDir, errors, hooks = {}) {
           ? `pack_scan_truncated:manifest lists ${manifest.value.packs.length} packs, cap ${MAX_PACKS}`
           : "invalid_manifest",
       });
-      return [];
+      return { packs: [], manifest: { present: true,
+        ino: manifestIdentity?.ino ?? null, dev: manifestIdentity?.dev ?? null } };
     }
     const outcomes = await mapBounded(manifest.value.packs, 64, async (entry) => {
       const file = isPlainObject(entry) ? entry.file : null;
@@ -1984,7 +2078,19 @@ async function listSeedPacksWithIdentity(seedDir, errors, hooks = {}) {
           dev: outcome.identity?.dev ?? null });
       }
     }
-    return packs;
+    // The manifest itself must not have changed while its packs
+    // were being resolved: a swapped/deleted manifest means the
+    // listing no longer reflects the authoritative set.
+    const manifestAfter = await identityOf(manifestPath);
+    if (!manifestAfter || !manifestIdentity
+      || manifestAfter.ino !== manifestIdentity.ino
+      || manifestAfter.dev !== manifestIdentity.dev) {
+      pushBoundedError(errors, { pack: "manifest.json", reason: "manifest_changed_during_scan" });
+      return { packs: [], manifest: { present: true,
+        ino: manifestIdentity?.ino ?? null, dev: manifestIdentity?.dev ?? null } };
+    }
+    return { packs, manifest: { present: true,
+      ino: manifestIdentity.ino, dev: manifestIdentity.dev } };
   }
   // Bounded directory scan: opendir iterates entries without
   // materialising the whole directory (readdir loaded every name,
@@ -2024,7 +2130,7 @@ async function listSeedPacksWithIdentity(seedDir, errors, hooks = {}) {
   const manifestNow = await confinedRealPath(seedReal, manifestPath);
   if (!manifestNow.missing) {
     pushBoundedError(errors, { pack: "manifest.json", reason: "manifest_changed_during_scan" });
-    return [];
+    return { packs: [], manifest: { present: true, ino: null, dev: null } };
   }
   const confinedList = await mapBounded(names, 64, async (name) => {
     const confined = await confinedRealPath(seedReal, path.join(seedDir, name));
@@ -2049,12 +2155,20 @@ async function listSeedPacksWithIdentity(seedDir, errors, hooks = {}) {
       packs.push({ rel: name, ino: identity?.ino ?? null, dev: identity?.dev ?? null });
     }
   });
-  return packs;
+  // Recheck once more after resolving pack identities: a manifest
+  // appearing in that window is still authoritative, and the
+  // caller's per-read recheck covers anything later.
+  const manifestFinal = await confinedRealPath(seedReal, manifestPath);
+  if (!manifestFinal.missing) {
+    pushBoundedError(errors, { pack: "manifest.json", reason: "manifest_changed_during_scan" });
+    return { packs: [], manifest: { present: true, ino: null, dev: null } };
+  }
+  return { packs, manifest: { present: false, ino: null, dev: null } };
 }
 
 // Exported for tests (the truncation report is only visible here).
 export async function listSeedPacksDetailed(seedDir, errors, hooks = {}) {
-  const packs = await listSeedPacksWithIdentity(seedDir, errors, hooks);
+  const { packs } = await listSeedPacksWithIdentity(seedDir, errors, hooks);
   return packs.map((pack) => pack.rel);
 }
 
@@ -2410,14 +2524,46 @@ export async function runScrutiny(opts = {}) {
       }
       sinceSave = 0;
       saveInterval = Math.min(1000, saveInterval * 2);
-      const reportStateChanged = (aside) => {
+      const reportStateChanged = (aside, detail = null) => {
         if (stateChangedReported) return;
         stateChangedReported = true;
         pushBoundedError(summary.errors, {
           pack: null,
-          reason: "state_changed_during_run:outside change preserved, resume cache not overwritten"
+          reason: `state_changed_during_run:${detail
+            || "outside change preserved, resume cache not overwritten"}`
             + (aside ? ` (original preserved at ${aside})` : ""),
         });
+      };
+      // Post-install placement: pre-write checks cannot see a
+      // parent/state symlink retargeted during the tmp write or
+      // install. The install itself is pinned to the load-time
+      // destination, so a retarget means the installed cache is
+      // not where the state path now points — name it and do not
+      // commit baseline/pruning as if the save had landed there;
+      // the retargeted path is never followed.
+      const statePlacementOk = async (written) => {
+        const parentNow = await identityOf(stateParent);
+        const destParentNow = await identityOf(stateDestParent);
+        if (!parentNow || parentNow.ino !== stateParentIdentity?.ino
+          || parentNow.dev !== stateParentIdentity?.dev
+          || !destParentNow || destParentNow.ino !== stateDestParentIdentity?.ino
+          || destParentNow.dev !== stateDestParentIdentity?.dev) return false;
+        if (stateLinkIdentity) {
+          const entry = await lstat(statePath).catch(() => null);
+          if (!entry?.isSymbolicLink() || entry.ino !== stateLinkIdentity.ino
+            || entry.dev !== stateLinkIdentity.dev) return false;
+          let destNow = null;
+          try { destNow = await realpath(statePath); }
+          catch {
+            destNow = path.resolve(
+              path.dirname(path.resolve(statePath)),
+              await readlink(statePath).catch(() => ""));
+          }
+          if (destNow !== stateDestPath) return false;
+        }
+        const destNow = await identityOf(stateDestPath);
+        return Boolean(destNow) && destNow.ino === written.ino
+          && destNow.dev === written.dev;
       };
       try {
         if (stateLinkBroken) { reportStateChanged(null); return; }
@@ -2461,14 +2607,23 @@ export async function runScrutiny(opts = {}) {
         // time: an outside writer landing between the compare
         // above and the install is restored/preserved and named,
         // never overwritten by the stale in-memory copy.
-        const written = await writeGuardedAtomic(stateDestPath, text, {
+        const written = await writeStatePinnedAtomic(stateDestPath, text, {
           ino: stateBaselineIdentity?.ino ?? null,
           dev: stateBaselineIdentity?.dev ?? null,
           raw: stateBaseline, maxBytes: MAX_STATE_BYTES,
-        }, { onTmpWritten: fileHooks.onStateTmpWritten });
+        }, stateDestParentIdentity, {
+          onTmpWritten: fileHooks.onStateTmpWritten,
+          onBeforeInstall: fileHooks.onStateBeforeInstall,
+        });
         if (!written.ok) {
           if (written.reason === "changed") reportStateChanged(written.aside);
           else throw new Error(written.reason);
+          return;
+        }
+        if (!await statePlacementOk(written)) {
+          reportStateChanged(null,
+            "state parent or symlink retargeted during save; installed cache "
+            + "is not at the state path and the retarget was not followed");
           return;
         }
         // Commit pruning only now that the pruned text persisted,
@@ -2498,15 +2653,38 @@ export async function runScrutiny(opts = {}) {
       }
     };
 
-    const packEntries = await listSeedPacksWithIdentity(seedDir, summary.errors,
+    const listing = await listSeedPacksWithIdentity(seedDir, summary.errors,
       { ...fileHooks, statePath });
+    const packEntries = listing.packs;
     const packFiles = packEntries.map((entry) => entry.rel);
+    // Manifest baseline recheck: a manifest appearing (or changing)
+    // after listing is authoritative from that moment. Rechecked
+    // before every pack read, after the read, and at pack flush
+    // (before and after install), so packs it may exclude are not
+    // read or written under the stale listing; named once.
+    const manifestPath = path.join(seedDir, "manifest.json");
+    let manifestChangedReported = false;
+    const manifestUnchanged = async () => {
+      const confined = await confinedRealPath(seedReal, manifestPath);
+      if (!listing.manifest.present) return confined.missing === true;
+      if (!confined.real) return false;
+      const identity = await identityOf(manifestPath);
+      return Boolean(identity) && identity.ino === listing.manifest.ino
+        && identity.dev === listing.manifest.dev;
+    };
+    const reportManifestChanged = () => {
+      if (manifestChangedReported) return;
+      manifestChangedReported = true;
+      pushBoundedError(summary.errors,
+        { pack: "manifest.json", reason: "manifest_changed_during_scan" });
+    };
     // Test seam for the listing->read swap races.
     await fileHooks.onPacksListed?.(packFiles);
     const seenPackIdentities = new Set();
     for (const packEntry of packEntries) {
       const packFile = packEntry.rel;
       const packPath = path.join(seedDir, packFile);
+      if (!await manifestUnchanged()) { reportManifestChanged(); break; }
       // Confinement and listing identity verified on the opened
       // inode (seedReal), not only at listing: a symlink swapped
       // in since listing — outside the seed dir, or to a different
@@ -2530,6 +2708,7 @@ export async function runScrutiny(opts = {}) {
         });
         continue;
       }
+      if (!await manifestUnchanged()) { reportManifestChanged(); break; }
       // One inode, one processing: a pack that was missing at
       // listing and appeared as a hardlink/symlink alias of an
       // already-processed pack is not scrutinised twice.
@@ -2548,6 +2727,9 @@ export async function runScrutiny(opts = {}) {
       const flushPack = async () => {
         if (!write || !packEdits.size) return;
         try {
+          // A manifest appearing/changing during checking is
+          // authoritative before any pack write under the listing.
+          if (!await manifestUnchanged()) { reportManifestChanged(); return; }
           // Re-validate containment at write time (the pack path
           // could have been swapped for a symlink since listing),
           // and write through to the real in-seed target, patching
@@ -2592,10 +2774,30 @@ export async function runScrutiny(opts = {}) {
           const written = await writeConfinedPackAtomic(
             seedReal, confined.real, patched,
             { ino: read.ino, dev: read.dev, raw: read.raw },
-            { onTmpWritten: fileHooks.onPackTmpWritten });
+            { onTmpWritten: fileHooks.onPackTmpWritten,
+              onBeforeInstall: fileHooks.onPackBeforeInstall });
           if (!written.ok) {
             pushBoundedError(summary.errors, { pack: packFile, reason: written.reason });
+            return;
           }
+          // Post-install identity: the install is pinned to the
+          // directory that was read, so a pack parent symlink
+          // retargeted during checking/install leaves the record
+          // in the pinned directory while the pack path now
+          // resolves elsewhere. Name the misdirected write instead
+          // of reporting the pack written.
+          const confinedNow = await confinedRealPath(seedReal, packPath);
+          const identityNow = confinedNow.real
+            ? await identityOf(confinedNow.real) : null;
+          if (!identityNow || identityNow.ino !== written.ino
+            || identityNow.dev !== written.dev) {
+            pushBoundedError(summary.errors, {
+              pack: packFile,
+              reason: "pack_changed_during_run:pack path retargeted during write, "
+                + "installed record is not at the pack path",
+            });
+          }
+          if (!await manifestUnchanged()) reportManifestChanged();
         } catch (e) {
           // Per-pack isolation: one pack's write failure (path
           // swapped mid-run, disk error, unpatchable entry) is

@@ -18,7 +18,8 @@ into a proof of the checked claims. The duplicate scan itself is
 bounded (`claim_scan_exceeded`), and generated sentinel/malformed
 labels are reserved — a stated claim with exactly that text is
 `reserved_claim_label` unknown, never proved under a sentinel's
-name.
+name, and a planted claim/DTU cache record carrying a reserved or
+malformed label is rechecked, never trusted as a skip.
 
 Routing, cheapest sound check first: a prepared SMT-LIB formalisation
 for that claim (`machine.formalisationByClaim[claim]`, or a generic
@@ -113,10 +114,18 @@ and state writes re-verify destination identity and content at
 install time by rename-aside/restore, so a FIFO, directory, or
 outside edit swapped in during checking or during the tmp write
 is preserved and named, never renamed over; state quarantine
-verifies identity the same way. A
+verifies identity the same way. Installs run through pinned
+parent handles and post-install identity is rechecked, so a pack
+or state parent, or the state symlink itself, retargeted during
+the write is named as a misdirected write instead of being
+reported landed (preserved-aside names are real paths). A
 present manifest is authoritative: an invalid, outside, corrupt,
 oversized, torn, or over-cap manifest scans nothing, and only a
-missing manifest falls back to the directory scan, which is
+missing manifest falls back to the directory scan — and a
+manifest appearing or changing after listing is rechecked before
+every pack read and at pack flush, stopping further reads and
+refusing pack writes under the stale listing
+(`manifest_changed_during_scan`). The directory scan is
 bounded without materialising every name; a directory or
 manifest scan past the pack cap is reported as
 `pack_scan_truncated` with counts. Pack/state/manifest reads
@@ -128,8 +137,10 @@ during the run is preserved and named instead of overwritten.
 Failure/output mapping is scan-bounded, `__proto__`-style
 expected/claim keys are ordinary keys, state saves throttle on
 a doubling interval (unchanged state is not rewritten) and
-state is pruned least-recently-used-first (recency refreshed on
-cache hits) to its own read bound — committed and reported with
+state is pruned claim-cache-first, then DTU records (the claim
+cache is the redundant copy), least-recently-used-first within
+each (recency refreshed on cache hits), to its own read bound —
+committed and reported with
 a running total (`state_pruned`, `statePruned` in the summary)
 only once the pruned text persists — instead of growing into
 quarantine, and
