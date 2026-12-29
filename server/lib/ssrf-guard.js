@@ -131,6 +131,11 @@ function isPrivateIPv6(ip) {
   if ((g[0] & 0xfe00) === 0xfc00) return true;                 // unique-local fc00::/7 (incl. cloud metadata fd00:ec2::254)
   if ((g[0] & 0xff00) === 0xff00) return true;                 // multicast ff00::/8
   if (g[0] === 0x2001 && g[1] === 0x0db8) return true;         // documentation 2001:db8::/32
+  if (g[0] === 0x3fff && (g[1] & 0xf000) === 0) return true;   // documentation 3fff::/20 (RFC 9637)
+  if (g[0] === 0x2001 && g[1] === 0x0002) return true;         // benchmarking 2001:2::/48 (RFC 5180)
+  if (g[0] === 0x2001 && (g[1] & 0xfff0) === 0x0020) return true; // ORCHIDv2 2001:20::/28 (RFC 7343)
+  if (g[0] === 0x2001 && (g[1] & 0xfff0) === 0x0010) return true; // ORCHID 2001:10::/28 (deprecated)
+  if (g[0] === 0x5f00) return true;                            // SRv6 SIDs 5f00::/16 (RFC 9602)
   if (g[0] === 0x0100 && g[1] === 0 && g[2] === 0 && g[3] === 0) return true; // discard-only 100::/64
   // 6to4 2002::/16 embeds an IPv4 in bits 16-48 (2002:7f00:1:: is
   // 127.0.0.1): a private embedded address is private; a public one
@@ -141,11 +146,33 @@ function isPrivateIPv6(ip) {
   // IPv4-mapped — check the embedded v4
   const mapped = isIPv4MappedIPv6(s);
   if (mapped && isPrivateIPv4(mapped)) return true;
-  // NAT64 translation prefixes carry an IPv4 in the last 32 bits —
-  // check the embedded v4 the same way. A public embedded address is
-  // the prefix's designed function and stays reachable.
-  const nat64 = nat64EmbeddedIPv4(s);
-  if (nat64 && isPrivateIPv4(nat64)) return true;
+  // NAT64 translation prefixes embed an IPv4 — check every embedding
+  // a translator might read. A public embedded address is the
+  // prefix's designed function and stays reachable.
+  if (nat64EmbedsPrivate(g)) return true;
+  return false;
+}
+
+// NAT64 embeddings. Well-known prefix 64:ff9b::/96 (RFC 6052): the
+// IPv4 is the last 32 bits. Local-use prefix 64:ff9b:1::/48
+// (RFC 8215) uses the RFC 6052 /48 embedding instead: octets 1-2 in
+// bits 48-63, the "u" octet at bits 64-71, octet 3 at bits 72-79,
+// octet 4 at bits 80-87, then a zero suffix — so 127.0.0.1 is
+// 64:ff9b:1:7f00:0:100::, not a last-32 form. A local-use address
+// whose suffix/u bits are non-zero is non-canonical: some stacks
+// still translate the last 32 bits, so that reading is checked too
+// (the canonical form's zero suffix must not be read as 0.0.0.0).
+function nat64EmbedsPrivate(g) {
+  if (g[0] !== 0x64 || g[1] !== 0xff9b) return false;
+  const last32 = embeddedIPv4(g[6], g[7]);
+  if (g[2] === 0 && g[3] === 0 && g[4] === 0 && g[5] === 0) {
+    return isPrivateIPv4(last32); // well-known /96
+  }
+  if (g[2] !== 1) return true; // rest of 64:ff9b::/32 is not global unicast
+  const embedded48 = `${(g[3] >> 8) & 0xff}.${g[3] & 0xff}.${g[4] & 0xff}.${(g[5] >> 8) & 0xff}`;
+  if (isPrivateIPv4(embedded48)) return true;
+  const canonical = (g[4] >> 8) === 0 && (g[5] & 0xff) === 0 && g[6] === 0 && g[7] === 0;
+  if (!canonical && isPrivateIPv4(last32)) return true;
   return false;
 }
 
@@ -171,20 +198,6 @@ function ipv6Groups(ip) {
   if (parts.length !== 8) return null;
   if (parts.some((g) => !/^[0-9a-f]{1,4}$/.test(g))) return null;
   return parts.map((g) => parseInt(g, 16));
-}
-
-// NAT64 (RFC 6052 well-known prefix 64:ff9b::/96; RFC 8215 local-use
-// prefix 64:ff9b:1::/48): the last 32 bits are an embedded IPv4
-// address. Returns it dotted, or null when the address is not a NAT64
-// translation form.
-function nat64EmbeddedIPv4(ip) {
-  const g = ipv6Groups(ip);
-  if (!g) return null;
-  if (g[0] !== 0x64 || g[1] !== 0xff9b) return null;
-  const wellKnown = g[2] === 0 && g[3] === 0 && g[4] === 0 && g[5] === 0;
-  const localUse = g[2] === 1 && g[3] === 0 && g[4] === 0 && g[5] === 0;
-  if (!wellKnown && !localUse) return null;
-  return `${(g[6] >> 8) & 0xff}.${g[6] & 0xff}.${(g[7] >> 8) & 0xff}.${g[7] & 0xff}`;
 }
 
 // ── Cloud metadata hostnames (defense-in-depth beyond IP checks) ────────────

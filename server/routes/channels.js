@@ -25,7 +25,23 @@ import {
   CHANNELS,
 } from "../channels/index.js";
 import logger from "../logger.js";
-import { handlePairingStart, isPairingStartText, answerPairedBusinessMessage } from "../lib/ops-provisioning.js";
+import { handlePairingStart, isPairingStartText, containsPairingCodeText, answerPairedBusinessMessage } from "../lib/ops-provisioning.js";
+
+// True when any string anywhere in an inbound payload carries a
+// pairing code (embedded, deep-link, or bare formatted form).
+function payloadContainsPairingCode(value) {
+  const strings = [];
+  const collect = (v, depth) => {
+    if (depth > 6 || strings.length > 200) return;
+    if (typeof v === "string") { strings.push(v); return; }
+    if (Array.isArray(v)) { for (const item of v) collect(item, depth + 1); return; }
+    if (v && typeof v === "object") {
+      for (const item of Object.values(v)) collect(item, depth + 1);
+    }
+  };
+  collect(value, 0);
+  return strings.some((s) => containsPairingCodeText(s));
+}
 
 /**
  * Create the channels router.
@@ -76,12 +92,15 @@ export default function createChannelsRouter({ STATE, requireAuth, realtimeEmit 
     const opsDb = STATE?.db || globalThis._concordDB;
 
     // Operator-provisioning pairing deep links (/start pair_<code>).
-    // A pairing code is a credential: wherever it appears — group
-    // chat, edited message, channel post, callback — it is swallowed
-    // here and never routed into the chat pipeline. Redemption itself
-    // fails closed: it requires a configured webhook secret (already
-    // verified above when set; without one, updates are forgeable and
-    // must not bind an identity) and a private chat.
+    // A pairing code is a credential: wherever it appears — embedded
+    // in a sentence, a pasted deep link, a caption, group chat,
+    // edited message, channel post, callback, inline query — it is
+    // swallowed here and never routed into the chat pipeline. Only
+    // the exact anchored /start form in a private chat redeems;
+    // embedded forms never do. Redemption itself fails closed: it
+    // requires a configured webhook secret (already verified above
+    // when set; without one, updates are forgeable and must not bind
+    // an identity) and a private chat.
     const rawText = normalized.text
       || update.channel_post?.text
       || update.edited_channel_post?.text
@@ -89,10 +108,22 @@ export default function createChannelsRouter({ STATE, requireAuth, realtimeEmit 
       || update.message?.text
       || update.callback_query?.data
       || "";
-    if (isPairingStartText(rawText)) {
+    const exactPairingStart = isPairingStartText(rawText)
+      && normalized.type === "message" && isPairingStartText(normalized.text);
+    if (payloadContainsPairingCode(update)) {
       if (!secretToken) {
         logger.warn("channels", "Pairing code received but TELEGRAM_WEBHOOK_SECRET is not configured; refusing to redeem");
         return res.json({ ok: true, handled: true, pairing: false, error: "webhook_secret_not_configured" });
+      }
+      if (!exactPairingStart) {
+        if (normalized.type === "message" && normalized.chatId) {
+          telegram.sendMessage(normalized.chatId,
+            "Pairing codes only work as a private /start command sent on its own. Please send the code that way instead.")
+            .catch((err) => {
+              logger.error("channels", "Pairing embedded-code reply send failed", { error: err.message });
+            });
+        }
+        return res.json({ ok: true, handled: true, pairing: false, error: "pairing_code_embedded" });
       }
       if (!(normalized.type === "message" && !normalized.isGroup)) {
         if (normalized.type === "message" && normalized.isGroup && normalized.chatId) {
@@ -231,6 +262,18 @@ export default function createChannelsRouter({ STATE, requireAuth, realtimeEmit 
       return res.json(normalized.response);
     }
 
+    // Pairing codes are credentials on every channel: swallow, never
+    // route into the chat pipeline. Redemption is Telegram-private only.
+    if (payloadContainsPairingCode(interaction)) {
+      return res.json({
+        type: 4,
+        data: {
+          content: "Pairing codes only work as a private /start command to the Telegram bot. This message was not processed.",
+          flags: 64,
+        },
+      });
+    }
+
     // Send the immediate interaction response (deferred)
     if (normalized.response) {
       res.json(normalized.response);
@@ -270,6 +313,12 @@ export default function createChannelsRouter({ STATE, requireAuth, realtimeEmit 
     const payload = req.body;
     if (!payload) {
       return res.status(400).json({ ok: false, error: "empty_payload" });
+    }
+
+    // Pairing codes are credentials on every channel: swallow, never
+    // route into the chat pipeline. Redemption is Telegram-private only.
+    if (payloadContainsPairingCode(payload)) {
+      return res.json({ ok: true, handled: true, pairing: false, error: "pairing_code_embedded" });
     }
 
     // Parse the inbound email

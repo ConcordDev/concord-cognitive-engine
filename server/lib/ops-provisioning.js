@@ -256,9 +256,33 @@ export function isOpsActor(actor) {
 
 // ── Validation helpers ──────────────────────────────────────────────────────
 
+// Control characters never belong in stored display fields: JSON
+// escapes each one to 6 chars, so a field full of them blows the MCP
+// host's 16k tool-result cap (and they are terminal-escape fodder in
+// logs). Strip on the way in and again on the way out (rows written
+// before this, or seeded directly, still serialize bounded).
+function stripControls(value) {
+  // eslint-disable-next-line no-control-regex -- stripping controls is the point
+  return String(value ?? "").replace(/[\u0000-\u001f\u007f]/g, "");
+}
+
+function capField(value, max) {
+  if (value === null || value === undefined) return value ?? null;
+  return stripControls(value).slice(0, max);
+}
+
 function cleanString(value, max) {
-  const s = typeof value === "string" ? value.trim() : "";
+  const s = typeof value === "string" ? stripControls(value).trim() : "";
   return s && s.length <= max ? s : null;
+}
+
+// Serialized-size bound for list/status results: the MCP host truncates
+// tool results over 16000 chars into a useless preview, so these
+// handlers shrink adaptively (fewer rows, then shorter fields) until
+// the whole result fits with margin. Counts/totals stay truthful.
+const OPS_RESULT_CHAR_BUDGET = 15400;
+function serializedChars(value) {
+  return JSON.stringify(value)?.length ?? 0;
 }
 
 function cleanContact(value) {
@@ -553,11 +577,11 @@ function businessCreate(db, actor, args, deps) {
 // 25-row page stays under the cap with room to spare.
 function slimBusiness(row) {
   return {
-    business_id: row.business_id,
-    slug: row.slug,
-    name: row.name,
-    type: row.type,
-    payment_status: row.payment_status,
+    business_id: capField(row.business_id, 64),
+    slug: capField(row.slug, 80),
+    name: capField(row.name, 120),
+    type: capField(row.type, 60),
+    payment_status: capField(row.payment_status, 32),
     created_at: row.created_at,
     updated_at: row.updated_at,
   };
@@ -573,8 +597,18 @@ function businessList(db, actor, args = {}) {
   const rows = db.prepare(
     "SELECT * FROM ops_businesses WHERE operator_id = ? ORDER BY created_at, rowid LIMIT ? OFFSET ?",
   ).all(actor.operatorId, limit, offset);
-  const nextOffset = offset + rows.length < total ? offset + rows.length : null;
-  return { ok: true, businesses: rows.map(slimBusiness), total, limit, offset, next_offset: nextOffset };
+  const businesses = rows.map(slimBusiness);
+  const result = { ok: true, businesses, total, limit, offset, next_offset: null };
+  // Adaptive shrink: quote/backslash-heavy or otherwise escape-heavy
+  // fields can still overflow at 25 rows. Drop rows from the tail and
+  // point next_offset at the first unreturned row — pagination stays
+  // exact, nothing is skipped or repeated.
+  while (businesses.length > 1 && serializedChars(result) > OPS_RESULT_CHAR_BUDGET) {
+    businesses.pop();
+    result.truncated = true;
+  }
+  result.next_offset = offset + businesses.length < total ? offset + businesses.length : null;
+  return result;
 }
 
 function agentConfigure(db, actor, args, deps) {
@@ -757,6 +791,23 @@ function applyNeverSay(text, phrases) {
 
 const NEGATION_RE = /\b(not|no|never|without|cannot|can't|cant|won't|wont|don't|dont|doesn't|doesnt|isn't|isnt|aren't|arent|no longer)\b/i;
 
+// Escalation retention for one business: rows older than the
+// retention window go, and history beyond the newest cap goes, so
+// the table stays bounded even if questions keep arriving.
+function pruneEscalations(db, businessId, deps = {}) {
+  const days = deps.escalationRetentionDays || envInt("OPS_ESCALATION_RETENTION_DAYS", 90);
+  const maxRows = deps.escalationMaxRows || envInt("OPS_ESCALATION_MAX_ROWS", 500);
+  try {
+    db.prepare("DELETE FROM ops_escalations WHERE business_id = ? AND created_at < ?")
+      .run(businessId, nowSec(deps) - days * 86400);
+    db.prepare(
+      `DELETE FROM ops_escalations WHERE business_id = ?
+         AND rowid NOT IN (SELECT rowid FROM ops_escalations
+                            WHERE business_id = ? ORDER BY rowid DESC LIMIT ?)`,
+    ).run(businessId, businessId, maxRows);
+  } catch { /* retention must not mask the answer */ }
+}
+
 async function agentTest(db, actor, args, deps) {
   const row = ownBusiness(db, actor, args.business_id);
   if (!row) return fail("business_not_found");
@@ -826,23 +877,40 @@ async function agentTest(db, actor, args, deps) {
     return { ok: true, business_id: row.business_id, answer, source: best.source, escalated: false };
   }
 
-  // One open escalation per distinct question, not one per ask.
+  // Escalation retention + cap: ancient rows are pruned and the open
+  // inbox per business is bounded, so unknown-question spam (paired
+  // chat included) cannot grow the table without limit. A repeat of
+  // an already-open question still resolves to its existing row.
+  pruneEscalations(db, row.business_id, deps);
   const existingEsc = db.prepare(
     "SELECT id FROM ops_escalations WHERE business_id = ? AND question = ? AND status = 'open' ORDER BY created_at LIMIT 1",
   ).get(row.business_id, question);
-  const escalationId = existingEsc?.id || randomId("esc_");
+  const maxOpen = deps.escalationMaxOpen || envInt("OPS_ESCALATION_MAX_OPEN", 100);
+  let escalationId = existingEsc?.id || null;
+  let escalationCapped = false;
   if (!existingEsc) {
-    db.prepare(
-      "INSERT INTO ops_escalations (id, business_id, operator_id, question, status, created_at) VALUES (?, ?, ?, ?, 'open', ?)",
-    ).run(escalationId, row.business_id, actor.operatorId, question, nowSec(deps));
+    const openCount = db.prepare(
+      "SELECT COUNT(*) AS n FROM ops_escalations WHERE business_id = ? AND status = 'open'",
+    ).get(row.business_id).n;
+    if (openCount >= maxOpen) {
+      escalationCapped = true;
+    } else {
+      escalationId = randomId("esc_");
+      db.prepare(
+        "INSERT INTO ops_escalations (id, business_id, operator_id, question, status, created_at) VALUES (?, ?, ?, ?, 'open', ?)",
+      ).run(escalationId, row.business_id, actor.operatorId, question, nowSec(deps));
+    }
   }
   const contactName = business.escalation_contact?.name;
   // Honest implication: the question is logged as an escalation row
   // for the operator to see in status — nobody has been notified yet,
-  // and the answer must not claim otherwise.
-  const answer = applyNeverSay(contactName
-    ? `I don't have that information yet. Your question has been logged as an escalation for ${contactName} to review.`
-    : "I don't have that information yet. Your question has been logged as an escalation for the team to review.", neverSay);
+  // and the answer must not claim otherwise. When the inbox is full
+  // nothing was logged, and the answer must not claim it was.
+  const answer = applyNeverSay(escalationCapped
+    ? "I don't have that information yet, and the escalation inbox is full right now. Please try again later."
+    : contactName
+      ? `I don't have that information yet. Your question has been logged as an escalation for ${contactName} to review.`
+      : "I don't have that information yet. Your question has been logged as an escalation for the team to review.", neverSay);
   return {
     ok: true,
     business_id: row.business_id,
@@ -850,6 +918,7 @@ async function agentTest(db, actor, args, deps) {
     source: "escalation",
     escalated: true,
     escalation_id: escalationId,
+    ...(escalationCapped ? { escalation_capped: true } : {}),
     escalation_notified: false,
   };
 }
@@ -870,6 +939,34 @@ function moneyLive(deps) {
   return deps.moneyLive !== undefined
     ? !!deps.moneyLive
     : process.env.CONCORD_MONEY_LIVE === "1";
+}
+
+// Per-business checkout serialization: checkout.link and status both
+// refresh/expire/mint against the provider, and two interleaved calls
+// could each see "no open link" and mint two payable sessions (or one
+// expire the link the other just handed out). Calls for one business
+// run one at a time, in arrival order; different businesses proceed
+// in parallel. In-process lock — the idempotency key and the
+// expire-before-mint sweep remain the cross-process backstops.
+const _checkoutLocks = new Map();
+function withCheckoutLock(businessId, fn) {
+  const prior = _checkoutLocks.get(businessId) || Promise.resolve();
+  const run = prior.then(fn, fn);
+  const tail = run.then(() => {}, () => {});
+  _checkoutLocks.set(businessId, tail);
+  tail.then(() => {
+    if (_checkoutLocks.get(businessId) === tail) _checkoutLocks.delete(businessId);
+  });
+  return run;
+}
+export function _checkoutLockCount() { return _checkoutLocks.size; }
+
+// A complete session whose payment has not landed is an async payment
+// still settling (bank debit, delayed method): not dead, not payable
+// again, and never a reason to mint a second link — the settling
+// payment may still land and a second link would double-charge.
+function isAsyncPaymentPending(session) {
+  return session?.status === "complete" && session?.payment_status !== "paid";
 }
 
 // Checkout history is ordered by rowid (insertion order): created_at
@@ -893,9 +990,24 @@ function openCheckoutSessions(db, businessId, limit) {
   ).all(businessId, limit);
 }
 
+// Refresh/expire sweep EVERY open session (paginated by rowid), not
+// just the newest page: an old open link beyond the page could be the
+// paid one, and reporting unpaid while it sits paid is a false status.
+// The hard cap only bounds pathological seeded/corrupt history; past
+// it the result is flagged incomplete and minting is refused, never
+// silently partial. Normal operation holds at most one open session
+// (expire-before-mint), far under the cap.
 function checkoutRefreshMax(deps) {
-  const n = deps.checkoutRefreshMax || envInt("OPS_CHECKOUT_REFRESH_MAX", 100);
-  return Math.min(Math.max(Math.floor(n) || 100, 1), 500);
+  const n = deps.checkoutRefreshMax || envInt("OPS_CHECKOUT_REFRESH_MAX", 1000);
+  return Math.min(Math.max(Math.floor(n) || 1000, 1), 10000);
+}
+
+function openCheckoutCount(db, businessId) {
+  return db.prepare(
+    `SELECT COUNT(*) AS n FROM ops_checkout_sessions WHERE business_id = ?
+       AND COALESCE(payment_status, '') != 'paid'
+       AND COALESCE(status, '') NOT IN ('expired', 'canceled')`,
+  ).get(businessId).n;
 }
 
 function pruneCheckoutHistory(db, businessId, deps) {
@@ -916,12 +1028,13 @@ function pruneCheckoutHistory(db, businessId, deps) {
 function publicCheckoutSession(row) {
   let addOns = [];
   try { addOns = JSON.parse(row.add_ons_json || "[]"); } catch { addOns = []; }
+  if (!Array.isArray(addOns)) addOns = [];
   return {
-    session_id: row.session_id,
-    plan: row.plan,
-    add_ons: addOns,
-    status: row.status,
-    payment_status: row.payment_status,
+    session_id: capField(row.session_id, 128),
+    plan: capField(row.plan, 80),
+    add_ons: addOns.slice(0, 10).map((a) => capField(a, 80)),
+    status: capField(row.status, 32),
+    payment_status: capField(row.payment_status, 32),
     created_at: row.created_at,
     updated_at: row.updated_at,
   };
@@ -947,21 +1060,20 @@ function sessionBelongsToBusiness(session, row, historyRow) {
  * one) provider-side, so at most one payable link ever exists and a
  * paid business cannot be charged again through a stale link. A
  * session that turns out paid while expiring marks the business paid.
- * Returns { ok, paid, expired, failed } — ok=false means at least one
- * session may still be payable and the caller must not mint another.
+ * A complete-but-unpaid session is an async payment still settling:
+ * it cannot be expired and must not be counted as dead — the sweep
+ * reports pending and ok=false so the caller mints nothing.
+ * Returns { ok, paid, pending, incomplete, expired, failed }.
  */
 async function expireOpenCheckoutSessions(db, row, stripe, deps, { exceptSessionId = null } = {}) {
-  const result = { ok: true, paid: false, expired: 0, failed: [] };
+  const result = { ok: true, paid: false, pending: false, incomplete: false, expired: 0, failed: [] };
   const limit = checkoutRefreshMax(deps);
-  const totalOpen = db.prepare(
-    `SELECT COUNT(*) AS n FROM ops_checkout_sessions WHERE business_id = ?
-       AND COALESCE(payment_status, '') != 'paid'
-       AND COALESCE(status, '') NOT IN ('expired', 'canceled')`,
-  ).get(row.business_id).n;
+  const totalOpen = openCheckoutCount(db, row.business_id);
   if (totalOpen - (exceptSessionId ? 1 : 0) > limit) {
     // More open sessions than one sweep may expire: refuse rather
     // than leave an unknown payable link behind.
     result.ok = false;
+    result.incomplete = true;
     result.failed.push("too_many_open_sessions");
     return result;
   }
@@ -1004,7 +1116,11 @@ async function expireOpenCheckoutSessions(db, row, stripe, deps, { exceptSession
       db.prepare("UPDATE ops_businesses SET payment_status = 'paid', updated_at = ? WHERE business_id = ?")
         .run(ts, row.business_id);
       result.paid = true;
-    } else if (status === "expired" || status === "canceled" || status === "complete") {
+    } else if (isAsyncPaymentPending({ status, payment_status: paymentStatus })) {
+      result.ok = false;
+      result.pending = true;
+      result.failed.push(h.session_id);
+    } else if (status === "expired" || status === "canceled") {
       result.expired += 1;
     } else {
       result.ok = false;
@@ -1015,15 +1131,25 @@ async function expireOpenCheckoutSessions(db, row, stripe, deps, { exceptSession
 }
 
 /**
- * Refresh every still-open recorded checkout session (bounded at a
- * sane cap well past ten, queried by openness — not by recency — so
- * an old open link beyond the newest page is still checked). Once
- * any session is paid, the remaining open sessions are expired so
+ * Refresh EVERY still-open recorded checkout session — queried by
+ * openness, not recency, and paginated past any page size, so an old
+ * open link beyond the newest hundred is still checked and a paid
+ * one is never reported unpaid. Past the hard cap the result is
+ * flagged incomplete (status says so, minting is refused) rather
+ * than silently partial. Complete+unpaid sessions are async payments
+ * still settling: the business reads payment_pending, not unpaid.
+ * Once any session is paid, remaining open sessions are expired so
  * the business cannot be charged twice. Money off means the provider
- * is never contacted. Returns { paid, mismatch, expireFailed }.
+ * is never contacted. Returns { paid, pending, mismatch, incomplete,
+ * expireFailed, checked, totalOpen }.
  */
 async function refreshCheckoutSessions(db, row, deps) {
-  const result = { paid: row.payment_status === "paid", mismatch: false, expireFailed: false };
+  const result = {
+    paid: row.payment_status === "paid",
+    pending: row.payment_status === "payment_pending",
+    mismatch: false, incomplete: false, expireFailed: false,
+    checked: 0, totalOpen: 0,
+  };
   if (!moneyLive(deps)) return result;
   let stripe;
   try { stripe = await resolveStripe(deps); } catch { return result; }
@@ -1032,10 +1158,14 @@ async function refreshCheckoutSessions(db, row, deps) {
     // Already paid: still sweep stale payable links shut.
     const swept = await expireOpenCheckoutSessions(db, row, stripe, deps);
     result.expireFailed = !swept.ok;
+    result.incomplete = !!swept.incomplete;
     pruneCheckoutHistory(db, row.business_id, deps);
     return result;
   }
-  const history = openCheckoutSessions(db, row.business_id, checkoutRefreshMax(deps));
+  const limit = checkoutRefreshMax(deps);
+  result.totalOpen = openCheckoutCount(db, row.business_id);
+  result.incomplete = result.totalOpen > limit;
+  const history = openCheckoutSessions(db, row.business_id, limit);
   // Legacy single-session rows from before history existed.
   if (row.checkout_session_id
     && !db.prepare("SELECT 1 FROM ops_checkout_sessions WHERE session_id = ?").get(row.checkout_session_id)) {
@@ -1045,31 +1175,54 @@ async function refreshCheckoutSessions(db, row, deps) {
       checkout_url: null, status: null, payment_status: null,
       created_at: row.created_at, updated_at: row.updated_at, legacy: true,
     });
+    result.totalOpen += 1;
   }
-  if (!history.length) return result;
+  if (!history.length) {
+    result.pending = false;
+    if (row.payment_status === "payment_pending" || row.payment_status === "checkout_created") {
+      db.prepare("UPDATE ops_businesses SET payment_status = 'unpaid', updated_at = ? WHERE business_id = ? AND payment_status != 'paid'")
+        .run(nowSec(deps), row.business_id);
+    }
+    return result;
+  }
   const ts = nowSec(deps);
   let anyOpen = false;
+  let anyPending = false;
+  let anyUnknown = result.incomplete;
   for (const h of history) {
     let session;
-    try { session = await stripe.checkout.sessions.retrieve(h.session_id); } catch { anyOpen = true; continue; }
-    if (!session) { anyOpen = true; continue; }
-    if (!sessionBelongsToBusiness(session, row, h)) { result.mismatch = true; anyOpen = true; continue; }
+    try { session = await stripe.checkout.sessions.retrieve(h.session_id); } catch { anyUnknown = true; continue; }
+    if (!session) { anyUnknown = true; continue; }
+    result.checked += 1;
+    if (!sessionBelongsToBusiness(session, row, h)) { result.mismatch = true; anyUnknown = true; continue; }
     if (!h.legacy) {
-      db.prepare("UPDATE ops_checkout_sessions SET status = ?, payment_status = ?, updated_at = ? WHERE session_id = ?")
-        .run(session.status || h.status, session.payment_status || h.payment_status, ts, h.session_id);
+      // Keep the stored URL in step with the provider's verified one
+      // while the session is live; a dead session's URL is dropped.
+      const liveUrl = session.status === "open" && session.url ? String(session.url) : h.checkout_url;
+      db.prepare("UPDATE ops_checkout_sessions SET status = ?, payment_status = ?, checkout_url = ?, updated_at = ? WHERE session_id = ?")
+        .run(session.status || h.status, session.payment_status || h.payment_status, liveUrl, ts, h.session_id);
     }
     if (session.payment_status === "paid") {
       db.prepare("UPDATE ops_businesses SET payment_status = 'paid', updated_at = ? WHERE business_id = ?")
         .run(ts, row.business_id);
       result.paid = true;
+    } else if (isAsyncPaymentPending(session)) {
+      anyPending = true;
     } else if (session.status === "open" || !session.status) {
       anyOpen = true;
     }
   }
+  result.pending = anyPending && !result.paid;
   if (result.paid) {
     const swept = await expireOpenCheckoutSessions(db, row, stripe, deps);
     result.expireFailed = !swept.ok;
-  } else if (!anyOpen && row.payment_status === "checkout_created") {
+    result.incomplete = result.incomplete || !!swept.incomplete;
+  } else if (anyPending) {
+    db.prepare("UPDATE ops_businesses SET payment_status = 'payment_pending', updated_at = ? WHERE business_id = ? AND payment_status != 'paid'")
+      .run(ts, row.business_id);
+  } else if (!anyOpen && !anyUnknown
+    && (row.payment_status === "checkout_created" || row.payment_status === "payment_pending")) {
+    // Every recorded session is verifiably dead: back to unpaid.
     db.prepare("UPDATE ops_businesses SET payment_status = 'unpaid', updated_at = ? WHERE business_id = ? AND payment_status != 'paid'")
       .run(ts, row.business_id);
   }
@@ -1078,6 +1231,14 @@ async function refreshCheckoutSessions(db, row, deps) {
 }
 
 async function checkoutLink(db, actor, args, deps) {
+  const existing = ownBusiness(db, actor, args.business_id);
+  if (!existing) return fail("business_not_found");
+  // Serialized per business (see withCheckoutLock): the whole
+  // refresh → expire/reuse → mint sequence is one critical section.
+  return withCheckoutLock(existing.business_id, () => checkoutLinkLocked(db, actor, args, deps));
+}
+
+async function checkoutLinkLocked(db, actor, args, deps) {
   let row = ownBusiness(db, actor, args.business_id);
   if (!row) return fail("business_not_found");
   if (!moneyLive(deps)) return fail("payments_not_enabled");
@@ -1105,33 +1266,63 @@ async function checkoutLink(db, actor, args, deps) {
   const effectivePlan = effectiveNames[0];
   const effectiveAddOns = effectiveNames.slice(1);
 
-  // Prior links first: refresh every open session; a paid one (or a
-  // stale payable link that cannot be expired) refuses new minting.
+  // Prior links first: refresh every open session; a paid one, an
+  // async payment still settling, an incomplete sweep, or a stale
+  // payable link that cannot be expired all refuse new minting.
   const refreshed = await refreshCheckoutSessions(db, row, deps);
   if (refreshed.paid) return fail("already_paid");
+  if (refreshed.pending) return fail("payment_pending");
+  if (refreshed.incomplete) return fail("checkout_refresh_incomplete");
   row = ownBusiness(db, actor, args.business_id);
   const stripe = await resolveStripe(deps);
   if (!stripe?.checkout?.sessions?.create) return fail("payments_not_configured");
 
   // Identical open link: hand back that same link instead of minting
-  // a second payable session — after expiring any other open links,
-  // so exactly one payable session exists either way.
+  // a second payable session — but only a provider-verified live one.
+  // The stored URL is never trusted: the session is re-read, must
+  // belong to this business, still be open and unpaid, unexpired, and
+  // carry a URL; the provider's URL (not the stored copy) is returned.
+  // A dead candidate falls through to a fresh mint; an unverifiable
+  // or mismatched one refuses everything (it may still be payable).
   const signature = (p, addOns) => `${p}|${[...addOns].sort().join(",")}`;
   const wantedSignature = signature(effectivePlan, effectiveAddOns);
   for (const h of openCheckoutSessions(db, row.business_id, checkoutRefreshMax(deps))) {
     let hAddOns = [];
     try { hAddOns = JSON.parse(h.add_ons_json || "[]"); } catch { hAddOns = []; }
-    if (h.checkout_url && h.status !== "complete"
-      && signature(h.plan, hAddOns) === wantedSignature) {
-      const swept = await expireOpenCheckoutSessions(db, row, stripe, deps,
-        { exceptSessionId: h.session_id });
-      if (swept.paid) return fail("already_paid");
-      if (!swept.ok) return fail("checkout_supersede_failed");
-      return {
-        ok: true, business_id: row.business_id, checkout_url: h.checkout_url,
-        session_id: h.session_id, reused: true,
-      };
+    if (!Array.isArray(hAddOns) || signature(h.plan, hAddOns) !== wantedSignature) continue;
+    if (typeof stripe.checkout.sessions.retrieve !== "function") {
+      return fail("checkout_supersede_failed");
     }
+    let live = null;
+    try { live = await stripe.checkout.sessions.retrieve(h.session_id); } catch { live = null; }
+    if (!live) return fail("checkout_supersede_failed");
+    if (!sessionBelongsToBusiness(live, row, h)) return fail("checkout_supersede_failed");
+    if (live.payment_status === "paid") {
+      db.prepare("UPDATE ops_businesses SET payment_status = 'paid', updated_at = ? WHERE business_id = ?")
+        .run(nowSec(deps), row.business_id);
+      return fail("already_paid");
+    }
+    if (isAsyncPaymentPending(live)) return fail("payment_pending");
+    const liveUrl = typeof live.url === "string" && live.url ? live.url : null;
+    const notExpired = !live.expires_at || live.expires_at > nowSec(deps);
+    if (live.status !== "open" || !liveUrl || !notExpired) {
+      // Verifiably dead: record the truth and mint fresh below.
+      db.prepare("UPDATE ops_checkout_sessions SET status = ?, payment_status = ?, updated_at = ? WHERE session_id = ?")
+        .run(live.status || "expired", live.payment_status || h.payment_status || "unpaid",
+          nowSec(deps), h.session_id);
+      continue;
+    }
+    db.prepare("UPDATE ops_checkout_sessions SET checkout_url = ?, status = 'open', payment_status = ?, updated_at = ? WHERE session_id = ?")
+      .run(liveUrl, live.payment_status || "unpaid", nowSec(deps), h.session_id);
+    const swept = await expireOpenCheckoutSessions(db, row, stripe, deps,
+      { exceptSessionId: h.session_id });
+    if (swept.paid) return fail("already_paid");
+    if (swept.pending) return fail("payment_pending");
+    if (!swept.ok) return fail("checkout_supersede_failed");
+    return {
+      ok: true, business_id: row.business_id, checkout_url: liveUrl,
+      session_id: h.session_id, reused: true,
+    };
   }
 
   // New selection supersedes every open link: expire them all
@@ -1139,6 +1330,7 @@ async function checkoutLink(db, actor, args, deps) {
   // two live links is a double-charge waiting to happen.
   const swept = await expireOpenCheckoutSessions(db, row, stripe, deps);
   if (swept.paid) return fail("already_paid");
+  if (swept.pending) return fail("payment_pending");
   if (!swept.ok) return fail("checkout_supersede_failed");
 
   const base = (process.env.CONCORD_PUBLIC_URL || "https://concord-os.org").replace(/\/$/, "");
@@ -1182,9 +1374,11 @@ async function checkoutLink(db, actor, args, deps) {
       throw new Error("checkout_session_business_mismatch");
     }
     // Never downgrade a business that got paid while we were creating.
+    const mintedStatus = session.payment_status === "paid" ? "paid"
+      : isAsyncPaymentPending(session) ? "payment_pending" : "checkout_created";
     db.prepare(
-      "UPDATE ops_businesses SET payment_status = 'checkout_created', checkout_session_id = ?, updated_at = ? WHERE business_id = ? AND payment_status != 'paid'",
-    ).run(session.id, ts, row.business_id);
+      "UPDATE ops_businesses SET payment_status = ?, checkout_session_id = ?, updated_at = ? WHERE business_id = ? AND payment_status != 'paid'",
+    ).run(mintedStatus, session.id, ts, row.business_id);
     pruneCheckoutHistory(db, row.business_id, deps);
   };
   try {
@@ -1193,6 +1387,44 @@ async function checkoutLink(db, actor, args, deps) {
     return fail("payments_provider_error");
   }
   return { ok: true, business_id: row.business_id, checkout_url: session.url, session_id: session.id };
+}
+
+// Pairing-row retention: dead codes (invalidated/expired, never
+// redeemed) and superseded redeemed rows are pruned by age, and each
+// business keeps at most a bounded history — except the latest
+// redeemed row per identity, which is the live routing binding and
+// is never pruned. Piggybacked, throttled per database like audit.
+const _pairingPruneAt = new WeakMap();
+function maybePrunePairings(db, deps = {}) {
+  const now = nowSec(deps);
+  const interval = deps.pairingPruneIntervalSec !== undefined
+    ? deps.pairingPruneIntervalSec
+    : envInt("OPS_PAIRING_PRUNE_INTERVAL_SEC", 3600);
+  if (interval > 0 && now - (_pairingPruneAt.get(db) || 0) < interval) return;
+  _pairingPruneAt.set(db, now);
+  const days = deps.pairingRetentionDays || envInt("OPS_PAIRING_RETENTION_DAYS", 30);
+  const maxPerBusiness = deps.pairingMaxPerBusiness || envInt("OPS_PAIRING_MAX_PER_BUSINESS", 100);
+  const cutoff = now - days * 86400;
+  try {
+    db.prepare("DELETE FROM ops_pairings WHERE redeemed_by IS NULL AND created_at < ?").run(cutoff);
+    db.prepare(
+      `DELETE FROM ops_pairings
+        WHERE redeemed_by IS NOT NULL AND created_at < ?
+          AND rowid NOT IN (SELECT MAX(rowid) FROM ops_pairings
+                             WHERE redeemed_by IS NOT NULL GROUP BY redeemed_by)`,
+    ).run(cutoff);
+    db.prepare(
+      `DELETE FROM ops_pairings
+        WHERE rowid IN (
+          SELECT rowid FROM (
+            SELECT rowid, ROW_NUMBER() OVER (PARTITION BY business_id ORDER BY rowid DESC) AS rn
+              FROM ops_pairings
+          ) WHERE rn > ?
+        )
+        AND rowid NOT IN (SELECT MAX(rowid) FROM ops_pairings
+                           WHERE redeemed_by IS NOT NULL GROUP BY redeemed_by)`,
+    ).run(maxPerBusiness);
+  } catch { /* retention must not mask the tool result */ }
 }
 
 function pairingIssue(db, actor, args, deps) {
@@ -1216,6 +1448,7 @@ function pairingIssue(db, actor, args, deps) {
   db.prepare(
     "INSERT INTO ops_pairings (id, business_id, operator_id, code_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)",
   ).run(randomId("pair_"), row.business_id, actor.operatorId, sha256(code.replace("-", "")), expires_at, ts);
+  maybePrunePairings(db, deps);
   const bot = process.env.OPS_TELEGRAM_BOT_USERNAME || "concord_bot";
   const deep_link = `https://t.me/${bot}?start=pair_${code.replace("-", "")}`;
   return {
@@ -1229,6 +1462,15 @@ function pairingIssue(db, actor, args, deps) {
 }
 
 async function status(db, actor, args, deps) {
+  const existing = ownBusiness(db, actor, args.business_id);
+  if (!existing) return fail("business_not_found");
+  // Same per-business serialization as checkout.link: a status
+  // refresh (which may expire stale links) never interleaves with a
+  // mint for the same business.
+  return withCheckoutLock(existing.business_id, () => statusLocked(db, actor, args, deps));
+}
+
+async function statusLocked(db, actor, args, deps) {
   let row = ownBusiness(db, actor, args.business_id);
   if (!row) return fail("business_not_found");
   // Refresh from every open recorded session — only when money is
@@ -1236,6 +1478,7 @@ async function status(db, actor, args, deps) {
   // never contacted. Sessions whose metadata/client reference do not
   // match this business never mark it paid.
   const refreshed = await refreshCheckoutSessions(db, row, deps);
+  maybePrunePairings(db, deps);
   row = ownBusiness(db, actor, args.business_id);
   const ts = nowSec(deps);
   const pairing = db.prepare(
@@ -1253,26 +1496,58 @@ async function status(db, actor, args, deps) {
     "SELECT COUNT(*) AS open FROM ops_escalations WHERE business_id = ? AND status = 'open'",
   ).get(row.business_id);
   const recent = db.prepare(
-    "SELECT id, question, status, created_at FROM ops_escalations WHERE business_id = ? ORDER BY created_at DESC LIMIT 5",
-  ).all(row.business_id);
-  return {
+    "SELECT id, question, status, created_at FROM ops_escalations WHERE business_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 5",
+  ).all(row.business_id).map((e) => ({
+    id: capField(e.id, 64),
+    question: capField(e.question, 300),
+    status: capField(e.status, 32),
+    created_at: e.created_at,
+  }));
+  const result = {
     ok: true,
-    business_id: row.business_id,
-    slug: row.slug,
-    payment_status: row.payment_status,
+    business_id: capField(row.business_id, 64),
+    slug: capField(row.slug, 80),
+    payment_status: capField(row.payment_status, 32),
+    payment_pending: row.payment_status === "payment_pending" || !!refreshed.pending,
     payment_override: !!row.payment_override_by,
-    checkout_session_id: row.checkout_session_id || null,
+    checkout_session_id: capField(row.checkout_session_id, 128),
     checkout_sessions: checkoutSessionsOf(db, row.business_id, 25).map(publicCheckoutSession),
     ...(refreshed.mismatch ? { checkout_verification: "session_metadata_mismatch" } : {}),
+    ...(refreshed.incomplete ? { checkout_refresh_incomplete: true } : {}),
     ...(refreshed.expireFailed ? { checkout_supersede_pending: true } : {}),
     pairing: {
       active_codes: pairing.active || 0,
       paired: !!latestRedeemed,
-      redeemed_by: latestRedeemed?.redeemed_by || null,
+      redeemed_by: capField(latestRedeemed?.redeemed_by, 200),
       last_redeemed_at: pairing.last_redeemed_at || null,
     },
     escalations: { open: escalations.open, recent },
   };
+  // Adaptive shrink under the 16k tool-result cap: drop oldest
+  // session detail first, then escalation detail, then shorten
+  // questions. Counts (escalations.open, active_codes) never shrink.
+  while (serializedChars(result) > OPS_RESULT_CHAR_BUDGET && result.checkout_sessions.length > 1) {
+    result.checkout_sessions.pop();
+    result.truncated = true;
+  }
+  while (serializedChars(result) > OPS_RESULT_CHAR_BUDGET && result.escalations.recent.length > 1) {
+    result.escalations.recent.pop();
+    result.truncated = true;
+  }
+  while (serializedChars(result) > OPS_RESULT_CHAR_BUDGET
+    && result.escalations.recent.some((e) => e.question.length > 40)) {
+    for (const e of result.escalations.recent) e.question = e.question.slice(0, 40);
+    result.truncated = true;
+  }
+  while (serializedChars(result) > OPS_RESULT_CHAR_BUDGET && result.checkout_sessions.length > 0) {
+    result.checkout_sessions.pop();
+    result.truncated = true;
+  }
+  while (serializedChars(result) > OPS_RESULT_CHAR_BUDGET && result.escalations.recent.length > 0) {
+    result.escalations.recent.pop();
+    result.truncated = true;
+  }
+  return result;
 }
 
 const HANDLERS = {
@@ -1291,6 +1566,7 @@ const HANDLERS = {
 // least-recently-used, so key churn cannot grow it without limit.
 const _buckets = new Map();
 const _redeemAttempts = new Map();
+const _pairedBuckets = new Map();
 const _auditDenialBuckets = new Map();
 function evictRateBuckets(cap, nowMs) {
   if (_buckets.size < cap) return;
@@ -1320,7 +1596,31 @@ function rateLimitOk(keyId, deps) {
   bucket.tokens -= 1;
   return true;
 }
-export function _resetOpsRateLimits() { _buckets.clear(); _redeemAttempts.clear(); _auditDenialBuckets.clear(); }
+export function _resetOpsRateLimits() { _buckets.clear(); _redeemAttempts.clear(); _auditDenialBuckets.clear(); _pairedBuckets.clear(); }
+
+// Paired-owner chat rate limit, per identity: the paired route has no
+// operator key bucket, so without this a paired identity (or a
+// forged/compromised one) could drive agent.test + escalation writes
+// unbounded. Bounded map, same eviction shape as the key buckets.
+function pairedRateLimitOk(identity, deps) {
+  const limit = deps.pairedRatePerMin || envInt("OPS_PAIRED_RATE_PER_MIN", 20);
+  const cap = deps.rateMapCap || envInt("OPS_RATE_MAP_CAP", 10000);
+  const nowMs = deps.now ? deps.now() : Date.now();
+  let bucket = _pairedBuckets.get(identity);
+  if (!bucket) {
+    if (_pairedBuckets.size >= cap) {
+      const oldest = [..._pairedBuckets.entries()].sort((x, y) => x[1].last - y[1].last)[0];
+      if (oldest) _pairedBuckets.delete(oldest[0]);
+    }
+    bucket = { tokens: limit, last: nowMs };
+    _pairedBuckets.set(identity, bucket);
+  }
+  bucket.tokens = Math.min(limit, bucket.tokens + ((nowMs - bucket.last) / 60000) * limit);
+  bucket.last = nowMs;
+  if (bucket.tokens < 1) return false;
+  bucket.tokens -= 1;
+  return true;
+}
 export function _opsRateLimitSize() { return _buckets.size; }
 
 // Denial audit rows are throttled per identity+tool+error: session
@@ -1495,6 +1795,11 @@ export function redeemPairingCode(db, code, { redeemedBy } = {}, deps = {}) {
   const info = db.prepare("UPDATE ops_pairings SET redeemed_at = ?, redeemed_by = ? WHERE id = ? AND redeemed_at IS NULL")
     .run(nowSec(deps), redeemer, row.id);
   if (!info.changes) return finish(fail("invalid_pairing_code"), row);
+  // The new binding supersedes this identity's older redeemed rows.
+  try {
+    db.prepare("DELETE FROM ops_pairings WHERE redeemed_by = ? AND id != ?").run(redeemer, row.id);
+  } catch { /* binding stands even if cleanup fails */ }
+  maybePrunePairings(db, deps);
   const business = db.prepare("SELECT * FROM ops_businesses WHERE business_id = ?").get(row.business_id);
   return finish({
     ok: true,
@@ -1522,6 +1827,19 @@ const PAIRING_START_RE = /^\s*\/start(?:@[A-Za-z0-9_]+)?\s+pair_([A-Za-z0-9-]{8,
 /** True when a message is a pairing deep-link command (any chat type). */
 export function isPairingStartText(text) {
   return PAIRING_START_RE.test(String(text || ""));
+}
+
+// A pairing code is a credential wherever it appears — embedded in a
+// sentence, a pasted deep link, a caption, a callback payload, or as
+// the bare formatted code. Any of those shapes must be swallowed by
+// the channel layer, never routed into chat/agent pipelines (where it
+// could be logged, echoed, or harvested). Only the exact anchored
+// /start form redeems; embedded forms never do.
+const PAIRING_EMBEDDED_RE = /(?:^|[^A-Za-z0-9])pair_([A-Za-z0-9]{8})(?![A-Za-z0-9])/i;
+const PAIRING_BARE_CODE_RE = /(?:^|[^A-Za-z0-9])[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4}-[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4}(?![A-Za-z0-9])/;
+export function containsPairingCodeText(text) {
+  const s = String(text || "");
+  return PAIRING_START_RE.test(s) || PAIRING_EMBEDDED_RE.test(s) || PAIRING_BARE_CODE_RE.test(s);
 }
 
 /**
@@ -1553,6 +1871,26 @@ export async function answerPairedBusinessMessage(db, redeemedBy, text, deps = {
   const question = String(text || "").trim().slice(0, 1000);
   if (!question) return null;
   const actor = { operatorId: row.operator_id, userId: String(redeemedBy).slice(0, 200) };
+  // A pairing code embedded in a paired message is swallowed here too:
+  // it must never reach the agent or be persisted as an escalation.
+  if (containsPairingCodeText(question)) {
+    const result = fail("pairing_code_swallowed", {
+      business_id: row.business_id,
+      answer: "Pairing codes are only accepted as a private /start command. This message was not processed.",
+    });
+    audit(db, actor, "concord.ops.pairing.message", row.business_id, result, deps,
+      { throttleKey: `paired-code|${actor.userId}` });
+    return { ...result, slug: row.slug, redeemed_by: actor.userId };
+  }
+  if (!pairedRateLimitOk(actor.userId, deps)) {
+    const result = fail("rate_limited", {
+      business_id: row.business_id,
+      answer: "Too many messages right now — please wait a minute and try again.",
+    });
+    audit(db, actor, "concord.ops.pairing.message", row.business_id, result, deps,
+      { throttleKey: `paired-rate|${actor.userId}` });
+    return { ...result, slug: row.slug, redeemed_by: actor.userId };
+  }
   const result = await agentTest(db, actor, { business_id: row.business_id, question }, deps);
   audit(db, actor, "concord.ops.pairing.message", row.business_id, result, deps);
   return { ...result, slug: row.slug, redeemed_by: actor.userId };
@@ -1619,11 +1957,29 @@ export function validateOpsToolArgs(toolName, args) {
   if (spec.hours && !spec.hours.some((kind) => argTypeOk(args.hours, kind))) {
     return { ok: false, error: "invalid_arguments" };
   }
+  // Nested shapes, mirroring the zod schemas field by field: every
+  // shape the SDK would reject must be audited, including inside
+  // contact objects, the hours record, and the file payload. (Zod
+  // strips unknown keys, so extra fields are not rejections and are
+  // not flagged here either.)
+  const invalid = { ok: false, error: "invalid_arguments" };
+  const nestedStringsOk = (obj, fields) => fields.every(
+    (field) => obj[field] === undefined || typeof obj[field] === "string",
+  );
+  if (toolName === "concord.ops.business.create") {
+    for (const contact of [args.owner_contact, args.escalation_contact]) {
+      if (!nestedStringsOk(contact, ["name", "email", "phone"])) return invalid;
+    }
+    if (args.hours && typeof args.hours === "object") {
+      // z.record(z.string(), z.string()): arrays and non-string
+      // values are SDK rejections.
+      if (Array.isArray(args.hours)) return invalid;
+      if (!Object.values(args.hours).every((v) => typeof v === "string")) return invalid;
+    }
+  }
   if (toolName === "concord.ops.knowledge.add" && args.file !== undefined) {
-    for (const field of ["name", "content", "content_base64", "content_type"]) {
-      if (args.file[field] !== undefined && typeof args.file[field] !== "string") {
-        return { ok: false, error: "invalid_arguments" };
-      }
+    if (!nestedStringsOk(args.file, ["name", "content", "content_base64", "content_type"])) {
+      return invalid;
     }
   }
   return { ok: true };
