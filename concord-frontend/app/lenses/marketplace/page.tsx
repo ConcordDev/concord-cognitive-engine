@@ -9,7 +9,7 @@ import { useLensNav } from '@/hooks/useLensNav';
  * Money is off: purchases are not open, listings and orders are
  * records, free listings stay free. The old DTU cart/checkout app
  * (MarketplaceApp + panels) is unmounted, not deleted; its money
- * paths must not be re-wired until Ramaj opens money.
+ * paths must not be re-wired until owner opens money.
  */
 export default function MarketplaceLensPage() {
   useLensNav('marketplace');

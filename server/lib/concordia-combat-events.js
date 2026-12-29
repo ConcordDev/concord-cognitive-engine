@@ -5,7 +5,7 @@
 // event id (derived key when the emitter sent none), and RECORDS
 // an ack per accepted event. Ack is recorded, NOT applied: whether
 // a client ack may apply combat outcomes is the P0-14 divergence
-// still awaiting Ramaj's call — this consumer never mutates hp,
+// still awaiting owner's call — this consumer never mutates hp,
 // loot, or state. Behind cf.combat.eventConsumer (default OFF).
 // Identity (Pass 5/6, RE-AUDIT-4/5): attacker identity is never
 // trusted from the payload. combat:hit/combat:kill attackerId and
@@ -107,7 +107,7 @@ export function createCombatEventConsumer(
             : { npcId: p.npcId, targetId: p.targetId,
                 identityValidated: norm.identity.identityValidated }),
         recordedAtMs: nowMs, applied: false,
-        note: "ack recorded not applied (P0-14 divergence, Ramaj call)" });
+        note: "ack recorded not applied (P0-14 divergence, owner call)" });
       seen.set(key, ack); acks.push(ack);
       if (seen.size > maxSeen) seen.delete(seen.keys().next().value);
       return { ok: true, duplicate: false, ack };

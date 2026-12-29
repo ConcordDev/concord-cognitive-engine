@@ -86,7 +86,7 @@ The Wave-3 map above predates the live product pass. Review 2 found the
 console above was real but unreachable: the whole `debug` domain sat
 behind the platform-internal lens gate, so normal accounts met a
 permission wall (and a misleading "session may have expired" toast).
-Ramaj's §8 ruling: the wall is a bug. What changed in this build:
+Owner's §8 ruling: the wall is a bug. What changed in this build:
 
 Reproduce the macro list now: `grep -c 'registerLensAction("debug"' server/domains/debug.js` → **27**
 (21 original + `alert-test` + `monitor-create/list/update/delete/check`).
@@ -115,7 +115,7 @@ transitions, and the quartet's dual input. The gate's own suite
 This map predates Product Review 2's freeze of the Debug lens. That review's
 F3 found the gap this addendum records as closed: **there was no project
 concept at either layer** (item 33; acceptance flow C1/A1 failed). The §8 Q3
-ruling (Ramaj, 2026-10-29) decided projects are real entities — created,
+ruling (owner, 2026-10-29) decided projects are real entities — created,
 named, switched — and S10 built them. (The PR #1804 rework is recorded in
 that PR; this addendum covers only the S10 layer.)
 
@@ -159,7 +159,7 @@ deploy.
 Review 2's F2 found the ingest gap this addendum records as closed:
 **nothing could report errors into Debug from outside** (item 9; flows
 C2/A2 failed; §5e A8 not runnable — no endpoint existed to send a
-malformed event to). The §8 Q1 ruling (Ramaj, 2026-10-29) decided:
+malformed event to). The §8 Q1 ruling (owner, 2026-10-29) decided:
 build the Sentry-compatible endpoint — the pings-only and neither
 options were declined, and the cron check-in shape with them.
 

@@ -1,4 +1,4 @@
-// ConKay tools-by-default (Ramaj 2026-10-17: "not using tools, not searching
+// ConKay tools-by-default (owner 2026-10-17: "not using tools, not searching
 // things up"). Turn plan routing, the fallback call when the model answers
 // from memory, the conkay_design 3D model artifact, the FEA honesty guard,
 // and the widened image ask.

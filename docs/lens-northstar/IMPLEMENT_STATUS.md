@@ -33,7 +33,7 @@ Updated: 2026-10-02 (Grok, inquiry shelf)
 - `dfd2ad06e` Inquiry north star: one question, one index, one record
 
 ## Next
-`/lenses/crafting` — concept `134-crafting-northstar-concept.jpg`. Greeting "The piece on the bench, Ramaj". CTA `+ Start a piece`. Then Photos, Narrative trail, Gallery, Maker, TheVault.
+`/lenses/crafting` — concept `134-crafting-northstar-concept.jpg`. Greeting "The piece on the bench, owner". CTA `+ Start a piece`. Then Photos, Narrative trail, Gallery, Maker, TheVault.
 
 ## Checks this batch
 - `cd concord-frontend && npx vitest run tests/inquiry-northstar.test.tsx` — 7 passed.

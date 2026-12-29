@@ -1,6 +1,6 @@
 #!/bin/bash
 set -u
-DEST="/Users/dutch/concord vs code/concord-cognitive-engine/apps/concordia-living-world/unity-client/Assets/Concordia/FreePacks"
+DEST="$HOME/concord vs code/concord-cognitive-engine/apps/concordia-living-world/unity-client/Assets/Concordia/FreePacks"
 LOG="$DEST/Logs/pull.log"
 UA="ConcordiaFreePacks/1.0"
 mkdir -p "$DEST"/{Quaternius,KenneyUI,GameIcons,ambientCG,FoozleUI,TinyRPGUI,Logs}
@@ -59,7 +59,7 @@ cd "$DEST/GameIcons" && for z in *.zip; do [ -f "$z" ] || continue; d="${z%.zip}
 # Manifest for Aura
 python3 - <<'PY' >> "$LOG" 2>&1
 import json, os, time
-root = "/Users/dutch/concord vs code/concord-cognitive-engine/apps/concordia-living-world/unity-client/Assets/Concordia/FreePacks"
+root = os.path.expanduser("~/concord vs code/concord-cognitive-engine/apps/concordia-living-world/unity-client/Assets/Concordia/FreePacks")
 packs = {}
 for name in ("Quaternius","KenneyUI","GameIcons","FoozleUI","TinyRPGUI","ambientCG"):
   p = os.path.join(root, name)
@@ -97,4 +97,4 @@ PY
 
 echo "---- $(date) DONE ----" >> "$LOG"
 ls -lh "$DEST"/Quaternius/*.zip "$DEST"/KenneyUI/*.zip "$DEST"/GameIcons/*.zip 2>/dev/null >> "$LOG"
-df -h /Users/dutch | tail -1 >> "$LOG"
+df -h ~ | tail -1 >> "$LOG"

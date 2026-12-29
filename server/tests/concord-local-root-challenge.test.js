@@ -60,7 +60,7 @@ function signAnswer(keys, { callId, workspaceId, nonce, rootHash, rootPath = nul
  * Owner-demand a spot-check and answer it as the daemon. `answer`
  * overrides result fields; `signWith` swaps the signing keys (forgery).
  */
-async function runChallenge({ keys, auth, claim }, { rootPath = "/Users/ramaj/demo", rootHash = null, answer = {}, signWith = null, signedRootPath = undefined, signedRootHash = undefined } = {}) {
+async function runChallenge({ keys, auth, claim }, { rootPath = "/Users/example/demo", rootHash = null, answer = {}, signWith = null, signedRootPath = undefined, signedRootHash = undefined } = {}) {
   const hash = rootHash || sha256Hex(rootPath);
   const pending = challengeDevice({ userId: "u1", deviceId: claim.deviceId, workspaceId: "ws_1" });
   const polled = await poll({ ...auth, waitMs: 1000 });
@@ -104,7 +104,7 @@ describe("root spot-checks", () => {
     assert.equal(pin.verdict.status, "pinned");
     assert.equal(pin.verdict.pathVerified, true);
     assert.equal(listed().rootChanged, false);
-    assert.equal(listed().rootChecks[0].pinnedRootHash, sha256Hex("/Users/ramaj/demo"));
+    assert.equal(listed().rootChecks[0].pinnedRootHash, sha256Hex("/Users/example/demo"));
 
     const again = await runChallenge(d);
     assert.equal(again.verdict.status, "consistent");
@@ -131,7 +131,7 @@ describe("root spot-checks", () => {
     assert.equal(bad.verdict.ok, false);
     assert.equal(bad.verdict.status, "nonce_mismatch");
     assert.equal(listed().rootChanged, false);
-    assert.equal(listed().rootChecks[0].pinnedRootHash, sha256Hex("/Users/ramaj/demo"));
+    assert.equal(listed().rootChecks[0].pinnedRootHash, sha256Hex("/Users/example/demo"));
     // A later honest answer still passes — failed checks don't wedge it.
     assert.equal((await runChallenge(d)).verdict.status, "consistent");
   });
@@ -145,13 +145,13 @@ describe("root spot-checks", () => {
     assert.equal(bad.verdict.status, "receipt_bad_signature");
     assert.equal(bad.submitted.receiptStatus, "dropped");
     assert.equal(listed().rootChanged, false);
-    assert.equal(listed().rootChecks[0].pinnedRootHash, sha256Hex("/Users/ramaj/demo"));
+    assert.equal(listed().rootChecks[0].pinnedRootHash, sha256Hex("/Users/example/demo"));
   });
 
   it("receipt that does not bind rootHash, and unsigned rootPath, are refused", async () => {
     const d = paired();
     // Signed statement claims a different rootHash than the result.
-    const unbound = await runChallenge(d, { signedRootHash: sha256Hex("/etc"), signedRootPath: null, rootPath: null, rootHash: sha256Hex("/Users/ramaj/demo") });
+    const unbound = await runChallenge(d, { signedRootHash: sha256Hex("/etc"), signedRootPath: null, rootPath: null, rootHash: sha256Hex("/Users/example/demo") });
     assert.equal(unbound.verdict.status, "receipt_unbound");
     assert.equal(listed().rootChecks[0].pinnedRootHash, null);
     // rootPath present in result but absent from the signed statement.
@@ -159,7 +159,7 @@ describe("root spot-checks", () => {
     assert.equal(unsignedPath.verdict.status, "root_path_unbound");
     assert.equal(listed().rootChecks[0].pinnedRootHash, null);
     // Signed path that does not hash to the signed rootHash.
-    const mismatch = await runChallenge(d, { rootPath: "/Users/ramaj/other", rootHash: sha256Hex("/Users/ramaj/demo") });
+    const mismatch = await runChallenge(d, { rootPath: "/Users/example/other", rootHash: sha256Hex("/Users/example/demo") });
     assert.equal(mismatch.verdict.status, "root_hash_path_mismatch");
     assert.equal(listed().rootChecks[0].pinnedRootHash, null);
   });
@@ -167,13 +167,13 @@ describe("root spot-checks", () => {
   it("root change flags device, blocks tool calls, owner re-confirm clears and re-pins", async () => {
     const d = paired();
     await runChallenge(d);
-    const changed = await runChallenge(d, { rootPath: "/Users/ramaj/moved-demo" });
+    const changed = await runChallenge(d, { rootPath: "/Users/example/moved-demo" });
     assert.equal(changed.verdict.status, "root_changed");
     assert.equal(changed.verdict.rootChanged, true);
     const dev = listed();
     assert.equal(dev.rootChanged, true);
-    assert.equal(dev.rootChecks[0].pinnedRootHash, sha256Hex("/Users/ramaj/demo"), "old pin kept");
-    assert.equal(dev.rootChecks[0].pendingRootHash, sha256Hex("/Users/ramaj/moved-demo"));
+    assert.equal(dev.rootChecks[0].pinnedRootHash, sha256Hex("/Users/example/demo"), "old pin kept");
+    assert.equal(dev.rootChecks[0].pendingRootHash, sha256Hex("/Users/example/moved-demo"));
     assert.equal(tier2StatusForUser("u1").connected, false);
     assert.equal(tier2StatusForUser("u1").rootChanged, true);
     const refused = await executorForUserTier2("u1").execute("file_read", { op: "read", path: "a.txt" });
@@ -185,9 +185,9 @@ describe("root spot-checks", () => {
     const cleared = reconfirmRoot({ userId: "u1", deviceId: d.claim.deviceId, workspaceId: "ws_1", confirm: true });
     assert.equal(cleared.ok, true);
     assert.equal(listed().rootChanged, false);
-    assert.equal(listed().rootChecks[0].pinnedRootHash, sha256Hex("/Users/ramaj/moved-demo"));
+    assert.equal(listed().rootChecks[0].pinnedRootHash, sha256Hex("/Users/example/moved-demo"));
     assert.equal(tier2StatusForUser("u1").connected, true);
-    assert.equal((await runChallenge(d, { rootPath: "/Users/ramaj/moved-demo" })).verdict.status, "consistent");
+    assert.equal((await runChallenge(d, { rootPath: "/Users/example/moved-demo" })).verdict.status, "consistent");
   });
 
   it("policy deny on the signed rootPath drops the grant and blocks; re-confirm cannot clear policy", async () => {
@@ -238,7 +238,7 @@ describe("root spot-checks", () => {
   it("pins survive a STATE round-trip; junk pins are sanitized away", async () => {
     const d = paired();
     await runChallenge(d);
-    await runChallenge(d, { rootPath: "/Users/ramaj/moved" });
+    await runChallenge(d, { rootPath: "/Users/example/moved" });
     const snapshot = JSON.parse(JSON.stringify(serializeDevices()));
     snapshot[0].rootChecks.ws_1.pinnedRootHash = "not-a-hash";
     snapshot[0].rootChecks.evil = { workspaceId: "evil", rootChanged: "yes", pendingRootHash: "junk" };

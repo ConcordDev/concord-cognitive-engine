@@ -32,7 +32,7 @@ beforeEach(() => {
   apiGet.mockReset();
   apiGet.mockImplementation((url: string) => {
     if (url === '/api/auth/me') {
-      return Promise.resolve({ data: { ok: true, user: { id: 'u', username: 'ramaj', email: 'r@example.com', role: 'user' } } });
+      return Promise.resolve({ data: { ok: true, user: { id: 'u', username: 'alex', email: 'r@example.com', role: 'user' } } });
     }
     if (url === '/api/crafting/recipes') return Promise.resolve({ data: { ok: true, recipes: [] } });
     return Promise.resolve({ data: {} });

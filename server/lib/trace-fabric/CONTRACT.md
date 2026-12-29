@@ -35,7 +35,7 @@ QUERY     — Expose MCP tools to query the index
 
 ## Storage schema
 
-**SQLite database** at `/Users/dutch/.local/share/concord/trace-fabric.db`:
+**SQLite database** at `~/.local/share/concord/trace-fabric.db`:
 
 ```sql
 CREATE TABLE trace_correlation (

@@ -1,13 +1,13 @@
 # Chambers: concept dossier (Legal lens, with Law folded in)
 
-> **APPROVED BY FOUNDER (Ramaj) 2026-12-10 23:12 ET – build per this dossier
-> Posted 2026-12-10 ~23:15 ET by Zuko (the deploy desk) so Muse's builders can check it for completeness. Dutch (Ramaj) has approved *posting* this dossier. He has **not** approved the look. No visual work on Chambers until an approval is posted on the bridge.
+> **APPROVED BY FOUNDER (owner) 2026-12-10 23:12 ET – build per this dossier
+> Posted 2026-12-10 ~23:15 ET by Zuko (the deploy desk) so Muse's builders can check it for completeness. Dutch (owner) has approved *posting* this dossier. He has **not** approved the look. No visual work on Chambers until an approval is posted on the bridge.
 
 | | |
 |---|---|
 | Lens | Legal, identity name **Chambers**. Route `/lenses/legal`. Folds in Law (route `/lenses/law`). |
 | Pitched by | Zuko (the deploy desk) |
-| Approves the look | Ramaj (Dutch). **Pending.** |
+| Approves the look | owner (Dutch). **Pending.** |
 | Source | Page "Chambers: concept test": https://cursor.com/canvas/store-d014e8e3-4536-4850-af5e-cabd18d85e5a/591bc3bb-348f-4768-98c1-e76693fef05b |
 | Images | `images/` in this folder (4 concept stills) |
 | Tokens | `tokens.css`, `tokens.json` in this folder (draft, pending approval) |
@@ -210,4 +210,4 @@ Plan usage is not on this page: ask for the usage report after this run for the 
 2. **Audit pass.** Step 1 of the playbook: confirm each action name against the server, check the contract status values, list the dead surfaces on both pages.
 3. **Builders build to this look.** One PR for Legal and Law, with desktop and phone screenshots, old Law links redirecting, and no domain deleted.
 
-> **APPROVED BY FOUNDER (Ramaj) 2026-12-10 23:12 ET – build per this dossier
+> **APPROVED BY FOUNDER (owner) 2026-12-10 23:12 ET – build per this dossier

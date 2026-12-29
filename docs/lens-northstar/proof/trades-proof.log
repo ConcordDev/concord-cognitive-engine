@@ -380,5 +380,5 @@
 [trades-proof] LENS 200 thread.draft-list {"ok":true,"result":{"drafts":[{"id":"th_muvodvy0_2h1q0w","title":"Trades job — JOB-00001","platform":"x","status":"draft","postCount":3,"scheduledAt":null,"upd
 [trades-proof] LENS 200 thread.draft-list {"ok":true,"result":{"drafts":[{"id":"th_muvodvy0_2h1q0w","title":"Trades job — JOB-00001","platform":"x","status":"draft","postCount":3,"scheduledAt":null,"upd
 [trades-proof] Thread Composer lists a draft citing dtu_e306318034c63e3e1917
-[trades-proof] thread screenshot: /Users/dutch/.zuko/lens-northstar/proof/trades-thread.png
+[trades-proof] thread screenshot: ~/.zuko/lens-northstar/proof/trades-thread.png
 [trades-proof] RESULT {"badge":"Real","simulatedChips":0,"customerId":"cust_muvocuc7_o92bnr","jobId":"job_muvocuzg_dvjdsi","jobNumber":"JOB-00001","priority":"high","estimatedHours":4,"copyLinkButtons":0,"reminderStatus":"NOT SENT","afterReload":{"job":true,"customer":true},"afterRestart":{"job":true,"customer":true},"dtuId":"dtu_e306318034c63e3e1917","draftId":"th_muvodvy0_2h1q0w","source":"trades-lens:job-report","visibility":"private","draftTitle":"Trades job — JOB-00001","dtuTitle":"JOB-00001 · Proof Customer 155930: high unassigned, est 4h. · job_muvocuzg_dvjdsi","threadHandoff":true}

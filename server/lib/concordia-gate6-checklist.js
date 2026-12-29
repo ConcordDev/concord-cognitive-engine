@@ -4,7 +4,7 @@
 // test/load/two-client runs); it invents no evidence and a
 // missing record is a named FAIL, never a pass. Even with all
 // headless evidence green the gate is NOT claimed passed:
-// editor session, Unity runner legs, and Ramaj judgement are
+// editor session, Unity runner legs, and owner judgement are
 // labelled outstanding. Behind cf.net.gate6Checklist (OFF).
 export const GATE6_REQUIREMENTS = Object.freeze([
   { id: "WF-09", label: "AOI interest management tests" },
@@ -27,8 +27,8 @@ export const GATE6_OUTSTANDING = Object.freeze([
   "Unity two-client rendering leg: proof-blocked-runner",
   "EditMode C# mirrors: proof-blocked-runner",
   "production capacity: not established by in-process MU-01 run",
-  "Ramaj gate judgement: not recorded",
-  "editor session (56 editor tickets are Ramaj seat): not claimed",
+  "owner gate judgement: not recorded",
+  "editor session (56 editor tickets are owner seat): not claimed",
 ]);
 export function evaluateGate6({ evidence = {} } = {}) {
   const rows = GATE6_REQUIREMENTS.map((req) => {

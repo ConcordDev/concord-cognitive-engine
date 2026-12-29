@@ -31,7 +31,7 @@
 
 Review of record: `~/workspace/your_files/concord-product/lens-reviews/projects.md`
 (97 features, 24 failed; slices S1–S14 + D1–D4 in its §7; S4 parked on
-Ramaj's §8 Q2 team-model call). S1 (lifecycle) notes:
+Owner's §8 Q2 team-model call). S1 (lifecycle) notes:
 
 - The lifecycle macros were already in the domain — `project-delete`
   (with cascade) and `project-archive` in both directions were among
@@ -75,7 +75,7 @@ D1 + D4 (receipt + settle) and D2 (triage front door) notes:
   change so emptying the queue clears it. The intake room itself
   was already verified working (Collab triage inbox); D2 is the
   door, not a rebuild.
-- D3 stays parked with S4 on Ramaj's §8 Q2 call.
+- D3 stays parked with S4 on owner's §8 Q2 call.
 
 S13 (first-run, F20) notes:
 

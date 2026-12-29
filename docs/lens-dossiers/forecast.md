@@ -117,4 +117,4 @@ when a fresh forecast clears their confidence floor.
 - The number-key view switching (1–7) is invisible — nothing on screen names the
   keys, so the feature is discoverable only by accident or by the stray kbd hint
   buried in the subscriptions footnote.
-- (No visual decisions here — look and feel are Ramaj's call.)
+- (No visual decisions here — look and feel are owner's call.)

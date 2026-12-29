@@ -234,7 +234,7 @@ live re-pass is Review 5's §9 gate after deploy.
   shipped; the forecast self-grading line and the first-deck moment
   were not built as separate moments.
 - The "Spaced-repetition repos" view is untouched — keep/move/cut
-  is Ramaj's open product call.
+  is owner's open product call.
 - Cross-account shared-deck discovery rides the platform's DTU
   library surface; whether a second account sees a published bundle
   live is Review 5's §9 check, not verified from this seat.

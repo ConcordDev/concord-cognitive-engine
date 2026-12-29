@@ -2,7 +2,7 @@
 //
 // ConKay turn plan: which tool an ask needs, the hint the agent loop gets, and
 // the call to run if the model answers from memory instead (runAgentLoop's
-// opts.fallbackCall). Ramaj, 2026-10-17: ConKay "isn't using tools, isn't
+// opts.fallbackCall). Owner, 2026-10-17: ConKay "isn't using tools, isn't
 // searching things up, just falls back to the model's knowledge". Live: the
 // stream route gave the model no route hint at all (Chat's agent route did),
 // so "run FEA on it" re-solved a different part, "render a concept image"

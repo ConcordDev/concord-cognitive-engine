@@ -1,4 +1,4 @@
-// GB-0664 (Ramaj): signed-out visitors may browse Music + Market with 30 s previews.
+// GB-0664 (owner): signed-out visitors may browse Music + Market with 30 s previews.
 // Backend half, over HTTP against the real app (real middleware order): anonymous reads return
 // PUBLIC items only with whitelisted fields (no owner ids / licence holders / storage paths),
 // anonymous writes are refused, and members still get their own data.

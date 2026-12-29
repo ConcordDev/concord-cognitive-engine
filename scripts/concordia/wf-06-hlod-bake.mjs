@@ -2,7 +2,7 @@
 // WF-06 HLOD/impostor bake — DRY-RUN ONLY. Prints the bake plan
 // derived from the real asset manifest; refuses to execute a bake.
 // The actual Unity batchmode/editor bake is proof-blocked-editor
-// (Ramaj's editor seat); no baked asset is produced or claimed here.
+// (owner's editor seat); no baked asset is produced or claimed here.
 import fs from "node:fs"; import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildHlodCatalog, hlodBakePlan }

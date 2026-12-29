@@ -2,7 +2,7 @@
  * Repos page northstar greeting.
  *
  * The Repos concept (docs/lens-northstar/34) opens on the serif
- * headline "Your repos, Ramaj" above the substrate list. This pins
+ * headline "Your repos, owner" above the substrate list. This pins
  * the page header carrying it with the signed-in username. The
  * workspace/explorer surfaces are mocked away — the greeting lives
  * in the page's own header.
@@ -13,7 +13,7 @@ import { render, screen } from '@testing-library/react';
 import React from 'react';
 
 vi.mock('@/hooks/useAuth', () => ({
-  useAuth: () => ({ user: { username: 'ramaj' } }),
+  useAuth: () => ({ user: { username: 'alex' } }),
 }));
 vi.mock('@/hooks/useLensNav', () => ({ useLensNav: () => {} }));
 vi.mock('@/hooks/useLensCommand', () => ({ useLensCommand: () => {} }));
@@ -39,7 +39,7 @@ describe('Repos page greeting', () => {
   it('opens on the concept headline addressed to the signed-in user', () => {
     render(<ReposLensPage />);
     const greeting = screen.getByTestId('repos-greeting');
-    expect(greeting.textContent).toBe('Your repos, ramaj');
+    expect(greeting.textContent).toBe('Your repos, alex');
     expect(greeting.className).toContain('font-vault');
   });
 });

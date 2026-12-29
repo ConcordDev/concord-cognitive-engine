@@ -9,7 +9,7 @@
  * confirm (same pattern as art-001/art-007 Delete).
  *
  * Split record: this ticket's price leg (price 0 / -5 coercion) is
- * HELD pending Ramaj's word — price 0 is a deliberate free-listing
+ * HELD pending owner's word — price 0 is a deliberate free-listing
  * feature in the UI copy itself, so enforcing "price must be > 0"
  * would remove a feature. The price-leg cure (ConsignRoom) is
  * preserved recoverably in the superseded stage copy

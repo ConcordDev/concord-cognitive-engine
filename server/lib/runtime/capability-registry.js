@@ -24,6 +24,7 @@
 // The registry's job is DISCOVERABILITY + HONEST HEALTH, not permission.
 
 import fs from "node:fs";
+import os from "node:os";
 
 /** @type {Map<string, object>} capability name ("domain.action") -> descriptor */
 const REGISTRY = new Map();
@@ -48,11 +49,11 @@ const REGISTRY = new Map();
 //
 // New organ domain? Add its {owner: {organLabel, path}} entry here too.
 const MCP_ORGAN_OWNERS = {
-  browser_organ: { organLabel: "browser-organ", path: "/Users/dutch/.local/bin/browser-organ.py" },
-  incident_engine: { organLabel: "incident-engine", path: "/Users/dutch/.local/bin/incident-engine.py" },
-  opportunity_engine: { organLabel: "opportunity-engine", path: "/Users/dutch/.local/bin/opportunity-engine.py" },
-  research_frontier: { organLabel: "research-frontier", path: "/Users/dutch/.local/bin/research-frontier.py" },
-  trace_fabric_organ: { organLabel: "trace-fabric", path: "/Users/dutch/.local/bin/trace-fabric.py" },
+  browser_organ: { organLabel: "browser-organ", path: `${os.homedir()}/.local/bin/browser-organ.py` },
+  incident_engine: { organLabel: "incident-engine", path: `${os.homedir()}/.local/bin/incident-engine.py` },
+  opportunity_engine: { organLabel: "opportunity-engine", path: `${os.homedir()}/.local/bin/opportunity-engine.py` },
+  research_frontier: { organLabel: "research-frontier", path: `${os.homedir()}/.local/bin/research-frontier.py` },
+  trace_fabric_organ: { organLabel: "trace-fabric", path: `${os.homedir()}/.local/bin/trace-fabric.py` },
 };
 
 // 2026-09-05: added "execute" between "write" and "high". Two real

@@ -145,7 +145,7 @@ describe('cognitive replay card', () => {
   });
 
   it('shows the lens name signed-in', async () => {
-    authUser.current = { username: 'ramaj' };
+    authUser.current = { username: 'alex' };
     lensRun.mockResolvedValue(listed([]));
     const view = render(<CognitiveReplayPage />);
     expect(await view.findByRole('heading', { name: 'Moments' })).toBeInTheDocument();

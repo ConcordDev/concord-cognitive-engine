@@ -1,5 +1,5 @@
 /**
- * Public external feeds (Ramaj, 2026-10-27 3:07 PM ET).
+ * Public external feeds (owner, 2026-10-27 3:07 PM ET).
  *
  * Items a lens `feed` action imports from a public, unauthenticated external
  * API (Crossref, PoetryDB, Stack Exchange, ZenQuotes, USGS, NWS, ...) are

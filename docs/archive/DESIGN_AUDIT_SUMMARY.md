@@ -10,12 +10,12 @@ All 10 batches complete. **259 lenses** with full per-lens upgrade blueprints.
 
 Per-batch FINDINGS files:
 ```
-/Users/dutch/concord vs code/concord-cognitive-engine/audit/design_audit_2026-08-17/batch_{1-10}_FINDINGS.md
+~/concord vs code/concord-cognitive-engine/audit/design_audit_2026-08-17/batch_{1-10}_FINDINGS.md
 ```
 
 Consolidated master:
 ```
-/Users/dutch/concord vs code/concord-cognitive-engine/DESIGN_AUDIT_MASTER.md (434,223 bytes)
+~/concord vs code/concord-cognitive-engine/DESIGN_AUDIT_MASTER.md (434,223 bytes)
 ```
 
 ## LLM SUBSTRATE USED

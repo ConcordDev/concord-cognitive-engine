@@ -27,7 +27,7 @@ Aura skill: `.Aura/Skills/visual-fidelity/SKILL.md`
 ## Do NOT
 - Use paid Asset Store packs
 - Leave cubes / magenta missing-mats
-- Point at `/Users/dutch/Concordia` or Setup Guide tutorial (deleted/stale)
+- Point at `~/Concordia` or Setup Guide tutorial (deleted/stale)
 - Treat bind/index as the cinematic finish
 - Start a second look stack beside `HubLook`
 
@@ -35,5 +35,5 @@ Aura skill: `.Aura/Skills/visual-fidelity/SKILL.md`
 Binding packs is step one. The finish is `bible/CINEMATIC.md` — ten Play shots, not a successful compile. Poly Haven maps are `_2k.jpg`; do not claim 4K/8K.
 
 ## NOTE (2026-09-15)
-Poly Haven kit is staged at `/Users/dutch/concordia-asset-staging/PolyHaven` (not under Assets) so Unity can boot.
+Poly Haven kit is staged at `~/concordia-asset-staging/PolyHaven` (not under Assets) so Unity can boot.
 Bind FreePacks first. Re-import Poly Haven in batches when disk allows.

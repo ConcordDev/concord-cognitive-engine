@@ -2,7 +2,7 @@
 // server/scripts/mint-hermes-mcp-bridge-key.mjs
 //
 // Mint a least-privilege csk_ API key for the Hermes MCP Execution Bridge.
-// User id is always `hermes` — never Ramaj or any human account.
+// User id is always `hermes` — never owner or any human account.
 // Default scopes: mcp:lens:read, mcp:lens:compute, mcp:conkay:read, mcp:conkay:compute.
 //
 // Usage:

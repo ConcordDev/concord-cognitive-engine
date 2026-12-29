@@ -7,8 +7,8 @@ argument-hint: "[optional task id to start from, e.g. C-07]"
 # Concordia Nonstop — build loop for Aura
 
 ## Where you work (read first)
-- **Your project:** `/Users/dutch/concord/aura-wt/apps/concordia-living-world/unity-client`, a sparse git worktree with branch **`aura/gameplay` already checked out**. Never switch branches.
-- **The live tree is off-limits.** `/Users/dutch/concord vs code/concord-cognitive-engine` runs the production backend (launchd `com.concord.backend`) and frontend. NEVER run `git checkout`, `switch`, `reset`, `stash`, `commit`, `merge`, `pull` or `clean` there, and never edit files there. If the Unity project path is not inside `~/concord/aura-wt`, stop immediately.
+- **Your project:** `~/concord/aura-wt/apps/concordia-living-world/unity-client`, a sparse git worktree with branch **`aura/gameplay` already checked out**. Never switch branches.
+- **The live tree is off-limits.** `~/concord vs code/concord-cognitive-engine` runs the production backend (launchd `com.concord.backend`) and frontend. NEVER run `git checkout`, `switch`, `reset`, `stash`, `commit`, `merge`, `pull` or `clean` there, and never edit files there. If the Unity project path is not inside `~/concord/aura-wt`, stop immediately.
 - **Git:** commit only in `~/concord/aura-wt`. Never push to main. Claude merges `aura/gameplay` through a PR.
 - **First open:** `Library/` is an APFS clone of the live tree's cache, so Unity may reimport some assets on first open. That is expected; let it finish and do not force a full reimport.
 

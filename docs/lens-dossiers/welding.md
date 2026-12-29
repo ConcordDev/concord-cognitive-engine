@@ -117,4 +117,4 @@ WALK_CHECKS.md form.
 - A job that exists in the list but in no calendar cell reads as lost
   data. If the forward-only window stays, the Schedule tab could say
   so where a past-dated job is listed.
-No visual decisions here — look and feel are Ramaj's.
+No visual decisions here — look and feel are owner's.

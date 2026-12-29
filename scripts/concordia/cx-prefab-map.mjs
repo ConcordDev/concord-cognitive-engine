@@ -2,7 +2,7 @@
 // concept plate (Generated/P0–P4/**/*.jpg) to its factory prefab
 // (Generated/Prefabs/<same relative path>.prefab) by relative stem, list
 // gaps both ways by name. Creating/filling a prefab is editor work
-// (Ramaj seat) — this tool proves the map, it does not fake prefabs.
+// (owner seat) — this tool proves the map, it does not fake prefabs.
 // Reads git's index (git ls-files) so it works in a sparse checkout
 // where Generated/ binaries are not materialized.
 import { execFileSync } from "node:child_process";

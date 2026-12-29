@@ -81,7 +81,7 @@ Prove: leaving Hub into one other world shows that world’s civic kit (sign + t
 - Appearance outfits → P2 gear + create-kit
 
 ## Constraints
-- Stay on unity-client / ConcordiaHub. Never /Users/dutch/Concordia tutorial.
+- Stay on unity-client / ConcordiaHub. Never ~/Concordia tutorial.
 - Free packs + Poly Haven meshes OK; CX plates own the LOOK. No paid Asset Store.
 - Poly Haven maps are _2k.jpg.
 - Do not kill Concord backends. Do not wipe Library.

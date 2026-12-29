@@ -19,7 +19,7 @@ const PLANTED = {
   jwt: "eyJ" + k("hbGci", 20) + "." + k("eyJzd", 30) + "." + k("SflKx", 30),
   pem: "-----BEGIN RSA PRIVATE KEY-----\n" + k("MIIE", 60) + "\n-----END RSA PRIVATE KEY-----",
   random: "q8Zr2LmX9vT4nB7kW3pY6sD1fH5jC0eA", email: "dutch.qa@zuko-lab.dev", ip: "10.12.4.7:6443",
-  host: "build-box-3.internal.corp:8080", path1: "/Users/dutch/work/concord/server.js", path2: "/workspace/evidence/run-12.png",
+  host: "build-box-3.internal.corp:8080", path1: "/Users/example/work/concord/server.js", path2: "/workspace/evidence/run-12.png",
   path3: "~/.zuko/seat-2/log.txt", path4: "~/.hermes/config.json", uuid: "3f2b8c1e-9d4a-4e6b-8a7c-1d2e3f4a5b6c",
   qa: "qa-account-77", seat: "seat:west-4", tmux: "lane:2.1", evidence: "audit/fix-list/evidence/T-12/shot.png",
 };
@@ -33,7 +33,7 @@ function plantedRecords() {
       pin_test_paths: ["server/tests/auth-login.test.js", PLANTED.path1, "../etc/passwd"], signature: "a".repeat(24), fixed_commit: "abc1234" },
     { ticket_id: "CC-FIX-13", lens: "world", severity: "medium", status: "VERIFIED", title: "everything", fix_note: all, diff_summary: all,
       pin_test_paths: [], signature: "0123456789abcdef01234567", root_cause_group: "Seat west-4 of " + PLANTED.qa },
-    { ticket_id: "/Users/dutch/x", lens: "Bad Lens!", severity: "urgent", status: "maybe", secret_field: PLANTED.anthropic,
+    { ticket_id: "/Users/example/x", lens: "Bad Lens!", severity: "urgent", status: "maybe", secret_field: PLANTED.anthropic,
       fix_note: `Authorization: Bearer ${PLANTED.csk} cookie=${PLANTED.random}`, diff_summary: `postgres://admin:pw@db.prod.local:5432/app ${PLANTED.pem}` },
   ];
 }

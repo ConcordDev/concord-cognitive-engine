@@ -14,7 +14,7 @@
 //   - Restricted outlets (lib/news-outlet-policy.js — the shared registry)
 //     are NEVER fetched. A restricted candidate survives on provider
 //     metadata only (headline, link, date). Excluded outlets are dropped
-//     entirely; per Ramaj's Oct 27 decisions DW and CBC are also excluded
+//     entirely; per owner's Oct 27 decisions DW and CBC are also excluded
 //     here (DW until an agreement exists, CBC off).
 //   - The summary is written from fetched text only, sentence by sentence:
 //     a sentence without a valid [n] citation is dropped, and if fewer than
@@ -26,7 +26,7 @@
 // lib/feed-ingest-provenance.js). "auto-source" is not a PUBLIC_FEED_SOURCES
 // id and citations are never tagged "feed", so feed machinery ignores them.
 //
-// Limits (Ramaj, Oct 27): CONCORD_AUTOSOURCE_USER_HOURLY (default 5) runs
+// Limits (owner, Oct 27): CONCORD_AUTOSOURCE_USER_HOURLY (default 5) runs
 // per user per rolling hour, CONCORD_AUTOSOURCE_DAILY_CAP (default 200)
 // runs per UTC day, citations capped by CONCORD_RESEARCH_MAX_CITATIONS
 // (default 30). The research action additionally gates on
@@ -47,7 +47,7 @@ const MAX_FETCHED = 6;
 // Per-source text in the summary prompt (keeps the prompt small for the local model).
 const SUMMARY_SOURCE_CHARS = 1200;
 
-// Ramaj's Oct 27 decisions, applied on top of the shared outlet policy:
+// Owner's Oct 27 decisions, applied on top of the shared outlet policy:
 // DW is off until a distribution agreement exists; CBC is off.
 const DECISION_EXCLUDED = Object.freeze(["dw.com", "cbc.ca"]);
 // Reference/scholarly hosts the provider chain itself queries; their pages
@@ -60,7 +60,7 @@ const FETCHABLE_EXTRA = Object.freeze([
 
 const hostMatches = (host, list) => list.some((d) => host === d || host.endsWith(`.${d}`));
 
-/** Excluded for auto-source: shared-policy exclusions + Ramaj's DW/CBC decisions. */
+/** Excluded for auto-source: shared-policy exclusions + owner's DW/CBC decisions. */
 export function isAutoSourceExcluded(url) {
   const host = hostOf(url);
   if (!host) return true;
@@ -500,7 +500,7 @@ export function defaultSetVisibility(id, visibility) {
 }
 
 /**
- * Publish an auto-source summary: author-only (Ramaj's decision), and every
+ * Publish an auto-source summary: author-only (owner's decision), and every
  * cited DTU must still exist. deps: { getDtu(id), setVisibility(id, vis) }.
  */
 export async function publishAutoSourceSummary({ summaryId, userId } = {}, deps = {}) {

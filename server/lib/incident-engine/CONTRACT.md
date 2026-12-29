@@ -67,7 +67,7 @@ RECORD     — Persist incident_state, incident_actions to SQLite
 
 ## Storage
 
-**SQLite database** at `/Users/dutch/.local/share/concord/incident-engine.db`:
+**SQLite database** at `~/.local/share/concord/incident-engine.db`:
 
 ```sql
 CREATE TABLE incident_state (

@@ -7,7 +7,7 @@
 //
 // Rewritten 2026-09-11 (was a manual audit script, not a node:test suite):
 // the original file (a) hardcoded a local dev-machine path
-// (`/Users/dutch/.local/bin/concord-local-mcp.py`) to enumerate tools via a
+// (`~/.local/bin/concord-local-mcp.py`) to enumerate tools via a
 // spawned Python MCP stdio client — which cannot exist on any other machine,
 // let alone a GitHub Actions runner — and (b) required an already-running
 // server at `CONCORD_BACKEND || http://127.0.0.1:5050`, which CI's

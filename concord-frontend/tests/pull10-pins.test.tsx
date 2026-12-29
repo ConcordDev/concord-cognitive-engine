@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 
 // FIX-ml-009 — at 390px the ML lens's view-tab buttons measured 33px
 // tall (px-4 py-1.5 text-[14px]), under the fleet's 40px mobile tap
-// floor (Ramaj's mobile guidance ruling, 2026-10-31: tap targets
+// floor (owner's mobile guidance ruling, 2026-10-31: tap targets
 // ≥40px). The cure is a min-height on the tab button class itself —
 // the rendered height is a layout outcome jsdom cannot evaluate, so
 // this pin is source-level, the same shape as the pull-4 pin: the ML

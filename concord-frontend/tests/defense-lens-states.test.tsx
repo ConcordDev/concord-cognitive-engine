@@ -12,7 +12,7 @@ vi.mock('@/lib/api/client', () => ({
 vi.mock('@/lib/lens-state-persistence', () => ({
   useLensStatePersistence: () => ({ restore: () => restoredState, persist, clear: vi.fn() }),
 }));
-vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { username: 'ramaj' } }) }));
+vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { username: 'alex' } }) }));
 vi.mock('@/hooks/useRealtimeLens', () => ({
   useRealtimeLens: () => ({ latestData: null, isLive: false, lastUpdated: null, insights: [] }),
 }));

@@ -34,7 +34,7 @@
 
 ## Role → model map (GB-1541, founder-confirmed 2026-11-14)
 
-The platform's brain roles route to Ollama Cloud models, set by env at
+The platform's brain roles route to outside provider models, set by env at
 deploy (BRAIN_CONSCIOUS_MODEL / CONKAY_MODEL / BRAIN_REPAIR_MODEL /
 BRAIN_BACKGROUND_MODEL and the subconscious equivalent in brain-config.js):
 

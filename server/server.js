@@ -20365,7 +20365,7 @@ const _SYSTEM_DTU_SOURCES = new Set([
  * System bookkeeping DTUs hidden from user-facing lists, search and brain
  * context. Megas and hypers are exempt: they are the compressed knowledge,
  * and they inherit source "system" / visibility "internal" from the lattice
- * members they absorb, which hid every one of them (Ramaj, 2026-10-27).
+ * members they absorb, which hid every one of them (owner, 2026-10-27).
  * Privacy (privateDtuHiddenFrom) is applied separately and still holds.
  */
 function _isHiddenSystemDtu(d) {

@@ -1,7 +1,7 @@
 {
   "lastSha": null,
   "knownDeps": {
-    "/Users/dutch/concord vs code/concord-cognitive-engine/server/package.json": {
+    "<repo>/server/package.json": {
       "@gltf-transform/core": "^4.4.2",
       "@modelcontextprotocol/sdk": "^1.29.0",
       "@redis/client": "^1.6.0",
@@ -49,7 +49,7 @@
       "eslint": "^10.8.0",
       "globals": "^17.8.0"
     },
-    "/Users/dutch/concord vs code/concord-cognitive-engine/concord-frontend/package.json": {
+    "<repo>/concord-frontend/package.json": {
       "@conform-to/zod": "^1.20.2",
       "@dimforge/rapier3d-compat": "^0.19.3",
       "@excalidraw/excalidraw": "^0.18.0",

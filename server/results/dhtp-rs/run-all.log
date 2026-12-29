@@ -371,7 +371,7 @@ DHTP-RS-MASTER-001 — STEP_2_phase2_generalization
   [359/360] planning/random_budget_raw t19: q=100% tok=145 
   [360/360] planning/random_budget_raw t20: q=100% tok=145 
 
-Wrote /Users/dutch/concord vs code/concord-cognitive-engine/server/results/dhtp-rs/rsb_6055b7b1-d0e.json
+Wrote ~/concord vs code/concord-cognitive-engine/server/results/dhtp-rs/rsb_6055b7b1-d0e.json
 
 Condition               Quality   Tokens API fail
 ────────────────────────────────────────────────────
@@ -618,7 +618,7 @@ DHTP-RS-MASTER-001 — STEP_3_selection_ablations
   [199/200] planning/random_budget_raw t19: q=100% tok=145 
   [200/200] planning/random_budget_raw t20: q=100% tok=145 
 
-Wrote /Users/dutch/concord vs code/concord-cognitive-engine/server/results/dhtp-rs/rsb_a2e7e9ed-2a1.json
+Wrote ~/concord vs code/concord-cognitive-engine/server/results/dhtp-rs/rsb_a2e7e9ed-2a1.json
 
 Condition               Quality   Tokens API fail
 ────────────────────────────────────────────────────
@@ -738,7 +738,7 @@ DHTP-RS-MASTER-001 — null
   [59/60] decision/random_budget_raw t9: q=72% tok=141 
   [60/60] decision/random_budget_raw t10: q=72% tok=141 
 
-Wrote /Users/dutch/concord vs code/concord-cognitive-engine/server/results/dhtp-rs/rsb_12d335e0-062_2B.json
+Wrote ~/concord vs code/concord-cognitive-engine/server/results/dhtp-rs/rsb_12d335e0-062_2B.json
 
 Condition               Quality   Tokens API fail
 ────────────────────────────────────────────────────
@@ -801,7 +801,7 @@ DHTP-RS-MASTER-001 — STEP_5_full_raw_selective
   [14/15] planning/matched_budget_raw t4: q=100% tok=308 
   [15/15] planning/matched_budget_raw t5: q=100% tok=308 
 
-Wrote /Users/dutch/concord vs code/concord-cognitive-engine/server/results/dhtp-rs/rsb_dbe4ab09-212_fullraw.json
+Wrote ~/concord vs code/concord-cognitive-engine/server/results/dhtp-rs/rsb_dbe4ab09-212_fullraw.json
 
 Condition               Quality   Tokens API fail
 ────────────────────────────────────────────────────
@@ -841,12 +841,12 @@ Claim level estimate: 1
 ============================================================
 Executing STEP_6_human_blind_validation
 ============================================================
-Exported 30 blind items to /Users/dutch/concord vs code/concord-cognitive-engine/server/results/dhtp-rs/human_validation_rsb_6055b7b1-d0e.json
+Exported 30 blind items to ~/concord vs code/concord-cognitive-engine/server/results/dhtp-rs/human_validation_rsb_6055b7b1-d0e.json
 
 ============================================================
 Executing STEP_7_freeze_and_publish
 ============================================================
-Wrote /Users/dutch/concord vs code/concord-cognitive-engine/server/results/dhtp-rs/DHTP_RS_FINAL_REPORT.md
+Wrote ~/concord vs code/concord-cognitive-engine/server/results/dhtp-rs/DHTP_RS_FINAL_REPORT.md
 
 Claim level: 4 — frozen.
 
@@ -879,7 +879,7 @@ ALL AUTOMATED STEPS COMPLETE — review results and proceed to manual validation
 CONFIGURED PROVIDERS:
   (none — set GEMINI_API_KEY or use --env-file)
 
-RESULT ARTIFACTS: 7 in /Users/dutch/concord vs code/concord-cognitive-engine/server/results/dhtp-rs
+RESULT ARTIFACTS: 7 in ~/concord vs code/concord-cognitive-engine/server/results/dhtp-rs
   • rsb_dbe4ab09-212_fullraw.json (2026-09-01T18:22:40.148Z)
   • rsb_12d335e0-062_2B.json (2026-09-01T18:18:57.099Z)
   • rsb_a2e7e9ed-2a1.json (2026-09-01T18:04:44.429Z)

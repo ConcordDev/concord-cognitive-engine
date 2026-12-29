@@ -5,7 +5,7 @@
 // construct, amorphous and sprite families present no blood;
 // other families follow the account gore level. Every path routes
 // through MA-01 effectiveMatureSettings (default gore "off"
-// pending Ramaj Q11) and the MA-10 Court/Hub guard — Court/Hub
+// pending owner Q11) and the MA-10 Court/Hub guard — Court/Hub
 // suppresses regardless of eligibility, settings, or flags.
 // MA-02 editor presentation proof-blocked-editor. Behind
 // cf.mature.creatureGore (default OFF).

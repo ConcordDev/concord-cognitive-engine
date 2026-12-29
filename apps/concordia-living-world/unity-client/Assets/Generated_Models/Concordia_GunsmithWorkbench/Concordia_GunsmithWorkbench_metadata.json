@@ -15,19 +15,19 @@
   "texture_files": [
     {
       "role": "BaseColor",
-      "path": "/Users/dutch/concord vs code/concord-cognitive-engine/apps/concordia-living-world/unity-client/Assets/Generated_Models/Concordia_GunsmithWorkbench/Concordia_GunsmithWorkbench_BaseColor.jpg",
+      "path": "~/concord vs code/concord-cognitive-engine/apps/concordia-living-world/unity-client/Assets/Generated_Models/Concordia_GunsmithWorkbench/Concordia_GunsmithWorkbench_BaseColor.jpg",
       "mime_type": "image/jpeg"
     },
     {
       "role": "MetallicRoughness",
-      "path": "/Users/dutch/concord vs code/concord-cognitive-engine/apps/concordia-living-world/unity-client/Assets/Generated_Models/Concordia_GunsmithWorkbench/Concordia_GunsmithWorkbench_MetallicRoughness.jpg",
+      "path": "~/concord vs code/concord-cognitive-engine/apps/concordia-living-world/unity-client/Assets/Generated_Models/Concordia_GunsmithWorkbench/Concordia_GunsmithWorkbench_MetallicRoughness.jpg",
       "mime_type": "image/jpeg"
     },
     {
       "role": "Normal",
-      "path": "/Users/dutch/concord vs code/concord-cognitive-engine/apps/concordia-living-world/unity-client/Assets/Generated_Models/Concordia_GunsmithWorkbench/Concordia_GunsmithWorkbench_Normal.jpg",
+      "path": "~/concord vs code/concord-cognitive-engine/apps/concordia-living-world/unity-client/Assets/Generated_Models/Concordia_GunsmithWorkbench/Concordia_GunsmithWorkbench_Normal.jpg",
       "mime_type": "image/jpeg"
     }
   ],
-  "file_path": "/Users/dutch/concord vs code/concord-cognitive-engine/apps/concordia-living-world/unity-client/Assets/Generated_Models/Concordia_GunsmithWorkbench/Concordia_GunsmithWorkbench.fbx"
+  "file_path": "~/concord vs code/concord-cognitive-engine/apps/concordia-living-world/unity-client/Assets/Generated_Models/Concordia_GunsmithWorkbench/Concordia_GunsmithWorkbench.fbx"
 }

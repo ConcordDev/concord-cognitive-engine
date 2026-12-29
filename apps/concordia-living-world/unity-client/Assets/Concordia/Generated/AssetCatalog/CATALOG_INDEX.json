@@ -3,7 +3,7 @@
   "updated": "2026-09-25T22:40:00Z",
   "status": "cycle2_a16_arch_interiors_spokes_complete",
   "prompts_index_count": 953,
-  "prompts_index": "/Users/dutch/.zuko/native-bible/aura/PROMPTS_INDEX.json",
+  "prompts_index": "~/.zuko/native-bible/aura/PROMPTS_INDEX.json",
   "categories": {
     "animations": {
       "path": "animations",

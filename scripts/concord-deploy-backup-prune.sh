@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# /Users/dutch/.local/bin/concord-deploy-backup-prune.sh
+# ~/.local/bin/concord-deploy-backup-prune.sh
 #
-# Prune old deploy DB snapshots in /Users/dutch/concord/backups/.
+# Prune old deploy DB snapshots in ~/concord/backups/.
 #
 # Each Concord deploy creates a timestamped snapshot there, e.g.:
-#   /Users/dutch/concord/backups/YYYYMMDD-HHMM-deploy-<name>/
-#   /Users/dutch/concord/backups/YYYYMMDD-deploy/
+#   ~/concord/backups/YYYYMMDD-HHMM-deploy-<name>/
+#   ~/concord/backups/YYYYMMDD-deploy/
 # Each contains a full copy of the live DB (9 GB+) plus plist + git refs.
 # Without pruning, this dir grows ~9 GB per deploy.
 #
@@ -21,20 +21,20 @@
 # was emptied by disk-space-reclaim.sh on 2026-10-14).
 #
 # Install:
-#   cp scripts/concord-deploy-backup-prune.sh /Users/dutch/.local/bin/
-#   cp launchd/com.concord.deploy-backup-prune.plist ~/Library/LaunchAgents/
+#   cp scripts/concord-deploy-backup-prune.sh ~/.local/bin/
+#   cp launchd/com.concord.deploy-backup-prune.plist.example ~/Library/LaunchAgents/com.concord.deploy-backup-prune.plist
 #   launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.concord.deploy-backup-prune.plist
 #
 # DRY_RUN=1 skips deletes (for tests). BACKUP_DIR / KEEP_N overridable for tests.
 
 set -u
 
-BACKUP_DIR="${BACKUP_DIR:-/Users/dutch/concord/backups}"
+BACKUP_DIR="${BACKUP_DIR:-$HOME/concord/backups}"
 KEEP_N="${KEEP_N:-3}"
 DRY_RUN="${DRY_RUN:-0}"
 LOG_PREFIX="[concord-deploy-backup-prune]"
 # Default log path; override in tests so we do not spam the real log.
-PRUNE_LOG="${PRUNE_LOG:-/Users/dutch/.zuko/logs/deploy-backup-prune.log}"
+PRUNE_LOG="${PRUNE_LOG:-$HOME/.zuko/logs/deploy-backup-prune.log}"
 
 log() {
   # Best-effort file log (dir may be missing in tests)
@@ -78,7 +78,7 @@ fi
 
 # --- Safety: don't run if offsite backup is broken -------------------------
 # Empty OFFSITE_LOG disables the check (tests).
-OFFSITE_LOG="${OFFSITE_LOG-/Users/dutch/.zuko/logs/offsite-backup.log}"
+OFFSITE_LOG="${OFFSITE_LOG-$HOME/.zuko/logs/offsite-backup.log}"
 if [ -n "$OFFSITE_LOG" ] && [ -f "$OFFSITE_LOG" ]; then
   # Count FAIL lines in the last 8 hours. Prefer GNU/BSD date -v; fall back open.
   since="$(date -v-8H '+%Y-%m-%d %H:%M:%S' 2>/dev/null || date -d '8 hours ago' '+%Y-%m-%d %H:%M:%S' 2>/dev/null || echo '')"
@@ -99,7 +99,7 @@ if [ -n "$OFFSITE_LOG" ] && [ -f "$OFFSITE_LOG" ]; then
     # an equally good remote copy. Without this, a dead pod blocked pruning
     # forever, the disk filled, and the nightly S3 backup then skipped for
     # low disk (2026-10-23) — leaving NO fresh remote copy at all.
-    S3_LOG="${S3_LOG-/Users/dutch/.zuko/s3-backup.log}"
+    S3_LOG="${S3_LOG-$HOME/.zuko/s3-backup.log}"
     s3_since="$(date -v-30H '+%Y-%m-%d %H:%M:%S' 2>/dev/null || date -d '30 hours ago' '+%Y-%m-%d %H:%M:%S' 2>/dev/null || echo '')"
     s3_ok=0
     if [ -n "$S3_LOG" ] && [ -f "$S3_LOG" ] && [ -n "$s3_since" ]; then

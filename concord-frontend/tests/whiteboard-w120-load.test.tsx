@@ -32,7 +32,7 @@ vi.mock('@/lib/hooks/use-lens-data', () => ({
 }));
 
 vi.mock('@/hooks/useAuth', () => ({
-  useAuth: () => ({ user: { id: 'u1', username: 'ramaj' } }),
+  useAuth: () => ({ user: { id: 'u1', username: 'alex' } }),
 }));
 
 vi.mock('@/lib/api/client', () => ({

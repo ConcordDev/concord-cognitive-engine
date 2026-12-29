@@ -89,7 +89,7 @@ export default function registerFinanceActions(registerLensAction) {
 
   registerLensAction("finance", "budgetTracker", (ctx, artifact, _params) => {
     const data = artifact.data || {};
-    // Same rule as monthly-income-set (Ramaj, Oct 28): a negative or
+    // Same rule as monthly-income-set (owner, Oct 28): a negative or
     // non-finite income is a validation error, never silently clamped.
     const income = moneyOrNull(data.monthlyIncome, 0);
     if (income === null) return badNumber("monthlyIncome", "must be a finite amount >= 0");
@@ -2435,7 +2435,7 @@ ${summary}`,
   });
 
   // ── Plaid account linking (read-only, private, fail-closed) ─────────
-  // Ramaj 2026-12-23: "actually link to peoples account privately and
+  // Owner 2026-12-23: "actually link to peoples account privately and
   // securely". Architecture: Plaid Link in the browser (bank password goes
   // to Plaid, never Concord) → public_token → server exchange → access
   // token encrypted AES-256-GCM at rest, never returned to the client.

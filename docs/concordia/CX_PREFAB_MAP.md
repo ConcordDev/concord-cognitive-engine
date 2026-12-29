@@ -23,5 +23,5 @@ relative stem: plate `Generated/P<n>/…/CX_X.jpg` ↔ prefab
 No prefab was created or filled headless — none is missing by this
 accounting. **Proof-blocked-editor:** that the 2 grouped HUD prefabs
 actually bind their 4 plates each, and that mapped prefabs render
-their plate, is a Play/editor judgement (Ramaj seat). If the HUD
+their plate, is a Play/editor judgement (owner seat). If the HUD
 grouping is wrong, the fill list is exactly the 8 named plates.

@@ -6,7 +6,7 @@ import { corsFulfill, mockAuthSuccess } from './_helpers';
  * returned. The old page painted 0.00 for every slider before any read.
  */
 test('settings route shows the saved volumes, not zeros', async ({ page }) => {
-  await mockAuthSuccess(page, { username: 'ramaj' });
+  await mockAuthSuccess(page, { username: 'alex' });
   await page.addInitScript(() => {
     localStorage.setItem('concord:first-run-tour:settings', '1');
   });
@@ -56,7 +56,7 @@ test('settings route shows the saved volumes, not zeros', async ({ page }) => {
     await corsFulfill(route, {
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({ ok: true, user: { username: 'ramaj' }, health: { status: 'ok', uptime: 10 } }),
+      body: JSON.stringify({ ok: true, user: { username: 'alex' }, health: { status: 'ok', uptime: 10 } }),
     });
   });
 

@@ -46,7 +46,7 @@ A quest board where members post tasks ("quests") for Quest Credits (QC), and ot
 
 ## 7. Redesign notes
 
-_No visual decisions here — look and feel is Ramaj's call._
+_No visual decisions here — look and feel is owner's call._
 
 - Two create controls with near-identical labels ("Post Quest" in the filter bar, "Post a quest" beside the list) do the same job from two places; a first-time user has no way to know they are the same action.
 - The tag filter exposes raw internal test tags, which reads as noise next to the otherwise plain-language filters.

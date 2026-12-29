@@ -43,4 +43,4 @@ Citation drives the royalties. When someone sells a work that cites other creato
 
 ## Contact
 
-Dutch (Ramaj Duncan), founder · [Dutchtropez@gmail.com](mailto:Dutchtropez@gmail.com) · [X](https://x.com/revie9858) · [LinkedIn](https://www.linkedin.com/in/dizzy-review-48979b176)
+Project maintainer · contact via the repository issue tracker.

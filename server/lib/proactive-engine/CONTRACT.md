@@ -117,7 +117,7 @@ def should_schedule_reminder(horizon):
 
 ## Storage
 
-**SQLite database** at `/Users/dutch/.local/share/concord/proactive.db`:
+**SQLite database** at `~/.local/share/concord/proactive.db`:
 
 ```sql
 CREATE TABLE proactive_state (

@@ -9,7 +9,7 @@
  * 691623a9f does NOT hold. Governing verdict: Review 5 FAILING,
  * dossier 8388.
  *
- * Split record: this ticket's 0 leg is HELD pending Ramaj's word —
+ * Split record: this ticket's 0 leg is HELD pending owner's word —
  * price 0 is a deliberate free-listing feature, so the 0 leg is NOT
  * in this build. This cure is -5 ONLY: the minus gets through the
  * input, -5 fails the existing priceOk (priceNum >= 0, with the 0
@@ -20,7 +20,7 @@
  * invalid price, including -5. It is deliberately NOT changed to the
  * ticket's literal 'price must be > 0': that wording would misstate
  * the rule while 0 is allowed (free), and the 0 leg's wording stays
- * with the held 0 leg for Ramaj's call.
+ * with the held 0 leg for owner's call.
  *
  * Each pin holds one leg in the source, in the same source-assertion
  * idiom as the CB-0463 silent-validation genus pins.

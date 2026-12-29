@@ -14,7 +14,7 @@
  *     keyword in capitals: the count is zero, this header included;
  *   - --apply exists only to refuse: it prints why and exits 2. The purge
  *     itself is a separate, separately-reviewed step that fires only on
- *     Ramaj's word after he has seen this dry run's output.
+ *     Owner's word after he has seen this dry run's output.
  *
  * DATA SHAPE (verified against the tree, 2026-11-14):
  *   - social_post_records (migration 482) is the canonical post store:
@@ -114,7 +114,7 @@ function main() {
     return 0;
   }
   if (args.apply) {
-    console.error("REFUSED: this script is the dry-run identification pass for FIX-feed-007 and never modifies the database. The purge is a separate reviewed step that fires only on Ramaj's word after he has seen the dry run. Re-run without --apply.");
+    console.error("REFUSED: this script is the dry-run identification pass for FIX-feed-007 and never modifies the database. The purge is a separate reviewed step that fires only on owner's word after he has seen the dry run. Re-run without --apply.");
     return 2;
   }
   if (!args.db) {
@@ -254,7 +254,7 @@ function main() {
     for (const r of report.sampleDateAnomalies) console.log(`  ${r.id} · @${r.author} · ${r.years.join(",")}`);
     console.log(`\nsample duplicate groups (author · count · ids):`);
     for (const g of report.sampleDuplicateGroups) console.log(`  @${g.author} · x${g.count} · ${g.ids.join(", ")}`);
-    console.log(`\nNothing was modified. The purge fires only on Ramaj's word, as a separate reviewed step.`);
+    console.log(`\nNothing was modified. The purge fires only on owner's word, as a separate reviewed step.`);
   }
   db.close();
   return 0;

@@ -40,7 +40,7 @@ const own = {
 
 beforeEach(() => {
   lensRun.mockReset();
-  authUser.current = { id: 'u1', username: 'ramaj' };
+  authUser.current = { id: 'u1', username: 'alex' };
 });
 
 function cabinet() {

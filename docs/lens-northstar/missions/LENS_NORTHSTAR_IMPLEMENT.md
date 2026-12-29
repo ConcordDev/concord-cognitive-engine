@@ -1,9 +1,9 @@
 # Mission: Implement lens north stars (pick up after Claude)
 
-You are Grok on Ramaj’s Mac. Owner (2026-10-02 ~16:41 ET): Claude ground through lens chrome on branch `lens-chrome-consolidation` in **concord-web**, then stalled. **You pick up implementation** from the next unfinished Core family. Spec pack is complete (238/238). Do not wait for approvals.
+You are Grok on owner’s Mac. Owner (2026-10-02 ~16:41 ET): Claude ground through lens chrome on branch `lens-chrome-consolidation` in **concord-web**, then stalled. **You pick up implementation** from the next unfinished Core family. Spec pack is complete (238/238). Do not wait for approvals.
 
 ## Repo / branch
-- Worktree: `/Users/dutch/concord vs code/concord-web`
+- Worktree: `~/concord vs code/concord-web`
 - Branch: `lens-chrome-consolidation` (already checked out; stay on it)
 - Spec: `~/.zuko/lens-northstar/` (concepts + NORTHSTAR.md + MISSION_REPORT product notes)
 - Mirror docs already at `docs/lens-northstar/` (untracked OK)

@@ -1,15 +1,15 @@
-Runner split (2026-10-04 1:55 PM): This checkout owns Projects, then Code. Do not edit Music, Artistry, or Forums. Those belong to the Ollama glm-5.2:cloud runner in `/Users/dutch/concord vs code/concord-web-ollama` on branch `lens-audit-ollama`.
+Runner split (2026-10-04 1:55 PM): This checkout owns Projects, then Code. Do not edit Music, Artistry, or Forums. Those belong to the Ollama glm-5.2:cloud runner in `~/concord vs code/concord-web-ollama` on branch `lens-audit-ollama`.
 
 Runner note (2026-10-04 11:32 AM): Grok Build balance is exhausted. This run is OpenCode with model opencode/big-pickle. Finance is the open Tier 1 lens. Chat, Timeline, Thread, Mail, Wallet, Calendar, and Marketplace are already committed. Do not redo them unless a column is still missing. Do not push.
 
 # LENS AUDIT + INTEGRATE MISSION
 
-Repo: `/Users/dutch/concord vs code/concord-web`
+Repo: `~/concord vs code/concord-web`
 Branch: `lens-chrome-consolidation` — stay on it. Do not checkout another branch.
 Do not push. Do not deploy.
 Do not commit untracked `AGENTS.md`, `CLAUDE.md`, `node_modules`, or `docs/lens-northstar`.
 
-## HARD RULE (2026-10-04, Ramaj)
+## HARD RULE (2026-10-04, owner)
 
 PARTIAL is not done. Do not commit a lens and move on while any acceptance column is still missing. Stay on that lens until its status is COMPLETE.
 

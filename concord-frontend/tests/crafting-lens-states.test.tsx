@@ -43,7 +43,7 @@ function ok(data: Record<string, unknown>) {
 
 const USER = {
   ok: true,
-  user: { id: 'u1', username: 'ramaj', email: 'r@example.com', role: 'user' },
+  user: { id: 'u1', username: 'alex', email: 'r@example.com', role: 'user' },
 };
 
 function authAndRecipes(recipes: Record<string, unknown>[]) {

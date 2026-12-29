@@ -1,4 +1,4 @@
-You are Grok on Ramaj Duncan's Mac building Concordia's NATIVE UNIVERSE ASSET + SKILL BIBLE.
+You are Grok on owner's Mac building Concordia's NATIVE UNIVERSE ASSET + SKILL BIBLE.
 
 ## GOAL
 Create a complete Concordia-native content bible: creatures, monsters, animals, crossbreeds, NPC visual designs, weapons, architecture kits, props, and skills/moves designed to bind and evolve inside Concordia Unity + Concord backend. This is generation + design authority — GTA×Palworld stylized realism — not generic asset-pack soup.
@@ -12,7 +12,7 @@ Create a complete Concordia-native content bible: creatures, monsters, animals, 
 6. Skim: Assets/Concordia/AuraRefs/, Concordant_Megaworld_Atlas.pdf notes, Canon-related scripts, Generated/Animation/COVERAGE.md, FreePacks/Fauna
 
 Unity client root:
-`/Users/dutch/concord vs code/concord-cognitive-engine/apps/concordia-living-world/unity-client`
+`~/concord vs code/concord-cognitive-engine/apps/concordia-living-world/unity-client`
 
 ## HARD CONSTRAINTS
 - Disk is CRITICAL (~4 GB free). Do NOT download bulk packs, Poly Haven dumps, or flood PNGs. Prefer markdown + JSON + YAML + short prompt catalogs. If you generate images, max ~20 hero concept sheets total, small resolution, under ~/.zuko/native-bible/concepts/ only.

@@ -1,7 +1,7 @@
 # Concord UI local fixes (2026-09-01 ~7:10 AM ET)
 
-Canonical dirty checkout: `/Users/dutch/concord vs code/concord-cognitive-engine`
-Not committed. No PR. Retired extract `/Users/dutch/concord/concord-cognitive-engine` was not edited.
+Canonical dirty checkout: `~/concord vs code/concord-cognitive-engine`
+Not committed. No PR. Retired extract `~/concord/concord-cognitive-engine` was not edited.
 
 Frontend restarted: yes (`launchctl bootout` + `bootstrap` `com.concord.frontend`).
 Backend restarted: yes (Helmet CORP/CORS; local launchd uses NODE_ENV=production).
@@ -90,7 +90,7 @@ Observed 2026-09-01 7:07–7:10 AM ET:
 
 # Concord UI local fixes (2026-09-01 ~7:30 AM ET) — leftover pass
 
-Canonical dirty checkout: `/Users/dutch/concord vs code/concord-cognitive-engine`
+Canonical dirty checkout: `~/concord vs code/concord-cognitive-engine`
 Not committed. No PR. Retired extract not edited.
 
 Frontend restarted: yes (`launchctl bootout` + `bootstrap` `com.concord.frontend`; first bootstrap after bootout raced, retry succeeded).
@@ -180,8 +180,8 @@ Observed ~7:27–7:29 AM ET:
 
 # Concord UI local fixes (2026-09-01 ~7:38 AM ET) — leftover pass 2
 
-Canonical dirty checkout: `/Users/dutch/concord vs code/concord-cognitive-engine`
-Not committed. No PR. Retired extract `/Users/dutch/concord/concord-cognitive-engine` was not edited.
+Canonical dirty checkout: `~/concord vs code/concord-cognitive-engine`
+Not committed. No PR. Retired extract `~/concord/concord-cognitive-engine` was not edited.
 
 Frontend restarted: yes (`launchctl bootout` + `bootstrap` `com.concord.frontend`).
 Backend restarted: no.

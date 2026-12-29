@@ -87,7 +87,7 @@ hand-walk the same day.
   stand with their own seats.
 
 ## 7. Redesign notes
-No visual decisions here (Ramaj decides look and feel). Friction
+No visual decisions here (owner decides look and feel). Friction
 worth his eye: eight full products share one lens behind a tab
 strip — at phone width the strip is a 1,728px scroll to reach
 Track 8, so the later tracks are effectively hidden until scrolled;

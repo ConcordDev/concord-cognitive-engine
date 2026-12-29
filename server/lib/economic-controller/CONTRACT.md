@@ -77,7 +77,7 @@ GATE         — budget_check:
 
 ## Storage
 
-**SQLite database** at `/Users/dutch/.local/share/concord/economic.db`:
+**SQLite database** at `~/.local/share/concord/economic.db`:
 
 ```sql
 CREATE TABLE economic_state (

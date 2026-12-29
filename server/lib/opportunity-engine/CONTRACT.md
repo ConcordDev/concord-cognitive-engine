@@ -130,7 +130,7 @@ def classify_tier(ev_normalized, downside_usd, required_authority):
 
 ## Storage
 
-**SQLite database** at `/Users/dutch/.local/share/concord/opportunity.db`:
+**SQLite database** at `~/.local/share/concord/opportunity.db`:
 
 ```sql
 CREATE TABLE opportunity_state (

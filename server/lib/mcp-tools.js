@@ -50,6 +50,7 @@
  * Activation: requires CONCORD_MCP_PUBLIC=1 env var (Sprint 54 auth bypass).
  */
 
+import os from "node:os";
 import {
   reflectMacros,
   callReflectedTool,
@@ -2598,19 +2599,19 @@ async function organCall(organPath, toolName, args, organLabel) {
 // tests/runtime/capability-registry-organ-paths.test.js, rather than the two
 // silently disagreeing if an organ script is ever relocated.
 export const ORGANS = {
-  BROWSER_ORGAN:  "/Users/dutch/.local/bin/browser-organ.py",
-  SENTINEL:       "/Users/dutch/.local/bin/sentinel-organ.py",
-  TRACE_FABRIC:   "/Users/dutch/.local/bin/trace-fabric.py",
-  INCIDENT_ENGINE:"/Users/dutch/.local/bin/incident-engine.py",
-  RESEARCH:       "/Users/dutch/.local/bin/research-frontier.py",
-  OPPORTUNITY:    "/Users/dutch/.local/bin/opportunity-engine.py",
-  PROACTIVE:      "/Users/dutch/.local/bin/proactive-engine.py",
-  ECONOMIC:       "/Users/dutch/.local/bin/economic-controller.py",
-  INITIATIVE:     "/Users/dutch/.local/bin/initiative-engine.py",
-  CAPABILITY_FORGE: "/Users/dutch/.local/bin/capability-forge.py",
-  A2A_BOUNDARY:    "/Users/dutch/.local/bin/a2a-boundary.py",
-  EXPERIENCE_LEARNER: "/Users/dutch/.local/bin/experience-learner.py",
-  CONCORDIA:        "/Users/dutch/.local/bin/concordia.py",
+  BROWSER_ORGAN:  `${os.homedir()}/.local/bin/browser-organ.py`,
+  SENTINEL:       `${os.homedir()}/.local/bin/sentinel-organ.py`,
+  TRACE_FABRIC:   `${os.homedir()}/.local/bin/trace-fabric.py`,
+  INCIDENT_ENGINE:`${os.homedir()}/.local/bin/incident-engine.py`,
+  RESEARCH:       `${os.homedir()}/.local/bin/research-frontier.py`,
+  OPPORTUNITY:    `${os.homedir()}/.local/bin/opportunity-engine.py`,
+  PROACTIVE:      `${os.homedir()}/.local/bin/proactive-engine.py`,
+  ECONOMIC:       `${os.homedir()}/.local/bin/economic-controller.py`,
+  INITIATIVE:     `${os.homedir()}/.local/bin/initiative-engine.py`,
+  CAPABILITY_FORGE: `${os.homedir()}/.local/bin/capability-forge.py`,
+  A2A_BOUNDARY:    `${os.homedir()}/.local/bin/a2a-boundary.py`,
+  EXPERIENCE_LEARNER: `${os.homedir()}/.local/bin/experience-learner.py`,
+  CONCORDIA:        `${os.homedir()}/.local/bin/concordia.py`,
 };
 
 async function browserOrganCall(db, args, STATE, toolName) {

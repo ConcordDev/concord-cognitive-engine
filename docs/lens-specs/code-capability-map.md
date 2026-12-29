@@ -101,7 +101,7 @@
 >   `code-ast-complexity` need installed packages (typescript / the
 >   AST engine) — Mac-run.
 > - This pass adds the concept's serif greeting ("What are we
->   building, Ramaj", `docs/lens-northstar/28-code-northstar-concept.jpg`)
+>   building, owner", `docs/lens-northstar/28-code-northstar-concept.jpg`)
 >   as the CodeApp header over the extras pill, addressed to the
 >   signed-in user, pinned in `tests/code-app.test.tsx`.
 >

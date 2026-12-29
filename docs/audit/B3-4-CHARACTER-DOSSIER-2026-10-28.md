@@ -2,7 +2,7 @@
 
 - **Step:** B3-4 from the B3-1 step plan (PR #1750): import a hero set of 6 characters (X Bot + 5 named) into the Unity project under a recorded folder decision, rigs Humanoid, materials checked — done-state: 6 named FBX in-project with `.meta`, one of them skinned and idle-animated in the hub scene, screenshot/log evidence filed. This dossier is the pre-build ground truth; **no build work has started** (dossier rule: report + release first). The import itself is editor work — Aura's surface; B3's deliverables are this dossier and, after release, the descriptive import package.
 - **Date:** 2026-10-28
-- **Authorization:** Overseer dossier rule + amendments (three standing sections, JUICE); B3-1 step plan; Ramaj's ownership split (B3 = non-editor surface: manifests, specs, packages); Rule 9 START NOTICE in the report carrying this dossier.
+- **Authorization:** Overseer dossier rule + amendments (three standing sections, JUICE); B3-1 step plan; owner's ownership split (B3 = non-editor surface: manifests, specs, packages); Rule 9 START NOTICE in the report carrying this dossier.
 - **Bases:** VM holdings re-listed and the haul `MANIFEST.md` read in full 2026-10-28; B3-1 audit + B3-2 dossier §5 sweep (import state: 0/108 anywhere, verified 2026-10-28); license field from B3-2 dossier §5.4.
 
 ## 1. RESEARCH — what a character import needs that the clips didn't
@@ -15,23 +15,23 @@ The 110 clips were animation-only (Without Skin) and needed one rig conversion (
 | Named set (B3-5 territory) | 58 | ≈ 0.66 GiB | Every distinct person Mixamo offered |
 | Generic bodies (B3-5 territory) | 50 | ≈ 2.9 GiB (13–136 MB each) | Crowd stock — the bulk, and the least urgent |
 
-Folder fork: importing under `Assets/Concordia/Models/**` lands inside the existing gitignore — the import would be local-only on arrival, the same loss class B3-2 exists to close. A new **`Assets/Concordia/Characters/`** folder is not ignored, is LFS-routed like every FBX (rail per Ramaj's D1 precedent), and keeps characters addressable separately from the organic/Meshy Models mass. The dossier recommends the new folder; the call is Ramaj's (it is also D2's follow-on in miniature).
+Folder fork: importing under `Assets/Concordia/Models/**` lands inside the existing gitignore — the import would be local-only on arrival, the same loss class B3-2 exists to close. A new **`Assets/Concordia/Characters/`** folder is not ignored, is LFS-routed like every FBX (rail per owner's D1 precedent), and keeps characters addressable separately from the organic/Meshy Models mass. The dossier recommends the new folder; the call is owner's (it is also D2's follow-on in miniature).
 
 ## 2. AUDIT — holdings and current state, verified
 
 - **Holdings (VM, re-listed 2026-10-28):** `~/workspace/concordia-mixamo-characters/` = **58 named FBX** (top level) + `Generic_Bodies/` (**50** Ch01–Ch50 `_nonPBR` FBX) + `MANIFEST.md` — set complete per the manifest (108 = Mixamo's 108 grid slots, no gaps/duplicates, 3.57 GiB on disk), CRC-verified zips behind them (B3-1). Named sizes run 1.7 MB (X_Bot) to 32.7 MB (exo_red); the manifest lists each with its size.
 - **Imported: nowhere.** 0/108 in git (every branch) and 0/108 in aura-wt (B3-1 + sweep, 2026-10-28). The project's committed human baseline is Soldier.glb / Xbot.glb + the Rocketbox-derived CX rigs; the browser client's hero GLBs are a separate pipeline's output, not a Unity import path.
-- **The transfer gap (this step's critical path, named plainly):** the clips reached aura-wt in Oct 24 import batches; the characters never made that trip — they exist on the VM (and in the zips), not on the Mac. The 3.6 GB all-in-one zip's Drive upload is blocked on Ramaj's Drive Allow tap (goal-tracked); split-part storage links expired 2026-10-26; B3's device channel reads Mac→VM only. **A 56 MB hero-6 does not need the 3.6 GB route** — it needs any one working VM→Mac channel for six files (Ramaj's Drive tap covers it as a side effect; a B1/Mac-side pull or Ramaj re-downloading the six from his Mixamo account are equal alternatives). The dossier's plan (§3) sequences the decision, it does not pretend the files are already there.
+- **The transfer gap (this step's critical path, named plainly):** the clips reached aura-wt in Oct 24 import batches; the characters never made that trip — they exist on the VM (and in the zips), not on the Mac. The 3.6 GB all-in-one zip's Drive upload is blocked on owner's Drive Allow tap (goal-tracked); split-part storage links expired 2026-10-26; B3's device channel reads Mac→VM only. **A 56 MB hero-6 does not need the 3.6 GB route** — it needs any one working VM→Mac channel for six files (owner's Drive tap covers it as a side effect; a B1/Mac-side pull or owner re-downloading the six from his Mixamo account are equal alternatives). The dossier's plan (§3) sequences the decision, it does not pretend the files are already there.
 - **License (from §5.4 of the B3-2 dossier):** Mixamo — commercial in-game use OK; raw files may not be redistributed as standalone/tradeable assets. Importing and animating these characters is use; nothing in this step redistributes anything.
 
 ## 3. MAP + PLAN
 
-- **P1 · Folder decision (Ramaj, XS).** Recommended: `Assets/Concordia/Characters/`. *Done: decision recorded (feeds the B3-2/D2 line as precedent for the named set).*
-- **P2 · Hero-6 ratification (Ramaj, XS).** Proposed six, chosen for coverage of what the roadmap needs first — the rig reference, Court life, and a hostile: **X_Bot** (1.7 MB — the character the 110 clips were authored on; the retarget reference), **Paladin_J_Nordstrom** (8.6 MB — armored Court/guard body), **Erika_Archer** (18.7 MB — ranged NPC; a With_Bow_Arrow variant exists for later), **Peasant_Girl** (4.7 MB) + **Peasant_Man** (3.5 MB) — townsfolk for F-19's job animations, **Mutant** (18.9 MB — Proving Ring hostile). Total ≈ 56 MB. Named alternates if Ramaj swaps: castle_guard_01/02 (guards), claire / kaya (named townsfolk), Brute (bigger hostile). *Done: the six are named of record.*
+- **P1 · Folder decision (owner, XS).** Recommended: `Assets/Concordia/Characters/`. *Done: decision recorded (feeds the B3-2/D2 line as precedent for the named set).*
+- **P2 · Hero-6 ratification (owner, XS).** Proposed six, chosen for coverage of what the roadmap needs first — the rig reference, Court life, and a hostile: **X_Bot** (1.7 MB — the character the 110 clips were authored on; the retarget reference), **Paladin_J_Nordstrom** (8.6 MB — armored Court/guard body), **Erika_Archer** (18.7 MB — ranged NPC; a With_Bow_Arrow variant exists for later), **Peasant_Girl** (4.7 MB) + **Peasant_Man** (3.5 MB) — townsfolk for F-19's job animations, **Mutant** (18.9 MB — Proving Ring hostile). Total ≈ 56 MB. Named alternates if owner swaps: castle_guard_01/02 (guards), claire / kaya (named townsfolk), Brute (bigger hostile). *Done: the six are named of record.*
 - **P3 · Transfer (channel per §2; hands = whoever holds the chosen channel).** The six FBX land in a Mac staging folder; checksums/sizes verified against the manifest's per-file sizes on arrival (X_Bot must read 1,750,032 B ± the manifest's rounding — the package will carry exact VM byte counts). *Done: 6/6 files present on the Mac, sizes matching.*
 - **P4 · Import package (B3 writes it after release; Aura executes).** Descriptive steps in Package #1's format: pilot on X_Bot first (import → Rig Humanoid, Avatar Definition = Create From This Model → apply the 110-clip set's `Breathing_Idle` via a test controller state → screenshot: skinned, posed, textured or texture-missing *as found*), and only then the remaining five with the pilot's settled settings (incl. the materials finding: embedded vs extracted, matched to the project's existing FBX convention). *Done (the B3-1 done-state): 6 named FBX in-project under the P1 folder with `.meta`; one skinned + idle-animated in the hub scene; screenshot/log evidence filed in Aura's PROGRESS_LOG.*
 - **Risks:** texture embedding unknown until the pilot (§5 — the pilot exists precisely to absorb it); per-file bone differences (community-authored Mixamo characters vary — the avatar validity check per file is in the package, failures reported per file, never massaged); Mac disk (56 MB is noise against the disk problem; the full-108 question is B3-5's, where 3.57 GiB is not noise).
-- **Needs from others:** Ramaj — P1, P2, and the P3 channel. Aura — P4 execution + evidence.
+- **Needs from others:** Owner — P1, P2, and the P3 channel. Aura — P4 execution + evidence.
 
 ## 4. Standing sections — B3-4
 
@@ -42,7 +42,7 @@ Folder fork: importing under `Assets/Concordia/Models/**` lands inside the exist
 
 **What's limited.**
 - **(a) Not-yet-built-but-codeable:** the import itself (P4 package), the named-58 and generics (B3-5's dossier, sequenced after this one), any character-specific material polish (follows the pilot's findings).
-- **(b) Genuinely external / ruling-gated:** the P3 transfer channel (a Ramaj-held tap or account — named in §2, not a code gap); the P1/P2 calls are Ramaj's product decisions; Mixamo's no-redistribution term bounds what these files may ever become as DTUs (§5.4) — it does not limit this step.
+- **(b) Genuinely external / ruling-gated:** the P3 transfer channel (a owner-held tap or account — named in §2, not a code gap); the P1/P2 calls are owner's product decisions; Mixamo's no-redistribution term bounds what these files may ever become as DTUs (§5.4) — it does not limit this step.
 
 ## 5. DOUBLE-CHECK LOG
 
@@ -60,6 +60,6 @@ STANDARD CHECK
 - Fake data / stubs: none — the hero-6 is labeled a proposal for ratification, sizes are the manifest's + du's
 - Constraints held: PR-only, no excluded files touched, DATA_DIR temp, mem-gate used: no builds/tests ran (docs-only dossier); aura-wt untouched; no Mac writes
 - Queue check: latest Overseer directive checked 2026-10-28 20:37 ET (sweep note); START NOTICE sent: yes (in the report carrying this dossier); current assignment: B3-4 character dossier (hero set)
-- Independent pass requested from: Overseer (dossier review); Ramaj for P1/P2 + the P3 channel
+- Independent pass requested from: Overseer (dossier review); owner for P1/P2 + the P3 channel
 
 *Builder 3 — Concordia & Game. Coordination via Concord Overseer — Founder Office.*

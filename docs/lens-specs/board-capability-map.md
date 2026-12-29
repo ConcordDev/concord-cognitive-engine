@@ -1,6 +1,6 @@
 # Board Lens — Capability Map (Frontend Rebuild Program, Wave 3)
 
-> **REWORK 2026-10-28 (HANDOFF-LENS-REWORK, Ramaj bar: everything works,
+> **REWORK 2026-10-28 (HANDOFF-LENS-REWORK, owner bar: everything works,
 > no stubs/fake data; no greeting headlines).** The L2 serif greeting is
 > REMOVED (BoardWorkspace empty state restored; greeting test case
 > deleted). The domain was create/delete-only — nothing could be
@@ -47,7 +47,7 @@
 > | Card search + filter (text / label / member / due) | Have, and works live (this rework) |
 > | Keyboard shortcut ("/" focuses search) | Have, and works live (this rework) |
 > | Analytics: WSJF, cycle/lead, burndown forecast | Have, and works live (Linear column) |
-> | Collaborators list + roles | Have in backend, not surfaced — records exist, but boards are stored per-user, so a collaborator cannot open the board from their account; cross-account access is NEEDS-RAMAJ (access model), flagged in the Sharing tab |
+> | Collaborators list + roles | Have in backend, not surfaced — records exist, but boards are stored per-user, so a collaborator cannot open the board from their account; cross-account access is NEEDS-OWNER (access model), flagged in the Sharing tab |
 > | Real-time co-editing / presence | Missing — no live sync for this store |
 > | Card copy / move to another board | Missing |
 >

@@ -3,7 +3,7 @@
 Dutch went to sleep. **Play was NOT captured.** Do not treat this as done.
 
 ## Play this first
-1. Focus the already-open Unity 6.0.5.9f1 (`pid 13172`) on `/Users/dutch/Setup Guide In-Editor Tutorial`.
+1. Focus the already-open Unity 6.0.5.9f1 (`pid 13172`) on `~/Setup Guide In-Editor Tutorial`.
 2. Wait for script compile (new plaza/creator scripts are on disk; the editor was App-Napped and never imported them).
 3. Scene should be `Assets/Scenes/ConcordiaHub.unity` (already loaded at 8:42pm). Menu **Concordia → Play Hub Now** if it does not auto-play after compile.
 4. Shots: runtime writes `/tmp/concordia-play.png` plus `-plaza` / `-frontier` / `-cyber`. Copy those next to this file.

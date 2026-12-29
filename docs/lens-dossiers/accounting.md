@@ -90,7 +90,7 @@ slice-2 dossier lines, 2026-11-29).
   is a standing confusion risk.
 
 ## 7. Redesign notes
-No visual decisions here (Ramaj decides look and feel). Friction
+No visual decisions here (owner decides look and feel). Friction
 worth his eye: the lens has two invoice composers that behave
 differently, so "the invoice form" is ambiguous; expenses can be
 voided but never removed, which is correct ledger practice but

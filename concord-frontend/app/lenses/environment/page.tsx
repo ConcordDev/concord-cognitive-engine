@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * Earth lens — The Flag Line (approved Ramaj 2026-12-22).
+ * Earth lens — The Flag Line (approved owner 2026-12-22).
  * Map · Places · Field Log · Kits · Monitoring in one nav, one chosen
  * place shared across kits, pink tape tied only on server confirmation.
  * Screens live in components/environment/FlagLine.tsx.

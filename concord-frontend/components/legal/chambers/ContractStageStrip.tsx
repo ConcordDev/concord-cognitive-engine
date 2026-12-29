@@ -11,7 +11,7 @@
  * status value (nearest is `signed`; `active`/`expired`/`terminated` are
  * reachable only by manual contract-update override — no handler sets them).
  *
- * Derivation (Ramaj's rulings, 2026-12-11 ~00:14 ET; backend pins in
+ * Derivation (owner's rulings, 2026-12-11 ~00:14 ET; backend pins in
  * server/tests/depth/law-chambers-esign.test.js):
  *   Draft    — current on `draft`, done once the status moves past it.
  *   Redline  — done when versions exist; never "current" (it is activity,

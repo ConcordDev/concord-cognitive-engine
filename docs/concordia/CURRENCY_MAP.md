@@ -33,5 +33,5 @@ write it as if it were.
   and mail COD are the known SPLIT cases, SB-34/SB-35) must declare its
   provenance per flow before it prices anything.
 - Money stays off: Concord Coin legs are record-only (licence/intent +
-  labelled cascade estimate) until Ramaj turns money on. Sparks legs
+  labelled cascade estimate) until owner turns money on. Sparks legs
   (NPC vendors) are gameplay and already live-shaped.

@@ -2,7 +2,7 @@
 // AU-01 music sourcing (no fake score). Tooling only: a sourcing
 // registry row is validated for licence class via
 // classifyProvenance; only tradeable rows clear, and even cleared
-// rows stay HELD while Q20 (Ramaj: music sourcing) is undecided.
+// rows stay HELD while Q20 (owner: music sourcing) is undecided.
 // Nothing is downloaded, no score/composer/track is invented or
 // claimed. Existing in-tree rows classify honestly: hub
 // tracks/coastal-loop.json is a racing circuit, not music; UI
@@ -10,7 +10,7 @@
 // (default OFF).
 import { classifyProvenance } from "./asset-license-gate.js";
 export const MUSIC_Q20_GATE = Object.freeze({ decided: false,
-  gate: "Q20 Ramaj: music sourcing undecided",
+  gate: "Q20 owner: music sourcing undecided",
   effect: "registry + validation only; acquisition held, no download" });
 export function classifyMusicRow(row) {
   if (!row?.id) return { ok: false, reason: "missing-row-id" };

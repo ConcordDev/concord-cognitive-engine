@@ -5,7 +5,7 @@ table and §12 AR-SHOT-* rows. Capture tool exists
 (`Editor/Aura/AuraShots.cs`, Game View → `~/.zuko/aura-shots/<id>.png`);
 numeric grading is `scripts/concordia/shot-grade.mjs` (mean luminance,
 near-black share, thirds framing energy; P6 PPM or raw RGBA).
-**Judgement is Ramaj/editor seat** against the reference plate — the
+**Judgement is owner/editor seat** against the reference plate — the
 grader reports numbers and flags (very_dark / blown_out /
 mostly_near_black / flat), never a visual pass.
 
@@ -24,5 +24,5 @@ mostly_near_black / flat), never a visual pass.
 Rules: no T-pose in any milestone shot (plan §7); a shot is taken on
 the exact final build, fresh load; numbers from shot-grade.mjs are
 attached to the shot, the eye decides. SHOT 02/04/06/08/09 subjects are
-named only by number in the plan — their subjects are Ramaj's to name
+named only by number in the plan — their subjects are owner's to name
 in bible/CINEMATIC.md, not invented here.

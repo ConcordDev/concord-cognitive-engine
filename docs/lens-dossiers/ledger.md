@@ -151,7 +151,7 @@ writes no DTUs.
 
 ## 7. Redesign notes
 
-(No visual decisions — Ramaj decides look and feel.)
+(No visual decisions — owner decides look and feel.)
 
 - The dossier opens inline above the sections and pushes the rows down;
   comparing two factions means close-and-reopen serially. A reader

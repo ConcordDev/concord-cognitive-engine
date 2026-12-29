@@ -1,6 +1,6 @@
 # The Currency Map
 
-**Status: founder-confirmed.** Ramaj confirmed this map on 2026-11-14
+**Status: founder-confirmed.** Owner confirmed this map on 2026-11-14
 (MEGA PLAN v2, MEGA_QUESTIONS answer 2A). This document is the
 human-readable statement of the map; the machine-readable map of record
 is `server/lib/currency-map.js`, and

@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * IntakeConflictsRoom — the sixth room (Ramaj's ruling, 2026-12-11
+ * IntakeConflictsRoom — the sixth room (owner's ruling, 2026-12-11
  * ~00:14 ET): Intake and Conflicts. Intake stays out of Matters;
  * conflicts gets its first home here.
  *

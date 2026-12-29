@@ -96,7 +96,7 @@ describe('game design workbench shell', () => {
   });
 
   it('HEADER: shows the lens name signed-in', async () => {
-    authUser.current = { username: 'ramaj' };
+    authUser.current = { username: 'alex' };
     lensRun.mockResolvedValue(listed(true));
     const view = render(<GameDesignLens />);
     expect(await view.findByRole('heading', { name: 'Game Design' })).toBeInTheDocument();

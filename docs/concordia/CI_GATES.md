@@ -45,7 +45,7 @@ Two records disagree, and this document does not silently pick one:
   whole of P0-19; the click is owed by no one."
 
 Status at batch-1 (2026-12-24): **unresolved owner call.** No
-GitHub setting has been changed by this work. Until Ramaj settles
+GitHub setting has been changed by this work. Until owner settles
 it, the honest claim is: gates are enforced inside the workflow
 when it runs (manual dispatch); merge-blocking is NOT claimed.
 Settling it is one line either way — set the required check, or

@@ -1,7 +1,7 @@
 // Pins the Lab header depth chip. Lab records are the user's own
 // persisted notebook/protocols/stock/plates/runs/constructs
 // (server/domains/lab.js), so the chip must not read
-// "Simulated · Not real data" (Ramaj, 2026-12-23).
+// "Simulated · Not real data" (owner, 2026-12-23).
 import { describe, it, expect } from 'vitest';
 import { renderHook } from '@testing-library/react';
 import { getLensManifest } from '@/lib/lenses/manifest';

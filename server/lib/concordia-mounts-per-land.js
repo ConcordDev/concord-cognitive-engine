@@ -29,7 +29,7 @@ export function mountsForLand({ landId = null, creatures = null } = {}) {
     confirmed: candidates.filter((c) => c.rideableConfirmed),
     creatureCount: creatures.length,
     note: "topology candidates only; mass absent from creature rows, rideable unconfirmed",
-    editor: "SY-W32 editor mount (Ramaj seat) labelled" };
+    editor: "SY-W32 editor mount (owner seat) labelled" };
 }
 export function mountsPerLand(lands = []) {
   const rows = lands.map(mountsForLand);

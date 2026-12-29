@@ -39,4 +39,4 @@ Three tabs (with keyboard hints): **Lab** (g l) · **Statistics** (g s) · **arX
 - The 280 counter turning into "300 / 280" with no other signal is the kind of quiet over-limit state that reads as permission; whatever the enforcement decision, the counter and the button should agree.
 - The Lab's confidence percentage appears on cards with no on-card hint of what moves it; the explainer exists but sits in the stats strip, away from the number it explains.
 - The deprecation banner is honest and well-worded; a reader still can't tell whether to invest in this lens or wait for the paper mode — a date or a "your hypotheses carry over" line would close that (the banner does promise work remains yours).
-- No visual decisions are made here — look and feel are Ramaj's call.
+- No visual decisions are made here — look and feel are owner's call.

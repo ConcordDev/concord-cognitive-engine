@@ -3,7 +3,7 @@
 > **Tracker.** Aura edits `.Aura/ROADMAP.md`. It ticks boxes and fills `Result:` lines.
 > The copy at `~/.zuko/remaining-work/AURA-ROADMAP-2026-10-23.md` is the frozen original.
 > **Loop.** Follow `.Aura/Skills/concordia-nonstop/SKILL.md`. Take the first unchecked task whose `deps` are all checked. Implement it, Play-verify it, commit, tick it, log it, and go to the next one.
-> **Worktree (2026-10-23 PM).** Aura's project is `~/concord/aura-wt/apps/concordia-living-world/unity-client` (`/Users/dutch/concord/aura-wt/apps/concordia-living-world/unity-client`). It is a sparse git worktree with branch `aura/gameplay` **already checked out**. The live tree `/Users/dutch/concord vs code/concord-cognitive-engine` runs the production backend (launchd `com.concord.backend`) and frontend. **Never** run `git checkout`, `switch`, `reset`, `stash`, `commit`, `merge` or `pull` there, and never edit files there. Commit only in `~/concord/aura-wt`. Never push to main. Claude merges through a PR.
+> **Worktree (2026-10-23 PM).** Aura's project is `~/concord/aura-wt/apps/concordia-living-world/unity-client` (`~/concord/aura-wt/apps/concordia-living-world/unity-client`). It is a sparse git worktree with branch `aura/gameplay` **already checked out**. The live tree `~/concord vs code/concord-cognitive-engine` runs the production backend (launchd `com.concord.backend`) and frontend. **Never** run `git checkout`, `switch`, `reset`, `stash`, `commit`, `merge` or `pull` there, and never edit files there. Commit only in `~/concord/aura-wt`. Never push to main. Claude merges through a PR.
 > **First open.** `Library/` in the worktree is an APFS clone of the live tree's cache, so Unity may reimport some assets on first open. That is expected; let it finish and don't force a full reimport.
 > **Project.** Unity 6000.5.9f1. Single scene `Assets/Scenes/ConcordiaHub.unity`, runtime-spawned by `ConcordiaGame`. `ConcordiaHost.LeanPlay` is ON (never set it false).
 > **Paths.** `Scripts/` means `Assets/Concordia/Scripts/`. `Canon/` means `Assets/Concordia/Resources/Concordia/Canon/`. `content/` means repo `content/` (read-only source; Unity reads the Resources copies). `server/` is read-only for Aura.
@@ -22,7 +22,7 @@
   - anything under `server/`, and any `.env*` file
 - **Builds.** No WebGL exports and no deploys. Claude ships builds.
 - **Git.** Work only in the worktree `~/concord/aura-wt` on branch `aura/gameplay` (already checked out; never switch branches). Commit once per task as `aura(<ID>): <what>`. Never push to main, never force-push, never use `--no-verify`. Never stage files that were dirty before you started.
-  - **Live tree is off-limits.** Never run git write commands, checkouts or edits in `/Users/dutch/concord vs code/concord-cognitive-engine`; it serves production.
+  - **Live tree is off-limits.** Never run git write commands, checkouts or edits in `~/concord vs code/concord-cognitive-engine`; it serves production.
   - Claude reviews and merges `aura/gameplay` through a PR.
 - **Nothing fake.**
   - Use real lore, content and generated assets.
@@ -67,11 +67,11 @@ Task format: `- [ ] **ID · title** (deps: …)`, then Goal / Touch / Reuse / Ve
 ### Epic B1 · Branch, logs, baseline
 - [x] **B-01 · Worktree check + no-touch snapshot** (deps: —)
   - Goal: Confirm you are in the Aura worktree, not the live tree.
-    - `pwd` / Unity project path must be `/Users/dutch/concord/aura-wt/apps/concordia-living-world/unity-client`.
+    - `pwd` / Unity project path must be `~/concord/aura-wt/apps/concordia-living-world/unity-client`.
     - `git -C ~/concord/aura-wt branch --show-current` must print `aura/gameplay`. Do **not** create or switch branches. If it isn't `aura/gameplay`, stop and file a REQ.
     - Record `git -C ~/concord/aura-wt status --porcelain` in `.Aura/PROGRESS_LOG.md` as the baseline. At setup it showed only the untracked `.Aura/ROADMAP.md` and `.Aura/Skills/concordia-nonstop/`; commit those two first as `aura(B-01): add roadmap + nonstop skill`.
     - Run `df -h /System/Volumes/Data` and stop if under 10 GB.
-    - Never touch `/Users/dutch/concord vs code/concord-cognitive-engine` (the live production tree).
+    - Never touch `~/concord vs code/concord-cognitive-engine` (the live production tree).
   - Touch: git (in aura-wt only). Create `.Aura/PROGRESS_LOG.md`.
   - Reuse: —
   - Verify: branch = `aura/gameplay`; the project path is inside `~/concord/aura-wt`; free disk is logged; first commit hash is logged.

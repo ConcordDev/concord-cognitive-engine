@@ -1,6 +1,6 @@
 
 # PF-03 desktop build pipeline. Manual dispatch only — never on push/PR.
-# Builds UNSIGNED artifacts; signing/notarization is Ramaj gate Q19
+# Builds UNSIGNED artifacts; signing/notarization is owner gate Q19
 # (desktop signing / Apple developer) and stays gated off until he
 # decides and sets the repo variable. No signing secrets are wired.
 name: concordia-desktop
@@ -37,6 +37,6 @@ jobs:
         run: |
           echo "::error::No Unity-licensed desktop runner configured; player build proof-blocked-runner. See docs/concordia/DESKTOP_BUILD.md (Q19 signing gate)."
           exit 1
-      - name: Sign artifacts (Q19 gate — off until Ramaj approves)
+      - name: Sign artifacts (Q19 gate — off until approved)
         if: ${{ vars.CONCORDIA_DESKTOP_SIGNING == 'approved' }}
         run: echo "Signing approved via Q19; wire platform signing here."

@@ -4,14 +4,14 @@
 **Auditor:** Grok Bot executor subagent  
 **Intended Mac:** `0366bc4e-b815-4ea5-9979-fc382d0cee76` (user `dutch`)  
 **Intended paths:**  
-- Engine: `/Users/dutch/concord vs code/concord-cognitive-engine`  
+- Engine: `~/concord vs code/concord-cognitive-engine`  
 - Unity: `…/apps/concordia-living-world/unity-client`  
-- Ops: `/Users/dutch/.zuko/` (`FULL_SCALE_RPG_RESEARCH_AND_CONCORD_AUDIT.md`, `FULL_SCALE_RPG_TLDR.md`)  
-- Runtime: `/Users/dutch/concord`  
+- Ops: `~/.zuko/` (`FULL_SCALE_RPG_RESEARCH_AND_CONCORD_AUDIT.md`, `FULL_SCALE_RPG_TLDR.md`)  
+- Runtime: `~/concord`  
 
 ## Access / evidence caveat (read first)
 
-This subagent’s Shell/Read **do not route `machineId`** — commands always execute on `grok-bot-vm-*` (`HOME=/home/box`). Mac paths `/Users/dutch/…` and Mac `~/.zuko` are **unreachable** from this agent (same class of blocker as prior `qa-2026-09-14-present-receive/00-blocker-no-mac-access.txt` and `CONCORDIA_SYSTEMS_AUDIT_2026-09-21.md`). ListMachines / CopyToBox / Unity MCP `:6400` are not in this subagent’s tool surface.
+This subagent’s Shell/Read **do not route `machineId`** — commands always execute on `grok-bot-vm-*` (`HOME=/home/box`). Mac paths `~/…` and Mac `~/.zuko` are **unreachable** from this agent (same class of blocker as prior `qa-2026-09-14-present-receive/00-blocker-no-mac-access.txt` and `CONCORDIA_SYSTEMS_AUDIT_2026-09-21.md`). ListMachines / CopyToBox / Unity MCP `:6400` are not in this subagent’s tool surface.
 
 **Therefore live evidence is:**
 
@@ -23,7 +23,7 @@ This subagent’s Shell/Read **do not route `machineId`** — commands always ex
 | Box `/workspace/src-mirror` + `/workspace/PLAYER_LIFE.md` + Sep-21 systems/lore audits | Mac-ahead Unity deltas (ContinentStream/HubLook/RoadWorld/GossipEar…) not all on `main` yet |
 | Mac `FULL_SCALE_RPG_*.md` | **NOT READ** (Mac-only). Treated as baseline *intent*, refreshed with live GitHub + Play evidence instead of copying |
 
-**Mac write of this file to `/Users/dutch/.zuko/…` and Unity `Assets/Concordia/Generated/` could not be performed.** Box copies: `/home/box/.zuko/` and `/workspace/audit/`.
+**Mac write of this file to `~/.zuko/…` and Unity `Assets/Concordia/Generated/` could not be performed.** Box copies: `/home/box/.zuko/` and `/workspace/audit/`.
 
 ---
 
@@ -231,7 +231,7 @@ Browser living-world kernel (`apps/concordia-living-world/src/game/`) holds comb
 
 ---
 
-## Bottom line for Ramaj’s claim
+## Bottom line for owner’s claim
 
 | Claim | Honest score |
 |---|---|
@@ -251,4 +251,4 @@ Browser living-world kernel (`apps/concordia-living-world/src/game/`) holds comb
 | TLDR (box) | `/home/box/.zuko/BUILT_VS_PRESENTED_TLDR.md` |
 | Workspace copies | `/workspace/audit/BUILT_VS_PRESENTED_*.md` |
 | Count JSON | `/workspace/audit/live-gh/counts/world_npc_faction_creature.json` |
-| Mac targets (not written) | `/Users/dutch/.zuko/BUILT_VS_PRESENTED_*.md` · Unity `Assets/Concordia/Generated/` |
+| Mac targets (not written) | `~/.zuko/BUILT_VS_PRESENTED_*.md` · Unity `Assets/Concordia/Generated/` |

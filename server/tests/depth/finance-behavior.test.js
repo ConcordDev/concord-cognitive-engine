@@ -600,7 +600,7 @@ describe("finance — transactions edit + recurring DCA + monthly-income (wave 8
     const mctx = await depthCtx("finance-topup8-income");
     const set2 = await lensRun("finance", "monthly-income-set", { params: { monthlyIncome: 6200 } }, mctx);
     assert.equal(set2.result.monthlyIncome, 6200);
-    // Ramaj's decision (Oct 28): reject with a validation error, never clamp.
+    // Owner's decision (Oct 28): reject with a validation error, never clamp.
     const bad = await lensRun("finance", "monthly-income-set", { params: { monthlyIncome: -200 } }, mctx);
     assert.equal(bad.ok, false);
     assert.equal(bad.result.error, "invalid_input");

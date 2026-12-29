@@ -9,7 +9,7 @@
 // no deletion path; removal, if ever, is a separate reviewed
 // step after migration proof. Entries without a named successor
 // are held, never silently dropped. WF-05 (tile streamer radii,
-// editor) labelled Ramaj seat. Scene proof proof-blocked-runner.
+// editor) labelled owner seat. Scene proof proof-blocked-runner.
 // Behind cf.world.legacyRingRetirement (default OFF).
 export const RETIREMENT_STAGES = Object.freeze([
   "inventory", "map-successor", "shadow-serve", "cutover",
@@ -30,7 +30,7 @@ export function legacyRingRetirementPlan({ inventory = [],
     empty: rows.length === 0,
     emptyReason: rows.length === 0
       ? "no legacy-ring inventory supplied; none found in tree by name, honest-empty" : null,
-    editor: "WF-05 editor (Ramaj seat) labelled, not claimed",
+    editor: "WF-05 editor (owner seat) labelled, not claimed",
     proof: "proof-blocked-runner (scene/streamer parity)",
     note: "no deletion path exists in this code; retire stage is record-only" };
 }

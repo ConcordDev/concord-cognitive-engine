@@ -64,7 +64,7 @@ const calls = (action: string) => lensRun.mock.calls.filter((c) => c[1] === acti
 
 beforeEach(() => {
   lensRun.mockReset();
-  authUser.current = { id: 'u1', username: 'ramaj' };
+  authUser.current = { id: 'u1', username: 'alex' };
 });
 
 describe('vault page: launch state and signed-out', () => {

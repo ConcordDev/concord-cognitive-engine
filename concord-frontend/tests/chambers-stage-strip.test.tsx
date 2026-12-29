@@ -1,7 +1,7 @@
 /**
  * ContractStageStrip — Chambers contract lifecycle strip.
  *
- * Pins the derivation the audit established (AUDIT.md §2) and Ramaj's
+ * Pins the derivation the audit established (AUDIT.md §2) and owner's
  * rulings fixed (2026-12-11 ~00:14 ET): Redline has no status value
  * (version activity only); Sign lights on `sent` OR a live
  * signatureRequest and completes on `signed`; Executed = `signed`

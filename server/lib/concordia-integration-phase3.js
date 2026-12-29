@@ -1256,7 +1256,7 @@ reg("sere-settlements", "CP-W20", "cf.content.sereSettlements", {
 
 reg("tide-colossus", "SY-C33", "cf.combat.tideColossus", {
   land: op(() => wrap(tideLandAssignment(),
-    { note: "authored DUNGEON_ENCOUNTERS.tide_colossus carries no land; Q14 home-land decision is Ramaj's, proof-blocked-decision" })),
+    { note: "authored DUNGEON_ENCOUNTERS.tide_colossus carries no land; Q14 home-land decision is owner's, proof-blocked-decision" })),
   create: op((ctx, input) => {
     const r = createTideEncounter({
       partySize: input.partySize === undefined ? 1 : input.partySize,
@@ -1633,7 +1633,7 @@ reg("worldlaw-mechanics", "SY-08", "cf.world.worldLawMechanics", {
       flagOn: false }),
       { source: callerMeta ? "caller-supplied canon meta row"
           : `content/world/${landId}/meta.json + lore.json presence only (no lore invented/paraphrased); no per-land laws.json override in tree`,
-        q12aGate: "mechanics inactive by adapter force (Q12a Ramaj review undecided); derived rules are inactive data, enforcement off" });
+        q12aGate: "mechanics inactive by adapter force (Q12a owner review undecided); derived rules are inactive data, enforcement off" });
   }),
   assess: op((ctx, input) => {
     const landId = typeof input.landId === "string" ? input.landId : "tunya";

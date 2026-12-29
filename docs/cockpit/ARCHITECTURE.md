@@ -346,7 +346,7 @@ Per provider:
 | Model profile | Phase 1 and 2 transport | Fallback |
 |---|---|---|
 | `local-2b`, `local-9b`, `local-30b` (Ollama) | `format: <schema>`, `temperature: 0`, `think: false` | marker `[TOOL_CALL: …]` parsed by `parseToolCalls` |
-| `gpt-oss-cloud` (Ollama cloud tags) | `format: <schema>`; reasoning level from `ollama-request-guard.js` since `think:false` is ignored | marker |
+| `gpt-oss-cloud` (outside provider tags) | `format: <schema>`; reasoning level from `ollama-request-guard.js` since `think:false` is ignored | marker |
 | BYO OpenAI-compatible | `tools` with `strict: true`, `tool_choice: "required"`, `parallel_tool_calls: false` | marker |
 | BYO Anthropic | `tools` with `strict: true`, `tool_choice: {type:"any", disable_parallel_tool_use:true}` | marker |
 | anything else | marker | none |

@@ -4,7 +4,7 @@ Updated: 2026-10-02 (Grok)
 
 **CONTINUE**
 
-Next lens: `/lenses/crafting` (`134-crafting-northstar-concept.jpg`). Greeting "The piece on the bench, Ramaj". CTA `+ Start a piece`.
+Next lens: `/lenses/crafting` (`134-crafting-northstar-concept.jpg`). Greeting "The piece on the bench, owner". CTA `+ Start a piece`.
 
 ## This session
 Code, Studio, World, Graph absorbed, Work, Create, Chat, Library, and Room were already on `lens-chrome-consolidation`. This session added:

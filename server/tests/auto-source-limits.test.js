@@ -1,5 +1,5 @@
 // Phase 9a: limits — 5 runs per user per hour and a 200/day global cap by
-// default (Ramaj's Oct 27 decisions), both env-tunable. The covered fast
+// default (owner's Oct 27 decisions), both env-tunable. The covered fast
 // path is used so the test needs no providers, fetcher or LLM.
 import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";

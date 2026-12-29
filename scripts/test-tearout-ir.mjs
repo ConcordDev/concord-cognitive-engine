@@ -14,9 +14,9 @@
 //   6. Missing edgeDistance / holeDiameter yields notComputed with a
 //      structured reason, never a fabricated default.
 
-import { compileDesignIR, TYPED_JOINT_PROPS } from "/Users/dutch/concord vs code/concord-cognitive-engine/server/lib/conkay/compiler/design-ir.js";
-import { openDesign } from "/Users/dutch/concord vs code/concord-cognitive-engine/server/lib/conkay/index.js";
-import { aggregateJointVerdict, JOINT_VERDICT } from "/Users/dutch/concord vs code/concord-cognitive-engine/server/lib/conkay/physics/solvers/joint-governing-check.js";
+import { compileDesignIR, TYPED_JOINT_PROPS } from "../server/lib/conkay/compiler/design-ir.js";
+import { openDesign } from "../server/lib/conkay/index.js";
+import { aggregateJointVerdict, JOINT_VERDICT } from "../server/lib/conkay/physics/solvers/joint-governing-check.js";
 
 let pass = 0, fail = 0;
 const ok = (name) => { pass++; console.log(`  ✓ ${name}`); };

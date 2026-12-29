@@ -12,6 +12,7 @@
 //
 // This module does NOT replace callMCPTool. It calls it AFTER authorization.
 
+import os from "node:os";
 import { callMCPTool } from "../mcp-tools.js";
 import { buildEnvelope } from "./envelope.js";
 import { evaluate, DECISION } from "./index.js";
@@ -32,7 +33,7 @@ let _traceDbPromise = null;
 
 function getTraceDbPath() {
   if (_traceDbPath) return _traceDbPath;
-  _traceDbPath = `${process.env.HOME || "/Users/dutch"}/.local/share/concord/trace-fabric.db`;
+  _traceDbPath = `${process.env.HOME || os.homedir()}/.local/share/concord/trace-fabric.db`;
   return _traceDbPath;
 }
 

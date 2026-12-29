@@ -11,8 +11,8 @@ traffic off the writer's single event loop.
 | `server/lib/read-replica-allowlist.js` | already in the codebase — the vetted GET allowlist + default-deny gate | — |
 | `CONCORD_READ_REPLICA=1` | already in `server.js` — RO SQLite, no heartbeat/migrations/seeders, allowlist gate | writer byte-identical |
 | `engines/concord-read-router/` | Go splitter: allowlisted GET → replica (fallback to writer on ANY error), else → writer | **fail-safe** — worst case a read goes to the writer (= today) |
-| `deploy/com.concord.backend-read.plist` | replica launchd unit, port 5053 | additive |
-| `deploy/com.concord.read-router.plist` | router launchd unit, port 5057 | only in the path once ingress points at it |
+| `deploy/com.concord.backend-read.plist.example` | replica launchd unit, port 5053 | additive |
+| `deploy/com.concord.read-router.plist.example` | router launchd unit, port 5057 | only in the path once ingress points at it |
 
 ## Prerequisites
 
@@ -26,13 +26,13 @@ traffic off the writer's single event loop.
 
 ### 1. Bring up the replica (no routing change yet — harmless)
 ```sh
-cp engines/concord-read-router/deploy/com.concord.backend-read.plist ~/Library/LaunchAgents/
+cp engines/concord-read-router/deploy/com.concord.backend-read.plist.example ~/Library/LaunchAgents/com.concord.backend-read.plist
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.concord.backend-read.plist
 curl -s http://127.0.0.1:5053/health           # 200
 curl -s "http://127.0.0.1:5053/api/dtus?limit=3" -H "Authorization: Bearer <tok>"   # real data via the sidecar
 curl -s -o /dev/null -w '%{http_code}\n' -X POST http://127.0.0.1:5053/api/lens/run # 401/403 — gate denies non-allowlisted
 ```
-Watch `/Users/dutch/concord/logs/backend-read.err` — a couple of
+Watch `~/concord/logs/backend-read.err` — a couple of
 `readonly database` write-rejections at boot are expected and harmless (guarded
 paths: heartbeat, saveStateDebounced, periodic save). A recurring stream is a
 bug — file it.
@@ -41,7 +41,7 @@ bug — file it.
 ```sh
 cd engines/concord-read-router && GOFLAGS=-trimpath go build -ldflags="-s -w" -o bin/concord-read-router .
 codesign -s - --force bin/concord-read-router            # macOS arm64 — required
-cp deploy/com.concord.read-router.plist ~/Library/LaunchAgents/
+cp deploy/com.concord.read-router.plist.example ~/Library/LaunchAgents/com.concord.read-router.plist
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.concord.read-router.plist
 curl -s http://127.0.0.1:5057/v1/router-health           # writer + replica both reachable:true
 # sanity: route an allowlisted GET + a POST through the router and confirm the split
@@ -60,7 +60,7 @@ instead of `:5050`. (Local `next dev` uses `BACKEND_URL` — set it to `:5057`.)
 ```sh
 watch -n5 'curl -s http://127.0.0.1:5057/v1/router-health'
 # healthy: routed.replica climbing, routed.replicaFallback ~0, both reachable:true
-# tail both: /Users/dutch/concord/logs/{backend,backend-read,read-router}.err
+# tail both: ~/concord/logs/{backend,backend-read,read-router}.err
 ```
 Run `AUTH=1 BASE=http://127.0.0.1:5057 node load-tests/chaos-storm.mjs` and
 compare writer health-under-load before/after.

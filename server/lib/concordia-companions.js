@@ -19,7 +19,7 @@ export const COMPANION_COMMANDS = Object.freeze(
   ["follow", "stay", "dismiss"]);
 export const LOYALTY_TUNING = Object.freeze({
   score: null, tuningPending: true,
-  note: "no player-companion loyalty system in tree; events recorded, score formula is a tuning/Ramaj call" });
+  note: "no player-companion loyalty system in tree; events recorded, score formula is a tuning/owner call" });
 export function createCompanionStore({ registry = null,
     safety = null } = {}) {
   const reg = registry ?? compileCompanionRegistry();

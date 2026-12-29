@@ -99,7 +99,7 @@ describe("Capability registration (no unregistered_but_dispatchable)", () => {
 
 describe("Hermes service identity", () => {
   it("rejects impersonation args", () => {
-    const r = rejectImpersonation(HERMES, { as_user: "ramaj", domain: "physics", action: "power" });
+    const r = rejectImpersonation(HERMES, { as_user: "alex", domain: "physics", action: "power" });
     assert.equal(r.ok, false);
     assert.equal(r.reason, "impersonation_forbidden");
   });

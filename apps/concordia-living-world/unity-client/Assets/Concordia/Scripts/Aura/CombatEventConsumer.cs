@@ -3,7 +3,7 @@ namespace Concordia.Aura
 {
     /// <summary>SY-C21 combat event consumer shape mirror (server
     /// records acks; concordia-combat-events.js). Ack recorded not
-    /// applied — P0-14 divergence, Ramaj call.
+    /// applied — P0-14 divergence, owner call.
     /// cf.combat.eventConsumer default OFF.</summary>
     public static class CombatEventConsumer
     {

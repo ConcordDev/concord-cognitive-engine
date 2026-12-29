@@ -1,6 +1,6 @@
 # TheVault — founder runbook: installing the founding curator
 
-Audience: the platform founder (Ramaj). Companion to `docs/THEVAULT_SPEC.md` (locked). This is operations only; it changes no behavior.
+Audience: the platform founder (owner). Companion to `docs/THEVAULT_SPEC.md` (locked). This is operations only; it changes no behavior.
 
 ## Why this exists
 TheVault launches empty and admits nothing until a human curator exists. There is no curator in production. The review room on `/lenses/vault` appears only for an **active curator**, and the server refuses every curator action for anyone else (`not_a_curator`). Installing the founding curator is the one step that cannot be done from the UI, and it is deliberately founder-only (INC-148: first-come-first-served let any member seize the vault).
@@ -12,7 +12,7 @@ So whoever runs the call below becomes the founding curator, permanently: the sl
 
 Decide before running it:
 - If the founder (the account whose role is `founder` or `sovereign`) should be the founding curator: run the call below as that account.
-- If someone else (for example Ramaj's friend) should be the founding curator: that is **not possible with the current code** without a product/engineering change. Adding a target-user parameter, or installing the founder and then inviting the other person as a guest curator, are the two options. Neither is implemented, and neither should be done without Ramaj's decision. Note the difference: a guest's admissions are attributed to the guest (permanent, per record), but only the founding curator can invite guests (`only_founding_curator_may_invite`), and a founding curator cannot be retired.
+- If someone else (for example owner's friend) should be the founding curator: that is **not possible with the current code** without a product/engineering change. Adding a target-user parameter, or installing the founder and then inviting the other person as a guest curator, are the two options. Neither is implemented, and neither should be done without owner's decision. Note the difference: a guest's admissions are attributed to the guest (permanent, per record), but only the founding curator can invite guests (`only_founding_curator_may_invite`), and a founding curator cannot be retired.
 
 ## The call (founder account, once)
 Authority comes from the authenticated session, never from the payload: the actor's role must be `founder` or `sovereign` (`FOUNDING_CURATOR_ROLES`), otherwise the server answers `founder_only`.

@@ -81,7 +81,7 @@ Because 7d522b454 is an ancestor of this branch, #2356 must reach main
 as a **merge commit** — a squash or rebase merge would drop the
 ancestry and locked-deploy's fast-forward from the live hotfix tree
 would fail (rc=3). Recorded here per the plan row; the merge itself is
-Dutch-only.
+owner-only.
 
 — B9, 2026-11-14. Nothing in this row is marked VERIFIED; the
 post-deploy re-walk governs verification.

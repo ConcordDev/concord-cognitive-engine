@@ -399,7 +399,7 @@ bounty/escrow, mounts + vehicles, careers (bounty-hunter), `pain_signals` +
 
 ---
 
-## BUILD ORDER (fold into the master plan)
+## BUILD ORDER (fold into the overall plan)
 1. `npc-temperament.js` + `disposition()` (Part 1) — the keystone wire. Kill-switch off.
 2. Graded escalation FSM + barks + de-escalation (Part 2).
 3. Two-meter authority wire + arrest gate (Part 4) — guards finally read crime.

@@ -1,5 +1,5 @@
 // P0-17 pin: backup delta classification — every one of the 250 files is
-// assigned; L9/L10/L11 + HubResidents are isolated as Ramaj calls and NOT
+// assigned; L9/L10/L11 + HubResidents are isolated as owner calls and NOT
 // landed by this batch (no scene/settings/backup-variant content taken).
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -23,13 +23,13 @@ describe("P0-17 backup delta classification", () => {
     assert.equal(counts["NEW SLICE — proposed L11 (render settings reconciliation)"], 2);
     assert.equal(Object.values(counts).reduce((a, b) => a + b, 0), 250);
   });
-  it("Ramaj-call parts named file-by-file in the classification doc, none landed", () => {
+  it("owner-call parts named file-by-file in the classification doc, none landed", () => {
     const doc = fs.readFileSync(path.join(ROOT, "docs/concordia/BACKUP_DELTA_CLASSIFICATION.md"), "utf8");
     for (const f of ["ModularPerson.cs", "NpcLife.cs", "StreamNpcPresence.cs", "StreamNpcSim.cs",
       "Scenes/ConcordiaHub.unity", "URP-Renderer.asset",
       "UniversalRenderPipelineGlobalSettings.asset", "HubResidents.cs"])
       assert.ok(doc.includes(f), f);
-    assert.match(doc, /RAMAJ CALL/);
+    assert.match(doc, /OWNER CALL/);
     assert.match(doc, /NOT LANDED/);
     // In-tree variants exist for the L9/HubResidents scripts (landed via
     // other slices); the backup variants were not taken over them.

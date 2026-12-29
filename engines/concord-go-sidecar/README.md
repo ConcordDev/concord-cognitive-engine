@@ -10,7 +10,7 @@ masquerading as async"). See `docs/archive/CLAUDE_HANDOFF_CONCURRENCY_REFACTOR-2
 
 - stdlib-only Go, single file (`main.go`)
 - HTTP over a **Unix domain socket** (`CONCORD_GO_SIDECAR_SOCK`, default
-  `/Users/dutch/concord/run/concord-go-sidecar.sock`)
+  `~/concord/run/concord-go-sidecar.sock`)
 - bounded child-process concurrency (`CONCORD_GO_SIDECAR_MAX_EXEC`, default 4)
 
 ## API
@@ -38,11 +38,11 @@ GOFLAGS=-trimpath go build -ldflags="-s -w" -o bin/concord-go-sidecar .
 ## Run (macOS, launchd — NOT pm2)
 
 ```sh
-cp deploy/com.concord.go-sidecar.plist ~/Library/LaunchAgents/
+cp deploy/com.concord.go-sidecar.plist.example ~/Library/LaunchAgents/com.concord.go-sidecar.plist
 launchctl bootout  gui/$(id -u)/com.concord.go-sidecar 2>/dev/null || true
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.concord.go-sidecar.plist
 launchctl kickstart -k gui/$(id -u)/com.concord.go-sidecar
-curl --unix-socket /Users/dutch/concord/run/concord-go-sidecar.sock http://x/v1/health
+curl --unix-socket ~/concord/run/concord-go-sidecar.sock http://x/v1/health
 ```
 
 Keep the sidecar's `WHISPER_CPP_BIN` / `PIPER_BIN` / `PIPER_VOICE` /

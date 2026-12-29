@@ -205,7 +205,7 @@ describe('gallery wall', () => {
   });
 
   it('HEADER: shows the lens name signed-in', async () => {
-    authUser.current = { username: 'ramaj' };
+    authUser.current = { username: 'alex' };
     lensRun.mockImplementation(async (_d: string, action: string) => {
       if (action === 'collection-list') return list([]);
       throw new Error(action);

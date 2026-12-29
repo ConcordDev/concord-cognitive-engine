@@ -4,7 +4,7 @@
 # OpenGameArt direct-file mirrors (curl-able without an itch.io claim flow),
 # CC0, unzip into a matching subfolder, extend AURA_MANIFEST.json.
 set -u
-DEST="/Users/dutch/concord vs code/concord-cognitive-engine/apps/concordia-living-world/unity-client/Assets/Concordia/FreePacks"
+DEST="$HOME/concord vs code/concord-cognitive-engine/apps/concordia-living-world/unity-client/Assets/Concordia/FreePacks"
 LOG="$DEST/Logs/weapons_props.log"
 UA="ConcordiaFreePacksWeaponsProps/1.0"
 mkdir -p "$DEST"/{Weapons,Props,Logs}

@@ -1,4 +1,4 @@
-# Reopen queue (2026-10-05 2:04 PM ET, read-only audit vs Ramaj's no-partials / no-demo bar)
+# Reopen queue (2026-10-05 2:04 PM ET, read-only audit vs owner's no-partials / no-demo bar)
 
 Truly complete: Retail, Agriculture, Astronomy, Atlas. Accounting is complete once its badge fix (manifest REAL_FREE, uncommitted) is browser re-proven and committed.
 

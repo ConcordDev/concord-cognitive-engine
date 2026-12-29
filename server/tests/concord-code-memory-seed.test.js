@@ -16,8 +16,8 @@ const repoRoot = path.resolve(here, "..", "..");
 describe("codeFailureSignature (CC-MEM-03)", () => {
   const jsA = {
     message: "TypeError: Cannot read properties of undefined (reading 'price')",
-    stack: "TypeError: Cannot read properties of undefined (reading 'price')\n    at cartTotal (/Users/dutch/repo/src/cart/total.js:12:9)\n    at Array.reduce (<anonymous>)\n    at main (/Users/dutch/repo/src/index.js:3:1)",
-    file: "/Users/dutch/repo/src/cart/total.js",
+    stack: "TypeError: Cannot read properties of undefined (reading 'price')\n    at cartTotal (/Users/example/repo/src/cart/total.js:12:9)\n    at Array.reduce (<anonymous>)\n    at main (/Users/example/repo/src/index.js:3:1)",
+    file: "/Users/example/repo/src/cart/total.js",
     framework: "node:test",
   };
   const jsB = {

@@ -2,8 +2,8 @@
   "version": 1,
   "created": "2026-09-24T17:17:36",
   "purpose": "Rotating headless Grok asset-spec slices \u2014 TEXT/JSON only; organic pod + Aura later",
-  "output_root": "/Users/dutch/.zuko/asset-catalog",
-  "prompts_index": "/Users/dutch/.zuko/native-bible/aura/PROMPTS_INDEX.json",
+  "output_root": "~/.zuko/asset-catalog",
+  "prompts_index": "~/.zuko/native-bible/aura/PROMPTS_INDEX.json",
   "next_batch_floor": "B21",
   "first_cycle_ids": [
     "A01_anim_master",

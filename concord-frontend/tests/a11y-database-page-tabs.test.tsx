@@ -10,7 +10,7 @@ import { render, screen } from '@testing-library/react';
 import React from 'react';
 
 vi.mock('@/hooks/useAuth', () => ({
-  useAuth: () => ({ user: { username: 'ramaj' } }),
+  useAuth: () => ({ user: { username: 'alex' } }),
 }));
 vi.mock('@/hooks/useLensNav', () => ({ useLensNav: () => {} }));
 vi.mock('@/hooks/useLensCommand', () => ({ useLensCommand: () => {} }));

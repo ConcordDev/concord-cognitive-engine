@@ -121,7 +121,7 @@ capability_register(template_id):
 
 ## Storage
 
-**SQLite database** at `/Users/dutch/.local/share/concord/capability-forge.db`:
+**SQLite database** at `~/.local/share/concord/capability-forge.db`:
 
 ```sql
 CREATE TABLE capability_forge_patterns (

@@ -15,7 +15,7 @@
 set -u
 LABEL=$1; PREV=$2; PRS=$3
 DRY_RUN=${DRY_RUN:-0}
-LIVE=${LIVE_DIR:-"/Users/dutch/concord vs code/concord-cognitive-engine"}
+LIVE=${LIVE_DIR:-"$HOME/concord vs code/concord-cognitive-engine"}
 cd "$LIVE" || exit 1
 NEW=$(git rev-parse HEAD)
 UIDN=$(id -u)

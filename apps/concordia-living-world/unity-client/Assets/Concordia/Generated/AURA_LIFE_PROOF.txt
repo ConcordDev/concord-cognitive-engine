@@ -14,7 +14,7 @@ RUNTIME BASELINE
 
 A — HUB WALK: PASS
 - Direct probe: world=Hub, hubReady=True, hero=True, guests=22.
-- Game View capture: /Users/dutch/Library/Application Support/AuraForUnity/CapturedImages/787ad77ff6579c24/c8e93f44-1731-4e01-8da7-c0e916dec44f.jpeg
+- Game View capture: ~/Library/Application Support/AuraForUnity/CapturedImages/787ad77ff6579c24/c8e93f44-1731-4e01-8da7-c0e916dec44f.jpeg
 - Additional material probe during Play: magentaLike=0.
 
 B — HUB GUEST / CX DRESS: PASS
@@ -33,7 +33,7 @@ C — SOFTENTER FANTASY / THE SUNDERING: PASS
   kind=walk
   position=(0.00, 0.12, 222.00)
   last=You left Hub for The Sundering.
-- Game View capture: /Users/dutch/Library/Application Support/AuraForUnity/CapturedImages/787ad77ff6579c24/85f61b54-9894-4945-8ee0-140c40ea6390.jpeg
+- Game View capture: ~/Library/Application Support/AuraForUnity/CapturedImages/787ad77ff6579c24/85f61b54-9894-4945-8ee0-140c40ea6390.jpeg
 
 D — NAMED SUNDERING BANDIT KILL / SPOILS: PASS
 - Direct combat probe killed the authored road bandit Marrow.

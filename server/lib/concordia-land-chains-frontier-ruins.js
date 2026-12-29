@@ -6,14 +6,14 @@
 // prerequisite_quests/unlocks_quests) via AD-06 validateArcChain.
 // Missing links are named, never invented; no quest is authored
 // here. Grok slices (CP-03) are NOT FOUND in tree: honest-empty,
-// named per ticket. AD-A15 editor placement is Ramaj's seat,
+// named per ticket. AD-A15 editor placement is owner's seat,
 // labelled, not claimed. Completion is server state derived from
 // a completed-id set. Behind cf.quest.frontierRuinsChains (OFF).
 import { validateArcChain } from "./concordia-main-arc.js";
 export const GROK_CHAIN_GAP = Object.freeze({ found: false,
   source: "CP-03 Grok quest slices",
   note: "NOT FOUND in tree; honest-empty, no Grok quest invented" });
-export const CHAIN_EDITOR_LABEL = "AD-A15 editor placement (Ramaj seat) not claimed";
+export const CHAIN_EDITOR_LABEL = "AD-A15 editor placement (owner seat) not claimed";
 function chainComponents(validation) {
   const adj = new Map(validation.ids.map((id) => [id, new Set()]));
   for (const q of validation.quests) {

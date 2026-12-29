@@ -18,7 +18,7 @@ pattern as the Go sidecar; if the daemon is down Node falls back to the cold
   GET  /v1/health   -> {"ok": true, "commands": [...], "busy": bool, "served": N}
 
 Socket: $CONCORD_OCC_DAEMON_SOCK
-        (default /Users/dutch/concord/run/concord-occ-daemon.sock)
+        (default ~/concord/run/concord-occ-daemon.sock)
 """
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ if _SCRIPTS_DIR not in sys.path:
 
 import conkay_occ_cli as occ  # noqa: E402  (pays the OCP import cost once, at boot)
 
-DEFAULT_SOCK = "/Users/dutch/concord/run/concord-occ-daemon.sock"
+DEFAULT_SOCK = os.path.join(os.path.expanduser("~"), "concord/run/concord-occ-daemon.sock")
 SOCK = os.environ.get("CONCORD_OCC_DAEMON_SOCK", DEFAULT_SOCK)
 MAX_TIMEOUT_MS = 300_000
 DEFAULT_TIMEOUT_MS = 60_000

@@ -16,7 +16,7 @@ NOT installed: Kevin Iglesias melee, Mixamo pack, Quaternius UAL2.
 - Quaternius UAL1/UAL2: CC0, commercial OK.
 - Mixamo: commercial inside the **finished game**; do not redistribute raw Mixamo FBX as a public pack. Adobe ID required to download.
 - Kevin Iglesias Human Melee FREE: Unity Asset Store EULA, commercial, no resale of the pack.
-- DeepMotion Freemium / Cascadeur Free: NOT commercial-safe. Skip unless Ramaj later buys a plan.
+- DeepMotion Freemium / Cascadeur Free: NOT commercial-safe. Skip unless owner later buys a plan.
 
 ## M0 — EXTRACT UAL1 (do first, 0 download)
 1) Select UAL1_Standard.fbx (in-place) and UAL1_Standard_RM.fbx (root-motion sibling).
@@ -25,7 +25,7 @@ NOT installed: Kevin Iglesias melee, Mixamo pack, Quaternius UAL2.
 4) Save extracted clips under `Assets/Concordia/Anim/UAL1/` (or keep as sub-assets if Unity already split them — report which).
 5) Write `Assets/Concordia/Generated/UAL1_CLIP_INDEX.txt` (clip name → path → loop? → in-place/RM).
 
-## M1 — SNIPE FREE PACKS (Ramaj may need to click download/login)
+## M1 — SNIPE FREE PACKS (owner may need to click download/login)
 If a download needs an account, write the exact URL + dest folder into `~/.zuko/NEED_DUTCH.md` and keep going on M0/M2.
 
 A) Quaternius UAL2 Standard (CC0):
@@ -61,7 +61,7 @@ Do NOT download DeepMotion/Cascadeur outputs on free tiers.
 6) Update AnimationLiveBindings + Coverage so HonestyTraps no longer list Idle-as-Attack / WalkTurnSharp-as-Dodge.
 
 ## M3 — CUSTOM “NO SUIT” MOCAP (only after M2 Play-smooth)
-Phone video of Ramaj or a reference performer (full body, 30+ fps, side/3q, even light) → Rokoko Create / Vision → Mixamo skeleton FBX → Humanoid retarget.
+Phone video of owner or a reference performer (full body, 30+ fps, side/3q, even light) → Rokoko Create / Vision → Mixamo skeleton FBX → Humanoid retarget.
 Use this ONLY for Concordia-specific verbs (Court idle, Brackish gait, named guest fidgets). 30s/month free — don’t burn it on walk loops we already have.
 
 ## PROOF

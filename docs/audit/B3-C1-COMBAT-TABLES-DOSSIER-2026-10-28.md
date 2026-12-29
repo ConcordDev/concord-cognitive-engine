@@ -1,6 +1,6 @@
 # DOSSIER — Server combat tables: make all 12 weapon classes first-class (B3-C1)
 
-- **Step:** B3-C1 (new step, Builder 3 — Concordia & Game). Origin: roadmap task **C-03** (weapon class table, done 2026-10-26 by Claude, ahead of schedule) generated the client's `WeaponClassDef.cs` for 12 classes **from the server's own combat tables** — and its Result line recorded, honestly, that the server tables don't cover all 12. Every C-phase task downstream (C-04…C-17) builds on that data. This dossier audits the gap first-hand and plans the server-side completion. **No build work has started** — dossier first, release gates the build (Overseer/Ramaj).
+- **Step:** B3-C1 (new step, Builder 3 — Concordia & Game). Origin: roadmap task **C-03** (weapon class table, done 2026-10-26 by Claude, ahead of schedule) generated the client's `WeaponClassDef.cs` for 12 classes **from the server's own combat tables** — and its Result line recorded, honestly, that the server tables don't cover all 12. Every C-phase task downstream (C-04…C-17) builds on that data. This dossier audits the gap first-hand and plans the server-side completion. **No build work has started** — dossier first, release gates the build (Overseer/owner).
 - **Date:** 2026-10-28
 - **Authorization:** Overseer dossier rule; B3 queue (filed 2026-10-28 — server wiring is B3's surface); Rule 9 START NOTICE in the report carrying this dossier.
 - **Bases:** origin/main read first-hand 2026-10-28: `server/lib/combat/loadout.js`, `server/lib/combat-frame-data.js`, `server/lib/combat-impact.js`, `server/lib/combat/telegraph-peril.js`; roadmap C-03 task text + Result (live tracker, read 2026-10-28).
@@ -32,12 +32,12 @@ Readings: `NAME_TO_CLASS` (loadout.js:14–25) has 9 regex rows — spear and ax
 
 ## 3. MAP + PLAN
 
-- **S1 · Values proposal (this dossier's §4 table — ratification gate).** The four missing frame/impact rows (greatsword, shield, pistol, rifle) and the spear/axe class patterns are **balance data**. §4 proposes each value derived from the existing tables' internal relationships (never invented from nothing), and **Ramaj/Overseer ratify or adjust before S2 is written**. No numbers ship unratified.
+- **S1 · Values proposal (this dossier's §4 table — ratification gate).** The four missing frame/impact rows (greatsword, shield, pistol, rifle) and the spear/axe class patterns are **balance data**. §4 proposes each value derived from the existing tables' internal relationships (never invented from nothing), and **owner/Overseer ratify or adjust before S2 is written**. No numbers ship unratified.
 - **S2 · Server slice (B3, size S).** Edits, all in `server/lib/`: (a) `combat/loadout.js` — add spear and axe rows to `NAME_TO_CLASS` in the file's existing style and ordering discipline (specific-before-general: the greatsword row already precedes sword for exactly this reason; proposed patterns in §4). (b) `combat-frame-data.js` — add the four ratified rows. (c) `combat-impact.js` — add the four ratified mass/reach entries. **Unarmed (no new data):** the server already models empty hands as the `fist` kind in all three places that matter. S2 adds **no** unarmed rows and **no** name regex (empty hands are a loadout state, not an item name). The only decision for S1 is whether the generator (`.Aura/tools/weapon_classes.mjs`) maps client `unarmed` → server `fist`, or the server grows an `unarmed` alias; recommendation: map in the generator, touch nothing server-side.
   *Done: the three files cover all 12 classes (unarmed via the existing `fist` kind); the existing suites pass — `server/tests/combat-frame-data.test.js`, `combat-impact-pvp-feel.test.js`, `integration/combat-impact-feel.test.js`, `integration/combat-impact-stagger.test.js`, `integration/telegraph-peril.test.js` — plus new assertions added per added row/class in the same test style; exact pass counts in the build report.*
 - **S3 · Regeneration hand-off (Aura, packaged by B3 in one paragraph).** After S2 merges, Aura re-runs `.Aura/tools/weapon_classes.mjs`; `WeaponClassDef.cs` regenerates with `ServerWeaponClass` non-null for spear/axe and `ServerFrames`/`ServerImpact` true for all 12 (unarmed resolved through `fist`); `WeaponClassDefTests` re-run in the editor. *Done: Aura's Result line on C-03 (or PROGRESS_LOG) records the regeneration + test state.*
-- **Risks:** regex collisions in NAME_TO_CLASS (a new pattern swallowing an existing class's items — mitigated by ordering + a test case per existing class name staying stable); balance values shifting live server combat feel for NPC weapons that currently ride `default` (greatsword-armed NPCs get slower/heavier — that's the point, but it's a feel change Ramaj should see coming, hence S1).
-- **Needs from others:** S1 ratification (Ramaj/Overseer); Aura for S3 after merge.
+- **Risks:** regex collisions in NAME_TO_CLASS (a new pattern swallowing an existing class's items — mitigated by ordering + a test case per existing class name staying stable); balance values shifting live server combat feel for NPC weapons that currently ride `default` (greatsword-armed NPCs get slower/heavier — that's the point, but it's a feel change owner should see coming, hence S1).
+- **Needs from others:** S1 ratification (owner/Overseer); Aura for S3 after merge.
 
 ## 4. PROPOSED VALUES (for S1 ratification — derivations stated, nothing shipped yet)
 
@@ -51,7 +51,7 @@ Deltas for ratification — only these four rows would be new. Existing anchors 
 | rifle | 300/60/300, 0, 280 | 1.8 / 0.80 | Ranged, parry 0; slower than pistol, heavier; under bow's startup (350) as a firearm |
 | ~~unarmed~~ | *(withdrawn — `fist` already exists on main; see §2)* | — | — |
 
-Class patterns for loadout.js (file style: `[regex, class, handedness]`): spear — `/spear|pike|glaive|trident/i, "spear", "two"` (halberd deliberately excluded — it's a poleaxe; if Ramaj wants it as axe, S1 says so); axe — `/axe|hatchet|tomahawk/i, "axe", "either"` (does not collide with existing rows; placed before the sword row's broad `/sword|blade/` cannot swallow it — order still checked in tests).
+Class patterns for loadout.js (file style: `[regex, class, handedness]`): spear — `/spear|pike|glaive|trident/i, "spear", "two"` (halberd deliberately excluded — it's a poleaxe; if owner wants it as axe, S1 says so); axe — `/axe|hatchet|tomahawk/i, "axe", "either"` (does not collide with existing rows; placed before the sword row's broad `/sword|blade/` cannot swallow it — order still checked in tests).
 
 ## 5. Standing sections — B3-C1
 
@@ -62,7 +62,7 @@ Class patterns for loadout.js (file style: `[regex, class, handedness]`): spear 
 
 **What's limited.**
 - **(a) Not-yet-built-but-codeable:** everything in §2's matrix — that's the step (§3). Nothing else in the combat stack was audited for this dossier (damage-calculator, executions, boss tables are their own surfaces; not claimed here).
-- **(b) Genuinely external / ruling-gated:** the §4 values are **balance rulings** — codeable in minutes, but they're Ramaj's game to tune; the dossier proposes with derivations and ships nothing unratified. The spear-pattern halberd call and the unarmed-class shape are the same class of decision (named in S1/§4).
+- **(b) Genuinely external / ruling-gated:** the §4 values are **balance rulings** — codeable in minutes, but they're owner's game to tune; the dossier proposes with derivations and ships nothing unratified. The spear-pattern halberd call and the unarmed-class shape are the same class of decision (named in S1/§4).
 
 ## 6. DOUBLE-CHECK LOG
 
@@ -79,6 +79,6 @@ STANDARD CHECK
 - Fake data / stubs: none — §4 values are labeled proposals, not findings
 - Constraints held: PR-only, no excluded files touched, DATA_DIR temp, mem-gate used: no builds/tests ran (docs-only dossier)
 - Queue check: latest Overseer directive checked 2026-10-28 20:37 ET (sweep note); START NOTICE sent: yes (in the report carrying this dossier); current assignment: B3-C1 combat-tables dossier
-- Independent pass requested from: Overseer (dossier review); Ramaj for the §4 values ratification (S1)
+- Independent pass requested from: Overseer (dossier review); owner for the §4 values ratification (S1)
 
 *Builder 3 — Concordia & Game. Coordination via Concord Overseer — Founder Office.*

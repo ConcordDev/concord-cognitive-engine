@@ -18,7 +18,7 @@ import { render } from './render-with-queries';
 import React from 'react';
 
 vi.mock('@/hooks/useAuth', () => ({
-  useAuth: () => ({ user: { username: 'ramaj' } }),
+  useAuth: () => ({ user: { username: 'alex' } }),
 }));
 vi.mock('@/hooks/useLensCommand', () => ({ useLensCommand: () => {} }));
 vi.mock('@/store/ui', () => ({

@@ -11,7 +11,7 @@ has been published.** Player builds need a Unity-licensed runner
 - Workflow: `.github/workflows/concordia-desktop.yml` —
   `workflow_dispatch` only, validates the plan headless, then stops
   loudly at the Unity-runner step instead of faking artifacts.
-- **Signing is gate Q19** (Ramaj: desktop signing / Apple developer
+- **Signing is gate Q19** (owner: desktop signing / Apple developer
   account). Until he decides, artifacts are unsigned and labelled
   unsigned everywhere, the signing step is gated off behind the
   `CONCORDIA_DESKTOP_SIGNING` repo variable, and no signing secrets

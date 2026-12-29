@@ -1,6 +1,6 @@
 // Phase 9a: restricted outlets (licensing policy) are NEVER fetched and
 // their citation DTUs carry no excerpt — headline + link + date only.
-// Ramaj's Oct 27 decisions additionally exclude Al Jazeera / France 24 /
+// Owner's Oct 27 decisions additionally exclude Al Jazeera / France 24 /
 // ABC AU entirely, and DW / CBC are off until agreements exist — those
 // candidates are dropped, not cited.
 import { test, beforeEach } from "node:test";

@@ -11,7 +11,7 @@ vi.mock('@/lib/lens-state-persistence', () => ({
 }));
 vi.mock('@/hooks/useLensIdentity', () => ({ useLensIdentity: () => {} }));
 vi.mock('@/hooks/useLensCommand', () => ({ useLensCommand: () => {} }));
-vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { username: 'ramaj' } }) }));
+vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { username: 'alex' } }) }));
 vi.mock('@/components/lens/LensShell', () => ({
   LensShell: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));

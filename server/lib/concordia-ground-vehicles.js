@@ -5,7 +5,7 @@
 // Fare is recorded, never charged: money off, ccMoved 0. Mesh
 // presence comes only from a supplied SY-06 manifest; empty
 // manifest = mesh honest-missing, vehicle still state-derivable.
-// SY-W32 (editor mount/placement, Ramaj seat) labelled. Unknown
+// SY-W32 (editor mount/placement, owner seat) labelled. Unknown
 // kind and over-delta moves refused, not clamped.
 // Behind cf.vehicle.groundVehicles (default OFF).
 import { VEHICLE_CONSTANTS } from "./world-vehicles.js";
@@ -28,7 +28,7 @@ export function groundVehicleState({ kind = null, occupants = [],
     meshMissing: !(meshRow?.usable),
     meshNote: meshRow?.usable ? null
       : "SY-06 manifest has no usable mesh for this kind; honest-missing",
-    editor: "SY-W32 editor mount/placement (Ramaj seat) labelled" };
+    editor: "SY-W32 editor mount/placement (owner seat) labelled" };
 }
 export function validateVehicleMove({ from = null, to = null } = {}) {
   if (!from || !to || ![from.x, from.y, from.z, to.x, to.y, to.z]

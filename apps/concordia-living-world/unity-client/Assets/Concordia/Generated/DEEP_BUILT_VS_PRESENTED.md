@@ -143,4 +143,4 @@ Cold-boot stranger: completes Hub onboarding, kills a named actor, sees spoils+g
 - `~/.zuko/DEEP_BUILT_INVENTORY.md`  
 - `~/.zuko/BUILT_VS_PRESENTED_AUDIT.md`  
 - `~/.zuko/FULL_SCALE_RPG_RESEARCH_AND_CONCORD_AUDIT.md`  
-- Pending: living-surface research + final synthesis master plan  
+- Pending: living-surface research + final synthesis overall plan  

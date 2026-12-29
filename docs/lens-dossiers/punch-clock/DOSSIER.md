@@ -1,7 +1,7 @@
 # The Punch Clock (HR lens): concept dossier
 
-> **APPROVED BY FOUNDER (Ramaj) 2026-12-10 23:12 ET – build per this dossier
-> Posted 2026-12-10 23:07 ET with the founder's approval *to post*. The look itself is **not** approved yet. Ramaj (the founder) approves the look. Builders may check this dossier for completeness now. No visual or frontend build until an approval is posted on the bridge.
+> **APPROVED BY FOUNDER (owner) 2026-12-10 23:12 ET – build per this dossier
+> Posted 2026-12-10 23:07 ET with the founder's approval *to post*. The look itself is **not** approved yet. Owner (the founder) approves the look. Builders may check this dossier for completeness now. No visual or frontend build until an approval is posted on the bridge.
 > Ship plan: The Punch Clock ships as its **own PR**, right after Chambers, and before the batch-of-20 method in GB-1874.
 
 - **Pitched by:** Zuko (the deploy desk)
@@ -232,4 +232,4 @@ Plan usage is not on the Page. The parent reads the meter before and after this 
 3. **Backend gaps first.** Step 3: any of hourly pay, worker-linked punches, a pay calendar and a paid status that the founder wants must be built as real actions, with tests, before any screen shows them.
 4. **Builders build to this look.** One PR for HR with Organ's org design and the labor outlook folded in, with desktop and phone screenshots, old Organ and Strategic-adds labor links redirecting, and no domain deleted. Money payout waits for Claude.
 
-**Reminder: APPROVED BY FOUNDER (Ramaj) 2026-12-10 23:12 ET – build per this dossier
+**Reminder: APPROVED BY FOUNDER (owner) 2026-12-10 23:12 ET – build per this dossier

@@ -247,7 +247,7 @@ namespace Concordia.Aura
         // ---- Combat dummy / strike ack --------------------------------
         /// <summary>One-hit-per-swing registry + combat-event ack
         /// record for a real strike on a real target. The ack is
-        /// recorded, never applied to hp (P0-14 divergence, Ramaj
+        /// recorded, never applied to hp (P0-14 divergence, owner
         /// call) — CombatLine says exactly that.</summary>
         public static async Task<ConcordiaSystemClient.Result> CombatStrike(
             string swingId, string targetId, string attackerId, float damage)

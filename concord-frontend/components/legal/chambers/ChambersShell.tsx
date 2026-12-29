@@ -6,7 +6,7 @@
  * Six rooms on a silk-black rail (vertical on desktop, a horizontal strip
  * below lg), paper body, pink the only warm colour, Crimson Pro titles.
  * Identity: components/legal/chambers/chambers.css + chambersFonts.ts,
- * approved by Ramaj first-hand 2026-12-10 23:34 ET.
+ * approved by owner first-hand 2026-12-10 23:34 ET.
  *
  * Deep-linking: /lenses/law redirects here with ?room=contracts; the
  * shell reads ?room= once on mount (window.location.search — no
