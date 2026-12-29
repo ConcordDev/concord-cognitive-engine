@@ -17,8 +17,11 @@ import time before any test runs.
 ## Decision
 
 Declare **`pdfkit`** ^0.21.0 (MIT, same range the server already uses) in the frontend's
-`devDependencies`. No frontend runtime code imports it; it exists so the test runner can resolve the
-server module graph it exercises.
+`devDependencies`, plus an exact-match `pdfkit` alias in `concord-frontend/vitest.config.ts` pointing at
+the package's Node build. The alias is required, not redundant: the importing server modules live
+outside the frontend package, so bare resolution from the importer cannot reach this devDependency.
+No frontend runtime code imports it; it exists so the test runner can resolve the server module graph
+it exercises.
 
 ## Why not the alternatives
 
