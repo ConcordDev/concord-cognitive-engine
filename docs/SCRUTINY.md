@@ -68,20 +68,37 @@ checker/solver/model, timeout, no counterexample) are never cached
 or skipped, so a later run retries them. Concurrent runs are refused
 by a lock file beside the state (a lock older than six hours is
 stale even if its pid is alive again — pid reuse; a tokenless or
-unreadable lock is stolen by inode identity only, and a displaced
+unreadable lock is stolen by inode identity only, a
+dangling-symlink lock is stealable by inode instead of wedging
+every run, steal freshness is rechecked on the displaced file so
+a heartbeating holder is linked back rather than stolen, the
+heartbeat touches only the owned inode, and a displaced
 successor lock is linked back or, if that conflicts, preserved
-aside and named rather than deleted); corrupt state is
-quarantined to a `.corrupt-*` file and corrupt packs are reported
-and left byte-identical. A numeric counterexample is trusted from
-state only when it is internally consistent — a mismatch actual
-outside tolerance, a margin whose demand exceeds capacity, or a
-real solver-failure shape. Manifest packs must resolve (real path,
-symlinks included) inside the seed directory, a directory or
-manifest scan past the pack cap is reported as
-`pack_scan_truncated` with counts, pack/state/manifest reads stop
-one byte past their size bound even if the file grows mid-read,
-state saves throttle on a doubling interval (unchanged state is
-not rewritten), and `--write` patches
+aside and named rather than deleted — on release as on steal);
+corrupt state is quarantined to a `.corrupt-*` file and corrupt
+packs are reported and left byte-identical. A numeric
+counterexample is trusted from state only when it is internally
+consistent and exact-shape within the same bounds production
+writes (entry count, text lengths) — a mismatch actual outside
+tolerance, a margin whose demand exceeds capacity with no
+contradictory marker (a passing margin carrying a detail is
+never laundered into failure evidence, in production or in
+validation), or a real solver-failure shape; extra fields on a
+record or counterexample entry, and reasons contradicting the
+verdict, are rechecked. Manifest packs must resolve (real path,
+symlinks included) inside the seed directory, the directory
+scan is bounded without materialising every name, a directory
+or manifest scan past the pack cap is reported as
+`pack_scan_truncated` with counts, pack/state/manifest reads
+stop one byte past their size bound even if the file grows
+mid-read and report `torn_read` (after bounded retries) rather
+than spliced content — torn state aborts named without
+quarantine, a torn manifest scans nothing, and a pack or state
+changed by an outside writer during the run is preserved and
+named instead of overwritten — failure/output mapping is
+scan-bounded, `__proto__`-style expected/claim keys are ordinary
+keys, state saves throttle on a doubling interval (unchanged
+state is not rewritten), and `--write` patches
 only the effective `meta.scrutiny` span of the raw pack text, so
 numbers keep their exact precision and duplicate keys survive.
 

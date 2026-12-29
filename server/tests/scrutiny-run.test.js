@@ -5,13 +5,13 @@
  */
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, writeFile, readFile, readdir, access, symlink, mkdir, utimes, rm, stat, appendFile, link } from "node:fs/promises";
+import { mkdtemp, writeFile, readFile, readdir, access, symlink, mkdir, utimes, rm, stat, appendFile, link, readlink, lstat } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { runScrutiny, checkClaim, extractClaims, dtuHash, aggregateVerdict, patchPackText, applyScrutiny, SCRUTINY_VERSION, moveLockAside, readBoundedFile, listSeedPacksDetailed, MAX_PACKS } from "../lib/scrutiny-run.js";
+import { runScrutiny, checkClaim, extractClaims, dtuHash, aggregateVerdict, patchPackText, applyScrutiny, SCRUTINY_VERSION, moveLockAside, readBoundedFile, listSeedPacksDetailed, MAX_PACKS, acquireLock, touchLockIfOwned } from "../lib/scrutiny-run.js";
 import { provePreparedSmt, persistProvenClaim, proveClaim, normalisePreparedSmt, validateSmt, runZ3, isCounterexampleModel } from "../lib/proof-gate.js";
 import { verifyClaim } from "../lib/reason-verify.js";
 import { parse, print, evaluateAst, differentiate } from "../lib/conkay/physics/solvers/math-symbolic.js";
@@ -1435,6 +1435,9 @@ describe("scrutiny cure4 — scan truncation, bounded-read growth, state-save th
     const errors = [];
     const packs = await listSeedPacksDetailed(dir, errors);
     assert.equal(packs.length, MAX_PACKS);
+    assert.equal(packs[0], "pack-00000.json");
+    assert.equal(packs.at(-1), `pack-${String(MAX_PACKS - 1).padStart(5, "0")}.json`,
+      "bounded scan keeps the lexicographically first packs");
     assert.ok(errors.some((e) => /pack_scan_truncated/.test(e.reason)
       && e.reason.includes(String(MAX_PACKS + 1))), JSON.stringify(errors));
   });
@@ -1498,5 +1501,454 @@ describe("scrutiny cure4 — scan truncation, bounded-read growth, state-save th
     assert.equal(calls, 200, "no solver re-runs on the unchanged rerun");
     assert.equal((await stat(statePath)).mtimeMs, old.getTime(),
       "unchanged state file is left byte- and mtime-identical");
+  });
+});
+
+describe("scrutiny cure5 — passing margins and contradictory evidence", () => {
+  it("margin-shaped entries are evidence only when they actually fail", async () => {
+    const spec = { solverId: "math.symbolic", expected: { result: 4 } };
+    const r = await checkClaim("claim", dtu("d1", [], { machine: { numericCheck: spec } }), {
+      runSelected: async () => ({
+        status: "FAIL", outputs: { result: 4 },
+        failures: [
+          { check: "stress", demand: 1, capacity: 2, detail: "within limit" },
+          { name: "residual", demand: 1, capacity: 2, detail: "ok" },
+          { kind: "joint", reason: "ok", demand: 1, capacity: 2 },
+          { status: "PASS", name: "x", detail: "passed" },
+          { status: "WARN", check: "y", detail: "warned" },
+          { demand: 2, capacity: 1, utilization: 0.5 },
+          { demand: 2, capacity: 1, status: "PASS" },
+          { demand: 2, capacity: 1, detail: "mixed shape" },
+          { key: "result", name: "x", detail: "mixed mismatch" },
+          { check: "real", demand: 3, capacity: 1, unit: "Pa", utilization: 3 },
+          "real failure",
+        ],
+      }),
+    });
+    assert.equal(r.verdict, "refuted");
+    assert.deepEqual(r.counterexample, [
+      { check: "real", demand: 3, capacity: 1, unit: "Pa", utilization: 3 },
+      { status: "FAIL", detail: "real failure" },
+    ], "passing/contradictory margins are dropped, never stripped into failure evidence");
+
+    // A chain whose only margins pass (even carrying a detail)
+    // falls back to the FAIL marker, never a laundered margin.
+    const chain = await checkClaim("claim", dtu("d1", [], {
+      machine: { numericCheck: { chain: [{ id: "a" }], expected: { result: 4 } } },
+    }), {
+      runChainAsync: async () => ({
+        ok: true, verdict: "FAIL",
+        steps: [{ id: "a", status: "FAIL", outputs: { result: { si: 4 } },
+          margins: [{ check: "stress", demand: 1, capacity: 2, detail: "within limit" }] }],
+      }),
+    });
+    assert.deepEqual(chain.counterexample, [{ status: "FAIL", outputs: { result: 4 } }]);
+  });
+
+  it("planted evidence mirrors produced bounds and exact shapes", async () => {
+    const claim = "the result is 100";
+    const spec = {
+      solverId: "math.symbolic",
+      expected: { result: 100, other: 2 },
+      tolerance: 0.01,
+    };
+    async function planted({ counterexample, verdict = "refuted", reason = "solver_fail",
+      claimExtra = {}, recordExtra = {} }) {
+      const plantedDtu = dtu("d1", [claim], { machine: { numericCheck: spec } });
+      const dir = await seedDirWith([plantedDtu]);
+      const statePath = path.join(dir, "state.json");
+      const hash = dtuHash(plantedDtu);
+      await writeFile(statePath, JSON.stringify({
+        version: SCRUTINY_VERSION,
+        dtus: { [`d1\u0000${hash}`]: { hash, record: {
+          verdict, hash, version: SCRUTINY_VERSION, scope: "private",
+          checkedAt: new Date().toISOString(), engine: "math.symbolic",
+          claims: [{ claim, verdict, formalisation: JSON.stringify(spec),
+            engine: "math.symbolic", counterexample, reason,
+            version: SCRUTINY_VERSION, ...claimExtra }],
+          ...recordExtra,
+        } } },
+        claims: {},
+      }));
+      let calls = 0;
+      const summary = await runScrutiny({ seedDir: dir, statePath, deps: {
+        runSelected: async () => {
+          calls += 1;
+          return { status: "PASS", outputs: { result: 100, other: 2 } };
+        },
+      } });
+      return { summary, calls };
+    }
+    const valid = [
+      { counterexample: Array.from({ length: 100 }, () => ({ status: "FAIL", detail: "x" })) },
+      { counterexample: [{ status: "FAIL", detail: "x".repeat(2000) }] },
+      { counterexample: [{ check: "stress", demand: 2, capacity: 1, utilization: 2 }] },
+      { counterexample: [{ status: "FAIL", outputs: { result: 100, other: 2 } }] },
+    ];
+    for (const args of valid) {
+      const { summary, calls } = await planted(args);
+      assert.equal(calls, 0, `bounded exact evidence trusted: ${JSON.stringify(args).slice(0, 80)}`);
+      assert.equal(summary.skippedUnchanged, 1);
+    }
+    const invalid = [
+      { counterexample: Array.from({ length: 101 }, () => ({ status: "FAIL", detail: "x" })) },
+      { counterexample: [{ status: "FAIL", detail: "x".repeat(2001) }] },
+      { counterexample: [{ check: "x".repeat(501), demand: 2, capacity: 1 }] },
+      { counterexample: [{ demand: 2, capacity: 1, unit: "x".repeat(101) }] },
+      { counterexample: [{ demand: 2, capacity: 1, utilization: 0.5 }] },
+      { counterexample: [{ demand: 2, capacity: 1, status: "PASS" }] },
+      { counterexample: [{ key: "result", expected: 100, actual: 102, tolerance: 0.01, demand: 1, capacity: 2 }] },
+      { counterexample: [{ name: "x", detail: "y", utilization: 0.5 }] },
+      { counterexample: [{ kind: "joint", reason: "failed", detail: "extra" }] },
+      { counterexample: [{ status: "FAIL", outputs: { result: 100 } }] },
+      { counterexample: [{ status: "FAIL", outputs: { result: 100, other: 2, extra: 1 } }] },
+      { counterexample: [{ status: "FAIL", detail: "x" }], claimExtra: { outputs: { result: 100 } } },
+      { counterexample: [{ status: "FAIL", detail: "x" }], recordExtra: { note: "extra" } },
+      { counterexample: [{ status: "FAIL", detail: "x" }], reason: "checker_unavailable" },
+      { counterexample: [{ status: "FAIL", detail: "x" }], reason: "x".repeat(600) },
+      { counterexample: null, verdict: "proved", reason: "solver_fail" },
+    ];
+    for (const args of invalid) {
+      const { summary, calls } = await planted(args);
+      assert.ok(calls > 0, `extra-field/contradictory/unbounded evidence rechecked: ${JSON.stringify(args).slice(0, 80)}`);
+      assert.equal(summary.skippedUnchanged, 0);
+      assert.equal(summary.verdicts.proved, 1, "recheck decides, not the planted record");
+    }
+  });
+
+  it("expected-key and model counterexample bounds bind production too", async () => {
+    const expected = Object.fromEntries(
+      Array.from({ length: 101 }, (_, i) => [`k${i}`, i]));
+    let calls = 0;
+    const r = await checkClaim("claim", dtu("d1", [], {
+      machine: { numericCheck: { solverId: "math.symbolic", expected } },
+    }), { runSelected: async () => { calls += 1; return { status: "PASS", outputs: {} }; } });
+    assert.equal(r.verdict, "unknown");
+    assert.equal(r.reason, "invalid_expectation");
+    assert.equal(r.cost, 0);
+    assert.equal(calls, 0, "oversized expectation never reaches a solver");
+
+    const hugeModel = `((define-fun n () Int (+ ${"1 ".repeat(60_000)})))`;
+    const prepared = await checkClaim("for all integers n, n > 0",
+      dtu("d2", [], { machine: { smt: SMT_FALSE } }), {
+        z3Runner: async (smt) => (smt.includes("get-model")
+          ? { available: true, result: "sat", raw: `sat\n${hugeModel}` }
+          : { available: true, result: "sat", raw: "sat" }),
+      });
+    assert.equal(prepared.verdict, "unknown");
+    assert.equal(prepared.reason, "counterexample_too_large");
+    assert.equal(prepared.cacheable, false);
+  });
+});
+
+describe("scrutiny cure5 — lock symlink, freshness, heartbeat, release naming", () => {
+  it("a dangling symlink lock does not wedge the run", async () => {
+    const dir = await seedDirWith([dtu("d1", ["Meaning is what a life makes of its limits"])]);
+    const statePath = path.join(dir, "state.json");
+    const target = path.join(dir, "no-such-target");
+    await symlink(target, `${statePath}.lock`);
+    const summary = await runScrutiny({ seedDir: dir, statePath });
+    assert.equal(summary.verdicts.not_checkable, 1);
+    await assert.rejects(() => access(`${statePath}.lock`), "lock released after run");
+    await assert.rejects(() => access(target), "symlink target never created or touched");
+  });
+
+  it("a displaced dangling symlink is recreated as a symlink on link-back", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "scrutiny-"));
+    const lockPath = path.join(dir, "state.json.lock");
+    await symlink(path.join(dir, "no-such-target"), lockPath);
+    const result = await moveLockAside(lockPath, null, (await lstat(lockPath)).ino + 1);
+    assert.equal(result.conflict, true);
+    assert.equal(await readlink(lockPath), path.join(dir, "no-such-target"),
+      "dangling successor symlink restored exactly");
+  });
+
+  it("stealing a symlinked stale lock removes the symlink, not its target", async () => {
+    const dir = await seedDirWith([dtu("d1", ["Meaning is what a life makes of its limits"])]);
+    const statePath = path.join(dir, "state.json");
+    const target = path.join(dir, "elsewhere.lock");
+    const old = new Date(Date.now() - 7 * 3600_000);
+    const record = JSON.stringify({ pid: 99999999, at: old.toISOString(), token: "stale" });
+    await writeFile(target, record);
+    await utimes(target, old, old);
+    await symlink(target, `${statePath}.lock`);
+    const summary = await runScrutiny({ seedDir: dir, statePath });
+    assert.equal(summary.verdicts.not_checkable, 1);
+    assert.equal(await readFile(target, "utf8"), record, "target file intact");
+    await assert.rejects(() => access(`${statePath}.lock`));
+  });
+
+  it("steal rechecks freshness on the displaced lock", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "scrutiny-"));
+    const lockPath = path.join(dir, "state.json.lock");
+    // Fresh holder: a steal that judged it stale a moment ago must
+    // link it back, not delete it.
+    await writeFile(lockPath, JSON.stringify({
+      pid: process.pid, at: new Date().toISOString(), token: "live",
+    }));
+    const freshIno = (await stat(lockPath)).ino;
+    const refused = await moveLockAside(lockPath, "live", freshIno, { requireStale: true });
+    assert.equal(refused.conflict, true);
+    assert.match(await readFile(lockPath, "utf8"), /live/, "fresh lock linked back intact");
+    assert.deepEqual((await readdir(dir)).filter((n) => n.includes(".aside-")), []);
+
+    // Stale holder that heartbeats (mtime refresh) after the
+    // rename-aside: freshness recheck catches it and links back.
+    const old = new Date(Date.now() - 7 * 3600_000);
+    await writeFile(lockPath, JSON.stringify({
+      pid: process.pid, at: old.toISOString(), token: "slow",
+    }));
+    await utimes(lockPath, old, old);
+    const slowIno = (await stat(lockPath)).ino;
+    const raced = await moveLockAside(lockPath, "slow", slowIno, {
+      requireStale: true,
+      onDisplaced: async (aside) => {
+        const now = new Date();
+        await utimes(aside, now, now);
+      },
+    });
+    assert.equal(raced.conflict, true);
+    assert.match(await readFile(lockPath, "utf8"), /slow/,
+      "heartbeating holder is restored, not stolen");
+  });
+
+  it("heartbeat touches only the owned inode; release names a displaced successor", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "scrutiny-"));
+    const statePath = path.join(dir, "state.json");
+    const lockPath = `${statePath}.lock`;
+    const release = await acquireLock(statePath);
+    const held = JSON.parse(await readFile(lockPath, "utf8"));
+    const heldIno = (await stat(lockPath)).ino;
+    const old = new Date(Date.now() - 3600_000);
+    await utimes(lockPath, old, old);
+    assert.equal(await touchLockIfOwned(lockPath, held.token, heldIno), true);
+    assert.ok((await stat(lockPath)).mtimeMs > old.getTime(), "owned lock refreshed");
+
+    // Successor replaces the lock: the old heartbeat must not
+    // refresh it, and release must link it back and say so.
+    await rm(lockPath);
+    await writeFile(lockPath, JSON.stringify({
+      pid: process.pid, at: new Date().toISOString(), token: "successor",
+    }));
+    await utimes(lockPath, old, old);
+    assert.equal(await touchLockIfOwned(lockPath, held.token, heldIno), false);
+    assert.equal((await stat(lockPath)).mtimeMs, old.getTime(),
+      "successor lock not refreshed by the displaced heartbeat");
+    const released = await release();
+    assert.equal(released.conflict, true, "release reports the displaced successor");
+    assert.match(await readFile(lockPath, "utf8"), /successor/,
+      "successor lock linked back intact");
+  });
+
+  it("a release conflict is named in the run summary", async () => {
+    const spec = { solverId: "math.symbolic", expected: { result: 4 } };
+    const dir = await seedDirWith([
+      dtu("d1", ["the result is 4"], { machine: { numericCheck: spec } }),
+    ]);
+    const statePath = path.join(dir, "state.json");
+    const lockPath = `${statePath}.lock`;
+    const summary = await runScrutiny({ seedDir: dir, statePath, deps: {
+      runSelected: async () => {
+        await rm(lockPath);
+        await writeFile(lockPath, JSON.stringify({
+          pid: process.pid, at: new Date().toISOString(), token: "successor",
+        }));
+        return { status: "PASS", outputs: { result: 4 } };
+      },
+    } });
+    assert.equal(summary.verdicts.proved, 1);
+    assert.ok(summary.errors.some((e) => /lock_release_conflict/.test(e.reason)),
+      JSON.stringify(summary.errors));
+    assert.match(await readFile(lockPath, "utf8"), /successor/,
+      "successor lock survives release");
+  });
+});
+
+describe("scrutiny cure5 — bounded mapping, proto keys, torn reads", () => {
+  it("failure/output mapping is bounded by scan, not solver array size", async () => {
+    const spec = { solverId: "math.symbolic", expected: { result: 4 } };
+    const failures = Array.from({ length: 5000 }, () => ({ junk: true }));
+    failures[0] = "real failure";
+    let getterCalls = 0;
+    Object.defineProperty(failures, "2000", {
+      get() { getterCalls += 1; throw new Error("must not be scanned"); },
+    });
+    const r = await checkClaim("claim", dtu("d1", [], { machine: { numericCheck: spec } }), {
+      runSelected: async () => ({ status: "FAIL", outputs: { result: 4 }, failures }),
+    });
+    assert.equal(r.verdict, "refuted");
+    assert.deepEqual(r.counterexample, [{ status: "FAIL", detail: "real failure" }]);
+    assert.equal(getterCalls, 0, "failures past the scan bound are never touched");
+
+    const outputs = { result: 4, get evil() { throw new Error("must not be mapped"); } };
+    const ok = await checkClaim("claim", dtu("d1", [], { machine: { numericCheck: spec } }), {
+      runSelected: async () => ({ status: "PASS", outputs }),
+    });
+    assert.equal(ok.verdict, "proved", "only expected outputs are read");
+
+    const chain = await checkClaim("claim", dtu("d1", [], {
+      machine: { numericCheck: { chain: [{ id: "a" }], expected: { result: 4 } } },
+    }), {
+      runChainAsync: async () => ({
+        ok: true, verdict: "PASS",
+        steps: Array.from({ length: 1001 }, () => (
+          { status: "PASS", outputs: { result: { si: 4 } } })),
+      }),
+    });
+    assert.equal(chain.verdict, "unknown");
+    assert.equal(chain.reason, "invalid_chain", "oversized step list is refused, not mapped");
+  });
+
+  it("summary errors are bounded and named when truncated", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "scrutiny-"));
+    await writeFile(path.join(dir, "manifest.json"), JSON.stringify({
+      packs: Array.from({ length: 1500 }, () => ({ file: "../outside.json" })),
+    }));
+    const errors = [];
+    const packs = await listSeedPacksDetailed(dir, errors);
+    assert.deepEqual(packs, []);
+    assert.ok(errors.length <= 1001, `errors bounded: ${errors.length}`);
+    assert.ok(errors.some((e) => /errors_truncated/.test(e.reason)));
+  });
+
+  it("__proto__/toString/constructor are ordinary expected and claim keys", async () => {
+    const expected = Object.fromEntries(
+      [["__proto__", 5], ["toString", 2], ["constructor", 3]]);
+    const spec = { solverId: "math.symbolic", expected };
+    const proved = await checkClaim("claim", dtu("d1", [], { machine: { numericCheck: spec } }), {
+      runSelected: async () => ({
+        status: "PASS",
+        outputs: Object.fromEntries([["__proto__", 5], ["toString", 2], ["constructor", 3]]),
+      }),
+    });
+    assert.equal(proved.verdict, "proved");
+    const refuted = await checkClaim("claim", dtu("d1", [], { machine: { numericCheck: spec } }), {
+      runSelected: async () => ({
+        status: "FAIL",
+        outputs: Object.fromEntries([["__proto__", 4], ["toString", 2], ["constructor", 3]]),
+      }),
+    });
+    assert.equal(refuted.verdict, "refuted");
+    assert.deepEqual(refuted.counterexample,
+      [{ key: "__proto__", expected: 5, actual: 4, tolerance: 1e-9 }]);
+
+    // A claim literally named like an Object.prototype member must
+    // not be mistaken for a by-claim entry in an empty map.
+    const numeric = await checkClaim("toString",
+      dtu("d2", ["toString"], {
+        machine: {
+          numericCheck: { solverId: "math.symbolic", expected: { result: 4 } },
+          numericCheckByClaim: {},
+        },
+      }), { runSelected: async () => ({ status: "PASS", outputs: { result: 4 } }) });
+    assert.equal(numeric.verdict, "proved");
+    const prepared = await checkClaim("__proto__",
+      dtu("d3", ["__proto__"], { machine: { smt: SMT_TRUE, smtByClaim: {} } }),
+      { z3Runner: z3Stub({ "(+ n 0)": "unsat" }) });
+    assert.equal(prepared.verdict, "proved");
+  });
+
+  it("a torn read retries, then reports torn_read with no spliced content", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "scrutiny-"));
+    const file = path.join(dir, "pack.json");
+    await writeFile(file, "AAAA");
+    const torn = await readBoundedFile(file, 1024, {
+      onStat: async (f, attempt) => {
+        await writeFile(f, String.fromCharCode(66 + attempt).repeat(4));
+        const t = new Date(Date.now() + (attempt + 1) * 10_000);
+        await utimes(f, t, t);
+      },
+    });
+    assert.equal(torn.ok, false);
+    assert.equal(torn.reason, "torn_read");
+    assert.equal(torn.raw, undefined, "spliced content is never handed back");
+
+    await writeFile(file, "AAAA");
+    const settled = await readBoundedFile(file, 1024, {
+      onStat: async (f, attempt) => {
+        if (attempt > 0) return;
+        await writeFile(f, "BBBB");
+        const t = new Date(Date.now() + 10_000);
+        await utimes(f, t, t);
+      },
+    });
+    assert.equal(settled.ok, true);
+    assert.equal(settled.raw, "BBBB", "retry reads the settled version whole");
+  });
+
+  it("pack/state changed during the run are preserved and named", async () => {
+    const spec = { solverId: "math.symbolic", expected: { result: 4 } };
+    const dir = await seedDirWith([
+      dtu("d1", ["the result is 4"], { machine: { numericCheck: spec } }),
+    ]);
+    const statePath = path.join(dir, "state.json");
+    const packPath = path.join(dir, "pack.json");
+    const externalPack = JSON.stringify([dtu("external", ["Meaning is what a life makes of its limits"])]);
+    const summary = await runScrutiny({ seedDir: dir, statePath, write: true, deps: {
+      runSelected: async () => {
+        await writeFile(packPath, externalPack);
+        return { status: "PASS", outputs: { result: 4 } };
+      },
+    } });
+    assert.equal(summary.verdicts.proved, 1);
+    assert.ok(summary.errors.some((e) => /pack_changed_during_run/.test(e.reason)),
+      JSON.stringify(summary.errors));
+    assert.equal(await readFile(packPath, "utf8"), externalPack,
+      "outside pack edit is not reverted by the verdict patch");
+
+    const dir2 = await seedDirWith([
+      dtu("d1", ["the result is 4"], { machine: { numericCheck: spec } }),
+    ]);
+    const statePath2 = path.join(dir2, "state.json");
+    const externalState = JSON.stringify({ version: SCRUTINY_VERSION, dtus: {}, claims: {} });
+    const summary2 = await runScrutiny({ seedDir: dir2, statePath: statePath2, deps: {
+      runSelected: async () => {
+        await writeFile(statePath2, externalState);
+        return { status: "PASS", outputs: { result: 4 } };
+      },
+    } });
+    assert.equal(summary2.verdicts.proved, 1);
+    assert.ok(summary2.errors.some((e) => /state_changed_during_run/.test(e.reason)),
+      JSON.stringify(summary2.errors));
+    assert.equal(await readFile(statePath2, "utf8"), externalState,
+      "outside state change is not overwritten by the resume cache");
+  });
+
+  it("torn state aborts named without quarantine; torn manifest scans nothing", async () => {
+    const dir = await seedDirWith([dtu("d1", ["Meaning is what a life makes of its limits"])]);
+    const statePath = path.join(dir, "state.json");
+    await writeFile(statePath, JSON.stringify({ version: SCRUTINY_VERSION, dtus: {}, claims: {} }));
+    await assert.rejects(
+      () => runScrutiny({ seedDir: dir, statePath, deps: {
+        fileHooks: {
+          onStat: async (file, attempt) => {
+            if (file !== statePath) return;
+            await writeFile(statePath, JSON.stringify(
+              { version: SCRUTINY_VERSION, dtus: {}, claims: {}, pad: attempt }));
+            const t = new Date(Date.now() + (attempt + 1) * 10_000);
+            await utimes(statePath, t, t);
+          },
+        },
+      } }),
+      /state_torn_read/);
+    assert.ok(!(await readdir(dir)).some((n) => n.includes(".corrupt-")),
+      "torn state is not quarantined away from its writer");
+    await assert.rejects(() => access(`${statePath}.lock`), "lock released after abort");
+
+    const dir2 = await seedDirWith([dtu("d1", ["Meaning is what a life makes of its limits"])]);
+    const manifestPath = path.join(dir2, "manifest.json");
+    const summary = await runScrutiny({ seedDir: dir2, deps: {
+      fileHooks: {
+        onStat: async (file, attempt) => {
+          if (file !== manifestPath) return;
+          await writeFile(manifestPath, JSON.stringify({ packs: [{ file: "pack.json" }], pad: attempt }));
+          const t = new Date(Date.now() + (attempt + 1) * 10_000);
+          await utimes(manifestPath, t, t);
+        },
+      },
+    } });
+    assert.equal(summary.packs, 0, "torn manifest does not fall back to a directory scan");
+    assert.ok(summary.errors.some((e) => e.reason === "manifest_torn_read"),
+      JSON.stringify(summary.errors));
   });
 });
