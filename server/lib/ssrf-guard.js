@@ -8,7 +8,8 @@
  *     multicast, benchmark, broadcast).
  *   • IPv4 in non-dotted forms (decimal, octal, hex, shorthand like
  *     `http://2130706433/` = `127.0.0.1`) — we normalize via dns.lookup.
- *   • IPv4-mapped IPv6 addresses (`::ffff:10.0.0.1`, `::ffff:127.0.0.1`).
+ *   • IPv4-mapped / IPv4-translatable IPv6 in any spelling
+ *   (`::ffff:10.0.0.1`, `0:0:0:0:ffff:0:a9fe:a9fe`, hex or dotted).
  *   • IPv6 loopback, link-local, unique-local, and multicast.
  *   • Cloud metadata service endpoints (AWS/Azure/GCP IMDS).
  *   • Non-http(s) schemes (file://, gopher://, data://, javascript:, etc.).
@@ -92,26 +93,23 @@ function normalizeIPv6(ip) {
   return s;
 }
 
-function isIPv4MappedIPv6(ip) {
-  // Matches ::ffff:a.b.c.d and ::ffff:0:a.b.c.d (dotted-quad form)
-  const dotted = ip.match(/^::ffff:(?:0:)?(\d+\.\d+\.\d+\.\d+)$/i);
-  if (dotted) return dotted[1];
-  // WHATWG URL parser canonicalizes ::ffff:127.0.0.1 to ::ffff:7f00:1
-  // (compressed hex). Accept that form too: two 16-bit hex groups after
-  // the ::ffff: prefix get unpacked back into four dotted-quad octets.
-  const hex = ip.match(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i);
-  if (hex) {
-    const hi = parseInt(hex[1], 16);
-    const lo = parseInt(hex[2], 16);
-    if (Number.isFinite(hi) && Number.isFinite(lo)) {
-      const a = (hi >> 8) & 0xff;
-      const b = hi & 0xff;
-      const c = (lo >> 8) & 0xff;
-      const d = lo & 0xff;
-      return `${a}.${b}.${c}.${d}`;
-    }
-  }
-  return null;
+// IPv4-embedding transition prefixes, classified on the expanded
+// 16-bit groups rather than the text form: the same address arrives
+// compressed (::ffff:a9fe:a9fe), expanded (0:0:0:0:0:ffff:a9fe:a9fe),
+// or with a dotted tail (0:0:0:0:0:ffff:169.254.169.254), and a
+// text-pattern check misses whichever spelling it did not enumerate.
+//   mapped       ::ffff:0:0/96   groups [0,0,0,0,0,ffff,hi,lo]
+//   translatable ::ffff:0:0:0/96 groups [0,0,0,0,ffff,0,hi,lo]
+// In both, the last 32 bits are the embedded IPv4 a translating stack
+// would dial; a private embedded address is private, a public one is
+// the prefix's designed function and stays reachable.
+function embeddedTransitionIPv4(g) {
+  const mapped = g[0] === 0 && g[1] === 0 && g[2] === 0 && g[3] === 0
+    && g[4] === 0 && g[5] === 0xffff;
+  const translatable = g[0] === 0 && g[1] === 0 && g[2] === 0 && g[3] === 0
+    && g[4] === 0xffff && g[5] === 0;
+  if (!mapped && !translatable) return null;
+  return embeddedIPv4(g[6], g[7]);
 }
 
 function embeddedIPv4(hi, lo) {
@@ -143,9 +141,9 @@ function isPrivateIPv6(ip) {
   if (g[0] === 0x2002 && isPrivateIPv4(embeddedIPv4(g[1], g[2]))) return true;
   // Teredo 2001:0000::/32 embeds the server IPv4 in bits 32-64.
   if (g[0] === 0x2001 && g[1] === 0 && isPrivateIPv4(embeddedIPv4(g[2], g[3]))) return true;
-  // IPv4-mapped — check the embedded v4
-  const mapped = isIPv4MappedIPv6(s);
-  if (mapped && isPrivateIPv4(mapped)) return true;
+  // IPv4-mapped / IPv4-translatable — check the embedded v4.
+  const embedded = embeddedTransitionIPv4(g);
+  if (embedded && isPrivateIPv4(embedded)) return true;
   // NAT64 translation prefixes embed an IPv4 — check every embedding
   // a translator might read. A public embedded address is the
   // prefix's designed function and stays reachable.
@@ -314,12 +312,9 @@ export async function validateSafeFetchUrl(urlString, opts = {}) {
   // Reject if ANY resolved address is private — rebinding attackers often
   // return both a public and a private address so legacy resolvers get
   // confused. The only safe thing is "every resolution is public".
-  for (const { address, family } of addresses) {
-    if (family === 4 && isPrivateIPv4(address)) {
+  for (const { address } of addresses) {
+    if (isPrivateIpAddress(address)) {
       return { ok: false, error: `Hostname ${rawHost} resolves to private IP ${address}` };
-    }
-    if (family === 6 && isPrivateIPv6(address)) {
-      return { ok: false, error: `Hostname ${rawHost} resolves to private IPv6 ${address}` };
     }
   }
 
@@ -627,10 +622,11 @@ export async function validateDbTarget(host, port, opts = {}) {
 
   // Local and metadata names are refused before DNS: their resolution
   // is environment-defined, which is exactly what an attacker wants.
-  if (CLOUD_METADATA_HOSTS.has(h)) {
+  const bareName = h.replace(/^\[|\]$/g, "").replace(/\.$/, "");
+  if (CLOUD_METADATA_HOSTS.has(h) || CLOUD_METADATA_HOSTS.has(bareName)) {
     return { ok: false, code: "metadata_blocked", error: "Cloud metadata endpoint blocked" };
   }
-  if (h === "localhost" || h.endsWith(".localhost")) {
+  if (bareName === "localhost" || bareName.endsWith(".localhost")) {
     return { ok: false, code: "local_blocked", error: "Localhost targets are not allowed" };
   }
 
@@ -665,12 +661,9 @@ export async function validateDbTarget(host, port, opts = {}) {
   if (!addresses || addresses.length === 0) {
     return { ok: false, code: "unresolvable", error: "Hostname did not resolve" };
   }
-  for (const { address, family } of addresses) {
-    if (family === 4 && isPrivateIPv4(address)) {
+  for (const { address } of addresses) {
+    if (isPrivateIpAddress(address)) {
       return { ok: false, code: "private_address", error: `Hostname ${h} resolves to private IP ${address}` };
-    }
-    if (family === 6 && isPrivateIPv6(address)) {
-      return { ok: false, code: "private_address", error: `Hostname ${h} resolves to private IPv6 ${address}` };
     }
   }
   const first = addresses[0];

@@ -120,6 +120,12 @@ const SCHEMA_SQL = `
     updated_at INTEGER NOT NULL
   );
   CREATE INDEX IF NOT EXISTS idx_ops_checkout_business ON ops_checkout_sessions(business_id, created_at);
+  CREATE TABLE IF NOT EXISTS ops_checkout_locks (
+    business_id TEXT PRIMARY KEY,
+    owner_token TEXT NOT NULL,
+    acquired_at INTEGER NOT NULL,
+    expires_at  INTEGER NOT NULL
+  );
 `;
 
 // Schema DDL runs once per database object, not per request: every
@@ -271,6 +277,20 @@ function capField(value, max) {
   return stripControls(value).slice(0, max);
 }
 
+// Timestamps are epoch seconds. A hostile/corrupt stored value (SQLite
+// type affinity happily stores a 30k-char string in an INTEGER column)
+// must not serialize into a tool result: anything that is not a finite
+// number in a plausible epoch range reads back as null.
+function safeTimestamp(value) {
+  const n = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(n) && n >= 0 && n <= 4102444800 ? Math.floor(n) : null;
+}
+
+function safeCount(value) {
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : 0;
+}
+
 function cleanString(value, max) {
   const s = typeof value === "string" ? stripControls(value).trim() : "";
   return s && s.length <= max ? s : null;
@@ -320,19 +340,74 @@ function slugify(name) {
   return `${base || "business"}-${crypto.randomBytes(3).toString("hex")}`;
 }
 
+function parseJsonObject(text) {
+  try {
+    const value = JSON.parse(text || "{}");
+    return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+  } catch { return {}; }
+}
+
+// Stored config is read back through the same field caps configure
+// enforces on write, and unknown keys are dropped: a hostile or
+// corrupt config_json (oversized fields, a giant never_say list, extra
+// blobs) can neither inflate a tool result past the 16k cap nor feed
+// unbounded phrases into the never-say filter.
+function sanitizeConfig(raw) {
+  const config = {};
+  if (raw?.mode === "shared" || raw?.mode === "branded") config.mode = raw.mode;
+  if (typeof raw?.branded_name === "string" && raw.branded_name) {
+    config.branded_name = capField(raw.branded_name, 80);
+  }
+  if (typeof raw?.greeting === "string" && raw.greeting) {
+    config.greeting = capField(raw.greeting, 300);
+  }
+  if (typeof raw?.avatar_url === "string" && raw.avatar_url) {
+    config.avatar_url = capField(raw.avatar_url, 2048);
+  }
+  if (typeof raw?.tone === "string" && raw.tone) config.tone = capField(raw.tone, 40);
+  if (Array.isArray(raw?.never_say)) {
+    const phrases = raw.never_say
+      .filter((phrase) => typeof phrase === "string" && phrase)
+      .slice(0, 20)
+      .map((phrase) => capField(phrase, 200));
+    if (phrases.length) config.never_say = phrases;
+  }
+  return config;
+}
+
+function sanitizeContact(raw) {
+  const contact = {};
+  for (const field of ["name", "email", "phone"]) {
+    if (typeof raw?.[field] === "string" && raw[field]) {
+      contact[field] = capField(raw[field], 200);
+    }
+  }
+  return contact;
+}
+
+function sanitizeHours(raw) {
+  const hours = {};
+  for (const [day, value] of Object.entries(raw || {}).slice(0, 16)) {
+    if (typeof value === "string" && value) {
+      hours[capField(day, 16)] = capField(value, day === "summary" ? 500 : 60);
+    }
+  }
+  return hours;
+}
+
 function publicBusiness(row) {
   return {
-    business_id: row.business_id,
-    slug: row.slug,
-    name: row.name,
-    type: row.type,
-    owner_contact: JSON.parse(row.owner_contact_json || "{}"),
-    hours: JSON.parse(row.hours_json || "{}"),
-    escalation_contact: JSON.parse(row.escalation_contact_json || "{}"),
-    config: JSON.parse(row.config_json || "{}"),
-    payment_status: row.payment_status,
-    created_at: row.created_at,
-    updated_at: row.updated_at,
+    business_id: capField(row.business_id, 64),
+    slug: capField(row.slug, 80),
+    name: capField(row.name, 120),
+    type: capField(row.type, 60),
+    owner_contact: sanitizeContact(parseJsonObject(row.owner_contact_json)),
+    hours: sanitizeHours(parseJsonObject(row.hours_json)),
+    escalation_contact: sanitizeContact(parseJsonObject(row.escalation_contact_json)),
+    config: sanitizeConfig(parseJsonObject(row.config_json)),
+    payment_status: capField(row.payment_status, 32),
+    created_at: safeTimestamp(row.created_at),
+    updated_at: safeTimestamp(row.updated_at),
   };
 }
 
@@ -551,7 +626,8 @@ function businessCreate(db, actor, args, deps) {
   // the create; only uniqueness conflicts are retried.
   for (let attempt = 0; attempt < 8; attempt++) {
     const business_id = randomId("biz_");
-    const slug = typeof deps.slugFor === "function" ? deps.slugFor(name, attempt) : slugify(name);
+    const slug = capField(
+      typeof deps.slugFor === "function" ? deps.slugFor(name, attempt) : slugify(name), 80);
     try {
       db.prepare(
         `INSERT INTO ops_businesses (business_id, operator_id, slug, name, type, owner_contact_json,
@@ -559,7 +635,7 @@ function businessCreate(db, actor, args, deps) {
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, '{}', ?, ?)`,
       ).run(business_id, actor.operatorId, slug, name, type, JSON.stringify(owner),
         JSON.stringify(hours), JSON.stringify(escalation), ts, ts);
-      return { ok: true, business_id, slug, name, type, payment_status: "unpaid" };
+      return { ok: true, business_id: capField(business_id, 64), slug, name, type, payment_status: "unpaid" };
     } catch (err) {
       if (!/UNIQUE constraint failed/.test(String(err?.message || err)) || attempt === 7) throw err;
     }
@@ -582,8 +658,8 @@ function slimBusiness(row) {
     name: capField(row.name, 120),
     type: capField(row.type, 60),
     payment_status: capField(row.payment_status, 32),
-    created_at: row.created_at,
-    updated_at: row.updated_at,
+    created_at: safeTimestamp(row.created_at),
+    updated_at: safeTimestamp(row.updated_at),
   };
 }
 
@@ -617,9 +693,7 @@ function agentConfigure(db, actor, args, deps) {
   // Merge semantics: unspecified fields keep their stored values;
   // an explicit null clears an optional field. Mode may be omitted
   // once set (defaults to shared for a never-configured business).
-  let existing = {};
-  try { existing = JSON.parse(row.config_json || "{}"); } catch { existing = {}; }
-  const config = { ...existing };
+  const config = sanitizeConfig(parseJsonObject(row.config_json));
   if (args.mode !== undefined && args.mode !== null) {
     if (args.mode !== "shared" && args.mode !== "branded") return fail("invalid_mode");
     config.mode = args.mode;
@@ -676,7 +750,7 @@ function agentConfigure(db, actor, args, deps) {
   }
   db.prepare("UPDATE ops_businesses SET config_json = ?, updated_at = ? WHERE business_id = ?")
     .run(JSON.stringify(config), nowSec(deps), row.business_id);
-  return { ok: true, business_id: row.business_id, config };
+  return { ok: true, business_id: capField(row.business_id, 64), config };
 }
 
 function looksBinaryText(text) {
@@ -754,7 +828,7 @@ async function knowledgeAdd(db, actor, args, deps) {
     db.prepare(
       "INSERT INTO ops_knowledge (id, business_id, operator_id, kind, source_url, content, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
     ).run(id, row.business_id, actor.operatorId, kind, sourceUrl, content, nowSec(deps));
-    return { ok: true, business_id: row.business_id, knowledge_id: id, kind, chars: content.length, source_url: sourceUrl };
+    return { ok: true, business_id: capField(row.business_id, 64), knowledge_id: id, kind, chars: content.length, source_url: capField(sourceUrl, 2048) };
   };
   return typeof db.transaction === "function" ? db.transaction(insert)() : insert();
 }
@@ -826,7 +900,7 @@ async function agentTest(db, actor, args, deps) {
     if (viaGateway?.answer) {
       const filtered = applyNeverSay(String(viaGateway.answer), neverSay).trim().slice(0, 4000);
       if (filtered && filtered !== "[removed]") {
-        return { ok: true, business_id: row.business_id, answer: filtered, source: "gateway", escalated: false };
+        return { ok: true, business_id: capField(row.business_id, 64), answer: filtered, source: "gateway", escalated: false };
       }
     }
   }
@@ -874,7 +948,7 @@ async function agentTest(db, actor, args, deps) {
   const negated = NEGATION_RE.test(question) || (best && NEGATION_RE.test(best.text));
   if (strongOverlap && numbersGrounded && !negated) {
     const answer = applyNeverSay(best.text, neverSay).slice(0, 4000);
-    return { ok: true, business_id: row.business_id, answer, source: best.source, escalated: false };
+    return { ok: true, business_id: capField(row.business_id, 64), answer, source: best.source, escalated: false };
   }
 
   // Escalation retention + cap: ancient rows are pruned and the open
@@ -901,7 +975,7 @@ async function agentTest(db, actor, args, deps) {
       ).run(escalationId, row.business_id, actor.operatorId, question, nowSec(deps));
     }
   }
-  const contactName = business.escalation_contact?.name;
+  const contactName = capField(business.escalation_contact?.name, 200);
   // Honest implication: the question is logged as an escalation row
   // for the operator to see in status — nobody has been notified yet,
   // and the answer must not claim otherwise. When the inbox is full
@@ -910,14 +984,14 @@ async function agentTest(db, actor, args, deps) {
     ? "I don't have that information yet, and the escalation inbox is full right now. Please try again later."
     : contactName
       ? `I don't have that information yet. Your question has been logged as an escalation for ${contactName} to review.`
-      : "I don't have that information yet. Your question has been logged as an escalation for the team to review.", neverSay);
+      : "I don't have that information yet. Your question has been logged as an escalation for the team to review.", neverSay).slice(0, 4000);
   return {
     ok: true,
-    business_id: row.business_id,
+    business_id: capField(row.business_id, 64),
     answer,
     source: "escalation",
     escalated: true,
-    escalation_id: escalationId,
+    escalation_id: capField(escalationId, 64),
     ...(escalationCapped ? { escalation_capped: true } : {}),
     escalation_notified: false,
   };
@@ -946,12 +1020,29 @@ function moneyLive(deps) {
 // could each see "no open link" and mint two payable sessions (or one
 // expire the link the other just handed out). Calls for one business
 // run one at a time, in arrival order; different businesses proceed
-// in parallel. In-process lock — the idempotency key and the
-// expire-before-mint sweep remain the cross-process backstops.
+// in parallel.
+//
+// Two layers. The in-process chain orders calls inside one process.
+// The ops_checkout_locks row is the cross-process guard: acquiring it
+// is one atomic insert-or-takeover of an expired lease, so two server
+// processes sharing the database cannot run the refresh/expire/mint
+// sequence for one business at the same time either. The lease is
+// renewed while held and expires on its own if a holder dies, so a
+// crashed process cannot wedge checkout; a caller that cannot acquire
+// within its wait budget fails checkout_busy and mints nothing. The
+// invariant therefore does not depend on a single-process deployment.
+// (A holder whose lease lapses mid-sequence despite renewal — a stall
+// longer than the lease — is the residual risk; the provider
+// idempotency key and the expire-before-mint sweep bound its blast
+// radius, and a late-settling session still flips the business paid
+// and sweeps other links shut on the next refresh.)
 const _checkoutLocks = new Map();
-function withCheckoutLock(businessId, fn) {
+function withCheckoutLock(db, businessId, deps, fn) {
   const prior = _checkoutLocks.get(businessId) || Promise.resolve();
-  const run = prior.then(fn, fn);
+  const run = prior.then(
+    () => withCheckoutDbLock(db, businessId, deps, fn),
+    () => withCheckoutDbLock(db, businessId, deps, fn),
+  );
   const tail = run.then(() => {}, () => {});
   _checkoutLocks.set(businessId, tail);
   tail.then(() => {
@@ -961,12 +1052,116 @@ function withCheckoutLock(businessId, fn) {
 }
 export function _checkoutLockCount() { return _checkoutLocks.size; }
 
-// A complete session whose payment has not landed is an async payment
-// still settling (bank debit, delayed method): not dead, not payable
-// again, and never a reason to mint a second link — the settling
-// payment may still land and a second link would double-charge.
-function isAsyncPaymentPending(session) {
-  return session?.status === "complete" && session?.payment_status !== "paid";
+async function withCheckoutDbLock(db, businessId, deps, fn) {
+  ensureOpsSchema(db);
+  const leaseSec = Math.min(600, Math.max(10,
+    deps.checkoutLockLeaseSec || envInt("OPS_CHECKOUT_LOCK_LEASE_SEC", 60)));
+  const waitMs = deps.checkoutLockWaitMs !== undefined
+    ? deps.checkoutLockWaitMs
+    : envInt("OPS_CHECKOUT_LOCK_WAIT_MS", 30000);
+  const token = randomId("lock_", 12);
+  const deadline = Date.now() + Math.max(0, waitMs);
+  const acquire = () => {
+    const ts = nowSec(deps);
+    try {
+      const info = db.prepare(
+        `INSERT INTO ops_checkout_locks (business_id, owner_token, acquired_at, expires_at)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(business_id) DO UPDATE SET owner_token = excluded.owner_token,
+           acquired_at = excluded.acquired_at, expires_at = excluded.expires_at
+         WHERE ops_checkout_locks.expires_at <= ?`,
+      ).run(businessId, token, ts, ts + leaseSec, ts);
+      return info.changes > 0;
+    } catch {
+      // A contended write (another connection mid-transaction) is a
+      // wait, not a failure: the loop retries until the deadline.
+      return false;
+    }
+  };
+  while (!acquire()) {
+    if (Date.now() >= deadline) return fail("checkout_busy");
+    await new Promise((resolve) => { setTimeout(resolve, 25); });
+  }
+  const renew = setInterval(() => {
+    try {
+      db.prepare(
+        "UPDATE ops_checkout_locks SET expires_at = ? WHERE business_id = ? AND owner_token = ?",
+      ).run(nowSec(deps) + leaseSec, businessId, token);
+    } catch { /* lease expiry is the backstop */ }
+  }, Math.max(1000, (leaseSec * 1000) / 3));
+  if (typeof renew.unref === "function") renew.unref();
+  try {
+    return await fn();
+  } finally {
+    clearInterval(renew);
+    try {
+      db.prepare("DELETE FROM ops_checkout_locks WHERE business_id = ? AND owner_token = ?")
+        .run(businessId, token);
+    } catch { /* an orphaned row expires with its lease */ }
+  }
+}
+
+// Provider session classification. payment_status has three values —
+// paid, unpaid, no_payment_required — and status three more — open,
+// complete, expired — and the entitlement truth is in the pair:
+//   paid:            payment_status paid, or complete with
+//                    no_payment_required (zero-amount / trial: nothing
+//                    was ever owed, so it is paid-equivalent, never a
+//                    pending async payment).
+//   pending:         complete + unpaid while an async payment (bank
+//                    debit, delayed method) may still settle: not
+//                    dead, not payable again, never a reason to mint
+//                    a second link.
+//   terminal_failed: complete + unpaid and the payment is verifiably
+//                    over — the payment_intent is canceled, or it
+//                    failed back to requires_payment_method with an
+//                    error, or the session deadline passed with no
+//                    settling provider state. The business returns to
+//                    unpaid and a fresh link may be minted; the failed
+//                    session stays on a watch list (refresh keeps
+//                    re-reading it) so a late settlement still flips
+//                    the business paid and sweeps other links shut
+//                    instead of double-charging unnoticed.
+// Callers classify only sessions whose metadata/client reference
+// already verified against the business; a mismatch resolves nothing.
+function classifyCheckoutSession(session, deps) {
+  const status = session?.status || null;
+  const paymentStatus = session?.payment_status || null;
+  if (paymentStatus === "paid"
+    || (status === "complete" && paymentStatus === "no_payment_required")) return "paid";
+  if (status === "expired" || status === "canceled") return "expired";
+  if (status === "complete" && paymentStatus === "unpaid") {
+    const intent = session.payment_intent && typeof session.payment_intent === "object"
+      ? session.payment_intent : null;
+    if (intent?.status === "canceled") return "terminal_failed";
+    if (intent?.status === "requires_payment_method" && intent.last_payment_error) {
+      return "terminal_failed";
+    }
+    const settling = ["processing", "requires_action", "requires_confirmation", "requires_capture"];
+    const expiresAt = safeTimestamp(session.expires_at);
+    if (expiresAt !== null && expiresAt <= nowSec(deps)
+      && !(intent && settling.includes(intent.status))) {
+      return "terminal_failed";
+    }
+    return "pending";
+  }
+  if (status === "open" || !status) return "open";
+  return "unknown";
+}
+
+function isAsyncPaymentPending(session, deps) {
+  return classifyCheckoutSession(session, deps) === "pending";
+}
+
+function isPaidEquivalent(session, deps) {
+  return classifyCheckoutSession(session, deps) === "paid";
+}
+
+// Retrieve with the payment_intent expanded: terminal resolution of a
+// complete+unpaid session needs the intent's own state, and the bare
+// session only carries its id.
+function retrieveCheckoutSession(stripe, sessionId) {
+  return stripe.checkout.sessions.retrieve(sessionId, { expand: ["payment_intent"] });
 }
 
 // Checkout history is ordered by rowid (insertion order): created_at
@@ -979,15 +1174,31 @@ function checkoutSessionsOf(db, businessId, limit = 25) {
 }
 
 // Still-payable / still-settling sessions: open, or complete with an
-// unpaid async payment that may yet land. Terminal expired/canceled
-// and paid sessions need no refresh.
+// unpaid async payment that may yet land. Terminal expired/canceled/
+// failed and paid sessions are not payable and never block a mint.
 function openCheckoutSessions(db, businessId, limit) {
   return db.prepare(
     `SELECT * FROM ops_checkout_sessions WHERE business_id = ?
        AND COALESCE(payment_status, '') != 'paid'
-       AND COALESCE(status, '') NOT IN ('expired', 'canceled')
+       AND COALESCE(status, '') NOT IN ('expired', 'canceled', 'failed')
      ORDER BY rowid DESC LIMIT ?`,
   ).all(businessId, limit);
+}
+
+// Refresh set: the open sessions above plus terminal-failed ones on
+// watch — a failed async payment that settles late must still flip
+// the business paid (and sweep other links shut) on a later refresh.
+function refreshCheckoutSessionRows(db, businessId, limit) {
+  // Open and watch rows are paged separately so a pile of failed
+  // sessions can never crowd a still-open one out of the sweep.
+  const open = openCheckoutSessions(db, businessId, limit);
+  const watch = db.prepare(
+    `SELECT * FROM ops_checkout_sessions WHERE business_id = ?
+       AND COALESCE(payment_status, '') != 'paid' AND status = 'failed'
+     ORDER BY rowid DESC LIMIT ?`,
+  ).all(businessId, limit);
+  const seen = new Set(open.map((h) => h.session_id));
+  return [...open, ...watch.filter((h) => !seen.has(h.session_id))];
 }
 
 // Refresh/expire sweep EVERY open session (paginated by rowid), not
@@ -1006,7 +1217,7 @@ function openCheckoutCount(db, businessId) {
   return db.prepare(
     `SELECT COUNT(*) AS n FROM ops_checkout_sessions WHERE business_id = ?
        AND COALESCE(payment_status, '') != 'paid'
-       AND COALESCE(status, '') NOT IN ('expired', 'canceled')`,
+       AND COALESCE(status, '') NOT IN ('expired', 'canceled', 'failed')`,
   ).get(businessId).n;
 }
 
@@ -1017,7 +1228,7 @@ function pruneCheckoutHistory(db, businessId, deps) {
   db.prepare(
     `DELETE FROM ops_checkout_sessions
       WHERE business_id = ? AND COALESCE(payment_status, '') != 'paid'
-        AND status IN ('expired', 'canceled')
+        AND status IN ('expired', 'canceled', 'failed')
         AND rowid NOT IN (
           SELECT rowid FROM ops_checkout_sessions
            WHERE business_id = ? ORDER BY rowid DESC LIMIT ?
@@ -1035,8 +1246,8 @@ function publicCheckoutSession(row) {
     add_ons: addOns.slice(0, 10).map((a) => capField(a, 80)),
     status: capField(row.status, 32),
     payment_status: capField(row.payment_status, 32),
-    created_at: row.created_at,
-    updated_at: row.updated_at,
+    created_at: safeTimestamp(row.created_at),
+    updated_at: safeTimestamp(row.updated_at),
   };
 }
 
@@ -1098,7 +1309,7 @@ async function expireOpenCheckoutSessions(db, row, stripe, deps, { exceptSession
       session = await stripe.checkout.sessions.expire(h.session_id);
     } catch {
       // Expire refuses paid/complete sessions: read the truth back.
-      try { session = await stripe.checkout.sessions.retrieve(h.session_id); } catch { session = null; }
+      try { session = await retrieveCheckoutSession(stripe, h.session_id); } catch { session = null; }
       if (!session) { result.ok = false; result.failed.push(h.session_id); continue; }
     }
     if (session && !sessionBelongsToBusiness(session, row, h.legacy ? null : h)) {
@@ -1108,19 +1319,24 @@ async function expireOpenCheckoutSessions(db, row, stripe, deps, { exceptSession
     }
     const status = session?.status || "expired";
     const paymentStatus = session?.payment_status || h.payment_status || "unpaid";
+    const verdict = classifyCheckoutSession(
+      { ...session, status, payment_status: paymentStatus }, deps);
+    // A terminal-failed async payment is recorded as failed (watch
+    // list), not left complete+unpaid to block minting forever.
+    const storedStatus = verdict === "terminal_failed" ? "failed" : status;
     if (!h.legacy) {
       db.prepare("UPDATE ops_checkout_sessions SET status = ?, payment_status = ?, updated_at = ? WHERE session_id = ?")
-        .run(status, paymentStatus, ts, h.session_id);
+        .run(storedStatus, paymentStatus, ts, h.session_id);
     }
-    if (paymentStatus === "paid") {
+    if (verdict === "paid") {
       db.prepare("UPDATE ops_businesses SET payment_status = 'paid', updated_at = ? WHERE business_id = ?")
         .run(ts, row.business_id);
       result.paid = true;
-    } else if (isAsyncPaymentPending({ status, payment_status: paymentStatus })) {
+    } else if (verdict === "pending") {
       result.ok = false;
       result.pending = true;
       result.failed.push(h.session_id);
-    } else if (status === "expired" || status === "canceled") {
+    } else if (verdict === "expired" || verdict === "terminal_failed") {
       result.expired += 1;
     } else {
       result.ok = false;
@@ -1137,7 +1353,10 @@ async function expireOpenCheckoutSessions(db, row, stripe, deps, { exceptSession
  * one is never reported unpaid. Past the hard cap the result is
  * flagged incomplete (status says so, minting is refused) rather
  * than silently partial. Complete+unpaid sessions are async payments
- * still settling: the business reads payment_pending, not unpaid.
+ * still settling (payment_pending) until provider state or the
+ * session deadline resolves them terminal-failed; complete with
+ * no_payment_required is paid-equivalent. Failed sessions stay on a
+ * watch list so a late settlement still lands.
  * Once any session is paid, remaining open sessions are expired so
  * the business cannot be charged twice. Money off means the provider
  * is never contacted. Returns { paid, pending, mismatch, incomplete,
@@ -1165,7 +1384,7 @@ async function refreshCheckoutSessions(db, row, deps) {
   const limit = checkoutRefreshMax(deps);
   result.totalOpen = openCheckoutCount(db, row.business_id);
   result.incomplete = result.totalOpen > limit;
-  const history = openCheckoutSessions(db, row.business_id, limit);
+  const history = refreshCheckoutSessionRows(db, row.business_id, limit);
   // Legacy single-session rows from before history existed.
   if (row.checkout_session_id
     && !db.prepare("SELECT 1 FROM ops_checkout_sessions WHERE session_id = ?").get(row.checkout_session_id)) {
@@ -1191,26 +1410,34 @@ async function refreshCheckoutSessions(db, row, deps) {
   let anyUnknown = result.incomplete;
   for (const h of history) {
     let session;
-    try { session = await stripe.checkout.sessions.retrieve(h.session_id); } catch { anyUnknown = true; continue; }
+    try { session = await retrieveCheckoutSession(stripe, h.session_id); } catch { anyUnknown = true; continue; }
     if (!session) { anyUnknown = true; continue; }
     result.checked += 1;
     if (!sessionBelongsToBusiness(session, row, h)) { result.mismatch = true; anyUnknown = true; continue; }
+    const verdict = classifyCheckoutSession(session, deps);
     if (!h.legacy) {
       // Keep the stored URL in step with the provider's verified one
       // while the session is live; a dead session's URL is dropped.
-      const liveUrl = session.status === "open" && session.url ? String(session.url) : h.checkout_url;
+      // Terminal-failed is stored as failed (watch list); provider
+      // strings are length-capped before they touch the row.
+      const liveUrl = session.status === "open" && typeof session.url === "string"
+        && session.url.length <= 2048 ? session.url : h.checkout_url;
       db.prepare("UPDATE ops_checkout_sessions SET status = ?, payment_status = ?, checkout_url = ?, updated_at = ? WHERE session_id = ?")
-        .run(session.status || h.status, session.payment_status || h.payment_status, liveUrl, ts, h.session_id);
+        .run(verdict === "terminal_failed" ? "failed" : capField(session.status || h.status, 32),
+          capField(session.payment_status || h.payment_status, 32), liveUrl, ts, h.session_id);
     }
-    if (session.payment_status === "paid") {
+    if (verdict === "paid") {
       db.prepare("UPDATE ops_businesses SET payment_status = 'paid', updated_at = ? WHERE business_id = ?")
         .run(ts, row.business_id);
       result.paid = true;
-    } else if (isAsyncPaymentPending(session)) {
+    } else if (verdict === "pending") {
       anyPending = true;
-    } else if (session.status === "open" || !session.status) {
+    } else if (verdict === "open") {
       anyOpen = true;
+    } else if (verdict === "unknown") {
+      anyUnknown = true;
     }
+    // expired / terminal_failed: verifiably dead, blocks nothing.
   }
   result.pending = anyPending && !result.paid;
   if (result.paid) {
@@ -1235,7 +1462,7 @@ async function checkoutLink(db, actor, args, deps) {
   if (!existing) return fail("business_not_found");
   // Serialized per business (see withCheckoutLock): the whole
   // refresh → expire/reuse → mint sequence is one critical section.
-  return withCheckoutLock(existing.business_id, () => checkoutLinkLocked(db, actor, args, deps));
+  return withCheckoutLock(db, existing.business_id, deps, () => checkoutLinkLocked(db, actor, args, deps));
 }
 
 async function checkoutLinkLocked(db, actor, args, deps) {
@@ -1294,34 +1521,38 @@ async function checkoutLinkLocked(db, actor, args, deps) {
       return fail("checkout_supersede_failed");
     }
     let live = null;
-    try { live = await stripe.checkout.sessions.retrieve(h.session_id); } catch { live = null; }
+    try { live = await retrieveCheckoutSession(stripe, h.session_id); } catch { live = null; }
     if (!live) return fail("checkout_supersede_failed");
     if (!sessionBelongsToBusiness(live, row, h)) return fail("checkout_supersede_failed");
-    if (live.payment_status === "paid") {
+    const liveVerdict = classifyCheckoutSession(live, deps);
+    if (liveVerdict === "paid") {
       db.prepare("UPDATE ops_businesses SET payment_status = 'paid', updated_at = ? WHERE business_id = ?")
         .run(nowSec(deps), row.business_id);
       return fail("already_paid");
     }
-    if (isAsyncPaymentPending(live)) return fail("payment_pending");
-    const liveUrl = typeof live.url === "string" && live.url ? live.url : null;
+    if (liveVerdict === "pending") return fail("payment_pending");
+    const liveUrl = typeof live.url === "string" && live.url && live.url.length <= 2048
+      ? live.url : null;
     const notExpired = !live.expires_at || live.expires_at > nowSec(deps);
     if (live.status !== "open" || !liveUrl || !notExpired) {
-      // Verifiably dead: record the truth and mint fresh below.
+      // Verifiably dead (expired, or terminal-failed async payment):
+      // record the truth and mint fresh below.
       db.prepare("UPDATE ops_checkout_sessions SET status = ?, payment_status = ?, updated_at = ? WHERE session_id = ?")
-        .run(live.status || "expired", live.payment_status || h.payment_status || "unpaid",
+        .run(liveVerdict === "terminal_failed" ? "failed" : capField(live.status || "expired", 32),
+          capField(live.payment_status || h.payment_status || "unpaid", 32),
           nowSec(deps), h.session_id);
       continue;
     }
     db.prepare("UPDATE ops_checkout_sessions SET checkout_url = ?, status = 'open', payment_status = ?, updated_at = ? WHERE session_id = ?")
-      .run(liveUrl, live.payment_status || "unpaid", nowSec(deps), h.session_id);
+      .run(liveUrl, capField(live.payment_status || "unpaid", 32), nowSec(deps), h.session_id);
     const swept = await expireOpenCheckoutSessions(db, row, stripe, deps,
       { exceptSessionId: h.session_id });
     if (swept.paid) return fail("already_paid");
     if (swept.pending) return fail("payment_pending");
     if (!swept.ok) return fail("checkout_supersede_failed");
     return {
-      ok: true, business_id: row.business_id, checkout_url: liveUrl,
-      session_id: h.session_id, reused: true,
+      ok: true, business_id: capField(row.business_id, 64), checkout_url: liveUrl,
+      session_id: capField(h.session_id, 128), reused: true,
     };
   }
 
@@ -1352,7 +1583,13 @@ async function checkoutLinkLocked(db, actor, args, deps) {
       add_ons: effectiveAddOns.join(","),
     },
   }, { idempotencyKey });
-  if (!session?.id || !session?.url) return fail("payments_provider_error");
+  // Provider fields are bounded before they are stored or returned:
+  // an oversized id/URL is a provider error, not a result that blows
+  // the tool-result cap.
+  if (!session?.id || typeof session.id !== "string" || session.id.length > 128
+    || !session?.url || typeof session.url !== "string" || session.url.length > 2048) {
+    return fail("payments_provider_error");
+  }
   const ts = nowSec(deps);
   const record = () => {
     db.prepare(
@@ -1363,8 +1600,8 @@ async function checkoutLinkLocked(db, actor, args, deps) {
          status = excluded.status, payment_status = excluded.payment_status, updated_at = excluded.updated_at
        WHERE ops_checkout_sessions.business_id = excluded.business_id`,
     ).run(session.id, row.business_id, actor.operatorId, effectivePlan,
-      JSON.stringify(effectiveAddOns), session.url, session.status || "open",
-      session.payment_status || "unpaid", ts, ts);
+      JSON.stringify(effectiveAddOns), session.url, capField(session.status || "open", 32),
+      capField(session.payment_status || "unpaid", 32), ts, ts);
     // A provider session id already recorded for another business must
     // never be adopted by this one.
     const recorded = db.prepare(
@@ -1374,8 +1611,8 @@ async function checkoutLinkLocked(db, actor, args, deps) {
       throw new Error("checkout_session_business_mismatch");
     }
     // Never downgrade a business that got paid while we were creating.
-    const mintedStatus = session.payment_status === "paid" ? "paid"
-      : isAsyncPaymentPending(session) ? "payment_pending" : "checkout_created";
+    const mintedStatus = isPaidEquivalent(session, deps) ? "paid"
+      : isAsyncPaymentPending(session, deps) ? "payment_pending" : "checkout_created";
     db.prepare(
       "UPDATE ops_businesses SET payment_status = ?, checkout_session_id = ?, updated_at = ? WHERE business_id = ? AND payment_status != 'paid'",
     ).run(mintedStatus, session.id, ts, row.business_id);
@@ -1386,7 +1623,7 @@ async function checkoutLinkLocked(db, actor, args, deps) {
   } catch {
     return fail("payments_provider_error");
   }
-  return { ok: true, business_id: row.business_id, checkout_url: session.url, session_id: session.id };
+  return { ok: true, business_id: capField(row.business_id, 64), checkout_url: session.url, session_id: session.id };
 }
 
 // Pairing-row retention: dead codes (invalidated/expired, never
@@ -1449,11 +1686,14 @@ function pairingIssue(db, actor, args, deps) {
     "INSERT INTO ops_pairings (id, business_id, operator_id, code_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)",
   ).run(randomId("pair_"), row.business_id, actor.operatorId, sha256(code.replace("-", "")), expires_at, ts);
   maybePrunePairings(db, deps);
-  const bot = process.env.OPS_TELEGRAM_BOT_USERNAME || "concord_bot";
+  // A malformed/oversized bot username from the environment must not
+  // inflate the deep link or QR payload past the result cap.
+  const botRaw = process.env.OPS_TELEGRAM_BOT_USERNAME || "concord_bot";
+  const bot = /^[A-Za-z0-9_]{1,64}$/.test(botRaw) ? botRaw : "concord_bot";
   const deep_link = `https://t.me/${bot}?start=pair_${code.replace("-", "")}`;
   return {
     ok: true,
-    business_id: row.business_id,
+    business_id: capField(row.business_id, 64),
     code,
     deep_link,
     qr_data_url: qrSvgDataUrl(deep_link),
@@ -1467,7 +1707,7 @@ async function status(db, actor, args, deps) {
   // Same per-business serialization as checkout.link: a status
   // refresh (which may expire stale links) never interleaves with a
   // mint for the same business.
-  return withCheckoutLock(existing.business_id, () => statusLocked(db, actor, args, deps));
+  return withCheckoutLock(db, existing.business_id, deps, () => statusLocked(db, actor, args, deps));
 }
 
 async function statusLocked(db, actor, args, deps) {
@@ -1501,7 +1741,7 @@ async function statusLocked(db, actor, args, deps) {
     id: capField(e.id, 64),
     question: capField(e.question, 300),
     status: capField(e.status, 32),
-    created_at: e.created_at,
+    created_at: safeTimestamp(e.created_at),
   }));
   const result = {
     ok: true,
@@ -1516,12 +1756,12 @@ async function statusLocked(db, actor, args, deps) {
     ...(refreshed.incomplete ? { checkout_refresh_incomplete: true } : {}),
     ...(refreshed.expireFailed ? { checkout_supersede_pending: true } : {}),
     pairing: {
-      active_codes: pairing.active || 0,
+      active_codes: safeCount(pairing.active),
       paired: !!latestRedeemed,
       redeemed_by: capField(latestRedeemed?.redeemed_by, 200),
-      last_redeemed_at: pairing.last_redeemed_at || null,
+      last_redeemed_at: safeTimestamp(pairing.last_redeemed_at),
     },
-    escalations: { open: escalations.open, recent },
+    escalations: { open: safeCount(escalations.open), recent },
   };
   // Adaptive shrink under the 16k tool-result cap: drop oldest
   // session detail first, then escalation detail, then shorten
@@ -1628,9 +1868,13 @@ export function _opsRateLimitSize() { return _buckets.size; }
 // or low-trust callers, so an unthrottled audit insert per attempt is
 // a table-flood vector. The denial itself always stands; only repeat
 // rows inside the window are suppressed. Successes always audit.
-function auditDenialAllowed(key, deps) {
+function auditDenialAllowed(rawKey, deps) {
   const limit = deps.auditDenialPerMin || envInt("OPS_AUDIT_DENIAL_PER_MIN", 10);
   const nowMs = deps.now ? deps.now() : Date.now();
+  // Bucket keys are bounded no matter what a caller put in them:
+  // anything long collapses to a fixed-size hash.
+  const key = String(rawKey).length > 160
+    ? `h:${sha256(String(rawKey)).slice(0, 40)}` : String(rawKey);
   let bucket = _auditDenialBuckets.get(key);
   if (!bucket || nowMs - bucket.windowStart > 60000) {
     if (_auditDenialBuckets.size >= 10000 && !_auditDenialBuckets.has(key)) {
@@ -1667,15 +1911,34 @@ function maybePruneAudit(db, deps) {
   } catch { /* retention must not mask the tool result */ }
 }
 
+// Audit tool names come from a fixed vocabulary. An unknown name is
+// attacker-chosen text: storing it verbatim lets each variant mint a
+// fresh throttle bucket (and bloats the row), so every unknown tool
+// normalizes to one bucket and one stored value.
+const OPS_AUDIT_TOOLS = new Set([
+  ...OPS_TOOL_NAMES,
+  "concord.ops.session",
+  "concord.ops.pairing.redeem",
+  "concord.ops.pairing.message",
+  "concord.ops.pairing.unpair",
+]);
+export function normalizeOpsAuditTool(tool) {
+  return OPS_AUDIT_TOOLS.has(tool) ? tool : "unknown_tool";
+}
+
 function audit(db, actor, tool, businessId, result, deps, opts = {}) {
   if (!result.ok && opts.throttleKey && !auditDenialAllowed(opts.throttleKey, deps)) return;
   try {
     db.prepare(
       "INSERT INTO ops_audit (id, operator_id, key_id, actor_id, tool, business_id, result, error, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    ).run(randomId("aud_"), actor?.operatorId || null, actor?.keyId || null,
-      actor?.userId || (actor?.operatorId ? `ops:${actor.operatorId}` : null),
-      tool, businessId ? String(businessId).slice(0, 128) : null,
-      result.ok ? "ok" : "error", result.ok ? null : result.error, nowSec(deps));
+    ).run(randomId("aud_"),
+      actor?.operatorId ? String(actor.operatorId).slice(0, 128) : null,
+      actor?.keyId ? String(actor.keyId).slice(0, 128) : null,
+      String(actor?.userId || (actor?.operatorId ? `ops:${actor.operatorId}` : "")).slice(0, 128) || null,
+      normalizeOpsAuditTool(tool),
+      businessId ? String(businessId).slice(0, 128) : null,
+      result.ok ? "ok" : "error",
+      result.ok ? null : String(result.error || "error").slice(0, 80), nowSec(deps));
     maybePruneAudit(db, deps);
   } catch { /* audit failure must not mask the tool result */ }
 }
@@ -1690,10 +1953,11 @@ export function auditOpsGuardDenial(db, actor, tool, args, error, deps = {}) {
   try {
     ensureOpsSchema(db);
     const code = String(error || "denied").split(":")[0].trim().slice(0, 80) || "denied";
-    const identity = actor?.keyId || actor?.operatorId || actor?.userId || "anonymous";
-    audit(db, actor, String(tool).slice(0, 128),
+    const identity = String(actor?.keyId || actor?.operatorId || actor?.userId || "anonymous").slice(0, 128);
+    const normalizedTool = normalizeOpsAuditTool(tool);
+    audit(db, actor, normalizedTool,
       typeof args?.business_id === "string" ? args.business_id : null, fail(code), deps,
-      { throttleKey: `guard|${identity}|${tool}|${code}` });
+      { throttleKey: `guard|${identity}|${normalizedTool}|${code}` });
   } catch { /* denial still stands without its audit row */ }
 }
 
@@ -1706,11 +1970,29 @@ export async function dispatchOpsTool(db, actor, toolName, args = {}, deps = {})
   const businessId = typeof args?.business_id === "string" ? args.business_id : null;
   if (!db) return fail("database_unavailable");
   ensureOpsSchema(db);
-  const finish = (result) => {
+  const finish = (rawResult) => {
+    // Every ops result serializes under the MCP host's 16k cap, even
+    // with hostile stored/provider fields: handlers bound their own
+    // fields, and this is the backstop that keeps the invariant true
+    // for any field a handler missed.
+    let result = rawResult;
+    if (serializedChars(result) > OPS_RESULT_CHAR_BUDGET) {
+      result = {
+        ok: !!result?.ok,
+        ...(result?.error ? { error: String(result.error).slice(0, 80) } : {}),
+        ...(result?.business_id ? { business_id: capField(result.business_id, 64) } : {}),
+        truncated: true,
+      };
+    }
+    // Denial rows are throttled per identity + normalized tool +
+    // error: unknown-tool variants and repeat denials share one
+    // bucket instead of flooding the audit table. Successes always
+    // audit.
+    const identity = String(actor?.keyId || actor?.operatorId || actor?.userId || "anonymous").slice(0, 128);
     audit(db, actor, toolName, businessId, result, deps,
-      result.error === "rate_limited"
-        ? { throttleKey: `rate|${actor?.keyId || "anonymous"}|${toolName}` }
-        : {});
+      result.ok ? {} : {
+        throttleKey: `dispatch|${identity}|${normalizeOpsAuditTool(toolName)}|${String(result.error || "error").slice(0, 80)}`,
+      });
     return result;
   };
 
@@ -1792,20 +2074,34 @@ export function redeemPairingCode(db, code, { redeemedBy } = {}, deps = {}) {
   const row = db.prepare("SELECT * FROM ops_pairings WHERE code_hash = ?").get(sha256(normalized));
   if (!row || row.redeemed_at) return finish(fail("invalid_pairing_code"), row || null);
   if (row.expires_at <= nowSec(deps)) return finish(fail("pairing_code_expired"), row);
-  const info = db.prepare("UPDATE ops_pairings SET redeemed_at = ?, redeemed_by = ? WHERE id = ? AND redeemed_at IS NULL")
-    .run(nowSec(deps), redeemer, row.id);
-  if (!info.changes) return finish(fail("invalid_pairing_code"), row);
-  // The new binding supersedes this identity's older redeemed rows.
-  try {
+  // Redeem + revocation are one transaction: the new binding
+  // supersedes this identity's older bindings AND revokes every
+  // prior owner's binding to this business, so re-pairing a business
+  // to a new owner cuts the previous owner off in the same instant
+  // the new one lands — never both routed, never a window with the
+  // old binding live under the new code.
+  const bind = () => {
+    const info = db.prepare("UPDATE ops_pairings SET redeemed_at = ?, redeemed_by = ? WHERE id = ? AND redeemed_at IS NULL")
+      .run(nowSec(deps), redeemer, row.id);
+    if (!info.changes) return false;
     db.prepare("DELETE FROM ops_pairings WHERE redeemed_by = ? AND id != ?").run(redeemer, row.id);
-  } catch { /* binding stands even if cleanup fails */ }
+    db.prepare(
+      "DELETE FROM ops_pairings WHERE business_id = ? AND redeemed_by IS NOT NULL AND id != ?",
+    ).run(row.business_id, row.id);
+    return true;
+  };
+  let bound;
+  try {
+    bound = typeof db.transaction === "function" ? db.transaction(bind)() : bind();
+  } catch { bound = false; }
+  if (!bound) return finish(fail("invalid_pairing_code"), row);
   maybePrunePairings(db, deps);
   const business = db.prepare("SELECT * FROM ops_businesses WHERE business_id = ?").get(row.business_id);
   return finish({
     ok: true,
-    business_id: row.business_id,
-    slug: business?.slug || null,
-    operator_id: row.operator_id,
+    business_id: capField(row.business_id, 64),
+    slug: capField(business?.slug, 80),
+    operator_id: capField(row.operator_id, 128),
     redeemed_by: redeemer,
   }, row);
 }
@@ -1836,10 +2132,49 @@ export function isPairingStartText(text) {
 // could be logged, echoed, or harvested). Only the exact anchored
 // /start form redeems; embedded forms never do.
 const PAIRING_EMBEDDED_RE = /(?:^|[^A-Za-z0-9])pair_([A-Za-z0-9]{8})(?![A-Za-z0-9])/i;
-const PAIRING_BARE_CODE_RE = /(?:^|[^A-Za-z0-9])[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4}-[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4}(?![A-Za-z0-9])/;
+// Bare formatted code, any case: codes redeem case-insensitively, so
+// a lowercase transcription is the same credential and is swallowed
+// the same way.
+const PAIRING_BARE_CODE_RE = /(?:^|[^A-Za-z0-9])[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4}-[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4}(?![A-Za-z0-9])/i;
 export function containsPairingCodeText(text) {
   const s = String(text || "");
   return PAIRING_START_RE.test(s) || PAIRING_EMBEDDED_RE.test(s) || PAIRING_BARE_CODE_RE.test(s);
+}
+
+/**
+ * True when any string anywhere in an inbound payload (values and
+ * object keys) carries a pairing code. The scan is iterative with an
+ * explicit stack — nesting depth cannot overflow it or hide a code
+ * past a depth cutoff — and bounded by a node budget; a payload too
+ * large to scan fully fails closed (treated as carrying a code and
+ * swallowed) rather than routing unscanned text into chat.
+ */
+export function payloadContainsPairingCode(value) {
+  const MAX_NODES = 100000;
+  const seen = new WeakSet();
+  const stack = [value];
+  let nodes = 0;
+  while (stack.length) {
+    const current = stack.pop();
+    nodes += 1;
+    if (nodes > MAX_NODES) return true;
+    if (typeof current === "string") {
+      if (containsPairingCodeText(current)) return true;
+      continue;
+    }
+    if (!current || typeof current !== "object") continue;
+    if (seen.has(current)) continue;
+    seen.add(current);
+    if (Array.isArray(current)) {
+      for (const item of current) stack.push(item);
+    } else {
+      for (const [key, item] of Object.entries(current)) {
+        if (containsPairingCodeText(key)) return true;
+        stack.push(item);
+      }
+    }
+  }
+  return false;
 }
 
 /**
@@ -1857,6 +2192,63 @@ export function pairedBusinessForIdentity(db, redeemedBy) {
       WHERE p.redeemed_by = ? AND p.redeemed_at IS NOT NULL
       ORDER BY p.redeemed_at DESC, p.rowid DESC LIMIT 1`,
   ).get(String(redeemedBy).slice(0, 200)) || null;
+}
+
+/**
+ * Unpair a business: revoke its live owner binding(s) and invalidate
+ * any still-open codes. Owner/admin only, and never the operator who
+ * provisioned the business (a provisioner cannot cut the owner off
+ * through this path; the admin CLI is the route). Audited.
+ */
+export function unpairBusiness(db, businessId, { by, role } = {}, deps = {}) {
+  ensureOpsSchema(db);
+  if (role !== "owner" && role !== "admin") return fail("unpair_requires_owner_or_admin");
+  if (!by) return fail("unpair_actor_required");
+  const row = db.prepare("SELECT * FROM ops_businesses WHERE business_id = ?").get(String(businessId || ""));
+  if (!row) return fail("business_not_found");
+  if (row.operator_id === by) return fail("operator_cannot_unpair");
+  const ts = nowSec(deps);
+  const revoke = () => {
+    const bindings = db.prepare(
+      "DELETE FROM ops_pairings WHERE business_id = ? AND redeemed_by IS NOT NULL",
+    ).run(row.business_id).changes;
+    const codes = db.prepare(
+      "UPDATE ops_pairings SET redeemed_at = ? WHERE business_id = ? AND redeemed_at IS NULL",
+    ).run(ts, row.business_id).changes;
+    return { bindings, codes };
+  };
+  const { bindings, codes } = typeof db.transaction === "function"
+    ? db.transaction(revoke)() : revoke();
+  const result = {
+    ok: true, business_id: capField(row.business_id, 64),
+    unpaired_bindings: bindings, invalidated_codes: codes,
+  };
+  audit(db, { operatorId: row.operator_id, userId: String(by).slice(0, 128) },
+    "concord.ops.pairing.unpair", row.business_id, result, deps);
+  return result;
+}
+
+/**
+ * Owner self-unpair: the paired identity revokes its own binding
+ * (e.g. a private /unpair command). Only ever touches that identity's
+ * rows. Audited.
+ */
+export function unpairPairedIdentity(db, redeemedBy, deps = {}) {
+  ensureOpsSchema(db);
+  const identity = redeemedBy ? String(redeemedBy).slice(0, 200) : null;
+  if (!identity) return fail("identity_required");
+  const row = pairedBusinessForIdentity(db, identity);
+  const bindings = db.prepare(
+    "DELETE FROM ops_pairings WHERE redeemed_by = ?",
+  ).run(identity).changes;
+  const result = {
+    ok: true,
+    business_id: capField(row?.business_id, 64),
+    unpaired_bindings: bindings,
+  };
+  audit(db, { operatorId: row?.operator_id || null, userId: identity },
+    "concord.ops.pairing.unpair", row?.business_id || null, result, deps);
+  return result;
 }
 
 /**

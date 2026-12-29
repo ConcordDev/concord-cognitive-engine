@@ -10,6 +10,7 @@
 //   node scripts/ops-provision-admin.mjs revoke --operator=<id>
 //   node scripts/ops-provision-admin.mjs list
 //   node scripts/ops-provision-admin.mjs override --business=<id> --by=<id> --role=owner|admin
+//   node scripts/ops-provision-admin.mjs unpair --business=<id> --by=<id> --role=owner|admin
 //   node scripts/ops-provision-admin.mjs businesses [--operator=<id>]
 
 import path from "node:path";
@@ -20,6 +21,7 @@ import {
   revokeOperatorKey,
   listOperatorKeys,
   setPaymentOverride,
+  unpairBusiness,
   ensureOpsSchema,
 } from "../lib/ops-provisioning.js";
 
@@ -57,6 +59,9 @@ switch (command) {
   case "override":
     print(setPaymentOverride(db, opts.business, { by: opts.by, role: opts.role }));
     break;
+  case "unpair":
+    print(unpairBusiness(db, opts.business, { by: opts.by, role: opts.role }));
+    break;
   case "businesses": {
     const rows = opts.operator
       ? db.prepare("SELECT business_id, operator_id, slug, name, payment_status, payment_override_by FROM ops_businesses WHERE operator_id = ?").all(opts.operator)
@@ -65,7 +70,7 @@ switch (command) {
     break;
   }
   default:
-    console.error("Usage: mint | revoke | list | override | businesses (see header)");
+    console.error("Usage: mint | revoke | list | override | unpair | businesses (see header)");
     process.exitCode = 2;
 }
 

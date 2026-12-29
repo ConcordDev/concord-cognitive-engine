@@ -25,23 +25,7 @@ import {
   CHANNELS,
 } from "../channels/index.js";
 import logger from "../logger.js";
-import { handlePairingStart, isPairingStartText, containsPairingCodeText, answerPairedBusinessMessage } from "../lib/ops-provisioning.js";
-
-// True when any string anywhere in an inbound payload carries a
-// pairing code (embedded, deep-link, or bare formatted form).
-function payloadContainsPairingCode(value) {
-  const strings = [];
-  const collect = (v, depth) => {
-    if (depth > 6 || strings.length > 200) return;
-    if (typeof v === "string") { strings.push(v); return; }
-    if (Array.isArray(v)) { for (const item of v) collect(item, depth + 1); return; }
-    if (v && typeof v === "object") {
-      for (const item of Object.values(v)) collect(item, depth + 1);
-    }
-  };
-  collect(value, 0);
-  return strings.some((s) => containsPairingCodeText(s));
-}
+import { handlePairingStart, isPairingStartText, payloadContainsPairingCode, answerPairedBusinessMessage, unpairPairedIdentity } from "../lib/ops-provisioning.js";
 
 /**
  * Create the channels router.
@@ -161,6 +145,27 @@ export default function createChannelsRouter({ STATE, requireAuth, realtimeEmit 
     if (!normalized.ok) {
       // Acknowledge even unsupported update types (Telegram requires 200)
       return res.json({ ok: true, handled: false, type: normalized.type });
+    }
+
+    // Owner self-unpair: an exact private /unpair revokes the paired
+    // binding for that identity. Same fail-closed rules as redeem —
+    // verified webhook secret and a private chat, or nothing happens.
+    if (secretToken && opsDb && normalized.type === "message" && !normalized.isGroup
+      && /^\s*\/unpair(?:@[A-Za-z0-9_]+)?\s*$/.test(normalized.text || "")) {
+      let unpaired = null;
+      try {
+        unpaired = unpairPairedIdentity(opsDb, `telegram:${normalized.userId}`);
+      } catch (err) {
+        logger.error("channels", "Pairing unpair failed", { error: err.message });
+      }
+      if (unpaired?.unpaired_bindings) {
+        telegram.sendMessage(normalized.chatId,
+          "You're unpaired. Messages here no longer go to the business agent; ask your setup contact for a fresh pairing code to reconnect.")
+          .catch((err) => {
+            logger.error("channels", "Unpair reply send failed", { error: err.message });
+          });
+      }
+      return res.json({ ok: true, handled: true, unpaired: !!unpaired?.unpaired_bindings });
     }
 
     // Paired owner identity: private messages route to the paired
