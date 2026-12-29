@@ -64,7 +64,7 @@ describe("launch protection: public audio caching", () => {
   it("serves anonymous public audio cacheable with ETag, range and 304", async () => {
     const { app, mediaDTU } = appFor();
     await withServer(app, async (base) => {
-      const url = `${base}/api/media/${mediaDTU.id}/stream`;
+      const url = `${base}/api/media/${mediaDTU.id}/preview`;
       const first = await fetch(url);
       assert.equal(first.status, 200);
       assert.equal(first.headers.get("cache-control"), PUBLIC_AUDIO_CACHE_CONTROL);
@@ -99,7 +99,23 @@ describe("launch protection: public audio caching", () => {
       });
       assert.equal(signedIn.status, 200);
       assert.equal(signedIn.headers.get("cache-control"), "private, no-store");
-      await signedIn.arrayBuffer();
+      assert.equal((await signedIn.arrayBuffer()).byteLength, bytes.length, "signed-in main route serves the full file, never the preview cut");
+      // Anonymous main route: preview bytes, but private — only /preview is shared-cacheable.
+      const anonMain = await fetch(`${base}/api/media/${pub.mediaDTU.id}/stream`);
+      assert.equal(anonMain.headers.get("cache-control"), "private, no-store");
+      assert.ok((await anonMain.arrayBuffer()).byteLength < bytes.length);
+      // Preview route never serves more than the cut, even signed in.
+      const signedPreview = await fetch(`${base}/api/media/${pub.mediaDTU.id}/preview`, {
+        headers: { "x-test-user": "owner-1" },
+      });
+      assert.ok((await signedPreview.arrayBuffer()).byteLength < bytes.length);
+      assert.equal(signedPreview.headers.get("cache-control"), "private, no-store");
+      // Privatizing after the fact closes the preview route.
+      pub.mediaDTU.privacy = "private";
+      const afterPrivate = await fetch(`${base}/api/media/${pub.mediaDTU.id}/preview`);
+      assert.equal(afterPrivate.status, 404);
+      assert.equal(afterPrivate.headers.get("cache-control"), "private, no-store");
+      await afterPrivate.arrayBuffer();
     });
 
     const priv = appFor({ privacy: "private" });
@@ -122,6 +138,9 @@ describe("launch protection: public audio caching", () => {
       const anon = await fetch(`${base}/api/media/${priced.mediaDTU.id}/stream`);
       assert.equal(anon.headers.get("cache-control"), "private, no-store");
       await anon.arrayBuffer();
+      const pricedPreview = await fetch(`${base}/api/media/${priced.mediaDTU.id}/preview`);
+      assert.equal(pricedPreview.headers.get("cache-control"), "private, no-store");
+      assert.ok((await pricedPreview.arrayBuffer()).byteLength < bytes.length);
     });
 
     // Audit D1/D4: type mismatch, listen-tier/priceCc pricing, reviewed
@@ -136,7 +155,7 @@ describe("launch protection: public audio caching", () => {
     ]) {
       const c = appFor(overrides);
       await withServer(c.app, async (base) => {
-        const anon = await fetch(`${base}/api/media/${c.mediaDTU.id}/stream`);
+        const anon = await fetch(`${base}/api/media/${c.mediaDTU.id}/preview`);
         assert.notEqual(anon.headers.get("cache-control"), PUBLIC_AUDIO_CACHE_CONTROL, JSON.stringify(overrides));
         await anon.arrayBuffer();
       });
@@ -149,6 +168,32 @@ describe("launch protection: public audio caching", () => {
       assert.equal(anon.status, 200);
       assert.equal(anon.headers.get("cache-control"), "private, no-store");
       await anon.arrayBuffer();
+    });
+  });
+  it("short WAV with extra chunks is never public-cacheable", async () => {
+    // 2 s of PCM (16 kB/s) plus an 8 kB JUNK chunk: the rebuilt preview
+    // header makes it byte-shorter while keeping every sample.
+    const data = Buffer.alloc(32000, 3);
+    const junk = Buffer.alloc(8000, 0);
+    const fmt = Buffer.alloc(24);
+    fmt.write("fmt ", 0); fmt.writeUInt32LE(16, 4); fmt.writeUInt16LE(1, 8);
+    fmt.writeUInt16LE(1, 10); fmt.writeUInt32LE(8000, 12); fmt.writeUInt32LE(16000, 16);
+    fmt.writeUInt16LE(2, 20); fmt.writeUInt16LE(16, 22);
+    const junkHead = Buffer.alloc(8); junkHead.write("JUNK", 0); junkHead.writeUInt32LE(junk.length, 4);
+    const dataHead = Buffer.alloc(8); dataHead.write("data", 0); dataHead.writeUInt32LE(data.length, 4);
+    const body = Buffer.concat([Buffer.from("WAVE"), fmt, junkHead, junk, dataHead, data]);
+    const riff = Buffer.alloc(8); riff.write("RIFF", 0); riff.writeUInt32LE(body.length, 4);
+    fs.writeFileSync(audioPath, Buffer.concat([riff, body]));
+    const { app, mediaDTU } = appFor({ mimeType: "audio/wav", duration: 2 });
+    await withServer(app, async (base) => {
+      const r = await fetch(`${base}/api/media/${mediaDTU.id}/preview`);
+      assert.equal(r.status, 200);
+      assert.equal(r.headers.get("cache-control"), "private, no-store");
+      await r.arrayBuffer();
+      const bad = await fetch(`${base}/api/media/${mediaDTU.id}/preview`, { headers: { Range: "bytes=999999-" } });
+      assert.equal(bad.status, 416);
+      assert.equal(bad.headers.get("cache-control"), "private, no-store");
+      await bad.arrayBuffer();
     });
   });
 });

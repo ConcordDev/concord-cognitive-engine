@@ -183,17 +183,22 @@ const FALLBACK_BITRATE_BPS = { audio: 128_000, video: 1_000_000 };
  * the preview length is returned whole. Returns { buffer, method }.
  */
 export function sliceAnonymousPreview(buffer, mediaDTU, seconds = ANON_PREVIEW_SECONDS) {
-  if (!Buffer.isBuffer(buffer) || buffer.length === 0) return { buffer, method: "empty" };
+  if (!Buffer.isBuffer(buffer) || buffer.length === 0) return { buffer, method: "empty", truncated: false };
   const wav = readWavLayout(buffer);
   if (wav) {
     const clipped = slicePreviewWindow(buffer, { previewStart: 0, previewDuration: seconds });
-    return { buffer: clipped && clipped.length < buffer.length ? clipped : buffer, method: "wav-exact" };
+    if (!clipped) return { buffer, method: "wav-exact", truncated: false };
+    // Rebuilt header is 44 bytes; sample payload is the rest. A short WAV
+    // with extra chunks can shrink in bytes while keeping every sample,
+    // so truncation is judged on samples taken, never byte length.
+    const samples = Math.max(0, clipped.length - 44);
+    return { buffer: clipped, method: "wav-exact", truncated: samples < wav.dataSize };
   }
   const totalSec = Number(mediaDTU?.duration) || 0;
   let bytes;
   let method;
   if (totalSec > 0) {
-    if (totalSec <= seconds) return { buffer, method: "duration-short" };
+    if (totalSec <= seconds) return { buffer, method: "duration-short", truncated: false };
     bytes = Math.ceil(buffer.length * (seconds / totalSec));
     method = "duration";
   } else {
@@ -202,7 +207,8 @@ export function sliceAnonymousPreview(buffer, mediaDTU, seconds = ANON_PREVIEW_S
     bytes = Math.ceil((seconds * bps) / 8);
     method = declared > 0 ? "bitrate" : "fallback-bitrate";
   }
-  return { buffer: buffer.subarray(0, Math.min(buffer.length, bytes)), method };
+  const cut = buffer.subarray(0, Math.min(buffer.length, bytes));
+  return { buffer: cut, method, truncated: cut.length < buffer.length };
 }
 
 export function resolvePlaybackBuffer(buffer, mediaDTU, viewerId, STATE) {
@@ -274,8 +280,8 @@ export function sendRangedBuffer(res, buffer, contentType, rangeHeader, {
       res.set({
         "Content-Range": `bytes */${total}`,
         "Accept-Ranges": "bytes",
-        "Cache-Control": cache,
-        ...(etag ? { ETag: etag } : {}),
+        // Range errors are never shared-cacheable, even on a public route.
+        "Cache-Control": "private, no-store",
       });
       return res.json({ ok: false, error: "range_not_satisfiable" });
     }

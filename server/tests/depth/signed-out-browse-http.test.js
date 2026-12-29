@@ -1,4 +1,4 @@
-// GB-0664 (Ramaj): signed-out visitors may browse Music + Market with 30 s previews.
+// GB-0664 (owner): signed-out visitors may browse Music + Market with 30 s previews.
 // Backend half, over HTTP against the real app (real middleware order): anonymous reads return
 // PUBLIC items only with whitelisted fields (no owner ids / licence holders / storage paths),
 // anonymous writes are refused, and members still get their own data.
@@ -68,7 +68,7 @@ describe("signed-out reads: public items only, whitelisted fields", () => {
     assert.ok(!found.includes(ids.priv), "private never appears");
     assert.ok(!found.includes(ids.fol), "followers-only never appears");
     const item = r.body.items.find((i) => i.id === ids.pub);
-    assert.equal(item.streamUrl, `/api/media/${ids.pub}/stream`);
+    assert.equal(item.streamUrl, `/api/media/${ids.pub}/preview`);
     assert.equal(item.previewSeconds, 30);
     assert.equal(item.title, "Public Song");
   });
@@ -130,10 +130,10 @@ describe("signed-out reads: public items only, whitelisted fields", () => {
   });
 
   it("the anonymous stream is the 30 s preview, and private media stays closed", async () => {
-    const ok = await fetch(`${base}/api/media/${ids.pub}/stream`);
+    const ok = await fetch(`${base}/api/media/${ids.pub}/preview`);
     assert.equal(ok.status, 200);
     assert.equal(ok.headers.get("x-concord-preview"), "true");
-    const priv = await fetch(`${base}/api/media/${ids.priv}/stream`);
+    const priv = await fetch(`${base}/api/media/${ids.priv}/preview`);
     assert.ok([401, 404].includes(priv.status), `private stream got ${priv.status}`);
   });
 });

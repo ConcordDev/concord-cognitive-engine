@@ -5,7 +5,9 @@ import { SHELF_NAME_REDIRECT_MAP } from './lib/shelf-name-redirects';
 import { lookupOwnerDtu } from './lib/dtu/public-fetch';
 import { RUNNER_FRAME_PATH, runnerFrameCsp, browserOrigin } from './lib/code/runnerCsp';
 import { PAGE_PATH_HEADER } from './lib/page-path';
+import { isLocalOrInternalHost } from './lib/airgap';
 import { WORD_PANEL_CSP, WORD_PANEL_PATH } from '@/lib/research/wordPanelCsp';
+import publicCspHashManifest from './lib/public-csp-hashes.json';
 
 // Signed-out browsing of Music + Market (GB-0664). Kept literal here (not imported from lib/anon-browse.tsx,
 // a client module) because middleware runs on the edge runtime; tests pin the two copies equal.
@@ -112,7 +114,54 @@ export function scriptSrcForDocument(pathname: string, nonce: string, nodeEnv: s
   return `script-src ${parts.join(' ')}`;
 }
 
-function buildCsp(nonce: string, opts?: { frameAncestors?: "'none'" | "'self'"; pathname?: string }): string {
+/**
+ * script-src for the static public shell: the prerendered inline
+ * scripts are authorized by the sha256 hash manifest
+ * (lib/public-csp-hashes.json, regenerated/drift-checked by
+ * scripts/public-csp-hashes.mjs after a build), never by nonce and
+ * never 'unsafe-inline'. 'strict-dynamic' lets those trusted inline
+ * scripts load the hashed chunks, same as the nonce policy.
+ */
+export function publicShellScriptSrc(nodeEnv: string): string {
+  const hashes = (publicCspHashManifest.hashes as string[]).map(
+    (hash) => `'sha256-${hash}'`,
+  );
+  const parts = ["'self'", ...hashes, "'strict-dynamic'", "'wasm-unsafe-eval'"];
+  if (nodeEnv !== 'production') parts.push("'unsafe-eval'");
+  // script-src-elem without 'strict-dynamic': Next's parser-inserted
+  // chunk tags on a prerendered page carry no nonce (and not every
+  // chunk carries an integrity attribute), so 'strict-dynamic' alone
+  // would refuse the shell's own chunks and hydration would never
+  // run. Element loads are therefore 'self' + the inline hashes,
+  // while script-src keeps 'strict-dynamic' for everything else.
+  const elemParts = ["'self'", ...hashes];
+  return `script-src ${parts.join(' ')}; script-src-elem ${elemParts.join(' ')}`;
+}
+
+
+/**
+ * Air-gap build (NEXT_PUBLIC_CONCORD_AIRGAP=1): the browser is part of the
+ * zero-egress boundary, and the compose/k8s network layer does NOT
+ * constrain it — only this CSP does. So img/media/connect/frame drop
+ * their https:/wss: blankets and stay same-origin (plus an explicitly
+ * configured local API origin). External user content simply does not
+ * load offline; that is the honest air-gap trade.
+ */
+export function isAirgapBuild(): boolean {
+  return ['1', 'true', 'yes', 'on'].includes(
+    String(process.env.NEXT_PUBLIC_CONCORD_AIRGAP || '').trim().toLowerCase(),
+  );
+}
+
+
+export function buildCsp(
+  nonce: string | null,
+  opts?: {
+    frameAncestors?: "'none'" | "'self'";
+    pathname?: string;
+    publicShell?: boolean;
+  },
+): string {
   // Default document policy is frame-ancestors 'none'. /unity-client/ is the
   // same-origin iframe exception (world lens → Unity living world).
   const frameAncestors = opts?.frameAncestors ?? "'none'";
@@ -135,26 +184,26 @@ function buildCsp(nonce: string, opts?: { frameAncestors?: "'none'" | "'self'"; 
     // off in the Cloudflare dashboard (Web Analytics → disable JS
     // injection). The app does not embed the beacon.
     // /lenses/studio omits 'strict-dynamic' — see scriptSrcForDocument.
-    scriptSrcForDocument(pathname, nonce, process.env.NODE_ENV || ''),
+    opts?.publicShell
+      ? publicShellScriptSrc(process.env.NODE_ENV || '')
+      : scriptSrcForDocument(pathname, nonce ?? '', process.env.NODE_ENV || ''),
     // See header comment: nonces cannot cover the `style` HTML attribute,
-    // and this app's React components use it pervasively. cdn.jsdelivr.net:
-    // @monaco-editor/react loads Monaco from jsdelivr — its script is allowed
-    // by 'strict-dynamic' (injected by trusted code), but without this its
-    // editor.main.css was refused and the code editor rendered unstyled.
-    `style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net`,
+    // and this app's React components use it pervasively. Monaco is bundled
+    // locally (components/code/proof/monacoLocal.ts) in every editor, so no
+    // CDN style/font origin is allowlisted.
+    `style-src 'self' 'unsafe-inline'`,
     // Generous, mirroring the API's own imgSrc precedent: user-uploaded
     // avatars/artifacts, generated thumbnails, and canvas/data-URI content
     // all need this.
-    `img-src 'self' data: blob: https:`,
+    isAirgapBuild() ? `img-src 'self' data: blob:` : `img-src 'self' data: blob: https:`,
     // Music lens streams from external free-API sources (iTunes/Jamendo/
     // Audius — see CLAUDE.md's music-lens section) whose CDN hosts aren't
     // enumerable in advance. blob:/data: — chat/agent song artifacts are
     // rendered client-side by Concord Studio (lib/daw/render-song.ts) into a
     // WAV blob URL; without blob: the <audio> refuses it ("no supported
     // sources") and the inline player never plays (INC-127).
-    `media-src 'self' data: blob: https:`,
-    // Monaco's codicon icon font ships next to its CSS on jsdelivr.
-    `font-src 'self' data: https://cdn.jsdelivr.net`,
+    isAirgapBuild() ? `media-src 'self' data: blob:` : `media-src 'self' data: blob: https:`,
+    `font-src 'self' data:`,
     // Web Workers (avatar animator, physics offload) are blob: URLs.
     `worker-src 'self' blob:`,
     // 'https:'/'wss:'/'ws:' cover every real production topology (frontend
@@ -182,12 +231,17 @@ function buildCsp(nonce: string, opts?: { frameAncestors?: "'none'" | "'self'"; 
     // https://..., already covered by 'https:' above, so this is inert
     // there and precise (not a `http://localhost:*` wildcard) everywhere
     // else.
-    `connect-src 'self' https: wss: ws:${(() => {
+    `connect-src 'self'${isAirgapBuild() ? '' : ' https: wss: ws:'}${(() => {
       const apiUrl = process.env.NEXT_PUBLIC_API_URL;
       if (!apiUrl) return '';
       try {
         const u = new URL(apiUrl);
-        return u.protocol === 'http:' ? ` ${u.origin}` : '';
+        if (u.protocol !== 'http:') return '';
+        // Air-gap (audit M4): the appended origin must actually be the
+        // local API it claims to be — a public http NEXT_PUBLIC_API_URL
+        // must not punch a hole in the air-gap connect-src.
+        if (isAirgapBuild() && !isLocalOrInternalHost(u.hostname)) return '';
+        return ` ${u.origin}`;
       } catch {
         return '';
       }
@@ -202,7 +256,7 @@ function buildCsp(nonce: string, opts?: { frameAncestors?: "'none'" | "'self'"; 
     // and NASA's APOD API links its video-of-the-day entries to YouTube
     // too (astronomy/NasaLivePanel.tsx, NasaExplorer.tsx). No other
     // external iframe source exists in the app today.
-    `frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com`,
+    isAirgapBuild() ? `frame-src 'self'` : `frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com`,
     `object-src 'none'`,
     `base-uri 'self'`,
     `form-action 'self'`,
@@ -225,6 +279,8 @@ const PUBLIC_PATHS = new Set([
   // Paste a ConKay receipt and check its Ed25519 signature. The page calls
   // POST /api/receipts/verify, which is public on the API.
   '/verify',
+  // Public proof page: static verified claims with code basis, no auth.
+  '/proof',
   '/.well-known/concord-receipt-keys.json',
   '/login',
   '/login/2fa',     // FIX-settings-005: the 2FA challenge id arrives via ?challenge= and the session cookie is only set BY this page — it must be public like /reset-password
@@ -414,6 +470,73 @@ const PUBLIC_PREFIXES = [
 const STATIC_ASSET_RE =
   /\.(svg|png|jpe?g|gif|webp|avif|ico|woff2?|ttf|otf|mp3|ogg|wav|mp4|webm|glb|gltf|json|txt|xml|md|map)$/i;
 
+// Shared edge caching for HTML is allowlist-only. The exact paths
+// below render nonce-free from the static (public) route group — own
+// root layout, no headers/cookies, force-static (ISR 60s for /) — so
+// an anonymous GET/HEAD copy is identical for every visitor and may
+// enter a shared cache under the hash CSP above. Every other page
+// carries a per-request CSP nonce and stays private/no-store, as
+// does any allowlist request with an auth/refresh cookie,
+// Authorization, an RSC/prefetch/segment/state-tree marker, any
+// query string, a non-GET/HEAD method, or a redirect/non-200
+// status known to the middleware. The Set-Cookie check in
+// withPageCacheHeaders only sees headers already present on the
+// middleware response (e.g. a redirect this middleware created);
+// it cannot see a Set-Cookie added downstream while the page
+// renders, because middleware runs first. The allowlist pages are
+// static and set no cookies, and a downstream Set-Cookie is
+// refused by the edge's default no-cache-on-Set-Cookie behaviour
+// (docs/LAUNCH_EDGE_OFFLOAD.md section 4) — that edge default, not
+// this guard, is the backstop for that shape. The edge rule order
+// that mirrors this at the CDN is section 3.2 of the same doc.
+export const PUBLIC_CACHE_ALLOWLIST = new Set([
+  '/',
+  '/about',
+  '/hub',
+  '/proof',
+  '/legal/terms',
+  '/legal/privacy',
+  '/legal/cookies',
+  '/legal/acceptable-use',
+  '/legal/ai-disclosure',
+  '/legal/dmca',
+  '/legal/security',
+]);
+
+const PUBLIC_HTML_CACHE_CONTROL =
+  'public, max-age=0, s-maxage=60, stale-while-revalidate=300';
+const PRIVATE_HTML_CACHE_CONTROL = 'private, no-store';
+const PAGE_VARY_PARTS = [
+  'Cookie',
+  'Authorization',
+  'RSC',
+  'Next-Router-State-Tree',
+  'Next-Router-Prefetch',
+  'Next-Router-Segment-Prefetch',
+];
+
+// Non-page responses keep their own caching: API/socket traffic, Next
+// internals, static-asset prefixes, and share-card images.
+const NON_PAGE_PREFIXES = [
+  '/api/',
+  '/socket.io',
+  '/_next/',
+  '/card/',
+  '/icons/',
+  '/meshes/',
+  '/music/',
+  '/sounds/',
+  '/textures/',
+  '/godot-client/',
+  '/pyodide/',
+  '/maplibre/',
+  '/runner/',
+  '/word/',
+  '/docs-tool/',
+  '/save/',
+  '/unity-client/',
+];
+
 // A single-segment /dtu/<id> page URL (not /dtu/<id>/anything).
 const DTU_PAGE_RE = /^\/dtu\/[^/]+\/?$/;
 // Not a route: rewriting here renders the app's not-found page.
@@ -421,6 +544,57 @@ const DTU_NOT_FOUND_PATH = '/dtu-not-found';
 
 export function middleware(request: NextRequest): NextResponse | Promise<NextResponse> {
   const { pathname } = request.nextUrl;
+
+  const hasSessionCookie =
+    request.cookies.has('concord_auth') ||
+    request.cookies.has('concord_refresh');
+
+  // The static shell also answers its trailing-slash spelling
+  // (skipTrailingSlashRedirect); it gets the hash CSP so its inline
+  // scripts run, but only the exact allowlist path is cacheable.
+  const isPublicShellPath =
+    PUBLIC_CACHE_ALLOWLIST.has(pathname) ||
+    (pathname.length > 1 &&
+      pathname.endsWith('/') &&
+      PUBLIC_CACHE_ALLOWLIST.has(pathname.slice(0, -1)));
+
+  // Page/redirect cache headers (see PUBLIC_CACHE_ALLOWLIST above).
+  // Applied to the early 308s too: a permanent redirect with no explicit
+  // Cache-Control is heuristically cacheable by shared caches, query
+  // string and all.
+  function withPageCacheHeaders(response: NextResponse): NextResponse {
+    const isPagePath =
+      !STATIC_ASSET_RE.test(pathname) &&
+      !NON_PAGE_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+    if (!isPagePath) return response;
+    const search =
+      typeof request.nextUrl.search === 'string'
+        ? request.nextUrl.search
+        : new URL(request.url).search;
+    const publicEligible =
+      PUBLIC_CACHE_ALLOWLIST.has(pathname) &&
+      (request.method === 'GET' || request.method === 'HEAD') &&
+      (response.status ?? 200) === 200 &&
+      !hasSessionCookie &&
+      !request.headers.has('authorization') &&
+      !request.headers.has('rsc') &&
+      !request.headers.has('next-router-prefetch') &&
+      !request.headers.has('next-router-segment-prefetch') &&
+      !request.headers.has('next-router-state-tree') &&
+      !search &&
+      !response.headers.has('set-cookie');
+    response.headers.set(
+      'Cache-Control',
+      publicEligible ? PUBLIC_HTML_CACHE_CONTROL : PRIVATE_HTML_CACHE_CONTROL,
+    );
+    const vary = response.headers.get('vary');
+    const varyParts = new Set(
+      (vary ? vary.split(',') : []).map((part) => part.trim()).filter(Boolean),
+    );
+    for (const part of PAGE_VARY_PARTS) varyParts.add(part);
+    response.headers.set('Vary', [...varyParts].join(', '));
+    return response;
+  }
 
   const ALIASES: Record<string, string> = {
     '/signup': '/register',
@@ -444,7 +618,7 @@ export function middleware(request: NextRequest): NextResponse | Promise<NextRes
     // tabLabel and shelf-name aliases are permanent (neither is a lens id). /signup
     // stays the only other 308; the rest of ALIASES remain temporary.
     const status = (tabDest || pathname === '/signup') ? 308 : 307;
-    return NextResponse.redirect(dest, status);
+    return withPageCacheHeaders(NextResponse.redirect(dest, status));
   }
 
   // GB-1536: the removed post-Enter screens 308 to /hub for EVERY
@@ -452,20 +626,23 @@ export function middleware(request: NextRequest): NextResponse | Promise<NextRes
   const removedDest =
     REMOVED_FLOW_REDIRECTS[pathname] || (pathname.startsWith('/explore/') ? '/hub' : undefined);
   if (removedDest) {
-    return NextResponse.redirect(new URL(removedDest, request.url), 308);
+    return withPageCacheHeaders(NextResponse.redirect(new URL(removedDest, request.url), 308));
   }
 
-  // Nonce is generated for every request (not just authenticated ones) —
-  // the CSP must cover the public /login, /explore, etc. pages too. Base64
-  // of a random UUID, the standard pattern (128 bits of entropy, never
-  // reused across requests).
-  const nonce = btoa(crypto.randomUUID());
+  // Nonce is generated for every non-public-shell request (not just
+  // authenticated ones) — the CSP must cover the public /login,
+  // /explore, etc. pages too. Base64 of a random UUID, the standard
+  // pattern (128 bits of entropy, never reused across requests). The
+  // static public shell gets no nonce at all: its inline scripts are
+  // authorized by the hash manifest, so a cached copy stays valid.
+  const nonce = isPublicShellPath ? null : btoa(crypto.randomUUID());
   // /unity-client/ is the world-lens iframe document.
   // frame-ancestors 'none' (and X-Frame-Options DENY) would refuse even a
   // same-origin embed — pass frameAncestors into buildCsp (not only a later
   // string-replace) so the CSP is correct from the start.
   const csp = buildCsp(nonce, {
     pathname,
+    publicShell: isPublicShellPath,
     ...(pathname.startsWith('/unity-client/')
       ? { frameAncestors: "'self'" as const }
       : {}),
@@ -474,9 +651,16 @@ export function middleware(request: NextRequest): NextResponse | Promise<NextRes
   // Propagate the nonce to Server Components via a request header (read
   // with `(await headers()).get('x-nonce')`), and set the CSP itself as a
   // fully-enforced header on the response — see the header comment for the
-  // pre-flight audit that justified the flip from report-only.
+  // pre-flight audit that justified the flip from report-only. For the
+  // public shell, strip any inbound nonce/CSP so an ISR regeneration
+  // can never bake a nonce into the shared copy.
   const forwardedHeaders = new Headers(request.headers);
-  forwardedHeaders.set('x-nonce', nonce);
+  if (nonce) {
+    forwardedHeaders.set('x-nonce', nonce);
+  } else {
+    forwardedHeaders.delete('x-nonce');
+    forwardedHeaders.set('Content-Security-Policy', csp);
+  }
   // Only this middleware may say "signed-out visitor browse": drop any copy the client sent.
   forwardedHeaders.delete(ANON_BROWSE_HEADER);
   // GB-1536: same for the guest header — a client must never mint its
@@ -514,15 +698,12 @@ export function middleware(request: NextRequest): NextResponse | Promise<NextRes
     }
     if (pathname === WORD_PANEL_PATH) effectiveCsp = WORD_PANEL_CSP;
     response.headers.set('Content-Security-Policy', effectiveCsp);
-    response.headers.set('x-nonce', nonce);
-    return response;
+    if (nonce) response.headers.set('x-nonce', nonce);
+
+    return withPageCacheHeaders(response);
   }
 
   const passThroughOptions = { request: { headers: forwardedHeaders } };
-
-  const hasSessionCookie =
-    request.cookies.has('concord_auth') ||
-    request.cookies.has('concord_refresh');
 
   // Authed home must never paint marketing landing. Cookie check is
   // first-party (httpOnly) so this 307 happens before HTML.

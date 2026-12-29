@@ -5,7 +5,8 @@
  *   POST /api/media/upload          - Multipart file upload, create media DTU
  *   POST /api/media/upload/url      - Remote URL ingest
  *   GET  /api/media/:id             - Get media DTU with streaming URLs
- *   GET  /api/media/:id/stream      - Stream media content (range requests)
+ *   GET  /api/media/:id/stream      - Stream media content (range requests, private)
+ *   GET  /api/media/:id/preview     - Preview cut only (public-cacheable when eligible)
  *   GET  /api/media/:id/thumbnail   - Get thumbnail
  *   GET  /api/media/:id/manifest.m3u8 - HLS manifest
  *   POST /api/media/:id/transcode   - Trigger transcode to different quality
@@ -517,6 +518,7 @@ export default function createMediaRouter({ STATE }) {
     // Build streaming URLs
     const streamingUrls = {
       stream: `/api/media/${mediaDTU.id}/stream`,
+      preview: `/api/media/${mediaDTU.id}/preview`,
       thumbnail: mediaDTU.thumbnail ? `/api/media/${mediaDTU.id}/thumbnail` : null,
     };
 
@@ -539,6 +541,71 @@ export default function createMediaRouter({ STATE }) {
     });
   }));
 
+
+  // ── Preview ───────────────────────────────────────────────────────────
+
+  /**
+   * GET /:id/preview — the preview cut, and only the preview cut, for
+   * every caller (signed in or out, share token or not). This is the one
+   * media URL a shared cache may keep, and only when the track is public,
+   * unpriced, unreviewed audio and the cut is strictly shorter than the
+   * file. Because this URL never serves the full file, a cached preview
+   * can never be served where the full file was expected — the main
+   * /stream route below is private/no-store for everyone.
+   * Non-public media 404s here; priced/reviewed/video/short media still
+   * get their preview cut, but private/no-store.
+   */
+  router.get("/:id/preview", asyncHandler(async (req, res) => {
+    res.set("Cache-Control", PRIVATE_CACHE_CONTROL);
+    const gated = getMediaDTUForViewer(STATE, req.params.id, null);
+    if (!gated.ok || (gated.mediaDTU.privacy || "public") !== "public") {
+      return res.status(404).json({ ok: false, error: "preview_unavailable" });
+    }
+    const mediaDTU = gated.mediaDTU;
+    const artifactRef = mediaDTU.storageRef?.artifactRef;
+    if (!artifactRef?.diskPath) {
+      return res.status(404).json({ ok: false, error: "preview_unavailable" });
+    }
+    const buffer = retrieveArtifact(mediaDTU.id, artifactRef);
+    if (!buffer || !Buffer.isBuffer(buffer)) {
+      return res.status(404).json({ ok: false, error: "preview_unavailable" });
+    }
+    if (mediaDTU.reviewedRelease && `sha256:${createHash("sha256").update(buffer).digest("hex")}` !== mediaDTU.reviewedDigest) {
+      return res.status(409).json({ ok: false, error: "recording_version_mismatch" });
+    }
+    const contentType = artifactRef.type || mediaDTU.mimeType || "application/octet-stream";
+    const anon = sliceAnonymousPreview(buffer, mediaDTU);
+    res.set({
+      "X-Concord-Preview": "true",
+      "X-Concord-Preview-Seconds": String(ANON_PREVIEW_SECONDS),
+      "X-Concord-Preview-Method": anon.method,
+      "X-Concord-Full-Requires": "sign-in",
+    });
+    const anyPrice = pricedCreateOrCommercial(mediaDTU)
+      || (mediaDTU.tiers || []).some((t) => t?.enabled !== false && Number(t?.price) > 0)
+      || Number(mediaDTU.priceCc) > 0;
+    const publicAudio = !mediaDTU.reviewedRelease
+      && !anyPrice
+      && mediaDTU.mediaType === "audio"
+      && String(contentType).startsWith("audio/")
+      && anon.truncated
+      && !req.user?.id
+      && !req.query.share
+      && !req.headers.authorization
+      && !req.headers.cookie
+      && !req.headers["x-api-key"];
+    if (publicAudio) {
+      const etag = `"${createHash("sha256").update(anon.buffer).digest("hex")}"`;
+      return sendRangedBuffer(res, anon.buffer, contentType, req.headers.range, {
+        cacheControl: PUBLIC_AUDIO_CACHE_CONTROL,
+        etag,
+        ifNoneMatch: req.headers["if-none-match"],
+        ifRange: req.headers["if-range"],
+      });
+    }
+    return sendRangedBuffer(res, anon.buffer, contentType, req.headers.range, { privateCache: true });
+  }));
+
   // ── Stream ────────────────────────────────────────────────────────────
 
   /**
@@ -548,6 +615,9 @@ export default function createMediaRouter({ STATE }) {
    * Here we return metadata about the stream and simulate range support.
    */
   router.get("/:id/stream", asyncHandler(async (req, res) => {
+    // Private for everyone: this URL serves different bytes by viewer
+    // (preview signed-out, full signed-in), so no shared cache may keep it.
+    res.set("Cache-Control", PRIVATE_CACHE_CONTROL);
     const viewerId = req.user?.id || null;
     const shareToken = typeof req.query.share === "string" ? req.query.share : null;
     const gated = getMediaDTUForViewer(STATE, req.params.id, viewerId, { shareToken });
@@ -594,37 +664,8 @@ export default function createMediaRouter({ STATE }) {
             "X-Concord-Preview-Method": anon.method,
             "X-Concord-Full-Requires": "sign-in",
           });
-          // Bandwidth protection: the anonymous preview of a PUBLIC,
-          // unpriced audio track is the one stream response a shared
-          // cache may keep — same bytes for every signed-out visitor.
-          // Any credential on the request, a priced tier, a share token
-          // (handled above) or a non-public privacy keeps it private.
-          // The ETag hashes the exact preview bytes served, so a
-          // revalidation after the track changes cannot 304 stale audio.
-          const anyPrice = pricedCreateOrCommercial(mediaDTU)
-            || (mediaDTU.tiers || []).some((t) => t?.enabled !== false && Number(t?.price) > 0)
-            || Number(mediaDTU.priceCc) > 0;
-          const publicAudio = (mediaDTU.privacy || "public") === "public"
-            && !mediaDTU.reviewedRelease
-            && !anyPrice
-            && mediaDTU.mediaType === "audio"
-            && String(contentType).startsWith("audio/")
-            // Only a strict preview cut is shared-cacheable. A short
-            // track served whole stays private, so a later privatize
-            // cannot leave the complete work in a shared cache.
-            && anon.buffer.length < buffer.length
-            && !req.headers.authorization
-            && !req.headers.cookie
-            && !req.headers["x-api-key"];
-          if (publicAudio) {
-            const etag = `"${createHash("sha256").update(anon.buffer).digest("hex")}"`;
-            return sendRangedBuffer(res, anon.buffer, contentType, req.headers.range, {
-              cacheControl: PUBLIC_AUDIO_CACHE_CONTROL,
-              etag,
-              ifNoneMatch: req.headers["if-none-match"],
-              ifRange: req.headers["if-range"],
-            });
-          }
+          // Preview bytes on the main route stay private; the
+          // shareable copy lives at /:id/preview.
           return sendRangedBuffer(res, anon.buffer, contentType, req.headers.range, { privateCache: true });
         }
         const resolved = resolvePlaybackBuffer(buffer, mediaDTU, viewerId, STATE);
