@@ -2179,3 +2179,202 @@ describe("cure4: cross-process checkout lock row", () => {
     }
   });
 });
+
+describe("cure5: intent succeeded is paid-equivalent", () => {
+  function stripeMock(sessions, retrieveOpts) {
+    let n = 0;
+    return { checkout: { sessions: {
+      create: async (params) => {
+        n += 1;
+        const s = { id: `cs_c5_${n}_${Math.random().toString(36).slice(2, 8)}`, url: `https://checkout.example.com/c5-${n}`,
+          payment_status: "unpaid", status: "open",
+          expires_at: Math.floor(Date.now() / 1000) + 3600,
+          client_reference_id: params.client_reference_id, metadata: params.metadata };
+        sessions.set(s.id, s);
+        return s;
+      },
+      retrieve: async (id, opts) => { if (retrieveOpts) retrieveOpts.push(opts); return sessions.get(id); },
+      expire: async (id) => { const s = sessions.get(id); if (s && s.status === "open") s.status = "expired"; return s; },
+    } } };
+  }
+  const depsFor = (sessions, retrieveOpts) => ({ moneyLive: true, ratePerMin: 1000,
+    priceMap: { plan_a: "price_a", addon_b: "price_b" }, stripe: stripeMock(sessions, retrieveOpts) });
+
+  it("complete + unpaid + payment_intent succeeded flips paid (status, pairing, no re-mint)", async () => {
+    const biz = await createBusiness(alice);
+    const sessions = new Map();
+    const retrieveOpts = [];
+    const deps = depsFor(sessions, retrieveOpts);
+    const link = await dispatchOpsTool(db, alice, "concord.ops.checkout.link",
+      { business_id: biz.business_id, plan: "plan_a" }, deps);
+    assert.equal(link.ok, true, JSON.stringify(link));
+    const s = sessions.get(link.session_id);
+    // Async settlement landed at the intent; session payment_status lags.
+    Object.assign(s, { status: "complete", payment_status: "unpaid",
+      payment_intent: { id: "pi_ok", status: "succeeded" } });
+    const status = await dispatchOpsTool(db, alice, "concord.ops.status", { business_id: biz.business_id }, deps);
+    assert.equal(status.payment_status, "paid", JSON.stringify(status));
+    assert.equal(status.payment_pending, false);
+    assert.equal(status.checkout_sessions[0].payment_status, "paid",
+      "stored session row is normalized to paid, not left open/unpaid");
+    const again = await dispatchOpsTool(db, alice, "concord.ops.checkout.link",
+      { business_id: biz.business_id, plan: "plan_a" }, deps);
+    assert.equal(again.error, "already_paid");
+    assert.equal(sessions.size, 1, "no second mint after intent succeeded");
+    const pairing = await dispatchOpsTool(db, alice, "concord.ops.pairing.issue",
+      { business_id: biz.business_id }, deps);
+    assert.equal(pairing.ok, true, JSON.stringify(pairing));
+    assert.ok(retrieveOpts.some((o) => o?.expand?.includes("payment_intent")
+      && o?.expand?.includes("setup_intent")), "retrieve expands both intents");
+  });
+
+  it("setup_intent succeeded is paid-equivalent; succeeded intent with metadata mismatch is not", async () => {
+    const biz = await createBusiness(alice, "Setup Shop");
+    const sessions = new Map();
+    const deps = depsFor(sessions);
+    const link = await dispatchOpsTool(db, alice, "concord.ops.checkout.link",
+      { business_id: biz.business_id, plan: "plan_a" }, deps);
+    Object.assign(sessions.get(link.session_id), { status: "complete", payment_status: "unpaid",
+      setup_intent: { id: "seti_ok", status: "succeeded" } });
+    const status = await dispatchOpsTool(db, alice, "concord.ops.status", { business_id: biz.business_id }, deps);
+    assert.equal(status.payment_status, "paid", JSON.stringify(status));
+    assert.equal(status.payment_pending, false);
+
+    const biz2 = await createBusiness(alice, "Mismatch Intent Shop");
+    const sessions2 = new Map();
+    const deps2 = depsFor(sessions2);
+    const link2 = await dispatchOpsTool(db, alice, "concord.ops.checkout.link",
+      { business_id: biz2.business_id, plan: "plan_a" }, deps2);
+    Object.assign(sessions2.get(link2.session_id), { status: "complete", payment_status: "unpaid",
+      payment_intent: { id: "pi_other", status: "succeeded" },
+      metadata: { business_id: "biz_other", operator_id: "op_eve", plan: "plan_a" },
+      client_reference_id: "biz_other" });
+    const status2 = await dispatchOpsTool(db, alice, "concord.ops.status", { business_id: biz2.business_id }, deps2);
+    assert.notEqual(status2.payment_status, "paid", JSON.stringify(status2));
+    assert.equal(status2.checkout_verification, "session_metadata_mismatch");
+  });
+});
+
+describe("cure5: stale payment_pending downgrades on verified refresh", () => {
+  function stripeMock(sessions) {
+    let n = 0;
+    return { checkout: { sessions: {
+      create: async (params) => {
+        n += 1;
+        const s = { id: `cs_c5d2_${n}_${Math.random().toString(36).slice(2, 8)}`, url: `https://checkout.example.com/d2-${n}`,
+          payment_status: "unpaid", status: "open",
+          expires_at: Math.floor(Date.now() / 1000) + 3600,
+          client_reference_id: params.client_reference_id, metadata: params.metadata };
+        sessions.set(s.id, s);
+        return s;
+      },
+      retrieve: async (id) => {
+        const s = sessions.get(id);
+        if (!s) throw new Error("provider unreachable for session");
+        return s;
+      },
+      expire: async (id) => { const s = sessions.get(id); if (s && s.status === "open") s.status = "expired"; return s; },
+    } } };
+  }
+  const depsFor = (sessions) => ({ moneyLive: true, ratePerMin: 1000,
+    priceMap: { plan_a: "price_a", addon_b: "price_b" }, stripe: stripeMock(sessions) });
+
+  it("pending session verified back to open downgrades to checkout_created and reuses the link", async () => {
+    const biz = await createBusiness(alice);
+    const sessions = new Map();
+    const deps = depsFor(sessions);
+    const link = await dispatchOpsTool(db, alice, "concord.ops.checkout.link",
+      { business_id: biz.business_id, plan: "plan_a" }, deps);
+    const s = sessions.get(link.session_id);
+    Object.assign(s, { status: "complete", payment_status: "unpaid" });
+    let status = await dispatchOpsTool(db, alice, "concord.ops.status", { business_id: biz.business_id }, deps);
+    assert.equal(status.payment_status, "payment_pending", JSON.stringify(status));
+    // Provider truth moves back: session open + unpaid again (async
+    // attempt abandoned before completion). Stale pending must clear.
+    Object.assign(s, { status: "open", payment_status: "unpaid" });
+    status = await dispatchOpsTool(db, alice, "concord.ops.status", { business_id: biz.business_id }, deps);
+    assert.equal(status.payment_status, "checkout_created", JSON.stringify(status));
+    assert.equal(status.payment_pending, false);
+    const again = await dispatchOpsTool(db, alice, "concord.ops.checkout.link",
+      { business_id: biz.business_id, plan: "plan_a" }, deps);
+    assert.equal(again.ok, true, JSON.stringify(again));
+    assert.equal(again.session_id, link.session_id, "same verified open link reused, no mint");
+    assert.equal(sessions.size, 1);
+    status = await dispatchOpsTool(db, alice, "concord.ops.status", { business_id: biz.business_id }, deps);
+    assert.equal(status.payment_status, "checkout_created", JSON.stringify(status));
+    assert.equal(status.payment_pending, false);
+  });
+
+  it("pending is kept while any session is unverifiable, and clears to unpaid when all are dead", async () => {
+    const biz = await createBusiness(alice, "Unverifiable Shop");
+    const sessions = new Map();
+    const deps = depsFor(sessions);
+    const link = await dispatchOpsTool(db, alice, "concord.ops.checkout.link",
+      { business_id: biz.business_id, plan: "plan_a" }, deps);
+    const s = sessions.get(link.session_id);
+    Object.assign(s, { status: "complete", payment_status: "unpaid" });
+    let status = await dispatchOpsTool(db, alice, "concord.ops.status", { business_id: biz.business_id }, deps);
+    assert.equal(status.payment_status, "payment_pending");
+    // Session reopens, but a second recorded session cannot be read:
+    // downgrading would be guessing, so pending stands.
+    Object.assign(s, { status: "open", payment_status: "unpaid" });
+    db.prepare(
+      `INSERT INTO ops_checkout_sessions (session_id, business_id, operator_id, plan, add_ons_json,
+         checkout_url, status, payment_status, created_at, updated_at)
+       VALUES ('cs_unknown_d2', ?, 'op_alice', 'plan_a', '[]', NULL, 'complete', 'unpaid', 1000, 1000)`,
+    ).run(biz.business_id);
+    status = await dispatchOpsTool(db, alice, "concord.ops.status", { business_id: biz.business_id }, deps);
+    assert.equal(status.payment_status, "payment_pending", JSON.stringify(status));
+    assert.equal(status.payment_pending, true);
+    // Once the unknown row is gone and the open link expires, the
+    // business returns to unpaid rather than staying pending forever.
+    db.prepare("DELETE FROM ops_checkout_sessions WHERE session_id = 'cs_unknown_d2'").run();
+    Object.assign(s, { status: "expired", payment_status: "unpaid" });
+    status = await dispatchOpsTool(db, alice, "concord.ops.status", { business_id: biz.business_id }, deps);
+    assert.equal(status.payment_status, "unpaid", JSON.stringify(status));
+    assert.equal(status.payment_pending, false);
+  });
+});
+
+describe("cure5: pairing adjacency / encoded / spaced / unicode scan variants", () => {
+  it("swallows adjacency substrings and encoded/spaced/unicode forms, keeps ordinary text", async () => {
+    const ops = await import("../lib/ops-provisioning.js");
+    const swallowed = [
+      // Adjacency substrings: credential glued to other alphanumerics.
+      "xpair_ABCD2345", "pair_ABCD2345x", "repair_ABCD2345", "pair_ABCD2345extra",
+      "xxABCD-2345yy", "ABCD-2345x", "xABCD-2345", "preABCD-2345post",
+      "abcd2345", "code:abcd2345!", // bare contiguous code token
+      // Percent / double-percent / entity / escape encoding.
+      "pair%5FABCD2345", "pair_ABCD%32%33%34%35", "%70%61%69%72_ABCD2345",
+      "pair%255FABCD2345", "ABCD%2D2345", "ABCD%252D2345", "xpair%5FABCD2345y",
+      "&#65;BCD-2345", "&#x41;BCD-2345", "\\u0041BCD-2345", "\\x41BCD-2345",
+      // Base64 / hex of the deep-link payload.
+      Buffer.from("pair_ABCD2345").toString("base64"),
+      Buffer.from("pair_ABCD2345").toString("hex"),
+      // Spaced / alternate separators.
+      "pair_ ABCD2345", "pair _ ABCD2345", "pair ABCD2345", "pair-ABCD2345",
+      "p a i r _ A B C D 2 3 4 5", "pair_A B C D 2 3 4 5",
+      "ABCD - 2345", "ABCD 2345", "A B C D - 2 3 4 5", "A B C D 2 3 4 5",
+      "AB CD 23 45", "ABCD.2345", "ABCD_2345", "ABCD/2345",
+      // Unicode: fullwidth, math bold, circled, zero-width, combining,
+      // confusables, unicode dashes and spaces.
+      "ＡＢＣＤ－２３４５", "ｐａｉｒ＿ＡＢＣＤ２３４５",
+      "𝐀𝐁𝐂𝐃-𝟐𝟑𝟒𝟓", "ⒶⒷⒸⒹ-②③④⑤",
+      "A\u200bB\u200bC\u200bD-2\u200b3\u200b4\u200b5", "pair\u200b_ABCD2345",
+      "A\u0301BCD-2345", "АВСD-2345", "ΑΒCD-2345",
+      "ABCD–2345", "ABCD—2345", "ABCD\u00a0-\u00a02345", "ABCD\u2009-\u20092345",
+    ];
+    for (const text of swallowed) {
+      assert.equal(ops.containsPairingCodeText(text), true, text);
+    }
+    assert.equal(ops.payloadContainsPairingCode({ nested: [{ text: "xpair%5FABCD2345y" }] }), true);
+    for (const text of [
+      "repair_shop is open", "what are your hours?", "pair of shoes",
+      "we pair students with mentors", "hello world", "open 9-5 on monday",
+      "When are sourdough loaves baked fresh?", "the fresh bun is warm",
+      "ABCD-123", "a b c", "pairing is open today",
+    ]) {
+      assert.equal(ops.containsPairingCodeText(text), false, text);
+    }
+  });
+});

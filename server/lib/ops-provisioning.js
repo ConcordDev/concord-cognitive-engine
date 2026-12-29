@@ -1107,7 +1107,12 @@ async function withCheckoutDbLock(db, businessId, deps, fn) {
 //   paid:            payment_status paid, or complete with
 //                    no_payment_required (zero-amount / trial: nothing
 //                    was ever owed, so it is paid-equivalent, never a
-//                    pending async payment).
+//                    pending async payment), or a succeeded intent:
+//                    payment_intent succeeded means the money was
+//                    captured even when the session's payment_status
+//                    still lags at unpaid (async settlement landing),
+//                    and complete + setup_intent succeeded is the
+//                    subscription/trial equivalent.
 //   pending:         complete + unpaid while an async payment (bank
 //                    debit, delayed method) may still settle: not
 //                    dead, not payable again, never a reason to mint
@@ -1127,20 +1132,34 @@ async function withCheckoutDbLock(db, businessId, deps, fn) {
 function classifyCheckoutSession(session, deps) {
   const status = session?.status || null;
   const paymentStatus = session?.payment_status || null;
+  const intentOf = (v) => (v && typeof v === "object" ? v : null);
+  const paymentIntent = intentOf(session?.payment_intent);
+  const setupIntent = intentOf(session?.setup_intent);
+  // A succeeded payment intent is paid-equivalent wherever the
+  // session sits (complete, open, even expired after capture): the
+  // charge landed, so entitlement follows the intent, not the
+  // session's lagging payment_status.
   if (paymentStatus === "paid"
-    || (status === "complete" && paymentStatus === "no_payment_required")) return "paid";
+    || (status === "complete" && paymentStatus === "no_payment_required")
+    || paymentIntent?.status === "succeeded"
+    || (status === "complete" && setupIntent?.status === "succeeded")) return "paid";
   if (status === "expired" || status === "canceled") return "expired";
   if (status === "complete" && paymentStatus === "unpaid") {
-    const intent = session.payment_intent && typeof session.payment_intent === "object"
-      ? session.payment_intent : null;
-    if (intent?.status === "canceled") return "terminal_failed";
+    const intent = paymentIntent;
+    if (intent?.status === "canceled" || setupIntent?.status === "canceled") {
+      return "terminal_failed";
+    }
     if (intent?.status === "requires_payment_method" && intent.last_payment_error) {
+      return "terminal_failed";
+    }
+    if (setupIntent?.status === "requires_payment_method" && setupIntent.last_setup_error) {
       return "terminal_failed";
     }
     const settling = ["processing", "requires_action", "requires_confirmation", "requires_capture"];
     const expiresAt = safeTimestamp(session.expires_at);
     if (expiresAt !== null && expiresAt <= nowSec(deps)
-      && !(intent && settling.includes(intent.status))) {
+      && !(intent && settling.includes(intent.status))
+      && !(setupIntent && settling.includes(setupIntent.status))) {
       return "terminal_failed";
     }
     return "pending";
@@ -1157,11 +1176,12 @@ function isPaidEquivalent(session, deps) {
   return classifyCheckoutSession(session, deps) === "paid";
 }
 
-// Retrieve with the payment_intent expanded: terminal resolution of a
-// complete+unpaid session needs the intent's own state, and the bare
-// session only carries its id.
+// Retrieve with both intents expanded: paid-equivalent and terminal
+// resolution of a complete+unpaid session need the intents' own
+// state, and the bare session only carries their ids.
 function retrieveCheckoutSession(stripe, sessionId) {
-  return stripe.checkout.sessions.retrieve(sessionId, { expand: ["payment_intent"] });
+  return stripe.checkout.sessions.retrieve(sessionId,
+    { expand: ["payment_intent", "setup_intent"] });
 }
 
 // Checkout history is ordered by rowid (insertion order): created_at
@@ -1325,8 +1345,11 @@ async function expireOpenCheckoutSessions(db, row, stripe, deps, { exceptSession
     // list), not left complete+unpaid to block minting forever.
     const storedStatus = verdict === "terminal_failed" ? "failed" : status;
     if (!h.legacy) {
+      // Paid-equivalent (incl. succeeded intent) is stored as paid so
+      // the row leaves the open/payable set instead of being swept
+      // forever as complete+unpaid.
       db.prepare("UPDATE ops_checkout_sessions SET status = ?, payment_status = ?, updated_at = ? WHERE session_id = ?")
-        .run(storedStatus, paymentStatus, ts, h.session_id);
+        .run(storedStatus, verdict === "paid" ? "paid" : capField(paymentStatus, 32), ts, h.session_id);
     }
     if (verdict === "paid") {
       db.prepare("UPDATE ops_businesses SET payment_status = 'paid', updated_at = ? WHERE business_id = ?")
@@ -1424,7 +1447,8 @@ async function refreshCheckoutSessions(db, row, deps) {
         && session.url.length <= 2048 ? session.url : h.checkout_url;
       db.prepare("UPDATE ops_checkout_sessions SET status = ?, payment_status = ?, checkout_url = ?, updated_at = ? WHERE session_id = ?")
         .run(verdict === "terminal_failed" ? "failed" : capField(session.status || h.status, 32),
-          capField(session.payment_status || h.payment_status, 32), liveUrl, ts, h.session_id);
+          verdict === "paid" ? "paid" : capField(session.payment_status || h.payment_status, 32),
+          liveUrl, ts, h.session_id);
     }
     if (verdict === "paid") {
       db.prepare("UPDATE ops_businesses SET payment_status = 'paid', updated_at = ? WHERE business_id = ?")
@@ -1446,6 +1470,14 @@ async function refreshCheckoutSessions(db, row, deps) {
     result.incomplete = result.incomplete || !!swept.incomplete;
   } else if (anyPending) {
     db.prepare("UPDATE ops_businesses SET payment_status = 'payment_pending', updated_at = ? WHERE business_id = ? AND payment_status != 'paid'")
+      .run(ts, row.business_id);
+  } else if (anyOpen && !anyUnknown && row.payment_status !== "checkout_created") {
+    // Verified truth is a live open link and nothing settling: a
+    // stale payment_pending (async attempt abandoned, session back
+    // to open) downgrades to checkout_created instead of sticking
+    // forever. Any unverifiable/incomplete session keeps pending —
+    // downgrading on a guess could mint over a settling payment.
+    db.prepare("UPDATE ops_businesses SET payment_status = 'checkout_created', updated_at = ? WHERE business_id = ? AND payment_status != 'paid'")
       .run(ts, row.business_id);
   } else if (!anyOpen && !anyUnknown
     && (row.payment_status === "checkout_created" || row.payment_status === "payment_pending")) {
@@ -1601,7 +1633,8 @@ async function checkoutLinkLocked(db, actor, args, deps) {
        WHERE ops_checkout_sessions.business_id = excluded.business_id`,
     ).run(session.id, row.business_id, actor.operatorId, effectivePlan,
       JSON.stringify(effectiveAddOns), session.url, capField(session.status || "open", 32),
-      capField(session.payment_status || "unpaid", 32), ts, ts);
+      isPaidEquivalent(session, deps) ? "paid"
+        : capField(session.payment_status || "unpaid", 32), ts, ts);
     // A provider session id already recorded for another business must
     // never be adopted by this one.
     const recorded = db.prepare(
@@ -2131,14 +2164,153 @@ export function isPairingStartText(text) {
 // the channel layer, never routed into chat/agent pipelines (where it
 // could be logged, echoed, or harvested). Only the exact anchored
 // /start form redeems; embedded forms never do.
-const PAIRING_EMBEDDED_RE = /(?:^|[^A-Za-z0-9])pair_([A-Za-z0-9]{8})(?![A-Za-z0-9])/i;
-// Bare formatted code, any case: codes redeem case-insensitively, so
-// a lowercase transcription is the same credential and is swallowed
-// the same way.
-const PAIRING_BARE_CODE_RE = /(?:^|[^A-Za-z0-9])[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4}-[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4}(?![A-Za-z0-9])/i;
+//
+// The scan is deliberately substring-based, not boundary-based: a
+// code glued to other alphanumerics ("xpair_ABCD2345",
+// "xxABCD-2345yy") is still the credential. Before matching, text is
+// normalized so encoded/spaced/unicode transcriptions collapse to
+// the canonical shapes: percent/entity/escape decoding (repeated,
+// so double-encoding too), NFKD (fullwidth, math-bold, circled),
+// combining-mark and zero-width stripping, Cyrillic/Greek confusable
+// folding, and unicode dash/space folding. Base64/hex tokens are
+// decoded one level and rescanned. Non-canonical separators (space,
+// dot, slash, spaced singles) require a digit in the code where the
+// shape would otherwise match ordinary prose ("pair students",
+// "the fresh bun"); the canonical pair_/hyphen shapes and fully
+// spaced singles match regardless. Residual: an all-letter code in a
+// non-canonical separator shape, or a bare contiguous all-letter
+// token, is indistinguishable from ordinary words and is not caught.
+const PAIRING_CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+const PAIRING_EMBEDDED_RE = /pair_[A-Za-z0-9]{8}/i;
+const PAIRING_BARE_CODE_RE = new RegExp(
+  `[${PAIRING_CODE_CHARS}]{4}-[${PAIRING_CODE_CHARS}]{4}`, "i");
+const PAIRING_PAIR_SEP_RE = /pair([\s._-]+)([A-Za-z0-9]{8})/gi;
+const PAIRING_SPACED_CODE_RE = /pair[\s._-]*[A-Za-z0-9](?:[ \t][A-Za-z0-9]){7}/i;
+const PAIRING_SPACED_PAIR_RE = new RegExp(
+  "(p[\\s._\\-]*a[\\s._\\-]*i[\\s._\\-]*r)"
+  + "(?:[\\s._\\-]+([A-Za-z0-9]{8})|[\\s._\\-]*([A-Za-z0-9](?:[ \\t][A-Za-z0-9]){7}))",
+  "gi");
+const PAIRING_SPACED_SINGLES_RE = new RegExp(
+  `(?:^|[^A-Za-z0-9])(?:[${PAIRING_CODE_CHARS}][ \\t]){7}[${PAIRING_CODE_CHARS}](?![A-Za-z0-9])`, "i");
+const PAIRING_SPACED_SINGLES_HYPHEN_RE = new RegExp(
+  `(?:^|[^A-Za-z0-9])(?:[${PAIRING_CODE_CHARS}][ \\t]){3}[${PAIRING_CODE_CHARS}]`
+  + `[ \\t]*-[ \\t]*(?:[${PAIRING_CODE_CHARS}][ \\t]){3}[${PAIRING_CODE_CHARS}](?![A-Za-z0-9])`, "i");
+// Eight code chars with optional single separators between them
+// (contiguous, grouped, or spaced); analyzed per match below.
+const PAIRING_GENERIC_RE = new RegExp(
+  `(?:^|[^A-Za-z0-9])([${PAIRING_CODE_CHARS}](?:[ \\t._/\\\\-]?[${PAIRING_CODE_CHARS}]){7})(?![A-Za-z0-9])`,
+  "gi");
+// Groups split by a spaced hyphen or spaced alternate separator.
+const PAIRING_ALT_GROUP_RE = new RegExp(
+  `(?:^|[^A-Za-z0-9])([${PAIRING_CODE_CHARS}]{4})`
+  + `(?:[ \\t]+-[ \\t]*|[ \\t]*-[ \\t]+|[ \\t]*[._/\\\\][ \\t]*)`
+  + `([${PAIRING_CODE_CHARS}]{4})(?![A-Za-z0-9])`, "gi");
+
+const PAIRING_CONFUSABLES = {
+  // Cyrillic lookalikes
+  "\u0410": "A", "\u0412": "B", "\u0421": "C", "\u0415": "E", "\u041D": "H",
+  "\u041A": "K", "\u041C": "M", "\u041E": "O", "\u0420": "P", "\u0422": "T",
+  "\u0425": "X", "\u0430": "a", "\u0435": "e", "\u043E": "o", "\u0440": "p",
+  "\u0441": "c", "\u0445": "x", "\u0443": "y", "\u0456": "i", "\u0458": "j",
+  "\u04BB": "h", "\u0455": "s",
+  // Greek lookalikes
+  "\u0391": "A", "\u0392": "B", "\u0395": "E", "\u0397": "H", "\u0399": "I",
+  "\u039A": "K", "\u039C": "M", "\u039D": "N", "\u039F": "O", "\u03A1": "P",
+  "\u03A4": "T", "\u03A7": "X", "\u0396": "Z", "\u03B1": "a", "\u03BF": "o",
+  "\u03C1": "p", "\u03C4": "t", "\u03C7": "x", "\u03BD": "v", "\u03BA": "k",
+  "\u03B5": "e", "\u03B9": "i",
+};
+
+function pairingCodePoint(n) {
+  return Number.isInteger(n) && n >= 0 && n <= 0x10ffff
+    && !(n >= 0xd800 && n <= 0xdfff) ? String.fromCodePoint(n) : "";
+}
+
+function decodePairingEncodings(s) {
+  let out = s;
+  for (let i = 0; i < 3; i++) {
+    const next = out
+      .replace(/&#x([0-9a-f]{1,6});/gi, (_, h) => pairingCodePoint(parseInt(h, 16)))
+      .replace(/&#(\d{1,7});/g, (_, d) => pairingCodePoint(parseInt(d, 10)))
+      .replace(/\\u\{([0-9a-f]{1,6})\}/gi, (_, h) => pairingCodePoint(parseInt(h, 16)))
+      .replace(/\\u([0-9a-f]{4})/gi, (_, h) => pairingCodePoint(parseInt(h, 16)))
+      .replace(/\\x([0-9a-f]{2})/gi, (_, h) => pairingCodePoint(parseInt(h, 16)))
+      .replace(/%([0-9a-f]{2})/gi, (_, h) => String.fromCharCode(parseInt(h, 16)));
+    if (next === out) break;
+    out = next;
+  }
+  return out;
+}
+
+function normalizePairingScanText(s) {
+  let out = decodePairingEncodings(s).normalize("NFKD");
+  out = out.replace(/\p{M}/gu, "");
+  // Zero-width / format characters cannot hide inside a code.
+  out = out.replace(/[\u00ad\u061c\u115f\u1160\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff\ufff9-\ufffb]/g, "");
+  out = [...out].map((ch) => PAIRING_CONFUSABLES[ch] || ch).join("");
+  out = out
+    .replace(/[\u2010-\u2015\u2212\u2043\u30fc]/g, "-")
+    .replace(/\u2017/g, "_")
+    .replace(/[\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]/g, " ");
+  return out;
+}
+
+function pairingScanNormalized(s) {
+  if (PAIRING_EMBEDDED_RE.test(s) || PAIRING_BARE_CODE_RE.test(s)) return true;
+  if (PAIRING_SPACED_CODE_RE.test(s)) return true;
+  for (const m of s.matchAll(PAIRING_SPACED_PAIR_RE)) {
+    // Spaced "p a i r" or a spaced code is distinctive; plain
+    // "pair <word>" is prose unless the code carries a digit.
+    if (m[3] || /[\s._-]/.test(m[1]) || /[0-9]/.test(m[2] || "")) return true;
+  }
+  if (PAIRING_SPACED_SINGLES_RE.test(s) || PAIRING_SPACED_SINGLES_HYPHEN_RE.test(s)) return true;
+  for (const m of s.matchAll(PAIRING_PAIR_SEP_RE)) {
+    // "pair-CODE"/"pair_CODE" is distinctive; "pair CODE" with a
+    // space/dot separator needs a digit ("pair students" is prose).
+    if (/^[-_]+$/.test(m[1]) || /[0-9]/.test(m[2])) return true;
+  }
+  for (const m of s.matchAll(PAIRING_GENERIC_RE)) {
+    const body = m[1];
+    const separators = body.replace(/[A-Za-z0-9]/g, "").length;
+    const hasDigit = /[2-9]/.test(body);
+    if (separators === 0 && hasDigit && /[A-Za-z]/.test(body)) return true;
+    if (separators >= 1 && hasDigit) return true;
+  }
+  for (const m of s.matchAll(PAIRING_ALT_GROUP_RE)) {
+    if (/[2-9]/.test(m[1] + m[2])) return true;
+  }
+  return false;
+}
+
+// One level of base64/hex token decoding, rescanned by the caller.
+// Only printable decodings count, so ordinary long words that happen
+// to be valid base64 do not produce phantom matches.
+function decodedPairingVariants(s) {
+  const variants = [];
+  const tokens = (s.match(/[A-Za-z0-9+/=_-]{16,}/g) || []).slice(0, 50);
+  for (const token of tokens) {
+    try {
+      if (/^[0-9a-f]+$/i.test(token) && token.length % 2 === 0) {
+        const decoded = Buffer.from(token, "hex").toString("latin1");
+        if (/^[\x20-\x7e\s]+$/.test(decoded)) variants.push(decoded);
+      } else {
+        const b64 = token.replace(/-/g, "+").replace(/_/g, "/");
+        const decoded = Buffer.from(b64, "base64").toString("utf8");
+        if (decoded && /^[\x20-\x7e\s]+$/.test(decoded)) variants.push(decoded);
+      }
+    } catch { /* undecodable token: not a variant */ }
+  }
+  return variants;
+}
+
 export function containsPairingCodeText(text) {
   const s = String(text || "");
-  return PAIRING_START_RE.test(s) || PAIRING_EMBEDDED_RE.test(s) || PAIRING_BARE_CODE_RE.test(s);
+  if (PAIRING_START_RE.test(s)) return true;
+  if (pairingScanNormalized(normalizePairingScanText(s))) return true;
+  for (const variant of decodedPairingVariants(s)) {
+    if (pairingScanNormalized(normalizePairingScanText(variant))) return true;
+  }
+  return false;
 }
 
 /**
