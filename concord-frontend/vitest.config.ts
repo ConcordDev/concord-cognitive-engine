@@ -158,6 +158,10 @@ export default defineConfig({
       '@/lib': path.resolve(__dirname, './lib'),
       '@/hooks': path.resolve(__dirname, './hooks'),
       '@/store': path.resolve(__dirname, './store'),
+      // Server modules exercised in-process by frontend tests import
+      // pdfkit; they live outside this package, so bare resolution from
+      // the importer cannot reach this package's devDependency.
+      pdfkit: path.resolve(__dirname, './node_modules/pdfkit/js/pdfkit.node.mjs'),
     },
   },
 });

@@ -146,7 +146,7 @@ export function CreatorLaunchChecklist({
               >
                 {step.done
                   ? <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-400" aria-label="Done" />
-                  : <Circle className="mt-0.5 h-5 w-5 shrink-0 text-zinc-500" aria-label="Not done yet" />}
+                  : <Circle className="mt-0.5 h-5 w-5 shrink-0 text-zinc-400" aria-label="Not done yet" />}
                 <div className="min-w-[220px] flex-1">
                   <div className={`text-sm font-medium ${step.done ? 'text-zinc-400 line-through decoration-zinc-600' : 'text-zinc-100'}`}>
                     {step.title}
@@ -189,7 +189,7 @@ export function CreatorLaunchChecklist({
                     {selected && <span className="text-[11px] font-normal text-teal-300">selected</span>}
                   </h4>
                   <p className="mt-1.5 flex-1 text-[13px] leading-relaxed text-zinc-400">{t.blurb}</p>
-                  <div className="mt-3 text-[11px] font-medium uppercase tracking-wider text-zinc-500">Have ready</div>
+                  <div className="mt-3 text-[11px] font-medium uppercase tracking-wider text-zinc-400">Have ready</div>
                   <ul className="mt-1 list-disc space-y-0.5 pl-4 text-[13px] text-zinc-300">
                     {t.prepare.map((item) => <li key={item}>{item}</li>)}
                   </ul>

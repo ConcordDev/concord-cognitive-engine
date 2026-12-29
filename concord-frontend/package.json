@@ -145,6 +145,7 @@
     "husky": "^9.1.7",
     "jsdom": "^30.0.1",
     "lint-staged": "^17.6.0",
+    "pdfkit": "^0.21.0",
     "postcss": "^8.5.18",
     "prettier": "^3.9.10",
     "tailwindcss": "~3.4.19",
