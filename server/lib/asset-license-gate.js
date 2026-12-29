@@ -934,7 +934,10 @@ export function classifyProvenance(artifact, opts = {}) {
   const joined = scan.provenance.join(" ");
   // The most restrictive declaration anywhere wins: a nested
   // tradeable/owned label cannot outvote a blocked/in-game-only one.
-  const declaredClass = ["in_game_only", "blocked_pending", "owned", "tradeable"]
+  // A declared "unknown" is authoritative over tradeable/markers too:
+  // an edit that merged in a local file must not be reclassified tradeable
+  // by a freer marker elsewhere in its provenance strings.
+  const declaredClass = ["in_game_only", "blocked_pending", "owned", "unknown", "tradeable"]
     .find((c) => scan.declared.has(c)) || null;
   const provenanceId = provenanceIdFromScan(scan);
   const inGameOnly = IN_GAME_ONLY_MARKERS.some((m) => joined.includes(m))

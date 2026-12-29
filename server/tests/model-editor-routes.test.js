@@ -53,7 +53,8 @@ const parent = () => ({
   title: "Chair",
   domain: "general",
   ownerId: "user-1",
-  meta: { ownerId: "user-1", version: 2, license_class: "blocked_pending", source: "fixture" },
+  artifact: { type: "model/gltf-binary", diskPath: "/fixture.glb" },
+  meta: { ownerId: "user-1", version: 2, type: "model", license_class: "blocked_pending", source: "fixture" },
   lineage: { parents: [], children: [] },
 });
 
@@ -76,12 +77,15 @@ test("save-version stores a new record linked to parent id and version", async (
   assert.equal(saved.ownerId, "user-1");
 });
 
-test("save-version never overwrites or mutates the parent", async () => {
+test("save-version never overwrites the parent; only its lineage gains the child", async () => {
   const p = parent();
-  const before = JSON.stringify(p);
+  const before = JSON.parse(JSON.stringify(p));
   const deps = fakeDeps(p);
-  await saveModelVersion({ deps, userId: "user-1", parent: p, parentVersion: 2, title: "x", glbBytes: glbBytes() });
-  assert.equal(JSON.stringify(deps.STATE.dtus.get("dtu-parent")), before);
+  const result = await saveModelVersion({ deps, userId: "user-1", parent: p, title: "x", glbBytes: glbBytes() });
+  const after = JSON.parse(JSON.stringify(deps.STATE.dtus.get("dtu-parent")));
+  assert.deepEqual(after.lineage.children, [result.dtuId]);
+  delete after.lineage.children; delete before.lineage.children;
+  assert.deepEqual(after, before);
   assert.equal(deps.STATE.dtus.size, 2);
 });
 
@@ -102,6 +106,7 @@ test("edited versions keep the parent licence class, never upgraded", async () =
 test("AI capabilities are hidden without endpoint and key, and never expose them", () => {
   assert.deepEqual(modelEditorCapabilities({}), {
     ok: true, aiRetexture: false, aiRemesh: false, creditCost: null, perUserCap: null,
+    capWindowDays: null, used: null, remaining: null, sparksBalance: null,
   });
   assert.equal(modelEditorCapabilities({ MODEL_EDITOR_AI_KEY: "secret" }).aiRetexture, false);
   const caps = modelEditorCapabilities({
@@ -161,8 +166,13 @@ test("AI route refuses when not configured, before any upstream call", async () 
 test("AI route requires explicit credit-cost confirmation and enforces the cap", async () => {
   const p = parent();
   let upstreamCalls = 0;
+  const db = new Database(":memory:");
+  db.exec(`CREATE TABLE users (id TEXT PRIMARY KEY, sparks INTEGER NOT NULL DEFAULT 0);
+           CREATE TABLE sparks_ledger (id TEXT PRIMARY KEY, user_id TEXT, delta INTEGER, reason TEXT, world_id TEXT);
+           INSERT INTO users (id, sparks) VALUES ('user-1', 100);`);
   const deps = {
     ...fakeDeps(p),
+    db,
     env: {
       MODEL_EDITOR_AI_ENDPOINT: "https://example.invalid/op",
       MODEL_EDITOR_AI_KEY: "k",
@@ -219,4 +229,221 @@ test("save-version route refuses another user's parent", async () => {
   );
   assert.equal(res.statusCode, 404);
   assert.equal(deps.STATE.dtus.size, 1);
+});
+
+// ── Cure pins (independent audit send-back) ──────────────────────────────
+import Database from "better-sqlite3";
+import { classifyProvenance, marketplaceLicenseDenial } from "../lib/asset-license-gate.js";
+import { inspectGlb, mostRestrictiveLicenseClass, ownedItems } from "../lib/model-editor-routes.js";
+
+function glbWithJson(json) {
+  const raw = Buffer.from(JSON.stringify(json));
+  const pad = (4 - (raw.length % 4)) % 4;
+  const chunk = Buffer.concat([raw, Buffer.alloc(pad, 0x20)]);
+  const header = Buffer.alloc(20);
+  header.writeUInt32LE(0x46546c67, 0); header.writeUInt32LE(2, 4);
+  header.writeUInt32LE(12 + 8 + chunk.length, 8);
+  header.writeUInt32LE(chunk.length, 12); header.writeUInt32LE(0x4e4f534a, 16);
+  return Buffer.concat([header, chunk]);
+}
+
+test("licence: save carries raw-asset/creative provenance so the gate still refuses", async () => {
+  const p = {
+    id: "dtu-creative", title: "Design", ownerId: "user-1", domain: "general",
+    artifact: { type: "model/gltf-binary", diskPath: "/x.glb" },
+    meta: { ownerId: "user-1", version: 1, license_class: "blocked_pending", isRawAsset: true,
+      file: "design.glb", design_origin: "conkay_creative", source: "meshy" },
+    lineage: { parents: [], children: [] },
+  };
+  const deps = fakeDeps(p);
+  const result = await saveModelVersion({ deps, userId: "user-1", parent: p, glbBytes: glbBytes() });
+  const saved = deps.STATE.dtus.get(result.dtuId);
+  assert.equal(saved.meta.license_class, "blocked_pending");
+  assert.equal(saved.meta.isRawAsset, true);
+  assert.match(saved.meta.file, /\.glb$/);
+  assert.equal(saved.meta.design_origin, "conkay_creative");
+  assert.match(saved.meta.label, /Concordia design via ConKay/);
+  const denial = marketplaceLicenseDenial(saved, { enabled: true });
+  assert.equal(denial?.code, "LICENSE_BLOCKED_PENDING");
+});
+
+test("licence: most restrictive of parent + merged/texture sources wins", async () => {
+  assert.equal(mostRestrictiveLicenseClass(["tradeable", "in_game_only"]), "in_game_only");
+  assert.equal(mostRestrictiveLicenseClass(["tradeable", "unknown"]), "unknown");
+  assert.equal(mostRestrictiveLicenseClass(["in_game_only", "blocked_pending"]), "blocked_pending");
+  const p = { id: "p1", title: "Free", ownerId: "user-1", artifact: { type: "model/gltf-binary" },
+    meta: { version: 1, license_class: "tradeable", source: "concord" }, lineage: { parents: [], children: [] } };
+  const blocked = { id: "s1", title: "Blocked", ownerId: "user-1", artifact: { type: "model/gltf-binary" },
+    meta: { license_class: "blocked_pending", source: "meshy", isRawAsset: true }, lineage: { parents: [], children: [] } };
+  const deps = fakeDeps(p); deps.STATE.dtus.set("s1", blocked);
+  const result = await saveModelVersion({ deps, userId: "user-1", parent: p, sources: [blocked], glbBytes: glbBytes() });
+  const saved = deps.STATE.dtus.get(result.dtuId);
+  assert.equal(result.licenseClass, "blocked_pending");
+  assert.equal(saved.meta.license_class, "blocked_pending");
+  assert.deepEqual(saved.lineage.parents.sort(), ["p1", "s1"]);
+  assert.ok(blocked.lineage.children.includes(result.dtuId));
+  assert.equal(marketplaceLicenseDenial(saved, { enabled: true })?.code, "LICENSE_BLOCKED_PENDING");
+});
+
+test("licence: local file import is honestly unknown and cannot be upgraded by markers", async () => {
+  const p = { id: "p1", title: "Free", ownerId: "user-1", artifact: { type: "model/gltf-binary" },
+    meta: { version: 1, license_class: "tradeable", source: "concord" }, lineage: { parents: [], children: [] } };
+  const deps = fakeDeps(p);
+  const result = await saveModelVersion({ deps, userId: "user-1", parent: p, localImport: true, glbBytes: glbBytes() });
+  const saved = deps.STATE.dtus.get(result.dtuId);
+  assert.equal(result.licenseClass, "unknown");
+  assert.equal(saved.meta.license_class, "unknown");
+  assert.equal(classifyProvenance(saved).licenseClass, "unknown");
+});
+
+test("lineage: version is server-derived monotonic, client spoof ignored, children updated", async () => {
+  const p = parent(); p.artifact = { type: "model/gltf-binary" };
+  const deps = fakeDeps(p);
+  // Existing sibling at version 7 (parent meta says 2): next must be 8.
+  deps.STATE.dtus.set("sib", { id: "sib", ownerId: "user-1", meta: { parentDtuId: "dtu-parent", version: 7 }, lineage: { parents: ["dtu-parent"], children: [] } });
+  const r1 = await saveModelVersion({ deps, userId: "user-1", parent: p, parentVersion: 999, glbBytes: glbBytes() });
+  assert.equal(r1.version, 8);
+  assert.equal(r1.parentVersion, 2);
+  assert.ok(p.lineage.children.includes(r1.dtuId));
+  const r2 = await saveModelVersion({ deps, userId: "user-1", parent: p, parentVersion: 1, glbBytes: glbBytes() });
+  assert.equal(r2.version, 9);
+  assert.notEqual(r1.dtuId, r2.dtuId);
+});
+
+test("owned pickers list real shapes with streamable URLs only", () => {
+  const STATE = { dtus: new Map([
+    ["media-model", { id: "media-model", title: "Gen", type: "media", author: "user-1", mediaType: "model",
+      mimeType: "model/gltf-binary", storageRef: { artifactRef: { diskPath: "/a.glb", type: "model/gltf-binary" } }, createdAt: "2026-01-02" }],
+    ["media-nobytes", { id: "media-nobytes", title: "Ghost", type: "media", author: "user-1", mediaType: "model",
+      mimeType: "model/gltf-binary", storageRef: { artifactRef: null }, createdAt: "2026-01-03" }],
+    ["upload-glb", { id: "upload-glb", title: "Up", ownerId: "user-1", machine: { kind: "binary_artifact", verifier: { format: "model/gltf-binary" } },
+      meta: { type: "binary_artifact" }, artifact: { type: "model/gltf-binary", diskPath: "/b.glb" }, createdAt: "2026-01-01" }],
+    ["saved-v", { id: "saved-v", title: "Saved", ownerId: "user-1", machine: { kind: "model", verifier: { format: "model/gltf-binary" } },
+      meta: { type: "model", version: 3, parentDtuId: "media-model" }, artifact: { type: "model/gltf-binary", diskPath: "/c.glb" }, createdAt: "2026-01-04" }],
+    ["media-img", { id: "media-img", title: "Tex", type: "media", author: "user-1", mediaType: "image",
+      mimeType: "image/png", storageRef: { artifactRef: { diskPath: "/t.png", type: "image/png" } }, createdAt: "2026-01-02" }],
+    ["upload-img", { id: "upload-img", title: "TexUp", ownerId: "user-1", machine: { kind: "artwork", verifier: { format: "image/jpeg" } },
+      meta: { type: "artwork" }, artifact: { type: "image/jpeg", diskPath: "/t.jpg" }, createdAt: "2026-01-01" }],
+    ["other", { id: "other", title: "Not mine", ownerId: "user-2", artifact: { type: "model/gltf-binary", diskPath: "/d.glb" }, meta: { type: "model" } }],
+  ]) };
+  const models = ownedItems(STATE, "user-1", "model");
+  assert.deepEqual(models.map((m) => m.dtuId).sort(), ["media-model", "saved-v", "upload-glb"]);
+  assert.equal(models.find((m) => m.dtuId === "media-model").url, "/api/media/media-model/stream");
+  assert.equal(models.find((m) => m.dtuId === "saved-v").url, "/api/artifact/saved-v/stream");
+  assert.equal(models.find((m) => m.dtuId === "saved-v").version, 3);
+  const textures = ownedItems(STATE, "user-1", "texture");
+  assert.deepEqual(textures.map((m) => m.dtuId).sort(), ["media-img", "upload-img"]);
+  assert.equal(textures.find((m) => m.dtuId === "media-img").url, "/api/media/media-img/stream");
+  assert.equal(textures.find((m) => m.dtuId === "upload-img").url, "/api/artifact/upload-img/stream");
+});
+
+test("inspectGlb refuses external URIs, malformed and over-budget models", () => {
+  assert.equal(inspectGlb(glbBytes()).ok, true);
+  const ext = glbWithJson({ asset: { version: "2.0" }, buffers: [{ uri: "https://evil.example/x.bin", byteLength: 4 }] });
+  assert.equal(inspectGlb(ext).ok, false);
+  assert.equal(inspectGlb(ext).error, "external_uri_refused");
+  const extImg = glbWithJson({ asset: { version: "2.0" }, images: [{ uri: "texture.png" }] });
+  assert.equal(inspectGlb(extImg).error, "external_uri_refused");
+  const truncated = glbBytes().subarray(0, 16);
+  assert.equal(inspectGlb(truncated).ok, false);
+  const huge = glbWithJson({ asset: { version: "2.0" },
+    accessors: [{ count: 30_000_000 }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 0 }] }] });
+  assert.equal(inspectGlb(huge).error, "too_many_triangles");
+});
+
+function aiDeps({ sparks = 100, fetchImpl, env = {} } = {}) {
+  const p = parent(); p.artifact = { type: "model/gltf-binary" };
+  const db = new Database(":memory:");
+  db.exec(`CREATE TABLE users (id TEXT PRIMARY KEY, sparks INTEGER NOT NULL DEFAULT 0);
+           CREATE TABLE sparks_ledger (id TEXT PRIMARY KEY, user_id TEXT, delta INTEGER, reason TEXT, world_id TEXT);
+           INSERT INTO users (id, sparks) VALUES ('user-1', ${sparks});`);
+  const deps = { ...fakeDeps(p), db,
+    env: { MODEL_EDITOR_AI_ENDPOINT: "https://example.invalid/op", MODEL_EDITOR_AI_KEY: "k",
+      MODEL_EDITOR_AI_CREDIT_COST: "2", ...env },
+    fetch: fetchImpl };
+  return { p, db, deps };
+}
+const aiReq = (headers = {}) => ({ user: { id: "user-1" }, params: { op: "remesh" },
+  headers: { "x-parent-dtu-id": "dtu-parent", "x-confirm-credit-cost": "2", ...headers },
+  [Symbol.asyncIterator]: async function* () { yield glbBytes(); } });
+const okUpstream = async () => ({ ok: true, headers: { get: () => null },
+  arrayBuffer: async () => { const b = glbBytes(); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); } });
+
+test("AI: default finite cap, persisted ledger + balance debit only on success", async () => {
+  const { db, deps } = aiDeps({ fetchImpl: okUpstream });
+  assert.ok(aiConfig(deps.env).perUserCap > 0, "finite default cap");
+  const routes = harness(deps);
+  const res = fakeRes();
+  await routes.get("POST /api/model-editor/ai/:op")(aiReq(), res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.url, `/api/artifact/${res.body.dtuId}/stream`);
+  assert.equal(db.prepare("SELECT sparks FROM users WHERE id='user-1'").get().sparks, 98);
+  const rows = db.prepare("SELECT * FROM model_editor_ai_usage").all();
+  assert.equal(rows.length, 1); assert.equal(rows[0].status, "committed"); assert.equal(rows[0].credits, 2);
+});
+
+test("AI: upstream failure refunds — no usage, no debit", async () => {
+  const { db, deps } = aiDeps({ fetchImpl: async () => ({ ok: false, status: 500, headers: { get: () => null } }) });
+  const routes = harness(deps);
+  const res = fakeRes();
+  await routes.get("POST /api/model-editor/ai/:op")(aiReq(), res);
+  assert.equal(res.statusCode, 502);
+  assert.equal(db.prepare("SELECT sparks FROM users WHERE id='user-1'").get().sparks, 100);
+  assert.equal(db.prepare("SELECT status FROM model_editor_ai_usage").get().status, "refunded");
+});
+
+test("AI: concurrent calls cannot overspend the cap", async () => {
+  let release; const gate = new Promise((r) => { release = r; });
+  const { db, deps } = aiDeps({ env: { MODEL_EDITOR_AI_PER_USER_CAP: "2" },
+    fetchImpl: async () => { await gate; return okUpstream(); } });
+  const routes = harness(deps);
+  const handler = routes.get("POST /api/model-editor/ai/:op");
+  const r1 = fakeRes(); const r2 = fakeRes();
+  const p1 = handler(aiReq(), r1); const p2 = handler(aiReq(), r2);
+  await new Promise((r) => setTimeout(r, 50));
+  release();
+  await Promise.all([p1, p2]);
+  assert.deepEqual([r1.statusCode, r2.statusCode].sort(), [200, 429]);
+  assert.equal(db.prepare("SELECT sparks FROM users WHERE id='user-1'").get().sparks, 98);
+});
+
+test("AI: insufficient balance refused before upstream; capabilities need auth", async () => {
+  let calls = 0;
+  const { deps } = aiDeps({ sparks: 1, fetchImpl: async () => { calls += 1; return okUpstream(); } });
+  const routes = harness(deps);
+  const res = fakeRes();
+  await routes.get("POST /api/model-editor/ai/:op")(aiReq(), res);
+  assert.equal(res.statusCode, 402); assert.equal(calls, 0);
+  const capRes = fakeRes();
+  await routes.get("GET /api/model-editor/capabilities")({ user: null, headers: {} }, capRes);
+  assert.equal(capRes.statusCode, 401);
+});
+
+test("save route rejects non-model parent and unowned declared source, malformed GLB is 4xx generic", async () => {
+  const img = { id: "img1", title: "Pic", ownerId: "user-1", artifact: { type: "image/png" }, meta: { type: "artwork" }, lineage: { parents: [], children: [] } };
+  const deps = fakeDeps(img);
+  const routes = harness(deps);
+  const mkReq = (headers, body) => ({ user: { id: "user-1" }, headers,
+    [Symbol.asyncIterator]: async function* () { yield body; } });
+  const r1 = fakeRes();
+  await routes.get("POST /api/model-editor/save-version")(mkReq({ "x-parent-dtu-id": "img1" }, glbBytes()), r1);
+  assert.equal(r1.statusCode, 422);
+  const p = parent(); p.artifact = { type: "model/gltf-binary" };
+  deps.STATE.dtus.set(p.id, p);
+  const r2 = fakeRes();
+  await routes.get("POST /api/model-editor/save-version")(
+    mkReq({ "x-parent-dtu-id": "dtu-parent", "x-merged-source-ids": "not-owned-id" }, glbBytes()), r2);
+  assert.equal(r2.statusCode, 404);
+  const r3 = fakeRes();
+  await routes.get("POST /api/model-editor/save-version")(
+    mkReq({ "x-parent-dtu-id": "dtu-parent" }, glbWithJson({ asset: { version: "2.0" }, buffers: [{ uri: "http://x/y.bin", byteLength: 1 }] })), r3);
+  assert.equal(r3.statusCode, 400);
+  assert.ok(!/evil|http:\/\//.test(JSON.stringify(r3.body)));
+});
+
+test("artifact upload mime allowlist accepts GLB with glTF magic, rejects fakes", async () => {
+  const { validateMimeType } = await import("../lib/upload-mime.js");
+  assert.equal(validateMimeType("model/gltf-binary", glbBytes()).ok, true);
+  assert.equal(validateMimeType("model/gltf-binary", Buffer.from("not a glb at all")).ok, false);
 });

@@ -10,6 +10,18 @@ export function triangleCount(indices: ArrayLike<number>): number {
   return Math.floor(indices.length / 3);
 }
 
+/** Diagonal of the bounding box — the model's characteristic size. */
+export function boundsDiagonal(positions: ArrayLike<number>): number {
+  const { min, max } = boundsOf(positions);
+  return Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]);
+}
+
+/** Duplicate offset scaled to the part (5% of its diagonal), never absolute. */
+export function duplicateOffset(positions: ArrayLike<number>): [number, number, number] {
+  const d = boundsDiagonal(positions);
+  return [d * 0.05, 0, 0];
+}
+
 export function boundsOf(positions: ArrayLike<number>): { min: number[]; max: number[] } {
   const min = [Infinity, Infinity, Infinity];
   const max = [-Infinity, -Infinity, -Infinity];
@@ -83,7 +95,26 @@ export function translatePositions(
   return out;
 }
 
-function neighbours(indices: ArrayLike<number>, vertexCount: number): number[][] {
+interface Topology {
+  neighbours: number[][];
+  /** Groups of coincident (duplicated) vertices; they must move as one. */
+  weldGroups: number[][];
+}
+
+/**
+ * Topology cache keyed by the indices array identity. A part's indices
+ * array is stable across sculpt dabs, so neighbour/weld computation —
+ * O(triangles) with a Set per vertex — happens once per part, not once
+ * per dab. Weld groups are derived from the first positions seen for
+ * those indices; coincident vertices move together under every brush
+ * mode, so the grouping stays valid for the part's lifetime.
+ */
+const topologyCache = new WeakMap<object, Topology>();
+
+function topology(indices: ArrayLike<number>, positions: Float32Array): Topology {
+  const cached = topologyCache.get(indices as object);
+  if (cached) return cached;
+  const vertexCount = Math.floor(positions.length / 3);
   const sets: Array<Set<number>> = Array.from({ length: vertexCount }, () => new Set());
   for (let t = 0; t + 2 < indices.length; t += 3) {
     const [a, b, c] = [indices[t], indices[t + 1], indices[t + 2]];
@@ -91,7 +122,26 @@ function neighbours(indices: ArrayLike<number>, vertexCount: number): number[][]
     sets[b]?.add(a).add(c);
     sets[c]?.add(a).add(b);
   }
-  return sets.map((s) => [...s]);
+  // Weld coincident vertices (non-indexed / split-normal duplicates):
+  // without this, smoothing pulls duplicates apart and the mesh tears.
+  const byPosition = new Map<string, number[]>();
+  for (let v = 0; v < vertexCount; v++) {
+    const key = `${Math.round(positions[v * 3] * 1e6)},${Math.round(positions[v * 3 + 1] * 1e6)},${Math.round(positions[v * 3 + 2] * 1e6)}`;
+    const group = byPosition.get(key);
+    if (group) group.push(v); else byPosition.set(key, [v]);
+  }
+  const weldGroups = [...byPosition.values()].filter((g) => g.length > 1);
+  for (const group of weldGroups) {
+    const union = new Set<number>();
+    for (const v of group) for (const n of sets[v]) union.add(n);
+    for (const v of group) {
+      sets[v] = new Set(union);
+      sets[v].delete(v);
+    }
+  }
+  const topo: Topology = { neighbours: sets.map((set) => [...set]), weldGroups };
+  topologyCache.set(indices as object, topo);
+  return topo;
 }
 
 /** Laplacian smoothing. Strength 0..1 per iteration. */
@@ -103,7 +153,7 @@ export function laplacianSmooth(
 ): Float32Array {
   const lambda = Math.min(1, Math.max(0, strength));
   const vertexCount = Math.floor(positions.length / 3);
-  const nbrs = neighbours(indices, vertexCount);
+  const { neighbours: nbrs, weldGroups } = topology(indices, positions);
   let current = new Float32Array(positions);
   for (let it = 0; it < Math.max(1, iterations); it++) {
     const next = new Float32Array(current);
@@ -117,9 +167,43 @@ export function laplacianSmooth(
         next[v * 3 + a] = current[v * 3 + a] + lambda * (avg - current[v * 3 + a]);
       }
     }
+    // Coincident duplicates land on exactly the same point (no tearing).
+    for (const group of weldGroups) {
+      for (let a = 0; a < 3; a++) {
+        let sum = 0;
+        for (const v of group) sum += next[v * 3 + a];
+        const avg = sum / group.length;
+        for (const v of group) next[v * 3 + a] = avg;
+      }
+    }
     current = next;
   }
   return current;
+}
+
+/** Normals under non-uniform scale: divide by the factors, renormalize. */
+export function scaleNormals(
+  normals: Float32Array | null,
+  factors: [number, number, number],
+): Float32Array | null {
+  if (!normals) return null;
+  const out = new Float32Array(normals.length);
+  for (let i = 0; i < normals.length; i += 3) {
+    const x = normals[i] / (factors[0] || 1);
+    const y = normals[i + 1] / (factors[1] || 1);
+    const z = normals[i + 2] / (factors[2] || 1);
+    const len = Math.hypot(x, y, z) || 1;
+    out[i] = x / len; out[i + 1] = y / len; out[i + 2] = z / len;
+  }
+  return out;
+}
+
+/** Normals under mirroring: flip the mirrored component. */
+export function mirrorNormals(normals: Float32Array | null, axis: Axis): Float32Array | null {
+  if (!normals) return null;
+  const out = new Float32Array(normals);
+  for (let i = axis; i < out.length; i += 3) out[i] = -out[i];
+  return out;
 }
 
 export type BrushMode = 'push' | 'pull' | 'smooth' | 'flatten';
@@ -159,8 +243,9 @@ export function sculptBrush(
     const dx = positions[i] - centre[0];
     const dy = positions[i + 1] - centre[1];
     const dz = positions[i + 2] - centre[2];
-    const dist = Math.hypot(dx, dy, dz);
-    const w = falloff(dist, radius);
+    const distSq = dx * dx + dy * dy + dz * dz;
+    if (distSq >= radius * radius) continue;
+    const w = falloff(Math.sqrt(distSq), radius);
     if (w === 0) continue;
     if (mode === 'push' || mode === 'pull') {
       const dir = mode === 'pull' ? 1 : -1;
@@ -189,15 +274,25 @@ export function sculptBrush(
  * part. Returns both parts with compacted vertex sets; either side may be
  * empty (caller decides whether the split is meaningful).
  */
+export interface SplitSide {
+  positions: Float32Array;
+  indices: Uint32Array;
+  normals: Float32Array | null;
+  uvs: Float32Array | null;
+  colors: Float32Array | null;
+}
+
 export function splitBySphere(
   positions: Float32Array,
   indices: Uint32Array,
   centre: [number, number, number],
   radius: number,
-): {
-  inside: { positions: Float32Array; indices: Uint32Array };
-  outside: { positions: Float32Array; indices: Uint32Array };
-} {
+  attrs: {
+    normals?: Float32Array | null;
+    uvs?: Float32Array | null;
+    colors?: Float32Array | null;
+  } = {},
+): { inside: SplitSide; outside: SplitSide } {
   const insideTris: number[] = [];
   const outsideTris: number[] = [];
   for (let t = 0; t + 2 < indices.length; t += 3) {
@@ -209,7 +304,7 @@ export function splitBySphere(
     const d = Math.hypot(cx / 3 - centre[0], cy / 3 - centre[1], cz / 3 - centre[2]);
     (d <= radius ? insideTris : outsideTris).push(indices[t], indices[t + 1], indices[t + 2]);
   }
-  const compact = (tris: number[]) => {
+  const compact = (tris: number[]): SplitSide => {
     const remap = new Map<number, number>();
     const pos: number[] = [];
     const idx = new Uint32Array(tris.length);
@@ -222,7 +317,23 @@ export function splitBySphere(
       }
       idx[i] = mapped;
     });
-    return { positions: new Float32Array(pos), indices: idx };
+    // Per-vertex attributes follow the same remap — a split must not
+    // silently destroy normals/UVs/colours.
+    const carry = (attr: Float32Array | null | undefined, itemSize: number) => {
+      if (!attr) return null;
+      const out = new Float32Array(remap.size * itemSize);
+      for (const [src, dst] of remap) {
+        for (let k = 0; k < itemSize; k++) out[dst * itemSize + k] = attr[src * itemSize + k];
+      }
+      return out;
+    };
+    return {
+      positions: new Float32Array(pos),
+      indices: idx,
+      normals: carry(attrs.normals, 3),
+      uvs: carry(attrs.uvs, 2),
+      colors: carry(attrs.colors, 3),
+    };
   };
   return { inside: compact(insideTris), outside: compact(outsideTris) };
 }

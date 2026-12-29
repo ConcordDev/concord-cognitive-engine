@@ -9,13 +9,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, type ThreeEvent } from '@react-three/fiber';
 import { Bounds, Grid, OrbitControls } from '@react-three/drei';
-import { Mesh, type Texture } from 'three';
-import { acceleratedRaycast, computeBoundsTree, disposeBoundsTree } from 'three-mesh-bvh';
+import { Box3, Box3Helper, Mesh, Vector3, type Texture } from 'three';
+import { acceleratedRaycast, MeshBVH } from 'three-mesh-bvh';
 import { EditHistory } from '@/lib/model-editor/history';
 import {
+  boundsDiagonal,
+  duplicateOffset,
   laplacianSmooth,
+  mirrorNormals,
   mirrorPositions,
   recentreOffset,
+  scaleNormals,
   scalePositions,
   sculptBrush,
   splitBySphere,
@@ -25,27 +29,22 @@ import {
   type BrushMode,
 } from '@/lib/model-editor/geometry-ops';
 import {
+  TEXTURE_SLOTS,
   clonePart,
+  declaredSources,
   isLargeModel,
   nextPartId,
   totalTriangles,
   type ModelPart,
   type ModelState,
+  type TextureSlot,
 } from '@/lib/model-editor/parts';
-import { exportGlb, loadGlbState, loadTexture, partToMesh } from '@/lib/model-editor/scene-io';
+import { MAX_GLB_BYTES, exportGlb, loadGlbState, loadTexture, partToMesh } from '@/lib/model-editor/scene-io';
 import { remapAttribute, simplifyGeometry } from '@/lib/model-editor/simplify';
 
-// BVH-accelerated picking for sculpt brushes on dense meshes.
-let bvhInstalled = false;
-function installBvh() {
-  if (bvhInstalled) return;
-  bvhInstalled = true;
-  const proto = Mesh.prototype as unknown as Record<string, unknown>;
-  proto.raycast = acceleratedRaycast;
-  const geoProto = (Object.getPrototypeOf(new Mesh().geometry) as object) as Record<string, unknown>;
-  geoProto.computeBoundsTree = computeBoundsTree;
-  geoProto.disposeBoundsTree = disposeBoundsTree;
-}
+// BVH-accelerated picking is installed per editor mesh instance only —
+// never by monkey-patching Mesh/BufferGeometry prototypes, which would
+// leak into every other 3D surface in the app.
 
 export interface ModelEditorProps {
   /** Same-origin GLB URL (owned model / generation result). */
@@ -55,14 +54,26 @@ export interface ModelEditorProps {
   title?: string;
   parentDtuId?: string;
   parentVersion?: number;
+  /** Source bytes came from a local file (licence class unknown). */
+  sourceLocalImport?: boolean;
   onClose: () => void;
   onSaved?: (result: { dtuId: string; version: number }) => void;
 }
 
-interface OwnedItem { dtuId: string; title: string; url: string; version: number }
-interface Capabilities { aiRetexture: boolean; aiRemesh: boolean; creditCost: number | null; perUserCap: number | null }
+interface OwnedItem { dtuId: string; title: string; url: string; version: number; licenseClass?: string }
+interface Capabilities {
+  aiRetexture: boolean; aiRemesh: boolean; creditCost: number | null;
+  perUserCap: number | null; capWindowDays?: number | null;
+  used?: number | null; remaining?: number | null; sparksBalance?: number | null;
+}
 
 type ToolTab = 'look' | 'shape' | 'parts' | 'sculpt';
+
+// Double-submit CSRF: cookie-authenticated writes must echo the token.
+const csrfHeaders = (): Record<string, string> => {
+  const m = document.cookie.match(/csrf_token=([^;]+)/);
+  return m ? { 'X-CSRF-Token': decodeURIComponent(m[1]) } : {};
+};
 
 const btn = 'min-h-11 rounded-md px-3 py-2 text-sm ring-1 ring-white/15 hover:bg-white/10 disabled:opacity-40';
 const label = 'block text-xs uppercase tracking-wide text-zinc-400';
@@ -81,8 +92,14 @@ export default function ModelEditor(props: ModelEditorProps) {
   const [capabilities, setCapabilities] = useState<Capabilities | null>(null);
   const [aiConfirm, setAiConfirm] = useState<'retexture' | 'remesh' | null>(null);
   const [brushMode, setBrushMode] = useState<BrushMode>('pull');
-  const [brushRadius, setBrushRadius] = useState(0.25);
-  const [brushStrength, setBrushStrength] = useState(0.05);
+  // Brush size/strength are percentages of the model's diagonal, so the
+  // same settings behave the same on a 2 cm trinket and a 200 m building.
+  const [brushRadiusPct, setBrushRadiusPct] = useState(15);
+  const [brushStrengthPct, setBrushStrengthPct] = useState(3);
+  const [splitRadiusPct, setSplitRadiusPct] = useState(25);
+  const [currentParent, setCurrentParent] = useState<{ dtuId: string; version: number } | null>(
+    props.parentDtuId ? { dtuId: props.parentDtuId, version: props.parentVersion ?? 1 } : null,
+  );
   const [smoothStrength, setSmoothStrength] = useState(0.5);
   const [simplifyRatio, setSimplifyRatio] = useState(0.5);
   const [scaleFactors, setScaleFactors] = useState<[number, number, number]>([1, 1, 1]);
@@ -94,19 +111,19 @@ export default function ModelEditor(props: ModelEditorProps) {
 
   const refresh = useCallback(() => setTick((t) => t + 1), []);
 
-  const commit = useCallback((next: ModelState) => {
+  const commit = useCallback((next: ModelState, coalesceKey?: string) => {
     setHistory((h) => {
       if (!h) return h;
-      h.push(next);
+      h.push(next, coalesceKey ? { coalesceKey } : {});
       return h;
     });
     refresh();
   }, [refresh]);
 
   /** Replace one part (geometry arrays are never mutated in place). */
-  const commitPart = useCallback((partId: string, next: ModelPart) => {
+  const commitPart = useCallback((partId: string, next: ModelPart, coalesceKey?: string) => {
     if (!state) return;
-    commit({ parts: state.parts.map((p) => (p.id === partId ? next : p)) });
+    commit({ parts: state.parts.map((p) => (p.id === partId ? next : p)) }, coalesceKey);
   }, [state, commit]);
 
   // Load the source model.
@@ -114,7 +131,6 @@ export default function ModelEditor(props: ModelEditorProps) {
     let cancelled = false;
     (async () => {
       try {
-        installBvh();
         let bytes = props.sourceBytes;
         if (!bytes && props.sourceUrl) {
           const res = await fetch(props.sourceUrl, { credentials: 'include' });
@@ -123,6 +139,9 @@ export default function ModelEditor(props: ModelEditorProps) {
         }
         if (!bytes) throw new Error('No model was provided.');
         const loaded = await loadGlbState(bytes);
+        if (props.sourceBytes || props.sourceLocalImport) {
+          for (const part of loaded.parts) part.localImport = true;
+        }
         if (cancelled) return;
         if (!loaded.parts.length) throw new Error('This file contains no mesh parts.');
         setHistory(new EditHistory(loaded));
@@ -152,34 +171,81 @@ export default function ModelEditor(props: ModelEditorProps) {
       .catch(() => setOwnedTextures([]));
   }, []);
 
-  // Resolve part textures for rendering/export.
+  // Resolve part textures (every slot) for rendering/export.
   useEffect(() => {
     if (!state) return;
     for (const part of state.parts) {
-      const url = part.material.textureUrl;
-      if (url && !textures[url]) {
-        loadTexture(url)
-          .then((tex) => setTextures((prev) => ({ ...prev, [url]: tex })))
-          .catch(() => setError('That texture image could not be loaded.'));
+      for (const slot of TEXTURE_SLOTS) {
+        const url = part.material.textures[slot];
+        if (url && !textures[url]) {
+          loadTexture(url)
+            .then((tex) => setTextures((prev) => ({ ...prev, [url]: tex })))
+            .catch(() => setError('That texture image could not be loaded.'));
+        }
       }
     }
   }, [state, textures]);
 
+  const modelDiagonal = useMemo(() => {
+    if (!state) return 1;
+    const all = state.parts.flatMap((part) => [boundsDiagonal(part.positions)]);
+    return Math.max(...all, 1e-6);
+  }, [state]);
+  const brushRadius = (brushRadiusPct / 100) * modelDiagonal;
+  const brushStrength = (brushStrengthPct / 100) * modelDiagonal;
+
+  const [meshCache] = useState(() => new Map<string, { part: ModelPart; textureKey: string; mesh: Mesh }>());
   const meshes = useMemo(() => {
     if (!state) return [];
-    return state.parts.map((part) => {
-      const mesh = partToMesh(part, part.material.textureUrl ? textures[part.material.textureUrl] ?? null : null);
-      const geo = mesh.geometry as unknown as { computeBoundsTree?: () => void };
-      geo.computeBoundsTree?.();
-      const material = mesh.material as { emissive?: { set: (c: string) => void }; emissiveIntensity?: number };
-      if (selected && part.id === selected.id && material.emissive) {
-        material.emissive.set('#1d4ed8');
-        material.emissiveIntensity = 0.35;
+    const seen = new Set<string>();
+    const out = state.parts.map((part) => {
+      seen.add(part.id);
+      const textureKey = TEXTURE_SLOTS.map((slot) => part.material.textures[slot] || '').join('|');
+      const cached = meshCache.get(part.id);
+      // Rebuild (and re-BVH) only the part whose geometry/material/texture
+      // actually changed — a sculpt dab on one part must not rebuild all.
+      if (cached && cached.part === part && cached.textureKey === textureKey
+        && TEXTURE_SLOTS.every((slot) => !part.material.textures[slot] || textures[part.material.textures[slot] as string])) {
+        return cached.mesh;
       }
+      if (cached) {
+        cached.mesh.geometry.dispose();
+        (cached.mesh.material as { dispose?: () => void }).dispose?.();
+      }
+      const slotTextures: Partial<Record<TextureSlot, Texture | null>> = {};
+      for (const slot of TEXTURE_SLOTS) {
+        const url = part.material.textures[slot];
+        slotTextures[slot] = url ? textures[url] ?? null : null;
+      }
+      const mesh = partToMesh(part, slotTextures);
+      (mesh.geometry as unknown as { boundsTree: MeshBVH }).boundsTree = new MeshBVH(mesh.geometry);
+      mesh.raycast = acceleratedRaycast;
       mesh.userData.partId = part.id;
+      meshCache.set(part.id, { part, textureKey, mesh });
       return mesh;
     });
-  }, [state, textures, selected]);
+    for (const [id, entry] of meshCache) {
+      if (!seen.has(id)) {
+        entry.mesh.geometry.dispose();
+        (entry.mesh.material as { dispose?: () => void }).dispose?.();
+        meshCache.delete(id);
+      }
+    }
+    return out;
+  }, [state, textures]);
+
+  // Selection is a bounding-box outline, never a material tint: the
+  // part's real colour and emissive stay exactly as authored.
+  const selectionBox = useMemo(() => {
+    if (!selected) return null;
+    const box = new Box3();
+    const v = new Vector3();
+    for (let i = 0; i < selected.positions.length; i += 3) {
+      box.expandByPoint(v.set(selected.positions[i], selected.positions[i + 1], selected.positions[i + 2]));
+    }
+    if (box.isEmpty()) return null;
+    return new Box3Helper(box, 0x38bdf8);
+  }, [selected]);
 
   const undo = () => { history?.undo(); refresh(); };
   const redo = () => { history?.redo(); refresh(); };
@@ -207,18 +273,11 @@ export default function ModelEditor(props: ModelEditorProps) {
       centre: [event.point.x, event.point.y, event.point.z],
       normal: [normal.x, normal.y, normal.z],
       radius: brushRadius,
-      strength: brushMode === 'smooth' || brushMode === 'flatten' ? Math.min(1, brushStrength * 10) : brushStrength,
+      strength: brushMode === 'smooth' || brushMode === 'flatten' ? Math.min(1, brushStrengthPct / 10) : brushStrength,
     });
     const nextPart = { ...part, positions: nextPositions, normals: null };
     // Transient during the stroke; one history entry on pointer-up.
-    setHistory((h) => {
-      if (!h) return h;
-      const transient = new EditHistory<ModelState>({ parts: h.state.parts.map((p) => (p.id === partId ? nextPart : p)) });
-      // Carry the existing stacks across the transient swap.
-      (transient as unknown as { past: unknown }).past = (h as unknown as { past: unknown }).past;
-      (transient as unknown as { future: unknown }).future = (h as unknown as { future: unknown }).future;
-      return transient;
-    });
+    history?.replaceCurrent({ parts: state.parts.map((p) => (p.id === partId ? nextPart : p)) });
     refresh();
   };
 
@@ -244,15 +303,28 @@ export default function ModelEditor(props: ModelEditorProps) {
     const base = strokeBase.current;
     strokeBase.current = null;
     if (finalState === base) return;
-    // Rebuild history so the whole stroke is a single undo step.
-    setHistory((h) => {
-      if (!h) return h;
-      const rebuilt = new EditHistory<ModelState>(base);
-      (rebuilt as unknown as { past: unknown }).past = (h as unknown as { past: unknown }).past;
-      rebuilt.push(finalState);
-      return rebuilt;
-    });
+    // The whole stroke is a single undo step.
+    history.replaceCurrent(base);
+    history.push(finalState);
     refresh();
+  };
+
+  // Every save declares what went into it — merged records, texture
+  // records, local-file content — so the server can enforce the most
+  // restrictive licence class. The parent advances after each save, so
+  // versions chain instead of forking off the original every time.
+  const sourceHeaders = (): Record<string, string> => {
+    if (!state) return {};
+    const declared = declaredSources(state);
+    const headers: Record<string, string> = {};
+    if (currentParent) {
+      headers['x-parent-dtu-id'] = currentParent.dtuId;
+      headers['x-parent-version'] = String(currentParent.version);
+    }
+    if (declared.mergedSourceIds.length) headers['x-merged-source-ids'] = declared.mergedSourceIds.join(',');
+    if (declared.textureSourceIds.length) headers['x-texture-source-ids'] = declared.textureSourceIds.join(',');
+    if (declared.localImport) headers['x-local-import'] = '1';
+    return headers;
   };
 
   const saveVersion = async () => {
@@ -261,31 +333,24 @@ export default function ModelEditor(props: ModelEditorProps) {
     setError(null);
     try {
       const glb = await exportGlb(state);
-      if (props.parentDtuId) {
-        const res = await fetch('/api/model-editor/save-version', {
-          method: 'POST',
-          credentials: 'include',
-          headers: {
-            'content-type': 'model/gltf-binary',
-            'x-parent-dtu-id': props.parentDtuId,
-            'x-parent-version': String(props.parentVersion ?? 1),
-            'x-title': props.title || 'Edited model',
-          },
-          body: glb,
-        });
-        const data = await res.json().catch(() => null);
-        if (!res.ok || !data?.ok) throw new Error(data?.error || `Save failed (${res.status}).`);
-        setStatus(`Saved as version ${data.version}. The original is unchanged.`);
-        props.onSaved?.({ dtuId: data.dtuId, version: data.version });
-      } else {
-        const form = new FormData();
-        form.append('file', new Blob([glb], { type: 'model/gltf-binary' }), `${props.title || 'model'}.glb`);
-        const res = await fetch('/api/artifact/upload', { method: 'POST', credentials: 'include', body: form });
-        const data = await res.json().catch(() => null);
-        if (!res.ok || !data?.ok) throw new Error(data?.error || `Save failed (${res.status}).`);
-        setStatus('Saved to your models.');
-        props.onSaved?.({ dtuId: data.dtuId, version: 1 });
-      }
+      const res = await fetch('/api/model-editor/save-version', {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'content-type': 'model/gltf-binary',
+          ...csrfHeaders(),
+          ...sourceHeaders(),
+          'x-title': props.title || 'Edited model',
+        },
+        body: glb,
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok) throw new Error(data?.error || `Save failed (${res.status}).`);
+      setCurrentParent({ dtuId: data.dtuId, version: data.version });
+      setStatus(currentParent
+        ? `Saved as version ${data.version}. The original is unchanged.`
+        : 'Saved to your models.');
+      props.onSaved?.({ dtuId: data.dtuId, version: data.version });
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Save failed.');
     } finally {
@@ -304,17 +369,30 @@ export default function ModelEditor(props: ModelEditorProps) {
     URL.revokeObjectURL(url);
   };
 
-  const mergeGlb = async (bytes: ArrayBuffer, name: string) => {
+  const mergeGlb = async (
+    bytes: ArrayBuffer,
+    name: string,
+    source: { dtuId?: string; localImport?: boolean } = {},
+  ) => {
     if (!state) return;
-    const loaded = await loadGlbState(bytes);
-    if (!loaded.parts.length) { setError('That file contains no mesh parts.'); return; }
-    const renamed = loaded.parts.map((p) => ({ ...p, name: `${name}: ${p.name}` }));
-    commit({ parts: [...state.parts, ...renamed] });
-    setStatus(`Merged ${renamed.length} part${renamed.length === 1 ? '' : 's'} from ${name}.`);
+    try {
+      const loaded = await loadGlbState(bytes);
+      if (!loaded.parts.length) { setError('That file contains no mesh parts.'); return; }
+      const renamed = loaded.parts.map((p) => ({
+        ...p,
+        name: `${name}: ${p.name}`,
+        sourceDtuId: source.dtuId ?? null,
+        localImport: Boolean(source.localImport),
+      }));
+      commit({ parts: [...state.parts, ...renamed] });
+      setStatus(`Merged ${renamed.length} part${renamed.length === 1 ? '' : 's'} from ${name}.`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'That model could not be merged.');
+    }
   };
 
   const runAi = async (op: 'retexture' | 'remesh') => {
-    if (!state || !capabilities || !props.parentDtuId) return;
+    if (!state || !capabilities || !currentParent) return;
     setAiConfirm(null);
     setBusy(true);
     setError(null);
@@ -325,7 +403,8 @@ export default function ModelEditor(props: ModelEditorProps) {
         credentials: 'include',
         headers: {
           'content-type': 'model/gltf-binary',
-          'x-parent-dtu-id': props.parentDtuId,
+          ...csrfHeaders(),
+          ...sourceHeaders(),
           'x-confirm-credit-cost': String(capabilities.creditCost ?? ''),
           'x-title': props.title || 'Edited model',
         },
@@ -333,10 +412,13 @@ export default function ModelEditor(props: ModelEditorProps) {
       });
       const data = await res.json().catch(() => null);
       if (!res.ok || !data?.ok) throw new Error(data?.error || `Operation failed (${res.status}).`);
-      const reload = await fetch(`/api/media/${data.dtuId}/stream`, { credentials: 'include' });
+      // The saved version is an artifact record; the server returns the
+      // stream URL that actually serves it.
+      const reload = await fetch(data.url || `/api/artifact/${data.dtuId}/stream`, { credentials: 'include' });
       if (!reload.ok) throw new Error('The result was saved but could not be loaded back.');
       const loaded = await loadGlbState(await reload.arrayBuffer());
       commit(loaded);
+      setCurrentParent({ dtuId: data.dtuId, version: data.version });
       setSelectedId(loaded.parts[0]?.id ?? null);
       setStatus(`Done. Saved as version ${data.version}.`);
       props.onSaved?.({ dtuId: data.dtuId, version: data.version });
@@ -359,7 +441,7 @@ export default function ModelEditor(props: ModelEditorProps) {
         <button type="button" className={btn} onClick={redo} disabled={!history?.canRedo}>Redo</button>
         <button type="button" className={btn} onClick={download} disabled={!state || busy}>Download GLB</button>
         <button type="button" className={`${btn} bg-sky-600 ring-sky-500 hover:bg-sky-500`} onClick={saveVersion} disabled={!state || busy}>
-          {props.parentDtuId ? 'Save new version' : 'Save to my models'}
+          {currentParent ? 'Save new version' : 'Save to my models'}
         </button>
         <button type="button" className={btn} onClick={props.onClose}>Close</button>
       </header>
@@ -389,6 +471,7 @@ export default function ModelEditor(props: ModelEditorProps) {
                       onPointerMove={onMeshPointerMove}
                     />
                   ))}
+                  {selectionBox ? <primitive object={selectionBox} /> : null}
                 </group>
               </Bounds>
               <Grid args={[10, 10]} cellColor="#3f3f46" sectionColor="#52525b" fadeDistance={30} />
@@ -428,7 +511,7 @@ export default function ModelEditor(props: ModelEditorProps) {
                   type="color"
                   className="h-11 w-full cursor-pointer rounded bg-transparent"
                   value={selected.material.color}
-                  onChange={(e) => commitPart(selected.id, { ...selected, material: { ...selected.material, color: e.target.value } })}
+                  onChange={(e) => commitPart(selected.id, { ...selected, material: { ...selected.material, color: e.target.value } }, `color:${selected.id}`)}
                 />
               </div>
               {(['roughness', 'metalness', 'opacity'] as const).map((key) => (
@@ -442,10 +525,31 @@ export default function ModelEditor(props: ModelEditorProps) {
                     step={0.01}
                     className="h-11 w-full"
                     value={selected.material[key]}
-                    onChange={(e) => commitPart(selected.id, { ...selected, material: { ...selected.material, [key]: Number(e.target.value) } })}
+                    onChange={(e) => commitPart(selected.id, { ...selected, material: { ...selected.material, [key]: Number(e.target.value), ...(key === 'opacity' ? { transparent: Number(e.target.value) < 1 } : {}) } }, `${key}:${selected.id}`)}
                   />
                 </div>
               ))}
+              <div>
+                <label className={label} htmlFor="me-emissive">Emissive</label>
+                <input
+                  id="me-emissive"
+                  type="color"
+                  className="h-11 w-full cursor-pointer rounded bg-transparent"
+                  value={selected.material.emissive}
+                  onChange={(e) => commitPart(selected.id, { ...selected, material: { ...selected.material, emissive: e.target.value } }, `emissive:${selected.id}`)}
+                />
+                <label className={label} htmlFor="me-side">Side</label>
+                <select
+                  id="me-side"
+                  className="h-11 w-full rounded bg-white/5 px-2 ring-1 ring-white/15"
+                  value={selected.material.side}
+                  onChange={(e) => commitPart(selected.id, { ...selected, material: { ...selected.material, side: e.target.value as ModelPart['material']['side'] } })}
+                >
+                  <option value="front">Front</option>
+                  <option value="back">Back</option>
+                  <option value="double">Double-sided</option>
+                </select>
+              </div>
               <div>
                 <span className={label}>Texture (your uploads)</span>
                 {ownedTextures === null && <p className="text-sm text-zinc-400">Loading your images…</p>}
@@ -458,9 +562,12 @@ export default function ModelEditor(props: ModelEditorProps) {
                       key={item.dtuId}
                       type="button"
                       className={btn}
-                      onClick={() => commitPart(selected.id, { ...selected, material: { ...selected.material, textureUrl: item.url } })}
+                      onClick={() => commitPart(selected.id, { ...selected, material: { ...selected.material,
+                        textures: { ...selected.material.textures, map: item.url },
+                        textureSourceIds: { ...selected.material.textureSourceIds, map: item.dtuId },
+                        textureLocalImport: false } })}
                     >
-                      {item.title}
+                      {item.title}{item.licenseClass && item.licenseClass !== 'tradeable' ? ` (${item.licenseClass})` : ''}
                     </button>
                   ))}
                 </div>
@@ -472,15 +579,21 @@ export default function ModelEditor(props: ModelEditorProps) {
                     className="sr-only"
                     onChange={(e) => {
                       const file = e.target.files?.[0];
-                      if (file) commitPart(selected.id, { ...selected, material: { ...selected.material, textureUrl: URL.createObjectURL(file) } });
+                      if (file) commitPart(selected.id, { ...selected, material: { ...selected.material,
+                        textures: { ...selected.material.textures, map: URL.createObjectURL(file) },
+                        textureSourceIds: { ...selected.material.textureSourceIds, map: null },
+                        textureLocalImport: true } });
                     }}
                   />
                 </label>
-                {selected.material.textureUrl && (
+                {selected.material.textures.map && (
                   <button
                     type="button"
                     className={`${btn} ml-2`}
-                    onClick={() => commitPart(selected.id, { ...selected, material: { ...selected.material, textureUrl: null } })}
+                    onClick={() => commitPart(selected.id, { ...selected, material: { ...selected.material,
+                      textures: { ...selected.material.textures, map: undefined },
+                      textureSourceIds: { ...selected.material.textureSourceIds, map: null },
+                      textureLocalImport: false } })}
                   >
                     Remove texture
                   </button>
@@ -515,7 +628,7 @@ export default function ModelEditor(props: ModelEditorProps) {
                 <button
                   type="button"
                   className={`${btn} mt-2`}
-                  onClick={() => commitPart(selected.id, { ...selected, positions: scalePositions(selected.positions, scaleFactors), normals: null })}
+                  onClick={() => commitPart(selected.id, { ...selected, positions: scalePositions(selected.positions, scaleFactors), normals: scaleNormals(selected.normals, scaleFactors) })}
                 >
                   Apply scale
                 </button>
@@ -530,7 +643,7 @@ export default function ModelEditor(props: ModelEditorProps) {
                       className={`${btn} flex-1`}
                       onClick={() => {
                         const mirrored = mirrorPositions(selected.positions, selected.indices, axis);
-                        commitPart(selected.id, { ...selected, ...mirrored, normals: null });
+                        commitPart(selected.id, { ...selected, ...mirrored, normals: mirrorNormals(selected.normals, axis) });
                       }}
                     >
                       Mirror {'XYZ'[axis]}
@@ -586,6 +699,7 @@ export default function ModelEditor(props: ModelEditorProps) {
                         indices: result.indices,
                         normals: remapAttribute(selected.normals, result.remap, 3),
                         uvs: remapAttribute(selected.uvs, result.remap, 2),
+                        colors: remapAttribute(selected.colors, result.remap, 3),
                       });
                       setStatus(`Simplified to ${triangleCount(result.indices).toLocaleString()} triangles.`);
                     } catch {
@@ -620,7 +734,7 @@ export default function ModelEditor(props: ModelEditorProps) {
                           const copy = clonePart(part);
                           copy.id = nextPartId();
                           copy.name = `${part.name} copy`;
-                          copy.positions = translatePositions(copy.positions, [0.1, 0, 0]);
+                          copy.positions = translatePositions(copy.positions, duplicateOffset(copy.positions));
                           commit({ parts: [...state.parts, copy] });
                           setSelectedId(copy.id);
                         }}
@@ -642,27 +756,33 @@ export default function ModelEditor(props: ModelEditorProps) {
               {selected && (
                 <div>
                   <span className={label}>Split selected part</span>
-                  <p className="text-xs text-zinc-400">Splits triangles near the part centre into their own part, using the brush radius.</p>
+                  <p className="text-xs text-zinc-400">Splits triangles near the part centre into their own part.</p>
+                  <label className={label} htmlFor="me-split-radius">
+                    Split radius: {splitRadiusPct}% of model size ({((splitRadiusPct / 100) * modelDiagonal).toFixed(2)})
+                  </label>
+                  <input id="me-split-radius" type="range" min={1} max={100} step={1} className="h-11 w-full"
+                    value={splitRadiusPct} onChange={(e) => setSplitRadiusPct(Number(e.target.value))} />
                   <button
                     type="button"
                     className={`${btn} mt-1`}
                     onClick={() => {
                       const centreOffset = recentreOffset(selected.positions, false);
                       const centre: [number, number, number] = [-centreOffset[0], -centreOffset[1], -centreOffset[2]];
-                      const { inside, outside } = splitBySphere(selected.positions, selected.indices, centre, brushRadius);
+                      const { inside, outside } = splitBySphere(
+                        selected.positions, selected.indices, centre,
+                        (splitRadiusPct / 100) * modelDiagonal,
+                        { normals: selected.normals, uvs: selected.uvs, colors: selected.colors },
+                      );
                       if (!inside.indices.length || !outside.indices.length) {
-                        setError('Nothing split at that radius. Adjust the brush radius in Sculpt and try again.');
+                        setError('Nothing split at that radius. Adjust the split radius and try again.');
                         return;
                       }
-                      const rest: ModelPart = { ...selected, positions: outside.positions, indices: outside.indices, normals: null, uvs: null };
+                      const rest: ModelPart = { ...selected, ...outside };
                       const split: ModelPart = {
                         ...selected,
+                        ...inside,
                         id: nextPartId(),
                         name: `${selected.name} (split)`,
-                        positions: inside.positions,
-                        indices: inside.indices,
-                        normals: null,
-                        uvs: null,
                       };
                       commit({ parts: state.parts.flatMap((p) => (p.id === selected.id ? [rest, split] : [p])) });
                       setSelectedId(split.id);
@@ -679,7 +799,7 @@ export default function ModelEditor(props: ModelEditorProps) {
                   <p className="text-sm text-zinc-400">No saved models yet. Pick a GLB file below.</p>
                 )}
                 <div className="mt-1 flex flex-wrap gap-1">
-                  {(ownedModels ?? []).filter((m) => m.dtuId !== props.parentDtuId).map((item) => (
+                  {(ownedModels ?? []).filter((m) => m.dtuId !== currentParent?.dtuId).map((item) => (
                     <button
                       key={item.dtuId}
                       type="button"
@@ -687,10 +807,10 @@ export default function ModelEditor(props: ModelEditorProps) {
                       onClick={async () => {
                         const res = await fetch(item.url, { credentials: 'include' });
                         if (!res.ok) { setError('That model could not be loaded.'); return; }
-                        await mergeGlb(await res.arrayBuffer(), item.title);
+                        await mergeGlb(await res.arrayBuffer(), item.title, { dtuId: item.dtuId });
                       }}
                     >
-                      {item.title}
+                      {item.title}{item.licenseClass && item.licenseClass !== 'tradeable' ? ` (${item.licenseClass})` : ''}
                     </button>
                   ))}
                 </div>
@@ -702,7 +822,12 @@ export default function ModelEditor(props: ModelEditorProps) {
                     className="sr-only"
                     onChange={async (e) => {
                       const file = e.target.files?.[0];
-                      if (file) await mergeGlb(await file.arrayBuffer(), file.name.replace(/\.glb$/i, ''));
+                      if (!file) return;
+                      if (file.size > MAX_GLB_BYTES) {
+                        setError(`That file is larger than ${MAX_GLB_BYTES / (1024 * 1024)} MB and cannot be merged.`);
+                        return;
+                      }
+                      await mergeGlb(await file.arrayBuffer(), file.name.replace(/\.glb$/i, ''), { localImport: true });
                     }}
                   />
                 </label>
@@ -726,20 +851,24 @@ export default function ModelEditor(props: ModelEditorProps) {
                 ))}
               </div>
               <div>
-                <label className={label} htmlFor="me-radius">Brush radius: {brushRadius.toFixed(2)}</label>
-                <input id="me-radius" type="range" min={0.02} max={1} step={0.01} className="h-11 w-full" value={brushRadius}
-                  onChange={(e) => setBrushRadius(Number(e.target.value))} />
+                <label className={label} htmlFor="me-radius">
+                  Brush radius: {brushRadiusPct}% of model size ({brushRadius.toFixed(2)})
+                </label>
+                <input id="me-radius" type="range" min={1} max={60} step={1} className="h-11 w-full" value={brushRadiusPct}
+                  onChange={(e) => setBrushRadiusPct(Number(e.target.value))} />
               </div>
               <div>
-                <label className={label} htmlFor="me-strength">Brush strength: {brushStrength.toFixed(3)}</label>
-                <input id="me-strength" type="range" min={0.005} max={0.2} step={0.005} className="h-11 w-full" value={brushStrength}
-                  onChange={(e) => setBrushStrength(Number(e.target.value))} />
+                <label className={label} htmlFor="me-strength">
+                  Brush strength: {brushStrengthPct}% of model size ({brushStrength.toFixed(3)})
+                </label>
+                <input id="me-strength" type="range" min={0.5} max={20} step={0.5} className="h-11 w-full" value={brushStrengthPct}
+                  onChange={(e) => setBrushStrengthPct(Number(e.target.value))} />
               </div>
               <p className="text-xs text-zinc-400">Drag on the model to sculpt. Orbit is paused while this tab is open; each stroke is one undo step.</p>
             </section>
           )}
 
-          {capabilities && (capabilities.aiRetexture || capabilities.aiRemesh) && props.parentDtuId && (
+          {capabilities && (capabilities.aiRetexture || capabilities.aiRemesh) && currentParent && (
             <section className="mt-6 space-y-2 border-t border-white/10 pt-4">
               <span className={label}>Assisted operations</span>
               <div className="flex gap-1">
@@ -757,10 +886,13 @@ export default function ModelEditor(props: ModelEditorProps) {
               {aiConfirm && (
                 <div className="rounded-md bg-white/5 p-3 text-sm ring-1 ring-white/15" role="alertdialog" aria-label="Confirm credit cost">
                   <p>
-                    This {aiConfirm} operation costs {capabilities.creditCost} credit
-                    {capabilities.creditCost === 1 ? '' : 's'}
-                    {capabilities.perUserCap ? ` (limit ${capabilities.perUserCap} per user)` : ''}.
-                    The result is saved as a new version; the original is unchanged.
+                    This {aiConfirm} operation costs {capabilities.creditCost} Sparks
+                    {capabilities.sparksBalance !== null && capabilities.sparksBalance !== undefined
+                      ? ` (your balance: ${capabilities.sparksBalance})` : ''}
+                    {capabilities.perUserCap
+                      ? `, limit ${capabilities.perUserCap} per ${capabilities.capWindowDays ?? 30} days${capabilities.remaining !== null && capabilities.remaining !== undefined ? `, ${capabilities.remaining} left` : ''}`
+                      : ''}.
+                    Charged only if it succeeds. The result is saved as a new version; the original is unchanged.
                   </p>
                   <div className="mt-2 flex gap-1">
                     <button type="button" className={`${btn} bg-sky-600 ring-sky-500`} onClick={() => runAi(aiConfirm)}>
