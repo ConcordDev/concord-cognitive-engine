@@ -42,18 +42,39 @@ const SCOPE_MAP = {
   public: "public",
 };
 
-/** Normalize a record's scope onto personal/org/public/federated. */
+/**
+ * Normalize a record's scope onto personal/org/public/federated.
+ * Private visibility wins over any scope word: a record marked
+ * private is personal even if its federation tier says global.
+ * Unknown scope vocabulary — or no scope and no visibility at all —
+ * returns null and the caller fails closed rather than guessing
+ * public.
+ */
 export function normalizeScope(dtu) {
+  const visibility = String(dtu?.visibility || "").toLowerCase();
+  if (visibility === "private") return "personal";
   const raw = String(
     dtu?.scope || dtu?.federation_tier || dtu?.federationTier || "",
   ).toLowerCase();
-  if (SCOPE_MAP[raw]) return SCOPE_MAP[raw];
-  if (String(dtu?.visibility || "").toLowerCase() === "private") return "personal";
-  return "public";
+  if (raw) return SCOPE_MAP[raw] ?? null;
+  if (visibility === "public") return "public";
+  return null;
 }
 
 function ownerOf(dtu) {
-  return dtu?.author || dtu?.ownerId || dtu?.userId || dtu?.createdBy || null;
+  // creator_id is the dtus table's owner column; the camelCase and
+  // author forms appear on in-memory records from other producers.
+  return (
+    dtu?.creator_id ||
+    dtu?.creatorId ||
+    dtu?.owner_user_id ||
+    dtu?.ownerId ||
+    dtu?.author ||
+    dtu?.authorId ||
+    dtu?.userId ||
+    dtu?.createdBy ||
+    null
+  );
 }
 
 /**
@@ -72,17 +93,15 @@ export function rankResults(results, STATE, ctx = {}) {
 
   for (const r of results) {
     const dtu = STATE?.dtus?.get?.(r.dtuId ?? r.id);
-    if (!dtu) {
-      // Result is from a federation peer — accept it as-is, with no boost.
-      out.push({ ...r, finalScore: r.score ?? 0 });
-      continue;
-    }
+    // Unknown id fails closed: a result we cannot resolve to a record
+    // has no verifiable scope or owner, so it never ranks.
+    if (!dtu) continue;
 
     // Scope filter, on the normalized vocabulary. Personal records
     // additionally require the caller to be the owner: "personal" in
     // allowedScopes means "my records", never anyone's.
     const scope = normalizeScope(dtu);
-    if (!allowedScopes.has(scope)) continue;
+    if (!scope || !allowedScopes.has(scope)) continue;
     if (scope === "personal") {
       const forms = [ctx.userId, ...(Array.isArray(ctx.userIdForms) ? ctx.userIdForms : [])].filter(Boolean);
       if (!forms.includes(ownerOf(dtu))) continue;

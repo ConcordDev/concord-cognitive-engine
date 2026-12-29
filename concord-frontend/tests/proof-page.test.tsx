@@ -4,7 +4,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { render, screen } from '@testing-library/react';
-import ProofPage, { metadata } from '@/app/proof/page';
+import ProofPage, { metadata } from '@/app/(public)/proof/page';
 import { isPublicPagePath } from '@/lib/public-pages';
 
 describe('the Proof page', () => {

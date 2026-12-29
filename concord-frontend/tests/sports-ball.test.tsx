@@ -11,7 +11,7 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
-import LensHubPage from '@/app/hub/page';
+import LensHubPage from '@/app/(public)/hub/page';
 import { GuestProvider } from '@/lib/guest';
 import { SportsBall } from '@/components/hub/SportsBall';
 
