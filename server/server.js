@@ -22,6 +22,26 @@ import { persistToolCall as _persistToolCall } from "./lib/chat/tool-call-normal
 import { stripeSecretKey as _economyStripeSecretKey } from "./lib/stripe.js";
 import { getBalance as ledgerBalanceOf } from "./economy/balances.js";
 installSlowSyncIoOnce();
+// Air-gap kill-switch (lib/airgap.js): CONCORD_AIRGAP=1 wraps global fetch
+// so any non-local egress is refused before a socket opens. Installed as
+// early as module body execution allows; feature-level refusals and job
+// auto-disable layer on top. Inert when the env is unset.
+import { isAirgapEnabled as _isAirgapEnabled, installAirgapFetchGuard as _installAirgapFetchGuard, configureTransformersEnv as _configureTransformersEnv, hfLocalModelConfig as _hfLocalModelConfig, isLocalOrInternalHost as _isLocalOrInternalHost } from "./lib/airgap.js";
+if (_installAirgapFetchGuard()) {
+  console.log("[airgap] CONCORD_AIRGAP=1 — zero-egress guard installed; cloud providers, external jobs and model downloads are disabled");
+}
+// Air-gap census: operator-infrastructure URLs (Redis/Postgres) are
+// local by configuration — a local/internal instance keeps working
+// offline, a public host is egress and must not be dialled. Every
+// native-socket infra dial in this file goes through this check.
+function _airgapInfraUrlAllowed(url) {
+  if (!_isAirgapEnabled()) return true;
+  try {
+    return _isLocalOrInternalHost(new URL(String(url || "")).hostname);
+  } catch {
+    return false;
+  }
+}
 import expressRateLimit from "express-rate-limit";
 import { findActiveUserRowByEmail, emailsMatchIgnoreCase } from "./lib/user-email-lookup.js";
 import { whiteboardRoomAllowed } from "./lib/whiteboard-room.js";
@@ -79,7 +99,7 @@ import { personaCreateDenial, personaModifyDenial, personaListVisible, personaPr
 import { lensUpdateDenial, lensOwnerlessDenial, isOwnerlessArtifact } from "./lib/lens-update-gate.js";
 import { applyBallot, findCommentInTree, countCommentTree, appendCommentTree, applyAward, toggleSavedBy } from "./lib/forum-interactions.js";
 import { marketplaceOwnerDenial, marketplaceBuyDenial } from "./lib/marketplace-action-gate.js";
-import { marketplaceLicenseDenial } from "./lib/asset-license-gate.js";
+import { marketplaceLicenseDenial, licenseGateCheckAsync, actualContentInfo } from "./lib/asset-license-gate.js";
 import { threadModerationDenial, threadDeleteNodeDenial } from "./lib/thread-node-gate.js";
 import { collabCouncilDenial } from "./lib/collab-council-gate.js";
 
@@ -153,6 +173,7 @@ import {
 } from "./lib/inference-lens-kb.js";
 import { validateMimeType } from "./lib/upload-mime.js";
 import { mountArtifactUploadRoutes } from "./lib/artifact-upload-routes.js";
+import { mountModelEditorRoutes } from "./lib/model-editor-routes.js";
 import { mountMarketHallRoutes } from "./lib/market-hall.js";
 import { bytesForViewer, viewerHasFullArtAccess } from "./lib/art-paywall.js";
 import { dtuMatchesDomain, dtuKind } from "./lib/art-dtu-filter.js";
@@ -2233,6 +2254,7 @@ import {
 import { initDTUStore, createDTUStore } from "./lib/dtu-store.js";
 import { configureWriteSpill, waitForWriteQuiet, replaySpill, spilledIsNewer, spillStats } from "./lib/shutdown-write-gate.js";
 import { assignDtuCustody, dtuMutationDenial, normalizeOwnerlessDtus, founderSeedCustody, stampFounderSeed, DTU_ADMIN_ROLES } from "./lib/dtu-ownership.js";
+import { applySeedTrim, readSeedPackIds } from "./lib/seed-trim.js";
 import { dtuReadDenial, credibilityAdminDenial, collabParticipantDenial } from "./lib/dtu-macro-guards.js";
 import { exportableDtus, exportBulkDenial } from "./lib/export-filter.js";
 import { dtuImportDecision, importAuthDenial, stampImportedDtu } from "./lib/dtu-import-guard.js";
@@ -2477,6 +2499,8 @@ import {
   admitExecution as admitBackgroundExecution,
 } from "./lib/background-governor.js";
 import { noteUserRequest, yieldToTraffic, backgroundYieldStats } from "./lib/background-yield.js";
+import { createPostProcessingQueue, parsePostQueueMax } from "./lib/dtu-post-processing-queue.js";
+import { parseWorkerCount, planReplicaWorkers, spawnReplicaWorkers, parentAlive } from "./lib/replica-workers.js";
 // Shard activation (ensureWorldActive/markWorldUserCount/recordWorldActivity) now
 // lives on the live worlds router (routes/worlds.js); the parent only needs the
 // lifecycle + tick-broadcast + health helpers.
@@ -2839,8 +2863,18 @@ if (process.env.CONCORD_SQL_PROFILE === "1") {
   _sqlProfileTimer.unref?.();
 }
 
-// Sentry — only activates when SENTRY_DSN is set; completely no-op otherwise
-if (process.env.SENTRY_DSN) {
+// Sentry — only activates when SENTRY_DSN is set; completely no-op otherwise.
+// Air-gap (census): the Sentry transport dials out over https (invisible
+// to the fetch guard), so init is skipped offline unless the DSN itself
+// points at a local/internal (self-hosted) Sentry.
+const _sentryDsnLocal = (() => {
+  try {
+    return _isLocalOrInternalHost(new URL(process.env.SENTRY_DSN || "").hostname);
+  } catch { return false; }
+})();
+if (process.env.SENTRY_DSN && _isAirgapEnabled() && !_sentryDsnLocal) {
+  console.log("[Sentry] Skipped under air-gap (CONCORD_AIRGAP=1): external DSN would egress.");
+} else if (process.env.SENTRY_DSN) {
   try {
     const Sentry = await import("@sentry/node");
     Sentry.init({
@@ -3607,8 +3641,13 @@ let isShuttingDown = false;
 const shutdownCallbacks = [];
 const _activeTimers = new Set();
 
-function registerShutdownCallback(callback) {
-  shutdownCallbacks.push(callback);
+function registerShutdownCallback(callback, { beforeDbClose = false, tag = null } = {}) {
+  // beforeDbClose callbacks run ahead of the database-close callback
+  // (registered at DB init): work that must land writes before the
+  // handle closes — the DTU post-processing drain — registers there.
+  if (tag) callback.__shutdownTag = tag;
+  if (beforeDbClose) shutdownCallbacks.unshift(callback);
+  else shutdownCallbacks.push(callback);
 }
 
 /**
@@ -7131,6 +7170,22 @@ if (db && !READ_REPLICA) {
     structuredLog("warn", "runtime_tables_ensure_failed", { error: e?.message });
   }
 
+  // Re-apply the saved deployment profile on boot (lib/runtime/
+  // deployment-profiles.js): its runtime effects (worker allowlist,
+  // autonomous gate, marathon default, cloudProviders) must survive a
+  // restart. CONCORD_AIRGAP=1 forces the airgapped profile here.
+  try {
+    const { reapplyDeploymentProfileOnBoot } = await import("./lib/runtime/deployment-profiles.js");
+    const applied = reapplyDeploymentProfileOnBoot(db);
+    structuredLog("info", "deployment_profile_applied", {
+      profile: applied?.profile?.id || null,
+      cloudProviders: applied?.profile?.cloudProviders ?? null,
+      airgap: _isAirgapEnabled(),
+    });
+  } catch (e) {
+    structuredLog("warn", "deployment_profile_apply_failed", { error: String(e?.message || e) });
+  }
+
   // Validate dtu_store schema before using it (Sprint 32 E6 — binary attachments)
   try {
     const columns = db.prepare("PRAGMA table_info(dtu_store)").all();
@@ -8942,9 +8997,9 @@ function authMiddleware(req, res, next) {
   const _hasAuthHeader = !!(req.headers.authorization || req.headers["x-api-key"] ||
                             req.cookies?.concord_auth || req.cookies?.concord_refresh);
   // Signed-out 30-second preview of public media (founder ruling GB-0604): the
-  // stream route itself clamps anonymous callers to the preview and refuses
+  // stream/preview routes clamp anonymous callers to the preview and refuse
   // anything not public. Exact path shape only - no other /api/media route opens up.
-  if (req.method === "GET" && !_hasAuthHeader && /^\/api\/media\/[^/]+\/stream$/.test(req.path)) return next();
+  if ((req.method === "GET" || req.method === "HEAD") && !_hasAuthHeader && /^\/api\/media\/[^/]+\/(stream|preview)$/.test(req.path)) return next();
   // Packed/waitlist: exact paths only. Status reveals no counts; capture
   // is validated, idempotent and rate-limited in the handler.
   if (req.method === "GET" && req.path === "/api/capacity-status") return next();
@@ -10658,7 +10713,11 @@ if (rateLimit) {
     // Published event pages, replies, the door and shared workouts (_EVENT_SHARE_RE): each has a limit of
     // its own (rateLimit.js). A room full of guests is one address, and 30 a minute
     // would lock most of them out of their own tickets at the door.
-    skip: (req) => _RATE_LIMIT_BYPASS_ENV || !!req.user?.id || _EVENT_SHARE_RE.test(req.path) || _HEALTH_PROBE_RE.test(req.path) || _STRIPE_WEBHOOK_RE.test(req.path) || req.path === "/api/auth/csrf-token" || req.path === "/api/metrics/vitals" || req.path === "/api/client-error" || req.path === "/api/world/perf-telemetry" || req.path === "/api/auth/register" || req.path === "/api/auth/login" || req.path === "/api/auth/refresh" || isPairedDeviceRequest(req),
+    // /api/system/health is the connection banner's poll target: it must
+    // answer for anonymous callers at poll cadence, so it is exempt from
+    // this anonymous cap and carries its own dedicated bucket instead
+    // (read.system-health, mounted on the route).
+    skip: (req) => _RATE_LIMIT_BYPASS_ENV || !!req.user?.id || _EVENT_SHARE_RE.test(req.path) || _HEALTH_PROBE_RE.test(req.path) || _STRIPE_WEBHOOK_RE.test(req.path) || req.path === "/api/system/health" || req.path === "/api/auth/csrf-token" || req.path === "/api/metrics/vitals" || req.path === "/api/client-error" || req.path === "/api/world/perf-telemetry" || req.path === "/api/auth/register" || req.path === "/api/auth/login" || req.path === "/api/auth/refresh" || isPairedDeviceRequest(req),
     keyGenerator: (req) => globalThis._ipKeyGenerator?.(req.ip) || req.ip,  // Sprint 32 (E5) IPv6-safe
     message: { ok: false, error: "Rate limit exceeded. Authenticate for higher limits.", code: "ANON_RATE_LIMIT" },
     standardHeaders: true,
@@ -11526,7 +11585,9 @@ async function tryInitWebSockets(server) {
   // Best-effort: a Redis failure logs + falls back to single-process, never
   // blocks boot.
   const _redisUrl = process.env.REDIS_URL || process.env.CONCORD_REDIS_URL || null;
-  if (_redisUrl) {
+  if (_redisUrl && !_airgapInfraUrlAllowed(_redisUrl)) {
+    structuredLog("info", "socketio_redis_adapter_skipped_airgap", { reason: "airgap_offline" });
+  } else if (_redisUrl) {
     (async () => {
       try {
         const { createAdapter } = await import("@socket.io/redis-adapter");
@@ -11635,7 +11696,9 @@ async function tryInitWebSockets(server) {
   }
 
   // Horizontal scaling: attach Redis pub/sub adapter when REDIS_URL is set
-  if (process.env.REDIS_URL) {
+  if (process.env.REDIS_URL && !_airgapInfraUrlAllowed(process.env.REDIS_URL)) {
+    structuredLog("info", "socketio_redis_adapter_skipped_airgap", { reason: "airgap_offline" });
+  } else if (process.env.REDIS_URL) {
     try {
       const { createAdapter } = await import("@socket.io/redis-adapter");
       const { createClient } = await import("redis");
@@ -14953,7 +15016,7 @@ if (_publicFeedBackfillOn) {
   }
 }
 
-const SEED_INFO = { ok:false, loaded:false, count:0, path:"./dtus.js", error:null, source:"none" };
+const SEED_INFO = { ok:false, loaded:false, count:0, path:"data/seed", error:null, source:"none" };
 
 async function tryLoadSeedDTUs() {
   // 1. Try JSON seed packs first (preferred — fastest, grouped by part)
@@ -14999,63 +15062,13 @@ async function tryLoadSeedDTUs() {
     }
   }
 
-  // 2. Try legacy JSONL pack format (data/dtu-packs/)
-  const packDir = path.join(DATA_DIR, "dtu-packs");
-  const manifestPath = path.join(packDir, "manifest.json");
-  if (fs.existsSync(manifestPath)) {
-    try {
-      const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf-8"));
-      const dtus = [];
-      let errors = 0;
-      for (const chunk of (manifest.chunks || [])) {
-        const chunkPath = path.join(packDir, chunk.file);
-        if (!fs.existsSync(chunkPath)) { errors++; continue; }
-        const content = fs.readFileSync(chunkPath, "utf-8");
-        const hash = crypto.createHash("sha256").update(content).digest("hex");
-        if (hash !== chunk.sha256) {
-          console.warn(`[DTU-Pack] Hash mismatch: ${chunk.file} (expected ${chunk.sha256.slice(0,12)}, got ${hash.slice(0,12)})`);
-          errors++;
-          continue;
-        }
-        for (const line of content.trim().split("\n")) {
-          if (!line.trim()) continue;
-          try { dtus.push(JSON.parse(line)); } catch { errors++; }
-        }
-      }
-      if (dtus.length > 0) {
-        SEED_INFO.ok = true; SEED_INFO.loaded = true;
-        SEED_INFO.count = dtus.length; SEED_INFO.source = "dtu-packs";
-        SEED_INFO.path = packDir;
-        if (errors) SEED_INFO.error = `${errors} pack error(s)`;
-        structuredLog("info", "dtu_pack_loaded", { count: dtus.length, chunks: manifest.chunks.length });
-        return dtus;
-      }
-    } catch (e) {
-      console.warn(`[DTU-Pack] Failed to load packs: ${e.message}`);
-    }
-  }
-
-  // 3. Fallback to dtus.js monolithic import (deprecated — logs startup tax)
-  try {
-    console.warn("[Seed] JSON packs not found — falling back to monolithic dtus.js import (deprecated).");
-    console.warn("[Seed] To reduce startup time + memory, run: node server/scripts/convert-dtus-to-seed-packs.js");
-    const t0 = Date.now();
-    const mod = await import("./dtus.js");
-    const seed = (mod?.dtus ?? mod?.default ?? mod?.DTUS ?? null);
-    const arr = Array.isArray(seed) ? seed : (Array.isArray(seed?.dtus) ? seed.dtus : []);
-    if (!Array.isArray(arr)) throw new Error("dtus.js must export an array (export const dtus = [...] or export default [...])");
-    SEED_INFO.ok = true;
-    SEED_INFO.loaded = true;
-    SEED_INFO.count = arr.length;
-    SEED_INFO.source = "dtus.js";
-    structuredLog("info", "seed_loaded", { count: arr.length, durationMs: Date.now() - t0 });
-    return arr;
-  } catch (e) {
-    SEED_INFO.ok = false;
-    SEED_INFO.loaded = false;
-    SEED_INFO.error = String(e?.message || e);
-    return [];
-  }
+  // Seed packs are the only seed source. No legacy pack or monolith
+  // fallback: a missing/broken pack directory seeds nothing and says so.
+  SEED_INFO.ok = false;
+  SEED_INFO.loaded = false;
+  SEED_INFO.error = SEED_INFO.error || "seed packs not found or empty";
+  console.warn(`[Seed] ${SEED_INFO.error} (${seedManifestPath})`);
+  return [];
 }
 
 function renderHumanDTU(dtu) {
@@ -15312,6 +15325,24 @@ async function seedIfEmpty() {
   return { ok:true, seeded:true, count:n, scope:seedCustody.scope, fallback:true };
 }
 await seedIfEmpty();
+// Hide seed-origin DTUs that are no longer in the shipped seed packs
+// (reversible, in place; user-created DTUs untouched). The packs encode
+// the keep set, so no separate list is read here.
+try {
+  const trim = applySeedTrim(STATE.dtus, readSeedPackIds(path.join(DATA_DIR, "seed")));
+  if (trim.hidden || trim.restored) {
+    // Re-set changed rows so the write-through store persists the
+    // hide/restore to its scope/visibility columns and stored JSON.
+    for (const id of trim.changedIds) {
+      const row = STATE.dtus.get(id);
+      if (row) STATE.dtus.set(id, row);
+    }
+    structuredLog("info", "seed_trim_applied", { hidden: trim.hidden, restored: trim.restored });
+    saveStateDebounced();
+  }
+} catch (e) {
+  structuredLog("warn", "seed_trim_failed", { error: String(e?.message || e) });
+}
 seedGenesisRealityAnchor();
 
 // Humanize / normalize DTUs for UI (topic titles + CRETI projection)
@@ -20370,7 +20401,7 @@ const _SYSTEM_DTU_SOURCES = new Set([
  * System bookkeeping DTUs hidden from user-facing lists, search and brain
  * context. Megas and hypers are exempt: they are the compressed knowledge,
  * and they inherit source "system" / visibility "internal" from the lattice
- * members they absorb, which hid every one of them (Ramaj, 2026-10-27).
+ * members they absorb, which hid every one of them (owner, 2026-10-27).
  * Privacy (privateDtuHiddenFrom) is applied separately and still holds.
  */
 function _isHiddenSystemDtu(d) {
@@ -21434,7 +21465,7 @@ async function initLocalEmbeddings() {
   // which npm package loads it, and Xenova's ONNX-converted models remain
   // hosted there under the same org.
   try {
-    const { pipeline } = await import("@huggingface/transformers").catch(() => ({}));
+    const { pipeline, env: _hfEnv } = await import("@huggingface/transformers").catch(() => ({}));
     if (!pipeline) {
       structuredLog("warn", "embeddings_unavailable", { reason: "transformers not installed" });
       return { ok: false, reason: "package_not_installed" };
@@ -21452,6 +21483,14 @@ async function initLocalEmbeddings() {
     // native code, so in-process every embedding held the event loop ~1s on a
     // small box (see workers/embedding-worker.js). In-process stays only as a
     // logged fallback if the worker can't start.
+    // Air-gap: embeddings must load from the local model dir only —
+    // allowRemoteModels=false, no cold download from Hugging Face. If the
+    // model was not pre-bundled, loading fails honestly below and
+    // embeddings report unavailable instead of reaching the network.
+    const _hfLocal = _configureTransformersEnv(_hfEnv);
+    if (_hfLocal) {
+      structuredLog("info", "embeddings_airgap_local_only", { localModelPath: _hfLocal.localModelPath });
+    }
     try {
       const { startEmbeddingWorker } = await import("./lib/embedding-worker-client.js");
       const embedWorker = await startEmbeddingWorker({ model: "Xenova/all-MiniLM-L6-v2", threads: _onnxThreads });
@@ -21462,6 +21501,7 @@ async function initLocalEmbeddings() {
       structuredLog("warn", "embeddings_worker_unavailable", { error: String(workerErr?.message || workerErr), fallback: "in_process" });
       EMBEDDINGS.model = await pipeline("feature-extraction", "Xenova/all-MiniLM-L6-v2", {
         session_options: { intraOpNumThreads: _onnxThreads, interOpNumThreads: 1 },
+        ...(_hfLocal ? { local_files_only: true, cache_dir: _hfLocal.cacheDir } : {}),
       });
       EMBEDDINGS.inWorker = false;
     }
@@ -27749,6 +27789,86 @@ async function maybeRunLocalUpgrade() {
 }
 // ================= END ABSTRACTION GOVERNOR =================
 
+// Post-processing for DTU creates that opt into deferral (the HTTP create
+// route): enrichment steps that scan existing records run after the new
+// record persists and the response returns, serially, off the request
+// path. A full queue sheds the job (logged) instead of running it
+// inline: inline-under-load put the scan back on the request path at
+// the busiest moment. The periodic backstop below re-runs the
+// idempotent steps; a graceful shutdown drains what is pending.
+const _dtuPostQueue = createPostProcessingQueue({
+  maxPending: parsePostQueueMax(),
+  onError: (err, label) => structuredLog("warn", "dtu_post_processing_failed", {
+    label,
+    error: String(err?.message || err),
+  }),
+  onDrop: (label, reason) => structuredLog("warn", "dtu_post_processing_dropped", { label, reason }),
+});
+function _enqueueDtuPostProcessing(run, opts) {
+  _dtuPostQueue.enqueue(run, opts);
+}
+
+// Periodic backstop for shed/lost enrichment. Only the idempotent
+// steps replay: shadow promotion (existing-pattern check makes a
+// rerun a no-op) over the most recent records, plus tier maintenance.
+// Decay, world-model reinforcement, and the institutional record are
+// not idempotent and are not replayed — a shed job loses those for
+// that record, which the drop log above makes visible.
+function _runDtuPostBackstop() {
+  _enqueueDtuPostProcessing(async () => {
+    const recent = [...STATE.dtus.values()]
+      .filter((d) => d && !isShadowDTU(d))
+      .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")))
+      .slice(0, 20);
+    for (const dtu of recent) {
+      if (!STATE.dtus.has(dtu.id)) continue;
+      try {
+        const promo = maybeShadowPromotion(dtu);
+        if (promo.promoted) {
+          pipeAudit("dtu.shadow_promotion", "Auto-promoted pattern to shadow DTU (backstop)", {
+            id: dtu.id, shadowId: promo.shadowId, invariants: promo.invariants,
+          });
+        }
+      } catch (e) { observe(e, "dtu_post_backstop_shadow_promotion"); }
+      try { await yieldToTraffic(); } catch { /* best-effort */ }
+    }
+    saveStateDebounced();
+  }, { key: "dtu-shadow-backstop", label: "dtu.backstop.shadow-promotion" });
+  _enqueueDtuPostProcessing(async () => {
+    try { enforceTierBudgets(); } catch (e) { observe(e, "tier_budget_enforcement_backstop"); }
+    try { await maybeRunLocalUpgrade(); } catch (e) { observe(e, "local_upgrade_attempt_backstop"); }
+    saveStateDebounced();
+  }, { key: "dtu-tier-maintenance", label: "dtu.backstop.tier-maintenance" });
+}
+if (!READ_REPLICA && !HEARTBEAT_ONLY && process.env.NODE_ENV !== "test") {
+  const backstopMs = Number(process.env.CONCORD_DTU_POST_BACKSTOP_MS);
+  const intervalMs = Number.isInteger(backstopMs) && backstopMs >= 0
+    ? Math.min(Math.max(backstopMs, backstopMs === 0 ? 0 : 10_000), 3_600_000)
+    : 300_000;
+  if (intervalMs > 0) {
+    const backstopTimer = setInterval(_runDtuPostBackstop, intervalMs);
+    backstopTimer.unref?.();
+  }
+}
+
+// Drain pending enrichment before the database closes, bounded so a
+// stuck job cannot hold shutdown past its budget. Enrichment that
+// lands here mutates state after the shutdown snapshot, so persist it
+// synchronously while the handle is still open.
+registerShutdownCallback(async () => {
+  const before = _dtuPostQueue.stats();
+  if (!before.pending && !before.running) return;
+  const result = await _dtuPostQueue.drain({ timeoutMs: 3000 });
+  structuredLog(result.drained ? "info" : "warn", "shutdown_dtu_post_queue_drained", {
+    drained: result.drained, pending: result.pending,
+  });
+  if (_dtuPostQueue.stats().completed > before.completed) {
+    try { saveStateSync(); } catch (e) {
+      structuredLog("warn", "shutdown_dtu_post_queue_save_failed", { error: String(e?.message || e) });
+    }
+  }
+}, { beforeDbClose: true, tag: "dtu-post-queue-drain" });
+
 async function pipelineCommitDTU(ctx, dtu, opts={}) {
   if (dtu && Array.isArray(dtu.tags)) dtu.tags = scrubStoredTags(dtu.tags);
   // DEDUP GATE: block templates and exact title dupes (system-generated only)
@@ -27854,42 +27974,49 @@ async function pipelineCommitDTU(ctx, dtu, opts={}) {
   }
   p.status = "approved";
 
-  // ===== QUALITY PIPELINE BACKEND ENHANCEMENTS =====
-  // [NEW] Coherence Audit — cross-check claims vs invariants internally
-  try {
-    const _coherence = coherenceAudit(dtu);
-    if (!_coherence.ok) {
-      pipeAudit("dtu.coherence_warning", "Internal coherence issues detected", {
-        proposalId: p.id,
-        issues: _coherence.issues.slice(0, 5)
-      });
-      // Don't reject — just warn. The DTU may still be valuable.
-    }
-  } catch (_e) { logger.debug('server', 'silent catch', { error: _e?.message }); }
+  // Quality enhancements scan existing records and never change whether
+  // this record persists, so a deferred create runs them from the
+  // post-processing queue after responding; other callers keep the
+  // original inline order.
+  const _runQualityEnhancements = () => {
+    // ===== QUALITY PIPELINE BACKEND ENHANCEMENTS =====
+    // [NEW] Coherence Audit — cross-check claims vs invariants internally
+    try {
+      const _coherence = coherenceAudit(dtu);
+      if (!_coherence.ok) {
+        pipeAudit("dtu.coherence_warning", "Internal coherence issues detected", {
+          proposalId: p.id,
+          issues: _coherence.issues.slice(0, 5)
+        });
+        // Don't reject — just warn. The DTU may still be valuable.
+      }
+    } catch (_e) { logger.debug('server', 'silent catch', { error: _e?.message }); }
 
-  // [NEW] Shadow Promotion — if pattern seen 3+ times, auto-create shadow DTU
-  try {
-    const _promo = maybeShadowPromotion(dtu);
-    if (_promo.promoted) {
-      pipeAudit("dtu.shadow_promotion", "Auto-promoted pattern to shadow DTU", {
-        proposalId: p.id,
-        shadowId: _promo.shadowId,
-        invariants: _promo.invariants
-      });
-    }
-  } catch (_e) { logger.debug('server', 'silent catch', { error: _e?.message }); }
+    // [NEW] Shadow Promotion — if pattern seen 3+ times, auto-create shadow DTU
+    try {
+      const _promo = maybeShadowPromotion(dtu);
+      if (_promo.promoted) {
+        pipeAudit("dtu.shadow_promotion", "Auto-promoted pattern to shadow DTU", {
+          proposalId: p.id,
+          shadowId: _promo.shadowId,
+          invariants: _promo.invariants
+        });
+      }
+    } catch (_e) { logger.debug('server', 'silent catch', { error: _e?.message }); }
 
-  // [NEW] Crispness Decay — reduce crispness of older DTUs on same topic
-  try {
-    const _decay = applyCrispnessDecay(dtu);
-    if (_decay.decayed > 0) {
-      pipeAudit("dtu.crispness_decay", `Decayed ${_decay.decayed} older DTUs on overlapping topic`, {
-        proposalId: p.id,
-        decayed: _decay.decayed
-      });
-    }
-  } catch (_e) { logger.debug('server', 'silent catch', { error: _e?.message }); }
-  // ===== END QUALITY PIPELINE BACKEND ENHANCEMENTS =====
+    // [NEW] Crispness Decay — reduce crispness of older DTUs on same topic
+    try {
+      const _decay = applyCrispnessDecay(dtu);
+      if (_decay.decayed > 0) {
+        pipeAudit("dtu.crispness_decay", `Decayed ${_decay.decayed} older DTUs on overlapping topic`, {
+          proposalId: p.id,
+          decayed: _decay.decayed
+        });
+      }
+    } catch (_e) { logger.debug('server', 'silent catch', { error: _e?.message }); }
+    // ===== END QUALITY PIPELINE BACKEND ENHANCEMENTS =====
+  };
+  if (!opts.deferPostProcessing) _runQualityEnhancements();
 
   // Save a lightweight rollback of just this DTU (not full state snapshot —
   // pipeSnapshot() was serializing the ENTIRE state on every DTU write,
@@ -27972,18 +28099,8 @@ async function pipelineCommitDTU(ctx, dtu, opts={}) {
       }
     } catch (_e) { logger.debug('server', 'silent catch', { error: _e?.message }); }
 
-    // ===== AUTO WORLD MODEL UPDATE =====
-    // Every new DTU feeds into the world model: extract entities, detect relations,
-    // find contradictions, update confidence. This makes the world model self-correcting.
-    try { autoUpdateWorldModel(dtu); } catch (e) { observe(e, "auto_world_model_update_on_dtu"); }
-    // ===== END AUTO WORLD MODEL UPDATE =====
-
     // ===== SEMANTIC EMBEDDING (async, never blocks) =====
     embedDTU(dtu).catch(() => {});
-
-    // Keep high-tier sparse & maintain metrics periodically
-    try { enforceTierBudgets(); } catch (e) { observe(e, "tier_budget_enforcement_post_dtu"); }
-    try { await maybeRunLocalUpgrade(); } catch (e) { observe(e, "local_upgrade_attempt_post_dtu"); }
 
     p.status = "installed";
     p.install = { installedAt: nowISO() };
@@ -27991,8 +28108,41 @@ async function pipelineCommitDTU(ctx, dtu, opts={}) {
     pipeWal("proposal.install", { id: p.id, action: p.action });
     pipeAudit("dtu.commit", `DTU committed: ${dtu.title}`, { id: dtu.id, proposalId: p.id, hash: dtu.hash });
 
-    // Record to institutional memory (fire-and-forget)
-    try { recordInstitutionalDecision(STATE, { category: "quality_observation", domain: "dtu", action: "commit", detail: dtu.title?.slice(0, 120), context: { dtuId: dtu.id, source: dtu.source, proposalId: p.id } }); } catch (_e) { logger.debug('server', 'silent', { error: _e?.message }); }
+    // Enrichment that scans existing records: world-model update,
+    // institutional-memory record, and (for a deferred create) the
+    // quality enhancements skipped above. None of it changes whether
+    // this record persists, so a deferred create runs it from the
+    // post-processing queue after responding. A failure there is
+    // logged by the queue and never rolls back the persisted record.
+    const _runPostPersistEnrichment = () => {
+      // A deferred job can land after the record was deleted; enriching
+      // a record that no longer exists would resurrect its side effects.
+      if (opts.deferPostProcessing && !STATE.dtus.has(dtu.id)) return;
+      if (opts.deferPostProcessing) _runQualityEnhancements();
+      // Every new DTU feeds into the world model: extract entities,
+      // detect relations, find contradictions, update confidence.
+      try { autoUpdateWorldModel(dtu); } catch (e) { observe(e, "auto_world_model_update_on_dtu"); }
+      try { recordInstitutionalDecision(STATE, { category: "quality_observation", domain: "dtu", action: "commit", detail: dtu.title?.slice(0, 120), context: { dtuId: dtu.id, source: dtu.source, proposalId: p.id } }); } catch (_e) { logger.debug('server', 'silent', { error: _e?.message }); }
+      // Persist enrichment mutations (shadow records, decay markers,
+      // world-model changes) that landed after the create's own save.
+      if (opts.deferPostProcessing) saveStateDebounced();
+    };
+    // Whole-store maintenance: tier budgets scan every record and the
+    // local upgrade can synthesize new ones. Coalesced when deferred so
+    // a burst of creates schedules it once, not once per create.
+    const _runTierMaintenance = async () => {
+      try { enforceTierBudgets(); } catch (e) { observe(e, "tier_budget_enforcement_post_dtu"); }
+      try { await maybeRunLocalUpgrade(); } catch (e) { observe(e, "local_upgrade_attempt_post_dtu"); }
+      if (opts.deferPostProcessing) saveStateDebounced();
+    };
+
+    if (opts.deferPostProcessing) {
+      await _enqueueDtuPostProcessing(_runPostPersistEnrichment, { label: "dtu.create.enrichment" });
+      await _enqueueDtuPostProcessing(_runTierMaintenance, { key: "dtu-tier-maintenance", label: "dtu.create.tier-maintenance" });
+    } else {
+      _runPostPersistEnrichment();
+      await _runTierMaintenance();
+    }
 
     return { ok:true, dtu, proposalId: p.id };
   } catch (e) {
@@ -28560,7 +28710,10 @@ register("dtu", "create", async (ctx, input) => {
     dtu.meta.skipAutoTag = true;
   }
 
-  const _commit = await pipelineCommitDTU(ctx, dtu, { op: 'dtu.create', allowRewrite: true, userInitiated: isUserInitiated, promotePublic: typeof _promotePublic !== 'undefined' && _promotePublic, contentClass: dtu.contentClass, ...(_publicFeedItem ? { minScore: 1 } : {}), ...(_autoSourceCitation ? { minScore: 1 } : {}) });
+  // Deferral is set by the HTTP create route on the server-made ctx,
+  // never from caller input: internal macro callers keep synchronous
+  // enrichment because they may read its effects immediately.
+  const _commit = await pipelineCommitDTU(ctx, dtu, { op: 'dtu.create', allowRewrite: true, userInitiated: isUserInitiated, promotePublic: typeof _promotePublic !== 'undefined' && _promotePublic, contentClass: dtu.contentClass, deferPostProcessing: ctx?.deferDtuPostProcessing === true, ...(_publicFeedItem ? { minScore: 1 } : {}), ...(_autoSourceCitation ? { minScore: 1 } : {}) });
   if (!_commit || _commit.ok === false) {
     ctx.log("dtu.create.reject", `DTU not committed: ${title}`, { id: dtu.id, reason: _commit?.error });
     return {
@@ -31471,7 +31624,7 @@ Available tools:
 - conkay_ir_schema: Worked Design IR example and contract hints. Params: {}
 - conkay_compile_brief: Turn a short design sentence into Design IR. Missing sizes stay missing. Params: {"brief": "biped robot 60 kg, thigh 0.4 m, stance 0.2 m, foot 0.08 m"}
 - conkay_design: Size or check an engineered part, or build a concept 3D assembly (stand, bracket, beam, robot, enclosure) from a plain-language spec. Params: {"text": "the design in words"}
-- generate_3d: Free-form 3D model (creature, prop, figurine) on Concord's GPU. Not for engineered parts. Params: {"prompt": "the object"}
+- generate_3d: Free-form 3D model (creature, prop, figurine) from a prompt or an attached image. Not for engineered parts. Params: {"prompt": "the object"}
 - generate_image: Generate an image on Concord's GPU. Params: {"prompt": "describe the image", "size": "1024x1024"}
 ${_operatorToolLines}
 Rules for tool use:
@@ -31597,6 +31750,9 @@ ${_operatorV6Block}` : "";
       // (the shared executeToolCall reads ctx.scopedDomain). Null = unscoped.
       scopedDomain: typeof input?.lens === "string" && input.lens.trim() ? input.lens.trim().slice(0, 64) : null,
       chatTransport: _genBudget.transport,
+      chatImages: Array.isArray(input?.images) ? input.images : undefined,
+      chatImageB64: typeof input?.imageB64 === "string" ? input.imageB64
+        : (typeof input?.imageBase64 === "string" ? input.imageBase64 : undefined),
       chatGenDeadlineMs: _genBudget.deadlineMs,
       // Streaming and socket turns keep the 120s concept cap (SSE keep-alives
       // hold the proxy). A JSON turn replaces it with the time still left so
@@ -31694,6 +31850,9 @@ ${_operatorV6Block}` : "";
               eng.fetchRenderedPage(browseUrl, { selector: browseSelector }),
               new Promise((_, rej) => { setTimeout(() => rej(new Error("browse_url timeout")), 15000); }),
             ]);
+            if (page && page.ok === false) {
+              return { tool: call.tool, ok: false, url: browseUrl, error: page.error || "browse_url failed", ...(page.offline ? { offline: true, code: page.code } : {}) };
+            }
             return {
               tool: call.tool, ok: true,
               url: browseUrl,
@@ -35895,7 +36054,7 @@ register("system", "status", (_ctx, _input) => {
 // System domain (dream/autogen/evolution/synthesize) — powered by 6-stage autogen pipeline
 register("system", "dream", async (ctx, input) => {
   // Dream: gap-filling + creative hypotheses via 6-stage pipeline
-  if (!STATE.dtus.size) return { ok: false, error: "No DTUs to dream from. Seed dtus.js first." };
+  if (!STATE.dtus.size) return { ok: false, error: "No DTUs to dream from. Seed packs are empty." };
 
   const ollamaCallback = getSubconsciousOllamaCallback();
 
@@ -43079,6 +43238,11 @@ app.get("/api/promotion/queue", asyncHandler(async (req, res) => {
 // short-lived and visit-specific (the room ACL is the actual privacy layer,
 // not the TURN handshake).
 app.get("/api/webrtc/ice-servers", asyncHandler(async (_req, res) => {
+  // Air-gap (census): public STUN/TURN are browser UDP egress CSP cannot
+  // govern — serve no external ICE servers offline (host candidates only).
+  if (_isAirgapEnabled()) {
+    return res.json({ ok: true, iceServers: [], source: "airgap_offline", offline: true });
+  }
   // Static STUN baseline — works for ~80% of users without any external
   // dependency. STUN is free; Google's public servers are the de-facto
   // reference. We always include these.
@@ -43749,7 +43913,9 @@ const MCP_TOOLS_REQUIRE_REAL_AUTH = new Set([
   "conkay_compile_brief",
   // Tools that return operator, account, vault, financial, or personal
   // data — real auth only; the public corpus reads (dtu_*/atlas_*/lens_*)
-  // and aggregate status tools stay anonymous by design.
+  // stay anonymous by design. Aggregate diagnostics/status tools
+  // (pod_*/schema_status/federation_peers/brain_status) are in this set
+  // too — they describe the deployment, not the public corpus.
   // (browser_check_coins and browser_check_rate_limits are in the
   // on-host-or-real tier: lib/mcp-local-guard.js.)
   "vault_stats",
@@ -43790,6 +43956,11 @@ const MCP_TOOLS_REQUIRE_REAL_AUTH = new Set([
   "capability_list_templates",
   "dila_status",
   "dila_workers",
+  "pod_status",
+  "schema_status",
+  "pod_schema_list",
+  "federation_peers",
+  "brain_status",
   "concordia_list_assemblies",
   // Tools that write state or act on the operator's behalf — real auth only.
   "vault_write",
@@ -45378,7 +45549,11 @@ import createBrainsRouter from "./routes/brains.js";
 try { app.use("/api/brains", createBrainsRouter({ db, requireAuth, requireRole })); } catch (e) { structuredLog("warn", "brains_routes_skip", { error: e.message }); }
 
 import createChannelsRouter from "./routes/channels.js";
-try { app.use("/api/channels", createChannelsRouter({ STATE, requireAuth, realtimeEmit })); } catch (e) { structuredLog("warn", "channels_routes_skip", { error: e.message }); }
+import { createOpsAgentAnswerer } from "./lib/ops-agent-gateway.js";
+// Hosted business-agent answerer (primary/fallback slots from server
+// environment only; unconfigured slots fall back to extractive answers).
+const opsDeps = { answerer: createOpsAgentAnswerer() };
+try { app.use("/api/channels", createChannelsRouter({ STATE, requireAuth, realtimeEmit, opsDeps })); } catch (e) { structuredLog("warn", "channels_routes_skip", { error: e.message }); }
 
 import createAgentsRouter from "./routes/agents.js";
 try { app.use("/api/agents", createAgentsRouter({ db, requireAuth, STATE })); } catch (e) { structuredLog("warn", "agents_routes_skip", { error: e.message }); }
@@ -45752,6 +45927,9 @@ function _checkFederationReplay(envelope) {
 
 async function startChicken3Federation() {
   try {
+    // Air-gap census: federation is a cross-instance relay — refused
+    // offline even over a local Redis, like the messaging bridges.
+    if (_isAirgapEnabled()) return { ok:false, reason:"airgap_offline" };
     const on = (String(process.env.FEDERATION_ENABLED || "").toLowerCase() === "true") || Boolean(STATE.__chicken3?.federationEnabled);
     if (!on) return { ok:false, reason:"disabled" };
     enforceEthosInvariant("federation");
@@ -45812,6 +45990,7 @@ let _federationOutSeq = 0;
 
 // Publish DTU/event to federation channel (Redis pub/sub)
 async function federationPublish(eventType, payload) {
+  if (_isAirgapEnabled()) return { ok: false, reason: "airgap_offline" };
   if (!_c3Federation.enabled || !_c3Federation.client) {
     return { ok: false, reason: "federation_not_enabled" };
   }
@@ -46098,6 +46277,7 @@ registerHeartbeat("news-feed-warm", {
 let _realtimeFeedsRunning = false;
 let _realtimeFeedsFirstRunDone = false;
 function _runRealtimeFeeds(tickCount) {
+  if (_isAirgapEnabled()) return; // air-gap: realtime feeds are external egress
   if (_realtimeFeedsRunning) return;
   _realtimeFeedsRunning = true;
   const tick = _realtimeFeedsFirstRunDone ? tickCount : 0;
@@ -47960,6 +48140,72 @@ register("search", "query", (ctx, input) => {
   return { ok: true, query: q, count: results.length, dtus: results };
 });
 
+// Semantic search over the caller's visible DTUs. Callers (ranked search,
+// federation search) already invoke this macro and expect a results
+// array; it previously existed only in the worker runtime, which the
+// macro pool deliberately bypasses for search because the worker
+// snapshot has no viewer visibility filter. Registering it here keeps
+// the visibility rule in one place: userVisibleDTUs decides the pool,
+// semanticSearch only ranks inside it.
+register("search", "semantic", async (ctx, input = {}) => {
+  const q = String(input.q || input.query || "").slice(0, 500);
+  const embedderAvailable = isEmbeddingAvailable();
+  if (!q) return { ok: true, query: q, results: [], total: 0, mode: "none", embedderAvailable };
+  const limit = clamp(Number(input.limit || 20), 1, 100);
+  const viewerForms = viewerIdFormsFromCtx(ctx);
+  const pool = userVisibleDTUs(viewerForms.length ? viewerForms : viewerIdFromCtx(ctx));
+  const byId = new Map(pool.map((d) => [d.id, d]));
+  const shape = (dtu, score) => ({
+    id: dtu.id,
+    dtuId: dtu.id,
+    title: dtu.title || "",
+    tier: dtu.tier || "regular",
+    tags: dtu.tags || [],
+    domain: dtu.domain || null,
+    score: Math.round((score || 0) * 1000) / 1000,
+    summary: (dtu.human?.summary || dtu.cretiHuman || "").slice(0, 300),
+    createdAt: dtu.createdAt || null,
+  });
+  const hits = await semanticSearch(q, pool, { lens: input.lens || null, topK: limit });
+  const semanticResults = (hits || [])
+    .filter((hit) => byId.has(hit.id))
+    .map((hit) => shape(byId.get(hit.id), hit.score));
+  if (semanticResults.length > 0) {
+    return { ok: true, query: q, results: semanticResults, total: semanticResults.length, mode: "semantic", embedderAvailable };
+  }
+  // No embedder, no vectors for this pool, or no semantic hit: rank by
+  // keyword overlap inside the same visibility pool and label it.
+  // Returning a silent empty array here made a missing embedder look
+  // like "no matches" to every caller.
+  const tokens = [...new Set(q.toLowerCase().split(/[^a-z0-9]+/).filter((t) => t.length >= 3))];
+  const phrase = q.toLowerCase();
+  const scored = [];
+  for (const dtu of pool) {
+    if (input.lens && dtu.tier !== "hyper" && dtu.tier !== "mega") {
+      const tags = Array.isArray(dtu.tags) ? dtu.tags : [];
+      if (!tags.some((t) => String(t).toLowerCase() === String(input.lens).toLowerCase())) continue;
+    }
+    const title = String(dtu.title || "").toLowerCase();
+    const tagText = (Array.isArray(dtu.tags) ? dtu.tags.join(" ") : "").toLowerCase();
+    const body = [
+      dtu.human?.summary, dtu.cretiHuman, dtu.content,
+      ...(dtu.core?.definitions || []), ...(dtu.core?.claims || []),
+      ...(dtu.core?.invariants || []),
+    ].filter(Boolean).join(" ").toLowerCase();
+    let score = 0;
+    for (const token of tokens) {
+      if (title.includes(token)) score += 3;
+      if (tagText.includes(token)) score += 2;
+      if (body.includes(token)) score += 1;
+    }
+    if (phrase.length >= 3 && (title.includes(phrase) || body.includes(phrase))) score += 5;
+    if (score > 0) scored.push(shape(dtu, score / (tokens.length * 6 + 5)));
+  }
+  scored.sort((a, b) => b.score - a.score);
+  const results = scored.slice(0, limit);
+  return { ok: true, query: q, results, total: results.length, mode: "keyword-fallback", embedderAvailable };
+});
+
 register("search", "reindex", (_ctx, _input) => {
   try {
   rebuildSearchIndex();
@@ -49502,6 +49748,43 @@ function listedMediaMarketItems({ search, category } = {}) {
   return out;
 }
 
+
+// CI-17 material-licence gate for the DTU marketplace macros. The sold
+// content is the server-resolved DTU itself (STATE/db), never fields in
+// the request input: classification reads the DTU's provenance and the
+// hash is computed from the DTU's actual bytes / confined file, bound
+// to the generating user and to the hash recorded at list time.
+async function dtuLicenseGate(dtu, { sellerId = null, expectedHash = null, needContentHash = false } = {}) {
+  const artifact = {
+    meta: { ...(dtu?.meta || {}), tags: dtu?.marketplace?.tags || dtu?.meta?.tags || dtu?.tags || [] },
+    data: { kind: dtu?.marketplace?.contentType || dtu?.meta?.type || dtu?.type || null },
+  };
+  // Stable sold-content identity for DTUs without file/inline bytes:
+  // the content-bearing fields only (marketplace/volatile fields are
+  // excluded so listing itself does not change the hash).
+  const _hasBytes = !!(dtu?.meta?.glb_b64 || dtu?.artifact?.glb_b64
+    || dtu?.meta?.filePath || dtu?.filePath || dtu?.content);
+  const _stable = _hasBytes ? null : JSON.stringify({
+    title: dtu?.title || null, core: dtu?.core || null,
+    human: dtu?.human || null, artifact: dtu?.artifact || null,
+    content: dtu?.content || null, body: dtu?.body || null,
+    meta: dtu?.meta || null,
+  });
+  const opts = {
+    db, serverArtifact: dtu, sellerId, expectedHash, needContentHash,
+    fallbackContentBytes: _stable,
+  };
+  const { denied, classification: c } = await licenseGateCheckAsync(
+    artifact, { ...opts, needContentHash: true });
+  if (denied) return { denied };
+  return { denied: null, contentHash: c.actualContentHash, licenseClass: c.licenseClass };
+}
+function dtuOwnerId(dtu) {
+  // Server record only: meta is artifact-controlled and never an
+  // ownership or seller source.
+  return dtu?.ownerId || null;
+}
+
 register("marketplace", "list", async (ctx, input) => {
   const { dtuId, price, currency, contentType, title, description, tags, preview } = input || {};
   const dtu = resolveMarketplaceDtu(dtuId);
@@ -49517,7 +49800,7 @@ register("marketplace", "list", async (ctx, input) => {
   // concrete foreign owner" convention) so old unowned seed content stays
   // listable in single-user/local-first installs.
   const userId = ctx?.actor?.userId || ctx?.actor?.id;
-  if (dtu.ownerId && dtu.ownerId !== userId) {
+  if (dtuOwnerId(dtu) && dtuOwnerId(dtu) !== userId) {
     return { ok: false, error: "not_your_dtu" };
   }
   if (dtu.meta?.offerVersion || (musicPilot() && (dtu.meta?.type === "music_release" || contentType === "music_release"))) {
@@ -49530,6 +49813,9 @@ register("marketplace", "list", async (ctx, input) => {
   // Same rule as the public lattice: knowledge is checked before it goes on sale.
   const publishGate = publishGateDenial(dtu, { reviewedMusic: !!dtu.meta?.offerVersion });
   if (publishGate) return { ok: false, ...publishGate };
+  // CI-17: licence gate on the server-resolved DTU before it lists.
+  const _lic = await dtuLicenseGate(dtu, { sellerId: userId || "anonymous", needContentHash: true });
+  if (_lic.denied) return _lic.denied;
   // Owner private work may be local (dtu.create default) or personal (locker).
   // Block already-global / already-marketplace scopes from a second list path.
   // (Uploaded media DTUs are global/user by design — free listen-only path.)
@@ -49569,9 +49855,12 @@ register("marketplace", "list", async (ctx, input) => {
     description: description || "",
     tags: tags || dtu.meta?.tags || [],
     preview: preview || null,
-    seller: userId || dtu.meta?.createdBy,
+    seller: userId || "anonymous",
     purchases: 0, rating: null, reviews: [],
     purchaseScopes: dtu.license?.listingScopes || [],
+    // Server-computed hash of the sold bytes; purchase re-verifies it.
+    serverContentHash: _lic.contentHash || null,
+    licenseClass: _lic.licenseClass || null,
   };
 
   return { ok: true, listing: dtu.marketplace };
@@ -49672,7 +49961,12 @@ register("marketplace", "relist", async (ctx, input) => {
     if (!offer || release.dtuId !== dtuId || offer.version !== dtu.meta.offerVersion ||
         distribution(db, offer).status !== "allow") return { ok: false, error: "distribution_review_required" };
   } else if (alternativeMusicDenial(dtu)) return alternativeMusicDenial(dtu);
-  if (dtu.ownerId && dtu.ownerId !== userId) return { ok: false, error: "not_listing_owner" };
+  if (dtuOwnerId(dtu) && dtuOwnerId(dtu) !== userId) return { ok: false, error: "not_listing_owner" };
+  const _lic = await dtuLicenseGate(dtu, {
+    sellerId: userId, expectedHash: dtu.marketplace.serverContentHash || null,
+  });
+  if (_lic.denied) return _lic.denied;
+  if (_lic.contentHash) dtu.marketplace.serverContentHash = _lic.contentHash;
   dtu.marketplace.listed = true;
   delete dtu.marketplace.withdrawnAt;
   if (dtu.meta?.offerVersion) STATE.dtus.set(dtuId, dtu);
@@ -49685,6 +49979,11 @@ register("marketplace", "purchase", async (ctx, input) => {
   if (!dtu?.marketplace?.listed) return { ok: false, error: "not_listed" };
   if (alternativeMusicDenial(dtu)) return { ok: false, error: "use_music_release_checkout" };
   if (dtu.marketplace.listenOnly) return { ok: false, error: "listen_only_listing" };
+  const _lic = await dtuLicenseGate(dtu, {
+    sellerId: dtu.marketplace.seller || null,
+    expectedHash: dtu.marketplace.serverContentHash || null,
+  });
+  if (_lic.denied) return _lic.denied;
 
   const buyerId = ctx?.actor?.userId || ctx?.actor?.id;
   const grant = buyerId
@@ -49700,6 +49999,7 @@ register("marketplace", "purchase", async (ctx, input) => {
   clone.visibility = "private";
   clone.meta.purchasedAt = new Date().toISOString();
   clone.meta.owner = buyerId;
+  if (_lic.contentHash) clone.meta.serverContentHash = _lic.contentHash;
   clone.ownerId = buyerId || clone.ownerId;
   // Buyer receives a private license carrying the purchased scopes
   clone.license = dtuNormalizeLicense({
@@ -49756,6 +50056,8 @@ app.post("/api/marketplace/submit", requireAuth(), perEndpointRateLimit("marketp
       return res.status(out?.ok ? 200 : 400).json(out);
     }
     if (dtu.scope !== "personal") return res.status(400).json({ ok: false, error: "Can only list personal DTUs" });
+    const _lic = await dtuLicenseGate(dtu, { sellerId: userId, needContentHash: true });
+    if (_lic.denied) return res.status(_lic.denied.status || 403).json(_lic.denied);
 
     // Repair-brain pre-flight: catch obvious prompt-injection / harmful /
     // low-quality content before it hits the marketplace surface.
@@ -49797,6 +50099,8 @@ app.post("/api/marketplace/submit", requireAuth(), perEndpointRateLimit("marketp
       downloads: 0,
       ratings: [],
       status: "active",
+      serverContentHash: _lic.contentHash || null,
+      licenseClass: _lic.licenseClass || null,
       repairScore: repair?.score ?? null,
       repairFlags: repair?.flags ?? [],
     };
@@ -50442,6 +50746,11 @@ register("marketplace", "purchaseWithRoyalties", async (ctx, input) => {
   const dtu = resolveMarketplaceDtu(dtuId);
   if (!dtu?.marketplace?.listed) return { ok: false, error: "not_listed" };
   if (dtu.marketplace.listenOnly) return { ok: false, error: "listen_only_listing" };
+  const _lic = await dtuLicenseGate(dtu, {
+    sellerId: dtu.marketplace.seller || null,
+    expectedHash: dtu.marketplace.serverContentHash || null,
+  });
+  if (_lic.denied) return _lic.denied;
   // Money-off hard gate (economy/money-gate.js): paid DTU purchases refuse
   // before federation/balance/settlement; price-0 clones below still work.
   const moneyGate = assertPaidPurchaseAllowed(dtu.marketplace.price || 0);
@@ -50508,6 +50817,7 @@ register("marketplace", "purchaseWithRoyalties", async (ctx, input) => {
     clone.visibility = "private";
     clone.meta.purchasedAt = new Date().toISOString();
     clone.meta.owner = buyerId0;
+    if (_lic.contentHash) clone.meta.serverContentHash = _lic.contentHash;
     clone.ownerId = buyerId0 || clone.ownerId;
     clone.license = dtuNormalizeLicense({
       scopes: grant0.scopes?.length ? grant0.scopes : dtuScopesGrantedByPurchase(dtu.marketplace || {}),
@@ -50602,6 +50912,7 @@ register("marketplace", "purchaseWithRoyalties", async (ctx, input) => {
   clone.meta.purchasedFrom = dtuId;
   clone.meta.purchasedAt = new Date().toISOString();
   clone.meta.owner = buyerIdPaid;
+  if (_lic.contentHash) clone.meta.serverContentHash = _lic.contentHash;
   clone.ownerId = buyerIdPaid || clone.ownerId;
   clone.license = dtuNormalizeLicense({
     scopes: grantPaid.scopes?.length ? grantPaid.scopes : dtuScopesGrantedByPurchase(dtu.marketplace || {}),
@@ -52745,6 +53056,16 @@ mountArtifactUploadRoutes(app, {
   validateMimeType,
   saveState: () => { try { saveStateDebounced(); } catch { /* best-effort */ } },
 });
+// In-browser 3D model editor: version saves + optional capability flags.
+mountModelEditorRoutes(app, {
+  db,
+  STATE,
+  uid,
+  assertHasSpaceFor,
+  recordStorageDelta,
+  STORAGE_REASONS,
+  saveState: () => { try { saveStateDebounced(); } catch { /* best-effort */ } },
+});
 // Marketplace photos (public while on a shelf) and files (only for whoever holds the order).
 mountMarketHallRoutes(app, { STATE, makeCtx });
 
@@ -53481,6 +53802,7 @@ globalThis.__concordRunMcpTool = runMcpTool;
 try {
   mountMcpServer({
     app,
+    opsDeps,
     runMacro: runMcpTool,
     ctxFor: (extra) => {
       const _mcpDb = STATE?.db || globalThis._concordDB;
@@ -55075,9 +55397,35 @@ registerLensAction("marketplace", "sell", (ctx, artifact, _params) => {
   const musicDenied = alternativeMusicDenial(artifact.data) || alternativeMusicDenial(STATE.dtus.get(artifact.data?.dtuId));
   if (musicDenied) return musicDenied;
   // CI-17: licence-class enforcement (§5.4) — behind FF_ASSET_LICENSE_GATE.
-  const _licenseDenied = marketplaceLicenseDenial(artifact);
+  // Material licence: an owned/provenance claim verifies against the
+  // hash of the ACTUAL bytes, computed server-side from the artifact or
+  // from the server-held DTU the listing points at (dtuId/mediaId) —
+  // never a declared fileHash/glbSha256 in meta/data. A copied
+  // provenance id + copied hash on different bytes is refused; the
+  // genuine bytes list and carry the server-computed hash.
+  const _linkedDtuId = artifact.data?.dtuId || artifact.data?.mediaId
+    || artifact.meta?.dtuId || artifact.meta?.mediaId
+    || (/^\/api\/media\/([^/]+)\/stream$/.exec(String(artifact.data?.url || artifact.data?.mediaUrl || "")) || [])[1]
+    || null;
+  let _linkedDtu = _linkedDtuId ? (STATE.dtus.get(_linkedDtuId) || null) : null;
+  if (_linkedDtuId && !_linkedDtu) {
+    try { _linkedDtu = loadArchivedDtu(ctx?.db || STATE?.db || null, _linkedDtuId) || null; }
+    catch { _linkedDtu = null; }
+  }
+  const _licenseOpts = {
+    db: ctx?.db || STATE?.db || null,
+    sellerId: ctx?.actor?.userId || ctx?.actor?.id || "anonymous",
+    expectedHash: artifact.data?.serverContentHash || null,
+    needContentHash: true,
+    ...(_linkedDtu ? { serverArtifact: _linkedDtu } : {}),
+  };
+  const _licenseDenied = marketplaceLicenseDenial(artifact, _licenseOpts);
   if (_licenseDenied) return _licenseDenied;
-  artifact.data = { ...artifact.data, status: "listed", listedAt: nowISO() };
+  const _actualContent = actualContentInfo(artifact, _licenseOpts);
+  artifact.data = {
+    ...artifact.data, status: "listed", listedAt: nowISO(),
+    ...(_actualContent ? { serverContentHash: _actualContent.sha256 } : {}),
+  };
   artifact.updatedAt = nowISO();
   saveStateDebounced();
   return { ok: true, status: "listed" };
@@ -63049,18 +63397,38 @@ app.get("/api/lattice/beacon", (_req, res) => {
   }
 });
 
-// System health — guidance panel + resonance lens
-app.get("/api/system/health", (req, res) => {
+// System health — guidance panel + resonance lens. Mounted under its
+// own rate bucket (read.system-health): exempt from the anonymous
+// 30/min cap so the connection banner can poll, but never unbucketed.
+// Non-operator callers get a cached minimal payload (status + reduced
+// brains, identical for anonymous and members) computed at most every
+// 2s, without scanning the DTU store; the full operational payload is
+// operator-only and computed per request.
+let _systemHealthPublicCache = { at: 0, body: null };
+app.get("/api/system/health", perEndpointRateLimit("read.system-health"), (req, res) => {
   try {
+    if (!viewerCanSeeBrainUrls(req.user)) {
+      const now = Date.now();
+      if (!_systemHealthPublicCache.body || now - _systemHealthPublicCache.at >= 2000) {
+        _systemHealthPublicCache = {
+          at: now,
+          body: {
+            ok: true,
+            health: {
+              status: "operational",
+              brains: brainStatusForViewer(typeof getBrainStatus === "function" ? getBrainStatus() : {}, null),
+            },
+          },
+        };
+      }
+      res.setHeader("Cache-Control", "private, max-age=2");
+      return res.json(_systemHealthPublicCache.body);
+    }
+    res.setHeader("Cache-Control", "private, no-store");
     const dtus = dtusArray();
     const total = dtus.length;
     const sessions = STATE.sessions?.size || 0;
     const brainStatus = brainStatusForViewer(typeof getBrainStatus === "function" ? getBrainStatus() : {}, req.user);
-    // Instance runtime detail (uptime, memory, DTU/session counts, store
-    // status, scheduler stats) is operator-only — the same viewer scoping
-    // brainStatusForViewer applies to the brain block above. Members and
-    // anonymous callers get the status signal and nothing operational.
-    const operatorViewer = viewerCanSeeBrainUrls(req.user);
     const uptime = process.uptime();
 
     // Heartbeat liveness. `__governorTickAt` is stamped on EVERY governorTick
@@ -63124,10 +63492,7 @@ app.get("/api/system/health", (req, res) => {
           }).length,
         },
     };
-    return res.json({
-      ok: true,
-      health: operatorViewer ? health : { status: health.status, brains: brainStatus },
-    });
+    return res.json({ ok: true, health });
   } catch (e) {
     return res.status(500).json({ ok: false, error: String(e?.message || e) });
   }
@@ -63394,6 +63759,7 @@ app.get("/api/search/ranked", asyncHandler(async (req, res) => {
   const ranked = ranking.rankResults(raw, STATE, {
     q,
     userId: req.user?.id,
+    userIdForms: viewerIdFormsFromCtx(makeCtx(req)),
     allowedScopes: scopes,
     requestedDomain,
   }).slice(0, limit);
@@ -63401,7 +63767,11 @@ app.get("/api/search/ranked", asyncHandler(async (req, res) => {
   // Record into history if authenticated.
   if (req.user?.id) ranking.recordSearchHistory(req.user.id, q);
 
-  res.json({ ok: true, q, total: ranked.length, results: ranked });
+  res.json({
+    ok: true, q, total: ranked.length, results: ranked,
+    mode: semantic?.mode || "unavailable",
+    embedderAvailable: semantic?.embedderAvailable ?? null,
+  });
 }));
 
 // Search history + saved searches (per user).
@@ -63877,6 +64247,7 @@ let pgPool = null;
 
 async function initPostgres() {
   if (!PG_CONFIG.enabled) return { ok: false, reason: "PostgreSQL not configured" };
+  if (!_airgapInfraUrlAllowed(PG_CONFIG.url)) return { ok: false, reason: "airgap_offline" };
   try {
     const { default: pg } = await import("pg");
     pgPool = new pg.Pool({ connectionString: PG_CONFIG.url, min: PG_CONFIG.pool.min, max: PG_CONFIG.pool.max, idleTimeoutMillis: PG_CONFIG.pool.idleTimeoutMillis, ssl: PG_CONFIG.ssl });
@@ -63951,6 +64322,7 @@ _socketRoomBridge = createSocketRoomBridge(() => redisClient);
 
 async function initRedis() {
   if (!REDIS_CONFIG.enabled) return { ok: false, reason: "Redis not configured" };
+  if (!_airgapInfraUrlAllowed(REDIS_CONFIG.url)) return { ok: false, reason: "airgap_offline" };
   try {
     const { createClient } = await import("redis");
     redisClient = createClient({ url: REDIS_CONFIG.url });
@@ -81234,6 +81606,48 @@ if (READ_REPLICA && db) {
 
 const server = SHOULD_LISTEN ? app.listen(PORT, () => {
   structuredLog("info", "server_listening", { url: `http://localhost:${PORT}`, statusUrl: `http://localhost:${PORT}/api/status` });
+  // Optional read-replica workers (CONCORD_WORKERS, default 1 = this
+  // process alone). The primary keeps its port and all writes; replicas
+  // serve vetted pure-read GETs on the following ports for the read
+  // router / reverse proxy in front. A replica never spawns its own.
+  if (!READ_REPLICA && !HEARTBEAT_ONLY) {
+    const { total, clamped, invalid } = parseWorkerCount();
+    if (invalid) structuredLog("warn", "replica_workers_invalid_count", { detail: "CONCORD_WORKERS is not a positive integer; running single-process" });
+    if (clamped) structuredLog("warn", "replica_workers_clamped", { total });
+    if (total > 1) {
+      const { ok, plan, error } = planReplicaWorkers({ total, basePort: PORT });
+      if (!ok) {
+        structuredLog("warn", "replica_workers_not_started", { error, basePort: PORT, total });
+      } else {
+        const replicas = spawnReplicaWorkers({
+          plan,
+          entry: __serverFileURLToPath(import.meta.url),
+          log: structuredLog,
+        });
+        registerShutdownCallback(() => replicas.stop());
+        structuredLog("info", "replica_workers_started", { total, replicas: plan });
+      }
+    }
+  }
+  // A spawned replica exits when its primary is gone, even if the
+  // primary was killed before shutdown callbacks could stop it.
+  // Externally managed replicas do not carry the parent pid and are
+  // unaffected. A replica is read-only, so exiting needs no flush.
+  if (READ_REPLICA) {
+    const parentPid = Number(process.env.CONCORD_REPLICA_PARENT_PID);
+    const parentStart = process.env.CONCORD_REPLICA_PARENT_START || null;
+    if (Number.isInteger(parentPid) && parentPid > 1 && parentPid !== process.pid) {
+      const parentWatch = setInterval(() => {
+        // parentAlive also checks the start time / ppid, so a reused
+        // pid belonging to a stranger does not keep this replica alive.
+        if (!parentAlive(parentPid, parentStart)) {
+          structuredLog("warn", "replica_parent_gone_exiting", { parentPid });
+          process.exit(0);
+        }
+      }, 5000);
+      parentWatch.unref?.();
+    }
+  }
   const signalReady = () => {
     // Signal PM2 that we're ready to accept connections (ecosystem.config has wait_ready: true)
     if (typeof process.send === "function") {
@@ -97840,6 +98254,12 @@ export const __TEST__ = Object.freeze({
   _promoteClusterBatch,
   _isHiddenSystemDtu,
   userVisibleDTUs,
+  // DTU create post-processing queue (deferred enrichment): lets a test
+  // prove the response returned before enrichment ran, then drain it.
+  dtuPostQueueStats: () => _dtuPostQueue.stats(),
+  drainDtuPostQueue: (opts) => _dtuPostQueue.drain(opts),
+  runDtuPostBackstop: () => _runDtuPostBackstop(),
+  shutdownCallbackTags: () => shutdownCallbacks.map((cb) => cb.__shutdownTag || cb.name || "anon"),
   searchArchivedDtus,
   formatDtuHitsForPrompt,
   _consoRejected,
