@@ -79,7 +79,7 @@ import { personaCreateDenial, personaModifyDenial, personaListVisible, personaPr
 import { lensUpdateDenial, lensOwnerlessDenial, isOwnerlessArtifact } from "./lib/lens-update-gate.js";
 import { applyBallot, findCommentInTree, countCommentTree, appendCommentTree, applyAward, toggleSavedBy } from "./lib/forum-interactions.js";
 import { marketplaceOwnerDenial, marketplaceBuyDenial } from "./lib/marketplace-action-gate.js";
-import { marketplaceLicenseDenial } from "./lib/asset-license-gate.js";
+import { marketplaceLicenseDenial, actualContentInfo } from "./lib/asset-license-gate.js";
 import { threadModerationDenial, threadDeleteNodeDenial } from "./lib/thread-node-gate.js";
 import { collabCouncilDenial } from "./lib/collab-council-gate.js";
 
@@ -55070,9 +55070,32 @@ registerLensAction("marketplace", "sell", (ctx, artifact, _params) => {
   const musicDenied = alternativeMusicDenial(artifact.data) || alternativeMusicDenial(STATE.dtus.get(artifact.data?.dtuId));
   if (musicDenied) return musicDenied;
   // CI-17: licence-class enforcement (§5.4) — behind FF_ASSET_LICENSE_GATE.
-  const _licenseDenied = marketplaceLicenseDenial(artifact, { db: ctx?.db || STATE?.db || null });
+  // Material licence: an owned/provenance claim verifies against the
+  // hash of the ACTUAL bytes, computed server-side from the artifact or
+  // from the server-held DTU the listing points at (dtuId/mediaId) —
+  // never a declared fileHash/glbSha256 in meta/data. A copied
+  // provenance id + copied hash on different bytes is refused; the
+  // genuine bytes list and carry the server-computed hash.
+  const _linkedDtuId = artifact.data?.dtuId || artifact.data?.mediaId
+    || artifact.meta?.dtuId || artifact.meta?.mediaId
+    || (/^\/api\/media\/([^/]+)\/stream$/.exec(String(artifact.data?.url || artifact.data?.mediaUrl || "")) || [])[1]
+    || null;
+  let _linkedDtu = _linkedDtuId ? (STATE.dtus.get(_linkedDtuId) || null) : null;
+  if (_linkedDtuId && !_linkedDtu) {
+    try { _linkedDtu = loadArchivedDtu(ctx?.db || STATE?.db || null, _linkedDtuId) || null; }
+    catch { _linkedDtu = null; }
+  }
+  const _licenseOpts = {
+    db: ctx?.db || STATE?.db || null,
+    ...(_linkedDtu ? { serverArtifact: _linkedDtu } : {}),
+  };
+  const _licenseDenied = marketplaceLicenseDenial(artifact, _licenseOpts);
   if (_licenseDenied) return _licenseDenied;
-  artifact.data = { ...artifact.data, status: "listed", listedAt: nowISO() };
+  const _actualContent = actualContentInfo(artifact, _licenseOpts);
+  artifact.data = {
+    ...artifact.data, status: "listed", listedAt: nowISO(),
+    ...(_actualContent ? { serverContentHash: _actualContent.sha256 } : {}),
+  };
   artifact.updatedAt = nowISO();
   saveStateDebounced();
   return { ok: true, status: "listed" };
