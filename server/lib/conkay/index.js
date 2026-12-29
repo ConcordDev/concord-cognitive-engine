@@ -55,6 +55,7 @@ import "./physics/solvers/bracket-plate.js"; // bracket.plate — was domain-onl
 import "./physics/solvers/joint-governing-check.js";
 import "./physics/solvers/requirements.js";
 import "./physics/solvers/structural-members.js";
+import "./physics/solvers/engineering-deterministic.js";
 import "./physics/solvers/frame-structure.js";
 import "./physics/solvers/crush-paths.js";
 import "./physics/solvers/hardpoints.js";

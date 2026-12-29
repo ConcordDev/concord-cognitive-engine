@@ -11,12 +11,13 @@ import { Inputs } from './pad/Inputs';
 import { Paper } from './pad/Paper';
 import { usePad } from './pad/usePad';
 import { FeaReceipts, RobotsRoom, UnitStrip } from './Rooms';
+import { DeterministicPanel } from './DeterministicPanel';
 import { FrameDrawing } from './pad/Drawings';
 import { EngineeringPane } from './EngineeringPane';
 import { calcpadSkin } from '@/components/lens/skins/calcpad';
 import type { EngView } from './types';
 
-const ROOMS = [['pad', 'Pad'], ['frames', 'Frames'], ['calcs', 'Calcs'], ['tolerance', 'Tolerance'], ['robots', 'Robots'], ['bom', 'BOM']] as const;
+const ROOMS = [['pad', 'Pad'], ['frames', 'Frames'], ['calcs', 'Calcs'], ['tolerance', 'Tolerance'], ['robots', 'Robots'], ['bom', 'BOM'], ['workshop', 'Workshop']] as const;
 type Room = (typeof ROOMS)[number][0];
 const VIEWS: [EngView, string][] = [['geometry', 'Geometry'], ['model', 'Model'], ['loads', 'Loads'], ['materials', 'Materials'], ['analysis', 'Analysis'], ['results', 'Results'], ['physics', 'Multi-physics'], ['feed', 'News'], ['actions', 'Your files']];
 const Pane = ({ view }: { view: EngView }) => <div className={calcpadSkin}><EngineeringPane active={view} /></div>;
@@ -47,6 +48,7 @@ export function CalcPad() {
       {room === 'tolerance' && <div className={css.room}><Pane view="tolerance" /></div>}
       {room === 'robots' && <div className={css.room}><RobotsRoom /></div>}
       {room === 'bom' && <div className={css.room}><Pane view="bom" /></div>}
+      {room === 'workshop' && <div className={css.room}><DeterministicPanel /></div>}
     </div>
   );
 }
