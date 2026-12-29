@@ -75,6 +75,11 @@ export const MAX_GLB_INDEX_SCAN_ELEMENTS = 16_000_000;
 // one 4096x4096 texture (64 MiB as RGBA before mipmaps); dimensions
 // are read from the image header, never by decoding the bitmap.
 export const MAX_GLB_IMAGE_PIXELS = 16_777_216;
+// Cumulative image-header byte reads across every declared image.
+// Per-image segment caps do not bound many-image files, and data-URI
+// header reads decode base64 quartets, so total header work gets its
+// own budget: inspection must never become the denial of service.
+export const MAX_GLB_IMAGE_HEADER_READS = 262_144;
 
 /**
  * Structural pre-guard before the parser ever sees untrusted bytes:
@@ -415,6 +420,13 @@ export function inspectGlbBytes(data: ArrayBuffer): { triangles: number } {
     declared: string[];
     byteAt: (index: number) => number;
   }
+  let imageHeaderReads = 0;
+  const chargeImageRead = () => {
+    imageHeaderReads += 1;
+    if (imageHeaderReads > MAX_GLB_IMAGE_HEADER_READS) {
+      throw new Error(`This model needs over ${MAX_GLB_IMAGE_HEADER_READS.toLocaleString()} image header reads to validate and is too large for the editor.`);
+    }
+  };
   const imageReader = (image: Record<string, unknown>): ImageReader => {
     if (image.bufferView !== undefined && image.uri !== undefined) throw malformed();
     if (image.bufferView !== undefined) {
@@ -425,7 +437,8 @@ export function inspectGlbBytes(data: ArrayBuffer): { triangles: number } {
       if (!all) throw malformed();
       const start = (view.byteOffset as number | undefined) ?? 0;
       const bytes = all.subarray(start, start + (view.byteLength as number));
-      return { length: bytes.length, byteAt: (i) => bytes[i],
+      return { length: bytes.length,
+        byteAt: (i) => { chargeImageRead(); return bytes[i]; },
         declared: [(image.mimeType as string).trim().toLowerCase()] };
     }
     if (typeof image.uri !== 'string' || !image.uri.startsWith('data:')) {
@@ -441,11 +454,16 @@ export function inspectGlbBytes(data: ArrayBuffer): { triangles: number } {
       if (typeof image.mimeType !== 'string' || !image.mimeType) throw malformed();
       declared.push(image.mimeType.trim().toLowerCase());
     }
+    let cachedQuartetAt = -1;
+    let cachedQuartet = '';
     return { length, declared, byteAt: (i) => {
-      const quartet = payload.slice(Math.floor(i / 3) * 4, Math.floor(i / 3) * 4 + 4)
-        .padEnd(4, '=');
-      const decoded = atob(quartet);
-      const byte = decoded.charCodeAt(i % 3);
+      chargeImageRead();
+      const quartetAt = Math.floor(i / 3) * 4;
+      if (quartetAt !== cachedQuartetAt) {
+        cachedQuartetAt = quartetAt;
+        cachedQuartet = atob(payload.slice(quartetAt, quartetAt + 4).padEnd(4, '='));
+      }
+      const byte = cachedQuartet.charCodeAt(i % 3);
       if (!Number.isInteger(byte)) throw malformed();
       return byte;
     } };
@@ -507,8 +525,10 @@ export function inspectGlbBytes(data: ArrayBuffer): { triangles: number } {
         need(offset, 2);
         if (byteAt(offset) !== 0xff) throw malformed();
         let markerAt = offset + 1;
-        while (markerAt < length && byteAt(markerAt) === 0xff) markerAt += 1;
-        if (markerAt - offset > 16) throw malformed();
+        while (markerAt < length && byteAt(markerAt) === 0xff) {
+          markerAt += 1;
+          if (markerAt - offset > 16) throw malformed();
+        }
         need(markerAt, 1);
         const marker = byteAt(markerAt);
         offset = markerAt + 1;

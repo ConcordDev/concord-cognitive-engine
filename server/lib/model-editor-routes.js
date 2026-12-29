@@ -73,6 +73,11 @@ export const MAX_GLB_INDEX_SCAN_ELEMENTS = 16_000_000;
 // one 4096x4096 texture (64 MiB as RGBA before mipmaps); dimensions
 // are read from the image header, never by decoding the bitmap.
 export const MAX_GLB_IMAGE_PIXELS = 16_777_216;
+// Cumulative image-header byte reads across every declared image.
+// Per-image segment caps do not bound many-image files, and data-URI
+// header reads decode base64 quartets, so total header work gets its
+// own budget: inspection must never become the denial of service.
+export const MAX_GLB_IMAGE_HEADER_READS = 262_144;
 const CREATIVE_LABEL = "Concordia design via ConKay — game item, not a real-world plan.";
 
 function fail(res, status, error, extra = {}) {
@@ -615,6 +620,13 @@ function inspectGlbInner(buf, maxTriangles) {
   // actual header, and total decoded pixels are budgeted across
   // every declared image. Data-URI bytes are read a base64 quartet
   // at a time so header parsing never materialises the whole image.
+  let imageHeaderReads = 0;
+  const chargeImageRead = () => {
+    imageHeaderReads += 1;
+    if (imageHeaderReads > MAX_GLB_IMAGE_HEADER_READS) {
+      throw glbFail("image_header_budget_exceeded", 413);
+    }
+  };
   const imageReader = (image) => {
     if (image.bufferView !== undefined && image.uri !== undefined) throw malformed();
     if (image.bufferView !== undefined) {
@@ -625,7 +637,8 @@ function inspectGlbInner(buf, maxTriangles) {
       if (!all) throw malformed();
       const start = view.byteOffset ?? 0;
       const bytes = all.subarray(start, start + view.byteLength);
-      return { length: bytes.length, byteAt: (i) => bytes[i],
+      return { length: bytes.length,
+        byteAt: (i) => { chargeImageRead(); return bytes[i]; },
         declared: [image.mimeType.trim().toLowerCase()] };
     }
     if (typeof image.uri !== "string" || !image.uri.startsWith("data:")) {
@@ -640,10 +653,17 @@ function inspectGlbInner(buf, maxTriangles) {
       if (typeof image.mimeType !== "string" || !image.mimeType) throw malformed();
       declared.push(image.mimeType.trim().toLowerCase());
     }
+    let cachedQuartetAt = -1;
+    let cachedQuartet = null;
     return { length, declared, byteAt: (i) => {
-      const quartet = payload.slice(Math.floor(i / 3) * 4, Math.floor(i / 3) * 4 + 4)
-        .padEnd(4, "=");
-      return Buffer.from(quartet, "base64")[i % 3];
+      chargeImageRead();
+      const quartetAt = Math.floor(i / 3) * 4;
+      if (quartetAt !== cachedQuartetAt) {
+        cachedQuartetAt = quartetAt;
+        cachedQuartet = Buffer.from(
+          payload.slice(quartetAt, quartetAt + 4).padEnd(4, "="), "base64");
+      }
+      return cachedQuartet[i % 3];
     } };
   };
   const imageDimensions = (reader) => {
@@ -703,8 +723,10 @@ function inspectGlbInner(buf, maxTriangles) {
         need(offset, 2);
         if (byteAt(offset) !== 0xff) throw malformed();
         let markerAt = offset + 1;
-        while (markerAt < length && byteAt(markerAt) === 0xff) markerAt += 1;
-        if (markerAt - offset > 16) throw malformed();
+        while (markerAt < length && byteAt(markerAt) === 0xff) {
+          markerAt += 1;
+          if (markerAt - offset > 16) throw malformed();
+        }
         need(markerAt, 1);
         const marker = byteAt(markerAt);
         offset = markerAt + 1;

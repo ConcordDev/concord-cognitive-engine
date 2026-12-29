@@ -1129,3 +1129,40 @@ describe('cure6 image pixel budget (client)', () => {
     }
   });
 });
+
+describe('cure6 cumulative image-header work budget (client)', () => {
+  it('many aliased images cannot make header parsing scan without bound', () => {
+    const png = new Uint8Array(33);
+    const pngView = new DataView(png.buffer);
+    png.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0);
+    pngView.setUint32(8, 13, false);
+    png.set([0x49, 0x48, 0x44, 0x52], 12);
+    pngView.setUint32(16, 1, false);
+    pngView.setUint32(20, 1, false);
+    png[24] = 8; png[25] = 6;
+    const manyPngs = glbWithBin({ asset: { version: '2.0' },
+      scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }],
+      buffers: [{ byteLength: png.length }],
+      bufferViews: [{ buffer: 0, byteLength: png.length }],
+      images: Array.from({ length: 10_000 }, () =>
+        ({ bufferView: 0, mimeType: 'image/png' })),
+      accessors: [{ componentType: 5126, count: 3, type: 'VEC3' }],
+      meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }] }, png);
+    expect(() => inspectGlbBytes(manyPngs)).toThrow(/image header/i);
+
+    const jpegParts: number[] = [0xff, 0xd8];
+    for (let i = 0; i < 4095; i += 1) jpegParts.push(0xff, 0xe0, 0x00, 0x02);
+    jpegParts.push(0xff, 0xc0, 0x00, 0x11, 8, 0, 1, 0, 1, 3,
+      1, 0x11, 0, 2, 0x11, 1, 3, 0x11, 1, 0xff, 0xd9);
+    const jpeg = new Uint8Array(jpegParts);
+    const manyJpegs = glbWithBin({ asset: { version: '2.0' },
+      scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }],
+      buffers: [{ byteLength: jpeg.length }],
+      bufferViews: [{ buffer: 0, byteLength: jpeg.length }],
+      images: Array.from({ length: 20 }, () =>
+        ({ bufferView: 0, mimeType: 'image/jpeg' })),
+      accessors: [{ componentType: 5126, count: 3, type: 'VEC3' }],
+      meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }] }, jpeg);
+    expect(() => inspectGlbBytes(manyJpegs)).toThrow(/image header/i);
+  });
+});

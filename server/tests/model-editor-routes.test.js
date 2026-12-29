@@ -1288,3 +1288,36 @@ test("cure6: decoded image pixels are header-parsed and total-budgeted", () => {
     assert.equal(out.status, 400);
   }
 });
+
+test("cure6: cumulative image-header parsing work is budget-bounded", () => {
+  const png = pngHeader(1, 1);
+  const manyPngs = glbWithBin({ asset: { version: "2.0" },
+    scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }],
+    buffers: [{ byteLength: png.length }],
+    bufferViews: [{ buffer: 0, byteLength: png.length }],
+    images: Array.from({ length: 10_000 }, () =>
+      ({ bufferView: 0, mimeType: "image/png" })),
+    accessors: [{ componentType: 5126, count: 3, type: "VEC3" }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }] }, png);
+  const pngOut = inspectGlb(manyPngs);
+  assert.equal(pngOut.ok, false);
+  assert.equal(pngOut.error, "image_header_budget_exceeded");
+  assert.equal(pngOut.status, 413);
+
+  const segment = Buffer.from([0xff, 0xe0, 0x00, 0x02]);
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8]),
+    ...Array.from({ length: 4094 }, () => segment),
+    jpegHeader(1, 1).subarray(2)]);
+  const manyJpegs = glbWithBin({ asset: { version: "2.0" },
+    scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }],
+    buffers: [{ byteLength: jpeg.length }],
+    bufferViews: [{ buffer: 0, byteLength: jpeg.length }],
+    images: Array.from({ length: 20 }, () =>
+      ({ bufferView: 0, mimeType: "image/jpeg" })),
+    accessors: [{ componentType: 5126, count: 3, type: "VEC3" }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }] }, jpeg);
+  const jpegOut = inspectGlb(manyJpegs);
+  assert.equal(jpegOut.ok, false);
+  assert.equal(jpegOut.error, "image_header_budget_exceeded");
+  assert.equal(jpegOut.status, 413);
+});
