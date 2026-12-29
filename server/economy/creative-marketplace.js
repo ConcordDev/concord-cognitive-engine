@@ -341,6 +341,10 @@ export function publishArtifact(db, {
   const { actual, serverArtifact, contentBytes: gateBytes } = resolved;
   const licenseDenied = marketplaceLicenseDenial(gateArtifact, {
     db, serverArtifact, sellerId: creatorId, needContentHash: true,
+    // Server-resolved bytes/path so the gate sniffs the actual format:
+    // a GLB file named preview.png listed as type image with a
+    // restrictive source is a raw asset, whatever the listing declares.
+    filePath: resolved.filePath, contentBytes: gateBytes,
     _actual: actual, maxBytes: typeCapBytes,
   });
   if (licenseDenied) return licenseDenied;
@@ -740,6 +744,7 @@ export function purchaseArtifact(db, {
       db, serverArtifact: resolved.serverArtifact,
       sellerId: artifact.creator_id,
       expectedHash: typeof lic.serverContentHash === "string" ? lic.serverContentHash : null,
+      filePath: resolved.filePath, contentBytes: resolved.contentBytes,
       _actual: resolved.actual, maxBytes: typeCapBytes,
     });
     if (denied) return denied;

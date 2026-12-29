@@ -253,7 +253,7 @@ function meshyOkDeps(glb, calls = []) {
         return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ status: "SUCCEEDED", output: { model_urls: { glb: "https://cdn.example.test/m.glb" } } }) };
       }
       return {
-        ok: true, status: 200, headers: { get: () => null }, json: async () => ({}),
+        ok: true, status: 200, headers: { get: (n) => (n === "content-length" ? String(glb.length) : null) }, json: async () => ({}),
         arrayBuffer: async () => glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength),
       };
     },

@@ -416,6 +416,7 @@ async function fetchJson(fetchImpl, url, init, timeoutMs) {
     const declared = Number(res?.headers?.get?.("content-length"));
     if (Number.isFinite(declared) && declared > MAX_PROVIDER_JSON_BYTES) {
       body = null;
+      try { await res?.body?.cancel?.(); } catch { /* already closed */ }
     } else if (res?.body && typeof res.body.getReader === "function") {
       const reader = res.body.getReader();
       const chunks = [];
@@ -549,7 +550,8 @@ async function downloadGlb(fetchImpl, url, { timeoutMs, maxBytes }) {
   if (!(res?.ok ?? (res?.status >= 200 && res?.status < 300))) {
     return { ok: false, reason: "provider_error", error: `model download failed (HTTP ${res?.status ?? "?"})` };
   }
-  const declared = Number(res.headers?.get?.("content-length"));
+  const declaredRaw = res.headers?.get?.("content-length");
+  const declared = declaredRaw === null || declaredRaw === undefined ? NaN : Number(declaredRaw);
   if (Number.isFinite(declared) && declared > maxBytes) {
     return { ok: false, reason: "model_too_large", error: "the generated model file is too large" };
   }
@@ -572,8 +574,13 @@ async function downloadGlb(fetchImpl, url, { timeoutMs, maxBytes }) {
         chunks.push(Buffer.from(value));
       }
       buf = Buffer.concat(chunks);
-    } else {
+    } else if (Number.isFinite(declared) && declared >= 0 && declared <= maxBytes) {
+      // No stream reader (test doubles): only a declared length within
+      // the cap may use arrayBuffer(); an unbounded body is refused
+      // before it is buffered. Real fetch responses stream above.
       buf = Buffer.from(await res.arrayBuffer());
+    } else {
+      return { ok: false, reason: "provider_error", error: "model download failed (unbounded body)" };
     }
   } catch (err) {
     return { ok: false, reason: isAbort(err) ? "timeout" : "provider_unreachable", error: `model download failed (${String(err?.message || err).slice(0, 160)})` };
@@ -612,6 +619,9 @@ export async function meshyGenerate({
     created = await fetchJson(fetchImpl, `${MESHY_BASE}${route}`,
       { method: "POST", headers, body: JSON.stringify(body) }, Math.min(60_000, remain()));
   } catch (err) {
+    // Submit threw mid-flight: the provider may have accepted (and
+    // charged) the task, so the monthly reservation is kept.
+    onAccepted(null);
     return { ok: false, reason: isAbort(err) ? "timeout" : "provider_unreachable", error: String(err?.message || err) };
   }
   const taskId = created.body?.id;
@@ -689,6 +699,7 @@ export async function falGenerate({
       body: JSON.stringify({ image_url: imageUrl, mesh_simplify: 0.95, texture_size: "1024" }),
     }, Math.min(60_000, remain()));
   } catch (err) {
+    onAccepted(null); // submit may have been accepted; keep the budget
     return { ok: false, reason: isAbort(err) ? "timeout" : "provider_unreachable", error: String(err?.message || err) };
   }
   // Prefer URLs we construct from the request id; provider-returned
@@ -703,8 +714,9 @@ export async function falGenerate({
     statusUrl = `${base}/status`;
     responseUrl = base;
   }
-  if ((submitted.status >= 200 && submitted.status < 300)
-    || (isFalQueueUrl(statusUrl) && isFalQueueUrl(responseUrl))) onAccepted(requestId);
+  // Only a 2xx submit is acceptance: queue URLs riding a 402/error body
+  // are not spend, and counting them overcounts the monthly budget.
+  if (submitted.status >= 200 && submitted.status < 300) onAccepted(requestId);
   if (!isFalQueueUrl(statusUrl) || !isFalQueueUrl(responseUrl)) {
     const text = providerErrorText(submitted.body);
     const badUrl = !!(statusUrl || responseUrl);
@@ -1129,6 +1141,9 @@ export async function generate3dRemote({
           return succeed({ ...r, conceptB64: r.conceptB64 || conceptB64 }, "huggingface", "blocked_pending");
         }
         if (r?.ok && !oversize) attempts[attempts.length - 1].reason = "not_mesh";
+        if (!r?.ok && r?.reason === "rejected") {
+          return fail("rejected", "That request can't be turned into a 3D model. Describe a different object.", "moderation");
+        }
       }
     }
   }

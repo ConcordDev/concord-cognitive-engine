@@ -167,7 +167,8 @@ test("generate_3d: remote provider mesh → decimated mesh artifact data", async
     calls.push(u);
     if (u.endsWith("/openapi/v2/text-to-3d")) return { ok: true, status: 202, headers: { get: () => null }, json: async () => ({ id: "t1" }) };
     if (u.includes("/openapi/v2/tasks/")) return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ status: "SUCCEEDED", output: { model_urls: { glb: "https://cdn.example.test/m.glb" } } }) };
-    return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({}),
+    return { ok: true, status: 200, json: async () => ({}),
+      headers: { get: (n) => (n === "content-length" ? String(glb.length) : null) },
       arrayBuffer: async () => glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength) };
   };
   const r = await generate3dFromPrompt("a small owl", {

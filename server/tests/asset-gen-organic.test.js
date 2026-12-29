@@ -232,7 +232,7 @@ describe("organic pipeline: end-to-end ingest (no network)", () => {
             const u = String(url);
             if (u.endsWith("/openapi/v2/text-to-3d")) return { ok: true, status: 202, headers: { get: () => null }, json: async () => ({ id: "t1" }) };
             if (u.includes("/openapi/v2/tasks/")) return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ status: "SUCCEEDED", output: { model_urls: { glb: "https://cdn.example.test/m.glb" } } }) };
-            return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({}),
+            return { ok: true, status: 200, headers: { get: (n) => (n === "content-length" ? String(remoteGlb.length) : null) }, json: async () => ({}),
               arrayBuffer: async () => remoteGlb.buffer.slice(remoteGlb.byteOffset, remoteGlb.byteOffset + remoteGlb.byteLength) };
           },
         },
@@ -332,7 +332,7 @@ describe("organic pipeline: licence registry + daily release on throw", () => {
     const u = String(url);
     if (u.endsWith("/openapi/v2/text-to-3d")) return { ok: true, status: 202, headers: { get: () => null }, json: async () => ({ id: "t1" }) };
     if (u.includes("/openapi/v2/tasks/")) return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ status: "SUCCEEDED", output: { model_urls: { glb: "https://cdn.example.test/m.glb" } } }) };
-    return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({}),
+    return { ok: true, status: 200, headers: { get: (n) => (n === "content-length" ? String(glb.length) : null) }, json: async () => ({}),
       arrayBuffer: async () => glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength) };
   };
   const evoDb = () => {
@@ -381,7 +381,8 @@ describe("organic pipeline: licence registry + daily release on throw", () => {
       if (u === "https://queue.fal.run/fal-ai/trellis") return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ request_id: "r1" }) };
       if (u.endsWith("/status")) return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ status: "COMPLETED" }) };
       if (u === "https://queue.fal.run/fal-ai/trellis/requests/r1") return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ model_mesh: { url: "https://cdn.example.test/fal.glb" } }) };
-      return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({}),
+      return { ok: true, status: 200, json: async () => ({}),
+        headers: { get: (n) => (n === "content-length" ? String(glb.length) : null) },
         arrayBuffer: async () => glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength) };
     };
     const { r, dir } = await runOrganic({
