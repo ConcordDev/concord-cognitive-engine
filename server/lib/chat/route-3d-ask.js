@@ -18,17 +18,18 @@ const GPU_FAIL_REASONS = new Set([
   "timeout", "gpu_busy", "gpu_wrong_model", "concept_failed", "mesh_failed",
   "local_gpu_unreachable", "generation_error", "weights_missing", "empty_mesh",
   "glb_parse_failed", "health_timeout", "loading", "not_image", "not_mesh",
-  "mesh_budget",
+  "mesh_budget", "provider_unavailable", "not_configured", "daily_cap",
+  "vision_unavailable", "no_python_env", "provider_error",
 ]);
 
 export const THREE_D_BUSY_REPLY = "3D generation is busy right now. Try again in a minute.";
 export const THREE_D_UNAVAILABLE_REPLY = "3D generation is unavailable right now. Try again in a minute.";
 /** Deadline fired while the pod was working. Not the same as the card being busy. */
-export const THREE_D_TIMEOUT_REPLY_USER = "3D generation timed out before the GPU finished. Try again in a moment.";
-/** Turn still has a concept image, but not enough time left to start TRELLIS. */
+export const THREE_D_TIMEOUT_REPLY_USER = "3D generation timed out before the model finished. Try again in a moment.";
+/** Turn does not have enough time left to finish a remote generation. */
 export const MESH_BUDGET_REPLY = "This reply doesn't have enough time left to finish the 3D mesh. Try again in a moment.";
-/** JSON chat is ~85s. Concept plus a warm mesh does not fit; streaming does. */
-export const JSON_MESH_BUDGET_REPLY = "This reply doesn't have enough time for the concept image and the 3D mesh. Use the streaming chat, or try again.";
+/** JSON chat is ~85s. A remote generation does not fit; streaming does. */
+export const JSON_MESH_BUDGET_REPLY = "This reply doesn't have enough time to finish the 3D model. Use the streaming chat, or try again.";
 
 /** Creature, character, statue, or plant, and not a part the user also named. */
 export function isOrganic3dAsk(text) {
@@ -119,10 +120,9 @@ export function layoutWouldSubstitute(userText, kind) {
 }
 
 /**
- * What the user reads when generate_3d did not return a mesh.
- * "Busy" is only the pod's own word: /health busy/loading, or a busy
- * response header / gpu_busy body. A deadline and a budget skip each
- * keep their own sentence.
+ * What the user reads when generate_3d did not return a mesh. Capped,
+ * rejected and not-configured failures keep their own honest sentence;
+ * a deadline and a budget skip keep theirs.
  */
 export function plain3dFailureReply(failure, { transport } = {}) {
   const reason = String(failure?.reason || "");

@@ -1,5 +1,5 @@
 // CAD layouts become a millimetre GLB (1 unit = 1 mm) with one named node
-// per part, and that GLB is the chat message's media artifact. A TRELLIS
+// per part, and that GLB is the chat message's media artifact. A generated
 // mesh is scaled only when the prompt states a size.
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
@@ -202,7 +202,7 @@ describe("iron man and torso layouts", () => {
   });
 });
 
-describe("requested TRELLIS size", () => {
+describe("requested generated-mesh size", () => {
   test("parses a size and ignores words that are not a unit", () => {
     assert.deepEqual(parseRequestedSize("a 30 cm dragon statue"), [{ mm: 300, axis: null, raw: "30 cm" }]);
     const tall = parseRequestedSize("a 2 m tall robot");
@@ -241,17 +241,23 @@ describe("requested TRELLIS size", () => {
   test("generate_3d keeps an unsized owl and scales a 30 cm statue", async () => {
     const glb = await tinyGlb();
     const fetchImpl = async (url) => {
-      const body = String(url).endsWith("/concept")
-        ? { ok: true, png_b64: PNG }
-        : { ok: true, glb_b64: glb.toString("base64"), provider: "local-gpu:TRELLIS", faces: 4 };
-      return { json: async () => body };
+      const u = String(url);
+      if (u.endsWith("/openapi/v2/text-to-3d")) return { ok: true, status: 202, headers: { get: () => null }, json: async () => ({ id: "t1" }) };
+      if (u.includes("/openapi/v2/tasks/")) return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ status: "SUCCEEDED", output: { model_urls: { glb: "https://cdn.example.test/m.glb" } } }) };
+      return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({}),
+        arrayBuffer: async () => glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength) };
     };
-    const owl = await generate3dFromPrompt("a small owl", { fetchImpl });
+    const deps = {
+      fetchImpl, env: { MESHY_API_KEY: "test-key", GEN3D_DAILY_CAP: "10" },
+      sleep: async () => {},
+      brainChat: async () => ({ ok: true, text: JSON.stringify({ ok: true, prompt: "a small owl", category: "critter" }) }),
+    };
+    const owl = await generate3dFromPrompt("a small owl", deps);
     assert.equal(owl.ok, true);
     assert.equal(owl.units, "unitless");
     assert.equal(owl.bbox_mm, null);
     assert.equal(Math.max(...owl.mesh.positions.filter((_, i) => i % 3 === 1)), 3);
-    const dragon = await generate3dFromPrompt("a 30 cm dragon statue", { fetchImpl });
+    const dragon = await generate3dFromPrompt("a 30 cm dragon statue", deps);
     assert.equal(dragon.geometryUnits, "mm");
     assert.equal(dragon.units, "mm");
     const spans3 = [dragon.bbox_mm.length, dragon.bbox_mm.height, dragon.bbox_mm.width];

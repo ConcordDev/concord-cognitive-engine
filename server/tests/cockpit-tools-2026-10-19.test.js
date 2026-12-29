@@ -158,17 +158,24 @@ async function tinyGlb() {
   return Buffer.from(await new NodeIO().writeBinary(doc));
 }
 
-test("generate_3d: pod concept + mesh → decimated mesh artifact data", async () => {
+test("generate_3d: remote provider mesh → decimated mesh artifact data", async () => {
   const glb = await tinyGlb();
   const calls = [];
-  const fetchImpl = async (url, init) => {
-    calls.push(String(url));
-    const body = String(url).endsWith("/concept") ? { ok: true, png_b64: "iVBORw0KGgo=" } : { ok: true, glb_b64: glb.toString("base64"), provider: "local-gpu:TRELLIS", faces: 4 };
-    return { json: async () => body };
+  const fetchImpl = async (url) => {
+    const u = String(url);
+    calls.push(u);
+    if (u.endsWith("/openapi/v2/text-to-3d")) return { ok: true, status: 202, headers: { get: () => null }, json: async () => ({ id: "t1" }) };
+    if (u.includes("/openapi/v2/tasks/")) return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ status: "SUCCEEDED", output: { model_urls: { glb: "https://cdn.example.test/m.glb" } } }) };
+    return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({}),
+      arrayBuffer: async () => glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength) };
   };
-  const r = await generate3dFromPrompt("a small owl", { fetchImpl });
+  const r = await generate3dFromPrompt("a small owl", {
+    fetchImpl, env: { MESHY_API_KEY: "test-key" }, sleep: async () => {},
+    brainChat: async () => ({ ok: true, text: JSON.stringify({ ok: true, prompt: "a small owl", category: "critter" }) }),
+  });
   assert.equal(r.ok, true);
-  assert.deepEqual(calls.map((u) => u.replace(/^.*\//, "/")), ["/health", "/concept", "/health", "/mesh"]);
+  assert.equal(calls.length, 3);
+  assert.ok(calls[0].endsWith("/openapi/v2/text-to-3d"));
   assert.equal(r.mesh.triangleCount, 4);
   assert.equal(Math.max(...r.mesh.positions.filter((_, i) => i % 3 === 1)), 3, "node translation applied");
   const tri = await glbToTriangles(glb);
@@ -176,12 +183,18 @@ test("generate_3d: pod concept + mesh → decimated mesh artifact data", async (
   assert.ok(d.triangleCount <= 4);
 });
 
-test("generate_3d: a broken pod mesh engine is an honest failure, never a placeholder", async () => {
-  const fetchImpl = async (url) => ({ json: async () => (String(url).endsWith("/concept") ? { ok: true, png_b64: "iVBORw0KGgo=" } : { ok: false, reason: "generation_error", error: "ModuleNotFoundError: No module named 'trellis'" }) });
-  const r = await generate3dFromPrompt("a small owl", { fetchImpl });
+test("generate_3d: every provider failing is an honest failure, never a placeholder", async () => {
+  const fetchImpl = async () => ({ ok: false, status: 500, headers: { get: () => null }, json: async () => ({ error: "boom" }) });
+  const r = await generate3dFromPrompt("a small owl", {
+    fetchImpl, env: { MESHY_API_KEY: "test-key", FAL_KEY: "test-key" }, sleep: async () => {},
+    brainChat: async () => ({ ok: true, text: JSON.stringify({ ok: true, prompt: "a small owl", category: "critter" }) }),
+    conceptImage: async () => ({ ok: true, imageB64: "iVBORw0KGgo=" }),
+    hfGenerate: async () => ({ ok: false, reason: "no_python_env" }),
+  });
   assert.equal(r.ok, false);
-  assert.equal(r.stage, "mesh");
+  assert.equal(r.reason, "provider_unavailable");
   assert.match(r.error, /unavailable/);
+  assert.equal(r.mesh, undefined);
 });
 
 // ── 4. compute keys ─────────────────────────────────────────────────────────

@@ -178,9 +178,10 @@ export const CHAT_RESPOND_TOOLS = Object.freeze([
   },
   {
     name: "generate_3d",
-    description: "Free-form 3D model on Concord's GPU. Not for engineered parts.",
+    description: "Free-form 3D model from a prompt or image. Not for engineered parts.",
     params: {
-      prompt: { type: "string", required: true, description: "The object" },
+      prompt: { type: "string", required: false, description: "The object" },
+      imageUrl: { type: "string", required: false, description: "Image to turn into a model" },
     },
     requiresOptIn: true,
     operatorOnly: false,
@@ -249,7 +250,7 @@ export const AGENT_LOOP_TOOLS = Object.freeze([
   { name: "expert_mode", description: "Cited answer over the corpus.", params: { query: { type: "string", required: true } } },
   { name: "generate_image", description: "Generate an image.", params: { prompt: { type: "string", required: true } } },
   { name: "art_draw", description: "Draw a picture onto a new Art lens canvas as editable vector layers (no GPU).", params: { subject: { type: "string", required: false }, style: { type: "string", required: false }, size: { type: "string", required: false }, shapes: { type: "array", required: false }, svg: { type: "string", required: false } } },
-  { name: "generate_3d", description: "Free-form 3D model on the GPU pod (FLUX concept → TRELLIS mesh), returned as a rotatable mesh.", params: { prompt: { type: "string", required: true } } },
+  { name: "generate_3d", description: "Free-form 3D model from a prompt or image, returned as a rotatable mesh.", params: { prompt: { type: "string", required: false }, imageUrl: { type: "string", required: false } } },
   { name: "start_long_task", description: "Hand a big multi-step job to a background job that posts its result back.", params: { goal: { type: "string", required: true } } },
   { name: "check_long_task", description: "Progress of the user's background jobs.", params: { jobId: { type: "string", required: false } } },
   { name: "mcp_connect", description: "Connect a remote HTTP MCP server.", params: { serverId: { type: "string", required: true }, url: { type: "string", required: true } } },

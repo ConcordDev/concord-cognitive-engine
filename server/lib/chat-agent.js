@@ -399,7 +399,7 @@ Available tools (with one working example each):
   Flat pictures only. Never use this tool for a 3D model, CAD model, STL, or printable part, and never recommend an outside image service. Do not quote this instruction to the user.
 - art_draw: Draw a picture onto a new Art lens canvas (layers of editable vector strokes and shapes the user owns and can keep painting). Runs on Concord itself, no GPU. Use it for "draw / sketch / paint / illustrate X" when generate_image reports the GPU is offline, or when the user wants something editable in the Art lens. Params: {"subject": "what to draw", "style": "optional, e.g. flat, sketchy, night scene", "size": "optional WxH, square or portrait"}. You may instead pass "shapes" (rect/circle/ellipse/polygon/line/path with fill/stroke on a 1000x625 board) or "svg" markup to draw exactly what you want.
   Example: [TOOL_CALL: {"tool": "art_draw", "params": {"subject": "a red sports car on a coastal road"}}]
-- generate_3d: Generate a free-form 3D model (a creature, prop, figurine, organic or decorative object) on Concord's GPU pod; returns a rotatable 3D mesh plus its concept image. Takes a minute or two. For engineered parts (stands, brackets, beams, trusses, gearboxes, enclosures, furniture, robots) use conkay_design instead. Params: {"prompt": "the object in a few words"}
+- generate_3d: Generate a free-form 3D model (a creature, prop, figurine, organic or decorative object); returns a rotatable 3D mesh. Takes a minute or two. For engineered parts (stands, brackets, beams, trusses, gearboxes, enclosures, furniture, robots) use conkay_design instead. Params: {"prompt": "the object in a few words"}
   Example: [TOOL_CALL: {"tool": "generate_3d", "params": {"prompt": "a small ceramic owl figurine"}}]
 - mcp_connect: Connect to ANY remote MCP server over HTTP so its tools become callable (the public MCP ecosystem — GitHub, Linear, Cloudflare docs, custom internal servers, thousands more). Params: {"serverId": "a short id you choose", "url": "https://..."}. After connecting, use mcp_list to see its tools, then mcp_call to use them. Local/stdio MCP servers are not connectable this way (admin-only, separate path).
   Example: [TOOL_CALL: {"tool": "mcp_connect", "params": {"serverId": "github", "url": "https://mcp.github.com/http"}}]
@@ -2103,12 +2103,11 @@ async function _executeToolCallImpl(ctx, runMacro, lensActions, call) {
         const { designTextParams } = await import("./conkay/robot-assembly.js");
         const prompt = String(call.params.prompt || "").slice(0, 600);
         const user = typeof ctx?.userPrompt === "string" ? ctx.userPrompt : "";
-        // Engineered / CAD asks get the local layout and stop. TRELLIS runs
-        // after that layout only when the user asked for a mesh, organic,
-        // sculpted, or realistic look AND the turn can still hold a concept
-        // plus a warm mesh (~70s). A deadline that hits mid-mesh is POST
-        // /abort, not a reason to skip every chat turn. Creatures stay on
-        // generate_3d with no layout.
+        // Engineered / CAD asks get the local layout and stop. Remote 3D
+        // generation runs after that layout only when the user asked for a
+        // mesh, organic, sculpted, or realistic look AND the turn can still
+        // hold a generation (~70s+). Creatures stay on generate_3d with no
+        // layout.
         const engineered = isEngineered3dAsk(user);
         const explicitMesh = wantsExplicitMeshLook(user);
         const turnDeadlineMs = Number(ctx?.chatGenDeadlineMs) || 0;
@@ -2141,23 +2140,28 @@ async function _executeToolCallImpl(ctx, runMacro, lensActions, call) {
         }
         let g;
         if (reserveOn && gpuLeft < 800) {
-          g = { ok: false, stage: "budget", reason: "timeout", error: "3D generation timed out before the GPU finished. Try again in a moment." };
+          g = { ok: false, stage: "budget", reason: "timeout", error: "3D generation timed out before the model finished. Try again in a moment." };
         } else if (!reserveOn && turnDeadlineMs && turnDeadlineMs - Date.now() < 800) {
-          g = { ok: false, stage: "budget", reason: "timeout", error: "3D generation timed out before the GPU finished. Try again in a moment." };
+          g = { ok: false, stage: "budget", reason: "timeout", error: "3D generation timed out before the model finished. Try again in a moment." };
         } else {
           const deadlineMs = reserveOn ? gpuBudget.deadlineMs : turnDeadlineMs;
-          const timeoutMs = reserveOn ? gpuBudget.timeoutMs : (hasTimeout ? rawTimeout : 0);
           const transport = ctx?.chatTransport === "sse" || ctx?.chatTransport === "socket" || ctx?.chatTransport === "json"
             ? ctx.chatTransport
             : "";
+          const imageB64 = call.params.imageB64 || call.params.imageBase64
+            || ctx?.chatImageB64 || (Array.isArray(ctx?.chatImages) ? ctx.chatImages[0] : null) || null;
+          const imageUrl = typeof call.params.imageUrl === "string" ? call.params.imageUrl : null;
           g = await generate3dFromPrompt(prompt, {
-            ...(timeoutMs > 0 ? { conceptTimeoutMs: timeoutMs } : {}),
             ...(deadlineMs > 0 ? { deadlineMs } : {}),
-            // Always probe /health, including a stream turn that has no
-            // deadline and no transport on ctx. A busy pod fails in seconds.
-            preflight: true,
             ...(transport ? { transport } : {}),
             scaleText: [user, prompt].filter(Boolean).join("\n"),
+            imageB64, imageUrl,
+            userId: ctx?.actor?.userId || ctx?.userId || null,
+            db: ctx?.db || null,
+            ...(ctx?.brainChat ? { brainChat: ctx.brainChat } : {}),
+            // Server-built test/embedding seam (fetch/env/provider deps);
+            // ctx is constructed by the server, never by the caller.
+            ...(ctx?.gen3dDeps && typeof ctx.gen3dDeps === "object" ? ctx.gen3dDeps : {}),
           });
         }
         const conceptArtifact = async (b64) => {
@@ -2180,8 +2184,11 @@ async function _executeToolCallImpl(ctx, runMacro, lensActions, call) {
           };
         }
         const concept = g.conceptB64 ? await conceptArtifact(g.conceptB64) : null;
-        const meshArtifact = { kind: "mesh", source: "generate_3d", title: `${prompt.slice(0, 60)} (3D)`, meshKind: "generated",
+        const meshArtifact = { kind: "mesh", source: "generate_3d", title: `${(g.prompt || prompt).slice(0, 60)} (3D)`, meshKind: "generated",
           positions: g.mesh.positions, indices: g.mesh.indices, vertexCount: g.mesh.vertexCount, triangleCount: g.mesh.triangleCount,
+          ...(g.glbB64 ? { glb_b64: g.glbB64 } : {}),
+          ...(g.provider ? { generator: g.provider } : {}),
+          ...(g.licenseClass ? { licenseClass: g.licenseClass } : {}),
           color: "#a3a3a3", pass: null, feaOk: null,
           ...(g.units ? { units: g.units } : {}),
           ...(g.geometryUnits ? { geometryUnits: g.geometryUnits } : {}),
@@ -2191,7 +2198,7 @@ async function _executeToolCallImpl(ctx, runMacro, lensActions, call) {
         const generated = { tool: call.tool, ok: true, prompt, source: g.provider, seconds: g.seconds, triangleCount: g.mesh.triangleCount,
           artifact: meshArtifact, artifacts: concept ? [meshArtifact, concept] : [meshArtifact] };
         // A CAD ask returns the layout. The mesh replaces it only when the
-        // user asked for that look and TRELLIS actually finished.
+        // user asked for that look and generation actually finished.
         if (layout && !explicitMesh) {
           const extras = [meshArtifact, ...(concept ? [concept] : [])];
           const artifacts = [layout.artifact, ...extras.filter((a) => a && a !== layout.artifact)];
@@ -2472,7 +2479,7 @@ export function formatToolResults(results) {
       const sized = b && [b.length, b.height, b.width].every((n) => Number.isFinite(Number(n)) && Number(n) > 0)
         ? ` Scaled to ${b.length} mm long, ${b.height} mm tall, ${b.width} mm wide.`
         : (r.artifact?.units === "unitless" ? " It is unitless (not to scale). Do not invent dimensions." : "");
-      return `[TOOL_RESULT: generate_3d source=${r.source}] A real 3D model (${r.triangleCount} triangles, decimated from the GPU pod mesh) and its concept image are attached below for "${r.prompt}". Say the model is shown below and can be rotated; it is an AI-generated shape, not an engineered part.${sized}`;
+      return `[TOOL_RESULT: generate_3d source=${r.source}] A real 3D model (${r.triangleCount} triangles) is attached below for "${r.prompt}". Say the model is shown below and can be rotated; it is an AI-generated shape, not an engineered part.${sized}`;
     }
     if (r.tool === "conkay_build_uncertainty") {
       return `[TOOL_RESULT: ${r.tool}] Report exactly these values (Monte Carlo solver outputs): for the main checks, the utilization, its 90 % range and the probability it is not met (with the interval; when no sample failed say "under" the bound, never zero), both as written and with safety factors at 1 (whether it really breaks), what moves it most, and what was NOT varied and why. Never round a probability to zero.\n${JSON.stringify(r.result).slice(0, 6000)}`;

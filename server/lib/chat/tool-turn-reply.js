@@ -35,7 +35,7 @@ export function isRecoverableToolFailure(r) {
   return RECOVERABLE_ERROR_RE.test(err);
 }
 
-const THREE_D_USER_TIMEOUT = "3D generation timed out before the GPU finished. Try again in a moment.";
+const THREE_D_USER_TIMEOUT = "3D generation timed out before the model finished. Try again in a moment.";
 
 // Identifiers the model uses. A saved chat reply must not recite them.
 const TOOL_NAME_SCRUB = [

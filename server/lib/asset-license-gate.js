@@ -10,9 +10,13 @@
 //     as a raw asset. A DTU that IS a Mixamo FBX is refused; a creation BUILT
 //     ON Mixamo content (a spell-book, a game item) is not the raw file and
 //     is fine.
-//   * `blocked_pending` assets (all Meshy until its tier is confirmed; Tripo
-//     until its licence is known; Megascans-sourced plates) are refused as
-//     raw-asset listings while blocked.
+//   * `blocked_pending` assets (Meshy-sourced assets with no declared
+//     licence class; Tripo until its licence is known; Megascans-sourced
+//     plates) are refused as raw-asset listings while blocked.
+//   * `owned` assets declare that class at generation time (assets the
+//     primary 3D provider generated for Concord); they list freely. The
+//     declaration is per asset: older assets without it stay
+//     `blocked_pending` until reviewed, never unblocked by source alone.
 //   * Creative-mode items (design_origin "conkay_creative", §5.3) are CC
 //     DTUs whose listing must carry the label "Concordia design via ConKay —
 //     game item, not a real-world plan." A Creative listing without the
@@ -69,7 +73,7 @@ function isRawAsset(artifact, strings) {
 
 /**
  * Classify an artifact's declared provenance.
- * @returns {{ licenseClass: "tradeable"|"in_game_only"|"blocked_pending"|"unknown",
+ * @returns {{ licenseClass: "tradeable"|"owned"|"in_game_only"|"blocked_pending"|"unknown",
  *             isRawAsset: boolean, isCreative: boolean, hasCreativeLabel: boolean }}
  */
 export function classifyProvenance(artifact) {
@@ -80,10 +84,13 @@ export function classifyProvenance(artifact) {
 
   // A declared license_class (ASSET_MANIFEST row, P0-07) is authoritative
   // over marker inference; markers classify only undeclared provenance.
+  const tagDeclared = [...(Array.isArray(meta.tags) ? meta.tags : []),
+    ...(Array.isArray(data.tags) ? data.tags : [])]
+    .map((t) => /^license:(.+)$/.exec(String(t))?.[1]).find(Boolean);
   const declared = String(meta.license_class ?? meta.licenseClass ??
-    data.license_class ?? data.licenseClass ?? "");
+    data.license_class ?? data.licenseClass ?? tagDeclared ?? "");
   let licenseClass = "unknown";
-  if (["tradeable", "in_game_only", "blocked_pending"].includes(declared)) licenseClass = declared;
+  if (["tradeable", "owned", "in_game_only", "blocked_pending"].includes(declared)) licenseClass = declared;
   else if (IN_GAME_ONLY_MARKERS.some((m) => joined.includes(m))) licenseClass = "in_game_only";
   else if (BLOCKED_PENDING_MARKERS.some((m) => joined.includes(m))) licenseClass = "blocked_pending";
   else if (TRADEABLE_MARKERS.some((m) => joined.includes(m))) licenseClass = "tradeable";

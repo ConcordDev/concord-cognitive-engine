@@ -212,6 +212,34 @@ describe("organic pipeline: end-to-end ingest (no network)", () => {
       assert.ok(fs.existsSync(path.join(process.env.CONCORD_ORGANIC_UNITY_DIR, "environment", "adhoc_test1234_lods.glb")));
       const am = JSON.parse(fs.readFileSync(MANIFEST, "utf8")).assets.adhoc_test1234;
       assert.equal(am.batch, "adhoc");
+
+      // Remote provider path (mocked network): text prompt in, owned
+      // licence class and provider provenance in the manifest, no concept
+      // image invented for a text-to-3D result.
+      const remoteGlb = fs.readFileSync(adhocRaw);
+      const remote = await generateOrganicAsset({
+        id: "adhoc_remote1", plan, userId: "u-remote",
+        remoteDeps: {
+          env: { MESHY_API_KEY: "test-key", GEN3D_DAILY_CAP: "10" },
+          sleep: async () => {},
+          brainChat: async () => ({ ok: true, text: JSON.stringify({ ok: true, prompt: "a small brass compass", category: "prop" }) }),
+          fetchImpl: async (url) => {
+            const u = String(url);
+            if (u.endsWith("/openapi/v2/text-to-3d")) return { ok: true, status: 202, headers: { get: () => null }, json: async () => ({ id: "t1" }) };
+            if (u.includes("/openapi/v2/tasks/")) return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ status: "SUCCEEDED", output: { model_urls: { glb: "https://cdn.example.test/m.glb" } } }) };
+            return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({}),
+              arrayBuffer: async () => remoteGlb.buffer.slice(remoteGlb.byteOffset, remoteGlb.byteOffset + remoteGlb.byteLength) };
+          },
+        },
+      });
+      assert.equal(remote.ok, true, JSON.stringify(remote));
+      assert.equal(remote.provider, "meshy");
+      assert.equal(remote.licenseClass, "owned");
+      assert.equal(remote.conceptFile, null);
+      const rm = JSON.parse(fs.readFileSync(MANIFEST, "utf8")).assets.adhoc_remote1;
+      assert.equal(rm.licenseClass, "owned");
+      assert.equal(rm.providers.mesh, "meshy");
+      assert.equal(rm.conceptFile, null);
     } finally {
       for (const [k, v] of [["CONCORD_ORGANIC_UNITY_DIR", prev.unity], ["DATA_DIR", prev.data], ["CONCORD_NATIVE_BIBLE", prev.bible]]) {
         if (v === undefined) delete process.env[k]; else process.env[k] = v;

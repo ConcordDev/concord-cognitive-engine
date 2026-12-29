@@ -1,4 +1,4 @@
-// Chat messages keep a short artifact record. A TRELLIS mesh is the triangle
+// Chat messages keep a short artifact record. A generated mesh is the triangle
 // arrays (150 KB after decimation, up to several MB) and the session store
 // drops any artifact whose JSON is 60 KB or larger. The concept PNG already
 // lives as a private media DTU with a stream URL. Do the same for the GLB
@@ -102,6 +102,8 @@ function slimMesh(artifact, published, counts) {
     ...(artifact.color != null ? { color: artifact.color } : {}),
     ...(artifact.meshKind ? { meshKind: artifact.meshKind } : {}),
     ...(artifact.source ? { source: artifact.source } : {}),
+    ...(artifact.generator ? { generator: artifact.generator } : {}),
+    ...(artifact.licenseClass ? { licenseClass: artifact.licenseClass } : {}),
     ...(artifact.pass != null ? { pass: artifact.pass } : {}),
     ...(artifact.units ? { units: artifact.units } : {}),
     ...(artifact.geometryUnits ? { geometryUnits: artifact.geometryUnits } : {}),

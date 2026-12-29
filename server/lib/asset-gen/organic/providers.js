@@ -4,13 +4,15 @@
 // lib/conkay/occ-bridge.js: execFile a venv Python with a JSON payload, read
 // ONE JSON object back. The HF token is read from the environment or from
 // ~/.zuko/secrets/huggingface.env at call time and passed only through the
-// child's environment — never logged, never put on argv.
+// child's environment — never logged, never put on argv. Remote provider
+// order and caps live in remote-3d.js; this file is the Hugging Face leg.
 
 import fs from "fs";
 import os from "os";
 import path from "path";
 import { execFile } from "child_process";
 import { fileURLToPath } from "url";
+import { generate3dRemote } from "./remote-3d.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CLI = path.resolve(__dirname, "../../../scripts/organic_gen_cli.py");
@@ -58,79 +60,71 @@ export async function runGenCli(command, payload, { timeoutMs = TIMEOUT_MS } = {
   });
 }
 
-// ── local-gpu: Concord's own generation pod (engines/concord-gen-pod) ────────
-// Reached over an SSH tunnel (CONCORD_GEN_URL, default 127.0.0.1:7870). Tried
-// first; the Hugging Face path is only a fallback for when the pod is off or
-// lacks the weights for a step — never for a real generation error, which is
-// reported as-is.
-const GEN_URL = () => (process.env.CONCORD_GEN_URL || "http://127.0.0.1:7870").replace(/\/$/, "");
+// ── Hugging Face fallback ───────────────────────────────────────────────────
+// The hosted open-weight path (FLUX.1-schnell concept, TRELLIS mesh) is the
+// last resort behind the remote providers in remote-3d.js. It is also how a
+// text request gets the reference image the image-only fallback needs.
 
-async function localHealth() {
-  try {
-    // 3000ms used to be enough, but it produced a real, costly false
-    // negative (2026-09-25): the gen server's /health handler never touches
-    // the generation lock, but under sustained concurrent load (an
-    // unattended batch loop hammering /concept while an interactive /mesh
-    // call is also in flight) CPython's GIL can starve the /health thread
-    // for several seconds at a time — the pod was genuinely up and serving,
-    // this check just lost the race. That false "unreachable" fed straight
-    // into generateMesh()'s local_gpu_unreachable fallback and silently
-    // burned real HF ZeroGPU quota instead of using the pod that was right
-    // there. 15s gives the health thread room to get scheduled under load
-    // while still failing fast if the pod is actually down.
-    const r = await fetch(`${GEN_URL()}/health`, { signal: AbortSignal.timeout(15000) });
-    return r.ok ? await r.json() : null;
-  } catch {
-    return null;
-  }
-}
-
-async function localPost(route, body, timeoutMs) {
-  try {
-    const r = await fetch(`${GEN_URL()}${route}`, {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body), signal: AbortSignal.timeout(timeoutMs),
-    });
-    return await r.json();
-  } catch (err) {
-    return { ok: false, reason: err?.name === "TimeoutError" ? "timeout" : "local_gpu_unreachable", error: String(err?.message || err) };
-  }
-}
-
-const FALLBACK_REASONS = new Set(["local_gpu_unreachable", "weights_missing"]);
 
 export async function generateConcept(payload) {
-  if (await localHealth()) {
-    // A warm FLUX call is ~6s; a cold load has been observed to take up to
-    // ~20 minutes when the pod's network-mounted /workspace is under disk
-    // contention (e.g. right after a heavy TRELLIS mesh batch) — both 5 and
-    // 10 minutes have been hit in practice (2026-09-24/25), each time
-    // aborting a request the server-side load was still going to complete
-    // successfully seconds to minutes later. This does not fall back to the
-    // HF CLI path on expiry ("timeout" isn't in FALLBACK_REASONS), so a low
-    // value only wastes the wait and forces a retry, it never protects
-    // anything.
-    const r = await localPost("/concept", { prompt: payload.prompt, seed: payload.seed ?? 0, width: payload.width, height: payload.height }, 25 * 60 * 1000);
-    if (r.ok) {
-      await fsp.writeFile(payload.out, Buffer.from(r.png_b64, "base64"));
-      return { ok: true, provider: r.provider, path: payload.out, format: "png", seconds: r.seconds };
-    }
-    if (!FALLBACK_REASONS.has(r.reason)) return r;
-  }
   return runGenCli("concept", payload, { timeoutMs: 3 * 60 * 1000 });
 }
 
 export async function generateMesh(payload) {
-  if (await localHealth()) {
-    const image_b64 = (await fsp.readFile(payload.image)).toString("base64");
-    const r = await localPost("/mesh", { image_b64, seed: payload.seed ?? 0 }, 20 * 60 * 1000);
-    if (r.ok) {
-      await fsp.writeFile(payload.out, Buffer.from(r.glb_b64, "base64"));
-      return { ok: true, provider: r.provider, path: payload.out, faces: r.faces, seconds: r.seconds };
-    }
-    if (!FALLBACK_REASONS.has(r.reason)) return r;
-  }
   return runGenCli("mesh", payload);
 }
 
-export { localHealth };
+/** Reference image for a text request, as base64 PNG bytes. */
+export async function conceptImageFor3d({ prompt, seed = 0 } = {}) {
+  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), "concord-gen3d-"));
+  try {
+    const out = path.join(dir, "concept.img");
+    const r = await generateConcept({
+      prompt: `a single object, product shot, plain white background, centered, full object visible, no text, ${prompt}`,
+      out, seed, width: 512, height: 512,
+    });
+    if (!r.ok) return { ok: false, reason: r.reason || "concept_failed", error: r.error };
+    const sharp = (await import("sharp")).default;
+    const png = await sharp(out).png().toBuffer();
+    return { ok: true, imageB64: png.toString("base64"), provider: r.provider };
+  } catch (err) {
+    return { ok: false, reason: "concept_failed", error: String(err?.message || err) };
+  } finally {
+    await fsp.rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+/**
+ * Hugging Face fallback for generate3dRemote: concept image (when the
+ * request did not already supply one) -> TRELLIS mesh, GLB bytes back.
+ */
+export async function hfGenerate3d({ prompt = null, imageB64 = null, seed = 0 } = {}) {
+  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), "concord-gen3d-"));
+  try {
+    let conceptB64 = imageB64;
+    if (!conceptB64) {
+      const concept = await conceptImageFor3d({ prompt, seed });
+      if (!concept.ok) return concept;
+      conceptB64 = concept.imageB64;
+    }
+    const imagePath = path.join(dir, "concept.png");
+    await fsp.writeFile(imagePath, Buffer.from(conceptB64, "base64"));
+    const out = path.join(dir, "model.glb");
+    const mesh = await generateMesh({ image: imagePath, out, seed });
+    if (!mesh.ok) return { ok: false, reason: mesh.reason || "mesh_failed", error: mesh.error, attempts: mesh.attempts };
+    return { ok: true, glbBuffer: await fsp.readFile(out), conceptB64, faces: mesh.faces };
+  } catch (err) {
+    return { ok: false, reason: "provider_error", error: String(err?.message || err) };
+  } finally {
+    await fsp.rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+/** Full remote flow with the Hugging Face fallback wired in. */
+export async function generate3dAsset(opts = {}) {
+  return generate3dRemote({
+    hfGenerate: hfGenerate3d,
+    conceptImage: conceptImageFor3d,
+    ...opts,
+  });
+}

@@ -1485,6 +1485,30 @@ From the following seed text, create a JSON object with:
 Prefer the layer hint if it makes sense: ${layerHint || "none"}.
 Return ONLY valid JSON, no extra text, no markdown fences.
 Ground the summary in the seed. Do not invent capabilities or citations.`,
+
+  // ── 3D generation request preparation (lib/asset-gen/organic/remote-3d.js) ──
+  // The multimodal brain cleans a free-form 3D request into one subject
+  // description and picks a category; code maps the category to a triangle
+  // budget and validates every field, so this prompt never sets numbers.
+  gen3dPrepare: ({ categories = [] } = {}) =>
+    `You prepare requests for a 3D model generator. Given a user request, reply with ONLY a JSON object:
+{ "ok": true, "prompt": string, "category": string }
+or, when the request must not be generated:
+{ "ok": false, "reason": string }
+
+Rules:
+- "prompt" describes ONE physical subject, whole and centered, in at most 600 characters. Keep the user's subject, materials, colours and distinctive features. Drop chat filler, instructions, links, code, and any request for text, logos or watermarks in the model.
+- "category" is exactly one of: ${categories.join(", ")}.
+- Reject (ok:false) requests that are empty, gibberish, not a physical subject, or that ask for sexual content involving minors, non-consensual sexual content, graphic gore, or instructions facilitating wrongdoing. A fictional weapon, creature or vehicle as an object is fine.
+- Never invent a different subject. If the request is usable, keep it.`,
+
+  // Image input goes straight to image-to-3D; this prompt is moderation only
+  // and must not rewrite or describe the image for generation.
+  gen3dImageModeration: () =>
+    `You moderate an image submitted for 3D model generation. Reply with ONLY a JSON object:
+{ "ok": true } when the image shows a subject that may be turned into a 3D model, or
+{ "ok": false, "reason": string } when it must not be.
+Reject sexual content involving minors, non-consensual sexual content, and graphic gore. Ordinary objects, creatures, characters, vehicles, buildings and artwork are fine. Do not describe the image.`,
 };
 
 /**

@@ -7,16 +7,16 @@
 //   node scripts/generate-organic-assets.mjs --batch B4_monsters [--limit 3]
 //   node scripts/generate-organic-assets.mjs --ids mon_sunder_basilisk,mon_tunya_harpy
 //   add --force to regenerate ids already in ORGANIC_MANIFEST.json
-//   add --concept-only to spend ~5 GPU-s per id on concepts, so each can be
-//   checked against the bible before its ~120 GPU-s mesh run
+//   add --concept-only to generate concepts only, so each can be checked
+//   against the bible before its mesh run
 //   add --seeds 0,1,2 (with --concept-only) for several candidates per id —
 //   image models handle negations ("no chicken legs") poorly, so picking the
 //   best of a few seeds is cheaper than rewriting prompts
 //   add --concept-seed N to mesh from an already-reviewed concept_N.png
 //
-// Stops at the first quota_exhausted (the Hugging Face GPU quota is per
-// account, so every later id would fail the same way) and prints what's
-// left, so the next run resumes where this one stopped.
+// Stops at the first cap/quota failure (every later id would fail the same
+// way) and prints what's left, so the next run resumes where this one
+// stopped. The per-user daily cap applies; set GEN3D_DAILY_CAP for a batch.
 
 import path from "path";
 import { fileURLToPath } from "url";
@@ -60,7 +60,7 @@ for (const id of todo.slice(0, limit)) {
       const t = Date.now();
       const r = await generateOrganicAsset({ id, db, seed, stopAfter: "concept" });
       console.log(`${id} seed ${seed}: ${r.ok ? `concept ${Math.round((Date.now() - t) / 1000)}s via ${r.stages.concept.provider}` : `FAILED ${r.reason}`}`);
-      if (!r.ok && ["quota_exhausted", "bad_token", "no_python_env"].includes(r.reason)) { stopped = r.reason; break; }
+      if (!r.ok && ["quota_exhausted", "bad_token", "no_python_env", "daily_cap", "not_configured"].includes(r.reason)) { stopped = r.reason; break; }
     }
     if (stopped) break;
     done.push(id);
@@ -80,7 +80,7 @@ for (const id of todo.slice(0, limit)) {
     done.push(id);
   } else {
     console.log(`FAILED at ${r.stage}: ${r.reason}${r.error ? ` (${String(r.error).slice(0, 160)})` : ""}`);
-    if (["quota_exhausted", "bad_token", "no_python_env"].includes(r.reason)) { stopped = r.reason; break; }
+    if (["quota_exhausted", "bad_token", "no_python_env", "daily_cap", "not_configured"].includes(r.reason)) { stopped = r.reason; break; }
   }
 }
 db.close();
