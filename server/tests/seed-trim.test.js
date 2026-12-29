@@ -27,7 +27,7 @@ import { filterVisibleSearchHits, isSearchHiddenDtu } from "../lib/dtu-search-hi
 import { selectGlobalFeed } from "../lib/global-feed.js";
 import { dtuExcludedFromUserList } from "../lib/dtu-list-source.js";
 import os from "node:os";
-import { up, down } from "../migrations/581_hide_trimmed_seed_dtus.js";
+import { up, down } from "../migrations/585_hide_trimmed_seed_dtus.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SEED_DIR = path.join(__dirname, "..", "data", "seed");
@@ -198,7 +198,7 @@ describe("hidden rows excluded from surfaces", () => {
   });
 });
 
-describe("migration 581 up/down round-trip", () => {
+describe("migration 585 up/down round-trip", () => {
   function fixtureDb() {
     const db = new DatabaseSync(":memory:");
     db.exec(`CREATE TABLE dtus (
