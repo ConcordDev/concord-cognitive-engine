@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { DailyQuote } from '@/lib/splash/daily-quotes';
-import { splashQuoteFont, splashWordmarkFont } from './fonts';
+import { splashWordmarkFont } from './fonts';
+import { DailyQuoteFigure } from './DailyQuoteFigure';
 import { TRY_LENSES } from '@/lib/try-lenses';
 import styles from './SplashHome.module.css';
 
@@ -23,9 +24,11 @@ interface SplashHomeProps {
 /**
  * The eclipse continues behind the account form and the AI choice.
  *
- * Server Component on purpose: the quote is chosen by the caller on the
- * server, so the markup is final HTML with nothing for the client to
- * recompute (no hydration mismatch, no flash on load).
+ * Server Component: the quote is chosen by the caller for first
+ * paint, then DailyQuoteFigure corrects it to the visitor's date —
+ * / is a cached static shell, so the cached quote can lag a day
+ * boundary. Initial client render matches the server quote, so
+ * there is no hydration mismatch.
  */
 export function SplashHome({ quote }: SplashHomeProps) {
   return (
@@ -54,10 +57,7 @@ export function SplashHome({ quote }: SplashHomeProps) {
           <li>That market isn&apos;t on yet. We&apos;re finishing the tools first.</li>
         </ul>
         <a href="#try-these">Try these ↓</a>
-        <figure>
-          <blockquote className={splashQuoteFont.className}>“{quote.text}”</blockquote>
-          <figcaption>{quote.author}</figcaption>
-        </figure>
+        <DailyQuoteFigure initialQuote={quote} />
         <h3 className={styles.tryTitle}>See it work</h3>
         <a href={SPLASH_SHOWCASE_HREF} className={styles.tryItem} data-testid="splash-showcase">
           <span className={styles.tryName}>What ConKay built</span>

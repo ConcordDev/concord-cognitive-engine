@@ -21,7 +21,7 @@ vi.mock('@/components/lens/SessionRail', () => ({ SessionRail: () => <div data-t
 // Home's own panels are covered in home-desk.test.tsx.
 vi.mock('@/components/hub/HomeDesk', () => ({ HomeDesk: ({ start }: { start: React.ReactNode }) => <div data-testid="home-desk">{start}</div> }));
 
-import LensHubPage from '@/app/hub/page';
+import LensHubPage from '@/app/(public)/hub/page';
 import { GuestProvider } from '@/lib/guest';
 import { TRY_LENSES } from '@/lib/try-lenses';
 import { SPLASH_TRY_LENSES } from '@/components/splash/SplashHome';
@@ -122,6 +122,9 @@ describe('calm hub', () => {
     fireEvent.change(screen.getByLabelText('Search apps'), { target: { value: 'music' } });
     expect(screen.queryByTestId('calm-hub')).toBeNull();
     window.history.pushState(null, '', '/hub');
+    // The static shell reads ?view= from the URL on popstate (real
+    // back navigation), not useSearchParams.
+    window.dispatchEvent(new PopStateEvent('popstate'));
     rerender(<LensHubPage />);
     expect(screen.getByTestId('calm-hub')).toBeTruthy();
     fireEvent.click(screen.getByTestId('calm-hub-explore'));
