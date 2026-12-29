@@ -1,0 +1,19 @@
+// Customer routing for operator-provisioned business agents: one
+// route row per customer identity, plus the escalation owner-alert
+// timestamp. Append-only; lib/ops-provisioning.js also ensures this
+// schema at runtime so the tools work before migrate runs.
+
+import { ensureOpsSchema, forgetOpsSchema } from "../lib/ops-provisioning.js";
+
+export function up(db) {
+  ensureOpsSchema(db, { force: true });
+}
+
+export function down(db) {
+  db.exec("DROP TABLE IF EXISTS ops_customer_routes;");
+  const cols = db.prepare("PRAGMA table_info(ops_escalations)").all().map((c) => c.name);
+  if (cols.includes("notified_at")) {
+    db.exec("ALTER TABLE ops_escalations DROP COLUMN notified_at;");
+  }
+  forgetOpsSchema(db);
+}

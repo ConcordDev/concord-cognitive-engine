@@ -25,7 +25,7 @@ import {
   CHANNELS,
 } from "../channels/index.js";
 import logger from "../logger.js";
-import { handlePairingStart, isPairingStartText, payloadContainsPairingCode, answerPairedBusinessMessage, unpairPairedIdentity } from "../lib/ops-provisioning.js";
+import { handlePairingStart, isPairingStartText, payloadContainsPairingCode, answerPairedBusinessMessage, unpairPairedIdentity, handleCustomerStart, isCustomerStartText, answerCustomerBusinessMessage } from "../lib/ops-provisioning.js";
 
 /**
  * Create the channels router.
@@ -36,7 +36,19 @@ import { handlePairingStart, isPairingStartText, payloadContainsPairingCode, ans
  * @param {function} [deps.realtimeEmit] - WebSocket emit helper
  * @returns {express.Router}
  */
-export default function createChannelsRouter({ STATE, requireAuth, realtimeEmit } = {}) {
+export default function createChannelsRouter({ STATE, requireAuth, realtimeEmit, opsDeps } = {}) {
+  // Owner escalation alert over the same bot: only a telegram:<id>
+  // paired identity is reachable here; anything else stays logged.
+  const notifyEscalation = typeof opsDeps?.notifyEscalation === "function"
+    ? opsDeps.notifyEscalation
+    : async ({ business, question, owner_identity }) => {
+      const match = /^telegram:(\d{1,20})$/.exec(String(owner_identity || ""));
+      if (!match) return false;
+      const text = `New customer question for ${business?.name || "your business"} needs your review:\n\n${String(question || "").slice(0, 500)}`;
+      const sent = await telegram.sendMessage(match[1], text);
+      return sent?.ok !== false;
+    };
+  const effectiveOpsDeps = { ...(opsDeps || {}), notifyEscalation };
   const router = express.Router();
 
   // Auth middleware for protected endpoints
@@ -177,7 +189,7 @@ export default function createChannelsRouter({ STATE, requireAuth, realtimeEmit 
       let routed = null;
       try {
         routed = await answerPairedBusinessMessage(
-          opsDb, `telegram:${normalized.userId}`, normalized.text);
+          opsDb, `telegram:${normalized.userId}`, normalized.text, effectiveOpsDeps);
       } catch (err) {
         logger.error("channels", "Paired business routing failed", { error: err.message });
       }
@@ -189,6 +201,58 @@ export default function createChannelsRouter({ STATE, requireAuth, realtimeEmit 
         }
         return res.json({
           ok: true, handled: true, ops_agent: true,
+          business_id: routed.business_id, escalated: !!routed.escalated,
+        });
+      }
+    }
+
+    // Customer entry: /start biz_<slug> binds this private identity
+    // to that business's agent. Same fail-closed webhook-secret rule
+    // as pairing — a forgeable update must not bind or speak as a
+    // customer. Group chats never route.
+    if (secretToken && opsDb && normalized.type === "message" && !normalized.isGroup
+      && isCustomerStartText(normalized.text)) {
+      let entered = null;
+      try {
+        entered = handleCustomerStart(opsDb, normalized.text, {
+          customerId: `telegram:${normalized.userId}`,
+        }, effectiveOpsDeps);
+      } catch (err) {
+        logger.error("channels", "Customer entry failed", { error: err.message });
+      }
+      if (entered) {
+        if (entered.answer) {
+          telegram.sendMessage(normalized.chatId, entered.answer).catch((err) => {
+            logger.error("channels", "Customer entry reply send failed", { error: err.message });
+          });
+        }
+        return res.json({
+          ok: true, handled: true, ops_customer: true,
+          business_id: entered.business_id || null, entered: !!entered.ok,
+        });
+      }
+    }
+
+    // Routed customer identity: private messages answer through the
+    // entered business's agent (paired-owner routing above wins when
+    // an identity is both).
+    if (secretToken && opsDb && normalized.type === "message" && !normalized.isGroup
+      && normalized.text && !normalized.text.trim().startsWith("/")) {
+      let routed = null;
+      try {
+        routed = await answerCustomerBusinessMessage(
+          opsDb, `telegram:${normalized.userId}`, normalized.text, effectiveOpsDeps);
+      } catch (err) {
+        logger.error("channels", "Customer business routing failed", { error: err.message });
+      }
+      if (routed) {
+        if (routed.answer) {
+          telegram.sendMessage(normalized.chatId, routed.answer).catch((err) => {
+            logger.error("channels", "Customer business reply send failed", { error: err.message });
+          });
+        }
+        return res.json({
+          ok: true, handled: true, ops_customer: true,
           business_id: routed.business_id, escalated: !!routed.escalated,
         });
       }

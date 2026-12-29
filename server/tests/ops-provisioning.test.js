@@ -1357,6 +1357,7 @@ describe("cure2: P3 honesty + final source_url + migration down", () => {
   it("migration 590 down drops every ops table including checkout, and up re-creates", async () => {
     const m590 = await import("../migrations/590_ops_provisioning.js");
     const m592 = await import("../migrations/592_ops_checkout_locks.js");
+    const m593 = await import("../migrations/593_ops_customer_routes.js");
     const fresh = new Database(":memory:");
     const opsTables = () => fresh.prepare(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'ops_%' ORDER BY name",
@@ -1364,7 +1365,9 @@ describe("cure2: P3 honesty + final source_url + migration down", () => {
     m590.up(fresh);
     assert.ok(opsTables().includes("ops_checkout_sessions"));
     assert.ok(opsTables().includes("ops_checkout_locks"));
-    // Downs run in reverse order: 592 owns the lock table, 590 the rest.
+    // Downs run in reverse order: 593 owns customer routes, 592 the
+    // lock table, 590 the rest.
+    m593.down(fresh);
     m592.down(fresh);
     m590.down(fresh);
     assert.deepEqual(opsTables(), []);
@@ -1499,7 +1502,7 @@ describe("cure3: serialized size bounds incl control chars", () => {
     }
     const insEsc = db.prepare(
       "INSERT INTO ops_escalations (id, business_id, operator_id, question, status, created_at) VALUES (?, ?, 'op_alice', ?, 'open', 1000)");
-    for (let i = 0; i < 5; i++) insEsc.run(`esc_ctrl_${i}`, biz.business_id, `${ctrl.repeat(8)}${"q".repeat(500)}`);
+    for (let i = 0; i < 5; i++) insEsc.run(`esc_ctrl_${i}`, biz.business_id, `${ctrl.repeat(8)}${"q".repeat(500)}${i}`);
     db.prepare(
       `INSERT INTO ops_pairings (id, business_id, operator_id, code_hash, expires_at, redeemed_at, redeemed_by, created_at)
        VALUES ('pair_ctrl', ?, 'op_alice', 'hash_ctrl', 9999999999, 1000, ?, 1000)`,
@@ -2415,5 +2418,126 @@ describe("cure5: pairing adjacency / encoded / spaced / unicode scan variants", 
     ]) {
       assert.equal(ops.containsPairingCodeText(text), false, text);
     }
+  });
+});
+
+describe("hosted answerer + customer routing + owner alert", () => {
+  it("gateway tries primary then fallback, ESCALATE is terminal, unconfigured is null", async () => {
+    const { createOpsAgentAnswerer } = await import("../lib/ops-agent-gateway.js");
+    const env = {
+      OPS_AGENT_PRIMARY_PROVIDER: "primary-x", OPS_AGENT_PRIMARY_API_KEY: "k1",
+      OPS_AGENT_FALLBACK_PROVIDER: "fallback-y", OPS_AGENT_FALLBACK_API_KEY: "k2",
+    };
+    const calls = [];
+    const answerer = createOpsAgentAnswerer({
+      env,
+      chat: async ({ provider, messages }) => {
+        calls.push(provider);
+        assert.match(messages[0].content, /Maple Bakery/);
+        assert.match(messages[0].content, /sourdough/);
+        return provider === "primary-x"
+          ? { ok: false, text: "", error: "down" }
+          : { ok: true, text: "Sourdough is baked fresh daily." };
+      },
+    });
+    const got = await answerer({
+      business: { name: "Maple Bakery", type: "bakery", hours: {}, config: {} },
+      question: "sourdough?",
+      knowledge: ["sourdough loaves baked fresh every morning"],
+    });
+    assert.equal(got.answer, "Sourdough is baked fresh daily.");
+    assert.deepEqual(calls, ["primary-x", "fallback-y"]);
+
+    let escalateCalls = 0;
+    const escalating = createOpsAgentAnswerer({
+      env,
+      chat: async () => { escalateCalls += 1; return { ok: true, text: "ESCALATE" }; },
+    });
+    assert.equal(await escalating({ business: { name: "B" }, question: "?", knowledge: [] }), null);
+    assert.equal(escalateCalls, 1);
+    assert.equal(await createOpsAgentAnswerer({ env: {} })(
+      { business: {}, question: "?", knowledge: [] }), null);
+  });
+
+  it("customer entry is payment-gated, routed, isolated, audited, and alerts owner once", async () => {
+    const ops = await import("../lib/ops-provisioning.js");
+    const biz = await createBusiness(alice);
+    const other = await createBusiness(bob, "Other Shop");
+    await dispatchOpsTool(db, alice, "concord.ops.knowledge.add",
+      { business_id: biz.business_id, text: "Sourdough loaves are baked fresh every morning at dawn." });
+    await dispatchOpsTool(db, bob, "concord.ops.knowledge.add",
+      { business_id: other.business_id, text: "Other shop sells only bicycles and helmets." });
+
+    // Unpaid: entry refused indistinguishably, no route written.
+    const refused = ops.handleCustomerStart(db, `/start biz_${biz.slug}`, { customerId: "telegram:900" });
+    assert.equal(refused.ok, false);
+    assert.equal(ops.customerBusinessForIdentity(db, "telegram:900"), null);
+    assert.equal(ops.handleCustomerStart(db, `/start biz_no-such-shop`, { customerId: "telegram:900" }).error,
+      refused.error);
+
+    setPaymentOverride(db, biz.business_id, { by: "site-owner", role: "owner" });
+    setPaymentOverride(db, other.business_id, { by: "site-owner", role: "owner" });
+    const pairing = await dispatchOpsTool(db, alice, "concord.ops.pairing.issue",
+      { business_id: biz.business_id });
+    assert.match(pairing.customer_deep_link, new RegExp(`start=biz_${biz.slug}$`));
+    assert.equal(ops.redeemPairingCode(db, pairing.code, { redeemedBy: "telegram:555" }).ok, true);
+
+    const entered = ops.handleCustomerStart(db, `/start biz_${biz.slug}`, { customerId: "telegram:900" });
+    assert.equal(entered.ok, true, JSON.stringify(entered));
+
+    const alerts = [];
+    const deps = {
+      answerer: async ({ question }) => (question.includes("sourdough")
+        ? { answer: "Fresh sourdough every morning." } : null),
+      notifyEscalation: async (note) => { alerts.push(note); return true; },
+    };
+    const known = await ops.answerCustomerBusinessMessage(
+      db, "telegram:900", "Do you have sourdough?", deps);
+    assert.equal(known.answer, "Fresh sourdough every morning.");
+    assert.equal(known.source, "gateway");
+
+    const unknown = await ops.answerCustomerBusinessMessage(
+      db, "telegram:900", "Do you deliver to the moon?", deps);
+    assert.equal(unknown.escalated, true);
+    assert.equal(unknown.escalation_notified, true);
+    assert.match(unknown.answer, /sent your question/);
+    assert.equal(alerts.length, 1);
+    assert.equal(alerts[0].owner_identity, "telegram:555");
+    // Repeat of the open question does not alert again.
+    const repeat = await ops.answerCustomerBusinessMessage(
+      db, "telegram:900", "Do you deliver to the moon?", deps);
+    assert.equal(repeat.escalation_id, unknown.escalation_id);
+    assert.equal(alerts.length, 1);
+
+    // Switching entry re-routes; the first business's knowledge is gone.
+    assert.equal(ops.handleCustomerStart(db, `/start biz_${other.slug}`,
+      { customerId: "telegram:900" }).ok, true);
+    const switched = await ops.answerCustomerBusinessMessage(
+      db, "telegram:900", "When are sourdough loaves baked fresh?", deps);
+    assert.equal(switched.business_id, other.business_id);
+    assert.notEqual(switched.source, "knowledge");
+
+    const auditTools = db.prepare(
+      "SELECT tool FROM ops_audit WHERE tool LIKE 'concord.ops.customer.%'").all().map((r) => r.tool);
+    assert.ok(auditTools.includes("concord.ops.customer.start"));
+    assert.ok(auditTools.includes("concord.ops.customer.message"));
+    const notified = db.prepare(
+      "SELECT notified_at FROM ops_escalations WHERE id = ?").get(unknown.escalation_id);
+    assert.ok(notified.notified_at > 0);
+  });
+
+  it("customer messages are rate limited and pairing codes are swallowed", async () => {
+    const ops = await import("../lib/ops-provisioning.js");
+    const biz = await createBusiness(alice);
+    setPaymentOverride(db, biz.business_id, { by: "site-owner", role: "owner" });
+    assert.equal(ops.handleCustomerStart(db, `/start biz_${biz.slug}`,
+      { customerId: "telegram:901" }).ok, true);
+    const swallowed = await ops.answerCustomerBusinessMessage(
+      db, "telegram:901", "pair_ABCD2345", {});
+    assert.equal(swallowed.error, "pairing_code_swallowed");
+    const deps = { pairedRatePerMin: 1, answerer: async () => ({ answer: "hi there friend" }) };
+    assert.equal((await ops.answerCustomerBusinessMessage(db, "telegram:901", "hello?", deps)).ok, true);
+    assert.equal((await ops.answerCustomerBusinessMessage(db, "telegram:901", "hello again?", deps)).error,
+      "rate_limited");
   });
 });

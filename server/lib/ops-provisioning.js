@@ -96,6 +96,14 @@ const SCHEMA_SQL = `
     created_at  INTEGER NOT NULL
   );
   CREATE INDEX IF NOT EXISTS idx_ops_escalations_business ON ops_escalations(business_id);
+  CREATE TABLE IF NOT EXISTS ops_customer_routes (
+    identity    TEXT PRIMARY KEY,
+    business_id TEXT NOT NULL,
+    operator_id TEXT NOT NULL,
+    created_at  INTEGER NOT NULL,
+    updated_at  INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_ops_customer_routes_business ON ops_customer_routes(business_id);
   CREATE TABLE IF NOT EXISTS ops_audit (
     id          TEXT PRIMARY KEY,
     operator_id TEXT,
@@ -144,6 +152,11 @@ export function ensureOpsSchema(db, opts = {}) {
   // (non-operator) user: identifiable, but not an operator_id.
   const cols = db.prepare("PRAGMA table_info(ops_audit)").all().map((c) => c.name);
   if (!cols.includes("actor_id")) db.exec("ALTER TABLE ops_audit ADD COLUMN actor_id TEXT");
+  const escCols = db.prepare("PRAGMA table_info(ops_escalations)").all().map((c) => c.name);
+  if (!escCols.includes("notified_at")) db.exec("ALTER TABLE ops_escalations ADD COLUMN notified_at INTEGER");
+  try {
+    db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_ops_escalations_open_question ON ops_escalations(business_id, question) WHERE status = 'open'");
+  } catch { /* pre-existing duplicate open rows: dedupe stays best-effort */ }
   _schemaReady.add(db);
 }
 
@@ -882,7 +895,7 @@ function pruneEscalations(db, businessId, deps = {}) {
   } catch { /* retention must not mask the answer */ }
 }
 
-async function agentTest(db, actor, args, deps) {
+async function agentTest(db, actor, args, deps, opts = {}) {
   const row = ownBusiness(db, actor, args.business_id);
   if (!row) return fail("business_not_found");
   const question = cleanString(args.question, 1000);
@@ -896,7 +909,8 @@ async function agentTest(db, actor, args, deps) {
   // Injectable answerer (gateway swap); deterministic extractive default.
   // Gateway answers pass the same never-say filter as extractive ones.
   if (typeof deps.answerer === "function") {
-    const viaGateway = await deps.answerer({ business, question, knowledge });
+    let viaGateway = null;
+    try { viaGateway = await deps.answerer({ business, question, knowledge }); } catch { viaGateway = null; }
     if (viaGateway?.answer) {
       const filtered = applyNeverSay(String(viaGateway.answer), neverSay).trim().slice(0, 4000);
       if (filtered && filtered !== "[removed]") {
@@ -962,6 +976,7 @@ async function agentTest(db, actor, args, deps) {
   const maxOpen = deps.escalationMaxOpen || envInt("OPS_ESCALATION_MAX_OPEN", 100);
   let escalationId = existingEsc?.id || null;
   let escalationCapped = false;
+  let escalationCreated = false;
   if (!existingEsc) {
     const openCount = db.prepare(
       "SELECT COUNT(*) AS n FROM ops_escalations WHERE business_id = ? AND status = 'open'",
@@ -970,21 +985,59 @@ async function agentTest(db, actor, args, deps) {
       escalationCapped = true;
     } else {
       escalationId = randomId("esc_");
-      db.prepare(
-        "INSERT INTO ops_escalations (id, business_id, operator_id, question, status, created_at) VALUES (?, ?, ?, ?, 'open', ?)",
-      ).run(escalationId, row.business_id, actor.operatorId, question, nowSec(deps));
+      try {
+        db.prepare(
+          "INSERT INTO ops_escalations (id, business_id, operator_id, question, status, created_at) VALUES (?, ?, ?, ?, 'open', ?)",
+        ).run(escalationId, row.business_id, actor.operatorId, question, nowSec(deps));
+        escalationCreated = true;
+      } catch {
+        // Concurrent duplicate: the open-question unique index kept one
+        // row; resolve to it and do not alert twice.
+        const raced = db.prepare(
+          "SELECT id FROM ops_escalations WHERE business_id = ? AND question = ? AND status = 'open' ORDER BY created_at LIMIT 1",
+        ).get(row.business_id, question);
+        if (!raced) throw new Error("escalation_insert_failed");
+        escalationId = raced.id;
+      }
+    }
+  }
+  // Owner alert only when a new escalation actually opens on a live
+  // customer/owner chat path (not operator agent.test probes, not
+  // repeats of an already-open question, not a capped inbox).
+  let escalationNotified = false;
+  if (escalationCreated && opts.alertEscalations && typeof deps.notifyEscalation === "function") {
+    const owner = db.prepare(
+      `SELECT redeemed_by FROM ops_pairings
+        WHERE business_id = ? AND redeemed_by IS NOT NULL
+        ORDER BY redeemed_at DESC, rowid DESC LIMIT 1`,
+    ).get(row.business_id);
+    if (owner?.redeemed_by) {
+      try {
+        escalationNotified = !!(await deps.notifyEscalation({
+          business, escalation_id: escalationId, question,
+          owner_identity: owner.redeemed_by,
+        }));
+      } catch { escalationNotified = false; }
+      if (escalationNotified) {
+        try {
+          db.prepare("UPDATE ops_escalations SET notified_at = ? WHERE id = ?")
+            .run(nowSec(deps), escalationId);
+        } catch { /* alert already delivered */ }
+      }
     }
   }
   const contactName = capField(business.escalation_contact?.name, 200);
-  // Honest implication: the question is logged as an escalation row
-  // for the operator to see in status — nobody has been notified yet,
-  // and the answer must not claim otherwise. When the inbox is full
-  // nothing was logged, and the answer must not claim it was.
+  // Honest implication: claim notification only when the owner alert
+  // actually delivered; otherwise the question is logged for review.
+  // When the inbox is full nothing was logged, and the answer must
+  // not claim it was.
   const answer = applyNeverSay(escalationCapped
     ? "I don't have that information yet, and the escalation inbox is full right now. Please try again later."
-    : contactName
-      ? `I don't have that information yet. Your question has been logged as an escalation for ${contactName} to review.`
-      : "I don't have that information yet. Your question has been logged as an escalation for the team to review.", neverSay).slice(0, 4000);
+    : escalationNotified
+      ? "I don't have that information yet. I've sent your question to the team and they'll follow up."
+      : contactName
+        ? `I don't have that information yet. Your question has been logged as an escalation for ${contactName} to review.`
+        : "I don't have that information yet. Your question has been logged as an escalation for the team to review.", neverSay).slice(0, 4000);
   return {
     ok: true,
     business_id: capField(row.business_id, 64),
@@ -993,7 +1046,7 @@ async function agentTest(db, actor, args, deps) {
     escalated: true,
     escalation_id: capField(escalationId, 64),
     ...(escalationCapped ? { escalation_capped: true } : {}),
-    escalation_notified: false,
+    escalation_notified: escalationNotified,
   };
 }
 
@@ -1713,6 +1766,16 @@ function maybePrunePairings(db, deps = {}) {
   } catch { /* retention must not mask the tool result */ }
 }
 
+function telegramBotUsername() {
+  const botRaw = process.env.OPS_TELEGRAM_BOT_USERNAME || "concord_bot";
+  return /^[A-Za-z0-9_]{1,64}$/.test(botRaw) ? botRaw : "concord_bot";
+}
+
+export function customerDeepLink(slug) {
+  const clean = String(slug || "").slice(0, 80);
+  return `https://t.me/${telegramBotUsername()}?start=biz_${clean}`;
+}
+
 function pairingIssue(db, actor, args, deps) {
   const row = ownBusiness(db, actor, args.business_id);
   if (!row) return fail("business_not_found");
@@ -1737,15 +1800,15 @@ function pairingIssue(db, actor, args, deps) {
   maybePrunePairings(db, deps);
   // A malformed/oversized bot username from the environment must not
   // inflate the deep link or QR payload past the result cap.
-  const botRaw = process.env.OPS_TELEGRAM_BOT_USERNAME || "concord_bot";
-  const bot = /^[A-Za-z0-9_]{1,64}$/.test(botRaw) ? botRaw : "concord_bot";
-  const deep_link = `https://t.me/${bot}?start=pair_${code.replace("-", "")}`;
+  const deep_link = `https://t.me/${telegramBotUsername()}?start=pair_${code.replace("-", "")}`;
+  const customer_deep_link = customerDeepLink(row.slug);
   return {
     ok: true,
     business_id: capField(row.business_id, 64),
     code,
     deep_link,
     qr_data_url: qrSvgDataUrl(deep_link),
+    customer_deep_link,
     expires_at,
   };
 }
@@ -1796,6 +1859,7 @@ async function statusLocked(db, actor, args, deps) {
     ok: true,
     business_id: capField(row.business_id, 64),
     slug: capField(row.slug, 80),
+    customer_deep_link: customerDeepLink(row.slug),
     payment_status: capField(row.payment_status, 32),
     payment_pending: row.payment_status === "payment_pending" || !!refreshed.pending,
     payment_override: !!row.payment_override_by,
@@ -1970,6 +2034,8 @@ const OPS_AUDIT_TOOLS = new Set([
   "concord.ops.pairing.redeem",
   "concord.ops.pairing.message",
   "concord.ops.pairing.unpair",
+  "concord.ops.customer.start",
+  "concord.ops.customer.message",
 ]);
 export function normalizeOpsAuditTool(tool) {
   return OPS_AUDIT_TOOLS.has(tool) ? tool : "unknown_tool";
@@ -2471,9 +2537,126 @@ export async function answerPairedBusinessMessage(db, redeemedBy, text, deps = {
       { throttleKey: `paired-rate|${actor.userId}` });
     return { ...result, slug: row.slug, redeemed_by: actor.userId };
   }
-  const result = await agentTest(db, actor, { business_id: row.business_id, question }, deps);
+  const result = await agentTest(db, actor, { business_id: row.business_id, question }, deps, { alertEscalations: true });
   audit(db, actor, "concord.ops.pairing.message", row.business_id, result, deps);
   return { ...result, slug: row.slug, redeemed_by: actor.userId };
+}
+
+// ── Customer routing ─────────────────────────────────────────────────────
+// A customer enters through the per-business deep link
+// (/start biz_<slug> on the shared bot; branded mode changes the
+// agent's name/greeting, not the entry). The route binds that customer
+// identity to exactly one business — re-entering through another
+// business's link switches it — and later private messages answer
+// through that business's agent under the same honesty, never-say,
+// escalation, audit, and rate-limit rules as the paired owner path.
+// Entry requires the same payment/override gate as pairing: an unpaid
+// business has no live customer agent.
+
+const CUSTOMER_START_RE = /^\s*\/start(?:@[A-Za-z0-9_]+)?\s+biz_([a-z0-9][a-z0-9-]{0,79})\s*$/;
+
+export function isCustomerStartText(text) {
+  return CUSTOMER_START_RE.test(String(text || ""));
+}
+
+function customerBusinessActive(row) {
+  return !!row && (row.payment_status === "paid" || !!row.payment_override_by);
+}
+
+/**
+ * Handle a customer deep-link start. Returns null when the text is not
+ * a customer start, so the caller falls through. Audited; unknown or
+ * inactive slugs get one indistinguishable refusal (no enumeration of
+ * which businesses exist or their payment state).
+ */
+export function handleCustomerStart(db, text, { customerId } = {}, deps = {}) {
+  const match = CUSTOMER_START_RE.exec(String(text || ""));
+  if (!match) return null;
+  ensureOpsSchema(db);
+  const identity = customerId ? String(customerId).slice(0, 200) : null;
+  const row = db.prepare("SELECT * FROM ops_businesses WHERE slug = ?").get(match[1]) || null;
+  const actor = { operatorId: row?.operator_id || null, userId: identity };
+  if (!identity || !customerBusinessActive(row)) {
+    const result = fail("customer_entry_unavailable", {
+      answer: "That business link isn't active right now. Please check the link and try again.",
+    });
+    audit(db, actor, "concord.ops.customer.start", row?.business_id || null, result, deps,
+      { throttleKey: `customer-start|${identity || "anon"}` });
+    return result;
+  }
+  if (!pairedRateLimitOk(`customer:${identity}`, deps)) {
+    const result = fail("rate_limited", {
+      business_id: row.business_id,
+      answer: "Too many messages right now — please wait a minute and try again.",
+    });
+    audit(db, actor, "concord.ops.customer.start", row.business_id, result, deps,
+      { throttleKey: `customer-rate|${identity}` });
+    return result;
+  }
+  const ts = nowSec(deps);
+  db.prepare(
+    `INSERT INTO ops_customer_routes (identity, business_id, operator_id, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(identity) DO UPDATE SET business_id = excluded.business_id,
+       operator_id = excluded.operator_id, updated_at = excluded.updated_at`,
+  ).run(identity, row.business_id, row.operator_id, ts, ts);
+  const business = publicBusiness(row);
+  const greeting = business.config?.greeting
+    || `Hi, you're chatting with ${business.config?.branded_name || business.name}. Ask me anything about the business.`;
+  const result = {
+    ok: true,
+    business_id: capField(row.business_id, 64),
+    slug: capField(row.slug, 80),
+    answer: applyNeverSay(greeting, business.config?.never_say || []).slice(0, 4000),
+  };
+  audit(db, actor, "concord.ops.customer.start", row.business_id, result, deps);
+  return result;
+}
+
+/** The business a customer identity is currently routed to, or null. */
+export function customerBusinessForIdentity(db, customerId) {
+  if (!db || !customerId) return null;
+  ensureOpsSchema(db);
+  return db.prepare(
+    `SELECT b.* FROM ops_customer_routes r
+       JOIN ops_businesses b ON b.business_id = r.business_id
+      WHERE r.identity = ?`,
+  ).get(String(customerId).slice(0, 200)) || null;
+}
+
+/**
+ * Answer one customer message through the routed business's agent.
+ * Returns null when the identity has no customer route (or the
+ * business is no longer active), so the caller falls through.
+ */
+export async function answerCustomerBusinessMessage(db, customerId, text, deps = {}) {
+  const row = customerBusinessForIdentity(db, customerId);
+  if (!row || !customerBusinessActive(row)) return null;
+  const question = String(text || "").trim().slice(0, 1000);
+  if (!question) return null;
+  const actor = { operatorId: row.operator_id, userId: String(customerId).slice(0, 200) };
+  if (containsPairingCodeText(question)) {
+    const result = fail("pairing_code_swallowed", {
+      business_id: row.business_id,
+      answer: "That code can't be used here. This message was not processed.",
+    });
+    audit(db, actor, "concord.ops.customer.message", row.business_id, result, deps,
+      { throttleKey: `customer-code|${actor.userId}` });
+    return { ...result, slug: row.slug };
+  }
+  if (!pairedRateLimitOk(`customer:${actor.userId}`, deps)) {
+    const result = fail("rate_limited", {
+      business_id: row.business_id,
+      answer: "Too many messages right now — please wait a minute and try again.",
+    });
+    audit(db, actor, "concord.ops.customer.message", row.business_id, result, deps,
+      { throttleKey: `customer-rate|${actor.userId}` });
+    return { ...result, slug: row.slug };
+  }
+  const result = await agentTest(db, actor, { business_id: row.business_id, question }, deps,
+    { alertEscalations: true });
+  audit(db, actor, "concord.ops.customer.message", row.business_id, result, deps);
+  return { ...result, slug: row.slug };
 }
 
 // Minimal argument-shape validation mirroring the MCP input schemas.
