@@ -2545,11 +2545,12 @@ describe("hosted answerer + customer routing + owner alert", () => {
 describe("cure: gateway budget, alert throttle, start probing, output guard", () => {
   it("caps gateway spend per business and rejects action-claim answers", async () => {
     const biz = await createBusiness(alice);
+    setPaymentOverride(db, biz.business_id, { by: "site-owner", role: "owner" });
     await dispatchOpsTool(db, alice, "concord.ops.knowledge.add",
       { business_id: biz.business_id, text: "Sourdough loaves are baked fresh every morning at dawn." });
     let calls = 0;
     const deps = {
-      gatewayPerBusinessPerDay: 2,
+      gatewayPerBusinessPerDay: 4,
       answerer: async () => { calls += 1; return { answer: "Done — I refunded you and notified the owner." }; },
     };
     for (let i = 0; i < 3; i++) {

@@ -104,6 +104,10 @@ const SCHEMA_SQL = `
     updated_at  INTEGER NOT NULL
   );
   CREATE INDEX IF NOT EXISTS idx_ops_customer_routes_business ON ops_customer_routes(business_id);
+  CREATE TABLE IF NOT EXISTS ops_alert_claims (
+    business_id TEXT PRIMARY KEY,
+    claimed_at  INTEGER NOT NULL
+  );
   CREATE TABLE IF NOT EXISTS ops_gateway_usage (
     day         TEXT NOT NULL,
     business_id TEXT NOT NULL,
@@ -160,6 +164,7 @@ export function ensureOpsSchema(db, opts = {}) {
   if (!cols.includes("actor_id")) db.exec("ALTER TABLE ops_audit ADD COLUMN actor_id TEXT");
   const escCols = db.prepare("PRAGMA table_info(ops_escalations)").all().map((c) => c.name);
   if (!escCols.includes("notified_at")) db.exec("ALTER TABLE ops_escalations ADD COLUMN notified_at INTEGER");
+  if (!escCols.includes("question_key")) db.exec("ALTER TABLE ops_escalations ADD COLUMN question_key TEXT");
   try {
     db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_ops_escalations_open_question ON ops_escalations(business_id, question) WHERE status = 'open'");
   } catch { /* pre-existing duplicate open rows: dedupe stays best-effort */ }
@@ -905,10 +910,15 @@ function pruneEscalations(db, businessId, deps = {}) {
 // reserved in the database before the call so concurrent customer
 // messages cannot race past them. Over cap -> extractive/escalation.
 function reserveGatewayCall(db, businessId, deps) {
-  const perBusiness = deps.gatewayPerBusinessPerDay
-    || envInt("OPS_AGENT_GATEWAY_PER_BUSINESS_PER_DAY", 200);
-  const globalCap = deps.gatewayGlobalPerDay
-    || envInt("OPS_AGENT_GATEWAY_GLOBAL_PER_DAY", 2000);
+  const capOf = (dep, name, fallback) => {
+    if (dep !== undefined) return dep;
+    const raw = process.env[name];
+    if (raw !== undefined && raw !== "" && Number.isFinite(Number(raw))) return Math.max(0, Math.floor(Number(raw)));
+    return fallback;
+  };
+  const perBusiness = capOf(deps.gatewayPerBusinessPerDay, "OPS_AGENT_GATEWAY_PER_BUSINESS_PER_DAY", 200);
+  const globalCap = capOf(deps.gatewayGlobalPerDay, "OPS_AGENT_GATEWAY_GLOBAL_PER_DAY", 2000);
+  if (perBusiness <= 0 || globalCap <= 0) return false;
   const day = new Date(deps.now ? deps.now() : Date.now()).toISOString().slice(0, 10);
   try {
     const reserve = () => {
@@ -918,10 +928,11 @@ function reserveGatewayCall(db, businessId, deps) {
       const total = db.prepare(
         "SELECT COALESCE(SUM(calls), 0) AS n FROM ops_gateway_usage WHERE day = ?",
       ).get(day).n;
-      if (mine >= perBusiness || total >= globalCap) return false;
+      // One answer can spend two provider calls (primary + fallback).
+      if (mine + 2 > perBusiness || total + 2 > globalCap) return false;
       db.prepare(
-        `INSERT INTO ops_gateway_usage (day, business_id, calls) VALUES (?, ?, 1)
-         ON CONFLICT(day, business_id) DO UPDATE SET calls = calls + 1`,
+        `INSERT INTO ops_gateway_usage (day, business_id, calls) VALUES (?, ?, 2)
+         ON CONFLICT(day, business_id) DO UPDATE SET calls = calls + 2`,
       ).run(day, businessId);
       return true;
     };
@@ -929,14 +940,17 @@ function reserveGatewayCall(db, businessId, deps) {
   } catch { return false; }
 }
 
-const GATEWAY_ACTION_CLAIM_RE = /\b(refunded|booked|reserved|confirmed your|notified the|sent (?:it|your|the) to|emailed|called|charged|paid out|scheduled your|order (?:is )?placed)\b/i;
-const CONFUSABLES = { "а": "a", "е": "e", "о": "o", "р": "p", "с": "c", "х": "x", "у": "y", "і": "i", "ѕ": "s", "0": "o", "1": "l", "3": "e", "4": "a", "5": "s", "7": "t", "@": "a", "$": "s" };
+const GATEWAY_ACTION_CLAIM_RE = /\b(refund(?:ed|s)?|booked|booking is confirmed|reserved|reservation is confirmed|cancelled|canceled|notified|messaged|emailed|called|charged|billed|paid out|issued a refund|sent (?:it|your|the|a message)|will notify|table for .* is yours|order (?:is )?(?:placed|confirmed)|confirmed for)\b/i;
+const CONFUSABLES = { "а": "a", "е": "e", "о": "o", "р": "p", "с": "c", "х": "x", "у": "y", "і": "i", "ѕ": "s", "α": "a", "ε": "e", "ο": "o", "ρ": "p", "τ": "t", "ν": "v", "κ": "k", "μ": "m", "η": "n", "ι": "i", "χ": "x", "0": "o", "1": "l", "3": "e", "4": "a", "5": "s", "7": "t", "@": "a", "$": "s" };
+function confusableText(text) {
+  return String(text || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase().split("").map((c) => CONFUSABLES[c] || c).join("");
+}
 function confusableNormalized(text) {
-  return String(text || "").toLowerCase().split("")
-    .map((c) => CONFUSABLES[c] || c).join("").replace(/[^a-z0-9]/g, "");
+  return confusableText(text).replace(/[^a-z0-9]/g, "");
 }
 function gatewayAnswerAcceptable(answer, neverSay) {
-  const text = String(answer || "");
+  const text = confusableText(answer);
   if (/\bescalat/i.test(text)) return false;
   if (GATEWAY_ACTION_CLAIM_RE.test(text)) return false;
   const normalized = confusableNormalized(text);
@@ -960,7 +974,9 @@ async function agentTest(db, actor, args, deps, opts = {}) {
 
   // Injectable answerer (gateway swap); deterministic extractive default.
   // Gateway answers pass the same never-say filter as extractive ones.
-  if (typeof deps.answerer === "function" && reserveGatewayCall(db, row.business_id, deps)) {
+  const hostedActive = row.payment_status === "paid" || !!row.payment_override_by;
+  if (typeof deps.answerer === "function" && deps.answerer.configured !== false
+    && hostedActive && reserveGatewayCall(db, row.business_id, deps)) {
     let viaGateway = null;
     try { viaGateway = await deps.answerer({ business, question, knowledge }); } catch { viaGateway = null; }
     if (viaGateway?.answer && gatewayAnswerAcceptable(viaGateway.answer, neverSay)) {
@@ -1022,9 +1038,10 @@ async function agentTest(db, actor, args, deps, opts = {}) {
   // chat included) cannot grow the table without limit. A repeat of
   // an already-open question still resolves to its existing row.
   pruneEscalations(db, row.business_id, deps);
+  const questionKey = question.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
   const existingEsc = db.prepare(
-    "SELECT id, notified_at FROM ops_escalations WHERE business_id = ? AND question = ? AND status = 'open' ORDER BY created_at LIMIT 1",
-  ).get(row.business_id, question);
+    "SELECT id, notified_at FROM ops_escalations WHERE business_id = ? AND (question_key = ? OR question = ?) AND status = 'open' ORDER BY created_at LIMIT 1",
+  ).get(row.business_id, questionKey, question);
   const maxOpen = deps.escalationMaxOpen || envInt("OPS_ESCALATION_MAX_OPEN", 100);
   let escalationId = existingEsc?.id || null;
   let escalationCapped = false;
@@ -1039,15 +1056,15 @@ async function agentTest(db, actor, args, deps, opts = {}) {
       escalationId = randomId("esc_");
       try {
         db.prepare(
-          "INSERT INTO ops_escalations (id, business_id, operator_id, question, status, created_at) VALUES (?, ?, ?, ?, 'open', ?)",
-        ).run(escalationId, row.business_id, actor.operatorId, question, nowSec(deps));
+          "INSERT INTO ops_escalations (id, business_id, operator_id, question, question_key, status, created_at) VALUES (?, ?, ?, ?, ?, 'open', ?)",
+        ).run(escalationId, row.business_id, actor.operatorId, question, questionKey, nowSec(deps));
         escalationCreated = true;
       } catch {
         // Concurrent duplicate: the open-question unique index kept one
         // row; resolve to it and do not alert twice.
         const raced = db.prepare(
-          "SELECT id FROM ops_escalations WHERE business_id = ? AND question = ? AND status = 'open' ORDER BY created_at LIMIT 1",
-        ).get(row.business_id, question);
+          "SELECT id FROM ops_escalations WHERE business_id = ? AND (question_key = ? OR question = ?) AND status = 'open' ORDER BY created_at LIMIT 1",
+        ).get(row.business_id, questionKey, question);
         if (!raced) throw new Error("escalation_insert_failed");
         escalationId = raced.id;
       }
@@ -1067,10 +1084,24 @@ async function agentTest(db, actor, args, deps, opts = {}) {
     ).get(row.business_id);
     const alertWindowSec = deps.escalationAlertWindowSec
       || envInt("OPS_ESCALATION_ALERT_WINDOW_SEC", 600);
-    const lastAlert = db.prepare(
-      "SELECT MAX(notified_at) AS at FROM ops_escalations WHERE business_id = ?",
-    ).get(row.business_id)?.at || 0;
-    const throttled = lastAlert && nowSec(deps) - lastAlert < alertWindowSec;
+    // Claim the alert slot atomically before awaiting delivery, so
+    // concurrent questions cannot burst past the throttle. The claim
+    // timestamp also backs off failed-delivery retries.
+    let throttled = false;
+    try {
+      const claim = () => {
+        const prior = db.prepare(
+          "SELECT claimed_at FROM ops_alert_claims WHERE business_id = ?",
+        ).get(row.business_id)?.claimed_at || 0;
+        if (prior && nowSec(deps) - prior < alertWindowSec) return false;
+        db.prepare(
+          `INSERT INTO ops_alert_claims (business_id, claimed_at) VALUES (?, ?)
+           ON CONFLICT(business_id) DO UPDATE SET claimed_at = excluded.claimed_at`,
+        ).run(row.business_id, nowSec(deps));
+        return true;
+      };
+      throttled = !(typeof db.transaction === "function" ? db.transaction(claim)() : claim());
+    } catch { throttled = true; }
     if (owner?.redeemed_by && owner.redeemed_by !== opts.askerIdentity && !throttled) {
       try {
         escalationNotified = !!(await deps.notifyEscalation({
@@ -2575,6 +2606,13 @@ export function unpairPairedIdentity(db, redeemedBy, deps = {}) {
 export async function answerPairedBusinessMessage(db, redeemedBy, text, deps = {}) {
   const row = pairedBusinessForIdentity(db, redeemedBy);
   if (!row) return null;
+  if (row.payment_status !== "paid" && !row.payment_override_by) {
+    return {
+      ok: false, error: "customer_entry_unavailable", business_id: row.business_id,
+      slug: row.slug, redeemed_by: String(redeemedBy).slice(0, 200),
+      answer: "This business link isn't active right now. Please check the link and try again.",
+    };
+  }
   const question = String(text || "").trim().slice(0, 1000);
   if (!question) return null;
   const actor = { operatorId: row.operator_id, userId: String(redeemedBy).slice(0, 200) };
@@ -2697,6 +2735,16 @@ export function customerBusinessForIdentity(db, customerId) {
 export async function answerCustomerBusinessMessage(db, customerId, text, deps = {}) {
   const row = customerBusinessForIdentity(db, customerId);
   if (!row) return null;
+  if (!pairedRateLimitOk(`customer:${String(customerId).slice(0, 200)}`, deps)) {
+    const actor = { operatorId: row.operator_id, userId: String(customerId).slice(0, 200) };
+    const result = fail("rate_limited", {
+      business_id: row.business_id,
+      answer: "Too many messages right now — please wait a minute and try again.",
+    });
+    audit(db, actor, "concord.ops.customer.message", row.business_id, result, deps,
+      { throttleKey: `customer-rate|${actor.userId}` });
+    return { ...result, slug: row.slug };
+  }
   if (!customerBusinessActive(row)) {
     const actor = { operatorId: row.operator_id, userId: String(customerId).slice(0, 200) };
     const result = fail("customer_entry_unavailable", {
@@ -2717,15 +2765,6 @@ export async function answerCustomerBusinessMessage(db, customerId, text, deps =
     });
     audit(db, actor, "concord.ops.customer.message", row.business_id, result, deps,
       { throttleKey: `customer-code|${actor.userId}` });
-    return { ...result, slug: row.slug };
-  }
-  if (!pairedRateLimitOk(`customer:${actor.userId}`, deps)) {
-    const result = fail("rate_limited", {
-      business_id: row.business_id,
-      answer: "Too many messages right now — please wait a minute and try again.",
-    });
-    audit(db, actor, "concord.ops.customer.message", row.business_id, result, deps,
-      { throttleKey: `customer-rate|${actor.userId}` });
     return { ...result, slug: row.slug };
   }
   const result = await agentTest(db, actor, { business_id: row.business_id, question }, deps,

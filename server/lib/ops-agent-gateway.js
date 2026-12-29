@@ -44,10 +44,13 @@ function buildMessages({ business, question, knowledge }) {
   // Relevance-select knowledge under the prompt cap: entries sharing
   // question tokens first, so a long first entry cannot hide the
   // answer stored later.
-  const qTokens = new Set(String(question || "").toLowerCase().split(/[^a-z0-9]+/).filter((t) => t.length > 2));
+  const STOP = new Set(["what","when","where","which","your","you","the","and","for","are","does","do","is","it","to","of","a","an","in","on","at","me","my","we","our","can","could","please","tell","about","with","from","have","has"]);
+  const stem = (t) => t.replace(/(ing|ed|es|s)$/, "");
+  const qTokens = new Set(String(question || "").toLowerCase().split(/[^a-z0-9]+/)
+    .filter((t) => t.length > 2 && !STOP.has(t)).map(stem));
   const ranked = (knowledge || []).map((entry, index) => {
     const text = String(entry || "");
-    const words = new Set(text.toLowerCase().split(/[^a-z0-9]+/));
+    const words = new Set(text.toLowerCase().split(/[^a-z0-9]+/).map((t) => t.replace(/(ing|ed|es|s)$/, "")));
     const score = [...qTokens].filter((t) => words.has(t)).length;
     return { text, index, score };
   }).sort((a, b) => b.score - a.score || a.index - b.index);
@@ -75,7 +78,7 @@ export function createOpsAgentAnswerer({ env = process.env, chat = providerChat 
     slotConfig(env, "OPS_AGENT_PRIMARY"),
     slotConfig(env, "OPS_AGENT_FALLBACK"),
   ].filter(Boolean);
-  return async function opsAgentAnswerer({ business, question, knowledge } = {}) {
+  const answerer = async function opsAgentAnswerer({ business, question, knowledge } = {}) {
     if (!slots.length || !question) return null;
     const messages = buildMessages({ business, question, knowledge });
     for (const slot of slots) {
@@ -103,4 +106,6 @@ export function createOpsAgentAnswerer({ env = process.env, chat = providerChat 
     }
     return null;
   };
+  answerer.configured = slots.length > 0;
+  return answerer;
 }
