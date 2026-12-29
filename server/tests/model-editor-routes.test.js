@@ -609,7 +609,11 @@ test("cure2: AI timeout during save refunds the reservation", async () => {
 import { getEventListeners } from "node:events";
 import { decodeTitleHeader, hasBytes, normalizeGlbBytes, recordMime } from "../lib/model-editor-routes.js";
 
-const physicalGlb = (extra = {}) => glbWithBin({
+const webp1x1 = Buffer.from([
+  0x52, 0x49, 0x46, 0x46, 17, 0, 0, 0, 0x57, 0x45, 0x42, 0x50,
+  0x56, 0x50, 0x38, 0x4c, 5, 0, 0, 0, 0x2f, 0, 0, 0, 0,
+]);
+const physicalGlb = (extra = {}, bin = Buffer.alloc(4)) => glbWithBin({
   asset: { version: "2.0" },
   extensionsUsed: ["KHR_materials_clearcoat", "KHR_materials_unlit", "KHR_texture_transform"],
   scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }],
@@ -620,7 +624,7 @@ const physicalGlb = (extra = {}) => glbWithBin({
     KHR_materials_unlit: {},
   } }],
   ...extra,
-}, Buffer.alloc(4));
+}, bin);
 
 test("cure3 P1: normalize preserves KHR physical/unlit extensions verbatim (no WebP)", async () => {
   let normalizeCalls = 0;
@@ -651,20 +655,22 @@ test("cure3 P1: normalize preserves KHR physical/unlit extensions verbatim (no W
 test("cure3 P1: WebP + other extensions is an honest refusal; WebP alone converts; required refused", async () => {
   const webpPhysical = physicalGlb({
     extensionsUsed: ["EXT_texture_webp", "KHR_materials_clearcoat"],
-    buffers: [{ byteLength: 4 }], bufferViews: [{ buffer: 0, byteLength: 4 }],
+    buffers: [{ byteLength: webp1x1.length }],
+    bufferViews: [{ buffer: 0, byteLength: webp1x1.length }],
     images: [{ mimeType: "image/webp", bufferView: 0 }],
     textures: [{ extensions: { EXT_texture_webp: { source: 0 } } }],
-  });
+  }, webp1x1);
   const refused = await normalizeGlbBytes(webpPhysical, async () => ({ ok: true }));
   assert.equal(refused.ok, false);
   assert.equal(refused.reason, "unsupported_extension_with_webp");
 
   const webpOnly = glbWithBin({
     asset: { version: "2.0" }, extensionsUsed: ["EXT_texture_webp"],
-    buffers: [{ byteLength: 4 }], bufferViews: [{ buffer: 0, byteLength: 4 }],
+    buffers: [{ byteLength: webp1x1.length }],
+    bufferViews: [{ buffer: 0, byteLength: webp1x1.length }],
     images: [{ mimeType: "image/webp", bufferView: 0 }],
     textures: [{ extensions: { EXT_texture_webp: { source: 0 } } }],
-  }, Buffer.alloc(4));
+  }, webp1x1);
   let calls = 0;
   const converted = await normalizeGlbBytes(webpOnly, async (src, dest) => {
     calls += 1;
@@ -848,8 +854,9 @@ test("cure3 P3: malformed GLB types are 4xx generic, never 500", async () => {
   // Normalize throwing on a WebP payload is also generic 4xx.
   const webpOnly = glbWithBin({ asset: { version: "2.0" },
     extensionsUsed: ["EXT_texture_webp"],
-    buffers: [{ byteLength: 4 }], bufferViews: [{ buffer: 0, byteLength: 4 }],
-    images: [{ mimeType: "image/webp", bufferView: 0 }] }, Buffer.alloc(4));
+    buffers: [{ byteLength: webp1x1.length }],
+    bufferViews: [{ buffer: 0, byteLength: webp1x1.length }],
+    images: [{ mimeType: "image/webp", bufferView: 0 }] }, webp1x1);
   deps.normalizeGlb = async () => { throw new Error("parser secret internals"); };
   const res2 = fakeRes();
   await harness(deps).get("POST /api/model-editor/save-version")(
@@ -1112,4 +1119,172 @@ test("cure5: index values, POSITION shape and dangling scene are validated", () 
     accessors: [{ componentType: 5126, count: 3, type: "VEC3" }],
     meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }] });
   assert.equal(inspectGlb(dangling).error, "invalid_glb");
+});
+
+// ── Cure6 pins (prototype names, index rescan, image pixels) ────────────
+test("cure6: prototype-chain accessor type/componentType cannot poison the budget", () => {
+  for (const name of ["constructor", "toString", "__proto__", "hasOwnProperty"]) {
+    for (const poison of [
+      { componentType: 5126, count: 1, type: name },
+      { componentType: name, count: 1, type: "SCALAR" },
+    ]) {
+      const out = inspectGlb(glbWithJson({ asset: { version: "2.0" },
+        scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }],
+        accessors: [
+          { componentType: 5126, count: 50_000_000, type: "VEC3" },
+          { componentType: 5125, count: 3, type: "SCALAR" },
+          poison,
+        ],
+        meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1 }] }] }));
+      assert.equal(out.ok, false, `${name}: ${JSON.stringify(poison)}`);
+      assert.equal(out.error, "invalid_glb", `${name}: ${JSON.stringify(poison)}`);
+      assert.equal(out.status, 400, `${name}: ${JSON.stringify(poison)}`);
+    }
+  }
+});
+
+test("cure6: cumulative index-value scans are budget-bounded across primitives", () => {
+  const indexCount = 4_000_002;
+  const accessors = [
+    { bufferView: 0, componentType: 5121, count: indexCount, type: "SCALAR" },
+  ];
+  const meshes = [];
+  for (let i = 0; i < 5; i += 1) {
+    accessors.push({ componentType: 5126, count: 1000 - i, type: "VEC3" });
+    meshes.push({ primitives: [{ attributes: { POSITION: i + 1 }, indices: 0 }] });
+  }
+  const out = inspectGlb(glbWithBin({ asset: { version: "2.0" },
+    scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }],
+    buffers: [{ byteLength: indexCount }],
+    bufferViews: [{ buffer: 0, byteLength: indexCount }],
+    accessors, meshes }, Buffer.alloc(indexCount)));
+  assert.equal(out.ok, false);
+  assert.equal(out.error, "too_many_index_scan_elements");
+  assert.equal(out.status, 413);
+});
+
+function pngHeader(width, height) {
+  const bytes = Buffer.alloc(33);
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(bytes, 0);
+  bytes.writeUInt32BE(13, 8);
+  bytes.write("IHDR", 12, "ascii");
+  bytes.writeUInt32BE(width, 16);
+  bytes.writeUInt32BE(height, 20);
+  bytes[24] = 8; bytes[25] = 6;
+  return bytes;
+}
+function jpegHeader(width, height) {
+  const bytes = Buffer.alloc(2 + 18 + 19 + 2);
+  let at = 0;
+  bytes[at++] = 0xff; bytes[at++] = 0xd8; // SOI
+  bytes[at++] = 0xff; bytes[at++] = 0xe0; // APP0
+  bytes.writeUInt16BE(16, at); at += 16;
+  bytes[at++] = 0xff; bytes[at++] = 0xc0; // SOF0
+  bytes.writeUInt16BE(17, at); at += 2;
+  bytes[at++] = 8;
+  bytes.writeUInt16BE(height, at); at += 2;
+  bytes.writeUInt16BE(width, at); at += 2;
+  bytes[at++] = 3;
+  at += 9;
+  bytes[at++] = 0xff; bytes[at] = 0xd9; // EOI
+  return bytes;
+}
+function webpVp8lHeader(width, height) {
+  const bytes = Buffer.alloc(25);
+  bytes.write("RIFF", 0, "ascii");
+  bytes.writeUInt32LE(bytes.length - 8, 4);
+  bytes.write("WEBP", 8, "ascii");
+  bytes.write("VP8L", 12, "ascii");
+  bytes.writeUInt32LE(5, 16);
+  bytes[20] = 0x2f;
+  const bits = (width - 1) | ((height - 1) << 14);
+  bytes.writeUInt32LE(bits >>> 0, 21);
+  return bytes;
+}
+function webpVp8xHeader(width, height) {
+  const bytes = Buffer.alloc(30);
+  bytes.write("RIFF", 0, "ascii");
+  bytes.writeUInt32LE(bytes.length - 8, 4);
+  bytes.write("WEBP", 8, "ascii");
+  bytes.write("VP8X", 12, "ascii");
+  bytes.writeUInt32LE(10, 16);
+  bytes.writeUIntLE(width - 1, 24, 3);
+  bytes.writeUIntLE(height - 1, 27, 3);
+  return bytes;
+}
+function webpVp8Header(width, height) {
+  const bytes = Buffer.alloc(30);
+  bytes.write("RIFF", 0, "ascii");
+  bytes.writeUInt32LE(bytes.length - 8, 4);
+  bytes.write("WEBP", 8, "ascii");
+  bytes.write("VP8 ", 12, "ascii");
+  bytes.writeUInt32LE(10, 16);
+  bytes[23] = 0x9d; bytes[24] = 0x01; bytes[25] = 0x2a;
+  bytes.writeUInt16LE(width & 0x3fff, 26);
+  bytes.writeUInt16LE(height & 0x3fff, 28);
+  return bytes;
+}
+function glbWithImages(imageBytesList, mimeTypes) {
+  const bin = Buffer.concat(imageBytesList);
+  let offset = 0;
+  const bufferViews = imageBytesList.map((bytes) => {
+    const view = { buffer: 0, byteOffset: offset, byteLength: bytes.length };
+    offset += bytes.length;
+    return view;
+  });
+  return glbWithBin({ asset: { version: "2.0" },
+    scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }],
+    buffers: [{ byteLength: bin.length }], bufferViews,
+    images: imageBytesList.map((_, i) => ({ bufferView: i, mimeType: mimeTypes[i] })),
+    textures: imageBytesList.map((_, i) => ({ source: i })),
+    accessors: [{ componentType: 5126, count: 3, type: "VEC3" }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }] }, bin);
+}
+
+test("cure6: decoded image pixels are header-parsed and total-budgeted", () => {
+  const small = glbWithImages(
+    [pngHeader(2, 3), jpegHeader(4, 5), webpVp8lHeader(6, 7),
+      webpVp8xHeader(8, 9), webpVp8Header(10, 11)],
+    ["image/png", "image/jpeg", "image/webp", "image/webp", "image/webp"]);
+  assert.equal(inspectGlb(small).ok, true);
+
+  const hugeCases = [
+    glbWithImages([pngHeader(30_000, 30_000)], ["image/png"]),
+    glbWithImages([jpegHeader(5_000, 4_000)], ["image/jpeg"]),
+    glbWithImages([webpVp8lHeader(16_384, 16_384)], ["image/webp"]),
+    glbWithImages([webpVp8xHeader(30_000, 30_000)], ["image/webp"]),
+    glbWithImages([webpVp8Header(16_383, 16_383)], ["image/webp"]),
+    glbWithImages([pngHeader(3_000, 3_000), pngHeader(3_000, 3_000)],
+      ["image/png", "image/png"]),
+  ];
+  for (const buf of hugeCases) {
+    const out = inspectGlb(buf);
+    assert.equal(out.ok, false);
+    assert.equal(out.error, "too_many_image_pixels");
+    assert.equal(out.status, 413);
+  }
+
+  const dataUri = glbWithJson({ asset: { version: "2.0" },
+    scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }],
+    images: [{ uri: `data:image/png;base64,${pngHeader(30_000, 30_000).toString("base64")}` }],
+    textures: [{ source: 0 }],
+    accessors: [{ componentType: 5126, count: 3, type: "VEC3" }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }] });
+  assert.equal(inspectGlb(dataUri).error, "too_many_image_pixels");
+
+  const corruptCases = [
+    glbWithImages([Buffer.from("GIF89a123456")], ["image/gif"]),
+    glbWithImages([pngHeader(2, 2).subarray(0, 20)], ["image/png"]),
+    glbWithImages([Buffer.from([0xff, 0xd8, 0xff, 0xd9])], ["image/jpeg"]),
+    glbWithImages([Buffer.concat([Buffer.from([0xff, 0xd8]),
+      Buffer.alloc(100, 0xff), jpegHeader(2, 2).subarray(2)])], ["image/jpeg"]),
+    glbWithImages([Buffer.from("RIFF1234WEBPVP8L1234")], ["image/webp"]),
+    glbWithImages([pngHeader(2, 2)], ["image/jpeg"]),
+  ];
+  for (const buf of corruptCases) {
+    const out = inspectGlb(buf);
+    assert.equal(out.ok, false);
+    assert.equal(out.error, "invalid_glb");
+    assert.equal(out.status, 400);
+  }
 });

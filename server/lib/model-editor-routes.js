@@ -60,6 +60,19 @@ export const MAX_GLB_TRIANGLES = 5_000_000;
 // threshold, and below the file-size cap's implied allocation.
 export const MAX_GLB_ACCESSOR_ELEMENTS = 16_000_000;
 export const MAX_GLB_ACCESSOR_BYTES = 48 * 1024 * 1024;
+// Cumulative index-value validation work across every primitive. One
+// scan is bounded by the accessor budget, but reusing one index
+// accessor against decreasing POSITION counts would otherwise rescan
+// it once per primitive and make inspection itself the denial of
+// service. The cap allows any single in-budget scan and refuses the
+// cumulative rescan shape honestly instead of scanning without bound.
+export const MAX_GLB_INDEX_SCAN_ELEMENTS = 16_000_000;
+// Total decoded image pixels across every declared image. Encoded
+// size does not bound bitmap allocation: a tiny PNG/JPEG/WebP header
+// can declare tens of thousands of pixels per side. 16.7M pixels is
+// one 4096x4096 texture (64 MiB as RGBA before mipmaps); dimensions
+// are read from the image header, never by decoding the bitmap.
+export const MAX_GLB_IMAGE_PIXELS = 16_777_216;
 const CREATIVE_LABEL = "Concordia design via ConKay — game item, not a real-world plan.";
 
 function fail(res, status, error, extra = {}) {
@@ -443,19 +456,24 @@ function inspectGlbInner(buf, maxTriangles) {
       throw malformed();
     }
   }
-  const COMPONENT_BYTES = {
-    5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4,
-  };
-  const TYPE_COMPONENTS = {
-    SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT2: 4, MAT3: 9, MAT4: 16,
-  };
+  // Maps, not plain objects: an accessor type/componentType such as
+  // "constructor" or "__proto__" must miss the allowlist, never
+  // resolve through Object.prototype and poison budget arithmetic
+  // with a function/NaN.
+  const COMPONENT_BYTES = new Map([
+    [5120, 1], [5121, 1], [5122, 2], [5123, 2], [5125, 4], [5126, 4],
+  ]);
+  const TYPE_COMPONENTS = new Map([
+    ["SCALAR", 1], ["VEC2", 2], ["VEC3", 3], ["VEC4", 4],
+    ["MAT2", 4], ["MAT3", 9], ["MAT4", 16],
+  ]);
   // Declared shape of an accessor. A missing type/componentType is
   // counted at the largest element size: the budget must bound the
   // allocation a loader could make from the declaration, never assume
   // the smallest reading of an underspecified accessor.
   const accessorShape = (accessor) => {
-    const components = TYPE_COMPONENTS[accessor.type] ?? 16;
-    const componentBytes = COMPONENT_BYTES[accessor.componentType] ?? 4;
+    const components = TYPE_COMPONENTS.get(accessor.type) ?? 16;
+    const componentBytes = COMPONENT_BYTES.get(accessor.componentType) ?? 4;
     return { components, componentBytes, elemBytes: components * componentBytes };
   };
   // Buffer bytes on demand, only for the bounded value scans below
@@ -477,8 +495,8 @@ function inspectGlbInner(buf, maxTriangles) {
     return bufferBytesCache.get(index);
   };
   const readUnsigned = (bytes, offset, componentType) => {
-    const size = COMPONENT_BYTES[componentType];
-    if (!bytes || offset < 0 || offset + size > bytes.length) throw malformed();
+    const size = COMPONENT_BYTES.get(componentType);
+    if (!size || !bytes || offset < 0 || offset + size > bytes.length) throw malformed();
     if (size === 1) return bytes[offset];
     if (size === 2) return bytes[offset] + bytes[offset + 1] * 256;
     return bytes[offset] + bytes[offset + 1] * 256
@@ -491,15 +509,22 @@ function inspectGlbInner(buf, maxTriangles) {
   let accessorBytes = 0;
   let sparseScanned = 0;
   const countAccessor = (elements, bytes) => {
+    // Finite guard: overflow to Infinity, or any NaN that ever reached
+    // here, saturates both budgets instead of disabling comparisons.
+    if (!Number.isFinite(elements) || !Number.isFinite(bytes)) {
+      accessorElements = MAX_GLB_ACCESSOR_ELEMENTS + 1;
+      accessorBytes = MAX_GLB_ACCESSOR_BYTES + 1;
+      return;
+    }
     accessorElements = Math.min(MAX_GLB_ACCESSOR_ELEMENTS + 1, accessorElements + elements);
     accessorBytes = Math.min(MAX_GLB_ACCESSOR_BYTES + 1, accessorBytes + bytes);
   };
   for (const accessor of accessors) {
     if (!nonNegInt(accessor.count)) throw malformed();
     if (accessor.componentType !== undefined
-      && !(accessor.componentType in COMPONENT_BYTES)) throw malformed();
+      && !COMPONENT_BYTES.has(accessor.componentType)) throw malformed();
     if (accessor.type !== undefined
-      && !(accessor.type in TYPE_COMPONENTS)) throw malformed();
+      && !TYPE_COMPONENTS.has(accessor.type)) throw malformed();
     if (accessor.byteOffset !== undefined && !nonNegInt(accessor.byteOffset)) throw malformed();
     if (accessor.normalized !== undefined && typeof accessor.normalized !== "boolean") {
       throw malformed();
@@ -512,7 +537,7 @@ function inspectGlbInner(buf, maxTriangles) {
         && (!Array.isArray(accessor[key])
           || accessor[key].some((e) => typeof e !== "number" || !Number.isFinite(e))
           || (typeof accessor.type === "string"
-            && accessor[key].length !== TYPE_COMPONENTS[accessor.type]))) {
+            && accessor[key].length !== TYPE_COMPONENTS.get(accessor.type)))) {
         throw malformed();
       }
     }
@@ -541,7 +566,7 @@ function inspectGlbInner(buf, maxTriangles) {
       for (const part of [sparse.indices, sparse.values]) {
         if (part.byteOffset !== undefined && !nonNegInt(part.byteOffset)) throw malformed();
       }
-      const indicesBytes = COMPONENT_BYTES[sparse.indices.componentType];
+      const indicesBytes = COMPONENT_BYTES.get(sparse.indices.componentType);
       if ((sparse.indices.byteOffset ?? 0) % indicesBytes !== 0
         || (sparse.values.byteOffset ?? 0) % componentBytes !== 0) throw malformed();
       const indicesView = bufferViews[sparse.indices.bufferView];
@@ -583,13 +608,167 @@ function inspectGlbInner(buf, maxTriangles) {
       if (needed > bv.byteLength) throw malformed();
     }
   }
-  for (const image of images) {
+  // Image dimensions come from the encoded header (PNG IHDR, JPEG
+  // SOF, WebP VP8/VP8L/VP8X), never from decoding: encoded bytes do
+  // not bound the bitmap a loader allocates. Only the three glTF
+  // image formats are accepted, the declared type must match the
+  // actual header, and total decoded pixels are budgeted across
+  // every declared image. Data-URI bytes are read a base64 quartet
+  // at a time so header parsing never materialises the whole image.
+  const imageReader = (image) => {
+    if (image.bufferView !== undefined && image.uri !== undefined) throw malformed();
     if (image.bufferView !== undefined) {
       if (!refOk(image.bufferView, bufferViews) || typeof image.mimeType !== "string"
         || !image.mimeType) throw malformed();
-    } else if (typeof image.uri !== "string" || !image.uri) {
+      const view = bufferViews[image.bufferView];
+      const all = bufferBytes(view.buffer);
+      if (!all) throw malformed();
+      const start = view.byteOffset ?? 0;
+      const bytes = all.subarray(start, start + view.byteLength);
+      return { length: bytes.length, byteAt: (i) => bytes[i],
+        declared: [image.mimeType.trim().toLowerCase()] };
+    }
+    if (typeof image.uri !== "string" || !image.uri.startsWith("data:")) {
       throw malformed();
     }
+    const payload = image.uri.slice(image.uri.indexOf(",") + 1);
+    const length = dataUriBytes(image.uri);
+    const mediaType = image.uri.slice(5, image.uri.indexOf(";")).trim().toLowerCase();
+    const declared = [];
+    if (mediaType) declared.push(mediaType);
+    if (image.mimeType !== undefined) {
+      if (typeof image.mimeType !== "string" || !image.mimeType) throw malformed();
+      declared.push(image.mimeType.trim().toLowerCase());
+    }
+    return { length, declared, byteAt: (i) => {
+      const quartet = payload.slice(Math.floor(i / 3) * 4, Math.floor(i / 3) * 4 + 4)
+        .padEnd(4, "=");
+      return Buffer.from(quartet, "base64")[i % 3];
+    } };
+  };
+  const imageDimensions = (reader) => {
+    const { length, byteAt } = reader;
+    const need = (offset, count) => {
+      if (offset < 0 || count < 0 || offset + count > length) throw malformed();
+    };
+    const ascii = (offset, count) => {
+      need(offset, count);
+      let out = "";
+      for (let i = 0; i < count; i += 1) out += String.fromCharCode(byteAt(offset + i));
+      return out;
+    };
+    const u16be = (offset) => { need(offset, 2); return byteAt(offset) * 256 + byteAt(offset + 1); };
+    const u16le = (offset) => { need(offset, 2); return byteAt(offset) + byteAt(offset + 1) * 256; };
+    const u24le = (offset) => {
+      need(offset, 3);
+      return byteAt(offset) + byteAt(offset + 1) * 256 + byteAt(offset + 2) * 65536;
+    };
+    const u32be = (offset) => {
+      need(offset, 4);
+      return byteAt(offset) * 16777216 + byteAt(offset + 1) * 65536
+        + byteAt(offset + 2) * 256 + byteAt(offset + 3);
+    };
+    const u32le = (offset) => {
+      need(offset, 4);
+      return byteAt(offset) + byteAt(offset + 1) * 256
+        + byteAt(offset + 2) * 65536 + byteAt(offset + 3) * 16777216;
+    };
+    // PNG: signature, then IHDR as the first chunk.
+    if (length >= 8 && byteAt(0) === 0x89 && ascii(1, 3) === "PNG"
+      && byteAt(4) === 0x0d && byteAt(5) === 0x0a
+      && byteAt(6) === 0x1a && byteAt(7) === 0x0a) {
+      if (length < 33 || u32be(8) !== 13 || ascii(12, 4) !== "IHDR") throw malformed();
+      const width = u32be(16);
+      const height = u32be(20);
+      const bitDepth = byteAt(24);
+      const colorType = byteAt(25);
+      const validDepths = new Map([
+        [0, [1, 2, 4, 8, 16]], [2, [8, 16]], [3, [1, 2, 4, 8]],
+        [4, [8, 16]], [6, [8, 16]],
+      ]);
+      if (!width || !height || !validDepths.get(colorType)?.includes(bitDepth)
+        || byteAt(26) !== 0 || byteAt(27) !== 0 || byteAt(28) > 1) {
+        throw malformed();
+      }
+      return { format: "image/png", width, height };
+    }
+    // JPEG: walk marker segments to the start-of-frame header. The
+    // segment count is capped so a file of tiny segments cannot make
+    // header parsing itself scan without bound.
+    if (length >= 2 && byteAt(0) === 0xff && byteAt(1) === 0xd8) {
+      const SOF = new Set([0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7,
+        0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf]);
+      let offset = 2;
+      for (let segment = 0; segment < 4096; segment += 1) {
+        need(offset, 2);
+        if (byteAt(offset) !== 0xff) throw malformed();
+        let markerAt = offset + 1;
+        while (markerAt < length && byteAt(markerAt) === 0xff) markerAt += 1;
+        if (markerAt - offset > 16) throw malformed();
+        need(markerAt, 1);
+        const marker = byteAt(markerAt);
+        offset = markerAt + 1;
+        if (marker === 0x00 || marker === 0xd9 || marker === 0xda) throw malformed();
+        if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) continue;
+        const segmentLength = u16be(offset);
+        if (segmentLength < 2 || offset + segmentLength > length) throw malformed();
+        if (SOF.has(marker)) {
+          if (segmentLength < 8) throw malformed();
+          const precision = byteAt(offset + 2);
+          const height = u16be(offset + 3);
+          const width = u16be(offset + 5);
+          const components = byteAt(offset + 7);
+          if (!precision || !width || !height || !components
+            || segmentLength !== 8 + components * 3) throw malformed();
+          return { format: "image/jpeg", width, height };
+        }
+        offset += segmentLength;
+      }
+      throw malformed();
+    }
+    // WebP: RIFF container, dimensions from VP8X canvas, VP8L packed
+    // header, or the VP8 keyframe header.
+    if (length >= 12 && ascii(0, 4) === "RIFF" && ascii(8, 4) === "WEBP") {
+      const riffEnd = 8 + u32le(4);
+      if (riffEnd < 20 || riffEnd > length) throw malformed();
+      const chunk = ascii(12, 4);
+      const chunkSize = u32le(16);
+      if (20 + chunkSize > riffEnd) throw malformed();
+      if (chunk === "VP8X") {
+        if (chunkSize < 10) throw malformed();
+        return { format: "image/webp",
+          width: u24le(24) + 1, height: u24le(27) + 1 };
+      }
+      if (chunk === "VP8L") {
+        if (chunkSize < 5 || byteAt(20) !== 0x2f) throw malformed();
+        const bits = u32le(21);
+        if ((bits >>> 29) !== 0) throw malformed();
+        return { format: "image/webp",
+          width: (bits & 0x3fff) + 1, height: ((bits >>> 14) & 0x3fff) + 1 };
+      }
+      if (chunk === "VP8 ") {
+        if (chunkSize < 10 || (byteAt(20) & 1) !== 0
+          || byteAt(23) !== 0x9d || byteAt(24) !== 0x01 || byteAt(25) !== 0x2a) {
+          throw malformed();
+        }
+        const width = u16le(26) & 0x3fff;
+        const height = u16le(28) & 0x3fff;
+        if (!width || !height) throw malformed();
+        return { format: "image/webp", width, height };
+      }
+      throw malformed();
+    }
+    throw malformed();
+  };
+  let imagePixels = 0;
+  for (const image of images) {
+    const reader = imageReader(image);
+    const { format, width, height } = imageDimensions(reader);
+    if (reader.declared.some((mime) => mime !== format)) throw malformed();
+    if (width > Math.floor((MAX_GLB_IMAGE_PIXELS - imagePixels) / height)) {
+      throw glbFail("too_many_image_pixels", 413);
+    }
+    imagePixels += width * height;
   }
   const MAG_FILTERS = new Set([9728, 9729]);
   const MIN_FILTERS = new Set([9728, 9729, 9984, 9985, 9986, 9987]);
@@ -656,12 +835,15 @@ function inspectGlbInner(buf, maxTriangles) {
   }
   const meshTriangles = [];
   // Index-value scans are memoised per index accessor at the smallest
-  // position count validated, and skipped entirely once the accessor
-  // budget is busted (that refusal still applies below), so repeated
-  // or aliased primitives cannot make inspection scan without bound.
+  // position count validated, skipped entirely once the accessor
+  // budget is busted (that refusal still applies below), and charged
+  // to a cumulative scan budget: memoisation alone does not bound
+  // decreasing POSITION counts, which rescan the same accessor once
+  // per primitive.
   const accessorBudgetBusted = accessorElements > MAX_GLB_ACCESSOR_ELEMENTS
     || accessorBytes > MAX_GLB_ACCESSOR_BYTES;
   const validatedIndexScans = new Map();
+  let indexScanned = 0;
   for (const mesh of meshes) {
     if (!Array.isArray(mesh.primitives) || mesh.primitives.length === 0
       || mesh.primitives.some((prim) => !isObj(prim))) throw malformed();
@@ -705,10 +887,16 @@ function inspectGlbInner(buf, maxTriangles) {
         && idx.type === "SCALAR" && idx.componentType !== undefined
         && !(idx.sparse && idx.sparse.count > MAX_GLB_ACCESSOR_ELEMENTS)
         && !(validatedIndexScans.get(prim.indices) <= pos.count)) {
+        const scanWork = (idx.sparse ? idx.sparse.count : 0)
+          + (idx.bufferView !== undefined ? idx.count : 0);
+        if (indexScanned + scanWork > MAX_GLB_INDEX_SCAN_ELEMENTS) {
+          throw glbFail("too_many_index_scan_elements", 413);
+        }
+        indexScanned += scanWork;
         const overridden = new Set();
         if (idx.sparse) {
           const indicesView = bufferViews[idx.sparse.indices.bufferView];
-          const indicesBytes = COMPONENT_BYTES[idx.sparse.indices.componentType];
+          const indicesBytes = COMPONENT_BYTES.get(idx.sparse.indices.componentType);
           const indicesData = bufferBytes(indicesView.buffer);
           const indicesBase = (indicesView.byteOffset ?? 0)
             + (idx.sparse.indices.byteOffset ?? 0);
@@ -716,7 +904,7 @@ function inspectGlbInner(buf, maxTriangles) {
           const valuesData = bufferBytes(valuesView.buffer);
           const valuesBase = (valuesView.byteOffset ?? 0)
             + (idx.sparse.values.byteOffset ?? 0);
-          const valueBytes = COMPONENT_BYTES[idx.componentType];
+          const valueBytes = COMPONENT_BYTES.get(idx.componentType);
           for (let i = 0; i < idx.sparse.count; i += 1) {
             overridden.add(readUnsigned(indicesData,
               indicesBase + i * indicesBytes, idx.sparse.indices.componentType));
@@ -726,7 +914,7 @@ function inspectGlbInner(buf, maxTriangles) {
         }
         if (idx.bufferView !== undefined) {
           const bv = bufferViews[idx.bufferView];
-          const valueBytes = COMPONENT_BYTES[idx.componentType];
+          const valueBytes = COMPONENT_BYTES.get(idx.componentType);
           const stride = bv.byteStride ?? valueBytes;
           const data = bufferBytes(bv.buffer);
           const base = (bv.byteOffset ?? 0) + (idx.byteOffset ?? 0);

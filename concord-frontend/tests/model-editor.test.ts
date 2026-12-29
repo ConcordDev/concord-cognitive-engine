@@ -952,3 +952,180 @@ describe('cure5 accessor allocation budget (client)', () => {
     expect(() => inspectGlbBytes(dangling)).toThrow(/malformed/);
   });
 });
+
+// ── Cure6 pins (prototype names, index rescan, image pixels, client) ───
+describe('cure6 prototype-chain accessor names (client)', () => {
+  it('type/componentType prototype names cannot poison the accessor budget', () => {
+    for (const name of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+      for (const poison of [
+        { componentType: 5126, count: 1, type: name },
+        { componentType: name, count: 1, type: 'SCALAR' },
+      ]) {
+        const buf = glbJsonBuffer({ asset: { version: '2.0' },
+          scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }],
+          accessors: [
+            { componentType: 5126, count: 50_000_000, type: 'VEC3' },
+            { componentType: 5125, count: 3, type: 'SCALAR' },
+            poison,
+          ],
+          meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1 }] }] });
+        expect(() => inspectGlbBytes(buf), `${name}: ${JSON.stringify(poison)}`)
+          .toThrow(/malformed/);
+      }
+    }
+  });
+});
+
+describe('cure6 cumulative index scan budget (client)', () => {
+  it('decreasing POSITION counts cannot rescan one index accessor without bound', () => {
+    const indexCount = 4_000_002;
+    const accessors: unknown[] = [
+      { bufferView: 0, componentType: 5121, count: indexCount, type: 'SCALAR' },
+    ];
+    const meshes: unknown[] = [];
+    for (let i = 0; i < 5; i += 1) {
+      accessors.push({ componentType: 5126, count: 1000 - i, type: 'VEC3' });
+      meshes.push({ primitives: [{ attributes: { POSITION: i + 1 }, indices: 0 }] });
+    }
+    const buf = glbWithBin({ asset: { version: '2.0' },
+      scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }],
+      buffers: [{ byteLength: indexCount }],
+      bufferViews: [{ buffer: 0, byteLength: indexCount }],
+      accessors, meshes }, new Uint8Array(indexCount));
+    expect(() => inspectGlbBytes(buf)).toThrow(/index.*scan|scan.*index/i);
+  });
+});
+
+describe('cure6 image pixel budget (client)', () => {
+  const pngHeader = (width: number, height: number) => {
+    const bytes = new Uint8Array(33);
+    const view = new DataView(bytes.buffer);
+    bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0);
+    view.setUint32(8, 13, false);
+    bytes.set([0x49, 0x48, 0x44, 0x52], 12); // IHDR
+    view.setUint32(16, width, false);
+    view.setUint32(20, height, false);
+    bytes[24] = 8; bytes[25] = 6;
+    return bytes;
+  };
+  const jpegHeader = (width: number, height: number) => {
+    const bytes = new Uint8Array(41);
+    const view = new DataView(bytes.buffer);
+    let at = 0;
+    bytes[at++] = 0xff; bytes[at++] = 0xd8;
+    bytes[at++] = 0xff; bytes[at++] = 0xe0;
+    view.setUint16(at, 16, false); at += 16;
+    bytes[at++] = 0xff; bytes[at++] = 0xc0;
+    view.setUint16(at, 17, false); at += 2;
+    bytes[at++] = 8;
+    view.setUint16(at, height, false); at += 2;
+    view.setUint16(at, width, false); at += 2;
+    bytes[at++] = 3;
+    at += 9;
+    bytes[at++] = 0xff; bytes[at] = 0xd9;
+    return bytes;
+  };
+  const webpVp8lHeader = (width: number, height: number) => {
+    const bytes = new Uint8Array(25);
+    const view = new DataView(bytes.buffer);
+    bytes.set([0x52, 0x49, 0x46, 0x46], 0); // RIFF
+    view.setUint32(4, bytes.length - 8, true);
+    bytes.set([0x57, 0x45, 0x42, 0x50], 8); // WEBP
+    bytes.set([0x56, 0x50, 0x38, 0x4c], 12); // VP8L
+    view.setUint32(16, 5, true);
+    bytes[20] = 0x2f;
+    view.setUint32(21, ((width - 1) | ((height - 1) << 14)) >>> 0, true);
+    return bytes;
+  };
+  const webpVp8xHeader = (width: number, height: number) => {
+    const bytes = new Uint8Array(30);
+    const view = new DataView(bytes.buffer);
+    bytes.set([0x52, 0x49, 0x46, 0x46], 0);
+    view.setUint32(4, bytes.length - 8, true);
+    bytes.set([0x57, 0x45, 0x42, 0x50], 8);
+    bytes.set([0x56, 0x50, 0x38, 0x58], 12); // VP8X
+    view.setUint32(16, 10, true);
+    bytes[24] = (width - 1) & 0xff;
+    bytes[25] = ((width - 1) >> 8) & 0xff;
+    bytes[26] = ((width - 1) >> 16) & 0xff;
+    bytes[27] = (height - 1) & 0xff;
+    bytes[28] = ((height - 1) >> 8) & 0xff;
+    bytes[29] = ((height - 1) >> 16) & 0xff;
+    return bytes;
+  };
+  const webpVp8Header = (width: number, height: number) => {
+    const bytes = new Uint8Array(30);
+    const view = new DataView(bytes.buffer);
+    bytes.set([0x52, 0x49, 0x46, 0x46], 0);
+    view.setUint32(4, bytes.length - 8, true);
+    bytes.set([0x57, 0x45, 0x42, 0x50], 8);
+    bytes.set([0x56, 0x50, 0x38, 0x20], 12); // VP8
+    view.setUint32(16, 10, true);
+    bytes[23] = 0x9d; bytes[24] = 0x01; bytes[25] = 0x2a;
+    view.setUint16(26, width & 0x3fff, true);
+    view.setUint16(28, height & 0x3fff, true);
+    return bytes;
+  };
+  const glbWithImages = (list: Uint8Array[], mimeTypes: string[]) => {
+    const bin = new Uint8Array(list.reduce((sum, bytes) => sum + bytes.length, 0));
+    let offset = 0;
+    const bufferViews = list.map((bytes) => {
+      const view = { buffer: 0, byteOffset: offset, byteLength: bytes.length };
+      bin.set(bytes, offset);
+      offset += bytes.length;
+      return view;
+    });
+    return glbWithBin({ asset: { version: '2.0' },
+      scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }],
+      buffers: [{ byteLength: bin.length }], bufferViews,
+      images: list.map((_, i) => ({ bufferView: i, mimeType: mimeTypes[i] })),
+      textures: list.map((_, i) => ({ source: i })),
+      accessors: [{ componentType: 5126, count: 3, type: 'VEC3' }],
+      meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }] }, bin);
+  };
+
+  it('small PNG/JPEG/WebP headers pass; huge decoded dimensions are refused', () => {
+    const small = glbWithImages(
+      [pngHeader(2, 3), jpegHeader(4, 5), webpVp8lHeader(6, 7),
+        webpVp8xHeader(8, 9), webpVp8Header(10, 11)],
+      ['image/png', 'image/jpeg', 'image/webp', 'image/webp', 'image/webp']);
+    expect(inspectGlbBytes(small).triangles).toBe(1);
+
+    for (const buf of [
+      glbWithImages([pngHeader(30_000, 30_000)], ['image/png']),
+      glbWithImages([jpegHeader(5_000, 4_000)], ['image/jpeg']),
+      glbWithImages([webpVp8lHeader(16_384, 16_384)], ['image/webp']),
+      glbWithImages([webpVp8xHeader(30_000, 30_000)], ['image/webp']),
+      glbWithImages([webpVp8Header(16_383, 16_383)], ['image/webp']),
+      glbWithImages([pngHeader(3_000, 3_000), pngHeader(3_000, 3_000)],
+        ['image/png', 'image/png']),
+    ]) {
+      expect(() => inspectGlbBytes(buf)).toThrow(/image|pixel/i);
+    }
+  });
+
+  it('data-URI image dimensions count; corrupt or unsupported images are malformed', () => {
+    const huge = pngHeader(30_000, 30_000);
+    let binary = '';
+    for (const byte of huge) binary += String.fromCharCode(byte);
+    const dataUri = glbJsonBuffer({ asset: { version: '2.0' },
+      scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }],
+      images: [{ uri: `data:image/png;base64,${btoa(binary)}` }],
+      textures: [{ source: 0 }],
+      accessors: [{ componentType: 5126, count: 3, type: 'VEC3' }],
+      meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }] });
+    expect(() => inspectGlbBytes(dataUri)).toThrow(/image|pixel/i);
+
+    for (const buf of [
+      glbWithImages([new TextEncoder().encode('GIF89a123456')], ['image/gif']),
+      glbWithImages([pngHeader(2, 2).subarray(0, 20)], ['image/png']),
+      glbWithImages([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], ['image/jpeg']),
+      glbWithImages([new Uint8Array([0xff, 0xd8,
+        ...new Array(100).fill(0xff), ...jpegHeader(2, 2).subarray(2)])], ['image/jpeg']),
+      glbWithImages([new TextEncoder().encode('RIFF1234WEBPVP8L1234')], ['image/webp']),
+      glbWithImages([pngHeader(2, 2)], ['image/jpeg']),
+    ]) {
+      expect(() => inspectGlbBytes(buf)).toThrow(/malformed/);
+    }
+  });
+});
