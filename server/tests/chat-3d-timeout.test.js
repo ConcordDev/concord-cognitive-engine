@@ -546,12 +546,13 @@ describe("remote generation fits a stream turn", () => {
     const glb = await tinyGlb();
     const calls = [];
     const ask = "generate a 3d model of a dragon statue";
+    const deps = meshyOkDeps(glb, calls);
     const r = await executeToolCall(
       {
         userPrompt: ask, chatTransport: "sse",
         chatGenDeadlineMs: Date.now() + 120_000, chatGenTimeoutMs: 120_000,
-        actor: { userId: "u1" }, mediaState: { dtus: new Map() },
-        gen3dDeps: meshyOkDeps(glb, calls),
+        actor: { userId: "u1" }, mediaState: { dtus: new Map() }, db: deps.db,
+        gen3dDeps: deps,
       },
       async () => ({}),
       new Map(),
@@ -586,5 +587,37 @@ describe("remote generation fits a stream turn", () => {
     const reply = composeToolTurnReply([r]);
     assert.match(reply, /streaming chat/i);
     assert.doesNotMatch(reply, /busy/i);
+  });
+});
+
+describe("gen3dDeps cannot override identity or db", () => {
+  it("ctx actor/db win over gen3dDeps userId/db", async () => {
+    const glb = await tinyGlb();
+    const realDb = new Database(":memory:");
+    const deps = meshyOkDeps(glb, []);
+    const fakeDb = deps.db;
+    const r = await executeToolCall(
+      {
+        userPrompt: "generate a 3d model of a dragon statue", chatTransport: "sse",
+        chatGenDeadlineMs: Date.now() + 120_000, chatGenTimeoutMs: 120_000,
+        actor: { userId: "u-real" }, mediaState: { dtus: new Map() }, db: realDb,
+        gen3dDeps: { ...deps, userId: "u-victim", db: fakeDb },
+      },
+      async () => ({}),
+      new Map(),
+      { tool: "generate_3d", params: { prompt: "a dragon statue" } },
+    );
+    assert.equal(r.ok, true, r.error);
+    assert.equal(r.artifact.licenseClass, "owned");
+    const day = new Date().toISOString().slice(0, 10);
+    const realUsage = realDb.prepare(
+      "SELECT user_id, count FROM gen3d_usage WHERE scope = 'user_day' AND period = ?").all(day);
+    assert.deepEqual(realUsage, [{ user_id: "u-real", count: 1 }],
+      "daily cap charged to the ctx actor in the ctx db");
+    const fakeTables = fakeDb.prepare(
+      "SELECT name FROM sqlite_master WHERE name IN ('gen3d_usage', 'gen3d_generations')").all();
+    assert.deepEqual(fakeTables, [], "gen3dDeps db was never written");
+    const prov = realDb.prepare("SELECT user_id, license_class FROM gen3d_generations").all();
+    assert.deepEqual(prov, [{ user_id: "u-real", license_class: "owned" }]);
   });
 });

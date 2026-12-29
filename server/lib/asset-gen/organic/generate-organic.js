@@ -137,6 +137,9 @@ export async function generateOrganicAsset({
   } else {
     onStage("mesh");
     const mesh = await generate3dAsset({
+      // Provider seams first; prompt/user/db/actorKind below always win,
+      // so remoteDeps cannot spend another user's cap or swap the db.
+      ...remoteDeps,
       prompt: conceptImage ? null : plan.prompt,
       imageB64: conceptImage ? (await fsp.readFile(conceptPng)).toString("base64") : null,
       categoryHint: CATEGORY_HINTS[plan.category] || "object",
@@ -147,7 +150,6 @@ export async function generateOrganicAsset({
       seed, userId: userId || (system ? "system" : null),
       actorKind: system ? "system" : (userId ? "user" : "anonymous"),
       db,
-      ...remoteDeps,
     });
     releaseDaily = mesh.releaseDaily || null;
     provenanceId = mesh.provenanceId || null;
@@ -167,7 +169,9 @@ export async function generateOrganicAsset({
 
   onStage("normalize");
   const normalized = path.join(rawDir, `normalized_${seed}.glb`);
-  const norm = await normalizeGlb(rawGlb, normalized);
+  let norm;
+  try { norm = await normalizeGlb(rawGlb, normalized); }
+  catch (err) { norm = { ok: false, reason: "normalize_failed", error: String(err?.message || err) }; }
   stages.normalize = norm.ok ? { ok: true, converted: norm.converted } : norm;
   if (!norm.ok) {
     try { releaseDaily?.(); } catch { /* settled */ }
@@ -178,8 +182,11 @@ export async function generateOrganicAsset({
   const outDir = path.join(UNITY_GENERATED, plan.category);
   await fsp.mkdir(outDir, { recursive: true });
   const staged = path.join(rawDir, `${id}.glb`);
-  await fsp.copyFile(normalized, staged);
-  const lods = await buildGameLods(staged, { lod0MaxTris: plan.lod0MaxTris, nodeName: id, outDir: rawDir });
+  let lods;
+  try {
+    await fsp.copyFile(normalized, staged);
+    lods = await buildGameLods(staged, { lod0MaxTris: plan.lod0MaxTris, nodeName: id, outDir: rawDir });
+  } catch (err) { lods = { ok: false, reason: "lods_failed", error: String(err?.message || err) }; }
   if (!lods.ok) {
     try { releaseDaily?.(); } catch { /* settled */ }
     return { ok: false, id, stage: "lods", reason: lods.reason, stages };
@@ -192,33 +199,59 @@ export async function generateOrganicAsset({
   // Only now touch the Unity project: final LOD file + concept reference.
   const lodsDest = path.join(outDir, `${id}_lods.glb`);
   const conceptDest = path.join(outDir, `${id}_concept.png`);
-  await fsp.copyFile(lods.path, lodsDest);
-  const hasConcept = await exists(conceptPng);
-  if (hasConcept) await fsp.copyFile(conceptPng, conceptDest);
+  let hasConcept;
+  try {
+    await fsp.copyFile(lods.path, lodsDest);
+    hasConcept = await exists(conceptPng);
+    if (hasConcept) await fsp.copyFile(conceptPng, conceptDest);
+  } catch (err) {
+    try { releaseDaily?.(); } catch { /* settled */ }
+    return { ok: false, id, stage: "output", reason: "output_failed", error: String(err?.message || err), stages };
+  }
   const rel = (p) => "Assets/" + path.relative(path.resolve(UNITY_GENERATED, "../../.."), p);
 
   const meshProviderName = stages.mesh.provider || meshProvider || "supplied";
-  const licenseClass = stages.mesh.licenseClass || null;
+  // No evidenced licence class (supplied GLB, fallback provider without
+  // a record) is conservatively blocked_pending, and is always tagged
+  // as such — a registry row must never read tradeable because its
+  // licence tag is absent.
+  const licenseClass = stages.mesh.licenseClass || "blocked_pending";
   let evoAssetId = null;
   if (db) {
-    const source = meshProviderName === "meshy" ? "meshy" : "trellis";
-    const reg = registerAsset(db, {
-      kind: "mesh",
-      source,
-      sourceId: `${source}:${id}:${seed}`,
-      localPath: lodsDest,
-      category: plan.category === "bosses" ? "boss" : plan.category.replace(/s$/, ""),
-      tags: [
+    // Registry source is the provider name for remote generations,
+    // never bare "trellis": fal/Hugging Face register as
+    // fal/huggingface (admitted by migration 564), whose licence class
+    // is blocked_pending in the gate as well. A supplied GLB of unknown
+    // provenance keeps the admitted "trellis" source, which the gate
+    // also classifies blocked_pending, tag or no tag.
+    const providerSource = String(meshProviderName).toLowerCase();
+    const source = ["meshy", "fal", "huggingface"].includes(providerSource)
+      ? providerSource : "trellis";
+    let reg;
+    try {
+      reg = registerAsset(db, {
+        kind: "mesh",
+        source,
+        sourceId: `${source}:${id}:${seed}`,
+        localPath: lodsDest,
+        category: plan.category === "bosses" ? "boss" : plan.category.replace(/s$/, ""),
+        tags: [
         meshProviderName, "ai-generated", "concord-organic-pipeline",
-        ...(licenseClass ? [`license:${licenseClass}`] : []),
+        `license:${licenseClass}`,
         ...(provenanceId ? [`gen3d-provenance:${provenanceId}`] : []),
         `sha256:${sha256Hex(await fsp.readFile(lodsDest))}`,
         ...(plan.batch === "adhoc" ? ["conkay-adhoc", ...plan.tags] : [`native-bible:${id}`]),
         `bible-batch:${plan.batch}`,
         ...plan.worldIds.map((w) => `world:${w}`), "no-auto-refine", "scale:normalized", "fidelity:unchecked",
-      ],
-      qualityLevel: NO_AUTO_REFINE_QUALITY,
-    });
+        ],
+        qualityLevel: NO_AUTO_REFINE_QUALITY,
+      });
+    } catch (err) {
+      // A register throw is a failed generation: the daily reservation
+      // goes back instead of burning the user's slot on no asset.
+      try { releaseDaily?.(); } catch { /* settled */ }
+      return { ok: false, id, stage: "register", reason: "register_failed", error: String(err?.message || err), stages };
+    }
     evoAssetId = reg.id;
     if (provenanceId) {
       try {
@@ -229,7 +262,13 @@ export async function generateOrganicAsset({
     }
   }
 
-  const manifest = await readManifest();
+  let manifest;
+  try {
+    manifest = await readManifest();
+  } catch (err) {
+    try { releaseDaily?.(); } catch { /* settled */ }
+    return { ok: false, id, stage: "manifest", reason: "manifest_failed", error: String(err?.message || err), stages };
+  }
   manifest.assets[id] = {
     id, displayName: plan.displayName, batch: plan.batch, category: plan.category, worldIds: plan.worldIds,
     seed, prompt: plan.prompt, lod0MaxTris: plan.lod0MaxTris,
@@ -241,7 +280,12 @@ export async function generateOrganicAsset({
       ? "generated for Concord; licence class owned (server provenance record)"
       : "licence class blocked_pending until reviewed; see provider provenance in stages",
   };
-  await writeManifest(manifest);
+  try {
+    await writeManifest(manifest);
+  } catch (err) {
+    try { releaseDaily?.(); } catch { /* settled */ }
+    return { ok: false, id, stage: "manifest", reason: "manifest_failed", error: String(err?.message || err), stages };
+  }
 
   return { ok: true, id, evoAssetId, lodsFile: lodsDest, conceptFile: hasConcept ? conceptDest : null, licenseClass, provenanceId, provider: meshProviderName, stages, seconds: Math.round((Date.now() - t0) / 1000) };
 }

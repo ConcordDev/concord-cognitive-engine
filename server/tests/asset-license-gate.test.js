@@ -81,7 +81,15 @@ describe("CI-17 licence-class gate", () => {
   it("classifier: classes follow §5.4", () => {
     assert.equal(classifyProvenance({ meta: { source: "Mixamo" }, data: {} }).licenseClass, "in_game_only");
     assert.equal(classifyProvenance({ meta: { source: "meshy" }, data: {} }).licenseClass, "blocked_pending");
-    assert.equal(classifyProvenance({ meta: { source: "FLUX + TRELLIS organic" }, data: {} }).licenseClass, "tradeable");
+    // fal/HF TRELLIS has no evidenced licence class: blocked_pending,
+    // never tradeable by source alone (tag or no tag).
+    assert.equal(classifyProvenance({ meta: { source: "FLUX + TRELLIS organic" }, data: {} }).licenseClass, "blocked_pending");
+    assert.equal(classifyProvenance({ meta: { source: "trellis" }, data: {} }).licenseClass, "blocked_pending");
+    assert.equal(classifyProvenance({ meta: { source: "fal" }, data: {} }).licenseClass, "blocked_pending");
+    assert.equal(classifyProvenance({ meta: { generator: "huggingface" }, data: {} }).licenseClass, "blocked_pending");
+    // Declaration-only owned is not owned: owned requires a server
+    // gen3d record bound to the actual bytes.
+    assert.equal(classifyProvenance({ meta: { licenseClass: "owned", file: "x.glb" }, data: {} }).licenseClass, "blocked_pending");
     assert.equal(classifyProvenance({ meta: {}, data: {} }).licenseClass, "unknown");
   });
 });

@@ -2152,6 +2152,13 @@ async function _executeToolCallImpl(ctx, runMacro, lensActions, call) {
             || ctx?.chatImageB64 || (Array.isArray(ctx?.chatImages) ? ctx.chatImages[0] : null) || null;
           const imageUrl = typeof call.params.imageUrl === "string" ? call.params.imageUrl : null;
           g = await generate3dFromPrompt(prompt, {
+            // Server-built test/embedding seam (fetch/env/provider deps)
+            // spreads FIRST: it can supply provider seams, never identity
+            // or storage. userId/db/deadline/image below are the server
+            // ctx's own and always win over anything in gen3dDeps, so a
+            // deps object cannot spend another user's daily cap or write
+            // provenance/usage into a different db.
+            ...(ctx?.gen3dDeps && typeof ctx.gen3dDeps === "object" ? ctx.gen3dDeps : {}),
             ...(deadlineMs > 0 ? { deadlineMs } : {}),
             ...(transport ? { transport } : {}),
             scaleText: [user, prompt].filter(Boolean).join("\n"),
@@ -2159,9 +2166,6 @@ async function _executeToolCallImpl(ctx, runMacro, lensActions, call) {
             userId: ctx?.actor?.userId || ctx?.userId || null,
             db: ctx?.db || null,
             ...(ctx?.brainChat ? { brainChat: ctx.brainChat } : {}),
-            // Server-built test/embedding seam (fetch/env/provider deps);
-            // ctx is constructed by the server, never by the caller.
-            ...(ctx?.gen3dDeps && typeof ctx.gen3dDeps === "object" ? ctx.gen3dDeps : {}),
           });
         }
         const conceptArtifact = async (b64) => {

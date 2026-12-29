@@ -6,6 +6,10 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import Database from "better-sqlite3";
 import { Document, NodeIO } from "@gltf-transform/core";
+import fs from "fs";
+import os from "os";
+import path from "path";
+import crypto from "crypto";
 
 import {
   generate3dRemote, reserveUsage, usageCount, GEN3D_CATEGORIES,
@@ -13,6 +17,7 @@ import {
 import { generate3dFromPrompt } from "../lib/chat/generate-3d.js";
 import { classifyProvenance, marketplaceLicenseDenial } from "../lib/asset-license-gate.js";
 import { up as up563 } from "../migrations/563_gen3d_usage.js";
+import { publishArtifact, purchaseArtifact } from "../economy/creative-marketplace.js";
 
 async function tinyGlb() {
   const doc = new Document();
@@ -303,14 +308,170 @@ describe("licence class for generated assets", () => {
     assert.equal(r.licenseClass, "owned");
     assert.ok(r.provenanceId);
     const on = { env: { FF_ASSET_LICENSE_GATE: "1" }, db };
-    const asset = { meta: { generator: "meshy", file: "owl.glb", gen3dProvenanceId: r.provenanceId, glbSha256: r.glbSha256 } };
+    // Genuine asset: the actual GLB bytes ride on the artifact; the
+    // declared hash is present but is never the evidence.
+    const asset = {
+      meta: { generator: "meshy", file: "owl.glb", gen3dProvenanceId: r.provenanceId, glbSha256: r.glbSha256 },
+      data: { kind: "mesh", glb_b64: GLB.toString("base64") },
+    };
     assert.equal(classifyProvenance(asset, { db }).licenseClass, "owned");
     assert.equal(marketplaceLicenseDenial(asset, on), null);
-    // Same provenance id on different bytes does not verify.
-    const forged = { meta: { generator: "meshy", file: "other.glb", gen3dProvenanceId: r.provenanceId, glbSha256: "0".repeat(64) } };
+    // Copied provenance id + copied declared hash on DIFFERENT bytes:
+    // blocked, however faithfully the hash was copied with it.
+    const otherBytes = Buffer.concat([GLB, Buffer.from("TEST-different")]);
+    const forged = {
+      meta: { generator: "meshy", file: "other.glb", gen3dProvenanceId: r.provenanceId, glbSha256: r.glbSha256, fileHash: r.glbSha256 },
+      data: { kind: "mesh", glb_b64: otherBytes.toString("base64") },
+    };
+    assert.equal(classifyProvenance(forged, { db }).licenseClass, "blocked_pending");
     assert.equal(marketplaceLicenseDenial(forged, on)?.code, "LICENSE_BLOCKED_PENDING");
+    // Copied provenance + hash with no actual bytes held: blocked.
+    const noBytes = { meta: { generator: "meshy", file: "owl.glb", gen3dProvenanceId: r.provenanceId, glbSha256: r.glbSha256 } };
+    assert.equal(marketplaceLicenseDenial(noBytes, on)?.code, "LICENSE_BLOCKED_PENDING");
     // No db to verify against: stays blocked.
     assert.equal(classifyProvenance(asset).licenseClass, "blocked_pending");
+    // Restrictive markers still win over a verified record: Mixamo
+    // evidence is in_game_only, never upgraded to owned.
+    const mixamoClaim = {
+      meta: { source: "mixamo", file: "ch.fbx", gen3dProvenanceId: r.provenanceId },
+      data: { glb_b64: GLB.toString("base64") },
+    };
+    assert.equal(classifyProvenance(mixamoClaim, { db }).licenseClass, "in_game_only");
+  });
+
+  it("declaration-only owned (no provenance) never classifies owned", () => {
+    const on = { env: { FF_ASSET_LICENSE_GATE: "1" }, db: freshDb() };
+    for (const artifact of [
+      { meta: { licenseClass: "owned", file: "x.glb" } },
+      { meta: { license_class: "owned", file: "x.glb" } },
+      { meta: { tags: ["license:owned"], file: "x.glb" } },
+      { meta: { source: "concord", licenseClass: "owned", file: "x.glb" } },
+    ]) {
+      assert.equal(classifyProvenance(artifact, { db: on.db }).licenseClass, "blocked_pending");
+      assert.equal(marketplaceLicenseDenial(artifact, on)?.code, "LICENSE_BLOCKED_PENDING");
+    }
+  });
+
+  it("fal/HF/trellis registry source is blocked_pending, tag or no tag", () => {
+    const on = { env: { FF_ASSET_LICENSE_GATE: "1" } };
+    for (const artifact of [
+      { meta: { source: "trellis", tags: ["fal", "ai-generated", "concord-organic-pipeline"], file: "x.glb" } },
+      { meta: { source: "trellis", file: "x.glb" } },
+      { meta: { source: "fal", file: "x.glb" } },
+      { meta: { generator: "huggingface", file: "x.glb" } },
+      { meta: { source: "FLUX + TRELLIS organic", file: "x.glb" } },
+      // Registry row shape, licence tag absent.
+      { source: "trellis", tags_json: JSON.stringify(["fal", "ai-generated"]), local_path: "/tmp/x_lods.glb" },
+      { source: "fal", tags_json: "[]", local_path: "/tmp/x_lods.glb" },
+      { source: "huggingface", tags_json: "[]", local_path: "/tmp/x_lods.glb" },
+    ]) {
+      assert.equal(classifyProvenance(artifact).licenseClass, "blocked_pending", JSON.stringify(artifact));
+      assert.equal(marketplaceLicenseDenial(artifact, on)?.code, "LICENSE_BLOCKED_PENDING");
+    }
+  });
+
+  it("publish hashes actual file bytes; copied provenance blocked, genuine lists and purchases", async () => {
+    const db = freshDb();
+    db.exec(`
+      CREATE TABLE users (id TEXT PRIMARY KEY, declared_regional TEXT, declared_national TEXT);
+      CREATE TABLE creative_artifacts (
+        id TEXT PRIMARY KEY, creator_id TEXT, type TEXT, title TEXT, description TEXT,
+        tags_json TEXT, genre TEXT, medium TEXT, language TEXT, duration_seconds INTEGER,
+        width INTEGER, height INTEGER, file_path TEXT, file_size INTEGER, file_hash TEXT,
+        preview_path TEXT, location_regional TEXT, location_national TEXT,
+        federation_tier TEXT, license_type TEXT, license_json TEXT,
+        is_derivative INTEGER, lineage_depth INTEGER, marketplace_status TEXT,
+        price REAL, tier_prices_json TEXT, dedup_verified INTEGER,
+        created_at TEXT, updated_at TEXT);
+      CREATE TABLE creative_usage_licenses (
+        id TEXT PRIMARY KEY, artifact_id TEXT, licensee_id TEXT,
+        license_type TEXT, status TEXT);
+      CREATE TABLE economy_ledger (
+        id TEXT PRIMARY KEY, type TEXT, from_user_id TEXT, to_user_id TEXT,
+        metadata_json TEXT, created_at TEXT);
+    `);
+    db.prepare("INSERT INTO users (id) VALUES ('creator1'), ('buyer1')").run();
+    const r = await generate3dRemote({
+      prompt: "an owl", userId: "u-pub", db, env: baseEnv,
+      fetchImpl: meshyOkFetch([]), sleep: noSleep, brainChat: brainOk,
+    });
+    assert.equal(r.ok, true, r.error);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gen3d-lic-"));
+    const genuineFile = path.join(dir, "genuine.glb");
+    const otherFile = path.join(dir, "other.glb");
+    fs.writeFileSync(genuineFile, GLB);
+    fs.writeFileSync(otherFile, Buffer.concat([GLB, Buffer.from("TEST-different")]));
+    const genuineHash = crypto.createHash("sha256").update(GLB).digest("hex");
+    const prevGate = process.env.FF_ASSET_LICENSE_GATE;
+    const prevStores = process.env.CONCORDIA_FF_ECON_STORES;
+    process.env.FF_ASSET_LICENSE_GATE = "1";
+    process.env.CONCORDIA_FF_ECON_STORES = "1";
+    delete process.env.CONCORD_MONEY_LIVE;
+    try {
+      const base = {
+        creatorId: "creator1", type: "threed_model", title: "TEST owl",
+        description: "TEST ".repeat(30), price: 10,
+        // Declared hash/size are the genuine ones in both cases; only
+        // the actual file bytes differ.
+        fileHash: genuineHash, fileSize: GLB.length,
+        creative: { generator: "meshy", gen3dProvenanceId: r.provenanceId, licenseClass: "owned" },
+      };
+      const forged = publishArtifact(db, { ...base, filePath: otherFile });
+      assert.equal(forged.ok, false, JSON.stringify(forged));
+      assert.equal(forged.code, "LICENSE_BLOCKED_PENDING");
+      const genuine = publishArtifact(db, { ...base, filePath: genuineFile });
+      assert.equal(genuine.ok, true, JSON.stringify(genuine));
+      assert.equal(genuine.artifact.fileHash, genuineHash, "stored hash is server-computed from actual bytes");
+      const row = db.prepare("SELECT file_hash, license_json FROM creative_artifacts WHERE id = ?")
+        .get(genuine.artifact.id);
+      assert.equal(row.file_hash, genuineHash);
+      assert.equal(JSON.parse(row.license_json).gen3dProvenanceId, r.provenanceId,
+        "provenance persisted server-side for purchase re-verification");
+      // Genuine purchase (record-only rail, money off) verifies.
+      const bought = purchaseArtifact(db, { buyerId: "buyer1", artifactId: genuine.artifact.id });
+      assert.equal(bought.ok, true, JSON.stringify(bought));
+      assert.equal(bought.recordOnly, true);
+      // Bytes swapped after publish: purchase re-hashes server-held
+      // content and refuses, declared/recorded hash notwithstanding.
+      fs.writeFileSync(genuineFile, Buffer.concat([GLB, Buffer.from("TEST-swapped")]));
+      const swapped = purchaseArtifact(db, { buyerId: "buyer1", artifactId: genuine.artifact.id });
+      assert.equal(swapped.ok, false);
+      assert.equal(swapped.code, "LICENSE_BLOCKED_PENDING");
+      // A directly-inserted forged listing (copied provenance + hash in
+      // license_json/file_hash, different file) is refused at purchase.
+      db.prepare(`INSERT INTO creative_artifacts
+        (id, creator_id, type, title, file_path, file_size, file_hash,
+         license_type, license_json, marketplace_status, price, tags_json)
+        VALUES ('ca_forged', 'creator1', 'threed_model', 'TEST forged', ?, ?, ?,
+         'standard', ?, 'active', 10, '[]')`)
+        .run(otherFile, GLB.length, genuineHash, JSON.stringify({
+          generator: "meshy", gen3dProvenanceId: r.provenanceId,
+          licenseClass: "owned", fileHash: genuineHash,
+        }));
+      const forgedBuy = purchaseArtifact(db, { buyerId: "buyer1", artifactId: "ca_forged" });
+      assert.equal(forgedBuy.ok, false);
+      assert.equal(forgedBuy.code, "LICENSE_BLOCKED_PENDING");
+      // Declaration-only owned publish is refused too.
+      const declaredOnly = publishArtifact(db, {
+        ...base, filePath: genuineFile,
+        creative: { licenseClass: "owned" },
+      });
+      assert.equal(declaredOnly.ok, false);
+      assert.equal(declaredOnly.code, "LICENSE_BLOCKED_PENDING");
+      // fal/trellis publish without a blocked tag is refused.
+      const trellis = publishArtifact(db, {
+        ...base, filePath: otherFile, fileHash: "a".repeat(64),
+        creative: { source: "trellis", tags: ["fal", "ai-generated"] },
+      });
+      assert.equal(trellis.ok, false);
+      assert.equal(trellis.code, "LICENSE_BLOCKED_PENDING");
+    } finally {
+      if (prevGate === undefined) delete process.env.FF_ASSET_LICENSE_GATE;
+      else process.env.FF_ASSET_LICENSE_GATE = prevGate;
+      if (prevStores === undefined) delete process.env.CONCORDIA_FF_ECON_STORES;
+      else process.env.CONCORDIA_FF_ECON_STORES = prevStores;
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 
