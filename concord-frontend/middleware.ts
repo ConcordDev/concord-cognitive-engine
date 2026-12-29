@@ -415,6 +415,41 @@ const PUBLIC_PREFIXES = [
 const STATIC_ASSET_RE =
   /\.(svg|png|jpe?g|gif|webp|avif|ico|woff2?|ttf|otf|mp3|ogg|wav|mp4|webm|glb|gltf|json|txt|xml|md|map)$/i;
 
+// Edge-cacheable HTML: marketing/read-only pages whose logged-out HTML
+// is identical for every visitor. Only these paths may ever receive a
+// public Cache-Control, and only for a request with no session cookie
+// and no Authorization header (see withCspHeaders). Every other page
+// response is private/no-store. Pages that are public but whose HTML
+// can vary by visitor, token, or live data (demo/showcase pages, share
+// and booking links, profile and DTU pages, guest lens shells) are
+// deliberately absent here and stay uncached.
+const EDGE_CACHEABLE_PATHS = new Set(['/', '/about', '/hub', '/proof']);
+const EDGE_CACHEABLE_PREFIXES = ['/legal/'];
+const PUBLIC_HTML_CACHE_CONTROL = 'public, s-maxage=60, stale-while-revalidate=300';
+const PRIVATE_HTML_CACHE_CONTROL = 'private, no-store';
+
+// Non-page responses keep their own caching: API/socket traffic, Next
+// internals, static-asset prefixes, and share-card images.
+const NON_PAGE_PREFIXES = [
+  '/api/',
+  '/socket.io',
+  '/_next/',
+  '/card/',
+  '/icons/',
+  '/meshes/',
+  '/music/',
+  '/sounds/',
+  '/textures/',
+  '/godot-client/',
+  '/pyodide/',
+  '/maplibre/',
+  '/runner/',
+  '/word/',
+  '/docs-tool/',
+  '/save/',
+  '/unity-client/',
+];
+
 // A single-segment /dtu/<id> page URL (not /dtu/<id>/anything).
 const DTU_PAGE_RE = /^\/dtu\/[^/]+\/?$/;
 // Not a route: rewriting here renders the app's not-found page.
@@ -487,6 +522,10 @@ export function middleware(request: NextRequest): NextResponse | Promise<NextRes
   // Sent to sign in on the way to an app, the link is still that app's.
   forwardedHeaders.set(PAGE_PATH_HEADER, encodeURI((pathname === '/login' && new URL(request.url).searchParams.get('from')) || pathname));
 
+  const hasSessionCookie =
+    request.cookies.has('concord_auth') ||
+    request.cookies.has('concord_refresh');
+
   function withCspHeaders(response: NextResponse): NextResponse {
     let effectiveCsp = csp;
     // Unity WebGL static template + ConKay smoke need classic inline scripts
@@ -516,14 +555,52 @@ export function middleware(request: NextRequest): NextResponse | Promise<NextRes
     if (pathname === WORD_PANEL_PATH) effectiveCsp = WORD_PANEL_CSP;
     response.headers.set('Content-Security-Policy', effectiveCsp);
     response.headers.set('x-nonce', nonce);
+
+    // HTML caching. A public header is issued only for the allowlisted
+    // marketing/read-only pages, only on GET/HEAD, and only when the
+    // request carries no session cookie and no Authorization header, so
+    // a shared cache can never store a signed-in variant. RSC/prefetch
+    // payloads are not HTML and never receive the public header. Vary
+    // separates cookie and RSC variants at any cache that honors it;
+    // the edge must still bypass cache for session-cookie requests.
+    // Every other page response (login, session, token, and
+    // user-specific pages included) is private/no-store. Non-page
+    // responses keep their own caching headers.
+    const isPagePath =
+      !STATIC_ASSET_RE.test(pathname) &&
+      !NON_PAGE_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+    if (isPagePath) {
+      const method = request.method || 'GET';
+      const isEdgeCacheablePath =
+        EDGE_CACHEABLE_PATHS.has(pathname) ||
+        EDGE_CACHEABLE_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+      const isRscRequest =
+        request.headers.has('rsc') ||
+        request.headers.has('next-router-prefetch') ||
+        request.headers.has('next-router-state-tree');
+      const mayEdgeCache =
+        isEdgeCacheablePath &&
+        (method === 'GET' || method === 'HEAD') &&
+        !hasSessionCookie &&
+        !request.headers.has('authorization') &&
+        !isRscRequest;
+      response.headers.set(
+        'Cache-Control',
+        mayEdgeCache ? PUBLIC_HTML_CACHE_CONTROL : PRIVATE_HTML_CACHE_CONTROL,
+      );
+      const vary = response.headers.get('vary');
+      const varyParts = new Set(
+        (vary ? vary.split(',') : []).map((part) => part.trim()).filter(Boolean),
+      );
+      for (const part of ['Cookie', 'RSC', 'Next-Router-State-Tree', 'Next-Router-Prefetch']) {
+        varyParts.add(part);
+      }
+      response.headers.set('Vary', [...varyParts].join(', '));
+    }
     return response;
   }
 
   const passThroughOptions = { request: { headers: forwardedHeaders } };
-
-  const hasSessionCookie =
-    request.cookies.has('concord_auth') ||
-    request.cookies.has('concord_refresh');
 
   // Authed home must never paint marketing landing. Cookie check is
   // first-party (httpOnly) so this 307 happens before HTML.

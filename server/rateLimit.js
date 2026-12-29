@@ -93,6 +93,7 @@ function isRateLimitExemptPath(req) {
   return (
     p.startsWith("/socket.io") ||
     p === "/api/health" ||
+    p === "/api/system/health" ||
     p === "/api/healthz" ||
     p === "/health" ||
     p === "/healthz" ||

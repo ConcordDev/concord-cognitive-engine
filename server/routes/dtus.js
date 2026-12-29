@@ -324,6 +324,11 @@ export default function registerDtuRoutes(app, { STATE, makeCtx, runMacro, dtuFo
   app.post("/api/dtus", validate("dtuCreate"), asyncHandler(async (req, res) => {
     try {
       const ctx = makeCtx(req);
+      // Persist and respond first; enrichment that scans existing
+      // records runs from the post-processing queue. The flag lives on
+      // the server-made ctx so a request body cannot set it, and the
+      // response shape is unchanged.
+      ctx.deferDtuPostProcessing = true;
       const body = req.body || {};
 
       // v2.0 recipe substrate: validate the new recipe DTU types and

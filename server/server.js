@@ -2477,6 +2477,8 @@ import {
   admitExecution as admitBackgroundExecution,
 } from "./lib/background-governor.js";
 import { noteUserRequest, yieldToTraffic, backgroundYieldStats } from "./lib/background-yield.js";
+import { createPostProcessingQueue, parsePostQueueMax } from "./lib/dtu-post-processing-queue.js";
+import { parseWorkerCount, planReplicaWorkers, spawnReplicaWorkers } from "./lib/replica-workers.js";
 // Shard activation (ensureWorldActive/markWorldUserCount/recordWorldActivity) now
 // lives on the live worlds router (routes/worlds.js); the parent only needs the
 // lifecycle + tick-broadcast + health helpers.
@@ -10653,7 +10655,10 @@ if (rateLimit) {
     // Published event pages, replies, the door and shared workouts (_EVENT_SHARE_RE): each has a limit of
     // its own (rateLimit.js). A room full of guests is one address, and 30 a minute
     // would lock most of them out of their own tickets at the door.
-    skip: (req) => _RATE_LIMIT_BYPASS_ENV || !!req.user?.id || _EVENT_SHARE_RE.test(req.path) || _HEALTH_PROBE_RE.test(req.path) || _STRIPE_WEBHOOK_RE.test(req.path) || req.path === "/api/auth/csrf-token" || req.path === "/api/metrics/vitals" || req.path === "/api/client-error" || req.path === "/api/world/perf-telemetry" || req.path === "/api/auth/register" || req.path === "/api/auth/login" || req.path === "/api/auth/refresh" || isPairedDeviceRequest(req),
+    // /api/system/health is the connection banner's poll target: it must
+    // answer for anonymous callers at poll cadence, so it is exempt from
+    // this anonymous cap. The general limiter still applies to it.
+    skip: (req) => _RATE_LIMIT_BYPASS_ENV || !!req.user?.id || _EVENT_SHARE_RE.test(req.path) || _HEALTH_PROBE_RE.test(req.path) || _STRIPE_WEBHOOK_RE.test(req.path) || req.path === "/api/system/health" || req.path === "/api/auth/csrf-token" || req.path === "/api/metrics/vitals" || req.path === "/api/client-error" || req.path === "/api/world/perf-telemetry" || req.path === "/api/auth/register" || req.path === "/api/auth/login" || req.path === "/api/auth/refresh" || isPairedDeviceRequest(req),
     keyGenerator: (req) => globalThis._ipKeyGenerator?.(req.ip) || req.ip,  // Sprint 32 (E5) IPv6-safe
     message: { ok: false, error: "Rate limit exceeded. Authenticate for higher limits.", code: "ANON_RATE_LIMIT" },
     standardHeaders: true,
@@ -27744,6 +27749,21 @@ async function maybeRunLocalUpgrade() {
 }
 // ================= END ABSTRACTION GOVERNOR =================
 
+// Post-processing for DTU creates that opt into deferral (the HTTP create
+// route): enrichment steps that scan existing records run after the new
+// record persists and the response returns, serially, off the request
+// path. A full queue runs the job inline rather than dropping it.
+const _dtuPostQueue = createPostProcessingQueue({
+  maxPending: parsePostQueueMax(),
+  onError: (err, label) => structuredLog("warn", "dtu_post_processing_failed", {
+    label,
+    error: String(err?.message || err),
+  }),
+});
+async function _enqueueDtuPostProcessing(run, opts) {
+  if (!_dtuPostQueue.enqueue(run, opts)) await run();
+}
+
 async function pipelineCommitDTU(ctx, dtu, opts={}) {
   if (dtu && Array.isArray(dtu.tags)) dtu.tags = scrubStoredTags(dtu.tags);
   // DEDUP GATE: block templates and exact title dupes (system-generated only)
@@ -27849,42 +27869,49 @@ async function pipelineCommitDTU(ctx, dtu, opts={}) {
   }
   p.status = "approved";
 
-  // ===== QUALITY PIPELINE BACKEND ENHANCEMENTS =====
-  // [NEW] Coherence Audit — cross-check claims vs invariants internally
-  try {
-    const _coherence = coherenceAudit(dtu);
-    if (!_coherence.ok) {
-      pipeAudit("dtu.coherence_warning", "Internal coherence issues detected", {
-        proposalId: p.id,
-        issues: _coherence.issues.slice(0, 5)
-      });
-      // Don't reject — just warn. The DTU may still be valuable.
-    }
-  } catch (_e) { logger.debug('server', 'silent catch', { error: _e?.message }); }
+  // Quality enhancements scan existing records and never change whether
+  // this record persists, so a deferred create runs them from the
+  // post-processing queue after responding; other callers keep the
+  // original inline order.
+  const _runQualityEnhancements = () => {
+    // ===== QUALITY PIPELINE BACKEND ENHANCEMENTS =====
+    // [NEW] Coherence Audit — cross-check claims vs invariants internally
+    try {
+      const _coherence = coherenceAudit(dtu);
+      if (!_coherence.ok) {
+        pipeAudit("dtu.coherence_warning", "Internal coherence issues detected", {
+          proposalId: p.id,
+          issues: _coherence.issues.slice(0, 5)
+        });
+        // Don't reject — just warn. The DTU may still be valuable.
+      }
+    } catch (_e) { logger.debug('server', 'silent catch', { error: _e?.message }); }
 
-  // [NEW] Shadow Promotion — if pattern seen 3+ times, auto-create shadow DTU
-  try {
-    const _promo = maybeShadowPromotion(dtu);
-    if (_promo.promoted) {
-      pipeAudit("dtu.shadow_promotion", "Auto-promoted pattern to shadow DTU", {
-        proposalId: p.id,
-        shadowId: _promo.shadowId,
-        invariants: _promo.invariants
-      });
-    }
-  } catch (_e) { logger.debug('server', 'silent catch', { error: _e?.message }); }
+    // [NEW] Shadow Promotion — if pattern seen 3+ times, auto-create shadow DTU
+    try {
+      const _promo = maybeShadowPromotion(dtu);
+      if (_promo.promoted) {
+        pipeAudit("dtu.shadow_promotion", "Auto-promoted pattern to shadow DTU", {
+          proposalId: p.id,
+          shadowId: _promo.shadowId,
+          invariants: _promo.invariants
+        });
+      }
+    } catch (_e) { logger.debug('server', 'silent catch', { error: _e?.message }); }
 
-  // [NEW] Crispness Decay — reduce crispness of older DTUs on same topic
-  try {
-    const _decay = applyCrispnessDecay(dtu);
-    if (_decay.decayed > 0) {
-      pipeAudit("dtu.crispness_decay", `Decayed ${_decay.decayed} older DTUs on overlapping topic`, {
-        proposalId: p.id,
-        decayed: _decay.decayed
-      });
-    }
-  } catch (_e) { logger.debug('server', 'silent catch', { error: _e?.message }); }
-  // ===== END QUALITY PIPELINE BACKEND ENHANCEMENTS =====
+    // [NEW] Crispness Decay — reduce crispness of older DTUs on same topic
+    try {
+      const _decay = applyCrispnessDecay(dtu);
+      if (_decay.decayed > 0) {
+        pipeAudit("dtu.crispness_decay", `Decayed ${_decay.decayed} older DTUs on overlapping topic`, {
+          proposalId: p.id,
+          decayed: _decay.decayed
+        });
+      }
+    } catch (_e) { logger.debug('server', 'silent catch', { error: _e?.message }); }
+    // ===== END QUALITY PIPELINE BACKEND ENHANCEMENTS =====
+  };
+  if (!opts.deferPostProcessing) _runQualityEnhancements();
 
   // Save a lightweight rollback of just this DTU (not full state snapshot —
   // pipeSnapshot() was serializing the ENTIRE state on every DTU write,
@@ -27967,18 +27994,8 @@ async function pipelineCommitDTU(ctx, dtu, opts={}) {
       }
     } catch (_e) { logger.debug('server', 'silent catch', { error: _e?.message }); }
 
-    // ===== AUTO WORLD MODEL UPDATE =====
-    // Every new DTU feeds into the world model: extract entities, detect relations,
-    // find contradictions, update confidence. This makes the world model self-correcting.
-    try { autoUpdateWorldModel(dtu); } catch (e) { observe(e, "auto_world_model_update_on_dtu"); }
-    // ===== END AUTO WORLD MODEL UPDATE =====
-
     // ===== SEMANTIC EMBEDDING (async, never blocks) =====
     embedDTU(dtu).catch(() => {});
-
-    // Keep high-tier sparse & maintain metrics periodically
-    try { enforceTierBudgets(); } catch (e) { observe(e, "tier_budget_enforcement_post_dtu"); }
-    try { await maybeRunLocalUpgrade(); } catch (e) { observe(e, "local_upgrade_attempt_post_dtu"); }
 
     p.status = "installed";
     p.install = { installedAt: nowISO() };
@@ -27986,8 +28003,41 @@ async function pipelineCommitDTU(ctx, dtu, opts={}) {
     pipeWal("proposal.install", { id: p.id, action: p.action });
     pipeAudit("dtu.commit", `DTU committed: ${dtu.title}`, { id: dtu.id, proposalId: p.id, hash: dtu.hash });
 
-    // Record to institutional memory (fire-and-forget)
-    try { recordInstitutionalDecision(STATE, { category: "quality_observation", domain: "dtu", action: "commit", detail: dtu.title?.slice(0, 120), context: { dtuId: dtu.id, source: dtu.source, proposalId: p.id } }); } catch (_e) { logger.debug('server', 'silent', { error: _e?.message }); }
+    // Enrichment that scans existing records: world-model update,
+    // institutional-memory record, and (for a deferred create) the
+    // quality enhancements skipped above. None of it changes whether
+    // this record persists, so a deferred create runs it from the
+    // post-processing queue after responding. A failure there is
+    // logged by the queue and never rolls back the persisted record.
+    const _runPostPersistEnrichment = () => {
+      // A deferred job can land after the record was deleted; enriching
+      // a record that no longer exists would resurrect its side effects.
+      if (opts.deferPostProcessing && !STATE.dtus.has(dtu.id)) return;
+      if (opts.deferPostProcessing) _runQualityEnhancements();
+      // Every new DTU feeds into the world model: extract entities,
+      // detect relations, find contradictions, update confidence.
+      try { autoUpdateWorldModel(dtu); } catch (e) { observe(e, "auto_world_model_update_on_dtu"); }
+      try { recordInstitutionalDecision(STATE, { category: "quality_observation", domain: "dtu", action: "commit", detail: dtu.title?.slice(0, 120), context: { dtuId: dtu.id, source: dtu.source, proposalId: p.id } }); } catch (_e) { logger.debug('server', 'silent', { error: _e?.message }); }
+      // Persist enrichment mutations (shadow records, decay markers,
+      // world-model changes) that landed after the create's own save.
+      if (opts.deferPostProcessing) saveStateDebounced();
+    };
+    // Whole-store maintenance: tier budgets scan every record and the
+    // local upgrade can synthesize new ones. Coalesced when deferred so
+    // a burst of creates schedules it once, not once per create.
+    const _runTierMaintenance = async () => {
+      try { enforceTierBudgets(); } catch (e) { observe(e, "tier_budget_enforcement_post_dtu"); }
+      try { await maybeRunLocalUpgrade(); } catch (e) { observe(e, "local_upgrade_attempt_post_dtu"); }
+      if (opts.deferPostProcessing) saveStateDebounced();
+    };
+
+    if (opts.deferPostProcessing) {
+      await _enqueueDtuPostProcessing(_runPostPersistEnrichment, { label: "dtu.create.enrichment" });
+      await _enqueueDtuPostProcessing(_runTierMaintenance, { key: "dtu-tier-maintenance", label: "dtu.create.tier-maintenance" });
+    } else {
+      _runPostPersistEnrichment();
+      await _runTierMaintenance();
+    }
 
     return { ok:true, dtu, proposalId: p.id };
   } catch (e) {
@@ -28555,7 +28605,10 @@ register("dtu", "create", async (ctx, input) => {
     dtu.meta.skipAutoTag = true;
   }
 
-  const _commit = await pipelineCommitDTU(ctx, dtu, { op: 'dtu.create', allowRewrite: true, userInitiated: isUserInitiated, promotePublic: typeof _promotePublic !== 'undefined' && _promotePublic, contentClass: dtu.contentClass, ...(_publicFeedItem ? { minScore: 1 } : {}), ...(_autoSourceCitation ? { minScore: 1 } : {}) });
+  // Deferral is set by the HTTP create route on the server-made ctx,
+  // never from caller input: internal macro callers keep synchronous
+  // enrichment because they may read its effects immediately.
+  const _commit = await pipelineCommitDTU(ctx, dtu, { op: 'dtu.create', allowRewrite: true, userInitiated: isUserInitiated, promotePublic: typeof _promotePublic !== 'undefined' && _promotePublic, contentClass: dtu.contentClass, deferPostProcessing: ctx?.deferDtuPostProcessing === true, ...(_publicFeedItem ? { minScore: 1 } : {}), ...(_autoSourceCitation ? { minScore: 1 } : {}) });
   if (!_commit || _commit.ok === false) {
     ctx.log("dtu.create.reject", `DTU not committed: ${title}`, { id: dtu.id, reason: _commit?.error });
     return {
@@ -47950,6 +48003,40 @@ register("search", "query", (ctx, input) => {
   const wide = queryDTUs(q, { limit: searchCandidateLimit(limit) });
   const results = filterVisibleSearchHits(wide, { visibleIds, limit });
   return { ok: true, query: q, count: results.length, dtus: results };
+});
+
+// Semantic search over the caller's visible DTUs. Callers (ranked search,
+// federation search) already invoke this macro and expect a results
+// array; it previously existed only in the worker runtime, which the
+// macro pool deliberately bypasses for search because the worker
+// snapshot has no viewer visibility filter. Registering it here keeps
+// the visibility rule in one place: userVisibleDTUs decides the pool,
+// semanticSearch only ranks inside it.
+register("search", "semantic", async (ctx, input = {}) => {
+  const q = String(input.q || input.query || "").slice(0, 500);
+  if (!q) return { ok: true, query: q, results: [], total: 0 };
+  const limit = clamp(Number(input.limit || 20), 1, 100);
+  const viewerForms = viewerIdFormsFromCtx(ctx);
+  const pool = userVisibleDTUs(viewerForms.length ? viewerForms : viewerIdFromCtx(ctx));
+  const byId = new Map(pool.map((d) => [d.id, d]));
+  const hits = await semanticSearch(q, pool, { lens: input.lens || null, topK: limit });
+  const results = (hits || [])
+    .filter((hit) => byId.has(hit.id))
+    .map((hit) => {
+      const dtu = byId.get(hit.id);
+      return {
+        id: dtu.id,
+        dtuId: dtu.id,
+        title: dtu.title || hit.title || "",
+        tier: dtu.tier || hit.tier || "regular",
+        tags: dtu.tags || [],
+        domain: dtu.domain || null,
+        score: Math.round((hit.score || 0) * 1000) / 1000,
+        summary: (dtu.human?.summary || dtu.cretiHuman || "").slice(0, 300),
+        createdAt: dtu.createdAt || null,
+      };
+    });
+  return { ok: true, query: q, results, total: results.length };
 });
 
 register("search", "reindex", (_ctx, _input) => {
@@ -81226,6 +81313,47 @@ if (READ_REPLICA && db) {
 
 const server = SHOULD_LISTEN ? app.listen(PORT, () => {
   structuredLog("info", "server_listening", { url: `http://localhost:${PORT}`, statusUrl: `http://localhost:${PORT}/api/status` });
+  // Optional read-replica workers (CONCORD_WORKERS, default 1 = this
+  // process alone). The primary keeps its port and all writes; replicas
+  // serve vetted pure-read GETs on the following ports for the read
+  // router / reverse proxy in front. A replica never spawns its own.
+  if (!READ_REPLICA && !HEARTBEAT_ONLY) {
+    const { total, clamped, invalid } = parseWorkerCount();
+    if (invalid) structuredLog("warn", "replica_workers_invalid_count", { detail: "CONCORD_WORKERS is not a positive integer; running single-process" });
+    if (clamped) structuredLog("warn", "replica_workers_clamped", { total });
+    if (total > 1) {
+      const { ok, plan, error } = planReplicaWorkers({ total, basePort: PORT });
+      if (!ok) {
+        structuredLog("warn", "replica_workers_not_started", { error, basePort: PORT, total });
+      } else {
+        const replicas = spawnReplicaWorkers({
+          plan,
+          entry: __serverFileURLToPath(import.meta.url),
+          log: structuredLog,
+        });
+        registerShutdownCallback(() => replicas.stop());
+        structuredLog("info", "replica_workers_started", { total, replicas: plan });
+      }
+    }
+  }
+  // A spawned replica exits when its primary is gone, even if the
+  // primary was killed before shutdown callbacks could stop it.
+  // Externally managed replicas do not carry the parent pid and are
+  // unaffected. A replica is read-only, so exiting needs no flush.
+  if (READ_REPLICA) {
+    const parentPid = Number(process.env.CONCORD_REPLICA_PARENT_PID);
+    if (Number.isInteger(parentPid) && parentPid > 1 && parentPid !== process.pid) {
+      const parentWatch = setInterval(() => {
+        let alive = true;
+        try { process.kill(parentPid, 0); } catch (e) { alive = e?.code === "EPERM"; }
+        if (!alive) {
+          structuredLog("warn", "replica_parent_gone_exiting", { parentPid });
+          process.exit(0);
+        }
+      }, 5000);
+      parentWatch.unref?.();
+    }
+  }
   const signalReady = () => {
     // Signal PM2 that we're ready to accept connections (ecosystem.config has wait_ready: true)
     if (typeof process.send === "function") {
@@ -97832,6 +97960,10 @@ export const __TEST__ = Object.freeze({
   _promoteClusterBatch,
   _isHiddenSystemDtu,
   userVisibleDTUs,
+  // DTU create post-processing queue (deferred enrichment): lets a test
+  // prove the response returned before enrichment ran, then drain it.
+  dtuPostQueueStats: () => _dtuPostQueue.stats(),
+  drainDtuPostQueue: () => _dtuPostQueue.drain(),
   searchArchivedDtus,
   formatDtuHitsForPrompt,
   _consoRejected,
