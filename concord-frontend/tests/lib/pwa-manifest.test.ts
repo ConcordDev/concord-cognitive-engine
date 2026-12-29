@@ -70,7 +70,7 @@ describe('PWA manifest', () => {
   });
 
   it('links the apple touch icon from the root layout metadata', () => {
-    const layout = read('app/layout.tsx').toString('utf8');
+    const layout = read('components/shell/AppRootLayout.tsx').toString('utf8');
     expect(layout).toContain("url: '/apple-touch-icon.png'");
     expect(layout).toContain("sizes: '180x180'");
     expect(layout).toContain("type: 'image/png'");

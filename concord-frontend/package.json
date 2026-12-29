@@ -10,8 +10,8 @@
     "predev": "node scripts/vendor-pyodide.mjs --soft",
     "prebuild": "node scripts/vendor-pyodide.mjs --soft",
     "dev": "next dev",
-    "build": "node ../server/scripts/prophet-check.js && next build && node ../scripts/sync-unity-web-to-standalone.mjs && npm run check:pyodide",
-    "build:ci": "NODE_OPTIONS='--max-old-space-size=12288' next build",
+    "build": "node ../server/scripts/prophet-check.js && next build && node scripts/public-csp-hashes.mjs && next build && node scripts/public-csp-hashes.mjs --check && node ../scripts/sync-unity-web-to-standalone.mjs && npm run check:pyodide",
+    "build:ci": "NODE_OPTIONS='--max-old-space-size=12288' next build && node scripts/public-csp-hashes.mjs && NODE_OPTIONS='--max-old-space-size=12288' next build && node scripts/public-csp-hashes.mjs --check",
     "start": "next start",
     "start:ci": "NODE_OPTIONS='--max-old-space-size=4096' next start -p 3000",
     "lint": "eslint .",
@@ -36,7 +36,9 @@
     "validate-production-grade:strict": "npx tsx scripts/validate-production-grade-lens.ts --strict",
     "validate-production-grade:soft": "npx tsx scripts/validate-production-grade-lens.ts --soft",
     "validate-lens-quality:strict": "npx tsx scripts/validate-lens-quality.ts --strict",
-    "prepare": "husky"
+    "prepare": "husky",
+    "csp:public-hashes": "node scripts/public-csp-hashes.mjs",
+    "check:public-csp": "node scripts/public-csp-hashes.mjs --check"
   },
   "dependencies": {
     "@breezystack/lamejs": "^1.2.7",

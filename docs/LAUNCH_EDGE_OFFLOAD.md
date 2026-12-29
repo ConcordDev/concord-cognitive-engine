@@ -238,33 +238,55 @@ over Page Rules when both apply, and the free tier allows 10 Cache Rules vs.
 Create these, **in this order** (Cache Rules evaluate top-to-bottom, first
 match with an explicit action wins for that request):
 
-**Rule 1 — Bypass API and realtime (create this FIRST, highest priority)**
-- Rule name: `bypass-api-and-realtime`
+**Rule 1 — Bypass API, socket, and health (create this FIRST, highest priority)**
+- Rule name: `bypass-api-socket-health`
 - When incoming requests match:  
-  `(http.request.uri.path starts_with "/api/") or (http.request.uri.path starts_with "/socket.io/") or (http.request.uri.path eq "/health") or (http.request.uri.path eq "/ready")`
+  `(http.request.uri.path starts_with "/api/") or (http.request.uri.path starts_with "/socket.io") or (http.request.uri.path eq "/health") or (http.request.uri.path eq "/ready")`
 - Cache eligibility: **Bypass cache**
 - This is a safety backstop even though Cloudflare's default behavior already
   won't cache `Set-Cookie`-bearing or `no-store` responses — see §4 for why
   an explicit bypass rule is still required, not just relied-on defaults.
 
-**Rule 2 — Bypass HTML, authenticated, and RSC requests (create SECOND)**
-- Rule name: `bypass-html-authenticated-rsc`
+**Rule 2 — Bypass cookie/auth/RSC/query/non-GET requests (create SECOND)**
+- Rule name: `bypass-authenticated-rsc-query`
 - When incoming requests match:
-  `(http.cookie contains "concord_auth=") or (http.cookie contains "concord_refresh=") or (len(http.request.headers["authorization"]) > 0) or (len(http.request.headers["rsc"]) > 0) or (len(http.request.headers["next-router-prefetch"]) > 0) or (len(http.request.headers["next-router-segment-prefetch"]) > 0) or (len(http.request.headers["next-router-state-tree"]) > 0) or (http.request.uri.query contains "_rsc=") or (http.request.uri.path eq "/") or (http.request.uri.path eq "/about") or (http.request.uri.path eq "/hub") or (http.request.uri.path eq "/proof") or (http.request.uri.path starts_with "/legal/")`
+  `(http.cookie contains "concord_auth=") or (http.cookie contains "concord_refresh=") or (len(http.request.headers["authorization"]) > 0) or (len(http.request.headers["rsc"]) > 0) or (len(http.request.headers["next-router-prefetch"]) > 0) or (len(http.request.headers["next-router-segment-prefetch"]) > 0) or (len(http.request.headers["next-router-state-tree"]) > 0) or (len(http.request.uri.query) > 0) or (http.request.method ne "GET" and http.request.method ne "HEAD")`
 - Cache eligibility: **Bypass cache**
-- Why: every HTML response carries a per-request CSP nonce (header and
-  inline scripts), so a shared-cache copy would hand every later
-  visitor the same nonce and defeat it. The origin already sends
-  `Cache-Control: private, no-store` with `Vary: Cookie, Authorization,
-  RSC, Next-Router-State-Tree, Next-Router-Prefetch,
-  Next-Router-Segment-Prefetch` on page and redirect responses
-  (`concord-frontend/middleware.ts`); this rule is the edge mirror so a
-  future cache-eligible rule cannot override that by accident. Do not
-  add an HTML cache rule for the paths above — including `/legal/*`,
-  whose unknown slugs are 404s that must not be stored either — unless
-  those routes first render nonce-free.
+- Why: a session-cookie or `Authorization`-bearing request is one
+  visitor's, and the cache key does not vary by either by default.
+  RSC / prefetch / segment-prefetch / state-tree payloads are
+  per-navigation data, not documents, and any query string
+  (`?_rsc=` included) or non-GET/HEAD method is outside the public
+  shell's contract. This rule sits above the allowlist rule so an
+  authenticated or marked request to an allowlisted path can never
+  be served — or stored as — the anonymous copy. The origin mirrors
+  it: those shapes get `Cache-Control: private, no-store`
+  (`concord-frontend/middleware.ts`).
 
-**Rule 3 — Cache Next.js hashed build assets aggressively**
+**Rule 3 — Cache the exact public shell allowlist (create THIRD)**
+- Rule name: `cache-public-shell-allowlist`
+- When incoming requests match:
+  `(http.request.uri.path eq "/") or (http.request.uri.path eq "/about") or (http.request.uri.path eq "/hub") or (http.request.uri.path eq "/proof") or (http.request.uri.path eq "/legal/terms") or (http.request.uri.path eq "/legal/privacy") or (http.request.uri.path eq "/legal/cookies") or (http.request.uri.path eq "/legal/acceptable-use") or (http.request.uri.path eq "/legal/ai-disclosure") or (http.request.uri.path eq "/legal/dmca") or (http.request.uri.path eq "/legal/security")`
+- Cache eligibility: **Eligible for cache**
+- Edge TTL: **Respect origin TTL** — the origin sends
+  `Cache-Control: public, max-age=0, s-maxage=60, stale-while-revalidate=300`
+  with `Vary: Cookie, Authorization, RSC, Next-Router-State-Tree,
+  Next-Router-Prefetch, Next-Router-Segment-Prefetch` for exactly
+  this shape (anonymous GET/HEAD, no query, no RSC markers, 200, no
+  `Set-Cookie`) and `private, no-store` for every other shape.
+- Browser TTL: **Respect origin TTL** (`max-age=0`: browsers
+  revalidate, the edge absorbs the load).
+- Why these paths only: they render nonce-free from the static
+  `(public)` route group — own root layout, no headers/cookies,
+  force-static, `/` regenerated at most every 60s — so the copy is
+  identical for every visitor, and their inline scripts are
+  authorized by the sha256 hash CSP, not a per-request nonce. Exact
+  paths only: `/legal/*` as a prefix would also store unknown-slug
+  404s, and no other HTML is eligible — every non-allowlist page
+  carries a per-request nonce and the origin marks it
+  `private, no-store`.
+
+**Rule 4 — Cache Next.js hashed build assets aggressively**
 - Rule name: `cache-next-static-immutable`
 - When incoming requests match: `http.request.uri.path starts_with "/_next/static/"`
 - Cache eligibility: **Eligible for cache**
@@ -273,7 +295,7 @@ match with an explicit action wins for that request):
   hardcoding a duplicate number that can drift out of sync)
 - Browser TTL: **Respect origin TTL**
 
-**Rule 4 — Cache non-hashed static assets moderately**
+**Rule 5 — Cache non-hashed static assets moderately**
 - Rule name: `cache-public-static-assets`
 - When incoming requests match:  
   `http.request.uri.path matches "^/(favicon\.ico|favicon\.svg|logo.*\.svg|icons/.*|models/.*|meshes/.*|textures/.*)$"`
@@ -282,12 +304,12 @@ match with an explicit action wins for that request):
   root-level icons/logos, 1-year-immutable for the 3D asset directories,
   per §2 and the pre-existing rule)
 
-**Do not add a "Cache Everything" rule for `/` or a bare wildcard.** HTML
-responses in this app are frequently per-user (auth-cookie-gated shell,
-client-fetched personalized data) and always carry a per-request CSP
-nonce — cache HTML only if/when a specific route is audited, proven to
-render identically for every visitor, and rendered nonce-free, and even
-then scope the rule to that exact path, never a blanket root match.
+**Do not add a "Cache Everything" rule for `/` or a bare wildcard.** The
+allowlist in Rule 3 is the whole HTML cache surface: those routes are
+audited, render identically for every visitor, and render nonce-free.
+Every other HTML response is per-user or nonce-bearing and stays
+uncached — scope any future addition to its exact path, never a
+blanket root or prefix match, and only after it renders nonce-free.
 
 ### 3.3 Rate limiting — protect the origin from a crude burst
 
@@ -379,12 +401,18 @@ launch blocker if violated.
   every realtime feature (chat streaming, world presence, combat events).
 - **`/health`, `/ready` — bypass.** These are liveness probes; a cached
   "healthy" response defeats their purpose.
-- **HTML — always bypass (Rule 2).** The per-request CSP nonce makes
-  every HTML response single-visitor by construction, and RSC /
-  segment-prefetch payloads (`RSC`, `Next-Router-Segment-Prefetch`,
-  `?_rsc=`) are per-navigation data, not documents. Session-cookie and
-  `Authorization`-bearing requests bypass for the same reason: the
-  cache key does not vary by either by default.
+- **HTML — bypass except the exact public allowlist (Rules 2–3).**
+  Non-allowlist HTML carries a per-request CSP nonce, which makes it
+  single-visitor by construction; the origin marks it
+  `private, no-store` and no Cache Rule makes it eligible. The
+  allowlist (`/`, `/about`, `/hub`, `/proof`, the seven `/legal/*`
+  pages) renders nonce-free under a hash CSP and is eligible only in
+  its anonymous GET/HEAD, no-query, no-RSC-marker shape — Rule 2
+  bypasses every other shape before Rule 3 can match, including
+  RSC / segment-prefetch payloads (`RSC`,
+  `Next-Router-Segment-Prefetch`, `?_rsc=`), session-cookie and
+  `Authorization`-bearing requests, any query string, and
+  non-GET/HEAD methods.
 - **Any response carrying `Set-Cookie` — never cache**, full stop. This is
   Cloudflare's own default behavior (a `Set-Cookie` header marks a response
   per-visitor and is excluded from the default cache), but do not rely on
@@ -405,10 +433,11 @@ launch blocker if violated.
   doesn't know they're different requests. This is exactly why §3.2
   deliberately does not add any HTML-caching rule, and why "Cache Everything"
   must never be enabled for this zone without a route-by-route audit proving
-  the HTML truly renders identically for every visitor (anonymous marketing
-  pages only, if any exist — none were identified as unauthenticated static
-  HTML in this pass).
-- **Never widen the static-asset rules (§3.2, Rules 3–4) to a bare wildcard.**
+  the HTML truly renders identically for every visitor. The Rule 3
+  allowlist is that audited set — static, nonce-free, identical for
+  everyone — and Rule 2 keeps cookie-bearing requests to those paths
+  out of the shared copy entirely.
+- **Never widen the allowlist or static-asset rules (§3.2, Rules 3–5) to a bare wildcard.**
   Match exact prefixes (`/_next/static/`, the named asset directories) — a
   broad `.*` cache-eligible rule evaluated before the bypass rule would win
   on priority-order and defeat the bypass entirely. This is why Rule 1

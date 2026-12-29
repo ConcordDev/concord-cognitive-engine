@@ -15,7 +15,7 @@ describe('root layout reads the anon-browse header from a server-safe module', (
     expect(ANON_BROWSE_HEADER).toBe('x-concord-anon-browse');
   });
   it('layout.tsx imports ANON_BROWSE_HEADER from anon-browse-constants, not the client module', () => {
-    const src = read('app/layout.tsx');
+    const src = read('components/shell/AppRootLayout.tsx');
     expect(src).toMatch(/import\s*\{\s*ANON_BROWSE_HEADER\s*\}\s*from\s*'@\/lib\/anon-browse-constants'/);
     const clientImport = src.match(/import\s*\{([^}]*)\}\s*from\s*'@\/lib\/anon-browse'/);
     expect(clientImport?.[1] ?? '').not.toMatch(/ANON_BROWSE_HEADER|PUBLIC_BROWSE_LENSES/);

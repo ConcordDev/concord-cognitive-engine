@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { render, screen, within } from '@testing-library/react';
-import AboutPage, { metadata } from '@/app/about/page';
+import AboutPage, { metadata } from '@/app/(public)/about/page';
 import { isPublicPagePath } from '@/lib/public-pages';
 
 const LOCAL_AI_CLAIM = /stay on your (machine|computer|device)|running locally|local-first|your machine|local ai\b/i;

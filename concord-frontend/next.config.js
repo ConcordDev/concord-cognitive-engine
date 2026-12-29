@@ -5,6 +5,10 @@ const { withSentryConfig } = require("@sentry/nextjs");
 const { spawnSync } = require("node:child_process");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const path = require("node:path");
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { createHash } = require("node:crypto");
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const fs = require("node:fs");
 
 // Unity WebGL export compression (PF-10). The committed export is gzip;
 // when the export switches to Brotli, set UNITY_WEBGL_COMPRESSION=brotli so
@@ -15,6 +19,36 @@ const path = require("node:path");
 const UNITYWEB_CONTENT_ENCODING =
   process.env.UNITY_WEBGL_COMPRESSION === 'brotli' ? 'br' : 'gzip';
 
+
+function deterministicBuildId() {
+  const hash = createHash("sha256");
+  const roots = ["app", "components", "lib", "middleware.ts", "package.json", "next.config.js"];
+  const files = [];
+  const walk = (rel) => {
+    const abs = path.join(__dirname, rel);
+    let stat;
+    try {
+      stat = fs.statSync(abs);
+    } catch {
+      return;
+    }
+    if (stat.isDirectory()) {
+      for (const entry of fs.readdirSync(abs).sort()) walk(path.join(rel, entry));
+    } else if (rel !== path.join("lib", "public-csp-hashes.json")) {
+      files.push(rel);
+    }
+  };
+  for (const root of roots) walk(root);
+  for (const rel of files.sort()) {
+    hash.update(rel);
+    hash.update(fs.readFileSync(path.join(__dirname, rel)));
+  }
+  for (const key of Object.keys(process.env).sort()) {
+    if (key.startsWith("NEXT_PUBLIC_")) hash.update(`${key}=${process.env[key]}`);
+  }
+  return hash.digest("hex").slice(0, 21);
+}
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
@@ -24,11 +58,19 @@ const nextConfig = {
   // awaits this hook on EVERY production build regardless of bundler — Next 16
   // builds with Turbopack by default, where the `webpack` hook below never
   // runs, so the gate used to be skipped and the build exited 0 with no
-  // public/pyodide. Dev and `next start` never call it. Returning null keeps
-  // Next's default random build id.
+  // public/pyodide. Dev and `next start` never call it.
+  //
+  // The build id is a deterministic content hash, not Next's random
+  // default: the static public shell's inline scripts are authorized
+  // by the sha256 manifest in lib/public-csp-hashes.json, and a
+  // random build id salts chunk/module hashes so the prerendered
+  // inline payload — and its hashes — changed on every build. Same
+  // source + same NEXT_PUBLIC_* env must produce the same shell.
+  // The manifest itself is excluded from the hash so regenerating it
+  // does not change the build it describes.
   generateBuildId: async () => {
     ensurePyodideVendoredForBuild();
-    return null;
+    return deterministicBuildId();
   },
   // Local next dev: Chrome hits 127.0.0.1:3000; Next 15 blocks that host for HMR
   // unless listed. Without it the client never hydrates and the splash never drops.
@@ -43,6 +85,9 @@ const nextConfig = {
   },
   // Tree-shake heavy icon libraries and UI packages
   experimental: {
+    // Multiple root layouts (static (public) shell + dynamic app
+    // segments): unmatched routes render app/global-not-found.tsx.
+    globalNotFound: true,
     // Raw uploads (films, episodes) pass through this proxy as the request
     // body; Next's default 10 MB cut truncated them and the backend hung up.
     // Matches the backend's raw cap (CONCORD_MEDIA_UPLOAD_MAX_BYTES, 200 MB).

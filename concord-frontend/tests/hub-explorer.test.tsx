@@ -11,13 +11,20 @@ vi.mock('next/navigation', () => ({
 }));
 vi.mock('@/components/lens/SessionRail', () => ({ SessionRail: () => null }));
 
-import LensHubPage from '@/app/hub/page';
+import LensHubPage from '@/app/(public)/hub/page';
 import { STARTER_GROUPS } from '@/lib/starter-apps';
 import { getLensById } from '@/lib/lens-registry';
 import { SHELF } from '@/lib/shell/shelf';
 
-afterEach(cleanup);
-const open = () => render(<LensHubPage />);
+afterEach(() => {
+  cleanup();
+  window.history.replaceState(null, '', '/hub');
+});
+// The static shell reads ?view= from the URL after mount.
+const open = () => {
+  window.history.replaceState(null, '', '/hub?view=explore');
+  return render(<LensHubPage />);
+};
 const ids = (el: Element) => [...el.querySelectorAll('[data-lens-id]')].map((a) => a.getAttribute('data-lens-id'));
 const search = (value: string) => fireEvent.change(screen.getByLabelText('Search apps'), { target: { value } });
 

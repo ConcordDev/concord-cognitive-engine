@@ -11,7 +11,7 @@ vi.mock('@/lib/guest', () => ({ GuestProvider: () => null, GuestAuthProvider: ()
 const drawn = vi.hoisted(() => [] as { element: unknown; options: { width: number; height: number; fonts?: unknown[] } }[]);
 vi.mock('next/og', () => ({ ImageResponse: class extends Response { constructor(element: unknown, options: never) { super('png'); drawn.push({ element, options }); } } }));
 
-import { generateMetadata } from '@/app/layout';
+import { generateMetadata } from '@/components/shell/AppRootLayout';
 import { GET } from '@/app/card/[app]/route';
 import sitemap from '@/app/sitemap';
 import { APP_LINES, appAt } from '@/lib/shell/app-lines';

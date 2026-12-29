@@ -16,12 +16,12 @@ const DESCRIPTION =
   'Make music, design, code, run real engineering checks, and get everyday work done under one free account. Bring your own AI agent to work alongside you. Free, no ads, no subscriptions.';
 
 const ENTRY_FILES = [
-  'app/layout.tsx',
-  'app/page.tsx',
-  'app/about/page.tsx',
+  'components/shell/AppRootLayout.tsx',
+  'app/(public)/page.tsx',
+  'app/(public)/about/page.tsx',
   'app/login/page.tsx',
   'app/register/page.tsx',
-  'app/hub/page.tsx',
+  'app/(public)/hub/page.tsx',
   'components/SplashScreen.tsx',
   'components/splash/SplashHome.tsx',
   'components/landing/LandingPage.tsx',
@@ -47,10 +47,10 @@ describe('entry-journey copy guard', () => {
   });
 
   it('every entry point carries the same tagline and description', () => {
-    for (const f of ['components/landing/LandingPage.tsx', 'components/splash/SplashHome.tsx', 'app/layout.tsx', 'app/page.tsx']) {
+    for (const f of ['components/landing/LandingPage.tsx', 'components/splash/SplashHome.tsx', 'components/shell/AppRootLayout.tsx', 'app/(public)/page.tsx']) {
       expect(readable(read(f)), f).toContain(TAGLINE);
     }
-    for (const f of ['app/layout.tsx', 'app/page.tsx', 'app/about/page.tsx', 'app/manifest.json']) {
+    for (const f of ['components/shell/AppRootLayout.tsx', 'app/(public)/page.tsx', 'app/(public)/about/page.tsx', 'app/manifest.json']) {
       expect(read(f), f).toContain(DESCRIPTION);
     }
   });

@@ -213,7 +213,7 @@ describe('AppShell mobile viewport (INC-129)', () => {
   });
 
   it('layout.tsx viewport sets interactiveWidget to resizes-content', () => {
-    const source = readFileSync(resolve(__dirname, '../../app/layout.tsx'), 'utf8');
+    const source = readFileSync(resolve(__dirname, '../../components/shell/AppRootLayout.tsx'), 'utf8');
     expect(source).toContain("interactiveWidget: 'resizes-content'");
   });
 });
