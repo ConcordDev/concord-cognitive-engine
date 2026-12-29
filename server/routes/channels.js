@@ -25,6 +25,7 @@ import {
   CHANNELS,
 } from "../channels/index.js";
 import logger from "../logger.js";
+import { handlePairingStart, isPairingStartText, payloadContainsPairingCode, answerPairedBusinessMessage, unpairPairedIdentity, handleCustomerStart, isCustomerStartText, answerCustomerBusinessMessage } from "../lib/ops-provisioning.js";
 
 /**
  * Create the channels router.
@@ -35,7 +36,22 @@ import logger from "../logger.js";
  * @param {function} [deps.realtimeEmit] - WebSocket emit helper
  * @returns {express.Router}
  */
-export default function createChannelsRouter({ STATE, requireAuth, realtimeEmit } = {}) {
+export default function createChannelsRouter({ STATE, requireAuth, realtimeEmit, opsDeps } = {}) {
+  // Owner escalation alert over the same bot: only a telegram:<id>
+  // paired identity is reachable here; anything else stays logged.
+  const notifyEscalation = typeof opsDeps?.notifyEscalation === "function"
+    ? opsDeps.notifyEscalation
+    : async ({ business, question, owner_identity }) => {
+      const match = /^telegram:(\d{1,20})$/.exec(String(owner_identity || ""));
+      if (!match) return false;
+      const text = `New customer question for ${business?.name || "your business"} needs your review:\n\n${String(question || "").slice(0, 500)}`;
+      const sent = await telegram.sendMessage(match[1], text, { parseMode: null });
+      return sent?.ok !== false;
+    };
+  const effectiveOpsDeps = { ...(opsDeps || {}), notifyEscalation };
+  // Webhook update dedupe: a provider retry must not re-run gateway
+  // spend or double-send replies. Bounded, oldest evicted.
+  const seenUpdateIds = new Set();
   const router = express.Router();
 
   // Auth middleware for protected endpoints
@@ -66,16 +82,192 @@ export default function createChannelsRouter({ STATE, requireAuth, realtimeEmit 
     }
 
     const update = req.body;
+    if (update?.update_id !== undefined && update?.update_id !== null) {
+      const key = String(update.update_id);
+      if (seenUpdateIds.has(key)) return res.json({ ok: true, handled: true, duplicate: true });
+      seenUpdateIds.add(key);
+      if (seenUpdateIds.size > 5000) seenUpdateIds.delete(seenUpdateIds.values().next().value);
+    }
     if (!update) {
       return res.status(400).json({ ok: false, error: "empty_update" });
     }
 
     // Parse the incoming update
     const normalized = telegram.handleIncoming(update);
+    const opsDb = STATE?.db || globalThis._concordDB;
+
+    // Operator-provisioning pairing deep links (/start pair_<code>).
+    // A pairing code is a credential: wherever it appears — embedded
+    // in a sentence, a pasted deep link, a caption, group chat,
+    // edited message, channel post, callback, inline query — it is
+    // swallowed here and never routed into the chat pipeline. Only
+    // the exact anchored /start form in a private chat redeems;
+    // embedded forms never do. Redemption itself fails closed: it
+    // requires a configured webhook secret (already verified above
+    // when set; without one, updates are forgeable and must not bind
+    // an identity) and a private chat.
+    const rawText = normalized.text
+      || update.channel_post?.text
+      || update.edited_channel_post?.text
+      || update.edited_message?.text
+      || update.message?.text
+      || update.callback_query?.data
+      || "";
+    const exactPairingStart = isPairingStartText(rawText)
+      && normalized.type === "message" && isPairingStartText(normalized.text);
+    const exactCustomerStart = isCustomerStartText(rawText)
+      && normalized.type === "message" && !normalized.isGroup;
+    if (payloadContainsPairingCode(update) && !exactCustomerStart) {
+      if (!secretToken) {
+        logger.warn("channels", "Pairing code received but TELEGRAM_WEBHOOK_SECRET is not configured; refusing to redeem");
+        return res.json({ ok: true, handled: true, pairing: false, error: "webhook_secret_not_configured" });
+      }
+      if (!exactPairingStart) {
+        if (normalized.type === "message" && normalized.chatId) {
+          telegram.sendMessage(normalized.chatId,
+            "Pairing codes only work as a private /start command sent on its own. Please send the code that way instead.")
+            .catch((err) => {
+              logger.error("channels", "Pairing embedded-code reply send failed", { error: err.message });
+            });
+        }
+        return res.json({ ok: true, handled: true, pairing: false, error: "pairing_code_embedded" });
+      }
+      if (!(normalized.type === "message" && !normalized.isGroup)) {
+        if (normalized.type === "message" && normalized.isGroup && normalized.chatId) {
+          telegram.sendMessage(normalized.chatId,
+            "Pairing codes only work in a private chat with this bot. Please send the code there instead.")
+            .catch((err) => {
+              logger.error("channels", "Pairing group reply send failed", { error: err.message });
+            });
+        }
+        return res.json({ ok: true, handled: true, pairing: false, error: "pairing_requires_private_chat" });
+      }
+      if (!opsDb) {
+        return res.json({ ok: true, handled: true, pairing: false, error: "pairing_unavailable" });
+      }
+      let pairing = null;
+      try {
+        pairing = handlePairingStart(opsDb, normalized.text, {
+          redeemedBy: `telegram:${normalized.userId}`,
+        });
+      } catch (err) {
+        logger.error("channels", "Pairing redeem failed", { error: err.message });
+      }
+      if (pairing) {
+        const reply = pairing.ok
+          ? `You're paired with ${pairing.slug || "your business"}. Messages you send here now go to its agent.`
+          : "That pairing code is invalid or expired. Ask your setup contact for a fresh code.";
+        telegram.sendMessage(normalized.chatId, reply).catch((err) => {
+          logger.error("channels", "Pairing reply send failed", { error: err.message });
+        });
+        return res.json({ ok: true, handled: true, pairing: pairing.ok });
+      }
+      return res.json({ ok: true, handled: true, pairing: false, error: "pairing_unavailable" });
+    }
 
     if (!normalized.ok) {
       // Acknowledge even unsupported update types (Telegram requires 200)
       return res.json({ ok: true, handled: false, type: normalized.type });
+    }
+
+    // Owner self-unpair: an exact private /unpair revokes the paired
+    // binding for that identity. Same fail-closed rules as redeem —
+    // verified webhook secret and a private chat, or nothing happens.
+    if (secretToken && opsDb && normalized.type === "message" && !normalized.isGroup
+      && /^\s*\/unpair(?:@[A-Za-z0-9_]+)?\s*$/.test(normalized.text || "")) {
+      let unpaired = null;
+      try {
+        unpaired = unpairPairedIdentity(opsDb, `telegram:${normalized.userId}`);
+      } catch (err) {
+        logger.error("channels", "Pairing unpair failed", { error: err.message });
+      }
+      if (unpaired?.unpaired_bindings) {
+        telegram.sendMessage(normalized.chatId,
+          "You're unpaired. Messages here no longer go to the business agent; ask your setup contact for a fresh pairing code to reconnect.")
+          .catch((err) => {
+            logger.error("channels", "Unpair reply send failed", { error: err.message });
+          });
+      }
+      return res.json({ ok: true, handled: true, unpaired: !!unpaired?.unpaired_bindings });
+    }
+
+    // Paired owner identity: private messages route to the paired
+    // business agent instead of the generic chat pipeline. Requires
+    // the verified webhook secret — a forgeable update must not be
+    // able to speak as the paired owner.
+    if (secretToken && opsDb && normalized.type === "message" && !normalized.isGroup
+      && normalized.text && !normalized.text.trim().startsWith("/")) {
+      let routed = null;
+      try {
+        routed = await answerPairedBusinessMessage(
+          opsDb, `telegram:${normalized.userId}`, normalized.text, effectiveOpsDeps);
+      } catch (err) {
+        logger.error("channels", "Paired business routing failed", { error: err.message });
+      }
+      if (routed) {
+        if (routed.answer) {
+          telegram.sendMessage(normalized.chatId, routed.answer, { parseMode: null }).catch((err) => {
+            logger.error("channels", "Paired business reply send failed", { error: err.message });
+          });
+        }
+        return res.json({
+          ok: true, handled: true, ops_agent: true,
+          business_id: routed.business_id, escalated: !!routed.escalated,
+        });
+      }
+    }
+
+    // Customer entry: /start biz_<slug> binds this private identity
+    // to that business's agent. Same fail-closed webhook-secret rule
+    // as pairing — a forgeable update must not bind or speak as a
+    // customer. Group chats never route.
+    if (secretToken && opsDb && normalized.type === "message" && !normalized.isGroup
+      && isCustomerStartText(normalized.text)) {
+      let entered = null;
+      try {
+        entered = handleCustomerStart(opsDb, normalized.text, {
+          customerId: `telegram:${normalized.userId}`,
+        }, effectiveOpsDeps);
+      } catch (err) {
+        logger.error("channels", "Customer entry failed", { error: err.message });
+      }
+      if (entered) {
+        if (entered.answer) {
+          telegram.sendMessage(normalized.chatId, entered.answer, { parseMode: null }).catch((err) => {
+            logger.error("channels", "Customer entry reply send failed", { error: err.message });
+          });
+        }
+        return res.json({
+          ok: true, handled: true, ops_customer: true,
+          business_id: entered.business_id || null, entered: !!entered.ok,
+        });
+      }
+    }
+
+    // Routed customer identity: private messages answer through the
+    // entered business's agent (paired-owner routing above wins when
+    // an identity is both).
+    if (secretToken && opsDb && normalized.type === "message" && !normalized.isGroup
+      && normalized.text && !isCustomerStartText(normalized.text)
+      && !isPairingStartText(normalized.text)) {
+      let routed = null;
+      try {
+        routed = await answerCustomerBusinessMessage(
+          opsDb, `telegram:${normalized.userId}`, normalized.text, effectiveOpsDeps);
+      } catch (err) {
+        logger.error("channels", "Customer business routing failed", { error: err.message });
+      }
+      if (routed) {
+        if (routed.answer) {
+          telegram.sendMessage(normalized.chatId, routed.answer, { parseMode: null }).catch((err) => {
+            logger.error("channels", "Customer business reply send failed", { error: err.message });
+          });
+        }
+        return res.json({
+          ok: true, handled: true, ops_customer: true,
+          business_id: routed.business_id, escalated: !!routed.escalated,
+        });
+      }
     }
 
     // Route to chat pipeline
@@ -151,6 +343,18 @@ export default function createChannelsRouter({ STATE, requireAuth, realtimeEmit 
       return res.json(normalized.response);
     }
 
+    // Pairing codes are credentials on every channel: swallow, never
+    // route into the chat pipeline. Redemption is Telegram-private only.
+    if (payloadContainsPairingCode(interaction)) {
+      return res.json({
+        type: 4,
+        data: {
+          content: "Pairing codes only work as a private /start command to the Telegram bot. This message was not processed.",
+          flags: 64,
+        },
+      });
+    }
+
     // Send the immediate interaction response (deferred)
     if (normalized.response) {
       res.json(normalized.response);
@@ -190,6 +394,12 @@ export default function createChannelsRouter({ STATE, requireAuth, realtimeEmit 
     const payload = req.body;
     if (!payload) {
       return res.status(400).json({ ok: false, error: "empty_payload" });
+    }
+
+    // Pairing codes are credentials on every channel: swallow, never
+    // route into the chat pipeline. Redemption is Telegram-private only.
+    if (payloadContainsPairingCode(payload)) {
+      return res.json({ ok: true, handled: true, pairing: false, error: "pairing_code_embedded" });
     }
 
     // Parse the inbound email

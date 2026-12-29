@@ -1,0 +1,77 @@
+#!/usr/bin/env node
+// server/scripts/ops-provision-admin.mjs
+//
+// Admin CLI for operator provisioning keys. Run on the server host
+// only; it talks directly to the database (DB_PATH env or
+// server/data/concord.db) and prints a minted key exactly once.
+//
+//   node scripts/ops-provision-admin.mjs mint [--operator=<id>] [--label=<text>]
+//   node scripts/ops-provision-admin.mjs revoke --key=<key_id>
+//   node scripts/ops-provision-admin.mjs revoke --operator=<id>
+//   node scripts/ops-provision-admin.mjs list
+//   node scripts/ops-provision-admin.mjs override --business=<id> --by=<id> --role=owner|admin
+//   node scripts/ops-provision-admin.mjs unpair --business=<id> --by=<id> --role=owner|admin
+//   node scripts/ops-provision-admin.mjs businesses [--operator=<id>]
+
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import Database from "better-sqlite3";
+import {
+  createOperatorKey,
+  revokeOperatorKey,
+  listOperatorKeys,
+  setPaymentOverride,
+  unpairBusiness,
+  ensureOpsSchema,
+} from "../lib/ops-provisioning.js";
+
+const serverDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const dbPath = process.env.DB_PATH || path.join(serverDir, "data", "concord.db");
+
+const [command, ...rest] = process.argv.slice(2);
+const opts = {};
+for (const arg of rest) {
+  const match = /^--([^=]+)=(.*)$/.exec(arg);
+  if (match) opts[match[1]] = match[2];
+}
+
+const db = new Database(dbPath);
+ensureOpsSchema(db);
+
+function print(result) {
+  console.log(JSON.stringify(result, null, 2));
+  if (result && result.ok === false) process.exitCode = 1;
+}
+
+switch (command) {
+  case "mint": {
+    const result = createOperatorKey(db, { operatorId: opts.operator, label: opts.label });
+    print(result);
+    if (result.ok) console.error("Store the key now: it is shown once and only its hash is kept.");
+    break;
+  }
+  case "revoke":
+    print(revokeOperatorKey(db, { keyId: opts.key, operatorId: opts.operator }));
+    break;
+  case "list":
+    print({ ok: true, keys: listOperatorKeys(db) });
+    break;
+  case "override":
+    print(setPaymentOverride(db, opts.business, { by: opts.by, role: opts.role }));
+    break;
+  case "unpair":
+    print(unpairBusiness(db, opts.business, { by: opts.by, role: opts.role }));
+    break;
+  case "businesses": {
+    const rows = opts.operator
+      ? db.prepare("SELECT business_id, operator_id, slug, name, payment_status, payment_override_by FROM ops_businesses WHERE operator_id = ?").all(opts.operator)
+      : db.prepare("SELECT business_id, operator_id, slug, name, payment_status, payment_override_by FROM ops_businesses").all();
+    print({ ok: true, businesses: rows });
+    break;
+  }
+  default:
+    console.error("Usage: mint | revoke | list | override | unpair | businesses (see header)");
+    process.exitCode = 2;
+}
+
+db.close();

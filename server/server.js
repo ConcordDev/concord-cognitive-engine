@@ -45473,7 +45473,11 @@ import createBrainsRouter from "./routes/brains.js";
 try { app.use("/api/brains", createBrainsRouter({ db, requireAuth, requireRole })); } catch (e) { structuredLog("warn", "brains_routes_skip", { error: e.message }); }
 
 import createChannelsRouter from "./routes/channels.js";
-try { app.use("/api/channels", createChannelsRouter({ STATE, requireAuth, realtimeEmit })); } catch (e) { structuredLog("warn", "channels_routes_skip", { error: e.message }); }
+import { createOpsAgentAnswerer } from "./lib/ops-agent-gateway.js";
+// Hosted business-agent answerer (primary/fallback slots from server
+// environment only; unconfigured slots fall back to extractive answers).
+const opsDeps = { answerer: createOpsAgentAnswerer() };
+try { app.use("/api/channels", createChannelsRouter({ STATE, requireAuth, realtimeEmit, opsDeps })); } catch (e) { structuredLog("warn", "channels_routes_skip", { error: e.message }); }
 
 import createAgentsRouter from "./routes/agents.js";
 try { app.use("/api/agents", createAgentsRouter({ db, requireAuth, STATE })); } catch (e) { structuredLog("warn", "agents_routes_skip", { error: e.message }); }
@@ -53707,6 +53711,7 @@ globalThis.__concordRunMcpTool = runMcpTool;
 try {
   mountMcpServer({
     app,
+    opsDeps,
     runMacro: runMcpTool,
     ctxFor: (extra) => {
       const _mcpDb = STATE?.db || globalThis._concordDB;

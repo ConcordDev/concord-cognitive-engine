@@ -21,6 +21,7 @@ import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { makeActorActionCap } from "./agent-guardrails.js";
 import { validateMcpToken, authServerMetadata, exchangeCode, issueAuthCode } from "./mcp-oauth.js";
+import { dispatchOpsTool, validateOperatorKey, identifyOperatorKey, auditOpsGuardDenial, validateOpsToolArgs, isOpsActor, OPS_KEY_PREFIX, OPS_SCOPE } from "./ops-provisioning.js";
 
 // Per-caller rate cap for MCP tool calls (the endpoint was previously unbounded).
 // Keyed by authed userId, else session id, else a shared anon bucket. Override via
@@ -35,12 +36,102 @@ export function resolveMcpActor(extra) {
 }
 
 /**
+ * The identity a session is bound to at initialize time. Sessions
+ * never change actor afterwards: a different credential presented
+ * mid-session is refused, not swapped in.
+ */
+export function mcpSessionIdentity(actor) {
+  if (!actor) return null;
+  return {
+    userId: actor.userId || null,
+    via: actor.via || null,
+    operatorId: actor.operatorId || null,
+    keyId: actor.keyId || null,
+    isOps: isOpsActor(actor),
+  };
+}
+
+function identityMatches(bound, actor) {
+  if (!bound || !actor) return false;
+  return bound.userId === (actor.userId || null)
+    && bound.via === (actor.via || null)
+    && bound.operatorId === (actor.operatorId || null)
+    && bound.keyId === (actor.keyId || null);
+}
+
+export function toolCallsInBody(body) {
+  const messages = Array.isArray(body) ? body : [body];
+  return messages
+    .filter((m) => m && typeof m === "object" && m.method === "tools/call" && typeof m.params?.name === "string")
+    .map((m) => ({ name: m.params.name, args: m.params.arguments || {} }));
+}
+
+/**
+ * Decide whether a request may proceed on an existing session.
+ * Pure + exported for unit pins.
+ *
+ * Rules:
+ * - An operator-bound session requires the Authorization header on
+ *   EVERY request, validating to the same operator key that opened
+ *   it. Omitted, invalid, or a different operator's key: refused.
+ * - Provisioning tool calls only ever run on an operator-bound
+ *   session; presenting an operator key mid-session on an anonymous
+ *   or ordinary session does not upgrade/bind it.
+ * - Any bound session refuses a presented credential that resolves to
+ *   a different actor, or to no actor at all.
+ * Denials carry the tool to audit (where one is identifiable).
+ */
+export function evaluateMcpSessionRequest({ bound, authActor, authorizationPresent, body, method } = {}) {
+  const calls = toolCallsInBody(body);
+  const opsCalls = calls.filter((c) => c.name.startsWith("concord.ops."));
+  if (bound?.isOps) {
+    if (!authorizationPresent) {
+      return {
+        allow: false, status: 401, error: "operator_bearer_required",
+        auditTool: opsCalls[0]?.name || "concord.ops.session",
+        auditArgs: opsCalls[0]?.args || {},
+      };
+    }
+    if (!identityMatches(bound, authActor)) {
+      return {
+        allow: false, status: 401, error: "operator_session_mismatch",
+        auditTool: opsCalls[0]?.name || "concord.ops.session",
+        auditArgs: opsCalls[0]?.args || {},
+      };
+    }
+    return { allow: true };
+  }
+  if (opsCalls.length) {
+    return {
+      allow: false, status: 401, error: "operator_scope_required",
+      auditTool: opsCalls[0].name, auditArgs: opsCalls[0].args,
+    };
+  }
+  if (bound && authorizationPresent && !identityMatches(bound, authActor)) {
+    return {
+      allow: false, status: 401, error: "session_actor_mismatch",
+      auditTool: calls[0]?.name || null, auditArgs: calls[0]?.args || {},
+    };
+  }
+  return { allow: true };
+}
+
+/**
  * Gate one MCP tool call: write/personal tools require an authenticated actor;
  * every call is rate-limited per caller. Pure + exported so it's unit-testable.
  * @returns {{ allow: boolean, error?: string }}
  */
 export function mcpCallGuard(tool, extra, cap = _mcpCap) {
-  if (tool?.requiresAuth && !extra?.authInfo?.actor) {
+  const actor = extra?.authInfo?.actor;
+  // Operator provisioning keys are confined to the provisioning tools,
+  // and those tools accept nothing else.
+  if (tool?.opsTool && !isOpsActor(actor)) {
+    return { allow: false, error: "operator_scope_required: this tool needs an operator provisioning key" };
+  }
+  if (!tool?.opsTool && actor?.via === "ops_key") {
+    return { allow: false, error: "operator_scope_only: this key can only use provisioning tools" };
+  }
+  if (tool?.requiresAuth && !actor) {
     return { allow: false, error: "authentication_required: connect with an authorized Concord token to use this tool" };
   }
   const callerId = extra?.authInfo?.actor?.userId || extra?.sessionId || "mcp:anon";
@@ -128,16 +219,114 @@ const EXPOSED_TOOLS = [
     inputSchema: { title: z.string(), body: z.string().optional(), tags: z.array(z.string()).optional() },
     requiresAuth: true,
   },
+  // Operator provisioning (scope ops:provision): tenant-isolated setup
+  // tools for provisioners. Dispatched in-process, not via runMacro.
+  {
+    name: "concord.ops.business.create",
+    description: "Create a business record owned by your operator account.",
+    domain: "ops", macro: "business.create", opsTool: true, requiresAuth: true,
+    inputSchema: {
+      name: z.string(), type: z.string(),
+      owner_contact: z.object({ name: z.string().optional(), email: z.string().optional(), phone: z.string().optional() }), escalation_contact: z.object({ name: z.string().optional(), email: z.string().optional(), phone: z.string().optional() }),
+      hours: z.union([z.string(), z.record(z.string(), z.string())]),
+    },
+  },
+  {
+    name: "concord.ops.business.list",
+    description: "List businesses owned by your operator account (slim entries, paginated; limit max 25).",
+    domain: "ops", macro: "business.list", opsTool: true, requiresAuth: true,
+    inputSchema: { limit: z.number().int().optional(), offset: z.number().int().optional() },
+  },
+  {
+    name: "concord.ops.agent.configure",
+    description: "Configure agent mode (shared or branded), greeting, avatar, tone, and never-say phrases. Unspecified fields keep their stored values; null clears an optional field.",
+    domain: "ops", macro: "agent.configure", opsTool: true, requiresAuth: true,
+    inputSchema: {
+      business_id: z.string(), mode: z.enum(["shared", "branded"]).optional(),
+      branded_name: z.string().nullable().optional(), greeting: z.string().nullable().optional(),
+      avatar_url: z.string().nullable().optional(), tone: z.string().nullable().optional(),
+      never_say: z.array(z.string()).nullable().optional(),
+    },
+  },
+  {
+    name: "concord.ops.knowledge.add",
+    description: "Add knowledge from exactly one of text, an https URL, or a file payload.",
+    domain: "ops", macro: "knowledge.add", opsTool: true, requiresAuth: true,
+    inputSchema: {
+      business_id: z.string(), text: z.string().optional(), url: z.string().optional(),
+      file: z.object({
+        name: z.string().optional(), content: z.string().optional(),
+        content_base64: z.string().optional(), content_type: z.string().optional(),
+      }).optional(),
+    },
+  },
+  {
+    name: "concord.ops.agent.test",
+    description: "Ask the configured agent a test question; unknowns escalate.",
+    domain: "ops", macro: "agent.test", opsTool: true, requiresAuth: true,
+    inputSchema: { business_id: z.string(), question: z.string() },
+  },
+  {
+    name: "concord.ops.checkout.link",
+    description: "Create a hosted checkout link for a plan and optional add-ons.",
+    domain: "ops", macro: "checkout.link", opsTool: true, requiresAuth: true,
+    inputSchema: {
+      business_id: z.string(), plan: z.string(),
+      add_ons: z.array(z.string()).optional(),
+    },
+  },
+  {
+    name: "concord.ops.pairing.issue",
+    description: "Issue a one-time pairing code, deep link, and QR after payment is confirmed.",
+    domain: "ops", macro: "pairing.issue", opsTool: true, requiresAuth: true,
+    inputSchema: { business_id: z.string() },
+  },
+  {
+    name: "concord.ops.status",
+    description: "Payment, pairing, and escalation status for a business.",
+    domain: "ops", macro: "status", opsTool: true, requiresAuth: true,
+    inputSchema: { business_id: z.string() },
+  },
 ];
 
 let _activeMcpServer = null;
-let _activeTransports = new Map(); // sessionId → transport
+let _activeTransports = new Map(); // sessionId → { transport, server, bound, boundActor, createdAt, lastSeen }
+
+// Live sessions are capped and idle-expired: initialize is reachable
+// without credentials (anonymous read tools), so an unbounded session
+// map is a memory-exhaustion vector.
+function mcpMaxSessions() {
+  const n = Number(process.env.CONCORD_MCP_MAX_SESSIONS);
+  return Number.isFinite(n) && n > 0 ? Math.min(Math.floor(n), 5000) : 200;
+}
+function mcpSessionTtlMs() {
+  const n = Number(process.env.CONCORD_MCP_SESSION_TTL_MS);
+  return Number.isFinite(n) && n > 0 ? Math.max(Math.floor(n), 1000) : 30 * 60 * 1000;
+}
+
+/** Close and forget sessions idle past the TTL. Returns the count swept. */
+export function sweepMcpSessions(nowMs = Date.now()) {
+  const ttl = mcpSessionTtlMs();
+  let swept = 0;
+  for (const [sid, slot] of _activeTransports) {
+    if (nowMs - (slot.lastSeen || slot.createdAt || 0) > ttl) {
+      _activeTransports.delete(sid);
+      _mcpActors.delete(sid);
+      try { slot.transport?.close?.(); } catch { /* already closed */ }
+      try { slot.server?.close?.(); } catch { /* already closed */ }
+      swept += 1;
+    }
+  }
+  return swept;
+}
+
+export function _mcpSessionCount() { return _activeTransports.size; }
 
 /**
  * Build the MCP server instance and wire each exposed tool to the
  * Concord runMacro path.
  */
-export function buildMcpServer({ runMacro, ctxFor }) {
+export function buildMcpServer({ runMacro, ctxFor, opsDeps }) {
   const server = new McpServer(
     { name: "concord-cognitive-engine", version: "1.0.0" },
     { capabilities: { tools: {}, resources: {}, prompts: {} } },
@@ -156,13 +345,21 @@ export function buildMcpServer({ runMacro, ctxFor }) {
           // write/personal tools and per-user rate limits see the real user.
           const actor = resolveMcpActor(extra);
           const authedExtra = { ...extra, authInfo: { ...(extra?.authInfo || {}), actor } };
+          const ctx = typeof ctxFor === "function" ? ctxFor(authedExtra) : { db: null, actor };
           // B1 — gate: write/personal tools need auth; every call is rate-limited.
           const guard = mcpCallGuard(t, authedExtra);
           if (!guard.allow) {
+            // Provisioning probes are audited against the identifiable
+            // actor, including non-operator users and operator keys
+            // reaching for non-provisioning tools.
+            if (t.opsTool || actor?.via === "ops_key") {
+              auditOpsGuardDenial(ctx?.db, actor, t.name, args || {}, guard.error);
+            }
             return { content: [{ type: "text", text: guard.error }], isError: true };
           }
-          const ctx = typeof ctxFor === "function" ? ctxFor(authedExtra) : { db: null, actor };
-          const result = await runMacro(t.domain, t.macro, args || {}, ctx);
+          const result = t.opsTool
+            ? await dispatchOpsTool(ctx?.db, actor, t.name, args || {}, opsDeps || {})
+            : await runMacro(t.domain, t.macro, args || {}, ctx);
           const text = JSON.stringify(result);
           if (!text || text.length > 16_000) {
             const summary = text
@@ -200,7 +397,7 @@ export function buildMcpServer({ runMacro, ctxFor }) {
  */
 export function unreachableTools(canResolve) {
   if (typeof canResolve !== "function") return [];
-  return EXPOSED_TOOLS.filter((t) => !canResolve(t.domain, t.macro)).map((t) => t.name);
+  return EXPOSED_TOOLS.filter((t) => !t.opsTool && !canResolve(t.domain, t.macro)).map((t) => t.name);
 }
 
 /**
@@ -213,7 +410,7 @@ export function unreachableTools(canResolve) {
  * @param {Function} args.ctxFor     (req) => ctx (with db + actor)
  * @param {Function} [args.authMW]   auth middleware to apply
  */
-export function mountMcpServer({ app, runMacro, ctxFor, authMW }) {
+export function mountMcpServer({ app, runMacro, ctxFor, authMW, opsDeps, db, dbFor }) {
   // One McpServer Protocol per session. The SDK throws
   // "Already connected to a transport" if a singleton server.connect()s twice.
   const sessions = _activeTransports; // sessionId → { transport, server }
@@ -223,17 +420,92 @@ export function mountMcpServer({ app, runMacro, ctxFor, authMW }) {
     return !!(msg && typeof msg === "object" && msg.method === "initialize");
   };
 
+  const opsDbFor = (req) => {
+    let opsDb = db || (typeof dbFor === "function" ? dbFor(req) : null);
+    if (!opsDb && typeof ctxFor === "function") {
+      try { opsDb = ctxFor({ authInfo: { actor: null } })?.db; } catch { opsDb = null; }
+    }
+    return opsDb;
+  };
+
   const handler = async (req, res) => {
     try {
       const incomingSid = req.headers["mcp-session-id"];
+      const authorizationPresent = !!String(req.headers.authorization || "").trim();
+      // Operator provisioning keys are revalidated against the database
+      // on every request, so revocation applies to live sessions too.
+      const bearer = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "").trim();
+      let auth = null;
+      let identifiedOps = null;
+      if (bearer.startsWith(OPS_KEY_PREFIX)) {
+        const opsDb = opsDbFor(req);
+        identifiedOps = opsDb ? identifyOperatorKey(opsDb, bearer) : null;
+        const actor = opsDb ? validateOperatorKey(opsDb, bearer) : null;
+        if (actor) auth = { actor };
+      }
       // An /mcp sign-in token, or an ordinary access key the server's own auth
       // has already checked (how a person's agent account connects).
-      const auth = validateMcpToken(req.headers.authorization)
-        || ((req.authMethod === "apiKey" || req.authMethod === "csk_apiKey") && req.user?.id ? { actor: { userId: req.user.id, scopes: req.apiKeyData?.scopes || [], is_agent: false, via: "api_key" } } : null);
+      if (!auth && !bearer.startsWith(OPS_KEY_PREFIX)) {
+        auth = validateMcpToken(req.headers.authorization)
+          || ((req.authMethod === "apiKey" || req.authMethod === "csk_apiKey") && req.user?.id ? { actor: { userId: req.user.id, scopes: req.apiKeyData?.scopes || [], is_agent: false, via: "api_key" } } : null);
+      }
+
+      const denySession = (verdict, boundActor) => {
+        if (verdict.auditTool) {
+          auditOpsGuardDenial(
+            opsDbFor(req),
+            identifiedOps || auth?.actor || boundActor || null,
+            verdict.auditTool, verdict.auditArgs || {}, verdict.error,
+          );
+        }
+        if (!res.headersSent) {
+          res.status(verdict.status || 401).json({
+            jsonrpc: "2.0",
+            error: { code: -32001, message: verdict.error },
+            id: null,
+          });
+        }
+      };
+
+      // The SDK validates tool arguments against the zod schemas
+      // before the handler runs, so malformed provisioning calls
+      // would otherwise leave no audit row. Pre-check the shape,
+      // audit failures (throttled in the audit layer), and still let
+      // the SDK produce its own validation response.
+      const auditInvalidOpsArgs = (boundActor) => {
+        for (const call of toolCallsInBody(req.body)) {
+          if (!call.name.startsWith("concord.ops.")) continue;
+          const verdict = validateOpsToolArgs(call.name, call.args);
+          if (!verdict.ok) {
+            auditOpsGuardDenial(
+              opsDbFor(req),
+              identifiedOps || auth?.actor || boundActor || null,
+              call.name,
+              call.args && typeof call.args === "object" ? call.args : {},
+              verdict.error,
+            );
+          }
+        }
+      };
 
       if (incomingSid && sessions.has(incomingSid)) {
         const slot = sessions.get(incomingSid);
-        if (auth) _mcpActors.set(incomingSid, auth.actor);
+        // Session actor is bound at initialize and never swaps. An
+        // operator-bound session additionally requires its bearer on
+        // every request; omitting it is a denial, not an anonymous
+        // continuation of the operator's session.
+        const verdict = evaluateMcpSessionRequest({
+          bound: slot.bound || null,
+          authActor: auth?.actor || null,
+          authorizationPresent,
+          body: req.body,
+          method: req.method,
+        });
+        if (!verdict.allow) { denySession(verdict, slot.boundActor || null); return; }
+        slot.lastSeen = Date.now();
+        auditInvalidOpsArgs(slot.boundActor || null);
+        if (slot.boundActor) _mcpActors.set(incomingSid, slot.boundActor);
+        else _mcpActors.delete(incomingSid);
         await slot.transport.handleRequest(req, res, req.body);
         return;
       }
@@ -248,14 +520,41 @@ export function mountMcpServer({ app, runMacro, ctxFor, authMW }) {
       }
 
       if (!incomingSid && isInitialize(req.body)) {
+        const boundActor = auth?.actor || null;
+        const bound = mcpSessionIdentity(boundActor);
+        // A batched initialize carrying provisioning calls still has
+        // to be operator-bound from the first byte.
+        const verdict = evaluateMcpSessionRequest({
+          bound, authActor: boundActor, authorizationPresent, body: req.body, method: req.method,
+        });
+        if (!verdict.allow) { denySession(verdict, boundActor); return; }
+        sweepMcpSessions();
+        if (sessions.size >= mcpMaxSessions()) {
+          if (identifiedOps) {
+            auditOpsGuardDenial(opsDbFor(req), identifiedOps,
+              "concord.ops.session", {}, "mcp_session_limit");
+          }
+          if (!res.headersSent) {
+            res.status(429).json({
+              jsonrpc: "2.0",
+              error: { code: -32000, message: "mcp_session_limit" },
+              id: null,
+            });
+          }
+          return;
+        }
+        auditInvalidOpsArgs(boundActor);
         const sessionId = `s_${Date.now()}_${randomBytes(12).toString("hex")}`;
-        if (auth) _mcpActors.set(sessionId, auth.actor);
-        const server = buildMcpServer({ runMacro, ctxFor });
+        if (boundActor) _mcpActors.set(sessionId, boundActor);
+        const server = buildMcpServer({ runMacro, ctxFor, opsDeps });
         const transport = new StreamableHTTPServerTransport({
           sessionIdGenerator: () => sessionId,
           enableJsonResponse: true,
           onsessioninitialized: (sid) => {
-            sessions.set(sid, { transport, server });
+            sessions.set(sid, {
+              transport, server, bound, boundActor,
+              createdAt: Date.now(), lastSeen: Date.now(),
+            });
           },
         });
         transport.onclose = () => {
@@ -263,12 +562,22 @@ export function mountMcpServer({ app, runMacro, ctxFor, authMW }) {
           _mcpActors.delete(sessionId);
           try { server.close?.(); } catch { /* ignore */ }
         };
-        sessions.set(sessionId, { transport, server });
+        sessions.set(sessionId, {
+          transport, server, bound, boundActor,
+          createdAt: Date.now(), lastSeen: Date.now(),
+        });
         await server.connect(transport);
         await transport.handleRequest(req, res, req.body);
         return;
       }
 
+      // No live session: provisioning calls are denied here too, and
+      // audited against whoever presented (or failed to present) a key.
+      const verdict = evaluateMcpSessionRequest({
+        bound: null, authActor: auth?.actor || null, authorizationPresent,
+        body: req.body, method: req.method,
+      });
+      if (!verdict.allow) { denySession(verdict, null); return; }
       if (!res.headersSent) {
         res.status(400).json({
           jsonrpc: "2.0",
@@ -358,7 +667,7 @@ export function protectedResourceMetadata(baseUrl) {
     authorization_servers: [authServer],
     bearer_methods_supported: ["header"],
     resource_documentation: `${origin}/mcp/catalog`,
-    scopes_supported: ["concord:read", "concord:write"],
+    scopes_supported: ["concord:read", "concord:write", OPS_SCOPE],
   };
 }
 

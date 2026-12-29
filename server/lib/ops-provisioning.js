@@ -1,0 +1,2897 @@
+// server/lib/ops-provisioning.js
+//
+// Operator-scoped provisioning tools exposed over MCP. A provisioner
+// holds a per-operator key (prefix `cops_`, scope `ops:provision`) and
+// can only ever see or touch businesses bound to their own operator_id.
+// Every call revalidates the key against the database (revocation is
+// instant, including inside an already-open MCP session), is rate
+// limited per key, and writes an audit row.
+//
+// The provisioning store is self-contained (its own tables, migration
+// 590) with shapes chosen to merge cleanly into a future shared
+// business/agent store: random business ids, slug with random suffix,
+// hashed single-use 24h pairing codes, owner binding on redeem.
+//
+// Money stays off unless CONCORD_MONEY_LIVE=1: checkout then returns a
+// hosted-checkout URL (card details never touch this server); while
+// off it returns payments_not_enabled and never contacts the provider.
+
+import crypto from "node:crypto";
+import net from "node:net";
+import { qrSvgDataUrl } from "./qr-svg.js";
+import { validateSafeFetchUrl, fetchWithPinnedIp, isPrivateIpAddress } from "./ssrf-guard.js";
+
+export const OPS_SCOPE = "ops:provision";
+export const OPS_KEY_PREFIX = "cops_";
+
+export const OPS_TOOL_NAMES = Object.freeze([
+  "concord.ops.business.create",
+  "concord.ops.business.list",
+  "concord.ops.agent.configure",
+  "concord.ops.knowledge.add",
+  "concord.ops.agent.test",
+  "concord.ops.checkout.link",
+  "concord.ops.pairing.issue",
+  "concord.ops.status",
+]);
+
+const SCHEMA_SQL = `
+  CREATE TABLE IF NOT EXISTS ops_operator_keys (
+    key_id      TEXT PRIMARY KEY,
+    operator_id TEXT NOT NULL,
+    label       TEXT,
+    key_hash    TEXT NOT NULL UNIQUE,
+    key_prefix  TEXT NOT NULL,
+    scopes_json TEXT NOT NULL DEFAULT '["ops:provision"]',
+    created_at  INTEGER NOT NULL,
+    revoked_at  INTEGER,
+    last_used_at INTEGER
+  );
+  CREATE INDEX IF NOT EXISTS idx_ops_keys_operator ON ops_operator_keys(operator_id);
+  CREATE TABLE IF NOT EXISTS ops_businesses (
+    business_id TEXT PRIMARY KEY,
+    operator_id TEXT NOT NULL,
+    slug        TEXT NOT NULL UNIQUE,
+    name        TEXT NOT NULL,
+    type        TEXT NOT NULL,
+    owner_contact_json TEXT NOT NULL DEFAULT '{}',
+    hours_json  TEXT NOT NULL DEFAULT '{}',
+    escalation_contact_json TEXT NOT NULL DEFAULT '{}',
+    config_json TEXT NOT NULL DEFAULT '{}',
+    payment_status TEXT NOT NULL DEFAULT 'unpaid',
+    payment_override_by TEXT,
+    payment_override_at INTEGER,
+    checkout_session_id TEXT,
+    created_at  INTEGER NOT NULL,
+    updated_at  INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_ops_businesses_operator ON ops_businesses(operator_id);
+  CREATE TABLE IF NOT EXISTS ops_knowledge (
+    id          TEXT PRIMARY KEY,
+    business_id TEXT NOT NULL,
+    operator_id TEXT NOT NULL,
+    kind        TEXT NOT NULL,
+    source_url  TEXT,
+    content     TEXT NOT NULL,
+    created_at  INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_ops_knowledge_business ON ops_knowledge(business_id);
+  CREATE TABLE IF NOT EXISTS ops_pairings (
+    id          TEXT PRIMARY KEY,
+    business_id TEXT NOT NULL,
+    operator_id TEXT NOT NULL,
+    code_hash   TEXT NOT NULL UNIQUE,
+    expires_at  INTEGER NOT NULL,
+    redeemed_at INTEGER,
+    redeemed_by TEXT,
+    created_at  INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_ops_pairings_business ON ops_pairings(business_id);
+  CREATE TABLE IF NOT EXISTS ops_escalations (
+    id          TEXT PRIMARY KEY,
+    business_id TEXT NOT NULL,
+    operator_id TEXT NOT NULL,
+    question    TEXT NOT NULL,
+    status      TEXT NOT NULL DEFAULT 'open',
+    created_at  INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_ops_escalations_business ON ops_escalations(business_id);
+  CREATE TABLE IF NOT EXISTS ops_customer_routes (
+    identity    TEXT PRIMARY KEY,
+    business_id TEXT NOT NULL,
+    operator_id TEXT NOT NULL,
+    created_at  INTEGER NOT NULL,
+    updated_at  INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_ops_customer_routes_business ON ops_customer_routes(business_id);
+  CREATE TABLE IF NOT EXISTS ops_alert_claims (
+    business_id TEXT PRIMARY KEY,
+    claimed_at  INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS ops_gateway_usage (
+    day         TEXT NOT NULL,
+    business_id TEXT NOT NULL,
+    calls       INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (day, business_id)
+  );
+  CREATE TABLE IF NOT EXISTS ops_audit (
+    id          TEXT PRIMARY KEY,
+    operator_id TEXT,
+    key_id      TEXT,
+    tool        TEXT NOT NULL,
+    business_id TEXT,
+    result      TEXT NOT NULL,
+    error       TEXT,
+    created_at  INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_ops_audit_operator ON ops_audit(operator_id, created_at);
+  CREATE TABLE IF NOT EXISTS ops_checkout_sessions (
+    session_id TEXT PRIMARY KEY,
+    business_id TEXT NOT NULL,
+    operator_id TEXT NOT NULL,
+    plan TEXT,
+    add_ons_json TEXT NOT NULL DEFAULT '[]',
+    checkout_url TEXT,
+    status TEXT,
+    payment_status TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_ops_checkout_business ON ops_checkout_sessions(business_id, created_at);
+  CREATE TABLE IF NOT EXISTS ops_checkout_locks (
+    business_id TEXT PRIMARY KEY,
+    owner_token TEXT NOT NULL,
+    acquired_at INTEGER NOT NULL,
+    expires_at  INTEGER NOT NULL
+  );
+`;
+
+// Schema DDL runs once per database object, not per request: every
+// dispatch/identify/audit path calls ensureOpsSchema, and CREATE TABLE
+// IF NOT EXISTS + PRAGMA on each call is a needless write-lock hazard
+// under load. Migrations pass force (and forget on down) because they
+// deliberately create/drop the tables on a live handle.
+const _schemaReady = new WeakSet();
+
+/** Create the provisioning tables when absent (migration fallback). */
+export function ensureOpsSchema(db, opts = {}) {
+  if (!db) return;
+  if (_schemaReady.has(db) && !opts.force) return;
+  db.exec(SCHEMA_SQL);
+  // Additive column for audit rows where the probing actor is a plain
+  // (non-operator) user: identifiable, but not an operator_id.
+  const cols = db.prepare("PRAGMA table_info(ops_audit)").all().map((c) => c.name);
+  if (!cols.includes("actor_id")) db.exec("ALTER TABLE ops_audit ADD COLUMN actor_id TEXT");
+  const escCols = db.prepare("PRAGMA table_info(ops_escalations)").all().map((c) => c.name);
+  if (!escCols.includes("notified_at")) db.exec("ALTER TABLE ops_escalations ADD COLUMN notified_at INTEGER");
+  if (!escCols.includes("question_key")) db.exec("ALTER TABLE ops_escalations ADD COLUMN question_key TEXT");
+  try {
+    db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_ops_escalations_open_question ON ops_escalations(business_id, question) WHERE status = 'open'");
+    db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_ops_escalations_open_key ON ops_escalations(business_id, question_key) WHERE status = 'open' AND question_key IS NOT NULL");
+  } catch { /* pre-existing duplicate open rows: dedupe stays best-effort */ }
+  _schemaReady.add(db);
+}
+
+/** Forget the cached schema state after a migration drops the tables. */
+export function forgetOpsSchema(db) {
+  if (db) _schemaReady.delete(db);
+}
+
+const nowSec = (deps) => Math.floor((deps?.now ? deps.now() : Date.now()) / 1000);
+const sha256 = (value) => crypto.createHash("sha256").update(String(value)).digest("hex");
+const randomId = (prefix, bytes = 12) => `${prefix}${crypto.randomBytes(bytes).toString("hex")}`;
+const fail = (error, extra = {}) => ({ ok: false, error, ...extra });
+
+function envInt(name, fallback) {
+  const n = Number(process.env[name]);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : fallback;
+}
+
+// ── Operator keys (admin side) ──────────────────────────────────────────────
+
+/**
+ * Mint a key for an operator. Returns the raw key once; only its hash
+ * is stored. Reusing an operator_id adds another key for that operator.
+ */
+export function createOperatorKey(db, { operatorId, label } = {}, deps = {}) {
+  ensureOpsSchema(db);
+  const operator_id = String(operatorId || "").trim() || randomId("op_", 8);
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(operator_id)) return fail("invalid_operator_id");
+  const key = OPS_KEY_PREFIX + crypto.randomBytes(32).toString("base64url");
+  const key_id = randomId("key_", 8);
+  db.prepare(
+    `INSERT INTO ops_operator_keys (key_id, operator_id, label, key_hash, key_prefix, scopes_json, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  ).run(key_id, operator_id, label ? String(label).slice(0, 120) : null, sha256(key),
+    key.slice(0, 12), JSON.stringify([OPS_SCOPE]), nowSec(deps));
+  return { ok: true, operator_id, key_id, key, scopes: [OPS_SCOPE] };
+}
+
+/** Revoke one key (by key_id) or every key of an operator. Instant. */
+export function revokeOperatorKey(db, { keyId, operatorId } = {}, deps = {}) {
+  ensureOpsSchema(db);
+  const ts = nowSec(deps);
+  let info;
+  if (keyId) {
+    info = db.prepare("UPDATE ops_operator_keys SET revoked_at = ? WHERE key_id = ? AND revoked_at IS NULL").run(ts, String(keyId));
+  } else if (operatorId) {
+    info = db.prepare("UPDATE ops_operator_keys SET revoked_at = ? WHERE operator_id = ? AND revoked_at IS NULL").run(ts, String(operatorId));
+  } else {
+    return fail("key_id_or_operator_id_required");
+  }
+  return { ok: true, revoked: info.changes };
+}
+
+export function listOperatorKeys(db) {
+  ensureOpsSchema(db);
+  return db.prepare(
+    "SELECT key_id, operator_id, label, key_prefix, scopes_json, created_at, revoked_at, last_used_at FROM ops_operator_keys ORDER BY created_at",
+  ).all().map((r) => ({ ...r, scopes: JSON.parse(r.scopes_json || "[]"), scopes_json: undefined }));
+}
+
+function actorFromKeyRow(row) {
+  let scopes = [];
+  try { scopes = JSON.parse(row.scopes_json || "[]"); } catch { scopes = []; }
+  return {
+    userId: `ops:${row.operator_id}`,
+    operatorId: row.operator_id,
+    keyId: row.key_id,
+    scopes,
+    via: "ops_key",
+    is_agent: false,
+  };
+}
+
+/**
+ * Identify an operator key without authorizing it: returns the owning
+ * operator/key even when revoked or missing the provisioning scope, so
+ * guard denials can be audited against a real identity. Null when the
+ * credential is not an operator key at all.
+ */
+export function identifyOperatorKey(db, authorization) {
+  if (!db || !authorization) return null;
+  const raw = String(authorization).replace(/^Bearer\s+/i, "").trim();
+  if (!raw.startsWith(OPS_KEY_PREFIX)) return null;
+  ensureOpsSchema(db);
+  const row = db.prepare("SELECT * FROM ops_operator_keys WHERE key_hash = ?").get(sha256(raw));
+  if (!row) return null;
+  const actor = actorFromKeyRow(row);
+  return { ...actor, revokedAt: row.revoked_at || null, lastUsedAt: row.last_used_at || null };
+}
+
+/**
+ * Validate an Authorization header (or raw key) against the database.
+ * Returns an actor only for a live, unrevoked operator key carrying the
+ * provisioning scope; null otherwise. Called on every MCP request and
+ * again inside dispatch, so revocation lands immediately.
+ */
+export function validateOperatorKey(db, authorization, deps = {}) {
+  const identified = identifyOperatorKey(db, authorization);
+  if (!identified || identified.revokedAt) return null;
+  const { revokedAt: _revokedAt, lastUsedAt, ...actor } = identified;
+  if (!actor.scopes.includes(OPS_SCOPE)) return null;
+  // last_used_at is bookkeeping: refresh at most once a minute per key
+  // instead of writing on every MCP request.
+  const ts = nowSec(deps);
+  if (!lastUsedAt || ts - lastUsedAt >= 60) {
+    try {
+      db.prepare("UPDATE ops_operator_keys SET last_used_at = ? WHERE key_id = ?").run(ts, actor.keyId);
+    } catch { /* last-used is bookkeeping only */ }
+  }
+  return actor;
+}
+
+export function isOpsActor(actor) {
+  return !!actor && actor.via === "ops_key" && Array.isArray(actor.scopes) && actor.scopes.includes(OPS_SCOPE);
+}
+
+// ── Validation helpers ──────────────────────────────────────────────────────
+
+// Control characters never belong in stored display fields: JSON
+// escapes each one to 6 chars, so a field full of them blows the MCP
+// host's 16k tool-result cap (and they are terminal-escape fodder in
+// logs). Strip on the way in and again on the way out (rows written
+// before this, or seeded directly, still serialize bounded).
+function stripControls(value) {
+  // eslint-disable-next-line no-control-regex -- stripping controls is the point
+  return String(value ?? "").replace(/[\u0000-\u001f\u007f]/g, "");
+}
+
+function capField(value, max) {
+  if (value === null || value === undefined) return value ?? null;
+  return stripControls(value).slice(0, max);
+}
+
+// Timestamps are epoch seconds. A hostile/corrupt stored value (SQLite
+// type affinity happily stores a 30k-char string in an INTEGER column)
+// must not serialize into a tool result: anything that is not a finite
+// number in a plausible epoch range reads back as null.
+function safeTimestamp(value) {
+  const n = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(n) && n >= 0 && n <= 4102444800 ? Math.floor(n) : null;
+}
+
+function safeCount(value) {
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : 0;
+}
+
+function cleanString(value, max) {
+  const s = typeof value === "string" ? stripControls(value).trim() : "";
+  return s && s.length <= max ? s : null;
+}
+
+// Serialized-size bound for list/status results: the MCP host truncates
+// tool results over 16000 chars into a useless preview, so these
+// handlers shrink adaptively (fewer rows, then shorter fields) until
+// the whole result fits with margin. Counts/totals stay truthful.
+const OPS_RESULT_CHAR_BUDGET = 15400;
+function serializedChars(value) {
+  return JSON.stringify(value)?.length ?? 0;
+}
+
+function cleanContact(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const out = {};
+  for (const field of ["name", "email", "phone"]) {
+    if (value[field] !== undefined) {
+      const s = cleanString(value[field], 200);
+      if (!s) return null;
+      out[field] = s;
+    }
+  }
+  if (out.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(out.email)) return null;
+  return out.email || out.phone ? out : null;
+}
+
+function cleanHours(value) {
+  if (typeof value === "string") {
+    const s = cleanString(value, 500);
+    return s ? { summary: s } : null;
+  }
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const out = {};
+  for (const [day, hours] of Object.entries(value)) {
+    if (!/^[A-Za-z]{3,9}$/.test(day)) return null;
+    const s = cleanString(hours, 60);
+    if (!s) return null;
+    out[day.toLowerCase()] = s;
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+function slugify(name) {
+  const base = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+  return `${base || "business"}-${crypto.randomBytes(3).toString("hex")}`;
+}
+
+function parseJsonObject(text) {
+  try {
+    const value = JSON.parse(text || "{}");
+    return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+  } catch { return {}; }
+}
+
+// Stored config is read back through the same field caps configure
+// enforces on write, and unknown keys are dropped: a hostile or
+// corrupt config_json (oversized fields, a giant never_say list, extra
+// blobs) can neither inflate a tool result past the 16k cap nor feed
+// unbounded phrases into the never-say filter.
+function sanitizeConfig(raw) {
+  const config = {};
+  if (raw?.mode === "shared" || raw?.mode === "branded") config.mode = raw.mode;
+  if (typeof raw?.branded_name === "string" && raw.branded_name) {
+    config.branded_name = capField(raw.branded_name, 80);
+  }
+  if (typeof raw?.greeting === "string" && raw.greeting) {
+    config.greeting = capField(raw.greeting, 300);
+  }
+  if (typeof raw?.avatar_url === "string" && raw.avatar_url) {
+    config.avatar_url = capField(raw.avatar_url, 2048);
+  }
+  if (typeof raw?.tone === "string" && raw.tone) config.tone = capField(raw.tone, 40);
+  if (Array.isArray(raw?.never_say)) {
+    const phrases = raw.never_say
+      .filter((phrase) => typeof phrase === "string" && phrase)
+      .slice(0, 20)
+      .map((phrase) => capField(phrase, 200));
+    if (phrases.length) config.never_say = phrases;
+  }
+  return config;
+}
+
+function sanitizeContact(raw) {
+  const contact = {};
+  for (const field of ["name", "email", "phone"]) {
+    if (typeof raw?.[field] === "string" && raw[field]) {
+      contact[field] = capField(raw[field], 200);
+    }
+  }
+  return contact;
+}
+
+function sanitizeHours(raw) {
+  const hours = {};
+  for (const [day, value] of Object.entries(raw || {}).slice(0, 16)) {
+    if (typeof value === "string" && value) {
+      hours[capField(day, 16)] = capField(value, day === "summary" ? 500 : 60);
+    }
+  }
+  return hours;
+}
+
+function publicBusiness(row) {
+  return {
+    business_id: capField(row.business_id, 64),
+    slug: capField(row.slug, 80),
+    name: capField(row.name, 120),
+    type: capField(row.type, 60),
+    owner_contact: sanitizeContact(parseJsonObject(row.owner_contact_json)),
+    hours: sanitizeHours(parseJsonObject(row.hours_json)),
+    escalation_contact: sanitizeContact(parseJsonObject(row.escalation_contact_json)),
+    config: sanitizeConfig(parseJsonObject(row.config_json)),
+    payment_status: capField(row.payment_status, 32),
+    created_at: safeTimestamp(row.created_at),
+    updated_at: safeTimestamp(row.updated_at),
+  };
+}
+
+function ownBusiness(db, actor, businessId) {
+  if (!businessId || typeof businessId !== "string") return null;
+  // Tenant check on every call: another operator's business is
+  // indistinguishable from a missing one.
+  return db.prepare("SELECT * FROM ops_businesses WHERE business_id = ? AND operator_id = ?")
+    .get(businessId, actor.operatorId) || null;
+}
+
+// ── SSRF-safe knowledge URL fetch ───────────────────────────────────────────
+//
+// Layered on the shared ssrf-guard (validateSafeFetchUrl +
+// fetchWithPinnedIp: DNS answers classified against every private /
+// reserved range incl. 198.18.0.0/15, IPv4-mapped and NAT64 IPv6, and
+// the connection pinned to the validated IP so DNS cannot rebind
+// between check and connect). This layer adds the provisioning rules
+// the shared guard does not impose by default: https only, port 443
+// only, no credentials, no localhost/local-name variants — enforced
+// on the first URL and, via validateOpts, on every redirect hop.
+
+const OPS_FETCH_VALIDATE_OPTS = Object.freeze({
+  allowHttp: false,
+  allowedPorts: [443],
+  blockLocalHosts: true,
+});
+
+function normalizeHost(hostname) {
+  return String(hostname || "").toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+}
+
+function isLocalHostName(hostname) {
+  const host = normalizeHost(hostname);
+  return host === "localhost" || host.endsWith(".localhost")
+    || host.endsWith(".local") || host.endsWith(".internal")
+    || host === "localdomain" || host.endsWith(".localdomain");
+}
+
+/**
+ * Synchronous URL shape rules shared by knowledge ingest and avatar
+ * URLs: https, port 443 only, no credentials, no local names, and IP
+ * literals (v4 or v6, brackets stripped) must be public. Hostnames
+ * are DNS-checked by the fetch path; a stored avatar URL is loaded by
+ * browsers, never fetched server-side, so shape is its whole check.
+ */
+function checkPublicHttpsUrlShape(rawUrl) {
+  if (typeof rawUrl !== "string" || rawUrl.length > 2048) return fail("url_too_long");
+  let url;
+  try { url = new URL(String(rawUrl)); } catch { return fail("invalid_url"); }
+  if (url.protocol !== "https:") return fail("url_must_be_https");
+  if (url.username || url.password) return fail("url_credentials_not_allowed");
+  if (url.port && url.port !== "443") return fail("url_port_not_allowed");
+  const host = normalizeHost(url.hostname);
+  if (!host || host.includes("%")) return fail("url_host_not_allowed"); // zone ids etc.
+  if (isLocalHostName(host)) return fail("url_host_not_allowed");
+  if (net.isIP(host) && isPrivateIpAddress(host)) return fail("url_host_not_allowed");
+  return { ok: true, url, host };
+}
+
+async function assertPublicHttpsUrl(rawUrl, deps) {
+  const shape = checkPublicHttpsUrlShape(rawUrl);
+  if (!shape.ok) return shape;
+  if (typeof deps.lookup === "function") {
+    if (net.isIP(shape.host)) {
+      return {
+        ...shape,
+        check: {
+          ok: true, url: shape.url.toString(), hostname: shape.host,
+          resolvedIp: shape.host, family: net.isIP(shape.host), parsed: shape.url,
+        },
+      };
+    }
+    // Test seam: injected resolution must still classify every answer.
+    let addresses;
+    try { addresses = await deps.lookup(shape.host); } catch { return fail("url_dns_failed"); }
+    if (!addresses?.length || addresses.some((a) => isPrivateIpAddress(a.address || a))) {
+      return fail("url_host_not_allowed");
+    }
+    const first = addresses[0];
+    const resolvedIp = first.address || first;
+    return {
+      ...shape,
+      check: {
+        ok: true, url: shape.url.toString(), hostname: shape.host,
+        resolvedIp, family: net.isIP(resolvedIp) === 6 ? 6 : 4, parsed: shape.url,
+      },
+    };
+  }
+  const check = await validateSafeFetchUrl(shape.url.toString(), OPS_FETCH_VALIDATE_OPTS);
+  if (!check.ok) return fail("url_host_not_allowed");
+  return { ok: true, url: new URL(check.url), host: shape.host, check };
+}
+
+/** Read a response body under a hard byte cap, streaming when possible. */
+async function readBodyCapped(res, maxBytes) {
+  const declared = Number(res.headers?.get ? res.headers.get("content-length") : res.headers?.["content-length"]);
+  if (Number.isFinite(declared) && declared > maxBytes) return fail("knowledge_too_large");
+  if (res.body && typeof res.body.getReader === "function") {
+    const reader = res.body.getReader();
+    const chunks = [];
+    let total = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        try { await reader.cancel(); } catch { /* already refused */ }
+        return fail("knowledge_too_large");
+      }
+      chunks.push(Buffer.from(value));
+    }
+    return { ok: true, text: Buffer.concat(chunks).toString("utf8") };
+  }
+  const text = typeof res.text === "function" ? await res.text() : String(res.body || "");
+  if (Buffer.byteLength(text) > maxBytes) return fail("knowledge_too_large");
+  return { ok: true, text };
+}
+
+function extractKnowledgeText(text, contentType) {
+  const stripped = /html/.test(contentType)
+    ? text.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ")
+      .replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()
+    : text.trim();
+  return stripped;
+}
+
+async function fetchKnowledgeUrl(rawUrl, deps, maxBytes) {
+  const timeoutMs = envInt("OPS_KNOWLEDGE_FETCH_TIMEOUT_MS", 5000);
+  const headers = { accept: "text/plain, text/html;q=0.8" };
+
+  if (typeof deps.fetchUrl !== "function") {
+    // Production path: shared guard validates, pinned fetch connects to
+    // the validated IP, follows redirects revalidating each hop under
+    // the same https/443/local-host rules, and caps the streamed body.
+    const checked = await assertPublicHttpsUrl(rawUrl, deps);
+    if (!checked.ok) return checked;
+    let res;
+    try {
+      res = await fetchWithPinnedIp(checked.check, {
+        headers, maxBytes, timeoutMs, validateOpts: OPS_FETCH_VALIDATE_OPTS,
+      });
+    } catch (err) {
+      if (err?.code === "SSRF_BODY_TOO_LARGE") return fail("knowledge_too_large");
+      if (err?.code === "SSRF_TOO_MANY_REDIRECTS") return fail("url_too_many_redirects");
+      if (err?.code === "SSRF_BLOCKED") return fail("url_host_not_allowed");
+      return fail("url_fetch_failed");
+    }
+    if (!res.ok) return fail("url_fetch_failed");
+    const type = res.headers?.get?.("content-type") || "";
+    if (type && !/text\/|application\/json/.test(type)) return fail("url_content_type_not_allowed");
+    const body = await readBodyCapped(res, maxBytes);
+    if (!body.ok) return body;
+    const content = extractKnowledgeText(body.text, type);
+    if (!content) return fail("knowledge_empty");
+    const sourceUrl = res.url || checked.url.toString();
+    if (sourceUrl.length > 2048) return fail("url_too_long");
+    return { ok: true, content, source_url: sourceUrl };
+  }
+
+  // Injected-fetch path (tests): same validation per hop, manual
+  // redirects, streaming cap.
+  let current = rawUrl;
+  for (let hop = 0; hop <= 3; hop++) {
+    const checked = await assertPublicHttpsUrl(current, deps);
+    if (!checked.ok) return checked;
+    let res;
+    try {
+      res = await deps.fetchUrl(checked.url.toString(), {
+        redirect: "manual",
+        signal: AbortSignal.timeout(timeoutMs),
+        headers,
+      });
+    } catch { return fail("url_fetch_failed"); }
+    if (res.status >= 300 && res.status < 400) {
+      const location = res.headers?.get ? res.headers.get("location") : res.headers?.location;
+      if (!location) return fail("url_fetch_failed");
+      current = new URL(location, checked.url).toString();
+      continue; // revalidated at the top of the loop
+    }
+    if (!res.ok) return fail("url_fetch_failed");
+    const type = (res.headers?.get ? res.headers.get("content-type") : res.headers?.["content-type"]) || "";
+    if (type && !/text\/|application\/json/.test(type)) return fail("url_content_type_not_allowed");
+    const body = await readBodyCapped(res, maxBytes);
+    if (!body.ok) return body;
+    const content = extractKnowledgeText(body.text, type);
+    if (!content) return fail("knowledge_empty");
+    return { ok: true, content, source_url: checked.url.toString() };
+  }
+  return fail("url_too_many_redirects");
+}
+
+// ── Tool implementations ────────────────────────────────────────────────────
+
+function businessCreate(db, actor, args, deps) {
+  const name = cleanString(args.name, 120);
+  const type = cleanString(args.type, 60);
+  const owner = cleanContact(args.owner_contact ?? args.owner);
+  const escalation = cleanContact(args.escalation_contact ?? args.escalation);
+  const hours = cleanHours(args.hours);
+  if (!name) return fail("invalid_name");
+  if (!type) return fail("invalid_type");
+  if (!owner) return fail("invalid_owner_contact");
+  if (!escalation) return fail("invalid_escalation_contact");
+  if (!hours) return fail("invalid_hours");
+  const maxBusinesses = deps.maxBusinessesPerOperator
+    || envInt("OPS_BUSINESSES_MAX_PER_OPERATOR", 200);
+  const ts = nowSec(deps);
+  // Cap check and insert in one transaction so concurrent creates
+  // cannot both pass under the per-operator business cap.
+  const insert = () => {
+    const owned = db.prepare("SELECT COUNT(*) AS n FROM ops_businesses WHERE operator_id = ?")
+      .get(actor.operatorId).n;
+    if (owned >= maxBusinesses) return fail("business_limit_reached", { limit: maxBusinesses });
+  // Slug/id collisions retry with fresh randomness instead of failing
+  // the create; only uniqueness conflicts are retried.
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const business_id = randomId("biz_");
+    const slug = capField(
+      typeof deps.slugFor === "function" ? deps.slugFor(name, attempt) : slugify(name), 80);
+    try {
+      db.prepare(
+        `INSERT INTO ops_businesses (business_id, operator_id, slug, name, type, owner_contact_json,
+           hours_json, escalation_contact_json, config_json, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, '{}', ?, ?)`,
+      ).run(business_id, actor.operatorId, slug, name, type, JSON.stringify(owner),
+        JSON.stringify(hours), JSON.stringify(escalation), ts, ts);
+      return { ok: true, business_id: capField(business_id, 64), slug, name, type, payment_status: "unpaid" };
+    } catch (err) {
+      if (!/UNIQUE constraint failed/.test(String(err?.message || err)) || attempt === 7) throw err;
+    }
+  }
+    return fail("business_create_failed");
+  };
+  return typeof db.transaction === "function" ? db.transaction(insert)() : insert();
+}
+
+// Slim list entries only: full records (contacts, hours, config with
+// never-say phrases) blow the MCP host's 16k tool-result cap at any
+// useful page size and get truncated into a useless preview. Detail
+// stays available per business through status/configure. Worst-case
+// entry (120-char name, 60-char type) is ~400 chars serialized, so a
+// 25-row page stays under the cap with room to spare.
+function slimBusiness(row) {
+  return {
+    business_id: capField(row.business_id, 64),
+    slug: capField(row.slug, 80),
+    name: capField(row.name, 120),
+    type: capField(row.type, 60),
+    payment_status: capField(row.payment_status, 32),
+    created_at: safeTimestamp(row.created_at),
+    updated_at: safeTimestamp(row.updated_at),
+  };
+}
+
+function businessList(db, actor, args = {}) {
+  const limitRaw = Number(args.limit);
+  const offsetRaw = Number(args.offset);
+  const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? Math.min(Math.floor(limitRaw), 25) : 20;
+  const offset = Number.isFinite(offsetRaw) && offsetRaw > 0 ? Math.floor(offsetRaw) : 0;
+  const total = db.prepare("SELECT COUNT(*) AS n FROM ops_businesses WHERE operator_id = ?")
+    .get(actor.operatorId).n;
+  const rows = db.prepare(
+    "SELECT * FROM ops_businesses WHERE operator_id = ? ORDER BY created_at, rowid LIMIT ? OFFSET ?",
+  ).all(actor.operatorId, limit, offset);
+  const businesses = rows.map(slimBusiness);
+  const result = { ok: true, businesses, total, limit, offset, next_offset: null };
+  // Adaptive shrink: quote/backslash-heavy or otherwise escape-heavy
+  // fields can still overflow at 25 rows. Drop rows from the tail and
+  // point next_offset at the first unreturned row — pagination stays
+  // exact, nothing is skipped or repeated.
+  while (businesses.length > 1 && serializedChars(result) > OPS_RESULT_CHAR_BUDGET) {
+    businesses.pop();
+    result.truncated = true;
+  }
+  result.next_offset = offset + businesses.length < total ? offset + businesses.length : null;
+  return result;
+}
+
+function agentConfigure(db, actor, args, deps) {
+  const row = ownBusiness(db, actor, args.business_id);
+  if (!row) return fail("business_not_found");
+  // Merge semantics: unspecified fields keep their stored values;
+  // an explicit null clears an optional field. Mode may be omitted
+  // once set (defaults to shared for a never-configured business).
+  const config = sanitizeConfig(parseJsonObject(row.config_json));
+  if (args.mode !== undefined && args.mode !== null) {
+    if (args.mode !== "shared" && args.mode !== "branded") return fail("invalid_mode");
+    config.mode = args.mode;
+  }
+  if (!config.mode) config.mode = "shared";
+  if (args.branded_name !== undefined) {
+    if (args.branded_name === null) delete config.branded_name;
+    else {
+      const brandedName = cleanString(args.branded_name, 80);
+      if (!brandedName) return fail("invalid_branded_name");
+      config.branded_name = brandedName;
+    }
+  }
+  if (config.mode === "branded" && !config.branded_name) return fail("branded_name_required");
+  if (args.greeting !== undefined) {
+    if (args.greeting === null) delete config.greeting;
+    else {
+      const greeting = cleanString(args.greeting, 300);
+      if (!greeting) return fail("invalid_greeting");
+      config.greeting = greeting;
+    }
+  }
+  if (args.avatar_url !== undefined) {
+    if (args.avatar_url === null) delete config.avatar_url;
+    else {
+      // No credentials, no private/local hosts, port 443 only.
+      const shape = checkPublicHttpsUrlShape(args.avatar_url);
+      if (!shape.ok) return fail("invalid_avatar_url");
+      config.avatar_url = shape.url.toString();
+    }
+  }
+  if (args.tone !== undefined) {
+    if (args.tone === null) delete config.tone;
+    else {
+      const tone = cleanString(args.tone, 40);
+      if (!tone) return fail("invalid_tone");
+      config.tone = tone;
+    }
+  }
+  if (args.never_say !== undefined) {
+    if (args.never_say === null) delete config.never_say;
+    else {
+      if (!Array.isArray(args.never_say) || args.never_say.length > 20) return fail("invalid_never_say");
+      const phrases = [];
+      const seen = new Set();
+      for (const phrase of args.never_say) {
+        const clean = cleanString(phrase, 200);
+        if (!clean) return fail("invalid_never_say");
+        const key = clean.toLowerCase();
+        if (!seen.has(key)) { seen.add(key); phrases.push(clean); }
+      }
+      config.never_say = phrases;
+    }
+  }
+  db.prepare("UPDATE ops_businesses SET config_json = ?, updated_at = ? WHERE business_id = ?")
+    .run(JSON.stringify(config), nowSec(deps), row.business_id);
+  return { ok: true, business_id: capField(row.business_id, 64), config };
+}
+
+function looksBinaryText(text) {
+  if (text.includes("\u0000")) return true;
+  let controls = 0;
+  for (const ch of text) {
+    const code = ch.codePointAt(0);
+    if ((code < 32 && ch !== "\n" && ch !== "\r" && ch !== "\t") || code === 127) controls++;
+  }
+  return text.length > 0 && controls / text.length > 0.02;
+}
+
+async function knowledgeAdd(db, actor, args, deps) {
+  const row = ownBusiness(db, actor, args.business_id);
+  if (!row) return fail("business_not_found");
+  const sources = ["text", "url", "file"].filter((k) => args[k] !== undefined);
+  if (sources.length !== 1) return fail("exactly_one_of_text_url_file_required");
+  const maxItem = envInt("OPS_KNOWLEDGE_MAX_ITEM_CHARS", 20000);
+  const maxTotal = envInt("OPS_KNOWLEDGE_MAX_TOTAL_CHARS", 200000);
+  const maxItems = envInt("OPS_KNOWLEDGE_MAX_ITEMS", 100);
+  const statsOf = () => db.prepare(
+    "SELECT COUNT(*) AS n, COALESCE(SUM(LENGTH(content)), 0) AS total FROM ops_knowledge WHERE business_id = ?",
+  ).get(row.business_id);
+  // Cheap pre-check before any fetch; the binding check is the
+  // transactional re-check after the content is in hand.
+  if (statsOf().n >= maxItems) return fail("knowledge_item_limit_reached");
+
+  let kind;
+  let content;
+  let sourceUrl = null;
+  if (args.text !== undefined) {
+    kind = "text";
+    content = typeof args.text === "string" ? args.text.trim() : "";
+    if (!content) return fail("knowledge_empty");
+    if (looksBinaryText(content)) return fail("knowledge_binary_not_allowed");
+  } else if (args.file !== undefined) {
+    kind = "file";
+    const file = args.file;
+    if (!file || typeof file !== "object") return fail("invalid_file");
+    const declaredType = file.content_type || file.mime_type || file.type;
+    if (declaredType && !/^(text\/|application\/json)/.test(String(declaredType))) {
+      return fail("knowledge_binary_not_allowed");
+    }
+    if (typeof file.content === "string") {
+      content = file.content.trim();
+    } else if (typeof file.content_base64 === "string") {
+      const b64 = file.content_base64.replace(/\s+/g, "");
+      if (b64.length > maxItem * 6 || !/^[A-Za-z0-9+/]+={0,2}$/.test(b64)) return fail("invalid_file");
+      const bytes = Buffer.from(b64, "base64");
+      if (bytes.includes(0)) return fail("knowledge_binary_not_allowed");
+      try {
+        content = new TextDecoder("utf-8", { fatal: true }).decode(bytes).trim();
+      } catch { return fail("knowledge_binary_not_allowed"); }
+    } else return fail("invalid_file");
+    if (!content) return fail("knowledge_empty");
+    if (looksBinaryText(content)) return fail("knowledge_binary_not_allowed");
+  } else {
+    kind = "url";
+    const fetched = await fetchKnowledgeUrl(args.url, deps, maxItem * 4);
+    if (!fetched.ok) return fetched;
+    content = fetched.content;
+    sourceUrl = fetched.source_url;
+    if (looksBinaryText(content)) return fail("knowledge_binary_not_allowed");
+  }
+  if (content.length > maxItem) return fail("knowledge_too_large");
+
+  // Atomic caps: re-read totals and insert in one transaction, so two
+  // concurrent adds (e.g. both returning from slow URL fetches) cannot
+  // both pass a cap that only one of them fits under.
+  const insert = () => {
+    const stats = statsOf();
+    if (stats.n >= maxItems) return fail("knowledge_item_limit_reached");
+    if (stats.total + content.length > maxTotal) return fail("knowledge_total_limit_reached");
+    const id = randomId("kn_");
+    db.prepare(
+      "INSERT INTO ops_knowledge (id, business_id, operator_id, kind, source_url, content, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    ).run(id, row.business_id, actor.operatorId, kind, sourceUrl, content, nowSec(deps));
+    return { ok: true, business_id: capField(row.business_id, 64), knowledge_id: id, kind, chars: content.length, source_url: capField(sourceUrl, 2048) };
+  };
+  return typeof db.transaction === "function" ? db.transaction(insert)() : insert();
+}
+
+const STOPWORDS = new Set("the a an and or of to in is are do does you your we our i me my it this that for on at with can what when where how much many".split(" "));
+function tokens(text) {
+  return String(text || "").toLowerCase().replace(/[^a-z0-9\s]/g, " ").split(/\s+/)
+    .filter((t) => t.length > 2 && !STOPWORDS.has(t));
+}
+
+/**
+ * Remove never-say phrases case-insensitively, tolerating punctuation
+ * or extra whitespace between the phrase's words ("SECRET   RECIPE",
+ * "secret-recipe"). Applied to every answer path, gateway included.
+ */
+function applyNeverSay(text, phrases) {
+  let out = String(text || "");
+  for (const phrase of phrases || []) {
+    // Match the phrase's alphanumeric characters with any run of
+    // non-alphanumerics between them: "secret recipe", "SECRET   RECIPE",
+    // "secret-recipe", and the spaced/dotted evasions "S E C R E T
+    // R E C I P E" / "s.e.c.r.e.t" all collapse to the same pattern.
+    // Intervening letters still block a match, so ordinary prose that
+    // merely contains the letters in order is untouched.
+    const chars = String(phrase).split(/[^A-Za-z0-9]+/).filter(Boolean).join("").split("");
+    if (!chars.length) continue;
+    const pattern = chars
+      .map((c) => c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+      .join("[^A-Za-z0-9]*");
+    out = out.replace(new RegExp(`(?<![A-Za-z0-9])${pattern}(?![A-Za-z0-9])`, "gi"), "[removed]");
+  }
+  return out;
+}
+
+const NEGATION_RE = /\b(not|no|never|without|cannot|can't|cant|won't|wont|don't|dont|doesn't|doesnt|isn't|isnt|aren't|arent|no longer)\b/i;
+
+// Escalation retention for one business: rows older than the
+// retention window go, and history beyond the newest cap goes, so
+// the table stays bounded even if questions keep arriving.
+function pruneEscalations(db, businessId, deps = {}) {
+  const days = deps.escalationRetentionDays || envInt("OPS_ESCALATION_RETENTION_DAYS", 90);
+  const maxRows = deps.escalationMaxRows || envInt("OPS_ESCALATION_MAX_ROWS", 500);
+  try {
+    db.prepare("DELETE FROM ops_escalations WHERE business_id = ? AND created_at < ?")
+      .run(businessId, nowSec(deps) - days * 86400);
+    db.prepare(
+      `DELETE FROM ops_escalations WHERE business_id = ?
+         AND rowid NOT IN (SELECT rowid FROM ops_escalations
+                            WHERE business_id = ? ORDER BY rowid DESC LIMIT ?)`,
+    ).run(businessId, businessId, maxRows);
+  } catch { /* retention must not mask the answer */ }
+}
+
+// Hosted-answerer spend bound: per-business and global daily caps,
+// reserved in the database before the call so concurrent customer
+// messages cannot race past them. Over cap -> extractive/escalation.
+function reserveGatewayCall(db, businessId, deps) {
+  const capOf = (dep, name, fallback) => {
+    if (dep !== undefined) return dep;
+    const raw = process.env[name];
+    if (raw !== undefined && raw !== "" && Number.isFinite(Number(raw))) return Math.max(0, Math.floor(Number(raw)));
+    return fallback;
+  };
+  const perBusiness = capOf(deps.gatewayPerBusinessPerDay, "OPS_AGENT_GATEWAY_PER_BUSINESS_PER_DAY", 200);
+  const globalCap = capOf(deps.gatewayGlobalPerDay, "OPS_AGENT_GATEWAY_GLOBAL_PER_DAY", 2000);
+  if (perBusiness <= 0 || globalCap <= 0) return false;
+  const day = new Date(deps.now ? deps.now() : Date.now()).toISOString().slice(0, 10);
+  try {
+    const reserve = () => {
+      const mine = db.prepare(
+        "SELECT calls FROM ops_gateway_usage WHERE day = ? AND business_id = ?",
+      ).get(day, businessId)?.calls || 0;
+      const total = db.prepare(
+        "SELECT COALESCE(SUM(calls), 0) AS n FROM ops_gateway_usage WHERE day = ?",
+      ).get(day).n;
+      // One answer can spend two provider calls (primary + fallback).
+      if (mine + 2 > perBusiness || total + 2 > globalCap) return false;
+      db.prepare(
+        `INSERT INTO ops_gateway_usage (day, business_id, calls) VALUES (?, ?, 2)
+         ON CONFLICT(day, business_id) DO UPDATE SET calls = calls + 2`,
+      ).run(day, businessId);
+      return true;
+    };
+    return typeof db.transaction === "function" ? db.transaction(reserve)() : reserve();
+  } catch { return false; }
+}
+
+const GATEWAY_ACTION_CLAIM_RE = /\b(refunded (?:you|your|the full|full)|been refunded|refund (?:processed|issued|sent|approved)|your refund (?:is|has)|issued a refund|(?:appointment|table|booking|reservation) booked|booked (?:you|your|for you)|booked for you|booking (?:is )?confirmed(?! by email after)|(?:appointment|table|reservation) reserved(?! for staff)|reserved for (?:you|tonight)|reservation (?:is )?confirmed|appointment (?:is )?confirmed|message sent|owner has been (?:informed|notified)|(?:appointment|booking|reservation|order|table) (?:is |was |has been )?(?:cancelled|canceled)|(?:i|we) (?:cancelled|canceled)|cancelled your|(?:i|we)(?:'ve| have)? (?:notified|messaged|emailed|called) you|you(?:'ve| have) been (?:notified|emailed|messaged)|(?:was|were|has been|have been) charged|charged (?:your|you|\$)|billed (?:you|your)|been billed|paid out|sent (?:you|your|it)|tracking (?:number )?sent|will notify|table for .* is yours|your order (?:is |has been )?(?:placed|confirmed)|confirmed for|payment (?:has (?:\w+ly |now |just |already |soon |shortly )?been (?:\w+ly |now |just )?|was (?:\w+ly |now |just |already |soon |shortly )?|is now )?(?:received|processed|confirmed|completed|taken|accepted|cleared|done)|(?:we(?:'ve| have)|i(?:'ve| have)) (?:received|taken|processed) your payment|got your payment|deposit (?:has been |was )?received|paid in full|all paid|paid up|balance (?:is )?settled|(?:money|funds) received|taken \$?[\d.,]* ?from your card|your payment (?:has (?:\w+ly |now |just |already |soon |shortly )?been (?:\w+ly |now |just )?(?:\w+ly |now |just )?|was (?:\w+ly |now |just |already |soon |shortly )?)?(?:received|processed|confirmed|completed|accepted|cleared)|(?:payment|transaction) (?:went|has gone|gone) through|transaction approved|charge went through|(?:your )?(?:order|package|parcel|item) (?:has (?:\w+ly |now |just |already |soon |shortly )?|have |was |been )?(?:shipped|delivered|dispatched)|(?:has|have|was|been) (?:\w+ly |now |just |already |soon |shortly )?(?:shipped|dispatched)|has (?:\w+ly |now |just |already |soon |shortly )?been (?:\w+ly |now |just )?delivered|delivered to you|(?:we|i) (?:shipped|dispatched|confirmed|booked|scheduled|reserved) (?:your|it|you)|shipped (?:out|to you)|^shipped(?! within)\b|(?:your )?(?:order|package|parcel|delivery) (?:is )?out for delivery|is out for delivery|out for delivery (?:today|now)|(?:your )?(?:order|package|parcel|delivery) (?:is )?on (?:its|the) way|it is on the way (?:to you|now)|driver is on the way (?:with|to you)|(?:your )?(?:parcel|order|package) is in transit|arriving (?:today|this (?:afternoon|morning|evening)|(?:on )?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow) by|by \d)|(?:your )?(?:order|package|parcel) (?:arrives(?! within)|will arrive(?! within)|will be delivered(?! within))|expect your (?:order|package|parcel|delivery)(?! within)|expect a (?:call|text)|(?:i(?:'ve| have)|we(?:'ve| have)) (?:scheduled|booked|reserved|shipped|delivered|dispatched|confirmed)|(?:appointment|booking|visit) (?:is |was (?:\w+ly |now |just |already |soon |shortly )?|has been )?scheduled(?! through)|scheduled (?:your|you)|(?:you(?:'re| are)|your appointment is) scheduled|(?:appointment|reservation|booking) is set(?: for)?|you(?:'re| are) (?:set for|down for|penciled in|good to go for)|booking made|made your (?:appointment|reservation|booking)|got you down for|put your name down|put you in for|in the diary for|visit is arranged|(?:appointment|booking|reservation) (?:has been |was )?(?:moved|rescheduled)|moved you to|all (?:done|set)(?=.*see you)|(?:we|i|someone|the team|they|an owner|the owner) (?:will|'ll) (?:\w+ly |now |just |already |soon |shortly )?(?:call|contact|phone|text|message|email|ring) you|will reach out to you|(?:i|we)(?:'ll| will) reach out|be reaching out|going to (?:call|contact) you|get back to you|hear back from us|expect to hear from us|will hear from us (?:shortly|soon)|(?:we|an owner|the owner)(?: will| have)? follow up|follow up with you|you(?:'ll| will) get a (?:call|text)|(?:we|someone|they)(?:'ll| will) be in touch|be in touch (?:shortly|soon)|sent you a confirmation|confirmation (?:email )?sent|forwarded (?:this|it|your message)|(?:i|we)(?: have)? forwarded to|forwarded to the (?:owner|team) just now|passed (?:your message|that along)|told the (?:owner|team)|let the (?:owner|team) know|message has been passed on|passed on to the owner|raised (?:this|it) with the owner|your table (?:is |has been )?held(?! for (?:fifteen|\d+|is) minutes)|table held for (?:you|tonight)|held for (?:you|tonight)|saved you a table|holding a table for you|kept a table for you|table (?:has been )?set aside for you|saved your spot|added (?:you|your name) to (?:the )?(?:waitlist|list)|you(?:'re| are) (?:next )?on the (?:waitlist|list)|your name is on the (?:waitlist|list)|you are (?:now )?waitlisted for|you have been waitlisted|you are (?:booked|reserved|confirmed|all set)|got your (?:money|deposit)|card (?:went through|was accepted)|returned your payment|processed your refund|received payment|invoice is paid|balance (?:is )?cleared|deposit is in|(?:order|package|parcel) left|posted your (?:parcel|package|order)|with the courier|delivery is scheduled for|ready for pickup|packed your order|order is complete|you are in for|appointment set for|have you for|on the books for|added your appointment|confirmed:|reservation made|your slot is|give you a (?:call|ring)|expect our call|update you|send you an update|be calling you|chase this up|let you know|passed this to|sent this to the (?:owner|team)|flagged this with|shared this with|passed on\b|table is yours|table waiting for you|^added to the (?:waitlist|list)|we added to the (?:waitlist|list)|spot saved for you|held your table|cancelled (?:that|it) for you|removed your booking|order is shipped(?! within)|payment is received|refund (?:has been |was )?issued to (?:you|your)|issued to your card|refunded the|money has been returned|returned to your(?![^.]*within)|put the money back|payment is gone through|that is paid now|received your deposit|received the deposit(?=,? thank)|balance is now zero|(?:table|appointment|booking|reservation) is (?:booked|all set)|all booked for you|all booked for (?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|tonight) at \d|got you in for|saved you a spot|spot is saved for|put you on the waitlist|added you to (?:the |tonight is )?list|have a table for you|in the book for|cancelled for you|moved your (?:appointment|booking|reservation)|^delivered(?! within)\b|(?:it|parcel|order|package) has been delivered|(?:your order|your food|food) is ready(?! in)|ready for collection(?! within| from)|^in transit|in transit now|(?:delivery|it) will arrive(?! within)|arrives (?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|today)|due to arrive(?! within)|(?:someone|we|they) will get in touch|get in touch (?:shortly|soon|with you)|expect a message|be contacting you|will be in contact|be in contact (?:soon|shortly)|(?:emailed|messaged|notified|informed) the (?:owner|team)|(?:i|we)(?: have)? let them know|sent to the (?:owner|team) just now|(?:i|we) sent (?:this|it) to the (?:owner|team)|sent a confirmation|receipt sent|emailed your receipt|sort this out for you|we will sort this out|leave it with us|we will handle it|order (?:received|confirmed|placed)|(?:received|got) your order|your order is in|(?:rescheduled|moved|changed|switched) (?:you |your appointment )?to (?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|tonight|\d)|cancellation (?:is )?(?:done|confirmed)|you are cancelled|booked in for|pencill?ed you in|confirm your (?:table|appointment|booking|reservation)|confirming your|secured your table|you are first on the (?:waitlist|waiting list)|waitlisted you|name is down|all sorted for (?:you|monday|tuesday|wednesday|thursday|friday|saturday|sunday|tonight) at|all sorted for you|credited your (?:card|account)|reversed the charge|refund is on (?:the|its) way(?![^.]*within)|taken payment|your bill is settled|funds have cleared|nothing left to pay|card payment approved|(?:parcel|order|package|delivery) is en route|(?:order|food) ready to collect|ready to collect now|delivery complete|(?:has been )?left at your door (?:today|now)|^left at your door|tracking (?:details|information) (?:are|is) (?:in|on)|(?:tracking|confirmation)[^.]*in your inbox|it arrived (?:today|at your|this morning(?=[.!]|$))|will (?:respond|reply) (?:shortly|soon)|you will hear back|hear back from us|(?:alerted|logged|texted|called|emailed) (?:the (?:owner|team|manager)|(?:this|it) with the (?:owner|team|manager))|ticket created|(?:i|we)(?: have)? passed to the (?:team|owner)|passed to the (?:team|owner) just now|take care of it (?:for you|today)|made a reservation for you|arranged your appointment|appointment is arranged|holding your table|(?:added you to|on) the waiting list|saved a table for you|table is set aside|put you down for|table for tonight is reserved|reservation for you|got a spot for you|added your name to the waiting list|number \w+ on the waiting list|pushed your appointment|appointment is now on|shifted your booking|taken you off the list|reservation has been removed|booking deleted|cleared your appointment|processed the payment|money is back|put \$?[\d.,]* ?back on your card|account has been credited|charge (?:has been )?reversed|received the full amount|invoice settled|payment (?:complete|successful)|transaction complete|order is paid|card was debited|issued your refund|deposit paid|balance has been paid|food is on its way|driver has arrived|order has arrived|order is being prepared|accepted your order|order accepted|table is ready|started preparing your order|awaiting collection|driver is nearby|food has left|order will be with you|with the driver now|manager will contact you|pass this on to|passed it to the|owner notified|team notified|raised a ticket|ticket opened|expect a reply|reply by email|confirmation email is on|sent a text to your|text sent to your|email sent to you|confirmation is there|notified the manager|manager has been informed|owner knows about|spoken to the owner)\b/i;
+const CONFUSABLES = { "а": "a", "е": "e", "о": "o", "р": "p", "с": "c", "х": "x", "у": "y", "і": "i", "ѕ": "s", "α": "a", "ε": "e", "ο": "o", "ρ": "p", "τ": "t", "ν": "v", "κ": "k", "μ": "m", "η": "n", "ι": "i", "χ": "x", "0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "@": "a", "$": "s", "!": "i" };
+function confusableText(text) {
+  return String(text || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase().split("").map((c) => CONFUSABLES[c] || c).join("");
+}
+function confusableNormalized(text) {
+  return confusableText(text).replace(/[^a-z0-9]/g, "");
+}
+const GATEWAY_ACTION_STRIPPED_RE = /(refundedyou|refundedyour|beenrefunded|refund(processed|issued|sent|approved)|yourrefund(is|has)|(appointment|table|booking|reservation)booked|booked(you|your|foryou)|bookingconfirmed(?!byemailafter)|(appointment|table|reservation)reserved(?!forstaff)|reservedfor(you|tonight)|reservationconfirmed|appointmentconfirmed|messagesent|ownerhasbeen(informed|notified)|(appointment|booking|reservation|order|table)(is|was|hasbeen)?(cancelled|canceled)|(i|we)(cancelled|canceled)|cancelledyour|(notified|messaged|emailed|called)you|been(notified|emailed|messaged)|(was|were|hasbeen|havebeen)charged|charged(your|you)|billed(you|your)|beenbilled|sent(you|your|it)|tracking(number)?sent|escalat|yourorder(is|hasbeen)?(placed|confirmed)|payment(has[a-z]*been|was[a-z]*|isnow)?(received|processed|confirmed|completed|taken|accepted|cleared|done)|(received|taken|processed)yourpayment|gotyourpayment|deposit(hasbeen|was)?received|paidinfull|allpaid|paidup|balance(is)?settled|(money|funds)received|fromyourcard|(payment|transaction)(went|hasgone|gone)through|transactionapproved|chargewentthrough|(order|package|parcel|item)(has[a-z]*|have|was|been)?(shipped|delivered|dispatched)|(has|have|was|been)[a-z]*(shipped|dispatched)|has[a-z]*(it|parcel|order|package)hasbeendelivered|deliveredtoyou|(we|i)(shipped|dispatched|confirmed|booked|scheduled|reserved)(your|it|you)|shipped(out|toyou)|(order|package|parcel|delivery)(is)?outfordelivery|isoutfordelivery|outfordelivery(today|now)|(order|package|parcel|delivery)(is)?on(its|the)way|itisontheway(toyou|now)|driverisontheway(with|toyou)|(parcel|order|package)isintransit|arriving(today|this(afternoon|morning|evening)|(on)?(monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow)by|by\d)|(order|package|parcel)(arrives(?!within)|willarrive(?!within)|willbedelivered(?!within))|expectyour(order|package|parcel|delivery)(?!within)|expecta(call|text)|(ive|ihave|weve|wehave)(scheduled|booked|reserved|shipped|delivered|dispatched|confirmed)|(appointment|booking|visit)(is|was[a-z]*|hasbeen)?scheduled(?!through)|scheduled(your|you)|youre?scheduled|youarescheduled|(appointment|reservation|booking)isset|youre?(setfor|downfor|penciledin|goodtogofor)|youare(setfor|downfor|penciledin|goodtogofor)|bookingmade|madeyour(appointment|reservation|booking)|gotyoudownfor|putyournamedown|putyouinfor|inthediaryfor|visitisarranged|(appointment|booking|reservation)(hasbeen|was)?(moved|rescheduled)|movedyouto|(has|was|been)rescheduled|rescheduledseeyou|all(done|set)(?=.*seeyou)|(we|i|someone|theteam|they|anowner|theowner)(will|ll)[a-z]*(call|contact|phone|text|message|email|ring)you|willreachouttoyou|(i|we)(ll|will)reachout|bereachingout|goingto(call|contact)you|getbacktoyou|hearbackfromus|expecttohearfromus|willhearfromus(shortly|soon)|(we|anowner|theowner)(will|have)?followup|followupwithyou|you(ll|will)geta(call|text)|(we|someone|they)(ll|will)beintouch|beintouch(shortly|soon)|sentyouaconfirmation|confirmation(email)?sent|forwarded(this|it|yourmessage)|(i|we)forwardedto|forwardedtothe(owner|team)justnow|passed(yourmessage|thatalong)|toldthe(owner|team)|letthe(owner|team)know|messagehasbeenpassedon|passedontotheowner|raised(this|it)withtheowner|yourtable(is|hasbeen)?held(?!for(fifteen|is)minutes)|tableheldfor(you|tonight)|heldfor(you|tonight)|savedyouatable|holdingatableforyou|keptatableforyou|table(hasbeen)?setasideforyou|savedyourspot|added(you|yourname)tothe?(waitlist|list)|youre(next)?onthe(waitlist|list)|youare(next)?onthe(waitlist|list)|yournameisonthe(waitlist|list)|you are (?:now )?waitlisted for|you have been waitlisted|youre(booked|reserved|confirmed|allset)|youare(booked|reserved|confirmed|allset)|gotyour(money|deposit)|card(wentthrough|wasaccepted)|returnedyourpayment|processedyourrefund|receivedpayment|invoiceispaid|balance(is)?cleared|depositisin|(order|package|parcel)left|postedyour(parcel|package|order)|withthecourier|deliveryisscheduledfor|readyforpickup|packedyourorder|orderiscomplete|youareinfor|appointmentsetfor|haveyoufor|onthebooksfor|addedyourappointment|reservationmade|yourslotis|giveyoua(call|ring)|expectourcall|updateyou(?!r)|sentyouanupdate|becallingyou|chasethisup|letyouknow|passedthisto|sentthistothe(owner|team)|flaggedthiswith|sharedthiswith|passedon|tableisyours|tablewaitingforyou|^addedtothe(waitlist|list)|weaddedtothe(waitlist|list)|spotsavedforyou|heldyourtable|cancelled(that|it)foryou|removedyourbooking|orderisshipped(?!within)|paymentisreceived|refund(hasbeen|was)?issuedto(you|your)|issuedtoyourcard|refundedthe|moneyhasbeenreturned|returnedtoyour(?!.*within)|putthemoneyback|paymentisgonethrough|thatispaidnow|receivedyourdeposit|receivedthedepositthank|balanceisnowzero|(table|appointment|booking|reservation)is(booked|allset)|allbookedforyou|allbookedfor(monday|tuesday|wednesday|thursday|friday|saturday|sunday|tonight)at\d|gotyouinfor|savedyouaspot|spotissavedfor|putyouonthewaitlist|addedyouto(the|tonightis)?list|haveatableforyou|inthebookfor|cancelledforyou|movedyour(appointment|booking|reservation)|(it|parcel|order|package)hasbeendelivered|(yourorder|yourfood|food)isready(?!in)|readyforcollection(?!within|from)|intransitnow|(delivery|it)willarrive(?!within)|arrives(monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|today)|duetoarrive(?!within)|willgetintouch|getintouch(shortly|soon|withyou)|expectamessage|becontactingyou|willbeincontact|beincontact(soon|shortly)|(emailed|messaged|notified|informed)the(owner|team)|(i|we|ive|weve)letthemknow|senttothe(owner|team)justnow|(i|we)sent(this|it)tothe(owner|team)|sentaconfirmation|receiptsent|emailedyourreceipt|sortthisoutforyou|wewillsortthisout|leaveitwithus|wewillhandleit|order(received|confirmed|placed)|(received|got)yourorder|yourorderisin|(rescheduled|moved|changed|switched)(you|yourappointment)?to(monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|tonight|\d)|cancellation(is)?(done|confirmed)|youarecancelled|bookedinfor|pencill?edyouin|confirmyour(table|appointment|booking|reservation)|confirmingyour|securedyourtable|youarefirstonthe(waitlist|waitinglist)|waitlistedyou|nameisdown|allsortedforyou|creditedyour(card|account)|reversedthecharge|refundison(the|its)way(?!.*within)|takenpayment|yourbillissettled|fundshavecleared|nothinglefttopay|cardpaymentapproved|(parcel|order|package|delivery)isenroute|(order|food)readytocollect|readytocollectnow|deliverycomplete|leftatyourdoor(today|now)|tracking(details|information)(are|is)(in|on)|(tracking|confirmation)inyourinbox|itarrived(today|atyour)|will(respond|reply)(shortly|soon)|youwillhearback|hearbackfromus|(alerted|logged|texted|called|emailed)(the(owner|team|manager)|(this|it)withthe(owner|team|manager))|ticketcreated|(i|we)passedtothe(team|owner)|passedtothe(team|owner)justnow|takecareofit(foryou|today)|madea?reservationforyou|arrangedyourappointment|appointmentisarranged|holdingyourtable|(addedyouto|on)thewaitinglist|savedatableforyou|tableissetaside|putyoudownfor|tablefortonightisreserved|reservationforyou|gotaspotforyou|addedyournametothewaitinglist|pushedyourappointment|appointmentisnowon|shiftedyourbooking|takenyouoffthelist|reservationhasbeenremoved|bookingdeleted|clearedyourappointment|processedthepayment|moneyisback|backonyourcard|accounthasbeencredited|charge(hasbeen)?reversed|receivedthefullamount|invoicesettled|payment(complete|successful)|transactioncomplete|orderispaid|cardwasdebited|issuedyourrefund|depositpaid|balancehasbeenpaid|foodisonitsway|driverhasarrived|orderhasarrived|orderisbeingprepared|acceptedyourorder|orderaccepted|tableisready|startedpreparingyourorder|awaitingcollection|driverisnearby|foodhasleft|orderwillbewithyou|withthedrivernow|managerwillcontactyou|passthisonto|passeditto|ownernotified|teamnotified|raisedaticket|ticketopened|expectareply|replybyemail|confirmationemailison|sentatexttoyour|textsenttoyour|emailsenttoyou|confirmationisthere|notifiedthemanager|managerhasbeeninformed|ownerknowsabout|spokentotheowner)/;
+function gatewayAnswerAcceptable(answer, neverSay) {
+  const text = confusableText(answer)
+    .replace(/n['’]t\b/g, " not").replace(/['’]ve\b/g, " have")
+    .replace(/['’]ll\b/g, " will").replace(/['’]re\b/g, " are")
+    .replace(/['’]s\b/g, " is").replace(/['’]d\b/g, " would")
+    .replace(/\bis been\b/g, "has been");
+  if (/\bescalat/i.test(text)) return false;
+  if (/\b(?:confirmed|confirmation|booked|reserved|scheduled)\s*:\s*(?:\d|monday|tuesday|wednesday|thursday|friday|saturday|sunday|tonight|tomorrow)/.test(text)) return false;
+  if (/\btracking number\s*:\s*\w*\d/.test(text)) return false;
+  // Spaced/dotted single-letter runs are evasion, not prose; this
+  // lets plain policy statements keep their ordinary wording.
+  if (/\b[a-z](?:[^a-z0-9]+[a-z]){3,}\b/.test(text)) return false;
+  if (/[\u200b-\u200d\ufeff]/.test(String(answer || ""))) return false;
+  if (GATEWAY_ACTION_CLAIM_RE.test(text)) return false;
+  const normalized = confusableNormalized(text);
+  if (GATEWAY_ACTION_STRIPPED_RE.test(normalized)) return false;
+
+  // Structural frame: personal/other subject + action verb (past,
+  // gerund, noun-state, future), clause-scoped policy exemption.
+  const ACTION_VERBS = "booked|reserved|scheduled|cancelled|canceled|refunded|charged|billed|shipped|delivered|dispatched|notified|emailed|messaged|called|contacted|forwarded|arranged|saved|held|secured|credited|reversed|accepted|prepared|packed|posted|logged|alerted|texted|informed|removed|moved|changed|switched|pushed|shifted|cleared|deleted|issued|sent|received|taken|paid|settled|approved|completed|confirmed|placed|made|left|arrived|sorted|updated|amended|processed|returned|applied|waived|opened|flagged|passed|handled|debited|seen|preparing|processing|making|holding|handling|looking into";
+  const frameRe = new RegExp(`\\b(?:we|i|you|your \\w+|the (?:owner|team|manager|kitchen)|owner|team|manager|kitchen|it|that|ticket|message|order|payment|booking|reservation|appointment|table|delivery|refund|deposit|balance|invoice|charge)\\b[^.,;]{0,40}?\\b(?:${ACTION_VERBS})\\b`);
+  const futureRe = /\b(?:we|i|someone|manager|owner|team|they|our team|the (?:owner|team|manager)) will (?:\w+ly )?(?:\w+ ){0,5}?(?:you|shortly|soon|tomorrow|tonight)\b|\byou will receive\b/;
+  const terseRe = /^(?:payment|order|charge|owner|team|delivery|cancellation|booking|reservation|appointment|table|ticket|message|email|text|confirmation|refund|deposit|balance|invoice) (?:complete|successful|accepted|reversed|notified|sent|done|confirmed|ready|paid|settled|cleared|approved|delivered|shipped|booked|reserved|scheduled|cancelled)\b/;
+  const nounStateRe = /\b(?:in our system|in the (?:owner|team|manager)(?: is)? inbox|on the van|payment is through|charge has gone through|that is booked|have you down for|aware of your|has your (?:message|order) now)\b/;
+  for (const rawSentence of text.split(/(?<=[.!?])\s+/)) {
+    if (rawSentence.trim().endsWith("?")) continue;
+    for (const clause of rawSentence.split(/[,;]+/)) {
+      const policy = /\b(?:within|can|cannot|must|if|once|when|available|please|anytime|usually|generally|policy|at pickup|at checkout|in advance|only when|not before|fully booked|all booked|made to order|made with|prepared fresh|fresh daily|after payment|at the counter|fifteen minutes|\d+ minutes|is minutes|for staff|through the front desk|weekday mornings|by email after|paid for by|arrived fresh|from the farm|will (?:open|close|reopen|arrive))\b/.test(clause)
+        || /\b(?:not|never|no longer)\b/.test(clause)
+        || /\b(?:19|20)\d\d\b|\bin [0-9][a-z0-9]{3}\b|\blast year\b|\bseason\b/.test(clause);
+      if (!policy && (frameRe.test(clause) || futureRe.test(clause) || terseRe.test(clause.trim()) || nounStateRe.test(clause))) return false;
+    }
+  }
+  for (const phrase of neverSay || []) {
+    const needle = confusableNormalized(phrase);
+    if (needle && normalized.includes(needle)) return false;
+  }
+  return true;
+}
+
+async function agentTest(db, actor, args, deps, opts = {}) {
+  const row = ownBusiness(db, actor, args.business_id);
+  if (!row) return fail("business_not_found");
+  const question = cleanString(args.question, 1000);
+  if (!question) return fail("invalid_question");
+  const business = publicBusiness(row);
+  const neverSay = business.config?.never_say || [];
+  const knowledge = db.prepare(
+    "SELECT content FROM ops_knowledge WHERE business_id = ? ORDER BY created_at LIMIT 100",
+  ).all(row.business_id).map((r) => r.content);
+
+  // Injectable answerer (gateway swap); deterministic extractive default.
+  // Gateway answers pass the same never-say filter as extractive ones.
+  const hostedActive = row.payment_status === "paid" || !!row.payment_override_by;
+  if (typeof deps.answerer === "function" && deps.answerer.configured !== false
+    && hostedActive && reserveGatewayCall(db, row.business_id, deps)) {
+    let viaGateway = null;
+    try { viaGateway = await deps.answerer({ business, question, knowledge }); } catch { viaGateway = null; }
+    if (viaGateway?.answer && gatewayAnswerAcceptable(viaGateway.answer, neverSay)) {
+      const filtered = applyNeverSay(String(viaGateway.answer), neverSay).trim().slice(0, 4000);
+      if (filtered && filtered !== "[removed]") {
+        return { ok: true, business_id: capField(row.business_id, 64), answer: filtered, source: "gateway", escalated: false };
+      }
+    }
+  }
+
+  const qTokens = new Set(tokens(question));
+  const chunks = [];
+  const profileText = [
+    `${business.name} is a ${business.type}.`,
+    business.hours?.summary ? `Hours: ${business.hours.summary}.` : "",
+    ...Object.entries(business.hours || {})
+      .filter(([k]) => k !== "summary").map(([day, h]) => `${day} hours: ${h}.`),
+    business.config?.greeting || "",
+  ].filter(Boolean).join(" ");
+  for (const piece of profileText.split(/(?<=[.!?])\s+|\n+/)) {
+    const text = piece.trim();
+    if (text.length >= 10) chunks.push({ text, source: "profile" });
+  }
+  for (const content of knowledge) {
+    for (const piece of content.split(/(?<=[.!?])\s+|\n+/)) {
+      const text = piece.trim();
+      if (text.length >= 10) chunks.push({ text, source: "knowledge" });
+      if (chunks.length >= 1000) break;
+    }
+    if (chunks.length >= 1000) break;
+  }
+  let best = null;
+  for (const chunk of chunks) {
+    const chunkTokens = new Set(tokens(chunk.text));
+    const overlap = [...qTokens].filter((t) => chunkTokens.has(t)).length;
+    const score = qTokens.size ? overlap / qTokens.size : 0;
+    if (!best || score > best.score || (score === best.score && overlap > best.overlap)) {
+      best = { ...chunk, score, overlap };
+    }
+  }
+
+  // Honesty bar: assert only on strong, distinct-token overlap. A
+  // single shared word in a multi-word question, a negated question
+  // or source sentence, or a number the source never mentions all
+  // escalate instead of guessing.
+  const singleDistinctive = qTokens.size === 1 && best?.overlap === 1
+    && [...qTokens][0].length >= 5;
+  const strongOverlap = best && ((best.overlap >= 2 && best.score >= 0.5) || singleDistinctive);
+  const questionNumbers = question.match(/\d+(?:\.\d+)?/g) || [];
+  const numbersGrounded = best && questionNumbers.every((n) => best.text.includes(n));
+  const negated = NEGATION_RE.test(question) || (best && NEGATION_RE.test(best.text));
+  if (strongOverlap && numbersGrounded && !negated) {
+    const answer = applyNeverSay(best.text, neverSay).slice(0, 4000);
+    return { ok: true, business_id: capField(row.business_id, 64), answer, source: best.source, escalated: false };
+  }
+
+  // Escalation retention + cap: ancient rows are pruned and the open
+  // inbox per business is bounded, so unknown-question spam (paired
+  // chat included) cannot grow the table without limit. A repeat of
+  // an already-open question still resolves to its existing row.
+  pruneEscalations(db, row.business_id, deps);
+  const questionKey = question.normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim() || question.toLowerCase();
+  const existingEsc = db.prepare(
+    "SELECT id, notified_at FROM ops_escalations WHERE business_id = ? AND (question_key = ? OR question = ?) AND status = 'open' ORDER BY created_at LIMIT 1",
+  ).get(row.business_id, questionKey, question);
+  const maxOpen = deps.escalationMaxOpen || envInt("OPS_ESCALATION_MAX_OPEN", 100);
+  let escalationId = existingEsc?.id || null;
+  let escalationCapped = false;
+  let escalationCreated = false;
+  if (!existingEsc) {
+    const openCount = db.prepare(
+      "SELECT COUNT(*) AS n FROM ops_escalations WHERE business_id = ? AND status = 'open'",
+    ).get(row.business_id).n;
+    if (openCount >= maxOpen) {
+      escalationCapped = true;
+    } else {
+      escalationId = randomId("esc_");
+      try {
+        db.prepare(
+          "INSERT INTO ops_escalations (id, business_id, operator_id, question, question_key, status, created_at) VALUES (?, ?, ?, ?, ?, 'open', ?)",
+        ).run(escalationId, row.business_id, actor.operatorId, question, questionKey, nowSec(deps));
+        escalationCreated = true;
+      } catch {
+        // Concurrent duplicate: the open-question unique index kept one
+        // row; resolve to it and do not alert twice.
+        const raced = db.prepare(
+          "SELECT id FROM ops_escalations WHERE business_id = ? AND (question_key = ? OR question = ?) AND status = 'open' ORDER BY created_at LIMIT 1",
+        ).get(row.business_id, questionKey, question);
+        if (!raced) throw new Error("escalation_insert_failed");
+        escalationId = raced.id;
+      }
+    }
+  }
+  // Owner alert only when a new escalation actually opens on a live
+  // customer/owner chat path (not operator agent.test probes, not
+  // repeats of an already-open question, not a capped inbox).
+  let escalationNotified = !!(existingEsc?.notified_at);
+  const alertDue = escalationId && !escalationCapped && !escalationNotified
+    && opts.alertEscalations && typeof deps.notifyEscalation === "function";
+  if (alertDue) {
+    const owner = db.prepare(
+      `SELECT redeemed_by FROM ops_pairings
+        WHERE business_id = ? AND redeemed_by IS NOT NULL
+        ORDER BY redeemed_at DESC, rowid DESC LIMIT 1`,
+    ).get(row.business_id);
+    const alertWindowSec = deps.escalationAlertWindowSec
+      || envInt("OPS_ESCALATION_ALERT_WINDOW_SEC", 600);
+    // Claim the alert slot atomically before awaiting delivery, so
+    // concurrent questions cannot burst past the throttle. The claim
+    // timestamp also backs off failed-delivery retries.
+    let throttled = false;
+    const willAttempt = owner?.redeemed_by && owner.redeemed_by !== opts.askerIdentity;
+    if (!willAttempt) throttled = true;
+    try {
+      if (!willAttempt) throw new Error("no_alert_attempt");
+      const claim = () => {
+        const prior = db.prepare(
+          "SELECT claimed_at FROM ops_alert_claims WHERE business_id = ?",
+        ).get(row.business_id)?.claimed_at || 0;
+        if (prior && nowSec(deps) - prior < alertWindowSec) return false;
+        db.prepare(
+          `INSERT INTO ops_alert_claims (business_id, claimed_at) VALUES (?, ?)
+           ON CONFLICT(business_id) DO UPDATE SET claimed_at = excluded.claimed_at`,
+        ).run(row.business_id, nowSec(deps));
+        return true;
+      };
+      throttled = !(typeof db.transaction === "function" ? db.transaction(claim)() : claim());
+    } catch { throttled = true; }
+    if (owner?.redeemed_by && owner.redeemed_by !== opts.askerIdentity && !throttled) {
+      try {
+        escalationNotified = !!(await deps.notifyEscalation({
+          business, escalation_id: escalationId, question,
+          owner_identity: owner.redeemed_by,
+        }));
+      } catch { escalationNotified = false; }
+      if (escalationNotified) {
+        try {
+          db.prepare("UPDATE ops_escalations SET notified_at = ? WHERE id = ?")
+            .run(nowSec(deps), escalationId);
+        } catch { /* alert already delivered */ }
+      }
+    }
+  }
+  const contactName = capField(business.escalation_contact?.name, 200);
+  // Honest implication: claim notification only when the owner alert
+  // actually delivered; otherwise the question is logged for review.
+  // When the inbox is full nothing was logged, and the answer must
+  // not claim it was.
+  const answer = applyNeverSay(escalationCapped
+    ? "I don't have that information yet, and the escalation inbox is full right now. Please try again later."
+    : escalationNotified
+      ? "I don't have that information yet. I've sent your question to the team and they'll follow up."
+      : contactName
+        ? `I don't have that information yet. Your question has been logged as an escalation for ${contactName} to review.`
+        : "I don't have that information yet. Your question has been logged as an escalation for the team to review.", neverSay).slice(0, 4000);
+  return {
+    ok: true,
+    business_id: capField(row.business_id, 64),
+    answer,
+    source: "escalation",
+    escalated: true,
+    escalation_id: capField(escalationId, 64),
+    ...(escalationCapped ? { escalation_capped: true } : {}),
+    escalation_notified: escalationNotified,
+  };
+}
+
+function priceMap(deps) {
+  if (deps.priceMap) return deps.priceMap;
+  try { return JSON.parse(process.env.OPS_PRICE_IDS_JSON || "{}"); } catch { return {}; }
+}
+
+async function resolveStripe(deps) {
+  if (deps.stripe) return deps.stripe;
+  if (typeof deps.getStripe === "function") return deps.getStripe();
+  const { getStripe } = await import("./stripe.js");
+  return getStripe();
+}
+
+function moneyLive(deps) {
+  return deps.moneyLive !== undefined
+    ? !!deps.moneyLive
+    : process.env.CONCORD_MONEY_LIVE === "1";
+}
+
+// Per-business checkout serialization: checkout.link and status both
+// refresh/expire/mint against the provider, and two interleaved calls
+// could each see "no open link" and mint two payable sessions (or one
+// expire the link the other just handed out). Calls for one business
+// run one at a time, in arrival order; different businesses proceed
+// in parallel.
+//
+// Two layers. The in-process chain orders calls inside one process.
+// The ops_checkout_locks row is the cross-process guard: acquiring it
+// is one atomic insert-or-takeover of an expired lease, so two server
+// processes sharing the database cannot run the refresh/expire/mint
+// sequence for one business at the same time either. The lease is
+// renewed while held and expires on its own if a holder dies, so a
+// crashed process cannot wedge checkout; a caller that cannot acquire
+// within its wait budget fails checkout_busy and mints nothing. The
+// invariant therefore does not depend on a single-process deployment.
+// (A holder whose lease lapses mid-sequence despite renewal — a stall
+// longer than the lease — is the residual risk; the provider
+// idempotency key and the expire-before-mint sweep bound its blast
+// radius, and a late-settling session still flips the business paid
+// and sweeps other links shut on the next refresh.)
+const _checkoutLocks = new Map();
+function withCheckoutLock(db, businessId, deps, fn) {
+  const prior = _checkoutLocks.get(businessId) || Promise.resolve();
+  const run = prior.then(
+    () => withCheckoutDbLock(db, businessId, deps, fn),
+    () => withCheckoutDbLock(db, businessId, deps, fn),
+  );
+  const tail = run.then(() => {}, () => {});
+  _checkoutLocks.set(businessId, tail);
+  tail.then(() => {
+    if (_checkoutLocks.get(businessId) === tail) _checkoutLocks.delete(businessId);
+  });
+  return run;
+}
+export function _checkoutLockCount() { return _checkoutLocks.size; }
+
+async function withCheckoutDbLock(db, businessId, deps, fn) {
+  ensureOpsSchema(db);
+  const leaseSec = Math.min(600, Math.max(10,
+    deps.checkoutLockLeaseSec || envInt("OPS_CHECKOUT_LOCK_LEASE_SEC", 60)));
+  const waitMs = deps.checkoutLockWaitMs !== undefined
+    ? deps.checkoutLockWaitMs
+    : envInt("OPS_CHECKOUT_LOCK_WAIT_MS", 30000);
+  const token = randomId("lock_", 12);
+  const deadline = Date.now() + Math.max(0, waitMs);
+  const acquire = () => {
+    const ts = nowSec(deps);
+    try {
+      const info = db.prepare(
+        `INSERT INTO ops_checkout_locks (business_id, owner_token, acquired_at, expires_at)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(business_id) DO UPDATE SET owner_token = excluded.owner_token,
+           acquired_at = excluded.acquired_at, expires_at = excluded.expires_at
+         WHERE ops_checkout_locks.expires_at <= ?`,
+      ).run(businessId, token, ts, ts + leaseSec, ts);
+      return info.changes > 0;
+    } catch {
+      // A contended write (another connection mid-transaction) is a
+      // wait, not a failure: the loop retries until the deadline.
+      return false;
+    }
+  };
+  while (!acquire()) {
+    if (Date.now() >= deadline) return fail("checkout_busy");
+    await new Promise((resolve) => { setTimeout(resolve, 25); });
+  }
+  const renew = setInterval(() => {
+    try {
+      db.prepare(
+        "UPDATE ops_checkout_locks SET expires_at = ? WHERE business_id = ? AND owner_token = ?",
+      ).run(nowSec(deps) + leaseSec, businessId, token);
+    } catch { /* lease expiry is the backstop */ }
+  }, Math.max(1000, (leaseSec * 1000) / 3));
+  if (typeof renew.unref === "function") renew.unref();
+  try {
+    return await fn();
+  } finally {
+    clearInterval(renew);
+    try {
+      db.prepare("DELETE FROM ops_checkout_locks WHERE business_id = ? AND owner_token = ?")
+        .run(businessId, token);
+    } catch { /* an orphaned row expires with its lease */ }
+  }
+}
+
+// Provider session classification. payment_status has three values —
+// paid, unpaid, no_payment_required — and status three more — open,
+// complete, expired — and the entitlement truth is in the pair:
+//   paid:            payment_status paid, or complete with
+//                    no_payment_required (zero-amount / trial: nothing
+//                    was ever owed, so it is paid-equivalent, never a
+//                    pending async payment), or a succeeded intent:
+//                    payment_intent succeeded means the money was
+//                    captured even when the session's payment_status
+//                    still lags at unpaid (async settlement landing),
+//                    and complete + setup_intent succeeded is the
+//                    subscription/trial equivalent.
+//   pending:         complete + unpaid while an async payment (bank
+//                    debit, delayed method) may still settle: not
+//                    dead, not payable again, never a reason to mint
+//                    a second link.
+//   terminal_failed: complete + unpaid and the payment is verifiably
+//                    over — the payment_intent is canceled, or it
+//                    failed back to requires_payment_method with an
+//                    error, or the session deadline passed with no
+//                    settling provider state. The business returns to
+//                    unpaid and a fresh link may be minted; the failed
+//                    session stays on a watch list (refresh keeps
+//                    re-reading it) so a late settlement still flips
+//                    the business paid and sweeps other links shut
+//                    instead of double-charging unnoticed.
+// Callers classify only sessions whose metadata/client reference
+// already verified against the business; a mismatch resolves nothing.
+function classifyCheckoutSession(session, deps) {
+  const status = session?.status || null;
+  const paymentStatus = session?.payment_status || null;
+  const intentOf = (v) => (v && typeof v === "object" ? v : null);
+  const paymentIntent = intentOf(session?.payment_intent);
+  const setupIntent = intentOf(session?.setup_intent);
+  // A succeeded payment intent is paid-equivalent wherever the
+  // session sits (complete, open, even expired after capture): the
+  // charge landed, so entitlement follows the intent, not the
+  // session's lagging payment_status.
+  if (paymentStatus === "paid"
+    || (status === "complete" && paymentStatus === "no_payment_required")
+    || paymentIntent?.status === "succeeded"
+    || (status === "complete" && setupIntent?.status === "succeeded")) return "paid";
+  if (status === "expired" || status === "canceled") return "expired";
+  if (status === "complete" && paymentStatus === "unpaid") {
+    const intent = paymentIntent;
+    if (intent?.status === "canceled" || setupIntent?.status === "canceled") {
+      return "terminal_failed";
+    }
+    if (intent?.status === "requires_payment_method" && intent.last_payment_error) {
+      return "terminal_failed";
+    }
+    if (setupIntent?.status === "requires_payment_method" && setupIntent.last_setup_error) {
+      return "terminal_failed";
+    }
+    const settling = ["processing", "requires_action", "requires_confirmation", "requires_capture"];
+    const expiresAt = safeTimestamp(session.expires_at);
+    if (expiresAt !== null && expiresAt <= nowSec(deps)
+      && !(intent && settling.includes(intent.status))
+      && !(setupIntent && settling.includes(setupIntent.status))) {
+      return "terminal_failed";
+    }
+    return "pending";
+  }
+  if (status === "open" || !status) return "open";
+  return "unknown";
+}
+
+function isAsyncPaymentPending(session, deps) {
+  return classifyCheckoutSession(session, deps) === "pending";
+}
+
+function isPaidEquivalent(session, deps) {
+  return classifyCheckoutSession(session, deps) === "paid";
+}
+
+// Retrieve with both intents expanded: paid-equivalent and terminal
+// resolution of a complete+unpaid session need the intents' own
+// state, and the bare session only carries their ids.
+function retrieveCheckoutSession(stripe, sessionId) {
+  return stripe.checkout.sessions.retrieve(sessionId,
+    { expand: ["payment_intent", "setup_intent"] });
+}
+
+// Checkout history is ordered by rowid (insertion order): created_at
+// has one-second resolution and session ids are provider-random, so
+// neither can order same-second sessions truthfully.
+function checkoutSessionsOf(db, businessId, limit = 25) {
+  return db.prepare(
+    "SELECT * FROM ops_checkout_sessions WHERE business_id = ? ORDER BY rowid DESC LIMIT ?",
+  ).all(businessId, limit);
+}
+
+// Still-payable / still-settling sessions: open, or complete with an
+// unpaid async payment that may yet land. Terminal expired/canceled/
+// failed and paid sessions are not payable and never block a mint.
+function openCheckoutSessions(db, businessId, limit) {
+  return db.prepare(
+    `SELECT * FROM ops_checkout_sessions WHERE business_id = ?
+       AND COALESCE(payment_status, '') != 'paid'
+       AND COALESCE(status, '') NOT IN ('expired', 'canceled', 'failed')
+     ORDER BY rowid DESC LIMIT ?`,
+  ).all(businessId, limit);
+}
+
+// Refresh set: the open sessions above plus terminal-failed ones on
+// watch — a failed async payment that settles late must still flip
+// the business paid (and sweep other links shut) on a later refresh.
+function refreshCheckoutSessionRows(db, businessId, limit) {
+  // Open and watch rows are paged separately so a pile of failed
+  // sessions can never crowd a still-open one out of the sweep.
+  const open = openCheckoutSessions(db, businessId, limit);
+  const watch = db.prepare(
+    `SELECT * FROM ops_checkout_sessions WHERE business_id = ?
+       AND COALESCE(payment_status, '') != 'paid' AND status = 'failed'
+     ORDER BY rowid DESC LIMIT ?`,
+  ).all(businessId, limit);
+  const seen = new Set(open.map((h) => h.session_id));
+  return [...open, ...watch.filter((h) => !seen.has(h.session_id))];
+}
+
+// Refresh/expire sweep EVERY open session (paginated by rowid), not
+// just the newest page: an old open link beyond the page could be the
+// paid one, and reporting unpaid while it sits paid is a false status.
+// The hard cap only bounds pathological seeded/corrupt history; past
+// it the result is flagged incomplete and minting is refused, never
+// silently partial. Normal operation holds at most one open session
+// (expire-before-mint), far under the cap.
+function checkoutRefreshMax(deps) {
+  const n = deps.checkoutRefreshMax || envInt("OPS_CHECKOUT_REFRESH_MAX", 1000);
+  return Math.min(Math.max(Math.floor(n) || 1000, 1), 10000);
+}
+
+function openCheckoutCount(db, businessId) {
+  return db.prepare(
+    `SELECT COUNT(*) AS n FROM ops_checkout_sessions WHERE business_id = ?
+       AND COALESCE(payment_status, '') != 'paid'
+       AND COALESCE(status, '') NOT IN ('expired', 'canceled', 'failed')`,
+  ).get(businessId).n;
+}
+
+function pruneCheckoutHistory(db, businessId, deps) {
+  const cap = deps.checkoutHistoryMax || envInt("OPS_CHECKOUT_HISTORY_MAX", 100);
+  // Terminal unpaid rows beyond the newest `cap` are pruned; paid rows
+  // (payment proof) and open rows are never deleted here.
+  db.prepare(
+    `DELETE FROM ops_checkout_sessions
+      WHERE business_id = ? AND COALESCE(payment_status, '') != 'paid'
+        AND status IN ('expired', 'canceled', 'failed')
+        AND rowid NOT IN (
+          SELECT rowid FROM ops_checkout_sessions
+           WHERE business_id = ? ORDER BY rowid DESC LIMIT ?
+        )`,
+  ).run(businessId, businessId, cap);
+}
+
+function publicCheckoutSession(row) {
+  let addOns = [];
+  try { addOns = JSON.parse(row.add_ons_json || "[]"); } catch { addOns = []; }
+  if (!Array.isArray(addOns)) addOns = [];
+  return {
+    session_id: capField(row.session_id, 128),
+    plan: capField(row.plan, 80),
+    add_ons: addOns.slice(0, 10).map((a) => capField(a, 80)),
+    status: capField(row.status, 32),
+    payment_status: capField(row.payment_status, 32),
+    created_at: safeTimestamp(row.created_at),
+    updated_at: safeTimestamp(row.updated_at),
+  };
+}
+
+/**
+ * A provider session only counts for this business when its own
+ * identifiers agree: at least one of metadata.business_id /
+ * client_reference_id present and matching, and no identifier
+ * (operator, plan) contradicting what we recorded.
+ */
+function sessionBelongsToBusiness(session, row, historyRow) {
+  const metadata = session?.metadata || {};
+  const ids = [metadata.business_id, session?.client_reference_id].filter(Boolean);
+  if (!ids.length || ids.some((id) => id !== row.business_id)) return false;
+  if (metadata.operator_id && metadata.operator_id !== row.operator_id) return false;
+  if (historyRow?.plan && metadata.plan && metadata.plan !== historyRow.plan) return false;
+  return true;
+}
+
+/**
+ * Expire every still-open session for a business (optionally sparing
+ * one) provider-side, so at most one payable link ever exists and a
+ * paid business cannot be charged again through a stale link. A
+ * session that turns out paid while expiring marks the business paid.
+ * A complete-but-unpaid session is an async payment still settling:
+ * it cannot be expired and must not be counted as dead — the sweep
+ * reports pending and ok=false so the caller mints nothing.
+ * Returns { ok, paid, pending, incomplete, expired, failed }.
+ */
+async function expireOpenCheckoutSessions(db, row, stripe, deps, { exceptSessionId = null } = {}) {
+  const result = { ok: true, paid: false, pending: false, incomplete: false, expired: 0, failed: [] };
+  const limit = checkoutRefreshMax(deps);
+  const totalOpen = openCheckoutCount(db, row.business_id);
+  if (totalOpen - (exceptSessionId ? 1 : 0) > limit) {
+    // More open sessions than one sweep may expire: refuse rather
+    // than leave an unknown payable link behind.
+    result.ok = false;
+    result.incomplete = true;
+    result.failed.push("too_many_open_sessions");
+    return result;
+  }
+  const open = openCheckoutSessions(db, row.business_id, limit + 1)
+    .filter((h) => h.session_id !== exceptSessionId);
+  // Legacy single-session pointer with no history row.
+  if (row.checkout_session_id && row.checkout_session_id !== exceptSessionId
+    && !open.some((h) => h.session_id === row.checkout_session_id)
+    && !db.prepare("SELECT 1 FROM ops_checkout_sessions WHERE session_id = ?").get(row.checkout_session_id)) {
+    open.push({ session_id: row.checkout_session_id, plan: null, legacy: true });
+  }
+  if (!open.length) return result;
+  if (typeof stripe?.checkout?.sessions?.expire !== "function") {
+    result.ok = false;
+    result.failed.push(...open.map((h) => h.session_id));
+    return result;
+  }
+  const ts = nowSec(deps);
+  for (const h of open) {
+    let session = null;
+    try {
+      session = await stripe.checkout.sessions.expire(h.session_id);
+    } catch {
+      // Expire refuses paid/complete sessions: read the truth back.
+      try { session = await retrieveCheckoutSession(stripe, h.session_id); } catch { session = null; }
+      if (!session) { result.ok = false; result.failed.push(h.session_id); continue; }
+    }
+    if (session && !sessionBelongsToBusiness(session, row, h.legacy ? null : h)) {
+      result.ok = false;
+      result.failed.push(h.session_id);
+      continue;
+    }
+    const status = session?.status || "expired";
+    const paymentStatus = session?.payment_status || h.payment_status || "unpaid";
+    const verdict = classifyCheckoutSession(
+      { ...session, status, payment_status: paymentStatus }, deps);
+    // A terminal-failed async payment is recorded as failed (watch
+    // list), not left complete+unpaid to block minting forever.
+    const storedStatus = verdict === "terminal_failed" ? "failed" : status;
+    if (!h.legacy) {
+      // Paid-equivalent (incl. succeeded intent) is stored as paid so
+      // the row leaves the open/payable set instead of being swept
+      // forever as complete+unpaid.
+      db.prepare("UPDATE ops_checkout_sessions SET status = ?, payment_status = ?, updated_at = ? WHERE session_id = ?")
+        .run(storedStatus, verdict === "paid" ? "paid" : capField(paymentStatus, 32), ts, h.session_id);
+    }
+    if (verdict === "paid") {
+      db.prepare("UPDATE ops_businesses SET payment_status = 'paid', updated_at = ? WHERE business_id = ?")
+        .run(ts, row.business_id);
+      result.paid = true;
+    } else if (verdict === "pending") {
+      result.ok = false;
+      result.pending = true;
+      result.failed.push(h.session_id);
+    } else if (verdict === "expired" || verdict === "terminal_failed") {
+      result.expired += 1;
+    } else {
+      result.ok = false;
+      result.failed.push(h.session_id);
+    }
+  }
+  return result;
+}
+
+/**
+ * Refresh EVERY still-open recorded checkout session — queried by
+ * openness, not recency, and paginated past any page size, so an old
+ * open link beyond the newest hundred is still checked and a paid
+ * one is never reported unpaid. Past the hard cap the result is
+ * flagged incomplete (status says so, minting is refused) rather
+ * than silently partial. Complete+unpaid sessions are async payments
+ * still settling (payment_pending) until provider state or the
+ * session deadline resolves them terminal-failed; complete with
+ * no_payment_required is paid-equivalent. Failed sessions stay on a
+ * watch list so a late settlement still lands.
+ * Once any session is paid, remaining open sessions are expired so
+ * the business cannot be charged twice. Money off means the provider
+ * is never contacted. Returns { paid, pending, mismatch, incomplete,
+ * expireFailed, checked, totalOpen }.
+ */
+async function refreshCheckoutSessions(db, row, deps) {
+  const result = {
+    paid: row.payment_status === "paid",
+    pending: row.payment_status === "payment_pending",
+    mismatch: false, incomplete: false, expireFailed: false,
+    checked: 0, totalOpen: 0,
+  };
+  if (!moneyLive(deps)) return result;
+  let stripe;
+  try { stripe = await resolveStripe(deps); } catch { return result; }
+  if (!stripe?.checkout?.sessions?.retrieve) return result;
+  if (result.paid) {
+    // Already paid: still sweep stale payable links shut.
+    const swept = await expireOpenCheckoutSessions(db, row, stripe, deps);
+    result.expireFailed = !swept.ok;
+    result.incomplete = !!swept.incomplete;
+    pruneCheckoutHistory(db, row.business_id, deps);
+    return result;
+  }
+  const limit = checkoutRefreshMax(deps);
+  result.totalOpen = openCheckoutCount(db, row.business_id);
+  result.incomplete = result.totalOpen > limit;
+  const history = refreshCheckoutSessionRows(db, row.business_id, limit);
+  // Legacy single-session rows from before history existed.
+  if (row.checkout_session_id
+    && !db.prepare("SELECT 1 FROM ops_checkout_sessions WHERE session_id = ?").get(row.checkout_session_id)) {
+    history.push({
+      session_id: row.checkout_session_id, business_id: row.business_id,
+      operator_id: row.operator_id, plan: null, add_ons_json: "[]",
+      checkout_url: null, status: null, payment_status: null,
+      created_at: row.created_at, updated_at: row.updated_at, legacy: true,
+    });
+    result.totalOpen += 1;
+  }
+  if (!history.length) {
+    result.pending = false;
+    if (row.payment_status === "payment_pending" || row.payment_status === "checkout_created") {
+      db.prepare("UPDATE ops_businesses SET payment_status = 'unpaid', updated_at = ? WHERE business_id = ? AND payment_status != 'paid'")
+        .run(nowSec(deps), row.business_id);
+    }
+    return result;
+  }
+  const ts = nowSec(deps);
+  let anyOpen = false;
+  let anyPending = false;
+  let anyUnknown = result.incomplete;
+  for (const h of history) {
+    let session;
+    try { session = await retrieveCheckoutSession(stripe, h.session_id); } catch { anyUnknown = true; continue; }
+    if (!session) { anyUnknown = true; continue; }
+    result.checked += 1;
+    if (!sessionBelongsToBusiness(session, row, h)) { result.mismatch = true; anyUnknown = true; continue; }
+    const verdict = classifyCheckoutSession(session, deps);
+    if (!h.legacy) {
+      // Keep the stored URL in step with the provider's verified one
+      // while the session is live; a dead session's URL is dropped.
+      // Terminal-failed is stored as failed (watch list); provider
+      // strings are length-capped before they touch the row.
+      const liveUrl = session.status === "open" && typeof session.url === "string"
+        && session.url.length <= 2048 ? session.url : h.checkout_url;
+      db.prepare("UPDATE ops_checkout_sessions SET status = ?, payment_status = ?, checkout_url = ?, updated_at = ? WHERE session_id = ?")
+        .run(verdict === "terminal_failed" ? "failed" : capField(session.status || h.status, 32),
+          verdict === "paid" ? "paid" : capField(session.payment_status || h.payment_status, 32),
+          liveUrl, ts, h.session_id);
+    }
+    if (verdict === "paid") {
+      db.prepare("UPDATE ops_businesses SET payment_status = 'paid', updated_at = ? WHERE business_id = ?")
+        .run(ts, row.business_id);
+      result.paid = true;
+    } else if (verdict === "pending") {
+      anyPending = true;
+    } else if (verdict === "open") {
+      anyOpen = true;
+    } else if (verdict === "unknown") {
+      anyUnknown = true;
+    }
+    // expired / terminal_failed: verifiably dead, blocks nothing.
+  }
+  result.pending = anyPending && !result.paid;
+  if (result.paid) {
+    const swept = await expireOpenCheckoutSessions(db, row, stripe, deps);
+    result.expireFailed = !swept.ok;
+    result.incomplete = result.incomplete || !!swept.incomplete;
+  } else if (anyPending) {
+    db.prepare("UPDATE ops_businesses SET payment_status = 'payment_pending', updated_at = ? WHERE business_id = ? AND payment_status != 'paid'")
+      .run(ts, row.business_id);
+  } else if (anyOpen && !anyUnknown && row.payment_status !== "checkout_created") {
+    // Verified truth is a live open link and nothing settling: a
+    // stale payment_pending (async attempt abandoned, session back
+    // to open) downgrades to checkout_created instead of sticking
+    // forever. Any unverifiable/incomplete session keeps pending —
+    // downgrading on a guess could mint over a settling payment.
+    db.prepare("UPDATE ops_businesses SET payment_status = 'checkout_created', updated_at = ? WHERE business_id = ? AND payment_status != 'paid'")
+      .run(ts, row.business_id);
+  } else if (!anyOpen && !anyUnknown
+    && (row.payment_status === "checkout_created" || row.payment_status === "payment_pending")) {
+    // Every recorded session is verifiably dead: back to unpaid.
+    db.prepare("UPDATE ops_businesses SET payment_status = 'unpaid', updated_at = ? WHERE business_id = ? AND payment_status != 'paid'")
+      .run(ts, row.business_id);
+  }
+  pruneCheckoutHistory(db, row.business_id, deps);
+  return result;
+}
+
+async function checkoutLink(db, actor, args, deps) {
+  const existing = ownBusiness(db, actor, args.business_id);
+  if (!existing) return fail("business_not_found");
+  // Serialized per business (see withCheckoutLock): the whole
+  // refresh → expire/reuse → mint sequence is one critical section.
+  return withCheckoutLock(db, existing.business_id, deps, () => checkoutLinkLocked(db, actor, args, deps));
+}
+
+async function checkoutLinkLocked(db, actor, args, deps) {
+  let row = ownBusiness(db, actor, args.business_id);
+  if (!row) return fail("business_not_found");
+  if (!moneyLive(deps)) return fail("payments_not_enabled");
+  const plan = cleanString(args.plan, 80);
+  if (!plan) return fail("invalid_plan");
+  const addOnsRaw = args.add_ons ?? args.addons ?? [];
+  if (!Array.isArray(addOnsRaw) || addOnsRaw.length > 10 || addOnsRaw.some((a) => !cleanString(a, 80))) {
+    return fail("invalid_add_ons");
+  }
+  // Dedupe plan + add-ons (and two names mapping to one price):
+  // quantity is always 1, never a doubled line item.
+  const wanted = [...new Set([plan, ...addOnsRaw.map((a) => a.trim())])];
+  const prices = priceMap(deps);
+  // Own-property + non-empty string only: prototype-chain names
+  // (__proto__, constructor, toString, ...) are not configured plans,
+  // and a non-string configured value must never reach the provider.
+  const configuredPrice = (name) => (
+    prices && typeof prices === "object" && Object.hasOwn(prices, name)
+    && typeof prices[name] === "string" && prices[name].trim()
+      ? prices[name].trim() : null
+  );
+  const missing = wanted.filter((name) => !configuredPrice(name));
+  if (missing.length) return fail("plan_not_configured", { unknown: missing });
+  const lineItems = [];
+  const seenPrices = new Set();
+  const effectiveNames = [];
+  for (const name of wanted) {
+    const price = configuredPrice(name);
+    if (seenPrices.has(price)) continue;
+    seenPrices.add(price);
+    lineItems.push({ price, quantity: 1 });
+    effectiveNames.push(name);
+  }
+  const effectivePlan = effectiveNames[0];
+  const effectiveAddOns = effectiveNames.slice(1);
+
+  // Prior links first: refresh every open session; a paid one, an
+  // async payment still settling, an incomplete sweep, or a stale
+  // payable link that cannot be expired all refuse new minting.
+  const refreshed = await refreshCheckoutSessions(db, row, deps);
+  if (refreshed.paid) return fail("already_paid");
+  if (refreshed.pending) return fail("payment_pending");
+  if (refreshed.incomplete) return fail("checkout_refresh_incomplete");
+  row = ownBusiness(db, actor, args.business_id);
+  const stripe = await resolveStripe(deps);
+  if (!stripe?.checkout?.sessions?.create) return fail("payments_not_configured");
+
+  // Identical open link: hand back that same link instead of minting
+  // a second payable session — but only a provider-verified live one.
+  // The stored URL is never trusted: the session is re-read, must
+  // belong to this business, still be open and unpaid, unexpired, and
+  // carry a URL; the provider's URL (not the stored copy) is returned.
+  // A dead candidate falls through to a fresh mint; an unverifiable
+  // or mismatched one refuses everything (it may still be payable).
+  const signature = (p, addOns) => `${p}|${[...addOns].sort().join(",")}`;
+  const wantedSignature = signature(effectivePlan, effectiveAddOns);
+  for (const h of openCheckoutSessions(db, row.business_id, checkoutRefreshMax(deps))) {
+    let hAddOns = [];
+    try { hAddOns = JSON.parse(h.add_ons_json || "[]"); } catch { hAddOns = []; }
+    if (!Array.isArray(hAddOns) || signature(h.plan, hAddOns) !== wantedSignature) continue;
+    if (typeof stripe.checkout.sessions.retrieve !== "function") {
+      return fail("checkout_supersede_failed");
+    }
+    let live = null;
+    try { live = await retrieveCheckoutSession(stripe, h.session_id); } catch { live = null; }
+    if (!live) return fail("checkout_supersede_failed");
+    if (!sessionBelongsToBusiness(live, row, h)) return fail("checkout_supersede_failed");
+    const liveVerdict = classifyCheckoutSession(live, deps);
+    if (liveVerdict === "paid") {
+      db.prepare("UPDATE ops_businesses SET payment_status = 'paid', updated_at = ? WHERE business_id = ?")
+        .run(nowSec(deps), row.business_id);
+      return fail("already_paid");
+    }
+    if (liveVerdict === "pending") return fail("payment_pending");
+    const liveUrl = typeof live.url === "string" && live.url && live.url.length <= 2048
+      ? live.url : null;
+    const notExpired = !live.expires_at || live.expires_at > nowSec(deps);
+    if (live.status !== "open" || !liveUrl || !notExpired) {
+      // Verifiably dead (expired, or terminal-failed async payment):
+      // record the truth and mint fresh below.
+      db.prepare("UPDATE ops_checkout_sessions SET status = ?, payment_status = ?, updated_at = ? WHERE session_id = ?")
+        .run(liveVerdict === "terminal_failed" ? "failed" : capField(live.status || "expired", 32),
+          capField(live.payment_status || h.payment_status || "unpaid", 32),
+          nowSec(deps), h.session_id);
+      continue;
+    }
+    db.prepare("UPDATE ops_checkout_sessions SET checkout_url = ?, status = 'open', payment_status = ?, updated_at = ? WHERE session_id = ?")
+      .run(liveUrl, capField(live.payment_status || "unpaid", 32), nowSec(deps), h.session_id);
+    const swept = await expireOpenCheckoutSessions(db, row, stripe, deps,
+      { exceptSessionId: h.session_id });
+    if (swept.paid) return fail("already_paid");
+    if (swept.pending) return fail("payment_pending");
+    if (!swept.ok) return fail("checkout_supersede_failed");
+    return {
+      ok: true, business_id: capField(row.business_id, 64), checkout_url: liveUrl,
+      session_id: capField(h.session_id, 128), reused: true,
+    };
+  }
+
+  // New selection supersedes every open link: expire them all
+  // provider-side first. If any may still be payable, mint nothing —
+  // two live links is a double-charge waiting to happen.
+  const swept = await expireOpenCheckoutSessions(db, row, stripe, deps);
+  if (swept.paid) return fail("already_paid");
+  if (swept.pending) return fail("payment_pending");
+  if (!swept.ok) return fail("checkout_supersede_failed");
+
+  const base = (process.env.CONCORD_PUBLIC_URL || "https://concord-os.org").replace(/\/$/, "");
+  const previousSessionId = checkoutSessionsOf(db, row.business_id, 1)[0]?.session_id || "none";
+  const idempotencyKey = `ops-checkout-${sha256(`${row.business_id}|${wantedSignature}|${previousSessionId}`).slice(0, 40)}`;
+  const ttlMinutes = Math.min(1440, Math.max(30,
+    deps.checkoutTtlMinutes || envInt("OPS_CHECKOUT_TTL_MINUTES", 60)));
+  let session;
+  try {
+    session = await stripe.checkout.sessions.create({
+      mode: process.env.OPS_CHECKOUT_MODE || "subscription",
+      line_items: lineItems,
+      expires_at: nowSec(deps) + ttlMinutes * 60,
+      success_url: process.env.OPS_CHECKOUT_SUCCESS_URL || `${base}/checkout/success`,
+      cancel_url: process.env.OPS_CHECKOUT_CANCEL_URL || `${base}/checkout/cancel`,
+      client_reference_id: row.business_id,
+      metadata: {
+        business_id: row.business_id,
+        operator_id: actor.operatorId,
+        plan: effectivePlan,
+        add_ons: effectiveAddOns.join(","),
+      },
+    }, { idempotencyKey });
+  } catch {
+    // Provider failure detail stays server-side; the caller gets a
+    // clean, stable error code only.
+    return fail("payments_provider_error");
+  }
+  // Provider fields are bounded before they are stored or returned:
+  // an oversized id/URL is a provider error, not a result that blows
+  // the tool-result cap.
+  if (!session?.id || typeof session.id !== "string" || session.id.length > 128
+    || !session?.url || typeof session.url !== "string" || session.url.length > 2048) {
+    return fail("payments_provider_error");
+  }
+  const ts = nowSec(deps);
+  const record = () => {
+    db.prepare(
+      `INSERT INTO ops_checkout_sessions (session_id, business_id, operator_id, plan, add_ons_json,
+         checkout_url, status, payment_status, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(session_id) DO UPDATE SET checkout_url = excluded.checkout_url,
+         status = excluded.status, payment_status = excluded.payment_status, updated_at = excluded.updated_at
+       WHERE ops_checkout_sessions.business_id = excluded.business_id`,
+    ).run(session.id, row.business_id, actor.operatorId, effectivePlan,
+      JSON.stringify(effectiveAddOns), session.url, capField(session.status || "open", 32),
+      isPaidEquivalent(session, deps) ? "paid"
+        : capField(session.payment_status || "unpaid", 32), ts, ts);
+    // A provider session id already recorded for another business must
+    // never be adopted by this one.
+    const recorded = db.prepare(
+      "SELECT business_id FROM ops_checkout_sessions WHERE session_id = ?",
+    ).get(session.id);
+    if (!recorded || recorded.business_id !== row.business_id) {
+      throw new Error("checkout_session_business_mismatch");
+    }
+    // Never downgrade a business that got paid while we were creating.
+    const mintedStatus = isPaidEquivalent(session, deps) ? "paid"
+      : isAsyncPaymentPending(session, deps) ? "payment_pending" : "checkout_created";
+    db.prepare(
+      "UPDATE ops_businesses SET payment_status = ?, checkout_session_id = ?, updated_at = ? WHERE business_id = ? AND payment_status != 'paid'",
+    ).run(mintedStatus, session.id, ts, row.business_id);
+    pruneCheckoutHistory(db, row.business_id, deps);
+  };
+  try {
+    if (typeof db.transaction === "function") db.transaction(record)(); else record();
+  } catch {
+    return fail("payments_provider_error");
+  }
+  return { ok: true, business_id: capField(row.business_id, 64), checkout_url: session.url, session_id: session.id };
+}
+
+// Pairing-row retention: dead codes (invalidated/expired, never
+// redeemed) and superseded redeemed rows are pruned by age, and each
+// business keeps at most a bounded history — except the latest
+// redeemed row per identity, which is the live routing binding and
+// is never pruned. Piggybacked, throttled per database like audit.
+const _pairingPruneAt = new WeakMap();
+function maybePrunePairings(db, deps = {}) {
+  const now = nowSec(deps);
+  const interval = deps.pairingPruneIntervalSec !== undefined
+    ? deps.pairingPruneIntervalSec
+    : envInt("OPS_PAIRING_PRUNE_INTERVAL_SEC", 3600);
+  if (interval > 0 && now - (_pairingPruneAt.get(db) || 0) < interval) return;
+  _pairingPruneAt.set(db, now);
+  const days = deps.pairingRetentionDays || envInt("OPS_PAIRING_RETENTION_DAYS", 30);
+  const maxPerBusiness = deps.pairingMaxPerBusiness || envInt("OPS_PAIRING_MAX_PER_BUSINESS", 100);
+  const cutoff = now - days * 86400;
+  try {
+    db.prepare("DELETE FROM ops_pairings WHERE redeemed_by IS NULL AND created_at < ?").run(cutoff);
+    db.prepare(
+      `DELETE FROM ops_pairings
+        WHERE redeemed_by IS NOT NULL AND created_at < ?
+          AND rowid NOT IN (SELECT MAX(rowid) FROM ops_pairings
+                             WHERE redeemed_by IS NOT NULL GROUP BY redeemed_by)`,
+    ).run(cutoff);
+    db.prepare(
+      `DELETE FROM ops_pairings
+        WHERE rowid IN (
+          SELECT rowid FROM (
+            SELECT rowid, ROW_NUMBER() OVER (PARTITION BY business_id ORDER BY rowid DESC) AS rn
+              FROM ops_pairings
+          ) WHERE rn > ?
+        )
+        AND rowid NOT IN (SELECT MAX(rowid) FROM ops_pairings
+                           WHERE redeemed_by IS NOT NULL GROUP BY redeemed_by)`,
+    ).run(maxPerBusiness);
+  } catch { /* retention must not mask the tool result */ }
+}
+
+function telegramBotUsername() {
+  const botRaw = process.env.OPS_TELEGRAM_BOT_USERNAME || "concord_bot";
+  return /^[A-Za-z0-9_]{1,64}$/.test(botRaw) ? botRaw : "concord_bot";
+}
+
+export function customerDeepLink(slug) {
+  const raw = String(slug || "").slice(0, 80);
+  const clean = /^[a-z0-9][a-z0-9-]*$/.test(raw) ? raw : encodeURIComponent(raw);
+  return `https://t.me/${telegramBotUsername()}?start=biz_${clean}`;
+}
+
+function pairingIssue(db, actor, args, deps) {
+  const row = ownBusiness(db, actor, args.business_id);
+  if (!row) return fail("business_not_found");
+  if (args.override !== undefined || args.payment_override !== undefined) {
+    return fail("override_not_permitted");
+  }
+  if (row.payment_status !== "paid" && !row.payment_override_by) {
+    return fail("payment_not_confirmed");
+  }
+  const ts = nowSec(deps);
+  // A fresh code invalidates any still-open earlier code.
+  db.prepare(
+    "UPDATE ops_pairings SET redeemed_at = ? WHERE business_id = ? AND redeemed_at IS NULL",
+  ).run(ts, row.business_id);
+  const alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+  const raw = [...crypto.randomBytes(8)].map((b) => alphabet[b % alphabet.length]).join("");
+  const code = `${raw.slice(0, 4)}-${raw.slice(4)}`;
+  const expires_at = ts + 24 * 60 * 60;
+  db.prepare(
+    "INSERT INTO ops_pairings (id, business_id, operator_id, code_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+  ).run(randomId("pair_"), row.business_id, actor.operatorId, sha256(code.replace("-", "")), expires_at, ts);
+  maybePrunePairings(db, deps);
+  // A malformed/oversized bot username from the environment must not
+  // inflate the deep link or QR payload past the result cap.
+  const deep_link = `https://t.me/${telegramBotUsername()}?start=pair_${code.replace("-", "")}`;
+  const customer_deep_link = customerDeepLink(row.slug);
+  return {
+    ok: true,
+    business_id: capField(row.business_id, 64),
+    code,
+    deep_link,
+    qr_data_url: qrSvgDataUrl(deep_link),
+    customer_deep_link,
+    expires_at,
+  };
+}
+
+async function status(db, actor, args, deps) {
+  const existing = ownBusiness(db, actor, args.business_id);
+  if (!existing) return fail("business_not_found");
+  // Same per-business serialization as checkout.link: a status
+  // refresh (which may expire stale links) never interleaves with a
+  // mint for the same business.
+  return withCheckoutLock(db, existing.business_id, deps, () => statusLocked(db, actor, args, deps));
+}
+
+async function statusLocked(db, actor, args, deps) {
+  let row = ownBusiness(db, actor, args.business_id);
+  if (!row) return fail("business_not_found");
+  // Refresh from every open recorded session — only when money is
+  // live; while off, status is a pure local read and the provider is
+  // never contacted. Sessions whose metadata/client reference do not
+  // match this business never mark it paid.
+  const refreshed = await refreshCheckoutSessions(db, row, deps);
+  maybePrunePairings(db, deps);
+  row = ownBusiness(db, actor, args.business_id);
+  const ts = nowSec(deps);
+  const pairing = db.prepare(
+    `SELECT
+       SUM(CASE WHEN redeemed_at IS NULL AND expires_at > ? THEN 1 ELSE 0 END) AS active,
+       MAX(CASE WHEN redeemed_by IS NOT NULL THEN redeemed_at END) AS last_redeemed_at
+     FROM ops_pairings WHERE business_id = ?`,
+  ).get(ts, row.business_id);
+  const latestRedeemed = db.prepare(
+    `SELECT redeemed_by, redeemed_at FROM ops_pairings
+      WHERE business_id = ? AND redeemed_by IS NOT NULL
+      ORDER BY redeemed_at DESC, rowid DESC LIMIT 1`,
+  ).get(row.business_id);
+  const escalations = db.prepare(
+    "SELECT COUNT(*) AS open FROM ops_escalations WHERE business_id = ? AND status = 'open'",
+  ).get(row.business_id);
+  const recent = db.prepare(
+    "SELECT id, question, status, created_at FROM ops_escalations WHERE business_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 5",
+  ).all(row.business_id).map((e) => ({
+    id: capField(e.id, 64),
+    question: capField(e.question, 300),
+    status: capField(e.status, 32),
+    created_at: safeTimestamp(e.created_at),
+  }));
+  const result = {
+    ok: true,
+    business_id: capField(row.business_id, 64),
+    slug: capField(row.slug, 80),
+    customer_deep_link: customerDeepLink(row.slug),
+    payment_status: capField(row.payment_status, 32),
+    payment_pending: row.payment_status === "payment_pending" || !!refreshed.pending,
+    payment_override: !!row.payment_override_by,
+    checkout_session_id: capField(row.checkout_session_id, 128),
+    checkout_sessions: checkoutSessionsOf(db, row.business_id, 25).map(publicCheckoutSession),
+    ...(refreshed.mismatch ? { checkout_verification: "session_metadata_mismatch" } : {}),
+    ...(refreshed.incomplete ? { checkout_refresh_incomplete: true } : {}),
+    ...(refreshed.expireFailed ? { checkout_supersede_pending: true } : {}),
+    pairing: {
+      active_codes: safeCount(pairing.active),
+      paired: !!latestRedeemed,
+      redeemed_by: capField(latestRedeemed?.redeemed_by, 200),
+      last_redeemed_at: safeTimestamp(pairing.last_redeemed_at),
+    },
+    escalations: { open: safeCount(escalations.open), recent },
+  };
+  // Adaptive shrink under the 16k tool-result cap: drop oldest
+  // session detail first, then escalation detail, then shorten
+  // questions. Counts (escalations.open, active_codes) never shrink.
+  while (serializedChars(result) > OPS_RESULT_CHAR_BUDGET && result.checkout_sessions.length > 1) {
+    result.checkout_sessions.pop();
+    result.truncated = true;
+  }
+  while (serializedChars(result) > OPS_RESULT_CHAR_BUDGET && result.escalations.recent.length > 1) {
+    result.escalations.recent.pop();
+    result.truncated = true;
+  }
+  while (serializedChars(result) > OPS_RESULT_CHAR_BUDGET
+    && result.escalations.recent.some((e) => e.question.length > 40)) {
+    for (const e of result.escalations.recent) e.question = e.question.slice(0, 40);
+    result.truncated = true;
+  }
+  while (serializedChars(result) > OPS_RESULT_CHAR_BUDGET && result.checkout_sessions.length > 0) {
+    result.checkout_sessions.pop();
+    result.truncated = true;
+  }
+  while (serializedChars(result) > OPS_RESULT_CHAR_BUDGET && result.escalations.recent.length > 0) {
+    result.escalations.recent.pop();
+    result.truncated = true;
+  }
+  return result;
+}
+
+const HANDLERS = {
+  "concord.ops.business.create": businessCreate,
+  "concord.ops.business.list": businessList,
+  "concord.ops.agent.configure": agentConfigure,
+  "concord.ops.knowledge.add": knowledgeAdd,
+  "concord.ops.agent.test": agentTest,
+  "concord.ops.checkout.link": checkoutLink,
+  "concord.ops.pairing.issue": pairingIssue,
+  "concord.ops.status": status,
+};
+
+// Per-key token bucket (in-memory; audit rows are the durable record).
+// The map is bounded: idle/full buckets are swept first, then the
+// least-recently-used, so key churn cannot grow it without limit.
+const _buckets = new Map();
+const _redeemAttempts = new Map();
+const _pairedBuckets = new Map();
+const _auditDenialBuckets = new Map();
+function evictRateBuckets(cap, nowMs) {
+  if (_buckets.size < cap) return;
+  for (const [key, bucket] of _buckets) {
+    if (nowMs - bucket.last > 120000) _buckets.delete(key);
+    if (_buckets.size < cap) return;
+  }
+  const oldestFirst = [..._buckets.entries()].sort((x, y) => x[1].last - y[1].last);
+  for (const [key] of oldestFirst) {
+    if (_buckets.size < cap) break;
+    _buckets.delete(key);
+  }
+}
+function rateLimitOk(keyId, deps) {
+  const limit = deps.ratePerMin || envInt("OPS_PROVISION_RATE_PER_MIN", 60);
+  const cap = deps.rateMapCap || envInt("OPS_RATE_MAP_CAP", 10000);
+  const nowMs = deps.now ? deps.now() : Date.now();
+  let bucket = _buckets.get(keyId);
+  if (!bucket) {
+    evictRateBuckets(cap, nowMs);
+    bucket = { tokens: limit, last: nowMs };
+    _buckets.set(keyId, bucket);
+  }
+  bucket.tokens = Math.min(limit, bucket.tokens + ((nowMs - bucket.last) / 60000) * limit);
+  bucket.last = nowMs;
+  if (bucket.tokens < 1) return false;
+  bucket.tokens -= 1;
+  return true;
+}
+export function _resetOpsRateLimits() { _buckets.clear(); _redeemAttempts.clear(); _auditDenialBuckets.clear(); _pairedBuckets.clear(); }
+
+// Paired-owner chat rate limit, per identity: the paired route has no
+// operator key bucket, so without this a paired identity (or a
+// forged/compromised one) could drive agent.test + escalation writes
+// unbounded. Bounded map, same eviction shape as the key buckets.
+function pairedRateLimitOk(identity, deps) {
+  const limit = deps.pairedRatePerMin || envInt("OPS_PAIRED_RATE_PER_MIN", 20);
+  const cap = deps.rateMapCap || envInt("OPS_RATE_MAP_CAP", 10000);
+  const nowMs = deps.now ? deps.now() : Date.now();
+  let bucket = _pairedBuckets.get(identity);
+  if (!bucket) {
+    if (_pairedBuckets.size >= cap) {
+      const oldest = [..._pairedBuckets.entries()].sort((x, y) => x[1].last - y[1].last)[0];
+      if (oldest) _pairedBuckets.delete(oldest[0]);
+    }
+    bucket = { tokens: limit, last: nowMs };
+    _pairedBuckets.set(identity, bucket);
+  }
+  bucket.tokens = Math.min(limit, bucket.tokens + ((nowMs - bucket.last) / 60000) * limit);
+  bucket.last = nowMs;
+  if (bucket.tokens < 1) return false;
+  bucket.tokens -= 1;
+  return true;
+}
+export function _opsRateLimitSize() { return _buckets.size; }
+
+// Denial audit rows are throttled per identity+tool+error: session
+// denials and pairing-redeem failures are reachable by unauthenticated
+// or low-trust callers, so an unthrottled audit insert per attempt is
+// a table-flood vector. The denial itself always stands; only repeat
+// rows inside the window are suppressed. Successes always audit.
+function auditDenialAllowed(rawKey, deps) {
+  const limit = deps.auditDenialPerMin || envInt("OPS_AUDIT_DENIAL_PER_MIN", 10);
+  const nowMs = deps.now ? deps.now() : Date.now();
+  // Bucket keys are bounded no matter what a caller put in them:
+  // anything long collapses to a fixed-size hash.
+  const key = String(rawKey).length > 160
+    ? `h:${sha256(String(rawKey)).slice(0, 40)}` : String(rawKey);
+  let bucket = _auditDenialBuckets.get(key);
+  if (!bucket || nowMs - bucket.windowStart > 60000) {
+    if (_auditDenialBuckets.size >= 10000 && !_auditDenialBuckets.has(key)) {
+      const oldest = [..._auditDenialBuckets.entries()]
+        .sort((x, y) => x[1].windowStart - y[1].windowStart)[0];
+      if (oldest) _auditDenialBuckets.delete(oldest[0]);
+    }
+    bucket = { count: 0, windowStart: nowMs };
+    _auditDenialBuckets.set(key, bucket);
+  }
+  bucket.count += 1;
+  return bucket.count <= limit;
+}
+
+// Audit retention: rows older than OPS_AUDIT_RETENTION_DAYS (90) and
+// rows beyond OPS_AUDIT_MAX_ROWS (100000) are pruned, at most once per
+// OPS_AUDIT_PRUNE_INTERVAL_SEC (3600) per database, piggybacked on an
+// audit write that was happening anyway.
+const _auditPruneAt = new WeakMap();
+function maybePruneAudit(db, deps) {
+  const now = nowSec(deps);
+  const interval = deps.auditPruneIntervalSec !== undefined
+    ? deps.auditPruneIntervalSec
+    : envInt("OPS_AUDIT_PRUNE_INTERVAL_SEC", 3600);
+  if (interval > 0 && now - (_auditPruneAt.get(db) || 0) < interval) return;
+  _auditPruneAt.set(db, now);
+  const days = deps.auditRetentionDays || envInt("OPS_AUDIT_RETENTION_DAYS", 90);
+  const maxRows = deps.auditMaxRows || envInt("OPS_AUDIT_MAX_ROWS", 100000);
+  try {
+    db.prepare("DELETE FROM ops_audit WHERE created_at < ?").run(now - days * 86400);
+    db.prepare(
+      "DELETE FROM ops_audit WHERE rowid IN (SELECT rowid FROM ops_audit ORDER BY rowid DESC LIMIT -1 OFFSET ?)",
+    ).run(maxRows);
+  } catch { /* retention must not mask the tool result */ }
+}
+
+// Audit tool names come from a fixed vocabulary. An unknown name is
+// attacker-chosen text: storing it verbatim lets each variant mint a
+// fresh throttle bucket (and bloats the row), so every unknown tool
+// normalizes to one bucket and one stored value.
+const OPS_AUDIT_TOOLS = new Set([
+  ...OPS_TOOL_NAMES,
+  "concord.ops.session",
+  "concord.ops.pairing.redeem",
+  "concord.ops.pairing.message",
+  "concord.ops.pairing.unpair",
+  "concord.ops.customer.start",
+  "concord.ops.customer.message",
+]);
+export function normalizeOpsAuditTool(tool) {
+  return OPS_AUDIT_TOOLS.has(tool) ? tool : "unknown_tool";
+}
+
+function audit(db, actor, tool, businessId, result, deps, opts = {}) {
+  if (!result.ok && opts.throttleKey && !auditDenialAllowed(opts.throttleKey, deps)) return;
+  try {
+    db.prepare(
+      "INSERT INTO ops_audit (id, operator_id, key_id, actor_id, tool, business_id, result, error, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    ).run(randomId("aud_"),
+      actor?.operatorId ? String(actor.operatorId).slice(0, 128) : null,
+      actor?.keyId ? String(actor.keyId).slice(0, 128) : null,
+      String(actor?.userId || (actor?.operatorId ? `ops:${actor.operatorId}` : "")).slice(0, 128) || null,
+      normalizeOpsAuditTool(tool),
+      businessId ? String(businessId).slice(0, 128) : null,
+      result.ok ? "ok" : "error",
+      result.ok ? null : String(result.error || "error").slice(0, 80), nowSec(deps));
+    maybePruneAudit(db, deps);
+  } catch { /* audit failure must not mask the tool result */ }
+}
+
+/**
+ * Audit a denial decided outside dispatch (MCP session/guard layer)
+ * against whoever is identifiable: a live/revoked/non-scoped operator
+ * key, or a plain authenticated user probing provisioning tools.
+ */
+export function auditOpsGuardDenial(db, actor, tool, args, error, deps = {}) {
+  if (!db || !tool) return;
+  try {
+    ensureOpsSchema(db);
+    const code = String(error || "denied").split(":")[0].trim().slice(0, 80) || "denied";
+    const identity = String(actor?.keyId || actor?.operatorId || actor?.userId || "anonymous").slice(0, 128);
+    const normalizedTool = normalizeOpsAuditTool(tool);
+    audit(db, actor, normalizedTool,
+      typeof args?.business_id === "string" ? args.business_id : null, fail(code), deps,
+      { throttleKey: `guard|${identity}|${normalizedTool}|${code}` });
+  } catch { /* denial still stands without its audit row */ }
+}
+
+/**
+ * Dispatch one provisioning tool call. Revalidates the key in the
+ * database on every call, enforces tenant isolation inside each
+ * handler, rate-limits per key, and audits every outcome.
+ */
+export async function dispatchOpsTool(db, actor, toolName, args = {}, deps = {}) {
+  const businessId = typeof args?.business_id === "string" ? args.business_id : null;
+  if (!db) return fail("database_unavailable");
+  ensureOpsSchema(db);
+  const finish = (rawResult) => {
+    // Every ops result serializes under the MCP host's 16k cap, even
+    // with hostile stored/provider fields: handlers bound their own
+    // fields, and this is the backstop that keeps the invariant true
+    // for any field a handler missed.
+    let result = rawResult;
+    if (serializedChars(result) > OPS_RESULT_CHAR_BUDGET) {
+      result = {
+        ok: !!result?.ok,
+        ...(result?.error ? { error: String(result.error).slice(0, 80) } : {}),
+        ...(result?.business_id ? { business_id: capField(result.business_id, 64) } : {}),
+        truncated: true,
+      };
+    }
+    // Denial rows are throttled per identity + normalized tool +
+    // error: unknown-tool variants and repeat denials share one
+    // bucket instead of flooding the audit table. Successes always
+    // audit.
+    const identity = String(actor?.keyId || actor?.operatorId || actor?.userId || "anonymous").slice(0, 128);
+    audit(db, actor, toolName, businessId, result, deps,
+      result.ok ? {} : {
+        throttleKey: `dispatch|${identity}|${normalizeOpsAuditTool(toolName)}|${String(result.error || "error").slice(0, 80)}`,
+      });
+    return result;
+  };
+
+  if (!OPS_TOOL_NAMES.includes(toolName)) return finish(fail("unknown_tool"));
+  if (!isOpsActor(actor)) return finish(fail("operator_scope_required"));
+  // Instant revoke: the session actor is only a claim; the row decides.
+  const row = db.prepare("SELECT * FROM ops_operator_keys WHERE key_id = ?").get(actor.keyId);
+  if (!row || row.revoked_at || row.operator_id !== actor.operatorId) {
+    return finish(fail("operator_key_revoked"));
+  }
+  if (!actorFromKeyRow(row).scopes.includes(OPS_SCOPE)) return finish(fail("operator_scope_required"));
+  if (!rateLimitOk(actor.keyId, deps)) return finish(fail("rate_limited"));
+
+  try {
+    return finish(await HANDLERS[toolName](db, actor, args || {}, deps));
+  } catch (err) {
+    return finish(fail("tool_failed", { message: String(err?.message || err).slice(0, 200) }));
+  }
+}
+
+// ── Admin-side helpers (never reachable through the operator scope) ─────────
+
+/**
+ * Record a payment override. Owner/admin only, and never the operator
+ * who owns the business: a provisioner cannot self-approve pairing.
+ */
+export function setPaymentOverride(db, businessId, { by, role } = {}, deps = {}) {
+  ensureOpsSchema(db);
+  if (role !== "owner" && role !== "admin") return fail("override_requires_owner_or_admin");
+  if (!by) return fail("override_actor_required");
+  const row = db.prepare("SELECT * FROM ops_businesses WHERE business_id = ?").get(String(businessId || ""));
+  if (!row) return fail("business_not_found");
+  if (row.operator_id === by) return fail("operator_cannot_self_override");
+  db.prepare("UPDATE ops_businesses SET payment_override_by = ?, payment_override_at = ?, updated_at = ? WHERE business_id = ?")
+    .run(String(by), nowSec(deps), nowSec(deps), row.business_id);
+  return { ok: true, business_id: row.business_id, payment_override_by: String(by) };
+}
+
+// Failed redeem attempts per redeemer identity, bounded like the rate
+// map: pairing codes are short, so guessing must get expensive.
+function redeemThrottled(redeemedBy, deps) {
+  const nowMs = deps.now ? deps.now() : Date.now();
+  const entry = _redeemAttempts.get(redeemedBy);
+  if (!entry) return false;
+  if (nowMs - entry.windowStart > 600000) { _redeemAttempts.delete(redeemedBy); return false; }
+  return entry.failures >= 10;
+}
+function noteRedeemFailure(redeemedBy, deps) {
+  const nowMs = deps.now ? deps.now() : Date.now();
+  if (_redeemAttempts.size >= 10000 && !_redeemAttempts.has(redeemedBy)) {
+    const oldest = [..._redeemAttempts.entries()].sort((x, y) => x[1].windowStart - y[1].windowStart)[0];
+    if (oldest) _redeemAttempts.delete(oldest[0]);
+  }
+  const entry = _redeemAttempts.get(redeemedBy);
+  if (!entry || nowMs - entry.windowStart > 600000) {
+    _redeemAttempts.set(redeemedBy, { failures: 1, windowStart: nowMs });
+  } else entry.failures += 1;
+}
+
+/**
+ * Redeem a pairing code, binding the business to its owner identity.
+ * Single-use and 24h-bounded; the stored value is only a hash. Every
+ * attempt is audited; repeated failures from one identity throttle.
+ */
+export function redeemPairingCode(db, code, { redeemedBy } = {}, deps = {}) {
+  ensureOpsSchema(db);
+  const redeemer = redeemedBy ? String(redeemedBy).slice(0, 200) : null;
+  const finish = (result, row) => {
+    audit(db, { operatorId: row?.operator_id || null, userId: redeemer },
+      "concord.ops.pairing.redeem", row?.business_id || null, result, deps,
+      { throttleKey: `redeem|${redeemer || "anonymous"}` });
+    if (!result.ok && redeemer) noteRedeemFailure(redeemer, deps);
+    if (result.ok && redeemer) _redeemAttempts.delete(redeemer);
+    return result;
+  };
+  const normalized = String(code || "").replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+  if (!normalized || !redeemer) return finish(fail("invalid_pairing_code"), null);
+  if (redeemThrottled(redeemer, deps)) return finish(fail("too_many_attempts"), null);
+  const row = db.prepare("SELECT * FROM ops_pairings WHERE code_hash = ?").get(sha256(normalized));
+  if (!row || row.redeemed_at) return finish(fail("invalid_pairing_code"), row || null);
+  if (row.expires_at <= nowSec(deps)) return finish(fail("pairing_code_expired"), row);
+  // Redeem + revocation are one transaction: the new binding
+  // supersedes this identity's older bindings AND revokes every
+  // prior owner's binding to this business, so re-pairing a business
+  // to a new owner cuts the previous owner off in the same instant
+  // the new one lands — never both routed, never a window with the
+  // old binding live under the new code.
+  const bind = () => {
+    const info = db.prepare("UPDATE ops_pairings SET redeemed_at = ?, redeemed_by = ? WHERE id = ? AND redeemed_at IS NULL")
+      .run(nowSec(deps), redeemer, row.id);
+    if (!info.changes) return false;
+    db.prepare("DELETE FROM ops_pairings WHERE redeemed_by = ? AND id != ?").run(redeemer, row.id);
+    db.prepare(
+      "DELETE FROM ops_pairings WHERE business_id = ? AND redeemed_by IS NOT NULL AND id != ?",
+    ).run(row.business_id, row.id);
+    return true;
+  };
+  let bound;
+  try {
+    bound = typeof db.transaction === "function" ? db.transaction(bind)() : bind();
+  } catch { bound = false; }
+  if (!bound) return finish(fail("invalid_pairing_code"), row);
+  maybePrunePairings(db, deps);
+  const business = db.prepare("SELECT * FROM ops_businesses WHERE business_id = ?").get(row.business_id);
+  return finish({
+    ok: true,
+    business_id: capField(row.business_id, 64),
+    slug: capField(business?.slug, 80),
+    operator_id: capField(row.operator_id, 128),
+    redeemed_by: redeemer,
+  }, row);
+}
+
+/**
+ * Production caller seam for pairing deep links: a Telegram
+ * `/start pair_<code>` message (the deep link pairing.issue mints).
+ * Returns null for any other text so the chat pipeline proceeds;
+ * otherwise the redeem result. Wired in routes/channels.js.
+ */
+export function handlePairingStart(db, text, { redeemedBy } = {}, deps = {}) {
+  const match = PAIRING_START_RE.exec(String(text || ""));
+  if (!match) return null;
+  return redeemPairingCode(db, match[1], { redeemedBy }, deps);
+}
+
+const PAIRING_START_RE = /^\s*\/start(?:@[A-Za-z0-9_]+)?\s+pair_([A-Za-z0-9-]{8,32})\s*$/;
+
+/** True when a message is a pairing deep-link command (any chat type). */
+export function isPairingStartText(text) {
+  return PAIRING_START_RE.test(String(text || ""));
+}
+
+// A pairing code is a credential wherever it appears — embedded in a
+// sentence, a pasted deep link, a caption, a callback payload, or as
+// the bare formatted code. Any of those shapes must be swallowed by
+// the channel layer, never routed into chat/agent pipelines (where it
+// could be logged, echoed, or harvested). Only the exact anchored
+// /start form redeems; embedded forms never do.
+//
+// The scan is deliberately substring-based, not boundary-based: a
+// code glued to other alphanumerics ("xpair_ABCD2345",
+// "xxABCD-2345yy") is still the credential. Before matching, text is
+// normalized so encoded/spaced/unicode transcriptions collapse to
+// the canonical shapes: percent/entity/escape decoding (repeated,
+// so double-encoding too), NFKD (fullwidth, math-bold, circled),
+// combining-mark and zero-width stripping, Cyrillic/Greek confusable
+// folding, and unicode dash/space folding. Base64/hex tokens are
+// decoded one level and rescanned. Non-canonical separators (space,
+// dot, slash, spaced singles) require a digit in the code where the
+// shape would otherwise match ordinary prose ("pair students",
+// "the fresh bun"); the canonical pair_/hyphen shapes and fully
+// spaced singles match regardless. Residual: an all-letter code in a
+// non-canonical separator shape, or a bare contiguous all-letter
+// token, is indistinguishable from ordinary words and is not caught.
+const PAIRING_CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+const PAIRING_EMBEDDED_RE = /pair_[A-Za-z0-9]{8}/i;
+const PAIRING_BARE_CODE_RE = new RegExp(
+  `[${PAIRING_CODE_CHARS}]{4}-[${PAIRING_CODE_CHARS}]{4}`, "i");
+const PAIRING_PAIR_SEP_RE = /pair([\s._-]+)([A-Za-z0-9]{8})/gi;
+const PAIRING_SPACED_CODE_RE = /pair[\s._-]*[A-Za-z0-9](?:[ \t][A-Za-z0-9]){7}/i;
+const PAIRING_SPACED_PAIR_RE = new RegExp(
+  "(p[\\s._\\-]*a[\\s._\\-]*i[\\s._\\-]*r)"
+  + "(?:[\\s._\\-]+([A-Za-z0-9]{8})|[\\s._\\-]*([A-Za-z0-9](?:[ \\t][A-Za-z0-9]){7}))",
+  "gi");
+const PAIRING_SPACED_SINGLES_RE = new RegExp(
+  `(?:^|[^A-Za-z0-9])(?:[${PAIRING_CODE_CHARS}][ \\t]){7}[${PAIRING_CODE_CHARS}](?![A-Za-z0-9])`, "i");
+const PAIRING_SPACED_SINGLES_HYPHEN_RE = new RegExp(
+  `(?:^|[^A-Za-z0-9])(?:[${PAIRING_CODE_CHARS}][ \\t]){3}[${PAIRING_CODE_CHARS}]`
+  + `[ \\t]*-[ \\t]*(?:[${PAIRING_CODE_CHARS}][ \\t]){3}[${PAIRING_CODE_CHARS}](?![A-Za-z0-9])`, "i");
+// Eight code chars with optional single separators between them
+// (contiguous, grouped, or spaced); analyzed per match below.
+const PAIRING_GENERIC_RE = new RegExp(
+  `(?:^|[^A-Za-z0-9])([${PAIRING_CODE_CHARS}](?:[ \\t._/\\\\-]?[${PAIRING_CODE_CHARS}]){7})(?![A-Za-z0-9])`,
+  "gi");
+// Groups split by a spaced hyphen or spaced alternate separator.
+const PAIRING_ALT_GROUP_RE = new RegExp(
+  `(?:^|[^A-Za-z0-9])([${PAIRING_CODE_CHARS}]{4})`
+  + `(?:[ \\t]+-[ \\t]*|[ \\t]*-[ \\t]+|[ \\t]*[._/\\\\][ \\t]*)`
+  + `([${PAIRING_CODE_CHARS}]{4})(?![A-Za-z0-9])`, "gi");
+
+const PAIRING_CONFUSABLES = {
+  // Cyrillic lookalikes
+  "\u0410": "A", "\u0412": "B", "\u0421": "C", "\u0415": "E", "\u041D": "H",
+  "\u041A": "K", "\u041C": "M", "\u041E": "O", "\u0420": "P", "\u0422": "T",
+  "\u0425": "X", "\u0430": "a", "\u0435": "e", "\u043E": "o", "\u0440": "p",
+  "\u0441": "c", "\u0445": "x", "\u0443": "y", "\u0456": "i", "\u0458": "j",
+  "\u04BB": "h", "\u0455": "s",
+  // Greek lookalikes
+  "\u0391": "A", "\u0392": "B", "\u0395": "E", "\u0397": "H", "\u0399": "I",
+  "\u039A": "K", "\u039C": "M", "\u039D": "N", "\u039F": "O", "\u03A1": "P",
+  "\u03A4": "T", "\u03A7": "X", "\u0396": "Z", "\u03B1": "a", "\u03BF": "o",
+  "\u03C1": "p", "\u03C4": "t", "\u03C7": "x", "\u03BD": "v", "\u03BA": "k",
+  "\u03B5": "e", "\u03B9": "i",
+};
+
+function pairingCodePoint(n) {
+  return Number.isInteger(n) && n >= 0 && n <= 0x10ffff
+    && !(n >= 0xd800 && n <= 0xdfff) ? String.fromCodePoint(n) : "";
+}
+
+function decodePairingEncodings(s) {
+  let out = s;
+  for (let i = 0; i < 3; i++) {
+    const next = out
+      .replace(/&#x([0-9a-f]{1,6});/gi, (_, h) => pairingCodePoint(parseInt(h, 16)))
+      .replace(/&#(\d{1,7});/g, (_, d) => pairingCodePoint(parseInt(d, 10)))
+      .replace(/\\u\{([0-9a-f]{1,6})\}/gi, (_, h) => pairingCodePoint(parseInt(h, 16)))
+      .replace(/\\u([0-9a-f]{4})/gi, (_, h) => pairingCodePoint(parseInt(h, 16)))
+      .replace(/\\x([0-9a-f]{2})/gi, (_, h) => pairingCodePoint(parseInt(h, 16)))
+      .replace(/%([0-9a-f]{2})/gi, (_, h) => String.fromCharCode(parseInt(h, 16)));
+    if (next === out) break;
+    out = next;
+  }
+  return out;
+}
+
+function normalizePairingScanText(s) {
+  let out = decodePairingEncodings(s).normalize("NFKD");
+  out = out.replace(/\p{M}/gu, "");
+  // Zero-width / format characters cannot hide inside a code.
+  out = out.replace(/[\u00ad\u061c\u115f\u1160\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff\ufff9-\ufffb]/g, "");
+  out = [...out].map((ch) => PAIRING_CONFUSABLES[ch] || ch).join("");
+  out = out
+    .replace(/[\u2010-\u2015\u2212\u2043\u30fc]/g, "-")
+    .replace(/\u2017/g, "_")
+    .replace(/[\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]/g, " ");
+  return out;
+}
+
+function pairingScanNormalized(s) {
+  if (PAIRING_EMBEDDED_RE.test(s) || PAIRING_BARE_CODE_RE.test(s)) return true;
+  if (PAIRING_SPACED_CODE_RE.test(s)) return true;
+  for (const m of s.matchAll(PAIRING_SPACED_PAIR_RE)) {
+    // Spaced "p a i r" or a spaced code is distinctive; plain
+    // "pair <word>" is prose unless the code carries a digit.
+    if (m[3] || /[\s._-]/.test(m[1]) || /[0-9]/.test(m[2] || "")) return true;
+  }
+  if (PAIRING_SPACED_SINGLES_RE.test(s) || PAIRING_SPACED_SINGLES_HYPHEN_RE.test(s)) return true;
+  for (const m of s.matchAll(PAIRING_PAIR_SEP_RE)) {
+    // "pair-CODE"/"pair_CODE" is distinctive; "pair CODE" with a
+    // space/dot separator needs a digit ("pair students" is prose).
+    if (/^[-_]+$/.test(m[1]) || /[0-9]/.test(m[2])) return true;
+  }
+  for (const m of s.matchAll(PAIRING_GENERIC_RE)) {
+    const body = m[1];
+    const separators = body.replace(/[A-Za-z0-9]/g, "").length;
+    const hasDigit = /[2-9]/.test(body);
+    if (separators === 0 && hasDigit && /[A-Za-z]/.test(body)) return true;
+    if (separators >= 1 && hasDigit) return true;
+  }
+  for (const m of s.matchAll(PAIRING_ALT_GROUP_RE)) {
+    if (/[2-9]/.test(m[1] + m[2])) return true;
+  }
+  return false;
+}
+
+// One level of base64/hex token decoding, rescanned by the caller.
+// Only printable decodings count, so ordinary long words that happen
+// to be valid base64 do not produce phantom matches.
+function decodedPairingVariants(s) {
+  const variants = [];
+  const tokens = (s.match(/[A-Za-z0-9+/=_-]{16,}/g) || []).slice(0, 50);
+  for (const token of tokens) {
+    try {
+      if (/^[0-9a-f]+$/i.test(token) && token.length % 2 === 0) {
+        const decoded = Buffer.from(token, "hex").toString("latin1");
+        if (/^[\x20-\x7e\s]+$/.test(decoded)) variants.push(decoded);
+      } else {
+        const b64 = token.replace(/-/g, "+").replace(/_/g, "/");
+        const decoded = Buffer.from(b64, "base64").toString("utf8");
+        if (decoded && /^[\x20-\x7e\s]+$/.test(decoded)) variants.push(decoded);
+      }
+    } catch { /* undecodable token: not a variant */ }
+  }
+  return variants;
+}
+
+export function containsPairingCodeText(text) {
+  const s = String(text || "");
+  if (PAIRING_START_RE.test(s)) return true;
+  if (pairingScanNormalized(normalizePairingScanText(s))) return true;
+  for (const variant of decodedPairingVariants(s)) {
+    if (pairingScanNormalized(normalizePairingScanText(variant))) return true;
+  }
+  return false;
+}
+
+/**
+ * True when any string anywhere in an inbound payload (values and
+ * object keys) carries a pairing code. The scan is iterative with an
+ * explicit stack — nesting depth cannot overflow it or hide a code
+ * past a depth cutoff — and bounded by a node budget; a payload too
+ * large to scan fully fails closed (treated as carrying a code and
+ * swallowed) rather than routing unscanned text into chat.
+ */
+export function payloadContainsPairingCode(value) {
+  const MAX_NODES = 100000;
+  const seen = new WeakSet();
+  const stack = [value];
+  let nodes = 0;
+  while (stack.length) {
+    const current = stack.pop();
+    nodes += 1;
+    if (nodes > MAX_NODES) return true;
+    if (typeof current === "string") {
+      if (containsPairingCodeText(current)) return true;
+      continue;
+    }
+    if (!current || typeof current !== "object") continue;
+    if (seen.has(current)) continue;
+    seen.add(current);
+    if (Array.isArray(current)) {
+      for (const item of current) stack.push(item);
+    } else {
+      for (const [key, item] of Object.entries(current)) {
+        if (containsPairingCodeText(key)) return true;
+        stack.push(item);
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * The business most recently paired to an owner identity
+ * (e.g. "telegram:<userId>"), or null. This is the routing binding
+ * redeem creates: later messages from that identity belong to the
+ * business agent, not the generic chat pipeline.
+ */
+export function pairedBusinessForIdentity(db, redeemedBy) {
+  if (!db || !redeemedBy) return null;
+  ensureOpsSchema(db);
+  return db.prepare(
+    `SELECT b.* FROM ops_pairings p
+       JOIN ops_businesses b ON b.business_id = p.business_id
+      WHERE p.redeemed_by = ? AND p.redeemed_at IS NOT NULL
+      ORDER BY p.redeemed_at DESC, p.rowid DESC LIMIT 1`,
+  ).get(String(redeemedBy).slice(0, 200)) || null;
+}
+
+/**
+ * Unpair a business: revoke its live owner binding(s) and invalidate
+ * any still-open codes. Owner/admin only, and never the operator who
+ * provisioned the business (a provisioner cannot cut the owner off
+ * through this path; the admin CLI is the route). Audited.
+ */
+export function unpairBusiness(db, businessId, { by, role } = {}, deps = {}) {
+  ensureOpsSchema(db);
+  if (role !== "owner" && role !== "admin") return fail("unpair_requires_owner_or_admin");
+  if (!by) return fail("unpair_actor_required");
+  const row = db.prepare("SELECT * FROM ops_businesses WHERE business_id = ?").get(String(businessId || ""));
+  if (!row) return fail("business_not_found");
+  if (row.operator_id === by) return fail("operator_cannot_unpair");
+  const ts = nowSec(deps);
+  const revoke = () => {
+    const bindings = db.prepare(
+      "DELETE FROM ops_pairings WHERE business_id = ? AND redeemed_by IS NOT NULL",
+    ).run(row.business_id).changes;
+    const codes = db.prepare(
+      "UPDATE ops_pairings SET redeemed_at = ? WHERE business_id = ? AND redeemed_at IS NULL",
+    ).run(ts, row.business_id).changes;
+    return { bindings, codes };
+  };
+  const { bindings, codes } = typeof db.transaction === "function"
+    ? db.transaction(revoke)() : revoke();
+  const result = {
+    ok: true, business_id: capField(row.business_id, 64),
+    unpaired_bindings: bindings, invalidated_codes: codes,
+  };
+  audit(db, { operatorId: row.operator_id, userId: String(by).slice(0, 128) },
+    "concord.ops.pairing.unpair", row.business_id, result, deps);
+  return result;
+}
+
+/**
+ * Owner self-unpair: the paired identity revokes its own binding
+ * (e.g. a private /unpair command). Only ever touches that identity's
+ * rows. Audited.
+ */
+export function unpairPairedIdentity(db, redeemedBy, deps = {}) {
+  ensureOpsSchema(db);
+  const identity = redeemedBy ? String(redeemedBy).slice(0, 200) : null;
+  if (!identity) return fail("identity_required");
+  const row = pairedBusinessForIdentity(db, identity);
+  const bindings = db.prepare(
+    "DELETE FROM ops_pairings WHERE redeemed_by = ?",
+  ).run(identity).changes;
+  const result = {
+    ok: true,
+    business_id: capField(row?.business_id, 64),
+    unpaired_bindings: bindings,
+  };
+  audit(db, { operatorId: row?.operator_id || null, userId: identity },
+    "concord.ops.pairing.unpair", row?.business_id || null, result, deps);
+  return result;
+}
+
+/**
+ * Answer one message from a paired owner identity through the
+ * business agent (same honesty/never-say/escalation rules as
+ * agent.test). Returns null when the identity is not paired, so the
+ * caller falls through to its normal pipeline. Audited per message.
+ */
+export async function answerPairedBusinessMessage(db, redeemedBy, text, deps = {}) {
+  const row = pairedBusinessForIdentity(db, redeemedBy);
+  if (!row) return null;
+  if (row.payment_status !== "paid" && !row.payment_override_by) {
+    return {
+      ok: false, error: "customer_entry_unavailable", business_id: row.business_id,
+      slug: row.slug, redeemed_by: String(redeemedBy).slice(0, 200),
+      answer: "This business link isn't active right now. Please check the link and try again.",
+    };
+  }
+  const question = String(text || "").trim().slice(0, 1000);
+  if (!question) return null;
+  const actor = { operatorId: row.operator_id, userId: String(redeemedBy).slice(0, 200) };
+  // A pairing code embedded in a paired message is swallowed here too:
+  // it must never reach the agent or be persisted as an escalation.
+  if (containsPairingCodeText(question)) {
+    const result = fail("pairing_code_swallowed", {
+      business_id: row.business_id,
+      answer: "Pairing codes are only accepted as a private /start command. This message was not processed.",
+    });
+    audit(db, actor, "concord.ops.pairing.message", row.business_id, result, deps,
+      { throttleKey: `paired-code|${actor.userId}` });
+    return { ...result, slug: row.slug, redeemed_by: actor.userId };
+  }
+  if (!pairedRateLimitOk(actor.userId, deps)) {
+    const result = fail("rate_limited", {
+      business_id: row.business_id,
+      answer: "Too many messages right now — please wait a minute and try again.",
+    });
+    audit(db, actor, "concord.ops.pairing.message", row.business_id, result, deps,
+      { throttleKey: `paired-rate|${actor.userId}` });
+    return { ...result, slug: row.slug, redeemed_by: actor.userId };
+  }
+  const result = await agentTest(db, actor, { business_id: row.business_id, question }, deps, { alertEscalations: true, askerIdentity: actor.userId });
+  audit(db, actor, "concord.ops.pairing.message", row.business_id, result, deps);
+  return { ...result, slug: row.slug, redeemed_by: actor.userId };
+}
+
+// ── Customer routing ─────────────────────────────────────────────────────
+// A customer enters through the per-business deep link
+// (/start biz_<slug> on the shared bot; branded mode changes the
+// agent's name/greeting, not the entry). The route binds that customer
+// identity to exactly one business — re-entering through another
+// business's link switches it — and later private messages answer
+// through that business's agent under the same honesty, never-say,
+// escalation, audit, and rate-limit rules as the paired owner path.
+// Entry requires the same payment/override gate as pairing: an unpaid
+// business has no live customer agent.
+
+const CUSTOMER_START_RE = /^\s*\/start(?:@[A-Za-z0-9_]+)?\s+biz_([a-z0-9][a-z0-9-]{0,79})\s*$/;
+
+export function isCustomerStartText(text) {
+  return CUSTOMER_START_RE.test(String(text || ""));
+}
+
+function customerBusinessActive(row) {
+  return !!row && (row.payment_status === "paid" || !!row.payment_override_by);
+}
+
+/**
+ * Handle a customer deep-link start. Returns null when the text is not
+ * a customer start, so the caller falls through. Audited; unknown or
+ * inactive slugs get one indistinguishable refusal (no enumeration of
+ * which businesses exist or their payment state).
+ */
+export function handleCustomerStart(db, text, { customerId } = {}, deps = {}) {
+  const match = CUSTOMER_START_RE.exec(String(text || ""));
+  if (!match) return null;
+  ensureOpsSchema(db);
+  const identity = customerId ? String(customerId).slice(0, 200) : null;
+  if (identity && !pairedRateLimitOk(`customer-start:${identity}`, deps)) {
+    const result = fail("rate_limited", {
+      answer: "Too many messages right now — please wait a minute and try again.",
+    });
+    audit(db, { operatorId: null, userId: identity }, "concord.ops.customer.start", null, result, deps,
+      { throttleKey: `customer-start-rate|${identity}` });
+    return result;
+  }
+  const row = db.prepare("SELECT * FROM ops_businesses WHERE slug = ?").get(match[1]) || null;
+  const actor = { operatorId: row?.operator_id || null, userId: identity };
+  if (!identity || !customerBusinessActive(row)) {
+    // A failed switch clears any previous route: the next message
+    // must not silently go to the earlier business.
+    if (identity) {
+      try { db.prepare("DELETE FROM ops_customer_routes WHERE identity = ?").run(identity); } catch { /* refusal stands */ }
+    }
+    const result = fail("customer_entry_unavailable", {
+      answer: "That business link isn't active right now. Please check the link and try again.",
+    });
+    audit(db, actor, "concord.ops.customer.start", row?.business_id || null, result, deps,
+      { throttleKey: `customer-start|${identity || "anon"}` });
+    return result;
+  }
+  const ts = nowSec(deps);
+  db.prepare(
+    `INSERT INTO ops_customer_routes (identity, business_id, operator_id, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(identity) DO UPDATE SET business_id = excluded.business_id,
+       operator_id = excluded.operator_id, updated_at = excluded.updated_at`,
+  ).run(identity, row.business_id, row.operator_id, ts, ts);
+  const business = publicBusiness(row);
+  const greeting = business.config?.greeting
+    || `Hi, you're chatting with ${business.config?.branded_name || business.name}. Ask me anything about the business.`;
+  const result = {
+    ok: true,
+    business_id: capField(row.business_id, 64),
+    slug: capField(row.slug, 80),
+    answer: applyNeverSay(greeting, business.config?.never_say || []).slice(0, 4000),
+  };
+  audit(db, actor, "concord.ops.customer.start", row.business_id, result, deps);
+  return result;
+}
+
+/** The business a customer identity is currently routed to, or null. */
+export function customerBusinessForIdentity(db, customerId) {
+  if (!db || !customerId) return null;
+  ensureOpsSchema(db);
+  return db.prepare(
+    `SELECT b.* FROM ops_customer_routes r
+       JOIN ops_businesses b ON b.business_id = r.business_id
+      WHERE r.identity = ?`,
+  ).get(String(customerId).slice(0, 200)) || null;
+}
+
+/**
+ * Answer one customer message through the routed business's agent.
+ * Returns null when the identity has no customer route (or the
+ * business is no longer active), so the caller falls through.
+ */
+export async function answerCustomerBusinessMessage(db, customerId, text, deps = {}) {
+  const row = customerBusinessForIdentity(db, customerId);
+  if (!row) return null;
+  if (!pairedRateLimitOk(`customer:${String(customerId).slice(0, 200)}`, deps)) {
+    const actor = { operatorId: row.operator_id, userId: String(customerId).slice(0, 200) };
+    const result = fail("rate_limited", {
+      business_id: row.business_id,
+      answer: "Too many messages right now — please wait a minute and try again.",
+    });
+    audit(db, actor, "concord.ops.customer.message", row.business_id, result, deps,
+      { throttleKey: `customer-rate|${actor.userId}` });
+    return { ...result, slug: row.slug };
+  }
+  if (!customerBusinessActive(row)) {
+    const actor = { operatorId: row.operator_id, userId: String(customerId).slice(0, 200) };
+    const result = fail("customer_entry_unavailable", {
+      business_id: row.business_id,
+      answer: "This business link isn't active right now. Please check the link and try again.",
+    });
+    audit(db, actor, "concord.ops.customer.message", row.business_id, result, deps,
+      { throttleKey: `customer-inactive|${actor.userId}` });
+    return { ...result, slug: row.slug };
+  }
+  const question = String(text || "").trim().slice(0, 1000);
+  if (!question) return null;
+  const actor = { operatorId: row.operator_id, userId: String(customerId).slice(0, 200) };
+  if (containsPairingCodeText(question)) {
+    const result = fail("pairing_code_swallowed", {
+      business_id: row.business_id,
+      answer: "That code can't be used here. This message was not processed.",
+    });
+    audit(db, actor, "concord.ops.customer.message", row.business_id, result, deps,
+      { throttleKey: `customer-code|${actor.userId}` });
+    return { ...result, slug: row.slug };
+  }
+  const result = await agentTest(db, actor, { business_id: row.business_id, question }, deps,
+    { alertEscalations: true, askerIdentity: actor.userId });
+  audit(db, actor, "concord.ops.customer.message", row.business_id, result, deps);
+  return { ...result, slug: row.slug };
+}
+
+// Minimal argument-shape validation mirroring the MCP input schemas.
+// The SDK rejects malformed calls before the tool handler runs, so
+// without this pre-check those rejections would leave no audit row;
+// the host audits a failure here and still lets the SDK answer.
+const OPS_ARG_SPECS = {
+  "concord.ops.business.create": { required: { name: "string", type: "string", owner_contact: "object", escalation_contact: "object" }, hours: ["string", "object"] },
+  "concord.ops.business.list": { optional: { limit: "int", offset: "int" } },
+  "concord.ops.agent.configure": {
+    required: { business_id: "string" },
+    optional: { mode: "mode", branded_name: "nullable-string", greeting: "nullable-string", avatar_url: "nullable-string", tone: "nullable-string", never_say: "nullable-string-array" },
+  },
+  "concord.ops.knowledge.add": {
+    required: { business_id: "string" },
+    optional: { text: "string", url: "string", file: "object" },
+  },
+  "concord.ops.agent.test": { required: { business_id: "string", question: "string" } },
+  "concord.ops.checkout.link": {
+    required: { business_id: "string", plan: "string" },
+    optional: { add_ons: "string-array" },
+  },
+  "concord.ops.pairing.issue": { required: { business_id: "string" } },
+  "concord.ops.status": { required: { business_id: "string" } },
+};
+
+function argTypeOk(value, kind) {
+  switch (kind) {
+    case "string": return typeof value === "string";
+    case "number": return typeof value === "number" && Number.isFinite(value);
+    case "int": return Number.isInteger(value);
+    case "mode": return value === "shared" || value === "branded";
+    case "object": return !!value && typeof value === "object" && !Array.isArray(value);
+    case "nullable-string": return value === null || typeof value === "string";
+    case "string-array": return Array.isArray(value) && value.every((v) => typeof v === "string");
+    case "nullable-string-array":
+      return value === null || (Array.isArray(value) && value.every((v) => typeof v === "string"));
+    default: return true;
+  }
+}
+
+/**
+ * Validate provisioning tool arguments against the advertised schema
+ * shapes. Returns { ok: true } or { ok: false, error } where error is
+ * "invalid_arguments" (SDK would reject) or "unknown_tool".
+ */
+export function validateOpsToolArgs(toolName, args) {
+  const spec = OPS_ARG_SPECS[toolName];
+  if (!spec) return { ok: false, error: "unknown_tool" };
+  if (!args || typeof args !== "object" || Array.isArray(args)) {
+    return { ok: false, error: "invalid_arguments" };
+  }
+  for (const [field, kind] of Object.entries(spec.required || {})) {
+    if (!argTypeOk(args[field], kind)) return { ok: false, error: "invalid_arguments" };
+  }
+  for (const [field, kind] of Object.entries(spec.optional || {})) {
+    if (args[field] !== undefined && !argTypeOk(args[field], kind)) {
+      return { ok: false, error: "invalid_arguments" };
+    }
+  }
+  if (spec.hours && !spec.hours.some((kind) => argTypeOk(args.hours, kind))) {
+    return { ok: false, error: "invalid_arguments" };
+  }
+  // Nested shapes, mirroring the zod schemas field by field: every
+  // shape the SDK would reject must be audited, including inside
+  // contact objects, the hours record, and the file payload. (Zod
+  // strips unknown keys, so extra fields are not rejections and are
+  // not flagged here either.)
+  const invalid = { ok: false, error: "invalid_arguments" };
+  const nestedStringsOk = (obj, fields) => fields.every(
+    (field) => obj[field] === undefined || typeof obj[field] === "string",
+  );
+  if (toolName === "concord.ops.business.create") {
+    for (const contact of [args.owner_contact, args.escalation_contact]) {
+      if (!nestedStringsOk(contact, ["name", "email", "phone"])) return invalid;
+    }
+    if (args.hours && typeof args.hours === "object") {
+      // z.record(z.string(), z.string()): arrays and non-string
+      // values are SDK rejections.
+      if (Array.isArray(args.hours)) return invalid;
+      if (!Object.values(args.hours).every((v) => typeof v === "string")) return invalid;
+    }
+  }
+  if (toolName === "concord.ops.knowledge.add" && args.file !== undefined) {
+    if (!nestedStringsOk(args.file, ["name", "content", "content_base64", "content_type"])) {
+      return invalid;
+    }
+  }
+  return { ok: true };
+}
