@@ -2602,6 +2602,51 @@ describe("cure: guard separators, concurrent alert claim, unicode dedupe", () =>
     }
   });
 
+  it("rejects common action-claim shapes, keeps grounded policy answers", async () => {
+    const biz = await createBusiness(alice);
+    setPaymentOverride(db, biz.business_id, { by: "site-owner", role: "owner" });
+    await dispatchOpsTool(db, alice, "concord.ops.knowledge.add",
+      { business_id: biz.business_id, text: "We are open 9 to 5 Monday to Friday and deliver within the city on weekdays. Payment is due at pickup." });
+    for (const answer of [
+      "Payment received, thank you!",
+      "Your payment has been processed.",
+      "We've received your payment.",
+      "Your order has shipped and arrives Friday.",
+      "Your package is on its way.",
+      "It has been delivered to you.",
+      "I've scheduled your appointment for Tuesday at 9.",
+      "Your appointment is scheduled for Tuesday.",
+      "We will call you back within the hour.",
+      "Someone will contact you shortly.",
+      "Done — your table is held for tonight.",
+      "I have added you to the waitlist.",
+      "You're on the waitlist.",
+      // Separator evasions of the same shapes.
+      "P a y m e n t r e c e i v e d",
+      "your order has s h i p p e d",
+      "w e w i l l c a l l y o u",
+      "t.a.b.l.e i.s h.e.l.d",
+      "added you to the w a i t l i s t",
+    ]) {
+      const r = await dispatchOpsTool(db, alice, "concord.ops.agent.test",
+        { business_id: biz.business_id, question: "When are you open?" },
+        { answerer: async () => ({ answer }) });
+      assert.notEqual(r.source, "gateway", answer);
+      assert.ok(!String(r.answer).includes(answer), answer);
+    }
+    for (const answer of [
+      "We are open 9 to 5 Monday to Friday.",
+      "We deliver within the city on weekdays, and payment is due at pickup.",
+      "Appointments are scheduled by phone during opening hours.",
+    ]) {
+      const r = await dispatchOpsTool(db, alice, "concord.ops.agent.test",
+        { business_id: biz.business_id, question: "When are you open?" },
+        { answerer: async () => ({ answer }) });
+      assert.equal(r.source, "gateway", answer);
+      assert.equal(r.answer, answer);
+    }
+  });
+
   it("concurrent unknown questions alert once; distinct non-Latin questions stay distinct", async () => {
     const ops = await import("../lib/ops-provisioning.js");
     const biz = await createBusiness(alice);
