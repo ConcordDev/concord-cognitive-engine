@@ -61,7 +61,24 @@
 // value, then the token reparses unclosed over the rest, so
 // the tail holds whole at any chunking and over the cap the
 // inner value swallows before the span terminator resolves
-// the remainder (retention reconstructs it if none lands).
+// the remainder (retention reconstructs it if none lands) —
+// including a scheme + quoted pair in that remainder
+// (-apikey":"": Bearer "…" NEEDLE…), which the span grammar
+// nests — one designated pair only, exactly as strip's
+// pair-span grammar reads it: a second scheme / CLI pair
+// opening closes the span and resolves as ordinary text,
+// while inner assignment pairs (an earlier strip pattern)
+// repeat inside it without consuming that allowance. When
+// that closing token is the second pair's opening, the
+// token glued to it hides under strip's later CLI reparse
+// (--"api_key " :Bearer "…" --password "SECOND…" NEEDLE…":
+// SECOND hides, NEEDLE shows), exactly as after a plain
+// designated pair; the separator-start inner swallow must
+// not drop that glued-token arm. A
+// Bearer glued to a keyword by a separator run
+// (api_key--Bearer …, a long hyphen / segment run split by
+// the flag-tail hold included) is likewise a Bearer context
+// in hold, extension and over-cap swallow, as strip reads it.
 // Over the cap the head strip preserves (key + separator,
 // flag + key + space) emits before the redaction, so a
 // keyword word in separator-glued junk whose head strip
@@ -611,7 +628,10 @@ function sequentialGoverningStartInner(text, cache) {
       // Flag start inside the quote walk-back (--"token" …,
       // '--"token" …): the maximal walk-back is not itself a
       // context start, the flag is.
-      const flagAt = text.lastIndexOf("-", base - 1);
+      let flagAt = -1;
+      for (let i = base - 1; i >= at; i--) {
+        if (text[i] === "-") { flagAt = i; break; }
+      }
       if (flagAt >= at && /^[-"'`\\]*$/.test(text.slice(flagAt, base))) {
         starts.add(flagAt);
       }
@@ -712,27 +732,58 @@ function ambigHold(openingChars, bare, token, content) {
 // holds (cap swallow / end() resolve it), exactly like a
 // different-char definite span.
 const SEP_START = String.raw`\s*(?:[:=]|-\s*>)[\s\S]*`;
+// Inner pair segments in span content: an assignment / CLI /
+// scheme head + quoted pair, repeated. Assignment pairs are
+// an earlier strip pattern, so they nest inside the span
+// however often they repeat, before or after the one
+// designated pair; without them in the hold grammar a
+// designated span full of small assignment pairs released
+// at a pair boundary and previewed the span content behind
+// them. CLI / scheme pairs are held the same way (the cap
+// swallow's one-pair grammar decides which of them actually
+// nest). Heads start at a content boundary (start, space,
+// punctuation) so a long junk word cannot partition the
+// grammar; a head glued straight after a pair is the next
+// segment. The head word is deliberately loose — over-holding
+// a junk head resolves at the cap / end() exactly as strip
+// reads it, under-holding leaks.
+const INNER_PAIR_HEAD =
+  `(?:-{1,2}\\s*["'\`\\\\]*[A-Za-z][\\w.-]{0,127}["'\`]?\\s+` +
+  `(?:(?:${SPAN_SCHEME})\\s+)?` +
+  `|["'\`\\\\]*[A-Za-z][\\w.-]{0,127}["'\`]?\\s*` +
+  `(?:=>|->|:=|==|::|[:=])\\s*(?:(?:${SPAN_SCHEME})\\s+)?` +
+  `|(?:${SPAN_SCHEME})\\s+)`;
+function innerPairSegments(unit, pair) {
+  const segment =
+    `(?:^|(?:${unit})*?[\\s,;({\\[:=])${INNER_PAIR_HEAD}${pair}`;
+  return `(?:${segment}(?:${segment}|${INNER_PAIR_HEAD}${pair})*)?`;
+}
 function plainHoldContent(q) {
   const unit = plainUnit(q);
-  const pair = `${q}(?:${unit})*(?:${q}(?:${unit})*)?`;
-  return `(?:${SEP_START}|\\s*${pair}` +
-    `|(?:${unit})*?\\b(?:${SPAN_SCHEME})\\s+${pair}` +
-    `|(?:${unit})*${q}\\S*|(?:${unit})*)(?:${q}\\s*)?\\\\*$`;
+  // Exact pair, closed or running to end-of-buffer: the
+  // segment / unit tail after it owns what follows. A pair
+  // that may skip its closing quote (or carry trailing
+  // content) partitions repeated inner pairs exponentially
+  // when the hold then fails on a visible rest.
+  const pair = `${q}(?:${unit})*(?:${q}|$)`;
+  return `(?:${SEP_START}|(?:\\s*${pair})?` +
+    `${innerPairSegments(unit, pair)}(?:${unit})*` +
+    `|(?:${unit})*${q}\\S*)(?:${q}\\s*)?\\\\*$`;
 }
 function escHoldContent(q) {
   const unit = escUnit(q, "\\1");
-  const pair = `\\1${q}(?:${unit})*(?:\\1${q}(?:${unit})*)?`;
-  return `(?:${SEP_START}|\\s*${pair}` +
-    `|(?:${unit})*?\\b(?:${SPAN_SCHEME})\\s+${pair}` +
-    `|(?:${unit})*\\1${q}\\S*|(?:${unit})*)(?:\\1${q}\\s*)?\\\\*$`;
+  const pair = `\\1${q}(?:${unit})*(?:\\1${q}|$)`;
+  return `(?:${SEP_START}|(?:\\s*${pair})?` +
+    `${innerPairSegments(unit, pair)}(?:${unit})*` +
+    `|(?:${unit})*\\1${q}\\S*)(?:\\1${q}\\s*)?\\\\*$`;
 }
 function btHoldContent() {
   const content = "[^\\x60]*(?:(?!\\1)(?<![\\x60])\\x60+(?![\\x60])[^\\x60]*)*";
-  const pair = `\\1\\x60*(?![\\x60])${content}(?:\\1\\x60*(?![\\x60])${content})?`;
-  const schemePrefix =
-    `(?:[^\\x60]*(?!\\1)(?<![\\x60])\\x60+(?![\\x60]))*[^\\x60]*?\\b(?:${SPAN_SCHEME})\\s+`;
-  return `(?:${SEP_START}|\\s*${pair}|${schemePrefix}${pair}` +
-    `|${content}\\x60+\\S*|${content})(?:\\x60+\\s*)?$`;
+  const unit = "(?:[^\\x60]|(?!\\1)(?<![\\x60])\\x60+(?![\\x60]))";
+  const pair = `\\1\\x60*(?![\\x60])${content}(?:\\1\\x60*(?![\\x60])|$)`;
+  return `(?:${SEP_START}|(?:\\s*${pair})?` +
+    `${innerPairSegments(unit, pair)}${content}` +
+    `|${content}\\x60+\\S*)(?:\\x60+\\s*)?$`;
 }
 const DIFF_HOLD_CONTENT = "[\\s\\S]*$";
 const AMBIG_HOLDS = [
@@ -912,7 +963,22 @@ const PREFIX_SPACE_RE = new RegExp(
 // form is an opening-quote bearer key whose spaced quote token
 // the key grammar read as its closing quote ("bearer " alpha …):
 // strip's Bearer pattern reads that token as the value opening.
-const BEARER_CORE = `(?:[A-Za-z0-9]+[_.-])*${ci("bearer")}`;
+// Segment separators may run (api_key--Bearer, x---bearer),
+// and the run may lead when the segment before it has already
+// emitted (a long hyphen / segment run split by the flag-tail
+// hold: api_key------…------Bearer, x--x--…--Bearer): strip's
+// Bearer pattern only excludes an alnum before the scheme
+// word, so a separator-glued Bearer is a Bearer context whose
+// head must hold / swallow with its token, however the run
+// was chunked.
+const BEARER_CORE =
+  `(?:[_.-]+)?(?:[A-Za-z0-9]+[_.-]+)*${ci("bearer")}`;
+// Hyphen-glued Bearer head at the start of a held tail
+// (api_key--Bearer …): the space-form key grammar cannot parse
+// the glue, so drain tries this with the space match's group
+// shape (1 key, 2 space, 3 scheme, 4 opening value quote).
+const PREFIX_GLUED_BEARER_RE = new RegExp(
+  `^(${BEARER_CORE})(\\s+)${SCHEME_CAPTURE}${PREFIX_QUOTE}`);
 const SPACE_BEARER_KEY_RE = new RegExp(
   `^\\s*(?:${QUOTE_TOKEN_SRC}\\s*)?${BEARER_CORE}\\s*$`);
 const SPACE_BEARER_ADJ_RE = new RegExp(
@@ -1084,7 +1150,10 @@ function innerQuotedAssignment(rest, outerKind = "bearer") {
     }
     // Flag start inside the quote walk-back ('--"token" …):
     // the maximal walk-back is not a context start, the flag is.
-    const flagAt = token.lastIndexOf("-", seg - 1);
+    let flagAt = -1;
+    for (let i = seg - 1; i >= q; i--) {
+      if (token[i] === "-") { flagAt = i; break; }
+    }
     if (flagAt >= q && /^[-"'`\\]*$/.test(token.slice(flagAt, seg)) &&
         (flagAt === 0 || !/[A-Za-z0-9-]/.test(token[flagAt - 1]))) {
       starts.set(flagAt, true);
@@ -1178,18 +1247,19 @@ function innerQuotedAssignment(rest, outerKind = "bearer") {
   }
   return partialFragment;
 }
-// Is a quoted value (opening token `quote`, content so far)
-// still open? The first closing token ends it, exactly as
-// strip's quoted grammar classifies it: plain / single-backtick
-// values are escape-aware, a backtick run closes on a run at
-// least as long, an escaped-quote delimiter closes on a
-// closing-class backslash run (see escapedQuoted).
-function quotedValueStillOpen(quote, content) {
+// Where does a quoted value (opening token `quote`, content
+// from `start`) close? The first closing token ends it,
+// exactly as strip's quoted grammar classifies it: plain /
+// single-backtick values are escape-aware, a backtick run
+// closes on a run at least as long, an escaped-quote
+// delimiter closes on a closing-class backslash run (see
+// escapedQuoted). -1 while still open.
+function quotedValueEndAt(quote, content, start = 0) {
   const esc = /^(\\+)(["'`])$/.exec(quote);
   if (esc) {
     const n = esc[1].length;
     const q = esc[2];
-    let i = 0;
+    let i = start;
     while (i < content.length) {
       if (content[i] !== "\\") { i++; continue; }
       let j = i;
@@ -1200,27 +1270,27 @@ function quotedValueStillOpen(quote, content) {
           (r > n && r % (2 * n + 2) === (2 * n + 1) % (2 * n + 2))) {
         i = j + 1; continue; // content / embedded quote
       }
-      return false;
+      return i;
     }
-    return true;
+    return -1;
   }
   if (/^`+$/.test(quote) && quote.length > 1) {
-    let i = 0;
+    let i = start;
     while (i < content.length) {
       if (content[i] !== "`") { i++; continue; }
       let j = i;
       while (j < content.length && content[j] === "`") j++;
-      if (j - i >= quote.length) return false;
+      if (j - i >= quote.length) return i;
       i = j;
     }
-    return true;
+    return -1;
   }
   const q = quote[quote.length - 1];
-  for (let i = 0; i < content.length; i++) {
+  for (let i = start; i < content.length; i++) {
     if (content[i] === "\\") { i++; continue; }
-    if (content[i] === q) return false;
+    if (content[i] === q) return i;
   }
-  return true;
+  return -1;
 }
 // Does terminator candidate token `candidate` close a quoted
 // value opened by `quote`? Same char and closing class: a plain
@@ -1284,7 +1354,7 @@ function hasOuterTerminator(quote, text) {
 }
 // Sequential inner context at a span terminator candidate: the
 // content tail before the candidate, read as strip's earlier
-// patterns read it. "pair": the candidate opens an active inner
+// patterns read it. "pair:<kind>": the candidate opens an active inner
 // assignment / CLI / Bearer quoted value (key + separator /
 // flag + space + scheme / Bearer + space ending at the
 // candidate, however glued the key is after junk), so it nests
@@ -1304,11 +1374,19 @@ function hasOuterTerminator(quote, text) {
 // the nested pair, closes there), not a consumed one.
 // Closed-key grammar throughout: the separator / space has
 // landed (tokens=, x65-password= are not contexts).
+const SEP_GATE_RE = /[=:]|->/g;
+const WS_GATE_RE = /\s/g;
 function innerContextAtCandidate(tail, candidateQuote,
-    kinds = "assign-cli") {
+    kinds = "assign-cli", cache = null) {
   const starts = new Set();
   let m;
-  INNER_CORE_RE.lastIndex = 0;
+  // Dead-start watermark (see below): cores before it belong
+  // to starts already examined and settled, so enumeration
+  // begins there; walk-back still reads the full tail, so a
+  // compound start before the watermark is recovered exact
+  // and skipped, never truncated into a new start.
+  INNER_CORE_RE.lastIndex = cache?.state
+    ? Math.max(0, cache.state.deadBefore - cache.base) : 0;
   while ((m = INNER_CORE_RE.exec(tail)) !== null) {
     const floor = Math.max(0, m.index - 2048);
     let at = m.index;
@@ -1323,47 +1401,176 @@ function innerContextAtCandidate(tail, candidateQuote,
     while (q > 0 && seg - q < 64 && /[-"'`\\]/.test(tail[q - 1])) q--;
     if (q === 0 || !/[A-Za-z0-9-]/.test(tail[q - 1])) starts.add(q);
     if (seg === 0 || !/[A-Za-z0-9-]/.test(tail[seg - 1])) starts.add(seg);
-    const flagAt = tail.lastIndexOf("-", seg - 1);
+    let flagAt = -1;
+    for (let i = seg - 1; i >= q; i--) {
+      if (tail[i] === "-") { flagAt = i; break; }
+    }
     if (flagAt >= q && /^[-"'`\\]*$/.test(tail.slice(flagAt, seg)) &&
         (flagAt === 0 || !/[A-Za-z0-9-]/.test(tail[flagAt - 1]))) {
       starts.add(flagAt);
     }
   }
+  // Repeated inner pairs (password="abc" x500 inside a span)
+  // must not rescan every earlier pair at every candidate:
+  // a start whose context heads are complete (quote landed,
+  // or a value token that cannot still become a scheme +
+  // quote) and at which no other context kind can still
+  // appear is cached by absolute
+  // content offset, with each value's end offset, and later
+  // candidates skip it in O(1) once its value has ended.
+  // Head gates are regex searches from the start (separator
+  // / whitespace inside the window), and heads parse on a
+  // short slice first; a head that could still extend past
+  // the slice reparses larger, keeping exact semantics for
+  // long keys and padding.
+  const base = cache ? cache.base : 0;
+  const candidateAbs = base + tail.length;
+  // Advance the watermark past starts this candidate has
+  // examined and settled: every start before the governing
+  // start (or every start, on a complete scan) whose head
+  // window has fully landed (start + 2200 <= candidateAbs,
+  // the gate bound above) is dead or context-free forever —
+  // a later separator / space for it would sit beyond the
+  // gate and never parse, and a parsed context that did not
+  // govern here has ended or can never govern. The governing
+  // start itself is never passed, so a long still-open inner
+  // value keeps governing later candidates. Without this,
+  // repeated assignment pairs rescanned the whole retained
+  // tail at every pair boundary.
+  const govern = (absAt, result) => {
+    if (cache?.state) {
+      cache.state.deadBefore = Math.max(cache.state.deadBefore,
+        Math.min(absAt, candidateAbs - 2200));
+    }
+    return result;
+  };
+  const gateIn = (re, from, to) => {
+    re.lastIndex = from;
+    const m = re.exec(tail);
+    return !!m && m.index < to;
+  };
+  const parseHead = (re, at, quoteGroup) => {
+    for (const size of [128, 1024]) {
+      if (at + size >= tail.length) break;
+      const slice = tail.slice(at, at + size);
+      const m = re.exec(slice);
+      if (!m || m[0].length >= size) continue;
+      if (m[quoteGroup]) return m;
+      const rest = slice.slice(m[0].length);
+      if (rest && !/^[\s"'`\\]/.test(rest) &&
+          !/^[A-Za-z]{1,6}$/.test(rest)) return m;
+    }
+    return re.exec(tail.slice(at));
+  };
+  const headComplete = (ctx, restAt) => {
+    if (ctx.quote) return true;
+    if (restAt >= tail.length) return false;
+    if (/[\s"'`\\]/.test(tail[restAt])) return false;
+    let end = restAt;
+    while (end < tail.length && !/\s/.test(tail[end])) end++;
+    return end < tail.length ||
+      !/^[A-Za-z]{1,6}$/.test(tail.slice(restAt, end));
+  };
   for (const at of [...starts].sort((a, b) => a - b)) {
-    const suffix = tail.slice(at);
-    const head = suffix.slice(0, 2200);
-    const contexts = [];
-    if (kinds.includes("assign") && /[=:]|->/.test(head)) {
-      const sep = PREFIX_SEP_RE.exec(suffix);
-      if (sep) contexts.push({ kind: "assign", match: sep, quote: sep[3] });
-    }
-    if (kinds.includes("cli") && suffix.startsWith("-") &&
-        /\s/.test(head)) {
-      const cli = PREFIX_CLI_CLOSED_RE.exec(suffix);
-      if (cli) contexts.push({ kind: "cli", match: cli, quote: cli[3] });
-    }
-    if (kinds.includes("bearer") && /\s/.test(head)) {
-      const bearer = BEARER_CONTEXT_RE.exec(suffix);
-      if (bearer) {
-        contexts.push({ kind: "bearer", match: bearer, quote: bearer[1] });
+    const absAt = base + at;
+    if (cache?.state && absAt < cache.state.deadBefore) continue;
+    let contexts = cache?.map.get(absAt);
+    const cached = contexts !== undefined;
+    if (!cached) {
+      const headEnd = Math.min(tail.length, at + 2200);
+      contexts = [];
+      if (kinds.includes("assign") && gateIn(SEP_GATE_RE, at, headEnd)) {
+        const sep = parseHead(PREFIX_SEP_RE, at, 3);
+        if (sep) {
+          contexts.push({ kind: "assign",
+            headEnd: base + at + sep[0].length,
+            quote: sep[3] ?? null, valueEnd: null });
+        }
+      }
+      if (kinds.includes("cli") && tail[at] === "-" &&
+          gateIn(WS_GATE_RE, at, headEnd)) {
+        const cli = parseHead(PREFIX_CLI_CLOSED_RE, at, 3);
+        if (cli) {
+          contexts.push({ kind: "cli",
+            headEnd: base + at + cli[0].length,
+            quote: cli[3] ?? null, valueEnd: null });
+        }
+      }
+      if (kinds.includes("bearer") && gateIn(WS_GATE_RE, at, headEnd)) {
+        const bearer = parseHead(BEARER_CONTEXT_RE, at, 1);
+        if (bearer) {
+          contexts.push({ kind: "bearer",
+            headEnd: base + at + bearer[0].length,
+            quote: bearer[1] ?? null, valueEnd: null });
+        }
       }
     }
     for (const ctx of contexts) {
-      const rest = suffix.slice(ctx.match[0].length);
+      // Head / value-end offsets are absolute content offsets,
+      // so a cached context stays exact as the tail window
+      // slides past it.
+      const restAt = ctx.headEnd - base;
+      if (ctx.valueEnd !== null && ctx.valueEnd < candidateAbs) {
+        continue;
+      }
       if (ctx.quote) {
-        if (quotedValueStillOpen(ctx.quote, rest)) {
-          return quoteClosesAt(ctx.quote, candidateQuote)
-            ? null : "consumed";
+        const end = quotedValueEndAt(ctx.quote, tail, restAt);
+        if (end < 0) {
+          return govern(absAt, quoteClosesAt(ctx.quote, candidateQuote)
+            ? null : "consumed");
         }
-      } else if (rest === "") {
-        return "pair";
-      } else if (ctx.kind !== "bearer" && !/\s/.test(rest)) {
-        // An unquoted assignment / CLI value token (\S+) absorbs
-        // a glued candidate quote; a Bearer token's charset
-        // excludes quotes, so a candidate after it is ordinary.
-        return "consumed";
+        ctx.valueEnd = base + end;
+      } else if (restAt >= tail.length) {
+        return govern(absAt, `pair:${ctx.kind}`);
+      } else {
+        WS_GATE_RE.lastIndex = restAt;
+        const ws = WS_GATE_RE.exec(tail);
+        if (!ws) {
+          if (ctx.kind !== "bearer") {
+            // An unquoted assignment / CLI value token (\S+)
+            // absorbs a glued candidate quote; a Bearer
+            // token's charset excludes quotes, so a candidate
+            // after it is ordinary.
+            return govern(absAt, "consumed");
+          }
+        } else {
+          ctx.valueEnd = base + ws.index;
+        }
       }
     }
+    if (cached) continue; // already settled; no re-cache decision
+    // Cacheable once every parsed head is complete and no
+    // unparsed kind can still appear at this start: a CLI
+    // head must start with -, an assignment / Bearer head is
+    // broken forever by a parsed quoted CLI / assignment
+    // head at the same start (its separator / value quote
+    // sits where that head would need its own), and a
+    // complete head window settles every kind.
+    const windowComplete = candidateAbs - absAt >= 2200;
+    const hasKind = (kind) => contexts.some((ctx) => ctx.kind === kind);
+    const cacheable = contexts.every(
+        (ctx) => headComplete(ctx, ctx.headEnd - base)) &&
+      (windowComplete ||
+        ((!kinds.includes("assign") || hasKind("assign") ||
+          contexts.some((ctx) => ctx.quote)) &&
+         (!kinds.includes("cli") || hasKind("cli") ||
+          tail[at] !== "-") &&
+         (!kinds.includes("bearer") || hasKind("bearer") ||
+          contexts.length > 0)));
+    if (cache && !cached && cacheable) {
+      if (cache.map.size > 4096) {
+        const pruneBefore = cache.state?.deadBefore ?? base;
+        for (const key of cache.map.keys()) {
+          if (key < pruneBefore) cache.map.delete(key);
+        }
+        if (cache.map.size > 8192) cache.map.clear();
+      }
+      cache.map.set(absAt, contexts);
+    }
+  }
+  if (cache?.state) {
+    cache.state.deadBefore = Math.max(cache.state.deadBefore,
+      candidateAbs - 2200);
   }
   return null;
 }
@@ -1481,7 +1688,10 @@ function extensionMatch(prefix, cache) {
         let at = base;
         while (at > 0 && /[-"'`\\]/.test(window[at - 1])) at--;
         starts.add(windowStart + at);
-        const flagAt = window.lastIndexOf("-", base - 1);
+        let flagAt = -1;
+        for (let i = base - 1; i >= at; i--) {
+          if (window[i] === "-") { flagAt = i; break; }
+        }
         if (flagAt >= at &&
             /^[-"'`\\]*$/.test(window.slice(flagAt, base))) {
           starts.add(windowStart + flagAt);
@@ -1758,6 +1968,33 @@ export function createPreviewFilter(onToken) {
   // remainder as ordinary text.
   let pendingFragmentOuterKind = null;
   let spanDesignatedStart = false;
+  // Scheme + quoted pair nesting inside this span (strip's
+  // pair-span grammar): designated spans nest it anywhere, and
+  // so does the separator-start span after its inner value
+  // swallows (-apikey":"": Bearer "…" NEEDLEONE" …), even
+  // though its content already started. Definite quoted values
+  // do not: a scheme pair inside them is ordinary content.
+  let spanSchemePair = false;
+  // Strip's pair-span grammar nests ONE designated pair
+  // (content-start pair, or scheme word + pair, a --token /
+  // --bearer head included as that scheme pair): after it,
+  // the next terminator closes the span, however scheme-like
+  // the word before it is. Inner assignment pairs are an
+  // earlier strip pattern and repeat without consuming this
+  // allowance; a non-scheme CLI pair inside a pair span is
+  // not a designated pair at all and closes the span at its
+  // opening token (its content then resolves as ordinary
+  // text, glued-token reparse included).
+  let spanPairUsed = false;
+  // The pending post-inner span is that separator-start span,
+  // so enterPostInner arms scheme-pair nesting for it.
+  let postInnerSchemePair = false;
+  // The separator-start span also carries the glued-token
+  // CLI reparse arm (spanPostToken) for ITS closing token,
+  // not the inner value's: the inner swallow runs with the
+  // arm off, enterPostInner restores it when the outer head
+  // had the spaced opening-quote form strip reparses.
+  let postInnerPostToken = false;
   // Inner context kinds that nest inside this span, by strip
   // pattern rank (see innerContextAtCandidate).
   let spanInnerKinds = "assign-cli";
@@ -1771,6 +2008,11 @@ export function createPreviewFilter(onToken) {
   // past twice that, never copied per delta.
   let spanTailParts = [];
   let spanTailLength = 0;
+  // Absolute span-content offset of noted content, and the
+  // inner-context cache keyed by it (see
+  // innerContextAtCandidate).
+  let spanContentLength = 0;
+  let spanContextState = { map: new Map(), deadBefore: 0 };
   // Parity of the backslash run at the end of the content noted
   // so far: a definite single-backtick value reads \` as embedded
   // content (its strip grammar is escape-aware), so btScan must
@@ -1787,15 +2029,19 @@ export function createPreviewFilter(onToken) {
   let spanAltPostSkip = 0;
   let spanAltPostKind = "cli";
   const resetSpanPair = (aware, designatedStart = aware,
-      innerKinds = "assign-cli") => {
+      innerKinds = "assign-cli", schemePair = designatedStart) => {
     spanPairAware = aware;
     spanDesignatedStart = designatedStart;
+    spanSchemePair = schemePair;
+    spanPairUsed = false;
     spanInnerKinds = innerKinds === true ? "assign-cli"
       : innerKinds === false ? "" : innerKinds;
     spanPairDepth = 0;
     spanContentStarted = false;
     spanTailParts = [];
     spanTailLength = 0;
+    spanContentLength = 0;
+    spanContextState = { map: new Map(), deadBefore: 0 };
     spanBsParity = 0;
     spanAltPostQuote = null;
     spanAltPostSkip = 0;
@@ -1813,9 +2059,10 @@ export function createPreviewFilter(onToken) {
       if (/\s/.test(afterSkip)) spanAltPostQuote = null;
     }
     if (/\S/.test(text)) spanContentStarted = true;
+    spanContentLength += text.length;
     spanTailParts.push(text);
     spanTailLength += text.length;
-    if (spanTailLength > 16384 || spanTailParts.length > 2048) {
+    if (spanTailLength > 9216 || spanTailParts.length > 512) {
       const joined = spanTailParts.join("").slice(-8192);
       spanTailParts = [joined];
       spanTailLength = joined.length;
@@ -1852,14 +2099,50 @@ export function createPreviewFilter(onToken) {
     const rawTailLong =
       (spanTailParts.join("") + before).slice(-8192);
     const rawTail = rawTailLong.slice(-96);
+    const pairSpan = spanDesignatedStart || spanSchemePair;
     if (spanInnerKinds) {
-      const ctx = innerContextAtCandidate(
-        rawTailLong.replace(/\\+$/, ""), candidateQuote, spanInnerKinds);
-      if (ctx) return ctx;
+      const tailText = rawTailLong.replace(/\\+$/, "");
+      const ctx = innerContextAtCandidate(tailText, candidateQuote,
+        spanInnerKinds, {
+          base: spanContentLength + before.length - tailText.length,
+          map: spanContextState.map,
+          state: spanContextState,
+        });
+      if (ctx === "consumed") return ctx;
+      if (ctx) {
+        const kind = ctx.slice("pair:".length);
+        // Assignment pairs repeat (earlier strip pattern) and
+        // never consume the designated-pair allowance. CLI /
+        // Bearer pairs nest freely inside a definite quoted
+        // value, but inside a pair span only as the one
+        // designated scheme pair: a --token / --bearer head
+        // ending at the candidate, exact token, allowance
+        // unused. Any other CLI head falls through — a scheme
+        // word after it (--password Bearer "…") is still the
+        // designated pair, and without one the candidate
+        // closes the span.
+        if (kind === "assign" || !pairSpan) return "pair";
+        if (exact && spanPairDepth === 0 && !spanPairUsed &&
+            /(?:^|[^\w-])-{1,2}\s*["'`\\]*(?:token|bearer|basic|digest)["'`]?\s+$/i
+              .test(rawTail)) {
+          spanPairUsed = true;
+          return "pair";
+        }
+      }
     }
-    if (exact && spanDesignatedStart && spanPairDepth === 0) {
-      if (!spanContentStarted && !/\S/.test(before)) return "pair";
-      if (/(?:^|\s)(?:bearer|basic|digest|token)\s+$/i.test(rawTail)) {
+    if (exact && spanPairDepth === 0 && !spanPairUsed) {
+      if (spanDesignatedStart && !spanContentStarted &&
+          !/\S/.test(before)) {
+        spanPairUsed = true;
+        return "pair";
+      }
+      // Scheme word directly before the token, at a word
+      // boundary exactly as strip's pair-span \b reads it
+      // (…: Bearer "…", …:Bearer "…" alike).
+      if (pairSpan &&
+          /(?:^|[^\w])(?:bearer|basic|digest|token)\s+$/i
+            .test(rawTail)) {
+        spanPairUsed = true;
         return "pair";
       }
     }
@@ -1884,7 +2167,16 @@ export function createPreviewFilter(onToken) {
     if (m[2] !== undefined && !spanInnerKinds.includes("assign")) {
       return null;
     }
-    return KEY_CORE_RE.test(m[1] ?? m[2]) ? "pair" : null;
+    if (!KEY_CORE_RE.test(m[1] ?? m[2])) return null;
+    if (m[1] !== undefined && pairSpan) {
+      // CLI starter inside a pair span: designated scheme
+      // pair only, as above (a scheme word after the key was
+      // already handled by the scheme branch).
+      if (!exact || spanPairDepth !== 0 || spanPairUsed ||
+          !/^(?:token|bearer|basic|digest)$/i.test(m[1])) return null;
+      spanPairUsed = true;
+    }
+    return "pair";
   };
   // Terminator candidate inside a pair-aware span: an inner
   // pair opening (designated / inner-context starter) nests, a
@@ -1957,6 +2249,8 @@ export function createPreviewFilter(onToken) {
     ambiguous = null;
     ambiguousPostInner = false;
     ambiguousInPostInner = false;
+    postInnerSchemePair = false;
+    postInnerPostToken = false;
     postInnerRetainedToken = null;
     awaiting = null;
     swallowBt = null;
@@ -2318,7 +2612,13 @@ export function createPreviewFilter(onToken) {
       ambiguousPostInner = false;
       ambiguousInPostInner = true;
     }
-    resetSpanPair(true, false);
+    resetSpanPair(true, false, "assign-cli", postInnerSchemePair);
+    postInnerSchemePair = false;
+    if (postInnerPostToken) {
+      spanPostToken = true;
+      spanPostTokenKind = "cli";
+      postInnerPostToken = false;
+    }
     if (/^`+$/.test(term)) {
       swallowBt = { count: term.length, opening: false, pending: 0 };
     } else {
@@ -2676,7 +2976,8 @@ export function createPreviewFilter(onToken) {
           const ambig = amb && amb[5] && !amb[4] &&
             (amb[2] || amb[3] === "") ? amb : null;
           const cli = PREFIX_CLI_RE.exec(held);
-          const space = PREFIX_SPACE_RE.exec(held);
+          const space = PREFIX_SPACE_RE.exec(held) ??
+            PREFIX_GLUED_BEARER_RE.exec(held);
           const spaceInfo = space ? analyzeSpacePrefix(space, held) : null;
           if (spaceInfo?.valid) spaceHead = spaceInfo.head;
           const alt = ambig
@@ -2914,7 +3215,10 @@ export function createPreviewFilter(onToken) {
               if (flagSpace) starts.add(at - flagSpace[0].length);
               const flag = /-{1,2}\s*$/.exec(emitted.slice(0, wm.index));
               if (flag) starts.add(wm.index - flag[0].length);
-              const flagAt = emitted.lastIndexOf("-", wm.index - 1);
+              let flagAt = -1;
+              for (let i = wm.index - 1; i >= at; i--) {
+                if (emitted[i] === "-") { flagAt = i; break; }
+              }
               if (flagAt >= at &&
                   /^[-"'`\\]*$/.test(emitted.slice(flagAt, wm.index))) {
                 starts.add(flagAt);
@@ -3139,15 +3443,22 @@ export function createPreviewFilter(onToken) {
             pendingPostInner = prefix[5];
             innerSwallow = true;
             spanPostToken = false;
+            postInnerPostToken = ambigOpening;
             ambiguousPostInner = !!ambiguous;
+            // The span reparsing after the inner value nests a
+            // scheme + quoted pair in the remainder, ambiguous
+            // or different-char definite alike (see
+            // spanSchemePair).
+            postInnerSchemePair = true;
             postInnerRetainedToken =
               ambigSepMode === "inner" ? ambigSep.quote : null;
             resetSpanPair(false, false, "");
           } else if (ambigSepMode === "post") {
             pendingPostInner = null;
             innerSwallow = false;
+            postInnerPostToken = false;
             ambiguousInPostInner = !!ambiguous;
-            resetSpanPair(true, false, "assign-cli");
+            resetSpanPair(true, false, "assign-cli", true);
           }
           if (altPostCheck && !inner?.quote) {
             spanAltPostQuote = altPostCheck;
