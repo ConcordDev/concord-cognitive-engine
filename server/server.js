@@ -2233,6 +2233,7 @@ import {
 import { initDTUStore, createDTUStore } from "./lib/dtu-store.js";
 import { configureWriteSpill, waitForWriteQuiet, replaySpill, spilledIsNewer, spillStats } from "./lib/shutdown-write-gate.js";
 import { assignDtuCustody, dtuMutationDenial, normalizeOwnerlessDtus, founderSeedCustody, stampFounderSeed, DTU_ADMIN_ROLES } from "./lib/dtu-ownership.js";
+import { applySeedTrim, readSeedPackIds } from "./lib/seed-trim.js";
 import { dtuReadDenial, credibilityAdminDenial, collabParticipantDenial } from "./lib/dtu-macro-guards.js";
 import { exportableDtus, exportBulkDenial } from "./lib/export-filter.js";
 import { dtuImportDecision, importAuthDenial, stampImportedDtu } from "./lib/dtu-import-guard.js";
@@ -14959,7 +14960,7 @@ if (_publicFeedBackfillOn) {
   }
 }
 
-const SEED_INFO = { ok:false, loaded:false, count:0, path:"./dtus.js", error:null, source:"none" };
+const SEED_INFO = { ok:false, loaded:false, count:0, path:"data/seed", error:null, source:"none" };
 
 async function tryLoadSeedDTUs() {
   // 1. Try JSON seed packs first (preferred — fastest, grouped by part)
@@ -15005,63 +15006,13 @@ async function tryLoadSeedDTUs() {
     }
   }
 
-  // 2. Try legacy JSONL pack format (data/dtu-packs/)
-  const packDir = path.join(DATA_DIR, "dtu-packs");
-  const manifestPath = path.join(packDir, "manifest.json");
-  if (fs.existsSync(manifestPath)) {
-    try {
-      const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf-8"));
-      const dtus = [];
-      let errors = 0;
-      for (const chunk of (manifest.chunks || [])) {
-        const chunkPath = path.join(packDir, chunk.file);
-        if (!fs.existsSync(chunkPath)) { errors++; continue; }
-        const content = fs.readFileSync(chunkPath, "utf-8");
-        const hash = crypto.createHash("sha256").update(content).digest("hex");
-        if (hash !== chunk.sha256) {
-          console.warn(`[DTU-Pack] Hash mismatch: ${chunk.file} (expected ${chunk.sha256.slice(0,12)}, got ${hash.slice(0,12)})`);
-          errors++;
-          continue;
-        }
-        for (const line of content.trim().split("\n")) {
-          if (!line.trim()) continue;
-          try { dtus.push(JSON.parse(line)); } catch { errors++; }
-        }
-      }
-      if (dtus.length > 0) {
-        SEED_INFO.ok = true; SEED_INFO.loaded = true;
-        SEED_INFO.count = dtus.length; SEED_INFO.source = "dtu-packs";
-        SEED_INFO.path = packDir;
-        if (errors) SEED_INFO.error = `${errors} pack error(s)`;
-        structuredLog("info", "dtu_pack_loaded", { count: dtus.length, chunks: manifest.chunks.length });
-        return dtus;
-      }
-    } catch (e) {
-      console.warn(`[DTU-Pack] Failed to load packs: ${e.message}`);
-    }
-  }
-
-  // 3. Fallback to dtus.js monolithic import (deprecated — logs startup tax)
-  try {
-    console.warn("[Seed] JSON packs not found — falling back to monolithic dtus.js import (deprecated).");
-    console.warn("[Seed] To reduce startup time + memory, run: node server/scripts/convert-dtus-to-seed-packs.js");
-    const t0 = Date.now();
-    const mod = await import("./dtus.js");
-    const seed = (mod?.dtus ?? mod?.default ?? mod?.DTUS ?? null);
-    const arr = Array.isArray(seed) ? seed : (Array.isArray(seed?.dtus) ? seed.dtus : []);
-    if (!Array.isArray(arr)) throw new Error("dtus.js must export an array (export const dtus = [...] or export default [...])");
-    SEED_INFO.ok = true;
-    SEED_INFO.loaded = true;
-    SEED_INFO.count = arr.length;
-    SEED_INFO.source = "dtus.js";
-    structuredLog("info", "seed_loaded", { count: arr.length, durationMs: Date.now() - t0 });
-    return arr;
-  } catch (e) {
-    SEED_INFO.ok = false;
-    SEED_INFO.loaded = false;
-    SEED_INFO.error = String(e?.message || e);
-    return [];
-  }
+  // Seed packs are the only seed source. No legacy pack or monolith
+  // fallback: a missing/broken pack directory seeds nothing and says so.
+  SEED_INFO.ok = false;
+  SEED_INFO.loaded = false;
+  SEED_INFO.error = SEED_INFO.error || "seed packs not found or empty";
+  console.warn(`[Seed] ${SEED_INFO.error} (${seedManifestPath})`);
+  return [];
 }
 
 function renderHumanDTU(dtu) {
@@ -15318,6 +15269,24 @@ async function seedIfEmpty() {
   return { ok:true, seeded:true, count:n, scope:seedCustody.scope, fallback:true };
 }
 await seedIfEmpty();
+// Hide seed-origin DTUs that are no longer in the shipped seed packs
+// (reversible, in place; user-created DTUs untouched). The packs encode
+// the keep set, so no separate list is read here.
+try {
+  const trim = applySeedTrim(STATE.dtus, readSeedPackIds(path.join(DATA_DIR, "seed")));
+  if (trim.hidden || trim.restored) {
+    // Re-set changed rows so the write-through store persists the
+    // hide/restore to its scope/visibility columns and stored JSON.
+    for (const id of trim.changedIds) {
+      const row = STATE.dtus.get(id);
+      if (row) STATE.dtus.set(id, row);
+    }
+    structuredLog("info", "seed_trim_applied", { hidden: trim.hidden, restored: trim.restored });
+    saveStateDebounced();
+  }
+} catch (e) {
+  structuredLog("warn", "seed_trim_failed", { error: String(e?.message || e) });
+}
 seedGenesisRealityAnchor();
 
 // Humanize / normalize DTUs for UI (topic titles + CRETI projection)
@@ -36014,7 +35983,7 @@ register("system", "status", (_ctx, _input) => {
 // System domain (dream/autogen/evolution/synthesize) — powered by 6-stage autogen pipeline
 register("system", "dream", async (ctx, input) => {
   // Dream: gap-filling + creative hypotheses via 6-stage pipeline
-  if (!STATE.dtus.size) return { ok: false, error: "No DTUs to dream from. Seed dtus.js first." };
+  if (!STATE.dtus.size) return { ok: false, error: "No DTUs to dream from. Seed packs are empty." };
 
   const ollamaCallback = getSubconsciousOllamaCallback();
 

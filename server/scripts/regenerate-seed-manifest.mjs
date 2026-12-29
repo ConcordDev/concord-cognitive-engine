@@ -8,9 +8,8 @@
 // never regenerated — so the boot loader (server.js#tryLoadSeedDTUs) silently
 // SKIPPED every hash-mismatched pack, dropping ~420 genesis DTUs at startup.
 //
-// It is deliberately NOT `convert-dtus-to-seed-packs.js` (which regenerates the
-// packs FROM the deprecated dtus.js and would OVERWRITE the enriched examples
-// with placeholders). This script trusts the packs and only fixes the manifest.
+// The packs are the only seed source. This script trusts the packs and
+// only fixes the manifest; it never regenerates pack content.
 //
 // Safety: it validates each pack first (parseable JSON array + DTU count matches
 // the manifest's recorded `count`). If any pack fails validation it ABORTS and

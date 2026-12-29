@@ -16,8 +16,7 @@
  *
  * Repair, if this goes red: `node scripts/regenerate-seed-manifest.mjs` (it
  * validates the packs first, then refreshes the manifest hashes — it never edits
- * pack content). Do NOT "fix" it by running convert-dtus-to-seed-packs.js, which
- * regenerates packs FROM the deprecated dtus.js and would overwrite enrichments.
+ * pack content). The packs are the only seed source.
  *
  * Run: node --test server/tests/seed-pack-integrity.test.js
  */

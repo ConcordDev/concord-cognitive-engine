@@ -34,6 +34,7 @@ export function isSearchHiddenDtu(d) {
   if (Array.isArray(d.tags) && d.tags.includes("shadow")) return true;
   if (SEARCH_INTERNAL_KINDS.has(d.machine?.kind)) return true;
   if (d.visibility === "internal" || d.scope === "system") return true;
+  if (d.meta && typeof d.meta === "object" && d.meta.hidden === true) return true;
   return false;
 }
 

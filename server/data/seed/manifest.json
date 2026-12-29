@@ -1,93 +1,79 @@
 {
   "version": 2,
   "format": "seed-packs",
-  "generatedAt": "2026-07-02T00:00:00.000Z",
-  "totalDtus": 2000,
-  "packCount": 12,
+  "generatedAt": "2026-12-29T17:11:33.691Z",
+  "totalDtus": 84,
+  "packCount": 10,
   "packs": [
     {
       "file": "dtus-prediction.json",
       "label": "Pre-Registered Predictions — first-order falsifiability tests",
       "count": 1,
       "sizeKB": 5.6,
-      "sha256": "24984cf5bd45a0d423445704d12c888560895bfc438b259fb4beb3f33d9a6fae"
+      "sha256": "dc136f3d6af19af665f570731fd1f687ae79133b5719493de7f5542a81e33c3d"
     },
     {
       "file": "dtus-root.json",
       "label": "Root DTU",
       "count": 1,
       "sizeKB": 1.7,
-      "sha256": "dbeda8ab4e90ada510eeaefa2a72e791b0139711f06c81479ab303b278071229"
+      "sha256": "290d2250f4a48413d159f8b754bf322256dba1fd0f9836bbcd77e94aba9af25f"
     },
     {
       "file": "dtus-part1.json",
       "label": "Part 1: Core First-Order + Immediate Geometries (1-60)",
-      "count": 60,
-      "sizeKB": 195.7,
-      "sha256": "ddb4db0db25de7c58ea8d5ca4ea8b3c95c017128d2ec355e219b0fb0c828d9be"
+      "count": 17,
+      "sizeKB": 55.9,
+      "sha256": "e5e88dd1ff789ad03a6c4b0b8d4864ea14e091ee972cbe828100b348e6437797"
     },
     {
       "file": "dtus-part2.json",
       "label": "Part 2: ETCC Core, Indices, and Constraint Geometry (61-120)",
-      "count": 60,
-      "sizeKB": 200,
-      "sha256": "9055a83a7ea2b6f931e390d8d76498d097a38b7180f2b12e9fad7acb48feb79e"
+      "count": 19,
+      "sizeKB": 64.2,
+      "sha256": "2dd9486b6a77dd046423b01dab9eb4438f21ba6413fdac7f7813ecc99e375b9c"
     },
     {
       "file": "dtus-part3a.json",
       "label": "Part 3a: Alien Intelligence Morphologies (121-180)",
-      "count": 60,
-      "sizeKB": 201.5,
-      "sha256": "c832128e578a7549adc2eec4cdb381c0f6bfa3b3c4fff69a8d1bde2c7be1a7a6"
-    },
-    {
-      "file": "dtus-part3b.json",
-      "label": "Part 3b: Introspection + Cultural Procedural Layer (1001-2000)",
-      "count": 1000,
-      "sizeKB": 1589.1,
-      "sha256": "4d38233f977d3a30023eab4c288b3631e9f09ad7fa1a68316e6ff8e59e2d8a81"
+      "count": 9,
+      "sizeKB": 30.2,
+      "sha256": "be7f0ed4ee9f84801a7edd60299996813caf717ec23f72e0f653b9f635e7e34a"
     },
     {
       "file": "dtus-part4.json",
       "label": "Part 4: Civilization Architectures (181-240)",
-      "count": 60,
-      "sizeKB": 193.3,
-      "sha256": "3b2c83f85f69a9d3e3bd5b87872d38b4135e93c70a47304f81b4480512a52afb"
+      "count": 17,
+      "sizeKB": 50.7,
+      "sha256": "5bb02c9bab19611b0940a815e589faba646240c41624ad2c7a9847ee252f1a42"
     },
     {
       "file": "dtus-part5.json",
       "label": "Part 5: Climate, Ecology, Infrastructure (241-300)",
-      "count": 60,
-      "sizeKB": 199.9,
-      "sha256": "461e068f3becf659f08a980a753ac4c81194a4d2aa8daaa65008bc103d42cdfe"
+      "count": 3,
+      "sizeKB": 9.5,
+      "sha256": "1dae66173427fde740913c01272b7dcf567c8cf8094aaf989079aad095c11f48"
     },
     {
       "file": "dtus-part6.json",
       "label": "Part 6: Mathematics, Computation, Physics (301-360)",
-      "count": 60,
-      "sizeKB": 212.4,
-      "sha256": "66244b204a694213b2e2399c239a519b83c7fb839dc44075740c6ce42a001b1f"
+      "count": 5,
+      "sizeKB": 17.9,
+      "sha256": "ceab03b73c1b1446d39cbcc6e4faff80e9561f5bc2a0a07c9e293941af942f86"
     },
     {
       "file": "dtus-part7.json",
       "label": "Part 7: Cognition, Psychology, Language (361-420)",
-      "count": 60,
-      "sizeKB": 224.6,
-      "sha256": "34b9638ae9ff0d005521e67bfd526e17f5ee2bb43d6c9bf2a96910e8524903c1"
-    },
-    {
-      "file": "dtus-part8.json",
-      "label": "Part 8: Meta-Closure, Recursive Self-Application (421-480)",
-      "count": 59,
-      "sizeKB": 269.5,
-      "sha256": "879182383fe69e0071309bc32e4aa762077e6e681dbb9e305527adf5c131e63c"
+      "count": 3,
+      "sizeKB": 11,
+      "sha256": "7885771c88b9bda502d0b38544ba3a8875b12c654bff7caf9232c36cf7efa5f9"
     },
     {
       "file": "dtus-unassigned.json",
       "label": "Unassigned DTUs (481-1000)",
-      "count": 519,
-      "sizeKB": 951.7,
-      "sha256": "cc7ca891f0b297e1e738c388888ef429da5d3ae8790a1d7ee189a61e3f6eed57"
+      "count": 9,
+      "sizeKB": 18.1,
+      "sha256": "c7da889862e81232a81168da3b6a0d2e961d61c34544e448cf70865f769c881b"
     }
   ]
 }

@@ -71,6 +71,7 @@ export const LIST_HIDDEN_KINDS = new Set([
 /** True when a vault or corpus list should omit this row. */
 export function dtuExcludedFromUserList(d) {
   if (!d || typeof d !== "object") return true;
+  if (d.meta && typeof d.meta === "object" && d.meta.hidden === true) return true;
   if (String(d.tier || "").toLowerCase() === "shadow") return true;
   const tags = Array.isArray(d.tags) ? d.tags : [];
   if (tags.some((t) => String(t).trim().toLowerCase() === "shadow")) return true;
