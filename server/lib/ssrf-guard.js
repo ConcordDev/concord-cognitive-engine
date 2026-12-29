@@ -142,16 +142,13 @@ function isPrivateIPv6(ip) {
   if (g[0] === 0x2002 && isPrivateIPv4(embeddedIPv4(g[1], g[2]))) return true;
   // Teredo 2001:0000::/32 embeds the server IPv4 in bits 32-64.
   if (g[0] === 0x2001 && g[1] === 0 && isPrivateIPv4(embeddedIPv4(g[2], g[3]))) return true;
-  // IPv4-mapped / IPv4-translatable — check the embedded v4.
+  // IPv4-mapped / IPv4-translatable — check the embedded v4 (a public
+  // embedded address is the prefix's designed function and stays reachable).
   const embedded = embeddedTransitionIPv4(g);
-  if (embedded && isPrivateIPv4(embedded)) return true;
+  if (embedded) return isPrivateIPv4(embedded);
   // NAT64 translation prefixes embed an IPv4 — check every embedding
-  // a translator might read. A public embedded address is the
-  // prefix's designed function and stays reachable.
-  if (nat64EmbedsPrivate(g)) return true;
-  // Everything outside global unicast 2000::/3 is non-public (after checking mapped/translatable/NAT64 above).
-  if ((g[0] & 0xe000) !== 0x2000) return true;
-  if (g[0] === 0x2001 && g[1] < 0x0200) return true;
+  // a translator might read. A public embedded address stays reachable.
+  if (g[0] === 0x64 && g[1] === 0xff9b) return nat64EmbedsPrivate(g);
   if (g[0] === 0x2620 && g[1] === 0x004f && g[2] === 0x8000) return true;
   return false;
 }

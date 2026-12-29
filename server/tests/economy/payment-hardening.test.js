@@ -205,10 +205,18 @@ describe("double payout", () => {
     db.prepare(`INSERT INTO stripe_connected_accounts (id, user_id, stripe_account_id, onboarding_complete)
                 VALUES ('sa_1', 'creator', 'acct_creator', 1)`).run();
 
-    const [a, b] = await Promise.all([
-      processStripeWithdrawal(db, { withdrawalId: "wd_hard" }),
-      processStripeWithdrawal(db, { withdrawalId: "wd_hard" }),
-    ]);
+    const prevLive = process.env.CONCORD_MONEY_LIVE;
+    process.env.CONCORD_MONEY_LIVE = "1";
+    let a, b;
+    try {
+      [a, b] = await Promise.all([
+        processStripeWithdrawal(db, { withdrawalId: "wd_hard" }),
+        processStripeWithdrawal(db, { withdrawalId: "wd_hard" }),
+      ]);
+    } finally {
+      if (prevLive === undefined) delete process.env.CONCORD_MONEY_LIVE;
+      else process.env.CONCORD_MONEY_LIVE = prevLive;
+    }
     assert.equal([a, b].filter((r) => r.ok).length, 1, JSON.stringify([a, b]));
     assert.equal(transferCalls, 1, "exactly one Stripe transfer");
     assert.equal(db.prepare("SELECT status FROM economy_withdrawals WHERE id = 'wd_hard'").get().status, "complete");
