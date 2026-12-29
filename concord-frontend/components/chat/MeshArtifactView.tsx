@@ -20,6 +20,9 @@ import {
 } from '@/lib/mesh/engineering-view';
 import { meshToGlb, meshToStep, meshToStl } from '@/lib/mesh/mesh-export';
 import { boundsSpan, distanceToFrame, fitCameraToBounds, modelIdentityKey } from '@/lib/conkay/camera-fit';
+import dynamic from 'next/dynamic';
+
+const ModelEditor = dynamic(() => import('@/components/model-editor/ModelEditor'), { ssr: false });
 
 export interface MeshArtifact extends MeshSize {
   positions?: number[];
@@ -52,6 +55,9 @@ export interface MeshArtifact extends MeshSize {
   partsPanel?: boolean;
   /** Extra control for the parts panel header, e.g. the Workshop's "Back to study". */
   partsHeader?: ReactNode;
+  /** Owned model record behind `url`; enables saving edited versions. */
+  dtuId?: string;
+  version?: number;
 }
 
 const MEDIA_URL = /^\/api\/media\/[^/]+\/stream$/;
@@ -340,7 +346,7 @@ function downloadBytes(bytes: ArrayBuffer | Uint8Array, filename: string, mime: 
 export default function MeshArtifactView({
   positions, indices, url, color, title, className, testId,
   units, geometryUnits, bbox_mm, scaleNote, extents_mm, partList, partRanges, engineering,
-  partStatus, selectedPart, onPickPart, partsPanel = true, partsHeader, blueprint = false, bare = false, startWithDims = true,
+  partStatus, selectedPart, onPickPart, partsPanel = true, partsHeader, blueprint = false, bare = false, startWithDims = true, dtuId, version,
 }: MeshArtifact) {
   const hasPositions = Array.isArray(positions) && positions.length >= 9 && Array.isArray(indices) && indices.length >= 3;
   const mediaUrl = typeof url === 'string' && MEDIA_URL.test(url) ? url : '';
@@ -379,6 +385,7 @@ export default function MeshArtifactView({
   const [dimsOn, setDimsOn] = useState(startWithDims);
   const dimLabels = useRef<HTMLDivElement>(null);
   const [explode, setExplode] = useState(0);
+  const [editing, setEditing] = useState(false);
   // A rebuilt model starts clean: section/measure/hidden state from the
   // previous model must not hide or annotate the new one (audit step 7/8).
   const modelKey = modelIdentityKey({ url, title, positions, indices, bbox_mm });
@@ -522,6 +529,9 @@ export default function MeshArtifactView({
           <button type="button" data-testid="view-orbit" aria-pressed={view === 'orbit'} className="rounded px-1.5 py-0.5 whitespace-nowrap text-zinc-300 hover:bg-white/10 hover:text-white aria-pressed:bg-sky-400/20 aria-pressed:text-sky-200 disabled:opacity-40" onClick={() => setView('orbit')}>Orbit</button>
         </div>
         <div role="group" aria-label="Export" className="ml-auto flex shrink-0 items-center gap-0.5 pl-2">
+          {mediaUrl ? (
+            <button type="button" data-testid="mesh-edit-model" className="rounded px-1.5 py-0.5 whitespace-nowrap text-sky-200 ring-1 ring-sky-400/40 hover:bg-sky-400/15" onClick={() => setEditing(true)}>Edit model</button>
+          ) : null}
           <button type="button" data-testid="export-stl" disabled={!exportPositions} className="rounded px-1.5 py-0.5 whitespace-nowrap text-zinc-300 hover:bg-white/10 hover:text-white aria-pressed:bg-sky-400/20 aria-pressed:text-sky-200 disabled:opacity-40" onClick={() => save('stl')}>STL</button>
           <button type="button" data-testid="export-glb" disabled={!exportPositions} className="rounded px-1.5 py-0.5 whitespace-nowrap text-zinc-300 hover:bg-white/10 hover:text-white aria-pressed:bg-sky-400/20 aria-pressed:text-sky-200 disabled:opacity-40" onClick={() => save('glb')}>GLB</button>
           <button type="button" data-testid="export-step" title={STEP_EXPORT.note} disabled={!exportPositions} className="rounded px-1.5 py-0.5 whitespace-nowrap text-zinc-300 hover:bg-white/10 hover:text-white aria-pressed:bg-sky-400/20 aria-pressed:text-sky-200 disabled:opacity-40" onClick={() => save('step')}>{STEP_EXPORT.label}</button>
@@ -580,6 +590,15 @@ export default function MeshArtifactView({
             </ul>
           ) : null}
         </div>
+      ) : null}
+      {editing && mediaUrl ? (
+        <ModelEditor
+          sourceUrl={mediaUrl}
+          title={title}
+          parentDtuId={dtuId || mediaUrl.split('/')[3]}
+          parentVersion={version ?? 1}
+          onClose={() => setEditing(false)}
+        />
       ) : null}
     </div>
   );
