@@ -173,12 +173,13 @@ export default function registerEvoAssetMacros(register) {
 
   /**
    * evo-asset.generate-organic — queue an organic (creature/monster/prop)
-   * asset generation: FLUX concept → TRELLIS image-to-3D → normalize →
-   * budget LODs → registry (source 'trellis').
+   * asset generation: remote 3D providers → normalize → budget LODs →
+   * registry (provider source + licence class).
    * input: { id, seed? }                    → curated native-bible entry
-   *      | { prompt, tags?, displayName?, lod0MaxTris?, seed? } → ad-hoc free
-   *        text (the ConKay "artifact → interactive-3D" path — no bible entry
-   *        needed; a synthetic id is minted per request).
+   *      | { prompt, tags?, displayName?, lod0MaxTris?, seed?, imageB64? }
+   *        → ad-hoc free text or image (the ConKay "artifact →
+   *        interactive-3D" path — no bible entry needed; a synthetic id
+   *        is minted per request).
    * → { ok, jobId, status } | { ok:false, reason }
    * Returns immediately; poll evo-asset.organic-job. A bible id is validated
    * before queueing so a typo never spends GPU quota; an ad-hoc prompt is
@@ -189,22 +190,35 @@ export default function registerEvoAssetMacros(register) {
     if (!db) return { ok: false, reason: "no_db" };
     const seed = Number.isInteger(input.seed) ? input.seed : 0;
 
+    const userId = ctx?.actor?.userId || ctx?.userId || null;
+    // Core image validation (cap + sniff) runs in startOrganicJob /
+    // remote-3d; an oversized or non-image payload is refused there by
+    // name instead of being silently dropped here.
+    const imageB64 = typeof input.imageB64 === "string" ? input.imageB64 : null;
     if (typeof input.prompt === "string" && input.prompt.trim()) {
       const plan = planForPrompt(input.prompt, {
         tags: input.tags, displayName: input.displayName, lod0MaxTris: input.lod0MaxTris,
       });
       if (!plan.ok) return plan;
       const id = `adhoc_${crypto.randomUUID().slice(0, 8)}`;
-      return { ...startOrganicJob({ id, seed, db, plan }), plan: { category: plan.category, lod0MaxTris: plan.lod0MaxTris } };
+      return { ...startOrganicJob({ id, seed, db, plan, userId, imageB64 }), plan: { category: plan.category, lod0MaxTris: plan.lod0MaxTris } };
+    }
+    if (imageB64) {
+      const plan = planForPrompt("the subject in the supplied image", {
+        tags: input.tags, displayName: input.displayName, lod0MaxTris: input.lod0MaxTris,
+      });
+      if (!plan.ok) return plan;
+      const id = `adhoc_${crypto.randomUUID().slice(0, 8)}`;
+      return { ...startOrganicJob({ id, seed, db, plan, userId, imageB64 }), plan: { category: plan.category, lod0MaxTris: plan.lod0MaxTris } };
     }
 
     const id = typeof input.id === "string" ? input.id.trim() : "";
     if (!id) return { ok: false, reason: "missing_id_or_prompt" };
     const plan = planFor(id);
     if (!plan.ok) return plan;
-    return { ...startOrganicJob({ id, seed, db }), plan: { category: plan.category, lod0MaxTris: plan.lod0MaxTris } };
+    return { ...startOrganicJob({ id, seed, db, userId, imageB64 }), plan: { category: plan.category, lod0MaxTris: plan.lod0MaxTris } };
   }, {
-    description: "Queue organic 3D asset generation, either for a native-bible id ({id}) or a free-text prompt ({prompt}) — the latter is ConKay's live artifact→interactive-3D path, needing no pre-authored entry (FLUX.1-schnell concept → TRELLIS.2/TRELLIS on Hugging Face ZeroGPU / a self-hosted GPU pod → Concord normalize + budget LODs → evo_assets source 'trellis'). Returns a jobId immediately; jobs run one at a time. Honest failures: quota_exhausted, provider_down, bad_token, no_python_env, empty_prompt, prompt_too_long. No automatic fidelity check yet.",
+    description: "Queue organic 3D asset generation, either for a native-bible id ({id}), a free-text prompt ({prompt}), or an image ({imageB64}) — the latter paths need no pre-authored entry (remote 3D providers → Concord normalize + budget LODs → evo_assets with provider source and licence class). Returns a jobId immediately; jobs run one at a time. Honest failures: daily_cap, rejected, not_configured, provider_unavailable, empty_prompt, prompt_too_long. No automatic fidelity check yet.",
   });
 
   /**

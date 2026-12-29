@@ -433,6 +433,7 @@ export async function fetchWithPinnedIp(check, init = {}) {
       const hopInit = { ...init, method, headers, redirect: "manual", dispatcher, signal };
       delete hopInit.maxBytes;
       delete hopInit.timeoutMs;
+      delete hopInit.allowHttp;
       if (body === undefined) delete hopInit.body; else hopInit.body = body;
 
       // Route through globalThis.fetch (Node's built-in fetch — the same
@@ -461,7 +462,7 @@ export async function fetchWithPinnedIp(check, init = {}) {
       } catch {
         throw ssrfError("SSRF_BLOCKED", "redirect Location is not a valid URL");
       }
-      const nextCheck = await validateSafeFetchUrl(nextUrl.toString());
+      const nextCheck = await validateSafeFetchUrl(nextUrl.toString(), { allowHttp: init.allowHttp !== false });
       if (!nextCheck.ok) {
         throw ssrfError("SSRF_BLOCKED", `redirect hop ${hop + 2} refused: ${nextCheck.error}`);
       }

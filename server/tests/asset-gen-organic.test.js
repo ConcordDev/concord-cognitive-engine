@@ -5,6 +5,7 @@ import os from "os";
 import path from "path";
 import sharp from "sharp";
 import { Document, NodeIO } from "@gltf-transform/core";
+import Database from "better-sqlite3";
 import { stripWebpExtension, normalizeGlb, alphaVisible } from "../lib/asset-gen/organic/glb-normalize.js";
 import { conceptPrompt, budgetFor, planForPrompt } from "../lib/asset-gen/organic/prompts.js";
 import { buildGameLods } from "../lib/evo-asset/game-lod.js";
@@ -212,6 +213,41 @@ describe("organic pipeline: end-to-end ingest (no network)", () => {
       assert.ok(fs.existsSync(path.join(process.env.CONCORD_ORGANIC_UNITY_DIR, "environment", "adhoc_test1234_lods.glb")));
       const am = JSON.parse(fs.readFileSync(MANIFEST, "utf8")).assets.adhoc_test1234;
       assert.equal(am.batch, "adhoc");
+
+      // Remote provider path (mocked network): text prompt in, owned
+      // licence class and provider provenance in the manifest, no concept
+      // image invented for a text-to-3D result.
+      const remoteGlb = fs.readFileSync(adhocRaw);
+      const remoteDb = new Database(":memory:");
+      remoteDb.exec(`CREATE TABLE evo_assets (
+        id TEXT PRIMARY KEY, kind TEXT, source TEXT, source_id TEXT,
+        local_path TEXT, category TEXT, tags_json TEXT, quality_level INTEGER)`);
+      const remote = await generateOrganicAsset({
+        id: "adhoc_remote1", plan, userId: "u-remote", db: remoteDb,
+        remoteDeps: {
+          env: { MESHY_API_KEY: "test-key", GEN3D_DAILY_CAP: "10" },
+          sleep: async () => {},
+          brainChat: async () => ({ ok: true, text: JSON.stringify({ ok: true, prompt: "a small brass compass", category: "prop" }) }),
+          fetchImpl: async (url) => {
+            const u = String(url);
+            if (u.endsWith("/openapi/v2/text-to-3d")) return { ok: true, status: 202, headers: { get: () => null }, json: async () => ({ id: "t1" }) };
+            if (u.includes("/openapi/v2/tasks/")) return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ status: "SUCCEEDED", output: { model_urls: { glb: "https://cdn.example.test/m.glb" } } }) };
+            return { ok: true, status: 200, headers: { get: (n) => (n === "content-length" ? String(remoteGlb.length) : null) }, json: async () => ({}),
+              arrayBuffer: async () => remoteGlb.buffer.slice(remoteGlb.byteOffset, remoteGlb.byteOffset + remoteGlb.byteLength) };
+          },
+        },
+      });
+      assert.equal(remote.ok, true, JSON.stringify(remote));
+      assert.equal(remote.provider, "meshy");
+      assert.equal(remote.licenseClass, "owned");
+      assert.equal(remote.conceptFile, null);
+      const rm = JSON.parse(fs.readFileSync(MANIFEST, "utf8")).assets.adhoc_remote1;
+      assert.equal(rm.licenseClass, "owned");
+      assert.ok(rm.provenanceId, "server provenance record id in manifest");
+      const regRow = remoteDb.prepare("SELECT tags_json FROM evo_assets WHERE source = 'meshy'").get();
+      assert.ok(JSON.parse(regRow.tags_json).some((t) => t.startsWith("gen3d-provenance:")));
+      assert.equal(rm.providers.mesh, "meshy");
+      assert.equal(rm.conceptFile, null);
     } finally {
       for (const [k, v] of [["CONCORD_ORGANIC_UNITY_DIR", prev.unity], ["DATA_DIR", prev.data], ["CONCORD_NATIVE_BIBLE", prev.bible]]) {
         if (v === undefined) delete process.env[k]; else process.env[k] = v;
@@ -240,5 +276,132 @@ describe("organic pipeline: hand-corrected prompt overrides", () => {
     const { conceptPrompt } = await import("../lib/asset-gen/organic/prompts.js");
     const p = conceptPrompt({ id: "mon_grid_drone" });
     assert.match(p, /no propellers, no rotors, no spinning blades/);
+  });
+});
+
+describe("organic job queue bounds", () => {
+  it("queue is bounded and image payloads are validated before queueing", async () => {
+    const { startOrganicJob, MAX_QUEUED_JOBS } = await import("../lib/asset-gen/organic/jobs.js");
+    const bad = startOrganicJob({ id: "adhoc_badimg", db: null, plan: { ok: true }, imageB64: Buffer.from("GIF89a....").toString("base64") });
+    assert.equal(bad.ok, false);
+    assert.equal(bad.reason, "bad_image");
+    // Distinct unknown bible ids fail fast in the pump; filling the
+    // queue synchronously proves the bound without provider spend.
+    const results = [];
+    for (let i = 0; i < MAX_QUEUED_JOBS + 2; i++) {
+      results.push(startOrganicJob({ id: `unknown_bible_${i}`, db: null }));
+    }
+    assert.ok(results.some((r) => r.ok === false && r.reason === "queue_full"),
+      "excess jobs are refused by name, not queued without bound");
+  });
+});
+
+describe("organic pipeline: licence registry + daily release on throw", () => {
+  async function runOrganic({ db, fetchImpl, extraDeps = {}, manifestAsDir = false, id }) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "organic-cure2-"));
+    const prev = { unity: process.env.CONCORD_ORGANIC_UNITY_DIR, data: process.env.DATA_DIR };
+    try {
+      const unity = path.join(dir, "unity", "Assets", "Concordia", "Models", "Generated");
+      process.env.CONCORD_ORGANIC_UNITY_DIR = unity;
+      process.env.DATA_DIR = path.join(dir, "data");
+      if (manifestAsDir) fs.mkdirSync(path.join(unity, "ORGANIC_MANIFEST.json"), { recursive: true });
+      const raw = path.join(dir, "raw.glb");
+      await writeTrellisLikeGlb(raw, { rows: 40, cols: 40 });
+      const glb = fs.readFileSync(raw);
+      const { generateOrganicAsset } = await import(
+        `../lib/asset-gen/organic/generate-organic.js?cure2=${Date.now()}-${Math.random()}`);
+      const plan = planForPrompt("a small brass compass", { tags: ["environment"] });
+      const r = await generateOrganicAsset({
+        id, plan, userId: "u-cure2", db,
+        remoteDeps: {
+          env: { MESHY_API_KEY: "test-key", FAL_KEY: "test-key", GEN3D_DAILY_CAP: "10" },
+          sleep: async () => {},
+          brainChat: async () => ({ ok: true, text: JSON.stringify({ ok: true, prompt: "a small brass compass", category: "prop" }) }),
+          fetchImpl: fetchImpl(glb),
+          ...extraDeps,
+        },
+      });
+      return { r, dir };
+    } finally {
+      for (const [k, v] of [["CONCORD_ORGANIC_UNITY_DIR", prev.unity], ["DATA_DIR", prev.data]]) {
+        if (v === undefined) delete process.env[k]; else process.env[k] = v;
+      }
+    }
+  }
+  const meshyOk = (glb) => async (url) => {
+    const u = String(url);
+    if (u.endsWith("/openapi/v2/text-to-3d")) return { ok: true, status: 202, headers: { get: () => null }, json: async () => ({ id: "t1" }) };
+    if (u.includes("/openapi/v2/tasks/")) return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ status: "SUCCEEDED", output: { model_urls: { glb: "https://cdn.example.test/m.glb" } } }) };
+    return { ok: true, status: 200, headers: { get: (n) => (n === "content-length" ? String(glb.length) : null) }, json: async () => ({}),
+      arrayBuffer: async () => glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength) };
+  };
+  const evoDb = () => {
+    const db = new Database(":memory:");
+    db.exec(`CREATE TABLE evo_assets (
+      id TEXT PRIMARY KEY, kind TEXT, source TEXT, source_id TEXT,
+      local_path TEXT, category TEXT, tags_json TEXT, quality_level INTEGER)`);
+    return db;
+  };
+  async function dailyCount(db) {
+    const { usageCount } = await import("../lib/asset-gen/organic/remote-3d.js");
+    return usageCount(db, {
+      scope: "user_day", period: new Date().toISOString().slice(0, 10), userId: "u-cure2",
+    });
+  }
+
+  it("register throw releases the daily reservation", async () => {
+    const db = new Database(":memory:"); // no evo_assets: register throws
+    const { r, dir } = await runOrganic({ db, fetchImpl: meshyOk, id: "adhoc_regthrow" });
+    try {
+      assert.equal(r.ok, false, JSON.stringify(r));
+      assert.equal(r.stage, "register");
+      assert.equal(r.reason, "register_failed");
+      assert.equal(await dailyCount(db), 0, "daily slot released, not burned");
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  it("manifest throw releases the daily reservation", async () => {
+    const db = evoDb();
+    const { r, dir } = await runOrganic({
+      db, fetchImpl: meshyOk, id: "adhoc_manthrow", manifestAsDir: true,
+    });
+    try {
+      assert.equal(r.ok, false, JSON.stringify(r));
+      assert.equal(r.stage, "manifest");
+      assert.equal(r.reason, "manifest_failed");
+      assert.equal(await dailyCount(db), 0, "daily slot released, not burned");
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  it("fal generation registers source=fal with license:blocked_pending, never trellis/tradeable", async () => {
+    const db = evoDb();
+    const falOk = (glb) => async (url) => {
+      const u = String(url);
+      if (u.includes("api.meshy.ai")) return { ok: false, status: 402, headers: { get: () => null }, json: async () => ({ error: "insufficient credits" }) };
+      if (u === "https://queue.fal.run/fal-ai/trellis") return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ request_id: "r1" }) };
+      if (u.endsWith("/status")) return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ status: "COMPLETED" }) };
+      if (u === "https://queue.fal.run/fal-ai/trellis/requests/r1") return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ model_mesh: { url: "https://cdn.example.test/fal.glb" } }) };
+      return { ok: true, status: 200, json: async () => ({}),
+        headers: { get: (n) => (n === "content-length" ? String(glb.length) : null) },
+        arrayBuffer: async () => glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength) };
+    };
+    const { r, dir } = await runOrganic({
+      db, fetchImpl: falOk, id: "adhoc_falreg",
+      extraDeps: { conceptImage: async () => ({ ok: true, imageB64: "iVBORw0KGgo=" }),
+        callVision: async () => ({ ok: true, content: JSON.stringify({ ok: true }) }) },
+    });
+    try {
+      assert.equal(r.ok, true, JSON.stringify(r));
+      assert.equal(r.provider, "fal");
+      assert.equal(r.licenseClass, "blocked_pending");
+      const row = db.prepare("SELECT source, tags_json, local_path FROM evo_assets").get();
+      assert.equal(row.source, "fal", "registry source is the provider, never bare trellis");
+      assert.ok(JSON.parse(row.tags_json).includes("license:blocked_pending"));
+      const { classifyProvenance } = await import("../lib/asset-license-gate.js");
+      assert.equal(classifyProvenance(row).licenseClass, "blocked_pending");
+      // Even with the licence tag stripped, the row cannot read tradeable.
+      const stripped = { ...row, tags_json: JSON.stringify(["ai-generated", "concord-organic-pipeline"]) };
+      assert.equal(classifyProvenance(stripped).licenseClass, "blocked_pending");
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   });
 });

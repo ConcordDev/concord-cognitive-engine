@@ -1,9 +1,9 @@
-// Chat-mode 3D timeout (2026-10-19).
-// "Yes generate a 3d cad" called generate_image, waited the 300s GPU default,
-// and saved "The operation was aborted due to timeout" because chat never
-// passed the user prompt and never flushed SSE keep-alives.
-// Live pod e2e is not run here. These tests cover the catalog, the bounce,
-// the short timeout, the plain-English error, and the keep-alive flush.
+// Chat-mode 3D timeout and routing.
+// "Yes generate a 3d cad" once called generate_image and saved a raw abort
+// sentence. These tests cover the catalog, the bounce, turn budgets, the
+// plain-English errors, layout fallback, and the keep-alive flush. Remote
+// provider behaviour itself is pinned in gen3d-remote.test.js; the image
+// GPU health tests below cover the separate image path.
 
 import { describe, it, after } from "node:test";
 import assert from "node:assert/strict";
@@ -12,6 +12,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { Document, NodeIO } from "@gltf-transform/core";
+import Database from "better-sqlite3";
 
 import { CHAT_RESPOND_TOOLS } from "../lib/chat-tool-surface.js";
 import { executeToolCall } from "../lib/chat-agent.js";
@@ -104,7 +105,7 @@ describe("chat 3D tool routing", () => {
   });
 });
 
-describe("GPU concept timeout is plain English", () => {
+describe("image GPU timeout is plain English", () => {
   const saved = process.env.CONCORD_GEN_URL;
   after(() => {
     if (saved === undefined) delete process.env.CONCORD_GEN_URL;
@@ -197,125 +198,115 @@ describe("GPU concept timeout is plain English", () => {
     }
   });
 
-  it("generate_3d turns a concept abort into a plain sentence and fails fast on a busy pod", async () => {
+  it("generate_3d failures are plain sentences, never raw abort text", async () => {
     const abort = new Error("The operation was aborted due to timeout");
     abort.name = "TimeoutError";
-    const timed = await generate3dFromPrompt("a small owl", {
-      conceptTimeoutMs: 50,
-      preflight: false,
-      fetchImpl: async (url) => {
-        if (String(url).endsWith("/health")) return { json: async () => ({ ok: true, on_gpu: "flux" }) };
-        throw abort;
-      },
-    });
-    assert.equal(timed.ok, false);
-    assert.equal(timed.reason, "timeout");
-    assert.match(timed.error, /timed out before the GPU finished/);
-    assert.doesNotMatch(timed.error, /aborted due to timeout/i);
-    const reply = composeToolTurnReply([timed.ok ? timed : { tool: "generate_3d", ok: false, error: abort.message }]);
-    assert.match(reply, /timed out before the GPU finished/);
+    const reply = composeToolTurnReply([{ tool: "generate_3d", ok: false, error: abort.message }]);
+    assert.match(reply, /timed out before the model finished/);
     assert.doesNotMatch(reply, /aborted due to timeout/i);
     assert.doesNotMatch(reply, /\bgenerate_3d\b|\bconkay_design\b|\bgenerate_image\b/);
-
-    const calls = [];
-    const busy = await generate3dFromPrompt("a small owl", {
-      preflight: false,
-      fetchImpl: async (url) => {
-        calls.push(String(url));
-        return { json: async () => ({ ok: true, busy: true }) };
-      },
-    });
-    assert.equal(busy.reason, "gpu_busy");
-    assert.deepEqual(calls.map((u) => u.slice(u.lastIndexOf("/"))), ["/health"]);
-    assert.doesNotMatch(busy.error, /aborted due to timeout/i);
-
-    const hungHealth = await generate3dFromPrompt("a small owl", {
-      fetchImpl: async () => { throw abort; },
-    });
-    assert.equal(hungHealth.reason, "timeout");
-    assert.equal(hungHealth.error, THREE_D_TIMEOUT_REPLY);
-    assert.doesNotMatch(hungHealth.error, /busy/i);
-    assert.doesNotMatch(hungHealth.error, /aborted due to timeout/i);
+    assert.doesNotMatch(plain3dFailureReply({ ok: false, reason: "timeout", error: THREE_D_TIMEOUT_REPLY }), /busy/i);
+    assert.match(
+      plain3dFailureReply({ ok: false, reason: "daily_cap", error: "You've reached today's limit of 3 3D generations. Try again tomorrow." }),
+      /today's limit/,
+    );
   });
 });
 
 const IRON_MAN = "Yes generate a 3d cad of an iron man like robot";
+const brainOk = async () => ({
+  ok: true,
+  text: JSON.stringify({ ok: true, prompt: "a small dragon figurine", category: "monster" }),
+});
+// No provider keys and no Hugging Face runtime: the honest not-configured /
+// provider-unavailable path, with zero network.
+const noProviderDeps = {
+  env: { GEN3D_DAILY_CAP: "10" },
+  brainChat: brainOk,
+  hfGenerate: async () => ({ ok: false, reason: "no_python_env" }),
+  sleep: async () => {},
+};
 
-function listen(handler) {
-  return new Promise((resolve) => {
-    const s = http.createServer(handler);
-    s.listen(0, "127.0.0.1", () => resolve(s));
-  });
+async function tinyGlb() {
+  const doc = new Document();
+  const buf = doc.createBuffer();
+  const pos = doc.createAccessor().setType("VEC3").setArray(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1])).setBuffer(buf);
+  const idx = doc.createAccessor().setType("SCALAR").setArray(new Uint32Array([0, 1, 2, 0, 1, 3, 0, 2, 3, 1, 2, 3])).setBuffer(buf);
+  const prim = doc.createPrimitive().setAttribute("POSITION", pos).setIndices(idx);
+  doc.createScene().addChild(doc.createNode().setMesh(doc.createMesh().addPrimitive(prim)));
+  return Buffer.from(await new NodeIO().writeBinary(doc));
+}
+
+function meshyOkDeps(glb, calls = []) {
+  return {
+    db: new Database(":memory:"),
+    env: { MESHY_API_KEY: "test-key", GEN3D_DAILY_CAP: "10" },
+    brainChat: brainOk,
+    sleep: async () => {},
+    fetchImpl: async (url) => {
+      const u = String(url);
+      calls.push(u);
+      if (u.endsWith("/openapi/v2/text-to-3d")) {
+        return { ok: true, status: 202, headers: { get: () => null }, json: async () => ({ id: "t1" }) };
+      }
+      if (u.includes("/openapi/v2/tasks/")) {
+        return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ status: "SUCCEEDED", output: { model_urls: { glb: "https://cdn.example.test/m.glb" } } }) };
+      }
+      return {
+        ok: true, status: 200, headers: { get: (n) => (n === "content-length" ? String(glb.length) : null) }, json: async () => ({}),
+        arrayBuffer: async () => glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength),
+      };
+    },
+  };
 }
 
 describe("generate_3d failure falls back to a layout", () => {
-  const saved = process.env.CONCORD_GEN_URL;
   const savedBudget = process.env.CONCORD_CHAT_JSON_BUDGET_MS;
   after(() => {
-    if (saved === undefined) delete process.env.CONCORD_GEN_URL;
-    else process.env.CONCORD_GEN_URL = saved;
     if (savedBudget === undefined) delete process.env.CONCORD_CHAT_JSON_BUDGET_MS;
     else process.env.CONCORD_CHAT_JSON_BUDGET_MS = savedBudget;
   });
 
-  it("a busy pod on an engineered ask returns a biped layout without naming tools", async () => {
-    let conceptHits = 0;
-    const srv = await listen((req, res) => {
-      if (req.url !== "/health") conceptHits += 1;
-      res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ ok: true, busy: true, on_gpu: "trellis1" }));
-    });
-    try {
-      process.env.CONCORD_GEN_URL = `http://127.0.0.1:${srv.address().port}`;
-      const t0 = Date.now();
-      const r = await executeToolCall(
-        { userPrompt: IRON_MAN, chatTransport: "json", chatGenTimeoutMs: 30_000, chatGenDeadlineMs: Date.now() + 30_000, actor: { userId: "u1" } },
-        async () => ({}),
-        new Map(),
-        { tool: "generate_3d", params: { prompt: "iron man robot" } },
-      );
-      assert.ok(Date.now() - t0 < 5_000);
-      assert.equal(conceptHits, 0);
-      assert.equal(r.ok, true);
-      assert.equal(r.fellBackFrom, "generate_3d");
-      assert.equal(r.artifact.kind, "mesh");
-      assert.equal(r.result.spec.base, "legs");
-      assert.equal(r.result.spec.wheels, 0);
-      assert.ok(r.artifact.positions.length > 100);
-      const reply = userFacingMeshReply(r);
-      assert.match(reply, /robot layout is shown below/);
-      assert.match(reply, /approximation/);
-      assert.doesNotMatch(reply, /\bgenerate_3d\b|\bconkay_design\b|\bgenerate_image\b/);
-      assert.equal(userFacingMeshReply({ artifact: { kind: "mesh", meshKind: "i-beam" }, result: { part: "beam" } }), "The 3D model is shown below.");
-    } finally {
-      srv.closeAllConnections?.();
-      srv.close();
-    }
+  it("an engineered ask with generation unavailable returns a biped layout without naming tools", async () => {
+    const t0 = Date.now();
+    const r = await executeToolCall(
+      {
+        userPrompt: IRON_MAN, chatTransport: "json", chatGenTimeoutMs: 30_000,
+        chatGenDeadlineMs: Date.now() + 30_000, actor: { userId: "u1" }, gen3dDeps: noProviderDeps,
+      },
+      async () => ({}),
+      new Map(),
+      { tool: "generate_3d", params: { prompt: "iron man robot" } },
+    );
+    assert.ok(Date.now() - t0 < 5_000);
+    assert.equal(r.ok, true);
+    assert.equal(r.fellBackFrom, "generate_3d");
+    assert.equal(r.artifact.kind, "mesh");
+    assert.equal(r.result.spec.base, "legs");
+    assert.equal(r.result.spec.wheels, 0);
+    assert.ok(r.artifact.positions.length > 100);
+    const reply = userFacingMeshReply(r);
+    assert.match(reply, /robot layout is shown below/);
+    assert.match(reply, /approximation/);
+    assert.doesNotMatch(reply, /\bgenerate_3d\b|\bconkay_design\b|\bgenerate_image\b/);
+    assert.equal(userFacingMeshReply({ artifact: { kind: "mesh", meshKind: "i-beam" }, result: { part: "beam" } }), "The 3D model is shown below.");
   });
 
   it("a free-form ask does not fall back to a robot, and the failure names no tool", async () => {
-    const srv = await listen((req, res) => {
-      res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ ok: true, busy: true, on_gpu: "trellis1" }));
-    });
-    try {
-      process.env.CONCORD_GEN_URL = `http://127.0.0.1:${srv.address().port}`;
-      const r = await executeToolCall(
-        { userPrompt: "generate a 3d model of a dragon", chatGenTimeoutMs: 30_000, chatGenDeadlineMs: Date.now() + 30_000, actor: { userId: "u1" } },
-        async () => ({}),
-        new Map(),
-        { tool: "generate_3d", params: { prompt: "a small dragon figurine" } },
-      );
-      assert.equal(r.ok, false);
-      assert.equal(r.reason, "gpu_busy");
-      assert.equal(fallbackDesignCall("generate a 3d model of a dragon", "a dragon", r), null);
-      const reply = composeToolTurnReply([r]);
-      assert.match(reply, /busy/i);
-      assert.doesNotMatch(reply, /\bgenerate_3d\b|\bconkay_design\b|\bgenerate_image\b/);
-    } finally {
-      srv.closeAllConnections?.();
-      srv.close();
-    }
+    const r = await executeToolCall(
+      {
+        userPrompt: "generate a 3d model of a dragon", chatTransport: "sse",
+        chatGenDeadlineMs: Date.now() + 120_000, actor: { userId: "u1" }, gen3dDeps: noProviderDeps,
+      },
+      async () => ({}),
+      new Map(),
+      { tool: "generate_3d", params: { prompt: "a small dragon figurine" } },
+    );
+    assert.equal(r.ok, false);
+    assert.equal(fallbackDesignCall("generate a 3d model of a dragon", "a dragon", r), null);
+    const reply = composeToolTurnReply([r]);
+    assert.match(reply, /unavailable|not configured/i);
+    assert.doesNotMatch(reply, /\bgenerate_3d\b|\bconkay_design\b|\bgenerate_image\b/);
   });
 
   it("scrubs a failure that tells the user to use conkay_design", () => {
@@ -332,7 +323,7 @@ describe("generate_3d failure falls back to a layout", () => {
     assert.match(echoed, /describe the part in more detail/);
   });
 
-  it("a non-streaming turn against a slow gen server stays under the 90s budget", { timeout: 20_000 }, async () => {
+  it("a non-streaming turn stays under the 90s budget and starts no generation", { timeout: 20_000 }, async () => {
     assert.ok(JSON_TURN_BUDGET_MS <= 90_000);
     assert.ok(JSON_TURN_BUDGET_MS >= 60_000);
     const open = chatGenerationBudget({ transport: "json", startedAt: Date.now() });
@@ -343,193 +334,87 @@ describe("generate_3d failure falls back to a layout", () => {
     assert.ok(late.timeoutMs < 10_000);
 
     process.env.CONCORD_CHAT_JSON_BUDGET_MS = "6000";
-    let conceptHits = 0;
-    let meshHits = 0;
-    const srv = await listen((req, res) => {
-      if (req.url === "/health") {
-        res.writeHead(200, { "Content-Type": "application/json" });
-        res.end(JSON.stringify({ ok: true, busy: false, on_gpu: "flux" }));
-        return;
-      }
-      if (req.url === "/concept") conceptHits += 1;
-      else meshHits += 1;
-      // Never respond. The deadline has to abort the socket.
-    });
-    try {
-      process.env.CONCORD_GEN_URL = `http://127.0.0.1:${srv.address().port}`;
-      const startedAt = Date.now();
-      const budget = chatGenerationBudget({ transport: "json", startedAt });
-      assert.equal(budget.capMs, 6000);
-      assert.ok(budget.timeoutMs > 0 && budget.timeoutMs < 90_000);
+    const startedAt = Date.now();
+    const budget = chatGenerationBudget({ transport: "json", startedAt });
+    assert.equal(budget.capMs, 6000);
+    let providerHits = 0;
+    const r = await executeToolCall(
+      {
+        userPrompt: IRON_MAN, chatTransport: "json",
+        chatGenDeadlineMs: budget.deadlineMs, chatGenTimeoutMs: budget.timeoutMs,
+        actor: { userId: "u1" },
+        gen3dDeps: { ...noProviderDeps, fetchImpl: async () => { providerHits += 1; throw new Error("must not run"); } },
+      },
+      async () => ({}),
+      new Map(),
+      { tool: "generate_3d", params: { prompt: "iron man cad robot" } },
+    );
+    const elapsed = Date.now() - startedAt;
+    assert.ok(elapsed < budget.capMs + 3_000, `wall ${elapsed}ms exceeded the json budget`);
+    assert.equal(r.ok, true);
+    assert.equal(r.artifact.kind, "mesh");
+    assert.equal(r.result.spec.base, "legs");
+    assert.equal(providerHits, 0, "6s leaves nothing after the layout reserve, so generation is not started");
+    assert.doesNotMatch(userFacingMeshReply(r), /\bconkay_design\b|\bgenerate_3d\b/);
+  });
+
+  it("an explicit realistic look does not start generation inside a short chat budget", async () => {
+    let providerHits = 0;
+    const ask = "Yes generate a 3d cad of an iron man like robot with a realistic look";
+    const r = await executeToolCall(
+      {
+        userPrompt: ask, chatTransport: "json", chatGenTimeoutMs: 80_000,
+        chatGenDeadlineMs: Date.now() + 85_000, actor: { userId: "u1" },
+        gen3dDeps: { ...noProviderDeps, fetchImpl: async () => { providerHits += 1; throw new Error("must not run"); } },
+      },
+      async () => ({}),
+      new Map(),
+      { tool: "generate_3d", params: { prompt: ask } },
+    );
+    assert.equal(providerHits, 0);
+    assert.equal(r.ok, true);
+    assert.equal(r.layoutFirst, true);
+    assert.equal(r.fallbackReason, "mesh_budget");
+    assert.equal(r.result.spec.base, "legs");
+  });
+
+  it("an explicit realistic look generates only when the turn can finish it", async () => {
+    const glb = await tinyGlb();
+    for (const explicit of [false, true]) {
+      const calls = [];
+      const ask = explicit
+        ? "Yes generate a 3d cad of an iron man like robot with a realistic look"
+        : IRON_MAN;
       const r = await executeToolCall(
         {
-          userPrompt: IRON_MAN,
-          chatTransport: "json",
-          chatGenDeadlineMs: budget.deadlineMs,
-          chatGenTimeoutMs: budget.timeoutMs,
-          actor: { userId: "u1" },
+          userPrompt: ask, chatGenDeadlineMs: Date.now() + 250_000,
+          chatGenTimeoutMs: 250_000, actor: { userId: "u1" },
+          gen3dDeps: meshyOkDeps(glb, calls),
         },
-        async () => ({}),
-        new Map(),
-        { tool: "generate_3d", params: { prompt: "iron man cad robot" } },
-      );
-      const elapsed = Date.now() - startedAt;
-      assert.ok(elapsed < 90_000, `wall ${elapsed}ms`);
-      assert.ok(elapsed < budget.capMs + 3_000, `wall ${elapsed}ms exceeded the json budget`);
-      assert.equal(r.ok, true);
-      assert.equal(r.artifact.kind, "mesh");
-      assert.equal(r.result.spec.base, "legs");
-      assert.equal(r.result.parts.filter((p) => p.name.startsWith("wheel")).length, 0);
-      assert.equal(conceptHits, 0, "6s leaves nothing after the layout reserve, so TRELLIS is not started");
-      assert.equal(meshHits, 0);
-      const reply = userFacingMeshReply(r);
-      assert.doesNotMatch(reply, /\bconkay_design\b|\bgenerate_3d\b/);
-    } finally {
-      srv.closeAllConnections?.();
-      srv.close();
-    }
-  });
-
-  it("clamps generate_3d on a stream turn and on a turn with no transport flag", { timeout: 25_000 }, async () => {
-    for (const chatTransport of ["sse", undefined]) {
-      let conceptHits = 0;
-      const srv = await listen((req, res) => {
-        if (req.url === "/health") {
-          res.writeHead(200, { "Content-Type": "application/json" });
-          res.end(JSON.stringify({ ok: true, busy: false, on_gpu: "flux" }));
-          return;
-        }
-        conceptHits += 1;
-      });
-      try {
-        process.env.CONCORD_GEN_URL = `http://127.0.0.1:${srv.address().port}`;
-        const startedAt = Date.now();
-        const deadlineMs = startedAt + 18_000;
-        const r = await executeToolCall(
-          {
-            userPrompt: IRON_MAN,
-            ...(chatTransport ? { chatTransport } : {}),
-            chatGenDeadlineMs: deadlineMs,
-            chatGenTimeoutMs: 18_000,
-            actor: { userId: "u1" },
-          },
-          async () => ({}),
-          new Map(),
-          { tool: "generate_3d", params: { prompt: "iron man cad robot" } },
-        );
-        const elapsed = Date.now() - startedAt;
-        assert.ok(elapsed < 18_000, `${chatTransport || "unflagged"} wall ${elapsed}ms`);
-        assert.ok(elapsed < JSON_TURN_BUDGET_MS);
-        assert.equal(r.ok, true);
-        assert.equal(r.layoutFirst, true);
-        assert.equal(r.fallbackReason, "layout_first");
-        assert.equal(r.result.spec.base, "legs");
-        assert.equal(conceptHits, 0, `${chatTransport || "unflagged"} CAD ask must not start TRELLIS after the layout`);
-      } finally {
-        srv.closeAllConnections?.();
-        srv.close();
-      }
-    }
-  });
-
-  it("an explicit realistic look still does not start TRELLIS inside a chat budget", async () => {
-    let conceptHits = 0;
-    const srv = await listen((req, res) => {
-      if (req.url !== "/health") conceptHits += 1;
-      res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ ok: true, busy: false, on_gpu: "flux" }));
-    });
-    try {
-      process.env.CONCORD_GEN_URL = `http://127.0.0.1:${srv.address().port}`;
-      const ask = "Yes generate a 3d cad of an iron man like robot with a realistic look";
-      const r = await executeToolCall(
-        { userPrompt: ask, chatTransport: "json", chatGenTimeoutMs: 80_000, chatGenDeadlineMs: Date.now() + 85_000, actor: { userId: "u1" } },
         async () => ({}),
         new Map(),
         { tool: "generate_3d", params: { prompt: ask } },
       );
-      assert.equal(conceptHits, 0);
-      assert.equal(r.ok, true);
-      assert.equal(r.layoutFirst, true);
-      assert.equal(r.fallbackReason, "mesh_budget");
-      assert.equal(r.result.spec.base, "legs");
-    } finally {
-      srv.closeAllConnections?.();
-      srv.close();
+      assert.equal(r.ok, true, explicit ? "explicit" : "plain");
+      assert.equal(calls.length > 0, explicit, explicit ? "explicit look starts generation" : "plain CAD does not");
+      if (explicit) assert.equal(r.artifact.meshKind, "generated");
+      else assert.equal(r.layoutFirst, true);
     }
   });
 
-  it("an explicit realistic look calls the pod only when the turn can finish TRELLIS", async () => {
-    for (const explicit of [false, true]) {
-      let conceptHits = 0;
-      let meshHits = 0;
-      const srv = await listen((req, res) => {
-        if (req.url === "/concept") conceptHits += 1;
-        if (req.url === "/mesh") meshHits += 1;
-        res.writeHead(200, { "Content-Type": "application/json" });
-        const body = req.url === "/health"
-          ? { ok: true, busy: false, on_gpu: "flux" }
-          : { ok: false, reason: "generation_error", error: "stopped" };
-        res.end(JSON.stringify(body));
-      });
-      try {
-        process.env.CONCORD_GEN_URL = `http://127.0.0.1:${srv.address().port}`;
-        const ask = explicit
-          ? "Yes generate a 3d cad of an iron man like robot with a realistic look"
-          : IRON_MAN;
-        const r = await executeToolCall(
-          { userPrompt: ask, chatGenDeadlineMs: Date.now() + 250_000, chatGenTimeoutMs: 250_000, actor: { userId: "u1" } },
-          async () => ({}),
-          new Map(),
-          { tool: "generate_3d", params: { prompt: ask } },
-        );
-        assert.equal(r.ok, true, explicit ? "explicit" : "plain");
-        assert.equal(r.layoutFirst, true);
-        assert.equal(conceptHits, explicit ? 1 : 0, explicit ? "explicit look starts the pod" : "plain CAD does not");
-        assert.equal(meshHits, 0);
-      } finally {
-        srv.closeAllConnections?.();
-        srv.close();
-      }
-    }
-  });
-
-  it("a concept timeout posts /abort and a short deadline never starts /mesh", async () => {
-    const abort = new Error("The operation was aborted due to timeout");
-    abort.name = "TimeoutError";
-    const calls = [];
-    const timed = await generate3dFromPrompt("a small dragon", {
-      conceptTimeoutMs: 2_000,
-      deadlineMs: Date.now() + 5_000,
-      fetchImpl: async (url) => {
-        const path = String(url).slice(String(url).lastIndexOf("/"));
-        calls.push(path);
-        if (path === "/health") return { json: async () => ({ ok: true, busy: false, on_gpu: "flux" }) };
-        if (path === "/abort") return { json: async () => ({ ok: true, aborted: true }) };
-        throw abort;
-      },
+  it("a short deadline never starts generation", async () => {
+    let hits = 0;
+    const r = await generate3dFromPrompt("a small dragon", {
+      deadlineMs: Date.now() + 30_000, transport: "sse",
+      fetchImpl: async () => { hits += 1; throw new Error("must not run"); },
+      brainChat: brainOk, env: { MESHY_API_KEY: "test-key" },
     });
-    assert.equal(timed.reason, "timeout");
-    assert.equal(timed.stage, "concept");
-    assert.ok(calls.includes("/abort"));
-    assert.equal(calls.includes("/mesh"), false);
-
-    const skipped = [];
-    const mesh = await generate3dFromPrompt("a small dragon", {
-      deadlineMs: Date.now() + 30_000,
-      fetchImpl: async (url) => {
-        const path = String(url).slice(String(url).lastIndexOf("/"));
-        skipped.push(path);
-        if (path === "/health") return { json: async () => ({ ok: true, busy: false, on_gpu: "flux" }) };
-        if (path === "/concept") return { json: async () => ({ ok: true, png_b64: "iVBORw0KGgo=" }) };
-        return { json: async () => ({ ok: true }) };
-      },
-    });
-    assert.equal(mesh.skippedMesh, true);
-    assert.equal(mesh.reason, "mesh_budget");
-    assert.doesNotMatch(mesh.error, /busy/i);
-    assert.doesNotMatch(plain3dFailureReply(mesh, { transport: "sse" }), /busy/i);
-    assert.deepEqual(skipped, ["/health", "/concept"]);
+    assert.equal(r.ok, false);
+    assert.equal(r.skippedMesh, true);
+    assert.equal(r.reason, "mesh_budget");
+    assert.doesNotMatch(r.error, /busy/i);
+    assert.doesNotMatch(plain3dFailureReply(r, { transport: "sse" }), /busy/i);
+    assert.equal(hits, 0);
   });
 });
 
@@ -537,53 +422,37 @@ const TOOL_LEAK_RE = /\b(?:generate_3d|generate_image|conkay_design|conkay_solve
 const PARROT = "GPU image generation is offline. It makes FLAT 2D pictures only — never use it for a 3D model, CAD model, STL or printable part.";
 
 describe("organic 3D asks do not become a bookshelf", () => {
-  const saved = process.env.CONCORD_GEN_URL;
-  after(() => {
-    if (saved === undefined) delete process.env.CONCORD_GEN_URL;
-    else process.env.CONCORD_GEN_URL = saved;
-  });
-
   it("seeds a robot layout from the user's words and refuses a creature", () => {
-    const busy = { ok: false, reason: "gpu_busy", error: "busy" };
-    assert.equal(fallbackDesignCall("generate a 3d model of a dragon", "a bookshelf", busy), null);
-    assert.equal(fallbackDesignCall("sculpt a statue of a horse", "a bookshelf", busy), null);
-    assert.equal(fallbackDesignCall("a 3d model of a fern plant", "phone stand", busy), null);
-    const robot = fallbackDesignCall("generate a 3d model of a robot", "a bookshelf", busy);
+    const failed = { ok: false, reason: "provider_unavailable", error: "unavailable" };
+    assert.equal(fallbackDesignCall("generate a 3d model of a dragon", "a bookshelf", failed), null);
+    assert.equal(fallbackDesignCall("sculpt a statue of a horse", "a bookshelf", failed), null);
+    assert.equal(fallbackDesignCall("a 3d model of a fern plant", "phone stand", failed), null);
+    const robot = fallbackDesignCall("generate a 3d model of a robot", "a bookshelf", failed);
     assert.equal(robot.tool, "conkay_design");
     assert.match(robot.params.text, /robot/i);
     assert.doesNotMatch(robot.params.text, /bookshelf|shelf/i);
-    assert.equal(isRecoverableToolFailure({ ok: false, terminal: true, retryHint: "call conkay_design", error: "3D generation is busy right now." }), false);
+    assert.equal(isRecoverableToolFailure({ ok: false, terminal: true, retryHint: "call conkay_design", error: "3D generation is unavailable right now." }), false);
   });
 
   it("a creature ask with generate_3d failing does not substitute conkay", async () => {
-    const srv = await listen((req, res) => {
-      res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ ok: true, loading: true }));
-    });
-    try {
-      process.env.CONCORD_GEN_URL = `http://127.0.0.1:${srv.address().port}`;
-      const r = await executeToolCall(
-        { userPrompt: "generate a 3d model of a dragon", chatTransport: "json", chatGenTimeoutMs: 30_000, chatGenDeadlineMs: Date.now() + 30_000, actor: { userId: "u1" } },
-        async () => ({}),
-        new Map(),
-        { tool: "generate_3d", params: { prompt: "a bookshelf" } },
-      );
-      assert.equal(r.ok, false);
-      assert.equal(r.fellBackFrom, undefined);
-      assert.equal(r.artifact, undefined);
-      assert.equal(r.terminal, true);
-      assert.match(r.error, /3D generation is busy/);
-      assert.match(r.error, /minute/);
-      assert.doesNotMatch(r.error, /shelf|bookshelf|FLAT 2D/i);
-      const reply = composeToolTurnReply([r]);
-      assert.match(reply, /3D generation is busy/);
-      assert.match(reply, /minute/);
-      assert.doesNotMatch(reply, TOOL_LEAK_RE);
-      assert.doesNotMatch(reply, /shelf|bookshelf/i);
-    } finally {
-      srv.closeAllConnections?.();
-      srv.close();
-    }
+    const r = await executeToolCall(
+      {
+        userPrompt: "generate a 3d model of a dragon", chatTransport: "sse",
+        chatGenDeadlineMs: Date.now() + 120_000, actor: { userId: "u1" }, gen3dDeps: noProviderDeps,
+      },
+      async () => ({}),
+      new Map(),
+      { tool: "generate_3d", params: { prompt: "a bookshelf" } },
+    );
+    assert.equal(r.ok, false);
+    assert.equal(r.fellBackFrom, undefined);
+    assert.equal(r.artifact, undefined);
+    assert.equal(r.terminal, true);
+    assert.match(r.error, /unavailable|not configured/i);
+    assert.doesNotMatch(r.error, /shelf|bookshelf|FLAT 2D/i);
+    const reply = composeToolTurnReply([r]);
+    assert.doesNotMatch(reply, TOOL_LEAK_RE);
+    assert.doesNotMatch(reply, /shelf|bookshelf/i);
   });
 
   it("conkay_design will not return a bookshelf for a dragon", async () => {
@@ -597,7 +466,6 @@ describe("organic 3D asks do not become a bookshelf", () => {
     assert.equal(r.terminal, true);
     assert.equal(r.artifact, undefined);
     assert.match(r.error, /3D generation is (?:busy|unavailable)/);
-    assert.match(r.error, /minute/);
     assert.doesNotMatch(JSON.stringify(r.result || {}), /shelf/i);
     const reply = composeToolTurnReply([r]);
     assert.doesNotMatch(reply, TOOL_LEAK_RE);
@@ -610,7 +478,6 @@ describe("tool-description text never reaches the user", () => {
     const dragon = "generate a 3d model of a dragon";
     const cleaned = sanitizeUserReply(PARROT, { prompt: dragon });
     assert.match(cleaned, /3D generation is (?:busy|unavailable)/);
-    assert.match(cleaned, /minute/);
     assert.doesNotMatch(cleaned, TOOL_LEAK_RE);
     assert.doesNotMatch(cleaned, /GPU image generation is offline/);
     assert.equal(sanitizeUserReply("GPU image generation is offline", { prompt: "draw a red bike" }), "GPU image generation is offline");
@@ -630,8 +497,6 @@ describe("chat stream keep-alives", () => {
     const end = src.indexOf("app.get(\"/api/chicken3/status\"", start);
     const body = src.slice(start, end);
     const sseAt = body.indexOf("startSSE(res)");
-    // The disabled-streaming branch calls chat.respond before startSSE.
-    // The live stream calls it after, which is the path that must keep alive.
     const respondAt = body.indexOf('runMacro("chat","respond"', sseAt);
     assert.ok(sseAt >= 0 && respondAt > sseAt);
     const sse = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "../lib/sse.js"), "utf8");
@@ -639,295 +504,120 @@ describe("chat stream keep-alives", () => {
   });
 });
 
-describe("busy gen server fails fast and stores no fake artifact", () => {
-  const saved = process.env.CONCORD_GEN_URL;
-  after(() => {
-    if (saved === undefined) delete process.env.CONCORD_GEN_URL;
-    else process.env.CONCORD_GEN_URL = saved;
+describe("generation failure stores no fake artifact", () => {
+  it("no provider configured fails fast with an honest sentence and no artifact", async () => {
+    const t0 = Date.now();
+    const state = { dtus: new Map() };
+    const r = await executeToolCall(
+      { mediaState: state, actor: { userId: "u1" }, gen3dDeps: noProviderDeps },
+      async () => ({}),
+      new Map(),
+      { tool: "generate_3d", params: { prompt: "generate a 3d model of a dragon statue" } },
+    );
+    assert.ok(Date.now() - t0 < 5_000);
+    assert.equal(r.ok, false);
+    assert.match(r.error, /unavailable|not configured/i);
+    assert.equal(r.artifact, undefined);
+    assert.equal(r.artifacts, undefined);
+    assert.equal(state.dtus.size, 0);
   });
 
-  it("an empty stream ctx returns the busy sentence in a few seconds and does not post", async () => {
-    for (const health of [
-      { ok: true, busy: true },
-      { ok: true, loading: true },
-      { ok: true, busy: false, on_gpu: "trellis1" },
-    ]) {
-      let posts = 0;
-      const srv = await listen((req, res) => {
-        if (req.url !== "/health") posts += 1;
-        res.writeHead(200, { "Content-Type": "application/json" });
-        res.end(JSON.stringify(health));
-      });
-      try {
-        process.env.CONCORD_GEN_URL = `http://127.0.0.1:${srv.address().port}`;
-        const t0 = Date.now();
-        const state = { dtus: new Map() };
-        const r = await executeToolCall(
-          { mediaState: state },
-          async () => ({}),
-          new Map(),
-          { tool: "generate_3d", params: { prompt: "generate a 3d model of a dragon statue" } },
-        );
-        const elapsed = Date.now() - t0;
-        assert.ok(elapsed < 5_000, `wall ${elapsed}ms`);
-        assert.equal(posts, 0);
-        assert.equal(r.ok, false);
-        assert.equal(r.reason, "gpu_busy");
-        assert.match(r.error, /3D generation is busy/);
-        assert.equal(r.artifact, undefined);
-        assert.equal(r.artifacts, undefined);
-        assert.equal(state.dtus.size, 0);
-      } finally {
-        srv.closeAllConnections?.();
-        srv.close();
-      }
-    }
-  });
-
-  it("a health check that never returns is a timeout within a few seconds and does not post", { timeout: 15_000 }, async () => {
-    let posts = 0;
-    const srv = await listen((req, res) => {
-      if (req.url !== "/health") {
-        posts += 1;
-        res.writeHead(200, { "Content-Type": "application/json" });
-        res.end("{}");
-      }
-    });
-    try {
-      process.env.CONCORD_GEN_URL = `http://127.0.0.1:${srv.address().port}`;
-      const t0 = Date.now();
-      const r = await generate3dFromPrompt("a dragon statue", { preflight: false });
-      const elapsed = Date.now() - t0;
-      assert.ok(elapsed < 8_000, `wall ${elapsed}ms`);
-      assert.ok(elapsed < GEN_BUSY_WAIT_CAP_MS, `wall ${elapsed}ms waited out a running job`);
-      assert.equal(r.ok, false);
-      assert.equal(r.reason, "timeout");
-      assert.equal(r.error, THREE_D_TIMEOUT_REPLY);
-      assert.doesNotMatch(r.error, /busy/i);
-      assert.equal(posts, 0);
-      assert.equal(r.conceptB64, undefined);
-    } finally {
-      srv.closeAllConnections?.();
-      srv.close();
-    }
-  });
-
-  it("error text is not saved as a concept image or a mesh", async () => {
-    const busyB64 = Buffer.from(GPU_BUSY_REPLY).toString("base64");
-    assert.equal(Buffer.from(busyB64, "base64").length, 56);
-    let meshHits = 0;
-    const textSrv = await listen((req, res) => {
-      if (req.url === "/mesh") meshHits += 1;
-      res.writeHead(200, { "Content-Type": "application/json" });
-      const body = req.url === "/health"
-        ? { ok: true, busy: false, on_gpu: "flux" }
-        : { ok: true, png_b64: busyB64 };
-      res.end(JSON.stringify(body));
-    });
-    try {
-      process.env.CONCORD_GEN_URL = `http://127.0.0.1:${textSrv.address().port}`;
-      const state = { dtus: new Map() };
-      const r = await executeToolCall(
-        { userPrompt: "generate a 3d model of a dragon statue", mediaState: state, actor: { userId: "u1" } },
-        async () => ({}),
-        new Map(),
-        { tool: "generate_3d", params: { prompt: "a dragon statue" } },
-      );
-      assert.equal(r.ok, false);
-      assert.equal(r.reason, "gpu_busy");
-      assert.match(r.error, /3D generation is busy/);
-      assert.equal(meshHits, 0);
-      assert.equal(r.artifact, undefined);
-      assert.equal(state.dtus.size, 0);
-    } finally {
-      textSrv.closeAllConnections?.();
-      textSrv.close();
-    }
-
-    const meshSrv = await listen((req, res) => {
-      res.writeHead(200, { "Content-Type": "application/json" });
-      let body;
-      if (req.url === "/health") body = { ok: true, busy: false, on_gpu: "flux" };
-      else if (req.url === "/concept") body = { ok: true, png_b64: "iVBORw0KGgo=" };
-      else body = { ok: true, glb_b64: busyB64 };
-      res.end(JSON.stringify(body));
-    });
-    try {
-      process.env.CONCORD_GEN_URL = `http://127.0.0.1:${meshSrv.address().port}`;
-      const state = { dtus: new Map() };
-      const r = await executeToolCall(
-        { userPrompt: "generate a 3d model of a dragon statue", mediaState: state, actor: { userId: "u1" } },
-        async () => ({}),
-        new Map(),
-        { tool: "generate_3d", params: { prompt: "a dragon statue" } },
-      );
-      assert.equal(r.ok, false);
-      assert.equal(r.reason, "not_mesh");
-      assert.equal(r.artifact, undefined);
-      assert.equal(r.artifacts, undefined);
-      assert.equal(state.dtus.size, 0);
-    } finally {
-      meshSrv.closeAllConnections?.();
-      meshSrv.close();
-    }
+  it("a provider returning non-mesh bytes is not saved as a mesh", async () => {
+    const state = { dtus: new Map() };
+    const deps = meshyOkDeps(Buffer.from(GPU_BUSY_REPLY));
+    const r = await executeToolCall(
+      {
+        userPrompt: "generate a 3d model of a dragon statue", mediaState: state,
+        actor: { userId: "u1" }, gen3dDeps: { ...deps, hfGenerate: async () => ({ ok: false, reason: "no_python_env" }) },
+      },
+      async () => ({}),
+      new Map(),
+      { tool: "generate_3d", params: { prompt: "a dragon statue" } },
+    );
+    assert.equal(r.ok, false);
+    assert.equal(r.artifact, undefined);
+    assert.equal(r.artifacts, undefined);
+    assert.equal(state.dtus.size, 0);
   });
 });
 
-async function tinyGlb() {
-  const doc = new Document();
-  const buf = doc.createBuffer();
-  const pos = doc.createAccessor().setType("VEC3").setArray(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1])).setBuffer(buf);
-  const idx = doc.createAccessor().setType("SCALAR").setArray(new Uint32Array([0, 1, 2, 0, 1, 3, 0, 2, 3, 1, 2, 3])).setBuffer(buf);
-  const prim = doc.createPrimitive().setAttribute("POSITION", pos).setIndices(idx);
-  const mesh = doc.createMesh().addPrimitive(prim);
-  doc.createScene().addChild(doc.createNode().setMesh(mesh));
-  return Buffer.from(await new NodeIO().writeBinary(doc));
-}
-
-describe("warm TRELLIS fits a stream turn", () => {
-  const saved = process.env.CONCORD_GEN_URL;
-  after(() => {
-    if (saved === undefined) delete process.env.CONCORD_GEN_URL;
-    else process.env.CONCORD_GEN_URL = saved;
-  });
-
-  it("a stream dragon turn with a 70s mesh requests and returns that mesh", { timeout: 120_000 }, async () => {
+describe("remote generation fits a stream turn", () => {
+  it("a stream dragon turn requests and returns that mesh", { timeout: 30_000 }, async () => {
     const glb = await tinyGlb();
-    let conceptHits = 0;
-    let meshHits = 0;
-    const srv = await listen(async (req, res) => {
-      const path = req.url.split("?")[0];
-      if (path === "/health") {
-        res.writeHead(200, { "Content-Type": "application/json" });
-        res.end(JSON.stringify({ ok: true, busy: false, on_gpu: "flux" }));
-        return;
-      }
-      if (path === "/concept") {
-        conceptHits += 1;
-        res.writeHead(200, { "Content-Type": "application/json" });
-        res.end(JSON.stringify({ ok: true, png_b64: "iVBORw0KGgo=" }));
-        return;
-      }
-      if (path === "/mesh") {
-        meshHits += 1;
-        await new Promise((resolve) => setTimeout(resolve, 70_000));
-        res.writeHead(200, { "Content-Type": "application/json" });
-        res.end(JSON.stringify({ ok: true, glb_b64: glb.toString("base64"), provider: "local-gpu:TRELLIS", faces: 4 }));
-        return;
-      }
-      res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ ok: true, aborted: true }));
-    });
-    try {
-      process.env.CONCORD_GEN_URL = `http://127.0.0.1:${srv.address().port}`;
-      const ask = "generate a 3d model of a dragon statue";
-      const r = await executeToolCall(
-        {
-          userPrompt: ask,
-          chatTransport: "sse",
-          chatGenDeadlineMs: Date.now() + 120_000,
-          chatGenTimeoutMs: 120_000,
-          actor: { userId: "u1" },
-          mediaState: { dtus: new Map() },
-        },
-        async () => ({}),
-        new Map(),
-        { tool: "generate_3d", params: { prompt: ask } },
-      );
-      assert.equal(conceptHits, 1);
-      assert.equal(meshHits, 1);
-      assert.equal(r.ok, true, r.error);
-      assert.equal(r.artifact?.kind, "mesh");
-      assert.ok(r.artifact.triangleCount >= 4);
-      assert.doesNotMatch(String(r.error || ""), /busy/i);
-    } finally {
-      srv.closeAllConnections?.();
-      srv.close();
-    }
-  });
-
-  it("a JSON turn without room for concept and mesh names streaming chat, not busy", async () => {
-    let posts = 0;
-    const srv = await listen((req, res) => {
-      if (req.url !== "/health") posts += 1;
-      res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ ok: true, busy: false, on_gpu: "flux" }));
-    });
-    try {
-      process.env.CONCORD_GEN_URL = `http://127.0.0.1:${srv.address().port}`;
-      const ask = "generate a 3d model of a dragon statue";
-      const r = await executeToolCall(
-        {
-          userPrompt: ask,
-          chatTransport: "json",
-          chatGenDeadlineMs: Date.now() + 85_000,
-          chatGenTimeoutMs: 80_000,
-          actor: { userId: "u1" },
-        },
-        async () => ({}),
-        new Map(),
-        { tool: "generate_3d", params: { prompt: ask } },
-      );
-      assert.equal(posts, 0);
-      assert.equal(r.ok, false);
-      assert.equal(r.reason, "mesh_budget");
-      assert.match(r.error, /streaming chat/i);
-      assert.match(r.error, /try again/i);
-      assert.doesNotMatch(r.error, /busy/i);
-      const reply = composeToolTurnReply([r]);
-      assert.match(reply, /streaming chat/i);
-      assert.doesNotMatch(reply, /busy/i);
-    } finally {
-      srv.closeAllConnections?.();
-      srv.close();
-    }
-  });
-
-  it("says busy only when health or the busy header says busy", async () => {
     const calls = [];
-    const healthBusy = await generate3dFromPrompt("a dragon statue", {
-      deadlineMs: Date.now() + 120_000,
-      transport: "sse",
-      fetchImpl: async (url) => {
-        calls.push(String(url).slice(String(url).lastIndexOf("/")));
-        return { json: async () => ({ ok: true, busy: true, on_gpu: "flux" }) };
+    const ask = "generate a 3d model of a dragon statue";
+    const deps = meshyOkDeps(glb, calls);
+    const r = await executeToolCall(
+      {
+        userPrompt: ask, chatTransport: "sse",
+        chatGenDeadlineMs: Date.now() + 120_000, chatGenTimeoutMs: 120_000,
+        actor: { userId: "u1" }, mediaState: { dtus: new Map() }, db: deps.db,
+        gen3dDeps: deps,
       },
-    });
-    assert.equal(healthBusy.reason, "gpu_busy");
-    assert.match(plain3dFailureReply(healthBusy, { transport: "sse" }), /3D generation is busy/);
-    assert.deepEqual(calls, ["/health"]);
+      async () => ({}),
+      new Map(),
+      { tool: "generate_3d", params: { prompt: ask } },
+    );
+    assert.equal(r.ok, true, r.error);
+    assert.equal(r.artifact?.kind, "mesh");
+    assert.ok(r.artifact.triangleCount >= 4);
+    assert.equal(r.artifact.licenseClass, "owned");
+    assert.ok(r.artifact.glb_b64, "the real GLB rides along for saving");
+    assert.doesNotMatch(String(r.error || ""), /busy/i);
+  });
 
-    const skipped = [];
-    const budget = await generate3dFromPrompt("a dragon statue", {
-      deadlineMs: Date.now() + 40_000,
-      transport: "sse",
-      fetchImpl: async (url) => {
-        const path = String(url).slice(String(url).lastIndexOf("/"));
-        skipped.push(path);
-        if (path === "/health") return { json: async () => ({ ok: true, busy: false, on_gpu: "flux" }) };
-        if (path === "/concept") return { json: async () => ({ ok: true, png_b64: "iVBORw0KGgo=" }) };
-        throw new Error(`unexpected ${path}`);
+  it("a JSON turn without room names streaming chat, not busy", async () => {
+    let hits = 0;
+    const ask = "generate a 3d model of a dragon statue";
+    const r = await executeToolCall(
+      {
+        userPrompt: ask, chatTransport: "json", chatGenTimeoutMs: 80_000,
+        chatGenDeadlineMs: Date.now() + 85_000, actor: { userId: "u1" },
+        gen3dDeps: { ...noProviderDeps, fetchImpl: async () => { hits += 1; throw new Error("must not run"); } },
       },
-    });
-    assert.equal(budget.reason, "mesh_budget");
-    assert.equal(budget.skippedMesh, true);
-    assert.doesNotMatch(budget.error, /busy/i);
-    assert.doesNotMatch(plain3dFailureReply(budget, { transport: "sse" }), /busy/i);
-    assert.equal(skipped.includes("/mesh"), false);
+      async () => ({}),
+      new Map(),
+      { tool: "generate_3d", params: { prompt: ask } },
+    );
+    assert.equal(hits, 0);
+    assert.equal(r.ok, false);
+    assert.equal(r.reason, "mesh_budget");
+    assert.match(r.error, /streaming chat/i);
+    assert.doesNotMatch(r.error, /busy/i);
+    const reply = composeToolTurnReply([r]);
+    assert.match(reply, /streaming chat/i);
+    assert.doesNotMatch(reply, /busy/i);
+  });
+});
 
-    const headerBusy = await generate3dFromPrompt("a dragon statue", {
-      deadlineMs: Date.now() + 120_000,
-      transport: "sse",
-      fetchImpl: async (url) => {
-        if (String(url).endsWith("/health")) return { json: async () => ({ ok: true, busy: false, on_gpu: "flux" }) };
-        return {
-          headers: { get: (name) => (String(name).toLowerCase() === "x-concord-busy" ? "1" : null) },
-          json: async () => ({ ok: false, reason: "queued" }),
-        };
+describe("gen3dDeps cannot override identity or db", () => {
+  it("ctx actor/db win over gen3dDeps userId/db", async () => {
+    const glb = await tinyGlb();
+    const realDb = new Database(":memory:");
+    const deps = meshyOkDeps(glb, []);
+    const fakeDb = deps.db;
+    const r = await executeToolCall(
+      {
+        userPrompt: "generate a 3d model of a dragon statue", chatTransport: "sse",
+        chatGenDeadlineMs: Date.now() + 120_000, chatGenTimeoutMs: 120_000,
+        actor: { userId: "u-real" }, mediaState: { dtus: new Map() }, db: realDb,
+        gen3dDeps: { ...deps, userId: "u-victim", db: fakeDb },
       },
-    });
-    assert.equal(headerBusy.reason, "gpu_busy");
-    assert.match(plain3dFailureReply(headerBusy), /3D generation is busy/);
-    assert.doesNotMatch(plain3dFailureReply({ ok: false, reason: "timeout", error: THREE_D_TIMEOUT_REPLY }), /busy/i);
+      async () => ({}),
+      new Map(),
+      { tool: "generate_3d", params: { prompt: "a dragon statue" } },
+    );
+    assert.equal(r.ok, true, r.error);
+    assert.equal(r.artifact.licenseClass, "owned");
+    const day = new Date().toISOString().slice(0, 10);
+    const realUsage = realDb.prepare(
+      "SELECT user_id, count FROM gen3d_usage WHERE scope = 'user_day' AND period = ?").all(day);
+    assert.deepEqual(realUsage, [{ user_id: "u-real", count: 1 }],
+      "daily cap charged to the ctx actor in the ctx db");
+    const fakeTables = fakeDb.prepare(
+      "SELECT name FROM sqlite_master WHERE name IN ('gen3d_usage', 'gen3d_generations')").all();
+    assert.deepEqual(fakeTables, [], "gen3dDeps db was never written");
+    const prov = realDb.prepare("SELECT user_id, license_class FROM gen3d_generations").all();
+    assert.deepEqual(prov, [{ user_id: "u-real", license_class: "owned" }]);
   });
 });

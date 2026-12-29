@@ -83,7 +83,19 @@ export function alphaVisible(tex) {
  * extensions left that core can't read. Returns what changed.
  */
 export async function normalizeGlb(srcPath, destPath) {
-  const { json, rest } = readGlb(await fs.promises.readFile(srcPath));
+  const r = await normalizeGlbBuffer(await fs.promises.readFile(srcPath));
+  if (!r.ok) return r;
+  await fs.promises.writeFile(destPath, r.buffer);
+  return { ok: true, path: destPath, movedWebp: r.movedWebp, converted: r.converted, bytes: r.buffer.length };
+}
+
+/** Buffer form of normalizeGlb, for callers holding the GLB in memory. */
+export async function normalizeGlbBuffer(srcBuffer) {
+  let parsed;
+  try { parsed = readGlb(srcBuffer); } catch (err) {
+    return { ok: false, reason: String(err?.message || "not_glb") };
+  }
+  const { json, rest } = parsed;
   const movedWebp = stripWebpExtension(json);
   const required = json.extensionsRequired || [];
   if (required.length) return { ok: false, reason: "unsupported_required_extension", extensions: required };
@@ -106,6 +118,6 @@ export async function normalizeGlb(srcPath, destPath) {
     if (uri) tex.setURI(uri.replace(/\.webp$/i, ext));
     converted.push(mime);
   }
-  await io.write(destPath, doc);
-  return { ok: true, path: destPath, movedWebp, converted, bytes: (await fs.promises.stat(destPath)).size };
+  const buffer = Buffer.from(await io.writeBinary(doc));
+  return { ok: true, buffer, movedWebp, converted, bytes: buffer.length };
 }

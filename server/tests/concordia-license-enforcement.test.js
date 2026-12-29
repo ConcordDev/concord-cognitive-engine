@@ -32,9 +32,10 @@ test("CI-17 gate: Mixamo-raw / Meshy-blocked / Creative-unlabelled refused, trad
     { meta: { source: "mixamo" }, data: { kind: "spell_book" } }, { env: ON }), null);
 });
 
-test("CI-17 flag off = unchanged (everything allowed)", () => {
-  assert.equal(marketplaceLicenseDenial({ meta: { source: "mixamo", file: "x.fbx" } }, { env: {} }), null);
-  assert.equal(marketplaceLicenseDenial({ meta: { design_origin: "conkay_creative" } }, { env: {} }), null);
+test("CI-17 armed by default; explicit flag off = unchanged", () => {
+  assert.equal(marketplaceLicenseDenial({ meta: { source: "mixamo", file: "x.fbx" } }, { env: {} })?.code, "LICENSE_IN_GAME_ONLY");
+  assert.equal(marketplaceLicenseDenial({ meta: { source: "mixamo", file: "x.fbx" } }, { env: { FF_ASSET_LICENSE_GATE: "0" } }), null);
+  assert.equal(marketplaceLicenseDenial({ meta: { design_origin: "conkay_creative" } }, { env: { FF_ASSET_LICENSE_GATE: "0" } }), null);
 });
 
 test("CI-17 publishArtifact listing path enforces the gate when armed", () => {

@@ -16,7 +16,7 @@
 
 import { randomUUID, createHash } from "crypto";
 import { alternativeMusicDenial } from "../lib/dtu-product.js";
-import { marketplaceLicenseDenial } from "../lib/asset-license-gate.js";
+import { marketplaceLicenseDenial, actualContentInfo, confineAssetPath } from "../lib/asset-license-gate.js";
 import { recordTransactionBatch, generateTxId } from "./ledger.js";
 import { PLATFORM_ACCOUNT_ID } from "./fees.js";
 import { assertPaidPurchaseAllowed, moneyLive } from "./money-gate.js";
@@ -194,6 +194,88 @@ export function hasArtifactAccess(db, { userId, artifactId, tier } = {}) {
   return { hasAccess: false };
 }
 
+
+// ── Material licence: actual bytes, never declared hashes ─────────────────
+// Publish and purchase both hash the actual file/artifact bytes
+// server-side (asset-license-gate actualContentInfo). A declared
+// fileHash/glbSha256 in the request body or in license_json is never
+// evidence: a copied gen3d provenance id + copied hash on different
+// bytes fails verification, and the hash stored on the listing is the
+// server-computed hash of the bytes that were actually published.
+
+/** Licence/provenance fields a seller may declare. Everything else in
+ * creative/license — filePath, glb_b64, content, url, hashes, … — is
+ * stripped before the gate and before storage: seller-controlled bytes
+ * or paths must never substitute for the server-resolved sold content. */
+const LICENSE_WHITELIST = [
+  "source", "generator", "provider", "assetSource", "provenance",
+  "licenseClass", "license_class", "gen3dProvenanceId", "provenanceId",
+  "design_origin", "label", "labels", "tags", "isRawAsset", "kind",
+];
+function _whitelistLicenseFields(obj) {
+  const out = {};
+  if (!obj || typeof obj !== "object") return out;
+  for (const f of LICENSE_WHITELIST) if (obj[f] !== undefined) out[f] = obj[f];
+  return out;
+}
+
+/** Server-held DTU behind a dtu:// file path, with its owner, or null. */
+function _serverDtu(db, filePath) {
+  if (!db || typeof filePath !== "string" || !filePath.startsWith("dtu://")) return null;
+  const dtuId = filePath.slice("dtu://".length);
+  if (!dtuId) return null;
+  try {
+    const row = db.prepare("SELECT body_json, owner_user_id FROM dtus WHERE id = ?").get(dtuId);
+    if (!row) return { missing: true, dtuId };
+    let artifact = null;
+    try { artifact = JSON.parse(row.body_json || "null"); } catch { /* bytes still hash */ }
+    return { artifact, bytes: row.body_json || null, ownerId: row.owner_user_id || null, dtuId };
+  } catch {
+    return null; // no dtus table in this deployment: no server-held bytes
+  }
+}
+
+/**
+ * Resolve the actual SOLD content for a licence check, server-side only:
+ * the DTU behind a dtu:// path (owned by the seller) or a file
+ * realpath-confined to the asset roots. Seller-supplied bytes/paths in
+ * creative/license/body are stripped upstream and never resolved here.
+ * @returns {{ actual, serverArtifact, contentBytes, filePath, ownerMismatch }}
+ */
+function _resolveActualContent(db, filePath, { sellerId = null, maxBytes } = {}) {
+  const dtu = _serverDtu(db, filePath);
+  if (dtu && !dtu.missing) {
+    const ownerMismatch = !!(sellerId && dtu.ownerId && String(dtu.ownerId) !== String(sellerId));
+    const serverArtifact = dtu.artifact || null;
+    let actual = actualContentInfo(null, { serverArtifact, maxBytes });
+    let contentBytes = null;
+    if (!actual && dtu.bytes) {
+      contentBytes = dtu.bytes;
+      actual = actualContentInfo(null, { serverArtifact, contentBytes, maxBytes });
+    }
+    return { actual, serverArtifact, contentBytes, filePath: null, ownerMismatch, dtuMissing: false };
+  }
+  const confined = confineAssetPath(filePath);
+  const actual = confined ? actualContentInfo(null, { filePath: confined, maxBytes }) : null;
+  return {
+    actual, serverArtifact: null, contentBytes: null,
+    filePath: confined, ownerMismatch: false, dtuMissing: !!dtu?.missing,
+  };
+}
+
+/** Licence fields persisted on the listing so purchase can re-verify.
+ * Whitelist only — a stored license_json can never smuggle substitute
+ * bytes/paths/hashes into the purchase gate. */
+function _storedLicense(creative, license, actual) {
+  const stored = {
+    ..._whitelistLicenseFields(creative),
+    ..._whitelistLicenseFields(license),
+  };
+  if (typeof license?.type === "string") stored.type = license.type;
+  if (actual?.sha256) stored.serverContentHash = actual.sha256;
+  return stored;
+}
+
 // ═══════════════════════════════════════════════════════════════════════════
 // PUBLISH ARTIFACT (Original work)
 // ═══════════════════════════════════════════════════════════════════════════
@@ -219,16 +301,69 @@ export function hasArtifactAccess(db, { userId, artifactId, tier } = {}) {
 export function publishArtifact(db, {
   creatorId, type, title, description, filePath, fileSize, fileHash,
   price, tierPrices, creative = {}, license = {}, previewPath,
+  // contentBytes/glb_b64 in a request body are seller-controlled
+  // substitutes for the sold content and are deliberately NOT accepted:
+  // the hash verified/stored comes only from server-resolved content
+  // (owned dtu:// DTU, or a file confined to the asset roots).
 }) {
   // CI-17: licence-class enforcement on the listing path (the storefront
   // path CI-04 builds on), same gate as marketplace.sell. Behind
-  // FF_ASSET_LICENSE_GATE (default off = unchanged). Runs before any db
-  // touch so a refusal never half-lists.
-  const licenseDenied = marketplaceLicenseDenial({
-    meta: { ...creative, ...license, file: filePath },
-    data: { ...(creative?.data || {}) },
+  // FF_ASSET_LICENSE_GATE (default off = unchanged). The hash verified
+  // and stored is computed here from the actual bytes — the file at
+  // filePath, the server-held DTU behind a dtu:// path, or supplied
+  // content bytes — never the declared fileHash/meta. A refusal returns
+  // before any write, so it never half-lists.
+  const gateArtifact = {
+    meta: {
+      ..._whitelistLicenseFields(creative),
+      ..._whitelistLicenseFields(license),
+      kind: type, file: typeof filePath === "string" ? filePath : null,
+      tags: creative?.tags || license?.tags || [],
+    },
+    data: { ..._whitelistLicenseFields(creative?.data), kind: type },
+  };
+  const typeCapBytes = ARTIFACT_TYPES[type]
+    ? ARTIFACT_TYPES[type].maxSizeMB * 1024 * 1024 : undefined;
+  // Validate before hashing: a restrictive class with no provenance
+  // claim is denied on markers alone, without touching the file.
+  const preDenied = marketplaceLicenseDenial(gateArtifact, {
+    db, sellerId: creatorId, _actual: null,
+  });
+  const hasProvenanceClaim = !!(gateArtifact.meta.gen3dProvenanceId
+    || gateArtifact.meta.provenanceId
+    || gateArtifact.meta.licenseClass === "owned"
+    || gateArtifact.meta.license_class === "owned");
+  if (preDenied && !hasProvenanceClaim) return preDenied;
+  const resolved = _resolveActualContent(db, filePath, { sellerId: creatorId, maxBytes: typeCapBytes });
+  if (resolved.ownerMismatch) {
+    return { ok: false, error: "dtu_not_owned", status: 403 };
+  }
+  const { actual, serverArtifact, contentBytes: gateBytes } = resolved;
+  const licenseDenied = marketplaceLicenseDenial(gateArtifact, {
+    db, serverArtifact, sellerId: creatorId, needContentHash: true,
+    // Server-resolved bytes/path so the gate sniffs the actual format:
+    // a GLB file named preview.png listed as type image with a
+    // restrictive source is a raw asset, whatever the listing declares.
+    filePath: resolved.filePath, contentBytes: gateBytes,
+    _actual: actual, maxBytes: typeCapBytes,
   });
   if (licenseDenied) return licenseDenied;
+  // A raw-model listing must point at server-resolved content: an
+  // unconfined path / missing DTU cannot be hashed, delivered, or
+  // licence-verified, so it cannot be sold as a raw asset.
+  const rawModelType = ["threed_model", "3d_asset", "model", "mesh"].includes(String(type || ""));
+  if (rawModelType && !actual) {
+    return { ok: false, error: "file_not_server_resolved", status: 400 };
+  }
+  if (actual) {
+    // Server-computed identity of the published bytes: dedup, storage
+    // and later purchase verification all key on this, not the body's.
+    fileHash = actual.sha256;
+    fileSize = actual.size;
+    // Store the confined real path, never a seller path that could be
+    // re-pointed (symlink/traversal) between publish and delivery.
+    if (resolved.filePath) filePath = resolved.filePath;
+  }
   ensureTierPricingColumn(db);
 
   if (!creatorId) return { ok: false, error: "missing_creator_id" };
@@ -335,7 +470,7 @@ export function publishArtifact(db, {
       creative.dimensions?.width || null, creative.dimensions?.height || null,
       filePath, fileSize, fileHash, previewPath || null,
       locationRegional, locationNational,
-      licenseType, JSON.stringify(license),
+      licenseType, JSON.stringify(_storedLicense(creative, license, actual)),
       price,
       normalizedTierPrices ? JSON.stringify(normalizedTierPrices) : null,
       now, now,
@@ -349,6 +484,8 @@ export function publishArtifact(db, {
         federationTier: "regional",
         marketplaceStatus: "active",
         licenseType,
+        fileHash, fileSize,
+        serverContentHash: actual?.sha256 || null,
         locationRegional,
         locationNational,
         createdAt: now,
@@ -449,8 +586,8 @@ export function publishDerivativeArtifact(db, { creatorId, artifact, parentDecla
 
   // Publish the artifact itself
   const result = publishArtifact(db, {
-    creatorId,
     ...artifact,
+    creatorId, // session-bound creator wins; artifact.creatorId is stripped
   });
 
   if (!result.ok) return result;
@@ -567,6 +704,52 @@ export function purchaseArtifact(db, {
   if (musicDenied) return musicDenied;
   if (artifact.creator_id === buyerId) return { ok: false, error: "cannot_buy_own_artifact" };
 
+  // CI-17 material licence, re-verified at purchase on every rail
+  // (record-only and settlement alike): provenance/licence fields come
+  // from the server-held listing row, and the hash they are verified
+  // against is computed from the server-held content — the file at the
+  // row's file_path or the DTU behind a dtu:// path — never from a
+  // hash in the request body or license_json. A listing whose bytes
+  // were swapped after publish, or whose owned claim was copied onto
+  // different bytes, is refused here even if it was listed earlier.
+  {
+    let lic = {};
+    try { lic = JSON.parse(artifact.license_json || "{}"); } catch { lic = {}; }
+    let tags = [];
+    try {
+      const parsed = JSON.parse(artifact.tags_json || "[]");
+      if (Array.isArray(parsed)) tags = parsed;
+    } catch { tags = []; }
+    // Stored licence fields are whitelisted again at purchase: a forged
+    // license_json carrying substitute glb_b64/filePath/content is
+    // stripped, and only the server-held file/DTU behind the listing
+    // row is hashed, bound to the hash recorded at publish.
+    const gateArtifact = {
+      meta: { ..._whitelistLicenseFields(lic), kind: artifact.type, file: artifact.file_path, tags },
+      data: { kind: artifact.type, tags },
+    };
+    const typeCapBytes = ARTIFACT_TYPES[artifact.type]
+      ? ARTIFACT_TYPES[artifact.type].maxSizeMB * 1024 * 1024 : undefined;
+    const preDenied = marketplaceLicenseDenial(gateArtifact, {
+      db, sellerId: artifact.creator_id, _actual: null,
+    });
+    const hasClaim = !!(gateArtifact.meta.gen3dProvenanceId
+      || gateArtifact.meta.provenanceId || lic.serverContentHash);
+    if (preDenied && !hasClaim) return preDenied;
+    const resolved = _resolveActualContent(db, artifact.file_path, {
+      sellerId: artifact.creator_id, maxBytes: typeCapBytes,
+    });
+    if (resolved.ownerMismatch) return { ok: false, error: "dtu_not_owned", status: 403 };
+    const denied = marketplaceLicenseDenial(gateArtifact, {
+      db, serverArtifact: resolved.serverArtifact,
+      sellerId: artifact.creator_id,
+      expectedHash: typeof lic.serverContentHash === "string" ? lic.serverContentHash : null,
+      filePath: resolved.filePath, contentBytes: resolved.contentBytes,
+      _actual: resolved.actual, maxBytes: typeCapBytes,
+    });
+    if (denied) return denied;
+  }
+
   // ── Resolve tier + price ────────────────────────────────────────────
   // Buyers pick which right they want at purchase time (download vs
   // usage vs commercial vs exclusive vs stems/source). If the listing
@@ -650,16 +833,10 @@ export function purchaseArtifact(db, {
 
   // CI-04 storefront record-only guard: cf.econ.stores on + money off =>
   // record licence intent + labelled cascade estimate, move NO coin.
-  // CI-17 licence gate is re-checked on the artifact being bought.
+  // (CI-17 licence re-verification already ran above, on every rail.)
   // Flag off: legacy behaviour below is unchanged (money_off refusal for
   // paid, invalid_price for price-0 on this settlement path).
   if (storesEnabled() && !moneyLive()) {
-    let lic = {};
-    try { lic = JSON.parse(artifact.license_json || "{}"); } catch { lic = {}; }
-    const denied = marketplaceLicenseDenial({
-      meta: { ...lic, file: artifact.file_path }, data: {},
-    });
-    if (denied) return denied;
     return recordOnlyPurchase(db, {
       buyerId, creatorId: artifact.creator_id, artifactId,
       tier: resolvedTier, price,
