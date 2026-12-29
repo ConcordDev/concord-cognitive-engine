@@ -49529,7 +49529,6 @@ async function dtuLicenseGate(dtu, { sellerId = null, expectedHash = null, needC
   const opts = {
     db, serverArtifact: dtu, sellerId, expectedHash, needContentHash,
     fallbackContentBytes: _stable,
-    assetRef: dtu?.meta?.evoAssetId || dtu?.meta?.assetRef || null,
   };
   const { denied, classification: c } = await licenseGateCheckAsync(
     artifact, { ...opts, needContentHash: true });
@@ -49537,7 +49536,9 @@ async function dtuLicenseGate(dtu, { sellerId = null, expectedHash = null, needC
   return { denied: null, contentHash: c.actualContentHash, licenseClass: c.licenseClass };
 }
 function dtuOwnerId(dtu) {
-  return dtu?.ownerId || dtu?.meta?.owner || null;
+  // Server record only: meta is artifact-controlled and never an
+  // ownership or seller source.
+  return dtu?.ownerId || null;
 }
 
 register("marketplace", "list", async (ctx, input) => {
@@ -49569,7 +49570,7 @@ register("marketplace", "list", async (ctx, input) => {
   const publishGate = publishGateDenial(dtu, { reviewedMusic: !!dtu.meta?.offerVersion });
   if (publishGate) return { ok: false, ...publishGate };
   // CI-17: licence gate on the server-resolved DTU before it lists.
-  const _lic = await dtuLicenseGate(dtu, { sellerId: userId, needContentHash: true });
+  const _lic = await dtuLicenseGate(dtu, { sellerId: userId || "anonymous", needContentHash: true });
   if (_lic.denied) return _lic.denied;
   // Owner private work may be local (dtu.create default) or personal (locker).
   // Block already-global / already-marketplace scopes from a second list path.
@@ -49610,7 +49611,7 @@ register("marketplace", "list", async (ctx, input) => {
     description: description || "",
     tags: tags || dtu.meta?.tags || [],
     preview: preview || null,
-    seller: userId || dtu.meta?.createdBy,
+    seller: userId || "anonymous",
     purchases: 0, rating: null, reviews: [],
     purchaseScopes: dtu.license?.listingScopes || [],
     // Server-computed hash of the sold bytes; purchase re-verifies it.
@@ -49735,7 +49736,7 @@ register("marketplace", "purchase", async (ctx, input) => {
   if (alternativeMusicDenial(dtu)) return { ok: false, error: "use_music_release_checkout" };
   if (dtu.marketplace.listenOnly) return { ok: false, error: "listen_only_listing" };
   const _lic = await dtuLicenseGate(dtu, {
-    sellerId: dtu.marketplace.seller || dtuOwnerId(dtu),
+    sellerId: dtu.marketplace.seller || null,
     expectedHash: dtu.marketplace.serverContentHash || null,
   });
   if (_lic.denied) return _lic.denied;
@@ -50502,7 +50503,7 @@ register("marketplace", "purchaseWithRoyalties", async (ctx, input) => {
   if (!dtu?.marketplace?.listed) return { ok: false, error: "not_listed" };
   if (dtu.marketplace.listenOnly) return { ok: false, error: "listen_only_listing" };
   const _lic = await dtuLicenseGate(dtu, {
-    sellerId: dtu.marketplace.seller || dtuOwnerId(dtu),
+    sellerId: dtu.marketplace.seller || null,
     expectedHash: dtu.marketplace.serverContentHash || null,
   });
   if (_lic.denied) return _lic.denied;
@@ -55158,7 +55159,7 @@ registerLensAction("marketplace", "sell", (ctx, artifact, _params) => {
   }
   const _licenseOpts = {
     db: ctx?.db || STATE?.db || null,
-    sellerId: ctx?.actor?.userId || ctx?.actor?.id || null,
+    sellerId: ctx?.actor?.userId || ctx?.actor?.id || "anonymous",
     expectedHash: artifact.data?.serverContentHash || null,
     needContentHash: true,
     ...(_linkedDtu ? { serverArtifact: _linkedDtu } : {}),
