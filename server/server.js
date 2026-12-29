@@ -55070,7 +55070,7 @@ registerLensAction("marketplace", "sell", (ctx, artifact, _params) => {
   const musicDenied = alternativeMusicDenial(artifact.data) || alternativeMusicDenial(STATE.dtus.get(artifact.data?.dtuId));
   if (musicDenied) return musicDenied;
   // CI-17: licence-class enforcement (§5.4) — behind FF_ASSET_LICENSE_GATE.
-  const _licenseDenied = marketplaceLicenseDenial(artifact);
+  const _licenseDenied = marketplaceLicenseDenial(artifact, { db: ctx?.db || STATE?.db || null });
   if (_licenseDenied) return _licenseDenied;
   artifact.data = { ...artifact.data, status: "listed", listedAt: nowISO() };
   artifact.updatedAt = nowISO();
