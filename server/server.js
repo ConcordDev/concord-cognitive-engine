@@ -2373,6 +2373,7 @@ import registerConnectorOAuthRoutes from "./routes/connector-oauth.js";
 import { mountDxOAuth } from "./routes/dx-oauth.js";
 import { mountConcordLocal, isPairedDeviceRequest } from "./routes/concord-local.js";
 import createAuditRouter from "./routes/audit.js";
+import createConcordAgentsRouter from "./routes/concord-agents.js";
 import createMCPRouter from "./routes/mcp.js";
 import { QualiaEngine, hooks as qualiaHooks } from "./existential/index.js";
 import { rateLimitMiddleware as perEndpointRateLimit } from "./rateLimit.js";
@@ -9076,6 +9077,18 @@ function authMiddleware(req, res, next) {
   // handler verifies a signature and writes nothing. Unconditional so a
   // stale Authorization header cannot turn a public check into a 401.
   if (req.method === "POST" && req.path === "/api/receipts/verify") return next();
+  // Concord Agents: exact gateway/MCP POSTs (secret / scoped
+  // credential verified in handler) + public link GETs. Never a
+  // prefix — admin POSTs under /api/concord-agents/ stay gated.
+  if (req.method === "POST" && [
+    "/api/concord-agents/gateway/message",
+    "/api/concord-agents/gateway/reply",
+    "/api/concord-agents/gateway/escalation",
+    "/api/concord-agents/mcp",
+  ].includes(req.path)) return next();
+  if ((req.method === "GET" || req.method === "HEAD") &&
+      (/^\/a\/[a-z0-9][a-z0-9-]{0,63}$/.test(req.path) ||
+       /^\/api\/concord-agents\/public\/[a-z0-9][a-z0-9-]{0,63}(\/qr\.(svg|png))?$/.test(req.path))) return next();
   // GB-1534: public calc sheet. Same shape as the verify check — the body is
   // a receipt the caller already has; the handler verifies it first, renders
   // it, and writes nothing.
@@ -9445,6 +9458,15 @@ function productionWriteAuthMiddleware(req, res, next) {
   // Exact path, not a prefix, so no other route under /api/receipts/ is opened.
   // Rate limit: write.receipt-verify. See routes/receipts.js.
   if (method === "POST" && req.path === "/api/receipts/verify") return next();
+  // Concord Agents gateway + scoped MCP: exact paths only (never a
+  // prefix — admin POSTs under /api/concord-agents/ stay gated).
+  // Handlers verify the gateway shared secret / scoped credential.
+  if (method === "POST" && [
+    "/api/concord-agents/gateway/message",
+    "/api/concord-agents/gateway/reply",
+    "/api/concord-agents/gateway/escalation",
+    "/api/concord-agents/mcp",
+  ].includes(req.path)) return next();
   // GB-1534: POST /api/receipts/sheet verifies a receipt and renders its
   // calc sheet; it writes nothing. Exact path, same discipline as verify.
   // Rate limit: write.receipt-verify. See routes/receipts.js.
@@ -10729,7 +10751,7 @@ if (rateLimit) {
     // answer for anonymous callers at poll cadence, so it is exempt from
     // this anonymous cap and carries its own dedicated bucket instead
     // (read.system-health, mounted on the route).
-    skip: (req) => _RATE_LIMIT_BYPASS_ENV || !!req.user?.id || _EVENT_SHARE_RE.test(req.path) || _HEALTH_PROBE_RE.test(req.path) || _STRIPE_WEBHOOK_RE.test(req.path) || req.path === "/api/system/health" || req.path === "/api/auth/csrf-token" || req.path === "/api/metrics/vitals" || req.path === "/api/client-error" || req.path === "/api/world/perf-telemetry" || req.path === "/api/auth/register" || req.path === "/api/auth/login" || req.path === "/api/auth/refresh" || isPairedDeviceRequest(req),
+    skip: (req) => _RATE_LIMIT_BYPASS_ENV || !!req.user?.id || _EVENT_SHARE_RE.test(req.path) || _HEALTH_PROBE_RE.test(req.path) || _STRIPE_WEBHOOK_RE.test(req.path) || req.path === "/api/system/health" || req.path === "/api/auth/csrf-token" || req.path === "/api/metrics/vitals" || req.path === "/api/client-error" || req.path === "/api/world/perf-telemetry" || req.path === "/api/auth/register" || req.path === "/api/auth/login" || req.path === "/api/auth/refresh" || isPairedDeviceRequest(req) || /^POST \/api\/concord-agents\/(?:gateway\/(?:message|reply|escalation)|mcp)$/.test(req.method + " " + req.path),
     keyGenerator: (req) => globalThis._ipKeyGenerator?.(req.ip) || req.ip,  // Sprint 32 (E5) IPv6-safe
     message: { ok: false, error: "Rate limit exceeded. Authenticate for higher limits.", code: "ANON_RATE_LIMIT" },
     standardHeaders: true,
@@ -10749,6 +10771,9 @@ const _BOT_UA_RE = /\b(bot|crawler|spider|scraper|python-requests|aiohttp|httpx|
 // can interop with the wider Fediverse.
 const _AP_PUBLIC_RE = /^\/api\/federation\/users\/[^/]+(?:\/(inbox|outbox|followers|following))?$/;
 const _RECEIPT_PUBLIC_RE = /^(?:GET|HEAD) \/api\/receipts\/(?:keys|[A-Za-z0-9_-]{8,80})$|^POST \/api\/receipts\/verify$/;
+// Concord Agents credentialed automation: exact shapes only. Gateway
+// secret / scoped credential verified in handler; public link GETs.
+const _AGENT_GATEWAY_RE = /^POST \/api\/concord-agents\/(?:gateway\/(?:message|reply|escalation)|mcp)$|^(?:GET|HEAD) (?:\/a\/[a-z0-9][a-z0-9-]{0,63}|\/api\/concord-agents\/public\/[a-z0-9][a-z0-9-]{0,63}(?:\/qr\.(?:svg|png))?)$/;
 function botGuardMiddleware(req, res, next) {
   if (req.user?.id) return next(); // authenticated — pass (requires identity on alwaysPublic too)
   if (!req.path.startsWith("/api/")) return next(); // non-API — pass
@@ -10758,6 +10783,7 @@ function botGuardMiddleware(req, res, next) {
   // python-requests, CI). Exact shapes only; normal rate limiting still applies
   // (read.receipt-keys / write.receipt-verify). /sheet is NOT exempt.
   if (_RECEIPT_PUBLIC_RE.test(req.method + " " + req.path)) return next();
+  if (_AGENT_GATEWAY_RE.test(req.method + " " + req.path)) return next();
   // INC-72: inbound ingest webhooks are sent by external automation (Zapier,
   // cron jobs, curl). The 32-hex token in the exact route is the credential.
   if (req.method === "POST" && INGEST_WEBHOOK_RE.test(req.path)) return next();
@@ -41384,6 +41410,8 @@ registerSystemRoutes(app, {
 
 // ---- Audit Log Endpoints (extracted to routes/audit.js) ----
 app.use("/api/audit", createAuditRouter({ requireRole, db }));
+// Concord Agents: shared agent gateway + owner pairing (money OFF).
+app.use(createConcordAgentsRouter({ db, requireRole }));
 
 // Sprint D / CC1 — serve cached voice synthesis files. Path: /voice-cache/*.mp3
 import * as __voice_cache_express from "express";
