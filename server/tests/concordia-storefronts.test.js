@@ -205,8 +205,16 @@ function createTestDb() {
   return db;
 }
 
+function seedDtu(db, id) {
+  // Sold content is server-resolved: a real DTU row owned by the seller.
+  db.exec("CREATE TABLE IF NOT EXISTS dtus (id TEXT PRIMARY KEY, body_json TEXT, owner_user_id TEXT)");
+  db.prepare("INSERT OR REPLACE INTO dtus (id, body_json, owner_user_id) VALUES (?, ?, 'TEST-creator')")
+    .run(id, JSON.stringify({ meta: { generator: "concord" }, data: { kind: "mesh", content: "TEST-model-bytes" } }));
+}
+
 function seed() {
   const db = createTestDb();
+  seedDtu(db, "TEST/item");
   db.prepare("INSERT INTO users (id, username, email) VALUES (?,?,?)").run("TEST-creator", "TESTcreator", "TEST-creator@example.invalid");
   db.prepare("INSERT INTO users (id, username, email) VALUES (?,?,?)").run("TEST-buyer", "TESTbuyer", "TEST-buyer@example.invalid");
   const pub = publishArtifact(db, { creatorId: "TEST-creator", type: "threed_model",
@@ -249,6 +257,7 @@ test("CI-04 price-0 free listing publishes and records free licence intent", () 
   process.env.CONCORDIA_FF_ECON_STORES = "1"; delete process.env.CONCORD_MONEY_LIVE;
   try {
     const db = createTestDb();
+    seedDtu(db, "TEST/free");
     db.prepare("INSERT INTO users (id, username, email) VALUES (?,?,?)").run("TEST-creator", "TESTcreator", "TEST-creator@example.invalid");
     db.prepare("INSERT INTO users (id, username, email) VALUES (?,?,?)").run("TEST-buyer", "TESTbuyer", "TEST-buyer@example.invalid");
     const pub = publishArtifact(db, { creatorId: "TEST-creator", type: "threed_model",

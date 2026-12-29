@@ -1,7 +1,10 @@
 // 563: persisted 3D generation usage counters + server generation
 // provenance. gen3d_usage: one row per (scope, period, user): scope
-// 'user_day' is the per-user daily cap, scope 'primary_month' is the
-// global monthly primary-provider budget (user_id '' there). Counts are
+// 'user_day'/'user_month' are the per-user daily/monthly caps (prep and
+// moderation counted, anonymous bucket included), scopes
+// 'primary_month'/'fal_month'/'hf_month'/'concept_month' are the global
+// monthly provider budgets (user_id '' there), charged when a provider
+// accepts work. Counts are
 // reservations: incremented before a generation starts, released when
 // it fails before producing a usable model.
 // gen3d_generations: one row per completed generation, written only by

@@ -192,6 +192,7 @@ test("generate_3d: every provider failing is an honest failure, never a placehol
     env: { MESHY_API_KEY: "test-key", FAL_KEY: "test-key" }, sleep: async () => {},
     brainChat: async () => ({ ok: true, text: JSON.stringify({ ok: true, prompt: "a small owl", category: "critter" }) }),
     conceptImage: async () => ({ ok: true, imageB64: "iVBORw0KGgo=" }),
+    callVision: async () => ({ ok: true, content: JSON.stringify({ ok: true }) }),
     hfGenerate: async () => ({ ok: false, reason: "no_python_env" }),
   });
   assert.equal(r.ok, false);

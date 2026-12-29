@@ -118,7 +118,7 @@ describe("remote 3D generation", () => {
     const r = await generate3dRemote({
       prompt: "a wooden chair", userId: "u2", db: freshDb(), env: baseEnv,
       fetchImpl, sleep: noSleep, brainChat: brainOk,
-      conceptImage: async () => ({ ok: true, imageB64: PNG_B64 }),
+      conceptImage: async () => ({ ok: true, imageB64: PNG_B64 }), callVision: visionOk,
       hfGenerate: async () => { throw new Error("hf must not run"); },
     });
     assert.equal(r.ok, true, r.error);
@@ -141,7 +141,7 @@ describe("remote 3D generation", () => {
     const r = await generate3dRemote({
       prompt: "a wooden chair", userId: "u3", db: freshDb(), env: baseEnv,
       fetchImpl, sleep: noSleep, brainChat: brainOk,
-      conceptImage: async () => ({ ok: true, imageB64: PNG_B64 }),
+      conceptImage: async () => ({ ok: true, imageB64: PNG_B64 }), callVision: visionOk,
       hfGenerate: async () => ({ ok: true, glbBuffer: GLB, conceptB64: PNG_B64 }),
     });
     assert.equal(r.ok, true, r.error);
@@ -154,6 +154,7 @@ describe("remote 3D generation", () => {
       prompt: "a wooden chair", userId: "u4", db: freshDb(), env: {},
       fetchImpl: async () => { throw new Error("network must not run"); },
       sleep: noSleep, brainChat: brainOk,
+      conceptImage: async () => ({ ok: true, imageB64: PNG_B64 }), callVision: visionOk,
       hfGenerate: async () => ({ ok: true, glbBuffer: GLB }),
     });
     assert.equal(r.ok, true, r.error);
@@ -226,7 +227,7 @@ describe("remote 3D generation", () => {
     };
     const second = await generate3dRemote({
       prompt: "a chair", userId: "u9", db, env, fetchImpl, sleep: noSleep, brainChat: brainOk,
-      conceptImage: async () => ({ ok: true, imageB64: PNG_B64 }),
+      conceptImage: async () => ({ ok: true, imageB64: PNG_B64 }), callVision: visionOk,
     });
     assert.equal(second.ok, true, second.error);
     assert.equal(second.provider, "fal");
@@ -234,7 +235,7 @@ describe("remote 3D generation", () => {
     assert.deepEqual(second.attempts[0], { provider: "meshy", reason: "monthly_budget_exhausted" });
   });
 
-  it("moderation reject: brain refusal never reaches a provider or the cap", async () => {
+  it("moderation reject: brain refusal never reaches a provider, prep is counted", async () => {
     const db = freshDb();
     const r = await generate3dRemote({
       prompt: "something disallowed", userId: "u10", db, env: baseEnv,
@@ -244,7 +245,7 @@ describe("remote 3D generation", () => {
     });
     assert.equal(r.ok, false);
     assert.equal(r.reason, "rejected");
-    assert.equal(usageCount(db, { scope: "user_day", period: new Date().toISOString().slice(0, 10), userId: "u10" }), 0);
+    assert.equal(usageCount(db, { scope: "user_day", period: new Date().toISOString().slice(0, 10), userId: "u10" }), 1, "moderation/prep spend is counted");
   });
 
   it("image input skips prompt rewriting and goes straight to image-to-3D", async () => {
@@ -314,8 +315,15 @@ describe("licence class for generated assets", () => {
       meta: { generator: "meshy", file: "owl.glb", gen3dProvenanceId: r.provenanceId, glbSha256: r.glbSha256 },
       data: { kind: "mesh", glb_b64: GLB.toString("base64") },
     };
-    assert.equal(classifyProvenance(asset, { db }).licenseClass, "owned");
-    assert.equal(marketplaceLicenseDenial(asset, on), null);
+    // Sold content is server-resolved: the DTU/registry artifact the
+    // server loaded (serverArtifact), bound to the generating seller.
+    assert.equal(classifyProvenance(asset, { db, serverArtifact: asset, sellerId: "u-lic" }).licenseClass, "owned");
+    assert.equal(marketplaceLicenseDenial(asset, { ...on, serverArtifact: asset, sellerId: "u-lic" }), null);
+    // The listing object's own glb_b64 is seller-controlled and is
+    // never hashed: without server-resolved content it stays blocked.
+    assert.equal(classifyProvenance(asset, { db, sellerId: "u-lic" }).licenseClass, "blocked_pending");
+    // Provenance does not transfer to a different seller.
+    assert.equal(classifyProvenance(asset, { db, serverArtifact: asset, sellerId: "someone-else" }).licenseClass, "blocked_pending");
     // Copied provenance id + copied declared hash on DIFFERENT bytes:
     // blocked, however faithfully the hash was copied with it.
     const otherBytes = Buffer.concat([GLB, Buffer.from("TEST-different")]);
@@ -323,8 +331,8 @@ describe("licence class for generated assets", () => {
       meta: { generator: "meshy", file: "other.glb", gen3dProvenanceId: r.provenanceId, glbSha256: r.glbSha256, fileHash: r.glbSha256 },
       data: { kind: "mesh", glb_b64: otherBytes.toString("base64") },
     };
-    assert.equal(classifyProvenance(forged, { db }).licenseClass, "blocked_pending");
-    assert.equal(marketplaceLicenseDenial(forged, on)?.code, "LICENSE_BLOCKED_PENDING");
+    assert.equal(classifyProvenance(forged, { db, serverArtifact: forged, sellerId: "u-lic" }).licenseClass, "blocked_pending");
+    assert.equal(marketplaceLicenseDenial(forged, { ...on, serverArtifact: forged, sellerId: "u-lic" })?.code, "LICENSE_BLOCKED_PENDING");
     // Copied provenance + hash with no actual bytes held: blocked.
     const noBytes = { meta: { generator: "meshy", file: "owl.glb", gen3dProvenanceId: r.provenanceId, glbSha256: r.glbSha256 } };
     assert.equal(marketplaceLicenseDenial(noBytes, on)?.code, "LICENSE_BLOCKED_PENDING");
@@ -336,7 +344,7 @@ describe("licence class for generated assets", () => {
       meta: { source: "mixamo", file: "ch.fbx", gen3dProvenanceId: r.provenanceId },
       data: { glb_b64: GLB.toString("base64") },
     };
-    assert.equal(classifyProvenance(mixamoClaim, { db }).licenseClass, "in_game_only");
+    assert.equal(classifyProvenance(mixamoClaim, { db, serverArtifact: mixamoClaim, sellerId: "u-lic" }).licenseClass, "in_game_only");
   });
 
   it("declaration-only owned (no provenance) never classifies owned", () => {
@@ -390,7 +398,7 @@ describe("licence class for generated assets", () => {
         id TEXT PRIMARY KEY, type TEXT, from_user_id TEXT, to_user_id TEXT,
         metadata_json TEXT, created_at TEXT);
     `);
-    db.prepare("INSERT INTO users (id) VALUES ('creator1'), ('buyer1')").run();
+    db.prepare("INSERT INTO users (id) VALUES ('creator1'), ('buyer1'), ('u-pub')").run();
     const r = await generate3dRemote({
       prompt: "an owl", userId: "u-pub", db, env: baseEnv,
       fetchImpl: meshyOkFetch([]), sleep: noSleep, brainChat: brainOk,
@@ -402,6 +410,8 @@ describe("licence class for generated assets", () => {
     fs.writeFileSync(genuineFile, GLB);
     fs.writeFileSync(otherFile, Buffer.concat([GLB, Buffer.from("TEST-different")]));
     const genuineHash = crypto.createHash("sha256").update(GLB).digest("hex");
+    const prevRoots = process.env.CONCORD_ASSET_ROOTS;
+    process.env.CONCORD_ASSET_ROOTS = dir;
     const prevGate = process.env.FF_ASSET_LICENSE_GATE;
     const prevStores = process.env.CONCORDIA_FF_ECON_STORES;
     process.env.FF_ASSET_LICENSE_GATE = "1";
@@ -409,7 +419,7 @@ describe("licence class for generated assets", () => {
     delete process.env.CONCORD_MONEY_LIVE;
     try {
       const base = {
-        creatorId: "creator1", type: "threed_model", title: "TEST owl",
+        creatorId: "u-pub", type: "threed_model", title: "TEST owl",
         description: "TEST ".repeat(30), price: 10,
         // Declared hash/size are the genuine ones in both cases; only
         // the actual file bytes differ.
@@ -442,7 +452,7 @@ describe("licence class for generated assets", () => {
       db.prepare(`INSERT INTO creative_artifacts
         (id, creator_id, type, title, file_path, file_size, file_hash,
          license_type, license_json, marketplace_status, price, tags_json)
-        VALUES ('ca_forged', 'creator1', 'threed_model', 'TEST forged', ?, ?, ?,
+        VALUES ('ca_forged', 'u-pub', 'threed_model', 'TEST forged', ?, ?, ?,
          'standard', ?, 'active', 10, '[]')`)
         .run(otherFile, GLB.length, genuineHash, JSON.stringify({
           generator: "meshy", gen3dProvenanceId: r.provenanceId,
@@ -466,6 +476,8 @@ describe("licence class for generated assets", () => {
       assert.equal(trellis.ok, false);
       assert.equal(trellis.code, "LICENSE_BLOCKED_PENDING");
     } finally {
+      if (prevRoots === undefined) delete process.env.CONCORD_ASSET_ROOTS;
+      else process.env.CONCORD_ASSET_ROOTS = prevRoots;
       if (prevGate === undefined) delete process.env.FF_ASSET_LICENSE_GATE;
       else process.env.FF_ASSET_LICENSE_GATE = prevGate;
       if (prevStores === undefined) delete process.env.CONCORDIA_FF_ECON_STORES;
@@ -520,7 +532,7 @@ describe("auditor cure pins", () => {
     const r = await generate3dRemote({
       prompt: "a chair", userId: "u-fal1", db: freshDb(), env: baseEnv,
       fetchImpl, sleep: noSleep, brainChat: brainOk,
-      conceptImage: async () => ({ ok: true, imageB64: PNG_B64 }),
+      conceptImage: async () => ({ ok: true, imageB64: PNG_B64 }), callVision: visionOk,
       hfGenerate: async () => ({ ok: true, glbBuffer: GLB }),
     });
     assert.equal(r.ok, true, r.error);
@@ -547,7 +559,7 @@ describe("auditor cure pins", () => {
     const r = await generate3dRemote({
       prompt: "a chair", userId: "u-fal2", db: freshDb(), env: baseEnv,
       fetchImpl, sleep: noSleep, brainChat: brainOk,
-      conceptImage: async () => ({ ok: true, imageB64: PNG_B64 }),
+      conceptImage: async () => ({ ok: true, imageB64: PNG_B64 }), callVision: visionOk,
     });
     assert.equal(r.ok, true, r.error);
     assert.equal(r.provider, "fal");
@@ -599,7 +611,7 @@ describe("auditor cure pins", () => {
     assert.deepEqual(r.attempts, [
       { provider: "meshy", reason: "provider_unreachable" },
       { provider: "fal", reason: "concept_failed" },
-      { provider: "huggingface", reason: "no_python_env" },
+      { provider: "huggingface", reason: "concept_failed" },
     ]);
     const retry = await generate3dRemote({
       prompt: "a chair", userId: "u-dl", db, env,
@@ -623,7 +635,7 @@ describe("auditor cure pins", () => {
     const r = await generate3dRemote({
       prompt: "a chair", userId: "u-poll", db: freshDb(), env: baseEnv,
       fetchImpl: fetch401, sleep: noSleep, brainChat: brainOk,
-      conceptImage: async () => ({ ok: true, imageB64: PNG_B64 }),
+      conceptImage: async () => ({ ok: true, imageB64: PNG_B64 }), callVision: visionOk,
       hfGenerate: async () => ({ ok: true, glbBuffer: GLB }),
     });
     assert.equal(r.ok, true, r.error);
@@ -644,6 +656,7 @@ describe("auditor cure pins", () => {
       prompt: "a chair", userId: "u-poll2", db: freshDb(),
       env: { ...baseEnv, FAL_KEY: "" },
       fetchImpl: fetch500, sleep: noSleep, brainChat: brainOk,
+      conceptImage: async () => ({ ok: true, imageB64: PNG_B64 }), callVision: visionOk,
       hfGenerate: async () => ({ ok: true, glbBuffer: GLB }),
     });
     assert.equal(r2.ok, true, r2.error);
@@ -676,6 +689,7 @@ describe("auditor cure pins", () => {
       const r = await generate3dRemote({
         prompt: "a chair", userId: "u-ssrf", db: freshDb(),
         env: { ...baseEnv, FAL_KEY: "" }, fetchImpl, sleep: noSleep, brainChat: brainOk,
+        conceptImage: async () => ({ ok: true, imageB64: PNG_B64 }), callVision: visionOk,
         hfGenerate: async () => ({ ok: true, glbBuffer: GLB }),
       });
       assert.equal(r.ok, true, location);
@@ -776,7 +790,7 @@ describe("auditor cure pins", () => {
     };
     const anon = await generate3dRemote({
       prompt: "a chair", db: freshDb(), env: baseEnv, fetchImpl, sleep: noSleep, brainChat: brainOk,
-      conceptImage: async () => ({ ok: true, imageB64: PNG_B64 }),
+      conceptImage: async () => ({ ok: true, imageB64: PNG_B64 }), callVision: visionOk,
     });
     assert.equal(anon.ok, true, anon.error);
     assert.equal(anon.provider, "fal");
@@ -798,7 +812,7 @@ describe("auditor cure pins", () => {
       env: { GEN3D_DAILY_CAP: "1" }, sleep: noSleep, brainChat: brainOk,
       userId: "u-norm", db,
       hfGenerate: async () => ({ ok: true, glbBuffer: garbageGlb }),
-      conceptImage: async () => ({ ok: true, imageB64: PNG_B64 }),
+      conceptImage: async () => ({ ok: true, imageB64: PNG_B64 }), callVision: visionOk,
     };
     const first = await generate3dFromPrompt("a chair", deps);
     assert.equal(first.ok, false);
@@ -807,5 +821,188 @@ describe("auditor cure pins", () => {
     const second = await generate3dFromPrompt("a chair", deps);
     assert.equal(second.ok, false);
     assert.equal(second.reason, "normalize_failed", "daily slot was released, not capped");
+  });
+});
+
+describe("audit cure pins (PR3572 defects 1-8)", () => {
+  const month = () => new Date().toISOString().slice(0, 7);
+
+  it("raw detection: GLB magic in content is raw whatever the kind", () => {
+    const disguised = {
+      meta: { source: "mixamo", kind: "spell_book" },
+      data: { kind: "spell_book", content: GLB.toString("base64") },
+    };
+    assert.equal(classifyProvenance(disguised).isRawAsset, true);
+    assert.equal(marketplaceLicenseDenial(disguised, { env: {} })?.code, "LICENSE_IN_GAME_ONLY");
+    const dataUrl = { meta: { source: "fal" }, data: { url: `data:model/gltf-binary;base64,${GLB.toString("base64")}` } };
+    assert.equal(marketplaceLicenseDenial(dataUrl, { env: {} })?.code, "LICENSE_BLOCKED_PENDING");
+  });
+
+  it("asset roots: realpath confinement refuses outside files and symlink escapes", async () => {
+    const { confineAssetPath } = await import("../lib/asset-license-gate.js");
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gen3d-root-"));
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "gen3d-out-"));
+    try {
+      const inside = path.join(dir, "a.glb");
+      const outFile = path.join(outside, "b.glb");
+      fs.writeFileSync(inside, GLB);
+      fs.writeFileSync(outFile, GLB);
+      fs.symlinkSync(outFile, path.join(dir, "escape.glb"));
+      const env = { CONCORD_ASSET_ROOTS: dir };
+      assert.equal(confineAssetPath(inside, env), fs.realpathSync(inside));
+      assert.equal(confineAssetPath(outFile, env), null);
+      assert.equal(confineAssetPath(path.join(dir, "escape.glb"), env), null, "symlink escape refused");
+      assert.equal(confineAssetPath("/etc/passwd", env), null);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
+  it("delivery hash: swapped content refused even for unknown class", () => {
+    const hash = crypto.createHash("sha256").update(GLB).digest("hex");
+    const other = Buffer.concat([GLB, Buffer.from("TEST-swap")]);
+    const listing = { meta: { kind: "mesh" }, data: { kind: "mesh" } };
+    assert.equal(marketplaceLicenseDenial(listing, {
+      env: {}, expectedHash: hash, contentBytes: other,
+    })?.code, "CONTENT_HASH_MISMATCH");
+    assert.equal(marketplaceLicenseDenial(listing, {
+      env: {}, expectedHash: hash, contentBytes: GLB,
+    }), null);
+    assert.equal(marketplaceLicenseDenial(listing, {
+      env: {}, expectedHash: hash,
+    })?.code, "CONTENT_HASH_MISMATCH", "missing delivered content refused");
+  });
+
+  it("provenance bind: rebinding to different bytes/asset/user refused", async () => {
+    const { recordGenerationProvenance, bindGenerationProvenance } =
+      await import("../lib/asset-gen/organic/remote-3d.js");
+    const db = freshDb();
+    const id = recordGenerationProvenance(db, {
+      provider: "meshy", licenseClass: "owned", userId: "owner1", glbBuffer: GLB,
+    });
+    assert.equal(bindGenerationProvenance(db, id, { assetSha256: "a".repeat(64), userId: "owner1" }), true);
+    assert.equal(bindGenerationProvenance(db, id, { assetSha256: "b".repeat(64), userId: "owner1" }), false);
+    assert.equal(bindGenerationProvenance(db, id, { assetRef: "asset1", userId: "intruder" }), false);
+  });
+
+  it("caps: per-user monthly cap and fallback budgets charge provider spend", async () => {
+    const db = freshDb();
+    const env = { ...baseEnv, GEN3D_DAILY_CAP: "10", GEN3D_USER_MONTHLY_CAP: "1" };
+    const first = await generate3dRemote({
+      prompt: "an owl", userId: "u-month", db, env,
+      fetchImpl: meshyOkFetch([]), sleep: noSleep, brainChat: brainOk,
+    });
+    assert.equal(first.ok, true, first.error);
+    const second = await generate3dRemote({
+      prompt: "an owl", userId: "u-month", db, env,
+      fetchImpl: meshyOkFetch([]), sleep: noSleep, brainChat: brainOk,
+    });
+    assert.equal(second.reason, "monthly_cap");
+
+    // fal budget 0: fal is never called, attempt names the budget.
+    let falHits = 0;
+    const fetchImpl = async (url) => {
+      const u = String(url);
+      if (u.includes("queue.fal.run")) { falHits += 1; return jsonRes({ error: "x" }, 500); }
+      throw new Error(`unexpected ${u}`);
+    };
+    const r = await generate3dRemote({
+      prompt: "a chair", userId: "u-falbudget", db: freshDb(),
+      env: { FAL_KEY: "test-key", GEN3D_MONTHLY_FAL_BUDGET: "0" },
+      fetchImpl, sleep: noSleep, brainChat: brainOk,
+      conceptImage: async () => ({ ok: true, imageB64: PNG_B64 }), callVision: visionOk,
+    });
+    assert.equal(r.ok, false);
+    assert.equal(falHits, 0);
+    assert.deepEqual(r.attempts.find((a) => a.provider === "fal"),
+      { provider: "fal", reason: "monthly_budget_exhausted" });
+    assert.equal(usageCount(db, { scope: "user_month", period: month(), userId: "u-month" }), 1);
+  });
+
+  it("concept moderation: brain/vision down fails closed for fal/HF", async () => {
+    let providerHits = 0;
+    const r = await generate3dRemote({
+      prompt: "a chair", userId: "u-conceptmod", db: freshDb(),
+      env: { FAL_KEY: "test-key" },
+      fetchImpl: async () => { providerHits += 1; throw new Error("must not run"); },
+      sleep: noSleep,
+      brainChat: async () => { throw new Error("brain down"); },
+      callVision: async () => { throw new Error("vision down"); },
+      conceptImage: async () => ({ ok: true, imageB64: PNG_B64 }),
+      hfGenerate: async () => { providerHits += 1; return { ok: true, glbBuffer: GLB }; },
+    });
+    assert.equal(r.ok, false);
+    assert.equal(providerHits, 0, "unmoderated concept never reaches fal/HF");
+    assert.equal(r.attempts.find((a) => a.provider === "fal")?.reason, "vision_unavailable");
+    assert.equal(r.attempts.find((a) => a.provider === "huggingface")?.reason, "vision_unavailable");
+  });
+
+  it("fetchJson bound: oversized provider JSON is not materialised", async () => {
+    const huge = JSON.stringify({ id: "t1", pad: "x".repeat(2 * 1024 * 1024) });
+    const fetchImpl = async () => ({
+      ok: true, status: 202, headers: { get: () => null },
+      text: async () => huge, json: async () => JSON.parse(huge),
+    });
+    const r = await generate3dRemote({
+      prompt: "an owl", userId: "u-bigjson", db: freshDb(), env: { MESHY_API_KEY: "test-key" },
+      fetchImpl, sleep: noSleep, brainChat: brainOk,
+    });
+    assert.equal(r.ok, false);
+    assert.equal(r.attempts[0].provider, "meshy");
+    assert.notEqual(r.attempts[0].reason, "ok");
+  });
+
+  it("publish: substitute bytes stripped, DTU ownership, whitelist stored license", async () => {
+    const db = freshDb();
+    db.exec(`
+      CREATE TABLE users (id TEXT PRIMARY KEY, declared_regional TEXT, declared_national TEXT);
+      CREATE TABLE creative_artifacts (
+        id TEXT PRIMARY KEY, creator_id TEXT, type TEXT, title TEXT, description TEXT,
+        tags_json TEXT, genre TEXT, medium TEXT, language TEXT, duration_seconds INTEGER,
+        width INTEGER, height INTEGER, file_path TEXT, file_size INTEGER, file_hash TEXT,
+        preview_path TEXT, location_regional TEXT, location_national TEXT,
+        federation_tier TEXT, license_type TEXT, license_json TEXT,
+        is_derivative INTEGER, lineage_depth INTEGER, marketplace_status TEXT,
+        price REAL, tier_prices_json TEXT, dedup_verified INTEGER,
+        created_at TEXT, updated_at TEXT);
+      CREATE TABLE dtus (id TEXT PRIMARY KEY, body_json TEXT, owner_user_id TEXT);
+      INSERT INTO users (id) VALUES ('seller1'), ('other1');
+    `);
+    const body = JSON.stringify({ meta: { generator: "concord" }, data: { kind: "mesh", glb_b64: GLB.toString("base64") } });
+    db.prepare("INSERT INTO dtus (id, body_json, owner_user_id) VALUES ('dtu1', ?, 'other1')").run(body);
+    const base = {
+      creatorId: "seller1", type: "threed_model", title: "TEST owl",
+      description: "TEST ".repeat(30), price: 10, fileSize: GLB.length,
+      fileHash: "a".repeat(64),
+    };
+    // Someone else's DTU cannot be listed.
+    const notOwned = publishArtifact(db, { ...base, filePath: "dtu://dtu1" });
+    assert.equal(notOwned.ok, false);
+    assert.equal(notOwned.error, "dtu_not_owned");
+    // Raw model at an unconfined path cannot be sold, even with genuine
+    // substitute glb_b64 smuggled in creative/license.
+    const substitute = publishArtifact(db, {
+      ...base, filePath: "/etc/passwd",
+      creative: { generator: "meshy", glb_b64: GLB.toString("base64"), filePath: "/etc/passwd" },
+      license: { type: "standard", content: GLB.toString("base64"), evil: "x" },
+    });
+    assert.equal(substitute.ok, false);
+    // Owned DTU lists; stored license is whitelist-only.
+    db.prepare("UPDATE dtus SET owner_user_id = 'seller1' WHERE id = 'dtu1'").run();
+    const listed = publishArtifact(db, {
+      ...base, filePath: "dtu://dtu1",
+      creative: { generator: "concord", glb_b64: "AAAA", filePath: "/etc/passwd" },
+      license: { type: "standard", content: "evil", serverContentHash: "f".repeat(64) },
+    });
+    assert.equal(listed.ok, true, JSON.stringify(listed));
+    const row = db.prepare("SELECT license_json, file_hash FROM creative_artifacts WHERE id = ?")
+      .get(listed.artifact.id);
+    const lic = JSON.parse(row.license_json);
+    assert.equal(lic.content, undefined);
+    assert.equal(lic.glb_b64, undefined);
+    assert.equal(lic.filePath, undefined);
+    assert.notEqual(lic.serverContentHash, "f".repeat(64), "server hash, not seller hash");
+    assert.equal(row.file_hash, lic.serverContentHash);
   });
 });

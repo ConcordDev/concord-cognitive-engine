@@ -99,14 +99,13 @@ export async function conceptImageFor3d({ prompt, seed = 0 } = {}) {
  * request did not already supply one) -> TRELLIS mesh, GLB bytes back.
  */
 export async function hfGenerate3d({ prompt = null, imageB64 = null, seed = 0 } = {}) {
+  void prompt;
+  // The concept image must arrive moderated from remote-3d.js; this leg
+  // never generates its own unmoderated concept from a prompt.
+  if (!imageB64) return { ok: false, reason: "concept_required", error: "a moderated concept image is required" };
   const dir = await fsp.mkdtemp(path.join(os.tmpdir(), "concord-gen3d-"));
   try {
-    let conceptB64 = imageB64;
-    if (!conceptB64) {
-      const concept = await conceptImageFor3d({ prompt, seed });
-      if (!concept.ok) return concept;
-      conceptB64 = concept.imageB64;
-    }
+    const conceptB64 = imageB64;
     const imagePath = path.join(dir, "concept.png");
     await fsp.writeFile(imagePath, Buffer.from(conceptB64, "base64"));
     const out = path.join(dir, "model.glb");

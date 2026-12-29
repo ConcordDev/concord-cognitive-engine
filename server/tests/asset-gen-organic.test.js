@@ -386,7 +386,8 @@ describe("organic pipeline: licence registry + daily release on throw", () => {
     };
     const { r, dir } = await runOrganic({
       db, fetchImpl: falOk, id: "adhoc_falreg",
-      extraDeps: { conceptImage: async () => ({ ok: true, imageB64: "iVBORw0KGgo=" }) },
+      extraDeps: { conceptImage: async () => ({ ok: true, imageB64: "iVBORw0KGgo=" }),
+        callVision: async () => ({ ok: true, content: JSON.stringify({ ok: true }) }) },
     });
     try {
       assert.equal(r.ok, true, JSON.stringify(r));

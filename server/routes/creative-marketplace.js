@@ -106,13 +106,36 @@ export default function createCreativeMarketplaceRouter({ db, requireAuth, detec
 
   // AUTH: prod-write-mw — productionWriteAuthMiddleware (server.js:5808) enforces req.user for all writes in production
   router.post("/artifacts", (req, res) => {
-    const result = publishArtifact(db, req.body || {});
+    // SECURITY: creatorId is bound to the authenticated session, never
+    // trusted from the body (same IDOR class as purchase buyerId below).
+    // Fail-open only when no session exists (local-first single-user).
+    const body = { ...(req.body || {}) };
+    if (req.user?.id) {
+      if (body.creatorId && body.creatorId !== req.user.id) {
+        return res.status(403).json({ ok: false, error: "unauthorized: creatorId must be your own user id" });
+      }
+      body.creatorId = req.user.id;
+    }
+    delete body.contentBytes; delete body.glbB64; delete body.glb_b64;
+    const result = publishArtifact(db, body);
     res.status(result.ok ? 201 : 400).json(result);
   });
 
   // AUTH: prod-write-mw — productionWriteAuthMiddleware (server.js:5808) enforces req.user for all writes in production
   router.post("/artifacts/derivative", (req, res) => {
-    const result = publishDerivativeArtifact(db, req.body || {});
+    const body = { ...(req.body || {}) };
+    if (req.user?.id) {
+      if (body.creatorId && body.creatorId !== req.user.id) {
+        return res.status(403).json({ ok: false, error: "unauthorized: creatorId must be your own user id" });
+      }
+      body.creatorId = req.user.id;
+      if (body.artifact && typeof body.artifact === "object") {
+        body.artifact = { ...body.artifact, creatorId: req.user.id };
+        delete body.artifact.contentBytes;
+        delete body.artifact.glbB64; delete body.artifact.glb_b64;
+      }
+    }
+    const result = publishDerivativeArtifact(db, body);
     res.status(result.ok ? 201 : 400).json(result);
   });
 

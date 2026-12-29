@@ -257,6 +257,7 @@ export async function generateOrganicAsset({
       try {
         bindGenerationProvenance(db, provenanceId, {
           assetSha256: sha256Hex(await fsp.readFile(lodsDest)), assetRef: evoAssetId,
+          userId: userId || (system ? "system" : null),
         });
       } catch { /* raw hash still verifies */ }
     }

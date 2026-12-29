@@ -38,9 +38,9 @@
 //     label is refused.
 //   * `tradeable` assets (Concord-made, CC0, MIT, Apache) list freely.
 //
-// Enforcement is behind FF_ASSET_LICENSE_GATE (default OFF, the fleet's
-// arm-deliberately gate convention): with the flag off this module allows
-// everything and changes no behaviour.
+// Enforcement is ARMED BY DEFAULT: FF_ASSET_LICENSE_GATE unset/1/true
+// enforces; only an explicit 0/false/off disarms (documented in
+// .env.example). A licence gate that ships off protects nothing.
 //
 // HONEST LIMIT: classification reads the provenance the artifact DECLARES
 // (meta/data source, generator, provider, tags, design_origin, raw-file
@@ -59,14 +59,16 @@
 // verified against the db AND bound to the actual bytes being listed.
 
 import fs from "fs";
+import path from "path";
 import crypto from "crypto";
+import { fileURLToPath } from "url";
 
 const _refused = (code, error) => ({ ok: false, status: 403, code, error });
 
 /** FF_ASSET_LICENSE_GATE: "1" or "true" (case-insensitive) arms the gate. */
 export function licenseGateEnabled(env = process.env) {
   const v = String(env?.FF_ASSET_LICENSE_GATE ?? "").trim().toLowerCase();
-  return v === "1" || v === "true";
+  return !["0", "false", "off", "no"].includes(v);
 }
 
 const IN_GAME_ONLY_MARKERS = ["mixamo"];
@@ -87,7 +89,7 @@ const RAW_FILE_EXTENSIONS = [".fbx", ".glb", ".gltf", ".obj", ".stl"];
 const RAW_KINDS = new Set([
   "raw_asset", "mesh", "model", "3d_asset", "3d_model", "threed_model",
 ]);
-const MAX_HASH_FILE_BYTES = 512 * 1024 * 1024;
+export const MAX_HASH_BYTES = 128 * 1024 * 1024;
 
 /**
  * Every object layer provenance/bytes may live on: the artifact itself
@@ -151,15 +153,42 @@ function provenanceStrings(artifact, opts = {}) {
     .map((p) => p.toLowerCase().replaceAll("concord-organic-pipeline", "organic-pipeline"));
 }
 
+/** GLB magic ("glTF") at the head of a base64/data-url/raw string. Only
+ * the head is decoded — detection, never evidence, and never unbounded. */
+function hasGlbMagic(value) {
+  if (Buffer.isBuffer(value) || value instanceof Uint8Array) {
+    return Buffer.from(value.buffer ?? value, value.byteOffset ?? 0, Math.min(4, value.byteLength ?? value.length))
+      .toString("ascii") === "glTF";
+  }
+  if (typeof value !== "string" || !value) return false;
+  if (value.startsWith("glTF")) return true;
+  let b64 = value.trim();
+  if (b64.startsWith("data:")) {
+    const comma = b64.indexOf(",");
+    if (comma < 0 || !/;base64/i.test(b64.slice(0, comma))) return false;
+    b64 = b64.slice(comma + 1);
+  }
+  // "glTF" base64-encodes to a "Z2xURg" prefix.
+  return b64.replace(/\s+/g, "").startsWith("Z2xURg");
+}
+
 function isRawAsset(artifact, strings, opts = {}) {
   for (const layer of layersOf(artifact, opts)) {
     if (layer.isRawAsset === true) return true;
     const kind = String(layer.kind ?? layer.type ?? "").toLowerCase();
     if (RAW_KINDS.has(kind)) return true;
+    const mime = String(layer.mimeType ?? layer.mime ?? layer.contentType ?? "").toLowerCase();
+    if (mime.includes("gltf") || mime.includes("model/")) return true;
     // Inline model bytes on the artifact: the DTU IS the file.
     if (typeof layer.glb_b64 === "string" && layer.glb_b64) return true;
     if (typeof layer.glbB64 === "string" && layer.glbB64) return true;
     if (Buffer.isBuffer(layer.glb) || Buffer.isBuffer(layer.glbBuffer)) return true;
+    // Disguised raw model: GLB magic inside content/body/url fields,
+    // whatever kind/file the listing declares.
+    for (const field of ["content", "body", "text", "url", "dataUrl", "contentB64", "fileB64"]) {
+      if (hasGlbMagic(layer[field])) return true;
+    }
+    if (hasGlbMagic(layer.glb) || hasGlbMagic(layer.bytes)) return true;
   }
   // A declared file that is itself a raw model file (the DTU IS the file).
   return strings.some((s) => RAW_FILE_EXTENSIONS.some((ext) => s.includes(ext)));
@@ -177,28 +206,73 @@ function provenanceIdOf(artifact, opts = {}) {
   return null;
 }
 
-function hashBytes(bytes) {
+function hashBytes(bytes, maxBytes = MAX_HASH_BYTES) {
   const buf = Buffer.isBuffer(bytes) ? bytes
     : bytes instanceof Uint8Array ? Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
     : bytes instanceof ArrayBuffer ? Buffer.from(bytes)
     : typeof bytes === "string" ? Buffer.from(bytes, "utf8")
     : null;
-  if (!buf || buf.length === 0) return null;
+  if (!buf || buf.length === 0 || buf.length > maxBytes) return null;
   return { sha256: crypto.createHash("sha256").update(buf).digest("hex"), size: buf.length };
 }
 
-function hashFile(filePath) {
-  // Only a path the server can actually open counts, and a bare filename
-  // is a label, not a location — never hash whatever same-named file the
-  // process cwd happens to hold.
+const SERVER_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const REPO_DIR = path.resolve(SERVER_DIR, "..");
+
+/** Directories sold asset files may live under. CONCORD_ASSET_ROOTS
+ * (path.delimiter-separated) extends the defaults: DATA_DIR, server/data,
+ * and the Concordia Generated models dir. */
+export function assetRoots(env = process.env) {
+  const roots = [];
+  for (const r of String(env?.CONCORD_ASSET_ROOTS || "").split(path.delimiter)) {
+    if (r.trim()) roots.push(r.trim());
+  }
+  if (env?.DATA_DIR) roots.push(env.DATA_DIR);
+  roots.push(path.join(SERVER_DIR, "data"));
+  if (env?.CONCORD_ORGANIC_UNITY_DIR) roots.push(env.CONCORD_ORGANIC_UNITY_DIR);
+  roots.push(path.join(REPO_DIR, "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"));
+  return roots;
+}
+
+/**
+ * Realpath-confine a candidate asset path: it must exist, be a regular
+ * file, and its REAL path (symlinks resolved) must sit under an asset
+ * root's real path. Anything else — /etc/passwd, a symlink out of the
+ * root, a bare label, a URL — is not server-resolved sold content.
+ * @returns {string|null} the confined real path
+ */
+export function confineAssetPath(filePath, env = process.env) {
   if (typeof filePath !== "string" || !filePath) return null;
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(filePath)) return null; // dtu://, https://…
   if (!filePath.includes("/") && !filePath.includes("\\")) return null;
+  let real;
+  try {
+    real = fs.realpathSync(filePath);
+    if (!fs.statSync(real).isFile()) return null;
+  } catch { return null; }
+  for (const root of assetRoots(env)) {
+    let realRoot;
+    try { realRoot = fs.realpathSync(root); } catch { continue; }
+    if (real === realRoot || real.startsWith(realRoot + path.sep)) return real;
+  }
+  return null;
+}
+
+function hashFile(filePath, { env, maxBytes = MAX_HASH_BYTES } = {}) {
+  const confined = confineAssetPath(filePath, env);
+  if (!confined) return null;
   let fd;
   try {
-    const stat = fs.statSync(filePath);
-    if (!stat.isFile() || stat.size === 0 || stat.size > MAX_HASH_FILE_BYTES) return null;
-    fd = fs.openSync(filePath, "r");
+    // O_NOFOLLOW + fstat on the opened fd + /proc/self/fd re-check:
+    // the bytes hashed are the confined file's, even if the path is
+    // swapped between confinement and open (TOCTOU).
+    fd = fs.openSync(confined, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0));
+    const before = fs.fstatSync(fd);
+    if (!before.isFile() || before.size === 0 || before.size > maxBytes) return null;
+    try {
+      const fdReal = fs.realpathSync(`/proc/self/fd/${fd}`);
+      if (fdReal !== confined) return null;
+    } catch { /* non-Linux: confinement + O_NOFOLLOW still apply */ }
     const hash = crypto.createHash("sha256");
     const chunk = Buffer.alloc(1024 * 1024);
     let size = 0;
@@ -206,14 +280,50 @@ function hashFile(filePath) {
       const read = fs.readSync(fd, chunk, 0, chunk.length, null);
       if (read === 0) break;
       size += read;
+      if (size > maxBytes) return null;
       hash.update(chunk.subarray(0, read));
     }
-    if (size === 0 || size !== stat.size) return null;
+    const after = fs.fstatSync(fd);
+    if (size === 0 || size !== before.size
+      || after.size !== before.size || after.mtimeMs !== before.mtimeMs
+      || after.ino !== before.ino) return null;
     return { sha256: hash.digest("hex"), size };
   } catch {
     return null;
   } finally {
     if (fd !== undefined) { try { fs.closeSync(fd); } catch { /* already closed */ } }
+  }
+}
+
+async function hashFileAsync(filePath, { env, maxBytes = MAX_HASH_BYTES } = {}) {
+  const confined = confineAssetPath(filePath, env);
+  if (!confined) return null;
+  let handle;
+  try {
+    handle = await fs.promises.open(confined,
+      fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0));
+    const before = await handle.stat();
+    if (!before.isFile() || before.size === 0 || before.size > maxBytes) return null;
+    try {
+      const fdReal = await fs.promises.realpath(`/proc/self/fd/${handle.fd}`);
+      if (fdReal !== confined) return null;
+    } catch { /* non-Linux */ }
+    const hash = crypto.createHash("sha256");
+    let size = 0;
+    for await (const chunk of handle.createReadStream({ autoClose: false })) {
+      size += chunk.length;
+      if (size > maxBytes) return null;
+      hash.update(chunk);
+    }
+    const after = await handle.stat();
+    if (size === 0 || size !== before.size
+      || after.size !== before.size || after.mtimeMs !== before.mtimeMs
+      || after.ino !== before.ino) return null;
+    return { sha256: hash.digest("hex"), size };
+  } catch {
+    return null;
+  } finally {
+    if (handle) { try { await handle.close(); } catch { /* already closed */ } }
   }
 }
 
@@ -223,73 +333,59 @@ const B64_FIELDS = [
 ];
 const BYTE_FIELDS = ["glb", "glbBuffer", "contentBytes", "fileBytes", "bytes", "buffer"];
 
-function decodeB64(value) {
+function decodeB64(value, maxBytes = MAX_HASH_BYTES) {
   if (typeof value !== "string" || !value) return null;
   const clean = value.replace(/\s+/g, "");
+  // Bound before decoding: never materialise an over-cap payload.
+  if (clean.length > Math.ceil(maxBytes / 3) * 4 + 4) return null;
   if (clean.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(clean)) return null;
   try {
     const buf = Buffer.from(clean, "base64");
-    return buf.length ? buf : null;
+    return buf.length && buf.length <= maxBytes ? buf : null;
   } catch { return null; }
 }
 
-/**
- * Hash the ACTUAL bytes of the artifact being listed/bought, server-side.
- * Declared hashes (fileHash, glbSha256, sha256 meta/tags) are never read.
- * Resolution order: bytes/path the server caller resolved from its own
- * store (opts.contentBytes / opts.filePath), then the file at the
- * artifact's server-held path, then inline model bytes on the artifact,
- * then a stored-artifact disk path, then inline text content.
- *
- * @returns {{ sha256: string, size: number, via: string } | null}
- *   null when no actual bytes are server-held — an owned/provenance claim
- *   then cannot verify and classifies blocked_pending.
- */
-export function actualContentInfo(artifact, opts = {}) {
-  const fromOpts = hashBytes(opts.contentBytes ?? opts.bytes);
-  if (fromOpts) return { ...fromOpts, via: "server-bytes" };
-  const fromOptsPath = hashFile(opts.filePath);
-  if (fromOptsPath) return { ...fromOptsPath, via: "server-file" };
-
-  const layers = layersOf(artifact, opts);
-  // The file the listing actually points at wins over inline bytes, so a
-  // genuine inline copy cannot launder a different file on disk.
-  for (const layer of layers) {
-    for (const field of ["filePath", "file_path", "localPath", "local_path", "path", "file"]) {
-      const info = hashFile(layer[field]);
-      if (info) return { ...info, via: "file" };
-    }
+/** Layers whose bytes are SERVER-RESOLVED sold content: only the
+ * caller-resolved linked artifact (opts.serverArtifact — a DTU/registry
+ * row the server loaded from its own store), never the listing/artifact
+ * object itself, whose filePath/glb_b64/content are seller-controlled
+ * and could substitute genuine bytes for different sold content. */
+function serverLayers(opts = {}) {
+  const layers = [];
+  const o = opts.serverArtifact;
+  if (o && typeof o === "object") {
+    layers.push(o);
+    if (o.meta && typeof o.meta === "object") layers.push(o.meta);
+    if (o.data && typeof o.data === "object") layers.push(o.data);
+    if (o.artifact && typeof o.artifact === "object") layers.push(o.artifact);
   }
+  return layers;
+}
+
+function inlineInfo(layers, maxBytes) {
   for (const layer of layers) {
     for (const field of B64_FIELDS) {
-      const buf = decodeB64(layer[field]);
-      const info = buf && hashBytes(buf);
+      const buf = decodeB64(layer[field], maxBytes);
+      const info = buf && hashBytes(buf, maxBytes);
       if (info) return { ...info, via: "inline-bytes" };
     }
     for (const field of BYTE_FIELDS) {
-      const info = hashBytes(layer[field]);
+      const info = hashBytes(layer[field], maxBytes);
       if (info) return { ...info, via: "inline-bytes" };
     }
     const url = typeof layer.url === "string" ? layer.url
       : typeof layer.dataUrl === "string" ? layer.dataUrl : "";
     const comma = url.indexOf(",");
     if (url.startsWith("data:") && comma > 0 && /;base64/i.test(url.slice(0, comma))) {
-      const buf = decodeB64(url.slice(comma + 1));
-      const info = buf && hashBytes(buf);
+      const buf = decodeB64(url.slice(comma + 1), maxBytes);
+      const info = buf && hashBytes(buf, maxBytes);
       if (info) return { ...info, via: "inline-bytes" };
     }
   }
   for (const layer of layers) {
-    const diskPath = layer.diskPath
-      ?? layer.artifactRef?.diskPath
-      ?? layer.storageRef?.artifactRef?.diskPath;
-    const info = hashFile(diskPath);
-    if (info) return { ...info, via: "stored-file" };
-  }
-  for (const layer of layers) {
     for (const field of ["content", "body", "text"]) {
       if (typeof layer[field] === "string" && layer[field]) {
-        const info = hashBytes(layer[field]);
+        const info = hashBytes(layer[field], maxBytes);
         if (info) return { ...info, via: "inline-content" };
       }
     }
@@ -297,7 +393,63 @@ export function actualContentInfo(artifact, opts = {}) {
   return null;
 }
 
-/** SHA-256 of the actual artifact bytes, or null when none are held. */
+function serverFilePaths(opts) {
+  const paths = [];
+  if (opts.filePath) paths.push(opts.filePath);
+  for (const layer of serverLayers(opts)) {
+    for (const field of ["filePath", "file_path", "localPath", "local_path", "path", "file", "diskPath"]) {
+      if (typeof layer[field] === "string") paths.push(layer[field]);
+    }
+    const disk = layer.artifactRef?.diskPath ?? layer.storageRef?.artifactRef?.diskPath;
+    if (typeof disk === "string") paths.push(disk);
+  }
+  return paths;
+}
+
+/**
+ * Hash the ACTUAL sold bytes, server-side, from server-resolved content
+ * ONLY: bytes/path the server caller resolved from its own store
+ * (opts.contentBytes / opts.filePath, path realpath-confined to asset
+ * roots) or the server-resolved linked artifact (opts.serverArtifact).
+ * The listing object's own filePath/glb_b64/content are never hashed —
+ * they are seller-controlled substitutes. Declared hashes are never read.
+ *
+ * @returns {{ sha256: string, size: number, via: string } | null}
+ */
+export function actualContentInfo(artifact, opts = {}) {
+  void artifact;
+  const maxBytes = Math.min(opts.maxBytes || MAX_HASH_BYTES, MAX_HASH_BYTES);
+  const fromOpts = hashBytes(opts.contentBytes ?? opts.bytes, maxBytes);
+  if (fromOpts) return { ...fromOpts, via: "server-bytes" };
+  // The file the sale actually points at wins over inline bytes, so a
+  // genuine inline copy cannot launder a different file on disk.
+  for (const p of serverFilePaths(opts)) {
+    const info = hashFile(p, { env: opts.env, maxBytes });
+    if (info) return { ...info, via: "file" };
+  }
+  const inline = inlineInfo(serverLayers(opts), maxBytes);
+  if (inline) return inline;
+  const fb = hashBytes(opts.fallbackContentBytes, maxBytes);
+  return fb ? { ...fb, via: "server-record" } : null;
+}
+
+/** Async twin: file hashing streams off the event loop. */
+export async function actualContentInfoAsync(artifact, opts = {}) {
+  void artifact;
+  const maxBytes = Math.min(opts.maxBytes || MAX_HASH_BYTES, MAX_HASH_BYTES);
+  const fromOpts = hashBytes(opts.contentBytes ?? opts.bytes, maxBytes);
+  if (fromOpts) return { ...fromOpts, via: "server-bytes" };
+  for (const p of serverFilePaths(opts)) {
+    const info = await hashFileAsync(p, { env: opts.env, maxBytes });
+    if (info) return { ...info, via: "file" };
+  }
+  const inline = inlineInfo(serverLayers(opts), maxBytes);
+  if (inline) return inline;
+  const fb = hashBytes(opts.fallbackContentBytes, maxBytes);
+  return fb ? { ...fb, via: "server-record" } : null;
+}
+
+/** SHA-256 of the actual sold bytes, or null when none are held. */
 export function actualContentHash(artifact, opts = {}) {
   return actualContentInfo(artifact, opts)?.sha256 ?? null;
 }
@@ -310,22 +462,38 @@ export function actualContentHash(artifact, opts = {}) {
  * copied provenance id on different bytes — however faithfully the
  * declared hash was copied with it — does not verify.
  */
-function verifyWithActualHash(id, hash, db) {
+function verifyWithActualHash(id, hash, db, opts = {}) {
   if (!db || !id || !hash) return false;
   let row;
   try {
     row = db.prepare(
-      "SELECT provider, license_class, raw_sha256, asset_sha256 FROM gen3d_generations WHERE id = ?",
+      "SELECT provider, license_class, raw_sha256, asset_sha256, user_id, asset_ref FROM gen3d_generations WHERE id = ?",
     ).get(id);
   } catch { return false; }
   if (!row || row.provider !== "meshy" || row.license_class !== "owned") return false;
-  return hash === String(row.raw_sha256 || "").toLowerCase()
-    || hash === String(row.asset_sha256 || "").toLowerCase();
+  if (hash !== String(row.raw_sha256 || "").toLowerCase()
+    && hash !== String(row.asset_sha256 || "").toLowerCase()) return false;
+  // Provenance is bound to the generating user and/or the registered
+  // asset: a copied provenance id does not transfer the licence to a
+  // different seller, and a record bound to one asset does not verify
+  // a listing of another. Callers pass sellerId (and assetRef when the
+  // listing names a registry asset); with neither, hash-only legacy
+  // classification applies and no sale path relies on it.
+  const sellerId = opts.sellerId ?? opts.ownerId ?? null;
+  const assetRef = opts.assetRef ?? null;
+  if (assetRef && row.asset_ref && String(row.asset_ref) !== String(assetRef)) return false;
+  if (sellerId) {
+    const userMatch = String(row.user_id || "") === String(sellerId);
+    const assetMatch = !!(assetRef && row.asset_ref
+      && String(row.asset_ref) === String(assetRef));
+    if (!userMatch && !assetMatch) return false;
+  }
+  return true;
 }
 
 export function verifyGenerationProvenance(artifact, db, opts = {}) {
   return verifyWithActualHash(
-    provenanceIdOf(artifact, opts), actualContentHash(artifact, opts), db);
+    provenanceIdOf(artifact, opts), actualContentHash(artifact, opts), db, opts);
 }
 
 /**
@@ -356,8 +524,23 @@ export function classifyProvenance(artifact, opts = {}) {
     ? declared : null;
 
   const provenanceId = provenanceIdOf(artifact, opts);
-  const actual = actualContentInfo(artifact, opts);
-  const provenanceVerified = verifyWithActualHash(provenanceId, actual?.sha256, opts.db);
+  // Validate before hashing: a restrictive class with no provenance
+  // claim is refused on markers alone — never hash a large seller file
+  // to reach a denial already decided. Hash only when a provenance
+  // claim must verify, a delivery hash must bind, or the caller asks
+  // for the content identity (opts.needContentHash, at list/publish).
+  const restrictive = IN_GAME_ONLY_MARKERS.some((m) => joined.includes(m))
+    || declaredClass === "in_game_only"
+    || BLOCKED_PENDING_MARKERS.some((m) => joined.includes(m))
+    || BLOCKED_PENDING_PATTERNS.some((re) => re.test(joined))
+    || declaredClass === "blocked_pending";
+  const needHash = !!(provenanceId || opts.expectedHash || opts.needContentHash
+    || declaredClass === "owned");
+  const actual = needHash && !(restrictive && !provenanceId && !opts.expectedHash
+    && !opts.needContentHash)
+    ? (opts._actual !== undefined ? opts._actual : actualContentInfo(artifact, opts))
+    : null;
+  const provenanceVerified = verifyWithActualHash(provenanceId, actual?.sha256, opts.db, opts);
 
   // Restrictive marker evidence wins over every declaration/tag. An
   // owned declaration or a provenance id is a claim that only a server
@@ -411,10 +594,7 @@ export function classifyProvenance(artifact, opts = {}) {
  *           contentBytes?: Buffer|string, filePath?: string,
  *           serverArtifact?: object }} [opts]
  */
-export function marketplaceLicenseDenial(artifact, opts = {}) {
-  const enabled = opts.enabled ?? licenseGateEnabled(opts.env);
-  if (!enabled) return null;
-  const c = classifyProvenance(artifact, opts);
+function denialFromClassification(c, opts = {}) {
   if (c.isCreative && !c.hasCreativeLabel) {
     return _refused(
       "CREATIVE_LABEL_REQUIRED",
@@ -433,5 +613,57 @@ export function marketplaceLicenseDenial(artifact, opts = {}) {
       "refused: this asset's licence class is blocked_pending (Meshy/Tripo/fal/Hugging Face-class source, or an owned/provenance claim not verified against the actual bytes) — raw-asset listings stay refused until its licence is confirmed",
     );
   }
+  // Delivery-hash binding: when the listing stored a server-computed
+  // content hash at list/publish time, the bytes delivered at purchase
+  // must be those bytes. Swapped or missing content is refused even
+  // for an otherwise tradeable/unknown class.
+  if (opts.expectedHash) {
+    if (!c.actualContentHash
+      || c.actualContentHash !== String(opts.expectedHash).toLowerCase()) {
+      return _refused(
+        "CONTENT_HASH_MISMATCH",
+        "refused: the content behind this listing no longer matches the server-computed hash recorded when it was listed",
+      );
+    }
+  }
   return null;
+}
+
+export function marketplaceLicenseDenial(artifact, opts = {}) {
+  const enabled = opts.enabled ?? licenseGateEnabled(opts.env);
+  if (!enabled) return null;
+  return denialFromClassification(classifyProvenance(artifact, opts), opts);
+}
+
+/** Async twin for macro paths: classification with streamed file hash. */
+export async function marketplaceLicenseDenialAsync(artifact, opts = {}) {
+  const enabled = opts.enabled ?? licenseGateEnabled(opts.env);
+  if (!enabled) return null;
+  const c = await classifyProvenanceAsync(artifact, opts);
+  return denialFromClassification(c, opts);
+}
+
+/** classifyProvenance with the actual-content hash computed async. */
+export async function classifyProvenanceAsync(artifact, opts = {}) {
+  const provenanceId = provenanceIdOf(artifact, opts);
+  const needHash = !!(provenanceId || opts.expectedHash || opts.needContentHash);
+  // Validate before hashing (async path too): restrictive + no claim
+  // to verify decides without touching the file.
+  if (needHash && !provenanceId && !opts.expectedHash) {
+    const pre = classifyProvenance(artifact, { ...opts, _actual: null });
+    if (pre.licenseClass === "in_game_only" || pre.licenseClass === "blocked_pending") return pre;
+  }
+  const actual = needHash ? await actualContentInfoAsync(artifact, opts) : null;
+  return classifyProvenance(artifact, { ...opts, _actual: actual, needContentHash: needHash });
+}
+
+/** One-pass async gate: denial (or null) plus the classification,
+ * so callers can bind the server content hash without hashing twice. */
+export async function licenseGateCheckAsync(artifact, opts = {}) {
+  const enabled = opts.enabled ?? licenseGateEnabled(opts.env);
+  const classification = await classifyProvenanceAsync(artifact, opts);
+  return {
+    denied: enabled ? denialFromClassification(classification, opts) : null,
+    classification,
+  };
 }

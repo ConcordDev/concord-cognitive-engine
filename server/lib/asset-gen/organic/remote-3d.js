@@ -60,7 +60,15 @@ function envInt(env, name, fallback, min, max) {
 export function gen3dConfig(env = process.env) {
   return {
     dailyCap: envInt(env, "GEN3D_DAILY_CAP", 3, 0, 10_000),
+    // Per-user monthly generation cap (anonymous bucket included):
+    // daily alone lets one account spend ~90 primary generations/month.
+    userMonthlyCap: envInt(env, "GEN3D_USER_MONTHLY_CAP", 30, 0, 100_000),
     monthlyPrimaryBudget: envInt(env, "GEN3D_MONTHLY_PRIMARY_BUDGET", 100, 0, 1_000_000),
+    // Fallback providers spend real money/GPU too: each gets its own
+    // global monthly budget, charged when the provider accepts work.
+    monthlyFalBudget: envInt(env, "GEN3D_MONTHLY_FAL_BUDGET", 100, 0, 1_000_000),
+    monthlyHfBudget: envInt(env, "GEN3D_MONTHLY_HF_BUDGET", 100, 0, 1_000_000),
+    monthlyConceptBudget: envInt(env, "GEN3D_MONTHLY_CONCEPT_BUDGET", 100, 0, 1_000_000),
     providerTimeoutMs: envInt(env, "GEN3D_TIMEOUT_MS", 480_000, 5_000, 1_800_000),
     pollMs: envInt(env, "GEN3D_POLL_MS", 5_000, 250, 60_000),
     maxGlbBytes: envInt(env, "GEN3D_MAX_GLB_BYTES", 64 * 1024 * 1024, 1024, 512 * 1024 * 1024),
@@ -154,9 +162,23 @@ export function recordGenerationProvenance(db, { provider, taskId = null, licens
   return id;
 }
 
-export function bindGenerationProvenance(db, id, { assetSha256 = null, assetRef = null } = {}) {
+export function bindGenerationProvenance(db, id, { assetSha256 = null, assetRef = null, userId = null } = {}) {
   if (!db || !id) return false;
   ensureProvenanceTable(db);
+  const row = db.prepare(
+    "SELECT user_id, asset_sha256, asset_ref FROM gen3d_generations WHERE id = ?",
+  ).get(id);
+  if (!row) return false;
+  // A provenance record binds once, to its generating user/asset:
+  // rebinding it to different bytes or a different asset (which would
+  // launder another file into the owned licence) is refused.
+  if (row.asset_sha256 && assetSha256 && row.asset_sha256 !== assetSha256) return false;
+  if (row.asset_ref && assetRef && String(row.asset_ref) !== String(assetRef)) return false;
+  if (userId && row.user_id && String(row.user_id) !== String(userId)
+    && row.user_id !== "system"
+    && !(assetRef && row.asset_ref && String(row.asset_ref) === String(assetRef))) {
+    return false;
+  }
   const r = db.prepare(`UPDATE gen3d_generations
     SET asset_sha256 = COALESCE(?, asset_sha256), asset_ref = COALESCE(?, asset_ref)
     WHERE id = ?`).run(assetSha256, assetRef, id);
@@ -382,10 +404,43 @@ function isAbort(err) {
   return err?.name === "AbortError" || err?.name === "TimeoutError" || /aborted|timed?\s*out/i.test(String(err?.message || ""));
 }
 
+const MAX_PROVIDER_JSON_BYTES = 1024 * 1024;
+
 async function fetchJson(fetchImpl, url, init, timeoutMs) {
   const res = await fetchImpl(url, { ...init, signal: AbortSignal.timeout(Math.max(1, timeoutMs)) });
   let body = null;
-  try { body = await res.json(); } catch { body = null; }
+  // Bounded body: provider JSON is small; an unbounded res.json() lets a
+  // hostile/broken endpoint stream gigabytes into memory. Stream with a
+  // hard cap when a body reader exists; fall back to text/json with a
+  // size check for injected test doubles.
+  try {
+    const declared = Number(res?.headers?.get?.("content-length"));
+    if (Number.isFinite(declared) && declared > MAX_PROVIDER_JSON_BYTES) {
+      body = null;
+    } else if (res?.body && typeof res.body.getReader === "function") {
+      const reader = res.body.getReader();
+      const chunks = [];
+      let total = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value?.length || 0;
+        if (total > MAX_PROVIDER_JSON_BYTES) {
+          try { await reader.cancel(); } catch { /* already closed */ }
+          chunks.length = 0;
+          break;
+        }
+        chunks.push(Buffer.from(value));
+      }
+      if (chunks.length) body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    } else if (typeof res?.text === "function") {
+      const text = await res.text();
+      if (text && text.length <= MAX_PROVIDER_JSON_BYTES) body = JSON.parse(text);
+    } else if (typeof res?.json === "function") {
+      const parsed = await res.json();
+      if (parsed && JSON.stringify(parsed).length <= MAX_PROVIDER_JSON_BYTES) body = parsed;
+    }
+  } catch { body = null; }
   return { res, body, status: res?.status ?? (res?.ok ? 200 : 0) };
 }
 
@@ -598,6 +653,7 @@ export function isFalQueueUrl(url) {
 /** Fallback provider: fal TRELLIS (image-to-3D) through the queue API. */
 export async function falGenerate({
   imageUrl, config, fetchImpl = fetch, sleep = sleepDefault, deadlineMs = 0,
+  onAccepted = () => {},
 } = {}) {
   const headers = { Authorization: `Key ${config.falKey}`, "Content-Type": "application/json" };
   const remain = () => (deadlineMs > 0 ? deadlineMs - Date.now() : config.providerTimeoutMs);
@@ -625,6 +681,7 @@ export async function falGenerate({
     statusUrl = `${base}/status`;
     responseUrl = base;
   }
+  if (isFalQueueUrl(statusUrl) && isFalQueueUrl(responseUrl)) onAccepted(requestId);
   if (!isFalQueueUrl(statusUrl) || !isFalQueueUrl(responseUrl)) {
     const text = providerErrorText(submitted.body);
     const badUrl = !!(statusUrl || responseUrl);
@@ -753,6 +810,50 @@ export async function generate3dRemote({
     ? actorKind
     : (userId && !["anonymous", "anon", "guest"].includes(owner.toLowerCase()) ? "user" : "anonymous");
 
+  // Caps first: moderation/prep spend (brain + vision calls) is counted
+  // against the per-user daily + monthly caps, anonymous bucket
+  // included — otherwise rejected/anonymous requests loop the brain
+  // for free. Reservations are kept on prep/moderation outcomes and
+  // on success; provider-stage failures release them (below).
+  const day = dayPeriod(now());
+  const month = monthPeriod(now());
+  let daily;
+  let userMonthly;
+  try {
+    daily = reserveUsage(db, { scope: "user_day", period: day, userId: owner, cap: config.dailyCap });
+    if (daily.ok) {
+      userMonthly = reserveUsage(db, {
+        scope: "user_month", period: month, userId: owner, cap: config.userMonthlyCap,
+      });
+      if (!userMonthly.ok) {
+        releaseUsage(db, { scope: "user_day", period: day, userId: owner });
+      }
+    }
+  } catch {
+    return { ok: false, stage: "cap", reason: "usage_unavailable", error: "3D generation is unavailable right now. Try again in a minute.", attempts };
+  }
+  if (!daily.ok) {
+    return {
+      ok: false, stage: "cap", reason: "daily_cap",
+      error: `You've reached today's limit of ${config.dailyCap} 3D generation${config.dailyCap === 1 ? "" : "s"}. Try again tomorrow.`,
+      attempts,
+    };
+  }
+  if (!userMonthly.ok) {
+    return {
+      ok: false, stage: "cap", reason: "monthly_cap",
+      error: `You've reached this month's limit of ${config.userMonthlyCap} 3D generations. Try again next month.`,
+      attempts,
+    };
+  }
+  let dailyReleased = false;
+  const releaseDaily = () => {
+    if (dailyReleased) return;
+    dailyReleased = true;
+    try { releaseUsage(db, { scope: "user_day", period: day, userId: owner }); } catch { /* named at reserve time */ }
+    try { releaseUsage(db, { scope: "user_month", period: month, userId: owner }); } catch { /* named at reserve time */ }
+  };
+
   // Prepare: text is cleaned/categorized; an image is only moderated.
   let preparedPrompt = null;
   let category = GEN3D_CATEGORIES[categoryHint] ? categoryHint : "object";
@@ -795,28 +896,6 @@ export async function generate3dRemote({
     budget = prep.lod0MaxTris;
   }
 
-  // Per-user daily cap: reserved now, kept only on success. A usage
-  // store failure is an honest named failure before any provider spend.
-  const day = dayPeriod(now());
-  let daily;
-  try {
-    daily = reserveUsage(db, { scope: "user_day", period: day, userId: owner, cap: config.dailyCap });
-  } catch {
-    return { ok: false, stage: "cap", reason: "usage_unavailable", error: "3D generation is unavailable right now. Try again in a minute.", attempts };
-  }
-  if (!daily.ok) {
-    return {
-      ok: false, stage: "cap", reason: "daily_cap",
-      error: `You've reached today's limit of ${config.dailyCap} 3D generation${config.dailyCap === 1 ? "" : "s"}. Try again tomorrow.`,
-      attempts,
-    };
-  }
-  let dailyReleased = false;
-  const releaseDaily = () => {
-    if (dailyReleased) return;
-    dailyReleased = true;
-    try { releaseUsage(db, { scope: "user_day", period: day, userId: owner }); } catch { /* named at reserve time */ }
-  };
   const fail = (reason, error, stage = "provider") => {
     releaseDaily();
     return { ok: false, stage, reason, error, attempts, category, lod0MaxTris: budget };
@@ -845,19 +924,46 @@ export async function generate3dRemote({
     };
   };
   const remain = () => (deadlineMs > 0 ? deadlineMs - Date.now() : Infinity);
+  // Global monthly provider budgets: reserve before spend, keep once
+  // the provider accepts work, release when it never did.
+  const reserveBudget = (scope, cap) => {
+    try {
+      const r = reserveUsage(db, { scope, period: month, userId: "", cap });
+      return r.ok ? { ok: true, release: () => {
+        try { releaseUsage(db, { scope, period: month, userId: "" }); } catch { /* ignore */ }
+      } } : { ok: false, reason: "monthly_budget_exhausted" };
+    } catch {
+      return { ok: false, reason: "usage_unavailable" };
+    }
+  };
+
   let conceptB64 = hasImage ? imageB64 : null;
   let conceptMime = imageMime;
+  // An uploaded/fetched image was already moderated above; a generated
+  // concept has not been seen by anyone and must be moderated before
+  // any fallback provider receives it. Brain/vision down = fail closed
+  // for fal/HF (the primary provider moderates server-side itself).
+  let conceptModerated = hasImage;
   const ensureConcept = async () => {
-    if (conceptB64 || imageUrl) return { ok: true };
-    if (!conceptImage) return { ok: false, reason: "no_concept_image" };
-    let made;
-    try { made = await conceptImage({ prompt: preparedPrompt, seed }); }
-    catch (err) { return { ok: false, reason: "concept_failed", error: String(err?.message || err) }; }
-    if (!made?.ok || !made.imageB64) return { ok: false, reason: made?.reason || "concept_failed", error: made?.error };
-    const v = validateImageB64(made.imageB64, config.maxImageBytes);
-    if (!v.ok) return { ok: false, reason: v.reason === "image_too_large" ? "image_too_large" : "concept_failed" };
-    conceptB64 = v.imageB64;
-    conceptMime = v.mime;
+    if (!conceptB64 && !imageUrl) {
+      if (!conceptImage) return { ok: false, reason: "no_concept_image" };
+      const budget = reserveBudget("concept_month", config.monthlyConceptBudget);
+      if (!budget.ok) return { ok: false, reason: budget.reason };
+      let made;
+      try { made = await conceptImage({ prompt: preparedPrompt, seed }); }
+      catch (err) { return { ok: false, reason: "concept_failed", error: String(err?.message || err) }; }
+      if (!made?.ok || !made.imageB64) return { ok: false, reason: made?.reason || "concept_failed", error: made?.error };
+      const v = validateImageB64(made.imageB64, config.maxImageBytes);
+      if (!v.ok) return { ok: false, reason: v.reason === "image_too_large" ? "image_too_large" : "concept_failed" };
+      conceptB64 = v.imageB64;
+      conceptMime = v.mime;
+      conceptModerated = false;
+    }
+    if (conceptB64 && !conceptModerated) {
+      const mod = await moderateImageRequest({ imageB64: conceptB64, env, callVision });
+      if (!mod.ok) return { ok: false, reason: mod.reason, error: mod.error, moderation: true };
+      conceptModerated = true;
+    }
     return { ok: true };
   };
 
@@ -869,7 +975,6 @@ export async function generate3dRemote({
   } else if (remain() < 5_000) {
     attempts.push({ provider: "meshy", reason: "timeout" });
   } else {
-    const month = monthPeriod(now());
     let monthly = null;
     try {
       monthly = reserveUsage(db, { scope: "primary_month", period: month, userId: "", cap: config.monthlyPrimaryBudget });
@@ -910,39 +1015,70 @@ export async function generate3dRemote({
     const concept = await ensureConcept();
     if (!concept.ok) {
       attempts.push({ provider: "fal", reason: concept.reason });
+      if (concept.moderation && concept.reason === "rejected") {
+        // Counted: prep/moderation spend is not refunded.
+        return { ok: false, stage: "moderation", reason: "rejected", error: "That request can't be turned into a 3D model. Describe a different object.", attempts };
+      }
     } else {
+      const budget = reserveBudget("fal_month", config.monthlyFalBudget);
+      if (!budget.ok) {
+        attempts.push({ provider: "fal", reason: budget.reason });
+      } else {
+      let accepted = false;
       let r;
       try {
         r = await falGenerate({
           imageUrl: imageDataUrl(conceptB64, imageUrl, conceptMime), config, fetchImpl, sleep, deadlineMs,
+          onAccepted: () => { accepted = true; },
         });
       } catch (err) {
         r = { ok: false, reason: "provider_error", error: String(err?.message || err) };
       }
+      if (!accepted) budget.release();
       attempts.push({ provider: "fal", reason: r.ok ? "ok" : r.reason });
       if (r.ok) return succeed({ ...r, conceptB64 }, "fal", "blocked_pending");
       if (r.reason === "rejected") {
         return fail("rejected", "That request can't be turned into a 3D model. Describe a different object.", "moderation");
       }
+      }
     }
   }
 
   // 3) Hugging Face fallback (existing pipeline, supplied by the caller).
+  // It only ever receives a moderated concept image: a prompt-only call
+  // would generate its concept inside the HF leg, unmoderated.
   if (!hfGenerate) {
     attempts.push({ provider: "huggingface", reason: "not_configured" });
   } else if (remain() < 5_000) {
     attempts.push({ provider: "huggingface", reason: "timeout" });
   } else {
     const concept = hasImage ? { ok: true } : await ensureConcept();
-    const r = await hfGenerate({
-      prompt: preparedPrompt, imageB64: conceptB64, imageUrl, seed,
-      conceptReason: concept.ok ? null : concept.reason,
-    }).catch((err) => ({ ok: false, reason: "provider_error", error: String(err?.message || err) }));
-    attempts.push({ provider: "huggingface", reason: r?.ok ? "ok" : (r?.reason || "provider_error") });
-    if (r?.ok && isGlb(r.glbBuffer)) {
-      return succeed({ ...r, conceptB64: r.conceptB64 || conceptB64 }, "huggingface", "blocked_pending");
+    if (!concept.ok || !conceptB64) {
+      attempts.push({ provider: "huggingface", reason: concept.reason || "no_concept_image" });
+      if (concept.moderation && concept.reason === "rejected") {
+        // Counted: prep/moderation spend is not refunded.
+        return { ok: false, stage: "moderation", reason: "rejected", error: "That request can't be turned into a 3D model. Describe a different object.", attempts };
+      }
+    } else {
+      const budget = reserveBudget("hf_month", config.monthlyHfBudget);
+      if (!budget.ok) {
+        attempts.push({ provider: "huggingface", reason: budget.reason });
+      } else {
+        const r = await hfGenerate({
+          prompt: preparedPrompt, imageB64: conceptB64, imageUrl: null, seed,
+          conceptReason: null,
+        }).catch((err) => ({ ok: false, reason: "provider_error", error: String(err?.message || err) }));
+        // No-spend outcomes give the budget back; an invoked mesh run keeps it.
+        if (!r?.ok && ["not_configured", "no_python_env", "bad_token"].includes(r?.reason)) {
+          budget.release();
+        }
+        attempts.push({ provider: "huggingface", reason: r?.ok ? "ok" : (r?.reason || "provider_error") });
+        if (r?.ok && isGlb(r.glbBuffer)) {
+          return succeed({ ...r, conceptB64: r.conceptB64 || conceptB64 }, "huggingface", "blocked_pending");
+        }
+        if (r?.ok) attempts[attempts.length - 1].reason = "not_mesh";
+      }
     }
-    if (r?.ok) attempts[attempts.length - 1].reason = "not_mesh";
   }
 
   const configured = attempts.some((a) => a.reason !== "not_configured");

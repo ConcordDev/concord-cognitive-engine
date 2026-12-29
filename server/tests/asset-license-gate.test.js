@@ -15,12 +15,14 @@ const ON = { enabled: true };
 const OFF = { enabled: false };
 
 describe("CI-17 licence-class gate", () => {
-  it("flag parsing: only 1/true arm the gate", () => {
+  it("flag parsing: armed by default, explicit 0/false/off disarms", () => {
     assert.equal(licenseGateEnabled({ FF_ASSET_LICENSE_GATE: "1" }), true);
     assert.equal(licenseGateEnabled({ FF_ASSET_LICENSE_GATE: "true" }), true);
     assert.equal(licenseGateEnabled({ FF_ASSET_LICENSE_GATE: "TRUE" }), true);
     assert.equal(licenseGateEnabled({ FF_ASSET_LICENSE_GATE: "0" }), false);
-    assert.equal(licenseGateEnabled({}), false);
+    assert.equal(licenseGateEnabled({}), true);
+    assert.equal(licenseGateEnabled({ FF_ASSET_LICENSE_GATE: "false" }), false);
+    assert.equal(licenseGateEnabled({ FF_ASSET_LICENSE_GATE: "off" }), false);
   });
 
   it("done-test 1: a Mixamo-raw asset listing is refused (in_game_only)", () => {
@@ -75,7 +77,8 @@ describe("CI-17 licence-class gate", () => {
   it("flag OFF changes nothing: even a Mixamo-raw listing passes", () => {
     const artifact = { meta: { source: "mixamo", file: "ch_idle.fbx" }, data: {} };
     assert.equal(marketplaceLicenseDenial(artifact, OFF), null);
-    assert.equal(marketplaceLicenseDenial(artifact, { env: {} }), null);
+    assert.equal(marketplaceLicenseDenial(artifact, { env: {} })?.code, "LICENSE_IN_GAME_ONLY", "armed by default");
+    assert.equal(marketplaceLicenseDenial(artifact, { env: { FF_ASSET_LICENSE_GATE: "0" } }), null);
   });
 
   it("classifier: classes follow §5.4", () => {
