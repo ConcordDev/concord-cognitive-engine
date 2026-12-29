@@ -2189,6 +2189,8 @@ async function _executeToolCallImpl(ctx, runMacro, lensActions, call) {
           ...(g.glbB64 ? { glb_b64: g.glbB64 } : {}),
           ...(g.provider ? { generator: g.provider } : {}),
           ...(g.licenseClass ? { licenseClass: g.licenseClass } : {}),
+          ...(g.provenanceId ? { gen3dProvenanceId: g.provenanceId } : {}),
+          ...(g.glbSha256 ? { glbSha256: g.glbSha256 } : {}),
           color: "#a3a3a3", pass: null, feaOk: null,
           ...(g.units ? { units: g.units } : {}),
           ...(g.geometryUnits ? { geometryUnits: g.geometryUnits } : {}),

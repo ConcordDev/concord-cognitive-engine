@@ -191,8 +191,10 @@ export default function registerEvoAssetMacros(register) {
     const seed = Number.isInteger(input.seed) ? input.seed : 0;
 
     const userId = ctx?.actor?.userId || ctx?.userId || null;
-    const imageB64 = typeof input.imageB64 === "string" && input.imageB64.length <= 16 * 1024 * 1024
-      ? input.imageB64 : null;
+    // Core image validation (cap + sniff) runs in startOrganicJob /
+    // remote-3d; an oversized or non-image payload is refused there by
+    // name instead of being silently dropped here.
+    const imageB64 = typeof input.imageB64 === "string" ? input.imageB64 : null;
     if (typeof input.prompt === "string" && input.prompt.trim()) {
       const plan = planForPrompt(input.prompt, {
         tags: input.tags, displayName: input.displayName, lod0MaxTris: input.lod0MaxTris,

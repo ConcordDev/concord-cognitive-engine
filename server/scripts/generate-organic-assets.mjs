@@ -58,7 +58,7 @@ for (const id of todo.slice(0, limit)) {
   if (conceptOnly && seeds.length > 1) {
     for (const seed of seeds) {
       const t = Date.now();
-      const r = await generateOrganicAsset({ id, db, seed, stopAfter: "concept" });
+      const r = await generateOrganicAsset({ id, db, seed, stopAfter: "concept", system: true });
       console.log(`${id} seed ${seed}: ${r.ok ? `concept ${Math.round((Date.now() - t) / 1000)}s via ${r.stages.concept.provider}` : `FAILED ${r.reason}`}`);
       if (!r.ok && ["quota_exhausted", "bad_token", "no_python_env", "daily_cap", "not_configured"].includes(r.reason)) { stopped = r.reason; break; }
     }
@@ -69,7 +69,7 @@ for (const id of todo.slice(0, limit)) {
   const t = Date.now();
   process.stdout.write(`${id} … `);
   const conceptImage = conceptSeed !== null ? path.join(RAW_ROOT, id, `concept_${conceptSeed}.png`) : null;
-  const r = await generateOrganicAsset({ id, db, seed: conceptSeed ?? 0, conceptImage, stopAfter: conceptOnly ? "concept" : null, onStage: (s) => process.stdout.write(`${s} `) });
+  const r = await generateOrganicAsset({ id, db, seed: conceptSeed ?? 0, conceptImage, system: true, stopAfter: conceptOnly ? "concept" : null, onStage: (s) => process.stdout.write(`${s} `) });
   const secs = Math.round((Date.now() - t) / 1000);
   if (r.ok && conceptOnly) {
     console.log(`concept ${secs}s  ${r.conceptPng}`);

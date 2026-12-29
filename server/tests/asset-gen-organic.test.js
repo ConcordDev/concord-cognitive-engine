@@ -5,6 +5,7 @@ import os from "os";
 import path from "path";
 import sharp from "sharp";
 import { Document, NodeIO } from "@gltf-transform/core";
+import Database from "better-sqlite3";
 import { stripWebpExtension, normalizeGlb, alphaVisible } from "../lib/asset-gen/organic/glb-normalize.js";
 import { conceptPrompt, budgetFor, planForPrompt } from "../lib/asset-gen/organic/prompts.js";
 import { buildGameLods } from "../lib/evo-asset/game-lod.js";
@@ -217,8 +218,12 @@ describe("organic pipeline: end-to-end ingest (no network)", () => {
       // licence class and provider provenance in the manifest, no concept
       // image invented for a text-to-3D result.
       const remoteGlb = fs.readFileSync(adhocRaw);
+      const remoteDb = new Database(":memory:");
+      remoteDb.exec(`CREATE TABLE evo_assets (
+        id TEXT PRIMARY KEY, kind TEXT, source TEXT, source_id TEXT,
+        local_path TEXT, category TEXT, tags_json TEXT, quality_level INTEGER)`);
       const remote = await generateOrganicAsset({
-        id: "adhoc_remote1", plan, userId: "u-remote",
+        id: "adhoc_remote1", plan, userId: "u-remote", db: remoteDb,
         remoteDeps: {
           env: { MESHY_API_KEY: "test-key", GEN3D_DAILY_CAP: "10" },
           sleep: async () => {},
@@ -238,6 +243,9 @@ describe("organic pipeline: end-to-end ingest (no network)", () => {
       assert.equal(remote.conceptFile, null);
       const rm = JSON.parse(fs.readFileSync(MANIFEST, "utf8")).assets.adhoc_remote1;
       assert.equal(rm.licenseClass, "owned");
+      assert.ok(rm.provenanceId, "server provenance record id in manifest");
+      const regRow = remoteDb.prepare("SELECT tags_json FROM evo_assets WHERE source = 'meshy'").get();
+      assert.ok(JSON.parse(regRow.tags_json).some((t) => t.startsWith("gen3d-provenance:")));
       assert.equal(rm.providers.mesh, "meshy");
       assert.equal(rm.conceptFile, null);
     } finally {
@@ -268,5 +276,22 @@ describe("organic pipeline: hand-corrected prompt overrides", () => {
     const { conceptPrompt } = await import("../lib/asset-gen/organic/prompts.js");
     const p = conceptPrompt({ id: "mon_grid_drone" });
     assert.match(p, /no propellers, no rotors, no spinning blades/);
+  });
+});
+
+describe("organic job queue bounds", () => {
+  it("queue is bounded and image payloads are validated before queueing", async () => {
+    const { startOrganicJob, MAX_QUEUED_JOBS } = await import("../lib/asset-gen/organic/jobs.js");
+    const bad = startOrganicJob({ id: "adhoc_badimg", db: null, plan: { ok: true }, imageB64: Buffer.from("GIF89a....").toString("base64") });
+    assert.equal(bad.ok, false);
+    assert.equal(bad.reason, "bad_image");
+    // Distinct unknown bible ids fail fast in the pump; filling the
+    // queue synchronously proves the bound without provider spend.
+    const results = [];
+    for (let i = 0; i < MAX_QUEUED_JOBS + 2; i++) {
+      results.push(startOrganicJob({ id: `unknown_bible_${i}`, db: null }));
+    }
+    assert.ok(results.some((r) => r.ok === false && r.reason === "queue_full"),
+      "excess jobs are refused by name, not queued without bound");
   });
 });

@@ -4,6 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Document, NodeIO } from "@gltf-transform/core";
+import Database from "better-sqlite3";
 
 import { shouldSkipToolFollowup, isRecoverableToolFailure, recoveryHint } from "../lib/chat/tool-turn-reply.js";
 import { executeToolCall, runAgentLoop, toolSchemaBlockFor, pythonToolAvailable, TOOL_SCHEMA_BLOCK, wants3dModel } from "../lib/chat-agent.js";
@@ -170,7 +171,8 @@ test("generate_3d: remote provider mesh → decimated mesh artifact data", async
       arrayBuffer: async () => glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength) };
   };
   const r = await generate3dFromPrompt("a small owl", {
-    fetchImpl, env: { MESHY_API_KEY: "test-key" }, sleep: async () => {},
+    fetchImpl, userId: "u-cockpit", db: new Database(":memory:"),
+    env: { MESHY_API_KEY: "test-key" }, sleep: async () => {},
     brainChat: async () => ({ ok: true, text: JSON.stringify({ ok: true, prompt: "a small owl", category: "critter" }) }),
   });
   assert.equal(r.ok, true);
@@ -186,7 +188,8 @@ test("generate_3d: remote provider mesh → decimated mesh artifact data", async
 test("generate_3d: every provider failing is an honest failure, never a placeholder", async () => {
   const fetchImpl = async () => ({ ok: false, status: 500, headers: { get: () => null }, json: async () => ({ error: "boom" }) });
   const r = await generate3dFromPrompt("a small owl", {
-    fetchImpl, env: { MESHY_API_KEY: "test-key", FAL_KEY: "test-key" }, sleep: async () => {},
+    fetchImpl, userId: "u-cockpit2", db: new Database(":memory:"),
+    env: { MESHY_API_KEY: "test-key", FAL_KEY: "test-key" }, sleep: async () => {},
     brainChat: async () => ({ ok: true, text: JSON.stringify({ ok: true, prompt: "a small owl", category: "critter" }) }),
     conceptImage: async () => ({ ok: true, imageB64: "iVBORw0KGgo=" }),
     hfGenerate: async () => ({ ok: false, reason: "no_python_env" }),

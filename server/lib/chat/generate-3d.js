@@ -18,6 +18,7 @@ import { JSON_MESH_BUDGET_REPLY, MESH_BUDGET_REPLY } from "./route-3d-ask.js";
 import { applyRequestedScale } from "./mesh-scale.js";
 import { generate3dAsset } from "../asset-gen/organic/providers.js";
 import { normalizeGlbBuffer } from "../asset-gen/organic/glb-normalize.js";
+import { bindGenerationProvenance, sha256Hex } from "../asset-gen/organic/remote-3d.js";
 
 export const THREE_D_TIMEOUT_REPLY = "3D generation timed out before the model finished. Try again in a moment.";
 
@@ -149,18 +150,35 @@ export async function generate3dFromPrompt(prompt, {
       error: r.error, attempts: r.attempts,
     };
   }
+  // From here the model must become usable; any convert failure gives
+  // the daily reservation back and surfaces a named failure — the raw
+  // provider GLB is never silently shipped past a failed normalize.
+  const convertFail = (reason, error) => {
+    try { r.releaseDaily?.(); } catch { /* reservation already settled */ }
+    return { ok: false, stage: "convert", reason, error, attempts: r.attempts };
+  };
   if (!isGlb(r.glbBuffer)) {
-    return { ok: false, stage: "convert", reason: "not_mesh", error: "3D generation did not return a mesh." };
+    return convertFail("not_mesh", "3D generation did not return a mesh.");
   }
-  const norm = await normalizeGlbBuffer(r.glbBuffer);
-  const glbBuf = norm.ok ? norm.buffer : r.glbBuffer;
+  let norm;
+  try { norm = await normalizeGlbBuffer(r.glbBuffer); }
+  catch (err) { norm = { ok: false, reason: String(err?.message || err) }; }
+  if (!norm.ok) {
+    return convertFail("normalize_failed",
+      `the generated 3D file could not be prepared (${String(norm.reason || "normalize_failed").slice(0, 160)})`);
+  }
+  const glbBuf = norm.buffer;
   let tri;
   try {
     tri = await decimateMesh(await glbToTriangles(glbBuf), maxTris);
   } catch (err) {
-    return { ok: false, stage: "convert", reason: "glb_parse_failed", error: `the generated 3D file could not be read (${String(err?.message || err).slice(0, 160)})` };
+    return convertFail("glb_parse_failed", `the generated 3D file could not be read (${String(err?.message || err).slice(0, 160)})`);
   }
-  if (tri.triangleCount < 4) return { ok: false, stage: "convert", reason: "empty_mesh", error: "the generated 3D mesh was empty" };
+  if (tri.triangleCount < 4) return convertFail("empty_mesh", "the generated 3D mesh was empty");
+  const glbSha256 = sha256Hex(glbBuf);
+  if (db && r.provenanceId) {
+    try { bindGenerationProvenance(db, r.provenanceId, { assetSha256: glbSha256 }); } catch { /* raw hash still verifies */ }
+  }
   const sized = applyRequestedScale(tri, scaleText == null ? clean : scaleText);
   return {
     ok: true,
@@ -174,6 +192,8 @@ export async function generate3dFromPrompt(prompt, {
     conceptB64: r.conceptB64 || null,
     provider: r.provider,
     licenseClass: r.licenseClass,
+    provenanceId: r.provenanceId || null,
+    glbSha256,
     category: r.category,
     prompt: r.prompt || clean,
     attempts: r.attempts,

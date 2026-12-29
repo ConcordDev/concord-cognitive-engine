@@ -22,8 +22,11 @@
 // Nothing here fabricates a result: capped, rejected, not-configured and
 // provider-failed are all returned as named states with no model.
 
+import crypto from "crypto";
+import net from "net";
 import { TASK_PROMPTS } from "../../prompt-registry.js";
 import { isGlb } from "../../pollinations-image.js";
+import { validateSafeFetchUrl, fetchWithPinnedIp, isPrivateIpAddress } from "../../ssrf-guard.js";
 
 export const GEN3D_CATEGORIES = Object.freeze({
   critter: 6_000,
@@ -45,9 +48,13 @@ const MESHY_BASE = "https://api.meshy.ai/openapi/v2";
 const FAL_QUEUE_BASE = "https://queue.fal.run";
 
 function envInt(env, name, fallback, min, max) {
-  const n = Number(env?.[name]);
-  if (!Number.isFinite(n)) return fallback;
-  return Math.max(min, Math.min(max, Math.floor(n)));
+  const raw = env?.[name];
+  // Empty/unset/invalid falls back to the default — never to 0. An
+  // explicit "0" is a real value (cap/budget 0 blocks) and is kept.
+  if (raw === undefined || raw === null || String(raw).trim() === "") return fallback;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < min) return fallback;
+  return Math.min(max, Math.floor(n));
 }
 
 export function gen3dConfig(env = process.env) {
@@ -57,6 +64,7 @@ export function gen3dConfig(env = process.env) {
     providerTimeoutMs: envInt(env, "GEN3D_TIMEOUT_MS", 480_000, 5_000, 1_800_000),
     pollMs: envInt(env, "GEN3D_POLL_MS", 5_000, 250, 60_000),
     maxGlbBytes: envInt(env, "GEN3D_MAX_GLB_BYTES", 64 * 1024 * 1024, 1024, 512 * 1024 * 1024),
+    maxImageBytes: envInt(env, "GEN3D_MAX_IMAGE_BYTES", 12 * 1024 * 1024, 1024, 32 * 1024 * 1024),
     meshyKey: String(env?.MESHY_API_KEY || "").trim() || null,
     falKey: String(env?.FAL_KEY || "").trim() || null,
     meshyTextureModel: String(env?.MESHY_TEXTURE_MODEL || "meshy-7").trim(),
@@ -77,11 +85,82 @@ function usageKey(scope, period, userId) {
   return `${scope}\n${period}\n${userId}`;
 }
 
+const USAGE_COLUMNS = {
+  scope: "TEXT NOT NULL DEFAULT ''", period: "TEXT NOT NULL DEFAULT ''",
+  user_id: "TEXT NOT NULL DEFAULT ''", count: "INTEGER NOT NULL DEFAULT 0",
+  updated_at: "INTEGER NOT NULL DEFAULT 0",
+};
+
+function ensureTableShape(db, table, columns, createSql) {
+  db.exec(createSql);
+  const have = new Set(db.prepare(`PRAGMA table_info(${table})`).all().map((r) => r.name));
+  for (const [name, decl] of Object.entries(columns)) {
+    if (!have.has(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${decl}`);
+  }
+  const after = new Set(db.prepare(`PRAGMA table_info(${table})`).all().map((r) => r.name));
+  const missing = Object.keys(columns).filter((c) => !after.has(c));
+  if (missing.length) {
+    const err = new Error(`${table}_schema_invalid: missing ${missing.join(",")}`);
+    err.code = `${table}_schema_invalid`;
+    throw err;
+  }
+}
+
 function ensureUsageTable(db) {
-  db.exec(`CREATE TABLE IF NOT EXISTS gen3d_usage (
+  // A partial pre-existing table (interrupted migration, hand-made stub)
+  // is repaired column-by-column; a shape that cannot be repaired throws
+  // a named schema error instead of silently miscounting.
+  ensureTableShape(db, "gen3d_usage", USAGE_COLUMNS, `CREATE TABLE IF NOT EXISTS gen3d_usage (
     scope TEXT NOT NULL, period TEXT NOT NULL, user_id TEXT NOT NULL DEFAULT '',
     count INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (scope, period, user_id)) WITHOUT ROWID`);
+  // A repaired partial table may lack the PK the upsert conflicts on.
+  db.exec("CREATE UNIQUE INDEX IF NOT EXISTS gen3d_usage_key ON gen3d_usage (scope, period, user_id)");
+}
+
+const PROVENANCE_COLUMNS = {
+  id: "TEXT NOT NULL DEFAULT ''", provider: "TEXT NOT NULL DEFAULT ''",
+  task_id: "TEXT", license_class: "TEXT NOT NULL DEFAULT ''",
+  user_id: "TEXT NOT NULL DEFAULT ''", raw_sha256: "TEXT",
+  asset_sha256: "TEXT", asset_ref: "TEXT",
+  created_at: "INTEGER NOT NULL DEFAULT 0",
+};
+
+export function ensureProvenanceTable(db) {
+  ensureTableShape(db, "gen3d_generations", PROVENANCE_COLUMNS,
+    `CREATE TABLE IF NOT EXISTS gen3d_generations (
+      id TEXT PRIMARY KEY, provider TEXT NOT NULL, task_id TEXT,
+      license_class TEXT NOT NULL, user_id TEXT NOT NULL DEFAULT '',
+      raw_sha256 TEXT, asset_sha256 TEXT, asset_ref TEXT,
+      created_at INTEGER NOT NULL DEFAULT 0) WITHOUT ROWID`);
+}
+
+export const sha256Hex = (buf) => crypto.createHash("sha256").update(buf).digest("hex");
+
+/**
+ * Server-side generation provenance: the record a licence claim is
+ * verified against. Written only here, at generation time, bound to the
+ * raw GLB hash (and later to the saved asset hash via bind). A declared
+ * licence tag on an artifact is never this record.
+ */
+export function recordGenerationProvenance(db, { provider, taskId = null, licenseClass, userId = "", glbBuffer }) {
+  if (!db) return null;
+  ensureProvenanceTable(db);
+  const id = crypto.randomUUID();
+  db.prepare(`INSERT INTO gen3d_generations
+    (id, provider, task_id, license_class, user_id, raw_sha256, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, unixepoch())`)
+    .run(id, provider, taskId, licenseClass, String(userId || ""), glbBuffer ? sha256Hex(glbBuffer) : null);
+  return id;
+}
+
+export function bindGenerationProvenance(db, id, { assetSha256 = null, assetRef = null } = {}) {
+  if (!db || !id) return false;
+  ensureProvenanceTable(db);
+  const r = db.prepare(`UPDATE gen3d_generations
+    SET asset_sha256 = COALESCE(?, asset_sha256), asset_ref = COALESCE(?, asset_ref)
+    WHERE id = ?`).run(assetSha256, assetRef, id);
+  return r.changes > 0;
 }
 
 export function reserveUsage(db, { scope, period, userId = "", cap }) {
@@ -207,11 +286,20 @@ export async function prepareTextRequest({
   if (brain.ok === false) {
     return { ok: false, reason: "rejected", error: "That request can't be turned into a 3D model. Describe a different object." };
   }
+  // Strict verdict: only ok===true approves. A parsed but malformed
+  // verdict (missing/string/other ok) fails closed, never degrades to
+  // the local guard as if the brain had approved.
+  if (brain.ok !== true) {
+    return { ok: false, reason: "moderation_malformed", error: "That request could not be checked. Describe a different object." };
+  }
   const cleaned = localPromptGuard(brain.prompt);
+  if (!cleaned.ok) {
+    return { ok: false, reason: "moderation_malformed", error: "That request could not be checked. Describe a different object." };
+  }
   const category = GEN3D_CATEGORIES[brain.category] ? brain.category : (hinted || "object");
   return {
     ok: true,
-    prompt: cleaned.ok ? cleaned.prompt : guard.prompt,
+    prompt: cleaned.prompt,
     category,
     lod0MaxTris: budgetFor(category),
     preparedBy: "vision",
@@ -234,7 +322,56 @@ export async function moderateImageRequest({
   if (verdict.ok === false) {
     return { ok: false, reason: "rejected", error: "That image can't be turned into a 3D model." };
   }
+  // Strict verdict: only ok===true approves; anything else fails closed.
+  if (verdict.ok !== true) {
+    return { ok: false, reason: "moderation_malformed", error: "That image could not be checked. Try a different image." };
+  }
   return { ok: true };
+}
+
+// ── image input validation ──────────────────────────────────────────────────
+// One core check for every image path (chat upload, organic queue,
+// fetched URL, generated concept): decoded-size cap plus magic-byte
+// sniff for png/jpeg/webp only. Declared mime is never trusted.
+
+export function sniffImageMime(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length < 3) return null;
+  if (buf.length >= 8 && buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return "image/png";
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return "image/jpeg";
+  if (buf.length >= 12 && buf.subarray(0, 4).toString("ascii") === "RIFF"
+    && buf.subarray(8, 12).toString("ascii") === "WEBP") return "image/webp";
+  return null;
+}
+
+export function validateImageBuffer(buf, maxBytes) {
+  if (!Buffer.isBuffer(buf) || !buf.length) return { ok: false, reason: "bad_image" };
+  if (buf.length > maxBytes) return { ok: false, reason: "image_too_large" };
+  const mime = sniffImageMime(buf);
+  if (!mime) return { ok: false, reason: "bad_image" };
+  return { ok: true, mime, bytes: buf.length };
+}
+
+export function validateImageB64(imageB64, maxBytes) {
+  if (typeof imageB64 !== "string" || !imageB64.trim()) return { ok: false, reason: "bad_image" };
+  let raw = imageB64.trim();
+  let declaredMime = null;
+  if (raw.startsWith("data:")) {
+    const comma = raw.indexOf(",");
+    if (comma < 0) return { ok: false, reason: "bad_image" };
+    declaredMime = raw.slice(5, comma).split(";")[0].toLowerCase();
+    if (!/;base64$/i.test(raw.slice(0, comma))) return { ok: false, reason: "bad_image" };
+    raw = raw.slice(comma + 1);
+  }
+  const compact = raw.replace(/\s+/g, "");
+  // Bound before decoding: base64 expands ~4/3, so an over-cap payload
+  // is refused without materialising it.
+  if (compact.length > Math.ceil(maxBytes / 3) * 4 + 4) return { ok: false, reason: "image_too_large" };
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(compact)) return { ok: false, reason: "bad_image" };
+  const buf = Buffer.from(compact, "base64");
+  const v = validateImageBuffer(buf, maxBytes);
+  if (!v.ok) return v;
+  if (declaredMime && declaredMime !== v.mime) return { ok: false, reason: "bad_image" };
+  return { ...v, imageB64: compact };
 }
 
 // ── provider plumbing ───────────────────────────────────────────────────────
@@ -256,6 +393,21 @@ function providerErrorText(body) {
   return String(body?.error?.message || body?.error || body?.message || body?.detail || "").slice(0, 300);
 }
 
+/**
+ * Poll HTTP classification: 401/403/404 (and other 4xx except 429) are
+ * terminal provider failures — polling on only burns the deadline.
+ * 429/5xx are transient but repeated ones (3 consecutive) are terminal
+ * too. Returns a failure reason, or null to keep polling.
+ */
+export function pollHttpFailure(status, consecutiveTransient) {
+  if (status >= 200 && status < 300) return null;
+  if (status === 429 || status >= 500) {
+    return consecutiveTransient >= 3 ? classifyProviderFailure(status, "") : null;
+  }
+  if (status >= 400) return classifyProviderFailure(status, "");
+  return null;
+}
+
 function classifyProviderFailure(status, text) {
   const blob = `${status} ${text}`.toLowerCase();
   if (/moderation|content.?policy|safety|nsfw|prohibited/.test(blob)) return "rejected";
@@ -265,22 +417,81 @@ function classifyProviderFailure(status, text) {
   return "provider_error";
 }
 
-function assertDownloadableUrl(url) {
+/**
+ * Synchronous first line for a provider/user URL: https only, no embedded
+ * credentials, no local/metadata names, and IP literals (v4, v6,
+ * v4-mapped, ULA, link-local) classified by ssrf-guard. DNS names are
+ * fully validated + pinned on the real fetch path below.
+ */
+export function assertDownloadableUrl(url) {
   let parsed;
   try { parsed = new URL(url); } catch { return false; }
   if (parsed.protocol !== "https:") return false;
-  const host = parsed.hostname.toLowerCase();
-  if (host === "localhost" || host.endsWith(".local") || host === "::1") return false;
-  if (/^\d+\.\d+\.\d+\.\d+$/.test(host)) {
-    const [a, b] = host.split(".").map(Number);
-    if (a === 10 || a === 127 || a === 0 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254)) return false;
-  }
+  if (parsed.username || parsed.password) return false;
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (!host || host === "localhost" || host.endsWith(".localhost")
+    || host.endsWith(".local") || host === "metadata.google.internal"
+    || host === "metadata.goog") return false;
+  if (net.isIP(host)) return !isPrivateIpAddress(host);
   return true;
 }
 
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+
+/**
+ * Download a provider GLB. Never throws: every failure is a named
+ * provider failure the caller falls through from.
+ *
+ * Real path (default fetch): ssrf-guard validates DNS and the pinned
+ * fetch revalidates every redirect hop (https enforced per hop), caps
+ * the body while streaming, and pins the validated IP.
+ * Injected fetch (tests/embeddings): redirects are followed manually
+ * with the same https + literal-IP revalidation per hop; no auth header
+ * is ever attached to a download.
+ */
 async function downloadGlb(fetchImpl, url, { timeoutMs, maxBytes }) {
-  if (!assertDownloadableUrl(url)) return { ok: false, reason: "provider_error", error: "provider returned an unusable model URL" };
-  const res = await fetchImpl(url, { signal: AbortSignal.timeout(Math.max(1, timeoutMs)) });
+  if (!assertDownloadableUrl(url)) {
+    return { ok: false, reason: "provider_error", error: "provider returned an unusable model URL" };
+  }
+  let res;
+  try {
+    if (fetchImpl === fetch) {
+      const check = await validateSafeFetchUrl(url, { allowHttp: false });
+      if (!check.ok) return { ok: false, reason: "provider_error", error: "provider returned an unusable model URL" };
+      res = await fetchWithPinnedIp(check, {
+        signal: AbortSignal.timeout(Math.max(1, timeoutMs)),
+        timeoutMs: Math.max(1, timeoutMs), maxBytes, allowHttp: false,
+      });
+    } else {
+      let current = url;
+      for (let hop = 0; ; hop++) {
+        if (!assertDownloadableUrl(current)) {
+          return { ok: false, reason: "provider_error", error: "provider returned an unusable model URL" };
+        }
+        res = await fetchImpl(current, {
+          redirect: "manual",
+          signal: AbortSignal.timeout(Math.max(1, timeoutMs)),
+        });
+        const location = res?.headers?.get?.("location");
+        if (!REDIRECT_STATUSES.has(res?.status) || !location) break;
+        if (hop >= 5) return { ok: false, reason: "provider_error", error: "model download redirected too many times" };
+        try { current = new URL(location, current).toString(); }
+        catch { return { ok: false, reason: "provider_error", error: "provider returned an unusable model URL" }; }
+      }
+    }
+  } catch (err) {
+    if (err?.code === "SSRF_BODY_TOO_LARGE") {
+      return { ok: false, reason: "model_too_large", error: "the generated model file is too large" };
+    }
+    if (err?.code === "SSRF_BLOCKED" || err?.code === "SSRF_TOO_MANY_REDIRECTS" || err?.code === "SSRF_PIN_FAILED") {
+      return { ok: false, reason: "provider_error", error: "provider returned an unusable model URL" };
+    }
+    return {
+      ok: false,
+      reason: isAbort(err) ? "timeout" : "provider_unreachable",
+      error: `model download failed (${String(err?.message || err).slice(0, 160)})`,
+    };
+  }
   if (!(res?.ok ?? (res?.status >= 200 && res?.status < 300))) {
     return { ok: false, reason: "provider_error", error: `model download failed (HTTP ${res?.status ?? "?"})` };
   }
@@ -288,7 +499,11 @@ async function downloadGlb(fetchImpl, url, { timeoutMs, maxBytes }) {
   if (Number.isFinite(declared) && declared > maxBytes) {
     return { ok: false, reason: "model_too_large", error: "the generated model file is too large" };
   }
-  const buf = Buffer.from(await res.arrayBuffer());
+  let buf;
+  try { buf = Buffer.from(await res.arrayBuffer()); }
+  catch (err) {
+    return { ok: false, reason: isAbort(err) ? "timeout" : "provider_unreachable", error: `model download failed (${String(err?.message || err).slice(0, 160)})` };
+  }
   if (buf.length > maxBytes) return { ok: false, reason: "model_too_large", error: "the generated model file is too large" };
   if (!isGlb(buf)) return { ok: false, reason: "not_mesh", error: "the provider did not return a 3D model file" };
   return { ok: true, glbBuffer: buf };
@@ -331,6 +546,7 @@ export async function meshyGenerate({
     return { ok: false, reason: classifyProviderFailure(created.status, text), error: text || `HTTP ${created.status}` };
   }
   onAccepted(taskId);
+  let transientPolls = 0;
   while (remain() > 0) {
     let polled;
     try {
@@ -338,6 +554,12 @@ export async function meshyGenerate({
         { headers }, Math.min(60_000, remain()));
     } catch (err) {
       return { ok: false, reason: isAbort(err) ? "timeout" : "provider_unreachable", error: String(err?.message || err), taskId };
+    }
+    transientPolls = (polled.status === 429 || polled.status >= 500) ? transientPolls + 1 : 0;
+    const httpFailure = pollHttpFailure(polled.status, transientPolls);
+    if (httpFailure) {
+      const text = providerErrorText(polled.body);
+      return { ok: false, reason: httpFailure, error: text || `HTTP ${polled.status}`, taskId };
     }
     const task = polled.body || {};
     if (task.status === "SUCCEEDED") {
@@ -359,12 +581,29 @@ export async function meshyGenerate({
   return { ok: false, reason: "timeout", error: "3D generation timed out before the model finished.", taskId };
 }
 
+/**
+ * A fal queue URL may carry the auth header only when it is https on
+ * the exact queue host, with no embedded credentials and no non-443
+ * port. Anything else is refused before any credential is sent.
+ */
+export function isFalQueueUrl(url) {
+  let parsed;
+  try { parsed = new URL(url); } catch { return false; }
+  return parsed.protocol === "https:"
+    && parsed.hostname.toLowerCase() === "queue.fal.run"
+    && !parsed.username && !parsed.password
+    && (!parsed.port || parsed.port === "443");
+}
+
 /** Fallback provider: fal TRELLIS (image-to-3D) through the queue API. */
 export async function falGenerate({
   imageUrl, config, fetchImpl = fetch, sleep = sleepDefault, deadlineMs = 0,
 } = {}) {
   const headers = { Authorization: `Key ${config.falKey}`, "Content-Type": "application/json" };
   const remain = () => (deadlineMs > 0 ? deadlineMs - Date.now() : config.providerTimeoutMs);
+  if (!/^[a-z0-9][a-z0-9._-]*(\/[a-z0-9][a-z0-9._-]*)*$/i.test(String(config.falModel || ""))) {
+    return { ok: false, reason: "not_configured", error: "the fallback 3D model is not configured correctly" };
+  }
   let submitted;
   try {
     submitted = await fetchJson(fetchImpl, `${FAL_QUEUE_BASE}/${config.falModel}`, {
@@ -374,12 +613,29 @@ export async function falGenerate({
   } catch (err) {
     return { ok: false, reason: isAbort(err) ? "timeout" : "provider_unreachable", error: String(err?.message || err) };
   }
-  const statusUrl = submitted.body?.status_url;
-  const responseUrl = submitted.body?.response_url;
-  if (!statusUrl || !responseUrl) {
-    const text = providerErrorText(submitted.body);
-    return { ok: false, reason: classifyProviderFailure(submitted.status, text), error: text || `HTTP ${submitted.status}` };
+  // Prefer URLs we construct from the request id; provider-returned
+  // URLs are used only after the https + host allowlist check, so the
+  // auth header can never be steered to another host.
+  const requestId = typeof submitted.body?.request_id === "string" && submitted.body.request_id
+    ? submitted.body.request_id : null;
+  let statusUrl = submitted.body?.status_url;
+  let responseUrl = submitted.body?.response_url;
+  if (requestId && (!isFalQueueUrl(statusUrl) || !isFalQueueUrl(responseUrl))) {
+    const base = `${FAL_QUEUE_BASE}/${config.falModel}/requests/${encodeURIComponent(requestId)}`;
+    statusUrl = `${base}/status`;
+    responseUrl = base;
   }
+  if (!isFalQueueUrl(statusUrl) || !isFalQueueUrl(responseUrl)) {
+    const text = providerErrorText(submitted.body);
+    const badUrl = !!(statusUrl || responseUrl);
+    return {
+      ok: false,
+      reason: badUrl ? "provider_error" : classifyProviderFailure(submitted.status, text),
+      error: badUrl ? "provider returned an unusable queue URL" : (text || `HTTP ${submitted.status}`),
+    };
+  }
+  let transientPolls = 0;
+  let completed = false;
   while (remain() > 0) {
     let status;
     try {
@@ -387,19 +643,29 @@ export async function falGenerate({
     } catch (err) {
       return { ok: false, reason: isAbort(err) ? "timeout" : "provider_unreachable", error: String(err?.message || err) };
     }
-    if (status.body?.status === "COMPLETED") break;
+    transientPolls = (status.status === 429 || status.status >= 500) ? transientPolls + 1 : 0;
+    const httpFailure = pollHttpFailure(status.status, transientPolls);
+    if (httpFailure) {
+      const text = providerErrorText(status.body);
+      return { ok: false, reason: httpFailure, error: text || `HTTP ${status.status}` };
+    }
+    if (status.body?.status === "COMPLETED") { completed = true; break; }
     if (status.body?.status === "FAILED") {
       const text = providerErrorText(status.body);
       return { ok: false, reason: classifyProviderFailure(0, text), error: text || "generation failed" };
     }
     await sleep(Math.min(config.pollMs, Math.max(0, remain())));
   }
-  if (remain() <= 0) return { ok: false, reason: "timeout", error: "3D generation timed out before the model finished." };
+  if (!completed) return { ok: false, reason: "timeout", error: "3D generation timed out before the model finished." };
   let result;
   try {
     result = await fetchJson(fetchImpl, responseUrl, { headers }, Math.min(60_000, remain()));
   } catch (err) {
     return { ok: false, reason: isAbort(err) ? "timeout" : "provider_unreachable", error: String(err?.message || err) };
+  }
+  if (result.status < 200 || result.status >= 300) {
+    const text = providerErrorText(result.body);
+    return { ok: false, reason: classifyProviderFailure(result.status, text), error: text || `HTTP ${result.status}` };
   }
   const glbUrl = result.body?.model_mesh?.url || result.body?.model_glb?.url
     || result.body?.mesh?.url || result.body?.glb?.url;
@@ -410,26 +676,34 @@ export async function falGenerate({
   return downloadGlb(fetchImpl, glbUrl, { timeoutMs: Math.min(120_000, remain()), maxBytes: config.maxGlbBytes });
 }
 
-async function fetchRemoteImage(imageUrl) {
-  const { validateSafeFetchUrl, fetchWithPinnedIp } = await import("../../ssrf-guard.js");
-  const check = await validateSafeFetchUrl(imageUrl);
+async function fetchRemoteImage(imageUrl, maxBytes) {
+  // SSRF-guarded + pinned, https on every redirect hop, body capped
+  // while streaming, then the same sniff every other image path gets.
+  const check = await validateSafeFetchUrl(imageUrl, { allowHttp: false });
   if (!check.ok) return { ok: false, reason: "blocked_url" };
-  const res = await fetchWithPinnedIp(check, { signal: AbortSignal.timeout(15_000) });
+  let res;
+  try {
+    res = await fetchWithPinnedIp(check, {
+      signal: AbortSignal.timeout(15_000), timeoutMs: 15_000, maxBytes, allowHttp: false,
+    });
+  } catch (err) {
+    return { ok: false, reason: err?.code === "SSRF_BODY_TOO_LARGE" ? "image_too_large" : "image_fetch_failed" };
+  }
   if (!res.ok) return { ok: false, reason: "image_fetch_failed" };
   const buf = Buffer.from(await res.arrayBuffer());
-  if (!buf.length || buf.length > 12 * 1024 * 1024) return { ok: false, reason: "image_fetch_failed" };
-  return { ok: true, imageB64: buf.toString("base64") };
+  const v = validateImageBuffer(buf, maxBytes);
+  if (!v.ok) return v;
+  return { ok: true, imageB64: buf.toString("base64"), mime: v.mime };
 }
 
 // ── orchestration ───────────────────────────────────────────────────────────
 
-function imageDataUrl(imageB64, imageUrl) {
+function imageDataUrl(imageB64, imageUrl, mime = null) {
   if (imageUrl) return imageUrl;
   if (!imageB64) return null;
-  const raw = String(imageB64).trim();
-  if (raw.startsWith("data:image/")) return raw;
-  const mime = raw.startsWith("/9j/") ? "image/jpeg" : raw.startsWith("UklGR") ? "image/webp" : "image/png";
-  return `data:${mime};base64,${raw}`;
+  const raw = rawImageB64(imageB64);
+  // Mime comes from the sniffed bytes, never from a declared prefix.
+  return `data:${mime || sniffImageMime(Buffer.from(raw, "base64")) || "image/png"};base64,${raw}`;
 }
 
 function rawImageB64(imageB64) {
@@ -458,7 +732,7 @@ export async function generate3dRemote({
   env = process.env, fetchImpl = fetch, sleep = sleepDefault,
   brainChat = defaultBrainChat, callVision = defaultCallVision,
   hfGenerate = null, conceptImage = null, now = () => new Date(),
-  fetchImageUrl = null,
+  fetchImageUrl = null, actorKind = null,
 } = {}) {
   const config = gen3dConfig(env);
   const attempts = [];
@@ -470,25 +744,46 @@ export async function generate3dRemote({
   if (imageUrl && !assertDownloadableUrl(imageUrl)) {
     return { ok: false, stage: "input", reason: "bad_image_url", error: "That image link can't be used. Upload the image instead.", attempts };
   }
+  // The anonymous bucket never spends the primary provider: only an
+  // authenticated user, or an explicit system caller, may. Anonymous
+  // requests still fall through to the fallback providers under the
+  // shared daily cap.
+  const owner = String(userId || "anonymous");
+  const kind = actorKind === "system" || actorKind === "user" || actorKind === "anonymous"
+    ? actorKind
+    : (userId && !["anonymous", "anon", "guest"].includes(owner.toLowerCase()) ? "user" : "anonymous");
 
   // Prepare: text is cleaned/categorized; an image is only moderated.
   let preparedPrompt = null;
   let category = GEN3D_CATEGORIES[categoryHint] ? categoryHint : "object";
   let budget = Number(lod0MaxTris) > 0 ? Math.floor(lod0MaxTris) : GEN3D_CATEGORIES[category];
+  let imageMime = null;
   if (hasImage) {
     if (!imageB64 && imageUrl) {
       // Fetch the image (SSRF-guarded) so it can be moderated here and
       // handed to every provider the same way an upload is.
       const fetched = fetchImageUrl
         ? await fetchImageUrl(imageUrl).catch(() => null)
-        : await fetchRemoteImage(imageUrl).catch(() => null);
+        : await fetchRemoteImage(imageUrl, config.maxImageBytes).catch(() => null);
       if (!fetched?.ok || !fetched.imageB64) {
-        return { ok: false, stage: "input", reason: "image_fetch_failed", error: "That image could not be loaded. Upload the image instead.", attempts };
+        return { ok: false, stage: "input", reason: fetched?.reason || "image_fetch_failed", error: "That image could not be loaded. Upload the image instead.", attempts };
       }
       imageB64 = fetched.imageB64;
       imageUrl = null;
     }
-    const mod = await moderateImageRequest({ imageB64: rawImageB64(imageB64), env, callVision });
+    const v = validateImageB64(imageB64, config.maxImageBytes);
+    if (!v.ok) {
+      return {
+        ok: false, stage: "input", reason: v.reason,
+        error: v.reason === "image_too_large"
+          ? "That image is too large. Upload a smaller image."
+          : "That image can't be used. Upload a PNG, JPEG or WebP image.",
+        attempts,
+      };
+    }
+    imageB64 = v.imageB64;
+    imageMime = v.mime;
+    const mod = await moderateImageRequest({ imageB64, env, callVision });
     if (!mod.ok) return { ok: false, stage: "moderation", reason: mod.reason, error: mod.error, attempts };
   } else {
     const prep = await prepareTextRequest({
@@ -500,10 +795,15 @@ export async function generate3dRemote({
     budget = prep.lod0MaxTris;
   }
 
-  // Per-user daily cap: reserved now, kept only on success.
-  const owner = String(userId || "anonymous");
+  // Per-user daily cap: reserved now, kept only on success. A usage
+  // store failure is an honest named failure before any provider spend.
   const day = dayPeriod(now());
-  const daily = reserveUsage(db, { scope: "user_day", period: day, userId: owner, cap: config.dailyCap });
+  let daily;
+  try {
+    daily = reserveUsage(db, { scope: "user_day", period: day, userId: owner, cap: config.dailyCap });
+  } catch {
+    return { ok: false, stage: "cap", reason: "usage_unavailable", error: "3D generation is unavailable right now. Try again in a minute.", attempts };
+  }
   if (!daily.ok) {
     return {
       ok: false, stage: "cap", reason: "daily_cap",
@@ -511,46 +811,88 @@ export async function generate3dRemote({
       attempts,
     };
   }
-  const releaseDaily = () => releaseUsage(db, { scope: "user_day", period: day, userId: owner });
+  let dailyReleased = false;
+  const releaseDaily = () => {
+    if (dailyReleased) return;
+    dailyReleased = true;
+    try { releaseUsage(db, { scope: "user_day", period: day, userId: owner }); } catch { /* named at reserve time */ }
+  };
   const fail = (reason, error, stage = "provider") => {
     releaseDaily();
     return { ok: false, stage, reason, error, attempts, category, lod0MaxTris: budget };
   };
-  const succeed = (r, provider, licenseClass) => ({
-    ok: true, glbBuffer: r.glbBuffer, provider, licenseClass, category,
-    lod0MaxTris: budget, prompt: preparedPrompt, conceptB64: r.conceptB64 || null,
-    taskId: r.taskId || null, attempts,
-    seconds: Math.round((Date.now() - t0) / 1000),
-  });
+  const succeed = (r, provider, licenseClass) => {
+    // Licence class is evidenced by a server provenance record, never
+    // by declaration alone. Without a db record the primary result is
+    // conservatively blocked_pending; fallback providers have no
+    // evidenced licence class in-repo, so they are blocked_pending too.
+    let provenanceId = null;
+    let evidencedClass = licenseClass;
+    if (db) {
+      try {
+        provenanceId = recordGenerationProvenance(db, {
+          provider, taskId: r.taskId || null, licenseClass, userId: owner, glbBuffer: r.glbBuffer,
+        });
+      } catch { provenanceId = null; }
+    }
+    if (provider === "meshy" && !provenanceId) evidencedClass = "blocked_pending";
+    return {
+      ok: true, glbBuffer: r.glbBuffer, provider, licenseClass: evidencedClass,
+      provenanceId, glbSha256: sha256Hex(r.glbBuffer), category,
+      lod0MaxTris: budget, prompt: preparedPrompt, conceptB64: r.conceptB64 || null,
+      taskId: r.taskId || null, attempts, releaseDaily,
+      seconds: Math.round((Date.now() - t0) / 1000),
+    };
+  };
   const remain = () => (deadlineMs > 0 ? deadlineMs - Date.now() : Infinity);
-  let conceptB64 = hasImage ? rawImageB64(imageB64) : null;
+  let conceptB64 = hasImage ? imageB64 : null;
+  let conceptMime = imageMime;
   const ensureConcept = async () => {
     if (conceptB64 || imageUrl) return { ok: true };
     if (!conceptImage) return { ok: false, reason: "no_concept_image" };
-    const made = await conceptImage({ prompt: preparedPrompt, seed });
+    let made;
+    try { made = await conceptImage({ prompt: preparedPrompt, seed }); }
+    catch (err) { return { ok: false, reason: "concept_failed", error: String(err?.message || err) }; }
     if (!made?.ok || !made.imageB64) return { ok: false, reason: made?.reason || "concept_failed", error: made?.error };
-    conceptB64 = rawImageB64(made.imageB64);
+    const v = validateImageB64(made.imageB64, config.maxImageBytes);
+    if (!v.ok) return { ok: false, reason: v.reason === "image_too_large" ? "image_too_large" : "concept_failed" };
+    conceptB64 = v.imageB64;
+    conceptMime = v.mime;
     return { ok: true };
   };
 
   // 1) Primary provider.
   if (!config.meshyKey) {
     attempts.push({ provider: "meshy", reason: "not_configured" });
+  } else if (kind === "anonymous") {
+    attempts.push({ provider: "meshy", reason: "anonymous_primary_blocked" });
   } else if (remain() < 5_000) {
     attempts.push({ provider: "meshy", reason: "timeout" });
   } else {
     const month = monthPeriod(now());
-    const monthly = reserveUsage(db, { scope: "primary_month", period: month, userId: "", cap: config.monthlyPrimaryBudget });
-    if (!monthly.ok) {
+    let monthly = null;
+    try {
+      monthly = reserveUsage(db, { scope: "primary_month", period: month, userId: "", cap: config.monthlyPrimaryBudget });
+    } catch { monthly = null; }
+    if (!monthly) {
+      attempts.push({ provider: "meshy", reason: "usage_unavailable" });
+    } else if (!monthly.ok) {
       attempts.push({ provider: "meshy", reason: "monthly_budget_exhausted" });
     } else {
       let accepted = false;
-      const r = await meshyGenerate({
-        prompt: preparedPrompt, imageUrl: imageDataUrl(imageB64, imageUrl),
-        lod0MaxTris: budget, config, fetchImpl, sleep, deadlineMs,
-        onAccepted: () => { accepted = true; },
-      });
-      if (!accepted) releaseUsage(db, { scope: "primary_month", period: month, userId: "" });
+      let r;
+      try {
+        r = await meshyGenerate({
+          prompt: preparedPrompt, imageUrl: imageDataUrl(imageB64, imageUrl, imageMime),
+          lod0MaxTris: budget, config, fetchImpl, sleep, deadlineMs,
+          onAccepted: () => { accepted = true; },
+        });
+      } catch (err) {
+        r = { ok: false, reason: "provider_error", error: String(err?.message || err) };
+      }
+      if (!accepted) {
+        try { releaseUsage(db, { scope: "primary_month", period: month, userId: "" }); } catch { /* ignore */ }
+      }
       attempts.push({ provider: "meshy", reason: r.ok ? "ok" : r.reason });
       if (r.ok) return succeed(r, "meshy", "owned");
       if (r.reason === "rejected") {
@@ -569,11 +911,16 @@ export async function generate3dRemote({
     if (!concept.ok) {
       attempts.push({ provider: "fal", reason: concept.reason });
     } else {
-      const r = await falGenerate({
-        imageUrl: imageDataUrl(conceptB64, imageUrl), config, fetchImpl, sleep, deadlineMs,
-      });
+      let r;
+      try {
+        r = await falGenerate({
+          imageUrl: imageDataUrl(conceptB64, imageUrl, conceptMime), config, fetchImpl, sleep, deadlineMs,
+        });
+      } catch (err) {
+        r = { ok: false, reason: "provider_error", error: String(err?.message || err) };
+      }
       attempts.push({ provider: "fal", reason: r.ok ? "ok" : r.reason });
-      if (r.ok) return succeed({ ...r, conceptB64 }, "fal", "tradeable");
+      if (r.ok) return succeed({ ...r, conceptB64 }, "fal", "blocked_pending");
       if (r.reason === "rejected") {
         return fail("rejected", "That request can't be turned into a 3D model. Describe a different object.", "moderation");
       }
@@ -593,7 +940,7 @@ export async function generate3dRemote({
     }).catch((err) => ({ ok: false, reason: "provider_error", error: String(err?.message || err) }));
     attempts.push({ provider: "huggingface", reason: r?.ok ? "ok" : (r?.reason || "provider_error") });
     if (r?.ok && isGlb(r.glbBuffer)) {
-      return succeed({ ...r, conceptB64: r.conceptB64 || conceptB64 }, "huggingface", "tradeable");
+      return succeed({ ...r, conceptB64: r.conceptB64 || conceptB64 }, "huggingface", "blocked_pending");
     }
     if (r?.ok) attempts[attempts.length - 1].reason = "not_mesh";
   }

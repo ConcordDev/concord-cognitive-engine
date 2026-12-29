@@ -13,9 +13,10 @@
 //   * `blocked_pending` assets (Meshy-sourced assets with no declared
 //     licence class; Tripo until its licence is known; Megascans-sourced
 //     plates) are refused as raw-asset listings while blocked.
-//   * `owned` assets declare that class at generation time (assets the
-//     primary 3D provider generated for Concord); they list freely. The
-//     declaration is per asset: older assets without it stay
+//   * `owned` assets are primary-provider generations with a server
+//     generation record (gen3d_generations) bound to the asset's content
+//     hash; they list freely. A declaration/tag alone never makes an
+//     asset owned: older assets without a verified record stay
 //     `blocked_pending` until reviewed, never unblocked by source alone.
 //   * Creative-mode items (design_origin "conkay_creative", §5.3) are CC
 //     DTUs whose listing must carry the label "Concordia design via ConKay —
@@ -30,9 +31,16 @@
 // HONEST LIMIT: classification reads the provenance the artifact DECLARES
 // (meta/data source, generator, design_origin, raw-file signals). An
 // artifact that declares no provenance classifies "unknown" and is NOT
-// refused — no evidence, no refusal. Provenance stamping at mint time is
-// what makes a class assertable; this gate enforces the classes that exist
-// (P0-07's regenerated ASSET_MANIFEST carries license_class per asset).
+// refused — no evidence, no refusal.
+//
+// A declaration or `license:` tag NEVER overrides a restrictive marker
+// class (in_game_only / blocked_pending): both are artifact-controlled
+// strings, so honouring them would let any blocked asset relabel itself
+// owned/tradeable. The one upgrade path is a server generation record
+// (gen3d_generations, written only by remote-3d.js at generation time)
+// verified against the db AND bound to this artifact's content hash —
+// a copied provenance id on different bytes does not verify. Mixamo
+// (in_game_only) has no upgrade path at all.
 
 const _refused = (code, error) => ({ ok: false, status: 403, code, error });
 
@@ -71,29 +79,92 @@ function isRawAsset(artifact, strings) {
   return strings.some((s) => RAW_FILE_EXTENSIONS.some((ext) => s.includes(ext)));
 }
 
+function provenanceIdOf(artifact) {
+  const meta = artifact?.meta ?? {};
+  const data = artifact?.data ?? {};
+  const direct = meta.gen3dProvenanceId ?? meta.provenanceId
+    ?? data.gen3dProvenanceId ?? data.provenanceId;
+  if (typeof direct === "string" && direct) return direct;
+  const tags = [...(Array.isArray(meta.tags) ? meta.tags : []),
+    ...(Array.isArray(data.tags) ? data.tags : [])];
+  for (const t of tags) {
+    const m = /^gen3d-provenance:(.+)$/.exec(String(t));
+    if (m) return m[1];
+  }
+  return null;
+}
+
+function contentHashOf(artifact) {
+  const meta = artifact?.meta ?? {};
+  const data = artifact?.data ?? {};
+  const direct = meta.sha256 ?? meta.contentHash ?? meta.fileHash ?? meta.glbSha256
+    ?? data.sha256 ?? data.contentHash ?? data.fileHash ?? data.glbSha256;
+  if (typeof direct === "string" && /^[0-9a-f]{64}$/i.test(direct)) return direct.toLowerCase();
+  const tags = [...(Array.isArray(meta.tags) ? meta.tags : []),
+    ...(Array.isArray(data.tags) ? data.tags : [])];
+  for (const t of tags) {
+    const m = /^sha256:([0-9a-f]{64})$/i.exec(String(t));
+    if (m) return m[1].toLowerCase();
+  }
+  return null;
+}
+
+/**
+ * Verify a server generation record for this artifact. True only when
+ * the record exists in the db, is a primary-provider owned generation,
+ * and the artifact's content hash matches the hash the server bound to
+ * that generation (raw or saved-asset hash).
+ */
+export function verifyGenerationProvenance(artifact, db) {
+  if (!db) return false;
+  const id = provenanceIdOf(artifact);
+  const hash = contentHashOf(artifact);
+  if (!id || !hash) return false;
+  let row;
+  try {
+    row = db.prepare(
+      "SELECT provider, license_class, raw_sha256, asset_sha256 FROM gen3d_generations WHERE id = ?",
+    ).get(id);
+  } catch { return false; }
+  if (!row || row.provider !== "meshy" || row.license_class !== "owned") return false;
+  return hash === String(row.raw_sha256 || "").toLowerCase()
+    || hash === String(row.asset_sha256 || "").toLowerCase();
+}
+
 /**
  * Classify an artifact's declared provenance.
+ * @param {object} artifact
+ * @param {{ db?: object }} [opts] db enables server-provenance verification
  * @returns {{ licenseClass: "tradeable"|"owned"|"in_game_only"|"blocked_pending"|"unknown",
  *             isRawAsset: boolean, isCreative: boolean, hasCreativeLabel: boolean }}
  */
-export function classifyProvenance(artifact) {
+export function classifyProvenance(artifact, opts = {}) {
   const meta = artifact?.meta ?? {};
   const data = artifact?.data ?? {};
   const strings = provenanceStrings(artifact);
   const joined = strings.join(" ");
 
-  // A declared license_class (ASSET_MANIFEST row, P0-07) is authoritative
-  // over marker inference; markers classify only undeclared provenance.
   const tagDeclared = [...(Array.isArray(meta.tags) ? meta.tags : []),
     ...(Array.isArray(data.tags) ? data.tags : [])]
     .map((t) => /^license:(.+)$/.exec(String(t))?.[1]).find(Boolean);
   const declared = String(meta.license_class ?? meta.licenseClass ??
     data.license_class ?? data.licenseClass ?? tagDeclared ?? "");
+  const declaredClass = ["tradeable", "owned", "in_game_only", "blocked_pending"].includes(declared)
+    ? declared : null;
+
+  // Restrictive marker evidence wins over every declaration/tag.
   let licenseClass = "unknown";
-  if (["tradeable", "owned", "in_game_only", "blocked_pending"].includes(declared)) licenseClass = declared;
-  else if (IN_GAME_ONLY_MARKERS.some((m) => joined.includes(m))) licenseClass = "in_game_only";
-  else if (BLOCKED_PENDING_MARKERS.some((m) => joined.includes(m))) licenseClass = "blocked_pending";
-  else if (TRADEABLE_MARKERS.some((m) => joined.includes(m))) licenseClass = "tradeable";
+  if (IN_GAME_ONLY_MARKERS.some((m) => joined.includes(m))) {
+    licenseClass = "in_game_only";
+  } else if (BLOCKED_PENDING_MARKERS.some((m) => joined.includes(m))) {
+    licenseClass = verifyGenerationProvenance(artifact, opts.db) ? "owned" : "blocked_pending";
+  } else if (declaredClass === "in_game_only" || declaredClass === "blocked_pending") {
+    licenseClass = declaredClass;
+  } else if (declaredClass) {
+    licenseClass = declaredClass;
+  } else if (TRADEABLE_MARKERS.some((m) => joined.includes(m))) {
+    licenseClass = "tradeable";
+  }
 
   const designOrigin = String(meta.design_origin ?? data.design_origin ?? "");
   const isCreative = designOrigin === "conkay_creative";
@@ -109,12 +180,12 @@ export function classifyProvenance(artifact) {
  * is allowed; otherwise a denial result the caller returns verbatim (the
  * marketplace-action-gate shape). With the flag off, always null.
  * @param {object} artifact  the listing artifact (meta/data carry provenance)
- * @param {{ enabled?: boolean, env?: object }} [opts]
+ * @param {{ enabled?: boolean, env?: object, db?: object }} [opts]
  */
 export function marketplaceLicenseDenial(artifact, opts = {}) {
   const enabled = opts.enabled ?? licenseGateEnabled(opts.env);
   if (!enabled) return null;
-  const c = classifyProvenance(artifact);
+  const c = classifyProvenance(artifact, { db: opts.db });
   if (c.isCreative && !c.hasCreativeLabel) {
     return _refused(
       "CREATIVE_LABEL_REQUIRED",

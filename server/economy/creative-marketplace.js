@@ -225,9 +225,9 @@ export function publishArtifact(db, {
   // FF_ASSET_LICENSE_GATE (default off = unchanged). Runs before any db
   // touch so a refusal never half-lists.
   const licenseDenied = marketplaceLicenseDenial({
-    meta: { ...creative, ...license, file: filePath },
+    meta: { ...creative, ...license, file: filePath, fileHash },
     data: { ...(creative?.data || {}) },
-  });
+  }, { db });
   if (licenseDenied) return licenseDenied;
   ensureTierPricingColumn(db);
 
@@ -657,8 +657,8 @@ export function purchaseArtifact(db, {
     let lic = {};
     try { lic = JSON.parse(artifact.license_json || "{}"); } catch { lic = {}; }
     const denied = marketplaceLicenseDenial({
-      meta: { ...lic, file: artifact.file_path }, data: {},
-    });
+      meta: { ...lic, file: artifact.file_path, fileHash: artifact.file_hash }, data: {},
+    }, { db });
     if (denied) return denied;
     return recordOnlyPurchase(db, {
       buyerId, creatorId: artifact.creator_id, artifactId,

@@ -10,8 +10,12 @@
 
 import crypto from "crypto";
 import { generateOrganicAsset } from "./generate-organic.js";
+import { validateImageB64, gen3dConfig } from "./remote-3d.js";
 
 const MAX_JOBS = 200;
+// Bounded queue: each queued job can carry an image payload, so an
+// unbounded queue is unbounded memory. Excess work is refused by name.
+export const MAX_QUEUED_JOBS = 20;
 const jobs = new Map();
 const queue = [];
 let running = null;
@@ -53,6 +57,14 @@ async function pump(db) {
 }
 
 export function startOrganicJob({ id, seed = 0, db, plan = null, userId = null, imageB64 = null }) {
+  if (imageB64 != null) {
+    const v = validateImageB64(imageB64, gen3dConfig().maxImageBytes);
+    if (!v.ok) return { ok: false, reason: v.reason };
+    imageB64 = v.imageB64;
+  }
+  if (queue.length + (running ? 1 : 0) >= MAX_QUEUED_JOBS) {
+    return { ok: false, reason: "queue_full" };
+  }
   // Ad-hoc requests (a `plan` from planForPrompt) carry a synthetic id minted
   // fresh per call — there's no stable key to dedupe free text on, so this
   // check is bible-id-only (plan === null).

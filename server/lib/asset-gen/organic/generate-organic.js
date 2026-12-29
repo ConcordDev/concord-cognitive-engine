@@ -26,6 +26,9 @@ import { fileURLToPath } from "url";
 import sharp from "sharp";
 import { planFor } from "./prompts.js";
 import { generateConcept, generate3dAsset } from "./providers.js";
+import {
+  validateImageB64, gen3dConfig, bindGenerationProvenance, sha256Hex,
+} from "./remote-3d.js";
 import { normalizeGlb } from "./glb-normalize.js";
 import { buildGameLods } from "../../evo-asset/game-lod.js";
 import { registerAsset } from "../../evo-asset/registry.js";
@@ -88,7 +91,7 @@ const CATEGORY_HINTS = {
 export async function generateOrganicAsset({
   id, db = null, seed = 0, stopAfter = null, conceptImage = null, rawGlb: suppliedGlb = null,
   meshProvider = null, onStage = () => {}, plan: suppliedPlan = null, userId = null, imageB64 = null,
-  remoteDeps = {},
+  remoteDeps = {}, system = false,
 } = {}) {
   const t0 = Date.now();
   const plan = suppliedPlan ?? planFor(id);
@@ -99,8 +102,9 @@ export async function generateOrganicAsset({
   const conceptPng = path.join(rawDir, `concept_${seed}.png`);
 
   if (imageB64 && !conceptImage) {
-    const raw = String(imageB64).includes(",") ? String(imageB64).slice(String(imageB64).indexOf(",") + 1) : String(imageB64);
-    try { await sharp(Buffer.from(raw, "base64")).png().toFile(conceptPng); }
+    const v = validateImageB64(imageB64, gen3dConfig(remoteDeps.env).maxImageBytes);
+    if (!v.ok) return { ok: false, id, stage: "concept", reason: v.reason };
+    try { await sharp(Buffer.from(v.imageB64, "base64")).png().toFile(conceptPng); }
     catch { return { ok: false, id, stage: "concept", reason: "bad_image" }; }
     conceptImage = conceptPng;
     stages.concept = { ok: true, provider: "supplied" };
@@ -124,6 +128,8 @@ export async function generateOrganicAsset({
   if (stopAfter === "concept") return { ok: true, id, stage: "concept", conceptPng, prompt: plan.prompt, stages };
 
   const rawGlb = path.join(rawDir, `raw_${seed}.glb`);
+  let releaseDaily = null;
+  let provenanceId = null;
   if (suppliedGlb) {
     if (!await exists(suppliedGlb)) return { ok: false, id, stage: "mesh", reason: "raw_glb_missing" };
     await fsp.copyFile(suppliedGlb, rawGlb);
@@ -135,9 +141,16 @@ export async function generateOrganicAsset({
       imageB64: conceptImage ? (await fsp.readFile(conceptPng)).toString("base64") : null,
       categoryHint: CATEGORY_HINTS[plan.category] || "object",
       lod0MaxTris: plan.lod0MaxTris,
-      seed, userId: userId || "system", db,
+      // Only an explicit system caller (operator script) spends the
+      // primary provider without an authenticated user; a queued job
+      // with no user stays anonymous and falls through.
+      seed, userId: userId || (system ? "system" : null),
+      actorKind: system ? "system" : (userId ? "user" : "anonymous"),
+      db,
       ...remoteDeps,
     });
+    releaseDaily = mesh.releaseDaily || null;
+    provenanceId = mesh.provenanceId || null;
     stages.mesh = {
       ok: mesh.ok, reason: mesh.reason, provider: mesh.provider,
       licenseClass: mesh.licenseClass, seconds: mesh.seconds,
@@ -156,7 +169,10 @@ export async function generateOrganicAsset({
   const normalized = path.join(rawDir, `normalized_${seed}.glb`);
   const norm = await normalizeGlb(rawGlb, normalized);
   stages.normalize = norm.ok ? { ok: true, converted: norm.converted } : norm;
-  if (!norm.ok) return { ok: false, id, stage: "normalize", reason: norm.reason, stages };
+  if (!norm.ok) {
+    try { releaseDaily?.(); } catch { /* settled */ }
+    return { ok: false, id, stage: "normalize", reason: norm.reason, stages };
+  }
 
   onStage("lods");
   const outDir = path.join(UNITY_GENERATED, plan.category);
@@ -164,7 +180,10 @@ export async function generateOrganicAsset({
   const staged = path.join(rawDir, `${id}.glb`);
   await fsp.copyFile(normalized, staged);
   const lods = await buildGameLods(staged, { lod0MaxTris: plan.lod0MaxTris, nodeName: id, outDir: rawDir });
-  if (!lods.ok) return { ok: false, id, stage: "lods", reason: lods.reason, stages };
+  if (!lods.ok) {
+    try { releaseDaily?.(); } catch { /* settled */ }
+    return { ok: false, id, stage: "lods", reason: lods.reason, stages };
+  }
   stages.lods = {
     ok: true, sourceTris: lods.source.tris, lod0Tris: lods.lod0.tris,
     bands: lods.bands.map((b) => ({ band: b.band, tris: b.tris, maxError: +b.maxError.toFixed(4) })),
@@ -192,6 +211,8 @@ export async function generateOrganicAsset({
       tags: [
         meshProviderName, "ai-generated", "concord-organic-pipeline",
         ...(licenseClass ? [`license:${licenseClass}`] : []),
+        ...(provenanceId ? [`gen3d-provenance:${provenanceId}`] : []),
+        `sha256:${sha256Hex(await fsp.readFile(lodsDest))}`,
         ...(plan.batch === "adhoc" ? ["conkay-adhoc", ...plan.tags] : [`native-bible:${id}`]),
         `bible-batch:${plan.batch}`,
         ...plan.worldIds.map((w) => `world:${w}`), "no-auto-refine", "scale:normalized", "fidelity:unchecked",
@@ -199,6 +220,13 @@ export async function generateOrganicAsset({
       qualityLevel: NO_AUTO_REFINE_QUALITY,
     });
     evoAssetId = reg.id;
+    if (provenanceId) {
+      try {
+        bindGenerationProvenance(db, provenanceId, {
+          assetSha256: sha256Hex(await fsp.readFile(lodsDest)), assetRef: evoAssetId,
+        });
+      } catch { /* raw hash still verifies */ }
+    }
   }
 
   const manifest = await readManifest();
@@ -207,13 +235,13 @@ export async function generateOrganicAsset({
     seed, prompt: plan.prompt, lod0MaxTris: plan.lod0MaxTris,
     lodsFile: rel(lodsDest), conceptFile: hasConcept ? rel(conceptDest) : null, evoAssetId,
     providers: { concept: stages.concept.provider, mesh: stages.mesh.provider },
-    licenseClass,
+    licenseClass, provenanceId,
     stages, fidelity: "unchecked", generatedAt: new Date().toISOString(),
     license: licenseClass === "owned"
-      ? "generated for Concord; licence class owned"
-      : "open-weight generation; see provider provenance in stages",
+      ? "generated for Concord; licence class owned (server provenance record)"
+      : "licence class blocked_pending until reviewed; see provider provenance in stages",
   };
   await writeManifest(manifest);
 
-  return { ok: true, id, evoAssetId, lodsFile: lodsDest, conceptFile: hasConcept ? conceptDest : null, licenseClass, provider: meshProviderName, stages, seconds: Math.round((Date.now() - t0) / 1000) };
+  return { ok: true, id, evoAssetId, lodsFile: lodsDest, conceptFile: hasConcept ? conceptDest : null, licenseClass, provenanceId, provider: meshProviderName, stages, seconds: Math.round((Date.now() - t0) / 1000) };
 }

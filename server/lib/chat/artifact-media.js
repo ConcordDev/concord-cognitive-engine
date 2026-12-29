@@ -104,6 +104,8 @@ function slimMesh(artifact, published, counts) {
     ...(artifact.source ? { source: artifact.source } : {}),
     ...(artifact.generator ? { generator: artifact.generator } : {}),
     ...(artifact.licenseClass ? { licenseClass: artifact.licenseClass } : {}),
+    ...(artifact.gen3dProvenanceId ? { gen3dProvenanceId: artifact.gen3dProvenanceId } : {}),
+    ...(artifact.glbSha256 ? { glbSha256: artifact.glbSha256 } : {}),
     ...(artifact.pass != null ? { pass: artifact.pass } : {}),
     ...(artifact.units ? { units: artifact.units } : {}),
     ...(artifact.geometryUnits ? { geometryUnits: artifact.geometryUnits } : {}),

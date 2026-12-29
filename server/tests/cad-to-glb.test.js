@@ -248,7 +248,8 @@ describe("requested generated-mesh size", () => {
         arrayBuffer: async () => glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength) };
     };
     const deps = {
-      fetchImpl, env: { MESHY_API_KEY: "test-key", GEN3D_DAILY_CAP: "10" },
+      fetchImpl, userId: "u-cad", db: new Database(":memory:"),
+      env: { MESHY_API_KEY: "test-key", GEN3D_DAILY_CAP: "10" },
       sleep: async () => {},
       brainChat: async () => ({ ok: true, text: JSON.stringify({ ok: true, prompt: "a small owl", category: "critter" }) }),
     };

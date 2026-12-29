@@ -12,6 +12,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { Document, NodeIO } from "@gltf-transform/core";
+import Database from "better-sqlite3";
 
 import { CHAT_RESPOND_TOOLS } from "../lib/chat-tool-surface.js";
 import { executeToolCall } from "../lib/chat-agent.js";
@@ -238,6 +239,7 @@ async function tinyGlb() {
 
 function meshyOkDeps(glb, calls = []) {
   return {
+    db: new Database(":memory:"),
     env: { MESHY_API_KEY: "test-key", GEN3D_DAILY_CAP: "10" },
     brainChat: brainOk,
     sleep: async () => {},
