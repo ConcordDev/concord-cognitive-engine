@@ -37,9 +37,11 @@
 // formalisations/specs and malformed claims are decided locally at
 // zero cost and never consume the cap. Identical claims (exact text)
 // are checked once, claims per DTU are bounded (excess is an
-// explicit claim_count_exceeded unknown, and routing threads one
-// extraction through every claim instead of re-extracting per
-// claim), and per-run claim/cost caps bound the work that
+// explicit claim_count_exceeded unknown, the duplicate scan itself
+// is bounded claim_scan_exceeded, generated sentinel/malformed
+// labels are reserved so a stated claim cannot collide with one,
+// and routing threads one extraction through every claim instead
+// of re-extracting per claim), and per-run claim/cost caps bound the work that
 // reaches a checker; cost counts every checker run (probe, check,
 // get-model, each chain step, Lean) and every brain call, reserved
 // at worst case. A cap below a route's reserve is named
@@ -48,9 +50,10 @@
 // being old — a fresh lock with a skewed embedded time is a live
 // holder, not a stale one) keeps concurrent runs from racing
 // state/packs — a tokenless lock is stolen by inode identity only,
-// a dangling-symlink, directory, or FIFO lock is stealable by
-// inode (no holder can hold through it, and treating it as
-// absent wedged every run; a non-empty directory is preserved
+// any symlink, directory, or FIFO lock is stealable by inode (no
+// holder can hold through it — creation links a complete record
+// into place, never an empty file — and treating it as absent or
+// following it wedged every run; a non-empty directory is preserved
 // aside and named, an invalid pid never proves a fresh lock
 // dead),
 // steal freshness is rechecked on the displaced file, the
@@ -60,11 +63,15 @@
 // never deleted; corrupt state/pack files are
 // quarantined/reported, never silently overwritten; manifest
 // packs must resolve inside the seed dir (symlinks included) —
-// confinement is verified on the opened inode at read time, not
-// only at listing, so a symlink swapped in between is refused
-// unread, and the pack write pins its directory and destination
-// identity (a FIFO/directory swapped in during checking is
-// preserved, never renamed over); a present manifest is
+// confinement and listing identity are verified on the opened
+// inode at read time, not only at listing, so a symlink swapped
+// in between — outside, or to a different in-seed pack — is
+// refused unread, hardlink aliases dedupe by identity, a pack
+// that is the manifest/state file is named and excluded, and
+// pack/state writes re-verify destination identity+content at
+// install time by rename-aside/restore (a FIFO/directory/edit
+// swapped in during checking or during the tmp write is
+// preserved, never renamed over; quarantine verifies likewise); a present manifest is
 // authoritative, so an invalid/outside/corrupt/oversized/over-cap
 // manifest scans nothing and only a missing one falls back to
 // the directory scan, which is itself bounded (opendir, first
@@ -81,15 +88,18 @@
 // allowlist (unknown markers drop the entry, never strip into
 // evidence), margin-shaped evidence counts only when finite
 // non-negative demand exceeds capacity with a consistent
-// utilization, mismatch counterexamples are one per key and
+// utilization (overflow-safe: a quotient past the double range
+// is compared in log space, never Infinity <= Infinity), mismatch counterexamples are one per key and
 // never mix with failure entries, not_checkable reasons are
 // exact, unknown-record fields are bounded like cached ones,
 // records/counterexamples are exact-shape with cache validation
 // mirroring every production bound, and "__proto__"-style keys
 // are ordinary keys throughout; state saves throttle on a
 // doubling interval, unchanged state is not rewritten, and
-// state is pruned oldest-first to its own read bound (named
-// state_pruned) instead of growing into quarantine; and pack
+// state is pruned least-recently-used-first (recency refreshed on
+// cache hits) to its own read bound, committed and reported with
+// a running total only once the pruned text persists (named
+// state_pruned), instead of growing into quarantine; and pack
 // rewrites patch only the meta.scrutiny
 // span of the raw text, preserving a non-object meta untouched
 // instead of replacing it.
@@ -105,7 +115,7 @@
 // pre-planted meta.scrutiny in a pack is never trusted at all.
 
 import { createHash, randomUUID } from "node:crypto";
-import { rename, opendir, mkdir, open, unlink, stat, realpath, lstat, link, readlink, symlink, rmdir } from "node:fs/promises";
+import { rename, opendir, mkdir, open, unlink, stat, realpath, lstat, link, readlink, symlink, rmdir, chmod } from "node:fs/promises";
 import { constants as fsConstants } from "node:fs";
 import path from "node:path";
 import {
@@ -205,6 +215,19 @@ export function dtuHash(dtu) {
 // is one explicit unknown sentinel — never silently dropped into
 // a proof of the claims that were checked.
 export const MAX_CLAIMS_PER_DTU = 1000;
+// Duplicates do not count toward the claim bound, so the scan itself
+// needs its own bound: a hostile array of millions of copies of one
+// claim (or of malformed entries) otherwise keeps extraction linear
+// in the pack, not in the bound. Past the scan bound the unscanned
+// remainder is one explicit unknown sentinel, like the count bound.
+export const MAX_CLAIM_SCAN = 10_000;
+// Generated labels (malformed entries, bound sentinels) are reserved:
+// a stated claim whose exact text collides with one could otherwise
+// be proved/cached under the sentinel's text, or hide a malformed
+// entry behind an identical valid claim in the record. A colliding
+// stated claim is recorded unknown (reserved_claim_label), never
+// checked, so no proved/cached record ever carries a generated label.
+const RESERVED_CLAIM_LABEL = /^\[malformed claim: .*\]$|^\[claim (?:count|scan) exceeds \d+: remaining claims not checked\]$/;
 
 function malformedLabel(source, value) {
   const kind = value === null ? "null"
@@ -227,27 +250,38 @@ export function extractClaimEntries(dtu) {
   const entries = [];
   const seen = new Set();
   let truncated = false;
-  // Returns false once the bound is exceeded (sentinel recorded):
-  // scanning stops there, so extraction stays linear in the bound,
+  let scanned = 0;
+  const addSentinel = (kind) => {
+    if (truncated) return false;
+    truncated = true;
+    entries.push({
+      claim: `[claim ${kind} exceeds ${kind === "count" ? MAX_CLAIMS_PER_DTU : MAX_CLAIM_SCAN}: remaining claims not checked]`,
+      malformed: true,
+      reason: kind === "count" ? "claim_count_exceeded" : "claim_scan_exceeded",
+    });
+    return false;
+  };
+  // Returns false once a bound is exceeded (sentinel recorded):
+  // scanning stops there, so extraction stays linear in the bounds,
   // not in a hostile claim array. Duplicates of an already-seen
-  // claim do not count toward the bound.
+  // claim do not count toward the claim bound, but every scanned
+  // entry counts toward the scan bound.
+  const noteScan = () => {
+    scanned += 1;
+    return scanned > MAX_CLAIM_SCAN ? addSentinel("scan") : !truncated;
+  };
   const pushEntry = (entry) => {
     if (truncated) return false;
-    if (entries.length >= MAX_CLAIMS_PER_DTU) {
-      truncated = true;
-      entries.push({
-        claim: `[claim count exceeds ${MAX_CLAIMS_PER_DTU}: remaining claims not checked]`,
-        malformed: true,
-        reason: "claim_count_exceeded",
-      });
-      return false;
-    }
+    if (entries.length >= MAX_CLAIMS_PER_DTU) return addSentinel("count");
     entries.push(entry);
     return true;
   };
   const pushValid = (claim) => {
     if (seen.has(claim)) return !truncated;
     seen.add(claim);
+    if (RESERVED_CLAIM_LABEL.test(claim)) {
+      return pushEntry({ claim, malformed: true, reason: "reserved_claim_label" });
+    }
     return pushEntry({ claim, malformed: false });
   };
   const pushMalformed = (source, value) => pushEntry(
@@ -256,12 +290,17 @@ export function extractClaimEntries(dtu) {
   const pushField = (source, value) => {
     if (value === undefined || value === null) return; // absent field
     if (typeof value === "string") {
+      if (!noteScan()) return;
       if (value.trim()) pushValid(value.trim());
       else pushMalformed(source, value);
       return;
     }
-    if (!Array.isArray(value)) { pushMalformed(source, value); return; }
+    if (!Array.isArray(value)) {
+      if (noteScan()) pushMalformed(source, value);
+      return;
+    }
     for (let i = 0; i < value.length; i += 1) {
+      if (!noteScan()) return;
       const c = value[i];
       const keepGoing = typeof c === "string" && c.trim()
         ? pushValid(c.trim())
@@ -278,7 +317,9 @@ export function extractClaimEntries(dtu) {
   if (!truncated) pushField("core.invariants", core.invariants);
   if (entries.length) return entries;
   const summary = isPlainObject(dtu.human) ? dtu.human.summary : undefined;
-  if (typeof summary === "string" && summary.trim()) pushValid(summary.trim());
+  if (typeof summary === "string" && summary.trim()) {
+    if (noteScan()) pushValid(summary.trim());
+  }
   else if (summary !== undefined && summary !== null && typeof summary !== "string") {
     pushMalformed("human.summary", summary);
   }
@@ -429,9 +470,19 @@ function numericValue(v) {
 
 const nonEmptyString = (v) => typeof v === "string" && v.trim().length > 0;
 
-// Scaled comparison avoids overflow when tolerance or values are huge.
+// Scaled comparison avoids overflow when tolerance or values are
+// huge: actual-expected itself overflows for opposite-signed extremes
+// (1e308 - -1e308), which read as outside any tolerance, however
+// large. Dividing through by the largest magnitude first keeps every
+// term finite; the tolerance term only shrinks.
 function outsideTolerance(actual, expected, tolerance) {
-  return Math.abs(actual - expected) / Math.max(1, Math.abs(expected)) > tolerance;
+  const diff = actual - expected;
+  if (Number.isFinite(diff)) {
+    return Math.abs(diff) / Math.max(1, Math.abs(expected)) > tolerance;
+  }
+  const scale = Math.max(1, Math.abs(actual), Math.abs(expected));
+  return Math.abs(actual / scale - expected / scale)
+    > tolerance * (Math.max(1, Math.abs(expected)) / scale);
 }
 
 // Solver/chain failure entries arrive in several shapes: bare
@@ -478,7 +529,19 @@ function marginNumbersOk(demand, capacity, utilization) {
   if (utilization === undefined) return true;
   if (!Number.isFinite(utilization) || utilization <= 1 || capacity === 0) return false;
   const ratio = demand / capacity;
-  return Math.abs(utilization - ratio) <= Math.max(0.001, ratio * 0.01);
+  if (Number.isFinite(ratio) && Number.isFinite(ratio * 0.01)) {
+    return Math.abs(utilization - ratio) <= Math.max(0.001, ratio * 0.01);
+  }
+  // The quotient overflowed (tiny capacity, huge demand): the direct
+  // check degenerates to Infinity <= Infinity and any utilization
+  // passes. Compare in log space instead — utilization must lie
+  // within max(0.001, 1% of ratio) of the true quotient, whose log
+  // is finite even when the quotient is not representable.
+  const logRatio = Math.log(demand) - Math.log(capacity);
+  const logUtil = Math.log(utilization);
+  const slack = 0.001 * Math.exp(-logRatio); // underflows to 0: fine
+  return logUtil >= logRatio + Math.log(Math.min(1 - slack, 0.99))
+    && logUtil <= logRatio + Math.log(Math.max(1 + slack, 1.01));
 }
 function normaliseFailureEntry(entry) {
   if (nonEmptyString(entry)) {
@@ -1101,18 +1164,129 @@ function validCachedClaim(entry, claim, dtu, deps) {
 }
 
 // ── Files: atomic writes, quarantine, locking ───────────────────────────────
-async function writeTextAtomic(file, text) {
+// Put a displaced entry back without overwriting whatever now holds
+// the destination: a symlink is recreated as a symlink (link() would
+// hard-link its target, or fail when dangling), a directory is
+// claimed with mkdir first so the rename back can only replace our
+// own empty placeholder, and anything else is hard-linked back
+// (link fails EEXIST on a recreated path; a FIFO hard-links fine).
+// Throws when the destination was recreated — the caller preserves
+// the aside file and names it instead of destroying either entry.
+async function restoreAside(aside, dest) {
+  const entry = await lstat(aside);
+  if (entry.isSymbolicLink()) {
+    await symlink(await readlink(aside), dest);
+  } else if (entry.isDirectory()) {
+    await mkdir(dest);
+    const placeholder = await lstat(dest).catch(() => null);
+    try {
+      await rename(aside, dest);
+      return;
+    } catch (e) {
+      // Remove only our own placeholder, never a successor's entry.
+      const now = await lstat(dest).catch(() => null);
+      if (placeholder && now && now.ino === placeholder.ino
+        && now.dev === placeholder.dev && now.isDirectory()) {
+        try { await rmdir(dest); } catch { /* not empty / gone */ }
+      }
+      throw e;
+    }
+  } else {
+    await link(aside, dest);
+  }
+  try { await unlink(aside); } catch { /* already gone */ }
+}
+
+async function syncDirBestEffort(file) {
+  let handle;
+  try {
+    handle = await open(path.dirname(file), fsConstants.O_RDONLY);
+    await handle.sync();
+  } catch { /* durability is best-effort on exotic filesystems */ }
+  finally { try { await handle?.close(); } catch { /* closed */ } }
+}
+
+// Guarded atomic write: the destination is re-verified at install
+// time, not only before the tmp file is written. A plain
+// tmp+rename overwrites whatever the destination became during the
+// tmp write — an outside edit, a symlink to elsewhere, a FIFO or
+// directory swapped in — destroying it silently. Instead the
+// destination is renamed aside and verified (identity, and exact
+// content when `expected.raw` is given): a mismatch is restored
+// untouched and the write reports "changed"; a match is replaced
+// by hard-linking the tmp file in, which fails rather than
+// overwriting if a third party recreated the path in the window
+// (the verified original is then preserved aside and named).
+// With `expected.ino` null the destination must still be absent:
+// the link install is no-overwrite, so a file created meanwhile is
+// preserved and the write reports "changed". The original file
+// mode is carried onto the replacement. Exported for tests;
+// `hooks.onTmpWritten(file, tmp)` is a test seam for the swap races.
+// Returns { ok:true, ino, dev } | { ok:false, reason, aside? }.
+export async function writeGuardedAtomic(file, text, expected = {}, hooks = {}) {
   const tmp = `${file}.tmp-${process.pid}-${randomUUID()}`;
   try {
+    let tmpInfo;
     const handle = await open(tmp, "wx");
     try {
       await handle.writeFile(text, "utf8");
       await handle.sync();
+      tmpInfo = await handle.stat();
     } finally { await handle.close(); }
-    await rename(tmp, file);
+    await hooks.onTmpWritten?.(file, tmp);
+    if (expected.ino === undefined || expected.ino === null) {
+      try {
+        await link(tmp, file);
+      } catch (e) {
+        if (e?.code === "EEXIST") return { ok: false, reason: "changed" };
+        throw e;
+      }
+      await syncDirBestEffort(file);
+      return { ok: true, ino: tmpInfo.ino, dev: tmpInfo.dev };
+    }
+    const aside = `${file}.aside-${process.pid}-${randomUUID()}`;
+    try {
+      await rename(file, aside);
+    } catch (e) {
+      if (e?.code === "ENOENT") return { ok: false, reason: "changed" };
+      throw e;
+    }
+    const asideEntry = await lstat(aside).catch(() => null);
+    let matches = Boolean(asideEntry) && asideEntry.isFile()
+      && asideEntry.ino === expected.ino && asideEntry.dev === expected.dev;
+    if (matches && expected.raw !== undefined && expected.raw !== null) {
+      const current = await readBoundedFile(aside,
+        expected.maxBytes ?? MAX_STATE_BYTES);
+      matches = current.ok && current.raw === expected.raw
+        && current.ino === expected.ino && current.dev === expected.dev;
+    }
+    if (!matches) {
+      // Someone else's entry: restore it exactly, never overwrite.
+      try {
+        await restoreAside(aside, file);
+        return { ok: false, reason: "changed" };
+      } catch {
+        return { ok: false, reason: "changed", aside };
+      }
+    }
+    try { await chmod(tmp, asideEntry.mode & 0o7777); } catch { /* keep tmp mode */ }
+    try {
+      await link(tmp, file);
+    } catch (e) {
+      // A third party recreated the path in the window: their entry
+      // stays, the verified original is preserved aside and named.
+      return { ok: false, reason: "changed", aside, linkError: e };
+    }
+    try { await unlink(aside); } catch { /* original already gone */ }
+    await syncDirBestEffort(file);
+    return { ok: true, ino: tmpInfo.ino, dev: tmpInfo.dev };
   } catch (e) {
-    try { await unlink(tmp); } catch { /* already gone */ }
-    throw e;
+    return {
+      ok: false,
+      reason: `write_failed:${String(e?.message || e).slice(0, 120)}`,
+    };
+  } finally {
+    try { await unlink(tmp); } catch { /* installed or already gone */ }
   }
 }
 
@@ -1126,8 +1300,11 @@ async function writeTextAtomic(file, text) {
 // swapped after verification cannot redirect the write outside.
 // Without /proc the verified path is used (the identity check
 // still binds the destination at verification time).
+// The install itself is the guarded rename-aside write above, so a
+// destination swapped during the tmp write (not only during
+// checking) is re-verified and restored, never renamed over.
 // Returns { ok: true } | { ok: false, reason }.
-export async function writeConfinedPackAtomic(seedReal, realFile, text, expected) {
+export async function writeConfinedPackAtomic(seedReal, realFile, text, expected, hooks = {}) {
   const parent = path.dirname(realFile);
   const base = path.basename(realFile);
   let dirHandle;
@@ -1165,7 +1342,19 @@ export async function writeConfinedPackAtomic(seedReal, realFile, text, expected
       || destEntry.ino !== expected.ino || destEntry.dev !== expected.dev) {
       return { ok: false, reason: "pack_changed_during_run" };
     }
-    await writeTextAtomic(dest, text);
+    const written = await writeGuardedAtomic(dest, text, {
+      ino: expected.ino, dev: expected.dev,
+      raw: expected.raw, maxBytes: MAX_PACK_BYTES,
+    }, hooks);
+    if (!written.ok) {
+      return {
+        ok: false,
+        reason: written.reason === "changed"
+          ? "pack_changed_during_run:outside change preserved, verdicts not written to pack"
+            + (written.aside ? ` (original preserved at ${written.aside})` : "")
+          : `pack_write_failed:${written.reason}`,
+      };
+    }
     return { ok: true };
   } catch (e) {
     return { ok: false, reason: `pack_write_failed:${String(e?.message || e).slice(0, 120)}` };
@@ -1254,6 +1443,15 @@ export async function readBoundedFile(file, maxBytes, hooks = {}) {
         } catch { confined = false; }
         if (!confined) return { ok: false, reason: "outside_seed_dir", ...meta };
       }
+      // Identity pinned at listing/check time, checked after the
+      // type/confinement refusals so those keep their names: a swap
+      // to a different in-seed regular file (symlink/hardlink/
+      // replacement) is refused before any content is read, not
+      // processed as the listed file.
+      if (hooks.expectedIno !== undefined && hooks.expectedIno !== null
+        && (info.ino !== hooks.expectedIno || info.dev !== hooks.expectedDev)) {
+        return { ok: false, reason: "identity_changed", ...meta };
+      }
       await hooks.onStat?.(hooks.label || file, attempt);
       const chunks = [];
       let total = 0;
@@ -1305,10 +1503,35 @@ async function readJsonFile(file, maxBytes = MAX_PACK_BYTES, hooks = {}) {
   }
 }
 
-async function quarantine(file, now) {
+// Quarantine by rename-aside with identity verification: a plain
+// rename(file, dest) moves whatever the path became after the
+// corrupt read — a fresh valid state written meanwhile would be
+// quarantined away from its writer. The displaced entry must be
+// the very file that was read (or, when the read gave no identity,
+// the entry lstat saw just before); a mismatch is restored and the
+// quarantine refuses by name. The destination name carries a UUID
+// so the final rename cannot overwrite a planted quarantine file.
+async function quarantine(file, now, expected = {}) {
   const stamp = String(now()).replace(/[^0-9A-Za-z]+/g, "-");
-  const dest = `${file}.corrupt-${stamp}-${process.pid}`;
-  await rename(file, dest);
+  const dest = `${file}.corrupt-${stamp}-${process.pid}-${randomUUID()}`;
+  let wantIno = expected.ino ?? null;
+  let wantDev = expected.dev ?? null;
+  if (wantIno === null) {
+    const entry = await lstat(file).catch(() => null);
+    if (!entry) throw new Error(`state_changed_during_run: ${file} vanished before quarantine`);
+    wantIno = entry.ino; wantDev = entry.dev;
+  }
+  const aside = `${file}.aside-${process.pid}-${randomUUID()}`;
+  await rename(file, aside);
+  const moved = await lstat(aside).catch(() => null);
+  if (!moved || moved.ino !== wantIno || moved.dev !== wantDev) {
+    let preserved = null;
+    try { await restoreAside(aside, file); } catch { preserved = aside; }
+    throw new Error("state_changed_during_run: state replaced before quarantine, "
+      + "replacement preserved"
+      + (preserved ? ` (displaced entry preserved at ${preserved})` : ""));
+  }
+  await rename(aside, dest);
   return dest;
 }
 
@@ -1348,15 +1571,21 @@ async function readLock(lockPath) {
   if (entry.isDirectory()) {
     return { unreadable: true, directory: true, ino: entry.ino, mtimeMs: entry.mtimeMs };
   }
-  if (!entry.isFile() && !entry.isSymbolicLink()) {
+  if (entry.isSymbolicLink()) {
+    // No holder can hold through a symlink (creation is wx at the
+    // lock path, which a symlink blocks), whatever it points at:
+    // a dangling link, a FIFO, a directory, a loop, or a fresh
+    // regular file with a live-looking record. Following it wedged
+    // runs on symlink-to-FIFO/dir/loop for the stale interval and
+    // let a planted target impersonate a holder. Stealable by
+    // inode at once; the target is never read or touched.
+    return { unreadable: true, symlink: true, ino: entry.ino, mtimeMs: entry.mtimeMs };
+  }
+  if (!entry.isFile()) {
     return { unreadable: true, nonRegular: true, ino: entry.ino, mtimeMs: entry.mtimeMs };
   }
   const read = await readBoundedFile(lockPath, MAX_LOCK_BYTES);
-  if (read.missing) {
-    return entry.isSymbolicLink()
-      ? { unreadable: true, dangling: true, ino: entry.ino, mtimeMs: entry.mtimeMs }
-      : null;
-  }
+  if (read.missing) return null; // raced away between lstat and open
   if (!read.ok) {
     return {
       unreadable: true,
@@ -1388,7 +1617,7 @@ async function readLock(lockPath) {
 
 function lockIsStale(holder) {
   if (!holder) return false;
-  if (holder.dangling || holder.directory || holder.nonRegular) return true;
+  if (holder.symlink || holder.directory || holder.nonRegular) return true;
   if (holder.unreadable) {
     // An unreadable lock is stale only when its mtime alone is old.
     return Boolean(Number.isFinite(holder.mtimeMs)
@@ -1452,33 +1681,12 @@ export async function moveLockAside(lockPath, expectedToken, expectedIno, hooks 
   // fresh): put it back if the path is still free, and report the
   // conflict either way, naming any preserved aside file.
   try {
-    // A displaced symlink is recreated as a symlink (link() would
-    // hard-link its target, or fail outright when dangling);
-    // symlink() fails EEXIST if a third holder recreated the path,
-    // same no-overwrite guarantee as link().
-    const asideEntry = await lstat(aside);
-    if (asideEntry.isSymbolicLink()) {
-      await symlink(await readlink(aside), lockPath);
-    } else if (asideEntry.isDirectory()) {
-      // link() cannot hard-link a directory; rename it back only
-      // onto a still-absent path (a third holder's regular lock
-      // file makes the rename fail and the directory is preserved
-      // aside and named instead).
-      await lstat(lockPath).then(
-        () => { throw Object.assign(new Error("lock path recreated"), { code: "EEXIST" }); },
-        (e) => { if (e?.code !== "ENOENT") throw e; },
-      );
-      await rename(aside, lockPath);
-      return { conflict: true, aside: null };
-    } else {
-      await link(aside, lockPath);
-    }
+    await restoreAside(aside, lockPath);
   } catch (e) {
     let preserved = null;
     try { await lstat(aside); preserved = aside; } catch { /* aside itself gone */ }
     return { conflict: true, aside: preserved, linkError: e };
   }
-  try { await unlink(aside); } catch { /* already gone */ }
   return { conflict: true, aside: null };
 }
 
@@ -1527,22 +1735,48 @@ export async function acquireLock(statePath) {
   const notices = [];
   await mkdir(path.dirname(statePath), { recursive: true });
   const token = randomUUID();
+  // Create the lock with its record already complete: write a tmp
+  // file, then hard-link it into place (link fails EEXIST on an
+  // existing entry, symlink/FIFO/dir included). Creating the lock
+  // path empty with wx and writing after left a window where the
+  // lock read as fresh-but-unreadable — and a crash in that window
+  // wedged every run for the stale interval. Filesystems without
+  // hard links fall back to wx creation.
+  const createLock = async () => {
+    const record = JSON.stringify({ pid: process.pid, at: new Date().toISOString(), token });
+    const tmp = `${lockPath}.tmp-${process.pid}-${randomUUID()}`;
+    try {
+      const handle = await open(tmp, "wx");
+      let ino;
+      try {
+        ino = (await handle.stat()).ino;
+        await handle.writeFile(record);
+        await handle.sync();
+      } finally { await handle.close(); }
+      await link(tmp, lockPath);
+      return ino;
+    } catch (e) {
+      if (e?.code === "EEXIST") throw e;
+      if (!["EPERM", "EXDEV", "ENOTSUP", "EOPNOTSUPP"].includes(e?.code)) throw e;
+      const handle = await open(lockPath, "wx");
+      try {
+        const ino = (await handle.stat()).ino;
+        await handle.writeFile(record);
+        await handle.sync();
+        return ino;
+      } catch (err) {
+        try { await handle.close(); } catch { /* already closed */ }
+        throw err;
+      } finally {
+        try { await handle.close(); } catch { /* already closed */ }
+      }
+    } finally {
+      try { await unlink(tmp); } catch { /* already gone */ }
+    }
+  };
   for (let attempt = 0; attempt < 4; attempt += 1) {
     try {
-      const handle = await open(lockPath, "wx");
-      let lockIno = null;
-      try {
-        lockIno = (await handle.stat()).ino;
-        await handle.writeFile(JSON.stringify({ pid: process.pid, at: new Date().toISOString(), token }));
-        await handle.sync();
-      } catch (e) {
-        try { await handle.close(); } catch { /* already closed */ }
-        // Remove only the entry we created, by inode identity: the
-        // path may already hold a successor.
-        if (lockIno !== null) await moveLockAside(lockPath, null, lockIno);
-        throw e;
-      }
-      await handle.close();
+      const lockIno = await createLock();
       // Heartbeat: a capped batch with model calls can legitimately
       // run for hours; touching our own lock (inode+token verified,
       // through the handle) keeps age-staleness meaning
@@ -1593,7 +1827,7 @@ function isStateFileName(name) {
     || name.endsWith(".scrutiny-state.json")
     || /\.corrupt-/.test(name)
     || name.endsWith(".lock")
-    || /\.lock\.aside-/.test(name)
+    || /\.aside-/.test(name)
     || /\.tmp-/.test(name);
 }
 
@@ -1638,12 +1872,37 @@ async function mapBounded(items, limit, fn) {
   return results;
 }
 
-// Exported for tests (the truncation report is only visible here).
-// `hooks` is the readBoundedFile test seam, threaded to the
-// manifest read.
-export async function listSeedPacksDetailed(seedDir, errors, hooks = {}) {
+// Identity (dev+ino) of the file a path resolves to, or null when
+// it does not resolve. Dedupe and swap checks key on identity, not
+// on names: hardlink aliases have distinct real paths but one inode,
+// and a symlink alias has one real path — both are the same pack.
+async function identityOf(file) {
+  try {
+    const info = await stat(file);
+    return { ino: info.ino, dev: info.dev };
+  } catch { return null; }
+}
+const identityKey = (id) => (id ? `${id.dev}:${id.ino}` : null);
+
+// Listing with pack identities pinned: each pack carries the
+// dev+ino it resolved to at listing, verified again on the opened
+// inode at read time, so a swap to a different in-seed file between
+// listing and reading is refused instead of processing (and
+// rewriting) the wrong pack twice. Hardlink aliases dedupe by
+// identity like symlink aliases dedupe by real path; a pack that
+// is the manifest or the state file itself (by name or hardlink)
+// is named and excluded, never scrutinised as a pack. `hooks` is
+// the readBoundedFile test seam, threaded to the manifest read,
+// plus statePath and the onManifestChecked / onScanComplete seams.
+async function listSeedPacksWithIdentity(seedDir, errors, hooks = {}) {
   const seedReal = await realpath(seedDir);
   const manifestPath = path.join(seedDir, "manifest.json");
+  const stateResolved = hooks.statePath ? path.resolve(hooks.statePath) : null;
+  const stateIdentity = stateResolved ? await identityOf(stateResolved) : null;
+  const isStateEntry = (resolved, identity) => Boolean(stateResolved)
+    && (resolved === stateResolved || resolved === `${stateResolved}.lock`
+      || (identity && stateIdentity
+        && identity.ino === stateIdentity.ino && identity.dev === stateIdentity.dev));
   const manifestConfined = await confinedRealPath(seedReal, manifestPath);
   // A present manifest is authoritative: it decides which packs
   // are in scope and, by omission, which are excluded. Only a
@@ -1657,16 +1916,20 @@ export async function listSeedPacksDetailed(seedDir, errors, hooks = {}) {
     return [];
   }
   if (!manifestConfined.missing) {
+    const manifestIdentity = await identityOf(manifestPath);
+    await hooks.onManifestChecked?.();
     const manifest = await readJsonFile(manifestPath, MAX_MANIFEST_BYTES,
-      { ...hooks, seedReal, label: manifestPath });
+      { ...hooks, seedReal, label: manifestPath,
+        expectedIno: manifestIdentity?.ino, expectedDev: manifestIdentity?.dev });
     if (!manifest.ok) {
       pushBoundedError(errors, {
         pack: "manifest.json",
         reason: manifest.reason === "torn_read" ? "manifest_torn_read"
           : manifest.reason === "outside_seed_dir" ? "manifest_path_outside_seed_dir"
-            : manifest.reason === "too_large" ? "manifest_too_large"
-              : manifest.reason === "not_regular_file" ? "manifest_not_regular_file"
-                : "corrupt_manifest",
+            : manifest.reason === "identity_changed" ? "manifest_changed_during_scan"
+              : manifest.reason === "too_large" ? "manifest_too_large"
+                : manifest.reason === "not_regular_file" ? "manifest_not_regular_file"
+                  : "corrupt_manifest",
       });
       return [];
     }
@@ -1683,7 +1946,8 @@ export async function listSeedPacksDetailed(seedDir, errors, hooks = {}) {
     }
     const outcomes = await mapBounded(manifest.value.packs, 64, async (entry) => {
       const file = isPlainObject(entry) ? entry.file : null;
-      if (typeof file !== "string" || !file.endsWith(".json") || path.isAbsolute(file)) {
+      if (typeof file !== "string" || !file.endsWith(".json") || path.isAbsolute(file)
+        || file.includes("\0")) {
         return { error: { pack: String(file), reason: "invalid_pack_path" } };
       }
       const resolved = path.resolve(seedDir, file);
@@ -1692,17 +1956,33 @@ export async function listSeedPacksDetailed(seedDir, errors, hooks = {}) {
         || path.isAbsolute(rel) || isStateFileName(path.basename(file))) {
         return { error: { pack: file, reason: "pack_path_outside_seed_dir" } };
       }
+      if (isStateEntry(resolved, null)) {
+        return { error: { pack: file, reason: "pack_is_state_file" } };
+      }
       const confined = await confinedRealPath(seedReal, resolved);
       if (confined.outside || confined.dangling) {
         return { error: { pack: file, reason: "pack_path_outside_seed_dir" } };
       }
-      return { rel, key: confined.real || rel };
+      const identity = confined.real ? await identityOf(confined.real) : null;
+      if (identity && manifestIdentity
+        && identity.ino === manifestIdentity.ino
+        && identity.dev === manifestIdentity.dev) {
+        return { error: { pack: file, reason: "pack_is_manifest" } };
+      }
+      if (isStateEntry(resolved, identity)) {
+        return { error: { pack: file, reason: "pack_is_state_file" } };
+      }
+      return { rel, identity, key: identityKey(identity) || confined.real || rel };
     });
     const seen = new Set();
     const packs = [];
     for (const outcome of outcomes) {
       if (outcome.error) { pushBoundedError(errors, outcome.error); continue; }
-      if (!seen.has(outcome.key)) { seen.add(outcome.key); packs.push(outcome.rel); }
+      if (!seen.has(outcome.key)) {
+        seen.add(outcome.key);
+        packs.push({ rel: outcome.rel, ino: outcome.identity?.ino ?? null,
+          dev: outcome.identity?.dev ?? null });
+      }
     }
     return packs;
   }
@@ -1737,20 +2017,45 @@ export async function listSeedPacksDetailed(seedDir, errors, hooks = {}) {
       reason: `pack_scan_truncated:${foundCount} packs found, first ${MAX_PACKS} scanned`,
     });
   }
-  const confinedList = await mapBounded(names, 64,
-    (name) => confinedRealPath(seedReal, path.join(seedDir, name)));
+  await hooks.onScanComplete?.();
+  // A manifest that appeared during the scan is authoritative from
+  // the moment it exists: scanning on would process packs it may
+  // exclude. Refuse named and let the next run read it whole.
+  const manifestNow = await confinedRealPath(seedReal, manifestPath);
+  if (!manifestNow.missing) {
+    pushBoundedError(errors, { pack: "manifest.json", reason: "manifest_changed_during_scan" });
+    return [];
+  }
+  const confinedList = await mapBounded(names, 64, async (name) => {
+    const confined = await confinedRealPath(seedReal, path.join(seedDir, name));
+    const identity = confined.real ? await identityOf(confined.real) : null;
+    return { confined, identity };
+  });
   const packs = [];
   const seen = new Set();
   names.forEach((name, i) => {
-    const confined = confinedList[i];
+    const { confined, identity } = confinedList[i];
     if (confined.outside || confined.dangling) {
       pushBoundedError(errors, { pack: name, reason: "pack_path_outside_seed_dir" });
       return;
     }
-    const key = confined.real || name;
-    if (!seen.has(key)) { seen.add(key); packs.push(name); }
+    if (isStateEntry(path.resolve(seedDir, name), identity)) {
+      pushBoundedError(errors, { pack: name, reason: "pack_is_state_file" });
+      return;
+    }
+    const key = identityKey(identity) || confined.real || name;
+    if (!seen.has(key)) {
+      seen.add(key);
+      packs.push({ rel: name, ino: identity?.ino ?? null, dev: identity?.dev ?? null });
+    }
   });
   return packs;
+}
+
+// Exported for tests (the truncation report is only visible here).
+export async function listSeedPacksDetailed(seedDir, errors, hooks = {}) {
+  const packs = await listSeedPacksWithIdentity(seedDir, errors, hooks);
+  return packs.map((pack) => pack.rel);
 }
 
 export async function listSeedPacks(seedDir) {
@@ -1897,8 +2202,17 @@ export function patchPackText(raw, edits) {
 
 async function loadState(statePath, now, summary, hooks = {}) {
   const fresh = () => ({ version: SCRUTINY_VERSION, dtus: {}, claims: {} });
+  // A state symlink present at load is operator configuration: its
+  // identity is pinned, saves write through to its target, and a
+  // corrupt target quarantines the symlink itself (target intact).
+  const linkEntry = await lstat(statePath).catch(() => null);
+  const linkIdentity = linkEntry?.isSymbolicLink()
+    ? { ino: linkEntry.ino, dev: linkEntry.dev } : null;
   const read = await readJsonFile(statePath, MAX_STATE_BYTES, hooks);
-  if (read.missing) return { state: fresh(), dirty: true, baselineRaw: null };
+  if (read.missing) {
+    return { state: fresh(), dirty: true, baselineRaw: null,
+      baselineIno: null, baselineDev: null, linkIdentity };
+  }
   if (read.reason === "torn_read") {
     // State changing under the read is a live writer, not corrupt
     // state: quarantining would move the writer's file mid-write
@@ -1915,12 +2229,16 @@ async function loadState(statePath, now, summary, hooks = {}) {
     // Corrupt, wrong-shaped, or old-version state is preserved under a
     // quarantine name and the run starts fresh — never silently
     // overwritten, never trusted.
-    const dest = await quarantine(statePath, now);
+    await hooks.onBeforeQuarantine?.(statePath);
+    const dest = await quarantine(statePath, now,
+      linkIdentity || { ino: read.ino ?? null, dev: read.dev ?? null });
     summary.stateRecovered = true;
     pushBoundedError(summary.errors, { pack: null, reason: `state_quarantined:${path.basename(dest)}` });
-    return { state: fresh(), dirty: true, baselineRaw: null };
+    return { state: fresh(), dirty: true, baselineRaw: null,
+      baselineIno: null, baselineDev: null, linkIdentity: null };
   }
-  return { state: read.value, dirty: false, baselineRaw: read.raw };
+  return { state: read.value, dirty: false, baselineRaw: read.raw,
+    baselineIno: read.ino, baselineDev: read.dev, linkIdentity };
 }
 
 // Serialise state within its own read bound. The cache otherwise
@@ -1928,30 +2246,40 @@ async function loadState(statePath, now, summary, hooks = {}) {
 // quarantines the whole file as oversized, losing every record.
 // Oldest entries are pruned first (claim cache before DTU
 // records: a DTU record carries its claim records, so the claim
-// cache is the redundant copy), recency refreshed on every write
-// above. Pruning loses only recheck work, never a verdict in a
-// pack, and is named in the summary by the caller.
-function serializeStateBounded(state) {
-  let text = `${JSON.stringify(state, null, 2)}\n`;
-  let pruned = 0;
+// cache is the redundant copy), recency refreshed on every cache
+// hit and write. Pruning loses only recheck work, never a verdict
+// in a pack, and is named in the summary by the caller — but only
+// once the pruned text is actually persisted: this serialises a
+// copy and reports the keys it would drop, so a failed or refused
+// save leaves the in-memory cache (and the on-disk state) whole
+// instead of silently discarding entries it then reports pruned.
+// Exported for tests.
+export function serializeStateBounded(state) {
+  const claims = { ...state.claims };
+  const dtus = { ...state.dtus };
+  const view = { ...state, dtus, claims };
+  let text = `${JSON.stringify(view, null, 2)}\n`;
+  const prunedClaimKeys = [];
+  const prunedDtuKeys = [];
   while (Buffer.byteLength(text) > MAX_STATE_BYTES) {
-    const claimKeys = Object.keys(state.claims);
-    const dtuKeys = Object.keys(state.dtus);
+    const claimKeys = Object.keys(claims);
+    const dtuKeys = Object.keys(dtus);
     const total = claimKeys.length + dtuKeys.length;
     if (!total) break;
     const excess = 1 - MAX_STATE_BYTES / Buffer.byteLength(text);
     let toDelete = Math.max(1, Math.ceil(total * Math.min(0.5, excess + 0.05)));
     for (const key of claimKeys) {
       if (!toDelete) break;
-      delete state.claims[key]; toDelete -= 1; pruned += 1;
+      delete claims[key]; prunedClaimKeys.push(key); toDelete -= 1;
     }
     for (const key of dtuKeys) {
       if (!toDelete) break;
-      delete state.dtus[key]; toDelete -= 1; pruned += 1;
+      delete dtus[key]; prunedDtuKeys.push(key); toDelete -= 1;
     }
-    text = `${JSON.stringify(state, null, 2)}\n`;
+    text = `${JSON.stringify(view, null, 2)}\n`;
   }
-  return { text, pruned };
+  return { text, pruned: prunedClaimKeys.length + prunedDtuKeys.length,
+    prunedClaimKeys, prunedDtuKeys };
 }
 
 function validateCap(name, value) {
@@ -1985,7 +2313,8 @@ export async function runScrutiny(opts = {}) {
   const summary = {
     packs: 0, packsSkipped: 0, dtus: 0, invalidDtus: 0, processed: 0,
     skippedUnchanged: 0, cacheHits: 0, dedupedClaims: 0, checkedClaims: 0,
-    costUsed: 0, capped: false, cappedReason: null, stateRecovered: false, errors: [],
+    costUsed: 0, capped: false, cappedReason: null, stateRecovered: false,
+    statePruned: 0, errors: [],
     verdicts: { proved: 0, refuted: 0, unknown: 0, not_checkable: 0 },
     results: [],
   };
@@ -1999,7 +2328,40 @@ export async function runScrutiny(opts = {}) {
     const fileHooks = deps.fileHooks || {};
     const {
       state, dirty: stateInitiallyDirty, baselineRaw: stateBaselineRaw,
+      baselineIno: stateBaselineIno, baselineDev: stateBaselineDev,
+      linkIdentity: stateLinkIdentity,
     } = await loadState(statePath, now, summary, fileHooks);
+    // Resolve a load-time state symlink to its write destination,
+    // pinned by the link identity: saves write through to the
+    // target the baseline was read from, and a link swapped
+    // mid-run is preserved and named instead of followed.
+    let stateDestPath = statePath;
+    let stateLinkBroken = false;
+    if (stateLinkIdentity) {
+      const entry = await lstat(statePath).catch(() => null);
+      if (!entry?.isSymbolicLink() || entry.ino !== stateLinkIdentity.ino
+        || entry.dev !== stateLinkIdentity.dev) {
+        stateLinkBroken = true;
+      } else {
+        try { stateDestPath = await realpath(statePath); }
+        catch {
+          stateDestPath = path.resolve(
+            path.dirname(path.resolve(statePath)), await readlink(statePath));
+        }
+        const destIdentity = await identityOf(stateDestPath);
+        stateLinkBroken = stateBaselineIno === null
+          ? destIdentity !== null
+          : !destIdentity || destIdentity.ino !== stateBaselineIno
+            || destIdentity.dev !== stateBaselineDev;
+      }
+    }
+    // State parents pinned by identity: a parent directory swapped
+    // mid-run must not redirect saves into a different directory
+    // that happens to hold a look-alike state file.
+    const stateParent = path.dirname(path.resolve(statePath));
+    const stateParentIdentity = await identityOf(stateParent);
+    const stateDestParent = path.dirname(path.resolve(stateDestPath));
+    const stateDestParentIdentity = await identityOf(stateDestParent);
     const claimMemo = new Map();
     const memoSet = (key, record) => {
       claimMemo.delete(key);
@@ -2008,6 +2370,17 @@ export async function runScrutiny(opts = {}) {
       while (claimMemo.size > 10_000) {
         claimMemo.delete(claimMemo.keys().next().value);
       }
+    };
+    // Recency for state pruning is use order, not insertion order:
+    // a cache hit moves its entry to the newest end in memory. The
+    // refresh alone does not dirty state (no rewrite for bookkeeping
+    // alone); it persists with the next save that growth triggers,
+    // which is also the only save that can prune.
+    const refreshRecency = (obj, key) => {
+      if (!Object.hasOwn(obj, key)) return;
+      const value = obj[key];
+      delete obj[key];
+      obj[key] = value;
     };
     // State saves rewrite the whole state file, so a fixed
     // every-25-DTUs cadence writes O(records^2) bytes over a batch
@@ -2025,8 +2398,9 @@ export async function runScrutiny(opts = {}) {
     // during the run is preserved and named, never overwritten by
     // a stale in-memory copy (the lock only binds cooperating runs).
     let stateBaseline = stateBaselineRaw;
+    let stateBaselineIdentity = stateBaselineIno === null
+      ? null : { ino: stateBaselineIno, dev: stateBaselineDev };
     let stateChangedReported = false;
-    let statePrunedReported = false;
     const markStateDirty = () => { stateDirty = true; };
     const saveState = async (force = false) => {
       if (!stateDirty) return;
@@ -2036,30 +2410,80 @@ export async function runScrutiny(opts = {}) {
       }
       sinceSave = 0;
       saveInterval = Math.min(1000, saveInterval * 2);
+      const reportStateChanged = (aside) => {
+        if (stateChangedReported) return;
+        stateChangedReported = true;
+        pushBoundedError(summary.errors, {
+          pack: null,
+          reason: "state_changed_during_run:outside change preserved, resume cache not overwritten"
+            + (aside ? ` (original preserved at ${aside})` : ""),
+        });
+      };
       try {
-        const current = await readBoundedFile(statePath, MAX_STATE_BYTES);
-        const unchanged = (current.ok && current.raw === stateBaseline)
-          || (current.missing === true && stateBaseline === null);
-        if (!unchanged) {
-          if (!stateChangedReported) {
-            stateChangedReported = true;
-            pushBoundedError(summary.errors, {
-              pack: null,
-              reason: "state_changed_during_run:outside change preserved, resume cache not overwritten",
-            });
+        if (stateLinkBroken) { reportStateChanged(null); return; }
+        if (stateLinkIdentity) {
+          const entry = await lstat(statePath).catch(() => null);
+          let destNow = null;
+          if (entry?.isSymbolicLink() && entry.ino === stateLinkIdentity.ino
+            && entry.dev === stateLinkIdentity.dev) {
+            try { destNow = await realpath(statePath); }
+            catch {
+              destNow = path.resolve(
+                path.dirname(path.resolve(statePath)), await readlink(statePath));
+            }
           }
+          if (destNow !== stateDestPath) { reportStateChanged(null); return; }
+        }
+        const parentNow = await identityOf(stateParent);
+        const destParentNow = await identityOf(stateDestParent);
+        if (!parentNow || !stateParentIdentity
+          || parentNow.ino !== stateParentIdentity.ino
+          || parentNow.dev !== stateParentIdentity.dev
+          || !destParentNow || !stateDestParentIdentity
+          || destParentNow.ino !== stateDestParentIdentity.ino
+          || destParentNow.dev !== stateDestParentIdentity.dev) {
+          reportStateChanged(null);
           return;
         }
-        const { text, pruned } = serializeStateBounded(state);
-        if (pruned && !statePrunedReported) {
-          statePrunedReported = true;
+        const current = await readBoundedFile(stateDestPath, MAX_STATE_BYTES);
+        const unchanged = (current.ok && current.raw === stateBaseline
+            && stateBaselineIdentity !== null
+            && current.ino === stateBaselineIdentity.ino
+            && current.dev === stateBaselineIdentity.dev)
+          || (current.missing === true && stateBaseline === null);
+        if (!unchanged) {
+          reportStateChanged(null);
+          return;
+        }
+        const { text, pruned, prunedClaimKeys, prunedDtuKeys } =
+          serializeStateBounded(state);
+        // Guarded install re-verifies identity+content at rename
+        // time: an outside writer landing between the compare
+        // above and the install is restored/preserved and named,
+        // never overwritten by the stale in-memory copy.
+        const written = await writeGuardedAtomic(stateDestPath, text, {
+          ino: stateBaselineIdentity?.ino ?? null,
+          dev: stateBaselineIdentity?.dev ?? null,
+          raw: stateBaseline, maxBytes: MAX_STATE_BYTES,
+        }, { onTmpWritten: fileHooks.onStateTmpWritten });
+        if (!written.ok) {
+          if (written.reason === "changed") reportStateChanged(written.aside);
+          else throw new Error(written.reason);
+          return;
+        }
+        // Commit pruning only now that the pruned text persisted,
+        // and report every prune with the running total.
+        for (const key of prunedClaimKeys) delete state.claims[key];
+        for (const key of prunedDtuKeys) delete state.dtus[key];
+        if (pruned) {
+          summary.statePruned += pruned;
           pushBoundedError(summary.errors, {
             pack: null,
-            reason: `state_pruned:${pruned} oldest cache entries dropped to keep state within ${MAX_STATE_BYTES} bytes`,
+            reason: `state_pruned:${pruned} oldest cache entries dropped to keep state within ${MAX_STATE_BYTES} bytes (${summary.statePruned} total this run)`,
           });
         }
-        await writeTextAtomic(statePath, text);
         stateBaseline = text;
+        stateBaselineIdentity = { ino: written.ino, dev: written.dev };
         stateDirty = false;
       } catch (e) {
         // Losing the resume cache must not abort checking: report it
@@ -2074,16 +2498,22 @@ export async function runScrutiny(opts = {}) {
       }
     };
 
-    const packFiles = await listSeedPacksDetailed(seedDir, summary.errors, fileHooks);
+    const packEntries = await listSeedPacksWithIdentity(seedDir, summary.errors,
+      { ...fileHooks, statePath });
+    const packFiles = packEntries.map((entry) => entry.rel);
     // Test seam for the listing->read swap races.
     await fileHooks.onPacksListed?.(packFiles);
-    for (const packFile of packFiles) {
+    const seenPackIdentities = new Set();
+    for (const packEntry of packEntries) {
+      const packFile = packEntry.rel;
       const packPath = path.join(seedDir, packFile);
-      // Confinement verified on the opened inode (seedReal), not
-      // only at listing: a symlink swapped in since listing is
-      // refused with no content read from outside.
+      // Confinement and listing identity verified on the opened
+      // inode (seedReal), not only at listing: a symlink swapped
+      // in since listing — outside the seed dir, or to a different
+      // in-seed pack — is refused with no content read from it.
       const read = await readJsonFile(packPath, MAX_PACK_BYTES,
-        { ...fileHooks, seedReal, label: packPath });
+        { ...fileHooks, seedReal, label: packPath,
+          expectedIno: packEntry.ino, expectedDev: packEntry.dev });
       if (!read.ok || !Array.isArray(read.value)) {
         // Corrupt/torn packs are reported and left byte-identical.
         summary.packsSkipped += 1;
@@ -2093,11 +2523,25 @@ export async function runScrutiny(opts = {}) {
             : read.reason === "too_large" ? "pack_too_large"
               : read.reason === "not_regular_file" ? "pack_not_regular_file"
                 : read.reason === "outside_seed_dir" ? "pack_path_outside_seed_dir"
-                  : read.reason === "torn_read" ? "pack_torn_read"
-                    : "corrupt_pack",
+              : read.reason === "identity_changed"
+                ? "pack_changed_during_run:pack identity changed since listing, not processed"
+                : read.reason === "torn_read" ? "pack_torn_read"
+                  : "corrupt_pack",
         });
         continue;
       }
+      // One inode, one processing: a pack that was missing at
+      // listing and appeared as a hardlink/symlink alias of an
+      // already-processed pack is not scrutinised twice.
+      const packIdentity = identityKey({ ino: read.ino, dev: read.dev });
+      if (seenPackIdentities.has(packIdentity)) {
+        summary.packsSkipped += 1;
+        pushBoundedError(summary.errors, {
+          pack: packFile, reason: "pack_duplicate_identity:alias of an already-processed pack, skipped",
+        });
+        continue;
+      }
+      seenPackIdentities.add(packIdentity);
       const pack = read.value;
       summary.packs += 1;
       const packEdits = new Map();
@@ -2122,7 +2566,7 @@ export async function runScrutiny(opts = {}) {
           // which a rename would silently replace/destroy — is
           // preserved and named, its verdicts stay in the cache.
           const current = await readBoundedFile(confined.real, MAX_PACK_BYTES,
-            { seedReal, label: packPath });
+            { seedReal, label: packPath, expectedIno: read.ino, expectedDev: read.dev });
           if (!current.ok || current.raw !== read.raw
             || current.ino !== read.ino || current.dev !== read.dev) {
             pushBoundedError(summary.errors, {
@@ -2146,7 +2590,9 @@ export async function runScrutiny(opts = {}) {
             return;
           }
           const written = await writeConfinedPackAtomic(
-            seedReal, confined.real, patched, { ino: read.ino, dev: read.dev });
+            seedReal, confined.real, patched,
+            { ino: read.ino, dev: read.dev, raw: read.raw },
+            { onTmpWritten: fileHooks.onPackTmpWritten });
           if (!written.ok) {
             pushBoundedError(summary.errors, { pack: packFile, reason: written.reason });
           }
@@ -2198,6 +2644,7 @@ export async function runScrutiny(opts = {}) {
           const prior = Object.hasOwn(state.dtus, stateKey) ? state.dtus[stateKey] : undefined;
           if (isPlainObject(prior) && exactKeys(prior, ["hash", "record"]) && prior.hash === hash
             && validDtuRecord(prior.record, hash, claims, { dtu, deps: dtuDeps, entries })) {
+            refreshRecency(state.dtus, stateKey);
             summary.skippedUnchanged += 1;
             summary.cacheHits += 1;
             summary.verdicts[prior.record.verdict] += 1;
@@ -2225,12 +2672,14 @@ export async function runScrutiny(opts = {}) {
             const key = claimCacheKey(claim, dtu, dtuDeps);
             const memo = claimMemo.get(key);
             if (memo && validCachedClaim(memo, claim, dtu, dtuDeps)) {
+              refreshRecency(state.claims, key);
               summary.dedupedClaims += 1;
               results.push({ ...memo, claim });
               continue;
             }
             const cached = Object.hasOwn(state.claims, key) ? state.claims[key] : undefined;
             if (cached && validCachedClaim(cached, claim, dtu, dtuDeps)) {
+              refreshRecency(state.claims, key);
               summary.cacheHits += 1;
               summary.dedupedClaims += 1;
               memoSet(key, cached);

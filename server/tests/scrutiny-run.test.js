@@ -11,7 +11,7 @@ import { promisify } from "node:util";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { runScrutiny, checkClaim, extractClaims, dtuHash, aggregateVerdict, patchPackText, applyScrutiny, SCRUTINY_VERSION, moveLockAside, readBoundedFile, listSeedPacksDetailed, MAX_PACKS, MAX_CLAIMS_PER_DTU, MAX_STATE_BYTES, acquireLock, touchLockIfOwned } from "../lib/scrutiny-run.js";
+import { runScrutiny, checkClaim, extractClaims, extractClaimEntries, dtuHash, aggregateVerdict, patchPackText, applyScrutiny, SCRUTINY_VERSION, moveLockAside, readBoundedFile, listSeedPacksDetailed, MAX_PACKS, MAX_CLAIMS_PER_DTU, MAX_CLAIM_SCAN, MAX_STATE_BYTES, acquireLock, touchLockIfOwned, writeGuardedAtomic, serializeStateBounded } from "../lib/scrutiny-run.js";
 import { provePreparedSmt, persistProvenClaim, proveClaim, normalisePreparedSmt, validateSmt, runZ3, isCounterexampleModel } from "../lib/proof-gate.js";
 import { verifyClaim } from "../lib/reason-verify.js";
 import { parse, print, evaluateAst, differentiate } from "../lib/conkay/physics/solvers/math-symbolic.js";
@@ -1434,8 +1434,8 @@ describe("scrutiny cure4 — scan truncation, bounded-read growth, state-save th
     for (let base = 1; base <= MAX_PACKS; base += 500) {
       await Promise.all(Array.from(
         { length: Math.min(500, MAX_PACKS - base + 1) },
-        (_, k) => link(first,
-          path.join(dir, `pack-${String(base + k).padStart(5, "0")}.json`))));
+        (_, k) => writeFile(
+          path.join(dir, `pack-${String(base + k).padStart(5, "0")}.json`), "[]")));
     }
     const errors = [];
     const packs = await listSeedPacksDetailed(dir, errors);
@@ -2337,5 +2337,398 @@ describe("scrutiny cure6 — minutiae: pid, directory lock, unknown bounds, reas
       "amenable claim is unknown without a model, not planted not_checkable");
     assert.equal((await plantedNotCheckable(amenable, "explicit_unformalisable"))
       .skippedUnchanged, 1, "earlier model unformalisable outcome trusted");
+  });
+});
+
+describe("scrutiny cure7 — pack/state write TOCTOU: dest reverify, rename-aside, restore", () => {
+  it("a pack swapped during the tmp write is restored, never renamed over", async () => {
+    const spec = { solverId: "math.symbolic", expected: { result: 4 } };
+    const external = JSON.stringify([dtu("external", ["Meaning is what a life makes of its limits"])]);
+    for (const mode of ["replacement", "in-place", "symlink", "fifo"]) {
+      const dir = await seedDirWith([dtu("d1", ["the result is 4"], { machine: { numericCheck: spec } })]);
+      const packPath = path.join(dir, "pack.json");
+      const outside = path.join(dir, "outside.json");
+      await writeFile(outside, external);
+      let swapped = false;
+      const summary = await runScrutiny({ seedDir: dir, write: true, deps: {
+        runSelected: async () => ({ status: "PASS", outputs: { result: 4 } }),
+        fileHooks: { onPackTmpWritten: async () => {
+          if (swapped) return;
+          swapped = true;
+          if (mode === "in-place") { await writeFile(packPath, external); return; }
+          await rm(packPath);
+          if (mode === "replacement") await writeFile(packPath, external);
+          else if (mode === "symlink") await symlink(outside, packPath);
+          else await promisify(execFile)("mkfifo", [packPath]);
+        } },
+      } });
+      assert.equal(summary.verdicts.proved, 1, mode);
+      assert.ok(summary.errors.some((e) => /pack_changed_during_run/.test(e.reason)),
+        `${mode}: ${JSON.stringify(summary.errors)}`);
+      if (mode === "fifo") assert.ok((await stat(packPath)).isFIFO(), "FIFO restored");
+      else if (mode === "symlink") {
+        assert.equal(await readlink(packPath), outside, "symlink restored");
+        assert.equal(await readFile(outside, "utf8"), external, "target untouched");
+      } else assert.equal(await readFile(packPath, "utf8"), external, `${mode} edit preserved`);
+      assert.deepEqual((await readdir(dir)).filter((n) => n.includes(".aside-") || n.includes(".tmp-")), [],
+        `${mode}: no aside/tmp leftovers`);
+    }
+  });
+
+  it("state created or replaced during the tmp write is preserved and named", async () => {
+    const spec = { solverId: "math.symbolic", expected: { result: 4 } };
+    const externalState = JSON.stringify({ version: SCRUTINY_VERSION, dtus: {}, claims: {} });
+    for (const mode of ["created", "replaced"]) {
+      const dir = await seedDirWith([dtu("d1", ["the result is 4"], { machine: { numericCheck: spec } })]);
+      const statePath = path.join(dir, "state.json");
+      if (mode === "replaced") await writeFile(statePath, externalState);
+      let swapped = false;
+      const summary = await runScrutiny({ seedDir: dir, statePath, deps: {
+        runSelected: async () => ({ status: "PASS", outputs: { result: 4 } }),
+        fileHooks: { onStateTmpWritten: async () => {
+          if (swapped) return;
+          swapped = true;
+          if (mode === "replaced") await rm(statePath);
+          await writeFile(statePath, externalState);
+        } },
+      } });
+      assert.equal(summary.verdicts.proved, 1, mode);
+      assert.ok(summary.errors.some((e) => /state_changed_during_run/.test(e.reason)),
+        `${mode}: ${JSON.stringify(summary.errors)}`);
+      assert.equal(await readFile(statePath, "utf8"), externalState,
+        `${mode}: outside state preserved`);
+      assert.equal(summary.statePruned, 0, mode);
+    }
+  });
+
+  it("guarded write is no-overwrite for a missing dest and carries the file mode", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "scrutiny-"));
+    const file = path.join(dir, "state.json");
+    const refused = await writeGuardedAtomic(file, "ours", {}, {
+      onTmpWritten: async () => { await writeFile(file, "theirs"); },
+    });
+    assert.equal(refused.ok, false);
+    assert.equal(refused.reason, "changed");
+    assert.equal(await readFile(file, "utf8"), "theirs");
+    const { chmod } = await import("node:fs/promises");
+    await chmod(file, 0o640);
+    const info = await stat(file);
+    const written = await writeGuardedAtomic(file, "ours",
+      { ino: info.ino, dev: info.dev, raw: "theirs" });
+    assert.equal(written.ok, true);
+    assert.equal(await readFile(file, "utf8"), "ours");
+    assert.equal((await stat(file)).mode & 0o777, 0o640, "original mode carried over");
+    const gone = await writeGuardedAtomic(file, "newer",
+      { ino: written.ino, dev: written.dev, raw: "ours" },
+      { onTmpWritten: async () => { await rm(file); } });
+    assert.equal(gone.ok, false);
+    assert.equal(gone.reason, "changed");
+    await assert.rejects(() => access(file), "deleted dest is not recreated over the deletion");
+  });
+
+  it("quarantine refuses a state replaced after the corrupt read", async () => {
+    const dir = await seedDirWith([dtu("d1", ["Meaning is what a life makes of its limits"])]);
+    const statePath = path.join(dir, "state.json");
+    await writeFile(statePath, "{corrupt!!!");
+    const fresh = JSON.stringify({ version: SCRUTINY_VERSION, dtus: {}, claims: {} });
+    await assert.rejects(() => runScrutiny({ seedDir: dir, statePath, deps: {
+      fileHooks: { onBeforeQuarantine: async () => {
+        await rm(statePath);
+        await writeFile(statePath, fresh);
+      } },
+    } }), /state_changed_during_run/);
+    assert.equal(await readFile(statePath, "utf8"), fresh, "replacement state preserved");
+    assert.ok(!(await readdir(dir)).some((n) => n.includes(".corrupt-")),
+      "replacement was not quarantined away");
+  });
+});
+
+describe("scrutiny cure7 — claim duplicate scan bound and sentinel collision", () => {
+  it("duplicates past the scan bound are an explicit unknown; at the bound they dedupe", () => {
+    const claim = "Meaning is what a life makes of its limits";
+    const atBound = extractClaimEntries(dtu("d1", Array(MAX_CLAIM_SCAN).fill(claim)));
+    assert.deepEqual(atBound, [{ claim, malformed: false }]);
+    const past = extractClaimEntries(dtu("d1", Array(MAX_CLAIM_SCAN + 5).fill(claim)));
+    assert.equal(past.length, 2);
+    assert.equal(past[1].malformed, true);
+    assert.equal(past[1].reason, "claim_scan_exceeded");
+    const malformed = extractClaimEntries(dtu("d1", Array(MAX_CLAIM_SCAN + 5).fill(null)));
+    assert.ok(malformed.length <= MAX_CLAIMS_PER_DTU + 1, "malformed scan stays bounded");
+  });
+
+  it("a stated claim colliding with a generated label is never proved or cached", async () => {
+    for (const claim of [
+      `[claim count exceeds ${MAX_CLAIMS_PER_DTU}: remaining claims not checked]`,
+      "[malformed claim: core.claims[0] (null)]",
+    ]) {
+      const entries = extractClaimEntries(dtu("d1", [claim]));
+      assert.deepEqual(entries, [{ claim, malformed: true, reason: "reserved_claim_label" }]);
+      const dir = await seedDirWith([dtu("d1", [claim], { machine: { smt: SMT_TRUE } })]);
+      const summary = await runScrutiny({ seedDir: dir, write: true, deps: {
+        z3Runner: z3Stub({ "(+ n 0)": "unsat" }),
+      } });
+      assert.equal(summary.verdicts.unknown, 1, claim);
+      assert.equal(summary.verdicts.proved, 0, claim);
+      const pack = JSON.parse(await readFile(path.join(dir, "pack.json"), "utf8"));
+      assert.equal(pack[0].meta.scrutiny.claims[0].reason, "reserved_claim_label");
+    }
+  });
+});
+
+describe("scrutiny cure7 — lock symlink to FIFO/dir/loop/regular", () => {
+  it("any symlink at the lock path is stolen by inode; the target is never touched", async () => {
+    for (const mode of ["fifo", "dir", "loop", "regular"]) {
+      const dir = await seedDirWith([dtu("d1", ["Meaning is what a life makes of its limits"])]);
+      const statePath = path.join(dir, "state.json");
+      const lockPath = `${statePath}.lock`;
+      const target = path.join(dir, "target");
+      const record = JSON.stringify({ pid: process.pid, at: new Date().toISOString(), token: "live" });
+      if (mode === "fifo") await promisify(execFile)("mkfifo", [target]);
+      else if (mode === "dir") { await mkdir(target); await writeFile(path.join(target, "keep.txt"), "keep"); }
+      else if (mode === "regular") await writeFile(target, record);
+      await symlink(mode === "loop" ? lockPath : target, lockPath);
+      const summary = await Promise.race([
+        runScrutiny({ seedDir: dir, statePath }),
+        new Promise((_, reject) => setTimeout(() => reject(new Error(`hung on ${mode} symlink lock`)), 8000)),
+      ]);
+      assert.equal(summary.verdicts.not_checkable, 1, mode);
+      await assert.rejects(() => access(lockPath), `${mode}: lock released`);
+      if (mode === "fifo") assert.ok((await stat(target)).isFIFO(), "FIFO target intact");
+      if (mode === "dir") assert.equal(await readFile(path.join(target, "keep.txt"), "utf8"), "keep");
+      if (mode === "regular") assert.equal(await readFile(target, "utf8"), record, "regular target intact");
+    }
+  });
+});
+
+describe("scrutiny cure7 — manifest naming, hardlink dedupe, state/manifest identity", () => {
+  it("hardlink aliases dedupe; manifest/state hardlinks are named and excluded", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "scrutiny-"));
+    const pack = JSON.stringify([dtu("d1", ["Meaning is what a life makes of its limits"])]);
+    await writeFile(path.join(dir, "a.json"), pack);
+    await link(path.join(dir, "a.json"), path.join(dir, "b.json"));
+    const statePath = path.join(dir, "custom-state.json");
+    await writeFile(statePath, JSON.stringify({ version: SCRUTINY_VERSION, dtus: {}, claims: {} }));
+    await writeFile(path.join(dir, "manifest.json"), JSON.stringify({ packs: [
+      { file: "a.json" }, { file: "b.json" }, { file: "copy.json" },
+      { file: "custom-state.json" }, { file: "sub/../a.json" }, { file: "a.json\u0000" },
+    ] }));
+    await link(path.join(dir, "manifest.json"), path.join(dir, "copy.json"));
+    const errors = [];
+    assert.deepEqual(await listSeedPacksDetailed(dir, errors, { statePath }), ["a.json"],
+      "one inode is listed once, however many names it has");
+    assert.ok(errors.some((e) => e.pack === "copy.json" && e.reason === "pack_is_manifest"),
+      JSON.stringify(errors));
+    assert.ok(errors.some((e) => e.pack === "custom-state.json" && e.reason === "pack_is_state_file"),
+      JSON.stringify(errors));
+    assert.ok(errors.some((e) => e.reason === "invalid_pack_path"), JSON.stringify(errors));
+
+    // Directory scan: same dedupe, custom-named state inside the seed excluded.
+    await rm(path.join(dir, "manifest.json"));
+    await rm(path.join(dir, "copy.json"));
+    const scanErrors = [];
+    assert.deepEqual(await listSeedPacksDetailed(dir, scanErrors, { statePath }), ["a.json"]);
+    assert.ok(scanErrors.some((e) => e.pack === "custom-state.json"
+      && e.reason === "pack_is_state_file"), JSON.stringify(scanErrors));
+    const summary = await runScrutiny({ seedDir: dir, statePath });
+    assert.equal(summary.packs, 1);
+    assert.equal(summary.dtus, 1, "hardlinked pack scrutinised once");
+  });
+});
+
+describe("scrutiny cure7 — inside-seed swap identity", () => {
+  it("a pack swapped to a different in-seed pack after listing is refused", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "scrutiny-"));
+    await writeFile(path.join(dir, "manifest.json"),
+      JSON.stringify({ packs: [{ file: "a.json" }, { file: "b.json" }] }));
+    await writeFile(path.join(dir, "a.json"),
+      JSON.stringify([dtu("a", ["Meaning is what a life makes of its limits a"])]));
+    await writeFile(path.join(dir, "b.json"),
+      JSON.stringify([dtu("b", ["Meaning is what a life makes of its limits b"])]));
+    const summary = await runScrutiny({ seedDir: dir, deps: {
+      fileHooks: { onPacksListed: async () => {
+        await rm(path.join(dir, "a.json"));
+        await symlink(path.join(dir, "b.json"), path.join(dir, "a.json"));
+      } },
+    } });
+    assert.equal(summary.packs, 1, "b processed once, not twice under a's name");
+    assert.equal(summary.dtus, 1);
+    assert.equal(summary.results[0].id, "b");
+    assert.ok(summary.errors.some((e) => e.pack === "a.json"
+      && /pack_changed_during_run/.test(e.reason)), JSON.stringify(summary.errors));
+  });
+
+  it("a missing pack appearing as an alias of a listed pack is not processed twice", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "scrutiny-"));
+    await writeFile(path.join(dir, "manifest.json"),
+      JSON.stringify({ packs: [{ file: "a.json" }, { file: "b.json" }] }));
+    await writeFile(path.join(dir, "b.json"),
+      JSON.stringify([dtu("b", ["Meaning is what a life makes of its limits"])]));
+    const summary = await runScrutiny({ seedDir: dir, deps: {
+      fileHooks: { onPacksListed: async () => {
+        await link(path.join(dir, "b.json"), path.join(dir, "a.json"));
+      } },
+    } });
+    assert.equal(summary.packs, 1);
+    assert.equal(summary.dtus, 1);
+    assert.ok(summary.errors.some((e) => /pack_duplicate_identity/.test(e.reason)),
+      JSON.stringify(summary.errors));
+  });
+
+  it("a manifest swapped inside the seed, or appearing during scan, scans nothing", async () => {
+    const dir = await seedDirWith([dtu("d1", ["Meaning is what a life makes of its limits"])]);
+    await writeFile(path.join(dir, "other.json"),
+      JSON.stringify({ packs: [{ file: "pack.json" }] }));
+    const swapped = await runScrutiny({ seedDir: dir, deps: {
+      fileHooks: { onManifestChecked: async () => {
+        await rm(path.join(dir, "manifest.json"));
+        await symlink(path.join(dir, "other.json"), path.join(dir, "manifest.json"));
+      } },
+    } });
+    assert.equal(swapped.packs, 0);
+    assert.ok(swapped.errors.some((e) => e.reason === "manifest_changed_during_scan"),
+      JSON.stringify(swapped.errors));
+
+    const dir2 = await seedDirWith([dtu("d1", ["Meaning is what a life makes of its limits"])]);
+    await rm(path.join(dir2, "manifest.json"));
+    const errors = [];
+    const packs = await listSeedPacksDetailed(dir2, errors, {
+      onScanComplete: async () => {
+        await writeFile(path.join(dir2, "manifest.json"), JSON.stringify({ packs: [] }));
+      },
+    });
+    assert.deepEqual(packs, [], "a manifest appearing mid-scan is authoritative");
+    assert.ok(errors.some((e) => e.reason === "manifest_changed_during_scan"),
+      JSON.stringify(errors));
+  });
+});
+
+describe("scrutiny cure7 — margin utilization and tolerance overflow", () => {
+  it("an overflowing quotient does not let any utilization pass", async () => {
+    const spec = { solverId: "math.symbolic", expected: { result: 4 } };
+    const claim = dtu("d1", [], { machine: { numericCheck: spec } });
+    const bad = await checkClaim("the result is 4", claim, {
+      runSelected: async () => ({ status: "FAIL", outputs: { result: 4 }, failures: [
+        { check: "stress", demand: 1e308, capacity: 1e-308, utilization: 2 },
+      ] }),
+    });
+    assert.equal(bad.verdict, "refuted");
+    assert.deepEqual(bad.counterexample, [{ status: "FAIL", outputs: { result: 4 } }],
+      "inconsistent overflow margin dropped, never laundered");
+    const good = await checkClaim("the result is 4", claim, {
+      runSelected: async () => ({ status: "FAIL", outputs: { result: 4 }, failures: [
+        { check: "stress", demand: 1.79e308, capacity: 0.995, utilization: 1.79e308 },
+      ] }),
+    });
+    assert.deepEqual(good.counterexample,
+      [{ check: "stress", demand: 1.79e308, capacity: 0.995, utilization: 1.79e308 }],
+      "a utilization consistent with the unrepresentable quotient is kept");
+  });
+
+  it("opposite-signed extremes do not overflow the tolerance comparison", async () => {
+    const wide = { solverId: "math.symbolic", expected: { result: -1e308 }, tolerance: 1e308 };
+    const inside = await checkClaim("x", dtu("d1", [], { machine: { numericCheck: wide } }), {
+      runSelected: async () => ({ status: "PASS", outputs: { result: 1e308 } }),
+    });
+    assert.equal(inside.verdict, "proved", "scaled difference 2 is within tolerance 1e308");
+    const narrow = { ...wide, tolerance: 1 };
+    const outside = await checkClaim("x", dtu("d1", [], { machine: { numericCheck: narrow } }), {
+      runSelected: async () => ({ status: "PASS", outputs: { result: 1e308 } }),
+    });
+    assert.equal(outside.verdict, "refuted");
+  });
+});
+
+describe("scrutiny cure7 — state prune recency and report", () => {
+  it("serialising for prune does not mutate the live cache", () => {
+    const state = { version: SCRUTINY_VERSION, dtus: {},
+      claims: { a: { pad: "x".repeat(MAX_STATE_BYTES) } } };
+    const { text, pruned, prunedClaimKeys } = serializeStateBounded(state);
+    assert.equal(pruned, 1);
+    assert.deepEqual(prunedClaimKeys, ["a"]);
+    assert.ok(Buffer.byteLength(text) <= MAX_STATE_BYTES);
+    assert.ok(Object.hasOwn(state.claims, "a"),
+      "entries drop only when the caller commits after a persisted save");
+  });
+
+  it("a cache hit refreshes recency so the used record survives pruning, reported with total", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "scrutiny-"));
+    const oldClaim = "Meaning is what a life makes of its limits";
+    const oldDtu = dtu("old", [oldClaim]);
+    const newDtu = dtu("new", [`${oldClaim} ${"z".repeat(30_000)}`]);
+    await writeFile(path.join(dir, "manifest.json"),
+      JSON.stringify({ packs: [{ file: "pack.json" }] }));
+    await writeFile(path.join(dir, "pack.json"), JSON.stringify([oldDtu, newDtu]));
+    const hash = dtuHash(oldDtu);
+    const dtus = { [`old\u0000${hash}`]: { hash, record: {
+      verdict: "not_checkable", hash, version: SCRUTINY_VERSION, scope: "private",
+      checkedAt: new Date().toISOString(), engine: null,
+      claims: [{ claim: oldClaim, verdict: "not_checkable", formalisation: null,
+        engine: null, counterexample: null, reason: "no_formal_content",
+        version: SCRUTINY_VERSION }],
+    } } };
+    for (let i = 0; i < 2700; i += 1) {
+      dtus[`filler-${i}`] = { hash: "x", record: { pad: "y".repeat(6000) } };
+    }
+    const state = { version: SCRUTINY_VERSION, dtus, claims: {} };
+    const padLen = MAX_STATE_BYTES - Buffer.byteLength(JSON.stringify(state)) - 10_000;
+    assert.ok(padLen > 0, `fixture under bound by ${padLen}`);
+    dtus.adjust = { hash: "x", record: { pad: "y".repeat(padLen) } };
+    const statePath = path.join(dir, "state.json");
+    await writeFile(statePath, JSON.stringify(state));
+    assert.ok((await stat(statePath)).size <= MAX_STATE_BYTES);
+
+    const summary = await runScrutiny({ seedDir: dir, statePath });
+    assert.equal(summary.skippedUnchanged, 1, "old record was a cache hit");
+    assert.ok(summary.statePruned > 0, JSON.stringify(summary.errors));
+    const notice = summary.errors.find((e) => /state_pruned/.test(e.reason));
+    assert.ok(notice && notice.reason.includes(`${summary.statePruned} total this run`),
+      JSON.stringify(summary.errors));
+    assert.ok((await stat(statePath)).size <= MAX_STATE_BYTES);
+    const persisted = JSON.parse(await readFile(statePath, "utf8"));
+    assert.ok(Object.hasOwn(persisted.dtus, `old\u0000${hash}`),
+      "recently used record survives pruning");
+    assert.ok(!Object.hasOwn(persisted.dtus, "filler-0"),
+      "least-recently-used filler pruned first");
+    const rerun = await runScrutiny({ seedDir: dir, statePath });
+    assert.equal(rerun.stateRecovered, false);
+    assert.ok(rerun.skippedUnchanged >= 1, "surviving record still skips");
+  });
+});
+
+describe("scrutiny cure7 — state symlink write-through", () => {
+  it("saves write through a load-time state symlink; dangling and corrupt targets are handled", async () => {
+    const dir = await seedDirWith([dtu("d1", ["Meaning is what a life makes of its limits"])]);
+    const target = path.join(dir, "real-state.json");
+    const statePath = path.join(dir, "state.json");
+    await writeFile(target, JSON.stringify({ version: SCRUTINY_VERSION, dtus: {}, claims: {} }));
+    await symlink(target, statePath);
+    let summary = await runScrutiny({ seedDir: dir, statePath });
+    assert.equal(summary.verdicts.not_checkable, 1);
+    assert.equal(await readlink(statePath), target, "symlink intact");
+    assert.ok(Object.keys(JSON.parse(await readFile(target, "utf8")).dtus).length > 0,
+      "record persisted through the symlink target");
+
+    const dir2 = await seedDirWith([dtu("d1", ["Meaning is what a life makes of its limits"])]);
+    const target2 = path.join(dir2, "real-state.json");
+    const statePath2 = path.join(dir2, "state.json");
+    await symlink(target2, statePath2);
+    summary = await runScrutiny({ seedDir: dir2, statePath: statePath2 });
+    assert.equal(summary.verdicts.not_checkable, 1);
+    assert.equal(await readlink(statePath2), target2, "dangling symlink intact");
+    assert.ok(Object.keys(JSON.parse(await readFile(target2, "utf8")).dtus).length > 0,
+      "dangling target created");
+
+    const dir3 = await seedDirWith([dtu("d1", ["Meaning is what a life makes of its limits"])]);
+    const target3 = path.join(dir3, "real-state.json");
+    const statePath3 = path.join(dir3, "state.json");
+    await writeFile(target3, "{corrupt!!!");
+    await symlink(target3, statePath3);
+    summary = await runScrutiny({ seedDir: dir3, statePath: statePath3 });
+    assert.equal(summary.stateRecovered, true);
+    assert.equal(await readFile(target3, "utf8"), "{corrupt!!!", "corrupt target untouched");
+    assert.ok(!(await lstat(statePath3)).isSymbolicLink(),
+      "quarantined symlink replaced by fresh state");
+    assert.ok((await readdir(dir3)).some((n) => n.includes(".corrupt-")),
+      "symlink preserved under quarantine name");
   });
 });
