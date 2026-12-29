@@ -44,6 +44,7 @@ import {
   type ModelState,
   type PartMaterial,
   type TextureSlot,
+  type TextureTransformState,
 } from './parts';
 
 export const MAX_GLB_BYTES = 64 * 1024 * 1024;
@@ -68,72 +69,186 @@ export function inspectGlbBytes(data: ArrayBuffer): { triangles: number } {
   if (view.getUint32(16, true) !== 0x4e4f534a || 20 + jsonLength > data.byteLength) {
     throw new Error('This GLB file is malformed.');
   }
-  let json: {
-    asset?: { version?: string };
-    buffers?: Array<{ uri?: string }>;
-    images?: Array<{ uri?: string }>;
-    accessors?: Array<{ count?: number }>;
-    meshes?: Array<{ primitives?: Array<{ mode?: number; indices?: number; attributes?: { POSITION?: number } }> }>;
-    extensionsRequired?: string[];
-    extensionsUsed?: string[];
-    nodes?: Array<{ extensions?: Record<string, unknown> }>;
-  };
+  const malformed = () => new Error('This GLB file is malformed.');
+  let json: Record<string, unknown>;
   try {
     json = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 20, jsonLength)));
   } catch {
-    throw new Error('This GLB file is malformed.');
+    throw malformed();
   }
-  if (!String(json.asset?.version || '').startsWith('2')) {
+  // Malformed TYPES get the same honest malformed error, never a raw
+  // TypeError from walking a string/object where an array belongs.
+  const isObj = (v: unknown): v is Record<string, unknown> =>
+    Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+  if (!isObj(json) || !isObj(json.asset)
+    || typeof json.asset.version !== 'string' || !json.asset.version.startsWith('2')) {
     throw new Error('This file is not a glTF 2.0 model.');
   }
-  for (const list of [json.buffers, json.images]) {
-    for (const entry of list || []) {
-      if (typeof entry?.uri === 'string' && entry.uri && !entry.uri.startsWith('data:')) {
+  const objList = (value: unknown): Array<Record<string, unknown>> => {
+    if (value === undefined) return [];
+    if (!Array.isArray(value) || value.some((e) => !isObj(e))) throw malformed();
+    return value as Array<Record<string, unknown>>;
+  };
+  const buffers = objList(json.buffers);
+  const images = objList(json.images);
+  const accessors = objList(json.accessors);
+  const meshes = objList(json.meshes);
+  const nodes = objList(json.nodes);
+  const scenes = objList(json.scenes);
+  for (const key of ['extensionsUsed', 'extensionsRequired'] as const) {
+    if (json[key] !== undefined
+      && (!Array.isArray(json[key]) || (json[key] as unknown[]).some((e) => typeof e !== 'string'))) {
+      throw malformed();
+    }
+  }
+  const extensionsUsed = (json.extensionsUsed as string[] | undefined) || [];
+  const extensionsRequired = (json.extensionsRequired as string[] | undefined) || [];
+  for (const list of [buffers, images]) {
+    for (const entry of list) {
+      if (entry.uri !== undefined && typeof entry.uri !== 'string') throw malformed();
+      if (typeof entry.uri === 'string' && entry.uri && !entry.uri.startsWith('data:')) {
         throw new Error('This model references external files, which the editor will not fetch. Export it as a self-contained GLB first.');
       }
     }
   }
-  if ((json.extensionsRequired || []).includes('KHR_draco_mesh_compression')) {
+  if (extensionsRequired.includes('KHR_draco_mesh_compression')) {
     throw new Error('This model uses Draco compression, which the editor cannot decode yet.');
   }
   // GPU instancing would silently collapse to one copy in the editor
   // (and bypass the triangle budget uncounted): refuse it.
-  if ([...(json.extensionsUsed || []), ...(json.extensionsRequired || [])].includes('EXT_mesh_gpu_instancing')
-    || (json.nodes || []).some((n) => n?.extensions?.EXT_mesh_gpu_instancing)) {
+  if ([...extensionsUsed, ...extensionsRequired].includes('EXT_mesh_gpu_instancing')
+    || nodes.some((n) => isObj(n.extensions) && n.extensions.EXT_mesh_gpu_instancing)) {
     throw new Error('This model uses GPU instancing, which the editor cannot preserve yet.');
   }
-  let triangles = 0;
-  for (const mesh of json.meshes || []) {
-    for (const prim of mesh.primitives || []) {
-      const mode = prim.mode ?? 4;
-      if (!Number.isInteger(mode) || mode < 0 || mode > 6) {
-        throw new Error('This GLB file is malformed.');
+  for (const accessor of accessors) {
+    if (!Number.isInteger(accessor.count) || (accessor.count as number) < 0) throw malformed();
+  }
+  const refOk = (ref: unknown, list: unknown[]): ref is number =>
+    Number.isInteger(ref) && (ref as number) >= 0 && (ref as number) < list.length;
+  const meshTriangles: number[] = [];
+  for (const mesh of meshes) {
+    if (!Array.isArray(mesh.primitives) || mesh.primitives.length === 0
+      || mesh.primitives.some((prim) => !isObj(prim))) throw malformed();
+    let meshTotal = 0;
+    for (const prim of mesh.primitives as Array<Record<string, unknown>>) {
+      const mode = (prim.mode as number | undefined) ?? 4;
+      if (!Number.isInteger(mode) || mode < 0 || mode > 6) throw malformed();
+      if (prim.attributes !== undefined && !isObj(prim.attributes)) throw malformed();
+      const attributes = (prim.attributes || {}) as Record<string, unknown>;
+      for (const ref of Object.values(attributes)) {
+        if (!refOk(ref, accessors)) throw malformed();
       }
-      const accessorAt = (ref: number | undefined) => {
+      const accessorAt = (ref: unknown) => {
         if (ref === undefined) return null;
-        if (!Number.isInteger(ref) || ref < 0 || ref >= (json.accessors?.length ?? 0)) return undefined;
-        return json.accessors?.[ref] ?? null;
+        if (!refOk(ref, accessors)) return undefined;
+        return accessors[ref];
       };
       const idx = accessorAt(prim.indices);
-      const pos = accessorAt(prim.attributes?.POSITION);
-      if (idx === undefined || pos === undefined) throw new Error('This GLB file is malformed.');
+      const pos = accessorAt(attributes.POSITION);
+      if (idx === undefined || pos === undefined) throw malformed();
       const count = idx ? idx.count : pos ? pos.count : NaN;
-      if (!Number.isInteger(count) || (count as number) < 0) {
-        throw new Error('This GLB file is malformed.');
-      }
-      if (mode === 4) triangles += Math.floor((count as number) / 3);
-      else if (mode === 5 || mode === 6) triangles += Math.max(0, (count as number) - 2); // strip / fan
+      if (!Number.isInteger(count) || (count as number) < 0) throw malformed();
+      if (mode === 4) meshTotal += Math.floor((count as number) / 3);
+      else if (mode === 5 || mode === 6) meshTotal += Math.max(0, (count as number) - 2);
       else {
-        // Points/lines have no triangle representation in the editor;
-        // refuse instead of silently dropping them.
         throw new Error('This model contains points or lines, which the editor cannot preserve yet.');
       }
-      if (triangles > MAX_GLB_TRIANGLES) {
-        throw new Error(`This model has over ${MAX_GLB_TRIANGLES.toLocaleString()} triangles and is too large for the editor.`);
+    }
+    meshTriangles.push(meshTotal);
+  }
+  // Node multiplicity: a mesh referenced by N nodes becomes N parts, so
+  // the budget counts every scene-graph visit. Memoised subtree counts;
+  // cycles are malformed; no scenes falls back to mesh-once counting.
+  let triangles: number;
+  if (scenes.length === 0) {
+    triangles = meshTriangles.reduce((a, b) => a + b, 0);
+  } else {
+    if (json.scene !== undefined && !refOk(json.scene, scenes)) throw malformed();
+    for (const scene of scenes) {
+      if (scene.nodes !== undefined
+        && (!Array.isArray(scene.nodes) || scene.nodes.some((r) => !refOk(r, nodes)))) {
+        throw malformed();
       }
     }
+    for (const node of nodes) {
+      if (node.mesh !== undefined && !refOk(node.mesh, meshes)) throw malformed();
+      if (node.children !== undefined
+        && (!Array.isArray(node.children) || node.children.some((r) => !refOk(r, nodes)))) {
+        throw malformed();
+      }
+    }
+    const memo = new Map<number, number>();
+    const visiting = new Set<number>();
+    const subtree = (nodeIndex: number): number => {
+      const cached = memo.get(nodeIndex);
+      if (cached !== undefined) return cached;
+      if (visiting.has(nodeIndex)) throw malformed();
+      visiting.add(nodeIndex);
+      const node = nodes[nodeIndex];
+      let total = node.mesh !== undefined ? meshTriangles[node.mesh as number] : 0;
+      for (const child of (node.children as number[] | undefined) || []) {
+        total += subtree(child);
+        if (total > MAX_GLB_TRIANGLES) break;
+      }
+      visiting.delete(nodeIndex);
+      memo.set(nodeIndex, total);
+      return total;
+    };
+    triangles = 0;
+    for (const scene of scenes) {
+      for (const root of (scene.nodes as number[] | undefined) || []) {
+        triangles += subtree(root);
+        if (triangles > MAX_GLB_TRIANGLES) break;
+      }
+      if (triangles > MAX_GLB_TRIANGLES) break;
+    }
+  }
+  if (triangles > MAX_GLB_TRIANGLES) {
+    throw new Error(`This model has over ${MAX_GLB_TRIANGLES.toLocaleString()} triangles and is too large for the editor.`);
   }
   return { triangles };
+}
+
+/**
+ * Bounded fetch for owned-record bytes: content-length pre-check plus a
+ * streaming cap, so a huge/corrupt source record cannot exhaust memory
+ * before inspectGlbBytes ever runs. Never an unbounded arrayBuffer().
+ */
+export async function fetchBoundedArrayBuffer(
+  url: string,
+  limit: number = MAX_GLB_BYTES,
+  fetchFn: typeof fetch = fetch,
+): Promise<ArrayBuffer> {
+  const res = await fetchFn(url, { credentials: 'include' });
+  if (!res.ok) throw new Error(`Could not load that file (${res.status}).`);
+  const declared = Number(res.headers?.get?.('content-length'));
+  if (Number.isFinite(declared) && declared > limit) {
+    throw new Error(`That file is larger than ${Math.round(limit / (1024 * 1024))} MB and cannot be opened in the editor.`);
+  }
+  if (res.body && typeof res.body.getReader === 'function') {
+    const reader = res.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.length;
+      if (total > limit) {
+        try { await reader.cancel(); } catch { /* already closed */ }
+        throw new Error(`That file is larger than ${Math.round(limit / (1024 * 1024))} MB and cannot be opened in the editor.`);
+      }
+      chunks.push(value);
+    }
+    const out = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) { out.set(chunk, offset); offset += chunk.length; }
+    return out.buffer;
+  }
+  const buf = await res.arrayBuffer();
+  if (buf.byteLength > limit) {
+    throw new Error(`That file is larger than ${Math.round(limit / (1024 * 1024))} MB and cannot be opened in the editor.`);
+  }
+  return buf;
 }
 
 function sideName(side: number | undefined): MaterialSide {
@@ -167,10 +282,13 @@ function textureToUrl(texture: Texture): string {
 
 const PHYSICAL_MAP_SLOTS = [
   'clearcoatMap', 'clearcoatRoughnessMap', 'clearcoatNormalMap',
-  'transmissionMap', 'thicknessMap', 'specularMap', 'specularColorMap',
+  'transmissionMap', 'thicknessMap', 'specularIntensityMap', 'specularColorMap',
   'sheenColorMap', 'sheenRoughnessMap', 'iridescenceMap',
-  'iridescenceThicknessMap', 'anisotropyMap',
+  'iridescenceThicknessMap', 'anisotropyMap', 'diffuseRoughnessMap',
 ] as const;
+
+// Material maps outside TEXTURE_SLOTS the editor cannot preserve.
+const EXTRA_MAP_SLOTS = ['lightMap', 'bumpMap', 'displacementMap', 'alphaMap', 'envMap'] as const;
 
 function materialState(source: Material | undefined): PartMaterial {
   if (!source) return { ...DEFAULT_MATERIAL, textures: {}, textureSourceIds: {} };
@@ -187,15 +305,35 @@ function materialState(source: Material | undefined): PartMaterial {
       }
     }
   }
+  for (const slot of EXTRA_MAP_SLOTS) {
+    if ((source as unknown as Record<string, unknown>)[slot]) {
+      throw new Error('This model uses material texture maps the editor cannot preserve yet.');
+    }
+  }
   const textures: PartMaterial['textures'] = {};
   const textureChannels: NonNullable<PartMaterial['textureChannels']> = {};
   const textureColorSpaces: NonNullable<PartMaterial['textureColorSpaces']> = {};
+  const textureTransforms: NonNullable<PartMaterial['textureTransforms']> = {};
   for (const slot of TEXTURE_SLOTS) {
     const tex = (source as unknown as Record<string, Texture | null>)[slot];
     if (tex) {
+      const channel = tex.channel ?? 0;
+      // TEXCOORD_2+ has no geometry slot in the editor; sampling UV0
+      // instead would silently corrupt the texture placement.
+      if (!Number.isInteger(channel) || channel < 0 || channel > 1) {
+        throw new Error('This model has a texture on a third UV channel, which the editor cannot preserve yet.');
+      }
       textures[slot] = textureToUrl(tex);
-      textureChannels[slot] = tex.channel ?? 0;
+      textureChannels[slot] = channel;
       textureColorSpaces[slot] = tex.colorSpace ?? '';
+      textureTransforms[slot] = {
+        offset: [tex.offset?.x ?? 0, tex.offset?.y ?? 0],
+        repeat: [tex.repeat?.x ?? 1, tex.repeat?.y ?? 1],
+        rotation: tex.rotation ?? 0,
+        center: [tex.center?.x ?? 0, tex.center?.y ?? 0],
+        wrapS: tex.wrapS,
+        wrapT: tex.wrapT,
+      };
     }
   }
   const phys = source as MeshPhysicalMaterial;
@@ -224,14 +362,26 @@ function materialState(source: Material | undefined): PartMaterial {
       sheenColor: phys.sheenColor ? `#${phys.sheenColor.getHexString()}` : '#000000',
       iridescence: phys.iridescence ?? 0,
       iridescenceIOR: phys.iridescenceIOR ?? 1.3,
+      iridescenceThicknessMinimum: phys.iridescenceThicknessMinimum ?? 100,
+      iridescenceThicknessMaximum: phys.iridescenceThicknessMaximum ?? 400,
       anisotropy: phys.anisotropy ?? 0,
+      anisotropyRotation: phys.anisotropyRotation ?? 0,
+      dispersion: phys.dispersion ?? 0,
+      attenuationDistance: Number.isFinite(phys.attenuationDistance)
+        ? phys.attenuationDistance : null,
+      attenuationColor: phys.attenuationColor
+        ? `#${phys.attenuationColor.getHexString()}` : '#ffffff',
+      clearcoatNormalScale: phys.clearcoatNormalScale
+        ? [phys.clearcoatNormalScale.x, phys.clearcoatNormalScale.y] : [1, 1],
     } : undefined,
+    aoMapIntensity: std.aoMapIntensity ?? 1,
     normalScale: std.normalScale ? [std.normalScale.x, std.normalScale.y] : undefined,
     textures,
     textureSourceIds: {},
     textureLocalImport: false,
     textureChannels,
     textureColorSpaces,
+    textureTransforms,
   };
 }
 
@@ -368,6 +518,8 @@ export async function loadGlbState(data: ArrayBuffer): Promise<ModelState> {
 }
 
 const textureCache = new Map<string, Promise<Texture>>();
+const TEXTURE_CACHE_MAX = 64;
+export const MAX_TEXTURE_BYTES = 32 * 1024 * 1024;
 
 export interface TextureLoadOptions {
   /** UV channel the slot samples (0 = TEXCOORD_0, 1 = TEXCOORD_1). */
@@ -376,26 +528,76 @@ export interface TextureLoadOptions {
    *  maps such as normal/roughness. Forcing srgb on a normal map — the
    *  old behaviour — corrupts it. */
   colorSpace?: string;
+  /** KHR_texture_transform + sampler wrap the slot was authored with. */
+  transform?: TextureTransformState;
 }
 
-export function loadTexture(url: string, opts: TextureLoadOptions = {}): Promise<Texture> {
+/**
+ * Cache identity without embedding the image: a data URL key duplicated
+ * megabytes per slot. Hash + length + load options identify the entry.
+ */
+export function textureCacheKey(url: string, opts: TextureLoadOptions = {}): string {
+  let hash = 5381;
+  for (let i = 0; i < url.length; i++) hash = ((hash << 5) + hash + url.charCodeAt(i)) >>> 0;
+  const t = opts.transform;
+  const transformKey = t
+    ? [t.offset, t.repeat, t.rotation, t.center, t.wrapS, t.wrapT].flat().join(',')
+    : '';
+  return `${opts.channel ?? 0}|${opts.colorSpace ?? 'srgb'}|${transformKey}|${url.length}:${hash.toString(36)}`;
+}
+
+export function loadTexture(
+  url: string,
+  opts: TextureLoadOptions = {},
+  loadAsync: (u: string) => Promise<Texture> = (u) => new TextureLoader().loadAsync(u),
+): Promise<Texture> {
   // Only embedded, local-file, or same-origin owned-record images. Never
   // fetch an arbitrary external URL for a texture.
   if (!/^(data:|blob:|\/api\/)/.test(url)) {
     return Promise.reject(new Error('That texture source is not allowed.'));
   }
   const channel = opts.channel ?? 0;
+  if (!Number.isInteger(channel) || channel < 0 || channel > 1) {
+    return Promise.reject(new Error('That texture uses a UV channel the editor cannot preserve.'));
+  }
   const colorSpace = opts.colorSpace ?? 'srgb';
-  const cacheKey = `${channel}|${colorSpace}|${url}`;
+  const cacheKey = textureCacheKey(url, opts);
   let pending = textureCache.get(cacheKey);
   if (!pending) {
-    pending = new TextureLoader().loadAsync(url).then((tex) => {
+    pending = (async () => {
+      // Owned-record textures are fetched bounded first; the image
+      // element never streams an unbounded response.
+      let loadUrl = url;
+      if (url.startsWith('/api/')) {
+        const bytes = await fetchBoundedArrayBuffer(url, MAX_TEXTURE_BYTES);
+        loadUrl = URL.createObjectURL(new Blob([bytes]));
+      }
+      const tex = await loadAsync(loadUrl);
       tex.flipY = false;
       tex.channel = channel;
       tex.colorSpace = colorSpace as Texture['colorSpace'];
+      const t = opts.transform;
+      if (t) {
+        tex.offset.set(t.offset[0], t.offset[1]);
+        tex.repeat.set(t.repeat[0], t.repeat[1]);
+        tex.rotation = t.rotation;
+        tex.center.set(t.center[0], t.center[1]);
+        tex.wrapS = t.wrapS as Texture['wrapS'];
+        tex.wrapT = t.wrapT as Texture['wrapT'];
+      }
+      tex.needsUpdate = true;
       return tex;
-    });
+    })();
     textureCache.set(cacheKey, pending);
+    // A rejected load must not poison the cache forever: evict it so a
+    // retry (after the record streams again) can succeed.
+    pending.catch(() => {
+      if (textureCache.get(cacheKey) === pending) textureCache.delete(cacheKey);
+    });
+    while (textureCache.size > TEXTURE_CACHE_MAX) {
+      const oldest = textureCache.keys().next().value as string;
+      textureCache.delete(oldest);
+    }
   }
   return pending;
 }
@@ -423,7 +625,10 @@ export function partToMesh(
   if (part.uv1s && part.uv1s.length === (part.positions.length / 3) * 2) {
     geometry.setAttribute('uv1', new BufferAttribute(new Float32Array(part.uv1s), 2));
   }
-  if (part.colors && part.colors.length >= part.positions.length) {
+  // Colour attribute only when vertex colours are ON: exporting COLOR_0
+  // for a vertexColors=false material flips it on at reload (the loader
+  // enables vertex colours from the attribute's presence).
+  if (part.material.vertexColors && part.colors && part.colors.length >= part.positions.length) {
     geometry.setAttribute('color', new BufferAttribute(new Float32Array(part.colors), colorItemSize(part)));
   }
   geometry.setIndex(new BufferAttribute(new Uint32Array(part.indices), 1));
@@ -470,8 +675,18 @@ export function partToMesh(
       sheenColor: new Color(m.physical.sheenColor),
       iridescence: m.physical.iridescence,
       iridescenceIOR: m.physical.iridescenceIOR,
+      iridescenceThicknessMinimum: m.physical.iridescenceThicknessMinimum ?? 100,
+      iridescenceThicknessMaximum: m.physical.iridescenceThicknessMaximum ?? 400,
       anisotropy: m.physical.anisotropy,
+      anisotropyRotation: m.physical.anisotropyRotation ?? 0,
+      dispersion: m.physical.dispersion ?? 0,
+      attenuationDistance: m.physical.attenuationDistance ?? Infinity,
+      attenuationColor: new Color(m.physical.attenuationColor ?? '#ffffff'),
     });
+    if (m.physical.clearcoatNormalScale) {
+      (material as MeshPhysicalMaterial).clearcoatNormalScale = new Vector2(
+        m.physical.clearcoatNormalScale[0], m.physical.clearcoatNormalScale[1]);
+    }
   } else {
     material = new MeshStandardMaterial({
       color: new Color(m.color),
@@ -486,12 +701,17 @@ export function partToMesh(
       vertexColors,
     });
   }
+  if (m.aoMapIntensity !== undefined && (material as MeshStandardMaterial).aoMapIntensity !== undefined) {
+    (material as MeshStandardMaterial).aoMapIntensity = m.aoMapIntensity;
+  }
   if (m.normalScale && (material as MeshStandardMaterial).normalScale) {
     (material as MeshStandardMaterial).normalScale = new Vector2(m.normalScale[0], m.normalScale[1]);
   }
   for (const slot of TEXTURE_SLOTS) {
     const tex = textures[slot];
     const channel = m.textureChannels?.[slot] ?? tex?.channel ?? 0;
+    // Channel >= 2 must never fall back to sampling UV0.
+    if (!Number.isInteger(channel) || channel < 0 || channel > 1) continue;
     const uvAttr = channel === 1 ? geometry.getAttribute('uv1') : geometry.getAttribute('uv');
     if (tex && uvAttr) {
       (material as unknown as Record<string, Texture | null>)[slot] = tex;
@@ -517,12 +737,16 @@ export async function exportGlb(state: ModelState): Promise<ArrayBuffer> {
       const url = part.material.textures[slot];
       if (!url) continue;
       const channel = part.material.textureChannels?.[slot] ?? 0;
+      if (!Number.isInteger(channel) || channel < 0 || channel > 1) {
+        throw new Error(`"${part.name}" has a texture on a third UV channel, which the editor cannot preserve. Remove the texture first.`);
+      }
       if (channel === 1 ? !part.uv1s : !part.uvs) {
         throw new Error(`"${part.name}" has a texture but no UV map for it, so exporting would silently drop the texture. Remove the texture first.`);
       }
       textures[slot] = await loadTexture(url, {
         channel,
         colorSpace: part.material.textureColorSpaces?.[slot] ?? defaultTextureColorSpace(slot),
+        transform: part.material.textureTransforms?.[slot],
       });
     }
     const mesh = partToMesh(part, textures);

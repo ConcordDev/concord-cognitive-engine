@@ -33,13 +33,19 @@ export function parseWalkFixtureParams(
   const parent = q.get('parent') || undefined;
   const url = q.get('url') || undefined;
   const title = q.get('title') || undefined;
-  if (parent && url) {
+  // Parent ids are plain record ids. Anything with a slash, dot-dot,
+  // query/fragment or percent-encoding is a traversal attempt against
+  // the stream URL (the raw form once let ../ segments ride through
+  // URL normalisation to a different endpoint) — reject it outright
+  // and fall back to the local-import fixture.
+  const safeParent = parent !== undefined
+    && /^[A-Za-z0-9][A-Za-z0-9._~-]*$/.test(parent)
+    && !parent.includes('..');
+  if (parent && url && safeParent) {
     const encoded = encodeURIComponent(parent);
     const allowed = [
       `/api/artifact/${encoded}/stream`,
       `/api/media/${encoded}/stream`,
-      `/api/artifact/${parent}/stream`,
-      `/api/media/${parent}/stream`,
     ];
     if (allowed.includes(url)) {
       return { gated: false, parentDtuId: parent, sourceUrl: url, title, localImport: false };

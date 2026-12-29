@@ -271,9 +271,9 @@ test("licence: most restrictive of parent + merged/texture sources wins", async 
   assert.equal(mostRestrictiveLicenseClass(["tradeable", "in_game_only"]), "in_game_only");
   assert.equal(mostRestrictiveLicenseClass(["tradeable", "unknown"]), "unknown");
   assert.equal(mostRestrictiveLicenseClass(["in_game_only", "blocked_pending"]), "blocked_pending");
-  const p = { id: "p1", title: "Free", ownerId: "user-1", artifact: { type: "model/gltf-binary" },
+  const p = { id: "p1", title: "Free", ownerId: "user-1", artifact: { type: "model/gltf-binary", diskPath: "/fixture.glb" },
     meta: { version: 1, license_class: "tradeable", source: "concord" }, lineage: { parents: [], children: [] } };
-  const blocked = { id: "s1", title: "Blocked", ownerId: "user-1", artifact: { type: "model/gltf-binary" },
+  const blocked = { id: "s1", title: "Blocked", ownerId: "user-1", artifact: { type: "model/gltf-binary", diskPath: "/fixture.glb" },
     meta: { license_class: "blocked_pending", source: "meshy", isRawAsset: true }, lineage: { parents: [], children: [] } };
   const deps = fakeDeps(p); deps.STATE.dtus.set("s1", blocked);
   const result = await saveModelVersion({ deps, userId: "user-1", parent: p, sources: [blocked], glbBytes: glbBytes() });
@@ -286,7 +286,7 @@ test("licence: most restrictive of parent + merged/texture sources wins", async 
 });
 
 test("licence: local file import is honestly unknown and cannot be upgraded by markers", async () => {
-  const p = { id: "p1", title: "Free", ownerId: "user-1", artifact: { type: "model/gltf-binary" },
+  const p = { id: "p1", title: "Free", ownerId: "user-1", artifact: { type: "model/gltf-binary", diskPath: "/fixture.glb" },
     meta: { version: 1, license_class: "tradeable", source: "concord" }, lineage: { parents: [], children: [] } };
   const deps = fakeDeps(p);
   const result = await saveModelVersion({ deps, userId: "user-1", parent: p, localImport: true, glbBytes: glbBytes() });
@@ -297,7 +297,7 @@ test("licence: local file import is honestly unknown and cannot be upgraded by m
 });
 
 test("lineage: version is server-derived monotonic, client spoof ignored, children updated", async () => {
-  const p = parent(); p.artifact = { type: "model/gltf-binary" };
+  const p = parent(); p.artifact = { type: "model/gltf-binary", diskPath: "/fixture.glb" };
   const deps = fakeDeps(p);
   // Existing sibling at version 7 (parent meta says 2): next must be 8.
   deps.STATE.dtus.set("sib", { id: "sib", ownerId: "user-1", meta: { parentDtuId: "dtu-parent", version: 7 }, lineage: { parents: ["dtu-parent"], children: [] } });
@@ -353,7 +353,7 @@ test("inspectGlb refuses external URIs, malformed and over-budget models", () =>
 });
 
 function aiDeps({ sparks = 100, fetchImpl, env = {} } = {}) {
-  const p = parent(); p.artifact = { type: "model/gltf-binary" };
+  const p = parent(); p.artifact = { type: "model/gltf-binary", diskPath: "/fixture.glb" };
   const db = new Database(":memory:");
   db.exec(`CREATE TABLE users (id TEXT PRIMARY KEY, sparks INTEGER NOT NULL DEFAULT 0);
            CREATE TABLE sparks_ledger (id TEXT PRIMARY KEY, user_id TEXT, delta INTEGER, reason TEXT, world_id TEXT);
@@ -429,7 +429,7 @@ test("save route rejects non-model parent and unowned declared source, malformed
   const r1 = fakeRes();
   await routes.get("POST /api/model-editor/save-version")(mkReq({ "x-parent-dtu-id": "img1" }, glbBytes()), r1);
   assert.equal(r1.statusCode, 422);
-  const p = parent(); p.artifact = { type: "model/gltf-binary" };
+  const p = parent(); p.artifact = { type: "model/gltf-binary", diskPath: "/fixture.glb" };
   deps.STATE.dtus.set(p.id, p);
   const r2 = fakeRes();
   await routes.get("POST /api/model-editor/save-version")(
@@ -585,8 +585,11 @@ test("cure2: AI timeout stays armed through trickling body — refund, no held r
 });
 
 test("cure2: AI timeout during save refunds the reservation", async () => {
-  const { db, deps } = aiDeps({ fetchImpl: okUpstream, env: { MODEL_EDITOR_AI_TIMEOUT_MS: "1000" } });
-  deps.normalizeGlb = () => new Promise(() => {}); // save hangs
+  const { p, db, deps } = aiDeps({ fetchImpl: okUpstream, env: { MODEL_EDITOR_AI_TIMEOUT_MS: "1000" } });
+  let releaseStore;
+  deps.storeArtifact = (id, bytes, mime, filename) => new Promise((resolve) => {
+    releaseStore = () => resolve({ type: mime, sizeBytes: bytes.length, hash: `sha256:${id}`, filename });
+  }); // save hangs in storage
   const routes = harness(deps);
   const res = fakeRes();
   const started = Date.now();
@@ -595,4 +598,277 @@ test("cure2: AI timeout during save refunds the reservation", async () => {
   assert.equal(res.statusCode, 504);
   assert.equal(db.prepare("SELECT sparks FROM users WHERE id='user-1'").get().sparks, 100, "refunded");
   assert.equal(db.prepare("SELECT status FROM model_editor_ai_usage").get().status, "refunded");
+  // The abandoned save finishing later must not insert after the refund.
+  releaseStore();
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(deps.STATE.dtus.size, 1, "no post-refund insert");
+  assert.deepEqual(p.lineage.children, [], "no post-refund lineage");
+});
+
+// ── Cure3 pins (re-audit send-back) ──────────────────────────────────────
+import { getEventListeners } from "node:events";
+import { decodeTitleHeader, hasBytes, normalizeGlbBytes, recordMime } from "../lib/model-editor-routes.js";
+
+const physicalGlb = (extra = {}) => glbWithJson({
+  asset: { version: "2.0" },
+  extensionsUsed: ["KHR_materials_clearcoat", "KHR_materials_unlit", "KHR_texture_transform"],
+  scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }],
+  meshes: [{ primitives: [{ attributes: { POSITION: 0 }, material: 0 }] }],
+  accessors: [{ count: 3 }],
+  materials: [{ extensions: {
+    KHR_materials_clearcoat: { clearcoatFactor: 0.8 },
+    KHR_materials_unlit: {},
+  } }],
+  ...extra,
+});
+
+test("cure3 P1: normalize preserves KHR physical/unlit extensions verbatim (no WebP)", async () => {
+  let normalizeCalls = 0;
+  const strippingNormalize = async () => { normalizeCalls += 1; return { ok: true }; };
+  const bytes = physicalGlb();
+  const out = await normalizeGlbBytes(bytes, strippingNormalize);
+  assert.equal(out.ok, true);
+  assert.equal(normalizeCalls, 0, "core re-write would strip the extensions; it must not run");
+  assert.ok(out.bytes.equals(bytes), "stored bytes are the authored bytes");
+  const json = JSON.parse(out.bytes.subarray(20, 20 + out.bytes.readUInt32LE(12)).toString());
+  assert.deepEqual(json.extensionsUsed,
+    ["KHR_materials_clearcoat", "KHR_materials_unlit", "KHR_texture_transform"]);
+  assert.equal(json.materials[0].extensions.KHR_materials_clearcoat.clearcoatFactor, 0.8);
+  // And through a full save, the stored record's bytes keep them.
+  const p = glbRecord("p1");
+  const deps = fakeDeps(p);
+  let stored = null;
+  deps.storeArtifact = async (id, b, mime, filename) => {
+    stored = b;
+    return { type: mime, sizeBytes: b.length, hash: `sha256:${id}`, filename };
+  };
+  deps.normalizeGlb = strippingNormalize;
+  const result = await saveModelVersion({ deps, userId: "user-1", parent: p, glbBytes: bytes });
+  assert.equal(result.ok, true);
+  assert.ok(stored.includes("KHR_materials_unlit"));
+});
+
+test("cure3 P1: WebP + other extensions is an honest refusal; WebP alone converts; required refused", async () => {
+  const webpPhysical = physicalGlb({
+    extensionsUsed: ["EXT_texture_webp", "KHR_materials_clearcoat"],
+    images: [{ mimeType: "image/webp", bufferView: 0 }],
+    textures: [{ extensions: { EXT_texture_webp: { source: 0 } } }],
+  });
+  const refused = await normalizeGlbBytes(webpPhysical, async () => ({ ok: true }));
+  assert.equal(refused.ok, false);
+  assert.equal(refused.reason, "unsupported_extension_with_webp");
+
+  const webpOnly = glbWithJson({
+    asset: { version: "2.0" }, extensionsUsed: ["EXT_texture_webp"],
+    images: [{ mimeType: "image/webp", bufferView: 0 }],
+    textures: [{ extensions: { EXT_texture_webp: { source: 0 } } }],
+  });
+  let calls = 0;
+  const converted = await normalizeGlbBytes(webpOnly, async (src, dest) => {
+    calls += 1;
+    const fs = await import("fs");
+    await fs.promises.copyFile(src, dest);
+    return { ok: true };
+  });
+  assert.equal(converted.ok, true);
+  assert.equal(calls, 1, "WebP-only still goes through conversion");
+
+  const required = physicalGlb({ extensionsRequired: ["KHR_materials_clearcoat"] });
+  const reqOut = await normalizeGlbBytes(required, async () => ({ ok: true }));
+  assert.equal(reqOut.ok, false);
+  assert.equal(reqOut.reason, "unsupported_required_extension");
+
+  // Save route surfaces the refusal as a 422 code, nothing stored.
+  const p = glbRecord("p1");
+  const deps = fakeDeps(p);
+  const routes = harness(deps);
+  const res = fakeRes();
+  await routes.get("POST /api/model-editor/save-version")(
+    { user: { id: "user-1" }, headers: { "x-parent-dtu-id": "p1" },
+      [Symbol.asyncIterator]: async function* () { yield webpPhysical; } }, res);
+  assert.equal(res.statusCode, 422);
+  assert.equal(res.body.error, "unsupported_extension_with_webp");
+  assert.equal(deps.STATE.dtus.size, 1);
+});
+
+test("cure3 P1: triangle budget counts node multiplicity (shared mesh, reused subtree, cycle)", () => {
+  const shared = glbWithJson({ asset: { version: "2.0" },
+    scenes: [{ nodes: [0, 1] }],
+    nodes: [{ mesh: 0 }, { mesh: 0 }],
+    accessors: [{ count: 9 }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }] });
+  assert.equal(inspectGlb(shared).triangles, 6, "3-triangle mesh on 2 nodes = 6");
+  const reusedSubtree = glbWithJson({ asset: { version: "2.0" },
+    scenes: [{ nodes: [0, 1] }],
+    nodes: [{ children: [2] }, { children: [2] }, { mesh: 0 }],
+    accessors: [{ count: 9 }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }] });
+  assert.equal(inspectGlb(reusedSubtree).triangles, 6);
+  const overByMultiplicity = glbWithJson({ asset: { version: "2.0" },
+    scenes: [{ nodes: [0, 1] }],
+    nodes: [{ mesh: 0 }, { mesh: 0 }],
+    accessors: [{ count: 9_000_000 }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }] });
+  assert.equal(inspectGlb(overByMultiplicity).error, "too_many_triangles",
+    "3M triangles x2 nodes busts the 5M budget");
+  const cyclic = glbWithJson({ asset: { version: "2.0" },
+    scenes: [{ nodes: [0] }],
+    nodes: [{ children: [1] }, { children: [0] }],
+    accessors: [{ count: 3 }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }] });
+  assert.equal(inspectGlb(cyclic).ok, false);
+  assert.equal(inspectGlb(cyclic).status, 400);
+});
+
+test("cure3 P2: abort listeners are cleaned up after a multi-chunk upstream body", async () => {
+  let capturedSignal = null;
+  const chunked = async (url, opts) => {
+    capturedSignal = opts.signal;
+    const full = glbBytes();
+    let sent = 0;
+    return { ok: true, headers: { get: () => null },
+      body: { getReader: () => ({
+        read: async () => {
+          if (sent >= 8) return { done: true };
+          const slice = full.subarray(
+            Math.floor((full.length / 8) * sent),
+            sent === 7 ? full.length : Math.floor((full.length / 8) * (sent + 1)));
+          sent += 1;
+          return { done: false, value: new Uint8Array(slice) };
+        },
+        cancel: async () => {},
+      }) } };
+  };
+  const { deps } = aiDeps({ fetchImpl: chunked });
+  const routes = harness(deps);
+  const res = fakeRes();
+  await routes.get("POST /api/model-editor/ai/:op")(aiReq(), res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(getEventListeners(capturedSignal, "abort").length, 0,
+    "no per-chunk abort listener leaks");
+});
+
+test("cure3 P2: kind/hasBytes/mime consistency across picker, parent and sources", async () => {
+  const hashOnly = { id: "hash-only", title: "H", ownerId: "user-1",
+    artifact: { type: "model/gltf-binary", hash: "sha256:abc" },
+    meta: { license_class: "tradeable" }, lineage: { parents: [], children: [] } };
+  const mimeDisagree = { id: "disagree", title: "D", ownerId: "user-1",
+    mimeType: "image/png",
+    artifact: { type: "model/gltf-binary", diskPath: "/x.glb" },
+    meta: { license_class: "tradeable" }, lineage: { parents: [], children: [] } };
+  const mediaDisagree = { id: "media-disagree", title: "M", type: "media", author: "user-1",
+    mediaType: "model", mimeType: "model/gltf-binary",
+    storageRef: { artifactRef: { diskPath: "/x.png", type: "image/png" } },
+    meta: {}, lineage: { parents: [], children: [] } };
+  assert.equal(hasBytes(hashOnly), false, "hash alone streams nothing");
+  assert.equal(recordMime(mimeDisagree), "");
+  assert.equal(isModelRecord(mimeDisagree), false);
+  assert.equal(isTextureRecord(mimeDisagree), false);
+  assert.equal(isModelRecord(mediaDisagree), false);
+
+  const p = glbRecord("p1");
+  const deps = fakeDeps(p);
+  for (const r of [hashOnly, mimeDisagree, mediaDisagree]) deps.STATE.dtus.set(r.id, r);
+  assert.deepEqual(ownedItems(deps.STATE, "user-1", "model").map((m) => m.dtuId), ["p1"],
+    "picker excludes hash-only and mime-disagreeing records");
+  const routes = harness(deps);
+  const handler = routes.get("POST /api/model-editor/save-version");
+  for (const [headers, error] of [
+    [{ "x-parent-dtu-id": "hash-only" }, "parent_no_bytes"],
+    [{ "x-parent-dtu-id": "disagree" }, "parent_not_model"],
+    [{ "x-parent-dtu-id": "p1", "x-merged-source-ids": "hash-only" }, "source_no_bytes"],
+    [{ "x-parent-dtu-id": "p1", "x-texture-source-ids": "disagree" }, "source_kind_mismatch"],
+  ]) {
+    const res = fakeRes();
+    await handler(saveReq(headers), res);
+    assert.equal(res.statusCode, 422, JSON.stringify(headers));
+    assert.equal(res.body.error, error);
+  }
+  assert.equal(deps.STATE.dtus.size, 4, "nothing saved");
+});
+
+test("cure3 P2: creative label in meta.labels classifies (gate sees the saved label)", async () => {
+  const creativeLabel = "Concordia design via ConKay — game item, not a real-world plan.";
+  assert.equal(classifyProvenance({
+    meta: { design_origin: "conkay_creative", label: "some other label", labels: [creativeLabel] },
+  }).hasCreativeLabel, true);
+  // A creative parent carrying another label first: the saved record's
+  // meta.labels must still satisfy the gate.
+  const p = { id: "creative1", title: "Design", ownerId: "user-1", domain: "general",
+    artifact: { type: "model/gltf-binary", diskPath: "/x.glb" },
+    meta: { ownerId: "user-1", version: 1, license_class: "tradeable",
+      design_origin: "conkay_creative", label: "my label", labels: ["my label"] },
+    lineage: { parents: [], children: [] } };
+  const deps = fakeDeps(p);
+  const result = await saveModelVersion({ deps, userId: "user-1", parent: p, glbBytes: glbBytes() });
+  const saved = deps.STATE.dtus.get(result.dtuId);
+  assert.ok(saved.meta.labels.includes(creativeLabel));
+  assert.equal(classifyProvenance(saved).hasCreativeLabel, true);
+  assert.equal(marketplaceLicenseDenial(saved, { enabled: true }), null,
+    "tradeable creative with label in meta.labels is not refused");
+});
+
+test("cure3 P3: malformed GLB types are 4xx generic, never 500", async () => {
+  const malformedJsons = [
+    [], "glb", 42,
+    { asset: "2.0" },
+    { asset: { version: 2 } },
+    { asset: { version: "2.0" }, buffers: {} },
+    { asset: { version: "2.0" }, images: [null] },
+    { asset: { version: "2.0" }, buffers: [{ uri: 42 }] },
+    { asset: { version: "2.0" }, accessors: "x" },
+    { asset: { version: "2.0" }, accessors: [{ count: "9" }] },
+    { asset: { version: "2.0" }, meshes: {} },
+    { asset: { version: "2.0" }, meshes: [{ primitives: "x" }] },
+    { asset: { version: "2.0" }, meshes: [{ primitives: [{ attributes: [] }] }] },
+    { asset: { version: "2.0" }, nodes: "x" },
+    { asset: { version: "2.0" }, scenes: [{ nodes: "x" }] },
+    { asset: { version: "2.0" }, scenes: [{ nodes: [9] }], nodes: [] },
+    { asset: { version: "2.0" }, extensionsUsed: "KHR_materials_unlit" },
+    { asset: { version: "2.0" }, extensionsRequired: [42] },
+  ];
+  for (const json of malformedJsons) {
+    const out = inspectGlb(glbWithJson(json));
+    assert.equal(out.ok, false, JSON.stringify(json));
+    assert.ok(out.status >= 400 && out.status < 500, `4xx for ${JSON.stringify(json)}`);
+  }
+  const p = glbRecord("p1");
+  const deps = fakeDeps(p);
+  const routes = harness(deps);
+  const res = fakeRes();
+  await routes.get("POST /api/model-editor/save-version")(
+    { user: { id: "user-1" }, headers: { "x-parent-dtu-id": "p1" },
+      [Symbol.asyncIterator]: async function* () {
+        yield glbWithJson({ asset: { version: "2.0" }, meshes: {} });
+      } }, res);
+  assert.equal(res.statusCode, 400);
+  assert.equal(res.body.error, "invalid_glb");
+  // Normalize throwing on a WebP payload is also generic 4xx.
+  const webpOnly = glbWithJson({ asset: { version: "2.0" },
+    extensionsUsed: ["EXT_texture_webp"],
+    images: [{ mimeType: "image/webp", bufferView: 0 }] });
+  deps.normalizeGlb = async () => { throw new Error("parser secret internals"); };
+  const res2 = fakeRes();
+  await harness(deps).get("POST /api/model-editor/save-version")(
+    { user: { id: "user-1" }, headers: { "x-parent-dtu-id": "p1" },
+      [Symbol.asyncIterator]: async function* () { yield webpOnly; } }, res2);
+  assert.equal(res2.statusCode, 422);
+  assert.equal(res2.body.error, "invalid_glb");
+  assert.ok(!JSON.stringify(res2.body).includes("secret"));
+});
+
+test("cure3 P3: unicode title survives the percent-encoded header round-trip", async () => {
+  assert.equal(decodeTitleHeader(encodeURIComponent("椅子 🪑 café")), "椅子 🪑 café");
+  assert.equal(decodeTitleHeader("plain title"), "plain title");
+  assert.equal(decodeTitleHeader("%E0%A4%A"), "%E0%A4%A", "malformed encoding falls back raw");
+  const p = glbRecord("p1");
+  const deps = fakeDeps(p);
+  const routes = harness(deps);
+  const res = fakeRes();
+  await routes.get("POST /api/model-editor/save-version")(
+    { user: { id: "user-1" },
+      headers: { "x-parent-dtu-id": "p1", "x-title": encodeURIComponent("椅子 🪑 café") },
+      [Symbol.asyncIterator]: async function* () { yield glbBytes(); } }, res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(deps.STATE.dtus.get(res.body.dtuId).title, "椅子 🪑 café");
 });

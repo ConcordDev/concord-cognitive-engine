@@ -35,7 +35,25 @@ export interface PhysicalMaterialProps {
   sheenColor: string;
   iridescence: number;
   iridescenceIOR: number;
+  iridescenceThicknessMinimum: number;
+  iridescenceThicknessMaximum: number;
   anisotropy: number;
+  anisotropyRotation: number;
+  dispersion: number;
+  /** KHR_materials_volume attenuation distance; null = Infinity (none). */
+  attenuationDistance: number | null;
+  attenuationColor: string;
+  clearcoatNormalScale: [number, number];
+}
+
+/** KHR_texture_transform + sampler wrap for one texture slot. */
+export interface TextureTransformState {
+  offset: [number, number];
+  repeat: [number, number];
+  rotation: number;
+  center: [number, number];
+  wrapS: number;
+  wrapT: number;
 }
 
 export interface PartMaterial {
@@ -59,6 +77,10 @@ export interface PartMaterial {
   textureChannels?: Partial<Record<TextureSlot, number>>;
   /** Colour space each texture slot was authored in ('srgb' | ''). */
   textureColorSpaces?: Partial<Record<TextureSlot, string>>;
+  /** Texture transform / wrap each slot was authored with. */
+  textureTransforms?: Partial<Record<TextureSlot, TextureTransformState>>;
+  /** Occlusion-map strength (glTF occlusionTexture.strength). */
+  aoMapIntensity?: number;
   /** Texture image per slot: data URL (embedded), blob URL (local file)
    *  or same-origin stream URL (the user's own uploaded image). */
   textures: Partial<Record<TextureSlot, string>>;
@@ -100,6 +122,12 @@ export function cloneMaterial(material: PartMaterial): PartMaterial {
     normalScale: material.normalScale ? [...material.normalScale] : undefined,
     textureChannels: material.textureChannels ? { ...material.textureChannels } : undefined,
     textureColorSpaces: material.textureColorSpaces ? { ...material.textureColorSpaces } : undefined,
+    textureTransforms: material.textureTransforms
+      ? Object.fromEntries(Object.entries(material.textureTransforms).map(([slot, t]) => [slot, t ? {
+          offset: [...t.offset], repeat: [...t.repeat], rotation: t.rotation,
+          center: [...t.center], wrapS: t.wrapS, wrapT: t.wrapT,
+        } : t]))
+      : undefined,
   };
 }
 
@@ -181,5 +209,37 @@ export function declaredSources(state: ModelState): {
     mergedSourceIds: [...merged],
     textureSourceIds: [...textures],
     localImport,
+  };
+}
+
+/**
+ * Assign (or remove) a texture slot from a NEW source — owned record,
+ * local file, or removal. The previous texture's channel, colour space
+ * and transform must not leak onto the new image: an owned texture
+ * inheriting channel 1 / linear / a repeat transform from the embedded
+ * texture it replaced samples the wrong UV set or exports wrong.
+ */
+export function withTextureSlot(
+  material: PartMaterial,
+  slot: TextureSlot,
+  url: string | undefined,
+  sourceId: string | null,
+  localImport: boolean,
+): PartMaterial {
+  const textures = { ...material.textures };
+  if (url) textures[slot] = url; else delete textures[slot];
+  const textureTransforms = { ...material.textureTransforms };
+  delete textureTransforms[slot];
+  return {
+    ...material,
+    textures,
+    textureSourceIds: { ...material.textureSourceIds, [slot]: sourceId },
+    textureChannels: { ...material.textureChannels, [slot]: 0 },
+    textureColorSpaces: {
+      ...material.textureColorSpaces,
+      [slot]: slot === 'map' || slot === 'emissiveMap' ? 'srgb' : '',
+    },
+    textureTransforms,
+    textureLocalImport: localImport,
   };
 }

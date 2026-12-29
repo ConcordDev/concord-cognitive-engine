@@ -36,11 +36,12 @@ import {
   isLargeModel,
   nextPartId,
   totalTriangles,
+  withTextureSlot,
   type ModelPart,
   type ModelState,
   type TextureSlot,
 } from '@/lib/model-editor/parts';
-import { MAX_GLB_BYTES, defaultTextureColorSpace, exportGlb, loadGlbState, loadTexture, partToMesh } from '@/lib/model-editor/scene-io';
+import { MAX_GLB_BYTES, defaultTextureColorSpace, exportGlb, fetchBoundedArrayBuffer, loadGlbState, loadTexture, partToMesh, textureCacheKey } from '@/lib/model-editor/scene-io';
 import { remapAttribute, simplifyGeometry } from '@/lib/model-editor/simplify';
 
 // BVH-accelerated picking is installed per editor mesh instance only —
@@ -134,9 +135,7 @@ export default function ModelEditor(props: ModelEditorProps) {
       try {
         let bytes = props.sourceBytes;
         if (!bytes && props.sourceUrl) {
-          const res = await fetch(props.sourceUrl, { credentials: 'include' });
-          if (!res.ok) throw new Error(`Could not load the model (${res.status}).`);
-          bytes = await res.arrayBuffer();
+          bytes = await fetchBoundedArrayBuffer(props.sourceUrl, MAX_GLB_BYTES);
         }
         if (!bytes) throw new Error('No model was provided.');
         const loaded = await loadGlbState(bytes);
@@ -178,9 +177,11 @@ export default function ModelEditor(props: ModelEditorProps) {
   const textureKeyFor = (part: ModelPart, slot: TextureSlot) => {
     const url = part.material.textures[slot];
     if (!url) return '';
-    const channel = part.material.textureChannels?.[slot] ?? 0;
-    const colorSpace = part.material.textureColorSpaces?.[slot] ?? defaultTextureColorSpace(slot);
-    return `${slot}|${channel}|${colorSpace}|${url}`;
+    return `${slot}|${textureCacheKey(url, {
+      channel: part.material.textureChannels?.[slot] ?? 0,
+      colorSpace: part.material.textureColorSpaces?.[slot] ?? defaultTextureColorSpace(slot),
+      transform: part.material.textureTransforms?.[slot],
+    })}`;
   };
   useEffect(() => {
     if (!state) return;
@@ -192,6 +193,7 @@ export default function ModelEditor(props: ModelEditorProps) {
           loadTexture(url, {
             channel: part.material.textureChannels?.[slot] ?? 0,
             colorSpace: part.material.textureColorSpaces?.[slot] ?? defaultTextureColorSpace(slot),
+            transform: part.material.textureTransforms?.[slot],
           })
             .then((tex) => setTextures((prev) => ({ ...prev, [key]: tex })))
             .catch(() => setError('That texture image could not be loaded.'));
@@ -418,7 +420,7 @@ export default function ModelEditor(props: ModelEditorProps) {
           'content-type': 'model/gltf-binary',
           ...csrfHeaders(),
           ...sourceHeaders(),
-          'x-title': props.title || 'Edited model',
+          'x-title': encodeURIComponent(props.title || 'Edited model'),
         },
         body: glb,
       });
@@ -484,7 +486,7 @@ export default function ModelEditor(props: ModelEditorProps) {
           ...csrfHeaders(),
           ...sourceHeaders(),
           'x-confirm-credit-cost': String(capabilities.creditCost ?? ''),
-          'x-title': props.title || 'Edited model',
+          'x-title': encodeURIComponent(props.title || 'Edited model'),
         },
         body: glb,
       });
@@ -492,9 +494,9 @@ export default function ModelEditor(props: ModelEditorProps) {
       if (!res.ok || !data?.ok) throw new Error(data?.error || `Operation failed (${res.status}).`);
       // The saved version is an artifact record; the server returns the
       // stream URL that actually serves it.
-      const reload = await fetch(data.url || `/api/artifact/${data.dtuId}/stream`, { credentials: 'include' });
-      if (!reload.ok) throw new Error('The result was saved but could not be loaded back.');
-      const loaded = await loadGlbState(await reload.arrayBuffer());
+      const resultBytes = await fetchBoundedArrayBuffer(
+        data.url || `/api/artifact/${data.dtuId}/stream`, MAX_GLB_BYTES);
+      const loaded = await loadGlbState(resultBytes);
       commit(loaded);
       setCurrentParent({ dtuId: data.dtuId, version: data.version });
       setSelectedId(loaded.parts[0]?.id ?? null);
@@ -640,10 +642,8 @@ export default function ModelEditor(props: ModelEditorProps) {
                       key={item.dtuId}
                       type="button"
                       className={btn}
-                      onClick={() => commitPart(selected.id, { ...selected, material: { ...selected.material,
-                        textures: { ...selected.material.textures, map: item.url },
-                        textureSourceIds: { ...selected.material.textureSourceIds, map: item.dtuId },
-                        textureLocalImport: false } })}
+                      onClick={() => commitPart(selected.id, { ...selected,
+                        material: withTextureSlot(selected.material, 'map', item.url, item.dtuId, false) })}
                     >
                       {item.title}{item.licenseClass && item.licenseClass !== 'tradeable' ? ` (${item.licenseClass})` : ''}
                     </button>
@@ -657,12 +657,8 @@ export default function ModelEditor(props: ModelEditorProps) {
                     className="sr-only"
                     onChange={(e) => {
                       const file = e.target.files?.[0];
-                      if (file) commitPart(selected.id, { ...selected, material: { ...selected.material,
-                        textures: { ...selected.material.textures, map: URL.createObjectURL(file) },
-                        textureSourceIds: { ...selected.material.textureSourceIds, map: null },
-                        textureChannels: { ...selected.material.textureChannels, map: 0 },
-                        textureColorSpaces: { ...selected.material.textureColorSpaces, map: 'srgb' },
-                        textureLocalImport: true } });
+                      if (file) commitPart(selected.id, { ...selected,
+                        material: withTextureSlot(selected.material, 'map', URL.createObjectURL(file), null, true) });
                     }}
                   />
                 </label>
@@ -670,10 +666,8 @@ export default function ModelEditor(props: ModelEditorProps) {
                   <button
                     type="button"
                     className={`${btn} ml-2`}
-                    onClick={() => commitPart(selected.id, { ...selected, material: { ...selected.material,
-                      textures: { ...selected.material.textures, map: undefined },
-                      textureSourceIds: { ...selected.material.textureSourceIds, map: null },
-                      textureLocalImport: false } })}
+                    onClick={() => commitPart(selected.id, { ...selected,
+                      material: withTextureSlot(selected.material, 'map', undefined, null, false) })}
                   >
                     Remove texture
                   </button>
@@ -886,9 +880,12 @@ export default function ModelEditor(props: ModelEditorProps) {
                       type="button"
                       className={btn}
                       onClick={async () => {
-                        const res = await fetch(item.url, { credentials: 'include' });
-                        if (!res.ok) { setError('That model could not be loaded.'); return; }
-                        await mergeGlb(await res.arrayBuffer(), item.title, { dtuId: item.dtuId });
+                        try {
+                          const bytes = await fetchBoundedArrayBuffer(item.url, MAX_GLB_BYTES);
+                          await mergeGlb(bytes, item.title, { dtuId: item.dtuId });
+                        } catch (e) {
+                          setError(e instanceof Error ? e.message : 'That model could not be loaded.');
+                        }
                       }}
                     >
                       {item.title}{item.licenseClass && item.licenseClass !== 'tradeable' ? ` (${item.licenseClass})` : ''}

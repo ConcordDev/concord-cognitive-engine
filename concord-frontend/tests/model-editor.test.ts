@@ -452,3 +452,233 @@ describe('cure2 sculpt + walk fixture', () => {
     expect(bare.parentDtuId).toBeUndefined();
   });
 });
+
+// ── Cure3 pins (re-audit send-back) ──────────────────────────────────────
+import { RepeatWrapping, MirroredRepeatWrapping } from 'three';
+import { withTextureSlot } from '@/lib/model-editor/parts';
+import { fetchBoundedArrayBuffer, loadTexture, textureCacheKey } from '@/lib/model-editor/scene-io';
+
+function glbJsonOf(buf: ArrayBuffer): Record<string, unknown> {
+  const len = new DataView(buf).getUint32(12, true);
+  return JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, len)));
+}
+
+describe('cure3 import safety (client)', () => {
+  it('triangle budget counts node multiplicity; cycles and malformed types refused', () => {
+    const shared = glbJsonBuffer({ asset: { version: '2.0' },
+      scenes: [{ nodes: [0, 1] }], nodes: [{ mesh: 0 }, { mesh: 0 }],
+      accessors: [{ count: 9 }],
+      meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }] });
+    expect(inspectGlbBytes(shared).triangles).toBe(6);
+    const over = glbJsonBuffer({ asset: { version: '2.0' },
+      scenes: [{ nodes: [0, 1] }], nodes: [{ mesh: 0 }, { mesh: 0 }],
+      accessors: [{ count: 9_000_000 }],
+      meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }] });
+    expect(() => inspectGlbBytes(over)).toThrow(/triangles/);
+    const cyclic = glbJsonBuffer({ asset: { version: '2.0' },
+      scenes: [{ nodes: [0] }], nodes: [{ children: [1] }, { children: [0] }],
+      accessors: [{ count: 3 }],
+      meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }] });
+    expect(() => inspectGlbBytes(cyclic)).toThrow(/malformed/);
+    for (const json of [
+      [], { asset: '2.0' }, { asset: { version: '2.0' }, meshes: {} },
+      { asset: { version: '2.0' }, nodes: 'x' },
+      { asset: { version: '2.0' }, extensionsUsed: 'KHR_materials_unlit' },
+      { asset: { version: '2.0' }, scenes: [{ nodes: [9] }], nodes: [] },
+      { asset: { version: '2.0' }, accessors: [{ count: '9' }] },
+    ]) {
+      expect(() => inspectGlbBytes(glbJsonBuffer(json))).toThrow(/malformed|glTF 2\.0/);
+    }
+  });
+
+  it('bounded source fetch caps by content-length and by streamed bytes', async () => {
+    const declared = async () => new Response(new Uint8Array(10), {
+      headers: { 'content-length': '999999999' },
+    });
+    await expect(fetchBoundedArrayBuffer('/api/artifact/x/stream', 1024,
+      declared as typeof fetch)).rejects.toThrow(/larger than/);
+    let cancelled = false;
+    const streaming = async () => ({
+      ok: true, status: 200, headers: { get: () => null },
+      body: { getReader: () => {
+        let n = 0;
+        return {
+          read: async () => (n++ < 4
+            ? { done: false, value: new Uint8Array(512) }
+            : { done: true, value: undefined }),
+          cancel: async () => { cancelled = true; },
+        };
+      } },
+    });
+    await expect(fetchBoundedArrayBuffer('/api/artifact/x/stream', 1024,
+      streaming as unknown as typeof fetch)).rejects.toThrow(/larger than/);
+    expect(cancelled).toBe(true);
+    const ok = async () => new Response(new Uint8Array([1, 2, 3]));
+    const buf = await fetchBoundedArrayBuffer('/api/artifact/x/stream', 1024, ok as typeof fetch);
+    expect(buf.byteLength).toBe(3);
+  });
+
+  it('walk fixture rejects traversal parents', () => {
+    for (const parent of ['../x', 'a/b', '..', 'a..b', 'a%2Fb', 'a?x=1', '/etc/passwd']) {
+      const url = `/api/artifact/${parent}/stream`;
+      const parsed = parseWalkFixtureParams(
+        `?parent=${encodeURIComponent(parent)}&url=${encodeURIComponent(url)}`, 'development');
+      expect(parsed.parentDtuId).toBeUndefined();
+      expect(parsed.sourceUrl).toBeUndefined();
+      expect(parsed.localImport).toBe(true);
+    }
+    const legit = parseWalkFixtureParams(
+      '?parent=artifact_abc-123&url=%2Fapi%2Fartifact%2Fartifact_abc-123%2Fstream', 'development');
+    expect(legit).toMatchObject({ parentDtuId: 'artifact_abc-123', localImport: false });
+  });
+});
+
+describe('cure3 fidelity', () => {
+  it('texture transform/wrap and ao intensity captured and rebuilt', async () => {
+    const tex = new Texture();
+    (tex as unknown as { image: unknown }).image = { src: 'data:image/png;base64,iVBORw0KGgo=' };
+    tex.offset.set(0.25, 0.5);
+    tex.repeat.set(2, 3);
+    tex.rotation = 0.7;
+    tex.center.set(0.5, 0.5);
+    tex.wrapS = RepeatWrapping;
+    tex.wrapT = MirroredRepeatWrapping;
+    const mat = new MeshStandardMaterial({ map: tex, aoMap: tex });
+    mat.aoMapIntensity = 0.35;
+    const state = sceneToState(new Mesh(new BoxGeometry(1, 1, 1), mat));
+    const part = state.parts[0];
+    expect(part.material.aoMapIntensity).toBeCloseTo(0.35);
+    expect(part.material.textureTransforms?.map).toMatchObject({
+      offset: [0.25, 0.5], repeat: [2, 3], rotation: 0.7,
+      center: [0.5, 0.5], wrapS: RepeatWrapping, wrapT: MirroredRepeatWrapping,
+    });
+    expect((partToMesh(part).material as MeshStandardMaterial).aoMapIntensity).toBeCloseTo(0.35);
+
+    // loadTexture applies the transform to the loaded texture.
+    const loaded = await loadTexture('data:image/png;base64,iVBORw0KGgo=', {
+      transform: part.material.textureTransforms?.map,
+    }, async () => new Texture());
+    expect(loaded.offset.x).toBeCloseTo(0.25);
+    expect(loaded.repeat.y).toBe(3);
+    expect(loaded.rotation).toBeCloseTo(0.7);
+    expect(loaded.wrapS).toBe(RepeatWrapping);
+    expect(loaded.wrapT).toBe(MirroredRepeatWrapping);
+  });
+
+  it('physical scalars beyond the cure2 set preserved through export', async () => {
+    const mat = new MeshPhysicalMaterial({
+      color: '#223344', transmission: 0.5, thickness: 0.4,
+      attenuationDistance: 2.5, attenuationColor: '#ff8800',
+      dispersion: 0.3, anisotropy: 0.6, anisotropyRotation: 0.4,
+      iridescence: 0.7, iridescenceThicknessMinimum: 120,
+      iridescenceThicknessMaximum: 380,
+    });
+    const mesh = new Mesh(new BoxGeometry(1, 1, 1), mat);
+    mesh.name = 'glass';
+    const state = sceneToState(mesh);
+    const phys = state.parts[0].material.physical!;
+    expect(phys.dispersion).toBeCloseTo(0.3);
+    expect(phys.attenuationDistance).toBeCloseTo(2.5);
+    expect(phys.attenuationColor).toBe('#ff8800');
+    expect(phys.anisotropyRotation).toBeCloseTo(0.4);
+    expect(phys.iridescenceThicknessMinimum).toBe(120);
+    expect(phys.iridescenceThicknessMaximum).toBe(380);
+    const rebuilt = partToMesh(state.parts[0]).material as MeshPhysicalMaterial;
+    expect(rebuilt.dispersion).toBeCloseTo(0.3);
+    expect(rebuilt.attenuationDistance).toBeCloseTo(2.5);
+
+    const json = glbJsonOf(await exportGlb(state)) as {
+      extensionsUsed?: string[];
+      materials: Array<{ extensions?: Record<string, Record<string, unknown>> }>;
+    };
+    expect(json.extensionsUsed).toContain('KHR_materials_dispersion');
+    expect(json.extensionsUsed).toContain('KHR_materials_anisotropy');
+    const ext = json.materials[0].extensions!;
+    expect(ext.KHR_materials_dispersion.dispersion).toBeCloseTo(0.3);
+    expect(ext.KHR_materials_volume.attenuationDistance).toBeCloseTo(2.5);
+    expect(ext.KHR_materials_anisotropy.anisotropyRotation).toBeCloseTo(0.4);
+    expect(ext.KHR_materials_iridescence.iridescenceThicknessMinimum).toBe(120);
+
+    const loaded = await loadGlbState(await exportGlb(state));
+    expect(loaded.parts[0].material.physical?.dispersion).toBeCloseTo(0.3, 2);
+    expect(loaded.parts[0].material.physical?.attenuationDistance).toBeCloseTo(2.5, 2);
+  });
+
+  it('channel >= 2 refused at load and export, never sampled as UV0', async () => {
+    const tex = new Texture();
+    (tex as unknown as { image: unknown }).image = { src: 'data:image/png;base64,iVBORw0KGgo=' };
+    tex.channel = 2;
+    const mat = new MeshStandardMaterial({ map: tex });
+    expect(() => sceneToState(new Mesh(new BoxGeometry(1, 1, 1), mat)))
+      .toThrow(/third UV channel/);
+    const part = tetra('a');
+    part.uvs = new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]);
+    part.material = { ...DEFAULT_MATERIAL, textures: { map: 'data:image/png;base64,iVBORw0KGgo=' },
+      textureSourceIds: {}, textureChannels: { map: 2 } };
+    await expect(exportGlb({ parts: [part] })).rejects.toThrow(/third UV channel/);
+    const mesh = partToMesh(part, { map: tex });
+    expect((mesh.material as MeshStandardMaterial).map).toBeFalsy();
+  });
+
+  it('vertexColors=false exports no COLOR_0 and stays false on reload', async () => {
+    const part = tetra('a');
+    part.colors = new Float32Array(12).fill(0.5);
+    part.material = { ...DEFAULT_MATERIAL, vertexColors: false };
+    expect(partToMesh(part).geometry.getAttribute('color')).toBeUndefined();
+    const loaded = await loadGlbState(await exportGlb({ parts: [part] }));
+    expect(loaded.parts[0].material.vertexColors).toBe(false);
+    const on = { ...part, material: { ...DEFAULT_MATERIAL, vertexColors: true } };
+    expect(partToMesh(on).geometry.getAttribute('color')).toBeTruthy();
+    const loadedOn = await loadGlbState(await exportGlb({ parts: [on] }));
+    expect(loadedOn.parts[0].material.vertexColors).toBe(true);
+  });
+
+  it('owned texture assignment resets stale channel/space/transform', () => {
+    const material = {
+      ...DEFAULT_MATERIAL,
+      textures: { map: 'data:image/png;base64,old' },
+      textureSourceIds: { map: null },
+      textureChannels: { map: 1 },
+      textureColorSpaces: { map: '' },
+      textureTransforms: { map: {
+        offset: [0.5, 0.5] as [number, number], repeat: [4, 4] as [number, number],
+        rotation: 1, center: [0, 0] as [number, number], wrapS: 1000, wrapT: 1000,
+      } },
+    };
+    const next = withTextureSlot(material, 'map', '/api/artifact/tex1/stream', 'tex1', false);
+    expect(next.textures.map).toBe('/api/artifact/tex1/stream');
+    expect(next.textureSourceIds.map).toBe('tex1');
+    expect(next.textureChannels?.map).toBe(0);
+    expect(next.textureColorSpaces?.map).toBe('srgb');
+    expect(next.textureTransforms?.map).toBeUndefined();
+    const removed = withTextureSlot(next, 'map', undefined, null, false);
+    expect(removed.textures.map).toBeUndefined();
+    expect(removed.textureChannels?.map).toBe(0);
+  });
+
+  it('texture cache: hashed keys, rejected loads evicted for retry', async () => {
+    const dataUrl = `data:image/png;base64,${'A'.repeat(5000)}`;
+    const key = textureCacheKey(dataUrl, { channel: 0, colorSpace: 'srgb' });
+    expect(key).not.toContain('AAAA');
+    expect(key.length).toBeLessThan(80);
+    expect(textureCacheKey(dataUrl, { channel: 1 })).not.toBe(key);
+    expect(textureCacheKey(dataUrl, {
+      transform: { offset: [1, 0], repeat: [1, 1], rotation: 0, center: [0, 0], wrapS: 1001, wrapT: 1001 },
+    })).not.toBe(textureCacheKey(dataUrl, {}));
+
+    let calls = 0;
+    const flaky = async () => {
+      calls += 1;
+      if (calls === 1) throw new Error('stream hiccup');
+      return new Texture();
+    };
+    await expect(loadTexture('data:image/png;base64,flaky-cure3', {}, flaky))
+      .rejects.toThrow(/hiccup/);
+    const tex = await loadTexture('data:image/png;base64,flaky-cure3', {}, flaky);
+    expect(tex).toBeInstanceOf(Texture);
+    expect(calls).toBe(2, 'rejection was evicted, retry reloaded');
+    const again = await loadTexture('data:image/png;base64,flaky-cure3', {}, flaky);
+    expect(again).toBe(tex);
+    expect(calls).toBe(2, 'success stays cached');
+  });
+});

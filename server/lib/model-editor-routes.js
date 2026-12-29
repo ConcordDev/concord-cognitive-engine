@@ -104,9 +104,16 @@ export function ownerOf(dtu) {
 // serves nothing.
 
 export function recordMime(dtu) {
-  return dtu?.mimeType || dtu?.artifact?.type
-    || dtu?.storageRef?.artifactRef?.type
-    || dtu?.machine?.verifier?.format || "";
+  // Every declared mime field must agree. A record whose fields disagree
+  // (mimeType image/png, artifact.type model/gltf-binary) is neither a
+  // model nor a texture: trusting the first field let it pose in the
+  // picker / as a parent while its stream served something else.
+  const values = [dtu?.mimeType, dtu?.artifact?.type,
+    dtu?.storageRef?.artifactRef?.type, dtu?.machine?.verifier?.format]
+    .filter((v) => typeof v === "string" && v.trim())
+    .map((v) => v.split(";")[0].trim().toLowerCase());
+  const distinct = [...new Set(values)];
+  return distinct.length === 1 ? distinct[0] : "";
 }
 
 export function isMediaRecord(dtu) {
@@ -114,8 +121,14 @@ export function isMediaRecord(dtu) {
 }
 
 export function hasBytes(dtu) {
-  if (isMediaRecord(dtu)) return Boolean(dtu?.storageRef?.artifactRef?.diskPath);
-  return Boolean(dtu?.artifact?.diskPath || dtu?.artifact?.hash);
+  // Consistent with the stream URL streamUrlFor() hands out: media
+  // records stream from storageRef.artifactRef.diskPath, artifact
+  // records from artifact.diskPath (retrieveArtifact needs diskPath —
+  // a hash alone streams nothing, so it is not bytes).
+  const diskPath = isMediaRecord(dtu)
+    ? dtu?.storageRef?.artifactRef?.diskPath
+    : dtu?.artifact?.diskPath;
+  return typeof diskPath === "string" && diskPath.length > 0;
 }
 
 export function isModelRecord(dtu) {
@@ -280,13 +293,37 @@ export function inspectGlb(buf, { maxTriangles = MAX_GLB_TRIANGLES } = {}) {
   } catch {
     return bad("invalid_glb");
   }
-  if (!json || typeof json !== "object" || !String(json.asset?.version || "").startsWith("2")) {
+  // Malformed TYPES are a 4xx, never a thrown TypeError the route turns
+  // into a 500: every container the checks below walk is type-checked.
+  const isObj = (v) => Boolean(v) && typeof v === "object" && !Array.isArray(v);
+  if (!isObj(json) || !isObj(json.asset)
+    || typeof json.asset.version !== "string" || !json.asset.version.startsWith("2")) {
     return bad("invalid_glb");
   }
-  for (const list of [json.buffers, json.images]) {
-    for (const entry of list || []) {
-      const uri = entry?.uri;
-      if (typeof uri === "string" && uri && !uri.startsWith("data:")) {
+  const objList = (value) => {
+    if (value === undefined) return [];
+    if (!Array.isArray(value) || value.some((e) => !isObj(e))) return null;
+    return value;
+  };
+  const buffers = objList(json.buffers);
+  const images = objList(json.images);
+  const accessors = objList(json.accessors);
+  const meshes = objList(json.meshes);
+  const nodes = objList(json.nodes);
+  const scenes = objList(json.scenes);
+  if ([buffers, images, accessors, meshes, nodes, scenes].some((v) => v === null)) {
+    return bad("invalid_glb");
+  }
+  for (const key of ["extensionsUsed", "extensionsRequired"]) {
+    if (json[key] !== undefined
+      && (!Array.isArray(json[key]) || json[key].some((e) => typeof e !== "string"))) {
+      return bad("invalid_glb");
+    }
+  }
+  for (const list of [buffers, images]) {
+    for (const entry of list) {
+      if (entry.uri !== undefined && typeof entry.uri !== "string") return bad("invalid_glb");
+      if (typeof entry.uri === "string" && entry.uri && !entry.uri.startsWith("data:")) {
         return bad("external_uri_refused");
       }
     }
@@ -296,33 +333,95 @@ export function inspectGlb(buf, { maxTriangles = MAX_GLB_TRIANGLES } = {}) {
   // if uncounted. Refuse it outright, client and server alike.
   const extensionsUsed = [...(json.extensionsUsed || []), ...(json.extensionsRequired || [])];
   if (extensionsUsed.includes("EXT_mesh_gpu_instancing")
-    || (json.nodes || []).some((n) => n?.extensions?.EXT_mesh_gpu_instancing)) {
+    || nodes.some((n) => isObj(n.extensions) && n.extensions.EXT_mesh_gpu_instancing)) {
     return bad("instancing_not_supported", 422);
   }
-  const accessors = Array.isArray(json.accessors) ? json.accessors : [];
-  let triangles = 0;
-  for (const mesh of json.meshes || []) {
-    for (const prim of mesh?.primitives || []) {
-      const mode = prim?.mode ?? 4;
+  for (const accessor of accessors) {
+    if (!Number.isInteger(accessor.count) || accessor.count < 0) return bad("invalid_glb");
+  }
+  const refOk = (ref, list) => Number.isInteger(ref) && ref >= 0 && ref < list.length;
+  // Per-mesh triangle counts first; node multiplicity is applied below.
+  const meshTriangles = [];
+  for (const mesh of meshes) {
+    if (!Array.isArray(mesh.primitives) || mesh.primitives.length === 0
+      || mesh.primitives.some((prim) => !isObj(prim))) return bad("invalid_glb");
+    let meshTotal = 0;
+    for (const prim of mesh.primitives) {
+      const mode = prim.mode ?? 4;
       if (!Number.isInteger(mode) || mode < 0 || mode > 6) return bad("invalid_glb");
+      if (prim.attributes !== undefined && !isObj(prim.attributes)) return bad("invalid_glb");
+      for (const ref of Object.values(prim.attributes || {})) {
+        if (!refOk(ref, accessors)) return bad("invalid_glb");
+      }
       const accessorAt = (ref) => {
         if (ref === undefined) return null;
-        if (!Number.isInteger(ref) || ref < 0 || ref >= accessors.length) return undefined;
+        if (!refOk(ref, accessors)) return undefined;
         return accessors[ref];
       };
-      const idx = accessorAt(prim?.indices);
-      const pos = accessorAt(prim?.attributes?.POSITION);
+      const idx = accessorAt(prim.indices);
+      const pos = accessorAt(prim.attributes?.POSITION);
       if (idx === undefined || pos === undefined) return bad("invalid_glb");
       const count = idx ? idx.count : pos ? pos.count : NaN;
-      // Counts must be non-negative integers: a negative or fractional
-      // count must never slip the budget arithmetic below.
       if (!Number.isInteger(count) || count < 0) return bad("invalid_glb");
-      if (mode === 4) triangles += Math.floor(count / 3);
-      else if (mode === 5 || mode === 6) triangles += Math.max(0, count - 2); // strip / fan
+      if (mode === 4) meshTotal += Math.floor(count / 3);
+      else if (mode === 5 || mode === 6) meshTotal += Math.max(0, count - 2); // strip / fan
       else return bad("unsupported_primitive_mode", 422); // points / lines: editor cannot preserve them
-      if (triangles > maxTriangles) return bad("too_many_triangles", 413);
+    }
+    meshTriangles.push(meshTotal);
+  }
+  // Node multiplicity: the same mesh referenced by N nodes is N copies
+  // in the editor (and N draws anywhere else), so the budget counts
+  // every scene-graph visit, not every mesh once. Memoised subtree
+  // counts keep a reused subtree from exploding the traversal; a cycle
+  // is malformed. No scenes at all falls back to mesh-once counting.
+  let triangles;
+  if (scenes.length === 0) {
+    triangles = meshTriangles.reduce((a, b) => a + b, 0);
+  } else {
+    if (json.scene !== undefined && !refOk(json.scene, scenes)) return bad("invalid_glb");
+    for (const scene of scenes) {
+      if (scene.nodes !== undefined
+        && (!Array.isArray(scene.nodes) || scene.nodes.some((r) => !refOk(r, nodes)))) {
+        return bad("invalid_glb");
+      }
+    }
+    for (const node of nodes) {
+      if (node.mesh !== undefined && !refOk(node.mesh, meshes)) return bad("invalid_glb");
+      if (node.children !== undefined
+        && (!Array.isArray(node.children) || node.children.some((r) => !refOk(r, nodes)))) {
+        return bad("invalid_glb");
+      }
+    }
+    const memo = new Map();
+    const visiting = new Set();
+    const subtree = (nodeIndex) => {
+      if (memo.has(nodeIndex)) return memo.get(nodeIndex);
+      if (visiting.has(nodeIndex)) return null; // cycle
+      visiting.add(nodeIndex);
+      const node = nodes[nodeIndex];
+      let total = node.mesh !== undefined ? meshTriangles[node.mesh] : 0;
+      for (const child of node.children || []) {
+        const childTotal = subtree(child);
+        if (childTotal === null) { visiting.delete(nodeIndex); return null; }
+        total += childTotal;
+        if (total > maxTriangles) break;
+      }
+      visiting.delete(nodeIndex);
+      memo.set(nodeIndex, total);
+      return total;
+    };
+    triangles = 0;
+    for (const scene of scenes) {
+      for (const root of scene.nodes || []) {
+        const rootTotal = subtree(root);
+        if (rootTotal === null) return bad("invalid_glb");
+        triangles += rootTotal;
+        if (triangles > maxTriangles) break;
+      }
+      if (triangles > maxTriangles) break;
     }
   }
+  if (triangles > maxTriangles) return bad("too_many_triangles", 413);
   return { ok: true, triangles, json };
 }
 
@@ -340,8 +439,33 @@ async function readBody(req, limit = MAX_GLB_BYTES) {
   return Buffer.concat(chunks);
 }
 
-/** Normalize via the shared glb-normalize path; returns stored-ready bytes. */
+/**
+ * Normalize via the shared glb-normalize path; returns stored-ready bytes.
+ *
+ * The shared path re-writes through @gltf-transform/core, which has no
+ * KHR_materials_* / KHR_texture_transform / unlit implementations and
+ * silently STRIPS those extensions. Its only job here is WebP texture
+ * conversion, so:
+ *  - no WebP involved: the inspected bytes are stored verbatim, every
+ *    extension preserved exactly as authored;
+ *  - WebP + any other extension: honest refusal (converting would
+ *    destroy the other extension) instead of a silent strip;
+ *  - WebP alone: the shared conversion runs.
+ * Required extensions other than EXT_texture_webp are refused either way.
+ */
 export async function normalizeGlbBytes(buf, normalize = normalizeGlb) {
+  const inspected = inspectGlb(buf);
+  if (!inspected.ok) return { ok: false, reason: inspected.error };
+  const json = inspected.json;
+  const required = (json.extensionsRequired || []).filter((e) => e !== "EXT_texture_webp");
+  if (required.length) return { ok: false, reason: "unsupported_required_extension" };
+  const used = json.extensionsUsed || [];
+  const needsWebp = used.includes("EXT_texture_webp")
+    || (json.images || []).some((img) => img?.mimeType === "image/webp");
+  if (!needsWebp) return { ok: true, bytes: buf, preserved: true };
+  if (used.some((e) => e !== "EXT_texture_webp")) {
+    return { ok: false, reason: "unsupported_extension_with_webp" };
+  }
   const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "model-editor-"));
   const src = path.join(dir, "in.glb");
   const dest = path.join(dir, "out.glb");
@@ -349,7 +473,14 @@ export async function normalizeGlbBytes(buf, normalize = normalizeGlb) {
     await fs.promises.writeFile(src, buf);
     const result = await normalize(src, dest);
     if (!result?.ok) return { ok: false, reason: result?.reason || "normalize_failed" };
-    return { ok: true, bytes: await fs.promises.readFile(dest) };
+    const bytes = await fs.promises.readFile(dest);
+    if (bytes.length > MAX_GLB_BYTES) return { ok: false, reason: "too_large" };
+    return { ok: true, bytes };
+  } catch {
+    // Malformed internals the structural guard cannot see (bad texture
+    // payloads, broken bufferViews) are a generic 4xx, never a 500
+    // with parser internals.
+    return { ok: false, reason: "invalid_glb" };
   } finally {
     await fs.promises.rm(dir, { recursive: true, force: true }).catch(() => {});
   }
@@ -383,16 +514,24 @@ export function nextVersionFor(STATE, parent) {
  * The parent record's content is never rewritten — only its
  * lineage.children gains the new id.
  */
-export async function saveModelVersion({ deps, userId, parent = null, sources = [], localImport = false, title, glbBytes }) {
+export async function saveModelVersion({ deps, userId, parent = null, sources = [], localImport = false, title, glbBytes, signal = null }) {
+  const aborted = () => Boolean(signal?.aborted);
+  const abortResult = { ok: false, status: 504, error: "upstream_timeout", aborted: true };
+  if (aborted()) return abortResult;
   const inspected = inspectGlb(glbBytes);
   if (!inspected.ok) return { ok: false, status: inspected.status, error: inspected.error };
   const normalized = await normalizeGlbBytes(glbBytes, deps.normalizeGlb);
+  // Deadline checkpoints: a save that outlives the AI deadline must not
+  // insert a version (or lineage) after the caller refunded the credits.
+  if (aborted()) return abortResult;
   if (!normalized.ok) {
-    const known = normalized.reason === "unsupported_required_extension";
-    return { ok: false, status: 422, error: known ? normalized.reason : "invalid_glb" };
+    const known = ["unsupported_required_extension", "unsupported_extension_with_webp"]
+      .includes(normalized.reason);
+    return { ok: false, status: normalized.reason === "too_large" ? 413 : 422,
+      error: known ? normalized.reason : "invalid_glb" };
   }
 
-  const safeTitle = String(title || parent?.title || "Edited model").slice(0, 200);
+  const safeTitle = [...String(title || parent?.title || "Edited model")].slice(0, 200).join("");
   let dtuId = deps.uid("artifact");
   while (deps.STATE.dtus.has(dtuId)) dtuId = deps.uid("artifact");
   const artifactRef = await deps.storeArtifact(dtuId, normalized.bytes, "model/gltf-binary", `${safeTitle}.glb`);
@@ -402,6 +541,12 @@ export async function saveModelVersion({ deps, userId, parent = null, sources = 
   const parents = [...new Set([parent?.id, ...sources.map((s) => s.id)].filter(Boolean))];
   const now = new Date().toISOString();
 
+  // Last checkpoint, in the same synchronous segment as the insert
+  // below: if the deadline fired while bytes were being stored, no
+  // record and no lineage link may appear after the refund. (The
+  // content-addressed artifact file may remain orphaned; deleting it
+  // could break another record sharing the same hash.)
+  if (aborted()) return abortResult;
   // Critical section: version derivation + insert + lineage links with no
   // await between them, so concurrent saves cannot collide on a version.
   const version = parent ? nextVersionFor(deps.STATE, parent) : 1;
@@ -547,6 +692,28 @@ export function settleAiCredits(db, reservationId, commit) {
   tx();
 }
 
+/**
+ * Race a promise against an abort signal, always removing the listener
+ * afterwards — a per-chunk listener left behind leaks for the life of
+ * the signal (and trips MaxListeners on a long trickle).
+ */
+function raceWithAbort(signal, promise) {
+  if (!signal) return promise;
+  if (signal.aborted) {
+    const err = new Error("aborted"); err.name = "AbortError";
+    return Promise.reject(err);
+  }
+  let onAbort;
+  const aborted = new Promise((_, reject) => {
+    onAbort = () => {
+      const err = new Error("aborted"); err.name = "AbortError"; reject(err);
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+  return Promise.race([promise, aborted])
+    .finally(() => signal.removeEventListener("abort", onAbort));
+}
+
 async function readBoundedResponse(upstream, limit = MAX_GLB_BYTES, signal = null) {
   const declared = Number(upstream.headers?.get?.("content-length"));
   if (Number.isFinite(declared) && declared > limit) return null;
@@ -561,15 +728,14 @@ async function readBoundedResponse(upstream, limit = MAX_GLB_BYTES, signal = nul
       }
       // A trickling body must not outlive the deadline: race each read
       // against the abort signal, not just the initial fetch.
-      const { done, value } = signal
-        ? await Promise.race([
-            reader.read(),
-            new Promise((_, reject) => signal.addEventListener("abort", () => {
-              reader.cancel().catch(() => {});
-              const err = new Error("aborted"); err.name = "AbortError"; reject(err);
-            }, { once: true })),
-          ])
-        : await reader.read();
+      let chunk;
+      try {
+        chunk = await raceWithAbort(signal, reader.read());
+      } catch (err) {
+        try { await reader.cancel(); } catch { /* already closed */ }
+        throw err;
+      }
+      const { done, value } = chunk;
       if (done) break;
       total += value.length;
       if (total > limit) {
@@ -580,14 +746,7 @@ async function readBoundedResponse(upstream, limit = MAX_GLB_BYTES, signal = nul
     }
     return Buffer.concat(chunks);
   }
-  const buf = Buffer.from(signal
-    ? await Promise.race([
-        upstream.arrayBuffer(),
-        new Promise((_, reject) => signal.addEventListener("abort", () => {
-          const err = new Error("aborted"); err.name = "AbortError"; reject(err);
-        }, { once: true })),
-      ])
-    : await upstream.arrayBuffer());
+  const buf = Buffer.from(await raceWithAbort(signal, upstream.arrayBuffer()));
   return buf.length > limit ? null : buf;
 }
 
@@ -614,6 +773,9 @@ function resolveSaveRecords(deps, userId, headers, { requireParent }) {
     parent = deps.STATE.dtus.get(parentId) || null;
     if (!parent || ownerOf(parent) !== userId) return { error: [404, "Parent model not found."] };
     if (!isModelRecord(parent)) return { error: [422, "parent_not_model"] };
+    // Same bar as the picker: a parent/source with no streamable bytes
+    // cannot lend provenance to a save.
+    if (!hasBytes(parent)) return { error: [422, "parent_no_bytes"] };
   } else if (requireParent) {
     return { error: [404, "Parent model not found."] };
   }
@@ -633,6 +795,7 @@ function resolveSaveRecords(deps, userId, headers, { requireParent }) {
       const record = deps.STATE.dtus.get(id) || null;
       if (!record || ownerOf(record) !== userId) return { error: [404, "Declared source not found."] };
       if (!kindOk(record)) return { error: [422, "source_kind_mismatch"] };
+      if (!hasBytes(record)) return { error: [422, "source_no_bytes"] };
       if (id !== parentId && !seen.has(id)) {
         seen.add(id);
         sources.push(record);
@@ -641,6 +804,14 @@ function resolveSaveRecords(deps, userId, headers, { requireParent }) {
   }
   const localImport = String(headers["x-local-import"] || "") === "1" || !parent;
   return { parent, sources, localImport };
+}
+
+/** x-title arrives percent-encoded (headers are latin-1; a raw unicode
+ *  title throws or mangles client-side). Decode, tolerating raw titles
+ *  from older clients. */
+export function decodeTitleHeader(value) {
+  const raw = String(value || "");
+  try { return decodeURIComponent(raw); } catch { return raw; }
 }
 
 function quotaCheck(deps, userId, bytes) {
@@ -700,7 +871,7 @@ export function mountModelEditorRoutes(app, deps) {
         parent: resolved.parent,
         sources: resolved.sources,
         localImport: resolved.localImport,
-        title: String(req.headers["x-title"] || ""),
+        title: decodeTitleHeader(req.headers["x-title"]),
         glbBytes: body,
       });
       if (!result.ok) return fail(res, result.status || 422, result.error);
@@ -791,29 +962,28 @@ export function mountModelEditorRoutes(app, deps) {
 
         let saved;
         try {
-          // Race the save against the same deadline; on timeout the
-          // reservation is refunded rather than held by a hanging save.
-          saved = await Promise.race([
-            saveModelVersion({
-              deps: fullDeps,
-              userId,
-              parent: resolved.parent,
-              sources: resolved.sources,
-              localImport: String(req.headers["x-local-import"] || "") === "1",
-              title: String(req.headers["x-title"] || ""),
-              glbBytes: resultBytes,
-            }),
-            new Promise((_, reject) => controller.signal.addEventListener("abort", () => {
-              const err = new Error("aborted"); err.name = "AbortError"; reject(err);
-            }, { once: true })),
-          ]);
+          // Race the save against the same deadline for the RESPONSE;
+          // the signal checkpoints inside saveModelVersion guarantee
+          // the abandoned save cannot insert after a refund.
+          saved = await raceWithAbort(controller.signal, saveModelVersion({
+            deps: fullDeps,
+            userId,
+            parent: resolved.parent,
+            sources: resolved.sources,
+            localImport: String(req.headers["x-local-import"] || "") === "1",
+            title: decodeTitleHeader(req.headers["x-title"]),
+            glbBytes: resultBytes,
+            signal: controller.signal,
+          }));
         } catch (err) {
           refund();
           const wasTimeout = timedOut() || err?.name === "AbortError";
           return fail(res, wasTimeout ? 504 : 500, wasTimeout ? "upstream_timeout" : "Operation failed.");
         }
         if (!saved.ok) { refund(); return fail(res, saved.status || 422, saved.error); }
-        if (timedOut()) { refund(); return fail(res, 504, "upstream_timeout"); }
+        // The version IS inserted at this point: commit even if the
+        // deadline fired in the same instant — refunding a delivered
+        // save would be the mirror-image bug.
         settleAiCredits(fullDeps.db, reservationId, true);
         reservationId = null;
         return res.json({
