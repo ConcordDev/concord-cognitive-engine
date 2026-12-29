@@ -1202,7 +1202,9 @@ export function getPublicMediaCatalog(STATE, options = {}) {
     authorName: displayName(d.author),
     views: d.engagement?.views || 0,
     likes: d.engagement?.likes || 0,
-    streamUrl: `/api/media/${d.id}/stream`,
+    // Signed-out catalog: point the player at the preview-only URL,
+    // the one shared-cacheable media route.
+    streamUrl: `/api/media/${d.id}/preview`,
     previewSeconds: PUBLIC_PREVIEW_SECONDS,
   }));
   return { ok: true, items: page, total: items.length, limit, offset, previewSeconds: PUBLIC_PREVIEW_SECONDS };
