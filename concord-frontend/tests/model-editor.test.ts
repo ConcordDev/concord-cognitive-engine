@@ -833,3 +833,122 @@ describe('cure4 corrupt GLB validation (client)', () => {
     }
   });
 });
+
+// ── Cure5 pins (zero-filled / sparse accessor allocation, client) ────────
+describe('cure5 accessor allocation budget (client)', () => {
+  const zeroFilled = (posCount: number) => glbJsonBuffer({
+    asset: { version: '2.0' }, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }],
+    accessors: [
+      { componentType: 5126, count: posCount, type: 'VEC3' },
+      { componentType: 5125, count: 3, type: 'SCALAR' },
+    ],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1 }] }],
+  });
+  it('zero-filled huge POSITION is refused despite 1 triangle by indices', () => {
+    for (const posCount of [5_000_000, 50_000_000]) {
+      expect(() => inspectGlbBytes(zeroFilled(posCount)), `posCount=${posCount}`)
+        .toThrow(/accessor/i);
+    }
+    expect(inspectGlbBytes(zeroFilled(3)).triangles).toBe(1);
+    expect(inspectGlbBytes(zeroFilled(3_999_999)).triangles).toBe(1);
+  });
+  it('every accessor counts, including unreferenced and small-component ones', () => {
+    const orphan = glbJsonBuffer({ asset: { version: '2.0' },
+      scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }],
+      accessors: [
+        { componentType: 5126, count: 3, type: 'VEC3' },
+        { componentType: 5126, count: 5_000_000, type: 'VEC3' },
+      ],
+      meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }] });
+    expect(() => inspectGlbBytes(orphan)).toThrow(/accessor/i);
+    const smallComponents = glbJsonBuffer({ asset: { version: '2.0' },
+      scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }],
+      accessors: [
+        { componentType: 5126, count: 3, type: 'VEC3' },
+        { componentType: 5121, count: 17_000_000, type: 'SCALAR' },
+      ],
+      meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }] });
+    expect(() => inspectGlbBytes(smallComponents)).toThrow(/accessor/i);
+  });
+  const sparseGlb = ({ accessorCount = 3, sparseCount = 1, indicesBytes = 4,
+    valuesBytes = 12, indicesComponentType = 5121,
+    indicesByteOffset = 0, valuesByteOffset = 0, firstIndexValue = 0 } = {}) => {
+    const total = indicesBytes + valuesBytes;
+    const bin = new Uint8Array(total);
+    bin[indicesByteOffset] = firstIndexValue;
+    return glbWithBin({ asset: { version: '2.0' }, scenes: [{ nodes: [0] }],
+      nodes: [{ mesh: 0 }], buffers: [{ byteLength: total }],
+      bufferViews: [
+        { buffer: 0, byteOffset: 0, byteLength: indicesBytes },
+        { buffer: 0, byteOffset: indicesBytes, byteLength: valuesBytes },
+      ],
+      accessors: [{ componentType: 5126, count: accessorCount, type: 'VEC3',
+        sparse: { count: sparseCount,
+          indices: { bufferView: 0, byteOffset: indicesByteOffset,
+            componentType: indicesComponentType },
+          values: { bufferView: 1, byteOffset: valuesByteOffset } } },
+      { componentType: 5125, count: 3, type: 'SCALAR' }],
+      meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1 }] }] },
+    bin);
+  };
+  it('sparse.count is capacity-checked against indices and values views', () => {
+    expect(inspectGlbBytes(sparseGlb()).triangles).toBe(1);
+    for (const buf of [
+      sparseGlb({ accessorCount: 50_000_000, sparseCount: 50_000_000 }),
+      sparseGlb({ sparseCount: 2, indicesBytes: 4, valuesBytes: 12 }),
+      sparseGlb({ sparseCount: 2, indicesBytes: 4, valuesBytes: 24,
+        indicesComponentType: 5125 }),
+      sparseGlb({ indicesByteOffset: 4 }),
+      sparseGlb({ valuesByteOffset: 12 }),
+      sparseGlb({ sparseCount: 4, indicesBytes: 4, valuesBytes: 48 }),
+      sparseGlb({ indicesComponentType: 5126 }),
+      sparseGlb({ firstIndexValue: 3 }),
+    ]) {
+      expect(() => inspectGlbBytes(buf)).toThrow(/malformed/);
+    }
+  });
+  it('index values, POSITION shape and dangling scene are validated', () => {
+    const indexed = (values: number[]) => {
+      const bin = new Uint8Array(48);
+      const view = new DataView(bin.buffer);
+      values.forEach((v, i) => view.setUint32(36 + i * 4, v, true));
+      return glbWithBin({ asset: { version: '2.0' }, scenes: [{ nodes: [0] }],
+        nodes: [{ mesh: 0 }], buffers: [{ byteLength: 48 }],
+        bufferViews: [
+          { buffer: 0, byteOffset: 0, byteLength: 36 },
+          { buffer: 0, byteOffset: 36, byteLength: 12 },
+        ],
+        accessors: [
+          { bufferView: 0, componentType: 5126, count: 3, type: 'VEC3' },
+          { bufferView: 1, componentType: 5125, count: 3, type: 'SCALAR' },
+        ],
+        meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1 }] }] }, bin);
+    };
+    expect(inspectGlbBytes(indexed([0, 1, 2])).triangles).toBe(1);
+    expect(() => inspectGlbBytes(indexed([0, 1, 3]))).toThrow(/malformed/);
+    const posShape = (accessor: unknown) => glbJsonBuffer({
+      asset: { version: '2.0' }, accessors: [accessor],
+      meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }] });
+    expect(() => inspectGlbBytes(posShape(
+      { componentType: 5126, count: 3, type: 'VEC4' }))).toThrow(/malformed/);
+    expect(() => inspectGlbBytes(posShape(
+      { componentType: 5125, count: 3, type: 'VEC3' }))).toThrow(/malformed/);
+    expect(inspectGlbBytes(posShape(
+      { componentType: 5122, count: 3, type: 'VEC3' })).triangles).toBe(1);
+    // Unaligned accessor offset, and a count-0 offset past its view.
+    const alignedBase = { asset: { version: '2.0' }, scenes: [{ nodes: [0] }],
+      nodes: [{ mesh: 0 }], buffers: [{ byteLength: 36 }],
+      bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: 36 }],
+      meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }] };
+    expect(() => inspectGlbBytes(glbWithBin({ ...alignedBase,
+      accessors: [{ bufferView: 0, byteOffset: 2, componentType: 5126, count: 3, type: 'VEC3' }] },
+    new Uint8Array(36)))).toThrow(/malformed/);
+    expect(() => inspectGlbBytes(glbWithBin({ ...alignedBase,
+      accessors: [{ bufferView: 0, byteOffset: 999, componentType: 5126, count: 0, type: 'VEC3' }] },
+    new Uint8Array(36)))).toThrow(/malformed/);
+    const dangling = glbJsonBuffer({ asset: { version: '2.0' }, scene: 0,
+      accessors: [{ componentType: 5126, count: 3, type: 'VEC3' }],
+      meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }] });
+    expect(() => inspectGlbBytes(dangling)).toThrow(/malformed/);
+  });
+});

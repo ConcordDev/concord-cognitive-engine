@@ -51,11 +51,25 @@ import {
 
 export const MAX_GLB_BYTES = 64 * 1024 * 1024;
 export const MAX_GLB_TRIANGLES = 5_000_000;
+// Accessor budget: total declared scalar components and declared bytes
+// across every accessor, including zero-filled accessors (no bufferView)
+// and sparse overrides. The triangle budget alone does not bound loader
+// allocation: an accessor with no bufferView is zero-filled at its full
+// declared count, so a small file could declare a huge array behind a
+// handful of indices. The element cap bounds scalar count (and any later
+// float conversion of it); the byte cap bounds declared allocation.
+// Both sit well above typical attribute sets at the large-model warning
+// threshold, and below the file-size cap's implied allocation.
+export const MAX_GLB_ACCESSOR_ELEMENTS = 16_000_000;
+export const MAX_GLB_ACCESSOR_BYTES = 48 * 1024 * 1024;
 
 /**
  * Structural pre-guard before the parser ever sees untrusted bytes:
  * size, magic, JSON chunk bounds, external buffer/image URIs (refused —
- * the loader must never fetch the network), triangle budget.
+ * the loader must never fetch the network), triangle budget, and an
+ * accessor element/byte budget over every declared accessor
+ * (zero-filled and sparse included) so loader allocation is bounded
+ * regardless of triangle count.
  */
 export const MAX_NODE_DEPTH = 256;
 
@@ -210,6 +224,53 @@ export function inspectGlbBytes(data: ArrayBuffer): { triangles: number } {
   const TYPE_COMPONENTS: Record<string, number> = {
     SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT2: 4, MAT3: 9, MAT4: 16,
   };
+  // Declared shape of an accessor. A missing type/componentType is
+  // counted at the largest element size: the budget must bound the
+  // allocation a loader could make from the declaration, never assume
+  // the smallest reading of an underspecified accessor.
+  const accessorShape = (accessor: Record<string, unknown>) => {
+    const components = TYPE_COMPONENTS[accessor.type as string] ?? 16;
+    const componentBytes = COMPONENT_BYTES[accessor.componentType as number] ?? 4;
+    return { components, componentBytes, elemBytes: components * componentBytes };
+  };
+  // Buffer bytes on demand, only for the bounded value scans below
+  // (sparse override positions, mesh index values). Buffer 0 reads the
+  // BIN chunk in place; a data-URI buffer is decoded once and cached.
+  const bufferBytesCache = new Map<number, Uint8Array | null>();
+  const bufferBytes = (index: number): Uint8Array | null => {
+    if (!bufferBytesCache.has(index)) {
+      const buffer = buffers[index];
+      let bytes: Uint8Array | null = null;
+      if (typeof buffer.uri === 'string' && buffer.uri.startsWith('data:')) {
+        const binary = atob(buffer.uri.slice(buffer.uri.indexOf(',') + 1));
+        bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+      } else if (index === 0 && binLength !== null) {
+        bytes = new Uint8Array(data, 20 + jsonLength + 8, binLength);
+      }
+      bufferBytesCache.set(index, bytes);
+    }
+    return bufferBytesCache.get(index) ?? null;
+  };
+  const readUnsigned = (bytes: Uint8Array | null, offset: number,
+    componentType: number): number => {
+    const size = COMPONENT_BYTES[componentType];
+    if (!bytes || offset < 0 || offset + size > bytes.length) throw malformed();
+    if (size === 1) return bytes[offset];
+    if (size === 2) return bytes[offset] + bytes[offset + 1] * 256;
+    return bytes[offset] + bytes[offset + 1] * 256
+      + bytes[offset + 2] * 65536 + bytes[offset + 3] * 16777216;
+  };
+  // Accessor budget totals, saturated just past each cap. Thrown after
+  // the triangle budget so an over-triangle model keeps that error;
+  // structural corruption found along the way still wins over both.
+  let accessorElements = 0;
+  let accessorBytes = 0;
+  let sparseScanned = 0;
+  const countAccessor = (elements: number, bytes: number) => {
+    accessorElements = Math.min(MAX_GLB_ACCESSOR_ELEMENTS + 1, accessorElements + elements);
+    accessorBytes = Math.min(MAX_GLB_ACCESSOR_BYTES + 1, accessorBytes + bytes);
+  };
   for (const accessor of accessors) {
     if (!nonNegInt(accessor.count)) throw malformed();
     if (accessor.componentType !== undefined
@@ -232,12 +293,74 @@ export function inspectGlbBytes(data: ArrayBuffer): { triangles: number } {
         throw malformed();
       }
     }
+    const { components, componentBytes, elemBytes } = accessorShape(accessor);
+    // A typed-array view at an unaligned offset throws in the loader;
+    // declared offsets are aligned to the component size.
+    if (accessor.componentType !== undefined
+      && ((accessor.byteOffset as number | undefined) ?? 0) % componentBytes !== 0) {
+      throw malformed();
+    }
+    // Every declared element counts toward the budget, bufferView or
+    // not: a zero-filled accessor is allocated at full declared count.
+    countAccessor((accessor.count as number) * components,
+      (accessor.count as number) * elemBytes);
     if (accessor.sparse !== undefined) {
       const sparse = accessor.sparse;
       if (!isObj(sparse) || !nonNegInt(sparse.count)
         || !isObj(sparse.indices) || !refOk(sparse.indices.bufferView, bufferViews)
         || !isObj(sparse.values) || !refOk(sparse.values.bufferView, bufferViews)) {
         throw malformed();
+      }
+      // Sparse overrides are tightly packed in their own views: the
+      // indices at their component size, the values at this accessor's
+      // element size. An unbounded sparse.count over tiny views is the
+      // same allocation shape as a zero-filled accessor, so capacity
+      // is checked exactly and the overrides count toward the budget.
+      const sparseCount = sparse.count as number;
+      const sparseIndices = sparse.indices as Record<string, unknown>;
+      const sparseValues = sparse.values as Record<string, unknown>;
+      if (sparseCount > (accessor.count as number)) throw malformed();
+      if (![5121, 5123, 5125].includes(sparseIndices.componentType as number)) {
+        throw malformed();
+      }
+      for (const part of [sparseIndices, sparseValues]) {
+        if (part.byteOffset !== undefined && !nonNegInt(part.byteOffset)) throw malformed();
+      }
+      const indicesBytes = COMPONENT_BYTES[sparseIndices.componentType as number];
+      if (((sparseIndices.byteOffset as number | undefined) ?? 0) % indicesBytes !== 0
+        || ((sparseValues.byteOffset as number | undefined) ?? 0) % componentBytes !== 0) {
+        throw malformed();
+      }
+      const indicesView = bufferViews[sparseIndices.bufferView as number];
+      const valuesView = bufferViews[sparseValues.bufferView as number];
+      if (((sparseIndices.byteOffset as number | undefined) ?? 0)
+        + sparseCount * indicesBytes > (indicesView.byteLength as number)) {
+        throw malformed();
+      }
+      if (((sparseValues.byteOffset as number | undefined) ?? 0)
+        + sparseCount * elemBytes > (valuesView.byteLength as number)) {
+        throw malformed();
+      }
+      countAccessor(sparseCount * components + sparseCount,
+        sparseCount * elemBytes + sparseCount * indicesBytes);
+      // Override positions must name an element of this accessor. The
+      // scan is skipped only when the budget is already busted (the
+      // budget refusal below still applies), so aliased sparse views
+      // cannot make inspection itself scan without bound.
+      if (sparseCount <= MAX_GLB_ACCESSOR_ELEMENTS
+        && !(sparseScanned + sparseCount > MAX_GLB_ACCESSOR_ELEMENTS
+          && (accessorElements > MAX_GLB_ACCESSOR_ELEMENTS
+            || accessorBytes > MAX_GLB_ACCESSOR_BYTES))) {
+        sparseScanned += sparseCount;
+        const bytes = bufferBytes(indicesView.buffer as number);
+        const base = ((indicesView.byteOffset as number | undefined) ?? 0)
+          + ((sparseIndices.byteOffset as number | undefined) ?? 0);
+        for (let i = 0; i < sparseCount; i += 1) {
+          if (readUnsigned(bytes, base + i * indicesBytes,
+            sparseIndices.componentType as number) >= (accessor.count as number)) {
+            throw malformed();
+          }
+        }
       }
     }
     // Capacity: the accessor's elements must fit inside its bufferView.
@@ -246,11 +369,11 @@ export function inspectGlbBytes(data: ArrayBuffer): { triangles: number } {
     if (accessor.bufferView !== undefined
       && typeof accessor.componentType === 'number' && typeof accessor.type === 'string') {
       const bv = bufferViews[accessor.bufferView as number];
-      const elemBytes = COMPONENT_BYTES[accessor.componentType] * TYPE_COMPONENTS[accessor.type];
       const stride = (bv.byteStride as number | undefined) ?? elemBytes;
       if (stride < elemBytes) throw malformed();
       const count = accessor.count as number;
-      const needed = count === 0 ? 0
+      const needed = count === 0
+        ? ((accessor.byteOffset as number | undefined) ?? 0)
         : ((accessor.byteOffset as number | undefined) ?? 0) + (count - 1) * stride + elemBytes;
       if (needed > (bv.byteLength as number)) throw malformed();
     }
@@ -327,6 +450,13 @@ export function inspectGlbBytes(data: ArrayBuffer): { triangles: number } {
     }
   }
   const meshTriangles: number[] = [];
+  // Index-value scans are memoised per index accessor at the smallest
+  // position count validated, and skipped entirely once the accessor
+  // budget is busted (that refusal still applies below), so repeated
+  // or aliased primitives cannot make inspection scan without bound.
+  const accessorBudgetBusted = accessorElements > MAX_GLB_ACCESSOR_ELEMENTS
+    || accessorBytes > MAX_GLB_ACCESSOR_BYTES;
+  const validatedIndexScans = new Map<number, number>();
   for (const mesh of meshes) {
     if (!Array.isArray(mesh.primitives) || mesh.primitives.length === 0
       || mesh.primitives.some((prim) => !isObj(prim))) throw malformed();
@@ -352,6 +482,67 @@ export function inspectGlbBytes(data: ArrayBuffer): { triangles: number } {
         if (idx.type !== undefined && idx.type !== 'SCALAR') throw malformed();
         if (idx.componentType !== undefined
           && ![5121, 5123, 5125].includes(idx.componentType as number)) throw malformed();
+      }
+      // POSITION is VEC3 float, or a quantized integer type under the
+      // supported quantization extension. A missing type/componentType
+      // stays accepted here and is budget-counted at the largest size.
+      if (pos.type !== undefined && pos.type !== 'VEC3') throw malformed();
+      if (pos.componentType !== undefined
+        && ![5126, 5120, 5121, 5122, 5123].includes(pos.componentType as number)) {
+        throw malformed();
+      }
+      // Index values must reference a declared position. The scan is
+      // skipped only when the accessor budget is already busted (that
+      // refusal below still applies), when this accessor was already
+      // validated against a position count no larger than this one, or
+      // when the index accessor is underspecified (budget-counted at
+      // the largest size; no typed array can be allocated from it).
+      if (idx && !accessorBudgetBusted && (idx.count as number) > 0
+        && (idx.count as number) <= MAX_GLB_ACCESSOR_ELEMENTS
+        && idx.type === 'SCALAR' && idx.componentType !== undefined
+        && !(isObj(idx.sparse)
+          && (idx.sparse.count as number) > MAX_GLB_ACCESSOR_ELEMENTS)
+        && !((validatedIndexScans.get(prim.indices as number) ?? Infinity)
+          <= (pos.count as number))) {
+        const posCount = pos.count as number;
+        const idxCount = idx.count as number;
+        const overridden = new Set<number>();
+        if (isObj(idx.sparse)) {
+          const sparseIndices = idx.sparse.indices as Record<string, unknown>;
+          const sparseValues = idx.sparse.values as Record<string, unknown>;
+          const indicesView = bufferViews[sparseIndices.bufferView as number];
+          const indicesBytes = COMPONENT_BYTES[sparseIndices.componentType as number];
+          const indicesData = bufferBytes(indicesView.buffer as number);
+          const indicesBase = ((indicesView.byteOffset as number | undefined) ?? 0)
+            + ((sparseIndices.byteOffset as number | undefined) ?? 0);
+          const valuesView = bufferViews[sparseValues.bufferView as number];
+          const valuesData = bufferBytes(valuesView.buffer as number);
+          const valuesBase = ((valuesView.byteOffset as number | undefined) ?? 0)
+            + ((sparseValues.byteOffset as number | undefined) ?? 0);
+          const valueBytes = COMPONENT_BYTES[idx.componentType as number];
+          for (let i = 0; i < (idx.sparse.count as number); i += 1) {
+            overridden.add(readUnsigned(indicesData,
+              indicesBase + i * indicesBytes, sparseIndices.componentType as number));
+            if (readUnsigned(valuesData, valuesBase + i * valueBytes,
+              idx.componentType as number) >= posCount) throw malformed();
+          }
+        }
+        if (idx.bufferView !== undefined) {
+          const bv = bufferViews[idx.bufferView as number];
+          const valueBytes = COMPONENT_BYTES[idx.componentType as number];
+          const stride = (bv.byteStride as number | undefined) ?? valueBytes;
+          const dataBytes = bufferBytes(bv.buffer as number);
+          const base = ((bv.byteOffset as number | undefined) ?? 0)
+            + ((idx.byteOffset as number | undefined) ?? 0);
+          for (let i = 0; i < idxCount; i += 1) {
+            if (overridden.has(i)) continue;
+            if (readUnsigned(dataBytes, base + i * stride,
+              idx.componentType as number) >= posCount) throw malformed();
+          }
+        } else if (posCount === 0 && overridden.size < idxCount) {
+          throw malformed(); // zero-filled indices reference position 0
+        }
+        validatedIndexScans.set(prim.indices as number, posCount);
       }
       for (const ref of Object.values(attributes)) {
         if (accessors[ref as number].count !== pos.count) throw malformed();
@@ -422,6 +613,9 @@ export function inspectGlbBytes(data: ArrayBuffer): { triangles: number } {
       if (channel.target.node !== undefined && !refOk(channel.target.node, nodes)) throw malformed();
     }
   }
+  // A default-scene index must reference a declared scene, including
+  // when there are no scenes at all.
+  if (json.scene !== undefined && !refOk(json.scene, scenes)) throw malformed();
   // Node multiplicity: a mesh referenced by N nodes becomes N parts, so
   // the budget counts every scene-graph visit. The traversal is
   // iterative with memoised subtree counts/heights — a deeply nested
@@ -431,7 +625,6 @@ export function inspectGlbBytes(data: ArrayBuffer): { triangles: number } {
   if (scenes.length === 0) {
     triangles = meshTriangles.reduce((a, b) => a + b, 0);
   } else {
-    if (json.scene !== undefined && !refOk(json.scene, scenes)) throw malformed();
     for (const scene of scenes) {
       if (scene.nodes !== undefined
         && (!Array.isArray(scene.nodes) || scene.nodes.some((r) => !refOk(r, nodes)))) {
@@ -501,6 +694,10 @@ export function inspectGlbBytes(data: ArrayBuffer): { triangles: number } {
   }
   if (triangles > MAX_GLB_TRIANGLES) {
     throw new Error(`This model has over ${MAX_GLB_TRIANGLES.toLocaleString()} triangles and is too large for the editor.`);
+  }
+  if (accessorElements > MAX_GLB_ACCESSOR_ELEMENTS
+    || accessorBytes > MAX_GLB_ACCESSOR_BYTES) {
+    throw new Error(`This model declares over ${MAX_GLB_ACCESSOR_ELEMENTS.toLocaleString()} accessor elements or ${MAX_GLB_ACCESSOR_BYTES / (1024 * 1024)} MB of accessor data and is too large for the editor.`);
   }
   return { triangles };
 }

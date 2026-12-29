@@ -958,3 +958,158 @@ test("cure4: corrupt GLB structure is rejected cleanly (framing, buffers, refs)"
     assert.ok(out.status >= 400 && out.status < 500, JSON.stringify(json));
   }
 });
+
+// ── Cure5 pins (zero-filled / sparse accessor allocation) ────────────────
+test("cure5: zero-filled accessor allocation is budget-bounded, not triangle-counted", () => {
+  const zeroFilled = (posCount) => glbWithJson({ asset: { version: "2.0" },
+    scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }],
+    accessors: [
+      { componentType: 5126, count: posCount, type: "VEC3" },
+      { componentType: 5125, count: 3, type: "SCALAR" },
+    ],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1 }] }] });
+  // 1 triangle by indices, but the loader zero-fills 5M/50M positions.
+  for (const posCount of [5_000_000, 50_000_000]) {
+    const out = inspectGlb(zeroFilled(posCount));
+    assert.equal(out.ok, false, `posCount=${posCount}`);
+    assert.equal(out.error, "too_many_accessor_elements", `posCount=${posCount}`);
+    assert.equal(out.status, 413, `posCount=${posCount}`);
+  }
+  // Small zero-filled accessors stay legal, and a just-under-budget
+  // declared accessor still passes (budget is a bound, not a ban).
+  assert.equal(inspectGlb(zeroFilled(3)).ok, true);
+  assert.equal(inspectGlb(zeroFilled(3)).triangles, 1);
+  assert.equal(inspectGlb(zeroFilled(3_999_999)).ok, true);
+  // Every accessor counts, including one no mesh references.
+  const orphan = glbWithJson({ asset: { version: "2.0" },
+    scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }],
+    accessors: [
+      { componentType: 5126, count: 3, type: "VEC3" },
+      { componentType: 5126, count: 5_000_000, type: "VEC3" },
+    ],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }] });
+  assert.equal(inspectGlb(orphan).error, "too_many_accessor_elements");
+  // The element budget also binds small-component accessors whose
+  // declared bytes are modest (scalar count drives later conversion).
+  const smallComponents = glbWithJson({ asset: { version: "2.0" },
+    scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }],
+    accessors: [
+      { componentType: 5126, count: 3, type: "VEC3" },
+      { componentType: 5121, count: 17_000_000, type: "SCALAR" },
+    ],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }] });
+  assert.equal(inspectGlb(smallComponents).error, "too_many_accessor_elements");
+  // Aliased accessors over one small bufferView sum toward the budget:
+  // each fits the view, together they declare over-budget elements.
+  const aliased = { asset: { version: "2.0" }, scenes: [{ nodes: [0] }],
+    nodes: [{ mesh: 0 }], buffers: [{ byteLength: 49152 }],
+    bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: 49152 }],
+    accessors: Array.from({ length: 1025 }, () =>
+      ({ bufferView: 0, componentType: 5126, count: 4096, type: "VEC3" })),
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }] };
+  const aliasedOut = inspectGlb(glbWithBin(aliased, Buffer.alloc(49152)));
+  assert.equal(aliasedOut.ok, false);
+  assert.equal(aliasedOut.error, "too_many_accessor_elements");
+});
+
+function sparseGlb({ accessorCount = 3, sparseCount = 1, indicesBytes = 4,
+  valuesBytes = 12, indicesComponentType = 5121,
+  indicesByteOffset = 0, valuesByteOffset = 0, firstIndexValue = 0 } = {}) {
+  const total = indicesBytes + valuesBytes;
+  const json = { asset: { version: "2.0" }, scenes: [{ nodes: [0] }],
+    nodes: [{ mesh: 0 }], buffers: [{ byteLength: total }],
+    bufferViews: [
+      { buffer: 0, byteOffset: 0, byteLength: indicesBytes },
+      { buffer: 0, byteOffset: indicesBytes, byteLength: valuesBytes },
+    ],
+    accessors: [{ componentType: 5126, count: accessorCount, type: "VEC3",
+      sparse: { count: sparseCount,
+        indices: { bufferView: 0, byteOffset: indicesByteOffset,
+          componentType: indicesComponentType },
+        values: { bufferView: 1, byteOffset: valuesByteOffset } } },
+    { componentType: 5125, count: 3, type: "SCALAR" }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1 }] }] };
+  const bin = Buffer.alloc(total);
+  bin[indicesByteOffset] = firstIndexValue;
+  return glbWithBin(json, bin);
+}
+
+test("cure5: sparse.count is capacity-checked against indices and values views", () => {
+  // A well-formed sparse accessor (zero-filled base + 1 override) passes.
+  assert.equal(inspectGlb(sparseGlb()).ok, true);
+  const cases = [
+    // Auditor shape: 50M sparse overrides over tiny views.
+    sparseGlb({ accessorCount: 50_000_000, sparseCount: 50_000_000 }),
+    // Values view too small: 2 VEC3-float overrides need 24 bytes.
+    sparseGlb({ accessorCount: 3, sparseCount: 2, indicesBytes: 4, valuesBytes: 12 }),
+    // Indices view too small: 2 uint32 indices need 8 bytes.
+    sparseGlb({ accessorCount: 3, sparseCount: 2, indicesBytes: 4,
+      valuesBytes: 24, indicesComponentType: 5125 }),
+    // byteOffset pushes the sparse data past the end of its view.
+    sparseGlb({ indicesByteOffset: 4 }),
+    sparseGlb({ valuesByteOffset: 12 }),
+    // More overrides than the accessor has elements.
+    sparseGlb({ accessorCount: 3, sparseCount: 4, indicesBytes: 4, valuesBytes: 48 }),
+    // Sparse indices componentType must be an unsigned integer type.
+    sparseGlb({ indicesComponentType: 5126 }),
+    // Override position outside the accessor's element range.
+    sparseGlb({ firstIndexValue: 3 }),
+  ];
+  for (const buf of cases) {
+    const out = inspectGlb(buf);
+    assert.equal(out.ok, false);
+    assert.equal(out.error, "invalid_glb");
+    assert.equal(out.status, 400);
+  }
+});
+
+test("cure5: index values, POSITION shape and dangling scene are validated", () => {
+  const indexed = (values) => {
+    const bin = Buffer.alloc(48);
+    values.forEach((v, i) => bin.writeUInt32LE(v, 36 + i * 4));
+    return glbWithBin({ asset: { version: "2.0" }, scenes: [{ nodes: [0] }],
+      nodes: [{ mesh: 0 }], buffers: [{ byteLength: 48 }],
+      bufferViews: [
+        { buffer: 0, byteOffset: 0, byteLength: 36 },
+        { buffer: 0, byteOffset: 36, byteLength: 12 },
+      ],
+      accessors: [
+        { bufferView: 0, componentType: 5126, count: 3, type: "VEC3" },
+        { bufferView: 1, componentType: 5125, count: 3, type: "SCALAR" },
+      ],
+      meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1 }] }] }, bin);
+  };
+  assert.equal(inspectGlb(indexed([0, 1, 2])).ok, true);
+  assert.equal(inspectGlb(indexed([0, 1, 3])).error, "invalid_glb");
+  // Zero-filled indices are all zero: out of range when there are no
+  // positions to reference.
+  const noPositions = glbWithJson({ asset: { version: "2.0" },
+    accessors: [
+      { componentType: 5126, count: 0, type: "VEC3" },
+      { componentType: 5125, count: 3, type: "SCALAR" },
+    ],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1 }] }] });
+  assert.equal(inspectGlb(noPositions).error, "invalid_glb");
+  // POSITION must be VEC3; componentType float or a quantized integer.
+  const posShape = (accessor) => glbWithJson({ asset: { version: "2.0" },
+    accessors: [accessor],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }] });
+  assert.equal(inspectGlb(posShape(
+    { componentType: 5126, count: 3, type: "VEC4" })).error, "invalid_glb");
+  assert.equal(inspectGlb(posShape(
+    { componentType: 5125, count: 3, type: "VEC3" })).error, "invalid_glb");
+  assert.equal(inspectGlb(posShape(
+    { componentType: 5122, count: 3, type: "VEC3" })).ok, true);
+  // Unaligned accessor offset, and a count-0 offset past its view.
+  const unaligned = { ...cure4Base(),
+    accessors: [{ bufferView: 0, byteOffset: 2, componentType: 5126, count: 3, type: "VEC3" }] };
+  assert.equal(inspectGlb(glbWithBin(unaligned, Buffer.alloc(36))).error, "invalid_glb");
+  const emptyPastView = { ...cure4Base(),
+    accessors: [{ bufferView: 0, byteOffset: 999, componentType: 5126, count: 0, type: "VEC3" }] };
+  assert.equal(inspectGlb(glbWithBin(emptyPastView, Buffer.alloc(36))).error, "invalid_glb");
+  // A scene index with no scenes to reference is dangling.
+  const dangling = glbWithJson({ asset: { version: "2.0" }, scene: 0,
+    accessors: [{ componentType: 5126, count: 3, type: "VEC3" }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }] });
+  assert.equal(inspectGlb(dangling).error, "invalid_glb");
+});
