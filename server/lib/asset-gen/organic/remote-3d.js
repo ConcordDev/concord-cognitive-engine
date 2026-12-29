@@ -174,11 +174,10 @@ export function bindGenerationProvenance(db, id, { assetSha256 = null, assetRef 
   // launder another file into the owned licence) is refused.
   if (row.asset_sha256 && assetSha256 && row.asset_sha256 !== assetSha256) return false;
   if (row.asset_ref && assetRef && String(row.asset_ref) !== String(assetRef)) return false;
-  if (userId && row.user_id && String(row.user_id) !== String(userId)
-    && row.user_id !== "system"
-    && !(assetRef && row.asset_ref && String(row.asset_ref) === String(assetRef))) {
-    return false;
-  }
+  // Exact generating-user match only: a copied assetRef, or a
+  // system-owned record, never authorises another user to attach
+  // bytes (which would launder a different file into the licence).
+  if (!userId || String(row.user_id || "") !== String(userId)) return false;
   const r = db.prepare(`UPDATE gen3d_generations
     SET asset_sha256 = COALESCE(?, asset_sha256), asset_ref = COALESCE(?, asset_ref)
     WHERE id = ?`).run(assetSha256, assetRef, id);
@@ -555,8 +554,28 @@ async function downloadGlb(fetchImpl, url, { timeoutMs, maxBytes }) {
     return { ok: false, reason: "model_too_large", error: "the generated model file is too large" };
   }
   let buf;
-  try { buf = Buffer.from(await res.arrayBuffer()); }
-  catch (err) {
+  try {
+    if (res.body && typeof res.body.getReader === "function") {
+      // Stream with a hard cap: never buffer an unbounded body and
+      // check its size afterwards.
+      const reader = res.body.getReader();
+      const chunks = [];
+      let total = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value?.length || 0;
+        if (total > maxBytes) {
+          try { await reader.cancel(); } catch { /* already closed */ }
+          return { ok: false, reason: "model_too_large", error: "the generated model file is too large" };
+        }
+        chunks.push(Buffer.from(value));
+      }
+      buf = Buffer.concat(chunks);
+    } else {
+      buf = Buffer.from(await res.arrayBuffer());
+    }
+  } catch (err) {
     return { ok: false, reason: isAbort(err) ? "timeout" : "provider_unreachable", error: `model download failed (${String(err?.message || err).slice(0, 160)})` };
   }
   if (buf.length > maxBytes) return { ok: false, reason: "model_too_large", error: "the generated model file is too large" };
@@ -596,6 +615,9 @@ export async function meshyGenerate({
     return { ok: false, reason: isAbort(err) ? "timeout" : "provider_unreachable", error: String(err?.message || err) };
   }
   const taskId = created.body?.id;
+  // A 2xx submit means the provider accepted work (and spend) even if
+  // the body is malformed: the monthly reservation is kept.
+  if (!taskId && created.status >= 200 && created.status < 300) onAccepted(null);
   if (!taskId) {
     const text = providerErrorText(created.body);
     return { ok: false, reason: classifyProviderFailure(created.status, text), error: text || `HTTP ${created.status}` };
@@ -681,7 +703,8 @@ export async function falGenerate({
     statusUrl = `${base}/status`;
     responseUrl = base;
   }
-  if (isFalQueueUrl(statusUrl) && isFalQueueUrl(responseUrl)) onAccepted(requestId);
+  if ((submitted.status >= 200 && submitted.status < 300)
+    || (isFalQueueUrl(statusUrl) && isFalQueueUrl(responseUrl))) onAccepted(requestId);
   if (!isFalQueueUrl(statusUrl) || !isFalQueueUrl(responseUrl)) {
     const text = providerErrorText(submitted.body);
     const badUrl = !!(statusUrl || responseUrl);
@@ -806,9 +829,13 @@ export async function generate3dRemote({
   // requests still fall through to the fallback providers under the
   // shared daily cap.
   const owner = String(userId || "anonymous");
-  const kind = actorKind === "system" || actorKind === "user" || actorKind === "anonymous"
-    ? actorKind
-    : (userId && !["anonymous", "anon", "guest"].includes(owner.toLowerCase()) ? "user" : "anonymous");
+  // Kind is derived from identity; actorKind can only downgrade.
+  // The anonymous bucket cannot claim "user", and "system" requires
+  // an explicit system caller with no user identity of its own.
+  const kind = actorKind === "system" && (!userId || owner === "system") ? "system"
+    : actorKind === "anonymous"
+      || !userId || ["anonymous", "anon", "guest"].includes(owner.toLowerCase())
+      ? "anonymous" : "user";
 
   // Caps first: moderation/prep spend (brain + vision calls) is counted
   // against the per-user daily + monthly caps, anonymous bucket
@@ -897,7 +924,9 @@ export async function generate3dRemote({
   }
 
   const fail = (reason, error, stage = "provider") => {
-    releaseDaily();
+    // Moderation rejections count (prep/moderation spend is not
+    // refunded, whichever stage rejected); provider failures release.
+    if (stage !== "moderation") releaseDaily();
     return { ok: false, stage, reason, error, attempts, category, lod0MaxTris: budget };
   };
   const succeed = (r, provider, licenseClass) => {
@@ -929,7 +958,10 @@ export async function generate3dRemote({
   const reserveBudget = (scope, cap) => {
     try {
       const r = reserveUsage(db, { scope, period: month, userId: "", cap });
+      let released = false;
       return r.ok ? { ok: true, release: () => {
+        if (released) return;
+        released = true;
         try { releaseUsage(db, { scope, period: month, userId: "" }); } catch { /* ignore */ }
       } } : { ok: false, reason: "monthly_budget_exhausted" };
     } catch {
@@ -944,17 +976,34 @@ export async function generate3dRemote({
   // any fallback provider receives it. Brain/vision down = fail closed
   // for fal/HF (the primary provider moderates server-side itself).
   let conceptModerated = hasImage;
+  let conceptFailure = null;
+  const NO_SPEND = ["not_configured", "no_python_env", "bad_token", "concept_required"];
   const ensureConcept = async () => {
+    // One concept attempt per generation: fallback legs share the
+    // outcome instead of reserving/spending the concept budget again.
+    if (conceptFailure) return conceptFailure;
     if (!conceptB64 && !imageUrl) {
       if (!conceptImage) return { ok: false, reason: "no_concept_image" };
       const budget = reserveBudget("concept_month", config.monthlyConceptBudget);
       if (!budget.ok) return { ok: false, reason: budget.reason };
       let made;
       try { made = await conceptImage({ prompt: preparedPrompt, seed }); }
-      catch (err) { return { ok: false, reason: "concept_failed", error: String(err?.message || err) }; }
-      if (!made?.ok || !made.imageB64) return { ok: false, reason: made?.reason || "concept_failed", error: made?.error };
+      catch (err) {
+        conceptFailure = { ok: false, reason: "concept_failed", error: String(err?.message || err) };
+        return conceptFailure;
+      }
+      if (!made?.ok || !made.imageB64) {
+        // No-spend outcomes give the reservation back; an invoked
+        // concept run keeps it.
+        if (made?.spent === false || NO_SPEND.includes(made?.reason)) budget.release();
+        conceptFailure = { ok: false, reason: made?.reason || "concept_failed", error: made?.error };
+        return conceptFailure;
+      }
       const v = validateImageB64(made.imageB64, config.maxImageBytes);
-      if (!v.ok) return { ok: false, reason: v.reason === "image_too_large" ? "image_too_large" : "concept_failed" };
+      if (!v.ok) {
+        conceptFailure = { ok: false, reason: v.reason === "image_too_large" ? "image_too_large" : "concept_failed" };
+        return conceptFailure;
+      }
       conceptB64 = v.imageB64;
       conceptMime = v.mime;
       conceptModerated = false;
@@ -1069,14 +1118,17 @@ export async function generate3dRemote({
           conceptReason: null,
         }).catch((err) => ({ ok: false, reason: "provider_error", error: String(err?.message || err) }));
         // No-spend outcomes give the budget back; an invoked mesh run keeps it.
-        if (!r?.ok && ["not_configured", "no_python_env", "bad_token"].includes(r?.reason)) {
+        if (!r?.ok && (r?.spent === false
+          || ["not_configured", "no_python_env", "bad_token", "concept_required"].includes(r?.reason))) {
           budget.release();
         }
-        attempts.push({ provider: "huggingface", reason: r?.ok ? "ok" : (r?.reason || "provider_error") });
-        if (r?.ok && isGlb(r.glbBuffer)) {
+        const oversize = r?.ok && r.glbBuffer
+          && r.glbBuffer.length > config.maxGlbBytes;
+        attempts.push({ provider: "huggingface", reason: oversize ? "model_too_large" : (r?.ok ? "ok" : (r?.reason || "provider_error")) });
+        if (r?.ok && !oversize && isGlb(r.glbBuffer)) {
           return succeed({ ...r, conceptB64: r.conceptB64 || conceptB64 }, "huggingface", "blocked_pending");
         }
-        if (r?.ok) attempts[attempts.length - 1].reason = "not_mesh";
+        if (r?.ok && !oversize) attempts[attempts.length - 1].reason = "not_mesh";
       }
     }
   }

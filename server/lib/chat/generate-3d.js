@@ -177,7 +177,7 @@ export async function generate3dFromPrompt(prompt, {
   if (tri.triangleCount < 4) return convertFail("empty_mesh", "the generated 3D mesh was empty");
   const glbSha256 = sha256Hex(glbBuf);
   if (db && r.provenanceId) {
-    try { bindGenerationProvenance(db, r.provenanceId, { assetSha256: glbSha256, userId }); } catch { /* raw hash still verifies */ }
+    try { bindGenerationProvenance(db, r.provenanceId, { assetSha256: glbSha256, userId: userId || "anonymous" }); } catch { /* raw hash still verifies */ }
   }
   const sized = applyRequestedScale(tri, scaleText == null ? clean : scaleText);
   return {

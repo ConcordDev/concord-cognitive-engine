@@ -147,7 +147,7 @@ export async function generateOrganicAsset({
       // Only an explicit system caller (operator script) spends the
       // primary provider without an authenticated user; a queued job
       // with no user stays anonymous and falls through.
-      seed, userId: userId || (system ? "system" : null),
+      seed, userId: userId || (system ? "system" : "anonymous"),
       actorKind: system ? "system" : (userId ? "user" : "anonymous"),
       db,
     });

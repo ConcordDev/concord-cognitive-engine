@@ -12,7 +12,7 @@ import os from "os";
 import path from "path";
 import { execFile } from "child_process";
 import { fileURLToPath } from "url";
-import { generate3dRemote } from "./remote-3d.js";
+import { generate3dRemote, gen3dConfig } from "./remote-3d.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CLI = path.resolve(__dirname, "../../../scripts/organic_gen_cli.py");
@@ -26,10 +26,35 @@ export function resolvePython() {
 
 const fsp = fs.promises;
 
+/**
+ * Read a file with a hard size cap: stat first, then stream and abort
+ * past the cap. Provider output files are never read unbounded.
+ */
+export async function readFileCapped(filePath, maxBytes) {
+  const stat = await fsp.stat(filePath);
+  if (!stat.isFile() || stat.size > maxBytes) {
+    const err = new Error(`file_too_large: ${path.basename(filePath)} exceeds ${maxBytes} bytes`);
+    err.code = "file_too_large";
+    throw err;
+  }
+  const chunks = [];
+  let total = 0;
+  for await (const chunk of fs.createReadStream(filePath)) {
+    total += chunk.length;
+    if (total > maxBytes) {
+      const err = new Error(`file_too_large: ${path.basename(filePath)} exceeds ${maxBytes} bytes`);
+      err.code = "file_too_large";
+      throw err;
+    }
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
 export async function readHfToken() {
   if (process.env.HF_TOKEN) return process.env.HF_TOKEN;
   try {
-    const line = (await fsp.readFile(SECRETS_FILE, "utf8")).split("\n").find((l) => l.startsWith("HF_TOKEN="));
+    const line = (await readFileCapped(SECRETS_FILE, 64 * 1024)).toString("utf8").split("\n").find((l) => l.startsWith("HF_TOKEN="));
     return line ? line.slice("HF_TOKEN=".length).trim() : null;
   } catch {
     return null;
@@ -39,7 +64,7 @@ export async function readHfToken() {
 /** Run one CLI command; always resolves to a result object, never throws. */
 export async function runGenCli(command, payload, { timeoutMs = TIMEOUT_MS } = {}) {
   const python = resolvePython();
-  try { await fsp.access(python); } catch { return { ok: false, reason: "no_python_env", python }; }
+  try { await fsp.access(python); } catch { return { ok: false, reason: "no_python_env", spent: false, python }; }
   const token = await readHfToken();
   const env = { ...process.env, PYTHONUNBUFFERED: "1" };
   if (token) env.HF_TOKEN = token;
@@ -85,7 +110,7 @@ export async function conceptImageFor3d({ prompt, seed = 0 } = {}) {
     });
     if (!r.ok) return { ok: false, reason: r.reason || "concept_failed", error: r.error };
     const sharp = (await import("sharp")).default;
-    const png = await sharp(out).png().toBuffer();
+    const png = await sharp(await readFileCapped(out, gen3dConfig().maxImageBytes)).png().toBuffer();
     return { ok: true, imageB64: png.toString("base64"), provider: r.provider };
   } catch (err) {
     return { ok: false, reason: "concept_failed", error: String(err?.message || err) };
@@ -102,7 +127,7 @@ export async function hfGenerate3d({ prompt = null, imageB64 = null, seed = 0 } 
   void prompt;
   // The concept image must arrive moderated from remote-3d.js; this leg
   // never generates its own unmoderated concept from a prompt.
-  if (!imageB64) return { ok: false, reason: "concept_required", error: "a moderated concept image is required" };
+  if (!imageB64) return { ok: false, reason: "concept_required", spent: false, error: "a moderated concept image is required" };
   const dir = await fsp.mkdtemp(path.join(os.tmpdir(), "concord-gen3d-"));
   try {
     const conceptB64 = imageB64;
@@ -110,8 +135,8 @@ export async function hfGenerate3d({ prompt = null, imageB64 = null, seed = 0 } 
     await fsp.writeFile(imagePath, Buffer.from(conceptB64, "base64"));
     const out = path.join(dir, "model.glb");
     const mesh = await generateMesh({ image: imagePath, out, seed });
-    if (!mesh.ok) return { ok: false, reason: mesh.reason || "mesh_failed", error: mesh.error, attempts: mesh.attempts };
-    return { ok: true, glbBuffer: await fsp.readFile(out), conceptB64, faces: mesh.faces };
+    if (!mesh.ok) return { ok: false, reason: mesh.reason || "mesh_failed", spent: mesh.spent, error: mesh.error, attempts: mesh.attempts };
+    return { ok: true, glbBuffer: await readFileCapped(out, gen3dConfig().maxGlbBytes), conceptB64, faces: mesh.faces };
   } catch (err) {
     return { ok: false, reason: "provider_error", error: String(err?.message || err) };
   } finally {

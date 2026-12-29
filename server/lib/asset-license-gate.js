@@ -92,50 +92,80 @@ const RAW_KINDS = new Set([
 export const MAX_HASH_BYTES = 128 * 1024 * 1024;
 
 /**
- * Every object layer provenance/bytes may live on: the artifact itself
- * (registry rows and chat mesh artifacts are flat), its meta/data, and a
- * server-resolved linked artifact (opts.serverArtifact — e.g. the DTU a
- * marketplace listing points at, resolved by the server, never by the
- * request body).
+ * Recursive, bounded walk of every object layer provenance/bytes may
+ * live on: the artifact itself, its meta/data, nested payloads, arrays,
+ * JSON-encoded strings, and a server-resolved linked artifact
+ * (opts.serverArtifact). Field-name lists are not the boundary — a raw
+ * model or a provenance claim does not stop being one because it was
+ * nested or renamed. Numeric arrays (mesh positions/indices) are
+ * yielded as one node, never walked element by element.
  */
-function layersOf(artifact, opts = {}) {
-  const layers = [];
-  const push = (o) => {
-    if (!o || typeof o !== "object") return;
-    layers.push(o);
-    if (o.meta && typeof o.meta === "object") layers.push(o.meta);
-    if (o.data && typeof o.data === "object") layers.push(o.data);
-  };
-  push(artifact);
-  push(opts.serverArtifact);
-  return layers;
+const MAX_WALK_DEPTH = 12;
+const MAX_WALK_NODES = 200_000;
+const MAX_JSON_STRING = 32 * 1024 * 1024;
+
+function* walkValue(value, key = "", depth = 0, seen = new WeakSet(), budget = { n: MAX_WALK_NODES }, pathKeys = []) {
+  if (budget.n-- <= 0) return;
+  yield { key, value, pathKeys };
+  if (depth >= MAX_WALK_DEPTH || value === null || typeof value !== "object") {
+    if (typeof value === "string" && value.length <= MAX_JSON_STRING) {
+      const t = value.trim();
+      if ((t.startsWith("{") && t.endsWith("}")) || (t.startsWith("[") && t.endsWith("]"))) {
+        try {
+          yield* walkValue(JSON.parse(t), key, depth + 1, seen, budget, pathKeys);
+        } catch { /* not JSON: the string itself was already yielded */ }
+      }
+    }
+    return;
+  }
+  if (Buffer.isBuffer(value) || value instanceof Uint8Array || value instanceof ArrayBuffer) return;
+  if (seen.has(value)) return;
+  seen.add(value);
+  if (Array.isArray(value)) {
+    if (value.every((v) => typeof v === "number")) return;
+    for (const item of value) yield* walkValue(item, key, depth + 1, seen, budget, pathKeys);
+    return;
+  }
+  for (const [k, v] of Object.entries(value)) {
+    yield* walkValue(v, k, depth + 1, seen, budget, [...pathKeys, k]);
+  }
+}
+
+function* walkArtifact(artifact, opts = {}) {
+  const budget = { n: MAX_WALK_NODES };
+  if (artifact && typeof artifact === "object") yield* walkValue(artifact, "", 0, new WeakSet(), budget);
+  const server = opts.serverArtifact;
+  if (server && typeof server === "object" && server !== artifact) {
+    yield* walkValue(server, "", 0, new WeakSet(), budget);
+  }
 }
 
 function tagsOf(artifact, opts = {}) {
   const tags = [];
-  for (const layer of layersOf(artifact, opts)) {
-    if (Array.isArray(layer.tags)) tags.push(...layer.tags.map(String));
-    const raw = layer.tags_json ?? layer.tagsJson;
-    if (typeof raw === "string" && raw) {
-      try {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) tags.push(...parsed.map(String));
-      } catch { /* a malformed tags_json confers nothing */ }
-    } else if (Array.isArray(raw)) {
-      tags.push(...raw.map(String));
+  for (const { key, value } of walkArtifact(artifact, opts)) {
+    if (key === "tags" && Array.isArray(value)) tags.push(...value.map(String));
+    if (key === "tags_json" || key === "tagsJson") {
+      if (typeof value === "string" && value) {
+        try {
+          const parsed = JSON.parse(value);
+          if (Array.isArray(parsed)) tags.push(...parsed.map(String));
+        } catch { /* a malformed tags_json confers nothing */ }
+      } else if (Array.isArray(value)) tags.push(...value.map(String));
     }
   }
   return tags;
 }
 
+const PROVENANCE_KEYS = new Set([
+  "source", "generator", "provider", "assetSource", "provenance",
+  "file", "fileName", "filePath", "file_path", "localPath", "local_path",
+  "path", "download", "href", "url", "src",
+]);
+
 function provenanceStrings(artifact, opts = {}) {
   const parts = [];
-  for (const layer of layersOf(artifact, opts)) {
-    parts.push(
-      layer.source, layer.generator, layer.provider, layer.assetSource,
-      layer.provenance, layer.file, layer.fileName, layer.filePath,
-      layer.file_path, layer.localPath, layer.local_path, layer.path,
-    );
+  for (const { key, value } of walkArtifact(artifact, opts)) {
+    if (PROVENANCE_KEYS.has(key) && typeof value === "string") parts.push(value);
   }
   // Restrictive provider tags are evidence (a registry row tagged "fal"
   // is a fal asset even if its source column was rewritten); tags never
@@ -153,57 +183,75 @@ function provenanceStrings(artifact, opts = {}) {
     .map((p) => p.toLowerCase().replaceAll("concord-organic-pipeline", "organic-pipeline"));
 }
 
-/** GLB magic ("glTF") at the head of a base64/data-url/raw string. Only
- * the head is decoded — detection, never evidence, and never unbounded. */
+/** GLB magic ("glTF") at the head of a value in any common encoding:
+ * raw bytes/string, base64/base64url (the 6th char varies with the
+ * byte after the magic), a data URI, hex, or a byte array. Detection
+ * only — never evidence, and only the head is examined. */
 function hasGlbMagic(value) {
   if (Buffer.isBuffer(value) || value instanceof Uint8Array) {
-    return Buffer.from(value.buffer ?? value, value.byteOffset ?? 0, Math.min(4, value.byteLength ?? value.length))
-      .toString("ascii") === "glTF";
+    return value.length >= 4
+      && Buffer.from(value.buffer ?? value, value.byteOffset ?? 0, 4).toString("ascii") === "glTF";
+  }
+  if (Array.isArray(value)) {
+    return value.length >= 4 && value[0] === 0x67 && value[1] === 0x6c
+      && value[2] === 0x54 && value[3] === 0x46;
   }
   if (typeof value !== "string" || !value) return false;
-  if (value.startsWith("glTF")) return true;
-  let b64 = value.trim();
-  if (b64.startsWith("data:")) {
-    const comma = b64.indexOf(",");
-    if (comma < 0 || !/;base64/i.test(b64.slice(0, comma))) return false;
-    b64 = b64.slice(comma + 1);
+  let v = value.trim();
+  if (v.startsWith("glTF")) return true;
+  if (/^676c5446/i.test(v.slice(0, 64).replace(/\s+/g, ""))) return true;
+  if (v.startsWith("data:")) {
+    const comma = v.indexOf(",");
+    if (comma < 0) return false;
+    const payload = v.slice(comma + 1).trim();
+    if (!/;base64/i.test(v.slice(0, comma))) return payload.startsWith("glTF");
+    v = payload;
   }
-  // "glTF" base64-encodes to a "Z2xURg" prefix.
-  return b64.replace(/\s+/g, "").startsWith("Z2xURg");
+  return /^Z2xUR[g-v]/.test(v.slice(0, 64).replace(/\s+/g, ""));
 }
 
+const FILEISH_KEY = /(file|path|url|href|src|download|attachment|model|mesh|asset|glb|gltf|fbx)/i;
+const RAW_EXT_RE = /\.(?:fbx|glb|gltf|obj|stl)(?:[?#]|$)/i;
+const BYTE_CARRIER_KEY = /(?:b64|base64|bytes|bytearray|buffer)$/i;
+
 function isRawAsset(artifact, strings, opts = {}) {
-  for (const layer of layersOf(artifact, opts)) {
-    if (layer.isRawAsset === true) return true;
-    const kind = String(layer.kind ?? layer.type ?? "").toLowerCase();
-    if (RAW_KINDS.has(kind)) return true;
-    const mime = String(layer.mimeType ?? layer.mime ?? layer.contentType ?? "").toLowerCase();
-    if (mime.includes("gltf") || mime.includes("model/")) return true;
-    // Inline model bytes on the artifact: the DTU IS the file.
-    if (typeof layer.glb_b64 === "string" && layer.glb_b64) return true;
-    if (typeof layer.glbB64 === "string" && layer.glbB64) return true;
-    if (Buffer.isBuffer(layer.glb) || Buffer.isBuffer(layer.glbBuffer)) return true;
-    // Disguised raw model: GLB magic inside content/body/url fields,
-    // whatever kind/file the listing declares.
-    for (const field of ["content", "body", "text", "url", "dataUrl", "contentB64", "fileB64"]) {
-      if (hasGlbMagic(layer[field])) return true;
+  for (const { key, value } of walkArtifact(artifact, opts)) {
+    if (key === "isRawAsset" && value === true) return true;
+    if ((key === "kind" || key === "type") && typeof value === "string"
+      && RAW_KINDS.has(value.toLowerCase())) return true;
+    if ((key === "mimeType" || key === "mime" || key === "contentType")
+      && typeof value === "string"
+      && (value.toLowerCase().includes("gltf") || value.toLowerCase().includes("model/"))) return true;
+    // Inline model bytes anywhere, under any name, in any encoding:
+    // the DTU IS the file.
+    if (hasGlbMagic(value)) return true;
+    if (typeof value === "string" && value) {
+      if (BYTE_CARRIER_KEY.test(key) && /glb|mesh|model|content|file|data/i.test(key)) return true;
+      if (FILEISH_KEY.test(key) && RAW_EXT_RE.test(value.trim())) return true;
+      if (/^[^\s]+\.(?:fbx|glb|gltf|obj|stl)(?:[?#]\S*)?$/i.test(value.trim())) return true;
+      // GLB bytes buried in a larger string (unparsed JSON, etc.).
+      if (value.includes("Z2xUR") || /676c5446/i.test(value)) return true;
     }
-    if (hasGlbMagic(layer.glb) || hasGlbMagic(layer.bytes)) return true;
+    if ((Buffer.isBuffer(value) || value instanceof Uint8Array) && value.length
+      && BYTE_CARRIER_KEY.test(key)) return true;
   }
   // A declared file that is itself a raw model file (the DTU IS the file).
   return strings.some((s) => RAW_FILE_EXTENSIONS.some((ext) => s.includes(ext)));
 }
 
 function provenanceIdOf(artifact, opts = {}) {
-  for (const layer of layersOf(artifact, opts)) {
-    const direct = layer.gen3dProvenanceId ?? layer.provenanceId;
-    if (typeof direct === "string" && direct) return direct;
+  const ids = new Set();
+  for (const { key, value } of walkArtifact(artifact, opts)) {
+    if ((key === "gen3dProvenanceId" || key === "provenanceId")
+      && typeof value === "string" && value) ids.add(value);
   }
   for (const t of tagsOf(artifact, opts)) {
     const m = /^gen3d-provenance:(.+)$/.exec(String(t));
-    if (m) return m[1];
+    if (m) ids.add(m[1]);
   }
-  return null;
+  // Two different provenance claims on one artifact verify neither.
+  if (ids.size > 1) return "__ambiguous_provenance__";
+  return ids.size ? [...ids][0] : null;
 }
 
 function hashBytes(bytes, maxBytes = MAX_HASH_BYTES) {
@@ -327,83 +375,134 @@ async function hashFileAsync(filePath, { env, maxBytes = MAX_HASH_BYTES } = {}) 
   }
 }
 
-const B64_FIELDS = [
+const B64_FIELDS = new Set([
   "glb_b64", "glbB64", "glbBase64", "contentB64", "contentBase64",
   "fileB64", "fileBase64", "dataB64", "bytesB64", "modelB64",
-];
-const BYTE_FIELDS = ["glb", "glbBuffer", "contentBytes", "fileBytes", "bytes", "buffer"];
+]);
+const BYTE_FIELDS = new Set(["glb", "glbBuffer", "contentBytes", "fileBytes", "bytes", "buffer"]);
 
-function decodeB64(value, maxBytes = MAX_HASH_BYTES) {
-  if (typeof value !== "string" || !value) return null;
-  const clean = value.replace(/\s+/g, "");
-  // Bound before decoding: never materialise an over-cap payload.
-  if (clean.length > Math.ceil(maxBytes / 3) * 4 + 4) return null;
-  if (clean.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(clean)) return null;
+/** Decode a byte-carrier string in any common encoding (data URI,
+ * base64/base64url with or without padding, hex, raw). Bounded before
+ * decoding: an over-cap payload is refused without materialising it. */
+function decodeEncoded(value, maxBytes = MAX_HASH_BYTES) {
+  if (typeof value !== "string" || !value.trim()) return null;
+  let v = value.trim();
+  if (v.startsWith("data:")) {
+    const comma = v.indexOf(",");
+    if (comma < 0) return null;
+    const payload = v.slice(comma + 1);
+    if (!/;base64/i.test(v.slice(0, comma))) {
+      const buf = Buffer.from(payload, "latin1");
+      return buf.length && buf.length <= maxBytes ? buf : null;
+    }
+    v = payload;
+  }
+  if (v.startsWith("glTF")) {
+    const buf = Buffer.from(v, "latin1");
+    return buf.length <= maxBytes ? buf : null;
+  }
+  const compact = v.replace(/\s+/g, "");
+  if (/^676c5446/i.test(compact) && compact.length % 2 === 0
+    && /^[0-9a-fA-F]+$/.test(compact)) {
+    if (compact.length / 2 > maxBytes) return null;
+    return Buffer.from(compact, "hex");
+  }
+  const b64 = compact.replaceAll("-", "+").replaceAll("_", "/");
+  if (b64.length > Math.ceil(maxBytes / 3) * 4 + 4) return null;
+  if (b64.length % 4 === 1 || !/^[A-Za-z0-9+/]+={0,2}$/.test(b64)) return null;
   try {
-    const buf = Buffer.from(clean, "base64");
+    const buf = Buffer.from(b64 + "=".repeat((4 - (b64.length % 4)) % 4), "base64");
     return buf.length && buf.length <= maxBytes ? buf : null;
   } catch { return null; }
 }
 
-/** Layers whose bytes are SERVER-RESOLVED sold content: only the
- * caller-resolved linked artifact (opts.serverArtifact — a DTU/registry
- * row the server loaded from its own store), never the listing/artifact
- * object itself, whose filePath/glb_b64/content are seller-controlled
- * and could substitute genuine bytes for different sold content. */
-function serverLayers(opts = {}) {
-  const layers = [];
-  const o = opts.serverArtifact;
-  if (o && typeof o === "object") {
-    layers.push(o);
-    if (o.meta && typeof o.meta === "object") layers.push(o.meta);
-    if (o.data && typeof o.data === "object") layers.push(o.data);
-    if (o.artifact && typeof o.artifact === "object") layers.push(o.artifact);
-  }
-  return layers;
+function isExplicitByteCarrier(key, pathKeys) {
+  if (B64_FIELDS.has(key) || BYTE_FIELDS.has(key)) return true;
+  if (pathKeys.some((k) => BYTE_FIELDS.has(k))) return true;
+  return BYTE_CARRIER_KEY.test(key) && /glb|mesh|model|content|file|data/i.test(key);
 }
 
-function inlineInfo(layers, maxBytes) {
-  for (const layer of layers) {
-    for (const field of B64_FIELDS) {
-      const buf = decodeB64(layer[field], maxBytes);
-      const info = buf && hashBytes(buf, maxBytes);
-      if (info) return { ...info, via: "inline-bytes" };
+/**
+ * Every distinct byte payload the server-resolved artifact carries:
+ * explicit byte-carrier fields (any encoding, GLB or not) plus GLB
+ * bytes found anywhere under any name. The sold content has ONE
+ * identity: two different payloads, or a payload that cannot be
+ * decoded within the cap, make the content ambiguous — the first
+ * field never wins over a different delivered field.
+ */
+function collectByteCandidates(serverArtifact, maxBytes) {
+  const candidates = [];
+  let invalid = false;
+  if (!serverArtifact || typeof serverArtifact !== "object") return { candidates, invalid };
+  for (const { key, value, pathKeys } of walkValue(serverArtifact)) {
+    const explicit = isExplicitByteCarrier(key, pathKeys);
+    if (Buffer.isBuffer(value) || value instanceof Uint8Array || value instanceof ArrayBuffer) {
+      if (!explicit && !hasGlbMagic(value)) continue;
+      const info = hashBytes(value, maxBytes);
+      if (info) candidates.push({ ...info, via: "inline-bytes" });
+      else if ((value.byteLength ?? value.length) > 0) invalid = true;
+      continue;
     }
-    for (const field of BYTE_FIELDS) {
-      const info = hashBytes(layer[field], maxBytes);
-      if (info) return { ...info, via: "inline-bytes" };
+    if (Array.isArray(value) && value.length
+      && value.every((n) => Number.isInteger(n) && n >= 0 && n <= 255)
+      && (explicit || hasGlbMagic(value))) {
+      if (value.length > maxBytes) { invalid = true; continue; }
+      const info = hashBytes(Buffer.from(value), maxBytes);
+      if (info) candidates.push({ ...info, via: "inline-bytes" });
+      continue;
     }
-    const url = typeof layer.url === "string" ? layer.url
-      : typeof layer.dataUrl === "string" ? layer.dataUrl : "";
-    const comma = url.indexOf(",");
-    if (url.startsWith("data:") && comma > 0 && /;base64/i.test(url.slice(0, comma))) {
-      const buf = decodeB64(url.slice(comma + 1), maxBytes);
+    if (typeof value !== "string" || !value) continue;
+    if (explicit || hasGlbMagic(value)) {
+      const buf = decodeEncoded(value, maxBytes);
       const info = buf && hashBytes(buf, maxBytes);
-      if (info) return { ...info, via: "inline-bytes" };
+      if (info) candidates.push({ ...info, via: "inline-bytes" });
+      else invalid = true;
+    } else if (value.includes("Z2xUR") || /676c5446/i.test(value)) {
+      // GLB bytes buried where they cannot be extracted exactly.
+      invalid = true;
     }
   }
-  for (const layer of layers) {
-    for (const field of ["content", "body", "text"]) {
-      if (typeof layer[field] === "string" && layer[field]) {
-        const info = hashBytes(layer[field], maxBytes);
-        if (info) return { ...info, via: "inline-content" };
-      }
+  return { candidates, invalid };
+}
+
+function serverFilePaths(opts) {
+  const paths = [];
+  const seen = new Set();
+  const add = (v) => {
+    if (typeof v === "string" && v && !seen.has(v)) { seen.add(v); paths.push(v); }
+  };
+  add(opts.filePath);
+  if (opts.serverArtifact && typeof opts.serverArtifact === "object") {
+    for (const { key, value } of walkValue(opts.serverArtifact)) {
+      if (["filePath", "file_path", "localPath", "local_path", "path", "file", "diskPath"].includes(key)) add(value);
+      if (key === "diskPath") add(value);
+    }
+  }
+  return paths;
+}
+
+/** Content-text identity, only when no byte payload exists at all. */
+function contentFallback(serverArtifact, maxBytes) {
+  if (!serverArtifact || typeof serverArtifact !== "object") return null;
+  for (const { key, value } of walkValue(serverArtifact)) {
+    if (["content", "body", "text"].includes(key)
+      && typeof value === "string" && value) {
+      const info = hashBytes(value, maxBytes);
+      if (info) return { ...info, via: "inline-content" };
     }
   }
   return null;
 }
 
-function serverFilePaths(opts) {
-  const paths = [];
-  if (opts.filePath) paths.push(opts.filePath);
-  for (const layer of serverLayers(opts)) {
-    for (const field of ["filePath", "file_path", "localPath", "local_path", "path", "file", "diskPath"]) {
-      if (typeof layer[field] === "string") paths.push(layer[field]);
-    }
-    const disk = layer.artifactRef?.diskPath ?? layer.storageRef?.artifactRef?.diskPath;
-    if (typeof disk === "string") paths.push(disk);
-  }
-  return paths;
+function settleCandidates(candidates, invalid, opts, maxBytes) {
+  if (invalid) return null;
+  const distinct = [...new Map(candidates.map((c) => [c.sha256, c])).values()];
+  if (distinct.length > 1) return null; // ambiguous sold content
+  if (distinct.length === 1) return distinct[0];
+  const content = contentFallback(opts.serverArtifact, maxBytes);
+  if (content) return content;
+  const fb = hashBytes(opts.fallbackContentBytes, maxBytes);
+  return fb ? { ...fb, via: "server-record" } : null;
 }
 
 /**
@@ -412,41 +511,61 @@ function serverFilePaths(opts) {
  * (opts.contentBytes / opts.filePath, path realpath-confined to asset
  * roots) or the server-resolved linked artifact (opts.serverArtifact).
  * The listing object's own filePath/glb_b64/content are never hashed —
- * they are seller-controlled substitutes. Declared hashes are never read.
+ * they are seller-controlled substitutes. Declared hashes are never
+ * read. Every candidate payload must agree on one hash: a genuine
+ * copy in one field cannot launder different bytes in another.
  *
  * @returns {{ sha256: string, size: number, via: string } | null}
  */
 export function actualContentInfo(artifact, opts = {}) {
   void artifact;
   const maxBytes = Math.min(opts.maxBytes || MAX_HASH_BYTES, MAX_HASH_BYTES);
-  const fromOpts = hashBytes(opts.contentBytes ?? opts.bytes, maxBytes);
-  if (fromOpts) return { ...fromOpts, via: "server-bytes" };
-  // The file the sale actually points at wins over inline bytes, so a
-  // genuine inline copy cannot launder a different file on disk.
-  for (const p of serverFilePaths(opts)) {
-    const info = hashFile(p, { env: opts.env, maxBytes });
-    if (info) return { ...info, via: "file" };
+  const { candidates, invalid } = collectByteCandidates(opts.serverArtifact, maxBytes);
+  let bad = invalid;
+  const supplied = opts.contentBytes ?? opts.bytes;
+  if (supplied !== undefined && supplied !== null && supplied !== "") {
+    const info = hashBytes(supplied, maxBytes);
+    if (info) candidates.push({ ...info, via: "server-bytes" });
+    else bad = true;
   }
-  const inline = inlineInfo(serverLayers(opts), maxBytes);
-  if (inline) return inline;
-  const fb = hashBytes(opts.fallbackContentBytes, maxBytes);
-  return fb ? { ...fb, via: "server-record" } : null;
+  for (const p of serverFilePaths(opts)) {
+    const confined = confineAssetPath(p, opts.env);
+    if (!confined) {
+      // An explicitly supplied server path that does not confine is a
+      // broken claim; a bare file label on the artifact is not.
+      if (p === opts.filePath) bad = true;
+      continue;
+    }
+    const info = hashFile(confined, { env: opts.env, maxBytes });
+    if (info) candidates.push({ ...info, via: "file" });
+    else bad = true;
+  }
+  return settleCandidates(candidates, bad, opts, maxBytes);
 }
 
 /** Async twin: file hashing streams off the event loop. */
 export async function actualContentInfoAsync(artifact, opts = {}) {
   void artifact;
   const maxBytes = Math.min(opts.maxBytes || MAX_HASH_BYTES, MAX_HASH_BYTES);
-  const fromOpts = hashBytes(opts.contentBytes ?? opts.bytes, maxBytes);
-  if (fromOpts) return { ...fromOpts, via: "server-bytes" };
-  for (const p of serverFilePaths(opts)) {
-    const info = await hashFileAsync(p, { env: opts.env, maxBytes });
-    if (info) return { ...info, via: "file" };
+  const { candidates, invalid } = collectByteCandidates(opts.serverArtifact, maxBytes);
+  let bad = invalid;
+  const supplied = opts.contentBytes ?? opts.bytes;
+  if (supplied !== undefined && supplied !== null && supplied !== "") {
+    const info = hashBytes(supplied, maxBytes);
+    if (info) candidates.push({ ...info, via: "server-bytes" });
+    else bad = true;
   }
-  const inline = inlineInfo(serverLayers(opts), maxBytes);
-  if (inline) return inline;
-  const fb = hashBytes(opts.fallbackContentBytes, maxBytes);
-  return fb ? { ...fb, via: "server-record" } : null;
+  for (const p of serverFilePaths(opts)) {
+    const confined = confineAssetPath(p, opts.env);
+    if (!confined) {
+      if (p === opts.filePath) bad = true;
+      continue;
+    }
+    const info = await hashFileAsync(confined, { env: opts.env, maxBytes });
+    if (info) candidates.push({ ...info, via: "file" });
+    else bad = true;
+  }
+  return settleCandidates(candidates, bad, opts, maxBytes);
 }
 
 /** SHA-256 of the actual sold bytes, or null when none are held. */
@@ -473,21 +592,17 @@ function verifyWithActualHash(id, hash, db, opts = {}) {
   if (!row || row.provider !== "meshy" || row.license_class !== "owned") return false;
   if (hash !== String(row.raw_sha256 || "").toLowerCase()
     && hash !== String(row.asset_sha256 || "").toLowerCase()) return false;
-  // Provenance is bound to the generating user and/or the registered
-  // asset: a copied provenance id does not transfer the licence to a
-  // different seller, and a record bound to one asset does not verify
-  // a listing of another. Callers pass sellerId (and assetRef when the
-  // listing names a registry asset); with neither, hash-only legacy
-  // classification applies and no sale path relies on it.
+  // Provenance is bound to the generating user, exactly. A copied
+  // assetRef/evoAssetId (public, artifact-controlled strings) never
+  // substitutes for the seller match, and verification without a
+  // seller identity never succeeds: sale paths pass the authenticated
+  // seller (or the explicit anonymous bucket for local-first flows).
+  // assetRef, when a server caller supplies it, is only an additional
+  // mismatch check.
   const sellerId = opts.sellerId ?? opts.ownerId ?? null;
   const assetRef = opts.assetRef ?? null;
+  if (!sellerId || String(row.user_id || "") !== String(sellerId)) return false;
   if (assetRef && row.asset_ref && String(row.asset_ref) !== String(assetRef)) return false;
-  if (sellerId) {
-    const userMatch = String(row.user_id || "") === String(sellerId);
-    const assetMatch = !!(assetRef && row.asset_ref
-      && String(row.asset_ref) === String(assetRef));
-    if (!userMatch && !assetMatch) return false;
-  }
   return true;
 }
 
@@ -508,20 +623,22 @@ export function verifyGenerationProvenance(artifact, db, opts = {}) {
  *             actualContentHash: string|null, provenanceVerified: boolean }}
  */
 export function classifyProvenance(artifact, opts = {}) {
-  const layers = layersOf(artifact, opts);
   const strings = provenanceStrings(artifact, opts);
   const joined = strings.join(" ");
 
-  const tagDeclared = tagsOf(artifact, opts)
-    .map((t) => /^license:(.+)$/.exec(String(t))?.[1]).find(Boolean);
-  let declared = "";
-  for (const layer of layers) {
-    const v = layer.license_class ?? layer.licenseClass;
-    if (typeof v === "string" && v) { declared = v; break; }
+  const declaredValues = new Set();
+  for (const { key, value } of walkArtifact(artifact, opts)) {
+    if ((key === "license_class" || key === "licenseClass")
+      && typeof value === "string" && value) declaredValues.add(value);
   }
-  if (!declared && tagDeclared) declared = tagDeclared;
-  const declaredClass = ["tradeable", "owned", "in_game_only", "blocked_pending"].includes(declared)
-    ? declared : null;
+  for (const t of tagsOf(artifact, opts)) {
+    const m = /^license:(.+)$/.exec(String(t));
+    if (m) declaredValues.add(m[1]);
+  }
+  // The most restrictive declaration anywhere wins: a nested
+  // tradeable/owned label cannot outvote a blocked/in-game-only one.
+  const declaredClass = ["in_game_only", "blocked_pending", "owned", "tradeable"]
+    .find((c) => declaredValues.has(c)) || null;
 
   const provenanceId = provenanceIdOf(artifact, opts);
   // Validate before hashing: a restrictive class with no provenance
@@ -567,10 +684,10 @@ export function classifyProvenance(artifact, opts = {}) {
 
   let designOrigin = "";
   const labels = [];
-  for (const layer of layers) {
-    if (!designOrigin && typeof layer.design_origin === "string") designOrigin = layer.design_origin;
-    if (typeof layer.label === "string") labels.push(layer.label);
-    if (Array.isArray(layer.labels)) labels.push(...layer.labels.filter((l) => typeof l === "string"));
+  for (const { key, value } of walkArtifact(artifact, opts)) {
+    if (!designOrigin && key === "design_origin" && typeof value === "string") designOrigin = value;
+    if (key === "label" && typeof value === "string") labels.push(value);
+    if (key === "labels" && Array.isArray(value)) labels.push(...value.filter((l) => typeof l === "string"));
   }
   const isCreative = designOrigin === "conkay_creative";
   const hasCreativeLabel = labels.some((l) => l.includes("Concordia design via ConKay"));
