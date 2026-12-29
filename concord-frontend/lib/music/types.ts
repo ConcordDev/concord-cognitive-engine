@@ -316,6 +316,7 @@ export interface LineageEdge {
   sourceArtifactId: string;
   licenseId: string;
   depth: number; // 1 = direct remix, 2 = remix of remix, etc.
+  weight?: number; // citation weight (equal default; recorded immutable server-side)
 }
 
 export interface RoyaltyDistribution {

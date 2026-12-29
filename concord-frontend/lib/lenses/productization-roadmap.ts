@@ -1073,7 +1073,7 @@ export const PRODUCTIZATION_PHASES: ProductionPhase[] = [
       { name: 'recipe-validator',        description: 'Validates recipe spec for skill + resource requirements', trigger: 'on_demand' },
       { name: 'craft-engine',            description: 'Executes a recipe: deducts resources, mints output DTU, awards XP', trigger: 'on_demand' },
       { name: 'skill-progression',       description: 'Awards XP, recomputes mastery thresholds, unlocks cross-skill flags', trigger: 'automatic' },
-      { name: 'royalty-cascade',         description: 'Half-rate royalty pass on derivative purchases (95/5 floor at 0.0005)', trigger: 'automatic' },
+      { name: 'royalty-cascade',         description: 'Royalty cascade on derivative purchases (21% of net halving per generation, floor 0.0005; 6% marketplace fee)', trigger: 'automatic' },
     ],
     pipelines: [
       { name: 'author-validate-list',     steps: ['author-recipe', 'validate', 'mint-dtu', 'list-on-marketplace', 'announce'], engines: ['recipe-validator'] },

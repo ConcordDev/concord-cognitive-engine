@@ -1,3 +1,5 @@
+import { ECONOMIC_POLICY_MIRROR } from '@/lib/economic-policy';
+
 export const TX_PAGE_SIZE = 25;
 
 export const TRANSACTION_TABS = [
@@ -103,17 +105,24 @@ export function formatTxType(type: string): string {
   return map[type] || type.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-/** Display mirror of server/economy/fees.js — server stays source of truth.
- *  The ledger-summary endpoint returns the same rates; these constants are
- *  the fallback before it loads and are pinned by tests. */
+/**
+ * Display mirror of the ruled policy registry (server
+ * economy/policy-registry.js via lib/economic-policy.ts) — server
+ * stays source of truth. The ledger-summary endpoint returns the same
+ * rates; these constants are the fallback before it loads and are
+ * pinned by tests. Ruled: marketplace 6% flat total, typed transfer
+ * 0% (plain P2P disabled), royalty payout 0%, cash-out 1% capped $25,
+ * $5 minimum, 48h earned hold.
+ */
 export const LEDGER_FEES = {
-  transferRate: 0.02,
-  withdrawalRate: 0.02,
-  marketplaceRate: 0.04,
-  marketplaceTotalRate: 0.06,
-  royaltyRate: 0.02,
-  minWithdrawCoins: 15,
-  holdHours: 48,
+  transferRate: ECONOMIC_POLICY_MIRROR.transferRate,
+  withdrawalRate: ECONOMIC_POLICY_MIRROR.cashOutRate,
+  withdrawalFeeCap: ECONOMIC_POLICY_MIRROR.cashOutFeeCap,
+  marketplaceRate: ECONOMIC_POLICY_MIRROR.marketplaceRate,
+  marketplaceTotalRate: ECONOMIC_POLICY_MIRROR.marketplaceRate,
+  royaltyRate: ECONOMIC_POLICY_MIRROR.royaltyRate,
+  minWithdrawCoins: ECONOMIC_POLICY_MIRROR.minWithdrawCoins,
+  holdHours: ECONOMIC_POLICY_MIRROR.holdHours,
   pegUsd: 1,
 } as const;
 

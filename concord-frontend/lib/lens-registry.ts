@@ -3284,6 +3284,8 @@ export const LENS_REGISTRY: LensEntry[] = [
   { id: 'wellness', name: 'Wellness', icon: Heart, description: 'Health and wellness', category: 'progression', showInSidebar: false, showInCommandPalette: true, path: '/lenses/wellness', order: 90, keywords: ['wellness', 'health', 'fitness', 'care'] },
   { id: 'world-creator', name: 'World Creator', icon: Globe, description: 'Create a new world', category: 'world', showInSidebar: false, showInCommandPalette: true, path: '/lenses/world-creator', order: 90, keywords: ['world', 'create', 'builder', 'new'], minExpertise: 'engineering' /* World Lens Phase 5 (Sanctum tier) */ },
   { id: 'worldmodel', name: 'World Model', icon: Network, description: 'Model a system and ask what would happen if', category: 'ai', showInSidebar: false, showInCommandPalette: true, path: '/lenses/worldmodel', order: 90, keywords: ['world', 'model', 'sim', 'state'] },
+  { id: 'bot-builder', name: 'Bot Builder', icon: Bot, description: 'Set up a bot that answers for your business', category: 'ai', showInSidebar: false, showInCommandPalette: true, path: '/lenses/bot-builder', order: 373, keywords: ['bot', 'builder', 'faq', 'telegram', 'discord', 'sms', 'answers'] },
+  { id: 'local-business', name: 'Local Business', icon: Store, description: 'A website for a local business, from a template', category: 'economy', showInSidebar: false, showInCommandPalette: true, path: '/lenses/local-business', order: 374, keywords: ['local', 'business', 'website', 'template', 'services', 'booking'] },
 ];
 
 /** Category display configuration */

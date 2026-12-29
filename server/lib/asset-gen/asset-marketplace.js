@@ -231,7 +231,7 @@ function _fmtNum(n) {
  * List a previously-minted generated-asset DTU on the marketplace via the
  * REAL, purchasable `marketplace.list` macro (server.js — the same one the
  * Creator lens's Listings tab uses, backed by `dtu.marketplace` +
- * `marketplace.purchaseWithRoyalties`'s 95%-creator / 5%-platform royalty
+ * `marketplace.purchaseWithRoyalties`'s 94%-creator / 6%-marketplace royalty
  * cascade). This function does not reimplement any listing/pricing logic —
  * it is a thin, honest pass-through.
  *

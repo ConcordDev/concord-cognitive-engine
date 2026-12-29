@@ -3,6 +3,7 @@
  * Mounted at /api/auth
  */
 import { registerFillElapsedMs, isTooFastFill } from "../lib/register-fill-timing.js";
+import { recordSignupAttribution } from "../lib/referral-attribution.js";
 import express from "express";
 import crypto from "crypto";
 import logger from '../logger.js';
@@ -270,6 +271,13 @@ export default function createAuthRouter({
     }
 
     AuthDB.createUser(user);
+
+    // Durable first-touch attribution: valid ?ref= code, else organic
+    // round-robin. Best-effort so attribution storage can never block
+    // account creation; the row is the record of truth when written.
+    try {
+      recordSignupAttribution(db, userId, req.body?.ref);
+    } catch (e) { logger.warn('auth', 'attribution record failed', { error: e?.message }); }
 
     // Grant starter inventory so the new user can immediately gather, craft,
     // and trade without spending the first 30 minutes empty-handed.

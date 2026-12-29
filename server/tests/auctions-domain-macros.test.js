@@ -14,6 +14,7 @@ import registerAuctionMacros from "../domains/auctions.js";
 import { up as upAuctions } from "../migrations/220_auction_house.js";
 import { up as upPriceHistory } from "../migrations/271_auction_price_history.js";
 import { up as upBuyOrders } from "../migrations/227_auction_buy_orders.js";
+import { getBalance } from "../economy/balances.js";
 
 function collectMacros() {
   const map = new Map();
@@ -28,8 +29,13 @@ function freshDb() {
   upAuctions(db);
   upPriceHistory(db);
   upBuyOrders(db);
+  process.env.CONCORD_MONEY_LIVE = "1"; // DTU macros = canonical CC (2b-1)
   db.exec(`
-    CREATE TABLE users (id TEXT PRIMARY KEY, concordia_credits REAL NOT NULL DEFAULT 0);
+    CREATE TABLE users (id TEXT PRIMARY KEY, concordia_credits REAL NOT NULL DEFAULT 0, sparks INTEGER NOT NULL DEFAULT 0);
+    CREATE TABLE sparks_ledger (id TEXT PRIMARY KEY, user_id TEXT, delta REAL, reason TEXT, world_id TEXT);
+    CREATE TABLE economy_ledger (id TEXT PRIMARY KEY, type TEXT, from_user_id TEXT,
+      to_user_id TEXT, amount REAL, fee REAL, net REAL, status TEXT,
+      metadata_json TEXT, request_id TEXT, ip TEXT, created_at TEXT, ref_id TEXT);
     CREATE TABLE reward_ledger (id TEXT PRIMARY KEY, user_id TEXT, kind TEXT, amount_cc REAL, ts INTEGER, ref_id TEXT);
     CREATE TABLE dtus (id TEXT PRIMARY KEY, creator_id TEXT);
     CREATE TABLE player_inventory (
@@ -45,9 +51,14 @@ function freshDb() {
   `);
   return db;
 }
+let fundSeq = 0;
 function fund(db, userId, amount) {
-  db.prepare(`INSERT INTO users (id, concordia_credits) VALUES (?, ?)
-    ON CONFLICT(id) DO UPDATE SET concordia_credits = concordia_credits + excluded.concordia_credits`).run(userId, amount);
+  db.prepare(`INSERT INTO users (id, sparks) VALUES (?, ?)
+    ON CONFLICT(id) DO UPDATE SET sparks = sparks + excluded.sparks`).run(userId, amount);
+  if (amount > 0) db.prepare(`INSERT INTO economy_ledger
+    (id,type,from_user_id,to_user_id,amount,fee,net,status,metadata_json,created_at,ref_id)
+    VALUES (?, 'TOKEN_PURCHASE', NULL, ?, ?, 0, ?, 'complete', '{}', datetime('now'), ?)`)
+    .run(`seed_${userId}_${++fundSeq}`, userId, amount, amount, `seed:${userId}:${fundSeq}`);
 }
 function ctxFor(db, userId) {
   return { db, actor: { userId } };
@@ -88,7 +99,7 @@ describe("auctions domain macros", () => {
 
     const bid = await macros.get("bid")(ctxFor(db, "bidder"), { auctionId, amountCc: 250 });
     assert.equal(bid.ok, true);
-    assert.equal(db.prepare(`SELECT concordia_credits AS b FROM users WHERE id='bidder'`).get().b, 750);
+    assert.equal(getBalance(db, "bidder").balance, 750); // canonical escrow hold
 
     const got = await macros.get("get")(ctxFor(db, "seller"), { auctionId });
     assert.equal(got.ok, true);
@@ -108,11 +119,11 @@ describe("auctions domain macros", () => {
   it("place_buy_order escrows, buy_orders lists it, cancel_buy_order refunds", async () => {
     fund(db, "buyer", 1000);
     const placed = await macros.get("place_buy_order")(ctxFor(db, "buyer"), {
-      worldId: "tunya", itemDescriptor: "rare_herb", unitPriceCc: 5, quantity: 100,
+      worldId: "tunya", itemKind: "inventory", itemDescriptor: "rare_herb", unitPriceCc: 5, quantity: 100,
     });
     assert.equal(placed.ok, true);
     assert.equal(placed.escrowCc, 500);
-    assert.equal(db.prepare(`SELECT concordia_credits AS b FROM users WHERE id='buyer'`).get().b, 500);
+    assert.equal(db.prepare(`SELECT sparks AS b FROM users WHERE id='buyer'`).get().b, 500);
 
     const list = await macros.get("buy_orders")(ctxFor(db, "buyer"), { worldId: "tunya", itemDescriptor: "rare_herb" });
     assert.equal(list.ok, true);
@@ -122,7 +133,7 @@ describe("auctions domain macros", () => {
     const cancelled = await macros.get("cancel_buy_order")(ctxFor(db, "buyer"), { buyOrderId: placed.buyOrderId });
     assert.equal(cancelled.ok, true);
     assert.equal(cancelled.refundCc, 500);
-    assert.equal(db.prepare(`SELECT concordia_credits AS b FROM users WHERE id='buyer'`).get().b, 1000);
+    assert.equal(db.prepare(`SELECT sparks AS b FROM users WHERE id='buyer'`).get().b, 1000);
   });
 
   it("fill_buy_order pays the seller", async () => {
@@ -133,7 +144,7 @@ describe("auctions domain macros", () => {
     const filled = await macros.get("fill_buy_order")(ctxFor(db, "seller"), { buyOrderId: placed.buyOrderId, quantity: 20 });
     assert.equal(filled.ok, true);
     assert.equal(filled.payment, 80);
-    assert.equal(db.prepare(`SELECT concordia_credits AS b FROM users WHERE id='seller'`).get().b, 80);
+    assert.equal(db.prepare(`SELECT sparks AS b FROM users WHERE id='seller'`).get().b, 75); // 80 - 6% fee
   });
 
   it("read macros return ok:false (not a throw) when ctx has no db", async () => {

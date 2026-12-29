@@ -1,0 +1,13 @@
+[Unit]
+Description=Uptime check (one pass, writes status JSON)
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=concord-ops
+SupplementaryGroups=docker
+WorkingDirectory=/opt/client-hosting
+ExecStart=/usr/bin/node /opt/client-hosting/watchdog.mjs --registry /opt/client-hosting/clients.json --once --status-file /opt/client-hosting/state/status.json
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/opt/client-hosting/state

@@ -837,6 +837,8 @@ interface FireResult {
   fireFile?: string; efw2File?: string; filename: string; note: string;
 }
 
+interface ReportablePayee { vendorId: string; vendorName: string; taxIdMasked?: string; total: number; reportable: boolean }
+
 function EfilingTab() {
   const [mode, setMode] = useState<'1099' | 'w2'>('1099');
   const [year, setYear] = useState(new Date().getUTCFullYear() - 1);
@@ -844,13 +846,28 @@ function EfilingTab() {
   const [tin, setTin] = useState('');
   const [result, setResult] = useState<FireResult | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  // Audit 1 D10: payee TINs are never stored (§K.4), so the owner enters
+  // them transiently per filing. Load the reportable payees for the year
+  // and collect one TIN per payee; cleared after generate.
+  const [payees, setPayees] = useState<ReportablePayee[]>([]);
+  const [payeeTins, setPayeeTins] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (mode !== '1099') return;
+    let live = true;
+    lensRun('accounting', 'summary-1099', { year })
+      .then((r) => { if (live) setPayees(((r.data?.result?.vendors || []) as ReportablePayee[]).filter((v) => v.reportable)); })
+      .catch(() => { if (live) setPayees([]); });
+    return () => { live = false; };
+  }, [mode, year]);
+  const payeeTinsReady = payees.every((v) => (payeeTins[v.vendorId] || '').replace(/\D/g, '').length === 9);
 
   const generate = async () => {
     setErr(null); setResult(null);
     if (mode === '1099') {
       const r = await lensRun('accounting', 'efile-1099-fire', {
-        year, payer: { name: entityName.trim(), tin: tin.trim() },
+        year, payer: { name: entityName.trim(), tin: tin.trim() }, payeeTins,
       });
+      setPayeeTins({}); // transient only — never kept in state after use
       if (r.data?.ok && r.data.result) setResult(r.data.result);
       else setErr(r.data?.error || '1099 export failed');
     } else {
@@ -895,8 +912,29 @@ function EfilingTab() {
             value={entityName} onChange={(e) => setEntityName(e.target.value)} />
         </div>
         <input className={inp} placeholder={mode === '1099' ? 'Payer EIN (9 digits)' : 'Employer EIN (9 digits)'}
-          value={tin} onChange={(e) => setTin(e.target.value)} />
-        <button type="button" className={btn} onClick={generate} disabled={!entityName.trim() || tin.replace(/\D/g, '').length !== 9}>
+          value={tin} autoComplete="off" onChange={(e) => setTin(e.target.value)} />
+        {mode === '1099' && payees.length > 0 && (
+          <div className="space-y-1.5">
+            <p className="text-[10px] text-gray-400">
+              Payee TINs for this filing only — entered here, used once, not stored.
+              Concord keeps only the masked last-4 on file.
+            </p>
+            {payees.map((v) => (
+              <div key={v.vendorId} className="grid grid-cols-1 md:grid-cols-3 gap-2 items-center">
+                <span className="text-[11px] text-gray-200">
+                  {v.vendorName} <span className="text-gray-500 font-mono">{v.taxIdMasked || 'no TIN on file'} · {money(v.total)}</span>
+                </span>
+                <input className={`${inp} md:col-span-2 font-mono`} placeholder="Payee TIN (9 digits)"
+                  value={payeeTins[v.vendorId] || ''} autoComplete="off" inputMode="numeric"
+                  onChange={(e) => setPayeeTins((prev) => ({ ...prev, [v.vendorId]: e.target.value }))} />
+              </div>
+            ))}
+          </div>
+        )}
+        {mode === '1099' && payees.length === 0 && (
+          <p className="text-[10px] text-gray-500">No reportable 1099 payees for {year} yet — paid 1099 vendors at/above the IRS threshold will appear here for transient TIN entry.</p>
+        )}
+        <button type="button" className={btn} onClick={generate} disabled={!entityName.trim() || tin.replace(/\D/g, '').length !== 9 || (mode === '1099' && !payeeTinsReady)}>
           <FileDown className="w-3.5 h-3.5" /> Generate file
         </button>
         {err && <Err text={err} />}

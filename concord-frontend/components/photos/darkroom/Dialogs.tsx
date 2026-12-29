@@ -113,7 +113,7 @@ export function ReleaseDialog({ photo, edit, onClose, onToast, beforeRelease, on
             <button type="button" className="dr-btn" aria-pressed={sell} onClick={() => setSell(true)}>Sell</button>
             <button type="button" className="dr-btn" aria-pressed={!sell} onClick={() => setSell(false)}>Give it away</button>
           </div>
-          {sell && <label className="flex items-center gap-2 text-[var(--dr-muted)]">Price <input className="dr-input dr-mono w-24" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} aria-label="Price in Concord Coin" /> CC <span className="text-[11px]">(0.5 to 1000; you receive 95%)</span></label>}
+          {sell && <label className="flex items-center gap-2 text-[var(--dr-muted)]">Price <input className="dr-input dr-mono w-24" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} aria-label="Price in Concord Coin" /> CC <span className="text-[11px]">(0.5 to 1000; you receive 94%)</span></label>}
           {sell && !priceOk && <p className="text-[11.5px] text-[var(--dr-warn)]">A price is from 0.5 to 1000 CC, in cents.</p>}
           <label className="flex items-center gap-2 text-[var(--dr-muted)]">File size
             <select className="dr-input w-auto" value={longEdge} onChange={(e) => setLongEdge(Number(e.target.value))}>{SIZES.filter((s) => s.v === 0 || s.v >= 1080).map((s) => <option key={s.v} value={s.v}>{s.l}</option>)}</select>

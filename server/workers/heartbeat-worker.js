@@ -125,10 +125,10 @@ export function createHeartbeatWorker({
 
   async function thinkOnce(kind) {
     lastThought[kind] = now();
-    const [{ runPipeline }, { evaluateAutogenCandidate }] = await Promise.all([import("../emergent/autogen-pipeline.js"), import("../lib/dtu-write-guard.js")]);
+    const [{ runPipeline }, { evaluateGeneratedCandidate }] = await Promise.all([import("../emergent/autogen-pipeline.js"), import("../lib/dtu-write-guard.js")]);
     const r = await runPipeline({ dtus, shadowDtus: new Map() }, { ...(kind === "autogen" ? {} : { variant: kind }), callOllama: generate });
     if (!r?.ok || !r.candidate) return log("no_thought", { kind, reason: r?.error });
-    const fit = kind === "autogen" ? evaluateAutogenCandidate(r, r.candidate) : { ok: true };
+    const fit = evaluateGeneratedCandidate({ kind, result: r, candidate: r.candidate });
     if (!fit.ok) return log("no_thought", { kind, reason: fit.error });
     return send([{ op: "create", kind, dtu: r.candidate }]);
   }

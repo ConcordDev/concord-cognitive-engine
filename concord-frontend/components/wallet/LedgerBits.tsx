@@ -51,10 +51,10 @@ const pct = (r: number) => `${Math.round(r * 10000) / 100}%`;
 export function FeeTable({ fees = LEDGER_FEES }: { fees?: typeof LEDGER_FEES | Record<string, number> }) {
   const f = { ...LEDGER_FEES, ...fees };
   const rows: [string, string][] = [
-    ['Send to a person', `${pct(f.transferRate)} coin fee — they receive the rest`],
-    ['Marketplace sale', `${pct(f.marketplaceTotalRate)} total (${pct(f.marketplaceRate)} marketplace + ${pct(f.transferRate)} coin)`],
-    ['Royalties', `${pct(f.royaltyRate)} coin fee on payout`],
-    ['Cash out', `${pct(f.withdrawalRate)} platform fee · minimum ${f.minWithdrawCoins} CC`],
+    ['Marketplace sale', `${pct(f.marketplaceTotalRate)} total — creator keeps the rest before royalties`],
+    ['Royalties', 'No payout fee — cited creators are paid from the sale net'],
+    ['Tips & typed circulation', 'No fee. Direct person-to-person transfers are not available at launch'],
+    ['Cash out', `${pct(f.withdrawalRate)} of earned funds, capped at $25 · minimum ${f.minWithdrawCoins} CC`],
     ['Earned hold', `${f.holdHours} hours before earned CC can cash out`],
     ['Purchases', 'Closed — CC is earned and moves inside Concord'],
     ['Value', '1 CC = $1.00'],

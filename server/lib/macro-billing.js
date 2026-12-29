@@ -29,6 +29,7 @@
 // layer (api_monthly_usage, migration 017).
 
 import { recordTransaction, checkRefIdProcessed } from "../economy/ledger.js";
+import { moneyLive } from "../economy/money-gate.js";
 import { getFlag } from "./feature-flags.js";
 import { API_CONSTANTS } from "./api-billing-constants.js";
 
@@ -211,12 +212,19 @@ export function recordMacroCall(db, ctx) {
  * @returns {{ok: boolean, charged?: number, ledgerId?: string, reason?: string}}
  */
 export function chargeMacroCall(db, ctx) {
-  if (!getFlag("FF_MACRO_BILLING", 1)) return { ok: false, reason: "billing_disabled" };
   if (!db || !ctx) return { ok: false, reason: "invalid_args" };
+  // No-money-moves no-ops first (Phase 5 pin): free-tier and zero-cost
+  // calls charge nothing, so they report their real reason even while
+  // money is off — money_off must not mask them.
   if (!ctx.apiKeyId || !ctx.userId) return { ok: false, reason: "free_tier" };
 
   const cost = Number.isFinite(ctx.costUnits) ? ctx.costUnits : costForMacro(ctx.domain, ctx.name);
   if (!cost || cost <= 0) return { ok: false, reason: "zero_cost" };
+
+  // Money-off gate (slice 5): no CC charge for API/compute while off
+  // (individuals are never charged for compute; org routing is Phase 4).
+  if (!moneyLive()) return { ok: false, reason: "money_off" };
+  if (!getFlag("FF_MACRO_BILLING", 1)) return { ok: false, reason: "billing_disabled" };
 
   const refId = ctx.refId;
   if (!refId) return { ok: false, reason: "missing_ref_id" };

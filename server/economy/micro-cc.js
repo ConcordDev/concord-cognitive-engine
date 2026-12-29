@@ -43,10 +43,10 @@ export function stripeCentsToMicro(cents, tokensPerUsd = 1) {
 /**
  * Calculate fee using integer arithmetic only.
  * Rate is expressed as basis points divided by 100.
- * e.g., 1.46% = 146 bps → fee = amount * 146 / 10000
+ * e.g., 6% = 600 bps → fee = amount * 600 / 10000
  *
  * @param {number} amountMicro — amount in micro-CC (integer)
- * @param {number} rateBps — rate in basis points (e.g., 146 for 1.46%)
+ * @param {number} rateBps — rate in basis points (e.g., 600 for 6%)
  * @returns {{ fee: number, net: number }}
  */
 export function calculateFeeMicro(amountMicro, rateBps) {
@@ -56,15 +56,21 @@ export function calculateFeeMicro(amountMicro, rateBps) {
 }
 
 // Fee rates in basis points
+// Derived from the ruled policy registry (2026-12-26): marketplace 6%
+// flat, cash-out 1% (the $25 cap is applied in fees.js calculateFee —
+// this bps table alone cannot express the cap, so WITHDRAWAL pricing
+// must go through calculateFee), royalty/emergent/typed-transfer 0%.
+// TOKEN_PURCHASE keeps the legacy 1.46% deposit rate until the deposit
+// candidate is ruled on (policy-registry depositCandidate).
 export const FEE_RATES_BPS = {
-  TOKEN_PURCHASE: 146,        // 1.46%
-  TRANSFER: 200,              // 2% coin fee
-  WITHDRAWAL: 200,            // 2%
-  MARKETPLACE_PURCHASE: 600,  // 4% + 2% = 6%
-  EMERGENT_TRANSFER: 200,     // 2%
-  ROYALTY_PAYOUT: 0,          // 0%
-  musicDistribution: 400,     // 4%
-  artDistribution: 400,       // 4%
+  TOKEN_PURCHASE: 146,        // legacy 1.46% deposit rate (unruled)
+  TRANSFER: 0,
+  WITHDRAWAL: 100,            // 1%, capped $25 in fees.js
+  MARKETPLACE_PURCHASE: 600,  // 6% flat total
+  EMERGENT_TRANSFER: 0,
+  ROYALTY_PAYOUT: 0,
+  musicDistribution: 600,
+  artDistribution: 600,
 };
 
 /**
@@ -74,8 +80,20 @@ export const FEE_RATES_BPS = {
  * @returns {{ fee: number, net: number, rateBps: number }}
  */
 export function calculateFeeForType(type, amountMicro) {
-  const rateBps = FEE_RATES_BPS[type] ?? 0;
-  const { fee, net } = calculateFeeMicro(amountMicro, rateBps);
+  // Fail-closed like fees.js calculateFee: unknown types never price at 0.
+  if (!Object.hasOwn(FEE_RATES_BPS, type)) {
+    throw new Error(`unknown_transaction_type:${type}`);
+  }
+  if (!(typeof amountMicro === "number" && Number.isFinite(amountMicro) && amountMicro >= 0)) {
+    throw new Error(`invalid_amount:${amountMicro}`);
+  }
+  const rateBps = FEE_RATES_BPS[type];
+  let { fee, net } = calculateFeeMicro(amountMicro, rateBps);
+  if (type === "WITHDRAWAL") {
+    // Ruled cash-out cap: $25 = 25 CC (policy-registry cashOut.feeCap).
+    const capMicro = 25 * MICRO;
+    if (fee > capMicro) { fee = capMicro; net = amountMicro - fee; }
+  }
   return { fee, net, rateBps };
 }
 
@@ -135,8 +153,8 @@ export function microToApiOutput(micro) {
 //
 // const saleAmount = ccToMicro(100);                    // 100_000_000 micro
 // const { fee, net } = calculateFeeForType("MARKETPLACE_PURCHASE", saleAmount);
-// // fee = 5_460_000 (5.46%)
-// // net = 94_540_000
+// // fee = 6_000_000 (6%)
+// // net = 94_000_000
 // // Exact. No floating point. No drift. Ever.
 
 export { MICRO };

@@ -170,3 +170,23 @@ export function evaluateAutogenCandidate(result, candidate) {
   if (!hasEvidence(candidate)) return { ok: false, error: "no_evidence" };
   return { ok: true };
 }
+
+/**
+ * Fair per-kind admission for generated candidates (D2 slop gate).
+ * Autogen answers a measured gap; dream/evolution/synthesize/
+ * subconscious are creative/consolidation work and are not held to
+ * the gap rule, but every kind needs novelty, evidence, and real
+ * content. Mega/hyper consolidation carries lineage as evidence.
+ * User/import writes never pass through here.
+ */
+export function evaluateGeneratedCandidate({ kind, result, candidate } = {}) {
+  const k = String(kind || "").toLowerCase().replace(/^system\./, "");
+  if (!candidate || typeof candidate !== "object") return { ok: false, error: "no_candidate" };
+  const shellProbe = { ...candidate, source: candidate.source || `system.${k || "dream"}` };
+  if (isEmptyShell(shellProbe)) return { ok: false, error: "empty_shell" };
+  const novel = result?.trace?.stages?.novelty?.novel !== false;
+  if (!novel) return { ok: false, error: "not_novel" };
+  if (k === "autogen") return evaluateAutogenCandidate(result, candidate);
+  if (!hasEvidence(candidate)) return { ok: false, error: "no_evidence" };
+  return { ok: true };
+}

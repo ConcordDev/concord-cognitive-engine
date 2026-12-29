@@ -8,6 +8,7 @@
  * shadow/internal kind filter. Indexed hits take the same path, and the
  * caller's limit is applied after that filter.
  */
+import { isHiddenSystemDtu } from "./system-dtu-visibility.js";
 
 export const SEARCH_INTERNAL_KINDS = new Set([
   "shadow",
@@ -30,12 +31,8 @@ export function searchCandidateLimit(limit) {
 
 export function isSearchHiddenDtu(d) {
   if (!d || typeof d !== "object" || !d.id) return true;
-  if (String(d.tier || "").toLowerCase() === "shadow") return true;
-  if (Array.isArray(d.tags) && d.tags.includes("shadow")) return true;
-  if (SEARCH_INTERNAL_KINDS.has(d.machine?.kind)) return true;
-  if (d.visibility === "internal" || d.scope === "system") return true;
   if (d.meta && typeof d.meta === "object" && d.meta.hidden === true) return true;
-  return false;
+  return isHiddenSystemDtu(d);
 }
 
 /** Drop missing ids (caller evicts), hidden kinds, and ids outside the viewer set. Limit last. */

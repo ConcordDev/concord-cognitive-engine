@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Security audit report — Concord inbound MCP + static detector practice audit</title>
+<style>
+body{font-family:system-ui,sans-serif;max-width:820px;margin:2rem auto;padding:0 1rem;line-height:1.55;color:#111}
+table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:.3rem .7rem;text-align:left}
+.finding{border:1px solid #ddd;border-left:6px solid #888;border-radius:6px;padding:1rem;margin:1rem 0}
+.sev-critical{border-left-color:#b00020}.sev-high{border-left-color:#e65100}
+.sev-medium{border-left-color:#f9a825}.sev-low{border-left-color:#2e7d32}.sev-info{border-left-color:#607d8b}
+pre{background:#f5f5f5;padding:.7rem;overflow-x:auto;white-space:pre-wrap}
+.meta{color:#555;font-size:.9rem}
+</style></head><body>
+<h1>Security audit report — Concord inbound MCP + static detector practice audit</h1>
+<p class="meta">Client: Concord (self-audit sample)</p>
+<p class="meta">Generated: 2026-12-28T10:37:46.138Z</p>
+<h2>Executive summary</h2>
+<p>Every verified finding in this report has been fixed and retested. Nothing reproduced remains open within the agreed scope.</p>
+<p>Verified findings: 6 (0 open, 6 fixed).</p>
+<p>Excluded from findings detail: 27 finding(s) not reproduced/verified (27 unverified). Excluded items are not listed and carry no severity claim.</p>
+<table><tr><th>Severity</th><th>Count</th></tr><tr><td>critical</td><td>1</td></tr><tr><td>high</td><td>3</td></tr><tr><td>medium</td><td>2</td></tr><tr><td>low</td><td>0</td></tr><tr><td>info</td><td>0</td></tr></table>
+<h2>Scope</h2><p>Local/static review of client-provided material; no external requests were made.</p>
+<h2>Methodology</h2><p>Findings are listed only after reproduction (manual repro or a re-run check) with hashed evidence. Observations that were not reproduced are excluded from the findings detail, and their counts by status are disclosed in the summary so the exclusion itself is visible. Severity reflects reproduced impact, not scanner output alone.</p>
+<h2>Findings</h2>
+
+    <article class="finding sev-critical">
+      <h3>1. [CRITICAL] MCP tokens could be forged with the known dev fallback secret in production</h3>
+      <p class="meta">Category: crypto · Status: fixed · Location: server/lib/mcp-oauth.js</p>
+      <h4>Reproduction</h4><pre>With MCP_TOKEN_SECRET/JWT_SECRET unset, tokens were signed and verified with a hardcoded dev secret, so anyone could mint a token for any user.</pre>
+      <p class="meta">Evidence SHA-256: <code>0a51b1af9a1f26ad4102c2e646da26ba2e9fa248c5f840708df3e33693a82410</code></p>
+      <h4>Fix</h4><p>Fail closed in production when no signing secret is configured; pin HS256 and require a subject claim.</p>
+    </article>
+
+    <article class="finding sev-high">
+      <h3>2. [HIGH] JSON-RPC batch bypassed the MCP tool authorization gate</h3>
+      <p class="meta">Category: broken_access_control · Status: fixed · Location: server/routes/mcp.js</p>
+      <h4>Reproduction</h4><pre>POST /api/mcp with a batch array containing initialize + tools/call admin.shutdown as a non-admin member: the gate only inspected req.body.method, so the batch reached the dispatcher.</pre>
+      <p class="meta">Evidence SHA-256: <code>a6ddabd19a806732a9fb3f60d1ba79eb016bd95c8bdfcaab463fddffc3be485f</code></p>
+      <h4>Fix</h4><p>Authorize every tools/call message in single and batch bodies; cap batch size.</p>
+    </article>
+
+    <article class="finding sev-high">
+      <h3>3. [HIGH] MCP session id inherited the authenticated actor (session fixation/hijack)</h3>
+      <p class="meta">Category: session · Status: fixed · Location: server/lib/mcp-server-host.js</p>
+      <h4>Reproduction</h4><pre>Initialize /mcp with user A&#39;s token, then POST with only the mcp-session-id (no token) or with user B&#39;s token: the session kept serving as user A.</pre>
+      <p class="meta">Evidence SHA-256: <code>84e581fa7afd01c20fa5d8fe3ed4ffbec3b927e75b80ef4747975a78bd305390</code></p>
+      <h4>Fix</h4><p>Bind each MCP session to its initializing actor; refuse missing/mismatched tokens; cap and expire sessions.</p>
+    </article>
+
+    <article class="finding sev-high">
+      <h3>4. [HIGH] OAuth authorize endpoint was an open redirect with unchecked scopes</h3>
+      <p class="meta">Category: auth · Status: fixed · Location: server/lib/mcp-oauth.js</p>
+      <h4>Reproduction</h4><pre>Request an authorization code with redirect_uri=http://evil.example/cb (or javascript:) and scope=concord:admin: both were accepted; exchanging while omitting redirect_uri also skipped the binding check.</pre>
+      <p class="meta">Evidence SHA-256: <code>bb4e4176ffbd3f7a2dd7696193eef3158247cab6c19daba656b1d0dad92fe3ca</code></p>
+      <h4>Fix</h4><p>Allowlist scopes; require https or loopback redirect URIs without fragment/credentials; exact-match redirect_uri and client_id at exchange.</p>
+    </article>
+
+    <article class="finding sev-medium">
+      <h3>5. [MEDIUM] External MCP server management and SSE tool results were unauthenticated/unscoped</h3>
+      <p class="meta">Category: broken_access_control · Status: fixed · Location: server/routes/mcp.js</p>
+      <h4>Reproduction</h4><pre>GET/DELETE /api/mcp/servers, POST /api/mcp/tools/list, GET /api/mcp/sse and /api/mcp/status needed no auth; tool results were broadcast to every SSE client; ext: tools were callable by any member; money/destructive verbs (wallet.withdraw) were not admin-gated.</pre>
+      <p class="meta">Evidence SHA-256: <code>91dadb1c98099de37bbb562c07645f835811978e73e7667854fef88c709f1aaf</code></p>
+      <h4>Fix</h4><p>Require auth for listing/SSE/status, admin for external-server management and ext: tools and money/destructive verbs; broadcast results only to the caller&#39;s clients; per-account rate limits.</p>
+    </article>
+
+    <article class="finding sev-medium">
+      <h3>6. [MEDIUM] Read-scope MCP tokens could call write tools; anonymous rate cap reset per session</h3>
+      <p class="meta">Category: auth · Status: fixed · Location: server/lib/mcp-server-host.js</p>
+      <h4>Reproduction</h4><pre>A concord:read token could call concord.dtu.create; anonymous callers were rate-keyed by session id, so re-initializing reset the cap.</pre>
+      <p class="meta">Evidence SHA-256: <code>96c632aeb9e71597d8693f28794a9d7a982c1a6f1a6ce03d00bd69955b002b91</code></p>
+      <h4>Fix</h4><p>Enforce concord:write for write tools; key anonymous limits by IP; bound tool argument sizes.</p>
+    </article>
+<h2>Limitations</h2><p>This report covers the agreed scope and window only. It is not a guarantee that no other issues exist, and it does not cover third-party services, physical access, or social engineering unless listed in scope.</p>
+</body></html>

@@ -16,8 +16,9 @@ function freshDb() {
   const db = new Database(":memory:");
   upBuyOrders(db);
   db.exec(`
-    CREATE TABLE users (id TEXT PRIMARY KEY, concordia_credits REAL NOT NULL DEFAULT 0);
+    CREATE TABLE users (id TEXT PRIMARY KEY, concordia_credits REAL NOT NULL DEFAULT 0, sparks INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE reward_ledger (id TEXT PRIMARY KEY, user_id TEXT, kind TEXT, amount_cc REAL, ts INTEGER, ref_id TEXT);
+    CREATE TABLE sparks_ledger (id TEXT PRIMARY KEY, user_id TEXT, delta REAL, reason TEXT, world_id TEXT);
     CREATE TABLE player_inventory (
       id          TEXT PRIMARY KEY,
       user_id     TEXT NOT NULL,
@@ -32,7 +33,7 @@ function freshDb() {
   return db;
 }
 const fund = (db, u, a) => db.prepare(
-  `INSERT INTO users (id, concordia_credits) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET concordia_credits = concordia_credits + excluded.concordia_credits`
+  `INSERT INTO users (id, sparks) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET sparks = sparks + excluded.sparks`
 ).run(u, a);
 const orderRow = (db, id) => db.prepare(`SELECT quantity_filled, status FROM auction_buy_orders WHERE id=?`).get(id);
 const fillCount = (db, id) => db.prepare(`SELECT COUNT(*) n FROM auction_buy_fills WHERE buy_order_id=?`).get(id).n;
@@ -49,7 +50,7 @@ describe("G8 — buy-order fill atomicity", () => {
     assert.equal(f.ok, true);
     assert.equal(orderRow(db, r.buyOrderId).quantity_filled, 40);
     assert.equal(fillCount(db, r.buyOrderId), 1);
-    assert.equal(db.prepare(`SELECT concordia_credits c FROM users WHERE id='seller'`).get().c, 200);
+    assert.equal(db.prepare(`SELECT sparks c FROM users WHERE id='seller'`).get().c, 188); // 200 gross - 6% fee (D12/2b-1 sparks)
   });
 
   it("a credit that can't land rolls back: order NOT advanced, no orphan fill row", () => {

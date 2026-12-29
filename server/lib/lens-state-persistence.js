@@ -308,7 +308,34 @@ export const SNAPSHOT_SECRET_FIELDS = new Set([
   "accessToken",
   "refreshToken",
   "keypair",
+  // Tax identifiers (§K.4): never enter the snapshot in plaintext.
+  "taxId",
+  "ssn",
+  "tin",
+  "tax_id",
 ]);
+
+// Audit 1 D4: tax-identifier field names scrubbed from EVERY lens store
+// on serialize and hydrate, not only SECRET_SCRUB_KEYS stores.
+// accountingLens (vendors/customers) was not a scrub key, so a legacy
+// plaintext taxId round-tripped through every snapshot. Masked fields
+// (taxIdMasked/taxIdOnFile) are deliberately NOT in this set.
+export const SNAPSHOT_TAX_ID_FIELDS = new Set([
+  "taxId", "taxID", "tax_id", "ssn", "tin", "ein",
+  "taxpayerId", "taxpayer_id", "payeeTin", "payeeTins",
+]);
+
+// Audit 2 E2: comparison is case/separator-insensitive — TaxId, tax-id,
+// TAX_ID, SSN, payee-tin scrub exactly like the canonical spellings.
+// Normalizing strips _/- and lowercases; masked fields normalize to
+// taxidmasked/taxidonfile, which are not in the set and survive.
+const SNAPSHOT_TAX_ID_FIELDS_NORMALIZED = new Set(
+  [...SNAPSHOT_TAX_ID_FIELDS].map((f) => f.toLowerCase().replace(/[-_]/g, "")),
+);
+export function isSnapshotTaxIdField(key) {
+  return typeof key === "string"
+    && SNAPSHOT_TAX_ID_FIELDS_NORMALIZED.has(key.toLowerCase().replace(/[-_]/g, ""));
+}
 
 // Serialize-time caps. Outer user-id keys are never dropped. `keep: "head"`
 // retains the front of a newest-first list (unshift). `keep: "tail"` retains
@@ -659,6 +686,35 @@ function preparePersistedState(key, value) {
   return capBag(value, spec);
 }
 
+// Drop tax-identifier fields from a hydrated value (Audit 1 D4): a
+// crafted/legacy snapshot cannot put plaintext tax IDs back into STATE
+// through any lens store. Map keys (user/record ids) are kept.
+function stripTaxIdFields(v, seen = new WeakSet()) {
+  if (!v || typeof v !== "object") return;
+  if (seen.has(v)) return;
+  seen.add(v);
+  if (v instanceof Map) {
+    for (const key of [...v.keys()]) {
+      if (isSnapshotTaxIdField(key)) v.delete(key);
+    }
+    for (const child of v.values()) stripTaxIdFields(child, seen);
+    return;
+  }
+  if (v instanceof Set) {
+    for (const child of v) stripTaxIdFields(child, seen);
+    return;
+  }
+  if (Array.isArray(v)) {
+    for (const child of v) stripTaxIdFields(child, seen);
+    return;
+  }
+  if (!isPlainObject(v)) return;
+  for (const key of Object.keys(v)) {
+    if (isSnapshotTaxIdField(key)) delete v[key];
+    else stripTaxIdFields(v[key], seen);
+  }
+}
+
 function stripSecretFields(v, seen = new WeakSet()) {
   if (!v || typeof v !== "object") return;
   if (seen.has(v)) return;
@@ -729,7 +785,9 @@ function serializeValue(v, seen = new WeakSet(), scrub = false) {
   if (v instanceof Map) {
     if (seen.has(v)) return { __type: "Map", entries: [] };
     seen.add(v);
-    const entries = Array.from(v.entries()).map(([k, vv]) => [k, serializeValue(vv, seen, scrub)]);
+    const entries = Array.from(v.entries())
+      .filter(([k]) => !isSnapshotTaxIdField(k))
+      .map(([k, vv]) => [k, serializeValue(vv, seen, scrub)]);
     seen.delete(v);
     return { __type: "Map", entries };
   }
@@ -753,6 +811,7 @@ function serializeValue(v, seen = new WeakSet(), scrub = false) {
     const out = {};
     for (const [k, vv] of Object.entries(v)) {
       if (k === "__proto__" || k === "constructor" || k === "prototype") continue;
+      if (isSnapshotTaxIdField(k)) continue;
       if (scrub && SNAPSHOT_SECRET_FIELDS.has(k)) continue;
       out[k] = serializeValue(vv, seen, scrub);
     }
@@ -826,6 +885,7 @@ export function serializeLensState(STATE) {
     }
     const lensOut = {};
     for (const [field, val] of Object.entries(prepared)) {
+      if (isSnapshotTaxIdField(field)) continue;
       if (scrub && SNAPSHOT_SECRET_FIELDS.has(field)) continue;
       lensOut[field] = serializeValue(val, new WeakSet(), scrub);
     }
@@ -866,12 +926,14 @@ export function hydrateLensState(STATE, persisted) {
     } else {
       const lensOut = {};
       for (const [field, val] of Object.entries(lensPersisted)) {
+        if (isSnapshotTaxIdField(field)) continue;
         if (SECRET_SCRUB_KEYS.has(key) && SNAPSHOT_SECRET_FIELDS.has(field)) continue;
         if (MONEY_SNAPSHOT_KEY_SET.has(key) && MONEY_SNAPSHOT_SECRET_FIELD_SET.has(field)) continue;
         lensOut[field] = deserializeValue(val);
       }
       STATE[key] = lensOut;
     }
+    stripTaxIdFields(STATE[key]);
     if (SECRET_SCRUB_KEYS.has(key)) stripSecretFields(STATE[key]);
     if (MONEY_SNAPSHOT_KEY_SET.has(key)) stripMoneySecretFields(STATE[key]);
   }

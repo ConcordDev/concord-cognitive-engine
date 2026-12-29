@@ -17,6 +17,9 @@
  * Run: node --test tests/royalty-cascade-real-db.test.js
  */
 
+// Settlement-math subject: money explicitly ON for this file only.
+process.env.CONCORD_MONEY_LIVE = "1";
+
 import { describe, it, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import Database from "better-sqlite3";
@@ -87,10 +90,8 @@ describe("registerCitation against real schema", () => {
 
 describe("distributeRoyalties against real schema", () => {
   it("creates a ROYALTY_PAYOUT ledger row whose amount respects the 30% cap", () => {
-    // Single ancestor at gen 1: rate = INITIAL_ROYALTY_RATE / 2^1 = 0.105.
-    // (See calculateGenerationalRate at royalty-cascade.js:44 — rate is
-    // initialRate / 2^generation; gen 1 halves once.)
-    // 1000 * 0.105 = 105, well under 30% cap (300).
+    // Ruled: direct ancestor is generation 0, 21% of NET (940) = 197.40,
+    // under the 30%-of-net pool cap (282).
     registerCitation(db, {
       childId: "B", parentId: "A",
       creatorId: "uB", parentCreatorId: "uA",
@@ -107,11 +108,11 @@ describe("distributeRoyalties against real schema", () => {
     assert.equal(r.ok, true);
     assert.equal(r.payouts.length, 1);
     assert.equal(r.payouts[0].recipientId, "uA");
-    assert.equal(r.payouts[0].amount, 105);
+    assert.equal(r.payouts[0].amount, 197.4);
 
     const ledger = ledgerRows(`type='ROYALTY_PAYOUT' AND to_user_id='uA'`);
     assert.equal(ledger.length, 1, "exactly one ledger row for the parent creator");
-    assert.equal(ledger[0].amount, 105);
+    assert.equal(ledger[0].amount, 197.4);
     assert.equal(ledger[0].status, "complete");
   });
 

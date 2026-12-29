@@ -1473,7 +1473,9 @@ export function ChatWorkspacePanel(_props: ChatWorkspacePanelProps = {}) {
           // through to the buffered POST: same clientTurnId, so the server
           // joins the in-flight turn or returns the completed reply instead
           // of answering twice. If that fails too, the saved thread is read.
-          if (!gotDone && !accumulated) {
+          if (!gotDone) {
+            // Partial accumulated text is not a complete reply: recover
+            // via the buffered POST (same clientTurnId joins the turn).
             throw new Error('stream_closed_without_reply');
           }
           const down = unavailableNotice(finalOut as { code?: unknown; notice?: unknown; reply?: unknown; retrieval?: unknown } | null);

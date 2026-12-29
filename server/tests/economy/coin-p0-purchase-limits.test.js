@@ -15,6 +15,10 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import Database from "better-sqlite3";
 
+// Settlement subject: purchases/payouts must move here, so money is
+// explicitly ON for this file only (economy/money-gate.js; default OFF).
+process.env.CONCORD_MONEY_LIVE = "1";
+
 import { runMigrations } from "../../migrate.js";
 import * as libStripe from "../../lib/stripe.js";
 import { createCheckoutSession, handleWebhook, _setStripeClientForTest } from "../../economy/stripe.js";

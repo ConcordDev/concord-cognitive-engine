@@ -94,12 +94,35 @@ export async function checkBuild(ir, { text, plan, settle = true, onStage = null
   // solvers run, so the person sees the parts while they are being checked.
   const mesh = buildMesh(opened.session.graph, ir.design?.name);
   if (mesh.artifact) stage("shape", { artifact: mesh.artifact });
-  if (settle) { try { await opened.session.settle(); } catch { /* kernel failures stay NOT_COMPUTED with their reason */ } }
+  if (settle) {
+    try {
+      const settleP = opened.session.settle();
+      if (deadlineMs > 0) {
+        const left = deadlineMs - Date.now();
+        if (left <= 0) throw new Error("deadline exceeded before solver settle");
+        let timer = null;
+        await Promise.race([settleP, new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error("solver settle stopped at deadline")), left);
+        })]).finally(() => { if (timer) clearTimeout(timer); });
+      } else await settleP;
+    } catch (e) {
+      // Honest partial: report below carries gaps for what never ran;
+      // name the deadline stop on the report after it is built.
+      var settleStopped = String(e?.message || e);
+    }
+  }
   let report = buildReport(opened.session, { text, plan: { ...plan, ir } });
   // The real solids in CalculiX, once the quick checks pass: a design that already fails goes back to Kay first.
   if (settle && report.verdict !== "fails" && report.verdict !== "mismatch") {
-    const deep = await solidStress(opened.session, { timeoutMs: deadlineMs > 0 ? Math.min(deepMs, deadlineMs - Date.now() - 5_000) : deepMs, onStart: () => stage("solid", {}) }).catch((e) => ({ status: "not_run", reason: `the solid stress check failed: ${e.message}`, frames: [], rows: [] }));
+    const deepLeft = deadlineMs > 0 ? deadlineMs - Date.now() - 5_000 : deepMs;
+    const deep = deepLeft <= 0
+      ? { status: "not_run", reason: "deadline exceeded before the solid stress check", frames: [], rows: [] }
+      : await solidStress(opened.session, { timeoutMs: Math.min(deepMs, deepLeft), onStart: () => stage("solid", {}) }).catch((e) => ({ status: "not_run", reason: `the solid stress check failed: ${e.message}`, frames: [], rows: [] }));
     if (deep) report = buildReport(opened.session, { text, plan: { ...plan, ir }, deep });
+  }
+  if (typeof settleStopped === "string" && settleStopped) {
+    report.gaps.push({ target: "solvers", targetName: "Solver settle", reason: `partial: ${settleStopped}` });
+    if (report.verdict === "passes_checked") report.verdict = "unchecked";
   }
   stage("checked", { partStatus: report.partStatus || {}, headline: report.headline || "" });
   if (mesh.skipped?.length) for (const s of mesh.skipped) report.gaps.push({ target: s.id, targetName: s.name, reason: `not drawn in 3D: ${s.reason}` });
@@ -134,7 +157,11 @@ export async function buildFromBrief({ brief, answers = [], previous = null, db 
   // The person's own materials (a blend they mixed, a filament they measured), usable by id in any build.
   const saved = db && userId ? savedMaterialSpecs(db, userId) : {};
   const savedMaterials = Object.keys(saved).length ? saved : null;
-  const plan = await planBuild({ brief, answers, previous, timeoutMs, chat: model, lookup: lookup === null ? defaultLookup : lookup, savedMaterials });
+  const plannerBudgetMs = deadlineMs > 0 ? Math.max(1, deadlineMs - Date.now() - 5_000) : null;
+  const plan = await planBuild({ brief, answers, previous,
+    timeoutMs: plannerBudgetMs ? Math.min(timeoutMs, plannerBudgetMs) : timeoutMs,
+    ...(plannerBudgetMs ? { budgetMs: plannerBudgetMs } : {}),
+    chat: model, lookup: lookup === null ? defaultLookup : lookup, savedMaterials });
   if (!plan.ok) return plan;
   stage("planned", { name: plan.ir?.design?.name || "", parts: (plan.ir?.nodes || []).length });
   const ran = await checkBuild(plan.ir, { text, plan, settle, onStage, deadlineMs });

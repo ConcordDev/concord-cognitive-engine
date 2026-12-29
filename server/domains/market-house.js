@@ -6,7 +6,7 @@
 //   • a lot IS a row in marketplace_economy_listings (economy/marketplace-service.js);
 //   • a sale IS purchaseListing(): a `purchases` row walked CREATED → FULFILLED,
 //     the buyer debited and the seller credited on economy_ledger with the
-//     marketplace fee (FEES.MARKETPLACE_PURCHASE + UNIVERSAL_FEE_RATE), and
+//     ruled 6% marketplace fee (policy-registry), and
 //     ancestor royalties paid by distributeRoyalties() when the DTU has
 //     registered citations;
 //   • a cover IS an image DTU the seller uploaded through /api/artifact/upload,
@@ -25,7 +25,7 @@ import { registerLensExportProvider } from "../lib/lens-export.js";
 import { hideQaProbes } from "../lib/qa-probe-names.js";
 import { getAncestorChain } from "../economy/royalty-cascade.js";
 import { getBalance } from "../economy/balances.js";
-import { calculateFee, FEES, UNIVERSAL_FEE_RATE } from "../economy/fees.js";
+import { calculateFee, FEES } from "../economy/fees.js";
 
 export const LICENSES = ["personal", "nonexclusive", "exclusive", "cc-by"];
 const LICENSE_SET = new Set(LICENSES);
@@ -203,7 +203,6 @@ function terms(db, userId) {
   return {
     currency: "CC",
     marketplaceFeeRate: FEES.MARKETPLACE_PURCHASE,
-    universalFeeRate: UNIVERSAL_FEE_RATE,
     combinedRate: sample.rate,
     example: { price: 100, fee: sample.fee, sellerNet: sample.net },
     licenses: LICENSES,

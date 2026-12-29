@@ -29,8 +29,9 @@ import { ds } from '@/lib/design-system';
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
-const MIN_WITHDRAWAL = 15; // spec D8 (locked)
-const PLATFORM_FEE_PERCENT = 2; // the 2% coin fee on cash-out
+const MIN_WITHDRAWAL = 5; // ruled 2026-12-26: $5 minimum
+const PLATFORM_FEE_PERCENT = 1; // ruled cash-out 1% capped $25 (display mirror)
+const PLATFORM_FEE_CAP = 25;
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -71,7 +72,7 @@ function StripeConnectPanel({ className }: StripeConnectPanelProps) {
 
   const balance = balanceData?.balance ?? 0;
   const parsedAmount = parseFloat(amount) || 0;
-  const fee = parsedAmount * (PLATFORM_FEE_PERCENT / 100);
+  const fee = Math.min(PLATFORM_FEE_CAP, Math.round(parsedAmount * (PLATFORM_FEE_PERCENT / 100) * 100) / 100);
   const netUsd = parsedAmount - fee;
   const isValidAmount = parsedAmount >= MIN_WITHDRAWAL && parsedAmount <= balance;
 

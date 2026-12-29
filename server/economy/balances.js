@@ -30,8 +30,17 @@
 // escrow/claim would double-credit its recipient — trading the fee-drain bug
 // this was meant to fix for a real money-printing one. Pinned by
 // tests/economy/ledger-conservation.test.js's bounty-specific cases.
+// Audit 1 D2: REFUND/FEE/REVERSAL also ride executeTransfer's split
+// debit+credit shape (dispute refunds carve out money-off), so their
+// role='debit' half must not credit again — that minted CC (refund 40
+// credited 80). The role guard preserves genuine single-row both-sided
+// REFUND/REVERSAL writers (account-lifecycle dispute refund has no role;
+// executeReversal uses role='reversal'), which must still credit once.
+// json_valid guards malformed metadata_json from throwing in balance reads.
 export const CREDIT_ROW_PREDICATE =
-  "NOT (from_user_id IS NOT NULL AND type IN ('TRANSFER','MARKETPLACE_PURCHASE','BOUNTY_ESCROW','BOUNTY_CLAIM'))";
+  "NOT (from_user_id IS NOT NULL AND (type IN ('TRANSFER','MARKETPLACE_PURCHASE','BOUNTY_ESCROW','BOUNTY_CLAIM') " +
+  "OR (type IN ('REFUND','FEE','REVERSAL') AND json_valid(metadata_json) " +
+  "AND json_extract(metadata_json, '$.role') IS 'debit')))";
 
 /**
  * Compute balance for a user by scanning the ledger.

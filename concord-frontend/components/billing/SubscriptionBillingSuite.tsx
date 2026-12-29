@@ -1117,7 +1117,7 @@ function TaxPanel({ onError }: { onError: (e: string) => void }) {
   return (
     <div className="space-y-3">
       <Card>
-        <div className="mb-2 text-xs font-semibold text-zinc-200">Tax calculation per jurisdiction</div>
+        <div className="mb-2 text-xs font-semibold text-zinc-200">Tax calculation per jurisdiction <span className="font-normal text-zinc-400">(estimate only — representative rates, not an authoritative tax determination)</span></div>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           <Field label="Jurisdiction">
             <select className={inputCls} value={jur} onChange={(e) => setJur(e.target.value)}>

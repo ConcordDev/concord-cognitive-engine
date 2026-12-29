@@ -56,7 +56,7 @@ afterEach(() => { try { db.close(); } catch { /* noop */ } });
 
 describe("tournaments — DB persistence (durable, restart-equivalent)", () => {
   it("persists a created tournament into bracket_tournaments, not a process Map", () => {
-    const c = call(db, "org1", "create", { title: "Durable Cup", format: "single_elimination", prizePoolCc: 500 });
+    const c = call(db, "org1", "create", { title: "Durable Cup", format: "single_elimination", prizePoolCc: 0 });
     assert.equal(c.ok, true, c.error);
     const id = c.result.tournament.id;
 
@@ -68,7 +68,7 @@ describe("tournaments — DB persistence (durable, restart-equivalent)", () => {
     assert.equal(row.user_id, "org1");
     assert.equal(row.title, "Durable Cup");
     assert.equal(row.format, "single_elimination");
-    assert.equal(row.prize_pool_cc, 500);
+    assert.equal(row.prize_pool_cc, 0); // CC prize pools disabled (slice 7)
     assert.equal(row.status, "upcoming");
     assert.deepEqual(JSON.parse(row.entrants_json), []);
 
@@ -104,7 +104,7 @@ describe("tournaments — DB persistence (durable, restart-equivalent)", () => {
 
   it("round-trips the full lifecycle against the DB: create → addEntrant → start → reportMatch → payouts", () => {
     const c = call(db, "org1", "create", {
-      title: "Lifecycle Cup", format: "single_elimination", maxEntrants: 8, prizePoolCc: 1000,
+      title: "Lifecycle Cup", format: "single_elimination", maxEntrants: 8, prizePoolCc: 0,
     });
     const id = c.result.tournament.id;
     call(db, "org1", "addEntrant", { id, name: "A", rating: 1000 });
@@ -134,15 +134,15 @@ describe("tournaments — DB persistence (durable, restart-equivalent)", () => {
     // 3rd slot — 2 payouts, not 3.
     const autoPayouts = JSON.parse(raw.payouts_json);
     assert.equal(autoPayouts.length, 2);
-    assert.equal(autoPayouts[0].amountCc, 600); // default split [60,25,15] -> 60% of 1000
+    assert.equal(autoPayouts[0].amountCc, 0); // no CC prize pool (slice 7)
 
     // explicit re-split through the payouts macro persists the new split
     const p = call(db, "org1", "payouts", { id, payoutSplit: [70, 30] });
     assert.equal(p.ok, true, p.error);
-    assert.equal(p.result.payouts[0].amountCc, 700);
+    assert.equal(p.result.payouts[0].amountCc, 0);
     raw = db.prepare("SELECT payout_split_json, payouts_json FROM bracket_tournaments WHERE id = ?").get(id);
     assert.deepEqual(JSON.parse(raw.payout_split_json), [70, 30]);
-    assert.equal(JSON.parse(raw.payouts_json)[0].amountCc, 700);
+    assert.equal(JSON.parse(raw.payouts_json)[0].amountCc, 0);
   });
 
   it("scopes per-organizer in the DB — never leaks across users", () => {
@@ -165,7 +165,7 @@ describe("tournaments — DB persistence (durable, restart-equivalent)", () => {
 
   it("computes byte-identical payout math to the in-memory path (storage change only)", () => {
     // DB path
-    const c = call(db, "org1", "create", { title: "Money Cup", format: "single_elimination", prizePoolCc: 999 });
+    const c = call(db, "org1", "create", { title: "Money Cup", format: "single_elimination", prizePoolCc: 0 });
     const id = c.result.tournament.id;
     call(db, "org1", "addEntrant", { id, name: "A" });
     call(db, "org1", "addEntrant", { id, name: "B" });
@@ -176,11 +176,11 @@ describe("tournaments — DB persistence (durable, restart-equivalent)", () => {
     const dbAmount = finished.result.tournament.payouts[0].amountCc;
 
     // Default split [60,25,15] of 999 -> round(999*0.6) = 599
-    assert.equal(dbAmount, Math.round(999 * (60 / 100)));
+    assert.equal(dbAmount, 0); // no CC prize pool (slice 7)
   });
 
   it("never touches economy tables — this lens holds no wallet", () => {
-    call(db, "org1", "create", { title: "No Wallet Cup", prizePoolCc: 100 });
+    call(db, "org1", "create", { title: "No Wallet Cup", prizePoolCc: 0 });
     const hasLedger = db.prepare(
       "SELECT name FROM sqlite_master WHERE type='table' AND name='economy_ledger'",
     ).get();

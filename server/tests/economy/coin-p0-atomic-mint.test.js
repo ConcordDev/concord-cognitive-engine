@@ -26,6 +26,10 @@ const { executePurchase } = await import("../../economy/transfer.js");
 const { clawBackTokenPurchase } = await import("../../economy/purchase-clawback.js");
 const { processWithdrawal } = await import("../../economy/withdrawals.js");
 
+// Settlement subject: mint/purchase must move here — money ON for this
+// file only (economy/money-gate.js; default OFF, Phase 1 slice 5).
+process.env.CONCORD_MONEY_LIVE = "1";
+
 function breakTreasury(db) {
   db.exec(`CREATE TRIGGER fail_treasury BEFORE INSERT ON treasury_events
            BEGIN SELECT RAISE(ABORT, 'treasury_write_failed'); END;`);
@@ -47,10 +51,14 @@ function checkoutEvent(id, userId, coins = 20) {
   return {
     id,
     type: "checkout.session.completed",
+    livemode: false,
     data: {
       object: {
         id: `cs_${id}`,
         payment_intent: `pi_${id}`,
+        status: "complete",
+        mode: "payment",
+        livemode: false,
         payment_status: "paid",
         currency: "usd",
         amount_total: coins * 100,

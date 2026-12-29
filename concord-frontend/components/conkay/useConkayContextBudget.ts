@@ -7,13 +7,8 @@
 // All fetches route through `api.get` so credentials + base URL are
 // inherited — never invent a URL.
 //
-// Polling cadence: every 30s when the session is quiet (no recent
-// assistant message), every 5s when over threshold. The cadence is a
-// tracking hint, not a fake clock — if the endpoint ever errors, the
-// hook reports 'unreachable' and stops polling until the user takes
-// an action that triggers a re-fetch (sending a message, saying
-// 'compress'). The polling cadence uses setInterval ONLY for the
-// real fetch (not a fake animation) — the badge is pure derived state.
+// Refresh is event-driven (mount, bumpKey, focus, visibility) — no
+// polling timer. lastFetchMs names freshness honestly.
 
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api/client';
@@ -47,7 +42,6 @@ export function useConkayContextBudget(
     }
 
     let cancelled = false;
-    let timer: ReturnType<typeof setInterval> | null = null;
 
     const fetchOnce = async () => {
       try {
@@ -79,21 +73,17 @@ export function useConkayContextBudget(
       }
     };
 
-    // Initial fetch
+    // Event-driven refresh (no polling timer): mount/session/bump,
+    // window focus, and tab becoming visible again.
     fetchOnce();
-
-    // Adaptive polling: every 5s when over threshold (urgent), 30s otherwise.
-    const schedule = () => {
-      if (timer) clearInterval(timer);
-      const intervalMs =
-        state.kind === 'loaded' && state.data.atOrOverThreshold ? 5_000 : 30_000;
-      timer = setInterval(fetchOnce, intervalMs);
-    };
-    schedule();
-
+    const onFocus = () => { void fetchOnce(); };
+    const onVis = () => { if (document.visibilityState === 'visible') void fetchOnce(); };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVis);
     return () => {
       cancelled = true;
-      if (timer) clearInterval(timer);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVis);
     };
     // bumpKey forces a re-run when the user action'd something.
     // We intentionally omit `state` from deps because the schedule

@@ -341,10 +341,8 @@ function SimulationsPanel({ refreshKey }: { refreshKey: number }) {
 export function VaultPanel({ refreshKey, onAsk }: { refreshKey: number; onAsk: Props['onAskAboutDtu'] }) {
   const [q, setQ] = useState('');
   const [query, setQuery] = useState('');
-  useEffect(() => {
-    const t = setTimeout(() => setQuery(q.trim()), 250);
-    return () => clearTimeout(t);
-  }, [q]);
+  // Search runs on Enter/blur (explicit), not a debounce timer.
+  const commitQuery = () => setQuery(q.trim());
   const { items, error } = useList<VaultDtu>(async () => {
     const r = await api.get('/api/dtus/paginated', { params: { limit: 30, ...(query ? { q: query } : {}) } });
     return { items: Array.isArray(r.data?.items) ? r.data.items : [] };
@@ -356,7 +354,9 @@ export function VaultPanel({ refreshKey, onAsk }: { refreshKey: number; onAsk: P
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Search your DTUs"
+          onBlur={commitQuery}
+          onKeyDown={(e) => { if (e.key === 'Enter') commitQuery(); }}
+          placeholder="Search your DTUs (Enter)"
           aria-label="Search your DTUs"
           className="min-w-0 flex-1 bg-transparent text-sm text-slate-100 placeholder:text-slate-400 focus:outline-none"
         />

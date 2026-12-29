@@ -2,7 +2,7 @@
 
 /**
  * Publish a rendered animation: free for everyone, or sold in Concord Coin
- * (95% of each sale to you) with a short preview for everyone else — shorter
+ * (94% of each sale to you) with a short preview for everyone else — shorter
  * than the piece, enforced by the stream. The poster is an image you upload,
  * or the drawing open on the table.
  */
@@ -12,6 +12,7 @@ import { ImagePlus, Brush } from 'lucide-react';
 import { an, cc, secs, uploadMedia, type Release } from './lt';
 import { drawFrame, type Anim } from './draw';
 import { safeObjectUrl } from '@/lib/safe-media-url';
+import { marketplaceQuoteCents } from '@/lib/economic-policy';
 
 const PREVIEWS = [3, 5, 10, 15, 30, 60, 90];
 
@@ -117,7 +118,7 @@ export function PublishDesk({ anim, mediaId, runtimeSec, openDrawing, onOpenScre
                 </>
               )}
             </div>
-            {form.priced && Number(form.price) >= 0.5 && <p className="text-[12px] text-[var(--lt-muted)]">Each sale: about {cc(Math.round(Number(form.price) * 95) / 100)} to you. {form.previewSec ? `Everyone else sees the first ${form.previewSec} s.` : 'Only buyers can watch it; everyone else sees the poster.'}</p>}
+            {form.priced && Number(form.price) >= 0.5 && <p className="text-[12px] text-[var(--lt-muted)]">Each sale: {cc(marketplaceQuoteCents(Number(form.price)).netCents / 100)} to you before citation royalties. {form.previewSec ? `Everyone else sees the first ${form.previewSec} s.` : 'Only buyers can watch it; everyone else sees the poster.'}</p>}
             <button type="button" className="lt-btn lt-btn-red" onClick={() => { void publish(); }} disabled={busy || !mediaId} data-testid="lt-publish-go">{busy ? 'Publishing…' : 'Publish'}</button>
           </div>
         </div>

@@ -6,7 +6,7 @@
  *   - Artifact publishing (original + derivative)
  *   - Derivative declaration with lineage validation
  *   - Purchase flow with royalty cascade
- *   - Fee calculations (5.46% total = 1.46% platform + 4% marketplace)
+ *   - Fee calculations (ruled 6% marketplace fee total)
  *   - Cascade royalty math (21% halving each generation, 0.05% floor)
  *   - Usage license granting (not ownership)
  *   - Ratings (only buyers can rate)
@@ -106,8 +106,11 @@ function createTestDb() {
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       CHECK(from_user_id IS NOT NULL OR to_user_id IS NOT NULL)
     );
-    CREATE UNIQUE INDEX IF NOT EXISTS idx_ledger_ref_id
-      ON economy_ledger(ref_id) WHERE ref_id IS NOT NULL;
+    -- Prod shape (migration 004): only the debit leg is unique per ref_id;
+    -- canonical settlement legs share the ref_id (Phase 2b-1).
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_ledger_ref_id_debit
+      ON economy_ledger(ref_id)
+      WHERE ref_id IS NOT NULL AND json_extract(metadata_json, '$.role') = 'debit';
   `);
 
   // Fee distributions (required by fee-split)
@@ -335,8 +338,9 @@ describe("Creative Marketplace Constants", () => {
   });
 
   it("fee rates match spec", () => {
-    assert.equal(CREATIVE_MARKETPLACE.PLATFORM_FEE_RATE, 0.02);
-    assert.equal(CREATIVE_MARKETPLACE.MARKETPLACE_FEE_RATE, 0.04);
+    // Ruled 2026-12-26: single 6% total, 2+4 presentation retired.
+    assert.equal(CREATIVE_MARKETPLACE.PLATFORM_FEE_RATE, undefined);
+    assert.equal(CREATIVE_MARKETPLACE.MARKETPLACE_FEE_RATE, 0.06);
     assert.equal(CREATIVE_MARKETPLACE.TOTAL_FEE_RATE, 0.06);
   });
 
@@ -583,7 +587,7 @@ describe("Purchase and Royalty Cascade", () => {
   it("purchases original artifact — creator gets 94%", () => {
     const result = purchaseArtifact(db, { buyerId: "buyer1", artifactId: beat.artifact.id });
 
-    assert.equal(result.ok, true);
+    assert.equal(result.ok, true, JSON.stringify(result));
     assert.ok(result.purchaseId);
     assert.equal(result.price, 50);
 
@@ -1028,17 +1032,12 @@ describe("Cascade Earnings", () => {
 // ═══════════════════════════════════════════════════════════════════════════
 
 describe("Revenue Breakdown — Spec Validation", () => {
-  it("fee math: 50 CC beat sale", () => {
+  it("fee math: 50 CC beat sale (ruled single 6%, the owner 2026-12-26)", () => {
     const price = 50;
-    const platformFee = Math.round(price * 0.0146 * 100) / 100;
-    const marketplaceFee = Math.round(price * 0.04 * 100) / 100;
-    const totalFees = Math.round((platformFee + marketplaceFee) * 100) / 100;
-    const toCreator = Math.round((price - totalFees) * 100) / 100;
-
-    assert.equal(platformFee, 0.73);
-    assert.equal(marketplaceFee, 2);
-    assert.equal(totalFees, 2.73);
-    assert.equal(toCreator, 47.27);
+    const marketplaceFee = Math.round(price * CREATIVE_MARKETPLACE.MARKETPLACE_FEE_RATE * 100) / 100;
+    const toCreator = Math.round((price - marketplaceFee) * 100) / 100;
+    assert.equal(marketplaceFee, 3);
+    assert.equal(toCreator, 47);
   });
 
   it("cascade math: gen0=21%, gen1=10.5%, gen2=5.25%", () => {

@@ -1,0 +1,19 @@
+[Unit]
+Description=Client container watchdog (60s)
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=simple
+User=concord-ops
+SupplementaryGroups=docker
+WorkingDirectory=/opt/client-hosting
+ExecStart=/usr/bin/node /opt/client-hosting/watchdog.mjs --registry /opt/client-hosting/clients.json --apply --status-file /opt/client-hosting/state/status.json
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/opt/client-hosting/state
+
+[Install]
+WantedBy=multi-user.target

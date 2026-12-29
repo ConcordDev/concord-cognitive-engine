@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils';
 interface Account { id: string; code: string; name: string; category: string; archived: boolean }
 interface Vendor {
   id: string; number: string; name: string; email: string; phone: string;
-  taxId: string; is1099: boolean; defaultExpenseAccountId: string;
+  taxIdMasked?: string; is1099: boolean; defaultExpenseAccountId: string;
   paymentTerms: 'due_on_receipt' | 'net15' | 'net30' | 'net60'; notes: string;
 }
 
@@ -64,13 +64,15 @@ export function VendorsPanel() {
 
   function startEdit(v: Vendor) {
     setEditingId(v.id);
-    setEditDraft({ name: v.name, email: v.email, phone: v.phone, taxId: v.taxId, is1099: v.is1099, defaultExpenseAccountId: v.defaultExpenseAccountId, paymentTerms: v.paymentTerms });
+    // taxId blank keeps the stored mask; plaintext is never read back.
+    setEditDraft({ name: v.name, email: v.email, phone: v.phone, taxId: '', is1099: v.is1099, defaultExpenseAccountId: v.defaultExpenseAccountId, paymentTerms: v.paymentTerms });
   }
 
   async function saveEdit(id: string) {
     if (!editDraft.name.trim()) return;
     try {
-      await lensRun({ domain: 'accounting', action: 'vendors-update', input: { id, ...editDraft } });
+      const { taxId, ...rest } = editDraft;
+      await lensRun({ domain: 'accounting', action: 'vendors-update', input: { id, ...rest, ...(taxId.trim() ? { taxId } : {}) } });
       setEditingId(null);
       await refresh();
     } catch (e) { console.error('[Vendors] update failed', e); }
@@ -125,7 +127,7 @@ export function VendorsPanel() {
                   <input value={editDraft.name} onChange={e => setEditDraft({ ...editDraft, name: e.target.value })} placeholder="Vendor name *" className="col-span-5 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
                   <input value={editDraft.email} onChange={e => setEditDraft({ ...editDraft, email: e.target.value })} placeholder="Email" className="col-span-4 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
                   <input value={editDraft.phone} onChange={e => setEditDraft({ ...editDraft, phone: e.target.value })} placeholder="Phone" className="col-span-3 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
-                  <input value={editDraft.taxId} onChange={e => setEditDraft({ ...editDraft, taxId: e.target.value })} placeholder="EIN / SSN" className="col-span-3 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white font-mono tabular-nums" />
+                  <input value={editDraft.taxId} onChange={e => setEditDraft({ ...editDraft, taxId: e.target.value })} placeholder="EIN / SSN (leave blank to keep on file)" autoComplete="off" className="col-span-3 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white font-mono tabular-nums" />
                   <select aria-label="Payment terms" value={editDraft.paymentTerms} onChange={e => setEditDraft({ ...editDraft, paymentTerms: e.target.value as Vendor['paymentTerms'] })} className="col-span-3 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white">
                     {TERMS.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
                   </select>
@@ -156,7 +158,7 @@ export function VendorsPanel() {
                     <span>{TERMS.find(t => t.id === v.paymentTerms)?.label}</span>
                     {v.email && <span className="inline-flex items-center gap-0.5"><Mail className="w-2.5 h-2.5" />{v.email}</span>}
                     {v.phone && <span className="inline-flex items-center gap-0.5"><Phone className="w-2.5 h-2.5" />{v.phone}</span>}
-                    {v.taxId && <span className={cn('inline-flex items-center gap-0.5 font-mono tabular-nums', v.is1099 && 'text-amber-300')}><Building2 className="w-2.5 h-2.5" />{v.taxId}</span>}
+                    {v.taxIdMasked && <span className={cn('inline-flex items-center gap-0.5 font-mono tabular-nums', v.is1099 && 'text-amber-300')}><Building2 className="w-2.5 h-2.5" />{v.taxIdMasked}</span>}
                   </div>
                 </div>
                 <button onClick={() => startEdit(v)} className="opacity-0 group-hover:opacity-100 p-1.5 rounded hover:bg-white/10 text-gray-300" title="Edit">

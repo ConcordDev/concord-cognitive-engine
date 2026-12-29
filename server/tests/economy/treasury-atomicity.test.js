@@ -95,10 +95,13 @@ const DISTRIBUTIONS_INSERT_RE = /INSERT INTO fee_distributions/;
 describe("canonical pool atomicity", () => {
   it("distributeFee: a failure at the fee_distributions write rolls back the whole split", () => {
     const db = createTestDb();
+    db.prepare(`INSERT INTO economy_ledger (id,type,from_user_id,to_user_id,amount,fee,net,status,metadata_json,created_at)
+      VALUES ('seed_platform','FEE',NULL,'__PLATFORM__',100,0,100,'complete','{}',datetime('now'))`).run();
     armRunFailureAtOccurrence(db, DISTRIBUTIONS_INSERT_RE, 1);
 
     const result = distributeFee(db, {
-      feeAmount: 100,
+      distributableFeeProfit: 100,
+      reserveMonths: 0,
       sourceTxId: "tx_atomic_1",
       requestId: "req_atomic_1",
       ip: "127.0.0.1",
@@ -108,13 +111,15 @@ describe("canonical pool atomicity", () => {
     assert.strictEqual(result.error, "fee_distribution_failed");
 
     const rows = db.prepare("SELECT COUNT(*) AS c FROM economy_ledger").get().c;
-    assert.strictEqual(rows, 0, "no partial fee-split entries survive the rollback");
+    assert.strictEqual(rows, 1, "only the seed fee row survives; no partial split entries");
     assert.strictEqual(getTreasuryBalance(db), 0, "pool balance is still zero");
   });
 
   it("payChargeback: an induced INSERT failure moves nothing and reports reserve_debit_failed", () => {
     const db = createTestDb();
-    const funded = distributeFee(db, { feeAmount: 625, sourceTxId: "tx_fund" });
+    db.prepare(`INSERT INTO economy_ledger (id,type,from_user_id,to_user_id,amount,fee,net,status,metadata_json,created_at)
+      VALUES ('seed_platform','FEE',NULL,'__PLATFORM__',1000,0,1000,'complete','{}',datetime('now'))`).run();
+    const funded = distributeFee(db, { distributableFeeProfit: 1000, reserveMonths: 0, sourceTxId: "tx_fund" });
     assert.ok(funded.ok);
     assert.strictEqual(getTreasuryBalance(db), 500);
 

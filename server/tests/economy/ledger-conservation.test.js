@@ -57,13 +57,16 @@ describe("ledger conservation (no money printing)", () => {
   it("transfer: recipient gains exactly net, not 2× net", () => {
     executePurchase(db, { userId: "alice", amount: 1000 });
     const before = { a: getBalance(db, "alice").balance, b: getBalance(db, "bob").balance, p: getBalance(db, PLATFORM_ACCOUNT_ID).balance };
-    const t = executeTransfer(db, { from: "alice", to: "bob", amount: 100 });
+    // Plain TRANSFER is P2P-disabled (slice 9); a typed tip rides the same
+    // TRANSFER split rows this conservation pin covers.
+    const t = executeTransfer(db, { from: "alice", to: "bob", amount: 100, internalKind: "tip", metadata: { subtype: "TIP" } });
     assert.ok(t.ok);
     const after = { a: getBalance(db, "alice").balance, b: getBalance(db, "bob").balance, p: getBalance(db, PLATFORM_ACCOUNT_ID).balance };
 
     assert.equal(r2(after.a - before.a), -100);        // sender −100
-    assert.equal(r2(after.b - before.b), 98);          // recipient +net (NOT 196)
-    assert.equal(r2(after.p - before.p), 2);           // platform +2% coin fee
+    // Ruled 2026-12-26: typed tips carry no Concord skim.
+    assert.equal(r2(after.b - before.b), 100);         // recipient +100 (NOT 200)
+    assert.equal(r2(after.p - before.p), 0);           // platform +0
     // Conservation: what alice lost == what bob + platform gained.
     assert.equal(r2(before.a - after.a), r2((after.b - before.b) + (after.p - before.p)));
   });
@@ -93,7 +96,7 @@ describe("ledger conservation (no money printing)", () => {
   it("treasury invariant holds after a transfer (circulation == minted)", () => {
     mintCoins(db, { amount: 1000, userId: "alice" }); // mint to back the purchase
     executePurchase(db, { userId: "alice", amount: 1000 });
-    executeTransfer(db, { from: "alice", to: "bob", amount: 200 });
+    executeTransfer(db, { from: "alice", to: "bob", amount: 200, internalKind: "tip", metadata: { subtype: "TIP" } });
     const inv = verifyTreasuryInvariant(db);
     assert.equal(inv.ok, true);
     // Circulating coins must not exceed minted USD (would fail if double-credited).

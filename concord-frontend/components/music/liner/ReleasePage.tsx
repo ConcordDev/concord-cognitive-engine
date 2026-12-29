@@ -60,7 +60,7 @@ export function ReleasePage({ id, onArtist, onRelease, refreshKey }: {
     }
     setRelease({ ...r.result.release, measureUse: release.measureUse });
     setJustOwned(true);
-    showToast('success', `${release.title} is yours. ${fmtCC(r.result.price)} paid; 95% goes to ${release.artist.name}'s creator pool.`);
+    showToast('success', `${release.title} is yours. ${fmtCC(r.result.price)} paid; 94% goes to ${release.artist.name}'s creator pool.`);
   };
 
   const save = async (mediaId: string, title: string) => {
@@ -159,7 +159,7 @@ export function ReleasePage({ id, onArtist, onRelease, refreshKey }: {
             }} />
             Share listening days and free or paid status for the Music pilot, without titles. Uncheck to erase your pilot history.
           </label>}
-          {confirming && <p className="mt-2 text-xs text-[color:var(--ln-muted)]">You pay {fmtCC(r.priceCC)} from your Concord Coin wallet: 95% to the artist&apos;s creator pool{r.remixOf.length ? ' (shared with the artists this remixes)' : ''}, 5% platform. You get full playback of every song.</p>}
+          {confirming && <p className="mt-2 text-xs text-[color:var(--ln-muted)]">You pay {fmtCC(r.priceCC)} from your Concord Coin wallet: 94% to the artist&apos;s creator pool{r.remixOf.length ? ' (shared with the artists this remixes)' : ''}, 6% marketplace fee. You get full playback of every song.</p>}
           {buyError && <p className="mt-2 text-sm text-[color:var(--ln-accent)]" role="alert" data-testid="ln-buy-error">{buyError}</p>}
           {gated && !mine && !r.offerVersion && <p className="mt-2 text-xs text-[color:var(--ln-muted)]">You hear {r.previewSec}-second previews until you buy.</p>}
         </div>

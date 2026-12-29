@@ -7,9 +7,10 @@ import { SkeletonTableRows } from '@/components/ui';
 
 interface Customer {
   id: string; number: string; name: string; email: string; phone: string;
-  company: string; billingAddress: string; taxId: string; notes: string;
+  company: string; billingAddress: string; taxIdMasked?: string; notes: string;
 }
 
+// taxId in a draft is a NEW value to mask server-side; blank keeps the stored mask.
 type EditDraft = { name: string; email: string; phone: string; company: string; billingAddress: string; taxId: string };
 
 export function CustomersPanel() {
@@ -51,13 +52,14 @@ export function CustomersPanel() {
 
   function startEdit(c: Customer) {
     setEditingId(c.id);
-    setEditDraft({ name: c.name, email: c.email, phone: c.phone, company: c.company, billingAddress: c.billingAddress, taxId: c.taxId });
+    setEditDraft({ name: c.name, email: c.email, phone: c.phone, company: c.company, billingAddress: c.billingAddress, taxId: "" });
   }
 
   async function saveEdit(id: string) {
     if (!editDraft.name.trim()) return;
     try {
-      await lensRun({ domain: 'accounting', action: 'customers-update', input: { id, ...editDraft } });
+      const { taxId, ...rest } = editDraft;
+      await lensRun({ domain: 'accounting', action: 'customers-update', input: { id, ...rest, ...(taxId.trim() ? { taxId } : {}) } });
       setEditingId(null);
       await refresh();
     } catch (e) { console.error('[Customers] update failed', e); }
@@ -104,7 +106,7 @@ export function CustomersPanel() {
                   <input value={editDraft.email} onChange={e => setEditDraft({ ...editDraft, email: e.target.value })} placeholder="Email" className="col-span-4 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
                   <input value={editDraft.phone} onChange={e => setEditDraft({ ...editDraft, phone: e.target.value })} placeholder="Phone" className="col-span-3 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
                   <input value={editDraft.billingAddress} onChange={e => setEditDraft({ ...editDraft, billingAddress: e.target.value })} placeholder="Billing address" className="col-span-6 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
-                  <input value={editDraft.taxId} onChange={e => setEditDraft({ ...editDraft, taxId: e.target.value })} placeholder="Tax ID" className="col-span-3 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white font-mono tabular-nums" />
+                  <input value={editDraft.taxId} onChange={e => setEditDraft({ ...editDraft, taxId: e.target.value })} placeholder="Tax ID (leave blank to keep on file)" autoComplete="off" className="col-span-3 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white font-mono tabular-nums" />
                   <div className="col-span-12 flex gap-2">
                     <button onClick={() => saveEdit(c.id)} className="px-3 py-1.5 text-xs rounded bg-emerald-500 text-black font-bold hover:bg-emerald-400 inline-flex items-center gap-1"><Check className="w-3 h-3" />Save</button>
                     <button onClick={() => setEditingId(null)} className="px-3 py-1.5 text-xs rounded border border-white/15 text-gray-300 hover:bg-white/5 inline-flex items-center gap-1"><X className="w-3 h-3" />Cancel</button>
@@ -121,7 +123,7 @@ export function CustomersPanel() {
                     <span className="font-mono tabular-nums">{c.number}</span>
                     {c.email && <span className="inline-flex items-center gap-0.5"><Mail className="w-2.5 h-2.5" />{c.email}</span>}
                     {c.phone && <span className="inline-flex items-center gap-0.5"><Phone className="w-2.5 h-2.5" />{c.phone}</span>}
-                    {c.taxId && <span className="inline-flex items-center gap-0.5"><Building2 className="w-2.5 h-2.5" />{c.taxId}</span>}
+                    {c.taxIdMasked && <span className="inline-flex items-center gap-0.5"><Building2 className="w-2.5 h-2.5" />{c.taxIdMasked}</span>}
                   </div>
                 </div>
                 <button onClick={() => startEdit(c)} className="opacity-0 group-hover:opacity-100 p-1.5 rounded hover:bg-white/10 text-gray-300" title="Edit">

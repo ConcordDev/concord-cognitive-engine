@@ -11,6 +11,7 @@ import { randomUUID } from "crypto";
 import { recordTransactionBatch, generateTxId, checkRefIdProcessed } from "./ledger.js";
 import { calculateFee, PLATFORM_ACCOUNT_ID } from "./fees.js";
 import { economyAudit } from "./audit.js";
+import { assertMoneyMovementAllowed } from "./money-gate.js";
 
 function uid(prefix = "ema") {
   return `${prefix}_` + randomUUID().replace(/-/g, "").slice(0, 16);
@@ -99,10 +100,13 @@ export function createEmergentAccount(db, { emergentId, displayName, seedAmount 
 
 /**
  * Transfer funds from operating wallet → reserve account.
- * Subject to the 2% coin fee.
+ * Fee-free under the ruled policy (Concord's only take is the 6%
+ * marketplace fee; emergent pool is 100% cited humans).
  * This is the ONLY way to move funds within an emergent's accounts.
  */
 export function transferToReserve(db, { emergentId, amount, refId, requestId, ip }) {
+  const movement = assertMoneyMovementAllowed("emergent_transfer");
+  if (!movement.ok) return movement;
   if (!emergentId) return { ok: false, error: "missing_emergent_id" };
   if (!amount || amount <= 0) return { ok: false, error: "invalid_amount" };
 
@@ -219,6 +223,8 @@ function ledgerTypeForCreditSource(source) {
  * the two into line.
  */
 export function creditOperatingWallet(db, { emergentId, amount, source, refId, metadata = {}, requestId, ip }) {
+  const movement = assertMoneyMovementAllowed("emergent_credit");
+  if (!movement.ok) return movement;
   if (!emergentId || !amount || amount <= 0) return { ok: false, error: "invalid_credit_params" };
 
   // Idempotency, mirroring transferToReserve: a refId already in the ledger
@@ -284,6 +290,8 @@ export function creditOperatingWallet(db, { emergentId, amount, source, refId, m
  * Debit an emergent's reserve account (for marketplace purchases).
  */
 export function debitReserveAccount(db, { emergentId, amount, refId, metadata = {}, requestId, ip }) {
+  const movement = assertMoneyMovementAllowed("emergent_debit");
+  if (!movement.ok) return movement;
   if (!emergentId || !amount || amount <= 0) return { ok: false, error: "invalid_debit_params" };
 
   if (refId) {

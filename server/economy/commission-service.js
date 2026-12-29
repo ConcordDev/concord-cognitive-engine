@@ -25,7 +25,9 @@ const ESCROW_ACCOUNT = "__ESCROW__";
 
 /**
  * What the hold actually put in escrow. holdEscrow moves agreed_price as a
- * TRANSFER, which takes the universal fee, so __ESCROW__ receives the net.
+ * typed TRANSFER, which is fee-free under the ruled policy, so __ESCROW__
+ * receives the full amount; the 6% marketplace fee is taken once, at
+ * release to the creator.
  * Every release or refund pays out exactly that: paying out agreed_price
  * drew the shortfall from other people's escrowed coin (__ESCROW__ is one
  * shared account).
@@ -352,8 +354,9 @@ export function clientRespondToCounter(db, { requestId, clientId, action }) {
 /**
  * Hold the agreed amount in escrow.
  * Transfers CC from the client to the __ESCROW__ account using the standard
- * transfer system (type TRANSFER; the universal fee is taken on the hold,
- * so escrow holds the net — see heldInEscrow). The amount must equal the
+ * transfer system (type TRANSFER; no fee on the hold itself — typed
+ * circulation is 0%, so escrow holds the full agreed amount — see
+ * heldInEscrow). The amount must equal the
  * request's agreed price exactly: a smaller hold would park the request
  * IN_PROGRESS with a fraction of its value in escrow and leave release /
  * refund to draw the rest from the shared __ESCROW__ account.
@@ -389,6 +392,7 @@ export function holdEscrow(db, { requestId, clientId, amount }) {
     to: ESCROW_ACCOUNT,
     amount,
     type: "TRANSFER",
+    internalKind: "commission",
     metadata: { commissionRequestId: requestId, role: "escrow_hold" },
     refId,
   });
@@ -456,7 +460,7 @@ export function approveDelivery(db, { requestId, clientId }) {
     to: req.creator_id,
     amount: escrowHeld(req),
     type: "MARKETPLACE_PURCHASE",
-    metadata: { commissionRequestId: requestId, escrowRelease: true },
+    metadata: { commissionRequestId: requestId, escrowRelease: true, escrowPayerId: clientId },
     refId,
   });
 
@@ -535,6 +539,7 @@ export function resolveDispute(db, { requestId, resolution, resolvedBy }) {
       to: req.client_id,
       amount: escrowHeld(req),
       type: "TRANSFER",
+      internalKind: "refund",
       metadata: { commissionRequestId: requestId, resolvedBy, resolution: "BUYER", role: "escrow_refund" },
       refId,
     });
@@ -558,7 +563,7 @@ export function resolveDispute(db, { requestId, resolution, resolvedBy }) {
       to: req.creator_id,
       amount: escrowHeld(req),
       type: "MARKETPLACE_PURCHASE",
-      metadata: { commissionRequestId: requestId, resolvedBy, resolution: "SELLER", escrowRelease: true },
+      metadata: { commissionRequestId: requestId, resolvedBy, resolution: "SELLER", escrowRelease: true, escrowPayerId: req.client_id },
       refId,
     });
     if (!result.ok) return result;

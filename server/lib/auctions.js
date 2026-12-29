@@ -5,18 +5,25 @@
 // Anti-snipe: a bid landing in the last SNIPE_WINDOW_S seconds extends
 // the auction by SNIPE_EXTEND_S seconds (default 60s each).
 //
-// Wallet holds: walletDebit when a bid is placed; walletCredit the
-// prior leading bidder. Settlement transfers the item to the leader and
-// payouts the seller minus the 5% platform fee.
+// Currency split (Phase 2b-1, currency-map SB-35): a user-made DTU
+// auction/buy-order is a Concord Coin sale and settles ONLY through
+// the canonical transaction engine escrow (hold -> release at the
+// ruled 6%, money-off refused, never the retired concordia_credits
+// column or reward_ledger). A game-made inventory item is gameplay:
+// Sparks only, CC refused. Legacy pre-2b holds sitting in the retired
+// column are never settled from it — the hold is returned to its
+// owner and the sale refuses legacy_hold_not_canonical.
 
 import crypto from "node:crypto";
 import logger from "../logger.js";
 import { publish as publishRuntimeEvent } from "./runtime/event-bus.js";
 import { requireActor, requireOwner } from "./lens-authz.js";
+import { calculateFee } from "../economy/fees.js";
+import { settleTransaction } from "../economy/transaction-engine.js";
 
 const SNIPE_WINDOW_S = Number(process.env.CONCORD_AUCTION_SNIPE_WINDOW_S) || 60;
 const SNIPE_EXTEND_S = Number(process.env.CONCORD_AUCTION_SNIPE_EXTEND_S) || 60;
-const PLATFORM_FEE_RATE = 0.05;
+// Fee rate lives in the policy registry; calculateFee prices settlement.
 
 // A DTU can live in three places: the legacy `dtus` table (raw INSERTs by
 // some domains, owner in creator_id or owner_user_id), the in-memory
@@ -72,6 +79,12 @@ export function createAuction(db, sellerId, opts) {
   if (!auth.ok) return { ok: false, error: auth.reason };
 
   const itemKind = opts?.itemKind === "inventory" ? "inventory" : "dtu";
+  if (opts?.currency === "cc" && itemKind === "inventory") {
+    return { ok: false, error: "cc_refused_for_gameplay_item" };
+  }
+  if (opts?.currency === "sparks" && itemKind === "dtu") {
+    return { ok: false, error: "sparks_refused_for_dtu_sale" };
+  }
   const itemId = String(opts?.itemId || "").trim();
   if (!itemId) return { ok: false, error: "item_id_required" };
   const startCc = Math.max(0, Number(opts?.startCc) || 0);
@@ -133,14 +146,28 @@ export function placeBid(db, auctionId, bidderId, amountCc) {
   if (amount < a.start_cc) return { ok: false, error: "below_start" };
   if (amount <= a.current_bid_cc) return { ok: false, error: "must_exceed_current" };
 
+  if (a.item_kind === "inventory" && !Number.isInteger(amount)) {
+    return { ok: false, error: "sparks_amount_must_be_integer" };
+  }
+  const bidId = `bid_${crypto.randomBytes(6).toString("hex")}`;
   const tx = db.transaction(() => {
-    // Debit the new bidder.
-    const debit = _walletDebit(db, bidderId, amount, `auction_bid:${auctionId}`);
-    if (!debit.ok) throw new Error("insufficient_funds");
+    // Hold the new bidder's funds (canonical CC escrow / Sparks).
+    const debit = _holdFunds(db, a.item_kind, bidderId, amount,
+      `auction_hold:${auctionId}:${bidId}`,
+      { auctionId, escrowPayerId: bidderId });
+    if (!debit.ok) throw new Error(debit.error || "insufficient_funds");
 
-    // Refund the prior leader (if any).
+    // Refund the prior leader's hold (if any). Legacy detection keys
+    // on the PRIOR leader's own hold (bidder + exact amount) — the
+    // new bidder's just-written canonical hold must never make a
+    // legacy leader's retired-column hold look canonical (Audit 1
+    // D2: that paid the legacy hold out of the new escrow).
     if (a.leading_bidder_user_id && a.current_bid_cc > 0) {
-      _walletCredit(db, a.leading_bidder_user_id, a.current_bid_cc, `auction_refund:${auctionId}`);
+      const refund = _refundHold(db, a.item_kind, a.leading_bidder_user_id,
+        a.current_bid_cc, `auction_hold_refund:${auctionId}:${bidId}`,
+        `auction_hold:${auctionId}:`,
+        { exactAmount: true, metadata: { auctionId, escrowPayerId: a.leading_bidder_user_id } });
+      if (!refund.ok) throw new Error(refund.error || "hold_refund_failed");
       try {
         db.prepare(`
           UPDATE auction_bids SET refunded_at = unixepoch()
@@ -150,7 +177,6 @@ export function placeBid(db, auctionId, bidderId, amountCc) {
     }
 
     // Record the new bid.
-    const bidId = `bid_${crypto.randomBytes(6).toString("hex")}`;
     db.prepare(`
       INSERT INTO auction_bids (id, auction_id, bidder_user_id, amount_cc)
       VALUES (?, ?, ?, ?)
@@ -214,8 +240,34 @@ export function settleAuction(db, auctionId, opts = {}) {
   }
 
   const winningBid = a.current_bid_cc;
-  const platformFee = Math.round(winningBid * PLATFORM_FEE_RATE * 100) / 100;
-  const sellerPayout = winningBid - platformFee;
+  const { fee: platformFee, net: sellerPayout } = a.item_kind === "inventory"
+    ? _sparksSplit(winningBid)
+    : calculateFee("MARKETPLACE_PURCHASE", winningBid);
+  // Legacy DTU hold (pre-2b, retired column): never settle from it.
+  // Return the hold to the leading bidder and cancel — settlement in
+  // concordia_credits/reward_ledger has ended. Detection keys on
+  // the leader's own hold (bidder + exact amount), never on any
+  // hold for the auction (Audit 1 D2). Refund + status transition
+  // are atomic, and a failed refund (e.g. missing user) is reported
+  // honestly with the auction left active — never a claimed refund
+  // of nothing (Audit 1 D7).
+  if (a.item_kind === "dtu"
+      && !_hasCanonicalHoldFor(db, `auction_hold:${auctionId}:`,
+        a.leading_bidder_user_id, winningBid)) {
+    let refund;
+    try {
+      refund = db.transaction(() => {
+        const r = _legacyHoldRefund(db, a.leading_bidder_user_id, winningBid,
+          `auction_legacy_hold_refund:${auctionId}`);
+        if (!r.ok) throw new Error(r.error || "legacy_hold_refund_failed");
+        db.prepare(`UPDATE auctions SET status = 'cancelled', settled_at = unixepoch() WHERE id = ?`).run(auctionId);
+        return r;
+      })();
+    } catch (err) {
+      return { ok: false, error: err?.message || "legacy_hold_refund_failed", refundedLegacyHold: 0 };
+    }
+    return { ok: false, error: "legacy_hold_not_canonical", refundedLegacyHold: winningBid };
+  }
 
   const tx = db.transaction(() => {
     // Re-check ownership inside the transaction: a listing created with a valid
@@ -228,8 +280,12 @@ export function settleAuction(db, auctionId, opts = {}) {
       if (!row || row.qty < 1) throw new Error("ownership_changed");
     }
 
-    // Credit seller (the winning bidder's hold was already taken).
-    _walletCredit(db, a.seller_user_id, sellerPayout, `auction_payout:${auctionId}`);
+    // Release the hold: seller net + Concord's 6% (canonical CC
+    // escrow release, or Sparks net + fee sink for gameplay items).
+    const release = _releaseSale(db, a.item_kind, a.seller_user_id,
+      winningBid, `auction_settle:${auctionId}`,
+      { auctionId, escrowPayerId: a.leading_bidder_user_id });
+    if (!release.ok) throw new Error(release.error || "settlement_failed");
 
     // Transfer item ownership.
     if (a.item_kind === "dtu") {
@@ -264,11 +320,20 @@ export function settleAuction(db, auctionId, opts = {}) {
     tx();
   } catch (err) {
     if (err?.message === "ownership_changed") {
-      // Refund the winning bidder's hold and mark the auction cancelled.
-      _walletCredit(db, a.leading_bidder_user_id, winningBid, `auction_refund:${auctionId}`);
+      // Refund the winning bidder's hold and mark the auction
+      // cancelled — atomically, holder-keyed (D2/D7). A failed
+      // refund leaves the auction active and says so.
       try {
-        db.prepare(`UPDATE auctions SET status = 'cancelled', settled_at = unixepoch() WHERE id = ?`).run(auctionId);
-      } catch { /* table optional */ }
+        db.transaction(() => {
+          const r = _refundHold(db, a.item_kind, a.leading_bidder_user_id, winningBid,
+            `auction_hold_refund:${auctionId}:ownership`, `auction_hold:${auctionId}:`,
+            { exactAmount: true, metadata: { auctionId, escrowPayerId: a.leading_bidder_user_id } });
+          if (!r.ok) throw new Error(r.error || "hold_refund_failed");
+          db.prepare(`UPDATE auctions SET status = 'cancelled', settled_at = unixepoch() WHERE id = ?`).run(auctionId);
+        })();
+      } catch (refundErr) {
+        return { ok: false, error: "ownership_changed", holdRefundError: refundErr?.message };
+      }
       return { ok: false, error: "ownership_changed" };
     }
     return { ok: false, error: err?.message };
@@ -371,38 +436,158 @@ function _getAuction(db, auctionId) {
   }
 }
 
-function _walletDebit(db, userId, amount, reason) {
-  if (!Number.isFinite(amount) || amount <= 0) return { ok: true };
+// ── currency layer (Phase 2b-1) ─────────────────────────────────────
+// DTU = canonical CC escrow via the transaction engine. Inventory =
+// gameplay Sparks (integer, users.sparks + sparks_ledger). The
+// retired concordia_credits column is touched ONLY to return a
+// legacy pre-2b hold to its owner — never to settle a sale.
+
+function _sparksSplit(gross) {
+  const fee = Math.round(gross * 0.06);
+  return { fee, net: gross - fee };
+}
+
+/**
+ * Canonical hold held by THIS user under a ref prefix (Audit 1 D2).
+ * The debit leg of a canonical hold names its holder in
+ * from_user_id; legacy detection must key on the holder's own leg
+ * (plus exact amount where the refund equals the hold, e.g.
+ * auction bids) — never on any hold for the auction/order, which
+ * the counterparty's just-written hold would satisfy.
+ */
+function _hasCanonicalHoldFor(db, refPrefix, userId, amount = null) {
+  if (!userId) return false;
   try {
-    const row = db.prepare(`SELECT concordia_credits AS balance FROM users WHERE id = ?`).get(userId);
-    const balance = Number(row?.balance) || 0;
-    if (balance < amount) return { ok: false, error: "insufficient_funds" };
-    db.prepare(`UPDATE users SET concordia_credits = concordia_credits - ? WHERE id = ?`).run(amount, userId);
+    const amountClause = amount != null ? " AND ABS(amount - ?) < 0.005" : "";
+    const args = [`${refPrefix}%`, userId];
+    if (amount != null) args.push(amount);
+    const row = db.prepare(
+      `SELECT COUNT(*) AS n FROM economy_ledger
+       WHERE ref_id LIKE ? AND from_user_id = ?
+         AND json_extract(metadata_json, '$.role') = 'debit'${amountClause}`)
+      .get(...args);
+    return (row?.n || 0) > 0;
+  } catch { return false; }
+}
+
+function _sparksDebit(db, userId, amount, reason) {
+  if (!Number.isInteger(amount) || amount <= 0) return { ok: false, error: "sparks_amount_must_be_integer" };
+  const row = db.prepare(`SELECT sparks AS balance FROM users WHERE id = ?`).get(userId);
+  if (!row || (Number(row.balance) || 0) < amount) return { ok: false, error: "insufficient_funds" };
+  const upd = db.prepare(`UPDATE users SET sparks = sparks - ? WHERE id = ? AND sparks >= ?`)
+    .run(amount, userId, amount);
+  if (upd.changes !== 1) return { ok: false, error: "insufficient_funds" };
+  try {
+    db.prepare(`INSERT INTO sparks_ledger (id, user_id, delta, reason, world_id)
+      VALUES (?, ?, ?, ?, NULL)`)
+      .run(`spk_${crypto.randomBytes(6).toString("hex")}`, userId, -amount, reason);
+  } catch { /* sparks_ledger optional on minimal builds */ }
+  return { ok: true };
+}
+
+function _sparksCredit(db, userId, amount, reason) {
+  if (!Number.isInteger(amount) || amount < 0) return { ok: false, error: "sparks_amount_must_be_integer" };
+  if (amount === 0) return { ok: true };
+  const upd = db.prepare(`UPDATE users SET sparks = sparks + ? WHERE id = ?`)
+    .run(amount, userId);
+  if (upd.changes !== 1) return { ok: false, error: "seller_wallet_missing" };
+  try {
+    db.prepare(`INSERT INTO sparks_ledger (id, user_id, delta, reason, world_id)
+      VALUES (?, ?, ?, ?, NULL)`)
+      .run(`spk_${crypto.randomBytes(6).toString("hex")}`, userId, amount, reason);
+  } catch { /* sparks_ledger optional on minimal builds */ }
+  return { ok: true };
+}
+
+function _holdFunds(db, itemKind, userId, amount, refId, metadata = {}) {
+  if (itemKind === "inventory") return _sparksDebit(db, userId, amount, refId);
+  const r = settleTransaction(db, {
+    type: "marketplace", phase: "hold", payerId: userId, amount, refId,
+    // Entity id + escrowPayerId stamp link hold -> release for the
+    // payer's books projection (Audit 1 D6).
+    metadata: { rail: "auction", ...metadata },
+  });
+  if (!r.ok && r.error === "insufficient_balance") return { ok: false, error: "insufficient_funds" };
+  return r;
+}
+
+function _releaseSale(db, itemKind, sellerId, gross, refId, metadata = {}) {
+  if (itemKind === "inventory") {
+    const { fee, net } = _sparksSplit(gross);
+    const credited = _sparksCredit(db, sellerId, net, refId);
+    if (!credited.ok) return credited;
+    if (fee > 0) {
+      try {
+        db.prepare(`INSERT INTO sparks_ledger (id, user_id, delta, reason, world_id)
+          VALUES (?, '__PLATFORM__', ?, ?, NULL)`)
+          .run(`spk_${crypto.randomBytes(6).toString("hex")}`, fee, `${refId}:platform_fee`);
+      } catch { /* sparks_ledger optional on minimal builds */ }
+    }
+    return { ok: true, fee, net };
+  }
+  return settleTransaction(db, {
+    type: "marketplace", phase: "release", payeeId: sellerId,
+    amount: gross, refId, metadata: { rail: "auction", ...metadata },
+  });
+}
+
+function _legacyHoldRefund(db, userId, amount, reason) {
+  // Return of a pre-2b hold from the retired column to its owner.
+  // This is not settlement: no seller is paid, no fee is taken.
+  // Idempotent on the refund reason (Audit 1 D7): the reward_ledger
+  // row is the record — a retry after a crash between refund and
+  // status update credits nothing twice. A missing user is an
+  // honest failure, never a claimed refund. Credit + record land
+  // in one transaction (savepoint-nested when already in one).
+  if (!userId) return { ok: false, error: "legacy_hold_user_missing" };
+  if (!(Number(amount) > 0)) return { ok: false, error: "invalid_amount" };
+  const hasRewardLedger = (() => {
     try {
-      db.prepare(`
-        INSERT INTO reward_ledger (id, user_id, kind, amount_cc, ts, ref_id)
-        VALUES (?, ?, 'auction_debit', ?, unixepoch(), ?)
-      `).run(`led_${crypto.randomBytes(6).toString("hex")}`, userId, -amount, reason);
-    } catch { /* ledger optional */ }
-    return { ok: true };
+      return !!db.prepare(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name='reward_ledger'").get();
+    } catch { return false; }
+  })();
+  try {
+    return db.transaction(() => {
+      if (hasRewardLedger) {
+        const prior = db.prepare(
+          `SELECT id FROM reward_ledger
+           WHERE ref_id = ? AND kind = 'legacy_hold_refund'`).get(reason);
+        if (prior) return { ok: true, legacy: true, idempotent: true };
+      }
+      const upd = db.prepare(
+        `UPDATE users SET concordia_credits = concordia_credits + ? WHERE id = ?`)
+        .run(amount, userId);
+      if (upd.changes !== 1) {
+        throw new Error("legacy_hold_user_missing");
+      }
+      if (hasRewardLedger) {
+        db.prepare(`INSERT INTO reward_ledger (id, user_id, kind, amount_cc, ts, ref_id)
+          VALUES (?, ?, 'legacy_hold_refund', ?, unixepoch(), ?)`)
+          .run(`led_${crypto.randomBytes(6).toString("hex")}`, userId, amount, reason);
+      }
+      return { ok: true, legacy: true, ...(hasRewardLedger ? {} : { legacyLedgerMissing: true }) };
+    })();
   } catch (err) {
-    return { ok: false, error: err?.message };
+    return { ok: false, error: err?.message || "legacy_hold_refund_failed" };
   }
 }
 
-function _walletCredit(db, userId, amount, reason) {
-  if (!Number.isFinite(amount) || amount <= 0) return;
-  try {
-    db.prepare(`
-      UPDATE users SET concordia_credits = concordia_credits + ? WHERE id = ?
-    `).run(amount, userId);
-    try {
-      db.prepare(`
-        INSERT INTO reward_ledger (id, user_id, kind, amount_cc, ts, ref_id)
-        VALUES (?, ?, 'auction_credit', ?, unixepoch(), ?)
-      `).run(`led_${crypto.randomBytes(6).toString("hex")}`, userId, amount, reason);
-    } catch { /* ledger optional */ }
-  } catch { /* wallets table optional */ }
+function _refundHold(db, itemKind, userId, amount, refId, holdRefPrefix, opts = {}) {
+  if (itemKind === "inventory") return _sparksCredit(db, userId, amount, refId);
+  // Holder-keyed legacy detection (D2): canonical only if THIS
+  // user's own hold leg exists under the prefix (exact amount for
+  // auction bids, where refund == hold; buy-order refunds may be
+  // the unfilled remainder of a larger hold, so holder+ref there).
+  const canonical = _hasCanonicalHoldFor(db, holdRefPrefix, userId,
+    opts.exactAmount ? amount : null);
+  if (!canonical) {
+    return _legacyHoldRefund(db, userId, amount, refId);
+  }
+  return settleTransaction(db, {
+    type: "marketplace", phase: "hold_refund", payeeId: userId,
+    amount, refId, metadata: { rail: "auction", ...(opts.metadata || {}) },
+  });
 }
 
 // ──────────────────────────────────────────────────────────────────────
@@ -441,6 +626,15 @@ export function placeBuyOrder(db, buyerId, opts = {}) {
     return { ok: false, error: "invalid_item_kind" };
   }
 
+  if (opts.currency === "cc" && itemKind === "inventory") {
+    return { ok: false, error: "cc_refused_for_gameplay_item" };
+  }
+  if (opts.currency === "sparks" && itemKind === "dtu") {
+    return { ok: false, error: "sparks_refused_for_dtu_sale" };
+  }
+  if (itemKind === "inventory" && !Number.isInteger(unitPriceCc)) {
+    return { ok: false, error: "sparks_amount_must_be_integer" };
+  }
   const total = Math.round(unitPriceCc * quantity * 100) / 100;
   const id = `bo_${crypto.randomBytes(8).toString("hex")}`;
   const expiresAt = Math.floor(Date.now() / 1000) + ttlSeconds;
@@ -452,7 +646,8 @@ export function placeBuyOrder(db, buyerId, opts = {}) {
   // order row to ever track or refund the escrow against.
   let debitError = null;
   const tx = db.transaction(() => {
-    const debit = _walletDebit(db, buyerId, total, `buy_order_escrow:${itemDescriptor}`);
+    const debit = _holdFunds(db, itemKind, buyerId, total, `buy_order_hold:${id}`,
+      { buyOrderId: id, escrowPayerId: buyerId });
     if (!debit.ok) { debitError = debit; throw new Error(debit.error || "insufficient_funds"); }
     db.prepare(`
       INSERT INTO auction_buy_orders
@@ -502,6 +697,15 @@ export function fillBuyOrder(db, buyOrderId, sellerId, quantity) {
 
     const fillQty = Math.min(quantity, remaining);
     const payment = Math.round(order.unit_price_cc * fillQty * 100) / 100;
+    // Same act, same charge: a buy-order fill is a marketplace sale at
+    // the ruled 6% (previously the seller kept 100%).
+    const { fee: platformFee, net: sellerPayout } = order.item_kind === "inventory"
+      ? _sparksSplit(payment)
+      : calculateFee("MARKETPLACE_PURCHASE", payment);
+    if (order.item_kind === "dtu"
+        && !_hasCanonicalHoldFor(db, `buy_order_hold:${buyOrderId}`, order.buyer_user_id)) {
+      return { ok: false, error: "legacy_hold_not_canonical" };
+    }
 
     const newFilled = order.quantity_filled + fillQty;
     const newStatus = newFilled >= order.quantity_wanted ? "filled" : "partial";
@@ -524,20 +728,13 @@ export function fillBuyOrder(db, buyOrderId, sellerId, quantity) {
           (id, buy_order_id, seller_user_id, quantity, unit_price_cc)
         VALUES (?, ?, ?, ?, ?)
       `).run(fillId, buyOrderId, sellerId, fillQty, order.unit_price_cc);
-      // CHECKED credit — the shared _walletCredit swallows errors, so a seller
-      // with no wallet row would leave the order "filled" but unpaid. Do the
-      // authoritative balance write here and roll the whole fill back if it
-      // doesn't land; the ledger note stays best-effort.
-      const credited = db.prepare(
-        `UPDATE users SET concordia_credits = concordia_credits + ? WHERE id = ?`
-      ).run(payment, sellerId);
-      if (credited.changes !== 1) throw new Error("seller_wallet_missing");
-      try {
-        db.prepare(
-          `INSERT INTO reward_ledger (id, user_id, kind, amount_cc, ts, ref_id)
-           VALUES (?, ?, 'auction_credit', ?, unixepoch(), ?)`
-        ).run(`led_${crypto.randomBytes(6).toString("hex")}`, sellerId, payment, `buy_order_fill:${buyOrderId}`);
-      } catch { /* ledger note optional */ }
+      // Release the escrowed payment: seller net + 6% fee (canonical
+      // CC escrow, or Sparks net + fee sink). Checked — a seller with
+      // no wallet row rolls the whole fill back.
+      const release = _releaseSale(db, order.item_kind, sellerId, payment,
+        `buy_order_fill:${fillId}`,
+        { buyOrderId, escrowPayerId: order.buyer_user_id });
+      if (!release.ok) throw new Error(release.error || "settlement_failed");
 
       // Ownership + delivery: the seller must actually hand over the item in
       // the same transaction that pays them. No item → the whole fill rolls back.
@@ -577,7 +774,7 @@ export function fillBuyOrder(db, buyOrderId, sellerId, quantity) {
       buyOrderId, sellerId, fillQty, payment, newStatus,
     });
     return {
-      ok: true, fillId, fillQty, payment,
+      ok: true, fillId, fillQty, payment, platformFee, sellerPayout,
       newStatus, remaining: order.quantity_wanted - newFilled,
     };
   } catch (err) {
@@ -597,10 +794,18 @@ export function cancelBuyOrder(db, buyOrderId, buyerId) {
     const unfilled = order.quantity_wanted - order.quantity_filled;
     const refund = Math.round(order.unit_price_cc * unfilled * 100) / 100;
 
-    db.prepare(`UPDATE auction_buy_orders SET status = 'cancelled' WHERE id = ?`).run(buyOrderId);
-    if (refund > 0) {
-      _walletCredit(db, buyerId, refund, `buy_order_cancel_refund:${buyOrderId}`);
-    }
+    // Refund + status transition atomic (D7): a crash between them
+    // must not leave a refunded-but-open order that refunds again
+    // (the legacy path is also idempotent on its reason).
+    db.transaction(() => {
+      if (refund > 0) {
+        const r = _refundHold(db, order.item_kind, buyerId, refund,
+          `buy_order_hold_refund:${buyOrderId}:cancel`, `buy_order_hold:${buyOrderId}`,
+          { metadata: { buyOrderId, escrowPayerId: buyerId } });
+        if (!r.ok) throw new Error(r.error || "hold_refund_failed");
+      }
+      db.prepare(`UPDATE auction_buy_orders SET status = 'cancelled' WHERE id = ?`).run(buyOrderId);
+    })();
     return { ok: true, refundCc: refund };
   } catch (err) {
     return { ok: false, error: err?.message || "db_error" };
@@ -637,7 +842,7 @@ export function sweepExpiredBuyOrders(db) {
   try {
     const now = Math.floor(Date.now() / 1000);
     const expired = db.prepare(`
-      SELECT id, buyer_user_id, unit_price_cc, quantity_wanted, quantity_filled
+      SELECT id, buyer_user_id, item_kind, unit_price_cc, quantity_wanted, quantity_filled
       FROM auction_buy_orders
       WHERE status IN ('open','partial') AND expires_at <= ?
       LIMIT 100
@@ -648,11 +853,19 @@ export function sweepExpiredBuyOrders(db) {
     for (const o of expired) {
       const unfilled = o.quantity_wanted - o.quantity_filled;
       const refund = Math.round(o.unit_price_cc * unfilled * 100) / 100;
-      markExpired.run(o.id);
-      if (refund > 0) {
-        _walletCredit(db, o.buyer_user_id, refund, `buy_order_expired_refund:${o.id}`);
-        refunded += refund;
-      }
+      try {
+        // Refund + expiry atomic per order (D7).
+        db.transaction(() => {
+          if (refund > 0) {
+            const r = _refundHold(db, o.item_kind, o.buyer_user_id, refund,
+              `buy_order_hold_refund:${o.id}:expired`, `buy_order_hold:${o.id}`,
+              { metadata: { buyOrderId: o.id, escrowPayerId: o.buyer_user_id } });
+            if (!r.ok) throw new Error(r.error || "hold_refund_failed");
+          }
+          markExpired.run(o.id);
+        })();
+        if (refund > 0) refunded += refund;
+      } catch { continue; /* leave open for retry; never strand the hold */ }
     }
     return { ok: true, expired: expired.length, refunded };
   } catch (err) {

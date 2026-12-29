@@ -12,6 +12,8 @@ import { bindWave1 } from "../lib/lens-input-schemas-wave1.js";
 import { handlerFailure } from "../lib/lens-action-dispatch.js";
 import { requireList } from "../lib/lens-inputs.js";
 import { calendarDateOrNull } from "../lib/finite-input.js";
+import { taxIdFields, scrubTaxIdRecord } from "../lib/tax-id.js";
+import { projectLedgerEvents, PROJECTION_ACCOUNTS } from "../economy/books-projection.js";
 
 export default function registerAccountingActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
@@ -780,6 +782,7 @@ export default function registerAccountingActions(registerLensAction) {
     if (!s.dimensions) s.dimensions = new Map();    // userId -> Array<dimension>
     if (!s.recurringBills) s.recurringBills = new Map(); // userId -> Array<recurringBill>
     if (!s.auditLog) s.auditLog = new Map();        // userId -> Array<auditEntry>
+    if (!s.auditLogArchive) s.auditLogArchive = new Map(); // overflow, retained (2b-3)
     if (!s.institutions) s.institutions = new Map();// userId -> Array<linkedInstitution>
     if (!s.daybookSettings) s.daybookSettings = new Map(); // userId -> {currency,taxLabel,bookName}
     if (!s.periods) s.periods = new Map();          // userId -> Array<periodClose>
@@ -787,7 +790,9 @@ export default function registerAccountingActions(registerLensAction) {
     return s;
   }
   // Append-only per-transaction edit audit trail. Records who/when/what
-  // for any mutation worth tracking. Capped at 2000 rows/user.
+  // for any mutation worth tracking. Active list capped at 2000
+  // rows/user; overflow moves to auditLogArchive — retained, never
+  // deleted (Phase 2b-3: the old splice destroyed tax/audit history).
   function recordAudit(s, userId, event) {
     if (!s.auditLog.has(userId)) s.auditLog.set(userId, []);
     const log = s.auditLog.get(userId);
@@ -802,7 +807,11 @@ export default function registerAccountingActions(registerLensAction) {
       before: event.before ?? null,
       after: event.after ?? null,
     });
-    if (log.length > 2000) log.splice(0, log.length - 2000);
+    if (log.length > 2000) {
+      if (!s.auditLogArchive) s.auditLogArchive = new Map();
+      if (!s.auditLogArchive.has(userId)) s.auditLogArchive.set(userId, []);
+      s.auditLogArchive.get(userId).push(...log.splice(0, log.length - 2000));
+    }
   }
   function ensureSeq(s, userId) {
     if (!s.seq.has(userId)) s.seq.set(userId, { je: 1, inv: 1, bill: 1, est: 1, exp: 1, cust: 1, vend: 1, btxn: 1, rule: 1, rec: 1 });
@@ -1707,6 +1716,7 @@ function seedDefaultCoA(userId, s) {
   try {
     const s = getAccountingState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const list = ensureList(s.customers, actId(ctx));
+    list.forEach(scrubTaxIdRecord);
     return { ok: true, result: { customers: list.slice().sort((a, b) => a.name.localeCompare(b.name)) } };
     } catch (e) { return handlerFailure(e); }
 });
@@ -1724,7 +1734,7 @@ function seedDefaultCoA(userId, s) {
       phone: String(params.phone || "").trim(),
       company: String(params.company || "").trim(),
       billingAddress: String(params.billingAddress || "").trim(),
-      taxId: String(params.taxId || "").trim(),
+      ...taxIdFields(params.taxId), // masked only, never plaintext (§K.4)
       notes: String(params.notes || "").slice(0, 500),
       createdAt: nowIso(),
     };
@@ -1740,9 +1750,14 @@ function seedDefaultCoA(userId, s) {
     const list = ensureList(s.customers, actId(ctx));
     const c = list.find(x => x.id === id);
     if (!c) return { ok: false, error: "customer not found" };
-    for (const k of ["name", "email", "phone", "company", "billingAddress", "taxId", "notes"]) {
+    for (const k of ["name", "email", "phone", "company", "billingAddress", "notes"]) {
       if (typeof params[k] === "string") c[k] = params[k];
     }
+    // Audit 1 D10: blank taxId on edit means "keep existing" — it must
+    // not wipe the stored mask/on-file flag. Clearing is explicit.
+    if (params.taxIdClear === true) Object.assign(c, taxIdFields(""));
+    else if (typeof params.taxId === "string" && params.taxId.trim()) Object.assign(c, taxIdFields(params.taxId));
+    scrubTaxIdRecord(c);
     saveAccountingState();
     return { ok: true, result: { customer: c } };
   });
@@ -1764,6 +1779,7 @@ function seedDefaultCoA(userId, s) {
   try {
     const s = getAccountingState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const list = ensureList(s.vendors, actId(ctx));
+    list.forEach(scrubTaxIdRecord);
     return { ok: true, result: { vendors: list.slice().sort((a, b) => a.name.localeCompare(b.name)) } };
     } catch (e) { return handlerFailure(e); }
 });
@@ -1779,7 +1795,7 @@ function seedDefaultCoA(userId, s) {
       number: `V-${String(seq.vend).padStart(4, "0")}`,
       name, email: String(params.email || "").trim(),
       phone: String(params.phone || "").trim(),
-      taxId: String(params.taxId || "").trim(),         // EIN/SSN
+      ...taxIdFields(params.taxId), // EIN/SSN masked only (§K.4)
       is1099: Boolean(params.is1099),
       defaultExpenseAccountId: String(params.defaultExpenseAccountId || ""),
       paymentTerms: String(params.paymentTerms || "net30"),
@@ -1798,9 +1814,12 @@ function seedDefaultCoA(userId, s) {
     const list = ensureList(s.vendors, actId(ctx));
     const v = list.find(x => x.id === id);
     if (!v) return { ok: false, error: "vendor not found" };
-    for (const k of ["name", "email", "phone", "taxId", "defaultExpenseAccountId", "paymentTerms", "notes"]) {
+    for (const k of ["name", "email", "phone", "defaultExpenseAccountId", "paymentTerms", "notes"]) {
       if (typeof params[k] === "string") v[k] = params[k];
     }
+    if (params.taxIdClear === true) Object.assign(v, taxIdFields(""));
+    else if (typeof params.taxId === "string" && params.taxId.trim()) Object.assign(v, taxIdFields(params.taxId));
+    scrubTaxIdRecord(v);
     if (typeof params.is1099 === "boolean") v.is1099 = params.is1099;
     saveAccountingState();
     return { ok: true, result: { vendor: v } };
@@ -1853,7 +1872,7 @@ function seedDefaultCoA(userId, s) {
     const seq = ensureSeq(s, userId);
     if (vendor.isNew) {
       delete vendor.isNew;
-      Object.assign(vendor, { id: nextId("vend"), number: `V-${String(seq.vend).padStart(4, "0")}`, email: "", phone: "", taxId: "", is1099: false, defaultExpenseAccountId: expenseAccountId, paymentTerms: "net30", notes: "", createdAt: nowIso() });
+      Object.assign(vendor, { id: nextId("vend"), number: `V-${String(seq.vend).padStart(4, "0")}`, email: "", phone: "", taxIdMasked: "", taxIdOnFile: false, is1099: false, defaultExpenseAccountId: expenseAccountId, paymentTerms: "net30", notes: "", createdAt: nowIso() });
       seq.vend++;
       vendors.push(vendor);
     }
@@ -3037,7 +3056,8 @@ Output the single best account code:`;
       if ((bill.paidAt || "") < start || (bill.paidAt || "") > end) continue;
       const v = vendors.find(x => x.id === bill.vendorId);
       if (!v || !v.is1099) continue;
-      const cur = totals.get(v.id) || { vendorId: v.id, vendorName: v.name, taxId: v.taxId, total: 0, billCount: 0 };
+      scrubTaxIdRecord(v);
+      const cur = totals.get(v.id) || { vendorId: v.id, vendorName: v.name, taxIdMasked: v.taxIdMasked || "", taxIdOnFile: Boolean(v.taxIdOnFile), total: 0, billCount: 0 };
       cur.total += bill.total;
       cur.billCount += 1;
       totals.set(v.id, cur);
@@ -4457,7 +4477,10 @@ Output the single best account code:`;
   try {
     const s = getAccountingState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = actId(ctx);
-    let log = (ensureList(s.auditLog, userId)).slice();
+    const archived = (s.auditLogArchive?.get(userId) || []).slice();
+    let log = params.includeArchive === true
+      ? [...archived, ...(ensureList(s.auditLog, userId))]
+      : (ensureList(s.auditLog, userId)).slice();
     const entityType = params.entityType ? String(params.entityType) : null;
     const entityId = params.entityId ? String(params.entityId) : null;
     const action = params.action ? String(params.action) : null;
@@ -4466,7 +4489,10 @@ Output the single best account code:`;
     if (action) log = log.filter(e => e.action === action);
     log.sort((a, b) => (b.at || "").localeCompare(a.at || ""));
     const limit = Math.max(1, Math.min(500, Number(params.limit) || 100));
-    return { ok: true, result: { entries: log.slice(0, limit), total: log.length } };
+    // Total is the filtered count on the same basis as entries
+    // (archive only when includeArchive); archivedCount is stated
+    // separately (Audit 1 D10).
+    return { ok: true, result: { entries: log.slice(0, limit), total: log.length, archivedCount: archived.length } };
     } catch (e) { return handlerFailure(e); }
 });
 
@@ -4515,6 +4541,13 @@ Output the single best account code:`;
     if (gate.unavailable) return { ok: false, error: gate.unavailable };
     const THRESHOLD = gate.amount;
     const payees = Array.from(totals.values()).filter(r => r.total >= THRESHOLD);
+    // Payee TINs are never stored (§K.4): owner supplies them transiently
+    // per filing via params.payeeTins {vendorId: tin}; nothing persists.
+    const payeeTins = params.payeeTins || {};
+    const missingTin = payees.filter(({ vendor }) => String(payeeTins[vendor.id] || "").replace(/\D/g, "").length !== 9);
+    if (payees.length && missingTin.length) {
+      return { ok: false, error: `tax_id_required: supply payeeTins for ${missingTin.map(({ vendor }) => vendor.name).join(", ")} (TINs are not stored)` };
+    }
     if (!payees.length) {
       return { ok: false, error: `no 1099 vendors paid >= $${THRESHOLD} in ${year} — nothing to file` };
     }
@@ -4536,7 +4569,7 @@ Output the single best account code:`;
       totalReported += cents;
       records.push(
         "B" + fireField(year, 4, true) +
-        fireField(String(vendor.taxId || "").replace(/[^\d]/g, ""), 9, true) +
+        fireField(String(payeeTins[vendor.id] || "").replace(/[^\d]/g, ""), 9, true) +
         fireField(vendor.name, 80) +
         fireField(cents, 12, true),
       );
@@ -5068,6 +5101,74 @@ Output the single best account code:`;
     }
     saveAccountingState();
     return { ok: true, result: { imported, deduped, skipped, entries } };
+  });
+
+  // Economy ledger -> Day Book projection (Phase 2b-3). One source of
+  // truth: canonical ledger events project into balanced journal
+  // entries deduped by sourceId; the book never keeps independent
+  // economy totals.
+  function dbEconomyDb(ctx) {
+    return ctx?.db || globalThis._concordSTATE?.db || globalThis._concordDB || null;
+  }
+  function dbEconomyPending(s, userId, db) {
+    const { entries, skipped } = projectLedgerEvents(db, userId, {});
+    const importedIds = new Set(ensureList(s.journal, userId)
+      .filter(e => e.source === "economy-ledger" && !e.reversedBy)
+      .map(e => e.sourceId));
+    return {
+      pending: entries.filter(e => !importedIds.has(e.sourceId)),
+      alreadyImportedCount: entries.filter(e => importedIds.has(e.sourceId)).length,
+      skipped,
+    };
+  }
+  registerLensAction("accounting", "economy-import-preview", (ctx, _a, _p = {}) => {
+    const s = getAccountingState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const db = dbEconomyDb(ctx);
+    if (!db) return { ok: false, error: "economy ledger unavailable" };
+    const { pending, alreadyImportedCount, skipped } = dbEconomyPending(s, actId(ctx), db);
+    return { ok: true, result: { pending, alreadyImportedCount, skipped,
+      note: "Preview only. Import posts one balanced journal entry per canonical ledger event (sale/fee/royalty/refund/withdrawal/expense), deduped by sourceId. Already-imported events are never posted twice." } };
+  });
+  registerLensAction("accounting", "economy-import", (ctx, _a, params = {}) => {
+    const s = getAccountingState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const db = dbEconomyDb(ctx);
+    if (!db) return { ok: false, error: "economy ledger unavailable" };
+    const userId = actId(ctx);
+    seedDefaultCoA(userId, s);
+    const coa = s.coa.get(userId);
+    // Ensure projection accounts by code (create missing; never assume id).
+    const byCode = new Map([...coa.values()].map(a => [a.code, a]));
+    for (const spec of PROJECTION_ACCOUNTS) {
+      if (!byCode.has(spec.code)) {
+        const id = `acct_${spec.code}`;
+        const acct = { id, code: spec.code, name: spec.name, category: spec.category,
+          parent: null, archived: false, createdAt: nowIso(), updatedAt: nowIso() };
+        coa.set(id, acct); byCode.set(spec.code, acct);
+      }
+    }
+    const wanted = Array.isArray(params.sourceIds) && params.sourceIds.length
+      ? new Set(params.sourceIds.map(String)) : null;
+    const { pending, alreadyImportedCount, skipped: projectionSkipped } = dbEconomyPending(s, userId, db);
+    let imported = 0;
+    const skipped = [...projectionSkipped], entries = [];
+    for (const e of pending) {
+      if (wanted && !wanted.has(e.sourceId)) continue;
+      if (!calendarDateOrNull(e.date)) { skipped.push({ sourceId: e.sourceId, reason: "event date is not a real date" }); continue; }
+      const lines = [];
+      let missing = null;
+      for (const l of e.lines) {
+        const acct = byCode.get(l.accountCode);
+        if (!acct) { missing = l.accountCode; break; }
+        lines.push({ accountId: acct.id, debit: l.debitCents / 100, credit: l.creditCents / 100, memo: l.memo });
+      }
+      if (missing) { skipped.push({ sourceId: e.sourceId, reason: `account ${missing} missing` }); continue; }
+      const r = dbPostEntry(s, userId, { date: e.date, memo: e.memo, lines,
+        source: "economy-ledger", sourceId: e.sourceId });
+      if (!r.ok) { skipped.push({ sourceId: e.sourceId, reason: r.error }); continue; }
+      imported++; entries.push(r.entry);
+    }
+    saveAccountingState();
+    return { ok: true, result: { imported, deduped: alreadyImportedCount, skipped, entries } };
   });
 
   registerLensAction("accounting", "daybook-overview", (ctx, _a, params = {}) => {

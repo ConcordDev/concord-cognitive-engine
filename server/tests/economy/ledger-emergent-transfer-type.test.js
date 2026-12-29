@@ -27,6 +27,10 @@ import { describe, it, before } from "node:test";
 import assert from "node:assert/strict";
 import Database from "better-sqlite3";
 
+// Settlement subject: charges/transfers must move here, so money is
+// explicitly ON for this file only (economy/money-gate.js; default OFF).
+process.env.CONCORD_MONEY_LIVE = "1";
+
 import { runMigrations } from "../../migrate.js";
 import {
   createEmergentAccount,

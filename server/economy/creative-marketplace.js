@@ -17,16 +17,16 @@
 import { randomUUID, createHash } from "crypto";
 import { alternativeMusicDenial } from "../lib/dtu-product.js";
 import { marketplaceLicenseDenial, actualContentInfo, confineAssetPath } from "../lib/asset-license-gate.js";
-import { recordTransactionBatch, generateTxId } from "./ledger.js";
-import { PLATFORM_ACCOUNT_ID } from "./fees.js";
+import { calculateFee } from "./fees.js";
+import { settleTransaction } from "./transaction-engine.js";
 import { assertPaidPurchaseAllowed, moneyLive } from "./money-gate.js";
 import { storesEnabled, recordOnlyPurchase } from "../lib/storefront-record.js";
-import { distributeFee } from "./fee-split.js";
 import { economyAudit } from "./audit.js";
 import { validateBalance } from "./validators.js";
 import { grantLicense as grantDtuLicense } from "./rights-enforcement.js";
 import { validatePricing as validateTierPricing, getTier as getLicenseTier } from "./license-tiers.js";
 import { getAncestorChain } from "./royalty-cascade.js";
+import { quoteRoyalties, ensureRoyaltyTables } from "./royalty-engine.js";
 import { batchLookup } from "./_batch-lookup.js";
 import { getOrganization, getOrgMembers, getOrgsForUser } from "../lib/world-organizations.js";
 import {
@@ -509,13 +509,19 @@ export function publishArtifact(db, {
  * @param {object} opts
  * @param {string} opts.creatorId
  * @param {object} opts.artifact — same fields as publishArtifact
- * @param {Array} opts.parentDeclarations — [{ artifactId, derivativeType }]
+ * @param {Array} opts.parentDeclarations — [{ artifactId, derivativeType, citationWeight? }]
  */
 export function publishDerivativeArtifact(db, { creatorId, artifact, parentDeclarations }) {
   if (!creatorId) return { ok: false, error: "missing_creator_id" };
   if (!Array.isArray(parentDeclarations) || parentDeclarations.length === 0) {
     return { ok: false, error: "derivative_must_declare_parents" };
   }
+  for (const parent of parentDeclarations) {
+    const w = Number(parent.citationWeight ?? 1);
+    if (!Number.isFinite(w) || w <= 0) return { ok: false, error: "invalid_citation_weight" };
+    parent.citationWeight = w;
+  }
+  ensureRoyaltyTables(db);
 
   // Phase 2 perf fix: batched IN-list lookups replace per-iteration .get()
   const parentIds = parentDeclarations.map(p => p.artifactId);
@@ -605,15 +611,15 @@ export function publishDerivativeArtifact(db, { creatorId, artifact, parentDecla
   // UPDATE replace the per-parent loop (was 2N queries → 2 queries).
   if (parentDeclarations.length > 0) {
     const ts = nowISO();
-    const insertCols = "(id, child_artifact_id, parent_artifact_id, derivative_type, generation, created_at)";
-    const insertRow = "(?, ?, ?, ?, ?, ?)";
+    const insertCols = "(id, child_artifact_id, parent_artifact_id, derivative_type, generation, citation_weight, created_at)";
+    const insertRow = "(?, ?, ?, ?, ?, ?, ?)";
     const insertPlaceholders = parentDeclarations.map(() => insertRow).join(", ");
     const insertParams = [];
     for (const parent of parentDeclarations) {
       const pa = parentArtifacts.get(parent.artifactId);
       insertParams.push(
         uid("cad"), newArtifactId, parent.artifactId, parent.derivativeType,
-        (pa?.lineage_depth || 0) + 1, ts,
+        (pa?.lineage_depth || 0) + 1, parent.citationWeight, ts,
       );
     }
     db.prepare(
@@ -642,17 +648,11 @@ export function publishDerivativeArtifact(db, { creatorId, artifact, parentDecla
 /**
  * Process an artifact purchase with full royalty cascade.
  *
- * Fee breakdown:
- *   - Coin fee: 2%
- *   - Marketplace fee: 4%
- *   - Total fees: 6% (split 80/10/10)
- *   - Remaining 94% goes to creator minus cascade royalties
- *
- * Royalty cascade for derivatives:
- *   - Gen 0 (immediate parent): 21%
- *   - Gen 1: 10.5%
- *   - Gen 2: 5.25%
- *   - ... halves each generation, floor 0.05%
+ * Ruled 2026-12-26: ONE 6% marketplace fee total; royalties quote
+ * and settle through THE royalty engine (royalty-engine.js) on net
+ * proceeds — gen 0 (directly cited) 21% of net halving to a 0.05%
+ * floor at depth 50, pool cap 30% of net, seller floor 70% of net,
+ * emergent pool 100% to cited humans (no Concord royalty keep).
  *
  * Institutional (org-scoped) licensing — minimal, owner-approved version:
  * pass `{ licenseeType: 'org', licenseeOrgId }` to have the resulting
@@ -844,8 +844,8 @@ export function purchaseArtifact(db, {
   }
   if (!price) return { ok: false, error: "invalid_price" };
 
-  // Money-off hard gate (money-gate.js): this rail settles directly via
-  // recordTransactionBatch, so it gates here, before balance/settlement.
+  // Money-off hard gate (money-gate.js): canonical settlement gates
+  // in the engine too; refuse here before balance/licence work.
   const moneyGate = assertPaidPurchaseAllowed(price);
   if (!moneyGate.ok) return moneyGate;
 
@@ -855,83 +855,51 @@ export function purchaseArtifact(db, {
 
   const purchaseId = uid("cap");
 
-  // Calculate fees
-  const platformFee = Math.round(price * CREATIVE_MARKETPLACE.PLATFORM_FEE_RATE * 100) / 100;
-  const marketplaceFee = Math.round(price * CREATIVE_MARKETPLACE.MARKETPLACE_FEE_RATE * 100) / 100;
-  const totalFees = Math.round((platformFee + marketplaceFee) * 100) / 100;
-  const remainingAfterFees = Math.round((price - totalFees) * 100) / 100;
+  // Ruled 2026-12-26: ONE 6% marketplace fee total, presented and
+  // settled as a single charge (old 2%+4% split retired).
+  const { fee: totalFees, net: remainingAfterFees } =
+    calculateFee("MARKETPLACE_PURCHASE", price);
+  const marketplaceFee = totalFees;
 
-  // Calculate cascade payments for derivatives
-  let cascadePayments = [];
-  let totalCascade = 0;
-
-  // Seller protection: royalties never exceed 30% of sale price
-  // Seller always keeps at least 64% (100% - 6% fees - 30% max royalties)
-  const MAX_ROYALTY_RATE = 0.30;
-  const maxRoyaltyPool = Math.round(price * MAX_ROYALTY_RATE * 100) / 100;
-
-  // Cascade source: rail-B's own creative_artifact_derivatives, OR — cross-rail
-  // bridge — a DTU-backed asset's royalty_lineage ancestors (Increment 1's
-  // registerCitation remix lineage), so a remixed asset sold on THIS rail
-  // genuinely pays the remix-parent via the SAME canonical cascade (30% cap,
-  // halving). Mutually exclusive (is_derivative -> derivatives table; a
-  // non-derivative DTU-backed asset -> royalty_lineage); never both, no double-pay.
-  let rawCascade = [];
+  // Royalty recipients: derivative ancestors, cross-rail lineage
+  // ancestors, or — for emergent/Concord-produced artifacts — the
+  // cited humans. Pricing is the engine's alone (quoteRoyalties).
+  const isEmergentCreator = (() => {
+    const cid = artifact.creator_id || "";
+    return cid.startsWith("ent_") || cid.startsWith("__") || cid === "__CONCORD__";
+  })();
+  let royaltyRecipients = [];
   if (artifact.is_derivative) {
-    rawCascade = calculateCascadePayments(db, artifactId, remainingAfterFees);
+    royaltyRecipients = _derivativeAncestors(db, artifactId);
   } else {
     const dtuId = _dtuIdFromArtifact(artifact);
-    if (dtuId) rawCascade = _lineageCascadePayments(db, dtuId, remainingAfterFees);
+    if (dtuId) royaltyRecipients = _lineageAncestors(db, dtuId);
   }
-  if (rawCascade.length > 0) {
-    // Anti-gaming: filter out self-citing (creator earning royalties on their own chain)
-    cascadePayments = rawCascade.filter(p => p.recipientId !== artifact.creator_id && p.recipientId !== buyerId);
-
-    // Apply 30% cap — trim payments from deepest generation first
-    cascadePayments.sort((a, b) => a.generation - b.generation); // pay closest ancestors first
-    let capped = 0;
-    cascadePayments = cascadePayments.filter(p => {
-      if (capped + p.amount > maxRoyaltyPool) {
-        const remaining = Math.round((maxRoyaltyPool - capped) * 100) / 100;
-        if (remaining >= 0.01) {
-          p.amount = remaining;
-          capped += remaining;
-          return true;
-        }
-        return false; // drop this payment
-      }
-      capped += p.amount;
-      return true;
-    });
-
-    totalCascade = Math.round(cascadePayments.reduce((sum, p) => sum + p.amount, 0) * 100) / 100;
+  if (isEmergentCreator && royaltyRecipients.length === 0) {
+    // Emergent artifact with no derivative/lineage cascade: cited
+    // humans from royalty_lineage are the pool recipients.
+    royaltyRecipients = _lineageAncestors(db, artifact.dtu_id || artifact.id);
   }
+  const royaltyQuote = quoteRoyalties({
+    gross: price,
+    sellerId: artifact.creator_id,
+    buyerId,
+    emergent: isEmergentCreator,
+    recipients: royaltyRecipients,
+  });
+  const cascadePayments = royaltyQuote.allocations.map(a => ({
+    recipientId: a.recipientId,
+    recipientArtifactId: a.contentId,
+    amount: a.amount,
+    amountCents: a.amountCents,
+    generation: a.generation,
+    rate: a.rate,
+    weight: a.weight,
+    escrow: a.escrow,
+  }));
+  const totalCascade = royaltyQuote.pool;
 
-  // Concord 30/70 split for emergent-created content
-  const concordSplit = calculateConcordSplit(db, artifact, remainingAfterFees);
-  let concordDeduction = 0;
-  if (concordSplit) {
-    // Concord split also counts against the 30% cap
-    const concordAllowance = Math.round((maxRoyaltyPool - totalCascade) * 100) / 100;
-    if (concordAllowance > 0) {
-      concordDeduction = Math.min(concordSplit.totalConcordRoyalty, concordAllowance);
-      // Proportionally adjust passthrough payments if capped
-      const ratio = concordDeduction / (concordSplit.totalConcordRoyalty || 1);
-      for (const pp of concordSplit.passthroughPayments) {
-        cascadePayments.push({
-          recipientId: pp.recipientId,
-          recipientArtifactId: pp.contentId,
-          amount: Math.round(pp.amount * ratio * 100) / 100,
-          generation: 0,
-          rate: 0.21,
-          reason: "concord_passthrough",
-        });
-      }
-      totalCascade = Math.round((totalCascade + concordDeduction) * 100) / 100;
-    }
-  }
-
-  const creatorEarnings = Math.round((remainingAfterFees - totalCascade) * 100) / 100;
+  const creatorEarnings = royaltyQuote.seller;
 
   // Execute atomically
   const doPurchase = db.transaction(() => {
@@ -961,128 +929,48 @@ export function purchaseArtifact(db, {
       if (exclusiveHeld) throw new Error("exclusive_already_sold");
     }
 
-    const batchId = generateTxId();
+    // Canonical settlement (Phase 2b-1): buyer debit, creator credit
+    // (net of fee + royalty pool), 6% fee credit and royalty legs
+    // (credited / accrued / escrow / offset) in one engine settle,
+    // inside this purchase transaction with the licence grant.
+    // Earned stamp for credited royalty rows stays
+    // creative_royalty_cascade.
     const now = nowISO();
-    const entries = [];
-
-    // 1. Buyer pays platform
-    entries.push({
-      id: generateTxId(),
-      type: "MARKETPLACE_PURCHASE",
-      from: buyerId,
-      // Direct buyer->creator debit (canonical two-row pattern, mirrors
-      // transfer.js) — NOT buyer->platform. The old platform-intermediated
-      // topology did not conserve under CREDIT_ROW_PREDICATE: the platform's
-      // incoming credit was excluded while its outgoing rows counted as
-      // debits, so the platform read negative and the creator's earnings were
-      // invisible. Fees + royalties are now their own from:null credit rows.
-      to: artifact.creator_id,
+    const settled = settleTransaction(db, {
+      type: "marketplace",
+      payerId: buyerId,
+      payeeId: artifact.creator_id,
       amount: price,
-      fee: totalFees,
-      net: remainingAfterFees,
-      status: "complete",
       refId: `creative:${purchaseId}`,
+      royaltyRecipients,
+      emergent: isEmergentCreator,
+      royaltyRole: "creative_royalty_cascade",
+      royaltyRefId: `creative_royalty:${purchaseId}`,
+      // Unified source id = sale refId (Audit 1 D3): allocations
+      // link to the sale leg by source_tx_id = ref_id. Consumers
+      // also link legacy rows by metadata.purchaseId.
+      sourceTxId: `creative:${purchaseId}`,
+      contentId: artifactId,
       metadata: {
-        batchId, role: "creative_purchase", artifactId, purchaseId,
+        artifactId, purchaseId, grossPrice: price, fees: totalFees,
+        cascadePaid: totalCascade, marketplaceFee,
         // Auditability: an org-scoped purchase is still paid by buyerId's
-        // own wallet (unchanged debit above) — this just records, honestly,
-        // that it was made on behalf of an org.
+        // own wallet — this records, honestly, that it was made on
+        // behalf of an org.
         licenseeType, licenseeOrgId: licenseeType === "org" ? licenseeOrgId : null,
       },
       requestId, ip,
     });
-
-    // 2. Creator credit — from:null credit-half of the two-row pattern, so
-    // CREDIT_ROW_PREDICATE counts it and the creator's earnings are VISIBLE.
-    entries.push({
-      id: generateTxId(),
-      type: "MARKETPLACE_PURCHASE",
-      from: null,
-      to: artifact.creator_id,
-      amount: creatorEarnings,
-      fee: 0,
-      net: creatorEarnings,
-      status: "complete",
-      refId: `creative_seller:${purchaseId}`,
-      metadata: {
-        batchId, role: "creative_seller_credit", artifactId, purchaseId,
-        grossPrice: price, fees: totalFees, cascadePaid: totalCascade,
-      },
-      requestId, ip,
-    });
-
-    // 2b. Platform fee credit (6% = 2% coin fee + 4% marketplace).
-    // from:null credit — the platform's ONLY take now that the buyer pays the
-    // creator directly. This is what conserves the sale to the penny.
-    if (totalFees > 0) {
-      entries.push({
-        id: generateTxId(),
-        type: "FEE",
-        from: null,
-        to: PLATFORM_ACCOUNT_ID,
-        amount: totalFees,
-        fee: 0,
-        net: totalFees,
-        status: "complete",
-        refId: `creative_fee:${purchaseId}`,
-        metadata: { batchId, role: "creative_platform_fee", artifactId, purchaseId, platformFee, marketplaceFee },
-        requestId, ip,
-      });
+    if (!settled.ok) throw new Error(settled.error || "settlement_failed");
+    const royaltySettlement = settled.royaltySettlement || { payouts: [] };
+    for (const payout of royaltySettlement.payouts) {
+      const payment = cascadePayments.find(
+        c => c.recipientId === payout.recipientId &&
+             c.recipientArtifactId === payout.contentId &&
+             c.generation === payout.generation);
+      if (payment) payment.status = payout.status;
     }
-
-    // 3. Cascade royalty payments.
-    // Type MUST be "ROYALTY_PAYOUT" — economy_ledger CHECK constraint
-    // (migration 002) only accepts the canonical enum. The previous
-    // "ROYALTY" value silently failed every cascade write at the CHECK
-    // boundary; auditors can still distinguish creative-marketplace
-    // royalties via metadata.role = "creative_royalty_cascade".
-    for (const payment of cascadePayments) {
-      entries.push({
-        id: generateTxId(),
-        type: "ROYALTY_PAYOUT",
-        from: null,
-        to: payment.recipientId,
-        amount: payment.amount,
-        fee: 0,
-        net: payment.amount,
-        status: "complete",
-        refId: `creative_royalty:${purchaseId}:${payment.recipientArtifactId}`,
-        metadata: {
-          batchId, role: "creative_royalty_cascade",
-          artifactId, purchaseId,
-          generation: payment.generation,
-          rate: payment.rate,
-          recipientArtifactId: payment.recipientArtifactId,
-        },
-        requestId, ip,
-      });
-    }
-
-    // 3b. Concord keeps (9% of sale for emergent-created content).
-    // Same canonical enum requirement; auditors distinguish via
-    // metadata.role = "concord_keeps".
-    if (concordSplit && concordSplit.concordKeeps > 0) {
-      entries.push({
-        id: generateTxId(),
-        type: "ROYALTY_PAYOUT",
-        from: null,
-        to: "__CONCORD__",
-        amount: concordSplit.concordKeeps,
-        fee: 0,
-        net: concordSplit.concordKeeps,
-        status: "complete",
-        refId: `concord_royalty:${purchaseId}`,
-        metadata: {
-          batchId, role: "concord_keeps",
-          artifactId, purchaseId,
-          totalConcordRoyalty: concordSplit.totalConcordRoyalty,
-          passthroughToCreators: concordSplit.passthroughPayments.reduce((s, p) => s + p.amount, 0),
-        },
-        requestId, ip,
-      });
-    }
-
-    const results = recordTransactionBatch(db, entries);
+    const results = settled.transactions;
 
     // 4. Record cascade in immutable ledger
     for (const payment of cascadePayments) {
@@ -1163,15 +1051,11 @@ export function purchaseArtifact(db, {
       `).run(now, artifactId);
     }
 
-    // 7. Distribute fees through 80/10/10 split
-    distributeFee(db, {
-      feeAmount: totalFees,
-      sourceTxId: batchId,
-      refId: `creative_fee:${purchaseId}`,
-      requestId, ip,
-    });
+    // 7. No allocation at settlement: Concord's 6% accrues in the
+    // platform account; allocation happens only on declared
+    // distributable fee profit (fee-split.js, Phase 3 treasury).
 
-    return { batchId, results };
+    return { batchId: settled.batchId, results };
   });
 
   try {
@@ -1205,6 +1089,11 @@ export function purchaseArtifact(db, {
       cascade: {
         total: totalCascade,
         payments: cascadePayments,
+      },
+      royaltyQuote: {
+        fee: royaltyQuote.fee, net: royaltyQuote.net,
+        pool: royaltyQuote.pool, seller: royaltyQuote.seller,
+        concordRoyalty: 0, policyVersion: royaltyQuote.policyVersion,
       },
       licenseeType,
       licenseeOrgId: licenseeType === "org" ? licenseeOrgId : null,
@@ -1280,175 +1169,75 @@ function checkWashTrade(db, buyerId, sellerId, artifactId) {
 // ═══════════════════════════════════════════════════════════════════════════
 // CONCORD 30/70 ROYALTY SPLIT (Emergent-Created Content)
 // ═══════════════════════════════════════════════════════════════════════════
+// ROYALTY RECIPIENTS (pricing/settlement: royalty-engine.js)
+// ═══════════════════════════════════════════════════════════════════════════
+//
+// This rail collects WHO is cited at which generation/weight; the
+// engine alone prices the pool. Emergent/Concord-produced artifacts
+// pay the pool 100% to cited humans — there is no Concord royalty
+// keep and no passthrough split (retired 2026-12-26 ruling).
 
 /**
- * When a Concord emergent creates a DTU that gets sold:
- * - Concord receives 30% royalty on the sale (from seller's share)
- * - 70% of that (21% of sale) flows to human creators whose work was cited
- * - Concord keeps 30% of that (9% of sale)
- *
- * This is the mechanism that pays creators for feeding the emergents.
- *
- * @param {object} db
- * @param {object} artifact - the artifact being sold
- * @param {number} remainingAfterFees - price minus platform/marketplace fees
- * @returns {{ concordKeeps: number, passthroughPayments: Array, totalConcordRoyalty: number }}
- */
-function calculateConcordSplit(db, artifact, remainingAfterFees) {
-  const CONCORD_ROYALTY_RATE = 0.30;
-  const CONCORD_PASSTHROUGH_RATE = 0.70;
-
-  // Check if creator is an emergent/system entity
-  const creatorId = artifact.creator_id || "";
-  const isEmergent = creatorId.startsWith("ent_") || creatorId.startsWith("__") || creatorId === "__CONCORD__";
-
-  if (!isEmergent) return null; // Not emergent-created, skip
-
-  const concordRoyalty = Math.round(remainingAfterFees * CONCORD_ROYALTY_RATE * 100) / 100;
-  const passthroughTotal = Math.round(concordRoyalty * CONCORD_PASSTHROUGH_RATE * 100) / 100;
-  const concordKeeps = Math.round((concordRoyalty - passthroughTotal) * 100) / 100;
-
-  // Find cited human creators from lineage
-  const citations = db.prepare(`
-    SELECT parent_id, parent_creator FROM royalty_lineage
-    WHERE child_id = ? AND parent_creator NOT LIKE 'ent_%' AND parent_creator != '__CONCORD__' AND parent_creator != 'system'
-  `).all(artifact.dtu_id || artifact.id);
-
-  if (citations.length === 0) {
-    // Emergent with no human citations — Concord keeps full 30%
-    return {
-      concordKeeps: concordRoyalty,
-      passthroughPayments: [],
-      totalConcordRoyalty: concordRoyalty,
-    };
-  }
-
-  // Distribute passthrough proportionally among cited human creators
-  const perCreator = Math.round((passthroughTotal / citations.length) * 100) / 100;
-  const passthroughPayments = citations.map(c => ({
-    recipientId: c.parent_creator,
-    contentId: c.parent_id,
-    amount: perCreator,
-    reason: "concord_passthrough",
-  }));
-
-  // Adjust rounding: give any remaining cents to first creator
-  const distributed = passthroughPayments.reduce((s, p) => s + p.amount, 0);
-  const rounding = Math.round((passthroughTotal - distributed) * 100) / 100;
-  if (rounding > 0 && passthroughPayments.length > 0) {
-    passthroughPayments[0].amount = Math.round((passthroughPayments[0].amount + rounding) * 100) / 100;
-  }
-
-  return {
-    concordKeeps,
-    passthroughPayments,
-    totalConcordRoyalty: concordRoyalty,
-  };
-}
-
-// ═══════════════════════════════════════════════════════════════════════════
-// ROYALTY CASCADE CALCULATION
-// ═══════════════════════════════════════════════════════════════════════════
-
-/**
- * Cross-rail bridge helpers — a marketplace artifact whose file_path is a
- * `dtu://<id>` reference (Increment 1 building blueprints + other DTU-backed
- * assets listed via list-on-marketplace) resolves its ancestors from the
- * canonical `royalty_lineage` table (populated by registerCitation on remix),
- * NOT from creative_artifact_derivatives. This is what makes a remixed asset
- * sold on this rail actually pay the remix-parent per the owner's model.
+ * Cross-rail bridge: a marketplace artifact whose file_path is a
+ * `dtu://<id>` reference resolves ancestors from royalty_lineage
+ * (registerCitation remix lineage), not creative derivatives.
  */
 function _dtuIdFromArtifact(artifact) {
   const fp = artifact?.file_path || "";
   return fp.startsWith("dtu://") ? fp.slice("dtu://".length) : null;
 }
 
+/** royalty_lineage ancestors as engine recipients. Never throws. */
+function _lineageAncestors(db, dtuId) {
+  try {
+    return getAncestorChain(db, dtuId).map(a => ({
+      recipientId: a.creatorId,
+      contentId: a.contentId,
+      generation: a.generation,
+      weight: a.weight,
+    }));
+  } catch { return []; }
+}
+
 /**
- * royalty_lineage-sourced cascade payments, shaped identically to
- * calculateCascadePayments so both flow through the same filter/cap/ledger
- * path. Rate is the canonical generational rate from getAncestorChain; amount
- * is rate × remainingAfterFees (the 30% cap is applied by the caller). Never
- * throws — a missing royalty_lineage table (minimal builds) yields no payments.
+ * Derivative ancestors as engine recipients: BFS shortest generation
+ * (direct parent = generation 0), each carrying the citation weight
+ * recorded on the derivative edge that cites it.
  */
-function _lineageCascadePayments(db, dtuId, remainingAfterFees) {
-  let ancestors = [];
-  try { ancestors = getAncestorChain(db, dtuId); } catch { return []; }
-  const payments = [];
-  for (const a of ancestors) {
-    const amount = Math.round(remainingAfterFees * a.rate * 100) / 100;
-    if (amount >= 0.01) {
-      payments.push({
-        recipientId: a.creatorId,
-        recipientArtifactId: a.contentId,
-        amount,
-        generation: a.generation,
-        rate: a.rate,
+function _derivativeAncestors(db, artifactId) {
+  ensureRoyaltyTables(db);
+  const best = new Map();
+  const queue = [{ id: artifactId, generation: -1 }];
+  const stmt = db.prepare(
+    `SELECT parent_artifact_id, citation_weight
+     FROM creative_artifact_derivatives WHERE child_artifact_id = ?`);
+  const creatorStmt = db.prepare(
+    "SELECT creator_id FROM creative_artifacts WHERE id = ?");
+  while (queue.length) {
+    const current = queue.shift();
+    if (current.generation > CREATIVE_MARKETPLACE.MAX_CASCADE_DEPTH) continue;
+    let parents = [];
+    try { parents = stmt.all(current.id); } catch { parents = []; }
+    for (const parent of parents) {
+      const generation = current.generation + 1;
+      if (generation > CREATIVE_MARKETPLACE.MAX_CASCADE_DEPTH) continue;
+      const existing = best.get(parent.parent_artifact_id);
+      if (existing && existing.generation <= generation) continue;
+      const creator = creatorStmt.get(parent.parent_artifact_id);
+      if (!creator) continue;
+      best.set(parent.parent_artifact_id, {
+        recipientId: creator.creator_id,
+        contentId: parent.parent_artifact_id,
+        generation,
+        weight: Number(parent.citation_weight) > 0 ? Number(parent.citation_weight) : 1,
       });
+      queue.push({ id: parent.parent_artifact_id, generation });
     }
   }
-  return payments;
-}
-
-/**
- * Calculate cascade payments for all ancestors of a derivative artifact.
- * Walks up the lineage tree, halving royalty rate each generation.
- */
-function calculateCascadePayments(db, artifactId, remainingAfterFees) {
-  const payments = [];
-  const visited = new Set();
-
-  // Get all direct parents
-  const parents = db.prepare(
-    "SELECT parent_artifact_id, derivative_type FROM creative_artifact_derivatives WHERE child_artifact_id = ?"
-  ).all(artifactId);
-
-  for (const parent of parents) {
-    walkAncestors(db, parent.parent_artifact_id, 0, remainingAfterFees, payments, visited);
-  }
-
-  return payments;
-}
-
-/**
- * Recursively walk up the lineage tree, calculating royalties for each ancestor.
- */
-function walkAncestors(db, currentArtifactId, generation, remainingAfterFees, payments, visited) {
-  if (generation > CREATIVE_MARKETPLACE.MAX_CASCADE_DEPTH) return;
-  if (visited.has(currentArtifactId)) return;
-  visited.add(currentArtifactId);
-
-  const current = db.prepare(
-    "SELECT id, creator_id, is_derivative FROM creative_artifacts WHERE id = ?"
-  ).get(currentArtifactId);
-
-  if (!current) return;
-
-  const royaltyRate = Math.max(
-    CREATIVE_MARKETPLACE.INITIAL_ROYALTY_RATE / Math.pow(CREATIVE_MARKETPLACE.ROYALTY_HALVING, generation),
-    CREATIVE_MARKETPLACE.ROYALTY_FLOOR,
-  );
-  const royaltyAmount = Math.round(remainingAfterFees * royaltyRate * 100) / 100;
-
-  if (royaltyAmount >= 0.01) {
-    payments.push({
-      recipientId: current.creator_id,
-      recipientArtifactId: current.id,
-      amount: royaltyAmount,
-      generation,
-      rate: royaltyRate,
-    });
-  }
-
-  // If this ancestor is also a derivative, walk further up
-  if (current.is_derivative) {
-    const grandparents = db.prepare(
-      "SELECT parent_artifact_id FROM creative_artifact_derivatives WHERE child_artifact_id = ?"
-    ).all(current.id);
-
-    for (const gp of grandparents) {
-      walkAncestors(db, gp.parent_artifact_id, generation + 1, remainingAfterFees, payments, visited);
-    }
-  }
+  best.delete(artifactId);
+  return [...best.values()].sort((a, b) =>
+    (a.generation - b.generation) ||
+    String(a.contentId).localeCompare(String(b.contentId)));
 }
 
 // ═══════════════════════════════════════════════════════════════════════════

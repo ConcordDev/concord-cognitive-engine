@@ -8,7 +8,7 @@ import { SkeletonTableRows } from '@/components/ui';
 import { money } from './money';
 
 interface Form1099Row {
-  vendorId: string; vendorName: string; taxId: string;
+  vendorId: string; vendorName: string; taxIdMasked?: string;
   total: number; billCount: number; reportable: boolean;
 }
 
@@ -79,7 +79,7 @@ function Table({ rows, highlight }: { rows: Form1099Row[]; highlight?: boolean }
         {rows.map(r => (
           <tr key={r.vendorId} className={cn('hover:bg-white/[0.03]', highlight && 'bg-amber-500/[0.04]')}>
             <td className="py-1.5 text-white">{r.vendorName}</td>
-            <td className="font-mono tabular-nums text-[11px] text-gray-300">{r.taxId || <span className="text-rose-400">missing</span>}</td>
+            <td className="font-mono tabular-nums text-[11px] text-gray-300">{r.taxIdMasked || <span className="text-rose-400">missing</span>}</td>
             <td className="text-right text-gray-400 font-mono tabular-nums">{r.billCount}</td>
             <td className="text-right font-mono tabular-nums text-white">{money(r.total)}</td>
           </tr>

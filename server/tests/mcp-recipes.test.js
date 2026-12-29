@@ -47,8 +47,15 @@ test("SDK discovery and registered recipe execution agree with the builtin dispa
   const ctx = await depthCtx("mcp-recipes");
   await t.test("HTTP PKCE, session initialization, bounded concurrent recipe calls and teardown", async (t) => {
     const original = process.env.MCP_TOKEN_SECRET;
+    const originalClients = process.env.CONCORD_MCP_OAUTH_CLIENTS;
+    process.env.CONCORD_MCP_OAUTH_CLIENTS = JSON.stringify({
+      "concord-harness": { redirect_uris: ["http://127.0.0.1:8765/cb"], scopes: ["concord:read"] },
+    });
     process.env.MCP_TOKEN_SECRET = randomBytes(32).toString("hex");
-    t.after(() => { if (original == null) delete process.env.MCP_TOKEN_SECRET; else process.env.MCP_TOKEN_SECRET = original; });
+    t.after(() => {
+      if (original == null) delete process.env.MCP_TOKEN_SECRET; else process.env.MCP_TOKEN_SECRET = original;
+      if (originalClients == null) delete process.env.CONCORD_MCP_OAUTH_CLIENTS; else process.env.CONCORD_MCP_OAUTH_CLIENTS = originalClients;
+    });
     const app = express();
     app.use(express.json());
     mountMcpServer({ app, runMacro: globalThis.__concordRunMcpTool, ctxFor: () => ctx,

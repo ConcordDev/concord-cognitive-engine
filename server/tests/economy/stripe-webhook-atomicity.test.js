@@ -15,6 +15,10 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
+// Settlement subject: purchases/payouts must move here, so money is
+// explicitly ON for this file only (economy/money-gate.js; default OFF).
+process.env.CONCORD_MONEY_LIVE = "1";
+
 import { _reverseConnectTransfer } from "../../economy/stripe.js";
 import { getBalance } from "../../economy/balances.js";
 import { migratedDb, seedPaidOut } from "./_paid-out-withdrawal.js";
@@ -70,8 +74,13 @@ describe("stripe.js transfer.reversed atomicity", () => {
     const r = _reverseConnectTransfer(db, { withdrawalId: "wd_1", concordUserId: "creator", stripeTransferId: "tr_1" });
     assert.equal(r.ok, true);
     assert.equal(db.prepare("SELECT status FROM economy_withdrawals WHERE id = 'wd_1'").get().status, "cancelled");
+    // Phase 3-1 append-only: originals untouched (still 'complete'),
+    // reversal recorded in status history + compensating entries.
     const reversed = db.prepare("SELECT type FROM economy_ledger WHERE status = 'reversed' ORDER BY type").all().map((x) => x.type);
-    assert.deepEqual(reversed, ["FEE", "WITHDRAWAL"]);
+    assert.deepEqual(reversed, []);
+    const history = db.prepare(`SELECT l.type FROM economy_ledger_status_history h
+      JOIN economy_ledger l ON l.id = h.ledger_id WHERE h.to_status = 'reversed' ORDER BY l.type`).all().map((x) => x.type);
+    assert.deepEqual(history, ["FEE", "WITHDRAWAL"]);
     const audit = db.prepare("SELECT details FROM audit_log WHERE action = 'withdrawal_payout_reversed'").get();
     assert.match(audit.details, /tr_1/, "the Stripe transfer id is recorded");
   });

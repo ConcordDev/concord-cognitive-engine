@@ -5,8 +5,8 @@
 // album) with liner notes and credits, prices it in Concord Coin and
 // publishes. Publishing mints a release DTU and lists it through the real
 // marketplace (marketplace.list), so a purchase runs the constitutional
-// money path untouched: marketplace.purchaseWithRoyalties (95% creator pool,
-// 5% platform, royalty cascade up the release's remix lineage). A purchase
+// money path untouched: marketplace.purchaseWithRoyalties (94% creator pool,
+// 6% marketplace fee, royalty cascade up the release's remix lineage). A purchase
 // then entitles the buyer to every track's full stream through the existing
 // stream paywall (lib/media-preview-window.js, licensedUserIds).
 //
@@ -20,6 +20,7 @@ import crypto from "node:crypto";
 import { open } from "node:fs/promises";
 import { getMediaDTU, setMediaSaleTerms, grantMediaEntitlement } from "../lib/media-dtu.js";
 import { isQaUsername } from "../lib/qa-accounts.js";
+import { marketplaceFeeCents } from "../economy/policy-registry.js";
 import { musicOffer, musicPilot, submitOffer, distribution, listeningReceipt, mayRemixMusic, artistReview, appealOffer, purchasedReleases } from "../lib/dtu-product.js";
 
 const mediaRecord = (STATE, id) => getMediaDTU(STATE, id)?.mediaDTU || null;
@@ -591,7 +592,7 @@ export default function registerMusicReleases(registerLensAction, { getMusicStat
       WHERE l.to_user_id=? AND l.from_user_id IS NULL AND l.status='complete'
         AND l.type IN ('MARKETPLACE_PURCHASE','ROYALTY_PAYOUT') ORDER BY l.created_at DESC`).all(me);
     return { ok: true, result: { releases: list.map((r) => releaseView(ctx, s, r)), artist: artistCard(ctx, me),
-      salesGrossCC: estimatedGross, creatorPoolCC: r2(estimatedGross * 0.95),
+      salesGrossCC: estimatedGross, creatorPoolCC: r2((Math.round(estimatedGross * 100) - marketplaceFeeCents(Math.round(estimatedGross * 100))) / 100),
       settledCC: r2(settlements.reduce((total, row) => total + row.amount, 0)),
       settlements: settlements.slice(0, 20).map(row => ({ ...row, title: s.releases.get(row.releaseId)?.title })) } };
   });
@@ -695,7 +696,7 @@ export default function registerMusicReleases(registerLensAction, { getMusicStat
     if (owns(s, r, me)) return { ok: false, error: "already in your library" };
     if (!(r.priceCC > 0)) return { ok: false, error: "this release is free: just play it" };
     if (!ctx?.macro?.run) return { ok: false, error: "macro runtime unavailable" };
-    // The one money path: 95% creator pool (royalties up the remix lineage, seller the rest), 5% platform.
+    // The one money path: 94% creator pool (royalties up the remix lineage, seller the rest), 6% marketplace fee.
     const paid = await ctx.macro.run("marketplace", "purchaseWithRoyalties", { dtuId: r.dtuId, version: params.version });
     if (!paid?.ok) {
       if (paid?.error === "insufficient_balance") {

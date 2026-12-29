@@ -5,8 +5,15 @@
 import express from "express";
 import { getBalance, getBalancePreferSidecar, CREDIT_ROW_PREDICATE } from "./balances.js";
 import { getTransactions, getAllTransactions } from "./ledger.js";
-import { FEES, FEE_SPLIT, PLATFORM_ACCOUNT_ID } from "./fees.js";
+import { queryTaxSummary } from "./tax-summary.js";
+import { FEES, PLATFORM_ACCOUNT_ID } from "./fees.js";
+import { ECONOMIC_POLICY, POLICY_VERSION } from "./policy-registry.js";
 import { executeTransfer, executePurchase, executeMarketplacePurchase, executeReversal } from "./transfer.js";
+import { quoteTransaction } from "./transaction-engine.js";
+import {
+  creatorStatement, statementToCsv, completeRecordsExport,
+  shopExport, accountClosureExport,
+} from "./creator-statements.js";
 import { attachWalletClarityRoutes, coerceTransferRecipient } from "./wallet-clarity.js";
 import {
   requestWithdrawal, approveWithdrawal, rejectWithdrawal,
@@ -42,11 +49,44 @@ import {
 } from "./marketplace-service.js";
 import { mountStudioMarketplaceRoutes } from "./studio-publish.js";
 import { mountMarketHousePublicRoutes } from "../domains/market-house.js";
-import { distributeFee, getFeeSplitBalances, getFeeDistributions } from "./fee-split.js";
+import { getFeeSplitBalances, getFeeDistributions } from "./fee-split.js";
 import { runTreasuryReconciliation, getReconciliationHistory } from "./treasury-reconciliation.js";
 import { getSystemBalanceSummary } from "./balances.js";
 import { getDescendants } from "./royalty-cascade.js";
 import { getReserveHealth } from "./treasury.js";
+import {
+  reservePosition, distributableFeeProfit, allocateDistributable,
+  requestDisbursement, approveDisbursement, executeDisbursement, treasuryAuditTrail,
+  recordBurnActual, computeBurn,
+} from "./treasury-ops.js";
+import {
+  runStripeReconciliation, openReconDiffs, economyDashboard, fraudReserveBalance,
+  contributeFraudReserve, placeRiskHold, releaseRiskHold, checkVelocity,
+  evaluateDepositControl, evaluateWithdrawalControl,
+} from "./recon-worker.js";
+import {
+  taxCenterPosition, listTaxDocuments, grantAccountantAccess,
+  revokeAccountantAccess, listAccountantGrants, accountantView, accountantAccessLog,
+  generateTaxDocument, deliverTaxDocument, acknowledgeTaxDocument, correctTaxDocument,
+  assessW9Necessity, collectTaxIdentity, taxIdentityStatus,
+} from "./tax-center.js";
+import {
+  createOrgAccount, addOrgMember, createBoxQuote, createQuote, acceptQuote,
+  createInvoiceFromQuote, getInvoice, recordInvoicePayment,
+  reverseInvoicePayment, reconcileInvoice, exportOrgRecords,
+  createMaintenanceAgreement, openServiceRequest, completeServiceRequest,
+  rolloverMaintenanceMonth, checkWarranty,
+} from "./commercial-invoicing.js";
+import {
+  createEnterpriseContract, invoiceEnterpriseContract, buildStripeBillingShape,
+  registerJurisdiction, registerExemption, listTaxRegister, evaluateStripeTax,
+  importExternalStripeRecords, reconcileExternalStripe,
+  DIRECT_CHARGES_INVESTIGATION,
+} from "./enterprise-billing.js";
+import {
+  authorizeCompute, revokeComputeAuthorization, recordComputeUsage,
+  computeMeter, invoiceComputeUsage, API_BILLING_SHARE_LABELS,
+} from "./compute-metering.js";
 import { getUserStorage } from "../lib/storage-quota.js";
 
 /**
@@ -216,7 +256,10 @@ export function registerEconomyRoutes(app, db, opts = {}) {
         // is never caller-controlled: system types are minted only by
         // system writers (marketplace, royalty cascade), never here.
         type: "TRANSFER",
-        metadata: req.body.metadata || {},
+        // Caller metadata is NEVER passed through: subtype/role in it
+        // could reclassify a plain P2P transfer as a tip/escrow and
+        // bypass the no-P2P policy (slice 9). Note only.
+        metadata: { note: typeof req.body.note === "string" ? req.body.note.slice(0, 500) : undefined },
         requestId: ctx.requestId,
         ip: ctx.ip,
       });
@@ -294,7 +337,13 @@ export function registerEconomyRoutes(app, db, opts = {}) {
         refId: (req.body.purchase_id || req.body.purchaseId)
           ? `marketplace_listing_purchase:${listingId}:${buyerId}:${req.body.purchase_id || req.body.purchaseId}`
           : undefined,
-        metadata: { ...(req.body.metadata || {}), listingSource: "marketplace_listings" },
+        // Audit 1 D11: caller metadata never carries classification or
+        // settlement keys into the ledger write.
+        metadata: (() => {
+          const { subtype, role, stripeSessionId, stripePaymentIntentId, internalKind, internalCarveout, ...safe } =
+            (req.body.metadata && typeof req.body.metadata === "object") ? req.body.metadata : {};
+          return { ...safe, listingSource: "marketplace_listings" };
+        })(),
         requestId: ctx.requestId,
         ip: ctx.ip,
       });
@@ -310,19 +359,10 @@ export function registerEconomyRoutes(app, db, opts = {}) {
         ...ctx,
       });
 
-      // Distribute the platform fee across the canonical 80/10/10 split
-      if (result.fee > 0) {
-        try {
-          distributeFee(db, {
-            feeAmount:  result.fee,
-            sourceTxId: result.batchId,
-            requestId:  ctx.requestId,
-            ip:         ctx.ip,
-          });
-        } catch (allocErr) {
-          log("error", "fee_distribution_failed", { error: allocErr.message });
-        }
-      }
+      // Ruled allocation (2026-12-26): fees accrue in the platform
+      // account; allocation happens only on declared distributable fee
+      // profit at treasury reconciliation (fee-split.js), never on the
+      // gross fee at settlement.
 
       res.json(result);
     } catch (err) {
@@ -373,7 +413,7 @@ export function registerEconomyRoutes(app, db, opts = {}) {
 
       const ctx = auditCtx(req);
       const result = requestWithdrawal(db, { userId, amount });
-      if (!result.ok) return res.status(result.error === "daily_cap_exceeded" ? 429 : 400).json(result);
+      if (!result.ok) return res.status(["daily_cap_exceeded", "velocity_limit_exceeded"].includes(result.error) ? 429 : 400).json(result);
 
       economyAudit(db, {
         action: "withdrawal_requested",
@@ -563,12 +603,321 @@ export function registerEconomyRoutes(app, db, opts = {}) {
     }
   });
 
+  // TREASURY OPS (Phase 3-1, admin-only): reserve position (segregated
+  // cash only), distributable-profit allocation, two-person disbursement.
+  const adminActor = (req) => ({ id: req.user?.id, role: "admin" });
+  app.post("/api/economy/admin/treasury/reserve-position", adminOnly, (req, res) => {
+    try { res.json(reservePosition(db, { ...(req.body || {}), actor: adminActor(req) })); }
+    catch (err) { res.status(400).json({ ok: false, error: err.message }); }
+  });
+  app.post("/api/economy/admin/treasury/distributable-profit", adminOnly, (req, res) => {
+    try { res.json(distributableFeeProfit(db, req.body || {})); }
+    catch (err) { res.status(400).json({ ok: false, error: err.message }); }
+  });
+  app.post("/api/economy/admin/treasury/allocate", adminOnly, (req, res) => {
+    try { res.json(allocateDistributable(db, { ...(req.body || {}), actor: adminActor(req) })); }
+    catch (err) { res.status(400).json({ ok: false, error: err.message }); }
+  });
+  app.post("/api/economy/admin/treasury/disbursements", adminOnly, (req, res) => {
+    try { res.json(requestDisbursement(db, { ...(req.body || {}), actor: adminActor(req) })); }
+    catch (err) { res.status(400).json({ ok: false, error: err.message }); }
+  });
+  app.post("/api/economy/admin/treasury/disbursements/:id/approve", adminOnly, (req, res) => {
+    try { res.json(approveDisbursement(db, { actor: adminActor(req), disbursementId: req.params.id, receiptRef: req.body?.receiptRef })); }
+    catch (err) { res.status(400).json({ ok: false, error: err.message }); }
+  });
+  app.post("/api/economy/admin/treasury/disbursements/:id/execute", adminOnly, (req, res) => {
+    try { res.json(executeDisbursement(db, { actor: adminActor(req), disbursementId: req.params.id })); }
+    catch (err) { res.status(400).json({ ok: false, error: err.message }); }
+  });
+  // RECON + OBSERVABILITY (Phase 3-2, admin-only data layer).
+  app.post("/api/economy/admin/recon/stripe", adminOnly, (req, res) => {
+    try { res.json(runStripeReconciliation(db, { actor: adminActor(req), events: Array.isArray(req.body?.events) ? req.body.events : [] })); }
+    catch (err) { res.status(400).json({ ok: false, error: err.message }); }
+  });
+  app.get("/api/economy/admin/recon/diffs", adminOnly, (req, res) => {
+    try { res.json({ ok: true, diffs: openReconDiffs(db) }); }
+    catch (err) { res.status(400).json({ ok: false, error: err.message }); }
+  });
+  app.get("/api/economy/admin/dashboard", adminOnly, (req, res) => {
+    try {
+      res.json(economyDashboard(db, {
+        actor: adminActor(req),
+        processorCostsCents: req.query.processorCostsCents !== undefined ? Number(req.query.processorCostsCents) : null,
+        segregatedCashCents: req.query.segregatedCashCents !== undefined ? Number(req.query.segregatedCashCents) : null,
+      }));
+    } catch (err) { res.status(400).json({ ok: false, error: err.message }); }
+  });
+  app.get("/api/economy/admin/fraud-reserve", adminOnly, (req, res) => {
+    try { res.json({ ok: true, ...fraudReserveBalance(db) }); }
+    catch (err) { res.status(400).json({ ok: false, error: err.message }); }
+  });
+  // D6: burn actuals, fraud-reserve contribution, risk holds and
+  // velocity are operable admin surfaces, not unreachable functions.
+  app.post("/api/economy/admin/treasury/burn-actuals", adminOnly, (req, res) => {
+    try { res.json(recordBurnActual(db, { ...(req.body || {}), actor: adminActor(req) })); }
+    catch (err) { res.status(400).json({ ok: false, error: err.message }); }
+  });
+  app.get("/api/economy/admin/treasury/burn", adminOnly, (req, res) => {
+    try { res.json({ ok: true, burn: computeBurn(db, { asOf: req.query.asOf || null }) }); }
+    catch (err) { res.status(400).json({ ok: false, error: err.message }); }
+  });
+  app.post("/api/economy/admin/fraud-reserve/contribute", adminOnly, (req, res) => {
+    try { res.json(contributeFraudReserve(db, { ...(req.body || {}), actor: adminActor(req) })); }
+    catch (err) { res.status(400).json({ ok: false, error: err.message }); }
+  });
+  app.post("/api/economy/admin/risk-holds", adminOnly, (req, res) => {
+    try { res.json(placeRiskHold(db, { ...(req.body || {}), actor: adminActor(req) })); }
+    catch (err) { res.status(400).json({ ok: false, error: err.message }); }
+  });
+  app.post("/api/economy/admin/risk-holds/:id/release", adminOnly, (req, res) => {
+    try { res.json(releaseRiskHold(db, { actor: adminActor(req), holdId: req.params.id })); }
+    catch (err) { res.status(400).json({ ok: false, error: err.message }); }
+  });
+  app.get("/api/economy/admin/risk/velocity", adminOnly, (req, res) => {
+    try {
+      res.json(checkVelocity(db, {
+        userId: req.query.userId, action: req.query.action,
+        amountCents: Number(req.query.amountCents) || 0,
+      }));
+    } catch (err) { res.status(400).json({ ok: false, error: err.message }); }
+  });
+  // Self-scoped control previews (same evaluators the production
+  // withdrawal/checkout paths consult).
+  app.post("/api/economy/deposit-control", authRequired, (req, res) => {
+    try { res.json(evaluateDepositControl(db, { userId: req.user?.id, amountCents: req.body?.amountCents, method: req.body?.method || null })); }
+    catch (err) { res.status(400).json({ ok: false, error: err.message }); }
+  });
+  app.post("/api/economy/withdrawal-control", authRequired, (req, res) => {
+    try { res.json(evaluateWithdrawalControl(db, { userId: req.user?.id, amountCents: req.body?.amountCents })); }
+    catch (err) { res.status(400).json({ ok: false, error: err.message }); }
+  });
+  // TAX CENTER (Phase 3-3): owner-scoped position/documents, accountant
+  // read-only grants with expiry + access log. Tax identity payloads
+  // have no read route at all (isolated, agent-excluded).
+  app.get("/api/economy/tax-center", authRequired, (req, res) => {
+    try { res.json(taxCenterPosition(db, req.user?.id, { taxYear: Number(req.query.taxYear) || undefined })); }
+    catch (err) { res.status(400).json({ ok: false, error: err.message }); }
+  });
+  app.get("/api/economy/tax-center/documents", authRequired, (req, res) => {
+    try { res.json({ ok: true, documents: listTaxDocuments(db, req.user?.id) }); }
+    catch (err) { res.status(400).json({ ok: false, error: err.message }); }
+  });
+  // D6 tax document lifecycle: issuance/correction is the issuer's
+  // (admin) act with the structured obligation gate; delivery and
+  // acknowledgement are the recipient owner's self-scoped acts.
+  app.post("/api/economy/admin/tax-center/documents", adminOnly, (req, res) => {
+    try {
+      const { ownerId, taxYear, formType, ledgerTxIds, obligation } = req.body || {};
+      res.json(generateTaxDocument(db, { ownerId, taxYear, formType, ledgerTxIds, obligation }));
+    } catch (err) { res.status(400).json({ ok: false, error: err.message }); }
+  });
+  app.post("/api/economy/admin/tax-center/documents/:id/correct", adminOnly, (req, res) => {
+    try {
+      const { ownerId, reason, ledgerTxIds, obligation } = req.body || {};
+      res.json(correctTaxDocument(db, { ownerId, documentId: req.params.id, reason, ledgerTxIds, obligation }));
+    } catch (err) { res.status(400).json({ ok: false, error: err.message }); }
+  });
+  app.post("/api/economy/tax-center/documents/:id/deliver", authRequired, (req, res) => {
+    try { res.json(deliverTaxDocument(db, { ownerId: req.user?.id, documentId: req.params.id, channel: req.body?.channel })); }
+    catch (err) { res.status(400).json({ ok: false, error: err.message }); }
+  });
+  app.post("/api/economy/tax-center/documents/:id/acknowledge", authRequired, (req, res) => {
+    try { res.json(acknowledgeTaxDocument(db, { ownerId: req.user?.id, documentId: req.params.id })); }
+    catch (err) { res.status(400).json({ ok: false, error: err.message }); }
+  });
+  // W-9 collection: self-scoped, necessity derived server-side from
+  // the arrangement; status is mask-only, payload has no read route.
+  app.get("/api/economy/tax-center/w9/necessity", authRequired, (req, res) => {
+    try {
+      res.json({ ok: true, necessity: assessW9Necessity({
+        arrangement: req.query.arrangement, paymentType: req.query.paymentType || null,
+        amountCentsYtd: Number(req.query.amountCentsYtd) || 0,
+      }) });
+    } catch (err) { res.status(400).json({ ok: false, error: err.message }); }
+  });
+  app.post("/api/economy/tax-center/w9", authRequired, (req, res) => {
+    try {
+      const { arrangement, paymentType, amountCentsYtd, taxId, legalName } = req.body || {};
+      res.json(collectTaxIdentity(db, { ownerId: req.user?.id, arrangement, paymentType, amountCentsYtd, taxId, legalName }));
+    } catch (err) { res.status(400).json({ ok: false, error: err.message }); }
+  });
+  app.get("/api/economy/tax-center/w9/status", authRequired, (req, res) => {
+    try { res.json({ ok: true, ...taxIdentityStatus(db, req.user?.id) }); }
+    catch (err) { res.status(400).json({ ok: false, error: err.message }); }
+  });
+  app.get("/api/economy/tax-center/accountant-access", authRequired, (req, res) => {
+    try { res.json({ ok: true, grants: listAccountantGrants(db, req.user?.id) }); }
+    catch (err) { res.status(400).json({ ok: false, error: err.message }); }
+  });
+  app.post("/api/economy/tax-center/accountant-access", authRequired, (req, res) => {
+    try { res.json(grantAccountantAccess(db, { ownerId: req.user?.id, accountantId: req.body?.accountantId, expiresAt: req.body?.expiresAt, scope: req.body?.scope })); }
+    catch (err) { res.status(400).json({ ok: false, error: err.message }); }
+  });
+  app.post("/api/economy/tax-center/accountant-access/:id/revoke", authRequired, (req, res) => {
+    try { res.json(revokeAccountantAccess(db, { ownerId: req.user?.id, grantId: req.params.id })); }
+    catch (err) { res.status(400).json({ ok: false, error: err.message }); }
+  });
+  app.get("/api/economy/tax-center/accountant-access/log", authRequired, (req, res) => {
+    try { res.json({ ok: true, log: accountantAccessLog(db, req.user?.id) }); }
+    catch (err) { res.status(400).json({ ok: false, error: err.message }); }
+  });
+  app.get("/api/economy/tax-center/accountant-view/:ownerId", authRequired, (req, res) => {
+    try { res.json(accountantView(db, { ownerId: req.params.ownerId, accountantId: req.user?.id, taxYear: Number(req.query.taxYear) || undefined })); }
+    catch (err) { res.status(400).json({ ok: false, error: err.message }); }
+  });
+  // COMMERCIAL (Phase 4-1): org/Box invoicing, member-scoped, money
+  // OFF (test-fixture payment shapes only), no Concord subscription.
+  // Audit 1 P1: server-derived orgId/actorId/invoiceId always come
+  // AFTER any body spread, so body identity fields never override
+  // the authenticated caller.
+  const commercial = (fn) => (req, res) => {
+    try { res.json(fn(req)); }
+    catch (err) { res.status(400).json({ ok: false, error: err.message }); }
+  };
+  app.post("/api/economy/commercial/orgs", authRequired, commercial((req) =>
+    createOrgAccount(db, { ownerUserId: req.user?.id, name: req.body?.name, kind: req.body?.kind, billingMode: req.body?.billingMode })));
+  app.post("/api/economy/commercial/orgs/:orgId/members", authRequired, commercial((req) =>
+    addOrgMember(db, { orgId: req.params.orgId, actorId: req.user?.id, userId: req.body?.userId, role: req.body?.role })));
+  app.post("/api/economy/commercial/orgs/:orgId/box-quotes", authRequired, commercial((req) =>
+    createBoxQuote(db, { ...(req.body || {}), orgId: req.params.orgId, actorId: req.user?.id })));
+  app.post("/api/economy/commercial/orgs/:orgId/quotes", authRequired, commercial((req) =>
+    createQuote(db, { ...(req.body || {}), orgId: req.params.orgId, actorId: req.user?.id })));
+  app.post("/api/economy/commercial/quotes/:quoteId/accept", authRequired, commercial((req) =>
+    acceptQuote(db, { quoteId: req.params.quoteId, actorId: req.user?.id, installDate: req.body?.installDate || null })));
+  app.post("/api/economy/commercial/quotes/:quoteId/invoices", authRequired, commercial((req) =>
+    createInvoiceFromQuote(db, { quoteId: req.params.quoteId, actorId: req.user?.id, milestone: req.body?.milestone })));
+  app.get("/api/economy/commercial/invoices/:invoiceId", authRequired, commercial((req) =>
+    getInvoice(db, { invoiceId: req.params.invoiceId, actorId: req.user?.id })));
+  app.post("/api/economy/commercial/invoices/:invoiceId/payments", authRequired, commercial((req) =>
+    recordInvoicePayment(db, { ...(req.body || {}), invoiceId: req.params.invoiceId, actorId: req.user?.id })));
+  app.post("/api/economy/commercial/payments/:paymentId/reverse", authRequired, commercial((req) =>
+    reverseInvoicePayment(db, { paymentId: req.params.paymentId, actorId: req.user?.id, reason: req.body?.reason })));
+  app.get("/api/economy/commercial/invoices/:invoiceId/reconcile", authRequired, commercial((req) =>
+    reconcileInvoice(db, { invoiceId: req.params.invoiceId, actorId: req.user?.id })));
+  app.get("/api/economy/commercial/orgs/:orgId/export", authRequired, commercial((req) =>
+    exportOrgRecords(db, { orgId: req.params.orgId, actorId: req.user?.id })));
+  app.post("/api/economy/commercial/orgs/:orgId/maintenance", authRequired, commercial((req) =>
+    createMaintenanceAgreement(db, { quoteId: req.body?.quoteId, invoiceId: req.body?.invoiceId, termMonths: req.body?.termMonths, startPeriod: req.body?.startPeriod, orgId: req.params.orgId, actorId: req.user?.id })));
+  app.post("/api/economy/commercial/maintenance/:agreementId/requests", authRequired, commercial((req) =>
+    openServiceRequest(db, { agreementId: req.params.agreementId, actorId: req.user?.id, title: req.body?.title })));
+  app.post("/api/economy/commercial/maintenance/requests/:requestId/complete", authRequired, commercial((req) =>
+    completeServiceRequest(db, { requestId: req.params.requestId, actorId: req.user?.id, minutesUsed: req.body?.minutesUsed })));
+  app.post("/api/economy/commercial/maintenance/:agreementId/rollover", authRequired, commercial((req) =>
+    rolloverMaintenanceMonth(db, { agreementId: req.params.agreementId, actorId: req.user?.id, periodLabel: req.body?.periodLabel })));
+  app.get("/api/economy/commercial/quotes/:quoteId/warranty", authRequired, commercial((req) =>
+    checkWarranty(db, { quoteId: req.params.quoteId, actorId: req.user?.id, claimDate: req.query.claimDate, defect: req.query.defect === "true" })));
+  // ENTERPRISE (Phase 4-2): contract invoicing + Stripe shapes
+  // test-mode only not-configured, tax register, external import.
+  app.post("/api/economy/commercial/orgs/:orgId/enterprise-contracts", authRequired, commercial((req) =>
+    createEnterpriseContract(db, { ...(req.body || {}), orgId: req.params.orgId, actorId: req.user?.id })));
+  app.post("/api/economy/commercial/enterprise-contracts/:contractId/invoices", authRequired, commercial((req) =>
+    invoiceEnterpriseContract(db, { contractId: req.params.contractId, actorId: req.user?.id, periodLabel: req.body?.periodLabel })));
+  app.post("/api/economy/commercial/orgs/:orgId/stripe-billing-shape", authRequired, commercial((req) =>
+    buildStripeBillingShape(db, { ...(req.body || {}), orgId: req.params.orgId, actorId: req.user?.id })));
+  app.get("/api/economy/commercial/direct-charges-investigation", authRequired, commercial(() =>
+    ({ ok: true, investigation: DIRECT_CHARGES_INVESTIGATION })));
+  app.post("/api/economy/commercial/orgs/:orgId/tax-register/jurisdictions", authRequired, commercial((req) =>
+    registerJurisdiction(db, { ...(req.body || {}), orgId: req.params.orgId, actorId: req.user?.id })));
+  app.post("/api/economy/commercial/orgs/:orgId/tax-register/exemptions", authRequired, commercial((req) =>
+    registerExemption(db, { ...(req.body || {}), orgId: req.params.orgId, actorId: req.user?.id })));
+  app.get("/api/economy/commercial/orgs/:orgId/tax-register", authRequired, commercial((req) =>
+    listTaxRegister(db, { orgId: req.params.orgId, actorId: req.user?.id })));
+  app.get("/api/economy/commercial/orgs/:orgId/stripe-tax-evaluation", authRequired, commercial((req) =>
+    evaluateStripeTax(db, { orgId: req.params.orgId, actorId: req.user?.id })));
+  app.post("/api/economy/commercial/orgs/:orgId/external-stripe/import", authRequired, commercial((req) =>
+    importExternalStripeRecords(db, { orgId: req.params.orgId, actorId: req.user?.id, records: req.body?.records })));
+  app.get("/api/economy/commercial/orgs/:orgId/external-stripe/reconcile", authRequired, commercial((req) =>
+    reconcileExternalStripe(db, { orgId: req.params.orgId, actorId: req.user?.id })));
+  // COMPUTE (Phase 4-3): org authorization+cap before billable,
+  // provider at cost + 5% routing, BYOK 0%, individuals never charged.
+  app.post("/api/economy/commercial/orgs/:orgId/compute/authorize", authRequired, commercial((req) =>
+    authorizeCompute(db, { ...(req.body || {}), orgId: req.params.orgId, actorId: req.user?.id })));
+  app.post("/api/economy/commercial/compute/authorizations/:authorizationId/revoke", authRequired, commercial((req) =>
+    revokeComputeAuthorization(db, { authorizationId: req.params.authorizationId, actorId: req.user?.id })));
+  app.post("/api/economy/commercial/orgs/:orgId/compute/usage", authRequired, commercial((req) =>
+    recordComputeUsage(db, { ...(req.body || {}), orgId: req.params.orgId, actorId: req.user?.id })));
+  app.get("/api/economy/commercial/orgs/:orgId/compute/meter", authRequired, commercial((req) =>
+    computeMeter(db, { orgId: req.params.orgId, actorId: req.user?.id })));
+  app.post("/api/economy/commercial/orgs/:orgId/compute/invoice", authRequired, commercial((req) =>
+    invoiceComputeUsage(db, { orgId: req.params.orgId, actorId: req.user?.id, periodLabel: req.body?.periodLabel })));
+  app.get("/api/economy/commercial/compute/share-labels", authRequired, commercial(() =>
+    ({ ok: true, labels: API_BILLING_SHARE_LABELS })));
+  app.get("/api/economy/admin/treasury/audit", adminOnly, (req, res) => {
+    try { res.json({ ok: true, trail: treasuryAuditTrail(db, { entityId: req.query.entityId || null }) }); }
+    catch (err) { res.status(400).json({ ok: false, error: err.message }); }
+  });
+
   // ═══════════════════════════════════════════════════════════════════════════
   // FEE SCHEDULE + PLATFORM INFO
   // ═══════════════════════════════════════════════════════════════════════════
 
   app.get("/api/economy/fees", (_req, res) => {
-    res.json({ ok: true, fees: FEES, feeSplit: FEE_SPLIT, platformAccount: PLATFORM_ACCOUNT_ID });
+    res.json({ ok: true, fees: FEES, policy: ECONOMIC_POLICY, policyVersion: POLICY_VERSION, platformAccount: PLATFORM_ACCOUNT_ID });
+  });
+
+  // Canonical quote (Phase 2b-1): priced by the same engine that
+  // settles, so quote amounts ARE settlement amounts. Read-only —
+  // writes nothing, moves nothing, money on or off. Payer/payee ids
+  // are pricing inputs only (self-sale and type rules still apply).
+  app.post("/api/economy/quote", authRequired, (req, res) => {
+    try {
+      const { type, phase, amount, amountCents, payeeId, emergent,
+        royaltyRecipients, workRef, allocations } = req.body || {};
+      const quote = quoteTransaction({
+        type, phase, amount, amountCents,
+        payerId: req.user?.id, payeeId, emergent: !!emergent,
+        royaltyRecipients: Array.isArray(royaltyRecipients) ? royaltyRecipients : undefined,
+        workRef, allocations,
+        internalKind: type === "withdrawal" ? "earned_withdrawal" : undefined,
+        originalRefId: type === "refund" ? "quote" : undefined,
+        authorizedBy: type === "bounty" && phase === "claim" ? req.user?.id : undefined,
+      });
+      res.json({ ok: true, quote });
+    } catch (err) {
+      res.status(400).json({ ok: false, error: err.message });
+    }
+  });
+
+  // Creator statements + export (Phase 2b-2, amendment B + exit
+  // principle). Self-only: the account is always the authenticated
+  // caller; no userId is ever taken from query/body. Read-only.
+  app.get("/api/economy/statement", authRequired, (req, res) => {
+    try {
+      const { from, to } = req.query || {};
+      res.json(creatorStatement(db, req.user.id, {
+        from: typeof from === "string" ? from : null,
+        to: typeof to === "string" ? to : null,
+      }));
+    } catch (err) {
+      res.status(500).json({ ok: false, error: err.message });
+    }
+  });
+  app.get("/api/economy/statement.csv", authRequired, (req, res) => {
+    try {
+      const { from, to } = req.query || {};
+      const csv = statementToCsv(creatorStatement(db, req.user.id, {
+        from: typeof from === "string" ? from : null,
+        to: typeof to === "string" ? to : null,
+      }));
+      res.setHeader("Content-Type", "text/csv; charset=utf-8");
+      res.setHeader("Content-Disposition", 'attachment; filename="concord-statement.csv"');
+      res.send(csv);
+    } catch (err) {
+      res.status(500).json({ ok: false, error: err.message });
+    }
+  });
+  app.get("/api/economy/export/records", authRequired, (req, res) => {
+    try { res.json(completeRecordsExport(db, req.user.id)); }
+    catch (err) { res.status(500).json({ ok: false, error: err.message }); }
+  });
+  app.get("/api/economy/export/shop", authRequired, (req, res) => {
+    try { res.json(shopExport(db, req.user.id)); }
+    catch (err) { res.status(500).json({ ok: false, error: err.message }); }
+  });
+  app.get("/api/economy/export/closure", authRequired, (req, res) => {
+    try { res.json(accountClosureExport(db, req.user.id)); }
+    catch (err) { res.status(500).json({ ok: false, error: err.message }); }
   });
 
   app.get("/api/economy/platform-balance", adminOnly, (_req, res) => {
@@ -1479,7 +1828,7 @@ export function registerEconomyRoutes(app, db, opts = {}) {
       const treasuryState = getTreasuryState(db);
       const totalBalance = treasuryState?.total_usd || 0;
 
-      // Fee split balances (80/10/10)
+      // Allocation account balances (staged, fee-profit only)
       const splitBalances = getFeeSplitBalances(db);
 
       // Fee distributions history for revenue chart
@@ -1528,9 +1877,16 @@ export function registerEconomyRoutes(app, db, opts = {}) {
       res.json({
         ok: true,
         totalBalance: Math.round(totalBalance * 100) / 100,
-        reserve80: Math.round(splitBalances.treasury * 100) / 100,
-        operating10: Math.round(splitBalances.operating * 100) / 100,
-        payroll10: Math.round(splitBalances.payroll * 100) / 100,
+        treasury: Math.round(splitBalances.treasury * 100) / 100,
+        operating: Math.round(splitBalances.operating * 100) / 100,
+        payroll: Math.round(splitBalances.payroll * 100) / 100,
+        // Ruled allocation: distributable fee profit only, staged by
+        // reserve position (policy registry — never 80/10/10 gross).
+        allocation: {
+          basis: ECONOMIC_POLICY.allocation.basis,
+          policyVersion: POLICY_VERSION,
+          stages: ECONOMIC_POLICY.allocation.stages,
+        },
         platformBalance: Math.round(splitBalances.platform * 100) / 100,
         revenueHistory,
         feeCollectionRate,
@@ -1568,7 +1924,7 @@ export function registerEconomyRoutes(app, db, opts = {}) {
         contentType: content_type,
         title,
         description,
-        price: Math.round(parseFloat(price) * 100) / 100,
+        price: (typeof price === "number" && Number.isFinite(price) && price >= 0) ? Math.round(price * 100) / 100 : NaN,
         contentData: content_data,
         licenseType: license_type,
         royaltyChain: royalty_chain || [],
@@ -1580,7 +1936,7 @@ export function registerEconomyRoutes(app, db, opts = {}) {
       economyAudit(db, {
         action: "marketplace_listing_created",
         userId: sellerId,
-        amount: Math.round(parseFloat(price) * 100) / 100,
+        amount: Math.round(price * 100) / 100,
         details: { listingId: result.listing?.id, contentType: content_type, title },
         ...ctx,
       });
@@ -1618,19 +1974,10 @@ export function registerEconomyRoutes(app, db, opts = {}) {
 
       if (!result.ok) return res.status(400).json(result);
 
-      // Distribute the platform fee across the canonical 80/10/10 split
-      if (result.fee > 0) {
-        try {
-          distributeFee(db, {
-            feeAmount:  result.fee,
-            sourceTxId: result.batchId,
-            requestId:  ctx.requestId,
-            ip:         ctx.ip,
-          });
-        } catch (allocErr) {
-          log("error", "fee_distribution_failed", { error: allocErr.message });
-        }
-      }
+      // Ruled allocation (2026-12-26): fees accrue in the platform
+      // account; allocation happens only on declared distributable fee
+      // profit at treasury reconciliation (fee-split.js), never on the
+      // gross fee at settlement.
 
       res.json(result);
     } catch (err) {
@@ -1727,7 +2074,7 @@ export function registerEconomyRoutes(app, db, opts = {}) {
       const { name, description, dtu_ids, price } = req.body;
       if (!name || !name.trim()) return res.status(400).json({ ok: false, error: "missing_pack_name" });
       if (!Array.isArray(dtu_ids) || dtu_ids.length === 0) return res.status(400).json({ ok: false, error: "missing_dtu_ids" });
-      if (!price || price <= 0) return res.status(400).json({ ok: false, error: "invalid_price" });
+      if (!(typeof price === "number" && Number.isFinite(price) && price > 0)) return res.status(400).json({ ok: false, error: "invalid_price" });
 
       // Create a marketplace listing with type='pack' containing the DTU IDs
       const contentData = JSON.stringify({ type: "dtu_pack", dtuIds: dtu_ids, name: name.trim() });
@@ -1738,7 +2085,7 @@ export function registerEconomyRoutes(app, db, opts = {}) {
         contentType: "dtu",
         title: name.trim(),
         description: description || `Knowledge pack with ${dtu_ids.length} DTUs`,
-        price: Math.round(parseFloat(price) * 100) / 100,
+        price: (typeof price === "number" && Number.isFinite(price) && price >= 0) ? Math.round(price * 100) / 100 : NaN,
         contentData,
         licenseType: "standard",
         royaltyChain: [],
@@ -1977,30 +2324,11 @@ export function registerEconomyRoutes(app, db, opts = {}) {
         end = new Date(`${y}-12-31T23:59:59Z`).getTime();
       }
 
-      const txResult = getTransactions(db, userId, { limit: 10000, offset: 0 });
-      const txns = (txResult.transactions || []).filter((t) => {
-        const ts = new Date(t.createdAt || t.created_at || 0).getTime();
-        return ts >= start && ts <= end;
-      });
-
-      const byType = {};
-      let totalIncome = 0;
-      let totalSpending = 0;
-
-      for (const t of txns) {
-        const type = t.type || "other";
-        if (!byType[type]) byType[type] = { count: 0, total: 0 };
-        byType[type].count++;
-        byType[type].total += t.amount || 0;
-
-        // Income types: royalty payouts, withdrawals received, earnings
-        const isIncome = ["royalty", "earning", "reward", "peer_teach_credit"].includes(type);
-        if (isIncome) {
-          totalIncome += Math.abs(t.amount || 0);
-        } else {
-          totalSpending += Math.abs(t.amount || 0);
-        }
-      }
+      const summary = queryTaxSummary(
+        db, userId,
+        new Date(start).toISOString().slice(0, 19).replace("T", " "),
+        new Date(end).toISOString().slice(0, 19).replace("T", " "),
+      );
 
       const periodLabel = periodStart && periodEnd
         ? `${periodStart} to ${periodEnd}`
@@ -2013,12 +2341,7 @@ export function registerEconomyRoutes(app, db, opts = {}) {
           period: periodLabel,
           periodStartIso: new Date(start).toISOString(),
           periodEndIso: new Date(end).toISOString(),
-          currency: "CC",
-          totalIncome,
-          totalSpending,
-          netPosition: totalIncome - totalSpending,
-          transactionCount: txns.length,
-          byType,
+          ...summary,
         },
       });
     } catch (err) {

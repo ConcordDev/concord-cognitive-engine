@@ -6,6 +6,7 @@ import { registerRestaurantSample } from "../lib/restaurant-sample.js";
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { callVision, callVisionUrl, visionPromptForDomain } from "../lib/vision-inference.js";
 import { fetchPublicUrl } from "../lib/public-fetch.js";
+import { extractReadableText, createHtmlForeignTracker } from "../lib/browser-engine.js";
 import { getOffCategory, getSpoonacularMealPlan, getSpoonacularRecipeNutrition, getUsdaSearch, getFdaFoodRecalls, OFF_CATEGORIES } from "../lib/food-feed-sources.js";
 import { presentOwnedId } from "../lib/public-actor.js";
 import { boundedNum, moneyOrNull, badNumber } from "../lib/finite-input.js";
@@ -15,6 +16,282 @@ import { requireList } from "../lib/lens-inputs.js";
 /** Calorie goals are optional. Below the hard floor is refused; below the soft floor is saved with a warning. */
 export const CALORIE_GOAL_HARD_FLOOR = 1000;
 export const CALORIE_GOAL_SOFT_FLOOR = 1200;
+
+
+/**
+ * Page text for recipe extraction. Uses the shared HTML text extractor
+ * (single-pass parser, case-insensitive tag names) so SCRIPT/STYLE blocks
+ * are dropped whatever their case — a lowercase-only tag strip let
+ * uppercase blocks through to the extractor.
+ */
+export function stripHtmlForRecipeText(html) {
+  return extractReadableText(String(html || "")).text.replace(/\s+/g, " ").slice(0, 6000);
+}
+
+/**
+ * Bodies of every application/ld+json script block, any tag case.
+ * One left-to-right scan (no backtracking regex over attacker-sized
+ * HTML) that knows which contexts are inert — comments, bogus
+ * comments, CDATA in svg/math foreign content (to "]]>"), raw-text
+ * and RCDATA elements, noscript, template, plaintext, and quoted
+ * attribute values — so script-looking text in any of them is never
+ * extracted as a data block. Only ASCII whitespace separates tag
+ * names and attributes; NBSP/VT are name characters.
+ */
+const _LD_RAW_TEXT = new Set([
+  "textarea", "title", "style", "xmp", "iframe", "noembed", "noframes", "noscript",
+]);
+
+function _decodeAttrEntities(value) {
+  return value
+    .replace(/&#x([0-9a-f]+);?/gi, (_, h) => _safeCodePoint(parseInt(h, 16)))
+    .replace(/&#(\d+);?/g, (_, d) => _safeCodePoint(parseInt(d, 10)))
+    .replace(/&quot;?/gi, '"')
+    .replace(/&apos;?/gi, "'")
+    .replace(/&lt;?/gi, "<")
+    .replace(/&gt;?/gi, ">")
+    .replace(/&amp;?/gi, "&");
+}
+
+function _safeCodePoint(n) {
+  if (!Number.isFinite(n) || n <= 0 || n > 0x10ffff) return "";
+  try { return String.fromCodePoint(n); } catch { return ""; }
+}
+
+/**
+ * One HTML tag at src[lt] === "<" (letter or /letter follows), parsed
+ * the way a tokenizer reads attributes: quoted values may contain
+ * ">" and script-looking text, a stray "/" before an attribute name
+ * is reconsumed, duplicate attributes keep the first value, and an
+ * unquoted value runs to whitespace or ">" (a "/" inside it is part
+ * of the value). Returns { name, closing, attrs, end } or { eof }.
+ */
+const _isHtmlSpace = (c) => c === " " || c === "\t" || c === "\n" || c === "\f" || c === "\r";
+
+function _parseHtmlTag(src, lt) {
+  const n = src.length;
+  let i = lt + 1;
+  let closing = false;
+  if (src[i] === "/") { closing = true; i += 1; }
+  const nameStart = i;
+  while (i < n && !_isHtmlSpace(src[i]) && src[i] !== "/" && src[i] !== ">") i += 1;
+  const name = src.slice(nameStart, i).toLowerCase();
+  const attrs = new Map();
+  while (i < n) {
+    while (i < n && _isHtmlSpace(src[i])) i += 1;
+    if (i >= n) break;
+    if (src[i] === ">") return { name, closing, attrs, selfClosing: false, end: i + 1 };
+    if (src[i] === "/") {
+      if (src[i + 1] === ">") return { name, closing, attrs, selfClosing: true, end: i + 2 };
+      i += 1; // stray slash: reconsumed as before-attribute-name
+      continue;
+    }
+    const attrStart = i;
+    while (i < n && !_isHtmlSpace(src[i]) && src[i] !== "=" && src[i] !== "/" && src[i] !== ">") i += 1;
+    const attrName = src.slice(attrStart, i).toLowerCase();
+    while (i < n && _isHtmlSpace(src[i])) i += 1;
+    let value = "";
+    if (src[i] === "=") {
+      i += 1;
+      while (i < n && _isHtmlSpace(src[i])) i += 1;
+      const quote = src[i];
+      if (quote === '"' || quote === "'") {
+        const valueStart = i + 1;
+        const valueEnd = src.indexOf(quote, valueStart);
+        if (valueEnd < 0) return { eof: true };
+        value = src.slice(valueStart, valueEnd);
+        i = valueEnd + 1;
+      } else {
+        const valueStart = i;
+        while (i < n && !_isHtmlSpace(src[i]) && src[i] !== ">") i += 1;
+        value = src.slice(valueStart, i);
+      }
+    }
+    if (attrName && !attrs.has(attrName)) attrs.set(attrName, _decodeAttrEntities(value));
+  }
+  return { eof: true };
+}
+
+/** End of an HTML comment starting at lt, or -1 when it runs to EOF. */
+function _commentEnd(src, lt) {
+  // Abrupt closing of an empty comment: <!--> and <!---> are complete.
+  if (src.startsWith("<!-->", lt)) return lt + 5;
+  if (src.startsWith("<!--->", lt)) return lt + 6;
+  const plain = src.indexOf("-->", lt + 4);
+  const bang = src.indexOf("--!>", lt + 4);
+  if (bang >= 0 && (plain < 0 || bang < plain)) return bang + 4;
+  return plain >= 0 ? plain + 3 : -1;
+}
+
+/**
+ * First appropriate end tag for a raw-text element: "</name" followed
+ * by ASCII whitespace, "/", or ">". A lookalike (</textareax>, or one
+ * spelled with NBSP/VT) is text and does not end the block. Returns
+ * its index or -1.
+ */
+function _rawTextClose(src, lower, name, from) {
+  const needle = `</${name}`;
+  let at = lower.indexOf(needle, from);
+  while (at >= 0) {
+    const next = src[at + needle.length];
+    if (next && (_isHtmlSpace(next) || next === "/" || next === ">")) return at;
+    at = lower.indexOf(needle, at + 1);
+  }
+  return -1;
+}
+
+/** Index just past the end tag at `at`, or src.length. */
+function _pastEndTag(src, at) {
+  const tag = _parseHtmlTag(src, at);
+  return tag.eof ? src.length : tag.end;
+}
+
+/**
+ * Skip inert markup starting at a "<" that is not a data block:
+ * comments, bogus comments (<?...>, <!...>, </ ...>, and <![CDATA[
+ * in HTML content, all ending at the first ">"), raw-text elements,
+ * and templates (nesting counted, inert contents skipped whole).
+ * Returns the index to continue from, or -1 when the rest of the
+ * document is inert (unclosed block, or <plaintext>).
+ */
+function _skipInert(src, lower, lt) {
+  if (src.startsWith("<!--", lt)) {
+    const end = _commentEnd(src, lt);
+    return end < 0 ? -1 : end;
+  }
+  const next = src[lt + 1];
+  if (next === "!" || next === "?" || (next === "/" && !/[a-z]/i.test(src[lt + 2] || ""))) {
+    if (src.startsWith("</>", lt)) return lt + 3;
+    const gt = src.indexOf(">", lt + 2);
+    return gt < 0 ? -1 : gt + 1;
+  }
+  return null; // a real tag; the caller parses it
+}
+
+function _skipTemplate(src, lower, from) {
+  let depth = 1;
+  let i = from;
+  const foreign = createHtmlForeignTracker();
+  while (i < src.length) {
+    const lt = lower.indexOf("<", i);
+    if (lt < 0) return -1;
+    if (src.startsWith("<![CDATA[", lt) && foreign.inForeign()) {
+      const end = src.indexOf("]]>", lt + 9);
+      if (end < 0) return -1;
+      i = end + 3;
+      continue;
+    }
+    const inert = _skipInert(src, lower, lt);
+    if (inert !== null) { if (inert < 0) return -1; i = inert; continue; }
+    if (!/[a-z/]/i.test(src[lt + 1] || "")) { i = lt + 1; continue; }
+    const tag = _parseHtmlTag(src, lt);
+    if (tag.eof) return -1;
+    i = tag.end;
+    const foreignBefore = foreign.inForeign();
+    if (tag.closing) {
+      const matched = foreign.close(tag.name);
+      if (tag.name === "template" && !matched?.foreign) {
+        depth -= 1;
+        if (depth === 0) return i;
+      }
+      continue;
+    }
+    if (foreignBefore) {
+      if ((tag.name === "script" || tag.name === "style") && !tag.selfClosing) {
+        const close = _rawTextClose(src, lower, tag.name, i);
+        if (close < 0) return -1;
+        i = _pastEndTag(src, close);
+        continue;
+      }
+      foreign.start(tag.name, tag.attrs, tag.selfClosing);
+      continue;
+    }
+    if (tag.name === "plaintext") return -1;
+    if (tag.name === "template") depth += 1;
+    else if (tag.name === "script" || _LD_RAW_TEXT.has(tag.name)) {
+      const close = _rawTextClose(src, lower, tag.name, i);
+      if (close < 0) return -1;
+      i = _pastEndTag(src, close);
+    } else {
+      foreign.start(tag.name, tag.attrs, tag.selfClosing);
+    }
+  }
+  return -1;
+}
+
+export function jsonLdBodies(html) {
+  const src = String(html || "");
+  const lower = src.toLowerCase();
+  const bodies = [];
+  let i = 0;
+  const foreign = createHtmlForeignTracker();
+  while (bodies.length < 32) {
+    const lt = lower.indexOf("<", i);
+    if (lt < 0) break;
+    if (src.startsWith("<![CDATA[", lt) && foreign.inForeign()) {
+      // Foreign-content CDATA runs to "]]>": markup spelled inside
+      // is text, however many ">" it contains.
+      const end = src.indexOf("]]>", lt + 9);
+      if (end < 0) break;
+      i = end + 3;
+      continue;
+    }
+    const inert = _skipInert(src, lower, lt);
+    if (inert !== null) { if (inert < 0) break; i = inert; continue; }
+    if (!/[a-z/]/i.test(src[lt + 1] || "")) { i = lt + 1; continue; }
+    const tag = _parseHtmlTag(src, lt);
+    if (tag.eof) break;
+    i = tag.end;
+    const foreignBefore = foreign.inForeign();
+    if (tag.closing) {
+      foreign.close(tag.name);
+      continue; // stray end tag
+    }
+    if (foreignBefore) {
+      // Script/style in svg/math are foreign elements, not HTML data
+      // blocks; their bodies are skipped whole. Integration points
+      // and breakout tags switch the tracker back to HTML.
+      if ((tag.name === "script" || tag.name === "style") && !tag.selfClosing) {
+        const close = _rawTextClose(src, lower, tag.name, i);
+        if (close < 0) break;
+        i = _pastEndTag(src, close);
+        continue;
+      }
+      foreign.start(tag.name, tag.attrs, tag.selfClosing);
+      continue;
+    }
+    // <plaintext> turns the rest of the document into text.
+    if (tag.name === "plaintext") break;
+    if (tag.name === "template") {
+      const after = _skipTemplate(src, lower, i);
+      if (after < 0) break;
+      i = after;
+      continue;
+    }
+    if (tag.name === "script" || _LD_RAW_TEXT.has(tag.name)) {
+      // Raw text / RCDATA / noscript content is not markup: a script
+      // spelled inside one is text, never a data block. The
+      // self-closing slash is ignored on these elements.
+      const close = _rawTextClose(src, lower, tag.name, i);
+      if (close < 0) break; // unclosed block runs to EOF
+      if (tag.name === "script") {
+        // MIME type parsing trims ASCII whitespace only: an NBSP in
+        // the value makes it a different (non-JSON-LD) type.
+        const type = String(tag.attrs.get("type") || "").split(";")[0]
+          .replace(/^[ \t\n\f\r]+|[ \t\n\f\r]+$/g, "").toLowerCase();
+        if (type === "application/ld+json") bodies.push(src.slice(i, close));
+      }
+      i = _pastEndTag(src, close);
+      continue;
+    }
+    // Any other tag is skipped whole, quoted attributes included, so
+    // script-looking text inside an attribute value stays inert.
+    // svg/math and integration-point children are tracked so CDATA
+    // and foreign script are recognised in context.
+    foreign.start(tag.name, tag.attrs, tag.selfClosing);
+  }
+  return bodies;
+}
 
 export default function registerFoodActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
@@ -1122,10 +1399,9 @@ export default function registerFoodActions(registerLensAction) {
       if (e?.code === "SSRF_BLOCKED") return { ok: false, error: "url not allowed" };
       return { ok: false, error: e?.message || "fetch failed" };
     }
-    const jsonldMatch = html.match(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi);
-    if (jsonldMatch) {
-      for (const block of jsonldMatch) {
-        const body = block.replace(/<script[^>]*>/, "").replace(/<\/script>/, "");
+    const jsonldBodies = jsonLdBodies(html);
+    if (jsonldBodies.length) {
+      for (const body of jsonldBodies) {
         try {
           const parsed = JSON.parse(body);
           const recipe = findRecipeNode(parsed);
@@ -1134,7 +1410,7 @@ export default function registerFoodActions(registerLensAction) {
       }
     }
     if (!ctx?.llm?.chat) return { ok: false, error: "no JSON-LD and llm unavailable" };
-    const stripped = html.replace(/<script[\s\S]*?<\/script>/g, "").replace(/<style[\s\S]*?<\/style>/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 6000);
+    const stripped = stripHtmlForRecipeText(html);
     const sys = `You are a recipe extraction engine. Output ONLY JSON: {"recipe":{"title":"","servings":4,"totalTimeMin":30,"ingredients":[{"qty":2,"unit":"tbsp","item":"olive oil"}],"steps":[{"order":1,"instruction":"..."}],"nutrition":{"calories":0,"protein_g":0,"carbs_g":0,"fat_g":0}}}. If you cannot find a recipe, output {"recipe":null}.`;
     try {
       const llmRes = await ctx.llm.chat({

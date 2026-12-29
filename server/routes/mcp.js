@@ -24,6 +24,7 @@ import { createMCPServer } from "../lib/mcp-server.js";
 import { MCPClient } from "../lib/mcp-client.js";
 import { validateSafeFetchUrl } from "../lib/ssrf-guard.js";
 import logger from "../logger.js";
+import { makeActorActionCap } from "../lib/agent-guardrails.js";
 
 // ── External Server Registry (in-memory, persists for lifetime of process) ──
 
@@ -49,6 +50,33 @@ const ADMIN_ONLY_TOOL_VERBS = new Set([
   "shutdown", "restart", "purge", "reset", "wipe", "delete_all",
   "promote", "demote", "impersonate", "revoke", "approve",
 ]);
+// Money-moving / destructive verb tokens anywhere in the action name
+// (wallet.withdraw, marketplace.payout_release, dtu.delete, coin.mint…)
+// require admin over MCP. Token match, not substring: "reset_filters"
+// stays a member tool, "withdraw_funds" does not.
+const ADMIN_ONLY_VERB_TOKENS = new Set([
+  "delete", "drop", "wipe", "purge", "destroy", "withdraw", "transfer",
+  "payout", "refund", "charge", "mint", "burn", "grant", "revoke",
+  "impersonate", "shutdown", "restart", "promote", "demote",
+]);
+const MCP_MAX_BATCH = 20;
+const MCP_MAX_ARGS_BYTES = 65536;
+// Per-account (else per-IP) cap on tool execution through this router.
+const _routeCap = makeActorActionCap({
+  perActorPerMin: Math.max(10, Number(process.env.CONCORD_MCP_ROUTE_RATE) || 120),
+});
+// Auditor fix 3: initialize is rate-limited per caller on this surface too.
+const _routeInitCap = makeActorActionCap({
+  perActorPerMin: Math.max(1, Number(process.env.CONCORD_MCP_INIT_RATE) || 30),
+});
+function routeCallerKey(req) {
+  const actor = req.user || req.actor || null;
+  return actor?.id ? `user:${actor.id}` : `ip:${req.ip || "unknown"}`;
+}
+function argsTooLarge(args) {
+  try { return JSON.stringify(args ?? {}).length > MCP_MAX_ARGS_BYTES; }
+  catch { return true; }
+}
 
 function isAdminRole(actor) {
   const r = actor?.role || "guest";
@@ -75,9 +103,17 @@ function authorizeToolCall(req, toolName) {
   //   • namespace is explicitly admin-only, OR
   //   • verb is an EXACT match for a dangerous verb (was previously
   //     `.includes()` which false-positived on e.g. "reset_filters").
+  // External-server tools proxy arbitrary remote capability — admin only.
+  if (normalized.startsWith("ext:")) {
+    return isAdminRole(actor)
+      ? { allowed: true }
+      : { allowed: false, status: 403, reason: "External MCP tools require admin role" };
+  }
+  const verbTokens = verb.split(/[._-]+/).filter(Boolean);
   const adminRequired =
     ADMIN_ONLY_TOOL_NAMESPACES.has(domain) ||
-    ADMIN_ONLY_TOOL_VERBS.has(verb);
+    ADMIN_ONLY_TOOL_VERBS.has(verb) ||
+    verbTokens.some((tok) => ADMIN_ONLY_VERB_TOKENS.has(tok));
   if (adminRequired && !isAdminRole(actor)) {
     return { allowed: false, status: 403, reason: `Tool ${toolName} requires admin role` };
   }
@@ -119,23 +155,73 @@ export default function createMCPRouter({
    * Register all MCP routes on the given Express app.
    */
   function register(app) {
+    const publicMode = () => process.env.AUTH_MODE === "public";
+    const requireAuthed = (req, res) => {
+      if (publicMode()) return true;
+      const actor = req.user || req.actor || null;
+      if (!actor || !actor.id) { res.status(401).json({ ok: false, error: "Authentication required" }); return false; }
+      return true;
+    };
+    const requireAdmin = (req, res) => {
+      if (publicMode()) return true;
+      if (!isAdminRole(req.user || req.actor)) { res.status(403).json({ ok: false, error: "admin role required" }); return false; }
+      return true;
+    };
 
     // ── JSON-RPC 2.0 Endpoint (full MCP protocol) ──────────────────────
 
     app.post("/api/mcp", asyncHandler(async (req, res) => {
       try {
-        // SECURITY: if the JSON-RPC body is a tools/call, apply the same
-        // role gate used by the REST wrapper. Otherwise we'd have a
-        // second door around the role check.
-        if (req.body?.method === "tools/call") {
-          const toolName = req.body?.params?.name;
-          const auth = authorizeToolCall(req, toolName);
-          if (!auth.allowed) {
-            return res.status(auth.status).json({
-              jsonrpc: "2.0",
-              id: req.body?.id ?? null,
-              error: { code: -32001, message: auth.reason },
+        // SECURITY: apply the role gate to EVERY tools/call in the body —
+        // single or JSON-RPC batch. Gating only req.body.method let a batch
+        // array walk straight past the check into the dispatcher.
+        const messages = Array.isArray(req.body) ? req.body : [req.body];
+        if (messages.length > MCP_MAX_BATCH) {
+          return res.status(400).json({
+            jsonrpc: "2.0", id: null,
+            error: { code: -32600, message: `batch too large (max ${MCP_MAX_BATCH})` },
+          });
+        }
+        for (const msg of messages) {
+          // Auditor fix 3: anonymous tools/list is gated (the REST wrapper
+          // already required auth; the JSON-RPC path did not), and
+          // initialize consumes a per-caller rate budget.
+          if (msg?.method === "tools/list" && process.env.AUTH_MODE !== "public") {
+            const actor = req.user || req.actor || null;
+            if (!actor?.id) {
+              return res.status(401).json({
+                jsonrpc: "2.0", id: msg?.id ?? null,
+                error: { code: -32001, message: "Authentication required" },
+              });
+            }
+          }
+          if (msg?.method === "initialize" && !_routeInitCap.tryConsume(routeCallerKey(req))) {
+            return res.status(429).json({
+              jsonrpc: "2.0", id: msg?.id ?? null,
+              error: { code: -32002, message: "rate_limited: too many MCP initialize requests" },
             });
+          }
+          if (msg?.method === "tools/call") {
+            const auth = authorizeToolCall(req, msg?.params?.name);
+            if (!auth.allowed) {
+              return res.status(auth.status).json({
+                jsonrpc: "2.0",
+                id: msg?.id ?? null,
+                error: { code: -32001, message: auth.reason },
+              });
+            }
+            if (argsTooLarge(msg?.params?.arguments)) {
+              return res.status(413).json({
+                jsonrpc: "2.0", id: msg?.id ?? null,
+                error: { code: -32602, message: "tool arguments too large" },
+              });
+            }
+            if (!_routeCap.tryConsume(routeCallerKey(req))) {
+              return res.status(429).json({
+                jsonrpc: "2.0", id: msg?.id ?? null,
+                error: { code: -32002, message: "rate_limited: too many MCP calls" },
+              });
+            }
           }
         }
         const response = await mcpServer.handleMCPRequest(req.body, req);
@@ -162,6 +248,7 @@ export default function createMCPRouter({
     // ── REST: List Tools ────────────────────────────────────────────────
 
     app.post("/api/mcp/tools/list", asyncHandler(async (req, res) => {
+      if (!requireAuthed(req, res)) return;
       try {
         // Build a tools/list JSON-RPC call internally
         const rpcRequest = {
@@ -238,6 +325,12 @@ export default function createMCPRouter({
         }
 
         const toolArgs = args || params || {};
+        if (argsTooLarge(toolArgs)) {
+          return res.status(413).json({ ok: false, error: "tool arguments too large" });
+        }
+        if (!_routeCap.tryConsume(routeCallerKey(req))) {
+          return res.status(429).json({ ok: false, error: "rate_limited: too many MCP calls" });
+        }
 
         // Check if this is an external tool (prefixed with server id)
         const externalMatch = name.match(/^ext:([^:]+):(.+)$/);
@@ -278,13 +371,14 @@ export default function createMCPRouter({
           return res.status(400).json({ ok: false, error: response.error.message, rpcError: response.error });
         }
 
-        // Broadcast to SSE clients
+        // Broadcast only to the caller's own SSE clients — tool results are
+        // the caller's data, not a public feed.
         broadcastSSE({
           type: "tool_result",
           tool: name,
           result: response?.result,
           timestamp: new Date().toISOString(),
-        });
+        }, (req.user || req.actor)?.id || null);
 
         const result = response?.result;
         if (!result || result.isError) {
@@ -298,7 +392,8 @@ export default function createMCPRouter({
 
     // ── External Server Management ──────────────────────────────────────
 
-    app.get("/api/mcp/servers", (_req, res) => {
+    app.get("/api/mcp/servers", (req, res) => {
+      if (!requireAdmin(req, res)) return;
       const servers = [];
       for (const [, server] of externalServers) {
         servers.push({
@@ -409,6 +504,7 @@ export default function createMCPRouter({
     }));
 
     app.delete("/api/mcp/servers/:id", (req, res) => {
+      if (!requireAdmin(req, res)) return;
       const { id } = req.params;
       const server = externalServers.get(id);
 
@@ -443,6 +539,7 @@ export default function createMCPRouter({
     // ── SSE Streaming Endpoint ──────────────────────────────────────────
 
     app.get("/api/mcp/sse", (req, res) => {
+      if (!requireAuthed(req, res)) return;
       // SSE headers + heartbeat (proxy-chain hardening).
       startSSE(res);
 
@@ -456,7 +553,7 @@ export default function createMCPRouter({
       })}\n\n`);
 
       // Track this client
-      const client = { id: crypto.randomBytes(8).toString("hex"), res, connectedAt: Date.now() };
+      const client = { id: crypto.randomBytes(8).toString("hex"), res, connectedAt: Date.now(), userId: (req.user || req.actor)?.id || null };
       sseClients.add(client);
 
       // Heartbeat to keep connection alive
@@ -478,7 +575,8 @@ export default function createMCPRouter({
 
     // ── Introspection Endpoint ──────────────────────────────────────────
 
-    app.get("/api/mcp/status", (_req, res) => {
+    app.get("/api/mcp/status", (req, res) => {
+      if (!requireAuthed(req, res)) return;
       return res.json({
         ok: true,
         protocol: "MCP",
@@ -503,9 +601,13 @@ export default function createMCPRouter({
 
   // ── SSE Broadcast Helper ────────────────────────────────────────────────
 
-  function broadcastSSE(data) {
+  function broadcastSSE(data, ownerUserId = undefined) {
     const payload = `data: ${JSON.stringify(data)}\n\n`;
     for (const client of sseClients) {
+      // ownerUserId undefined = operator broadcast (server added/removed);
+      // a concrete owner (incl. null for anon public-mode) reaches only
+      // that caller's clients.
+      if (ownerUserId !== undefined && String(client.userId ?? "") !== String(ownerUserId ?? "")) continue;
       try {
         client.res.write(payload);
       } catch {

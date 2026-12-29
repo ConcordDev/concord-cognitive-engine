@@ -1,41 +1,58 @@
 // economy/fees.js
-// Fee schedule and calculation. All fees flow to the PLATFORM_ACCOUNT.
+// Fee schedule, derived from the versioned policy registry
+// (economy/policy-registry.js — owner rulings 2026-12-26, doc 16 §3).
+// This module restates NO ruled figure as a literal; it maps ledger
+// transaction types onto registry policy.
 //
-// COIN_MONEY_SPEC (founder-locked): one 2% coin fee on transfers, cash-out
-// and royalties (D5, R5); a marketplace sale is the 4% marketplace fee plus
-// that 2% coin fee = 6%. Token purchase keeps its old rate until the
-// deposit-pricing change (R4) replaces it with the all-in Stripe gross-up.
+// Ruled schedule:
+//   - Marketplace sale: 6% flat total (one schedule, every rail).
+//   - Cash-out (WITHDRAWAL): 1% capped $25; $5 minimum, 48h hold,
+//     earned-only (withdrawals.js).
+//   - Royalty payout: 0% — Concord's only take is the 6% marketplace fee.
+//   - Emergent internal transfer: 0% — emergent pool is 100% cited humans.
+//   - Typed TRANSFER circulation (tips-for-work / commission escrow):
+//     0% — plain P2P is disabled outright (noP2P policy, transfer.js);
+//     a commission release settles as MARKETPLACE_PURCHASE at 6% once.
+//   - music/art distribution types: no production writer; priced at the
+//     ruled marketplace 6% so the same act can never charge less by
+//     choosing a different type label.
+//
+// Legacy (clearly labelled, NOT active policy): the pre-ruling 2% coin
+// fee / 4%+2% split / 15-coin minimum / 80-10-10 split are retired.
+// TOKEN_PURCHASE keeps the legacy 1.46% deposit rate ONLY because the
+// ruled deposit figure is still a candidate (3.5% + $0.30, not approved,
+// never settled at — policy-registry depositCandidate); new checkouts
+// stay money-gated and the rate is replaced when the owner rules on deposit
+// pricing after counsel classification.
 
-export const COIN_FEE_RATE = 0.02;
-export const MARKETPLACE_FEE_RATE = 0.04;
+import { ECONOMIC_POLICY, cashOutFeeCents } from "./policy-registry.js";
 
-// Minimum cash-out (spec D8, locked): 15 coin. At 2% a payout covers the
-// Connect payout cost from about 14.25 coin, so 15 clears it. Config may
-// raise the floor (MIN_WITHDRAW_TOKENS) but never lower it.
-export const MIN_WITHDRAW_COINS = 15;
+export const MARKETPLACE_FEE_RATE = ECONOMIC_POLICY.marketplace.rate; // 0.06 flat total
+export const CASH_OUT_FEE_RATE = ECONOMIC_POLICY.cashOut.rate;        // 0.01
+export const CASH_OUT_FEE_CAP = ECONOMIC_POLICY.cashOut.feeCap;       // 25
+
+// Minimum external cash-out: $5 (ruled). Config may raise the floor
+// (MIN_WITHDRAW_TOKENS) but never lower it below the ruled minimum.
+// The $1 royalty micro-accrual threshold is separate (policy-registry):
+// it credits creator balance and never expires; $5 gates only the
+// external withdrawal.
+export const MIN_WITHDRAW_COINS = ECONOMIC_POLICY.cashOut.minimum;
 export function minWithdrawCoins() {
   return Math.max(MIN_WITHDRAW_COINS, Number(process.env.MIN_WITHDRAW_TOKENS) || 0);
 }
 
+// Legacy deposit rate — see header. Not a ruled parameter.
+export const LEGACY_TOKEN_PURCHASE_RATE = 0.0146;
+
 export const FEES = {
-  TOKEN_PURCHASE: 0.0146,
-  TRANSFER: COIN_FEE_RATE,
-  WITHDRAWAL: COIN_FEE_RATE,
+  TOKEN_PURCHASE: LEGACY_TOKEN_PURCHASE_RATE,
+  TRANSFER: 0,
+  WITHDRAWAL: CASH_OUT_FEE_RATE,
   MARKETPLACE_PURCHASE: MARKETPLACE_FEE_RATE,
-  EMERGENT_TRANSFER: COIN_FEE_RATE,
-  ROYALTY_PAYOUT: COIN_FEE_RATE,
-  musicDistribution: 0.04,
-  artDistribution: 0.04,
-};
-
-// The coin fee, applied on top of the marketplace fee for a marketplace sale.
-export const UNIVERSAL_FEE_RATE = COIN_FEE_RATE;
-
-// Fee revenue split: how collected fees are allocated
-export const FEE_SPLIT = {
-  TREASURY: 0.80,
-  OPERATING_COSTS: 0.10,
-  PAYROLL: 0.10,
+  EMERGENT_TRANSFER: 0,
+  ROYALTY_PAYOUT: ECONOMIC_POLICY.royalty.payoutFeeRate, // 0
+  musicDistribution: MARKETPLACE_FEE_RATE,
+  artDistribution: MARKETPLACE_FEE_RATE,
 };
 
 // Platform account IDs
@@ -43,6 +60,11 @@ export const PLATFORM_ACCOUNT_ID = "__PLATFORM__";
 export const TREASURY_ACCOUNT_ID = "__TREASURY__";
 export const OPERATING_ACCOUNT_ID = "__OPERATING__";
 export const PAYROLL_ACCOUNT_ID = "__PAYROLL__";
+// Fraud reserve (Phase 3-2): Concord-owned segregated allocation account,
+// funded only from distributable fee profit contributions — never from
+// creator funds, and never counted as creator liability or reserve cash
+// beyond its own named balance.
+export const FRAUD_RESERVE_ACCOUNT_ID = "__FRAUD_RESERVE__";
 
 /**
  * Reserved debit accounts (Gate 5 Act 2): platform system accounts that
@@ -67,6 +89,7 @@ export const RESERVED_DEBIT_ACCOUNTS = new Set([
   TREASURY_ACCOUNT_ID,
   OPERATING_ACCOUNT_ID,
   PAYROLL_ACCOUNT_ID,
+  FRAUD_RESERVE_ACCOUNT_ID,
   "__RESERVES__", // legacy name of the pool account (pre Gate 5 Act 1)
   "__CONCORD__",
 ]);
@@ -75,24 +98,39 @@ export function isReservedDebitAccount(accountId) {
   return RESERVED_DEBIT_ACCOUNTS.has(accountId);
 }
 
+// Explicit fee-exempt ledger types (0% by ruling/design, never by
+// fallthrough): bounty escrow/claim move held funds, refunds/reversals
+// return money, FEE rows are the fee itself.
+export const FEE_EXEMPT_TYPES = new Set([
+  "BOUNTY_ESCROW", "BOUNTY_CLAIM", "REFUND", "REVERSAL", "FEE",
+]);
+
 /**
  * Calculate fee for a transaction type and amount, in integer cents.
- * A marketplace purchase is the marketplace fee (4%) plus the coin fee (2%)
- * = 6%. The fee rounds to the nearest cent; net is the exact remainder.
+ * WITHDRAWAL is 1% capped at $25 (the cap binds above $2,500); every
+ * other type is its flat registry rate. Fee rounds to the nearest cent;
+ * net is the exact remainder, so fee + net always equals the amount.
  * @param {string} type — transaction type
  * @param {number} amount — gross amount in coin (2 decimals)
  * @returns {{ fee: number, net: number, rate: number }}
  */
 export function calculateFee(type, amount) {
-  const rate = FEES[type] ?? 0;
-  let totalRate = rate;
-
-  // Marketplace purchases incur both the marketplace fee AND the coin fee
-  if (type === "MARKETPLACE_PURCHASE") {
-    totalRate = Math.round((rate + UNIVERSAL_FEE_RATE) * 10000) / 10000;
+  // Fail-closed (Phase 1 slice 8): an unknown type refuses — it must
+  // never silently price at 0%.
+  // Object.hasOwn, not `in`: prototype keys (toString, constructor,
+  // __proto__) must not pass as known types and price at NaN (Audit 1 D7).
+  if (!Object.hasOwn(FEES, type) && !FEE_EXEMPT_TYPES.has(type)) {
+    throw new Error(`unknown_transaction_type:${type}`);
   }
-
+  // Audit 2 E4: negative amounts refuse too — a negative fee/net pair
+  // is never a price. (-0 is 0 and still prices at zero.)
+  if (!(typeof amount === "number" && Number.isFinite(amount) && amount >= 0)) {
+    throw new Error(`invalid_amount:${amount}`);
+  }
+  const rate = FEES[type] ?? 0;
   const amountCents = Math.round(amount * 100);
-  const feeCents = Math.round(amountCents * totalRate);
-  return { fee: feeCents / 100, net: (amountCents - feeCents) / 100, rate: totalRate };
+  const feeCents = type === "WITHDRAWAL"
+    ? cashOutFeeCents(amountCents)
+    : Math.round(amountCents * rate);
+  return { fee: feeCents / 100, net: (amountCents - feeCents) / 100, rate };
 }

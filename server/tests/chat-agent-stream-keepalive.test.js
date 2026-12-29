@@ -51,7 +51,7 @@ describe("chat-agent stream SSE keepalive", () => {
     assert.match(src, /const stopHeartbeat = startSSE\(res\)/);
     assert.match(src, /res\.on\("finish", stopSse\)/);
     assert.match(src, /res\.on\("error", stopSse\)/);
-    assert.match(src, /res\.on\("close", stopSse\)/);
+    assert.match(src, /res\.on\("close", \(\) => \{ stopSse\(\); if \(!_finished\) _ac\.abort\(\); \}\)/);
     assert.match(src, /typeof res\.flush === "function"/);
   });
 

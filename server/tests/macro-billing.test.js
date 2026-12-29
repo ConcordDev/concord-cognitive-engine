@@ -29,6 +29,10 @@ import {
 } from "../lib/macro-billing.js";
 import { getFlag, getFlagNumber } from "../lib/feature-flags.js";
 
+// Settlement subject: charges/transfers must move here, so money is
+// explicitly ON for this file only (economy/money-gate.js; default OFF).
+process.env.CONCORD_MONEY_LIVE = "1";
+
 let db;
 
 beforeEach(() => {

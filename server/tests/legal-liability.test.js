@@ -226,9 +226,16 @@ describe("Disclaimer Constants", () => {
     assert.ok(LENS_SPECIFIC_DISCLAIMERS.culture.text.includes("chronologically"));
   });
 
-  it("marketplace disclaimer states 5.46% is infrastructure fee", () => {
-    assert.ok(LENS_SPECIFIC_DISCLAIMERS.marketplace.text.includes("5.46%"));
+  it("marketplace disclaimer states the ruled 6% fee is infrastructure fee", async () => {
+    // Derived from the policy registry, not a restated literal (C1:
+    // the retired combined total must never be served again).
+    const { ECONOMIC_POLICY } = await import("../economy/policy-registry.js");
+    const pct = `${ECONOMIC_POLICY.marketplace.rate * 100}%`;
+    assert.strictEqual(pct, "6%");
+    assert.ok(LENS_SPECIFIC_DISCLAIMERS.marketplace.text.includes(`${pct} marketplace transaction fee`));
     assert.ok(LENS_SPECIFIC_DISCLAIMERS.marketplace.text.includes("infrastructure costs"));
+    assert.ok(!/5\.46\s*%|0\.0546/.test(LENS_SPECIFIC_DISCLAIMERS.marketplace.text));
+    assert.strictEqual(LIABILITY_SHIELD.revenueStreams.marketplaceFees.rate, pct);
   });
 
   it("entity disclaimer states entities are not human", () => {
@@ -750,8 +757,10 @@ describe("Constitutional Invariants", () => {
     }
   });
 
-  it("marketplace fee rate matches economic spec", () => {
-    assert.strictEqual(LIABILITY_SHIELD.revenueStreams.marketplaceFees.rate, "5.46%");
+  it("marketplace fee rate matches economic spec", async () => {
+    const { ECONOMIC_POLICY } = await import("../economy/policy-registry.js");
+    assert.strictEqual(LIABILITY_SHIELD.revenueStreams.marketplaceFees.rate,
+      `${ECONOMIC_POLICY.marketplace.rate * 100}%`);
   });
 
   it("all agreement types require platform-not-seller acknowledgment", () => {

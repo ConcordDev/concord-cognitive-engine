@@ -30,6 +30,19 @@ describe('streamResult', () => {
     expect(chatFailure(r)).toBeNull();
   });
 
+  it('final checked text replaces accumulated preview', () => {
+    const r = streamResult({ ok: true, reply: 'checked final' }, { ok: true, done: true }, 'draft preview');
+    expect(r.reply).toBe('checked final');
+  });
+
+  it('stream ending without done is an error, partial text is not a reply', () => {
+    const r = streamResult(null, null, 'partial chunk');
+    expect(r.ok).toBe(false);
+    expect(r.error).toBe('stream_ended_without_done');
+    expect(r.reply).toBe('');
+    expect(chatFailure(r)).toEqual({ kind: 'error', message: 'Error: stream_ended_without_done' });
+  });
+
   it('carries the failed-BYO-key notice from the final out', () => {
     const fb = { provider: 'openai', error: 'openai_401', message: "Your OpenAI key didn't work." };
     const r = streamResult({ ok: true, reply: 'hi', byoFallback: fb }, { ok: true, done: true }, 'hi');

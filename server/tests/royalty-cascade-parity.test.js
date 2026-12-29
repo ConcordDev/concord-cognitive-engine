@@ -9,6 +9,9 @@
  * Uses better-sqlite3 in-memory; skips if not available.
  */
 
+// Settlement-math subject: money explicitly ON for this file only.
+process.env.CONCORD_MONEY_LIVE = "1";
+
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
@@ -45,19 +48,22 @@ function refAncestorChain(db, contentId, maxDepth = 50) {
     `).all(current.id);
     for (const parent of parents) {
       const totalGeneration = current.generation + parent.generation;
-      if (totalGeneration <= maxDepth) {
+      if (totalGeneration - 1 <= maxDepth) {
         if (!creators.has(parent.parent_id)) creators.set(parent.parent_id, parent.parent_creator);
         queue.push({ id: parent.parent_id, generation: totalGeneration });
       }
     }
   }
-  // Drop the seed itself (generation 0) — the chain returns ancestors only.
+  // Drop the seed itself; ruled generation = stored distance - 1
+  // (direct citation is generation 0), depth cap 50 generations.
   minGen.delete(contentId);
-  return [...minGen.entries()].map(([id, gen]) => ({
-    contentId: id,
-    creatorId: creators.get(id),
-    generation: gen,
-  }));
+  return [...minGen.entries()]
+    .filter(([, gen]) => gen - 1 <= maxDepth)
+    .map(([id, gen]) => ({
+      contentId: id,
+      creatorId: creators.get(id),
+      generation: gen - 1,
+    }));
 }
 
 function refDescendants(db, contentId, maxDepth = 50) {
@@ -221,9 +227,11 @@ describe("royalty-cascade CTE parity (Phase 2)", () => {
     }
     const db = buildLineageDb(Database, edges);
     const live = getAncestorChain(db, "n5", 2);
-    assert.equal(live.length, 2, "should only reach 2 generations back");
+    // maxDepth is ruled generations: 0,1,2 -> three ancestors.
+    assert.equal(live.length, 3);
     assert.equal(live[0].contentId, "n4");
     assert.equal(live[1].contentId, "n3");
+    assert.equal(live[2].contentId, "n2");
     db.close();
   });
 });

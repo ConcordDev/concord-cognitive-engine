@@ -24,6 +24,13 @@ import { getBalance } from "../../economy/balances.js";
 import { executePurchase } from "../../economy/transfer.js";
 import { TEST_CREDIT_DAILY_GRANTS, TEST_CREDIT_GROSS, resolveTransferRecipient } from "../../economy/wallet-clarity.js";
 
+// Settlement subject: transfers/test-credit must move here, so money is
+// explicitly ON for this file only (economy/money-gate.js; default OFF,
+// Phase 1 slice 5 gates every movement path money-off). Plain TRANSFER
+// is additionally refused as P2P by slice 9 — see that slice for how
+// these fixtures were re-typed.
+process.env.CONCORD_MONEY_LIVE = "1";
+
 const HIDDEN_EMAIL = "hidden-inbox@example.com";
 
 function createDb() {
@@ -221,31 +228,31 @@ describe("wallet clarity", { concurrency: false }, () => {
     assert.equal(ledgerCount(db), before);
   });
 
-  it("@username on transfer credits the resolved user id", async () => {
+  it("@username transfer resolves then refuses no-P2P (slice 9), no credit", async () => {
     executePurchase(db, { userId: "user_sender", amount: 100, metadata: { source: "seed" } });
     const { status, json } = await hit(base, "/api/economy/transfer", {
       method: "POST",
       user: "user_sender",
       body: { to: "@ada", amount: 10 },
     });
-    assert.equal(status, 200);
-    assert.equal(json.ok, true);
-    assert.equal(json.to, "user_ada");
-    assert.equal(getBalance(db, "user_ada").balance, 9.8);
+    assert.equal(status, 400);
+    assert.equal(json.ok, false);
+    assert.equal(json.error, "p2p_disabled");
+    assert.equal(getBalance(db, "user_ada").balance, 0);
     assert.equal(creditedTo(db, "@ada"), 0);
     assert.equal(JSON.stringify(json).includes(HIDDEN_EMAIL), false);
   });
 
-  it("a raw user id still transfers without a users-row lookup rewrite", async () => {
+  it("raw user id transfer refuses no-P2P without lookup rewrite (slice 9)", async () => {
     const { status, json } = await hit(base, "/api/economy/transfer", {
       method: "POST",
       user: "user_sender",
       body: { to: "legacy_bob", amount: 10 },
     });
-    assert.equal(status, 200);
-    assert.equal(json.ok, true);
-    assert.equal(json.to, "legacy_bob");
-    assert.equal(getBalance(db, "legacy_bob").balance, 9.8);
+    assert.equal(status, 400);
+    assert.equal(json.ok, false);
+    assert.equal(json.error, "p2p_disabled");
+    assert.equal(getBalance(db, "legacy_bob").balance, 0);
   });
 
   it("production refuses test credit for a normal account, ignoring body targets", async () => {
@@ -307,7 +314,7 @@ describe("wallet clarity", { concurrency: false }, () => {
     assert.equal(json.ok, true);
     assert.equal(json.net, 98.54);
     assert.equal(getBalance(db, "user_member").balance, 98.54);
-    assert.equal(getBalance(db, "user_ada").balance, 9.8);
+    assert.equal(getBalance(db, "user_ada").balance, 0); // no P2P credit earlier (slice 9)
   });
 
   it("test credit stops after the daily grant cap", async () => {
@@ -421,12 +428,12 @@ describe("wallet clarity", { concurrency: false }, () => {
       available: 113.6,
     });
     assert.deepEqual(json.fees, {
-      transferRate: 0.02,
-      withdrawalRate: 0.02,
-      marketplaceRate: 0.04,
+      transferRate: 0,
+      withdrawalRate: 0.01,
+      marketplaceRate: 0.06,
       marketplaceTotalRate: 0.06,
-      royaltyRate: 0.02,
-      minWithdrawCoins: 15,
+      royaltyRate: 0,
+      minWithdrawCoins: 5,
       holdHours: 48,
       pegUsd: 1,
     });

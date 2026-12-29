@@ -94,16 +94,22 @@ function typeOk(value, type) {
   }
 }
 
-/** Validate `obj` against a {field: type} spec; returns a list of violations. */
+/** Validate `obj` against a {field: type} spec; returns a list of violations.
+ * A type suffixed "?" is optional: absent is fine, present must match.
+ * (Completion-class kernels omit `converged` when convergence was not
+ * assessed; `converged: false` stays reserved for assessed-and-drifted.) */
 export function validateAgainstSpec(obj, spec, label) {
   const violations = [];
   if (!spec) return violations;
   if (obj == null || typeof obj !== "object" || Array.isArray(obj)) {
     return [`${label}: must be an object`];
   }
-  for (const [field, type] of Object.entries(spec)) {
-    if (!(field in obj)) violations.push(`${label}.${field}: missing (expected ${type})`);
-    else if (!typeOk(obj[field], type)) violations.push(`${label}.${field}: expected ${type}`);
+  for (const [field, rawType] of Object.entries(spec)) {
+    const optional = rawType.endsWith("?");
+    const type = optional ? rawType.slice(0, -1) : rawType;
+    if (!(field in obj)) {
+      if (!optional) violations.push(`${label}.${field}: missing (expected ${type})`);
+    } else if (!typeOk(obj[field], type)) violations.push(`${label}.${field}: expected ${type}`);
   }
   return violations;
 }

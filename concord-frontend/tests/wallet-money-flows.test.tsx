@@ -108,8 +108,8 @@ describe('TransferFlow — writing an entry', () => {
       '/api/economy/transfer',
       { to: 'u_ada', amount: 12.75, metadata: { note: 'lunch' } },
     ]);
-    // 2% of 12.75 rounds to 0.26, so they receive 12.49.
-    expect(screen.getByText('12.49 CC')).toBeInTheDocument();
+    // Typed circulation settles at 0% (ruled): they receive the full 12.75.
+    expect(screen.getByText('12.75 CC')).toBeInTheDocument();
     expect(onSuccess).toHaveBeenCalledTimes(1);
     click('Done');
     expect(screen.getByLabelText('Amount')).toHaveValue('');

@@ -210,7 +210,10 @@ export const API_CONSTANTS = Object.freeze({
   STANDARD_RPD: 50000,
   ENTERPRISE_RPD: 1000000,
 
-  // Fee split (matches company structure)
+  // NOTE (Audit 1 A9): record-only api_fee_distribution shares below
+  // are NOT settlement allocation — ruled allocation is staged on
+  // distributable fee profit (economy/policy-registry.js). Routing
+  // build is Phase 4; do not settle at these shares.
   TREASURY_SHARE: 0.75,
   INFRA_SHARE: 0.10,
   PAYROLL_SHARE: 0.10,
@@ -220,3 +223,12 @@ export const API_CONSTANTS = Object.freeze({
   MAX_KEYS_PER_ACCOUNT: 5,
   KEY_PREFIX_LENGTH: 8,
 });
+
+// Phase 4-3 labels: the shares above are the legacy CC api-billing
+// internal record-only split. They are NOT the org/commercial agent
+// routing rate (5% of routed usage bill, provider at cost, BYOK 0%,
+// individuals never charged — economy/compute-metering.js +
+// policy-registry routing slot) and NOT settlement allocation
+// (staged on distributable fee profit, policy registry).
+export const API_BILLING_SHARE_BASIS =
+  "legacy_cc_api_billing_internal_split_not_org_routing_rate";

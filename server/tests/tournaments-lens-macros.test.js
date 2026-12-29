@@ -57,12 +57,12 @@ describe("tournaments — registration (every lens-driven macro present)", () =>
 
 describe("tournaments — create + list round-trip", () => {
   it("create returns a publicView; list reflects it with status counts", () => {
-    const c = call("create", ctxA, { title: "Spring Cup", game: "Concord PvP", format: "round_robin", maxEntrants: 4, prizePoolCc: 1000 });
+    const c = call("create", ctxA, { title: "Spring Cup", game: "Concord PvP", format: "round_robin", maxEntrants: 4, prizePoolCc: 0 });
     assert.equal(c.ok, true);
     const t = c.result.tournament;
     assert.equal(t.title, "Spring Cup");
     assert.equal(t.format, "round_robin");
-    assert.equal(t.prizePoolCc, 1000);
+    assert.equal(t.prizePoolCc, 0); // CC prize pools disabled (slice 7)
     assert.equal(t.status, "upcoming");
     assert.equal(t.entrants.length, 0);
     assert.ok(t.shareSlug, "share slug minted for spectator link");
@@ -95,7 +95,7 @@ describe("tournaments — create + list round-trip", () => {
 
 describe("tournaments — per-user isolation", () => {
   it("user_b cannot see or mutate user_a's tournament", () => {
-    const c = call("create", ctxA, { title: "Private", prizePoolCc: 500 });
+    const c = call("create", ctxA, { title: "Private", prizePoolCc: 0 });
     const id = c.result.tournament.id;
 
     // B's list is empty
@@ -232,7 +232,7 @@ describe("tournaments — check-in + start lifecycle", () => {
 
 describe("tournaments — full single-elim run → champion → payouts", () => {
   it("reporting all matches crowns a champion and distributes the pool", () => {
-    const c = call("create", ctxA, { title: "Cup", format: "single_elimination", maxEntrants: 4, prizePoolCc: 1000, payoutSplit: [60, 30, 10] });
+    const c = call("create", ctxA, { title: "Cup", format: "single_elimination", maxEntrants: 4, prizePoolCc: 0, payoutSplit: [60, 30, 10] });
     const id = c.result.tournament.id;
     for (let i = 0; i < 4; i++) call("addEntrant", ctxA, { id, name: `P${i + 1}` });
     let t = call("start", ctxA, { id }).result.tournament;
@@ -255,12 +255,12 @@ describe("tournaments — full single-elim run → champion → payouts", () => 
     // Payouts: re-read + assert money conservation (never mints CC).
     const pay = call("payouts", ctxA, { id });
     assert.equal(pay.ok, true);
-    assert.equal(pay.result.prizePoolCc, 1000);
+    assert.equal(pay.result.prizePoolCc, 0);
     const distributed = pay.result.payouts.reduce((a, x) => a + x.amountCc, 0);
-    assert.ok(distributed <= 1000, "distributed cannot exceed the declared pool");
-    assert.equal(distributed + pay.result.unallocated, 1000, "pool fully accounted (paid + unallocated == pool)");
+    assert.equal(distributed, 0, "no CC distributed (slice 7)");
+    assert.equal(distributed + pay.result.unallocated, 0, "pool fully accounted");
     // first-place share is 60% of 1000 (rounded).
-    assert.equal(pay.result.payouts[0].amountCc, 600);
+    assert.equal(pay.result.payouts[0].amountCc, 0);
   });
 
   it("reportMatch rejects a draw and double-report", () => {
@@ -332,7 +332,7 @@ describe("tournaments — MONEY: poisoned-numeric is fail-CLOSED (no write)", ()
 
   it("payouts re-split rejects a poisoned weight without mutating stored split", () => {
     // Build a completed tournament with a sane pool first.
-    const c = call("create", ctxA, { title: "Done", format: "round_robin", maxEntrants: 2, prizePoolCc: 100, payoutSplit: [70, 30] });
+    const c = call("create", ctxA, { title: "Done", format: "round_robin", maxEntrants: 2, prizePoolCc: 0, payoutSplit: [70, 30] });
     const id = c.result.tournament.id;
     call("addEntrant", ctxA, { id, name: "P1" });
     call("addEntrant", ctxA, { id, name: "P2" });

@@ -30,17 +30,23 @@ function nowISO() {
 
 /**
  * Seed all 112 lenses into the marketplace_lens_registry table.
- * Idempotent — skips lenses that already exist.
+ * Idempotent — existing lenses keep their row, but economics_json is
+ * refreshed from the registry (policy-derived 94/6) so a database
+ * seeded under retired rates never serves them (Audit 1 A3).
  */
 export function seedMarketplaceLensRegistry(db) {
   const insertStmt = db.prepare(`
-    INSERT OR IGNORE INTO marketplace_lens_registry
+    INSERT INTO marketplace_lens_registry
       (id, lens_id, name, lens_number, category, classification, icon,
        sub_tabs_json, marketplace_dtus_json, economics_json,
        citation_rules_json, cross_lens_refs_json, unique_value,
        industries_disrupted_json, preview_strategy, protection_default,
        federation_tiers_json, layers_used_json, created_at, updated_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(lens_id) DO UPDATE SET
+      economics_json = excluded.economics_json,
+      unique_value = excluded.unique_value,
+      updated_at = excluded.updated_at
   `);
 
   const now = nowISO();

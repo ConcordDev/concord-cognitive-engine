@@ -203,12 +203,11 @@ describe("marketplace plugin checkout — real macros (submit/purchase/install)"
     // ── Fee math — pinned against the SAME (untouched) constants every
     // other creative-artifact purchase uses. If this unit had introduced a
     // parallel fee/royalty constant, these would diverge.
-    const expectedPlatformFee = Math.round(40 * CREATIVE_MARKETPLACE.PLATFORM_FEE_RATE * 100) / 100;
-    const expectedMarketplaceFee = Math.round(40 * CREATIVE_MARKETPLACE.MARKETPLACE_FEE_RATE * 100) / 100;
-    const expectedTotalFees = Math.round((expectedPlatformFee + expectedMarketplaceFee) * 100) / 100;
+    // Ruled 6% flat total (D12); the old 2%+4% split constants retired.
+    const expectedTotalFees = Math.round(40 * CREATIVE_MARKETPLACE.TOTAL_FEE_RATE * 100) / 100;
     const expectedCreatorEarnings = Math.round((40 - expectedTotalFees) * 100) / 100;
-    assert.equal(CREATIVE_MARKETPLACE.PLATFORM_FEE_RATE, 0.02);
-    assert.equal(CREATIVE_MARKETPLACE.MARKETPLACE_FEE_RATE, 0.04);
+    assert.equal(CREATIVE_MARKETPLACE.MARKETPLACE_FEE_RATE, 0.06);
+    assert.equal(CREATIVE_MARKETPLACE.TOTAL_FEE_RATE, 0.06);
     assert.equal(purchase.fees, expectedTotalFees);
     assert.equal(purchase.creatorEarnings, expectedCreatorEarnings);
     assert.equal(purchase.cascade.total, 0); // original (non-derivative) listing — no cascade
@@ -228,12 +227,12 @@ describe("marketplace plugin checkout — real macros (submit/purchase/install)"
     // unmodified by this plugin-checkout wiring). Read the exact ledger
     // row purchaseArtifact wrote instead — the precise "no double-credit"
     // check for THIS purchase.
-    const creatorRow = getLedgerRowForTest(`creative_seller:${purchase.purchaseId}`);
-    assert.ok(creatorRow, "expected a creative_seller ledger row for this purchase");
+    const creatorRow = getLedgerLegForTest(`creative:${purchase.purchaseId}`, "credit");
+    assert.ok(creatorRow, "expected a canonical seller credit leg for this purchase");
     assert.equal(creatorRow.to_user_id, creatorId);
     assert.equal(creatorRow.net, expectedCreatorEarnings);
     assert.equal(creatorRow.fee, 0); // fees were already taken on the buyer-side row, not double-charged here
-    const buyerDebitRow = getLedgerRowForTest(`creative:${purchase.purchaseId}`);
+    const buyerDebitRow = getLedgerLegForTest(`creative:${purchase.purchaseId}`, "debit");
     assert.ok(buyerDebitRow, "expected a buyer debit ledger row for this purchase");
     assert.equal(buyerDebitRow.from_user_id, buyerId);
     assert.equal(buyerDebitRow.amount, 40);
@@ -343,6 +342,14 @@ function getLedgerRowForTest(refId) {
   }
   return _reconcileDb.prepare("SELECT * FROM economy_ledger WHERE ref_id = ?").get(refId);
 }
+function getLedgerLegForTest(refId, role) {
+  if (!_reconcileDb) {
+    _reconcileDb = new Database(process.env.DB_PATH);
+  }
+  return _reconcileDb.prepare(
+    "SELECT * FROM economy_ledger WHERE ref_id = ? AND json_extract(metadata_json, '$.role') = ?",
+  ).get(refId, role);
+}
 // Same lazily-opened connection as the two helpers above, exposed directly
 // for callers that need to run a real checkAccess()/rights-enforcement
 // query against the actual on-disk DB the booted server writes to (not a
@@ -387,7 +394,7 @@ describe("plugin purchase fee sink", () => {
     );
     assert.equal(purchase.ok, true);
 
-    const feeRow = getLedgerRowForTest(`creative_fee:${purchase.purchaseId}`);
+    const feeRow = getLedgerLegForTest(`creative:${purchase.purchaseId}`, "fee");
     assert.ok(feeRow, "expected a platform-fee ledger row for this purchase");
     assert.equal(feeRow.to_user_id, PLATFORM_ACCOUNT_ID);
   });

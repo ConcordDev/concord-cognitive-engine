@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Client hosting registry",
+  "type": "object",
+  "required": ["clients"],
+  "additionalProperties": false,
+  "properties": {
+    "clients": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "container"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,62}$" },
+          "container": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,62}$" },
+          "port": { "type": ["integer", "null"], "minimum": 1024, "maximum": 65535 },
+          "enabled": { "type": "boolean", "default": true },
+          "memoryMb": { "type": "integer", "minimum": 128, "maximum": 65536 },
+          "cpus": { "type": "number", "minimum": 0.1, "maximum": 64 },
+          "healthPath": { "type": "string", "pattern": "^/\\S*$", "maxLength": 200 }
+        }
+      }
+    }
+  }
+}

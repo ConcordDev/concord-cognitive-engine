@@ -25,6 +25,10 @@ module.exports = {
           base: 'rgb(var(--lattice-base-rgb) / <alpha-value>)',
           edge: 'rgb(var(--lattice-edge-rgb) / <alpha-value>)',
           text: 'rgb(var(--lattice-text-rgb) / <alpha-value>)',
+          // Muted text (text-lattice-muted): migrated lenses already use
+          // it; undefined, the utility never compiled and muted text
+          // inherited full-strength foreground.
+          muted: 'rgb(var(--lattice-muted-rgb) / <alpha-value>)',
         },
         neon: {
           blue: '#00d4ff',
