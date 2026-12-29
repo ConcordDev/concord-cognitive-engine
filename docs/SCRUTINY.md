@@ -12,7 +12,9 @@ a DTU is `proved` only when every claim is proved (proved mixed with
 empty, or a claims field of the wrong type) is recorded as `unknown`
 (`malformed_claim`), never dropped — dropping it would let the
 remaining claims prove the DTU — and never falls back to proving the
-summary instead.
+summary instead. Claims per DTU are bounded at 1000; past that the
+excess is one explicit `claim_count_exceeded` unknown, never dropped
+into a proof of the checked claims.
 
 Routing, cheapest sound check first: a prepared SMT-LIB formalisation
 for that claim (`machine.formalisationByClaim[claim]`, or a generic
@@ -74,31 +76,47 @@ every run, steal freshness is rechecked on the displaced file so
 a heartbeating holder is linked back rather than stolen, the
 heartbeat touches only the owned inode, and a displaced
 successor lock is linked back or, if that conflicts, preserved
-aside and named rather than deleted — on release as on steal);
+aside and named rather than deleted — on release as on steal; a
+directory or FIFO at the lock path is likewise stealable by inode,
+a non-empty directory preserved aside and named, and an invalid
+pid never proves a fresh lock dead);
 corrupt state is quarantined to a `.corrupt-*` file and corrupt
 packs are reported and left byte-identical. A numeric
 counterexample is trusted from state only when it is internally
 consistent and exact-shape within the same bounds production
 writes (entry count, text lengths) — a mismatch actual outside
-tolerance, a margin whose demand exceeds capacity with no
-contradictory marker (a passing margin carrying a detail is
-never laundered into failure evidence, in production or in
-validation), or a real solver-failure shape; extra fields on a
-record or counterexample entry, and reasons contradicting the
-verdict, are rechecked. Manifest packs must resolve (real path,
-symlinks included) inside the seed directory, the directory
-scan is bounded without materialising every name, a directory
-or manifest scan past the pack cap is reported as
-`pack_scan_truncated` with counts, pack/state/manifest reads
+tolerance (one mismatch per key, never mixed with failure
+entries), a margin whose finite non-negative demand exceeds its
+capacity with a consistent utilization and no contradictory
+marker (failure entries normalise by exact key allowlist: an
+unknown marker drops the entry, so a passing margin carrying a
+detail is never laundered into failure evidence, in production
+or in validation), or a real solver-failure shape; extra fields
+on a record or counterexample entry, `not_checkable` reasons
+production does not write, and reasons contradicting the verdict
+are rechecked. Manifest packs must resolve (real path, symlinks
+included) inside the seed directory, with confinement verified
+on the opened inode at read time — a symlink swapped in after
+listing is refused unread — and the pack write pins its
+directory and destination identity, so a FIFO or directory
+swapped in during checking is preserved, never renamed over. A
+present manifest is authoritative: an invalid, outside, corrupt,
+oversized, torn, or over-cap manifest scans nothing, and only a
+missing manifest falls back to the directory scan, which is
+bounded without materialising every name; a directory or
+manifest scan past the pack cap is reported as
+`pack_scan_truncated` with counts. Pack/state/manifest reads
 stop one byte past their size bound even if the file grows
 mid-read and report `torn_read` (after bounded retries) rather
 than spliced content — torn state aborts named without
-quarantine, a torn manifest scans nothing, and a pack or state
-changed by an outside writer during the run is preserved and
-named instead of overwritten — failure/output mapping is
-scan-bounded, `__proto__`-style expected/claim keys are ordinary
-keys, state saves throttle on a doubling interval (unchanged
-state is not rewritten), and `--write` patches
+quarantine, and a pack or state changed by an outside writer
+during the run is preserved and named instead of overwritten.
+Failure/output mapping is scan-bounded, `__proto__`-style
+expected/claim keys are ordinary keys, state saves throttle on
+a doubling interval (unchanged state is not rewritten) and
+state is pruned oldest-first to its own read bound, named
+`state_pruned`, instead of growing into quarantine, and
+`--write` patches
 only the effective `meta.scrutiny` span of the raw pack text, so
 numbers keep their exact precision and duplicate keys survive.
 

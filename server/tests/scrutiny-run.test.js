@@ -5,13 +5,13 @@
  */
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, writeFile, readFile, readdir, access, symlink, mkdir, utimes, rm, stat, appendFile, link, readlink, lstat } from "node:fs/promises";
+import { mkdtemp, writeFile, readFile, readdir, access, symlink, mkdir, utimes, rm, stat, appendFile, link, readlink, lstat, realpath } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { runScrutiny, checkClaim, extractClaims, dtuHash, aggregateVerdict, patchPackText, applyScrutiny, SCRUTINY_VERSION, moveLockAside, readBoundedFile, listSeedPacksDetailed, MAX_PACKS, acquireLock, touchLockIfOwned } from "../lib/scrutiny-run.js";
+import { runScrutiny, checkClaim, extractClaims, dtuHash, aggregateVerdict, patchPackText, applyScrutiny, SCRUTINY_VERSION, moveLockAside, readBoundedFile, listSeedPacksDetailed, MAX_PACKS, MAX_CLAIMS_PER_DTU, MAX_STATE_BYTES, acquireLock, touchLockIfOwned } from "../lib/scrutiny-run.js";
 import { provePreparedSmt, persistProvenClaim, proveClaim, normalisePreparedSmt, validateSmt, runZ3, isCounterexampleModel } from "../lib/proof-gate.js";
 import { verifyClaim } from "../lib/reason-verify.js";
 import { parse, print, evaluateAst, differentiate } from "../lib/conkay/physics/solvers/math-symbolic.js";
@@ -608,9 +608,9 @@ describe("scrutiny audit cure — M5/M7 batch robustness", () => {
   it("a live lock blocks a concurrent run; stale lock is stolen", async () => {
     const dir = await seedDirWith([dtu("d1", ["Meaning is what a life makes of its limits"])]);
     const statePath = path.join(dir, "state.json");
-    await writeFile(`${statePath}.lock`, JSON.stringify({ pid: process.pid, at: new Date().toISOString() }));
+    await writeFile(`${statePath}.lock`, JSON.stringify({ pid: process.pid, at: new Date().toISOString(), token: "live" }));
     await assert.rejects(() => runScrutiny({ seedDir: dir, statePath }), /already running/);
-    await writeFile(`${statePath}.lock`, JSON.stringify({ pid: 99999999, at: new Date().toISOString() }));
+    await writeFile(`${statePath}.lock`, JSON.stringify({ pid: 4194303, at: new Date().toISOString(), token: "dead" }));
     const summary = await runScrutiny({ seedDir: dir, statePath });
     assert.equal(summary.verdicts.not_checkable, 1);
     await assert.rejects(() => access(`${statePath}.lock`), "lock released after run");
@@ -1090,8 +1090,11 @@ describe("scrutiny cure3 — F2 deep nesting and per-pack write isolation", () =
     const summary = await runScrutiny({ seedDir: dir, write: true, deps: { z3Runner: z3 } });
     assert.equal(summary.verdicts.proved, 1);
     assert.equal(summary.verdicts.not_checkable, 1, "later pack still processed after write failure");
-    assert.ok(summary.errors.some((e) => e.pack === "a.json" && /pack_write_failed/.test(e.reason)),
+    assert.ok(summary.errors.some((e) => e.pack === "a.json"
+      && /pack_changed_during_run/.test(e.reason) && /not_regular_file/.test(e.reason)),
       JSON.stringify(summary.errors));
+    assert.ok((await stat(path.join(dir, "a.json"))).isDirectory(),
+      "swapped-in directory is preserved, never renamed over");
   });
 });
 
@@ -1152,8 +1155,10 @@ describe("scrutiny cure3 — F5 FIFO and size bounds", () => {
     await writeFile(path.join(dir2, "manifest.json"),
       `${JSON.stringify({ packs: [{ file: "pack.json" }] })}${" ".repeat(2 * 1024 * 1024)}`);
     const s2 = await runScrutiny({ seedDir: dir2, write: true });
-    assert.ok(s2.errors.some((e) => e.pack === "manifest.json"), JSON.stringify(s2.errors));
-    assert.equal(s2.verdicts.not_checkable, 1, "scan fallback still finds the pack");
+    assert.ok(s2.errors.some((e) => e.pack === "manifest.json"
+      && e.reason === "manifest_too_large"), JSON.stringify(s2.errors));
+    assert.equal(s2.packs, 0, "oversized manifest scans nothing (no scan fallback)");
+    assert.equal(s2.verdicts.not_checkable, 0);
 
     const dir3 = await seedDirWith([dtu("g", ["Meaning is what a life makes of its limits"])]);
     const statePath = path.join(dir3, "state.json");
@@ -1950,5 +1955,387 @@ describe("scrutiny cure5 — bounded mapping, proto keys, torn reads", () => {
     assert.equal(summary.packs, 0, "torn manifest does not fall back to a directory scan");
     assert.ok(summary.errors.some((e) => e.reason === "manifest_torn_read"),
       JSON.stringify(summary.errors));
+  });
+});
+
+describe("scrutiny cure6 — claim count bound, quadratic routing, state bound", () => {
+  it("claims past the per-DTU bound are an explicit unknown, never dropped into proved", async () => {
+    const claims = Array.from({ length: MAX_CLAIMS_PER_DTU + 5 },
+      (_, i) => `Meaning is what a life makes of its limits ${i}`);
+    const extracted = extractClaims(dtu("d1", claims));
+    assert.equal(extracted.length, MAX_CLAIMS_PER_DTU + 1);
+    assert.match(extracted.at(-1), /claim count exceeds/);
+    const dir = await seedDirWith([dtu("d1", claims)]);
+    const summary = await runScrutiny({ seedDir: dir, write: true });
+    assert.equal(summary.verdicts.unknown, 1);
+    assert.equal(summary.verdicts.proved, 0);
+    const pack = JSON.parse(await readFile(path.join(dir, "pack.json"), "utf8"));
+    assert.equal(pack[0].meta.scrutiny.claims.length, MAX_CLAIMS_PER_DTU + 1);
+    assert.equal(pack[0].meta.scrutiny.claims.at(-1).reason, "claim_count_exceeded");
+  });
+
+  it("routing a many-claim DTU does not re-extract the claim list per claim", async () => {
+    const pad = "x".repeat(1500);
+    const claims = Array.from({ length: MAX_CLAIMS_PER_DTU },
+      (_, i) => `for all integers n, n + ${i} = n ${pad}${i}`);
+    const dir = await seedDirWith([
+      dtu("d1", claims, { machine: { smt: SMT_TRUE } }),
+    ]);
+    const started = Date.now();
+    const summary = await runScrutiny({ seedDir: dir });
+    const elapsed = Date.now() - started;
+    assert.equal(summary.dtus, 1);
+    assert.ok(elapsed < 3000,
+      `many-claim routing is linear, not quadratic (${elapsed}ms)`);
+  });
+
+  it("state is pruned to its own read bound instead of quarantined next run", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "scrutiny-"));
+    const packNames = ["a.json", "b.json"];
+    await writeFile(path.join(dir, "manifest.json"),
+      JSON.stringify({ packs: packNames.map((file) => ({ file })) }));
+    for (const [p, name] of packNames.entries()) {
+      const dtus = Array.from({ length: 750 }, (_, i) => dtu(
+        `d${p}-${i}`,
+        [`Meaning is what a life makes of its limits ${p}-${i} ${"y".repeat(6000)}`],
+      ));
+      await writeFile(path.join(dir, name), JSON.stringify(dtus));
+    }
+    const statePath = path.join(dir, "state.json");
+    const summary = await runScrutiny({ seedDir: dir, statePath });
+    assert.equal(summary.dtus, 1500);
+    assert.ok(summary.errors.some((e) => /state_pruned/.test(e.reason)),
+      JSON.stringify(summary.errors));
+    assert.ok((await stat(statePath)).size <= MAX_STATE_BYTES,
+      "persisted state fits the bound its reader enforces");
+    const rerun = await runScrutiny({ seedDir: dir, statePath });
+    assert.equal(rerun.stateRecovered, false, "pruned state is not quarantined as oversized");
+    assert.ok(rerun.skippedUnchanged > 0, "surviving records still skip");
+  });
+});
+
+describe("scrutiny cure6 — pack symlink TOCTOU read confinement", () => {
+  it("a pack swapped for an outside symlink after listing is refused unread", async () => {
+    const dir = await seedDirWith([
+      dtu("d1", ["Meaning is what a life makes of its limits"]),
+    ]);
+    const outsideDir = await mkdtemp(path.join(tmpdir(), "scrutiny-outside-"));
+    const outsidePack = path.join(outsideDir, "outside.json");
+    const outsideText = JSON.stringify([
+      dtu("evil", ["for all integers n, n + 0 = n"], { machine: { smt: SMT_TRUE } }),
+    ]);
+    await writeFile(outsidePack, outsideText);
+    const summary = await runScrutiny({
+      seedDir: dir, write: true,
+      deps: {
+        z3Runner: z3Stub({ "(+ n 0)": "unsat" }),
+        fileHooks: {
+          onPacksListed: async () => {
+            await rm(path.join(dir, "pack.json"));
+            await symlink(outsidePack, path.join(dir, "pack.json"));
+          },
+        },
+      },
+    });
+    assert.equal(summary.packs, 0);
+    assert.equal(summary.packsSkipped, 1);
+    assert.deepEqual(summary.verdicts,
+      { proved: 0, refuted: 0, unknown: 0, not_checkable: 0 },
+      "outside content is never scrutinised");
+    assert.ok(summary.errors.some((e) => e.pack === "pack.json"
+      && e.reason === "pack_path_outside_seed_dir"), JSON.stringify(summary.errors));
+    assert.equal(await readFile(outsidePack, "utf8"), outsideText,
+      "outside file untouched");
+  });
+
+  it("confinement binds the opened inode: a swap during the read never yields outside content", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "scrutiny-"));
+    const outsideDir = await mkdtemp(path.join(tmpdir(), "scrutiny-outside-"));
+    const packPath = path.join(dir, "pack.json");
+    await writeFile(packPath, "inside-content");
+    await writeFile(path.join(outsideDir, "outside.json"), "outside-content!");
+    const read = await readBoundedFile(packPath, 1024, {
+      seedReal: await realpath(dir),
+      onStat: async () => {
+        await rm(packPath);
+        await symlink(path.join(outsideDir, "outside.json"), packPath);
+      },
+    });
+    // Either the opened inside inode is read whole, or the swap
+    // is detected (torn/outside on retry) — outside bytes never
+    // come back either way.
+    assert.notEqual(read.raw, "outside-content!");
+    if (read.ok) assert.equal(read.raw, "inside-content");
+    else assert.ok(["torn_read", "outside_seed_dir"].includes(read.reason),
+      JSON.stringify(read));
+  });
+});
+
+describe("scrutiny cure6 — margin laundering, exact allowlist normalise", () => {
+  it("unknown markers are dropped with the entry, never stripped into evidence", async () => {
+    const spec = { solverId: "math.symbolic", expected: { result: 4 } };
+    const r = await checkClaim("claim", dtu("d1", [], { machine: { numericCheck: spec } }), {
+      runSelected: async () => ({
+        status: "FAIL", outputs: { result: 4 },
+        failures: [
+          { demand: 2, capacity: 1, passed: true },
+          { demand: 2, capacity: 1, verdict: "PASS" },
+          { demand: 2, capacity: 1, withinLimit: true },
+          { demand: 2, capacity: 1, basis: "within limit" },
+          { demand: 2, capacity: 1, ok: true },
+          { demand: 2, capacity: 1, met: true },
+          { demand: 1, capacity: -1 },
+          { demand: 0, capacity: -2 },
+          { demand: -1, capacity: -2 },
+          { demand: 2, capacity: 1, utilization: 100 },
+          { demand: 2, capacity: 0, utilization: 5 },
+          { demand: 2, capacity: 1, check: 123 },
+          { name: "x", detail: "y", ok: true },
+          { name: "x", detail: "y", severity: "info" },
+          { kind: "joint", reason: "failed", severity: "info" },
+          { status: "FAIL", detail: "y", passed: true },
+          { check: "real", demand: 3, capacity: 1, status: "FAIL", pass: false },
+          { name: "real", detail: "failed", pass: false },
+        ],
+      }),
+    });
+    assert.equal(r.verdict, "refuted");
+    assert.deepEqual(r.counterexample, [
+      { check: "real", demand: 3, capacity: 1 },
+      { name: "real", detail: "failed" },
+    ]);
+  });
+
+  it("planted duplicate/mixed mismatches and negative capacities are rechecked", async () => {
+    const claim = "the result is 100";
+    const spec = { solverId: "math.symbolic", expected: { result: 100, other: 2 }, tolerance: 0.01 };
+    const mismatch = { key: "result", expected: 100, actual: 102, tolerance: 0.01 };
+    const cases = [
+      { counterexample: [mismatch, mismatch], reason: "expectation_mismatch" },
+      { counterexample: [mismatch, { status: "FAIL", detail: "x" }], reason: "solver_fail" },
+      { counterexample: [{ demand: 1, capacity: -1 }], reason: "solver_fail" },
+      { counterexample: [{ demand: 2, capacity: 1, utilization: 100 }], reason: "solver_fail" },
+      { counterexample: [{ status: "FAIL", detail: "x" }], reason: "expectation_mismatch" },
+    ];
+    for (const { counterexample, reason } of cases) {
+      const planted = dtu("d1", [claim], { machine: { numericCheck: spec } });
+      const dir = await seedDirWith([planted]);
+      const statePath = path.join(dir, "state.json");
+      const hash = dtuHash(planted);
+      await writeFile(statePath, JSON.stringify({
+        version: SCRUTINY_VERSION,
+        dtus: { [`d1\u0000${hash}`]: { hash, record: {
+          verdict: "refuted", hash, version: SCRUTINY_VERSION, scope: "private",
+          checkedAt: new Date().toISOString(), engine: "math.symbolic",
+          claims: [{ claim, verdict: "refuted", formalisation: JSON.stringify(spec),
+            engine: "math.symbolic", counterexample, reason,
+            version: SCRUTINY_VERSION }],
+        } } },
+        claims: {},
+      }));
+      let calls = 0;
+      const summary = await runScrutiny({ seedDir: dir, statePath, deps: {
+        runSelected: async () => {
+          calls += 1;
+          return { status: "PASS", outputs: { result: 100, other: 2 } };
+        },
+      } });
+      assert.ok(calls > 0, `incoherent evidence rechecked: ${JSON.stringify(counterexample)}`);
+      assert.equal(summary.skippedUnchanged, 0);
+      assert.equal(summary.verdicts.proved, 1);
+    }
+  });
+});
+
+describe("scrutiny cure6 — FIFO swap flush, manifest no-scan decision", () => {
+  it("a pack swapped for a FIFO during checking is preserved, never renamed over", async () => {
+    const spec = { solverId: "math.symbolic", expected: { result: 4 } };
+    const dir = await seedDirWith([
+      dtu("d1", ["the result is 4"], { machine: { numericCheck: spec } }),
+    ]);
+    const packPath = path.join(dir, "pack.json");
+    const summary = await Promise.race([
+      runScrutiny({ seedDir: dir, write: true, deps: {
+        runSelected: async () => {
+          await rm(packPath);
+          await promisify(execFile)("mkfifo", [packPath]);
+          return { status: "PASS", outputs: { result: 4 } };
+        },
+      } }),
+      new Promise((_, reject) => setTimeout(
+        () => reject(new Error("batch hung on FIFO flush")), 8000)),
+    ]);
+    assert.equal(summary.verdicts.proved, 1);
+    assert.ok(summary.errors.some((e) => e.pack === "pack.json"
+      && /pack_changed_during_run/.test(e.reason)
+      && /not_regular_file/.test(e.reason)), JSON.stringify(summary.errors));
+    assert.ok((await stat(packPath)).isFIFO(), "FIFO survives the flush");
+  });
+
+  it("a present but invalid/outside/corrupt/over-cap manifest scans nothing", async () => {
+    const good = [dtu("g", ["Meaning is what a life makes of its limits"])];
+    const cases = [
+      { manifest: "{not json", reason: "corrupt_manifest" },
+      { manifest: JSON.stringify({ packs: {} }), reason: "invalid_manifest" },
+      { manifest: JSON.stringify({ packs: Array.from(
+        { length: MAX_PACKS + 1 }, () => ({ file: "pack.json" })) }),
+        reason: "pack_scan_truncated" },
+    ];
+    for (const { manifest, reason } of cases) {
+      const dir = await seedDirWith(good);
+      await writeFile(path.join(dir, "manifest.json"), manifest);
+      const errors = [];
+      assert.deepEqual(await listSeedPacksDetailed(dir, errors), [],
+        `${reason}: no directory-scan fallback`);
+      assert.ok(errors.some((e) => e.reason.startsWith(reason)),
+        JSON.stringify(errors));
+      const summary = await runScrutiny({ seedDir: dir, write: true });
+      assert.equal(summary.packs, 0);
+      assert.equal(summary.verdicts.not_checkable, 0,
+        "excluded pack is not processed via fallback");
+    }
+    // Outside-symlink manifest: also no scan.
+    const dir = await seedDirWith(good);
+    const outsideDir = await mkdtemp(path.join(tmpdir(), "scrutiny-outside-"));
+    await writeFile(path.join(outsideDir, "manifest.json"),
+      JSON.stringify({ packs: [{ file: "pack.json" }] }));
+    await rm(path.join(dir, "manifest.json"));
+    await symlink(path.join(outsideDir, "manifest.json"),
+      path.join(dir, "manifest.json"));
+    const errors = [];
+    assert.deepEqual(await listSeedPacksDetailed(dir, errors), []);
+    assert.ok(errors.some((e) => e.reason === "manifest_path_outside_seed_dir"),
+      JSON.stringify(errors));
+    // Genuinely missing manifest: directory scan still applies.
+    const dir2 = await seedDirWith(good);
+    await rm(path.join(dir2, "manifest.json"));
+    assert.deepEqual(await listSeedPacksDetailed(dir2, []), ["pack.json"]);
+  });
+});
+
+describe("scrutiny cure6 — minutiae: pid, directory lock, unknown bounds, reasons", () => {
+  it("invalid pids never prove a fresh lock dead; age alone stales them", async () => {
+    const dir = await seedDirWith([dtu("d1", ["Meaning is what a life makes of its limits"])]);
+    const statePath = path.join(dir, "state.json");
+    for (const pid of [-1, 0, 99999999, 1.5]) {
+      await writeFile(`${statePath}.lock`, JSON.stringify({
+        pid, at: new Date().toISOString(), token: "planted",
+      }));
+      await assert.rejects(() => runScrutiny({ seedDir: dir, statePath }),
+        /already running/, `fresh lock with pid ${pid} blocks`);
+    }
+    const old = new Date(Date.now() - 7 * 3600_000);
+    await writeFile(`${statePath}.lock`, JSON.stringify({
+      pid: -1, at: old.toISOString(), token: "planted",
+    }));
+    await utimes(`${statePath}.lock`, old, old);
+    const summary = await runScrutiny({ seedDir: dir, statePath });
+    assert.equal(summary.verdicts.not_checkable, 1, "old invalid-pid lock is stolen by age");
+  });
+
+  it("a directory or FIFO at the lock path does not wedge the run", async () => {
+    const dir = await seedDirWith([dtu("d1", ["Meaning is what a life makes of its limits"])]);
+    const statePath = path.join(dir, "state.json");
+    await mkdir(`${statePath}.lock`);
+    let summary = await runScrutiny({ seedDir: dir, statePath });
+    assert.equal(summary.verdicts.not_checkable, 1, "empty directory lock stolen");
+    await assert.rejects(() => access(`${statePath}.lock`));
+
+    await mkdir(`${statePath}.lock`);
+    await writeFile(path.join(`${statePath}.lock`, "keep.txt"), "keep me");
+    summary = await runScrutiny({ seedDir: dir, statePath });
+    assert.equal(summary.verdicts.not_checkable, 1, "non-empty directory lock stolen");
+    const notice = summary.errors.find((e) => /lock_directory_preserved/.test(e.reason));
+    assert.ok(notice, JSON.stringify(summary.errors));
+    const aside = notice.reason.split("preserved at ")[1];
+    assert.equal(await readFile(path.join(aside, "keep.txt"), "utf8"), "keep me",
+      "directory contents preserved aside, never deleted");
+
+    await promisify(execFile)("mkfifo", [`${statePath}.lock`]);
+    summary = await Promise.race([
+      runScrutiny({ seedDir: dir, statePath }),
+      new Promise((_, reject) => setTimeout(
+        () => reject(new Error("batch hung on FIFO lock")), 8000)),
+    ]);
+    assert.equal(summary.verdicts.not_checkable, 1, "FIFO lock stolen");
+  });
+
+  it("unknown records and summary ids are bounded whatever a stub returns", async () => {
+    const model = await checkClaim("for all integers n, n + 0 = n", dtu("d1", []), {
+      useModel: true,
+      verifyClaimFn: async () => ({
+        verdict: "unknown",
+        proof: {
+          verdict: "unknown", engine: "e".repeat(5000),
+          reason: "r".repeat(5000), cost: 999999,
+          counterexample: "c".repeat(200_000),
+        },
+      }),
+    });
+    assert.equal(model.verdict, "unknown");
+    assert.ok(model.engine.length <= 512, `engine bounded: ${model.engine.length}`);
+    assert.ok(model.reason.length <= 512, `reason bounded: ${model.reason.length}`);
+    assert.equal(model.counterexample, null);
+    assert.ok(model.cost <= 13, `cost bounded by reserve: ${model.cost}`);
+
+    const hugeId = "i".repeat(5000);
+    const dir = await seedDirWith([
+      dtu(hugeId, ["Meaning is what a life makes of its limits"]),
+    ]);
+    const summary = await runScrutiny({ seedDir: dir });
+    assert.ok(summary.results[0].id.length <= 512, "summary id bounded");
+    const stateText = await readFile(
+      path.join(path.dirname(dir), `${path.basename(dir)}.scrutiny-state.json`), "utf8");
+    assert.ok(!stateText.includes(hugeId), "state key does not carry the unbounded id");
+  });
+
+  it("not_checkable reasons are exact in production and cache validation", async () => {
+    const notAmenable = await checkClaim("for all integers n, n + 0 = n", dtu("d1", []), {
+      useModel: true,
+      verifyClaimFn: async () => ({ proof: { verdict: "not_amenable", reason: "whatever" } }),
+    });
+    assert.equal(notAmenable.verdict, "unknown",
+      "not_amenable contradicts the amenable-only model route: retryable");
+    assert.equal(notAmenable.cacheable, false);
+    const unformalisable = await checkClaim("for all integers n, n + 0 = n", dtu("d1", []), {
+      useModel: true,
+      verifyClaimFn: async () => ({ proof: { verdict: "unformalisable", reason: "arbitrary text" } }),
+    });
+    assert.equal(unformalisable.verdict, "not_checkable");
+    assert.equal(unformalisable.reason, "unformalisable");
+    assert.equal(unformalisable.cacheable, true);
+
+    async function plantedNotCheckable(claim, reason) {
+      const planted = dtu("d1", [claim]);
+      const dir = await seedDirWith([planted]);
+      const statePath = path.join(dir, "state.json");
+      const hash = dtuHash(planted);
+      await writeFile(statePath, JSON.stringify({
+        version: SCRUTINY_VERSION,
+        dtus: { [`d1\u0000${hash}`]: { hash, record: {
+          verdict: "not_checkable", hash, version: SCRUTINY_VERSION, scope: "private",
+          checkedAt: new Date().toISOString(), engine: null,
+          claims: [{ claim, verdict: "not_checkable", formalisation: null,
+            engine: null, counterexample: null, reason,
+            version: SCRUTINY_VERSION }],
+        } } },
+        claims: {},
+      }));
+      return runScrutiny({ seedDir: dir, statePath });
+    }
+    const prose = "Meaning is what a life makes of its limits";
+    assert.equal((await plantedNotCheckable(prose, "checker_unavailable"))
+      .skippedUnchanged, 0, "contradictory reason rechecked");
+    assert.equal((await plantedNotCheckable(prose, null))
+      .skippedUnchanged, 0, "null reason rechecked");
+    assert.equal((await plantedNotCheckable(prose, "no_formal_content"))
+      .skippedUnchanged, 1, "production reason trusted");
+    const amenable = "for all integers n, n + 0 = n";
+    const rechecked = await plantedNotCheckable(amenable, "no_formal_content");
+    assert.equal(rechecked.skippedUnchanged, 0);
+    assert.equal(rechecked.verdicts.unknown, 1,
+      "amenable claim is unknown without a model, not planted not_checkable");
+    assert.equal((await plantedNotCheckable(amenable, "explicit_unformalisable"))
+      .skippedUnchanged, 1, "earlier model unformalisable outcome trusted");
   });
 });

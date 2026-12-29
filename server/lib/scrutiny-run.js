@@ -36,7 +36,10 @@
 // counterexample retries on the next run. Deterministically invalid
 // formalisations/specs and malformed claims are decided locally at
 // zero cost and never consume the cap. Identical claims (exact text)
-// are checked once, and per-run claim/cost caps bound the work that
+// are checked once, claims per DTU are bounded (excess is an
+// explicit claim_count_exceeded unknown, and routing threads one
+// extraction through every claim instead of re-extracting per
+// claim), and per-run claim/cost caps bound the work that
 // reaches a checker; cost counts every checker run (probe, check,
 // get-model, each chain step, Lean) and every brain call, reserved
 // at worst case. A cap below a route's reserve is named
@@ -45,31 +48,49 @@
 // being old — a fresh lock with a skewed embedded time is a live
 // holder, not a stale one) keeps concurrent runs from racing
 // state/packs — a tokenless lock is stolen by inode identity only,
-// a dangling-symlink lock is stealable by inode (no holder can
-// hold through it, and treating it as absent wedged every run),
+// a dangling-symlink, directory, or FIFO lock is stealable by
+// inode (no holder can hold through it, and treating it as
+// absent wedged every run; a non-empty directory is preserved
+// aside and named, an invalid pid never proves a fresh lock
+// dead),
 // steal freshness is rechecked on the displaced file, the
 // heartbeat touches only the owned inode through a verified
 // handle, and a displaced successor lock is linked back or, on
 // conflict, preserved aside and named — on release as on steal —
 // never deleted; corrupt state/pack files are
 // quarantined/reported, never silently overwritten; manifest
-// packs must resolve inside the seed dir (symlinks included), the
-// directory scan itself is bounded (opendir, first MAX_PACKS
-// names kept) and scan truncation past the pack cap is reported
-// with counts; pack/state/manifest reads are regular-file-only,
+// packs must resolve inside the seed dir (symlinks included) —
+// confinement is verified on the opened inode at read time, not
+// only at listing, so a symlink swapped in between is refused
+// unread, and the pack write pins its directory and destination
+// identity (a FIFO/directory swapped in during checking is
+// preserved, never renamed over); a present manifest is
+// authoritative, so an invalid/outside/corrupt/oversized/over-cap
+// manifest scans nothing and only a missing one falls back to
+// the directory scan, which is itself bounded (opendir, first
+// MAX_PACKS names kept) with truncation past the pack cap
+// reported with counts; pack/state/manifest reads are
+// regular-file-only,
 // size-bounded in the read itself, and torn-read-checked (a file
 // changing mid-read retries, then reports torn_read with no
 // spliced content — torn state aborts named instead of being
-// quarantined away from its writer, a torn manifest scans
-// nothing, and pack/state changed by an outside writer during
-// the run are preserved and named rather than overwritten);
-// failure-evidence and output mapping are scan-bounded, margin-
-// shaped evidence counts only when demand > capacity with no
-// contradictory marker, records/counterexamples are exact-shape
-// with cache validation mirroring every production bound, and
-// "__proto__"-style keys are ordinary keys throughout; state
-// saves throttle on a doubling interval and unchanged state is
-// not rewritten; and pack rewrites patch only the meta.scrutiny
+// quarantined away from its writer, and pack/state changed by
+// an outside writer during the run are preserved and named
+// rather than overwritten); failure-evidence and output mapping
+// are scan-bounded, failure entries normalise by exact key
+// allowlist (unknown markers drop the entry, never strip into
+// evidence), margin-shaped evidence counts only when finite
+// non-negative demand exceeds capacity with a consistent
+// utilization, mismatch counterexamples are one per key and
+// never mix with failure entries, not_checkable reasons are
+// exact, unknown-record fields are bounded like cached ones,
+// records/counterexamples are exact-shape with cache validation
+// mirroring every production bound, and "__proto__"-style keys
+// are ordinary keys throughout; state saves throttle on a
+// doubling interval, unchanged state is not rewritten, and
+// state is pruned oldest-first to its own read bound (named
+// state_pruned) instead of growing into quarantine; and pack
+// rewrites patch only the meta.scrutiny
 // span of the raw text, preserving a non-object meta untouched
 // instead of replacing it.
 //
@@ -84,7 +105,7 @@
 // pre-planted meta.scrutiny in a pack is never trusted at all.
 
 import { createHash, randomUUID } from "node:crypto";
-import { rename, opendir, mkdir, open, unlink, stat, realpath, lstat, link, readlink, symlink } from "node:fs/promises";
+import { rename, opendir, mkdir, open, unlink, stat, realpath, lstat, link, readlink, symlink, rmdir } from "node:fs/promises";
 import { constants as fsConstants } from "node:fs";
 import path from "node:path";
 import {
@@ -175,6 +196,16 @@ export function dtuHash(dtu) {
   return hashValue(copy);
 }
 
+// Per-DTU claim bound. A pack is size-bounded, but one DTU could
+// still carry hundreds of thousands of tiny claims: extracting,
+// routing, validating, and recording each one made the batch (and
+// the state/pack record, which repeats every claim) grow without
+// a named limit, and re-extracting the claim list per claim made
+// routing quadratic in the claim count. Past the bound the excess
+// is one explicit unknown sentinel — never silently dropped into
+// a proof of the claims that were checked.
+export const MAX_CLAIMS_PER_DTU = 1000;
+
 function malformedLabel(source, value) {
   const kind = value === null ? "null"
     : Array.isArray(value) ? "array"
@@ -195,12 +226,33 @@ export function extractClaimEntries(dtu) {
   if (!isPlainObject(dtu)) return [];
   const entries = [];
   const seen = new Set();
+  let truncated = false;
+  // Returns false once the bound is exceeded (sentinel recorded):
+  // scanning stops there, so extraction stays linear in the bound,
+  // not in a hostile claim array. Duplicates of an already-seen
+  // claim do not count toward the bound.
+  const pushEntry = (entry) => {
+    if (truncated) return false;
+    if (entries.length >= MAX_CLAIMS_PER_DTU) {
+      truncated = true;
+      entries.push({
+        claim: `[claim count exceeds ${MAX_CLAIMS_PER_DTU}: remaining claims not checked]`,
+        malformed: true,
+        reason: "claim_count_exceeded",
+      });
+      return false;
+    }
+    entries.push(entry);
+    return true;
+  };
   const pushValid = (claim) => {
-    if (!seen.has(claim)) { seen.add(claim); entries.push({ claim, malformed: false }); }
+    if (seen.has(claim)) return !truncated;
+    seen.add(claim);
+    return pushEntry({ claim, malformed: false });
   };
-  const pushMalformed = (source, value) => {
-    entries.push({ claim: malformedLabel(source, value), malformed: true });
-  };
+  const pushMalformed = (source, value) => pushEntry(
+    { claim: malformedLabel(source, value), malformed: true },
+  );
   const pushField = (source, value) => {
     if (value === undefined || value === null) return; // absent field
     if (typeof value === "string") {
@@ -209,10 +261,13 @@ export function extractClaimEntries(dtu) {
       return;
     }
     if (!Array.isArray(value)) { pushMalformed(source, value); return; }
-    value.forEach((c, i) => {
-      if (typeof c === "string" && c.trim()) pushValid(c.trim());
-      else pushMalformed(`${source}[${i}]`, c);
-    });
+    for (let i = 0; i < value.length; i += 1) {
+      const c = value[i];
+      const keepGoing = typeof c === "string" && c.trim()
+        ? pushValid(c.trim())
+        : pushMalformed(`${source}[${i}]`, c);
+      if (!keepGoing) return;
+    }
   };
   if (dtu.core !== undefined && dtu.core !== null && !isPlainObject(dtu.core)) {
     pushMalformed("core", dtu.core);
@@ -220,7 +275,7 @@ export function extractClaimEntries(dtu) {
   }
   const core = isPlainObject(dtu.core) ? dtu.core : {};
   pushField("core.claims", core.claims);
-  pushField("core.invariants", core.invariants);
+  if (!truncated) pushField("core.invariants", core.invariants);
   if (entries.length) return entries;
   const summary = isPlainObject(dtu.human) ? dtu.human.summary : undefined;
   if (typeof summary === "string" && summary.trim()) pushValid(summary.trim());
@@ -243,13 +298,16 @@ function machineOf(dtu) {
 // or the DTU has exactly this one claim to check. Direct checkClaim
 // calls on a DTU with no extracted claims are the caller naming the
 // claim explicitly, so the generic form applies there too.
-function genericApplies(dtu, claim, appliesTo) {
+function genericApplies(dtu, claim, appliesTo, entries = null) {
   if (typeof appliesTo === "string" && appliesTo) return appliesTo === claim;
-  const claims = extractClaims(dtu);
-  return claims.length === 0 || (claims.length === 1 && claims[0] === claim);
+  // The batch threads its one extraction through every routing /
+  // validation call for the DTU (deps.claimEntries): re-extracting
+  // the whole claim list per claim was quadratic in claim count.
+  const claims = Array.isArray(entries) ? entries : extractClaimEntries(dtu);
+  return claims.length === 0 || (claims.length === 1 && claims[0].claim === claim);
 }
 
-function preparedSmtFor(dtu, claim) {
+function preparedSmtFor(dtu, claim, entries = null) {
   const m = machineOf(dtu);
   const scrutiny = isPlainObject(m.scrutiny) ? m.scrutiny : {};
   for (const byClaim of [scrutiny.formalisationByClaim, scrutiny.smtByClaim,
@@ -262,9 +320,9 @@ function preparedSmtFor(dtu, claim) {
     }
   }
   for (const v of [scrutiny.smt, scrutiny.formalisation, m.smt, m.formalisation]) {
-    if (typeof v === "string" && v.trim() && genericApplies(dtu, claim, null)) return v;
+    if (typeof v === "string" && v.trim() && genericApplies(dtu, claim, null, entries)) return v;
     if (isPlainObject(v) && typeof v.smt === "string" && v.smt.trim()
-      && genericApplies(dtu, claim, v.appliesTo || v.claim)) return v.smt;
+      && genericApplies(dtu, claim, v.appliesTo || v.claim, entries)) return v.smt;
   }
   return null;
 }
@@ -276,7 +334,7 @@ function usableNumericSpec(spec) {
   return null;
 }
 
-function numericSpecFor(dtu, claim) {
+function numericSpecFor(dtu, claim, entries = null) {
   const m = machineOf(dtu);
   const scrutiny = isPlainObject(m.scrutiny) ? m.scrutiny : {};
   for (const byClaim of [scrutiny.numericCheckByClaim, m.numericCheckByClaim]) {
@@ -284,7 +342,7 @@ function numericSpecFor(dtu, claim) {
   }
   for (const spec of [scrutiny.numericCheck, m.numericCheck]) {
     const usable = usableNumericSpec(spec);
-    if (usable && genericApplies(dtu, claim, usable.appliesTo || usable.claim)) return usable;
+    if (usable && genericApplies(dtu, claim, usable.appliesTo || usable.claim, entries)) return usable;
   }
   return null;
 }
@@ -389,59 +447,89 @@ function outsideTolerance(actual, expected, tolerance) {
 // as if they were evidence.
 //
 // A margin-shaped entry (demand/capacity/utilization present) is
-// evidence only when it actually fails: finite demand > capacity
-// and no contradictory marker. A passing margin carrying a detail
-// ("within limit") must not be laundered into a named failure by
-// stripping the numbers that show it passes, a failing margin
-// with utilization <= 1 or status PASS is self-contradictory, and
-// a PASS/WARN entry is never failure evidence whatever else it
-// carries. Mixed shapes (margin + detail/kind, mismatch fields,
-// outputs) are dropped, not stripped into a cleaner shape.
+// evidence only when it actually fails: finite non-negative demand
+// exceeding a finite non-negative capacity (a negative capacity
+// "fails" every demand and proves nothing), a utilization that
+// agrees with demand/capacity when present, and no contradictory
+// marker. A passing margin carrying a detail ("within limit") must
+// not be laundered into a named failure by stripping the numbers
+// that show it passes, and a PASS/WARN entry is never failure
+// evidence whatever else it carries. Every shape is an exact key
+// allowlist: an unknown marker ({ passed: true }, { verdict:
+// "PASS" }, { withinLimit: true }, a basis, anything unlisted) is
+// dropped with the entry, never stripped away to leave a cleaner
+// failure behind — stripping unknown fields is exactly how a
+// passing/qualified result was laundered into evidence. Known
+// boolean markers (pass/ok/met) must be false; present text fields
+// must be usable text, not silently discarded.
+const FAILURE_MARKERS = ["status", "pass", "ok", "met"];
+function failureMarkersOk(entry) {
+  if (Object.hasOwn(entry, "status") && entry.status !== "FAIL") return false;
+  return ["pass", "ok", "met"].every(
+    (k) => !Object.hasOwn(entry, k) || entry[k] === false,
+  );
+}
+function onlyKeys(entry, allowed) {
+  return Object.keys(entry).every((k) => allowed.includes(k));
+}
+function marginNumbersOk(demand, capacity, utilization) {
+  if (!Number.isFinite(demand) || !Number.isFinite(capacity)
+    || demand < 0 || capacity < 0 || demand <= capacity) return false;
+  if (utilization === undefined) return true;
+  if (!Number.isFinite(utilization) || utilization <= 1 || capacity === 0) return false;
+  const ratio = demand / capacity;
+  return Math.abs(utilization - ratio) <= Math.max(0.001, ratio * 0.01);
+}
 function normaliseFailureEntry(entry) {
   if (nonEmptyString(entry)) {
     return { status: "FAIL", detail: capText(entry, MAX_DETAIL_TEXT) };
   }
   if (!isPlainObject(entry)) return null;
   const has = (k) => Object.hasOwn(entry, k);
+  if (!failureMarkersOk(entry)) return null;
   if (has("demand") || has("capacity") || has("utilization")) {
-    if (!Number.isFinite(entry.demand) || !Number.isFinite(entry.capacity)
-      || entry.demand <= entry.capacity) return null;
-    if (has("utilization")
-      && (!Number.isFinite(entry.utilization) || entry.utilization <= 1)) return null;
-    if (has("status") && entry.status !== "FAIL") return null;
-    if (has("detail") || has("kind") || has("reason") || has("key")
-      || has("expected") || has("actual") || has("outputs")) return null;
+    if (!onlyKeys(entry, ["check", "name", "demand", "capacity", "unit",
+      "utilization", ...FAILURE_MARKERS])) return null;
+    if (!marginNumbersOk(entry.demand, entry.capacity,
+      has("utilization") ? entry.utilization : undefined)) return null;
+    for (const k of ["check", "name", "unit"]) {
+      if (has(k) && !nonEmptyString(entry[k])) return null;
+    }
     const out = {};
-    if (nonEmptyString(entry.check)) out.check = capText(entry.check, MAX_LABEL_TEXT);
-    if (nonEmptyString(entry.name)) out.name = capText(entry.name, MAX_LABEL_TEXT);
+    if (has("check")) out.check = capText(entry.check, MAX_LABEL_TEXT);
+    if (has("name")) out.name = capText(entry.name, MAX_LABEL_TEXT);
     out.demand = entry.demand;
     out.capacity = entry.capacity;
-    if (nonEmptyString(entry.unit)) out.unit = capText(entry.unit, MAX_UNIT_TEXT);
-    if (Number.isFinite(entry.utilization)) out.utilization = entry.utilization;
+    if (has("unit")) out.unit = capText(entry.unit, MAX_UNIT_TEXT);
+    if (has("utilization")) out.utilization = entry.utilization;
     return out;
   }
   // Mismatch/outputs shapes are computed by checkNumeric itself,
   // never taken from a solver's failure list.
   if (has("key") || has("expected") || has("actual") || has("outputs")) return null;
-  if (has("status") && entry.status !== "FAIL") return null;
-  const named = (nonEmptyString(entry.name) || nonEmptyString(entry.check))
-    && nonEmptyString(entry.detail);
-  const kinded = nonEmptyString(entry.kind) && nonEmptyString(entry.reason);
-  if (named && !has("kind") && !has("reason")) {
+  const named = (has("name") || has("check")) && has("detail")
+    && onlyKeys(entry, ["name", "check", "detail", ...FAILURE_MARKERS]);
+  if (named) {
+    if ((has("name") && !nonEmptyString(entry.name))
+      || (has("check") && !nonEmptyString(entry.check))
+      || !nonEmptyString(entry.detail)) return null;
     const out = {};
-    if (nonEmptyString(entry.name)) out.name = capText(entry.name, MAX_LABEL_TEXT);
-    if (nonEmptyString(entry.check)) out.check = capText(entry.check, MAX_LABEL_TEXT);
+    if (has("name")) out.name = capText(entry.name, MAX_LABEL_TEXT);
+    if (has("check")) out.check = capText(entry.check, MAX_LABEL_TEXT);
     out.detail = capText(entry.detail, MAX_DETAIL_TEXT);
     return out;
   }
-  if (kinded && !has("name") && !has("check") && !has("detail")) {
+  if (has("kind") && has("reason")
+    && onlyKeys(entry, ["kind", "reason", ...FAILURE_MARKERS])) {
+    if (!nonEmptyString(entry.kind) || !nonEmptyString(entry.reason)) return null;
     return {
       kind: capText(entry.kind, MAX_LABEL_TEXT),
       reason: capText(entry.reason, MAX_DETAIL_TEXT),
     };
   }
-  if (entry.status === "FAIL" && nonEmptyString(entry.detail)
-    && !has("name") && !has("check") && !has("kind") && !has("reason")) {
+  if (entry.status === "FAIL" && has("detail")
+    && onlyKeys(entry, ["status", "detail", ...FAILURE_MARKERS])) {
+    if (!nonEmptyString(entry.detail)) return null;
     return { status: "FAIL", detail: capText(entry.detail, MAX_DETAIL_TEXT) };
   }
   return null;
@@ -599,7 +687,7 @@ async function checkNumeric(spec, deps) {
 
 /** Routing decision + worst-case cost reserve for one claim. */
 export function routeFor(claim, dtu, deps = {}) {
-  const smt = preparedSmtFor(dtu, claim);
+  const smt = preparedSmtFor(dtu, claim, deps.claimEntries);
   if (smt) {
     // Deterministically invalid formalisations are decided locally,
     // before any checker run: they are unknown at zero cost and must
@@ -611,7 +699,7 @@ export function routeFor(claim, dtu, deps = {}) {
     }
     return { kind: "prepared", estimate: 2 };
   }
-  const spec = numericSpecFor(dtu, claim);
+  const spec = numericSpecFor(dtu, claim, deps.claimEntries);
   if (spec) {
     const invalid = validateNumericSpec(spec);
     if (invalid) return { kind: "numeric", estimate: 0, invalid: true, reason: invalid };
@@ -633,10 +721,14 @@ export async function checkClaim(claim, dtu, deps = {}) {
   const route = routeFor(claim, dtu, deps);
   try {
     if (route.kind === "prepared") {
-      const smt = preparedSmtFor(dtu, claim);
+      const smt = preparedSmtFor(dtu, claim, deps.claimEntries);
       const r = await provePreparedSmt(smt, { claim, z3Runner: deps.z3Runner, z3Path: deps.z3Path });
-      out.formalisation = r.formalisation || null;
-      out.engine = r.engine || "z3";
+      // Unknown records are written to the pack too: every field
+      // is bounded exactly as a cached record's would be, whatever
+      // a checker stub returns.
+      out.formalisation = typeof r.formalisation === "string"
+        && r.formalisation.length <= 20_000 ? r.formalisation : null;
+      out.engine = nonEmptyString(r.engine) ? capText(r.engine, MAX_LABEL_TEXT) : "z3";
       out.counterexample = typeof r.counterexample === "string"
         && r.counterexample.length <= MAX_MODEL_COUNTEREXAMPLE_TEXT
         ? r.counterexample : null;
@@ -651,7 +743,9 @@ export async function checkClaim(claim, dtu, deps = {}) {
       else if (r.verdict === "unavailable") {
         out.verdict = "unknown"; out.reason = capReason(r.reason) || "checker_unavailable";
       } else if (r.verdict === "unformalisable") {
-        out.verdict = "not_checkable"; out.reason = capReason(r.reason) || "unformalisable";
+        out.verdict = "not_checkable";
+        out.reason = r.reason === "explicit_unformalisable"
+          ? "explicit_unformalisable" : "unformalisable";
         out.formalisation = null; out.engine = null; out.counterexample = null;
       } else {
         out.verdict = "unknown";
@@ -663,16 +757,17 @@ export async function checkClaim(claim, dtu, deps = {}) {
           out.reason = out.reason === "unknown" ? "formalisation_missing" : out.reason;
         }
       }
-      const cost = Number.isInteger(r.cost) ? r.cost : route.estimate;
+      const cost = Number.isInteger(r.cost) && r.cost >= 0 && r.cost <= route.estimate
+        ? r.cost : route.estimate;
       return { ...out, cost, cacheable: out.verdict === "proved" || out.verdict === "refuted" };
     }
 
     if (route.kind === "numeric") {
-      const spec = numericSpecFor(dtu, claim);
+      const spec = numericSpecFor(dtu, claim, deps.claimEntries);
       const r = await checkNumeric(spec, deps);
       let formalisation = null;
       try { formalisation = JSON.stringify(spec); } catch { formalisation = null; }
-      const verdict = r.verdict === "refuted" && !validNumericCounterexample(r.counterexample, spec)
+      const verdict = r.verdict === "refuted" && !validNumericCounterexample(r.counterexample, spec, r.reason)
         ? "unknown" : r.verdict;
       return {
         ...out, ...r, verdict,
@@ -707,7 +802,8 @@ export async function checkClaim(claim, dtu, deps = {}) {
     const proof = isPlainObject(r?.proof) ? r.proof : {};
     const rawFormalisation = typeof (proof.formalisation || proof.smt) === "string"
       && (proof.formalisation || proof.smt).trim() ? (proof.formalisation || proof.smt) : null;
-    out.engine = proof.engine || proof.verifier || null;
+    const rawEngine = proof.engine || proof.verifier || null;
+    out.engine = nonEmptyString(rawEngine) ? capText(rawEngine, MAX_LABEL_TEXT) : null;
     out.counterexample = typeof proof.counterexample === "string"
       && proof.counterexample.length <= MAX_MODEL_COUNTEREXAMPLE_TEXT
       ? proof.counterexample : null;
@@ -724,9 +820,15 @@ export async function checkClaim(claim, dtu, deps = {}) {
       && proof.counterexample == null) out.verdict = "proved";
     else if (proofVerdict === "refuted" && out.formalisation && out.engine === "z3"
       && isCounterexampleModel(out.counterexample, out.formalisation)) out.verdict = "refuted";
-    else if (proofVerdict === "not_amenable" || proofVerdict === "unformalisable") {
+    else if (proofVerdict === "unformalisable") {
+      // Exact reasons only, mirroring cache validation: an
+      // arbitrary proof reason is not a not_checkable verdict.
+      // not_amenable here contradicts this module's own amenability
+      // gate (the model route is amenable-only), so it falls
+      // through to unknown/retryable below, never a frozen record.
       out.verdict = "not_checkable";
-      out.reason = capReason(proof.reason) || proofVerdict;
+      out.reason = proof.reason === "explicit_unformalisable"
+        ? "explicit_unformalisable" : "unformalisable";
       out.formalisation = null;
       out.engine = null;
       out.counterexample = null;
@@ -739,7 +841,8 @@ export async function checkClaim(claim, dtu, deps = {}) {
           || (proofVerdict === "proven" || proofVerdict === "refuted"
             ? "formalisation_missing" : capReason(proofVerdict) || "unknown");
     }
-    const cost = Number.isInteger(proof.cost) && proof.cost >= 0 ? proof.cost
+    const cost = Number.isInteger(proof.cost) && proof.cost >= 0
+      && proof.cost <= route.estimate ? proof.cost
       : out.verdict === "proved" ? 7 : out.verdict === "refuted" ? 8 : route.estimate;
     return {
       ...out, cost,
@@ -812,11 +915,22 @@ function validClaimRecord(r, claim, ctx = null) {
   if (r.claim !== claim || r.version !== SCRUTINY_VERSION) return false;
   if (!VERDICTS.includes(r.verdict) || r.verdict === "unknown") return false;
   if (r.reason !== null && !boundedText(r.reason, MAX_REASON_TEXT)) return false;
-  const route = ctx ? routeFor(claim, ctx.dtu, ctx.deps) : null;
+  const route = ctx
+    ? routeFor(claim, ctx.dtu, ctx.entries
+      ? { ...ctx.deps, claimEntries: ctx.entries } : ctx.deps)
+    : null;
   if (r.verdict === "not_checkable") {
     if (r.formalisation !== null || r.engine !== null || r.counterexample !== null) return false;
-    // Prepared/numeric routes never produce not_checkable.
-    return !route || (route.kind !== "prepared" && route.kind !== "numeric");
+    // Prepared/numeric routes never produce not_checkable, and the
+    // reason must be one production actually writes for this
+    // claim's amenability: a non-amenable claim is
+    // no_formal_content, an amenable one a model unformalisable
+    // outcome. A planted reason (checker_unavailable, proved, a
+    // null) is rechecked, never trusted as a verdict.
+    if (route && (route.kind === "prepared" || route.kind === "numeric")) return false;
+    return classifyAmenable(claim).amenable
+      ? ["unformalisable", "explicit_unformalisable"].includes(r.reason)
+      : r.reason === "no_formal_content";
   }
   // proved | refuted. Reason must not contradict the verdict/route:
   // numeric proved is null|solver_warn, numeric refuted names its
@@ -826,23 +940,23 @@ function validClaimRecord(r, claim, ctx = null) {
     if (!reasons.includes(r.reason)) return false;
   } else if (r.reason !== null) return false;
   if (!(typeof r.formalisation === "string" && r.formalisation.trim())) return false;
-  if (!(typeof r.engine === "string" && r.engine.trim())) return false;
+  if (!boundedText(r.engine, MAX_LABEL_TEXT)) return false;
   if (r.verdict === "proved" && r.counterexample !== null) return false;
   if (r.verdict === "refuted" && !hasCounterexample(r.counterexample)) return false;
   if (route?.kind === "prepared") {
     return r.engine === "z3"
-      && r.formalisation === normalisePreparedSmt(preparedSmtFor(ctx.dtu, claim))
+      && r.formalisation === normalisePreparedSmt(preparedSmtFor(ctx.dtu, claim, ctx.entries))
       && (r.verdict !== "refuted"
         || validModelCounterexample(r.counterexample, r.formalisation));
   }
   if (route?.kind === "numeric") {
-    const spec = numericSpecFor(ctx.dtu, claim);
+    const spec = numericSpecFor(ctx.dtu, claim, ctx.entries);
     if (!spec || validateNumericSpec(spec)) return false;
     let formalisation = null;
     try { formalisation = JSON.stringify(spec); } catch { return false; }
     return r.formalisation === formalisation
       && r.engine === (Array.isArray(spec.chain) ? "solver-chain" : spec.solverId)
-      && (r.verdict !== "refuted" || validNumericCounterexample(r.counterexample, spec));
+      && (r.verdict !== "refuted" || validNumericCounterexample(r.counterexample, spec, r.reason));
   }
   // Model route, or a free route reusing an earlier model verdict
   // (model use off this run). A non-amenable claim can never have
@@ -873,11 +987,21 @@ function validClaimRecord(r, claim, ctx = null) {
 // marker carrying a detail or exactly the expected outputs. Bare
 // or mixed shapes — { name }, { detail }, { demand }, a passing
 // margin, { status: "FAIL" } alone, a raw string — prove nothing.
-function validNumericCounterexample(counterexample, spec) {
+function validNumericCounterexample(counterexample, spec, reason = null) {
   if (!Array.isArray(counterexample) || !counterexample.length
     || counterexample.length > MAX_COUNTEREXAMPLE_ENTRIES) return false;
   const tolerance = spec.tolerance === undefined ? 1e-9 : spec.tolerance;
   const expectedKeys = Object.keys(spec.expected);
+  // Production coherence: mismatches are one per expected key
+  // (never duplicated), and they never mix with failure entries —
+  // checkNumeric records mismatches OR solver failures OR the
+  // outputs marker. expectation_mismatch is mismatches only.
+  const mismatchKeys = counterexample
+    .filter((e) => isPlainObject(e) && Object.hasOwn(e, "key"))
+    .map((e) => e.key);
+  if (new Set(mismatchKeys).size !== mismatchKeys.length) return false;
+  if (mismatchKeys.length && mismatchKeys.length !== counterexample.length) return false;
+  if (reason === "expectation_mismatch" && !mismatchKeys.length) return false;
   return counterexample.every((entry) => {
     if (!isPlainObject(entry)) return false;
     const keys = Object.keys(entry);
@@ -894,13 +1018,10 @@ function validNumericCounterexample(counterexample, spec) {
     if (Object.hasOwn(entry, "demand") || Object.hasOwn(entry, "capacity")
       || Object.hasOwn(entry, "utilization")) {
       return only(["check", "name", "demand", "capacity", "unit", "utilization"])
-        && Number.isFinite(entry.demand) && Number.isFinite(entry.capacity)
-        && entry.demand > entry.capacity
+        && marginNumbersOk(entry.demand, entry.capacity, entry.utilization)
         && (entry.check === undefined || boundedText(entry.check, MAX_LABEL_TEXT))
         && (entry.name === undefined || boundedText(entry.name, MAX_LABEL_TEXT))
-        && (entry.unit === undefined || boundedText(entry.unit, MAX_UNIT_TEXT))
-        && (entry.utilization === undefined
-          || (Number.isFinite(entry.utilization) && entry.utilization > 1));
+        && (entry.unit === undefined || boundedText(entry.unit, MAX_UNIT_TEXT));
     }
     if ((Object.hasOwn(entry, "name") || Object.hasOwn(entry, "check"))
       && Object.hasOwn(entry, "detail")) {
@@ -929,6 +1050,26 @@ function validNumericCounterexample(counterexample, spec) {
   });
 }
 
+// DTU-level engine summary, bounded: a thousand claims with
+// distinct solver ids must not mint an unbounded engine string.
+// Production and cache validation share this exact form.
+const MAX_ENGINE_SUMMARY_TEXT = 2000;
+function engineSummary(results) {
+  const joined = [...new Set(results.map((r) => r.engine).filter(Boolean))].join(",");
+  return joined ? capText(joined, MAX_ENGINE_SUMMARY_TEXT) : null;
+}
+
+// checkedAt as production writes it: a parseable timestamp within
+// the validation bound, whatever an injected clock returns.
+function boundedCheckedAt(now) {
+  let value = null;
+  try { value = now(); } catch { value = null; }
+  return typeof value === "string" && value.length <= 64
+    && Number.isFinite(Date.parse(value))
+    ? value
+    : new Date().toISOString();
+}
+
 function validDtuRecord(record, hash, claims, ctx = null) {
   if (!isPlainObject(record) || !exactKeys(record, DTU_RECORD_KEYS)) return false;
   if (record.version !== SCRUTINY_VERSION || record.hash !== hash) return false;
@@ -938,8 +1079,7 @@ function validDtuRecord(record, hash, claims, ctx = null) {
     || !Number.isFinite(Date.parse(record.checkedAt))) return false;
   if (!Array.isArray(record.claims) || record.claims.length !== claims.length) return false;
   if (!record.claims.every((r, i) => validClaimRecord(r, claims[i], ctx))) return false;
-  const engines = [...new Set(record.claims.map((r) => r.engine).filter(Boolean))].join(",") || null;
-  if ((record.engine ?? null) !== engines) return false;
+  if ((record.engine ?? null) !== engineSummary(record.claims)) return false;
   return record.verdict === aggregateVerdict(record.claims);
 }
 
@@ -951,13 +1091,13 @@ function claimCacheKey(claim, dtu, deps) {
     // (P(n) and p(n) are different claims).
     claim,
     kind: route.kind,
-    smt: route.kind === "prepared" ? preparedSmtFor(dtu, claim) : null,
-    numeric: route.kind === "numeric" ? numericSpecFor(dtu, claim) : null,
+    smt: route.kind === "prepared" ? preparedSmtFor(dtu, claim, deps.claimEntries) : null,
+    numeric: route.kind === "numeric" ? numericSpecFor(dtu, claim, deps.claimEntries) : null,
   });
 }
 
 function validCachedClaim(entry, claim, dtu, deps) {
-  return validClaimRecord(entry, claim, { dtu, deps });
+  return validClaimRecord(entry, claim, { dtu, deps, entries: deps.claimEntries });
 }
 
 // ── Files: atomic writes, quarantine, locking ───────────────────────────────
@@ -976,10 +1116,62 @@ async function writeTextAtomic(file, text) {
   }
 }
 
-async function writeJsonAtomic(file, value) {
-  const text = `${JSON.stringify(value, null, 2)}\n`;
-  await writeTextAtomic(file, text);
-  return text;
+// Pack write with the destination directory pinned by an open
+// handle: the parent must still resolve inside the seed dir to
+// the very directory the handle holds, the destination must
+// still be the regular file that was read (dev+ino — a FIFO,
+// directory, symlink, or replacement swapped in during checking
+// is refused, never renamed over), and the tmp+rename happens
+// through /proc/self/fd/<dirfd> where available so a directory
+// swapped after verification cannot redirect the write outside.
+// Without /proc the verified path is used (the identity check
+// still binds the destination at verification time).
+// Returns { ok: true } | { ok: false, reason }.
+export async function writeConfinedPackAtomic(seedReal, realFile, text, expected) {
+  const parent = path.dirname(realFile);
+  const base = path.basename(realFile);
+  let dirHandle;
+  try {
+    dirHandle = await open(parent, fsConstants.O_RDONLY | (fsConstants.O_NONBLOCK || 0));
+  } catch (e) {
+    return { ok: false, reason: `pack_write_failed:${String(e?.message || e).slice(0, 120)}` };
+  }
+  try {
+    const dirInfo = await dirHandle.stat();
+    if (!dirInfo.isDirectory()) return { ok: false, reason: "pack_changed_during_run" };
+    let parentReal;
+    try { parentReal = await realpath(parent); } catch {
+      return { ok: false, reason: "pack_changed_during_run" };
+    }
+    const rel = path.relative(seedReal, parentReal);
+    const parentStat = await stat(parentReal).catch(() => null);
+    if ((rel && (rel === ".." || rel.startsWith(`..${path.sep}`)
+      || path.isAbsolute(rel)))
+      || !parentStat || parentStat.ino !== dirInfo.ino
+      || parentStat.dev !== dirInfo.dev) {
+      return { ok: false, reason: "pack_path_outside_seed_dir" };
+    }
+    let pinnedParent = parent;
+    const procParent = `/proc/self/fd/${dirHandle.fd}`;
+    try {
+      const procStat = await stat(procParent);
+      if (procStat.ino === dirInfo.ino && procStat.dev === dirInfo.dev) {
+        pinnedParent = procParent;
+      }
+    } catch { /* no /proc: verified path fallback */ }
+    const dest = path.join(pinnedParent, base);
+    const destEntry = await lstat(dest).catch(() => null);
+    if (!destEntry || !destEntry.isFile()
+      || destEntry.ino !== expected.ino || destEntry.dev !== expected.dev) {
+      return { ok: false, reason: "pack_changed_during_run" };
+    }
+    await writeTextAtomic(dest, text);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, reason: `pack_write_failed:${String(e?.message || e).slice(0, 120)}` };
+  } finally {
+    try { await dirHandle.close(); } catch { /* already closed */ }
+  }
 }
 
 // Summary errors are bounded: one hostile pack/manifest must not
@@ -987,7 +1179,15 @@ async function writeJsonAtomic(file, value) {
 // named once in the list, never silent.
 const MAX_SUMMARY_ERRORS = 1000;
 function pushBoundedError(errors, entry) {
-  if (errors.length < MAX_SUMMARY_ERRORS) { errors.push(entry); return; }
+  if (errors.length < MAX_SUMMARY_ERRORS) {
+    // Entry size is bounded too, not only the count: a manifest
+    // pack name or a path in a reason must not bloat the report.
+    errors.push({
+      pack: typeof entry.pack === "string" ? capText(entry.pack, MAX_LABEL_TEXT) : null,
+      reason: capText(String(entry.reason || "error"), 1000),
+    });
+    return;
+  }
   if (errors.length === MAX_SUMMARY_ERRORS) {
     errors.push({ pack: null, reason: "errors_truncated:further errors omitted" });
   }
@@ -1019,6 +1219,15 @@ export const MAX_PACKS = 10_000;
 // then reports torn_read with no raw content — callers must not
 // quarantine, patch, or overwrite on the strength of a splice.
 // `hooks.onStat(file, attempt)` is a test seam for these races.
+// With `hooks.seedReal`, confinement is verified on the OPENED
+// inode, not on a path checked earlier: the path must still
+// resolve inside the seed dir and that resolution must be the
+// very file the handle holds. A symlink swapped in between
+// listing and reading (the TOCTOU the listing check cannot see)
+// resolves outside or to a different inode and is refused with
+// no content; a swap after this verification cannot redirect
+// the handle. `hooks.label` names the file to onStat when the
+// path read differs from the path listed.
 export async function readBoundedFile(file, maxBytes, hooks = {}) {
   for (let attempt = 0; attempt < 3; attempt += 1) {
     let handle;
@@ -1030,10 +1239,22 @@ export async function readBoundedFile(file, maxBytes, hooks = {}) {
     }
     try {
       const info = await handle.stat();
-      const meta = { ino: info.ino, mtimeMs: info.mtimeMs };
+      const meta = { ino: info.ino, dev: info.dev, mtimeMs: info.mtimeMs };
       if (!info.isFile()) return { ok: false, reason: "not_regular_file", ...meta };
       if (info.size > maxBytes) return { ok: false, reason: "too_large", ...meta };
-      await hooks.onStat?.(file, attempt);
+      if (hooks.seedReal) {
+        let confined = false;
+        try {
+          const real = await realpath(file);
+          const rel = path.relative(hooks.seedReal, real);
+          const resolved = await stat(real);
+          confined = Boolean(rel) && rel !== ".."
+            && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel)
+            && resolved.ino === info.ino && resolved.dev === info.dev;
+        } catch { confined = false; }
+        if (!confined) return { ok: false, reason: "outside_seed_dir", ...meta };
+      }
+      await hooks.onStat?.(hooks.label || file, attempt);
       const chunks = [];
       let total = 0;
       for (;;) {
@@ -1065,14 +1286,23 @@ export async function readBoundedFile(file, maxBytes, hooks = {}) {
 }
 
 async function readJsonFile(file, maxBytes = MAX_PACK_BYTES, hooks = {}) {
-  // Returns { ok, value, raw, ino, mtimeMs } | { ok:false, missing:true }
-  //       | { ok:false, reason: "too_large"|"not_regular_file"|"torn_read"|"unreadable" }
+  // Returns { ok, value, raw, ino, dev, mtimeMs } | { ok:false, missing:true }
+  //       | { ok:false, reason: "too_large"|"not_regular_file"|"torn_read"
+  //       |                   |"unreadable"|"outside_seed_dir" }
   //       | { ok:false, error, raw } for unparseable JSON.
   const read = await readBoundedFile(file, maxBytes, hooks);
   if (!read.ok) return read;
   try {
-    return { ok: true, value: JSON.parse(read.raw), raw: read.raw, ino: read.ino, mtimeMs: read.mtimeMs };
-  } catch (e) { return { ok: false, error: e, raw: read.raw, ino: read.ino, mtimeMs: read.mtimeMs }; }
+    return {
+      ok: true, value: JSON.parse(read.raw), raw: read.raw,
+      ino: read.ino, dev: read.dev, mtimeMs: read.mtimeMs,
+    };
+  } catch (e) {
+    return {
+      ok: false, error: e, raw: read.raw,
+      ino: read.ino, dev: read.dev, mtimeMs: read.mtimeMs,
+    };
+  }
 }
 
 async function quarantine(file, now) {
@@ -1098,12 +1328,28 @@ const MAX_LOCK_BYTES = 64 * 1024;
 // can hold through a dangling symlink (holders create a regular
 // file with wx, which the symlink blocks), so it is stealable by
 // inode identity at once; the symlink target is never touched.
+// A directory or FIFO/device at the lock path is the same case:
+// no holder can hold through it (wx creation is blocked), so it
+// is stealable by inode at once instead of wedging runs for the
+// stale interval — a non-empty directory is preserved aside and
+// named, never deleted. A record whose pid is not a plausible
+// pid (0/negative would signal a process group, huge values are
+// not pids at all) is not a holder record: it is unreadable, so
+// only its age can stale it (a fresh corrupt record may be a
+// holder mid-write).
+const MAX_PID = 4_194_304; // Linux pid_max ceiling
 async function readLock(lockPath) {
   let entry;
   try {
     entry = await lstat(lockPath);
   } catch (e) {
     return e?.code === "ENOENT" ? null : { unreadable: true };
+  }
+  if (entry.isDirectory()) {
+    return { unreadable: true, directory: true, ino: entry.ino, mtimeMs: entry.mtimeMs };
+  }
+  if (!entry.isFile() && !entry.isSymbolicLink()) {
+    return { unreadable: true, nonRegular: true, ino: entry.ino, mtimeMs: entry.mtimeMs };
   }
   const read = await readBoundedFile(lockPath, MAX_LOCK_BYTES);
   if (read.missing) {
@@ -1120,9 +1366,17 @@ async function readLock(lockPath) {
   }
   try {
     const parsed = JSON.parse(read.raw);
+    const pid = Number.isInteger(parsed?.pid)
+      && parsed.pid >= 1 && parsed.pid <= MAX_PID ? parsed.pid : null;
+    const token = typeof parsed?.token === "string" && parsed.token
+      && parsed.token.length <= 256 ? parsed.token : null;
     return {
-      pid: Number.isInteger(parsed?.pid) ? parsed.pid : null,
-      token: typeof parsed?.token === "string" ? parsed.token : null,
+      pid,
+      token,
+      // Invalid pid: no liveness proof, age alone decides. A
+      // missing/oversized token with a valid pid still lets pid
+      // liveness decide (matched by inode when stolen).
+      unreadable: pid === null,
       atMs: Date.parse(parsed?.at || ""),
       ino: entry.ino,
       mtimeMs: read.mtimeMs,
@@ -1134,7 +1388,7 @@ async function readLock(lockPath) {
 
 function lockIsStale(holder) {
   if (!holder) return false;
-  if (holder.dangling) return true;
+  if (holder.dangling || holder.directory || holder.nonRegular) return true;
   if (holder.unreadable) {
     // An unreadable lock is stale only when its mtime alone is old.
     return Boolean(Number.isFinite(holder.mtimeMs)
@@ -1184,6 +1438,13 @@ export async function moveLockAside(lockPath, expectedToken, expectedIno, hooks 
     && (expectedToken ? moved.token === expectedToken
       : expectedIno !== undefined && expectedIno !== null && moved.ino === expectedIno);
   if (matches && (!hooks.requireStale || lockIsStale(moved))) {
+    if (moved.directory) {
+      // unlink cannot remove a directory: rmdir an empty one, and
+      // preserve a non-empty one aside, named — its contents are
+      // not ours to delete, but it cannot hold the lock either.
+      try { await rmdir(aside); return { moved: true }; }
+      catch { return { moved: true, aside }; }
+    }
     try { await unlink(aside); } catch { /* already gone */ }
     return { moved: true };
   }
@@ -1198,6 +1459,17 @@ export async function moveLockAside(lockPath, expectedToken, expectedIno, hooks 
     const asideEntry = await lstat(aside);
     if (asideEntry.isSymbolicLink()) {
       await symlink(await readlink(aside), lockPath);
+    } else if (asideEntry.isDirectory()) {
+      // link() cannot hard-link a directory; rename it back only
+      // onto a still-absent path (a third holder's regular lock
+      // file makes the rename fail and the directory is preserved
+      // aside and named instead).
+      await lstat(lockPath).then(
+        () => { throw Object.assign(new Error("lock path recreated"), { code: "EEXIST" }); },
+        (e) => { if (e?.code !== "ENOENT") throw e; },
+      );
+      await rename(aside, lockPath);
+      return { conflict: true, aside: null };
     } else {
       await link(aside, lockPath);
     }
@@ -1252,6 +1524,7 @@ export async function touchLockIfOwned(lockPath, token, ino) {
 // successor lock instead of discarding the conflict.
 export async function acquireLock(statePath) {
   const lockPath = `${statePath}.lock`;
+  const notices = [];
   await mkdir(path.dirname(statePath), { recursive: true });
   const token = randomUUID();
   for (let attempt = 0; attempt < 4; attempt += 1) {
@@ -1278,7 +1551,7 @@ export async function acquireLock(statePath) {
         touchLockIfOwned(lockPath, token, lockIno).catch(() => {});
       }, LOCK_HEARTBEAT_MS);
       heartbeat.unref?.();
-      return async () => {
+      const release = async () => {
         clearInterval(heartbeat);
         // Release only our own lock, via rename-verify: if it was
         // stolen as stale and a successor holds it now, deleting by
@@ -1286,6 +1559,10 @@ export async function acquireLock(statePath) {
         // displaced lock preserved aside.
         return moveLockAside(lockPath, token, undefined);
       };
+      // Steal notices (e.g. a non-empty directory lock preserved
+      // aside) ride on the release function for the caller to name.
+      release.notices = notices;
+      return release;
     } catch (e) {
       if (e?.code !== "EEXIST") throw e;
       const holder = await readLock(lockPath);
@@ -1299,6 +1576,9 @@ export async function acquireLock(statePath) {
           + (moved.aside ? ` (displaced lock preserved at ${moved.aside})` : ""));
       }
       if (moved.error) throw moved.error;
+      if (moved.aside) {
+        notices.push(`lock_directory_preserved:non-empty directory at lock path preserved at ${moved.aside}`);
+      }
       // Stale lock moved aside (or gone): retry creation. If another
       // stealer won the recreate, the next loop sees its fresh lock
       // and refuses — exactly one holder survives.
@@ -1365,13 +1645,31 @@ export async function listSeedPacksDetailed(seedDir, errors, hooks = {}) {
   const seedReal = await realpath(seedDir);
   const manifestPath = path.join(seedDir, "manifest.json");
   const manifestConfined = await confinedRealPath(seedReal, manifestPath);
-  let manifest = { ok: false, missing: true };
+  // A present manifest is authoritative: it decides which packs
+  // are in scope and, by omission, which are excluded. Only a
+  // genuinely missing manifest falls back to a directory scan.
+  // An outside/dangling, corrupt, invalid, oversized, torn, or
+  // over-cap manifest scans NOTHING this run — falling back to a
+  // scan could process (and rewrite) packs the manifest excludes,
+  // which is worse than a named no-op the operator can fix.
   if (manifestConfined.outside || manifestConfined.dangling) {
     pushBoundedError(errors, { pack: "manifest.json", reason: "manifest_path_outside_seed_dir" });
-  } else if (!manifestConfined.missing) {
-    manifest = await readJsonFile(manifestPath, MAX_MANIFEST_BYTES, hooks);
+    return [];
   }
-  if (manifest.ok) {
+  if (!manifestConfined.missing) {
+    const manifest = await readJsonFile(manifestPath, MAX_MANIFEST_BYTES,
+      { ...hooks, seedReal, label: manifestPath });
+    if (!manifest.ok) {
+      pushBoundedError(errors, {
+        pack: "manifest.json",
+        reason: manifest.reason === "torn_read" ? "manifest_torn_read"
+          : manifest.reason === "outside_seed_dir" ? "manifest_path_outside_seed_dir"
+            : manifest.reason === "too_large" ? "manifest_too_large"
+              : manifest.reason === "not_regular_file" ? "manifest_not_regular_file"
+                : "corrupt_manifest",
+      });
+      return [];
+    }
     if (!isPlainObject(manifest.value) || !Array.isArray(manifest.value.packs)
       || manifest.value.packs.length > MAX_PACKS) {
       pushBoundedError(errors, {
@@ -1381,42 +1679,32 @@ export async function listSeedPacksDetailed(seedDir, errors, hooks = {}) {
           ? `pack_scan_truncated:manifest lists ${manifest.value.packs.length} packs, cap ${MAX_PACKS}`
           : "invalid_manifest",
       });
-    } else {
-      const outcomes = await mapBounded(manifest.value.packs, 64, async (entry) => {
-        const file = isPlainObject(entry) ? entry.file : null;
-        if (typeof file !== "string" || !file.endsWith(".json") || path.isAbsolute(file)) {
-          return { error: { pack: String(file), reason: "invalid_pack_path" } };
-        }
-        const resolved = path.resolve(seedDir, file);
-        const rel = path.relative(path.resolve(seedDir), resolved);
-        if (!rel || rel === ".." || rel.startsWith(`..${path.sep}`)
-          || path.isAbsolute(rel) || isStateFileName(path.basename(file))) {
-          return { error: { pack: file, reason: "pack_path_outside_seed_dir" } };
-        }
-        const confined = await confinedRealPath(seedReal, resolved);
-        if (confined.outside || confined.dangling) {
-          return { error: { pack: file, reason: "pack_path_outside_seed_dir" } };
-        }
-        return { rel, key: confined.real || rel };
-      });
-      const seen = new Set();
-      const packs = [];
-      for (const outcome of outcomes) {
-        if (outcome.error) { pushBoundedError(errors, outcome.error); continue; }
-        if (!seen.has(outcome.key)) { seen.add(outcome.key); packs.push(outcome.rel); }
-      }
-      return packs;
-    }
-  } else if (!manifest.missing) {
-    if (manifest.reason === "torn_read") {
-      // A manifest changing under the read is transient, not
-      // corrupt: falling back to a directory scan could process
-      // (and rewrite) packs the manifest excludes. Report and
-      // scan nothing this run; the next run reads it whole.
-      pushBoundedError(errors, { pack: "manifest.json", reason: "manifest_torn_read" });
       return [];
     }
-    pushBoundedError(errors, { pack: "manifest.json", reason: "corrupt_manifest" });
+    const outcomes = await mapBounded(manifest.value.packs, 64, async (entry) => {
+      const file = isPlainObject(entry) ? entry.file : null;
+      if (typeof file !== "string" || !file.endsWith(".json") || path.isAbsolute(file)) {
+        return { error: { pack: String(file), reason: "invalid_pack_path" } };
+      }
+      const resolved = path.resolve(seedDir, file);
+      const rel = path.relative(path.resolve(seedDir), resolved);
+      if (!rel || rel === ".." || rel.startsWith(`..${path.sep}`)
+        || path.isAbsolute(rel) || isStateFileName(path.basename(file))) {
+        return { error: { pack: file, reason: "pack_path_outside_seed_dir" } };
+      }
+      const confined = await confinedRealPath(seedReal, resolved);
+      if (confined.outside || confined.dangling) {
+        return { error: { pack: file, reason: "pack_path_outside_seed_dir" } };
+      }
+      return { rel, key: confined.real || rel };
+    });
+    const seen = new Set();
+    const packs = [];
+    for (const outcome of outcomes) {
+      if (outcome.error) { pushBoundedError(errors, outcome.error); continue; }
+      if (!seen.has(outcome.key)) { seen.add(outcome.key); packs.push(outcome.rel); }
+    }
+    return packs;
   }
   // Bounded directory scan: opendir iterates entries without
   // materialising the whole directory (readdir loaded every name,
@@ -1635,6 +1923,37 @@ async function loadState(statePath, now, summary, hooks = {}) {
   return { state: read.value, dirty: false, baselineRaw: read.raw };
 }
 
+// Serialise state within its own read bound. The cache otherwise
+// grows past MAX_STATE_BYTES over a large batch and the next run
+// quarantines the whole file as oversized, losing every record.
+// Oldest entries are pruned first (claim cache before DTU
+// records: a DTU record carries its claim records, so the claim
+// cache is the redundant copy), recency refreshed on every write
+// above. Pruning loses only recheck work, never a verdict in a
+// pack, and is named in the summary by the caller.
+function serializeStateBounded(state) {
+  let text = `${JSON.stringify(state, null, 2)}\n`;
+  let pruned = 0;
+  while (Buffer.byteLength(text) > MAX_STATE_BYTES) {
+    const claimKeys = Object.keys(state.claims);
+    const dtuKeys = Object.keys(state.dtus);
+    const total = claimKeys.length + dtuKeys.length;
+    if (!total) break;
+    const excess = 1 - MAX_STATE_BYTES / Buffer.byteLength(text);
+    let toDelete = Math.max(1, Math.ceil(total * Math.min(0.5, excess + 0.05)));
+    for (const key of claimKeys) {
+      if (!toDelete) break;
+      delete state.claims[key]; toDelete -= 1; pruned += 1;
+    }
+    for (const key of dtuKeys) {
+      if (!toDelete) break;
+      delete state.dtus[key]; toDelete -= 1; pruned += 1;
+    }
+    text = `${JSON.stringify(state, null, 2)}\n`;
+  }
+  return { text, pruned };
+}
+
 function validateCap(name, value) {
   if (!Number.isInteger(value) || value < 0) {
     throw new Error(`runScrutiny: ${name} must be a non-negative integer`);
@@ -1672,6 +1991,9 @@ export async function runScrutiny(opts = {}) {
   };
 
   const releaseLock = await acquireLock(statePath);
+  for (const notice of releaseLock.notices || []) {
+    pushBoundedError(summary.errors, { pack: null, reason: notice });
+  }
   try {
     const seedReal = await realpath(seedDir);
     const fileHooks = deps.fileHooks || {};
@@ -1679,6 +2001,14 @@ export async function runScrutiny(opts = {}) {
       state, dirty: stateInitiallyDirty, baselineRaw: stateBaselineRaw,
     } = await loadState(statePath, now, summary, fileHooks);
     const claimMemo = new Map();
+    const memoSet = (key, record) => {
+      claimMemo.delete(key);
+      claimMemo.set(key, record);
+      // Bounded like the state cache it mirrors: oldest evicted.
+      while (claimMemo.size > 10_000) {
+        claimMemo.delete(claimMemo.keys().next().value);
+      }
+    };
     // State saves rewrite the whole state file, so a fixed
     // every-25-DTUs cadence writes O(records^2) bytes over a batch
     // as the state grows. The interval doubles after each save
@@ -1696,6 +2026,7 @@ export async function runScrutiny(opts = {}) {
     // a stale in-memory copy (the lock only binds cooperating runs).
     let stateBaseline = stateBaselineRaw;
     let stateChangedReported = false;
+    let statePrunedReported = false;
     const markStateDirty = () => { stateDirty = true; };
     const saveState = async (force = false) => {
       if (!stateDirty) return;
@@ -1719,7 +2050,16 @@ export async function runScrutiny(opts = {}) {
           }
           return;
         }
-        stateBaseline = await writeJsonAtomic(statePath, state);
+        const { text, pruned } = serializeStateBounded(state);
+        if (pruned && !statePrunedReported) {
+          statePrunedReported = true;
+          pushBoundedError(summary.errors, {
+            pack: null,
+            reason: `state_pruned:${pruned} oldest cache entries dropped to keep state within ${MAX_STATE_BYTES} bytes`,
+          });
+        }
+        await writeTextAtomic(statePath, text);
+        stateBaseline = text;
         stateDirty = false;
       } catch (e) {
         // Losing the resume cache must not abort checking: report it
@@ -1734,9 +2074,16 @@ export async function runScrutiny(opts = {}) {
       }
     };
 
-    for (const packFile of await listSeedPacksDetailed(seedDir, summary.errors, fileHooks)) {
+    const packFiles = await listSeedPacksDetailed(seedDir, summary.errors, fileHooks);
+    // Test seam for the listing->read swap races.
+    await fileHooks.onPacksListed?.(packFiles);
+    for (const packFile of packFiles) {
       const packPath = path.join(seedDir, packFile);
-      const read = await readJsonFile(packPath, MAX_PACK_BYTES, fileHooks);
+      // Confinement verified on the opened inode (seedReal), not
+      // only at listing: a symlink swapped in since listing is
+      // refused with no content read from outside.
+      const read = await readJsonFile(packPath, MAX_PACK_BYTES,
+        { ...fileHooks, seedReal, label: packPath });
       if (!read.ok || !Array.isArray(read.value)) {
         // Corrupt/torn packs are reported and left byte-identical.
         summary.packsSkipped += 1;
@@ -1745,8 +2092,9 @@ export async function runScrutiny(opts = {}) {
           reason: read.missing ? "pack_missing"
             : read.reason === "too_large" ? "pack_too_large"
               : read.reason === "not_regular_file" ? "pack_not_regular_file"
-                : read.reason === "torn_read" ? "pack_torn_read"
-                  : "corrupt_pack",
+                : read.reason === "outside_seed_dir" ? "pack_path_outside_seed_dir"
+                  : read.reason === "torn_read" ? "pack_torn_read"
+                    : "corrupt_pack",
         });
         continue;
       }
@@ -1767,26 +2115,41 @@ export async function runScrutiny(opts = {}) {
           }
           // The patch is computed from the text read at scan time;
           // if the pack changed during checking, writing it would
-          // silently revert the outside edit. Re-read and compare
-          // whole text: a changed/torn pack is preserved and
-          // named, its verdicts stay in the state cache.
-          const current = await readBoundedFile(confined.real, MAX_PACK_BYTES);
-          // A pack swapped for a non-regular file (directory, FIFO)
-          // falls through to the write attempt, which fails and is
-          // reported pack_write_failed; every other divergence —
-          // changed text, torn, oversized, deleted, unreadable —
-          // is an outside change to preserve.
-          if ((current.ok && current.raw !== read.raw)
-            || (!current.ok && current.reason !== "not_regular_file")) {
+          // silently revert the outside edit. Re-read (confinement
+          // verified on the opened inode) and compare whole text
+          // AND identity: a changed, torn, oversized, deleted, or
+          // non-regular pack — swapped for a FIFO or directory,
+          // which a rename would silently replace/destroy — is
+          // preserved and named, its verdicts stay in the cache.
+          const current = await readBoundedFile(confined.real, MAX_PACK_BYTES,
+            { seedReal, label: packPath });
+          if (!current.ok || current.raw !== read.raw
+            || current.ino !== read.ino || current.dev !== read.dev) {
             pushBoundedError(summary.errors, {
               pack: packFile,
               reason: current.reason === "torn_read"
                 ? "pack_torn_read"
-                : "pack_changed_during_run:outside change preserved, verdicts not written to pack",
+                : `pack_changed_during_run:outside change preserved, verdicts not written to pack`
+                  + (current.reason ? ` (${current.reason})` : ""),
             });
             return;
           }
-          await writeTextAtomic(confined.real, patchPackText(read.raw, packEdits));
+          const patched = patchPackText(read.raw, packEdits);
+          if (Buffer.byteLength(patched) > MAX_PACK_BYTES) {
+            // A record that pushes the pack past its own read
+            // bound would make the pack unreadable next run;
+            // verdicts stay in the state cache instead.
+            pushBoundedError(summary.errors, {
+              pack: packFile,
+              reason: "pack_record_too_large:patched pack would exceed pack size bound, verdicts not written to pack",
+            });
+            return;
+          }
+          const written = await writeConfinedPackAtomic(
+            seedReal, confined.real, patched, { ino: read.ino, dev: read.dev });
+          if (!written.ok) {
+            pushBoundedError(summary.errors, { pack: packFile, reason: written.reason });
+          }
         } catch (e) {
           // Per-pack isolation: one pack's write failure (path
           // swapped mid-run, disk error, unpatchable entry) is
@@ -1821,15 +2184,20 @@ export async function runScrutiny(opts = {}) {
         }
         summary.dtus += 1;
         try {
-          const rawId = typeof dtu.id === "string" && dtu.id ? dtu.id
+          // An unbounded id would bloat the state key and every
+          // summary result; past the label bound the content hash
+          // alone keys the DTU (ids are a label, not identity).
+          const rawId = typeof dtu.id === "string" && dtu.id && dtu.id.length <= MAX_LABEL_TEXT
+            ? dtu.id
             : Number.isFinite(dtu.id) ? String(dtu.id) : null;
           const hash = dtuHash(dtu);
           const entries = extractClaimEntries(dtu);
           const claims = entries.map((e) => e.claim);
+          const dtuDeps = { ...deps, claimEntries: entries };
           const stateKey = rawId ? `${rawId}\u0000${hash}` : `hash:${hash}`;
           const prior = Object.hasOwn(state.dtus, stateKey) ? state.dtus[stateKey] : undefined;
           if (isPlainObject(prior) && exactKeys(prior, ["hash", "record"]) && prior.hash === hash
-            && validDtuRecord(prior.record, hash, claims, { dtu, deps })) {
+            && validDtuRecord(prior.record, hash, claims, { dtu, deps: dtuDeps, entries })) {
             summary.skippedUnchanged += 1;
             summary.cacheHits += 1;
             summary.verdicts[prior.record.verdict] += 1;
@@ -1851,25 +2219,25 @@ export async function runScrutiny(opts = {}) {
               // Free and deterministic: recorded as unknown so the
               // DTU can never aggregate to proved, never cached, and
               // never consuming the cap.
-              results.push({ ...baseResult(claim), verdict: "unknown", reason: "malformed_claim" });
+              results.push({ ...baseResult(claim), verdict: "unknown", reason: entry.reason || "malformed_claim" });
               continue;
             }
-            const key = claimCacheKey(claim, dtu, deps);
+            const key = claimCacheKey(claim, dtu, dtuDeps);
             const memo = claimMemo.get(key);
-            if (memo && validCachedClaim(memo, claim, dtu, deps)) {
+            if (memo && validCachedClaim(memo, claim, dtu, dtuDeps)) {
               summary.dedupedClaims += 1;
               results.push({ ...memo, claim });
               continue;
             }
             const cached = Object.hasOwn(state.claims, key) ? state.claims[key] : undefined;
-            if (cached && validCachedClaim(cached, claim, dtu, deps)) {
+            if (cached && validCachedClaim(cached, claim, dtu, dtuDeps)) {
               summary.cacheHits += 1;
               summary.dedupedClaims += 1;
-              claimMemo.set(key, cached);
+              memoSet(key, cached);
               results.push({ ...cached, claim });
               continue;
             }
-            const route = routeFor(claim, dtu, deps);
+            const route = routeFor(claim, dtu, dtuDeps);
             if (route.estimate > 0
               && (summary.checkedClaims >= maxClaims
                 || summary.costUsed + route.estimate > maxCost)) {
@@ -1902,7 +2270,7 @@ export async function runScrutiny(opts = {}) {
               // claims on every rerun, exactly as it would the batch.
               continue;
             }
-            const r = await checkClaim(claim, dtu, deps);
+            const r = await checkClaim(claim, dtu, dtuDeps);
             // The recorded claim is exact-shape: checkClaim's
             // diagnostic outputs/cost/cacheable never enter the
             // state/pack record (unbounded, and cache validation
@@ -1911,8 +2279,9 @@ export async function runScrutiny(opts = {}) {
             if (route.estimate > 0) summary.checkedClaims += 1;
             summary.costUsed += cost;
             results.push(record);
-            if (cacheable && validClaimRecord(record, claim, { dtu, deps })) {
-              claimMemo.set(key, record);
+            if (cacheable && validClaimRecord(record, claim, { dtu, deps: dtuDeps, entries })) {
+              memoSet(key, record);
+              delete state.claims[key]; // refresh recency for state pruning
               state.claims[key] = record;
               markStateDirty();
             }
@@ -1936,8 +2305,8 @@ export async function runScrutiny(opts = {}) {
             hash,
             version: SCRUTINY_VERSION,
             scope: "private",
-            checkedAt: now(),
-            engine: [...new Set(results.map((r) => r.engine).filter(Boolean))].join(",") || null,
+            checkedAt: boundedCheckedAt(now),
+            engine: engineSummary(results),
             claims: results,
           };
           summary.processed += 1;
@@ -1947,7 +2316,9 @@ export async function runScrutiny(opts = {}) {
           // meta record is still written for visibility, but the skip
           // path above requires a valid state record, so a written
           // unknown can never freeze the DTU.
-          if (verdict !== "unknown" && validDtuRecord(record, hash, claims, { dtu, deps })) {
+          if (verdict !== "unknown"
+            && validDtuRecord(record, hash, claims, { dtu, deps: dtuDeps, entries })) {
+            delete state.dtus[stateKey]; // refresh recency for state pruning
             state.dtus[stateKey] = { hash, record };
             markStateDirty();
           }
@@ -1959,7 +2330,7 @@ export async function runScrutiny(opts = {}) {
             reason: `dtu_error:${String(e?.message || e).slice(0, 120)}`,
           });
           summary.verdicts.unknown += 1;
-          summary.results.push({ id: String(dtu.id || ""), pack: packFile, verdict: "unknown", cached: false });
+          summary.results.push({ id: capText(String(dtu.id || ""), MAX_LABEL_TEXT), pack: packFile, verdict: "unknown", cached: false });
         }
       }
       await flushPack();
