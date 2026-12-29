@@ -187,6 +187,11 @@ const CLOUD_METADATA_HOSTS = new Set([
  * @param {string} urlString
  * @param {object} [opts]
  * @param {boolean} [opts.allowHttp=true] - whether plain http is OK
+ * @param {number[]} [opts.allowedPorts] - when set, the effective port
+ *   (explicit, or the scheme default) must be in this list
+ * @param {boolean} [opts.blockLocalHosts] - refuse localhost /
+ *   *.localhost / *.local / *.internal / localdomain names outright,
+ *   before DNS (their resolution is environment-defined)
  * @returns {Promise<{
  *   ok: boolean,
  *   error?: string,
@@ -219,9 +224,27 @@ export async function validateSafeFetchUrl(urlString, opts = {}) {
     return { ok: false, error: "URLs with embedded credentials are not allowed" };
   }
 
+  if (Array.isArray(opts.allowedPorts) && opts.allowedPorts.length) {
+    const effectivePort = parsed.port
+      ? Number(parsed.port)
+      : (parsed.protocol === "https:" ? 443 : 80);
+    if (!opts.allowedPorts.includes(effectivePort)) {
+      return { ok: false, error: `URL port ${effectivePort} is not allowed here` };
+    }
+  }
+
   const rawHost = parsed.hostname.toLowerCase();
   if (!rawHost) {
     return { ok: false, error: "URL has no hostname" };
+  }
+
+  if (opts.blockLocalHosts) {
+    const bareHost = rawHost.replace(/^\[|\]$/g, "").replace(/\.$/, "");
+    if (bareHost === "localhost" || bareHost.endsWith(".localhost")
+      || bareHost.endsWith(".local") || bareHost.endsWith(".internal")
+      || bareHost === "localdomain" || bareHost.endsWith(".localdomain")) {
+      return { ok: false, error: "Local hostname targets are not allowed here" };
+    }
   }
 
   // Explicit block for known metadata hostnames before DNS lookup
@@ -405,7 +428,11 @@ async function capResponseBody(res, maxBytes) {
  * cannot be constructed, the fetch fails closed with SSRF_PIN_FAILED.
  *
  * @param {Awaited<ReturnType<typeof validateSafeFetchUrl>> & { ok: true }} check
- * @param {RequestInit & { maxBytes?: number, timeoutMs?: number }} [init]
+ * @param {RequestInit & { maxBytes?: number, timeoutMs?: number,
+ *   validateOpts?: object }} [init] - validateOpts are the
+ *   validateSafeFetchUrl options the caller validated the first URL
+ *   with; every redirect hop is revalidated under the same options
+ *   (so an https-only / port-restricted caller stays restricted).
  */
 export async function fetchWithPinnedIp(check, init = {}) {
   if (!check || !check.ok) throw new Error("validateSafeFetchUrl failed");
@@ -434,6 +461,7 @@ export async function fetchWithPinnedIp(check, init = {}) {
       delete hopInit.maxBytes;
       delete hopInit.timeoutMs;
       delete hopInit.allowHttp;
+      delete hopInit.validateOpts;
       if (body === undefined) delete hopInit.body; else hopInit.body = body;
 
       // Route through globalThis.fetch (Node's built-in fetch — the same
@@ -462,7 +490,11 @@ export async function fetchWithPinnedIp(check, init = {}) {
       } catch {
         throw ssrfError("SSRF_BLOCKED", "redirect Location is not a valid URL");
       }
-      const nextCheck = await validateSafeFetchUrl(nextUrl.toString(), { allowHttp: init.allowHttp !== false });
+      const nextValidateOpts = {
+        ...(init.validateOpts || {}),
+        ...(init.allowHttp === false ? { allowHttp: false } : {}),
+      };
+      const nextCheck = await validateSafeFetchUrl(nextUrl.toString(), nextValidateOpts);
       if (!nextCheck.ok) {
         throw ssrfError("SSRF_BLOCKED", `redirect hop ${hop + 2} refused: ${nextCheck.error}`);
       }

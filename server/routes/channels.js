@@ -25,6 +25,7 @@ import {
   CHANNELS,
 } from "../channels/index.js";
 import logger from "../logger.js";
+import { handlePairingStart } from "../lib/ops-provisioning.js";
 
 /**
  * Create the channels router.
@@ -76,6 +77,31 @@ export default function createChannelsRouter({ STATE, requireAuth, realtimeEmit 
     if (!normalized.ok) {
       // Acknowledge even unsupported update types (Telegram requires 200)
       return res.json({ ok: true, handled: false, type: normalized.type });
+    }
+
+    // Operator-provisioning pairing deep links (/start pair_<code>):
+    // redeem against the provisioning store and bind this Telegram
+    // identity to the business. Private chats only — a group must not
+    // claim a business. Anything else falls through to chat.
+    const opsDb = STATE?.db || globalThis._concordDB;
+    if (opsDb && normalized.type === "message" && !normalized.isGroup) {
+      let pairing = null;
+      try {
+        pairing = handlePairingStart(opsDb, normalized.text, {
+          redeemedBy: `telegram:${normalized.userId}`,
+        });
+      } catch (err) {
+        logger.error("channels", "Pairing redeem failed", { error: err.message });
+      }
+      if (pairing) {
+        const reply = pairing.ok
+          ? `You're paired with ${pairing.slug || "your business"}. This chat is now linked to it.`
+          : "That pairing code is invalid or expired. Ask your setup contact for a fresh code.";
+        telegram.sendMessage(normalized.chatId, reply).catch((err) => {
+          logger.error("channels", "Pairing reply send failed", { error: err.message });
+        });
+        return res.json({ ok: true, handled: true, pairing: pairing.ok });
+      }
     }
 
     // Route to chat pipeline
