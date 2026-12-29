@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Operator tooling for hosted client bots: provision, watch,
+"""Operator tooling for hosted client agents: provision, watch,
 backup, setup-call booking, and the manual hosting ledger.
 
 Money note: the ledger records manual payments only (rate +
@@ -11,6 +11,7 @@ import json
 import os
 import re
 import fcntl
+import shutil
 import subprocess
 import tarfile
 import time
@@ -19,6 +20,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 ET = ZoneInfo("America/New_York")
+KIT_DIR = Path(__file__).resolve().parent
 BOOKING_START_HOUR = 16   # 4 PM ET
 BOOKING_END_HOUR = 22     # last slot starts 9 PM ET, ends 10 PM
 
@@ -44,9 +46,16 @@ def compose_yaml(slug, port):
     name = container_name(slug)
     return f"""services:
   {name}:
-    image: concord-client-bot:latest
+    image: client-bot-base:latest
     container_name: {name}
     restart: unless-stopped
+    # UID alignment: the sidecar socket directory is 0700/0600
+    # owned by the sidecar's host user, so the container user
+    # must be that same uid. Set CLIENT_BOT_UID to the sidecar
+    # user's uid before `docker compose up` (default 1000).
+    user: "${{CLIENT_BOT_UID:-1000}}:${{CLIENT_BOT_UID:-1000}}"
+    working_dir: /app
+    command: ["python", "-u", "bot.py"]
     labels:
       concord.client: "true"
       concord.client_id: "{slug}"
@@ -54,14 +63,34 @@ def compose_yaml(slug, port):
       CLIENT_BOT_DATA: /data
       CLIENT_BOT_SOCK_DIR: /run/concord
       CLIENT_BOT_PORT: "8080"
+      # Bind all container interfaces so Docker can publish the
+      # port; the published port below stays on host loopback.
+      CLIENT_BOT_BIND: "0.0.0.0"
+      PYTHONDONTWRITEBYTECODE: "1"
     env_file:
       - .env
     ports:
       - "127.0.0.1:{port}:8080"
+    # Egress note: the agent needs outbound DNS + HTTPS (e.g.
+    # Telegram). Defaults are public resolvers, bypassing LAN
+    # DNS; override with CLIENT_BOT_DNS / CLIENT_BOT_DNS_SECONDARY
+    # and restrict egress at the host firewall if required.
+    dns:
+      - ${{CLIENT_BOT_DNS:-1.1.1.1}}
+      - ${{CLIENT_BOT_DNS_SECONDARY:-8.8.8.8}}
     volumes:
+      - ./app:/app:ro
       - ./data:/data
       # ONLY this client's private socket directory is mounted.
       - ${{CLIENT_BOT_STATE:?set CLIENT_BOT_STATE}}/clients/{slug}:/run/concord
+    tmpfs:
+      - /tmp:size=32m,noexec,nosuid
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
     read_only: true
     cap_drop: ["ALL"]
     security_opt: ["no-new-privileges:true"]
@@ -77,6 +106,33 @@ networks:
 """
 
 
+def _refuse_symlink(path):
+    if Path(path).is_symlink():
+        raise ValueError(f"refusing symlinked path: {path}")
+
+
+def _atomic_write(path, data, mode=0o644):
+    """Write via a temp file in the same directory + replace;
+    symlinked targets are refused, never followed."""
+    path = Path(path)
+    _refuse_symlink(path)
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    _refuse_symlink(tmp)
+    if isinstance(data, str):
+        data = data.encode()
+    tmp.write_bytes(data)
+    os.chmod(tmp, mode)
+    tmp.replace(path)
+    return path
+
+
+def _provision_uid():
+    raw = os.environ.get("CLIENT_BOT_UID", "1000").strip()
+    if not raw.isdigit() or not 1 <= int(raw) <= 65535:
+        raise ValueError("invalid CLIENT_BOT_UID")
+    return int(raw)
+
+
 def provision(root, slug, port, profile_text=""):
     slug = validate_slug(slug)
     if isinstance(port, bool) or not str(port).isdigit():
@@ -84,21 +140,70 @@ def provision(root, slug, port, profile_text=""):
     port = int(port)
     if not 1024 <= port <= 65535:
         raise ValueError("invalid_port")
+    uid = _provision_uid()
     root = Path(root)
     client_dir = root / slug
-    (client_dir / "data").mkdir(parents=True, exist_ok=True)
-    (client_dir / "docker-compose.yml").write_text(compose_yaml(slug, port))
+    _refuse_symlink(client_dir)
+    client_dir.mkdir(parents=True, exist_ok=True)
+    _refuse_symlink(client_dir)
+    for sub in ("data", "app"):
+        _refuse_symlink(client_dir / sub)
+        (client_dir / sub).mkdir(exist_ok=True)
+        _refuse_symlink(client_dir / sub)
+    # Runtime code ships with the client directory and is mounted
+    # read-only at /app, so a client runs exactly the kit version
+    # it was provisioned (or last re-provisioned) with.
+    app_dir = client_dir / "app"
+    for name in ("bot.py", "sidecar.py"):
+        _atomic_write(app_dir / name,
+                      (KIT_DIR / name).read_bytes(), 0o644)
+    _atomic_write(client_dir / "docker-compose.yml",
+                  compose_yaml(slug, port), 0o644)
     env_path = client_dir / ".env"
+    _refuse_symlink(env_path)
     if not env_path.exists():
-        env_path.write_text("# TELEGRAM_BOT_TOKEN=  (empty = HTTP-only mode)\n")
-        os.chmod(env_path, 0o600)
+        _atomic_write(env_path,
+                      "# TELEGRAM_BOT_TOKEN=  (empty = HTTP-only mode)\n"
+                      "# BUSINESS_NAME=  (name used in greetings)\n",
+                      0o600)
     if profile_text:
-        (client_dir / "data" / "profile.md").write_text(profile_text)
+        _atomic_write(client_dir / "data" / "profile.md",
+                      profile_text, 0o600)
+    _align_permissions(client_dir, uid)
     return client_dir
 
 
+def _align_permissions(client_dir, uid):
+    """Data must be writable by the container uid and app
+    readable; the sidecar socket dir (0700, sidecar-owned)
+    additionally requires CLIENT_BOT_UID == sidecar uid.
+    Chown is attempted; when the provisioner cannot chown, a
+    warning names the manual fix instead of silently shipping
+    a container that cannot write /data or reach its sockets."""
+    data_dir = client_dir / "data"
+    app_dir = client_dir / "app"
+    os.chmod(app_dir, 0o755)
+    os.chmod(data_dir, 0o700)
+    targets = [data_dir, app_dir]
+    targets += [p for p in data_dir.iterdir() if not p.is_symlink()]
+    targets += [p for p in app_dir.iterdir() if not p.is_symlink()]
+    failed = False
+    for target in targets:
+        try:
+            os.chown(target, uid, uid)
+        except (PermissionError, OSError):
+            failed = True
+    if failed:
+        import sys
+        print(f"warning: could not chown {client_dir} to uid {uid}; "
+              f"run: chown -R {uid}:{uid} {data_dir} {app_dir} "
+              "(and keep CLIENT_BOT_UID equal to the sidecar "
+              "user's uid so the agent can reach its sockets)",
+              file=sys.stderr)
+
+
 def watch_command():
-    """Watch by label, not name prefix, so every client bot is seen."""
+    """Watch by label, not name prefix, so every client agent is seen."""
     return ["docker", "ps", "-a", "--filter", "label=concord.client=true",
             "--format", "{{.Names}} {{.State}}"]
 
@@ -244,7 +349,7 @@ def main():
         print(provision(args.root, args.slug, args.port))
     elif args.cmd == "watch":
         alerts = watch()
-        print("\n".join(alerts) if alerts else "all client bots running")
+        print("\n".join(alerts) if alerts else "all client agents running")
         raise SystemExit(1 if alerts else 0)
     elif args.cmd == "backup":
         print(backup(args.state, args.clients, args.dest,
