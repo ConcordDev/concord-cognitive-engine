@@ -14,6 +14,7 @@ export function down(db) {
   db.exec("DROP TABLE IF EXISTS ops_gateway_usage;");
   db.exec("DROP TABLE IF EXISTS ops_alert_claims;");
   db.exec("DROP INDEX IF EXISTS idx_ops_escalations_open_question;");
+  db.exec("DROP INDEX IF EXISTS idx_ops_escalations_open_key;");
   const cols = db.prepare("PRAGMA table_info(ops_escalations)").all().map((c) => c.name);
   if (cols.includes("notified_at")) {
     db.exec("ALTER TABLE ops_escalations DROP COLUMN notified_at;");

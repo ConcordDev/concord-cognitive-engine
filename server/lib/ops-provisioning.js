@@ -167,6 +167,7 @@ export function ensureOpsSchema(db, opts = {}) {
   if (!escCols.includes("question_key")) db.exec("ALTER TABLE ops_escalations ADD COLUMN question_key TEXT");
   try {
     db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_ops_escalations_open_question ON ops_escalations(business_id, question) WHERE status = 'open'");
+    db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_ops_escalations_open_key ON ops_escalations(business_id, question_key) WHERE status = 'open' AND question_key IS NOT NULL");
   } catch { /* pre-existing duplicate open rows: dedupe stays best-effort */ }
   _schemaReady.add(db);
 }
@@ -940,7 +941,7 @@ function reserveGatewayCall(db, businessId, deps) {
   } catch { return false; }
 }
 
-const GATEWAY_ACTION_CLAIM_RE = /\b(refund(?:ed|s)?|booked|booking is confirmed|reserved|reservation is confirmed|cancelled|canceled|notified|messaged|emailed|called|charged|billed|paid out|issued a refund|sent (?:it|your|the|a message)|will notify|table for .* is yours|order (?:is )?(?:placed|confirmed)|confirmed for)\b/i;
+const GATEWAY_ACTION_CLAIM_RE = /\b(refund(?:ed|s)?|booked|booking (?:is )?confirmed|reserved|reservation (?:is )?confirmed|appointment (?:is )?confirmed|message sent|owner has been (?:informed|notified)|cancelled|canceled|notified|messaged|emailed|called|charged|billed|paid out|issued a refund|sent (?:it|your|the|a message)|will notify|table for .* is yours|order (?:is )?(?:placed|confirmed)|confirmed for)\b/i;
 const CONFUSABLES = { "а": "a", "е": "e", "о": "o", "р": "p", "с": "c", "х": "x", "у": "y", "і": "i", "ѕ": "s", "α": "a", "ε": "e", "ο": "o", "ρ": "p", "τ": "t", "ν": "v", "κ": "k", "μ": "m", "η": "n", "ι": "i", "χ": "x", "0": "o", "1": "l", "3": "e", "4": "a", "5": "s", "7": "t", "@": "a", "$": "s" };
 function confusableText(text) {
   return String(text || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
@@ -949,11 +950,13 @@ function confusableText(text) {
 function confusableNormalized(text) {
   return confusableText(text).replace(/[^a-z0-9]/g, "");
 }
+const GATEWAY_ACTION_STRIPPED_RE = /(refunded|refundprocessed|booked|bookingconfirmed|reservationconfirmed|appointmentconfirmed|messagesent|ownerhasbeen(informed|notified)|notified|messaged|emailed|billed|charged|escalat)/;
 function gatewayAnswerAcceptable(answer, neverSay) {
   const text = confusableText(answer);
   if (/\bescalat/i.test(text)) return false;
   if (GATEWAY_ACTION_CLAIM_RE.test(text)) return false;
   const normalized = confusableNormalized(text);
+  if (GATEWAY_ACTION_STRIPPED_RE.test(normalized)) return false;
   for (const phrase of neverSay || []) {
     const needle = confusableNormalized(phrase);
     if (needle && normalized.includes(needle)) return false;
@@ -1038,7 +1041,8 @@ async function agentTest(db, actor, args, deps, opts = {}) {
   // chat included) cannot grow the table without limit. A repeat of
   // an already-open question still resolves to its existing row.
   pruneEscalations(db, row.business_id, deps);
-  const questionKey = question.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const questionKey = question.normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim() || question.toLowerCase();
   const existingEsc = db.prepare(
     "SELECT id, notified_at FROM ops_escalations WHERE business_id = ? AND (question_key = ? OR question = ?) AND status = 'open' ORDER BY created_at LIMIT 1",
   ).get(row.business_id, questionKey, question);
@@ -1088,7 +1092,10 @@ async function agentTest(db, actor, args, deps, opts = {}) {
     // concurrent questions cannot burst past the throttle. The claim
     // timestamp also backs off failed-delivery retries.
     let throttled = false;
+    const willAttempt = owner?.redeemed_by && owner.redeemed_by !== opts.askerIdentity;
+    if (!willAttempt) throttled = true;
     try {
+      if (!willAttempt) throw new Error("no_alert_attempt");
       const claim = () => {
         const prior = db.prepare(
           "SELECT claimed_at FROM ops_alert_claims WHERE business_id = ?",

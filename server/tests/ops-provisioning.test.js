@@ -2584,3 +2584,46 @@ describe("cure: gateway budget, alert throttle, start probing, output guard", ()
     assert.equal(alerts.length, 1);
   });
 });
+
+describe("cure: guard separators, concurrent alert claim, unicode dedupe", () => {
+  it("rejects spaced/dotted/zero-width action claims from the gateway", async () => {
+    const biz = await createBusiness(alice);
+    setPaymentOverride(db, biz.business_id, { by: "site-owner", role: "owner" });
+    await dispatchOpsTool(db, alice, "concord.ops.knowledge.add",
+      { business_id: biz.business_id, text: "Sourdough loaves are baked fresh every morning at dawn." });
+    for (const answer of [
+      "I have r e f u n d e d you", "r.e.f.u.n.d.e.d in full", "refun\u200bded",
+      "Your booking confirmed", "e s c a l a t e this", "the owner has been informed",
+    ]) {
+      const r = await dispatchOpsTool(db, alice, "concord.ops.agent.test",
+        { business_id: biz.business_id, question: "When are sourdough loaves baked fresh?" },
+        { answerer: async () => ({ answer }) });
+      assert.notEqual(r.source, "gateway", answer);
+    }
+  });
+
+  it("concurrent unknown questions alert once; distinct non-Latin questions stay distinct", async () => {
+    const ops = await import("../lib/ops-provisioning.js");
+    const biz = await createBusiness(alice);
+    setPaymentOverride(db, biz.business_id, { by: "site-owner", role: "owner" });
+    const pairing = await dispatchOpsTool(db, alice, "concord.ops.pairing.issue",
+      { business_id: biz.business_id });
+    assert.equal(ops.redeemPairingCode(db, pairing.code, { redeemedBy: "telegram:555" }).ok, true);
+    assert.equal(ops.handleCustomerStart(db, `/start biz_${biz.slug}`,
+      { customerId: "telegram:904" }).ok, true);
+    const alerts = [];
+    const deps = {
+      notifyEscalation: async (n) => {
+        await new Promise((r) => setTimeout(r, 20));
+        alerts.push(n);
+        return true;
+      },
+    };
+    const [a, b] = await Promise.all([
+      ops.answerCustomerBusinessMessage(db, "telegram:904", "你们送货吗", deps),
+      ops.answerCustomerBusinessMessage(db, "telegram:904", "你们几点开门", deps),
+    ]);
+    assert.notEqual(a.escalation_id, b.escalation_id);
+    assert.equal(alerts.length, 1);
+  });
+});
