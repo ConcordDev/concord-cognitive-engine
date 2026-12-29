@@ -6,7 +6,7 @@
 // basis doesn't contain?" This is the consciousness-version of the corpus's own
 // dim(R) ≥ N move, made empirically decidable.
 //
-// GROUNDING (the content of the templates matters — server/dtus.js):
+// GROUNDING (the content of the templates matters — server/data/seed/):
 //   • dtu_008_irreversible_constraint_cones encodes the exact model this tests:
 //       state X ⊂ R^n, dynamics x_{t+1}=F(x_t,u_t,w_t;θ),
 //       constraints g_i(x)≤0 / h_j(x)=0, potential V(x)≥0,

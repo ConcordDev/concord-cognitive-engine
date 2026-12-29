@@ -24,6 +24,10 @@ const PRIVATE_BY_DEFAULT_KINDS = new Set(["code_snippet", "code_snapshot_bundle"
 
 export function privateDtuHiddenFrom(d, viewerId) {
   if (!d || typeof d !== "object") return true;
+  // meta.hidden rows (seed-trimmed corpus, chat-input captures) are
+  // hidden from every surface this gate guards, owner included.
+  // Server-internal callers bypass the gate by stamp, not by viewer.
+  if (d.meta && typeof d.meta === "object" && d.meta.hidden === true) return true;
   const isPrivate =
     // quarantine:* rows are never public or listed (owner-only).
     isQuarantined(d) ||

@@ -59,14 +59,24 @@
         "predicted_wavelength_um": 3.097,
         "tolerance_THz": 0.2,
         "substrate": "seawater_35_PSU_nominal",
-        "framework_chain": ["dtu_root_fixed_point", "dtu_001_primal_recursion", "dtu_002_recursive_reality_hypothesis"],
+        "framework_chain": [
+          "dtu_root_fixed_point"
+        ],
         "interpretation": "Spectral signature of an ETCC stability point in seawater transduction"
       },
       "primaryFormula": "f_resonance = ETCC_min(seawater) ⇒ 96.79 THz ± 0.2 THz",
       "verifier": {
         "kind": "verifier",
-        "inputs": ["measured_frequency_THz", "measurement_apparatus", "operator_independent_bool"],
-        "outputs": ["confirmed", "falsified", "ambiguous"],
+        "inputs": [
+          "measured_frequency_THz",
+          "measurement_apparatus",
+          "operator_independent_bool"
+        ],
+        "outputs": [
+          "confirmed",
+          "falsified",
+          "ambiguous"
+        ],
         "steps": [
           "Verify pre-registration timestamp predates measurement timestamp.",
           "Compute |measured - 96.79|.",
@@ -77,7 +87,9 @@
       }
     },
     "lineage": {
-      "parents": ["dtu_root_fixed_point", "dtu_002_recursive_reality_hypothesis"],
+      "parents": [
+        "dtu_root_fixed_point"
+      ],
       "children": [],
       "supports": [],
       "contradicts": []
