@@ -23,6 +23,7 @@
 import http from "node:http";
 
 import { buildPositiveCorpus } from "./interaction-log.js";
+import { isAirgapEnabled, isLocalOrInternalHost } from "../airgap.js";
 import { TASK_PROMPTS } from "../prompt-registry.js";
 
 // Daily-eligible brains (small enough to refresh in <30 min).
@@ -195,6 +196,12 @@ function _ollamaPost(path, body, timeoutMs) {
     let url;
     try { url = new URL(OLLAMA_HOST + path); }
     catch { resolve({ ok: false, error: "bad_ollama_url" }); return; }
+    // Air-gap: this http.request path bypasses the fetch guard; a
+    // non-local OLLAMA_HOST must not dial out.
+    if (isAirgapEnabled() && !isLocalOrInternalHost(url.hostname)) {
+      resolve({ ok: false, error: "airgap_offline", offline: true });
+      return;
+    }
 
     const opts = {
       method: "POST",

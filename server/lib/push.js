@@ -20,6 +20,8 @@
 // No fake "sent" responses ever — every send reports whether the
 // upstream actually accepted. 410 Gone purges the token row.
 
+import { isAirgapEnabled, AIRGAP_ERROR_CODE } from "./airgap.js";
+
 let _webPush = null;
 let _expoSdk = null;
 
@@ -95,6 +97,15 @@ export async function sendPush(db, { userId, title, body, data = {} }) {
   if (!userId) return { ok: false, reason: 'no_user' };
 
   const rows = db.prepare(`SELECT id, token, platform FROM push_tokens WHERE user_id = ?`).all(userId);
+  // Air-gap: web-push/expo dial subscription endpoints outside the fetch
+  // guard. Refuse structured before loading either sender.
+  if (isAirgapEnabled()) {
+    return {
+      ok: false, error: AIRGAP_ERROR_CODE, reason: AIRGAP_ERROR_CODE, offline: true,
+      sent: 0, failed: rows.length,
+      results: rows.map((row) => ({ id: row.id, ok: false, reason: AIRGAP_ERROR_CODE })),
+    };
+  }
   if (rows.length === 0) return { ok: true, sent: 0, results: [] };
 
   const results = [];

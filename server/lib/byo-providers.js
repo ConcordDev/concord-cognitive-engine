@@ -30,6 +30,7 @@ import { providerHttpError, providerExceptionError } from "./provider-error.js";
 import { scanMessagesForLeaks } from "./outbound-content-guard.js";
 import cloudflareChat from "./cloudflare-ai-provider.js";
 import { wantsStream, readOpenAiStream, readAnthropicStream } from "./llm-stream.js";
+import { isAirgapEnabled, isLocalOrInternalHost, urlHostname, AIRGAP_ERROR_CODE } from "./airgap.js";
 
 // Chars in the prompt, for estimating usage when a stream reports none.
 const promptChars = (messages) => messages.reduce((n, m) => n + String(m?.content || "").length, 0);
@@ -420,6 +421,22 @@ const ADAPTERS = {
  * @returns {Promise<{ok, text, toolCalls, tokensIn, tokensOut, error?}>}
  */
 export async function providerChat({ provider, apiKey, slot, modelId, baseUrl = null, messages, opts = {} }) {
+  // Air-gap: cloud providers refuse cleanly before any fetch. The one
+  // exemption is a genuinely local endpoint (local_openai / custom_openai
+  // pointed at a loopback/internal host) — that traffic never leaves.
+  if (isAirgapEnabled()) {
+    // Exemption ONLY for provider types whose adapter actually honours
+    // baseUrl (local_openai / custom_openai). Cloud adapters ignore
+    // baseUrl and always dial their public endpoint, so a local-looking
+    // baseUrl must never exempt them (audit D5).
+    const LOCAL_ENDPOINT_PROVIDERS = new Set(["local_openai", "custom_openai"]);
+    const host = baseUrl ? urlHostname(baseUrl) : null;
+    const localEndpoint = LOCAL_ENDPOINT_PROVIDERS.has(provider)
+      && host && isLocalOrInternalHost(host);
+    if (!localEndpoint) {
+      return { ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0, error: AIRGAP_ERROR_CODE, offline: true };
+    }
+  }
   const adapter = ADAPTERS[provider];
   if (!adapter) {
     return { ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0, error: `unknown_provider_${provider}` };

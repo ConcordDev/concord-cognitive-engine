@@ -13,6 +13,7 @@ import { fileURLToPath } from "url";
 
 import logger from "../logger.js";
 import { skipOnSecondary } from "./instance-role.js";
+import { isAirgapEnabled } from "./airgap.js";
 
 import { initErrorAlerting } from "./error-alerting.js";
 import { createCDNManager } from "./cdn-manager.js";
@@ -107,7 +108,9 @@ export async function initExtensions(app, db, STATE, io) {
   // G2 — global kill-switch: CONCORD_FEED_MANAGER_ENABLED=0 disables all RSS/Atom
   // ingestion in one flag (parity with CONCORD_CORPUS_INGEST=0). Per-feed `enabled`
   // flags still apply when the manager is on.
-  if (process.env.CONCORD_FEED_MANAGER_ENABLED === "0") {
+  if (isAirgapEnabled()) {
+    logger.info("[startup-extensions] feed manager disabled via CONCORD_AIRGAP=1 (air-gap: no RSS/Atom egress)");
+  } else if (process.env.CONCORD_FEED_MANAGER_ENABLED === "0") {
     logger.info("[startup-extensions] feed manager disabled via CONCORD_FEED_MANAGER_ENABLED=0");
   } else
   {try {

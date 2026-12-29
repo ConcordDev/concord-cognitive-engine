@@ -15,22 +15,54 @@ import type { StyleSpecification } from 'maplibre-gl';
 // any map component creates a Map (see worker.ts — the bundled default
 // worker URL resolves to "" and every worker load fails).
 import './worker';
+import { isAirgapEnabled, resolveLocalTileUrl } from '../airgap';
 
 // OpenStreetMap raster basemap. MapLibre drops Leaflet's {s} subdomain token — the
 // canonical single-host tile endpoint is used instead (OSM deprecated subdomains).
-export const OSM_STYLE: StyleSpecification = {
-  version: 8,
-  sources: {
-    osm: {
-      type: 'raster',
-      // @env-config-ok: OpenStreetMap tile URL — by-design hardcoded per RFC 6570 template
-      tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
-      tileSize: 256,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+const PUBLIC_OSM_TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'; // @env-config-ok: OSM tile template
+
+/**
+ * The tile template to use, or null for "no tiles".
+ * Connected builds default to public OSM (NEXT_PUBLIC_CONCORD_TILE_URL
+ * overrides). Air-gap builds (NEXT_PUBLIC_CONCORD_AIRGAP=1) use only a
+ * local/relative NEXT_PUBLIC_CONCORD_TILE_URL; without one the basemap
+ * renders as an honest blank background instead of dialling OSM.
+ */
+export function resolveTileUrl(): string | null {
+  if (isAirgapEnabled()) {
+    return resolveLocalTileUrl(process.env.NEXT_PUBLIC_CONCORD_TILE_URL);
+  }
+  return process.env.NEXT_PUBLIC_CONCORD_TILE_URL || PUBLIC_OSM_TILES;
+}
+
+export function getOsmStyle(): StyleSpecification {
+  const tiles = resolveTileUrl();
+  if (!tiles) {
+    return {
+      version: 8,
+      sources: { osm: { type: 'raster', tiles: [], tileSize: 256 } },
+      layers: [{ id: 'osm', type: 'background', paint: { 'background-color': '#0b1220' } }],
+    } as StyleSpecification;
+  }
+  return {
+    version: 8,
+    sources: {
+      osm: {
+        type: 'raster',
+        tiles: [tiles],
+        tileSize: 256,
+        ...(tiles === PUBLIC_OSM_TILES
+          ? { attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' }
+          : {}),
+      },
     },
-  },
-  layers: [{ id: 'osm', type: 'raster', source: 'osm' }],
-};
+    layers: [{ id: 'osm', type: 'raster', source: 'osm' }],
+  };
+}
+
+// Evaluated at module load: in an air-gap build the public env flag is
+// baked in, so existing consumers of the constant get the gated style.
+export const OSM_STYLE: StyleSpecification = getOsmStyle();
 
 /** Leaflet [lat, lng] → MapLibre [lng, lat]. */
 export function toLngLat(latLng: [number, number]): [number, number] {

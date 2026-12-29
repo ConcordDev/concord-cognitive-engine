@@ -34,6 +34,7 @@
 // the live value comes from resolveAgentMaxTurns.
 
 import { sanitizeAgentHistory, DONT_INVENT_LINE } from "./chat/agent-history-sanitize.js";
+import { airgapBrowserRefusal } from "./airgap.js";
 import { withAskGrant } from "./mcp-hermes-identity.js";
 import { brainChat, provenanceFrom } from "./byo-router.js";
 import { normalizeToolCall, normalizeCallParams } from "./chat/tool-call-normalize.js";
@@ -1167,6 +1168,10 @@ async function _executeToolCallImpl(ctx, runMacro, lensActions, call) {
         if (_parsedScheme !== "http:" && _parsedScheme !== "https:") {
           return { tool: call.tool, ok: false, error: "browse_url requires a valid http(s) URL" };
         }
+        // Air-gap (audit M2): refuse external browsing structured,
+        // before the engine or any fallback fetch is attempted.
+        const _browseRefusal = airgapBrowserRefusal(url, "browse_url");
+        if (_browseRefusal) return { tool: call.tool, ..._browseRefusal, url };
         let _browseTimer;
         try {
           const { getBrowserEngine } = await import("./browser-engine.js");
@@ -2266,6 +2271,10 @@ async function _executeToolCallImpl(ctx, runMacro, lensActions, call) {
         if (!Array.isArray(actions) || actions.length === 0) {
           return { tool: call.tool, ok: false, error: "browser_act requires at least one action" };
         }
+        // Air-gap (audit M2): same structured refusal as browse_url —
+        // and never mask an engine refusal as ok:true below.
+        const _actRefusal = airgapBrowserRefusal(url, "browser_act");
+        if (_actRefusal) return { tool: call.tool, ..._actRefusal, url };
         try {
           const { browserEngine } = await import("./browser-engine.js");
           // Map our action shape into fillForm/screenshot calls. The
@@ -2287,6 +2296,9 @@ async function _executeToolCallImpl(ctx, runMacro, lensActions, call) {
                 setTimeout(() => rej(new Error("browser_act timeout")), 25_000);
               }),
             ]);
+            if (r && r.ok === false) {
+              return { tool: call.tool, ok: false, url, error: r.error || "browser_act failed", ...(r.offline ? { offline: true, code: r.code } : {}) };
+            }
             result.text = (r?.html || r?.text || "").slice(0, 4000);
             result.finalUrl = r?.url;
           }

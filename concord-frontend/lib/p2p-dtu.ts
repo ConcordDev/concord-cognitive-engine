@@ -1,4 +1,5 @@
 import { RTCPeerConnection, RTCIceCandidate, DataChannel } from 'wrtc';
+import { defaultIceServers } from './airgap';
 
 interface P2PDTUOptions {
     iceServers?: RTCIceServer[];
@@ -11,9 +12,7 @@ export class P2PDTU {
 
     constructor(private dtuHash: string, private options: P2PDTUOptions = {}) {
         this.peerConnection = new RTCPeerConnection({
-            iceServers: options.iceServers || [
-                { urls: 'stun:stun.l.google.com:19302' }
-            ]
+            iceServers: options.iceServers || defaultIceServers()
         });
 
         this.peerConnection.onicecandidate = (event) => {

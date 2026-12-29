@@ -12,10 +12,19 @@
  * or any SMTP relay. Configure via env vars.
  *
  * When SMTP is not configured, logs emails to console (dev mode).
+ *
+ * Air-gap (audit M1): SMTP is a native-socket egress path the fetch
+ * guard never sees, and a relay's whole job is delivering to the
+ * public mail network — so under CONCORD_AIRGAP=1 the service reads
+ * unconfigured and every send refuses structured `airgap_offline`
+ * before a transporter is created, local relay or not (same rule as
+ * the Signal/iMessage bridges). Password-reset/verification tokens
+ * are still minted for the caller; only delivery is refused.
  */
 
 import crypto from "crypto";
 import logger from "../logger.js";
+import { isAirgapEnabled, airgapOfflineResult } from "./airgap.js";
 
 // ── Configuration ────────────────────────────────────────────────────────────
 
@@ -49,6 +58,9 @@ let _transporterReady = false;
  * Falls back to console logging if SMTP isn't configured.
  */
 async function _getTransporter() {
+  // Backstop: sendEmail gates first, but no caller may ever obtain a
+  // live SMTP transporter offline.
+  if (isAirgapEnabled()) return null;
   if (_transporter) return _transporter;
 
   if (!SMTP_HOST) {
@@ -117,9 +129,13 @@ async function _getTransporter() {
  * @param {string} [opts.from] - Override from address
  * @returns {Promise<{ ok: boolean, messageId?: string, error?: string }>}
  */
-export function emailConfigured() { return Boolean(SMTP_HOST); }
+export function emailConfigured() {
+  if (isAirgapEnabled()) return false;
+  return Boolean(SMTP_HOST);
+}
 
 export async function sendEmail({ to, subject, text, html, from = null, attachments = null }) {
+  if (isAirgapEnabled()) return airgapOfflineResult("email");
   try {
     const transporter = await _getTransporter();
     const result = await transporter.sendMail({
@@ -428,8 +444,10 @@ function _cleanExpiredTokens(tokenMap) {
  * Get email service status.
  */
 export function getEmailServiceStatus() {
+  const offline = isAirgapEnabled();
   return {
-    configured: !!SMTP_HOST,
+    configured: offline ? false : !!SMTP_HOST,
+    ...(offline ? { offline: true, error: "airgap_offline" } : {}),
     host: SMTP_HOST || "(not configured — console logging mode)",
     port: SMTP_PORT,
     from: SMTP_FROM,

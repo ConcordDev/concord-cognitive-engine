@@ -2,6 +2,7 @@
 import { LruMap, LruSet } from "../lib/lru-map.js";
 import { fetchPublicUrl } from "../lib/public-fetch.js";
 import { TASK_PROMPTS } from "../lib/prompt-registry.js";
+import { isAirgapEnabled } from "../lib/airgap.js";
 /**
  * Entity Web Exploration Engine — Fully Legal Public Web Browsing
  *
@@ -224,6 +225,7 @@ function _noteFailure(origin) {
  * @returns {Promise<Response|null>}
  */
 export async function scheduledFetch(url, init = {}) {
+  if (isAirgapEnabled()) return null; // air-gap: no web exploration egress
   const origin = _origin(url);
   if (!origin) return null;
 
@@ -329,6 +331,7 @@ function isAllowedByRules(rules, url) {
 }
 
 export async function checkRobotsTxt(url) {
+  if (isAirgapEnabled()) return false; // air-gap: nothing is fetchable
   let domain;
   try { domain = new URL(url).origin; } catch (err) { console.debug('[entity-web-exploration] invalid URL in checkRobotsTxt', url); return false; }
 
@@ -608,6 +611,7 @@ function buildEntityQuery(entity, domain) {
  * @returns {Promise<Array>} Array of findings
  */
 export async function entityWebExplore(entity, targetDomain) {
+  if (isAirgapEnabled()) return [];
   resetWindowCounters();
 
   const sources = EXPLORATION_SOURCES[targetDomain] || EXPLORATION_SOURCES.science;

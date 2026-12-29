@@ -23,6 +23,7 @@ import * as discord from "./discord.js";
 import * as email from "./email.js";
 import { routeMessage as chatRouterRoute } from "../lib/chat-router.js";
 import logger from "../logger.js";
+import { isAirgapEnabled, AIRGAP_ERROR_CODE } from "../lib/airgap.js";
 
 // ── Supported Channels ─────────────────────────────────────────────────────
 
@@ -228,12 +229,26 @@ export async function routeMessage(userId, message, preferredChannel, STATE) {
     return { ok: true, channel: CHANNELS.IN_APP, deferred: true, reason: "quiet_hours" };
   }
 
+  // Air-gap: external channels are offline by design — structured
+  // refusal with in-app fallback, no delivery attempt at all.
+  if (isAirgapEnabled() && channel !== CHANNELS.IN_APP) {
+    return {
+      ok: true, channel: CHANNELS.IN_APP, fallback: true, originalChannel: channel,
+      error: AIRGAP_ERROR_CODE, offline: true,
+    };
+  }
+
   const result = await deliverMessage(channel, prefs, message);
 
-  // Fallback to in-app on failure
+  // Fallback to in-app on failure. Under air-gap the refusal stays
+  // structured on the result — the in-app fallback must not mask that the
+  // external channel is offline by design.
   if (!result.ok && channel !== CHANNELS.IN_APP) {
     logger.warn("channels", `Delivery via ${channel} failed, falling back to in-app`, { userId });
-    return { ok: true, channel: CHANNELS.IN_APP, fallback: true, originalChannel: channel };
+    return {
+      ok: true, channel: CHANNELS.IN_APP, fallback: true, originalChannel: channel,
+      ...(result.error === AIRGAP_ERROR_CODE ? { error: AIRGAP_ERROR_CODE, offline: true } : {}),
+    };
   }
 
   return { ...result, channel };
@@ -266,11 +281,21 @@ export async function routeNotification(userId, event, data, STATE) {
     return { ok: true, channel: CHANNELS.IN_APP, deferred: true, reason: "quiet_hours" };
   }
 
+  if (isAirgapEnabled() && channel !== CHANNELS.IN_APP) {
+    return {
+      ok: true, channel: CHANNELS.IN_APP, fallback: true,
+      error: AIRGAP_ERROR_CODE, offline: true,
+    };
+  }
+
   const result = await deliverNotification(channel, prefs, event, data);
 
   if (!result.ok && channel !== CHANNELS.IN_APP) {
     logger.warn("channels", `Notification via ${channel} failed, falling back to in-app`, { userId, event });
-    return { ok: true, channel: CHANNELS.IN_APP, fallback: true };
+    return {
+      ok: true, channel: CHANNELS.IN_APP, fallback: true,
+      ...(result.error === AIRGAP_ERROR_CODE ? { error: AIRGAP_ERROR_CODE, offline: true } : {}),
+    };
   }
 
   return { ...result, channel };
@@ -328,18 +353,22 @@ export function routeInbound(channel, normalized, STATE) {
  * @returns {object}
  */
 export function getChannelStatus() {
+  const offline = isAirgapEnabled();
   return {
     telegram: {
       configured: telegram.isConfigured(),
       type: "bot",
+      ...(offline ? { offline: true } : {}),
     },
     discord: {
       configured: discord.isConfigured(),
       type: "bot+webhook",
+      ...(offline ? { offline: true } : {}),
     },
     email: {
       configured: email.isConfigured(),
       type: "sendgrid",
+      ...(offline ? { offline: true } : {}),
     },
     inApp: {
       configured: true,

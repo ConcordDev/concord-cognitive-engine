@@ -19,6 +19,7 @@
 
 import crypto from "node:crypto";
 import jwt from "jsonwebtoken";
+import { assertEgressAllowed } from "./airgap.js";
 
 const JWKS_CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
 const JWKS_FETCH_TIMEOUT_MS = 5000;
@@ -31,6 +32,10 @@ async function fetchJwks(jwksUri) {
   if (cached && Date.now() - cached.fetchedAt < JWKS_CACHE_TTL_MS) {
     return cached.keys;
   }
+  // Air-gap: fetching fresh keys from an external issuer is egress and
+  // refuses with code "airgap_offline". A warm cache (above) is local
+  // data and keeps verifying until it expires.
+  assertEgressAllowed(jwksUri, { feature: "oauth_jwks" });
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), JWKS_FETCH_TIMEOUT_MS);

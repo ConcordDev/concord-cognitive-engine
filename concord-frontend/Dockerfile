@@ -51,6 +51,15 @@ COPY . .
 # Override at build time: docker build --build-arg NEXT_PUBLIC_API_URL=https://...
 ARG NEXT_PUBLIC_API_URL
 ARG NEXT_PUBLIC_SOCKET_URL
+# Air-gap build (docs/AIRGAP.md): NEXT_PUBLIC_* vars are baked in at build
+# time, so an air-gap frontend image is built with these set and must not
+# be reused for a connected deployment.
+ARG NEXT_PUBLIC_CONCORD_AIRGAP
+ARG NEXT_PUBLIC_CONCORD_TILE_URL
+ARG NEXT_PUBLIC_CONCORD_TERRAIN_TILE_URL
+ENV NEXT_PUBLIC_CONCORD_AIRGAP=$NEXT_PUBLIC_CONCORD_AIRGAP
+ENV NEXT_PUBLIC_CONCORD_TILE_URL=$NEXT_PUBLIC_CONCORD_TILE_URL
+ENV NEXT_PUBLIC_CONCORD_TERRAIN_TILE_URL=$NEXT_PUBLIC_CONCORD_TERRAIN_TILE_URL
 
 # Optional CI-only build controls (defaults keep full checks enabled)
 ARG CI_SKIP_TYPECHECK=0

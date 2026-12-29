@@ -227,7 +227,7 @@ jobs:
 
             sbom)
               mkdir -p audit
-              npx @cyclonedx/cyclonedx-npm --output-file audit/sbom.json . || true
+              npx @cyclonedx/cyclonedx-npm --output-file audit/sbom.json .
               ;;
 
           esac

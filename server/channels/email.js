@@ -21,6 +21,7 @@
 
 import https from "https";
 import logger from "../logger.js";
+import { isAirgapEnabled, airgapOfflineResult, AirgapOfflineError } from "../lib/airgap.js";
 
 // ── Configuration ──────────────────────────────────────────────────────────
 
@@ -38,6 +39,7 @@ const FROM_NAME = process.env.EMAIL_FROM_NAME || "Concord";
  * @returns {Promise<object>}
  */
 function sendgridAPI(endpoint, body) {
+  if (isAirgapEnabled()) return Promise.reject(new AirgapOfflineError("email", "api.sendgrid.com"));
   return new Promise((resolve, reject) => {
     const payload = JSON.stringify(body);
 
@@ -106,6 +108,7 @@ function sendgridAPI(endpoint, body) {
  * @returns {Promise<object>}
  */
 export async function sendEmail(to, subject, html, opts = {}) {
+  if (isAirgapEnabled()) return airgapOfflineResult("email");
   if (!API_KEY) {
     logger.warn("email", "SENDGRID_API_KEY not configured, logging email instead");
     logger.info("email", "Email (dev mode)", { to, subject, htmlLength: html?.length });
@@ -352,5 +355,6 @@ function safeJsonParse(str) {
  * @returns {boolean}
  */
 export function isConfigured() {
+  if (isAirgapEnabled()) return false;
   return Boolean(API_KEY);
 }

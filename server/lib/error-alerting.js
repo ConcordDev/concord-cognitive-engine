@@ -19,6 +19,7 @@
 
 import logger from "../logger.js";
 import { LruMap, LruSet } from "./lru-map.js";
+import { isAirgapEnabled, airgapOfflineResult } from "./airgap.js";
 
 // ── Configuration ────────────────────────────────────────────────────────────
 
@@ -58,6 +59,13 @@ let _lastHeartbeat = 0;
  * @param {object} [opts.fields] - Additional key-value fields
  */
 export async function sendAlert({ title, message, severity = "error", fields = {} }) {
+  // Air-gap (census): an alert webhook (Slack/Discord/generic) is an
+  // egress relay even when pointed at a local forwarder — refuse
+  // structured offline like the channels, log locally instead.
+  if (isAirgapEnabled()) {
+    logger.warn("error-alerting", `[ALERT offline] ${severity.toUpperCase()}: ${title} — ${message}`);
+    return airgapOfflineResult("error-alerting");
+  }
   if (!WEBHOOK_URL) {
     // No webhook configured — log locally only
     logger.warn("error-alerting", `[ALERT] ${severity.toUpperCase()}: ${title} — ${message}`);

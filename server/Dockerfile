@@ -71,10 +71,19 @@ ENV npm_config_cache=/data/npm-cache
 # Ensure xenova transformers cache dir exists (optional dep; avoids noisy log warnings)
 RUN mkdir -p /app/node_modules/@xenova/transformers/.cache && chmod 775 /app/node_modules/@xenova/transformers/.cache
 
+# Air-gap model pre-bundle (docs/AIRGAP.md): with CONCORD_PREBUNDLE_MODELS=1
+# the embeddings + Demucs models are baked into /opt/concord-models at build
+# time so a CONCORD_AIRGAP=1 runtime never downloads them. Default off —
+# connected builds keep the fetch-on-first-use behaviour.
+ARG CONCORD_PREBUNDLE_MODELS=0
+ENV CONCORD_MODELS_DIR=/opt/concord-models
+RUN mkdir -p /opt/concord-models \
+    && if [ "$CONCORD_PREBUNDLE_MODELS" = "1" ]; then sh scripts/prebundle-models.sh /opt/concord-models; fi
+
 # Create non-root user
 RUN groupadd -g 1001 nodejs && \
     useradd -m -u 1001 -g nodejs concord && \
-    mkdir -p /data /data/npm-cache && chown -R concord:nodejs /data
+    mkdir -p /data /data/npm-cache && chown -R concord:nodejs /data /opt/concord-models
 
 USER concord
 

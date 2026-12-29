@@ -27,9 +27,14 @@ process.on("disconnect", () => process.exit(0));
 process.on("message", async (msg) => {
   if (msg?.type === "init") {
     try {
-      const { pipeline } = await import("@huggingface/transformers");
+      const { pipeline, env: hfEnv } = await import("@huggingface/transformers");
+      // Air-gap (env inherited from the parent): local model dir only,
+      // allowRemoteModels=false — never a cold Hugging Face download.
+      const { configureTransformersEnv } = await import("../lib/airgap.js");
+      const hfLocal = configureTransformersEnv(hfEnv);
       extractor = await pipeline("feature-extraction", msg.model, {
         session_options: { intraOpNumThreads: msg.threads, interOpNumThreads: 1 },
+        ...(hfLocal ? { local_files_only: true, cache_dir: hfLocal.cacheDir } : {}),
       });
       process.send({ type: "ready" });
     } catch (e) {

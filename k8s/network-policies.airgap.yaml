@@ -1,0 +1,83 @@
+# Air-gap NetworkPolicies — default-deny egress for the concord namespace.
+#
+# Apply INSTEAD OF the egress rules in network-policies.yaml, not in
+# addition to them: NetworkPolicies are additive (union), so the base
+# file's allow-dns policy — which also allows egress to 0.0.0.0/0 — would
+# silently re-open the internet if both files are applied. The ingress
+# policies in network-policies.yaml are unaffected and should still be
+# applied; only its final allow-dns document must be omitted/replaced.
+#
+# Pair with CONCORD_AIRGAP=1 on the backend and a frontend built with
+# NEXT_PUBLIC_CONCORD_AIRGAP=1 (docs/AIRGAP.md). The policies below are
+# the network-layer backstop; the application guard is the first line.
+---
+# ── Default deny ALL egress in the concord namespace ───────────────────
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: airgap-default-deny-egress
+  namespace: concord
+  labels:
+    app.kubernetes.io/part-of: concord-cognitive-engine
+    concord.dev/airgap: "true"
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  # No egress rules: everything not allowed by a policy below is denied.
+---
+# ── Allow DNS only (kube-dns pods, no external nameservers) ────────────
+# Restricted to pods labelled k8s-app=kube-dns in kube-system — NOT the
+# whole namespace (any other kube-system pod on :53 would be a DNS-exfil
+# endpoint). If your cluster labels its resolver differently (CoreDNS
+# usually carries k8s-app=kube-dns), adjust the podSelector to match.
+# Residual: the resolver itself will still forward external names unless
+# cluster DNS is configured not to (e.g. CoreDNS with no upstream
+# forwarders / stub zones only) — a DNS-tunnelling payload encoded in
+# query names can still leave through a forwarding resolver. The
+# application guard refuses external names before resolution; this policy
+# is the network backstop, not a DNS firewall.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: airgap-allow-dns
+  namespace: concord
+  labels:
+    app.kubernetes.io/part-of: concord-cognitive-engine
+    concord.dev/airgap: "true"
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+---
+# ── Allow egress within the concord namespace only ─────────────────────
+# Backend ↔ frontend ↔ Ollama brains ↔ Redis/Qdrant. Nothing leaves the
+# namespace: no cloud AI, no payment APIs, no feeds, no model downloads.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: airgap-allow-intra-namespace
+  namespace: concord
+  labels:
+    app.kubernetes.io/part-of: concord-cognitive-engine
+    concord.dev/airgap: "true"
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - podSelector: {}

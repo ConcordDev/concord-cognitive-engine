@@ -6,6 +6,7 @@
  */
 import logger from "../logger.js";
 import { LruMap, LruSet } from "./lru-map.js";
+import { isAirgapEnabled, isLocalOrInternalHost } from "./airgap.js";
 
 const REDIS_URL = process.env.REDIS_URL || null;
 let _client = null;
@@ -18,6 +19,17 @@ const _subscriptions = new LruMap(); // channel -> Set<callback>
  * Returns immediately if REDIS_URL is not set.
  */
 export async function initRedis() {
+  // Air-gap (census): Redis is operator infrastructure — a local /
+  // internal instance keeps working, a public REDIS_URL is egress and
+  // stays in local-only mode instead of dialling out.
+  if (REDIS_URL && isAirgapEnabled()) {
+    let host = null;
+    try { host = new URL(REDIS_URL).hostname; } catch { host = null; }
+    if (!host || !isLocalOrInternalHost(host)) {
+      logger.log("info", "lib", "redis_skipped_airgap", { reason: "airgap_offline" });
+      return { connected: false, mode: "local", reason: "airgap_offline" };
+    }
+  }
   if (!REDIS_URL) {
     logger.log("info", "lib", "redis_skipped", { reason: "REDIS_URL not set, local-only mode" });
     return { connected: false, mode: "local" };

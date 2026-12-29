@@ -15,6 +15,8 @@
  *   paymentElement.mount('#payment-element');
  */
 
+import { isAirgapEnabled } from '../airgap';
+
 const STRIPE_V3_SRC = 'https://js.stripe.com/v3/';
 
 interface StripeJsGlobal {
@@ -78,6 +80,10 @@ function injectStripeScript(): Promise<void> {
 }
 
 export async function loadStripeJs(publishableKey: string): Promise<StripeJsGlobal | null> {
+  // Air-gap (census): Stripe.js is a third-party script + API client;
+  // 'strict-dynamic' CSP would let a trusted script load it, so gate
+  // here like Plaid. Money surfaces are off offline regardless.
+  if (isAirgapEnabled()) return null;
   if (!publishableKey) return null;
   const cached = stripeByKey.get(publishableKey);
   if (cached) return cached;

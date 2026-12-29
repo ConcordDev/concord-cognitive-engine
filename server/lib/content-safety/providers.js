@@ -19,6 +19,8 @@
 // (screenLocalSync, the local checks in screenForPublish) never touch
 // this adapter, so local work is never blocked on the network.
 
+import { isAirgapEnabled, AIRGAP_ERROR_CODE } from "../airgap.js";
+
 function buildOpenAIInputs(input) {
   if (typeof input === "string") return [{ type: "text", text: input }];
   const out = [];
@@ -29,6 +31,7 @@ function buildOpenAIInputs(input) {
 
 /** OpenAI omni-moderation (free). input: string | { text?, imageUrl? }. */
 export async function openaiModeration(input, { apiKey, timeoutMs = 8000 } = {}) {
+  if (isAirgapEnabled()) return { ok: false, reason: AIRGAP_ERROR_CODE };
   const key = apiKey || process.env.CONCORD_MODERATION_API_KEY || process.env.OPENAI_API_KEY;
   if (!key) return { ok: false, reason: "no_key" };
   try {
@@ -59,6 +62,7 @@ const WEBPURIFY_AIM_ENDPOINT = "https://im-api1.webpurify.com/v2/services/rest/"
  * WEBPURIFY_FLAG_THRESHOLD). Never throws.
  */
 export async function webpurifyImageCheck(imageUrl, { apiKey, timeoutMs = 8000, cats = "csam,porn", threshold } = {}) {
+  if (isAirgapEnabled()) return { ok: false, reason: AIRGAP_ERROR_CODE };
   const key = apiKey || process.env.WEBPURIFY_API_KEY;
   if (!key) return { ok: false, reason: "no_key" };
   if (!imageUrl) return { ok: false, reason: "url_required" };
@@ -105,6 +109,9 @@ export async function webpurifyImageCheck(imageUrl, { apiKey, timeoutMs = 8000, 
  * CyberTipline report + artifact retention, handled by the caller.
  */
 export async function csamHashMatch(_mediaBuffer, opts = {}) {
+  // Air-gap: the external check cannot run, so high-reach media cannot be
+  // cleared — same cannot-clear semantics as not_configured, never "safe".
+  if (isAirgapEnabled()) return { ok: false, reason: AIRGAP_ERROR_CODE };
   const provider = String(process.env.CONCORD_CSAM_PROVIDER || "").toLowerCase();
   if (!provider) return { ok: false, reason: "not_configured" };
   if (provider === "webpurify") {

@@ -5,6 +5,7 @@
 
 import crypto from "node:crypto";
 import { timingSafeCompare } from "../../constant-time-compare.js";
+import { isAirgapEnabled, airgapOfflineResult } from "../../airgap.js";
 
 const PHONE_ID = process.env.WHATSAPP_PHONE_NUMBER_ID || "";
 const ACCESS_TOKEN = process.env.WHATSAPP_ACCESS_TOKEN || "";
@@ -14,6 +15,7 @@ const API_BASE = "https://graph.facebook.com/v19.0";
 export const platform = "whatsapp";
 
 export function isConfigured() {
+  if (isAirgapEnabled()) return false;
   return Boolean(PHONE_ID && ACCESS_TOKEN);
 }
 
@@ -62,6 +64,7 @@ export function parseIncoming(body) {
 
 /** Send a text message via WhatsApp Cloud API */
 export async function sendMessage(to, text) {
+  if (isAirgapEnabled()) return airgapOfflineResult("whatsapp");
   if (!isConfigured()) return { ok: false, error: "whatsapp_not_configured" };
 
   try {

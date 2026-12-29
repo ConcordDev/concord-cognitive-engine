@@ -4,6 +4,7 @@ import { guardAnonWrites } from "../lib/lens-authz.js";
 import { finiteOrNull, badNumber } from "../lib/finite-input.js";
 import { measuredPercent } from "../lib/measured-rate.js";
 import { stripeSecretKey, payeeConnectedAccount, destinationChargeFields, PAYEE_NOT_CONNECTED, PAYEE_NOT_CONNECTED_MESSAGE } from "../lib/stripe.js";
+import { isAirgapEnabled, airgapOfflineResult } from "../lib/airgap.js";
 
 // Cap on a single gift card's face value (USD).
 const GIFT_CARD_MAX = 10000;
@@ -1408,6 +1409,7 @@ export default function registerRetailActions(registerLensAction) {
   }
 
   registerLensAction("retail", "cart-create-payment-intent", async (ctx, _artifact, params = {}) => {
+    if (isAirgapEnabled()) return airgapOfflineResult("stripe");
     const s = getRetailState();
     if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = retailActor(ctx);
@@ -1472,6 +1474,7 @@ export default function registerRetailActions(registerLensAction) {
   });
 
   registerLensAction("retail", "cart-confirm-paid-with-intent", async (ctx, _artifact, params = {}) => {
+    if (isAirgapEnabled()) return airgapOfflineResult("stripe");
     const s = getRetailState();
     if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = retailActor(ctx);

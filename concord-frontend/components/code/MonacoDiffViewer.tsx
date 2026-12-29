@@ -3,8 +3,13 @@
 import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useRef } from 'react';
 import type { editor } from 'monaco-editor';
+import { ensureLocalMonaco } from '@/components/code/proof/monacoLocal';
 
-const DiffEditor = dynamic(() => import('@monaco-editor/react').then(m => m.DiffEditor), { ssr: false });
+const DiffEditor = dynamic(async () => {
+  await ensureLocalMonaco();
+  const m = await import('@monaco-editor/react');
+  return m.DiffEditor;
+}, { ssr: false });
 
 interface MonacoDiffViewerProps {
   original: string;

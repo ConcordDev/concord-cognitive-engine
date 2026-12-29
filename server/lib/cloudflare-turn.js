@@ -23,6 +23,8 @@
 //   Body: { "ttl": <seconds> }   (3600–86400 are sane bounds)
 //   Returns: { iceServers: { urls: [...], username, credential } }
 
+import { isAirgapEnabled } from "./airgap.js";
+
 const CF_TURN_BASE = "https://rtc.live.cloudflare.com/v1/turn/keys";
 const DEFAULT_TTL_SECONDS = 3600;  // 1 hour — long enough for any single visit
 const FETCH_TIMEOUT_MS = 4000;
@@ -34,6 +36,10 @@ let _lastError = null;
  * decide whether to advertise TURN to clients or fall back silently.
  */
 export function isConfigured() {
+  // Air-gap (census): minting dials Cloudflare and hands the browser
+  // public TURN relays — both halves are egress. Reads unconfigured
+  // offline; the ICE endpoint serves no external servers either.
+  if (isAirgapEnabled()) return false;
   return !!(process.env.CF_TURN_KEY_ID && process.env.CF_TURN_KEY_API_TOKEN);
 }
 

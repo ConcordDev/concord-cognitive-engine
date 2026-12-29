@@ -12,6 +12,7 @@
  */
 
 import * as Sentry from '@sentry/nextjs';
+import { isAirgapEnabled, isLocalOrInternalHost } from './lib/airgap';
 
 // R3F v9 + React 19 native compat — the React-18-internals shim that
 // lived here through the walkthrough is no longer needed.
@@ -35,7 +36,11 @@ if (typeof window !== 'undefined') {
   }, true);
 }
 
-const clientDsn = process.env.NEXT_PUBLIC_SENTRY_DSN;
+const rawClientDsn = process.env.NEXT_PUBLIC_SENTRY_DSN;
+// Air-gap (census): skip Sentry init offline unless the DSN is local.
+const clientDsn = rawClientDsn && isAirgapEnabled()
+  ? (() => { try { return isLocalOrInternalHost(new URL(rawClientDsn).hostname) ? rawClientDsn : undefined; } catch { return undefined; } })()
+  : rawClientDsn;
 if (clientDsn) {
   Sentry.init({
     dsn: clientDsn,

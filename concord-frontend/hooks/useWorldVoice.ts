@@ -32,6 +32,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api/client';
+import { defaultIceServers } from '@/lib/airgap';
 import { onEvent } from '@/lib/realtime/event-bus';
 
 export interface VoicePeer {
@@ -46,10 +47,7 @@ interface UseWorldVoiceOpts {
   iceServers?: RTCIceServer[];
 }
 
-const DEFAULT_ICE: RTCIceServer[] = [
-  { urls: 'stun:stun.l.google.com:19302' },
-  { urls: 'stun:stun1.l.google.com:19302' },
-];
+const DEFAULT_ICE: RTCIceServer[] = defaultIceServers();
 
 export function useWorldVoice({ worldId, selfPosition, iceServers = DEFAULT_ICE }: UseWorldVoiceOpts) {
   const [enabled, setEnabled] = useState(false);

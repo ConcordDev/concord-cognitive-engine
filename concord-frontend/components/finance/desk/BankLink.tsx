@@ -4,12 +4,16 @@ import { ask, day, plural } from './data';
 import { Sure } from './parts';
 import type { Ready } from './useDesk';
 import s from './desk.module.css';
+import { isAirgapEnabled } from '@/lib/airgap';
 
 interface Item { id: string; institutionName: string; status: string; lastSyncAt?: string; lastError?: string; environment?: string }
 interface Status { configured: boolean; missing: string[]; sandbox: boolean; consent: string; items: Item[] }
 interface PlaidApi { create: (o: Record<string, unknown>) => { open: () => void } }
 
 function loadPlaid(): Promise<PlaidApi> {
+  // Air-gap: Plaid Link is a third-party CDN script + hosted flow; it must
+  // never load offline (audit D7).
+  if (isAirgapEnabled()) return Promise.reject(new Error('Bank linking is unavailable offline (air-gap mode). Nothing was linked.'));
   const w = window as unknown as { Plaid?: PlaidApi };
   if (w.Plaid) return Promise.resolve(w.Plaid);
   return new Promise((resolve, reject) => {
@@ -24,8 +28,12 @@ function loadPlaid(): Promise<PlaidApi> {
 /** Read-only bank linking. Quiet when this Concord has not been set up for it. */
 export function BankLink({ desk }: { desk: Ready }) {
   const [status, setStatus] = useState<Status | null>(null);
-  const look = useCallback(() => ask<Status>('plaid-status').then(setStatus, () => undefined), []);
+  const look = useCallback(() => (isAirgapEnabled()
+    ? Promise.resolve()
+    : ask<Status>('plaid-status').then(setStatus, () => undefined)), []);
   useEffect(() => { void look(); }, [look]);
+  // Air-gap build: no bank-link surface at all — no status call, no CDN.
+  if (isAirgapEnabled()) return null;
   if (!status) return null;
   if (!status.configured) return status.missing.length ? <details className={s.owner}><summary>Turn on bank linking for this server</summary><p>It needs a Plaid account and these settings: {status.missing.join(', ')}. Only people who run Concord see this.</p></details> : null;
   const connect = () => desk.act(async () => {

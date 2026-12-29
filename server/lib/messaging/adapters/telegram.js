@@ -5,6 +5,7 @@
 
 import crypto from "node:crypto";
 import { timingSafeCompare } from "../../constant-time-compare.js";
+import { isAirgapEnabled, airgapOfflineResult } from "../../airgap.js";
 
 const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || "";
 const WEBHOOK_SECRET = process.env.TELEGRAM_WEBHOOK_SECRET || "";
@@ -13,6 +14,7 @@ const API_BASE = `https://api.telegram.org/bot${BOT_TOKEN}`;
 export const platform = "telegram";
 
 export function isConfigured() {
+  if (isAirgapEnabled()) return false;
   return Boolean(BOT_TOKEN);
 }
 
@@ -54,6 +56,7 @@ export function parseIncoming(body) {
 
 /** Send a message via Telegram Bot API */
 export async function sendMessage(chatId, text) {
+  if (isAirgapEnabled()) return airgapOfflineResult("telegram");
   if (!isConfigured()) return { ok: false, error: "telegram_not_configured" };
 
   try {
@@ -82,6 +85,7 @@ export async function sendMessage(chatId, text) {
 
 /** Register this bot's webhook URL with Telegram */
 export async function registerWebhook(webhookUrl) {
+  if (isAirgapEnabled()) return airgapOfflineResult("telegram");
   if (!isConfigured()) return { ok: false, error: "telegram_not_configured" };
 
   const body = { url: webhookUrl };

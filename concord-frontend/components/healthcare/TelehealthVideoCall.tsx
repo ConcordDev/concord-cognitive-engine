@@ -25,6 +25,7 @@ import { Video, VideoOff, Mic, MicOff, PhoneOff, Loader2, AlertCircle, Users } f
 import type { Socket } from 'socket.io-client';
 import SimplePeer from 'simple-peer';
 import { SOCKET_URL } from '@/lib/realtime/socket';
+import { defaultIceServers, filterAirgapIceServers } from '@/lib/airgap';
 
 interface Props {
   visitId: string;
@@ -83,16 +84,13 @@ export function TelehealthVideoCall({ visitId, initiator = false, onEnd, audioOn
     // reason we still build peers with the STUN-only baseline; users
     // behind permissive NAT will still connect.
     type IceServersResponse = { ok: boolean; iceServers?: RTCIceServer[]; source?: string };
-    let iceServers: RTCIceServer[] = [
-      { urls: 'stun:stun.l.google.com:19302' },
-      { urls: 'stun:stun1.l.google.com:19302' },
-    ];
+    let iceServers: RTCIceServer[] = defaultIceServers();
     try {
       const r = await fetch('/api/webrtc/ice-servers');
       if (r.ok) {
         const data = (await r.json()) as IceServersResponse;
         if (Array.isArray(data.iceServers) && data.iceServers.length > 0) {
-          iceServers = data.iceServers;
+          iceServers = filterAirgapIceServers(data.iceServers);
         }
       }
     } catch { /* fall back to STUN baseline above */ }

@@ -8,6 +8,7 @@
 //   in:  voice:peer-joined, voice:offer, voice:answer, voice:ice-candidate, voice:peer-left
 
 import type { Socket } from 'socket.io-client';
+import { defaultIceServers } from '@/lib/airgap';
 
 export interface ProximityPeer {
   playerId: string;
@@ -28,10 +29,7 @@ interface PeerEntry {
   muted: boolean;
 }
 
-const ICE_SERVERS: RTCIceServer[] = [
-  { urls: 'stun:stun.l.google.com:19302' },
-  { urls: 'stun:stun1.l.google.com:19302' },
-];
+const ICE_SERVERS: RTCIceServer[] = defaultIceServers();
 
 export class ProximityVoiceChat {
   private _opts: ProximityVoiceChatOptions;

@@ -21,6 +21,7 @@ import logger from '../logger.js';
 import { fcfsGetStatus } from './fcfs-quota.js';
 import { isHighPowerModeAllowed } from './high-power-allowlist.js';
 import { paidPlatformKeyValues } from './platform-providers.js';
+import { isAirgapEnabled } from './airgap.js';
 
 const PROVIDERS = ['openrouter', 'cerebras', 'groq', 'gemini', 'mistral', 'cloudflare'];
 
@@ -139,6 +140,7 @@ function usableKey(provider) {
  * @returns {{provider, modelId, apiKey, slot, reason?: string} | null}
  */
 export function pickFreeCloudProvider({ userId, slot = 'conscious', intent = null, providerOrder = null } = {}) {
+  if (isAirgapEnabled()) return null; // air-gap: no cloud provider is pickable
   if (!userId || !isHighPowerModeAllowed(userId)) return null;
   const order = providerOrder || PROVIDERS;
   const userStatus = fcfsGetStatus(userId);
@@ -175,6 +177,7 @@ export function pickFreeCloudProvider({ userId, slot = 'conscious', intent = nul
  * @returns {Array<{provider, models: string[], apiKey, slot}>}
  */
 export function freeCloudCandidates({ userId, slot = 'conscious', providerOrder = null } = {}) {
+  if (isAirgapEnabled()) return [];
   if (!userId || !isHighPowerModeAllowed(userId)) return [];
   const order = providerOrder || PROVIDERS;
   const userStatus = fcfsGetStatus(userId);
@@ -200,7 +203,7 @@ export function listAvailableProviders() {
     .filter(p => !SKIPPED_PROVIDERS.includes(p))
     .map(p => ({
       provider: p,
-      configured: !!getApiKey(p),
+      configured: !isAirgapEnabled() && !!getApiKey(p),
       envVar: ENV_KEYS[p],
     }));
 }

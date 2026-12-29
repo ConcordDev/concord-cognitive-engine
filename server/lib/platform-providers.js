@@ -40,6 +40,7 @@
 import { providerChat, BYO_PROVIDERS } from "./byo-providers.js";
 import { consumePlatformToken, recordPlatformSpendEstimate, setExternalCooldown } from "./platform-providers-budget.js";
 import { isHighPowerModeAllowed } from "./high-power-allowlist.js";
+import { isAirgapEnabled, AIRGAP_ERROR_CODE } from "./airgap.js";
 
 const VALID_SLOTS = ["conscious", "subconscious", "utility", "repair", "vision"];
 
@@ -118,6 +119,7 @@ export function paidPlatformKeyValues() {
 
 /** True if the given slot (or any slot, if omitted) has a usable platform key configured. */
 export function platformProviderConfigured(slot = null) {
+  if (isAirgapEnabled()) return false;
   if (slot) {
     const provider = providerForSlot(slot);
     return !!(provider && apiKeyFor(provider) && platformProviderFunded(provider));
@@ -133,6 +135,7 @@ export function platformProviderConfigured(slot = null) {
  * id instead of guessing at the slot's default.
  */
 export function platformProviderIdForSlot(slot) {
+  if (isAirgapEnabled()) return null; // air-gap: no cloud candidate for any slot
   if (!slot) return null;
   const provider = providerForSlot(slot);
   return provider && apiKeyFor(provider) && platformProviderFunded(provider) ? provider : null;
@@ -157,6 +160,9 @@ export function platformProviderIdForSlot(slot) {
  * @returns {Promise<{ok, text, toolCalls, tokensIn, tokensOut, provider, model, error?}>}
  */
 export async function platformProviderChat({ slot, messages, opts = {}, userId = null }) {
+  if (isAirgapEnabled()) {
+    return { ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0, error: AIRGAP_ERROR_CODE, offline: true, provider: "none", model: "none" };
+  }
   const provider = providerForSlot(slot);
   if (!provider) {
     return { ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0, error: "no_platform_provider_for_slot", provider: "none", model: "none" };

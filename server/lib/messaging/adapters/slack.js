@@ -5,6 +5,7 @@
 
 import crypto from "node:crypto";
 import { timingSafeCompare } from "../../constant-time-compare.js";
+import { isAirgapEnabled, airgapOfflineResult } from "../../airgap.js";
 
 const BOT_TOKEN = process.env.SLACK_BOT_TOKEN || "";
 const SIGNING_SECRET = process.env.SLACK_SIGNING_SECRET || "";
@@ -13,6 +14,7 @@ const API_BASE = "https://slack.com/api";
 export const platform = "slack";
 
 export function isConfigured() {
+  if (isAirgapEnabled()) return false;
   return Boolean(BOT_TOKEN);
 }
 
@@ -67,6 +69,7 @@ export function parseIncoming(body) {
 
 /** Post a message to a Slack channel via chat.postMessage */
 export async function sendMessage(channel, text) {
+  if (isAirgapEnabled()) return airgapOfflineResult("slack");
   if (!isConfigured()) return { ok: false, error: "slack_not_configured" };
 
   try {

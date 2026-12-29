@@ -7,6 +7,7 @@
  * done; nothing here keeps score.
  */
 import { api, lensRun } from '@/lib/api/client';
+import { isAirgapEnabled, isExternalUrl } from '@/lib/airgap';
 
 export interface Res<T> { ok: boolean; result: T | null; error: string | null }
 
@@ -114,8 +115,12 @@ export const authorName = (p: Post) => p.author?.displayName || p.author?.label 
 export const callNumber = (c: Pick<CourseCard, 'category' | 'level' | 'lessons'>) =>
   `${c.category.slice(0, 3).toUpperCase()} · ${c.level.slice(0, 3).toUpperCase()} · ${String(c.lessons).padStart(2, '0')}`;
 
-/** Where a video link plays: YouTube and Vimeo as their own players, anything else as a file. */
-export function videoEmbed(src: string): { kind: 'iframe' | 'file'; src: string } {
+/** Where a video link plays: YouTube and Vimeo as their own players, anything else as a file.
+ * Air-gap: external embeds (and external files) are 'offline' — the reader
+ * shows a fallback instead of an iframe that would dial out. Local media
+ * (same-origin /api/media/...) still plays. */
+export function videoEmbed(src: string): { kind: 'iframe' | 'file' | 'offline'; src: string } {
+  if (isAirgapEnabled() && isExternalUrl(src)) return { kind: 'offline', src: '' };
   try {
     const u = new URL(src);
     const host = u.hostname.replace(/^www\./, '');

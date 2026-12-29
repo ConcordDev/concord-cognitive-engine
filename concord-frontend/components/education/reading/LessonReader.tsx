@@ -104,6 +104,7 @@ function Video({ src, kind, videoRef }: { src: string; kind: 'file' | 'link'; vi
   // Inline allowlist at the sink: our own media stream, or an https link (the
   // server already refuses anything else; this keeps javascript:/data: out
   // even if a bad value ever reached the page).
+  if (e.kind === 'offline') return <p className="mt-5 rounded bg-black p-6 text-center text-[14px] text-[#e8dcbc]" role="alert">This lesson's video is hosted externally and can't play in air-gap (offline) mode.</p>;
   const playable = e.src.startsWith('/api/media/') || e.src.startsWith('https://');
   const openable = src.startsWith('https://');
   if (!playable) return <p className="mt-5 rounded bg-black p-6 text-center text-[14px] text-[#e8dcbc]" role="alert">This lesson's video link isn't one that can be played.</p>;

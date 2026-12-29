@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
+import { isAirgapEnabled } from '@/lib/airgap';
 
 interface Countdown {
   found: boolean;
@@ -32,6 +33,7 @@ interface Countdown {
 }
 
 function ytEmbed(url: string | null | undefined): string | null {
+  if (isAirgapEnabled()) return null; // air-gap: no external webcast embed
   if (!url) return null;
   const m = url.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|live\/))([\w-]{11})/);
   return m ? `https://www.youtube.com/embed/${m[1]}` : null;

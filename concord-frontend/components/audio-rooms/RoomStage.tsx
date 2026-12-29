@@ -25,6 +25,7 @@ import { useState, useRef, useEffect, useCallback } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Mic, MicOff, Hand, PhoneOff, X, Users, Radio, Loader2, ShieldCheck } from 'lucide-react';
 import { api } from '@/lib/api/client';
+import { defaultIceServers, filterAirgapIceServers } from '@/lib/airgap';
 import { subscribe, emit, getSocket } from '@/lib/realtime/socket';
 import { UserLink } from '@/components/social/UserLink';
 import { cn } from '@/lib/utils';
@@ -55,10 +56,8 @@ interface PeerInfo {
 // normally adds Cloudflare TURN credentials (short-lived, minted
 // server-side) so strict-NAT clients connect too.
 type IceServersResponse = { ok: boolean; iceServers?: RTCIceServer[] };
-const FALLBACK_ICE_SERVERS: RTCIceServer[] = [
-  { urls: 'stun:stun.l.google.com:19302' },
-  { urls: 'stun:stun1.l.google.com:19302' },
-];
+// Air-gap: no public STUN offline (lib/airgap defaultIceServers).
+const FALLBACK_ICE_SERVERS: RTCIceServer[] = defaultIceServers();
 
 const ICE_CONNECT_FAILED_MESSAGE = 'Couldn\u2019t connect audio on this network \u2014 try another network';
 
@@ -242,7 +241,7 @@ export function RoomStage({ roomId, selfUserId, onClose }: RoomStageProps) {
           if (r.ok) {
             const data = (await r.json()) as IceServersResponse;
             if (Array.isArray(data.iceServers) && data.iceServers.length > 0) {
-              iceServersRef.current = data.iceServers;
+              iceServersRef.current = filterAirgapIceServers(data.iceServers);
             }
           }
         } catch { /* keep the STUN-only baseline */ }

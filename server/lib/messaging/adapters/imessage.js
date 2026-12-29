@@ -2,6 +2,12 @@
 // iMessage adapter via BlueBubbles bridge (or compatible HTTP API).
 // iMessage has no official API — this requires a macOS host running BlueBubbles server.
 // Requires: IMESSAGE_BRIDGE_URL, IMESSAGE_BRIDGE_PASSWORD
+//
+// Air-gap (audit M3): the bridge relays to the public iMessage
+// network, so a local bridge URL does not make this local-only.
+// Under CONCORD_AIRGAP=1 the adapter reads unconfigured, inbound
+// verification fails closed, and sends refuse structured offline.
+import { isAirgapEnabled, airgapOfflineResult } from "../../airgap.js";
 
 const BRIDGE_URL = (process.env.IMESSAGE_BRIDGE_URL || "").replace(/\/$/, "");
 const BRIDGE_PASSWORD = process.env.IMESSAGE_BRIDGE_PASSWORD || "";
@@ -9,11 +15,13 @@ const BRIDGE_PASSWORD = process.env.IMESSAGE_BRIDGE_PASSWORD || "";
 export const platform = "imessage";
 
 export function isConfigured() {
+  if (isAirgapEnabled()) return false;
   return Boolean(BRIDGE_URL);
 }
 
 /** BlueBubbles webhook sends a shared password header */
 export function verifyIncoming(req) {
+  if (isAirgapEnabled()) return false;
   if (!BRIDGE_PASSWORD) return isConfigured();
   const provided = req.headers?.["x-bluebubbles-password"] || req.query?.password || "";
   return provided === BRIDGE_PASSWORD;
@@ -49,6 +57,7 @@ export function parseIncoming(body) {
 
 /** Send a message via BlueBubbles REST API */
 export async function sendMessage(chatGuid, text) {
+  if (isAirgapEnabled()) return airgapOfflineResult("imessage");
   if (!isConfigured()) return { ok: false, error: "imessage_bridge_not_configured" };
 
   try {

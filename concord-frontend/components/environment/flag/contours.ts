@@ -3,8 +3,21 @@
  * (Mapzen Terrain Tiles on AWS Open Data, terrarium encoding, no key).
  */
 import type { Feature, MultiLineString } from 'geojson';
+import { isAirgapEnabled, resolveLocalTileUrl } from '@/lib/airgap';
 
 export const TERRAIN = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
+
+/**
+ * Terrain tile template, or null for "no terrain tiles". Air-gap builds
+ * use only a local NEXT_PUBLIC_CONCORD_TERRAIN_TILE_URL; without one,
+ * contours render nothing instead of fetching S3.
+ */
+export function resolveTerrainTileUrl(): string | null {
+  if (isAirgapEnabled()) {
+    return resolveLocalTileUrl(process.env.NEXT_PUBLIC_CONCORD_TERRAIN_TILE_URL);
+  }
+  return process.env.NEXT_PUBLIC_CONCORD_TERRAIN_TILE_URL || TERRAIN;
+}
 export const TERRAIN_CREDIT = 'Terrain: <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Mapzen, USGS, SRTM and others</a>';
 
 /** Metres between lines. Closer in, the steps get finer; every fifth line is drawn heavy. */
@@ -49,7 +62,9 @@ export function trace(grid: Float32Array, size: number, step: number, z: number,
 const SIZE = 128;
 const done = new Map<string, Promise<ReturnType<typeof trace>>>();
 async function tile(z: number, x: number, y: number, step: number) {
-  const url = TERRAIN.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y));
+  const template = resolveTerrainTileUrl();
+  if (!template) throw new Error('terrain tiles unavailable offline');
+  const url = template.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y));
   const r = await fetch(url);
   if (!r.ok) throw new Error(`terrain ${r.status}`);
   const image = await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
@@ -61,6 +76,7 @@ async function tile(z: number, x: number, y: number, step: number) {
 }
 /** Every contour in view. A tile that will not load leaves a gap, never a guess. */
 export async function contoursIn(box: { west: number; south: number; east: number; north: number }, zoom: number) {
+  if (!resolveTerrainTileUrl()) return { type: 'FeatureCollection' as const, features: [] };
   const step = stepFor(zoom);
   let z = Math.max(3, Math.min(13, Math.floor(zoom)));
   let x0 = 0, x1 = 0, y0 = 0, y1 = 0;
