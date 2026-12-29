@@ -261,3 +261,194 @@ describe('sculpt correctness/perf helpers', () => {
     expect(h.undo()).toBe(3);
   });
 });
+
+// ── Cure2 pins (re-audit send-back) ──────────────────────────────────────
+import {
+  BackSide, InstancedMesh, Line,
+  MeshBasicMaterial, MeshPhysicalMaterial, Points,
+} from 'three';
+import { partToMesh } from '@/lib/model-editor/scene-io';
+import { parseWalkFixtureParams } from '@/lib/model-editor/walk-fixture';
+
+function glbJsonBuffer(json: unknown): ArrayBuffer {
+  const raw = new TextEncoder().encode(JSON.stringify(json));
+  const pad = (4 - (raw.length % 4)) % 4;
+  const buf = new ArrayBuffer(20 + raw.length + pad);
+  const view = new DataView(buf);
+  view.setUint32(0, 0x46546c67, true); view.setUint32(4, 2, true);
+  view.setUint32(8, buf.byteLength, true); view.setUint32(12, raw.length + pad, true);
+  view.setUint32(16, 0x4e4f534a, true);
+  const bytes = new Uint8Array(buf, 20); bytes.fill(0x20); bytes.set(raw);
+  return buf;
+}
+const primGlb = (mode: number, count: number) => glbJsonBuffer({
+  asset: { version: '2.0' }, accessors: [{ count }],
+  meshes: [{ primitives: [{ mode, attributes: { POSITION: 0 } }] }],
+});
+
+describe('cure2 import safety (client)', () => {
+  it('strip/fan triangles are count-2; negative/non-integer counts rejected', () => {
+    expect(inspectGlbBytes(primGlb(5, 102)).triangles).toBe(100);
+    expect(inspectGlbBytes(primGlb(6, 12)).triangles).toBe(10);
+    expect(() => inspectGlbBytes(primGlb(5, 5_000_003))).toThrow(/triangles/);
+    expect(() => inspectGlbBytes(primGlb(4, -3))).toThrow(/malformed/);
+    expect(() => inspectGlbBytes(primGlb(4, 3.5))).toThrow(/malformed/);
+    expect(() => inspectGlbBytes(primGlb(0, 9))).toThrow(/points or lines/);
+    expect(() => inspectGlbBytes(primGlb(1, 9))).toThrow(/points or lines/);
+  });
+
+  it('instancing refused in inspection and in scene conversion', () => {
+    const buf = glbJsonBuffer({
+      asset: { version: '2.0' }, extensionsUsed: ['EXT_mesh_gpu_instancing'],
+      nodes: [{ mesh: 0, extensions: { EXT_mesh_gpu_instancing: { attributes: { TRANSLATION: 0 } } } }],
+      accessors: [{ count: 3 }],
+      meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
+    });
+    expect(() => inspectGlbBytes(buf)).toThrow(/instancing/);
+    const instanced = new InstancedMesh(new BoxGeometry(1, 1, 1), new MeshStandardMaterial(), 4);
+    expect(() => sceneToState(instanced)).toThrow(/instancing/);
+  });
+
+  it('points/lines are refused, not silently dropped beside a mesh', () => {
+    const root = new Group();
+    root.add(new Mesh(new BoxGeometry(1, 1, 1), new MeshStandardMaterial()));
+    root.add(new Points(new BoxGeometry(1, 1, 1), new MeshBasicMaterial()));
+    expect(() => sceneToState(root)).toThrow(/points or lines/);
+    const root2 = new Group();
+    root2.add(new Line(new BoxGeometry(1, 1, 1), new MeshBasicMaterial()));
+    expect(() => sceneToState(root2)).toThrow(/points or lines/);
+  });
+});
+
+describe('cure2 fidelity', () => {
+  it('BackSide is preserved in the editor but export refuses honestly (glTF cannot represent it)', async () => {
+    const mesh = new Mesh(new BoxGeometry(1, 1, 1),
+      new MeshStandardMaterial({ side: BackSide }));
+    const state = sceneToState(mesh);
+    expect(state.parts[0].material.side).toBe('back');
+    expect((partToMesh(state.parts[0]).material as MeshStandardMaterial).side).toBe(BackSide);
+    await expect(exportGlb(state)).rejects.toThrow(/back-face-only/);
+  });
+
+  it('unlit (MeshBasicMaterial) kind survives load and export round-trip', async () => {
+    const mesh = new Mesh(new BoxGeometry(1, 1, 1),
+      new MeshBasicMaterial({ color: '#ff8800' }));
+    mesh.name = 'unlit';
+    const state = sceneToState(mesh);
+    expect(state.parts[0].material.kind).toBe('unlit');
+    expect(partToMesh(state.parts[0]).material).toBeInstanceOf(MeshBasicMaterial);
+    const loaded = await loadGlbState(await exportGlb(state));
+    expect(loaded.parts[0].material.kind).toBe('unlit');
+    expect(loaded.parts[0].material.color).toBe('#ff8800');
+  });
+
+  it('physical scalar props preserved; physical texture maps refused', async () => {
+    const mat = new MeshPhysicalMaterial({
+      color: '#223344', clearcoat: 0.8, clearcoatRoughness: 0.2,
+      transmission: 0.5, thickness: 0.3, ior: 1.4,
+    });
+    const mesh = new Mesh(new BoxGeometry(1, 1, 1), mat);
+    mesh.name = 'glass';
+    const state = sceneToState(mesh);
+    expect(state.parts[0].material.physical?.clearcoat).toBeCloseTo(0.8);
+    expect(state.parts[0].material.physical?.transmission).toBeCloseTo(0.5);
+    expect(partToMesh(state.parts[0]).material).toBeInstanceOf(MeshPhysicalMaterial);
+    const loaded = await loadGlbState(await exportGlb(state));
+    expect(loaded.parts[0].material.physical?.clearcoat).toBeCloseTo(0.8, 2);
+    expect(loaded.parts[0].material.physical?.transmission).toBeCloseTo(0.5, 2);
+
+    const withMap = new MeshPhysicalMaterial();
+    withMap.clearcoatMap = new Texture();
+    expect(() => sceneToState(new Mesh(new BoxGeometry(1, 1, 1), withMap)))
+      .toThrow(/physical-material texture maps/);
+  });
+
+  it('uv1, normalScale, vec4 colours and texture channel/colorspace preserved', () => {
+    const geo = new BoxGeometry(1, 1, 1);
+    const vertexCount = geo.getAttribute('position').count;
+    geo.setAttribute('uv1', new Float32BufferAttribute(new Float32Array(vertexCount * 2).fill(0.25), 2));
+    const rgba = new Float32Array(vertexCount * 4);
+    for (let i = 0; i < vertexCount; i++) rgba.set([1, 0.5, 0, 0.25], i * 4);
+    geo.setAttribute('color', new Float32BufferAttribute(rgba, 4));
+    const tex = new Texture();
+    (tex as unknown as { image: unknown }).image = { src: 'data:image/png;base64,iVBORw0KGgo=' };
+    tex.channel = 1;
+    tex.colorSpace = '';
+    const mat = new MeshStandardMaterial({ vertexColors: true, aoMap: tex });
+    mat.normalScale.set(0.5, -0.25);
+    const state = sceneToState(new Mesh(geo, mat));
+    const part = state.parts[0];
+    expect(part.uv1s).toBeTruthy();
+    expect(part.uv1s!.length).toBe(vertexCount * 2);
+    expect(part.colors!.length).toBe(vertexCount * 4);
+    expect(part.material.normalScale).toEqual([0.5, -0.25]);
+    expect(part.material.textureChannels?.aoMap).toBe(1);
+    expect(part.material.textureColorSpaces?.aoMap).toBe('');
+
+    const rebuilt = partToMesh(part);
+    expect(rebuilt.geometry.getAttribute('uv1')).toBeTruthy();
+    expect(rebuilt.geometry.getAttribute('color').itemSize).toBe(4);
+    expect((rebuilt.material as MeshStandardMaterial).normalScale.x).toBeCloseTo(0.5);
+    expect((rebuilt.material as MeshStandardMaterial).normalScale.y).toBeCloseTo(-0.25);
+  });
+
+  it('split carries uv1 and vec4 colours', () => {
+    const part = tetra('a');
+    part.uv1s = new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]);
+    part.colors = new Float32Array(16).fill(0.5);
+    const { inside, outside } = splitBySphere(part.positions, part.indices, [0, 0, 0], 0.5,
+      { uv1s: part.uv1s, colors: part.colors, colorItemSize: 4 });
+    for (const side of [inside, outside]) {
+      if (!side.indices.length) continue;
+      const vertices = side.positions.length / 3;
+      expect(side.uv1s!.length).toBe(vertices * 2);
+      expect(side.colors!.length).toBe(vertices * 4);
+    }
+  });
+});
+
+describe('cure2 sculpt + walk fixture', () => {
+  it('smooth brush is radius-local: far vertices untouched, near spike pulled', () => {
+    // Grid strip: spike at vertex 1, far vertices at x=10.
+    const positions = new Float32Array([
+      0, 0, 0, 0.1, 1, 0, 0.2, 0, 0,
+      10, 0, 0, 10.1, 1, 0, 10.2, 0, 0,
+    ]);
+    const indices = new Uint32Array([0, 1, 2, 3, 4, 5]);
+    const out = sculptBrush(positions, indices, {
+      mode: 'smooth', centre: [0.1, 1, 0], normal: [0, 1, 0], radius: 0.5, strength: 1,
+    });
+    expect(out[4]).toBeLessThan(1); // spike smoothed toward neighbours
+    expect(out[13]).toBe(1); // far spike exactly untouched
+    expect(out[12]).toBe(positions[12]);
+  });
+
+  it('partToMesh copies attribute arrays (BVH/refit cannot corrupt undo state)', () => {
+    const part = tetra('a');
+    const mesh = partToMesh(part);
+    const posAttr = mesh.geometry.getAttribute('position');
+    expect(posAttr.array).not.toBe(part.positions);
+    (posAttr.array as Float32Array)[0] = 999;
+    expect(part.positions[0]).toBe(0);
+    expect(mesh.geometry.index!.array).not.toBe(part.indices);
+  });
+
+  it('walk fixture: production gated, arbitrary url/parent rejected, local fixture is unknown', () => {
+    expect(parseWalkFixtureParams('?parent=a&url=/api/artifact/a/stream', 'production').gated).toBe(true);
+    const arbitrary = parseWalkFixtureParams(
+      '?parent=victim&url=https://evil.example/model.glb', 'development');
+    expect(arbitrary.sourceUrl).toBeUndefined();
+    expect(arbitrary.parentDtuId).toBeUndefined();
+    expect(arbitrary.localImport).toBe(true);
+    const mismatched = parseWalkFixtureParams(
+      '?parent=a&url=/api/artifact/other/stream', 'development');
+    expect(mismatched.sourceUrl).toBeUndefined();
+    expect(mismatched.localImport).toBe(true);
+    const legit = parseWalkFixtureParams(
+      '?parent=a&url=%2Fapi%2Fartifact%2Fa%2Fstream&title=A', 'development');
+    expect(legit).toMatchObject({ gated: false, parentDtuId: 'a', localImport: false });
+    const bare = parseWalkFixtureParams('', 'development');
+    expect(bare.localImport).toBe(true);
+    expect(bare.parentDtuId).toBeUndefined();
+  });
+});

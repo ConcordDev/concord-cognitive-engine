@@ -447,3 +447,152 @@ test("artifact upload mime allowlist accepts GLB with glTF magic, rejects fakes"
   assert.equal(validateMimeType("model/gltf-binary", glbBytes()).ok, true);
   assert.equal(validateMimeType("model/gltf-binary", Buffer.from("not a glb at all")).ok, false);
 });
+
+// ── Cure2 pins (re-audit send-back) ──────────────────────────────────────
+import { isModelRecord, isTextureRecord } from "../lib/model-editor-routes.js";
+
+const glbRecord = (id, extra = {}) => ({
+  id, title: id, ownerId: "user-1",
+  artifact: { type: "model/gltf-binary", diskPath: "/x.glb" },
+  meta: { ownerId: "user-1", version: 1, license_class: "tradeable" },
+  lineage: { parents: [], children: [] }, ...extra,
+});
+const pngRecord = (id, extra = {}) => ({
+  id, title: id, ownerId: "user-1",
+  artifact: { type: "image/png", diskPath: "/x.png" },
+  meta: { ownerId: "user-1", license_class: "blocked_pending" },
+  lineage: { parents: [], children: [] }, ...extra,
+});
+const saveReq = (headers) => ({ user: { id: "user-1" }, headers,
+  [Symbol.asyncIterator]: async function* () { yield glbBytes(); } });
+
+test("cure2: >64 declared sources rejected 4xx, never truncated (licence laundering)", async () => {
+  const p = glbRecord("p1");
+  const deps = fakeDeps(p);
+  // 64 tradeable merged sources + a 65th blocked one: truncating the
+  // list would drop the blocked class from the saved record.
+  const ids = [];
+  for (let i = 0; i < 64; i++) { const r = glbRecord(`m${i}`); deps.STATE.dtus.set(r.id, r); ids.push(r.id); }
+  const blocked = glbRecord("m-blocked", { meta: { license_class: "blocked_pending" } });
+  deps.STATE.dtus.set(blocked.id, blocked);
+  const routes = harness(deps);
+  const handler = routes.get("POST /api/model-editor/save-version");
+  const res = fakeRes();
+  await handler(saveReq({ "x-parent-dtu-id": "p1",
+    "x-merged-source-ids": [...ids, "m-blocked"].join(",") }), res);
+  assert.equal(res.statusCode, 400);
+  assert.equal(res.body.error, "too_many_sources");
+  assert.equal(deps.STATE.dtus.size, 66, "nothing saved");
+  // Texture list over the cap is rejected the same way.
+  const texIds = Array.from({ length: 65 }, (_, i) => `t${i}`).join(",");
+  const res2 = fakeRes();
+  await handler(saveReq({ "x-parent-dtu-id": "p1", "x-texture-source-ids": texIds }), res2);
+  assert.equal(res2.statusCode, 400);
+  assert.equal(res2.body.error, "too_many_sources");
+  // Exactly 64 is accepted and every source bounds the licence class.
+  const res3 = fakeRes();
+  await handler(saveReq({ "x-parent-dtu-id": "p1",
+    "x-merged-source-ids": [...ids.slice(0, 63), "m-blocked"].join(",") }), res3);
+  assert.equal(res3.statusCode, 200);
+  assert.equal(res3.body.licenseClass, "blocked_pending");
+});
+
+test("cure2: kind checks — GLB mime verified, merged=model, texture=image, no PNG/gltf+json parent or picker", async () => {
+  const pngAsModel = pngRecord("png-model", { meta: { type: "model", license_class: "tradeable" } });
+  const gltfJson = { id: "json-model", title: "J", ownerId: "user-1", type: "media",
+    mediaType: "model", mimeType: "model/gltf+json",
+    storageRef: { artifactRef: { diskPath: "/x.gltf", type: "model/gltf+json" } },
+    meta: {}, lineage: { parents: [], children: [] } };
+  assert.equal(isModelRecord(pngAsModel), false);
+  assert.equal(isModelRecord(gltfJson), false);
+  assert.equal(isModelRecord(glbRecord("g1")), true);
+  assert.equal(isTextureRecord(pngRecord("t1")), true);
+  assert.equal(isTextureRecord(glbRecord("g1")), false);
+
+  const p = glbRecord("p1");
+  const deps = fakeDeps(p);
+  for (const r of [pngAsModel, gltfJson, pngRecord("tex1")]) deps.STATE.dtus.set(r.id, r);
+  // Pickers: no dead gltf+json / PNG entries in the model list.
+  assert.deepEqual(ownedItems(deps.STATE, "user-1", "model").map((m) => m.dtuId), ["p1"]);
+  const routes = harness(deps);
+  const handler = routes.get("POST /api/model-editor/save-version");
+  for (const [headers, status, error] of [
+    [{ "x-parent-dtu-id": "png-model" }, 422, "parent_not_model"],
+    [{ "x-parent-dtu-id": "json-model" }, 422, "parent_not_model"],
+    [{ "x-parent-dtu-id": "p1", "x-merged-source-ids": "tex1" }, 422, "source_kind_mismatch"],
+    [{ "x-parent-dtu-id": "p1", "x-texture-source-ids": "p1" }, 422, "source_kind_mismatch"],
+  ]) {
+    const res = fakeRes();
+    await handler(saveReq(headers), res);
+    assert.equal(res.statusCode, status, JSON.stringify(headers));
+    assert.equal(res.body.error, error);
+  }
+  const ok = fakeRes();
+  await handler(saveReq({ "x-parent-dtu-id": "p1", "x-texture-source-ids": "tex1" }), ok);
+  assert.equal(ok.statusCode, 200);
+  assert.equal(ok.body.licenseClass, "blocked_pending", "texture source licence bounds the save");
+});
+
+test("cure2: inspectGlb strip/fan count-2, negative/non-integer counts rejected, instancing + points/lines refused", () => {
+  const prim = (mode, count) => glbWithJson({ asset: { version: "2.0" },
+    accessors: [{ count }],
+    meshes: [{ primitives: [{ mode, attributes: { POSITION: 0 } }] }] });
+  assert.equal(inspectGlb(prim(5, 102)).triangles, 100); // strip: count-2
+  assert.equal(inspectGlb(prim(6, 12)).triangles, 10); // fan: count-2
+  assert.equal(inspectGlb(prim(5, 5_000_003)).error, "too_many_triangles");
+  assert.equal(inspectGlb(prim(4, -3)).ok, false);
+  assert.equal(inspectGlb(prim(4, 3.5)).ok, false);
+  assert.equal(inspectGlb(prim(5, -1)).ok, false);
+  assert.equal(inspectGlb(prim(7, 9)).ok, false);
+  assert.equal(inspectGlb(prim(0, 9)).error, "unsupported_primitive_mode"); // points
+  assert.equal(inspectGlb(prim(1, 9)).error, "unsupported_primitive_mode"); // lines
+  const instanced = glbWithJson({ asset: { version: "2.0" },
+    extensionsUsed: ["EXT_mesh_gpu_instancing"],
+    nodes: [{ mesh: 0, extensions: { EXT_mesh_gpu_instancing: { attributes: { TRANSLATION: 0 } } } }],
+    accessors: [{ count: 3 }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }] });
+  assert.equal(inspectGlb(instanced).error, "instancing_not_supported");
+  assert.equal(inspectGlb(instanced).status, 422);
+});
+
+test("cure2: AI timeout stays armed through trickling body — refund, no held reservation", async () => {
+  const trickle = async (url, opts) => ({
+    ok: true,
+    headers: { get: () => null },
+    body: {
+      getReader: () => ({
+        read: () => new Promise((resolve, reject) => {
+          // One chunk, then silence until the abort signal fires.
+          if (!trickle.sent) { trickle.sent = true; resolve({ done: false, value: new Uint8Array([1, 2, 3]) }); return; }
+          opts.signal.addEventListener("abort", () => {
+            const err = new Error("aborted"); err.name = "AbortError"; reject(err);
+          }, { once: true });
+        }),
+        cancel: async () => {},
+      }),
+    },
+  });
+  const { db, deps } = aiDeps({ fetchImpl: trickle, env: { MODEL_EDITOR_AI_TIMEOUT_MS: "1000" } });
+  const routes = harness(deps);
+  const res = fakeRes();
+  const started = Date.now();
+  await routes.get("POST /api/model-editor/ai/:op")(aiReq(), res);
+  assert.ok(Date.now() - started < 5000, "deadline fired instead of hanging on the trickle");
+  assert.equal(res.statusCode, 504);
+  assert.equal(res.body.error, "upstream_timeout");
+  assert.equal(db.prepare("SELECT sparks FROM users WHERE id='user-1'").get().sparks, 100, "refunded");
+  assert.equal(db.prepare("SELECT status FROM model_editor_ai_usage").get().status, "refunded");
+});
+
+test("cure2: AI timeout during save refunds the reservation", async () => {
+  const { db, deps } = aiDeps({ fetchImpl: okUpstream, env: { MODEL_EDITOR_AI_TIMEOUT_MS: "1000" } });
+  deps.normalizeGlb = () => new Promise(() => {}); // save hangs
+  const routes = harness(deps);
+  const res = fakeRes();
+  const started = Date.now();
+  await routes.get("POST /api/model-editor/ai/:op")(aiReq(), res);
+  assert.ok(Date.now() - started < 5000, "deadline fired instead of hanging on the save");
+  assert.equal(res.statusCode, 504);
+  assert.equal(db.prepare("SELECT sparks FROM users WHERE id='user-1'").get().sparks, 100, "refunded");
+  assert.equal(db.prepare("SELECT status FROM model_editor_ai_usage").get().status, "refunded");
+});

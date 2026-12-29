@@ -235,8 +235,10 @@ export function sculptBrush(
   const { centre, normal, radius, strength, mode } = stroke;
   if (!(radius > 0) || strength === 0) return out;
 
-  let smoothed: Float32Array | null = null;
-  if (mode === 'smooth') smoothed = laplacianSmooth(positions, indices, 1, 1);
+  // Smooth is radius-local: only vertices inside the brush pay the
+  // neighbour average. A whole-mesh laplacian per dab made sculpting a
+  // large model O(model) per pointer move regardless of brush size.
+  const neighbours = mode === 'smooth' ? topology(indices, positions).neighbours : null;
 
   // Flatten target: the plane through the centre along the normal.
   for (let i = 0; i < positions.length; i += 3) {
@@ -253,11 +255,17 @@ export function sculptBrush(
       out[i] += normal[0] * amount;
       out[i + 1] += normal[1] * amount;
       out[i + 2] += normal[2] * amount;
-    } else if (mode === 'smooth' && smoothed) {
+    } else if (mode === 'smooth' && neighbours) {
+      const v = i / 3;
+      const ns = neighbours[v];
+      if (!ns || !ns.length) continue;
       const blend = Math.min(1, Math.abs(strength)) * w;
-      out[i] += (smoothed[i] - positions[i]) * blend;
-      out[i + 1] += (smoothed[i + 1] - positions[i + 1]) * blend;
-      out[i + 2] += (smoothed[i + 2] - positions[i + 2]) * blend;
+      for (let a = 0; a < 3; a++) {
+        let sum = 0;
+        for (const n of ns) sum += positions[n * 3 + a];
+        const avg = sum / ns.length;
+        out[i + a] += (avg - positions[i + a]) * blend;
+      }
     } else if (mode === 'flatten') {
       const along = dx * normal[0] + dy * normal[1] + dz * normal[2];
       const blend = Math.min(1, Math.abs(strength)) * w;
@@ -279,6 +287,7 @@ export interface SplitSide {
   indices: Uint32Array;
   normals: Float32Array | null;
   uvs: Float32Array | null;
+  uv1s: Float32Array | null;
   colors: Float32Array | null;
 }
 
@@ -290,7 +299,10 @@ export function splitBySphere(
   attrs: {
     normals?: Float32Array | null;
     uvs?: Float32Array | null;
+    uv1s?: Float32Array | null;
     colors?: Float32Array | null;
+    /** 3 (RGB) or 4 (RGBA) colour components per vertex. */
+    colorItemSize?: 3 | 4;
   } = {},
 ): { inside: SplitSide; outside: SplitSide } {
   const insideTris: number[] = [];
@@ -332,7 +344,8 @@ export function splitBySphere(
       indices: idx,
       normals: carry(attrs.normals, 3),
       uvs: carry(attrs.uvs, 2),
-      colors: carry(attrs.colors, 3),
+      uv1s: carry(attrs.uv1s, 2),
+      colors: carry(attrs.colors, attrs.colorItemSize ?? 3),
     };
   };
   return { inside: compact(insideTris), outside: compact(outsideTris) };

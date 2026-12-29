@@ -12,6 +12,7 @@
 // 390px. Every step asserts; screenshots land in WALK_SHOTS (default
 // ./walk-shots). TEST data only, on a throwaway account.
 import { createRequire } from 'module';
+import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -90,7 +91,9 @@ async function seed(page) {
   await page.goto(`${BASE}/lenses/model-editor-walk`, { waitUntil: 'domcontentloaded', timeout: 180000 });
   await page.waitForTimeout(2300); // registration fill-timing gate
   const username = `walk${Date.now().toString(36)}`;
-  return page.evaluate(async ({ username, glbA, glbB, png }) => {
+  // Throwaway account, generated password: no credential literal in repo.
+  const password = `Walk-${crypto.randomBytes(12).toString('base64url')}-1`;
+  return page.evaluate(async ({ username, password, glbA, glbB, png }) => {
     const csrf = () => {
       const m = document.cookie.match(/csrf_token=([^;]+)/);
       return m ? { 'X-CSRF-Token': decodeURIComponent(m[1]) } : {};
@@ -100,7 +103,7 @@ async function seed(page) {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
         username, email: `${username}@example.org`,
-        password: 'Walk-Test-Password-1', dateOfBirth: '1990-01-01',
+        password, dateOfBirth: '1990-01-01',
       }),
     });
     const regBody = await reg.json().catch(() => null);
@@ -121,11 +124,11 @@ async function seed(page) {
     const ownedModels = await (await fetch('/api/model-editor/owned?kind=model', { credentials: 'include' })).json();
     const ownedTextures = await (await fetch('/api/model-editor/owned?kind=texture', { credentials: 'include' })).json();
     return {
-      username, a, b, t,
+      username, password, a, b, t,
       ownedModels: ownedModels.items, ownedTextures: ownedTextures.items,
     };
   }, {
-    username,
+    username, password,
     glbA: makeGlb(0).toString('base64'),
     glbB: makeGlb(2).toString('base64'),
     png: PNG_1PX.toString('base64'),
@@ -149,13 +152,13 @@ async function walk(viewport, tag, seeded) {
   } else {
     // Fresh context: sign back in as the seeded user.
     await page.goto(`${BASE}/lenses/model-editor-walk`, { waitUntil: 'domcontentloaded', timeout: 180000 });
-    await page.evaluate(async (username) => {
+    await page.evaluate(async ({ username, password }) => {
       await fetch('/api/auth/login', {
         method: 'POST', credentials: 'include',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ username, password: 'Walk-Test-Password-1' }),
+        body: JSON.stringify({ username, password }),
       });
-    }, seeded.username);
+    }, { username: seeded.username, password: seeded.password });
   }
   const parentId = seeded.a.body.dtuId;
   const url = `/lenses/model-editor-walk?parent=${encodeURIComponent(parentId)}`
@@ -225,7 +228,20 @@ async function walk(viewport, tag, seeded) {
     step('texture + save version 3 (parent advanced)', /Saved as version 3/.test(status2 || ''), status2 || '');
     await page.screenshot({ timeout: 120000, path: `${SHOTS}/${tag}-03-textured.png` });
 
-    // Sculpt drag + undo.
+    // Sculpt drag: assert the GEOMETRY changed (exported GLB bytes
+    // differ) and the status line says so — Undo merely being enabled
+    // proves nothing, earlier merge/texture commits enable it too.
+    const downloadBytes = async () => {
+      const [dl] = await Promise.all([
+        page.waitForEvent('download', { timeout: 30000 }).catch(() => null),
+        page.getByRole('button', { name: 'Download GLB' }).click(),
+      ]);
+      if (!dl) return null;
+      const file = `${SHOTS}/${tag}-sculpt-check.glb`;
+      await dl.saveAs(file);
+      return fs.readFileSync(file);
+    };
+    const beforeSculpt = await downloadBytes();
     await page.getByRole('tab', { name: 'sculpt' }).click();
     const box = await page.getByTestId('editor-canvas-wrap').boundingBox();
     if (box) {
@@ -236,7 +252,18 @@ async function walk(viewport, tag, seeded) {
       await page.mouse.up();
     }
     await page.waitForTimeout(600);
-    step('sculpt stroke is one undo step', await page.getByRole('button', { name: 'Undo' }).isEnabled());
+    const sculptStatus = await page.getByRole('dialog', { name: 'Edit model' }).locator('[aria-live="polite"]').textContent();
+    step('sculpt status reports the stroke', /Sculpt stroke applied/.test(sculptStatus || ''), sculptStatus || '');
+    const afterSculpt = await downloadBytes();
+    step('sculpt changed the geometry',
+      Boolean(beforeSculpt && afterSculpt) && !beforeSculpt.equals(afterSculpt),
+      `before=${beforeSculpt?.length} after=${afterSculpt?.length}`);
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await page.waitForTimeout(400);
+    const afterUndo = await downloadBytes();
+    step('one undo reverts the whole stroke',
+      Boolean(beforeSculpt && afterUndo) && beforeSculpt.equals(afterUndo),
+      `before=${beforeSculpt?.length} undo=${afterUndo?.length}`);
     await page.screenshot({ timeout: 120000, path: `${SHOTS}/${tag}-04-sculpt.png` });
 
     const aiVisible = await page.getByText('Assisted operations').count();
@@ -249,11 +276,31 @@ async function walk(viewport, tag, seeded) {
     step('download GLB', Boolean(download), download ? await download.suggestedFilename() : 'no download');
     if (download) await download.saveAs(`${SHOTS}/${tag}-export.glb`);
   } else {
-    // 390: tabs reachable, parts list usable.
+    // 390: the whole flow, not just tab reachability — merge an owned
+    // model, apply an owned texture, save a version, all at phone width.
     await page.getByRole('tab', { name: 'parts' }).click();
     await page.waitForTimeout(500);
-    step('390 parts tab', (await page.locator('aside li').count()) >= 1);
+    const partsBefore = await page.locator('aside li').count();
+    step('390 parts tab', partsBefore >= 1, `parts=${partsBefore}`);
+    await page.getByRole('button', { name: /walk-b/ }).first().click();
+    await page.waitForFunction(
+      (n) => document.querySelectorAll('aside li').length > n, partsBefore, { timeout: 30000 },
+    ).catch(() => {});
+    const partsAfter = await page.locator('aside li').count();
+    step('390 merge owned model adds parts', partsAfter > partsBefore, `${partsBefore} -> ${partsAfter}`);
     await page.screenshot({ timeout: 120000, path: `${SHOTS}/${tag}-01-parts.png` });
+
+    await page.getByRole('tab', { name: 'look' }).click();
+    await page.getByRole('button', { name: /walk-tex/ }).first().click();
+    await page.waitForTimeout(800);
+    await page.getByRole('button', { name: 'Save new version' }).click();
+    await page.waitForFunction(
+      () => /Saved as version \d+/.test(document.body.textContent || ''),
+      { timeout: 60000 },
+    ).catch(() => {});
+    const status390 = await page.getByRole('dialog', { name: 'Edit model' }).locator('[aria-live="polite"]').textContent();
+    step('390 texture + save version', /Saved as version \d+/.test(status390 || ''), status390 || '');
+    await page.screenshot({ timeout: 120000, path: `${SHOTS}/${tag}-02-saved.png` });
   }
 
   const overflow = await page.evaluate(

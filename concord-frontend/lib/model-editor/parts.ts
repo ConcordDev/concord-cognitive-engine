@@ -20,6 +20,24 @@ export const TEXTURE_SLOTS: TextureSlot[] = [
 
 export type MaterialSide = 'front' | 'back' | 'double';
 
+/** Scalar MeshPhysicalMaterial properties the editor preserves verbatim.
+ *  Physical texture slots beyond TEXTURE_SLOTS are refused at load. */
+export interface PhysicalMaterialProps {
+  clearcoat: number;
+  clearcoatRoughness: number;
+  transmission: number;
+  thickness: number;
+  ior: number;
+  specularIntensity: number;
+  specularColor: string;
+  sheen: number;
+  sheenRoughness: number;
+  sheenColor: string;
+  iridescence: number;
+  iridescenceIOR: number;
+  anisotropy: number;
+}
+
 export interface PartMaterial {
   color: string;
   roughness: number;
@@ -31,6 +49,16 @@ export interface PartMaterial {
   emissive: string;
   emissiveIntensity: number;
   vertexColors: boolean;
+  /** 'unlit' = KHR_materials_unlit (MeshBasicMaterial); default standard. */
+  kind?: 'standard' | 'unlit';
+  /** Present when the source material was MeshPhysicalMaterial. */
+  physical?: PhysicalMaterialProps;
+  /** Normal-map scale (x, y), preserved from the source material. */
+  normalScale?: [number, number];
+  /** UV channel each texture slot samples (0 = TEXCOORD_0, 1 = TEXCOORD_1). */
+  textureChannels?: Partial<Record<TextureSlot, number>>;
+  /** Colour space each texture slot was authored in ('srgb' | ''). */
+  textureColorSpaces?: Partial<Record<TextureSlot, string>>;
   /** Texture image per slot: data URL (embedded), blob URL (local file)
    *  or same-origin stream URL (the user's own uploaded image). */
   textures: Partial<Record<TextureSlot, string>>;
@@ -46,6 +74,9 @@ export interface ModelPart {
   positions: Float32Array;
   normals: Float32Array | null;
   uvs: Float32Array | null;
+  /** TEXCOORD_1, when present (textures may sample it via channel 1). */
+  uv1s?: Float32Array | null;
+  /** Vertex colours, 3 (RGB) or 4 (RGBA) components per vertex. */
   colors: Float32Array | null;
   indices: Uint32Array;
   material: PartMaterial;
@@ -65,7 +96,18 @@ export function cloneMaterial(material: PartMaterial): PartMaterial {
     ...material,
     textures: { ...material.textures },
     textureSourceIds: { ...material.textureSourceIds },
+    physical: material.physical ? { ...material.physical } : undefined,
+    normalScale: material.normalScale ? [...material.normalScale] : undefined,
+    textureChannels: material.textureChannels ? { ...material.textureChannels } : undefined,
+    textureColorSpaces: material.textureColorSpaces ? { ...material.textureColorSpaces } : undefined,
   };
+}
+
+/** Components per vertex in a part's colour attribute (3 or 4). */
+export function colorItemSize(part: Pick<ModelPart, 'positions' | 'colors'>): 3 | 4 {
+  if (!part.colors) return 3;
+  const vertices = part.positions.length / 3;
+  return vertices > 0 && part.colors.length === vertices * 4 ? 4 : 3;
 }
 
 export function clonePart(part: ModelPart): ModelPart {
@@ -74,6 +116,7 @@ export function clonePart(part: ModelPart): ModelPart {
     positions: new Float32Array(part.positions),
     normals: part.normals ? new Float32Array(part.normals) : null,
     uvs: part.uvs ? new Float32Array(part.uvs) : null,
+    uv1s: part.uv1s ? new Float32Array(part.uv1s) : null,
     colors: part.colors ? new Float32Array(part.colors) : null,
     indices: new Uint32Array(part.indices),
     material: cloneMaterial(part.material),

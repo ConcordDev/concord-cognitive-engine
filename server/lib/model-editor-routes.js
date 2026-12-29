@@ -120,10 +120,11 @@ export function hasBytes(dtu) {
 
 export function isModelRecord(dtu) {
   if (!dtu) return false;
-  if (recordMime(dtu) === "model/gltf-binary") return true;
-  if (dtu.mediaType === "model") return true;
-  return (dtu.meta?.type === "model" || dtu.machine?.kind === "model")
-    && Boolean(dtu.artifact);
+  // Exact verified GLB mime only. A PNG (or a model/gltf+json record)
+  // labelled "model" in meta/mediaType is not a GLB the editor can open:
+  // trusting the label made it a dead picker entry and let it pose as a
+  // save parent whose provenance the saved GLB would inherit.
+  return recordMime(dtu) === "model/gltf-binary";
 }
 
 const TEXTURE_MIMES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif", "image/avif"]);
@@ -290,18 +291,35 @@ export function inspectGlb(buf, { maxTriangles = MAX_GLB_TRIANGLES } = {}) {
       }
     }
   }
+  // GPU instancing multiplies geometry the editor cannot represent (it
+  // would silently keep one copy) and would bypass the triangle budget
+  // if uncounted. Refuse it outright, client and server alike.
+  const extensionsUsed = [...(json.extensionsUsed || []), ...(json.extensionsRequired || [])];
+  if (extensionsUsed.includes("EXT_mesh_gpu_instancing")
+    || (json.nodes || []).some((n) => n?.extensions?.EXT_mesh_gpu_instancing)) {
+    return bad("instancing_not_supported", 422);
+  }
   const accessors = Array.isArray(json.accessors) ? json.accessors : [];
   let triangles = 0;
   for (const mesh of json.meshes || []) {
     for (const prim of mesh?.primitives || []) {
       const mode = prim?.mode ?? 4;
-      if (mode !== 4) continue;
-      const idx = Number.isInteger(prim?.indices) ? accessors[prim.indices] : null;
-      const posIdx = prim?.attributes?.POSITION;
-      const pos = Number.isInteger(posIdx) ? accessors[posIdx] : null;
-      const count = idx ? Number(idx.count) : pos ? Number(pos.count) : NaN;
-      if (!Number.isFinite(count) || count < 0) return bad("invalid_glb");
-      triangles += Math.floor(count / 3);
+      if (!Number.isInteger(mode) || mode < 0 || mode > 6) return bad("invalid_glb");
+      const accessorAt = (ref) => {
+        if (ref === undefined) return null;
+        if (!Number.isInteger(ref) || ref < 0 || ref >= accessors.length) return undefined;
+        return accessors[ref];
+      };
+      const idx = accessorAt(prim?.indices);
+      const pos = accessorAt(prim?.attributes?.POSITION);
+      if (idx === undefined || pos === undefined) return bad("invalid_glb");
+      const count = idx ? idx.count : pos ? pos.count : NaN;
+      // Counts must be non-negative integers: a negative or fractional
+      // count must never slip the budget arithmetic below.
+      if (!Number.isInteger(count) || count < 0) return bad("invalid_glb");
+      if (mode === 4) triangles += Math.floor(count / 3);
+      else if (mode === 5 || mode === 6) triangles += Math.max(0, count - 2); // strip / fan
+      else return bad("unsupported_primitive_mode", 422); // points / lines: editor cannot preserve them
       if (triangles > maxTriangles) return bad("too_many_triangles", 413);
     }
   }
@@ -529,7 +547,7 @@ export function settleAiCredits(db, reservationId, commit) {
   tx();
 }
 
-async function readBoundedResponse(upstream, limit = MAX_GLB_BYTES) {
+async function readBoundedResponse(upstream, limit = MAX_GLB_BYTES, signal = null) {
   const declared = Number(upstream.headers?.get?.("content-length"));
   if (Number.isFinite(declared) && declared > limit) return null;
   if (upstream.body && typeof upstream.body.getReader === "function") {
@@ -537,7 +555,21 @@ async function readBoundedResponse(upstream, limit = MAX_GLB_BYTES) {
     const chunks = [];
     let total = 0;
     for (;;) {
-      const { done, value } = await reader.read();
+      if (signal?.aborted) {
+        try { await reader.cancel(); } catch { /* already closed */ }
+        const err = new Error("aborted"); err.name = "AbortError"; throw err;
+      }
+      // A trickling body must not outlive the deadline: race each read
+      // against the abort signal, not just the initial fetch.
+      const { done, value } = signal
+        ? await Promise.race([
+            reader.read(),
+            new Promise((_, reject) => signal.addEventListener("abort", () => {
+              reader.cancel().catch(() => {});
+              const err = new Error("aborted"); err.name = "AbortError"; reject(err);
+            }, { once: true })),
+          ])
+        : await reader.read();
       if (done) break;
       total += value.length;
       if (total > limit) {
@@ -548,14 +580,30 @@ async function readBoundedResponse(upstream, limit = MAX_GLB_BYTES) {
     }
     return Buffer.concat(chunks);
   }
-  const buf = Buffer.from(await upstream.arrayBuffer());
+  const buf = Buffer.from(signal
+    ? await Promise.race([
+        upstream.arrayBuffer(),
+        new Promise((_, reject) => signal.addEventListener("abort", () => {
+          const err = new Error("aborted"); err.name = "AbortError"; reject(err);
+        }, { once: true })),
+      ])
+    : await upstream.arrayBuffer());
   return buf.length > limit ? null : buf;
 }
 
 // ── Routes ───────────────────────────────────────────────────────────────
 
+export const MAX_SOURCE_IDS = 64;
+
+/**
+ * Parse a declared-source id list. More than MAX_SOURCE_IDS entries is a
+ * hard 4xx, never a truncation: silently dropping the 65th source would
+ * drop its licence class from the saved record (licence laundering).
+ */
 function parseIdList(value) {
-  return [...new Set(String(value || "").split(",").map((s) => s.trim()).filter(Boolean))].slice(0, 64);
+  const entries = String(value || "").split(",").map((s) => s.trim()).filter(Boolean);
+  if (entries.length > MAX_SOURCE_IDS) return null;
+  return [...new Set(entries)];
 }
 
 /** Resolve parent + declared sources; every record must be the caller's. */
@@ -569,15 +617,27 @@ function resolveSaveRecords(deps, userId, headers, { requireParent }) {
   } else if (requireParent) {
     return { error: [404, "Parent model not found."] };
   }
-  const sourceIds = [
-    ...parseIdList(headers["x-merged-source-ids"]),
-    ...parseIdList(headers["x-texture-source-ids"]),
-  ].filter((id) => id !== parentId);
+  const mergedIds = parseIdList(headers["x-merged-source-ids"]);
+  const textureIds = parseIdList(headers["x-texture-source-ids"]);
+  if (mergedIds === null || textureIds === null) {
+    return { error: [400, "too_many_sources"] };
+  }
   const sources = [];
-  for (const id of [...new Set(sourceIds)]) {
-    const record = deps.STATE.dtus.get(id) || null;
-    if (!record || ownerOf(record) !== userId) return { error: [404, "Declared source not found."] };
-    sources.push(record);
+  const seen = new Set();
+  // Kind checks: merged sources must be GLB models, texture sources must
+  // be images. A record of the wrong kind cannot lend (or launder)
+  // provenance through the wrong slot. Every declared occurrence is
+  // checked, even duplicates across lists; only the push is deduped.
+  for (const [ids, kindOk] of [[mergedIds, isModelRecord], [textureIds, isTextureRecord]]) {
+    for (const id of ids) {
+      const record = deps.STATE.dtus.get(id) || null;
+      if (!record || ownerOf(record) !== userId) return { error: [404, "Declared source not found."] };
+      if (!kindOk(record)) return { error: [422, "source_kind_mismatch"] };
+      if (id !== parentId && !seen.has(id)) {
+        seen.add(id);
+        sources.push(record);
+      }
+    }
   }
   const localImport = String(headers["x-local-import"] || "") === "1" || !parent;
   return { parent, sources, localImport };
@@ -690,56 +750,79 @@ export function mountModelEditorRoutes(app, deps) {
 
       const fetchFn = fullDeps.fetch || globalThis.fetch;
       const controller = new AbortController();
+      // The deadline stays armed through the upstream body read AND the
+      // save: clearing it when headers arrive let a trickling body (or a
+      // hanging save) hold the credit reservation forever.
       const timer = setTimeout(() => controller.abort(), cfg.timeoutMs);
-      let upstream;
+      const timedOut = () => controller.signal.aborted;
       try {
-        upstream = await fetchFn(cfg.endpoint, {
-          method: "POST",
-          headers: {
-            "content-type": "model/gltf-binary",
-            authorization: `Bearer ${cfg.key}`,
-            "x-operation": op,
-          },
-          body,
-          signal: controller.signal,
+        let upstream;
+        try {
+          upstream = await fetchFn(cfg.endpoint, {
+            method: "POST",
+            headers: {
+              "content-type": "model/gltf-binary",
+              authorization: `Bearer ${cfg.key}`,
+              "x-operation": op,
+            },
+            body,
+            signal: controller.signal,
+          });
+        } catch (err) {
+          refund();
+          const wasTimeout = timedOut() || err?.name === "AbortError";
+          return fail(res, wasTimeout ? 504 : 502, wasTimeout ? "upstream_timeout" : "upstream_failed");
+        }
+        if (!upstream.ok) { refund(); return fail(res, 502, "upstream_failed"); }
+        let resultBytes;
+        try {
+          resultBytes = await readBoundedResponse(upstream, MAX_GLB_BYTES, controller.signal);
+        } catch (err) {
+          refund();
+          const wasTimeout = timedOut() || err?.name === "AbortError";
+          return fail(res, wasTimeout ? 504 : 502, wasTimeout ? "upstream_timeout" : "upstream_failed");
+        }
+        if (!resultBytes) { refund(); return fail(res, 502, "upstream_result_too_large"); }
+        if (timedOut()) { refund(); return fail(res, 504, "upstream_timeout"); }
+        const resultInspected = inspectGlb(resultBytes);
+        if (!resultInspected.ok) { refund(); return fail(res, 502, "upstream_failed"); }
+        const resultQuota = quotaCheck(fullDeps, userId, resultBytes.length);
+        if (resultQuota) { refund(); return res.status(resultQuota.status).json(resultQuota.body); }
+
+        let saved;
+        try {
+          // Race the save against the same deadline; on timeout the
+          // reservation is refunded rather than held by a hanging save.
+          saved = await Promise.race([
+            saveModelVersion({
+              deps: fullDeps,
+              userId,
+              parent: resolved.parent,
+              sources: resolved.sources,
+              localImport: String(req.headers["x-local-import"] || "") === "1",
+              title: String(req.headers["x-title"] || ""),
+              glbBytes: resultBytes,
+            }),
+            new Promise((_, reject) => controller.signal.addEventListener("abort", () => {
+              const err = new Error("aborted"); err.name = "AbortError"; reject(err);
+            }, { once: true })),
+          ]);
+        } catch (err) {
+          refund();
+          const wasTimeout = timedOut() || err?.name === "AbortError";
+          return fail(res, wasTimeout ? 504 : 500, wasTimeout ? "upstream_timeout" : "Operation failed.");
+        }
+        if (!saved.ok) { refund(); return fail(res, saved.status || 422, saved.error); }
+        if (timedOut()) { refund(); return fail(res, 504, "upstream_timeout"); }
+        settleAiCredits(fullDeps.db, reservationId, true);
+        reservationId = null;
+        return res.json({
+          ...saved, creditsUsed: cfg.creditCost,
+          used: reservation.used, perUserCap: cfg.perUserCap,
         });
-      } catch (err) {
-        refund();
-        const timedOut = err?.name === "AbortError";
-        return fail(res, timedOut ? 504 : 502, timedOut ? "upstream_timeout" : "upstream_failed");
       } finally {
         clearTimeout(timer);
       }
-      if (!upstream.ok) { refund(); return fail(res, 502, "upstream_failed"); }
-      let resultBytes;
-      try {
-        resultBytes = await readBoundedResponse(upstream);
-      } catch {
-        refund();
-        return fail(res, 502, "upstream_failed");
-      }
-      if (!resultBytes) { refund(); return fail(res, 502, "upstream_result_too_large"); }
-      const resultInspected = inspectGlb(resultBytes);
-      if (!resultInspected.ok) { refund(); return fail(res, 502, "upstream_failed"); }
-      const resultQuota = quotaCheck(fullDeps, userId, resultBytes.length);
-      if (resultQuota) { refund(); return res.status(resultQuota.status).json(resultQuota.body); }
-
-      const saved = await saveModelVersion({
-        deps: fullDeps,
-        userId,
-        parent: resolved.parent,
-        sources: resolved.sources,
-        localImport: String(req.headers["x-local-import"] || "") === "1",
-        title: String(req.headers["x-title"] || ""),
-        glbBytes: resultBytes,
-      });
-      if (!saved.ok) { refund(); return fail(res, saved.status || 422, saved.error); }
-      settleAiCredits(fullDeps.db, reservationId, true);
-      reservationId = null;
-      return res.json({
-        ...saved, creditsUsed: cfg.creditCost,
-        used: reservation.used, perUserCap: cfg.perUserCap,
-      });
     } catch {
       if (reservationId) {
         try { settleAiCredits(fullDeps.db, reservationId, false); } catch { /* audit row remains */ }

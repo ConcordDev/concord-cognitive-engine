@@ -31,6 +31,7 @@ import {
 import {
   TEXTURE_SLOTS,
   clonePart,
+  colorItemSize,
   declaredSources,
   isLargeModel,
   nextPartId,
@@ -39,7 +40,7 @@ import {
   type ModelState,
   type TextureSlot,
 } from '@/lib/model-editor/parts';
-import { MAX_GLB_BYTES, exportGlb, loadGlbState, loadTexture, partToMesh } from '@/lib/model-editor/scene-io';
+import { MAX_GLB_BYTES, defaultTextureColorSpace, exportGlb, loadGlbState, loadTexture, partToMesh } from '@/lib/model-editor/scene-io';
 import { remapAttribute, simplifyGeometry } from '@/lib/model-editor/simplify';
 
 // BVH-accelerated picking is installed per editor mesh instance only —
@@ -171,19 +172,33 @@ export default function ModelEditor(props: ModelEditorProps) {
       .catch(() => setOwnedTextures([]));
   }, []);
 
-  // Resolve part textures (every slot) for rendering/export.
+  // Resolve part textures (every slot) for rendering/export. Keyed by
+  // slot + channel + colour space: the same image used as a colour map
+  // and as a normal map is two different textures.
+  const textureKeyFor = (part: ModelPart, slot: TextureSlot) => {
+    const url = part.material.textures[slot];
+    if (!url) return '';
+    const channel = part.material.textureChannels?.[slot] ?? 0;
+    const colorSpace = part.material.textureColorSpaces?.[slot] ?? defaultTextureColorSpace(slot);
+    return `${slot}|${channel}|${colorSpace}|${url}`;
+  };
   useEffect(() => {
     if (!state) return;
     for (const part of state.parts) {
       for (const slot of TEXTURE_SLOTS) {
         const url = part.material.textures[slot];
-        if (url && !textures[url]) {
-          loadTexture(url)
-            .then((tex) => setTextures((prev) => ({ ...prev, [url]: tex })))
+        const key = textureKeyFor(part, slot);
+        if (url && key && !textures[key]) {
+          loadTexture(url, {
+            channel: part.material.textureChannels?.[slot] ?? 0,
+            colorSpace: part.material.textureColorSpaces?.[slot] ?? defaultTextureColorSpace(slot),
+          })
+            .then((tex) => setTextures((prev) => ({ ...prev, [key]: tex })))
             .catch(() => setError('That texture image could not be loaded.'));
         }
       }
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state, textures]);
 
   const modelDiagonal = useMemo(() => {
@@ -200,12 +215,44 @@ export default function ModelEditor(props: ModelEditorProps) {
     const seen = new Set<string>();
     const out = state.parts.map((part) => {
       seen.add(part.id);
-      const textureKey = TEXTURE_SLOTS.map((slot) => part.material.textures[slot] || '').join('|');
+      const textureKey = TEXTURE_SLOTS.map((slot) => textureKeyFor(part, slot)).join('|');
       const cached = meshCache.get(part.id);
+      const texturesReady = TEXTURE_SLOTS.every(
+        (slot) => !part.material.textures[slot] || textures[textureKeyFor(part, slot)],
+      );
       // Rebuild (and re-BVH) only the part whose geometry/material/texture
       // actually changed — a sculpt dab on one part must not rebuild all.
-      if (cached && cached.part === part && cached.textureKey === textureKey
-        && TEXTURE_SLOTS.every((slot) => !part.material.textures[slot] || textures[part.material.textures[slot] as string])) {
+      if (cached && cached.part === part && cached.textureKey === textureKey && texturesReady) {
+        return cached.mesh;
+      }
+      // Sculpt/undo path: same topology and material, only positions
+      // moved. Update the position attribute in place and refit the BVH
+      // instead of rebuilding geometry + BVH from scratch every dab.
+      if (cached && cached.textureKey === textureKey && texturesReady
+        && cached.part.indices === part.indices
+        && cached.part.material === part.material
+        && cached.part.positions.length === part.positions.length) {
+        const geometry = cached.mesh.geometry;
+        const posAttr = geometry.getAttribute('position');
+        (posAttr.array as Float32Array).set(part.positions);
+        posAttr.needsUpdate = true;
+        if (part.normals && part.normals.length === part.positions.length) {
+          const normalAttr = geometry.getAttribute('normal');
+          if (normalAttr) {
+            (normalAttr.array as Float32Array).set(part.normals);
+            normalAttr.needsUpdate = true;
+          } else {
+            geometry.computeVertexNormals();
+          }
+        } else {
+          geometry.computeVertexNormals();
+        }
+        geometry.computeBoundingBox();
+        geometry.computeBoundingSphere();
+        (geometry as unknown as { boundsTree?: MeshBVH }).boundsTree?.refit();
+        cached.mesh.visible = part.visible;
+        cached.mesh.name = part.name;
+        meshCache.set(part.id, { part, textureKey, mesh: cached.mesh });
         return cached.mesh;
       }
       if (cached) {
@@ -214,8 +261,9 @@ export default function ModelEditor(props: ModelEditorProps) {
       }
       const slotTextures: Partial<Record<TextureSlot, Texture | null>> = {};
       for (const slot of TEXTURE_SLOTS) {
-        const url = part.material.textures[slot];
-        slotTextures[slot] = url ? textures[url] ?? null : null;
+        slotTextures[slot] = part.material.textures[slot]
+          ? textures[textureKeyFor(part, slot)] ?? null
+          : null;
       }
       const mesh = partToMesh(part, slotTextures);
       (mesh.geometry as unknown as { boundsTree: MeshBVH }).boundsTree = new MeshBVH(mesh.geometry);
@@ -286,6 +334,8 @@ export default function ModelEditor(props: ModelEditorProps) {
     setSelectedId(partId);
     if (tab === 'sculpt' && state) {
       event.stopPropagation();
+      const native = event as unknown as PointerEvent & { target?: Element };
+      try { native.target?.setPointerCapture?.(native.pointerId); } catch { /* capture is best-effort */ }
       sculpting.current = true;
       strokeBase.current = state;
       applyBrush(event);
@@ -293,10 +343,18 @@ export default function ModelEditor(props: ModelEditorProps) {
   };
 
   const onMeshPointerMove = (event: ThreeEvent<PointerEvent>) => {
-    if (sculpting.current && tab === 'sculpt') applyBrush(event);
+    if (!sculpting.current || tab !== 'sculpt') return;
+    // A release the canvas never saw (pointer cancelled, released
+    // outside, window blurred) must not leave a stuck stroke that keeps
+    // sculpting on the next hover.
+    if ((event as unknown as PointerEvent).buttons === 0) {
+      endStroke();
+      return;
+    }
+    applyBrush(event);
   };
 
-  const endStroke = () => {
+  const endStroke = useCallback(() => {
     if (!sculpting.current || !history || !strokeBase.current) return;
     sculpting.current = false;
     const finalState = history.state;
@@ -306,8 +364,23 @@ export default function ModelEditor(props: ModelEditorProps) {
     // The whole stroke is a single undo step.
     history.replaceCurrent(base);
     history.push(finalState);
+    setStatus('Sculpt stroke applied. Undo reverts the whole stroke.');
     refresh();
-  };
+  }, [history, refresh]);
+
+  // Pointer capture can be lost (cancel, release outside the canvas,
+  // focus loss): end the stroke on any of those, wherever they land.
+  useEffect(() => {
+    const end = () => endStroke();
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+    window.addEventListener('blur', end);
+    return () => {
+      window.removeEventListener('pointerup', end);
+      window.removeEventListener('pointercancel', end);
+      window.removeEventListener('blur', end);
+    };
+  }, [endStroke]);
 
   // Every save declares what went into it — merged records, texture
   // records, local-file content — so the server can enforce the most
@@ -316,6 +389,11 @@ export default function ModelEditor(props: ModelEditorProps) {
   const sourceHeaders = (): Record<string, string> => {
     if (!state) return {};
     const declared = declaredSources(state);
+    // The server rejects >64 declared sources outright (never truncates,
+    // which would drop a licence class); say so before uploading.
+    if (declared.mergedSourceIds.length > 64 || declared.textureSourceIds.length > 64) {
+      throw new Error('Too many merged/texture sources to declare (over 64). Save in stages instead.');
+    }
     const headers: Record<string, string> = {};
     if (currentParent) {
       headers['x-parent-dtu-id'] = currentParent.dtuId;
@@ -458,7 +536,7 @@ export default function ModelEditor(props: ModelEditorProps) {
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         <div className="relative min-h-[45vh] flex-1 md:min-h-0" data-testid="editor-canvas-wrap">
           {state ? (
-            <Canvas camera={{ position: [2.4, 1.8, 2.4], fov: 45 }} dpr={[1, 2]} onPointerUp={endStroke}>
+            <Canvas camera={{ position: [2.4, 1.8, 2.4], fov: 45 }} dpr={[1, 2]} onPointerUp={endStroke} onPointerCancel={endStroke} onPointerLeave={endStroke}>
               <ambientLight intensity={0.7} />
               <directionalLight position={[4, 6, 3]} intensity={1.6} />
               <Bounds fit clip observe margin={1.25}>
@@ -582,6 +660,8 @@ export default function ModelEditor(props: ModelEditorProps) {
                       if (file) commitPart(selected.id, { ...selected, material: { ...selected.material,
                         textures: { ...selected.material.textures, map: URL.createObjectURL(file) },
                         textureSourceIds: { ...selected.material.textureSourceIds, map: null },
+                        textureChannels: { ...selected.material.textureChannels, map: 0 },
+                        textureColorSpaces: { ...selected.material.textureColorSpaces, map: 'srgb' },
                         textureLocalImport: true } });
                     }}
                   />
@@ -699,7 +779,8 @@ export default function ModelEditor(props: ModelEditorProps) {
                         indices: result.indices,
                         normals: remapAttribute(selected.normals, result.remap, 3),
                         uvs: remapAttribute(selected.uvs, result.remap, 2),
-                        colors: remapAttribute(selected.colors, result.remap, 3),
+                        uv1s: remapAttribute(selected.uv1s ?? null, result.remap, 2),
+                        colors: remapAttribute(selected.colors, result.remap, colorItemSize(selected)),
                       });
                       setStatus(`Simplified to ${triangleCount(result.indices).toLocaleString()} triangles.`);
                     } catch {
@@ -771,7 +852,7 @@ export default function ModelEditor(props: ModelEditorProps) {
                       const { inside, outside } = splitBySphere(
                         selected.positions, selected.indices, centre,
                         (splitRadiusPct / 100) * modelDiagonal,
-                        { normals: selected.normals, uvs: selected.uvs, colors: selected.colors },
+                        { normals: selected.normals, uvs: selected.uvs, uv1s: selected.uv1s ?? null, colors: selected.colors, colorItemSize: colorItemSize(selected) },
                       );
                       if (!inside.indices.length || !outside.indices.length) {
                         setError('Nothing split at that radius. Adjust the split radius and try again.');
