@@ -31466,7 +31466,7 @@ Available tools:
 - conkay_ir_schema: Worked Design IR example and contract hints. Params: {}
 - conkay_compile_brief: Turn a short design sentence into Design IR. Missing sizes stay missing. Params: {"brief": "biped robot 60 kg, thigh 0.4 m, stance 0.2 m, foot 0.08 m"}
 - conkay_design: Size or check an engineered part, or build a concept 3D assembly (stand, bracket, beam, robot, enclosure) from a plain-language spec. Params: {"text": "the design in words"}
-- generate_3d: Free-form 3D model (creature, prop, figurine) on Concord's GPU. Not for engineered parts. Params: {"prompt": "the object"}
+- generate_3d: Free-form 3D model (creature, prop, figurine) from a prompt or an attached image. Not for engineered parts. Params: {"prompt": "the object"}
 - generate_image: Generate an image on Concord's GPU. Params: {"prompt": "describe the image", "size": "1024x1024"}
 ${_operatorToolLines}
 Rules for tool use:
@@ -31592,6 +31592,9 @@ ${_operatorV6Block}` : "";
       // (the shared executeToolCall reads ctx.scopedDomain). Null = unscoped.
       scopedDomain: typeof input?.lens === "string" && input.lens.trim() ? input.lens.trim().slice(0, 64) : null,
       chatTransport: _genBudget.transport,
+      chatImages: Array.isArray(input?.images) ? input.images : undefined,
+      chatImageB64: typeof input?.imageB64 === "string" ? input.imageB64
+        : (typeof input?.imageBase64 === "string" ? input.imageBase64 : undefined),
       chatGenDeadlineMs: _genBudget.deadlineMs,
       // Streaming and socket turns keep the 120s concept cap (SSE keep-alives
       // hold the proxy). A JSON turn replaces it with the time still left so
