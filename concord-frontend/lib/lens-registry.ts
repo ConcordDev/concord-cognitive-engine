@@ -2126,6 +2126,23 @@ export const LENS_REGISTRY: LensEntry[] = [
     keywords: ['connection', 'link', 'cross-lens'],
   },
   {
+    // Operator page (see OPERATOR_PAGES in lib/shell/shelf.ts): the
+    // model-editor walk fixture. Dev-only — production builds 404 —
+    // so it stays out of the command palette and behind the
+    // engineering expertise gate.
+    id: 'model-editor-walk',
+    name: 'Model Editor Walk',
+    icon: Boxes,
+    description: 'Development walk fixture for the model editor',
+    category: 'system',
+    showInSidebar: false,
+    showInCommandPalette: false,
+    path: '/lenses/model-editor-walk',
+    order: 373,
+    keywords: ['model', 'editor', 'walk', 'fixture'],
+    minExpertise: 'engineering',
+  },
+  {
     id: 'disputes',
     name: 'Disputes',
     icon: Scale,

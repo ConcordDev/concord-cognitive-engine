@@ -9,6 +9,9 @@ const ALLOWED_MIME_TYPES = new Set([
   "application/pdf",
   "text/plain", "text/markdown", "text/csv",
   "application/json",
+  // 3D models: the model editor's owned-model picker and local-file
+  // saves ride this upload path; without it every GLB upload 400s.
+  "model/gltf-binary",
   "application/octet-stream",
 ]);
 
@@ -22,6 +25,7 @@ const MAGIC_BYTES = {
   "audio/flac": [[0x66, 0x4C, 0x61, 0x43]],
   "video/mp4": [[0x00, 0x00, 0x00], [0x66, 0x74, 0x79, 0x70]],
   "application/pdf": [[0x25, 0x50, 0x44, 0x46]],
+  "model/gltf-binary": [[0x67, 0x6C, 0x54, 0x46]], // "glTF"
 };
 
 export function validateMimeType(mimeType, dataOrBuffer) {
