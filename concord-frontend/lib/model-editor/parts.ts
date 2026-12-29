@@ -46,7 +46,7 @@ export interface PhysicalMaterialProps {
   clearcoatNormalScale: [number, number];
 }
 
-/** KHR_texture_transform + sampler wrap for one texture slot. */
+/** KHR_texture_transform + sampler state (wrap + filters) for one slot. */
 export interface TextureTransformState {
   offset: [number, number];
   repeat: [number, number];
@@ -54,6 +54,10 @@ export interface TextureTransformState {
   center: [number, number];
   wrapS: number;
   wrapT: number;
+  /** Sampler magnification filter (three.js constant); absent = default. */
+  magFilter?: number;
+  /** Sampler minification filter (three.js constant); absent = default. */
+  minFilter?: number;
 }
 
 export interface PartMaterial {
@@ -126,6 +130,7 @@ export function cloneMaterial(material: PartMaterial): PartMaterial {
       ? Object.fromEntries(Object.entries(material.textureTransforms).map(([slot, t]) => [slot, t ? {
           offset: [...t.offset], repeat: [...t.repeat], rotation: t.rotation,
           center: [...t.center], wrapS: t.wrapS, wrapT: t.wrapT,
+          magFilter: t.magFilter, minFilter: t.minFilter,
         } : t]))
       : undefined,
   };

@@ -46,6 +46,7 @@ import { normalizeGlb } from "./asset-gen/organic/glb-normalize.js";
 
 const GLB_MAGIC = 0x46546c67; // "glTF"
 const CHUNK_JSON = 0x4e4f534a;
+const CHUNK_BIN = 0x004e4942;
 export const MAX_GLB_BYTES = 64 * 1024 * 1024;
 export const MAX_GLB_TRIANGLES = 5_000_000;
 const CREATIVE_LABEL = "Concordia design via ConKay — game item, not a real-world plan.";
@@ -277,81 +278,293 @@ export function isGlb(buf) {
  * triangle budget from accessor counts. Errors are generic codes; no
  * parser internals leak to the caller.
  */
+export const MAX_NODE_DEPTH = 256;
+
+// Required extensions the loader + editor can actually honour. Anything
+// else required would be silently ignored/dropped on load, so refuse it.
+const SUPPORTED_REQUIRED_EXTENSIONS = new Set([
+  'KHR_texture_transform', 'KHR_materials_unlit', 'KHR_materials_clearcoat',
+  'KHR_materials_transmission', 'KHR_materials_volume', 'KHR_materials_ior',
+  'KHR_materials_specular', 'KHR_materials_sheen', 'KHR_materials_iridescence',
+  'KHR_materials_anisotropy', 'KHR_materials_dispersion',
+  'KHR_materials_emissive_strength', 'KHR_mesh_quantization', 'EXT_texture_webp',
+]);
+
 export function inspectGlb(buf, { maxTriangles = MAX_GLB_TRIANGLES } = {}) {
   const bad = (error, status = 400) => ({ ok: false, status, error });
-  if (!Buffer.isBuffer(buf) || buf.length < 20) return bad("invalid_glb");
-  if (buf.readUInt32LE(0) !== GLB_MAGIC) return bad("invalid_glb");
-  if (buf.readUInt32LE(4) !== 2) return bad("invalid_glb");
-  const declaredLength = buf.readUInt32LE(8);
-  if (declaredLength !== buf.length) return bad("invalid_glb");
+  try {
+    return inspectGlbInner(buf, maxTriangles);
+  } catch (e) {
+    if (e && e.glbCode) return bad(e.glbCode, e.glbStatus);
+    throw e;
+  }
+}
+
+function inspectGlbInner(buf, maxTriangles) {
+  const glbFail = (glbCode, glbStatus = 400) => {
+    const e = new Error(glbCode); e.glbCode = glbCode; e.glbStatus = glbStatus; return e;
+  };
+  if (!Buffer.isBuffer(buf) || buf.length < 20) throw glbFail("invalid_glb");
+  if (buf.readUInt32LE(0) !== GLB_MAGIC || buf.readUInt32LE(4) !== 2) {
+    throw glbFail("invalid_glb");
+  }
+  const malformed = () => glbFail("invalid_glb");
+  if (buf.readUInt32LE(8) !== buf.length) throw malformed();
+  // Chunk framing is exact: aligned JSON chunk, then optionally one
+  // aligned BIN chunk, and nothing else. Trailing garbage, a truncated
+  // or mistyped BIN chunk, or unaligned lengths are corruption, not a
+  // model the parser should be left to choke on.
   const jsonLength = buf.readUInt32LE(12);
-  if (buf.readUInt32LE(16) !== CHUNK_JSON) return bad("invalid_glb");
-  if (20 + jsonLength > buf.length) return bad("invalid_glb");
+  if (buf.readUInt32LE(16) !== CHUNK_JSON || jsonLength % 4 !== 0
+    || 20 + jsonLength > buf.length) {
+    throw malformed();
+  }
+  let binLength = null;
+  const rest = buf.length - (20 + jsonLength);
+  if (rest > 0) {
+    if (rest < 8) throw malformed();
+    binLength = buf.readUInt32LE(20 + jsonLength);
+    if (buf.readUInt32LE(20 + jsonLength + 4) !== CHUNK_BIN
+      || binLength % 4 !== 0 || 20 + jsonLength + 8 + binLength !== buf.length) {
+      throw malformed();
+    }
+  }
   let json;
   try {
     json = JSON.parse(buf.subarray(20, 20 + jsonLength).toString("utf8"));
   } catch {
-    return bad("invalid_glb");
+    throw malformed();
   }
-  // Malformed TYPES are a 4xx, never a thrown TypeError the route turns
-  // into a 500: every container the checks below walk is type-checked.
-  const isObj = (v) => Boolean(v) && typeof v === "object" && !Array.isArray(v);
+  // Malformed TYPES get the same honest malformed error, never a raw
+  // TypeError from walking a string/object where an array belongs.
+  const isObj = (v) =>
+    Boolean(v) && typeof v === "object" && !Array.isArray(v);
   if (!isObj(json) || !isObj(json.asset)
     || typeof json.asset.version !== "string" || !json.asset.version.startsWith("2")) {
-    return bad("invalid_glb");
+    throw glbFail("invalid_glb");
   }
   const objList = (value) => {
     if (value === undefined) return [];
-    if (!Array.isArray(value) || value.some((e) => !isObj(e))) return null;
+    if (!Array.isArray(value) || value.some((e) => !isObj(e))) throw malformed();
     return value;
   };
   const buffers = objList(json.buffers);
+  const bufferViews = objList(json.bufferViews);
   const images = objList(json.images);
+  const textures = objList(json.textures);
+  const samplers = objList(json.samplers);
+  const materials = objList(json.materials);
   const accessors = objList(json.accessors);
   const meshes = objList(json.meshes);
   const nodes = objList(json.nodes);
   const scenes = objList(json.scenes);
-  if ([buffers, images, accessors, meshes, nodes, scenes].some((v) => v === null)) {
-    return bad("invalid_glb");
-  }
+  const skins = objList(json.skins);
+  const cameras = objList(json.cameras);
+  const animations = objList(json.animations);
   for (const key of ["extensionsUsed", "extensionsRequired"]) {
     if (json[key] !== undefined
       && (!Array.isArray(json[key]) || json[key].some((e) => typeof e !== "string"))) {
-      return bad("invalid_glb");
+      throw malformed();
     }
   }
+  const extensionsUsed = json.extensionsUsed || [];
+  const extensionsRequired = json.extensionsRequired || [];
+  const nonNegInt = (v) => Number.isInteger(v) && v >= 0;
+  const finiteNums = (v, n) =>
+    Array.isArray(v) && v.length === n
+    && v.every((e) => typeof e === "number" && Number.isFinite(e));
+  const refOk = (ref, list) => Number.isInteger(ref) && ref >= 0 && ref < list.length;
+  // Embedded data URIs must be well-formed base64; a corrupt payload is
+  // malformed here, not a decoder crash later.
+  const dataUriBytes = (uri) => {
+    const match = /^data:[^,]*;base64,([A-Za-z0-9+/]+={0,2})$/.exec(uri);
+    if (!match || match[1].length % 4 === 1) throw malformed();
+    const padding = match[1].endsWith('==') ? 2 : match[1].endsWith('=') ? 1 : 0;
+    return Math.floor(match[1].length / 4) * 3 - padding;
+  };
   for (const list of [buffers, images]) {
     for (const entry of list) {
-      if (entry.uri !== undefined && typeof entry.uri !== "string") return bad("invalid_glb");
-      if (typeof entry.uri === "string" && entry.uri && !entry.uri.startsWith("data:")) {
-        return bad("external_uri_refused");
+      if (entry.uri !== undefined && typeof entry.uri !== "string") throw malformed();
+      if (typeof entry.uri === "string" && entry.uri && !entry.uri.startsWith('data:')) {
+        throw glbFail("external_uri_refused");
+      }
+      if (typeof entry.uri === "string" && entry.uri.startsWith('data:')) dataUriBytes(entry.uri);
+    }
+  }
+  // GPU instancing would silently collapse to one copy in the editor
+  // (and bypass the triangle budget uncounted): refuse it.
+  if ([...extensionsUsed, ...extensionsRequired].includes("EXT_mesh_gpu_instancing")
+    || nodes.some((n) => isObj(n.extensions) && n.extensions.EXT_mesh_gpu_instancing)) {
+    throw glbFail("instancing_not_supported", 422);
+  }
+  for (const ext of extensionsRequired) {
+    if (!SUPPORTED_REQUIRED_EXTENSIONS.has(ext)) {
+      throw glbFail("unsupported_required_extension", 422);
+    }
+  }
+  // Buffers: declared lengths must fit the bytes actually present.
+  buffers.forEach((buffer, i) => {
+    if (!nonNegInt(buffer.byteLength)) throw malformed();
+    const byteLength = buffer.byteLength;
+    if (typeof buffer.uri === "string" && buffer.uri.startsWith('data:')) {
+      if (dataUriBytes(buffer.uri) < byteLength) throw malformed();
+    } else if (i === 0) {
+      if (byteLength > 0 && (binLength === null || byteLength > binLength)) throw malformed();
+    } else {
+      throw malformed(); // only buffer 0 may live in the BIN chunk
+    }
+  });
+  for (const bv of bufferViews) {
+    if (!refOk(bv.buffer, buffers) || !Number.isInteger(bv.byteLength)
+      || bv.byteLength < 1) throw malformed();
+    const byteOffset = bv.byteOffset ?? 0;
+    if (!nonNegInt(byteOffset)) throw malformed();
+    if (bv.byteStride !== undefined
+      && (!Number.isInteger(bv.byteStride) || bv.byteStride < 4
+        || bv.byteStride > 252 || bv.byteStride % 4 !== 0)) {
+      throw malformed();
+    }
+    if (bv.target !== undefined && bv.target !== 34962 && bv.target !== 34963) throw malformed();
+    const buffer = buffers[bv.buffer];
+    if (byteOffset + bv.byteLength > buffer.byteLength) {
+      throw malformed();
+    }
+  }
+  const COMPONENT_BYTES = {
+    5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4,
+  };
+  const TYPE_COMPONENTS = {
+    SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT2: 4, MAT3: 9, MAT4: 16,
+  };
+  for (const accessor of accessors) {
+    if (!nonNegInt(accessor.count)) throw malformed();
+    if (accessor.componentType !== undefined
+      && !(accessor.componentType in COMPONENT_BYTES)) throw malformed();
+    if (accessor.type !== undefined
+      && !(accessor.type in TYPE_COMPONENTS)) throw malformed();
+    if (accessor.byteOffset !== undefined && !nonNegInt(accessor.byteOffset)) throw malformed();
+    if (accessor.normalized !== undefined && typeof accessor.normalized !== "boolean") {
+      throw malformed();
+    }
+    if (accessor.bufferView !== undefined && !refOk(accessor.bufferView, bufferViews)) {
+      throw malformed();
+    }
+    for (const key of ["min", "max"]) {
+      if (accessor[key] !== undefined
+        && (!Array.isArray(accessor[key])
+          || accessor[key].some((e) => typeof e !== "number" || !Number.isFinite(e))
+          || (typeof accessor.type === "string"
+            && accessor[key].length !== TYPE_COMPONENTS[accessor.type]))) {
+        throw malformed();
+      }
+    }
+    if (accessor.sparse !== undefined) {
+      const sparse = accessor.sparse;
+      if (!isObj(sparse) || !nonNegInt(sparse.count)
+        || !isObj(sparse.indices) || !refOk(sparse.indices.bufferView, bufferViews)
+        || !isObj(sparse.values) || !refOk(sparse.values.bufferView, bufferViews)) {
+        throw malformed();
+      }
+    }
+    // Capacity: the accessor's elements must fit inside its bufferView.
+    // An inflated count on a real file is corruption the loader would
+    // otherwise read past the end of the buffer.
+    if (accessor.bufferView !== undefined
+      && typeof accessor.componentType === "number" && typeof accessor.type === "string") {
+      const bv = bufferViews[accessor.bufferView];
+      const elemBytes = COMPONENT_BYTES[accessor.componentType] * TYPE_COMPONENTS[accessor.type];
+      const stride = bv.byteStride ?? elemBytes;
+      if (stride < elemBytes) throw malformed();
+      const count = accessor.count;
+      const needed = count === 0 ? 0
+        : (accessor.byteOffset ?? 0) + (count - 1) * stride + elemBytes;
+      if (needed > bv.byteLength) throw malformed();
+    }
+  }
+  for (const image of images) {
+    if (image.bufferView !== undefined) {
+      if (!refOk(image.bufferView, bufferViews) || typeof image.mimeType !== "string"
+        || !image.mimeType) throw malformed();
+    } else if (typeof image.uri !== "string" || !image.uri) {
+      throw malformed();
+    }
+  }
+  const MAG_FILTERS = new Set([9728, 9729]);
+  const MIN_FILTERS = new Set([9728, 9729, 9984, 9985, 9986, 9987]);
+  const WRAPS = new Set([33071, 33648, 10497]);
+  for (const sampler of samplers) {
+    if (sampler.magFilter !== undefined && !MAG_FILTERS.has(sampler.magFilter)) throw malformed();
+    if (sampler.minFilter !== undefined && !MIN_FILTERS.has(sampler.minFilter)) throw malformed();
+    if (sampler.wrapS !== undefined && !WRAPS.has(sampler.wrapS)) throw malformed();
+    if (sampler.wrapT !== undefined && !WRAPS.has(sampler.wrapT)) throw malformed();
+  }
+  for (const texture of textures) {
+    if (texture.source !== undefined && !refOk(texture.source, images)) throw malformed();
+    if (texture.sampler !== undefined && !refOk(texture.sampler, samplers)) throw malformed();
+    const webp = isObj(texture.extensions) ? texture.extensions.EXT_texture_webp : undefined;
+    if (webp !== undefined && (!isObj(webp) || !refOk(webp.source, images))) throw malformed();
+    if (texture.source === undefined && webp === undefined) throw malformed();
+  }
+  const checkTextureInfo = (info) => {
+    if (info === undefined) return;
+    if (!isObj(info) || !refOk(info.index, textures)) throw malformed();
+    if (info.texCoord !== undefined && !nonNegInt(info.texCoord)) throw malformed();
+    const transform = isObj(info.extensions) ? info.extensions.KHR_texture_transform : undefined;
+    if (transform !== undefined) {
+      if (!isObj(transform)) throw malformed();
+      if (transform.offset !== undefined && !finiteNums(transform.offset, 2)) throw malformed();
+      if (transform.scale !== undefined && !finiteNums(transform.scale, 2)) throw malformed();
+      if (transform.rotation !== undefined
+        && (typeof transform.rotation !== "number" || !Number.isFinite(transform.rotation))) {
+        throw malformed();
+      }
+      if (transform.texCoord !== undefined && !nonNegInt(transform.texCoord)) throw malformed();
+    }
+  };
+  const EXT_TEXTURE_KEYS = [
+    "clearcoatTexture", "clearcoatRoughnessTexture", "clearcoatNormalTexture",
+    "transmissionTexture", "thicknessTexture", "specularTexture", "specularColorTexture",
+    "sheenColorTexture", "sheenRoughnessTexture", "iridescenceTexture",
+    "iridescenceThicknessTexture", "anisotropyTexture",
+  ];
+  for (const material of materials) {
+    if (material.alphaMode !== undefined
+      && !["OPAQUE", "MASK", "BLEND"].includes(material.alphaMode)) throw malformed();
+    if (material.alphaCutoff !== undefined
+      && (typeof material.alphaCutoff !== "number" || !Number.isFinite(material.alphaCutoff)
+        || material.alphaCutoff < 0)) throw malformed();
+    if (material.doubleSided !== undefined && typeof material.doubleSided !== "boolean") {
+      throw malformed();
+    }
+    if (material.pbrMetallicRoughness !== undefined
+      && !isObj(material.pbrMetallicRoughness)) throw malformed();
+    const pbr = material.pbrMetallicRoughness || {};
+    checkTextureInfo(pbr.baseColorTexture);
+    checkTextureInfo(pbr.metallicRoughnessTexture);
+    checkTextureInfo(material.normalTexture);
+    checkTextureInfo(material.occlusionTexture);
+    checkTextureInfo(material.emissiveTexture);
+    if (material.extensions !== undefined) {
+      if (!isObj(material.extensions)) throw malformed();
+      for (const ext of Object.values(material.extensions)) {
+        if (!isObj(ext)) continue;
+        for (const key of EXT_TEXTURE_KEYS) checkTextureInfo(ext[key]);
       }
     }
   }
-  // GPU instancing multiplies geometry the editor cannot represent (it
-  // would silently keep one copy) and would bypass the triangle budget
-  // if uncounted. Refuse it outright, client and server alike.
-  const extensionsUsed = [...(json.extensionsUsed || []), ...(json.extensionsRequired || [])];
-  if (extensionsUsed.includes("EXT_mesh_gpu_instancing")
-    || nodes.some((n) => isObj(n.extensions) && n.extensions.EXT_mesh_gpu_instancing)) {
-    return bad("instancing_not_supported", 422);
-  }
-  for (const accessor of accessors) {
-    if (!Number.isInteger(accessor.count) || accessor.count < 0) return bad("invalid_glb");
-  }
-  const refOk = (ref, list) => Number.isInteger(ref) && ref >= 0 && ref < list.length;
-  // Per-mesh triangle counts first; node multiplicity is applied below.
   const meshTriangles = [];
   for (const mesh of meshes) {
     if (!Array.isArray(mesh.primitives) || mesh.primitives.length === 0
-      || mesh.primitives.some((prim) => !isObj(prim))) return bad("invalid_glb");
+      || mesh.primitives.some((prim) => !isObj(prim))) throw malformed();
     let meshTotal = 0;
     for (const prim of mesh.primitives) {
       const mode = prim.mode ?? 4;
-      if (!Number.isInteger(mode) || mode < 0 || mode > 6) return bad("invalid_glb");
-      if (prim.attributes !== undefined && !isObj(prim.attributes)) return bad("invalid_glb");
-      for (const ref of Object.values(prim.attributes || {})) {
-        if (!refOk(ref, accessors)) return bad("invalid_glb");
+      if (!Number.isInteger(mode) || mode < 0 || mode > 6) throw malformed();
+      if (prim.material !== undefined && !refOk(prim.material, materials)) throw malformed();
+      if (prim.attributes !== undefined && !isObj(prim.attributes)) throw malformed();
+      const attributes = prim.attributes || {};
+      for (const ref of Object.values(attributes)) {
+        if (!refOk(ref, accessors)) throw malformed();
       }
       const accessorAt = (ref) => {
         if (ref === undefined) return null;
@@ -359,69 +572,159 @@ export function inspectGlb(buf, { maxTriangles = MAX_GLB_TRIANGLES } = {}) {
         return accessors[ref];
       };
       const idx = accessorAt(prim.indices);
-      const pos = accessorAt(prim.attributes?.POSITION);
-      if (idx === undefined || pos === undefined) return bad("invalid_glb");
-      const count = idx ? idx.count : pos ? pos.count : NaN;
-      if (!Number.isInteger(count) || count < 0) return bad("invalid_glb");
+      const pos = accessorAt(attributes.POSITION);
+      if (idx === undefined || !pos) throw malformed(); // POSITION is required
+      if (idx) {
+        if (idx.type !== undefined && idx.type !== "SCALAR") throw malformed();
+        if (idx.componentType !== undefined
+          && ![5121, 5123, 5125].includes(idx.componentType)) throw malformed();
+      }
+      for (const ref of Object.values(attributes)) {
+        if (accessors[ref].count !== pos.count) throw malformed();
+      }
+      if (prim.targets !== undefined) {
+        if (!Array.isArray(prim.targets) || prim.targets.some((t) => !isObj(t))) throw malformed();
+        for (const target of prim.targets) {
+          for (const ref of Object.values(target)) {
+            if (!refOk(ref, accessors) || accessors[ref].count !== pos.count) throw malformed();
+          }
+        }
+      }
+      const count = idx ? idx.count : pos.count;
+      if (!nonNegInt(count)) throw malformed();
       if (mode === 4) meshTotal += Math.floor(count / 3);
-      else if (mode === 5 || mode === 6) meshTotal += Math.max(0, count - 2); // strip / fan
-      else return bad("unsupported_primitive_mode", 422); // points / lines: editor cannot preserve them
+      else if (mode === 5 || mode === 6) meshTotal += Math.max(0, count - 2);
+      else {
+        throw glbFail("unsupported_primitive_mode", 422);
+      }
     }
     meshTriangles.push(meshTotal);
   }
-  // Node multiplicity: the same mesh referenced by N nodes is N copies
-  // in the editor (and N draws anywhere else), so the budget counts
-  // every scene-graph visit, not every mesh once. Memoised subtree
-  // counts keep a reused subtree from exploding the traversal; a cycle
-  // is malformed. No scenes at all falls back to mesh-once counting.
+  // Node graph shape: refs and transform types. A reused subtree (one
+  // node under two parents) stays allowed — the triangle budget counts
+  // every visit, which is the conservative direction.
+  for (const node of nodes) {
+    if (node.mesh !== undefined && !refOk(node.mesh, meshes)) throw malformed();
+    if (node.skin !== undefined && !refOk(node.skin, skins)) throw malformed();
+    if (node.camera !== undefined && !refOk(node.camera, cameras)) throw malformed();
+    if (node.matrix !== undefined && !finiteNums(node.matrix, 16)) throw malformed();
+    if (node.translation !== undefined && !finiteNums(node.translation, 3)) throw malformed();
+    if (node.rotation !== undefined && !finiteNums(node.rotation, 4)) throw malformed();
+    if (node.scale !== undefined && !finiteNums(node.scale, 3)) throw malformed();
+    if (node.weights !== undefined
+      && (!Array.isArray(node.weights)
+        || node.weights.some((w) => typeof w !== "number" || !Number.isFinite(w)))) {
+      throw malformed();
+    }
+    if (node.children !== undefined
+      && (!Array.isArray(node.children)
+        || node.children.some((r) => !refOk(r, nodes)))) throw malformed();
+  }
+  for (const skin of skins) {
+    if (!Array.isArray(skin.joints) || skin.joints.length === 0
+      || skin.joints.some((r) => !refOk(r, nodes))) throw malformed();
+    if (skin.inverseBindMatrices !== undefined
+      && !refOk(skin.inverseBindMatrices, accessors)) throw malformed();
+    if (skin.skeleton !== undefined && !refOk(skin.skeleton, nodes)) throw malformed();
+  }
+  for (const camera of cameras) {
+    if (camera.type !== "perspective" && camera.type !== "orthographic") throw malformed();
+    if (!isObj(camera[camera.type])) throw malformed();
+  }
+  for (const animation of animations) {
+    if (!Array.isArray(animation.channels) || !Array.isArray(animation.samplers)
+      || animation.channels.some((c) => !isObj(c))
+      || animation.samplers.some((s) => !isObj(s))) throw malformed();
+    for (const sampler of animation.samplers) {
+      if (!refOk(sampler.input, accessors) || !refOk(sampler.output, accessors)) throw malformed();
+      if (sampler.interpolation !== undefined
+        && !["LINEAR", "STEP", "CUBICSPLINE"].includes(sampler.interpolation)) {
+        throw malformed();
+      }
+    }
+    for (const channel of animation.channels) {
+      if (!refOk(channel.sampler, animation.samplers)) throw malformed();
+      if (!isObj(channel.target)) throw malformed();
+      if (channel.target.node !== undefined && !refOk(channel.target.node, nodes)) throw malformed();
+    }
+  }
+  // Node multiplicity: a mesh referenced by N nodes becomes N parts, so
+  // the budget counts every scene-graph visit. The traversal is
+  // iterative with memoised subtree counts/heights — a deeply nested
+  // chain must never overflow the call stack — and depth is bounded
+  // with an honest error because the parser itself recurses.
   let triangles;
   if (scenes.length === 0) {
     triangles = meshTriangles.reduce((a, b) => a + b, 0);
   } else {
-    if (json.scene !== undefined && !refOk(json.scene, scenes)) return bad("invalid_glb");
+    if (json.scene !== undefined && !refOk(json.scene, scenes)) throw malformed();
     for (const scene of scenes) {
       if (scene.nodes !== undefined
         && (!Array.isArray(scene.nodes) || scene.nodes.some((r) => !refOk(r, nodes)))) {
-        return bad("invalid_glb");
-      }
-    }
-    for (const node of nodes) {
-      if (node.mesh !== undefined && !refOk(node.mesh, meshes)) return bad("invalid_glb");
-      if (node.children !== undefined
-        && (!Array.isArray(node.children) || node.children.some((r) => !refOk(r, nodes)))) {
-        return bad("invalid_glb");
+        throw malformed();
       }
     }
     const memo = new Map();
     const visiting = new Set();
-    const subtree = (nodeIndex) => {
-      if (memo.has(nodeIndex)) return memo.get(nodeIndex);
-      if (visiting.has(nodeIndex)) return null; // cycle
-      visiting.add(nodeIndex);
-      const node = nodes[nodeIndex];
-      let total = node.mesh !== undefined ? meshTriangles[node.mesh] : 0;
-      for (const child of node.children || []) {
-        const childTotal = subtree(child);
-        if (childTotal === null) { visiting.delete(nodeIndex); return null; }
-        total += childTotal;
-        if (total > maxTriangles) break;
+    const subtree = (root) => {
+      const cachedRoot = memo.get(root);
+      if (cachedRoot) return cachedRoot;
+      const stack = [];
+      const push = (index) => {
+        visiting.add(index);
+        const node = nodes[index];
+        stack.push({
+          index, childAt: 0,
+          total: node.mesh !== undefined ? meshTriangles[node.mesh] : 0,
+          height: 1,
+        });
+      };
+      push(root);
+      let result = { total: 0, height: 1 };
+      while (stack.length > 0) {
+        const frame = stack[stack.length - 1];
+        const children = nodes[frame.index].children || [];
+        if (frame.childAt < children.length) {
+          const child = children[frame.childAt];
+          const cached = memo.get(child);
+          if (cached) {
+            frame.total = Math.min(maxTriangles + 1, frame.total + cached.total);
+            frame.height = Math.max(frame.height, 1 + cached.height);
+            frame.childAt += 1;
+          } else if (visiting.has(child)) {
+            throw malformed(); // cycle
+          } else {
+            push(child);
+          }
+        } else {
+          stack.pop();
+          visiting.delete(frame.index);
+          result = { total: frame.total, height: frame.height };
+          memo.set(frame.index, result);
+          const parent = stack[stack.length - 1];
+          if (parent) {
+            parent.total = Math.min(maxTriangles + 1, parent.total + result.total);
+            parent.height = Math.max(parent.height, 1 + result.height);
+            parent.childAt += 1;
+          }
+        }
       }
-      visiting.delete(nodeIndex);
-      memo.set(nodeIndex, total);
-      return total;
+      return result;
     };
     triangles = 0;
     for (const scene of scenes) {
       for (const root of scene.nodes || []) {
-        const rootTotal = subtree(root);
-        if (rootTotal === null) return bad("invalid_glb");
-        triangles += rootTotal;
+        const sub = subtree(root);
+        if (sub.height > MAX_NODE_DEPTH) {
+          throw glbFail("model_too_deeply_nested", 422);
+        }
+        triangles += sub.total;
         if (triangles > maxTriangles) break;
       }
       if (triangles > maxTriangles) break;
     }
   }
-  if (triangles > maxTriangles) return bad("too_many_triangles", 413);
+  if (triangles > maxTriangles) throw glbFail("too_many_triangles", 413);
   return { ok: true, triangles, json };
 }
 

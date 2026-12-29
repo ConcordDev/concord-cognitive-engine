@@ -609,7 +609,7 @@ test("cure2: AI timeout during save refunds the reservation", async () => {
 import { getEventListeners } from "node:events";
 import { decodeTitleHeader, hasBytes, normalizeGlbBytes, recordMime } from "../lib/model-editor-routes.js";
 
-const physicalGlb = (extra = {}) => glbWithJson({
+const physicalGlb = (extra = {}) => glbWithBin({
   asset: { version: "2.0" },
   extensionsUsed: ["KHR_materials_clearcoat", "KHR_materials_unlit", "KHR_texture_transform"],
   scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }],
@@ -620,7 +620,7 @@ const physicalGlb = (extra = {}) => glbWithJson({
     KHR_materials_unlit: {},
   } }],
   ...extra,
-});
+}, Buffer.alloc(4));
 
 test("cure3 P1: normalize preserves KHR physical/unlit extensions verbatim (no WebP)", async () => {
   let normalizeCalls = 0;
@@ -651,6 +651,7 @@ test("cure3 P1: normalize preserves KHR physical/unlit extensions verbatim (no W
 test("cure3 P1: WebP + other extensions is an honest refusal; WebP alone converts; required refused", async () => {
   const webpPhysical = physicalGlb({
     extensionsUsed: ["EXT_texture_webp", "KHR_materials_clearcoat"],
+    buffers: [{ byteLength: 4 }], bufferViews: [{ buffer: 0, byteLength: 4 }],
     images: [{ mimeType: "image/webp", bufferView: 0 }],
     textures: [{ extensions: { EXT_texture_webp: { source: 0 } } }],
   });
@@ -658,11 +659,12 @@ test("cure3 P1: WebP + other extensions is an honest refusal; WebP alone convert
   assert.equal(refused.ok, false);
   assert.equal(refused.reason, "unsupported_extension_with_webp");
 
-  const webpOnly = glbWithJson({
+  const webpOnly = glbWithBin({
     asset: { version: "2.0" }, extensionsUsed: ["EXT_texture_webp"],
+    buffers: [{ byteLength: 4 }], bufferViews: [{ buffer: 0, byteLength: 4 }],
     images: [{ mimeType: "image/webp", bufferView: 0 }],
     textures: [{ extensions: { EXT_texture_webp: { source: 0 } } }],
-  });
+  }, Buffer.alloc(4));
   let calls = 0;
   const converted = await normalizeGlbBytes(webpOnly, async (src, dest) => {
     calls += 1;
@@ -844,9 +846,10 @@ test("cure3 P3: malformed GLB types are 4xx generic, never 500", async () => {
   assert.equal(res.statusCode, 400);
   assert.equal(res.body.error, "invalid_glb");
   // Normalize throwing on a WebP payload is also generic 4xx.
-  const webpOnly = glbWithJson({ asset: { version: "2.0" },
+  const webpOnly = glbWithBin({ asset: { version: "2.0" },
     extensionsUsed: ["EXT_texture_webp"],
-    images: [{ mimeType: "image/webp", bufferView: 0 }] });
+    buffers: [{ byteLength: 4 }], bufferViews: [{ buffer: 0, byteLength: 4 }],
+    images: [{ mimeType: "image/webp", bufferView: 0 }] }, Buffer.alloc(4));
   deps.normalizeGlb = async () => { throw new Error("parser secret internals"); };
   const res2 = fakeRes();
   await harness(deps).get("POST /api/model-editor/save-version")(
@@ -871,4 +874,87 @@ test("cure3 P3: unicode title survives the percent-encoded header round-trip", a
       [Symbol.asyncIterator]: async function* () { yield glbBytes(); } }, res);
   assert.equal(res.statusCode, 200);
   assert.equal(deps.STATE.dtus.get(res.body.dtuId).title, "椅子 🪑 café");
+});
+
+// ── Cure4 pins (re-audit 3 send-back) ────────────────────────────────────
+function glbWithBin(json, bin) {
+  const raw = Buffer.from(JSON.stringify(json));
+  const jpad = (4 - (raw.length % 4)) % 4;
+  const bpad = (4 - (bin.length % 4)) % 4;
+  const jsonChunk = Buffer.concat([raw, Buffer.alloc(jpad, 0x20)]);
+  const binChunk = Buffer.concat([bin, Buffer.alloc(bpad)]);
+  const header = Buffer.alloc(20);
+  header.writeUInt32LE(0x46546c67, 0); header.writeUInt32LE(2, 4);
+  header.writeUInt32LE(12 + 8 + jsonChunk.length + 8 + binChunk.length, 8);
+  header.writeUInt32LE(jsonChunk.length, 12); header.writeUInt32LE(0x4e4f534a, 16);
+  const binHeader = Buffer.alloc(8);
+  binHeader.writeUInt32LE(binChunk.length, 0); binHeader.writeUInt32LE(0x004e4942, 4);
+  return Buffer.concat([header, jsonChunk, binHeader, binChunk]);
+}
+const cure4Base = () => ({ asset: { version: "2.0" }, scenes: [{ nodes: [0] }],
+  nodes: [{ mesh: 0 }], buffers: [{ byteLength: 36 }],
+  bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: 36 }],
+  accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: "VEC3" }],
+  meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }] });
+
+test("cure4: deep node chain is a clean 4xx, never a stack crash", () => {
+  const depth = 20_000;
+  const deep = glbWithJson({ asset: { version: "2.0" }, scenes: [{ nodes: [0] }],
+    nodes: Array.from({ length: depth }, (_, i) =>
+      (i + 1 < depth ? { children: [i + 1] } : { mesh: 0 })),
+    accessors: [{ count: 3 }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }] });
+  const out = inspectGlb(deep);
+  assert.equal(out.ok, false);
+  assert.equal(out.error, "model_too_deeply_nested");
+  assert.ok(out.status >= 400 && out.status < 500);
+  const okDepth = 200;
+  const shallow = glbWithJson({ asset: { version: "2.0" }, scenes: [{ nodes: [0] }],
+    nodes: Array.from({ length: okDepth }, (_, i) =>
+      (i + 1 < okDepth ? { children: [i + 1] } : { mesh: 0 })),
+    accessors: [{ count: 3 }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }] });
+  assert.equal(inspectGlb(shallow).ok, true);
+});
+
+test("cure4: corrupt GLB structure is rejected cleanly (framing, buffers, refs)", () => {
+  const bin = Buffer.alloc(36);
+  assert.equal(inspectGlb(glbWithBin(cure4Base(), bin)).ok, true);
+  const good = glbWithBin(cure4Base(), bin);
+  const trailing = Buffer.concat([good, Buffer.alloc(4)]);
+  trailing.writeUInt32LE(trailing.length, 8);
+  const badBinType = Buffer.from(good);
+  badBinType.writeUInt32LE(0x12345678, 20 + good.readUInt32LE(12) + 4);
+  const truncatedBin = Buffer.from(good);
+  truncatedBin.writeUInt32LE(4096, 20 + good.readUInt32LE(12));
+  for (const buf of [trailing, badBinType, truncatedBin, glbWithJson(cure4Base())]) {
+    const out = inspectGlb(buf);
+    assert.equal(out.ok, false);
+    assert.equal(out.error, "invalid_glb");
+    assert.equal(out.status, 400);
+  }
+  const cases = [
+    { ...cure4Base(), buffers: [{ byteLength: 4096 }] },
+    { ...cure4Base(), bufferViews: [{ buffer: 0, byteOffset: 32, byteLength: 36 }] },
+    { ...cure4Base(), bufferViews: [{ buffer: 7, byteLength: 36 }] },
+    { ...cure4Base(), accessors: [{ bufferView: 9, componentType: 5126, count: 3, type: "VEC3" }] },
+    { ...cure4Base(), accessors: [{ bufferView: 0, componentType: 5126, count: 300, type: "VEC3" }] },
+    { ...cure4Base(), accessors: [{ bufferView: 0, componentType: 9999, count: 3, type: "VEC3" }] },
+    { ...cure4Base(), accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: "VEC9" }] },
+    { ...cure4Base(), buffers: [{ uri: "data:application/octet-stream;base64,!!!nope!!!", byteLength: 4 }] },
+    { ...cure4Base(), meshes: [{ primitives: [{ attributes: { POSITION: 0 }, material: 3 }] }] },
+    { ...cure4Base(), meshes: [{ primitives: [{ attributes: {} }] }] },
+    { ...cure4Base(), textures: [{ source: 4 }] },
+    { ...cure4Base(), samplers: [{ magFilter: 1234 }] },
+    { ...cure4Base(), images: [{ bufferView: 8, mimeType: "image/png" }] },
+    { ...cure4Base(), materials: [{ pbrMetallicRoughness: { baseColorTexture: { index: 5 } } }] },
+    { ...cure4Base(), nodes: [{ mesh: 0, translation: ["x", 0, 0] }] },
+    { ...cure4Base(), nodes: [{ mesh: 0, skin: 2 }] },
+    { ...cure4Base(), extensionsRequired: ["KHR_unknown_thing"] },
+  ];
+  for (const json of cases) {
+    const out = inspectGlb(glbWithBin(json, bin));
+    assert.equal(out.ok, false, JSON.stringify(json));
+    assert.ok(out.status >= 400 && out.status < 500, JSON.stringify(json));
+  }
 });

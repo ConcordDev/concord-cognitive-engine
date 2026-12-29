@@ -21,11 +21,13 @@ import {
   DoubleSide,
   FrontSide,
   Group,
+  LinearFilter,
   LoadingManager,
   Mesh,
   MeshBasicMaterial,
   MeshPhysicalMaterial,
   MeshStandardMaterial,
+  NearestFilter,
   TextureLoader,
   Vector2,
   type Material,
@@ -55,6 +57,18 @@ export const MAX_GLB_TRIANGLES = 5_000_000;
  * size, magic, JSON chunk bounds, external buffer/image URIs (refused —
  * the loader must never fetch the network), triangle budget.
  */
+export const MAX_NODE_DEPTH = 256;
+
+// Required extensions the loader + editor can actually honour. Anything
+// else required would be silently ignored/dropped on load, so refuse it.
+const SUPPORTED_REQUIRED_EXTENSIONS = new Set([
+  'KHR_texture_transform', 'KHR_materials_unlit', 'KHR_materials_clearcoat',
+  'KHR_materials_transmission', 'KHR_materials_volume', 'KHR_materials_ior',
+  'KHR_materials_specular', 'KHR_materials_sheen', 'KHR_materials_iridescence',
+  'KHR_materials_anisotropy', 'KHR_materials_dispersion',
+  'KHR_materials_emissive_strength', 'KHR_mesh_quantization', 'EXT_texture_webp',
+]);
+
 export function inspectGlbBytes(data: ArrayBuffer): { triangles: number } {
   if (data.byteLength > MAX_GLB_BYTES) {
     throw new Error(`This model is larger than ${MAX_GLB_BYTES / (1024 * 1024)} MB and cannot be opened in the editor.`);
@@ -64,12 +78,27 @@ export function inspectGlbBytes(data: ArrayBuffer): { triangles: number } {
   if (view.getUint32(0, true) !== 0x46546c67 || view.getUint32(4, true) !== 2) {
     throw new Error('This file is not a binary glTF (GLB) model.');
   }
-  if (view.getUint32(8, true) !== data.byteLength) throw new Error('This GLB file is malformed.');
-  const jsonLength = view.getUint32(12, true);
-  if (view.getUint32(16, true) !== 0x4e4f534a || 20 + jsonLength > data.byteLength) {
-    throw new Error('This GLB file is malformed.');
-  }
   const malformed = () => new Error('This GLB file is malformed.');
+  if (view.getUint32(8, true) !== data.byteLength) throw malformed();
+  // Chunk framing is exact: aligned JSON chunk, then optionally one
+  // aligned BIN chunk, and nothing else. Trailing garbage, a truncated
+  // or mistyped BIN chunk, or unaligned lengths are corruption, not a
+  // model the parser should be left to choke on.
+  const jsonLength = view.getUint32(12, true);
+  if (view.getUint32(16, true) !== 0x4e4f534a || jsonLength % 4 !== 0
+    || 20 + jsonLength > data.byteLength) {
+    throw malformed();
+  }
+  let binLength: number | null = null;
+  const rest = data.byteLength - (20 + jsonLength);
+  if (rest > 0) {
+    if (rest < 8) throw malformed();
+    binLength = view.getUint32(20 + jsonLength, true);
+    if (view.getUint32(20 + jsonLength + 4, true) !== 0x004e4942
+      || binLength % 4 !== 0 || 20 + jsonLength + 8 + binLength !== data.byteLength) {
+      throw malformed();
+    }
+  }
   let json: Record<string, unknown>;
   try {
     json = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 20, jsonLength)));
@@ -90,11 +119,18 @@ export function inspectGlbBytes(data: ArrayBuffer): { triangles: number } {
     return value as Array<Record<string, unknown>>;
   };
   const buffers = objList(json.buffers);
+  const bufferViews = objList(json.bufferViews);
   const images = objList(json.images);
+  const textures = objList(json.textures);
+  const samplers = objList(json.samplers);
+  const materials = objList(json.materials);
   const accessors = objList(json.accessors);
   const meshes = objList(json.meshes);
   const nodes = objList(json.nodes);
   const scenes = objList(json.scenes);
+  const skins = objList(json.skins);
+  const cameras = objList(json.cameras);
+  const animations = objList(json.animations);
   for (const key of ['extensionsUsed', 'extensionsRequired'] as const) {
     if (json[key] !== undefined
       && (!Array.isArray(json[key]) || (json[key] as unknown[]).some((e) => typeof e !== 'string'))) {
@@ -103,12 +139,27 @@ export function inspectGlbBytes(data: ArrayBuffer): { triangles: number } {
   }
   const extensionsUsed = (json.extensionsUsed as string[] | undefined) || [];
   const extensionsRequired = (json.extensionsRequired as string[] | undefined) || [];
+  const nonNegInt = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0;
+  const finiteNums = (v: unknown, n: number): boolean =>
+    Array.isArray(v) && v.length === n
+    && v.every((e) => typeof e === 'number' && Number.isFinite(e));
+  const refOk = (ref: unknown, list: unknown[]): ref is number =>
+    Number.isInteger(ref) && (ref as number) >= 0 && (ref as number) < list.length;
+  // Embedded data URIs must be well-formed base64; a corrupt payload is
+  // malformed here, not a decoder crash later.
+  const dataUriBytes = (uri: string): number => {
+    const match = /^data:[^,]*;base64,([A-Za-z0-9+/]+={0,2})$/.exec(uri);
+    if (!match || match[1].length % 4 === 1) throw malformed();
+    const padding = match[1].endsWith('==') ? 2 : match[1].endsWith('=') ? 1 : 0;
+    return Math.floor(match[1].length / 4) * 3 - padding;
+  };
   for (const list of [buffers, images]) {
     for (const entry of list) {
       if (entry.uri !== undefined && typeof entry.uri !== 'string') throw malformed();
       if (typeof entry.uri === 'string' && entry.uri && !entry.uri.startsWith('data:')) {
         throw new Error('This model references external files, which the editor will not fetch. Export it as a self-contained GLB first.');
       }
+      if (typeof entry.uri === 'string' && entry.uri.startsWith('data:')) dataUriBytes(entry.uri);
     }
   }
   if (extensionsRequired.includes('KHR_draco_mesh_compression')) {
@@ -120,11 +171,161 @@ export function inspectGlbBytes(data: ArrayBuffer): { triangles: number } {
     || nodes.some((n) => isObj(n.extensions) && n.extensions.EXT_mesh_gpu_instancing)) {
     throw new Error('This model uses GPU instancing, which the editor cannot preserve yet.');
   }
-  for (const accessor of accessors) {
-    if (!Number.isInteger(accessor.count) || (accessor.count as number) < 0) throw malformed();
+  for (const ext of extensionsRequired) {
+    if (!SUPPORTED_REQUIRED_EXTENSIONS.has(ext)) {
+      throw new Error(`This model requires the ${ext} extension, which the editor cannot preserve yet.`);
+    }
   }
-  const refOk = (ref: unknown, list: unknown[]): ref is number =>
-    Number.isInteger(ref) && (ref as number) >= 0 && (ref as number) < list.length;
+  // Buffers: declared lengths must fit the bytes actually present.
+  buffers.forEach((buffer, i) => {
+    if (!nonNegInt(buffer.byteLength)) throw malformed();
+    const byteLength = buffer.byteLength as number;
+    if (typeof buffer.uri === 'string' && buffer.uri.startsWith('data:')) {
+      if (dataUriBytes(buffer.uri) < byteLength) throw malformed();
+    } else if (i === 0) {
+      if (byteLength > 0 && (binLength === null || byteLength > binLength)) throw malformed();
+    } else {
+      throw malformed(); // only buffer 0 may live in the BIN chunk
+    }
+  });
+  for (const bv of bufferViews) {
+    if (!refOk(bv.buffer, buffers) || !Number.isInteger(bv.byteLength)
+      || (bv.byteLength as number) < 1) throw malformed();
+    const byteOffset = bv.byteOffset ?? 0;
+    if (!nonNegInt(byteOffset)) throw malformed();
+    if (bv.byteStride !== undefined
+      && (!Number.isInteger(bv.byteStride) || (bv.byteStride as number) < 4
+        || (bv.byteStride as number) > 252 || (bv.byteStride as number) % 4 !== 0)) {
+      throw malformed();
+    }
+    if (bv.target !== undefined && bv.target !== 34962 && bv.target !== 34963) throw malformed();
+    const buffer = buffers[bv.buffer as number];
+    if ((byteOffset as number) + (bv.byteLength as number) > (buffer.byteLength as number)) {
+      throw malformed();
+    }
+  }
+  const COMPONENT_BYTES: Record<number, number> = {
+    5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4,
+  };
+  const TYPE_COMPONENTS: Record<string, number> = {
+    SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT2: 4, MAT3: 9, MAT4: 16,
+  };
+  for (const accessor of accessors) {
+    if (!nonNegInt(accessor.count)) throw malformed();
+    if (accessor.componentType !== undefined
+      && !(accessor.componentType as number in COMPONENT_BYTES)) throw malformed();
+    if (accessor.type !== undefined
+      && !(accessor.type as string in TYPE_COMPONENTS)) throw malformed();
+    if (accessor.byteOffset !== undefined && !nonNegInt(accessor.byteOffset)) throw malformed();
+    if (accessor.normalized !== undefined && typeof accessor.normalized !== 'boolean') {
+      throw malformed();
+    }
+    if (accessor.bufferView !== undefined && !refOk(accessor.bufferView, bufferViews)) {
+      throw malformed();
+    }
+    for (const key of ['min', 'max'] as const) {
+      if (accessor[key] !== undefined
+        && (!Array.isArray(accessor[key])
+          || (accessor[key] as unknown[]).some((e) => typeof e !== 'number' || !Number.isFinite(e))
+          || (typeof accessor.type === 'string'
+            && (accessor[key] as unknown[]).length !== TYPE_COMPONENTS[accessor.type]))) {
+        throw malformed();
+      }
+    }
+    if (accessor.sparse !== undefined) {
+      const sparse = accessor.sparse;
+      if (!isObj(sparse) || !nonNegInt(sparse.count)
+        || !isObj(sparse.indices) || !refOk(sparse.indices.bufferView, bufferViews)
+        || !isObj(sparse.values) || !refOk(sparse.values.bufferView, bufferViews)) {
+        throw malformed();
+      }
+    }
+    // Capacity: the accessor's elements must fit inside its bufferView.
+    // An inflated count on a real file is corruption the loader would
+    // otherwise read past the end of the buffer.
+    if (accessor.bufferView !== undefined
+      && typeof accessor.componentType === 'number' && typeof accessor.type === 'string') {
+      const bv = bufferViews[accessor.bufferView as number];
+      const elemBytes = COMPONENT_BYTES[accessor.componentType] * TYPE_COMPONENTS[accessor.type];
+      const stride = (bv.byteStride as number | undefined) ?? elemBytes;
+      if (stride < elemBytes) throw malformed();
+      const count = accessor.count as number;
+      const needed = count === 0 ? 0
+        : ((accessor.byteOffset as number | undefined) ?? 0) + (count - 1) * stride + elemBytes;
+      if (needed > (bv.byteLength as number)) throw malformed();
+    }
+  }
+  for (const image of images) {
+    if (image.bufferView !== undefined) {
+      if (!refOk(image.bufferView, bufferViews) || typeof image.mimeType !== 'string'
+        || !image.mimeType) throw malformed();
+    } else if (typeof image.uri !== 'string' || !image.uri) {
+      throw malformed();
+    }
+  }
+  const MAG_FILTERS = new Set([9728, 9729]);
+  const MIN_FILTERS = new Set([9728, 9729, 9984, 9985, 9986, 9987]);
+  const WRAPS = new Set([33071, 33648, 10497]);
+  for (const sampler of samplers) {
+    if (sampler.magFilter !== undefined && !MAG_FILTERS.has(sampler.magFilter as number)) throw malformed();
+    if (sampler.minFilter !== undefined && !MIN_FILTERS.has(sampler.minFilter as number)) throw malformed();
+    if (sampler.wrapS !== undefined && !WRAPS.has(sampler.wrapS as number)) throw malformed();
+    if (sampler.wrapT !== undefined && !WRAPS.has(sampler.wrapT as number)) throw malformed();
+  }
+  for (const texture of textures) {
+    if (texture.source !== undefined && !refOk(texture.source, images)) throw malformed();
+    if (texture.sampler !== undefined && !refOk(texture.sampler, samplers)) throw malformed();
+    const webp = isObj(texture.extensions) ? texture.extensions.EXT_texture_webp : undefined;
+    if (webp !== undefined && (!isObj(webp) || !refOk(webp.source, images))) throw malformed();
+    if (texture.source === undefined && webp === undefined) throw malformed();
+  }
+  const checkTextureInfo = (info: unknown) => {
+    if (info === undefined) return;
+    if (!isObj(info) || !refOk(info.index, textures)) throw malformed();
+    if (info.texCoord !== undefined && !nonNegInt(info.texCoord)) throw malformed();
+    const transform = isObj(info.extensions) ? info.extensions.KHR_texture_transform : undefined;
+    if (transform !== undefined) {
+      if (!isObj(transform)) throw malformed();
+      if (transform.offset !== undefined && !finiteNums(transform.offset, 2)) throw malformed();
+      if (transform.scale !== undefined && !finiteNums(transform.scale, 2)) throw malformed();
+      if (transform.rotation !== undefined
+        && (typeof transform.rotation !== 'number' || !Number.isFinite(transform.rotation))) {
+        throw malformed();
+      }
+      if (transform.texCoord !== undefined && !nonNegInt(transform.texCoord)) throw malformed();
+    }
+  };
+  const EXT_TEXTURE_KEYS = [
+    'clearcoatTexture', 'clearcoatRoughnessTexture', 'clearcoatNormalTexture',
+    'transmissionTexture', 'thicknessTexture', 'specularTexture', 'specularColorTexture',
+    'sheenColorTexture', 'sheenRoughnessTexture', 'iridescenceTexture',
+    'iridescenceThicknessTexture', 'anisotropyTexture',
+  ];
+  for (const material of materials) {
+    if (material.alphaMode !== undefined
+      && !['OPAQUE', 'MASK', 'BLEND'].includes(material.alphaMode as string)) throw malformed();
+    if (material.alphaCutoff !== undefined
+      && (typeof material.alphaCutoff !== 'number' || !Number.isFinite(material.alphaCutoff)
+        || material.alphaCutoff < 0)) throw malformed();
+    if (material.doubleSided !== undefined && typeof material.doubleSided !== 'boolean') {
+      throw malformed();
+    }
+    if (material.pbrMetallicRoughness !== undefined
+      && !isObj(material.pbrMetallicRoughness)) throw malformed();
+    const pbr = (material.pbrMetallicRoughness || {}) as Record<string, unknown>;
+    checkTextureInfo(pbr.baseColorTexture);
+    checkTextureInfo(pbr.metallicRoughnessTexture);
+    checkTextureInfo(material.normalTexture);
+    checkTextureInfo(material.occlusionTexture);
+    checkTextureInfo(material.emissiveTexture);
+    if (material.extensions !== undefined) {
+      if (!isObj(material.extensions)) throw malformed();
+      for (const ext of Object.values(material.extensions)) {
+        if (!isObj(ext)) continue;
+        for (const key of EXT_TEXTURE_KEYS) checkTextureInfo(ext[key]);
+      }
+    }
+  }
   const meshTriangles: number[] = [];
   for (const mesh of meshes) {
     if (!Array.isArray(mesh.primitives) || mesh.primitives.length === 0
@@ -133,6 +334,7 @@ export function inspectGlbBytes(data: ArrayBuffer): { triangles: number } {
     for (const prim of mesh.primitives as Array<Record<string, unknown>>) {
       const mode = (prim.mode as number | undefined) ?? 4;
       if (!Number.isInteger(mode) || mode < 0 || mode > 6) throw malformed();
+      if (prim.material !== undefined && !refOk(prim.material, materials)) throw malformed();
       if (prim.attributes !== undefined && !isObj(prim.attributes)) throw malformed();
       const attributes = (prim.attributes || {}) as Record<string, unknown>;
       for (const ref of Object.values(attributes)) {
@@ -145,9 +347,25 @@ export function inspectGlbBytes(data: ArrayBuffer): { triangles: number } {
       };
       const idx = accessorAt(prim.indices);
       const pos = accessorAt(attributes.POSITION);
-      if (idx === undefined || pos === undefined) throw malformed();
-      const count = idx ? idx.count : pos ? pos.count : NaN;
-      if (!Number.isInteger(count) || (count as number) < 0) throw malformed();
+      if (idx === undefined || !pos) throw malformed(); // POSITION is required
+      if (idx) {
+        if (idx.type !== undefined && idx.type !== 'SCALAR') throw malformed();
+        if (idx.componentType !== undefined
+          && ![5121, 5123, 5125].includes(idx.componentType as number)) throw malformed();
+      }
+      for (const ref of Object.values(attributes)) {
+        if (accessors[ref as number].count !== pos.count) throw malformed();
+      }
+      if (prim.targets !== undefined) {
+        if (!Array.isArray(prim.targets) || prim.targets.some((t) => !isObj(t))) throw malformed();
+        for (const target of prim.targets as Array<Record<string, unknown>>) {
+          for (const ref of Object.values(target)) {
+            if (!refOk(ref, accessors) || accessors[ref].count !== pos.count) throw malformed();
+          }
+        }
+      }
+      const count = idx ? idx.count : pos.count;
+      if (!nonNegInt(count)) throw malformed();
       if (mode === 4) meshTotal += Math.floor((count as number) / 3);
       else if (mode === 5 || mode === 6) meshTotal += Math.max(0, (count as number) - 2);
       else {
@@ -156,9 +374,59 @@ export function inspectGlbBytes(data: ArrayBuffer): { triangles: number } {
     }
     meshTriangles.push(meshTotal);
   }
+  // Node graph shape: refs and transform types. A reused subtree (one
+  // node under two parents) stays allowed — the triangle budget counts
+  // every visit, which is the conservative direction.
+  for (const node of nodes) {
+    if (node.mesh !== undefined && !refOk(node.mesh, meshes)) throw malformed();
+    if (node.skin !== undefined && !refOk(node.skin, skins)) throw malformed();
+    if (node.camera !== undefined && !refOk(node.camera, cameras)) throw malformed();
+    if (node.matrix !== undefined && !finiteNums(node.matrix, 16)) throw malformed();
+    if (node.translation !== undefined && !finiteNums(node.translation, 3)) throw malformed();
+    if (node.rotation !== undefined && !finiteNums(node.rotation, 4)) throw malformed();
+    if (node.scale !== undefined && !finiteNums(node.scale, 3)) throw malformed();
+    if (node.weights !== undefined
+      && (!Array.isArray(node.weights)
+        || node.weights.some((w) => typeof w !== 'number' || !Number.isFinite(w)))) {
+      throw malformed();
+    }
+    if (node.children !== undefined
+      && (!Array.isArray(node.children)
+        || node.children.some((r) => !refOk(r, nodes)))) throw malformed();
+  }
+  for (const skin of skins) {
+    if (!Array.isArray(skin.joints) || skin.joints.length === 0
+      || skin.joints.some((r) => !refOk(r, nodes))) throw malformed();
+    if (skin.inverseBindMatrices !== undefined
+      && !refOk(skin.inverseBindMatrices, accessors)) throw malformed();
+    if (skin.skeleton !== undefined && !refOk(skin.skeleton, nodes)) throw malformed();
+  }
+  for (const camera of cameras) {
+    if (camera.type !== 'perspective' && camera.type !== 'orthographic') throw malformed();
+    if (!isObj(camera[camera.type as string])) throw malformed();
+  }
+  for (const animation of animations) {
+    if (!Array.isArray(animation.channels) || !Array.isArray(animation.samplers)
+      || animation.channels.some((c) => !isObj(c))
+      || animation.samplers.some((s) => !isObj(s))) throw malformed();
+    for (const sampler of animation.samplers as Array<Record<string, unknown>>) {
+      if (!refOk(sampler.input, accessors) || !refOk(sampler.output, accessors)) throw malformed();
+      if (sampler.interpolation !== undefined
+        && !['LINEAR', 'STEP', 'CUBICSPLINE'].includes(sampler.interpolation as string)) {
+        throw malformed();
+      }
+    }
+    for (const channel of animation.channels as Array<Record<string, unknown>>) {
+      if (!refOk(channel.sampler, animation.samplers as unknown[])) throw malformed();
+      if (!isObj(channel.target)) throw malformed();
+      if (channel.target.node !== undefined && !refOk(channel.target.node, nodes)) throw malformed();
+    }
+  }
   // Node multiplicity: a mesh referenced by N nodes becomes N parts, so
-  // the budget counts every scene-graph visit. Memoised subtree counts;
-  // cycles are malformed; no scenes falls back to mesh-once counting.
+  // the budget counts every scene-graph visit. The traversal is
+  // iterative with memoised subtree counts/heights — a deeply nested
+  // chain must never overflow the call stack — and depth is bounded
+  // with an honest error because the parser itself recurses.
   let triangles: number;
   if (scenes.length === 0) {
     triangles = meshTriangles.reduce((a, b) => a + b, 0);
@@ -170,34 +438,62 @@ export function inspectGlbBytes(data: ArrayBuffer): { triangles: number } {
         throw malformed();
       }
     }
-    for (const node of nodes) {
-      if (node.mesh !== undefined && !refOk(node.mesh, meshes)) throw malformed();
-      if (node.children !== undefined
-        && (!Array.isArray(node.children) || node.children.some((r) => !refOk(r, nodes)))) {
-        throw malformed();
-      }
-    }
-    const memo = new Map<number, number>();
+    const memo = new Map<number, { total: number; height: number }>();
     const visiting = new Set<number>();
-    const subtree = (nodeIndex: number): number => {
-      const cached = memo.get(nodeIndex);
-      if (cached !== undefined) return cached;
-      if (visiting.has(nodeIndex)) throw malformed();
-      visiting.add(nodeIndex);
-      const node = nodes[nodeIndex];
-      let total = node.mesh !== undefined ? meshTriangles[node.mesh as number] : 0;
-      for (const child of (node.children as number[] | undefined) || []) {
-        total += subtree(child);
-        if (total > MAX_GLB_TRIANGLES) break;
+    const subtree = (root: number): { total: number; height: number } => {
+      const cachedRoot = memo.get(root);
+      if (cachedRoot) return cachedRoot;
+      interface Frame { index: number; childAt: number; total: number; height: number }
+      const stack: Frame[] = [];
+      const push = (index: number) => {
+        visiting.add(index);
+        const node = nodes[index];
+        stack.push({
+          index, childAt: 0,
+          total: node.mesh !== undefined ? meshTriangles[node.mesh as number] : 0,
+          height: 1,
+        });
+      };
+      push(root);
+      let result = { total: 0, height: 1 };
+      while (stack.length > 0) {
+        const frame = stack[stack.length - 1];
+        const children = (nodes[frame.index].children as number[] | undefined) || [];
+        if (frame.childAt < children.length) {
+          const child = children[frame.childAt];
+          const cached = memo.get(child);
+          if (cached) {
+            frame.total = Math.min(MAX_GLB_TRIANGLES + 1, frame.total + cached.total);
+            frame.height = Math.max(frame.height, 1 + cached.height);
+            frame.childAt += 1;
+          } else if (visiting.has(child)) {
+            throw malformed(); // cycle
+          } else {
+            push(child);
+          }
+        } else {
+          stack.pop();
+          visiting.delete(frame.index);
+          result = { total: frame.total, height: frame.height };
+          memo.set(frame.index, result);
+          const parent = stack[stack.length - 1];
+          if (parent) {
+            parent.total = Math.min(MAX_GLB_TRIANGLES + 1, parent.total + result.total);
+            parent.height = Math.max(parent.height, 1 + result.height);
+            parent.childAt += 1;
+          }
+        }
       }
-      visiting.delete(nodeIndex);
-      memo.set(nodeIndex, total);
-      return total;
+      return result;
     };
     triangles = 0;
     for (const scene of scenes) {
       for (const root of (scene.nodes as number[] | undefined) || []) {
-        triangles += subtree(root);
+        const sub = subtree(root);
+        if (sub.height > MAX_NODE_DEPTH) {
+          throw new Error(`This model is nested more than ${MAX_NODE_DEPTH} levels deep, which the editor cannot open safely.`);
+        }
+        triangles += sub.total;
         if (triangles > MAX_GLB_TRIANGLES) break;
       }
       if (triangles > MAX_GLB_TRIANGLES) break;
@@ -333,6 +629,10 @@ function materialState(source: Material | undefined): PartMaterial {
         center: [tex.center?.x ?? 0, tex.center?.y ?? 0],
         wrapS: tex.wrapS,
         wrapT: tex.wrapT,
+        // Sampler filters are part of the authored look (nearest-filtered
+        // pixel art must not come back blurred after an edit round-trip).
+        magFilter: tex.magFilter,
+        minFilter: tex.minFilter,
       };
     }
   }
@@ -430,9 +730,24 @@ export function sceneToState(root: Object3D, opts: { animations?: unknown[] } = 
   if (opts.animations && opts.animations.length > 0) {
     throw new Error('This model has animations, which the editor cannot preserve yet, so it will not open it and silently drop them.');
   }
-  root.updateMatrixWorld(true);
   const parts: ModelPart[] = [];
-  const walk = (obj: Object3D, ancestorVisible: boolean) => {
+  // Iterative preorder walk with iterative world-matrix updates:
+  // Object3D.updateMatrixWorld and a recursive walk both overflow the
+  // call stack on a deeply nested scene graph.
+  interface Frame { obj: Object3D; ancestorVisible: boolean; parentMatrixWorld: Object3D['matrixWorld'] | null }
+  const stack: Frame[] = [{
+    obj: root, ancestorVisible: true,
+    parentMatrixWorld: root.parent ? root.parent.matrixWorld : null,
+  }];
+  while (stack.length > 0) {
+    const { obj, ancestorVisible, parentMatrixWorld } = stack.pop() as Frame;
+    if (obj.matrixAutoUpdate) obj.updateMatrix();
+    if (parentMatrixWorld) {
+      obj.matrixWorld.multiplyMatrices(parentMatrixWorld, obj.matrix);
+    } else {
+      obj.matrixWorld.copy(obj.matrix);
+    }
+    obj.matrixWorldNeedsUpdate = false;
     const visible = ancestorVisible && obj.visible !== false
       && !(obj.userData as { concordHidden?: boolean } | undefined)?.concordHidden;
     const mesh = obj as Mesh;
@@ -497,9 +812,10 @@ export function sceneToState(root: Object3D, opts: { animations?: unknown[] } = 
         }
       }
     }
-    for (const child of obj.children) walk(child, visible);
-  };
-  walk(root, true);
+    for (let i = obj.children.length - 1; i >= 0; i--) {
+      stack.push({ obj: obj.children[i], ancestorVisible: visible, parentMatrixWorld: obj.matrixWorld });
+    }
+  }
   return { parts };
 }
 
@@ -513,7 +829,16 @@ export async function loadGlbState(data: ArrayBuffer): Promise<ModelState> {
     throw new Error('This model references external files, which the editor will not fetch.');
   });
   const loader = new GLTFLoader(manager);
-  const gltf = await loader.parseAsync(data, '');
+  let gltf;
+  try {
+    gltf = await loader.parseAsync(data, '');
+  } catch (e) {
+    // Corruption the structural guard cannot see (undecodable image
+    // bytes, broken accessor payloads) fails closed with the same
+    // honest malformed error — never a raw parser TypeError/RangeError.
+    if (e instanceof Error && /external files/.test(e.message)) throw e;
+    throw new Error('This GLB file is malformed.');
+  }
   return sceneToState(gltf.scene, { animations: gltf.animations });
 }
 
@@ -541,7 +866,8 @@ export function textureCacheKey(url: string, opts: TextureLoadOptions = {}): str
   for (let i = 0; i < url.length; i++) hash = ((hash << 5) + hash + url.charCodeAt(i)) >>> 0;
   const t = opts.transform;
   const transformKey = t
-    ? [t.offset, t.repeat, t.rotation, t.center, t.wrapS, t.wrapT].flat().join(',')
+    ? [t.offset, t.repeat, t.rotation, t.center, t.wrapS, t.wrapT,
+      t.magFilter ?? '', t.minFilter ?? ''].flat().join(',')
     : '';
   return `${opts.channel ?? 0}|${opts.colorSpace ?? 'srgb'}|${transformKey}|${url.length}:${hash.toString(36)}`;
 }
@@ -584,6 +910,14 @@ export function loadTexture(
         tex.center.set(t.center[0], t.center[1]);
         tex.wrapS = t.wrapS as Texture['wrapS'];
         tex.wrapT = t.wrapT as Texture['wrapT'];
+        if (t.magFilter !== undefined) tex.magFilter = t.magFilter as Texture['magFilter'];
+        if (t.minFilter !== undefined) {
+          tex.minFilter = t.minFilter as Texture['minFilter'];
+          // Mipmaps only exist for mipmap min filters; generating them
+          // for a nearest/linear sampler (or skipping them for a mipmap
+          // sampler) changes how the texture renders and exports.
+          tex.generateMipmaps = t.minFilter !== NearestFilter && t.minFilter !== LinearFilter;
+        }
       }
       tex.needsUpdate = true;
       return tex;

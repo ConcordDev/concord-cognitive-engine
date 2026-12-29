@@ -682,3 +682,154 @@ describe('cure3 fidelity', () => {
     expect(calls).toBe(2, 'success stays cached');
   });
 });
+
+// ── Cure4 pins (re-audit 3 send-back) ────────────────────────────────────
+import { NearestFilter, NearestMipmapLinearFilter } from 'three';
+import { cloneMaterial } from '@/lib/model-editor/parts';
+
+function glbWithBin(json: unknown, bin: Uint8Array): ArrayBuffer {
+  const raw = new TextEncoder().encode(JSON.stringify(json));
+  const jpad = (4 - (raw.length % 4)) % 4;
+  const bpad = (4 - (bin.length % 4)) % 4;
+  const buf = new ArrayBuffer(20 + raw.length + jpad + 8 + bin.length + bpad);
+  const view = new DataView(buf);
+  const bytes = new Uint8Array(buf);
+  view.setUint32(0, 0x46546c67, true); view.setUint32(4, 2, true);
+  view.setUint32(8, buf.byteLength, true);
+  view.setUint32(12, raw.length + jpad, true); view.setUint32(16, 0x4e4f534a, true);
+  bytes.fill(0x20, 20, 20 + raw.length + jpad); bytes.set(raw, 20);
+  const binAt = 20 + raw.length + jpad;
+  view.setUint32(binAt, bin.length + bpad, true); view.setUint32(binAt + 4, 0x004e4942, true);
+  bytes.set(bin, binAt + 8);
+  return buf;
+}
+const deepChainGlb = (depth: number) => glbJsonBuffer({
+  asset: { version: '2.0' }, scenes: [{ nodes: [0] }],
+  nodes: Array.from({ length: depth }, (_, i) => (i + 1 < depth ? { children: [i + 1] } : { mesh: 0 })),
+  accessors: [{ count: 3 }],
+  meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
+});
+
+describe('cure4 deep chain (client)', () => {
+  it('inspect refuses a 20000-deep node chain honestly, never a stack crash', () => {
+    expect(inspectGlbBytes(deepChainGlb(200)).triangles).toBe(1);
+    let caught: unknown;
+    try { inspectGlbBytes(deepChainGlb(20_000)); } catch (e) { caught = e; }
+    expect(caught).toBeInstanceOf(Error);
+    expect((caught as Error).message).toMatch(/nested|deep/i);
+    expect(caught).not.toBeInstanceOf(RangeError);
+  });
+  it('sceneToState walks a 20000-deep group chain iteratively', () => {
+    const root = new Group();
+    let tail: Group = root;
+    for (let i = 0; i < 20_000; i++) { const g = new Group(); tail.add(g); tail = g; }
+    const mesh = new Mesh(new BoxGeometry(1, 1, 1), new MeshStandardMaterial());
+    mesh.name = 'deep-part';
+    tail.add(mesh);
+    const state = sceneToState(root);
+    // BoxGeometry splits into one part per material group (6 faces).
+    expect(state.parts).toHaveLength(6);
+    expect(state.parts.every((p) => p.name.startsWith('deep-part'))).toBe(true);
+  });
+});
+
+describe('cure4 texture sampler fidelity', () => {
+  it('mag/min filter captured, cloned, cache-keyed and rebuilt on load', async () => {
+    const tex = new Texture();
+    (tex as unknown as { image: unknown }).image = { src: 'data:image/png;base64,iVBORw0KGgo=' };
+    tex.magFilter = NearestFilter;
+    tex.minFilter = NearestMipmapLinearFilter;
+    const state = sceneToState(new Mesh(new BoxGeometry(1, 1, 1),
+      new MeshStandardMaterial({ map: tex })));
+    const transform = state.parts[0].material.textureTransforms?.map;
+    expect(transform?.magFilter).toBe(NearestFilter);
+    expect(transform?.minFilter).toBe(NearestMipmapLinearFilter);
+    const cloned = cloneMaterial(state.parts[0].material);
+    expect(cloned.textureTransforms?.map?.magFilter).toBe(NearestFilter);
+    expect(cloned.textureTransforms?.map?.minFilter).toBe(NearestMipmapLinearFilter);
+    const url = 'data:image/png;base64,sampler-cure4';
+    expect(textureCacheKey(url, { transform }))
+      .not.toBe(textureCacheKey(url, { transform: { ...transform!, magFilter: 1006 } }));
+    const loaded = await loadTexture(url, { transform }, async () => new Texture());
+    expect(loaded.magFilter).toBe(NearestFilter);
+    expect(loaded.minFilter).toBe(NearestMipmapLinearFilter);
+    expect(loaded.generateMipmaps).toBe(true);
+    const noMip = await loadTexture('data:image/png;base64,sampler-cure4-nomip', {
+      transform: { ...transform!, minFilter: NearestFilter },
+    }, async () => new Texture());
+    expect(noMip.minFilter).toBe(NearestFilter);
+    expect(noMip.generateMipmaps).toBe(false);
+  });
+});
+
+describe('cure4 corrupt GLB validation (client)', () => {
+  const base = { asset: { version: '2.0' }, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }],
+    buffers: [{ byteLength: 36 }], bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: 36 }],
+    accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: 'VEC3' }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }] };
+  const bin = new Uint8Array(36);
+  it('a structurally sound GLB with a BIN chunk passes', () => {
+    expect(inspectGlbBytes(glbWithBin(base, bin)).triangles).toBe(1);
+  });
+  it('chunk framing corruption is malformed', () => {
+    const good = glbWithBin(base, bin);
+    const trailing = new ArrayBuffer(good.byteLength + 4);
+    new Uint8Array(trailing).set(new Uint8Array(good));
+    new DataView(trailing).setUint32(8, trailing.byteLength, true);
+    expect(() => inspectGlbBytes(trailing)).toThrow(/malformed/);
+    const badBinType = glbWithBin(base, bin);
+    const jsonLen = new DataView(badBinType).getUint32(12, true);
+    new DataView(badBinType).setUint32(20 + jsonLen + 4, 0x12345678, true);
+    expect(() => inspectGlbBytes(badBinType)).toThrow(/malformed/);
+    const truncatedBin = glbWithBin(base, bin);
+    new DataView(truncatedBin).setUint32(20 + jsonLen, 4096, true);
+    expect(() => inspectGlbBytes(truncatedBin)).toThrow(/malformed/);
+    const unalignedJson = glbJsonBuffer(base);
+    new DataView(unalignedJson).setUint32(12,
+      new DataView(unalignedJson).getUint32(12, true) - 1, true);
+    expect(() => inspectGlbBytes(unalignedJson)).toThrow(/malformed/);
+  });
+  it('buffer/bufferView/accessor corruption is malformed', () => {
+    const cases: unknown[] = [
+      { ...base, buffers: [{ byteLength: 4096 }] },
+      { ...base, bufferViews: [{ buffer: 0, byteOffset: 32, byteLength: 36 }] },
+      { ...base, bufferViews: [{ buffer: 7, byteLength: 36 }] },
+      { ...base, bufferViews: [{ buffer: 0, byteLength: -4 }] },
+      { ...base, accessors: [{ bufferView: 9, componentType: 5126, count: 3, type: 'VEC3' }] },
+      { ...base, accessors: [{ bufferView: 0, componentType: 5126, count: 300, type: 'VEC3' }] },
+      { ...base, accessors: [{ bufferView: 0, componentType: 9999, count: 3, type: 'VEC3' }] },
+      { ...base, accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: 'VEC9' }] },
+      { ...base, buffers: [{ uri: 'data:application/octet-stream;base64,!!!not-base64!!!', byteLength: 4 }] },
+    ];
+    for (const json of cases) {
+      expect(() => inspectGlbBytes(glbWithBin(json, bin)), JSON.stringify(json)).toThrow(/malformed/);
+    }
+    // Declared BIN-backed buffer with no BIN chunk at all.
+    expect(() => inspectGlbBytes(glbJsonBuffer(base))).toThrow(/malformed/);
+  });
+  it('reference corruption across meshes/materials/textures/nodes is malformed', () => {
+    const cases: unknown[] = [
+      { ...base, meshes: [{ primitives: [{ attributes: { POSITION: 0 }, material: 3 }] }] },
+      { ...base, meshes: [{ primitives: [{ attributes: {} }] }] },
+      { ...base, accessors: [...base.accessors,
+          { bufferView: 0, componentType: 5126, count: 2, type: 'VEC2' }],
+        meshes: [{ primitives: [{ attributes: { POSITION: 0, TEXCOORD_0: 1 } }] }] },
+      { ...base, accessors: [...base.accessors,
+          { bufferView: 0, componentType: 5126, count: 3, type: 'VEC3' }],
+        meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1 }] }] },
+      { ...base, textures: [{ source: 4 }] },
+      { ...base, images: [{ bufferView: 0, mimeType: 'image/png' }], textures: [{ source: 0, sampler: 2 }] },
+      { ...base, samplers: [{ magFilter: 1234 }] },
+      { ...base, samplers: [{ wrapS: 9999 }] },
+      { ...base, images: [{ bufferView: 8, mimeType: 'image/png' }] },
+      { ...base, materials: [{ pbrMetallicRoughness: { baseColorTexture: { index: 5 } } }] },
+      { ...base, nodes: [{ mesh: 0, translation: ['x', 0, 0] }] },
+      { ...base, nodes: [{ mesh: 0, skin: 2 }] },
+      { ...base, extensionsRequired: ['KHR_unknown_thing'] },
+    ];
+    for (const json of cases) {
+      expect(() => inspectGlbBytes(glbWithBin(json, bin)), JSON.stringify(json))
+        .toThrow(/malformed|extension/);
+    }
+  });
+});
