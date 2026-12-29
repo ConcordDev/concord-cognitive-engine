@@ -17,7 +17,7 @@
 // Keys come from the environment only (MESHY_API_KEY, FAL_KEY). A missing
 // key skips that provider cleanly. Caps: a per-user daily cap and a
 // global monthly primary-provider budget, both env-configurable and
-// persisted in gen3d_usage (migration 563) when a db handle is supplied;
+// persisted in gen3d_usage (migration 582) when a db handle is supplied;
 // without one they are process-local, never silently unlimited.
 // Nothing here fabricates a result: capped, rejected, not-configured and
 // provider-failed are all returned as named states with no model.

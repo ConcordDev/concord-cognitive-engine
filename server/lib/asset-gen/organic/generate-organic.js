@@ -220,7 +220,7 @@ export async function generateOrganicAsset({
   if (db) {
     // Registry source is the provider name for remote generations,
     // never bare "trellis": fal/Hugging Face register as
-    // fal/huggingface (admitted by migration 564), whose licence class
+    // fal/huggingface (admitted by migration 583), whose licence class
     // is blocked_pending in the gate as well. A supplied GLB of unknown
     // provenance keeps the admitted "trellis" source, which the gate
     // also classifies blocked_pending, tag or no tag.

@@ -5,7 +5,7 @@ import { up as up448 } from "../migrations/448_evo_assets_hubkit_source.js";
 import { up as up450 } from "../migrations/450_evo_asset_versions_fk_repair_448.js";
 import { up as up451 } from "../migrations/451_evo_assets_meshy_tripo_source.js";
 import { up as up452 } from "../migrations/452_evo_assets_trellis_source.js";
-import { up as up564 } from "../migrations/564_evo_assets_fal_huggingface_source.js";
+import { up as up583 } from "../migrations/583_evo_assets_fal_huggingface_source.js";
 import { ensureEvoAssetSources } from "../migrations/_evo-assets-source-rebuild.js";
 
 // Pre-448 live shape: no 'hubkit' in the CHECK, both children FK'd to evo_assets.
@@ -125,14 +125,14 @@ describe("migration 452 trellis source (shared rebuild helper)", () => {
   });
 });
 
-describe("migration 564 fal/huggingface sources", () => {
+describe("migration 583 fal/huggingface sources", () => {
   it("admits fal and huggingface on top of 452 without losing rows or child rows", () => {
     const db = new Database(":memory:");
     upTo450(db);
     migrate(db, up451);
     migrate(db, up452);
     db.prepare(`INSERT INTO evo_assets (id, kind, source, local_path) VALUES ('t1','mesh','trellis','t.glb')`).run();
-    migrate(db, up564);
+    migrate(db, up583);
     db.prepare(`INSERT INTO evo_assets (id, kind, source, local_path) VALUES ('f1','mesh','fal','f.glb')`).run();
     db.prepare(`INSERT INTO evo_assets (id, kind, source, local_path) VALUES ('h1','mesh','huggingface','h.glb')`).run();
     assert.equal(db.prepare(`SELECT COUNT(*) AS n FROM evo_assets`).get().n, 4);
@@ -140,7 +140,7 @@ describe("migration 564 fal/huggingface sources", () => {
     assert.equal(db.prepare(`SELECT COUNT(*) AS n FROM evo_asset_interactions`).get().n, 1);
     assert.equal(fkTarget(db, "evo_asset_versions"), "evo_assets");
     assert.equal(db.prepare(`SELECT name FROM sqlite_master WHERE name='evo_assets_v7'`).get(), undefined);
-    migrate(db, up564); // idempotent
+    migrate(db, up583); // idempotent
     assert.deepEqual(db.pragma("foreign_key_check"), []);
     assert.throws(() => db.prepare(`INSERT INTO evo_assets (id, kind, source, local_path) VALUES ('bad','mesh','made_up','p')`).run(), /CHECK/);
   });

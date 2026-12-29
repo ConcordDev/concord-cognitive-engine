@@ -16,7 +16,7 @@ import {
 } from "../lib/asset-gen/organic/remote-3d.js";
 import { generate3dFromPrompt } from "../lib/chat/generate-3d.js";
 import { classifyProvenance, marketplaceLicenseDenial } from "../lib/asset-license-gate.js";
-import { up as up563 } from "../migrations/563_gen3d_usage.js";
+import { up as up582 } from "../migrations/582_gen3d_usage.js";
 import { publishArtifact, purchaseArtifact } from "../economy/creative-marketplace.js";
 
 async function tinyGlb() {
@@ -75,7 +75,7 @@ function meshyOkFetch(calls) {
 
 function freshDb() {
   const db = new Database(":memory:");
-  up563(db);
+  up582(db);
   return db;
 }
 

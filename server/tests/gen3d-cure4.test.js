@@ -14,7 +14,7 @@ import {
 } from "../lib/asset-gen/organic/remote-3d.js";
 import { classifyProvenance, marketplaceLicenseDenial } from "../lib/asset-license-gate.js";
 import { publishArtifact, purchaseArtifact } from "../economy/creative-marketplace.js";
-import { up as up563 } from "../migrations/563_gen3d_usage.js";
+import { up as up582 } from "../migrations/582_gen3d_usage.js";
 
 const genuine = Buffer.from("glTF\x02\x00\x00\x00TEST-genuine-bytes");
 const other = Buffer.from("glTF\x02\x00\x00\x00TEST-different-bytes!");
@@ -43,7 +43,7 @@ const brainOk = async () => ({
 const visionOk = async () => ({ ok: true, content: JSON.stringify({ ok: true }) });
 const PNG_B64 = "iVBORw0KGgo=";
 
-function freshDb() { const db = new Database(":memory:"); up563(db); return db; }
+function freshDb() { const db = new Database(":memory:"); up582(db); return db; }
 function ownedRecord(db, userId = "victim") {
   return recordGenerationProvenance(db, {
     provider: "meshy", licenseClass: "owned", userId, glbBuffer: genuine,
