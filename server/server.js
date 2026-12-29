@@ -9012,9 +9012,9 @@ function authMiddleware(req, res, next) {
   const _hasAuthHeader = !!(req.headers.authorization || req.headers["x-api-key"] ||
                             req.cookies?.concord_auth || req.cookies?.concord_refresh);
   // Signed-out 30-second preview of public media (founder ruling GB-0604): the
-  // stream route itself clamps anonymous callers to the preview and refuses
+  // stream/preview routes clamp anonymous callers to the preview and refuse
   // anything not public. Exact path shape only - no other /api/media route opens up.
-  if (req.method === "GET" && !_hasAuthHeader && /^\/api\/media\/[^/]+\/stream$/.test(req.path)) return next();
+  if ((req.method === "GET" || req.method === "HEAD") && !_hasAuthHeader && /^\/api\/media\/[^/]+\/(stream|preview)$/.test(req.path)) return next();
   // Packed/waitlist: exact paths only. Status reveals no counts; capture
   // is validated, idempotent and rate-limited in the handler.
   if (req.method === "GET" && req.path === "/api/capacity-status") return next();
