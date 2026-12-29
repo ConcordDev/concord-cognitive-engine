@@ -152,12 +152,17 @@ export default defineConfig({
     },
   },
   resolve: {
-    alias: {
-      '@': path.resolve(__dirname, './'),
-      '@/components': path.resolve(__dirname, './components'),
-      '@/lib': path.resolve(__dirname, './lib'),
-      '@/hooks': path.resolve(__dirname, './hooks'),
-      '@/store': path.resolve(__dirname, './store'),
-    },
+    alias: [
+      { find: '@/components', replacement: path.resolve(__dirname, './components') },
+      { find: '@/lib', replacement: path.resolve(__dirname, './lib') },
+      { find: '@/hooks', replacement: path.resolve(__dirname, './hooks') },
+      { find: '@/store', replacement: path.resolve(__dirname, './store') },
+      { find: '@', replacement: path.resolve(__dirname, './') },
+      // Server modules exercised in-process by frontend tests import
+      // pdfkit; they live outside this package, so bare resolution from
+      // the importer cannot reach this package's devDependency.
+      // Exact match only: subpath imports must not be rewritten.
+      { find: /^pdfkit$/, replacement: path.resolve(__dirname, './node_modules/pdfkit/js/pdfkit.node.mjs') },
+    ],
   },
 });
