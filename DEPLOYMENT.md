@@ -126,9 +126,14 @@ The project includes a full `docker-compose.yml` with 13 services:
    # Choose a strong password and set ADMIN_PASSWORD in .env
    ```
 
-3. Start all services:
+3. Start all services (default, no GPU required):
    ```bash
    docker compose up -d
+   ```
+
+   With GPU device reservations, add the override file:
+   ```bash
+   docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d
    ```
 
 4. Monitor startup:

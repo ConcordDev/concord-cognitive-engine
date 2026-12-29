@@ -565,7 +565,6 @@ services:
       - OLLAMA_FLASH_ATTENTION=1
       - OLLAMA_KV_CACHE_TYPE=q8_0
       - OLLAMA_GPU_OVERHEAD=1073741824
-      - NVIDIA_VISIBLE_DEVICES=all
     volumes:
       - ollama-conscious-data:/root/.ollama
     networks:
@@ -584,10 +583,6 @@ services:
         reservations:
           memory: 10G
           cpus: '1.5'
-          devices:
-            - driver: nvidia
-              count: 1
-              capabilities: [gpu]
 
   # Brain 2: Subconscious — autogen, dream, evolution, synthesis, birth (7B on GPU, ~4.5GB VRAM)
   # THE big win: 1.5B → 7B means every DTU Concord creates is fundamentally smarter
@@ -607,7 +602,6 @@ services:
       - OLLAMA_FLASH_ATTENTION=1
       - OLLAMA_KV_CACHE_TYPE=q8_0
       - OLLAMA_GPU_OVERHEAD=536870912
-      - NVIDIA_VISIBLE_DEVICES=all
     volumes:
       - ollama-subconscious-data:/root/.ollama
     networks:
@@ -626,10 +620,6 @@ services:
         reservations:
           memory: 6G
           cpus: '0.75'
-          devices:
-            - driver: nvidia
-              count: 1
-              capabilities: [gpu]
 
   # Brain 3: Utility — lens interactions, entity actions, quick domain tasks (3B on GPU, ~2GB VRAM)
   # Speed matters more than depth here — 3B stays the same, fast turnaround
@@ -651,7 +641,6 @@ services:
       - OLLAMA_FLASH_ATTENTION=1
       - OLLAMA_KV_CACHE_TYPE=q8_0
       - OLLAMA_GPU_OVERHEAD=536870912
-      - NVIDIA_VISIBLE_DEVICES=all
     volumes:
       - ollama-utility-data:/root/.ollama
     networks:
@@ -670,10 +659,6 @@ services:
         reservations:
           memory: 3G
           cpus: '0.75'
-          devices:
-            - driver: nvidia
-              count: 1
-              capabilities: [gpu]
 
   # Phase D — second utility instance. The utility brain routes ~65% of
   # all requests (lens actions, quick reasoning). Round-robin across two
@@ -695,7 +680,6 @@ services:
       - OLLAMA_FLASH_ATTENTION=1
       - OLLAMA_KV_CACHE_TYPE=q8_0
       - OLLAMA_GPU_OVERHEAD=536870912
-      - NVIDIA_VISIBLE_DEVICES=all
     volumes:
       - ollama-utility-2-data:/root/.ollama
     networks:
@@ -714,10 +698,6 @@ services:
         reservations:
           memory: 3G
           cpus: '0.75'
-          devices:
-            - driver: nvidia
-              count: 1
-              capabilities: [gpu]
 
   # Phase D — second subconscious instance. Autogen / dream / synthesis
   # batches dominate the subconscious queue at night; a second endpoint
@@ -737,7 +717,6 @@ services:
       - OLLAMA_FLASH_ATTENTION=1
       - OLLAMA_KV_CACHE_TYPE=q8_0
       - OLLAMA_GPU_OVERHEAD=536870912
-      - NVIDIA_VISIBLE_DEVICES=all
     volumes:
       - ollama-subconscious-2-data:/root/.ollama
     networks:
@@ -756,10 +735,6 @@ services:
         reservations:
           memory: 6G
           cpus: '0.75'
-          devices:
-            - driver: nvidia
-              count: 1
-              capabilities: [gpu]
 
   # Brain 4: Repair — error detection, auto-fix (1.5B on GPU, ~1GB VRAM)
   # 3x upgrade from 0.5B — can actually parse error messages now
@@ -781,7 +756,6 @@ services:
       - OLLAMA_FLASH_ATTENTION=1
       - OLLAMA_KV_CACHE_TYPE=q8_0
       - OLLAMA_GPU_OVERHEAD=268435456
-      - NVIDIA_VISIBLE_DEVICES=all
     volumes:
       - ollama-repair-data:/root/.ollama
     networks:
@@ -800,10 +774,6 @@ services:
         reservations:
           memory: 2G
           cpus: '0.35'
-          devices:
-            - driver: nvidia
-              count: 1
-              capabilities: [gpu]
 
   # Vision brain — LLaVA 13b (~9GB VRAM at q4_K_M). Used by the personal-
   # locker upload pipeline (server/lib/personal-locker/pipeline.js
@@ -834,7 +804,6 @@ services:
       - OLLAMA_FLASH_ATTENTION=1
       - OLLAMA_KV_CACHE_TYPE=q8_0
       - OLLAMA_GPU_OVERHEAD=536870912
-      - NVIDIA_VISIBLE_DEVICES=all
     volumes:
       - ollama-vision-data:/root/.ollama
     networks:
@@ -853,10 +822,6 @@ services:
         reservations:
           memory: 6G
           cpus: '0.75'
-          devices:
-            - driver: nvidia
-              count: 1
-              capabilities: [gpu]
 
 networks:
   concord-network:
