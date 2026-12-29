@@ -2627,21 +2627,71 @@ describe("cure: guard separators, concurrent alert claim, unicode dedupe", () =>
       "w e w i l l c a l l y o u",
       "t.a.b.l.e i.s h.e.l.d",
       "added you to the w a i t l i s t",
+      // Adverb insertion and synonym variants of the same families.
+      "Payment has now been received, thank you!",
+      "Your payment was successfully processed.",
+      "We've taken your payment, thank you.",
+      "Got your payment, thanks!",
+      "Deposit received, thank you.",
+      "Paid in full, thank you!",
+      "Your order has now shipped.",
+      "Shipped — arriving Friday.",
+      "Your parcel will be delivered tomorrow.",
+      "Your delivery is on the way.",
+      "Expect your order on Friday.",
+      "Your appointment is set for Tuesday at 9.",
+      "You're set for Tuesday at 9.",
+      "Booking made for Tuesday at 9.",
+      "I've made your appointment for Tuesday.",
+      "We've got you down for Tuesday at 9.",
+      "I put your name down for tonight.",
+      "Your appointment has been moved to Tuesday at 9.",
+      "All done — see you Tuesday at 9.",
+      "Your name is on the waitlist.",
+      "You're on the list for tonight.",
+      "We've saved you a table for tonight.",
+      "I'm holding a table for you tonight.",
+      "We will definitely call you back within the hour.",
+      "We'll ring you back within the hour.",
+      "We'll get back to you within the hour.",
+      "Expect a call from us shortly.",
+      "Someone will be in touch shortly.",
+      "I just sent you a confirmation email.",
+      "Confirmation email sent.",
+      "I've forwarded this to the team.",
+      "I've let the owner know.",
+      "Your message has been passed on to the owner.",
+      "Payment rece1ved, thank you!",
+      "w3 w1ll c4ll y0u",
     ]) {
       const r = await dispatchOpsTool(db, alice, "concord.ops.agent.test",
         { business_id: biz.business_id, question: "When are you open?" },
-        { answerer: async () => ({ answer }) });
+        { ratePerMin: 1000, answerer: async () => ({ answer }) });
       assert.notEqual(r.source, "gateway", answer);
       assert.ok(!String(r.answer).includes(answer), answer);
     }
+  });
+
+  it("keeps grounded policy and timetable answers from the gateway", async () => {
+    const biz = await createBusiness(alice);
+    setPaymentOverride(db, biz.business_id, { by: "site-owner", role: "owner" });
+    await dispatchOpsTool(db, alice, "concord.ops.knowledge.add",
+      { business_id: biz.business_id, text: "We are open 9 to 5 Monday to Friday and deliver within the city on weekdays. Payment is due at pickup." });
     for (const answer of [
       "We are open 9 to 5 Monday to Friday.",
       "We deliver within the city on weekdays, and payment is due at pickup.",
       "Appointments are scheduled by phone during opening hours.",
+      "We've added oat milk lattes to the menu this week.",
+      "Classes are scheduled for Tuesdays at 6pm.",
+      "The morning session is scheduled for 9am every Tuesday.",
+      "Payment is processed securely at checkout.",
+      "Your order is shipped within two business days of ordering.",
+      "A table is held for 15 minutes past the booking time.",
+      "Orders go out for delivery at noon on weekdays.",
     ]) {
       const r = await dispatchOpsTool(db, alice, "concord.ops.agent.test",
         { business_id: biz.business_id, question: "When are you open?" },
-        { answerer: async () => ({ answer }) });
+        { ratePerMin: 1000, answerer: async () => ({ answer }) });
       assert.equal(r.source, "gateway", answer);
       assert.equal(r.answer, answer);
     }
