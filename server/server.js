@@ -43744,7 +43744,9 @@ const MCP_TOOLS_REQUIRE_REAL_AUTH = new Set([
   "conkay_compile_brief",
   // Tools that return operator, account, vault, financial, or personal
   // data — real auth only; the public corpus reads (dtu_*/atlas_*/lens_*)
-  // and aggregate status tools stay anonymous by design.
+  // stay anonymous by design. Aggregate diagnostics/status tools
+  // (pod_*/schema_status/federation_peers/brain_status) are in this set
+  // too — they describe the deployment, not the public corpus.
   // (browser_check_coins and browser_check_rate_limits are in the
   // on-host-or-real tier: lib/mcp-local-guard.js.)
   "vault_stats",
@@ -43785,6 +43787,11 @@ const MCP_TOOLS_REQUIRE_REAL_AUTH = new Set([
   "capability_list_templates",
   "dila_status",
   "dila_workers",
+  "pod_status",
+  "schema_status",
+  "pod_schema_list",
+  "federation_peers",
+  "brain_status",
   "concordia_list_assemblies",
   // Tools that write state or act on the operator's behalf — real auth only.
   "vault_write",

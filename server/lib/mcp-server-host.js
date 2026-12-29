@@ -99,6 +99,7 @@ const EXPOSED_TOOLS = [
     description: "Recent substrate events (the unified event timeline).",
     domain: "event_timeline", macro: "recent",
     inputSchema: { limit: z.number().int().optional() },
+    requiresAuth: true,
   },
   {
     name: "concord.cross_world_effectiveness.explain",

@@ -157,12 +157,15 @@ describe("tier marking (§2)", () => {
   // conkay_engine_list joined the MCP Execution Bridge real-auth set with
   // the engine framework (SXE-00), beside conkay_solver_list (100/25 of 128
   // -> 101/25 of 129).
-  it("every tool classifies including recipes: 101 real / 5 local / 25 anonymous of 131", () => {
+  // The five aggregate diagnostics tools (pod_status, schema_status,
+  // pod_schema_list, federation_peers, brain_status) moved anonymous ->
+  // real with the anonymous-diagnostics lock (101/25 -> 106/20 of 131).
+  it("every tool classifies including recipes: 106 real / 5 local / 20 anonymous of 131", () => {
     const realSet = realAuthSet();
     const counts = { real: 0, local: 0, anonymous: 0 };
     for (const t of MCP_TOOLS) counts[expectedAuth(t.name, realSet)]++;
     assert.equal(MCP_TOOLS.length, 131);
-    assert.deepEqual(counts, { real: 101, local: 5, anonymous: 25 });
+    assert.deepEqual(counts, { real: 106, local: 5, anonymous: 20 });
   });
 
   it("acceptance sample classifications (P0 surfaces, writes, compute, rt_* trio, anonymous-by-design)", () => {
