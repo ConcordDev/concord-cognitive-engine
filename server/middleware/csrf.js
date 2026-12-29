@@ -108,6 +108,14 @@ export function createCsrfMiddleware({ nodeEnv, authMode, auditLog, jwtSecret } 
     // The /verify page and third-party verifiers POST JSON with no CSRF header
     // and no session. Rate limit stays write.receipt-verify (routes/receipts.js).
     if (req.method === "POST" && req.path === RECEIPT_VERIFY_PATH) return next();
+    // Concord Agents gateway + scoped MCP: exact paths, secret /
+    // credential verified in handler, no session cookie to forge.
+    if (req.method === "POST" && [
+      "/api/concord-agents/gateway/message",
+      "/api/concord-agents/gateway/reply",
+      "/api/concord-agents/gateway/escalation",
+      "/api/concord-agents/mcp",
+    ].includes(req.path)) return next();
 
     // In AUTH_MODE=public, skip CSRF — anonymous users have no session to protect
     if (authMode === "public") return next();
