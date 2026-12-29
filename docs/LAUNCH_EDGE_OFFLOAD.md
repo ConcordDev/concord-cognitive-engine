@@ -272,8 +272,14 @@ match with an explicit action wins for that request):
   `Cache-Control: public, max-age=0, s-maxage=60, stale-while-revalidate=300`
   with `Vary: Cookie, Authorization, RSC, Next-Router-State-Tree,
   Next-Router-Prefetch, Next-Router-Segment-Prefetch` for exactly
-  this shape (anonymous GET/HEAD, no query, no RSC markers, 200, no
-  `Set-Cookie`) and `private, no-store` for every other shape.
+  this shape (anonymous GET/HEAD, no query, no RSC markers, 200) and
+  `private, no-store` for every other shape it can see. The origin's
+  `Set-Cookie` check only covers headers already on the middleware
+  response; a `Set-Cookie` added downstream during rendering is not
+  visible to middleware, so for that shape the backstop is the
+  edge's default refusal to cache `Set-Cookie`-bearing responses
+  (§4), not the origin guard. The allowlist pages are static and
+  set no cookies.
 - Browser TTL: **Respect origin TTL** (`max-age=0`: browsers
   revalidate, the edge absorbs the load).
 - Why these paths only: they render nonce-free from the static

@@ -457,9 +457,17 @@ const STATIC_ASSET_RE =
 // carries a per-request CSP nonce and stays private/no-store, as
 // does any allowlist request with an auth/refresh cookie,
 // Authorization, an RSC/prefetch/segment/state-tree marker, any
-// query string, a non-GET/HEAD method, a redirect/non-200 status,
-// or a Set-Cookie response header. The edge rule order that mirrors
-// this at the CDN is docs/LAUNCH_EDGE_OFFLOAD.md section 3.2.
+// query string, a non-GET/HEAD method, or a redirect/non-200
+// status known to the middleware. The Set-Cookie check in
+// withPageCacheHeaders only sees headers already present on the
+// middleware response (e.g. a redirect this middleware created);
+// it cannot see a Set-Cookie added downstream while the page
+// renders, because middleware runs first. The allowlist pages are
+// static and set no cookies, and a downstream Set-Cookie is
+// refused by the edge's default no-cache-on-Set-Cookie behaviour
+// (docs/LAUNCH_EDGE_OFFLOAD.md section 4) — that edge default, not
+// this guard, is the backstop for that shape. The edge rule order
+// that mirrors this at the CDN is section 3.2 of the same doc.
 export const PUBLIC_CACHE_ALLOWLIST = new Set([
   '/',
   '/about',
