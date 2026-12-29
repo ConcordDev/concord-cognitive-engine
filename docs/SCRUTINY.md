@@ -122,9 +122,11 @@ reported landed (preserved-aside names are real paths). A
 present manifest is authoritative: an invalid, outside, corrupt,
 oversized, torn, or over-cap manifest scans nothing, and only a
 missing manifest falls back to the directory scan — and a
-manifest appearing or changing after listing is rechecked before
-every pack read and at pack flush, stopping further reads and
-refusing pack writes under the stale listing
+manifest appearing or changing after listing (in-place content
+edits included: the listing baseline is identity plus a content
+hash) is rechecked before every pack read, at pack flush (even a
+no-op flush), and once more at the end of the run, stopping
+further reads and refusing pack writes under the stale listing
 (`manifest_changed_during_scan`). The directory scan is
 bounded without materialising every name; a directory or
 manifest scan past the pack cap is reported as
@@ -139,7 +141,8 @@ expected/claim keys are ordinary keys, state saves throttle on
 a doubling interval (unchanged state is not rewritten) and
 state is pruned claim-cache-first, then DTU records (the claim
 cache is the redundant copy), least-recently-used-first within
-each (recency refreshed on cache hits), to its own read bound —
+each (recency refreshed on cache hits), by the exact minimal
+prefix of that order that fits its own read bound —
 committed and reported with
 a running total (`state_pruned`, `statePruned` in the summary)
 only once the pruned text persists — instead of growing into

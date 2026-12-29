@@ -81,8 +81,12 @@
 // authoritative, so an invalid/outside/corrupt/oversized/over-cap
 // manifest scans nothing and only a missing one falls back to
 // the directory scan — and a manifest appearing or changing after
-// listing is rechecked before every pack read and at pack flush,
-// stopping reads and refusing writes under the stale listing —
+// listing (in-place content edits included: the listing baseline
+// is identity plus a content hash, rechecked by hash, not identity
+// alone) is rechecked before
+// every pack read, at pack flush (even a no-op flush), and once
+// more at the end of the run, stopping reads and refusing writes
+// under the stale listing —
 // which is itself bounded (opendir, first
 // MAX_PACKS names kept) with truncation past the pack cap
 // reported with counts; pack/state/manifest reads are
@@ -107,7 +111,9 @@
 // doubling interval, unchanged state is not rewritten, and
 // state is pruned claim-cache-first, then DTU records (the claim
 // cache is the redundant copy), least-recently-used-first within
-// each (recency refreshed on cache hits), to its own read bound,
+// each (recency refreshed on cache hits), by the exact minimal
+// prefix of that order that fits its own read bound (never a
+// batch estimate that overshoots into newer records),
 // committed and reported with
 // a running total only once the pruned text persists (named
 // state_pruned), instead of growing into quarantine; and pack
@@ -1969,6 +1975,7 @@ async function identityOf(file) {
   } catch { return null; }
 }
 const identityKey = (id) => (id ? `${id.dev}:${id.ino}` : null);
+const contentHash = (raw) => createHash("sha256").update(raw).digest("hex");
 
 // Listing with pack identities pinned: each pack carries the
 // dev+ino it resolved to at listing, verified again on the opened
@@ -1981,11 +1988,14 @@ const identityKey = (id) => (id ? `${id.dev}:${id.ino}` : null);
 // the readBoundedFile test seam, threaded to the manifest read,
 // plus statePath and the onManifestChecked / onScanComplete seams.
 // Returns { packs, manifest } where manifest is the listing-time
-// baseline ({ present, ino, dev }): the caller rechecks it before
-// every pack read and at pack flush, so a manifest appearing (or
-// changing) after listing is authoritative from that moment —
-// remaining packs are not read and no pack is written under a
-// manifest that may exclude it.
+// baseline ({ present, ino, dev, hash }): the caller rechecks it
+// before every pack read, at pack flush, and at the end of the
+// run, so a manifest appearing (or changing — in place, same
+// inode, included: identity alone cannot see a content edit, so
+// the baseline carries a hash of the exact bytes listed) after
+// listing is authoritative from that moment — remaining packs
+// are not read and no pack is written under a manifest that may
+// exclude it.
 async function listSeedPacksWithIdentity(seedDir, errors, hooks = {}) {
   const seedReal = await realpath(seedDir);
   const manifestPath = path.join(seedDir, "manifest.json");
@@ -2005,7 +2015,7 @@ async function listSeedPacksWithIdentity(seedDir, errors, hooks = {}) {
   // which is worse than a named no-op the operator can fix.
   if (manifestConfined.outside || manifestConfined.dangling) {
     pushBoundedError(errors, { pack: "manifest.json", reason: "manifest_path_outside_seed_dir" });
-    return { packs: [], manifest: { present: true, ino: null, dev: null } };
+    return { packs: [], manifest: { present: true, ino: null, dev: null, hash: null } };
   }
   if (!manifestConfined.missing) {
     const manifestIdentity = await identityOf(manifestPath);
@@ -2024,8 +2034,11 @@ async function listSeedPacksWithIdentity(seedDir, errors, hooks = {}) {
                   : "corrupt_manifest",
       });
       return { packs: [], manifest: { present: true,
-        ino: manifestIdentity?.ino ?? null, dev: manifestIdentity?.dev ?? null } };
+        ino: manifest.ino ?? manifestIdentity?.ino ?? null,
+        dev: manifest.dev ?? manifestIdentity?.dev ?? null,
+        hash: typeof manifest.raw === "string" ? contentHash(manifest.raw) : null } };
     }
+    const manifestHash = contentHash(manifest.raw);
     if (!isPlainObject(manifest.value) || !Array.isArray(manifest.value.packs)
       || manifest.value.packs.length > MAX_PACKS) {
       pushBoundedError(errors, {
@@ -2036,7 +2049,9 @@ async function listSeedPacksWithIdentity(seedDir, errors, hooks = {}) {
           : "invalid_manifest",
       });
       return { packs: [], manifest: { present: true,
-        ino: manifestIdentity?.ino ?? null, dev: manifestIdentity?.dev ?? null } };
+        ino: manifest.ino ?? manifestIdentity?.ino ?? null,
+        dev: manifest.dev ?? manifestIdentity?.dev ?? null,
+        hash: manifestHash } };
     }
     const outcomes = await mapBounded(manifest.value.packs, 64, async (entry) => {
       const file = isPlainObject(entry) ? entry.file : null;
@@ -2079,18 +2094,26 @@ async function listSeedPacksWithIdentity(seedDir, errors, hooks = {}) {
       }
     }
     // The manifest itself must not have changed while its packs
-    // were being resolved: a swapped/deleted manifest means the
-    // listing no longer reflects the authoritative set.
-    const manifestAfter = await identityOf(manifestPath);
-    if (!manifestAfter || !manifestIdentity
+    // were being resolved: a swapped/deleted manifest — or one
+    // edited in place, same inode, different bytes — means the
+    // listing no longer reflects the authoritative set. Identity
+    // alone cannot see the in-place edit, so the bytes are
+    // re-read (confinement/identity verified on the opened
+    // inode) and compared by hash against the listed baseline.
+    const manifestAfter = await readBoundedFile(manifestPath, MAX_MANIFEST_BYTES,
+      { seedReal, label: manifestPath,
+        expectedIno: manifestIdentity?.ino, expectedDev: manifestIdentity?.dev });
+    if (!manifestAfter.ok || !manifestIdentity
       || manifestAfter.ino !== manifestIdentity.ino
-      || manifestAfter.dev !== manifestIdentity.dev) {
+      || manifestAfter.dev !== manifestIdentity.dev
+      || contentHash(manifestAfter.raw) !== manifestHash) {
       pushBoundedError(errors, { pack: "manifest.json", reason: "manifest_changed_during_scan" });
       return { packs: [], manifest: { present: true,
-        ino: manifestIdentity?.ino ?? null, dev: manifestIdentity?.dev ?? null } };
+        ino: manifestIdentity?.ino ?? null, dev: manifestIdentity?.dev ?? null,
+        hash: manifestHash } };
     }
     return { packs, manifest: { present: true,
-      ino: manifestIdentity.ino, dev: manifestIdentity.dev } };
+      ino: manifestIdentity.ino, dev: manifestIdentity.dev, hash: manifestHash } };
   }
   // Bounded directory scan: opendir iterates entries without
   // materialising the whole directory (readdir loaded every name,
@@ -2130,7 +2153,7 @@ async function listSeedPacksWithIdentity(seedDir, errors, hooks = {}) {
   const manifestNow = await confinedRealPath(seedReal, manifestPath);
   if (!manifestNow.missing) {
     pushBoundedError(errors, { pack: "manifest.json", reason: "manifest_changed_during_scan" });
-    return { packs: [], manifest: { present: true, ino: null, dev: null } };
+    return { packs: [], manifest: { present: true, ino: null, dev: null, hash: null } };
   }
   const confinedList = await mapBounded(names, 64, async (name) => {
     const confined = await confinedRealPath(seedReal, path.join(seedDir, name));
@@ -2161,9 +2184,9 @@ async function listSeedPacksWithIdentity(seedDir, errors, hooks = {}) {
   const manifestFinal = await confinedRealPath(seedReal, manifestPath);
   if (!manifestFinal.missing) {
     pushBoundedError(errors, { pack: "manifest.json", reason: "manifest_changed_during_scan" });
-    return { packs: [], manifest: { present: true, ino: null, dev: null } };
+    return { packs: [], manifest: { present: true, ino: null, dev: null, hash: null } };
   }
-  return { packs, manifest: { present: false, ino: null, dev: null } };
+  return { packs, manifest: { present: false, ino: null, dev: null, hash: null } };
 }
 
 // Exported for tests (the truncation report is only visible here).
@@ -2361,7 +2384,9 @@ async function loadState(statePath, now, summary, hooks = {}) {
 // Oldest entries are pruned first (claim cache before DTU
 // records: a DTU record carries its claim records, so the claim
 // cache is the redundant copy), recency refreshed on every cache
-// hit and write. Pruning loses only recheck work, never a verdict
+// hit and write, by the exact minimal prefix of that order that
+// fits — never a percentage batch that overshoots. Pruning loses
+// only recheck work, never a verdict
 // in a pack, and is named in the summary by the caller — but only
 // once the pruned text is actually persisted: this serialises a
 // copy and reports the keys it would drop, so a failed or refused
@@ -2369,29 +2394,109 @@ async function loadState(statePath, now, summary, hooks = {}) {
 // instead of silently discarding entries it then reports pruned.
 // Exported for tests.
 export function serializeStateBounded(state) {
-  const claims = { ...state.claims };
-  const dtus = { ...state.dtus };
-  const view = { ...state, dtus, claims };
-  let text = `${JSON.stringify(view, null, 2)}\n`;
-  const prunedClaimKeys = [];
-  const prunedDtuKeys = [];
-  while (Buffer.byteLength(text) > MAX_STATE_BYTES) {
-    const claimKeys = Object.keys(claims);
-    const dtuKeys = Object.keys(dtus);
-    const total = claimKeys.length + dtuKeys.length;
-    if (!total) break;
-    const excess = 1 - MAX_STATE_BYTES / Buffer.byteLength(text);
-    let toDelete = Math.max(1, Math.ceil(total * Math.min(0.5, excess + 0.05)));
-    for (const key of claimKeys) {
-      if (!toDelete) break;
-      delete claims[key]; prunedClaimKeys.push(key); toDelete -= 1;
-    }
-    for (const key of dtuKeys) {
-      if (!toDelete) break;
-      delete dtus[key]; prunedDtuKeys.push(key); toDelete -= 1;
-    }
-    text = `${JSON.stringify(view, null, 2)}\n`;
+  const claimSource = state.claims && typeof state.claims === "object" ? state.claims : {};
+  const dtuSource = state.dtus && typeof state.dtus === "object" ? state.dtus : {};
+  const claimKeys = Object.keys(claimSource);
+  const dtuKeys = Object.keys(dtuSource);
+  // Prune order is one sequence: every claim-cache entry, oldest
+  // first, then every DTU record, oldest first. The pruned set is
+  // the exact minimal prefix of that sequence whose removal fits
+  // the bound — a batch estimate (delete a percentage, recheck)
+  // overshot by thousands of entries on a state only slightly
+  // over the bound, and spilled into DTU records while claim
+  // entries it need not have touched still remained.
+  const sequenceLength = claimKeys.length + dtuKeys.length;
+  const textFor = (count) => {
+    const claims = Object.fromEntries(
+      claimKeys.slice(Math.min(count, claimKeys.length))
+        .map((key) => [key, claimSource[key]]));
+    const dtus = Object.fromEntries(
+      dtuKeys.slice(Math.max(0, count - claimKeys.length))
+        .map((key) => [key, dtuSource[key]]));
+    return `${JSON.stringify({ ...state, dtus, claims }, null, 2)}\n`;
+  };
+  let text = textFor(0);
+  const bytes = Buffer.byteLength(text);
+  if (bytes <= MAX_STATE_BYTES) {
+    return { text, pruned: 0, prunedClaimKeys: [], prunedDtuKeys: [] };
   }
+  // Exact per-entry savings in the pretty-printed text: an entry
+  // fragment (four-space indent, JSON key, value reindented to
+  // that depth) plus its ",\n" separator, with the last remaining
+  // entry of an object also collapsing the object's brace lines
+  // when it goes. Summing fragments is O(state size) once, where
+  // reserialising per deletion is quadratic. Entries JSON omits
+  // (undefined/function/symbol values) save nothing. A value with
+  // a toJSON hook serialises differently nested than standalone,
+  // so fragment arithmetic cannot be trusted there: fall back to
+  // a binary search over prefix lengths, which is exact for any
+  // serialisation that shrinks monotonically as entries drop.
+  const entrySavings = (source, keys) => {
+    const fragments = [];
+    for (const key of keys) {
+      const value = source[key];
+      if (value !== null && value !== undefined
+        && (typeof value === "object" || typeof value === "function")
+        && typeof value.toJSON === "function") return null;
+      const pretty = JSON.stringify(value, null, 2);
+      fragments.push(pretty === undefined ? null
+        : Buffer.byteLength(
+          `    ${JSON.stringify(key)}: ${pretty.split("\n").join("\n    ")}`));
+    }
+    const present = fragments.filter((f) => f !== null).length;
+    let seen = 0;
+    return fragments.map((fragment) => {
+      if (fragment === null) return 0;
+      seen += 1;
+      return fragment + (seen < present ? 2 : 4);
+    });
+  };
+  const claimSavings = entrySavings(claimSource, claimKeys);
+  const dtuSavings = claimSavings && entrySavings(dtuSource, dtuKeys);
+  let count;
+  if (claimSavings && dtuSavings) {
+    const excess = bytes - MAX_STATE_BYTES;
+    let saved = 0;
+    count = sequenceLength;
+    const savings = [...claimSavings, ...dtuSavings];
+    for (let i = 0; i < savings.length; i += 1) {
+      saved += savings[i];
+      if (saved >= excess) { count = i + 1; break; }
+    }
+    text = textFor(count);
+    // Verify against the real serialisation and adjust by single
+    // steps: the fragment sum is exact for JSON-shaped state, so
+    // this settles immediately, but minimality is proven against
+    // the actual text (one fewer pruned entry must not fit), not
+    // merely asserted from the arithmetic.
+    while (Buffer.byteLength(text) > MAX_STATE_BYTES && count < sequenceLength) {
+      count += 1;
+      text = textFor(count);
+    }
+    while (count > 0) {
+      const previous = textFor(count - 1);
+      if (Buffer.byteLength(previous) > MAX_STATE_BYTES) break;
+      count -= 1;
+      text = previous;
+    }
+  } else if (Buffer.byteLength(textFor(sequenceLength)) > MAX_STATE_BYTES) {
+    // Even the empty cache does not fit (the bound is exceeded
+    // outside the prunable entries): prune everything, as before.
+    count = sequenceLength;
+    text = textFor(count);
+  } else {
+    let lo = 0; // known not to fit
+    let hi = sequenceLength; // known to fit
+    while (hi - lo > 1) {
+      const mid = lo + Math.floor((hi - lo) / 2);
+      if (Buffer.byteLength(textFor(mid)) <= MAX_STATE_BYTES) hi = mid;
+      else lo = mid;
+    }
+    count = hi;
+    text = textFor(count);
+  }
+  const prunedClaimKeys = claimKeys.slice(0, Math.min(count, claimKeys.length));
+  const prunedDtuKeys = dtuKeys.slice(0, Math.max(0, count - claimKeys.length));
   return { text, pruned: prunedClaimKeys.length + prunedDtuKeys.length,
     prunedClaimKeys, prunedDtuKeys };
 }
@@ -2659,18 +2764,36 @@ export async function runScrutiny(opts = {}) {
     const packFiles = packEntries.map((entry) => entry.rel);
     // Manifest baseline recheck: a manifest appearing (or changing)
     // after listing is authoritative from that moment. Rechecked
-    // before every pack read, after the read, and at pack flush
-    // (before and after install), so packs it may exclude are not
-    // read or written under the stale listing; named once.
+    // before every pack read, after the read, at pack flush
+    // (before and after install, and even when the flush itself
+    // is a no-op), and once more after the final state save, so
+    // packs it may exclude are not read or written under the
+    // stale listing and a change landing in the last pack — or
+    // with no packs at all — is still named; named once. The
+    // baseline is identity plus content hash: an in-place edit
+    // keeps the inode, so identity alone would wave through a
+    // manifest whose pack set no longer matches the listing.
     const manifestPath = path.join(seedDir, "manifest.json");
-    let manifestChangedReported = false;
+    // A listing that already named the manifest changed (or could
+    // not pin it at all: outside/dangling/appeared mid-scan, ino
+    // null) must not be named a second time by the final recheck.
+    let manifestChangedReported = summary.errors.some(
+      (e) => e.reason === "manifest_changed_during_scan")
+      || (listing.manifest.present && listing.manifest.ino === null);
     const manifestUnchanged = async () => {
       const confined = await confinedRealPath(seedReal, manifestPath);
       if (!listing.manifest.present) return confined.missing === true;
       if (!confined.real) return false;
       const identity = await identityOf(manifestPath);
-      return Boolean(identity) && identity.ino === listing.manifest.ino
-        && identity.dev === listing.manifest.dev;
+      if (!identity || identity.ino !== listing.manifest.ino
+        || identity.dev !== listing.manifest.dev) return false;
+      if (!listing.manifest.hash) return true;
+      const current = await readBoundedFile(manifestPath, MAX_MANIFEST_BYTES,
+        { seedReal, label: manifestPath,
+          expectedIno: listing.manifest.ino, expectedDev: listing.manifest.dev });
+      return current.ok && current.ino === listing.manifest.ino
+        && current.dev === listing.manifest.dev
+        && contentHash(current.raw) === listing.manifest.hash;
     };
     const reportManifestChanged = () => {
       if (manifestChangedReported) return;
@@ -2725,11 +2848,15 @@ export async function runScrutiny(opts = {}) {
       summary.packs += 1;
       const packEdits = new Map();
       const flushPack = async () => {
-        if (!write || !packEdits.size) return;
         try {
           // A manifest appearing/changing during checking is
-          // authoritative before any pack write under the listing.
+          // authoritative before any pack write under the listing
+          // — checked even when this flush would write nothing
+          // (dry run, cached-identical, deferred, or empty pack):
+          // a no-op flush on the last pack otherwise let the
+          // change pass unnamed, with no later read to catch it.
           if (!await manifestUnchanged()) { reportManifestChanged(); return; }
+          if (!write || !packEdits.size) return;
           // Re-validate containment at write time (the pack path
           // could have been swapped for a symlink since listing),
           // and write through to the real in-seed target, patching
@@ -2987,6 +3114,14 @@ export async function runScrutiny(opts = {}) {
       await flushPack();
     }
     await saveState(true);
+    // Final manifest recheck: covers every path with no flush to
+    // catch a change — no packs listed, every pack skipped or
+    // deferred, a manifest appearing during the final state save
+    // itself. Reporting only: state already saved is a cache of
+    // checked verdicts, and no pack write follows this point.
+    if (!manifestChangedReported && !await manifestUnchanged()) {
+      reportManifestChanged();
+    }
     return summary;
   } finally {
     // Release naming: a displaced successor lock (linked back, or

@@ -5,7 +5,7 @@
  */
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, writeFile, readFile, readdir, access, symlink, mkdir, utimes, rm, stat, appendFile, link, readlink, lstat, realpath } from "node:fs/promises";
+import { mkdtemp, writeFile, readFile, readdir, access, symlink, mkdir, utimes, rm, stat, appendFile, link, readlink, lstat, realpath, open } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { tmpdir } from "node:os";
@@ -2935,5 +2935,153 @@ describe("scrutiny cure8 — prune order and aside naming", () => {
       "named aside path is openable and holds the original pack");
     assert.equal(await readFile(packPath, "utf8"), external,
       "recreated pack preserved, never renamed over");
+  });
+});
+
+describe("scrutiny cure9 — manifest in-place content change (hash baseline)", () => {
+  // Rewrite the manifest through an r+ handle: same inode, new
+  // bytes. Identity-only rechecks wave this through; the listing
+  // baseline must be compared by content hash.
+  const editManifestInPlace = async (dir, text) => {
+    const manifestPath = path.join(dir, "manifest.json");
+    const before = (await stat(manifestPath)).ino;
+    const handle = await open(manifestPath, "r+");
+    await handle.write(text, 0);
+    await handle.truncate(text.length);
+    await handle.close();
+    assert.equal((await stat(manifestPath)).ino, before,
+      "fixture really is an in-place edit, not a replacement");
+  };
+
+  it("in-place edit after listing scans and writes nothing", async () => {
+    const dir = await seedDirWith([dtu("d1", ["Meaning is what a life makes of its limits"])]);
+    const before = await readFile(path.join(dir, "pack.json"), "utf8");
+    const summary = await runScrutiny({ seedDir: dir, write: true, deps: {
+      fileHooks: { onPacksListed: async () => {
+        await editManifestInPlace(dir, JSON.stringify({ packs: [] }));
+      } },
+    } });
+    assert.equal(summary.packs, 0);
+    assert.equal(summary.dtus, 0);
+    assert.ok(summary.errors.some((e) => e.reason === "manifest_changed_during_scan"),
+      JSON.stringify(summary.errors));
+    assert.equal(await readFile(path.join(dir, "pack.json"), "utf8"), before,
+      "pack not written under a manifest that now excludes it");
+  });
+
+  it("in-place edit during checking refuses the flush and stops reads", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "scrutiny-"));
+    const spec = { solverId: "math.symbolic", expected: { result: 4 } };
+    await writeFile(path.join(dir, "manifest.json"),
+      JSON.stringify({ packs: [{ file: "a.json" }, { file: "b.json" }] }));
+    const packA = JSON.stringify([dtu("a", ["the result is 4"], { machine: { numericCheck: spec } })]);
+    await writeFile(path.join(dir, "a.json"), packA);
+    await writeFile(path.join(dir, "b.json"),
+      JSON.stringify([dtu("b", ["Meaning is what a life makes of its limits"])]));
+    const summary = await runScrutiny({ seedDir: dir, write: true, deps: {
+      runSelected: async () => {
+        await editManifestInPlace(dir, JSON.stringify({ packs: [] }));
+        return { status: "PASS", outputs: { result: 4 } };
+      },
+    } });
+    assert.equal(summary.verdicts.proved, 1, "checked verdict still counts");
+    assert.equal(summary.packs, 1, "second pack not read after the in-place edit");
+    assert.ok(summary.errors.some((e) => e.reason === "manifest_changed_during_scan"),
+      JSON.stringify(summary.errors));
+    assert.equal(await readFile(path.join(dir, "a.json"), "utf8"), packA,
+      "flush refused: pack byte-identical");
+  });
+});
+
+describe("scrutiny cure9 — manifest appearing at no-op flush / final recheck", () => {
+  it("appearing during checking is named even when the flush writes nothing", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "scrutiny-"));
+    const spec = { solverId: "math.symbolic", expected: { result: 4 } };
+    await writeFile(path.join(dir, "a.json"),
+      JSON.stringify([dtu("a", ["the result is 4"], { machine: { numericCheck: spec } })]));
+    // Dry run: flushPack is a no-op and this is the only pack, so
+    // no later pack read exists to catch the manifest appearing.
+    const summary = await runScrutiny({ seedDir: dir, write: false, deps: {
+      runSelected: async () => {
+        await writeFile(path.join(dir, "manifest.json"), JSON.stringify({ packs: [] }));
+        return { status: "PASS", outputs: { result: 4 } };
+      },
+    } });
+    assert.equal(summary.verdicts.proved, 1);
+    assert.equal(summary.packs, 1);
+    assert.ok(summary.errors.some((e) => e.reason === "manifest_changed_during_scan"),
+      JSON.stringify(summary.errors));
+  });
+
+  it("appearing with no packs at all is named by the final recheck, once", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "scrutiny-"));
+    const summary = await runScrutiny({ seedDir: dir, deps: {
+      fileHooks: { onPacksListed: async () => {
+        await writeFile(path.join(dir, "manifest.json"), JSON.stringify({ packs: [] }));
+      } },
+    } });
+    assert.equal(summary.packs, 0);
+    assert.equal(
+      summary.errors.filter((e) => e.reason === "manifest_changed_during_scan").length, 1,
+      JSON.stringify(summary.errors));
+  });
+
+  it("appearing during the final state save is named by the final recheck", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "scrutiny-"));
+    await writeFile(path.join(dir, "a.json"),
+      JSON.stringify([dtu("a", ["Meaning is what a life makes of its limits"])]));
+    const summary = await runScrutiny({ seedDir: dir, deps: {
+      fileHooks: { onStateTmpWritten: async () => {
+        await writeFile(path.join(dir, "manifest.json"), JSON.stringify({ packs: [] }));
+      } },
+    } });
+    assert.equal(summary.packs, 1);
+    assert.ok(summary.errors.some((e) => e.reason === "manifest_changed_during_scan"),
+      JSON.stringify(summary.errors));
+  });
+});
+
+describe("scrutiny cure9 — prune exact minimal claim-first prefix", () => {
+  it("prunes the exact minimal prefix, never a percentage batch", () => {
+    const claims = {};
+    for (let i = 0; i < 20_000; i += 1) claims[`c${i}`] = { pad: "x".repeat(900) };
+    const state = { version: SCRUTINY_VERSION,
+      dtus: { d1: { pad: "z".repeat(1000) } }, claims };
+    const { text, pruned, prunedClaimKeys, prunedDtuKeys } = serializeStateBounded(state);
+    assert.ok(Buffer.byteLength(text) <= MAX_STATE_BYTES, "pruned text fits the bound");
+    assert.deepEqual(prunedDtuKeys, [], "DTU records survive while claim cache remains");
+    assert.deepEqual(prunedClaimKeys,
+      Array.from({ length: pruned }, (_, i) => `c${i}`), "oldest claims first");
+    // Exact minimality: restoring the last pruned entry must put
+    // the serialised state back over the bound. A percentage
+    // batch deleted roughly half again as many entries here.
+    const oneFewer = { ...state,
+      claims: Object.fromEntries(Object.entries(claims)
+        .filter(([key]) => !prunedClaimKeys.slice(0, -1).includes(key))) };
+    assert.ok(Buffer.byteLength(`${JSON.stringify(oneFewer, null, 2)}\n`) > MAX_STATE_BYTES,
+      "one fewer pruned entry does not fit: the prefix is minimal");
+    assert.ok(pruned < 2_600, `pruned ${pruned}, no batch overshoot`);
+    assert.equal(Object.keys(state.claims).length, 20_000, "live cache not mutated");
+  });
+
+  it("exact prefix stays in the claim cache where a batch spilled into DTUs", () => {
+    const claims = {};
+    for (let i = 0; i < 100; i += 1) claims[`c${i}`] = { pad: "x".repeat(10_000) };
+    const dtus = { big: { pad: "z".repeat(MAX_STATE_BYTES - 1_500_000) } };
+    for (let i = 0; i < 20_000; i += 1) dtus[`d${i}`] = { pad: "" };
+    const state = { version: SCRUTINY_VERSION, dtus, claims };
+    assert.ok(Buffer.byteLength(`${JSON.stringify(state, null, 2)}\n`) > MAX_STATE_BYTES,
+      "fixture is over the bound");
+    const { text, prunedClaimKeys, prunedDtuKeys } = serializeStateBounded(state);
+    assert.ok(Buffer.byteLength(text) <= MAX_STATE_BYTES, "pruned text fits the bound");
+    assert.deepEqual(prunedDtuKeys, [],
+      "no DTU record pruned while claim entries remain to prune");
+    assert.ok(prunedClaimKeys.length > 0 && prunedClaimKeys.length < 100,
+      `only ${prunedClaimKeys.length} of 100 claims needed pruning`);
+    const oneFewer = { ...state,
+      claims: Object.fromEntries(Object.entries(claims)
+        .filter(([key]) => !prunedClaimKeys.slice(0, -1).includes(key))) };
+    assert.ok(Buffer.byteLength(`${JSON.stringify(oneFewer, null, 2)}\n`) > MAX_STATE_BYTES,
+      "one fewer pruned claim does not fit: the prefix is minimal");
   });
 });
