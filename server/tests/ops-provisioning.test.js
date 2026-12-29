@@ -460,10 +460,15 @@ describe("cure: checkout dedupe, paid guard, history, orphan safety", () => {
           return session;
         },
         retrieve: async (id) => sessions.get(id),
+        expire: async (id) => {
+          const session = sessions.get(id);
+          if (session) session.status = "expired";
+          return session;
+        },
       } },
     };
   }
-  it("dedupes plan/add-ons, reuses an open link, keeps prior sessions trackable, refuses when paid", async () => {
+  it("dedupes plan/add-ons, reuses an open link, expires superseded sessions, refuses when paid", async () => {
     const biz = await createBusiness(alice);
     const sessions = new Map();
     const deps = { moneyLive: true, priceMap: { plan_a: "price_a", addon_b: "price_b" }, stripe: stripeMock(sessions) };
@@ -479,15 +484,17 @@ describe("cure: checkout dedupe, paid guard, history, orphan safety", () => {
     assert.equal(again.session_id, first.session_id);
     assert.equal(again.reused, true);
     assert.equal(sessions.size, 1);
-    // Different selection: new link, but the first stays in history.
+    // Different selection: new link, and the superseded open session is
+    // expired provider-side so both links can never be paid.
     const second = await dispatchOpsTool(db, alice, "concord.ops.checkout.link",
       { business_id: biz.business_id, plan: "plan_a" }, deps);
     assert.notEqual(second.session_id, first.session_id);
+    assert.equal(sessions.get(first.session_id).status, "expired");
     let status = await dispatchOpsTool(db, alice, "concord.ops.status", { business_id: biz.business_id }, deps);
     assert.deepEqual(status.checkout_sessions.map((s) => s.session_id).sort(), [first.session_id, second.session_id].sort());
-    // Owner pays the FIRST (older) link: status must still see it.
-    sessions.get(first.session_id).payment_status = "paid";
-    sessions.get(first.session_id).status = "complete";
+    // Owner pays the surviving link: status must see it.
+    sessions.get(second.session_id).payment_status = "paid";
+    sessions.get(second.session_id).status = "complete";
     status = await dispatchOpsTool(db, alice, "concord.ops.status", { business_id: biz.business_id }, deps);
     assert.equal(status.payment_status, "paid");
     const afterPaid = await dispatchOpsTool(db, alice, "concord.ops.checkout.link",
@@ -758,5 +765,566 @@ describe("cure: ssrf-guard opt-in restrictions", () => {
     } finally {
       globalThis.fetch = realFetch;
     }
+  });
+});
+
+describe("cure2: IPv6 transition/documentation/discard ranges", () => {
+  it("classifies IPv4-compatible, 6to4-embedded-private, documentation, and discard as private", async () => {
+    const { isPrivateIpAddress, validateSafeFetchUrl } = await import("../lib/ssrf-guard.js");
+    for (const ip of [
+      "::127.0.0.1", "::7f00:1", "::10.0.0.5", "::a00:5", "::8.8.8.8",
+      "2002:7f00:1::", "2002:0a00:5::", "2002:c0a8:101::", "2002:a9fe:a9fe::",
+      "2001:db8::1", "2001:0db8:85a3::8a2e:370:7334",
+      "100::1", "100::dead:beef", "fec0::1",
+    ]) assert.equal(isPrivateIpAddress(ip), true, ip);
+    for (const ip of [
+      "2002:808:808::", // 6to4 embedding public 8.8.8.8
+      "2606:4700:4700::1111", "2001:4860:4860::8888", "64:ff9b::808:808",
+    ]) assert.equal(isPrivateIpAddress(ip), false, ip);
+    for (const url of [
+      "https://[::7f00:1]/", "https://[2002:7f00:1::]/",
+      "https://[2001:db8::1]/", "https://[100::1]/",
+    ]) assert.equal((await validateSafeFetchUrl(url)).ok, false, url);
+    // Avatar shape check shares the classifier.
+    const biz = await createBusiness(alice);
+    const avatar = await dispatchOpsTool(db, alice, "concord.ops.agent.configure",
+      { business_id: biz.business_id, mode: "shared", avatar_url: "https://[2002:7f00:1::]/a.png" });
+    assert.equal(avatar.ok, false);
+  });
+});
+
+describe("cure2: checkout double-pay prevention + refresh bound + rowid order", () => {
+  function mockStripe(sessions, opts = {}) {
+    let n = 0;
+    const prefix = opts.prefix || Math.random().toString(36).slice(2, 8);
+    return {
+      checkout: { sessions: {
+        create: async (params) => {
+          n += 1;
+          const session = {
+            id: opts.sessionId || `cs_new_${prefix}_${n}`, url: `https://checkout.example.com/cs_new_${prefix}_${n}`,
+            payment_status: "unpaid", status: "open",
+            client_reference_id: params.client_reference_id, metadata: params.metadata,
+            line_items: params.line_items, expires_at: params.expires_at,
+          };
+          sessions.set(session.id, session);
+          return session;
+        },
+        retrieve: async (id) => { opts.onRetrieve?.(id); return sessions.get(id); },
+        expire: async (id) => {
+          opts.onExpire?.(id);
+          if (opts.expireThrows) throw new Error("expire refused");
+          const session = sessions.get(id);
+          if (session) session.status = "expired";
+          return session;
+        },
+      } },
+    };
+  }
+  function seedSession(biz, id, createdAt = 1000) {
+    db.prepare(
+      `INSERT INTO ops_checkout_sessions (session_id, business_id, operator_id, plan, add_ons_json,
+         checkout_url, status, payment_status, created_at, updated_at)
+       VALUES (?, ?, 'op_alice', 'plan_a', '[]', ?, 'open', 'unpaid', ?, ?)`,
+    ).run(id, biz.business_id, `https://checkout.example.com/${id}`, createdAt, createdAt);
+  }
+
+  it("expires every superseded open session before creating a new one; expire failure creates nothing", async () => {
+    const biz = await createBusiness(alice);
+    const sessions = new Map();
+    const expired = [];
+    const deps = {
+      moneyLive: true, priceMap: { plan_a: "price_a", addon_b: "price_b" },
+      stripe: mockStripe(sessions, { onExpire: (id) => expired.push(id) }),
+    };
+    const first = await dispatchOpsTool(db, alice, "concord.ops.checkout.link",
+      { business_id: biz.business_id, plan: "plan_a" }, deps);
+    assert.equal(first.ok, true, JSON.stringify(first));
+    // Provider session carries a bounded TTL.
+    const ttl = sessions.get(first.session_id).expires_at - Math.floor(Date.now() / 1000);
+    assert.ok(ttl >= 1800 && ttl <= 86400, `ttl=${ttl}`);
+    const second = await dispatchOpsTool(db, alice, "concord.ops.checkout.link",
+      { business_id: biz.business_id, plan: "plan_a", add_ons: ["addon_b"] }, deps);
+    assert.equal(second.ok, true, JSON.stringify(second));
+    assert.deepEqual(expired, [first.session_id]);
+    assert.equal(sessions.get(first.session_id).status, "expired");
+
+    // Expire failure: no second payable session is minted.
+    const biz2 = await createBusiness(alice, "Second Shop");
+    const sessions2 = new Map();
+    const deps2 = {
+      moneyLive: true, priceMap: { plan_a: "price_a", addon_b: "price_b" },
+      stripe: mockStripe(sessions2, { expireThrows: true }),
+    };
+    const link1 = await dispatchOpsTool(db, alice, "concord.ops.checkout.link",
+      { business_id: biz2.business_id, plan: "plan_a" }, deps2);
+    assert.equal(link1.ok, true);
+    const blocked = await dispatchOpsTool(db, alice, "concord.ops.checkout.link",
+      { business_id: biz2.business_id, plan: "plan_a", add_ons: ["addon_b"] }, deps2);
+    assert.equal(blocked.ok, false);
+    assert.equal(blocked.error, "checkout_supersede_failed");
+    assert.equal(sessions2.size, 1);
+
+    // A provider session id already recorded for another business is
+    // never adopted: the create fails and the original row is intact.
+    const biz3 = await createBusiness(alice, "Third Shop");
+    const sessions3 = new Map();
+    const deps3 = {
+      moneyLive: true, priceMap: { plan_a: "price_a" },
+      stripe: mockStripe(sessions3, { sessionId: first.session_id }),
+    };
+    const collision = await dispatchOpsTool(db, alice, "concord.ops.checkout.link",
+      { business_id: biz3.business_id, plan: "plan_a" }, deps3);
+    assert.equal(collision.ok, false);
+    const original = db.prepare(
+      "SELECT business_id FROM ops_checkout_sessions WHERE session_id = ?",
+    ).get(first.session_id);
+    assert.equal(original.business_id, biz.business_id);
+  });
+
+  it("refreshes all open sessions past ten, in rowid order, and expires the rest once paid", async () => {
+    const biz = await createBusiness(alice);
+    const sessions = new Map();
+    const retrieved = [];
+    const expired = [];
+    // Same created_at, reverse-alphabetical ids: only rowid knows order.
+    for (let i = 0; i < 30; i++) {
+      const id = `cs_seed_${String(29 - i).padStart(2, "0")}`;
+      seedSession(biz, id);
+      sessions.set(id, {
+        id, status: "open", payment_status: "unpaid",
+        client_reference_id: biz.business_id,
+        metadata: { business_id: biz.business_id, operator_id: "op_alice", plan: "plan_a" },
+      });
+    }
+    db.prepare("UPDATE ops_businesses SET payment_status = 'checkout_created' WHERE business_id = ?")
+      .run(biz.business_id);
+    // The OLDEST session (first inserted, beyond any latest-10 window) was paid.
+    const oldest = "cs_seed_29";
+    sessions.get(oldest).payment_status = "paid";
+    sessions.get(oldest).status = "complete";
+    const deps = {
+      moneyLive: true, priceMap: { plan_a: "price_a" },
+      stripe: mockStripe(sessions, {
+        onRetrieve: (id) => retrieved.push(id),
+        onExpire: (id) => expired.push(id),
+      }),
+    };
+    const status = await dispatchOpsTool(db, alice, "concord.ops.status",
+      { business_id: biz.business_id }, deps);
+    assert.equal(status.payment_status, "paid", JSON.stringify(status));
+    assert.equal(retrieved.length, 30);
+    assert.equal(expired.length, 29);
+    assert.ok(status.checkout_sessions.length <= 25, "status session list bounded");
+    assert.equal(status.checkout_sessions[0].session_id, "cs_seed_00", "newest rowid first");
+  });
+
+  it("prunes terminal checkout history to a bounded size", async () => {
+    const biz = await createBusiness(alice);
+    for (let i = 0; i < 120; i++) {
+      seedSession(biz, `cs_old_${i}`, 1000 + i);
+      db.prepare("UPDATE ops_checkout_sessions SET status = 'expired' WHERE session_id = ?")
+        .run(`cs_old_${i}`);
+    }
+    const sessions = new Map();
+    const deps = { moneyLive: true, priceMap: { plan_a: "price_a" }, stripe: mockStripe(sessions) };
+    const link = await dispatchOpsTool(db, alice, "concord.ops.checkout.link",
+      { business_id: biz.business_id, plan: "plan_a" }, deps);
+    assert.equal(link.ok, true, JSON.stringify(link));
+    const count = db.prepare("SELECT COUNT(*) AS n FROM ops_checkout_sessions WHERE business_id = ?")
+      .get(biz.business_id).n;
+    assert.ok(count <= 100, `history rows=${count}`);
+  });
+});
+
+describe("cure2: pairing webhook fail-closed, code swallowing, redeemed routing", () => {
+  it("never redeems without a webhook secret, swallows group/edited/channel codes, routes paired chat", async () => {
+    const express = (await import("express")).default;
+    const createChannelsRouter = (await import("../routes/channels.js")).default;
+    const biz = await createBusiness(alice);
+    await dispatchOpsTool(db, alice, "concord.ops.knowledge.add", {
+      business_id: biz.business_id,
+      text: "Sourdough loaves are baked fresh every morning.",
+    });
+    setPaymentOverride(db, biz.business_id, { by: "site-owner", role: "owner" });
+    const pairing = await dispatchOpsTool(db, alice, "concord.ops.pairing.issue",
+      { business_id: biz.business_id });
+    const code = pairing.code.replace("-", "");
+    const text = `/start pair_${code}`;
+
+    const app = express();
+    app.use(express.json());
+    app.use("/api/channels", createChannelsRouter({ STATE: { db } }));
+    const server = app.listen(0);
+    const savedSecret = process.env.TELEGRAM_WEBHOOK_SECRET;
+    try {
+      const base = `http://127.0.0.1:${server.address().port}/api/channels/telegram/webhook`;
+      const post = async (update, secret) => {
+        const res = await fetch(base, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            ...(secret ? { "x-telegram-bot-api-secret-token": secret } : {}),
+          },
+          body: JSON.stringify(update),
+        });
+        return { status: res.status, body: await res.json() };
+      };
+      const privateMsg = (t) => ({
+        message: { message_id: 1, text: t, chat: { id: 4242, type: "private" }, from: { id: 4242 } },
+      });
+      const redeemedAt = () => db.prepare(
+        "SELECT redeemed_at, redeemed_by FROM ops_pairings WHERE business_id = ?",
+      ).get(biz.business_id);
+
+      // No webhook secret configured: fail closed, code stays live,
+      // and the code is swallowed (not routed to chat).
+      delete process.env.TELEGRAM_WEBHOOK_SECRET;
+      let r = await post(privateMsg(text));
+      assert.equal(r.body.handled, true);
+      assert.equal(r.body.pairing, false);
+      assert.equal(redeemedAt().redeemed_at, null);
+
+      process.env.TELEGRAM_WEBHOOK_SECRET = "cure2-secret";
+      // Group chat: swallowed, never redeemed.
+      r = await post({
+        message: { message_id: 2, text, chat: { id: -100, type: "supergroup" }, from: { id: 4242 } },
+      }, "cure2-secret");
+      assert.equal(r.body.handled, true);
+      assert.equal(r.body.pairing, false);
+      assert.equal(redeemedAt().redeemed_at, null);
+      // Edited message: swallowed, never redeemed or routed.
+      r = await post({
+        edited_message: { message_id: 3, text, chat: { id: 4242, type: "private" }, from: { id: 4242 } },
+      }, "cure2-secret");
+      assert.equal(r.body.handled, true);
+      assert.equal(r.body.pairing, false);
+      assert.equal(redeemedAt().redeemed_at, null);
+      // Channel post: swallowed.
+      r = await post({
+        channel_post: { message_id: 4, text, chat: { id: -200, type: "channel" } },
+      }, "cure2-secret");
+      assert.equal(r.body.handled, true);
+      assert.equal(r.body.pairing, false);
+      assert.equal(redeemedAt().redeemed_at, null);
+      // Wrong secret: refused outright.
+      r = await post(privateMsg(text), "wrong-secret");
+      assert.equal(r.status, 403);
+      assert.equal(redeemedAt().redeemed_at, null);
+
+      // Private chat + verified secret: redeems and binds the identity.
+      r = await post(privateMsg(text), "cure2-secret");
+      assert.equal(r.body.pairing, true, JSON.stringify(r.body));
+      assert.equal(redeemedAt().redeemed_by, "telegram:4242");
+
+      // Status names the paired identity.
+      const status = await dispatchOpsTool(db, alice, "concord.ops.status",
+        { business_id: biz.business_id });
+      assert.equal(status.pairing.paired, true);
+      assert.equal(status.pairing.redeemed_by, "telegram:4242");
+
+      // Later private messages route to the paired business agent.
+      r = await post(privateMsg("When are sourdough loaves baked fresh?"), "cure2-secret");
+      assert.equal(r.body.handled, true);
+      assert.equal(r.body.ops_agent, true, JSON.stringify(r.body));
+      assert.equal(r.body.business_id, biz.business_id);
+      const msgAudit = db.prepare(
+        "SELECT COUNT(*) AS n FROM ops_audit WHERE tool = 'concord.ops.pairing.message'",
+      ).get().n;
+      assert.equal(msgAudit, 1);
+    } finally {
+      if (savedSecret === undefined) delete process.env.TELEGRAM_WEBHOOK_SECRET;
+      else process.env.TELEGRAM_WEBHOOK_SECRET = savedSecret;
+      server.close();
+    }
+  });
+});
+
+describe("cure2: business.list slim + bounded under the 16k tool cap", () => {
+  it("default and max pages serialize under 16000 chars with slim entries", async () => {
+    const deps = { ratePerMin: 1000 };
+    for (let i = 0; i < 30; i++) {
+      const created = await dispatchOpsTool(db, alice, "concord.ops.business.create", {
+        name: `N${i} ${"x".repeat(110)}`.slice(0, 120),
+        type: "t".repeat(60),
+        owner_contact: { name: "Owner", email: "owner@example.com" },
+        escalation_contact: { name: "Sam", phone: "+1-555-0100" },
+        hours: { monday: "8-18" },
+      }, deps);
+      assert.equal(created.ok, true, JSON.stringify(created));
+    }
+    const page = await dispatchOpsTool(db, alice, "concord.ops.business.list", {}, deps);
+    assert.ok(page.businesses.length <= 20, `default page=${page.businesses.length}`);
+    assert.ok(JSON.stringify(page).length < 16000, `default bytes=${JSON.stringify(page).length}`);
+    const entry = page.businesses[0];
+    assert.equal(entry.config, undefined);
+    assert.equal(entry.owner_contact, undefined);
+    assert.equal(entry.hours, undefined);
+    assert.ok(entry.business_id && entry.slug && entry.payment_status);
+    const max = await dispatchOpsTool(db, alice, "concord.ops.business.list", { limit: 1000 }, deps);
+    assert.ok(max.limit <= 25, `max limit=${max.limit}`);
+    assert.ok(JSON.stringify(max).length < 16000, `max bytes=${JSON.stringify(max).length}`);
+    assert.equal(max.total, 30);
+    assert.equal(max.next_offset, max.businesses.length);
+  });
+});
+
+describe("cure2: audit throttles, caps, retention, no per-request DDL/write", () => {
+  it("throttles guard-denial, redeem, and rate-limit audit rows", async () => {
+    for (let i = 0; i < 30; i++) {
+      auditOpsGuardDenial(db, { userId: "prober-1" }, "concord.ops.status",
+        { business_id: "biz_x" }, "operator_scope_required");
+    }
+    const guardRows = db.prepare(
+      "SELECT COUNT(*) AS n FROM ops_audit WHERE actor_id = 'prober-1'",
+    ).get().n;
+    assert.ok(guardRows > 0 && guardRows <= 10, `guard audit rows=${guardRows}`);
+
+    for (let i = 0; i < 30; i++) {
+      redeemPairingCode(db, "ZZZZ-9999", { redeemedBy: "telegram:999" });
+    }
+    const redeemRows = db.prepare(
+      "SELECT COUNT(*) AS n FROM ops_audit WHERE tool = 'concord.ops.pairing.redeem'",
+    ).get().n;
+    assert.ok(redeemRows > 0 && redeemRows <= 10, `redeem audit rows=${redeemRows}`);
+
+    const deps = { ratePerMin: 1 };
+    await dispatchOpsTool(db, alice, "concord.ops.business.list", {}, deps);
+    for (let i = 0; i < 20; i++) {
+      const r = await dispatchOpsTool(db, alice, "concord.ops.business.list", {}, deps);
+      assert.equal(r.error, "rate_limited");
+    }
+    const rateRows = db.prepare(
+      "SELECT COUNT(*) AS n FROM ops_audit WHERE error = 'rate_limited'",
+    ).get().n;
+    assert.ok(rateRows > 0 && rateRows <= 10, `rate audit rows=${rateRows}`);
+  });
+
+  it("caps businesses per operator via env", async () => {
+    process.env.OPS_BUSINESSES_MAX_PER_OPERATOR = "2";
+    try {
+      await createBusiness(alice, "Cap One");
+      await createBusiness(alice, "Cap Two");
+      const third = await dispatchOpsTool(db, alice, "concord.ops.business.create", {
+        name: "Cap Three", type: "shop",
+        owner_contact: { email: "owner@example.com" },
+        escalation_contact: { phone: "+1-555-0100" },
+        hours: "9-5",
+      });
+      assert.equal(third.ok, false);
+      assert.equal(third.error, "business_limit_reached");
+      // Another operator keeps their own allowance.
+      await createBusiness(bob, "Bob Shop");
+    } finally {
+      delete process.env.OPS_BUSINESSES_MAX_PER_OPERATOR;
+    }
+  });
+
+  it("prunes audit rows by retention age and max rows", async () => {
+    const biz = await createBusiness(alice);
+    const old = Math.floor(Date.now() / 1000) - 100 * 86400;
+    const insert = db.prepare(
+      "INSERT INTO ops_audit (id, operator_id, tool, business_id, result, created_at) VALUES (?, 'op_alice', 'concord.ops.status', ?, 'ok', ?)",
+    );
+    for (let i = 0; i < 20; i++) insert.run(`aud_old_${i}`, biz.business_id, old + i);
+    await dispatchOpsTool(db, alice, "concord.ops.business.list", {},
+      { auditRetentionDays: 90, auditMaxRows: 5, auditPruneIntervalSec: 0 });
+    const rows = db.prepare("SELECT created_at FROM ops_audit").all();
+    assert.ok(rows.length <= 5, `audit rows=${rows.length}`);
+    assert.ok(rows.every((r) => r.created_at > old + 86400), "old rows pruned");
+  });
+
+  it("runs no DDL per request and throttles last_used_at writes", async () => {
+    await createBusiness(alice);
+    let execCalls = 0;
+    const realExec = db.exec.bind(db);
+    db.exec = (...args) => { execCalls += 1; return realExec(...args); };
+    try {
+      await dispatchOpsTool(db, alice, "concord.ops.business.list", {});
+      await dispatchOpsTool(db, alice, "concord.ops.business.list", {});
+      auditOpsGuardDenial(db, { userId: "prober-2" }, "concord.ops.status", {}, "operator_scope_required");
+    } finally {
+      db.exec = realExec;
+    }
+    assert.equal(execCalls, 0, "schema DDL must be cached per database");
+
+    const minted = createOperatorKey(db, { operatorId: "op_lastused" });
+    db.prepare("UPDATE ops_operator_keys SET last_used_at = 500 WHERE key_id = ?").run(minted.key_id);
+    validateOperatorKey(db, minted.key, { now: () => 530_000 });
+    assert.equal(
+      db.prepare("SELECT last_used_at FROM ops_operator_keys WHERE key_id = ?").get(minted.key_id).last_used_at,
+      500, "fresh last_used_at is not rewritten");
+    validateOperatorKey(db, minted.key, { now: () => 700_000 });
+    assert.equal(
+      db.prepare("SELECT last_used_at FROM ops_operator_keys WHERE key_id = ?").get(minted.key_id).last_used_at,
+      700, "stale last_used_at refreshes");
+  });
+});
+
+describe("cure2: MCP session cap/TTL + SDK validation audit", () => {
+  async function mountOpsHttp() {
+    const express = (await import("express")).default;
+    const { mountMcpServer } = await import("../lib/mcp-server-host.js");
+    const app = express();
+    app.use(express.json());
+    mountMcpServer({
+      app,
+      runMacro: async () => ({ ok: true }),
+      ctxFor: (extra) => ({ db, actor: extra?.authInfo?.actor || null }),
+      db,
+    });
+    const server = app.listen(0);
+    const base = `http://127.0.0.1:${server.address().port}/mcp`;
+    const post = async (body, key, sid) => {
+      const res = await fetch(base, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+          ...(key ? { authorization: `Bearer ${key}` } : {}),
+          ...(sid ? { "mcp-session-id": sid } : {}),
+        },
+        body: JSON.stringify(body),
+      });
+      return { status: res.status, sid: res.headers.get("mcp-session-id"), text: await res.text() };
+    };
+    const init = {
+      jsonrpc: "2.0", id: 1, method: "initialize",
+      params: { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "pin", version: "0" } },
+    };
+    return { server, post, init };
+  }
+
+  it("caps live sessions and sweeps idle ones past the TTL", async () => {
+    const { sweepMcpSessions } = await import("../lib/mcp-server-host.js");
+    sweepMcpSessions(Date.now() + 365 * 86400_000); // clear prior tests' sessions
+    process.env.CONCORD_MCP_MAX_SESSIONS = "2";
+    const { server, post, init } = await mountOpsHttp();
+    try {
+      assert.equal((await post(init, null)).status, 200);
+      assert.equal((await post(init, null)).status, 200);
+      const third = await post(init, null);
+      assert.equal(third.status, 429, third.text);
+      const swept = sweepMcpSessions(Date.now() + 31 * 60_000);
+      assert.ok(swept >= 2, `swept=${swept}`);
+      assert.equal((await post(init, null)).status, 200);
+    } finally {
+      delete process.env.CONCORD_MCP_MAX_SESSIONS;
+      sweepMcpSessions(Date.now() + 365 * 86400_000);
+      server.close();
+    }
+  });
+
+  it("audits SDK argument-validation failures on provisioning tools", async () => {
+    const { sweepMcpSessions } = await import("../lib/mcp-server-host.js");
+    sweepMcpSessions(Date.now() + 365 * 86400_000);
+    const key = createOperatorKey(db, { operatorId: "op_sdk_audit" });
+    const { server, post, init } = await mountOpsHttp();
+    try {
+      const opened = await post(init, key.key);
+      assert.equal(opened.status, 200, opened.text);
+      const badType = {
+        jsonrpc: "2.0", id: 2, method: "tools/call",
+        params: { name: "concord.ops.status", arguments: { business_id: 123 } },
+      };
+      const r1 = await post(badType, key.key, opened.sid);
+      assert.match(r1.text, /error/i);
+      const missing = {
+        jsonrpc: "2.0", id: 3, method: "tools/call",
+        params: { name: "concord.ops.checkout.link", arguments: { business_id: "biz_x" } },
+      };
+      await post(missing, key.key, opened.sid);
+      const rows = db.prepare(
+        "SELECT tool, error FROM ops_audit WHERE operator_id = 'op_sdk_audit' AND error = 'invalid_arguments' ORDER BY rowid",
+      ).all();
+      assert.deepEqual(rows.map((r) => r.tool),
+        ["concord.ops.status", "concord.ops.checkout.link"]);
+    } finally {
+      sweepMcpSessions(Date.now() + 365 * 86400_000);
+      server.close();
+    }
+  });
+});
+
+describe("cure2: P3 honesty + final source_url + migration down", () => {
+  it("filters spaced/dotted never-say, caps answers, and does not imply notification", async () => {
+    const biz = await createBusiness(alice);
+    await dispatchOpsTool(db, alice, "concord.ops.agent.configure", {
+      business_id: biz.business_id, mode: "shared", never_say: ["secret recipe"],
+    });
+    const spaced = await dispatchOpsTool(db, alice, "concord.ops.agent.test",
+      { business_id: biz.business_id, question: "anything" },
+      { answerer: async () => ({ answer: "Our S E C R E T   R E C I P E and s.e.c.r.e.t r.e.c.i.p.e are great." }) });
+    assert.doesNotMatch(spaced.answer, /S E C|s\.e\.c/i);
+    const huge = await dispatchOpsTool(db, alice, "concord.ops.agent.test",
+      { business_id: biz.business_id, question: "anything" },
+      { answerer: async () => ({ answer: "x".repeat(20000) }) });
+    assert.ok(huge.answer.length <= 4000, `answer chars=${huge.answer.length}`);
+    const unknown = await dispatchOpsTool(db, alice, "concord.ops.agent.test",
+      { business_id: biz.business_id, question: "Do you cater weddings in another state?" });
+    assert.equal(unknown.escalated, true);
+    assert.doesNotMatch(unknown.answer, /passed your question to/i);
+    assert.match(unknown.answer, /logged/i);
+    assert.equal(unknown.escalation_notified, false);
+    const longAvatar = await dispatchOpsTool(db, alice, "concord.ops.agent.configure", {
+      business_id: biz.business_id, mode: "shared",
+      avatar_url: `https://example.com/${"a".repeat(3000)}.png`,
+    });
+    assert.equal(longAvatar.ok, false);
+  });
+
+  it("stores the final URL after redirects as source_url (injected and pinned paths)", async () => {
+    const biz = await createBusiness(alice);
+    const publicLookup = async () => [{ address: "93.184.216.34", family: 4 }];
+    const injected = await dispatchOpsTool(db, alice, "concord.ops.knowledge.add",
+      { business_id: biz.business_id, url: "https://example.com/start" },
+      {
+        lookup: publicLookup,
+        fetchUrl: async (url) => (url.endsWith("/start")
+          ? { ok: false, status: 302, headers: { get: (h) => (h === "location" ? "https://example.com/final-page" : null) } }
+          : {
+            ok: true, status: 200,
+            headers: { get: (h) => (h === "content-type" ? "text/plain" : null) },
+            text: async () => "Final page knowledge content.",
+          }),
+      });
+    assert.equal(injected.ok, true, JSON.stringify(injected));
+    assert.equal(injected.source_url, "https://example.com/final-page");
+    const stored = db.prepare(
+      "SELECT source_url FROM ops_knowledge WHERE business_id = ? ORDER BY rowid DESC LIMIT 1",
+    ).get(biz.business_id);
+    assert.equal(stored.source_url, "https://example.com/final-page");
+
+    // Production pinned path: redirect target is the stored source.
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = async (url) => (String(url).endsWith("/start")
+      ? new Response(null, { status: 302, headers: { location: "https://93.184.216.34/final" } })
+      : new Response("Pinned final knowledge content.", {
+        status: 200, headers: { "content-type": "text/plain" },
+      }));
+    try {
+      const pinned = await dispatchOpsTool(db, alice, "concord.ops.knowledge.add",
+        { business_id: biz.business_id, url: "https://93.184.216.34/start" },
+        { lookup: publicLookup });
+      assert.equal(pinned.ok, true, JSON.stringify(pinned));
+      assert.equal(pinned.source_url, "https://93.184.216.34/final");
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  });
+
+  it("migration 590 down drops every ops table including checkout, and up re-creates", async () => {
+    const m590 = await import("../migrations/590_ops_provisioning.js");
+    const fresh = new Database(":memory:");
+    const opsTables = () => fresh.prepare(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'ops_%' ORDER BY name",
+    ).all().map((r) => r.name);
+    m590.up(fresh);
+    assert.ok(opsTables().includes("ops_checkout_sessions"));
+    m590.down(fresh);
+    assert.deepEqual(opsTables(), []);
+    m590.up(fresh);
+    assert.ok(opsTables().includes("ops_businesses"));
+    fresh.close();
   });
 });

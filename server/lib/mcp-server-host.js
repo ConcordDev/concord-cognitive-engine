@@ -21,7 +21,7 @@ import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { makeActorActionCap } from "./agent-guardrails.js";
 import { validateMcpToken, authServerMetadata, exchangeCode, issueAuthCode } from "./mcp-oauth.js";
-import { dispatchOpsTool, validateOperatorKey, identifyOperatorKey, auditOpsGuardDenial, isOpsActor, OPS_KEY_PREFIX, OPS_SCOPE } from "./ops-provisioning.js";
+import { dispatchOpsTool, validateOperatorKey, identifyOperatorKey, auditOpsGuardDenial, validateOpsToolArgs, isOpsActor, OPS_KEY_PREFIX, OPS_SCOPE } from "./ops-provisioning.js";
 
 // Per-caller rate cap for MCP tool calls (the endpoint was previously unbounded).
 // Keyed by authed userId, else session id, else a shared anon bucket. Override via
@@ -233,7 +233,7 @@ const EXPOSED_TOOLS = [
   },
   {
     name: "concord.ops.business.list",
-    description: "List businesses owned by your operator account (paginated; limit max 100).",
+    description: "List businesses owned by your operator account (slim entries, paginated; limit max 25).",
     domain: "ops", macro: "business.list", opsTool: true, requiresAuth: true,
     inputSchema: { limit: z.number().int().optional(), offset: z.number().int().optional() },
   },
@@ -290,7 +290,37 @@ const EXPOSED_TOOLS = [
 ];
 
 let _activeMcpServer = null;
-let _activeTransports = new Map(); // sessionId → transport
+let _activeTransports = new Map(); // sessionId → { transport, server, bound, boundActor, createdAt, lastSeen }
+
+// Live sessions are capped and idle-expired: initialize is reachable
+// without credentials (anonymous read tools), so an unbounded session
+// map is a memory-exhaustion vector.
+function mcpMaxSessions() {
+  const n = Number(process.env.CONCORD_MCP_MAX_SESSIONS);
+  return Number.isFinite(n) && n > 0 ? Math.min(Math.floor(n), 5000) : 200;
+}
+function mcpSessionTtlMs() {
+  const n = Number(process.env.CONCORD_MCP_SESSION_TTL_MS);
+  return Number.isFinite(n) && n > 0 ? Math.max(Math.floor(n), 1000) : 30 * 60 * 1000;
+}
+
+/** Close and forget sessions idle past the TTL. Returns the count swept. */
+export function sweepMcpSessions(nowMs = Date.now()) {
+  const ttl = mcpSessionTtlMs();
+  let swept = 0;
+  for (const [sid, slot] of _activeTransports) {
+    if (nowMs - (slot.lastSeen || slot.createdAt || 0) > ttl) {
+      _activeTransports.delete(sid);
+      _mcpActors.delete(sid);
+      try { slot.transport?.close?.(); } catch { /* already closed */ }
+      try { slot.server?.close?.(); } catch { /* already closed */ }
+      swept += 1;
+    }
+  }
+  return swept;
+}
+
+export function _mcpSessionCount() { return _activeTransports.size; }
 
 /**
  * Build the MCP server instance and wire each exposed tool to the
@@ -437,6 +467,27 @@ export function mountMcpServer({ app, runMacro, ctxFor, authMW, opsDeps, db, dbF
         }
       };
 
+      // The SDK validates tool arguments against the zod schemas
+      // before the handler runs, so malformed provisioning calls
+      // would otherwise leave no audit row. Pre-check the shape,
+      // audit failures (throttled in the audit layer), and still let
+      // the SDK produce its own validation response.
+      const auditInvalidOpsArgs = (boundActor) => {
+        for (const call of toolCallsInBody(req.body)) {
+          if (!call.name.startsWith("concord.ops.")) continue;
+          const verdict = validateOpsToolArgs(call.name, call.args);
+          if (!verdict.ok) {
+            auditOpsGuardDenial(
+              opsDbFor(req),
+              identifiedOps || auth?.actor || boundActor || null,
+              call.name,
+              call.args && typeof call.args === "object" ? call.args : {},
+              verdict.error,
+            );
+          }
+        }
+      };
+
       if (incomingSid && sessions.has(incomingSid)) {
         const slot = sessions.get(incomingSid);
         // Session actor is bound at initialize and never swaps. An
@@ -451,6 +502,8 @@ export function mountMcpServer({ app, runMacro, ctxFor, authMW, opsDeps, db, dbF
           method: req.method,
         });
         if (!verdict.allow) { denySession(verdict, slot.boundActor || null); return; }
+        slot.lastSeen = Date.now();
+        auditInvalidOpsArgs(slot.boundActor || null);
         if (slot.boundActor) _mcpActors.set(incomingSid, slot.boundActor);
         else _mcpActors.delete(incomingSid);
         await slot.transport.handleRequest(req, res, req.body);
@@ -475,6 +528,22 @@ export function mountMcpServer({ app, runMacro, ctxFor, authMW, opsDeps, db, dbF
           bound, authActor: boundActor, authorizationPresent, body: req.body, method: req.method,
         });
         if (!verdict.allow) { denySession(verdict, boundActor); return; }
+        sweepMcpSessions();
+        if (sessions.size >= mcpMaxSessions()) {
+          if (identifiedOps) {
+            auditOpsGuardDenial(opsDbFor(req), identifiedOps,
+              "concord.ops.session", {}, "mcp_session_limit");
+          }
+          if (!res.headersSent) {
+            res.status(429).json({
+              jsonrpc: "2.0",
+              error: { code: -32000, message: "mcp_session_limit" },
+              id: null,
+            });
+          }
+          return;
+        }
+        auditInvalidOpsArgs(boundActor);
         const sessionId = `s_${Date.now()}_${randomBytes(12).toString("hex")}`;
         if (boundActor) _mcpActors.set(sessionId, boundActor);
         const server = buildMcpServer({ runMacro, ctxFor, opsDeps });
@@ -482,7 +551,10 @@ export function mountMcpServer({ app, runMacro, ctxFor, authMW, opsDeps, db, dbF
           sessionIdGenerator: () => sessionId,
           enableJsonResponse: true,
           onsessioninitialized: (sid) => {
-            sessions.set(sid, { transport, server, bound, boundActor });
+            sessions.set(sid, {
+              transport, server, bound, boundActor,
+              createdAt: Date.now(), lastSeen: Date.now(),
+            });
           },
         });
         transport.onclose = () => {
@@ -490,7 +562,10 @@ export function mountMcpServer({ app, runMacro, ctxFor, authMW, opsDeps, db, dbF
           _mcpActors.delete(sessionId);
           try { server.close?.(); } catch { /* ignore */ }
         };
-        sessions.set(sessionId, { transport, server, bound, boundActor });
+        sessions.set(sessionId, {
+          transport, server, bound, boundActor,
+          createdAt: Date.now(), lastSeen: Date.now(),
+        });
         await server.connect(transport);
         await transport.handleRequest(req, res, req.body);
         return;

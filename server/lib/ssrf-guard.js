@@ -114,14 +114,30 @@ function isIPv4MappedIPv6(ip) {
   return null;
 }
 
+function embeddedIPv4(hi, lo) {
+  return `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
+}
+
 function isPrivateIPv6(ip) {
   const s = normalizeIPv6(ip);
-  if (s === "::1" || s === "::") return true;                  // loopback, unspecified
-  if (s.startsWith("fe80:") || s.startsWith("fe8") || s.startsWith("fe9") || s.startsWith("fea") || s.startsWith("feb")) return true; // link-local
-  if (s.startsWith("fc") || s.startsWith("fd")) return true;   // unique-local fc00::/7
-  if (s.startsWith("ff")) return true;                         // multicast
-  // Cloud metadata over IPv6 (AWS/GCP/Azure)
-  if (s === "fd00:ec2::254") return true;
+  const g = ipv6Groups(s);
+  if (!g) return true; // malformed IPv6 text: reject defensively
+  // ::/96 — unspecified, loopback, and the deprecated IPv4-compatible
+  // form (::127.0.0.1, ::7f00:1). No legitimate public target lives
+  // here, and stacks that still translate it reach the embedded v4.
+  if (g[0] === 0 && g[1] === 0 && g[2] === 0 && g[3] === 0 && g[4] === 0 && g[5] === 0) return true;
+  if ((g[0] & 0xffc0) === 0xfe80) return true;                 // link-local fe80::/10
+  if ((g[0] & 0xffc0) === 0xfec0) return true;                 // site-local fec0::/10 (deprecated)
+  if ((g[0] & 0xfe00) === 0xfc00) return true;                 // unique-local fc00::/7 (incl. cloud metadata fd00:ec2::254)
+  if ((g[0] & 0xff00) === 0xff00) return true;                 // multicast ff00::/8
+  if (g[0] === 0x2001 && g[1] === 0x0db8) return true;         // documentation 2001:db8::/32
+  if (g[0] === 0x0100 && g[1] === 0 && g[2] === 0 && g[3] === 0) return true; // discard-only 100::/64
+  // 6to4 2002::/16 embeds an IPv4 in bits 16-48 (2002:7f00:1:: is
+  // 127.0.0.1): a private embedded address is private; a public one
+  // is the prefix's designed function and stays reachable.
+  if (g[0] === 0x2002 && isPrivateIPv4(embeddedIPv4(g[1], g[2]))) return true;
+  // Teredo 2001:0000::/32 embeds the server IPv4 in bits 32-64.
+  if (g[0] === 0x2001 && g[1] === 0 && isPrivateIPv4(embeddedIPv4(g[2], g[3]))) return true;
   // IPv4-mapped — check the embedded v4
   const mapped = isIPv4MappedIPv6(s);
   if (mapped && isPrivateIPv4(mapped)) return true;
@@ -479,7 +495,12 @@ export async function fetchWithPinnedIp(check, init = {}) {
 
       const location = res.headers?.get?.("location");
       if (!REDIRECT_STATUSES.has(res.status) || !location) {
-        return await capResponseBody(res, maxBytes);
+        const finalRes = await capResponseBody(res, maxBytes);
+        // Response.url is read-only and a body-capped copy loses it;
+        // stamp the final (post-redirect) URL so callers can record
+        // the true source instead of the first hop.
+        try { Object.defineProperty(finalRes, "url", { value: currentCheck.url }); } catch { /* url stamp is best-effort */ }
+        return finalRes;
       }
       if (hop >= SSRF_MAX_REDIRECT_HOPS) {
         throw ssrfError("SSRF_TOO_MANY_REDIRECTS", `more than ${SSRF_MAX_REDIRECT_HOPS} redirect hops`);

@@ -122,13 +122,28 @@ const SCHEMA_SQL = `
   CREATE INDEX IF NOT EXISTS idx_ops_checkout_business ON ops_checkout_sessions(business_id, created_at);
 `;
 
+// Schema DDL runs once per database object, not per request: every
+// dispatch/identify/audit path calls ensureOpsSchema, and CREATE TABLE
+// IF NOT EXISTS + PRAGMA on each call is a needless write-lock hazard
+// under load. Migrations pass force (and forget on down) because they
+// deliberately create/drop the tables on a live handle.
+const _schemaReady = new WeakSet();
+
 /** Create the provisioning tables when absent (migration fallback). */
-export function ensureOpsSchema(db) {
+export function ensureOpsSchema(db, opts = {}) {
+  if (!db) return;
+  if (_schemaReady.has(db) && !opts.force) return;
   db.exec(SCHEMA_SQL);
   // Additive column for audit rows where the probing actor is a plain
   // (non-operator) user: identifiable, but not an operator_id.
   const cols = db.prepare("PRAGMA table_info(ops_audit)").all().map((c) => c.name);
   if (!cols.includes("actor_id")) db.exec("ALTER TABLE ops_audit ADD COLUMN actor_id TEXT");
+  _schemaReady.add(db);
+}
+
+/** Forget the cached schema state after a migration drops the tables. */
+export function forgetOpsSchema(db) {
+  if (db) _schemaReady.delete(db);
 }
 
 const nowSec = (deps) => Math.floor((deps?.now ? deps.now() : Date.now()) / 1000);
@@ -210,7 +225,7 @@ export function identifyOperatorKey(db, authorization) {
   const row = db.prepare("SELECT * FROM ops_operator_keys WHERE key_hash = ?").get(sha256(raw));
   if (!row) return null;
   const actor = actorFromKeyRow(row);
-  return { ...actor, revokedAt: row.revoked_at || null };
+  return { ...actor, revokedAt: row.revoked_at || null, lastUsedAt: row.last_used_at || null };
 }
 
 /**
@@ -222,12 +237,16 @@ export function identifyOperatorKey(db, authorization) {
 export function validateOperatorKey(db, authorization, deps = {}) {
   const identified = identifyOperatorKey(db, authorization);
   if (!identified || identified.revokedAt) return null;
-  const { revokedAt: _revokedAt, ...actor } = identified;
+  const { revokedAt: _revokedAt, lastUsedAt, ...actor } = identified;
   if (!actor.scopes.includes(OPS_SCOPE)) return null;
-  const row = { key_id: actor.keyId };
-  try {
-    db.prepare("UPDATE ops_operator_keys SET last_used_at = ? WHERE key_id = ?").run(nowSec(deps), row.key_id);
-  } catch { /* last-used is bookkeeping only */ }
+  // last_used_at is bookkeeping: refresh at most once a minute per key
+  // instead of writing on every MCP request.
+  const ts = nowSec(deps);
+  if (!lastUsedAt || ts - lastUsedAt >= 60) {
+    try {
+      db.prepare("UPDATE ops_operator_keys SET last_used_at = ? WHERE key_id = ?").run(ts, actor.keyId);
+    } catch { /* last-used is bookkeeping only */ }
+  }
   return actor;
 }
 
@@ -337,6 +356,7 @@ function isLocalHostName(hostname) {
  * browsers, never fetched server-side, so shape is its whole check.
  */
 function checkPublicHttpsUrlShape(rawUrl) {
+  if (typeof rawUrl !== "string" || rawUrl.length > 2048) return fail("url_too_long");
   let url;
   try { url = new URL(String(rawUrl)); } catch { return fail("invalid_url"); }
   if (url.protocol !== "https:") return fail("url_must_be_https");
@@ -353,14 +373,30 @@ async function assertPublicHttpsUrl(rawUrl, deps) {
   const shape = checkPublicHttpsUrlShape(rawUrl);
   if (!shape.ok) return shape;
   if (typeof deps.lookup === "function") {
-    if (net.isIP(shape.host)) return shape;
+    if (net.isIP(shape.host)) {
+      return {
+        ...shape,
+        check: {
+          ok: true, url: shape.url.toString(), hostname: shape.host,
+          resolvedIp: shape.host, family: net.isIP(shape.host), parsed: shape.url,
+        },
+      };
+    }
     // Test seam: injected resolution must still classify every answer.
     let addresses;
     try { addresses = await deps.lookup(shape.host); } catch { return fail("url_dns_failed"); }
     if (!addresses?.length || addresses.some((a) => isPrivateIpAddress(a.address || a))) {
       return fail("url_host_not_allowed");
     }
-    return shape;
+    const first = addresses[0];
+    const resolvedIp = first.address || first;
+    return {
+      ...shape,
+      check: {
+        ok: true, url: shape.url.toString(), hostname: shape.host,
+        resolvedIp, family: net.isIP(resolvedIp) === 6 ? 6 : 4, parsed: shape.url,
+      },
+    };
   }
   const check = await validateSafeFetchUrl(shape.url.toString(), OPS_FETCH_VALIDATE_OPTS);
   if (!check.ok) return fail("url_host_not_allowed");
@@ -428,7 +464,9 @@ async function fetchKnowledgeUrl(rawUrl, deps, maxBytes) {
     if (!body.ok) return body;
     const content = extractKnowledgeText(body.text, type);
     if (!content) return fail("knowledge_empty");
-    return { ok: true, content, source_url: res.url || checked.url.toString() };
+    const sourceUrl = res.url || checked.url.toString();
+    if (sourceUrl.length > 2048) return fail("url_too_long");
+    return { ok: true, content, source_url: sourceUrl };
   }
 
   // Injected-fetch path (tests): same validation per hop, manual
@@ -476,7 +514,15 @@ function businessCreate(db, actor, args, deps) {
   if (!owner) return fail("invalid_owner_contact");
   if (!escalation) return fail("invalid_escalation_contact");
   if (!hours) return fail("invalid_hours");
+  const maxBusinesses = deps.maxBusinessesPerOperator
+    || envInt("OPS_BUSINESSES_MAX_PER_OPERATOR", 200);
   const ts = nowSec(deps);
+  // Cap check and insert in one transaction so concurrent creates
+  // cannot both pass under the per-operator business cap.
+  const insert = () => {
+    const owned = db.prepare("SELECT COUNT(*) AS n FROM ops_businesses WHERE operator_id = ?")
+      .get(actor.operatorId).n;
+    if (owned >= maxBusinesses) return fail("business_limit_reached", { limit: maxBusinesses });
   // Slug/id collisions retry with fresh randomness instead of failing
   // the create; only uniqueness conflicts are retried.
   for (let attempt = 0; attempt < 8; attempt++) {
@@ -494,21 +540,41 @@ function businessCreate(db, actor, args, deps) {
       if (!/UNIQUE constraint failed/.test(String(err?.message || err)) || attempt === 7) throw err;
     }
   }
-  return fail("business_create_failed");
+    return fail("business_create_failed");
+  };
+  return typeof db.transaction === "function" ? db.transaction(insert)() : insert();
+}
+
+// Slim list entries only: full records (contacts, hours, config with
+// never-say phrases) blow the MCP host's 16k tool-result cap at any
+// useful page size and get truncated into a useless preview. Detail
+// stays available per business through status/configure. Worst-case
+// entry (120-char name, 60-char type) is ~400 chars serialized, so a
+// 25-row page stays under the cap with room to spare.
+function slimBusiness(row) {
+  return {
+    business_id: row.business_id,
+    slug: row.slug,
+    name: row.name,
+    type: row.type,
+    payment_status: row.payment_status,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+  };
 }
 
 function businessList(db, actor, args = {}) {
   const limitRaw = Number(args.limit);
   const offsetRaw = Number(args.offset);
-  const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? Math.min(Math.floor(limitRaw), 100) : 50;
+  const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? Math.min(Math.floor(limitRaw), 25) : 20;
   const offset = Number.isFinite(offsetRaw) && offsetRaw > 0 ? Math.floor(offsetRaw) : 0;
   const total = db.prepare("SELECT COUNT(*) AS n FROM ops_businesses WHERE operator_id = ?")
     .get(actor.operatorId).n;
   const rows = db.prepare(
-    "SELECT * FROM ops_businesses WHERE operator_id = ? ORDER BY created_at, business_id LIMIT ? OFFSET ?",
+    "SELECT * FROM ops_businesses WHERE operator_id = ? ORDER BY created_at, rowid LIMIT ? OFFSET ?",
   ).all(actor.operatorId, limit, offset);
   const nextOffset = offset + rows.length < total ? offset + rows.length : null;
-  return { ok: true, businesses: rows.map(publicBusiness), total, limit, offset, next_offset: nextOffset };
+  return { ok: true, businesses: rows.map(slimBusiness), total, limit, offset, next_offset: nextOffset };
 }
 
 function agentConfigure(db, actor, args, deps) {
@@ -654,7 +720,7 @@ async function knowledgeAdd(db, actor, args, deps) {
     db.prepare(
       "INSERT INTO ops_knowledge (id, business_id, operator_id, kind, source_url, content, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
     ).run(id, row.business_id, actor.operatorId, kind, sourceUrl, content, nowSec(deps));
-    return { ok: true, business_id: row.business_id, knowledge_id: id, kind, chars: content.length };
+    return { ok: true, business_id: row.business_id, knowledge_id: id, kind, chars: content.length, source_url: sourceUrl };
   };
   return typeof db.transaction === "function" ? db.transaction(insert)() : insert();
 }
@@ -673,11 +739,17 @@ function tokens(text) {
 function applyNeverSay(text, phrases) {
   let out = String(text || "");
   for (const phrase of phrases || []) {
-    const words = String(phrase).split(/[^A-Za-z0-9]+/).filter(Boolean);
-    if (!words.length) continue;
-    const pattern = words
-      .map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
-      .join("[^A-Za-z0-9]+");
+    // Match the phrase's alphanumeric characters with any run of
+    // non-alphanumerics between them: "secret recipe", "SECRET   RECIPE",
+    // "secret-recipe", and the spaced/dotted evasions "S E C R E T
+    // R E C I P E" / "s.e.c.r.e.t" all collapse to the same pattern.
+    // Intervening letters still block a match, so ordinary prose that
+    // merely contains the letters in order is untouched.
+    const chars = String(phrase).split(/[^A-Za-z0-9]+/).filter(Boolean).join("").split("");
+    if (!chars.length) continue;
+    const pattern = chars
+      .map((c) => c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+      .join("[^A-Za-z0-9]*");
     out = out.replace(new RegExp(`(?<![A-Za-z0-9])${pattern}(?![A-Za-z0-9])`, "gi"), "[removed]");
   }
   return out;
@@ -701,7 +773,7 @@ async function agentTest(db, actor, args, deps) {
   if (typeof deps.answerer === "function") {
     const viaGateway = await deps.answerer({ business, question, knowledge });
     if (viaGateway?.answer) {
-      const filtered = applyNeverSay(String(viaGateway.answer), neverSay).trim();
+      const filtered = applyNeverSay(String(viaGateway.answer), neverSay).trim().slice(0, 4000);
       if (filtered && filtered !== "[removed]") {
         return { ok: true, business_id: row.business_id, answer: filtered, source: "gateway", escalated: false };
       }
@@ -750,7 +822,7 @@ async function agentTest(db, actor, args, deps) {
   const numbersGrounded = best && questionNumbers.every((n) => best.text.includes(n));
   const negated = NEGATION_RE.test(question) || (best && NEGATION_RE.test(best.text));
   if (strongOverlap && numbersGrounded && !negated) {
-    const answer = applyNeverSay(best.text, neverSay);
+    const answer = applyNeverSay(best.text, neverSay).slice(0, 4000);
     return { ok: true, business_id: row.business_id, answer, source: best.source, escalated: false };
   }
 
@@ -765,9 +837,12 @@ async function agentTest(db, actor, args, deps) {
     ).run(escalationId, row.business_id, actor.operatorId, question, nowSec(deps));
   }
   const contactName = business.escalation_contact?.name;
+  // Honest implication: the question is logged as an escalation row
+  // for the operator to see in status — nobody has been notified yet,
+  // and the answer must not claim otherwise.
   const answer = applyNeverSay(contactName
-    ? `I don't have that information yet. I've passed your question to ${contactName}, who can help.`
-    : "I don't have that information yet. I've passed your question to the team, who can help.", neverSay);
+    ? `I don't have that information yet. Your question has been logged as an escalation for ${contactName} to review.`
+    : "I don't have that information yet. Your question has been logged as an escalation for the team to review.", neverSay);
   return {
     ok: true,
     business_id: row.business_id,
@@ -775,6 +850,7 @@ async function agentTest(db, actor, args, deps) {
     source: "escalation",
     escalated: true,
     escalation_id: escalationId,
+    escalation_notified: false,
   };
 }
 
@@ -796,10 +872,45 @@ function moneyLive(deps) {
     : process.env.CONCORD_MONEY_LIVE === "1";
 }
 
-function checkoutSessionsOf(db, businessId, limit = 10) {
+// Checkout history is ordered by rowid (insertion order): created_at
+// has one-second resolution and session ids are provider-random, so
+// neither can order same-second sessions truthfully.
+function checkoutSessionsOf(db, businessId, limit = 25) {
   return db.prepare(
-    "SELECT * FROM ops_checkout_sessions WHERE business_id = ? ORDER BY created_at DESC, session_id DESC LIMIT ?",
+    "SELECT * FROM ops_checkout_sessions WHERE business_id = ? ORDER BY rowid DESC LIMIT ?",
   ).all(businessId, limit);
+}
+
+// Still-payable / still-settling sessions: open, or complete with an
+// unpaid async payment that may yet land. Terminal expired/canceled
+// and paid sessions need no refresh.
+function openCheckoutSessions(db, businessId, limit) {
+  return db.prepare(
+    `SELECT * FROM ops_checkout_sessions WHERE business_id = ?
+       AND COALESCE(payment_status, '') != 'paid'
+       AND COALESCE(status, '') NOT IN ('expired', 'canceled')
+     ORDER BY rowid DESC LIMIT ?`,
+  ).all(businessId, limit);
+}
+
+function checkoutRefreshMax(deps) {
+  const n = deps.checkoutRefreshMax || envInt("OPS_CHECKOUT_REFRESH_MAX", 100);
+  return Math.min(Math.max(Math.floor(n) || 100, 1), 500);
+}
+
+function pruneCheckoutHistory(db, businessId, deps) {
+  const cap = deps.checkoutHistoryMax || envInt("OPS_CHECKOUT_HISTORY_MAX", 100);
+  // Terminal unpaid rows beyond the newest `cap` are pruned; paid rows
+  // (payment proof) and open rows are never deleted here.
+  db.prepare(
+    `DELETE FROM ops_checkout_sessions
+      WHERE business_id = ? AND COALESCE(payment_status, '') != 'paid'
+        AND status IN ('expired', 'canceled')
+        AND rowid NOT IN (
+          SELECT rowid FROM ops_checkout_sessions
+           WHERE business_id = ? ORDER BY rowid DESC LIMIT ?
+        )`,
+  ).run(businessId, businessId, cap);
 }
 
 function publicCheckoutSession(row) {
@@ -832,19 +943,102 @@ function sessionBelongsToBusiness(session, row, historyRow) {
 }
 
 /**
- * Refresh every still-open recorded checkout session (bounded), not
- * just the latest: paying an older link after a newer one was issued
- * still lands. Money off means the provider is never contacted.
- * Returns { paid, mismatch } and updates history + business rows.
+ * Expire every still-open session for a business (optionally sparing
+ * one) provider-side, so at most one payable link ever exists and a
+ * paid business cannot be charged again through a stale link. A
+ * session that turns out paid while expiring marks the business paid.
+ * Returns { ok, paid, expired, failed } — ok=false means at least one
+ * session may still be payable and the caller must not mint another.
+ */
+async function expireOpenCheckoutSessions(db, row, stripe, deps, { exceptSessionId = null } = {}) {
+  const result = { ok: true, paid: false, expired: 0, failed: [] };
+  const limit = checkoutRefreshMax(deps);
+  const totalOpen = db.prepare(
+    `SELECT COUNT(*) AS n FROM ops_checkout_sessions WHERE business_id = ?
+       AND COALESCE(payment_status, '') != 'paid'
+       AND COALESCE(status, '') NOT IN ('expired', 'canceled')`,
+  ).get(row.business_id).n;
+  if (totalOpen - (exceptSessionId ? 1 : 0) > limit) {
+    // More open sessions than one sweep may expire: refuse rather
+    // than leave an unknown payable link behind.
+    result.ok = false;
+    result.failed.push("too_many_open_sessions");
+    return result;
+  }
+  const open = openCheckoutSessions(db, row.business_id, limit + 1)
+    .filter((h) => h.session_id !== exceptSessionId);
+  // Legacy single-session pointer with no history row.
+  if (row.checkout_session_id && row.checkout_session_id !== exceptSessionId
+    && !open.some((h) => h.session_id === row.checkout_session_id)
+    && !db.prepare("SELECT 1 FROM ops_checkout_sessions WHERE session_id = ?").get(row.checkout_session_id)) {
+    open.push({ session_id: row.checkout_session_id, plan: null, legacy: true });
+  }
+  if (!open.length) return result;
+  if (typeof stripe?.checkout?.sessions?.expire !== "function") {
+    result.ok = false;
+    result.failed.push(...open.map((h) => h.session_id));
+    return result;
+  }
+  const ts = nowSec(deps);
+  for (const h of open) {
+    let session = null;
+    try {
+      session = await stripe.checkout.sessions.expire(h.session_id);
+    } catch {
+      // Expire refuses paid/complete sessions: read the truth back.
+      try { session = await stripe.checkout.sessions.retrieve(h.session_id); } catch { session = null; }
+      if (!session) { result.ok = false; result.failed.push(h.session_id); continue; }
+    }
+    if (session && !sessionBelongsToBusiness(session, row, h.legacy ? null : h)) {
+      result.ok = false;
+      result.failed.push(h.session_id);
+      continue;
+    }
+    const status = session?.status || "expired";
+    const paymentStatus = session?.payment_status || h.payment_status || "unpaid";
+    if (!h.legacy) {
+      db.prepare("UPDATE ops_checkout_sessions SET status = ?, payment_status = ?, updated_at = ? WHERE session_id = ?")
+        .run(status, paymentStatus, ts, h.session_id);
+    }
+    if (paymentStatus === "paid") {
+      db.prepare("UPDATE ops_businesses SET payment_status = 'paid', updated_at = ? WHERE business_id = ?")
+        .run(ts, row.business_id);
+      result.paid = true;
+    } else if (status === "expired" || status === "canceled" || status === "complete") {
+      result.expired += 1;
+    } else {
+      result.ok = false;
+      result.failed.push(h.session_id);
+    }
+  }
+  return result;
+}
+
+/**
+ * Refresh every still-open recorded checkout session (bounded at a
+ * sane cap well past ten, queried by openness — not by recency — so
+ * an old open link beyond the newest page is still checked). Once
+ * any session is paid, the remaining open sessions are expired so
+ * the business cannot be charged twice. Money off means the provider
+ * is never contacted. Returns { paid, mismatch, expireFailed }.
  */
 async function refreshCheckoutSessions(db, row, deps) {
-  const result = { paid: row.payment_status === "paid", mismatch: false };
-  if (result.paid || !moneyLive(deps)) return result;
-  const history = checkoutSessionsOf(db, row.business_id, 10)
-    .filter((h) => h.payment_status !== "paid" && h.status !== "expired" && h.status !== "canceled");
+  const result = { paid: row.payment_status === "paid", mismatch: false, expireFailed: false };
+  if (!moneyLive(deps)) return result;
+  let stripe;
+  try { stripe = await resolveStripe(deps); } catch { return result; }
+  if (!stripe?.checkout?.sessions?.retrieve) return result;
+  if (result.paid) {
+    // Already paid: still sweep stale payable links shut.
+    const swept = await expireOpenCheckoutSessions(db, row, stripe, deps);
+    result.expireFailed = !swept.ok;
+    pruneCheckoutHistory(db, row.business_id, deps);
+    return result;
+  }
+  const history = openCheckoutSessions(db, row.business_id, checkoutRefreshMax(deps));
   // Legacy single-session rows from before history existed.
-  if (row.checkout_session_id && !history.some((h) => h.session_id === row.checkout_session_id)
-    && !checkoutSessionsOf(db, row.business_id, 10).some((h) => h.session_id === row.checkout_session_id)) {
+  if (row.checkout_session_id
+    && !db.prepare("SELECT 1 FROM ops_checkout_sessions WHERE session_id = ?").get(row.checkout_session_id)) {
     history.push({
       session_id: row.checkout_session_id, business_id: row.business_id,
       operator_id: row.operator_id, plan: null, add_ons_json: "[]",
@@ -853,16 +1047,13 @@ async function refreshCheckoutSessions(db, row, deps) {
     });
   }
   if (!history.length) return result;
-  let stripe;
-  try { stripe = await resolveStripe(deps); } catch { return result; }
-  if (!stripe?.checkout?.sessions?.retrieve) return result;
   const ts = nowSec(deps);
   let anyOpen = false;
   for (const h of history) {
     let session;
-    try { session = await stripe.checkout.sessions.retrieve(h.session_id); } catch { continue; }
-    if (!session) continue;
-    if (!sessionBelongsToBusiness(session, row, h)) { result.mismatch = true; continue; }
+    try { session = await stripe.checkout.sessions.retrieve(h.session_id); } catch { anyOpen = true; continue; }
+    if (!session) { anyOpen = true; continue; }
+    if (!sessionBelongsToBusiness(session, row, h)) { result.mismatch = true; anyOpen = true; continue; }
     if (!h.legacy) {
       db.prepare("UPDATE ops_checkout_sessions SET status = ?, payment_status = ?, updated_at = ? WHERE session_id = ?")
         .run(session.status || h.status, session.payment_status || h.payment_status, ts, h.session_id);
@@ -875,13 +1066,14 @@ async function refreshCheckoutSessions(db, row, deps) {
       anyOpen = true;
     }
   }
-  if (!result.paid) {
-    const next = anyOpen ? "checkout_created" : "unpaid";
-    if (row.payment_status === "checkout_created" && next === "unpaid") {
-      db.prepare("UPDATE ops_businesses SET payment_status = 'unpaid', updated_at = ? WHERE business_id = ? AND payment_status != 'paid'")
-        .run(ts, row.business_id);
-    }
+  if (result.paid) {
+    const swept = await expireOpenCheckoutSessions(db, row, stripe, deps);
+    result.expireFailed = !swept.ok;
+  } else if (!anyOpen && row.payment_status === "checkout_created") {
+    db.prepare("UPDATE ops_businesses SET payment_status = 'unpaid', updated_at = ? WHERE business_id = ? AND payment_status != 'paid'")
+      .run(ts, row.business_id);
   }
+  pruneCheckoutHistory(db, row.business_id, deps);
   return result;
 }
 
@@ -889,7 +1081,6 @@ async function checkoutLink(db, actor, args, deps) {
   let row = ownBusiness(db, actor, args.business_id);
   if (!row) return fail("business_not_found");
   if (!moneyLive(deps)) return fail("payments_not_enabled");
-  if (row.payment_status === "paid") return fail("already_paid");
   const plan = cleanString(args.plan, 80);
   if (!plan) return fail("invalid_plan");
   const addOnsRaw = args.add_ons ?? args.addons ?? [];
@@ -914,20 +1105,28 @@ async function checkoutLink(db, actor, args, deps) {
   const effectivePlan = effectiveNames[0];
   const effectiveAddOns = effectiveNames.slice(1);
 
-  // Prior links first: if an older link was already paid, refuse; if
-  // an identical open link exists, hand back that same link instead
-  // of minting a second payable session for the same selection.
+  // Prior links first: refresh every open session; a paid one (or a
+  // stale payable link that cannot be expired) refuses new minting.
   const refreshed = await refreshCheckoutSessions(db, row, deps);
   if (refreshed.paid) return fail("already_paid");
   row = ownBusiness(db, actor, args.business_id);
+  const stripe = await resolveStripe(deps);
+  if (!stripe?.checkout?.sessions?.create) return fail("payments_not_configured");
+
+  // Identical open link: hand back that same link instead of minting
+  // a second payable session — after expiring any other open links,
+  // so exactly one payable session exists either way.
   const signature = (p, addOns) => `${p}|${[...addOns].sort().join(",")}`;
   const wantedSignature = signature(effectivePlan, effectiveAddOns);
-  for (const h of checkoutSessionsOf(db, row.business_id, 10)) {
+  for (const h of openCheckoutSessions(db, row.business_id, checkoutRefreshMax(deps))) {
     let hAddOns = [];
     try { hAddOns = JSON.parse(h.add_ons_json || "[]"); } catch { hAddOns = []; }
-    if (h.checkout_url && h.payment_status !== "paid"
-      && h.status !== "expired" && h.status !== "canceled" && h.status !== "complete"
+    if (h.checkout_url && h.status !== "complete"
       && signature(h.plan, hAddOns) === wantedSignature) {
+      const swept = await expireOpenCheckoutSessions(db, row, stripe, deps,
+        { exceptSessionId: h.session_id });
+      if (swept.paid) return fail("already_paid");
+      if (!swept.ok) return fail("checkout_supersede_failed");
       return {
         ok: true, business_id: row.business_id, checkout_url: h.checkout_url,
         session_id: h.session_id, reused: true,
@@ -935,14 +1134,22 @@ async function checkoutLink(db, actor, args, deps) {
     }
   }
 
-  const stripe = await resolveStripe(deps);
-  if (!stripe?.checkout?.sessions?.create) return fail("payments_not_configured");
+  // New selection supersedes every open link: expire them all
+  // provider-side first. If any may still be payable, mint nothing —
+  // two live links is a double-charge waiting to happen.
+  const swept = await expireOpenCheckoutSessions(db, row, stripe, deps);
+  if (swept.paid) return fail("already_paid");
+  if (!swept.ok) return fail("checkout_supersede_failed");
+
   const base = (process.env.CONCORD_PUBLIC_URL || "https://concord-os.org").replace(/\/$/, "");
   const previousSessionId = checkoutSessionsOf(db, row.business_id, 1)[0]?.session_id || "none";
   const idempotencyKey = `ops-checkout-${sha256(`${row.business_id}|${wantedSignature}|${previousSessionId}`).slice(0, 40)}`;
+  const ttlMinutes = Math.min(1440, Math.max(30,
+    deps.checkoutTtlMinutes || envInt("OPS_CHECKOUT_TTL_MINUTES", 60)));
   const session = await stripe.checkout.sessions.create({
     mode: process.env.OPS_CHECKOUT_MODE || "subscription",
     line_items: lineItems,
+    expires_at: nowSec(deps) + ttlMinutes * 60,
     success_url: process.env.OPS_CHECKOUT_SUCCESS_URL || `${base}/checkout/success`,
     cancel_url: process.env.OPS_CHECKOUT_CANCEL_URL || `${base}/checkout/cancel`,
     client_reference_id: row.business_id,
@@ -961,16 +1168,30 @@ async function checkoutLink(db, actor, args, deps) {
          checkout_url, status, payment_status, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(session_id) DO UPDATE SET checkout_url = excluded.checkout_url,
-         status = excluded.status, payment_status = excluded.payment_status, updated_at = excluded.updated_at`,
+         status = excluded.status, payment_status = excluded.payment_status, updated_at = excluded.updated_at
+       WHERE ops_checkout_sessions.business_id = excluded.business_id`,
     ).run(session.id, row.business_id, actor.operatorId, effectivePlan,
       JSON.stringify(effectiveAddOns), session.url, session.status || "open",
       session.payment_status || "unpaid", ts, ts);
+    // A provider session id already recorded for another business must
+    // never be adopted by this one.
+    const recorded = db.prepare(
+      "SELECT business_id FROM ops_checkout_sessions WHERE session_id = ?",
+    ).get(session.id);
+    if (!recorded || recorded.business_id !== row.business_id) {
+      throw new Error("checkout_session_business_mismatch");
+    }
     // Never downgrade a business that got paid while we were creating.
     db.prepare(
       "UPDATE ops_businesses SET payment_status = 'checkout_created', checkout_session_id = ?, updated_at = ? WHERE business_id = ? AND payment_status != 'paid'",
     ).run(session.id, ts, row.business_id);
+    pruneCheckoutHistory(db, row.business_id, deps);
   };
-  if (typeof db.transaction === "function") db.transaction(record)(); else record();
+  try {
+    if (typeof db.transaction === "function") db.transaction(record)(); else record();
+  } catch {
+    return fail("payments_provider_error");
+  }
   return { ok: true, business_id: row.business_id, checkout_url: session.url, session_id: session.id };
 }
 
@@ -1023,6 +1244,11 @@ async function status(db, actor, args, deps) {
        MAX(CASE WHEN redeemed_by IS NOT NULL THEN redeemed_at END) AS last_redeemed_at
      FROM ops_pairings WHERE business_id = ?`,
   ).get(ts, row.business_id);
+  const latestRedeemed = db.prepare(
+    `SELECT redeemed_by, redeemed_at FROM ops_pairings
+      WHERE business_id = ? AND redeemed_by IS NOT NULL
+      ORDER BY redeemed_at DESC, rowid DESC LIMIT 1`,
+  ).get(row.business_id);
   const escalations = db.prepare(
     "SELECT COUNT(*) AS open FROM ops_escalations WHERE business_id = ? AND status = 'open'",
   ).get(row.business_id);
@@ -1036,9 +1262,15 @@ async function status(db, actor, args, deps) {
     payment_status: row.payment_status,
     payment_override: !!row.payment_override_by,
     checkout_session_id: row.checkout_session_id || null,
-    checkout_sessions: checkoutSessionsOf(db, row.business_id, 10).map(publicCheckoutSession),
+    checkout_sessions: checkoutSessionsOf(db, row.business_id, 25).map(publicCheckoutSession),
     ...(refreshed.mismatch ? { checkout_verification: "session_metadata_mismatch" } : {}),
-    pairing: { active_codes: pairing.active || 0, last_redeemed_at: pairing.last_redeemed_at || null },
+    ...(refreshed.expireFailed ? { checkout_supersede_pending: true } : {}),
+    pairing: {
+      active_codes: pairing.active || 0,
+      paired: !!latestRedeemed,
+      redeemed_by: latestRedeemed?.redeemed_by || null,
+      last_redeemed_at: pairing.last_redeemed_at || null,
+    },
     escalations: { open: escalations.open, recent },
   };
 }
@@ -1059,6 +1291,7 @@ const HANDLERS = {
 // least-recently-used, so key churn cannot grow it without limit.
 const _buckets = new Map();
 const _redeemAttempts = new Map();
+const _auditDenialBuckets = new Map();
 function evictRateBuckets(cap, nowMs) {
   if (_buckets.size < cap) return;
   for (const [key, bucket] of _buckets) {
@@ -1087,10 +1320,55 @@ function rateLimitOk(keyId, deps) {
   bucket.tokens -= 1;
   return true;
 }
-export function _resetOpsRateLimits() { _buckets.clear(); _redeemAttempts.clear(); }
+export function _resetOpsRateLimits() { _buckets.clear(); _redeemAttempts.clear(); _auditDenialBuckets.clear(); }
 export function _opsRateLimitSize() { return _buckets.size; }
 
-function audit(db, actor, tool, businessId, result, deps) {
+// Denial audit rows are throttled per identity+tool+error: session
+// denials and pairing-redeem failures are reachable by unauthenticated
+// or low-trust callers, so an unthrottled audit insert per attempt is
+// a table-flood vector. The denial itself always stands; only repeat
+// rows inside the window are suppressed. Successes always audit.
+function auditDenialAllowed(key, deps) {
+  const limit = deps.auditDenialPerMin || envInt("OPS_AUDIT_DENIAL_PER_MIN", 10);
+  const nowMs = deps.now ? deps.now() : Date.now();
+  let bucket = _auditDenialBuckets.get(key);
+  if (!bucket || nowMs - bucket.windowStart > 60000) {
+    if (_auditDenialBuckets.size >= 10000 && !_auditDenialBuckets.has(key)) {
+      const oldest = [..._auditDenialBuckets.entries()]
+        .sort((x, y) => x[1].windowStart - y[1].windowStart)[0];
+      if (oldest) _auditDenialBuckets.delete(oldest[0]);
+    }
+    bucket = { count: 0, windowStart: nowMs };
+    _auditDenialBuckets.set(key, bucket);
+  }
+  bucket.count += 1;
+  return bucket.count <= limit;
+}
+
+// Audit retention: rows older than OPS_AUDIT_RETENTION_DAYS (90) and
+// rows beyond OPS_AUDIT_MAX_ROWS (100000) are pruned, at most once per
+// OPS_AUDIT_PRUNE_INTERVAL_SEC (3600) per database, piggybacked on an
+// audit write that was happening anyway.
+const _auditPruneAt = new WeakMap();
+function maybePruneAudit(db, deps) {
+  const now = nowSec(deps);
+  const interval = deps.auditPruneIntervalSec !== undefined
+    ? deps.auditPruneIntervalSec
+    : envInt("OPS_AUDIT_PRUNE_INTERVAL_SEC", 3600);
+  if (interval > 0 && now - (_auditPruneAt.get(db) || 0) < interval) return;
+  _auditPruneAt.set(db, now);
+  const days = deps.auditRetentionDays || envInt("OPS_AUDIT_RETENTION_DAYS", 90);
+  const maxRows = deps.auditMaxRows || envInt("OPS_AUDIT_MAX_ROWS", 100000);
+  try {
+    db.prepare("DELETE FROM ops_audit WHERE created_at < ?").run(now - days * 86400);
+    db.prepare(
+      "DELETE FROM ops_audit WHERE rowid IN (SELECT rowid FROM ops_audit ORDER BY rowid DESC LIMIT -1 OFFSET ?)",
+    ).run(maxRows);
+  } catch { /* retention must not mask the tool result */ }
+}
+
+function audit(db, actor, tool, businessId, result, deps, opts = {}) {
+  if (!result.ok && opts.throttleKey && !auditDenialAllowed(opts.throttleKey, deps)) return;
   try {
     db.prepare(
       "INSERT INTO ops_audit (id, operator_id, key_id, actor_id, tool, business_id, result, error, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -1098,6 +1376,7 @@ function audit(db, actor, tool, businessId, result, deps) {
       actor?.userId || (actor?.operatorId ? `ops:${actor.operatorId}` : null),
       tool, businessId ? String(businessId).slice(0, 128) : null,
       result.ok ? "ok" : "error", result.ok ? null : result.error, nowSec(deps));
+    maybePruneAudit(db, deps);
   } catch { /* audit failure must not mask the tool result */ }
 }
 
@@ -1111,8 +1390,10 @@ export function auditOpsGuardDenial(db, actor, tool, args, error, deps = {}) {
   try {
     ensureOpsSchema(db);
     const code = String(error || "denied").split(":")[0].trim().slice(0, 80) || "denied";
+    const identity = actor?.keyId || actor?.operatorId || actor?.userId || "anonymous";
     audit(db, actor, String(tool).slice(0, 128),
-      typeof args?.business_id === "string" ? args.business_id : null, fail(code), deps);
+      typeof args?.business_id === "string" ? args.business_id : null, fail(code), deps,
+      { throttleKey: `guard|${identity}|${tool}|${code}` });
   } catch { /* denial still stands without its audit row */ }
 }
 
@@ -1125,7 +1406,13 @@ export async function dispatchOpsTool(db, actor, toolName, args = {}, deps = {})
   const businessId = typeof args?.business_id === "string" ? args.business_id : null;
   if (!db) return fail("database_unavailable");
   ensureOpsSchema(db);
-  const finish = (result) => { audit(db, actor, toolName, businessId, result, deps); return result; };
+  const finish = (result) => {
+    audit(db, actor, toolName, businessId, result, deps,
+      result.error === "rate_limited"
+        ? { throttleKey: `rate|${actor?.keyId || "anonymous"}|${toolName}` }
+        : {});
+    return result;
+  };
 
   if (!OPS_TOOL_NAMES.includes(toolName)) return finish(fail("unknown_tool"));
   if (!isOpsActor(actor)) return finish(fail("operator_scope_required"));
@@ -1193,7 +1480,8 @@ export function redeemPairingCode(db, code, { redeemedBy } = {}, deps = {}) {
   const redeemer = redeemedBy ? String(redeemedBy).slice(0, 200) : null;
   const finish = (result, row) => {
     audit(db, { operatorId: row?.operator_id || null, userId: redeemer },
-      "concord.ops.pairing.redeem", row?.business_id || null, result, deps);
+      "concord.ops.pairing.redeem", row?.business_id || null, result, deps,
+      { throttleKey: `redeem|${redeemer || "anonymous"}` });
     if (!result.ok && redeemer) noteRedeemFailure(redeemer, deps);
     if (result.ok && redeemer) _redeemAttempts.delete(redeemer);
     return result;
@@ -1224,7 +1512,119 @@ export function redeemPairingCode(db, code, { redeemedBy } = {}, deps = {}) {
  * otherwise the redeem result. Wired in routes/channels.js.
  */
 export function handlePairingStart(db, text, { redeemedBy } = {}, deps = {}) {
-  const match = /^\s*\/start(?:@[A-Za-z0-9_]+)?\s+pair_([A-Za-z0-9-]{8,32})\s*$/.exec(String(text || ""));
+  const match = PAIRING_START_RE.exec(String(text || ""));
   if (!match) return null;
   return redeemPairingCode(db, match[1], { redeemedBy }, deps);
+}
+
+const PAIRING_START_RE = /^\s*\/start(?:@[A-Za-z0-9_]+)?\s+pair_([A-Za-z0-9-]{8,32})\s*$/;
+
+/** True when a message is a pairing deep-link command (any chat type). */
+export function isPairingStartText(text) {
+  return PAIRING_START_RE.test(String(text || ""));
+}
+
+/**
+ * The business most recently paired to an owner identity
+ * (e.g. "telegram:<userId>"), or null. This is the routing binding
+ * redeem creates: later messages from that identity belong to the
+ * business agent, not the generic chat pipeline.
+ */
+export function pairedBusinessForIdentity(db, redeemedBy) {
+  if (!db || !redeemedBy) return null;
+  ensureOpsSchema(db);
+  return db.prepare(
+    `SELECT b.* FROM ops_pairings p
+       JOIN ops_businesses b ON b.business_id = p.business_id
+      WHERE p.redeemed_by = ? AND p.redeemed_at IS NOT NULL
+      ORDER BY p.redeemed_at DESC, p.rowid DESC LIMIT 1`,
+  ).get(String(redeemedBy).slice(0, 200)) || null;
+}
+
+/**
+ * Answer one message from a paired owner identity through the
+ * business agent (same honesty/never-say/escalation rules as
+ * agent.test). Returns null when the identity is not paired, so the
+ * caller falls through to its normal pipeline. Audited per message.
+ */
+export async function answerPairedBusinessMessage(db, redeemedBy, text, deps = {}) {
+  const row = pairedBusinessForIdentity(db, redeemedBy);
+  if (!row) return null;
+  const question = String(text || "").trim().slice(0, 1000);
+  if (!question) return null;
+  const actor = { operatorId: row.operator_id, userId: String(redeemedBy).slice(0, 200) };
+  const result = await agentTest(db, actor, { business_id: row.business_id, question }, deps);
+  audit(db, actor, "concord.ops.pairing.message", row.business_id, result, deps);
+  return { ...result, slug: row.slug, redeemed_by: actor.userId };
+}
+
+// Minimal argument-shape validation mirroring the MCP input schemas.
+// The SDK rejects malformed calls before the tool handler runs, so
+// without this pre-check those rejections would leave no audit row;
+// the host audits a failure here and still lets the SDK answer.
+const OPS_ARG_SPECS = {
+  "concord.ops.business.create": { required: { name: "string", type: "string", owner_contact: "object", escalation_contact: "object" }, hours: ["string", "object"] },
+  "concord.ops.business.list": { optional: { limit: "int", offset: "int" } },
+  "concord.ops.agent.configure": {
+    required: { business_id: "string" },
+    optional: { mode: "mode", branded_name: "nullable-string", greeting: "nullable-string", avatar_url: "nullable-string", tone: "nullable-string", never_say: "nullable-string-array" },
+  },
+  "concord.ops.knowledge.add": {
+    required: { business_id: "string" },
+    optional: { text: "string", url: "string", file: "object" },
+  },
+  "concord.ops.agent.test": { required: { business_id: "string", question: "string" } },
+  "concord.ops.checkout.link": {
+    required: { business_id: "string", plan: "string" },
+    optional: { add_ons: "string-array" },
+  },
+  "concord.ops.pairing.issue": { required: { business_id: "string" } },
+  "concord.ops.status": { required: { business_id: "string" } },
+};
+
+function argTypeOk(value, kind) {
+  switch (kind) {
+    case "string": return typeof value === "string";
+    case "number": return typeof value === "number" && Number.isFinite(value);
+    case "int": return Number.isInteger(value);
+    case "mode": return value === "shared" || value === "branded";
+    case "object": return !!value && typeof value === "object" && !Array.isArray(value);
+    case "nullable-string": return value === null || typeof value === "string";
+    case "string-array": return Array.isArray(value) && value.every((v) => typeof v === "string");
+    case "nullable-string-array":
+      return value === null || (Array.isArray(value) && value.every((v) => typeof v === "string"));
+    default: return true;
+  }
+}
+
+/**
+ * Validate provisioning tool arguments against the advertised schema
+ * shapes. Returns { ok: true } or { ok: false, error } where error is
+ * "invalid_arguments" (SDK would reject) or "unknown_tool".
+ */
+export function validateOpsToolArgs(toolName, args) {
+  const spec = OPS_ARG_SPECS[toolName];
+  if (!spec) return { ok: false, error: "unknown_tool" };
+  if (!args || typeof args !== "object" || Array.isArray(args)) {
+    return { ok: false, error: "invalid_arguments" };
+  }
+  for (const [field, kind] of Object.entries(spec.required || {})) {
+    if (!argTypeOk(args[field], kind)) return { ok: false, error: "invalid_arguments" };
+  }
+  for (const [field, kind] of Object.entries(spec.optional || {})) {
+    if (args[field] !== undefined && !argTypeOk(args[field], kind)) {
+      return { ok: false, error: "invalid_arguments" };
+    }
+  }
+  if (spec.hours && !spec.hours.some((kind) => argTypeOk(args.hours, kind))) {
+    return { ok: false, error: "invalid_arguments" };
+  }
+  if (toolName === "concord.ops.knowledge.add" && args.file !== undefined) {
+    for (const field of ["name", "content", "content_base64", "content_type"]) {
+      if (args.file[field] !== undefined && typeof args.file[field] !== "string") {
+        return { ok: false, error: "invalid_arguments" };
+      }
+    }
+  }
+  return { ok: true };
 }
