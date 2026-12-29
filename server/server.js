@@ -79,7 +79,7 @@ import { personaCreateDenial, personaModifyDenial, personaListVisible, personaPr
 import { lensUpdateDenial, lensOwnerlessDenial, isOwnerlessArtifact } from "./lib/lens-update-gate.js";
 import { applyBallot, findCommentInTree, countCommentTree, appendCommentTree, applyAward, toggleSavedBy } from "./lib/forum-interactions.js";
 import { marketplaceOwnerDenial, marketplaceBuyDenial } from "./lib/marketplace-action-gate.js";
-import { marketplaceLicenseDenial, actualContentInfo } from "./lib/asset-license-gate.js";
+import { marketplaceLicenseDenial, licenseGateCheckAsync, actualContentInfo } from "./lib/asset-license-gate.js";
 import { threadModerationDenial, threadDeleteNodeDenial } from "./lib/thread-node-gate.js";
 import { collabCouncilDenial } from "./lib/collab-council-gate.js";
 
@@ -20365,7 +20365,7 @@ const _SYSTEM_DTU_SOURCES = new Set([
  * System bookkeeping DTUs hidden from user-facing lists, search and brain
  * context. Megas and hypers are exempt: they are the compressed knowledge,
  * and they inherit source "system" / visibility "internal" from the lattice
- * members they absorb, which hid every one of them (Ramaj, 2026-10-27).
+ * members they absorb, which hid every one of them (owner, 2026-10-27).
  * Privacy (privateDtuHiddenFrom) is applied separately and still holds.
  */
 function _isHiddenSystemDtu(d) {
@@ -43747,7 +43747,9 @@ const MCP_TOOLS_REQUIRE_REAL_AUTH = new Set([
   "conkay_compile_brief",
   // Tools that return operator, account, vault, financial, or personal
   // data — real auth only; the public corpus reads (dtu_*/atlas_*/lens_*)
-  // and aggregate status tools stay anonymous by design.
+  // stay anonymous by design. Aggregate diagnostics/status tools
+  // (pod_*/schema_status/federation_peers/brain_status) are in this set
+  // too — they describe the deployment, not the public corpus.
   // (browser_check_coins and browser_check_rate_limits are in the
   // on-host-or-real tier: lib/mcp-local-guard.js.)
   "vault_stats",
@@ -43788,6 +43790,11 @@ const MCP_TOOLS_REQUIRE_REAL_AUTH = new Set([
   "capability_list_templates",
   "dila_status",
   "dila_workers",
+  "pod_status",
+  "schema_status",
+  "pod_schema_list",
+  "federation_peers",
+  "brain_status",
   "concordia_list_assemblies",
   // Tools that write state or act on the operator's behalf — real auth only.
   "vault_write",
@@ -49497,6 +49504,42 @@ function listedMediaMarketItems({ search, category } = {}) {
   return out;
 }
 
+
+// CI-17 material-licence gate for the DTU marketplace macros. The sold
+// content is the server-resolved DTU itself (STATE/db), never fields in
+// the request input: classification reads the DTU's provenance and the
+// hash is computed from the DTU's actual bytes / confined file, bound
+// to the generating user and to the hash recorded at list time.
+async function dtuLicenseGate(dtu, { sellerId = null, expectedHash = null, needContentHash = false } = {}) {
+  const artifact = {
+    meta: { ...(dtu?.meta || {}), tags: dtu?.marketplace?.tags || dtu?.meta?.tags || dtu?.tags || [] },
+    data: { kind: dtu?.marketplace?.contentType || dtu?.meta?.type || dtu?.type || null },
+  };
+  // Stable sold-content identity for DTUs without file/inline bytes:
+  // the content-bearing fields only (marketplace/volatile fields are
+  // excluded so listing itself does not change the hash).
+  const _hasBytes = !!(dtu?.meta?.glb_b64 || dtu?.artifact?.glb_b64
+    || dtu?.meta?.filePath || dtu?.filePath || dtu?.content);
+  const _stable = _hasBytes ? null : JSON.stringify({
+    title: dtu?.title || null, core: dtu?.core || null,
+    human: dtu?.human || null, artifact: dtu?.artifact || null,
+    content: dtu?.content || null, body: dtu?.body || null,
+    meta: dtu?.meta || null,
+  });
+  const opts = {
+    db, serverArtifact: dtu, sellerId, expectedHash, needContentHash,
+    fallbackContentBytes: _stable,
+    assetRef: dtu?.meta?.evoAssetId || dtu?.meta?.assetRef || null,
+  };
+  const { denied, classification: c } = await licenseGateCheckAsync(
+    artifact, { ...opts, needContentHash: true });
+  if (denied) return { denied };
+  return { denied: null, contentHash: c.actualContentHash, licenseClass: c.licenseClass };
+}
+function dtuOwnerId(dtu) {
+  return dtu?.ownerId || dtu?.meta?.owner || null;
+}
+
 register("marketplace", "list", async (ctx, input) => {
   const { dtuId, price, currency, contentType, title, description, tags, preview } = input || {};
   const dtu = resolveMarketplaceDtu(dtuId);
@@ -49512,7 +49555,7 @@ register("marketplace", "list", async (ctx, input) => {
   // concrete foreign owner" convention) so old unowned seed content stays
   // listable in single-user/local-first installs.
   const userId = ctx?.actor?.userId || ctx?.actor?.id;
-  if (dtu.ownerId && dtu.ownerId !== userId) {
+  if (dtuOwnerId(dtu) && dtuOwnerId(dtu) !== userId) {
     return { ok: false, error: "not_your_dtu" };
   }
   if (dtu.meta?.offerVersion || (musicPilot() && (dtu.meta?.type === "music_release" || contentType === "music_release"))) {
@@ -49525,6 +49568,9 @@ register("marketplace", "list", async (ctx, input) => {
   // Same rule as the public lattice: knowledge is checked before it goes on sale.
   const publishGate = publishGateDenial(dtu, { reviewedMusic: !!dtu.meta?.offerVersion });
   if (publishGate) return { ok: false, ...publishGate };
+  // CI-17: licence gate on the server-resolved DTU before it lists.
+  const _lic = await dtuLicenseGate(dtu, { sellerId: userId, needContentHash: true });
+  if (_lic.denied) return _lic.denied;
   // Owner private work may be local (dtu.create default) or personal (locker).
   // Block already-global / already-marketplace scopes from a second list path.
   // (Uploaded media DTUs are global/user by design — free listen-only path.)
@@ -49567,6 +49613,9 @@ register("marketplace", "list", async (ctx, input) => {
     seller: userId || dtu.meta?.createdBy,
     purchases: 0, rating: null, reviews: [],
     purchaseScopes: dtu.license?.listingScopes || [],
+    // Server-computed hash of the sold bytes; purchase re-verifies it.
+    serverContentHash: _lic.contentHash || null,
+    licenseClass: _lic.licenseClass || null,
   };
 
   return { ok: true, listing: dtu.marketplace };
@@ -49667,7 +49716,12 @@ register("marketplace", "relist", async (ctx, input) => {
     if (!offer || release.dtuId !== dtuId || offer.version !== dtu.meta.offerVersion ||
         distribution(db, offer).status !== "allow") return { ok: false, error: "distribution_review_required" };
   } else if (alternativeMusicDenial(dtu)) return alternativeMusicDenial(dtu);
-  if (dtu.ownerId && dtu.ownerId !== userId) return { ok: false, error: "not_listing_owner" };
+  if (dtuOwnerId(dtu) && dtuOwnerId(dtu) !== userId) return { ok: false, error: "not_listing_owner" };
+  const _lic = await dtuLicenseGate(dtu, {
+    sellerId: userId, expectedHash: dtu.marketplace.serverContentHash || null,
+  });
+  if (_lic.denied) return _lic.denied;
+  if (_lic.contentHash) dtu.marketplace.serverContentHash = _lic.contentHash;
   dtu.marketplace.listed = true;
   delete dtu.marketplace.withdrawnAt;
   if (dtu.meta?.offerVersion) STATE.dtus.set(dtuId, dtu);
@@ -49680,6 +49734,11 @@ register("marketplace", "purchase", async (ctx, input) => {
   if (!dtu?.marketplace?.listed) return { ok: false, error: "not_listed" };
   if (alternativeMusicDenial(dtu)) return { ok: false, error: "use_music_release_checkout" };
   if (dtu.marketplace.listenOnly) return { ok: false, error: "listen_only_listing" };
+  const _lic = await dtuLicenseGate(dtu, {
+    sellerId: dtu.marketplace.seller || dtuOwnerId(dtu),
+    expectedHash: dtu.marketplace.serverContentHash || null,
+  });
+  if (_lic.denied) return _lic.denied;
 
   const buyerId = ctx?.actor?.userId || ctx?.actor?.id;
   const grant = buyerId
@@ -49695,6 +49754,7 @@ register("marketplace", "purchase", async (ctx, input) => {
   clone.visibility = "private";
   clone.meta.purchasedAt = new Date().toISOString();
   clone.meta.owner = buyerId;
+  if (_lic.contentHash) clone.meta.serverContentHash = _lic.contentHash;
   clone.ownerId = buyerId || clone.ownerId;
   // Buyer receives a private license carrying the purchased scopes
   clone.license = dtuNormalizeLicense({
@@ -49751,6 +49811,8 @@ app.post("/api/marketplace/submit", requireAuth(), perEndpointRateLimit("marketp
       return res.status(out?.ok ? 200 : 400).json(out);
     }
     if (dtu.scope !== "personal") return res.status(400).json({ ok: false, error: "Can only list personal DTUs" });
+    const _lic = await dtuLicenseGate(dtu, { sellerId: userId, needContentHash: true });
+    if (_lic.denied) return res.status(_lic.denied.status || 403).json(_lic.denied);
 
     // Repair-brain pre-flight: catch obvious prompt-injection / harmful /
     // low-quality content before it hits the marketplace surface.
@@ -49792,6 +49854,8 @@ app.post("/api/marketplace/submit", requireAuth(), perEndpointRateLimit("marketp
       downloads: 0,
       ratings: [],
       status: "active",
+      serverContentHash: _lic.contentHash || null,
+      licenseClass: _lic.licenseClass || null,
       repairScore: repair?.score ?? null,
       repairFlags: repair?.flags ?? [],
     };
@@ -50437,6 +50501,11 @@ register("marketplace", "purchaseWithRoyalties", async (ctx, input) => {
   const dtu = resolveMarketplaceDtu(dtuId);
   if (!dtu?.marketplace?.listed) return { ok: false, error: "not_listed" };
   if (dtu.marketplace.listenOnly) return { ok: false, error: "listen_only_listing" };
+  const _lic = await dtuLicenseGate(dtu, {
+    sellerId: dtu.marketplace.seller || dtuOwnerId(dtu),
+    expectedHash: dtu.marketplace.serverContentHash || null,
+  });
+  if (_lic.denied) return _lic.denied;
   // Money-off hard gate (economy/money-gate.js): paid DTU purchases refuse
   // before federation/balance/settlement; price-0 clones below still work.
   const moneyGate = assertPaidPurchaseAllowed(dtu.marketplace.price || 0);
@@ -50503,6 +50572,7 @@ register("marketplace", "purchaseWithRoyalties", async (ctx, input) => {
     clone.visibility = "private";
     clone.meta.purchasedAt = new Date().toISOString();
     clone.meta.owner = buyerId0;
+    if (_lic.contentHash) clone.meta.serverContentHash = _lic.contentHash;
     clone.ownerId = buyerId0 || clone.ownerId;
     clone.license = dtuNormalizeLicense({
       scopes: grant0.scopes?.length ? grant0.scopes : dtuScopesGrantedByPurchase(dtu.marketplace || {}),
@@ -50597,6 +50667,7 @@ register("marketplace", "purchaseWithRoyalties", async (ctx, input) => {
   clone.meta.purchasedFrom = dtuId;
   clone.meta.purchasedAt = new Date().toISOString();
   clone.meta.owner = buyerIdPaid;
+  if (_lic.contentHash) clone.meta.serverContentHash = _lic.contentHash;
   clone.ownerId = buyerIdPaid || clone.ownerId;
   clone.license = dtuNormalizeLicense({
     scopes: grantPaid.scopes?.length ? grantPaid.scopes : dtuScopesGrantedByPurchase(dtu.marketplace || {}),
@@ -55087,6 +55158,9 @@ registerLensAction("marketplace", "sell", (ctx, artifact, _params) => {
   }
   const _licenseOpts = {
     db: ctx?.db || STATE?.db || null,
+    sellerId: ctx?.actor?.userId || ctx?.actor?.id || null,
+    expectedHash: artifact.data?.serverContentHash || null,
+    needContentHash: true,
     ...(_linkedDtu ? { serverArtifact: _linkedDtu } : {}),
   };
   const _licenseDenied = marketplaceLicenseDenial(artifact, _licenseOpts);
