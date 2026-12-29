@@ -55,20 +55,22 @@ export function readSeedPackIds(seedDir) {
       return new Set();
     }
     for (const pack of manifest.packs) {
+      // Integrity fields are required: a manifest stripped of them
+      // cannot prove the keep set is complete, so fail closed.
+      if (typeof pack.sha256 !== "string" || typeof pack.count !== "number") return new Set();
       const content = fs.readFileSync(path.join(seedDir, pack.file), "utf-8");
-      if (typeof pack.sha256 === "string"
-          && crypto.createHash("sha256").update(content).digest("hex") !== pack.sha256) {
+      if (crypto.createHash("sha256").update(content).digest("hex") !== pack.sha256) {
         return new Set();
       }
       const entries = JSON.parse(content);
       if (!Array.isArray(entries)) return new Set();
-      if (typeof pack.count === "number" && entries.length !== pack.count) return new Set();
+      if (entries.length !== pack.count) return new Set();
       for (const entry of entries) {
         if (!entry || typeof entry.id !== "string") return new Set();
         ids.add(entry.id);
       }
     }
-    if (typeof manifest.totalDtus === "number" && ids.size !== manifest.totalDtus) return new Set();
+    if (typeof manifest.totalDtus !== "number" || ids.size !== manifest.totalDtus) return new Set();
   } catch {
     return new Set();
   }

@@ -64,6 +64,22 @@ describe("seed packs — curated set", () => {
     }
   });
 
+  it("manifest stripped of integrity fields yields an empty keep set", () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "seed-trim-"));
+    try {
+      fs.cpSync(SEED_DIR, tmp, { recursive: true });
+      const manifestPath = path.join(tmp, "manifest.json");
+      const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf-8"));
+      delete manifest.totalDtus;
+      for (const pack of manifest.packs) { delete pack.sha256; delete pack.count; }
+      fs.writeFileSync(manifestPath, JSON.stringify(manifest));
+      fs.writeFileSync(path.join(tmp, manifest.packs[0].file), "[]");
+      assert.equal(readSeedPackIds(tmp).size, 0);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
   it("no dangling lineage inside the shipped set", () => {
     const { entries } = loadPacks();
     const ids = new Set(entries.map((d) => d.id));
