@@ -1511,15 +1511,24 @@ async function checkoutLinkLocked(db, actor, args, deps) {
   // quantity is always 1, never a doubled line item.
   const wanted = [...new Set([plan, ...addOnsRaw.map((a) => a.trim())])];
   const prices = priceMap(deps);
-  const missing = wanted.filter((name) => !prices[name]);
+  // Own-property + non-empty string only: prototype-chain names
+  // (__proto__, constructor, toString, ...) are not configured plans,
+  // and a non-string configured value must never reach the provider.
+  const configuredPrice = (name) => (
+    prices && typeof prices === "object" && Object.hasOwn(prices, name)
+    && typeof prices[name] === "string" && prices[name].trim()
+      ? prices[name].trim() : null
+  );
+  const missing = wanted.filter((name) => !configuredPrice(name));
   if (missing.length) return fail("plan_not_configured", { unknown: missing });
   const lineItems = [];
   const seenPrices = new Set();
   const effectiveNames = [];
   for (const name of wanted) {
-    if (seenPrices.has(prices[name])) continue;
-    seenPrices.add(prices[name]);
-    lineItems.push({ price: prices[name], quantity: 1 });
+    const price = configuredPrice(name);
+    if (seenPrices.has(price)) continue;
+    seenPrices.add(price);
+    lineItems.push({ price, quantity: 1 });
     effectiveNames.push(name);
   }
   const effectivePlan = effectiveNames[0];
@@ -1601,20 +1610,27 @@ async function checkoutLinkLocked(db, actor, args, deps) {
   const idempotencyKey = `ops-checkout-${sha256(`${row.business_id}|${wantedSignature}|${previousSessionId}`).slice(0, 40)}`;
   const ttlMinutes = Math.min(1440, Math.max(30,
     deps.checkoutTtlMinutes || envInt("OPS_CHECKOUT_TTL_MINUTES", 60)));
-  const session = await stripe.checkout.sessions.create({
-    mode: process.env.OPS_CHECKOUT_MODE || "subscription",
-    line_items: lineItems,
-    expires_at: nowSec(deps) + ttlMinutes * 60,
-    success_url: process.env.OPS_CHECKOUT_SUCCESS_URL || `${base}/checkout/success`,
-    cancel_url: process.env.OPS_CHECKOUT_CANCEL_URL || `${base}/checkout/cancel`,
-    client_reference_id: row.business_id,
-    metadata: {
-      business_id: row.business_id,
-      operator_id: actor.operatorId,
-      plan: effectivePlan,
-      add_ons: effectiveAddOns.join(","),
-    },
-  }, { idempotencyKey });
+  let session;
+  try {
+    session = await stripe.checkout.sessions.create({
+      mode: process.env.OPS_CHECKOUT_MODE || "subscription",
+      line_items: lineItems,
+      expires_at: nowSec(deps) + ttlMinutes * 60,
+      success_url: process.env.OPS_CHECKOUT_SUCCESS_URL || `${base}/checkout/success`,
+      cancel_url: process.env.OPS_CHECKOUT_CANCEL_URL || `${base}/checkout/cancel`,
+      client_reference_id: row.business_id,
+      metadata: {
+        business_id: row.business_id,
+        operator_id: actor.operatorId,
+        plan: effectivePlan,
+        add_ons: effectiveAddOns.join(","),
+      },
+    }, { idempotencyKey });
+  } catch {
+    // Provider failure detail stays server-side; the caller gets a
+    // clean, stable error code only.
+    return fail("payments_provider_error");
+  }
   // Provider fields are bounded before they are stored or returned:
   // an oversized id/URL is a provider error, not a result that blows
   // the tool-result cap.

@@ -292,6 +292,45 @@ describe("checkout + pairing", () => {
     assert.equal(redeemPairingCode(db, pairing.code, { redeemedBy: "owner-identity-2" }).ok, false);
   });
 
+  it("rejects prototype-chain plan and add-on names without calling the provider", async () => {
+    const biz = await createBusiness(alice);
+    let createCalls = 0;
+    const deps = {
+      moneyLive: true,
+      priceMap: { plan_a: "price_test_a" },
+      stripe: { checkout: { sessions: { create: async () => { createCalls += 1; } } } },
+    };
+    for (const name of ["__proto__", "constructor", "toString", "hasOwnProperty"]) {
+      const asPlan = await dispatchOpsTool(db, alice, "concord.ops.checkout.link",
+        { business_id: biz.business_id, plan: name }, deps);
+      assert.equal(asPlan.error, "plan_not_configured", `plan ${name}`);
+      const asAddOn = await dispatchOpsTool(db, alice, "concord.ops.checkout.link",
+        { business_id: biz.business_id, plan: "plan_a", add_ons: [name] }, deps);
+      assert.equal(asAddOn.error, "plan_not_configured", `add-on ${name}`);
+    }
+    assert.equal(createCalls, 0);
+  });
+
+  it("returns a clean provider error when session creation fails", async () => {
+    const biz = await createBusiness(alice);
+    const result = await dispatchOpsTool(db, alice, "concord.ops.checkout.link",
+      { business_id: biz.business_id, plan: "plan_a" },
+      {
+        moneyLive: true,
+        priceMap: { plan_a: "price_test_a" },
+        stripe: {
+          checkout: {
+            sessions: {
+              create: async () => { throw new Error("provider internal detail must not leak"); },
+            },
+          },
+        },
+      });
+    assert.equal(result.ok, false);
+    assert.equal(result.error, "payments_provider_error");
+    assert.equal(JSON.stringify(result).includes("provider internal detail"), false);
+  });
+
   it("owner override unlocks pairing without payment", async () => {
     const biz = await createBusiness(alice);
     assert.equal(setPaymentOverride(db, biz.business_id, { by: "site-owner", role: "owner" }).ok, true);
