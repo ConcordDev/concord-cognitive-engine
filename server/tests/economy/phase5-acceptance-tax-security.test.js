@@ -157,8 +157,9 @@ describe("phase5 insolvency/shutdown + unclaimed/escheat escrow", () => {
     const totalLiabilities = Object.values(liabilities).reduce((s, v) => s + v, 0);
     assert.ok(totalLiabilities > 0);
     assert.equal(bal("__PLATFORM__"), platformBefore, "no shutdown sweep into Concord revenue");
-    for (const [u, cents] of Object.entries(liabilities))
+    for (const [u, cents] of Object.entries(liabilities)) {
       assert.equal(bal(u === "escrow" ? "__ROYALTY_ESCROW__" : u === "accrual" ? "__ROYALTY_ACCRUAL__" : u), cents);
+    }
     // Escrow claim by rightful recipient pays out of escrow, not platform.
     const claim = claimRoyaltyEscrow(db, { recipientId: "ghost_creator", claimedBy: "ghost_creator" });
     assert.ok(claim.ok === true || claim.error, JSON.stringify(claim));
@@ -176,8 +177,9 @@ describe("phase5 security review pass", () => {
     assert.ok(routes.length >= 100, `enumerated ${routes.length} routes`);
     const adminRoutes = routes.filter(([, , p]) => p.includes("/admin/"));
     assert.ok(adminRoutes.length >= 10);
-    for (const [, method, p, rest] of adminRoutes)
+    for (const [, method, p, rest] of adminRoutes) {
       assert.match(rest, /adminOnly/, `${method} ${p} must be adminOnly`);
+    }
     // No route takes actor identity from body user_id except admin mint.
     const bodyActor = [...src.matchAll(/req\.body\.(user_id|userId|actorId|from_user_id)/g)];
     assert.ok(bodyActor.length <= 3, `body-actor reads: ${bodyActor.length} (admin mint + admin adjustment targets only, both adminOnly)`);

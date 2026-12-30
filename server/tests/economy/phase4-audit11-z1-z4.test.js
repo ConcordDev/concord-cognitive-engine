@@ -266,6 +266,12 @@ describe("phase4 audit11 Z1-Z4", () => {
       "design fee for qu\u03bfota",
       "design fee for s\u0435ats",
       "design fee for \u0430ccess",
+      // Invisible separator between a leading homoglyph and the
+      // ASCII remainder: strip must precede the fold or the
+      // homoglyph segment never joins the word.
+      "design fee for \u0430\ufe0fccess",
+      "design fee for \u0430\u17b4ccess",
+      "design fee for \u0430\u{e0100}ccess",
       "br\u043enze plan services",
     ]);
     // Legit lines unchanged: invisible-strip joins the word a

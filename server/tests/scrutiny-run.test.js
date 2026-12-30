@@ -2066,8 +2066,10 @@ describe("scrutiny cure6 — pack symlink TOCTOU read confinement", () => {
     // come back either way.
     assert.notEqual(read.raw, "outside-content!");
     if (read.ok) assert.equal(read.raw, "inside-content");
-    else assert.ok(["torn_read", "outside_seed_dir"].includes(read.reason),
-      JSON.stringify(read));
+    else {
+      assert.ok(["torn_read", "outside_seed_dir"].includes(read.reason),
+        JSON.stringify(read));
+    }
   });
 });
 

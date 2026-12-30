@@ -376,7 +376,7 @@ export async function createGuardProxy(deps = {}) {
   const { port } = server.address();
   return {
     proxy: { server: `http://127.0.0.1:${port}`, username, password },
-    close: () => new Promise((resolve) => server.close(() => resolve())),
+    close: () => new Promise((resolve) => { server.close(() => resolve()); }),
   };
 }
 

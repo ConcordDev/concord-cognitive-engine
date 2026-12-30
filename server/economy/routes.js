@@ -676,8 +676,12 @@ export function registerEconomyRoutes(app, db, opts = {}) {
   });
   app.get("/api/economy/admin/risk/velocity", adminOnly, (req, res) => {
     try {
+      // Admin-only lookup: the query field names the target account,
+      // never the actor (adminOnly pins the actor to req.user).
+      // eslint-disable-next-line no-restricted-syntax -- safe: admin-only target-identifier
+      const targetUserId = req.query.userId;
       res.json(checkVelocity(db, {
-        userId: req.query.userId, action: req.query.action,
+        userId: targetUserId, action: req.query.action,
         amountCents: Number(req.query.amountCents) || 0,
       }));
     } catch (err) { res.status(400).json({ ok: false, error: err.message }); }
@@ -777,8 +781,13 @@ export function registerEconomyRoutes(app, db, opts = {}) {
   };
   app.post("/api/economy/commercial/orgs", authRequired, commercial((req) =>
     createOrgAccount(db, { ownerUserId: req.user?.id, name: req.body?.name, kind: req.body?.kind, billingMode: req.body?.billingMode })));
-  app.post("/api/economy/commercial/orgs/:orgId/members", authRequired, commercial((req) =>
-    addOrgMember(db, { orgId: req.params.orgId, actorId: req.user?.id, userId: req.body?.userId, role: req.body?.role })));
+  app.post("/api/economy/commercial/orgs/:orgId/members", authRequired, commercial((req) => {
+    // The body field names the member being added (target), never the
+    // actor; addOrgMember requires the actor to be an org owner/admin.
+    // eslint-disable-next-line no-restricted-syntax -- safe: target-identifier
+    const targetUserId = req.body?.userId;
+    return addOrgMember(db, { orgId: req.params.orgId, actorId: req.user?.id, userId: targetUserId, role: req.body?.role });
+  }));
   app.post("/api/economy/commercial/orgs/:orgId/box-quotes", authRequired, commercial((req) =>
     createBoxQuote(db, { ...(req.body || {}), orgId: req.params.orgId, actorId: req.user?.id })));
   app.post("/api/economy/commercial/orgs/:orgId/quotes", authRequired, commercial((req) =>
