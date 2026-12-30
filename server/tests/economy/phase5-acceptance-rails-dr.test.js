@@ -180,8 +180,9 @@ describe("phase5 rail migration proof", () => {
     // Rollback = compensating entries; legacy snapshot restored exactly.
     const legs = db.prepare("SELECT * FROM economy_ledger WHERE ref_id='p5:migrated-sale'").all();
     recordTransactionBatch(db, compensatingEntriesFor(legs, { refId: "p5:migrated-sale:rollback" }));
-    for (const u of Object.keys(snap))
+    for (const u of Object.keys(snap)) {
       assert.equal(Math.round(getBalance(db, u).balance * 100), snap[u], `${u} restored`);
+    }
   });
 });
 

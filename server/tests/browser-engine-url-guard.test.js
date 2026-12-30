@@ -281,10 +281,10 @@ describe("speculation rules cannot bypass the guard", () => {
       assert.equal(await page.title(), "main", "main page actually loaded (pin is not vacuous)");
       // Dynamically injected rules, the path static stripping cannot see.
       await page.evaluate((r) => {
-        const s = document.createElement("script");
+        const s = globalThis.document.createElement("script");
         s.type = "speculationrules";
         s.textContent = r;
-        document.head.appendChild(s);
+        globalThis.document.head.appendChild(s);
       }, rules);
       await page.waitForTimeout(3000);
       assert.deepEqual(hits, [], "no speculative load may reach the loopback target");
