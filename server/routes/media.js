@@ -583,7 +583,20 @@ export default function createMediaRouter({ STATE }) {
       return res.status(409).json({ ok: false, error: "recording_version_mismatch" });
     }
     const contentType = artifactRef.type || mediaDTU.mimeType || "application/octet-stream";
-    const anon = sliceAnonymousPreview(buffer, mediaDTU);
+    // Priced media: the creator's preview window binds first, then the
+    // signed-out cap applies inside it, exactly as on /:id/stream, so this
+    // URL never hands out more than the stream route would.
+    let anonSource = buffer;
+    let anonMeta = mediaDTU;
+    if (pricedCreateOrCommercial(mediaDTU)) {
+      const windowed = resolvePlaybackBuffer(buffer, mediaDTU, null, STATE);
+      if (!windowed.ok) {
+        return res.status(windowed.status).json({ ok: false, error: windowed.error });
+      }
+      anonSource = windowed.buffer;
+      anonMeta = { ...mediaDTU, duration: Number(mediaDTU.previewDuration) || 0 };
+    }
+    const anon = sliceAnonymousPreview(anonSource, anonMeta);
     res.set({
       "X-Concord-Preview": "true",
       "X-Concord-Preview-Seconds": String(ANON_PREVIEW_SECONDS),
