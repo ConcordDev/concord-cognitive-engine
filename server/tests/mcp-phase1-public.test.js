@@ -273,6 +273,95 @@ describe("result shaping", () => {
       assert.ok(!/May June|may june|June Smith|May hill/.test(out), out);
     }
   });
+  it("cure4: prose/query adjacency survives, single tail identity redacts", () => {
+    const keep = [
+      "count: 3 items today",
+      "count: 3 results were found today",
+      "reason: bad_signature. Please retry later.",
+      "valid: true. The record is complete.",
+      "Found count: 3 matching records today",
+      "count=3&title=hello",
+      "valid=true&title=hello",
+      "reason=bad_signature&title=hello",
+      "observerLocation=lab&title=hello",
+      "count: 3/title: hello",
+    ];
+    for (const t of keep) {
+      assert.equal(shapeMcpResult("concord.dtu.search",
+        { text: t }, null).text, t, t);
+    }
+    const redact = [
+      ["count: 3 @victim", "count: 3 @[redacted]"],
+      ["valid: true @victim", "valid: true @[redacted]"],
+      ["count: 3 victim123", "count: 3 [redacted]"],
+      ["count: 3 Smith", "count: 3 [redacted]"],
+      ["valid: true O'Brien", "valid: true [redacted]"],
+      ["count: 3 (victim)", "count: 3 ([redacted])"],
+      ["count: 3 john smith", "count: 3 [redacted]"],
+    ];
+    for (const [t, want] of redact) {
+      assert.equal(shapeMcpResult("concord.dtu.search",
+        { text: t }, null).text, want, t);
+    }
+    assert.deepEqual(shapeMcpResult("concord.dtu.search",
+      { count: null, observerLocation: null }, null),
+      { count: null, observerLocation: null });
+    const sym = Symbol("x");
+    assert.equal(shapeMcpResult("concord.dtu.search",
+      { observerLocation: { lat: 1, lon: 2, [sym]: "victim123" } },
+      null).observerLocation, "[redacted]");
+    const started = Date.now();
+    const out = shapeMcpResult("concord.dtu.search",
+      { text: `owner:${" ".repeat(40000)}victim smith count: 3` },
+      null).text;
+    assert.ok(out.endsWith("count: 3"), out.slice(-40));
+    assert.ok(Date.now() - started < 4000,
+      `whitespace run took ${Date.now() - started}ms`);
+  });
+  it("cure5: tail windows keep prose, shield no identity", () => {
+    const keep = [
+      "count: 3 items in 2024",
+      "count: 3 page 2 of 5",
+      "valid: true version 2 released",
+      "count: 3 may be ready",
+      "count: 3 grace period ended",
+      "count: 3 Paris hotels",
+      "observerLocation: lab items today",
+      "count: 3 john smith went home today",
+      "count: null",
+      "count: 1e3",
+    ];
+    for (const t of keep) {
+      const want = t.startsWith("count: 3 john")
+        ? "count: 3 [redacted] went home today" : t;
+      assert.equal(shapeMcpResult("concord.dtu.search",
+        { text: t }, null).text, want, t);
+    }
+    const redact = [
+      "count: 3 alice_bob", "count: 3 @victim_smith",
+      "count: 3 /u/victim", "count: 3 www.example.com/victim",
+      "count: 3 smith", "count: 3 o'brien",
+      "count: 3 victim-smith", 'count: 3 "victim"',
+    ];
+    for (const t of redact) {
+      const out = shapeMcpResult("concord.dtu.search",
+        { text: t }, null).text;
+      assert.ok(out.includes("[redacted]")
+        && !/alice|victim|smith|brien/.test(out), `${t} => ${out}`);
+    }
+    assert.equal(shapeMcpResult("concord.dtu.search",
+      { text: "count=3&owner=victim&title=hello" }, null).text,
+      "count=3&owner:[redacted]&title=hello");
+    assert.equal(shapeMcpResult("concord.dtu.search",
+      { text: "count: 3 owner: victim title: hello" }, null).text,
+      "count: 3 owner:[redacted] title: hello");
+    let calls = 0;
+    const getter = { get lat() { return calls++ ? "victim123" : 1; },
+      lon: 2 };
+    assert.deepEqual(shapeMcpResult("concord.dtu.search",
+      { observerLocation: getter }, null).observerLocation,
+      { lat: 1, lon: 2 });
+  });
   it("placeholder exhaustion never disables pair protection", () => {
     // Every fixed placeholder present as decoy text: the legit
     // value-checked pairs still protect and restore, and the

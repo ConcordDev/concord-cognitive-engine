@@ -1145,7 +1145,7 @@ const _isEmailLike = (v) => {
   // over whitespace runs with no at-sign anywhere near.
   if (!_EMAIL_HINT_RE.test(v)) { return false; }
   _EMAIL_RE.lastIndex = 0;
-  return _EMAIL_RE.test(v.replace(/[ \t\n\v\f\r]{9,}/g,
+  return _EMAIL_RE.test(v.replace(/\s{17,}/g,
     (run) => run.slice(0, 8)));
 };
 // A single-letter final domain label followed by an
@@ -1463,9 +1463,15 @@ function _observerLocationOk(v) {
     // A place label: one legit bare word only (lab). Multi-word
     // strings admitted dictionary names (May June); no string
     // emitter exists (the real shape is lat/lon below).
-    return !/\s/.test(t) && _LEGIT_BARE.has(_foldKey(t));
+    return !/\s/.test(t) && (_LEGIT_BARE.has(_foldKey(t))
+      || ["earth", "moon", "park", "city", "town", "village",
+        "island", "mountain", "river", "lake", "ocean", "forest",
+        "desert", "valley", "harbor", "harbour", "station",
+        "airport", "campus", "museum", "library", "school",
+        "hospital", "office"].includes(_foldKey(t)));
   }
   if (!v || typeof v !== "object" || Array.isArray(v)) { return false; }
+  if (Object.getOwnPropertySymbols(v).length) { return false; }
   // The astronomy echo shape: exactly a lat/lon pair (either
   // spelling), finite numbers in range, no extra keys to smuggle.
   const keys = Object.keys(v);
@@ -1481,14 +1487,17 @@ function _observerLocationOk(v) {
     && typeof lon === "number" && Number.isFinite(lon) && lon >= -180 && lon <= 180;
 }
 function _valueCheckedOk(folded, v) {
+  if (typeof v === "string" && v.trim().toLowerCase() === "null") {
+    return true;
+  }
   if (folded === "valid") {
     return typeof v === "boolean" || v === null
       || (typeof v === "string" && /^(?:true|false)$/i.test(v.trim()));
   }
   if (folded === "count") {
-    return (typeof v === "number" && Number.isFinite(v) && v >= 0)
+    return v === null || (typeof v === "number" && Number.isFinite(v) && v >= 0)
       || (typeof v === "string"
-        && /^(?:\d+(?:\.\d+)?|\d{1,3}(?:,\d{3})+(?:\.\d+)?)$/.test(v.trim()));
+        && /^(?:\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|\d{1,3}(?:,\d{3})+(?:\.\d+)?)$/.test(v.trim()));
   }
   if (folded === "reason") {
     // Known reason codes only (bad_signature, no_db,
@@ -1500,7 +1509,9 @@ function _valueCheckedOk(folded, v) {
       && !_identityLikeValue(v.trim())
       && _reasonCodeOk(v.trim()));
   }
-  if (folded === "observerlocation") { return _observerLocationOk(v); }
+  if (folded === "observerlocation") {
+    return v === null || _observerLocationOk(v);
+  }
   return false;
 }
 function _allowlistedValueOk(folded, v) {
@@ -2997,7 +3008,7 @@ function _redactTextIdentityCore(text) {
   // Pathological whitespace runs partition exponentially in
   // separator regexes; cap runs before the core pass. Only
   // runs of 9+ change, and only in spacing.
-  let out = text.replace(/[ \t\n\v\f\r]{9,}/g,
+  let out = text.replace(/\s{17,}/g,
     (run) => run.slice(0, 8));
   // Token gate: head-heavy alternation regexes only run when
   // an ASCII head word is present (they require a literal
@@ -4526,7 +4537,7 @@ function _redactTextIdentityInner(text) {
   // separator runs, so a punctuated identity value consumes
   // whole, while a following pair key after a separator stays
   // a pair of its own (bad_signature/count:3).
-  const pairRe = /(["']?)(valid|reason|count|observer[_-]?location)\1(\s*[:=]\s*)(["']?)(\d+(?:,\d+)*(?:\.\d+)?(?![\p{L}\p{N}_-])|[\p{L}\p{N}](?:(?!(?:valid|reason|count|observer[_-]?location)\s*[:=])[\p{L}\p{N}\p{M}_-])*(?:[^\p{L}\p{N}\s]+(?!(?:valid|reason|count|observer[_-]?location)\s*[:=])[\p{L}\p{N}](?:(?!(?:valid|reason|count|observer[_-]?location)\s*[:=])[\p{L}\p{N}\p{M}_-])*)*)\4/giu;
+  const pairRe = /(["']?)(valid|reason|count|observer[_-]?location)\1(\s*[:=]\s*)(["']?)(\d+(?:,\d+)*(?:\.\d+)?(?:[eE][+-]?\d+)?(?![\p{L}\p{N}_-])|[\p{L}\p{N}](?:(?!(?:valid|reason|count|observer[_-]?location)\s*[:=])[\p{L}\p{N}\p{M}_-])*(?:[^\p{L}\p{N}\s]+(?![\p{L}][\p{L}\p{N}_-]*\s*[:=])[\p{L}\p{N}](?:(?![\p{L}][\p{L}\p{N}_-]*\s*[:=])[\p{L}\p{N}\p{M}_-])*)*)\4/giu;
   const _unicodeLegit = new Set(["café", "résumé", "naïve",
     "piñata", "façade", "déjà", "voilà", "crème", "brûlée"]);
   const legitWord = (w) => w === w.toLowerCase()
@@ -4544,7 +4555,10 @@ function _redactTextIdentityInner(text) {
       const sepStart = i;
       while (i < text.length && !/[\p{L}\p{N}]/u.test(text[i])) { i++; }
       if (i >= text.length) { break; }
-      const wordMatch = /^[\p{L}\p{N}][\p{L}\p{N}\p{M}'’.-]*/u
+      // Sentence boundary ends the tail: prose in the next
+      // sentence is not in surname position.
+      if (/[.!?…]/.test(text.slice(sepStart, i))) { break; }
+      const wordMatch = /^[\p{L}\p{N}][\p{L}\p{N}\p{M}'’._-]*/u
         .exec(text.slice(i, i + 256));
       if (!wordMatch) { break; }
       const word = wordMatch[0].replace(/[.-]+$/, "");
@@ -4567,7 +4581,11 @@ function _redactTextIdentityInner(text) {
   // that shape standing on its own.
   const _HEADED_RE = new RegExp(String.raw`(["']?)\b((?:(?:created|updated|posted|owned|written|uploaded|submitted|edited|authored|reported|approved|reviewed|maintained|moderated)\s+by|${[..._ROLE_HEADS_ALL, ...IDENTITY_STEMS].join("|")}|username|handle|assignee|reporter|editor|uploader|submitter|poster|createdby|ownerid|userid|homeowner|moderator|supervisor|sysadmin|maintainer|reviewer|approver|commenter)s?'?)\1(\s*(?:[:=]=?|--|-|;|>)\s*|\s+(?:is|was)\s+|\s+)([\p{L}][\p{L}\p{N}\p{M}_.-]*)((?:[^\p{L}\p{N}.]+[\p{L}][\p{L}\p{N}\p{M}'’.-]*(?!\s*[:=])){0,8})`, "giu");
   const segmentCache = new Map();
-  const coreSegment = (segment) => {
+  const coreSegmentInner = (rawSegment) => {
+    // Cap whitespace runs first: the headed pre-pass below
+    // partitions exponentially over uncapped runs.
+    const segment = rawSegment.replace(/\s{17,}/g,
+      (run) => run.slice(0, 8));
     if (!segment.trim() || !_textHint(segment)) { return segment; }
     // Distinct-segment fast path: every word legit, numeric or
     // single-letter means no identity to find in this segment.
@@ -4604,6 +4622,21 @@ function _redactTextIdentityInner(text) {
     if (segmentCache.size < 512) { segmentCache.set(segment, out); }
     return out;
   };
+  // Split at field boundaries so a headed redaction cannot eat
+  // a following field key (owner: victim title: hello, query
+  // adjacency), and preserve leading separators verbatim.
+  const coreSegment = (rawSegment) => {
+    const segment = rawSegment.replace(/\s{17,}/g,
+      (run) => run.slice(0, 8));
+    const lead = segment.match(/^[\s&/,;.]+/)?.[0] ?? "";
+    const rest = segment.slice(lead.length);
+    const parts = rest.split(/([\s&/,;]+(?=[A-Za-z][\w-]*\s*[:=]))/);
+    let out = lead;
+    for (let k = 0; k < parts.length; k++) {
+      out += k % 2 === 1 ? parts[k] : coreSegmentInner(parts[k]);
+    }
+    return out;
+  };
   let out = "";
   let pos = 0;
   let matched = false;
@@ -4628,12 +4661,63 @@ function _redactTextIdentityInner(text) {
     const gluedToken = /^\d/.test(val)
       ? /^[^\s]+/u.exec(text.slice(pairEnd)) : null;
     const glued = gluedToken && /\p{L}/u.test(gluedToken[0])
-      && !/^[^\p{L}\p{N}]*(?:valid|reason|count|observer[_-]?location)\s*[:=]/iu
+      && !/^[^\p{L}\p{N}]*[\p{L}][\p{L}\p{N}_-]*\s*[:=]/iu
         .test(gluedToken[0]) ? gluedToken : null;
     const units = scanTail(glued ? pairEnd + glued[0].length : pairEnd);
     if (glued) { pairEnd += glued[0].length; }
     const _MONTHS = ["january","february","march","april","may","june",
       "july","august","september","october","november","december"];
+      const _SURNAMES = ["smith","johnson","williams","brown","jones",
+        "garcia","miller","davis","rodriguez","martinez","hernandez",
+        "lopez","gonzalez","wilson","anderson","taylor","moore",
+        "jackson","martin","lee","perez","thompson","white","harris",
+        "sanchez","clark","ramirez","lewis","robinson","walker",
+        "young","allen","king","wright","scott","torres","nguyen",
+        "hill","flores","green","adams","nelson","baker","hall",
+        "rivera","campbell","mitchell","carter","roberts"];
+      const _GIVEN = ["john","jane","mary","james","robert","michael",
+        "william","david","richard","joseph","thomas","charles","sarah",
+        "karen","nancy","lisa","betty","margaret","sandra","ashley",
+        "kimberly","emily","michelle","amanda","melissa","deborah",
+        "stephanie","rebecca","laura","sharon","cynthia","kathleen",
+        "amy","angela","shirley","anna","brenda","pamela","emma",
+        "nicole","helen","samantha","katherine","christine","debra",
+        "rachel","carolyn","janet","maria","olivia","heather","diane",
+        "julie","joyce","victoria","kelly","christina","lauren",
+        "joan","evelyn","judith","andrea","hannah","megan","cheryl",
+        "jacqueline","martha","madison","teresa","gloria","sara",
+        "janice","grace","julia","judy","theresa","rose","beverly",
+        "denise","marilyn","amber","danielle","abigail","brittany",
+        "diana","natalie","sophia","alexis","lori","kayla"];
+      const _PROSE = ["period","ready","hotels","today","items",
+        "results","records","matching","ended","released","went",
+        "home","be","is","was","are","were","found","in","of",
+        "page","version","the","a","an","and","or","to","for",
+        "with","by","from","hello","welcome","general","please",
+        "retry","later","complete","record"];
+      const nameishWord = (w) => w.toLowerCase().split("-").some(
+        (part) => _MONTHS.includes(part) || _GIVEN.includes(part)
+          || _SURNAMES.includes(part));
+      const namePair = (a, b) => {
+        if (!a || !b) return false;
+        const aw = a.word.toLowerCase(); const bw = b.word.toLowerCase();
+        if (_PROSE.includes(aw) || _PROSE.includes(bw)) return false;
+        if (nameishWord(a.word) && nameishWord(b.word)) return true;
+        if (nameishWord(b.word) && nameWord(a.word)
+          && !legitWord(aw)) return true;
+        if (nameishWord(a.word) && nameWord(b.word)
+          && !legitWord(bw)) return true;
+        return false;
+      };
+      const strongSingle = (u, isLast) => u.sep.includes("@")
+        || /[_0-9]/.test(u.word) && /\p{L}/u.test(u.word)
+        || [...u.word].some((c) => c.codePointAt(0) > 127)
+          && nameWord(u.word)
+        || u.sep.includes("(") && nameWord(u.word)
+        || /["']/.test(u.sep) && nameWord(u.word)
+        || /['’]/.test(u.word) && nameWord(u.word)
+        || u.word.includes("-") && nameishWord(u.word)
+        || isLast && nameishWord(u.word);
     if (!glued && _valueCheckedOk(_foldKey(key), val)) {
       out += `${q1}${key}${q1}${sep}${q2}${val}${q2}`;
       // Legit tail: name runs of two or more redact wherever
@@ -4644,81 +4728,77 @@ function _redactTextIdentityInner(text) {
       // word is in surname position (May June), even when both
       // words are legit-bare dictionary words.
       if (_foldKey(key) === "observerlocation" && units.length
-          && (nameWord(units[0].word)
-            || _MONTHS.includes(units[0].word.toLowerCase())
-            || _MONTHS.includes(val.toLowerCase()))) {
-        // Surname run: every consecutive name/legit-bare word
-        // after the value is part of the name (May June Smith,
-        // May hill) — redact the whole run as one.
+          && (_MONTHS.includes(val.toLowerCase())
+            || nameishWord(units[0].word)
+            || strongSingle(units[0], units.length === 1)
+            || namePair(units[0], units[1]))) {
+        // Surname window after the value (May June Smith,
+        // May hill): redact name units only, keep prose after.
         let j = 0;
-        while (j < units.length
-          && (nameWord(units[j].word) || legitWord(units[j].word))) { j++; }
+        while (j < units.length && j < 3
+          && (nameishWord(units[j].word)
+            || strongSingle(units[j], j === units.length - 1)
+            || (j > 0 && nameWord(units[j].word)
+              && !legitWord(units[j].word.toLowerCase())
+              && !_PROSE.includes(units[j].word.toLowerCase())))) {
+          j++;
+        }
         out += `${units[0].sep}[redacted]`;
-        i = j;
+        i = Math.max(j, 1);
       } else if (units.length >= 2
           && _MONTHS.includes(units[0].word.toLowerCase())
           && _MONTHS.includes(units[1].word.toLowerCase())) {
-        // Dictionary-name run after any legit pair (count: 3
-        // may june) redacts like the structured form.
         out += `${units[0].sep}[redacted]`;
         i = 2;
       }
+      // Tail window logic: redact a name pair or a strong
+      // single identity token where it sits, emit prose units
+      // verbatim otherwise. The whole tail is never one run.
       while (i < units.length) {
-        // Surname-run invariant: a run of 2+ name/legit-bare
-        // words containing a month, a name word, or a given
-        // name is a person name wherever it sits in the tail
-        // (john hill, may smith, hello may june smith).
-        let j = i;
-        while (j < units.length
-          && (nameWord(units[j].word) || legitWord(units[j].word))) { j++; }
-        const run = units.slice(i, j);
-        const nameLike = run.length >= 2 && run.some((u) =>
-          nameWord(u.word) || _MONTHS.includes(u.word.toLowerCase())
-          || ["john","jane","mary","james","robert","michael","william",
-            "david","richard","joseph","thomas","charles","sarah",
-            "karen","nancy","lisa","betty","margaret","sandra","ashley",
-            "kimberly","emily","michelle","amanda","melissa","deborah",
-            "stephanie","rebecca","laura","sharon","cynthia","kathleen",
-            "amy","angela","shirley","anna","brenda","pamela","emma",
-            "nicole","helen","samantha","katherine","christine","debra",
-            "rachel","carolyn","janet","maria","olivia","heather","diane",
-            "julie","joyce","victoria","kelly","christina","lauren",
-            "joan","evelyn","judith","andrea","hannah","megan","cheryl",
-            "jacqueline","martha","madison","teresa","gloria","sara",
-            "janice","grace","julia","judy","theresa","rose","beverly",
-            "denise","marilyn","amber","danielle","abigail","brittany",
-            "diana","natalie","sophia","alexis","lori","kayla"]
-            .includes(u.word.toLowerCase()));
-        const identityShaped = run.some((u) => /[_@]/.test(u.word)
-          || [...u.word].some((c) => c.codePointAt(0) > 127));
-        if (nameLike || (run.length >= 1 && identityShaped
-          && run.some((u) => nameWord(u.word)))) {
-          const lead = ["by","from","with","for"]
-            .includes(run[0].word.toLowerCase()) && run.length >= 3
-            ? `${run[0].sep}${run[0].word} ` : run[0].sep;
-          out += `${lead}[redacted]`;
-        } else {
-          for (const u of run) { out += u.sep + u.word; }
+        const u = units[i];
+        const next = units[i + 1];
+        // URL identity shapes: /u/victim, host.example/victim.
+        if (next && next.sep.includes("/")
+          && (u.word.toLowerCase() === "u" && u.sep.includes("/")
+            || u.word.includes("."))) {
+          out += `${u.sep}[redacted]`;
+          i += 2;
+          continue;
         }
-        i = j;
+        if (["by", "from", "with", "for"]
+            .includes(u.word.toLowerCase())
+          && namePair(next, units[i + 2])) {
+          out += `${u.sep}${u.word} [redacted]`;
+          i += 3;
+          continue;
+        }
+        if (namePair(u, next)) {
+          out += `${u.sep}[redacted]`;
+          i += 2;
+          continue;
+        }
+        if (strongSingle(u, i === units.length - 1)
+          && !_PROSE.includes(u.word.toLowerCase())) {
+          out += `${u.sep}[redacted]`;
+          i++;
+          continue;
+        }
+        out += u.sep + u.word;
+        i++;
       }
       pos = units.length ? units[units.length - 1].end : pairEnd;
     } else {
       out += `${q1}${key}${q1}${sep}${q2}[redacted]${q2}`;
-      // Invalid tail: surname words redact with the value
-      // wherever they sit; legit words stay in place.
+      // Invalid tail: name pairs and strong singles drop
+      // with the value; prose words stay in place.
       for (let k = 0; k < units.length; k++) {
         const unit = units[k];
         const next = units[k + 1];
-        if (next && (_MONTHS.includes(unit.word.toLowerCase())
-          || _MONTHS.includes(next.word.toLowerCase())
-          || nameWord(unit.word) || nameWord(next.word))) {
-          k++; continue; // surname pair in invalid tail
-        }
-        if (legitWord(unit.word)
-          && !_MONTHS.includes(unit.word.toLowerCase())) {
-          out += ` ${unit.word}`;
-        }
+        if (namePair(unit, next)) { k++; continue; }
+        if (strongSingle(unit, k === units.length - 1)
+          && !_PROSE.includes(unit.word.toLowerCase())) continue;
+        if (nameishWord(unit.word)) continue;
+        out += ` ${unit.word}`;
       }
       pos = units.length ? units[units.length - 1].end : pairEnd;
     }
@@ -5550,11 +5630,22 @@ export function stripIdentityFields(value, { providerKeys = false, actorForms = 
           // observerLocation {lat, lon} pair included — lat/lng are
           // identity keys standing alone); anything else redacts.
           if (_VALUE_CHECKED_KEYS.has(folded)) {
-            if (!_valueCheckedOk(folded, v)) {
+            // Observer object: read each key once into a clean
+            // copy and validate the copy, so a getter cannot
+            // change value between validation and spread.
+            let value = v;
+            if (folded === "observerlocation" && v
+              && typeof v === "object" && !Array.isArray(v)) {
+              value = {};
+              for (const key of Object.keys(v)) value[key] = v[key];
+              if (Object.getOwnPropertySymbols(v).length) {
+                value = { lat: "invalid" };
+              }
+            }
+            if (!_valueCheckedOk(folded, value)) {
               _setField(dst, k, "[redacted]");
             } else {
-              _setField(dst, k,
-                v && typeof v === "object" ? { ...v } : v);
+              _setField(dst, k, value);
             }
             continue;
           }

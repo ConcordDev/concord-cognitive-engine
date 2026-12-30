@@ -121,7 +121,7 @@ function resolveImport(fromFile: string, spec: string): string | null {
   return null;
 }
 
-const IMPORT_RE = /(?:from\s+['"]([^'"]+)['"]|export\s+\{[^}]*\}\s+from\s+['"]([^'"]+)['"]|import\s+['"]([^'"]+)['"]|import\s*\(\s*['"]([^'"]+)['"])/g;
+const IMPORT_RE = /(?:from\s*['"]([^'"]+)['"]|export\s+\{[^}]*\}\s+from\s*['"]([^'"]+)['"]|import\s*['"]([^'"]+)['"]|import\s*\(\s*['"]([^'"]+)['"])/g;
 
 /**
  * The lens's real source surface: page.tsx plus every local file
@@ -193,36 +193,203 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
   const page = [...sources.entries()].find(([f]) => f.endsWith('page.tsx'));
   if (!page) return false;
   // Allowlist AST shape, not a denylist: the page may contain only
-  // imports and one default-export function with no parameters
-  // whose first statement is the production notFound guard and
-  // whose remaining statements are a single return. Any other
-  // top-level statement, shadow binding, type-only import, or
-  // NODE_ENV/process mutation anywhere in the reachable sources
-  // disqualifies the exemption.
+  // imports, a directive, literal metadata, and one default-export
+  // function whose first statement is the production notFound
+  // guard and whose remaining statement is a single return.
+  // Transitive sources are AST-screened (escaped identifiers
+  // normalise in the AST, so proc\u0065ss cannot slip a regex):
+  // no process/globalThis/Function/eval/Reflect/require/dynamic
+  // import, no bare-package or non-TS imports, except a read of
+  // process.env.NODE_ENV.
+  const specOk = (spec: string, fromFile: string): boolean => {
+    if (['react', 'next/navigation', 'next/dynamic', 'three',
+      '@react-three/drei', '@react-three/fiber', 'three-mesh-bvh',
+      'lucide-react', 'meshoptimizer'].includes(spec)) return true;
+    if (spec.startsWith('three/')) {
+      return /^three\/[a-z0-9._\/-]+$/i.test(spec)
+        && !spec.split('/').includes('..');
+    }
+    if (!spec.startsWith('.') && !spec.startsWith('@/')) return false;
+    if (/[?#\\]/.test(spec)) return false;
+    if (/\.css$/.test(spec)) return true;
+    if (/\.[a-z]+$/i.test(spec) && !/\.(ts|tsx)$/.test(spec)) {
+      return false;
+    }
+    // Exact resolution against gathered sources: suffix matching
+    // let a clean ./a/evil vouch for an unscanned ./evil.
+    const root = page[0].split('/app/')[0];
+    const base = spec.startsWith('@/')
+      ? `${root}/${spec.slice(2)}`
+      : `${fromFile.slice(0, fromFile.lastIndexOf('/'))}/${spec}`;
+    const parts: string[] = [];
+    for (const part of base.split('/')) {
+      if (part === '..') parts.pop();
+      else if (part !== '.') parts.push(part);
+    }
+    const candidate = parts.join('/');
+    const keys = new Set(sources.keys());
+    return [candidate, `${candidate}.ts`, `${candidate}.tsx`,
+      `${candidate}/index.ts`, `${candidate}/index.tsx`]
+      .some(c => keys.has(c));
+  };
+  const screenTransitive = (file: string, src: string): boolean => {
+    const sf = ts.createSourceFile(file, src, ts.ScriptTarget.Latest,
+      true, ts.ScriptKind.TSX);
+    let ok = true;
+    const banned = new Set(['globalThis', 'global', 'Function',
+      'eval', 'Reflect', 'require']);
+    const visit = (node: ts.Node, parent?: ts.Node,
+      grand?: ts.Node): void => {
+      if (!ok) return;
+      if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
+        const spec = node.moduleSpecifier
+          && ts.isStringLiteral(node.moduleSpecifier)
+          ? node.moduleSpecifier.text : null;
+        if (spec !== null && !specOk(spec, file)) { ok = false; return; }
+        if (ts.isImportDeclaration(node)
+          && node.importClause?.isTypeOnly) return;
+        if (ts.isImportDeclaration(node) && !node.importClause
+          && !(spec ?? '').endsWith('.css')
+          && !(spec && specOk(spec, file))) { ok = false; return; }
+      }
+      if (ts.isImportEqualsDeclaration(node)) { ok = false; return; }
+      if (ts.isCallExpression(node)
+        && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+        const arg = node.arguments[0];
+        if (!arg || !ts.isStringLiteral(arg) || !specOk(arg.text, file)) {
+          ok = false; return;
+        }
+      }
+      if (ts.isPropertyAccessExpression(node)
+        && node.name.text === 'constructor') {
+        ok = false; return;
+      }
+      if (ts.isElementAccessExpression(node)) {
+        const arg = node.argumentExpression;
+        const folded = ts.isStringLiteral(arg) ? arg.text
+          : ts.isBinaryExpression(arg)
+            && arg.operatorToken.kind === ts.SyntaxKind.PlusToken
+            && ts.isStringLiteral(arg.left)
+            && ts.isStringLiteral(arg.right)
+            ? arg.left.text + arg.right.text : null;
+        if (folded !== null
+          && ['constructor', '__proto__', 'prototype'].includes(folded)) {
+          ok = false; return;
+        }
+      }
+      if (ts.isIdentifier(node)) {
+        const isPropName = parent
+          && ((ts.isPropertyAccessExpression(parent)
+            && parent.name === node)
+            || (ts.isPropertyAssignment(parent) && parent.name === node)
+            || ts.isImportSpecifier(parent)
+            || ts.isExportSpecifier(parent));
+        if (!isPropName && banned.has(node.text)) { ok = false; return; }
+        if (!isPropName && node.text === 'process') {
+          const envAccess = parent
+            && ts.isPropertyAccessExpression(parent)
+            && parent.name.text === 'env' ? parent : null;
+          const nodeEnv = envAccess && grand
+            && ts.isPropertyAccessExpression(grand)
+            && grand.expression === envAccess
+            && grand.name.text === 'NODE_ENV' ? grand : null;
+          if (!nodeEnv) { ok = false; return; }
+        }
+        if (node.text === 'NODE_ENV' && parent
+          && ts.isPropertyAccessExpression(parent)
+          && parent.name === node && grand
+          && ((ts.isBinaryExpression(grand) && grand.left === parent
+            && grand.operatorToken.kind
+              !== ts.SyntaxKind.EqualsEqualsEqualsToken
+            && grand.operatorToken.kind
+              !== ts.SyntaxKind.ExclamationEqualsEqualsToken
+            && grand.operatorToken.kind
+              !== ts.SyntaxKind.EqualsEqualsToken
+            && grand.operatorToken.kind
+              !== ts.SyntaxKind.ExclamationEqualsToken)
+            || ts.isDeleteExpression(grand)
+            || ts.isPrefixUnaryExpression(grand)
+            || ts.isPostfixUnaryExpression(grand))) {
+          ok = false; return;
+        }
+      }
+      node.forEachChild(child => visit(child, node, parent));
+    };
+    visit(sf);
+    return ok;
+  };
   for (const [file, src] of sources) {
-    if (file === page[0]) continue;
-    // Transitive sources: any process/globalThis/Function/eval/
-    // Reflect reference disqualifies (mutation cannot be proved
-    // absent by denylist), except a read of process.env.NODE_ENV.
-    if (/process\.env\.NODE_ENV\s*[-+*/&|]?=/.test(src)) return false;
-    const stripped = src.replace(/process\.env\.NODE_ENV(?!\s*[-+*/&|]?=)/g, '');
-    if (/\bprocess\b|\bglobalThis\b|\bglobal\b|\bFunction\b|\beval\b|\bReflect\b|\brequire\b|\.constructor\s*\.\s*constructor\b/.test(stripped)) return false;
-    // Unscanned import forms fail closed.
-    if (/from\s*['"](?:\.|@\/)[^'"]*\.(jsx|js|mjs|cjs|json)['"]|import\s*\(\s*`|\brequire\s*\(/.test(src)) return false;
+    if (!screenTransitive(file, src)) return false;
   }
   const sf = ts.createSourceFile(page[0], page[1], ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   let imported = false;
   let guardOk = false;
+  const guardBodyOk = (body: ts.Block | undefined,
+    params: readonly ts.ParameterDeclaration[]): boolean => {
+    if (!body || params.length > 1) return false;
+    // No shadowed process/notFound, no default that runs
+    // before the guard.
+    for (const param of params) {
+      if (param.initializer) return false;
+      if (ts.isIdentifier(param.name)
+        && ['process', 'notFound'].includes(param.name.text)) {
+        return false;
+      }
+    }
+    const stmts = body.statements;
+    if (stmts.length !== 2 || !ts.isReturnStatement(stmts[1])) return false;
+    const g = stmts[0];
+    if (!ts.isIfStatement(g) || g.elseStatement) return false;
+    const cond = g.expression;
+    if (!ts.isBinaryExpression(cond)
+      || cond.operatorToken.kind !== ts.SyntaxKind.EqualsEqualsEqualsToken
+      || !ts.isPropertyAccessExpression(cond.left)
+      || cond.left.name.text !== 'NODE_ENV'
+      || !ts.isPropertyAccessExpression(cond.left.expression)
+      || cond.left.expression.name.text !== 'env'
+      || !ts.isIdentifier(cond.left.expression.expression)
+      || cond.left.expression.expression.text !== 'process'
+      || !ts.isStringLiteral(cond.right)
+      || cond.right.text !== 'production') return false;
+    const then = ts.isBlock(g.thenStatement)
+      ? g.thenStatement.statements : [g.thenStatement];
+    return then.length === 1 && ts.isExpressionStatement(then[0])
+      && ts.isCallExpression(then[0].expression)
+      && ts.isIdentifier(then[0].expression.expression)
+      && then[0].expression.expression.text === 'notFound'
+      && then[0].expression.arguments.length === 0;
+  };
+  const literalOnly = (node: ts.Node): boolean => {
+    let ok = true;
+    const visit = (n: ts.Node): void => {
+      if (ts.isCallExpression(n) || ts.isNewExpression(n)
+        || (ts.isIdentifier(n) && n.text === 'process')) ok = false;
+      n.forEachChild(visit);
+    };
+    visit(node);
+    return ok;
+  };
+  const localFns = new Map<string, ts.FunctionDeclaration>();
   for (const stmt of sf.statements) {
+    if (ts.isFunctionDeclaration(stmt) && stmt.name) {
+      localFns.set(stmt.name.text, stmt);
+    }
+  }
+  for (const stmt of sf.statements) {
+    if (ts.isExpressionStatement(stmt)
+      && ts.isStringLiteral(stmt.expression)
+      && ['use client', 'use server'].includes(stmt.expression.text)) {
+      continue;
+    }
     if (ts.isImportDeclaration(stmt)) {
-      if (stmt.importClause?.isTypeOnly) return false;
-      if (!stmt.importClause) return false; // side-effect import
-      const spec = ts.isStringLiteral(stmt.moduleSpecifier) ? stmt.moduleSpecifier.text : '';
-      if (!spec.startsWith('.') && !spec.startsWith('@/')
-        && spec !== 'next/navigation' && spec !== 'react') return false;
-      if (/\.(json|js|mjs|cjs|jsx)$/.test(spec)) return false;
-      if ((spec.startsWith('.') || spec.startsWith('@/'))
-        && ![...sources.keys()].some(f => f.includes(spec.replace(/^@\//, '').replace(/^\.\//, '')))) return false;
+      if (stmt.importClause?.isTypeOnly) continue;
+      const spec = ts.isStringLiteral(stmt.moduleSpecifier)
+        ? stmt.moduleSpecifier.text : '';
+      if (!stmt.importClause) {
+        if (spec.endsWith('.css')) continue;
+        return false;
+      }
+      if (!specOk(spec, page[0]) && !spec.endsWith('.css')) return false;
       const bindings: string[] = [];
       const nb = stmt.importClause.namedBindings;
       if (stmt.importClause.name) bindings.push(stmt.importClause.name.text);
@@ -230,45 +397,60 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
       if (nb && ts.isNamedImports(nb)) {
         for (const el of nb.elements) bindings.push(el.name.text);
       }
-      if (bindings.some(b => b === 'process' || b === 'notFound'
-        && spec !== 'next/navigation')) return false;
       if (bindings.includes('process')) return false;
-      if (ts.isStringLiteral(stmt.moduleSpecifier)
-        && stmt.moduleSpecifier.text === 'next/navigation'
-        && stmt.importClause?.namedBindings
+      if (bindings.includes('notFound') && spec !== 'next/navigation') {
+        return false;
+      }
+      if (spec === 'next/navigation'
+        && stmt.importClause.namedBindings
         && ts.isNamedImports(stmt.importClause.namedBindings)) {
         for (const el of stmt.importClause.namedBindings.elements) {
-          if (el.name.text === 'notFound' && !el.propertyName && !el.isTypeOnly) imported = true;
-          else return false;
+          if (el.name.text === 'notFound' && !el.propertyName
+            && !el.isTypeOnly) imported = true;
         }
       }
       continue;
     }
-    if (ts.isFunctionDeclaration(stmt)
-      && stmt.modifiers?.some(m => m.kind === ts.SyntaxKind.ExportKeyword)
-      && stmt.modifiers?.some(m => m.kind === ts.SyntaxKind.DefaultKeyword)) {
-      if (stmt.parameters.length !== 0 || !stmt.body) return false;
-      const stmts = stmt.body.statements;
-      if (stmts.length !== 2 || !ts.isReturnStatement(stmts[1])) return false;
-      const g = stmts[0];
-      if (!ts.isIfStatement(g) || g.elseStatement) return false;
-      const cond = g.expression;
-      if (!ts.isBinaryExpression(cond)
-        || cond.operatorToken.kind !== ts.SyntaxKind.EqualsEqualsEqualsToken
-        || !ts.isPropertyAccessExpression(cond.left)
-        || cond.left.name.text !== 'NODE_ENV'
-        || !ts.isPropertyAccessExpression(cond.left.expression)
-        || cond.left.expression.name.text !== 'env'
-        || !ts.isIdentifier(cond.left.expression.expression)
-        || cond.left.expression.expression.text !== 'process'
-        || !ts.isStringLiteral(cond.right)
-        || cond.right.text !== 'production') return false;
-      const then = ts.isBlock(g.thenStatement) ? g.thenStatement.statements : [g.thenStatement];
-      guardOk = then.length === 1 && ts.isExpressionStatement(then[0])
-        && ts.isCallExpression(then[0].expression)
-        && ts.isIdentifier(then[0].expression.expression)
-        && then[0].expression.expression.text === 'notFound'
-        && then[0].expression.arguments.length === 0;
+    if (ts.isTypeAliasDeclaration(stmt)
+      || ts.isInterfaceDeclaration(stmt)) continue;
+    if (ts.isVariableStatement(stmt)) {
+      const exported = stmt.modifiers?.some(
+        m => m.kind === ts.SyntaxKind.ExportKeyword);
+      // Literal metadata/config exports, or local literals.
+      const okDecls = stmt.declarationList.declarations.every(d =>
+        ts.isIdentifier(d.name)
+        && (!exported || ['metadata', 'viewport', 'dynamic',
+          'revalidate', 'runtime'].includes(d.name.text))
+        && d.initializer && literalOnly(d.initializer));
+      if (!okDecls) return false;
+      continue;
+    }
+    if (ts.isFunctionDeclaration(stmt)) {
+      const isDefault = stmt.modifiers?.some(
+        m => m.kind === ts.SyntaxKind.ExportKeyword)
+        && stmt.modifiers?.some(
+          m => m.kind === ts.SyntaxKind.DefaultKeyword);
+      if (isDefault) {
+        guardOk = guardBodyOk(stmt.body, stmt.parameters);
+        if (!guardOk) return false;
+      } else if (stmt.modifiers?.some(
+        m => m.kind === ts.SyntaxKind.ExportKeyword)) {
+        // Exported helpers (generateMetadata and friends) are
+        // invoked around rendering: never exempt with them.
+        return false;
+      }
+      continue;
+    }
+    if (ts.isExportAssignment(stmt) && !stmt.isExportEquals) {
+      const expr = stmt.expression;
+      if (ts.isArrowFunction(expr) || ts.isFunctionExpression(expr)) {
+        guardOk = ts.isBlock(expr.body)
+          && guardBodyOk(expr.body, expr.parameters);
+      } else if (ts.isIdentifier(expr) && localFns.has(expr.text)) {
+        const fn = localFns.get(expr.text)!;
+        guardOk = guardBodyOk(fn.body, fn.parameters);
+      } else return false;
+      if (!guardOk) return false;
       continue;
     }
     return false;
