@@ -1417,7 +1417,7 @@ export const ANON_PREVIEW_SECONDS = Number(process.env.CONCORD_ANON_PREVIEW_SECO
  * declared bitrate or a short stored claim. Returns { buffer, method }.
  */
 export function sliceAnonymousPreview(buffer, mediaDTU, seconds = ANON_PREVIEW_SECONDS) {
-  if (!Buffer.isBuffer(buffer) || buffer.length === 0) return { buffer, method: "empty" };
+  if (!Buffer.isBuffer(buffer) || buffer.length === 0) return { buffer, method: "empty", truncated: false };
   const ceiling = previewCeilingBytes(seconds, buffer, mediaDTU);
   const storedSec = Number(mediaDTU?.duration) || 0;
   const wav = readWavLayout(buffer);
@@ -1427,10 +1427,19 @@ export function sliceAnonymousPreview(buffer, mediaDTU, seconds = ANON_PREVIEW_S
       { ...mediaDTU, previewStart: 0, previewDuration: seconds },
       { ceilingBytes: ceiling },
     );
-    if (clipped) return { buffer: clipped, method: "wav-exact" };
+    if (clipped) {
+      // Rebuilt header is 44 bytes; sample payload is the rest. A short WAV
+      // with extra chunks can shrink in bytes while keeping every sample,
+      // so truncation is judged on samples taken, never byte length. When
+      // the whole original file is returned unchanged, every sample is kept.
+      if (clipped === buffer) return { buffer: clipped, method: "wav-exact", truncated: false };
+      const samples = Math.max(0, clipped.length - 44);
+      return { buffer: clipped, method: "wav-exact", truncated: samples < wav.dataSize };
+    }
     let bytes = Math.min(buffer.length, ceiling);
     if (!(storedSec > 0)) bytes = Math.min(bytes, fallbackPreviewBytes(seconds, buffer, mediaDTU));
-    return { buffer: buffer.subarray(0, Math.max(0, bytes)), method: "wav-exact" };
+    const cut = buffer.subarray(0, Math.max(0, bytes));
+    return { buffer: cut, method: "wav-exact", truncated: cut.length < buffer.length };
   }
   const evidence = probedEvidence(buffer, mediaDTU);
   const probedSec = evidence.durationSec || 0;
@@ -1444,7 +1453,7 @@ export function sliceAnonymousPreview(buffer, mediaDTU, seconds = ANON_PREVIEW_S
     // stored value derived from the same short claim corroborates
     // nothing on its own.
     if (!evidence.distrustShort && storedSec > 0 && totalSec <= seconds && buffer.length <= ceiling) {
-      return { buffer, method: `${method}-short` };
+      return { buffer, method: `${method}-short`, truncated: false };
     }
     bytes = totalSec <= seconds ? ceiling : Math.ceil(buffer.length * (seconds / totalSec));
     if (evidence.distrustShort) {
@@ -1462,7 +1471,8 @@ export function sliceAnonymousPreview(buffer, mediaDTU, seconds = ANON_PREVIEW_S
     method = "fallback-bitrate";
   }
   bytes = Math.min(bytes, ceiling);
-  return { buffer: buffer.subarray(0, Math.min(buffer.length, Math.max(0, bytes))), method };
+  const cut = buffer.subarray(0, Math.min(buffer.length, Math.max(0, bytes)));
+  return { buffer: cut, method, truncated: cut.length < buffer.length };
 }
 
 export function resolvePlaybackBuffer(buffer, mediaDTU, viewerId, STATE) {
@@ -1500,22 +1510,46 @@ function parseByteRange(header, total) {
  * viewer is allowed to see (full file or preview). Ranges past that window
  * are 416 — they are never satisfied from a larger original.
  */
-export function sendRangedBuffer(res, buffer, contentType, rangeHeader, { privateCache = false, cacheControl = null } = {}) {
+export function sendRangedBuffer(res, buffer, contentType, rangeHeader, {
+  privateCache = false,
+  cacheControl = null,
+  etag = null,
+  ifNoneMatch = null,
+  ifRange = null,
+} = {}) {
   const total = buffer.length;
   // Shared caching, where a caller allows it at all, is minutes — never
   // a day: a privacy or price change must take effect promptly.
   const cache = cacheControl || (privateCache ? "private, no-store" : "public, max-age=300, s-maxage=300");
   const vary = privateCache || /private|no-store/.test(cache) ? { Vary: "Authorization, Cookie" } : {};
   const type = contentType || "application/octet-stream";
-  if (rangeHeader) {
+  // Conditional request against the exact bytes being served. Only a
+  // caller that supplied an ETag for these bytes gets a 304; private
+  // responses never carry one from the media route.
+  if (etag && ifNoneMatch) {
+    const candidates = String(ifNoneMatch).split(",").map((v) => v.trim().replace(/^W\//, ""));
+    if (candidates.includes("*") || candidates.includes(etag)) {
+      res.status(304);
+      res.set({ "Cache-Control": cache, ETag: etag, "Accept-Ranges": "bytes" });
+      return res.end();
+    }
+  }
+  // If-Range: a range is only honoured against the version the client
+  // already holds; a stale validator gets the full current body (200).
+  const effectiveRange = rangeHeader && (!ifRange || !etag || String(ifRange).trim() === etag)
+    ? rangeHeader
+    : null;
+  if (effectiveRange) {
+    const rangeHeader = effectiveRange;
     const parsed = parseByteRange(rangeHeader, total);
     if (parsed.error) {
       res.status(416);
       res.set({
         "Content-Range": `bytes */${total}`,
         "Accept-Ranges": "bytes",
-        "Cache-Control": cache,
-        ...vary,
+        // Range errors are never shared-cacheable, even on a public route.
+        "Cache-Control": "private, no-store",
+        Vary: "Authorization, Cookie",
       });
       return res.json({ ok: false, error: "range_not_satisfiable" });
     }
@@ -1528,6 +1562,7 @@ export function sendRangedBuffer(res, buffer, contentType, rangeHeader, { privat
       "Content-Type": type,
       "Cache-Control": cache,
       ...vary,
+      ...(etag ? { ETag: etag } : {}),
     });
     return res.end(chunk);
   }
@@ -1538,6 +1573,7 @@ export function sendRangedBuffer(res, buffer, contentType, rangeHeader, { privat
     "Accept-Ranges": "bytes",
     "Cache-Control": cache,
     ...vary,
+    ...(etag ? { ETag: etag } : {}),
   });
   return res.end(buffer);
 }

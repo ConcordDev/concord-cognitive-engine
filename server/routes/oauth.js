@@ -28,6 +28,7 @@ import {
 import logger from '../logger.js';
 import { ageFromDob, MIN_AGE } from "../lib/age-gate.js";
 import { resolveFrontendUrl } from "../lib/frontend-url.js";
+import { capacityGateBlocks, WAITLIST_PATH } from "../lib/launch-protection.js";
 
 // In-memory store for OAuth state tokens (CSRF protection)
 // State tokens expire after 10 minutes
@@ -455,6 +456,9 @@ export default function registerOAuthRoutes(app, {
       let isNewAccount = false;
 
       if (!user) {
+        // Capacity gate: a brand-new anonymous account goes to the
+        // waitlist; existing-account logins above are never blocked.
+        if (capacityGateBlocks(req)) return res.redirect(302, `${FRONTEND_URL}${WAITLIST_PATH}`);
         // Create a new account
         user = createOAuthUser({
           email: googleUser.email,
@@ -576,6 +580,7 @@ export default function registerOAuthRoutes(app, {
       let isNewAccount = false;
 
       if (!user) {
+        if (capacityGateBlocks(req)) return res.redirect(302, `${FRONTEND_URL}${WAITLIST_PATH}`);
         if (!appleUser.email) {
           // Apple can hide email — we need at least the sub to create an account
           // Generate a placeholder email using the sub

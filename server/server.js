@@ -9012,9 +9012,13 @@ function authMiddleware(req, res, next) {
   const _hasAuthHeader = !!(req.headers.authorization || req.headers["x-api-key"] ||
                             req.cookies?.concord_auth || req.cookies?.concord_refresh);
   // Signed-out 30-second preview of public media (founder ruling GB-0604): the
-  // stream route itself clamps anonymous callers to the preview and refuses
+  // stream/preview routes clamp anonymous callers to the preview and refuse
   // anything not public. Exact path shape only - no other /api/media route opens up.
-  if (req.method === "GET" && !_hasAuthHeader && /^\/api\/media\/[^/]+\/stream$/.test(req.path)) return next();
+  if ((req.method === "GET" || req.method === "HEAD") && !_hasAuthHeader && /^\/api\/media\/[^/]+\/(stream|preview)$/.test(req.path)) return next();
+  // Packed/waitlist: exact paths only. Status reveals no counts; capture
+  // is validated, idempotent and rate-limited in the handler.
+  if (req.method === "GET" && req.path === "/api/capacity-status") return next();
+  if (req.method === "POST" && req.path === "/api/waitlist") return next();
   if (req.method === "GET" && !_isSovereignRoute && !_hasAuthHeader && publicReadPaths.some(p => {
     if (!req.path.startsWith(p)) return false;
     // "/api/sovereign" is a public-read prefix for the sovereign console,
@@ -9445,6 +9449,7 @@ function productionWriteAuthMiddleware(req, res, next) {
   const method = req.method.toUpperCase();
   if (method === "GET" || method === "HEAD" || method === "OPTIONS") return next();
   if (WRITE_AUTH_PUBLIC_PATHS.some(p => req.path.startsWith(p))) return next();
+  if (method === "POST" && req.path === "/api/waitlist") return next();
   // Proof-link reviewer comments: one exact POST route, token-scoped and
   // rate-limited (write.proof-comment). Deliberately not a prefix entry above,
   // so no other write under /api/public-share/ is ever opened by it.
@@ -45589,6 +45594,9 @@ try { registerHelpersExtendedRoutes(app, { db, requireAuth, requireRole, STATE, 
 
 import createMediaRouter from "./routes/media.js";
 try { app.use("/api/media", createMediaRouter({ STATE })); } catch (e) { structuredLog("warn", "media_routes_skip", { error: e.message }); }
+
+import createLaunchProtectionRouter from "./routes/launch-protection.js";
+try { app.use("/api", createLaunchProtectionRouter({ db, requireRole })); } catch (e) { structuredLog("warn", "launch_protection_routes_skip", { error: e.message }); }
 
 import { createModerationRouter } from "./routes/moderation.js";
 try { app.use("/api/moderation", createModerationRouter({ db, STATE, requireAuth, requireRole, structuredLog, asyncHandler, saveState: () => { try { saveStateDebounced(); } catch { /* best-effort */ } } })); } catch (e) { structuredLog("warn", "moderation_routes_skip", { error: e.message }); }

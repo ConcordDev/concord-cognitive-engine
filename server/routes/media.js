@@ -5,7 +5,8 @@
  *   POST /api/media/upload          - Multipart file upload, create media DTU
  *   POST /api/media/upload/url      - Remote URL ingest
  *   GET  /api/media/:id             - Get media DTU with streaming URLs
- *   GET  /api/media/:id/stream      - Stream media content (range requests)
+ *   GET  /api/media/:id/stream      - Stream media content (range requests, private)
+ *   GET  /api/media/:id/preview     - Preview cut only (public-cacheable when eligible)
  *   GET  /api/media/:id/thumbnail   - Get thumbnail
  *   GET  /api/media/:id/manifest.m3u8 - HLS manifest
  *   POST /api/media/:id/transcode   - Trigger transcode to different quality
@@ -61,6 +62,7 @@ import {
   ANON_PREVIEW_SECONDS,
   viewerMayStreamFull,
 } from "../lib/media-preview-window.js";
+import { PUBLIC_AUDIO_CACHE_CONTROL, PRIVATE_CACHE_CONTROL } from "../lib/launch-protection.js";
 
 // Content types for derived thumbnail files served by GET /:id/thumbnail,
 // keyed by file extension (the original-artifact case takes its type from
@@ -525,6 +527,7 @@ export default function createMediaRouter({ STATE }) {
     // Build streaming URLs
     const streamingUrls = {
       stream: `/api/media/${mediaDTU.id}/stream`,
+      preview: `/api/media/${mediaDTU.id}/preview`,
       thumbnail: mediaDTU.thumbnail ? `/api/media/${mediaDTU.id}/thumbnail` : null,
     };
 
@@ -545,6 +548,84 @@ export default function createMediaRouter({ STATE }) {
         .filter(v => v.ready)
         .map(v => v.quality),
     });
+  }));
+
+
+  // ── Preview ───────────────────────────────────────────────────────────
+
+  /**
+   * GET /:id/preview — the preview cut, and only the preview cut, for
+   * every caller (signed in or out, share token or not). This is the one
+   * media URL a shared cache may keep, and only when the track is public,
+   * unpriced, unreviewed audio and the cut is strictly shorter than the
+   * file. Because this URL never serves the full file, a cached preview
+   * can never be served where the full file was expected — the main
+   * /stream route below is private/no-store for everyone.
+   * Non-public media 404s here; priced/reviewed/video/short media still
+   * get their preview cut, but private/no-store.
+   */
+  router.get("/:id/preview", asyncHandler(async (req, res) => {
+    res.set("Cache-Control", PRIVATE_CACHE_CONTROL);
+    const gated = getMediaDTUForViewer(STATE, req.params.id, null);
+    if (!gated.ok || (gated.mediaDTU.privacy || "public") !== "public") {
+      return res.status(404).json({ ok: false, error: "preview_unavailable" });
+    }
+    const mediaDTU = gated.mediaDTU;
+    const artifactRef = mediaDTU.storageRef?.artifactRef;
+    if (!artifactRef?.diskPath) {
+      return res.status(404).json({ ok: false, error: "preview_unavailable" });
+    }
+    const buffer = retrieveArtifact(mediaDTU.id, artifactRef);
+    if (!buffer || !Buffer.isBuffer(buffer)) {
+      return res.status(404).json({ ok: false, error: "preview_unavailable" });
+    }
+    if (mediaDTU.reviewedRelease && `sha256:${createHash("sha256").update(buffer).digest("hex")}` !== mediaDTU.reviewedDigest) {
+      return res.status(409).json({ ok: false, error: "recording_version_mismatch" });
+    }
+    const contentType = artifactRef.type || mediaDTU.mimeType || "application/octet-stream";
+    // Priced media: the creator's preview window binds first, then the
+    // signed-out cap applies inside it, exactly as on /:id/stream, so this
+    // URL never hands out more than the stream route would.
+    let anonSource = buffer;
+    let anonMeta = mediaDTU;
+    if (pricedCreateOrCommercial(mediaDTU)) {
+      const windowed = resolvePlaybackBuffer(buffer, mediaDTU, null, STATE);
+      if (!windowed.ok) {
+        return res.status(windowed.status).json({ ok: false, error: windowed.error });
+      }
+      anonSource = windowed.buffer;
+      anonMeta = { ...mediaDTU, duration: Number(mediaDTU.previewDuration) || 0 };
+    }
+    const anon = sliceAnonymousPreview(anonSource, anonMeta);
+    res.set({
+      "X-Concord-Preview": "true",
+      "X-Concord-Preview-Seconds": String(ANON_PREVIEW_SECONDS),
+      "X-Concord-Preview-Method": anon.method,
+      "X-Concord-Full-Requires": "sign-in",
+    });
+    const anyPrice = pricedCreateOrCommercial(mediaDTU)
+      || (mediaDTU.tiers || []).some((t) => t?.enabled !== false && Number(t?.price) > 0)
+      || Number(mediaDTU.priceCc) > 0;
+    const publicAudio = !mediaDTU.reviewedRelease
+      && !anyPrice
+      && mediaDTU.mediaType === "audio"
+      && String(contentType).startsWith("audio/")
+      && anon.truncated
+      && !req.user?.id
+      && !req.query.share
+      && !req.headers.authorization
+      && !req.headers.cookie
+      && !req.headers["x-api-key"];
+    if (publicAudio) {
+      const etag = `"${createHash("sha256").update(anon.buffer).digest("hex")}"`;
+      return sendRangedBuffer(res, anon.buffer, contentType, req.headers.range, {
+        cacheControl: PUBLIC_AUDIO_CACHE_CONTROL,
+        etag,
+        ifNoneMatch: req.headers["if-none-match"],
+        ifRange: req.headers["if-range"],
+      });
+    }
+    return sendRangedBuffer(res, anon.buffer, contentType, req.headers.range, { privateCache: true });
   }));
 
   // ── Stream ────────────────────────────────────────────────────────────
@@ -618,6 +699,8 @@ export default function createMediaRouter({ STATE }) {
             "X-Concord-Preview-Method": anon.method,
             "X-Concord-Full-Requires": "sign-in",
           });
+          // Preview bytes on the main route stay private; the
+          // shareable copy lives at /:id/preview.
           return sendRangedBuffer(res, anon.buffer, contentType, req.headers.range, { privateCache: true });
         }
         const resolved = resolvePlaybackBuffer(buffer, mediaDTU, viewerId, STATE);
@@ -633,6 +716,7 @@ export default function createMediaRouter({ STATE }) {
         // price can change under a cached copy.
         return sendRangedBuffer(res, resolved.buffer, contentType, req.headers.range, {
           privateCache: true,
+          cacheControl: PRIVATE_CACHE_CONTROL,
         });
       }
     }

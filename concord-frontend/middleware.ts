@@ -285,6 +285,7 @@ const PUBLIC_PATHS = new Set([
   '/login',
   '/login/2fa',     // FIX-settings-005: the 2FA challenge id arrives via ?challenge= and the session cookie is only set BY this page — it must be public like /reset-password
   '/register',
+  '/packed',         // capacity-gate overflow/waitlist — anonymous by design
   '/signup',         // alias → /register
   '/forgot-password',
   '/reset-password',  // token arrives via ?token= — the page itself must be public
