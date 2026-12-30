@@ -350,16 +350,21 @@ describe('Auth Middleware', () => {
       expect(response.headers.get('Content-Security-Policy-Report-Only')).toBeUndefined();
     });
 
+    // The public-shell allowlist ('/', '/about', '/hub', ...) is
+    // nonce-free by design: its inline scripts are authorized by the
+    // hash CSP so a shared-cache copy stays valid (pinned in
+    // middleware-public-cache.test.ts). Nonce assertions therefore
+    // use a non-allowlist page.
     it('embeds a matching nonce in both the CSP header and the x-nonce header', () => {
-      const response = middleware(makeRequest('/')) as { headers: { get: (k: string) => string | undefined } };
+      const response = middleware(makeRequest('/login')) as { headers: { get: (k: string) => string | undefined } };
       const nonce = response.headers.get('x-nonce');
       expect(nonce).toBeTruthy();
       expect(response.headers.get('Content-Security-Policy')).toContain(`'nonce-${nonce}'`);
     });
 
     it('generates a fresh nonce per request (never reused)', () => {
-      const n1 = (middleware(makeRequest('/')) as { headers: { get: (k: string) => string | undefined } }).headers.get('x-nonce');
-      const n2 = (middleware(makeRequest('/')) as { headers: { get: (k: string) => string | undefined } }).headers.get('x-nonce');
+      const n1 = (middleware(makeRequest('/login')) as { headers: { get: (k: string) => string | undefined } }).headers.get('x-nonce');
+      const n2 = (middleware(makeRequest('/login')) as { headers: { get: (k: string) => string | undefined } }).headers.get('x-nonce');
       expect(n1).toBeTruthy();
       expect(n2).toBeTruthy();
       expect(n1).not.toBe(n2);
@@ -394,7 +399,9 @@ describe('Auth Middleware', () => {
     });
 
     it('sets the CSP on a redirect response too (protected route, no session)', () => {
-      const response = middleware(makeRequest('/hub')) as { headers: { get: (k: string) => string | undefined } };
+      // '/hub' is public-shell allowlisted now and no longer redirects;
+      // a protected non-lens route still bounces signed-out visitors.
+      const response = middleware(makeRequest('/conkay-extra')) as { headers: { get: (k: string) => string | undefined } };
       expect(response.headers.get('Content-Security-Policy')).toBeTruthy();
       expect(response.headers.get('x-nonce')).toBeTruthy();
     });
