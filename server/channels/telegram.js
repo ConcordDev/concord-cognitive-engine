@@ -8,6 +8,7 @@
  *
  * Env:
  *   TELEGRAM_BOT_TOKEN — Bot token from @BotFather
+ *   TELEGRAM_API_BASE_URL — Optional Bot API base URL, including port
  *
  * Exports:
  *   sendMessage(chatId, text, opts)   — Send a text message
@@ -15,6 +16,7 @@
  *   registerWebhook(url)              — Set the webhook URL with Telegram
  */
 
+import http from "http";
 import https from "https";
 import crypto from "crypto";
 import logger from "../logger.js";
@@ -22,8 +24,34 @@ import { isAirgapEnabled, airgapOfflineResult, AirgapOfflineError } from "../lib
 
 // ── Configuration ──────────────────────────────────────────────────────────
 
-const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || "";
-const API_BASE = `https://api.telegram.org/bot${BOT_TOKEN}`;
+function botToken() {
+  return process.env.TELEGRAM_BOT_TOKEN || "";
+}
+
+function telegramApiUrl(method) {
+  const token = botToken();
+  const configured = String(process.env.TELEGRAM_API_BASE_URL || "").trim();
+  const base = configured || "https://api.telegram.org";
+  let url;
+  try {
+    url = new URL(base);
+  } catch {
+    throw new Error("TELEGRAM_API_BASE_URL is not a valid URL");
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") {
+    throw new Error("TELEGRAM_API_BASE_URL must use http or https");
+  }
+  const hostname = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  const loopback = hostname === "localhost" || hostname === "::1" || /^127(?:\.\d{1,3}){3}$/.test(hostname);
+  if (url.protocol === "http:" && !loopback) {
+    throw new Error("TELEGRAM_API_BASE_URL must use https outside loopback");
+  }
+  const basePath = url.pathname.replace(/\/+$/, "");
+  const botPath = `/bot${token}`;
+  url.pathname = basePath.endsWith(botPath) ? basePath : `${basePath}${botPath}`;
+  url.pathname = `${url.pathname}/${method}`;
+  return url;
+}
 
 // ── Internal HTTP helper ───────────────────────────────────────────────────
 
@@ -38,12 +66,23 @@ function telegramAPI(method, body) {
   if (isAirgapEnabled()) return Promise.reject(new AirgapOfflineError("telegram", "api.telegram.org"));
   return new Promise((resolve, reject) => {
     const payload = JSON.stringify(body);
-    const url = new URL(`${API_BASE}/${method}`);
+    let url;
+    try {
+      url = telegramApiUrl(method);
+    } catch (err) {
+      reject(err);
+      return;
+    }
 
     const options = {
       method: "POST",
-      hostname: url.hostname,
-      path: url.pathname,
+      protocol: url.protocol,
+      hostname: url.hostname.replace(/^\[|\]$/g, ""),
+      port: url.port || undefined,
+      auth: url.username
+        ? `${decodeURIComponent(url.username)}:${decodeURIComponent(url.password)}`
+        : undefined,
+      path: `${url.pathname}${url.search}`,
       headers: {
         "Content-Type": "application/json",
         "Content-Length": Buffer.byteLength(payload),
@@ -51,7 +90,8 @@ function telegramAPI(method, body) {
       timeout: 15_000,
     };
 
-    const req = https.request(options, (res) => {
+    const transport = url.protocol === "http:" ? http : https;
+    const req = transport.request(options, (res) => {
       const chunks = [];
       res.on("data", (chunk) => chunks.push(chunk));
       res.on("end", () => {
@@ -97,7 +137,7 @@ function telegramAPI(method, body) {
  */
 export async function sendMessage(chatId, text, opts = {}) {
   if (isAirgapEnabled()) return airgapOfflineResult("telegram");
-  if (!BOT_TOKEN) {
+  if (!botToken()) {
     logger.warn("telegram", "TELEGRAM_BOT_TOKEN not configured, skipping send");
     return { ok: false, error: "not_configured" };
   }
@@ -244,7 +284,7 @@ export function handleIncoming(update) {
  */
 export async function registerWebhook(url, opts = {}) {
   if (isAirgapEnabled()) return airgapOfflineResult("telegram");
-  if (!BOT_TOKEN) {
+  if (!botToken()) {
     logger.warn("telegram", "TELEGRAM_BOT_TOKEN not configured, cannot register webhook");
     return { ok: false, error: "not_configured" };
   }
@@ -280,7 +320,7 @@ export async function registerWebhook(url, opts = {}) {
  */
 export async function removeWebhook() {
   if (isAirgapEnabled()) return airgapOfflineResult("telegram");
-  if (!BOT_TOKEN) return { ok: false, error: "not_configured" };
+  if (!botToken()) return { ok: false, error: "not_configured" };
 
   try {
     return await telegramAPI("deleteWebhook", { drop_pending_updates: false });
@@ -296,7 +336,7 @@ export async function removeWebhook() {
  */
 export async function getWebhookInfo() {
   if (isAirgapEnabled()) return airgapOfflineResult("telegram");
-  if (!BOT_TOKEN) return { ok: false, error: "not_configured" };
+  if (!botToken()) return { ok: false, error: "not_configured" };
 
   try {
     return await telegramAPI("getWebhookInfo", {});
@@ -326,7 +366,7 @@ function escapeMarkdown(text) {
  * @returns {boolean}
  */
 export function verifyWebhookSecret(headerValue, expectedSecret) {
-  if (!expectedSecret) return true; // No secret configured = accept all
+  if (!expectedSecret) return false; // No secret configured = fail closed
   if (!headerValue) return false;
   // Constant-time comparison
   try {
@@ -346,5 +386,5 @@ export function verifyWebhookSecret(headerValue, expectedSecret) {
  */
 export function isConfigured() {
   if (isAirgapEnabled()) return false;
-  return Boolean(BOT_TOKEN);
+  return Boolean(botToken());
 }

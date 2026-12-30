@@ -67,12 +67,18 @@ export default function createChannelsRouter({ STATE, requireAuth, realtimeEmit,
    * POST /telegram/webhook
    *
    * Receives Telegram Bot API webhook updates.
-   * Verifies the secret token header if TELEGRAM_WEBHOOK_SECRET is set.
+   * Verifies the secret token header; production refuses updates when
+   * TELEGRAM_WEBHOOK_SECRET is not configured.
    */
-  // AUTH: prod-write-mw — productionWriteAuthMiddleware (server.js:5808) enforces req.user for all writes in production
+  // AUTH: webhook-secret — exact gate exemptions let this route verify
+  // TELEGRAM_WEBHOOK_SECRET itself; neighbouring routes stay gated.
   router.post("/telegram/webhook", asyncHandler(async (req, res) => {
     // Verify webhook secret if configured
     const secretToken = process.env.TELEGRAM_WEBHOOK_SECRET || "";
+    if (!secretToken && process.env.NODE_ENV === "production") {
+      logger.warn("channels", "Telegram webhook secret is not configured; refusing update");
+      return res.status(503).json({ ok: false, error: "webhook_secret_not_configured" });
+    }
     if (secretToken) {
       const headerSecret = req.headers["x-telegram-bot-api-secret-token"] || "";
       if (!telegram.verifyWebhookSecret(headerSecret, secretToken)) {

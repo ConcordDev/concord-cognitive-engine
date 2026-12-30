@@ -88,10 +88,12 @@ const ALLOWLIST = [
   { prefix: "/api/receipts/sheet", reason: "exact path: renders a calc sheet for a verified receipt, writes nothing" },
   { prefix: "/api/public-share/", reason: "proof-link reviewer comment only: token-scoped, rate-limited (PUBLIC_PROOF_COMMENT_RE)" },
   { prefix: "/api/ingest", reason: "token-scoped inbound ingest webhook (exact-route regex in the gate)" },
+  { prefix: "/api/channels/telegram/webhook", exact: true, method: "POST", reason: "exact route: handler verifies the configured webhook secret" },
 ];
 
-function allowlisted(path) {
-  return ALLOWLIST.find((a) => path === a.prefix || path.startsWith(a.prefix));
+function allowlisted(path, method) {
+  return ALLOWLIST.find((a) => (!a.method || a.method === method)
+    && (a.exact ? path === a.prefix : path === a.prefix || path.startsWith(a.prefix)));
 }
 
 // ── Router-stack enumeration ──────────────────────────────────────────
@@ -156,7 +158,8 @@ describe("guest write gate — production shape (GB-1536)", () => {
 
   it("every non-allowlisted non-GET route 401s a credential-less caller", async () => {
     const routes = enumerateRoutes().filter(
-      (r) => !["GET", "HEAD", "OPTIONS"].includes(r.method) && !allowlisted(r.path),
+      (r) => !["GET", "HEAD", "OPTIONS"].includes(r.method)
+        && !allowlisted(r.path, r.method === "_ALL" ? "POST" : r.method),
     );
     const failures = [];
     for (const r of routes) {
