@@ -1122,8 +1122,11 @@ const PROVIDER_KEYS = new Set(["provider", "model"]);
 // (U+00AD), Hangul/Khmer fillers, tag chars (U+E0000-E007F,
 // surrogate-pair sequence) and variation-selector supplement.
 const _INV_CLASS = String.raw`[${_INV_RANGES}]`;
-const _EMAIL_INV = String.raw`(?:${_INV_CLASS}|${_INV_SURR})*`;
-const _EMAIL_WS_INV = String.raw`(?:[ \t\n\v\f\r\u2028\u2029]|${_INV_CLASS}|${_INV_SURR})*`;
+const _EMAIL_INV = String.raw`(?:${_INV_CLASS}|${_INV_SURR}){0,8}`;
+const _EMAIL_WS_INV = String.raw`(?:[ \t\n\v\f\r\u2028\u2029]|${_INV_CLASS}|${_INV_SURR}){0,8}`;
+const _GAP_RUN_RE = new RegExp(
+  String.raw`(?:[\s${_INV_RANGES}]|${_INV_SURR}){9,}`, "g");
+const _collapseGapRuns = (v) => v.replace(_GAP_RUN_RE, "        ");
 const _EMAIL_AT = String.raw`(?:${_EMAIL_WS_INV}(?:@\[(?:at)\]|@\((?:at)\)|@\{(?:at)\}|@@+|＠|﹫|\[@\]|\(@\)|\{@\}|%(?:25)*40|(?:&amp;|&#38;?)+#(?:0*64|[xX]0*40);?|&#(?:0*64|[xX]0*40);?|&(?:commat|at);?|\[at\]|\(at\)|\{at\}|@)${_EMAIL_WS_INV}|\s+at\s+)`;
 const _EMAIL_DOT = String.raw`(?:${_EMAIL_WS_INV}(?:[.,。，．․·]|\[dot\]|\(dot\)|\{dot\}|%(?:25)*2[eE]|(?:&amp;|&#38;?)+#(?:0*46|[xX]0*2[eE]);?|&#(?:0*46|[xX]0*2[eE]);?|&(?:period|dot);?)${_EMAIL_WS_INV}|\s+dot\s+)`;
 const _EMAIL_CHAR = String.raw`[A-Za-z0-9À-ɏͰ-ӿＡ-Ｚａ-ｚ０-９Ⓐ-ⓩ-]`;
@@ -1140,14 +1143,20 @@ const _EMAIL_RE = new RegExp(
   "gi",
 );
 const _EMAIL_HINT_RE = /@|＠|﹫|\[at\]|\(at\)|\{at\}|\[@\]|\(@\)|\{@\}|%(?:25)*40|&#(?:0*64|[xX]0*40)|&(?:amp;|#38;?)#(?:0*64|[xX]0*40)|&(?:commat|at);?|\sat\s/i;
-const _isEmailLike = (v) => { _EMAIL_RE.lastIndex = 0; return _EMAIL_RE.test(v); };
+const _isEmailLike = (v) => {
+  // Hint first: the email pattern backtracks exponentially
+  // over whitespace runs with no at-sign anywhere near.
+  if (!_EMAIL_HINT_RE.test(v)) { return false; }
+  _EMAIL_RE.lastIndex = 0;
+  return _EMAIL_RE.test(_collapseGapRuns(v));
+};
 // A single-letter final domain label followed by an
 // apostrophe surname (actor @ victim . O'Brien) is a name
 // with a bare dot separator, not an email: leave it for
 // the name rules, which redact the whole surname.
 const _redactEmails = (text) => {
   _EMAIL_RE.lastIndex = 0;
-  return text.replace(_EMAIL_RE, (m, offset, whole) =>
+  return _collapseGapRuns(text).replace(_EMAIL_RE, (m, offset, whole) =>
     (/(?:[.,]|\[dot\]|\(dot\)|\{dot\}|\bdot)[ \t]*[A-Za-z]$/i.test(m)
       && /^'[A-Za-z]/.test(whole.slice(offset + m.length)))
       ? m : "[redacted]");
@@ -1389,17 +1398,16 @@ const _LEGIT_BARE = new Set([
 // string, a smuggled object) redacts in place. Checked for every
 // value type, not only strings.
 const _VALUE_CHECKED_KEYS = new Set(["valid", "reason", "count", "observerlocation"]);
-// Reason values survive only as a known code, a legit-bare label, or
-// a compound of known code vocabulary carrying a code stem. A bare
+// Reason values survive only as a known code from the closed set
+// below. A bare
 // snake_case shape is not enough: an identity string wears the same
 // shape (victim, john_smith, john-smith, owner), so shape alone
 // leaked it structured, in text, and in embedded JSON. The exact
 // vocabulary is the reason codes the shaped surfaces actually emit
 // (receipt verify, discovery, event timeline, expert mode, reason
 // verify, cross-world explain, and the MCP guard/bridge refusals);
-// the segment vocabulary lets a future compound of the same words
-// (token_expired, quota_exceeded) survive without opening the gate
-// to a name segment, which is never code vocabulary.
+// a compound of code-sounding words is not enough either: a
+// dictionary username wears that shape too (may_failed).
 const _REASON_CODES = new Set([
   // Receipt attestation / declaration verdicts.
   "bad_signature", "digest_mismatch", "malformed",
@@ -1441,55 +1449,13 @@ const _REASON_CODES = new Set([
   "unsupported", "incomplete", "unconfigured", "unauthorized",
   "unauthenticated",
 ]);
-const _REASON_CODE_STEMS = new Set([
-  "no", "not", "missing", "failed", "failure", "invalid",
-  "required", "mismatch", "unavailable", "unsupported", "unknown",
-  "bad", "too", "already", "duplicate", "disabled", "empty",
-  "insufficient", "unreachable", "refused", "blocked", "denied",
-  "expired", "exceeded", "forbidden", "malformed", "unsigned",
-  "incomplete", "unconfigured", "error", "timeout", "limited",
-  "exhausted", "conflict", "stale", "revoked", "suspended",
-  "locked", "busy", "retry", "pending", "cancelled", "canceled",
-  "aborted", "rejected", "declined", "unauthorized",
-  "unauthenticated", "over", "under", "out", "non", "un",
-]);
-const _REASON_CODE_SEGMENTS = new Set([
-  ..._REASON_CODE_STEMS,
-  "signature", "digest", "key", "db", "database", "auth",
-  "authentication", "authorization", "token", "session", "scope",
-  "scopes", "permission", "permissions", "input", "inputs",
-  "query", "answer", "claim", "declaration", "reference",
-  "envelope", "schema", "canon", "alg", "algorithm", "signing",
-  "signed", "client", "device", "actor", "tenant", "isolation",
-  "approval", "solver", "design", "ir", "kind", "type", "state",
-  "status", "value", "values", "field", "fields", "name", "id",
-  "range", "from", "view", "views", "detail", "details",
-  "export", "recent", "stats", "timeseries", "channels",
-  "delete", "save", "list", "on", "day", "upload", "large",
-  "short", "long", "found", "brain", "insert", "prune", "cap",
-  "concurrency", "call", "per", "mcp", "hermes", "impersonation",
-  "connected", "server", "stdio", "http", "url", "command",
-  "invoke", "connect", "lens", "actions", "action", "macro",
-  "excluded", "agent", "tax", "brief", "registered", "stored",
-  "gate", "gated", "limit", "rate", "quota", "capacity",
-  "budget", "world", "domain", "mechanism", "declared",
-  "check", "checks", "result", "results", "complete",
-  "verified", "verification", "valid", "validation", "parse",
-  "parsed", "format", "version", "maximum", "minimum",
-  "length", "size", "count", "total", "amount", "balance",
-  "funds", "payment", "price", "cost", "fee", "account",
-  "member", "user", "author", "creator",
-]);
 function _reasonCodeOk(t) {
-  const code = t.toLowerCase();
-  if (_REASON_CODES.has(code)) { return true; }
-  const segments = code.split(/[_-]/);
-  // Legit-bare label, bare or compound (general, private_channel).
-  if (segments.every((seg) => _LEGIT_BARE.has(seg))) { return true; }
-  if (segments.length < 2) { return false; }
-  return segments.every((seg) => _LEGIT_BARE.has(seg)
-      || _REASON_CODE_SEGMENTS.has(seg))
-    && segments.some((seg) => _REASON_CODE_STEMS.has(seg));
+  // Closed vocabulary only. A legit-bare or code-vocabulary
+  // compound branch admits dictionary usernames wearing the
+  // same shape (falcon, may_june, may_failed), so no segment
+  // rule survives: a future code joins the set above or it
+  // redacts.
+  return _REASON_CODES.has(t.toLowerCase());
 }
 function _observerLocationOk(v) {
   if (typeof v === "string") {
@@ -1522,7 +1488,8 @@ function _valueCheckedOk(folded, v) {
   }
   if (folded === "count") {
     return (typeof v === "number" && Number.isFinite(v) && v >= 0)
-      || (typeof v === "string" && /^\d+(?:\.\d+)?$/.test(v.trim()));
+      || (typeof v === "string"
+        && /^(?:\d+(?:\.\d+)?|\d{1,3}(?:,\d{3})+(?:\.\d+)?)$/.test(v.trim()));
   }
   if (folded === "reason") {
     // Known reason codes only (bad_signature, no_db,
@@ -2177,7 +2144,7 @@ const _WS = String.raw`[ \t\n\v\f\r]`;
 // backtick wrap (join `user-123` today) is sentence
 // punctuation, never a tail separator.
 const _NAME_SEP_NO_BT = _NAME_SEP.replace("`", "");
-const _SEP_RUN = String.raw`${_WS}*(?:[${_NAME_SEP_NO_BT}]|${_SURR_INV}|` + "`" + String.raw`(?=\S))+(?:${_WS}+(?:[${_NAME_SEP_NO_BT}]|${_SURR_INV}|` + "`" + String.raw`(?=\S))+)*${_WS}*`;
+const _SEP_RUN = String.raw`${_WS}{0,8}(?:[${_NAME_SEP_NO_BT}]|${_SURR_INV}|` + "`" + String.raw`(?=\S))+(?:${_WS}{1,8}(?:[${_NAME_SEP_NO_BT}]|${_SURR_INV}|` + "`" + String.raw`(?=\S))+)*${_WS}{0,8}`;
 // Script surname alphabets intentionally include combining
 // marks (Devanagari/Thai/etc) inside name character classes.
 
@@ -2186,8 +2153,8 @@ const _TAIL_WORD = String.raw`(?:[${_NAME_LETTER}](?:[${_NAME_LETTER}${_NAME_DIG
 // (@victim owner: general), never before a surname that
 // merely stands before a bare separator (@victim smith:
 // jones, @general victim : smith).
-const _TAIL_KEY_GUARD = String.raw`(?!(?:owner|actor|user|name|id|email|channel|channelname|host|target|byline|source|machine|machinekind|visibility|scope|status|privacy|tags|meta|author|creator|sender|member|account|profile|handle|username|token|key|type|kind|title|summary|description|note|message|text|content|date|time|count|total|views|balance|duration|principal|subject|client|customer|employee|contact|recipient|tenant|workspace|device|avatar|visitor|operator|admin|player|identity|session|auth|login|artist|seller|buyer|patient|student|manager|partner|leader|teacher|doctor|driver|peer|person|participant|assignee|reporter|requester|follower|friend|alias|subscriber|wallet|guest|who|chat|dm|room|group|mother|father|spouse|founder|moderator|human|individual|party|entity|teammate|colleague|supervisor|${_ROLE_HEADS_ALL.join("|")})\s*[:=])`;
-const _NAME_TAIL = String.raw`((?:(?:${_SEP_RUN}|${_WS}+)${_TAIL_KEY_GUARD}${_TAIL_WORD})*)`;
+const _TAIL_KEY_GUARD = String.raw`(?!(?:owner|actor|user|name|id|email|channel|channelname|host|target|byline|source|machine|machinekind|visibility|scope|status|privacy|tags|meta|author|creator|sender|member|account|profile|handle|username|token|key|type|kind|title|summary|description|note|message|text|content|date|time|count|total|views|balance|duration|principal|subject|client|customer|employee|contact|recipient|tenant|workspace|device|avatar|visitor|operator|admin|player|identity|session|auth|login|artist|seller|buyer|patient|student|manager|partner|leader|teacher|doctor|driver|peer|person|participant|assignee|reporter|requester|follower|friend|alias|subscriber|wallet|guest|who|chat|dm|room|group|mother|father|spouse|founder|moderator|human|individual|party|entity|teammate|colleague|supervisor|${[..._ROLE_HEADS_ALL, ...IDENTITY_STEMS].join("|")})\s*[:=])`;
+const _NAME_TAIL = String.raw`((?:(?:${_SEP_RUN}|${_WS}{1,8})${_TAIL_KEY_GUARD}${_TAIL_WORD})*)`;
 const _CHANNEL_TEXT_RE = new RegExp(
   String.raw`\b(${[..._CHANNEL_IDENTITY_PREFIX, ..._CHANNEL_GENERIC].join("|")})`
   + String.raw`((?:${_SEP_RUN}|["']${_WS}*|${_WS}+))`
@@ -3027,8 +2994,11 @@ const _isLegitDottedProse = (m, segments) => {
   }
   return _isLegitDottedHead(segments[0]);
 };
-function _redactTextIdentityInner(text) {
-  let out = text;
+function _redactTextIdentityCore(text) {
+  // Pathological whitespace runs partition exponentially in
+  // separator regexes; cap runs before the core pass. Only
+  // runs of 9+ change, and only in spacing.
+  let out = _collapseGapRuns(text);
   // Token gate: head-heavy alternation regexes only run when
   // an ASCII head word is present (they require a literal
   // ASCII head at a word boundary; folded heads ride the
@@ -3068,7 +3038,7 @@ function _redactTextIdentityInner(text) {
   // quick brown fox, general office today).
   {
     const exact = _re("r1", () =>
-      String.raw`^(\s*)(\[?)([A-Za-z]+(?:[-_][A-Za-z]+){0,3})(?:'s|s')?(\d*)(\]?)(\s*[:|=]\s*|\s+-\s+|\s+|[ \t\n\v\f\r]*(?:[${_SEP_RANGES}${_INV_RANGES}]|${_SURR_INV})+[ \t\n\v\f\r]*)([a-z]+)\s+([a-z]+)(\s+(?:today|discussed|announced))?(\s*)$`)
+      String.raw`^(\s{0,8})(\[?)([A-Za-z]+(?:[-_][A-Za-z]+){0,3})(?:'s|s')?(\d*)(\]?)(\s{0,8}[:|=]\s{0,8}|\s{1,8}-\s{1,8}|\s{1,8}|[ \t\n\v\f\r]{0,8}(?:[${_SEP_RANGES}${_INV_RANGES}]|${_SURR_INV}){1,8}[ \t\n\v\f\r]{0,8})([a-z]+)\s{1,8}([a-z]+)(\s{1,8}(?:today|discussed|announced))?(\s{0,8})$`)
       .exec(out);
     if (exact) {
       const [, lead, open, head, digits, close, sep, who,
@@ -3117,56 +3087,6 @@ function _redactTextIdentityInner(text) {
     sentinel = "\u0001protected";
     while (out.includes(sentinel)) sentinel += "x";
   }
-  // Value-checked verdict/aggregate pairs in text (reason:
-  // bad_signature, count: 3, valid: true, observerLocation: lab)
-  // protect verbatim when the value has the field's real shape —
-  // the generic token rules below read bad_signature as a
-  // signature token and count: 3 as a digit channel. A value of
-  // any other shape is left for those rules to redact.
-  // Placeholder is a legit pair shape the rules below leave
-  // standing (a sentinel token before an identity pair is eaten
-  // whole); first candidate absent from the text wins, pairs
-  // restore in order at the end. Exhausting the fixed candidates
-  // must never disable protection, so a generated title pair
-  // follows: word combinations over a small legit alphabet,
-  // shortest first, skipping every combination the text already
-  // carries (collected in one pass as run prefixes, so the
-  // search stays bounded however many decoys the text holds).
-  const _valueCheckedPairs = [];
-  const _pairPlaceholder = ["title: hello", "status: ok",
-    "title: general", "status: ready", "title: welcome"]
-    .find((p) => !out.includes(p)) || (() => {
-    const words = ["hello", "welcome", "general", "lab"];
-    const present = new Set();
-    for (const run of out.matchAll(
-      /title: (?:hello|welcome|general|lab)(?: (?:hello|welcome|general|lab))*/g)) {
-      const parts = run[0].slice("title: ".length).split(" ");
-      for (let n = 2; n <= parts.length; n++) {
-        present.add(`title: ${parts.slice(0, n).join(" ")}`);
-      }
-    }
-    for (let len = 2; ; len++) {
-      const total = words.length ** len;
-      for (let i = 0; i < total; i++) {
-        let rest = i;
-        const combo = [];
-        for (let at = 0; at < len; at++) {
-          combo.push(words[rest % words.length]);
-          rest = Math.floor(rest / words.length);
-        }
-        const candidate = `title: ${combo.join(" ")}`;
-        if (!present.has(candidate)) { return candidate; }
-      }
-    }
-  })();
-  out = out.replace(
-    /(?<![A-Za-z0-9_])("?)(valid|reason|count|observer[_-]?location)\1(\s*[:=]\s*)("?)([A-Za-z][A-Za-z0-9_-]*|\d+(?:\.\d+)?)\4(?![A-Za-z0-9_-])/gi,
-    (m, _q1, key, _sep, _q2, val) => {
-      if (!_valueCheckedOk(_foldKey(key), val)) { return m; }
-      _valueCheckedPairs.push(m);
-      return _pairPlaceholder;
-    },
-  );
   // Exact digest token in prose protects verbatim
   // (crc32c:<hex> today, fingerprint <uuid> today) and a
   // non-legit surname tail after it redacts as one
@@ -3993,7 +3913,7 @@ function _redactTextIdentityInner(text) {
   // Repeated separator tokens with spaces between govern:
   // owner: (victim) smith, owner: [victim] smith,
   // owner: "victim" smith, owner:\u200bvictim smith.
-  const _HEAD_SEP = String.raw`(?:${_SEP_RUN}|${_WS}+[${_NAME_DIGIT}]+${_WS}+|${_WS}+)`;
+  const _HEAD_SEP = String.raw`(?:${_SEP_RUN}|${_WS}{1,8}[${_NAME_DIGIT}]+${_WS}{1,8}|${_WS}{1,8})`;
   const _WHO = String.raw`(?:[${_NAME_LETTER}](?:[${_NAME_LETTER}${_NAME_DIGIT}${_NAME_INV}_.-]|\ud835[\udc00-\udfff]|${_SURR_INV})*|(?:\ud835[\udc00-\udfff])+(?:[${_NAME_LETTER}${_NAME_DIGIT}${_NAME_INV}_.-]|\ud835[\udc00-\udfff]|${_SURR_INV})*)`;
   const _PRIMARY_HEADS = ["owner", "author", "creator", "sender",
     "member", "user", "actor", "byline"];
@@ -4034,7 +3954,7 @@ function _redactTextIdentityInner(text) {
       .replace(/\\u249c-\\u24e9/g, "");
     const tokenRe = _re("r15", () =>
       String.raw`[^ \t\n\v\f\r${tokenSep.replace("-", "\\-")}]+`, "g");
-    const sepRe = _re("r16", () => String.raw`^(?:${_SEP_RUN}|${_WS}+[${_NAME_DIGIT}]+${_WS}+|${_WS}+)`);
+    const sepRe = _re("r16", () => String.raw`^(?:${_SEP_RUN}|${_WS}{1,8}[${_NAME_DIGIT}]+${_WS}{1,8}|${_WS}{1,8})`);
     const whoRe = _re("r17", () => String.raw`^(?:[${_NAME_LETTER}](?:[${_NAME_LETTER}${_NAME_DIGIT}${_NAME_INV}_.-]|\ud835[\udc00-\udfff]|${_SURR_INV})*|(?:\ud835[\udc00-\udfff])+(?:[${_NAME_LETTER}${_NAME_DIGIT}${_NAME_INV}_.-]|\ud835[\udc00-\udfff]|${_SURR_INV})*)`);
     // Sticky twins for a candidate whose sep/who/tail runs
     // past the 256-char slice: a long ZWSP-joined name or
@@ -4583,16 +4503,309 @@ function _redactTextIdentityInner(text) {
     out = out.replace(_re(`r26:${sentinel.charCodeAt(0)}:${sentinel.length}`, () => `${esc}(\\d+)${esc}`, "g"),
       (m, n) => protectedTokens[Number(n)] ?? m);
   }
-  if (_valueCheckedPairs.length) {
-    let next = 0;
-    out = out.split(_pairPlaceholder)
-      .map((part, i) => (i === 0 ? part
-        : (_valueCheckedPairs[next++] ?? _pairPlaceholder) + part))
-      .join("");
-  }
   return out;
 }
 
+// Value-checked verdict/aggregate pairs in text (reason:
+// bad_signature, count: 3, valid: true, observerLocation: lab)
+// are split out before the core pass and reassembled after:
+// legit pairs verbatim, invalid pairs redacted in place. No
+// placeholder ever enters the text — every placeholder shape
+// tried (legit pair, bracketed pair, sentinel) was eaten or
+// mangled by some generic rule in some adjacency (identity
+// head before the pair, tab/& separators, quoted values),
+// leaking the identity or destroying the legit pair. Segments
+// between pairs redact through the core exactly as standalone
+// text, so an identity head before a legit pair redacts in its
+// own segment and cannot reach the pair.
+function _redactTextIdentityInner(text) {
+  // Pair regex covers the pair only. The tail after a pair is
+  // parsed by a deterministic scanner below, never by regex:
+  // a tail group in the pattern backtracks catastrophically
+  // over whitespace runs. Value token: segments joined by
+  // separator runs, so a punctuated identity value consumes
+  // whole, while a following pair key after a separator stays
+  // a pair of its own (bad_signature/count:3).
+  text = text.replace(/[“”]/g, '"').replace(/[‘’]/g, "'");
+  const pairRe = /(["']?)(valid|reason|count|observer[_-]?location)\1(\s*[:=]\s*)(["']?)(\d+(?:,\d+)*(?:\.\d+)?(?![\p{L}\p{N}_-])|[\p{L}\p{N}](?:(?!(?:valid|reason|count|observer[_-]?location)\s*[:=])[\p{L}\p{N}\p{M}_-])*(?:[^\p{L}\p{N}\s]+(?!(?:valid|reason|count|observer[_-]?location)\s*[:=])[\p{L}\p{N}](?:(?!(?:valid|reason|count|observer[_-]?location)\s*[:=])[\p{L}\p{N}\p{M}_-])*)*)\4/giu;
+  const _unicodeLegit = new Set(["café", "résumé", "naïve",
+    "piñata", "façade", "déjà", "voilà", "crème", "brûlée"]);
+  const legitWord = (w) => w === w.toLowerCase()
+    && (_LEGIT_BARE.has(w.replace(/[^\p{L}\p{N}]/gu, ""))
+      || _unicodeLegit.has(w));
+  const legitAlnum = (w) => {
+    const mm = /^([a-z]+)[_/:]{0,3}\d+$/i.exec(w);
+    return mm && (legitWord(mm[1].toLowerCase())
+      || ["version", "chapter", "room", "page", "section", "part",
+        "item", "step", "level", "phase", "stage"]
+        .includes(mm[1].toLowerCase()))
+      && !["from", "name"].includes(mm[1].toLowerCase());
+  };
+  const nameWord = (w) => !legitWord(w) && !legitAlnum(w)
+    && !["version", "chapter", "section", "part", "phase", "item"]
+      .includes(w.toLowerCase());
+  // Deterministic tail scanner: separator + word units after a
+  // pair. Stops before a field-shaped word (word then colon or
+  // equals, quoted or not), so a following pair is never eaten
+  // as tail. Linear in the text scanned, any separator form.
+  const scanTail = (from) => {
+    const units = [];
+    let i = from;
+    while (true) {
+      const sepStart = i;
+      while (i < text.length && !/[\p{L}\p{N}]/u.test(text[i])) { i++; }
+      if (i >= text.length) { break; }
+      const wordMatch = /^[\p{L}\p{N}][\p{L}\p{N}\p{M}'’._/-]*/u
+        .exec(text.slice(i, i + 256));
+      if (!wordMatch) { break; }
+      const word = wordMatch[0].replace(/[.-]+$/, "");
+      if (!word) { break; }
+      if (/^(?:valid|reason|count|observer[_-]?location)["']?\s*[:=]/iu
+        .test(text.slice(i, i + 64))) { break; }
+      const after = i + word.length;
+      let j = after;
+      while (j < text.length && /[\s"']/.test(text[j])) { j++; }
+      if (text[j] === ":" || text[j] === "=") { break; }
+      units.push({ sep: text.slice(sepStart, i), word, end: after });
+      i = after;
+    }
+    return units;
+  };
+  // Segment boundary whitespace survives reassembly even when
+  // the core pass eats it around a redaction. Whitespace-only
+  // and repeated segments skip or reuse the core pass, so
+  // many-pair texts stay linear. An identity head with a
+  // surname tail in a segment (owner: john_smith smith, any
+  // separator form) redacts before the core pass, which leaves
+  // that shape standing on its own.
+  const tailWordsHex = (tail) => /[0-9a-f]{32,}/i.test(tail);
+  const segmentCache = new Map();
+  const joinedIdentityRe = new RegExp(String.raw`\b(?:${[..._ROLE_HEADS_ALL, ...IDENTITY_STEMS, "username", "handle", "assignee", "reporter", "editor", "uploader", "submitter", "poster"].join("|")})(?:[_/:]{1,2}\d|\d)`, "i");
+  const headedAlnumRe = new RegExp(String.raw`\b(?:${[..._ROLE_HEADS_ALL, ...IDENTITY_STEMS, "name", "from", "username", "handle", "editor", "uploader", "submitter", "poster", "moderator", "sysadmin", "maintainer", "reviewer", "approver", "commenter", "speaker", "presenter", "narrator", "contributor", "performer", "facilitator", "coordinator", "candidate", "applicant", "nominee", "panelist", "keynote", "chair", "emcee", "interviewer", "interviewee"].join("|")})s?'?\b\s*(?:[:=;>\/(\[{<-]{1,3}\s*)?["'(\[{<]{0,2}\s*(?:[\p{L}]+\s*[^\s\p{L}\p{N}]{0,2}\s*[\p{N}]|[\p{N}]+\s*[^\s\p{L}\p{N}]{0,2}\s*[\p{L}]+)`, "iu");
+  const headedRe = new RegExp(String.raw`(["']?)\b((?:(?:created|updated|posted|owned|written|uploaded|submitted|edited|authored|reported|approved|reviewed|maintained|moderated)\s+by|${[..._ROLE_HEADS_ALL, ...IDENTITY_STEMS].join("|")}|username|handle|assignee|reporter|editor|uploader|submitter|poster|createdby|ownerid|userid|homeowner|moderator|supervisor|sysadmin|maintainer|reviewer|approver|commenter|name|from|speaker|presenter|narrator|contributor|performer|facilitator|coordinator|candidate|applicant|nominee|panelist|keynote|chair|emcee|interviewer|interviewee)s?'?)\1(\s*(?:[:=;>\/(\[{<-]{1,3}|\.\.\.)\s*|\s+(?:is|was)\s+|\s+)(["'(\[{<]{0,2}\s*[\p{L}][\p{L}\p{N}\p{M}_.-]*|["'(\[{<]{0,2}\p{N}+[^\s\p{L}\p{N}]{0,2}[\p{L}][\p{L}\p{N}\p{M}_.-]*)((?:[^\p{L}\p{N}.]+(?:[\p{L}][\p{L}\p{N}\p{M}'’.-]*|\d+)(?!\s*[:=])){0,8})`, "giu");
+  const coreSegment = (rawSegment) => {
+    const segment = _collapseGapRuns(rawSegment);
+    if (!segment.trim() || (!_textHint(segment)
+        && !headedAlnumRe.test(segment)
+        && !(_EMAIL_HINT_RE.test(segment) && _isEmailLike(segment)))) { return segment; }
+    // Distinct-segment fast path: every word legit, numeric or
+    // single-letter means no identity to find in this segment.
+    const segmentWords = segment.match(/\p{L}[\p{L}\p{N}\p{M}'’.-]*/gu) ?? [];
+    const alnumSafe = (w) => {
+      const mm = /^([a-z]+)\d+$/.exec(w);
+      return mm && ["version", "chapter", "room", "section", "part",
+          "item", "step", "level", "phase", "stage", "general",
+          "hello", "welcome", "today", "music", "lab"].includes(mm[1])
+        && !_ROLE_HEADS_ALL.includes(mm[1]) && ![...IDENTITY_STEMS].includes(mm[1]);
+    };
+    if (!(_EMAIL_HINT_RE.test(segment) && _isEmailLike(segment))
+        && !/[a-z0-9][^\s\w.:/-][a-z0-9]/i.test(segment)
+        && !joinedIdentityRe.test(segment)
+        && !headedAlnumRe.test(segment)
+        && segmentWords.every((w) => w.length === 1 || legitWord(w)
+        || alnumSafe(w) || _ROLE_HEADS_ALL.includes(w.toLowerCase())
+        || [...IDENTITY_STEMS].includes(w.toLowerCase())
+        || ["title", "summary", "description", "note", "message",
+          "text", "content", "chapter", "page", "section", "part"]
+          .includes(w.toLowerCase()))) { return segment; }
+    const cached = segmentCache.get(segment);
+    if (cached !== undefined) { return cached; }
+    const headed = segment.replace(headedRe,
+      (m, _q, head, sep, who, tail) => {
+        if (/^(?:sha\d*|md5|crc\d*|blake\d*|hash|digest|checksum|fingerprint|etag|uuid)$/i.test(who)
+            || tailWordsHex(tail)) { return m; }
+        const tailWords = tail.match(/\p{L}[\p{L}\p{N}\p{M}'’.-]*/gu) ?? [];
+        if (legitWord(who) && tailWords.every(legitWord)
+            && !/\d/.test(tail)) { return m; }
+        const kept = tailWords.filter(legitWord)
+          .map((w) => ` ${w}`).join("");
+        return `${head}${sep}[redacted]${kept}`;
+      });
+    const headedWords = headed.match(/\p{L}[\p{L}\p{N}\p{M}'’.-]*/gu) ?? [];
+    const stemmed = headed.replace(new RegExp(String.raw`\b(?:${[..._ROLE_HEADS_ALL, ...IDENTITY_STEMS, "username", "handle"].join("|")})(?:[_/:]{1,2}\d+|\d+[a-z]*)\b`, "gi"), "[redacted]");
+    const redacted = stemmed !== segment
+        && headedWords.every((w) => w === "redacted" || w.length === 1
+          || legitWord(w) || _ROLE_HEADS_ALL.includes(w.toLowerCase())
+          || [...IDENTITY_STEMS].includes(w.toLowerCase()))
+      ? stemmed : _redactTextIdentityCore(stemmed);
+    const lead = segment.match(/^\s+/)?.[0] ?? "";
+    const trail = segment.match(/\s+$/)?.[0] ?? "";
+    const out = (lead && redacted && !/^\s/.test(redacted) ? lead : "")
+      + redacted
+      + (trail && redacted && !/\s$/.test(redacted) ? trail : "");
+    if (segmentCache.size < 512) { segmentCache.set(segment, out); }
+    return out;
+  };
+  let out = "";
+  let pos = 0;
+  let matched = false;
+  let m;
+  while ((m = pairRe.exec(text)) !== null) {
+    // A pair key inside a longer word is not a pair, unless it
+    // starts exactly where the previous pair ended
+    // (valid:truecount:3 separatorless adjacency).
+    if (m.index > pos && /[A-Za-z0-9_]/.test(text[m.index - 1])) {
+      pairRe.lastIndex = m.index + 1;
+      continue;
+    }
+    matched = true;
+    const [whole, q1, key, sep, q2, val] = m;
+    if (m.index > pos) {
+      out += coreSegment(text.slice(pos, m.index));
+    }
+    let pairEnd = m.index + whole.length;
+    // Numeric value glued to a surname by punctuation
+    // (count: 3.5smith, count: 3;smith) is an identity token,
+    // not a count: consume the glued remainder and redact.
+    const gluedToken = /^\d/.test(val)
+      ? /^[^\s]+/u.exec(text.slice(pairEnd)) : null;
+    if (gluedToken) {
+      const pairAt = text.slice(pairEnd).search(
+        /[^\p{L}\p{N}\s]["']?(?:valid|reason|count|observer[_-]?location)["']?\s*[:=]/iu);
+      if (pairAt === 0) { gluedToken[0] = ""; }
+      else if (pairAt > 0 && pairAt < gluedToken[0].length) {
+        gluedToken[0] = gluedToken[0].slice(0, pairAt);
+      } else if (pairAt === gluedToken[0].length) {
+        // Pair key after spaces following the glued token:
+        // token stands, pair survives in the segment.
+      }
+    }
+    const glued = gluedToken && /\p{L}/u.test(gluedToken[0])
+      && !/^[^\p{L}\p{N}]*(?:valid|reason|count|observer[_-]?location)\s*[:=]/iu
+        .test(gluedToken[0]) ? gluedToken : null;
+    const units = scanTail(glued ? pairEnd + glued[0].length : pairEnd);
+    if (glued) { pairEnd += glued[0].length; }
+    let legitPrefix = !glued && !_valueCheckedOk(_foldKey(key), val)
+      ? val.match(/^([^;|&\/]+)([;|&\/])(.+)$/) : null;
+    if (!legitPrefix && glued && /^[;|&\/]/.test(glued[0])
+        && _valueCheckedOk(_foldKey(key), val)) {
+      legitPrefix = [null, val, glued[0][0], glued[0].slice(1)];
+    }
+    if (legitPrefix && _valueCheckedOk(_foldKey(key), legitPrefix[1])) {
+      const remText = legitPrefix[3]
+        + units.map((u) => u.sep + u.word).join("");
+      const remOut = coreSegment(remText);
+      const remWords = remText.match(/\p{L}[\p{L}\p{N}\p{M}'’.-]*/gu) ?? [];
+      const nonLegit = remWords.filter((w) => !legitWord(w)
+        && !_ROLE_HEADS_ALL.includes(w.toLowerCase())
+        && ![...IDENTITY_STEMS].includes(w.toLowerCase()));
+      const keptLegit = remWords.filter(legitWord)
+        .map((w) => ` ${w}`).join("");
+      out += `${q1}${key}${q1}${sep}${q2}${legitPrefix[1]}`
+        + legitPrefix[2]
+        + (nonLegit.length >= 2
+          ? remOut.replace(/\[redacted\]/g, " redacted ")
+            .replace(/\p{L}[\p{L}\p{N}\p{M}'’.-]*/gu,
+              (w) => (legitWord(w) || w === "redacted" ? w : "redacted"))
+            .replace(/(?:redacted[\s,;|&/()[\]]*)+/g, "[redacted] ")
+            .trim()
+          : remOut)
+        + q2;
+      pos = units.length ? units[units.length - 1].end : pairEnd;
+      pairRe.lastIndex = pos;
+      continue;
+    }
+    if (!glued && _valueCheckedOk(_foldKey(key), val)) {
+      out += `${q1}${key}${q1}${sep}${q2}${val}${q2}`;
+      // Legit tail: name runs of two or more redact wherever
+      // they sit in the tail; legit words and single prose
+      // words stay; identity-shaped tokens redact alone.
+      let i = 0;
+      while (i < units.length) {
+        const unit = units[i];
+        let rawHead = unit.word.toLowerCase().replace(/^co-/, "")
+          .split("-").pop().replace(/s'$/, "s");
+        if (rawHead.startsWith("co")
+            && !(_ROLE_HEADS_ALL.includes(rawHead)
+              || [...IDENTITY_STEMS].includes(rawHead))) {
+          const stripped = rawHead.slice(2);
+          if (_ROLE_HEADS_ALL.includes(stripped)
+              || [...IDENTITY_STEMS].includes(stripped)
+              || ["host", "hosts", "speaker", "speakers", "editor",
+                "editors", "author", "authors", "owner", "owners",
+                "presenter", "presenters", "moderator", "moderators",
+                "facilitator", "chair", "founder", "maintainer",
+                "star", "signer"].includes(stripped)
+              || _ROLE_HEADS_ALL.includes(stripped.replace(/s$/, ""))
+              || [...IDENTITY_STEMS].includes(stripped.replace(/s$/, ""))) {
+            rawHead = stripped;
+          }
+        }
+        const headVariants = [rawHead, rawHead.replace(/'s$/, ""),
+          rawHead.replace(/'$/, ""), rawHead.replace(/s$/, ""),
+          rawHead.replace(/es$/, ""), rawHead.replace(/ies$/, "y"),
+          rawHead.replace(/ves$/, "fe"), rawHead.replace(/ves$/, "f")];
+        const extraHeads = ["from", "name", "speaker", "presenter",
+          "poster", "approver", "username", "handle", "editor",
+          "moderator", "sysadmin", "maintainer", "reviewer",
+          "commenter", "narrator", "contributor", "performer",
+          "facilitator", "coordinator", "candidate", "applicant",
+          "nominee", "panelist", "keynote", "uploader", "submitter",
+          "host", "founder", "artist", "supervisor", "colleague",
+          "entity", "individual", "chair", "emcee", "interviewer",
+          "interviewee", "coach", "man", "woman", "caretaker",
+          "target", "commenter", "contributor", "coordinator"];
+        const headWord = headVariants.find((v) =>
+          _ROLE_HEADS_ALL.includes(v) || [...IDENTITY_STEMS].includes(v)
+          || extraHeads.includes(v)) ?? rawHead;
+        if ((_ROLE_HEADS_ALL.includes(headWord)
+            || [...IDENTITY_STEMS].includes(headWord)
+            || extraHeads.includes(headWord))
+            && units[i + 1] && legitAlnum(units[i + 1].word)) {
+          out += unit.sep + unit.word + units[i + 1].sep + "[redacted]";
+          i += 2;
+        } else if (nameWord(unit.word)) {
+          let j = i;
+          while (j < units.length && nameWord(units[j].word)) { j++; }
+          const run = units.slice(i, j);
+          const identityShaped = run.some((u) => /[_@]/.test(u.word)
+            || [...u.word].some((c) => c.codePointAt(0) > 127)
+            || (() => {
+              const mm = /^([a-z]+)(?:[-._/'’]{0,2}\d+|\d+)[a-z]*$/
+                .exec(u.word.toLowerCase());
+              return mm && (!legitWord(mm[1])
+                || ["from", "name"].includes(mm[1]))
+                && !["version", "chapter", "room", "page", "section",
+                  "part", "item", "step", "level", "phase", "stage"]
+                  .includes(mm[1]);
+            })());
+          if (run.length >= 2 || identityShaped) {
+            const lead = ["by", "from", "with", "for"]
+              .includes(run[0].word.toLowerCase()) && run.length >= 3
+              ? `${run[0].sep}${run[0].word} ` : run[0].sep;
+            out += `${lead}[redacted]`;
+          } else {
+            out += unit.sep + unit.word;
+          }
+          i = j;
+        } else if (["from", "name", "owner", "author", "poster",
+            "speaker", "approver", "presenter"].includes(unit.word.toLowerCase())
+            && units[i + 1] && legitAlnum(units[i + 1].word)) {
+          out += unit.sep + unit.word + units[i + 1].sep + "[redacted]";
+          i += 2;
+        } else {
+          out += unit.sep + unit.word;
+          i++;
+        }
+      }
+      pos = units.length ? units[units.length - 1].end : pairEnd;
+    } else {
+      out += `${q1}${key}${q1}${sep}${q2}[redacted]${q2}`;
+      // Invalid tail: surname words redact with the value
+      // wherever they sit; legit words stay in place.
+      for (const unit of units) {
+        if (legitWord(unit.word)) { out += ` ${unit.word}`; }
+      }
+      pos = units.length ? units[units.length - 1].end : pairEnd;
+    }
+    pairRe.lastIndex = pos;
+  }
+  if (!matched) { return coreSegment(text); }
+  if (pos < text.length) {
+    out += coreSegment(text.slice(pos));
+  }
+  return out;
+}
 
 // Huge strings: redact only windows around identity hints
 // (bounded heap/CPU, no whole-blob regex backtracking), splicing
@@ -4715,6 +4928,7 @@ const _TEXT_HINT_RE = new RegExp(
   + "|\\b(?:chat|room|world|lens|group|thread|server|guild|conversation|inbox|feed|stream|space|forum|people|author|owner|creator)[:/|#._~+&,;=\"-]"
   + "|\\b[a-z]+\\s+by\\s+[a-z]|\\b[a-z]+[-_.\\u2010-\\u2015\\u2212]by\\b|\\b[a-z]+[-_\\u2010-\\u2015\\u2212]by\\s|\\b[a-z]+\\s+[-\\u2010-\\u2015\\u2212]\\s*by\\s|\\bdm\\s*[:=;]|\\+[a-z]|\\[[a-z]|[#$~&|][a-z]|\\([a-z]|\\{[a-z]|<[a-z]|/u/[a-z]|\\bu/[a-z]"
   + "|\\b(?:chat|room|group|thread|conversation|inbox|dm|user|people|forum|space|stream|feed|guild|server|channel|name|host|target|account|profile)\\s+[a-z]"
+  + "|\\b(?:from|poster|approver|speaker|presenter|narrator|contributor|performer|facilitator|coordinator|candidate|applicant|nominee|panelist|keynote|chair|emcee|interviewer|interviewee)\\b[^\\n]{0,40}\\d"
   + "|\\b(?:guest|u|private|member|actor|owner)[-_/][a-z]"
   + "|\\bby(?:\\s+|\\s*[-|;/:=>#~+&_,.])"
   + "|\\b(?:chat|room|world|lens|group|thread|server|guild|conversation|inbox|feed|stream|space|forum|people|channel|dm)\\s*[-|;/:=>#~+&_,.]+\\s*[a-z0-9]"
@@ -5253,7 +5467,8 @@ export function stripIdentityFields(value, { providerKeys = false, actorForms = 
         || /\b(?:actor|user|owner|author|creator)\s*[[{<](?:id|name|email|key|token|handle|username)[\]}>]/i.test(text)
         || /\b(?:user|users|u|dm|person|member|profile|guest|actor|account|session|private|owner|creator|author|founder|auth|login|identity|principal|subject|client|customer|employee|contact|recipient|tenant|workspace|device|avatar|sender|host|visitor|operator|admin|player|target|usr|chat|room|world|lens|group|thread|server|guild|conversation|inbox|feed|stream|space|forum|people|chan|channel|general|dev|help|support|team|desk|ops|mod|public|info|announce|announcements|news|lobby|main|official|staff|bot|system|club|board|live|voice|text|random|welcome|rules|meta|test|demo|home|global|local)(?:\s*[-_/:.\u2010-\u2015\u2212]+\s*[a-z0-9]+)?\s*[-_/:.\u2010-\u2015\u2212]*\s*[[({<`]/i.test(text)
         || /\b[a-z][a-z0-9_-]{0,255}[[({<`][0-9\uff10-\uff19\u2460-\u24ff\u0660-\u06f9\u0966-\u0def]/i.test(text)
-        || /^\s*[[({<`'"]\s*(?:user|guest|member|chat|room|dm|general|dev|help|support|team|desk|ops|chan|private|channel|mod|public|info|announce|announcements|news|lobby|main|official|staff|bot|system|club|board|live|voice|text|random|welcome|rules|meta|test|demo|home|global|local)[-_/:.\u2010-\u2015\u2212]/i.test(text))) {
+        || /^\s*[[({<`'"]\s*(?:user|guest|member|chat|room|dm|general|dev|help|support|team|desk|ops|chan|private|channel|mod|public|info|announce|announcements|news|lobby|main|official|staff|bot|system|club|board|live|voice|text|random|welcome|rules|meta|test|demo|home|global|local)[-_/:.\u2010-\u2015\u2212]/i.test(text)
+        || /\b(?:speaker|presenter|narrator|contributor|performer|facilitator|coordinator|candidate|applicant|nominee|panelist|keynote|poster|approver|uploader|submitter|maintainer|reviewer|commenter|editor|moderator|boss|actress|owner|author|user|username|name|from|assignee|host|chair|emcee|interviewer|interviewee)\s*[\[{(<]\s*["'`]?\s*(?:[a-z]+[\s_\/:.~-]*\d|\d+[a-z]+)/i.test(text))) {
       // Bracket channel token (user[123]) is not a JSON
       // segment either; redact as text first, exact shape.
       text = _redactTextIdentity(text);
