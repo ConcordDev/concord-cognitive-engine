@@ -256,7 +256,15 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
       'Response', 'WebSocket', 'Worker', 'Event', 'EventTarget',
       'CustomEvent', 'MessageChannel', 'BroadcastChannel',
       'IntersectionObserver', 'ResizeObserver',
-      'MutationObserver', 'setTimeout', 'setInterval']);
+      'MutationObserver', 'setTimeout', 'setInterval', 'atob',
+      'btoa', 'queueMicrotask', 'fetch', 'clearTimeout',
+      'clearInterval', 'decodeURIComponent', 'encodeURIComponent',
+      'decodeURI', 'encodeURI', 'parseInt', 'parseFloat',
+      'structuredClone', 'localStorage', 'sessionStorage',
+      'alert', 'confirm', 'prompt', 'open', 'close',
+      'postMessage', 'addEventListener', 'removeEventListener',
+      'requestAnimationFrame', 'cancelAnimationFrame',
+      'getComputedStyle', 'matchMedia', 'scrollTo', 'print']);
     const importedNames = new Set<string>();
     const paramNames = new Set<string>();
     const collectDecl = (n: ts.Node): void => {
@@ -271,6 +279,11 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
       n.forEachChild(collectDecl);
     };
     collectDecl(sf);
+    importedNames.forEach(n => fnNames.add(n));
+    paramNames.forEach(n => {
+      if (/^(on[A-Z]|callback|handler|fn|func|render|component)/
+        .test(n)) fnNames.add(n);
+    });
     const collectFn = (n: ts.Node): void => {
       if (ts.isFunctionDeclaration(n) && n.name) {
         fnNames.add(n.name.text);
@@ -303,6 +316,35 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
       }
       if ((ts.isClassDeclaration(n) || ts.isClassExpression(n))
         && n.name) fnNames.add(n.name.text);
+      const fnValued = (e: ts.Node): boolean =>
+        ts.isArrowFunction(e) || ts.isFunctionExpression(e)
+        || ts.isClassExpression(e)
+        || (ts.isIdentifier(e) && fnNames.has(e.text))
+        || (ts.isPropertyAccessExpression(e)
+          && ['method', 'fn', 'handler', 'callback', 'render',
+            'bind'].includes(e.name.text))
+        || (ts.isCallExpression(e)
+          && ts.isPropertyAccessExpression(e.expression)
+          && e.expression.name.text === 'bind')
+        || (ts.isConditionalExpression(e)
+          && (fnValued(e.whenTrue) || fnValued(e.whenFalse)))
+        || (ts.isParenthesizedExpression(e) && fnValued(e.expression))
+        || (ts.isAsExpression(e) && fnValued(e.expression));
+      if (ts.isVariableDeclaration(n) && n.initializer
+        && fnValued(n.initializer)) {
+        const collectNames2 = (name: ts.BindingName): void => {
+          if (ts.isIdentifier(name)) fnNames.add(name.text);
+          else name.elements.forEach(el => {
+            if (ts.isBindingElement(el)) collectNames2(el.name);
+          });
+        };
+        collectNames2(n.name);
+      }
+      if (ts.isBinaryExpression(n)
+        && n.operatorToken.kind === ts.SyntaxKind.EqualsToken
+        && ts.isIdentifier(n.left) && fnValued(n.right)) {
+        fnNames.add(n.left.text);
+      }
       if (ts.isNamespaceImport(n)) fnNames.add(n.name.text);
       if (ts.isImportClause(n) && n.name) fnNames.add(n.name.text);
       if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name)
@@ -404,16 +446,18 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
           || (ts.isBinaryExpression(node)
             && node.operatorToken.kind
               !== ts.SyntaxKind.EqualsToken
-            && !(ts.isNumericLiteral(node.left)
+            && !((ts.isNumericLiteral(node.left)
+                || ts.isBinaryExpression(node.left))
               && ts.isNumericLiteral(node.right))
             && !(ts.isStringLiteral(node.left)
               && ts.isStringLiteral(node.right))
-            && (ts.isIdentifier(node.left)
-              || ts.isIdentifier(node.right)
-              || ts.isObjectLiteralExpression(node.left)
-              || ts.isObjectLiteralExpression(node.right)
-              || ts.isParenthesizedExpression(node.left)
-              || ts.isAsExpression(node.left)))) {
+            && !(node.left.kind === ts.SyntaxKind.TrueKeyword
+              || node.left.kind === ts.SyntaxKind.FalseKeyword
+              || node.left.kind === ts.SyntaxKind.NullKeyword)
+            && !(ts.isIdentifier(node.left)
+              && node.left.text === 'undefined')
+            && !(ts.isIdentifier(node.right)
+              && node.right.text === 'undefined'))) {
           ok = false; return;
         }
         if (ts.isElementAccessExpression(node)
@@ -476,11 +520,20 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
           || ts.isAsExpression(e)
             ? argUnwrap(e.expression) : e;
         const argInner = argUnwrap(arg);
-        if (ts.isConditionalExpression(argInner)
+        if (ts.isNewExpression(argInner)
+          || ts.isYieldExpression(argInner)
+          || (ts.isBinaryExpression(argInner)
+            && argInner.operatorToken.kind
+              === ts.SyntaxKind.EqualsToken)
+          || ts.isConditionalExpression(argInner)
           || ts.isAwaitExpression(argInner)
           || (ts.isPropertyAccessExpression(argInner)
-            && !['type', 'buffer', 'index', 'id', 'childAt', 'bufferView', 'mesh', 'offset', 'pos', 'position', 'count', 'length', 'size'].includes(
+            && !['buffer', 'index', 'childAt', 'bufferView', 'mesh', 'offset'].includes(
               argInner.name.text)
+            && !(argInner.name.text === 'type'
+              && ts.isIdentifier(node.expression)
+              && ts.isIdentifier(argInner.expression)
+              && node.expression.text === argInner.expression.text)
             && !(ts.isAsExpression(arg)
               && arg.type.kind === ts.SyntaxKind.NumberKeyword))
           || ts.isElementAccessExpression(argInner)
@@ -504,12 +557,17 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
             && !(ts.isIdentifier(argInner.left)
               && ts.isIdentifier(argInner.right)
               && argInner.left.text.length <= 2
-              && argInner.right.text.length <= 2))
+              && argInner.right.text.length <= 2
+              && ts.isIdentifier(node.expression)
+              && ['positions', 'indices', 'out', 'bytes',
+                'vertices', 'colors', 'normals', 'uvs'].includes(
+                node.expression.text)))
           || (ts.isCallExpression(argInner)
             && !(ts.isPropertyAccessExpression(argInner.expression)
               && ts.isIdentifier(argInner.expression.expression)
               && argInner.expression.expression.text === 'Math')
             && !(ts.isIdentifier(argInner.expression)
+              && argInner.expression.text.length > 2
               && !['atob', 'btoa', 'decodeURIComponent', 'unescape',
                 'decodeURI', 'encodeURI', 'encodeURIComponent',
                 'String', 'eval'].includes(
@@ -611,7 +669,8 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
         ok = false; return;
       }
       if (ts.isBindingElement(node) && node.propertyName
-        && ['__proto__', 'prototype'].includes(
+        && ['__proto__', 'prototype', 'eval', 'Function',
+          'setTimeout', 'setInterval'].includes(
           node.propertyName.getText(sf).replace(/['"]/g, ''))) {
         ok = false; return;
       }
@@ -628,9 +687,10 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
         && ((ts.isIdentifier(node.expression)
             && ['setTimeout', 'setInterval'].includes(
               node.expression.text))
+          || ts.isElementAccessExpression(node.expression)
           || (ts.isPropertyAccessExpression(node.expression)
-            && ['setTimeout', 'setInterval'].includes(
-              node.expression.name.text)))
+            && ['setTimeout', 'setInterval', 'eval', 'Function']
+              .includes(node.expression.name.text)))
         && node.arguments.length
         && !ts.isArrowFunction(node.arguments[0])
         && !ts.isFunctionExpression(node.arguments[0])) {

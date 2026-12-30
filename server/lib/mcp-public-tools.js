@@ -1497,7 +1497,7 @@ function _valueCheckedOk(folded, v) {
   if (folded === "count") {
     return v === null || (typeof v === "number" && Number.isFinite(v) && v >= 0)
       || (typeof v === "string"
-        && /^(?:\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|\.\d+|\d{1,3}(?:,\d{3})+(?:\.\d+)?)$/.test(v.trim()));
+        && /^[+-]?(?:\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|\.\d+(?:[eE][+-]?\d+)?|\d{1,3}(?:,\d{3})+(?:\.\d+)?)$/.test(v.trim()));
   }
   if (folded === "reason") {
     // Known reason codes only (bad_signature, no_db,
@@ -4537,7 +4537,7 @@ function _redactTextIdentityInner(text) {
   // separator runs, so a punctuated identity value consumes
   // whole, while a following pair key after a separator stays
   // a pair of its own (bad_signature/count:3).
-  const pairRe = /(["']?)(valid|reason|count|observer[_-]?location)\1(\s*(?::=|==|===|::|:==|=>|->|:->|[:=~])\s*)(["']?)([+-]?\d+(?:,\d+)*(?:\.\d+)?(?:[eE][+-]?\d+)?(?![\p{L}\p{N}_-])|[+-]?\.\d+(?:[eE][+-]?\d+)?(?![\p{L}\p{N}_-])|[+-]?[\p{L}\p{N}](?:(?!(?:valid|reason|count|observer[_-]?location)\s*[:=])[\p{L}\p{N}\p{M}_-])*(?:[^\p{L}\p{N}\s;]+(?![\p{L}][\p{L}\p{N}_-]*\s*[:=])[\p{L}\p{N}](?:(?![\p{L}][\p{L}\p{N}_-]*\s*[:=])[\p{L}\p{N}\p{M}_-])*)*)\4/giu;
+  const pairRe = /(["']?)(valid|reason|count|observer[_-]?location)\1(\s*(?::=|==|===|::|:==|=>|->|:->|[:=~-])\s*)(["']?)[[(]?([+-]?\d+(?:,\d+)*(?:\.\d+)?(?:[eE][+-]?\d+)?(?![\p{L}\p{N}_-])|[+-]?\.\d+(?:[eE][+-]?\d+)?(?![\p{L}\p{N}_-])|[+-]?[\p{L}\p{N}](?:(?!(?:valid|reason|count|observer[_-]?location)\s*[:=])[\p{L}\p{N}\p{M}_-])*(?:[^\p{L}\p{N}\s;]+(?![\p{L}][\p{L}\p{N}_-]*\s*[:=])[\p{L}\p{N}](?:(?![\p{L}][\p{L}\p{N}_-]*\s*[:=])[\p{L}\p{N}\p{M}_-])*)*)\4/giu;
   const _unicodeLegit = new Set(["café", "résumé", "naïve",
     "piñata", "façade", "déjà", "voilà", "crème", "brûlée"]);
   const legitWord = (w) => w === w.toLowerCase()
@@ -4657,7 +4657,15 @@ function _redactTextIdentityInner(text) {
           "frank","john","jane","mary","james","robert","michael",
           "william","david","richard","joseph","thomas","charles",
           "sarah"].includes(w.toLowerCase().replace(/[0-9_]+$/, "")));
-      out += field && !identityKey && !valueName
+      const valueUnknown = !["valid","reason","count",
+        "observerlocation"].includes(keyFolded)
+        && valueWords.some((w) =>
+        !legitWord(w) && !/^\d+$/.test(w)
+        && !["may","june","april","march","august","october",
+          "january","february","july","september","november",
+          "december","https","http","ftp","www","com","org",
+          "net"].includes(w.toLowerCase()));
+      out += field && !identityKey && !valueName && !valueUnknown
         ? piece : coreSegmentInner(piece);
     }
     return out;
@@ -4813,6 +4821,14 @@ function _redactTextIdentityInner(text) {
       while (i < units.length) {
         const u = units[i];
         const next = units[i + 1];
+        if (["https","http","ftp"].includes(u.word.toLowerCase())
+          && next && next.word.includes(".")) {
+          out += `${u.sep}[redacted]`;
+          i += 2;
+          while (i < units.length && ["/","?","&","#","="]
+            .some((c) => units[i].sep.includes(c))) i++;
+          continue;
+        }
         // Headed identity in tail (owner zoe, by zoe quinn).
         if (["owner","author","creator","sender","member","by",
             "from","with","for","written","assignee","reporter",
@@ -4888,7 +4904,11 @@ function _redactTextIdentityInner(text) {
           && (i === units.length - 1
             || legitWord(next?.word.toLowerCase() ?? "")
             || ["today","hello"].includes(
-              next?.word.toLowerCase() ?? ""))) {
+              next?.word.toLowerCase() ?? "")
+            || (next && _PROSE.includes(next.word.toLowerCase())
+              && !/^[A-Z]/.test(u.word)
+              && !_NAME_ONLY_SURNAMES.includes(u.word.toLowerCase())
+              && !nameishWord(u.word)))) {
           out += `${u.sep}[redacted]`;
           i++;
           continue;
@@ -4930,7 +4950,7 @@ function _redactTextIdentityInner(text) {
         i++;
       }
       pos = units.length ? units[units.length - 1].end : pairEnd;
-      const fieldTail = /^([\s&/,;?#]*)(['"]?[A-Za-z0-9][A-Za-z0-9_.-]*['"]?)\s*(?::=|===|=>|[:=])\s*['"(@%]?([A-Za-z0-9]+(?:[-._/'’:%][A-Za-z0-9]+)*)['")]?(?:[;,?&\\]([A-Za-z]+))?(?:\s+([A-Za-z]+)(?:\s+([A-Za-z]+)(?:\s+([A-Za-z]+))?)?)?/
+      const fieldTail = /^([\s&/,;?#]*)(['"]?[A-Za-z0-9][A-Za-z0-9_.-]*['"]?)\s*(?::=|===|=>|::|[:=])\s*['"(@%<*#`_[]?([A-Za-z0-9]+(?:[-._/'’:%][A-Za-z0-9]+)*)['")>_\]]?(?:[;,?&\\]([A-Za-z]+))?(?:\s+([A-Za-z]+)(?:\s+([A-Za-z]+)(?:\s+([A-Za-z]+))?)?)?/
         .exec(text.slice(pos));
       if (fieldTail && /[A-Za-z]/.test(fieldTail[3])
         && (_NAME_ONLY_SURNAMES
@@ -4949,21 +4969,53 @@ function _redactTextIdentityInner(text) {
             && !legitWord(fieldTail[3].toLowerCase())
             && !_MONTHS.includes(fieldTail[3].toLowerCase())
             && !_PROSE.includes(fieldTail[3].toLowerCase()))
-          || (fieldTail[4] && nameWord(fieldTail[4])
-            && !legitWord(fieldTail[4].toLowerCase())
-            && !_PROSE.includes(fieldTail[4].toLowerCase())))) {
+          || (fieldTail[5] && nameWord(fieldTail[5])
+            && !legitWord(fieldTail[5].toLowerCase())
+            && !_PROSE.includes(fieldTail[5].toLowerCase())))) {
         out += `${fieldTail[1]}[redacted]`;
         pos += fieldTail[0].length
-          - (fieldTail[4] && (legitWord(fieldTail[4].toLowerCase())
-            || _PROSE.includes(fieldTail[4].toLowerCase()))
+          - (fieldTail[5] && (legitWord(fieldTail[5].toLowerCase())
+            || _PROSE.includes(fieldTail[5].toLowerCase()))
             ? fieldTail[0].length - fieldTail[0]
-              .lastIndexOf(fieldTail[4]) : 0);
+              .lastIndexOf(fieldTail[5]) : 0);
         let extra;
         while ((extra = /^\s+([A-Za-z]+)/.exec(text.slice(pos)))
           && nameWord(extra[1])
           && !legitWord(extra[1].toLowerCase())
           && !_PROSE.includes(extra[1].toLowerCase())) {
           pos += extra[0].length;
+        }
+      } else if (fieldTail && fieldTail[5]
+        && !["valid","reason","count","observerlocation","owner",
+          "author","creator","sender","member","user","actor",
+          "username","handle","email","name","id"].includes(
+          fieldTail[2].toLowerCase().replace(/[^a-z]/g, ""))
+        && (legitWord(fieldTail[3].toLowerCase())
+          || _MONTHS.includes(fieldTail[3].toLowerCase())
+          || /^\d+$/.test(fieldTail[3]))
+        && nameWord(fieldTail[5])
+        && !legitWord(fieldTail[5].toLowerCase())
+        && !_PROSE.includes(fieldTail[5].toLowerCase())) {
+        out += text.slice(pos, pos + fieldTail[0]
+          .lastIndexOf(fieldTail[5])) + "[redacted]";
+        pos += fieldTail[0].length;
+      } else if (fieldTail) {
+        const rest = text.slice(pos + fieldTail[0].length);
+        const shield = /^\s+([A-Za-z]+)(?:\s+([A-Za-z]+))?/.exec(rest);
+        if (shield && nameWord(shield[1])
+          && !legitWord(shield[1].toLowerCase())
+          && !_PROSE.includes(shield[1].toLowerCase())
+          && !_MONTHS.includes(shield[1].toLowerCase())) {
+          out += text.slice(pos, pos + fieldTail[0].length)
+            + " [redacted]";
+          pos += fieldTail[0].length + shield[0].length;
+          let extra;
+          while ((extra = /^\s+([A-Za-z]+)/.exec(text.slice(pos)))
+            && nameWord(extra[1])
+            && !legitWord(extra[1].toLowerCase())
+            && !_PROSE.includes(extra[1].toLowerCase())) {
+            pos += extra[0].length;
+          }
         }
       }
     } else {
@@ -5009,7 +5061,7 @@ function _redactTextIdentityInner(text) {
         out += "?[redacted]";
         pos += queryTail[0].length;
       }
-      const invField = /^\s*([A-Za-z][A-Za-z0-9_-]*)\s*[:=]\s*['"(@%]?([A-Za-z]+)/
+      const invField = /^\s*['"]?([A-Za-z][A-Za-z0-9_-]*)['"]?\s*(?::=|=>|::|[:=])\s*['"(@%<*#`_[]?([A-Za-z]+(?:[-._/'’:%][A-Za-z0-9]+)*)/
         .exec(text.slice(pos));
       if (invField && nameWord(invField[2])
         && !legitWord(invField[2].toLowerCase())
@@ -5704,6 +5756,10 @@ export function stripIdentityFields(value, { providerKeys = false, actorForms = 
       const linked = _redactTextIdentity(text);
       if (linked !== text && !/[{]/.test(text)) { return linked; }
       text = linked;
+    }
+    if (/\b(?:valid|reason|count|observer[_-]?location)\s*[:=]\s*[[(]/i
+      .test(text)) {
+      return _redactTextIdentity(text);
     }
     const segments = _jsonSegments(text, 2001);
     if (!segments.length || segments.length > 2000) {

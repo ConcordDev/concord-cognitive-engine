@@ -463,6 +463,20 @@ describe("result shaping", () => {
         && !/priya|nair|zoe|verma/.test(out), `${t} => ${out}`);
     }
   });
+  it("cure13: legit-field shield and scheme tails redact", () => {
+    for (const t of ["count: 3 title: hello priya nair",
+      "count: xyz title:=zoe", "count: 3 title: <zoe>",
+      "count: 3 priya items",
+      "count: 3 https://example.com/priya",
+      "count: [3] priya nair"]) {
+      const out = shapeMcpResult("concord.dtu.search",
+        { text: t }, null).text;
+      assert.ok(out.includes("[redacted]")
+        && !/priya|nair|zoe/.test(out), `${t} => ${out}`);
+    }
+    assert.equal(shapeMcpResult("concord.dtu.search",
+      { text: "count: +3 items" }, null).text, "count: +3 items");
+  });
   it("placeholder exhaustion never disables pair protection", () => {
     // Every fixed placeholder present as decoy text: the legit
     // value-checked pairs still protect and restore, and the
