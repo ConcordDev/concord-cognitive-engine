@@ -3,6 +3,7 @@
 import { motion } from 'framer-motion';
 import { CrossLensRecentsPanel } from '@/components/lens/CrossLensRecentsPanel';
 import { DepthBadge } from '@/components/lens/DepthBadge';
+import { SkipLink } from '@/components/common/SkipLink';
 import { SimRepos } from '@/components/sim/SimRepos';
 import { StudioPanel } from '@/components/sim/StudioPanel';
 import { useLensNav } from '@/hooks/useLensNav';
@@ -1117,6 +1118,7 @@ export function SimConsole() {
   return (
     <>
 
+      <SkipLink targetId="sim-skip">Skip to sim content</SkipLink>
       <DepthBadge lensId="sim" size="sm" className="ml-2" />
     <div data-lens-theme="sim" className={cn(ds.pageContainer, 'relative pb-28')}>
       {/* ── Header ──────────────────────────────────────────────────────── */}
@@ -1261,7 +1263,7 @@ export function SimConsole() {
       </div>
 
       {/* ── Tab Navigation ────────────────────────────────────────────────── */}
-      <nav className="inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-white/10 bg-white/[0.03] p-1" aria-label="Simulation views">
+      <nav id="sim-skip" tabIndex={-1} className="inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-white/10 bg-white/[0.03] p-1" aria-label="Simulation views">
         {TAB_CONFIG.map(tab => {
           const on = activeTab === tab.key;
           return (
@@ -1736,7 +1738,7 @@ export function SimConsole() {
       )}
     </div>
 
-      <a href="#sim-skip" className="sr-only focus:not-sr-only focus:ring-2 focus:ring-amber-500 focus:outline-none">Skip to sim content</a>          <CrossLensRecentsPanel lensId="sim" sinceDays={7} limit={6} hideWhenEmpty className="mt-3" />
+      <CrossLensRecentsPanel lensId="sim" sinceDays={7} limit={6} hideWhenEmpty className="mt-3" />
           {/* Phase 11 (Item 5) — mobile thumb-reachable tab bar. */}
           <MobileTabBar
             tabs={[

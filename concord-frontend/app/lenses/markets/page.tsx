@@ -14,6 +14,7 @@ import { useLensCommand } from '@/hooks/useLensCommand';
 import { Loader2, CandlestickChart } from 'lucide-react';
 import { SkeletonTableRows, EmptyState, ErrorState } from '@/components/ui';
 import { LensShell } from '@/components/lens/LensShell';
+import { SkipLink } from '@/components/common/SkipLink';
 import { NorthStarFrame } from '@/components/lens/NorthStarFrame';
 import { DepthBadge } from '@/components/lens/DepthBadge';
 import { useRealtimeLens } from '@/hooks/useRealtimeLens';
@@ -116,6 +117,7 @@ export default function MarketsPage() {
   return (
     <LensShell lensId="markets" asMain={false}>
 
+      <SkipLink targetId="markets-skip">Skip to markets content</SkipLink>
       <DepthBadge lensId="markets" size="sm" className="ml-2" />
       <NorthStarFrame
         lensId="markets"
@@ -132,7 +134,7 @@ export default function MarketsPage() {
         }
         cta={{ label: 'Markets Workbench', icon: CandlestickChart, onClick: () => setWorkbenchOpen(true), title: 'Options chain (BSM greeks), futures, FX, depth-of-book, alerts' }}
       >
-      <div className="mx-auto max-w-5xl space-y-5">
+      <div id="markets-skip" tabIndex={-1} className="mx-auto max-w-5xl space-y-5">
         {/* Live Yahoo Finance ticker list — CNBC mobile style */}
         <div className="rounded-2xl border border-lattice-border bg-lattice-surface p-4">
           <QuoteCardList
@@ -261,7 +263,6 @@ export default function MarketsPage() {
       </div>
       </NorthStarFrame>
     
-      <a href="#markets-skip" className="sr-only focus:not-sr-only focus:ring-2 focus:ring-amber-500 focus:outline-none">Skip to markets content</a>
 
       <MarketsWorkbench open={workbenchOpen} onClose={() => setWorkbenchOpen(false)} />
     </LensShell>

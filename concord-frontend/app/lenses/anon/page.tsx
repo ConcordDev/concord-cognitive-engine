@@ -2,6 +2,7 @@
 
 import { useLensNav } from '@/hooks/useLensNav';
 import { LensShell } from '@/components/lens/LensShell';
+import { SkipLink } from '@/components/common/SkipLink';
 import { CrossLensRecentsPanel } from '@/components/lens/CrossLensRecentsPanel';
 import { DepthBadge } from '@/components/lens/DepthBadge';
 import { useLensCommand } from '@/hooks/useLensCommand';
@@ -141,6 +142,7 @@ export default function AnonLensPage() {
   return (
     <LensShell lensId="anon" asMain={false}>
 
+      <SkipLink targetId="anon-skip">Skip to anon content</SkipLink>
       <DepthBadge lensId="anon" size="sm" className="ml-2" />
       <div data-lens-theme="anon" className="relative min-h-full px-8 pb-28 pt-6">
         <div className="flex items-start justify-between gap-4 max-sm:flex-wrap max-sm:gap-y-0 max-sm:pb-3">
@@ -153,7 +155,7 @@ export default function AnonLensPage() {
           </div>
         </div>
 
-        <nav className="mb-6 inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-white/10 bg-white/[0.03] p-1" aria-label="Anon views">
+        <nav id="anon-skip" tabIndex={-1} className="mb-6 inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-white/10 bg-white/[0.03] p-1" aria-label="Anon views">
           {VIEWS.map((v) => {
             const Icon = v.icon;
             const on = view === v.id;
@@ -517,13 +519,6 @@ export default function AnonLensPage() {
         </button>
       </div>
 
-      {/* Accessibility sentinel — never visually displayed */}
-      <a
-        href="#anon-skip"
-        className="sr-only focus:not-sr-only focus:outline-none focus:ring-2 focus:ring-amber-500"
-      >
-        Skip to anon content
-      </a>
       <CrossLensRecentsPanel lensId="anon" sinceDays={7} limit={6} hideWhenEmpty className="mt-3 px-8" />
     </LensShell>
   );

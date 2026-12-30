@@ -5,6 +5,7 @@ import { useState, useMemo, useCallback, useRef, useEffect } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { useLensNav } from '@/hooks/useLensNav';
 import { LensShell } from '@/components/lens/LensShell';
+import { SkipLink } from '@/components/common/SkipLink';
 import { SessionRail } from '@/components/lens/SessionRail';
 import { CrossLensRecentsPanel } from '@/components/lens/CrossLensRecentsPanel';
 import { DepthBadge } from '@/components/lens/DepthBadge';
@@ -496,6 +497,16 @@ export default function CouncilLensPage() {
   const [showCreateBudgetItem, setShowCreateBudgetItem] = useState(false);
   const [showCreateCommittee, setShowCreateCommittee] = useState(false);
   const [showCreateDebate, setShowCreateDebate] = useState(false);
+  // Opening a council form moves focus into it (first field); the shared
+  // overlay handler traps Tab there and Escape closes via the Close button.
+  const anyCouncilFormOpen = showCreateProposal || showCreateBudgetItem
+    || showCreateCommittee || showCreateDebate;
+  useEffect(() => {
+    if (!anyCouncilFormOpen) return;
+    document
+      .querySelector<HTMLElement>('[role="dialog"] input, [role="dialog"] textarea, [role="dialog"] select')
+      ?.focus();
+  }, [anyCouncilFormOpen]);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<ProposalStatus | 'all'>('all');
   const [budgetScenario, setBudgetScenario] = useState<
@@ -2796,6 +2807,7 @@ export default function CouncilLensPage() {
   return (
     <LensShell lensId="council" asMain={false}>
 
+      <SkipLink targetId="council-skip">Skip to council content</SkipLink>
       <DepthBadge lensId="council" size="sm" className="ml-2" />
     <div data-lens-theme="council" className="relative min-h-full space-y-5 px-8 pb-28 pt-6">
       {/* Header */}
@@ -2828,7 +2840,11 @@ export default function CouncilLensPage() {
                   setActiveTab('voting');
                 }
               }}
-              className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.03] px-4 py-1.5 text-[14px] text-zinc-300 transition-colors hover:bg-white/10 hover:text-zinc-50"
+              disabled={!proposals.some((p) => p.status === 'discussion')}
+              title={proposals.some((p) => p.status === 'discussion')
+                ? 'Move the proposal in discussion to a vote'
+                : 'No proposal is in discussion to call a vote on'}
+              className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.03] px-4 py-1.5 text-[14px] text-zinc-300 transition-colors hover:bg-white/10 hover:text-zinc-50 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Gavel className="h-3.5 w-3.5" />
               Call Vote
@@ -2959,7 +2975,7 @@ export default function CouncilLensPage() {
       </div>
 
       {/* Tabs */}
-      <nav className="inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-white/10 bg-white/[0.03] p-1" aria-label="Council views">
+      <nav id="council-skip" tabIndex={-1} className="inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-white/10 bg-white/[0.03] p-1" aria-label="Council views">
         {TABS.map((tab) => {
           const Icon = tab.icon;
           const on = activeTab === tab.id;
@@ -3013,9 +3029,9 @@ export default function CouncilLensPage() {
 
       {/* Create Proposal Modal */}
       {showCreateProposal && (
-        <div className={ds.modalBackdrop} onClick={() => setShowCreateProposal(false)} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
+        <div className={ds.modalBackdrop} onClick={() => setShowCreateProposal(false)}>
           <div className={ds.modalContainer}>
-            <div className={cn(ds.modalPanel, 'max-w-2xl')} onClick={(e) => e.stopPropagation()} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
+            <div className={cn(ds.modalPanel, 'max-w-2xl')} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="New Proposal">
               <div className="flex items-center justify-between px-5 py-4 border-b border-lattice-border">
                 <h2 className={ds.heading2}>New Proposal</h2>
                 <button
@@ -3153,9 +3169,9 @@ export default function CouncilLensPage() {
 
       {/* Create Budget Item Modal */}
       {showCreateBudgetItem && (
-        <div className={ds.modalBackdrop} onClick={() => setShowCreateBudgetItem(false)} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
+        <div className={ds.modalBackdrop} onClick={() => setShowCreateBudgetItem(false)}>
           <div className={ds.modalContainer}>
-            <div className={cn(ds.modalPanel, 'max-w-lg')} onClick={(e) => e.stopPropagation()} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
+            <div className={cn(ds.modalPanel, 'max-w-lg')} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Add Budget Line Item">
               <div className="flex items-center justify-between px-5 py-4 border-b border-lattice-border">
                 <h2 className={ds.heading2}>Add Budget Line Item</h2>
                 <button
@@ -3272,9 +3288,9 @@ export default function CouncilLensPage() {
 
       {/* Create Committee Modal */}
       {showCreateCommittee && (
-        <div className={ds.modalBackdrop} onClick={() => setShowCreateCommittee(false)} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
+        <div className={ds.modalBackdrop} onClick={() => setShowCreateCommittee(false)}>
           <div className={ds.modalContainer}>
-            <div className={cn(ds.modalPanel, 'max-w-md')} onClick={(e) => e.stopPropagation()} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
+            <div className={cn(ds.modalPanel, 'max-w-md')} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Create Committee">
               <div className="flex items-center justify-between px-5 py-4 border-b border-lattice-border">
                 <h2 className={ds.heading2}>Create Committee</h2>
                 <button
@@ -3326,9 +3342,9 @@ export default function CouncilLensPage() {
 
       {/* Create Debate Modal */}
       {showCreateDebate && (
-        <div className={ds.modalBackdrop} onClick={() => setShowCreateDebate(false)} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
+        <div className={ds.modalBackdrop} onClick={() => setShowCreateDebate(false)}>
           <div className={ds.modalContainer}>
-            <div className={cn(ds.modalPanel, 'max-w-md')} onClick={(e) => e.stopPropagation()} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
+            <div className={cn(ds.modalPanel, 'max-w-md')} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Start Debate">
               <div className="flex items-center justify-between px-5 py-4 border-b border-lattice-border">
                 <h2 className={ds.heading2}>Start Debate</h2>
                 <button
@@ -3411,7 +3427,6 @@ export default function CouncilLensPage() {
       </button>
     </div>
 
-      <a href="#council-skip" className="sr-only focus:not-sr-only focus:ring-2 focus:ring-amber-500 focus:outline-none">Skip to council content</a>
           <SessionRail lensId="council" hideWhenEmpty className="mt-4" />          <CrossLensRecentsPanel lensId="council" sinceDays={7} limit={6} hideWhenEmpty className="mt-3" />
           {/* Phase 11 (Item 5) — mobile-only thumb-reachable tab bar. */}
           <MobileTabBar
