@@ -163,6 +163,9 @@ export default defineConfig({
       // the importer cannot reach this package's devDependency.
       // Exact match only: subpath imports must not be rewritten.
       { find: /^pdfkit$/, replacement: path.resolve(__dirname, './node_modules/pdfkit/js/pdfkit.node.mjs') },
+      // Same shape: server/lib/airgap.js dynamically imports undici,
+      // which Vite resolves statically even though tests never dial.
+      { find: /^undici$/, replacement: path.resolve(__dirname, './node_modules/undici/index.js') },
     ],
   },
 });
