@@ -3855,7 +3855,7 @@ function _redactTextIdentityCore(text) {
   // colon bare-alpha value redact the whole value; legit labels
   // (general chat, Aurora) survive.
   out = out.replace(
-    /\b(name|channelName|channel|host|target)(\s*[:=]\s*)([a-z][a-z0-9_-]*(?:[\s.:/-]+(?:[A-Za-z][A-Za-z0-9_-]*(?:'[A-Za-z]+)*|[0-9]+[A-Za-z][A-Za-z0-9_-]*))+)/g,
+    /\b(name|channelName|channel|host|target)(\s*(?::=|==|[:=])\s*)([a-z][a-z0-9_-]*(?:[\s.:/-]+(?:[A-Za-z][A-Za-z0-9_-]*(?:'[A-Za-z]+)*|[0-9]+[A-Za-z][A-Za-z0-9_-]*))+)/g,
     (m, key, sep, value) => (_identitySegments(value)
       ? `${key}${sep}[redacted]` : m),
   );
@@ -4537,7 +4537,7 @@ function _redactTextIdentityInner(text) {
   // separator runs, so a punctuated identity value consumes
   // whole, while a following pair key after a separator stays
   // a pair of its own (bad_signature/count:3).
-  const pairRe = /(["']?)(valid|reason|count|observer[_-]?location)\1(\s*[:=]\s*)(["']?)(\d+(?:,\d+)*(?:\.\d+)?(?:[eE][+-]?\d+)?(?![\p{L}\p{N}_-])|\.\d+(?![\p{L}\p{N}_-])|[\p{L}\p{N}](?:(?!(?:valid|reason|count|observer[_-]?location)\s*[:=])[\p{L}\p{N}\p{M}_-])*(?:[^\p{L}\p{N}\s;]+(?![\p{L}][\p{L}\p{N}_-]*\s*[:=])[\p{L}\p{N}](?:(?![\p{L}][\p{L}\p{N}_-]*\s*[:=])[\p{L}\p{N}\p{M}_-])*)*)\4/giu;
+  const pairRe = /(["']?)(valid|reason|count|observer[_-]?location)\1(\s*(?::=|==|[:=])\s*)(["']?)([+-]?\d+(?:,\d+)*(?:\.\d+)?(?:[eE][+-]?\d+)?(?![\p{L}\p{N}_-])|\.\d+(?![\p{L}\p{N}_-])|[\p{L}\p{N}](?:(?!(?:valid|reason|count|observer[_-]?location)\s*[:=])[\p{L}\p{N}\p{M}_-])*(?:[^\p{L}\p{N}\s;]+(?![\p{L}][\p{L}\p{N}_-]*\s*[:=])[\p{L}\p{N}](?:(?![\p{L}][\p{L}\p{N}_-]*\s*[:=])[\p{L}\p{N}\p{M}_-])*)*)\4/giu;
   const _unicodeLegit = new Set(["café", "résumé", "naïve",
     "piñata", "façade", "déjà", "voilà", "crème", "brûlée"]);
   const legitWord = (w) => w === w.toLowerCase()
@@ -4930,7 +4930,7 @@ function _redactTextIdentityInner(text) {
         i++;
       }
       pos = units.length ? units[units.length - 1].end : pairEnd;
-      const fieldTail = /^([\s&/,;?#]*)(['"]?[A-Za-z][A-Za-z0-9_.-]*['"]?)\s*[:=]\s*([A-Za-z]+(?:[-._/'’][A-Za-z]+)*)(?:\s+([A-Za-z]+)(?:\s+([A-Za-z]+))?)?/
+      const fieldTail = /^([\s&/,;?#]*)(['"]?[A-Za-z0-9][A-Za-z0-9_.-]*['"]?)\s*[:=]\s*['"]?([A-Za-z]+(?:[-._/'’:%][A-Za-z0-9]+)*)['"]?(?:\s+([A-Za-z]+)(?:\s+([A-Za-z]+)(?:\s+([A-Za-z]+))?)?)?/
         .exec(text.slice(pos));
       if (fieldTail && (_NAME_ONLY_SURNAMES
           .includes(fieldTail[3].toLowerCase())
@@ -4943,13 +4943,20 @@ function _redactTextIdentityInner(text) {
           "actor","username","handle","email","name","id"]
           .includes(fieldTail[2].toLowerCase().replace(/[^a-z]/g, ""))
         && (!legitWord(fieldTail[2].toLowerCase())
-          || /[?#]/.test(fieldTail[1]))) {
+          || /[?#]/.test(fieldTail[1])
+          || (nameWord(fieldTail[3])
+            && !legitWord(fieldTail[3].toLowerCase())
+            && !_MONTHS.includes(fieldTail[3].toLowerCase())
+            && !_PROSE.includes(fieldTail[3].toLowerCase()))
+          || (fieldTail[4] && nameWord(fieldTail[4])
+            && !legitWord(fieldTail[4].toLowerCase())
+            && !_PROSE.includes(fieldTail[4].toLowerCase())))) {
         out += `${fieldTail[1]}[redacted]`;
         pos += fieldTail[0].length
           - (fieldTail[4] && (legitWord(fieldTail[4].toLowerCase())
             || _PROSE.includes(fieldTail[4].toLowerCase()))
             ? fieldTail[0].length - fieldTail[0]
-              .indexOf(fieldTail[4]) : 0);
+              .lastIndexOf(fieldTail[4]) : 0);
       }
     } else {
       out += `${q1}${key}${q1}${sep}${q2}[redacted]${q2}`;
@@ -4985,6 +4992,11 @@ function _redactTextIdentityInner(text) {
         out += ` ${unit.word}`;
       }
       pos = units.length ? units[units.length - 1].end : pairEnd;
+      const queryTail = /^[?#][^\s]*/.exec(text.slice(pos));
+      if (queryTail && /[A-Za-z]{2,}/.test(queryTail[0])) {
+        out += "?[redacted]";
+        pos += queryTail[0].length;
+      }
     }
     pairRe.lastIndex = pos;
   }

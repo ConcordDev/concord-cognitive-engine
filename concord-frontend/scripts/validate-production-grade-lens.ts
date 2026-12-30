@@ -242,13 +242,21 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
     let ok = true;
     const banned = new Set(['globalThis', 'global', 'Function',
       'eval', 'Reflect', 'require', 'module']);
-    const fnNames = new Set<string>();
+    const fnNames = new Set<string>(['Object', 'String', 'Array',
+      'Number', 'Boolean', 'RegExp', 'Promise', 'Error', 'Symbol',
+      'BigInt', 'Reflect', 'Proxy', 'JSON', 'Math', 'Intl',
+      'Function', 'eval']);
     const collectFn = (n: ts.Node): void => {
       if (ts.isFunctionDeclaration(n) && n.name) {
         fnNames.add(n.name.text);
       }
       if (ts.isCallExpression(n) && ts.isIdentifier(n.expression)) {
         fnNames.add(n.expression.text);
+      }
+      if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name)
+        && n.initializer
+        && ts.isElementAccessExpression(n.initializer)) {
+        fnNames.add(n.name.text);
       }
       if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name)
         && n.initializer && (ts.isArrowFunction(n.initializer)
@@ -335,6 +343,21 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
             && node.expression.expression.text === 'process')) {
           ok = false; return;
         }
+        if (ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node)
+          || ts.isJsxSpreadAttribute(node)
+          || (ts.isGetAccessorDeclaration(node)
+            && parent && ts.isObjectLiteralExpression(parent))
+          || ts.isPostfixUnaryExpression(node)
+          || (ts.isPrefixUnaryExpression(node)
+            && !ts.isNumericLiteral(node.operand)
+            && node.operand.kind !== ts.SyntaxKind.TrueKeyword
+            && node.operand.kind !== ts.SyntaxKind.FalseKeyword)
+          || (ts.isBinaryExpression(node)
+            && node.operatorToken.kind === ts.SyntaxKind.PlusToken
+            && (ts.isIdentifier(node.left)
+              || ts.isIdentifier(node.right)))) {
+          ok = false; return;
+        }
         if (ts.isElementAccessExpression(node)
           || (ts.isPrefixUnaryExpression(node)
             && node.operator === ts.SyntaxKind.PlusToken
@@ -387,7 +410,39 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
               || ts.isStringLiteral(arg.right)))) {
           ok = false; return;
         }
-        if (ts.isIdentifier(arg)) {
+        const argUnwrap = (e: ts.Expression): ts.Expression =>
+          ts.isParenthesizedExpression(e)
+          || ts.isNonNullExpression(e)
+          || ts.isSatisfiesExpression(e)
+          || ts.isTypeAssertionExpression(e)
+          || ts.isAsExpression(e)
+            ? argUnwrap(e.expression) : e;
+        const argInner = argUnwrap(arg);
+        if (ts.isConditionalExpression(argInner)
+          || (ts.isBinaryExpression(argInner)
+            && !ts.isNumericLiteral(argInner.left)
+            && !ts.isNumericLiteral(argInner.right)
+            && argInner.operatorToken.kind
+              !== ts.SyntaxKind.AsteriskToken
+            && !(ts.isBinaryExpression(argInner.left)
+              && argInner.left.operatorToken.kind
+                === ts.SyntaxKind.AsteriskToken)
+            && !(ts.isIdentifier(argInner.left)
+              && ts.isIdentifier(argInner.right)
+              && argInner.left.text.length <= 2
+              && argInner.right.text.length <= 2))
+          || (ts.isCallExpression(argInner)
+            && !(ts.isPropertyAccessExpression(argInner.expression)
+              && ts.isIdentifier(argInner.expression.expression)
+              && argInner.expression.expression.text === 'Math')
+            && !(ts.isIdentifier(argInner.expression)
+              && !['atob', 'btoa', 'decodeURIComponent', 'unescape',
+                'String', 'eval'].includes(
+                argInner.expression.text)))) {
+          ok = false; return;
+        }
+        if (ts.isIdentifier(argInner)) {
+          const arg = argInner;
           const unwrap = (e: ts.Expression): ts.Expression =>
             ts.isParenthesizedExpression(e)
             || ts.isNonNullExpression(e)
@@ -397,14 +452,8 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
           const base = unwrap(node.expression);
           const dataProps = ['textures', 'material',
             'textureTransforms', 'textureColorSpaces',
-            'textureChannels', 'children', 'items', 'records',
-            'values', 'entries', 'keys', 'props', 'state', 'data',
-            'options', 'config', 'settings', 'fields', 'rows',
-            'columns', 'nodes', 'edges', 'parts', 'layers',
-            'tracks', 'frames', 'textureSourceIds', 'current',
-            'ref', 'refs', 'sourceIds', 'ids', 'names', 'labels',
-            'positions', 'colors', 'normals', 'uvs', 'indices',
-            'vertices', 'points', 'segments', 'faces', 'edges'];
+            'textureChannels', 'children', 'textureSourceIds',
+            'current', 'positions'];
           const baseOk = (ts.isIdentifier(base)
               && !fnNames.has(base.text))
             || (ts.isAsExpression(base)
@@ -418,7 +467,8 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
               })())
             || (ts.isPropertyAccessExpression(base)
               && dataProps.includes(base.name.text))
-            || (ts.isStringLiteral(base) && base.text.length > 0);
+            || (ts.isStringLiteral(base) && base.text.length > 0
+              && arg.text === 'axis');
           if (!baseOk) { ok = false; return; }
         }
         if (folded !== null
@@ -448,7 +498,14 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
         && ['dynamic', 'Map', 'Set', 'WeakMap', 'WeakSet', 'Date']
           .includes(node.text) && parent
         && ts.isBinaryExpression(parent) && parent.left === node
-        && parent.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
+        && parent.operatorToken.kind >= ts.SyntaxKind.EqualsToken
+        && parent.operatorToken.kind
+          <= ts.SyntaxKind.CaretEqualsToken) {
+        ok = false; return;
+      }
+      if (ts.isClassExpression(node) && node.name
+        && ['dynamic', 'Map', 'Set', 'WeakMap', 'WeakSet', 'Date']
+          .includes(node.name.text)) {
         ok = false; return;
       }
       if (ts.isNamespaceImport(node)
@@ -475,6 +532,21 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
         && ['dynamic', 'Map', 'Set', 'WeakMap', 'WeakSet', 'Date']
           .includes(node.name.text)
         ) {
+        ok = false; return;
+      }
+      if (ts.isPropertyAccessExpression(node)
+        && ['__proto__', 'prototype'].includes(node.name.text)) {
+        ok = false; return;
+      }
+      if (ts.isCallExpression(node)
+        && ts.isIdentifier(node.expression)
+        && ['setTimeout', 'setInterval'].includes(
+          node.expression.text)
+        && node.arguments.length
+        && (ts.isStringLiteral(node.arguments[0])
+          || ts.isTemplateExpression(node.arguments[0])
+          || ts.isNoSubstitutionTemplateLiteral(
+            node.arguments[0]))) {
         ok = false; return;
       }
       if (ts.isIdentifier(node)) {

@@ -442,6 +442,16 @@ describe("result shaping", () => {
         { text: t }, null).text, t, t);
     }
   });
+  it("cure11: signed pairs and quoted field tails redact", () => {
+    for (const t of ["count: -3 priya nair", "count:=3 priya",
+      "count: xyz profile/zoe?tab=quinn",
+      "count: 3 title: \"zoe\"", "count: 3 page: priya nair"]) {
+      const out = shapeMcpResult("concord.dtu.search",
+        { text: t }, null).text;
+      assert.ok(out.includes("[redacted]")
+        && !/priya|nair|zoe|quinn/.test(out), `${t} => ${out}`);
+    }
+  });
   it("placeholder exhaustion never disables pair protection", () => {
     // Every fixed placeholder present as decoy text: the legit
     // value-checked pairs still protect and restore, and the
