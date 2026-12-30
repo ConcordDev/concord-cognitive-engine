@@ -21,8 +21,15 @@ mkdir -p "$ARTIFACTS_DIR"
 
 echo "[Restore] Starting restore..."
 
-# Determine which backup to restore
+# Determine which backup to restore. A named backup must be a plain
+# filename inside the backup directory — no path traversal.
 if [ "${1:-}" != "" ]; then
+  case "$1" in
+    */*|*\\*|..|.)
+      echo "[Restore] ERROR: backup name must be a plain filename: $1"
+      exit 1
+      ;;
+  esac
   BACKUP_FILE="$BACKUP_DIR/$1"
 else
   # Find latest DB backup (prefer compressed)
@@ -51,28 +58,49 @@ else
   RESTORE_DB="$BACKUP_FILE"
 fi
 
-# Verify integrity before replacing
-if command -v sqlite3 &>/dev/null; then
+# Verify integrity before replacing. Without sqlite3 the backup cannot
+# be verified, so refuse unless the operator explicitly accepts the risk.
+if [ "${ALLOW_UNVERIFIED_RESTORE:-}" = "1" ]; then
+  echo "[Restore] WARNING: restoring UNVERIFIED backup (ALLOW_UNVERIFIED_RESTORE=1)."
+elif command -v sqlite3 &>/dev/null; then
   echo "[Restore] Running integrity check..."
   RESULT=$(sqlite3 "$RESTORE_DB" "PRAGMA integrity_check;" 2>&1)
-  if [ "$RESULT" = "ok" ]; then
+  FK_RESULT=$(sqlite3 "$RESTORE_DB" "PRAGMA foreign_key_check;" 2>&1)
+  if [ "$RESULT" = "ok" ] && [ -z "$FK_RESULT" ]; then
     echo "[Restore] Integrity check: OK"
   else
-    echo "[Restore] INTEGRITY CHECK FAILED: $RESULT"
+    echo "[Restore] INTEGRITY CHECK FAILED: $RESULT $FK_RESULT"
     echo "[Restore] Aborting restore."
     if [ "$CLEANUP_TEMP" = true ]; then rm -f "$RESTORE_DB"; fi
     exit 1
   fi
+else
+  echo "[Restore] ERROR: sqlite3 not found; cannot verify backup integrity."
+  echo "[Restore] Install sqlite3, or set ALLOW_UNVERIFIED_RESTORE=1 to accept the risk."
+  if [ "$CLEANUP_TEMP" = true ]; then rm -f "$RESTORE_DB"; fi
+  exit 1
 fi
 
-# Backup current before replacing
+# Stage the restored database beside the target, then swap. The old
+# database's -wal/-shm sidecars must move with it: leaving them beside
+# the restored file would replay stale WAL frames into the restore.
+STAGED_DB="$DB_PATH.restore-staged"
+cp "$RESTORE_DB" "$STAGED_DB"
+
+# Backup current before replacing (including its WAL sidecars)
 if [ -f "$DB_PATH" ]; then
   echo "[Restore] Moving current DB to $DB_PATH.pre-restore"
   mv "$DB_PATH" "$DB_PATH.pre-restore"
+  for suffix in wal shm; do
+    if [ -f "$DB_PATH-$suffix" ]; then
+      mv "$DB_PATH-$suffix" "$DB_PATH.pre-restore-$suffix"
+    fi
+  done
 fi
+# No stale sidecars may remain beside the restored database.
+rm -f "$DB_PATH-wal" "$DB_PATH-shm"
 
-# Replace with backup
-cp "$RESTORE_DB" "$DB_PATH"
+mv "$STAGED_DB" "$DB_PATH"
 echo "[Restore] Database restored"
 
 # Clean up temp decompressed file
