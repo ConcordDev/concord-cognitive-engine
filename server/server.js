@@ -2125,7 +2125,7 @@ import {
 import { serverError, configureHttpErrorLogger, httpStatusLogLevel, opensRepairSignal } from "./lib/http-errors.js";
 import { init as initGRC, formatAndValidate as grcFormatAndValidate, getGRCSystemPrompt } from "./grc/index.js";
 import configureMiddleware from "./middleware/index.js";
-import { createCsrfMiddleware, PUBLIC_PROOF_COMMENT_RE, PUBLIC_EVENT_RE, INGEST_WEBHOOK_RE, DEBUG_INGEST_RE, isLocalDeviceRequest, isClientLinkRequest } from "./middleware/csrf.js";
+import { createCsrfMiddleware, PUBLIC_PROOF_COMMENT_RE, PUBLIC_EVENT_RE, INGEST_WEBHOOK_RE, DEBUG_INGEST_RE, isLocalDeviceRequest, isClientLinkRequest, isTelegramWebhookRequest, isOperatorMcpRequest } from "./middleware/csrf.js";
 import { readReplicaGate } from "./lib/read-replica-allowlist.js";
 import { createLLMQueue } from "./lib/llm-queue.js";
 import { bindNpcCoalescerQueue } from "./lib/npc-prompt-coalescer.js";
@@ -8687,6 +8687,11 @@ function authMiddleware(req, res, next) {
     return next();
   }
 
+  // Exact credential-bearing routes whose handlers verify their own
+  // credential: Telegram's webhook secret, and operator keys validated
+  // by the MCP host on every request. Neither becomes a session user.
+  if (isTelegramWebhookRequest(req.method, req.path) || isOperatorMcpRequest(req)) return next();
+
   // Sovereign-only route protection
   const SOVEREIGN_ROUTES = [
     "/api/sovereign",
@@ -9450,6 +9455,9 @@ function productionWriteAuthMiddleware(req, res, next) {
   if (method === "GET" || method === "HEAD" || method === "OPTIONS") return next();
   if (WRITE_AUTH_PUBLIC_PATHS.some(p => req.path.startsWith(p))) return next();
   if (method === "POST" && req.path === "/api/waitlist") return next();
+  // Exact routes with handler-verified credentials (webhook secret /
+  // operator key revalidated by the MCP host), never prefix exemptions.
+  if (isTelegramWebhookRequest(method, req.path) || isOperatorMcpRequest(req)) return next();
   // Proof-link reviewer comments: one exact POST route, token-scoped and
   // rate-limited (write.proof-comment). Deliberately not a prefix entry above,
   // so no other write under /api/public-share/ is ever opened by it.
@@ -10756,7 +10764,7 @@ if (rateLimit) {
     // answer for anonymous callers at poll cadence, so it is exempt from
     // this anonymous cap and carries its own dedicated bucket instead
     // (read.system-health, mounted on the route).
-    skip: (req) => _RATE_LIMIT_BYPASS_ENV || !!req.user?.id || _EVENT_SHARE_RE.test(req.path) || _HEALTH_PROBE_RE.test(req.path) || _STRIPE_WEBHOOK_RE.test(req.path) || req.path === "/api/system/health" || req.path === "/api/auth/csrf-token" || req.path === "/api/metrics/vitals" || req.path === "/api/client-error" || req.path === "/api/world/perf-telemetry" || req.path === "/api/auth/register" || req.path === "/api/auth/login" || req.path === "/api/auth/refresh" || isPairedDeviceRequest(req) || /^POST \/api\/concord-agents\/(?:gateway\/(?:message|reply|escalation)|mcp)$/.test(req.method + " " + req.path),
+    skip: (req) => _RATE_LIMIT_BYPASS_ENV || !!req.user?.id || _EVENT_SHARE_RE.test(req.path) || _HEALTH_PROBE_RE.test(req.path) || _STRIPE_WEBHOOK_RE.test(req.path) || req.path === "/api/system/health" || req.path === "/api/auth/csrf-token" || req.path === "/api/metrics/vitals" || req.path === "/api/client-error" || req.path === "/api/world/perf-telemetry" || req.path === "/api/auth/register" || req.path === "/api/auth/login" || req.path === "/api/auth/refresh" || isPairedDeviceRequest(req) || isTelegramWebhookRequest(req.method, req.path) || isOperatorMcpRequest(req) || /^POST \/api\/concord-agents\/(?:gateway\/(?:message|reply|escalation)|mcp)$/.test(req.method + " " + req.path),
     keyGenerator: (req) => globalThis._ipKeyGenerator?.(req.ip) || req.ip,  // Sprint 32 (E5) IPv6-safe
     message: { ok: false, error: "Rate limit exceeded. Authenticate for higher limits.", code: "ANON_RATE_LIMIT" },
     standardHeaders: true,
@@ -10784,6 +10792,7 @@ function botGuardMiddleware(req, res, next) {
   if (!req.path.startsWith("/api/")) return next(); // non-API — pass
   if (_HEALTH_PROBE_RE.test(req.path)) return next(); // health probes — pass
   if (_AP_PUBLIC_RE.test(req.path)) return next(); // federation discovery — pass
+  if (isTelegramWebhookRequest(req.method, req.path)) return next(); // secret verified by handler
   // Public receipts are meant to be fetched and verified by scripts (curl,
   // python-requests, CI). Exact shapes only; normal rate limiting still applies
   // (read.receipt-keys / write.receipt-verify). /sheet is NOT exempt.

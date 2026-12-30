@@ -474,6 +474,10 @@ export function mountMcpServer({ app, runMacro, ctxFor, authMW, opsDeps, db, dbF
       // Operator provisioning keys are revalidated against the database
       // on every request, so revocation applies to live sessions too.
       const bearer = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "").trim();
+      // A credential shaped like an operator key must validate as one.
+      // Forged, revoked, non-scoped, or wrong-case keys are refused
+      // below rather than falling through to an anonymous session.
+      const operatorShaped = bearer.toLowerCase().startsWith(OPS_KEY_PREFIX);
       let auth = null;
       let identifiedOps = null;
       if (bearer.startsWith(OPS_KEY_PREFIX)) {
@@ -484,7 +488,7 @@ export function mountMcpServer({ app, runMacro, ctxFor, authMW, opsDeps, db, dbF
       }
       // An /mcp sign-in token, or an ordinary access key the server's own auth
       // has already checked (how a person's agent account connects).
-      if (!auth && !bearer.startsWith(OPS_KEY_PREFIX)) {
+      if (!auth && !operatorShaped) {
         auth = validateMcpToken(req.headers.authorization)
           || ((req.authMethod === "apiKey" || req.authMethod === "csk_apiKey") && req.user?.id ? { actor: { userId: req.user.id, scopes: req.apiKeyData?.scopes || [], is_agent: false, via: "api_key" } } : null);
       }
@@ -505,6 +509,17 @@ export function mountMcpServer({ app, runMacro, ctxFor, authMW, opsDeps, db, dbF
           });
         }
       };
+
+      if (operatorShaped && !auth) {
+        const firstCall = toolCallsInBody(req.body)[0];
+        denySession({
+          status: 401,
+          error: "operator_key_invalid",
+          auditTool: firstCall?.name || "concord.ops.session",
+          auditArgs: firstCall?.args || {},
+        }, null);
+        return;
+      }
 
       // The SDK validates tool arguments against the zod schemas
       // before the handler runs, so malformed provisioning calls
