@@ -9119,6 +9119,14 @@ function authMiddleware(req, res, next) {
   // signed calc artifact, no user data. Rate limit: read.receipt-keys.
   // /api/receipts/keys serves the same document as /.well-known/concord-receipt-keys.json.
   if (req.method === "GET" && /^\/api\/receipts\/(?:keys|[A-Za-z0-9_-]{8,80})$/.test(req.path)) return next();
+  // Signed MCP result download. GET/HEAD only, exact one-segment shape
+  // (optional trailing slash, matching the router); the HMAC signature
+  // in the query is the credential, verified in the handler
+  // (routes/mcp-downloads.js). Unconditional so a stale Authorization
+  // header cannot turn a valid link into a 401. DELETE on the same
+  // path (owner revocation) is deliberately NOT exempt: it runs the
+  // normal auth pipeline and requireAuth in the router.
+  if ((req.method === "GET" || req.method === "HEAD") && /^\/api\/mcp\/downloads\/mdl_[a-f0-9]{32}\/?$/.test(req.path)) return next();
   // Gate 1 POST bypass: ActivityPub inbox. Per W3C AP §7 federated peers
   // POST activities here without any local auth — authentication is the
   // HTTP-Signature on the request, verified by the inbox handler itself
@@ -10797,6 +10805,9 @@ const _BOT_UA_RE = /\b(bot|crawler|spider|scraper|python-requests|aiohttp|httpx|
 // can interop with the wider Fediverse.
 const _AP_PUBLIC_RE = /^\/api\/federation\/users\/[^/]+(?:\/(inbox|outbox|followers|following))?$/;
 const _RECEIPT_PUBLIC_RE = /^(?:GET|HEAD) \/api\/receipts\/(?:keys|[A-Za-z0-9_-]{8,80})$|^POST \/api\/receipts\/verify$/;
+// Signed MCP result downloads are fetched by agents and scripts; the
+// HMAC in the query is the credential. Exact shape only.
+const _MCP_DOWNLOAD_RE = /^(?:GET|HEAD) \/api\/mcp\/downloads\/mdl_[a-f0-9]{32}\/?$/;
 // Concord Agents credentialed automation: exact shapes only. Gateway
 // secret / scoped credential verified in handler; public link GETs.
 const _AGENT_GATEWAY_RE = /^POST \/api\/concord-agents\/(?:gateway\/(?:message|reply|escalation)|mcp)$|^(?:GET|HEAD) (?:\/a\/[a-z0-9][a-z0-9-]{0,63}|\/api\/concord-agents\/public\/[a-z0-9][a-z0-9-]{0,63}(?:\/qr\.(?:svg|png))?)$/;
@@ -10810,6 +10821,7 @@ function botGuardMiddleware(req, res, next) {
   // python-requests, CI). Exact shapes only; normal rate limiting still applies
   // (read.receipt-keys / write.receipt-verify). /sheet is NOT exempt.
   if (_RECEIPT_PUBLIC_RE.test(req.method + " " + req.path)) return next();
+  if (_MCP_DOWNLOAD_RE.test(req.method + " " + req.path)) return next();
   if (_AGENT_GATEWAY_RE.test(req.method + " " + req.path)) return next();
   // INC-72: inbound ingest webhooks are sent by external automation (Zapier,
   // cron jobs, curl). The 32-hex token in the exact route is the credential.
@@ -43853,6 +43865,15 @@ import createReceiptRouter from "./routes/receipts.js";
 app.use(createReceiptRouter({
   readLimit: perEndpointRateLimit("read.receipt-keys"),
   verifyLimit: perEndpointRateLimit("write.receipt-verify"),
+  db,
+}));
+// Signed download of large MCP tool results (HMAC in query is the
+// credential; payload stored in SQL, see lib/mcp-result-downloads.js).
+import createMcpDownloadRouter from "./routes/mcp-downloads.js";
+app.use(createMcpDownloadRouter({
+  readLimit: perEndpointRateLimit("read.mcp-downloads"),
+  writeLimit: perEndpointRateLimit("write.mcp-downloads"),
+  requireAuth,
   db,
 }));
 // ConKay free-text NLP → design intent → FEA/partMesh mesh arrays (v1 apply_mesh path)

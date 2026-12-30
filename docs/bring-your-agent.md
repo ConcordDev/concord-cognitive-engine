@@ -81,6 +81,10 @@ version:
 Anonymous read tools work without a token; write and personal tools
 (including running recipes over HTTP) require a bearer token. Editor
 setup is in [`docs/VSCODE_MCP_QUICKSTART.md`](VSCODE_MCP_QUICKSTART.md).
+The solver tools (`concord.solver.list`, `concord.solver.solve`) also
+require a token; a result too large to inline returns a summary with a
+signed, expiring download URL for the full payload plus a receipt
+binding its digest.
 
 To run example 1 against a server instead of in-process:
 

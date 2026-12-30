@@ -52,6 +52,8 @@ const LIMITS = {
   'write.frontend-error': { max: 60, windowMs: 60000 }, // route-boundary crashes; a render loop must not flood observe()
   'read.conkay-demo':   { max: 120, windowMs: 60000 },   // no-login ConKay demo — anonymous FEA solves, compute only
   'read.receipt-keys':  { max: 120, windowMs: 60000 },   // public Ed25519 receipt public keys
+  'read.mcp-downloads': { max: 60, windowMs: 60000 },    // signed MCP result downloads (HMAC in query)
+  'write.mcp-downloads': { max: 60, windowMs: 60000 },   // owner revocation of MCP result downloads (authed DELETE)
   'read.system-health': { max: 600, windowMs: 60000 },   // connection-banner poll target; anon path is cached, bucket is the abuse backstop
   'write.receipt-verify': { max: 60, windowMs: 60000 },  // anonymous POST /api/receipts/verify — no write, abuse backstop
   // Added with the CodeQL missing-rate-limiting review (#2344). consent-all is a synchronous
