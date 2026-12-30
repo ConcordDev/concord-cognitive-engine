@@ -22,6 +22,7 @@ import { z } from "zod";
 import { makeActorActionCap } from "./agent-guardrails.js";
 import { validateMcpToken, authServerMetadata, exchangeCode, issueAuthCode, normalizeMcpScope, isValidMcpRedirectUri, validateMcpClient } from "./mcp-oauth.js";
 import { dispatchOpsTool, validateOperatorKey, identifyOperatorKey, auditOpsGuardDenial, validateOpsToolArgs, isOpsActor, OPS_KEY_PREFIX, OPS_SCOPE } from "./ops-provisioning.js";
+import { storeMcpResultDownload } from "./mcp-result-downloads.js";
 
 // Per-caller rate cap for MCP tool calls (the endpoint was previously unbounded).
 // Keyed by authed userId, else session id, else a shared anon bucket. Override via
@@ -182,6 +183,30 @@ const EXPOSED_TOOLS = [
     description: "Run a listed calculation. Report failed checks even when execution succeeds. Never invent missing inputs.",
     domain: "recipes", macro: "run",
     inputSchema: { recipe: z.string().min(1).max(200), inputs: z.record(z.string().max(200), z.unknown()).refine((v) => JSON.stringify(v).length <= 16384, "inputs too large") },
+    requiresAuth: true,
+  },
+  // Solver registry over the execution bridge (the same paths the
+  // in-product agent uses). Authenticated; operator provisioning keys
+  // are refused by the guard above. Large results (the solver list is
+  // the usual one) come back as a summary plus a signed download URL.
+  {
+    name: "concord.solver.list",
+    description: "List registered solvers with domain, fidelity, and screening flags. Filter by domain or fidelity.",
+    domain: "conkay", macro: "solver.list", bridgeTool: "conkay_solver_list",
+    inputSchema: { domain: z.string().min(1).max(100).optional(), fidelity: z.number().int().min(0).max(10).optional() },
+    requiresAuth: true,
+  },
+  {
+    name: "concord.solver.solve",
+    description: "Run one solver from concord.solver.list against a design IR or saved designId. Returns envelopes with signed calc receipts.",
+    domain: "conkay", macro: "solver.solve", bridgeTool: "conkay_solve",
+    inputSchema: {
+      solver_id: z.string().min(1).max(200),
+      ir: z.record(z.string().max(200), z.unknown()).optional(),
+      designId: z.string().min(1).max(200).optional(),
+      target: z.string().min(1).max(200).optional(),
+      dry_run: z.boolean().optional(),
+    },
     requiresAuth: true,
   },
   {
@@ -347,6 +372,59 @@ export function sweepMcpSessions(nowMs = Date.now()) {
 export function _mcpSessionCount() { return _activeTransports.size; }
 
 /**
+ * Translate a public MCP actor into the shape the execution bridge
+ * authorizes. The bridge checks mcp:conkay:* scopes; a public token's
+ * concord:read / concord:write grant maps onto them (solve is compute,
+ * not a write — same footing as recipes.run). Actors with no scope
+ * list keep the bridge's historical unrestricted grant; explicit
+ * scopes that name neither surface stay as-is and the bridge refuses.
+ */
+export function bridgeActorForMcp(actor) {
+  if (!actor) return null;
+  const scopes = Array.isArray(actor.scopes) ? actor.scopes.map(String) : null;
+  if (!scopes || !scopes.length) return actor;
+  if (scopes.includes("*") || scopes.includes("concord:read") || scopes.includes("concord:write")) {
+    return { ...actor, scopes: [...new Set([...scopes, "mcp:conkay:read", "mcp:conkay:compute"])] };
+  }
+  return actor;
+}
+
+async function dispatchBridgeTool(tool, args, ctx, actor) {
+  const bridge = await import("./mcp-execution-bridge.js");
+  const fn = tool.bridgeTool === "conkay_solver_list" ? bridge.conkaySolverListMcp : bridge.conkaySolveMcp;
+  const callCtx = { actor: bridgeActorForMcp(actor) };
+  return fn(ctx?.db || null, args || {}, ctx?.state || ctx?.STATE || null, callCtx);
+}
+
+/**
+ * Summary for a serialized result too large to inline. Authenticated
+ * non-operator callers get the full payload stored in SQL plus a
+ * signed download URL and the receipt binding its digest; a store
+ * failure is named honestly (download_unavailable) and no URL is
+ * faked. Anonymous and operator callers keep the plain truncation —
+ * there is no owner to bind a download to.
+ */
+export function summarizeLargeToolResult({ tool, result, text, actor, db }) {
+  const summary = { ok: !!result?.ok, truncated: true, preview: text.slice(0, 2400) };
+  const ownerId = actor?.userId || actor?.id || null;
+  if (tool?.opsTool || !ownerId) return summary;
+  let stored;
+  try {
+    stored = storeMcpResultDownload(db, { ownerId, tool: tool.name, payload: text });
+  } catch {
+    // Belt and braces: a store failure must never lose the tool
+    // result or leak an internal (sqlite) message to the caller.
+    return { ...summary, download_unavailable: "download_store_failed" };
+  }
+  if (!stored.ok) return { ...summary, download_unavailable: stored.error };
+  return {
+    ...summary,
+    download: { url: stored.url, expiresAt: stored.expiresAt, sha256: stored.sha256, bytes: stored.bytes },
+    receipt: stored.receipt,
+  };
+}
+
+/**
  * Build the MCP server instance and wire each exposed tool to the
  * Concord runMacro path.
  */
@@ -391,11 +469,13 @@ export function buildMcpServer({ runMacro, ctxFor, opsDeps }) {
           }
           const result = t.opsTool
             ? await dispatchOpsTool(ctx?.db, actor, t.name, args || {}, opsDeps || {})
-            : await runMacro(t.domain, t.macro, args || {}, ctx);
+            : t.bridgeTool
+              ? await dispatchBridgeTool(t, args || {}, ctx, actor)
+              : await runMacro(t.domain, t.macro, args || {}, ctx);
           const text = JSON.stringify(result);
           if (!text || text.length > 16_000) {
             const summary = text
-              ? { ok: !!result?.ok, truncated: true, preview: text.slice(0, 2400) }
+              ? summarizeLargeToolResult({ tool: t, result, text, actor, db: ctx?.db || null })
               : { ok: false, error: "empty_tool_result" };
             return { content: [{ type: "text", text: JSON.stringify(summary) }], isError: !summary.ok };
           }
@@ -429,7 +509,7 @@ export function buildMcpServer({ runMacro, ctxFor, opsDeps }) {
  */
 export function unreachableTools(canResolve) {
   if (typeof canResolve !== "function") return [];
-  return EXPOSED_TOOLS.filter((t) => !t.opsTool && !canResolve(t.domain, t.macro)).map((t) => t.name);
+  return EXPOSED_TOOLS.filter((t) => !t.opsTool && !t.bridgeTool && !canResolve(t.domain, t.macro)).map((t) => t.name);
 }
 
 /**

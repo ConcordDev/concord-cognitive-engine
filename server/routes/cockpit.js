@@ -13,6 +13,8 @@ import { defaultProfile } from "../lib/cockpit/model-caps.js";
 import { subscribeRun, runEvent, stepEvent, stepLabel } from "../lib/cockpit/events.js";
 import { scrubUserFacingToolNames } from "../lib/chat/tool-turn-reply.js";
 import { startSSE } from "../lib/sse.js";
+import { mintConfirmationToken } from "../lib/tool-actions/confirmation.js";
+import { listUndo, undoEntry } from "../lib/tool-actions/undo-journal.js";
 
 const ADMIN_ROLES = new Set(["owner", "admin", "sovereign", "founder"]);
 const SURFACES = new Set(["chat", "conkay", "agent", "ask", "agents_lens", "long_task", "mcp"]);
@@ -211,5 +213,77 @@ export function mountCockpitRoutes({ app, db, makeDeps = null, lensActions = nul
     const step = getStep(db, req.params.stepId);
     if (!step || step.runId !== run.id || !step.receipt) return res.status(404).json({ ok: false, error: "no_receipt" });
     return res.json({ ok: true, receipt: step.receipt });
+  });
+
+  // Person-issued confirmations and the undo journal. Both require a
+  // signed-in person's own session: API-key and bypass callers are
+  // refused, so a confirmation can only come from the person.
+  const personSession = (req, res) => {
+    const userId = req.user?.id;
+    if (!userId) { res.status(401).json({ ok: false, error: "auth_required" }); return null; }
+    if (req.authMethod !== "cookie" && req.authMethod !== "jwt") {
+      res.status(403).json({ ok: false, error: "person_session_required" });
+      return null;
+    }
+    return String(userId);
+  };
+
+  app.post("/api/cockpit/confirmations", (req, res) => {
+    const userId = personSession(req, res);
+    if (!userId) return undefined;
+    const domain = String(req.body?.domain || "").trim();
+    const action = String(req.body?.action || "").trim();
+    if (!domain || !action) return res.status(400).json({ ok: false, error: "domain_and_action_required" });
+    const params = req.body?.params && typeof req.body.params === "object" ? req.body.params : {};
+    // The token binds the signed-in person who issued it, never an
+    // actor named in the body: a mismatched actorId is refused, so one
+    // person's session cannot mint a confirmation for another actor.
+    if (req.body?.actorId !== undefined && String(req.body.actorId) !== userId) {
+      return res.status(403).json({ ok: false, error: "actor_mismatch" });
+    }
+    const actorId = userId;
+    try {
+      const { token, payload } = mintConfirmationToken({
+        actorId, tool: `run_lens_action:${domain}.${action}`, args: params,
+      });
+      return res.json({ ok: true, token, expiresAt: payload.exp, outcome: "ask" });
+    } catch (e) {
+      if (e?.code === "confirmation_signing_unavailable") {
+        return res.status(503).json({ ok: false, error: "confirmation_unavailable" });
+      }
+      return res.status(500).json({ ok: false, error: "confirmation_failed" });
+    }
+  });
+
+  app.get("/api/cockpit/undo", (req, res) => {
+    const userId = personSession(req, res);
+    if (!userId) return undefined;
+    return res.json({ ok: true, entries: listUndo(db, userId, { limit: req.query.limit }) });
+  });
+
+  app.post("/api/cockpit/undo/:id", async (req, res) => {
+    const userId = personSession(req, res);
+    if (!userId) return undefined;
+    const { runLensActionMcp } = await import("../lib/mcp-execution-bridge.js");
+    const actor = {
+      id: userId, userId, role: req.user?.role || "member",
+      scopes: ["mcp:lens:read", "mcp:lens:compute", "mcp:lens:write", "mcp:lens:high"],
+    };
+    const { classifyLensActionRisk } = await import("../lib/mcp-hermes-identity.js");
+    const out = await undoEntry(db, {
+      id: req.params.id,
+      actorId: userId,
+      // Pressing undo confirms an ordinary reversal. A reversal that
+      // itself cannot be undone needs its own person confirmation
+      // token for the exact reversal call.
+      execute: (reversal) => runLensActionMcp(db, {
+        domain: reversal.domain, action: reversal.action, params: reversal.params,
+        approval_token: req.body?.approval_token || null,
+      }, null, {
+        actor, lensActions,
+        personApproved: classifyLensActionRisk(reversal.domain, reversal.action) !== "high",
+      }),
+    });
+    return res.status(out.ok ? 200 : 409).json(out);
   });
 }

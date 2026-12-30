@@ -94,6 +94,7 @@ export async function checkBuild(ir, { text, plan, settle = true, onStage = null
   // solvers run, so the person sees the parts while they are being checked.
   const mesh = buildMesh(opened.session.graph, ir.design?.name);
   if (mesh.artifact) stage("shape", { artifact: mesh.artifact });
+  let settleStopped = null;
   if (settle) {
     try {
       const settleP = opened.session.settle();
@@ -108,7 +109,7 @@ export async function checkBuild(ir, { text, plan, settle = true, onStage = null
     } catch (e) {
       // Honest partial: report below carries gaps for what never ran;
       // name the deadline stop on the report after it is built.
-      var settleStopped = String(e?.message || e);
+      settleStopped = String(e?.message || e);
     }
   }
   let report = buildReport(opened.session, { text, plan: { ...plan, ir } });

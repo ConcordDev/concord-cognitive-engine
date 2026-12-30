@@ -88,6 +88,13 @@ Generic `.mcp.json`:
 }
 ```
 
+Anonymous read tools work without a token; write and personal tools
+(including running recipes over HTTP) require a bearer token. The solver
+tools (`concord.solver.list`, `concord.solver.solve`) also require a
+token; a result too large to inline returns a summary with a signed,
+expiring download URL for the full payload plus a receipt binding its
+digest.
+
 Editor `mcp.json` uses `servers` instead of `mcpServers`; the API keys page
 generates both forms for the current site origin. Read-only keys carry
 `concord:read`. Read-and-write keys also carry `concord:write`. Rotate or

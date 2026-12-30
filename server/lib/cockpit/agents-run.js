@@ -8,6 +8,8 @@ import { verifyStep } from "./verifier.js";
 import { budgetFromEnv } from "./budget.js";
 import { defaultProfile } from "./model-caps.js";
 import { publishRun } from "./events.js";
+import { containAgentToolSet } from "../tool-actions/containment.js";
+import { getToolSpec } from "./tool-spec.js";
 
 const STATUS_MAP = { done: "completed", failed: "failed", cancelled: "failed", paused: "paused" };
 
@@ -49,6 +51,12 @@ export function withClosingSummary(steps, { allowTools, maxSteps, goal }) {
 /** @returns {Promise<null | { cockpitRunId: string, status: string, steps: object[] }>} */
 export async function runAgentOnCore({ db, userId, goal, allowTools, maxSteps, runMacro, lensActions, deps = {}, deadlineMs = Date.now() + 25000 }) {
   if (!db || !tablesReady(db)) return null;
+  // Containment: one agent never holds web-reading and memory-reading
+  // together. Acting tools stay available here because the confirm
+  // flow pauses for the person before any of them runs.
+  if (Array.isArray(allowTools) && allowTools.length) {
+    allowTools = containAgentToolSet(allowTools, { getSpec: (id) => getToolSpec(id, { lensActions }) }).tools;
+  }
   const profile = defaultProfile();
   const plan = await (deps.planRun || planRun)({ db, userId, goal, profile, lensActions, deps, allowTools });
   if (!plan.ok) return null;

@@ -843,17 +843,27 @@ function foldMixedHomoglyphs(text) {
   });
 }
 function descriptionTokens(value) {
-  const text = foldMixedHomoglyphs(String(value || "")
-    // Audit 10 Y4 + Audit 11 Z4: strip zero-width/format
-    // characters (Unicode Cf) and invisible non-Cf characters
-    // (Khmer inherent U+17B4/U+17B5, Hangul fillers U+115F/
-    // U+1160/U+3164/U+FFA0, braille blank U+2800, variation
-    // selectors U+FE00-FE0F and supplement U+E0100-E01EF)
-    // before tokenizing, so a sale word split by one scans as
-    // the word a human reads; legit lines unchanged.
-    .replace(/\p{Cf}/gu, "")
-    .replace(/[\u17b4\u17b5\u115f\u1160\u3164\uffa0\u2800\ufe00-\ufe0f\u{e0100}-\u{e01ef}]/gu, ""))
-    .normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+  // Audit 10 Y4 + Audit 11 Z4: strip zero-width/format characters
+  // (Unicode Cf) and invisible non-Cf characters (Khmer inherent
+  // U+17B4/U+17B5, Hangul fillers U+115F/U+1160/U+3164/U+FFA0,
+  // braille blank U+2800, variation selectors U+FE00-FE0F and
+  // supplement U+E0100-E01EF) BEFORE the homoglyph fold, so a sale
+  // word split by one scans as the word a human reads; legit lines
+  // unchanged. Code-point filters, not character classes of
+  // combining marks (misleading to read).
+  const invisible = new Set([0x17b4, 0x17b5, 0x115f, 0x1160, 0x3164, 0xffa0, 0x2800]);
+  const stripped = [...String(value || "").replace(/\p{Cf}/gu, "")]
+    .filter((ch) => {
+      const cp = ch.codePointAt(0);
+      if (invisible.has(cp)) return false;
+      if (cp >= 0xfe00 && cp <= 0xfe0f) return false;
+      return !(cp >= 0xe0100 && cp <= 0xe01ef);
+    })
+    .join("");
+  const folded = foldMixedHomoglyphs(stripped).normalize("NFKD");
+  const text = [...folded]
+    .filter((ch) => { const cp = ch.codePointAt(0); return cp < 0x300 || cp > 0x36f; })
+    .join("")
     .replace(/\b([A-Z]{2,})s\b/g, "$1")
     .replace(/([a-z0-9])([A-Z][a-z])/g, "$1 $2")
     .replace(/([A-Z]{2,})([A-Z][a-z])/g, "$1 $2")
@@ -2978,9 +2988,11 @@ export function createQuote(db, { orgId, actorId, kind = "manual", lines, terms 
   const valid = validateLines(lines);
   if (!valid.ok) return valid;
   if (!isCents(taxCents)) return fail("tax_must_be_integer_cents");
-  if (taxCents > 0 && !taxBasis) return fail("tax_basis_required", {
-    message: "Tax is never computed here; state the basis (jurisdiction/exemption register, Phase 4-2).",
-  });
+  if (taxCents > 0 && !taxBasis) {
+    return fail("tax_basis_required", {
+      message: "Tax is never computed here; state the basis (jurisdiction/exemption register, Phase 4-2).",
+    });
+  }
   const quote = insertQuote(db, { org: access.org, actorId, kind, lines, terms, taxCents, taxBasis });
   return { ok: true, quote };
 }

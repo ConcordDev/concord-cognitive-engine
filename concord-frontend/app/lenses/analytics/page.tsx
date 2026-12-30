@@ -15,6 +15,7 @@ import {
   BarChart3, Coins, FileText, Filter, LineChart, SearchX, Sparkles, TrendingUp, Zap,
 } from 'lucide-react';
 import { LensShell } from '@/components/lens/LensShell';
+import { SkipLink } from '@/components/common/SkipLink';
 import { CrossLensRecentsPanel } from '@/components/lens/CrossLensRecentsPanel';
 import { DepthBadge } from '@/components/lens/DepthBadge';
 import { useLensNav } from '@/hooks/useLensNav';
@@ -93,6 +94,7 @@ export default function AnalyticsPage() {
   return (
     <LensShell lensId="analytics" asMain={false}>
 
+      <SkipLink targetId="analytics-skip">Skip to analytics content</SkipLink>
       <DepthBadge lensId="analytics" size="sm" className="ml-2" />
       <div data-lens-theme="analytics" className="relative min-h-full px-8 pb-28 pt-6">
         <div className="flex items-start justify-between gap-4 max-sm:flex-wrap max-sm:gap-y-0 max-sm:pb-3">
@@ -104,7 +106,7 @@ export default function AnalyticsPage() {
           </div>
         </div>
 
-        <nav className="mb-6 inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-white/10 bg-white/[0.03] p-1" aria-label="Analytics views">
+        <nav id="analytics-skip" tabIndex={-1} className="mb-6 inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-white/10 bg-white/[0.03] p-1" aria-label="Analytics views">
           {VIEWS.map((v) => {
             const Icon = v.icon;
             const on = active === v.id;
@@ -145,7 +147,6 @@ export default function AnalyticsPage() {
           </Link>
         )}
       </div>
-      <a href="#analytics-skip" className="sr-only focus:not-sr-only focus:ring-2 focus:ring-amber-500 focus:outline-none">Skip to analytics content</a>
       <CrossLensRecentsPanel lensId="analytics" sinceDays={7} limit={6} hideWhenEmpty className="mt-3" />
     </LensShell>
   );

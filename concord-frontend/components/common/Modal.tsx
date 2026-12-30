@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, ReactNode } from 'react';
 import { X } from 'lucide-react';
-import { activateOnEnterOrSpace } from '@/lib/a11y/editable-target';
 
 interface ModalProps {
   isOpen: boolean;
@@ -23,30 +22,34 @@ export function Modal({
 }: ModalProps) {
   const modalRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
-
-  // Close on escape key
+  // Callers pass inline handlers, so onClose changes identity on re-render.
+  // Read it through a ref: an effect keyed on it would run its cleanup
+  // (overflow reset, focus restore) while the dialog is still open.
+  const onCloseRef = useRef(onClose);
   useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  // Close on escape key; restore focus to the trigger on close.
+  useEffect(() => {
+    if (!isOpen) return;
+    triggerRef.current = document.activeElement as HTMLElement;
     const handleEscape = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        onClose();
+        onCloseRef.current();
       }
     };
-
-    if (isOpen) {
-      triggerRef.current = document.activeElement as HTMLElement;
-      document.addEventListener('keydown', handleEscape);
-      document.body.style.overflow = 'hidden';
-    }
+    document.addEventListener('keydown', handleEscape);
+    document.body.style.overflow = 'hidden';
 
     return () => {
       document.removeEventListener('keydown', handleEscape);
       document.body.style.overflow = '';
-      // Restore focus to trigger element
       if (triggerRef.current && typeof triggerRef.current.focus === 'function') {
         triggerRef.current.focus();
       }
     };
-  }, [isOpen, onClose]);
+  }, [isOpen]);
 
   // Focus trap. Tab stays inside the dialog even if focus has slipped
   // onto the page behind it (a click on the photo, for example).
@@ -99,11 +102,12 @@ export function Modal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      {/* Backdrop */}
+      {/* Backdrop: pointer-only dismiss. Keyboard users get Escape and the
+          close button; a focusable aria-hidden backdrop is a dead stop. */}
       <div
         className="absolute inset-0 bg-black/70 backdrop-blur-sm"
         onClick={onClose}
-        aria-hidden="true" role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace} />
+        aria-hidden="true" />
 
       {/* Modal */}
       <div

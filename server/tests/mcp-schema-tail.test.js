@@ -133,10 +133,12 @@ describe("56-schema tail", () => {
   // embedding_search joined the real-auth set in #1785 (FIX-ALL Q34), moving one tool anonymous -> real (99/25 -> 100/24).
   // walk_guide joined anonymous-by-design with the Walk → Registry Merge Pilot (2026-11-06), moving the census 100/24 of 127 -> 100/25 of 128; CONCORD_WALK_OVERLAY=off unregisters it (back to 127).
   // conkay_engine_list joined the MCP Execution Bridge real-auth set with the engine framework (SXE-00), moving the census 100/25 of 128 -> 101/25 of 129.
+  // tool_undo_list and tool_undo joined the real-auth set with the undo
+  // journal, moving the census 106/20 of 131 -> 108/20 of 133.
   // The five aggregate diagnostics tools (pod_status, schema_status, pod_schema_list,
   // federation_peers, brain_status) moved anonymous -> real with the anonymous-diagnostics
   // lock, moving the census 101/25 -> 106/20 of 131.
-  it("boundaries: tier census including recipes (106 real / 5 local / 20 anonymous of 131)", () => {
+  it("boundaries: tier census including recipes (108 real / 5 local / 20 anonymous of 133)", () => {
     const start = SERVER_SRC.indexOf("const MCP_TOOLS_REQUIRE_REAL_AUTH = new Set([");
     assert.ok(start >= 0);
     const block = SERVER_SRC.slice(start, SERVER_SRC.indexOf("]);", start));
@@ -145,13 +147,13 @@ describe("56-schema tail", () => {
     for (const t of MCP_TOOLS) {
       counts[realSet.has(t.name) ? "real" : MCP_TOOLS_LOCAL_OR_REAL_AUTH.has(t.name) ? "local" : "anonymous"]++;
     }
-    assert.equal(MCP_TOOLS.length, 131);
-    assert.deepEqual(counts, { real: 106, local: 5, anonymous: 20 });
+    assert.equal(MCP_TOOLS.length, 133);
+    assert.deepEqual(counts, { real: 108, local: 5, anonymous: 20 });
   });
 
   it("boundaries: validation still fires where it did before the tail pass", async () => {
-    assert.deepEqual(await callMCPTool(null, "dhtp_detect", {}), { ok: false, error: "prompt is required" });
-    assert.deepEqual(await callMCPTool(null, "dtu_search", {}), { ok: false, error: "query is required" });
-    assert.deepEqual(await callMCPTool(null, "not_a_tool", {}), { ok: false, error: "Unknown tool: not_a_tool" });
+    assert.deepEqual(await callMCPTool(null, "dhtp_detect", {}), { ok: false, outcome: "failed", error: "prompt is required" });
+    assert.deepEqual(await callMCPTool(null, "dtu_search", {}), { ok: false, outcome: "failed", error: "query is required" });
+    assert.deepEqual(await callMCPTool(null, "not_a_tool", {}), { ok: false, outcome: "failed", error: "Unknown tool: not_a_tool" });
   });
 });

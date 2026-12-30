@@ -8,6 +8,8 @@ import { semanticCandidates } from "../inference/tool-picker.js";
 import { cockpitFlag } from "./flags.js";
 import { recipeForGoal } from "../chat/tool-recipes/index.js";
 import { LANE_SURFACE, LANE_TOOL_SPECS } from "../concord-code/lane-tool-specs.js";
+import { classifyToolAccess } from "../tool-actions/containment.js";
+import { briefDescription } from "../tool-actions/tool-budget.js";
 
 const LENS_INTENT_RE = /\b(lens|log|add|create|schedule|track|record|plan)\b/i;
 const ALWAYS_LENS = new Set(["find_lens_actions", "list_lens_actions", "run_lens_action"]);
@@ -33,6 +35,8 @@ export async function buildToolMenu(a) {
       if (!spec) return;
       specs.set(id, spec);
     }
+    // Containment: an unattended run is never offered a tool that acts.
+    if (a.unattended === true && classifyToolAccess(id, spec) === "acting") return;
     ids.push(id);
     reasons[id] = why;
   };
@@ -42,7 +46,7 @@ export async function buildToolMenu(a) {
   if (a.surface === LANE_SURFACE) {
     if (a.declaredTool) add(a.declaredTool, "declared");
     for (const id of Object.keys(LANE_TOOL_SPECS)) add(id, "lane");
-    return { menu: ids.map((id) => { const s = specs.get(id); return { id, description: s.description, inputSchema: s.inputSchema }; }), reasons };
+    return { menu: ids.map((id) => { const s = specs.get(id); return { id, description: s.description, brief: briefDescription(s.description), inputSchema: s.inputSchema }; }), reasons };
   }
 
   // 1-2. The step's own tool and its first fallback.
@@ -95,7 +99,7 @@ export async function buildToolMenu(a) {
   }
 
   const cut = ids.slice(0, max);
-  const menu = cut.map((id) => ({ id, description: specs.get(id).description, inputSchema: specs.get(id).inputSchema }));
+  const menu = cut.map((id) => ({ id, description: specs.get(id).description, brief: briefDescription(specs.get(id).description), inputSchema: specs.get(id).inputSchema }));
   const kept = {};
   for (const id of cut) kept[id] = reasons[id];
   return { menu, reasons: kept };

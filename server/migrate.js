@@ -11,6 +11,7 @@
  *   node migrate.js --rollback 5     # Rollback to version 5 (exclusive)
  */
 
+import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -70,6 +71,46 @@ function listMigrationFiles() {
   return listed;
 }
 
+
+// Ensure schema_version exists with the checksum column. The table is
+// bootstrapped by this runner (not by a numbered migration), so the
+// column is added here too; pre-existing rows keep checksum NULL, which
+// means "unknown" — never backfilled, because blessing today's file
+// bytes as the bytes that ran would hide exactly the drift this detects.
+function ensureSchemaVersion(db) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS schema_version (
+      version INTEGER PRIMARY KEY,
+      name TEXT NOT NULL,
+      applied_at TEXT NOT NULL DEFAULT (datetime('now')),
+      checksum TEXT
+    );
+  `);
+  const cols = db.prepare("PRAGMA table_info(schema_version)").all().map((c) => c.name);
+  if (!cols.includes("checksum")) {
+    try {
+      db.exec("ALTER TABLE schema_version ADD COLUMN checksum TEXT");
+    } catch (e) {
+      // Two processes booting on one database can both see the column
+      // missing; the loser of the ALTER race is fine if it now exists.
+      const now = db.prepare("PRAGMA table_info(schema_version)").all().map((c) => c.name);
+      if (!now.includes("checksum")) throw e;
+    }
+  }
+}
+
+function migrationChecksum(file) {
+  // Normalize line endings so a checkout that converts LF/CRLF does not
+  // read as drift; content changes still change the hash.
+  const text = fs.readFileSync(path.join(MIGRATIONS_DIR, file), "utf8").replace(/\r\n/g, "\n");
+  return crypto.createHash("sha256").update(text).digest("hex");
+}
+
+function currentSchemaVersion(db) {
+  const row = db.prepare("SELECT MAX(version) as v FROM schema_version").get();
+  return row?.v || 0;
+}
+
 /**
  * Run all pending migrations against the given database instance.
  * If no db is provided, opens the default database.
@@ -92,27 +133,41 @@ export async function runMigrations(existingDb = null) {
     shouldClose = true;
   }
 
+  let appliedCount = 0;
   try {
-    // Ensure schema_version table exists
-    db.exec(`
-      CREATE TABLE IF NOT EXISTS schema_version (
-        version INTEGER PRIMARY KEY,
-        name TEXT NOT NULL,
-        applied_at TEXT NOT NULL DEFAULT (datetime('now'))
-      );
-    `);
+    ensureSchemaVersion(db);
 
     // Apply every migration whose version is not recorded yet, in numeric
     // order. Comparing against MAX(version) would silently skip a lower-
     // numbered file that lands after higher ones have run (two branches each
     // adding a migration), so the check is per version.
-    const applied = new Set(db.prepare("SELECT version FROM schema_version").all().map((r) => r.version));
+    const appliedRows = db.prepare("SELECT version, checksum FROM schema_version").all();
+    const applied = new Set(appliedRows.map((r) => r.version));
 
     // Read migration files (format: 001_name.js — see listMigrationFiles
     // for why this must NOT be a fixed-3-digit regex + lexicographic sort).
     const migrationFiles = listMigrationFiles();
+    const fileByVersion = new Map(migrationFiles.map((mf) => [mf.version, mf.file]));
 
-    let appliedCount = 0;
+    // Drift check before applying anything new: an applied migration
+    // whose file bytes changed since it ran means this database's schema
+    // cannot be reproduced from the tree. Fail closed. Rows with a NULL
+    // checksum predate recording and are honestly unknown, not verified.
+    for (const row of appliedRows) {
+      if (!row.checksum) continue;
+      const file = fileByVersion.get(row.version);
+      if (!file) {
+        console.warn(`[Migrate] Applied migration ${row.version} has no file in the migrations directory.`);
+        continue;
+      }
+      if (migrationChecksum(file) !== row.checksum) {
+        throw new Error(
+          `Migration checksum drift: ${file} changed after it was applied ` +
+          `(version ${row.version}). Refusing to apply further migrations.`
+        );
+      }
+    }
+
     const isApplied = db.prepare("SELECT 1 FROM schema_version WHERE version = ?");
 
     for (const { file, version } of migrationFiles) {
@@ -135,8 +190,8 @@ export async function runMigrations(existingDb = null) {
         if (isApplied.get(version)) return false;
         migration.up(db);
         db.prepare(
-          "INSERT INTO schema_version (version, name) VALUES (?, ?)"
-        ).run(version, file.replace(/^\d+_/, "").replace(/\.js$/, ""));
+          "INSERT INTO schema_version (version, name, checksum) VALUES (?, ?, ?)"
+        ).run(version, file.replace(/^\d+_/, "").replace(/\.js$/, ""), migrationChecksum(file));
         return true;
       });
       if (!tx.immediate()) continue;
@@ -145,10 +200,7 @@ export async function runMigrations(existingDb = null) {
       console.log(`[Migrate] Applied ${file}`);
     }
 
-    const finalRow = db
-      .prepare("SELECT MAX(version) as v FROM schema_version")
-      .get();
-    const finalVersion = finalRow?.v || 0;
+    const finalVersion = currentSchemaVersion(db);
 
     if (appliedCount > 0) {
       console.log(
@@ -161,7 +213,11 @@ export async function runMigrations(existingDb = null) {
     return { appliedCount, currentVersion: finalVersion };
   } catch (e) {
     console.error("[Migrate] Migration failed:", e.message);
-    return { appliedCount: 0, currentVersion: 0, error: e.message };
+    // Report what actually happened: migrations before the failure did
+    // apply (each in its own transaction) and the version is real.
+    let version = 0;
+    try { version = currentSchemaVersion(db); } catch { /* table may not exist */ }
+    return { appliedCount, currentVersion: version, error: e.message };
   } finally {
     if (shouldClose && db) {
       db.close();
@@ -191,14 +247,9 @@ export async function rollbackMigrations(targetVersion = null, existingDb = null
     shouldClose = true;
   }
 
+  let rolledBack = 0;
   try {
-    db.exec(`
-      CREATE TABLE IF NOT EXISTS schema_version (
-        version INTEGER PRIMARY KEY,
-        name TEXT NOT NULL,
-        applied_at TEXT NOT NULL DEFAULT (datetime('now'))
-      );
-    `);
+    ensureSchemaVersion(db);
 
     const row = db.prepare("SELECT MAX(version) as v FROM schema_version").get();
     const currentVersion = row?.v || 0;
@@ -230,16 +281,16 @@ export async function rollbackMigrations(targetVersion = null, existingDb = null
     // why this must NOT be a fixed-3-digit regex + slice(0,3)/parseInt).
     const migrationFiles = listMigrationFiles();
 
-    let rolledBack = 0;
-
     // @sql-loop-ok: migration runner — boot-time only, iterates fixed migration-files list
     for (const migration of applied) {
       const found = migrationFiles.find((mf) => mf.version === migration.version);
       const file = found?.file;
 
       if (!file) {
-        console.warn(`[Migrate] Migration file for version ${migration.version} not found. Skipping.`);
-        continue;
+        // Explicit operator action: silently skipping would leave the
+        // schema at a version the caller believes was rolled back.
+        console.error(`[Migrate] Migration file for version ${migration.version} not found. Cannot rollback.`);
+        return { rolledBack, currentVersion: currentSchemaVersion(db), error: `missing-file-for-version-${migration.version}` };
       }
 
       const migrationPath = path.join(MIGRATIONS_DIR, file);
@@ -247,7 +298,7 @@ export async function rollbackMigrations(targetVersion = null, existingDb = null
 
       if (typeof mod.down !== "function") {
         console.warn(`[Migrate] Migration ${file} has no 'down' export. Cannot rollback.`);
-        return { rolledBack, currentVersion: migration.version, error: `no-down-in-${file}` };
+        return { rolledBack, currentVersion: currentSchemaVersion(db), error: `no-down-in-${file}` };
       }
 
       console.log(`[Migrate] Rolling back ${file}...`);
@@ -262,14 +313,15 @@ export async function rollbackMigrations(targetVersion = null, existingDb = null
       console.log(`[Migrate] Rolled back ${file}`);
     }
 
-    const finalRow = db.prepare("SELECT MAX(version) as v FROM schema_version").get();
-    const finalVersion = finalRow?.v || 0;
+    const finalVersion = currentSchemaVersion(db);
 
     console.log(`[Migrate] ${rolledBack} migration(s) rolled back. Schema version: ${finalVersion}`);
     return { rolledBack, currentVersion: finalVersion };
   } catch (e) {
     console.error("[Migrate] Rollback failed:", e.message);
-    return { rolledBack: 0, currentVersion: 0, error: e.message };
+    let version = 0;
+    try { version = currentSchemaVersion(db); } catch { /* table may not exist */ }
+    return { rolledBack, currentVersion: version, error: e.message };
   } finally {
     if (shouldClose && db) {
       db.close();
@@ -295,13 +347,7 @@ export function migrationStatus(existingDb = null) {
   }
 
   try {
-    db.exec(`
-      CREATE TABLE IF NOT EXISTS schema_version (
-        version INTEGER PRIMARY KEY,
-        name TEXT NOT NULL,
-        applied_at TEXT NOT NULL DEFAULT (datetime('now'))
-      );
-    `);
+    ensureSchemaVersion(db);
 
     const rows = db
       .prepare("SELECT version, name, applied_at FROM schema_version ORDER BY version")
@@ -336,6 +382,10 @@ if (process.argv[1] && process.argv[1].endsWith("migrate.js")) {
       process.exit(1);
     }
   } else {
-    await runMigrations();
+    const result = await runMigrations();
+    if (result.error) {
+      console.error("Migration error:", result.error);
+      process.exit(1);
+    }
   }
 }

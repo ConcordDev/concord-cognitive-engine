@@ -32,6 +32,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useLensCommand } from '@/hooks/useLensCommand';
 import { LensShell } from '@/components/lens/LensShell';
+import { SkipLink } from '@/components/common/SkipLink';
 import { NorthStarFrame } from '@/components/lens/NorthStarFrame';
 import { LiveIndicator } from '@/components/lens/LiveIndicator';
 import { DTUExportButton } from '@/components/lens/DTUExportButton';
@@ -177,6 +178,7 @@ export default function UrbanPlanningLensPage() {
   return (
     <LensShell lensId="urban-planning" asMain={false}>
 
+      <SkipLink targetId="urban-planning-skip">Skip to urban-planning content</SkipLink>
       <DepthBadge lensId="urban-planning" size="sm" className="ml-2" />
       <NorthStarFrame
         lensId="urban-planning"
@@ -195,7 +197,7 @@ export default function UrbanPlanningLensPage() {
         tabsLabel="Urban planning views"
         cta={{ label: 'Analyze a site', icon: Ruler, onClick: () => setActiveMode('Zoning'), title: 'Run zoning and site calculators' }}
       >
-        <div data-lens-theme="urban-planning" className="space-y-5">
+        <div id="urban-planning-skip" tabIndex={-1} data-lens-theme="urban-planning" className="space-y-5">
           <RealtimeDataPanel domain="urban-planning" data={realtimeData} isLive={isLive} lastUpdated={lastUpdated} insights={insights} compact />
 
         {activeMode === 'Dashboard' && (
@@ -303,12 +305,6 @@ export default function UrbanPlanningLensPage() {
         </div>
       </NorthStarFrame>
 
-      <a
-        href="#urban-planning-skip"
-        className="sr-only focus:not-sr-only focus:ring-2 focus:ring-amber-500 focus:outline-none"
-      >
-        Skip to urban-planning content
-      </a>
     </LensShell>
   );
 }

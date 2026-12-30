@@ -250,8 +250,9 @@ describe("phase5 reserve/flip hysteresis + disbursement two-person", () => {
   });
   it("reserve excludes creator liabilities; disbursement needs second admin + receipt", () => {
     const A1 = { id: "admin1", role: "admin" }, A2 = { id: "admin2", role: "admin" };
-    for (const [m, c] of [["2026-09", 100000], ["2026-10", 100000], ["2026-11", 100000]])
+    for (const [m, c] of [["2026-09", 100000], ["2026-10", 100000], ["2026-11", 100000]]) {
       recordBurnActual(db, { actor: A1, month: m, outflowCents: c, reconciled: true, source: "test-fixture" });
+    }
     const pos = reservePosition(db, { segregatedCashCents: 1200000, excluded: { creatorLiabilitiesCents: 99999999 }, asOf: "2026-12-26" });
     assert.equal(pos.ok, true, JSON.stringify(pos));
     assert.equal(pos.reserveMonths, 12, "creator liabilities never counted as reserve");

@@ -6,7 +6,9 @@ import { classifyFailure } from "./failure-taxonomy.js";
 import { getToolSpec, effectiveSpec, parseLensToolId } from "./tool-spec.js";
 import { claimEffect, completeEffect, failEffect, markEffectUnknown } from "./idempotency.js";
 import { recordToolDispatch, recordToolOutcome } from "../marathon-tick-durability.js";
-import { updateStep, getApprovals } from "./run-store.js";
+import { updateStep, getApprovals, listSteps } from "./run-store.js";
+import { annotateOutcome } from "../tool-actions/outcome.js";
+import { classifyToolAccess } from "../tool-actions/containment.js";
 import { needsConfirm } from "./confirm.js";
 import { recordToolOutcomeEvent } from "./telemetry.js";
 import { deskSlowThisCall } from "./desk-fixture.js";
@@ -69,6 +71,28 @@ export async function runTool(a) {
   const eff = effectiveSpec(a.call, { lensActions: a.deps.lensActions, surface: a.run?.surface }) || spec;
   // Only write/high calls claim effects and persist args. Compute is not a write (same split as the confirm gate below).
   const writes = eff.risk === "write" || eff.risk === "high";
+  // Containment for unattended runs: web-reading and memory-reading
+  // never share one background agent, so fetched content cannot reach
+  // the person's saved knowledge through it. Attended runs keep both;
+  // the person is present and the confirm flow gates acting tools.
+  const access = classifyToolAccess(a.call.tool, eff);
+  if (a.run?.budget?.unattended === true && (access === "web_read" || access === "memory_read")) {
+    const other = access === "web_read" ? "memory_read" : "web_read";
+    let conflict = false;
+    try {
+      // A prior reading step conflicts whatever its outcome: a failed
+      // or cancelled fetch may already have brought the other kind of
+      // content into this run. Only steps before this one count — a
+      // planned later step has read nothing yet and is gated when it runs.
+      conflict = listSteps(a.db, a.run.id).some((s) => s.id !== a.step.id && s.tool
+        && (s.seq == null || a.step.seq == null || s.seq < a.step.seq)
+        && ["done", "running", "verifying", "failed", "cancelled", "skipped"].includes(s.status)
+        && classifyToolAccess(s.tool, getSpec(s.tool)) === other);
+    } catch { /* no step store: the menu and agent-set checks still apply */ }
+    if (conflict) {
+      return annotateOutcome({ ok: false, tool: a.call.tool, result: null, errorClass: "scope_denied", error: "This run already used the other kind of reading, so this step was not run.", retryHint: null, artifacts: [], latencyMs: 0, provider: null, model: null, raw: null }, { risk: eff.risk });
+    }
+  }
   let r;
   let key = null;
   let logId = null;
@@ -76,12 +100,12 @@ export async function runTool(a) {
   if (eff.risk === "write" || eff.risk === "high") {
     const gate = needsConfirm({ run: a.run, step: a.step, call: a.call, spec: eff, approvals: getApprovals(a.run) });
     if (gate.needed) {
-      return { ok: false, tool: a.call.tool, result: null, errorClass: "needs_confirm", error: "This step needs your approval.", retryHint: null, artifacts: [], latencyMs: 0, provider: null, model: null };
+      return annotateOutcome({ ok: false, tool: a.call.tool, result: null, errorClass: "needs_confirm", error: "This step needs your approval.", retryHint: null, artifacts: [], latencyMs: 0, provider: null, model: null }, { risk: eff.risk });
     }
   }
   if (writes) {
     const claim = claimEffect(a.db, { runId: a.run.id, stepId: a.step.id, tool: a.call.tool, args: a.call.args });
-    if (claim.state === "replay") return { ...claim.result, replayed: true };
+    if (claim.state === "replay") return annotateOutcome({ ...claim.result, replayed: true }, { risk: eff.risk });
     if (claim.state === "error") {
       return { ok: false, tool: a.call.tool, result: null, errorClass: "tool_error", error: "Could not record this step, so it was not run.", retryHint: null, artifacts: [], latencyMs: 0, provider: null, model: null };
     }
@@ -122,7 +146,7 @@ export async function runTool(a) {
   const payload = a.call.tool === "run_recipe" && r.receipt
     ? { ...r.result, recipe: r.recipe, passed: r.passed, verified: r.verified, note: r.note, receipt: r.receipt }
     : r.result ?? r;
-  const out = {
+  const out = annotateOutcome({
     ok: !!r.ok,
     tool: a.call.tool,
     result: r.ok ? payload : null,
@@ -134,7 +158,7 @@ export async function runTool(a) {
     provider: null,
     model: null,
     raw: r,
-  };
+  }, { risk: eff.risk });
   if (key) {
     const stored = { ok: out.ok, tool: out.tool, result: out.result, errorClass: out.errorClass, error: out.error, retryHint: out.retryHint, artifacts: [], latencyMs: out.latencyMs, provider: null, model: null };
     if (out.ok) {

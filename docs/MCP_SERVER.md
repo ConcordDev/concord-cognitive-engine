@@ -28,6 +28,35 @@ For the user-facing install flow (VS Code extension + MCP client config), use
 | `concord.dtu.create` | Mint a DTU into the substrate | **yes** |
 | `concord.recipes.list` | Find calculations and their input fields and units | **yes** |
 | `concord.recipes.run` | Compute a listed recipe and return its checks and receipt | **yes** |
+| `concord.solver.list` | List registered solvers with domain, fidelity, and screening flags | **yes** |
+| `concord.solver.solve` | Run one solver against a design IR or saved design; envelopes carry signed calc receipts | **yes** |
+
+## Large results
+
+A tool result too large to inline comes back as a summary:
+`{ok, truncated: true, preview, download: {url, expiresAt, sha256, bytes}, receipt}`.
+The full payload is stored server-side and the download URL is signed
+and expiring — fetch it to get the complete result as JSON, and check
+its SHA-256 against `download.sha256`. The receipt binds that digest,
+the byte count, the tool, and the expiry; it is signed when a receipt
+signing key is configured and honestly unsigned (with the reason)
+otherwise. Downloads require an authenticated caller: anonymous large
+results stay truncated with no download. If downloads are not
+configured on the server, the summary says so
+(`download_unavailable`) instead of inventing a link.
+
+Server operators enable downloads by setting
+`CONCORD_MCP_DOWNLOAD_SECRET` to a high-entropy secret of at least 32
+characters (for example, 32+ random bytes, hex- or base64-encoded);
+shorter values are treated as not configured. It signs the download
+URLs, so treat it like a credential: keep it in server environment
+configuration only, and rotate it to invalidate every outstanding
+download link at once.
+
+The owner who minted a download can revoke it before it expires with
+an authenticated `DELETE /api/mcp/downloads/<id>`; afterwards the
+signed URL answers 404 like any other invalid link. Revoking someone
+else's download (or an unknown id) answers the same 404.
 
 ## Choose one tool surface per call
 

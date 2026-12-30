@@ -108,6 +108,6 @@ describe("walk_guide tool", () => {
     const r = walkGuideLookup({ lens: "not-a-lens" });
     assert.equal(r.ok, false);
     assert.equal(r.pilotLenses.length, 20);
-    assert.deepEqual(await callMCPTool(null, "walk_guide", {}), { ok: false, error: "lens or macro is required" });
+    assert.deepEqual(await callMCPTool(null, "walk_guide", {}), { ok: false, outcome: "failed", error: "lens or macro is required" });
   });
 });
