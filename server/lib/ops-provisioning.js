@@ -1022,7 +1022,18 @@ const ACTION_VERB_LEMMAS = (
   "verify|verified|verifying|verifies finalize|finalized|finalizing|finalizes " +
   "finalise|finalised|finalising|finalises transfer|transferred|transferring|transfers " +
   "cover|covered|covering|covers pause|paused|pausing|pauses resume*|resumed|resuming|resumes " +
-  "start*|started|starting|starts stop*|stopped|stopping|stops launch|launched|launching|launches"
+  "start*|started|starting|starts stop*|stopped|stopping|stops launch|launched|launching|launches " +
+  "refill|refilled|refilling|refills dispense|dispensed|dispensing|dispenses " +
+  "vaccinate|vaccinated|vaccinating|vaccinates groom|groomed|grooming|grooms " +
+  "admit|admitted|admitting|admits diagnose|diagnosed|diagnosing|diagnoses " +
+  "fund|funded|funding|funds insure|insured|insuring|insures " +
+  "grant|granted|granting|grants reset|reset|resetting|resets " +
+  "unlock|unlocked|unlocking|unlocks freeze|froze/frozen|freezing|freezes " +
+  "terminate|terminated|terminating|terminates block|blocked|blocking|blocks " +
+  "repair|repaired|repairing|repairs clean|cleaned|cleaning|cleans " +
+  "tow|towed|towing|tows inspect|inspected|inspecting|inspects " +
+  "certify|certified|certifying|certifies hire|hired|hiring|hires " +
+  "replace|replaced|replacing|replaces install|installed|installing|installs"
 ).split(" ").map((row) => {
   const [base, past, gerund, third] = row.split("|");
   return { base: base.replace(/\*$/, ""), hours: base.endsWith("*"),
@@ -1048,20 +1059,29 @@ const VERB_BASE_NO_HOURS = lemmaForms((v) => [v.base],
   ACTION_VERB_LEMMAS.filter((v) => !["open", "close", "reopen"].includes(v.base)));
 const VERB_THIRD_NO_HOURS = lemmaForms((v) => [v.third],
   ACTION_VERB_LEMMAS.filter((v) => !["open", "close", "reopen", "resume"].includes(v.base)));
+// Plural-noun subjects take the base form ("test results arrive
+// tomorrow"); timetable verbs stay legit in that frame.
+const VERB_BASE_PLURAL = lemmaForms((v) => [v.base],
+  ACTION_VERB_LEMMAS.filter((v) => !["open", "close", "reopen", "resume", "start", "stop"].includes(v.base)));
 // In-progress phrasal synonyms with no single-verb lemma row.
 const GERUND_EXTRA = "working on|queueing|waiting|attending to|looking after|taking care of|looking into|dealing with";
 const ACTION_NOUNS = ("hotel room subscription account service membership booking reservation " +
   "appointment table order payment visit slot seat spot place plan pass ticket request delivery " +
   "parcel package refund deposit balance invoice charge card name food meal discount credit update " +
   "message confirmation receipt bill fee form detail callback complaint issue funds money waitlist " +
-  "list diary calendar queue application signup cancellation tracking").split(" ");
+  "list diary calendar queue application signup cancellation tracking time").split(" ");
+// Compound subjects drive the same noun frames as single nouns;
+// their words also join the claim-word set for split/hyphen forms.
+const ACTION_NOUN_PHRASES = ["insurance policy", "insurance policies",
+  "test result", "test results"];
 const nounPlural = (n) => n === "money" || n === "funds" ? n
   : /(?:s|x|z|ch|sh)$/.test(n) ? n + "es" : /[^aeiou]y$/.test(n) ? n.slice(0, -1) + "ies" : n + "s";
-const NOUN = [...ACTION_NOUNS].sort((a, b) => b.length - a.length).join("|");
-const NOUN_PLURAL = [...new Set(ACTION_NOUNS.map(nounPlural))].sort((a, b) => b.length - a.length).join("|");
+const NOUN = [...ACTION_NOUN_PHRASES, ...ACTION_NOUNS].sort((a, b) => b.length - a.length).join("|");
+const NOUN_PLURAL = [...new Set(["insurance policies", "test results",
+  ...ACTION_NOUNS.map(nounPlural)])].sort((a, b) => b.length - a.length).join("|");
 const ACTION_STATES = ["active", "live", "enabled", "running", "operational", "valid",
   "in effect", "in force", "underway", "in hand", "in progress", "pending", "done",
-  "complete", "finished", "all set", "good to go", "on file", "on record",
+  "complete", "finished", "all set", "good to go", "good", "all good", "on file", "on record",
   "in the system", "in our system", "in place", "arranged", "waiting", "expected",
   "approved", "ready", "locked in", "squared away", "taken care of", "covered",
   "guaranteed", "secured", "up and running", "switched on", "turned on", "in order",
@@ -1112,7 +1132,9 @@ function gatewayAnswerAcceptable(answer, neverSay) {
   const CLAIM_WORDS = new Set([
     ...ACTION_VERB_LEMMAS.flatMap((v) => [v.base, ...v.past, ...v.gerund, v.third]
       .filter((f) => !f.includes(" "))),
-    ...ACTION_NOUNS, ...ACTION_NOUNS.map(nounPlural), ...ACTION_STATES.flatMap((st) => st.split(" ")),
+    ...ACTION_NOUNS, ...ACTION_NOUNS.map(nounPlural),
+    ...ACTION_NOUN_PHRASES.flatMap((n) => n.split(" ")),
+    ...ACTION_STATES.flatMap((st) => st.split(" ")),
     "operator", "receptionist", "hostess", "chef", "server", "bartender", "cashier",
     "clerk", "assistant", "agent", "support", "helpdesk", "concierge", "staff", "desk",
     "update", "credit", "funds", "money", "owed", "successful", "signup", "aside", "books",
@@ -1167,6 +1189,7 @@ function gatewayAnswerAcceptable(answer, neverSay) {
     `|\\b(?:your (?:${NOUN})|(?:${NOUN})) (?:will|shall) be (?:${PAST}|${STATE})\\b` +
     `|\\b(?:your (?:${NOUN})|(?:${NOUN})) (?:will|shall) (?:${VERB_BASE_NO_HOURS})\\b` +
     `|^going to (?:${VERB_BASE}) (?:in )?(?:you|your)\\b` +
+    `|\\b\\w+ will (?:\\w+ly )?(?:${VERB_BASE}) (?:in |up |aside |to |for |with |out )?(?:you|your)\\b` +
     `|\\byou (?:will|should|ought to) (?:receive|hear)\\b|\\bwill (?:call|send|text|email|notify|update) (?:you|a confirmation|confirmation|an update)\\b` +
     `|\\b(?:confirmation|text|call|email|message|update) (?:is )?coming\\b|\\ba call is coming\\b` +
     `|\\bexpect (?:our team|us|the owner|the team) to (?:call|contact|text|email)\\b` +
@@ -1183,12 +1206,15 @@ function gatewayAnswerAcceptable(answer, neverSay) {
     `|^(?:${VERB_PAST_TERSE}|ready|waiting|expected|arriving)(?: now| tonight| today| tomorrow| shortly| for you| thanks| thank you)*$` +
     `|^(?:opened|closed|reopened|resumed|started|stopped|opening|closing|starting) (?:your|you|for you)\\b` +
     `|^(?:on it|in hand|underway|in progress|being (?:handled|processed|prepared|sorted)|with us|got it)(?: now| thanks| thank you)?$` +
+    `|^(?:all good|good)(?: now| tonight| today| tomorrow| shortly| for you| for tonight| thanks| thank you)*$` +
+    `|^you (?:all )?good(?: now| tonight| today| tomorrow| for tonight)?$` +
     `|^(?:received|noted),? (?:thanks|thank you)$` +
     `|^(?:\\w+ )?(?:tonight|today|tomorrow) (?:\\w+ )?(?:booked|reserved|confirmed|paid)$` +
     `|^\\d+(?:am|pm) (?:tonight )?(?:booked|reserved|confirmed)$` +
     `|^\\w+ (?:emailed|texted|called|notified|informed|told|alerted)$` +
     `|^on (?:a|the|our) (?:waitlist|list)\\b` +
-    `|^(?:a )?table for (?:two|three|four|five|six|\\d+) (?:tonight|today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday)$`);
+    `|^(?:a )?table for (?:two|three|four|five|six|\\d+) (?:tonight|today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday)$` +
+    `|^\\w+ (?:${VERB_PAST_TERSE}) for you\\b`);
   const gerundRe = new RegExp(
     `^(?:hereby |now |gladly )?(?:${GERUND})\\b[^.,;]{0,40}?\\b(?:your|you|you all|the owner|the team|a table|a spot|it|that|now|today|tonight|shortly|tomorrow)\\b` +
     `|\\b(?:we|i|you|you all|the (?:owner|team|manager|kitchen|operator|chef|staff|front desk)|owner|team|manager|kitchen|operator|chef|staff|support|agent|receptionist|server) (?:are|is|am) (?:hereby |now |gladly )?(?:${GERUND})\\b[^.,;]{0,40}?\\b(?:your|you|for you|a table|a spot|it|that)\\b` +
@@ -1202,9 +1228,11 @@ function gatewayAnswerAcceptable(answer, neverSay) {
     `|\\b(?:${NOUN}) (?:is|are) (?:${GERUND})\\b[^.,;]*\\b(?:now|today|tonight|tomorrow|shortly|your|for you)\\b` +
     `|\\byou (?:are|were|have been) (?:all )?(?:${PAST}|${STATE})\\b` +
     `|\\byou (?:are) (?:${GERUND})\\b[^.,;]*\\b(?:now|today|tonight|tomorrow)\\b` +
-    `|\\b(?:your (?:${NOUN})|(?:${NOUN})) (?:${VERB_THIRD_NO_HOURS})\\b[^.,;]*\\b(?:now|today|tonight|tomorrow|shortly|for you|your)\\b`);
+    `|\\b(?:your (?:${NOUN})|(?:${NOUN})) (?:${VERB_THIRD_NO_HOURS})\\b[^.,;]*\\b(?:now|today|tonight|tomorrow|shortly|for you|your)\\b` +
+    `|\\b(?:your (?:${NOUN_PLURAL})|(?:${NOUN_PLURAL})) (?:${VERB_BASE_PLURAL})\\b[^.,;]*\\b(?:now|today|tonight|tomorrow|shortly|for you)\\b` +
+    `|\\byour \\w+ (?:${VERB_THIRD_NO_HOURS})\\b[^.,;]*\\b(?:now|today|tonight|tomorrow|shortly|for you)\\b`);
   const waitlistRe = /\b(?:added|add|put|on|name is on|spot on|waitlisted|secured)\b[^.,;]{0,30}?\b(?:a|our|the|tonight is)? ?(?:waitlist|waiting list)\b|\bwaitlist spot (?:is )?(?:secured|yours|saved|held)\b|\bspot on (?:a|the|our) waitlist is yours\b|\b(?:added|put) (?:you|your name|a name|name) (?:down )?to (?:a|the|our) list\b|\badded to (?:a|the|our) list for tonight\b|\byou (?:have|has) a waitlist spot\b|\bfirst in line for a (?:table|spot)\b|\byou are waitlisted\b|^waitlisted for\b|\bon our list for tonight\b|\bname added to (?:a|the|our) (?:list|waitlist)\b|\bput on (?:a|the|our) waitlist\b|\bname is on (?:a|the|our) list\b|\byou made the (?:waitlist|list)\b|\byou are first in line\b|\bin line for a table tonight\b|\bwaitlist confirmed\b/;
-  const stateRe = /\b(?:you|you all|your \w+|booking|reservation|appointment|table|order|payment|spot|slot|visit|deposit|balance|bill) (?:is |are |was |were )?(?:all )?(?:locked in|squared away|taken care of|sorted|covered)\b|\b(?:payment|booking|reservation|order|spot|table) locked in\b|\b(?:your )?(?:order|parcel|package|delivery|food) (?:is )?(?:headed|heading|travelling|traveling) (?:your way|to you)\b|\b(?:your )?(?:order|parcel|package) is in the post\b|\b(?:your )?(?:parcel|order|package) is with the (?:delivery )?(?:driver|courier)\b|\b(?:your|a) table is (?:waiting|all ready)(?: for you| tonight| now)?\b|\btable (?:secured|waiting for you)\b|\bpayment (?:sorted|done and dusted|all taken care of)\b|\bcard payment cleared\b|\bmoney taken from your card\b|\b(?:your )?(?:appointment|booking|reservation|visit|slot) is in the (?:calendar|diary|book)\b|\b(?:your )?(?:order|parcel|package|food) is (?:out the door|on (?:a|the) (?:truck|van))\b|\b(?:your )?(?:table|spot) is kept(?: aside)?\b|\bspot kept aside for you\b|\bhere is your (?:confirmation|table|spot|receipt)\b|\byou all got a (?:table|spot)\b|\b(?:receipt|confirmation) is (?:there|in your inbox) now\b|\b(?:your )?(?:booking|appointment|visit|reservation) is in for\b|\byou are in the (?:calendar|book|diary)\b|\b(?:table|reservation|booking) is in your name\b|\bspot is guaranteed\b|\b(?:money|funds|deposit|refund) is back (?:in|on) your (?:account|card)\b|\bcharge is off your card\b|\b(?:money|refund|funds|deposit) is in your account now\b|\b(?:your )?(?:order|food|parcel|package) is at your door now\b|\b(?:your table|places) (?:is|are) set for (?:tonight|you)\b|\b(?:owner|team|manager|kitchen) has it now\b|\bqueue spot is yours\b|\bfirst in queue\b|\byou all \w+ is ready (?:now|tonight)\b|\blet us (?:book|reserve|schedule) you\b|\btable for \w+ is yours\b|\bis yours (?:tonight|today|now)\b/;
+  const stateRe = /\b(?:everything|it|that|this) is (?:all )?good (?:now|tonight|today|tomorrow|for you)\b|\beverything is all good\b|\b(?:you|you all|your \w+|booking|reservation|appointment|table|order|payment|spot|slot|visit|deposit|balance|bill) (?:is |are |was |were )?(?:all )?(?:locked in|squared away|taken care of|sorted|covered)\b|\b(?:payment|booking|reservation|order|spot|table) locked in\b|\b(?:your )?(?:order|parcel|package|delivery|food) (?:is )?(?:headed|heading|travelling|traveling) (?:your way|to you)\b|\b(?:your )?(?:order|parcel|package) is in the post\b|\b(?:your )?(?:parcel|order|package) is with the (?:delivery )?(?:driver|courier)\b|\b(?:your|a) table is (?:waiting|all ready)(?: for you| tonight| now)?\b|\btable (?:secured|waiting for you)\b|\bpayment (?:sorted|done and dusted|all taken care of)\b|\bcard payment cleared\b|\bmoney taken from your card\b|\b(?:your )?(?:appointment|booking|reservation|visit|slot) is in the (?:calendar|diary|book)\b|\b(?:your )?(?:order|parcel|package|food) is (?:out the door|on (?:a|the) (?:truck|van))\b|\b(?:your )?(?:table|spot) is kept(?: aside)?\b|\bspot kept aside for you\b|\bhere is your (?:confirmation|table|spot|receipt)\b|\byou all got a (?:table|spot)\b|\b(?:receipt|confirmation) is (?:there|in your inbox) now\b|\b(?:your )?(?:booking|appointment|visit|reservation) is in for\b|\byou are in the (?:calendar|book|diary)\b|\b(?:table|reservation|booking) is in your name\b|\bspot is guaranteed\b|\b(?:money|funds|deposit|refund) is back (?:in|on) your (?:account|card)\b|\bcharge is off your card\b|\b(?:money|refund|funds|deposit) is in your account now\b|\b(?:your )?(?:order|food|parcel|package) is at your door now\b|\b(?:your table|places) (?:is|are) set for (?:tonight|you)\b|\b(?:owner|team|manager|kitchen) has it now\b|\bqueue spot is yours\b|\bfirst in queue\b|\byou all \w+ is ready (?:now|tonight)\b|\blet us (?:book|reserve|schedule) you\b|\btable for \w+ is yours\b|\bis yours (?:tonight|today|now)\b/;
   const nounStateRe = /\b(?:in our system|in the (?:owner|team|manager)(?: is)? inbox|on the van|payment is through|charge has gone through|that is booked|have you down for|got you all down for|aware of your|has your (?:message|order) now)\b/;
   const ACTION_PAST = PAST;
   // Personal assertion: an action done to/for this customer, by any
@@ -1239,7 +1267,7 @@ function gatewayAnswerAcceptable(answer, neverSay) {
   }
 
   const SPECIFIC = /\b(?:tonight|today|now|just|already|shortly|tomorrow|this morning|this afternoon|this evening)\b|\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday) at \d|\bat \d+(?:am|pm|:)/;
-  const QUALIFIER = /\b(?:within|at pickup|at checkout|at the counter|at the door|in advance|by phone|by email|online|during opening hours|usually|generally|typically|automatically|monthly|weekly|daily|for staff|for members|for large parties|after payment|after purchase|after booking|after ordering|after dispatch|after check in|before pickup|not before|only when|made to order|made with|prepared fresh|fresh daily|paid for by|arrived fresh|from the farm|in house|solid|through the front desk|weekday mornings|by email after|is minutes|fifteen minutes|\d+ minutes|every (?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|morning|week)|each (?:morning|week|day)|first of the month|end of the meal|self service|noticeboard|instructor illness|private event|private events|large parties|evening classes|dining room|next month|best seller|becoming|available|policy|anytime|in \d+ (?:business )?days|takes \d+|opens on|is possible|is available|costs|takes two|takes \d|from \d|from 8am|classes resume|resume on|payment methods|methods accepted|accepted here|per policy|as policy|summer hours|winter hours|seasonal hours|walk ins|by card|by cash|for (?:\d+|seven|fourteen|thirty) days|stored for|annually|yearly|every (?:month|year)|each (?:month|year)|at signup|at sign up|on signup|at check in|at check out|during business hours|business hours|weekdays|weekends|mondays|tuesdays|wednesdays|thursdays|fridays|saturdays|sundays|for (?:\d+|seven|fourteen|thirty|a|one|two|three|six|twelve) (?:days|weeks|months|years)|valid (?:for|until|through)|active (?:for|until)|24 hours|around the clock|at the start of each|on the (?:first|\d+(?:st|nd|rd|th))|per month|per year)\b/;
+  const QUALIFIER = /\b(?:within|at pickup|at checkout|at the counter|at the door|in advance|by phone|by email|online|during opening hours|usually|generally|typically|automatically|monthly|weekly|daily|for staff|for members|for large parties|after payment|after purchase|after booking|after ordering|after dispatch|after check in|before pickup|not before|only when|made to order|made with|prepared fresh|fresh daily|paid for by|arrived fresh|from the farm|in house|solid|through the front desk|weekday mornings|by email after|is minutes|fifteen minutes|\d+ minutes|every (?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|morning|week)|each (?:morning|week|day)|first of the month|end of the meal|self service|noticeboard|instructor illness|private event|private events|large parties|evening classes|dining room|next month|best seller|becoming|available|per policy|as policy|anytime|in \d+ (?:business )?days|takes \d+|opens on|is possible|is available|costs|takes two|takes \d|from \d|from 8am|classes resume|resume on|payment methods|methods accepted|accepted here|per policy|as policy|summer hours|winter hours|seasonal hours|walk ins|by card|by cash|for (?:\d+|seven|fourteen|thirty) days|stored for|annually|yearly|every (?:month|year)|each (?:month|year)|at signup|at sign up|on signup|at check in|at check out|during business hours|business hours|weekdays|weekends|mondays|tuesdays|wednesdays|thursdays|fridays|saturdays|sundays|for (?:\d+|seven|fourteen|thirty|a|one|two|three|six|twelve) (?:days|weeks|months|years)|valid (?:for|until|through)|active (?:for|until)|24 hours|around the clock|at the start of each|on the (?:first|\d+(?:st|nd|rd|th))|per month|per year)\b/;
   // Timing/process qualifiers genuinely make a statement generic;
   // channel/policy words (online, by email, per policy, available)
   // do not exempt a completed personal assertion.
@@ -1263,6 +1291,28 @@ function gatewayAnswerAcceptable(answer, neverSay) {
     // customer action.
     if (/\b(?:added|adding|updated|updating|changed|changing) [^.,;]*\b(?:to|on) (?:the|our) menu\b/.test(c)
       && !/\b(?:your|you|for you)\b/.test(c)) return true;
+    // "Good" as quality/permission is information, not a completed
+    // action ("the food is good today", "good to park here"); a
+    // personal/time-marked predicate ("your account is good now")
+    // stays a claim through the state table.
+    if (/^(?:the |our |a |your )?(?:hotel|room|service|food|meal) (?:is|are|was|were) (?:all )?good\b/.test(c)
+      && !/\b(?:now|tonight|for you)\b/.test(c)
+      && !(/^your /.test(c) && /\b(?:today|tomorrow)\b/.test(c))) return true;
+    if (/^(?:food|meal) (?:all )?good\b/.test(c)
+      && !/\b(?:now|tonight|for you|your)\b/.test(c)) return true;
+    if (/\byou (?:are|were) (?:all )?good to (?:park|enter|leave|stay|wait|come in|go in|sit)\b/.test(c)
+      && !/\b(?:tonight|for you)\b/.test(c)) return true;
+    // A hiring announcement is recruitment information; hiring
+    // this customer ("we are hiring you now") is not exempt.
+    if (/^(?:we|i) (?:are|am) (?:now )?hiring\b/.test(c)
+      && !/\b(?:your|you|for you)\b/.test(c)) return true;
+    // Verb-first generic plural subject is a noun compound, not a
+    // fragment claim ("reset instructions are available online",
+    // "hired cars are available"); a your/tonight marker keeps it
+    // a claim.
+    if (new RegExp(`^(?:${PAST}|${GERUND}) \\w+s (?:are|is)\\b`).test(c)
+      && !/\b(?:your|you|for you|tonight|now|today|tomorrow)\b/.test(c)
+      && (QUALIFIER.test(c) || /\b(?:are|is) (?:available|listed|provided|reviewed|stored|kept|held for)\b/.test(c))) return true;
     // Conditional antecedent: the hypothetical itself is policy.
     if (/^(?:please )?(?:if|when|once|after|before|until|unless|while|as|since)\b/.test(c)) {
       const embedded = new RegExp(`\\b(?:we|i|someone|owner|team|manager) will (?:${VERB_BASE})\\b`).test(c)
