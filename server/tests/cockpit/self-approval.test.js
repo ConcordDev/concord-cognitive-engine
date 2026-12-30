@@ -17,12 +17,11 @@ test("a model's own approval:true does not run a high-risk action", async () => 
   assert.equal(result.ok, false);
 });
 
-test("negative control: with the flag off the old behaviour returns", async () => {
+test("the flag no longer restores model approval", async () => {
   process.env.CONCORD_COCKPIT_STRIP_APPROVAL = "0";
   try {
     const { result, ran } = await runHighRisk();
-    // The old path forwarded the model's claim. Whatever the bridge then decides,
-    // the outcome must differ from the stripped case: approval reached the bridge.
-    assert.ok(ran() === true || result.reason !== "approval_required");
+    assert.equal(ran(), false);
+    assert.equal(result.ok, false);
   } finally { delete process.env.CONCORD_COCKPIT_STRIP_APPROVAL; }
 });

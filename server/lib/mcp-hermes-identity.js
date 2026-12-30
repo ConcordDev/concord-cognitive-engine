@@ -11,7 +11,7 @@
 //   mcp:lens:read      — list_lens_actions, read-shaped lens actions
 //   mcp:lens:compute   — compute/read lens actions (no durable mutation)
 //   mcp:lens:write     — write-shaped lens actions
-//   mcp:lens:high      — payment/publish/deploy/destructive (+ approval)
+//   mcp:lens:high      — actions that cannot be undone (+ person confirmation)
 //   mcp:conkay:read    — conkay_solver_list, conkay_ir_schema, conkay_compile_brief
 //   mcp:conkay:compute — conkay_solve
 //   *                  — unrestricted (operator keys only; not the default Hermes key)
@@ -150,15 +150,19 @@ export function rejectImpersonation(actor, args = {}) {
 
 /**
  * Authorize a bridge tool call against the caller's scopes + risk class.
- * High-risk requires explicit approval:true (or approval_token).
+ * High-risk requires a person confirmation: either `personApproved`
+ * (set server-side only, after a stored person approval matched in the
+ * run confirm flow) or `confirmationVerified` (a person-issued signed
+ * token verified and claimed for this exact call). Neither flag is
+ * read from caller-supplied arguments.
  */
 export function authorizeBridgeCall({
   actor,
   tool,
   risk,
   domain = null,
-  approval = false,
-  approvalToken = null,
+  personApproved = false,
+  confirmationVerified = false,
 }) {
   if (!actor?.id && !actor?.userId) {
     return { ok: false, reason: "auth_required", error: "Authentication required" };
@@ -200,11 +204,11 @@ export function authorizeBridgeCall({
   }
 
   if (risk === BRIDGE_RISK.HIGH) {
-    if (approval !== true && !approvalToken) {
+    if (personApproved !== true && confirmationVerified !== true) {
       return {
         ok: false,
         reason: "approval_required",
-        error: "High-risk action requires explicit authorization (approval:true + mcp:lens:high scope)",
+        error: "This action cannot be undone, so it needs a person-issued confirmation for the exact call plus mcp:lens:high scope",
         risk,
       };
     }

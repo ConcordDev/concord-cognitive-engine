@@ -307,7 +307,7 @@ export async function tickRun(a) {
       const exclude = tried.filter((t) => t !== forced);
       const { menu } = await buildToolMenu({
         goal: step.goal, runGoal: run.goal, declaredTool: step.fallbackTool || step.tool, lensContext: run.lensContext,
-        profile: run.modelProfile, lensActions: deps.lensActions, exclude, surface: run.surface, allowTools: run.budget?.allowTools,
+        profile: run.modelProfile, lensActions: deps.lensActions, exclude, surface: run.surface, allowTools: run.budget?.allowTools, unattended: run.budget?.unattended === true,
       });
       const packet = await buildContextPacket({
         run, step, priorSteps: steps, menu, profile: run.modelProfile, userId: run.userId, deps: { recall: deps.recall, exec: deps.exec, lensActions: deps.lensActions },
@@ -431,7 +431,7 @@ export async function tickRun(a) {
       updateStep(db, step.id, { status: "done", finishedAt: nowSec(), errorClass: null, errorText: null,
         ...(call ? { tool: call.tool, fallbackTool: null } : {}), ...(receipt ? { receipt } : {}) });
       backToRunning();
-      emit({ type: "cockpit:step", runId, seq: step.seq, total, status: "done", label: getSpec(call?.tool)?.title || step.goal, receiptId: receipt ? step.id : null });
+      emit({ type: "cockpit:step", runId, seq: step.seq, total, status: "done", outcome: "done", label: getSpec(call?.tool)?.title || step.goal, receiptId: receipt ? step.id : null });
       if (afterVerify) return afterVerify;
       return { ok: true, status: "running", advanced: true };
     }

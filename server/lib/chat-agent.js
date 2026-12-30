@@ -1353,14 +1353,16 @@ async function _executeToolCallImpl(ctx, runMacro, lensActions, call) {
             params: actionInput,
             dry_run: call.params.dry_run === true || call.params.preview === true,
             preview: call.params.preview === true,
-            // GB-1500 CKPT-13: only a person (via the cockpit executor) may approve. A model
-            // writing approval:true in its own call no longer counts.
-            approval: cockpitFlag("STRIP_APPROVAL") ? ctx?.cockpitApproved === true : call.params.approval === true,
-            approval_token: cockpitFlag("STRIP_APPROVAL") ? null : (call.params.approval_token || call.params.approvalToken || null),
             idempotency_key: call.params.idempotency_key || null,
           },
           ctx?.STATE || ctx?.state || null,
-          { actor, lensActions, runMacro, req: ctx?.req || null },
+          {
+            actor, lensActions, runMacro, req: ctx?.req || null,
+            // Only a person (via the cockpit executor, after a stored
+            // approval matched) may approve an action that cannot be
+            // undone. Approval-shaped model params never reach the bridge.
+            personApproved: ctx?.cockpitApproved === true,
+          },
         );
         if (bridge?.dry_run) {
           return {

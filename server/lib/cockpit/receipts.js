@@ -14,6 +14,7 @@ export function makeStepReceipt({ run, step, call, result, checks }) {
     argsHash: hashOf(call?.args ?? {}),
     resultHash: hashOf(result?.result ?? null),
     ok: result?.ok === true,
+    outcome: checks?.every((c) => c.pass) && result?.ok === true ? "done" : (result?.outcome || "failed"),
     checks: (checks || []).map((c) => ({ ...c })),
     idempotencyKey: step.idempotencyKey || null,
     provider: result?.provider ?? null,

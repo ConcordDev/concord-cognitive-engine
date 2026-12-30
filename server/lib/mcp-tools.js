@@ -60,6 +60,9 @@ import {
   MACRO_REGISTRY,
 } from "./macro-reflection.js";
 import { WALK_OVERLAY_ENABLED, walkGuideLookup } from "./walk-registry.js";
+import { annotateOutcome } from "./tool-actions/outcome.js";
+import { withBrief, selectToolsWithinBudget } from "./tool-actions/tool-budget.js";
+import { listUndo, undoEntry } from "./tool-actions/undo-journal.js";
 
 // Run the reflection pass on module load. reflectMacros is async (walks
 // server/domains + server/lib + server/routes via fs.promises, not sync fs
@@ -145,7 +148,7 @@ export const MCP_TOOLS = [
   },
   {
     name: "dtu_get",
-    description: "Fetch a single DTU by id (exact or prefix match). Returns the full DTU including content. Use after dtu_search.",
+    description: "Fetch one saved note (DTU) by its id, exact or prefix match. Returns the full note including content. Use after dtu_search.",
     inputSchema: jsonSchema({ id: textProp("DTU id (uuid or short prefix)") }, ["id"])
   },
   {
@@ -166,7 +169,7 @@ export const MCP_TOOLS = [
   },
   {
     name: "dtu_neighbors",
-    description: "Get atlas graph neighbors for a DTU (citations, related, contradicts). Returns related DTU ids.",
+    description: "Get the saved notes connected to one note in the atlas graph (citations, related, contradicts). Returns related DTU ids.",
     inputSchema: jsonSchema({
       id: textProp("DTU id"),
       depth: intProp("Graph traversal depth (default 1, max 3)", 1)
@@ -239,15 +242,14 @@ export const MCP_TOOLS = [
   {
     name: "run_lens_action",
     description:
-      "Invoke a registered Concord lens/macro action (same dual-registry path as the chat agent). Requires real auth. Pass dry_run/preview to validate without side effects. High-risk actions need approval:true + mcp:lens:high scope.",
+      "Invoke a registered Concord lens/macro action (same dual-registry path as the chat agent). Requires real auth. Pass dry_run/preview to validate without side effects. Actions that cannot be undone need a person-issued approval_token for the exact call plus mcp:lens:high scope; reversible actions run and register an undo entry. Every result carries an outcome: done, unverified, failed, ask, or started.",
     inputSchema: jsonSchema({
       domain: textProp("Lens/macro domain (e.g. physics, conkay_design)"),
       action: textProp("Action name (use list_lens_actions to discover)"),
       params: { type: "object", description: "Action input object" },
       dry_run: boolProp("If true, validate + preview without executing", false),
       preview: boolProp("Alias for dry_run", false),
-      approval: boolProp("Required for high-risk actions (pay/publish/deploy/destructive)", false),
-      approval_token: textProp("Optional approval token for high-risk actions"),
+      approval_token: textProp("Person-issued confirmation token for this exact call, required for actions that cannot be undone"),
       idempotency_key: textProp("Caller idempotency key for safe retries"),
     }, ["domain", "action"]),
   },
@@ -258,6 +260,23 @@ export const MCP_TOOLS = [
     inputSchema: jsonSchema({
       domain: textProp("Lens/macro domain"),
     }, ["domain"]),
+  },
+  {
+    name: "tool_undo_list",
+    description:
+      "List reversible actions the caller took that can still be undone, newest first. Entries with no registered reversal say so plainly.",
+    inputSchema: jsonSchema({
+      limit: intProp("Max entries to return", 50),
+    }),
+  },
+  {
+    name: "tool_undo",
+    description:
+      "Undo one reversible action by its journal id from tool_undo_list. The reversal runs through the same gated dispatch as any other call.",
+    inputSchema: jsonSchema({
+      id: textProp("Undo journal entry id"),
+      approval_token: textProp("Person-issued confirmation token, only when the reversal itself cannot be undone"),
+    }, ["id"]),
   },
   {
     name: "conkay_solver_list",
@@ -331,7 +350,7 @@ export const MCP_TOOLS = [
   // ── POD ───────────────────────────────────────────────────────────────
   {
     name: "pod_status",
-    description: "Pod health snapshot: uptime, RSS, heap, schema version, DTU count.",
+    description: "Server health snapshot: whether the server is healthy, plus uptime, RSS, heap, schema version, DTU count.",
     inputSchema: SCHEMA_DESCRIPTION_BASE
   },
   {
@@ -926,7 +945,7 @@ export const MCP_TOOLS = [
   },
   {
     name: "a2a_check_delivery",
-    description: "A2A Boundary: re-check status of pending/failed messages + retry (G organ).",
+    description: "A2A Boundary: check whether an agent message was delivered; re-checks pending/failed messages and retries (G organ).",
     inputSchema: SCHEMA_DESCRIPTION_BASE
   },
   {
@@ -980,6 +999,20 @@ export const MCP_TOOLS = [
     inputSchema: SCHEMA_DESCRIPTION_BASE
   }
 ];
+
+// Every tool carries a brief one-line description beside its full one,
+// so a caller with a small model can carry the catalog within a tool
+// budget (lib/tool-actions/tool-budget.js).
+for (let i = 0; i < MCP_TOOLS.length; i++) MCP_TOOLS[i] = withBrief(MCP_TOOLS[i]);
+
+/**
+ * The published tool list within a caller's budget. Brief mode swaps
+ * each description for its brief line; maxTools/maxChars cap the list
+ * and the result says whether it was truncated.
+ */
+export function listMcpTools({ brief = false, maxTools = Infinity, maxChars = Infinity } = {}) {
+  return selectToolsWithinBudget(MCP_TOOLS, { brief, maxTools, maxChars });
+}
 
 // ═══════════════════════════════════════════════════════════════════════
 // DTU OPERATIONS
@@ -2793,7 +2826,30 @@ export function validateMcpToolArgs(toolName, args) {
   return null;
 }
 
+/**
+ * Every MCP result carries a verified outcome (done / unverified /
+ * failed / ask / started) so a caller never has to guess what may be
+ * claimed about a call. See lib/tool-actions/outcome.js.
+ */
+// MCP tools that change state: an ok result alone is unverified
+// until signed or read-back evidence says otherwise.
+const MCP_WRITE_TOOLS = new Set([
+  "vault_write", "vault_done", "vault_broadcast", "vault_compress",
+  "a2a_send", "a2a_ack", "dila_dispatch", "dila_compress", "dila_repair",
+  "repo_graph_index", "repo_graph_link_dtu", "trace_record", "trace_backfill",
+  "incident_recover", "opportunity_approve", "opportunity_reject",
+  "proactive_dismiss_reminder", "initiative_submit", "initiative_record_execution",
+  "capability_register", "reflect_rescan", "tool_undo",
+  "experience_compress", "experience_distill", "experience_consolidate",
+  "concordia_assemble", "rt_tick",
+]);
+
 export async function callMCPTool(db, toolName, args, STATE, callCtx = null) {
+  const result = await dispatchMCPTool(db, toolName, args, STATE, callCtx);
+  return annotateOutcome(result, { risk: MCP_WRITE_TOOLS.has(toolName) ? "write" : undefined });
+}
+
+async function dispatchMCPTool(db, toolName, args, STATE, callCtx = null) {
   const validationError = validateMcpToolArgs(toolName, args);
   if (validationError) return validationError;
   switch (toolName) {
@@ -2830,6 +2886,26 @@ export async function callMCPTool(db, toolName, args, STATE, callCtx = null) {
     case "list_lens_actions": {
       const { listLensActionsMcp } = await import("./mcp-execution-bridge.js");
       return listLensActionsMcp(db, args, STATE, callCtx);
+    }
+    case "tool_undo_list": {
+      const actorId = callCtx?.actor?.id || callCtx?.actor?.userId || null;
+      if (!actorId) return { ok: false, reason: "auth_required", error: "Authentication required" };
+      return { ok: true, entries: listUndo(db, actorId, { limit: args?.limit }) };
+    }
+    case "tool_undo": {
+      const actorId = callCtx?.actor?.id || callCtx?.actor?.userId || null;
+      if (!actorId) return { ok: false, reason: "auth_required", error: "Authentication required" };
+      const { runLensActionMcp } = await import("./mcp-execution-bridge.js");
+      return undoEntry(db, {
+        id: args?.id,
+        actorId,
+        execute: (reversal) => runLensActionMcp(db, {
+          domain: reversal.domain,
+          action: reversal.action,
+          params: reversal.params,
+          approval_token: args?.approval_token || null,
+        }, STATE, callCtx),
+      });
     }
     case "conkay_solver_list": {
       const { conkaySolverListMcp } = await import("./mcp-execution-bridge.js");
