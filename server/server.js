@@ -326,6 +326,16 @@ registerHeartbeat("district-snapshot", {
   scope: "global",
 });
 
+// Overnight research: advance queued per-user research jobs a bounded
+// number per tick. Extractive synthesis needs no model route, so this
+// runs unattended; CONCORD_OVERNIGHT_RESEARCH=0 disables it.
+import { runOvernightResearchDue } from "./lib/research/overnight.js";
+registerHeartbeat("overnight-research", {
+  frequency: 5,
+  handler: ({ db }) => runOvernightResearchDue({ db }),
+  scope: "global",
+});
+
 // Theme 2 (game-feel pass): boid steering for spawned fauna so creatures
 // flock/herd/scatter rather than sitting where the spawner placed them.
 // Frequency 4 (~60s) = visibly responsive without churning the DB.
