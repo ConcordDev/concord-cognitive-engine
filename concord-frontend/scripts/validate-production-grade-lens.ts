@@ -59,6 +59,7 @@
 import { readFileSync, existsSync, readdirSync, statSync } from 'fs';
 import { join, dirname, resolve } from 'path';
 import { fileURLToPath } from 'url';
+import ts from 'typescript';
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 const FRONTEND_DIR = join(SCRIPT_DIR, '..');
@@ -89,7 +90,7 @@ interface LensCheck {
     nonStub: boolean;
   };
   score: number;
-  tier: 'PRODUCTION-GRADE' | 'SHIPPABLE' | 'STUB' | 'REDIRECT';
+  tier: 'PRODUCTION-GRADE' | 'SHIPPABLE' | 'STUB' | 'REDIRECT' | 'DEV-ONLY';
   /** For tier REDIRECT: the lens the retired route forwards to. */
   redirectsTo?: string;
 }
@@ -179,6 +180,101 @@ function redirectTarget(lensId: string, sources: Map<string, string>): string | 
   return target;
 }
 
+/**
+ * A dev-only fixture route (walk harness) 404s in production before
+ * any fixture code renders, so there is no shipped lens body to
+ * grade. Exempt only when page.tsx itself carries the production
+ * notFound guard as an unconditional statement before any return
+ * in the default export, comments stripped — a real lens cannot
+ * hide behind a comment, dead code, or a conditional guard.
+ */
+function isDevOnlyFixture(sources: Map<string, string>, truncated = false): boolean {
+  if (truncated) return false; // fail closed: unscanned sources
+  const page = [...sources.entries()].find(([f]) => f.endsWith('page.tsx'));
+  if (!page) return false;
+  // Allowlist AST shape, not a denylist: the page may contain only
+  // imports and one default-export function with no parameters
+  // whose first statement is the production notFound guard and
+  // whose remaining statements are a single return. Any other
+  // top-level statement, shadow binding, type-only import, or
+  // NODE_ENV/process mutation anywhere in the reachable sources
+  // disqualifies the exemption.
+  for (const [file, src] of sources) {
+    if (file === page[0]) continue;
+    // Transitive sources: any process/globalThis/Function/eval/
+    // Reflect reference disqualifies (mutation cannot be proved
+    // absent by denylist), except a read of process.env.NODE_ENV.
+    if (/process\.env\.NODE_ENV\s*[-+*/&|]?=/.test(src)) return false;
+    const stripped = src.replace(/process\.env\.NODE_ENV(?!\s*[-+*/&|]?=)/g, '');
+    if (/\bprocess\b|\bglobalThis\b|\bglobal\b|\bFunction\b|\beval\b|\bReflect\b|\brequire\b|\.constructor\s*\.\s*constructor\b/.test(stripped)) return false;
+    // Unscanned import forms fail closed.
+    if (/from\s*['"](?:\.|@\/)[^'"]*\.(jsx|js|mjs|cjs|json)['"]|import\s*\(\s*`|\brequire\s*\(/.test(src)) return false;
+  }
+  const sf = ts.createSourceFile(page[0], page[1], ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  let imported = false;
+  let guardOk = false;
+  for (const stmt of sf.statements) {
+    if (ts.isImportDeclaration(stmt)) {
+      if (stmt.importClause?.isTypeOnly) return false;
+      if (!stmt.importClause) return false; // side-effect import
+      const spec = ts.isStringLiteral(stmt.moduleSpecifier) ? stmt.moduleSpecifier.text : '';
+      if (!spec.startsWith('.') && !spec.startsWith('@/')
+        && spec !== 'next/navigation' && spec !== 'react') return false;
+      if (/\.(json|js|mjs|cjs|jsx)$/.test(spec)) return false;
+      if ((spec.startsWith('.') || spec.startsWith('@/'))
+        && ![...sources.keys()].some(f => f.includes(spec.replace(/^@\//, '').replace(/^\.\//, '')))) return false;
+      const bindings: string[] = [];
+      const nb = stmt.importClause.namedBindings;
+      if (stmt.importClause.name) bindings.push(stmt.importClause.name.text);
+      if (nb && ts.isNamespaceImport(nb)) bindings.push(nb.name.text);
+      if (nb && ts.isNamedImports(nb)) {
+        for (const el of nb.elements) bindings.push(el.name.text);
+      }
+      if (bindings.some(b => b === 'process' || b === 'notFound'
+        && spec !== 'next/navigation')) return false;
+      if (bindings.includes('process')) return false;
+      if (ts.isStringLiteral(stmt.moduleSpecifier)
+        && stmt.moduleSpecifier.text === 'next/navigation'
+        && stmt.importClause?.namedBindings
+        && ts.isNamedImports(stmt.importClause.namedBindings)) {
+        for (const el of stmt.importClause.namedBindings.elements) {
+          if (el.name.text === 'notFound' && !el.propertyName && !el.isTypeOnly) imported = true;
+          else return false;
+        }
+      }
+      continue;
+    }
+    if (ts.isFunctionDeclaration(stmt)
+      && stmt.modifiers?.some(m => m.kind === ts.SyntaxKind.ExportKeyword)
+      && stmt.modifiers?.some(m => m.kind === ts.SyntaxKind.DefaultKeyword)) {
+      if (stmt.parameters.length !== 0 || !stmt.body) return false;
+      const stmts = stmt.body.statements;
+      if (stmts.length !== 2 || !ts.isReturnStatement(stmts[1])) return false;
+      const g = stmts[0];
+      if (!ts.isIfStatement(g) || g.elseStatement) return false;
+      const cond = g.expression;
+      if (!ts.isBinaryExpression(cond)
+        || cond.operatorToken.kind !== ts.SyntaxKind.EqualsEqualsEqualsToken
+        || !ts.isPropertyAccessExpression(cond.left)
+        || cond.left.name.text !== 'NODE_ENV'
+        || !ts.isPropertyAccessExpression(cond.left.expression)
+        || cond.left.expression.name.text !== 'env'
+        || !ts.isIdentifier(cond.left.expression.expression)
+        || cond.left.expression.expression.text !== 'process'
+        || !ts.isStringLiteral(cond.right)
+        || cond.right.text !== 'production') return false;
+      const then = ts.isBlock(g.thenStatement) ? g.thenStatement.statements : [g.thenStatement];
+      guardOk = then.length === 1 && ts.isExpressionStatement(then[0])
+        && ts.isCallExpression(then[0].expression)
+        && ts.isIdentifier(then[0].expression.expression)
+        && then[0].expression.expression.text === 'notFound'
+        && then[0].expression.arguments.length === 0;
+      continue;
+    }
+    return false;
+  }
+  return imported && guardOk;
+}
 function checkLens(lensId: string): LensCheck {
   const { sources, truncated } = gatherSources(join(LENSES_DIR, lensId, 'page.tsx'));
   const src = [...sources.values()].join('\n');
@@ -197,6 +293,9 @@ function checkLens(lensId: string): LensCheck {
     nonStub: loc >= 100,
   };
   const score = Object.values(checks).filter(Boolean).length;
+  if (isDevOnlyFixture(sources, truncated)) {
+    return { lensId, loc, filesScanned: sources.size, truncated, checks, score, tier: 'DEV-ONLY' };
+  }
   const redirectsTo = redirectTarget(lensId, sources);
   if (redirectsTo) {
     return { lensId, loc, filesScanned: sources.size, truncated, checks, score, tier: 'REDIRECT', redirectsTo };
@@ -215,7 +314,7 @@ if (jsonOutput) {
   process.exit(0);
 }
 
-const tally = { 'PRODUCTION-GRADE': 0, SHIPPABLE: 0, STUB: 0, REDIRECT: 0 };
+const tally = { 'PRODUCTION-GRADE': 0, SHIPPABLE: 0, STUB: 0, REDIRECT: 0, 'DEV-ONLY': 0 };
 for (const r of results) tally[r.tier]++;
 
 console.log('\nProduction-Grade Per-Lens Gate — Sprint 17');
@@ -226,7 +325,7 @@ console.log(`Discovered ${results.length} lenses\n`);
 console.log('Score | Tier              | Lens');
 console.log('------|-------------------|----------------');
 for (const r of results.sort((a, b) => b.score - a.score || a.lensId.localeCompare(b.lensId))) {
-  const tierIcon = r.tier === 'PRODUCTION-GRADE' ? '✓' : r.tier === 'SHIPPABLE' ? '~' : r.tier === 'REDIRECT' ? '→' : '✗';
+  const tierIcon = r.tier === 'PRODUCTION-GRADE' ? '✓' : r.tier === 'SHIPPABLE' ? '~' : r.tier === 'REDIRECT' ? '→' : r.tier === 'DEV-ONLY' ? '◇' : '✗';
   const note = r.tier === 'REDIRECT' ? ` (redirects to ${r.redirectsTo}, graded there)` : '';
   console.log(`${r.score}/10  | ${tierIcon} ${r.tier.padEnd(16)} | ${r.lensId}${note}`);
 }
@@ -236,6 +335,7 @@ console.log(`PRODUCTION-GRADE: ${tally['PRODUCTION-GRADE']}`);
 console.log(`SHIPPABLE:        ${tally.SHIPPABLE}`);
 console.log(`STUB:             ${tally.STUB}`);
 console.log(`REDIRECT:         ${tally.REDIRECT}  (retired routes that only forward to another lens; not graded)`);
+console.log(`DEV-ONLY:         ${tally['DEV-ONLY']}  (production-404 fixture routes; not graded)`);
 console.log('═'.repeat(60));
 
 const truncatedCount = results.filter(r => r.truncated).length;

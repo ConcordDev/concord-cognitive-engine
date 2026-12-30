@@ -78,6 +78,223 @@ describe("result shaping", () => {
     assert.equal(owner.results[0].creator_id, "u-secret");
     assert.equal(r.results[0].creator_id, "u-secret"); // no mutation
   });
+  it("value-checked valid/reason/count/observerLocation survive shaping", () => {
+    // receipt.verify verdict shape: boolean valid, code/null reason.
+    assert.deepEqual(
+      shapeMcpResult("concord.receipt.verify",
+        { ok: true, valid: true, reason: null, count: 3, actorId: "victim123" }, null),
+      { ok: true, valid: true, reason: null, count: 3 },
+    );
+    assert.deepEqual(
+      shapeMcpResult("concord.receipt.verify",
+        { ok: false, valid: false, reason: "bad_signature" }, null),
+      { ok: false, valid: false, reason: "bad_signature" },
+    );
+    // event_timeline: count + per-event fields, identity still stripped.
+    assert.deepEqual(
+      shapeMcpResult("concord.event_timeline.recent",
+        { ok: true, count: 1, events: [{ valid: true, reason: "auth_required", observerLocation: "lab", actorId: "victim123" }] },
+        { userId: "u1" }),
+      { ok: true, count: 1, events: [{ valid: true, reason: "auth_required", observerLocation: "lab" }] },
+    );
+    // dtu.search: count/reason + row fields incl. coordinate pair.
+    assert.deepEqual(
+      shapeMcpResult("concord.dtu.search",
+        { ok: true, count: 1, reason: "no_db", results: [{ title: "T", valid: false, observerLocation: { lat: 41.7, lon: -73.9 } }] },
+        null),
+      { ok: true, count: 1, reason: "no_db", results: [{ title: "T", valid: false, observerLocation: { lat: 41.7, lon: -73.9 } }] },
+    );
+    // Same keys with identity-shaped values redact in place.
+    assert.deepEqual(
+      shapeMcpResult("concord.dtu.search",
+        { ok: true, valid: "victim123", reason: "victim123", count: "victim123", observerLocation: "victim123" },
+        null),
+      { ok: true, valid: "[redacted]", reason: "[redacted]", count: "[redacted]", observerLocation: "[redacted]" },
+    );
+    assert.deepEqual(
+      shapeMcpResult("concord.dtu.search",
+        { ok: true, valid: 1, count: -2, observerLocation: { lat: 41.7, lon: -73.9, actorId: "victim123" } },
+        null),
+      { ok: true, valid: "[redacted]", count: "[redacted]", observerLocation: "[redacted]" },
+    );
+    // Text pairs keep the same value-checked shapes.
+    assert.equal(
+      shapeMcpResult("concord.dtu.search",
+        { ok: true, text: "valid: true reason: bad_signature count: 3 observerLocation: lab actorId: victim123" },
+        null).text,
+      "valid: true reason: bad_signature count: 3 observerLocation: lab [redacted]",
+    );
+  });
+  it("reason gate: identity strings redact, known codes survive", () => {
+    // Code shape alone is not a code: a bare identity string
+    // (victim, john_smith, john-smith, owner) redacts structured,
+    // in text, and in embedded JSON alike.
+    for (const v of ["victim", "john_smith", "john-smith", "owner"]) {
+      assert.deepEqual(
+        shapeMcpResult("concord.dtu.search",
+          { reason: v, text: `reason: ${v}`, embedded: JSON.stringify({ reason: v }) },
+          null),
+        { reason: "[redacted]", text: "reason: [redacted]", embedded: "{\"reason\":\"[redacted]\"}" },
+        v,
+      );
+    }
+    // Codes the shaped surfaces actually emit survive every form.
+    // The vocabulary is closed: a compound of code-sounding words
+    // that is not a listed code redacts like any identity string.
+    for (const v of ["bad_signature", "no_db", "digest_mismatch",
+      "unsigned", "unknown_key", "auth_required", "malformed",
+      "missing_signature", "unsupported_schema", "no_signing_key",
+      "query_too_short", "not_found"]) {
+      assert.deepEqual(
+        shapeMcpResult("concord.dtu.search",
+          { reason: v, text: `reason: ${v}`, embedded: JSON.stringify({ reason: v }) },
+          null),
+        { reason: v, text: `reason: ${v}`, embedded: JSON.stringify({ reason: v }) },
+        v,
+      );
+    }
+  });
+  it("cure3: identity before legit pair, dictionary reasons, pair cost", () => {
+    // Identity value before a legit pair: the identity redacts
+    // and the legit pair survives, in either order.
+    for (const [text, expected] of [
+      ["reason: john_smith, count: 3", "reason: [redacted], count: 3"],
+      ["count: 3, reason: john_smith", "count: 3, reason: [redacted]"],
+      ["reason: john_smith smith", "reason: [redacted]"],
+      ["reason: john_smith today", "reason: [redacted] today"],
+    ]) {
+      assert.equal(
+        shapeMcpResult("concord.dtu.search", { text }, null).text,
+        expected, text);
+    }
+    // Unicode/punctuated identity values and surname tails
+    // redact whole; tab/& adjacency and identity heads before
+    // a legit pair neither leak nor destroy the pair.
+    for (const [text, expected] of [
+      ["reason: josé_garcía count: 3", "reason: [redacted] count: 3"],
+      ["reason: john.smith count: 3", "reason: [redacted] count: 3"],
+      ["reason: john/smith count: 3", "reason: [redacted] count: 3"],
+      ["reason: john_smith O'Brien", "reason: [redacted]"],
+      ["reason: john_smith smith-jones", "reason: [redacted]"],
+      ["reason: john_smith smith jones", "reason: [redacted]"],
+      ["reason: john_smith, smith count: 3", "reason: [redacted] count: 3"],
+      ["count: 3\treason: bad_signature", "count: 3\treason: bad_signature"],
+      ["?reason=john_smith&count=3", "?reason=[redacted]&count=3"],
+    ]) {
+      assert.equal(
+        shapeMcpResult("concord.dtu.search", { text }, null).text,
+        expected, text);
+    }
+    for (const text of ["owner: john_smith count: 3",
+      "reason: 'john_smith' count: 3"]) {
+      const out = shapeMcpResult("concord.dtu.search", { text }, null).text;
+      assert.ok(!out.includes("john_smith"), out);
+      assert.ok(out.includes("count: 3"), out);
+    }
+    for (const [text, expected] of [
+      ["count: 3 by john smith", "count: 3 by [redacted]"],
+      ["count: 3 john_smith", "count: 3 [redacted]"],
+      ["owner: john_smith smith count: 3", "owner:[redacted] count: 3"],
+      ["reason: john_smith smith jones brown lee", "reason: [redacted]"],
+      ["reason: john!smith count: 3", "reason: [redacted] count: 3"],
+      ["reason: bad_signature:", "reason: bad_signature:"],
+      ["reason:bad_signature/count:3", "reason:bad_signature/count:3"],
+      ["count: 3,000", "count: 3,000"],
+    ]) {
+      assert.equal(
+        shapeMcpResult("concord.dtu.search", { text }, null).text,
+        expected, text);
+    }
+    for (const [text, expected] of [
+      ["owner: john_smith, surnamex count: 3", "owner:[redacted] count: 3"],
+      ["reason: john..smith count: 3", "reason: [redacted] count: 3"],
+      ["count: 3 john smith", "count: 3 [redacted]"],
+      ["count: 3 café", "count: 3 café"],
+      ["valid:truecount:3", "valid:truecount:3"],
+    ]) {
+      assert.equal(
+        shapeMcpResult("concord.dtu.search", { text }, null).text,
+        expected, text);
+    }
+    const tabStarted = Date.now();
+    shapeMcpResult("concord.dtu.search",
+      { text: `count: 3${"\t".repeat(100)}:` }, null);
+    assert.ok(Date.now() - tabStarted < 2000,
+      `tab tail took ${Date.now() - tabStarted}ms`);
+    const manyStarted = Date.now();
+    shapeMcpResult("concord.dtu.search",
+      { text: "count: 3 ".repeat(1000) }, null);
+    assert.ok(Date.now() - manyStarted < 2000,
+      `many pairs took ${Date.now() - manyStarted}ms`);
+    // Dictionary usernames wearing code shape redact structured,
+    // in text, and in embedded JSON; unlisted compounds too.
+    for (const v of ["may_june", "falcon", "may_failed", "token_expired"]) {
+      assert.deepEqual(
+        shapeMcpResult("concord.dtu.search",
+          { reason: v, text: `reason: ${v}`, embedded: JSON.stringify({ reason: v }) },
+          null),
+        { reason: "[redacted]", text: "reason: [redacted]", embedded: "{\"reason\":\"[redacted]\"}" },
+        v,
+      );
+    }
+    // Pair splitting is linear: a long decoy run with no legit
+    // pair, and the same run with one, both finish fast and
+    // keep the legit pair.
+    const decoy = "title: hello status: ok title: general "
+      + "status: ready title: welcome " + "hello ".repeat(16000);
+    const started = Date.now();
+    shapeMcpResult("concord.dtu.search", { text: decoy }, null);
+    const withPair = shapeMcpResult("concord.dtu.search",
+      { text: `${decoy} count: 3` }, null).text;
+    assert.ok(withPair.endsWith("count: 3"), withPair.slice(-40));
+    assert.ok(Date.now() - started < 2000,
+      `pair split took ${Date.now() - started}ms`);
+    // Distinct segments (no cache hits) stay bounded too.
+    const distinct = Array.from({ length: 1000 },
+      (_, i) => `count: 3 owner: user${i}x `).join("");
+    const distinctStarted = Date.now();
+    const distinctOut = shapeMcpResult("concord.dtu.search",
+      { text: distinct }, null).text;
+    assert.ok(!distinctOut.includes("user999x"), distinctOut.slice(-60));
+    assert.ok(Date.now() - distinctStarted < 4000,
+      `distinct segments took ${Date.now() - distinctStarted}ms`);
+    // observerLocation string form never carries a person name.
+    for (const v of ["John Smith", "Victim"]) {
+      assert.equal(shapeMcpResult("concord.dtu.search",
+        { observerLocation: v }, null).observerLocation, "[redacted]", v);
+    }
+    assert.ok(!shapeMcpResult("concord.dtu.search",
+      { text: "observerLocation: John Smith" }, null).text.includes("John"));
+    for (const t of ["observerLocation: May June",
+      "observerLocation: may june", "observerLocation: May June count: 3",
+      "observerLocation: May June Smith", "observerLocation: May hill",
+      "count: 3 may june"]) {
+      const out = shapeMcpResult("concord.dtu.search", { text: t }, null).text;
+      assert.ok(!/May June|may june|June Smith|May hill/.test(out), out);
+    }
+  });
+  it("placeholder exhaustion never disables pair protection", () => {
+    // Every fixed placeholder present as decoy text: the legit
+    // value-checked pairs still protect and restore, and the
+    // identity pair still redacts.
+    const decoys = ["title: hello", "status: ok", "title: general",
+      "status: ready", "title: welcome"];
+    const pairs = "reason: bad_signature count: 3 valid: true observerLocation: lab";
+    const out = shapeMcpResult("concord.dtu.search",
+      { text: `${decoys.join(" ")} ${pairs} actorId: victim123` }, null).text;
+    assert.ok(out.includes(pairs), out);
+    assert.ok(!out.includes("victim123"), out);
+    // Deeper exhaustion: every two-word generated placeholder is
+    // also present, so generation must move to three words.
+    const words = ["hello", "welcome", "general", "lab"];
+    for (const a of words) {
+      for (const b of words) decoys.push(`title: ${a} ${b}`);
+    }
+    const deep = shapeMcpResult("concord.dtu.search",
+      { text: `${decoys.join(" ")} ${pairs} actorId: victim123` }, null).text;
+    assert.ok(deep.includes(pairs), deep);
+    assert.ok(!deep.includes("victim123"), deep);
+  });
   it("unauth expert_mode.answer failure strips sources, success keeps them", () => {
     const fail = { ok: false, error: "brain_failed", sources: [{ id: "s1", creator_id: "u1" }] };
     assert.equal("sources" in shapeMcpResult("concord.expert_mode.answer", fail, null), false);
