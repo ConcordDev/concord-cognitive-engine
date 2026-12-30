@@ -230,9 +230,10 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
     const candidate = (base.startsWith('/') ? '/' : '')
       + parts.join('/');
     const keys = new Set(sources.keys());
-    return [candidate, `${candidate}.ts`, `${candidate}.tsx`,
+    const hits = [candidate, `${candidate}.ts`, `${candidate}.tsx`,
       `${candidate}/index.ts`, `${candidate}/index.tsx`]
-      .some(c => keys.has(c));
+      .filter(c => keys.has(c));
+    return hits.length === 1;
   };
   const screenTransitive = (file: string, src: string): boolean => {
     const sf = ts.createSourceFile(file, src, ts.ScriptTarget.Latest,
@@ -241,7 +242,7 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
     const banned = new Set(['globalThis', 'global', 'Function',
       'eval', 'Reflect', 'require', 'module']);
     const visit = (node: ts.Node, parent?: ts.Node,
-      grand?: ts.Node): void => {
+      grand?: ts.Node, fnDepth = 0): void => {
       if (!ok) return;
       if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
         const spec = node.moduleSpecifier
@@ -267,14 +268,36 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
           .includes(node.name.text)) {
         ok = false; return;
       }
-      if (ts.isBindingElement(node)
-        && node.propertyName && ts.isIdentifier(node.propertyName)
-        && node.propertyName.text === 'constructor') {
+      if (ts.isBindingElement(node) && node.propertyName
+        && ((ts.isIdentifier(node.propertyName)
+            && node.propertyName.text === 'constructor')
+          || (ts.isStringLiteral(node.propertyName)
+            && node.propertyName.text === 'constructor')
+          || ts.isComputedPropertyName(node.propertyName))) {
         ok = false; return;
       }
-      if (parent === sf && ts.isExpressionStatement(node)
-        && ts.isCallExpression(node.expression)) {
-        ok = false; return;
+      // No top-level execution in transitive sources: calls,
+      // construction (except plain collections), tagged
+      // templates, and await outside a function body run at
+      // import, before the page guard.
+      if (fnDepth === 0 && file !== page[0]) {
+        if (ts.isCallExpression(node)
+          && node.expression.kind !== ts.SyntaxKind.ImportKeyword
+          && !(ts.isIdentifier(node.expression)
+            && node.expression.text === 'dynamic')) {
+          ok = false; return;
+        }
+        if (ts.isNewExpression(node)
+          && !(ts.isIdentifier(node.expression)
+            && ['Map', 'Set', 'WeakMap', 'WeakSet', 'Date']
+              .includes(node.expression.text))) {
+          ok = false; return;
+        }
+        if (ts.isTaggedTemplateExpression(node)
+          || ts.isAwaitExpression(node)
+          || ts.isClassStaticBlockDeclaration(node)) {
+          ok = false; return;
+        }
       }
       if (ts.isElementAccessExpression(node)) {
         const arg = node.argumentExpression;
@@ -286,14 +309,25 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
             && ts.isStringLiteral(arg.left)
             && ts.isStringLiteral(arg.right)
             ? arg.left.text + arg.right.text : null;
-        if ((ts.isCallExpression(arg)
+        if (ts.isTemplateExpression(arg)
+          || ts.isArrayLiteralExpression(arg)
+          || (ts.isCallExpression(arg)
             && ts.isPropertyAccessExpression(arg.expression)
             && (ts.isStringLiteral(arg.expression.expression)
               || ts.isNoSubstitutionTemplateLiteral(
+                arg.expression.expression)
+              || ts.isArrayLiteralExpression(
                 arg.expression.expression)))
           || (ts.isBinaryExpression(arg) && folded === null
             && (ts.isStringLiteral(arg.left)
               || ts.isStringLiteral(arg.right)))) {
+          ok = false; return;
+        }
+        if (ts.isIdentifier(arg)
+          && (ts.isArrowFunction(node.expression)
+            || ts.isFunctionExpression(node.expression)
+            || ts.isObjectLiteralExpression(node.expression)
+            || ts.isAsExpression(node.expression))) {
           ok = false; return;
         }
         if (folded !== null
@@ -313,7 +347,12 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
               || ts.isMethodSignature(parent)) && parent.name === node)
             || (ts.isBindingElement(parent)
               && (parent.name === node || parent.propertyName === node)));
-        if (!isPropName && banned.has(node.text)) { ok = false; return; }
+        if (!isPropName && banned.has(node.text)
+          && !(node.text === 'globalThis' && parent
+            && ts.isPropertyAccessExpression(parent)
+            && parent.name.text === 'crypto')) {
+          ok = false; return;
+        }
         if (!isPropName && node.text === 'globalThis') {
           const crypto = parent
             && ts.isPropertyAccessExpression(parent)
@@ -326,7 +365,10 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
             && parent.name.text === 'env' ? parent : null;
           const envProp = envAccess && grand
             && ts.isPropertyAccessExpression(grand)
-            && grand.expression === envAccess ? grand : null;
+            && grand.expression === envAccess
+            && (grand.name.text === 'NODE_ENV'
+              || grand.name.text.startsWith('NEXT_PUBLIC_'))
+            ? grand : null;
           if (!envProp) { ok = false; return; }
         }
         if (parent && ts.isPropertyAccessExpression(parent)
@@ -335,7 +377,8 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
           && grand.name.text === 'env') {
           // handled by NODE_ENV branch below for mutation
         }
-        if (node.text === 'NODE_ENV' && parent
+        if ((node.text === 'NODE_ENV'
+          || node.text.startsWith('NEXT_PUBLIC_')) && parent
           && ts.isPropertyAccessExpression(parent)
           && parent.name === node && grand
           && ((ts.isBinaryExpression(grand) && grand.left === parent
@@ -353,7 +396,13 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
           ok = false; return;
         }
       }
-      node.forEachChild(child => visit(child, node, parent));
+      const childDepth = fnDepth + (ts.isFunctionDeclaration(node)
+        || ts.isFunctionExpression(node) || ts.isArrowFunction(node)
+        || ts.isMethodDeclaration(node)
+        || ts.isConstructorDeclaration(node)
+        || ts.isGetAccessorDeclaration(node)
+        || ts.isSetAccessorDeclaration(node) ? 1 : 0);
+      node.forEachChild(child => visit(child, node, parent, childDepth));
     };
     visit(sf);
     return ok;
@@ -390,7 +439,9 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
     for (const param of params) {
       if (!ts.isIdentifier(param.name)) return false;
       if (param.initializer) return false;
-      if (['process', 'notFound'].includes(param.name.text)) {
+      if (['process', 'notFound'].includes(param.name.text)
+        || guardNames.has(param.name.text)
+        || guardNamespaces.has(param.name.text)) {
         return false;
       }
     }
@@ -436,7 +487,9 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
     }
     if (ts.isObjectLiteralExpression(node)) {
       return node.properties.every(prop =>
-        ts.isPropertyAssignment(prop) && literalOnly(prop.initializer));
+        ts.isPropertyAssignment(prop)
+        && !ts.isComputedPropertyName(prop.name)
+        && literalOnly(prop.initializer));
     }
     return false;
   };
@@ -451,7 +504,7 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
   for (const stmt of sf.statements) {
     if (ts.isExpressionStatement(stmt)
       && ts.isStringLiteral(stmt.expression)
-      && ['use client', 'use server'].includes(stmt.expression.text)) {
+      && stmt.expression.text === 'use client') {
       continue;
     }
     if (ts.isImportDeclaration(stmt)) {
@@ -532,14 +585,19 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
     if (ts.isExportAssignment(stmt) && !stmt.isExportEquals) {
       const expr = stmt.expression;
       if (ts.isArrowFunction(expr) || ts.isFunctionExpression(expr)) {
+        if (expr.asteriskToken) return false;
         guardOk = ts.isBlock(expr.body)
           && guardBodyOk(expr.body, expr.parameters);
       } else if (ts.isIdentifier(expr) && localArrows.has(expr.text)) {
         const fn = localArrows.get(expr.text)!;
+        if (fn.asteriskToken) return false;
         guardOk = ts.isBlock(fn.body)
           && guardBodyOk(fn.body, fn.parameters);
       } else if (ts.isIdentifier(expr) && localFns.has(expr.text)) {
         const fn = localFns.get(expr.text)!;
+        if (fn.asteriskToken || fn.name?.text === 'notFound') {
+          return false;
+        }
         guardOk = guardBodyOk(fn.body, fn.parameters);
       } else return false;
       if (!guardOk) return false;

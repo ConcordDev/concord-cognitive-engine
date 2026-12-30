@@ -4685,9 +4685,19 @@ function _redactTextIdentityInner(text) {
     // not a count: consume the glued remainder and redact.
     const gluedToken = /^\d/.test(val)
       ? /^[^\s]+/u.exec(text.slice(pairEnd)) : null;
+    const gluedWord = gluedToken
+      ? gluedToken[0].replace(/^[^\p{L}\p{N}]+/u, "") : "";
     const glued = gluedToken && /\p{L}/u.test(gluedToken[0])
       && !/^[^\p{L}\p{N}]*[\p{L}][\p{L}\p{N}_-]*\s*[:=]/iu
-        .test(gluedToken[0]) ? gluedToken : null;
+        .test(gluedToken[0])
+      && !(/^[;,&/]/.test(gluedToken[0])
+        && !["smith","johnson","williams","jones","garcia","wilson",
+          "anderson","taylor","moore","jackson","martin","thompson",
+          "harris","clark","lewis","walker","allen","wright","scott",
+          "torres","nguyen","adams","nelson","baker","mitchell",
+          "carter","roberts","davis","miller"]
+          .includes(gluedWord.toLowerCase()))
+      ? gluedToken : null;
     const units = scanTail(glued ? pairEnd + glued[0].length : pairEnd);
     if (glued) { pairEnd += glued[0].length; }
     const _MONTHS = ["january","february","march","april","may","june",
@@ -4728,7 +4738,9 @@ function _redactTextIdentityInner(text) {
         "with","by","from","hello","welcome","general","please",
         "retry","later","complete","record","flowers","showers",
         "heat","bugs","madness","bears","crab","legs","sleep",
-        "bloom","bring","rises","fly","begins","period","hotels"];
+        "bloom","bring","rises","fly","begins","period","hotels",
+        "street","swift","lite","cup","kent","matching","records",
+        "results","items","version","page","grace"];
       const nameishWord = (w) => w.toLowerCase().split("-").some(
         (part) => _MONTHS.includes(part) || _GIVEN.includes(part)
           || _SURNAMES.includes(part));
@@ -4803,6 +4815,52 @@ function _redactTextIdentityInner(text) {
       while (i < units.length) {
         const u = units[i];
         const next = units[i + 1];
+        // Headed identity in tail (owner zoe, by zoe quinn).
+        if (["owner","author","creator","sender","member","by",
+            "from","with","for"].includes(u.word.toLowerCase())
+          && next && nameWord(next.word)
+          && !legitWord(next.word.toLowerCase())) {
+          out += `${u.sep}${u.word} [redacted]`;
+          i += 2;
+          if (i < units.length && nameWord(units[i].word)
+            && !legitWord(units[i].word.toLowerCase())
+            && !_PROSE.includes(units[i].word.toLowerCase())) i++;
+          continue;
+        }
+        // Route-path identity (profile/zoe, users/zoe).
+        if (next && next.sep.includes("/")
+          && ["profile","people","member","account","user","users","u"]
+            .includes(u.word.toLowerCase())) {
+          out += `${u.sep}${u.word}/[redacted]`;
+          i += 2;
+          continue;
+        }
+        // Dotted or quoted name token (zoe.quinn, "zoe quinn").
+        if (/^[\p{L}]+\.[\p{L}]+$/u.test(u.word)
+          && nameWord(u.word)) {
+          out += `${u.sep}[redacted]`;
+          i++;
+          continue;
+        }
+        if (/["']/.test(u.sep) && next && nameWord(u.word)
+          && nameWord(next.word)) {
+          out += `${u.sep}[redacted]`;
+          i += 2;
+          continue;
+        }
+        // Two unknown words in surname position right after
+        // the pair are a name (priya nair, zoe quinn); prose
+        // pairs carry a legit or prose word.
+        if (i === 0 && next && nameWord(u.word) && nameWord(next.word)
+          && !legitWord(u.word.toLowerCase())
+          && !legitWord(next.word.toLowerCase())
+          && !_PROSE.includes(u.word.toLowerCase())
+          && !_PROSE.includes(next.word.toLowerCase())
+          && !_MONTHS.includes(u.word.toLowerCase())) {
+          out += `${u.sep}[redacted]`;
+          i += 2;
+          continue;
+        }
         // URL identity shapes: /u/victim, host.example/victim.
         if (next && next.sep.includes("/")
           && (["u", "user", "users"].includes(u.word.toLowerCase())
@@ -4826,7 +4884,11 @@ function _redactTextIdentityInner(text) {
           continue;
         }
         if (strongSingle(u, i === units.length - 1)
-          && !_PROSE.includes(u.word.toLowerCase())) {
+          && !_PROSE.includes(u.word.toLowerCase())
+          && !(next && ["street","swift","lite","cup","kent"]
+            .includes(next.word.toLowerCase()))
+          && !(_MONTHS.includes(u.word.toLowerCase()) && i > 0
+            && _PROSE.includes(units[i - 1].word.toLowerCase()))) {
           out += `${u.sep}[redacted]`;
           i++;
           continue;
@@ -4837,7 +4899,8 @@ function _redactTextIdentityInner(text) {
       pos = units.length ? units[units.length - 1].end : pairEnd;
       const fieldTail = /^([\s&/,;]*)([A-Za-z]+)\s*:\s*([A-Za-z]+)/
         .exec(text.slice(pos));
-      if (fieldTail && nameishWord(fieldTail[3])
+      if (fieldTail && _NAME_ONLY_SURNAMES
+          .includes(fieldTail[3].toLowerCase())
         && !["valid","reason","count","observerlocation","actorid",
           "owner","author","creator","sender","member","user",
           "actor","username","handle","email","name","id"]

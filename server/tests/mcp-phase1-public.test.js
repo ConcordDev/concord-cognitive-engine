@@ -384,6 +384,21 @@ describe("result shaping", () => {
           : out === t), `${t} => ${out}`);
     }
   });
+  it("cure7: headed/url/dotted tail identities redact", () => {
+    for (const t of ["count: 3 owner zoe", "count: 3 by zoe quinn",
+      "count: 3 /profile/zoe", "count: 3 users/zoe",
+      "count: 3 zoe.quinn", "count: 3 priya nair"]) {
+      const out = shapeMcpResult("concord.dtu.search",
+        { text: t }, null).text;
+      assert.ok(out.includes("[redacted]")
+        && !/zoe|quinn|priya|nair/.test(out), `${t} => ${out}`);
+    }
+    for (const t of ["count: 3 month: may", "count: 3 baker street",
+      "count: 3 items in may", "count: 3;items today"]) {
+      assert.equal(shapeMcpResult("concord.dtu.search",
+        { text: t }, null).text, t, t);
+    }
+  });
   it("placeholder exhaustion never disables pair protection", () => {
     // Every fixed placeholder present as decoy text: the legit
     // value-checked pairs still protect and restore, and the
