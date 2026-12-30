@@ -11,9 +11,59 @@
  */
 import { createHmac, randomBytes } from "node:crypto";
 
+// Short shared-cache lifetime for public previews: if a track stops
+// being public or unpriced, a cached preview copy ages out within the
+// hour even when no purge endpoint is configured (see below).
 export const PUBLIC_AUDIO_CACHE_CONTROL =
-  "public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400";
+  "public, max-age=300, s-maxage=3600, stale-while-revalidate=300";
 export const PRIVATE_CACHE_CONTROL = "private, no-store";
+export const PREVIEW_CACHE_PURGE_URL_ENV = "CONCORD_PREVIEW_CACHE_PURGE_URL";
+
+/**
+ * Best-effort purge of one media preview URL from a shared cache.
+ * No-op unless CONCORD_PREVIEW_CACHE_PURGE_URL names an http(s)
+ * endpoint; when set, it receives POST {"paths":["/api/media/<id>/preview"]}.
+ * The request carries no credentials, so the operator must keep that
+ * endpoint network-restricted or authenticated by other means; never
+ * point it at a publicly reachable, unauthenticated purge route.
+ * Never rejects and never blocks the caller for long: failures are
+ * logged and reported in the result, the short cache lifetime above
+ * is the fallback.
+ */
+export async function purgePreviewCache(mediaId, { env = process.env, fetchImpl = globalThis.fetch, logger = console } = {}) {
+  const warn = (message, details) => {
+    try { logger?.warn?.(message, details); } catch { /* a broken logger must not break the purge */ }
+  };
+  let endpoint;
+  try {
+    endpoint = env?.[PREVIEW_CACHE_PURGE_URL_ENV];
+  } catch (err) {
+    warn("[preview-cache] purge endpoint unreadable", { err: err?.message });
+    return { ok: false, skipped: false, error: "invalid purge endpoint" };
+  }
+  if (!mediaId || !endpoint) return { ok: true, skipped: true };
+  let url;
+  try {
+    url = new URL(endpoint);
+    if (url.protocol !== "https:" && url.protocol !== "http:") throw new Error("unsupported protocol");
+  } catch (err) {
+    warn("[preview-cache] purge endpoint invalid", { err: err?.message });
+    return { ok: false, skipped: false, error: "invalid purge endpoint" };
+  }
+  try {
+    const res = await fetchImpl(url.toString(), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ paths: [`/api/media/${encodeURIComponent(mediaId)}/preview`] }),
+      signal: AbortSignal.timeout(2000),
+    });
+    if (res && res.ok === false) throw new Error(`purge endpoint answered ${res.status}`);
+    return { ok: true, skipped: false };
+  } catch (err) {
+    warn("[preview-cache] purge failed", { mediaId, err: err?.message });
+    return { ok: false, skipped: false, error: err?.message || "purge failed" };
+  }
+}
 export const CAPACITY_GATE_ENV = "CONCORD_CAPACITY_GATE";
 export const WAITLIST_PATH = "/packed";
 

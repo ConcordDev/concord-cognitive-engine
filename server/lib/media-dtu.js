@@ -22,6 +22,7 @@ import {
   loadMediaIndex,
   loadAllMediaIndex,
 } from "./media-index-store.js";
+import { purgePreviewCache } from "./launch-protection.js";
 
 // ── Constants ─────────────────────────────────────────────────────────────
 
@@ -525,11 +526,13 @@ export function setMediaPrivacy(STATE, mediaId, privacy) {
   const media = getMediaState(STATE);
   const dtu = media.mediaDTUs.get(mediaId) || recallMedia(STATE, mediaId);
   if (!dtu) return { ok: false, error: "Media not found" };
+  const privacyChanged = dtu.privacy !== privacy;
   dtu.privacy = privacy;
   dtu.scope = privacy === "public" ? "global" : "user";
   dtu.updatedAt = new Date().toISOString();
   if (STATE.dtus?.set) STATE.dtus.set(mediaId, dtu);
   rememberMedia(STATE, dtu);
+  if (privacyChanged) void purgePreviewCache(mediaId).catch(() => {});
   return { ok: true, mediaDTU: dtu };
 }
 
@@ -641,6 +644,8 @@ export function updateMediaDTU(STATE, mediaId, authorId, updates) {
   }
 
   const allowed = ["title", "description", "tags", "privacy", "tier", "thumbnail", "priceCc", "currency", "previewUrl", "previewStartMs", "previewSeconds"];
+  const cacheRelevantChanged = ["privacy", "tier", "priceCc", "previewUrl", "previewStartMs", "previewSeconds"]
+    .some((key) => updates[key] !== undefined && updates[key] !== dtu[key]);
   for (const key of allowed) {
     if (updates[key] !== undefined) {
       dtu[key] = updates[key];
@@ -659,6 +664,7 @@ export function updateMediaDTU(STATE, mediaId, authorId, updates) {
   }
 
   rememberMedia(STATE, dtu);
+  if (cacheRelevantChanged) void purgePreviewCache(mediaId).catch(() => {});
   return { ok: true, mediaDTU: dtu };
 }
 
@@ -698,6 +704,7 @@ export function deleteMediaDTU(STATE, mediaId, authorId) {
     if (db) deleteMediaIndex(db, mediaId);
   } catch { /* in-memory delete already happened */ }
 
+  void purgePreviewCache(mediaId).catch(() => {});
   return { ok: true, mediaId };
 }
 
@@ -1315,6 +1322,7 @@ export function setMediaSaleTerms(STATE, mediaId, authorId, { streaming = "full"
   dtu.updatedAt = new Date().toISOString();
   if (STATE.dtus) STATE.dtus.set(mediaId, dtu);
   rememberMedia(STATE, dtu);
+  void purgePreviewCache(mediaId).catch(() => {});
   return { ok: true, mediaDTU: dtu };
 }
 
