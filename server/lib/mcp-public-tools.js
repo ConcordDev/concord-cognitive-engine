@@ -4537,7 +4537,7 @@ function _redactTextIdentityInner(text) {
   // separator runs, so a punctuated identity value consumes
   // whole, while a following pair key after a separator stays
   // a pair of its own (bad_signature/count:3).
-  const pairRe = /(["']?)(valid|reason|count|observer[_-]?location)\1(\s*(?::=|==|===|::|:==|=>|->|:->|[:=~-])\s*)(["']?)[[(]?([+-]?\d+(?:,\d+)*(?:\.\d+)?(?:[eE][+-]?\d+)?(?![\p{L}\p{N}_-])|[+-]?\.\d+(?:[eE][+-]?\d+)?(?![\p{L}\p{N}_-])|[+-]?[\p{L}\p{N}](?:(?!(?:valid|reason|count|observer[_-]?location)\s*[:=])[\p{L}\p{N}\p{M}_-])*(?:[^\p{L}\p{N}\s;]+(?![\p{L}][\p{L}\p{N}_-]*\s*[:=])[\p{L}\p{N}](?:(?![\p{L}][\p{L}\p{N}_-]*\s*[:=])[\p{L}\p{N}\p{M}_-])*)*)\4/giu;
+  const pairRe = /(["']?)(valid|reason|count|observer[_-]?location)\1(\s*(?::=|==|===|::|:==|=>|->|:->|[:=~-])\s*)(["']?)[[({<]*\s*([+-]{0,2}\s*\d+(?:,\d+)*(?:\.\d+)?(?:[eE][+-]?\d+)?(?![\p{L}\p{N}_-])|[+-]{0,2}\s*\.\d+(?:[eE][+-]?\d*)?(?![\p{L}\p{N}_-])|[+-]?[\p{L}\p{N}](?:(?!(?:valid|reason|count|observer[_-]?location)\s*[:=])[\p{L}\p{N}\p{M}_-])*(?:[^\p{L}\p{N}\s;]+(?![\p{L}][\p{L}\p{N}_-]*\s*[:=])[\p{L}\p{N}](?:(?![\p{L}][\p{L}\p{N}_-]*\s*[:=])[\p{L}\p{N}\p{M}_-])*)*)\4/giu;
   const _unicodeLegit = new Set(["café", "résumé", "naïve",
     "piñata", "façade", "déjà", "voilà", "crème", "brûlée"]);
   const legitWord = (w) => w === w.toLowerCase()
@@ -4567,7 +4567,8 @@ function _redactTextIdentityInner(text) {
       const after = i + word.length;
       let j = after;
       while (j < text.length && /[\s"']/.test(text[j])) { j++; }
-      if (text[j] === ":" || text[j] === "=") { break; }
+      if ((text[j] === ":" && text[j + 1] !== "/")
+        || text[j] === "=") { break; }
       units.push({ sep: text.slice(sepStart, i), word, end: after });
       i = after;
     }
@@ -4821,8 +4822,9 @@ function _redactTextIdentityInner(text) {
       while (i < units.length) {
         const u = units[i];
         const next = units[i + 1];
-        if (["https","http","ftp"].includes(u.word.toLowerCase())
-          && next && next.word.includes(".")) {
+        if (["https","http","ftp","file","ws","wss","mailto"].includes(u.word.toLowerCase())
+          && next && (next.word.includes(".")
+            || next.sep.includes("/"))) {
           out += `${u.sep}[redacted]`;
           i += 2;
           while (i < units.length && ["/","?","&","#","="]
@@ -4950,7 +4952,7 @@ function _redactTextIdentityInner(text) {
         i++;
       }
       pos = units.length ? units[units.length - 1].end : pairEnd;
-      const fieldTail = /^([\s&/,;?#]*)(['"]?[A-Za-z0-9][A-Za-z0-9_.-]*['"]?)\s*(?::=|===|=>|::|[:=])\s*['"(@%<*#`_[]?([A-Za-z0-9]+(?:[-._/'’:%][A-Za-z0-9]+)*)['")>_\]]?(?:[;,?&\\]([A-Za-z]+))?(?:\s+([A-Za-z]+)(?:\s+([A-Za-z]+)(?:\s+([A-Za-z]+))?)?)?/
+      const fieldTail = /^([\s&/,;?#]*)(['"]?[A-Za-z0-9][A-Za-z0-9_.-]*['"]?)\s*(?::=|===|=>|::|[:=])\s*['"(@%<*#`_[]?([A-Za-z0-9]+(?:[-._/'’:%][A-Za-z0-9]+)*)['")>_\]]?(?:[;,?&\\]([A-Za-z]+))?(?:[\s,;:.&/|"-]+([A-Za-z]+)(?:[\s,;:.&/|"-]+([A-Za-z]+)(?:[\s,;:.&/|"-]+([A-Za-z]+))?)?)?/
         .exec(text.slice(pos));
       if (fieldTail && /[A-Za-z]/.test(fieldTail[3])
         && (_NAME_ONLY_SURNAMES
@@ -5061,7 +5063,7 @@ function _redactTextIdentityInner(text) {
         out += "?[redacted]";
         pos += queryTail[0].length;
       }
-      const invField = /^\s*['"]?([A-Za-z][A-Za-z0-9_-]*)['"]?\s*(?::=|=>|::|[:=])\s*['"(@%<*#`_[]?([A-Za-z]+(?:[-._/'’:%][A-Za-z0-9]+)*)/
+      const invField = /^\s*['"]?([A-Za-z][A-Za-z0-9_-]*)['"]?\s*(?::=|=>|::|[:=])\s*['"(@%<*#`_[]?([A-Za-z]+(?:[-._/'’:%][A-Za-z0-9]+)*)(?:\s+([A-Za-z]+)(?:\s+([A-Za-z]+))?)?/
         .exec(text.slice(pos));
       if (invField && nameWord(invField[2])
         && !legitWord(invField[2].toLowerCase())
@@ -5076,6 +5078,14 @@ function _redactTextIdentityInner(text) {
           && !_PROSE.includes(extra[1].toLowerCase())) {
           pos += extra[0].length;
         }
+      } else if (invField && invField[3]
+        && legitWord(invField[2].toLowerCase())
+        && nameWord(invField[3])
+        && !legitWord(invField[3].toLowerCase())
+        && !_PROSE.includes(invField[3].toLowerCase())) {
+        out += text.slice(pos, pos + invField[0]
+          .lastIndexOf(invField[3])) + "[redacted]";
+        pos += invField[0].length;
       }
     }
     pairRe.lastIndex = pos;
@@ -5210,6 +5220,7 @@ const _TEXT_HINT_RE = new RegExp(
   + "|\\b(?:chat|room|group|thread|conversation|inbox|dm|user|people|forum|space|stream|feed|guild|server|channel|name|host|target|account|profile)\\s+[a-z]"
   + "|\\b(?:guest|u|private|member|actor|owner)[-_/][a-z]"
   + "|\\bby(?:\\s+|\\s*[-|;/:=>#~+&_,.])"
+  + "|\\b(?:https?|ftp|file|wss?|mailto):"
   + "|\\b(?:chat|room|world|lens|group|thread|server|guild|conversation|inbox|feed|stream|space|forum|people|channel|dm)\\s*[-|;/:=>#~+&_,.]+\\s*[a-z0-9]"
   + "|\\b(?:general|dev|help|support|math|team|desk|ops|chan|guest|private|u|dm|chat|room|group|thread|server|guild|conversation|inbox|feed|stream|space|forum|people|world|lens|channel|user|member|mod|public|info|announce|announcements|news|lobby|main|official|staff|bot|system|club|board|live|voice|text|random|welcome|rules|meta|test|demo|home|global|local)[-_/:.|;~=+\\u00b7\\u2022\\u2016\\uff0d\\uff0e\\uff0f\\uff5c]+[a-z0-9]*[0-9\\uff10-\\uff19\\u2460-\\u2473]"
   + "|\\b(?:user|guest|member|chat|room|dm|general|dev|help|support|team|desk|ops|chan|private|u)\\s*[[(<]"
@@ -5757,7 +5768,7 @@ export function stripIdentityFields(value, { providerKeys = false, actorForms = 
       if (linked !== text && !/[{]/.test(text)) { return linked; }
       text = linked;
     }
-    if (/\b(?:valid|reason|count|observer[_-]?location)\s*[:=]\s*[[(]/i
+    if (/\b(?:valid|reason|count|observer[_-]?location)\s*[:=]\s*[[({<]/i
       .test(text)) {
       return _redactTextIdentity(text);
     }

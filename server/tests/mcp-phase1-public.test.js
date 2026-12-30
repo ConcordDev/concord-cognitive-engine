@@ -477,6 +477,19 @@ describe("result shaping", () => {
     assert.equal(shapeMcpResult("concord.dtu.search",
       { text: "count: +3 items" }, null).text, "count: +3 items");
   });
+  it("cure14: punctuated shield and malformed pairs redact", () => {
+    for (const t of ["count: 3 title: hello, priya nair",
+      "count: xyz title: hello priya nair", "count: ++3 priya",
+      "count: {3} priya", "count: 3 file:///home/priya"]) {
+      const out = shapeMcpResult("concord.dtu.search",
+        { text: t }, null).text;
+      assert.ok(out.includes("[redacted]")
+        && !/priya|nair/.test(out), `${t} => ${out}`);
+    }
+    assert.equal(shapeMcpResult("concord.dtu.search",
+      { text: "count: 3 title: hello, world" }, null).text,
+      "count: 3 title: hello, world");
+  });
   it("placeholder exhaustion never disables pair protection", () => {
     // Every fixed placeholder present as decoy text: the legit
     // value-checked pairs still protect and restore, and the
