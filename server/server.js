@@ -40168,6 +40168,7 @@ async function getWeather(locationStr, opts={}) {
 const _REAL_WEATHER_PRESETS = {
   week: { current: "temperature_2m,relative_humidity_2m,weather_code", daily: "temperature_2m_max,temperature_2m_min,precipitation_sum,weather_code,wind_speed_10m_max", forecast_days: 7 },
   current: { current: "temperature_2m,relative_humidity_2m,wind_speed_10m,apparent_temperature,is_day,weather_code" },
+  barograph: { current: "temperature_2m,relative_humidity_2m,precipitation,weather_code,wind_speed_10m,pressure_msl", hourly: "temperature_2m,precipitation_probability,precipitation,weather_code,wind_speed_10m,pressure_msl", daily: "temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,weather_code,sunrise,sunset", forecast_days: 7 },
 };
 register("forecast", "realWeather", async (_ctx, input = {}) => {
   const preset = _REAL_WEATHER_PRESETS[String(input.preset || "week")];
@@ -41526,7 +41527,7 @@ registerSystemRoutes(app, {
 
 // ---- Audit Log Endpoints (extracted to routes/audit.js) ----
 app.use("/api/audit", createAuditRouter({ requireRole, db }));
-// Concord Agents: shared agent gateway + owner pairing (money OFF).
+// Concord Agents: shared agent gateway + owner pairing (record only).
 app.use(createConcordAgentsRouter({ db, requireRole }));
 
 // Sprint D / CC1 — serve cached voice synthesis files. Path: /voice-cache/*.mp3
@@ -97431,6 +97432,90 @@ register("forecast", "checkAlerts", async (ctx, input = {}) => {
     return await lib.checkAlerts(db, STATE, userId, input?.worldId);
   } catch (err) { return { ok: false, error: String(err?.message || err) }; }
 }, { note: "Compose a fresh forecast and return which alert subscriptions trip." });
+
+// The Barograph (approved look 2026-12-22) — saved places, real-weather
+// snapshots with source/freshness, operator observations, decision cards
+// from one hourly series, export and Calendar alert-check transfer.
+register("forecast", "baroBoard", async (ctx, input = {}) => {
+  if (!db) return { ok: false, reason: "no_db" };
+  const userId = ctx?.actor?.userId;
+  if (!userId) return { ok: false, reason: "no_user" };
+  try {
+    const lib = await import("./lib/world-forecast.js");
+    return lib.baroBoard(db, userId);
+  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+}, { note: "Barograph board: saved places, snapshots, observations, pairings with stated basis." });
+
+register("forecast", "baroPlaceSave", async (ctx, input = {}) => {
+  if (!db) return { ok: false, reason: "no_db" };
+  const userId = ctx?.actor?.userId;
+  if (!userId) return { ok: false, reason: "no_user" };
+  try {
+    const lib = await import("./lib/world-forecast.js");
+    return lib.baroPlaceSave(db, userId, input || {});
+  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+}, { note: "Save a named real-weather place with validated coordinates." });
+
+register("forecast", "baroPlaceDelete", async (ctx, input = {}) => {
+  if (!db) return { ok: false, reason: "no_db" };
+  const userId = ctx?.actor?.userId;
+  if (!userId) return { ok: false, reason: "no_user" };
+  try {
+    const lib = await import("./lib/world-forecast.js");
+    return lib.baroPlaceDelete(db, userId, input?.placeId);
+  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+}, { note: "Remove a saved place; snapshots and observations stay archived." });
+
+register("forecast", "baroSnapshotSave", async (ctx, input = {}) => {
+  if (!db) return { ok: false, reason: "no_db" };
+  const userId = ctx?.actor?.userId;
+  if (!userId) return { ok: false, reason: "no_user" };
+  try {
+    const lib = await import("./lib/world-forecast.js");
+    return lib.baroSnapshotSave(db, userId, input || {});
+  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+}, { note: "Save a real-weather snapshot with source and fetch time; freshness never invented." });
+
+register("forecast", "baroObservationAdd", async (ctx, input = {}) => {
+  if (!db) return { ok: false, reason: "no_db" };
+  const userId = ctx?.actor?.userId;
+  if (!userId) return { ok: false, reason: "no_user" };
+  try {
+    const lib = await import("./lib/world-forecast.js");
+    return lib.baroObservationAdd(db, userId, input || {});
+  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+}, { note: "Record an operator observation; compared with the prior saved snapshot, basis stated." });
+
+register("forecast", "baroDecision", async (ctx, input = {}) => {
+  if (!db) return { ok: false, reason: "no_db" };
+  try {
+    const lib = await import("./lib/world-forecast.js");
+    const worldId = String(input?.worldId || "concordia-hub");
+    const hourly = await lib.composeHourly(db, STATE, worldId, 24);
+    if (!hourly.ok) return hourly;
+    return { ok: true, worldId, decision: lib.baroDecision(hourly.base, hourly.breakdown), composedAt: hourly.composedAt };
+  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+}, { note: "Decision cards from one hourly series: umbrella kind+confidence, driest humidity window, confidence decay words." });
+
+register("forecast", "baroExport", async (ctx, input = {}) => {
+  if (!db) return { ok: false, reason: "no_db" };
+  const userId = ctx?.actor?.userId;
+  if (!userId) return { ok: false, reason: "no_user" };
+  try {
+    const lib = await import("./lib/world-forecast.js");
+    return lib.baroExport(db, userId);
+  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+}, { note: "Provenance export of own places/snapshots/observations/alerts/archived forecasts." });
+
+register("forecast", "baroCalendar", async (ctx, input = {}) => {
+  if (!db) return { ok: false, reason: "no_db" };
+  const userId = ctx?.actor?.userId;
+  if (!userId) return { ok: false, reason: "no_user" };
+  try {
+    const lib = await import("./lib/world-forecast.js");
+    return await lib.baroCalendar(db, userId, input || {});
+  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+}, { note: "Calendar alert-check block, server-confirmed and deduped; no push reminder claimed." });
 
 // FIX-forecast-002: the forecast domain's export provider. Until now the
 // domain registered none, so a personal export came back empty while
