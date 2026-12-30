@@ -172,9 +172,10 @@ export function mcpCallGuard(tool, extra, cap = _mcpCap) {
 }
 
 
-// Allowlist of Concord macros to expose as MCP tools: 12 in total —
-// 10 anonymous read/compute tools plus 2 auth-required
-// (concord.event_timeline.recent, concord.dtu.create). Each entry
+// Allowlist of Concord macros to expose as MCP tools: 22 in total —
+// 10 anonymous read/compute tools plus 12 auth-required (the solver
+// pair, concord.event_timeline.recent, concord.dtu.create, and the
+// 8 operator provisioning tools). Each entry
 // names the (domain, macro) and a human-readable wrapping. We
 // deliberately keep this conservative — destructive write paths and
 // admin-only macros are NOT exposed.
@@ -422,7 +423,14 @@ async function dispatchBridgeTool(tool, args, ctx, actor) {
  */
 export function summarizeLargeToolResult({ tool, result, text, actor, db }) {
   const summary = { ok: !!result?.ok, truncated: true, preview: text.slice(0, 2400) };
-  const ownerId = actor?.userId || actor?.id || null;
+  // Placeholder identities (anon/guest/anonymous in any casing,
+  // spacing, or zero-width spelling, and array/object variants) are
+  // not an owner to bind a download to — same realRequesterId gate
+  // as mcpCallGuard. A stamped userId decides alone; the id form is
+  // only a fallback for actors stamped without one.
+  const ownerId = actor?.userId != null
+    ? realRequesterId(actor.userId)
+    : realRequesterId(actor?.id);
   if (tool?.opsTool || !ownerId) return summary;
   let stored;
   try {

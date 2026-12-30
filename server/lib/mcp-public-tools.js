@@ -364,6 +364,12 @@ const _isCapitalisedWord = (w) =>
 // and shape stay). Aggregates survive only as numbers or numeric
 // strings. See _allowlistedValueOk.
 const ALLOW_EXACT = new Set([
+  // Value-checked verdict/aggregate fields (see _VALUE_CHECKED_KEYS):
+  // valid ends in …id, reason carries a role stem, bare count has no
+  // aggregate prefix, observerLocation carries the location stem —
+  // all four are legit result fields, never a person, when the value
+  // has the field's real shape.
+  "valid", "reason", "count", "observerlocation",
   "host", "target", "identity", "human", "party", "entity", "individual",
   "authorization", "authoritative", "authorised", "authorized", "authenticity",
   "devicetype", "useragent", "emailsubject", "emailbody", "phonemodel",
@@ -1378,7 +1384,56 @@ const _LEGIT_BARE = new Set([
   "herbarium", "velodrome", "aerodrome", "metropolis",
   "acropolis",
 ]);
+// Verdict/aggregate fields allowlisted above survive only with a
+// value of the field's real shape; anything else (an identity
+// string, a smuggled object) redacts in place. Checked for every
+// value type, not only strings.
+const _VALUE_CHECKED_KEYS = new Set(["valid", "reason", "count", "observerlocation"]);
+function _observerLocationOk(v) {
+  if (typeof v === "string") {
+    const t = v.trim();
+    if (!t || t.length > 80 || _identityLikeValue(t)) { return false; }
+    // A place label: a legit bare word (lab), a capitalised word
+    // (Poughkeepsie), or a capitalised phrase (New York).
+    return t.split(/\s+/).every((w) => _LEGIT_BARE.has(_foldKey(w))
+      || _isCapitalisedWord(w));
+  }
+  if (!v || typeof v !== "object" || Array.isArray(v)) { return false; }
+  // The astronomy echo shape: exactly a lat/lon pair (either
+  // spelling), finite numbers in range, no extra keys to smuggle.
+  const keys = Object.keys(v);
+  if (!keys.length || keys.length > 2) { return false; }
+  let lat; let lon;
+  for (const k of keys) {
+    const folded = _foldKey(k);
+    if (folded === "lat" || folded === "latitude") { lat = v[k]; }
+    else if (folded === "lon" || folded === "lng" || folded === "longitude") { lon = v[k]; }
+    else { return false; }
+  }
+  return typeof lat === "number" && Number.isFinite(lat) && lat >= -90 && lat <= 90
+    && typeof lon === "number" && Number.isFinite(lon) && lon >= -180 && lon <= 180;
+}
+function _valueCheckedOk(folded, v) {
+  if (folded === "valid") {
+    return typeof v === "boolean" || v === null
+      || (typeof v === "string" && /^(?:true|false)$/i.test(v.trim()));
+  }
+  if (folded === "count") {
+    return (typeof v === "number" && Number.isFinite(v) && v >= 0)
+      || (typeof v === "string" && /^\d+(?:\.\d+)?$/.test(v.trim()));
+  }
+  if (folded === "reason") {
+    // Reason codes (bad_signature, no_db, auth_required), never
+    // free text and never an identity token (victim123).
+    return v === null || (typeof v === "string"
+      && /^[a-z][a-z0-9]*(?:[_-][a-z0-9]+)*$/i.test(v.trim())
+      && !_identityLikeValue(v.trim()));
+  }
+  if (folded === "observerlocation") { return _observerLocationOk(v); }
+  return false;
+}
 function _allowlistedValueOk(folded, v) {
+  if (_VALUE_CHECKED_KEYS.has(folded)) { return _valueCheckedOk(folded, v); }
   if (typeof v !== "string") { return true; } // numbers/bools/objects walk on
   const t = v.trim();
   // Channel values follow the channel rule exactly, so stats,
@@ -2957,6 +3012,30 @@ function _redactTextIdentityInner(text) {
     sentinel = "\u0001protected";
     while (out.includes(sentinel)) sentinel += "x";
   }
+  // Value-checked verdict/aggregate pairs in text (reason:
+  // bad_signature, count: 3, valid: true, observerLocation: lab)
+  // protect verbatim when the value has the field's real shape —
+  // the generic token rules below read bad_signature as a
+  // signature token and count: 3 as a digit channel. A value of
+  // any other shape is left for those rules to redact.
+  // Placeholder is a legit pair shape the rules below leave
+  // standing (a sentinel token before an identity pair is eaten
+  // whole); first candidate absent from the text wins, pairs
+  // restore in order at the end.
+  const _valueCheckedPairs = [];
+  const _pairPlaceholder = ["title: hello", "status: ok",
+    "title: general", "status: ready", "title: welcome"]
+    .find((p) => !out.includes(p)) || null;
+  if (_pairPlaceholder) {
+    out = out.replace(
+      /(?<![A-Za-z0-9_])("?)(valid|reason|count|observer[_-]?location)\1(\s*[:=]\s*)("?)([A-Za-z][A-Za-z0-9_-]*|\d+(?:\.\d+)?)\4(?![A-Za-z0-9_-])/gi,
+      (m, _q1, key, _sep, _q2, val) => {
+        if (!_valueCheckedOk(_foldKey(key), val)) { return m; }
+        _valueCheckedPairs.push(m);
+        return _pairPlaceholder;
+      },
+    );
+  }
   // Exact digest token in prose protects verbatim
   // (crc32c:<hex> today, fingerprint <uuid> today) and a
   // non-legit surname tail after it redacts as one
@@ -4373,6 +4452,13 @@ function _redactTextIdentityInner(text) {
     out = out.replace(_re(`r26:${sentinel.charCodeAt(0)}:${sentinel.length}`, () => `${esc}(\\d+)${esc}`, "g"),
       (m, n) => protectedTokens[Number(n)] ?? m);
   }
+  if (_valueCheckedPairs.length && _pairPlaceholder) {
+    let next = 0;
+    out = out.split(_pairPlaceholder)
+      .map((part, i) => (i === 0 ? part
+        : (_valueCheckedPairs[next++] ?? _pairPlaceholder) + part))
+      .join("");
+  }
   return out;
 }
 
@@ -5191,6 +5277,19 @@ export function stripIdentityFields(value, { providerKeys = false, actorForms = 
           }
           if (context && folded === "id" && !ownObject) continue;
           if (providerKeys && PROVIDER_KEYS.has(folded) && !ownKeep) continue;
+          // Value-checked verdict/aggregate fields: a value of the
+          // field's real shape keeps verbatim (a validated
+          // observerLocation {lat, lon} pair included — lat/lng are
+          // identity keys standing alone); anything else redacts.
+          if (_VALUE_CHECKED_KEYS.has(folded)) {
+            if (!_valueCheckedOk(folded, v)) {
+              _setField(dst, k, "[redacted]");
+            } else {
+              _setField(dst, k,
+                v && typeof v === "object" ? { ...v } : v);
+            }
+            continue;
+          }
           // Value-aware allowlist: identity-like value under a
           // legit key redacts in place, shape preserved.
           if (_isAllowlisted(folded) && typeof v === "string"

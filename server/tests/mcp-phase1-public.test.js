@@ -78,6 +78,53 @@ describe("result shaping", () => {
     assert.equal(owner.results[0].creator_id, "u-secret");
     assert.equal(r.results[0].creator_id, "u-secret"); // no mutation
   });
+  it("value-checked valid/reason/count/observerLocation survive shaping", () => {
+    // receipt.verify verdict shape: boolean valid, code/null reason.
+    assert.deepEqual(
+      shapeMcpResult("concord.receipt.verify",
+        { ok: true, valid: true, reason: null, count: 3, actorId: "victim123" }, null),
+      { ok: true, valid: true, reason: null, count: 3 },
+    );
+    assert.deepEqual(
+      shapeMcpResult("concord.receipt.verify",
+        { ok: false, valid: false, reason: "bad_signature" }, null),
+      { ok: false, valid: false, reason: "bad_signature" },
+    );
+    // event_timeline: count + per-event fields, identity still stripped.
+    assert.deepEqual(
+      shapeMcpResult("concord.event_timeline.recent",
+        { ok: true, count: 1, events: [{ valid: true, reason: "auth_required", observerLocation: "lab", actorId: "victim123" }] },
+        { userId: "u1" }),
+      { ok: true, count: 1, events: [{ valid: true, reason: "auth_required", observerLocation: "lab" }] },
+    );
+    // dtu.search: count/reason + row fields incl. coordinate pair.
+    assert.deepEqual(
+      shapeMcpResult("concord.dtu.search",
+        { ok: true, count: 1, reason: "no_db", results: [{ title: "T", valid: false, observerLocation: { lat: 41.7, lon: -73.9 } }] },
+        null),
+      { ok: true, count: 1, reason: "no_db", results: [{ title: "T", valid: false, observerLocation: { lat: 41.7, lon: -73.9 } }] },
+    );
+    // Same keys with identity-shaped values redact in place.
+    assert.deepEqual(
+      shapeMcpResult("concord.dtu.search",
+        { ok: true, valid: "victim123", reason: "victim123", count: "victim123", observerLocation: "victim123" },
+        null),
+      { ok: true, valid: "[redacted]", reason: "[redacted]", count: "[redacted]", observerLocation: "[redacted]" },
+    );
+    assert.deepEqual(
+      shapeMcpResult("concord.dtu.search",
+        { ok: true, valid: 1, count: -2, observerLocation: { lat: 41.7, lon: -73.9, actorId: "victim123" } },
+        null),
+      { ok: true, valid: "[redacted]", count: "[redacted]", observerLocation: "[redacted]" },
+    );
+    // Text pairs keep the same value-checked shapes.
+    assert.equal(
+      shapeMcpResult("concord.dtu.search",
+        { ok: true, text: "valid: true reason: bad_signature count: 3 observerLocation: lab actorId: victim123" },
+        null).text,
+      "valid: true reason: bad_signature count: 3 observerLocation: lab [redacted]",
+    );
+  });
   it("unauth expert_mode.answer failure strips sources, success keeps them", () => {
     const fail = { ok: false, error: "brain_failed", sources: [{ id: "s1", creator_id: "u1" }] };
     assert.equal("sources" in shapeMcpResult("concord.expert_mode.answer", fail, null), false);

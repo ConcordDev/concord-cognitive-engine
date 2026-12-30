@@ -286,6 +286,38 @@ describe("download store", () => {
     }
     db.close();
   });
+
+  it("placeholder actors store no download, in any id spelling", () => {
+    const db = memDb();
+    const text = "x".repeat(20000);
+    const placeholders = [
+      { userId: "anon" }, { userId: "guest" }, { userId: "anonymous" },
+      { userId: " ANON " }, { userId: "a\u200bnon" }, { userId: "g\u200buest" },
+      { id: "anon" }, { id: "guest" }, { id: "a\u200bnon" },
+      { userId: ["owner-1"] }, { userId: { id: "owner-1" } },
+      { userId: "anon", id: "owner-1" }, { userId: "" }, {},
+    ];
+    for (const actor of placeholders) {
+      const summary = summarizeLargeToolResult({
+        tool: { name: "concord.solver.list" },
+        result: { ok: true }, text, actor, db,
+      });
+      assert.equal(summary.truncated, true, JSON.stringify(actor));
+      assert.equal(summary.download, undefined, JSON.stringify(actor));
+      assert.equal(summary.download_unavailable, undefined, JSON.stringify(actor));
+    }
+    const tables = db.prepare(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'mcp_result_downloads'",
+    ).all();
+    assert.equal(tables.length, 0, "placeholder actors stored nothing");
+    // Positive control: a real id-form actor still stores.
+    const summary = summarizeLargeToolResult({
+      tool: { name: "concord.solver.list" },
+      result: { ok: true }, text, actor: { id: "owner-9" }, db,
+    });
+    assert.ok(summary.download?.url, "real id actor keeps the download");
+    db.close();
+  });
 });
 
 describe("receipt", () => {
