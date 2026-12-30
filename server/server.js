@@ -7158,6 +7158,9 @@ if (!DB_AVAILABLE) {
 if (db && !READ_REPLICA) {
   try {
     const migrationResult = await runSchemaMigrations(db);
+    // runMigrations reports failure via { error } rather than throwing;
+    // surface it so the production-fatal path below actually fires.
+    if (migrationResult.error) throw new Error(migrationResult.error);
     structuredLog("info", "schema_migration_complete", { currentVersion: migrationResult.currentVersion, appliedCount: migrationResult.appliedCount });
   } catch (e) {
     console.error("[Concord] Migration failed:", e.message);
