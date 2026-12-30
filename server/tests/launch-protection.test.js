@@ -7,12 +7,13 @@ import Database from "better-sqlite3";
 import { createHash } from "node:crypto";
 import express from "express";
 import createMediaRouter from "../routes/media.js";
-import { createMediaDTU } from "../lib/media-dtu.js";
+import { createMediaDTU, updateMediaDTU } from "../lib/media-dtu.js";
 import {
   PUBLIC_AUDIO_CACHE_CONTROL,
   capacityGateEnabled,
   founderStats,
   joinWaitlist,
+  purgePreviewCache,
 } from "../lib/launch-protection.js";
 import createLaunchProtectionRouter from "../routes/launch-protection.js";
 import { up as waitlistUp } from "../migrations/563_launch_waitlist.js";
@@ -170,6 +171,49 @@ describe("launch protection: public audio caching", () => {
       await anon.arrayBuffer();
     });
   });
+  it("public preview cache lifetime is short and exact", () => {
+    assert.equal(
+      PUBLIC_AUDIO_CACHE_CONTROL,
+      "public, max-age=300, s-maxage=3600, stale-while-revalidate=300",
+    );
+  });
+
+  it("privatizing through the update path closes the preview at once", async () => {
+    const { app, mediaDTU, STATE } = appFor();
+    await withServer(app, async (base) => {
+      const url = `${base}/api/media/${mediaDTU.id}/preview`;
+      const before = await fetch(url);
+      assert.equal(before.status, 200);
+      assert.equal(before.headers.get("cache-control"), PUBLIC_AUDIO_CACHE_CONTROL);
+      await before.arrayBuffer();
+      const updated = updateMediaDTU(STATE, mediaDTU.id, "owner-1", { privacy: "private" });
+      assert.equal(updated.ok, true);
+      const after = await fetch(url);
+      assert.equal(after.status, 404);
+      assert.equal(after.headers.get("cache-control"), "private, no-store");
+      await after.arrayBuffer();
+    });
+  });
+
+  it("preview purge is a no-op unless configured, and never throws", async () => {
+    assert.deepEqual(await purgePreviewCache("media-1", { env: {} }), { ok: true, skipped: true });
+    const calls = [];
+    const result = await purgePreviewCache("media 1", {
+      env: { CONCORD_PREVIEW_CACHE_PURGE_URL: "https://cache.example.test/purge" },
+      fetchImpl: async (url, init) => { calls.push([url, init]); return { ok: true, status: 200 }; },
+    });
+    assert.deepEqual(result, { ok: true, skipped: false });
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0][0], "https://cache.example.test/purge");
+    assert.deepEqual(JSON.parse(calls[0][1].body), { paths: ["/api/media/media%201/preview"] });
+    const failed = await purgePreviewCache("media-1", {
+      env: { CONCORD_PREVIEW_CACHE_PURGE_URL: "https://cache.example.test/purge" },
+      fetchImpl: async () => { throw new Error("down"); },
+      logger: { warn() {} },
+    });
+    assert.equal(failed.ok, false);
+  });
+
   it("short WAV with extra chunks is never public-cacheable", async () => {
     // 2 s of PCM (16 kB/s) plus an 8 kB JUNK chunk: the rebuilt preview
     // header makes it byte-shorter while keeping every sample.
