@@ -233,7 +233,7 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
     const hits = [candidate, `${candidate}.ts`, `${candidate}.tsx`,
       `${candidate}/index.ts`, `${candidate}/index.tsx`]
       .filter(c => keys.has(c)
-        || existsSync(join(root, c)));
+        || existsSync(c));
     return hits.length === 1;
   };
   const screenTransitive = (file: string, src: string): boolean => {
@@ -324,6 +324,20 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
             && !ts.isNumericLiteral(a))) {
           ok = false; return;
         }
+        if (ts.isPropertyAccessExpression(node)
+          && !(ts.isIdentifier(node.expression)
+            && node.expression.text === 'process')
+          && !(ts.isPropertyAccessExpression(node.expression)
+            && ts.isIdentifier(node.expression.expression)
+            && node.expression.expression.text === 'process')) {
+          ok = false; return;
+        }
+        if (ts.isForOfStatement(node) || ts.isForInStatement(node)
+          || ts.isWhileStatement(node) || ts.isDoStatement(node)
+          || ts.isIfStatement(node) || ts.isSwitchStatement(node)
+          || ts.isTryStatement(node)) {
+          ok = false; return;
+        }
         if (ts.isVariableDeclaration(node)
           && (ts.isObjectBindingPattern(node.name)
             || ts.isArrayBindingPattern(node.name))
@@ -363,6 +377,14 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
         if (ts.isIdentifier(arg)
           && ((ts.isIdentifier(node.expression)
               && fnNames.has(node.expression.text))
+            || (ts.isParenthesizedExpression(node.expression)
+              && (ts.isArrowFunction(node.expression.expression)
+                || ts.isFunctionExpression(node.expression.expression)
+                ))
+            || (ts.isPropertyAccessExpression(node.expression)
+              && ['fn', 'function', 'handler', 'callback', 'method',
+                'ctor', 'constructor'].includes(
+                node.expression.name.text))
             || ts.isArrowFunction(node.expression)
             || ts.isFunctionExpression(node.expression)
             || ts.isObjectLiteralExpression(node.expression)
@@ -374,7 +396,22 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
           ok = false; return;
         }
       }
-      if ((node as { decorators?: unknown[] }).decorators?.length) {
+      if ((node as { modifiers?: readonly ts.Modifier[] }).modifiers
+        ?.some(m => m.kind === ts.SyntaxKind.Decorator)) {
+        ok = false; return;
+      }
+      if (ts.isImportClause(node) && node.name
+        && ['dynamic', 'Map', 'Set', 'WeakMap', 'WeakSet', 'Date']
+          .includes(node.name.text)
+        && !(node.name.text === 'dynamic' && parent
+          && ts.isImportDeclaration(parent)
+          && ts.isStringLiteral(parent.moduleSpecifier)
+          && parent.moduleSpecifier.text === 'next/dynamic')) {
+        ok = false; return;
+      }
+      if (ts.isNamespaceImport(node)
+        && ['dynamic', 'Map', 'Set', 'WeakMap', 'WeakSet', 'Date']
+          .includes(node.name.text)) {
         ok = false; return;
       }
       if ((ts.isMethodDeclaration(node)

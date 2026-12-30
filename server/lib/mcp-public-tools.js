@@ -4833,6 +4833,7 @@ function _redactTextIdentityInner(text) {
             .includes(u.word.toLowerCase())) {
           out += `${u.sep}${u.word}/[redacted]`;
           i += 2;
+          while (i < units.length && units[i].sep.includes("/")) i++;
           continue;
         }
         // Dotted or quoted name token (zoe.quinn, "zoe quinn").
@@ -4840,17 +4841,17 @@ function _redactTextIdentityInner(text) {
           && nameWord(u.word)) {
           out += `${u.sep}[redacted]`;
           i++;
-          if (i < units.length && units[i].sep.includes("/")) i++;
+          while (i < units.length && units[i].sep.includes("/")) i++;
           continue;
         }
-        if (/^[\p{L}]+-[\p{L}]+$/u.test(u.word)
+        if (/^[\p{L}]+-+[\p{L}]+(?:-+[\p{L}]+)*$/u.test(u.word)
           && nameWord(u.word)
           && !legitWord(u.word.toLowerCase())) {
           out += `${u.sep}[redacted]`;
           i++;
           continue;
         }
-        if (/["'\u201c\u201d\u2018\u2019]/.test(u.sep)
+        if (/["'\u201c\u201d\u2018\u2019<*`#]/.test(u.sep)
           && nameWord(u.word) && !legitWord(u.word.toLowerCase())
           && !_PROSE.includes(u.word.toLowerCase())) {
           out += `${u.sep}[redacted]`;
@@ -4870,6 +4871,20 @@ function _redactTextIdentityInner(text) {
           && !_MONTHS.includes(u.word.toLowerCase())) {
           out += `${u.sep}[redacted]`;
           i += 2;
+          if (i < units.length && nameWord(units[i].word)
+            && !legitWord(units[i].word.toLowerCase())
+            && !_PROSE.includes(units[i].word.toLowerCase())) i++;
+          continue;
+        }
+        // Single unknown name after prose (items priya).
+        if (i > 0 && nameWord(u.word) && /^\p{L}{2,}$/u.test(u.word)
+          && !legitWord(u.word.toLowerCase())
+          && !_PROSE.includes(u.word.toLowerCase())
+          && !_MONTHS.includes(u.word.toLowerCase())
+          && (i === units.length - 1
+            || _PROSE.includes(next?.word.toLowerCase() ?? ""))) {
+          out += `${u.sep}[redacted]`;
+          i++;
           continue;
         }
         // URL identity shapes: /u/victim, host.example/victim.
@@ -4908,7 +4923,7 @@ function _redactTextIdentityInner(text) {
         i++;
       }
       pos = units.length ? units[units.length - 1].end : pairEnd;
-      const fieldTail = /^([\s&/,;]*)([A-Za-z]+)\s*:\s*([A-Za-z]+)/
+      const fieldTail = /^([\s&/,;]*)([A-Za-z][A-Za-z0-9-]*)\s*[:=]\s*([A-Za-z]+(?:[-.][A-Za-z]+)*)(?:\s+([A-Za-z]+))?/
         .exec(text.slice(pos));
       if (fieldTail && (_NAME_ONLY_SURNAMES
           .includes(fieldTail[3].toLowerCase())
@@ -4922,7 +4937,10 @@ function _redactTextIdentityInner(text) {
           .includes(fieldTail[2].toLowerCase().replace(/[^a-z]/g, ""))
         && !legitWord(fieldTail[2].toLowerCase())) {
         out += `${fieldTail[1]}[redacted]`;
-        pos += fieldTail[0].length;
+        pos += fieldTail[0].length
+          - (fieldTail[4] && (legitWord(fieldTail[4].toLowerCase())
+            || _PROSE.includes(fieldTail[4].toLowerCase()))
+            ? fieldTail[4].length + 1 : 0);
       }
     } else {
       out += `${q1}${key}${q1}${sep}${q2}[redacted]${q2}`;
@@ -4932,6 +4950,21 @@ function _redactTextIdentityInner(text) {
         const unit = units[k];
         const next = units[k + 1];
         if (namePair(unit, next)) { k++; continue; }
+        if (next && nameWord(unit.word) && nameWord(next.word)
+          && !legitWord(unit.word.toLowerCase())
+          && !legitWord(next.word.toLowerCase())
+          && !_PROSE.includes(unit.word.toLowerCase())
+          && !_PROSE.includes(next.word.toLowerCase())) {
+          k++;
+          if (units[k + 1] && nameWord(units[k + 1].word)
+            && !legitWord(units[k + 1].word.toLowerCase())
+            && !_PROSE.includes(units[k + 1].word.toLowerCase())) k++;
+          continue;
+        }
+        if (k > 0 && nameWord(unit.word)
+          && !legitWord(unit.word.toLowerCase())
+          && !_PROSE.includes(unit.word.toLowerCase())
+          && k === units.length - 1) continue;
         if (strongSingle(unit, k === units.length - 1)
           && !_PROSE.includes(unit.word.toLowerCase())) continue;
         if (nameishWord(unit.word)) continue;

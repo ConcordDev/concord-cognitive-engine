@@ -416,6 +416,17 @@ describe("result shaping", () => {
         { text: t }, null).text, t, t);
     }
   });
+  it("cure9: third token and invalid tails redact", () => {
+    for (const t of ["count: 3 priya nair patel",
+      "valid: yes priya nair", "count: 3 title: zoe quinn",
+      "count: 3 host.example/zoe/quinn", "count: 3 items priya",
+      "count: 3 <zoe>"]) {
+      const out = shapeMcpResult("concord.dtu.search",
+        { text: t }, null).text;
+      assert.ok(out.includes("[redacted]")
+        && !/priya|nair|patel|zoe|quinn/.test(out), `${t} => ${out}`);
+    }
+  });
   it("placeholder exhaustion never disables pair protection", () => {
     // Every fixed placeholder present as decoy text: the legit
     // value-checked pairs still protect and restore, and the
