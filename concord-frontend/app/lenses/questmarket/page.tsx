@@ -16,6 +16,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { LensShell } from '@/components/lens/LensShell';
+import { SkipLink } from '@/components/common/SkipLink';
 import { DepthBadge } from '@/components/lens/DepthBadge';
 import { NorthStarFrame } from '@/components/lens/NorthStarFrame';
 import { useLensCommand } from '@/hooks/useLensCommand';
@@ -95,6 +96,7 @@ export default function QuestmarketLensPage() {
   return (
     <LensShell lensId="questmarket" asMain={false}>
 
+      <SkipLink targetId="questmarket-skip">Skip to questmarket content</SkipLink>
       <DepthBadge lensId="questmarket" size="sm" className="ml-2" />
       <NorthStarFrame
         lensId="questmarket"
@@ -110,7 +112,7 @@ export default function QuestmarketLensPage() {
         tabsLabel="Questmarket destinations"
         cta={{ label: 'Post a quest', icon: Plus, onClick: () => setTab('quests'), title: 'Open the quest board to post a quest' }}
       >
-        <div className="space-y-6">
+        <div id="questmarket-skip" tabIndex={-1} className="space-y-6">
         <MarketHeader refreshKey={refreshKey} />
 
 
@@ -160,11 +162,6 @@ export default function QuestmarketLensPage() {
         </div>
       </NorthStarFrame>
 
-      {/* Accessibility skip-link sentinel — never visually displayed. */}
-      <a href="#questmarket-skip"
-        className="sr-only focus:not-sr-only focus:outline-none focus:ring-2 focus:ring-amber-500">
-        Skip to questmarket content
-      </a>
     </LensShell>
   );
 }
