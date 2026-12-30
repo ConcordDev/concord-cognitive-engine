@@ -66,6 +66,7 @@ export function getClientConfig() {
     flags: {
       worldDensity: b("CONCORD_WORLD_DENSITY"),
       worldRealPhysics: b("CONCORD_WORLD_REAL_PHYSICS"),
+      sharedComputers: process.env.CONCORD_SHARED_COMPUTERS === "1",
       expression: b("CONCORD_EXPRESSION"),
       adaptiveScore: b("CONCORD_ADAPTIVE_SCORE"),
       worldAudio: b("CONCORD_WORLD_AUDIO"),
