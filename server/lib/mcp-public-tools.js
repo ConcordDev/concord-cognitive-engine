@@ -4537,7 +4537,7 @@ function _redactTextIdentityInner(text) {
   // separator runs, so a punctuated identity value consumes
   // whole, while a following pair key after a separator stays
   // a pair of its own (bad_signature/count:3).
-  const pairRe = /(["']?)(valid|reason|count|observer[_-]?location)\1(\s*(?::=|==|===|::|:==|=>|->|:->|[:=~-])\s*)(["']?)[[({<]*\s*([+-]{0,2}\s*\d+(?:,\d+)*(?:\.\d+)?(?:[eE][+-]?\d+)?(?![\p{L}\p{N}_-])|[+-]{0,2}\s*\.\d+(?:[eE][+-]?\d*)?(?![\p{L}\p{N}_-])|[+-]?[\p{L}\p{N}](?:(?!(?:valid|reason|count|observer[_-]?location)\s*[:=])[\p{L}\p{N}\p{M}_-])*(?:[^\p{L}\p{N}\s;]+(?![\p{L}][\p{L}\p{N}_-]*\s*[:=])[\p{L}\p{N}](?:(?![\p{L}][\p{L}\p{N}_-]*\s*[:=])[\p{L}\p{N}\p{M}_-])*)*)\4/giu;
+  const pairRe = /(["']?)(valid|reason|count|observer[_-]?location)\1(\s*(?::=|==|===|::|:==|=>|->|:->|[:=~-])\s*)(["']?)[[({<}]*\s*["']?([+-]{0,3}\s*\d+(?:,\d+)*(?:\.\d+)?(?:[eE][+-]?\d+)?(?![\p{L}\p{N}_-])|[+-]{0,3}\s*\.\d+(?:[eE][+-]?\d*)?(?![\p{L}\p{N}_-])|[+-]{0,3}[\p{L}\p{N}](?:(?!(?:valid|reason|count|observer[_-]?location)\s*[:=])[\p{L}\p{N}\p{M}_-])*(?:[^\p{L}\p{N}\s;]+(?![\p{L}][\p{L}\p{N}_-]*\s*[:=])[\p{L}\p{N}](?:(?![\p{L}][\p{L}\p{N}_-]*\s*[:=])[\p{L}\p{N}\p{M}_-])*)*)\4/giu;
   const _unicodeLegit = new Set(["café", "résumé", "naïve",
     "piñata", "façade", "déjà", "voilà", "crème", "brûlée"]);
   const legitWord = (w) => w === w.toLowerCase()
@@ -4658,9 +4658,7 @@ function _redactTextIdentityInner(text) {
           "frank","john","jane","mary","james","robert","michael",
           "william","david","richard","joseph","thomas","charles",
           "sarah"].includes(w.toLowerCase().replace(/[0-9_]+$/, "")));
-      const valueUnknown = !["valid","reason","count",
-        "observerlocation"].includes(keyFolded)
-        && valueWords.some((w) =>
+      const valueUnknown = valueWords.some((w) =>
         !legitWord(w) && !/^\d+$/.test(w)
         && !["may","june","april","march","august","october",
           "january","february","july","september","november",
@@ -4987,7 +4985,12 @@ function _redactTextIdentityInner(text) {
           && !_PROSE.includes(extra[1].toLowerCase())) {
           pos += extra[0].length;
         }
-      } else if (fieldTail && fieldTail[5]
+      } else if (fieldTail && (fieldTail[5] || fieldTail[6]
+          || fieldTail[7])
+        && [fieldTail[5], fieldTail[6], fieldTail[7]].some((w) => w
+          && nameWord(w) && !legitWord(w.toLowerCase())
+          && !_PROSE.includes(w.toLowerCase())
+          && !_MONTHS.includes(w.toLowerCase()))
         && !["valid","reason","count","observerlocation","owner",
           "author","creator","sender","member","user","actor",
           "username","handle","email","name","id"].includes(

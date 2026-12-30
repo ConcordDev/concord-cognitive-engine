@@ -282,9 +282,30 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
     collectDecl(sf);
     importedNames.forEach(n => fnNames.add(n));
     paramNames.forEach(n => {
-      if (/^on[A-Z]/.test(n)
-        || /(callback|handler|fn|func|render|component|execute|onclick|handle|cb|run|walk|action|task|invoke|trigger|dispatch|emit|listener|factory|builder|provider|resolver|validator|parser|formatter)/i
-          .test(n)) fnNames.add(n);
+      if (!['accessor', 'json', 'bytes', 'positions', 'indices',
+        'textures', 'materials', 'children', 'nodes', 'buffers',
+        'items', 'records', 'values', 'entries', 'keys', 'props',
+        'state', 'options', 'config', 'settings', 'fields',
+        'rows', 'columns', 'edges', 'parts', 'layers', 'tracks',
+        'frames', 'colors', 'normals', 'uvs', 'vertices',
+        'points', 'segments', 'faces', 'out', 'source', 'part',
+        'material', 'selected', 'camera', 'frame', 'view',
+        'slot', 'index', 'offset', 'key', 'id', 'type', 'name',
+        'title', 'label', 'text', 'value', 'count', 'size',
+        'length', 'width', 'height', 'depth', 'scale', 'ratio',
+        'factor', 'amount', 'total', 'sum', 'min', 'max', 'avg',
+        'x', 'y', 'z', 'i', 'j', 'k', 'a', 'b', 'n', 't', 'u',
+        'v', 'w', 'r', 'g', 'h', 'd', 'e', 'f', 'l', 'm', 'o',
+        'p', 'q', 's', 'next', 'current', 'prev', 'result',
+        'axis', 'binary', 'data', 'buffer', 'view', 'mesh',
+        'node', 'child', 'parent', 'root', 'scene', 'object',
+        'geometry', 'attribute', 'accessor', 'image', 'texture',
+        'centre', 'center', 'origin', 'target', 'color', 'alpha', 'roughness', 'metalness', 'face', 'corners', 'slotTextures',
+        'headers', 'scaleFactors', 'centreOffset', 'factors',
+        'idx', 'sets', 'nbrs', 'normal', 'neighbours', 'attr',
+        'match', 'bufferViews', 'ext', 'accessors',
+        'meshTriangles', 'stack', 'outIndices',
+        'outPositions'].includes(n)) fnNames.add(n);
     });
     const collectFn = (n: ts.Node): void => {
       if (ts.isFunctionDeclaration(n) && n.name) {
@@ -311,9 +332,13 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
         && containsElem(n.initializer)) {
         const collectNames = (name: ts.BindingName): void => {
           if (ts.isIdentifier(name)
-            && (name.text.length <= 2
-              || /^(F|C|O|G|fn|func|handler|callback)/.test(
-                name.text))) fnNames.add(name.text);
+            && !['next', 'current', 'prev', 'result', 'value',
+              'data', 'items', 'bytes', 'positions', 'textures',
+              'source', 'part', 'material', 'selected'].includes(
+              name.text)
+            && (name.text.length <= 6
+              || /(fn|func|handler|callback|helper|run|execute)/i
+                .test(name.text))) fnNames.add(name.text);
           else if (!ts.isIdentifier(name)) name.elements.forEach(el => {
             if (ts.isBindingElement(el)) collectNames(el.name);
           });
@@ -382,10 +407,39 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
           && ts.isStringLiteral(e.argumentExpression)
           && ['setTimeout', 'setInterval'].includes(
             e.argumentExpression.text));
+      const timerDeep = (e: ts.Node): boolean =>
+        timerValued(e)
+        || (ts.isParenthesizedExpression(e) && timerDeep(e.expression))
+        || (ts.isAsExpression(e) && timerDeep(e.expression))
+        || (ts.isCallExpression(e)
+          && ts.isPropertyAccessExpression(e.expression)
+          && e.expression.name.text === 'bind'
+          && timerDeep(e.expression.expression))
+        || (ts.isArrayLiteralExpression(e)
+          && e.elements.some(timerDeep))
+        || (ts.isObjectLiteralExpression(e)
+          && e.properties.some(pr =>
+            ts.isPropertyAssignment(pr) && timerDeep(pr.initializer)));
       if (ts.isVariableDeclaration(n) && n.initializer
-        && timerValued(n.initializer)
-        && ts.isIdentifier(n.name)) {
-        fnNames.add(n.name.text);
+        && timerDeep(n.initializer)) {
+        const collectTimer = (name: ts.BindingName): void => {
+          if (ts.isIdentifier(name)) {
+            fnNames.add(name.text);
+            timerNames.add(name.text);
+          } else name.elements.forEach(el => {
+            if (ts.isBindingElement(el)) collectTimer(el.name);
+          });
+        };
+        collectTimer(n.name);
+      }
+      if (ts.isBinaryExpression(n)
+        && n.operatorToken.kind === ts.SyntaxKind.EqualsToken
+        && ts.isIdentifier(n.left) && timerDeep(n.right)) {
+        fnNames.add(n.left.text);
+        timerNames.add(n.left.text);
+      }
+      if (ts.isParameter(n) && n.initializer
+        && timerDeep(n.initializer) && ts.isIdentifier(n.name)) {
         timerNames.add(n.name.text);
       }
       if (ts.isNamespaceImport(n)) fnNames.add(n.name.text);
@@ -624,7 +678,9 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
               && ts.isIdentifier(argInner.expression.expression)
               && argInner.expression.expression.text === 'Math')
             && !(ts.isIdentifier(argInner.expression)
-              && argInner.expression.text === 'textureKeyFor'))) {
+              && argInner.expression.text === 'textureKeyFor'
+              && ts.isIdentifier(node.expression)
+              && node.expression.text === 'textures'))) {
           ok = false; return;
         }
         if (ts.isIdentifier(argInner)) {
@@ -728,6 +784,15 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
         ok = false; return;
       }
       if (ts.isPropertyAssignment(node)
+        && ['eval', 'Function', 'setTimeout', 'setInterval',
+          'constructor'].includes(
+          node.name.getText(sf).replace(/['"]/g, ''))
+        && ancestors.some(a => ts.isBinaryExpression(a)
+          && a.operatorToken.kind === ts.SyntaxKind.EqualsToken
+          && ts.isObjectLiteralExpression(a.left))) {
+        ok = false; return;
+      }
+      if (ts.isPropertyAssignment(node)
         && node.name.getText(sf).replace(/['"]/g, '')
           === '__proto__' && fnDepth === 0) {
         ok = false; return;
@@ -760,10 +825,14 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
               || timerNames.has(node.expression.text)))
           || ts.isElementAccessExpression(node.expression)
           || (ts.isPropertyAccessExpression(node.expression)
-            && ['setTimeout', 'setInterval', 'eval', 'Function',
+            && ((['setTimeout', 'setInterval', 'eval', 'Function',
               'call', 'bind', 'apply'].includes(
               node.expression.name.text)
-            && node.expression.getText(sf).includes('setTimeout'))
+              && node.expression.getText(sf).includes('setTimeout'))
+              || (['run', 'execute'].includes(
+                node.expression.name.text)
+                && node.arguments.length
+                && ts.isStringLiteral(node.arguments[0]))))
           || (ts.isParenthesizedExpression(node.expression)
             || ts.isAsExpression(node.expression)
             || ts.isNonNullExpression(node.expression)))
