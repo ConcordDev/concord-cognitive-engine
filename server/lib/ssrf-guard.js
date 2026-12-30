@@ -208,6 +208,37 @@ const CLOUD_METADATA_HOSTS = new Set([
   "fd00:ec2::254",              // AWS IPv6 IMDS
 ]);
 
+/**
+ * Explicit loopback only: the name "localhost", a 127.0.0.0/8 literal,
+ * ::1, or an IPv4-mapped/translatable spelling of a 127/8 address.
+ * Deliberately narrower than "local or internal" — RFC1918, link-local,
+ * metadata, and *.local/*.internal names are NOT loopback here. Returns
+ * the pinned address to dial, or null. Used solely for the air-gap
+ * local-render allowance below; public fetch paths never consult it.
+ */
+export function explicitLoopbackHost(hostname) {
+  const host = String(hostname || "").trim().toLowerCase()
+    .replace(/^\[|\]$/g, "").replace(/\.$/, "");
+  if (!host) return null;
+  if (host === "localhost") return { resolvedIp: "127.0.0.1", family: 4 };
+  const family = net.isIP(host);
+  if (family === 4) {
+    return host.startsWith("127.") ? { resolvedIp: host, family: 4 } : null;
+  }
+  if (family === 6) {
+    const g = ipv6Groups(normalizeIPv6(host));
+    if (!g) return null;
+    if (g.every((v, i) => v === (i === 7 ? 1 : 0))) {
+      return { resolvedIp: "::1", family: 6 };
+    }
+    const embedded = embeddedTransitionIPv4(g);
+    if (embedded && embedded.startsWith("127.")) {
+      return { resolvedIp: embedded, family: 4 };
+    }
+  }
+  return null;
+}
+
 // ── Main validator ──────────────────────────────────────────────────────────
 
 /**
@@ -221,6 +252,12 @@ const CLOUD_METADATA_HOSTS = new Set([
  * @param {boolean} [opts.blockLocalHosts] - refuse localhost /
  *   *.localhost / *.local / *.internal / localdomain names outright,
  *   before DNS (their resolution is environment-defined)
+ * @param {boolean} [opts.allowExplicitLoopbackInAirgap] - browser
+ *   local-render only: under CONCORD_AIRGAP, an explicit loopback
+ *   target (localhost / 127.0.0.0/8 / ::1) validates pinned to that
+ *   loopback address. Inert when air-gap is off, and never extends
+ *   to RFC1918, link-local, or metadata targets, so public SSRF
+ *   behaviour is unchanged.
  * @returns {Promise<{
  *   ok: boolean,
  *   error?: string,
@@ -283,6 +320,20 @@ export async function validateSafeFetchUrl(urlString, opts = {}) {
   // (which still block private targets on these public-fetch paths).
   if (isAirgapEnabled() && !isLocalOrInternalHost(rawHost)) {
     return { ok: false, error: AIRGAP_ERROR_CODE, code: AIRGAP_ERROR_CODE, offline: true };
+  }
+
+  // Air-gap local render: explicit loopback only, pinned to the
+  // loopback address itself (no DNS for "localhost"). Every other
+  // private/internal target still hits the SSRF rules below.
+  if (opts.allowExplicitLoopbackInAirgap && isAirgapEnabled()) {
+    const loopback = explicitLoopbackHost(rawHost);
+    if (loopback) {
+      return {
+        ok: true, url: parsed.toString(), hostname: rawHost,
+        resolvedIp: loopback.resolvedIp, family: loopback.family,
+        parsed, localRender: true,
+      };
+    }
   }
 
   // Explicit block for known metadata hostnames before DNS lookup

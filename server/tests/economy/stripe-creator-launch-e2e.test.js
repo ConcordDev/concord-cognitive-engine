@@ -86,14 +86,19 @@ afterEach(() => {
   try { db.close(); } catch { /* noop */ }
 });
 
-function checkoutEvent(id, session = {}) {
+function checkoutEvent(id, session = {}, eventPatch = {}) {
   return {
     id,
     type: "checkout.session.completed",
+    livemode: false,
+    ...eventPatch,
     data: {
       object: {
         id: "cs_e2e_1",
         payment_intent: "pi_e2e_1",
+        status: "complete",
+        mode: "payment",
+        livemode: false,
         payment_status: "paid",
         currency: "usd",
         amount_total: 2000,
@@ -102,6 +107,12 @@ function checkoutEvent(id, session = {}) {
       },
     },
   };
+}
+
+function refusalAudits() {
+  return db.prepare(
+    "SELECT details FROM audit_log WHERE action = 'token_purchase_refused'",
+  ).all().map((r) => JSON.parse(r.details));
 }
 
 async function buyTwenty() {
@@ -195,26 +206,48 @@ describe("mismatch refusals — metadata is never trusted alone", () => {
       { metadata: { purpose: "TOKEN_PURCHASE", userId: "attacker", tokens: "20" } }],
     ["recorded session coins disagree with metadata",
       { metadata: { purpose: "TOKEN_PURCHASE", userId: "buyer1", tokens: "25" }, amount_total: 2500 }],
+    ["session not complete", { status: "open" }],
+    ["missing session status", { status: undefined }],
+    ["session mode not payment", { mode: "subscription" }],
+    ["missing session mode", { mode: undefined }],
+    ["session livemode true against a test event", { livemode: true }],
+    ["missing session livemode", { livemode: undefined }],
   ];
   for (const [name, patch] of cases) {
     it(name, async () => {
       await createCheckoutSession(db, { userId: "buyer1", tokens: 20 });
       const r = await handleWebhook(db, signed(checkoutEvent(`evt_mismatch_${name}`, patch)));
-      assert.equal(r.ok, false, JSON.stringify(r));
+      // The webhook is acknowledged (a refusal is not retried into a
+      // credit), but nothing settles: zero credit, zero mint, one audit.
+      assert.equal(r.ok, true, JSON.stringify(r));
       assert.equal(getBalance(db, "buyer1").balance, 0);
       assert.equal(getBalance(db, "attacker").balance, 0);
       assert.equal(getTreasuryState(db).total_coins, 0);
-      const audit = db.prepare("SELECT COUNT(*) AS c FROM audit_log WHERE action = 'checkout_session_mismatch'").get();
-      assert.equal(audit.c, 1, "mismatch is audited for the operator");
+      const audits = refusalAudits();
+      assert.equal(audits.length, 1, "mismatch is audited for the operator");
+      assert.ok(audits[0].error, "audit names the refusal reason");
     });
   }
+
+  it("event livemode disagreeing with the session credits nothing and audits", async () => {
+    await createCheckoutSession(db, { userId: "buyer1", tokens: 20 });
+    const r = await handleWebhook(db, signed(checkoutEvent("evt_livemode_split", {}, { livemode: true })));
+    assert.equal(r.ok, true, JSON.stringify(r));
+    assert.equal(getBalance(db, "buyer1").balance, 0);
+    assert.equal(getTreasuryState(db).total_coins, 0);
+    const audits = refusalAudits();
+    assert.equal(audits.length, 1);
+    assert.equal(audits[0].error, "livemode_mismatch");
+  });
 
   it("an expired recorded session cannot fulfill", async () => {
     await createCheckoutSession(db, { userId: "buyer1", tokens: 20 });
     db.prepare("UPDATE coin_checkout_sessions SET status = 'expired' WHERE session_id = 'cs_e2e_1'").run();
     const r = await handleWebhook(db, signed(checkoutEvent("evt_expired_session")));
-    assert.equal(r.ok, false);
+    assert.equal(r.ok, true, JSON.stringify(r));
     assert.equal(getBalance(db, "buyer1").balance, 0);
+    assert.equal(getTreasuryState(db).total_coins, 0);
+    assert.equal(refusalAudits().length, 1);
   });
 
   it("exact amount_total fulfills; there is no gross-up on the create side", async () => {
@@ -227,11 +260,12 @@ describe("mismatch refusals — metadata is never trusted alone", () => {
 
   it("an unrecorded session never fulfills, even paid exact in USD", async () => {
     const r = await handleWebhook(db, signed(checkoutEvent("evt_unrecorded", { id: "cs_never_recorded" })));
-    assert.equal(r.ok, false, JSON.stringify(r));
-    assert.equal(r.error, "checkout_session_mismatch");
-    assert.equal(r.reason, "session_not_recorded");
+    assert.equal(r.ok, true, JSON.stringify(r));
     assert.equal(getBalance(db, "buyer1").balance, 0);
     assert.equal(getTreasuryState(db).total_coins, 0);
+    const audits = refusalAudits();
+    assert.equal(audits.length, 1);
+    assert.equal(audits[0].error, "session_record_missing");
   });
 });
 
@@ -241,6 +275,8 @@ describe("async payment + failure handling", () => {
     const unpaid = await handleWebhook(db, signed(checkoutEvent("evt_async_1", { payment_status: "unpaid" })));
     assert.equal(unpaid.ok, true);
     assert.equal(getBalance(db, "buyer1").balance, 0, "no coin before the money lands");
+    assert.equal(getTreasuryState(db).total_coins, 0);
+    assert.equal(refusalAudits().length, 1, "the unpaid completion is audited, not settled");
 
     const ev = checkoutEvent("evt_async_2");
     ev.type = "checkout.session.async_payment_succeeded";
@@ -260,10 +296,12 @@ describe("async payment + failure handling", () => {
     const ev = checkoutEvent("evt_async_unpaid", { payment_status: "unpaid" });
     ev.type = "checkout.session.async_payment_succeeded";
     const r = await handleWebhook(db, signed(ev));
-    assert.equal(r.ok, false, JSON.stringify(r));
-    assert.equal(r.reason, "payment_status_not_paid");
+    assert.equal(r.ok, true, JSON.stringify(r));
     assert.equal(getBalance(db, "buyer1").balance, 0);
     assert.equal(getTreasuryState(db).total_coins, 0);
+    const audits = refusalAudits();
+    assert.equal(audits.length, 1);
+    assert.equal(audits[0].error, "session_unpaid");
   });
 
   it("async failure and payment_intent failure audit without crediting", async () => {
@@ -354,10 +392,18 @@ describe("Connect onboarding + payout race", () => {
     assert.equal(oks.length, 1, JSON.stringify([a, b]));
     assert.equal(calls.transfers.length, 1, "one Stripe transfer");
     assert.equal(calls.transfers[0].opts.idempotencyKey, `withdrawal_payout:${id}`);
-    const debits = db.prepare(
-      "SELECT COUNT(*) AS c FROM economy_ledger WHERE type = 'WITHDRAWAL' AND json_extract(metadata_json, '$.withdrawalId') = ? AND status != 'reversed'",
-    ).get(id);
-    assert.equal(debits.c, 1, "one ledger debit");
+    // Append-only settlement: the pending debit original is never
+    // rewritten; exactly one complete copy carries the balance effect,
+    // linked back to the original it supersedes.
+    const debitRows = db.prepare(
+      "SELECT status, metadata_json FROM economy_ledger WHERE type = 'WITHDRAWAL' AND json_extract(metadata_json, '$.withdrawalId') = ? ORDER BY created_at, id",
+    ).all(id);
+    const completeDebits = debitRows.filter((r) => r.status === "complete");
+    assert.equal(completeDebits.length, 1, "one complete ledger debit");
+    assert.ok(debitRows.some((r) => r.status !== "complete" && r.status !== "reversed"),
+      "the pending original remains as history");
+    assert.ok(JSON.parse(completeDebits[0].metadata_json).supersedesPendingTxId,
+      "the complete copy names the pending row it supersedes");
     assert.equal(getBalance(db, "creator2").balance, 0);
     assert.equal(db.prepare("SELECT status FROM economy_withdrawals WHERE id = ?").get(id).status, "complete");
   });

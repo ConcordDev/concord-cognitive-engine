@@ -83,7 +83,7 @@ describe("installBrowserUrlGuard", () => {
       "http://[::ffff:0:7f00:1]/",       // IPv4-translated loopback
       "http://[::ffff:0:a9fe:a9fe]/",    // IPv4-translated metadata
       "http://[2002:7f00:1::]/",         // 6to4 embedding loopback
-      "http://[2001:0:4136:e378:8000:63bf:3fff:fdd2]/", // Teredo
+      "http://[2001:0:7f00:1::]/",        // Teredo embedding loopback server IPv4 (bits 32-64)
       "http://[64:ff9b::a9fe:a9fe]/",    // NAT64 embedding metadata
       "http://2130706433/",              // decimal loopback
       "http://0x7f000001/",              // hex loopback
@@ -108,6 +108,19 @@ describe("installBrowserUrlGuard", () => {
     const { route, request, calls } = fakeRouteRequest("https://[2001:4860:4860::8888]/");
     await handler(route, request);
     assert.equal(calls.abort.length, 0);
+    assert.equal(calls.fulfill.length, 1);
+  });
+
+  it("allows Teredo with a public embedded server IPv4 (ssrf-guard blocks only private embedded)", async () => {
+    // 2001:0000::/32 embeds the server IPv4 in bits 32-64; here
+    // 4136:e378 = 65.54.227.120 (public), so the Teredo rule in
+    // ssrf-guard.js does not classify it private — unlike the
+    // loopback-embedding Teredo address in the blocked list above.
+    const { handler } = await handlerFor({ fetchPinned: okPinned("teredo") });
+    const { route, request, calls } = fakeRouteRequest("https://[2001:0:4136:e378:8000:63bf:3fff:fdd2]/");
+    await handler(route, request);
+    assert.equal(calls.abort.length, 0);
+    assert.equal(calls.continue, 0);
     assert.equal(calls.fulfill.length, 1);
   });
 

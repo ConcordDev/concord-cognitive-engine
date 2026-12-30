@@ -45,7 +45,8 @@ before(async () => {
 
   const db = STATE.db;
 
-  // Real royalty_lineage row: dtuB cites dtuA at generation 1. This is what
+  // Real royalty_lineage row: dtuB cites dtuA (stored distance 1 = the
+  // directly cited ancestor, royalty generation 0). This is what
   // getAncestorChain(db, dtuB.id) walks — the SAME table registerCitation()
   // writes to and distributeRoyalties() reads from.
   db.prepare(`
@@ -61,18 +62,18 @@ before(async () => {
     INSERT INTO economy_ledger (id, type, from_user_id, to_user_id, amount, fee, net, status, metadata_json, created_at)
     VALUES (?, 'ROYALTY_PAYOUT', ?, ?, ?, 0, ?, 'complete', ?, ?)
   `);
-  // Generation 1 payout: rate 0.21, amount 21.00, from a real sale of a
-  // (different, unmodeled) descendant of dtuA.
+  // Generation 0 payout (directly cited): rate 0.21 of net, amount 21.00,
+  // from a real sale of a (different, unmodeled) descendant of dtuA.
   insertPayout.run(
     "rf-pay-1", "buyer1", creatorId, 21.00, 21.00,
-    JSON.stringify({ contentId: dtuA.id, generation: 1, rate: 0.21, sourceTxId: "tx-1", crossWorldHop: false }),
+    JSON.stringify({ contentId: dtuA.id, generation: 0, rate: 0.21, sourceTxId: "tx-1", crossWorldHop: false }),
     "2026-07-02 00:00:00",
   );
-  // Generation 2 payout: rate halved to 0.105, amount 10.50, from a
+  // Generation 1 payout: rate halved to 0.105, amount 10.50, from a
   // different sale.
   insertPayout.run(
     "rf-pay-2", "buyer2", creatorId, 10.50, 10.50,
-    JSON.stringify({ contentId: dtuA.id, generation: 2, rate: 0.105, sourceTxId: "tx-2", crossWorldHop: false }),
+    JSON.stringify({ contentId: dtuA.id, generation: 1, rate: 0.105, sourceTxId: "tx-2", crossWorldHop: false }),
     "2026-07-03 00:00:00",
   );
   // A payout with malformed metadata — must not crash the query, must still
@@ -89,7 +90,7 @@ before(async () => {
   // creatorId's flow card.
   insertPayout.run(
     "rf-pay-other", "buyer4", "someone-else", 999.00, 999.00,
-    JSON.stringify({ contentId: dtuA.id, generation: 1, rate: 0.21, sourceTxId: "tx-3" }),
+    JSON.stringify({ contentId: dtuA.id, generation: 0, rate: 0.21, sourceTxId: "tx-3" }),
     "2026-07-05 00:00:00",
   );
 });
@@ -106,19 +107,19 @@ describe("economy.royaltyFlow — user-scoped real earnings", () => {
     // Independently computed from the raw seeded amounts: 21 + 10.5 + 5 = 36.5
     assert.equal(r.totalCC, 36.5);
 
-    // byGeneration aggregation: gen 1 = 21, gen 2 = 10.5, "unknown" (malformed
+    // byGeneration aggregation: gen 0 = 21, gen 1 = 10.5, "unknown" (malformed
     // metadata row) = 5.
-    assert.equal(r.byGeneration["1"], 21);
-    assert.equal(r.byGeneration["2"], 10.5);
+    assert.equal(r.byGeneration["0"], 21);
+    assert.equal(r.byGeneration["1"], 10.5);
     assert.equal(r.byGeneration["unknown"], 5);
 
     // Newest-first ordering (created_at DESC): rf-pay-3, rf-pay-2, rf-pay-1.
     assert.deepEqual(r.hops.map((h) => h.ledgerId), ["rf-pay-3", "rf-pay-2", "rf-pay-1"]);
 
-    const gen1 = r.hops.find((h) => h.ledgerId === "rf-pay-1");
+    const gen1 = r.hops.find((h) => h.ledgerId === "rf-pay-1"); // generation 0 hop
     assert.equal(gen1.contentId, dtuA.id);
     assert.equal(gen1.contentTitle, dtuA.title, "resolves the real DTU title, not a placeholder");
-    assert.equal(gen1.generation, 1);
+    assert.equal(gen1.generation, 0);
     assert.equal(gen1.royaltyRate, 0.21);
     assert.equal(gen1.royaltyPercent, "21.00%");
     assert.equal(gen1.amount, 21);
@@ -127,7 +128,7 @@ describe("economy.royaltyFlow — user-scoped real earnings", () => {
     assert.equal(gen1.sourceTxId, "tx-1");
 
     const gen2 = r.hops.find((h) => h.ledgerId === "rf-pay-2");
-    assert.equal(gen2.generation, 2);
+    assert.equal(gen2.generation, 1);
     assert.equal(gen2.royaltyRate, 0.105);
     assert.equal(gen2.amount, 10.5);
 
@@ -199,16 +200,16 @@ describe("economy.royaltyFlow — DTU-scoped view (real ancestor chain + real ea
     assert.deepEqual(r.hops, []);
 
     // But the REAL ancestor chain (via getAncestorChain, the same function
-    // the payout path uses) shows dtuA as a generation-1 ancestor with its
+    // the payout path uses) shows dtuA as a generation-0 ancestor with its
     // real rate — proving the lineage structure is real even though no
     // money has flowed for THIS specific DTU yet.
     assert.equal(r.lineage.length, 1);
     assert.equal(r.lineage[0].contentId, dtuA.id);
     assert.equal(r.lineage[0].contentTitle, dtuA.title);
-    assert.equal(r.lineage[0].generation, 1);
-    // calculateGenerationalRate(1, 0.21) === 0.105 — same formula
+    assert.equal(r.lineage[0].generation, 0);
+    // Directly cited = generation 0 at the full 21% of net — same formula
     // getAncestorChain always applies; not reimplemented here.
-    assert.equal(r.lineage[0].royaltyRate, 0.105);
-    assert.equal(r.lineage[0].royaltyPercent, "10.50%");
+    assert.equal(r.lineage[0].royaltyRate, 0.21);
+    assert.equal(r.lineage[0].royaltyPercent, "21.00%");
   });
 });

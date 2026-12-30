@@ -80,8 +80,10 @@ export function toolCallsInBody(body) {
  * - Provisioning tool calls only ever run on an operator-bound
  *   session; presenting an operator key mid-session on an anonymous
  *   or ordinary session does not upgrade/bind it.
- * - Any bound session refuses a presented credential that resolves to
- *   a different actor, or to no actor at all.
+ * - Any bound session requires its credential on EVERY request,
+ *   validating to the same actor that opened it. A missing
+ *   credential, or one resolving to a different actor (or to no actor
+ *   at all), is refused (MCP session hardening).
  * Denials carry the tool to audit (where one is identifiable).
  */
 export function evaluateMcpSessionRequest({ bound, authActor, authorizationPresent, body, method } = {}) {
@@ -110,9 +112,15 @@ export function evaluateMcpSessionRequest({ bound, authActor, authorizationPrese
       auditTool: opsCalls[0].name, auditArgs: opsCalls[0].args,
     };
   }
-  if (bound && authorizationPresent && !identityMatches(bound, authActor)) {
+  if (bound && !authorizationPresent) {
     return {
-      allow: false, status: 401, error: "session_actor_mismatch",
+      allow: false, status: 401, error: "session_auth_required",
+      auditTool: calls[0]?.name || null, auditArgs: calls[0]?.args || {},
+    };
+  }
+  if (bound && !identityMatches(bound, authActor)) {
+    return {
+      allow: false, status: 403, error: "session_actor_mismatch",
       auditTool: calls[0]?.name || null, auditArgs: calls[0]?.args || {},
     };
   }
@@ -461,7 +469,8 @@ export function mountMcpServer({ app, runMacro, ctxFor, authMW, opsDeps, db, dbF
   const handler = async (req, res) => {
     try {
       const incomingSid = req.headers["mcp-session-id"];
-      const authorizationPresent = !!String(req.headers.authorization || "").trim();
+      const authorizationPresent = !!(String(req.headers.authorization || "").trim()
+        || String(req.headers["x-api-key"] || "").trim());
       // Operator provisioning keys are revalidated against the database
       // on every request, so revocation applies to live sessions too.
       const bearer = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "").trim();

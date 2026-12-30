@@ -12,6 +12,7 @@ import { setLedgerBalance } from "../lib/ledger-fund.js";
 import { getBalance } from "../../economy/balances.js";
 import { createMediaDTU, getMediaDTU, getMediaDTUForViewer, canAccessMediaDTU, mediaShareTokenOk } from "../../lib/media-dtu.js";
 import { viewerMayStreamFull, pricedCreateOrCommercial, slicePreviewWindow } from "../../lib/media-preview-window.js";
+import { POLICY_VERSION } from "../../economy/policy-registry.js";
 
 // Settlement is what this file tests, so the live-money gate (economy/money-gate.js) is on here.
 process.env.CONCORD_MONEY_LIVE = "1";
@@ -181,7 +182,19 @@ describe("releases", () => {
     const b = await run("anim-release-buy", { id: rel.id }, fan);
     assert.equal(b.ok, true, b.error);
     assert.equal(wallet("lt-fan"), 3);
-    assert.equal(wallet("lt-maker"), 1.9); // 95% of 2 CC
+    assert.equal(wallet("lt-maker"), 1.88); // 94% of 2 CC (6% marketplace fee)
+    const credit = STATE.db.prepare(
+      "SELECT ref_id, amount, metadata_json FROM economy_ledger WHERE to_user_id = 'lt-maker' AND ref_id LIKE 'purchase:%' AND json_extract(metadata_json, '$.role') = 'credit'",
+    ).get();
+    assert.equal(credit?.amount, 1.88);
+    const saleRows = STATE.db.prepare(
+      "SELECT type, to_user_id, amount, metadata_json FROM economy_ledger WHERE ref_id = ?",
+    ).all(credit.ref_id);
+    const feeRow = saleRows.find((row) => row.type === "FEE");
+    assert.equal(feeRow?.amount, 0.12); // 6% of 2 CC
+    for (const row of saleRows) {
+      assert.equal(JSON.parse(row.metadata_json).policyVersion, POLICY_VERSION);
+    }
     assert.equal(viewerMayStreamFull(STATE, media(video), "lt-fan"), true);
     assert.match((await run("anim-release-buy", { id: rel.id }, fan)).result.error, /already in your library/);
     assert.match((await run("anim-release-buy", { id: rel.id }, maker)).result.error, /your own animation/);

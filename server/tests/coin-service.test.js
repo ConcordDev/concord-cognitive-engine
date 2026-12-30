@@ -19,6 +19,8 @@ import {
   getTreasuryEvents,
 } from "../economy/coin-service.js";
 
+process.env.CONCORD_MONEY_LIVE = "1";
+
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
 /**

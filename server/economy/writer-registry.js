@@ -246,6 +246,10 @@ export const WRITER_REGISTRY = Object.freeze([
   ["server/lib/gear-durability.js", "users-balance-column", 2, "free-or-gameplay"],
   ["server/lib/macro-billing.js", "chargeMacroCall", 3, "gated-money-off"],
   ["server/lib/macro-billing.js", "recordTransaction", 1, "gated-money-off"],
+  // Model-editor AI credits: conditional Sparks debit on reserve +
+  // refund credit on settle, each with its sparks_ledger row in the
+  // same transaction (lib/model-editor-routes.js reserve/settle).
+  ["server/lib/model-editor-routes.js", "users-balance-column", 2, "free-or-gameplay"],
   ["server/lib/oracle-engine.js", "distributeRoyalties", 1, "gated-money-off"],
   ["server/lib/player-corpse.js", "users-balance-column", 2, "free-or-gameplay"],
   ["server/lib/player-mail.js", "users-balance-column", 2, "free-or-gameplay"],

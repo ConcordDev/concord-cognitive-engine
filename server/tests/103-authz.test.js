@@ -25,6 +25,11 @@ import {
 import { up as upAuctions } from "../migrations/220_auction_house.js";
 import { up as upBuyOrders } from "../migrations/227_auction_buy_orders.js";
 import { up as upPriceHistory } from "../migrations/271_auction_price_history.js";
+import { setLedgerBalance } from "./lib/ledger-fund.js";
+import { getBalance } from "../economy/balances.js";
+import { POLICY_VERSION } from "../economy/policy-registry.js";
+
+process.env.CONCORD_MONEY_LIVE = "1";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -34,7 +39,14 @@ function freshDb() {
   upBuyOrders(db);
   upPriceHistory(db);
   db.exec(`
-    CREATE TABLE users (id TEXT PRIMARY KEY, concordia_credits REAL NOT NULL DEFAULT 0);
+    CREATE TABLE users (id TEXT PRIMARY KEY, username TEXT, concordia_credits REAL NOT NULL DEFAULT 0, sparks INTEGER NOT NULL DEFAULT 0);
+    CREATE TABLE sparks_ledger (id TEXT PRIMARY KEY, user_id TEXT, delta INTEGER, reason TEXT, world_id TEXT);
+    CREATE TABLE economy_ledger (
+      id TEXT PRIMARY KEY, type TEXT NOT NULL, from_user_id TEXT, to_user_id TEXT,
+      amount REAL NOT NULL, fee REAL NOT NULL DEFAULT 0, net REAL NOT NULL,
+      status TEXT NOT NULL DEFAULT 'complete', metadata_json TEXT DEFAULT '{}',
+      request_id TEXT, ip TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')), ref_id TEXT
+    );
     CREATE TABLE reward_ledger (id TEXT PRIMARY KEY, user_id TEXT, kind TEXT, amount_cc REAL, ts INTEGER, ref_id TEXT);
     CREATE TABLE dtus (id TEXT PRIMARY KEY, creator_id TEXT);
     CREATE TABLE player_inventory (
@@ -51,15 +63,23 @@ function freshDb() {
   return db;
 }
 
+// DTU sales settle in Concord Coin on the canonical ledger; inventory
+// (gameplay) sales settle in Sparks. Fund each rail the way it settles.
 function fund(db, userId, amount) {
+  db.prepare("INSERT OR IGNORE INTO users (id) VALUES (?)").run(userId);
+  setLedgerBalance(db, userId, amount);
+}
+function fundSparks(db, userId, amount) {
   db.prepare(`
-    INSERT INTO users (id, concordia_credits) VALUES (?, ?)
-    ON CONFLICT(id) DO UPDATE SET concordia_credits = concordia_credits + excluded.concordia_credits
+    INSERT INTO users (id, sparks) VALUES (?, ?)
+    ON CONFLICT(id) DO UPDATE SET sparks = excluded.sparks
   `).run(userId, amount);
 }
-
 function balance(db, userId) {
-  return db.prepare(`SELECT concordia_credits AS b FROM users WHERE id = ?`).get(userId)?.b ?? 0;
+  return getBalance(db, userId).balance;
+}
+function sparksBalance(db, userId) {
+  return db.prepare("SELECT sparks AS b FROM users WHERE id = ?").get(userId)?.b ?? 0;
 }
 
 function seedDtu(db, id, owner) {
@@ -113,7 +133,12 @@ describe("INC-103 — auction house authz", () => {
     assert.equal(placeBid(db, c.auctionId, "bidder", 20).ok, true);
     const s = settleAuction(db, c.auctionId, { reason: "manual" });
     assert.equal(s.ok, true);
-    assert.equal(balance(db, "alice"), 19, "seller gets bid minus 5% fee");
+    assert.equal(balance(db, "alice"), 18.8, "seller gets bid minus the 6% marketplace fee");
+    const feeRow = db.prepare(
+      "SELECT amount, metadata_json FROM economy_ledger WHERE ref_id = ? AND type = 'FEE'",
+    ).get(`auction_settle:${c.auctionId}`);
+    assert.equal(feeRow.amount, 1.2);
+    assert.equal(JSON.parse(feeRow.metadata_json).policyVersion, POLICY_VERSION);
     assert.equal(db.prepare(`SELECT creator_id FROM dtus WHERE id = ?`).get("dtu_a").creator_id, "bidder");
     assert.equal(db.prepare(`SELECT status FROM auctions WHERE id = ?`).get(c.auctionId).status, "sold");
   });
@@ -145,8 +170,8 @@ describe("INC-103 — auction house authz", () => {
   });
 
   it("buy-order fill requires the seller to own and deliver the inventory", () => {
-    fund(db, "buyer", 500);
-    fund(db, "seller", 0);
+    fundSparks(db, "buyer", 500);
+    fundSparks(db, "seller", 0);
     const placed = placeBuyOrder(db, "buyer", {
       worldId: "tunya",
       itemKind: "inventory",
@@ -160,15 +185,18 @@ describe("INC-103 — auction house authz", () => {
     const f = fillBuyOrder(db, placed.buyOrderId, "seller", 5);
     assert.equal(f.ok, false);
     assert.equal(f.error, "insufficient_inventory");
-    assert.equal(balance(db, "buyer"), 500 - 50, "escrow untouched");
-    assert.equal(balance(db, "seller"), 0, "seller not paid");
+    assert.equal(sparksBalance(db, "buyer"), 500 - 50, "escrow untouched");
+    assert.equal(sparksBalance(db, "seller"), 0, "seller not paid");
 
     // After stocking the seller, the same order fills and transfers the item.
     seedInventory(db, "seller", "herb", 10);
     const f2 = fillBuyOrder(db, placed.buyOrderId, "seller", 5);
     assert.equal(f2.ok, true);
     assert.equal(f2.payment, 25);
-    assert.equal(balance(db, "seller"), 25);
+    // 6% marketplace fee on 25 Sparks rounds to 2; seller keeps 23.
+    assert.equal(f2.platformFee, 2);
+    assert.equal(f2.sellerPayout, 23);
+    assert.equal(sparksBalance(db, "seller"), 23);
     assert.equal(db.prepare(`SELECT quantity FROM player_inventory WHERE user_id = ? AND item_id = ?`).get("seller", "herb").quantity, 5);
     assert.equal(db.prepare(`SELECT quantity FROM player_inventory WHERE user_id = ? AND item_id = ?`).get("buyer", "herb").quantity, 5);
   });
@@ -183,7 +211,7 @@ describe("INC-103 — auction house authz", () => {
   });
 
   it("listOpenBuyOrders returns the public buy-order book", () => {
-    fund(db, "buyer", 500);
+    fundSparks(db, "buyer", 500);
     placeBuyOrder(db, "buyer", {
       worldId: "tunya",
       itemKind: "inventory",
@@ -197,8 +225,8 @@ describe("INC-103 — auction house authz", () => {
   });
 
   it("buy-order fill succeeds when seller inventory row has id=NULL", () => {
-    fund(db, "buyer", 500);
-    fund(db, "seller", 0);
+    fundSparks(db, "buyer", 500);
+    fundSparks(db, "seller", 0);
     // Live rows have a nullable `id` column and PK on (user_id, item_id).
     db.prepare(`INSERT INTO player_inventory (user_id, item_id, quantity) VALUES (?, ?, ?)`).run("seller", "herb", 10);
 
@@ -214,6 +242,10 @@ describe("INC-103 — auction house authz", () => {
     const f = fillBuyOrder(db, placed.buyOrderId, "seller", 6);
     assert.equal(f.ok, true, JSON.stringify(f));
     assert.equal(f.payment, 30);
+    // 6% of 30 Sparks rounds to 2; seller keeps 28.
+    assert.equal(f.platformFee, 2);
+    assert.equal(f.sellerPayout, 28);
+    assert.equal(sparksBalance(db, "seller"), 28);
     assert.equal(db.prepare(`SELECT quantity FROM player_inventory WHERE user_id = ? AND item_id = ?`).get("seller", "herb").quantity, 4, "seller loses 6 units");
     // buyer had no row — INSERT path must create one
     assert.equal(db.prepare(`SELECT quantity FROM player_inventory WHERE user_id = ? AND item_id = ?`).get("buyer", "herb").quantity, 6, "buyer gains 6 units");

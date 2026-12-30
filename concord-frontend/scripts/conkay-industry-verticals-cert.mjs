@@ -16,7 +16,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { execSync } from 'node:child_process';
+import { execFileSync, execSync } from 'node:child_process';
 
 import { buildMolecularCad } from '../../server/lib/conkay/verticals/molecular-cad.js';
 import { runHospitalOpsCert } from '../../server/lib/conkay/verticals/hospital-ops.js';
@@ -37,15 +37,18 @@ fs.mkdirSync(OUT_DIR, { recursive: true });
 fs.mkdirSync(PROOF_DIR, { recursive: true });
 
 function diskFreeGb() {
+  // execFileSync with an argv array — the home path is never shell-parsed.
+  const dfLastLine = (flag) => execFileSync('df', [flag, os.homedir()], { encoding: 'utf8' })
+    .trim().split('\n').pop() || '';
   try {
-    const out = execSync(`df -g ${os.homedir()} | tail -1`, { encoding: 'utf8' });
+    const out = dfLastLine('-g');
     const parts = out.trim().split(/\s+/);
     // macOS df -g: Filesystem Size Used Avail % iused ifree % mounted
     const avail = Number(parts[3]);
     return Number.isFinite(avail) ? avail : null;
   } catch {
     try {
-      const out = execSync(`df -h ${os.homedir()} | tail -1`, { encoding: 'utf8' });
+      const out = dfLastLine('-h');
       const m = out.match(/\s(\d+)Gi?\s+(\d+)%/);
       // fallback parse Avail column
       const parts = out.trim().split(/\s+/);

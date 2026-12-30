@@ -3,8 +3,11 @@
 // named in DIRECT_CALL_EXCEPTIONS. Before this pass: 12 families taught
 // 21/134 graph-capable solvers counted via index.js, 113 untaught
 // (2026-12-20 inventory; bracket.plate was domain-only, surface 168).
-// Now one count everywhere: 171 = 138 graph-capable taught + 33 direct.
-// A new solver with no family and no named exception fails here.
+// Now one count everywhere: 173 = 140 graph-capable (138 taught + the
+// graph-only engineering.tolerance-stack / engineering.calc-sheet, read
+// from props.toleranceStack / props.calcSheet) + 33 direct.
+// A new solver with no family and no named exception fails here; the two
+// engineering solvers above are the only named graph-only exceptions.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { FAMILIES, taughtSolverIds, DIRECT_CALL_EXCEPTIONS, selectFamilies } from "../lib/conkay/build/catalogue.js";
@@ -15,21 +18,25 @@ import { getSolver } from "../lib/conkay/physics/registry.js";
 
 const isDirect = (id) => /^\(\)\s*=>\s*\[\]/.test(String(getSolver(id).targets).trim());
 
-test("every graph solver is taught or a named exception; counts at source", () => {
+test("every graph solver is taught, a named exception, or named graph-only; counts at source", () => {
   const c = catalogueCount();
   assert.equal(BEFORE.taught, 21);
-  assert.equal(c.registrySolvers, 171);
-  assert.equal(c.graphCapable, 138);
+  assert.equal(c.registrySolvers, 173);
+  assert.equal(c.graphCapable, 140);
   assert.equal(c.directCall, 33);
   assert.equal(c.families, 27);
   assert.equal(c.taught, 138);
   assert.equal(c.taughtUnique, 138, "no solver taught by two families");
-  assert.deepEqual(c.untaughtGraph, [], "0 untaught graph solvers");
-  assert.deepEqual(c.unaccounted, [], "every solver taught or named exception");
+  const graphOnly = ["engineering.calc-sheet", "engineering.tolerance-stack"];
+  assert.deepEqual([...c.untaughtGraph].sort(), graphOnly,
+    "only the props.calcSheet / props.toleranceStack solvers are untaught graph solvers");
+  assert.deepEqual([...c.unaccounted].sort(), graphOnly,
+    "every other solver taught or named exception");
   const taught = new Set(taughtSolverIds());
   const exceptions = new Set(DIRECT_CALL_EXCEPTIONS.map((e) => e.id));
   for (const s of listSolvers()) {
     if (isDirect(s.id)) assert.ok(exceptions.has(s.id) && !taught.has(s.id), `${s.id}: direct-call must be a named exception, not taught`);
+    else if (graphOnly.includes(s.id)) assert.ok(!taught.has(s.id) && !exceptions.has(s.id), `${s.id}: graph-only, not taught or a direct exception`);
     else assert.ok(taught.has(s.id) && !exceptions.has(s.id), `${s.id}: graph solver must be taught`);
   }
   for (const e of DIRECT_CALL_EXCEPTIONS) assert.ok(e.reason?.length > 10, `${e.id}: exception needs a reason`);

@@ -19,9 +19,8 @@
 //      `listForgeAppOnMarketplace`'s own behavior end-to-end; this file
 //      closes that gap.
 //
-// Money note: fee/royalty constants (platformFee 5%, creatorPool 95%) are
-// constitutional invariants (CLAUDE.md) and are NOT touched by this fix or
-// this test — the assertions below only prove the existing math applies
+// Money note: the fee is the ruled 6% flat total from the policy
+// registry — the assertions below only prove that math applies
 // correctly to a forge-minted DTU, same as it does to any other DTU.
 //
 // Run: node --test server/tests/forge-marketplace-purchase-e2e.test.js
@@ -33,6 +32,7 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { macroRuntime, load } from "./depth/_harness.js";
 import { mintForgeAppAsDtu, listForgeAppOnMarketplace } from "../lib/forge-marketplace.js";
+import { POLICY_VERSION } from "../economy/policy-registry.js";
 
 // Settlement subject: paid purchases must settle here, so money is
 // explicitly ON for this file only (economy/money-gate.js; default OFF).
@@ -68,7 +68,7 @@ describe("forge-marketplace listing e2e — mint -> list (real macro) -> purchas
     };
   });
 
-  it("a forge app minted + listed via the FIXED listForgeAppOnMarketplace is genuinely purchasable, with the correct 95/5 split", async () => {
+  it("a forge app minted + listed via the FIXED listForgeAppOnMarketplace is genuinely purchasable, with the correct 94/6 split", async () => {
     const sellerId = ctx.actor.userId;
     seedUser(db, sellerId);
 
@@ -122,18 +122,26 @@ describe("forge-marketplace listing e2e — mint -> list (real macro) -> purchas
     assert.equal(purchase.ok, true, `purchase failed: ${purchase.error}`);
     assert.equal(purchase.price, 10);
 
-    // Constitutional split: 95% creatorPool / 5% platformFee. This forge DTU
+    // Ruled split: 94% net to the seller / 6% platform fee. This forge DTU
     // carries no `lineage.parents` in the STATE.dtus shape (the SQL-shadow
     // hydrator only populates lineage from the "body_json" write shape,
     // which mintForgeAppAsDtu's "data" shape doesn't use — see
     // dtu-shadow-hydrate.js's header comment) — so the ancestor-royalty walk
-    // is correctly empty and the full 95% creator pool goes to the seller,
+    // is correctly empty and the full 94% net goes to the seller,
     // same as the sibling marketplace-sql-shadow-hydration.test.js assertion
     // for this exact DTU shape.
     assert.equal(purchase.breakdown.royaltiesPaid.length, 0);
-    assert.equal(purchase.breakdown.platformFee, 0.5);   // 10 * 0.05
-    assert.equal(purchase.breakdown.sellerReceived, 9.5); // 10 * 0.95
-    assert.equal(bal(STATE, sellerId) - sellerBefore, 9.5, "seller wallet actually credited the 95% pool");
+    assert.equal(purchase.breakdown.platformFee, 0.6);    // 10 * 0.06
+    assert.equal(purchase.breakdown.sellerReceived, 9.4); // 10 * 0.94
+    assert.equal(purchase.breakdown.royaltyQuote.policyVersion, POLICY_VERSION);
+    const saleRows = STATE.db.prepare(
+      "SELECT metadata_json FROM economy_ledger WHERE ref_id = ?",
+    ).all(`purchase:${purchase.purchasedDtuId}`);
+    assert.ok(saleRows.length > 0, "settlement rows carry the purchase ref_id");
+    for (const row of saleRows) {
+      assert.equal(JSON.parse(row.metadata_json).policyVersion, POLICY_VERSION);
+    }
+    assert.equal(bal(STATE, sellerId) - sellerBefore, 9.4, "seller wallet actually credited the 94% net");
     assert.equal(bal(STATE, buyer), 100 - 10, "buyer wallet actually debited the full price");
 
     // The purchased clone is a real, independent STATE.dtus entry carrying

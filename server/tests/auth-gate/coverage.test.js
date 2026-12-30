@@ -165,27 +165,42 @@ function stopServer(child) {
 }
 
 async function probeTool(base, toolName, timeoutMs = 10000) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const res = await fetch(`${base}/mcp/call`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-Trace-Id": `cov-${toolName}-${Date.now()}` },
-      body: JSON.stringify({ tool: toolName, args: {} }),
-      signal: controller.signal,
-    });
-    return await res.json();
-  } finally {
-    clearTimeout(timer);
+  // Admission control (lib/mcp-call-guard.js) sheds excess concurrent
+  // calls with 503 busy_retry and rate-limits with 429 BEFORE AuthGate
+  // runs — the tool never executes, so that response is neither a
+  // bypass nor a pass. Retry shed probes until the call is admitted;
+  // only the admitted response is judged for auth_gate_mode. (This is
+  // what intermittently flagged sentinel_health_snapshot: an anonymous
+  // organ tool arriving while the per-actor concurrency slots were
+  // held by other slow organ probes.)
+  for (let attempt = 0; ; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    let body;
+    try {
+      const res = await fetch(`${base}/mcp/call`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Trace-Id": `cov-${toolName}-${Date.now()}` },
+        body: JSON.stringify({ tool: toolName, args: {} }),
+        signal: controller.signal,
+      });
+      body = await res.json();
+      const shed = res.status === 503 && body?.code === "busy_retry";
+      const rateLimited = res.status === 429 && body?.error === "rate_limited";
+      if ((!shed && !rateLimited) || attempt >= 20) return body;
+    } finally {
+      clearTimeout(timer);
+    }
+    await new Promise((r) => setTimeout(r, 300 + attempt * 150));
   }
 }
 
 // Bounded-concurrency map — 118+ tools probed sequentially at up to 10s
 // each could take 20 minutes; most calls resolve in milliseconds (this is
 // a dispatch-shape check, not a behavioral one), so a handful of genuinely
-// slow/hanging tools shouldn't gate the other ~110 fast ones. CONCURRENCY=12
-// keeps this comfortably under the describe block's 300s timeout even if
-// several tools hit their full per-call timeout.
+// slow/hanging tools shouldn't gate the other ~110 fast ones. Concurrency
+// stays at the /mcp/call per-actor admission cap (4, lib/mcp-call-guard.js)
+// so probes are admitted instead of shed; probeTool also retries sheds.
 async function mapWithConcurrency(items, concurrency, fn) {
   const results = new Array(items.length);
   let next = 0;
@@ -242,7 +257,7 @@ describe("F0.7 — Universal AuthGate coverage", { timeout: 300000 }, () => {
   it("every non-protected tool reports auth_gate_mode (bypass = 0) and resolves ALLOW or DENY", async () => {
     const toolsToProbe = MCP_TOOLS.filter((t) => !PROTECTED_TOOLS.has(t.name));
 
-    const outcomes = await mapWithConcurrency(toolsToProbe, 12, async ({ name: tool }) => {
+    const outcomes = await mapWithConcurrency(toolsToProbe, 4, async ({ name: tool }) => {
       try {
         return { tool, r: await probeTool(base, tool) };
       } catch (e) {
