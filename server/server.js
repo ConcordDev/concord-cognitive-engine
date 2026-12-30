@@ -94,6 +94,7 @@ import { normalizeTagList, sanitizeDtuTags, scrubStoredTags } from "./lib/dtu-ta
 import { collectPaginatedEvents, emptyEventsPage } from "./lib/events-page.js";
 import { humanMacroAclDenial } from "./lib/macro-acl-human-gate.js";
 import { macroGateFor } from "./lib/macro-acl-human-gate.js";
+import { apiKeyActorScopes, apiKeyCanWriteHttp, normalizeLegacyPermissionScopes, normalizeSelfServeScopes, parseStoredApiKeyScopes, SELF_SERVE_API_KEY_LIMIT } from "./lib/self-serve-api-keys.js";
 import { forumModDenial } from "./lib/forum-mod-gate.js";
 import { personaCreateDenial, personaModifyDenial, personaListVisible, personaPromptVisible, personaRosterPutDenial } from "./lib/persona-legacy-gate.js";
 import { lensUpdateDenial, lensOwnerlessDenial, isOwnerlessArtifact } from "./lib/lens-update-gate.js";
@@ -7485,7 +7486,7 @@ const AuthDB = {
           email: row.email,
           passwordHash: row.password_hash,
           role: row.role,
-          scopes: JSON.parse(row.scopes),
+          scopes: parseStoredApiKeyScopes(row.scopes),
           createdAt: row.created_at,
           lastLoginAt: row.last_login_at,
           brainMode: row.brain_mode === "high_power" ? "high_power" : "private"
@@ -7511,7 +7512,7 @@ const AuthDB = {
           email: row.email,
           passwordHash: row.password_hash,
           role: row.role,
-          scopes: JSON.parse(row.scopes),
+          scopes: parseStoredApiKeyScopes(row.scopes),
           createdAt: row.created_at,
           lastLoginAt: row.last_login_at,
           brainMode: row.brain_mode === "high_power" ? "high_power" : "private"
@@ -7535,7 +7536,7 @@ const AuthDB = {
           email: row.email,
           passwordHash: row.password_hash,
           role: row.role,
-          scopes: JSON.parse(row.scopes),
+          scopes: parseStoredApiKeyScopes(row.scopes),
           createdAt: row.created_at,
           lastLoginAt: row.last_login_at
         };
@@ -7635,7 +7636,52 @@ const AuthDB = {
       stmt.run(keyData.id, keyData.userId, keyData.name, keyData.keyHash, keyData.keyPrefix, JSON.stringify(keyData.scopes), keyData.createdAt, keyData.lastUsedAt);
     }
     AUTH.apiKeys.set(keyData.keyHash, keyData);
-    saveAuthData();
+    try {
+      saveAuthData();
+    } catch (error) {
+      AUTH.apiKeys.delete(keyData.keyHash);
+      if (db) {
+        try { db.prepare("DELETE FROM api_keys WHERE id = ? AND user_id = ?").run(keyData.id, keyData.userId); } catch { /* preserve original error */ }
+      }
+      throw error;
+    }
+  },
+
+  rotateApiKey(oldKeyId, userId, keyData) {
+    if (db) {
+      const rotate = db.transaction(() => {
+        const retired = db.prepare("UPDATE api_keys SET is_active = 0 WHERE id = ? AND user_id = ? AND is_active = 1").run(oldKeyId, userId);
+        if (retired.changes !== 1) return false;
+        db.prepare(`
+          INSERT INTO api_keys (id, user_id, name, key_hash, key_prefix, scopes, created_at, last_used_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        `).run(keyData.id, keyData.userId, keyData.name, keyData.keyHash, keyData.keyPrefix, JSON.stringify(keyData.scopes), keyData.createdAt, keyData.lastUsedAt);
+        return true;
+      });
+      if (!rotate()) return false;
+      for (const [hash, existing] of AUTH.apiKeys) {
+        if (existing.id === oldKeyId && existing.userId === userId) AUTH.apiKeys.delete(hash);
+      }
+      AUTH.apiKeys.set(keyData.keyHash, keyData);
+      try { saveAuthData(); } catch { /* DB row is authoritative; stale map entries were removed above */ }
+      return true;
+    }
+    let oldHash = null;
+    for (const [hash, existing] of AUTH.apiKeys) {
+      if (existing.id === oldKeyId && existing.userId === userId) oldHash = hash;
+    }
+    if (!oldHash) return false;
+    const oldKey = AUTH.apiKeys.get(oldHash);
+    AUTH.apiKeys.delete(oldHash);
+    AUTH.apiKeys.set(keyData.keyHash, keyData);
+    try {
+      saveAuthData();
+    } catch (error) {
+      AUTH.apiKeys.delete(keyData.keyHash);
+      AUTH.apiKeys.set(oldHash, oldKey);
+      throw error;
+    }
+    return true;
   },
 
   getApiKeyByHash(keyHash) {
@@ -7649,7 +7695,7 @@ const AuthDB = {
           name: row.name,
           keyHash: row.key_hash,
           keyPrefix: row.key_prefix,
-          scopes: JSON.parse(row.scopes),
+          scopes: parseStoredApiKeyScopes(row.scopes),
           createdAt: row.created_at,
           lastUsedAt: row.last_used_at
         };
@@ -7679,7 +7725,7 @@ const AuthDB = {
         userId: row.user_id,
         name: row.name,
         keyPrefix: row.key_prefix,
-        scopes: JSON.parse(row.scopes),
+        scopes: parseStoredApiKeyScopes(row.scopes),
         createdAt: row.created_at,
         lastUsedAt: row.last_used_at
       }));
@@ -7695,8 +7741,15 @@ const AuthDB = {
 
   deleteApiKey(keyId, userId) {
     if (db) {
-      const stmt = db.prepare("UPDATE api_keys SET is_active = 0 WHERE id = ? AND user_id = ?");
-      return stmt.run(keyId, userId).changes > 0;
+      const stmt = db.prepare("UPDATE api_keys SET is_active = 0 WHERE id = ? AND user_id = ? AND is_active = 1");
+      const deleted = stmt.run(keyId, userId).changes > 0;
+      if (deleted) {
+        for (const [hash, keyData] of AUTH.apiKeys) {
+          if (keyData.id === keyId && keyData.userId === userId) AUTH.apiKeys.delete(hash);
+        }
+        try { saveAuthData(); } catch { /* DB row is authoritative */ }
+      }
+      return deleted;
     }
     for (const [hash, keyData] of AUTH.apiKeys) {
       if (keyData.id === keyId && keyData.userId === userId) {
@@ -7717,7 +7770,7 @@ const AuthDB = {
         name: row.name,
         keyHash: row.key_hash,
         keyPrefix: row.key_prefix,
-        scopes: JSON.parse(row.scopes),
+        scopes: parseStoredApiKeyScopes(row.scopes),
         createdAt: row.created_at,
         lastUsedAt: row.last_used_at
       }));
@@ -9347,6 +9400,11 @@ function authMiddleware(req, res, next) {
         req.user = user;
         req.apiKeyData = keyData;
         req.authMethod = "apiKey";
+        if (!["GET", "HEAD", "OPTIONS"].includes(req.method)
+          && req.path !== "/mcp" && !req.path.startsWith("/mcp/")
+          && !apiKeyCanWriteHttp(keyData.scopes)) {
+          return res.status(403).json({ ok: false, error: "api_key_read_only" });
+        }
         auditLog("auth", "api_key_used", { userId: user.id, keyName: keyData.name, ip: req.ip });
         try { _markActivity({ authed: true }); } catch (_e) { /* best-effort */ }
         return _sovereignGate();
@@ -9566,7 +9624,8 @@ if (z) {
 
   schemas.apiKeyCreate = z.object({
     name: z.string().min(1).max(100),
-    scopes: z.array(z.string()).optional().default(["read"])
+    scopes: z.array(z.string().max(50)).max(4).optional(),
+    expiresAt: z.string().max(64).optional()
   });
 
   schemas.changePassword = z.object({
@@ -11733,6 +11792,7 @@ async function tryInitWebSockets(server) {
         // `.github/workflows/codeql.yml`.
         for (const keyData of AuthDB.getAllApiKeys()) {
           if (keyData.keyHash && verifyApiKey(apiKey, keyData.keyHash)) {
+            if (!apiKeyCanWriteHttp(keyData.scopes)) return null;
             const u = AuthDB.getUser(keyData.userId);
             if (u) return { userId: u.id, authMethod: "apiKey" };
           }
@@ -11815,6 +11875,7 @@ async function tryInitWebSockets(server) {
       const allKeys = AuthDB.getAllApiKeys();
       for (const keyData of allKeys) {
         if (keyData.keyHash && verifyApiKey(apiKey, keyData.keyHash)) {
+          if (!apiKeyCanWriteHttp(keyData.scopes)) return next(new Error("api_key_read_only"));
           const user = AuthDB.getUser(keyData.userId);
           if (user) {
             socket.data.userId = user.id;
@@ -19852,6 +19913,7 @@ function makeCtx(req=null) {
       path: req.path,
       override: (req.query && (req.query.override === "1" || req.query.override === "true")) ? true : false,
       founderSecret: req.get("x-founder-secret") || "",
+      authMethod: req.authMethod || null,
       at: nowISO()
     } : null,
     // Stamp the caller onto STATE.logs so log.list can hide other
@@ -39461,13 +39523,28 @@ register("auth","whoami", (ctx, _input) => {
 
 register("auth","createApiKey", (ctx, input) => {
   const actor = ctx.actor;
-  const scopes = Array.isArray(input.scopes) && input.scopes.length ? input.scopes : ["read"];
-  const rawKey = crypto.randomBytes(24).toString("hex");
-  const keyId = uid("key");
-  const obj = { id:keyId, keyHash: sha256Hex(rawKey), userId: actor.userId, orgId: actor.orgId, scopes, createdAt: nowISO(), revokedAt: null };
-  STATE.apiKeys.set(keyId, obj);
-  saveStateDebounced();
-  return { ok:true, apiKey: rawKey, keyId, scopes };
+  if (!actor?.userId || actor.userId === "anon"
+    || (ctx.reqMeta?.authMethod !== "cookie" && ctx.reqMeta?.authMethod !== "jwt")) {
+    return { ok:false, error:"person_session_required" };
+  }
+  if (input?.expiresAt !== undefined) return { ok:false, error:"expiry_not_supported" };
+  const requested = Array.isArray(input?.scopes)
+    ? input.scopes.map((scope) => scope === "read" ? "concord:read" : scope === "write" ? "concord:write" : scope)
+    : input?.scopes;
+  const normalized = normalizeSelfServeScopes(requested);
+  if (!normalized.ok) return { ok:false, error:normalized.error };
+  if (AuthDB.getApiKeysByUser(actor.userId).length >= SELF_SERVE_API_KEY_LIMIT) {
+    return { ok:false, error:"max_keys_reached", limit:SELF_SERVE_API_KEY_LIMIT };
+  }
+  const rawKey = generateApiKey();
+  const keyId = uid("apikey");
+  const name = String(input?.name || "API key").trim().slice(0, 100) || "API key";
+  AuthDB.createApiKey({
+    id:keyId, userId:actor.userId, name, keyHash:hashApiKey(rawKey),
+    keyPrefix:rawKey.slice(0, 8), scopes:normalized.scopes,
+    createdAt:nowISO(), lastUsedAt:null,
+  });
+  return { ok:true, apiKey: rawKey, keyId, scopes:normalized.scopes };
 }, { summary:"Create a new API key for current actor (returns plaintext once)." });
 
 register("org","create", (ctx, input) => {
@@ -42033,7 +42110,9 @@ app.use((req, res, next) => {
         orgId: "default",
         role: req.user.role || "member",
         username: req.user.username || null,
-        scopes: Array.isArray(req.user.scopes) && req.user.scopes.length ? req.user.scopes : ["read", "write"],
+        scopes: req.authMethod === "apiKey" && req.apiKeyData
+          ? apiKeyActorScopes(req.apiKeyData.scopes)
+          : (Array.isArray(req.user.scopes) && req.user.scopes.length ? req.user.scopes : ["read", "write"]),
         // Private/High Power Mode (migration 397). makeCtx prefers req.actor
         // over req.user, so without this every authenticated HTTP macro
         // (chat.respond included) saw brainMode undefined -> "private" and
@@ -60066,8 +60145,18 @@ function requireApiKey() {
       return res.status(401).json({ error: "Valid API key required (Bearer ck_...)" });
     }
     const apiKeys = STATE.apiKeys || new Map();
-    const found = Array.from(apiKeys.values()).find(k => k.key === token && k.active !== false);
+    let found = Array.from(apiKeys.values()).find(k => k.key === token && k.active !== false);
+    if (!found) {
+      const incomingHash = hashApiKey(token);
+      const row = AuthDB.getAllApiKeys().find(k => k.keyHash && k.keyHash === incomingHash);
+      if (row) {
+        found = { id: row.id, userId: row.userId, scopes: row.scopes, role: AuthDB.getUser(row.userId)?.role || "member" };
+      }
+    }
     if (!found) return res.status(401).json({ error: "Invalid API key" });
+    if (req.user?.id && req.user.id !== found.userId) {
+      return res.status(403).json({ error: "api_key_owner_mismatch" });
+    }
     req.apiKey = found;
     next();
   };
@@ -60118,6 +60207,9 @@ function _sanitizeApiInput(body) {
 }
 
 app.post("/api/v1/lens/:domain/:action", requireApiKey(), async (req, res) => {
+  if (!apiKeyCanWriteHttp(req.apiKey.scopes || req.apiKey.permissions)) {
+    return res.status(403).json({ error: "api_key_read_only" });
+  }
   const { domain, action } = req.params;
   const userId = req.apiKey.userId;
 
@@ -60142,7 +60234,7 @@ app.post("/api/v1/lens/:domain/:action", requireApiKey(), async (req, res) => {
         id: userId,
         orgId: "api",
         role: req.apiKey.role || "member",
-        scopes: Array.isArray(req.apiKey.scopes) ? req.apiKey.scopes : ["read", "write"],
+        scopes: apiKeyActorScopes(req.apiKey.scopes || req.apiKey.permissions),
       },
       reqMeta: {
         path: req.path,
@@ -60173,42 +60265,74 @@ app.post("/api/v1/lens/:domain/:action", requireApiKey(), async (req, res) => {
 
 app.post("/api/v1/keys/create", requireAuth(), validate("apiV1KeyCreate"), (req, res) => {
   try {
-    const key = {
-      id: generateRequestId(),
+    if (req.authMethod !== "cookie" && req.authMethod !== "jwt") {
+      return res.status(403).json({ ok: false, error: "person_session_required" });
+    }
+    const input = req.validated || req.body || {};
+    const normalized = normalizeLegacyPermissionScopes(input.permissions);
+    if (!normalized.ok) return res.status(400).json({ ok: false, error: normalized.error });
+    if (AuthDB.getApiKeysByUser(req.user.id).length >= SELF_SERVE_API_KEY_LIMIT) {
+      return res.status(409).json({ ok: false, error: "max_keys_reached", limit: SELF_SERVE_API_KEY_LIMIT });
+    }
+    const rawKey = generateApiKey();
+    const row = {
+      id: uid("apikey"),
       userId: req.user.id,
-      key: `ck_${crypto.randomBytes(32).toString("hex")}`,
-      name: req.body.name || "Default",
-      permissions: req.body.permissions || ["read", "execute"],
-      rateLimit: 60,
-      active: true,
+      name: String(input.name || "Default").trim().slice(0, 100) || "Default",
+      keyHash: hashApiKey(rawKey),
+      keyPrefix: rawKey.slice(0, 8),
+      scopes: normalized.scopes,
       createdAt: nowISO(),
+      lastUsedAt: null,
     };
-    STATE.apiKeys = STATE.apiKeys || new Map();
-    STATE.apiKeys.set(key.id, key);
-    saveStateDebounced();
-    res.json({ ok: true, key: key.key, id: key.id });
+    AuthDB.createApiKey(row);
+    auditLog("api_key", "created", { userId: req.user.id, keyId: row.id, keyName: row.name, scopes: normalized.scopes, ip: req.ip });
+    res.status(201).json({ ok: true, key: rawKey, id: row.id, scopes: normalized.scopes });
   } catch (e) {
-    res.status(500).json({ ok: false, error: String(e?.message || e) });
+    res.status(500).json({ ok: false, error: "key_create_failed" });
   }
 });
 
 app.get("/api/v1/keys", requireAuth(), (req, res) => {
-  const userId = req.user.id;
-  const keys = Array.from((STATE.apiKeys || new Map()).values())
-    .filter(k => k.userId === userId)
-    .map(k => ({ id: k.id, name: k.name, keyPreview: k.key.slice(0, 10) + "...", createdAt: k.createdAt, active: k.active }));
-  res.json({ ok: true, keys });
+  if (req.authMethod !== "cookie" && req.authMethod !== "jwt") {
+    return res.status(403).json({ ok: false, error: "person_session_required" });
+  }
+  const durable = AuthDB.getApiKeysByUser(req.user.id).map(k => ({
+    id: k.id, name: k.name, keyPreview: `${String(k.keyPrefix || "").replace(/\.\.\.$/, "")}...`,
+    scopes: parseStoredApiKeyScopes(k.scopes) || [], createdAt: k.createdAt, active: true,
+  }));
+  const durableIds = new Set(durable.map(k => k.id));
+  const legacy = Array.from((STATE.apiKeys || new Map()).values())
+    .filter(k => k.userId === req.user.id && !durableIds.has(k.id))
+    .map(k => ({
+      id: k.id, name: k.name || "Legacy key",
+      keyPreview: k.key ? `${String(k.key).slice(0, 10)}...` : `${String(k.keyPrefix || "").slice(0, 10)}...`,
+      scopes: parseStoredApiKeyScopes(k.scopes || k.permissions) || [],
+      createdAt: k.createdAt || null, active: k.active !== false && !k.revokedAt, legacy: true,
+    }));
+  res.json({ ok: true, keys: [...durable, ...legacy] });
 });
 
 app.delete("/api/v1/keys/:keyId", requireAuth(), (req, res) => {
   try {
+    if (req.authMethod !== "cookie" && req.authMethod !== "jwt") {
+      return res.status(403).json({ ok: false, error: "person_session_required" });
+    }
+    if (AuthDB.deleteApiKey(req.params.keyId, req.user.id)) {
+      auditLog("api_key", "deleted", { userId: req.user.id, keyId: req.params.keyId, ip: req.ip });
+      return res.json({ ok: true });
+    }
     const key = STATE.apiKeys?.get(req.params.keyId);
-    if (!key || key.userId !== req.user.id) return res.status(404).json({ ok: false });
+    if (!key || key.userId !== req.user.id || key.active === false || key.revokedAt) {
+      return res.status(404).json({ ok: false, error: "key_not_found" });
+    }
     key.active = false;
+    key.revokedAt = nowISO();
     saveStateDebounced();
+    auditLog("api_key", "deleted", { userId: req.user.id, keyId: req.params.keyId, ip: req.ip });
     res.json({ ok: true });
   } catch (e) {
-    res.status(500).json({ ok: false, error: String(e?.message || e) });
+    res.status(500).json({ ok: false, error: "key_delete_failed" });
   }
 });
 
@@ -83132,6 +83256,7 @@ async function _godotVerifyApiKeyPair(apiKey) {
   try {
     for (const keyData of AuthDB.getAllApiKeys()) {
       if (keyData.keyHash && verifyApiKey(apiKey, keyData.keyHash)) {
+        if (!apiKeyCanWriteHttp(keyData.scopes)) return null;
         return { userId: keyData.userId };
       }
     }
