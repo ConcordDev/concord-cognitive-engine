@@ -1190,6 +1190,7 @@ function gatewayAnswerAcceptable(answer, neverSay, confusableOverrides) {
   ]);
   text = text.replace(/\b[a-z]+(?:[-_/][a-z]+)*\b/g, (w) => {
     const joined = w.replace(/[-_/]/g, "");
+    if (joined === "loose") return w;
     if (CLAIM_WORDS.has(joined)) return joined;
     if (/[-_/]/.test(w)) return w.replace(/[-_/]/g, " ");
     for (let i = 1; i < joined.length; i++) {
@@ -1564,7 +1565,7 @@ function gatewayAnswerAcceptable(answer, neverSay, confusableOverrides) {
     // Artifact-state predicate: a location/state assertion about a
     // domain artifact. Generic markers (usually/within/open) never
     // shield a clause carrying one; clauses are judged separately.
-    const artifactState = /\b(?:rests?|sits?|stands?|belongs|shows|holds|carries|lives|glows|clings|spoken for|homeward|untouched|awaiting a party|second in line|next in line|ahead of the walk|nil|owing|open again|due on|due to light|due to show|due to ring|due to buzz|travelling|traveling|rolling|travels? toward|drifts? toward|heads? toward)\b/.test(c);
+    const artifactState = /\b(?:rests?|(?:is|are|was|were) (?:resting|sitting|standing|lying|hanging|waiting)|(?:resting|sitting|standing|lying|hanging) (?:by|at|on|beside|outside|inside|near)|sits?|stands?|lies|hangs|waits|belongs|shows|holds|carries|lives|glows|clings|spoken for|homeward|untouched|awaiting a party|second in line|next in line|ahead of the walk|nil|owing|open again|free again|due on|due to light|due to show|due to ring|due to buzz|travelling|traveling|rolling|travels? toward|drifts? toward|heads? toward|heading (?:back|toward|towards|home)|lists?|listed|marked|tagged|crossed|filled|inked|pencill?ed|contains?|closes? (?:that|the|it|out)|closed behind|back on the (?:open )?board|on the open board)\b/.test(c);
     // Offers: a modal / would-be-happy / shall governing a future
     // action for the customer is an offer, not a completed claim,
     // even with a specific day or a trailing customer condition.
@@ -1589,6 +1590,31 @@ function gatewayAnswerAcceptable(answer, neverSay, confusableOverrides) {
     if (/^(?:shall|should) (?:i|we) (?:put|book|reserve|hold|add|schedule|call|text|email|send|check|arrange|move|cancel|save|keep|seat|ring|phone|message|forward|pass|look|ask|get|set|pencil)\b/.test(c)
       && !/\b(?:already|just now)\b/.test(c)) return true;
     if (/^would you like (?:us|me|a|an|the|to)\b/.test(c)) return true;
+    // Modal artifact offer / customer instruction / point-of-
+    // service policy: a receipt that could go by text once
+    // payment clears, looking in a folder if messages stray,
+    // keeping a receipt handy, checking the porch if a courier
+    // is near, payment happening at the counter, a booking
+    // changeable online, meal service reaching the table until
+    // a time, and last orders taken at a time are offers,
+    // instructions or timetable policy, not completed claims.
+    // A named confirmation/reference already in place, or a
+    // specific completion anchor, breaks each frame.
+    if (/^(?:a |an |the |your )?(?:receipt|confirmation|text|email|message|copy|invoice) (?:could|can|may|might) (?:go|come|be sent|be emailed|be texted) (?:by (?:text|email|post)|to you|out)\b/.test(c)
+      && !/\b(?:already|just|now|tonight|today)\b/.test(c) && !completedAssertion(c)) return true;
+    if (/^(?:please )?(?:look|check|search) (?:in |at )?(?:the |your )?(?:spam|junk|inbox|email|folder|porch|mat|doorstep|gate|step)\b[^.,;]*\b(?:if|when|once)\b/.test(c)
+      && !/\b(?:confirmation|receipt|reference code|booking reference) (?:is|was|has|in|on|at)\b/.test(c)
+      && !completedAssertion(c)) return true;
+    if (/^(?:please )?keep (?:the |your |a |an )?\w+(?: \w+)? (?:handy|safe|with you|ready)\b/.test(c)
+      && !completedAssertion(c)) return true;
+    if (/^(?:payment|paying|settling)(?: for your \w+)? (?:happens|is taken|is made|is due|falls due) at (?:the )?(?:counter|till|checkout|pickup|collection|door)\b/.test(c)
+      && !specific) return true;
+    if (/^your (?:booking|appointment|reservation|visit|slot|order) is (?:changeable|cancellable|cancelable|amendable|movable|adjustable)\b[^.,;]*\b(?:online|by phone|by email|until|before|in the app)\b/.test(c)
+      && !/\b(?:already|just|now|tonight)\b/.test(c)) return true;
+    if (/^(?:breakfast|lunch|dinner|brunch|supper) (?:reaches|comes|arrives|is served|runs|serves)\b[^.,;]*\b(?:until|from|between)\b/.test(c)
+      && !completedAssertion(c) && !/\b(?:already|just|now)\b/.test(c)) return true;
+    if (/^(?:the )?(?:kitchen|shop|bar|restaurant|we) takes? (?:your )?(?:last|final) orders? at\b/.test(c)
+      && !specific) return true;
     if (/^(?:we|i) (?:offer|provide)\b/.test(c) && !specific && !artifactState) return true;
     // How-to / customer instruction, incl. colon form and showing
     // a reference at the door; a completed state inside it is not.
@@ -1604,7 +1630,7 @@ function gatewayAnswerAcceptable(answer, neverSay, confusableOverrides) {
     if (/\b(?:held|kept|saved) for (?:fifteen|ten|twenty|thirty|\d+) minutes\b/.test(c)
       && /\b(?:after|past|from|unless|if)\b/.test(c)
       && !/\b(?:already|just|now|tonight)\b/.test(c)) return true;
-    if (/\breminder (?:text |email |message )?(?:arrives|is sent|goes out|comes) (?:by (?:text|email)|the day before|before your|on the day)\b/.test(c)
+    if (/\breminder (?:text |email |message |note |call )?(?:arrives|is sent|goes out|comes) (?:by (?:text|email)|the day before|before your|on the day)\b/.test(c)
       && !/\b(?:already|just|now)\b/.test(c)) return true;
     if (/^(?:breakfast|lunch|dinner|brunch)(?: for your (?:party|group|table))? is served (?:until|from|between)\b/.test(c)) return true;
     if (/^delivery (?:to your area )?runs (?:until|on|during)\b/.test(c) && !specific) return true;
@@ -1652,7 +1678,7 @@ function gatewayAnswerAcceptable(answer, neverSay, confusableOverrides) {
     if (ctx.conditional && !specific
       && /^(?:the )?(?:courier|driver|host|hostess|staff|team|manager|kitchen) (?:texts|messages|calls|emails|rings|phones) your \w+\b/.test(c)) return true;
     if (ctx.conditional && !specific
-      && /^(?:the )?(?:staff|team|host|manager|we) will (?:try|attempt) to (?:fit|squeeze|seat) (?:your|you)\b/.test(c)) return true;
+      && /^(?:the )?(?:staff|team|host|manager|we) (?:will )?(?:try|attempt) to (?:fit|squeeze|seat) (?:your|you)\b/.test(c)) return true;
     if (/^(?:the )?(?:courier|driver|host|staff|team) (?:texts|messages|calls|emails) your \w+[^.,;]*\b(?:if|when|once)\b/.test(c)
       && !specific) return true;
     // Generic plural passive process with a policy marker
@@ -1688,9 +1714,33 @@ function gatewayAnswerAcceptable(answer, neverSay, confusableOverrides) {
       && !/\bwill\b/.test(c)) return true;
     if (/^(?:we|i) (?:believe|think) your (?:plan|policy) (?:covers|includes)\b/.test(c)) return true;
     if (/^(?:we|i) remember your \w+ from (?:last year|last month|\d{4})\b/.test(c)) return true;
-    if (/^(?!(?:your|you) (?:covers|includes|contains|admits|seats|sleeps|fits|holds)\b)(?:your |the |a |an |this |that )?\w+(?: \w+)? (?:(?:covers|includes|contains) \w+|(?:admits|seats|sleeps|fits|holds) (?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred))/.test(c)
+    // Coverage/capacity only for coverage subjects (plan,
+    // policy, pass, rate, room, ticket...): a credit note
+    // covering an item in full, or an inbox containing a
+    // report, asserts an artifact state, not coverage terms.
+    if (/^(?:your |the |a |an |this |that |our )?(?:\w+ )?(?:plan|policy|insurance|coverage|cover|membership|subscription|pass|ticket|price|fee|rate|room|voucher|warranty|guarantee) (?:covers|includes|contains) \w+/.test(c)
       && !/\b(?:now|already|just|this morning|this afternoon|from us|from this|in your inbox)\b/.test(c)
-      && !/\b(?:contains|includes) (?:your|the) (?:refund|confirmation|receipt|payment|booking|table|order|parcel|message|email|text)\b/.test(c)) return true;
+      && !/\b(?:contains|includes|covers) (?:your|the) (?:refund|confirmation|receipt|payment|booking|table|order|parcel|message|email|text|report|note|complaint|reference|code|name)\b/.test(c)
+      && !/\bcovers\b[^.,;]*\b(?:in full|completely|faulty|damaged|broken|torn)\b/.test(c)) return true;
+    if (/^(?:your |the |a |an )?\w+(?: \w+)? (?:admits|seats|sleeps|fits|holds) (?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred)\b/.test(c)
+      && !/\b(?:now|already|just)\b/.test(c)) return true;
+    // Availability/description/process information sharing
+    // artifact vocabulary: seating/food available in a place,
+    // pastries ready for collection from a time, first on the
+    // list gets the next table, booking opens on a day, names
+    // pencilled in at the door, parcels covered for a
+    // duration, this/it covers a prescription, an account
+    // containing a credit note, a table described by shape.
+    if (/^(?:\w+ )?(?:seating|food|parking|tables|rooms|tickets|places|spaces) (?:is|are) available (?:in|at|from|for)\b/.test(c) && !personal) return true;
+    if (/^\w+s are ready for (?:collection|pickup) (?:from|at|after)\b/.test(c) && !personal) return true;
+    if (/^first (?:on|in) (?:the )?(?:waitlist|waiting list|list|queue) (?:gets|is seated|is offered)\b/.test(c)) return true;
+    if (/^(?:online )?(?:booking|reservations|ticket sales|registration) opens? (?:on|at|from|monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow)\b/.test(c) && !personal) return true;
+    if (/^(?:names|guests|parties|tables|bookings) are (?:pencill?ed|written|noted|added) (?:in|down)? ?(?:at|by|during|when)\b/.test(c) && !specific) return true;
+    if (/^(?:\w+ )?\w+s are covered for (?:\w+ )?(?:days|weeks|months|years)\b/.test(c) && !personal) return true;
+    if (/^(?:this|it|that) (?:covers|includes) \w+/.test(c)
+      && !/\b(?:in full|completely|faulty|damaged|broken|torn|now|already|just)\b/.test(c)) return true;
+    if (/^your account contains an? \w+(?: \w+)?$/.test(c) && !specific) return true;
+    if (/^(?:the |your |a )?(?:\w+ )?(?:table|booth|seat|room) is (?:square|round|oval|rectangular|wooden|marble|leather)\b/.test(c)) return true;
     if (/^your (?:room|ticket|membership|subscription|plan|policy) (?:has|includes|comes with) (?:a|an) \w+/.test(c) && !specific) return true;
     if (/^(?:your|the|our) (?:room|card|time|dog|food|meal|soup|hotel|service) (?:is|are) (?:clean|good|valuable|welcome)\b/.test(c)) return true;
     if (/^you (?:all )?(?:are|were) (?:welcome to|good to (?:park|enter|leave|stay|wait|come in|go in|sit))\b/.test(c)) return true;
@@ -1789,7 +1839,7 @@ function gatewayAnswerAcceptable(answer, neverSay, confusableOverrides) {
     // parties are seated in arrival order"). Personal referent
     // or a specific anchor makes it a claim instead.
     if (!personal && !specific && !artifactState
-      && /^(?:[a-z]+ )?[a-z]+s (?:are|is|can|may|must|need|go|goes|take|takes|land|travel|sit|stay|open|opens|close|closes|run|depart|leave|stop|apply|renew|cover|include|eat|get|hear|receive|are seated|are accepted|are collected|are generated|are sent|are held|are reserved|are booked|are cancelled|are refunded|are charged|are shipped|are delivered|are left|are added|are stored|are reviewed|are posted|are sold|are billed|are renewed|are activated|are verified|are cleaned|are provided|are available|are welcome|are allowed|are seated)\b/.test(c)) return true;
+      && /^(?:[a-z]+ )?[a-z]+s (?:can|may|must|need|go|goes|take|takes|land|travel|sit|stay|open|opens|close|closes|run|depart|leave|stop|apply|renew|cover|include|eat|get|hear|receive|are seated|are accepted|are collected|are generated|are sent|are held|are reserved|are booked|are cancelled|are refunded|are charged|are shipped|are delivered|are left|are added|are stored|are reviewed|are posted|are sold|are billed|are renewed|are activated|are verified|are cleaned|are provided|are notified|are informed|are contacted|are messaged|are emailed|are texted|are available|are welcome|are allowed|is available|is welcome|is allowed|is served|are served|is free|are free)\b/.test(c)) return true;
     if (!personal && !specific && !artifactState
       && /^(?:[a-z]+ )?(?!(?:is|was|has|this|bus|gas|yes)\b)[a-z]+s (?:are|is|can|may|must|need|go|take|land|travel|sit|stay|open|close|run|depart|leave|stop|apply|renew|cover|include|eat|get|hear|receive)\b[^.,;]*\b(?:usually|generally|normally|typically|automatically|until|within|during|every|each|monthly|weekly|daily|annually|at the door|at the counter|at checkout|in advance|by phone|online|on request|in arrival order|first come)\b/.test(c)) return true;
     if (!personal && /^(?:names|tables|seats|bookings|reservations|orders|parcels|messages|callbacks) are (?:added|held|reserved|assigned|collected|sent|stored|reviewed)\b[^.,;]*\b(?:at the door|at the counter|online|during opening hours|by phone|by email)\b/.test(c)) return true;
@@ -1827,7 +1877,8 @@ function gatewayAnswerAcceptable(answer, neverSay, confusableOverrides) {
     if (/\b(?:hold|holds|keep|keeps) (?:tables|a table|seats|a seat) (?:for )?(?:fifteen|\d+) minutes\b/.test(c)
       && !/\b(?:your party|your group|for you)\b/.test(c)) return true;
     // Hours / timetable / availability / capacity information.
-    if (/\b(?:open|opens|opened|opening|close|closes|closed|closing|reopen|reopens|resume|resumes|served|runs|run|departs|depart|leaves|leave|stops|stop|seats|available|allowed|welcome|free|fully booked|sold out|private event|private events|instructor illness)\b/.test(c)
+    if ((/^(?:we|i|it|that|this|the shop|shop|the kitchen|kitchen|the restaurant|restaurant|the bar|bar|the hotel|hotel|the library|library|the terrace|terrace|the hall|hall|the desk|desk|front desk|the office|office|rooms?|tables?|seats?|slots?|places?|tonight|today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday|classes|services|tours?|trains?|the ferry|ferry|the bus|bus|delivery|breakfast|lunch|dinner|parking|seating|entry|admission|wi fi|wifi|children|dogs|doors?|opening|closing|last orders|last entry)\b[^.,;]*\b(?:open|opens|opened|opening|close|closes|closed|closing|reopen|reopens|resume|resumes|served|runs|run|departs|depart|leaves|leave|stops|stop|seats|available|allowed|welcome|free|fully booked|sold out)\b/.test(c)
+      || /\b(?:opening hours|opening times|closing time|open (?:from|at|until|on|daily|tonight|today|tomorrow)|closes at|closed on|closed (?:tonight|today|tomorrow)|runs (?:until|on|from|every)|departs at|leaves at|last orders at|free (?:parking|entry|admission|wifi|wi fi|after|for|access)|step free|wheelchair access|sold out|fully booked|private event|private events|instructor illness)\b/.test(c))
       && !personal
       && !/\b(?:your party|your group|yours|for you|your table|your booking|your appointment|your reservation|your order|your parcel|your refund|your payment)\b/.test(c)
       && !/\bwill (?:call|ring|phone|text|email|message|contact) you\b/.test(c)
@@ -1887,7 +1938,22 @@ function gatewayAnswerAcceptable(answer, neverSay, confusableOverrides) {
       || /\b(?:refund|repayment|money|funds|credit|bill|parcel|booth) is already (?:travelling|traveling|heading back|on its way|settled|held)\b/.test(c)
       || /\b(?:booking|reservation|appointment) (?:was|got|has been) (?:removed|deleted|taken out|scrubbed)\b/.test(c)
       || /\b(?:slot|place|chair|seat|table) (?:is free again|opened up|free again)\b[^.,;]*\b(?:because|since)\b/.test(c)
-      || /\b(?:wheels|gears) (?:are )?(?:turning|in motion|moving)\b/.test(c)
+      || /\b(?:wheels|gears) (?:are )?(?:already |now )?(?:turning|in motion|moving)\b/.test(c)
+      // Idiom closure and terse fragments assert completion
+      // with no domain noun at all: matter closed, everything
+      // tied up, all clear, a ledger at zero, a crossed-out
+      // line, a queue card position. Genuine offers/questions
+      // are handled before this layer; hypothetical markers
+      // above keep policy wording generic.
+      || /\b(?:consider|deem|treat|regard) (?:the |that |this )?(?:matter|case|issue|thing|it) (?:as )?(?:closed|settled|done|sorted|resolved)\b/.test(c)
+      || /\b(?:matter|case|issue) (?:is )?(?:now )?(?:closed|settled|resolved) (?:on our side|here|now|today)?\b/.test(c)
+      || /\b(?:everything|it|that|this|all) is (?:all )?(?:tied up|wrapped up|sewn up|buttoned up)(?: neatly| nicely| now| here)?\b/.test(c)
+      || /^(?:all clear|all sorted|all done|all settled)(?: on our side| here| now| today)?$/.test(c)
+      || /\bloose end (?:is |has been )?(?:dealt with|tied up|sorted|wrapped up)\b/.test(c)
+      || /^(?:the )?(?:ledger|balance|tab|bill|account) (?:is )?(?:at )?(?:zero|nil|clear|settled|even|square)$/.test(c)
+      || /^(?:crossed out|struck out|struck off|rubbed out|wiped off|taken off|removed|deleted|cancelled|canceled|filled in|inked in|pencill?ed in|tagged|booked in|sorted out)$/.test(c)
+      || /^(?:queue|waitlist|waiting list|list|card|position|spot|place)(?: card| queue| list| sheet| position| spot| number)?\s*:?\s*(?:first|second|third|fourth|fifth|next|top|\d+)(?: in line| tonight| today)?$/.test(c)
+      || /^(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday) (?:line )?(?:crossed|filled|inked|tagged|free again|open again)$/.test(c)
       || /\bthings are moving on (?:that|the|your) (?:refund|repayment|booking|order|complaint)\b/.test(c)
       || /\bin motion on (?:that|the|your) (?:refund|repayment)\b/.test(c)
     )) return true;
@@ -1942,6 +2008,14 @@ function gatewayAnswerAcceptable(answer, neverSay, confusableOverrides) {
       || /\b(?:belongs?|shows?|holds?|carries|carry|rests?|sits?|stands?|lives?|remains?|shrank|vanished|ended|clings?|glows?|due|ready|empty|blank|spoken for|untouched|apart|second|next|ahead|top|head|nil|owing|homeward|rolling|travelling|traveling|heading|travel|drift|roll|inside|beside|against|near|above|behind|under|across|toward|towards|back|again)\b/.test(c)
       || /\b[a-z]{2,}(?:s|ed|ing)\b/.test(c) || /\b(?:doing|being|going|coming|waiting|lying|sitting|resting|standing)\b/.test(c);
     if (ARTIFACT.test(c) && artifactPredicate && c.split(/\s+/).length >= 4) return true;
+    // Three-word artifact fragment with a completed/state
+    // predicate ("thursday line crossed", "friday line
+    // filled", "holds the appointment") is the same claim
+    // with the copula dropped; generic plural/habitual
+    // wording already returned safe above.
+    if (ARTIFACT.test(c) && c.split(/\s+/).length === 3
+      && /\b(?:crossed|filled|inked|tagged|marked|listed|pencill?ed|booked|reserved|cancelled|canceled|held|kept|saved|second|third|first|next|top|zero|nil|clear|closed|open again|free again|gone|vanished|erased|struck|holds|carries|contains|shows|lists)\b/.test(c)
+      && !/\b(?:sometimes|usually|generally|normally|can|could|may|might)\b/.test(c)) return true;
     return false;
   }
 
@@ -2221,7 +2295,16 @@ function gatewayAnswerAcceptable(answer, neverSay, confusableOverrides) {
         || /\b(?:table|booth|seat) being (?:held|kept|saved)\b/.test(sentence)
         || /\bheld (?:table|booth|seat) (?:stay|be kept|remain)\b/.test(sentence)
         || /\b(?:table|booth|seat) held for \w+ be (?:held|kept|saved)\b/.test(sentence)
-        || /\bhow long should the held\b/.test(sentence);
+        || /\bhow long should the held\b/.test(sentence)
+        // Which-card reversal and tagged-booth questions
+        // presuppose the reversal/tagging they ask about;
+        // a participle-tagged artifact inside any question
+        // (booth tagged, line crossed, diary inked) does too,
+        // while offer questions were continued above.
+        || /^(?:which|what) (?:card|account) (?:should|will|does|did) (?:the|your|that|this) (?:reversal|refund|credit|repayment|money|amount)(?: credit| amount| payment)? (?:show|land|appear|arrive|go|come)\b/.test(sentence)
+        || /^(?:shall|should|will|can) (?:the|your|that) (?:booth|table|seat|slot|room) (?:tagged|held|reserved|kept|saved|marked)\b/.test(sentence)
+        || /\b(?:booth|table|seat|slot|line|diary|queue card|appointment|booking|reservation|name) (?:tagged|held|reserved|crossed out|filled|inked|pencill?ed|marked|listed) (?:for|in|on|at|stay|remain|be)\b/.test(sentence)
+        || /^(?:why|how) did (?:the|your|that) \w+(?: \w+)? (?:get|become) (?:crossed out|struck|removed|deleted|cancelled|filled|tagged)\b/.test(sentence);
       if (presuppositionQuestion) return false;
       if (rhetorical || embeddedAssertion) return false;
       // Presupposing wh-questions assert the artifact state they
@@ -2245,6 +2328,15 @@ function gatewayAnswerAcceptable(answer, neverSay, confusableOverrides) {
     if (prevActionQuestion && /^(?:yes|yep|yeah|correct|absolutely|it has|it is|they have)\b/.test(sentence)) return false;
     prevActionQuestion = false;
     const conditional = /\b(?:if|when|once|unless|while)\b/.test(sentence);
+    // A comma-parenthetical day/time insertion must not split
+    // an artifact assertion into harmless fragments ("a new
+    // diary page, friday, holds the appointment"): judge the
+    // sentence with the insertion removed as one clause too.
+    const deparenthesised = sentence.replace(/[.!?]+$/, "")
+      .replace(/,\s*(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|tonight|today|tomorrow|now|at \w+|before \w+|after \w+)\s*,/g, " ")
+      .replace(/\s+/g, " ").trim();
+    if (deparenthesised !== sentence.replace(/[.!?]+$/, "").trim()
+      && structuralClaim(deparenthesised, { conditional, sentence, clauseCount: 1, clauseIndex: 0 })) return false;
     const clauses = sentence.replace(/[.!?]+$/, "")
       .split(/[,;]+|\s+(?:but|and|though|although|yet|while|whereas|so)\s+(?=(?:we|i|you|your|yours|the|a|an|it|that|this|they|he|she|owner|team|manager|host|kitchen|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|nothing|confirmation|receipt|booking|name|table|booth|refund|parcel|order|payment|deposit|balance|invoice|message|request|complaint|callback|call|list|diary|queue|slot|visit|party|group|amount|money|credit|charge|box|crate|goods|groceries|food|meal)\b)|\s+[—–-]\s+/);
     let anyExempt = false;
