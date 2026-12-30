@@ -452,6 +452,17 @@ describe("result shaping", () => {
         && !/priya|nair|zoe|quinn/.test(out), `${t} => ${out}`);
     }
   });
+  it("cure12: separator and encoding tails redact", () => {
+    for (const t of ["count: +.5 priya", "count::3 priya nair",
+      "count => 3 priya nair", "count: xyz &tab=zoe",
+      "valid: yes title: zoe",
+      "count: 3 title: zoe quinn patel sharma verma"]) {
+      const out = shapeMcpResult("concord.dtu.search",
+        { text: t }, null).text;
+      assert.ok(out.includes("[redacted]")
+        && !/priya|nair|zoe|verma/.test(out), `${t} => ${out}`);
+    }
+  });
   it("placeholder exhaustion never disables pair protection", () => {
     // Every fixed placeholder present as decoy text: the legit
     // value-checked pairs still protect and restore, and the

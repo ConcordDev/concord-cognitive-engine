@@ -4537,7 +4537,7 @@ function _redactTextIdentityInner(text) {
   // separator runs, so a punctuated identity value consumes
   // whole, while a following pair key after a separator stays
   // a pair of its own (bad_signature/count:3).
-  const pairRe = /(["']?)(valid|reason|count|observer[_-]?location)\1(\s*(?::=|==|[:=])\s*)(["']?)([+-]?\d+(?:,\d+)*(?:\.\d+)?(?:[eE][+-]?\d+)?(?![\p{L}\p{N}_-])|\.\d+(?![\p{L}\p{N}_-])|[\p{L}\p{N}](?:(?!(?:valid|reason|count|observer[_-]?location)\s*[:=])[\p{L}\p{N}\p{M}_-])*(?:[^\p{L}\p{N}\s;]+(?![\p{L}][\p{L}\p{N}_-]*\s*[:=])[\p{L}\p{N}](?:(?![\p{L}][\p{L}\p{N}_-]*\s*[:=])[\p{L}\p{N}\p{M}_-])*)*)\4/giu;
+  const pairRe = /(["']?)(valid|reason|count|observer[_-]?location)\1(\s*(?::=|==|===|::|:==|=>|->|:->|[:=~])\s*)(["']?)([+-]?\d+(?:,\d+)*(?:\.\d+)?(?:[eE][+-]?\d+)?(?![\p{L}\p{N}_-])|[+-]?\.\d+(?:[eE][+-]?\d+)?(?![\p{L}\p{N}_-])|[+-]?[\p{L}\p{N}](?:(?!(?:valid|reason|count|observer[_-]?location)\s*[:=])[\p{L}\p{N}\p{M}_-])*(?:[^\p{L}\p{N}\s;]+(?![\p{L}][\p{L}\p{N}_-]*\s*[:=])[\p{L}\p{N}](?:(?![\p{L}][\p{L}\p{N}_-]*\s*[:=])[\p{L}\p{N}\p{M}_-])*)*)\4/giu;
   const _unicodeLegit = new Set(["café", "résumé", "naïve",
     "piñata", "façade", "déjà", "voilà", "crème", "brûlée"]);
   const legitWord = (w) => w === w.toLowerCase()
@@ -4930,9 +4930,10 @@ function _redactTextIdentityInner(text) {
         i++;
       }
       pos = units.length ? units[units.length - 1].end : pairEnd;
-      const fieldTail = /^([\s&/,;?#]*)(['"]?[A-Za-z0-9][A-Za-z0-9_.-]*['"]?)\s*[:=]\s*['"]?([A-Za-z]+(?:[-._/'’:%][A-Za-z0-9]+)*)['"]?(?:\s+([A-Za-z]+)(?:\s+([A-Za-z]+)(?:\s+([A-Za-z]+))?)?)?/
+      const fieldTail = /^([\s&/,;?#]*)(['"]?[A-Za-z0-9][A-Za-z0-9_.-]*['"]?)\s*(?::=|===|=>|[:=])\s*['"(@%]?([A-Za-z0-9]+(?:[-._/'’:%][A-Za-z0-9]+)*)['")]?(?:[;,?&\\]([A-Za-z]+))?(?:\s+([A-Za-z]+)(?:\s+([A-Za-z]+)(?:\s+([A-Za-z]+))?)?)?/
         .exec(text.slice(pos));
-      if (fieldTail && (_NAME_ONLY_SURNAMES
+      if (fieldTail && /[A-Za-z]/.test(fieldTail[3])
+        && (_NAME_ONLY_SURNAMES
           .includes(fieldTail[3].toLowerCase())
           || (nameWord(fieldTail[3])
             && !legitWord(fieldTail[3].toLowerCase())
@@ -4957,6 +4958,13 @@ function _redactTextIdentityInner(text) {
             || _PROSE.includes(fieldTail[4].toLowerCase()))
             ? fieldTail[0].length - fieldTail[0]
               .lastIndexOf(fieldTail[4]) : 0);
+        let extra;
+        while ((extra = /^\s+([A-Za-z]+)/.exec(text.slice(pos)))
+          && nameWord(extra[1])
+          && !legitWord(extra[1].toLowerCase())
+          && !_PROSE.includes(extra[1].toLowerCase())) {
+          pos += extra[0].length;
+        }
       }
     } else {
       out += `${q1}${key}${q1}${sep}${q2}[redacted]${q2}`;
@@ -4992,10 +5000,30 @@ function _redactTextIdentityInner(text) {
         out += ` ${unit.word}`;
       }
       pos = units.length ? units[units.length - 1].end : pairEnd;
-      const queryTail = /^[?#][^\s]*/.exec(text.slice(pos));
-      if (queryTail && /[A-Za-z]{2,}/.test(queryTail[0])) {
+      const queryTail = /^\s*[?#&;,][^\s]*/.exec(text.slice(pos));
+      if (queryTail
+        && !/[?&;,](?:valid|reason|count|observerlocation)=/i
+          .test(queryTail[0])
+        && (/[A-Za-z]{2,}/.test(queryTail[0])
+        || /%[0-9a-f]{2}/i.test(queryTail[0]))) {
         out += "?[redacted]";
         pos += queryTail[0].length;
+      }
+      const invField = /^\s*([A-Za-z][A-Za-z0-9_-]*)\s*[:=]\s*['"(@%]?([A-Za-z]+)/
+        .exec(text.slice(pos));
+      if (invField && nameWord(invField[2])
+        && !legitWord(invField[2].toLowerCase())
+        && !_PROSE.includes(invField[2].toLowerCase())
+        && !_MONTHS.includes(invField[2].toLowerCase())) {
+        out += " [redacted]";
+        pos += invField[0].length;
+        let extra;
+        while ((extra = /^\s+([A-Za-z]+)/.exec(text.slice(pos)))
+          && nameWord(extra[1])
+          && !legitWord(extra[1].toLowerCase())
+          && !_PROSE.includes(extra[1].toLowerCase())) {
+          pos += extra[0].length;
+        }
       }
     }
     pairRe.lastIndex = pos;
