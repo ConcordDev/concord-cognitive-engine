@@ -54054,6 +54054,9 @@ function _billLensDispatch(domain, name, result, startedAt, ctx) {
   try {
     const userId = ctx?.actor?.userId;
     const apiKeyId = ctx?.actor?.apiKeyId || ctx?.apiKeyId || null;
+    // Anonymous free-tier lens dispatch is zero-save: skip the
+    // billing/log row entirely (billMacroCall enforces the same rule).
+    if ((!userId || userId === "anon" || userId === "anonymous") && !apiKeyId) return;
     billMacroCall(db, {
       userId: userId && userId !== "anon" ? userId : null,
       apiKeyId,
