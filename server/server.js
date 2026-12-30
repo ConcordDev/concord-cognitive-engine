@@ -43946,10 +43946,10 @@ function _pluginGalleryAuthorReputation(authorId) {
 // See server/lib/mcp-tools.js for tool implementations.
 // These endpoints let external tools (Claude Code etc.) query the DTU store
 // via a minimal MCP-shaped HTTP API.
-import { MCP_TOOLS, callMCPTool } from "./lib/mcp-tools.js";
+import { MCP_TOOLS, callMCPTool, listMcpTools } from "./lib/mcp-tools.js";
 import { MCP_TOOLS_LOCAL_OR_REAL_AUTH } from "./lib/mcp-local-guard.js";
 
-app.get("/mcp/tools", (_req, res) => {
+app.get("/mcp/tools", (req, res) => {
   // Per-tool tier marking (discovery-fixes spec §2): each tool's `auth`
   // is COMPUTED here from the enforcement sets themselves — the
   // real-auth set defined below and the local-or-real set in
@@ -43957,9 +43957,15 @@ app.get("/mcp/tools", (_req, res) => {
   // the gates and cannot drift from them. "real" = a real resolved user
   // is required; "local" = on-host caller or real auth; "anonymous" =
   // callable under the public MCP bypass, by design.
+  const brief = req.query.brief === "1" || req.query.brief === "true";
+  const maxTools = Number(req.query.max_tools) > 0 ? Number(req.query.max_tools) : Infinity;
+  const maxChars = Number(req.query.max_chars) > 0 ? Number(req.query.max_chars) : Infinity;
+  const listed = listMcpTools({ brief, maxTools, maxChars });
   res.json({
     ok: true,
-    tools: MCP_TOOLS.map((t) => ({
+    total: listed.total,
+    truncated: listed.truncated,
+    tools: listed.tools.map((t) => ({
       ...t,
       auth: MCP_TOOLS_REQUIRE_REAL_AUTH.has(t.name)
         ? "real"
@@ -43996,6 +44002,8 @@ const MCP_TOOLS_REQUIRE_REAL_AUTH = new Set([
   // Hermes (or any caller) must present a real resolved identity.
   "run_lens_action",
   "list_lens_actions",
+  "tool_undo_list",
+  "tool_undo",
   "list_recipes",
   "run_recipe",
   "conkay_solve",
