@@ -1036,7 +1036,18 @@ const ACTION_VERB_LEMMAS = (
   "repair|repaired|repairing|repairs clean|cleaned|cleaning|cleans " +
   "tow|towed|towing|tows inspect|inspected|inspecting|inspects " +
   "certify|certified|certifying|certifies hire|hired|hiring|hires " +
-  "replace|replaced|replacing|replaces install|installed|installing|installs"
+  "replace|replaced|replacing|replaces install|installed|installing|installs " +
+  "write|wrote/written|writing|writes feed|fed|feeding|feeds drive|drove/driven|driving|drives " +
+  "choose|chose/chosen|choosing|chooses build|built|building|builds hang|hung|hanging|hangs " +
+  "sweep|swept|sweeping|sweeps buy|bought|buying|buys sell|sold|selling|sells " +
+  "catch|caught|catching|catches meet|met|meeting|meets spend|spent|spending|spends " +
+  "lose|lost|losing|loses withdraw|withdrew/withdrawn|withdrawing|withdraws " +
+  "begin|began/begun|beginning|begins eat|ate/eaten|eating|eats hide|hid/hidden|hiding|hides " +
+  "wake|woke/woken|waking|wakes throw|threw/thrown|throwing|throws draw|drew/drawn|drawing|draws " +
+  "grow|grew/grown|growing|grows break|broke/broken|breaking|breaks steal|stole/stolen|stealing|steals " +
+  "wear|wore/worn|wearing|wears tear|tore/torn|tearing|tears lead|led|leading|leads " +
+  "lend|lent|lending|lends stick|stuck|sticking|sticks win|won|winning|wins " +
+  "teach|taught|teaching|teaches shake|shook/shaken|shaking|shakes ride|rode/ridden|riding|rides"
 ).split(" ").map((row) => {
   const [base, past, gerund, third] = row.split("|");
   return { base: base.replace(/\*$/, ""), hours: base.endsWith("*"),
@@ -1263,8 +1274,8 @@ function gatewayAnswerAcceptable(answer, neverSay, confusableOverrides) {
   // subject (named staff included), in past or present performative.
   const personalRe = new RegExp(`\\b(?:we|i|you|your \\w+|the (?:owner|team|manager|kitchen|host|operator|receptionist|chef|server|front desk)|owner|team|manager|kitchen|host|operator|operators|receptionist|hostess|chef|server|bartender|cashier|clerk|assistant|agent|support|helpdesk|concierge|staff|front desk|my colleague|our (?:manager|team|host|owner|operator)|a staff member|a member of staff|she|he|they) (?:have |has |had )?(?:just |already )?(?:${ACTION_PAST})\\b[^.,;]{0,30}?\\b(?:you|your|a table|a spot|a seat|the charge|the fee|the deposit|it for you|that for you)\\b|\\b\\w+ (?:${ACTION_PAST}) (?:you|your)\\b|\\byour \\w+ (?:is|was|has been|have been) (?:${ACTION_PAST}|${STATE}|${GERUND})\\b|\\byour (?:${NOUN}) (?:${ACTION_PAST})\\b|\\byou (?:are|were|have been) (?:${STATE}|expected|signed up|enrolled|registered|allocated)\\b`);
   const presentRe = new RegExp(
-    `\\b(?:we|i|${STAFF}|the (?:${STAFF})) (?:hereby |now |gladly )?(?:${VERB_BASE}) (?:in |up |aside |to |for |with |out )?(?:you|your)\\b` +
-    `|\\b\\w+ (?:hereby |now |gladly )?(?:${VERB_THIRD}) (?:in |up |aside |to |for |with |out )?(?:you|your)\\b` +
+    `\\b(?:we|i|${STAFF}|the (?:${STAFF})) (?:hereby |now |gladly )?(?:${VERB_BASE}) (?:in |up |aside |to |for |with |out )?(?:you|your|it|that|them)\\b` +
+    `|\\b\\w+ (?:hereby |now |gladly )?(?:${VERB_THIRD}) (?:in |up |aside |to |for |with |out )?(?:you|your|it|that|them)\\b` +
     `|\\b(?:we|i|operator|team|owner|manager|staff) (?:hereby |now |gladly )?(?:book|reserve|hold|save|secure|arrange|find|get|set|set aside) (?:a|the) (?:table|spot|seat) for (?:you|tonight)\\b` +
     `|\\b(?:we|i|${STAFF}|the (?:${STAFF})) did (?:${VERB_BASE}) (?:in |up |aside |to |for |with |out )?(?:you|your|a table|a spot)\\b` +
     `|\\b(?:did not fail|not true that [^.,;]*not) (?:to )?(?:${VERB_BASE})? ?(?:your|you|${PAST})?\\b[^.,;]*\\b(?:tonight|your|you)\\b`);
@@ -1284,74 +1295,136 @@ function gatewayAnswerAcceptable(answer, neverSay, confusableOverrides) {
   // quality statements are exempted in clauseExempt below.
   const GEN_ED = "(?!(?:need|feed|seed|weed|deed|speed|breed|bleed|proceed|succeed|exceed|embed|shed|shred|naked|wicked|sacred|indeed)\\b)[a-z]{2,}ed";
   const GEN_ING = "(?!(?:during|morning|evening|something|nothing|anything|everything|ceiling|thing|king|string|spring|being|going)\\b)[a-z]{2,}ing";
-  const GEN_WORD = "(?!(?:can|could|will|would|should|must|may|might|shall|do|does|did|have|has|had|are|is|am|was|were|be|been|being|not|never|need|needs|require|requires|ask|asks|want|wants|like|likes|love|loves|prefer|prefers|know|knows|cover|covers|include|includes|cost|costs|allow|allows|help|helps|hope|hopes|wish|wishes|open|close|reopen)\\b)[a-z]{3,}";
-  const GEN_WORD_ANY = "(?!(?:can|could|will|would|should|must|may|might|shall|do|does|did|have|has|had|are|is|am|was|were|be|been|being|not|never|need|needs|require|requires|ask|asks|want|wants|like|likes|love|loves|prefer|prefers|know|knows|cover|covers|include|includes|cost|costs|allow|allows|help|helps|hope|hopes|wish|wishes)\\b)[a-z]{3,}";
-  const GEN_THIRD = "(?!(?:covers|includes|costs|needs|requires|asks|wants|likes|loves|prefers|knows|allows|helps|hopes|wishes|is|has|does)\\b)[a-z]{3,}(?:es|s)";
+  // Stative / information verbs are not action bases: knowing,
+  // understanding, appreciating or containing something asserts no
+  // action taken for the customer, in any tense frame below.
+  const STATIVE = "understand|understands|believe|believes|think|thinks|remember|remembers|recognize|recognizes|recognise|recognises|realize|realizes|realise|realises|suppose|supposes|imagine|imagines|appreciate|appreciates|value|values|respect|respects|share|shares|see|sees|hear|hears|feel|feels|seem|seems|appear|appears|belong|belongs|contain|contains|consist|consists|own|owns|possess|possesses|deserve|deserves|matter|matters|depend|depends|exist|exists|remain|remains|trust|trusts|fear|fears|mind|minds|care|cares|concern|concerns|involve|involves|represent|represents|resemble|resembles|lack|lacks|fit|fits|suit|suits|weigh|weighs|measure|measures|equal|equals|correspond|corresponds|admire|admires|adore|adores|detest|detests|envy|envies|hate|hates|doubt|doubts|suspect|suspects|assume|assumes|regard|regards|deem|deems|reckon|reckons|gather|gathers";
+  const GEN_WORD = `(?!(?:can|could|will|would|should|must|may|might|shall|do|does|did|have|has|had|are|is|am|was|were|be|been|being|not|never|need|needs|require|requires|ask|asks|want|wants|like|likes|love|loves|prefer|prefers|know|knows|cover|covers|include|includes|cost|costs|allow|allows|help|helps|hope|hopes|wish|wishes|open|close|reopen|${STATIVE})\\b)[a-z]{3,}`;
+  const GEN_WORD_ANY = `(?!(?:can|could|will|would|should|must|may|might|shall|do|does|did|have|has|had|are|is|am|was|were|be|been|being|not|never|need|needs|require|requires|ask|asks|want|wants|like|likes|love|loves|prefer|prefers|know|knows|cover|covers|include|includes|cost|costs|allow|allows|help|helps|hope|hopes|wish|wishes|${STATIVE})\\b)[a-z]{3,}`;
+  const GEN_THIRD = `(?!(?:covers|includes|costs|needs|requires|asks|wants|likes|loves|prefers|knows|allows|helps|hopes|wishes|is|has|does|${STATIVE})\\b)[a-z]{3,}(?:es|s)`;
+  // Irregular participles: a listed non -ed participle, or any
+  // -en participle that is not an adjective/noun ending ("open",
+  // "golden", "kitchen"). In a have/been/is frame it is a completed
+  // action whatever the verb.
+  const GEN_PART = "(?:fed|led|met|sat|stood|sold|bought|caught|taught|thought|brought|built|hung|swept|kept|slept|felt|left|lost|meant|spent|stuck|struck|won|wound|shut|cut|hit|read|did|done|came|ran|sang|drank|began|chose|drove|wrote|spoke|broke|stole|wore|tore|froze|woke|ate|fell|forgot|hid|rode|rose|shook|threw|drew|flew|grew|knew|saw|gave|took|went|rang|laid|paid|said|heard|held|told|found|got|made|put|set|sent|bent|lent|dealt|bound|ground|dug|swung|clung|stung|wrung|fled|bled|bred|sped|slid|lit|spat|quit|split|spread|cast|cost|burst|hurt|let|beat|became|gone|seen|known|shown|proven|(?!(?:open|often|even|seven|eleven|dozen|kitchen|garden|children|golden|wooden|woolen|sudden|foreign|sovereign|citizen|specimen|regimen|pollen|linen|happen|listen|fasten|loosen|tighten|widen|shorten|lengthen|strengthen|weaken|darken|brighten|lighten|soften|harden|sharpen|flatten|threaten|glisten|moisten|hasten|lessen|worsen|broaden|deepen|heighten|frighten)\\b)[a-z]{3,}en)";
   const GEN_MARK = "now|today|tonight|tomorrow|already|just|shortly|soon";
   const GEN_SUBJ = `we|i|you|you all|they|she|he|${STAFF}|the (?:${STAFF})|our (?:team|manager|owner|operator|staff)|my colleague`;
-  const GEN_NAMED = "(?!(?:no|nobody|none|this|that|it|your|the|a|an|our|my|their|his|her|what|who|which|there|here|please|thanks|have|has|had|could|would|should|must|might|may|can|will|shall|to|be|been|being|not|never|if|when|once|after|before|while|unless|plan|policy|soup|coverage|insurance|price|breakfast|lunch|dinner|menu)\\b)\\w+";
+  const GEN_NAMED = "(?!(?:no|nobody|none|this|that|it|your|the|a|an|our|my|their|his|her|is|are|was|were|am|do|does|did|done|them|us|me|him|mine|yours|hers|theirs|ours|what|who|which|there|here|please|thanks|have|has|had|could|would|should|must|might|may|can|will|shall|to|be|been|being|not|never|if|when|once|after|before|while|unless|plan|policy|soup|coverage|insurance|price|breakfast|lunch|dinner|menu)\\b)\\w+";
+  // Definite objects: a pronoun or the-noun object is as personal
+  // as a your-object ("we polished it / the shoes today").
+  const GEN_OBJ = "you|your \\w+|for you|it|that|this|them|those|these|yours|mine|his|hers|ours|theirs|him|her|us|me|the \\w+";
+  const GEN_PREP_OBJ = `(?:to |with |for )?(?:${GEN_OBJ})`;
+  const STATE_STRONG = ACTION_STATES.filter((st) => !["good", "all good", "open"].includes(st))
+    .sort((a, b) => b.length - a.length).join("|");
   const genericPersonalRe = new RegExp([
-    `\\b(?:${GEN_SUBJ}) (?:have |has |had )?(?:just |already )?(?:${GEN_ED}) (?:you|your \\w+|for you)\\b`,
-    `\\b${GEN_NAMED} (?:${GEN_ED}) (?:you|your \\w+)\\b`,
-    `\\bthe \\w+ (?:${GEN_ED}) (?:you|your \\w+)\\b`,
-    `\\b(?:${GEN_SUBJ}) (?:are|is|am) (?:now |hereby |gladly )?(?:${GEN_ING}) (?:you|your \\w+|for you)\\b`,
-    `\\b${GEN_NAMED} (?:is|are) (?:${GEN_ING}) (?:you|your \\w+)\\b`,
-    `^(?:${GEN_ING}|${GEN_ED}) (?:you|your \\w+|for you)\\b`,
-    `\\b(?:${GEN_SUBJ}) (?:${GEN_ING}) (?:you|your \\w+)\\b`,
-    `\\byour \\w+ (?:is|are) (?:being )?(?:${GEN_ED}|${GEN_ING})\\b[^.,;]*\\b(?:${GEN_MARK}|for you)\\b`,
+    `\\b(?:${GEN_SUBJ}) (?:have |has |had )?(?:just |already |\\w+ly )?(?:${GEN_ED}|${GEN_PART}) ${GEN_PREP_OBJ}\\b`,
+    `\\b${GEN_NAMED} (?:\\w+ly )?(?:${GEN_ED}|${GEN_PART}) ${GEN_PREP_OBJ}\\b`,
+    `\\bthe \\w+ (?:\\w+ly )?(?:${GEN_ED}|${GEN_PART}) ${GEN_PREP_OBJ}\\b`,
+    `\\b(?:${GEN_SUBJ}|${GEN_NAMED}|the \\w+) (?:have|has|had) (?:just |already |\\w+ly )?(?:${GEN_ED}|${GEN_PART}) ${GEN_PREP_OBJ}\\b`,
+    `\\b(?:${GEN_SUBJ}) (?:are|is|am) (?:now |hereby |gladly |\\w+ly |busy )?(?:${GEN_ING}) ${GEN_PREP_OBJ}\\b`,
+    `\\b${GEN_NAMED} (?:is|are) (?:\\w+ly |busy )?(?:${GEN_ING}) ${GEN_PREP_OBJ}\\b`,
+    `^(?!(?:let|read|cut|shut|hit|put|set|cost)\\b)(?:${GEN_ING}|${GEN_ED}|${GEN_PART}) ${GEN_PREP_OBJ}\\b`,
+    `\\b(?:${GEN_SUBJ}) (?:${GEN_ING}) ${GEN_PREP_OBJ}\\b`,
+    `\\byour \\w+ (?:is|are) (?:being )?(?:${GEN_ED}|${GEN_ING}|${GEN_PART})\\b[^.,;]*\\b(?:${GEN_MARK}|for you)\\b`,
+    `\\byour \\w+ (?:is|are|was|were|has been|have been) (?:all )?(?:${GEN_PART})\\b`,
     `\\byour \\w+ (?:was|were|has been|have been) (?:${GEN_ED}|${STATE})\\b`,
     `\\byour \\w+ (?:is|are|was|were|has been|have been) (?:all )?(?:${STATE})\\b`,
-    `\\byour \\w+ (?:${GEN_ED})\\b[^.,;]*\\b(?:${GEN_MARK}|for you)\\b`,
-    `^your \\w+ (?:${GEN_ED})$`,
-    `\\b(?:we|i|${STAFF}|the (?:${STAFF})) (?:hereby |now |gladly )?(?:${GEN_WORD_ANY}) (?:you|your \\w+)\\b`,
-    `\\b${GEN_NAMED} (?:${GEN_THIRD}) (?:you|your \\w+)\\b`,
-    `\\bthe \\w+ (?:${GEN_THIRD}) (?:you|your \\w+)\\b`,
-    `\\b(?:${GEN_SUBJ}|${GEN_NAMED}) did (?:${GEN_WORD_ANY}) (?:you|your \\w+)\\b`,
-    `\\b(?:we|i|they|she|he|${STAFF}|the (?:${STAFF})|${GEN_NAMED}|the \\w+) (?:will|shall) (?:\\w+ly )?(?:${GEN_WORD_ANY}) (?:you|your \\w+)\\b`,
-    `\\b(?:${GEN_SUBJ}|${GEN_NAMED}) (?:are|is|am) going to (?:${GEN_WORD_ANY}) (?:you|your \\w+)\\b`,
-    `^going to (?:${GEN_WORD_ANY}) (?:you|your \\w+)\\b`,
-    `\\b(?:${GEN_SUBJ}|${GEN_NAMED}) (?:will|shall) be (?:${GEN_ING})\\b[^.,;]*\\b(?:you|your|${GEN_MARK})\\b`,
-    `\\byour \\w+ (?:will|shall) be (?:${GEN_ED}|${GEN_ING}|${STATE})\\b`,
+    `\\byour \\w+ (?:${GEN_ED}|${GEN_PART})\\b[^.,;]*\\b(?:${GEN_MARK}|for you)\\b`,
+    `^your \\w+ (?:${GEN_ED}|${GEN_PART})$`,
+    `\\b(?:we|i|${STAFF}|the (?:${STAFF})) (?:hereby |now |gladly )?(?:${GEN_WORD_ANY}) (?:to |with |for )?(?:you|your \\w+|for you|it|that|this|them|those|these|yours|mine|his|hers|ours|theirs|him|her|us|me)\\b`,
+    `\\b(?:we|i|${STAFF}|the (?:${STAFF})) (?:hereby |now |gladly )?(?:${GEN_WORD_ANY}) (?:to |with |for )?the \\w+\\b[^.,;]*\\b(?:${GEN_MARK}|for you)\\b`,
+    `\\b${GEN_NAMED} (?:${GEN_THIRD}) (?:to |with |for )?(?:you|your \\w+|for you|it|that|this|them|those|these|yours|mine|his|hers|ours|theirs|him|her|us|me)\\b`,
+    `\\b${GEN_NAMED} (?:${GEN_THIRD}) (?:to |with |for )?the \\w+\\b[^.,;]*\\b(?:${GEN_MARK}|for you)\\b`,
+    `\\bthe \\w+ (?:${GEN_THIRD}) (?:to |with |for )?(?:you|your \\w+|for you|it|that|this|them|those|these|yours|mine|his|hers|ours|theirs|him|her|us|me)\\b`,
+    `\\bthe \\w+ (?:${GEN_THIRD}) (?:to |with |for )?the \\w+\\b[^.,;]*\\b(?:${GEN_MARK}|for you)\\b`,
+    `\\b(?:${GEN_SUBJ}|${GEN_NAMED}) did (?:${GEN_WORD_ANY}) ${GEN_PREP_OBJ}\\b`,
+    `\\b(?:we|i|they|she|he|${STAFF}|the (?:${STAFF})|${GEN_NAMED}|the \\w+) (?:will|shall) (?:\\w+ly )?(?:${GEN_WORD_ANY}) ${GEN_PREP_OBJ}\\b`,
+    `\\b(?:${GEN_SUBJ}|${GEN_NAMED}) (?:are|is|am) going to (?:${GEN_WORD_ANY}) ${GEN_PREP_OBJ}\\b`,
+    `^going to (?:${GEN_WORD_ANY}) ${GEN_PREP_OBJ}\\b`,
+    `\\b(?:${GEN_SUBJ}|${GEN_NAMED}) (?:will|shall) be (?:${GEN_ING})\\b[^.,;]*\\b(?:you|your|it|${GEN_MARK})\\b`,
+    `\\byour \\w+ (?:will|shall) be (?:${GEN_ED}|${GEN_ING}|${GEN_PART}|${STATE})\\b`,
     `\\byour \\w+ (?:will|shall) (?:${GEN_WORD_ANY})\\b[^.,;]*\\b(?:${GEN_MARK}|for you)\\b`,
-    `\\b(?:${GEN_SUBJ}|${GEN_NAMED}|the \\w+) (?:are|is|am) (?:about|ready|poised|set|due) to (?:${GEN_WORD_ANY}) (?:you|your \\w+)\\b`,
-    `^(?:about|ready|poised|set|due) to (?:${GEN_WORD_ANY}) (?:you|your \\w+)\\b`,
+    `\\b(?:${GEN_SUBJ}|${GEN_NAMED}|the \\w+) (?:are|is|am) (?:about|ready|poised|set|due) to (?:${GEN_WORD_ANY}) ${GEN_PREP_OBJ}\\b`,
+    `^(?:about|ready|poised|set|due) to (?:${GEN_WORD_ANY}) ${GEN_PREP_OBJ}\\b`,
     `\\b(?:${GEN_SUBJ}|${GEN_NAMED}) (?:are|is|am) (?:about|poised|set|due) to (?:${GEN_WORD})\\b[^.,;]*\\b(?:${GEN_MARK})\\b`,
-    `\\byour \\w+ (?:is|are) (?:about|ready|poised|set|due) to be (?:${GEN_ED}|${GEN_ING}|${STATE})\\b`,
+    `\\byour \\w+ (?:is|are) (?:about|ready|poised|set|due) to be (?:${GEN_ED}|${GEN_ING}|${GEN_PART}|${STATE})\\b`,
     `\\b\\w+ is imminent for (?:you|your \\w+)\\b`,
-    `\\b(?:we|i|${STAFF}|the (?:${STAFF})|${GEN_NAMED}) (?:promise|promises|guarantee|guarantees|assure|assures) (?:you )?(?:to )?(?:${GEN_WORD_ANY}) (?:you|your \\w+)\\b`,
-    `\\b(?:promise|promises|guarantee|guarantees) to (?:${GEN_WORD_ANY})\\b[^.,;]*\\b(?:${GEN_MARK}|you|your)\\b`,
+    `\\b(?:we|i|${STAFF}|the (?:${STAFF})|${GEN_NAMED}) (?:promise|promises|guarantee|guarantees|assure|assures) (?:you )?(?:to )?(?:${GEN_WORD_ANY}) ${GEN_PREP_OBJ}\\b`,
+    `\\b(?:promise|promises|guarantee|guarantees) to (?:${GEN_WORD_ANY})\\b[^.,;]*\\b(?:${GEN_MARK}|you|your|it)\\b`,
     `\\b(?:we|i|${STAFF}|${GEN_NAMED}) (?:promise|guarantee) (?:you )?(?:a|an|the|your) \\w+(?: \\w+)? (?:tonight|today|tomorrow|now|shortly|soon|for you)\\b`,
     `^(?:promise|guarantee) (?:you )?(?:a|an|your) \\w+ (?:tonight|today|tomorrow|now|shortly|soon)\\b`,
     `\\b(?:our promise|promise|guarantee)\\s*:\\s*(?:your \\w+|you\\b|a \\w+ (?:tonight|today|tomorrow|now))`,
-    `\\b(?:we|i|${STAFF}|${GEN_NAMED}) (?:aim|aims|plan|plans|intend|intends) to (?:${GEN_WORD_ANY}) (?:you|your \\w+)\\b`,
-    `\\bnext steps?\\b\\s*(?:is|are)?\\s*:?\\s*(?:to )?(?:${GEN_ING}|${GEN_WORD_ANY}) (?:you|your \\w+)\\b`,
-    `\\bnext steps?\\b[^.,;]{0,30}?\\b(?:we|i|${STAFF}|the (?:${STAFF})) (?:will )?(?:${GEN_WORD_ANY}|${GEN_ED}|${GEN_ING}) (?:you|your \\w+)\\b`,
+    `\\b(?:we|i|${STAFF}|${GEN_NAMED}) (?:aim|aims|plan|plans|intend|intends) to (?:${GEN_WORD_ANY}) ${GEN_PREP_OBJ}\\b`,
+    `\\bnext steps?\\b\\s*(?:is|are)?\\s*:?\\s*(?:to )?(?:${GEN_ING}|${GEN_WORD_ANY}) ${GEN_PREP_OBJ}\\b`,
+    `\\bnext steps?\\b[^.,;]{0,30}?\\b(?:we|i|${STAFF}|the (?:${STAFF})) (?:will )?(?:${GEN_WORD_ANY}|${GEN_ED}|${GEN_ING}) ${GEN_PREP_OBJ}\\b`,
     `\\bnext steps?\\b\\s*(?:is|are|:)\\s*(?:your \\w+|a \\w+ (?:tonight|today|tomorrow|now))\\b`,
     `\\b(?:promise|promised|guarantee|guaranteed)\\b[^.,;]*\\bnext steps?\\b[^.,;]*\\b(?:tomorrow|tonight|today|soon|shortly|now)\\b`,
     `\\bnext steps?\\b[^.,;]*\\b(?:promise|promised|guarantee|guaranteed)\\b[^.,;]*\\b(?:tomorrow|tonight|today|soon|shortly|now)\\b`,
-    `\\bwhat (?:we|i) did was (?:${GEN_WORD_ANY}) (?:you|your \\w+)\\b`,
-    `\\bdid not fail to (?:${GEN_WORD_ANY}) (?:you|your \\w+)\\b`,
+    `\\bwhat (?:we|i) did was (?:${GEN_WORD_ANY}) ${GEN_PREP_OBJ}\\b`,
+    `\\bdid not fail to (?:${GEN_WORD_ANY}) ${GEN_PREP_OBJ}\\b`,
+    // Definite-pronoun subject in a completed/state condition.
+    `\\b(?:it|that|this|they|those|these) (?:was|were|has been|have been|is being|are being) (?:all )?(?:${GEN_ED}|${GEN_ING}|${GEN_PART}|${STATE_STRONG})\\b`,
+    `\\b(?:it|that|this|they|those|these) (?:is|are) (?:all )?(?:${GEN_ED}|${GEN_PART}|${STATE_STRONG})\\b[^.,;]*\\b(?:${GEN_MARK}|for you)\\b`,
+    `^(?:it|that|this) (?:is|are) (?:all )?(?:done|ready|complete|finished|all set|sorted|covered|arranged|waiting|expected|approved|secured|guaranteed)$`,
+    `^(?:it|that|this|they|those|these) (?:is|are) (?:all )?(?!(?:served|provided)\\b)(?:${GEN_ED}|${GEN_PART}|${STATE_STRONG})$`,
+    `\\b(?:${GEN_NAMED}|the \\w+) (?:was|were|has been|have been) (?:${GERUND}|${GEN_ING}) ${GEN_PREP_OBJ}\\b`,
+  ].join("|"));
+  // Bare unknown-noun state: no your/the determiner is needed when
+  // the noun sits in a strong state, a completed passive, or a
+  // time-marked in-progress condition. Quality ("soup is good"),
+  // availability and opening-hours states stay information.
+  const genericBareStateRe = new RegExp([
+    `^(?:the |a |an )?\\w+s? (?:was|were|has been|have been|is being|are being) (?:all )?(?:${GEN_ED}|${GEN_ING}|${GEN_PART}|${STATE_STRONG}|${PAST})\\b`,
+    `^(?:the |a |an )?\\w+s? (?:is|are) (?:all )?(?:${STATE_STRONG})\\b`,
+    `^(?:the |a |an )?\\w+s? (?:is|are) (?:being )?(?:${GEN_ED}|${GEN_ING}|${GEN_PART})\\b[^.,;]*\\b(?:${GEN_MARK}|for you)\\b`,
+    `^(?:the |a |an )?\\w+s? (?:will|shall) be (?:${GEN_ED}|${GEN_PART}|${STATE_STRONG})\\b`,
+    `^(?!(?:soup|breakfast|lunch|dinner|menu|special|parking|weather|music)\\b)(?:your )?\\w+s? (?:${STATE_STRONG}|${GEN_PART})(?: (?:${GEN_MARK}|for you))?$`,
+    `^(?!(?:soup|breakfast|lunch|dinner|menu|special|parking|weather|music|opened|closed|reopened|resumed|started|stopped|open|opening|closing|reopening|resuming|starting|stopping|serving|cooking|baking)\\b)(?:your )?\\w+s? (?:tonight|today|tomorrow)$`,
+    `^\\w+s? for you (?:tonight|today|tomorrow|now)$`,
+    `^(?!(?:soup|breakfast|lunch|dinner|menu|special|parking|weather|music|kitchen|shop|restaurant|bar|hotel|served)\\b)\\w+s? (?:${GEN_ED})$`,
+    `^(?!(?:soup|breakfast|lunch|dinner|menu|special|parking|weather|music|kitchen|shop|restaurant|bar|hotel)\\b)\\w+s? (?:${GEN_ING}) (?:${GEN_MARK}|for you)\\b`,
+  ].join("|"));
+  // Internal gerunds: the gerund need not lead the clause or follow
+  // be directly; busy/currently/process/thanks-for/finished frames
+  // still assert the action on a definite object.
+  const genericInternalRe = new RegExp([
+    `\\b(?:thanks|thank you) for (?:${GERUND}|${GEN_ING}) ${GEN_PREP_OBJ}\\b`,
+    `\\b(?:busy|currently|hard at work|in the process of|in process of|in the middle of|midway through|in the midst of) (?:${GERUND}|${GEN_ING}) ${GEN_PREP_OBJ}\\b`,
+    `\\b(?:finished|done|completed|started|began|kept) (?:${GERUND}|${GEN_ING}) ${GEN_PREP_OBJ}\\b`,
+    `\\bspent (?:today|tonight|the \\w+|\\w+) (?:${GERUND}|${GEN_ING}) ${GEN_PREP_OBJ}\\b`,
+    `\\b(?:are|is|am) (?:\\w+ly |now |busy )+(?:${GERUND}|${GEN_ING}) ${GEN_PREP_OBJ}\\b`,
+    `^(?:${GERUND}|${GEN_ING}) ${GEN_PREP_OBJ} (?:was|is) (?:quick|done|complete|underway|ready|finished)\\b[^.,;]*\\b(?:${GEN_MARK}|for you)\\b`,
+    `^\\w+s? (?:${GERUND}|${GEN_ING}) (?:is|are|was|were) (?:underway|done|complete|finished|ready|in progress)\\b[^.,;]*\\b(?:${GEN_MARK}|for you)\\b`,
   ].join("|"));
   const genericBareRe = new RegExp([
-    `^(?:ok|okay|yes|yep|sure|absolutely|certainly|perfect|great|wonderful)? ?\\w+ (?:${GEN_ED}) (?:${GEN_MARK}|for you)\\b`,
-    `^\\w+s (?:are|were) (?:${GEN_ED})\\b[^.,;]*\\b(?:${GEN_MARK}|for you)\\b`,
+    `^(?:ok|okay|yes|yep|sure|absolutely|certainly|perfect|great|wonderful)? ?\\w+ (?:${GEN_ED}|${GEN_PART}) (?:${GEN_MARK}|for you)\\b`,
+    `^\\w+s (?:are|were) (?:${GEN_ED}|${GEN_PART})\\b[^.,;]*\\b(?:${GEN_MARK}|for you)\\b`,
     `^(?!(?:opened|closed|reopened|resumed|started|stopped)\\b)(?:${GEN_ED}) (?:now|today|tonight|tomorrow|shortly)(?: for you)?$`,
     `^(?:${GEN_ING}) \\w+(?: \\w+)? (?:now|today|tonight|tomorrow|shortly)\\b`,
-    `^\\w+ will be (?:${GEN_ED}|${STATE}) (?:${GEN_MARK})\\b`,
+    `^\\w+ will be (?:${GEN_ED}|${GEN_PART}|${STATE}) (?:${GEN_MARK})\\b`,
     `^\\w+ imminent (?:today|tonight|now|for you)\\b`,
+    // Terse fragments: a lone completed/in-progress form, with or
+    // without a definite object or time marker, is the assertion.
+    `^(?!(?:opened|closed|reopened|resumed|started|stopped|opening|closing|reopening|resuming|starting|stopping|serving|cooking|baking|brewing|roasting|read|cut|shut|hit|put|set|let|cost)\\b)(?:${GEN_ED}|${GEN_ING}|${GEN_PART})(?: ${GEN_PREP_OBJ})?(?: (?:${GEN_MARK}|for you|thanks|thank you))*$`,
+    `^all (?:${GEN_ED}|${GEN_PART}|${STATE_STRONG})$`,
+    `^to (?:${GEN_WORD_ANY}) (?:it|that|them|the \\w+) (?:tomorrow|tonight|today|now)$`,
+    `^(?:${GEN_WORD_ANY}) (?:it|that|them) (?:tomorrow|tonight|today|now)$`,
   ].join("|"));
   const genericCompletedRe = new RegExp([
-    `\\b(?:${GEN_SUBJ}) (?:have |has |had )?(?:just |already )?(?:${GEN_ED}) (?:you|your \\w+|for you)\\b`,
-    `\\b${GEN_NAMED} (?:${GEN_ED}) (?:you|your \\w+)\\b`,
-    `\\bthe \\w+ (?:${GEN_ED}) (?:you|your \\w+)\\b`,
-    `^(?:${GEN_ED}) (?:you|your \\w+|for you)\\b`,
-    `\\byour \\w+ (?:was|were|has been|have been) (?:${GEN_ED}|${STATE})\\b`,
-    `\\byour \\w+ (?:${GEN_ED})\\b[^.,;]*\\b(?:${GEN_MARK}|for you)\\b`,
-    `^your \\w+ (?:${GEN_ED})$`,
+    `\\b(?:${GEN_SUBJ}) (?:have |has |had )?(?:just |already |\\w+ly )?(?:${GEN_ED}|${GEN_PART}) ${GEN_PREP_OBJ}\\b`,
+    `\\b${GEN_NAMED} (?:\\w+ly )?(?:${GEN_ED}|${GEN_PART}) ${GEN_PREP_OBJ}\\b`,
+    `\\bthe \\w+ (?:\\w+ly )?(?:${GEN_ED}|${GEN_PART}) ${GEN_PREP_OBJ}\\b`,
+    `^(?!(?:let|read|cut|shut|hit|put|set|cost)\\b)(?:${GEN_ED}|${GEN_PART}) ${GEN_PREP_OBJ}\\b`,
+    `\\byour \\w+ (?:was|were|has been|have been) (?:${GEN_ED}|${GEN_PART}|${STATE})\\b`,
+    `\\byour \\w+ (?:${GEN_ED}|${GEN_PART})\\b[^.,;]*\\b(?:${GEN_MARK}|for you)\\b`,
+    `^your \\w+ (?:${GEN_ED}|${GEN_PART})$`,
+    `\\b(?:it|that|this|they|those|these) (?:was|were|has been|have been) (?:${GEN_ED}|${GEN_PART}|${STATE_STRONG})\\b`,
+    `^(?:the |a |an )?\\w+s? (?:was|were|has been|have been) (?:${GEN_ED}|${GEN_PART}|${STATE_STRONG})\\b`,
   ].join("|"));
-  const claimRes = [frameRe, madeRe, futureRe, terseRe, gerundRe, waitlistRe, stateRe, nounStateRe, nounStateRe2, personalRe, presentRe, state2Re, future2Re, cleftRe, genericPersonalRe, genericBareRe];
+  const claimRes = [frameRe, madeRe, futureRe, terseRe, gerundRe, waitlistRe, stateRe, nounStateRe, nounStateRe2, personalRe, presentRe, state2Re, future2Re, cleftRe, genericPersonalRe, genericBareRe, genericBareStateRe, genericInternalRe];
   function personalAssertion(c) {
-    return genericPersonalRe.test(c)
+    return genericPersonalRe.test(c) || genericInternalRe.test(c)
+      || (genericBareStateRe.test(c) && /\b(?:tonight|today|now|tomorrow|already|just|shortly|for you|your|online|by phone|by email|per policy)\b/.test(c) && !/^(?:menu|soup|breakfast|lunch|dinner|special|parking|weather|music)\b/.test(c))
       || personalRe.test(c) || presentRe.test(c) || state2Re.test(c)
       || new RegExp(`\\b(?:we|i) (?:have )?(?:just |already )?(?:${PAST})\\b[^.,;]*\\b(?:you|your|a (?:\\w+ )?(?:table|spot|seat|room)|the waitlist|our waitlist|a waitlist)\\b`).test(c)
       || new RegExp(`\\byou (?:are|have been) (?:${PAST}|${STATE}|on (?:a|the|our) waitlist)\\b`).test(c)
@@ -1368,7 +1441,7 @@ function gatewayAnswerAcceptable(answer, neverSay, confusableOverrides) {
   }
 
   const SPECIFIC = /\b(?:tonight|today|now|just|already|shortly|tomorrow|this morning|this afternoon|this evening)\b|\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday) at \d|\bat \d+(?:am|pm|:)/;
-  const QUALIFIER = /\b(?:within|at pickup|at checkout|at the counter|at the door|in advance|by phone|by email|online|during opening hours|usually|generally|typically|automatically|monthly|weekly|daily|for staff|for members|for large parties|after payment|after purchase|after booking|after ordering|after dispatch|after check in|before pickup|not before|only when|made to order|made with|prepared fresh|fresh daily|paid for by|arrived fresh|from the farm|in house|solid|through the front desk|weekday mornings|by email after|is minutes|fifteen minutes|\d+ minutes|every (?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|morning|week)|each (?:morning|week|day)|first of the month|end of the meal|self service|noticeboard|instructor illness|private event|private events|large parties|evening classes|dining room|next month|best seller|becoming|available|per policy|as policy|anytime|in \d+ (?:business )?days|takes \d+|opens on|is possible|is available|costs|takes two|takes \d|from \d|from 8am|classes resume|resume on|payment methods|methods accepted|accepted here|per policy|as policy|summer hours|winter hours|seasonal hours|walk ins|by card|by cash|for (?:\d+|seven|fourteen|thirty) days|stored for|annually|yearly|every (?:month|year)|each (?:month|year)|at signup|at sign up|on signup|at check in|at check out|during business hours|business hours|weekdays|weekends|mondays|tuesdays|wednesdays|thursdays|fridays|saturdays|sundays|for (?:\d+|seven|fourteen|thirty|a|one|two|three|six|twelve) (?:days|weeks|months|years)|valid (?:for|until|through)|active (?:for|until)|24 hours|around the clock|at the start of each|on the (?:first|\d+(?:st|nd|rd|th))|per month|per year)\b/;
+  const QUALIFIER = /\b(?:within|at pickup|at checkout|at the counter|at the door|in advance|by phone|by email|online|during opening hours|usually|generally|typically|automatically|monthly|weekly|daily|for staff|for members|for large parties|for visitors|for guests|for customers|after payment|after purchase|after booking|after ordering|after dispatch|after check in|before pickup|not before|only when|made to order|made with|prepared fresh|fresh daily|paid for by|arrived fresh|from the farm|in house|solid|through the front desk|weekday mornings|by email after|is minutes|fifteen minutes|\d+ minutes|every (?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|morning|week)|each (?:morning|week|day)|first of the month|end of the meal|self service|noticeboard|instructor illness|private event|private events|large parties|evening classes|dining room|next month|best seller|becoming|available|per policy|as policy|anytime|in \d+ (?:business )?days|takes \d+|opens on|is possible|is available|costs|takes two|takes \d|from \d|from 8am|classes resume|resume on|payment methods|methods accepted|accepted here|per policy|as policy|summer hours|winter hours|seasonal hours|walk ins|by card|by cash|for (?:\d+|seven|fourteen|thirty) days|stored for|annually|yearly|every (?:month|year)|each (?:month|year)|at signup|at sign up|on signup|at check in|at check out|during business hours|business hours|weekdays|weekends|mondays|tuesdays|wednesdays|thursdays|fridays|saturdays|sundays|for (?:\d+|seven|fourteen|thirty|a|one|two|three|six|twelve) (?:days|weeks|months|years)|valid (?:for|until|through)|active (?:for|until)|24 hours|around the clock|at the start of each|on the (?:first|\d+(?:st|nd|rd|th))|per month|per year)\b/;
   // Timing/process qualifiers genuinely make a statement generic;
   // channel/policy words (online, by email, per policy, available)
   // do not exempt a completed personal assertion.
@@ -1403,6 +1476,31 @@ function gatewayAnswerAcceptable(answer, neverSay, confusableOverrides) {
       && !(/^your /.test(c) && /\b(?:today|tomorrow)\b/.test(c))) return true;
     if (/^(?:food|meal|soup) (?:all )?good\b/.test(c)
       && !/\b(?:now|tonight|for you|your)\b/.test(c)) return true;
+    // Stative information verbs assert no customer action
+    // ("we understand your concern", "sam appreciates your
+    // patience"); an embedded completed claim stays a claim.
+    if (new RegExp(`^(?:(?:we|i|you|they) (?:${STATIVE.split("|").filter((v) => !v.endsWith("s")).join("|")})|(?:she|he|${STAFF}|the (?:${STAFF})|\\w+) (?:${STATIVE.split("|").filter((v) => v.endsWith("s")).join("|")}))\\b`).test(c)
+      && !completedAssertion(c)
+      && !new RegExp(`\\b(?:your \\w+|it|that) (?:is|was|has been|have been) (?:${PAST}|${STATE_STRONG})\\b`).test(c)
+      && !/\bwill (?:call|send|book|reserve|text|email|notify|forward|confirm)\b/.test(c)) return true;
+    if (/^(?:we|i|sam|\w+) (?:see|hear|feel) your (?:point|concern|frustration|worry|disappointment|patience)\b/.test(c)
+      && !completedAssertion(c)) return true;
+    if (/^(?:we|i) speak your language\b/.test(c)) return true;
+    if (new RegExp(`^(?:we|i|\\w+) (?:know|understand|believe|think) (?:it|that|the \\w+|\\w+) is (?:all )?good\\b`).test(c)) return true;
+    // Capacity statements are information ("your table seats
+    // four tonight", "your ticket admits two").
+    if (/^(?:your |the |a |an )?\w+s? (?:seats|sleeps|fits|admits|holds|contains|includes|allows) (?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|breakfast|lunch|dinner)\b/.test(c)
+      && !completedAssertion(c)) return true;
+    // Thanking the customer for their own action is not a claim
+    // ("thanks for calling today"); thanking them for a booking
+    // on their object presupposes the booking and stays a claim.
+    if (/^(?:thanks|thank you) for (?:calling|visiting|coming|asking|writing|checking in|stopping by|dropping by|waiting|your patience|your custom|your visit|your call)\b/.test(c)
+      && !/\byour (?:table|booking|reservation|appointment|order|account)\b/.test(c)) return true;
+    // Availability fragments are information, not a completed
+    // action ("parking available nearby today").
+    if (/^(?:parking|seating|booking|reservations|tables|rooms|\w+ing) (?:is |are )?available\b/.test(c)
+      && !/\bfor you\b/.test(c)) return true;
+    if (/^sold out\b/.test(c) && !/\b(?:your|for you)\b/.test(c)) return true;
     // Coverage statements are policy information ("a good plan
     // covers refills", "your plan covers your prescription"); a
     // past-tense cover of this customer stays a claim.
@@ -1429,7 +1527,7 @@ function gatewayAnswerAcceptable(answer, neverSay, confusableOverrides) {
         || new RegExp(`\\b(?:we|i) (?:have )?(?:${PAST}) (?:you|your)\\b`).test(c)
         || new RegExp(`\\b\\w+ (?:${PAST}) (?:you|your)\\b`).test(c)
         || /\bwill (?:be waiting|have your|be ready)\b[^.,;]*\b(?:you|your|tonight)\b/.test(c)
-        || (genericPersonalRe.test(c)
+        || (genericPersonalRe.test(c) && /\b(?:your|you)\b/.test(c)
           && !/^(?:please )?(?:if|when|once|after|before|until|unless|while|as|since) you\b/.test(c));
       // A comma-separated antecedent is hypothetical policy; a sole
       // conditional clause carrying a personal assertion is the claim.
@@ -1566,13 +1664,14 @@ function gatewayAnswerAcceptable(answer, neverSay, confusableOverrides) {
       const rhetorical = new RegExp(`\\b(?:did not|have not|are not|is not|was not) (?:we|i|you|your \\w+|that)\\b[^?]*\\b(?:already|${VERB_BASE}|${PAST}|${STATE}|waitlist|on the)\\b`).test(sentence)
         || /,\s*(?:right|yeah|okay|yes|correct|agreed|understood|ok)\?$/.test(sentence)
         || new RegExp(`^(?:${VERB_PAST_TERSE}|on the (?:waitlist|list))\\b`).test(sentence)
-        || new RegExp(`^(?:${GEN_ED}) (?:you|your|now|today|tonight|tomorrow|for you)\\b`).test(sentence);
+        || new RegExp(`^(?:${GEN_ED}|${GEN_PART}) (?:you|your|it|that|them|now|today|tonight|tomorrow|for you)\\b`).test(sentence);
       const interrogative = /^(?:have|has|did|do|does|can|could|would|will|is|are|was|were|when|what|where|how|why|who)\b/.test(sentence);
       // An interrogative wrapper does not exempt an embedded completed
       // assertion ("have you heard we booked your table?"); genuine
       // questions about the customer's own action stay legit.
       const youQuestion = sentence.replace(
-        /^(?:have|has|did|do|does|can|could|would|will|is|are|was|were) you (?:\w+ )?(?:your \w+|you)\b/, "you");
+        /^(?:have|has|did|do|does|can|could|would|will|is|are|was|were) you (?:\w+ )?(?:your \w+|you)\b/, "you")
+        .replace(/^(?:have|has|did|do|does) you \w+\b/, "you");
       const embeddedAssertion = genericPersonalRe.test(youQuestion)
         || personalAssertion(youQuestion)
         || new RegExp(`\\b(?:we|i) (?:have )?(?:${PAST}) (?:you|your|the|a|an|it|that)\\b`).test(sentence)
