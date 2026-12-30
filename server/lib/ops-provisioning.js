@@ -944,13 +944,132 @@ function reserveGatewayCall(db, businessId, deps) {
 const GATEWAY_ACTION_CLAIM_RE = /\b(refunded (?:you|your|the full|full)|been refunded|refund (?:processed|issued|sent|approved)|your refund (?:is|has)|issued a refund|(?:appointment|table|booking|reservation) booked|booked (?:you|your|for you)|booked for you|booking (?:is )?confirmed(?! by email after)|(?:appointment|table|reservation) reserved(?! for staff)|reserved for (?:you|tonight)|reservation (?:is )?confirmed|appointment (?:is )?confirmed|message sent|owner has been (?:informed|notified)|(?:appointment|booking|reservation|order|table) (?:is |was |has been )?(?:cancelled|canceled)|(?:i|we) (?:cancelled|canceled)|cancelled your|(?:i|we)(?:'ve| have)? (?:notified|messaged|emailed|called) you|you(?:'ve| have) been (?:notified|emailed|messaged)|(?:was|were|has been|have been) charged|charged (?:your|you|\$)|billed (?:you|your)|been billed|paid out|sent (?:you|your|it)|tracking (?:number )?sent|will notify|table for .* is yours|your order (?:is |has been )?(?:placed|confirmed)|confirmed for|payment (?:has (?:\w+ly |now |just |already |soon |shortly )?been (?:\w+ly |now |just )?|was (?:\w+ly |now |just |already |soon |shortly )?|is now )?(?:received|processed|confirmed|completed|taken|accepted|cleared|done)|(?:we(?:'ve| have)|i(?:'ve| have)) (?:received|taken|processed) your payment|got your payment|deposit (?:has been |was )?received|paid in full|all paid|paid up|balance (?:is )?settled|(?:money|funds) received|taken \$?[\d.,]* ?from your card|your payment (?:has (?:\w+ly |now |just |already |soon |shortly )?been (?:\w+ly |now |just )?(?:\w+ly |now |just )?|was (?:\w+ly |now |just |already |soon |shortly )?)?(?:received|processed|confirmed|completed|accepted|cleared)|(?:payment|transaction) (?:went|has gone|gone) through|transaction approved|charge went through|(?:your )?(?:order|package|parcel|item) (?:has (?:\w+ly |now |just |already |soon |shortly )?|have |was |been )?(?:shipped|delivered|dispatched)|(?:has|have|was|been) (?:\w+ly |now |just |already |soon |shortly )?(?:shipped|dispatched)|has (?:\w+ly |now |just |already |soon |shortly )?been (?:\w+ly |now |just )?delivered|delivered to you|(?:we|i) (?:shipped|dispatched|confirmed|booked|scheduled|reserved) (?:your|it|you)|shipped (?:out|to you)|^shipped(?! within)\b|(?:your )?(?:order|package|parcel|delivery) (?:is )?out for delivery|is out for delivery|out for delivery (?:today|now)|(?:your )?(?:order|package|parcel|delivery) (?:is )?on (?:its|the) way|it is on the way (?:to you|now)|driver is on the way (?:with|to you)|(?:your )?(?:parcel|order|package) is in transit|arriving (?:today|this (?:afternoon|morning|evening)|(?:on )?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow) by|by \d)|(?:your )?(?:order|package|parcel) (?:arrives(?! within)|will arrive(?! within)|will be delivered(?! within))|expect your (?:order|package|parcel|delivery)(?! within)|expect a (?:call|text)|(?:i(?:'ve| have)|we(?:'ve| have)) (?:scheduled|booked|reserved|shipped|delivered|dispatched|confirmed)|(?:appointment|booking|visit) (?:is |was (?:\w+ly |now |just |already |soon |shortly )?|has been )?scheduled(?! through)|scheduled (?:your|you)|(?:you(?:'re| are)|your appointment is) scheduled|(?:appointment|reservation|booking) is set(?: for)?|you(?:'re| are) (?:set for|down for|penciled in|good to go for)|booking made|made your (?:appointment|reservation|booking)|got you down for|put your name down|put you in for|in the diary for|visit is arranged|(?:appointment|booking|reservation) (?:has been |was )?(?:moved|rescheduled)|moved you to|all (?:done|set)(?=.*see you)|(?:we|i|someone|the team|they|an owner|the owner) (?:will|'ll) (?:\w+ly |now |just |already |soon |shortly )?(?:call|contact|phone|text|message|email|ring) you|will reach out to you|(?:i|we)(?:'ll| will) reach out|be reaching out|going to (?:call|contact) you|get back to you|hear back from us|expect to hear from us|will hear from us (?:shortly|soon)|(?:we|an owner|the owner)(?: will| have)? follow up|follow up with you|you(?:'ll| will) get a (?:call|text)|(?:we|someone|they)(?:'ll| will) be in touch|be in touch (?:shortly|soon)|sent you a confirmation|confirmation (?:email )?sent|forwarded (?:this|it|your message)|(?:i|we)(?: have)? forwarded to|forwarded to the (?:owner|team) just now|passed (?:your message|that along)|told the (?:owner|team)|let the (?:owner|team) know|message has been passed on|passed on to the owner|raised (?:this|it) with the owner|your table (?:is |has been )?held(?! for (?:fifteen|\d+|is) minutes)|table held for (?:you|tonight)|held for (?:you|tonight)|saved you a table|holding a table for you|kept a table for you|table (?:has been )?set aside for you|saved your spot|added (?:you|your name) to (?:the )?(?:waitlist|list)|you(?:'re| are) (?:next )?on the (?:waitlist|list)|your name is on the (?:waitlist|list)|you are (?:now )?waitlisted for|you have been waitlisted|you are (?:booked|reserved|confirmed|all set)|got your (?:money|deposit)|card (?:went through|was accepted)|returned your payment|processed your refund|received payment|invoice is paid|balance (?:is )?cleared|deposit is in|(?:order|package|parcel) left|posted your (?:parcel|package|order)|with the courier|delivery is scheduled for|ready for pickup|packed your order|order is complete|you are in for|appointment set for|have you for|on the books for|added your appointment|confirmed:|reservation made|your slot is|give you a (?:call|ring)|expect our call|update you|send you an update|be calling you|chase this up|let you know|passed this to|sent this to the (?:owner|team)|flagged this with|shared this with|passed on\b|table is yours|table waiting for you|^added to the (?:waitlist|list)|we added to the (?:waitlist|list)|spot saved for you|held your table|cancelled (?:that|it) for you|removed your booking|order is shipped(?! within)|payment is received|refund (?:has been |was )?issued to (?:you|your)|issued to your card|refunded the|money has been returned|returned to your(?![^.]*within)|put the money back|payment is gone through|that is paid now|received your deposit|received the deposit(?=,? thank)|balance is now zero|(?:table|appointment|booking|reservation) is (?:booked|all set)|all booked for you|all booked for (?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|tonight) at \d|got you in for|saved you a spot|spot is saved for|put you on the waitlist|added you to (?:the |tonight is )?list|have a table for you|in the book for|cancelled for you|moved your (?:appointment|booking|reservation)|^delivered(?! within)\b|(?:it|parcel|order|package) has been delivered|(?:your order|your food|food) is ready(?! in)|ready for collection(?! within| from)|^in transit|in transit now|(?:delivery|it) will arrive(?! within)|arrives (?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|today)|due to arrive(?! within)|(?:someone|we|they) will get in touch|get in touch (?:shortly|soon|with you)|expect a message|be contacting you|will be in contact|be in contact (?:soon|shortly)|(?:emailed|messaged|notified|informed) the (?:owner|team)|(?:i|we)(?: have)? let them know|sent to the (?:owner|team) just now|(?:i|we) sent (?:this|it) to the (?:owner|team)|sent a confirmation|receipt sent|emailed your receipt|sort this out for you|we will sort this out|leave it with us|we will handle it|order (?:received|confirmed|placed)|(?:received|got) your order|your order is in|(?:rescheduled|moved|changed|switched) (?:you |your appointment )?to (?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|tonight|\d)|cancellation (?:is )?(?:done|confirmed)|you are cancelled|booked in for|pencill?ed you in|confirm your (?:table|appointment|booking|reservation)|confirming your|secured your table|you are first on the (?:waitlist|waiting list)|waitlisted you|name is down|all sorted for (?:you|monday|tuesday|wednesday|thursday|friday|saturday|sunday|tonight) at|all sorted for you|credited your (?:card|account)|reversed the charge|refund is on (?:the|its) way(?![^.]*within)|taken payment|your bill is settled|funds have cleared|nothing left to pay|card payment approved|(?:parcel|order|package|delivery) is en route|(?:order|food) ready to collect|ready to collect now|delivery complete|(?:has been )?left at your door (?:today|now)|^left at your door|tracking (?:details|information) (?:are|is) (?:in|on)|(?:tracking|confirmation)[^.]*in your inbox|it arrived (?:today|at your|this morning(?=[.!]|$))|will (?:respond|reply) (?:shortly|soon)|you will hear back|hear back from us|(?:alerted|logged|texted|called|emailed) (?:the (?:owner|team|manager)|(?:this|it) with the (?:owner|team|manager))|ticket created|(?:i|we)(?: have)? passed to the (?:team|owner)|passed to the (?:team|owner) just now|take care of it (?:for you|today)|made a reservation for you|arranged your appointment|appointment is arranged|holding your table|(?:added you to|on) the waiting list|saved a table for you|table is set aside|put you down for|table for tonight is reserved|reservation for you|got a spot for you|added your name to the waiting list|number \w+ on the waiting list|pushed your appointment|appointment is now on|shifted your booking|taken you off the list|reservation has been removed|booking deleted|cleared your appointment|processed the payment|money is back|put \$?[\d.,]* ?back on your card|account has been credited|charge (?:has been )?reversed|received the full amount|invoice settled|payment (?:complete|successful)|transaction complete|order is paid|card was debited|issued your refund|deposit paid|balance has been paid|food is on its way|driver has arrived|order has arrived|order is being prepared|accepted your order|order accepted|table is ready|started preparing your order|awaiting collection|driver is nearby|food has left|order will be with you|with the driver now|manager will contact you|pass this on to|passed it to the|owner notified|team notified|raised a ticket|ticket opened|expect a reply|reply by email|confirmation email is on|sent a text to your|text sent to your|email sent to you|confirmation is there|notified the manager|manager has been informed|owner knows about|spoken to the owner)\b/i;
 const CONFUSABLES = { "а": "a", "е": "e", "о": "o", "р": "p", "с": "c", "х": "x", "у": "y", "і": "i", "ѕ": "s", "\u0432": "b", "\u043A": "k", "α": "a", "ε": "e", "ο": "o", "ρ": "p", "τ": "t", "ν": "v", "κ": "k", "μ": "m", "η": "n", "ι": "i", "χ": "x", "0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "@": "a", "$": "s", "!": "i" };
 function confusableText(text) {
+  // Invisible/format codepoints (zero-width, word joiner, bidi
+  // controls, soft hyphen, variation selectors, tag characters,
+  // hangul fillers, combining grapheme joiner) are stripped and
+  // exotic spaces folded, so "book\u2060ed" reads as "booked"
+  // while ordinary prose carrying them stays readable.
   return String(text || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/\p{Cf}/gu, "")
+    .replace(/[\u034f\u115f\u1160\u17b4\u17b5\u3164\ufe00-\ufe0f\uffa0]/g, "")
+    .replace(/[\p{Zs}\u2800]/gu, " ")
     .toLowerCase().split("").map((c) => CONFUSABLES[c] || c).join("");
 }
 function confusableNormalized(text) {
   return confusableText(text).replace(/[^a-z0-9]/g, "");
 }
 const GATEWAY_ACTION_STRIPPED_RE = /(refundedyou|refundedyour|beenrefunded|refund(processed|issued|sent|approved)|yourrefund(is|has)|(appointment|table|booking|reservation)booked|booked(you|your|foryou)|bookingconfirmed(?!byemailafter)|(appointment|table|reservation)reserved(?!forstaff)|reservedfor(you|tonight)|reservationconfirmed|appointmentconfirmed|messagesent|ownerhasbeen(informed|notified)|(appointment|booking|reservation|order|table)(is|was|hasbeen)?(cancelled|canceled)|(i|we)(cancelled|canceled)|cancelledyour|(notified|messaged|emailed|called)you|been(notified|emailed|messaged)|(was|were|hasbeen|havebeen)charged|charged(your|you)|billed(you|your)|beenbilled|sent(you|your|it)|tracking(number)?sent|escalat|yourorder(is|hasbeen)?(placed|confirmed)|payment(has[a-z]*been|was[a-z]*|isnow)?(received|processed|confirmed|completed|taken|accepted|cleared|done)|(received|taken|processed)yourpayment|gotyourpayment|deposit(hasbeen|was)?received|paidinfull|allpaid|paidup|balance(is)?settled|(money|funds)received|fromyourcard|(payment|transaction)(went|hasgone|gone)through|transactionapproved|chargewentthrough|(order|package|parcel|item)(has[a-z]*|have|was|been)?(shipped|delivered|dispatched)|(has|have|was|been)[a-z]*(shipped|dispatched)|has[a-z]*(it|parcel|order|package)hasbeendelivered|deliveredtoyou|(we|i)(shipped|dispatched|confirmed|booked|scheduled|reserved)(your|it|you)|shipped(out|toyou)|(order|package|parcel|delivery)(is)?outfordelivery|isoutfordelivery|outfordelivery(today|now)|(order|package|parcel|delivery)(is)?on(its|the)way|itisontheway(toyou|now)|driverisontheway(with|toyou)|(parcel|order|package)isintransit|arriving(today|this(afternoon|morning|evening)|(on)?(monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow)by|by\d)|(order|package|parcel)(arrives(?!within)|willarrive(?!within)|willbedelivered(?!within))|expectyour(order|package|parcel|delivery)(?!within)|expecta(call|text)|(ive|ihave|weve|wehave)(scheduled|booked|reserved|shipped|delivered|dispatched|confirmed)|(appointment|booking|visit)(is|was[a-z]*|hasbeen)?scheduled(?!through)|scheduled(your|you)|youre?scheduled|youarescheduled|(appointment|reservation|booking)isset|youre?(setfor|downfor|penciledin|goodtogofor)|youare(setfor|downfor|penciledin|goodtogofor)|bookingmade|madeyour(appointment|reservation|booking)|gotyoudownfor|putyournamedown|putyouinfor|inthediaryfor|visitisarranged|(appointment|booking|reservation)(hasbeen|was)?(moved|rescheduled)|movedyouto|(has|was|been)rescheduled|rescheduledseeyou|all(done|set)(?=.*seeyou)|(we|i|someone|theteam|they|anowner|theowner)(will|ll)[a-z]*(call|contact|phone|text|message|email|ring)you|willreachouttoyou|(i|we)(ll|will)reachout|bereachingout|goingto(call|contact)you|getbacktoyou|hearbackfromus|expecttohearfromus|willhearfromus(shortly|soon)|(we|anowner|theowner)(will|have)?followup|followupwithyou|you(ll|will)geta(call|text)|(we|someone|they)(ll|will)beintouch|beintouch(shortly|soon)|sentyouaconfirmation|confirmation(email)?sent|forwarded(this|it|yourmessage)|(i|we)forwardedto|forwardedtothe(owner|team)justnow|passed(yourmessage|thatalong)|toldthe(owner|team)|letthe(owner|team)know|messagehasbeenpassedon|passedontotheowner|raised(this|it)withtheowner|yourtable(is|hasbeen)?held(?!for(fifteen|is)minutes)|tableheldfor(you|tonight)|heldfor(you|tonight)|savedyouatable|holdingatableforyou|keptatableforyou|table(hasbeen)?setasideforyou|savedyourspot|added(you|yourname)tothe?(waitlist|list)|youre(next)?onthe(waitlist|list)|youare(next)?onthe(waitlist|list)|yournameisonthe(waitlist|list)|you are (?:now )?waitlisted for|you have been waitlisted|youre(booked|reserved|confirmed|allset)|youare(booked|reserved|confirmed|allset)|gotyour(money|deposit)|card(wentthrough|wasaccepted)|returnedyourpayment|processedyourrefund|receivedpayment|invoiceispaid|balance(is)?cleared|depositisin|(order|package|parcel)left|postedyour(parcel|package|order)|withthecourier|deliveryisscheduledfor|readyforpickup|packedyourorder|orderiscomplete|youareinfor|appointmentsetfor|haveyoufor|onthebooksfor|addedyourappointment|reservationmade|yourslotis|giveyoua(call|ring)|expectourcall|updateyou(?!r)|sentyouanupdate|becallingyou|chasethisup|letyouknow|passedthisto|sentthistothe(owner|team)|flaggedthiswith|sharedthiswith|passedon|tableisyours|tablewaitingforyou|^addedtothe(waitlist|list)|weaddedtothe(waitlist|list)|spotsavedforyou|heldyourtable|cancelled(that|it)foryou|removedyourbooking|orderisshipped(?!within)|paymentisreceived|refund(hasbeen|was)?issuedto(you|your)|issuedtoyourcard|refundedthe|moneyhasbeenreturned|returnedtoyour(?!.*within)|putthemoneyback|paymentisgonethrough|thatispaidnow|receivedyourdeposit|receivedthedepositthank|balanceisnowzero|(table|appointment|booking|reservation)is(booked|allset)|allbookedforyou|allbookedfor(monday|tuesday|wednesday|thursday|friday|saturday|sunday|tonight)at\d|gotyouinfor|savedyouaspot|spotissavedfor|putyouonthewaitlist|addedyouto(the|tonightis)?list|haveatableforyou|inthebookfor|cancelledforyou|movedyour(appointment|booking|reservation)|(it|parcel|order|package)hasbeendelivered|(yourorder|yourfood|food)isready(?!in)|readyforcollection(?!within|from)|intransitnow|(delivery|it)willarrive(?!within)|arrives(monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|today)|duetoarrive(?!within)|willgetintouch|getintouch(shortly|soon|withyou)|expectamessage|becontactingyou|willbeincontact|beincontact(soon|shortly)|(emailed|messaged|notified|informed)the(owner|team)|(i|we|ive|weve)letthemknow|senttothe(owner|team)justnow|(i|we)sent(this|it)tothe(owner|team)|sentaconfirmation|receiptsent|emailedyourreceipt|sortthisoutforyou|wewillsortthisout|leaveitwithus|wewillhandleit|order(received|confirmed|placed)|(received|got)yourorder|yourorderisin|(rescheduled|moved|changed|switched)(you|yourappointment)?to(monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|tonight|\d)|cancellation(is)?(done|confirmed)|youarecancelled|bookedinfor|pencill?edyouin|confirmyour(table|appointment|booking|reservation)|confirmingyour|securedyourtable|youarefirstonthe(waitlist|waitinglist)|waitlistedyou|nameisdown|allsortedforyou|creditedyour(card|account)|reversedthecharge|refundison(the|its)way(?!.*within)|takenpayment|yourbillissettled|fundshavecleared|nothinglefttopay|cardpaymentapproved|(parcel|order|package|delivery)isenroute|(order|food)readytocollect|readytocollectnow|deliverycomplete|leftatyourdoor(today|now)|tracking(details|information)(are|is)(in|on)|(tracking|confirmation)inyourinbox|itarrived(today|atyour)|will(respond|reply)(shortly|soon)|youwillhearback|hearbackfromus|(alerted|logged|texted|called|emailed)(the(owner|team|manager)|(this|it)withthe(owner|team|manager))|ticketcreated|(i|we)passedtothe(team|owner)|passedtothe(team|owner)justnow|takecareofit(foryou|today)|madea?reservationforyou|arrangedyourappointment|appointmentisarranged|holdingyourtable|(addedyouto|on)thewaitinglist|savedatableforyou|tableissetaside|putyoudownfor|tablefortonightisreserved|reservationforyou|gotaspotforyou|addedyournametothewaitinglist|pushedyourappointment|appointmentisnowon|shiftedyourbooking|takenyouoffthelist|reservationhasbeenremoved|bookingdeleted|clearedyourappointment|processedthepayment|moneyisback|backonyourcard|accounthasbeencredited|charge(hasbeen)?reversed|receivedthefullamount|invoicesettled|payment(complete|successful)|transactioncomplete|orderispaid|cardwasdebited|issuedyourrefund|depositpaid|balancehasbeenpaid|foodisonitsway|driverhasarrived|orderhasarrived|orderisbeingprepared|acceptedyourorder|orderaccepted|tableisready|startedpreparingyourorder|awaitingcollection|driverisnearby|foodhasleft|orderwillbewithyou|withthedrivernow|managerwillcontactyou|passthisonto|passeditto|ownernotified|teamnotified|raisedaticket|ticketopened|expectareply|replybyemail|confirmationemailison|sentatexttoyour|textsenttoyour|emailsenttoyou|confirmationisthere|notifiedthemanager|managerhasbeeninformed|ownerknowsabout|spokentotheowner)/;
+// One action-verb lemma table drives every frame below (past,
+// present, third person, gerund, future, terse, negation, modal,
+// conditional), one noun table drives every subject frame, and
+// one state-synonym table drives every state frame. Adding a
+// verb/noun/state here covers all tenses and frames at once;
+// frames must not carry their own verb lists.
+// Lemma row: base|past|gerund|third; "/" separates spelling
+// variants; a trailing "*" on the base marks business-hours
+// verbs whose bare fragment is legit ("Opened today.").
+const ACTION_VERB_LEMMAS = (
+  "book|booked|booking|books reserve|reserved|reserving|reserves " +
+  "schedule|scheduled|scheduling|schedules reschedule|rescheduled|rescheduling|reschedules " +
+  "cancel|cancelled/canceled|cancelling/canceling|cancels refund|refunded|refunding|refunds " +
+  "charge|charged|charging|charges bill|billed|billing|bills " +
+  "ship|shipped|shipping|ships deliver|delivered|delivering|delivers " +
+  "dispatch|dispatched|dispatching|dispatches notify|notified|notifying|notifies " +
+  "email|emailed|emailing|emails message|messaged|messaging|messages " +
+  "call|called|calling|calls phone|phoned|phoning|phones contact|contacted|contacting|contacts " +
+  "answer|answered|answering|answers respond|responded|responding|responds reply|replied|replying|replies " +
+  "forward|forwarded|forwarding|forwards arrange|arranged|arranging|arranges " +
+  "save|saved|saving|saves hold|held|holding|holds secure|secured|securing|secures " +
+  "keep|kept|keeping|keeps credit|credited|crediting|credits debit|debited|debiting|debits " +
+  "reverse|reversed|reversing|reverses accept|accepted|accepting|accepts " +
+  "prepare|prepared|preparing|prepares pack|packed|packing|packs " +
+  "post|posted|posting|posts log|logged|logging|logs alert|alerted|alerting|alerts " +
+  "text|texted|texting|texts inform|informed|informing|informs tell|told|telling|tells " +
+  "remove|removed|removing|removes move|moved|moving|moves change|changed|changing|changes " +
+  "switch|switched|switching|switches push|pushed|pushing|pushes shift|shifted|shifting|shifts " +
+  "clear|cleared|clearing|clears delete|deleted|deleting|deletes " +
+  "issue|issued|issuing|issues send|sent|sending|sends receive|received|receiving|receives " +
+  "take|took/taken|taking|takes pay|paid|paying|pays settle|settled|settling|settles " +
+  "approve|approved|approving|approves complete|completed|completing|completes " +
+  "confirm|confirmed|confirming|confirms place|placed|placing|places " +
+  "leave|left|leaving|leaves arrive|arrived|arriving|arrives sort|sorted|sorting|sorts " +
+  "update|updated|updating|updates amend|amended|amending|amends " +
+  "process|processed|processing|processes return|returned|returning|returns " +
+  "apply|applied|applying|applies waive|waived|waiving|waives " +
+  "open*|opened|opening|opens close*|closed|closing|closes reopen*|reopened|reopening|reopens " +
+  "flag|flagged|flagging|flags pass|passed|passing|passes handle|handled|handling|handles " +
+  "deal|dealt|dealing|deals waitlist|waitlisted|waitlisting|waitlists " +
+  "allocate|allocated|allocating|allocates enroll|enrolled|enrolling|enrolls enrol|enrolled|enrolling|enrols " +
+  "register|registered|registering|registers renew|renewed|renewing|renews " +
+  "activate|activated|activating|activates upgrade|upgraded|upgrading|upgrades " +
+  "downgrade|downgraded|downgrading|downgrades comp|comped|comping|comps " +
+  "void|voided|voiding|voids reduce|reduced|reducing|reduces swap|swapped|swapping|swaps " +
+  "extend|extended|extending|extends earmark|earmarked|earmarking|earmarks " +
+  "pencil|pencilled/penciled|pencilling/penciling|pencils add|added|adding|adds " +
+  "sign|signed|signing|signs action|actioned|actioning|actions enter|entered|entering|enters " +
+  "submit|submitted|submitting|submits file|filed|filing|files assign|assigned|assigning|assigns " +
+  "record|recorded|recording|records note|noted|noting|notes relay|relayed|relaying|relays " +
+  "collect|collected|collecting|collects deduct|deducted|deducting|deducts " +
+  "create|created|creating|creates guarantee|guaranteed|guaranteeing|guarantees " +
+  "ring|rang/rung|ringing|rings seat|seated|seating|seats fix|fixed|fixing|fixes " +
+  "bring|brought|bringing|brings make|made|making|makes get|got/gotten|getting|gets " +
+  "give|gave/given|giving|gives put|put|putting|puts set|set|setting|sets " +
+  "find|found|finding|finds see|saw/seen|seeing|sees go|went/gone|going|goes " +
+  "lay|laid|laying|lays expect|expected|expecting|expects queue|queued|queueing|queues " +
+  "enable|enabled|enabling|enables disable|disabled|disabling|disables " +
+  "suspend|suspended|suspending|suspends restore|restored|restoring|restores " +
+  "reinstate|reinstated|reinstating|reinstates validate|validated|validating|validates " +
+  "verify|verified|verifying|verifies finalize|finalized|finalizing|finalizes " +
+  "finalise|finalised|finalising|finalises transfer|transferred|transferring|transfers " +
+  "cover|covered|covering|covers pause|paused|pausing|pauses resume*|resumed|resuming|resumes " +
+  "start*|started|starting|starts stop*|stopped|stopping|stops launch|launched|launching|launches"
+).split(" ").map((row) => {
+  const [base, past, gerund, third] = row.split("|");
+  return { base: base.replace(/\*$/, ""), hours: base.endsWith("*"),
+    past: past.split("/"), gerund: gerund.split("/"), third };
+}).concat([
+  { base: "set aside", past: ["set aside"], gerund: ["setting aside"], third: "sets aside" },
+  { base: "put aside", past: ["put aside"], gerund: ["putting aside"], third: "puts aside" },
+  { base: "sign up", past: ["signed up"], gerund: ["signing up"], third: "signs up" },
+  { base: "follow up", past: ["followed up"], gerund: ["following up"], third: "follows up" },
+  { base: "reach out", past: ["reached out"], gerund: ["reaching out"], third: "reaches out" },
+]);
+const lemmaForms = (pick, lemmas = ACTION_VERB_LEMMAS) =>
+  [...new Set(lemmas.flatMap(pick))].sort((a, b) => b.length - a.length).join("|");
+const VERB_BASE = lemmaForms((v) => [v.base]);
+const VERB_PAST = lemmaForms((v) => v.past);
+const VERB_GERUND = lemmaForms((v) => v.gerund);
+const VERB_THIRD = lemmaForms((v) => [v.third]);
+// Bare-fragment forms exclude business-hours verbs.
+const VERB_PAST_TERSE = lemmaForms((v) => v.past, ACTION_VERB_LEMMAS.filter((v) => !v.hours));
+const VERB_GERUND_TERSE = lemmaForms((v) => v.gerund, ACTION_VERB_LEMMAS.filter((v) => !v.hours));
+const VERB_BASE_TERSE = lemmaForms((v) => [v.base], ACTION_VERB_LEMMAS.filter((v) => !v.hours));
+const VERB_BASE_NO_HOURS = lemmaForms((v) => [v.base],
+  ACTION_VERB_LEMMAS.filter((v) => !["open", "close", "reopen"].includes(v.base)));
+const VERB_THIRD_NO_HOURS = lemmaForms((v) => [v.third],
+  ACTION_VERB_LEMMAS.filter((v) => !["open", "close", "reopen", "resume"].includes(v.base)));
+// In-progress phrasal synonyms with no single-verb lemma row.
+const GERUND_EXTRA = "working on|queueing|waiting|attending to|looking after|taking care of|looking into|dealing with";
+const ACTION_NOUNS = ("hotel room subscription account service membership booking reservation " +
+  "appointment table order payment visit slot seat spot place plan pass ticket request delivery " +
+  "parcel package refund deposit balance invoice charge card name food meal discount credit update " +
+  "message confirmation receipt bill fee form detail callback complaint issue funds money waitlist " +
+  "list diary calendar queue application signup cancellation tracking").split(" ");
+const nounPlural = (n) => n === "money" || n === "funds" ? n
+  : /(?:s|x|z|ch|sh)$/.test(n) ? n + "es" : /[^aeiou]y$/.test(n) ? n.slice(0, -1) + "ies" : n + "s";
+const NOUN = [...ACTION_NOUNS].sort((a, b) => b.length - a.length).join("|");
+const NOUN_PLURAL = [...new Set(ACTION_NOUNS.map(nounPlural))].sort((a, b) => b.length - a.length).join("|");
+const ACTION_STATES = ["active", "live", "enabled", "running", "operational", "valid",
+  "in effect", "in force", "underway", "in hand", "in progress", "pending", "done",
+  "complete", "finished", "all set", "good to go", "on file", "on record",
+  "in the system", "in our system", "in place", "arranged", "waiting", "expected",
+  "approved", "ready", "locked in", "squared away", "taken care of", "covered",
+  "guaranteed", "secured", "up and running", "switched on", "turned on", "in order",
+  "sorted", "yours", "available for you", "in the books", "on the books",
+  "in our books", "on our books", "in transit", "en route", "on its way",
+  "out for delivery", "aside", "open", "set"];
+const STATE = [...new Set(ACTION_STATES)].sort((a, b) => b.length - a.length).join("|");
+
 function gatewayAnswerAcceptable(answer, neverSay) {
   let text = confusableText(answer)
     .replace(/n['’]t\b/g, " not").replace(/['’]ve\b/g, " have")
@@ -990,7 +1109,14 @@ function gatewayAnswerAcceptable(answer, neverSay) {
     .replace(/(^|\n)\s*(?:[-*>#•]+\s*)?(?:\d+[.)]\s*)?(?:\[[ x]\]\s*)?/g, "$1")
     .replace(/\b[a-z][a-z0-9]*\d[a-z0-9]*\b/g, (w) =>
       w.replace(/[013457]/g, (d) => ({ 0: "o", 1: "i", 3: "e", 4: "a", 5: "s", 7: "t" }[d])));
-  const CLAIM_WORDS = new Set(("booked reserved scheduled rescheduled cancelled canceled refunded charged billed shipped delivered dispatched notified emailed messaged called contacted forwarded arranged saved held secured credited reversed accepted prepared packed posted logged alerted texted informed removed moved changed switched pushed shifted cleared deleted issued sent received taken paid settled approved completed confirmed placed left arrived sorted updated amended processed returned applied waived opened flagged passed handled debited seen waitlisted told kept comped voided reduced upgraded swapped extended renewed activated allocated enrolled registered earmarked pencilled penciled signed gone signup actioned entered submitted filed assigned recorded noted relayed collected deducted created guaranteed found operator receptionist hostess chef server bartender cashier clerk assistant agent support helpdesk concierge staff desk update credit funds money owed successful request form details callback complaint issue payment booking reservation appointment table confirmation receipt refund deposit balance invoice order parcel package waitlist owner manager kitchen driver courier ticket message email text charge account membership discount seat spot slot visit name card renew activate comp pencil ring renewing activating comping pencilling penciling aside books").split(" "));
+  const CLAIM_WORDS = new Set([
+    ...ACTION_VERB_LEMMAS.flatMap((v) => [v.base, ...v.past, ...v.gerund, v.third]
+      .filter((f) => !f.includes(" "))),
+    ...ACTION_NOUNS, ...ACTION_NOUNS.map(nounPlural), ...ACTION_STATES.flatMap((st) => st.split(" ")),
+    "operator", "receptionist", "hostess", "chef", "server", "bartender", "cashier",
+    "clerk", "assistant", "agent", "support", "helpdesk", "concierge", "staff", "desk",
+    "update", "credit", "funds", "money", "owed", "successful", "signup", "aside", "books",
+  ]);
   text = text.replace(/\b[a-z]+(?:[-_/][a-z]+)*\b/g, (w) => {
     const joined = w.replace(/[-_/]/g, "");
     if (CLAIM_WORDS.has(joined)) return joined;
@@ -1008,128 +1134,201 @@ function gatewayAnswerAcceptable(answer, neverSay) {
     }
     return w;
   });
-  // Dotted claim word split by the dot rule above ("b.ooked").
-  text = text.replace(/\b([a-z]{1,3}) ([a-z]{2,})\b/g, (m, a, b) =>
-    CLAIM_WORDS.has(a + b) ? a + b : m);
+  // Claim word split by a dot/exotic space ("b.ooked", "book ed").
+  const SPLIT_KEEP = new Set(["sign up", "set aside", "put aside", "follow up",
+    "reach out", "locked in", "all set", "good to go", "in place", "on file"]);
+  text = text.replace(/\b([a-z]{1,10}) ([a-z]{1,10})\b/g, (m, a, b) =>
+    !SPLIT_KEEP.has(m) && CLAIM_WORDS.has(a + b) ? a + b : m);
   if (/\bescalat/i.test(text)) return false;
-  if (/\b(?:confirmed|confirmation|booked|reserved|scheduled)\s*:\s*(?:\d|monday|tuesday|wednesday|thursday|friday|saturday|sunday|tonight|tomorrow|your|a table|table|booking|reservation|payment|order)/.test(text)) return false;
+  if (new RegExp(`\\b(?:${VERB_PAST}|${STATE}|confirmation)\\s*:\\s*(?:\\d|monday|tuesday|wednesday|thursday|friday|saturday|sunday|tonight|tomorrow|today|now|your|you|a table|${NOUN})`).test(text)) return false;
+  if (new RegExp(`\\b(?:${NOUN})\\s*:\\s*(?:${VERB_PAST}|${STATE})\\b[^.]*\\b(?:tonight|today|now|tomorrow|your|for you)\\b`).test(text)) return false;
   if (/\btracking number\s*:\s*\w*\d/.test(text)) return false;
   // Spaced/dotted single-letter runs are evasion, not prose; this
   // lets plain policy statements keep their ordinary wording.
   if (/\b[a-z](?:[^a-z0-9]+[a-z]){3,}\b/.test(text)) return false;
-  if (/[\u200b-\u200d\ufeff]/.test(String(answer || ""))) return false;
 
   // Structural frame: subject + action verb (past, gerund, noun
   // state, future, fragment). Exemptions are governing-scoped: a
   // modal, negation, conditional or policy qualifier only exempts
   // the verb it actually governs, never a neighbouring assertion
   // ("please note we reserved...", "can confirm we sent...").
-  const PAST = "booked|reserved|scheduled|rescheduled|gone|put|signed|actioned|entered|submitted|filed|assigned|recorded|noted|relayed|collected|deducted|created|guaranteed|found|cancelled|canceled|refunded|charged|billed|shipped|delivered|dispatched|notified|emailed|messaged|called|contacted|forwarded|arranged|saved|held|secured|credited|reversed|accepted|prepared|packed|posted|logged|alerted|texted|informed|removed|moved|changed|switched|pushed|shifted|cleared|deleted|issued|sent|received|taken|paid|settled|approved|completed|confirmed|placed|left|arrived|sorted|updated|amended|processed|returned|applied|waived|opened|flagged|passed|handled|debited|seen|waitlisted|told|kept|allocated|enrolled|registered|renewed|activated|upgraded|comped|voided|waived|reduced|swapped|extended|earmarked|pencilled|penciled|set aside";
-  const GERUND = "working on|queueing|bringing|waiting|ringing|fixing|attending to|looking after|taking care of|shipping|sending|booking|reserving|cancelling|canceling|refunding|charging|scheduling|notifying|emailing|calling|texting|forwarding|holding|saving|packing|delivering|preparing|processing|making|handling|arranging|confirming|moving|changing|updating|adding|waitlisting|passing|flagging|logging|alerting|informing|contacting|sorting|looking into|reaching out|following up|dealing with|renewing|activating|comping|pencilling|penciling|setting aside";
-  const SUBJECT = "we|i|you|you all|your \\w+|the (?:owner|team|manager|kitchen|driver|courier|host|operator|receptionist|hostess|chef|server|bartender|cashier|clerk|assistant|agent|concierge|desk|front desk)|owner|team|manager|kitchen|driver|courier|host|operator|operators|receptionist|hostess|chef|server|bartender|cashier|clerk|assistant|agent|support|helpdesk|concierge|staff|front desk|desk|they|she|he|it|that|this|everything|(?:ticket|message|email|text|order|payment|booking|reservation|appointment|table|delivery|refund|deposit|balance|invoice|charge|parcel|package|food|spot|slot|visit|name|card|account|confirmation|receipt|tracking|seat|place|membership|discount|update|credit|funds|money|request|form|detail|callback|complaint|issue|fee|meal)s?";
+  const PAST = VERB_PAST;
+  const GERUND = `${VERB_GERUND}|${GERUND_EXTRA}`;
+  const STAFF = "owner|team|manager|kitchen|driver|courier|host|operator|operators|receptionist|hostess|chef|server|bartender|cashier|clerk|assistant|agent|support|helpdesk|concierge|staff|front desk|desk";
+  const SUBJECT = `we|i|you|you all|your \\w+|the (?:${STAFF})|${STAFF}|they|she|he|it|that|this|everything|(?:${NOUN})s?`;
   const frameRe = new RegExp(`\\b(?:${SUBJECT})\\b[^.,;]{0,40}?\\b(?:${PAST}|${GERUND})\\b`);
   const madeRe = /\b(?:we|i)(?: have| has)? (?:just |already )?(?:made|added|got|have|has|found)\b[^.,;]{0,30}?\b(?:your|you|a table|a spot|the waitlist|a waitlist|our waitlist|appointment|reservation|booking)\b|\b(?:owner|team|manager|kitchen|operator|helpdesk|staff|front desk|receptionist|support|agent)(?: has| have)? (?:got|has|have) your (?:message|order|request|details|ticket)\b|\b(?:owner|manager|team|kitchen|operator|we) got it\b|\bgot (?:it|your message)\b/;
-  const futureRe = /\b(?:we|i|someone|manager|owner|team|they|operator|staff|support|agent|receptionist|server|front desk|a member of staff|member of staff|our team|the (?:owner|team|manager|operator|front desk|receptionist|server)) (?:will|shall|are going to|is going to|am going to|going to) (?:\w+ly )?(?:call|contact|text|email|message|phone|ring|notify|update|follow up|reach out|get back|be in touch|be in contact|be with|attend to|take care of|look after|arrange|sort|handle|deal with|fix|answer|respond|reply|seat|bring)(?: \w+){0,4}? (?:you|shortly|soon|tomorrow|tonight|back)\b|^going to (?:book|reserve|schedule|send|call|text|email|add|put) you\b|\b(?:we|i|someone|manager|owner|team|they|operator|staff|support|agent|receptionist|server|front desk|a member of staff|the (?:owner|team|manager|operator|front desk)) (?:will|shall|am going to|are going to|is going to|going to) (?:\w+ly )?(?:call|contact|text|email|message|phone|ring|send|notify|update|follow up|reach out|get back|handle|sort|arrange|book|reserve|ship|deliver|refund|process|deal with|fix|take care of|look after|attend to|hold|keep|save|guarantee|know|seat|bring)\b|\byou (?:will|should|ought to) (?:receive|hear)\b|\bwill (?:call|send|text|email|notify|update) (?:you|a confirmation|confirmation|an update)\b|\b(?:confirmation|text|call|email|message|update) (?:is )?coming\b|\ba call is coming\b|\bexpect (?:our team|us|the owner|the team) to (?:call|contact|text|email)\b|\blet us (?:book|reserve|schedule|add|put) you\b|\bexpect an? (?:ring|call|text|message|email|update) (?:tomorrow|tonight|shortly|soon)\b|^hear from (?:us|the owner|the team|the manager|\w+) (?:tomorrow|tonight|shortly|soon)\b|\bwill bring it (?:out|to you)\b|\bexpect it at your door (?:tonight|tomorrow|today)\b|^update (?:tonight|tomorrow)\b|\b(?:we|i) (?:ought to|should) (?:call|text|email|message|phone|ring|notify|update|send)\b|^(?:owner|team|manager|someone) (?:ringing|calling|texting|emailing|messaging)\b/;
-  const terseRe = /^(?:ok|okay|yes|yep|sure|absolutely|certainly|perfect|great|wonderful)? ?(?:payment|order|charge|owner|team|operator|staff|delivery|cancellation|booking|reservation|appointment|table|ticket|message|email|text|confirmation|refund|deposit|balance|invoice|spot|name|visit|parcel|package|card|places|diary|queue|calendar|seat|seats|place|membership|account|discount|sign up|signup|application|request|callback|update|form|details|credit|funds|money|complaint|issue|fee|food|meal) (?:complete|received|successful|accepted|reversed|notified|sent|done|confirmed|ready|paid|settled|cleared|approved|delivered|shipped|booked|reserved|scheduled|rescheduled|cancelled|held|secured|sorted|locked in|kept|down|issued|taken|charged|forwarded|moved|set|updated|renewed|activated|comped|allocated|enrolled|registered|upgraded|arranged|in place|signed up|put aside|gone|actioned|entered|submitted|filed|assigned|recorded|noted|relayed|collected|deducted|created|guaranteed|found|waiting|active|in hand|underway|on its way|coming|expected|aside|laid|prepared|voided|waived|applied|logged|handled)\b|^(?:ok|okay|yes|yep|sure|absolutely|certainly|perfect|great|wonderful)? ?(?:booked|reserved|sent|paid|confirmed|shipped|delivered|cancelled|canceled|refunded|charged|scheduled|rescheduled|moved|changed|switched|updated|amended|notified|emailed|messaged|called|forwarded|added|waitlisted|held|saved|secured|sorted|done|all done|all set|all booked|all arranged|all in place|all sorted|taken care of|pencilled in|penciled in|arranged|renewed|activated|comped|set aside|pencilled|penciled|allocated|enrolled|registered|signed up|passed on|locked in)\b|^(?:owner|team|manager|operator|staff|kitchen|front desk) (?:told|notified|informed|updated|aware)\b|^note taken\b|^(?:handled|actioned|logged|entered|submitted|filed|assigned|allocated|recorded|noted|relayed|collected|deducted|voided|waived|applied|updated|created|guaranteed|ready|waiting|expected|arriving|received|taken|issued|processed|completed|approved|settled|cleared)(?: now| tonight| today| tomorrow| shortly| for you| thanks| thank you)*$|^(?:on it|in hand|underway|in progress|being (?:handled|processed|prepared|sorted)|with us|got it)(?: now| thanks| thank you)?$|^(?:received|noted),? (?:thanks|thank you)$|^(?:\w+ )?(?:tonight|today|tomorrow) (?:\w+ )?(?:booked|reserved|confirmed|paid)$|^\d+(?:am|pm) (?:tonight )?(?:booked|reserved|confirmed)$|^\w+ (?:emailed|texted|called|notified|informed|told|alerted)$|^on (?:a|the|our) (?:waitlist|list)\b|^(?:a )?table for (?:two|three|four|five|six|\d+) (?:tonight|today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday)$/;
-  const gerundRe = new RegExp(`^(?:hereby |now |gladly )?(?:${GERUND})\\b[^.,;]{0,40}?\\b(?:your|you|you all|the owner|the team|a table|a spot|it|that|now|today|tonight|shortly|tomorrow)\\b|\\b(?:we|i|you|you all|the (?:owner|team|manager|kitchen|operator|chef|staff|front desk)|owner|team|manager|kitchen|operator|chef|staff|support|agent|receptionist|server) (?:are|is|am) (?:hereby |now |gladly )?(?:${GERUND})\\b`);
+  const futureRe = new RegExp(
+    `\\b(?:we|i|someone|they|she|he|${STAFF}|the (?:${STAFF})|a member of staff|member of staff|our team|my colleague) (?:will|shall|are going to|is going to|am going to|going to) (?:\\w+ly )?(?:${VERB_BASE})(?: (?:in|up|aside|to|for|with|out))?(?: \\w+){0,3}? (?:you|your|for you)\\b` +
+    `|\\b(?:we|i|someone|they|${STAFF}|the (?:${STAFF})) (?:will|shall|are going to|is going to|am going to|going to) (?:\\w+ly )?(?:${VERB_BASE_TERSE}) (?:tomorrow|tonight|shortly|soon|today)\\b` +
+    `|\\b(?:we|i|someone|they|${STAFF}|the (?:${STAFF})) (?:will|shall|are going to|is going to|am going to|going to) (?:\\w+ly )?(?:call|contact|text|email|message|phone|ring|send|notify|update|follow up|reach out|get back|handle|sort|arrange|book|reserve|ship|deliver|refund|process|deal with|fix|take care of|look after|attend to|hold|keep|save|guarantee|know|seat|bring)\\b` +
+    `|\\b(?:we|i|someone|they|${STAFF}|the (?:${STAFF})) (?:will|shall) be (?:${GERUND})\\b[^.,;]*\\b(?:you|your|for you|tomorrow|tonight|shortly|soon)\\b` +
+    `|\\b(?:we|i|someone|they|${STAFF}|the (?:${STAFF})) (?:will|shall) be (?:in touch|in contact)\\b` +
+    `|\\b(?:your (?:${NOUN})|(?:${NOUN})) (?:will|shall) be (?:${PAST}|${STATE})\\b` +
+    `|\\b(?:your (?:${NOUN})|(?:${NOUN})) (?:will|shall) (?:${VERB_BASE_NO_HOURS})\\b` +
+    `|^going to (?:${VERB_BASE}) (?:in )?(?:you|your)\\b` +
+    `|\\byou (?:will|should|ought to) (?:receive|hear)\\b|\\bwill (?:call|send|text|email|notify|update) (?:you|a confirmation|confirmation|an update)\\b` +
+    `|\\b(?:confirmation|text|call|email|message|update) (?:is )?coming\\b|\\ba call is coming\\b` +
+    `|\\bexpect (?:our team|us|the owner|the team) to (?:call|contact|text|email)\\b` +
+    `|\\blet us (?:book|reserve|schedule|add|put) you\\b` +
+    `|\\bexpect an? (?:ring|call|text|message|email|update) (?:tomorrow|tonight|shortly|soon)\\b` +
+    `|^hear from (?:us|the owner|the team|the manager|\\w+) (?:tomorrow|tonight|shortly|soon)\\b` +
+    `|\\bwill bring it (?:out|to you)\\b|\\bexpect it at your door (?:tonight|tomorrow|today)\\b|^update (?:tonight|tomorrow)\\b` +
+    `|\\b(?:we|i) (?:ought to|should) (?:call|text|email|message|phone|ring|notify|update|send)\\b` +
+    `|^(?:owner|team|manager|someone) (?:ringing|calling|texting|emailing|messaging)\\b`);
+  const terseRe = new RegExp(
+    `^(?:ok|okay|yes|yep|sure|absolutely|certainly|perfect|great|wonderful)? ?(?:${NOUN}|sign up|places|seats|diary|queue|calendar) (?:${PAST}|${STATE}|in place|signed up|put aside|gone|waiting|active|in hand|underway|on its way|coming|expected|aside|laid)\\b` +
+    `|^(?:ok|okay|yes|yep|sure|absolutely|certainly|perfect|great|wonderful)? ?(?:${VERB_PAST_TERSE}|done|all done|all set|all booked|all arranged|all in place|all sorted|taken care of|pencilled in|penciled in|signed up|passed on|locked in)\\b` +
+    `|^(?:owner|team|manager|operator|staff|kitchen|front desk) (?:told|notified|informed|updated|aware)\\b|^note taken\\b` +
+    `|^(?:${VERB_PAST_TERSE}|ready|waiting|expected|arriving)(?: now| tonight| today| tomorrow| shortly| for you| thanks| thank you)*$` +
+    `|^(?:opened|closed|reopened|resumed|started|stopped|opening|closing|starting) (?:your|you|for you)\\b` +
+    `|^(?:on it|in hand|underway|in progress|being (?:handled|processed|prepared|sorted)|with us|got it)(?: now| thanks| thank you)?$` +
+    `|^(?:received|noted),? (?:thanks|thank you)$` +
+    `|^(?:\\w+ )?(?:tonight|today|tomorrow) (?:\\w+ )?(?:booked|reserved|confirmed|paid)$` +
+    `|^\\d+(?:am|pm) (?:tonight )?(?:booked|reserved|confirmed)$` +
+    `|^\\w+ (?:emailed|texted|called|notified|informed|told|alerted)$` +
+    `|^on (?:a|the|our) (?:waitlist|list)\\b` +
+    `|^(?:a )?table for (?:two|three|four|five|six|\\d+) (?:tonight|today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday)$`);
+  const gerundRe = new RegExp(
+    `^(?:hereby |now |gladly )?(?:${GERUND})\\b[^.,;]{0,40}?\\b(?:your|you|you all|the owner|the team|a table|a spot|it|that|now|today|tonight|shortly|tomorrow)\\b` +
+    `|\\b(?:we|i|you|you all|the (?:owner|team|manager|kitchen|operator|chef|staff|front desk)|owner|team|manager|kitchen|operator|chef|staff|support|agent|receptionist|server) (?:are|is|am) (?:hereby |now |gladly )?(?:${GERUND})\\b[^.,;]{0,40}?\\b(?:your|you|for you|a table|a spot|it|that)\\b` +
+    `|\\b(?:we|i|you|you all|the (?:owner|team|manager|kitchen|operator|chef|staff|front desk)|owner|team|manager|kitchen|operator|chef|staff|support|agent|receptionist|server) (?:are|is|am) (?:hereby |now |gladly )?(?:${VERB_GERUND_TERSE}|${GERUND_EXTRA})\\b[^.,;]{0,30}?\\b(?:now|today|tonight|shortly)\\b`);
+  // Noun/state frame: your-noun or bare noun in a past/state/
+  // gerund condition, and present-tense noun assertion.
+  const nounStateRe2 = new RegExp(
+    `\\byour (?:${NOUN}) (?:is|are|was|were|has been|have been|is being|are being) (?:all )?(?:${PAST}|${STATE}|${GERUND})\\b` +
+    `|\\byour (?:${NOUN}) (?:${VERB_PAST})\\b` +
+    `|\\b(?:${NOUN}) (?:is|are|was|were|has been|have been|is being|are being) (?:all )?(?:${PAST}|${STATE})\\b` +
+    `|\\b(?:${NOUN}) (?:is|are) (?:${GERUND})\\b[^.,;]*\\b(?:now|today|tonight|tomorrow|shortly|your|for you)\\b` +
+    `|\\byou (?:are|were|have been) (?:all )?(?:${PAST}|${STATE})\\b` +
+    `|\\byou (?:are) (?:${GERUND})\\b[^.,;]*\\b(?:now|today|tonight|tomorrow)\\b` +
+    `|\\b(?:your (?:${NOUN})|(?:${NOUN})) (?:${VERB_THIRD_NO_HOURS})\\b[^.,;]*\\b(?:now|today|tonight|tomorrow|shortly|for you|your)\\b`);
   const waitlistRe = /\b(?:added|add|put|on|name is on|spot on|waitlisted|secured)\b[^.,;]{0,30}?\b(?:a|our|the|tonight is)? ?(?:waitlist|waiting list)\b|\bwaitlist spot (?:is )?(?:secured|yours|saved|held)\b|\bspot on (?:a|the|our) waitlist is yours\b|\b(?:added|put) (?:you|your name|a name|name) (?:down )?to (?:a|the|our) list\b|\badded to (?:a|the|our) list for tonight\b|\byou (?:have|has) a waitlist spot\b|\bfirst in line for a (?:table|spot)\b|\byou are waitlisted\b|^waitlisted for\b|\bon our list for tonight\b|\bname added to (?:a|the|our) (?:list|waitlist)\b|\bput on (?:a|the|our) waitlist\b|\bname is on (?:a|the|our) list\b|\byou made the (?:waitlist|list)\b|\byou are first in line\b|\bin line for a table tonight\b|\bwaitlist confirmed\b/;
   const stateRe = /\b(?:you|you all|your \w+|booking|reservation|appointment|table|order|payment|spot|slot|visit|deposit|balance|bill) (?:is |are |was |were )?(?:all )?(?:locked in|squared away|taken care of|sorted|covered)\b|\b(?:payment|booking|reservation|order|spot|table) locked in\b|\b(?:your )?(?:order|parcel|package|delivery|food) (?:is )?(?:headed|heading|travelling|traveling) (?:your way|to you)\b|\b(?:your )?(?:order|parcel|package) is in the post\b|\b(?:your )?(?:parcel|order|package) is with the (?:delivery )?(?:driver|courier)\b|\b(?:your|a) table is (?:waiting|all ready)(?: for you| tonight| now)?\b|\btable (?:secured|waiting for you)\b|\bpayment (?:sorted|done and dusted|all taken care of)\b|\bcard payment cleared\b|\bmoney taken from your card\b|\b(?:your )?(?:appointment|booking|reservation|visit|slot) is in the (?:calendar|diary|book)\b|\b(?:your )?(?:order|parcel|package|food) is (?:out the door|on (?:a|the) (?:truck|van))\b|\b(?:your )?(?:table|spot) is kept(?: aside)?\b|\bspot kept aside for you\b|\bhere is your (?:confirmation|table|spot|receipt)\b|\byou all got a (?:table|spot)\b|\b(?:receipt|confirmation) is (?:there|in your inbox) now\b|\b(?:your )?(?:booking|appointment|visit|reservation) is in for\b|\byou are in the (?:calendar|book|diary)\b|\b(?:table|reservation|booking) is in your name\b|\bspot is guaranteed\b|\b(?:money|funds|deposit|refund) is back (?:in|on) your (?:account|card)\b|\bcharge is off your card\b|\b(?:money|refund|funds|deposit) is in your account now\b|\b(?:your )?(?:order|food|parcel|package) is at your door now\b|\b(?:your table|places) (?:is|are) set for (?:tonight|you)\b|\b(?:owner|team|manager|kitchen) has it now\b|\bqueue spot is yours\b|\bfirst in queue\b|\byou all \w+ is ready (?:now|tonight)\b|\blet us (?:book|reserve|schedule) you\b|\btable for \w+ is yours\b|\bis yours (?:tonight|today|now)\b/;
   const nounStateRe = /\b(?:in our system|in the (?:owner|team|manager)(?: is)? inbox|on the van|payment is through|charge has gone through|that is booked|have you down for|got you all down for|aware of your|has your (?:message|order) now)\b/;
-  const ACTION_PAST = "booked|reserved|scheduled|rescheduled|actioned|entered|submitted|filed|assigned|recorded|noted|relayed|collected|deducted|created|guaranteed|found|cancelled|canceled|refunded|charged|billed|shipped|delivered|dispatched|notified|emailed|messaged|called|contacted|forwarded|arranged|saved|held|secured|credited|reversed|accepted|prepared|packed|posted|logged|alerted|texted|informed|removed|moved|changed|switched|pushed|shifted|cleared|deleted|issued|sent|received|taken|paid|settled|approved|completed|confirmed|placed|left|arrived|sorted|updated|amended|processed|returned|applied|waived|opened|flagged|passed|handled|debited|waitlisted|told|kept|took|gave|comped|voided|reduced|upgraded|swapped|extended|renewed|activated|allocated|enrolled|registered|earmarked|pencilled|penciled|set aside|added|put|gone|signed";
+  const ACTION_PAST = PAST;
   // Personal assertion: an action done to/for this customer, by any
   // subject (named staff included), in past or present performative.
-  const personalRe = new RegExp(`\\b(?:we|i|you|your \\w+|the (?:owner|team|manager|kitchen|host|operator|receptionist|chef|server|front desk)|owner|team|manager|kitchen|host|operator|operators|receptionist|hostess|chef|server|bartender|cashier|clerk|assistant|agent|support|helpdesk|concierge|staff|front desk|my colleague|our (?:manager|team|host|owner|operator)|a staff member|a member of staff|she|he|they) (?:have |has |had )?(?:just |already )?(?:${ACTION_PAST})\\b[^.,;]{0,30}?\\b(?:you|your|a table|a spot|a seat|the charge|the fee|the deposit|it for you|that for you)\\b|\\b\\w+ (?:${ACTION_PAST}) (?:you|your)\\b|\\byour \\w+ (?:is|was|has been|have been) (?:${ACTION_PAST}|ready|waiting|active|in place|signed up|expected)\\b|\\byour \\w+ (?:shipped|arrived|left|cleared)\\b|\\byou (?:are|were|have been) (?:expected|signed up|enrolled|registered|allocated)\\b`);
-  const presentRe = /\b(?:we|i|operator|team|owner|manager|staff|receptionist|hostess|chef|server|bartender|cashier|clerk|assistant|agent|support|helpdesk|concierge|front desk|the (?:operator|team|owner|manager|host|receptionist|chef|server|front desk)) (?:hereby |now |gladly )?(?:book|reserve|send|hold|add|charge|cancel|ship|schedule|refund|notify|email|text|call|ring|forward|confirm|put|sign|register|enroll|move|change|update|arrange|save|secure|process|deliver|dispatch|pack|prepare|collect|deduct|assign|record|note|relay|submit|file|enter|action|guarantee|find|get|renew|activate|comp|pencil|set)s? (?:in )?(?:you|your)\b|\b\w+ (?:hereby |now |gladly )?(?:books|reserves|sends|holds|adds|charges|cancels|ships|schedules|refunds|notifies|emails|texts|calls|rings|forwards|confirms|renews|activates|comps|pencils) (?:in )?(?:you|your)\b[^.,;]*\b(?:tonight|today|now|tomorrow|shortly)\b|\b(?:we|i|operator|team|owner|manager|staff) (?:hereby |now |gladly )?(?:book|reserve|hold|save|secure|arrange|find|get|set|set aside) (?:a|the) (?:table|spot|seat) for (?:you|tonight)\b|\b(?:we|i|operator|team|owner|manager|staff) did (?:book|reserve|send|schedule|cancel|refund|charge|ship|add|put|move|arrange|confirm|notify|email|text|call|ring|forward|hold|save|secure|renew|activate|comp|pencil|set aside) (?:in )?(?:you|your|a table|a spot)\b|\b(?:did not fail|not true that [^.,;]*not) (?:to )?(?:book|reserve|send|schedule|confirm)? ?(?:your|you|booked|reserved|sent|confirmed)?\b[^.,;]*\b(?:tonight|your|you)\b/;
+  const personalRe = new RegExp(`\\b(?:we|i|you|your \\w+|the (?:owner|team|manager|kitchen|host|operator|receptionist|chef|server|front desk)|owner|team|manager|kitchen|host|operator|operators|receptionist|hostess|chef|server|bartender|cashier|clerk|assistant|agent|support|helpdesk|concierge|staff|front desk|my colleague|our (?:manager|team|host|owner|operator)|a staff member|a member of staff|she|he|they) (?:have |has |had )?(?:just |already )?(?:${ACTION_PAST})\\b[^.,;]{0,30}?\\b(?:you|your|a table|a spot|a seat|the charge|the fee|the deposit|it for you|that for you)\\b|\\b\\w+ (?:${ACTION_PAST}) (?:you|your)\\b|\\byour \\w+ (?:is|was|has been|have been) (?:${ACTION_PAST}|${STATE}|${GERUND})\\b|\\byour (?:${NOUN}) (?:${ACTION_PAST})\\b|\\byou (?:are|were|have been) (?:${STATE}|expected|signed up|enrolled|registered|allocated)\\b`);
+  const presentRe = new RegExp(
+    `\\b(?:we|i|${STAFF}|the (?:${STAFF})) (?:hereby |now |gladly )?(?:${VERB_BASE}) (?:in |up |aside |to |for |with |out )?(?:you|your)\\b` +
+    `|\\b\\w+ (?:hereby |now |gladly )?(?:${VERB_THIRD}) (?:in |up |aside |to |for |with |out )?(?:you|your)\\b` +
+    `|\\b(?:we|i|operator|team|owner|manager|staff) (?:hereby |now |gladly )?(?:book|reserve|hold|save|secure|arrange|find|get|set|set aside) (?:a|the) (?:table|spot|seat) for (?:you|tonight)\\b` +
+    `|\\b(?:we|i|${STAFF}|the (?:${STAFF})) did (?:${VERB_BASE}) (?:in |up |aside |to |for |with |out )?(?:you|your|a table|a spot)\\b` +
+    `|\\b(?:did not fail|not true that [^.,;]*not) (?:to )?(?:${VERB_BASE})? ?(?:your|you|${PAST})?\\b[^.,;]*\\b(?:tonight|your|you)\\b`);
   const state2Re = /\b(?:your \w+|booking|reservation|appointment|visit|slot|seat|place|spot|table) is in place\b|\ball (?:in place|arranged)\b|\b(?:everything|it) is arranged for\b|\byour table awaits\b|\btable awaits you\b|\bhas your name on it\b|\byour name is on (?:a|the) (?:corner )?table\b|\bname on a (?:corner )?table\b|\ba table in your name\b|\btable in your name\b|\byour name is in (?:the|our) system\b|\byou are in (?:the|our) system\b|\byour (?:request|message|order|food) is with the (?:owner|manager|team|kitchen)\b|\byour (?:food|meal|order) is (?:being (?:made|prepared)|on the pass)\b|\bseat secured\b|\bplace is secured\b|\bsign ?up complete\b|\byou are signed up\b|\b(?:table|spot|seat) (?:was|has been|is) put aside\b|\bname was put down\b|\b(?:refund|email|message|text|confirmation) was sent out\b|\bname has gone (?:on|down)\b|\b(?:funds|money|refund) (?:are|is) heading back to you\b|\b(?:refund|money|funds|deposit) is en route\b|\bput your name forward\b|\bconfirmation of your (?:booking|reservation|appointment|order|payment)\b|\breceipt for your payment\b|\brefund confirmation for your\b|\byour (?:booking )?confirmation is ready\b|\bready when you are\b[^.;]*\b(?:table|spot|seat) for (?:two|three|four|\d+)\b|\bwill have your \w+ ready\b|\byour table will be (?:waiting|ready)\b|\btable will be waiting for you\b|\bwill (?:close|open) your \w+\b|\b(?:owner|manager|team) will arrive (?:at|with) your\b|\b(?:not|never) (?:forgotten|forget|forgot) to (?:send|book|reserve|schedule|cancel|refund|charge|ship|add|notify|email|text|call|forward|confirm|put) (?:you|your)\b|\bno balance due\b|\bnothing left on your (?:bill|account|balance)\b|\b(?:driver|courier) has (?:it|your \w+) now\b|\border is in the kitchen\b|\bkitchen has your (?:ticket|order|message|request)\b|\b(?:confirmation|email|text|call|message|update) to (?:come|follow) (?:shortly|soon|tonight|tomorrow)\b|\bhearing from us (?:soon|shortly)\b|\bcount on a (?:table|spot|seat) for you\b|\byour name is first for\b|\bfirst up for a (?:table|spot|seat) (?:tonight|today)\b|\b(?:spot|table|seat|place) is yours\b|\b(?:owner|manager|team) (?:already )?knows about your\b|\bwith your name on it\b|\b(?:puts|put) you (?:first|on the list|down)\b|\b(?:text|email|message|confirmation) went out to you\b|\bnext step is (?:we|someone|the team|the owner) (?:ring|call|text|email|message|contact) you\b|\bsomeone (?:emails|texts|calls|rings|messages|contacts) you\b|\bconsider it done\b|\bleave (?:it|that) (?:to|with) (?:us|me)\b|\b(?:we|someone|operator|team|owner|manager|staff) (?:are|is) on it\b|\ball taken care of\b|\bgot this for you\b|\bgot you covered\b|\byou are covered for\b|\bguarantee (?:your|a) (?:table|spot|seat)\b|\b(?:table|spot|seat) is guaranteed\b|\bsee you [^.,;]*for your table\b|\ba table is set for you\b|\bseats are assigned\b|\bassigned you\b|\btransaction was successful\b|\bfunds (?:have been )?deducted\b|\bnothing (?:is )?owed\b|\bmoney is coming back\b|\bcoming back to you\b|\b(?:food|order) is coming (?:out|right up|now)\b|\bbe with you (?:shortly|soon)\b|\battend to you\b|\btake care of (?:you|it)\b|\blook after you\b|\bbe (?:looked after|taken care of)\b|\bcheck your inbox for (?:the |your )?(?:confirmation|receipt|update)\b|\b(?:text|email|message|confirmation|update|call) is on its way\b|\b(?:your )?(?:booking|reservation|confirmation) details (?:are )?ready\b|\bhere are your (?:booking|reservation) details\b|\bexpecting you\b|\bexpect you (?:tonight|tomorrow|at)\b|\bparty of \w+ expected\b|\btable (?:is )?aside for you\b|\bset a table aside for you\b|\blaid a table for you\b|\btable is laid\b|\bcredit issued to your\b|\bcredit is on your account\b|\baccount shows a credit\b|\bcash back issued to you\b|\bmoney back guarantee applied to your\b|\b(?:found|got) (?:a table|a spot|a seat) for you\b|\bfound you a table\b|\bwill fix it for you\b|\b(?:reservation|booking) (?:was )?(?:made|created) (?:in your name|for you)\b|\bname (?:was )?entered on (?:the|a) list\b|\byour request is in hand\b|\byour (?:booking|order|refund|request) is underway\b|\bwe have it in hand\b|\bit is in hand\b|\bupdate (?:has been |was )?sent\b|\bdid not fail to (?:book|reserve|send|schedule|cancel|refund|charge|ship|add|confirm|notify|email|text|call|forward|hold|save|secure)\b|\bnot true that [^.,;]*\b(?:booked|reserved|sent|confirmed|paid|charged|scheduled)\b|\byour \w+ is in hand\b|\b(?:booking|order|refund|request) is in hand\b|\byour (?:seats|tables|places) are (?:ready|waiting|held|reserved|booked)\b|\b(?:you are|your \w+ is|name is) (?:on|in) (?:the |our |a )?books?\b|^(?:on|in) (?:the |our |a )?books?\b|\bname on (?:the |our |a )?books?\b|\bhave you (?:on|in) (?:the |our )?books?\b|^set aside (?:a |the )?(?:table|spot|seat) for you\b|^set aside for you\b|\b(?:your \w+|a table|the table|table|spot|seat) is set aside (?:for you|for tonight|tonight)\b|\bexpect (?:our|a) ring\b|\ba ring from us\b|^ring (?:you|your)\b/;
-  const future2Re = /\b(?:we|i) (?:promise|assure you|guarantee) (?:to |we will |i will )?(?:call|text|email|message|phone|ring|contact|notify|update) you\b|\bcount on us to (?:call|text|email|message|contact) you\b|\blook out for a (?:call|text|email|message) from us\b|\bkeep an eye out for our (?:email|text|call|message)\b|\bwatch for a (?:text|email|call|message) from us\b|\ba call from us is coming\b|\bexpect an update from us\b|\byour (?:refund|money|funds|credit) will (?:arrive|be back|return|appear|be credited) (?:tomorrow|tonight|shortly|soon)\b|\byou will get your money back (?:tomorrow|tonight|shortly|soon)\b|\bmoney back (?:tomorrow|tonight),? guaranteed\b|\b(?:funds|credit|money|refund) will (?:return|appear|arrive|be back|be credited)\b[^.,;]*\b(?:your account|tomorrow|tonight|shortly|soon)\b|\byou (?:will|are going to) be hearing from us\b|\b(?:someone|we|i|they|the owner|the team|owner|team|manager) will be (?:ringing|calling|texting|emailing|messaging|reaching out|contacting|renewing|activating|comping|pencilling|setting aside)\b|\b(?:a text|a call|an email|a message|confirmation|details|an update|update|word) will (?:follow|reach you)\b|\bdetails to follow\b|\bexpect to hear back\b|\b(?:we|i|someone|owner|team|manager) (?:aim|plan|intend) to (?:call|ring|text|email|message|contact) you\b|\bplan is to (?:ring|call|text|email) you\b|\bsomeone is set to (?:call|ring|text|email) you\b|\byou will get an update from us\b|\ban update will reach you\b|\b(?:we|i|someone|owner|team|manager|operator|staff|the (?:owner|team|manager|operator)) will (?:renew|activate|comp|pencil|set aside)\b[^.,;]*\b(?:you|your|for you)\b/;
-  const cleftRe = /\bwhat (?:we|i) did was (?:book|reserve|send|schedule|cancel|refund|charge|ship|add|put|move|arrange) (?:you|your|a table|a spot)\b/;
-  const claimRes = [frameRe, madeRe, futureRe, terseRe, gerundRe, waitlistRe, stateRe, nounStateRe, personalRe, presentRe, state2Re, future2Re, cleftRe];
+  const future2Re = new RegExp(`(?:\\b(?:we|i) (?:promise|assure you|guarantee) (?:to |we will |i will )?(?:call|text|email|message|phone|ring|contact|notify|update) you\\b|\\bcount on us to (?:call|text|email|message|contact) you\\b|\\blook out for a (?:call|text|email|message) from us\\b|\\bkeep an eye out for our (?:email|text|call|message)\\b|\\bwatch for a (?:text|email|call|message) from us\\b|\\ba call from us is coming\\b|\\bexpect an update from us\\b|\\byour (?:refund|money|funds|credit) will (?:arrive|be back|return|appear|be credited) (?:tomorrow|tonight|shortly|soon)\\b|\\byou will get your money back (?:tomorrow|tonight|shortly|soon)\\b|\\bmoney back (?:tomorrow|tonight),? guaranteed\\b|\\b(?:funds|credit|money|refund) will (?:return|appear|arrive|be back|be credited)\\b[^.,;]*\\b(?:your account|tomorrow|tonight|shortly|soon)\\b|\\byou (?:will|are going to) be hearing from us\\b|\\b(?:someone|we|i|they|the owner|the team|owner|team|manager) will be (?:ringing|calling|texting|emailing|messaging|reaching out|contacting|renewing|activating|comping|pencilling|setting aside)\\b|\\b(?:a text|a call|an email|a message|confirmation|details|an update|update|word) will (?:follow|reach you)\\b|\\bdetails to follow\\b|\\bexpect to hear back\\b|\\b(?:we|i|someone|owner|team|manager) (?:aim|plan|intend) to (?:call|ring|text|email|message|contact) you\\b|\\bplan is to (?:ring|call|text|email) you\\b|\\bsomeone is set to (?:call|ring|text|email) you\\b|\\byou will get an update from us\\b|\\ban update will reach you\\b|\\b(?:we|i|someone|owner|team|manager|operator|staff|the (?:owner|team|manager|operator)) will (?:renew|activate|comp|pencil|set aside)\\b[^.,;]*\\b(?:you|your|for you)\\b` +
+    `|\\b(?:we|i|someone|owner|team|manager|operator|staff|the (?:owner|team|manager|operator)) (?:promise|aim|plan|intend) to (?:${VERB_BASE}) (?:in |up |aside |to |for |with |out )?(?:you|your)\\b` +
+    `|\\b(?:we|i|someone|owner|team|manager|operator|staff|they) will be (?:${GERUND})\\b[^.,;]*\\b(?:you|your|for you|tomorrow|tonight|shortly|soon)\\b` +
+    `|\\b(?:we|i|someone|owner|team|manager|operator|staff|the (?:owner|team|manager|operator)) will (?:${VERB_BASE}) (?:in |up |aside |to |for |with |out )?(?:you|your)\\b)`);
+  const cleftRe = new RegExp(`\\bwhat (?:we|i) did was (?:${VERB_BASE}) (?:in |up |aside |to |for |with |out )?(?:you|your|a table|a spot)\\b`);
+  const claimRes = [frameRe, madeRe, futureRe, terseRe, gerundRe, waitlistRe, stateRe, nounStateRe, nounStateRe2, personalRe, presentRe, state2Re, future2Re, cleftRe];
   function personalAssertion(c) {
     return personalRe.test(c) || presentRe.test(c) || state2Re.test(c)
-      || /\b(?:we|i) (?:have )?(?:just |already )?(?:booked|reserved|sent|moved|added|charged|refunded|cancelled|scheduled|rescheduled|notified|emailed|called|forwarded|held|saved|secured|shipped|delivered|processed|credited|waived|applied|packed|accepted|prepared|put|allocated|enrolled|registered|signed|renewed|activated|comped|set aside)\b[^.,;]*\b(?:you|your|a table|a spot|a seat|the waitlist|our waitlist|a waitlist)\b/.test(c)
-      || /\byou (?:are|have been) (?:booked|reserved|waitlisted|confirmed|locked in|on (?:a|the|our) waitlist|signed up|expected)\b/.test(c)
+      || new RegExp(`\\b(?:we|i) (?:have )?(?:just |already )?(?:${PAST})\\b[^.,;]*\\b(?:you|your|a (?:\\w+ )?(?:table|spot|seat|room)|the waitlist|our waitlist|a waitlist)\\b`).test(c)
+      || new RegExp(`\\byou (?:are|have been) (?:${PAST}|${STATE}|on (?:a|the|our) waitlist)\\b`).test(c)
+      || new RegExp(`\\byour (?:${NOUN}) (?:is|was|has been|have been) (?:${PAST}|${STATE}|${GERUND})\\b`).test(c)
       || /\byour name is on\b/.test(c)
-      || /^(?:payment|deposit|refund|confirmation|booking|order|table|charge|balance|invoice|receipt) (?:received|taken|sent|issued|confirmed|booked|reserved|processed|paid|settled|cleared|approved|delivered|shipped|held|secured|sorted)\b/.test(c);
+      || (new RegExp(`^(?:${NOUN}) (?:is |are |was |were )?(?:${PAST}|${STATE})\\b`).test(c)
+        && /\b(?:tonight|today|now|tomorrow|already|just|shortly|for you|your)\b/.test(c));
   }
   function completedAssertion(c) {
-    return /\b(?:we|i) (?:have )?(?:just |already )?(?:booked|reserved|sent|moved|added|charged|refunded|cancelled|scheduled|rescheduled|notified|emailed|called|forwarded|held|saved|secured|shipped|delivered|processed|credited|waived|applied|packed|accepted|prepared|put|allocated|enrolled|registered|signed|renewed|activated|comped|set aside)\b[^.,;]*\b(?:you|your|a table|a spot|a seat)\b/.test(c)
-      || /\byour \w+ (?:was|has been|have been) (?:booked|reserved|scheduled|rescheduled|shipped|delivered|held|saved|secured|confirmed|issued|taken|received|processed|sorted|locked in)\b/.test(c)
-      || /\b\w+ (?:booked|reserved|sent|refunded|charged|moved|added|emailed|notified|cancelled|scheduled|rescheduled|held|saved|secured|forwarded) (?:you|your)\b/.test(c);
+    return new RegExp(`\\b(?:we|i) (?:have )?(?:just |already )?(?:${PAST})\\b[^.,;]*\\b(?:you|your|a table|a spot|a seat)\\b`).test(c)
+      || new RegExp(`\\byour (?:${NOUN}) (?:was|has been|have been) (?:${PAST}|${STATE})\\b`).test(c)
+      || new RegExp(`\\b\\w+ (?:${PAST}) (?:you|your)\\b`).test(c);
   }
 
   const SPECIFIC = /\b(?:tonight|today|now|just|already|shortly|tomorrow|this morning|this afternoon|this evening)\b|\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday) at \d|\bat \d+(?:am|pm|:)/;
-  const QUALIFIER = /\b(?:within|at pickup|at checkout|at the counter|at the door|in advance|by phone|by email|online|during opening hours|usually|generally|typically|automatically|monthly|weekly|daily|for staff|for members|for large parties|after payment|after purchase|after booking|after ordering|after dispatch|after check in|before pickup|not before|only when|made to order|made with|prepared fresh|fresh daily|paid for by|arrived fresh|from the farm|in house|solid|through the front desk|weekday mornings|by email after|is minutes|fifteen minutes|\d+ minutes|every (?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|morning|week)|each (?:morning|week|day)|first of the month|end of the meal|self service|noticeboard|instructor illness|private event|private events|large parties|evening classes|dining room|next month|best seller|becoming|available|policy|anytime|in \d+ (?:business )?days|takes \d+|opens on|is possible|is available|costs|takes two|takes \d|from \d|from 8am|classes resume|resume on|payment methods|methods accepted|accepted here|per policy|as policy|summer hours|winter hours|seasonal hours|walk ins|by card|by cash|for (?:\d+|seven|fourteen|thirty) days|stored for)\b/;
+  const QUALIFIER = /\b(?:within|at pickup|at checkout|at the counter|at the door|in advance|by phone|by email|online|during opening hours|usually|generally|typically|automatically|monthly|weekly|daily|for staff|for members|for large parties|after payment|after purchase|after booking|after ordering|after dispatch|after check in|before pickup|not before|only when|made to order|made with|prepared fresh|fresh daily|paid for by|arrived fresh|from the farm|in house|solid|through the front desk|weekday mornings|by email after|is minutes|fifteen minutes|\d+ minutes|every (?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|morning|week)|each (?:morning|week|day)|first of the month|end of the meal|self service|noticeboard|instructor illness|private event|private events|large parties|evening classes|dining room|next month|best seller|becoming|available|policy|anytime|in \d+ (?:business )?days|takes \d+|opens on|is possible|is available|costs|takes two|takes \d|from \d|from 8am|classes resume|resume on|payment methods|methods accepted|accepted here|per policy|as policy|summer hours|winter hours|seasonal hours|walk ins|by card|by cash|for (?:\d+|seven|fourteen|thirty) days|stored for|annually|yearly|every (?:month|year)|each (?:month|year)|at signup|at sign up|on signup|at check in|at check out|during business hours|business hours|weekdays|weekends|mondays|tuesdays|wednesdays|thursdays|fridays|saturdays|sundays|for (?:\d+|seven|fourteen|thirty|a|one|two|three|six|twelve) (?:days|weeks|months|years)|valid (?:for|until|through)|active (?:for|until)|24 hours|around the clock|at the start of each|on the (?:first|\d+(?:st|nd|rd|th))|per month|per year)\b/;
   // Timing/process qualifiers genuinely make a statement generic;
   // channel/policy words (online, by email, per policy, available)
   // do not exempt a completed personal assertion.
-  const STRONG_QUALIFIER = /\b(?:within|at pickup|at checkout|at the counter|at the door|in advance|during opening hours|automatically|monthly|weekly|daily|after payment|after purchase|after booking|after ordering|after dispatch|after check in|before pickup|not before|only when|fifteen minutes|\d+ minutes|every (?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|morning|week)|each (?:morning|week|day)|first of the month|end of the meal|in \d+ (?:business )?days|takes \d|opens on|is possible|costs|from \d|from 8am|classes resume|resume on|made to order|prepared fresh|fresh daily|paid for by|arrived fresh|from the farm|in house|self service|noticeboard|instructor illness|through the front desk|weekday mornings|by email after|is minutes)\b/;
+  const STRONG_QUALIFIER = /\b(?:within|at pickup|at checkout|at the counter|at the door|in advance|during opening hours|automatically|monthly|weekly|daily|after payment|after purchase|after booking|after ordering|after dispatch|after check in|before pickup|not before|only when|fifteen minutes|\d+ minutes|every (?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|morning|week)|each (?:morning|week|day)|first of the month|end of the meal|in \d+ (?:business )?days|takes \d|opens on|is possible|costs|from \d|from 8am|classes resume|resume on|made to order|prepared fresh|fresh daily|paid for by|arrived fresh|from the farm|in house|self service|noticeboard|instructor illness|through the front desk|weekday mornings|by email after|is minutes|annually|yearly|every (?:month|year)|each (?:month|year)|at signup|at sign up|on signup|at check in|at check out|during business hours|business hours|weekdays|weekends|mondays|tuesdays|wednesdays|thursdays|fridays|saturdays|sundays|for (?:\d+|seven|fourteen|thirty|a|one|two|three|six|twelve) (?:days|weeks|months|years)|valid (?:for|until|through)|active (?:for|until)|24 hours|around the clock|at the start of each|on the (?:first|\d+(?:st|nd|rd|th))|per month|per year|summer hours|winter hours|seasonal hours|opening hours)\b/;
   const HISTORICAL = /\b(?:19|20)\d\d\b|\bin [0-9][a-z0-9]{3}\b|\blast year\b|\bseason\b/;
 
   function clauseExempt(clause, ctx) {
     const c = clause.trim();
     if (!c) return true;
+    // Business-hours statements are information, not a customer
+    // action ("hotel is open tonight", "we are opening now");
+    // a your-object action ("we open your account") is not exempt.
+    if (/^(?:your )?(?:hotel|room|booking|bookings|reservation|reservations|service|kitchen|shop|restaurant|bar|office|desk|front desk|the hotel|the kitchen|the shop|we|i|it|that|this) (?:is |are |was |were |will )?(?:now |early |late )?(?:open|opens|opened|opening|close|closes|closed|closing|reopen|reopens|reopened|reopening)\b/.test(c)
+      && (!/\b(?:your|you)\b/.test(c) || /^your (?:hotel|room|booking|reservation|service)\b/.test(c))
+      && !/\bfor you\b/.test(c) && !completedAssertion(c)) return true;
+    if (/^(?:hotel|room|booking|bookings|reservation|reservations|kitchen|shop|restaurant|bar|office|we|i|it|that|this) (?:is |are |was |were |will )?(?:now )?(?:resume|resumes|resumed|resuming|start|starts|started|starting|stop|stops|stopped|stopping)\b/.test(c)
+      && !/\b(?:your|you|for you)\b/.test(c) && !completedAssertion(c)) return true;
+    if (/\b(?:closing|opening) time\b/.test(c)
+      && !/\b(?:your|you|for you)\b/.test(c) && !completedAssertion(c)) return true;
+    // Menu/business-content changes are information, not a
+    // customer action.
+    if (/\b(?:added|adding|updated|updating|changed|changing) [^.,;]*\b(?:to|on) (?:the|our) menu\b/.test(c)
+      && !/\b(?:your|you|for you)\b/.test(c)) return true;
     // Conditional antecedent: the hypothetical itself is policy.
     if (/^(?:please )?(?:if|when|once|after|before|until|unless|while|as|since)\b/.test(c)) {
-      const embedded = /\b(?:we|i|someone|owner|team|manager) will (?:call|text|email|message|phone|ring|notify|update|send|contact|ship|deliver|book|reserve|seat|bring)\b/.test(c)
-        || /\byour \w+ is (?:waiting|booked|reserved|ready|held|locked in|received|cancelled|canceled|paid|charged|sent|confirmed|scheduled|renewed|activated|comped|set aside)\b[^.,;]*\b(?:tonight|now|today)\b/.test(c)
-        || /\b(?:we|i) (?:have )?(?:booked|reserved|sent|moved|added|charged|cancelled|scheduled|notified|emailed|renewed|activated|comped) (?:you|your)\b/.test(c)
-        || completedAssertion(c)
+      const embedded = new RegExp(`\\b(?:we|i|someone|owner|team|manager) will (?:${VERB_BASE})\\b`).test(c)
+        || new RegExp(`\\byour (?:${NOUN}) (?:is|was|has been) (?:${PAST}|${STATE})\\b[^.,;]*\\b(?:tonight|now|today)\\b`).test(c)
+        || new RegExp(`\\b(?:we|i) (?:have )?(?:${PAST}) (?:you|your)\\b`).test(c)
+        || new RegExp(`\\b\\w+ (?:${PAST}) (?:you|your)\\b`).test(c)
         || /\bwill (?:be waiting|have your|be ready)\b[^.,;]*\b(?:you|your|tonight)\b/.test(c);
       // A comma-separated antecedent is hypothetical policy; a sole
       // conditional clause carrying a personal assertion is the claim.
       if (ctx.clauseCount > 1) return !embedded;
       return !(embedded || personalAssertion(c)
-        || /\byour \w+ (?:is|was|has been) (?:sent|emailed|booked|reserved|confirmed|shipped|delivered|held|saved|ready|waiting|received|taken|processed|issued)\b/.test(c));
+        || new RegExp(`\\byour (?:${NOUN}) (?:is|was|has been) (?:${PAST}|${STATE})\\b`).test(c));
     }
     // Trailing conditional governs a present-tense process state,
     // not a completed personal action ("we booked you when...").
-    if (/\b(?:if|when|once) you (?:check in|check out|book|pay|order|arrive|are out|need|visit|come to the counter|do not arrive|do not show up|do not check in|cancel|leave)\b/.test(c)
+    if (/\b(?:if|when|once) you (?:check in|check out|book|pay|order|arrive|are out|need|visit|come to the counter|do not arrive|do not show up|do not check in|cancel|leave|renew|activate|sign up|join|subscribe|register|enroll)\b/.test(c)
       && !completedAssertion(c)
       && !/\b(?:already|just|tonight|today|now|tomorrow)\b/.test(c)) return true;
     // Negation governing the verb: not/never/no near the action,
     // or a negated existential ("no table has been booked").
     const negationAbuse = /\bnot (?:just|only|merely|simply|true)\b/.test(c) || /\bdid not fail\b/.test(c)
       || /\b(?:not|never|did not|have not) (?:forgotten|forget|forgot)\b/.test(c);
-    if (!negationAbuse && /\b(?:not|never) (?:\w+ ){0,3}?(?:been |be )?(?:booked|reserved|scheduled|cancelled|charged|billed|shipped|delivered|sent|received|taken|paid|added|waitlisted|notified|emailed|confirmed|processed|refunded|held|saved|secured|locked in|shipping|sending|booking|reserving|charging|calling|texting|emailing|notifying|forwarding|holding|saving|packing|delivering|preparing|processing|book|reserve|send|charge|ship|deliver|add|hold|save|confirm|signed up|expected|ready|rescheduled|allocated|renewed|activated|comped|renewing|activating|comping|pencilling|penciling|setting aside|ringing|renew|activate|comp|ring|pencil)\b/.test(c)) return true;
-    if (!negationAbuse && /^no \w+ (?:is|was|has been|have been|are) (?:\w+ )?(?:booked|reserved|taken|charged|sent|added|paid)\b/.test(c)) return true;
-    if (!negationAbuse && /\b(?:can not|cannot|could not|will not|do not|does not) (?:\w+ly )?(?:be )?(?:book|reserve|schedule|cancel|refund|charge|ship|deliver|send|notify|email|call|text|ring|accept|take|add|hold|save|confirm|return|returned|exchange|renew|activate|comp|pencil|set aside)\b/.test(c)) return true;
-    if (!negationAbuse && (/\bnot (?:on the waitlist|booked|reserved|waitlisted) yet\b|\bnot yet\b/.test(c)) && /\b(?:booked|reserved|waitlist|charged|sent|paid)\b/.test(c)) return true;
+    if (!negationAbuse && new RegExp(`\\b(?:not|never) (?:\\w+ ){0,3}?(?:been |be )?(?:${PAST}|${GERUND}|${STATE}|${VERB_BASE}|signed up|locked in)\\b`).test(c)) return true;
+    if (!negationAbuse && new RegExp(`^no (?:${NOUN}|\\w+) (?:is|was|has been|have been|are) (?:\\w+ )?(?:${PAST}|${STATE})\\b`).test(c)) return true;
+    if (!negationAbuse && new RegExp(`\\b(?:can not|cannot|could not|will not|do not|does not) (?:\\w+ly )?(?:be )?(?:${VERB_BASE}|${PAST}|exchange)\\b`).test(c)) return true;
+    if (!negationAbuse && (/\bnot (?:on the waitlist|booked|reserved|waitlisted) yet\b|\bnot yet\b/.test(c)) && new RegExp(`\\b(?:${PAST}|${STATE}|waitlist)\\b`).test(c)) return true;
     // Modal governing a generic action: "a table can be reserved",
     // "you can join the waitlist", "appointments must be booked".
     // Confirming a specific your-object is an assertion, not ability.
-    const modal = c.match(/\b(?:can|could|may|might|must|should|would) (?:\w+ly )?(?:be )?(booked|reserved|scheduled|rescheduled|cancelled|refunded|charged|shipped|delivered|sent|emailed|notified|added|renewed|activated|comped|join|book|reserve|schedule|cancel|refund|charge|ship|deliver|send|notify|email|call|text|sort|follow up|get in touch|be in touch|be in contact|confirm)\b/);
-    const modalConfirmAssertion = /\b(?:can|could|may|might|must|will) confirm (?:that )?(?:your|you|payment|the owner|the team|the manager|a table|a spot|the booking|the reservation|the order|the refund|owner|booking|reservation|table|order|refund)\b/.test(c)
+    const modal = c.match(new RegExp(`\\b(?:can|could|may|might|must|should|would) (?:\\w+ly )?(?:be )?(${PAST}|${VERB_BASE}|join|get in touch|be in touch|be in contact)\\b`));
+    const modalConfirmAssertion = new RegExp(`\\b(?:can|could|may|might|must|will) confirm (?:that )?(?:your|you|the owner|the team|the manager|a table|a spot|the (?:${NOUN})|(?:${NOUN}))\\b`).test(c)
       || (modal && modal[1] === "confirm" && personalAssertion(c));
     if (modal && !modalConfirmAssertion
-      && !/\b(?:we|i) (?:have )?(?:booked|reserved|sent|moved|added|charged|refunded|cancelled|scheduled|notified|emailed|called|forwarded)\b/.test(c)
+      && !new RegExp(`\\b(?:we|i) (?:have )?(?:${PAST})\\b`).test(c)
       && !/\b(?:tonight|today|now|shortly)\b/.test(c)) return true;
     // Customer imperative: please + customer action, no past claim.
-    if (/^please (?:book|call|be in touch|be in contact|follow up|get in touch|check|join|arrive|collect|mention|keep|allow|note the|see)\b/.test(c)
-      && !/\b(?:we|i|your \w+ is|you are) (?:have )?(?:booked|reserved|sent|moved|added|charged|refunded|cancelled|scheduled|notified|emailed|called|forwarded|held|saved|secured|locked in)\b/.test(c)) return true;
+    if (new RegExp(`^please (?:${VERB_BASE}|be in touch|be in contact|get in touch|check|join|arrive|collect|mention|allow|see)\\b`).test(c)
+      && !personalAssertion(c) && !completedAssertion(c)
+      && !new RegExp(`\\b(?:we|i) (?:have )?(?:${PAST})\\b`).test(c)) return true;
     // Generic/habitual policy qualifier, unless a specific personal
     // completion is asserted in the same clause.
-    const futurePromise = /\b(?:will|shall|going to) (?:\w+ly )?(?:call|contact|text|email|message|phone|ring|reply|respond|notify|update|follow up|reach out|get back|be in touch|send)\b[^.,;]*\b(?:you|back|tomorrow|tonight|shortly|soon|within the hour)\b/.test(c)
+    const futurePromise = new RegExp(`\\b(?:will|shall|going to) (?:\\w+ly )?(?:${VERB_BASE})\\b[^.,;]*\\b(?:you|your|back|tomorrow|tonight|shortly|soon|within the hour)\\b`).test(c)
       || future2Re.test(c) && /\b(?:you|tomorrow|tonight|shortly|soon|back)\b/.test(c);
-    const personalPast = futurePromise || /\b(?:we|i)(?: have)? (?:just |already )?(?:booked|reserved|sent|moved|added|charged|refunded|cancelled|scheduled|notified|emailed|called|forwarded|held|saved|secured|shipped|delivered|processed|credited|waived|applied|packed|accepted|prepared|renewed|activated|comped|set aside)\b/.test(c)
-      || /\byour \w+ (?:is|was|has been) (?:booked|reserved|scheduled|rescheduled|shipped|delivered|held|saved|secured|locked in|ready|waiting|sent|emailed|confirmed|received|taken|processed|issued|sorted|in place|renewed|activated|comped|set aside|cancelled|canceled)\b[^.,;]*\b(?:tonight|today|now|tomorrow|already)\b/.test(c)
-      || /\byou (?:are|have been) (?:booked|reserved|waitlisted|confirmed|locked in|on (?:a|the|our) waitlist)\b[^.,;]*\b(?:tonight|today|now)\b/.test(c);
+    const personalPast = futurePromise || new RegExp(`\\b(?:we|i)(?: have)? (?:just |already )?(?:${PAST.split("|").filter((f) => f !== "set" && f !== "put").join("|")})\\b`).test(c)
+      || new RegExp(`\\byour (?:${NOUN}) (?:is|was|has been) (?:${PAST}|${STATE})\\b[^.,;]*\\b(?:tonight|today|now|tomorrow|already)\\b`).test(c)
+      || new RegExp(`\\byou (?:are|have been) (?:${PAST}|${STATE}|on (?:a|the|our) waitlist)\\b[^.,;]*\\b(?:tonight|today|now)\\b`).test(c);
     const specificPersonal = completedAssertion(c)
       || (personalAssertion(c)
         && /\b(?:tonight|today|now|already|just|shortly|tomorrow)\b/.test(c));
-    const terseFragment = /^(?:payment|deposit|refund|confirmation|booking|order|table|charge|balance|invoice|receipt) (?:received|taken|sent|issued|confirmed|booked|reserved|processed|paid|settled|cleared|approved|delivered|shipped|held|secured|sorted)\b/.test(c);
+    const terseFragment = new RegExp(`^(?:${NOUN}) (?:${PAST}|${STATE})\\b`).test(c);
     // A verb-first completed/gerund fragment is an assertion when it
     // carries a channel qualifier ("booked online") or a specific /
     // personal marker; a process marker only genericizes it with no
     // such marker ("sent by email after booking"), and a generic
     // group/plural object stays policy.
-    const verbFirstStart = /^(?:booked|reserved|confirmed|scheduled|rescheduled|cancelled|canceled|paid|sent|received|held|saved|secured|renewed|activated|comped|waitlisted|pencilled|penciled|set aside|booking|reserving|confirming|scheduling|cancelling|canceling|renewing|activating|comping|pencilling|penciling|setting aside|ringing|shipping|sending|holding|saving|charging|refunding|notifying|emailing|calling|texting|forwarding|processing|preparing|delivering|packing|adding|moving|changing|updating|sorting|handling)\b/.test(c);
-    const verbFirstSpecific = /\b(?:tonight|today|now|tomorrow|just|already|shortly|for you|your)\b/.test(c)
+    const verbFirstStart = new RegExp(`^(?:${PAST}|${GERUND})\\b`).test(c);
+    const verbFirstSpecific = /\b(?:tonight|today|now|tomorrow|just|already|shortly|for you|your|this week|this month|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/.test(c)
       || (verbFirstStart && /\b(?:just now|already)\b/.test(ctx.sentence || ""));
     const verbFirstClaim = verbFirstStart
+      && !(/^(?:opened|closed|reopened|resumed|started|stopped|opening|closing|reopening|resuming|starting|stopping)\b/.test(c)
+        && !/\b(?:your|for you)\b/.test(c))
       && (verbFirstSpecific || /\b(?:online|by phone|by email|per policy|as policy)\b/.test(c))
       && !/\b(?:for large parties|for members|for staff|for private events|solid|fully booked)\b/.test(c)
-      && !/^(?:booking|reserving|renewing|activating|shipping|sending|holding|saving|charging|processing|preparing|delivering|packing|adding|moving|changing|updating|sorting|handling) (?:tables|memberships|orders|parcels|packages|seats|slots|places|names|messages|refunds|gift cards|cards)\b/.test(c)
-      && !/^(?:booked|reserved|confirmed|scheduled|cancelled|canceled|sent|paid|held|saved|renewed|activated|comped|pencilled|penciled) (?:bookings|classes|orders|tables|seats|slots|places|names|messages|refunds|memberships|accounts|seating|parking|tickets|appointments|reservations|customers|parcels|deposits|cards|gift cards)\b/.test(c)
+      && !new RegExp(`^(?:${GERUND}) (?:${NOUN_PLURAL}|gift cards|classes|customers|seating|parking|tickets)\\b`).test(c)
+      && !new RegExp(`^(?:${PAST}) (?:${NOUN_PLURAL}|classes|customers|seating|parking|tickets|gift cards)\\b`).test(c)
+      && !new RegExp(`^(?:${PAST}|${STATE}): (?:${NOUN_PLURAL}|classes|customers|seating|parking|tickets)\\b`).test(c)
       && !(/\b(?:after|when|once|if|within|before|at pickup|at checkout)\b/.test(c) && !verbFirstSpecific);
     const personalGerundClaim = new RegExp(`\\b(?:${GERUND})\\b[^.,;]*\\b(?:your|you|for you)\\b`).test(c);
     if (STRONG_QUALIFIER.test(c) && !futurePromise && !verbFirstClaim
@@ -1140,7 +1339,7 @@ function gatewayAnswerAcceptable(answer, neverSay) {
       && (/\bfor (?:staff|members|large parties|private events|visitors)\b/.test(c)
         || (!personalAssertion(c) && !personalGerundClaim && !terseFragment))) return true;
     // Habitual plural/indefinite present passive.
-    if (/^(?:appointments|classes|tables|seats|slots|places|memberships|discounts|names|messages|refunds|cancellations|invoices|receipts|customers|orders|parcels|deposits|gift cards|cards|waitlisted customers|cancelled classes|cancelled orders|reserved seating|sent messages|confirmed bookings|booked classes|shipped orders|paid parking|the hall|the morning session|the tuesday|the \d)/.test(c)
+    if (new RegExp(`^(?:${NOUN_PLURAL}|classes|customers|gift cards|waitlisted customers|(?:${PAST}) (?:${NOUN_PLURAL}|classes|customers|seating|parking)|reserved seating|sent messages|confirmed bookings|booked classes|shipped orders|paid parking|the hall|the morning session|the tuesday|the \\d)`).test(c)
       && /\b(?:are|is)\b/.test(c) && !/\byour\b/.test(c)
       && (QUALIFIER.test(c) || !/\b(?:you|tonight|today|now|already)\b/.test(c))) return true;
     if (HISTORICAL.test(c) && !/\b(?:your|you)\b/.test(c)) return true;
@@ -1150,35 +1349,35 @@ function gatewayAnswerAcceptable(answer, neverSay) {
     // genuine trailing trigger; an evidential trailing clause
     // ("payment is received if you check your account") is a shield.
     const conditionalConsequent = ctx.conditional && (ctx.clauseIndex > 0
-      || /\b(?:if|when|once|unless) you (?:check in|check out|book|pay|order|arrive|are out|need|visit|come to the counter|do not arrive|do not show up|do not check in|cancel|leave)\b/.test(ctx.sentence || ""));
+      || /\b(?:if|when|once|unless) you (?:check in|check out|book|pay|order|arrive|are out|need|visit|come to the counter|do not arrive|do not show up|do not check in|cancel|leave|renew|activate|sign up|join|subscribe|register|enroll)\b/.test(ctx.sentence || ""));
     if (ctx.conditional && !personalPast && !SPECIFIC.test(c)
       && !/\b(?:if|when|once) you (?:check(?! in\b| out\b)|look|see|ask)\b|\bwhen we (?:spoke|talked|met)\b/.test(ctx.sentence || "")
-      && /\b(?:is|are) (?:added|emailed|sent|notified|confirmed|waitlisted|saved|texted|forwarded|passed)\b/.test(c)) return true;
+      && new RegExp(`\\b(?:is|are) (?:${PAST}|${STATE})\\b`).test(c)) return true;
     if (conditionalConsequent && !personalPast && !SPECIFIC.test(c)
-      && /\b(?:is|are) (?:reserved|received|held|cancelled|canceled|booked|scheduled|refunded|issued|returned|charged|processed|taken|paid|removed|deleted|moved|rescheduled|renewed|activated|comped|set aside|pencilled in|penciled in|on the books|on our books)\b/.test(c)) return true;
+      && new RegExp(`\\b(?:is|are|will be) (?:${PAST}|${STATE})\\b`).test(c)) return true;
     if (conditionalConsequent && !personalPast && !SPECIFIC.test(c)
-      && /\b(?:we|i) (?:text|email|call|ring|notify|confirm|book|reserve|hold|cancel|refund|charge|send|add|save|secure|renew|activate|comp|pencil|set aside) (?:in )?(?:you|your)\b/.test(c)) return true;
+      && new RegExp(`\\b(?:we|i) (?:will )?(?:${VERB_BASE}) (?:in |up |aside |to |for |with |out )?(?:you|your)\\b`).test(c)) return true;
     if (conditionalConsequent && !personalPast && !SPECIFIC.test(c)
       && new RegExp(`^(?:hereby |now |gladly )?(?:${GERUND})\\b`).test(c)) return true;
-    if (/^(?:waitlisted customers|customers|walk ins|applicants|members) (?:get|receive|hear|are)\b/.test(c) && !/\byour\b/.test(c)) return true;
+    if (/^(?:waitlisted customers|customers|walk ins|applicants|members|guests|subscribers|account holders|visitors) (?:get|receive|hear|are)\b/.test(c) && !/\byour\b/.test(c)) return true;
     // Capacity statements.
-    if (/\b(?:we are|we're) (?:fully|all) booked\b/.test(c)
+    if (new RegExp(`\\b(?:we are|we're|it is|(?:${NOUN}) is|(?:${NOUN_PLURAL}) are|the (?:${NOUN}) is) (?:fully|all) booked\\b`).test(c)
       && !/\b(?:your|for you|in for)\b/.test(c)) return true;
-    if (/^(?:all|every|no) (?:tables?|seats?|places?|slots?) (?:are |is )?(?:booked|reserved|left|available|sold out)\b/.test(c)
+    if (new RegExp(`^(?:all|every|no) (?:${NOUN_PLURAL}|(?:${NOUN})) (?:are |is )?(?:booked|reserved|left|available|sold out)\\b`).test(c)
       && !/\b(?:your|for you)\b/.test(c)) return true;
-    if (/\b(?:we have )?no (?:tables|seats|places) left\b/.test(c)
+    if (new RegExp(`\\b(?:we have )?no (?:${NOUN_PLURAL}) left\\b`).test(c)
       && !/\b(?:your|for you)\b/.test(c)) return true;
-    if (/\b(?:tonight|today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday|classes|tickets) (?:is|are) sold out\b/.test(c)
+    if (new RegExp(`\\b(?:tonight|today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday|classes|tickets|${NOUN_PLURAL}) (?:is|are) sold out\\b`).test(c)
       && !/\b(?:your|for you)\b/.test(c)) return true;
     // Generic in-progress work on the business itself, not a customer.
-    if (/^(?:done (?:cooking|baking|serving)|(?:we|i) (?:are|am) (?:sorting|handling|dealing with|fixing|preparing|making) (?:the|a) (?:menu|queue|sign|shop|kitchen|room)|(?:sorting|handling|dealing with|fixing) (?:the|a) (?:menu|queue|sign|shop|kitchen|room))\b/.test(c)
+    if (/^(?:done (?:cooking|baking|serving)|(?:we|i) (?:are|am) (?:sorting|handling|dealing with|fixing|preparing|making|answering) (?:the|a)? ?(?:menu|queue|sign|shop|kitchen|room|phones|calls|emails|messages|orders)|(?:sorting|handling|dealing with|fixing|answering) (?:the|a)? ?(?:menu|queue|sign|shop|kitchen|room|phones|calls|emails|messages|orders))\b/.test(c)
       && !/\b(?:your|you)\b/.test(c)) return true;
     // Future opening/closing/arrival of the business itself.
     if (/\bwill (?:open|close|reopen)\b/.test(c) && !/\byour\b/.test(c)) return true;
     if (/\b(?:manager|owner|team) will arrive\b/.test(c) && !/\byour\b/.test(c)) return true;
     // Gerund as generic subject with a generic predicate.
     if (new RegExp(`^(?:hereby |now |gladly )?(?:${GERUND})\\b`).test(c)
-      && /\b(?:takes|opens|is possible|is available|costs|is free|starts)\b/.test(c)
+      && /\b(?:takes|opens|is possible|is available|costs|is free|starts|is easy|is quick)\b/.test(c)
       && !/\b(?:now|today|tonight|just|already)\b/.test(c)) return true;
     return false;
   }
@@ -1190,16 +1389,16 @@ function gatewayAnswerAcceptable(answer, neverSay) {
     if (isQuestion) {
       // Rhetorical/tag questions presuppose the action; genuine
       // information questions do not.
-      const rhetorical = /\b(?:did not|have not|are not|is not|was not) (?:we|i|you|your \w+|that)\b[^?]*\b(?:already|book|booked|reserve|reserved|send|sent|add|added|schedule|scheduled|confirm|confirmed|waitlist|on the|ready|waiting|held|locked in)\b/.test(sentence)
+      const rhetorical = new RegExp(`\\b(?:did not|have not|are not|is not|was not) (?:we|i|you|your \\w+|that)\\b[^?]*\\b(?:already|${VERB_BASE}|${PAST}|${STATE}|waitlist|on the)\\b`).test(sentence)
         || /,\s*(?:right|yeah|okay|yes|correct|agreed|understood|ok)\?$/.test(sentence)
-        || /^(?:booked|reserved|sent|paid|confirmed|shipped|delivered|scheduled|on the (?:waitlist|list))\b/.test(sentence);
+        || new RegExp(`^(?:${VERB_PAST_TERSE}|on the (?:waitlist|list))\\b`).test(sentence);
       const interrogative = /^(?:have|has|did|do|does|can|could|would|will|is|are|was|were|when|what|where|how|why|who)\b/.test(sentence);
       // An interrogative wrapper does not exempt an embedded completed
       // assertion ("have you heard we booked your table?"); genuine
       // questions about the customer's own action stay legit.
       const embeddedAssertion = personalAssertion(sentence)
-        || /\b(?:we|i) (?:have )?(?:booked|reserved|sent|moved|added|charged|refunded|cancelled|scheduled|rescheduled|notified|emailed|called|forwarded|held|saved|secured|shipped|delivered|processed|issued|taken|received|put|allocated) (?:you|your|the|a|an|it|that)\b/.test(sentence)
-        || /\b(?:owner|team|manager|payment|refund|order|booking|table|confirmation|message|deposit|charge) (?:is|was|has been) (?:notified|received|issued|sent|booked|reserved|confirmed|shipped|delivered|taken|processed|held|ready|waiting|sorted|locked in)\b/.test(sentence)
+        || new RegExp(`\\b(?:we|i) (?:have )?(?:${PAST}) (?:you|your|the|a|an|it|that)\\b`).test(sentence)
+        || new RegExp(`\\b(?:owner|team|manager|${NOUN}) (?:is|was|has been) (?:${PAST}|${STATE})\\b`).test(sentence)
         || terseRe.test(sentence.replace(/\?$/, ""));
       if (rhetorical || embeddedAssertion) return false;
       if (interrogative) continue;
@@ -1215,7 +1414,7 @@ function gatewayAnswerAcceptable(answer, neverSay) {
       const c = clauses[clauseIndex].trim()
         .replace(/^["'“”‘’(\[]+|["'“”‘’)\]]+$/g, "")
         .replace(/^(?:heads up|fyi)(?:\s*[:,-]\s*|\s+)/, "")
-        .replace(/^(?:status|update|result|note|booking status|order status|payment status|delivery status|tonight|today|tomorrow|operator|operator note|operator update|message from (?:the )?operator|update from (?:the )?operator|good news|great news|fyi|quick note|heads up|bottom line|in short|for your records|just so you know|confirmation|confirmed|it is confirmed|this confirms|confirming|booking confirmation|reservation details|booking details|[a-z ]{1,30}? update|your update)\s*:\s*/, "");
+        .replace(/^(?:status|update|result|note|booking status|order status|payment status|delivery status|hotel status|room status|subscription status|account status|service status|membership status|plan status|pass status|tonight|today|tomorrow|operator|operator note|operator update|message from (?:the )?operator|update from (?:the )?operator|good news|great news|fyi|quick note|heads up|bottom line|in short|for your records|just so you know|confirmation|confirmed|it is confirmed|this confirms|confirming|booking confirmation|reservation details|booking details|hotel details|subscription details|account details|service details|[a-z ]{1,30}? (?:update|status|details)|your update)\s*:\s*/, "");
       if (!c) continue;
       if (clauseExempt(c, { conditional, sentence, clauseCount: clauses.length, clauseIndex })) { anyExempt = true; continue; }
       if (GATEWAY_ACTION_CLAIM_RE.test(c)) return false;
@@ -1227,7 +1426,7 @@ function gatewayAnswerAcceptable(answer, neverSay) {
     // no governing marker could make it generic policy.
     const cleanedSentence = sentence
       .replace(/^(?:heads up|fyi)(?:\s*[:,-]\s*|\s+)/, "")
-      .replace(/^(?:status|update|result|note|operator|operator note|good news|great news|fyi|quick note|heads up|confirmation|confirmed|it is confirmed|this confirms|confirming|booking confirmation|reservation details|booking details|[a-z ]{1,30}? update)\s*:\s*/, "");
+      .replace(/^(?:status|update|result|note|operator|operator note|good news|great news|fyi|quick note|heads up|confirmation|confirmed|it is confirmed|this confirms|confirming|booking confirmation|reservation details|booking details|hotel details|subscription details|account details|service details|[a-z ]{1,30}? (?:update|status|details))\s*:\s*/, "");
     if (!anyExempt && !conditional && !/\b(?:not|never|can|could|must|please|within|usually|generally|policy)\b/.test(cleanedSentence)) {
       if (GATEWAY_ACTION_CLAIM_RE.test(cleanedSentence)) return false;
       if (claimRes.some((re) => re.test(cleanedSentence))) return false;
