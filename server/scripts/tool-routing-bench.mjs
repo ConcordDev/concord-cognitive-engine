@@ -23,6 +23,6 @@ console.log(
   + `${result.hits}/${result.total} = ${(result.accuracy * 100).toFixed(1)}% (floor ${(floor * 100).toFixed(0)}%)`,
 );
 for (const miss of result.misses) {
-  console.log(`  miss: "${miss.request}" expected ${miss.expected}, got ${miss.got}`);
+  console.log(`  miss: "${miss.request}" expected ${miss.expected}, got ${miss.got}${miss.tied ? " (tied at top)" : ""}`);
 }
 process.exit(result.accuracy >= floor ? 0 : 1);

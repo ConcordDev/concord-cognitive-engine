@@ -112,7 +112,7 @@ function organSchema(properties, required) {
 export const MCP_TOOLS = [
   {
     name: "list_recipes",
-    description: "Find deterministic calculations and their required inputs, units and optional fields.",
+    description: "Find a tested calculation recipe and its required inputs, units and optional fields.",
     inputSchema: jsonSchema({ query: textProp("Calculation or recipe id") }),
   },
   {
@@ -139,7 +139,7 @@ export const MCP_TOOLS = [
   // ── DTU OPERATIONS ─────────────────────────────────────────────────────
   {
     name: "dtu_search",
-    description: "Search DTUs by free-text query. Uses FTS5 index when available, falls back to LIKE search. Returns matching DTU ids + titles + snippet. Results are search hits across the published DTU corpus; this tool does not report any user's owned DTUs, and count is the total number of matching hits (returned is the page size; truncated is true when the total exceeds the page), not an ownership count.",
+    description: "Search saved notes (DTUs) by free-text query. Uses FTS5 index when available, falls back to LIKE search. Returns matching DTU ids + titles + snippet. Results are search hits across the published DTU corpus; this tool does not report any user's owned DTUs, and count is the total number of matching hits (returned is the page size; truncated is true when the total exceeds the page), not an ownership count.",
     inputSchema: jsonSchema({
       query: textProp("Free-text search query"),
       limit: intProp("Max results (default 10, max 50)", 10),
@@ -272,7 +272,7 @@ export const MCP_TOOLS = [
   {
     name: "tool_undo",
     description:
-      "Undo one reversible action by its journal id from tool_undo_list. The reversal runs through the same gated dispatch as any other call.",
+      "Undo the last reversible action by its journal id from tool_undo_list. The reversal runs through the same gated dispatch as any other call.",
     inputSchema: jsonSchema({
       id: textProp("Undo journal entry id"),
       approval_token: textProp("Person-issued confirmation token, only when the reversal itself cannot be undone"),
@@ -366,7 +366,7 @@ export const MCP_TOOLS = [
   // search the discovered arsenal, and invoke any reflected macro.
   {
     name: "reflect_search",
-    description: "Search the auto-discovered macro arsenal. Returns one page of matching tool names + descriptions: `returned` is the number of matches in this page, `totalMatches` (also reported as `count`) is the full match total for the query before paging, `truncated` is true when the page is not the whole match set, and `totalAvailable` is the total number of generated reflected tools. Limit defaults to 20, maximum 100. Use this to discover what Concord can do without manual tool listing.",
+    description: "Search the reflected macro tools by name. Returns one page of matching tool names + descriptions: `returned` is the number of matches in this page, `totalMatches` (also reported as `count`) is the full match total for the query before paging, `truncated` is true when the page is not the whole match set, and `totalAvailable` is the total number of generated reflected tools. Limit defaults to 20, maximum 100. Use this to discover what Concord can do without manual tool listing.",
     inputSchema: jsonSchema({
       query: textProp("Free-text search query (matches tool name, description, file)"),
       limit: intProp("Max results (default 20, max 100)", 20)
@@ -382,12 +382,12 @@ export const MCP_TOOLS = [
   },
   {
     name: "reflect_stats",
-    description: "Get reflection factory stats: scan duration, last scan time, and counts with their denominators stated. `macros` / `exports` / `routes` are discovered in source, pre-cap (full source-list lengths); `discoveredTotal` is their sum. `generatedTotal` is the number of tools generated and available for dispatch, post-cap and post-dedup; `total` is a deprecated alias of `generatedTotal`. `cap` is the generation cap the boot pass ran with, and `capped` is true when discoveredTotal exceeds generatedTotal. `registrySize` is the number of distinct macro domains in the registry. Useful for verifying the boot pass worked.",
+    description: "Count how many tools the reflection scan discovered. Reflection factory stats: scan duration, last scan time, and counts with their denominators stated. `macros` / `exports` / `routes` are discovered in source, pre-cap (full source-list lengths); `discoveredTotal` is their sum. `generatedTotal` is the number of tools generated and available for dispatch, post-cap and post-dedup; `total` is a deprecated alias of `generatedTotal`. `cap` is the generation cap the boot pass ran with, and `capped` is true when discoveredTotal exceeds generatedTotal. `registrySize` is the number of distinct macro domains in the registry. Useful for verifying the boot pass worked.",
     inputSchema: SCHEMA_DESCRIPTION_BASE
   },
   {
     name: "reflect_rescan",
-    description: "Trigger a fresh reflection pass over the repo. Use this after adding new domain files or macro registrations. Slower (~200ms) but reflects the current state of the code.",
+    description: "Rescan the codebase for reflected tools. Triggers a fresh reflection pass over the repo. Use this after adding new domain files or macro registrations. Slower (~200ms) but reflects the current state of the code.",
     inputSchema: SCHEMA_DESCRIPTION_BASE
   },
   // ── WALK → REGISTRY MERGE PILOT (2026-11-06) ──────────────────────────
@@ -2832,7 +2832,10 @@ export function validateMcpToolArgs(toolName, args) {
  * claimed about a call. See lib/tool-actions/outcome.js.
  */
 // MCP tools that change state: an ok result alone is unverified
-// until signed or read-back evidence says otherwise.
+// until the server verifies the effect. Invoke/dispatch tools run
+// something else by name, so their risk is whatever they invoke —
+// conservative write. A name outside the published catalog is
+// unknown, likewise write: never done on an ok alone.
 const MCP_WRITE_TOOLS = new Set([
   "vault_write", "vault_done", "vault_broadcast", "vault_compress",
   "a2a_send", "a2a_ack", "dila_dispatch", "dila_compress", "dila_repair",
@@ -2844,9 +2847,32 @@ const MCP_WRITE_TOOLS = new Set([
   "concordia_assemble", "rt_tick",
 ]);
 
+const MCP_INVOKE_TOOLS = new Set([
+  "run_lens_action", "run_recipe", "reflect_invoke", "research_invoke",
+  "substrate_invoke_oracles", "breakdown_dispatch", "conscious",
+  "subconscious", "multimodal", "utility", "repair",
+]);
+const MCP_CATALOG_NAMES = new Set(MCP_TOOLS.map((t) => t.name));
+
+/** Conservative outcome risk for one MCP tool name. */
+export function mcpToolRisk(toolName) {
+  if (MCP_WRITE_TOOLS.has(toolName) || MCP_INVOKE_TOOLS.has(toolName)) return "write";
+  if (!MCP_CATALOG_NAMES.has(toolName)) return "write";
+  return "read";
+}
+
 export async function callMCPTool(db, toolName, args, STATE, callCtx = null) {
   const result = await dispatchMCPTool(db, toolName, args, STATE, callCtx);
-  return annotateOutcome(result, { risk: MCP_WRITE_TOOLS.has(toolName) ? "write" : undefined });
+  // The bridge and the undo journal annotate server-side with the
+  // verification only they can see (an issued receipt, a verified
+  // reversal); reclassifying here without it would downgrade a
+  // genuinely verified done. Every other result is classified fresh,
+  // so a handler's self-claimed outcome/evidence never counts.
+  if ((toolName === "run_lens_action" || toolName === "tool_undo")
+    && result && typeof result === "object" && typeof result.outcome === "string") {
+    return result;
+  }
+  return annotateOutcome(result, { risk: mcpToolRisk(toolName) });
 }
 
 async function dispatchMCPTool(db, toolName, args, STATE, callCtx = null) {

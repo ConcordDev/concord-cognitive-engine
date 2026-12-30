@@ -233,7 +233,7 @@ export async function runLensActionMcp(db, args = {}, STATE = null, callCtx = nu
   // approval the run confirm flow matched (callCtx.personApproved,
   // set server-side only) or a signed token a person's session issued
   // for this exact call, verified and claimed single-use here.
-  const requirement = confirmationRequirement({ risk, reversible: cap?.reversible === true });
+  const requirement = confirmationRequirement({ risk, reversible: cap?.reversible });
   const personApproved = callCtx?.personApproved === true;
   const confirmationToken = clean.approval_token || clean.approvalToken || null;
   // Provisional only: the token is verified and claimed at the dispatch
@@ -313,8 +313,20 @@ export async function runLensActionMcp(db, args = {}, STATE = null, callCtx = nu
       : await runMacro(domain, action, actionInput, ctx);
 
     // Same single signing decision as POST /api/lens/run; never fails the call.
-    const result = applyReceiptDeclaration({ domain, action, inputs: actionInput, raw: rawResult, db: db || null });
-    const failed = result && typeof result === "object" && result.ok === false;
+    const declared = applyReceiptDeclaration({ domain, action, inputs: actionInput, raw: rawResult, db: db || null });
+    const failed = declared && typeof declared === "object" && declared.ok === false;
+    // Signed only when the declaration path actually issued a receipt:
+    // applyReceiptDeclaration returns a fresh object carrying the
+    // issued receipt, while a handler's raw return passes through by
+    // reference — so a handler claiming signed:true (or a receiptId)
+    // on its own result is a self-claim, stripped here, never signed.
+    const issued = !failed && declared !== rawResult
+      && declared?.result?.signed === true
+      && typeof declared?.result?.receipt?.signature?.signature === "string"
+      && declared.result.receipt.signature.signature.length > 0;
+    const result = !issued && declared?.result?.signed === true
+      ? { ...declared, result: { ...declared.result, signed: false, signingReason: "missing_declaration" } }
+      : declared;
     // Reversible actions register their reversal; a handler names it
     // as `undo: { domain, action, params }` on its result. No
     // descriptor still records an entry, honest about not undoable.
@@ -336,14 +348,14 @@ export async function runLensActionMcp(db, args = {}, STATE = null, callCtx = nu
       input: actionInput,
       result,
       // The signing decision, surfaced at the top so an agent never has to dig for it.
-      signed: !failed && result?.result?.signed === true,
-      ...(!failed && result?.result?.signed !== true ? { signingReason: result?.result?.signingReason || "missing_declaration" } : {}),
+      signed: issued,
+      ...(!failed && !issued ? { signingReason: result?.result?.signingReason || "missing_declaration" } : {}),
       ...(undoId ? { undoId } : {}),
       actor_id: imp.actorId,
       idempotency_key: clean.idempotency_key || null,
       audited: true,
       ...(failed ? { reason: result.reason || result.error || "handler_reported_failure" } : {}),
-    }, { risk });
+    }, { risk, verified: issued });
   } catch (err) {
     return annotateOutcome({
       ok: false,

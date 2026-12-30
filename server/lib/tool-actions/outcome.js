@@ -5,8 +5,12 @@
 //
 //   done       the effect (or the answer) was checked: a read/compute
 //              result is its own evidence, and a write counts as done
-//              only with verification evidence (a signed receipt, an
-//              explicit verified flag, or a read-back).
+//              only when the server-side caller verified it and says
+//              so via opts.verified (a declaration-issued signed
+//              receipt, a read-back, a recompute). Evidence fields on
+//              the result itself — verified/signed/readBack flags, a
+//              receipt hash — are self-claims any handler can forge
+//              and never count.
 //   unverified the call reported success but nothing checked the effect,
 //              or it was only a preview. It must not be reported as done.
 //   failed     the call did not do the thing.
@@ -14,8 +18,8 @@
 //   started    work began and has not finished; no result yet.
 //
 // The classifier is conservative: a write that merely returns ok:true is
-// "unverified", never "done". Callers that did verify pass
-// { verified: true } (or return verified/signed/readBack evidence).
+// "unverified", never "done", and so is a result of unknown risk.
+// Callers that did verify pass { verified: true } server-side.
 
 export const TOOL_OUTCOMES = Object.freeze(["done", "unverified", "failed", "ask", "started"]);
 
@@ -24,19 +28,12 @@ const ASK_REASONS = new Set([
 ]);
 const STARTED_STATUSES = new Set(["started", "running", "queued", "pending", "in_flight", "in_progress"]);
 
-function hasVerificationEvidence(result, opts) {
-  if (opts.verified === true) return true;
-  if (!result || typeof result !== "object") return false;
-  if (result.verified === true || result.signed === true || result.readBack === true) return true;
-  const receipt = result.receipt;
-  if (receipt && typeof receipt === "object" && (receipt.signature || receipt.digest || receipt.hash)) return true;
-  const inner = result.result;
-  if (inner && typeof inner === "object") {
-    if (inner.verified === true || inner.signed === true) return true;
-    const innerReceipt = inner.receipt;
-    if (innerReceipt && typeof innerReceipt === "object" && (innerReceipt.signature || innerReceipt.digest || innerReceipt.hash)) return true;
-  }
-  return false;
+function hasVerificationEvidence(_result, opts) {
+  // Only the server-side caller's own verification counts. Anything on
+  // the result is a self-claim: a handler returning
+  // { verified: true, signed: true, receipt: { hash: "…" } } has
+  // verified nothing.
+  return opts.verified === true;
 }
 
 /**
@@ -63,17 +60,17 @@ export function classifyToolOutcome(result, opts = {}) {
   // A result that already carries a valid outcome keeps it, unless it
   // contradicts the checks above (a failed or waiting call is never done).
   if (TOOL_OUTCOMES.includes(r.outcome)) {
-    if (r.outcome === "done" && (opts.risk === "write" || opts.risk === "high")
+    if (r.outcome === "done" && opts.risk !== "read" && opts.risk !== "compute"
       && !hasVerificationEvidence(r, opts)) return "unverified";
     return r.outcome;
   }
 
-  if (opts.risk === "write" || opts.risk === "high") {
-    return hasVerificationEvidence(r, opts) ? "done" : "unverified";
+  if (opts.risk === "read" || opts.risk === "compute") {
+    // Reads and computes carry their evidence in the result itself.
+    return "done";
   }
-  // Reads and computes carry their evidence in the result itself. An
-  // unknown-risk result with no error field is likewise the answer.
-  return "done";
+  // Write, high, or unknown risk: done only on server-side verification.
+  return hasVerificationEvidence(r, opts) ? "done" : "unverified";
 }
 
 /**

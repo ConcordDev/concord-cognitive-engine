@@ -80,8 +80,13 @@ export async function runTool(a) {
     const other = access === "web_read" ? "memory_read" : "web_read";
     let conflict = false;
     try {
+      // A prior reading step conflicts whatever its outcome: a failed
+      // or cancelled fetch may already have brought the other kind of
+      // content into this run. Only steps before this one count — a
+      // planned later step has read nothing yet and is gated when it runs.
       conflict = listSteps(a.db, a.run.id).some((s) => s.id !== a.step.id && s.tool
-        && ["done", "running", "ready"].includes(s.status)
+        && (s.seq == null || a.step.seq == null || s.seq < a.step.seq)
+        && ["done", "running", "verifying", "failed", "cancelled", "skipped"].includes(s.status)
         && classifyToolAccess(s.tool, getSpec(s.tool)) === other);
     } catch { /* no step store: the menu and agent-set checks still apply */ }
     if (conflict) {

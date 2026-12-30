@@ -36,6 +36,10 @@ export const MAX_CONFIRMATION_TTL_MS = 5 * 60 * 1000;
 export function confirmationRequirement({ risk, reversible } = {}) {
   if (risk === "read" || risk === "compute" || !risk) return "none";
   if (reversible === true) return "journal";
+  // Declared irreversible (reversible: false) needs a person token at
+  // any acting risk. Only a legacy write with no declaration at all
+  // (reversible undefined) keeps the journal path.
+  if (reversible === false) return "token";
   if (risk === "write") return "journal";
   return "token";
 }

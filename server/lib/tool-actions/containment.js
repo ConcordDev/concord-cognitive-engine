@@ -18,10 +18,12 @@
 import { fetchPublicUrl, PUBLIC_URL_BLOCKED } from "../public-fetch.js";
 
 export const WEB_READ_TOOLS = Object.freeze(new Set([
-  "web_search", "browse_url", "get_live_data",
+  "web_search", "search_web", "web_fetch", "browse_url", "get_live_data",
 ]));
 export const MEMORY_READ_TOOLS = Object.freeze(new Set([
-  "dtu_search", "dtu_read", "dtu_get", "dtu_list",
+  "dtu_search", "dtu_read", "dtu_get", "dtu_list", "dtu_neighbors",
+  "search_dtus", "memory_read", "experience_get_memory", "atlas_search",
+  "embedding_search", "reflect_search",
 ]));
 // Tools that act on the outside world whatever their declared risk:
 // browser_act clicks and fills forms, so it is never a read.
@@ -41,11 +43,10 @@ export function classifyToolAccess(id, spec = null) {
   if (risk === "write" || risk === "high") return "acting";
   if (risk === "read") return "read";
   if (risk === "compute") return "compute";
-  // A lens action with no declared risk is treated as acting: the
-  // confirm flow resolves its real risk per call, and containment
-  // does not guess in the permissive direction.
-  if (tool.startsWith("lens:") || tool === "run_lens_action") return "acting";
-  return "read";
+  // Unknown or undeclared: acting. Containment never guesses in the
+  // permissive direction — a new tool is contained until classified
+  // (declared read/compute above, or named in a set).
+  return "acting";
 }
 
 /**

@@ -235,7 +235,13 @@ export function mountCockpitRoutes({ app, db, makeDeps = null, lensActions = nul
     const action = String(req.body?.action || "").trim();
     if (!domain || !action) return res.status(400).json({ ok: false, error: "domain_and_action_required" });
     const params = req.body?.params && typeof req.body.params === "object" ? req.body.params : {};
-    const actorId = String(req.body?.actorId || userId);
+    // The token binds the signed-in person who issued it, never an
+    // actor named in the body: a mismatched actorId is refused, so one
+    // person's session cannot mint a confirmation for another actor.
+    if (req.body?.actorId !== undefined && String(req.body.actorId) !== userId) {
+      return res.status(403).json({ ok: false, error: "actor_mismatch" });
+    }
+    const actorId = userId;
     try {
       const { token, payload } = mintConfirmationToken({
         actorId, tool: `run_lens_action:${domain}.${action}`, args: params,

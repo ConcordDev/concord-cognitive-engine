@@ -110,6 +110,9 @@ function rowToEntry(row, nowSec) {
     label: row.label,
     reversal,
     undoable: !!reversal && row.status === "available" && row.expires_at > nowSec,
+    // undoing/uncertain: a reversal may already have landed; it is
+    // never offered again, so it cannot be applied twice.
+    uncertain: row.status === "undoing" || row.status === "uncertain",
     status: row.status,
     createdAt: row.created_at,
     expiresAt: row.expires_at,
@@ -147,6 +150,12 @@ export function claimUndo(db, { id, actorId, now } = {}) {
     const row = db.prepare("SELECT * FROM tool_undo_journal WHERE id = ? AND actor_id = ?")
       .get(String(id), String(actorId));
     if (!row) return { ok: false, reason: "not_found" };
+    if (row.status === "undoing" || row.status === "uncertain") {
+      // A reversal is in flight, or landed unverified, or its process
+      // died mid-reversal: whether it took effect is unknown, and a
+      // retry could apply it twice. Refused as uncertain, honestly.
+      return { ok: false, reason: "undo_uncertain" };
+    }
     if (row.status !== "available") return { ok: false, reason: "already_undone" };
     if (row.expires_at <= nowSec) return { ok: false, reason: "expired" };
     if (!row.reversal_json) return { ok: false, reason: "no_reversal_registered" };
@@ -160,17 +169,19 @@ export function claimUndo(db, { id, actorId, now } = {}) {
   }
 }
 
-/** Mark a claimed entry undone, or release it back to available. */
-export function finishUndo(db, id, { undone, now } = {}) {
+/** Settle a claimed entry: undone, back to available, or uncertain. */
+export function finishUndo(db, id, { undone, state, now } = {}) {
   if (!db || !id) return false;
+  const settled = state || (undone ? "undone" : "available");
+  if (!["undone", "available", "uncertain"].includes(settled)) return false;
   const nowSec = Math.floor((typeof now === "number" && Number.isFinite(now) ? now : Date.now()) / 1000);
   try {
     ensureUndoSchema(db);
-    const r = undone
+    const r = settled === "undone"
       ? db.prepare("UPDATE tool_undo_journal SET status = 'undone', undone_at = ? WHERE id = ? AND status = 'undoing'")
         .run(nowSec, String(id))
-      : db.prepare("UPDATE tool_undo_journal SET status = 'available' WHERE id = ? AND status = 'undoing'")
-        .run(String(id));
+      : db.prepare("UPDATE tool_undo_journal SET status = ? WHERE id = ? AND status = 'undoing'")
+        .run(settled, String(id));
     return r.changes === 1;
   } catch {
     return false;
@@ -189,12 +200,32 @@ export async function undoEntry(db, { id, actorId, execute, now } = {}) {
   try {
     result = await execute(claim.entry.reversal);
   } catch (e) {
-    finishUndo(db, id, { undone: false, now });
-    return { ok: false, reason: "reversal_threw", error: String(e?.message || e), outcome: "failed" };
+    // A throw may come after the reversal landed: uncertain, and the
+    // entry is not released for a duplicate retry.
+    finishUndo(db, id, { state: "uncertain", now });
+    return { ok: false, id, reason: "reversal_threw", error: String(e?.message || e), outcome: "unverified", status: "uncertain" };
   }
-  const ok = !!result && typeof result === "object" && result.ok !== false && !result.error;
-  finishUndo(db, id, { undone: ok, now });
-  return ok
-    ? { ok: true, id, tool: claim.entry.tool, result, outcome: result.outcome || "unverified" }
-    : { ok: false, id, reason: result?.reason || "reversal_failed", error: result?.error || null, result, outcome: result?.outcome || "failed" };
+  const outcome = result && typeof result === "object" ? result.outcome : null;
+  if (outcome === "done") {
+    // Only a verified reversal marks the entry undone.
+    finishUndo(db, id, { state: "undone", now });
+    return { ok: true, id, tool: claim.entry.tool, result, outcome: "done", status: "undone" };
+  }
+  if (outcome === "ask" || outcome === "failed"
+    || (result && typeof result === "object" && (result.ok === false || result.error))) {
+    // Nothing ran (ask) or the reversal reported its own failure:
+    // release the claim so the person can decide again.
+    finishUndo(db, id, { state: "available", now });
+    return {
+      ok: false, id, reason: result?.reason || "reversal_failed",
+      error: result?.error || null, result, outcome: outcome || "failed", status: "available",
+    };
+  }
+  // Ran but unverified (or started): it may have landed, so the entry
+  // is uncertain — not undone, and not retryable into a duplicate.
+  finishUndo(db, id, { state: "uncertain", now });
+  return {
+    ok: false, id, reason: "reversal_unverified", result,
+    outcome: outcome || "unverified", status: "uncertain",
+  };
 }

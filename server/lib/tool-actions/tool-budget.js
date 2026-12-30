@@ -46,7 +46,7 @@ export function selectToolsWithinBudget(tools, { maxTools = Infinity, maxChars =
     if (picked.length >= maxTools) break;
     const shaped = brief ? { ...withBrief(tool), description: withBrief(tool).brief } : withBrief(tool);
     const cost = String(shaped.name || shaped.id || "").length + String(shaped.description || "").length;
-    if (picked.length > 0 && chars + cost > maxChars) continue;
+    if (chars + cost > maxChars) continue; // the cap binds the first tool too
     picked.push(shaped);
     chars += cost;
   }
@@ -100,8 +100,9 @@ export function routeRequest(request, tools, { brief = false } = {}) {
 
 /**
  * Run the bench: each case is { request, tool } and counts as a hit
- * when the expected tool ranks first (a tie at the top with the
- * expected tool included counts, and is reported as tied).
+ * only when the expected tool ranks first alone. A tie at the top is
+ * a miss — the descriptions did not discriminate — reported with
+ * tied: true when the expected tool shares the top score.
  * @returns {{ total: number, hits: number, accuracy: number,
  *             misses: Array<{request:string, expected:string, got:string|null, tied:boolean}> }}
  */
@@ -112,9 +113,11 @@ export function runRoutingBench(cases, tools, { brief = false } = {}) {
     const ranked = routeRequest(c.request, tools, { brief });
     const top = ranked[0] || null;
     const expected = ranked.find((r) => r.name === c.tool) || null;
-    const hit = !!top && !!expected && expected.score === top.score && top.score > 0;
+    const tied = !!top && !!expected && expected.score === top.score && top.score > 0
+      && ranked.filter((r) => r.score === top.score).length > 1;
+    const hit = !!top && top.name === c.tool && top.score > 0 && !tied;
     if (hit) hits += 1;
-    else misses.push({ request: c.request, expected: c.tool, got: top?.name || null, tied: false });
+    else misses.push({ request: c.request, expected: c.tool, got: top?.name || null, tied });
   }
   const total = (cases || []).length;
   return { total, hits, accuracy: total ? hits / total : 0, misses };
