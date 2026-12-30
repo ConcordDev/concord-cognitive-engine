@@ -70,21 +70,36 @@ which tools need auth, and the three name spaces that are **not**
 interchangeable — is in [`docs/MCP_SERVER.md`](MCP_SERVER.md). The short
 version:
 
+Anonymous tools work without a token. For authenticated tools, sign in,
+open **API keys**, create a read-only or read-and-write key, and copy the
+configuration shown with the new secret. The secret is shown once.
+
+Generic `.mcp.json`:
+
 ```json
 {
   "mcpServers": {
-    "concord": { "url": "https://concord-os.org/mcp" }
+    "concord": {
+      "type": "http",
+      "url": "https://concord-os.org/mcp",
+      "headers": { "Authorization": "Bearer <redacted>" }
+    }
   }
 }
 ```
 
 Anonymous read tools work without a token; write and personal tools
-(including running recipes over HTTP) require a bearer token. Editor
-setup is in [`docs/VSCODE_MCP_QUICKSTART.md`](VSCODE_MCP_QUICKSTART.md).
-The solver tools (`concord.solver.list`, `concord.solver.solve`) also
-require a token; a result too large to inline returns a summary with a
-signed, expiring download URL for the full payload plus a receipt
-binding its digest.
+(including running recipes over HTTP) require a bearer token. The solver
+tools (`concord.solver.list`, `concord.solver.solve`) also require a
+token; a result too large to inline returns a summary with a signed,
+expiring download URL for the full payload plus a receipt binding its
+digest.
+
+Editor `mcp.json` uses `servers` instead of `mcpServers`; the API keys page
+generates both forms for the current site origin. Read-only keys carry
+`concord:read`. Read-and-write keys also carry `concord:write`. Rotate or
+revoke a key from the same page; the old secret stops working immediately.
+Editor setup is in [`docs/VSCODE_MCP_QUICKSTART.md`](VSCODE_MCP_QUICKSTART.md).
 
 To run example 1 against a server instead of in-process:
 

@@ -279,14 +279,14 @@ paths:
     post:
       tags: [Auth]
       summary: Create API key
-      description: Creates a new API key (owner/admin only)
+      description: Creates a scoped API key for the signed-in account
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [name, scopes]
+              required: [name]
               properties:
                 name:
                   type: string

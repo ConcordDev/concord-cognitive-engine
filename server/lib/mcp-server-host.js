@@ -570,7 +570,9 @@ export function mountMcpServer({ app, runMacro, ctxFor, authMW, opsDeps, db, dbF
       // has already checked (how a person's agent account connects).
       if (!auth && !operatorShaped) {
         auth = validateMcpToken(req.headers.authorization)
-          || ((req.authMethod === "apiKey" || req.authMethod === "csk_apiKey") && req.user?.id ? { actor: { userId: req.user.id, scopes: req.apiKeyData?.scopes || [], is_agent: false, via: "api_key" } } : null);
+          || ((req.authMethod === "apiKey" || req.authMethod === "csk_apiKey") && req.user?.id ? { actor: { userId: req.user.id, scopes: Array.isArray(req.apiKeyData?.scopes)
+              ? req.apiKeyData.scopes.map((scope) => scope === "read" ? "concord:read" : scope === "write" ? "concord:write" : scope)
+              : ["__invalid_scopes__"], is_agent: false, via: "api_key" } } : null);
       }
 
       const denySession = (verdict, boundActor) => {
