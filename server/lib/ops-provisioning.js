@@ -1212,7 +1212,8 @@ function gatewayAnswerAcceptable(answer, neverSay, confusableOverrides) {
     !SPLIT_KEEP.has(m) && CLAIM_WORDS.has(a + b) ? a + b : m);
   if (/\bescalat/i.test(text)) return false;
   if (new RegExp(`\\b(?:${VERB_PAST}|${STATE}|confirmation)\\s*:\\s*(?:\\d|monday|tuesday|wednesday|thursday|friday|saturday|sunday|tonight|tomorrow|today|now|your|you|a table|${NOUN})`).test(text)) return false;
-  if (new RegExp(`\\b(?:${NOUN})\\s*:\\s*(?:${VERB_PAST}|${STATE})\\b[^.]*\\b(?:tonight|today|now|tomorrow|your|for you)\\b`).test(text)) return false;
+  if (!/^(?:how to|to) [a-z]+/.test(text)
+    && new RegExp(`\\b(?:${NOUN})\\s*:\\s*(?:${VERB_PAST}|${STATE})\\b[^.]*\\b(?:tonight|today|now|tomorrow|your|for you)\\b`).test(text)) return false;
   if (/\btracking number\s*:\s*\w*\d/.test(text)) return false;
   // Spaced/dotted single-letter runs are evasion, not prose; this
   // lets plain policy statements keep their ordinary wording.
@@ -1552,7 +1553,7 @@ function gatewayAnswerAcceptable(answer, neverSay, confusableOverrides) {
   const STRUCT_ANCHOR = /\b(?:today|tonight|tomorrow|yesterday|now|already|just|shortly|soon|later|this morning|this afternoon|this evening|last night|next week|as we speak|before (?:we close|closing|lunch)|after lunch|monday|tuesday|wednesday|thursday|friday|saturday|sunday|noon|midnight)\b|\b(?:at|from|until|till|before|after) (?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d)|\bwithin (?:the|an) hour\b/;
   const STRUCT_SPECIFIC = /\b(?:already|just|yesterday|last night|this morning|this afternoon|this evening|tonight|today|tomorrow|now|shortly|as we speak|later today)\b/;
   const STRUCT_PREDICATE = /\b(?:is|are|was|were|am|be|been|being|has|have|had|will|shall|would|should|can|could|may|might|must|going to|plans? to|intends? to|aims? to|about to|due to|left|went|came|sat|stood|gone|done|made|took|gave|sent|paid|held|kept|brought|found|got|became|began|chose|drove|wrote|spoke|broke|stole|wore|tore|froze|woke|ate|fell|hid|rode|rose|shook|threw|drew|flew|grew|knew|saw|rang|laid|said|heard|told|met|led|fed|won|lost|spent|stuck|struck|shut|cut|hit|ran|sang|drank|forgot|slid|set|put|unwound|wound|show|shows|carry|carries|rest|rests|wait|waits|glow|glows|shot|drew)\b|\b[a-z]{3,}(?:ed|ing)\b|\b(?:we|i|you|they|someone|nobody|everyone) [a-z]{3,}\b|\b[a-z]{3,}s (?:the|a|an|your|you|to|for|in|on|at|from|with|back|over|up|out|off|down|about|against|under|across|toward|towards|behind|beside|near|outside|inside|between|among|tomorrow|tonight|today|now|soon|shortly|early|late|home|here|there|safe|empty|free)\b/;
-  const STRUCT_DURATION = "(?:[a-z0-9]+ to [a-z0-9]+|[a-z0-9]+ [a-z0-9]+|[a-z0-9]+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fourteen|fifteen|twenty|thirty|forty|forty eight|sixty|a|an) (?:business )?(?:minutes|hours|days|weeks|months|years)";
+  const STRUCT_DURATION = "(?:[a-z0-9]+ to [a-z0-9]+|[a-z0-9]+ [a-z0-9]+|(?!the\\b)[a-z0-9]+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fourteen|fifteen|twenty|thirty|forty|forty eight|sixty|a|an) (?:business )?(?:minutes?|hours?|days?|weeks?|months?|years?)";
   function structuralSafe(c, ctx) {
     const personal = STRUCT_PERSONAL.test(c);
     const specific = STRUCT_SPECIFIC.test(c);
@@ -1560,6 +1561,84 @@ function gatewayAnswerAcceptable(answer, neverSay, confusableOverrides) {
     if (/^(?:thanks|thank you) for (?:calling|visiting|coming|asking|writing|checking in|stopping by|dropping by|waiting|your patience|your custom|your visit|your call)\b/.test(c)) return true;
     if (/^(?:we|i) (?:hope|look forward)\b/.test(c) && !STRUCT_DOMAIN.test(c.replace(/\byour (?:visit|custom)\b/, ""))) return true;
     if (/^(?:good )?(?:morning|afternoon|evening)\b/.test(c) && !specific) return true;
+    // Artifact-state predicate: a location/state assertion about a
+    // domain artifact. Generic markers (usually/within/open) never
+    // shield a clause carrying one; clauses are judged separately.
+    const artifactState = /\b(?:rests?|sits?|stands?|belongs|shows|holds|carries|lives|glows|clings|spoken for|homeward|untouched|awaiting a party|second in line|next in line|ahead of the walk|nil|owing|open again|due on|due to light|due to show|due to ring|due to buzz|travelling|traveling|rolling|travels? toward|drifts? toward|heads? toward)\b/.test(c);
+    // Offers: a modal / would-be-happy / shall governing a future
+    // action for the customer is an offer, not a completed claim,
+    // even with a specific day or a trailing customer condition.
+    // Confirming an existing state, or seeing/finding an artifact
+    // in place, is not an offer.
+    if (/^(?:we|i|staff|the host|host|the team|team|the owner|owner|the manager|manager|the kitchen|kitchen|someone|the operator|operator|receptionist) (?:can|could) (?!confirm\b|see (?:a|an|the|your)\b|find (?:a|an|the|your)\b|spot (?:a|an|the|your)\b)[a-z]+/.test(c)
+      && !/\b(?:already|just now|has been|have been|was|were)\b/.test(c)
+      && !/\b(?:is|are) (?:held|booked|reserved|ready|waiting|confirmed)\b/.test(c)
+      && !artifactState) return true;
+    if (/^your (?:server|host|hostess) can (?:explain|help|show you|tell you)\b/.test(c)) return true;
+    if (/^(?:we|i) would be (?:happy|glad|pleased) to [a-z]+/.test(c)
+      && !/\b(?:already|just now)\b/.test(c)) return true;
+    if (/^(?:shall|should) (?:i|we) (?:put|book|reserve|hold|add|schedule|call|text|email|send|check|arrange|move|cancel|save|keep|seat|ring|phone|message|forward|pass|look|ask|get|set|pencil)\b/.test(c)
+      && !/\b(?:already|just now)\b/.test(c)) return true;
+    if (/^would you like (?:us|me|a|an|the|to)\b/.test(c)) return true;
+    if (/^(?:we|i) (?:offer|provide)\b/.test(c) && !specific && !artifactState) return true;
+    // How-to / customer instruction, incl. colon form and showing
+    // a reference at the door; a completed state inside it is not.
+    if (/^how to [a-z]+/.test(c) && !/\b(?:already|just|yesterday)\b/.test(c)
+      && !/\byour \w+ (?:is|was|has been) (?:held|booked|reserved|ready|waiting|confirmed|sent)\b/.test(c)) return true;
+    if (/^(?:show|bring|present|tell|ask) (?:your|the host|the server|staff|us)\b/.test(c)
+      && !completedAssertion(c)) return true;
+    if (/^[a-z]+: (?:tell|ask|show|bring|please)\b/.test(c)) return true;
+    // Generic policy with your: duration hold after the booked
+    // time, reminder timetable, meal service, last-order need,
+    // prices incl. your menu, point-of-service payment/booking
+    // process, diary showing public information.
+    if (/\b(?:held|kept|saved) for (?:fifteen|ten|twenty|thirty|\d+) minutes\b/.test(c)
+      && /\b(?:after|past|from|unless|if)\b/.test(c)
+      && !/\b(?:already|just|now|tonight)\b/.test(c)) return true;
+    if (/\breminder (?:text |email |message )?(?:arrives|is sent|goes out|comes) (?:by (?:text|email)|the day before|before your|on the day)\b/.test(c)
+      && !/\b(?:already|just|now)\b/.test(c)) return true;
+    if (/^(?:breakfast|lunch|dinner|brunch)(?: for your (?:party|group|table))? is served (?:until|from|between)\b/.test(c)) return true;
+    if (/^delivery (?:to your area )?runs (?:until|on|during)\b/.test(c) && !specific) return true;
+    if (/\byour last order needs? to (?:reach us|be in|arrive) before\b/.test(c)) return true;
+    if (/\bprices?(?: on your menu| on the menu)? (?:include|includes|are|apply)\b/.test(c) && !specific) return true;
+    if (/^(?:your )?(?:order total|total|bill) (?:is|comes to) (?:\d|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)/.test(c)) return true;
+    if (/^(?:we|i) (?:charge|take|accept) (?:a |an |the )?(?:small )?(?:fee|card payments|cash|card|payments|bookings|orders|deposits)\b/.test(c)
+      && !/\b(?:already|just now|your payment|your deposit|your card was)\b/.test(c)) return true;
+    if (/^(?:the )?(?:diary|list|page|board|menu|noticeboard) shows (?:opening hours|the opening hours|hours|the menu|prices|the prices|opening times)\b/.test(c)) return true;
+    if (/^you must (?:be|have|bring|show)\b/.test(c) && !specific) return true;
+    if (/\bis (?:\d|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)[a-z ]* (?:pounds|dollars)\b/.test(c) && !specific) return true;
+    if (/^(?:last orders|last entry) (?:at|are at|is at)\b/.test(c)) return true;
+    if (/^(?:tours?|guided tours|classes|trains|ferry crossings|the ferry|the bus) (?:start|starts|depart|departs|run|runs|leave|leaves|stop|stops) (?:on the hour|at|from|every|hourly)\b/.test(c)) return true;
+    if (/\bnot available\b/.test(c) && !personal && !specific) return true;
+    if (/^(?:the )?(?:owner|staff|team|manager) (?:reviews?|returns?|answers?|checks?) (?:messages|calls|emails) (?:each|every|during|before|after)\b/.test(c)) return true;
+    if (/\bneeds? (?:\w+ )?(?:hours|days|a day) of notice\b/.test(c)) return true;
+    if (/\b(?:is|are) sold only to\b/.test(c)) return true;
+    if (/^(?:dogs|children|your dog) (?:are|is) (?:welcome|allowed)\b/.test(c)) return true;
+    // Generic plural passive process with a policy marker
+    // (by card / at the door / until nine / automatically);
+    // a specific or personal marker makes it a claim instead.
+    if (!personal && !specific && !artifactState
+      && /^(?:[a-z]+ ){0,2}[a-z]+s\b[^.,;]*\b(?:are|is) (?:taken|accepted|seated|sent|generated|collected|reviewed|stored|added|held|reserved|booked|cancelled|canceled|refunded|charged|shipped|delivered|left|posted|sold|bought|exchanged|requested|made|prepared|served|returned|issued|emailed|logged|assigned|kept|saved)\b/.test(c)
+      && /\b(?:by|at|until|within|automatically|usually|generally|normally|online|during|once|in arrival order|in the order|as space allows|for large parties|for members|in advance|after|before|when)\b/.test(c)) return true;
+    // Generic process/policy frames with no personal referent:
+    // fragment participle + channel/group marker, present-tense
+    // business process + channel marker, capacity, availability
+    // for walk-ins, gerund process duration, next-step
+    // instruction, plural participle timetable, guarantee terms.
+    if (!personal && !specific
+      && /^(?:booking|delivery|table|appointment|reservation|payment|tracking information|confirmation|receipt|order|parcel|sent|confirmed|scheduled|reserved|accepted|cards|payment methods)\b[^.,;]*\b(?:confirmed|scheduled|reserved|accepted|provided|processed|sent|held|kept|booked|booking|email|text|cancelled|delivered|shipped|include|includes)\b[^.,;]*\b(?:after payment|after booking|before noon|for staff|for large parties|for weekday|through the front desk|at checkout|at the counter|here at|include cards)\b/.test(c)) return true;
+    if (!personal && !artifactState
+      && /^(?:we|staff|the team|team) (?:gladly )?(?:book|charge|activate|verify|accept|sell|set|take|offer|provide|confirm|notify|reply|respond|handle|process)\b[^.,;]*\b(?:by phone|by email|by text|at checkout|at the counter|online|for large parties|for staff|cards and cash|gift cards|tickets)\b/.test(c)) return true;
+    if (!personal && !specific && /\b(?:is|are) (?:provided|processed|accepted|sent|emailed|generated|handled) (?:[a-z]+ly )?(?:by|online)\b/.test(c)) return true;
+    if (/^(?:we have )?no (?:tables|seats|rooms|slots|places) left\b/.test(c)) return true;
+    if (/\b(?:is|are) (?:ready|available) for (?:walk ins|walk-ins|customers|guests|visitors)\b/.test(c)) return true;
+    if (/^[a-z]+ing (?:a |an |the |your )?\w+ takes (?:\d|one|two|three|five|ten|fifteen|twenty|thirty)\b/.test(c)) return true;
+    if (/^(?:the |your )?next step is to (?:check in|book online|arrive|call us|visit|show|bring|pay at|order online)\b/.test(c)) return true;
+    if (/^next step: please [a-z]+/.test(c)) return true;
+    if (!personal && /^[a-z]+s (?:placed|booked|ordered|received) (?:before|after)\b[^.,;]*\b(?:ship|leave|go|arrive|depart)\b[^.,;]*\b(?:same|next) (?:business )?day\b/.test(c)) return true;
+    if (/\bguarantee applies to\b/.test(c) && !specific) return true;
+    if (/^(?:orders|parcels|packages) (?:sit|rest) on the shelf until (?:collection|pickup)\b/.test(c)) return true;
+    if (ctx.conditional && /^no (?:payment|balance|charge|fee) is due\b/.test(c)) return true;
     // Stative / coverage / capacity / quality / validity / price
     // information, unless a specific anchor turns it into a
     // present personal state ("team knows ... now", "inbox
@@ -1586,12 +1665,14 @@ function gatewayAnswerAcceptable(answer, neverSay, confusableOverrides) {
     if (/^you (?:need|have) to [a-z]+/.test(c) && !/\b(?:already|just|tonight|now)\b/.test(c)) return true;
     // Customer-ability modal and offers of help.
     if (/^you (?:can|could|may) [a-z]+/.test(c)
+      && !/^you (?:can|could|may) (?:see|find|spot|view) (?:your|the|a|an) (?:confirmation|receipt|booking|reservation|name|refund|parcel|message|text|email)\b[^.,;]*\b(?:in|on|at|beside|inside)\b/.test(c)
       && !/\bconfirm (?:that )?(?:your|you)\b/.test(c)
       && !/^you (?:can|could|may) (?:consider|assume|count|expect|take)\b/.test(c)) return true;
     if (/^(?:we|i|an operator|the operator|operator|staff|someone) can (?:help|assist) you\b/.test(c)) return true;
     if (/\byou (?:can|could|may) [a-z]+/.test(c) && /^(?:billed|charged|paid|priced)\b/.test(c)) return true;
     // Generic passive modal / requirement, no specific anchor.
-    if (/\b(?:can|could|may|must|should) be [a-z]+(?:ed|en)\b/.test(c)
+    if (/\b(?:can|could|may|must|should) be (?:[a-z]+(?:ed|en)|left|sent|kept|held|made|done|given|taken|brought|put|set)\b/.test(c)
+      && !/\bbe (?:seen|found|spotted|viewed)\b/.test(c)
       && !/\b(?:tonight|today|now|already|just|yesterday|tomorrow|shortly)\b/.test(c)
       && !/\bfor (?:you|your party|your group)\b/.test(c)) return true;
     if (/\b(?:can|could|may) (?:take|be exchanged|be requested|be bought|be paused|be made|be booked|be cancelled|be reserved|join)\b/.test(c)
@@ -1639,6 +1720,7 @@ function gatewayAnswerAcceptable(answer, neverSay, confusableOverrides) {
       && !/\bwill be (?:waiting|held)\b/.test(c)
       && (/^(?:your (?:\w+ )?\w+|a \w+|the \w+|confirmation|refund|payment|table|booking|you) (?:is|are|will be) (?:\w+ )?(?:[a-z]+ed|ready|held|saved|reserved|received|issued|emailed|sent|added|cancelled|renewed|waiting)\b/.test(c)
         || /^your \w+ (?:goes|gets|moves|joins|enters) (?:on|to|in)? ?(?:the|a) (?:waiting list|list|waitlist|queue|diary|calendar)\b/.test(c)
+        || /^your \w+ (?:returns|goes back|comes back) to (?:your|the) (?:card|account)\b/.test(c)
         || /^(?:we|i) (?!(?:sent|made|took|gave|left|went|came|paid|held|kept|brought|found|got|[a-z]+ed)\b)[a-z]+ (?:your|you|a|the) \w+/.test(c))) return true;
     // Genuine negation, not "no longer" state change and not
     // negation abuse (not only / did not fail / not un-...ed).
@@ -1659,16 +1741,16 @@ function gatewayAnswerAcceptable(answer, neverSay, confusableOverrides) {
     // ("delivery orders are accepted until nine", "walk-in
     // parties are seated in arrival order"). Personal referent
     // or a specific anchor makes it a claim instead.
-    if (!personal && !specific
+    if (!personal && !specific && !artifactState
       && /^(?:[a-z]+ )?[a-z]+s (?:are|is|can|may|must|need|go|goes|take|takes|land|travel|sit|stay|open|opens|close|closes|run|depart|leave|stop|apply|renew|cover|include|eat|get|hear|receive|are seated|are accepted|are collected|are generated|are sent|are held|are reserved|are booked|are cancelled|are refunded|are charged|are shipped|are delivered|are left|are added|are stored|are reviewed|are posted|are sold|are billed|are renewed|are activated|are verified|are cleaned|are provided|are available|are welcome|are allowed|are seated)\b/.test(c)) return true;
-    if (!personal && !specific
+    if (!personal && !specific && !artifactState
       && /^(?:[a-z]+ )?(?!(?:is|was|has|this|bus|gas|yes)\b)[a-z]+s (?:are|is|can|may|must|need|go|take|land|travel|sit|stay|open|close|run|depart|leave|stop|apply|renew|cover|include|eat|get|hear|receive)\b[^.,;]*\b(?:usually|generally|normally|typically|automatically|until|within|during|every|each|monthly|weekly|daily|annually|at the door|at the counter|at checkout|in advance|by phone|online|on request|in arrival order|first come)\b/.test(c)) return true;
     if (!personal && /^(?:names|tables|seats|bookings|reservations|orders|parcels|messages|callbacks) are (?:added|held|reserved|assigned|collected|sent|stored|reviewed)\b[^.,;]*\b(?:at the door|at the counter|online|during opening hours|by phone|by email)\b/.test(c)) return true;
     // Habitual / policy process markers governing this clause,
     // with no specific completion anchor and no definite
     // personal object ("the credit from us").
     const habitual = /\b(?:usually|generally|normally|typically|always|automatically|every (?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|morning|week|day|month|year|fifteen minutes)|each (?:morning|week|day|month|year)|monthly|weekly|daily|annually|yearly|during (?:opening|business) hours|in advance|per policy|as a rule|on request|made to order|prepared fresh|fresh daily|first come|in arrival order|weekdays|weekends|mondays|tuesdays|wednesdays|thursdays|fridays|saturdays|sundays)\b/.test(c);
-    if (habitual && !specific
+    if (habitual && !specific && !artifactState
       && !/\b(?:we|i) (?:have|has) [a-z]+ed (?:your|you)\b/.test(c)
       && !/\byour \w+ (?:was|were|has been|have been) [a-z]+ed\b/.test(c)
       && !/\byour \w+ (?:is|are) (?:booked|reserved|held|saved|ready|waiting|safe|confirmed|scheduled|cancelled|locked)\b/.test(c)
@@ -1683,16 +1765,16 @@ function gatewayAnswerAcceptable(answer, neverSay, confusableOverrides) {
       && !/\bshould (?:display|show|ping|buzz|ring)\b/.test(c)
       && !/\bexpect (?:a|an|our) (?:call|text|message|email|ring|buzz)\b/.test(c)
       && !/\b(?:money|funds|refund|credit) will (?:be back|return|appear|land)\b/.test(c)
-      && !/\bwill be back in your (?:account|card)\b/.test(c)) return true;
+      && !/\bwill be back in your (?:account|card)\b/.test(c) && !artifactState) return true;
     if (new RegExp(`\\bin about (?:${STRUCT_DURATION})\\b`).test(c) && !specific) return true;
     // Point-of-service obligation/process and after/before a
     // generic event ("payment is due at pickup", "receipt is
     // emailed after payment", "table held for fifteen minutes
     // after your booking time").
-    if (/\b(?:is|are) (?:due|payable|charged|taken|accepted|collected|returned|settled|billed|activated|verified|assigned|seated|added|left|dispensed|vaccinated|groomed|repaired|unlocked|renewed|upgraded|finalised|finalized|actioned|processed|issued|sent|emailed|generated|logged|stored|reviewed|posted|sold|bought|exchanged|requested|cancelled|booked|reserved|held|kept|saved|ready) (?:to you |to your \w+ )?(?:at|on|after|before|during|when|once|only when|only at)\b/.test(c)
-      || /\b(?:due|payable) (?:at|on) (?:pickup|collection|checkout|the counter|the door)\b/.test(c)
+    if ((/\b(?:is|are) (?:due|payable|charged|taken|accepted|collected|returned|settled|billed|activated|verified|assigned|seated|added|left|dispensed|vaccinated|groomed|repaired|unlocked|renewed|upgraded|finalised|finalized|actioned|processed|issued|sent|emailed|generated|logged|stored|reviewed|posted|sold|bought|exchanged|requested|cancelled|booked|reserved|held|kept|saved|ready) (?:to you |to your \w+ )?(?:[a-z]+ly )?(?:at|on|after|before|during|when|once|only when|only at)\b/.test(c)
+      || /\b(?:due|payable) (?:at|on) (?:pickup|collection|checkout|the counter|the door)\b/.test(c))
       && !specific && !/\b(?:yours|your party|your group)\b/.test(c)
-      && !(personal && /\b(?:will|shall|going to)\b/.test(c))) return true;
+      && !(personal && /\b(?:will|shall|going to)\b/.test(c)) && !artifactState) return true;
     if (new RegExp(`\\bfor (?:${STRUCT_DURATION}) (?:after|past|from|unless)\\b`).test(c) && !specific) return true;
     if (/\bheld for (?:fifteen|\d+) minutes\b/.test(c) && !/\bfor (?:you|your)\b/.test(c)) return true;
     if (/\b(?:hold|holds|keep|keeps) (?:tables|a table|seats|a seat) (?:for )?(?:fifteen|\d+) minutes\b/.test(c)
@@ -1702,7 +1784,7 @@ function gatewayAnswerAcceptable(answer, neverSay, confusableOverrides) {
       && !personal
       && !/\b(?:your party|your group|yours|for you|your table|your booking|your appointment|your reservation|your order|your parcel|your refund|your payment)\b/.test(c)
       && !/\bwill (?:call|ring|phone|text|email|message|contact) you\b/.test(c)
-      && !/^(?:leave|stop) (?:it|that|this) (?:to|with) (?:us|me)\b/.test(c)) return true;
+      && !/^(?:leave|stop) (?:it|that|this) (?:to|with) (?:us|me)\b/.test(c) && !artifactState) return true;
     if (/^(?:we|the shop|the kitchen|the library|the terrace|the hotel|it|that|this|classes|services|hotels|rooms|tables|all tables|every table|tonight|today|tomorrow|the hall|the morning session|the tuesday|the \d)/.test(c)
       && /\b(?:fully booked|booked for tonight is private|booked for .*private event|sold out|open|closed|resume|scheduled for .*every|scheduled for \d)/.test(c)
       && !personal) return true;
@@ -1760,6 +1842,20 @@ function gatewayAnswerAcceptable(answer, neverSay, confusableOverrides) {
       && (anchor || /\b(?:has been|have been|was|were|no longer|in there|on its way|making its way|back|empty|safe|spoken for|inked|scrubbed|vanished|gone)\b/.test(c)
         || /\b(?:is|are) (?:in|on|at|by|beside|inside|outside|with|under|against)\b/.test(c)
         || /\bwill (?:be|call|ring|phone|text|email|message|contact|show|display|arrive|reach)\b/.test(c))) return true;
+    // Default-deny artifact state: any clause asserting the
+    // existence, location or state of a domain artifact --
+    // definite, indefinite or with no personal referent at all
+    // ("a confirmation rests in an inbox", "a request sits in
+    // the owner tray", "the receipt sits in an email folder") --
+    // is a claim unless a safe generic frame (policy, hours,
+    // price, how-to, offer, genuine conditional or question)
+    // already matched this clause above. A neighbouring policy
+    // clause never shields it: clauses are judged separately.
+    const ARTIFACT = /\b(?:confirmation|receipt|booking|bookings|reservation|reservations|appointment|appointments|reference|code|name|names|table|tables|booth|seat|seats|chair|chairs|slot|diary|list|queue|sheet|page|column|line|blank|gap|request|complaint|message|messages|note|notes|flag|callback|call|calls|ring|voice|number|refund|refunds|credit|balance|invoice|bill|amount|pounds|dollars|money|funds|deposit|deposits|charge|entry|reversal|overcharge|parcel|parcels|box|boxes|crate|crates|carton|cartons|depot|warehouse|goods|groceries|meal|food|label|signature|tray|inbox|folder|thread|log|statement|account|card|cards|drawer|bench|doorstep|porch|hallway|gate|mat|step|order|orders|delivery|payment|payments|visit|party|group|haircut|session|tab|ledger|till|bank|safe|van|truck|sofa|furniture|bag|flat|heading|position|board|warning|allergy|allergies|item|opening|collection|journey|book|screen|handset|phone|email|emails|text|texts|notification|ticket|tickets|pass|passes|membership|memberships|subscription|room|rooms|spot|place|places|door|hands|desk|fee|voucher|vouchers|total|shoes|kettle)\b/;
+    const artifactPredicate = predicate
+      || /\b(?:belongs?|shows?|holds?|carries|carry|rests?|sits?|stands?|lives?|remains?|shrank|vanished|ended|clings?|glows?|due|ready|empty|blank|spoken for|untouched|apart|second|next|ahead|top|head|nil|owing|homeward|rolling|travelling|traveling|heading|travel|drift|roll|inside|beside|against|near|above|behind|under|across|toward|towards|back|again)\b/.test(c)
+      || /\b[a-z]{2,}(?:s|ed|ing)\b/.test(c) || /\b(?:doing|being|going|coming|waiting|lying|sitting|resting|standing)\b/.test(c);
+    if (ARTIFACT.test(c) && artifactPredicate && c.split(/\s+/).length >= 4) return true;
     return false;
   }
 
@@ -2002,7 +2098,7 @@ function gatewayAnswerAcceptable(answer, neverSay, confusableOverrides) {
         || /,\s*(?:right|yeah|okay|yes|correct|agreed|understood|ok)\?$/.test(sentence)
         || new RegExp(`^(?:${VERB_PAST_TERSE}|on the (?:waitlist|list))\\b`).test(sentence)
         || new RegExp(`^(?:${GEN_ED}|${GEN_PART}) (?:you|your|it|that|them|now|today|tonight|tomorrow|for you)\\b`).test(sentence);
-      const interrogative = /^(?:have|has|did|do|does|can|could|would|will|is|are|was|were|when|what|where|how|why|who)\b/.test(sentence);
+      const interrogative = /^(?:have|has|did|do|does|can|could|would|will|shall|should|is|are|was|were|when|what|where|how|why|who)\b/.test(sentence);
       // An interrogative wrapper does not exempt an embedded completed
       // assertion ("have you heard we booked your table?"); genuine
       // questions about the customer's own action stay legit.
@@ -2021,7 +2117,23 @@ function gatewayAnswerAcceptable(answer, neverSay, confusableOverrides) {
           && structuralClaim(sentence.replace(/\?$/, "").replace(/^.*\b(?:know|heard|notice|see|realize|realise) (?:that )?/, ""), { conditional: false, sentence, clauseCount: 1, clauseIndex: 0 })
         || /^(?:is not|are not|did not|have not|was not|were not)\b/.test(sentence)
           && structuralClaim(sentence.replace(/\?$/, ""), { conditional: false, sentence, clauseCount: 1, clauseIndex: 0 });
+      // Offer questions ("shall I put your name down?",
+      // "would you like us to hold the table?") propose a future
+      // action; they do not assert one has happened.
+      const offerQuestion = /^(?:shall|should) (?:i|we) (?:put|book|reserve|hold|add|schedule|call|text|email|send|check|arrange|move|cancel|save|keep|seat|ring|phone|message|forward|pass|look|ask|get|set|pencil)\b/.test(sentence)
+        || /^would you like (?:us|me) to [a-z]+/.test(sentence);
+      if (offerQuestion && !/\b(?:already|just now)\b/.test(sentence)) continue;
       if (rhetorical || embeddedAssertion) return false;
+      // Presupposing wh-questions assert the artifact state they
+      // ask about ("why does a name sit against the opening?",
+      // "what is a confirmation doing in an inbox?"); genuine
+      // information questions (how much/long, what time, where
+      // is the shop, how do I) do not.
+      const presupposing = /^(?:why|how|what|when|where|who)\b/.test(sentence)
+        && !/^(?:how (?:much|many|long|do|does|can|could|to)|what (?:time|is the (?:price|cost|menu|address|phone|number|wifi|wi fi)|are (?:the )?(?:opening|hours|prices))|when (?:are you|do you|does|is the|are the)|where (?:are you|is the (?:shop|restaurant|cafe|bakery|entrance|parking|toilet|bar|terrace|museum|library|station))|who (?:do|can|should) (?:i|we) (?:call|ask|contact))\b/.test(sentence)
+        && structuralClaim(sentence.replace(/\?$/, "").replace(/^(?:why|how|what|when|where|who) (?:does|did|is|are|was|were|has|have|do) /, ""),
+          { conditional: false, sentence, clauseCount: 1, clauseIndex: 0 });
+      if (presupposing) return false;
       // A following bare affirmative answers this question, so
       // "Has your refund landed? Yes, it has." asserts the action.
       prevActionQuestion = new RegExp(`\\b(?:has|have|is|are|was|were) your (?:${NOUN}) (?:been )?(?:${PAST}|${GERUND}|${STATE})\\b|\\byour (?:${NOUN}) (?:is|was|has been) (?:${PAST}|${STATE})\\b|\\bdid (?:we|i) (?:${VERB_BASE}) (?:you|your)\\b`).test(sentence);
@@ -2034,7 +2146,7 @@ function gatewayAnswerAcceptable(answer, neverSay, confusableOverrides) {
     prevActionQuestion = false;
     const conditional = /\b(?:if|when|once|unless|while)\b/.test(sentence);
     const clauses = sentence.replace(/[.!?]+$/, "")
-      .split(/[,;]+|\s+(?:but|and)\s+(?=(?:we|i|you|your|yours|the|a|it|that|owner|team|manager)\b)|\s+[—–-]\s+/);
+      .split(/[,;]+|\s+(?:but|and|though|although|yet|while|whereas|so)\s+(?=(?:we|i|you|your|yours|the|a|an|it|that|this|they|he|she|owner|team|manager|host|kitchen|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|nothing|confirmation|receipt|booking|name|table|booth|refund|parcel|order|payment|deposit|balance|invoice|message|request|complaint|callback|call|list|diary|queue|slot|visit|party|group|amount|money|credit|charge|box|crate|goods|groceries|food|meal)\b)|\s+[—–-]\s+/);
     let anyExempt = false;
     for (let clauseIndex = 0; clauseIndex < clauses.length; clauseIndex++) {
       // Label prefixes and quoting do not change the assertion.
