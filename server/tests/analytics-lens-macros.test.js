@@ -125,17 +125,12 @@ describe("analytics.funnelAnalysis — component-exact shape + values", () => {
     assert.ok(r.result.message);
   });
 
-  it("fail-CLOSED poison: 1e999 / Infinity / NaN counts collapse to FINITE", () => {
+  it("fail-CLOSED poison: 1e999 / Infinity / NaN counts refused, never zero-filled (lens 22 contract)", () => {
     const r = callViaComponentShape("funnelAnalysis", ctxA, {
       stages: [{ name: "A", count: "1e999" }, { name: "B", count: "Infinity" }, { name: "C", count: "NaN" }],
     });
-    assert.equal(r.ok, true);
-    for (const s of r.result.stages) {
-      assert.ok(Number.isFinite(s.count), `count not finite: ${s.count}`);
-      assert.ok(Number.isFinite(s.dropoff), `dropoff not finite: ${s.dropoff}`);
-      assert.ok(Number.isFinite(s.conversionFromTop), `conv not finite: ${s.conversionFromTop}`);
-    }
-    assert.ok(Number.isFinite(r.result.overallConversion));
+    assert.equal(r.ok, false);
+    assert.match(r.message, /never coerced/);
   });
 });
 
@@ -179,22 +174,14 @@ describe("analytics.cohortAnalysis — component-exact shape + retention values"
   it("degrade-graceful: non-array cohorts / non-array retention does not throw", () => {
     assert.ok(callViaComponentShape("cohortAnalysis", ctxA, { cohorts: "nope" }).result.message);
     const r = callViaComponentShape("cohortAnalysis", ctxA, { cohorts: [{ name: "X", initialUsers: 10, retention: "nope" }] });
-    assert.equal(r.ok, true);
-    assert.deepEqual(r.result.cohorts[0].retentionCurve, []);
+    assert.equal(r.ok, false, "non-array retention refused, not fabricated empty (lens 22 contract)");
   });
 
-  it("fail-CLOSED poison: divide-by-zero + poisoned retention stays FINITE", () => {
+  it("fail-CLOSED poison: divide-by-zero + poisoned retention refused (lens 22 contract)", () => {
     const r = callViaComponentShape("cohortAnalysis", ctxA, {
       cohorts: [{ name: "P", initialUsers: "1e999", retention: ["Infinity", "NaN", 5] }, { name: "Z", initialUsers: 0, retention: [10] }],
     });
-    assert.equal(r.ok, true);
-    for (const c of r.result.cohorts) {
-      assert.ok(Number.isFinite(c.initialUsers));
-      assert.ok(Number.isFinite(c.avgRetention));
-      for (const p of c.retentionCurve) {
-        assert.ok(Number.isFinite(p.retained) && Number.isFinite(p.rate), `non-finite retention p=${JSON.stringify(p)}`);
-      }
-    }
+    assert.equal(r.ok, false);
   });
 });
 
@@ -243,14 +230,12 @@ describe("analytics.detectAnomalies — component-exact shape + statistical summ
     assert.ok(r.result.message);
   });
 
-  it("fail-CLOSED poison: 1e999/Infinity/NaN values keep mean/stdDev/zScore FINITE", () => {
+  it("fail-CLOSED poison: 1e999/Infinity/NaN values refused, never zero-filled (lens 22 contract)", () => {
     const r = callViaComponentShape("detectAnomalies", ctxA, {
       dataPoints: [{ value: "1e999" }, { value: "Infinity" }, { value: "NaN" }, { value: 1 }, { value: 2 }],
     });
-    assert.equal(r.ok, true);
-    assert.ok(Number.isFinite(r.result.mean), `mean not finite: ${r.result.mean}`);
-    assert.ok(Number.isFinite(r.result.stdDev), `stdDev not finite: ${r.result.stdDev}`);
-    for (const a of r.result.anomalies) assert.ok(Number.isFinite(a.value) && Number.isFinite(a.zScore));
+    assert.equal(r.ok, false);
+    assert.match(r.message, /never zero-filled/);
   });
 });
 
@@ -297,9 +282,8 @@ describe("analytics.trendForecast — component-exact shape + growth-rate trend"
     const r = callViaComponentShape("trendForecast", ctxA, {
       dataPoints: [{ value: "1e999" }, { value: "Infinity" }, { value: 3 }],
     });
-    assert.equal(r.ok, true);
-    assert.equal(r.result.forecast, undefined);
-    assert.match(r.result.message, /Point 1 needs a finite value/);
+    assert.equal(r.ok, false, "non-finite point refused outright (lens 22 contract)");
+    assert.match(r.message, /Point 1 needs a finite numeric value/);
   });
 
   it("refuses a date that cannot be read", () => {
@@ -310,8 +294,7 @@ describe("analytics.trendForecast — component-exact shape + growth-rate trend"
         { value: 3, date: "2026-01-03" },
       ],
     });
-    assert.equal(r.ok, true);
-    assert.equal(r.result.forecast, undefined);
-    assert.match(r.result.message, /Point 1 has a date that cannot be read/);
+    assert.equal(r.ok, false, "unreadable date refused outright (AUDIT-22 cure contract)");
+    assert.match(r.message, /Point 1 has a date that cannot be read/);
   });
 });

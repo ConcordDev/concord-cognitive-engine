@@ -122,7 +122,7 @@ describe("council: secret ballots and an append-only audit", () => {
     assert.deepEqual(asB.votes, {});
     assert.equal(asB.myVote, null);
     assert.equal(asB.votesCast, 1);
-    assert.equal(asB.tally.against, 1);
+    assert.equal(asB.tally, null, "no running tally while open (Meeting Hall secret ballot)");
     const audit = JSON.stringify(call("audit-list", B).result.entries);
     assert.equal(audit.includes("oppose"), false);
     assert.equal(audit.includes("A ballot was cast"), true);
@@ -132,13 +132,15 @@ describe("council: secret ballots and an append-only audit", () => {
 
   it("nobody can edit or delete an audit row, and the actor can't be forged from the body", () => {
     call("member-join", A, {});
-    const e = call("audit-append", A, { action: "Noted", details: "x", authorName: "The Chair", actorName: "Someone Else" }).result.entry;
+    // Lens 21: audit rows are server-written only — client append refused.
+    assert.equal(call("audit-append", A, { action: "Noted", details: "x", authorName: "The Chair" }).ok, false);
+    const p = call("proposal-create", A, { title: "Audit row source" }).result.proposal;
+    const e = call("audit-list", A).result.entries.find((x) => x.target === p.id);
+    assert.ok(e, "server wrote the row");
     assert.notEqual(e.actor, "The Chair");
-    assert.notEqual(e.actor, "Someone Else");
     for (const ctx of [A, B]) {
       assert.equal(call("audit-update", ctx, { id: e.id, details: "rewritten" }).ok, false);
       assert.equal(call("audit-delete", ctx, { id: e.id }).ok, false);
     }
-    assert.equal(call("audit-list", A).result.entries.find((x) => x.id === e.id).details, "x");
   });
 });

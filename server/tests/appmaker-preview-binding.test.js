@@ -72,15 +72,16 @@ describe("app-maker previewRender binding captions (FIX-app-maker-001 S1)", () =
     assert.ok(r.result.html.includes("Data: API — rest · GET"), "caption carries connector identity");
   });
 
-  it("a binding whose source was removed names itself removed", async () => {
+  it("deleting a bound table cleans the binding (15/50 delete cleanup; legacy stale bindings still name themselves removed in preview)", async () => {
     const { proj, page } = await projectWithElement(listEl);
     const t = await call("dataAddTable", ctxA, { projectId: proj.id, name: "Gone" });
     const tableId = t.result.table.id;
     await call("dataBindElement", ctxA, { projectId: proj.id, pageId: page.id, elementId: "el1", source: { kind: "table", refId: tableId } });
     const d = await call("dataDeleteTable", ctxA, { projectId: proj.id, tableId });
     assert.equal(d.ok, true);
+    assert.equal(d.result.bindingsRemoved, 1);
     const r = await call("previewRender", ctxA, { projectId: proj.id });
-    assert.ok(r.result.html.includes("Data: Gone — source removed"), "stale binding speaks");
+    assert.ok(!r.result.html.includes("data-binding-caption"), "binding cleaned on delete, no stale caption");
   });
 
   it("an unbound element renders with no caption and unchanged markup", async () => {

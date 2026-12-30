@@ -80,8 +80,8 @@ describe("emergency-services agency lifecycle (thin wrappers over world-organiza
   it("agency-join: a joiner can only self-select responder or trainee, never a privileged role", () => {
     const orgId = makeAgency(chiefA, "Agency A");
     const r = call("agency-join", responderA, { orgId, role: "officer" });
-    assert.equal(r.result.role, "member");
-    assert.equal(r.result.emsRole, "responder");
+    assert.equal(r.ok, false); // privileged self-select refuses outright (contract change)
+    assert.match(r.error, /never self-selected/);
   });
 
   it("agency-join: trainee role is self-selectable (lowest privilege)", () => {

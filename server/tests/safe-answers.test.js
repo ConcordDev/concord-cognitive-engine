@@ -119,7 +119,9 @@ describe("astronomy: never send a telescope at the Sun", () => {
     const s = sun();
     globalThis._concordSTATE = {};
     const c = call("astronomy.goto-command", { targetName: "Safe", ra: (s.ra + 180) % 360, dec: -s.dec }).result.command;
-    const q = call("astronomy.goto-queue").result.queue[0];
+    // Move the stored command onto the Sun (queue reads are reconciled
+    // clones since AUDIT-19, so mutate stored state, not the read).
+    const q = globalThis._concordSTATE.astronomyLens.gotoQueue.get("safe_u1")[0];
     if (q.ra !== s.ra) { q.ra = s.ra; q.dec = s.dec; }
     assert.equal(call("astronomy.goto-command-update", { id: c.id, status: "slewing" }).error, "too_close_to_sun");
     assert.equal(call("astronomy.goto-command-update", { id: c.id, status: "cancelled" }).ok, true);

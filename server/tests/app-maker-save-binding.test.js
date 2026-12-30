@@ -24,10 +24,13 @@ describe("FIX-app-maker-001 editorSavePage round trip", () => {
   it("saved layout + element bindings come back on projectGet", async () => {
     const proj = (await call("projectCreate", ctx, { name: "App" })).result.project;
     const pageId = proj.pages[0].id;
+    // Figma refine 15/50 audit contract: ghost binding refs are refused,
+    // so the bound table must really exist (was tbl_leads ghost).
+    const tbl = (await call("dataAddTable", ctx, { projectId: proj.id, name: "Leads" })).result.table;
     const elements = [
       { id: "el_btn", type: "button", x: 24, y: 40, w: 160, h: 44, props: { label: "Test Button" } },
       { id: "el_tbl", type: "table", x: 24, y: 100, w: 320, h: 180, props: { label: "Leads" },
-        binding: { kind: "table", refId: "tbl_leads", label: "Leads table", query: "status = open", boundAt: "2026-11-10T00:00:00.000Z" } },
+        binding: { kind: "table", refId: tbl.id, label: "Leads table", query: "status = open", boundAt: "2026-11-10T00:00:00.000Z" } },
     ];
     const saved = await call("editorSavePage", ctx, { projectId: proj.id, pageId, elements });
     assert.equal(saved.ok, true);
@@ -38,7 +41,7 @@ describe("FIX-app-maker-001 editorSavePage round trip", () => {
     assert.deepEqual([els[0].x, els[0].y, els[0].w, els[0].h], [24, 40, 160, 44]);
     assert.ok(els[1].binding, "the saved binding must survive the save");
     assert.equal(els[1].binding.kind, "table");
-    assert.equal(els[1].binding.refId, "tbl_leads");
+    assert.equal(els[1].binding.refId, tbl.id);
     assert.equal(els[1].binding.query, "status = open");
   });
 });

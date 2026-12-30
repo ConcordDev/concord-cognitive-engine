@@ -21,6 +21,9 @@ before(async () => {
 });
 
 function call(name, userId, params = {}) {
+  // Fixtures represent a consented room (audit 7-10 consent gate).
+  if (["recording-create", "live-start", "meeting-bot-join", "voiceprint-enroll"].includes(name)
+    && params.consentConfirmed === undefined) params = { ...params, consentConfirmed: true };
   const fn = actions.get(`voice.${name}`);
   assert.ok(fn, `voice.${name} registered`);
   return fn({ userId }, { id: null, data: params, meta: {} }, params);

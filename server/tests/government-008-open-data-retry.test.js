@@ -72,13 +72,13 @@ describe("government.open-data-search retry (FIX-government-008)", () => {
     assert.equal(r.result.results[0].title, "National Parks Dataset");
   });
 
-  it("a 503 that persists across the retry is refused in the gateway's own words", async () => {
+  it("a 503 that persists across the retry is refused plainly, gateway words not echoed", async () => {
     let calls = 0;
     __setPublicFetchTestTransport(async () => { calls += 1; return ok503(); });
     const r = await call("open-data-search", ctx, { query: "parks" });
     assert.equal(calls, 2);
     assert.equal(r.ok, false);
-    assert.equal(r.error, "Open data search was refused by data.gov (HTTP 503): no healthy upstream");
+    assert.equal(r.error, "Open data search was refused by data.gov (HTTP 503). Nothing is invented in its place.");
   });
 
   it("a 403 (invalid key) is not retried", async () => {

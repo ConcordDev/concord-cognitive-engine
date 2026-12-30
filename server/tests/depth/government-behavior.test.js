@@ -413,9 +413,10 @@ describe("government — calc/report contracts (wave 8 top-up)", () => {
     // z1-matched pump truck + zoneless sandbags both staged at Riverside
     assert.ok(riverside.resources.some((x) => x.name === "Pump Truck" && x.quantity === 2));
     assert.ok(riverside.resources.some((x) => x.name === "Sandbags"));
-    // Uptown (z2) gets only the zoneless resource; riskLevel default
+    // Uptown (z2) gets only the zoneless resource; unstated risk is
+    // unknown (null), never a fabricated "medium" default
     const uptown = r.result.staging.find((z) => z.zone === "Uptown");
-    assert.equal(uptown.riskLevel, "medium");
+    assert.equal(uptown.riskLevel, null);
     assert.ok(uptown.resources.some((x) => x.name === "Sandbags"));
     assert.ok(!uptown.resources.some((x) => x.name === "Pump Truck"));
   });
@@ -576,13 +577,14 @@ describe("government — calc/report contracts (wave 8 top-up)", () => {
     assert.equal(r.result.status, "needs_redaction");
   });
 
-  it("redaction_review: a clean record is cleared for release", async () => {
+  it("redaction_review: a clean scan still requires human review before release", async () => {
     const r = await lensRun("government", "redaction_review", {
       data: { content: "Public meeting was held at noon." },
     });
     assert.equal(r.result.redactionCount, 0);
     assert.equal(r.result.status, "clean");
-    assert.ok(r.result.recommendation.includes("Cleared"));
+    assert.match(r.result.recommendation, /human review/i);
+    assert.doesNotMatch(r.result.recommendation, /cleared for public release/i);
   });
 
   it("redaction_review: scans the real Public Records editor's `description` field, not just content/body (Wave 3 fix)", async () => {
@@ -951,9 +953,28 @@ describe("government — list/mutate/delete round-trips (wave-N top-up)", () => 
     assert.equal(confirmed.result.payment.status, "succeeded");
     assert.match(confirmed.result.payment.receiptNumber, /^RCPT-/);
 
-    const refunded = await lensRun("government", "payments-refund", {
-      params: { paymentId: payId, reason: "Duplicate charge" },
-    }, ctx);
+    // Refund records only on Stripe proof: mock the refunds endpoint.
+    const priorKey = process.env.STRIPE_SECRET_KEY;
+    const priorFetch = globalThis.fetch;
+    process.env.STRIPE_SECRET_KEY = "sk_test_government_behavior";
+    globalThis.fetch = async (url, opts) => {
+      if (String(url) === "https://api.stripe.com/v1/refunds" && opts?.method === "POST") {
+        assert.match(String(opts.body), /payment_intent=pi_govbehaviorrefund/);
+        assert.match(String(opts.body), /reverse_transfer=true/);
+        return { ok: true, json: async () => ({ id: "re_gov_behavior", status: "succeeded" }) };
+      }
+      return priorFetch(url, opts);
+    };
+    let refunded;
+    try {
+      refunded = await lensRun("government", "payments-refund", {
+        params: { paymentId: payId, reason: "Duplicate charge" },
+      }, ctx);
+    } finally {
+      if (priorKey === undefined) delete process.env.STRIPE_SECRET_KEY;
+      else process.env.STRIPE_SECRET_KEY = priorKey;
+      globalThis.fetch = priorFetch;
+    }
     assert.equal(refunded.result.payment.status, "refunded");
     assert.ok(refunded.result.payment.refundReason.includes("Duplicate"));
 

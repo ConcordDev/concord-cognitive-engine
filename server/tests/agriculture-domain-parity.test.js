@@ -13,14 +13,14 @@ function register(domain, name, fn) {
 // Child-create actions now require the fieldId to be one of the caller's own
 // fields. These tests use short literal ids ("f1", "fp2"); give the caller a
 // bare field with that id first so the scenario under test stays the same.
-const FIELD_CHILD_ACTIONS = new Set(["zones-create", "prescriptions-create", "planting-log", "harvest-log", "nitrogen-plan-create", "work-orders-create", "cost-entry-add", "trial-entry-add"]);
+const FIELD_CHILD_ACTIONS = new Set(["zones-create", "prescriptions-create", "planting-log", "harvest-log", "nitrogen-plan-create", "work-orders-create", "cost-entry-add", "trial-entry-add", "imagery-attach", "satellite-ndvi-fetch", "yield-map-build", "soil-grid-generate", "profit-analysis"]);
 function ensureOwnField(ctx, fieldId) {
   const userId = ctx?.actor?.userId || ctx?.userId;
   const lens = globalThis._concordSTATE?.agricultureLens;
   if (!lens || !userId || !fieldId) return;
   if (!lens.fields.has(userId)) lens.fields.set(userId, new Map());
   const mine = lens.fields.get(userId);
-  if (!mine.has(fieldId)) mine.set(fieldId, { id: fieldId, name: fieldId, acreage: 0, seededByTest: true });
+  if (!mine.has(fieldId)) mine.set(fieldId, { id: fieldId, name: fieldId, acreage: 100000, lat: 41.5, lng: -93.5, seededByTest: true });
 }
 function call(name, ctx, params = {}) {
   const fn = ACTIONS.get(`agriculture.${name}`);
@@ -139,12 +139,13 @@ describe("agriculture — scouting log", () => {
     assert.equal(r.result.pin.severity, "high");
   });
 
-  it("defaults unknown category/severity to safe values", () => {
+  it("refuses unknown category/severity; absent defaults to other/low (AUDIT-27)", () => {
     const fields = call("field-list", ctxA);
     const fid = fields.result.fields[0].id;
-    const r = call("scout-add", ctxA, {
+    assert.equal(call("scout-add", ctxA, {
       fieldId: fid, note: "x", category: "unknown_cat", severity: "extreme",
-    });
+    }).ok, false);
+    const r = call("scout-add", ctxA, { fieldId: fid, note: "x" });
     assert.equal(r.result.pin.category, "other");
     assert.equal(r.result.pin.severity, "low");
   });
@@ -221,9 +222,12 @@ describe("agriculture.zones-* (field zones)", () => {
 
 describe("agriculture.prescriptions-* (variable-rate scripts)", () => {
   it("create / approve / delete cycle with avg rate calc", () => {
+    // AUDIT-27: zoneRates zones must be real zones on the field.
+    const zoneIds = [180, 140, 100].map((rate, i) =>
+      call("zones-create", ctxA, { fieldId: "f1", name: `RxZone${i}`, areaAcres: 10 }).result.zone.id);
     const r = call("prescriptions-create", ctxA, {
       fieldId: "f1", product: "UAN-32", kind: "nitrogen",
-      zoneRates: [{ zoneId: "z1", rate: 180 }, { zoneId: "z2", rate: 140 }, { zoneId: "z3", rate: 100 }],
+      zoneRates: zoneIds.map((zoneId, i) => ({ zoneId, rate: [180, 140, 100][i] })),
     });
     assert.equal(r.ok, true);
     assert.equal(r.result.prescription.avgRate, 140);
@@ -277,8 +281,8 @@ describe("agriculture.nitrogen-plans + apply", () => {
 
 describe("agriculture.imagery-* (satellite + drone)", () => {
   it("attach / list, scoped by fieldId", () => {
-    call("imagery-attach", ctxA, { fieldId: "f1", url: "/a.tif", source: "drone", kind: "ndvi" });
-    call("imagery-attach", ctxA, { fieldId: "f1", url: "/b.tif", source: "satellite", kind: "rgb" });
+    call("imagery-attach", ctxA, { fieldId: "f1", url: "https://example.com/a.tif", source: "drone", kind: "ndvi" });
+    call("imagery-attach", ctxA, { fieldId: "f1", url: "https://example.com/b.tif", source: "satellite", kind: "rgb" });
     call("imagery-attach", ctxA, { fieldId: "f2", url: "/c.tif" });
     assert.equal(call("imagery-list", ctxA, { fieldId: "f1" }).result.imagery.length, 2);
   });
@@ -296,7 +300,8 @@ describe("agriculture.tank-mixes-* (mix builder)", () => {
     });
     assert.equal(m.ok, true);
     assert.equal(m.result.mix.totalCostPerAcre, 13);
-    assert.equal(m.result.mix.compatible, true);
+    assert.equal(m.result.mix.compatible, undefined); // component count is not a compatibility check
+    assert.match(m.result.mix.compatibility, /not checked/i);
   });
   it("rejects empty components", () => {
     assert.equal(call("tank-mix-create", ctxA, { name: "X", components: [] }).ok, false);
@@ -533,7 +538,8 @@ describe("agriculture.soil-grid-* (sampling grid + lab import)", () => {
     assert.equal(g.result.grid.points[0].lab, null);
   });
   it("rejects field with no coords and no bounds", () => {
-    const r = call("soil-grid-generate", ctxA, { fieldId: "no_coords_field" });
+    const nf = call("field-create", ctxA, { name: "No coords", acreage: 20 });
+    const r = call("soil-grid-generate", ctxA, { fieldId: nf.result.field.id, __noSeed: true });
     assert.equal(r.ok, false);
     assert.match(r.error, /bounds|coords/);
   });
@@ -585,7 +591,8 @@ describe("agriculture.dashboard-summary (AgFarmShell data source)", () => {
     assert.equal(d.result.equipmentWorking, 1);
     assert.equal(d.result.scheduledWorkOrders, 1);
     assert.equal(d.result.seasonYieldBushels, 16000);
-    assert.equal(d.result.avgYieldPerAcre, 80);
+    assert.equal(d.result.avgYieldPerAcre, 200); // per harvested acre (16000/80), not per total field acre
+    assert.match(d.result.avgYieldBasis, /harvested acres/i);
     assert.equal(d.result.grainStored, 10000);
     assert.equal(d.result.grainUtilizationPct, 50);
   });

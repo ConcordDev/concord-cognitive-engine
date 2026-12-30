@@ -1,6 +1,6 @@
 // Nonprofit set pins (Pair 7 draw 5, B4 filings):
 // 007 donor-delete cascade must recalculate campaign aggregates.
-// 009 the .dtu button must stay above the Export menu drop zone.
+// 009 Giving Tree shell mounts the tree; export lives in-component as givingtree JSON.
 // 012 Communications must offer the Gmail connect route on the surface.
 import { test } from 'node:test';
 import assert from 'node:assert';
@@ -28,13 +28,15 @@ test('007: deleting a donor removes their campaign donations and raised total', 
   assert.equal(after.donorCount, 0, 'campaign donor count recomputes after donor delete');
 });
 
-test('009: the nonprofit .dtu button carries the above-menu stacking class', () => {
+test('009: the nonprofit page is the Giving Tree shell with payments-off copy', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', '..', 'concord-frontend', 'app', 'lenses', 'nonprofit', 'page.tsx'), 'utf8');
-  assert.match(src, /DTUExportButton[^>]*className="relative z-\[60\]"/);
+  assert.match(src, /<GivingTree \/>/);
+  assert.match(src, /payments not open/);
+  assert.doesNotMatch(src, /DTUExportButton|NonprofitWorkbench|CampaignManager/);
 });
 
 test('012: Communications offers the Gmail connect route outside the failure branch', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', '..', 'concord-frontend', 'components', 'nonprofit', 'NonprofitWorkbench.tsx'), 'utf8');
-  const automation = src.slice(src.indexOf('Thank-you automation'), src.indexOf('Run thank-you sweep'));
+  const src = fs.readFileSync(path.join(__dirname, '..', '..', 'concord-frontend', 'components', 'nonprofit', 'GivingTree.tsx'), 'utf8');
+  const automation = src.slice(src.indexOf('Donor message'), src.indexOf('Communication log'));
   assert.match(automation, /Connect Gmail in the Integrations lens/);
 });

@@ -144,22 +144,27 @@ describe("ocean — spot/session CRUD round-trips + validation (shared ctx)", ()
   it("spot-add: a blank name is rejected", async () => {
     const bad = await lensRun("ocean", "spot-add", { params: { name: "   " } }, ctx);
     assert.equal(bad.result.ok, false);
-    assert.match(bad.result.error, /spot name required/);
+    assert.match(bad.result.message || bad.result.error, /Spot name is required/); // pin-contract lens20: strict sErr message
   });
 
-  it("session-log → session-list: session round-trips; rating clamped to 1..5", async () => {
+  it("session-log → session-list: session round-trips; rating out of range refused (pin-contract lens20 strict, was clamp)", async () => {
     const spot = await lensRun("ocean", "spot-add", { params: { name: "Steamer Lane", kind: "surf", lat: 36.95, lon: -122.02 } }, ctx);
     const spotId = spot.result.spot.id;
     const ses = await lensRun("ocean", "session-log", {
       params: { spotId, date: "2026-06-07", waveHeightM: 1.8, waterTempC: 14, conditions: "clean", rating: 9, notes: "fun" },
     }, ctx);
-    assert.equal(ses.ok, true);
-    assert.equal(ses.result.session.spotId, spotId);
-    assert.equal(ses.result.session.spotName, "Steamer Lane");
-    assert.equal(ses.result.session.waveHeightM, 1.8);
-    assert.equal(ses.result.session.rating, 5); // 9 clamped to max 5
+    assert.equal(ses.result.ok, false); // rating 9 refused whole, no clamp
+    const ses2 = await lensRun("ocean", "session-log", {
+      params: { spotId, date: "2026-06-07", waveHeightM: 1.8, waterTempC: 14, conditions: "clean", rating: 5, notes: "fun" },
+    }, ctx);
+    const sesOk = ses2;
+    assert.equal(sesOk.ok, true);
+    assert.equal(sesOk.result.session.spotId, spotId);
+    assert.equal(sesOk.result.session.spotName, "Steamer Lane");
+    assert.equal(sesOk.result.session.waveHeightM, 1.8);
+    assert.equal(sesOk.result.session.rating, 5);
     const list = await lensRun("ocean", "session-list", { params: { spotId } }, ctx);
-    assert.ok(list.result.sessions.some((x) => x.id === ses.result.session.id));
+    assert.ok(list.result.sessions.some((x) => x.id === sesOk.result.session.id));
     // spot-list now reports the session count for this spot.
     const spotList = await lensRun("ocean", "spot-list", {}, ctx);
     assert.equal(spotList.result.spots.find((s) => s.id === spotId).sessionCount, 1);
@@ -184,15 +189,16 @@ describe("ocean — spot/session CRUD round-trips + validation (shared ctx)", ()
     assert.match(bad.result.error, /session not found/);
   });
 
-  it("spot-delete cascades: deleting a spot drops its sessions; missing id rejected", async () => {
+  it("spot-delete unassigns sessions, log preserved (pin-contract lens20, was cascade-delete); missing id rejected", async () => {
     const spot = await lensRun("ocean", "spot-add", { params: { name: "Pleasure Point", kind: "surf" } }, ctx);
     const spotId = spot.result.spot.id;
     const ses = await lensRun("ocean", "session-log", { params: { spotId, rating: 4 } }, ctx);
     const del = await lensRun("ocean", "spot-delete", { params: { id: spotId } }, ctx);
     assert.equal(del.result.deleted, spotId);
-    // session for the deleted spot is gone too.
+    assert.equal(del.result.sessionsUnassigned, 1);
     const list = await lensRun("ocean", "session-list", {}, ctx);
-    assert.ok(!list.result.sessions.some((x) => x.id === ses.result.session.id));
+    const kept = list.result.sessions.find((x) => x.id === ses.result.session.id);
+    assert.ok(kept && kept.spotId === null && kept.spotName === "Pleasure Point");
     const bad = await lensRun("ocean", "spot-delete", { params: { id: "spot_nope" } }, ctx);
     assert.equal(bad.result.ok, false);
     assert.match(bad.result.error, /spot not found/);
@@ -280,16 +286,19 @@ describe("ocean — tide alerts CRUD + validation (shared ctx)", () => {
   let ctx;
   before(async () => { ctx = await depthCtx("ocean-alerts"); });
 
-  it("tide-alert-add: defaults tideType 'both', clamps leadMinutes, echoes station", async () => {
+  it("tide-alert-add: invalid tideType/lead refused whole (pin-contract lens20 strict, was default/clamp); defaults when omitted", async () => {
     const add = await lensRun("ocean", "tide-alert-add", {
       params: { stationId: "9414290", stationName: "San Francisco", tideType: "sideways", leadMinutes: 9000, label: "morning" },
     }, ctx);
-    assert.equal(add.ok, true);
-    assert.equal(add.result.alert.stationId, "9414290");
-    assert.equal(add.result.alert.stationName, "San Francisco");
-    assert.equal(add.result.alert.tideType, "both"); // invalid "sideways" → default
-    assert.equal(add.result.alert.leadMinutes, 720); // clamped to max 720
-    assert.equal(add.result.alert.enabled, true);
+    assert.equal(add.result.ok, false); // "sideways" + 9000 refused, nothing saved
+    const okAdd = await lensRun("ocean", "tide-alert-add", {
+      params: { stationId: "9414290", stationName: "San Francisco", label: "morning" },
+    }, ctx);
+    assert.equal(okAdd.result.alert.stationId, "9414290");
+    assert.equal(okAdd.result.alert.stationName, "San Francisco");
+    assert.equal(okAdd.result.alert.tideType, "both"); // omitted → default
+    assert.equal(okAdd.result.alert.leadMinutes, 60);
+    assert.equal(okAdd.result.alert.enabled, true);
   });
 
   it("tide-alert-add: a valid tideType is preserved; stationName defaults to id", async () => {
@@ -301,7 +310,7 @@ describe("ocean — tide alerts CRUD + validation (shared ctx)", () => {
   it("tide-alert-add: missing stationId is rejected", async () => {
     const bad = await lensRun("ocean", "tide-alert-add", { params: { tideType: "high" } }, ctx);
     assert.equal(bad.result.ok, false);
-    assert.match(bad.result.error, /stationId required/);
+    assert.match(bad.result.message || bad.result.error, /Station ID is required/); // pin-contract lens20 strict message
   });
 
   it("tide-alert-delete removes an alert; a missing id is rejected", async () => {

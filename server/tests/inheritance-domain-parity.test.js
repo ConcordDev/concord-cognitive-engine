@@ -129,7 +129,7 @@ describe("inheritance — asset inventory", () => {
 
 describe("inheritance — executor consent workflow", () => {
   it("assigns, consents, and reports full consent", () => {
-    const ex = call("assign_executor", ctxA, { name: "Tomas", role: "executor" });
+    const ex = call("assign_executor", ctxA, { name: "Tomas", role: "executor", executorUserId: "user_b" });
     assert.equal(ex.ok, true);
     assert.equal(ex.result.executor.consentStatus, "pending");
 
@@ -137,7 +137,9 @@ describe("inheritance — executor consent workflow", () => {
     assert.equal(list.result.consentSummary.pending, 1);
     assert.equal(list.result.fullyConsented, false);
 
-    const resp = call("respond_executor_consent", ctxA, { executorId: ex.result.executor.id, decision: "accepted" });
+    // Consent is the invited executor's own act (AUDIT-2): owner refused, invited user records it.
+    assert.equal(call("respond_executor_consent", ctxA, { estateUserId: "user_a", executorId: ex.result.executor.id, decision: "accepted" }).ok, false);
+    const resp = call("respond_executor_consent", ctxB, { estateUserId: "user_a", executorId: ex.result.executor.id, decision: "accepted" });
     assert.equal(resp.ok, true);
     assert.equal(resp.result.allExecutorsConsented, true);
 

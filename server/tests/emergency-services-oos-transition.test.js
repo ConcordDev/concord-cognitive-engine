@@ -23,7 +23,8 @@ describe("FIX-emergency-services-009 — dispatched → out of service", () => {
   it("is a legal transition and unassigns the unit", async () => {
     const add = await run("unit-add", { name: "Engine 9", kind: "fire_engine", station: "ST-1" }, ctxA);
     const unit = add.result.unit;
-    const d = await run("unit-status-advance", { id: unit.id, status: "dispatched" }, ctxA);
+    const inc = await run("incident-create-geo", { summary: "TEST fire", kind: "fire", priority: 2 }, ctxA);
+    const d = await run("dispatch-unit", { incidentId: inc.result.incident.id, unitId: unit.id }, ctxA);
     assert.equal(d.ok, true);
     const oos = await run("unit-status-advance", { id: unit.id, status: "out_of_service" }, ctxA);
     assert.equal(oos.ok, true, JSON.stringify(oos));
@@ -34,7 +35,8 @@ describe("FIX-emergency-services-009 — dispatched → out of service", () => {
   });
   it("unit-list allowedNext offers out_of_service from dispatched", async () => {
     const add = await run("unit-add", { name: "Engine 10", kind: "fire_engine", station: "ST-1" }, ctxA);
-    await run("unit-status-advance", { id: add.result.unit.id, status: "dispatched" }, ctxA);
+    const inc = await run("incident-create-geo", { summary: "TEST fire", kind: "fire", priority: 2 }, ctxA);
+    await run("dispatch-unit", { incidentId: inc.result.incident.id, unitId: add.result.unit.id }, ctxA);
     const list = await run("unit-list", {}, ctxA);
     const u = list.result.units.find((x) => x.id === add.result.unit.id);
     assert.ok(u.allowedNext.includes("out_of_service"), JSON.stringify(u.allowedNext));

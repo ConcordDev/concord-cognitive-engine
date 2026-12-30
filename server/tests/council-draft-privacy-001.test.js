@@ -23,7 +23,7 @@ test("drafts are scoped to their author on the read paths", () => {
 
 test("the shared audit trail never carries a draft's title at creation", () => {
   const i = src.indexOf('registerLensAction("council", "proposal-create"');
-  const block = src.slice(i, i + 2600);
+  const block = src.slice(i, i + 5600); // strict-validation head lengthened the block (lens 21)
   assert.match(block, /details: "Draft proposal"/);
   assert.doesNotMatch(block, /details: proposal\.title/);
 });
