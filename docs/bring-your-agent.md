@@ -88,12 +88,12 @@ Generic `.mcp.json`:
 }
 ```
 
-Anonymous read tools work without a token; write and personal tools
-(including running recipes over HTTP) require a bearer token. The solver
-tools (`concord.solver.list`, `concord.solver.solve`) also require a
-token; a result too large to inline returns a summary with a signed,
-expiring download URL for the full payload plus a receipt binding its
-digest.
+The catalogue is 22 tools: 10 anonymous read/compute tools (recipes
+included) work without a token and save nothing; the rest require a
+bearer token (`concord.event_timeline.recent`, `concord.dtu.create`,
+the solver tools, and the operator tools). A solver result too large
+to inline returns a summary with a signed, expiring download URL for
+the full payload plus a receipt binding its digest.
 
 Editor `mcp.json` uses `servers` instead of `mcpServers`; the API keys page
 generates both forms for the current site origin. Read-only keys carry

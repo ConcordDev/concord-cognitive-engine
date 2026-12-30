@@ -138,25 +138,98 @@ export function filterAgentMessage(text, { secrets = [] } = {}) {
 // ── C3: global per-actor action cap (token bucket) ───────────────────────────
 // The audit found NO global per-actor cap at the runMacro Gate 2. An agent acting at
 // machine speed could flood the commons; this bounds it. Injectable clock for tests.
-export function makeActorActionCap({ perActorPerMin = 60, now = () => Date.now() } = {}) {
+export function makeActorActionCap({ perActorPerMin = 60, now = () => Date.now(), maxEntries = 10000, globalPerMin = null } = {}) {
   const cap = Math.max(1, Number(perActorPerMin) || 60);
   const refillPerMs = cap / 60000;
-  const state = new Map();
-  function _bucket(actorId, t) {
-    let b = state.get(actorId);
-    if (!b) { b = { tokens: cap, last: t }; state.set(actorId, b); return b; }
-    b.tokens = Math.min(cap, b.tokens + Math.max(0, t - b.last) * refillPerMs);
+  const max = Math.max(16, Number(maxEntries) || 10000);
+  // Global floor: total allowed across ALL actors per minute. Eviction
+  // or identity rotation cannot mint fresh quota past this bound —
+  // when the global bucket is empty, new actors are refused WITHOUT
+  // creating a bucket (so a flood cannot evict a victim either).
+  const globalCap = Math.max(cap, Number(globalPerMin) || cap * 10);
+  const globalRefillPerMs = globalCap / 60000;
+  const globalBucket = { tokens: globalCap, last: null };
+  const state = new Map(); // insertion order = least-recently-used first
+  // Tombstones: an evicted bucket's remaining tokens are remembered
+  // (bounded, TTL'd) so the same actor returning after eviction
+  // resumes its spent bucket instead of a fresh full one. A flood
+  // that evicts tombstones too is still bounded by the global floor.
+  const tombstones = new Map();
+  let sinceSweep = 0;
+  function _refill(b, t, capacity, rate) {
+    if (b.last == null) { b.last = t; return b; }
+    b.tokens = Math.min(capacity, b.tokens + Math.max(0, t - b.last) * rate);
     b.last = t;
+    return b;
+  }
+  function _evictOldest(t) {
+    const oldest = state.keys().next().value;
+    if (oldest === undefined) return false;
+    const b = state.get(oldest);
+    state.delete(oldest);
+    if (b && b.tokens < cap) {
+      tombstones.delete(oldest);
+      tombstones.set(oldest, { tokens: b.tokens, last: b.last });
+      while (tombstones.size > max) {
+        const k = tombstones.keys().next().value;
+        if (k === undefined) break;
+        tombstones.delete(k);
+      }
+    }
+    return true;
+  }
+  function _sweep(t) {
+    for (const [id, b] of state) {
+      if (t - b.last >= 60000) state.delete(id);
+    }
+    for (const [id, b] of tombstones) {
+      if (t - b.last >= 60000) tombstones.delete(id);
+    }
+    while (state.size > max) { if (!_evictOldest(t)) break; }
+  }
+  function _bucket(actorId, t, create = true) {
+    let b = state.get(actorId);
+    if (!b) {
+      if (!create) return null;
+      while (state.size >= max) { if (!_evictOldest(t)) break; }
+      const tomb = tombstones.get(actorId);
+      if (tomb) {
+        tombstones.delete(actorId);
+        b = _refill({ tokens: tomb.tokens, last: tomb.last }, t, cap, refillPerMs);
+      } else {
+        b = { tokens: cap, last: t };
+      }
+      state.set(actorId, b);
+      return b;
+    }
+    _refill(b, t, cap, refillPerMs);
+    state.delete(actorId); // LRU touch
+    state.set(actorId, b);
     return b;
   }
   return {
     tryConsume(actorId = "_anon", t = now()) {
-      const b = _bucket(actorId, t);
-      if (b.tokens >= 1) { b.tokens -= 1; return true; }
-      return false;
+      if (++sinceSweep >= 1024) { sinceSweep = 0; _sweep(t); }
+      const existing = _bucket(actorId, t, false);
+      if (existing && existing.tokens < 1) return false;
+      _refill(globalBucket, t, globalCap, globalRefillPerMs);
+      if (globalBucket.tokens < 1) return false;
+      const b = existing || _bucket(actorId, t, true);
+      if (b.tokens < 1) return false; // restored tombstone still spent
+      b.tokens -= 1;
+      globalBucket.tokens -= 1;
+      return true;
     },
-    peek(actorId = "_anon", t = now()) { return _bucket(actorId, t).tokens; },
+    peek(actorId = "_anon", t = now()) {
+      const b = _bucket(actorId, t, false);
+      if (b) return b.tokens;
+      const tomb = tombstones.get(actorId);
+      if (tomb) return Math.min(cap, tomb.tokens + Math.max(0, t - tomb.last) * refillPerMs);
+      return cap;
+    },
     _state: state,
+    _tombstones: tombstones,
+    _global: globalBucket,
   };
 }
 

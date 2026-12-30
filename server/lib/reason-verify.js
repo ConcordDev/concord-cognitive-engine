@@ -25,29 +25,58 @@
 //   unverified          — nothing cited to check against
 
 import logger from "../logger.js";
+import { privateDtuHiddenFrom, dtuMarkerProjection, realRequesterId, isPlaceholderUserId } from "./dtu-read-access.js";
+
+const realRequester = realRequesterId;
 
 function resolveCitations(db, citationIds, requesterId) {
   if (!db) return { resolved: [], unresolved: citationIds.map(String) };
   const resolved = [];
   const unresolved = [];
-  // Prepare once, reuse per id — avoids an N+1 statement-compile on every cite.
-  let stmt = null;
-  try { stmt = db.prepare("SELECT id, creator_id, title, data FROM dtus WHERE id = ?"); } catch { stmt = null; }
+  const viewer = realRequester(requesterId);
+  // Raw-verified candidate (duplicate/malformed/case-variant exact,
+  // bounded fetch) — the same candidate search/expert/facets/
+  // trending serve after verification. Per-citation deadline:
+  // a flood of heavy citations fails closed past the budget
+  // instead of burning seconds; repeated ids resolve once.
+  const deadlineMs = Date.now() + (viewer ? 2500 : 850);
+  let truncated = false;
+  let cols = new Set();
+  try { cols = new Set(db.prepare("PRAGMA table_info(dtus)").all().map((c) => c.name)); } catch { /* minimal shape */ }
+  const projection = dtuMarkerProjection(cols, "");
+  const titleExpr = cols.has("title") ? "substr(title, 1, 512) AS title" : "NULL AS title";
+  let titleStmt = null;
+  try { titleStmt = db.prepare(`SELECT id, ${titleExpr} FROM dtus WHERE id = ?`); }
+  catch { titleStmt = null; }
+  const cache = new Map();
   for (const raw of citationIds) {
     const id = String(raw);
+    if (cache.has(id)) {
+      const hit = cache.get(id);
+      if (hit) resolved.push(hit); else unresolved.push(id);
+      continue;
+    }
+    if (Date.now() > deadlineMs) {
+      truncated = true;
+      unresolved.push(id);
+      cache.set(id, null);
+      continue;
+    }
     let row = null;
-    try {
-      row = stmt ? stmt.get(id) : null;
-    } catch { row = null; }
-    if (!row) { unresolved.push(id); continue; }
-    // Personal-scoped DTUs are only "resolvable" for their owner — citing one you
-    // can't see is, for verification purposes, an unresolved (inaccessible) cite.
-    const personal = typeof row.data === "string" && row.data.includes('"scope":"personal"');
-    const visible = !personal || (requesterId && row.creator_id === requesterId);
-    if (visible) resolved.push({ id: row.id, title: row.title });
-    else unresolved.push(id);
+    try { row = titleStmt ? titleStmt.get(id) : null; } catch { row = null; }
+    if (!row) { unresolved.push(id); cache.set(id, null); continue; }
+    const candidate = projection.verify(db, id, { deadlineMs });
+    if (candidate?._deadlineExceeded) truncated = true;
+    if (candidate && !privateDtuHiddenFrom(candidate, viewer)) {
+      const hit = { id: row.id, title: row.title };
+      resolved.push(hit);
+      cache.set(id, hit);
+    } else {
+      unresolved.push(id);
+      cache.set(id, null);
+    }
   }
-  return { resolved, unresolved };
+  return { resolved, unresolved, truncated };
 }
 
 /**
@@ -60,7 +89,14 @@ function resolveCitations(db, citationIds, requesterId) {
  * allowed when the council is off (citations then resolve to nothing).
  * @returns {Promise<object>} verification verdict
  */
-export async function verifyClaim(db, { claim, citationIds = [], requesterId = null, useCouncil = true, useProof = true, persistProof = true, proofBrainFn = null, proofZ3Runner = null, proofUseLean = undefined, onStage = null } = {}) {
+export async function verifyClaim(db, { claim, citationIds = [], requesterId = null, useCouncil = true, useProof = true, persistProof = true, proofBrainFn = null, proofZ3Runner = null, proofUseLean = undefined, onStage = null, anonymous = false } = {}) {
+  // Anonymous verification is deterministic-only and zero-save: no
+  // council/proof model spend and no proven_claim mint. Callers mark
+  // anonymity explicitly (opts.anonymous or the "anon" placeholder the
+  // macro layer stamps); a null requesterId with no marker is a
+  // server-internal caller and keeps its historical behaviour.
+  const isAnonymous = anonymous === true || (requesterId != null && isPlaceholderUserId(requesterId));
+  if (isAnonymous) { useCouncil = false; useProof = false; persistProof = false; }
   if (!db && useCouncil) return { ok: false, reason: "no_db" };
   const ids = (Array.isArray(citationIds) ? citationIds : []).map(String).filter(Boolean);
   const claimText = String(claim || "").trim();
@@ -71,7 +107,7 @@ export async function verifyClaim(db, { claim, citationIds = [], requesterId = n
   const stage = (s, d) => { try { onStage?.(s, d); } catch { /* decoration only */ } };
 
   stage("resolving_citations");
-  const { resolved, unresolved } = resolveCitations(db, ids, requesterId);
+  const { resolved, unresolved, truncated } = resolveCitations(db, ids, requesterId);
   const citationsTotal = ids.length;
   const allResolved = citationsTotal > 0 && unresolved.length === 0;
 
@@ -178,6 +214,7 @@ export async function verifyClaim(db, { claim, citationIds = [], requesterId = n
     verdict,
     council,
     proof,
+    ...(truncated ? { truncated: true } : {}),
   };
 }
 

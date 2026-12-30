@@ -95,13 +95,14 @@ export function stats(db, opts = {}) {
   if (!db) return { ok: false, reason: "no_db" };
   const sinceTs = opts.sinceTs || Math.floor(Date.now() / 1000) - 24 * 3600;
   try {
+    const worldId = opts.worldId || null;
     const rows = db.prepare(`
       SELECT channel, COUNT(*) AS count
       FROM event_timeline_log
-      WHERE created_at >= ?
+      WHERE created_at >= ?${worldId ? " AND world_id = ?" : ""}
       GROUP BY channel
       ORDER BY count DESC
-    `).all(sinceTs);
+    `).all(...(worldId ? [sinceTs, worldId] : [sinceTs]));
     const total = rows.reduce((s, r) => s + r.count, 0);
     return { ok: true, sinceTs, total, channels: rows };
   } catch {

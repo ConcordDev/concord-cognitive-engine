@@ -610,14 +610,20 @@ export default function registerPhysicsActions(registerLensAction) {
   };
 
   registerLensAction("physics", "convert-units", (_ctx, _artifact, params = {}) => {
-    const value = Number(params.value);
-    if (!Number.isFinite(value)) return { ok: false, error: "value required" };
-    const from = String(params.from || "");
-    const to = String(params.to || "");
+    // Validator parity: value must be a finite number (a numeric
+    // string refuses in both), temperature units case-insensitive.
+    const value = params.value;
+    if (typeof value !== "number" || !Number.isFinite(value)) return { ok: false, error: "value required" };
     const kind = String(params.kind || "");
-    if (!UNITS[kind]) return { ok: false, error: `kind must be one of: ${Object.keys(UNITS).join(", ")}` };
-    if (!UNITS[kind][from] && kind !== "temperature") return { ok: false, error: `unknown from unit: ${from}` };
-    if (!UNITS[kind][to] && kind !== "temperature") return { ok: false, error: `unknown to unit: ${to}` };
+    const from = kind === "temperature" ? String(params.from || "").toUpperCase() : String(params.from || "");
+    const to = kind === "temperature" ? String(params.to || "").toUpperCase() : String(params.to || "");
+    // Own-property lookups only: "__proto__" / "constructor" / "toString"
+    // are not kinds or units (they previously read as inherited members
+    // and produced an ok:true NaN result).
+    const own = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
+    if (!own(UNITS, kind)) return { ok: false, error: `kind must be one of: ${Object.keys(UNITS).join(", ")}` };
+    if (!own(UNITS[kind], from)) return { ok: false, error: `unknown from unit: ${from}` };
+    if (!own(UNITS[kind], to)) return { ok: false, error: `unknown to unit: ${to}` };
     let result;
     if (kind === "temperature") {
       // C ↔ F ↔ K conversions
@@ -635,6 +641,7 @@ export default function registerPhysicsActions(registerLensAction) {
       const toSI = UNITS[kind][to];
       result = (value * fromSI) / toSI;
     }
+    if (!Number.isFinite(result)) return { ok: false, error: "conversion result is not finite" };
     return { ok: true, result: { value, from, to, kind, result: Math.round(result * 1_000_000) / 1_000_000 } };
   });
 

@@ -14,11 +14,50 @@ import {
   _internal,
 } from "../lib/cross-lens-discovery.js";
 
+// Marker paths in projection order (lib/dtu-read-access.js):
+// root scan fields, meta marker subset + canonical owner, then
+// meta.meta / meta.meta.meta marker subsets.
+const SCAN_FIELDS = [
+  "scope", "visibility", "privacy", "federation_tier", "federationTier",
+  "status", "source", "tags", "machine", "machine_kind", "machineKind",
+  "owner_id", "owner_user_id", "ownerId", "ownerUserId", "author",
+  "authorId", "author_user_id", "userId",
+  "createdBy", "created_by", "creator_id", "creatorId", "creator", "owner",
+];
+const MARKER_SUBSET = [
+  "scope", "visibility", "privacy", "federation_tier", "status",
+  "source", "tags", "machine", "machine_kind",
+];
+const MARKER_PATHS = [
+  ...SCAN_FIELDS,
+  ...[...MARKER_SUBSET, "owner_id", "owner_user_id", "author", "creator_id"]
+    .map((f) => "meta." + f),
+];
+function markerArray(metaJson) {
+  let blob = null;
+  try { blob = JSON.parse(metaJson); } catch { return '"__dtu_invalid__"'; }
+  if (!blob || typeof blob !== "object") return '"__dtu_invalid__"';
+  const vals = MARKER_PATHS.map((path) => {
+    let cur = blob;
+    for (const part of path.split(".")) {
+      if (!cur || typeof cur !== "object") return null;
+      cur = cur[part];
+    }
+    return cur ?? null;
+  });
+  return JSON.stringify(vals);
+}
+
 function makeFakeDb() {
   const tables = { dtus: new Map(), dtu_citations: new Map() };
   function prepare(sql) {
     const s = sql.replace(/\s+/g, " ").trim();
-    return { run: (...a) => runStmt(s, a), all: (...a) => allStmt(s, a) };
+    return {
+      run: (...a) => runStmt(s, a),
+      all: (...a) => allStmt(s, a),
+      get: (...a) => allStmt(s, a)[0],
+      iterate: (...a) => allStmt(s, a)[Symbol.iterator](),
+    };
   }
   function runStmt() { return { changes: 0 }; }
   function allStmt(sql, args) {
@@ -31,50 +70,61 @@ function makeFakeDb() {
       // title, creator_id, data, created_at — and nothing else.
       return ["id", "type", "title", "creator_id", "data", "created_at"].map((name) => ({ name }));
     }
-    if (sql.startsWith("SELECT id, type AS kind, title, creator_id, data AS meta_json, NULL AS content, NULL AS body_json, created_at FROM dtus")) {
-      // Walk all params: like1, like2, [kind], [creatorId], [requesterId], limit
-      // We extract the limit (last param) and the like pattern (first).
+    if (sql.startsWith("SELECT COUNT(*) AS c FROM")) {
+      return [{ c: tables.dtus.size }];
+    }
+    if (sql.startsWith("SELECT d.id, substr(d.type, 1, 256) AS kind, substr(d.title, 1, 512) AS title,")) {
+      // Fixed corpus window: params are like1, like2, [kind], limit.
+      // Match is a computed _match column; creator filter post-filters
+      // on visible rows in JS, never in SQL.
       const limit = args[args.length - 1];
       const likePattern = args[0]; // "%query%"
       const pattern = likePattern.slice(1, -1).toLowerCase();
-      const requesterId = sql.includes("d.creator_id = ? OR") ? args[args.length - 2] : null;
       const filterKind = sql.includes("d.type = ?") ? args[2] : null;
-      const filterCreator = sql.includes("d.creator_id = ? AND") ? args[3] : null;
-
-      const all = Array.from(tables.dtus.values()).filter(d => {
-        const hay = `${d.title} ${d.meta_json}`.toLowerCase();
-        if (!hay.includes(pattern)) return false;
-        if (filterKind && d.kind !== filterKind) return false;
-        if (filterCreator && d.creator_id !== filterCreator) return false;
-        // Privacy filter: if not owner, exclude personal-scope.
-        const meta = d.meta_json || "";
-        if (requesterId && d.creator_id !== requesterId && meta.includes('"scope":"personal"')) return false;
-        if (!requesterId && meta.includes('"scope":"personal"')) return false;
-        return true;
-      });
-      return all.sort((a, b) => b.created_at - a.created_at).slice(0, limit);
+      const all = Array.from(tables.dtus.values()).filter(d =>
+        !filterKind || d.kind === filterKind);
+      return all.sort((a, b) => b.created_at - a.created_at).slice(0, limit)
+        .map(d => ({ id: d.id, kind: d.kind, title: d.title, creator_id: d.creator_id,
+          created_at: d.created_at,
+          _match: `${d.title} ${d.meta_json}`.toLowerCase().includes(pattern) ? 1 : 0,
+          _mk0: markerArray(d.meta_json), _lex0: 0,
+          _col_creator_id: d.creator_id, _col_type: d.kind }));
     }
-    if (sql.startsWith("SELECT type AS kind, COUNT(*) AS n FROM dtus")) {
-      const requesterId = args[0] || null;
-      const counts = {};
-      for (const d of tables.dtus.values()) {
-        if (requesterId && d.creator_id !== requesterId && (d.meta_json || "").includes('"scope":"personal"')) continue;
-        if (!requesterId && (d.meta_json || "").includes('"scope":"personal"')) continue;
-        counts[d.kind] = (counts[d.kind] || 0) + 1;
-      }
-      return Object.entries(counts).map(([kind, n]) => ({ kind, n }));
+    if (sql.startsWith("SELECT id, substr(title, 1, 8192) AS _title, SUBSTR(data, 1, 262144) AS data")) {
+      return args.map((id) => tables.dtus.get(id)).filter(Boolean)
+        .map(d => ({ id: d.id, _title: d.title, data: d.meta_json, _len_data: d.meta_json.length }));
     }
-    if (sql.startsWith("SELECT c.parent_id AS id, COUNT(*) AS citations,")) {
-      const [cutoff, limit] = args;
+    if (sql.startsWith("SELECT id, CAST(substr(CAST(type AS BLOB), 1, 512) AS TEXT) AS type, CAST(substr(CAST(creator_id AS BLOB), 1, 512) AS TEXT) AS creator_id, CAST(substr(CAST(data AS BLOB), 1, 65536) AS TEXT) AS data")) {
+      // Raw verification fetch (single id or IN chunk).
+      return args.map((id) => tables.dtus.get(id)).filter(Boolean)
+        .map(d => ({ id: d.id, type: d.kind, creator_id: d.creator_id, data: d.meta_json,
+          _len_data: d.meta_json.length, _lexhard_data: 0 }));
+    }
+    if (sql.startsWith("SELECT id, substr(type, 1, 256) AS kind,")) {
+      // Facets post-filter projected rows through the unified predicate.
+      const limit = args[args.length - 1];
+      return Array.from(tables.dtus.values())
+        .sort((a, b) => b.created_at - a.created_at)
+        .slice(0, limit)
+        .map(d => ({ id: d.id, kind: d.kind, _mk0: markerArray(d.meta_json), _lex0: 0, _col_creator_id: d.creator_id, _col_type: d.kind }));
+    }
+    if (sql.startsWith("SELECT id, substr(title, 1, 512) AS title, substr(type, 1, 256) AS kind,")) {
+      // Trending visibility scan.
+      const limit = args[args.length - 1];
+      return Array.from(tables.dtus.values())
+        .sort((a, b) => String(b.id).localeCompare(String(a.id)))
+        .slice(0, limit)
+        .map(d => ({ id: d.id, title: d.title, kind: d.kind, creator_id: d.creator_id,
+          _mk0: markerArray(d.meta_json), _lex0: 0, _col_creator_id: d.creator_id, _col_type: d.kind }));
+    }
+    if (sql.startsWith("SELECT parent_id AS id, COUNT(*) AS citations")) {
+      const [cutoff, ...ids] = args;
       const counts = {};
       for (const c of tables.dtu_citations.values()) {
-        if (c.created_at <= cutoff) continue;
+        if (c.created_at <= cutoff || !ids.includes(c.parent_id)) continue;
         counts[c.parent_id] = (counts[c.parent_id] || 0) + 1;
       }
-      return Object.entries(counts).map(([id, n]) => {
-        const d = tables.dtus.get(id);
-        return { id, citations: n, title: d?.title, kind: d?.kind, creator_id: d?.creator_id };
-      }).sort((a, b) => b.citations - a.citations).slice(0, limit);
+      return Object.entries(counts).map(([id, citations]) => ({ id, citations }));
     }
     return [];
   }

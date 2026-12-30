@@ -77,7 +77,8 @@ test("SDK discovery and registered recipe execution agree with the builtin dispa
   const { tools } = await client.listTools();
   assert.ok(tools.some((tool) => tool.name === "concord.recipes.run"));
   const list = { name: "concord.recipes.list", arguments: MCP_READ_ONLY.list_recipes };
-  assert.equal((await client.callTool(list)).isError, true);
+  // Recipes are free deterministic demos: anonymous list succeeds, rate-limited per caller.
+  assert.equal((await client.callTool(list)).isError, false);
   const send = left.send.bind(left);
   left.send = (message, options) => send(message, { ...options, authInfo: { actor: { userId: "recipe-test" } } });
   const read = async (request) => {

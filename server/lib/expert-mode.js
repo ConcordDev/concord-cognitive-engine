@@ -29,6 +29,15 @@
 
 import { brainChat, provenanceFrom } from "./byo-router.js";
 import { TASK_PROMPTS } from "./prompt-registry.js";
+import {
+  privateDtuHiddenFrom, realRequesterId, dtuMarkerProjection,
+  dtuScanBudget, dtuMarkerBytes, normalizeMarkerValues,
+  dtuScanSuspectLevel,
+  DTU_VERIFY_WORK_BYTES, dtuVerifyWorkBudget,
+  dtuStructuralWorkExpr, dtuEstimatedVerifyWork, dtuAllocationWork,
+  dtuFairAllocationOrder,
+  ensureDtuStructuralFunction,
+} from "./dtu-read-access.js";
 
 // System prompt centralized in prompt-registry.js. Edit there.
 const EXPERT_SYSTEM_PROMPT = TASK_PROMPTS.expertMode();
@@ -128,103 +137,211 @@ export function citationDomainsFor(family) {
   return SOLVER_CITATION_DOMAINS[String(family).toLowerCase()] || [];
 }
 
-/**
- * Column-aware SQL fragments for the `dtus` table. Production's `dtus` has NO `scope` column (scope lives in
- * the `data` JSON blob, same derivation as domains/dtus.js: data.scope -> data.meta.scope -> visibility), so the
- * lookup derives it instead of selecting a column that is not there. A DB that does have a `scope` column
- * (tests, older/newer schemas) uses it directly. Never throws: unknown shape falls back to safe defaults.
- */
-function dtuColumnExprs(db) {
-  let cols;
-  try { cols = new Set(db.prepare("PRAGMA table_info(dtus)").all().map((c) => c.name)); } catch { cols = new Set(); }
-  const jsonOf = cols.has("data") ? "data" : cols.has("meta_json") ? "meta_json" : null;
-  const j = (path) => (jsonOf ? `(CASE WHEN json_valid(${jsonOf}) THEN json_extract(${jsonOf}, '${path}') END)` : "NULL");
-  const visScope = cols.has("visibility")
-    ? "(CASE LOWER(COALESCE(visibility, '')) WHEN 'public' THEN 'public' WHEN 'marketplace' THEN 'public' ELSE NULL END)"
-    : "NULL";
-  const scope = cols.has("scope")
-    ? "COALESCE(scope, 'personal')"
-    : `LOWER(COALESCE(${j("$.scope")}, ${j("$.meta.scope")}, ${visScope}, 'personal'))`;
-  const content = cols.has("content") ? "content" : `COALESCE(${j("$.content")}, ${j("$.human.summary")}, ${j("$.summary")}, '')`;
-  const creator = cols.has("creator_id") ? "creator_id" : cols.has("owner_user_id") ? "owner_user_id" : "NULL";
-  return {
-    scope, content, creator,
-    provider: cols.has("minted_by_provider") ? "minted_by_provider" : "NULL",
-    model: cols.has("minted_by_model") ? "minted_by_model" : "NULL",
-    lens: cols.has("lens_id") ? "LOWER(COALESCE(lens_id, 'unknown'))" : "'unknown'",
-    created: cols.has("created_at") ? "created_at" : "id",
-  };
-}
-
 export function gatherSourcesForQuery(db, opts = {}) {
   if (!db || !opts.query) return [];
   const q = String(opts.query).toLowerCase().slice(0, 200);
   const limit = Math.min(20, opts.limit || 8);
-  const userId = opts.userId || null;
-
-  // Tokenise to 3+ char alphabetic terms for LIKE pattern matching.
-  // Real production would use FTS5; this is "good enough" for the
-  // first wire-up and matches the existing search-dtus substrate
-  // shape.
+  const userId = realRequesterId(opts.userId);
   const terms = Array.from(new Set(
     q.split(/[^a-z0-9]+/i).filter(w => w.length >= 3).slice(0, 8)
   ));
   if (terms.length === 0) return [];
-
   const domains = Array.isArray(opts.domains) ? opts.domains : null;
   if (domains && domains.length === 0) return [];
-  const x = dtuColumnExprs(db);
 
-  // Build a CASE that scores rows by how many terms appear in title+content.
-  // The same per-term clauses also gate the WHERE via OR-across-terms so we
-  // never need a full table scan: at least one term must match for a row to
-  // be considered, but no single term has to be "the first" one.
+  let cols;
+  try { cols = new Set(db.prepare("PRAGMA table_info(dtus)").all().map((c) => c.name)); }
+  catch { return []; }
+  if (!cols.has("id") || !cols.has("title")) return [];
+  const blobCols = ["data", "content", "body_json", "metadata_json"].filter((c) => cols.has(c));
+  const projection = dtuMarkerProjection(cols, "");
+  const creatorExpr = cols.has("creator_id") ? "substr(creator_id, 1, 256) AS creator_id"
+    : cols.has("owner_user_id") ? "substr(owner_user_id, 1, 256) AS creator_id" : "NULL AS creator_id";
+  const providerExpr = cols.has("minted_by_provider") ? "substr(minted_by_provider, 1, 256) AS minted_by_provider" : "NULL AS minted_by_provider";
+  const modelExpr = cols.has("minted_by_model") ? "substr(minted_by_model, 1, 256) AS minted_by_model" : "NULL AS minted_by_model";
+  const lensExpr = cols.has("lens_id") ? "LOWER(COALESCE(lens_id, 'unknown'))" : "'unknown'";
+
+  // Match/score on title + every blob home. SQLite LIKE is ASCII
+  // case-insensitive, so no LOWER() copy of a 20KB blob per term.
+  // Marker values are projected in SQL; full blobs are fetched only
+  // for the visible sources actually returned.
+  const textCols = ["title", ...blobCols];
+  // Recall/score bounded to the first 64KB of each home.
   const scoreCases = terms.map(() =>
-    `(CASE WHEN LOWER(title) LIKE ? OR LOWER(${x.content}) LIKE ? THEN 1 ELSE 0 END)`
+    `(CASE WHEN ${textCols.map((c) => `substr(${c}, 1, 65536) LIKE ?`).join(" OR ")} THEN 1 ELSE 0 END)`
   ).join(" + ");
-  const matchClauses = terms.map(() =>
-    `LOWER(title) LIKE ? OR LOWER(${x.content}) LIKE ?`
-  ).join(" OR ");
-  const scoreArgs = terms.flatMap(t => [`%${t}%`, `%${t}%`]);
-  const matchArgs = terms.flatMap(t => [`%${t}%`, `%${t}%`]);
-
-  const domainSel = domains ? `, ${x.lens} AS lens_id` : "";
-  const domainWhere = domains ? ` AND ${x.lens} IN (${domains.map(() => "?").join(",")})` : "";
+  const termArgs = terms.flatMap((t) => textCols.map(() => `%${t}%`));
+  const domainWhere = domains ? ` AND ${lensExpr} IN (${domains.map(() => "?").join(",")})` : "";
   const domainArgs = domains ? domains.map((d) => String(d).toLowerCase()) : [];
-  const select = `SELECT id, title,
-             SUBSTR(COALESCE(${x.content}, ''), 1, 240) AS snippet,
-             ${x.provider} AS minted_by_provider, ${x.model} AS minted_by_model,
-             ${x.creator} AS creator_id, ${x.scope} AS scope${domainSel},
-             ${scoreCases} AS score
-      FROM dtus`;
-  let sql, args;
-  if (userId && opts.includeUserPrivate !== false) {
-    sql = `
-      ${select}
-      WHERE (
-        (${x.scope} IN ('public', 'published', 'global'))
-        OR ${x.creator} = ?
-      )
-      AND (${matchClauses})${domainWhere}
-      ORDER BY score DESC, ${x.created} DESC
-      LIMIT ?
-    `;
-    args = [...scoreArgs, userId, ...matchArgs, ...domainArgs, limit];
-  } else {
-    sql = `
-      ${select}
-      WHERE ${x.scope} IN ('public', 'published', 'global')
-      AND (${matchClauses})${domainWhere}
-      ORDER BY score DESC, ${x.created} DESC
-      LIMIT ?
-    `;
-    args = [...scoreArgs, ...matchArgs, ...domainArgs, limit];
-  }
-
+  const viewer = userId && opts.includeUserPrivate !== false ? userId : null;
+  const budget = dtuScanBudget({ anon: !viewer, rows: 10000 });
   try {
-    return db.prepare(sql).all(...args);
+    const markerSelect = projection.selectExprs.length
+      ? ", " + projection.selectExprs.join(", ") : "";
+    // No SQL ORDER BY (sorter would evaluate LIKE + extraction
+    // for every match before any deadline check): scan lazily,
+    // collect scan-visible, rank in JS, raw-verify in rank order.
+    // Fixed corpus window (domain filter only): match/score is a
+    // computed column, so truncated/timing never oracle whether
+    // the query matches hidden rows.
+    // Whole-row structural work, same deterministic basis as
+    // search: pad-first keys / array elements charge wherever
+    // they sit in any home.
+    const densityExpr = dtuStructuralWorkExpr(cols, "",
+      ensureDtuStructuralFunction(db));
+    const stmt = db.prepare(`
+      SELECT id, substr(title, 1, 512) AS title, ${creatorExpr}, ${providerExpr}, ${modelExpr},
+             ${lensExpr} AS lens_id, ${cols.has("created_at") ? "substr(created_at, 1, 64) AS created_at" : "NULL AS created_at"},
+             ${scoreCases} AS score, (${densityExpr}) AS _structural${markerSelect}
+      FROM dtus
+      ${domainWhere ? "WHERE 1 = 1" + domainWhere : ""}
+      LIMIT ?
+    `);
+    const scanVisible = [];
+    const suspects = [];
+    let truncated = false;
+    let markerBytes = 0;
+    let windowBytes = 0;
+    let estimatedWork = 0;
+    let i = 0;
+    for (const r of stmt.iterate(...termArgs, ...domainArgs, budget.rows + 1)) {
+      if (i >= budget.rows) { truncated = true; break; }
+      if (windowBytes > DTU_VERIFY_WORK_BYTES) { truncated = true; break; }
+      // Deterministic scan caps only (rows/bytes/markers):
+      // truncated derives from estimated window work below,
+      // never wall-clock, and the scan never breaks before
+      // a legit row later in the fixed window.
+      i++;
+      windowBytes += r._blob_bytes || 0;
+      estimatedWork += dtuEstimatedVerifyWork(r._structural, r._blob_bytes);
+      markerBytes += dtuMarkerBytes(r);
+      if (markerBytes > budget.maxMarkerBytes) { truncated = true; break; }
+      if (!r.score) continue;
+      const cand = projection.candidate(r);
+      const display = {
+        id: r.id, title: r.title, creator_id: r.creator_id,
+        minted_by_provider: r.minted_by_provider,
+        minted_by_model: r.minted_by_model, lens_id: r.lens_id,
+        created_at: r.created_at, score: r.score,
+        _alloc: dtuAllocationWork(r._structural, r._blob_bytes),
+      };
+      if (!privateDtuHiddenFrom(cand, viewer)) { scanVisible.push(display); continue; }
+      const level = dtuScanSuspectLevel(cand, viewer);
+      if (level > 0) suspects.push({ row: display, level });
+    }
+    const rank = (a, b) => b.score - a.score
+      || String(b.created_at || "").localeCompare(String(a.created_at || ""))
+      || String(b.id).localeCompare(String(a.id));
+    scanVisible.sort(rank);
+    suspects.sort((a, b) => b.level - a.level || rank(a.row, b.row));
+    const picked = [];
+    const verifyQueue = [...scanVisible, ...suspects.map((x) => x.row)];
+    // Same deterministic truncated basis as search: corpus/
+    // window heaviness against the shared work budget.
+    if (windowBytes > DTU_VERIFY_WORK_BYTES) truncated = true;
+    // Same token budget as search (anon/owner
+    // many-keys corpus truncates honestly, shape uniform).
+    const workBudget = dtuVerifyWorkBudget();
+    workBudget.tokens = viewer ? 1500000 : 600000;
+    const tokenBudget = workBudget.tokens;
+    // Heavy window: deterministic fair allocation,
+    // same basis as search — served count identical cold,
+    // cache-warm, and permuted; legit light row always fits.
+    let allocation = Infinity;
+    let allocationSkipped = false;
+    if (estimatedWork > tokenBudget / 8) {
+      // Allocated set verifies under a token allowance scaled
+      // to the allocation, not the wall clock: a legit oversize
+      // row's actual token charge must not starve the next
+      // allocated row nondeterministically.
+      workBudget.tokens = tokenBudget * 4;
+      // Allocation is a deterministic token budget for
+      // anon and owner alike (owner allocation is 4x the
+      // larger owner budget, so own rows are not starved): no
+      // wall deadline ever cuts verification, so served
+      // count/truncated are identical cold, cache-warm and
+      // under load. Fair order guarantees a legit oversize
+      // row (newest/oldest/middle) allocates early.
+      allocation = viewer ? tokenBudget * 4 : tokenBudget;
+      const fair = dtuFairAllocationOrder(verifyQueue,
+        (entry) => entry._alloc);
+      verifyQueue.length = 0;
+      verifyQueue.push(...fair);
+    }
+    for (let q = 0; q < verifyQueue.length; q += 16) {
+      if (picked.length >= limit) break;
+      const chunk = [];
+      for (const entry of verifyQueue.slice(q, q + 16)) {
+        const charge = entry._alloc || 0;
+        if (charge > allocation) { allocationSkipped = true; continue; }
+        allocation -= charge;
+        chunk.push(entry);
+      }
+      if (!chunk.length) continue;
+      const verifiedMap = projection.verifyMany(
+        db, chunk.map((r) => r.id),
+        { workBudget,
+          // Verification is token-budget bounded and never
+          // wall-cut, anon or owner, light or heavy window:
+          // served set and truncated are deterministic.
+          deadlineMs: Infinity });
+      for (const r of chunk) {
+        if (picked.length >= limit) break;
+        const verified = verifiedMap.get(r.id);
+        if (!verified || privateDtuHiddenFrom(verified, viewer)) continue;
+        const scopeVals = normalizeMarkerValues(verified.scope);
+        const visVals = normalizeMarkerValues(verified.visibility);
+        let scope = scopeVals[0] || visVals[0] || "global";
+        if (scope === "marketplace" || scope === "published") scope = "public";
+        picked.push({ row: r, scope });
+      }
+    }
+    // Deterministic truncated, same basis as search: estimated
+    // whole-window work past the token budget, independent of
+    // match, cache state, timing, or how many sources picked.
+    if (estimatedWork > tokenBudget || allocationSkipped) truncated = true;
+    // scanned is corpus-window based, never match-count based.
+    let scanned = 0;
+    try {
+      const row = db.prepare(
+        `SELECT COUNT(*) AS c FROM (SELECT 1 FROM dtus ${domainWhere ? "WHERE 1 = 1" + domainWhere : ""} LIMIT ?)`,
+      ).get(...domainArgs, budget.rows + 1);
+      scanned = Math.min(row?.c ?? 0, budget.rows);
+      if ((row?.c ?? 0) > budget.rows) truncated = true;
+    } catch { /* scanned stays 0 */ }
+
+    // Snippets for visible sources only, bounded in SQL. A JSON blob
+    // home contributes its human summary, not raw JSON.
+    const snippetById = new Map();
+    if (picked.length && blobCols.length) {
+      const snippetExprs = blobCols.map((c) =>
+        `(CASE WHEN json_valid(${c}) THEN COALESCE(json_extract(${c}, '$.content'),`
+        + ` json_extract(${c}, '$.human.summary'), json_extract(${c}, '$.summary'),`
+        + ` json_extract(${c}, '$.text'), SUBSTR(${c}, 1, 240))`
+        + ` ELSE SUBSTR(${c}, 1, 240) END)`);
+      try {
+        const fetched = db.prepare(`
+          SELECT id, SUBSTR(COALESCE(${snippetExprs.join(", ")}, ''), 1, 240) AS snippet
+          FROM dtus WHERE id IN (${picked.map(() => "?").join(",")})
+        `).all(...picked.map((p) => p.row.id));
+        for (const f of fetched) snippetById.set(f.id, f.snippet);
+      } catch { /* snippet degrades to empty */ }
+    }
+    const out = picked.map(({ row: r, scope }) => ({
+      id: r.id,
+      title: r.title,
+      snippet: snippetById.get(r.id) || "",
+      minted_by_provider: r.minted_by_provider,
+      minted_by_model: r.minted_by_model,
+      creator_id: r.creator_id,
+      scope,
+      ...(domains ? { lens_id: r.lens_id } : {}),
+      score: r.score,
+    }));
+    out.truncated = truncated === true;
+    out.scanned = scanned;
+    return out;
   } catch {
-    // dtus table absent or schema differs — return empty list.
     return [];
   }
 }
@@ -291,6 +408,7 @@ export async function expertAnswer({ db, userId, query, opts = {} }) {
       provider: null,
       model: null,
       citationsRecorded: 0,
+      truncated: gathered.truncated === true,
     };
   }
 
@@ -305,35 +423,18 @@ export async function expertAnswer({ db, userId, query, opts = {} }) {
   });
 
   if (!r.ok) {
-    return { ok: false, error: r.error || "brain_failed", sources };
+    return { ok: false, error: r.error || "brain_failed", sources, citationsRecorded: 0,
+      ...(gathered.truncated ? { truncated: true } : {}) };
   }
 
   const answer = reconcileGroundedAnswer(r.text);
 
-  // Best-effort: record a citation for each source the answer references
-  // (we detect [N] markers). The royalty cascade pays the source's
-  // creator on the next purchase that ancestors them. Web pages are not
-  // DTUs — citing web_<hash> would write a parent that does not exist.
-  const refs = extractCitationIndices(answer);
-  let citationsRecorded = 0;
-  for (const idx of refs) {
-    const s = sources[idx - 1];
-    if (!s || !s.id || s.creator_id === userId) continue; // never self-cite
-    if (s.origin === "web" || s.scope === "web") continue;
-    try {
-      // Lazy import — registerCitation lives in the royalty-cascade
-      // module which has its own dependency chain.
-      const { registerCitation } = await import("../economy/royalty-cascade.js");
-      const result = await registerCitation(db, {
-        parentDtuId: s.id,
-        citingDtuId: null, // expert-mode answers aren't (yet) DTUs themselves
-        citerId: userId,
-        kind: "expert_mode_reference",
-        parentDtu: { visibility: s.scope, creator_id: s.creator_id, id: s.id },
-      });
-      if (result?.ok) citationsRecorded++;
-    } catch { /* royalty-cascade not wired in this test env */ }
-  }
+  // citationsRecorded is honestly 0: registerCitation requires a real
+  // child DTU id + creator ids, and an expert-mode answer is not a DTU.
+  // The previous call passed mismatched argument names, so it never
+  // recorded anything while implying it might; writing synthetic
+  // lineage rows (or any row for an anonymous caller) would be worse.
+  const citationsRecorded = 0;
 
   return {
     ok: true,
@@ -359,6 +460,7 @@ export async function expertAnswer({ db, userId, query, opts = {} }) {
     provider: r.provider,
     model: r.model,
     citationsRecorded,
+    truncated: gathered.truncated === true,
     ...provenanceFrom(r),
   };
 }

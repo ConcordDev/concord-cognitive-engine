@@ -2,6 +2,7 @@
 //
 // Phase 6c — macros for cross-lens discovery.
 
+import { viewerIdFromCtx } from "../lib/dtu-read-access.js";
 import {
   searchDtus,
   semanticSearchDtus,
@@ -18,9 +19,10 @@ export default function registerDiscoveryMacros(register) {
       lens: input.lens || input.lensHint || null,
       // mine:true scopes to the caller's OWN DTUs ("search my archive"); else
       // search the whole visible corpus.
-      creatorId: input.mine ? (ctx?.actor?.userId || null) : input.creatorId,
+      creatorId: input.mine ? viewerIdFromCtx(ctx) : input.creatorId,
       limit: input.limit,
-      requesterId: ctx?.actor?.userId || null,
+      requesterId: viewerIdFromCtx(ctx),
+      stateDtus: ctx?.state?.dtus || ctx?.STATE?.dtus || null,
       // K1: forward real search phases (searching → reranking) to the caller's
       // macro:stage stream when run via /api/lens/run.
       onStage: ctx?.emitMacroStage,
@@ -36,12 +38,14 @@ export default function registerDiscoveryMacros(register) {
   register("discovery", "facets", async (ctx, _input = {}) => {
     const db = ctx?.db;
     if (!db) return { ok: false, reason: "no_db" };
-    return { ok: true, facets: getKindFacets(db, ctx?.actor?.userId || null) };
+    const facets = getKindFacets(db, viewerIdFromCtx(ctx));
+    return { ok: true, facets, ...(facets.truncated ? { truncated: true } : {}) };
   }, { note: "kind counts across the corpus" });
 
   register("discovery", "trending", async (ctx, input = {}) => {
     const db = ctx?.db;
     if (!db) return { ok: false, reason: "no_db" };
-    return { ok: true, trending: getTrending(db, { lookbackS: input.lookbackS, limit: input.limit }) };
+    const trending = getTrending(db, { lookbackS: input.lookbackS, limit: input.limit, requesterId: viewerIdFromCtx(ctx) });
+    return { ok: true, trending, ...(trending.truncated ? { truncated: true } : {}) };
   }, { note: "DTUs with high recent citation activity" });
 }

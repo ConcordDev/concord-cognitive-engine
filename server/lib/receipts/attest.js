@@ -329,7 +329,10 @@ function verifySignature(receipt, keys = null) {
     return { valid: false, reason: "missing_signature" };
   }
   if (block.signature == null) {
-    return { valid: false, reason: typeof block.reason === "string" && block.reason ? block.reason : "unsigned" };
+    // Never echo an attacker-supplied reason verbatim: only the known
+    // unsigned reasons this service itself stamps pass through.
+    const known = new Set([UNSIGNED_MISSING, UNSIGNED_INVALID, "missing_declaration", "client_unsigned_no_device_key"]);
+    return { valid: false, reason: known.has(block.reason) ? block.reason : "unsigned" };
   }
   if (block.canon && block.canon !== CANON) return { valid: false, reason: "unsupported_canon" };
   if (block.alg && block.alg !== ALG) return { valid: false, reason: "unsupported_alg" };
@@ -346,7 +349,7 @@ function verifySignature(receipt, keys = null) {
   }
   const map = keys || publishedPublicKeys();
   const keyId = typeof block.keyId === "string" ? block.keyId : "";
-  const pubB64 = map[keyId];
+  const pubB64 = Object.prototype.hasOwnProperty.call(map, keyId) ? map[keyId] : null;
   if (!pubB64) return { valid: false, reason: "unknown_key" };
   try {
     const raw = Buffer.from(pubB64, "base64");

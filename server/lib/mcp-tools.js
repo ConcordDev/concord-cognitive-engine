@@ -1042,17 +1042,21 @@ function rowToDtu(row) {
 // content_type/content and no type/status/body_json/tags_json/
 // visibility/updated_at at all), so search/get/list/compress threw
 // on the runtime shape. Resolve the table's actual columns from
-// PRAGMA once per db handle and build each SELECT from the plan,
-// aliasing back to the historical output names so result rows keep
-// their shape on either lineage.
+// PRAGMA per db handle (schema signature re-read every call, so
+// a column added after the first call invalidates the cached
+// plan) and build each SELECT from the plan, aliasing back to
+// the historical output names so result rows keep their shape
+// on either lineage.
 const _dtuShapeCache = new WeakMap();
 function _dtuShape(db) {
-  let cached = _dtuShapeCache.get(db);
-  if (cached) return cached;
   let names = new Set();
   try { names = new Set(db.prepare(`PRAGMA table_info(dtus)`).all().map((r) => r.name)); }
   catch { /* leave empty — every optional column reads as absent */ }
+  const signature = [...names].sort().join("\u0001");
+  let cached = _dtuShapeCache.get(db);
+  if (cached && cached.signature === signature) return cached;
   cached = {
+    signature,
     names,
     kindCol: names.has("type") ? "type" : names.has("content_type") ? "content_type" : null,
     bodyCol: names.has("content") ? "content" : names.has("data") ? "data" : null,

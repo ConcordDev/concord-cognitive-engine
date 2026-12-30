@@ -21,6 +21,9 @@ export default function registerReasonMacros(register) {
         ? citationIds.map((c) => (typeof c === "object" && c ? c.id : c))
         : [],
       requesterId: ctx?.actor?.userId || null,
+      // No real account = anonymous: deterministic verdict only, no
+      // council/proof spend, nothing minted or saved.
+      anonymous: !(ctx?.actor?.userId && ctx.actor.userId !== "anon" && ctx.actor.userId !== "anonymous"),
       useCouncil: input.useCouncil !== false,
       useProof: input.useProof !== false,
       // Honest ConKay HUD beats: emit a real `macro:stage` at each phase the

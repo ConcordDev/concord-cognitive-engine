@@ -282,6 +282,8 @@ const PUBLIC_PATHS = new Set([
   // Public proof page: static verified claims with code basis, no auth.
   '/proof',
   '/.well-known/concord-receipt-keys.json',
+  '/.well-known/oauth-protected-resource', // MCP OAuth discovery (RFC 9728): public JSON, never a login redirect
+  '/.well-known/oauth-authorization-server', // MCP OAuth discovery (RFC 8414): public JSON, never a login redirect
   '/login',
   '/login/2fa',     // FIX-settings-005: the 2FA challenge id arrives via ?challenge= and the session cookie is only set BY this page — it must be public like /reset-password
   '/register',
