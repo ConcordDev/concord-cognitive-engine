@@ -27,6 +27,7 @@
  */
 
 import { createHash } from "crypto";
+import { purgePreviewCache } from "./launch-protection.js";
 
 // ── Block Categories ───────────────────────────────────────────────────────
 
@@ -470,6 +471,7 @@ export function checkAutoHide(STATE, contentId) {
         media.moderationStatus = "auto_hidden";
         media.privacy = "private";
         media.updatedAt = new Date().toISOString();
+        void purgePreviewCache(contentId).catch(() => {});
       }
     }
     return { hidden: true, reportCount };

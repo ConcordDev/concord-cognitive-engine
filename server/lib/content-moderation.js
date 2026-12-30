@@ -14,6 +14,7 @@
  */
 
 import { randomUUID } from "node:crypto";
+import { purgePreviewCache } from "./launch-protection.js";
 
 // ── Constants ─────────────────────────────────────────────────────────────
 
@@ -595,6 +596,7 @@ function removeContent(STATE, contentId, contentType, moderatorId, reason) {
     dtu.privacy = "removed";
     dtu.moderationStatus = "removed";
     dtu.updatedAt = new Date().toISOString();
+    void purgePreviewCache(contentId).catch(() => {});
   }
 
   // For regular DTUs
@@ -620,6 +622,7 @@ function restrictContent(STATE, contentId, contentType) {
     dtu.privacy = "private";
     dtu.moderationStatus = "restricted";
     dtu.updatedAt = new Date().toISOString();
+    void purgePreviewCache(contentId).catch(() => {});
   }
 
   if (STATE.dtus && STATE.dtus.has(contentId)) {

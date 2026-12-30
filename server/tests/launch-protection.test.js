@@ -7,15 +7,44 @@ import Database from "better-sqlite3";
 import { createHash } from "node:crypto";
 import express from "express";
 import createMediaRouter from "../routes/media.js";
-import { createMediaDTU } from "../lib/media-dtu.js";
+import { createMediaDTU, updateMediaDTU } from "../lib/media-dtu.js";
 import {
   PUBLIC_AUDIO_CACHE_CONTROL,
   capacityGateEnabled,
   founderStats,
   joinWaitlist,
+  purgePreviewCache,
 } from "../lib/launch-protection.js";
 import createLaunchProtectionRouter from "../routes/launch-protection.js";
 import { up as waitlistUp } from "../migrations/563_launch_waitlist.js";
+import { submitReport, resolveReport } from "../lib/content-moderation.js";
+import { checkAutoHide } from "../lib/content-guard.js";
+
+// Live purge sink: a real local HTTP server named by the env var the
+// production call sites read, so a pin proves the void call fired.
+async function withPurgeSink(fn) {
+  const bodies = [];
+  const sink = express();
+  sink.use(express.json());
+  sink.post("/purge", (req, res) => { bodies.push(req.body); res.json({ ok: true }); });
+  const previous = process.env.CONCORD_PREVIEW_CACHE_PURGE_URL;
+  try {
+    return await withServer(sink, async (base) => {
+      process.env.CONCORD_PREVIEW_CACHE_PURGE_URL = `${base}/purge`;
+      const waitForPurges = async (count) => {
+        const deadline = Date.now() + 3000;
+        while (bodies.length < count && Date.now() < deadline) {
+          await new Promise((resolve) => setTimeout(resolve, 10));
+        }
+        assert.equal(bodies.length, count, `expected ${count} purge call(s), got ${bodies.length}`);
+      };
+      return await fn(bodies, waitForPurges);
+    });
+  } finally {
+    if (previous === undefined) delete process.env.CONCORD_PREVIEW_CACHE_PURGE_URL;
+    else process.env.CONCORD_PREVIEW_CACHE_PURGE_URL = previous;
+  }
+}
 
 async function withServer(app, fn) {
   const server = app.listen(0);
@@ -170,6 +199,120 @@ describe("launch protection: public audio caching", () => {
       await anon.arrayBuffer();
     });
   });
+  it("public preview cache lifetime is short and exact", () => {
+    assert.equal(
+      PUBLIC_AUDIO_CACHE_CONTROL,
+      "public, max-age=300, s-maxage=3600, stale-while-revalidate=300",
+    );
+  });
+
+  it("privatizing through the update path closes the preview at once", async () => {
+    const { app, mediaDTU, STATE } = appFor();
+    await withServer(app, async (base) => {
+      const url = `${base}/api/media/${mediaDTU.id}/preview`;
+      const before = await fetch(url);
+      assert.equal(before.status, 200);
+      assert.equal(before.headers.get("cache-control"), PUBLIC_AUDIO_CACHE_CONTROL);
+      await before.arrayBuffer();
+      const updated = updateMediaDTU(STATE, mediaDTU.id, "owner-1", { privacy: "private" });
+      assert.equal(updated.ok, true);
+      const after = await fetch(url);
+      assert.equal(after.status, 404);
+      assert.equal(after.headers.get("cache-control"), "private, no-store");
+      await after.arrayBuffer();
+    });
+  });
+
+  it("preview purge is a no-op unless configured, and never throws", async () => {
+    assert.deepEqual(await purgePreviewCache("media-1", { env: {} }), { ok: true, skipped: true });
+    const calls = [];
+    const result = await purgePreviewCache("media 1", {
+      env: { CONCORD_PREVIEW_CACHE_PURGE_URL: "https://cache.example.test/purge" },
+      fetchImpl: async (url, init) => { calls.push([url, init]); return { ok: true, status: 200 }; },
+    });
+    assert.deepEqual(result, { ok: true, skipped: false });
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0][0], "https://cache.example.test/purge");
+    assert.deepEqual(JSON.parse(calls[0][1].body), { paths: ["/api/media/media%201/preview"] });
+    const failed = await purgePreviewCache("media-1", {
+      env: { CONCORD_PREVIEW_CACHE_PURGE_URL: "https://cache.example.test/purge" },
+      fetchImpl: async () => { throw new Error("down"); },
+      logger: { warn() {} },
+    });
+    assert.equal(failed.ok, false);
+    // A throwing logger must not turn the best-effort purge into a rejection.
+    const throwingLogger = { warn() { throw new Error("logger down"); } };
+    const loggerFailed = await purgePreviewCache("media-1", {
+      env: { CONCORD_PREVIEW_CACHE_PURGE_URL: "https://cache.example.test/purge" },
+      fetchImpl: async () => { throw new Error("down"); },
+      logger: throwingLogger,
+    });
+    assert.equal(loggerFailed.ok, false);
+    const invalidEndpoint = await purgePreviewCache("media-1", {
+      env: { CONCORD_PREVIEW_CACHE_PURGE_URL: "not a url" },
+      logger: throwingLogger,
+    });
+    assert.deepEqual(invalidEndpoint, { ok: false, skipped: false, error: "invalid purge endpoint" });
+  });
+
+  it("moderator removal purges the preview cache", async () => {
+    const { mediaDTU, STATE } = appFor();
+    await withPurgeSink(async (bodies, waitForPurges) => {
+      const { report } = submitReport(STATE, {
+        reporterId: "reporter-1", contentId: mediaDTU.id, contentType: "media",
+        category: "copyright", reason: "takedown",
+      });
+      assert.equal(resolveReport(STATE, report.id, "moderator-1", { action: "remove" }).ok, true);
+      await waitForPurges(1);
+      assert.deepEqual(bodies, [{ paths: [`/api/media/${mediaDTU.id}/preview`] }]);
+      assert.equal(mediaDTU.privacy, "removed");
+    });
+  });
+
+  it("moderator restriction purges the preview cache", async () => {
+    const { mediaDTU, STATE } = appFor();
+    await withPurgeSink(async (bodies, waitForPurges) => {
+      const { report } = submitReport(STATE, {
+        reporterId: "reporter-1", contentId: mediaDTU.id, contentType: "media",
+        category: "copyright", reason: "takedown",
+      });
+      assert.equal(resolveReport(STATE, report.id, "moderator-1", { action: "restrict" }).ok, true);
+      await waitForPurges(1);
+      assert.deepEqual(bodies, [{ paths: [`/api/media/${mediaDTU.id}/preview`] }]);
+      assert.equal(mediaDTU.privacy, "private");
+    });
+  });
+
+  it("auto-hide purges the preview cache", async () => {
+    const { mediaDTU, STATE } = appFor();
+    await withPurgeSink(async (bodies, waitForPurges) => {
+      for (const reporterId of ["reporter-1", "reporter-2", "reporter-3"]) {
+        submitReport(STATE, {
+          reporterId, contentId: mediaDTU.id, contentType: "media",
+          category: "spam", reason: "reports",
+        });
+      }
+      assert.deepEqual(checkAutoHide(STATE, mediaDTU.id), { hidden: true, reportCount: 3 });
+      await waitForPurges(1);
+      assert.deepEqual(bodies, [{ paths: [`/api/media/${mediaDTU.id}/preview`] }]);
+      assert.equal(mediaDTU.privacy, "private");
+    });
+  });
+
+  it("preview window changes purge the preview cache", async () => {
+    const { mediaDTU, STATE } = appFor();
+    await withPurgeSink(async (bodies, waitForPurges) => {
+      assert.equal(updateMediaDTU(STATE, mediaDTU.id, "owner-1", { previewSeconds: 12 }).ok, true);
+      await waitForPurges(1);
+      assert.equal(updateMediaDTU(STATE, mediaDTU.id, "owner-1", { previewStartMs: 4000 }).ok, true);
+      await waitForPurges(2);
+      assert.deepEqual(bodies, [
+        { paths: [`/api/media/${mediaDTU.id}/preview`] },
+        { paths: [`/api/media/${mediaDTU.id}/preview`] },
+      ]);
+    });
+  });
+
   it("short WAV with extra chunks is never public-cacheable", async () => {
     // 2 s of PCM (16 kB/s) plus an 8 kB JUNK chunk: the rebuilt preview
     // header makes it byte-shorter while keeping every sample.
