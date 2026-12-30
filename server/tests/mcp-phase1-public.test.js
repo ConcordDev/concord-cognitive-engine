@@ -427,6 +427,21 @@ describe("result shaping", () => {
         && !/priya|nair|patel|zoe|quinn/.test(out), `${t} => ${out}`);
     }
   });
+  it("cure10: single and field tails redact", () => {
+    for (const t of ["count: 3 priya", "valid: yes zoe.quinn",
+      "count: 3 my_title: zoe", "count: 3 title: zoe_quinn",
+      "count: 3 profile/zoe?tab=quinn"]) {
+      const out = shapeMcpResult("concord.dtu.search",
+        { text: t }, null).text;
+      assert.ok(out.includes("[redacted]")
+        && !/priya|zoe|quinn/.test(out), `${t} => ${out}`);
+    }
+    for (const t of ["count: 3 Paris hotels",
+      "count: 3 brown bears sleep", "count: 3 grace period ended"]) {
+      assert.equal(shapeMcpResult("concord.dtu.search",
+        { text: t }, null).text, t, t);
+    }
+  });
   it("placeholder exhaustion never disables pair protection", () => {
     // Every fixed placeholder present as decoy text: the legit
     // value-checked pairs still protect and restore, and the

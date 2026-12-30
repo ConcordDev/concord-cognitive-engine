@@ -233,8 +233,8 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
     const hits = [candidate, `${candidate}.ts`, `${candidate}.tsx`,
       `${candidate}/index.ts`, `${candidate}/index.tsx`]
       .filter(c => keys.has(c)
-        || existsSync(c));
-    return hits.length === 1;
+        || (c !== candidate && existsSync(c)));
+    return hits.length === 1 && keys.has(hits[0]);
   };
   const screenTransitive = (file: string, src: string): boolean => {
     const sf = ts.createSourceFile(file, src, ts.ScriptTarget.Latest,
@@ -246,6 +246,9 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
     const collectFn = (n: ts.Node): void => {
       if (ts.isFunctionDeclaration(n) && n.name) {
         fnNames.add(n.name.text);
+      }
+      if (ts.isCallExpression(n) && ts.isIdentifier(n.expression)) {
+        fnNames.add(n.expression.text);
       }
       if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name)
         && n.initializer && (ts.isArrowFunction(n.initializer)
@@ -332,6 +335,16 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
             && node.expression.expression.text === 'process')) {
           ok = false; return;
         }
+        if (ts.isElementAccessExpression(node)
+          || (ts.isPrefixUnaryExpression(node)
+            && node.operator === ts.SyntaxKind.PlusToken
+            && ts.isIdentifier(node.operand))
+          || (ts.isBinaryExpression(node)
+            && node.operatorToken.kind === ts.SyntaxKind.EqualsToken
+            && (ts.isObjectLiteralExpression(node.left)
+              || ts.isArrayLiteralExpression(node.left)))) {
+          ok = false; return;
+        }
         if (ts.isForOfStatement(node) || ts.isForInStatement(node)
           || ts.isWhileStatement(node) || ts.isDoStatement(node)
           || ts.isIfStatement(node) || ts.isSwitchStatement(node)
@@ -374,22 +387,39 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
               || ts.isStringLiteral(arg.right)))) {
           ok = false; return;
         }
-        if (ts.isIdentifier(arg)
-          && ((ts.isIdentifier(node.expression)
-              && fnNames.has(node.expression.text))
-            || (ts.isParenthesizedExpression(node.expression)
-              && (ts.isArrowFunction(node.expression.expression)
-                || ts.isFunctionExpression(node.expression.expression)
-                ))
-            || (ts.isPropertyAccessExpression(node.expression)
-              && ['fn', 'function', 'handler', 'callback', 'method',
-                'ctor', 'constructor'].includes(
-                node.expression.name.text))
-            || ts.isArrowFunction(node.expression)
-            || ts.isFunctionExpression(node.expression)
-            || ts.isObjectLiteralExpression(node.expression)
-            || ts.isAsExpression(node.expression))) {
-          ok = false; return;
+        if (ts.isIdentifier(arg)) {
+          const unwrap = (e: ts.Expression): ts.Expression =>
+            ts.isParenthesizedExpression(e)
+            || ts.isNonNullExpression(e)
+            || ts.isSatisfiesExpression(e)
+            || ts.isTypeAssertionExpression(e)
+              ? unwrap(e.expression) : e;
+          const base = unwrap(node.expression);
+          const dataProps = ['textures', 'material',
+            'textureTransforms', 'textureColorSpaces',
+            'textureChannels', 'children', 'items', 'records',
+            'values', 'entries', 'keys', 'props', 'state', 'data',
+            'options', 'config', 'settings', 'fields', 'rows',
+            'columns', 'nodes', 'edges', 'parts', 'layers',
+            'tracks', 'frames', 'textureSourceIds', 'current',
+            'ref', 'refs', 'sourceIds', 'ids', 'names', 'labels',
+            'positions', 'colors', 'normals', 'uvs', 'indices',
+            'vertices', 'points', 'segments', 'faces', 'edges'];
+          const baseOk = (ts.isIdentifier(base)
+              && !fnNames.has(base.text))
+            || (ts.isAsExpression(base)
+              && (() => {
+                let inner: ts.Expression = unwrap(base.expression);
+                while (ts.isAsExpression(inner)) {
+                  inner = unwrap(inner.expression);
+                }
+                return ts.isIdentifier(inner)
+                  && !fnNames.has(inner.text);
+              })())
+            || (ts.isPropertyAccessExpression(base)
+              && dataProps.includes(base.name.text))
+            || (ts.isStringLiteral(base) && base.text.length > 0);
+          if (!baseOk) { ok = false; return; }
         }
         if (folded !== null
           && ['constructor', '__proto__', 'prototype'].includes(folded)) {
@@ -407,6 +437,18 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
           && ts.isImportDeclaration(parent)
           && ts.isStringLiteral(parent.moduleSpecifier)
           && parent.moduleSpecifier.text === 'next/dynamic')) {
+        ok = false; return;
+      }
+      if (ts.isBindingElement(node) && ts.isIdentifier(node.name)
+        && ['dynamic', 'Map', 'Set', 'WeakMap', 'WeakSet', 'Date']
+          .includes(node.name.text)) {
+        ok = false; return;
+      }
+      if (ts.isIdentifier(node)
+        && ['dynamic', 'Map', 'Set', 'WeakMap', 'WeakSet', 'Date']
+          .includes(node.text) && parent
+        && ts.isBinaryExpression(parent) && parent.left === node
+        && parent.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
         ok = false; return;
       }
       if (ts.isNamespaceImport(node)
@@ -432,7 +474,7 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
       if (ts.isImportSpecifier(node)
         && ['dynamic', 'Map', 'Set', 'WeakMap', 'WeakSet', 'Date']
           .includes(node.name.text)
-        && node.propertyName?.text !== node.name.text) {
+        ) {
         ok = false; return;
       }
       if (ts.isIdentifier(node)) {
