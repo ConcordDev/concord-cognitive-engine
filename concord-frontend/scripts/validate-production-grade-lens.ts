@@ -232,7 +232,8 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
     const keys = new Set(sources.keys());
     const hits = [candidate, `${candidate}.ts`, `${candidate}.tsx`,
       `${candidate}/index.ts`, `${candidate}/index.tsx`]
-      .filter(c => keys.has(c));
+      .filter(c => keys.has(c)
+        || existsSync(join(root, c)));
     return hits.length === 1;
   };
   const screenTransitive = (file: string, src: string): boolean => {
@@ -241,8 +242,22 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
     let ok = true;
     const banned = new Set(['globalThis', 'global', 'Function',
       'eval', 'Reflect', 'require', 'module']);
+    const fnNames = new Set<string>();
+    const collectFn = (n: ts.Node): void => {
+      if (ts.isFunctionDeclaration(n) && n.name) {
+        fnNames.add(n.name.text);
+      }
+      if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name)
+        && n.initializer && (ts.isArrowFunction(n.initializer)
+          || ts.isFunctionExpression(n.initializer))) {
+        fnNames.add(n.name.text);
+      }
+      n.forEachChild(collectFn);
+    };
+    collectFn(sf);
     const visit = (node: ts.Node, parent?: ts.Node,
-      grand?: ts.Node, fnDepth = 0): void => {
+      grand?: ts.Node, fnDepth = 0,
+      ancestors: ts.Node[] = []): void => {
       if (!ok) return;
       if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
         const spec = node.moduleSpecifier
@@ -295,7 +310,26 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
         }
         if (ts.isTaggedTemplateExpression(node)
           || ts.isAwaitExpression(node)
-          || ts.isClassStaticBlockDeclaration(node)) {
+          || ts.isClassStaticBlockDeclaration(node)
+          || ts.isTemplateExpression(node)
+          || ts.isSpreadAssignment(node)
+          || ts.isSpreadElement(node)) {
+          ok = false; return;
+        }
+        if (ts.isNewExpression(node)
+          && node.arguments?.some(a =>
+            !ts.isArrayLiteralExpression(a)
+            && !ts.isObjectLiteralExpression(a)
+            && !ts.isStringLiteral(a)
+            && !ts.isNumericLiteral(a))) {
+          ok = false; return;
+        }
+        if (ts.isVariableDeclaration(node)
+          && (ts.isObjectBindingPattern(node.name)
+            || ts.isArrayBindingPattern(node.name))
+          && node.initializer
+          && !ts.isObjectLiteralExpression(node.initializer)
+          && !ts.isArrayLiteralExpression(node.initializer)) {
           ok = false; return;
         }
       }
@@ -317,14 +351,19 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
               || ts.isNoSubstitutionTemplateLiteral(
                 arg.expression.expression)
               || ts.isArrayLiteralExpression(
-                arg.expression.expression)))
+                arg.expression.expression)
+              || ['slice', 'substring', 'substr', 'replace', 'join',
+                'fromCharCode', 'charAt', 'concat']
+                .includes(arg.expression.name.text)))
           || (ts.isBinaryExpression(arg) && folded === null
             && (ts.isStringLiteral(arg.left)
               || ts.isStringLiteral(arg.right)))) {
           ok = false; return;
         }
         if (ts.isIdentifier(arg)
-          && (ts.isArrowFunction(node.expression)
+          && ((ts.isIdentifier(node.expression)
+              && fnNames.has(node.expression.text))
+            || ts.isArrowFunction(node.expression)
             || ts.isFunctionExpression(node.expression)
             || ts.isObjectLiteralExpression(node.expression)
             || ts.isAsExpression(node.expression))) {
@@ -334,6 +373,30 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
           && ['constructor', '__proto__', 'prototype'].includes(folded)) {
           ok = false; return;
         }
+      }
+      if ((node as { decorators?: unknown[] }).decorators?.length) {
+        ok = false; return;
+      }
+      if ((ts.isMethodDeclaration(node)
+          || ts.isGetAccessorDeclaration(node)
+          || ts.isSetAccessorDeclaration(node)
+          || ts.isPropertyDeclaration(node))
+        && node.name && ts.isComputedPropertyName(node.name)) {
+        ok = false; return;
+      }
+      if ((ts.isVariableDeclaration(node)
+          || ts.isFunctionDeclaration(node)
+          || ts.isClassDeclaration(node))
+        && node.name && ts.isIdentifier(node.name)
+        && ['dynamic', 'Map', 'Set', 'WeakMap', 'WeakSet', 'Date']
+          .includes(node.name.text)) {
+        ok = false; return;
+      }
+      if (ts.isImportSpecifier(node)
+        && ['dynamic', 'Map', 'Set', 'WeakMap', 'WeakSet', 'Date']
+          .includes(node.name.text)
+        && node.propertyName?.text !== node.name.text) {
+        ok = false; return;
       }
       if (ts.isIdentifier(node)) {
         const isPropName = parent
@@ -377,22 +440,25 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
           && grand.name.text === 'env') {
           // handled by NODE_ENV branch below for mutation
         }
-        if ((node.text === 'NODE_ENV'
-          || node.text.startsWith('NEXT_PUBLIC_')) && parent
+        if (((node.text === 'NODE_ENV'
+            || node.text.startsWith('NEXT_PUBLIC_'))
+          || node.text === 'crypto') && parent
           && ts.isPropertyAccessExpression(parent)
-          && parent.name === node && grand
-          && ((ts.isBinaryExpression(grand) && grand.left === parent
-            && grand.operatorToken.kind
-              !== ts.SyntaxKind.EqualsEqualsEqualsToken
-            && grand.operatorToken.kind
-              !== ts.SyntaxKind.ExclamationEqualsEqualsToken
-            && grand.operatorToken.kind
-              !== ts.SyntaxKind.EqualsEqualsToken
-            && grand.operatorToken.kind
-              !== ts.SyntaxKind.ExclamationEqualsToken)
-            || ts.isDeleteExpression(grand)
-            || ts.isPrefixUnaryExpression(grand)
-            || ts.isPostfixUnaryExpression(grand))) {
+          && parent.name === node
+          && ancestors.some(a =>
+            (ts.isBinaryExpression(a)
+              && a.operatorToken.kind >= ts.SyntaxKind.EqualsToken
+              && a.operatorToken.kind
+                <= ts.SyntaxKind.CaretEqualsToken
+              && a.left.getStart() <= parent.getStart()
+              && parent.getEnd() <= a.left.getEnd())
+            || ((ts.isForInStatement(a) || ts.isForOfStatement(a))
+              && a.initializer.getStart() <= parent.getStart()
+              && parent.getEnd() <= a.initializer.getEnd())
+            || (ts.isDeleteExpression(a)
+              && a.expression === parent)
+            || ts.isPrefixUnaryExpression(a)
+            || ts.isPostfixUnaryExpression(a))) {
           ok = false; return;
         }
       }
@@ -402,7 +468,8 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
         || ts.isConstructorDeclaration(node)
         || ts.isGetAccessorDeclaration(node)
         || ts.isSetAccessorDeclaration(node) ? 1 : 0);
-      node.forEachChild(child => visit(child, node, parent, childDepth));
+      node.forEachChild(child => visit(child, node, parent,
+        childDepth, [...ancestors, node]));
     };
     visit(sf);
     return ok;

@@ -399,6 +399,23 @@ describe("result shaping", () => {
         { text: t }, null).text, t, t);
     }
   });
+  it("cure8: prose prefix and glued identities redact", () => {
+    for (const t of ["count: 3 items priya nair",
+      "count: 3 host.example/zoe", "count: 3;zoe",
+      "count: 3 title: nair", "count: 3 zoe-quinn",
+      "count: 3 taylor swift", "count: 3 written zoe"]) {
+      const out = shapeMcpResult("concord.dtu.search",
+        { text: t }, null).text;
+      assert.ok(out.includes("[redacted]")
+        && !/priya|nair|zoe|quinn|taylor|swift/.test(out),
+        `${t} => ${out}`);
+    }
+    for (const t of ["count: 3 items today",
+      "count: 3 results were found", "count: 3 month: may"]) {
+      assert.equal(shapeMcpResult("concord.dtu.search",
+        { text: t }, null).text, t, t);
+    }
+  });
   it("placeholder exhaustion never disables pair protection", () => {
     // Every fixed placeholder present as decoy text: the legit
     // value-checked pairs still protect and restore, and the
