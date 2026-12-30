@@ -18,6 +18,7 @@ import { getBalance } from "../../economy/balances.js";
 import { describe, it, before } from "node:test";
 import assert from "node:assert/strict";
 import { lensRun, depthCtx, macroRuntime } from "./_harness.js";
+import { POLICY_VERSION } from "../../economy/policy-registry.js";
 
 // Settlement subject: paid purchases must settle here, so money is
 // explicitly ON for this file only (economy/money-gate.js; default OFF).
@@ -916,9 +917,9 @@ describe("marketplace — promotions-list + saved-search delete + cart-update (w
 // reachable via lensRun). These are the DTU-marketplace + plugin-marketplace +
 // royalty-cascade money paths. Invoked directly through runMacro, so SUCCESS
 // fields live at r.<field> (no lens.run unwrap) and a refusal is r.ok===false.
-// Money note: fee/royalty math is asserted at its REAL constitutional values
-// (platformFee 5%, creatorPool 95%; ROYALTY_RATES reference 0.05 / derivative
-// 0.15, DEPTH_DECAY 0.5, MAX_TOTAL 0.30) — NONE of those constants are touched.
+// Money note: fee/royalty math is asserted at the ruled values from the
+// policy registry (6% marketplace fee, 94% net; generation 0 royalty is
+// 21% of net, halving per generation, pool cap 30% of net).
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe("marketplace — plugin marketplace (register family)", () => {
@@ -1261,7 +1262,7 @@ describe("marketplace — purchaseWithRoyalties money path (register family)", (
     assert.ok(STATE.dtus.get(r.purchasedDtuId), "clone exists");
   });
 
-  it("a paid purchase with NO ancestors pays seller 95% + platform 5% and credits the seller wallet exactly", async () => {
+  it("a paid purchase with NO ancestors pays seller 94% + platform 6% and credits the seller wallet exactly", async () => {
     // buyer must have funds; ctx.actor.userId is the buyer
     const buyer = ctx.actor.userId;
     setLedgerBalance(STATE.db, buyer, 1000);
@@ -1271,18 +1272,24 @@ describe("marketplace — purchaseWithRoyalties money path (register family)", (
     const r = await runMacro("marketplace", "purchaseWithRoyalties", { dtuId: "rk-noanc" }, ctx);
     assert.equal(r.ok, true);
     assert.equal(r.price, 100);
-    // no ancestors → empty cascade; seller gets the full 95% creator pool
+    // no ancestors → empty cascade; seller gets the full 94% net
     assert.equal(r.breakdown.royaltiesPaid.length, 0);
-    assert.equal(r.breakdown.platformFee, 5);       // 100 * 0.05
-    assert.equal(r.breakdown.sellerReceived, 95);   // 100 * 0.95
-    // seller wallet actually credited 95 (this path threw a TDZ ReferenceError
-    // before the clone-ordering fix, so nothing was ever credited)
-    assert.equal(bal("seller-noanc") - sellerBefore, 95);
+    assert.equal(r.breakdown.platformFee, 6);       // 100 * 0.06
+    assert.equal(r.breakdown.sellerReceived, 94);   // 100 * 0.94
+    assert.equal(r.breakdown.royaltyQuote.policyVersion, POLICY_VERSION);
+    const saleRows = STATE.db.prepare(
+      "SELECT metadata_json FROM economy_ledger WHERE ref_id = ?",
+    ).all(`purchase:${r.purchasedDtuId}`);
+    assert.ok(saleRows.length > 0, "settlement rows carry the purchase ref_id");
+    for (const row of saleRows) {
+      assert.equal(JSON.parse(row.metadata_json).policyVersion, POLICY_VERSION);
+    }
+    assert.equal(bal("seller-noanc") - sellerBefore, 94);
     // buyer debited the full price
     assert.equal(bal(buyer), 900);
   });
 
-  it("a paid purchase WITH one cited ancestor pays the reference royalty (5% of creator pool) and the seller the remainder", async () => {
+  it("a paid purchase WITH one cited ancestor pays the gen-0 royalty (21% of net) and the seller the remainder", async () => {
     const buyer = ctx.actor.userId;
     setLedgerBalance(STATE.db, buyer, 1000);
     // ancestor DTU authored by a creator with an existing wallet so it pays direct (not escrow)
@@ -1298,17 +1305,20 @@ describe("marketplace — purchaseWithRoyalties money path (register family)", (
     const sellerBefore = bal("seller-deriv");
     const r = await runMacro("marketplace", "purchaseWithRoyalties", { dtuId: "rk-deriv" }, ctx);
     assert.equal(r.ok, true);
-    // creatorPool = 200 * 0.95 = 190; reference royalty rate 0.05 at depth 0 → 190 * 0.05 = 9.5
+    // net = 200 * 0.94 = 188; directly cited ancestor is generation 0
+    // at 21% of net → 188 * 0.21 = 39.48
     assert.equal(r.breakdown.royaltiesPaid.length, 1);
-    assert.equal(r.breakdown.royaltiesPaid[0].amount, 9.5);
+    assert.equal(r.breakdown.royaltiesPaid[0].amount, 39.48);
     assert.equal(r.breakdown.royaltiesPaid[0].recipient, "creator-anc");
-    // seller gets the remainder of the pool: 190 - 9.5 = 180.5
-    assert.equal(r.breakdown.sellerReceived, 180.5);
-    assert.equal(r.breakdown.platformFee, 10);          // 200 * 0.05
-    assert.equal(r.breakdown.totalRoyaltyPercent, 5);   // reference rate 5%
+    assert.equal(r.breakdown.royaltiesPaid[0].generation, 0);
+    // seller gets the remainder of net: 188 - 39.48 = 148.52
+    assert.equal(r.breakdown.sellerReceived, 148.52);
+    assert.equal(r.breakdown.platformFee, 12);          // 200 * 0.06
+    assert.equal(r.breakdown.totalRoyaltyPercent, 21);  // gen-0 rate, of net
+    assert.equal(r.breakdown.royaltyQuote.policyVersion, POLICY_VERSION);
     // wallets actually credited
-    assert.equal(bal("creator-anc") - ancBefore, 9.5);
-    assert.equal(bal("seller-deriv") - sellerBefore, 180.5);
+    assert.equal(bal("creator-anc") - ancBefore, 39.48);
+    assert.equal(bal("seller-deriv") - sellerBefore, 148.52);
   });
 
   it("a royalty to a real account with no in-memory wallet is paid, not escrowed (the ledger is the balance)", async () => {
@@ -1325,7 +1335,7 @@ describe("marketplace — purchaseWithRoyalties money path (register family)", (
     const r = await runMacro("marketplace", "purchaseWithRoyalties", { dtuId: "rk-known-deriv" }, ctx);
     assert.equal(r.ok, true);
     assert.equal(r.breakdown.royaltiesPaid[0].recipient, "creator-known");
-    assert.equal(bal("creator-known") - before, 9.5);
+    assert.equal(bal("creator-known") - before, 39.48);
   });
 
   it("an unlisted DTU is rejected", async () => {

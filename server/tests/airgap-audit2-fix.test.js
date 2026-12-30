@@ -156,6 +156,8 @@ describe("M2 Playwright browser engine + callers gated under air-gap", () => {
         calls.contexts++;
         return {
           route: async (pattern, handler) => { routes.push({ pattern, handler }); },
+          // The URL guard fails closed without websocket interception.
+          routeWebSocket: async () => {},
           newPage: async () => page,
           close: async () => {},
         };
@@ -192,7 +194,10 @@ describe("M2 Playwright browser engine + callers gated under air-gap", () => {
       const local = await eng.browserEngine.fetchRenderedPage("http://127.0.0.1:5050/health", { timeout: 1000 });
       assert.equal(local.ok, true, JSON.stringify(local).slice(0, 200));
       assert.deepEqual(calls.goto, ["http://127.0.0.1:5050/health"]);
-      const guard = routes.find((r) => r.pattern === "**/*");
+      // Two "**/*" handlers: the SSRF URL guard first, the air-gap
+      // interceptor registered last (Playwright runs it first). Probe
+      // the air-gap one — it is the subresource egress check.
+      const guard = routes.filter((r) => r.pattern === "**/*").pop();
       assert.ok(guard, "air-gap route interceptor registered on the context");
       const probe = async (url) => {
         const seen = { abort: 0, fallback: 0, continue: 0 };
@@ -210,6 +215,15 @@ describe("M2 Playwright browser engine + callers gated under air-gap", () => {
       const localProbe = await probe("http://127.0.0.1:5050/app.js");
       assert.equal(localProbe.abort, 0, "local subresource allowed");
       assert.equal((await probe("data:image/png;base64,AAAA")).abort, 0, "data: allowed");
+
+      // The allowance is explicit-loopback-under-air-gap only: LAN and
+      // metadata targets stay blocked offline, and loopback itself is
+      // SSRF-blocked again the moment air-gap is off.
+      assert.equal(eng.checkFirstBrowserUrl("http://192.168.1.1/admin").ok, false, "LAN blocked offline");
+      assert.equal(eng.checkFirstBrowserUrl("http://169.254.169.254/latest/meta-data/").ok, false, "metadata blocked offline");
+      setAirgap(false);
+      assert.equal(eng.checkFirstBrowserUrl("http://127.0.0.1:5050/health").ok, false, "loopback blocked without air-gap");
+      assert.equal(eng.checkFirstBrowserUrl("http://localhost:5050/health").ok, false, "localhost blocked without air-gap");
     } finally {
       eng.__setEnsureBrowserForTests(null);
       setAirgap(false);

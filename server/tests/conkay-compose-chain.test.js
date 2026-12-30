@@ -100,9 +100,15 @@ test("mock planner composes, repairs a bad plug, runs real solvers", async () =>
 
 test("catalogue exposes registry honestly with chainable ports", () => {
   const c = solverCatalogue();
-  assert.equal(c.total, 171);
+  assert.equal(c.total, 173);
   assert.equal(c.counts.plannerTaught, 138);
   assert.equal(c.counts.direct, 33);
+  assert.equal(c.counts.graphCapable, 140);
+  assert.equal(c.counts.graph, 2); // graph-only, not planner-taught
+  assert.deepEqual(
+    c.solvers.filter((s) => s.reachability === "graph").map((s) => s.id).sort(),
+    ["engineering.calc-sheet", "engineering.tolerance-stack"],
+    "props.calcSheet / props.toleranceStack solvers are the only untaught graph solvers");
   assert.equal(c.chainable.length, 21); // 18 sync + 3 async engine checks
   assert.ok(c.families.includes("bolted-joint"));
   for (const ch of c.chainable) for (const p of [...ch.inputs, ...ch.outputs]) assert.ok(p.dim && p.unit);

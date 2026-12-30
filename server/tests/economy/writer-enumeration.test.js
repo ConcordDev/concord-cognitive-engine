@@ -71,8 +71,10 @@ describe("writer enumeration (Phase 1 slice 1)", () => {
     // treasury-ops distributeFee + recordTransactionBatch and stripe
     // compensating/settlement-copy batches added -> 170 / 245.
     // Phase 3-2: recon-worker fraud-reserve writer -> 171 / 246.
-    assert.equal(WRITER_REGISTRY.length, 171);
-    assert.equal([...found.values()].reduce((a, b) => a + b, 0), 246);
+    // Model-editor AI credits: conditional Sparks debit + refund
+    // credit (users-balance-column x2, free-or-gameplay) -> 172 / 248.
+    assert.equal(WRITER_REGISTRY.length, 172);
+    assert.equal([...found.values()].reduce((a, b) => a + b, 0), 248);
   });
 
   it("every entry carries a valid classification; key leak sites are present", () => {

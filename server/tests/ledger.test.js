@@ -26,6 +26,7 @@ import {
   nowISO,
 } from "../economy/ledger.js";
 import logger from '../logger.js';
+import { POLICY_VERSION } from "../economy/policy-registry.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const TEST_DB_PATH = path.join(__dirname, ".test_ledger_unit.db");
@@ -232,7 +233,7 @@ describe("recordTransaction", () => {
     assert.equal(row.request_id, "req-123");
     assert.equal(row.ip, "127.0.0.1");
     assert.equal(row.ref_id, "ref-abc");
-    assert.deepEqual(JSON.parse(row.metadata_json), { note: "test payment" });
+    assert.deepEqual(JSON.parse(row.metadata_json), { note: "test payment", policyVersion: POLICY_VERSION });
   });
 
   it("defaults fee to 0 when not provided", () => {
@@ -254,10 +255,10 @@ describe("recordTransaction", () => {
     assert.equal(row.status, "complete");
   });
 
-  it("defaults metadata to empty object when not provided", () => {
+  it("stamps policyVersion into metadata when none is provided", () => {
     const { id } = recordTransaction(db, makeTx({ metadata: undefined }));
     const row = db.prepare("SELECT metadata_json FROM economy_ledger WHERE id = ?").get(id);
-    assert.deepEqual(JSON.parse(row.metadata_json), {});
+    assert.deepEqual(JSON.parse(row.metadata_json), { policyVersion: POLICY_VERSION });
   });
 
   it("stores null for from/to when not provided", () => {
@@ -408,7 +409,7 @@ describe("recordTransactionBatch", () => {
     assert.equal(row.request_id, "req-batch");
     assert.equal(row.ip, "10.0.0.1");
     assert.equal(row.ref_id, "ref-batch-full");
-    assert.deepEqual(JSON.parse(row.metadata_json), { batch: true });
+    assert.deepEqual(JSON.parse(row.metadata_json), { batch: true, policyVersion: POLICY_VERSION });
   });
 });
 
@@ -612,7 +613,7 @@ describe("getTransactions", () => {
   it("parses metadata_json into metadata property", () => {
     recordTransaction(db, makeTx({ to: "meta-user", amount: 10, fee: 0, net: 10, metadata: { key: "value" } }));
     const result = getTransactions(db, "meta-user");
-    assert.deepEqual(result.items[0].metadata, { key: "value" });
+    assert.deepEqual(result.items[0].metadata, { key: "value", policyVersion: POLICY_VERSION });
   });
 
   it("handles malformed metadata_json gracefully", () => {
@@ -704,7 +705,7 @@ describe("getAllTransactions", () => {
   it("parses metadata for each returned row", () => {
     recordTransaction(db, makeTx({ to: "admin-meta", amount: 10, fee: 0, net: 10, metadata: { admin: true } }));
     const result = getAllTransactions(db);
-    assert.deepEqual(result.items[0].metadata, { admin: true });
+    assert.deepEqual(result.items[0].metadata, { admin: true, policyVersion: POLICY_VERSION });
   });
 });
 
@@ -719,7 +720,7 @@ describe("getTransaction", () => {
     assert.ok(tx);
     assert.equal(tx.id, id);
     assert.equal(tx.amount, 100);
-    assert.deepEqual(tx.metadata, { single: true });
+    assert.deepEqual(tx.metadata, { single: true, policyVersion: POLICY_VERSION });
   });
 
   it("returns null for nonexistent ID", () => {
@@ -831,7 +832,7 @@ describe("Edge cases", () => {
     const meta = { emoji: "\u{1F4B0}", quotes: 'He said "hello"', newline: "a\nb" };
     const { id } = recordTransaction(db, makeTx({ metadata: meta }));
     const row = db.prepare("SELECT metadata_json FROM economy_ledger WHERE id = ?").get(id);
-    assert.deepEqual(JSON.parse(row.metadata_json), meta);
+    assert.deepEqual(JSON.parse(row.metadata_json), { ...meta, policyVersion: POLICY_VERSION });
   });
 
   it("handles very large metadata objects", () => {
@@ -841,7 +842,7 @@ describe("Edge cases", () => {
     }
     const { id } = recordTransaction(db, makeTx({ metadata: meta }));
     const tx = getTransaction(db, id);
-    assert.deepEqual(tx.metadata, meta);
+    assert.deepEqual(tx.metadata, { ...meta, policyVersion: POLICY_VERSION });
   });
 
   it("duplicate custom IDs cause a PRIMARY KEY conflict", () => {
@@ -1028,7 +1029,7 @@ describe("parseRow / safeJsonParse (via getTransaction)", () => {
   it("parses valid JSON metadata", () => {
     const { id } = recordTransaction(db, makeTx({ metadata: { a: 1, b: [2, 3] } }));
     const tx = getTransaction(db, id);
-    assert.deepEqual(tx.metadata, { a: 1, b: [2, 3] });
+    assert.deepEqual(tx.metadata, { a: 1, b: [2, 3], policyVersion: POLICY_VERSION });
   });
 
   it("returns null for null metadata_json (JSON.parse(null) === null)", () => {

@@ -23,6 +23,7 @@ import { grantLicense, revokeLicense, ensureLicenseTables } from "../../economy/
 const media = (id) => getMediaDTU(STATE, id).mediaDTU;
 import { viewerMayStreamFull, pricedCreateOrCommercial } from "../../lib/media-preview-window.js";
 import { artistKeyFor } from "../../domains/music-releases.js";
+import { POLICY_VERSION } from "../../economy/policy-registry.js";
 
 // Settlement subject: paid purchases must settle here, so money is
 // explicitly ON for this file only (economy/money-gate.js; default OFF).
@@ -391,6 +392,7 @@ describe("music releases — publish, storefront, buy, own", () => {
     assert.equal(r.result.price, 10);
     assert.equal(r.result.breakdown.platformFee, 0.6);
     assert.equal(r.result.breakdown.sellerReceived, 9.4);
+    assert.equal(r.result.breakdown.royaltyQuote.policyVersion, POLICY_VERSION);
     assert.equal(wallet("ln-fan"), 15);
     assert.equal(wallet("ln-seller") - sellerBefore, 9.4);
     assert.deepEqual(r.result.release.tracks.map((t) => t.fullStream), [true, true]);
@@ -399,10 +401,13 @@ describe("music releases — publish, storefront, buy, own", () => {
     // The sale is on the durable ledger too: the artist's 9.40 credit and the fan's 10 debit.
     const db = STATE.db;
     assert.ok(db, "the harness boots a real database");
-    const credit = db.prepare("SELECT amount FROM economy_ledger WHERE to_user_id = ? AND ref_id LIKE ? ORDER BY created_at DESC").get("ln-seller", `purchase:${dtuId}:%`);
-    const debit = db.prepare("SELECT amount FROM economy_ledger WHERE from_user_id = ? AND ref_id LIKE ?").get("ln-fan", `purchase:${dtuId}:%:debit`);
+    const saleRef = `purchase:${r.result.purchasedDtuId}`;
+    const credit = db.prepare("SELECT amount, metadata_json FROM economy_ledger WHERE to_user_id = ? AND ref_id = ? AND json_extract(metadata_json, '$.role') = 'credit'").get("ln-seller", saleRef);
+    const debit = db.prepare("SELECT amount, metadata_json FROM economy_ledger WHERE from_user_id = ? AND ref_id = ? AND json_extract(metadata_json, '$.role') = 'debit'").get("ln-fan", saleRef);
     assert.equal(credit?.amount, 9.4);
     assert.equal(debit?.amount, 10);
+    assert.equal(JSON.parse(credit.metadata_json).policyVersion, POLICY_VERSION);
+    assert.equal(JSON.parse(debit.metadata_json).policyVersion, POLICY_VERSION);
     const lib = await lensRun("music", "library-purchases", {}, fan);
     assert.deepEqual(lib.result.releases.map((x) => x.title), ["Paper Moons"]);
     const mine = await lensRun("music", "release-list-mine", {}, artist);
@@ -439,11 +444,16 @@ describe("music releases — publish, storefront, buy, own", () => {
     const bought = await lensRun("music", "release-buy", { params: { id: r.result.release.id } }, buyer);
     assert.equal(bought.ok, true, JSON.stringify(bought.result));
     const bd = bought.result.breakdown;
-    // pool = 20 × 0.94 = 18.80 (ruled 6% fee = 1.20); the source's royalty plus the remixer's share is the whole pool.
+    // net = 20 × 0.94 = 18.80 (ruled 6% fee = 1.20); the source artist is
+    // generation 0 at 21% of net: 18.80 × 0.21 = 3.948 → 3.94 (floored to cents), and the
+    // remixer keeps the remainder of net.
     assert.equal(bd.platformFee, 1.2);
     assert.equal(bd.royaltiesPaid.length, 1);
+    assert.equal(bd.royaltiesPaid[0].generation, 0);
     const royalty = bd.royaltiesPaid[0].amount;
-    assert.ok(royalty > 0);
+    assert.equal(royalty, 3.94);
+    assert.equal(bd.sellerReceived, 14.86);
+    assert.equal(bd.royaltyQuote.policyVersion, POLICY_VERSION);
     assert.equal(Math.round((royalty + bd.sellerReceived) * 100) / 100, 18.8);
     assert.equal(Math.round((wallet("ln-seller") - sourceBefore) * 100) / 100, royalty);
     assert.equal(Math.round((wallet("ln-remixer") - remixerBefore) * 100) / 100, bd.sellerReceived);

@@ -91,6 +91,10 @@ test("turn ledger + research honesty + agent tool through actions", async () => 
   assert.equal(research.result.gate.ok, false); // no seams wired -> honest refusal, no fabricated number
   const agent = await run("agent.solver", "alice", { mode: "catalogue" });
   assert.equal(agent.ok, true, JSON.stringify(agent).slice(0, 400));
-  assert.equal(agent.result.result.counts.total, 171);
+  assert.equal(agent.result.result.counts.total, 173);
+  assert.equal(agent.result.result.counts.plannerTaught, 138);
+  assert.equal(agent.result.result.counts.direct, 33);
+  assert.equal(agent.result.result.counts.graph, 2,
+    "engineering.calc-sheet + engineering.tolerance-stack (props.calcSheet / props.toleranceStack) are graph-only");
   assert.ok(agent.result.receipt);
 });

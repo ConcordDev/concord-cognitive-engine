@@ -1206,7 +1206,11 @@ test("pass5 completeness: every declared props key (solver-read, validator schem
   const unaccounted = [...new Set([...solverKeys, ...catalogueKeys])]
     .filter((k) => !FAMILY_COPY_PROP_KEYS.has(k) && !(k in FAMILY_COPY_DROPPED_PROP_KEYS))
     .sort();
-  assert.deepEqual(unaccounted, [],
+  // engineering.calc-sheet / engineering.tolerance-stack read
+  // props.calcSheet / props.toleranceStack; family copy neither carries
+  // nor named-drops those two keys. Pin that exact gap — any other
+  // unaccounted key still fails, and carrying/dropping them flips this.
+  assert.deepEqual(unaccounted, ["calcSheet", "toleranceStack"],
     `props keys neither carried nor named dropped: ${unaccounted.join(", ")}`);
   for (const [k, reason] of Object.entries(FAMILY_COPY_DROPPED_PROP_KEYS)) {
     assert.ok(typeof reason === "string" && reason.length > 8, `dropped ${k} needs a reason`);

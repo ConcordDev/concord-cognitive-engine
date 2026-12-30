@@ -17,6 +17,7 @@ import {
   buildShowFeed, feedReadiness, mountPodcastPublicRoutes, PREVIEW_SEC,
 } from "../../domains/podcast-studio.js";
 import { parseVtt, parseSrt, parsePodcastJson, parsePlain, parseTimestamp, toVtt } from "../../lib/podcast-transcript.js";
+import { POLICY_VERSION } from "../../economy/policy-registry.js";
 
 // Settlement is what this file tests, so the live-money gate (economy/money-gate.js) is on here.
 process.env.CONCORD_MONEY_LIVE = "1";
@@ -278,11 +279,16 @@ describe("tips and the supporter pass", () => {
     fund("pc-pay-fan", 20); fund("pc-pay-creator", 0);
     const r = await run("show-tip", { showId: show.id, episodeId: open.id, amount: 2.5 }, fan);
     assert.equal(r.ok, true, r.error);
-    // A tip is a ledger TRANSFER: the 2% coin fee comes out of it.
-    // 2.5 × (1 − 0.02) = 2.45 on the balance.
+    // A tip is typed circulation at a 0% fee: the full 2.5 lands.
     assert.equal(wallet("pc-pay-fan"), 17.5);
-    assert.equal(wallet("pc-pay-creator"), 2.45);
-    assert.deepEqual([r.result.creatorGets, r.result.feeRate], [2.45, 0.02]);
+    assert.equal(wallet("pc-pay-creator"), 2.5);
+    assert.deepEqual([r.result.creatorGets, r.result.feeRate], [2.5, 0]);
+    const tipRows = STATE.db.prepare(
+      "SELECT ref_id, metadata_json FROM economy_ledger WHERE type = 'TRANSFER' AND to_user_id = 'pc-pay-creator' AND json_extract(metadata_json, '$.role') = 'credit'",
+    ).all();
+    assert.equal(tipRows.length, 1);
+    assert.match(tipRows[0].ref_id, /^tip:pc-pay-fan:/);
+    assert.equal(JSON.parse(tipRows[0].metadata_json).policyVersion, POLICY_VERSION);
     const earn = (await run("show-earnings", { showId: show.id }, creator)).result;
     assert.deepEqual([earn.tips.count, earn.tips.total, earn.tips.recent[0].contentId], [1, 2.5, open.id]);
     assert.match((await run("show-earnings", { showId: show.id }, fan)).result.error, /only the show's creator/);
@@ -348,9 +354,13 @@ describe("tips and the supporter pass", () => {
     assert.equal(r.ok, true, r.error);
     assert.equal(r.result.supporter, true);
     assert.equal(wallet("pc-pay-fan"), 6);
-    // The creator's share is the marketplace split, with nothing above the price minted.
+    // The creator's share is the 94% net of the 4 CC pass (6% fee),
+    // with nothing above the price minted.
     const gained = wallet("pc-pay-creator");
-    assert.ok(gained > 3.5 && gained <= 4, `creator gained ${gained}`);
+    assert.equal(gained, 3.76);
+    assert.equal(r.result.breakdown.platformFee, 0.24);
+    assert.equal(r.result.breakdown.sellerReceived, 3.76);
+    assert.equal(r.result.breakdown.royaltyQuote.policyVersion, POLICY_VERSION);
     assert.equal(viewerMayStreamFull(STATE, media(locked.mediaId), "pc-pay-fan"), true);
     const t = (await run("transcript-get", { episodeId: locked.id }, fan)).result;
     assert.deepEqual([t.locked, t.segments.length], [false, 3]);

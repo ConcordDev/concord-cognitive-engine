@@ -23,9 +23,10 @@ export default function createLaunchProtectionRouter({ db, requireRole, env = pr
     res.json({ ok: true, packed: capacityGateEnabled(env), waitlistPath: WAITLIST_PATH });
   });
 
-  // AUTH: anonymous by design — the whole point is capturing people who
+  // Anonymous by design — the whole point is capturing people who
   // cannot sign up yet. Validated, idempotent and rate-limited in
   // lib/launch-protection.js; the write-auth gate lists this exact path.
+  // AUTH: public
   router.post("/waitlist", (req, res) => {
     const result = joinWaitlist(db, { contact: req.body?.contact, ip: req.ip });
     if (!result.ok) return res.status(result.status).json({ ok: false, error: result.error });

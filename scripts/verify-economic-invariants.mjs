@@ -1,65 +1,77 @@
 #!/usr/bin/env node
 // scripts/verify-economic-invariants.mjs
 //
-// The exploit gate (static half). A persistent creator economy with real royalties
-// is gaming's richest exploit surface; the constitutional constants (CLAUDE.md:
-// "Do not change any of the above without governance approval") are load-bearing.
-// This gate greps them from the live code and fails if any has drifted, plus
-// checks the derived identity (the seller-keeps floor holds).
-// The adversarial/dynamic half (dupe loops, cascade gaming) is the agent-playtest
-// exploit run (Instrument 2); the cascade MATH is pinned by tests/royalty-cascade.test.js.
+// Drift gate for the ruled economic constants. The single source is
+// server/economy/policy-registry.js (ECONOMIC_POLICY); this gate imports
+// that registry and fails if any pinned value has drifted, plus checks
+// the derived seller-floor identities. It reads no other source file:
+// modules that price from the registry inherit these values, so pinning
+// restated copies elsewhere would only pin stale duplicates.
 //
 // Usage: node scripts/verify-economic-invariants.mjs [--json] [--ci]
 
-import fs from "fs";
 import path from "path";
-import { fileURLToPath } from "url";
+import { fileURLToPath, pathToFileURL } from "url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
 const asJson = args.includes("--json");
 const ci = args.includes("--ci");
-const read = (rel) => { try { return fs.readFileSync(path.join(ROOT, rel), "utf8"); } catch { return ""; } };
 
-// Extract a numeric constant `NAME: 0.04` or `NAME = 0.04` from source.
-function num(src, name) {
-  const m = src.match(new RegExp(`\\b${name}\\b\\s*[:=]\\s*([0-9]*\\.?[0-9]+)`));
-  return m ? Number(m[1]) : null;
+let policy = {};
+try {
+  const registry = await import(
+    pathToFileURL(path.join(ROOT, "server", "economy", "policy-registry.js")).href
+  );
+  policy = registry.ECONOMIC_POLICY ?? {};
+} catch {
+  policy = {};
 }
 
-const cmc = read("server/lib/creative-marketplace-constants.js");
-const cascade = read("server/economy/royalty-cascade.js");
-const withdrawals = read("server/economy/withdrawals.js");
-const serverJs = read("server/server.js");
-
-// Each invariant: name, actual (parsed from code), expected (constitutional).
+// Each invariant: name, actual (from the registry), expected (ruled).
 const inv = [
-  ["PLATFORM_FEE_RATE", num(cmc, "PLATFORM_FEE_RATE"), 0.02],
-  ["MARKETPLACE_FEE_RATE", num(cmc, "MARKETPLACE_FEE_RATE"), 0.04],
-  ["INITIAL_ROYALTY_RATE", num(cmc, "INITIAL_ROYALTY_RATE"), 0.21],
-  ["ROYALTY_HALVING", num(cmc, "ROYALTY_HALVING"), 2],
-  ["ROYALTY_FLOOR", num(cmc, "ROYALTY_FLOOR"), 0.0005],
-  ["MAX_CASCADE_DEPTH", num(cmc, "MAX_CASCADE_DEPTH"), 50],
-  ["MAX_ROYALTY_RATE", num(cascade, "MAX_ROYALTY_RATE"), 0.30],
-  ["WITHDRAWAL_HOLD_HOURS", num(withdrawals, "WITHDRAWAL_HOLD_HOURS"), 48],
-  ["TOKEN_PURCHASE_FEE", num(serverJs, "TOKEN_PURCHASE_FEE"), 0.0146],
-  ["MARKETPLACE_FEE", num(serverJs, "MARKETPLACE_FEE"), 0.04],
-  // GB-1630 (2026-12-02): the server.js 70/20/10 seller split
-  // (CREATOR_SHARE / ROYALTY_SHARE / TREASURY_SHARE) is retired — the
-  // marketplace charges fees.js's 1.46% + 4% and royalties run through
-  // the cascade above, so there are no share constants left to pin.
+  ["MARKETPLACE_FEE_RATE", policy.marketplace?.rate, 0.06],
+  ["CASH_OUT_FEE_RATE", policy.cashOut?.rate, 0.01],
+  ["CASH_OUT_FEE_CAP", policy.cashOut?.feeCap, 25],
+  ["CASH_OUT_MINIMUM", policy.cashOut?.minimum, 5],
+  ["WITHDRAWAL_HOLD_HOURS", policy.cashOut?.holdHours, 48],
+  ["INITIAL_ROYALTY_RATE", policy.royalty?.initialRate, 0.21],
+  ["ROYALTY_HALVING", policy.royalty?.halvingDivisor, 2],
+  ["ROYALTY_FLOOR", policy.royalty?.floorRate, 0.0005],
+  ["MAX_CASCADE_DEPTH", policy.royalty?.maxDepth, 50],
+  ["ROYALTY_POOL_CAP_RATE", policy.royalty?.poolCapRate, 0.30],
+  ["SELLER_FLOOR_RATE", policy.royalty?.sellerFloorRate, 0.70],
+  ["EMERGENT_POOL_TO_CITED_HUMANS_RATE", policy.royalty?.emergentPoolToCitedHumansRate, 1],
+  ["NO_P2P_ENABLED", policy.noP2P?.enabled, false],
+  ["DEPOSIT_SETTLE_AT_CANDIDATE", policy.depositCandidate?.settleAtCandidate, false],
 ];
 
 const results = inv.map(([name, actual, expected]) => ({
-  name, actual, expected,
-  ok: actual != null && Math.abs(actual - expected) < 1e-9,
+  name,
+  actual: actual ?? null,
+  expected,
+  ok: typeof expected === "boolean"
+    ? actual === expected
+    : typeof actual === "number" && Math.abs(actual - expected) < 1e-9,
 }));
 
-// Derived identities (defense-in-depth on the parsed values).
+// Derived identities (defense-in-depth on the registry values). Royalties
+// price on net proceeds after the marketplace fee, so the seller floor
+// is a share of net, and of gross it is (1 - fee) * floor.
 const get = (n) => results.find((r) => r.name === n)?.actual;
-const sellerFloor = 1 - ((get("PLATFORM_FEE_RATE") ?? 0) + (get("MARKETPLACE_FEE_RATE") ?? 0)) - (get("MAX_ROYALTY_RATE") ?? 0);
+const sellerFloorOfNet = 1 - (get("ROYALTY_POOL_CAP_RATE") ?? 1);
+const sellerFloorOfGross = (1 - (get("MARKETPLACE_FEE_RATE") ?? 1)) * (get("SELLER_FLOOR_RATE") ?? 0);
 const derived = [
-  { name: "seller keeps ≥ 64% (1 − 6% fees − 30% royalty cap)", ok: sellerFloor >= 0.64 - 1e-9, detail: `= ${(sellerFloor * 100).toFixed(2)}%` },
+  {
+    name: "seller keeps ≥ 70% of net (1 − 30% royalty pool cap)",
+    ok: sellerFloorOfNet >= 0.70 - 1e-9,
+    detail: `= ${(sellerFloorOfNet * 100).toFixed(2)}%`,
+  },
+  {
+    name: "seller keeps ≥ 65.80% of gross at the cap (94% net × 70% floor)",
+    ok: sellerFloorOfGross >= 0.658 - 1e-9,
+    detail: `= ${(sellerFloorOfGross * 100).toFixed(2)}%`,
+  },
 ];
 
 const allOk = results.every((r) => r.ok) && derived.every((d) => d.ok);
@@ -67,9 +79,9 @@ const allOk = results.every((r) => r.ok) && derived.every((d) => d.ok);
 if (asJson) {
   console.log(JSON.stringify({ ok: allOk, invariants: results, derived }, null, 2));
 } else {
-  console.log("\n=== Economic Invariants Gate (constitutional constants) ===");
+  console.log("\n=== Economic Invariants Gate (policy registry) ===");
   for (const r of results) {
-    console.log(`  ${r.ok ? "✓" : "✗"} ${r.name.padEnd(22)} ${r.actual} ${r.ok ? "" : `(expected ${r.expected})`}`);
+    console.log(`  ${r.ok ? "✓" : "✗"} ${r.name.padEnd(36)} ${r.actual} ${r.ok ? "" : `(expected ${r.expected})`}`);
   }
   console.log("  ── derived identities ──");
   for (const d of derived) console.log(`  ${d.ok ? "✓" : "✗"} ${d.name}  ${d.detail}`);

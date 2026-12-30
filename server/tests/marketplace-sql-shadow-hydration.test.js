@@ -28,9 +28,8 @@
 // precondition), then proves marketplace.list / purchaseWithRoyalties now
 // resolve + transact against it — including the royalty cascade + wallet
 // settlement — via the SAME macros and SAME fee/royalty math as any other
-// DTU (no special-cased shortcut). Money note: fee/royalty constants
-// (platformFee 5%, creatorPool 95%) are constitutional invariants and are
-// NOT touched by this fix or this test.
+// DTU (no special-cased shortcut). Money note: the fee is the ruled 6%
+// flat total from the policy registry; the seller keeps the 94% net.
 //
 // Run: node --test server/tests/marketplace-sql-shadow-hydration.test.js
 
@@ -40,6 +39,7 @@ import { describe, it, before } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { macroRuntime, load } from "./depth/_harness.js";
+import { POLICY_VERSION } from "../economy/policy-registry.js";
 
 // Settlement subject: paid purchases must settle here, so money is
 // explicitly ON for this file only (economy/money-gate.js; default OFF).
@@ -134,12 +134,19 @@ describe("marketplace SQL-shadow hydration — raw INSERT INTO dtus victims", ()
     assert.equal(purchase.price, 15);
     // no lineage.parents on this row → empty royalty cascade, exactly the
     // same math as any native STATE.dtus DTU with no lineage: seller keeps
-    // the full 95% creator pool, platform takes 5% — both constitutional
-    // constants, unchanged.
+    // the full 94% net, platform takes the 6% fee.
     assert.equal(purchase.breakdown.royaltiesPaid.length, 0);
-    assert.equal(purchase.breakdown.platformFee, 0.75);     // 15 * 0.05
-    assert.equal(purchase.breakdown.sellerReceived, 14.25); // 15 * 0.95
-    assert.equal(bal(STATE, sellerId) - sellerBefore, 14.25, "seller wallet actually credited");
+    assert.equal(purchase.breakdown.platformFee, 0.9);      // 15 * 0.06
+    assert.equal(purchase.breakdown.sellerReceived, 14.1);  // 15 * 0.94
+    assert.equal(purchase.breakdown.royaltyQuote.policyVersion, POLICY_VERSION);
+    const saleRows = STATE.db.prepare(
+      "SELECT metadata_json FROM economy_ledger WHERE ref_id = ?",
+    ).all(`purchase:${purchase.purchasedDtuId}`);
+    assert.ok(saleRows.length > 0, "settlement rows carry the purchase ref_id");
+    for (const row of saleRows) {
+      assert.equal(JSON.parse(row.metadata_json).policyVersion, POLICY_VERSION);
+    }
+    assert.equal(bal(STATE, sellerId) - sellerBefore, 14.1, "seller wallet actually credited");
     assert.equal(bal(STATE, buyer), 1000 - 15, "buyer wallet actually debited");
 
     // the purchased clone is a real, independent STATE.dtus entry carrying
@@ -187,8 +194,8 @@ describe("marketplace SQL-shadow hydration — raw INSERT INTO dtus victims", ()
     const purchase = await runMacro("marketplace", "purchaseWithRoyalties", { dtuId }, buyerCtx2);
     assert.equal(purchase.ok, true, `purchase failed: ${purchase.error}`);
     assert.equal(purchase.price, 8);
-    assert.equal(purchase.breakdown.sellerReceived, 7.6); // 8 * 0.95
-    assert.equal(purchase.breakdown.platformFee, 0.4);    // 8 * 0.05
+    assert.equal(purchase.breakdown.sellerReceived, 7.52); // 8 * 0.94
+    assert.equal(purchase.breakdown.platformFee, 0.48);    // 8 * 0.06
     assert.equal(bal(STATE, buyer2), 500 - 8);
   });
 

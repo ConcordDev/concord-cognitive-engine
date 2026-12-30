@@ -15,8 +15,9 @@
  * never sees. Under CONCORD_AIRGAP=1 every method refuses non-local
  * URLs structured `airgap_offline` BEFORE launch, and the browser
  * context route-intercepts every subresource/redirect/websocket
- * request so a local page cannot dial out either. Local/internal
- * targets still render.
+ * request so a local page cannot dial out either. An explicit
+ * loopback target (localhost / 127.0.0.0/8 / ::1) still renders
+ * locally; without air-gap that same target is SSRF-blocked.
  */
 
 import http from "node:http";
@@ -27,7 +28,7 @@ import { fetchPublicUrl } from "./public-fetch.js";
 import {
   isAirgapEnabled, airgapBrowserRefusal, airgapBrowserRequestAllowed,
 } from "./airgap.js";
-import { validateSafeFetchUrl, fetchWithPinnedIp, isPrivateIpAddress } from "./ssrf-guard.js";
+import { validateSafeFetchUrl, fetchWithPinnedIp, isPrivateIpAddress, explicitLoopbackHost } from "./ssrf-guard.js";
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
@@ -173,7 +174,9 @@ export async function checkBrowserUrl(url, deps = {}) {
     return { ok: false, error: `Disallowed URL scheme: ${parsed.protocol}` };
   }
   const validate = deps.validate || validateSafeFetchUrl;
-  return validate(parsed.toString());
+  // Explicit loopback may render locally under air-gap (the validator
+  // enforces both conditions); every other private target stays blocked.
+  return validate(parsed.toString(), { allowExplicitLoopbackInAirgap: true });
 }
 
 
@@ -195,6 +198,10 @@ export function checkFirstBrowserUrl(url) {
     return { ok: false, error: "URLs with embedded credentials are not allowed" };
   }
   const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+  // Air-gap local render: an explicit loopback target is the one
+  // private address allowed through; without air-gap it is blocked
+  // below exactly like any other non-public target.
+  if (isAirgapEnabled() && explicitLoopbackHost(host)) return { ok: true };
   if (!host || BLOCKED_FIRST_HOSTS.has(host) || host.endsWith(".localhost")) {
     return { ok: false, error: "Blocked host" };
   }
@@ -229,6 +236,8 @@ export async function installBrowserUrlGuard(context, deps = {}) {
         body,
         maxBytes: GUARD_MAX_BYTES,
         timeoutMs: GUARD_TIMEOUT_MS,
+        // Redirect hops revalidate under the same air-gap loopback rule.
+        validateOpts: { allowExplicitLoopbackInAirgap: true },
       });
       const outHeaders = {};
       res.headers?.forEach?.((value, key) => { outHeaders[key] = value; });
@@ -306,6 +315,8 @@ export async function createGuardProxy(deps = {}) {
         body: chunks.length ? Buffer.concat(chunks) : undefined,
         maxBytes: GUARD_MAX_BYTES,
         timeoutMs: GUARD_TIMEOUT_MS,
+        // Redirect hops revalidate under the same air-gap loopback rule.
+        validateOpts: { allowExplicitLoopbackInAirgap: true },
       });
       const outHeaders = {};
       upstream.headers?.forEach?.((value, key) => { outHeaders[key] = value; });

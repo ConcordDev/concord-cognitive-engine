@@ -170,6 +170,40 @@ describe("streamable /mcp session binding", () => {
     const same = await rpc({ "mcp-session-id": sid, authorization: `Bearer ${tokenFor("user-a")}` }, ping);
     assert.equal(same.status, 200);
   });
+
+  it("MCP session hardening", async (t) => {
+    const app = express();
+    app.use(express.json());
+    const authMW = (req, _res, next) => {
+      const key = req.headers["x-api-key"];
+      if (key === "key-a" || key === "key-b") {
+        req.authMethod = "apiKey";
+        req.user = { id: key === "key-a" ? "user-a" : "user-b" };
+      }
+      next();
+    };
+    mountMcpServer({ app, runMacro: async () => ({ ok: true }), ctxFor: () => ({}), authMW });
+    const server = app.listen(0, "127.0.0.1");
+    t.after(() => server.close());
+    await once(server, "listening");
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const rpc = (headers, body) => fetch(`${base}/mcp`, {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json, text/event-stream", ...headers },
+      body: JSON.stringify(body),
+    });
+    const init = await rpc({ "x-api-key": "key-a" }, {
+      jsonrpc: "2.0", id: 1, method: "initialize",
+      params: { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "guardian-test", version: "1" } },
+    });
+    assert.equal(init.status, 200, await init.clone().text().catch(() => ""));
+    const sid = init.headers.get("mcp-session-id");
+    assert.ok(sid);
+    const ping = { jsonrpc: "2.0", id: 2, method: "ping" };
+    assert.equal((await rpc({ "mcp-session-id": sid }, ping)).status, 401);
+    assert.equal((await rpc({ "mcp-session-id": sid, "x-api-key": "key-b" }, ping)).status, 403);
+    assert.equal((await rpc({ "mcp-session-id": sid, "x-api-key": "key-a" }, ping)).status, 200);
+  });
 });
 
 describe("mcp-call-guard per-actor concurrency", () => {

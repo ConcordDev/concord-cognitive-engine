@@ -7,6 +7,7 @@ import os from "os";
 import path from "path";
 
 import * as mig002 from "../migrations/002_economy_tables.js";
+import * as mig004 from "../migrations/004_ledger_idempotency.js";
 import * as mig005 from "../migrations/005_purchases_table.js";
 import * as mig008 from "../migrations/008_economic_system.js";
 import * as mig481 from "../migrations/481_marketplace_listing_free_price.js";
@@ -16,6 +17,7 @@ import { calculateFee } from "../economy/fees.js";
 import { executePurchase } from "../economy/transfer.js";
 import { getBalance } from "../economy/balances.js";
 import { validateMimeType } from "../lib/upload-mime.js";
+import { POLICY_VERSION } from "../economy/policy-registry.js";
 
 // Settlement subject: paid purchases must settle here, so money is
 // explicitly ON for this file only (economy/money-gate.js; default OFF).
@@ -27,6 +29,7 @@ let db;
 beforeEach(() => {
   db = new Database(":memory:");
   mig002.up(db);
+  mig004.up(db);
   mig005.up(db);
   mig008.up(db);
   db.exec("CREATE TABLE dtu_store (id TEXT PRIMARY KEY, data TEXT NOT NULL)");
@@ -99,8 +102,16 @@ describe("studio marketplace publish", () => {
     const sale = purchaseListing(db, { buyerId: "buyer2", listingId: paid.listing.id });
     assert.equal(sale.ok, true, JSON.stringify(sale));
     const expected = calculateFee("MARKETPLACE_PURCHASE", 10);
-    assert.equal(sale.fee, expected.fee);
-    assert.equal(sale.sellerNet, expected.net);
+    assert.equal(expected.rate, 0.06);
+    assert.equal(sale.fee, 0.6);
+    assert.equal(sale.sellerNet, 9.4);
+    const saleRows = db.prepare(
+      "SELECT ref_id, metadata_json FROM economy_ledger WHERE ref_id = ?",
+    ).all(`marketplace:${sale.purchaseId}`);
+    assert.ok(saleRows.length > 0, "settlement rows carry the purchase ref_id");
+    for (const r of saleRows) {
+      assert.equal(JSON.parse(r.metadata_json).policyVersion, POLICY_VERSION);
+    }
     const row = db.prepare("SELECT marketplace_fee, seller_net, status FROM purchases WHERE purchase_id = ?").get(sale.purchaseId);
     assert.equal(row.status, "FULFILLED");
     assert.equal(row.marketplace_fee, expected.fee);
@@ -143,7 +154,7 @@ describe("studio marketplace publish", () => {
     assert.equal(listed.body.listing.preview.key, "D minor");
     assert.equal(listed.body.path, `/lenses/marketplace/music/${listed.body.listing.id}`);
     assert.equal(listed.body.terms.combinedRate, studioTerms().combinedRate);
-    assert.equal(listed.body.terms.combinedRate, calculateFee("MARKETPLACE_PURCHASE", 100).rate);
+    assert.equal(listed.body.terms.combinedRate, 0.06);
 
     const cheap = publishStudioTrack(db, {
       sellerId: "ada",
@@ -175,7 +186,9 @@ describe("studio marketplace publish", () => {
     try {
       const terms = await (await fetch(`${base}/api/economy/marketplace/studio-terms`)).json();
       assert.equal(terms.combinedRate, calculateFee("MARKETPLACE_PURCHASE", 100).rate);
-      assert.equal(terms.marketplaceFeeRate + terms.universalFeeRate, terms.combinedRate);
+      assert.equal(terms.combinedRate, 0.06);
+      assert.equal(terms.marketplaceFeeRate, terms.combinedRate);
+      assert.equal(terms.universalFeeRate, undefined, "one flat rate, no second fee leg");
       const id = listed.body.listing.id;
       const preview = await fetch(`${base}/api/economy/marketplace/listings/${id}/preview`);
       assert.equal(preview.status, 200);

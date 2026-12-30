@@ -22,8 +22,13 @@ describe("GB-1630 — fee path serves the one public model", () => {
   });
   // The legacy /api/economic/marketplace/buy body was retired (#3165); the
   // live sale path is /api/economy/marketplace-purchase → executeMarketplacePurchase.
-  it("the marketplace buy charges calculateFee(MARKETPLACE_PURCHASE) — 6% combined", () => {
-    assert.match(read("server/economy/transfer.js"), /calculateFee\("MARKETPLACE_PURCHASE", amount\)/);
+  it("the marketplace buy settles through the canonical engine at the registry fee", () => {
+    // transfer.js is an adapter: executeMarketplacePurchase hands the sale
+    // to settleTransaction, which prices the fee from the policy registry
+    // (marketplaceFeeCents), never a restated rate.
+    assert.match(read("server/economy/transfer.js"), /type: "marketplace", payerId: buyerId, payeeId: sellerId, amount,/);
+    assert.match(read("server/economy/transaction-engine.js"), /feeCents = marketplaceFeeCents\(grossCents\)/);
+    assert.match(read("server/economy/policy-registry.js"), /marketplace: freeze\(\{ rate: 0\.06 \}\)/);
     assert.match(serverJs, /error: 'route_retired'/);
   });
   it("royalties run through the royalty cascade, not a local wheel", () => {
@@ -83,6 +88,7 @@ describe("GB-1630 — the invariants gate no longer pins the retired split", () 
     const inv = read("scripts/verify-economic-invariants.mjs");
     assert.doesNotMatch(inv, /\["CREATOR_SHARE"/);
     assert.doesNotMatch(inv, /\["TREASURY_SHARE"/);
-    assert.match(inv, /\["MARKETPLACE_FEE"/);
+    assert.match(inv, /\["MARKETPLACE_FEE_RATE", policy\.marketplace\?\.rate, 0\.06\]/);
+    assert.match(inv, /policy-registry\.js/);
   });
 });

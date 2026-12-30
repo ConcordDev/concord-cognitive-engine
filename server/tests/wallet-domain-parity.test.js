@@ -7,7 +7,7 @@ import { describe, it, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import Database from "better-sqlite3";
 import registerWalletActions from "../domains/wallet.js";
-import { executePurchase } from "../economy/transfer.js";
+import { setLedgerBalance } from "./lib/ledger-fund.js";
 import { getBalance } from "../economy/balances.js";
 import { runHeartbeatModuleNow } from "../emergent/heartbeat-registry.js";
 
@@ -80,7 +80,7 @@ describe("wallet — money requests", () => {
     assert.equal(incoming.result.outstandingTotal, 40);
   });
 
-  it("INVARIANT: paying a request requires a real ledger transfer", () => {
+  it("INVARIANT: paying a request refuses as p2p_disabled and stays pending", () => {
     const created = call("requestCreate", ctxA, { payerId: "user_b", amount: 20 });
     const id = created.result.request.id;
     const byRequester = call("requestUpdate", ctxA, { id, status: "paid" });
@@ -92,25 +92,17 @@ describe("wallet — money requests", () => {
     assert.equal(noLedger.error, "ledger_unavailable");
     assert.equal(call("requestList", ctxB, { direction: "incoming" }).result.requests[0].status, "pending");
 
-    const empty = ledgerDb();
-    const broke = call("requestUpdate", { ...ctxB, db: empty }, { id, status: "paid" });
-    assert.equal(broke.ok, false);
-    assert.equal(broke.error, "insufficient_balance");
-    assert.equal(call("requestList", ctxB, { direction: "incoming" }).result.requests[0].status, "pending");
-
+    // Plain peer-to-peer transfer is disabled by policy, funded or not:
+    // no coin moves and the request is never marked paid.
     const db = ledgerDb();
-    executePurchase(db, { userId: "user_b", amount: 100 });
+    setLedgerBalance(db, "user_b", 100);
     const before = getBalance(db, "user_b").balance;
     const paid = call("requestUpdate", { ...ctxB, db }, { id, status: "paid" });
-    assert.equal(paid.ok, true);
-    assert.equal(paid.result.request.status, "paid");
-    assert.ok(paid.result.request.paidAt);
-    assert.ok(paid.result.transfer.batchId);
-    assert.equal(r2(before - getBalance(db, "user_b").balance), 20);
-    assert.ok(getBalance(db, "user_a").balance > 0);
-    const again = call("requestUpdate", { ...ctxB, db }, { id, status: "paid" });
-    assert.equal(again.ok, true);
-    assert.equal(r2(getBalance(db, "user_b").balance), r2(before - 20));
+    assert.equal(paid.ok, false);
+    assert.equal(paid.error, "p2p_disabled");
+    assert.equal(getBalance(db, "user_b").balance, before);
+    assert.equal(getBalance(db, "user_a").balance, 0);
+    assert.equal(call("requestList", ctxB, { direction: "incoming" }).result.requests[0].status, "pending");
   });
 });
 
@@ -149,7 +141,7 @@ describe("wallet — scheduled transfers", () => {
     assert.equal(call("scheduleList", ctxB).result.count, 0);
   });
 
-  it("INVARIANT: send-now and the due sweep move CC, and a refusal leaves the schedule unsent", async () => {
+  it("INVARIANT: send-now and the due sweep refuse as p2p_disabled, schedules unsent", async () => {
     const created = call("scheduleCreate", ctxA, { recipientId: "user_b", amount: 10, frequency: "monthly" });
     const id = created.result.schedule.id;
     const refused = call("scheduleSendNow", ctxA, { id });
@@ -158,14 +150,14 @@ describe("wallet — scheduled transfers", () => {
     assert.equal(call("scheduleList", ctxA).result.schedules.find((s) => s.id === id).runsCompleted, 0);
 
     const db = ledgerDb();
-    executePurchase(db, { userId: "user_a", amount: 100 });
+    setLedgerBalance(db, "user_a", 100);
     const before = getBalance(db, "user_a").balance;
     const sent = call("scheduleSendNow", { ...ctxA, db }, { id });
-    assert.equal(sent.ok, true);
-    assert.equal(sent.result.schedule.runsCompleted, 1);
-    assert.ok(sent.result.transfer.batchId);
-    assert.equal(r2(before - getBalance(db, "user_a").balance), 10);
-    assert.ok(getBalance(db, "user_b").balance > 0);
+    assert.equal(sent.ok, false);
+    assert.equal(sent.error, "p2p_disabled");
+    assert.equal(call("scheduleList", ctxA).result.schedules.find((s) => s.id === id).runsCompleted, 0);
+    assert.equal(getBalance(db, "user_a").balance, before);
+    assert.equal(getBalance(db, "user_b").balance, 0);
 
     const start = new Date(Date.now() - 40 * 24 * 60 * 60 * 1000).toISOString();
     const due = call("scheduleCreate", ctxA, { recipientId: "user_b", amount: 10, frequency: "monthly", startDate: start });
@@ -173,9 +165,9 @@ describe("wallet — scheduled transfers", () => {
     const sweep = await runHeartbeatModuleNow("wallet-schedule-sweep", { state: globalThis._concordSTATE, db });
     assert.equal(sweep.ok, true);
     const after = call("scheduleList", ctxA).result.schedules.find((s) => s.id === due.result.schedule.id);
-    assert.equal(after.runsCompleted, 1);
-    assert.ok(after.lastTransfer.batchId);
-    assert.equal(r2(before - getBalance(db, "user_a").balance), 20);
+    assert.equal(after.runsCompleted, 0, "the sweep cannot send a plain P2P transfer either");
+    assert.equal(after.lastError, "p2p_disabled");
+    assert.equal(getBalance(db, "user_a").balance, before);
   });
 });
 
@@ -236,7 +228,7 @@ describe("wallet — split the bill", () => {
     assert.equal(r.ok, false);
   });
 
-  it("INVARIANT: a split share is paid only after that member's Concord Coin moves", () => {
+  it("INVARIANT: a split share cannot settle by plain P2P transfer (p2p_disabled)", () => {
     const c = call("splitCreate", ctxA, { total: 60, participants: ["user_b"] });
     const id = c.result.split.id;
     const creatorShare = c.result.split.shares.find((s) => s.userId === "user_a");
@@ -246,24 +238,21 @@ describe("wallet — split the bill", () => {
     const noLedger = call("splitSettle", ctxB, { id });
     assert.equal(noLedger.ok, false);
     assert.equal(noLedger.error, "ledger_unavailable");
-    const unpaid = call("splitList", ctxA).result.splits.find((s) => s.id === id);
-    assert.equal(unpaid.shares.find((s) => s.userId === "user_b").paid, false);
-    assert.equal(unpaid.status, "open");
 
     const db = ledgerDb();
     const byCreator = call("splitSettle", { ...ctxA, db }, { id, memberId: "user_b" });
     assert.equal(byCreator.ok, false);
     assert.match(byCreator.error, /only that member/);
 
-    executePurchase(db, { userId: "user_b", amount: 100 });
+    setLedgerBalance(db, "user_b", 100);
     const before = getBalance(db, "user_b").balance;
     const s = call("splitSettle", { ...ctxB, db }, { id });
-    assert.equal(s.ok, true);
-    assert.equal(s.result.split.status, "settled");
-    assert.equal(s.result.outstandingOwed, 0);
-    assert.equal(s.result.split.shares.find((sh) => sh.userId === "user_b").settlement, "ledger");
-    assert.ok(s.result.transfer.batchId);
-    assert.equal(r2(before - getBalance(db, "user_b").balance), 30);
+    assert.equal(s.ok, false);
+    assert.equal(s.error, "p2p_disabled");
+    assert.equal(getBalance(db, "user_b").balance, before, "no coin moved");
+    const unpaid = call("splitList", ctxA).result.splits.find((x) => x.id === id);
+    assert.equal(unpaid.shares.find((sh) => sh.userId === "user_b").paid, false);
+    assert.equal(unpaid.status, "open");
   });
 
   it("splitList shows splits where the user is a participant", () => {

@@ -31,6 +31,7 @@ import assert from "node:assert/strict";
 import Database from "better-sqlite3";
 
 import * as mig002 from "../../migrations/002_economy_tables.js";
+import * as mig004 from "../../migrations/004_ledger_idempotency.js";
 import * as mig005 from "../../migrations/005_purchases_table.js";
 import * as mig008 from "../../migrations/008_economic_system.js";
 import * as mig032 from "../../migrations/032_consent_layer.js";
@@ -40,6 +41,7 @@ import { executePurchase } from "../../economy/transfer.js";
 import { createListing, purchaseListing } from "../../economy/marketplace-service.js";
 import { getBalance, CREDIT_ROW_PREDICATE } from "../../economy/balances.js";
 import { PLATFORM_ACCOUNT_ID } from "../../economy/fees.js";
+import { POLICY_VERSION } from "../../economy/policy-registry.js";
 
 // Settlement subject: paid purchases must settle here, so money is
 // explicitly ON for this file only (economy/money-gate.js; default OFF).
@@ -51,6 +53,7 @@ let db;
 beforeEach(() => {
   db = new Database(":memory:");
   mig002.up(db);
+  mig004.up(db);
   mig005.up(db);
   mig008.up(db);
   mig032.up(db);
@@ -62,7 +65,7 @@ const r2 = (n) => Math.round(n * 100) / 100;
 const PUBLIC = { visibility: "public" };
 
 describe("Publish → royalty/citation E2E loop", () => {
-  it("aria's work is cited by vex's derivative, vex lists it, a real buyer purchases it, and the royalty cascade pays aria the exact gen-1 rate — ledger conserves", () => {
+  it("aria's work is cited by vex's derivative, vex lists it, a real buyer purchases it, and the royalty cascade pays aria the exact gen-0 rate — ledger conserves", () => {
     // ── 1. Create: vex's derivative cites aria's original work ───────────
     const cite = registerCitation(db, {
       childId: "dome_buckler_v2",
@@ -102,10 +105,25 @@ describe("Publish → royalty/citation E2E loop", () => {
     // ── 4. Purchase: buyer_1 buys vex's listing ────────────────────────────
     const purchase = purchaseListing(db, { buyerId: "buyer_1", listingId: listing.listing.id });
     assert.equal(purchase.ok, true, `purchase must succeed: ${JSON.stringify(purchase)}`);
-    assert.equal(purchase.royalties.total, r2(200 * calculateGenerationalRate(1)),
-      "gen-1 royalty on a 200 CC sale = 200 * (0.21/2) = 21.00 CC");
+    // Directly cited ancestor = generation 0: 21% of NET proceeds
+    // (200 gross - 6% fee = 188 net; 188 * 0.21 = 39.48).
+    assert.equal(purchase.fee, 12);
+    assert.equal(purchase.sellerNet, 188);
+    assert.equal(purchase.royalties.total, r2(188 * calculateGenerationalRate(0)),
+      "gen-0 royalty = 21% of net 188 = 39.48 CC");
+    assert.equal(purchase.royalties.total, 39.48);
     assert.equal(purchase.royalties.payouts.length, 1);
     assert.equal(purchase.royalties.payouts[0].recipientId, "aria");
+    assert.equal(purchase.royalties.payouts[0].generation, 0);
+    assert.equal(purchase.royalties.payouts[0].rate, 0.21);
+    assert.equal(purchase.royalties.payouts[0].amount, 39.48);
+    const royaltyRows = db.prepare(
+      "SELECT ref_id, metadata_json FROM economy_ledger WHERE type = 'ROYALTY_PAYOUT' AND to_user_id = 'aria'",
+    ).all();
+    assert.equal(royaltyRows.length, 1);
+    assert.equal(royaltyRows[0].ref_id, `royalty:marketplace:${purchase.purchaseId}`);
+    assert.equal(JSON.parse(royaltyRows[0].metadata_json).policyVersion, POLICY_VERSION);
+    assert.equal(JSON.parse(royaltyRows[0].metadata_json).generation, 0);
 
     const after = {
       buyer: getBalance(db, "buyer_1").balance,
@@ -118,20 +136,20 @@ describe("Publish → royalty/citation E2E loop", () => {
     assert.equal(r2(after.buyer - before.buyer), -200);
 
     // Aria (the cited ancestor, who never listed anything herself) earned
-    // exactly the gen-1 royalty — proving the citation registered at step 1
+    // exactly the gen-0 royalty — proving the citation registered at step 1
     // actually drives real money at purchase time, not just a lineage record.
-    // The royalty carries the 2% coin fee (spec): 21.00 − 0.42 = 20.58 net.
-    const royaltyCoinFee = r2(21.00 * 0.02);
-    assert.equal(r2(after.aria - before.aria), 20.58);
+    // Royalty payout itself carries no fee: the full 39.48 lands.
+    assert.equal(r2(after.aria - before.aria), 39.48);
 
-    // Marketplace fee is 6% of price (4% marketplace + 2% coin fee) = 12 CC;
-    // the platform also books the royalty's 0.42 coin fee.
+    // Marketplace fee is one flat 6% of price = 12 CC, and nothing else:
+    // no second coin-fee leg on the sale or the royalty.
     const marketplaceFee = r2(200 * 0.06);
     assert.equal(marketplaceFee, 12);
-    assert.equal(r2(after.platform - before.platform), r2(marketplaceFee + royaltyCoinFee));
+    assert.equal(r2(after.platform - before.platform), marketplaceFee);
 
-    // Vex (the seller) gets what's left: price - fee - royalty.
-    const vexNet = r2(200 - marketplaceFee - 21.00);
+    // Vex (the seller) gets what's left: net - royalty = 188 - 39.48.
+    const vexNet = r2(200 - marketplaceFee - 39.48);
+    assert.equal(vexNet, 148.52);
     assert.equal(r2(after.vex - before.vex), vexNet);
 
     // ── Conservation: exactly what the buyer lost is exactly what
@@ -159,7 +177,7 @@ describe("Publish → royalty/citation E2E loop", () => {
     // CREDIT_ROW_PREDICATE fixes double-counted CREDITS only — it is not
     // itself a net-balance computation (getBalance separately subtracts the
     // debit side, which is where the ROYALTY_PAYOUT's from_user_id='vex' row
-    // reduces vex's real balance to 167.00, asserted above). The honest
+    // reduces vex's real balance to 148.52, asserted above). The honest
     // credit-only sum is exactly the marketplace-purchase net BEFORE the
     // royalty debit: price minus the 6% marketplace fee.
     assert.equal(r2(honestVexCredits), purchase.sellerNet);
