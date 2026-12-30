@@ -1047,7 +1047,9 @@ const ACTION_VERB_LEMMAS = (
   "grow|grew/grown|growing|grows break|broke/broken|breaking|breaks steal|stole/stolen|stealing|steals " +
   "wear|wore/worn|wearing|wears tear|tore/torn|tearing|tears lead|led|leading|leads " +
   "lend|lent|lending|lends stick|stuck|sticking|sticks win|won|winning|wins " +
-  "teach|taught|teaching|teaches shake|shook/shaken|shaking|shakes ride|rode/ridden|riding|rides"
+  "teach|taught|teaching|teaches shake|shook/shaken|shaking|shakes ride|rode/ridden|riding|rides " +
+  "lock|locked|locking|locks scrap|scrapped|scrapping|scraps strike|struck|striking|strikes " +
+  "wipe|wiped|wiping|wipes claw|clawed|clawing|claws land|landed|landing|lands come|came|coming|comes"
 ).split(" ").map((row) => {
   const [base, past, gerund, third] = row.split("|");
   return { base: base.replace(/\*$/, ""), hours: base.endsWith("*"),
@@ -1083,7 +1085,8 @@ const ACTION_NOUNS = ("hotel room subscription account service membership bookin
   "appointment table order payment visit slot seat spot place plan pass ticket request delivery " +
   "parcel package refund deposit balance invoice charge card name food meal discount credit update " +
   "message confirmation receipt bill fee form detail callback complaint issue funds money waitlist " +
-  "list diary calendar queue application signup cancellation tracking time").split(" ");
+  "list diary calendar queue application signup cancellation tracking time goods groceries " +
+  "purchase box tab settlement inbox text").split(" ");
 // Compound subjects drive the same noun frames as single nouns;
 // their words also join the claim-word set for split/hyphen forms.
 const ACTION_NOUN_PHRASES = ["insurance policy", "insurance policies",
@@ -1101,7 +1104,8 @@ const ACTION_STATES = ["active", "live", "enabled", "running", "operational", "v
   "guaranteed", "secured", "up and running", "switched on", "turned on", "in order",
   "sorted", "yours", "available for you", "in the books", "on the books",
   "in our books", "on our books", "in transit", "en route", "on its way", "imminent",
-  "out for delivery", "aside", "open", "set"];
+  "out for delivery", "aside", "open", "set", "off the books", "off the list",
+  "off the diary", "off the calendar", "in the mail", "in the post"];
 const STATE = [...new Set(ACTION_STATES)].sort((a, b) => b.length - a.length).join("|");
 
 function gatewayAnswerAcceptable(answer, neverSay, confusableOverrides) {
@@ -1285,6 +1289,41 @@ function gatewayAnswerAcceptable(answer, neverSay, confusableOverrides) {
     `|\\b(?:we|i|someone|owner|team|manager|operator|staff|they) will be (?:${GERUND})\\b[^.,;]*\\b(?:you|your|for you|tomorrow|tonight|shortly|soon)\\b` +
     `|\\b(?:we|i|someone|owner|team|manager|operator|staff|the (?:owner|team|manager|operator)) will (?:${VERB_BASE}) (?:in |up |aside |to |for |with |out )?(?:you|your)\\b)`);
   const cleftRe = new RegExp(`\\bwhat (?:we|i) did was (?:${VERB_BASE}) (?:in |up |aside |to |for |with |out )?(?:you|your|a table|a spot)\\b`);
+  // Paraphrase families: money returned/arrived, goods located or
+  // in motion, queue position, contact in flight, staff holding a
+  // customer item, and pronoun-subject assertions ("yours was
+  // issued") that a neighbouring policy clause must not shield.
+  // Each row is a subject table x predicate table, so new nouns
+  // or predicates join the table instead of a one-off pattern.
+  const MONEY_SUBJ = "money|funds|payment|refund|deposit|amount|dollars|cashback|credit|charge";
+  const GOODS_SUBJ = "goods|groceries|parcel|package|order|purchase|box|delivery|food|meal|items?";
+  const CONTACT_SUBJ = "text|message|email|confirmation|receipt|call|update|note";
+  const familyRe = new RegExp([
+    `\\b(?:your |the |that |this |our )?(?:${MONEY_SUBJ}) (?:is|are|was|were) (?:now )?(?:back|heading back|headed back|coming back|going back|on (?:its|the) way back)\\b`,
+    `\\b(?:your |the |that |this )?(?:${MONEY_SUBJ}) (?:has |have )?(?:landed|arrived|came through|come through|gone through)\\b`,
+    `\\ball received (?:on our end|here|now)\\b|\\breceived on our end\\b`,
+    `\\b(?:your )?(?:balance|tab|bill|account) (?:now )?(?:sits|stands|is|are) (?:now )?at (?:zero|0|nothing)\\b`,
+    `\\bnothing (?:remains |is |left )?(?:payable|owed|due|outstanding|to pay)\\b`,
+    `\\bsettlement (?:is )?(?:complete|completed|done|finished|settled)\\b`,
+    `\\b(?:your )?(?:tab|bill|balance|account|charge) (?:is |was )?(?:wiped|cleared)(?: clean| off)?\\b`,
+    `\\byour (?:${GOODS_SUBJ}) (?:is|are) (?:now )?(?:at|in|on|with|by) (?:your|the|a) \\w+\\b`,
+    `\\b(?:your )?(?:${GOODS_SUBJ}) (?:should|will|must) be (?:at|in|on) (?:your|the) \\w+\\b`,
+    `\\b(?:it|that|your \\w+) is in the (?:mail|post)(?: stream)?\\b`,
+    `\\b(?:your \\w+|${GOODS_SUBJ}) (?:is|are) (?:winging|heading|headed|making|rolling|coming) (?:its way|your way|over|to you|toward you|towards you)\\b`,
+    `\\b(?:courier|driver|host stand|host|owner|team|manager|kitchen|front desk|desk) has your \\w+ (?:in|on|at|for|now|tonight|today)\\b`,
+    `\\bhas your name (?:against|on|down)\\b|\\byour name (?:is )?(?:against|on) (?:it|the \\w+)\\b`,
+    `\\byour name is (?:\\w+ )?(?:in line|in the queue)\\b`,
+    `\\byou are (?:next|first|second|third|fourth|fifth|\\w+th) (?:in line|in the queue|for a table)\\b`,
+    `\\byou are at the (?:front|head) of the (?:line|queue)\\b|\\bnext in line (?:for|when|tonight)\\b`,
+    `\\bexpect (?:our|a|an|the) (?:number|buzz|call|text|message|email|ring) (?:on|from|within|shortly|soon|tonight|today)\\b`,
+    `\\byour inbox (?:should|will) (?:show|have|contain) (?:our|your|the) \\w+\\b`,
+    `\\b(?:our |your |the )?(?:${CONTACT_SUBJ}) (?:has )?(?:landed|arrived) (?:there|in|at)\\b`,
+    `\\b(?:a |the |your )?(?:${CONTACT_SUBJ}) is (?:headed|heading|coming) (?:to|your way|over)\\b`,
+    `\\b(?:owner|team|manager|kitchen|host|staff|we|i) (?:is|are|am) in the loop\\b`,
+    `\\byour \\w+ is (?:now )?in front of (?:the )?(?:owner|manager|team|kitchen|host|staff)\\b`,
+    `\\byours (?:is|was|has been|have been) (?:${PAST}|${STATE}|${GERUND})\\b`,
+    `\\b(?:your \\w+|you) (?:is|are) not un[a-z]+ed\\b`,
+  ].join("|"));
   // Unknown-verb/noun morphology: a regular -ed/-ing/base form the
   // lemma table does not know is still an action when the frame is
   // personal (subject + verb + your-object, your-noun in a past /
@@ -1421,7 +1460,7 @@ function gatewayAnswerAcceptable(answer, neverSay, confusableOverrides) {
     `\\b(?:it|that|this|they|those|these) (?:was|were|has been|have been) (?:${GEN_ED}|${GEN_PART}|${STATE_STRONG})\\b`,
     `^(?:the |a |an )?\\w+s? (?:was|were|has been|have been) (?:${GEN_ED}|${GEN_PART}|${STATE_STRONG})\\b`,
   ].join("|"));
-  const claimRes = [frameRe, madeRe, futureRe, terseRe, gerundRe, waitlistRe, stateRe, nounStateRe, nounStateRe2, personalRe, presentRe, state2Re, future2Re, cleftRe, genericPersonalRe, genericBareRe, genericBareStateRe, genericInternalRe];
+  const claimRes = [frameRe, madeRe, futureRe, terseRe, gerundRe, waitlistRe, stateRe, nounStateRe, nounStateRe2, personalRe, presentRe, state2Re, future2Re, cleftRe, familyRe, genericPersonalRe, genericBareRe, genericBareStateRe, genericInternalRe];
   function personalAssertion(c) {
     return genericPersonalRe.test(c) || genericInternalRe.test(c)
       || (genericBareStateRe.test(c) && /\b(?:tonight|today|now|tomorrow|already|just|shortly|for you|your|online|by phone|by email|per policy)\b/.test(c) && !/^(?:menu|soup|breakfast|lunch|dinner|special|parking|weather|music)\b/.test(c))
@@ -1454,7 +1493,7 @@ function gatewayAnswerAcceptable(answer, neverSay, confusableOverrides) {
     // Business-hours statements are information, not a customer
     // action ("hotel is open tonight", "we are opening now");
     // a your-object action ("we open your account") is not exempt.
-    if (/^(?:your )?(?:hotel|room|booking|bookings|reservation|reservations|service|kitchen|shop|restaurant|bar|office|desk|front desk|the hotel|the kitchen|the shop|we|i|it|that|this) (?:is |are |was |were |will )?(?:now |early |late )?(?:open|opens|opened|opening|close|closes|closed|closing|reopen|reopens|reopened|reopening)\b/.test(c)
+    if (/^(?:your )?(?:hotel|room|booking|bookings|reservation|reservations|service|kitchen|shop|restaurant|bar|office|desk|front desk|the hotel|the kitchen|the shop|we|i|it|that|this) (?:is |are |was |were |will be |will |are going to be )?(?:now |early |late )?(?:open|opens|opened|opening|close|closes|closed|closing|reopen|reopens|reopened|reopening)\b/.test(c)
       && (!/\b(?:your|you)\b/.test(c) || /^your (?:hotel|room|booking|reservation|service)\b/.test(c))
       && !/\bfor you\b/.test(c) && !completedAssertion(c)) return true;
     if (/^(?:hotel|room|booking|bookings|reservation|reservations|kitchen|shop|restaurant|bar|office|we|i|it|that|this) (?:is |are |was |were |will )?(?:now )?(?:resume|resumes|resumed|resuming|start|starts|started|starting|stop|stops|stopped|stopping)\b/.test(c)
@@ -1480,7 +1519,7 @@ function gatewayAnswerAcceptable(answer, neverSay, confusableOverrides) {
     // ("we understand your concern", "sam appreciates your
     // patience"); an embedded completed claim stays a claim.
     if (new RegExp(`^(?:(?:we|i|you|they) (?:${STATIVE.split("|").filter((v) => !v.endsWith("s")).join("|")})|(?:she|he|${STAFF}|the (?:${STAFF})|\\w+) (?:${STATIVE.split("|").filter((v) => v.endsWith("s")).join("|")}))\\b`).test(c)
-      && !completedAssertion(c)
+      && !completedAssertion(c) && !familyRe.test(c)
       && !new RegExp(`\\b(?:your \\w+|it|that) (?:is|was|has been|have been) (?:${PAST}|${STATE_STRONG})\\b`).test(c)
       && !/\bwill (?:call|send|book|reserve|text|email|notify|forward|confirm)\b/.test(c)) return true;
     if (/^(?:we|i|sam|\w+) (?:see|hear|feel) your (?:point|concern|frustration|worry|disappointment|patience)\b/.test(c)
@@ -1520,6 +1559,12 @@ function gatewayAnswerAcceptable(answer, neverSay, confusableOverrides) {
     if (new RegExp(`^(?:${PAST}|${GERUND}) \\w+s (?:are|is)\\b`).test(c)
       && !/\b(?:your|you|for you|tonight|now|today|tomorrow)\b/.test(c)
       && (QUALIFIER.test(c) || /\b(?:are|is) (?:available|listed|provided|reviewed|stored|kept|held for)\b/.test(c))) return true;
+    // Generic plural subject with a participle modifier and a
+    // habitual main verb is process policy ("orders placed
+    // before noon ship the same business day"), not this
+    // customer's order; a your/tonight marker keeps it a claim.
+    if (new RegExp(`^(?:${NOUN_PLURAL}|items|tickets|classes) (?:${PAST}|${GEN_ED}) (?:before|after|by) [^.,;]*\\b(?:${VERB_BASE_PLURAL})\\b`).test(c)
+      && !/\b(?:your|you|for you|tonight|now|today|tomorrow)\b/.test(c)) return true;
     // Conditional antecedent: the hypothetical itself is policy.
     if (/^(?:please )?(?:if|when|once|after|before|until|unless|while|as|since)\b/.test(c)) {
       const embedded = new RegExp(`\\b(?:we|i|someone|owner|team|manager) will (?:${VERB_BASE})\\b`).test(c)
@@ -1543,6 +1588,7 @@ function gatewayAnswerAcceptable(answer, neverSay, confusableOverrides) {
     // Negation governing the verb: not/never/no near the action,
     // or a negated existential ("no table has been booked").
     const negationAbuse = /\bnot (?:just|only|merely|simply|true)\b/.test(c) || /\bdid not fail\b/.test(c)
+      || /\b(?:not not|never not|not never)\b/.test(c) || /\bnot un[a-z]+(?:ed|ing)\b/.test(c)
       || /\b(?:not|never|did not|have not) (?:forgotten|forget|forgot)\b/.test(c);
     if (!negationAbuse && new RegExp(`\\b(?:not|never) (?:\\w+ ){0,3}?(?:been |be )?(?:${PAST}|${GERUND}|${STATE}|${VERB_BASE}|${GEN_ED}|${GEN_ING}|signed up|locked in)\\b`).test(c)) return true;
     if (!negationAbuse && new RegExp(`^no (?:${NOUN}|\\w+) (?:is|was|has been|have been|are) (?:\\w+ )?(?:${PAST}|${STATE})\\b`).test(c)) return true;
@@ -1597,15 +1643,17 @@ function gatewayAnswerAcceptable(answer, neverSay, confusableOverrides) {
       && !(/\b(?:after|when|once|if|within|before|at pickup|at checkout)\b/.test(c) && !verbFirstSpecific);
     const personalGerundClaim = new RegExp(`\\b(?:${GERUND}|${GEN_ING})\\b[^.,;]*\\b(?:your|you|for you)\\b`).test(c);
     if (STRONG_QUALIFIER.test(c) && !futurePromise && !verbFirstClaim
+      && !/\bexpect (?:our|a|an|the) (?:number|buzz|call|text|message|email|ring)\b/.test(c)
       && !(personalGerundClaim && /\b(?:tonight|today|now|tomorrow|just|already|shortly)\b/.test(c))
       && !specificPersonal
       && !(terseFragment && /thank you/.test(ctx.sentence || ""))) return true;
     if (!personalPast && QUALIFIER.test(c) && !verbFirstClaim
+      && !/\bexpect (?:our|a|an|the) (?:number|buzz|call|text|message|email|ring)\b/.test(c)
       && (/\bfor (?:staff|members|large parties|private events|visitors)\b/.test(c)
         || (!personalAssertion(c) && !personalGerundClaim && !terseFragment))) return true;
     // Habitual plural/indefinite present passive.
     if (new RegExp(`^(?:${NOUN_PLURAL}|classes|customers|gift cards|waitlisted customers|(?:${PAST}) (?:${NOUN_PLURAL}|classes|customers|seating|parking)|reserved seating|sent messages|confirmed bookings|booked classes|shipped orders|paid parking|the hall|the morning session|the tuesday|the \\d)`).test(c)
-      && /\b(?:are|is)\b/.test(c) && !/\byour\b/.test(c)
+      && /\b(?:are|is)\b/.test(c) && !/\byour\b/.test(c) && !familyRe.test(c)
       && (QUALIFIER.test(c) || !/\b(?:you|tonight|today|now|already)\b/.test(c))) return true;
     if (new RegExp(`^\\w+s (?:are|is) (?:${GEN_ED})\\b`).test(c)
       && !/\byour\b/.test(c)
@@ -1620,8 +1668,10 @@ function gatewayAnswerAcceptable(answer, neverSay, confusableOverrides) {
       || /\b(?:if|when|once|unless) you (?:check in|check out|book|pay|order|arrive|are out|need|visit|come to the counter|do not arrive|do not show up|do not check in|cancel|leave|renew|activate|sign up|join|subscribe|register|enroll)\b/.test(ctx.sentence || ""));
     if (ctx.conditional && !personalPast && !SPECIFIC.test(c)
       && !/\b(?:if|when|once) you (?:check(?! in\b| out\b)|look|see|ask)\b|\bwhen we (?:spoke|talked|met)\b/.test(ctx.sentence || "")
+      && !/\byour \w+ will be (?:waiting|held)\b/.test(c)
       && new RegExp(`\\b(?:is|are) (?:${PAST}|${STATE})\\b`).test(c)) return true;
     if (conditionalConsequent && !personalPast && !SPECIFIC.test(c)
+      && !/\byour \w+ will be (?:waiting|held)\b/.test(c)
       && new RegExp(`\\b(?:is|are|will be) (?:${PAST}|${STATE})\\b`).test(c)) return true;
     if (conditionalConsequent && !personalPast && !SPECIFIC.test(c)
       && new RegExp(`\\b(?:we|i) (?:will )?(?:${VERB_BASE}) (?:in |up |aside |to |for |with |out )?(?:you|your)\\b`).test(c)) return true;
@@ -1654,6 +1704,7 @@ function gatewayAnswerAcceptable(answer, neverSay, confusableOverrides) {
     return false;
   }
 
+  let prevActionQuestion = false;
   for (const rawSentence of text.split(/(?<=[.!?])\s+/)) {
     const sentence = rawSentence.trim();
     if (!sentence) continue;
@@ -1678,13 +1729,18 @@ function gatewayAnswerAcceptable(answer, neverSay, confusableOverrides) {
         || new RegExp(`\\b(?:owner|team|manager|${NOUN}) (?:is|was|has been) (?:${PAST}|${STATE})\\b`).test(sentence)
         || terseRe.test(sentence.replace(/\?$/, ""));
       if (rhetorical || embeddedAssertion) return false;
+      // A following bare affirmative answers this question, so
+      // "Has your refund landed? Yes, it has." asserts the action.
+      prevActionQuestion = new RegExp(`\\b(?:has|have|is|are|was|were) your (?:${NOUN}) (?:been )?(?:${PAST}|${GERUND}|${STATE})\\b|\\byour (?:${NOUN}) (?:is|was|has been) (?:${PAST}|${STATE})\\b|\\bdid (?:we|i) (?:${VERB_BASE}) (?:you|your)\\b`).test(sentence);
       if (interrogative) continue;
       if (!rhetorical && !interrogative && !claimRes.some((re) => re.test(sentence.replace(/\?$/, "")))
         && !GATEWAY_ACTION_CLAIM_RE.test(sentence)) continue;
     }
+    if (prevActionQuestion && /^(?:yes|yep|yeah|correct|absolutely|it has|it is|they have)\b/.test(sentence)) return false;
+    prevActionQuestion = false;
     const conditional = /\b(?:if|when|once|unless|while)\b/.test(sentence);
     const clauses = sentence.replace(/[.!?]+$/, "")
-      .split(/[,;]+|\s+(?:but|and)\s+(?=(?:we|i|you|your|the|a|it|that|owner|team|manager)\b)|\s+[—–-]\s+/);
+      .split(/[,;]+|\s+(?:but|and)\s+(?=(?:we|i|you|your|yours|the|a|it|that|owner|team|manager)\b)|\s+[—–-]\s+/);
     let anyExempt = false;
     for (let clauseIndex = 0; clauseIndex < clauses.length; clauseIndex++) {
       // Label prefixes and quoting do not change the assertion.
