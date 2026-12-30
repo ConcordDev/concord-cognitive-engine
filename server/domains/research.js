@@ -14,6 +14,7 @@ import { checkedFacts, checkRecord, judgeById, judgeBySearch } from "../lib/rese
 import logger from "../logger.js";
 import { askModel, jsonIn } from "../lib/research/act.js";
 import { forgetPaperText, registerAskActions } from "../lib/research/ask.js";
+import { registerOvernightActions } from "../lib/research/overnight.js";
 import { registerWriterKeys } from "../lib/research/writer-keys.js";
 import { registerClaimActions } from "../lib/research/claims.js";
 import { bringInPapers, registerPaperActions, storeOldPdf } from "../lib/research/papers.js";
@@ -1103,6 +1104,7 @@ export default function registerResearchActions(registerLensAction) {
 
   const mine = { state: getResearchStateExt, actor: researchActor };
   registerAskActions(registerLensAction, mine);
+  registerOvernightActions(registerLensAction, mine);
   registerWriterKeys(registerLensAction, mine);
   registerPaperActions(registerLensAction, {
     state: getResearchStateExt, save: saveResearchState, actor: researchActor, findDuplicate: findDuplicateRef,
