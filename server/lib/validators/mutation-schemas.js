@@ -117,9 +117,9 @@ export const llmGenerateSchema = z.object({
 // === API Keys (HIGH) ===
 
 export const apiKeyCreateSchema = z.object({
-  name: z.string().min(1).max(200),
-  scopes: z.array(z.string().max(100)).optional(),
-  expiresAt: z.string().datetime().optional(),
+  name: z.string().min(1).max(100).optional(),
+  scopes: z.array(z.string().max(50)).max(4).optional(),
+  expiresAt: z.string().max(64).optional(),
 });
 
 // === Storage (HIGH) ===

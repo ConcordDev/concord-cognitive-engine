@@ -121,8 +121,21 @@ export default function registerOperationRoutes(app, {
 
   app.post("/api/auth/keys", validateBody(apiKeyCreateSchema), asyncHandler(async (req,res) => {
     try {
-      const input = req.body || {};
-      return res.json(await runMacro("auth","createApiKey", input, makeCtx(req)));
+      if (!req.user) return res.status(401).json({ ok:false, error:"auth_required" });
+      if (req.authMethod !== "cookie" && req.authMethod !== "jwt") {
+        return res.status(403).json({ ok:false, error:"person_session_required" });
+      }
+      const input = req.validated || req.body || {};
+      if (input.expiresAt !== undefined) {
+        return res.status(400).json({ ok:false, error:"expiry_not_supported" });
+      }
+      const out = await runMacro("auth","createApiKey", input, makeCtx(req));
+      if (out?.ok === false) {
+        const status = out.error === "max_keys_reached" ? 409
+          : out.error === "person_session_required" ? 403 : 400;
+        return res.status(status).json(out);
+      }
+      return res.status(201).json(out);
     } catch (e) {
       return res.status(500).json({ ok:false, error:String(e?.message||e) });
     }
