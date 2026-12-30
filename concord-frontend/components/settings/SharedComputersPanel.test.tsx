@@ -18,7 +18,7 @@ const doneJob = { id: 'scj_1', kind: 'engine.swmm.runoff', label: 'EPA SWMM runo
   status: 'done', attempts: 0, machineId: 'scm_1', request: { rainMm: 25 },
   result: { status: 'PASS', values: { outfallVolumeM3: 240, relError: 0.04 },
     note: 'Ran on Spare laptop; kernel hash matches the catalogue kernel.',
-    provenance: { kernelVerified: true } },
+    provenance: { kernelHashMatches: true } },
   refusalReason: null, createdAt: 1766740800000, finishedAt: 1766740860000 };
 
 let status: Record<string, unknown>;
@@ -40,7 +40,7 @@ beforeEach(() => {
     if (action === 'enqueue') {
       status = { ...status, jobs: [doneJob], jobsTotal: 1,
         ledger: [{ id: 'e1', machineId: 'scm_1', kind: 'finished',
-          detail: 'EPA SWMM runoff check: PASS (kernel verified)', at: 1766740860000 }],
+          detail: 'EPA SWMM runoff check: PASS (hash matches, machine-reported)', at: 1766740860000 }],
         ledgerTotal: 1 };
       return { data: { ok: true, result: { job: doneJob } } };
     }

@@ -1076,3 +1076,17 @@ describe("adversarial cure pins", () => {
     assert.ok(db.prepare("SELECT 1 FROM shared_pairing_attempts WHERE id = 'stale-row'").get());
   });
 });
+
+describe("flag-off sweep and exotic pagination", () => {
+  it("sweepLeases refuses flag-off; Symbol/BigInt limits clamp", () => {
+    const db = setupDb();
+    const { machine } = pair(db);
+    const job = queueSwmm(db);
+    machineClaim(db, machine, at(10_000));
+    assert.equal(sweepLeases(db, { ...OFF, now: T0 + 11 * 60_000 }), 0);
+    assert.equal(db.prepare("SELECT status FROM shared_jobs WHERE id = ?").get(job.id).status, "leased");
+    const st = sharedStatus(db, { userId: "user-a", jobsLimit: Symbol("x"), jobsOffset: 10n }, at(12_000));
+    assert.equal(st.ok, true);
+    assert.ok(Number.isInteger(st.jobsLimit) && Number.isInteger(st.jobsOffset));
+  });
+});

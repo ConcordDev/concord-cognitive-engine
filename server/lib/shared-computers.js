@@ -540,11 +540,11 @@ export function sharedStatus(db, { userId, limit, offset,
   // Jobs and ledger paginate separately; limit/offset stay
   // as the shared default for older callers.
   const clampLim = (v) => {
-    const n = Number(v);
+    const n = typeof v === "symbol" || typeof v === "bigint" ? NaN : Number(v);
     return Number.isFinite(n) ? Math.min(Math.max(Math.floor(n), 1), 100) : 20;
   };
   const clampOff = (v) => {
-    const n = Number(v);
+    const n = typeof v === "symbol" || typeof v === "bigint" ? NaN : Number(v);
     return Number.isFinite(n) ? Math.min(Math.max(Math.floor(n), 0), 1_000_000) : 0;
   };
   const jLim = clampLim(jobsLimit ?? limit), jOff = clampOff(jobsOffset ?? offset);
@@ -699,6 +699,7 @@ const safeParse = (s) => { try { return s ? JSON.parse(s) : null; } catch { retu
 
 /** Expired leases requeue; after MAX_ATTEMPTS the job fails by name. */
 export function sweepLeases(db, opts = {}) {
+  if (!sharedComputersEnabled(opts.env)) return 0;
   if (!ensureSharedSchema(db)) return 0;
   const at = nowMs(opts);
   const expired = db.prepare(
