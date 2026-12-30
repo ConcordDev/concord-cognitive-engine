@@ -206,7 +206,7 @@ function obligationGate(obligation, formType) {
     return fail("obligation_not_concord_responsibility",
       `${formType} under ${obligation.arrangement} is ${mapRow.responsibleParty}'s to issue; Concord issuing it would double-report.`);
   }
-  if (!/^(counsel|legal)([_:\-]|$)/i.test(String(obligation.determinedBy))) {
+  if (!/^(counsel|legal)([_:-]|$)/i.test(String(obligation.determinedBy))) {
     return fail("obligation_not_established",
       "Determination must be a counsel/legal determination reference, not a caller assertion.");
   }

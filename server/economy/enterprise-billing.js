@@ -307,9 +307,11 @@ function shapeJurisdiction(row) {
 
 export function registerExemption(db, input = {}) {
   ensureEnterpriseTables(db);
-  if (rejectTaxId(input)) return fail("tax_id_not_accepted_here", {
-    message: "Exemption register holds certificate references only; tax IDs stay in the isolated encrypted store (§K.4).",
-  });
+  if (rejectTaxId(input)) {
+    return fail("tax_id_not_accepted_here", {
+      message: "Exemption register holds certificate references only; tax IDs stay in the isolated encrypted store (§K.4).",
+    });
+  }
   const { orgId, actorId, jurisdiction, certificateRef, status, expiresAt } = input;
   const access = requireOrgAccess(db, orgId, actorId, { write: true });
   if (access.error) return access.error;

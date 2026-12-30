@@ -55,10 +55,12 @@ let fundSeq = 0;
 function fund(db, userId, amount) {
   db.prepare(`INSERT INTO users (id, sparks) VALUES (?, ?)
     ON CONFLICT(id) DO UPDATE SET sparks = sparks + excluded.sparks`).run(userId, amount);
-  if (amount > 0) db.prepare(`INSERT INTO economy_ledger
+  if (amount > 0) {
+    db.prepare(`INSERT INTO economy_ledger
     (id,type,from_user_id,to_user_id,amount,fee,net,status,metadata_json,created_at,ref_id)
     VALUES (?, 'TOKEN_PURCHASE', NULL, ?, ?, 0, ?, 'complete', '{}', datetime('now'), ?)`)
-    .run(`seed_${userId}_${++fundSeq}`, userId, amount, amount, `seed:${userId}:${fundSeq}`);
+      .run(`seed_${userId}_${++fundSeq}`, userId, amount, amount, `seed:${userId}:${fundSeq}`);
+  }
 }
 function ctxFor(db, userId) {
   return { db, actor: { userId } };
