@@ -339,9 +339,10 @@ export const ENDPOINT_INVENTORY: EndpointEntry[] = [
   { method: 'POST', path: '/api/reflection/reflect', usedBy: ['reflection'], helperKey: 'reflection.reflect' },
 
   // Auth extended
-  { method: 'GET', path: '/api/auth/api-keys', usedBy: ['admin'], helperKey: 'auth.apiKeys.list' },
-  { method: 'POST', path: '/api/auth/api-keys', usedBy: ['admin'], helperKey: 'auth.apiKeys.create' },
-  { method: 'DELETE', path: '/api/auth/api-keys/:id', usedBy: ['admin'], helperKey: 'auth.apiKeys.delete' },
+  { method: 'GET', path: '/api/auth/api-keys', usedBy: ['settings'], helperKey: 'auth.apiKeys.list' },
+  { method: 'POST', path: '/api/auth/api-keys', usedBy: ['settings'], helperKey: 'auth.apiKeys.create' },
+  { method: 'DELETE', path: '/api/auth/api-keys/:id', usedBy: ['settings'], helperKey: 'auth.apiKeys.delete' },
+  { method: 'POST', path: '/api/auth/api-keys/:id/rotate', usedBy: ['settings'], helperKey: 'auth.apiKeys.rotate' },
   { method: 'GET', path: '/api/auth/audit-log', usedBy: ['audit'], helperKey: 'auth.auditLog' },
 
   // ── Artistry Global ─────────────────────────────────────────

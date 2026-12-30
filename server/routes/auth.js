@@ -18,6 +18,13 @@ import {
 } from "../lib/email-service.js";
 import { isHighPowerModeAllowed } from "../lib/high-power-allowlist.js";
 import {
+  SELF_SERVE_API_KEY_LIMIT,
+  isPersonSession,
+  normalizeLegacyKeyScopes,
+  normalizeSelfServeScopes,
+  publicApiKey,
+} from "../lib/self-serve-api-keys.js";
+import {
   base32Decode,
   verifyTotp,
   generateSecretBase32,
@@ -1099,129 +1106,148 @@ export default function createAuthRouter({
     });
   });
 
-  router.post("/api-keys", requireRole("owner", "admin"), validate("apiKeyCreate"), (req, res) => {
-    const { name, scopes } = req.validated || req.body;
-    const apiKey = generateApiKey();
-    const hashedKey = hashApiKey(apiKey);
+  const requirePersonSession = (req, res) => {
+    if (!req.user) {
+      res.status(401).json({ ok: false, error: "auth_required" });
+      return false;
+    }
+    if (!isPersonSession(req)) {
+      res.status(403).json({ ok: false, error: "person_session_required" });
+      return false;
+    }
+    return true;
+  };
 
-    // SECURITY: Store only the hash, not the raw key
-    AuthDB.createApiKey({
+  router.post("/api-keys", authRateLimitMiddleware, validate("apiKeyCreate"), (req, res) => {
+    if (!requirePersonSession(req, res)) return;
+    const input = req.validated || req.body || {};
+    if (input.expiresAt !== undefined) {
+      return res.status(400).json({ ok: false, error: "expiry_not_supported" });
+    }
+    const normalized = normalizeSelfServeScopes(input.scopes);
+    if (!normalized.ok) {
+      return res.status(400).json({ ok: false, error: normalized.error });
+    }
+    const existing = AuthDB.getApiKeysByUser(req.user.id);
+    if (existing.length >= SELF_SERVE_API_KEY_LIMIT) {
+      return res.status(409).json({
+        ok: false,
+        error: "max_keys_reached",
+        limit: SELF_SERVE_API_KEY_LIMIT,
+      });
+    }
+    const name = String(input.name || "").trim();
+    if (!name) return res.status(400).json({ ok: false, error: "invalid_name" });
+    const apiKey = generateApiKey();
+    const row = {
       id: uid("apikey"),
       userId: req.user.id,
       name,
-      keyHash: hashedKey,
+      keyHash: hashApiKey(apiKey),
       keyPrefix: apiKey.slice(0, 8),
-      scopes,
+      scopes: normalized.scopes,
       createdAt: new Date().toISOString(),
-      lastUsedAt: null
-    });
-
-    // Audit log API key creation
+      lastUsedAt: null,
+    };
+    AuthDB.createApiKey(row);
     auditLog("api_key", "created", {
       userId: req.user.id,
+      keyId: row.id,
       keyName: name,
+      scopes: normalized.scopes,
       ip: req.ip,
-      requestId: req.id
+      requestId: req.id,
     });
-
-    // Return the raw key ONCE - user must save it, we can't recover it
-    res.status(201).json({
+    return res.status(201).json({
       ok: true,
-      apiKey, // Raw key - only returned once
-      name,
-      scopes,
-      warning: "Save this API key now. It cannot be retrieved again."
+      apiKey,
+      key: publicApiKey(row),
+      limit: SELF_SERVE_API_KEY_LIMIT,
+      remaining: SELF_SERVE_API_KEY_LIMIT - existing.length - 1,
+      warning: "Save this API key now. It cannot be retrieved again.",
     });
   });
 
   router.get("/api-keys", (req, res) => {
-    if (!req.user) return res.status(401).json({ ok: false, error: "Not authenticated" });
-
-    // Get keys for user (or all keys for owner)
-    const userKeys = req.user.role === "owner"
-      ? AuthDB.getAllApiKeys()
-      : AuthDB.getApiKeysByUser(req.user.id);
-
-    const keys = userKeys.map(data => ({
-      id: data.id,
-      keyPrefix: data.keyPrefix + "...",
-      name: data.name,
-      scopes: data.scopes,
-      createdAt: data.createdAt,
-      lastUsedAt: data.lastUsedAt
-    }));
-
-    res.json({ ok: true, apiKeys: keys });
+    if (!requirePersonSession(req, res)) return;
+    const keys = AuthDB.getApiKeysByUser(req.user.id).map(publicApiKey);
+    return res.json({
+      ok: true,
+      apiKeys: keys,
+      limit: SELF_SERVE_API_KEY_LIMIT,
+      remaining: Math.max(0, SELF_SERVE_API_KEY_LIMIT - keys.length),
+    });
   });
 
-  router.delete("/api-keys/:keyId", (req, res) => {
-    if (!req.user) return res.status(401).json({ ok: false, error: "Not authenticated" });
-
-    const keyId = req.params.keyId;
-    const deleted = AuthDB.deleteApiKey(keyId, req.user.id);
-
-    if (deleted) {
-      auditLog("api_key", "deleted", {
-        userId: req.user.id,
-        keyId,
-        ip: req.ip,
-        requestId: req.id
-      });
-      return res.json({ ok: true });
+  router.delete("/api-keys/:keyId", authRateLimitMiddleware, (req, res) => {
+    if (!requirePersonSession(req, res)) return;
+    const deleted = AuthDB.deleteApiKey(req.params.keyId, req.user.id);
+    if (!deleted) {
+      return res.status(404).json({ ok: false, error: "key_not_found" });
     }
-
-    res.status(404).json({ ok: false, error: "API key not found" });
+    auditLog("api_key", "deleted", {
+      userId: req.user.id,
+      keyId: req.params.keyId,
+      ip: req.ip,
+      requestId: req.id,
+    });
+    return res.json({ ok: true });
   });
 
-  // API Key Rotation - creates new key and invalidates old one atomically
-  router.post("/api-keys/:keyId/rotate", authRateLimitMiddleware, requireRole("owner", "admin"), (req, res) => {
-    const keyId = req.params.keyId;
-
-    // Find the existing key
-    const allKeys = AuthDB.getAllApiKeys();
-    const existingKey = allKeys.find(k => k.id === keyId && k.userId === req.user.id);
-
+  router.post("/api-keys/:keyId/rotate", authRateLimitMiddleware, (req, res) => {
+    if (!requirePersonSession(req, res)) return;
+    const existingKey = AuthDB.getApiKeysByUser(req.user.id)
+      .find((key) => key.id === req.params.keyId);
     if (!existingKey) {
-      return res.status(404).json({ ok: false, error: "API key not found" });
+      return res.status(404).json({ ok: false, error: "key_not_found" });
     }
-
-    // Generate new key
+    const normalized = normalizeLegacyKeyScopes(existingKey.scopes);
+    if (!normalized.ok) {
+      return res.status(409).json({ ok: false, error: "legacy_scopes_not_rotatable" });
+    }
     const newApiKey = generateApiKey();
-    const newHashedKey = hashApiKey(newApiKey);
-
-    // Create new key with same name and scopes
-    AuthDB.createApiKey({
+    const baseName = String(existingKey.name || "API key").replace(/ \(rotated\)$/, "");
+    const row = {
       id: uid("apikey"),
       userId: req.user.id,
-      name: existingKey.name + " (rotated)",
-      keyHash: newHashedKey,
+      name: `${baseName} (rotated)`.slice(0, 100),
+      keyHash: hashApiKey(newApiKey),
       keyPrefix: newApiKey.slice(0, 8),
-      scopes: existingKey.scopes,
+      scopes: normalized.scopes,
       createdAt: new Date().toISOString(),
-      lastUsedAt: null
-    });
-
-    // Delete old key
-    AuthDB.deleteApiKey(keyId, req.user.id);
-
-    // Audit log rotation
+      lastUsedAt: null,
+    };
+    let rotated;
+    if (typeof AuthDB.rotateApiKey === "function") {
+      rotated = AuthDB.rotateApiKey(req.params.keyId, req.user.id, row);
+    } else {
+      AuthDB.createApiKey(row);
+      try {
+        rotated = AuthDB.deleteApiKey(req.params.keyId, req.user.id);
+      } catch (error) {
+        try { AuthDB.deleteApiKey(row.id, req.user.id); } catch { /* surface rotation failure below */ }
+        throw error;
+      }
+      if (!rotated) {
+        try { AuthDB.deleteApiKey(row.id, req.user.id); } catch { /* orphan cleanup is best-effort on legacy stores */ }
+      }
+    }
+    if (!rotated) {
+      return res.status(409).json({ ok: false, error: "rotation_failed" });
+    }
     auditLog("api_key", "rotated", {
       userId: req.user.id,
-      oldKeyId: keyId,
-      newKeyPrefix: newApiKey.slice(0, 8),
+      oldKeyId: req.params.keyId,
+      keyId: row.id,
+      scopes: normalized.scopes,
       ip: req.ip,
-      requestId: req.id
+      requestId: req.id,
     });
-
-    structuredLog("info", "api_key_rotated", {
-      userId: req.user.id,
-      keyName: existingKey.name
-    });
-
-    res.status(201).json({
+    return res.status(201).json({
       ok: true,
       apiKey: newApiKey,
-      warning: "Save this API key now. It cannot be retrieved again. The old key has been invalidated."
+      key: publicApiKey(row),
+      warning: "Save this API key now. It cannot be retrieved again. The old key has been invalidated.",
     });
   });
 

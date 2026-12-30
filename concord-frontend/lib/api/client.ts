@@ -2124,6 +2124,7 @@ export const apiHelpers = {
       create: (data: CreateApiKeyRequest) =>
         api.post('/api/auth/api-keys', data),
       delete: (id: string) => api.delete(`/api/auth/api-keys/${id}`),
+      rotate: (id: string) => api.post(`/api/auth/api-keys/${id}/rotate`, {}),
     },
 
     // Audit log (admin only)
