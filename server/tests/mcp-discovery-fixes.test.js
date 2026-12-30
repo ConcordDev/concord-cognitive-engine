@@ -160,12 +160,14 @@ describe("tier marking (§2)", () => {
   // The five aggregate diagnostics tools (pod_status, schema_status,
   // pod_schema_list, federation_peers, brain_status) moved anonymous ->
   // real with the anonymous-diagnostics lock (101/25 -> 106/20 of 131).
-  it("every tool classifies including recipes: 106 real / 5 local / 20 anonymous of 131", () => {
+  // tool_undo_list and tool_undo joined the real-auth set with the undo
+  // journal (106/20 of 131 -> 108/20 of 133).
+  it("every tool classifies including recipes: 108 real / 5 local / 20 anonymous of 133", () => {
     const realSet = realAuthSet();
     const counts = { real: 0, local: 0, anonymous: 0 };
     for (const t of MCP_TOOLS) counts[expectedAuth(t.name, realSet)]++;
-    assert.equal(MCP_TOOLS.length, 131);
-    assert.deepEqual(counts, { real: 106, local: 5, anonymous: 20 });
+    assert.equal(MCP_TOOLS.length, 133);
+    assert.deepEqual(counts, { real: 108, local: 5, anonymous: 20 });
   });
 
   it("acceptance sample classifications (P0 surfaces, writes, compute, rt_* trio, anonymous-by-design)", () => {
@@ -210,7 +212,7 @@ describe("inputSchemas + validation (§3)", () => {
 
   it("dhtp_detect — the case of record: {} returns the validation error, not an execution", async () => {
     const r = await callMCPTool(null, "dhtp_detect", {});
-    assert.deepEqual(r, { ok: false, error: "prompt is required" });
+    assert.deepEqual(r, { ok: false, outcome: "failed", error: "prompt is required" });
     assert.equal(r.matched, undefined, "the handler did not execute");
   });
 
@@ -221,12 +223,12 @@ describe("inputSchemas + validation (§3)", () => {
   });
 
   it("validation fires for the newly-validated siblings, in the handlers' own phrasing", async () => {
-    assert.deepEqual(await callMCPTool(null, "breakdown_stitch", {}), { ok: false, error: "dtuIds is required" });
-    assert.deepEqual(await callMCPTool(null, "breakdown_decompose", {}), { ok: false, error: "request is required" });
-    assert.deepEqual(await callMCPTool(null, "breakdown_dispatch", {}), { ok: false, error: "subtasks is required" });
-    assert.deepEqual(await callMCPTool(null, "research_get", {}), { ok: false, error: "id is required" });
-    assert.deepEqual(await callMCPTool(null, "lens_manifest", {}), { ok: false, error: "lens_id is required" });
-    assert.deepEqual(await callMCPTool(null, "dtu_search", {}), { ok: false, error: "query is required" });
+    assert.deepEqual(await callMCPTool(null, "breakdown_stitch", {}), { ok: false, outcome: "failed", error: "dtuIds is required" });
+    assert.deepEqual(await callMCPTool(null, "breakdown_decompose", {}), { ok: false, outcome: "failed", error: "request is required" });
+    assert.deepEqual(await callMCPTool(null, "breakdown_dispatch", {}), { ok: false, outcome: "failed", error: "subtasks is required" });
+    assert.deepEqual(await callMCPTool(null, "research_get", {}), { ok: false, outcome: "failed", error: "id is required" });
+    assert.deepEqual(await callMCPTool(null, "lens_manifest", {}), { ok: false, outcome: "failed", error: "lens_id is required" });
+    assert.deepEqual(await callMCPTool(null, "dtu_search", {}), { ok: false, outcome: "failed", error: "query is required" });
     assert.deepEqual(validateMcpToolArgs("a2a_get_message", {}), { ok: false, error: "id or message_id is required" });
     assert.equal(validateMcpToolArgs("a2a_get_message", { message_id: "m1" }), null);
     assert.equal(validateMcpToolArgs("a2a_get_message", { id: "m1" }), null);
@@ -238,7 +240,7 @@ describe("inputSchemas + validation (§3)", () => {
     assert.equal(validateMcpToolArgs("vault_stats", {}), null);
     assert.equal(validateMcpToolArgs("reflect_stats", {}), null);
     assert.equal(validateMcpToolArgs("not_a_tool", {}), null);
-    assert.deepEqual(await callMCPTool(null, "not_a_tool", {}), { ok: false, error: "Unknown tool: not_a_tool" });
+    assert.deepEqual(await callMCPTool(null, "not_a_tool", {}), { ok: false, outcome: "failed", error: "Unknown tool: not_a_tool" });
   });
 
   it("the derived schemas are published: breakdown family, incident_watch, organ *_get ids, evidence-backed filters", () => {

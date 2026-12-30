@@ -27,6 +27,9 @@ import { formatIrErrors, CONKAY_IR_MINI_EXAMPLE, CONKAY_IR_HINTS } from "./conka
 import { applyReceiptDeclaration, applyEnvelopeDeclaration } from "./receipts/declarations.js";
 import { compileDesignBrief } from "./conkay/compiler/design-brief.js";
 import { isAgentExcludedTaxMacro } from "./tax-id.js";
+import { annotateOutcome } from "./tool-actions/outcome.js";
+import { confirmationRequirement, verifyAndClaimConfirmation } from "./tool-actions/confirmation.js";
+import { registerUndo } from "./tool-actions/undo-journal.js";
 
 const PREFERRED_LENS_ACTIONS = [
   "task-add", "task-list", "search", "create", "save", "open", "from-brief",
@@ -223,16 +226,28 @@ export async function runLensActionMcp(db, args = {}, STATE = null, callCtx = nu
 
   const cap = getCapabilityDescriptor(`${domain}.${action}`);
   const risk = classifyLensActionRisk(domain, action, cap?.risk || null);
+  const actionInput = (clean.params && typeof clean.params === "object") ? clean.params : {};
 
+  // Confirmation split by reversibility. A caller-supplied approval
+  // flag never counts: a person confirmation is either the stored
+  // approval the run confirm flow matched (callCtx.personApproved,
+  // set server-side only) or a signed token a person's session issued
+  // for this exact call, verified and claimed single-use here.
+  const requirement = confirmationRequirement({ risk, reversible: cap?.reversible });
+  const personApproved = callCtx?.personApproved === true;
+  const confirmationToken = clean.approval_token || clean.approvalToken || null;
+  // Provisional only: the token is verified and claimed at the dispatch
+  // point below, so a preview, a scope refusal, or an unknown action
+  // never burns a person's single-use confirmation.
   const auth = authorizeBridgeCall({
     actor,
     tool: "run_lens_action",
     risk,
     domain,
-    approval: clean.approval === true,
-    approvalToken: clean.approval_token || clean.approvalToken || null,
+    personApproved,
+    confirmationVerified: requirement !== "token" || !!confirmationToken,
   });
-  if (!auth.ok) return { ok: false, ...auth, domain, action, risk };
+  if (!auth.ok) return annotateOutcome({ ok: false, ...auth, domain, action, risk }, { risk });
 
   const platformDeny = globalThis.__concordPlatformInternalLensDenial;
   if (typeof platformDeny === "function") {
@@ -242,7 +257,6 @@ export async function runLensActionMcp(db, args = {}, STATE = null, callCtx = nu
     }
   }
 
-  const actionInput = (clean.params && typeof clean.params === "object") ? clean.params : {};
   const dryRun = clean.dry_run === true || clean.preview === true;
 
   const { lensActions, runMacro } = resolveLensRegistries(callCtx);
@@ -261,7 +275,7 @@ export async function runLensActionMcp(db, args = {}, STATE = null, callCtx = nu
   }
 
   if (dryRun) {
-    return {
+    return annotateOutcome({
       ok: true,
       dry_run: true,
       preview: {
@@ -277,7 +291,19 @@ export async function runLensActionMcp(db, args = {}, STATE = null, callCtx = nu
       actor_id: imp.actorId,
       idempotency_key: clean.idempotency_key || null,
       audited: true,
-    };
+    }, { risk });
+  }
+
+  if (requirement === "token" && !personApproved) {
+    const claim = verifyAndClaimConfirmation(db, confirmationToken, {
+      expect: { actorId: imp.actorId, tool: `run_lens_action:${domain}.${action}`, args: actionInput },
+    });
+    if (!claim.valid) {
+      return annotateOutcome({
+        ok: false, reason: "approval_required", confirmation: claim.reason, domain, action, risk,
+        error: "The confirmation for this action was not accepted; a person must confirm the exact call again.",
+      }, { risk });
+    }
   }
 
   const ctx = buildLensCtx(db, STATE, actor);
@@ -287,9 +313,32 @@ export async function runLensActionMcp(db, args = {}, STATE = null, callCtx = nu
       : await runMacro(domain, action, actionInput, ctx);
 
     // Same single signing decision as POST /api/lens/run; never fails the call.
-    const result = applyReceiptDeclaration({ domain, action, inputs: actionInput, raw: rawResult, db: db || null });
-    const failed = result && typeof result === "object" && result.ok === false;
-    return {
+    const declared = applyReceiptDeclaration({ domain, action, inputs: actionInput, raw: rawResult, db: db || null });
+    const failed = declared && typeof declared === "object" && declared.ok === false;
+    // Signed only when the declaration path actually issued a receipt:
+    // applyReceiptDeclaration returns a fresh object carrying the
+    // issued receipt, while a handler's raw return passes through by
+    // reference — so a handler claiming signed:true (or a receiptId)
+    // on its own result is a self-claim, stripped here, never signed.
+    const issued = !failed && declared !== rawResult
+      && declared?.result?.signed === true
+      && typeof declared?.result?.receipt?.signature?.signature === "string"
+      && declared.result.receipt.signature.signature.length > 0;
+    const result = !issued && declared?.result?.signed === true
+      ? { ...declared, result: { ...declared.result, signed: false, signingReason: "missing_declaration" } }
+      : declared;
+    // Reversible actions register their reversal; a handler names it
+    // as `undo: { domain, action, params }` on its result. No
+    // descriptor still records an entry, honest about not undoable.
+    const undoId = !failed && requirement === "journal"
+      ? registerUndo(db, {
+        actorId: imp.actorId,
+        tool: `run_lens_action:${domain}.${action}`,
+        label: `${domain}.${action}`,
+        reversal: result?.undo || result?.result?.undo || null,
+      })
+      : null;
+    return annotateOutcome({
       ok: !failed,
       key: resolved.key,
       domain,
@@ -299,15 +348,16 @@ export async function runLensActionMcp(db, args = {}, STATE = null, callCtx = nu
       input: actionInput,
       result,
       // The signing decision, surfaced at the top so an agent never has to dig for it.
-      signed: !failed && result?.result?.signed === true,
-      ...(!failed && result?.result?.signed !== true ? { signingReason: result?.result?.signingReason || "missing_declaration" } : {}),
+      signed: issued,
+      ...(!failed && !issued ? { signingReason: result?.result?.signingReason || "missing_declaration" } : {}),
+      ...(undoId ? { undoId } : {}),
       actor_id: imp.actorId,
       idempotency_key: clean.idempotency_key || null,
       audited: true,
       ...(failed ? { reason: result.reason || result.error || "handler_reported_failure" } : {}),
-    };
+    }, { risk, verified: issued });
   } catch (err) {
-    return {
+    return annotateOutcome({
       ok: false,
       reason: "handler_threw",
       error: `lens action error: ${err?.message || String(err)}`,
@@ -316,7 +366,7 @@ export async function runLensActionMcp(db, args = {}, STATE = null, callCtx = nu
       risk,
       actor_id: imp.actorId,
       audited: true,
-    };
+    }, { risk });
   }
 }
 
