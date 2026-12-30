@@ -17,6 +17,7 @@ import { useLensCommand } from '@/hooks/useLensCommand';
 import { useLensIdentity } from '@/hooks/useLensIdentity';
 import { useRealtimeLens } from '@/hooks/useRealtimeLens';
 import { LensShell } from '@/components/lens/LensShell';
+import { SkipLink } from '@/components/common/SkipLink';
 import { CrossLensRecentsPanel } from '@/components/lens/CrossLensRecentsPanel';
 import { DepthBadge } from '@/components/lens/DepthBadge';
 import { LiveIndicator } from '@/components/lens/LiveIndicator';
@@ -81,6 +82,7 @@ export default function InferenceLensPage() {
   return (
     <LensShell lensId="inference" asMain={false}>
 
+      <SkipLink targetId="inference-skip">Skip to inference content</SkipLink>
       <DepthBadge lensId="inference" size="sm" className="ml-2" />
       <div data-lens-theme="inference" className="relative min-h-full px-8 pb-28 pt-6">
         <div className="flex items-start justify-between gap-4 max-sm:flex-wrap max-sm:gap-y-0 max-sm:pb-3">
@@ -98,7 +100,7 @@ export default function InferenceLensPage() {
           </div>
         </div>
 
-        <nav ref={tabNavRef} style={tabNavStyle} className="mb-6 inline-flex max-w-full items-center gap-1 overflow-x-auto no-scrollbar rounded-full border border-white/10 bg-white/[0.03] p-1" aria-label="Inference views" onKeyDown={onRovingTabsKeyDown}>
+        <nav id="inference-skip" tabIndex={-1} ref={tabNavRef} style={tabNavStyle} className="mb-6 inline-flex max-w-full items-center gap-1 overflow-x-auto no-scrollbar rounded-full border border-white/10 bg-white/[0.03] p-1" aria-label="Inference views" onKeyDown={onRovingTabsKeyDown}>
           {TABS.map((t, i) => {
             const Icon = t.icon;
             const on = active === t.id;
@@ -149,9 +151,6 @@ export default function InferenceLensPage() {
           Add a fact
         </button>
       </div>
-      <a href="#inference-skip" className="sr-only focus:not-sr-only focus:ring-2 focus:ring-amber-500 focus:outline-none">
-        Skip to inference content
-      </a>
     </LensShell>
   );
 }
