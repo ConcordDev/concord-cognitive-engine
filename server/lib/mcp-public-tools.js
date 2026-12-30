@@ -1389,6 +1389,108 @@ const _LEGIT_BARE = new Set([
 // string, a smuggled object) redacts in place. Checked for every
 // value type, not only strings.
 const _VALUE_CHECKED_KEYS = new Set(["valid", "reason", "count", "observerlocation"]);
+// Reason values survive only as a known code, a legit-bare label, or
+// a compound of known code vocabulary carrying a code stem. A bare
+// snake_case shape is not enough: an identity string wears the same
+// shape (victim, john_smith, john-smith, owner), so shape alone
+// leaked it structured, in text, and in embedded JSON. The exact
+// vocabulary is the reason codes the shaped surfaces actually emit
+// (receipt verify, discovery, event timeline, expert mode, reason
+// verify, cross-world explain, and the MCP guard/bridge refusals);
+// the segment vocabulary lets a future compound of the same words
+// (token_expired, quota_exceeded) survive without opening the gate
+// to a name segment, which is never code vocabulary.
+const _REASON_CODES = new Set([
+  // Receipt attestation / declaration verdicts.
+  "bad_signature", "digest_mismatch", "malformed",
+  "malformed_reference_check", "missing_declaration",
+  "missing_signature", "unknown_key", "unsigned",
+  "unsupported_alg", "unsupported_canon", "unsupported_schema",
+  "no_signing_key", "signing_key_invalid",
+  "client_unsigned_no_device_key", "no_reference_envelope_declared",
+  "llm_backed_action",
+  // Discovery, event timeline, expert mode, reason, cross-world.
+  "no_db", "query_too_short", "query_too_long", "search_failed",
+  "missing_inputs", "private_channel", "insert_failed",
+  "stats_failed", "prune_failed", "auth_required",
+  "channels_failed", "delete_view_failed", "detail_failed",
+  "export_failed", "id_required", "invalid_from", "invalid_id",
+  "invalid_range", "list_views_failed", "name_required",
+  "name_too_long", "not_found", "on_this_day_failed",
+  "range_failed", "recent_failed", "save_view_failed",
+  "timeseries_failed", "answer_not_found", "brain_failed",
+  "forbidden", "missing_answer", "missing_name", "missing_query",
+  "missing_text", "missing_token", "no_actor", "space_not_found",
+  "thread_not_found", "too_large", "upload_not_found",
+  "no_answer", "no_claim",
+  // MCP guard, bridge, and identity refusals.
+  "mcp_call_per_actor_concurrency_cap", "mcp_call_concurrency_cap",
+  "already_connected", "stdio_missing_command", "http_invalid_url",
+  "http_url_blocked", "unknown_kind", "connect_failed",
+  "server_not_connected", "invoke_failed", "invalid_input",
+  "lens_actions_unavailable", "agent_tax_macro_excluded",
+  "not_registered", "approval_required", "handler_threw",
+  "unknown_solver", "no_database", "tenant_isolation",
+  "invalid_stored_ir", "ir_invalid", "brief_incomplete",
+  "impersonation_forbidden", "hermes_scopes_required",
+  "scope_denied", "busy_retry",
+  // Bare status words: a state, never a person.
+  "timeout", "unavailable", "disabled", "expired", "denied",
+  "rejected", "cancelled", "canceled", "pending", "busy", "stale",
+  "locked", "revoked", "duplicate", "empty", "invalid",
+  "unsupported", "incomplete", "unconfigured", "unauthorized",
+  "unauthenticated",
+]);
+const _REASON_CODE_STEMS = new Set([
+  "no", "not", "missing", "failed", "failure", "invalid",
+  "required", "mismatch", "unavailable", "unsupported", "unknown",
+  "bad", "too", "already", "duplicate", "disabled", "empty",
+  "insufficient", "unreachable", "refused", "blocked", "denied",
+  "expired", "exceeded", "forbidden", "malformed", "unsigned",
+  "incomplete", "unconfigured", "error", "timeout", "limited",
+  "exhausted", "conflict", "stale", "revoked", "suspended",
+  "locked", "busy", "retry", "pending", "cancelled", "canceled",
+  "aborted", "rejected", "declined", "unauthorized",
+  "unauthenticated", "over", "under", "out", "non", "un",
+]);
+const _REASON_CODE_SEGMENTS = new Set([
+  ..._REASON_CODE_STEMS,
+  "signature", "digest", "key", "db", "database", "auth",
+  "authentication", "authorization", "token", "session", "scope",
+  "scopes", "permission", "permissions", "input", "inputs",
+  "query", "answer", "claim", "declaration", "reference",
+  "envelope", "schema", "canon", "alg", "algorithm", "signing",
+  "signed", "client", "device", "actor", "tenant", "isolation",
+  "approval", "solver", "design", "ir", "kind", "type", "state",
+  "status", "value", "values", "field", "fields", "name", "id",
+  "range", "from", "view", "views", "detail", "details",
+  "export", "recent", "stats", "timeseries", "channels",
+  "delete", "save", "list", "on", "day", "upload", "large",
+  "short", "long", "found", "brain", "insert", "prune", "cap",
+  "concurrency", "call", "per", "mcp", "hermes", "impersonation",
+  "connected", "server", "stdio", "http", "url", "command",
+  "invoke", "connect", "lens", "actions", "action", "macro",
+  "excluded", "agent", "tax", "brief", "registered", "stored",
+  "gate", "gated", "limit", "rate", "quota", "capacity",
+  "budget", "world", "domain", "mechanism", "declared",
+  "check", "checks", "result", "results", "complete",
+  "verified", "verification", "valid", "validation", "parse",
+  "parsed", "format", "version", "maximum", "minimum",
+  "length", "size", "count", "total", "amount", "balance",
+  "funds", "payment", "price", "cost", "fee", "account",
+  "member", "user", "author", "creator",
+]);
+function _reasonCodeOk(t) {
+  const code = t.toLowerCase();
+  if (_REASON_CODES.has(code)) { return true; }
+  const segments = code.split(/[_-]/);
+  // Legit-bare label, bare or compound (general, private_channel).
+  if (segments.every((seg) => _LEGIT_BARE.has(seg))) { return true; }
+  if (segments.length < 2) { return false; }
+  return segments.every((seg) => _LEGIT_BARE.has(seg)
+      || _REASON_CODE_SEGMENTS.has(seg))
+    && segments.some((seg) => _REASON_CODE_STEMS.has(seg));
+}
 function _observerLocationOk(v) {
   if (typeof v === "string") {
     const t = v.trim();
@@ -1423,11 +1525,14 @@ function _valueCheckedOk(folded, v) {
       || (typeof v === "string" && /^\d+(?:\.\d+)?$/.test(v.trim()));
   }
   if (folded === "reason") {
-    // Reason codes (bad_signature, no_db, auth_required), never
-    // free text and never an identity token (victim123).
+    // Known reason codes only (bad_signature, no_db,
+    // auth_required), never free text and never an identity
+    // string wearing code shape (victim, john_smith, owner).
     return v === null || (typeof v === "string"
+      && v.trim().length <= 80
       && /^[a-z][a-z0-9]*(?:[_-][a-z0-9]+)*$/i.test(v.trim())
-      && !_identityLikeValue(v.trim()));
+      && !_identityLikeValue(v.trim())
+      && _reasonCodeOk(v.trim()));
   }
   if (folded === "observerlocation") { return _observerLocationOk(v); }
   return false;
@@ -3021,21 +3126,47 @@ function _redactTextIdentityInner(text) {
   // Placeholder is a legit pair shape the rules below leave
   // standing (a sentinel token before an identity pair is eaten
   // whole); first candidate absent from the text wins, pairs
-  // restore in order at the end.
+  // restore in order at the end. Exhausting the fixed candidates
+  // must never disable protection, so a generated title pair
+  // follows: word combinations over a small legit alphabet,
+  // shortest first, skipping every combination the text already
+  // carries (collected in one pass as run prefixes, so the
+  // search stays bounded however many decoys the text holds).
   const _valueCheckedPairs = [];
   const _pairPlaceholder = ["title: hello", "status: ok",
     "title: general", "status: ready", "title: welcome"]
-    .find((p) => !out.includes(p)) || null;
-  if (_pairPlaceholder) {
-    out = out.replace(
-      /(?<![A-Za-z0-9_])("?)(valid|reason|count|observer[_-]?location)\1(\s*[:=]\s*)("?)([A-Za-z][A-Za-z0-9_-]*|\d+(?:\.\d+)?)\4(?![A-Za-z0-9_-])/gi,
-      (m, _q1, key, _sep, _q2, val) => {
-        if (!_valueCheckedOk(_foldKey(key), val)) { return m; }
-        _valueCheckedPairs.push(m);
-        return _pairPlaceholder;
-      },
-    );
-  }
+    .find((p) => !out.includes(p)) || (() => {
+    const words = ["hello", "welcome", "general", "lab"];
+    const present = new Set();
+    for (const run of out.matchAll(
+      /title: (?:hello|welcome|general|lab)(?: (?:hello|welcome|general|lab))*/g)) {
+      const parts = run[0].slice("title: ".length).split(" ");
+      for (let n = 2; n <= parts.length; n++) {
+        present.add(`title: ${parts.slice(0, n).join(" ")}`);
+      }
+    }
+    for (let len = 2; ; len++) {
+      const total = words.length ** len;
+      for (let i = 0; i < total; i++) {
+        let rest = i;
+        const combo = [];
+        for (let at = 0; at < len; at++) {
+          combo.push(words[rest % words.length]);
+          rest = Math.floor(rest / words.length);
+        }
+        const candidate = `title: ${combo.join(" ")}`;
+        if (!present.has(candidate)) { return candidate; }
+      }
+    }
+  })();
+  out = out.replace(
+    /(?<![A-Za-z0-9_])("?)(valid|reason|count|observer[_-]?location)\1(\s*[:=]\s*)("?)([A-Za-z][A-Za-z0-9_-]*|\d+(?:\.\d+)?)\4(?![A-Za-z0-9_-])/gi,
+    (m, _q1, key, _sep, _q2, val) => {
+      if (!_valueCheckedOk(_foldKey(key), val)) { return m; }
+      _valueCheckedPairs.push(m);
+      return _pairPlaceholder;
+    },
+  );
   // Exact digest token in prose protects verbatim
   // (crc32c:<hex> today, fingerprint <uuid> today) and a
   // non-legit surname tail after it redacts as one
@@ -4452,7 +4583,7 @@ function _redactTextIdentityInner(text) {
     out = out.replace(_re(`r26:${sentinel.charCodeAt(0)}:${sentinel.length}`, () => `${esc}(\\d+)${esc}`, "g"),
       (m, n) => protectedTokens[Number(n)] ?? m);
   }
-  if (_valueCheckedPairs.length && _pairPlaceholder) {
+  if (_valueCheckedPairs.length) {
     let next = 0;
     out = out.split(_pairPlaceholder)
       .map((part, i) => (i === 0 ? part

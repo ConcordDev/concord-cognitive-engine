@@ -125,6 +125,56 @@ describe("result shaping", () => {
       "valid: true reason: bad_signature count: 3 observerLocation: lab [redacted]",
     );
   });
+  it("reason gate: identity strings redact, known codes survive", () => {
+    // Code shape alone is not a code: a bare identity string
+    // (victim, john_smith, john-smith, owner) redacts structured,
+    // in text, and in embedded JSON alike.
+    for (const v of ["victim", "john_smith", "john-smith", "owner"]) {
+      assert.deepEqual(
+        shapeMcpResult("concord.dtu.search",
+          { reason: v, text: `reason: ${v}`, embedded: JSON.stringify({ reason: v }) },
+          null),
+        { reason: "[redacted]", text: "reason: [redacted]", embedded: "{\"reason\":\"[redacted]\"}" },
+        v,
+      );
+    }
+    // Codes the shaped surfaces actually emit survive every form,
+    // including a compound of known code vocabulary.
+    for (const v of ["bad_signature", "no_db", "digest_mismatch",
+      "unsigned", "unknown_key", "auth_required", "malformed",
+      "missing_signature", "unsupported_schema", "no_signing_key",
+      "query_too_short", "not_found", "token_expired"]) {
+      assert.deepEqual(
+        shapeMcpResult("concord.dtu.search",
+          { reason: v, text: `reason: ${v}`, embedded: JSON.stringify({ reason: v }) },
+          null),
+        { reason: v, text: `reason: ${v}`, embedded: JSON.stringify({ reason: v }) },
+        v,
+      );
+    }
+  });
+  it("placeholder exhaustion never disables pair protection", () => {
+    // Every fixed placeholder present as decoy text: the legit
+    // value-checked pairs still protect and restore, and the
+    // identity pair still redacts.
+    const decoys = ["title: hello", "status: ok", "title: general",
+      "status: ready", "title: welcome"];
+    const pairs = "reason: bad_signature count: 3 valid: true observerLocation: lab";
+    const out = shapeMcpResult("concord.dtu.search",
+      { text: `${decoys.join(" ")} ${pairs} actorId: victim123` }, null).text;
+    assert.ok(out.includes(pairs), out);
+    assert.ok(!out.includes("victim123"), out);
+    // Deeper exhaustion: every two-word generated placeholder is
+    // also present, so generation must move to three words.
+    const words = ["hello", "welcome", "general", "lab"];
+    for (const a of words) {
+      for (const b of words) decoys.push(`title: ${a} ${b}`);
+    }
+    const deep = shapeMcpResult("concord.dtu.search",
+      { text: `${decoys.join(" ")} ${pairs} actorId: victim123` }, null).text;
+    assert.ok(deep.includes(pairs), deep);
+    assert.ok(!deep.includes("victim123"), deep);
+  });
   it("unauth expert_mode.answer failure strips sources, success keeps them", () => {
     const fail = { ok: false, error: "brain_failed", sources: [{ id: "s1", creator_id: "u1" }] };
     assert.equal("sources" in shapeMcpResult("concord.expert_mode.answer", fail, null), false);
