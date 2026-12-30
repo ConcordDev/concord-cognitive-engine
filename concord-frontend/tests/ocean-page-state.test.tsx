@@ -1,72 +1,61 @@
-// ocean-page-state.test.tsx — Ocean S3 (B9, 2026-11-03): the page keeps
-// a visited view mounted (hidden), so the Tides view's fetched state
-// survives a view switch — conditional rendering unmounted it (F3).
-// The panels are stubbed; the stateful counter stands in for fetched
-// state: an unmounting page resets it.
-
-import { describe, it, expect, vi } from 'vitest';
+// Ocean Tide Staff state contract (supersedes S3 keep-mounted views):
+// fetched tide state lives in the TideStaff component, so switching
+// rooms and back keeps the read waterline/gap without refetching.
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { useState } from 'react';
 
-vi.mock('@/lib/api/client', () => ({
-  lensRun: async () => ({ data: { ok: true, result: { spots: [] }, error: null } }),
-}));
-
-// ── S3 — page-level keep-mounted ─────────────────────────────────────
+const lensRun = vi.fn();
+vi.mock('@/lib/api/client', () => ({ lensRun: (...a: unknown[]) => lensRun(...a) }));
 vi.mock('@/components/lens/LensShell', () => ({ LensShell: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
 vi.mock('@/components/lens/NorthStarFrame', () => ({
-  NorthStarFrame: ({ tabs, onTab, children }: { tabs: Array<{ id: string; label: string }>; onTab: (id: string) => void; children: React.ReactNode }) => (
-    <div>
-      {tabs.map((t) => <button key={t.id} onClick={() => onTab(t.id)}>{t.label}</button>)}
-      {children}
-    </div>
-  ),
+  NorthStarFrame: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
-vi.mock('@/components/lens/DepthBadge', () => ({ DepthBadge: () => null }));
-vi.mock('@/components/lens/LiveIndicator', () => ({ LiveIndicator: () => null }));
-vi.mock('@/components/lens/DTUExportButton', () => ({ DTUExportButton: () => null }));
-vi.mock('@/components/lens/RealtimeDataPanel', () => ({ RealtimeDataPanel: () => null }));
-vi.mock('@/components/lens/LensFeedButton', () => ({ LensFeedButton: () => null }));
-vi.mock('@/components/feeds/LensFeedPanel', () => ({ LensFeedPanel: () => null }));
-vi.mock('@/components/wiki/WikipediaSearchPanel', () => ({ WikipediaSearchPanel: () => null }));
-vi.mock('@/components/ocean/TidePredictions', () => ({ TidePredictions: () => null }));
-vi.mock('@/components/ocean/TideActionStack', () => ({ TideActionStack: () => null }));
-vi.mock('@/components/ocean/NoaaStationExplorer', () => ({ NoaaStationExplorer: () => null }));
-vi.mock('@/components/ocean/WaveEcosystemPanel', () => ({ WaveEcosystemPanel: () => null }));
-vi.mock('@/components/ocean/TidalSalinityPanel', () => ({ TidalSalinityPanel: () => null }));
-vi.mock('@/components/ocean/SpotLog', () => ({ SpotLog: () => null }));
-vi.mock('@/components/ocean/LiveMarinePanel', () => ({ LiveMarinePanel: () => null }));
 vi.mock('@/hooks/useLensNav', () => ({ useLensNav: () => {} }));
-vi.mock('@/hooks/useLensCommand', () => ({ useLensCommand: () => {} }));
-vi.mock('@/hooks/useRealtimeLens', () => ({ useRealtimeLens: () => ({ latestData: null, isLive: false, lastUpdated: null, insights: null }) }));
-vi.mock('next/dynamic', () => ({ default: () => () => null }));
-vi.mock('@/components/common/MapView', () => ({ default: () => null }));
-
-// The stateful stand-in for the Tides view's anchor panel: if the page
-// unmounts the view on a tab switch, this counter resets.
-vi.mock('@/components/ocean/NoaaTidesPanel', () => ({
-  NoaaTidesPanel: () => {
-    const [n, setN] = useState(0);
-    return <button onClick={() => setN(n + 1)}>tides-count {n}</button>;
-  },
-}));
 
 import OceanLensPage from '@/app/lenses/ocean/page';
 
-function wrap(node: React.ReactNode) {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  return render(<QueryClientProvider client={qc}>{node}</QueryClientProvider>);
-}
+const BOARD = {
+  spots: [], sessions: [], alerts: [], byKind: {}, avgRating: null, ratedCount: 0,
+  aisConfigured: false, counts: { spots: 0, sessions: 0, alerts: 0, alertsEnabled: 0 },
+  note: 'Choose a NOAA station to read its tide — no station is assumed.',
+};
+const TIDE = {
+  stationId: '8443970', units: 'metric', heightUnit: 'm', datum: 'MLLW',
+  when: '2026-12-24T12:00:00.000Z', fetchedAt: '2026-12-24T12:01:00.000Z',
+  observed: [{ time: '2026-12-24T12:00:00.000Z', height: 3.0 }],
+  predictions: [
+    { time: '2026-12-24T06:00:00.000Z', height: 0.5, type: 'low' },
+    { time: '2026-12-24T12:18:00.000Z', height: 2.8, type: 'high' },
+  ],
+  latestObserved: { time: '2026-12-24T12:00:00.000Z', height: 3.0 },
+  predictedAtLatest: 2.79, gap: 0.21,
+  nextHigh: { time: '2026-12-24T12:18:00.000Z', height: 2.8, type: 'high' },
+  nextLow: null, observedUnavailable: false, predictionUnavailable: false,
+  source: 'NOAA CO-OPS Tides & Currents', basis: 'interpolation labelled', note: 'separate products',
+};
 
-describe('S3 — the Tides view keeps its state across view switches', () => {
-  it('a visited view stays mounted (hidden) while another view is active', async () => {
-    wrap(<OceanLensPage />);
-    const counter = await screen.findByRole('button', { name: /tides-count 0/ });
-    fireEvent.click(counter);
-    expect(screen.getByRole('button', { name: /tides-count 1/ })).toBeTruthy();
+beforeEach(() => {
+  localStorage.clear();
+  lensRun.mockReset();
+  lensRun.mockImplementation(async (...args: unknown[]) => {
+    const spec = args[0] as any;
+    const action = typeof spec === 'string' ? args[1] : spec.action;
+    if (action === 'staff-board') return { data: { ok: true, result: BOARD } };
+    if (action === 'staff-tide') return { data: { ok: true, result: TIDE } };
+    return { data: { ok: true, result: { note: 'Done.', board: BOARD } } };
+  });
+});
+
+describe('Tide Staff — fetched tide state survives room switches', () => {
+  it('read waterline and gap remain after Logbook and back', async () => {
+    render(<OceanLensPage />);
+    fireEvent.change(await screen.findByLabelText('NOAA station ID'), { target: { value: '8443970' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Read tide' }));
+    await screen.findByText(/0\.21 m above prediction/);
     fireEvent.click(screen.getByRole('button', { name: 'Logbook' }));
+    expect(await screen.findByText(/Spots \(0\)/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Tides' }));
-    expect(screen.getByRole('button', { name: /tides-count 1/ })).toBeTruthy();
+    expect(screen.getByText(/0\.21 m above prediction/)).toBeTruthy();
+    expect(screen.getByText(/Next high 2\.8 m/)).toBeTruthy();
   });
 });

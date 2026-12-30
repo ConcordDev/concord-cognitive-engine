@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900" viewBox="0 0 1440 900">
+<title>Aviation — The Kneeboard Chart concept board (illustrative)</title>
+<rect width="1440" height="900" fill="#F7F1DC"/>
+<text x="60" y="90" font-family="Georgia,serif" font-size="52" fill="#3D3212">Aviation — The Kneeboard Chart</text>
+<text x="60" y="140" font-family="sans-serif" font-size="24" fill="#5B4A1F">Archetype: Sectional-Style Schematic &amp; Pilot Record · illustrative board, not product data</text>
+<text x="60" y="200" font-family="sans-serif" font-size="22" fill="#3D3212">A route line appears only when a flight plan is saved.</text>
+<text x="60" y="240" font-family="sans-serif" font-size="22" fill="#3D3212">Schematic from sourced coordinates — not a sectional chart, no airspace invented.</text>
+<rect x="60" y="300" width="100" height="64" rx="10" fill="#F7F1DC" stroke="#8A7A4A"/><text x="60" y="388" font-family="monospace" font-size="15" fill="#3D3212">#F7F1DC</text><rect x="180" y="300" width="100" height="64" rx="10" fill="#3D3212" stroke="#8A7A4A"/><text x="180" y="388" font-family="monospace" font-size="15" fill="#3D3212">#3D3212</text><rect x="300" y="300" width="100" height="64" rx="10" fill="#8A7A4A" stroke="#8A7A4A"/><text x="300" y="388" font-family="monospace" font-size="15" fill="#3D3212">#8A7A4A</text><rect x="420" y="300" width="100" height="64" rx="10" fill="#E2D9C3" stroke="#8A7A4A"/><text x="420" y="388" font-family="monospace" font-size="15" fill="#3D3212">#E2D9C3</text><rect x="540" y="300" width="100" height="64" rx="10" fill="#C2187A" stroke="#8A7A4A"/><text x="540" y="388" font-family="monospace" font-size="15" fill="#3D3212">#C2187A</text><rect x="660" y="300" width="100" height="64" rx="10" fill="#5B4A1F" stroke="#8A7A4A"/><text x="660" y="388" font-family="monospace" font-size="15" fill="#3D3212">#5B4A1F</text>
+<rect x="60" y="440" width="860" height="360" rx="16" fill="#FFFDF6"/>
+<text x="90" y="500" font-family="sans-serif" font-size="24" fill="#3D3212">Plans aggregate · schematic chart · briefing/W&amp;B/currency rail</text>
+<text x="90" y="545" font-family="sans-serif" font-size="22" fill="#3D3212">Draft draws nothing; missing limits cannot pass.</text>
+<text x="90" y="590" font-family="sans-serif" font-size="22" fill="#3D3212">Filing is a rehearsal — NOT filed with ATC.</text>
+<text x="90" y="635" font-family="sans-serif" font-size="22" fill="#3D3212">Rooms once: Chart · Briefing · Aircraft · Logbook · Currency · Traffic</text>
+<rect x="980" y="440" width="390" height="360" rx="16" fill="#FFFDF6" stroke="#8A7A4A"/>
+<text x="1010" y="490" font-family="sans-serif" font-size="22" fill="#3D3212">Phone 390 — single column,</text>
+<text x="1010" y="530" font-family="sans-serif" font-size="22" fill="#3D3212">chart scales, controls first,</text>
+<text x="1010" y="570" font-family="sans-serif" font-size="22" fill="#3D3212">no horizontal scroll.</text>
+<text x="60" y="860" font-family="sans-serif" font-size="18" fill="#5B4A1F">States: empty chart · signed-out · draft plan · refusal · source unavailable. AA contrast, keyboard path, reduced motion.</text>
+</svg>

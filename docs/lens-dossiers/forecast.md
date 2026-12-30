@@ -1,120 +1,150 @@
-# Lens dossier — Forecast
+# Forecast — The Barograph dossier
 
-## 1. Purpose
+## 1. Identity and approved look
 
-Forecast shows the composed outlook for a Concord world — its 24-hour and multi-day
-forecast, consistency against the archived record, and real-world weather via
-Open-Meteo — and lets a user save forecasts as DTUs and subscribe to alerts that trip
-when a fresh forecast clears their confidence floor.
+Forecast B (Weather House) was picked 2026-12-22 11:32 ET, then both
+house concepts were rejected as overbearing; identity switched to
+A — The Barograph, no house, no figures. Final line in
+`~/workspace/lens-redesign/forecast/APPROVED-LOOK.md`:
+**"Barograph approved look 2026-12-22 11:37 ET."** Concept:
+`concept-barograph.webp` (held outside repo; include in later PR).
+Cream drum paper, brass ends, ink-violet sole primary, solid trace,
+hatched confidence band widening right ("less certain later"), pen
+at now, projection beyond labelled. Rooms once: Outlook ·
+Consistency · Alerts · Archive · Real Weather. No masthead, no
+invented drum number/week/coordinates, no undefined consistency
+percent, no ensemble bowtie.
 
-## 2. Layout map
+## 2. Product job and standalone use
 
-- **World id** (textbox) + **Refresh forecast** (button; lens hotkey C) — composes a
-  fresh forecast for the named world.
-- **24h view** — the Weather card for the current world; **Save forecast as DTU**
-  (button); the "Keep this forecast" bar with **Draft in Thread**; below it the
-  **Archive** (persisted forecast rows: timestamp — kind — temperature — event count).
-- **Consistency view** — SAMPLES / KIND AGREEMENT / MEAN TEMP DRIFT summary plus one
-  row per comparable sample pair, each marked "agrees" or "diverges" with its drift.
-- **Alerts view** (`AlertSubscriptions`) — a **New subscription** form (Trigger
-  combobox: Severe event / Drift (high/critical) / Weather kind / Any of the above;
-  **Min confidence** slider; a **Weather kinds** text field shown for the weather/any
-  triggers; **Add subscription** button); a live-delivery status line (socket
-  connected or not, honestly labelled "while this tab is open"); **Your
-  subscriptions (N)** list — each row shows the trigger label, weather kinds, a
-  ≥NN% floor, "last fired …" when stamped, and remove (edit joins it with the
-  FIX-forecast-004 fix); **Check against fresh forecast** (button) evaluates the
-  current subscriptions on demand.
-- **Open-Meteo panel** — a real-world 7-day forecast (San Francisco at walk time)
-  with **Save as DTU** opening a dialog (Title / Tags / PREVIEW / CONTENT CLASS /
-  LICENSE SCOPES / Save DTU) that offers delete/undo after saving.
-- **Export** (button, Ctrl+E) — a dialog with two separated choices, **Export as
-  JSON — Full DTU bundle** and **Export as CSV — Tabular data**, plus Close; a
-  separate **Export forecast data as .dtu** button also sits top-right.
-- **Share** ("Publish or share this content" button) — the shared Share & Publish
-  dialog (Feed/Lens/External/Market tabs, caption field, Post to Feed).
-- **Lens tools > Quick Capture** — Title (optional) + thought fields; captures list
-  under "CAPTURES IN THIS LENS" with two-step Delete > Confirm delete.
-- Views switch by the lens's number hotkeys (1–7) as well as by their controls.
+Two different things, kept visibly separate. (a) The Concordia
+world forecast: composed weather/ecology/drift/events/factions for
+a named world, 24-hour drum + ribbon, multi-day outlook, districts,
+decision cards, alert subscriptions, archive, and consistency
+scoring. (b) Real Weather for a real place from Open-Meteo with
+source, fetch time and stale state, hourly temp/rain/wind/pressure
+rows, 7-day table, saved places, saved snapshots and logged
+observations compared pair-by-pair. Someone who never heard of
+Concord can read the drum, set a rain alert, fetch a real place,
+save the snapshot, log what happened, and see the comparison with
+its basis stated.
 
-## 3. Data
+## 3. Data model, provenance, and legacy preservation
 
-- Forecast macros are registered in `server/server.js` under the `forecast` domain
-  and delegate to `server/lib/world-forecast.js`: compose (24h), multiDay, hourly,
-  regional, accuracy (the Consistency view), archive, subscribeAlert, listAlerts,
-  unsubscribeAlert, checkAlerts — and updateAlert, added by the FIX-forecast-004 fix.
-- Alert subscriptions persist per user in the `forecast_alert_subs` SQLite table
-  (id, user_id, world_id, kind, min_confidence, weather_kinds_json, created_at,
-  last_fired_at); the forecast-alert-sweep heartbeat evaluates them about every
-  5 minutes and pushes `forecast:alert-triggered` to the owner's open tabs.
-- Composed forecasts persist in the forecast archive the Consistency view derives
-  from (a sample exists only when a later forecast lands inside its 24h window —
-  at walk time, 24 archived forecasts yielded 17 samples).
-- Store architecture (named per the office's standing practice): **captures ride
-  lens-data** (Quick Capture) and **alert subscriptions ride as domain
-  `forecast-alert` records**; the caller's export carries both, plus archived
-  forecasts via the domain's export provider.
-- Saved forecast DTUs are ordinary private DTUs (duplicate saves are refused with
-  `duplicate_blocked`).
+Forecast has no `server/domains/forecast.js`; macros live inline in
+`server/server.js` delegating to `server/lib/world-forecast.js`.
+The Barograph adds `forecast.baro*` registrations beside the
+existing forecast macros and logic in that lib — the app's own
+domain files, no shared menu/top/Home/manifest/hooks. Existing
+compose/recent/hourly/multiDay/regional/accuracy/archive/alert
+subscriptions (SQLite `forecast_alert_subs`) and persisted
+`world_forecasts` rows read through unchanged; composing archives a
+row, same-second duplicates supersede in scoring. New tables:
+`baro_places`, `baro_snapshots`, `baro_observations`,
+`baro_calendar_receipts`, all owner-scoped. Real weather uses the
+existing `forecast.realWeather` server feed cache with a new
+`barograph` preset (current + hourly temp/rain-probability/wind/
+pressure + daily sunrise/sunset); the browser never calls the
+provider. Export carries provenance, own places/snapshots/
+observations/pairings, alert subscriptions and own archived
+forecasts. Old panels (WeatherForecast, MultiDayOutlook,
+HourlyBreakdown, RegionalForecast, ForecastAccuracy,
+ForecastArchive, AlertSubscriptions, keep menu, report helper)
+remain in tree unmounted, do-not-rewire; their records are the
+same stores the Barograph reads.
 
-## 4. Core actions
+## 4. Honesty, privacy, and safety boundaries
 
-1. **Read a world's forecast and refresh it** — WORKING (2026-11-29 hand-walk:
-   concordia-hub forecast displayed, clear, 15.2°C; an unknown world id returns an
-   honest empty state naming the world — CS-forecast-fix-forecast-006).
-2. **Save a forecast as a DTU** — WORKING (fresh forecast saved as a private DTU
-   with its id shown and a new Archive row; an already-saved forecast is refused
-   clearly as a duplicate; the Open-Meteo save completes the same way —
-   CS-forecast-fix-forecast-007).
-3. **Export the lens** — WORKING (JSON and CSV are separate, labelled choices; a
-   seeded capture exports under its real title and leaves the export once deleted,
-   both files read byte-level — CS-forecast-fix-forecast-002,
-   CS-forecast-nt-forecast-export_nothing-123).
-4. **Manage alert subscriptions** — PARTIAL at walk time: add and list WORKING;
-   remove deleted instantly with no confirmation (FAILING — the two-step cure is
-   B8's W2 stack); no edit control existed (FAILING — the edit path is built in
-   B11's FIX-forecast-004 stack: an edit button per row, an in-place server update
-   preserving id and fire history; verifies on the post-ship re-walk —
-   CS-forecast-fix-forecast-004).
-5. **Review forecast consistency** — WORKING (values rounded, timestamps distinct,
-   wild swings marked "diverges" with their true drift — CS-forecast-fix-forecast-005).
+- World model vs real weather never conflated: world surfaces say
+  "world model"; real surfaces name Open-Meteo, coordinates,
+  fetched-at and stale state, or say unavailable with reason and
+  last-good time. Nothing is substituted when the provider is down.
+- One hourly series everywhere: drum trace, scrubber readout and
+  TIME/TEMP/HUMIDITY/CONF rows agree. The world model carries no
+  rain probability, wind or pressure, so none is shown or derived.
+  Temperature is the diurnal model anchored on the measured
+  baseline; a world with no baseline gets a blank drum, not a trace.
+- Confidence decays with lead time; the hatched band widens and is
+  labelled "less certain later". No ensemble members are drawn —
+  this source publishes none here.
+- Consistency metric defined on its face: same kind and temperature
+  drift within 5°C against the forecast nearest the 24-hour target;
+  model-vs-model, not observed weather. Sample count always shown;
+  no score without samples.
+- Decision cards carry basis: umbrella from composed kind +
+  confidence, explicitly not a rain probability; dry window is the
+  driest 3 hours by modelled humidity, not a rain guarantee;
+  missing kind answers Unknown.
+- Alerts: weather-kind subscriptions require kinds; confidence
+  floors outside 0–100% refuse; edits preserve id and fire history;
+  delivery is open tabs plus periodic sweep, last-fired stamped,
+  no push/email/SMS claimed. These are subscriptions against
+  composed forecasts, not official severe-weather warnings.
+- Snapshots require a real fetched-at; observations compare with
+  the latest prior same-place snapshot, basis stated (single
+  snapshot, max rain over its next 24h), never inflated into an
+  accuracy score or percent. Places validate coordinates, duplicate
+  names refuse, other users' records never read.
+- Units operator-chosen °C/°F with exact conversion; default °C
+  because the substrate is °C, no locale assumed. Record only: no
+  prices, purchases or payouts anywhere in the lens.
 
-## 5. Check specs
+## 5. Ecosystem connections
 
-- CS-forecast-nt-forecast-export_nothing-123 — seeded export, both directions.
-- CS-forecast-fix-forecast-002 — export format choices are unambiguous.
-- CS-forecast-fix-forecast-004 — subscription remove confirmation + edit path
-  (the blank-kind and long-name legs are recorded not-applicable: the form has no
-  name field and the Trigger combobox has no blank option).
-- CS-forecast-fix-forecast-005 — Consistency honesty (rounding, duplicates, swings).
-- CS-forecast-fix-forecast-006 — unknown world gets a named empty state.
-- CS-forecast-fix-forecast-007 — Save-as-DTU paths, duplicate refusal.
-- CS-forecast-fix-forecast-008 — Share dialog Escape + focus return.
-- CS-forecast-fix-forecast-009 — typing in fields is never eaten by view hotkeys.
+Counted: Calendar alert-check via existing
+`calendar.events-create` dispatch, server-confirmed, deduped by
+date + title in `baro_calendar_receipts`; absent/failed dispatch is
+record-only and says so; no push reminder claimed. Link-only,
+labelled, not counted: Earth field places, Sky tonight, Ocean
+tides. Export download is content-verified in the walk.
 
-(All in the CB-1451 check-spec set, WALK_CHECKS.md format from PR #2428.)
+## 6. Unsurfaced and unbuilt, named
 
-## 6. Known gaps
+Ensemble member traces (no source), push notifications, official
+severe-weather warnings, save-as-DTU/share dialogs and quick
+capture from the old lens (panels unmounted, records preserved),
+world-model pressure/rain/wind (substrate carries none), baro
+record import (export only), signed-out forecast, hand-drawn pen
+beyond the SVG drum, manifest label/tier held for the Home pass,
+concept binary held for the PR. No new font; system stacks only.
 
-- A forecast saved as a DTU has **no delete control anywhere in the UI** (Archive
-  rows are plain text) — an unticketed observation held by the office; the
-  Open-Meteo DTU path does offer delete, so the two save paths are asymmetric.
-- The remove-confirmation half of FIX-forecast-004 lands in B8's stack, not the
-  stack this dossier rides; the lens fully closes when both have landed and the
-  re-walk passes.
-- A transient "Connection lost. Working offline with cached data." banner appeared
-  once after a CSV download and cleared on its own (observed 2026-11-29, not filed).
-- The Min confidence slider's DOM value can read 0.699999988079071 while displaying
-  70% (cosmetic float, recorded in CS-forecast-fix-forecast-004).
+## 7. Verification
 
-## 7. Redesign notes
+Pins first: `server/tests/forecast-barograph-honesty.test.js`
+(place validation/isolation, snapshot freshness requirement,
+observation pairing basis, decision basis/unknown, export
+provenance/owner scope, Calendar confirm/dedupe/date refusal).
+Frontend pins in `forecast-barograph.test.tsx`; the three old
+page-contract suites (fab overlay, mobile strip, world-id error)
+rewritten to the Barograph contract with intent preserved; panel
+suites stay green unmounted. Exact-final populated TEST walk,
+fresh-load true-390 every room, export content check, concept
+side-by-side + critique in `~/workspace/forecast-build/`. Exact
+counts in the overnight queue log entry for this lens.
 
-- The Archive is a dead end: rows are plain text with no actions at all — no view,
-  no delete, no "load this forecast". Any future pass should give rows at least the
-  actions the rest of the lens already has patterns for.
-- What a subscription *does* is explained only in the small live-delivery note
-  under the form; a first-time user meets the form before the explanation.
-- The number-key view switching (1–7) is invisible — nothing on screen names the
-  keys, so the feature is discoverable only by accident or by the stray kbd hint
-  buried in the subscriptions footnote.
-- (No visual decisions here — look and feel are owner's call.)
+Checkpoint-10 Figma refinement (2026-12-28): archetype NEW
+"Instrument & Uncertainty" (observed-vs-forecast series, widening
+confidence, consistency vs archived actuals). Figma section 07
+saved script `forecast/figma-call1-forecast.js` — Starter MCP
+limit refused Whiteboard retry once, 0 taps; section absent until
+reset/upgrade, code-first. Standing fixes: strict strings/numbers
+(no coercion/truncation/invented coords), identical snapshot/
+observation dedupe, Calendar stale-receipt heal exactly-one with
+marker, generic export rows carry baro place/snapshot/observation
+once, inlineError + humaniser + refused-read named inline.
+Audit 7-10 pass 2 (2026-12-28): no-baseline multi-day/hourly carry
+null kind/confidence (never clear/60%), decision words carry no %;
+snapshot provenance strict (future fetch, string/hex coords, unknown
+source refused; saved source labelled as-reported/not
+server-verified), observation future/non-boolean refused, place
+delete strict id; Calendar receipt unverifiable (search
+absent/inconclusive) reports not-confirmed, no duplicate; generic
+export orders baro rows first and names cap omission with a
+truncation row. Fail-before pins 7 server + 1 frontend.
+
+## 8. Product Standard classification
+
+**Not ready.** Local held build only. Readiness requires a later
+push choice after the Home/stack clears, maintainer merge + deploy,
+and an independent live second walk on desktop plus fresh-load
+390px. Until then: built and proven locally, nothing more claimed.

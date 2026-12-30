@@ -1,0 +1,809 @@
+'use client';
+
+/**
+ * Productivity — The Tickler File (approved look 2026-12-22, Tier 1).
+ * 31 day folders, today's red-rope folder pulled forward, task slips,
+ * recurring slips refiled by server civil-date math with an ultramarine
+ * stamp. Quick-add is preview-then-confirm: nothing is filed, no
+ * project created, and no person assigned from a parse alone. Habits
+ * are dots with no streak; focus logs actual elapsed time; goals
+ * progress only from recorded milestones/linked slips. Karma, streak
+ * scores, Eisenhower, collab and ICS panels stay unmounted/unsurfaced.
+ */
+
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
+import { lensRun } from '@/lib/api/client';
+
+type Room = 'today' | 'upcoming' | 'projects' | 'focus' | 'habits' | 'goals';
+const ROOMS: { id: Room; label: string }[] = [
+  { id: 'today', label: 'Today' }, { id: 'upcoming', label: 'Upcoming' },
+  { id: 'projects', label: 'Projects' }, { id: 'focus', label: 'Focus' },
+  { id: 'habits', label: 'Habits' }, { id: 'goals', label: 'Goals' },
+];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const RECURRING = [
+  ['', 'Does not repeat'], ['daily', 'Daily'], ['weekday', 'Every weekday'], ['weekly', 'Weekly'],
+  ['monthly', 'Monthly'], ['monthly_last_tuesday', 'Monthly · last Tuesday'],
+  ['monthly_last_friday', 'Monthly · last Friday'], ['yearly', 'Yearly'], ['every_3_days', 'Every 3 days'],
+] as const;
+
+function localToday(): string {
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+function fmtDuration(sec: number) {
+  if (sec < 60) return `${sec}s`;
+  const m = Math.floor(sec / 60); const r = sec % 60;
+  return r ? `${m} min ${r}s` : `${m} min`;
+}
+function dayLabel(dateStr?: string | null): string {
+  if (!dateStr) return 'No date';
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return new Date(y, (m || 1) - 1, d || 1).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+}
+// Explicit checkbox appearance (AUDIT-1 P3-1): an open slip shows an
+// empty white box — never a solid square that reads as already done;
+// done fills ultramarine with a white check.
+const CHECKBOX_CLASS = 'h-5 w-5 shrink-0 cursor-pointer appearance-none rounded-[4px] border-2 border-[#8a6d4a] bg-white bg-center bg-no-repeat checked:border-[#2b3bdb] checked:bg-[#2b3bdb] disabled:cursor-default disabled:opacity-60';
+const checkStyle = (done: boolean): React.CSSProperties => done ? {
+  backgroundImage: "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.5 6.5 12 13 4' fill='none' stroke='white' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E\")",
+  backgroundSize: '14px 14px',
+} : {};
+const recurLabel = (r?: string | null) =>
+  !r ? '' : r.replace(/_/g, ' ').replace(/^monthly last/, 'Monthly · last').replace(/^every (\d+) days$/, 'Every $1 days')
+    .replace(/^\w/, (c) => c.toUpperCase());
+
+// Every Tickler call shows its refusal in words on this page
+// (inlineError) — the shell never toasts a raw error code.
+function ticklerWords(error: string | null | undefined, fallback: string): string {
+  if (!error || /^[a-z][a-z0-9_]*$/.test(error) || error === 'STATE unavailable') return fallback;
+  return error;
+}
+async function run(name: string, params: Record<string, unknown> = {}) {
+  const r: any = await lensRun({ domain: 'productivity', action: name, input: params, inlineError: true });
+  const data = r?.data ?? r;
+  if (data?.ok === false) throw new Error(ticklerWords(data.error, 'That did not save. Nothing was changed.'));
+  return data?.result ?? data;
+}
+
+export default function TicklerFile() {
+  const [room, setRoom] = useState<Room>('today');
+  const [board, setBoard] = useState<any>(null);
+  const [habits, setHabits] = useState<any[]>([]);
+  const [goals, setGoals] = useState<any[]>([]);
+  const [focusStats, setFocusStats] = useState<any>(null);
+  const [missed, setMissed] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [search, setSearch] = useState('');
+  const [quick, setQuick] = useState('');
+  const [preview, setPreview] = useState<any>(null);
+  const [busy, setBusy] = useState(false);
+  const today = localToday();
+  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+  const refresh = useCallback(async () => {
+    try {
+      const [b, h, g, f, m] = await Promise.all([
+        run('tickler-board', { today, timezone }),
+        run('tickler-habits', { today }),
+        run('goal-list'),
+        run('tickler-focus-stats', { today }),
+        run('reminders-missed').catch(() => ({ missed: [] })),
+      ]);
+      setBoard(b); setHabits(h.habits || []); setGoals(g.goals || []); setFocusStats(f);
+      setMissed(m.missed || []);
+      setError('');
+    } catch (e: any) {
+      setError(e?.message || 'Could not open the tickler file.');
+    } finally { setLoading(false); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => { refresh(); }, [refresh]);
+
+  const act = async (fn: () => Promise<string>) => {
+    setBusy(true); setError('');
+    try { const msg = await fn(); if (msg) setNotice(msg); await refresh(); }
+    catch (e: any) { setError(e?.message || 'That did not save.'); }
+    finally { setBusy(false); }
+  };
+
+  const allOpen: any[] = useMemo(() => {
+    if (!board) return [];
+    const seen = new Map<string, any>();
+    [...(board.today?.slips || []), ...(board.upcoming || []), ...(board.noDate || [])]
+      .forEach((t: any) => seen.set(t.id, t));
+    return [...seen.values()];
+  }, [board]);
+  const matches = (t: any) => !search.trim()
+    || `${t.content} ${t.projectName || ''} ${(t.labels || []).join(' ')} ${t.notes || ''}`
+      .toLowerCase().includes(search.trim().toLowerCase());
+
+  const doPreview = () => act(async () => {
+    const r = await run('tickler-parse', { text: quick, today, timezone });
+    setPreview({ ...r.parsed, createProject: false });
+    return 'Preview only — check the filing, then confirm. Nothing is saved yet.';
+  });
+  const confirmAdd = () => act(async () => {
+    if (!preview) return '';
+    const r = await run('tickler-add', {
+      content: preview.content, dueDate: preview.dueDate, dueTime: preview.dueTime,
+      priority: preview.priority, labels: preview.labels, recurring: preview.recurring,
+      projectName: preview.projectName, createProject: preview.createProject, today,
+    });
+    setPreview(null); setQuick('');
+    return `Filed${r.task.dueDate ? ` under ${dayLabel(r.task.dueDate)}` : ' with no date'} — saved just now.`;
+  });
+
+  if (loading && !board) {
+    return <div className="min-h-full bg-[#f3ead9] p-8 text-[#3d2c1e]">Opening the tickler file…</div>;
+  }
+
+  return (
+    <div className="min-h-full bg-[#f3ead9] text-[#3d2c1e]">
+      <div className="mx-auto max-w-[1400px] px-3 pb-10 pt-4 sm:px-6">
+        {/* Rooms once */}
+        <div className="flex flex-wrap items-center gap-2">
+          <nav aria-label="Productivity rooms" className="flex flex-wrap gap-1.5">
+            {ROOMS.map((r) => (
+              <button key={r.id} type="button" onClick={() => setRoom(r.id)}
+                aria-current={room === r.id ? 'page' : undefined}
+                className={`min-h-[40px] rounded-full px-4 text-sm font-medium ${room === r.id ? 'bg-[#2b3bdb] text-white' : 'bg-[#e7dbc3] text-[#5a4632] hover:bg-[#ddcdaa]'}`}>
+                {r.label}
+              </button>
+            ))}
+          </nav>
+          <label className="ml-auto flex items-center gap-2 text-sm">
+            <span className="sr-only">Search slips</span>
+            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search slips, projects, labels…"
+              className="min-h-[40px] w-52 rounded-full border bg-[#fffaf0] px-4 outline-none focus:border-[#2b3bdb]" />
+          </label>
+          <span className="text-sm text-[#7a6248]">{dayLabel(today)} · {timezone}</span>
+        </div>
+
+        {error && <p role="alert" className="mt-3 rounded-lg bg-[#f7e3dc] px-4 py-2 text-sm text-[#8a3b22]">{error}</p>}
+        {missed.length > 0 && (
+          <div role="status" className="mt-3 rounded-lg border border-[#d8c69a] bg-[#fff3d6] px-4 py-3 text-sm text-[#5a4632]">
+            <p className="font-semibold">Came due while you were away</p>
+            <ul className="mt-1 space-y-0.5">
+              {missed.map((r: any) => (
+                <li key={r.id}>{r.task || r.note || 'Reminder'} — due {String(r.remindAt || '').replace('T', ' ')}{r.timeZone ? ` (${r.timeZone})` : ''}</li>
+              ))}
+            </ul>
+            <button type="button" disabled={busy}
+              className="mt-2 min-h-[40px] rounded-lg bg-[#2b3bdb] px-4 font-medium text-white disabled:opacity-50"
+              onClick={() => act(async () => {
+                await run('reminders-seen', { ids: missed.map((r: any) => r.id) });
+                return 'Marked seen.';
+              })}>Got it</button>
+          </div>
+        )}
+        {notice && <p role="status" className="mt-3 rounded-lg bg-[#e6ecd9] px-4 py-2 text-sm text-[#44552e]">{notice}</p>}
+
+        {/* Month tabs behind, 31 day folders */}
+        <div className="mt-4 overflow-x-auto pb-1" aria-label="Month folders">
+          <div className="flex min-w-[720px] items-end gap-1 px-1">
+            {(board?.monthTabs || []).map((m: any) => (
+              <div key={m.month} title={`${MONTHS[m.month - 1]} — ${m.count} open slips due`}
+                className={`flex-1 rounded-t-md px-1 pb-1 pt-1.5 text-center text-xs ${m.isCurrent ? 'bg-[#a97c50] font-semibold text-white' : 'bg-[#e7dbc3] text-[#7a6248]'}`}>
+                {MONTHS[m.month - 1]}{m.count > 0 && <span className="opacity-80"> · {m.count}</span>}
+              </div>
+            ))}
+          </div>
+          <div className="flex min-w-[980px] items-end gap-1 px-1" aria-label="Day folders">
+            {(board?.dayTabs || []).map((t: any) => (
+              <div key={t.day}
+                title={t.date ? `${dayLabel(t.date)} — ${t.count} open slips due` : 'No such day this month'}
+                className={`relative flex-1 rounded-t-lg px-0.5 text-center ${t.isToday
+                  ? 'z-10 -mb-1 bg-[#9c4a2f] pb-3 pt-2 text-white shadow-[0_6px_16px_rgba(120,60,30,.35)]'
+                  : t.date ? 'bg-[#e2d2ae] pb-1.5 pt-2 text-[#5a4632]' : 'bg-[#e9dfc9] pb-1.5 pt-2 text-[#b3a284]'}`}>
+                <span className={`block font-serif ${t.isToday ? 'text-2xl font-bold' : 'text-base'}`}>{t.day}</span>
+                {t.isToday
+                  ? <span className="mt-0.5 inline-block rounded bg-[#fffaf0] px-1.5 text-[10px] font-bold tracking-wide text-[#9c4a2f]">TODAY</span>
+                  : <span className="block text-[10px] opacity-75">{t.date ? (t.count > 0 ? `· ${t.count}` : '·') : '—'}</span>}
+                {t.isToday && <span className="block text-[11px]">{t.count} due</span>}
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+          <section className="rounded-b-2xl rounded-tr-2xl bg-[#8a4b2a] p-2 pl-4 shadow-[0_18px_40px_rgba(90,50,20,.25)] sm:p-3 sm:pl-10">
+            <div className="min-h-[520px] rounded-xl bg-[#fdf6e3] px-4 py-4 sm:px-6">
+              {room === 'today' && (
+                <>
+                  <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 border-b border-[#e3d3ae] pb-3">
+                    <h2 className="font-serif text-2xl italic">Today — {dayLabel(today)}</h2>
+                    <p className="text-sm text-[#7a6248]">
+                      {board?.today.openSlips ?? 0} open slips · {board?.today.dueToday ?? 0} due today ·{' '}
+                      {board?.today.carriedOver ?? 0} carried over · {board?.today.doneToday ?? 0} done today
+                    </p>
+                  </div>
+                  <p className="mt-2 text-xs text-[#97805f]">{board?.today.basis}. Carried over is calm — it just files forward.</p>
+                  <SlipList slips={(board?.today.slips || []).filter(matches)} board={board} act={act} busy={busy} today={today} timezone={timezone}
+                    empty="Today's folder is empty. A blank folder is fine — nothing is broken." />
+                  {(board?.today.doneSlips || []).filter(matches).length > 0 && (
+                    <>
+                      <h3 className="mt-6 border-t border-[#e3d3ae] pt-4 font-serif text-lg italic">
+                        Done today — still in the folder, uncheck to reopen
+                      </h3>
+                      <SlipList slips={(board?.today.doneSlips || []).filter(matches)} board={board} act={act} busy={busy} today={today} timezone={timezone} empty="" />
+                    </>
+                  )}
+                  <QuickAdd quick={quick} setQuick={setQuick} preview={preview} setPreview={setPreview}
+                    doPreview={doPreview} confirmAdd={confirmAdd} busy={busy} today={today} />
+                </>
+              )}
+              {room === 'upcoming' && (
+                <>
+                  <h2 className="font-serif text-2xl italic">Upcoming folders</h2>
+                  <p className="mt-1 text-sm text-[#7a6248]">{board?.counts.upcoming ?? 0} open slips filed ahead · {board?.counts.noDate ?? 0} with no date. {board?.counts.basis}.</p>
+                  <SlipList slips={(board?.upcoming || []).filter(matches)} board={board} act={act} busy={busy} today={today} timezone={timezone}
+                    empty="Nothing filed ahead yet." />
+                  {(board?.noDate || []).filter(matches).length > 0 && (
+                    <>
+                      <h3 className="mt-6 border-t border-[#e3d3ae] pt-4 font-serif text-lg italic">No date — file when ready</h3>
+                      <SlipList slips={(board?.noDate || []).filter(matches)} board={board} act={act} busy={busy} today={today} timezone={timezone} empty="" />
+                    </>
+                  )}
+                  <QuickAdd quick={quick} setQuick={setQuick} preview={preview} setPreview={setPreview}
+                    doPreview={doPreview} confirmAdd={confirmAdd} busy={busy} today={today} />
+                </>
+              )}
+              {room === 'projects' && (
+                <ProjectsRoom board={board} allOpen={allOpen.filter(matches)} act={act} busy={busy} today={today} timezone={timezone} />
+              )}
+              {room === 'focus' && (
+                <FocusRoom allOpen={allOpen} stats={focusStats} act={act} busy={busy} today={today} />
+              )}
+              {room === 'habits' && (
+                <HabitsRoom habits={habits} act={act} busy={busy} today={today} />
+              )}
+              {room === 'goals' && (
+                <GoalsRoom goals={goals} allOpen={allOpen} act={act} busy={busy} />
+              )}
+            </div>
+          </section>
+
+          {/* Right rail: focus / habits / goals at a glance */}
+          <aside className="space-y-4">
+            <div className="rounded-2xl border border-[#e0d0ab] bg-[#fffaf0] p-4">
+              <h3 className="font-serif text-lg">Focus</h3>
+              <p className="mt-1 text-sm text-[#7a6248]">
+                {focusStats && focusStats.todaySessions > 0 ? `${fmtDuration(focusStats.todaySeconds || 0)} recorded today across ${focusStats.todaySessions} session${focusStats.todaySessions === 1 ? '' : 's'}.` : 'Nothing recorded today yet.'}
+              </p>
+              <p className="text-xs text-[#97805f]">Actual elapsed time only. One slip at a time.</p>
+              <button type="button" onClick={() => setRoom('focus')} className="mt-3 min-h-[40px] rounded-full bg-[#2b3bdb] px-4 text-sm font-medium text-white">Start focus</button>
+            </div>
+            <div className="rounded-2xl border border-[#e0d0ab] bg-[#fffaf0] p-4">
+              <div className="flex items-baseline justify-between">
+                <h3 className="font-serif text-lg">Habits</h3>
+                <button type="button" onClick={() => setRoom('habits')} className="text-sm text-[#2b3bdb]">View all</button>
+              </div>
+              {habits.length === 0 && <p className="mt-1 text-sm text-[#7a6248]">No habits recorded yet.</p>}
+              {habits.slice(0, 4).map((h: any) => (
+                <div key={h.id} className="mt-2 flex items-center justify-between gap-2 text-sm">
+                  <span className="min-w-0 truncate">{h.name}</span>
+                  <span className="flex shrink-0 gap-1" aria-label={`${h.totalCheckins} recorded check-ins`}>
+                    {h.last14.slice(-7).map((d: any) => (
+                      <span key={d.date} title={`${dayLabel(d.date)}${d.done ? ' — recorded' : ''}`}
+                        className={`h-2.5 w-2.5 rounded-full ${d.done ? 'bg-[#8a4b2a]' : 'border border-[#c9b183] bg-transparent'} ${d.isToday ? 'ring-2 ring-[#2b3bdb] ring-offset-1' : ''}`} />
+                    ))}
+                  </span>
+                </div>
+              ))}
+              <p className="mt-3 text-center font-serif text-sm italic text-[#7a6248]">Missed a day? Nothing is broken.</p>
+            </div>
+            <div className="rounded-2xl border border-[#e0d0ab] bg-[#fffaf0] p-4">
+              <div className="flex items-baseline justify-between">
+                <h3 className="font-serif text-lg">Goals</h3>
+                <button type="button" onClick={() => setRoom('goals')} className="text-sm text-[#2b3bdb]">All goals</button>
+              </div>
+              {goals.length === 0 && <p className="mt-1 text-sm text-[#7a6248]">No goals recorded yet.</p>}
+              {goals.slice(0, 3).map((g: any) => (
+                <div key={g.id} className="mt-3">
+                  <div className="flex justify-between text-sm"><span>{g.title}</span>
+                    <span className="text-[#7a6248]">{g.progress.percent == null ? 'no milestones yet' : `${g.progress.percent}%`}</span></div>
+                  <div className="mt-1 h-1.5 rounded-full bg-[#e7dbc3]">
+                    <div className="h-1.5 rounded-full bg-[#2b3bdb]" style={{ width: `${g.progress.percent || 0}%` }} />
+                  </div>
+                  <p className="mt-0.5 text-[11px] text-[#97805f]">{g.progress.basis}</p>
+                </div>
+              ))}
+            </div>
+            <ExportImport act={act} busy={busy} />
+          </aside>
+        </div>
+
+        <footer className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 pl-10 text-sm text-[#7a6248] sm:pl-0">
+          <span>Next: {board?.today.openSlips ? `${board.today.openSlips} open in today's folder` : 'today\u2019s folder is clear'}</span>
+          <span>{board?.counts.open ?? 0} open slips in the file</span>
+          <span className="ml-auto flex flex-wrap gap-x-4">
+            <Link className="underline" href="/lenses/calendar">Calendar</Link>
+            <Link className="underline" href="/lenses/projects">Projects</Link>
+            <Link className="underline" href="/lenses/daily">Daily</Link>
+            <Link className="underline" href="/lenses/messages">Messages</Link>
+          </span>
+          <span className="w-full text-xs text-[#97805f]">
+            Ecosystem links are link-only — nothing is shared automatically. A slip's Calendar reminder is the one real
+            handoff, and it says plainly whether Calendar confirmed. Unsurfaced while this board is the surface:
+            karma/streak scores, Eisenhower matrix, project sharing/assignment/comments, ICS sync, saved filters,
+            location reminders — records stay in the substrate, old panels unmounted. Month/day tabs are
+            current-month folder indicators (counts on hover), not navigation yet — Upcoming lists slips filed
+            ahead. Manifest label/tier held for the Home pass.
+          </span>
+        </footer>
+      </div>
+    </div>
+  );
+}
+
+function QuickAdd({ quick, setQuick, preview, setPreview, doPreview, confirmAdd, busy, today }: any) {
+  return (
+    <div className="mt-6 border-t border-[#e3d3ae] pt-4">
+      <label className="block text-sm font-medium" htmlFor="tickler-quick">Quick add</label>
+      <div className="mt-1 flex flex-wrap gap-2">
+        <input id="tickler-quick" value={quick} onChange={(e) => { setQuick(e.target.value); setPreview(null); }}
+          onKeyDown={(e) => { if (e.key === 'Enter' && quick.trim()) doPreview(); }}
+          placeholder="Type a task the way you'd say it"
+          className="min-h-[44px] min-w-[240px] flex-1 rounded-lg border border-[#d8c69a] bg-white px-3 outline-none focus:border-[#2b3bdb]" />
+        <button type="button" disabled={busy || !quick.trim()} onClick={doPreview}
+          className="min-h-[44px] rounded-lg bg-[#2b3bdb] px-5 font-medium text-white disabled:opacity-50">Preview filing</button>
+      </div>
+      <p className="mt-1 text-xs italic text-[#97805f]">e.g. Email Sam tomorrow at 9 #work @urgent p2 every week — preview first, confirm to file.</p>
+      {preview && (
+        <div className="mt-3 rounded-xl border-2 border-dashed border-[#2b3bdb]/50 bg-[#f4f1ff] p-4" aria-label="Filing preview">
+          <p className="text-sm font-semibold text-[#2b3bdb]">Preview — nothing saved yet</p>
+          {preview.invalidDate && <p role="alert" className="mt-1 text-sm text-[#8a3b22]">“{preview.invalidDate}” is not a real calendar date — fix it before filing.</p>}
+          <div className="mt-2 grid gap-2 sm:grid-cols-2">
+            <label className="text-sm">Slip
+              <input aria-label="Preview content" value={preview.content} onChange={(e) => setPreview({ ...preview, content: e.target.value })}
+                className="mt-0.5 min-h-[40px] w-full rounded border border-[#d8c69a] bg-white px-2" /></label>
+            <label className="text-sm">Due date
+              <input aria-label="Preview due date" type="date" value={preview.dueDate || ''} onChange={(e) => setPreview({ ...preview, dueDate: e.target.value || null, invalidDate: null })}
+                className="mt-0.5 min-h-[40px] w-full rounded border border-[#d8c69a] bg-white px-2" /></label>
+            <label className="text-sm">Time
+              <input aria-label="Preview due time" type="time" value={preview.dueTime || ''} onChange={(e) => setPreview({ ...preview, dueTime: e.target.value || null })}
+                className="mt-0.5 min-h-[40px] w-full rounded border border-[#d8c69a] bg-white px-2" /></label>
+            <label className="text-sm">Priority
+              <select aria-label="Preview priority" value={preview.priority} onChange={(e) => setPreview({ ...preview, priority: Number(e.target.value) })}
+                className="mt-0.5 min-h-[40px] w-full rounded border border-[#d8c69a] bg-white px-2">
+                {[1, 2, 3, 4].map((p) => <option key={p} value={p}>P{p}</option>)}
+              </select></label>
+            <label className="text-sm">Repeats
+              <select aria-label="Preview recurring" value={preview.recurring || ''} onChange={(e) => setPreview({ ...preview, recurring: e.target.value || null })}
+                className="mt-0.5 min-h-[40px] w-full rounded border border-[#d8c69a] bg-white px-2">
+                {RECURRING.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              </select></label>
+            <div className="text-sm">
+              <span className="block">Project / labels</span>
+              <p className="mt-1 text-[#5a4632]">
+                {preview.projectName ? `#${preview.projectName}` : 'No project'}
+                {preview.labels?.length ? ` · ${preview.labels.map((l: string) => `@${l}`).join(' ')} (labels, not a person)` : ''}
+              </p>
+              {preview.projectName && (
+                <label className="mt-1 flex items-center gap-2">
+                  <input type="checkbox" checked={!!preview.createProject}
+                    onChange={(e) => setPreview({ ...preview, createProject: e.target.checked })} />
+                  Create project “{preview.projectName}” if it doesn’t exist
+                </label>
+              )}
+            </div>
+          </div>
+          <p className="mt-2 text-xs text-[#5a4632]">
+            Files under {preview.dueDate ? dayLabel(preview.dueDate) : 'no date'}
+            {preview.dueDate === today ? ' (today\u2019s folder)' : ''}. {preview.note}
+          </p>
+          <div className="mt-3 flex gap-2">
+            <button type="button" disabled={busy || !preview.content.trim() || !!preview.invalidDate} onClick={confirmAdd}
+              className="min-h-[44px] rounded-lg bg-[#2b3bdb] px-5 font-medium text-white disabled:opacity-50">Confirm and file</button>
+            <button type="button" onClick={() => setPreview(null)} className="min-h-[44px] rounded-lg border border-[#c9b183] px-4">Discard preview</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SlipList({ slips, board, act, busy, today, timezone, empty }: any) {
+  if (!slips.length) return empty ? <p className="py-8 text-center font-serif italic text-[#97805f]">{empty}</p> : null;
+  return (
+    <ul className="mt-3 space-y-2">
+      {slips.map((t: any) => (
+        <Slip key={t.id} t={t} board={board} act={act} busy={busy} today={today} timezone={timezone} />
+      ))}
+    </ul>
+  );
+}
+
+function Slip({ t, board, act, busy, today, timezone }: any) {
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState<any>(null);
+  const [sub, setSub] = useState('');
+  const d = draft || t;
+  const complete = () => act(async () => {
+    const r = await run('task-complete', { id: t.id, today });
+    if (r.alreadyDone) return 'Already done — nothing was refiled twice.';
+    return r.spawned
+      ? `Done. Recurring slip refiled — next ${dayLabel(r.spawned.dueDate)} (server-computed).`
+      : 'Done — it stays in today\u2019s folder below if you need it back.';
+  });
+  const reopen = () => act(async () => {
+    const r = await run('task-complete', { id: t.id, reopen: true, today });
+    return r.spawnedKept
+      ? `Reopened. The next recurring slip (${dayLabel(r.spawnedKept.dueDate)}) stays filed — completing again will not duplicate it.`
+      : 'Reopened — back in the folder.';
+  });
+  return (
+    <li className="rounded-lg border border-[#e3d3ae] bg-[#fffaf0] px-3 py-2.5 shadow-[0_1px_0_#e3d3ae]">
+      <div className="flex items-start gap-3">
+        <input type="checkbox" aria-label={t.done ? `Reopen ${t.content}` : `Complete ${t.content}`}
+          checked={!!t.done} disabled={busy}
+          onChange={t.done ? reopen : complete} className={`mt-0.5 ${CHECKBOX_CLASS}`} style={checkStyle(!!t.done)} />
+        <div className="min-w-0 flex-1">
+          <p className={`font-medium ${t.done ? 'line-through opacity-60' : ''}`}>
+            {t.dueTime && <span className="mr-2 text-sm tabular-nums text-[#7a6248]">{t.dueTime}</span>}
+            {t.content}
+          </p>
+          <p className="mt-0.5 flex flex-wrap gap-x-2 gap-y-1 text-xs text-[#7a6248]">
+            <span>{dayLabel(t.dueDate)}</span>
+            {t.dueState === 'carried' && <span className="rounded bg-[#efe0bd] px-1.5 py-0.5">Carried over — filed forward, no fuss</span>}
+            {t.projectName && <span className="rounded bg-[#efe0bd] px-1.5 py-0.5">{t.projectName}</span>}
+            {(t.labels || []).map((l: string) => <span key={l} className="rounded bg-[#e7dbc3] px-1.5 py-0.5">@{l}</span>)}
+            <span>P{t.priority}</span>
+            {t.recurring && <span>↻ {recurLabel(t.recurring)}</span>}
+            {(t.subtasks || []).length > 0 && <span>{t.subtasks.filter((x: any) => x.done).length}/{t.subtasks.length} subtasks</span>}
+          </p>
+          {t.notes && <p className="mt-1 text-sm text-[#5a4632]">{t.notes}</p>}
+        </div>
+        {t.recurring && t.nextDue && (
+          <span className="shrink-0 rotate-[-4deg] rounded border-2 border-[#2b3bdb] px-2 py-0.5 font-mono text-xs font-bold uppercase tracking-wide text-[#2b3bdb]">
+            Next: {dayLabel(t.nextDue)}
+          </span>
+        )}
+        <button type="button" aria-expanded={open} onClick={() => { setOpen(!open); setDraft({ ...t, labelsText: (t.labels || []).join(', ') }); }}
+          className="min-h-[40px] shrink-0 rounded px-2 text-sm text-[#2b3bdb]">{open ? 'Close' : 'Edit'}</button>
+      </div>
+      {open && draft && (
+        <div className="mt-3 grid gap-2 border-t border-[#e3d3ae] pt-3 sm:grid-cols-2">
+          <label className="text-sm">Slip<input aria-label="Edit content" value={d.content} onChange={(e) => setDraft({ ...d, content: e.target.value })} className="mt-0.5 min-h-[40px] w-full rounded border border-[#d8c69a] bg-white px-2" /></label>
+          <label className="text-sm">Notes<input aria-label="Edit notes" value={d.notes || ''} onChange={(e) => setDraft({ ...d, notes: e.target.value })} className="mt-0.5 min-h-[40px] w-full rounded border border-[#d8c69a] bg-white px-2" /></label>
+          <label className="text-sm">Due date<input aria-label="Edit due date" type="date" value={d.dueDate || ''} onChange={(e) => setDraft({ ...d, dueDate: e.target.value || null })} className="mt-0.5 min-h-[40px] w-full rounded border border-[#d8c69a] bg-white px-2" /></label>
+          <label className="text-sm">Time<input aria-label="Edit due time" type="time" value={d.dueTime || ''} onChange={(e) => setDraft({ ...d, dueTime: e.target.value || null })} className="mt-0.5 min-h-[40px] w-full rounded border border-[#d8c69a] bg-white px-2" /></label>
+          <label className="text-sm">Priority
+            <select aria-label="Edit priority" value={d.priority} onChange={(e) => setDraft({ ...d, priority: Number(e.target.value) })} className="mt-0.5 min-h-[40px] w-full rounded border border-[#d8c69a] bg-white px-2">
+              {[1, 2, 3, 4].map((p) => <option key={p} value={p}>P{p}</option>)}
+            </select></label>
+          <label className="text-sm">Project
+            <select aria-label="Edit project" value={d.projectId || ''} onChange={(e) => setDraft({ ...d, projectId: e.target.value || null })} className="mt-0.5 min-h-[40px] w-full rounded border border-[#d8c69a] bg-white px-2">
+              <option value="">No project</option>
+              {(board?.projects || []).map((p: any) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select></label>
+          <label className="text-sm">Repeats
+            <select aria-label="Edit recurring" value={d.recurring || ''} onChange={(e) => setDraft({ ...d, recurring: e.target.value || null })} className="mt-0.5 min-h-[40px] w-full rounded border border-[#d8c69a] bg-white px-2">
+              {RECURRING.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </select></label>
+          <label className="text-sm">Labels (comma separated)<input aria-label="Edit labels" value={d.labelsText} onChange={(e) => setDraft({ ...d, labelsText: e.target.value })} className="mt-0.5 min-h-[40px] w-full rounded border border-[#d8c69a] bg-white px-2" /></label>
+          <div className="sm:col-span-2">
+            {(t.subtasks || []).map((x: any) => (
+              <label key={x.id} className="flex items-center gap-2 py-0.5 text-sm">
+                <input type="checkbox" checked={!!x.done} disabled={busy} className={CHECKBOX_CLASS} style={checkStyle(!!x.done)}
+                  onChange={() => act(async () => { await run('subtask-toggle', { taskId: t.id, id: x.id }); return ''; })} />
+                <span className={x.done ? 'line-through opacity-60' : ''}>{x.content}</span>
+              </label>
+            ))}
+            <div className="mt-1 flex gap-2">
+              <input aria-label="New subtask" value={sub} onChange={(e) => setSub(e.target.value)} placeholder="Add a subtask slip…"
+                className="min-h-[40px] flex-1 rounded border border-[#d8c69a] bg-white px-2" />
+              <button type="button" disabled={busy || !sub.trim()} className="min-h-[40px] rounded border border-[#c9b183] px-3 disabled:opacity-50"
+                onClick={() => act(async () => { await run('subtask-add', { taskId: t.id, content: sub }); setSub(''); return 'Subtask filed.'; })}>Add subtask</button>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2 sm:col-span-2">
+            <button type="button" disabled={busy} className="min-h-[44px] rounded-lg bg-[#2b3bdb] px-4 font-medium text-white disabled:opacity-50"
+              onClick={() => act(async () => {
+                await run('tickler-update', {
+                  id: t.id, content: d.content, notes: d.notes, dueDate: d.dueDate, dueTime: d.dueTime,
+                  priority: d.priority, projectId: d.projectId, recurring: d.recurring,
+                  labels: String(d.labelsText || '').split(',').map((x: string) => x.trim()).filter(Boolean), today,
+                });
+                setOpen(false); return 'Slip updated — saved just now.';
+              })}>Save slip</button>
+            {t.dueDate && (
+              <button type="button" disabled={busy} className="min-h-[44px] rounded-lg border border-[#c9b183] px-4 disabled:opacity-50"
+                onClick={() => act(async () => {
+                  const r = await run('tickler-calendar-reminder', { taskId: t.id, timezone });
+                  return r.note;
+                })}>Calendar reminder</button>
+            )}
+            <button type="button" disabled={busy} className="min-h-[44px] rounded-lg border border-[#d8a08a] px-4 text-[#8a3b22] disabled:opacity-50"
+              onClick={() => act(async () => {
+                const r = await run('task-delete', { id: t.id });
+                return r.calendarEventRemoved === true
+                  ? 'Slip removed from the file, and its Calendar reminder event with it.'
+                  : r.calendarNote ? `Slip removed from the file. ${r.calendarNote}` : 'Slip removed from the file.';
+              })}>Delete slip</button>
+          </div>
+        </div>
+      )}
+    </li>
+  );
+}
+
+function ProjectsRoom({ board, allOpen, act, busy, today, timezone }: any) {
+  const [name, setName] = useState('');
+  const [selected, setSelected] = useState<string | null>(null);
+  const projects = board?.projects || [];
+  const slips = selected ? allOpen.filter((t: any) => t.projectId === selected) : allOpen.filter((t: any) => !t.projectId);
+  return (
+    <>
+      <h2 className="font-serif text-2xl italic">Project folders</h2>
+      <p className="mt-1 text-sm text-[#7a6248]">Counts are open/done slips recorded in each project. Assign a slip from its Edit panel.</p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button type="button" onClick={() => setSelected(null)}
+          className={`min-h-[40px] rounded-full px-4 text-sm ${selected === null ? 'bg-[#2b3bdb] text-white' : 'bg-[#e7dbc3]'}`}>
+          No project ({allOpen.filter((t: any) => !t.projectId).length} open)
+        </button>
+        {projects.map((p: any) => (
+          <button key={p.id} type="button" onClick={() => setSelected(p.id)}
+            className={`min-h-[40px] rounded-full px-4 text-sm ${selected === p.id ? 'bg-[#2b3bdb] text-white' : 'bg-[#e7dbc3]'}`}>
+            {p.name} ({p.open} open · {p.done} done)
+          </button>
+        ))}
+      </div>
+      <div className="mt-3 flex gap-2">
+        <input aria-label="New project name" value={name} onChange={(e) => setName(e.target.value)} placeholder="New project folder…"
+          className="min-h-[44px] flex-1 rounded-lg border border-[#d8c69a] bg-white px-3" />
+        <button type="button" disabled={busy || !name.trim()} className="min-h-[44px] rounded-lg bg-[#2b3bdb] px-4 font-medium text-white disabled:opacity-50"
+          onClick={() => act(async () => { await run('project-create', { name }); setName(''); return 'Project folder added.'; })}>Add project</button>
+        {selected && (
+          <button type="button" disabled={busy} className="min-h-[44px] rounded-lg border border-[#d8a08a] px-4 text-[#8a3b22] disabled:opacity-50"
+            onClick={() => act(async () => { await run('project-delete', { id: selected }); setSelected(null); return 'Project folder removed; its slips stay, unfiled.'; })}>Delete project</button>
+        )}
+      </div>
+      <SlipList slips={slips} board={board} act={act} busy={busy} today={today} timezone={timezone}
+        empty="No open slips in this folder." />
+    </>
+  );
+}
+
+function FocusRoom({ allOpen, stats, act, busy, today }: any) {
+  const [minutes, setMinutes] = useState(25);
+  const [taskId, setTaskId] = useState('');
+  const [running, setRunning] = useState(false);
+  const [elapsed, setElapsed] = useState(0);
+  const startedAt = useRef<number | null>(null);
+  const banked = useRef(0);
+  useEffect(() => {
+    if (!running) return;
+    const iv = setInterval(() => {
+      if (startedAt.current) setElapsed(banked.current + Math.floor((Date.now() - startedAt.current) / 1000));
+    }, 500);
+    return () => clearInterval(iv);
+  }, [running]);
+  const target = minutes * 60;
+  const mm = String(Math.floor(Math.max(0, target - elapsed) / 60)).padStart(2, '0');
+  const ss = String(Math.max(0, target - elapsed) % 60).padStart(2, '0');
+  const start = () => { startedAt.current = Date.now(); setRunning(true); };
+  const pause = () => {
+    if (startedAt.current) banked.current += Math.floor((Date.now() - startedAt.current) / 1000);
+    startedAt.current = null; setRunning(false); setElapsed(banked.current);
+  };
+  const reset = () => { banked.current = 0; startedAt.current = null; setRunning(false); setElapsed(0); };
+  const log = () => act(async () => {
+    const seconds = running && startedAt.current
+      ? banked.current + Math.floor((Date.now() - startedAt.current) / 1000) : elapsed;
+    const r = await run('focus-log-elapsed', { seconds, taskId: taskId || null, today });
+    reset();
+    return `Logged ${r.session.durationSec} seconds of actual focus${r.session.taskContent ? ` on “${r.session.taskContent}”` : ''}.`;
+  });
+  const pct = Math.min(100, target ? (elapsed / target) * 100 : 0);
+  return (
+    <>
+      <h2 className="font-serif text-2xl italic">Focus session</h2>
+      <p className="mt-1 text-sm text-[#7a6248]">One slip at a time. The timer counts real elapsed time; logging records what actually passed, not the target.</p>
+      <div className="mt-4 flex flex-col items-center">
+        <div className="relative h-44 w-44 rounded-full" style={{ background: `conic-gradient(#2b3bdb ${pct}%, #e7dbc3 ${pct}%)` }}>
+          <div className="absolute inset-3 flex flex-col items-center justify-center rounded-full bg-[#fdf6e3]">
+            <span className="font-mono text-4xl tabular-nums" aria-label="Time remaining">{mm}:{ss}</span>
+            <span className="text-xs text-[#97805f]">{elapsed}s elapsed · target {minutes} min</span>
+          </div>
+        </div>
+        <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+          {[15, 25, 50].map((m) => (
+            <button key={m} type="button" disabled={running || elapsed > 0} onClick={() => setMinutes(m)}
+              className={`min-h-[40px] rounded-full px-4 text-sm disabled:opacity-50 ${minutes === m ? 'bg-[#2b3bdb] text-white' : 'bg-[#e7dbc3]'}`}>{m} min</button>
+          ))}
+          <select aria-label="Focus slip" value={taskId} onChange={(e) => setTaskId(e.target.value)}
+            className="min-h-[40px] max-w-[260px] rounded-full border border-[#d8c69a] bg-white px-3 text-sm">
+            <option value="">No slip — just focus</option>
+            {allOpen.map((t: any) => <option key={t.id} value={t.id}>{t.content}</option>)}
+          </select>
+        </div>
+        <div className="mt-3 flex gap-2">
+          {!running
+            ? <button type="button" onClick={start} className="min-h-[44px] rounded-lg bg-[#2b3bdb] px-6 font-medium text-white">{elapsed ? 'Resume focus' : 'Start focus'}</button>
+            : <button type="button" onClick={pause} className="min-h-[44px] rounded-lg bg-[#2b3bdb] px-6 font-medium text-white">Pause</button>}
+          <button type="button" disabled={busy || elapsed < 1} onClick={log} className="min-h-[44px] rounded-lg border border-[#2b3bdb] px-4 text-[#2b3bdb] disabled:opacity-50">Stop and log actual time</button>
+          <button type="button" disabled={elapsed < 1 && !running} onClick={reset} className="min-h-[44px] rounded-lg border border-[#c9b183] px-4 disabled:opacity-50">Reset without logging</button>
+        </div>
+      </div>
+      <div className="mt-6 border-t border-[#e3d3ae] pt-4 text-sm">
+        <p>{stats ? `${Math.floor((stats.todaySeconds || 0) / 60)} min ${String((stats.todaySeconds || 0) % 60).padStart(2, '0')}s recorded today · ${stats.totalSessions} sessions in the file. ${stats.basis}.` : 'No sessions recorded.'}</p>
+        <ul className="mt-2 space-y-1 text-[#5a4632]">
+          {(stats?.recent || []).map((x: any) => (
+            <li key={x.id}>{dayLabel(x.date)} — {x.durationSec}s{x.taskContent ? ` on “${x.taskContent}”` : ''}</li>
+          ))}
+        </ul>
+      </div>
+    </>
+  );
+}
+
+function HabitsRoom({ habits, act, busy, today }: any) {
+  const [name, setName] = useState('');
+  return (
+    <>
+      <h2 className="font-serif text-2xl italic">Habits</h2>
+      <p className="mt-1 font-serif italic text-[#7a6248]">Missed a day? Nothing is broken.</p>
+      <p className="text-sm text-[#7a6248]">Dots are recorded check-ins for the last 14 days. No streak is kept or shown.</p>
+      <div className="mt-3 flex gap-2">
+        <input aria-label="New habit name" value={name} onChange={(e) => setName(e.target.value)} placeholder="New habit, gently…"
+          className="min-h-[44px] flex-1 rounded-lg border border-[#d8c69a] bg-white px-3" />
+        <button type="button" disabled={busy || !name.trim()} className="min-h-[44px] rounded-lg bg-[#2b3bdb] px-4 font-medium text-white disabled:opacity-50"
+          onClick={() => act(async () => { await run('habit-create', { name }); setName(''); return 'Habit added to the file.'; })}>Add habit</button>
+      </div>
+      {habits.length === 0 && <p className="py-8 text-center font-serif italic text-[#97805f]">No habits recorded yet.</p>}
+      <ul className="mt-4 space-y-3">
+        {habits.map((h: any) => (
+          <li key={h.id} className="rounded-lg border border-[#e3d3ae] bg-[#fffaf0] px-4 py-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="font-medium">{h.name}</span>
+              <span className="text-xs text-[#97805f]">{h.cadence} · {h.totalCheckins} recorded check-ins</span>
+              <span className="ml-auto flex gap-1" aria-label={`Last 14 days for ${h.name}`}>
+                {h.last14.map((d: any) => (
+                  <span key={d.date} title={`${dayLabel(d.date)}${d.done ? ' — recorded' : ' — blank, fine'}`}
+                    className={`h-3 w-3 rounded-full ${d.done ? 'bg-[#8a4b2a]' : 'border border-[#c9b183]'} ${d.isToday ? 'ring-2 ring-[#2b3bdb] ring-offset-1' : ''}`} />
+                ))}
+              </span>
+              <button type="button" disabled={busy}
+                onClick={() => act(async () => {
+                  const r = await run('tickler-habit-checkin', { id: h.id, date: today, today });
+                  return r.done ? `Recorded for today. ${h.note || ''}` : 'Today\u2019s check-in removed — blank is fine.';
+                })}
+                className={`min-h-[40px] rounded-full px-4 text-sm disabled:opacity-50 ${h.doneToday ? 'border border-[#8a4b2a] text-[#8a4b2a]' : 'bg-[#2b3bdb] text-white'}`}>
+                {h.doneToday ? 'Recorded today ✓' : 'Record today'}
+              </button>
+              <button type="button" disabled={busy} aria-label={`Delete habit ${h.name}`}
+                onClick={() => act(async () => { await run('habit-delete', { id: h.id }); return 'Habit removed.'; })}
+                className="min-h-[40px] rounded px-2 text-sm text-[#8a3b22] disabled:opacity-50">Delete</button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+function GoalsRoom({ goals, allOpen, act, busy }: any) {
+  const [title, setTitle] = useState('');
+  const [milestones, setMilestones] = useState('');
+  const [linked, setLinked] = useState<string[]>([]);
+  const [extra, setExtra] = useState<Record<string, string>>({});
+  return (
+    <>
+      <h2 className="font-serif text-2xl italic">Goals</h2>
+      <p className="mt-1 text-sm text-[#7a6248]">Progress counts only recorded milestones and linked slips done — never a typed percentage.</p>
+      <div className="mt-3 grid gap-2 rounded-xl border border-[#e3d3ae] bg-[#fffaf0] p-4">
+        <input aria-label="New goal title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Goal title…"
+          className="min-h-[44px] rounded-lg border border-[#d8c69a] bg-white px-3" />
+        <textarea aria-label="Goal milestones, one per line" value={milestones} onChange={(e) => setMilestones(e.target.value)}
+          placeholder={'Milestones, one per line…'} rows={3}
+          className="rounded-lg border border-[#d8c69a] bg-white px-3 py-2" />
+        {allOpen.length > 0 && (
+          <fieldset>
+            <legend className="text-sm text-[#5a4632]">Link open slips (their completion counts)</legend>
+            <div className="mt-1 flex max-h-28 flex-wrap gap-2 overflow-y-auto">
+              {allOpen.map((t: any) => (
+                <label key={t.id} className="flex items-center gap-1.5 rounded-full bg-[#e7dbc3] px-3 py-1.5 text-sm">
+                  <input type="checkbox" checked={linked.includes(t.id)}
+                    onChange={(e) => setLinked(e.target.checked ? [...linked, t.id] : linked.filter((x) => x !== t.id))} />
+                  {t.content}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
+        <button type="button" disabled={busy || !title.trim()} className="min-h-[44px] justify-self-start rounded-lg bg-[#2b3bdb] px-5 font-medium text-white disabled:opacity-50"
+          onClick={() => act(async () => {
+            await run('goal-create', {
+              title, milestones: milestones.split('\n').map((x) => x.trim()).filter(Boolean), linkedTaskIds: linked,
+            });
+            setTitle(''); setMilestones(''); setLinked([]);
+            return 'Goal filed with its milestones.';
+          })}>Add goal</button>
+      </div>
+      {goals.length === 0 && <p className="py-8 text-center font-serif italic text-[#97805f]">No goals recorded yet.</p>}
+      <ul className="mt-4 space-y-3">
+        {goals.map((g: any) => (
+          <li key={g.id} className="rounded-lg border border-[#e3d3ae] bg-[#fffaf0] px-4 py-3">
+            <div className="flex flex-wrap items-baseline gap-3">
+              <span className="font-medium">{g.title}</span>
+              <span className="text-sm text-[#7a6248]">{g.progress.percent == null ? 'No milestones or linked slips yet' : `${g.progress.done}/${g.progress.total} · ${g.progress.percent}%`}</span>
+              <button type="button" disabled={busy} aria-label={`Delete goal ${g.title}`}
+                onClick={() => act(async () => { await run('goal-delete', { id: g.id }); return 'Goal removed.'; })}
+                className="ml-auto min-h-[40px] rounded px-2 text-sm text-[#8a3b22] disabled:opacity-50">Delete</button>
+            </div>
+            <div className="mt-1 h-1.5 rounded-full bg-[#e7dbc3]">
+              <div className="h-1.5 rounded-full bg-[#2b3bdb]" style={{ width: `${g.progress.percent || 0}%` }} />
+            </div>
+            <p className="mt-0.5 text-[11px] text-[#97805f]">{g.progress.basis}</p>
+            <ul className="mt-2 space-y-1">
+              {(g.milestones || []).map((m: any) => (
+                <li key={m.id}>
+                  <label className="flex items-center gap-2 text-sm">
+                    <input type="checkbox" checked={!!m.done} disabled={busy} className={CHECKBOX_CLASS} style={checkStyle(!!m.done)}
+                      onChange={() => act(async () => { await run('goal-milestone-toggle', { id: g.id, milestoneId: m.id }); return m.done ? 'Milestone reopened.' : 'Milestone recorded done.'; })} />
+                    <span className={m.done ? 'line-through opacity-60' : ''}>{m.title}</span>
+                  </label>
+                </li>
+              ))}
+              {(g.linkedTasks || []).map((t: any) => (
+                <li key={t.id} className="pl-6 text-sm text-[#5a4632]">Slip: {t.content} — {t.done ? 'done' : `open${t.dueDate ? `, due ${dayLabel(t.dueDate)}` : ''}`}</li>
+              ))}
+            </ul>
+            <div className="mt-2 flex gap-2">
+              <input aria-label={`Add milestone to ${g.title}`} value={extra[g.id] || ''}
+                onChange={(e) => setExtra({ ...extra, [g.id]: e.target.value })} placeholder="Add a milestone…"
+                className="min-h-[40px] flex-1 rounded border border-[#d8c69a] bg-white px-2 text-sm" />
+              <button type="button" disabled={busy || !(extra[g.id] || '').trim()}
+                className="min-h-[40px] rounded border border-[#c9b183] px-3 text-sm disabled:opacity-50"
+                onClick={() => act(async () => {
+                  await run('goal-update', { id: g.id, addMilestone: extra[g.id] });
+                  setExtra({ ...extra, [g.id]: '' }); return 'Milestone added.';
+                })}>Add milestone</button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+function ExportImport({ act, busy }: any) {
+  const fileRef = useRef<HTMLInputElement>(null);
+  const doExport = () => act(async () => {
+    const r = await run('tickler-export');
+    const blob = new Blob([JSON.stringify(r, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'tickler-file-export.json'; a.click();
+    URL.revokeObjectURL(url);
+    return `Exported ${r.tasks.length} slips with provenance. ${r.provenance}`;
+  });
+  const doImport = (file: File) => act(async () => {
+    const parsed = JSON.parse(await file.text());
+    const tasks = Array.isArray(parsed) ? parsed : parsed.tasks;
+    if (!Array.isArray(tasks)) throw new Error('That file has no tasks array to import.');
+    const r = await run('tickler-import', { tasks });
+    return `Imported ${r.added} · already here ${r.duplicates} · not imported ${r.rejected.length}` +
+      (r.rejected.length ? ` (${r.rejected.map((x: any) => `#${x.index + 1}: ${x.reason}`).join('; ')})` : '');
+  });
+  return (
+    <div className="rounded-2xl border border-[#e0d0ab] bg-[#fffaf0] p-4">
+      <h3 className="font-serif text-lg">The file itself</h3>
+      <p className="mt-1 text-xs text-[#97805f]">Export carries your recorded slips, projects, habits and goals. Import dedupes on content + due date and names rejected rows.</p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button type="button" disabled={busy} onClick={doExport}
+          className="min-h-[40px] rounded-full border border-[#2b3bdb] px-4 text-sm text-[#2b3bdb] disabled:opacity-50">Export JSON</button>
+        <button type="button" disabled={busy} onClick={() => fileRef.current?.click()}
+          className="min-h-[40px] rounded-full border border-[#c9b183] px-4 text-sm disabled:opacity-50">Import JSON</button>
+        <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" aria-label="Import tickler JSON"
+          onChange={(e) => { const f = e.target.files?.[0]; if (f) doImport(f); e.target.value = ''; }} />
+      </div>
+    </div>
+  );
+}

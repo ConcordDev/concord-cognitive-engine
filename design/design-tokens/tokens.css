@@ -1,0 +1,211 @@
+:root{
+  /* Concord design foundations — see design/DESIGN-STANDARDS.md */
+  --cn-space-1:4px;--cn-space-2:8px;--cn-space-3:12px;--cn-space-4:16px;
+  --cn-space-6:24px;--cn-space-8:32px;--cn-space-12:48px;--cn-space-16:64px;
+  --cn-radius-sm:6px;--cn-radius-md:10px;--cn-radius-lg:16px;--cn-radius-pill:999px;
+  --cn-tap-min:44px;--cn-primary-row-min:48px;--cn-page-pad-phone:16px;
+  --cn-focus-ring:2px solid currentColor;--cn-focus-offset:2px;
+  --cn-motion-signature:350ms ease-out;
+  /* Inheritance — Estate Box */
+  --cn-inheritance-c1:#5B4A2F;
+  --cn-inheritance-c2:#1D2F4A;
+  --cn-inheritance-c3:#2F6F6A;
+  --cn-inheritance-c4:#D8C9A8;
+  --cn-inheritance-c5:#B08D3E;
+  --cn-inheritance-c6:#265C58;
+  /* Daily — Five-Year Diary */
+  --cn-daily-c1:#D8CDB4;
+  --cn-daily-c2:#7A6F5C;
+  --cn-daily-c3:#3D3428;
+  --cn-daily-c4:#FBF7EA;
+  --cn-daily-c5:#A2937A;
+  --cn-daily-c6:#49688F;
+  /* Productivity — Tickler File */
+  --cn-productivity-c1:#2B3BDB;
+  --cn-productivity-c2:#D8C69A;
+  --cn-productivity-c3:#7A6248;
+  --cn-productivity-c4:#97805F;
+  --cn-productivity-c5:#E3D3AE;
+  --cn-productivity-c6:#E7DBC3;
+  /* Language — Phrasebook */
+  --cn-language-c1:#6B5D43;
+  --cn-language-c2:#1C1917;
+  --cn-language-c3:#FFFDF4;
+  --cn-language-c4:#F7F1DF;
+  --cn-language-c5:#D9CBA6;
+  --cn-language-c6:#BFAE8A;
+  /* Docs — Herbarium */
+  --cn-docs-c1:#6B655A;
+  --cn-docs-c2:#D8D2C4;
+  --cn-docs-c3:#F4F1EA;
+  --cn-docs-c4:#0F766E;
+  --cn-docs-c5:#FFFDF8;
+  --cn-docs-c6:#22201C;
+  /* Whiteboard — Glass Wall */
+  --cn-whiteboard-c1:#52707A;
+  --cn-whiteboard-c2:#B9CDD1;
+  --cn-whiteboard-c3:#17323A;
+  --cn-whiteboard-c4:#33565F;
+  --cn-whiteboard-c5:#7FA6B3;
+  --cn-whiteboard-c6:#8C5A00;
+  /* Forecast — Barograph */
+  --cn-forecast-c1:#7A6A48;
+  --cn-forecast-c2:#5C4F36;
+  --cn-forecast-c3:#EEE3C8;
+  --cn-forecast-c4:#5B21B6;
+  --cn-forecast-c5:#DDD2B8;
+  --cn-forecast-c6:#FFFDF6;
+  /* DIY — Workbench Drawer */
+  --cn-diy-c1:#7A6A45;
+  --cn-diy-c2:#5C5138;
+  --cn-diy-c3:#5F7161;
+  --cn-diy-c4:#2E2A1E;
+  --cn-diy-c5:#F0E6CC;
+  --cn-diy-c6:#FFFDF4;
+  /* Creator — Studio */
+  --cn-creator-c1:#8A7A5C;
+  --cn-creator-c2:#5C5138;
+  --cn-creator-c3:#F0E8D8;
+  --cn-creator-c4:#26221A;
+  --cn-creator-c5:#B45309;
+  --cn-creator-c6:#E7E0D2;
+  /* Voice — Spectrograph */
+  --cn-voice-c1:#57523E;
+  --cn-voice-c2:#7A7358;
+  --cn-voice-c3:#26241C;
+  --cn-voice-c4:#D8D2BD;
+  --cn-voice-c5:#E8E3D5;
+  --cn-voice-c6:#84CC16;
+  /* Fashion — Cleaner's Rail */
+  --cn-fashion-c1:#7C7FA3;
+  --cn-fashion-c2:#23233A;
+  --cn-fashion-c3:#EEF0FA;
+  --cn-fashion-c4:#5B5BD6;
+  --cn-fashion-c5:#DFE1EE;
+  --cn-fashion-c6:#C9CCE0;
+  /* Automotive — Glovebox */
+  --cn-automotive-c1:#6E7681;
+  --cn-automotive-c2:#EEF0F3;
+  --cn-automotive-c3:#D4D8DE;
+  --cn-automotive-c4:#F2F4F7;
+  --cn-automotive-c5:#0F6CBD;
+  --cn-automotive-c6:#454C57;
+  /* Education — Register */
+  --cn-education-c1:#514A3C;
+  --cn-education-c2:#6B6250;
+  --cn-education-c3:#E4D9BD;
+  --cn-education-c4:#D8CBA9;
+  --cn-education-c5:#F5EEDB;
+  --cn-education-c6:#221F19;
+  /* Affect — Weather Inside */
+  --cn-affect-c1:#E9EDEA;
+  --cn-affect-c2:#1C1F1E;
+  --cn-affect-c3:#252A28;
+  --cn-affect-c4:#8FAF9A;
+  --cn-affect-c5:#33463A;
+  --cn-affect-c6:#2B1D10;
+  /* App-Maker — Lively Studio */
+  --cn-app-maker-c1:#2B2118;
+  --cn-app-maker-c2:#FFF8F0;
+  --cn-app-maker-c3:#FFF1E6;
+  --cn-app-maker-c4:#FF6B57;
+  --cn-app-maker-c5:#FACC15;
+  --cn-app-maker-c6:#38BDF8;
+  /* Game Design — Prototype Box */
+  --cn-game-design-c1:#E8E6F0;
+  --cn-game-design-c2:#1B1F27;
+  --cn-game-design-c3:#2E3440;
+  --cn-game-design-c4:#23272F;
+  --cn-game-design-c5:#241B3A;
+  --cn-game-design-c6:#C4B5FD;
+  /* Agents — The Loom */
+  --cn-agents-c1:#3A3428;
+  --cn-agents-c2:#2B2620;
+  --cn-agents-c3:#FBF7EC;
+  --cn-agents-c4:#6B4A2F;
+  --cn-agents-c5:#EFE7D3;
+  --cn-agents-c6:#F4EFE3;
+  /* Mine — The Long Section */
+  --cn-mine-c1:#6B5B43;
+  --cn-mine-c2:#33291B;
+  --cn-mine-c3:#8A3B12;
+  --cn-mine-c4:#3E362A;
+  --cn-mine-c5:#F7F2E2;
+  --cn-mine-c6:#FBF8EF;
+  /* Sky — The Dome */
+  --cn-sky-c1:#5E1A14;
+  --cn-sky-c2:#8B93A0;
+  --cn-sky-c3:#FFB3A7;
+  --cn-sky-c4:#2E2A24;
+  --cn-sky-c5:#160807;
+  --cn-sky-c6:#FBFAF6;
+  /* Ocean — The Tide Staff */
+  --cn-ocean-c1:#B9CBD8;
+  --cn-ocean-c2:#FDFCF8;
+  --cn-ocean-c3:#17344A;
+  --cn-ocean-c4:#123A5C;
+  --cn-ocean-c5:#5D4028;
+  --cn-ocean-c6:#EEF4F8;
+  /* Council — The Meeting Hall */
+  --cn-council-c1:#33231A;
+  --cn-council-c2:#F7EFE3;
+  --cn-council-c3:#D8C3A5;
+  --cn-council-c4:#C4A87E;
+  --cn-council-c5:#6B4A2F;
+  --cn-council-c6:#FDFBF5;
+  --cn-analytics-c1:#2E3A1E;
+  --cn-analytics-c2:#EEF3E0;
+  --cn-analytics-c3:#E2EBCB;
+  --cn-analytics-c4:#B9C9A3;
+  --cn-analytics-c5:#5C7A1F;
+  --cn-analytics-c6:#FBFCF6;
+  /* Government — The Town Clerk's Vault */
+  --cn-government-c1:#1E4630;
+  --cn-government-c2:#F3EDD8;
+  --cn-government-c3:#FCF8EC;
+  --cn-government-c4:#D8CFB4;
+  --cn-government-c5:#175C3A;
+  --cn-government-c6:#B08A3C;
+  /* Database — The Card Index */
+  --cn-database-c1:#6B4A2B;
+  --cn-database-c2:#FBF6E3;
+  --cn-database-c3:#F3ECD4;
+  --cn-database-c4:#D8CCA6;
+  --cn-database-c5:#1E3A5F;
+  --cn-database-c6:#C9A227;
+  /* Security — The Night Watch Desk */
+  --cn-security-c1:#141A24;
+  --cn-security-c2:#F5ECD7;
+  --cn-security-c3:#232F42;
+  --cn-security-c4:#B08A3C;
+  --cn-security-c5:#D9A441;
+  --cn-security-c6:#3A465C;
+  --cn-nonprofit-c1:#FBF6E9;
+  --cn-nonprofit-c2:#2F5D33;
+  --cn-nonprofit-c3:#6FA84F;
+  --cn-nonprofit-c4:#6B4A2F;
+  --cn-nonprofit-c5:#F2994A;
+  --cn-nonprofit-c6:#D8C9A3;
+  /* Agriculture — Field Rows */
+  --cn-agriculture-c1:#F4F1E8;
+  --cn-agriculture-c2:#2E6B46;
+  --cn-agriculture-c3:#5DA244;
+  --cn-agriculture-c4:#8A7A5C;
+  --cn-agriculture-c5:#E8590C;
+  --cn-agriculture-c6:#D9C84A;
+  /* Aviation — The Kneeboard Chart */
+  --cn-aviation-c1:#F7F1DC;
+  --cn-aviation-c2:#3D3212;
+  --cn-aviation-c3:#8A7A4A;
+  --cn-aviation-c4:#E2D9C3;
+  --cn-aviation-c5:#C2187A;
+  --cn-aviation-c6:#5B4A1F;
+  /* Public Safety — The Dispatch Board */
+  --cn-public-safety-c1:#E8EEF5;
+  --cn-public-safety-c2:#173A5E;
+  --cn-public-safety-c3:#64748B;
+  --cn-public-safety-c4:#D7E2EE;
+  --cn-public-safety-c5:#1D5FD6;
+  --cn-public-safety-c6:#B91C1C;
+}
+@media (prefers-reduced-motion: reduce){:root{--cn-motion-signature:0ms}}

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900" viewBox="0 0 1440 900">
+<title>Public Safety — The Dispatch Board concept board (illustrative)</title>
+<rect width="1440" height="900" fill="#E8EEF5"/>
+<text x="60" y="90" font-family="Georgia,serif" font-size="52" fill="#173A5E">Public Safety — The Dispatch Board</text>
+<text x="60" y="140" font-family="sans-serif" font-size="24" fill="#64748B">Archetype: Calm CAD-Style Coordination Board &amp; Dispatch Record · illustrative board, not product data</text>
+<text x="60" y="200" font-family="sans-serif" font-size="22" fill="#173A5E">A unit moves only when its status is confirmed — nothing moves on a guess.</text>
+<text x="60" y="240" font-family="sans-serif" font-size="22" fill="#173A5E">Schematic from recorded positions — no live GPS, no page sent, call 911 in an emergency.</text>
+<rect x="60" y="300" width="100" height="64" rx="10" fill="#E8EEF5" stroke="#64748B"/><text x="60" y="388" font-family="monospace" font-size="15" fill="#173A5E">#E8EEF5</text><rect x="180" y="300" width="100" height="64" rx="10" fill="#173A5E" stroke="#64748B"/><text x="180" y="388" font-family="monospace" font-size="15" fill="#173A5E">#173A5E</text><rect x="300" y="300" width="100" height="64" rx="10" fill="#64748B" stroke="#64748B"/><text x="300" y="388" font-family="monospace" font-size="15" fill="#173A5E">#64748B</text><rect x="420" y="300" width="100" height="64" rx="10" fill="#D7E2EE" stroke="#64748B"/><text x="420" y="388" font-family="monospace" font-size="15" fill="#173A5E">#D7E2EE</text><rect x="540" y="300" width="100" height="64" rx="10" fill="#1D5FD6" stroke="#64748B"/><text x="540" y="388" font-family="monospace" font-size="15" fill="#173A5E">#1D5FD6</text><rect x="660" y="300" width="100" height="64" rx="10" fill="#B91C1C" stroke="#64748B"/><text x="660" y="388" font-family="monospace" font-size="15" fill="#173A5E">#B91C1C</text>
+<rect x="60" y="440" width="860" height="360" rx="16" fill="#FFFFFF"/>
+<text x="90" y="500" font-family="sans-serif" font-size="24" fill="#173A5E">Triage queue · schematic board · units/readiness rail</text>
+<text x="90" y="545" font-family="sans-serif" font-size="22" fill="#173A5E">Recommendation dashed and labelled estimate; dispatch confirmed first.</text>
+<text x="90" y="590" font-family="sans-serif" font-size="22" fill="#173A5E">Counts reconcile; unpositioned records listed, never pinned.</text>
+<text x="90" y="635" font-family="sans-serif" font-size="22" fill="#173A5E">Rooms once: Board · Incidents · Units · Triage · Timeline · Readiness · Quakes</text>
+<rect x="980" y="440" width="390" height="360" rx="16" fill="#FFFFFF" stroke="#64748B"/>
+<text x="1010" y="490" font-family="sans-serif" font-size="22" fill="#173A5E">Phone 390 — single column,</text>
+<text x="1010" y="530" font-family="sans-serif" font-size="22" fill="#173A5E">board scales, 911 boundary first,</text>
+<text x="1010" y="570" font-family="sans-serif" font-size="22" fill="#173A5E">no horizontal scroll.</text>
+<text x="60" y="860" font-family="sans-serif" font-size="18" fill="#64748B">States: empty board · signed-out · refusal · feed unavailable · stale reload. AA contrast, keyboard path, reduced motion.</text>
+</svg>

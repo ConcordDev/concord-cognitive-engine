@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900" viewBox="0 0 1440 900">
+<title>Council — The Meeting Hall concept board (illustrative)</title>
+<rect width="1440" height="900" fill="#FAF7F0"/>
+<text x="60" y="90" font-family="Georgia,serif" font-size="52" fill="#1E1B18">Council — The Meeting Hall</text>
+<text x="60" y="140" font-family="sans-serif" font-size="24" fill="#5E5852">Archetype: Meeting Hall &amp; Sealed-Ballot Record · illustrative board, not product data</text>
+<text x="60" y="200" font-family="sans-serif" font-size="22" fill="#1E1B18">Proposal, discussion, quorum, sealed ballot, minutes nobody can rewrite. Aggregates only.</text>
+<rect x="60" y="300" width="100" height="64" rx="10" fill="#33231A"/><text x="60" y="388" font-family="monospace" font-size="15" fill="#222">#33231A</text><rect x="180" y="300" width="100" height="64" rx="10" fill="#F7EFE3"/><text x="180" y="388" font-family="monospace" font-size="15" fill="#222">#F7EFE3</text><rect x="300" y="300" width="100" height="64" rx="10" fill="#D8C3A5"/><text x="300" y="388" font-family="monospace" font-size="15" fill="#222">#D8C3A5</text><rect x="420" y="300" width="100" height="64" rx="10" fill="#C4A87E"/><text x="420" y="388" font-family="monospace" font-size="15" fill="#222">#C4A87E</text><rect x="540" y="300" width="100" height="64" rx="10" fill="#6B4A2F"/><text x="540" y="388" font-family="monospace" font-size="15" fill="#222">#6B4A2F</text><rect x="660" y="300" width="100" height="64" rx="10" fill="#FDFBF5"/><text x="660" y="388" font-family="monospace" font-size="15" fill="#222">#FDFBF5</text>
+<rect x="60" y="440" width="860" height="360" rx="16" fill="#6B1E3F"/>
+<text x="90" y="500" font-family="sans-serif" font-size="24" fill="#FAF7F0">Stage: current proposal + quorum gauge</text>
+<text x="90" y="545" font-family="sans-serif" font-size="22" fill="#FAF7F0">Ballot box: blank slip drops only after server acceptance.</text>
+<text x="90" y="590" font-family="sans-serif" font-size="22" fill="#FAF7F0">Your choice is sealed — never shown. No running tally.</text>
+<text x="90" y="635" font-family="sans-serif" font-size="22" fill="#FAF7F0">Rooms once: Proposals · Polls · Minutes · Members · Bylaws</text>
+<rect x="980" y="440" width="390" height="360" rx="16" fill="#FFFFFF" stroke="#8A9096"/>
+<text x="1010" y="490" font-family="sans-serif" font-size="22" fill="#1E1B18">Phone 390 — single column,</text>
+<text x="1010" y="530" font-family="sans-serif" font-size="22" fill="#1E1B18">ballot rows 48px+,</text>
+<text x="1010" y="570" font-family="sans-serif" font-size="22" fill="#1E1B18">no horizontal scroll.</text>
+<text x="60" y="860" font-family="sans-serif" font-size="18" fill="#5E5852">States: empty · guest · signed-out · open poll · closed stacks · refusal · dirty. AA contrast, keyboard path, reduced motion.</text>
+</svg>

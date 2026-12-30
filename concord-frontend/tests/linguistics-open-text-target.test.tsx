@@ -29,9 +29,14 @@ describe('linguistics open-a-text target (FIX-linguistics-006)', () => {
     expect(field?.tagName).toBe('INPUT');
   });
 
-  it("the FAB's focus selector reaches the marked field, not only textareas", () => {
+  it("the Phrasebook page is the lens shell; no duplicate Open-a-text FAB", () => {
     const page = read('app/lenses/linguistics/page.tsx');
-    expect(page).toContain('[data-open-text-target]');
-    expect(page).toContain("setActive('analyze')");
+    expect(page).toContain("import Phrasebook from '@/components/linguistics/Phrasebook'");
+    expect(page).toContain('return <Phrasebook />');
+    expect(page).not.toContain('Open a text');
+    const phrasebook = read('components/linguistics/Phrasebook.tsx');
+    for (const room of ['Learn', 'Cards', 'Translate', 'Lexicon', 'Progress']) {
+      expect(phrasebook).toContain(`label: '${room}'`);
+    }
   });
 });

@@ -238,3 +238,86 @@ All private, labelled TEST, nothing published, shared or sent:
 - Session **2026-12-17 · TEST backyard**, Bortle 5, seeing and transparency average.
 - GoTo queue item **TEST Sun guard check** (RA 266, Dec -23.4) with no mount saved (NO-MOUNT); queue items can't be deleted from the panel.
 - Not saved: Session Planner and orbit-calculator inputs; Space countdown filter; Space reentry run (default inputs). No "Save as DTU", no "Remind me", no "Use my location", no Share or Publish.
+
+## 10. Redesign build — The Dome (approved look 2026-12-22 08:57 ET)
+
+Local held build on the Astronomy lens. Rooms once: Tonight ·
+Targets · Log · Passes/Launches · Planner. Dome-white enamel,
+galvanised grey, teak, copper sole action; night dim-red toggle
+is function (dark-adapted eyes), not a second theme claim.
+
+- `dome-board` computes planets (Keplerian elements) + Moon +
+  bright stars alt/az for the observer's own location/time;
+  azimuth normalised 0–360; dial turns to server azimuth; slit
+  opens only above horizon and outside a 15° Sun guard;
+  below-horizon/Sun refusal keeps slit shut with reason, pinned.
+- Night window sampled from real Sun altitude (sunset -0.833°,
+  astronomical dark -18°), rendered in the observer's timezone;
+  Moon illumination/phase from the same ephemeris. No fixed-UTC
+  "best window", no invented seeing/weather in the board.
+- `dome-slew` refuses Sun, below-horizon, Sun-proximity, unknown
+  target, and no-mount; queues only with a saved mount profile
+  and says the driver connection is not verified — the dossier's
+  Sun-guard gap is closed at the dome surface (legacy
+  `goto-command` remains unsurfaced here).
+- Targets/observations/sessions/equipment/wishlist/events over
+  existing records; Messier catalogue labelled coordinate-free
+  (no catalogue position claimed — full Messier coordinates
+  remain a named gap); export/import dedupe, Calendar plan dedupe.
+- Passes/Launches fetch on request only: ISS passes
+  (wheretheiss.at sampled positions), Open-Meteo forecast with
+  score formula stated, Launch Library 2 — each sourced or
+  plainly unavailable.
+- Unsurfaced named: co-observing, NASA/APOD, calculators, AR,
+  sky-chart workbench (old panels unmounted, records preserved).
+- **Not ready:** push choice after Home/stack, maintainer
+  merge/deploy, independent live second walk desktop +
+  fresh-load 390px. Local proof in
+  `~/workspace/lens-redesign/OVERNIGHT-QUEUE-LOG.md` and
+  `~/workspace/sky-build/`.
+
+## 11. Figma-50 refinement — lens 19/50 (2026-12-28)
+
+Concept board first (`~/workspace/lens-figma-refine/sky/concept-board/`,
+desktop 1440 + 390 overflow 0); Figma section 19 script saved for
+backfill only — guide, not gate. Archetype NEW **Dome Pointing &
+Night Record**: dial rotates only to server azimuth, slit opens only
+to server altitude, below-horizon/Sun refusals keep the slit shut
+with the reason in words.
+
+- Inventory counted at source on main `b90837755` + archive dome
+  macros: **83 macros** (58 astronomy + 25 space). UI wires **18**
+  (16 astronomy + space iss-passes/launch-library-upcoming).
+  Unsurfaced 65 named by family: co-observing rooms (7), NASA/APOD/
+  NEO/feed (4), calculators (3), sky-chart/whats-up/constellations/
+  celestialPosition/ar-resolve (5), target/observation/session/
+  equipment/wishlist/event list-detail-update-delete beyond the
+  wired writes (11), catalog-list, astro-dashboard, goto
+  mount-get/command/queue/command-update/clear (5), and 23 space
+  macros (catalogue, tracking, launches beyond Library, orbit
+  calcs, sky-map, apod/feed). Records preserved; nothing deleted.
+- Standing hardening: strict/atomic UI writes (no coercion/clamp/
+  truncation, unknown fields refused, updates validate-all-first),
+  identical substantive dedupe (target/equipment/wishlist/event/
+  catalogue), delete cleanup (observations unassigned, named),
+  strict whole-refuse import (caps, duplicate/reserved ids, unknown
+  refs, 2 MB; identical dedupe buckets, changed same-id rows land),
+  legacy clone-reconcile named `legacyReconciled` with stored rows
+  byte-preserved and own export reimporting, Calendar per-slot lock
+  + search-verified heal exactly-one + unverifiable-not-confirmed,
+  generic export counts-only masked with `excludeStateLeg`,
+  inlineError + humaniser on every call, dirty guard, seeded mount
+  form, session transparency recorded as chosen (was hardcoded).
+  `goto-command` now refuses below-horizon with observer coords and
+  never claims `mountConnected` for a saved profile. AUDIT-19 pass 2:
+  slew/goto are server-time (client `when` refused), goto without an
+  observer is explicitly unpointed never queued, queued/slewing/
+  completed recheck Sun+observer+horizon+valid mount at server now,
+  unknown board target selects nothing with a named refusal, legacy
+  queue/mount clone-reconcile named byte-preserved, import lands
+  observation→session linkage and dedupes identical/changed-session
+  reimports, export provenance truthfully names session locations/
+  notes as travelling (observer coordinates/mount/rooms do not).
+- **Not ready** until split PR, merge, deploy, independent live
+  second walk (desktop + fresh 390). Record only. Proof and residuals
+  in `~/workspace/lens-figma-refine/sky/HANDOFF.md`.

@@ -8,7 +8,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
 const lensRun = vi.fn();
 const apiGet = vi.fn();
-vi.mock('@/lib/api/client', () => ({ lensRun: (...a: unknown[]) => lensRun(...a), api: { get: (...a: unknown[]) => apiGet(...a), post: vi.fn() } }));
+vi.mock('@/lib/api/client', () => ({ lensRun: (spec: any) => lensRun(spec.domain, spec.action, spec.input), api: { get: (...a: unknown[]) => apiGet(...a), post: vi.fn() } }));
 vi.mock('@/components/lens/LensShell', () => ({ LensShell: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
 vi.mock('@/hooks/useLensNav', () => ({ useLensNav: () => {} }));
 vi.mock('@/hooks/useLensCommand', () => ({ useLensCommand: () => {} }));
@@ -50,7 +50,7 @@ beforeEach(() => { lensRun.mockReset(); apiGet.mockReset(); window.history.repla
 
 describe('where you are lives in the address', () => {
   it('round-trips every room', () => {
-    for (const w of [{ room: 'catalogue' }, { room: 'course', id: 'c1' }, { room: 'lesson', id: 'c1', lesson: 'l2' }, { room: 'carrel' }, { room: 'teaching' }, { room: 'studio', id: 'c9' }, { room: 'verify' }, { room: 'certificate', code: 'RR-ABCD-EFGH-JKLM-NPQR' }] as const) {
+    for (const w of [{ room: 'catalogue' }, { room: 'course', id: 'c1' }, { room: 'lesson', id: 'c1', lesson: 'l2' }, { room: 'carrel' }, { room: 'teaching' }, { room: 'register' }, { room: 'genome' }, { room: 'studio', id: 'c9' }, { room: 'verify' }, { room: 'certificate', code: 'RR-ABCD-EFGH-JKLM-NPQR' }] as const) {
       expect(whereFromSearch(searchFromWhere(w))).toEqual(w);
     }
   });

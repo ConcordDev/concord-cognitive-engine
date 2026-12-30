@@ -1543,7 +1543,9 @@ export function HouseholdHome({ initialRoom }: { initialRoom?: string } = {}) {
     <div data-lens-theme="household" className={`fridge-door ${doorFontVars} space-y-6`}>
       <RoomBar room={mode} onRoom={(r) => { setMode(r); setStatusFilter('all'); setSearchQuery(''); }} />
 
-      {/* Quick Stats */}
+      {/* Quick Stats — suppressed in Workshop so the DIY drawer purpose
+          is the first screen at 390px (audit 7-10); other rooms unchanged. */}
+      {mode !== 'Workshop' && (
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {[
           { label: 'House jobs', value: houseJobs.jobs.length, icon: Home },
@@ -1560,11 +1562,15 @@ export function HouseholdHome({ initialRoom }: { initialRoom?: string } = {}) {
           </div>
         ))}
       </div>
+      )}
 
       {/* AI Actions */}
+      {mode !== 'Workshop' && (
       <RealtimeDataPanel domain="household" data={realtimeData} isLive={isLive} lastUpdated={lastUpdated} insights={insights} compact />
+      )}
 
       {/* Domain Actions */}
+      {mode !== 'Workshop' && (
       <div className="flex items-center gap-2 flex-wrap">
         <button onClick={() => handleAction('generateGroceryList')} className={cn(ds.btnSecondary, ds.btnSmall)}>
           <ShoppingCart className="w-4 h-4" /> Generate Grocery List
@@ -1580,6 +1586,7 @@ export function HouseholdHome({ initialRoom }: { initialRoom?: string } = {}) {
         </button>
         {runAction.isPending && <span className="text-xs text-neon-blue animate-pulse">Running...</span>}
       </div>
+      )}
 
       {actionResult && (
         <div className={ds.panel}>

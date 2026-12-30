@@ -11,18 +11,26 @@ import { isAirgapEnabled, isExternalUrl } from '@/lib/airgap';
 
 export interface Res<T> { ok: boolean; result: T | null; error: string | null }
 
+/** Humanised refusal words — raw STATE codes never surface. */
+export function registerWords(message: string): string {
+  if (/STATE unavailable/i.test(message)) return 'The register could not reach its records just now — nothing was changed. Try again in a moment.';
+  if (/submission not found/i.test(message)) return 'That hand-in is no longer here — nothing was changed.';
+  if (/course not found/i.test(message)) return 'That course is no longer here — nothing was changed.';
+  return message;
+}
+
 /** A lens action. Errors come back as words, never thrown. */
 export async function rx<T>(action: string, input: Record<string, unknown> = {}): Promise<Res<T>> {
   try {
-    const r = await lensRun<T>('education', action, input);
+    const r = await lensRun<T>({ domain: 'education', action, input, inlineError: true });
     const d = r.data as ({ ok?: boolean; result?: T; error?: string; message?: string } & Record<string, unknown>) | undefined;
     if (!d) return { ok: false, result: null, error: 'No answer from the server.' };
-    if (d.ok === false) return { ok: false, result: null, error: d.error || d.message || 'That did not work.' };
+    if (d.ok === false) return { ok: false, result: null, error: registerWords(d.error || d.message || 'That did not work.') };
     const payload = (d.result && typeof d.result === 'object' ? d.result : d) as T & { ok?: boolean; error?: string };
-    if (payload.ok === false) return { ok: false, result: null, error: payload.error || 'That did not work.' };
+    if (payload.ok === false) return { ok: false, result: null, error: registerWords(payload.error || 'That did not work.') };
     return { ok: true, result: payload, error: null };
   } catch (e) {
-    return { ok: false, result: null, error: e instanceof Error ? e.message : 'That did not work.' };
+    return { ok: false, result: null, error: registerWords(e instanceof Error ? e.message : 'That did not work.') };
   }
 }
 

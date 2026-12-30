@@ -137,7 +137,7 @@ at the writer's seat) · CS-affect-nt-affect-export_nothing-183.
 
 ## 7. Redesign notes
 
-(No visual decisions — those are owner's.)
+(No visual decisions — those are maintainer.)
 
 - The session-id field is the lens's most consequential control and its
   least explained: empty means "yours", and nothing on the surface says
@@ -154,3 +154,86 @@ at the writer's seat) · CS-affect-nt-affect-export_nothing-183.
   frame; the owner/operator notes are clear when they appear, but a
   first-time member has no way to know the controls they see are scoped
   to their own session only.
+
+## 8. The Weather Inside (Mind Patterns room, 2026-12-24 local build)
+
+Approved look: Weather Inside, maintainer 2026-12-22 12:22 ET
+(`~/workspace/lens-redesign/affect/APPROVED-LOOK.md`,
+`concept-weatherinside.webp`). A room inside Mind Patterns
+(Overview · **Weather inside** · Mood log · Sleep · Your factors ·
+Check-ups · Report), not a standalone lens; the standalone Affect
+lens and its ATS session state above are untouched and remain a
+different surface from personal mood data.
+
+Rooms once inside Weather: Mood Map · Triggers · Coping · Share.
+Stone grey `#1C1F1E`/`#252A28`, mist, sage, dawn apricot sole
+action; Fraunces/Nunito Sans/Recursive (already listed in
+`tests/setup.ts`). Plain-text Get help now in the Mind header on every place
+(not duplicated inside the room); "Mind is not therapy"
+footer.
+
+- **Mood Map**: ridge-and-valley SVG landscape (no photo), isobar
+  contours, two-axis field energy × pleasant with each axis labelled
+  once, dotted trail of recorded markers, latest ringed apricot
+  "now — recorded" (or "latest — recorded <date>"). Marker moves
+  only on a recorded check-in: word (Heavy/Flat/Steady/Bright,
+  nothing pre-selected) + energy 0–10 + optional factors/note/day
+  recorded together into the one mood store, so marker, selection
+  and button agree from one recorded state. Backfill for an earlier
+  day is labelled with that day; future days refused. Entries
+  without energy are counted as unplotted, never placed. Missed
+  days are a labelled gap — "nothing broken", no streak/flame/
+  counter/score anywhere, no alarm red, no diagnosis claim.
+  Note text runs the existing risk check; a flag surfaces the
+  crisis card, as in CheckIn.
+- **Triggers**: factor aggregates from the person's check-ins with
+  counts ("in 3 of 5 check-ins"), bar =
+  share of check-ins carrying the factor (scale stated), wording
+  "often before … association, never proof of cause"; under 3
+  check-ins named too-few-to-read.
+- **Coping**: own cards in own words; helped-count only from the
+  person's "This helped today" tap, deduped per day. General ideas
+  from `copingStrategies` labelled general self-help suggestions,
+  not clinical advice; adding one to the list is the person's tap.
+- **Share**: weekly-pattern and coping-list toggles off by default,
+  persisted only on save; summary aggregate-only (counts, words,
+  top factors, coping titles/helped counts), notes/feelings text
+  never included; nothing is sent and nobody is searched/notified —
+  copy or download only. Calendar check-in reminder via dispatch,
+  confirmed + deduped, record-only named if absent. Journal is the
+  Mind Journal place (link-only, not counted).
+- Held/unbuilt: drafting/live presence (no such record), people
+  search/sending, streaks/scores, diagnosis/treatment, manifest
+  label for the Home pass, concept binary outside repo.
+- **Product Standard: Not ready.** Local held build; ready requires
+  maintainer push choice after Home/stack, merge/deploy by maintainer, and
+  an independent live second walk desktop + fresh-load 390px.
+  Local proof in `~/workspace/lens-redesign/OVERNIGHT-QUEUE-LOG.md`
+  and `~/workspace/affect-build/`.
+
+Figma-refine 14/50 (2026-12-28): archive `b5ab543ced` applied
+3-way onto Education stack; archetype NEW "Inner Weather &
+Coping Record" (Private Page diary / Health streaks distort
+affect care; no streak/score/diagnosis). Figma section 14 gated
+Starter limit, script saved, no retry. Audit 11-14 pass2 (fail-before 5 new server pins; one legacy
+reminder pin updated to the audit contract): weather energy is a
+whole real number 0-10 (bool/hex/string/5.5 refused); bogus
+today refused on board/share/check-in; coping-helped supplied
+date must be civil and not future, so share helped-counts only
+count valid taps; legacy mood-log/update/tagged and checkin-save
+refuse bool/hex/fractional mood, object note/label, impossible
+or future dates, bogus feelings; journal-save refuses object
+body/title/prompt and bogus status; factor-create strict text;
+reminder-set refuses bogus kind, 99:99, and string enabled (no
+silent 20:00); therapist-report days/sections strict and its CSV
+carries no coerced notes; weather-calendar time 99:99 refused,
+valid time used.
+
+Standing guards
+(fail-before 3 server + 1 frontend): strict/atomic
+word/note/factors/coping/share toggles, identical check-in +
+coping dedupe, Calendar marker/eventId heal exactly-one
+(unverifiable not confirmed), generic export provider
+excludeStateLeg own check-ins/coping once, inlineError +
+weatherWords. MindApp.tsx is the Mind room host (lens-own);
+CrisisCard untouched.

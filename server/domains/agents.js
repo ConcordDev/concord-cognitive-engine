@@ -6,6 +6,7 @@ import { handlerFailure } from "../lib/lens-action-dispatch.js";
 import { requireList } from "../lib/lens-inputs.js";
 import { executorForUser, tier1ConnectedForUser } from "../lib/concord-local/tier1-relay.js";
 import { executorForUserTier2, tier2StatusForUser } from "../lib/concord-local/tier2-registry.js";
+import { registerLensExportProvider } from "../lib/lens-export.js";
 // server/domains/agents.js
 // Domain actions for autonomous agents: capability scoring, task routing,
 // swarm coordination, performance benchmarking — plus a real agent runtime:
@@ -177,6 +178,29 @@ export default function registerAgentsActions(registerLensAction) {
   const aNum = (v, d = 0) => { const n = Number(v); return Number.isFinite(n) ? n : d; };
   const arr = (m, k) => { if (!m.has(k)) m.set(k, []); return m.get(k); };
   const submap = (m, k) => { if (!(m.get(k) instanceof Map)) m.set(k, new Map()); return m.get(k); };
+  // Figma50 standing strict helpers: no coercion on UI writes.
+  const RESERVED_IDS = new Set(["__proto__", "constructor", "toString"]);
+  const isObj = (v) => v != null && typeof v === "object" && !Array.isArray(v);
+  function sStr(v, max, label, required = false) {
+    if (v == null) return required ? { error: `${label} required` } : { value: "" };
+    if (typeof v !== "string") return { error: `${label} must be text` };
+    const value = v.trim();
+    if (required && !value) return { error: `${label} required` };
+    if (value.length > max) return { error: `${label} is too long (max ${max})` };
+    return { value };
+  }
+  function sId(v, label, required = true) {
+    const r = sStr(v, 80, label, required); if (r.error) return r;
+    if (r.value && RESERVED_IDS.has(r.value)) return { error: `${label} is a reserved name` };
+    return r;
+  }
+  function sInt(v, label, min, max) {
+    if (v == null) return { value: null };
+    if (typeof v !== "number" || !Number.isInteger(v) || v < min || v > max)
+      return { error: `${label} must be a whole number between ${min} and ${max}` };
+    return { value: v };
+  }
+  const sErr = (error) => ({ ok: false, error, message: error });
 
   // ── Tool catalog ──────────────────────────────────────────────────────
   // Every step executes for real or fails honestly. `live` tools run against
@@ -580,27 +604,50 @@ export default function registerAgentsActions(registerLensAction) {
     }
   });
 
+  // Identical team key: members + delegation edges (by member
+  // position, so generated member ids do not defeat dedupe and
+  // changed edges are a changed team, never deduped away).
+  function graphDedupeKey(name, nodes, edges) {
+    const idx = (id) => { const i = nodes.findIndex((n) => isObj(n) && n.id === id); return i >= 0 ? i : `id:${id}`; };
+    return JSON.stringify([name,
+      nodes.map((n) => [n?.agentId ?? null, n?.label ?? null, n?.role ?? null]),
+      (Array.isArray(edges) ? edges : []).map((e) => [idx(e?.from), idx(e?.to), e?.label || "delegates"])]);
+  }
   // ── Feature 3: agent-to-agent orchestration graph ────────────────────
   // Save a directed orchestration graph (orchestrator -> worker agents).
   registerLensAction("agents", "saveGraph", (ctx, _a, params = {}) => {
     try {
       const s = getAgentState(); if (!s) return { ok: false, error: "STATE unavailable" };
       const userId = aActor(ctx);
-      const name = aClean(params.name, 120);
-      if (!name) return { ok: false, error: "graph name required" };
-      const nodes = Array.isArray(params.nodes) ? params.nodes.map(n => ({
-        id: aClean(n.id, 80) || aId("node"),
-        agentId: aClean(n.agentId, 80) || null,
-        label: aClean(n.label, 120) || "Agent",
-        role: aClean(n.role, 40) || "worker",
-      })) : [];
-      if (nodes.length === 0) return { ok: false, error: "graph needs at least one node" };
+      const nameR = sStr(params.name, 120, "graph name", true); if (nameR.error) return sErr(nameR.error);
+      const name = nameR.value;
+      if (!Array.isArray(params.nodes) || params.nodes.length === 0) return { ok: false, error: "graph needs at least one node" };
+      if (params.nodes.length > 50) return sErr("A team can have at most 50 members");
+      const nodes = [];
+      for (const n of params.nodes) {
+        if (!isObj(n)) return sErr("Each team member must be an object");
+        const idR = sId(n.id, "Member id", false); if (idR.error) return sErr(idR.error);
+        const agR = sId(n.agentId, "Member agent", false); if (agR.error) return sErr(agR.error);
+        const lbR = sStr(n.label, 120, "Member label"); if (lbR.error) return sErr(lbR.error);
+        const roR = sStr(n.role, 40, "Member role"); if (roR.error) return sErr(roR.error);
+        nodes.push({ id: idR.value || aId("node"), agentId: agR.value || null, label: lbR.value || "Agent", role: roR.value || "worker" });
+      }
+      if (new Set(nodes.map(n => n.id)).size !== nodes.length) return sErr("Team member ids must be unique");
       const nodeIds = new Set(nodes.map(n => n.id));
-      const edges = Array.isArray(params.edges) ? params.edges
-        .map(e => ({ from: aClean(e.from, 80), to: aClean(e.to, 80), label: aClean(e.label, 60) || "delegates" }))
-        .filter(e => nodeIds.has(e.from) && nodeIds.has(e.to)) : [];
+      if (params.edges != null && !Array.isArray(params.edges)) return sErr("Team edges must be a list");
+      if ((params.edges || []).length > 200) return sErr("A team can have at most 200 delegation edges");
+      const edges = [];
+      for (const e of params.edges || []) {
+        if (!isObj(e)) return sErr("Each delegation edge must be an object");
+        const fR = sId(e.from, "Edge from"); if (fR.error) return sErr(fR.error);
+        const toR = sId(e.to, "Edge to"); if (toR.error) return sErr(toR.error);
+        const lbR = sStr(e.label, 60, "Edge label"); if (lbR.error) return sErr(lbR.error);
+        if (!nodeIds.has(fR.value) || !nodeIds.has(toR.value)) return sErr("A delegation edge points at a member who is not in this team — nothing was saved");
+        edges.push({ from: fR.value, to: toR.value, label: lbR.value || "delegates" });
+      }
       const graphs = arr(s.graphs, userId);
-      const requestedId = aClean(params.id, 80);
+      const reqR = sId(params.id, "Team id", false); if (reqR.error) return sErr(reqR.error);
+      const requestedId = reqR.value;
       // INC-SWEEP agents F12 — unknown id is a refuse, not create-on-miss.
       if (requestedId) {
         const existing = graphs.find(g => g.id === requestedId);
@@ -615,6 +662,9 @@ export default function registerAgentsActions(registerLensAction) {
         saveAgents();
         return { ok: true, result: { graph, created: false } };
       }
+      const identicalGraph = graphs.find((g) => isObj(g) && Array.isArray(g.nodes)
+        && graphDedupeKey(g.name, g.nodes, g.edges) === graphDedupeKey(name, nodes, edges));
+      if (identicalGraph) return { ok: true, result: { graph: identicalGraph, created: false, deduped: true } };
       const graph = {
         id: aId("graph"),
         name, nodes, edges,
@@ -644,7 +694,8 @@ export default function registerAgentsActions(registerLensAction) {
     try {
       const s = getAgentState(); if (!s) return { ok: false, error: "STATE unavailable" };
       const graphs = arr(s.graphs, aActor(ctx));
-      const idx = graphs.findIndex(g => g.id === aClean(params.id, 80));
+      const idR = sId(params.id, "Team id"); if (idR.error) return sErr(idR.error);
+      const idx = graphs.findIndex(g => g.id === idR.value);
       if (idx < 0) return { ok: false, error: "graph not found" };
       graphs.splice(idx, 1);
       saveAgents();
@@ -733,21 +784,25 @@ export default function registerAgentsActions(registerLensAction) {
     try {
       const s = getAgentState(); if (!s) return { ok: false, error: "STATE unavailable" };
       const userId = aActor(ctx);
-      const agentId = aClean(params.agentId, 80);
-      if (!agentId) return { ok: false, error: "agentId required" };
-      const kind = SCHEDULE_KINDS.includes(params.kind) ? params.kind : "interval";
-      const spec = aClean(params.spec, 200);
-      if (!spec) return { ok: false, error: "spec required (interval ms / cron / webhook path / event name)" };
-      if (kind === "interval" && !(Number.isInteger(Number(spec)) && Number(spec) >= 1)) {
+      const agR = sId(params.agentId, "agentId"); if (agR.error) return sErr(agR.error);
+      const agentId = agR.value;
+      if (params.kind != null && !SCHEDULE_KINDS.includes(params.kind)) return sErr(`Schedule kind must be one of: ${SCHEDULE_KINDS.join(", ")}`);
+      const kind = params.kind || "interval";
+      const specR = sStr(params.spec, 200, "spec", true); if (specR.error) return sErr(specR.error);
+      const spec = specR.value;
+      if (kind === "interval" && (!/^\d+$/.test(spec) || Number(spec) < 1)) {
         return { ok: false, error: "invalid_input", message: "Interval must be a whole number of milliseconds that is 1 or greater." };
       }
+      if (params.enabled != null && typeof params.enabled !== "boolean") return sErr("Enabled must be true or false");
+      const anR = sStr(params.agentName, 120, "Agent name"); if (anR.error) return sErr(anR.error);
+      const goalR = sStr(params.goal, 500, "Schedule goal"); if (goalR.error) return sErr(goalR.error);
       const schedule = {
         id: aId("sched"),
         agentId,
-        agentName: aClean(params.agentName, 120) || agentId,
+        agentName: anR.value || agentId,
         kind,
         spec,
-        goal: aClean(params.goal, 500) || "Scheduled objective",
+        goal: goalR.value || "Scheduled objective",
         enabled: params.enabled !== false,
         createdAt: new Date().toISOString(),
         lastFiredAt: null,
@@ -756,6 +811,10 @@ export default function registerAgentsActions(registerLensAction) {
         auto: false,
       };
       const schedules = arr(s.schedules, userId);
+      const identicalSchedule = schedules.find((x) => isObj(x) && x.agentId === schedule.agentId
+        && x.kind === schedule.kind && x.spec === schedule.spec && (x.goal || null) === schedule.goal
+        && (x.agentName || null) === schedule.agentName && (x.enabled === true) === schedule.enabled);
+      if (identicalSchedule) return { ok: true, result: { schedule: identicalSchedule, deduped: true } };
       schedules.unshift(schedule);
       if (schedules.length > 100) schedules.length = 100;
       saveAgents();
@@ -779,9 +838,10 @@ export default function registerAgentsActions(registerLensAction) {
     try {
       const s = getAgentState(); if (!s) return { ok: false, error: "STATE unavailable" };
       const schedules = arr(s.schedules, aActor(ctx));
-      const sch = schedules.find(x => x.id === aClean(params.id, 80));
+      const idR = sId(params.id, "Schedule id"); if (idR.error) return sErr(idR.error);
+      const sch = schedules.find(x => x.id === idR.value);
       if (!sch) return { ok: false, error: "schedule not found" };
-      sch.enabled = !sch.enabled;
+      sch.enabled = sch.enabled !== true;
       saveAgents();
       return { ok: true, result: { schedule: sch } };
     } catch (e) {
@@ -813,7 +873,8 @@ export default function registerAgentsActions(registerLensAction) {
     try {
       const s = getAgentState(); if (!s) return { ok: false, error: "STATE unavailable" };
       const schedules = arr(s.schedules, aActor(ctx));
-      const idx = schedules.findIndex(x => x.id === aClean(params.id, 80));
+      const idR = sId(params.id, "Schedule id"); if (idR.error) return sErr(idR.error);
+      const idx = schedules.findIndex(x => x.id === idR.value);
       if (idx < 0) return { ok: false, error: "schedule not found" };
       schedules.splice(idx, 1);
       saveAgents();
@@ -913,14 +974,17 @@ export default function registerAgentsActions(registerLensAction) {
     try {
       const s = getAgentState(); if (!s) return { ok: false, error: "STATE unavailable" };
       const userId = aActor(ctx);
-      const agentId = aClean(params.agentId, 80);
-      if (!agentId) return { ok: false, error: "agentId required" };
-      const text = aClean(params.text, 2000);
-      if (!text) return { ok: false, error: "message text required" };
+      const agR = sId(params.agentId, "agentId"); if (agR.error) return sErr(agR.error);
+      const agentId = agR.value;
+      const textR = sStr(params.text, 2000, "message text", true); if (textR.error) return sErr(textR.error);
+      const text = textR.value;
+      const anR = sStr(params.agentName, 120, "Agent name"); if (anR.error) return sErr(anR.error);
+      const goalR = sStr(params.goal, 300, "Goal"); if (goalR.error) return sErr(goalR.error);
+      if (params.tools != null && (!Array.isArray(params.tools) || params.tools.some((x) => typeof x !== "string" || x.length > 60))) return sErr("Tools must be a list of tool names");
       const threadMap = submap(s.threads, userId);
       let thread = threadMap.get(agentId);
       if (!thread) {
-        thread = { agentId, agentName: aClean(params.agentName, 120) || agentId, messages: [], createdAt: new Date().toISOString() };
+        thread = { agentId, agentName: anR.value || agentId, messages: [], createdAt: new Date().toISOString() };
         threadMap.set(agentId, thread);
       }
       const userMsg = { id: aId("msg"), role: "user", text, ts: new Date().toISOString() };
@@ -932,7 +996,7 @@ export default function registerAgentsActions(registerLensAction) {
       if (ctx?.llm?.chat) {
         try {
           const res = await ctx.llm.chat({
-            system: TASK_PROMPTS.agentLensChatReply({ agentName: thread.agentName, goal: aClean(params.goal, 300), tools }),
+            system: TASK_PROMPTS.agentLensChatReply({ agentName: thread.agentName, goal: goalR.value, tools }),
             messages: thread.messages.slice(-10).map((m) => ({ role: m.role === "agent" ? "assistant" : "user", content: m.text })),
             temperature: 0.4,
             maxTokens: 200,
@@ -1004,7 +1068,11 @@ export default function registerAgentsActions(registerLensAction) {
       }
       const budgetMap = submap(s.budgets, userId);
       const prev = budgetMap.get(agentId);
-      const budget = {
+      // Same identity rule as loom-agent-save: mutate the live
+      // entry in place so an in-flight reservation refund still
+      // lands on the current entry.
+      const budget = isObj(prev) ? prev : {};
+      Object.assign(budget, {
         agentId,
         tokenLimit,
         // $ per 1k tokens — used for the cost projection.
@@ -1012,7 +1080,7 @@ export default function registerAgentsActions(registerLensAction) {
         enforce: params.enforce !== false,
         tokensUsed: prev ? (prev.tokensUsed || 0) : 0,
         updatedAt: new Date().toISOString(),
-      };
+      });
       budgetMap.set(agentId, budget);
       saveAgents();
       return { ok: true, result: { budget } };
@@ -1167,17 +1235,19 @@ export default function registerAgentsActions(registerLensAction) {
   // frontend persists via the generic artifact store, and bumps install count.
   registerLensAction("agents", "importTemplate", (ctx, _a, params = {}) => {
     try {
-      const templateId = aClean(params.templateId || params.id, 80);
-      const tpl = AGENT_TEMPLATES.find(t => t.id === templateId);
+      const tidR = sId(params.templateId ?? params.id, "Template"); if (tidR.error) return sErr(tidR.error);
+      const nameR = sStr(params.name, 120, "Agent name"); if (nameR.error) return sErr(nameR.error);
+      const tpl = AGENT_TEMPLATES.find(t => t.id === tidR.value);
       if (!tpl) return { ok: false, error: "template not found" };
       const userId = aActor(ctx);
       const installs = templateInstallsFor(userId);
-      const next = (installs.get(tpl.id) || 0) + 1;
+      const prevInstalls = installs.get(tpl.id);
+      const next = (Number.isInteger(prevInstalls) && prevInstalls > 0 ? prevInstalls : 0) + 1;
       installs.set(tpl.id, next);
       saveAgents();
       const template = { ...tpl, installs: next };
       const agentDefinition = {
-        name: aClean(params.name, 120) || tpl.name,
+        name: nameR.value || tpl.name,
         type: tpl.type,
         description: tpl.description,
         goals: [...tpl.goals],
@@ -1323,4 +1393,895 @@ export default function registerAgentsActions(registerLensAction) {
       return { ok: false, error: e instanceof Error ? e.message : String(e) };
     }
   });
+  // ─── The Loom board (approved look 2026-12-22 17:30 ET) ──────────
+  // Woven-cloth runs: one row per confirmed step. Warp threads are
+  // the agent's allowed tools — an unthreaded tool cannot be used
+  // and is refused before a run starts. Write/io steps stop the
+  // shuttle for approval; rejecting drops the thread with the
+  // reason pinned and later steps never run past a waiting step.
+  // Bobbin budget is estimated tokens against a user cap — no
+  // currency is invented (self-hosted/BYOK framing).
+  function loomAgents(s, userId) {
+    if (!(s.loomAgents instanceof Map)) s.loomAgents = new Map();
+    return arr(s.loomAgents, userId);
+  }
+  const validCount = (v) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null);
+  function loomBudget(s, userId, agent, issues) {
+    const b = submap(s.budgets, userId).get(agent.id) || null;
+    // Explicit null cap (cleared on edit) wins over any stale
+    // budget-map entry — a cleared cap never resurrects.
+    const capRaw = ("budgetTokens" in agent ? agent.budgetTokens : b?.tokenLimit) ?? null;
+    const cap = validCount(capRaw) != null && capRaw > 0 ? capRaw : null;
+    if (capRaw != null && cap == null) issues?.push(`Bobbin cap for “${agent.name}” is not a usable number — shown as no cap, stored record unchanged.`);
+    const usedRaw = b?.tokensUsed ?? 0;
+    const used = validCount(usedRaw) ?? 0;
+    if (validCount(usedRaw) == null) issues?.push(`Bobbin spend for “${agent.name}” is not a usable number — shown as 0, stored record unchanged.`);
+    return {
+      capTokens: cap, usedTokens: used,
+      remainingTokens: cap != null ? Math.max(0, cap - used) : null,
+      pctUsed: cap ? Math.min(100, Math.round((used / cap) * 100)) : null,
+      enforce: true, unit: "estimated tokens",
+      wording: cap != null
+        ? `${used} of ${cap} estimated tokens reserved on this bobbin. Each step reserves its estimated input/context tokens (chars/4) before it runs and halts before a step that would take the bobbin past cap; no currency is charged here — brains are self-hosted or bring-your-own-key.`
+        : "No bobbin cap set. Set a token cap and a step that would take the bobbin past it halts before running. No currency is charged here.",
+    };
+  }
+  // Board reads never mutate stored records: legacy junk is
+  // reconciled on a clone and named in legacyIssues. Tool counts
+  // use a null-prototype map so reserved names (__proto__ /
+  // constructor / toString) count as data, never pollute.
+  function loomBoard(ctx, s, userId, agentId) {
+    const issues = [];
+    const rawAgents = loomAgents(s, userId);
+    const agents = rawAgents.filter((a) => isObj(a) && typeof a.id === "string" && typeof a.name === "string");
+    if (agents.length !== rawAgents.length) issues.push(`${rawAgents.length - agents.length} stored agent record(s) are not readable — excluded from the board, stored records unchanged.`);
+    const rawRuns = arr(s.runs, userId);
+    const runs = rawRuns.filter((r) => isObj(r) && typeof r.id === "string");
+    if (runs.length !== rawRuns.length) issues.push(`${rawRuns.length - runs.length} stored run record(s) are not readable — excluded, stored records unchanged.`);
+    const toolCounts = Object.create(null);
+    for (const a of agents) {
+      const tools = Array.isArray(a.tools) ? a.tools : [];
+      if (!Array.isArray(a.tools) && a.tools != null) issues.push(`Warp threads for “${a.name}” are not a list — shown as none, stored record unchanged.`);
+      for (const tool of tools) {
+        if (typeof tool !== "string") { issues.push(`A warp thread on “${a.name}” is not a tool name — excluded from counts, stored record unchanged.`); continue; }
+        toolCounts[tool] = (toolCounts[tool] || 0) + 1;
+      }
+    }
+    const schedules = arr(s.schedules, userId).filter(isObj).map((x) => ({
+      ...x, enabled: x.enabled === true, stateWord: x.enabled === true ? "Active" : "Paused",
+      fireCount: validCount(x.fireCount) ?? 0,
+    }));
+    const graphs = arr(s.graphs, userId).filter(isObj).map((g) => {
+      const nodes = Array.isArray(g.nodes) ? g.nodes.filter(isObj) : [];
+      if (!Array.isArray(g.nodes)) issues.push(`Team “${typeof g.name === "string" ? g.name : g.id}” members are not a list — shown empty, stored record unchanged.`);
+      return { ...g, nodes, edges: Array.isArray(g.edges) ? g.edges.filter(isObj) : [] };
+    });
+    const installs = templateInstallsFor(userId);
+    const summaries = agents.map((a) => ({
+      id: a.id, name: a.name,
+      character: typeof a.character === "string" ? a.character : null,
+      goal: typeof a.goal === "string" ? a.goal : null,
+      tools: (Array.isArray(a.tools) ? a.tools : []).filter((x) => typeof x === "string"),
+      budgetTokens: validCount(a.budgetTokens) != null && a.budgetTokens > 0 ? a.budgetTokens : null,
+      runCount: runs.filter((r) => r.agentId === a.id).length,
+      waitingCount: runs.filter((r) => r.agentId === a.id && r.status === "waiting_approval").length,
+      stateWord: runs.some((r) => r.agentId === a.id && r.status === "waiting_approval") ? "Waiting for approval"
+        : runs.some((r) => r.agentId === a.id) ? "Woven before" : "Not run yet",
+    }));
+    const agent = (agentId && agents.find((a) => a.id === agentId)) || agents[0] || null;
+    const tier1Connected = typeof ctx?.concordLocalTier1?.execute === "function" || tier1ConnectedForUser(userId);
+    const tier2 = tier2StatusForUser(userId);
+    const boardRuns = runs.slice(0, 30).map((r) => {
+      const steps = (Array.isArray(r.steps) ? r.steps : []).filter(isObj);
+      if (Array.isArray(r.steps) && steps.length !== r.steps.length) issues.push(`Run ${r.id} has unreadable step rows — excluded from the cloth, stored record unchanged.`);
+      return {
+        id: r.id, agentId: r.agentId, agentName: typeof r.agentName === "string" ? r.agentName : "Agent",
+        goal: typeof r.goal === "string" ? r.goal : "",
+        status: typeof r.status === "string" ? r.status : "unknown",
+        stoppedReason: typeof r.stoppedReason === "string" ? r.stoppedReason : null,
+        stepCount: steps.length,
+        totalTokens: steps.reduce((x, st) => x + (validCount(st.tokens) ?? 0), 0),
+        tokensEstimated: true, startedAt: r.startedAt, finishedAt: r.finishedAt,
+        steps: steps.map((st, i) => ({
+          index: Number.isInteger(st.index) ? st.index : i + 1,
+          tool: typeof st.tool === "string" ? st.tool : "unknown tool",
+          toolKind: st.toolKind, status: typeof st.status === "string" ? st.status : "unknown",
+          tokens: validCount(st.tokens) ?? 0, latencyMs: validCount(st.latencyMs) ?? 0,
+          ...(typeof st.error === "string" ? { error: st.error } : {}),
+          ...(typeof st.reason === "string" ? { reason: st.reason } : {}),
+          outputSummary: isObj(st.output) ? aClean(
+            typeof st.output.text === "string" ? st.output.text
+            : (Array.isArray(st.output.dtus) ? `${validCount(st.output.found) ?? st.output.dtus.length} of your DTUs matched` : "")
+            || (st.output.mode ? `solver mode ${st.output.mode}` : "step output recorded"), 240) : null,
+        })),
+      };
+    });
+    const selected = agent ? {
+        ...summaries.find((x) => x.id === agent.id),
+        budget: loomBudget(s, userId, agent, issues),
+        thread: (submap(s.threads, userId).get(agent.id)?.messages || []).filter(isObj).slice(-12),
+      } : null;
+    return {
+      agents: summaries, totalAgents: summaries.length, toolCounts,
+      totalRuns: runs.length,
+      waitingRuns: runs.filter((r) => r.status === "waiting_approval").length,
+      schedules, graphs, legacyIssues: [...new Set(issues)],
+      templates: AGENT_TEMPLATES.map((tpl) => ({ ...tpl, installs: validCount(installs.get(tpl.id)) ?? 0 })),
+      taskDefinitions: arr(s.taskDefinitions, userId).filter(isObj),
+      tools: Object.entries(TOOL_CATALOG).map(([name, meta]) => ({
+        name, kind: meta.kind, live: meta.live,
+        ...(meta.requires ? { requires: meta.requires, scope: meta.scope,
+          connected: meta.requires === "browser-folder-grant" ? tier1Connected || tier2.connected : tier2.execConnected } : {}),
+      })),
+      runs: boardRuns,
+      selected,
+      note: "Warp threads are allowed tools — unthreaded cannot be used. The shuttle stops before every write for your approval; a dropped thread keeps its reason pinned. Bobbin budget counts estimated tokens against your cap, no currency — self-hosted or bring-your-own-key. A run row exists only for a confirmed step.",
+    };
+  }
+  registerLensAction("agents", "loom-board", (ctx, _a, params = {}) => {
+    const s = getAgentState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const idR = sId(params?.agentId, "Agent", false); if (idR.error) return sErr(idR.error);
+    return { ok: true, result: loomBoard(ctx, s, aActor(ctx), idR.value) };
+  });
+  function validateTools(v) {
+    if (v == null) return { value: [] };
+    if (!Array.isArray(v)) return { error: "Warp threads must be a list of tool names" };
+    if (v.length > 20) return { error: "An agent can thread at most 20 tools" };
+    const out = [];
+    for (const tool of v) {
+      if (typeof tool !== "string" || !Object.prototype.hasOwnProperty.call(TOOL_CATALOG, tool))
+        return { error: `“${typeof tool === "string" ? tool : "that tool"}” is not a tool on the loom — nothing was saved` };
+      if (!out.includes(tool)) out.push(tool);
+    }
+    return { value: out };
+  }
+  registerLensAction("agents", "loom-agent-save", (ctx, _a, params = {}) => {
+    try {
+      const s = getAgentState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const userId = aActor(ctx);
+      const nameR = sStr(params.name, 120, "Agent name", true); if (nameR.error) return sErr(nameR.error);
+      const charR = sStr(params.character, 80, "Character label"); if (charR.error) return sErr(charR.error);
+      const goalR = sStr(params.goal, 500, "Agent goal"); if (goalR.error) return sErr(goalR.error);
+      const toolsR = validateTools(params.tools); if (toolsR.error) return sErr(toolsR.error);
+      const budgetR = sInt(params.budgetTokens, "Bobbin cap", 1, 10_000_000); if (budgetR.error) return sErr(budgetR.error);
+      const idR = sId(params.id, "Agent id", false); if (idR.error) return sErr(idR.error);
+      const impR = sId(params.importedFrom, "Imported-from", false); if (impR.error) return sErr(impR.error);
+      const agents = loomAgents(s, userId);
+      let agent = idR.value ? agents.find((a) => isObj(a) && a.id === idR.value) : null;
+      if (idR.value && !agent) return { ok: false, error: "agent not found" };
+      const fields = { name: nameR.value, character: charR.value || null, goal: goalR.value || null,
+        tools: toolsR.value, budgetTokens: budgetR.value };
+      if (!agent) {
+        const identical = agents.find((a) => isObj(a) && a.name === fields.name
+          && (a.character || null) === fields.character && (a.goal || null) === fields.goal
+          && JSON.stringify(Array.isArray(a.tools) ? a.tools : []) === JSON.stringify(fields.tools)
+          && (a.budgetTokens ?? null) === fields.budgetTokens
+          && (a.importedFrom || null) === (impR.value || null));
+        if (identical) return { ok: true, result: { agent: identical, deduped: true, board: loomBoard(ctx, s, userId, identical.id),
+          note: `“${identical.name}” is already threaded exactly like that — no duplicate made.` } };
+        agent = { id: aId("loom"), createdAt: new Date().toISOString() };
+        agents.unshift(agent);
+      }
+      Object.assign(agent, { ...fields,
+        importedFrom: impR.value || agent.importedFrom || null,
+        updatedAt: new Date().toISOString(),
+      });
+      if (fields.budgetTokens == null) {
+        submap(s.budgets, userId).delete(agent.id); // cleared cap: no stale entry to resurrect
+      } else {
+        const budgetMap = submap(s.budgets, userId);
+        const prev = budgetMap.get(agent.id);
+        // Preserve budget-entry identity on re-save: an in-flight
+        // step reserved into this exact entry and refunds it on
+        // failure. Replacing the object (even preserving
+        // tokensUsed) orphans that refund and charges a failed
+        // step. Mutate the cap in place instead.
+        const entry = isObj(prev) ? prev : {};
+        Object.assign(entry, {
+          agentId: agent.id, tokenLimit: fields.budgetTokens, costPer1k: 0,
+          enforce: true, tokensUsed: validCount(prev?.tokensUsed) ?? 0,
+          updatedAt: new Date().toISOString(),
+        });
+        budgetMap.set(agent.id, entry);
+      }
+      saveAgents();
+      return { ok: true, result: { agent, board: loomBoard(ctx, s, userId, agent.id),
+        note: `“${agent.name}” threaded with ${fields.tools.length} warp thread${fields.tools.length === 1 ? "" : "s"}: ${fields.tools.join(", ") || "none — it cannot use any tool"}. Unthreaded tools cannot be used.` } };
+    } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
+  });
+  registerLensAction("agents", "loom-agent-delete", (ctx, _a, params = {}) => {
+    const s = getAgentState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = aActor(ctx);
+    const idR = sId(params.id, "Agent id"); if (idR.error) return sErr(idR.error);
+    const agents = loomAgents(s, userId);
+    const idx = agents.findIndex((a) => isObj(a) && a.id === idR.value);
+    if (idx < 0) return { ok: false, error: "agent not found" };
+    const [removed] = agents.splice(idx, 1);
+    // Cleanup every bucket that pointed at this agent; recorded
+    // runs stay as history (named in the note).
+    submap(s.budgets, userId).delete(removed.id);
+    submap(s.threads, userId).delete(removed.id);
+    const schedules = arr(s.schedules, userId);
+    const schedBefore = schedules.length;
+    s.schedules.set(userId, schedules.filter((x) => !isObj(x) || x.agentId !== removed.id));
+    const graphs = arr(s.graphs, userId);
+    let nodesRemoved = 0;
+    const keptGraphs = [];
+    for (const g of graphs) {
+      if (!isObj(g) || !Array.isArray(g.nodes)) { keptGraphs.push(g); continue; }
+      const nodes = g.nodes.filter((n) => !(isObj(n) && n.agentId === removed.id));
+      nodesRemoved += g.nodes.length - nodes.length;
+      if (nodes.length === 0) continue;
+      const nodeIds = new Set(nodes.map((n) => n.id));
+      keptGraphs.push({ ...g, nodes, edges: (Array.isArray(g.edges) ? g.edges : []).filter((e) => isObj(e) && nodeIds.has(e.from) && nodeIds.has(e.to)) });
+    }
+    s.graphs.set(userId, keptGraphs);
+    if (s.loomReceipts instanceof Map) {
+      for (const key of [...s.loomReceipts.keys()])
+        if (key.startsWith(`calendar:${userId}:${removed.id}:`)) s.loomReceipts.delete(key);
+    }
+    saveAgents();
+    return { ok: true, result: { deleted: removed.id, board: loomBoard(ctx, s, userId),
+      note: `Removed “${removed.name}” from the loom with its bobbin, guidance thread, ${schedBefore - s.schedules.get(userId).length} schedule(s) and ${nodesRemoved} team seat(s). Its recorded runs stay in Runs.` } };
+  });
+  // Advance a loom run until it completes, halts, or stops at a
+  // write/io step waiting for approval. Steps run strictly in order.
+  async function loomAdvance(ctx, s, userId, run, agent) {
+    const budgetMap = submap(s.budgets, userId);
+    while (true) {
+      const step = run.steps.find((st) => st.status === "pending");
+      if (!step) {
+        run.status = runStatus(run.steps.map((st) => ({ status: st.status === "dropped" ? "error" : st.status })));
+        run.finishedAt = new Date().toISOString();
+        break;
+      }
+      // Warp rechecked against the LIVE agent before every step,
+      // approval included: unthreaded, deleted, or legacy
+      // never-threaded tools drop here and never execute. No
+      // fallback agent is ever synthesised from run steps.
+      const liveAgent = loomAgents(s, userId).find((a) => isObj(a) && a.id === run.agentId) || null;
+      const liveTools = liveAgent
+        ? (Array.isArray(liveAgent.tools) ? liveAgent.tools : []).filter((x) => typeof x === "string" && Object.prototype.hasOwnProperty.call(TOOL_CATALOG, x))
+        : [];
+      if (!liveAgent || !liveTools.includes(step.tool)) {
+        step.status = "dropped";
+        step.reason = !liveAgent
+          ? `${step.tool} cannot run — its agent was deleted from the loom while this run waited, so no warp thread authorises it`
+          : `${step.tool} is not threaded for “${liveAgent.name}” — unthreaded tools cannot be used, approval does not thread them`;
+        run.status = "halted";
+        run.stoppedReason = `step ${step.index} (${step.tool}) dropped: ${step.reason}`;
+        run.finishedAt = new Date().toISOString();
+        break;
+      }
+      agent = liveAgent;
+      const budget = budgetMap.get(agent.id) || null;
+      const capRaw = ("budgetTokens" in agent ? agent.budgetTokens : budget?.tokenLimit) ?? null;
+      const cap = validCount(capRaw) != null && capRaw > 0 ? capRaw : null;
+      const context = stepMaterial(run.steps);
+      // Bobbin reservation: estimated input/context tokens are
+      // known before the step runs; a step that would take the
+      // bobbin past cap halts BEFORE running/spending.
+      const reservedTokens = estTokens(step.input, context);
+      const usedTokens = validCount(budget?.tokensUsed) ?? 0;
+      if (cap != null && usedTokens + reservedTokens > cap) {
+        run.status = "halted";
+        run.stoppedReason = `token_budget_exceeded — bobbin cap ${cap} would be passed by this step (${usedTokens} used + ${reservedTokens} estimated), halted before running it`;
+        run.finishedAt = new Date().toISOString();
+        break;
+      }
+      const meta = toolMeta(step.tool);
+      if ((meta.kind === "write" || meta.kind === "io") && !step.approved) {
+        step.status = "waiting_approval";
+        run.status = "waiting_approval";
+        break;
+      }
+      // Reserve synchronously BEFORE the await: check-and-charge
+      // is one atomic step on this thread, so a concurrent run
+      // on the same agent sees the held reservation and halts
+      // instead of both passing the cap check and overspending.
+      // The reservation (not the fuller output estimate) is the
+      // spend basis, so bobbin spend can never pass cap; it is
+      // refunded if the step fails. Waiting steps hold nothing —
+      // approval rechecks the live bobbin then.
+      let reservedEntry = null;
+      if (budget) {
+        budget.tokensUsed = usedTokens + reservedTokens;
+        budgetMap.set(agent.id, budget);
+        reservedEntry = budget;
+      } else if (cap != null) {
+        reservedEntry = { agentId: agent.id, tokenLimit: cap, costPer1k: 0, enforce: true, tokensUsed: reservedTokens, updatedAt: new Date().toISOString() };
+        budgetMap.set(agent.id, reservedEntry);
+      }
+      const refundReservation = () => {
+        // Refund the exact entry reserved into — re-saves mutate
+        // that entry in place (identity preserved), so it is
+        // still the current entry. A cap cleared or agent
+        // deleted mid-step removes it: refund no-ops, nothing
+        // resurrects, no fresh entry is decremented.
+        if (reservedEntry && budgetMap.get(agent.id) === reservedEntry) {
+          reservedEntry.tokensUsed = Math.max(0, (validCount(reservedEntry.tokensUsed) ?? 0) - reservedTokens);
+        }
+      };
+      let exec;
+      try {
+        exec = await runTool(ctx, userId, step.tool, step.input, { name: agent.name, goal: run.goal, guidance: recentGuidance(s, userId, agent.id) }, context);
+      } catch (e) { refundReservation(); throw e; }
+      Object.assign(step, {
+        toolKind: exec.kind, status: exec.status, tokens: exec.tokens,
+        latencyMs: exec.latencyMs, tokensEstimated: true, ts: new Date().toISOString(),
+        ...(exec.ok ? { output: exec.output } : { error: exec.error }),
+      });
+      run.totalTokens = run.steps.reduce((x, st) => x + (st.tokens || 0), 0);
+      if (exec.ok) step.budgetTokens = reservedTokens;
+      else refundReservation();
+      if (!exec.ok) {
+        // Dropped thread: pin the reason, stop the row here.
+        step.reason = exec.error;
+        run.status = run.steps.some((st) => st.status === "ok") ? "partial" : "failed";
+        run.stoppedReason = `step ${step.index} (${step.tool}) dropped: ${exec.error}`;
+        run.finishedAt = new Date().toISOString();
+        break;
+      }
+    }
+    run.stepCount = run.steps.length;
+    run.totalTokens = run.steps.reduce((x, st) => x + (validCount(st.tokens) ?? 0), 0);
+    run.totalLatencyMs = run.steps.reduce((x, st) => x + (validCount(st.latencyMs) ?? 0), 0);
+    saveAgents();
+    return run;
+  }
+  registerLensAction("agents", "loom-run-start", async (ctx, _a, params = {}) => {
+    try {
+      const s = getAgentState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const userId = aActor(ctx);
+      const agR = sId(params.agentId, "Agent"); if (agR.error) return sErr(agR.error);
+      const agent = loomAgents(s, userId).find((a) => isObj(a) && a.id === agR.value);
+      if (!agent) return { ok: false, error: "agent not found" };
+      const goalR = sStr(params.goal, 500, "Run goal"); if (goalR.error) return sErr(goalR.error);
+      const goal = goalR.value || (typeof agent.goal === "string" ? agent.goal : "") || "Complete assigned objective";
+      const agentTools = (Array.isArray(agent.tools) ? agent.tools : []).filter((x) => typeof x === "string");
+      if (params.steps != null && !Array.isArray(params.steps)) return sErr("Run steps must be a list");
+      if (Array.isArray(params.steps) && params.steps.length > 20) return sErr("A run can have at most 20 steps — nothing started");
+      const requested = Array.isArray(params.steps) && params.steps.length
+        ? params.steps : agentTools.map((tool) => ({ tool, input: goal }));
+      if (!requested.length) return { ok: false, error: "no_steps", message: "Thread at least one tool or give the run a step — an unthreaded agent cannot weave." };
+      for (const st of requested) {
+        if (!isObj(st) || typeof st.tool !== "string") return sErr("Each run step needs a tool name — nothing started");
+        if (st.input != null && (typeof st.input !== "string" || st.input.length > 2000)) return sErr("Step input must be text up to 2000 characters — nothing started");
+        if (!agentTools.includes(st.tool)) {
+          return { ok: false, error: "tool_not_threaded",
+            message: `${st.tool} is not threaded for “${agent.name}” — unthreaded tools cannot be used. Thread it in Agents first.` };
+        }
+      }
+      // Identical double-submit while the shuttle waits dedupes.
+      const waitingTwin = arr(s.runs, userId).find((r) => isObj(r) && r.agentId === agent.id
+        && r.status === "waiting_approval" && r.goal === goal
+        && JSON.stringify((r.steps || []).map((x) => [x.tool, x.input])) === JSON.stringify(requested.map((x) => [x.tool, x.input || goal])));
+      if (waitingTwin) return { ok: true, result: { run: waitingTwin, deduped: true, board: loomBoard(ctx, s, userId, agent.id),
+        note: "That exact run is already waiting at the shuttle — no duplicate started." } };
+      const run = {
+        id: aId("run"), agentId: agent.id, agentName: agent.name, goal,
+        status: "running", stoppedReason: null, trigger: "loom",
+        steps: requested.map((st, i) => ({
+          index: i + 1, tool: st.tool, toolKind: toolMeta(st.tool).kind,
+          input: typeof st.input === "string" && st.input ? st.input : goal,
+          status: "pending", tokens: 0, latencyMs: 0,
+        })),
+        stepCount: requested.length, totalTokens: 0, totalLatencyMs: 0,
+        tokensEstimated: true, startedAt: new Date().toISOString(), finishedAt: null,
+      };
+      const runs = arr(s.runs, userId);
+      runs.unshift(run);
+      if (runs.length > 200) runs.length = 200;
+      await loomAdvance(ctx, s, userId, run, agent);
+      return { ok: true, result: { run, board: loomBoard(ctx, s, userId, agent.id),
+        note: run.status === "waiting_approval"
+          ? "Shuttle stopped mid-row: the next step writes, so it waits for your approval. Later steps have not run."
+          : run.status === "halted" ? `Run halted — ${run.stoppedReason}.`
+          : `Run ${run.status}: ${run.steps.filter((st) => st.status === "ok").length} of ${run.steps.length} steps woven.` } };
+    } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
+  });
+  registerLensAction("agents", "loom-step-decide", async (ctx, _a, params = {}) => {
+    try {
+      const s = getAgentState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const userId = aActor(ctx);
+      const runR = sId(params.runId, "Run id"); if (runR.error) return sErr(runR.error);
+      if (!["approve", "reject"].includes(params.decision)) return sErr("Decision must be approve or reject");
+      const reasonR = sStr(params.reason, 400, "Reject reason"); if (reasonR.error) return sErr(reasonR.error);
+      const run = arr(s.runs, userId).find((r) => isObj(r) && r.id === runR.value);
+      if (!run) return { ok: false, error: "run not found" };
+      if (run.status !== "waiting_approval") return { ok: false, error: "run is not waiting for approval" };
+      if (!Array.isArray(run.steps)) return { ok: false, error: "run steps are not readable" };
+      const step = run.steps.find((st) => isObj(st) && st.status === "waiting_approval");
+      if (!step) return { ok: false, error: "no step is waiting" };
+      // No fallback synthesis: a deleted agent stays deleted;
+      // loomAdvance rechecks live warp and drops the thread.
+      const agent = loomAgents(s, userId).find((a) => isObj(a) && a.id === run.agentId) || null;
+      if (params.decision === "reject") {
+        step.status = "dropped";
+        step.reason = reasonR.value || "Rejected at the approval step";
+        run.status = "halted";
+        run.stoppedReason = `step ${step.index} (${step.tool}) dropped at approval: ${step.reason}`;
+        run.finishedAt = new Date().toISOString();
+        saveAgents();
+        return { ok: true, result: { run, board: loomBoard(ctx, s, userId, agent?.id),
+          note: `Thread dropped at step ${step.index} (${step.tool}) — reason pinned: ${step.reason}. Later steps did not run.` } };
+      }
+      step.approved = true;
+      step.status = "pending";
+      run.status = "running";
+      await loomAdvance(ctx, s, userId, run, agent || { id: run.agentId, name: run.agentName, tools: [] });
+      return { ok: true, result: { run, board: loomBoard(ctx, s, userId, agent?.id),
+        note: step.status === "dropped"
+          ? `Not woven — ${step.reason}. Later steps did not run.`
+          : run.status === "waiting_approval"
+          ? "Approved step woven; shuttle stopped again at the next write."
+          : `Approved — run ${run.status}.` } };
+    } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
+  });
+  registerLensAction("agents", "loom-run-stop", (ctx, _a, params = {}) => {
+    const s = getAgentState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = aActor(ctx);
+    const runR = sId(params.runId, "Run id"); if (runR.error) return sErr(runR.error);
+    const run = arr(s.runs, userId).find((r) => isObj(r) && r.id === runR.value);
+    if (!run) return { ok: false, error: "run not found" };
+    if (!["waiting_approval", "running"].includes(run.status)) return { ok: false, error: "run already finished" };
+    for (const st of (Array.isArray(run.steps) ? run.steps : [])) if (isObj(st) && (st.status === "waiting_approval" || st.status === "pending")) {
+      st.status = "dropped"; st.reason = st.reason || "Stopped by you at the loom";
+    }
+    run.status = "halted";
+    run.stoppedReason = "stopped by you — remaining threads dropped, reason pinned";
+    run.finishedAt = new Date().toISOString();
+    saveAgents();
+    return { ok: true, result: { run, board: loomBoard(ctx, s, userId, run.agentId),
+      note: "Stopped. Woven rows stay woven; remaining threads are dropped with the reason pinned." } };
+  });
+  // Loom-respecting schedule fire: legacy fireSchedule runs fixed
+  // tools bypassing warp threads/approvals/budget, so the Loom
+  // never offers it. This starts a real loom run from the
+  // schedule's agent and its threaded tools; writes stop at the
+  // shuttle. Disabled schedules and unthreaded agents refuse.
+  registerLensAction("agents", "loom-schedule-fire", async (ctx, _a, params = {}) => {
+    try {
+      const s = getAgentState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const userId = aActor(ctx);
+      const idR = sId(params.id, "Schedule id"); if (idR.error) return sErr(idR.error);
+      const schedule = arr(s.schedules, userId).find((x) => isObj(x) && x.id === idR.value);
+      if (!schedule) return { ok: false, error: "schedule not found" };
+      if (schedule.enabled !== true) return { ok: false, error: "schedule_paused", message: "That schedule is Paused — activate it before firing. Nothing ran." };
+      const agent = loomAgents(s, userId).find((a) => isObj(a) && a.id === schedule.agentId);
+      if (!agent) return { ok: false, error: "agent_not_threaded", message: "That schedule's agent is not on the loom — thread it first. Nothing ran." };
+      const agentTools = (Array.isArray(agent.tools) ? agent.tools : []).filter((x) => typeof x === "string" && Object.prototype.hasOwnProperty.call(TOOL_CATALOG, x));
+      if (!agentTools.length) return { ok: false, error: "no_steps", message: `“${agent.name}” has no warp threads — it cannot use any tool. Nothing ran.` };
+      const goal = (typeof schedule.goal === "string" ? schedule.goal.slice(0, 500) : "") || (typeof agent.goal === "string" ? agent.goal : "") || "Scheduled run";
+      const run = {
+        id: aId("run"), agentId: agent.id, agentName: agent.name, goal,
+        status: "running", stoppedReason: null, trigger: "loom-schedule", scheduleId: schedule.id,
+        steps: agentTools.slice(0, 20).map((tool, i) => ({
+          index: i + 1, tool, toolKind: toolMeta(tool).kind, input: goal,
+          status: "pending", tokens: 0, latencyMs: 0,
+        })),
+        stepCount: Math.min(agentTools.length, 20), totalTokens: 0, totalLatencyMs: 0,
+        tokensEstimated: true, startedAt: new Date().toISOString(), finishedAt: null,
+      };
+      const runs = arr(s.runs, userId); runs.unshift(run); if (runs.length > 200) runs.length = 200;
+      await loomAdvance(ctx, s, userId, run, agent);
+      schedule.fireCount = (validCount(schedule.fireCount) ?? 0) + 1;
+      schedule.lastFiredAt = new Date().toISOString();
+      saveAgents();
+      return { ok: true, result: { run, schedule, board: loomBoard(ctx, s, userId, agent.id),
+        note: run.status === "waiting_approval"
+          ? `Fired — loom run recorded and the shuttle stopped at the first write for approval. Warp threads and bobbin cap applied.`
+          : `Fired — loom run recorded as ${run.status}. Warp threads and bobbin cap applied.` } };
+    } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
+  });
+  // Loom-respecting team run: legacy runGraph dispatches fixed
+  // tools bypassing warp/approval/budget, so the Loom never
+  // offers it. Each node mapped to a loom agent gets its own
+  // loom run from its threaded tools; unmapped nodes refuse the
+  // whole team run before anything starts (no partial dispatch).
+  registerLensAction("agents", "loom-team-run", async (ctx, _a, params = {}) => {
+    try {
+      const s = getAgentState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const userId = aActor(ctx);
+      const gR = sId(params.graphId, "Team id"); if (gR.error) return sErr(gR.error);
+      const goalR = sStr(params.goal, 500, "Team goal"); if (goalR.error) return sErr(goalR.error);
+      const graph = arr(s.graphs, userId).find((g) => isObj(g) && g.id === gR.value);
+      if (!graph) return { ok: false, error: "team not found" };
+      if (!Array.isArray(graph.nodes)) return { ok: false, error: "team members are not readable — nothing ran" };
+      const agents = loomAgents(s, userId);
+      const members = [];
+      for (const node of graph.nodes) {
+        if (!isObj(node)) return { ok: false, error: "a team member record is not readable — nothing ran" };
+        const agent = agents.find((a) => isObj(a) && a.id === node.agentId);
+        if (!agent) return { ok: false, error: "agent_not_threaded",
+          message: `“${typeof node.label === "string" ? node.label : "A member"}” is not a threaded loom agent — nothing ran. Thread it in Agents and rebuild the team.` };
+        const agentTools = (Array.isArray(agent.tools) ? agent.tools : []).filter((x) => typeof x === "string" && Object.prototype.hasOwnProperty.call(TOOL_CATALOG, x));
+        if (!agentTools.length) return { ok: false, error: "no_steps",
+          message: `“${agent.name}” has no warp threads — nothing ran.` };
+        members.push({ node, agent, agentTools });
+      }
+      if (!members.length) return { ok: false, error: "team has no members — nothing ran." };
+      const goal = goalR.value || "Coordinated objective";
+      const teamRuns = [];
+      for (const { node, agent, agentTools } of members) {
+        const run = {
+          id: aId("run"), agentId: agent.id, agentName: agent.name,
+          goal: `${goal} (${node.label}, ${node.role})`,
+          status: "running", stoppedReason: null, trigger: "loom-team", graphId: graph.id,
+          steps: agentTools.slice(0, 20).map((tool, i) => ({
+            index: i + 1, tool, toolKind: toolMeta(tool).kind, input: goal,
+            status: "pending", tokens: 0, latencyMs: 0,
+          })),
+          stepCount: Math.min(agentTools.length, 20), totalTokens: 0, totalLatencyMs: 0,
+          tokensEstimated: true, startedAt: new Date().toISOString(), finishedAt: null,
+        };
+        const runs = arr(s.runs, userId); runs.unshift(run); if (runs.length > 200) runs.length = 200;
+        await loomAdvance(ctx, s, userId, run, agent);
+        teamRuns.push(run);
+      }
+      const waiting = teamRuns.filter((r) => r.status === "waiting_approval").length;
+      return { ok: true, result: { runs: teamRuns, board: loomBoard(ctx, s, userId, members[0].agent.id),
+        note: `Team run recorded: ${teamRuns.length} loom run${teamRuns.length === 1 ? "" : "s"} from threaded tools${waiting ? `, ${waiting} stopped at the shuttle for approval` : ""}. Warp threads, approvals and bobbin caps applied per agent.` } };
+    } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
+  });
+  // Export rebuilds validated fields only — legacy junk and any
+  // extra stored fields never travel.
+  registerLensAction("agents", "loom-export", (ctx, _a, _params = {}) => {
+    const s = getAgentState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = aActor(ctx);
+    // Every emitted record must pass loom-import validation, so
+    // legacy reserved/invalid records are skipped and counted
+    // (named in the note), never emitted verbatim or coerced —
+    // own export always reimports. Stored records unchanged.
+    let skipped = 0;
+    const validId = (v) => typeof v === "string" && v === v.trim() && v.length >= 1 && v.length <= 80 && !RESERVED_IDS.has(v);
+    const validText = (v, max, required = false) =>
+      v == null ? (required ? null : "")
+      : typeof v !== "string" || v.trim().length > max || (required && !v.trim()) ? null : v.trim();
+    const agents = [], agentIds = new Set();
+    for (const a of loomAgents(s, userId)) {
+      const name = isObj(a) ? validText(a.name, 120, true) : null;
+      const character = isObj(a) ? validText(a.character, 80) : null;
+      const goal = isObj(a) ? validText(a.goal, 500) : null;
+      if (!isObj(a) || !validId(a.id) || agentIds.has(a.id) || name == null || character == null || goal == null || agents.length >= 100) { skipped++; continue; }
+      agentIds.add(a.id);
+      agents.push({
+        id: a.id, name,
+        character: character || null, goal: goal || null,
+        tools: [...new Set((Array.isArray(a.tools) ? a.tools : []).filter((x) => typeof x === "string" && Object.prototype.hasOwnProperty.call(TOOL_CATALOG, x)))].slice(0, 20),
+        budgetTokens: Number.isInteger(a.budgetTokens) && a.budgetTokens >= 1 && a.budgetTokens <= 10_000_000 ? a.budgetTokens : null,
+        importedFrom: validId(a.importedFrom) ? a.importedFrom : null,
+      });
+    }
+    const schedules = [], scheduleIds = new Set();
+    for (const x of arr(s.schedules, userId)) {
+      const spec = isObj(x) ? validText(x.spec, 200, true) : null;
+      const goal = isObj(x) ? validText(x.goal, 500) : null;
+      const agentName = isObj(x) ? validText(x.agentName, 120) : null;
+      if (!isObj(x) || !validId(x.id) || scheduleIds.has(x.id) || !agentIds.has(x.agentId)
+        || !SCHEDULE_KINDS.includes(x.kind) || spec == null || goal == null || agentName == null
+        || (x.kind === "interval" && (!/^\d+$/.test(spec) || Number(spec) < 1))
+        || schedules.length >= 100) { skipped++; continue; }
+      scheduleIds.add(x.id);
+      schedules.push({ id: x.id, agentId: x.agentId, agentName: agentName || null, kind: x.kind, spec, goal: goal || null });
+    }
+    const graphs = [], graphIds = new Set();
+    let nodeTotal = 0, edgeTotal = 0;
+    for (const g of arr(s.graphs, userId)) {
+      const name = isObj(g) ? validText(g.name, 120, true) : null;
+      let nodes = null, edges = null;
+      if (isObj(g) && Array.isArray(g.nodes) && g.nodes.length > 0 && (g.edges == null || Array.isArray(g.edges))) {
+        nodes = []; const nodeIds = new Set();
+        for (const n of g.nodes) {
+          const label = isObj(n) ? validText(n.label, 120) : null;
+          const role = isObj(n) ? validText(n.role, 40) : null;
+          if (!isObj(n) || !validId(n.id) || nodeIds.has(n.id) || label == null || role == null
+            || (n.agentId != null && !agentIds.has(n.agentId))) { nodes = null; break; }
+          nodeIds.add(n.id);
+          nodes.push({ id: n.id, agentId: n.agentId ?? null, label: label || "Worker", role: role || "worker" });
+        }
+        if (nodes) {
+          edges = [];
+          for (const e of g.edges || []) {
+            const label = isObj(e) ? validText(e.label, 80) : null;
+            if (!isObj(e) || !nodeIds.has(e.from) || !nodeIds.has(e.to) || label == null) { edges = null; break; }
+            edges.push({ from: e.from, to: e.to, label: label || "delegates" });
+          }
+        }
+      }
+      if (!isObj(g) || !validId(g.id) || graphIds.has(g.id) || name == null || !nodes || !edges
+        || graphs.length >= 100 || nodeTotal + nodes.length > 500 || edgeTotal + edges.length > 500) { skipped++; continue; }
+      graphIds.add(g.id); nodeTotal += nodes.length; edgeTotal += edges.length;
+      graphs.push({ id: g.id, name, nodes, edges });
+    }
+    const payload = {
+      kind: "concord-loom-export", version: 1, exportedAt: new Date().toISOString(),
+      provenance: "Exported from Agents The Loom. Agent definitions, schedules and teams only — run history and budget spend do not travel, and no approval travels with it.",
+      agents, schedules, graphs,
+    };
+    return { ok: true, result: { filename: "loom-export.json", content: JSON.stringify(payload, null, 2), skipped,
+      note: `Loom exported — agents with their warp threads, schedules and teams. Runs and approvals stay here.${skipped ? ` Skipped ${skipped} legacy record(s) that cannot travel (reserved name or invalid fields) — stored records unchanged, and this export reimports cleanly.` : ""}` } };
+  });
+  // Import: nested strict, caps, reserved ids refuse whole,
+  // unknown references refuse whole — validated fully before any
+  // mutation (atomic). Identical records dedupe.
+  registerLensAction("agents", "loom-import", (ctx, _a, params = {}) => {
+    try {
+      const s = getAgentState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const userId = aActor(ctx);
+      let payload = params?.content;
+      if (typeof payload === "string") {
+        if (payload.length > 2_000_000) return sErr("That loom file is too large (max 2MB) — nothing was imported");
+        try { payload = JSON.parse(payload); } catch { return { ok: false, error: "invalid_import", message: "That file is not valid JSON — nothing was imported." }; }
+      }
+      if (!isObj(payload) || payload.kind !== "concord-loom-export" || payload.version !== 1 || !Array.isArray(payload.agents)) {
+        return { ok: false, error: "invalid_import", message: "That is not a Loom export (version 1) — nothing was imported." };
+      }
+      if (payload.schedules != null && !Array.isArray(payload.schedules)) return sErr("Import schedules must be a list — nothing was imported");
+      if (payload.graphs != null && !Array.isArray(payload.graphs)) return sErr("Import teams must be a list — nothing was imported");
+      const srcAgents = payload.agents, srcSched = payload.schedules || [], srcGraphs = payload.graphs || [];
+      if (srcAgents.length > 100 || srcSched.length > 100 || srcGraphs.length > 100)
+        return sErr("Import caps: at most 100 agents, 100 schedules and 100 teams — nothing was imported");
+      let nodeTotal = 0, edgeTotal = 0;
+      const agents = loomAgents(s, userId);
+      const cleanAgents = [], seenIds = new Set();
+      for (const src of srcAgents) {
+        if (!isObj(src)) return sErr("Each imported agent must be an object — nothing was imported");
+        const idR = sId(src.id, "Imported agent id", false); if (idR.error) return sErr(idR.error + " — nothing was imported");
+        if (idR.value && seenIds.has(idR.value)) return sErr("Duplicate agent id in the import file — nothing was imported");
+        if (idR.value) seenIds.add(idR.value);
+        const nameR = sStr(src.name, 120, "Imported agent name", true); if (nameR.error) return sErr(nameR.error + " — nothing was imported");
+        const charR = sStr(src.character, 80, "Imported character"); if (charR.error) return sErr(charR.error);
+        const goalR = sStr(src.goal, 500, "Imported goal"); if (goalR.error) return sErr(goalR.error);
+        const toolsR = validateTools(src.tools); if (toolsR.error) return sErr(toolsR.error + " — nothing was imported");
+        const budgetR = sInt(src.budgetTokens, "Imported bobbin cap", 1, 10_000_000); if (budgetR.error) return sErr(budgetR.error);
+        const impR = sId(src.importedFrom, "Imported-from", false); if (impR.error) return sErr(impR.error);
+        cleanAgents.push({ srcId: idR.value || null, name: nameR.value, character: charR.value || null,
+          goal: goalR.value || null, tools: toolsR.value, budgetTokens: budgetR.value, importedFrom: impR.value || null });
+      }
+      const resolveAgent = (ref) => {
+        if (typeof ref !== "string" || RESERVED_IDS.has(ref)) return null;
+        const bySrc = cleanAgents.find((a) => a.srcId === ref);
+        if (bySrc) return bySrc;
+        const own = agents.find((a) => isObj(a) && a.id === ref);
+        return own ? { ownId: own.id, name: own.name } : null;
+      };
+      const cleanSched = [];
+      for (const src of srcSched) {
+        if (!isObj(src)) return sErr("Each imported schedule must be an object — nothing was imported");
+        if (!SCHEDULE_KINDS.includes(src.kind)) return sErr("Imported schedule kind is not one of interval/cron/webhook/event — nothing was imported");
+        const specR = sStr(src.spec, 200, "Imported schedule spec", true); if (specR.error) return sErr(specR.error);
+        if (src.kind === "interval" && (!/^\d+$/.test(specR.value) || Number(specR.value) < 1)) return sErr("Imported interval spec must be whole milliseconds, 1 or greater — nothing was imported");
+        const goalR = sStr(src.goal, 500, "Imported schedule goal"); if (goalR.error) return sErr(goalR.error);
+        const anR = sStr(src.agentName, 120, "Imported schedule agent name"); if (anR.error) return sErr(anR.error);
+        const target = resolveAgent(src.agentId);
+        if (!target) return sErr("An imported schedule points at an agent who is not in the file or on your loom — nothing was imported");
+        cleanSched.push({ target, kind: src.kind, spec: specR.value, goal: goalR.value || null, agentName: anR.value || null });
+      }
+      const cleanGraphs = [];
+      for (const src of srcGraphs) {
+        if (!isObj(src)) return sErr("Each imported team must be an object — nothing was imported");
+        const nameR = sStr(src.name, 120, "Imported team name", true); if (nameR.error) return sErr(nameR.error);
+        if (!Array.isArray(src.nodes) || src.nodes.length === 0) return sErr("Each imported team needs members — nothing was imported");
+        if (src.edges != null && !Array.isArray(src.edges)) return sErr("Imported team edges must be a list — nothing was imported");
+        nodeTotal += src.nodes.length; edgeTotal += (src.edges || []).length;
+        if (nodeTotal > 500 || edgeTotal > 500) return sErr("Import caps: at most 500 team members and 500 edges in total — nothing was imported");
+        const nodes = [], nodeIds = new Set();
+        for (const n of src.nodes) {
+          if (!isObj(n)) return sErr("Each imported team member must be an object — nothing was imported");
+          const idR = sId(n.id, "Imported member id", false); if (idR.error) return sErr(idR.error + " — nothing was imported");
+          const lbR = sStr(n.label, 120, "Imported member label"); if (lbR.error) return sErr(lbR.error);
+          const roR = sStr(n.role, 40, "Imported member role"); if (roR.error) return sErr(roR.error);
+          const target = n.agentId == null ? null : resolveAgent(n.agentId);
+          if (n.agentId != null && !target) return sErr("An imported team member points at an agent who is not in the file or on your loom — nothing was imported");
+          const nodeId = idR.value || aId("node");
+          if (nodeIds.has(nodeId)) return sErr("Duplicate member id in an imported team — nothing was imported");
+          nodeIds.add(nodeId);
+          nodes.push({ id: nodeId, target, label: lbR.value || "Worker", role: roR.value || "worker" });
+        }
+        const edges = [];
+        for (const e of src.edges || []) {
+          if (!isObj(e)) return sErr("Each imported edge must be an object — nothing was imported");
+          const fR = sId(e.from, "Imported edge from"); if (fR.error) return sErr(fR.error);
+          const toR = sId(e.to, "Imported edge to"); if (toR.error) return sErr(toR.error);
+          const lbR = sStr(e.label, 80, "Imported edge label"); if (lbR.error) return sErr(lbR.error);
+          if (!nodeIds.has(fR.value) || !nodeIds.has(toR.value)) return sErr("An imported delegation edge points outside its team — nothing was imported");
+          edges.push({ from: fR.value, to: toR.value, label: lbR.value || "delegates" });
+        }
+        cleanGraphs.push({ name: nameR.value, nodes, edges });
+      }
+      // All validated — now mutate, deduping identical records.
+      let imported = 0, deduped = 0;
+      const idMap = new Map();
+      for (const src of cleanAgents) {
+        const existing = agents.find((a) => isObj(a) && ((src.srcId && (a.importedFrom === src.srcId || a.id === src.srcId))
+          || (a.name === src.name && (a.character || null) === src.character && (a.goal || null) === src.goal
+            && JSON.stringify(Array.isArray(a.tools) ? a.tools : []) === JSON.stringify(src.tools)
+            && (a.budgetTokens ?? null) === src.budgetTokens)));
+        if (existing) { deduped++; src.resolvedId = existing.id; if (src.srcId) idMap.set(src.srcId, existing.id); continue; }
+        const agent = { id: aId("loom"), name: src.name, character: src.character, goal: src.goal,
+          tools: src.tools, budgetTokens: src.budgetTokens, importedFrom: src.srcId || src.importedFrom,
+          createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+        agents.unshift(agent); imported++; src.resolvedId = agent.id;
+        if (src.srcId) idMap.set(src.srcId, agent.id);
+        if (src.budgetTokens != null) submap(s.budgets, userId).set(agent.id, {
+          agentId: agent.id, tokenLimit: src.budgetTokens, costPer1k: 0, enforce: true,
+          tokensUsed: 0, updatedAt: new Date().toISOString(),
+        });
+      }
+      const targetId = (target) => target.ownId || target.resolvedId;
+      let schedulesImported = 0, graphsImported = 0, schedulesDeduped = 0, graphsDeduped = 0;
+      const schedules = arr(s.schedules, userId);
+      for (const src of cleanSched) {
+        const agentId = targetId(src.target);
+        const agent = agents.find((a) => isObj(a) && a.id === agentId);
+        const goal = src.goal || (typeof agent?.goal === "string" ? agent.goal : null);
+        if (schedules.some((x) => isObj(x) && x.agentId === agentId && x.kind === src.kind && x.spec === src.spec && (x.goal || null) === goal)) { schedulesDeduped++; continue; }
+        schedules.unshift({ id: aId("sched"), agentId, agentName: agent?.name || src.agentName,
+          kind: src.kind, spec: src.spec, goal, enabled: false, fireCount: 0, lastFiredAt: null, auto: false,
+          createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
+        schedulesImported++;
+      }
+      const graphs = arr(s.graphs, userId);
+      for (const src of cleanGraphs) {
+        const nodes = src.nodes.map((n) => ({ id: n.id, agentId: n.target ? targetId(n.target) : null, label: n.label, role: n.role }));
+        if (graphs.some((g) => isObj(g) && Array.isArray(g.nodes)
+          && graphDedupeKey(g.name, g.nodes, g.edges) === graphDedupeKey(src.name, nodes, src.edges))) { graphsDeduped++; continue; }
+        graphs.unshift({ id: aId("graph"), name: src.name, nodes, edges: src.edges,
+          createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
+        graphsImported++;
+      }
+      saveAgents();
+      const anything = imported + schedulesImported + graphsImported;
+      return { ok: true, result: { deduped: anything === 0 && (deduped + schedulesDeduped + graphsDeduped) > 0,
+        imported, skipped: deduped, schedulesImported, graphsImported,
+        board: loomBoard(ctx, s, userId, agents.find(isObj)?.id),
+        note: anything ? `Imported ${imported} agent${imported === 1 ? "" : "s"} with warp threads intact, ${schedulesImported} schedule${schedulesImported === 1 ? "" : "s"} (Paused — activate when you mean it) and ${graphsImported} team${graphsImported === 1 ? "" : "s"}; ${deduped} agent${deduped === 1 ? "" : "s"} already here. Runs, budget spend and approvals did not travel.`
+          : "Already imported — no duplicates made." } };
+    } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
+  });
+  // Per-slot calendar lock: concurrent same-slot calls (two
+  // tabs/API) serialise receipt-check → heal → dispatch →
+  // receipt-write, so exactly one reminder is created and the
+  // next call dedupes against its verified receipt. In-memory
+  // only, never persisted; a failed dispatch releases the slot
+  // so the next call can heal-create.
+  const loomCalendarLocks = new Map();
+  async function withLoomCalendarLock(slotKey, fn) {
+    const prev = loomCalendarLocks.get(slotKey) || Promise.resolve();
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    const chained = prev.then(() => held);
+    loomCalendarLocks.set(slotKey, chained);
+    await prev;
+    try { return await fn(); }
+    finally {
+      release();
+      if (loomCalendarLocks.get(slotKey) === chained) loomCalendarLocks.delete(slotKey);
+    }
+  }
+  registerLensAction("agents", "loom-calendar", async (ctx, _a, params = {}) => {
+    const s = getAgentState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = aActor(ctx);
+    const agR = sId(params?.agentId, "Agent"); if (agR.error) return sErr(agR.error);
+    const agent = loomAgents(s, userId).find((a) => isObj(a) && a.id === agR.value);
+    if (!agent) return { ok: false, error: "agent not found" };
+    const date = typeof params?.date === "string" ? params.date : "";
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+    const d = m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])) : null;
+    if (!d || d.getUTCFullYear() !== +m[1] || d.getUTCMonth() !== +m[2] - 1 || d.getUTCDate() !== +m[3]) {
+      return { ok: false, error: "invalid_date", message: "Give a real date (YYYY-MM-DD) for the reminder." };
+    }
+    const time = params?.time == null ? "09:00" : params.time;
+    if (typeof time !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time))
+      return { ok: false, error: "invalid_time", message: "Give a real time (HH:MM) for the reminder." };
+    const titleR = sStr(params?.title, 160, "Reminder title"); if (titleR.error) return sErr(titleR.error);
+    return withLoomCalendarLock(`calendar:${userId}:${agent.id}:${date}:${time}`, async () => {
+      // Live recheck inside the lock: this call may have queued
+      // behind another same-slot call while the agent was
+      // deleted. Never dispatch, dedupe-confirm, or write a
+      // receipt for an agent no longer on the loom.
+      const liveAgent = () => loomAgents(s, userId).find((a) => isObj(a) && a.id === agR.value) || null;
+      if (!liveAgent()) return { ok: false, error: "agent not found" };
+      const title = titleR.value || `Review loom run: ${liveAgent().name}`;
+      if (!(s.loomReceipts instanceof Map)) s.loomReceipts = new Map();
+      // Dedupe scope: one reminder per agent + date + time, whatever
+      // the title. Legacy title-keyed receipts are honoured.
+      const marker = `agents-loom:${agent.id}:${date}:${time}`;
+      let key = `calendar:${userId}:${agent.id}:${date}:${time}`;
+      if (!s.loomReceipts.has(key)) {
+        // Legacy title-keyed receipts: a stored marker names the
+        // exact slot it belongs to and is honoured only there —
+        // a marker for 17:00 never blocks or dedupes a 09:00
+        // request. The archive 09:00 fallback applies only when
+        // the receipt carries no marker at all. A different time
+        // gets its own reminder, never a false dedupe.
+        const legacy = [...s.loomReceipts.keys()].find((k) => {
+          if (!k.startsWith(`calendar:${userId}:${agent.id}:`) || !k.endsWith(`:${date}`)) return false;
+          const storedMarker = s.loomReceipts.get(k)?.marker;
+          return storedMarker != null && storedMarker !== ""
+            ? storedMarker === marker
+            : time === "09:00";
+        });
+        if (legacy) key = legacy;
+      }
+      if (s.loomReceipts.has(key)) {
+        const existing = s.loomReceipts.get(key) || {};
+        const searchFn = globalThis.__concordLensActions?.get?.("calendar.events-search");
+        let verifiedAlive = false;
+        if (typeof searchFn === "function") {
+          let alive = false, conclusive = true;
+          for (const query of [title, existing.marker || marker]) {
+            try {
+              const sr = await searchFn({ actor: { userId }, userId }, { id: null, data: {}, meta: {} }, { query, limit: 100 });
+              if (!sr || sr.ok === false) { conclusive = false; continue; }
+              const events = sr?.result?.events || sr?.events || [];
+              const total = sr?.result?.total ?? sr?.total;
+              if (events.some((e) => (existing.eventId && e.id === existing.eventId) || String(e.description || "").includes(existing.marker || marker))) { alive = true; verifiedAlive = true; }
+              if (typeof total !== "number" || total > events.length) conclusive = false;
+            } catch { conclusive = false; }
+          }
+          if (!alive && conclusive) s.loomReceipts.delete(key); // heal exactly-one below
+        }
+        if (s.loomReceipts.has(key) && verifiedAlive)
+          return { ok: true, result: { confirmed: true, deduped: true, note: "Already in Calendar for that agent, date and time — verified alive, no duplicate made." } };
+        if (s.loomReceipts.has(key))
+          return { ok: true, result: { confirmed: false, deduped: false, note: "A Calendar receipt exists for that agent, date and time but Calendar search could not verify the reminder is still there — it may have been moved or deleted. No duplicate was made and no reminder is confirmed." } };
+      }
+      // Recheck again before dispatch: the receipt search above
+      // awaited, and the agent may have been deleted meanwhile.
+      const dispatchAgent = liveAgent();
+      if (!dispatchAgent) return { ok: false, error: "agent not found" };
+      const dispatch = globalThis.__concordLensActions?.get?.("calendar.events-create");
+      if (!dispatch) return { ok: true, result: { confirmed: false, recordOnly: true, note: "Calendar dispatch unavailable — record-only here. No reminder was created anywhere else." } };
+      const endTotal = (+time.slice(0, 2)) * 60 + (+time.slice(3, 5)) + 30;
+      const endTime = `${String(Math.floor(endTotal / 60) % 24).padStart(2, "0")}:${String(endTotal % 60).padStart(2, "0")}`;
+      let endDate = date;
+      if (endTotal >= 1440) {
+        const nd = new Date(Date.UTC(+date.slice(0, 4), +date.slice(5, 7) - 1, +date.slice(8, 10) + 1));
+        endDate = nd.toISOString().slice(0, 10);
+      }
+      let calEventId = null;
+      try {
+        const res = await dispatch({ actor: { userId }, userId }, { id: null, data: {}, meta: {} }, {
+          title, start: `${date}T${time}:00.000Z`, end: `${endDate}T${endTime}:00.000Z`, allDay: false,
+          description: `Agents Loom: review ${dispatchAgent.name}. Approvals before writes still apply — the reminder approves nothing. [${marker}]`,
+        });
+        if (res?.ok === false) throw new Error(res.error || "calendar refused");
+        calEventId = res?.result?.event?.id || res?.event?.id || res?.result?.id || null;
+      } catch {
+        return { ok: true, result: { confirmed: false, recordOnly: true, note: "Calendar did not confirm — record-only here. No reminder was created." } };
+      }
+      // Deleted while dispatch was in flight: the Calendar
+      // event exists, but write no receipt (delete cleanup
+      // already ran) and never confirm it for a gone agent.
+      if (!liveAgent()) return { ok: true, result: { confirmed: false, deduped: false, note: `A reminder was created in Calendar for ${date} at ${time}, but the agent was deleted from the loom while it was being made, so no receipt was kept here and it is not confirmed. Delete it in Calendar if you do not want it.` } };
+      s.loomReceipts.set(key, { eventId: calEventId, marker, at: new Date().toISOString() });
+      saveAgents();
+      return { ok: true, result: { confirmed: true, deduped: false, note: `Reminder in Calendar for ${date} at ${time}. It approves nothing — writes still stop at the shuttle.` } };
+    });
+  });
+
+  // Generic export: own loom agents once, counts only (no goal/
+  // character/importedFrom/receipts/thread text), state leg excluded.
+  registerLensExportProvider("agents", (ctx) => {
+    const s = getAgentState(); if (!s) return [];
+    const userId = aActor(ctx);
+    const runs = arr(s.runs, userId).filter(isObj);
+    return loomAgents(s, userId)
+      .filter((a) => isObj(a) && typeof a.id === "string" && typeof a.name === "string")
+      .map((a) => {
+        const agentRuns = runs.filter((r) => r.agentId === a.id);
+        const tools = (Array.isArray(a.tools) ? a.tools : []).filter((x) => typeof x === "string");
+        return {
+          id: a.id, type: "agents-loom-agent", title: a.name,
+          createdAt: a.createdAt, updatedAt: a.updatedAt,
+          content: `${a.name} — ${tools.length} warp threads, ${agentRuns.length} recorded runs, ${agentRuns.filter((r) => r.status === "waiting_approval").length} waiting for approval. Approvals before writes; no autonomous-send claim.`,
+          data: { title: a.name, toolCount: tools.length, runCount: agentRuns.length,
+            waitingCount: agentRuns.filter((r) => r.status === "waiting_approval").length,
+            createdAt: a.createdAt, updatedAt: a.updatedAt },
+        };
+      });
+  }, { excludeStateLeg: true });
+
 }
