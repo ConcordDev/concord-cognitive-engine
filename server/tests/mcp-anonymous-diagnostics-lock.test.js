@@ -7,7 +7,7 @@
  * pod_schema_list, federation_peers, brain_status) require real auth
  * via MCP_TOOLS_REQUIRE_REAL_AUTH, so the route's existing 403 for
  * mcp-bypass / no-user callers covers them; and the public read tools
- * (concord.verify / concord.math / concord.lens.list) stay
+ * (concord.verify / concord.math / concord.lens.discover) stay
  * anonymous-allowed — no over-lock.
  *
  * Run: node --test server/tests/mcp-anonymous-diagnostics-lock.test.js
@@ -113,8 +113,10 @@ describe("anonymous /mcp/call diagnostics lock (source pin)", () => {
 });
 
 describe("public read tools stay anonymous-allowed (no over-lock)", () => {
-  it("concord.verify / concord.math / concord.lens.list need no auth and pass the guard anonymously", () => {
-    for (const name of ["concord.verify", "concord.math", "concord.lens.list"]) {
+  it("concord.verify / concord.math / concord.lens.discover need no auth and pass the guard anonymously", () => {
+    // concord.lens.list is dead (replaced by lens.discover/lens.run
+    // in the public catalogue); pin the live replacement instead.
+    for (const name of ["concord.verify", "concord.math", "concord.lens.discover"]) {
       const tool = exposedTool(name);
       assert.equal(tool.requiresAuth, false, `${name} does not require auth`);
       assert.equal(

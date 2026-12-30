@@ -2,7 +2,7 @@
 //
 // Phase 6c — Cross-lens Discovery.
 //
-// Search the entire DTU corpus across all 203 lenses with a single
+// Search the entire DTU corpus across all lenses with a single
 // query. Title + meta-content + creator filters; respects DTU
 // visibility (only public/published returned to non-owners). Bounded
 // result count.
@@ -13,32 +13,54 @@
 // is content authoring, not query latency.
 
 import logger from "../logger.js";
+import {
+  privateDtuHiddenFrom, realRequesterId, dtuMarkerProjection,
+  dtuScanBudget, dtuMarkerBytes, dtuScanSuspectLevel,
+  DTU_VERIFY_WORK_BYTES, dtuVerifyWorkBudget,
+  dtuStructuralWorkExpr, dtuEstimatedVerifyWork, dtuAllocationWork,
+  ensureDtuStructuralFunction, dtuFairAllocationOrder,
+} from "./dtu-read-access.js";
 
-// `dtus.content` (migration 295) and `dtus.body_json` (migration 001) don't
-// exist on every `dtus` table this module might run against — several test
-// files (and any legacy/minimal DB) create a slimmer `dtus` shape with just
-// id/type/title/creator_id/data/lens_id/created_at. Detect presence once per
-// db handle (PRAGMA is cheap but not free — worth memoizing on the hot
-// search path) rather than assuming the column exists and letting the whole
-// query throw.
+// Corpus window size (capped at budget+1), independent of the
+// query: scanned/truncated must not oracle identity-only matches.
+function _corpusWindow(db, budgetRows, whereSql = "", params = []) {
+  try {
+    const row = db.prepare(
+      `SELECT COUNT(*) AS c FROM (SELECT 1 FROM dtus d ${whereSql} LIMIT ?)`,
+    ).get(...params, budgetRows + 1);
+    return row?.c ?? 0;
+  } catch { return 0; }
+}
+
+// Column shapes vary by lineage: migrated type/data, runtime
+// content_type/content, plus optional body_json/metadata_json/tags_json
+// and marker columns. The plan is cached per db handle but the
+// schema signature is re-read on every call: a migration that
+// ADDs a marker column (tags_json, visibility, ...) after the
+// first search must govern immediately, never leak through a
+// stale plan that does not know the column exists. Queries are
+// built from this plan and marker values are projected in SQL
+// (never full blob transfer/parse per scanned row).
 const _dtusColumnCache = new WeakMap();
 function _dtusOptionalColumns(db) {
-  let cached = _dtusColumnCache.get(db);
-  if (cached) return cached;
   let names = new Set();
   try { names = new Set(db.prepare(`PRAGMA table_info(dtus)`).all().map((r) => r.name)); }
   catch { /* leave empty — every optional column reads as absent */ }
+  const signature = [...names].sort().join("\u0001");
+  let cached = _dtusColumnCache.get(db);
+  if (cached && cached.signature === signature) return cached;
   cached = {
+    signature,
+    cols: names,
     hasContent: names.has("content"), hasBodyJson: names.has("body_json"),
-    // GB-1538 follow-on: the kind and body columns THEMSELVES vary by
-    // lineage — the migrated shape carries type/data, the live
-    // dtu-store runtime shape carries content_type/content and no
-    // type/data/lens_id at all. Queries below are built from this
-    // plan; on the migrated shape the generated SQL is byte-identical
-    // to the historical fixed strings.
     kindCol: names.has("type") ? "type" : names.has("content_type") ? "content_type" : null,
     bodyCol: names.has("data") ? "data" : names.has("content") ? "content" : null,
+    blobCols: ["data", "content", "body_json", "metadata_json"].filter((c) => names.has(c)),
     hasLensId: names.has("lens_id"),
+    hasCreatedAt: names.has("created_at"),
+    hasCreatorId: names.has("creator_id"),
+    projection: dtuMarkerProjection(names, "d."),
+    projectionBare: dtuMarkerProjection(names, ""),
   };
   _dtusColumnCache.set(db, cached);
   return cached;
@@ -109,115 +131,241 @@ export function extractDtuBodyText(row) {
   return null;
 }
 
-/**
- * Search across all DTUs for a query string. Supports filters:
- *   { kind, creatorId, lensHint, includeArchived }
- *
- * Returns { ok, results: [{ id, kind, title, creator_id, snippet, meta }] }
- */
 export function searchDtus(db, query, opts = {}) {
   if (!db) return { ok: false, reason: "no_db" };
   const q = String(query || "").trim();
   if (q.length < 2) return { ok: false, reason: "query_too_short" };
   if (q.length > 200) return { ok: false, reason: "query_too_long" };
-
-  // Honest ConKay HUD beat (K1): the keyword/metadata prefilter is a real
-  // step in both the keyword-only and semantic paths. Best-effort decoration.
   try { opts.onStage?.("searching"); } catch { /* decoration only */ }
 
   const limit = Math.min(MAX_RESULTS, Math.max(1, Number(opts.limit) || 30));
-  const requesterId = opts.requesterId || null;
-
-  // Build the LIKE pattern. Escape SQL wildcards in the user input.
+  const requesterId = realRequesterId(opts.requesterId);
   const safeQ = q.replace(/[%_\\]/g, "\\$&");
   const likePattern = `%${safeQ}%`;
-
   const plan = _dtusOptionalColumns(db);
-
   const where = [];
   const params = [];
 
-  // Always: title or meta contains the query.
-  // NOTE: the real column is `data` (aliased to meta_json in the SELECT); SQLite
-  // can't resolve a SELECT alias in WHERE, so referencing d.meta_json here threw
-  // "no such column" on every call — searchDtus/discovery.search were silently
-  // dead. Use the real column. GB-1538 follow-on: the real column is whichever
-  // the table actually carries (data on the migrated shape, content on the
-  // dtu-store runtime shape); with no body column the text leg is title-only.
-  if (plan.bodyCol) {
-    where.push(`(d.title LIKE ? ESCAPE '\\' OR d.${plan.bodyCol} LIKE ? ESCAPE '\\')`);
-    params.push(likePattern, likePattern);
-  } else {
-    where.push(`(d.title LIKE ? ESCAPE '\\')`);
-    params.push(likePattern);
-  }
+  // Fixed corpus window: the first budget rows under the
+  // caller-named kind/lens filters are scanned whether or not
+  // they match, with match as a computed column. scanned /
+  // truncated / timing therefore never oracle whether the query
+  // (an identity string, say) matches hidden rows. Recall is
+  // bounded to the first 64KB of each home.
+  const textCols = ["title", ...plan.blobCols];
+  const matchExpr = `(${textCols.map((c) => `substr(d.${c}, 1, 65536) LIKE ? ESCAPE '\\'`).join(" OR ")}) AS _match`;
+  const matchParams = textCols.map(() => likePattern);
 
   if (opts.kind) {
-    // No kind column anywhere on this shape → nothing can match a kind
-    // filter; say so in the query rather than throwing.
     where.push(plan.kindCol ? `d.${plan.kindCol} = ?` : `1 = 0`);
     if (plan.kindCol) params.push(opts.kind);
   }
-
-  // DTU→lens routing: when a lens (lensHint) is supplied, filter to that lens's
-  // own grounding instead of the flat pool. Falls back to flat when the lens
-  // owns nothing yet (so an unrouted corpus still searches). 2026 RAG best-
-  // practice: metadata-filter (lens) before the text LIKE.
   if (opts.lens && process.env.CONCORD_DTU_ROUTING !== "0" && plan.hasLensId) {
     where.push(`d.lens_id = ?`);
     params.push(String(opts.lens));
   }
-
-  if (opts.creatorId) {
-    where.push(`d.creator_id = ?`);
-    params.push(opts.creatorId);
-  }
-
-  // Visibility: a non-owner can only see public/published DTUs OR DTUs
-  // whose meta_json doesn't include "scope":"personal".
-  // We use a meta_json LIKE check as a coarse filter; a true privacy
-  // gate happens at the macro layer via publicReadDomains.
-  // With no body column the scope marker is unevaluable: a requester
-  // sees only their own rows, an anonymous requester sees none — the
-  // conservative direction, never a silent widening.
-  if (requesterId) {
-    if (plan.bodyCol) {
-      where.push(`(d.creator_id = ? OR d.${plan.bodyCol} NOT LIKE '%"scope":"personal"%')`);
-    } else {
-      where.push(`(d.creator_id = ?)`);
-    }
-    params.push(requesterId);
-  } else if (plan.bodyCol) {
-    where.push(`d.${plan.bodyCol} NOT LIKE '%"scope":"personal"%'`);
-  } else {
+  // Creator filter is a post-filter on visible rows, never a SQL
+  // filter: creator=victim and creator=nonexistent scan the same
+  // fixed window in the same time with the same truncated shape.
+  // No blob and no marker columns: nothing can prove a row public.
+  if (!plan.blobCols.length && !plan.projection.markerCols.length && !requesterId) {
     where.push(`1 = 0`);
   }
 
-  const { hasContent, hasBodyJson } = plan;
-  const optionalCols = [hasContent ? "content" : "NULL AS content", hasBodyJson ? "body_json" : "NULL AS body_json"].join(", ");
-  const kindExpr = plan.kindCol ? `${plan.kindCol} AS kind` : "NULL AS kind";
-  const metaExpr = plan.bodyCol ? `${plan.bodyCol} AS meta_json` : "NULL AS meta_json";
-
-  let rows = [];
+  const kindExpr = plan.kindCol ? `substr(d.${plan.kindCol}, 1, 256) AS kind` : "NULL AS kind";
+  const creatorExpr = plan.hasCreatorId ? "substr(d.creator_id, 1, 256) AS creator_id" : "NULL AS creator_id";
+  const createdExpr = plan.hasCreatedAt ? "substr(d.created_at, 1, 64) AS created_at" : "NULL AS created_at";
+  // No SQL ORDER BY: an unindexed sorter evaluates LIKE + marker
+  // extraction for every matching row before the first row can be
+  // deadline-checked. Scan lazily, collect scan-visible rows,
+  // rank in JS, raw-verify in rank order.
+  // One bounded query: scan budget + ONE probe row, so truncated is
+  // honest — exactly-budget-exhausted with nothing after, and
+  // found-within-budget, are NOT truncated. Keyset order (created_at,
+  // id) is deterministic under ties; no OFFSET rescan.
+  const budget = dtuScanBudget({ anon: !requesterId, rows: 10000 });
+  // Scan deadline sized so the fixed window normally completes:
+  // a deadline break mid-window would make truncated depend on
+  // match density (identity oracle).
+  const visibleRows = [];
+  let truncated = false;
+  // scanned/truncated are corpus-window based, never match-count
+  // based: an identity-only query reads the same shape as a
+  // nonexistent one. Kind/lens filters are caller-named; the query
+  // and creator filter never enter the count.
+  const corpusWhere = [];
+  const corpusParams = [];
+  if (opts.kind && plan.kindCol) { corpusWhere.push(`d.${plan.kindCol} = ?`); corpusParams.push(opts.kind); }
+  if (opts.lens && process.env.CONCORD_DTU_ROUTING !== "0" && plan.hasLensId) {
+    corpusWhere.push(`d.lens_id = ?`); corpusParams.push(String(opts.lens));
+  }
+  const corpus = _corpusWindow(db, budget.rows,
+    corpusWhere.length ? `WHERE ${corpusWhere.join(" AND ")}` : "", corpusParams);
+  const scanned = Math.min(corpus, budget.rows);
+  if (corpus > budget.rows) truncated = true;
   try {
-    rows = db.prepare(`
-      SELECT id, ${kindExpr}, title, creator_id, ${metaExpr}, ${optionalCols}, created_at
+    const markerSelect = plan.projection.selectExprs.length
+      ? ", " + plan.projection.selectExprs.join(", ") : "";
+    // Whole-row structural work (quotes/commas/braces/brackets
+    // across the whole of every home, summed): deterministic
+    // window heaviness that charges pad-first many-keys blobs
+    // and array elements wherever they sit, independent of
+    // whether the query matches — truncated cannot oracle
+    // identity-only matches in a heavy window.
+    const densityExpr = dtuStructuralWorkExpr(plan.cols, "d.",
+      ensureDtuStructuralFunction(db));
+    const stmt = db.prepare(`
+      SELECT d.id, ${kindExpr}, substr(d.title, 1, 512) AS title, ${creatorExpr}, ${createdExpr}, ${matchExpr}, (${densityExpr}) AS _structural${markerSelect}
       FROM dtus d
-      WHERE ${where.join(" AND ")}
-      ORDER BY created_at DESC
+      ${where.length ? "WHERE " + where.join(" AND ") : ""}
       LIMIT ?
-    `).all(...params, limit);
+    `);
+    let markerBytes = 0;
+    let windowBytes = 0;
+    let estimatedWork = 0;
+    let i = 0;
+    const scanVisible = [];
+    const suspects = [];
+    for (const r of stmt.iterate(...matchParams, ...params, budget.rows + 1)) {
+      if (i >= budget.rows) { truncated = true; break; }
+      if (windowBytes > DTU_VERIFY_WORK_BYTES) { truncated = true; break; }
+      // Deterministic scan caps only (rows/bytes/markers):
+      // truncated derives from estimated window work below,
+      // never wall-clock, and the scan never breaks before
+      // a legit row later in the fixed window.
+      i++;
+      windowBytes += r._blob_bytes || 0;
+      estimatedWork += dtuEstimatedVerifyWork(r._structural, r._blob_bytes);
+      markerBytes += dtuMarkerBytes(r);
+      if (markerBytes > budget.maxMarkerBytes) { truncated = true; break; }
+      if (!r._match) continue;
+      const cand = plan.projection.candidate(r);
+      const display = {
+        id: r.id, kind: r.kind, title: r.title,
+        creator_id: r.creator_id, created_at: r.created_at,
+        _alloc: dtuAllocationWork(r._structural, r._blob_bytes),
+      };
+      if (!privateDtuHiddenFrom(cand, requesterId)) { scanVisible.push(display); continue; }
+      const level = dtuScanSuspectLevel(cand, requesterId);
+      if (level > 0) suspects.push({ row: display, level });
+    }
+    const rank = (a, b) =>
+      String(b.created_at || "").localeCompare(String(a.created_at || ""))
+      || String(b.id).localeCompare(String(a.id));
+    scanVisible.sort(rank);
+    suspects.sort((a, b) => b.level - a.level || rank(a.row, b.row));
+    // Raw-verify in rank order, continuing past raw-hidden rows
+    // within the budget so a legit public row is not crowded out;
+    // deadline checked per row (one heavy blob cannot overshoot
+    // by a whole chunk). Then suspect-verify scan-hidden rows the
+    // projection may have misread, level order first.
+    const verifyQueue = [
+      ...scanVisible.map((row) => ({ row, suspect: false })),
+      ...suspects.map(({ row }) => ({ row, suspect: true })),
+    ];
+    // Verify continues past raw-hidden crowding rows until the
+    // limit fills or the queue exhausts. No fixed verify cap.
+    // Deterministic truncated basis: corpus/window heaviness
+    // against the shared work budget, same for identity and
+    // nonexistent queries, cache-warm or cold, any row order.
+    if (windowBytes > DTU_VERIFY_WORK_BYTES) truncated = true;
+    // Deterministic token budget, enforced for
+    // anon and owner search: a distinct many-keys corpus (40 rows x
+    // 20k keys) verifies only what fits the budget,
+    // the rest fail closed and truncated says so honestly —
+    // never seconds of unbounded parse work. The density
+    // estimate above makes the truncated shape match for a
+    // nonexistent query over the same heavy window.
+    const workBudget = dtuVerifyWorkBudget();
+    workBudget.tokens = requesterId ? 1500000 : 600000;
+    const tokenBudget = workBudget.tokens;
+    // Heavy window: deterministic allocation. Rows allocate in
+    // fair order against the token budget at their
+    // structural estimate, charged whether the candidate is
+    // cached or fresh and wherever the row sits in rank or
+    // insertion order — the served count is identical cold,
+    // cache-warm, and permuted, and a legit light row always
+    // fits. Light windows keep rank-order verification.
+    let allocation = Infinity;
+    let allocationSkipped = false;
+    // Allocation bounds heavy windows for anon and owner
+    // alike (owner token budget is larger).
+    if (estimatedWork > tokenBudget / 8) {
+      // Allocated set verifies under a token allowance scaled
+      // to the allocation, not the wall clock: a legit oversize
+      // row's actual token charge must not starve the next
+      // allocated row nondeterministically.
+      workBudget.tokens = tokenBudget * 4;
+      // Allocation is a deterministic token budget for
+      // anon and owner alike (owner allocation is 4x the
+      // larger owner budget, so own rows are not starved): no
+      // wall deadline ever cuts verification, so served
+      // count/truncated are identical cold, cache-warm and
+      // under load. Fair order guarantees a legit oversize
+      // row (newest/oldest/middle) allocates early.
+      allocation = requesterId ? tokenBudget * 4 : tokenBudget;
+      const fair = dtuFairAllocationOrder(verifyQueue,
+        (entry) => entry.row._alloc);
+      verifyQueue.length = 0;
+      verifyQueue.push(...fair);
+    }
+    for (let q = 0; q < verifyQueue.length; q += 16) {
+      if (visibleRows.length >= limit) break;
+      const chunk = [];
+      for (const entry of verifyQueue.slice(q, q + 16)) {
+        const charge = entry.row._alloc || 0;
+        if (charge > allocation) { allocationSkipped = true; continue; }
+        allocation -= charge;
+        chunk.push(entry);
+      }
+      if (!chunk.length) continue;
+      const verifiedMap = plan.projection.verifyMany(
+        db, chunk.map((x) => x.row.id),
+        { workBudget,
+          // Verification is token-budget bounded and never
+          // wall-cut, anon or owner, light or heavy window:
+          // served set and truncated are deterministic.
+          deadlineMs: Infinity });
+      for (const { row: r } of chunk) {
+        if (opts.creatorId && r.creator_id !== opts.creatorId) continue;
+        const verified = verifiedMap.get(r.id);
+        if (!verified || privateDtuHiddenFrom(verified, requesterId)) continue;
+        visibleRows.push(r);
+        if (visibleRows.length >= limit) break;
+      }
+    }
+    // Deterministic truncated: whole-window estimated work past
+    // the verify token budget truncates identically for identity
+    // and nonexistent queries, cold or cache-warm, owner or anon
+    // (owner budget is larger, never a scaled-down estimate).
+    // No wall deadline is enforced in verification; truncated
+    // never flips by timing or match density.
+    if (estimatedWork > tokenBudget || allocationSkipped) truncated = true;
+    visibleRows.sort(rank);
+    visibleRows.splice(limit);
   } catch (err) {
     try { logger.warn?.("cross-lens-discovery", "search_failed", { error: err?.message }); }
     catch { /* ignore */ }
     return { ok: false, reason: "search_failed" };
   }
 
-  // Compute a simple snippet by finding the query position in title or
-  // meta_json and slicing 80 chars around it.
-  const results = rows.map(r => {
-    const meta = safeParse(r.meta_json);
-    const haystack = `${r.title} ${r.meta_json || ""}`;
+  // Visible rows only: bounded blob fetch for snippet/content/meta.
+  const blobById = new Map();
+  if (visibleRows.length && plan.blobCols.length) {
+    try {
+      const cols = plan.blobCols.map((c) =>
+        `SUBSTR(${c}, 1, 262144) AS ${c}, LENGTH(${c}) AS _len_${c}`).join(", ");
+      const fetched = db.prepare(
+        `SELECT id, substr(title, 1, 8192) AS _title, ${cols} FROM dtus WHERE id IN (${visibleRows.map(() => "?").join(",")})`,
+      ).all(...visibleRows.map((r) => r.id));
+      for (const f of fetched) blobById.set(f.id, f);
+    } catch { /* snippet/content degrade to title-only */ }
+  }
+  const results = visibleRows.map((r) => {
+    const blobs = blobById.get(r.id) || {};
+    const primary = plan.blobCols.map((c) => blobs[c]).find((v) => typeof v === "string" && v) || "";
+    const meta = safeParse(primary);
+    const haystack = `${r.title || ""} ${primary}`;
     const idx = haystack.toLowerCase().indexOf(q.toLowerCase());
     let snippet = "";
     if (idx >= 0) {
@@ -225,54 +373,106 @@ export function searchDtus(db, query, opts = {}) {
       const end = Math.min(haystack.length, idx + q.length + 50);
       snippet = (start > 0 ? "…" : "") + haystack.slice(start, end) + (end < haystack.length ? "…" : "");
     }
+    const complete = (c) => (typeof blobs[c] === "string" && (blobs[`_len_${c}`] ?? 0) <= 262144 ? blobs[c] : null);
     return {
       id: r.id,
       kind: r.kind,
-      title: r.title,
-      creator_id: r.creator_id,
+      title: blobs._title ?? r.title,
+      creator_id: requesterId ? r.creator_id : null,
       snippet,
       created_at: r.created_at,
       meta_summary: meta ? summarizeMeta(meta) : null,
-      // R8/CL3 gap fix: the DTU's real body text (bounded, best-effort — see
-      // extractDtuBodyText's doc comment), so a caller wiring this into
-      // reason.evaluate_answer's `retrievedDtus` gets real grounding content
-      // to score against, not just the (often short, label-like) title.
-      content: extractDtuBodyText({ content: r.content, data: r.meta_json, body_json: r.body_json }),
+      content: extractDtuBodyText({
+        content: complete("content"), data: complete("data"), body_json: complete("body_json"),
+      }),
     };
   });
 
-  return { ok: true, results, count: results.length, query: q };
+  // In-memory store merge: dtu.create commits to the write-through
+  // store, not the SQL table. The SAME predicate decides — no extra
+  // global-scope gate, so predicate-visible forms (no markers,
+  // visibility open/global, synced-global, ZWSP spellings) and owner
+  // forms (creatorId / owner_user_id / canonical + divergent author)
+  // resolve identically to the SQL leg.
+  const stateDtus = opts.stateDtus;
+  if (stateDtus && typeof stateDtus.values === "function") {
+    const seen = new Set(results.map((r) => r.id));
+    const qLower = q.toLowerCase();
+    const matches = [];
+    let memScanned = 0;
+    let memEvaluated = 0;
+    for (const dtu of stateDtus.values()) {
+      if (++memScanned > 20000) { truncated = true; break; }
+      if (matches.length >= Math.max(limit * 10, 1000)) { truncated = true; break; }
+      if (!dtu?.id || seen.has(dtu.id)) continue;
+      // Cheap bounded field match first; the visibility predicate
+      // (walker over the whole object) runs only on matches, so a
+      // 200k hidden-entry store cannot burn the budget per entry.
+      const fields = [
+        typeof dtu.title === "string" ? dtu.title.slice(0, 512) : null,
+        typeof dtu.human?.summary === "string" ? dtu.human.summary.slice(0, 4096) : null,
+        typeof dtu.summary === "string" ? dtu.summary.slice(0, 4096) : null,
+        typeof dtu.body === "string" ? dtu.body.slice(0, 4096) : null,
+        typeof dtu.content === "string" ? dtu.content.slice(0, 4096) : null,
+      ];
+      const hit = fields.find((t) => t && t.toLowerCase().includes(qLower));
+      if (!hit) continue;
+      if (opts.creatorId) {
+        const ownerId = dtu.owner_user_id || dtu.owner_id || dtu.author || dtu.ownerId
+          || dtu.authorId || dtu.createdBy || dtu.creator_id || dtu.creatorId || dtu.userId || null;
+        if (ownerId !== opts.creatorId) continue;
+      }
+      // Deterministic predicate-evaluation cap: a 200k hidden
+      // store truncates honestly instead of burning seconds.
+      if (++memEvaluated > 1000) { truncated = true; break; }
+      if (privateDtuHiddenFrom(dtu, requesterId)) continue;
+      seen.add(dtu.id);
+      matches.push({ dtu, hit });
+    }
+    matches.sort((a, b) =>
+      String(b.dtu.createdAt || b.dtu.created_at || "")
+        .localeCompare(String(a.dtu.createdAt || a.dtu.created_at || "")));
+    for (const { dtu, hit } of matches.slice(0, limit)) {
+      const ownerId = dtu.owner_user_id || dtu.owner_id || dtu.author || dtu.ownerId
+        || dtu.authorId || dtu.createdBy || dtu.creator_id || dtu.creatorId || dtu.userId || null;
+      results.push({
+        id: dtu.id,
+        kind: dtu.type || dtu.kind || null,
+        title: typeof dtu.title === "string" ? dtu.title.slice(0, 512)
+          : (typeof dtu.human?.summary === "string" ? dtu.human.summary.slice(0, 512) : ""),
+        creator_id: requesterId ? ownerId : null,
+        snippet: hit.slice(0, 160),
+        created_at: dtu.createdAt || dtu.created_at || null,
+        meta_summary: null,
+        content: extractDtuBodyText({
+          content: typeof dtu.content === "string" ? dtu.content.slice(0, 8192) : null,
+          data: JSON.stringify({
+            human: { summary: typeof dtu.human?.summary === "string" ? dtu.human.summary.slice(0, 4096) : null },
+            summary: typeof dtu.summary === "string" ? dtu.summary.slice(0, 4096) : null,
+          }),
+        }),
+      });
+    }
+    results.sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")));
+    results.splice(limit);
+  }
+
+  return { ok: true, results, count: results.length, query: q, truncated, scanned };
 }
 
 /**
- * Semantic archive search — the upgrade from keyword+recency to meaning.
- *
- * Hybrid retrieval (2026 RAG best practice): the keyword/metadata `searchDtus`
- * is the RECALL prefilter (and the honest fallback), then DTUs are RE-RANKED by
- * embedding cosine similarity against the query via the existing
- * embeddings.js#semanticSearch (nomic-embed-text over Ollama; DTUs are embedded
- * on create). When embeddings are unavailable (Ollama/embed model offline) the
- * re-rank yields nothing and we return the keyword+recency results unchanged —
- * so this NEVER regresses below today's behaviour and never blocks.
- *
- * The `semantic` flag in the result tells the caller (and the UI) honestly
- * whether meaning-ranking actually happened — no fake "AI-powered" badge when
- * it silently fell back to keyword.
- *
- * @returns {Promise<{ ok, results, count, query, semantic }>}
+ * Semantic archive search — keyword recall + embedding re-rank, honest
+ * fallback. truncated/scanned from the recall leg propagate on every
+ * path so a budget-exhausted recall never looks complete.
  */
 export async function semanticSearchDtus(db, query, opts = {}) {
   const limit = Math.min(MAX_RESULTS, Math.max(1, Number(opts.limit) || 30));
-  // Recall: broad keyword/metadata prefilter (also our fallback set).
   const base = searchDtus(db, query, { ...opts, limit: Math.max(limit, SEMANTIC_RECALL) });
   if (!base.ok) return { ...base, semantic: false };
+  const honesty = { truncated: base.truncated === true, scanned: base.scanned ?? 0 };
   if (base.results.length <= 1) {
-    return { ok: true, results: base.results.slice(0, limit), count: Math.min(base.results.length, limit), query: base.query, semantic: false };
+    return { ok: true, results: base.results.slice(0, limit), count: Math.min(base.results.length, limit), query: base.query, semantic: false, ...honesty };
   }
-
-  // Honest ConKay HUD beat (K1): the embedding re-rank only fires when it
-  // actually runs (>1 candidate). The result's `semantic` flag reports which
-  // path won; this beat mirrors that truthfully. Best-effort decoration.
   try { opts.onStage?.("reranking"); } catch { /* decoration only */ }
   try {
     const { semanticSearch } = await import("../embeddings.js");
@@ -283,15 +483,13 @@ export async function semanticSearchDtus(db, query, opts = {}) {
         ...c._row,
         similarity: Math.round((c.rawSimilarity ?? 0) * 1000) / 1000,
       }));
-      return { ok: true, results, count: results.length, query: base.query, semantic: true };
+      return { ok: true, results, count: results.length, query: base.query, semantic: true, ...honesty };
     }
   } catch (err) {
     try { logger.warn?.("cross-lens-discovery", "semantic_rerank_failed", { error: err?.message }); }
     catch { /* ignore */ }
   }
-
-  // Embeddings offline / empty → honest keyword + recency fallback.
-  return { ok: true, results: base.results.slice(0, limit), count: Math.min(base.results.length, limit), query: base.query, semantic: false };
+  return { ok: true, results: base.results.slice(0, limit), count: Math.min(base.results.length, limit), query: base.query, semantic: false, ...honesty };
 }
 
 function safeParse(json) {
@@ -309,52 +507,164 @@ function summarizeMeta(meta) {
   };
 }
 
+
 /**
- * Aggregate facets — counts of DTUs by kind across the corpus.
- * Useful for the discovery UI's filter sidebar.
+ * Aggregate surfaces (facets/trending) run the SAME projected
+ * candidate + predicate as search — no SQL approximation, no full
+ * blob parse. One bounded query (budget + one probe row): truncated
+ * only when rows/groups exist beyond the budget (or the anon
+ * wall-clock/byte budget stops processing) before the surface is
+ * complete. Exactly-budget with nothing after is not truncated.
  */
+const AGGREGATE_SCAN_BUDGET = 20000;
+
 export function getKindFacets(db, requesterId = null) {
   if (!db) return [];
   const plan = _dtusOptionalColumns(db);
-  // No kind column on this shape → there are no kinds to count.
   if (!plan.kindCol) return [];
+  const viewer = realRequesterId(requesterId);
+  const budget = dtuScanBudget({ anon: !viewer, rows: AGGREGATE_SCAN_BUDGET });
   try {
-    const where = requesterId
-      ? (plan.bodyCol
-        ? `WHERE (creator_id = ? OR ${plan.bodyCol} NOT LIKE '%"scope":"personal"%')`
-        : `WHERE (creator_id = ?)`)
-      : "";
-    const rows = db.prepare(`
-      SELECT ${plan.kindCol} AS kind, COUNT(*) AS n FROM dtus
-      ${where}
-      GROUP BY ${plan.kindCol} ORDER BY n DESC LIMIT 50
-    `).all(...(requesterId ? [requesterId] : []));
-    return rows;
+    const markerSelect = plan.projectionBare.selectExprs.length
+      ? ", " + plan.projectionBare.selectExprs.join(", ") : "";
+    // No ORDER BY: counts need no ranking, and an unindexed sorter
+    // would materialise every row before the first deadline check.
+    const stmt = db.prepare(`
+      SELECT id, substr(${plan.kindCol}, 1, 256) AS kind${markerSelect}
+      FROM dtus
+      LIMIT ?
+    `);
+    const scanVisible = [];
+    const suspects = [];
+    let truncated = false;
+    let markerBytes = 0;
+    let windowBytes = 0;
+    let i = 0;
+    for (const r of stmt.iterate(budget.rows + 1)) {
+      if (i >= budget.rows) { truncated = true; break; }
+      if (windowBytes > DTU_VERIFY_WORK_BYTES) { truncated = true; break; }
+      // Deterministic scan caps only (rows/bytes/markers):
+      // truncated never flips on wall-clock timing.
+      i++;
+      windowBytes += r._blob_bytes || 0;
+      markerBytes += dtuMarkerBytes(r);
+      if (markerBytes > budget.maxMarkerBytes) { truncated = true; break; }
+      const cand = plan.projectionBare.candidate(r);
+      if (!privateDtuHiddenFrom(cand, viewer)) { scanVisible.push(r); continue; }
+      const level = dtuScanSuspectLevel(cand, viewer);
+      if (level > 0) suspects.push({ row: r, level });
+    }
+    suspects.sort((a, b) => b.level - a.level);
+    // Raw-verify in chunks of 8 with a deadline check per chunk —
+    // one chunk of heavy blobs cannot overshoot by seconds — then
+    // suspect-verify scan-hidden rows the projection may have
+    // misread, within the same budget.
+    const counts = new Map();
+    const verifyList = [...scanVisible.reverse(),
+      ...suspects.map((x) => x.row)];
+    if (windowBytes > DTU_VERIFY_WORK_BYTES) truncated = true;
+    const workBudget = dtuVerifyWorkBudget();
+    let facetDeadlineHit = false;
+    for (let sIdx = 0; sIdx < verifyList.length; sIdx += 128) {
+      const chunk = verifyList.slice(sIdx, sIdx + 128);
+      const verified = plan.projectionBare.verifyMany(
+        db, chunk.map((r) => r.id), { workBudget });
+      for (const r of chunk) {
+        const cand = verified.get(r.id);
+        if (cand?._deadlineExceeded) facetDeadlineHit = true;
+        if (!cand || privateDtuHiddenFrom(cand, viewer)) continue;
+        counts.set(r.kind, (counts.get(r.kind) || 0) + 1);
+      }
+    }
+    const sorted = [...counts.entries()].map(([kind, n]) => ({ kind, n }))
+      .sort((a, b) => b.n - a.n || String(a.kind).localeCompare(String(b.kind)));
+    const out = sorted.slice(0, 50);
+    // Honest truncation: scan budget exhausted OR kinds sliced.
+    if (truncated || facetDeadlineHit || sorted.length > 50) out.truncated = true;
+    return out;
   } catch { return []; }
 }
 
 /**
- * "Trending" — DTUs with high recent citation activity. Reads
- * dtu_citations grouped by parent_id within the last N hours.
+ * "Trending" — DTUs with high recent citation activity, filtered by
+ * the unified predicate for the requester (anonymous by default).
+ * creator_id is served only to authenticated requesters.
  */
 export function getTrending(db, opts = {}) {
   if (!db) return [];
   const lookbackS = Math.max(60, Math.min(86400 * 7, Number(opts.lookbackS) || 86400));
   const cutoff = Math.floor(Date.now() / 1000) - lookbackS;
   const limit = Math.min(50, Math.max(1, Number(opts.limit) || 10));
+  const viewer = realRequesterId(opts.requesterId);
   const plan = _dtusOptionalColumns(db);
-  const kindExpr = plan.kindCol ? `d.${plan.kindCol} AS kind` : "NULL AS kind";
+  const kindExpr = plan.kindCol ? `substr(${plan.kindCol}, 1, 256) AS kind` : "NULL AS kind";
+  const creatorExpr = plan.hasCreatorId ? "substr(creator_id, 1, 256) AS creator_id" : "NULL AS creator_id";
+  const budget = dtuScanBudget({ anon: !viewer, rows: AGGREGATE_SCAN_BUDGET });
   try {
-    return db.prepare(`
-      SELECT c.parent_id AS id, COUNT(*) AS citations,
-             d.title, ${kindExpr}, d.creator_id
-      FROM royalty_lineage c
-      JOIN dtus d ON d.id = c.parent_id
-      WHERE c.created_at > datetime(?, 'unixepoch')
-      GROUP BY c.parent_id
-      ORDER BY citations DESC
+    // Visibility scan first (lazy iteration, deadline/byte checks
+    // during the scan), citation counts only for scan-visible
+    // rows, raw verification in citation order. A GROUP BY over
+    // the lineage join would evaluate marker extraction per join
+    // row inside the sorter, where no deadline can interrupt it.
+    const markerSelect = plan.projectionBare.selectExprs.length
+      ? ", " + plan.projectionBare.selectExprs.join(", ") : "";
+    const stmt = db.prepare(`
+      SELECT id, substr(title, 1, 512) AS title, ${kindExpr}, ${creatorExpr}${markerSelect}
+      FROM dtus
+      ORDER BY id DESC
       LIMIT ?
-    `).all(cutoff, limit);
+    `);
+    const scanVisible = [];
+    let truncated = false;
+    let markerBytes = 0;
+    let windowBytes = 0;
+    let i = 0;
+    for (const r of stmt.iterate(budget.rows + 1)) {
+      if (i >= budget.rows) { truncated = true; break; }
+      if (windowBytes > DTU_VERIFY_WORK_BYTES) { truncated = true; break; }
+      // Deterministic scan caps only (rows/bytes/markers):
+      // truncated never flips on wall-clock timing.
+      i++;
+      windowBytes += r._blob_bytes || 0;
+      markerBytes += dtuMarkerBytes(r);
+      if (markerBytes > budget.maxMarkerBytes) { truncated = true; break; }
+      const cand = plan.projectionBare.candidate(r);
+      if (!privateDtuHiddenFrom(cand, viewer)) { scanVisible.push(r); continue; }
+      // Suspects join the citation ranking; raw verification in
+      // rank order decides, so a misread legit row can trend.
+      if (dtuScanSuspectLevel(cand, viewer) > 0) scanVisible.push(r);
+    }
+    const citations = new Map();
+    for (let sIdx = 0; sIdx < scanVisible.length; sIdx += 400) {
+      const chunk = scanVisible.slice(sIdx, sIdx + 400);
+      const rows = db.prepare(`
+        SELECT parent_id AS id, COUNT(*) AS citations
+        FROM royalty_lineage
+        WHERE created_at > datetime(?, 'unixepoch')
+          AND parent_id IN (${chunk.map(() => "?").join(",")})
+        GROUP BY parent_id
+      `).all(cutoff, ...chunk.map((r) => r.id));
+      for (const row of rows) citations.set(row.id, row.citations);
+    }
+    const ranked = scanVisible
+      .map((r) => ({ r, citations: citations.get(r.id) || 0 }))
+      .filter((x) => x.citations > 0)
+      .sort((a, b) => b.citations - a.citations
+        || String(b.r.id).localeCompare(String(a.r.id)));
+    const out = [];
+    if (windowBytes > DTU_VERIFY_WORK_BYTES) truncated = true;
+    const workBudget = dtuVerifyWorkBudget();
+    for (const { r, citations: n } of ranked) {
+      if (out.length >= limit) break;
+      const verified = plan.projectionBare.verify(db, r.id, { workBudget });
+      if (verified?._deadlineExceeded && out.length < limit) truncated = true;
+      if (!verified || privateDtuHiddenFrom(verified, viewer)) continue;
+      const keep = { id: r.id, citations: n, title: r.title, kind: r.kind };
+      if (viewer) keep.creator_id = r.creator_id;
+      out.push(keep);
+    }
+    if (truncated) out.truncated = true;
+    return out;
   } catch { return []; }
 }
 

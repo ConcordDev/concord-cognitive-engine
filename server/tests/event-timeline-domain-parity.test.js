@@ -34,6 +34,8 @@ let db;
 function seed() {
   db = new Database(":memory:");
   upMig169(db);
+  db.exec(`CREATE TABLE worlds (id TEXT, status TEXT, visibility TEXT, owner_id TEXT);
+    INSERT INTO worlds VALUES ('tunya','active',NULL,'p1'),('cyber','active',NULL,'vex');`);
   const now = Math.floor(Date.now() / 1000);
   // Spread a few rows over the last 24h across channels.
   const samples = [

@@ -20,6 +20,8 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import { randomBytes, createHash, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { makeActorActionCap } from "./agent-guardrails.js";
+import { realRequesterId } from "./dtu-read-access.js";
+import { discoverLensActions, shapeMcpResult, validateLensRunParams, LENS_RUN_PARAMS_MAX_BYTES } from "./mcp-public-tools.js";
 import { validateMcpToken, authServerMetadata, exchangeCode, issueAuthCode, normalizeMcpScope, isValidMcpRedirectUri, validateMcpClient } from "./mcp-oauth.js";
 import { dispatchOpsTool, validateOperatorKey, identifyOperatorKey, auditOpsGuardDenial, validateOpsToolArgs, isOpsActor, OPS_KEY_PREFIX, OPS_SCOPE } from "./ops-provisioning.js";
 import { storeMcpResultDownload } from "./mcp-result-downloads.js";
@@ -143,7 +145,11 @@ export function mcpCallGuard(tool, extra, cap = _mcpCap) {
   if (!tool?.opsTool && actor?.via === "ops_key") {
     return { allow: false, error: "operator_scope_only: this key can only use provisioning tools" };
   }
-  if (tool?.requiresAuth && !actor) {
+  // A placeholder userId ("anon" / ZWSP-spelled anon / "guest" /
+  // array or object variants) is not an authenticated actor, however
+  // it was stamped.
+  const realUserId = realRequesterId(actor?.userId);
+  if (tool?.requiresAuth && !realUserId) {
     return { allow: false, error: "authentication_required: connect with an authorized Concord token to use this tool" };
   }
   // Scope enforcement: a token granted only concord:read must not reach
@@ -158,7 +164,7 @@ export function mcpCallGuard(tool, extra, cap = _mcpCap) {
   }
   // Anonymous callers key by IP when the transport supplies one — keying by
   // session id let a caller reset the cap by re-initializing.
-  const callerId = actor?.userId || (extra?.ip ? `mcp:ip:${extra.ip}` : null) || extra?.sessionId || "mcp:anon";
+  const callerId = realUserId || (extra?.ip ? `mcp:ip:${extra.ip}` : null) || extra?.sessionId || "mcp:anon";
   if (!cap.tryConsume(callerId)) {
     return { allow: false, error: "rate_limited: too many MCP calls — slow down" };
   }
@@ -166,7 +172,9 @@ export function mcpCallGuard(tool, extra, cap = _mcpCap) {
 }
 
 
-// Allowlist of Concord macros to expose as MCP tools. Each entry
+// Allowlist of Concord macros to expose as MCP tools: 12 in total —
+// 10 anonymous read/compute tools plus 2 auth-required
+// (concord.event_timeline.recent, concord.dtu.create). Each entry
 // names the (domain, macro) and a human-readable wrapping. We
 // deliberately keep this conservative — destructive write paths and
 // admin-only macros are NOT exposed.
@@ -176,14 +184,12 @@ const EXPOSED_TOOLS = [
     description: "Discover deterministic calculations with required fields and units before running one.",
     domain: "recipes", macro: "list",
     inputSchema: { query: z.string().max(500).optional() },
-    requiresAuth: true,
   },
   {
     name: "concord.recipes.run",
     description: "Run a listed calculation. Report failed checks even when execution succeeds. Never invent missing inputs.",
     domain: "recipes", macro: "run",
     inputSchema: { recipe: z.string().min(1).max(200), inputs: z.record(z.string().max(200), z.unknown()).refine((v) => JSON.stringify(v).length <= 16384, "inputs too large") },
-    requiresAuth: true,
   },
   // Solver registry over the execution bridge (the same paths the
   // in-product agent uses). Authenticated; operator provisioning keys
@@ -222,20 +228,24 @@ const EXPOSED_TOOLS = [
     inputSchema: { query: z.string().min(1).max(4000).describe("Question to answer") },
   },
   {
-    name: "concord.web_search",
-    description: "Search the web (DuckDuckGo or SearxNG) for current information.",
-    domain: "tools", macro: "web_search",
-    inputSchema: { query: z.string().min(1).max(2000) },
+    name: "concord.lens.discover",
+    description: "Discover deterministic lens actions on the public allowlist. Optionally narrow to one domain.",
+    domain: "lens", macro: "discover", local: "lens_discover",
+    inputSchema: { domain: z.string().min(1).max(100).optional() },
   },
   {
-    name: "concord.lens.list",
-    description: "List Concord's 200+ lenses with their domains.",
-    domain: "lens", macro: "list",
-    inputSchema: {},
+    name: "concord.lens.run",
+    description: "Run one allowlisted deterministic lens action from concord.lens.discover. No model call, no writes.",
+    domain: "lens", macro: "run", local: "lens_run",
+    inputSchema: {
+      domain: z.string().min(1).max(100),
+      action: z.string().min(1).max(100),
+      params: z.record(z.string().max(200), z.unknown()).refine((v) => JSON.stringify(v).length <= LENS_RUN_PARAMS_MAX_BYTES, "params too large").optional(),
+    },
   },
   {
     name: "concord.event_timeline.recent",
-    description: "Recent substrate events (the unified event timeline).",
+    description: "Recent substrate events (the unified event timeline). Requires an authenticated Concord token.",
     domain: "event_timeline", macro: "recent",
     inputSchema: { limit: z.number().int().min(1).max(100).optional() },
     requiresAuth: true,
@@ -250,7 +260,7 @@ const EXPOSED_TOOLS = [
   // an agent reaching for it. Read-only + deterministic → safe for anonymous use.
   {
     name: "concord.verify",
-    description: "Verify a claim against its cited DTUs — a deterministic citation-resolution floor (catches fabricated citations) plus a multi-brain council judge. Returns a grounded/unsupported verdict with evidence. The 'substrate that verifies'.",
+    description: "Verify a claim against its cited DTUs. Anonymous: deterministic citation check only, saves nothing. Signed-in adds a council judge.",
     domain: "reason", macro: "verify",
     inputSchema: { claim: z.string().min(1).max(8000).describe("The claim to verify"), citations: z.array(z.string().min(1).max(200)).max(50).optional().describe("DTU ids that back the claim") },
   },
@@ -259,6 +269,12 @@ const EXPOSED_TOOLS = [
     description: "Exact symbolic computation (CAS): simplify, differentiate, or integrate an expression. Deterministic — compute, don't guess.",
     domain: "math", macro: "symbolicCompute",
     inputSchema: { expression: z.string().min(1).max(2000).describe("e.g. 'x^2 + 2*x + 1'"), operation: z.enum(["simplify", "differentiate", "integrate"]).optional().describe("simplify | differentiate | integrate"), variable: z.string().min(1).max(10).optional().describe("default 'x'") },
+  },
+  {
+    name: "concord.receipt.verify",
+    description: "Check a signed calculation receipt against the published public keys. Pure signature check, saves nothing.",
+    domain: "receipt", macro: "verify", local: "receipt_verify",
+    inputSchema: { receipt: z.record(z.string().max(200), z.unknown()) },
   },
   {
     name: "concord.dtu.create",
@@ -467,21 +483,36 @@ export function buildMcpServer({ runMacro, ctxFor, opsDeps }) {
             }
             return { content: [{ type: "text", text: guard.error }], isError: true };
           }
-          const result = t.opsTool
-            ? await dispatchOpsTool(ctx?.db, actor, t.name, args || {}, opsDeps || {})
-            : t.bridgeTool
-              ? await dispatchBridgeTool(t, args || {}, ctx, actor)
-              : await runMacro(t.domain, t.macro, args || {}, ctx);
-          const text = JSON.stringify(result);
+          let result;
+          if (t.opsTool) {
+            result = await dispatchOpsTool(ctx?.db, actor, t.name, args || {}, opsDeps || {});
+          } else if (t.bridgeTool) {
+            result = await dispatchBridgeTool(t, args || {}, ctx, actor);
+          } else if (t.local === "lens_discover") {
+            result = discoverLensActions(args?.domain);
+          } else if (t.local === "lens_run") {
+            const check = validateLensRunParams(args?.domain, args?.action, args.params || {});
+            result = check.ok
+              ? await runMacro(String(args.domain), String(args.action), args.params || {}, ctx)
+              : check;
+          } else if (t.local === "receipt_verify") {
+            const { verifyAttestation } = await import("./receipts/attest.js");
+            const verdict = verifyAttestation(args?.receipt);
+            result = { ok: verdict.valid === true, ...verdict };
+          } else {
+            result = await runMacro(t.domain, t.macro, args || {}, ctx);
+          }
+          const shaped = shapeMcpResult(t.name, result, actor);
+          const text = JSON.stringify(shaped);
           if (!text || text.length > 16_000) {
             const summary = text
-              ? summarizeLargeToolResult({ tool: t, result, text, actor, db: ctx?.db || null })
+              ? summarizeLargeToolResult({ tool: t, result: shaped, text, actor, db: ctx?.db || null })
               : { ok: false, error: "empty_tool_result" };
             return { content: [{ type: "text", text: JSON.stringify(summary) }], isError: !summary.ok };
           }
           return {
             content: [{ type: "text", text }],
-            isError: !result?.ok,
+            isError: !shaped?.ok,
           };
         } catch (err) {
           return {
@@ -509,7 +540,7 @@ export function buildMcpServer({ runMacro, ctxFor, opsDeps }) {
  */
 export function unreachableTools(canResolve) {
   if (typeof canResolve !== "function") return [];
-  return EXPOSED_TOOLS.filter((t) => !t.opsTool && !t.bridgeTool && !canResolve(t.domain, t.macro)).map((t) => t.name);
+  return EXPOSED_TOOLS.filter((t) => !t.opsTool && !t.bridgeTool && !t.local && !canResolve(t.domain, t.macro)).map((t) => t.name);
 }
 
 /**

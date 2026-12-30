@@ -32,6 +32,7 @@ import { recordTransaction, checkRefIdProcessed } from "../economy/ledger.js";
 import { moneyLive } from "../economy/money-gate.js";
 import { getFlag } from "./feature-flags.js";
 import { API_CONSTANTS } from "./api-billing-constants.js";
+import { realRequesterId } from "./dtu-read-access.js";
 
 const MACRO_REVENUE_ACCOUNT = "__platform_macro_revenue";
 
@@ -270,6 +271,22 @@ export function chargeMacroCall(db, ctx) {
  * with the macro response.
  */
 export function billMacroCall(db, ctx) {
+  // Anonymous free-tier dispatch is zero-save: no billing/log row is
+  // written for a caller with no real account and no API key. (Authed
+  // free-tier calls still log at cost 0; API-key calls still meter.)
+  // Placeholder variants (ZWSP anon, guest, array/object userId) are
+  // not a real account: zero-save, whatever apiKeyId claim rides along.
+  const realUser = realRequesterId(ctx.userId);
+  // No real account = zero-save, whatever apiKeyId claim rides along:
+  // an API-key call is metered under its owner's real user id.
+  if (!realUser) {
+    return {
+      recorded: { ok: false, reason: "skipped_anonymous" },
+      charged: { ok: false, reason: "skipped" },
+      category: categoryForMacro(ctx.domain, ctx.name),
+      freeAllowanceUsed: false,
+    };
+  }
   const category = categoryForMacro(ctx.domain, ctx.name);
   let cost = costForMacro(ctx.domain, ctx.name);
 

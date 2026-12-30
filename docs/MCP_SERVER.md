@@ -10,24 +10,34 @@ For the user-facing install flow (VS Code extension + MCP client config), use
 ## Endpoint
 - **Transport:** Streamable HTTP (JSON-RPC 2.0) at `POST/GET/DELETE /mcp`.
 - **Discovery:** `tools/list` after `initialize`, or `GET /mcp/catalog` for the curated names and auth flags. `GET /.well-known/oauth-protected-resource` publishes the RFC 9728 metadata.
-- **Auth:** anonymous read tools work without a token; write/personal tools require
+- **Auth:** anonymous read and compute tools work without a token (rate-limited per caller); write/personal tools require
   a Bearer token (OAuth 2.1 / RFC 9728 — the PRM doc names the authorization server).
 - **Rate limit:** per caller, `CONCORD_MCP_RATE` calls/min (default 60).
 
 ## Tools
+
+22 tools in total: 10 anonymous read/compute tools, plus 12 that require an
+authenticated token (`concord.event_timeline.recent`, `concord.dtu.create`,
+`concord.solver.list`, `concord.solver.solve`, and 8 operator provisioning
+tools, which are not listed in the table below).
+Anonymous calls save nothing: no DTU is minted, no billing/log row is
+written, and `concord.verify` runs its deterministic citation check only
+(the council judge and proof gate are signed-in features).
+
 | Tool | What it does | Auth |
 |---|---|---|
-| `concord.verify` | Verify a claim against its cited DTUs — deterministic citation floor + multi-brain council judge | no |
+| `concord.verify` | Verify a claim against its cited DTUs — anonymous: deterministic citation floor only, saves nothing; signed-in adds the council judge | no |
 | `concord.math` | Exact symbolic computation (CAS): simplify / differentiate / integrate | no |
 | `concord.dtu.search` | Semantic search over the DTU corpus | no |
 | `concord.expert_mode.answer` | Perplexity-style cited answer over the substrate | no |
-| `concord.web_search` | Web search (DuckDuckGo / SearxNG) | no |
-| `concord.lens.list` | List Concord's 200+ lenses | no |
-| `concord.event_timeline.recent` | Recent substrate events | no |
+| `concord.lens.discover` | Discover deterministic lens actions on the public allowlist | no |
+| `concord.lens.run` | Run one allowlisted deterministic lens action (no model call, no writes; per-action parameter bounds apply) | no |
+| `concord.receipt.verify` | Check a signed calculation receipt against the published public keys | no |
+| `concord.event_timeline.recent` | Recent substrate events (actor ids stripped for non-admin callers) | **yes** |
 | `concord.cross_world_effectiveness.explain` | Skill potency in a Concordia world | no |
 | `concord.dtu.create` | Mint a DTU into the substrate | **yes** |
-| `concord.recipes.list` | Find calculations and their input fields and units | **yes** |
-| `concord.recipes.run` | Compute a listed recipe and return its checks and receipt | **yes** |
+| `concord.recipes.list` | Find calculations and their input fields and units | no |
+| `concord.recipes.run` | Compute a listed recipe and return its checks and receipt | no |
 | `concord.solver.list` | List registered solvers with domain, fidelity, and screening flags | **yes** |
 | `concord.solver.solve` | Run one solver against a design IR or saved design; envelopes carry signed calc receipts | **yes** |
 

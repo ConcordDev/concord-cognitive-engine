@@ -381,22 +381,27 @@ function parseJsonArray(str) {
   } catch { return null; }
 }
 
-// Column set per-db handle. Migrations run at boot, before any protection
-// call, so a cached set cannot go stale in production; a test that ALTERs
-// `dtus` after a protection call on the same handle would need a fresh handle.
+// Column set per-db handle, schema signature re-read on every
+// call: a column added after the first protection call (ALTER
+// TABLE ... ADD COLUMN) invalidates the cached set instead of
+// reading through a stale plan.
 const _dtuColumnCache = new WeakMap();
 
 /** Available `dtus` columns, or null when the table is absent/unreadable. */
 function dtuTableColumns(db) {
   if (!db || typeof db.prepare !== "function") return null;
-  const cached = _dtuColumnCache.get(db);
-  if (cached) return cached;
   let cols;
   try {
     cols = new Set(db.prepare("PRAGMA table_info(dtus)").all().map((r) => r.name));
   } catch { return null; }
-  if (!cols.size) return null;
-  _dtuColumnCache.set(db, cols);
+  if (!cols.size) {
+    _dtuColumnCache.delete(db);
+    return null;
+  }
+  const signature = [...cols].sort().join("\u0001");
+  const cached = _dtuColumnCache.get(db);
+  if (cached && cached.signature === signature) return cached.cols;
+  _dtuColumnCache.set(db, { signature, cols });
   return cols;
 }
 

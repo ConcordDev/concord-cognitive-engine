@@ -21,8 +21,8 @@ allowlisted macros as native tools:
   inside the editor.
 - `concord.dtu.search` — search your knowledge substrate from the
   command palette.
-- `concord.web_search` — DuckDuckGo / SearxNG via Concord.
-- `concord.lens.list` — discover Concord's 200+ lens domains.
+- `concord.lens.discover` — discover deterministic lens actions on the public allowlist.
+- `concord.lens.run` — run one allowlisted deterministic lens action.
 - `concord.event_timeline.recent` — see Concord's realtime substrate
   events without leaving the IDE.
 - `concord.cross_world_effectiveness.explain` — Concordia world physics
@@ -140,7 +140,7 @@ Zed's Assistant panel supports MCP via `settings.json`:
   question that needs cited research → `@concord expert_mode answer`
   inside Cursor's composer.
 - "Build code against Concord's APIs locally." Cursor pulls
-  `concord.lens.list` to know what surfaces exist; suggests calls.
+  `concord.lens.discover` to know what actions exist; suggests calls.
 - "Operate Concord from terminal AI." Claude Desktop / Codex CLI can
   drive Concord macros end-to-end without opening a browser.
 
