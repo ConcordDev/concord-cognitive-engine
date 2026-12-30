@@ -283,7 +283,7 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
     collectDecl(sf);
     importedNames.forEach(n => fnNames.add(n));
     paramNames.forEach(n => {
-      if (/(Data|Nodes|Record|Entry|Lookup|Table|Dict|Registry)$/
+      if (/(Data|Nodes|Record|Entry|Lookup|Table|Dict|Registry|Graph|Buffer|Renderer|Uniforms|Position|Attributes|Transform)$/
         .test(n)) return;
       if (!['accessor', 'json', 'bytes', 'positions', 'indices',
         'textures', 'materials', 'children', 'nodes', 'buffers',
@@ -332,9 +332,29 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
               && fnNames.has(e.expression.text))))
         || e.getChildren().some(containsElem);
       if (ts.isVariableDeclaration(n) && n.initializer
-        && ts.isElementAccessExpression(n.initializer)
-        && ts.isIdentifier(n.name)) {
-        extractedNames.add(n.name.text);
+        && (ts.isElementAccessExpression(n.initializer)
+          || (ts.isIdentifier(n.initializer)
+            && extractedNames.has(n.initializer.text))
+          || (ts.isObjectLiteralExpression(n.initializer)
+            && n.initializer.properties.some(pr =>
+              ts.isPropertyAssignment(pr)
+              && ts.isElementAccessExpression(pr.initializer)))))
+      {
+        const collectExtracted = (name: ts.BindingName): void => {
+          if (ts.isIdentifier(name)) extractedNames.add(name.text);
+          else name.elements.forEach(el => {
+            if (ts.isBindingElement(el)) collectExtracted(el.name);
+          });
+        };
+        collectExtracted(n.name);
+      }
+      if (ts.isBinaryExpression(n)
+        && n.operatorToken.kind === ts.SyntaxKind.EqualsToken
+        && ts.isIdentifier(n.left)
+        && (ts.isElementAccessExpression(n.right)
+          || (ts.isIdentifier(n.right)
+            && extractedNames.has(n.right.text)))) {
+        extractedNames.add(n.left.text);
       }
       if (ts.isVariableDeclaration(n) && n.initializer
         && containsElem(n.initializer)) {
@@ -426,8 +446,20 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
         || (ts.isNonNullExpression(e) && timerDeep(e.expression))
         || (ts.isSatisfiesExpression(e) && timerDeep(e.expression))
         || (ts.isCallExpression(e)
-          && ts.isIdentifier(e.expression)
           && e.arguments.some(timerDeep))
+        || (ts.isPropertyAccessExpression(e)
+          && timerDeep(e.expression))
+        || (ts.isElementAccessExpression(e)
+          && (timerDeep(e.expression)
+            || (ts.isNoSubstitutionTemplateLiteral(
+              e.argumentExpression)
+              && ['setTimeout', 'setInterval'].includes(
+                e.argumentExpression.text))
+            || (ts.isStringLiteral(e.argumentExpression)
+              && ['setTimeout', 'setInterval'].includes(
+                e.argumentExpression.text))))
+        || (ts.isNewExpression(e)
+          && e.arguments?.some(timerDeep))
         || (ts.isParenthesizedExpression(e) && timerDeep(e.expression))
         || (ts.isAsExpression(e) && timerDeep(e.expression))
         || (ts.isCallExpression(e)
@@ -461,11 +493,32 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
         && timerDeep(n.initializer) && ts.isIdentifier(n.name)) {
         timerNames.add(n.name.text);
       }
-      if (ts.isForOfStatement(n) && timerDeep(n.expression)
-        && ts.isVariableDeclarationList(n.initializer)) {
-        n.initializer.declarations.forEach(d => {
-          if (ts.isIdentifier(d.name)) timerNames.add(d.name.text);
-        });
+      if (ts.isForOfStatement(n) && timerDeep(n.expression)) {
+        const collectFor = (name: ts.Node): void => {
+          if (ts.isIdentifier(name)) timerNames.add(name.text);
+          else name.forEachChild(collectFor);
+        };
+        collectFor(n.initializer);
+      }
+      if (ts.isBinaryExpression(n)
+        && [ts.SyntaxKind.BarBarEqualsToken,
+          ts.SyntaxKind.AmpersandAmpersandEqualsToken,
+          ts.SyntaxKind.QuestionQuestionEqualsToken].includes(
+          n.operatorToken.kind)
+        && ts.isIdentifier(n.left) && timerDeep(n.right)) {
+        timerNames.add(n.left.text);
+      }
+      if (ts.isReturnStatement(n) && n.expression
+        && timerDeep(n.expression)) {
+        timerNames.add('__timerReturn');
+      }
+      if (ts.isPropertyAssignment(n) && timerDeep(n.initializer)
+        && ts.isIdentifier(n.name)) {
+        timerNames.add(n.name.text);
+      }
+      if (ts.isPropertyDeclaration(n) && n.initializer
+        && timerDeep(n.initializer) && ts.isIdentifier(n.name)) {
+        timerNames.add(n.name.text);
       }
       if (ts.isBinaryExpression(n)
         && n.operatorToken.kind === ts.SyntaxKind.EqualsToken
@@ -729,7 +782,7 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
               && ts.isIdentifier(argInner.expression.expression)
               && argInner.expression.expression.text === 'Math')
             && !(ts.isIdentifier(argInner.expression)
-              && ['textureKeyFor', 'keyFor'].includes(
+              && ['textureKeyFor', 'keyFor', 'textureIndexFor'].includes(
                 argInner.expression.text)
               && ts.isIdentifier(node.expression)
               && ['textures', 'materials'].includes(
@@ -861,11 +914,20 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
         && ['__proto__', 'prototype'].includes(node.name.text)) {
         ok = false; return;
       }
-      if (ts.isCallExpression(node)
-        && ts.isIdentifier(node.expression)
-        && extractedNames.has(node.expression.text)
-        && node.arguments.length
-        && ts.isStringLiteral(node.arguments[0])) {
+      if ((ts.isCallExpression(node) || ts.isNewExpression(node))
+        && ((ts.isIdentifier(node.expression)
+            && extractedNames.has(node.expression.text))
+          || (ts.isPropertyAccessExpression(node.expression)
+            && ['call', 'apply', 'bind'].includes(
+              node.expression.name.text)
+            && ts.isIdentifier(node.expression.expression)
+            && extractedNames.has(
+              node.expression.expression.text)))
+        && node.arguments?.length
+        && !ts.isArrowFunction(node.arguments[0])
+        && !ts.isFunctionExpression(node.arguments[0])
+        && !(ts.isIdentifier(node.expression)
+          && node.expression.text === 'handler')) {
         ok = false; return;
       }
       if (ts.isTaggedTemplateExpression(node)
