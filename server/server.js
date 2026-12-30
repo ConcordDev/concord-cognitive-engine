@@ -327,6 +327,16 @@ registerHeartbeat("district-snapshot", {
   scope: "global",
 });
 
+// Overnight research: advance queued per-user research jobs a bounded
+// number per tick. Extractive synthesis needs no model route, so this
+// runs unattended; CONCORD_OVERNIGHT_RESEARCH=0 disables it.
+import { runOvernightResearchDue } from "./lib/research/overnight.js";
+registerHeartbeat("overnight-research", {
+  frequency: 5,
+  handler: ({ db }) => runOvernightResearchDue({ db }),
+  scope: "global",
+});
+
 // Theme 2 (game-feel pass): boid steering for spawned fauna so creatures
 // flock/herd/scatter rather than sitting where the spawner placed them.
 // Frequency 4 (~60s) = visibly responsive without churning the DB.
@@ -7159,6 +7169,9 @@ if (!DB_AVAILABLE) {
 if (db && !READ_REPLICA) {
   try {
     const migrationResult = await runSchemaMigrations(db);
+    // runMigrations reports failure via { error } rather than throwing;
+    // surface it so the production-fatal path below actually fires.
+    if (migrationResult.error) throw new Error(migrationResult.error);
     structuredLog("info", "schema_migration_complete", { currentVersion: migrationResult.currentVersion, appliedCount: migrationResult.appliedCount });
   } catch (e) {
     console.error("[Concord] Migration failed:", e.message);
@@ -9159,6 +9172,14 @@ function authMiddleware(req, res, next) {
   // signed calc artifact, no user data. Rate limit: read.receipt-keys.
   // /api/receipts/keys serves the same document as /.well-known/concord-receipt-keys.json.
   if (req.method === "GET" && /^\/api\/receipts\/(?:keys|[A-Za-z0-9_-]{8,80})$/.test(req.path)) return next();
+  // Signed MCP result download. GET/HEAD only, exact one-segment shape
+  // (optional trailing slash, matching the router); the HMAC signature
+  // in the query is the credential, verified in the handler
+  // (routes/mcp-downloads.js). Unconditional so a stale Authorization
+  // header cannot turn a valid link into a 401. DELETE on the same
+  // path (owner revocation) is deliberately NOT exempt: it runs the
+  // normal auth pipeline and requireAuth in the router.
+  if ((req.method === "GET" || req.method === "HEAD") && /^\/api\/mcp\/downloads\/mdl_[a-f0-9]{32}\/?$/.test(req.path)) return next();
   // Gate 1 POST bypass: ActivityPub inbox. Per W3C AP §7 federated peers
   // POST activities here without any local auth — authentication is the
   // HTTP-Signature on the request, verified by the inbox handler itself
@@ -10843,6 +10864,9 @@ const _BOT_UA_RE = /\b(bot|crawler|spider|scraper|python-requests|aiohttp|httpx|
 // can interop with the wider Fediverse.
 const _AP_PUBLIC_RE = /^\/api\/federation\/users\/[^/]+(?:\/(inbox|outbox|followers|following))?$/;
 const _RECEIPT_PUBLIC_RE = /^(?:GET|HEAD) \/api\/receipts\/(?:keys|[A-Za-z0-9_-]{8,80})$|^POST \/api\/receipts\/verify$/;
+// Signed MCP result downloads are fetched by agents and scripts; the
+// HMAC in the query is the credential. Exact shape only.
+const _MCP_DOWNLOAD_RE = /^(?:GET|HEAD) \/api\/mcp\/downloads\/mdl_[a-f0-9]{32}\/?$/;
 // Concord Agents credentialed automation: exact shapes only. Gateway
 // secret / scoped credential verified in handler; public link GETs.
 const _AGENT_GATEWAY_RE = /^POST \/api\/concord-agents\/(?:gateway\/(?:message|reply|escalation)|mcp)$|^(?:GET|HEAD) (?:\/a\/[a-z0-9][a-z0-9-]{0,63}|\/api\/concord-agents\/public\/[a-z0-9][a-z0-9-]{0,63}(?:\/qr\.(?:svg|png))?)$/;
@@ -10856,6 +10880,7 @@ function botGuardMiddleware(req, res, next) {
   // python-requests, CI). Exact shapes only; normal rate limiting still applies
   // (read.receipt-keys / write.receipt-verify). /sheet is NOT exempt.
   if (_RECEIPT_PUBLIC_RE.test(req.method + " " + req.path)) return next();
+  if (_MCP_DOWNLOAD_RE.test(req.method + " " + req.path)) return next();
   if (_AGENT_GATEWAY_RE.test(req.method + " " + req.path)) return next();
   // INC-72: inbound ingest webhooks are sent by external automation (Zapier,
   // cron jobs, curl). The 32-hex token in the exact route is the credential.
@@ -43921,6 +43946,15 @@ app.use(createReceiptRouter({
   verifyLimit: perEndpointRateLimit("write.receipt-verify"),
   db,
 }));
+// Signed download of large MCP tool results (HMAC in query is the
+// credential; payload stored in SQL, see lib/mcp-result-downloads.js).
+import createMcpDownloadRouter from "./routes/mcp-downloads.js";
+app.use(createMcpDownloadRouter({
+  readLimit: perEndpointRateLimit("read.mcp-downloads"),
+  writeLimit: perEndpointRateLimit("write.mcp-downloads"),
+  requireAuth,
+  db,
+}));
 // ConKay free-text NLP → design intent → FEA/partMesh mesh arrays (v1 apply_mesh path)
 import createConkayDesignRouter from "./routes/conkay-design.js";
 app.use("/api/conkay", createConkayDesignRouter({ requireAuth, db }));
@@ -44025,10 +44059,10 @@ function _pluginGalleryAuthorReputation(authorId) {
 // See server/lib/mcp-tools.js for tool implementations.
 // These endpoints let external tools (Claude Code etc.) query the DTU store
 // via a minimal MCP-shaped HTTP API.
-import { MCP_TOOLS, callMCPTool } from "./lib/mcp-tools.js";
+import { MCP_TOOLS, callMCPTool, listMcpTools } from "./lib/mcp-tools.js";
 import { MCP_TOOLS_LOCAL_OR_REAL_AUTH } from "./lib/mcp-local-guard.js";
 
-app.get("/mcp/tools", (_req, res) => {
+app.get("/mcp/tools", (req, res) => {
   // Per-tool tier marking (discovery-fixes spec §2): each tool's `auth`
   // is COMPUTED here from the enforcement sets themselves — the
   // real-auth set defined below and the local-or-real set in
@@ -44036,9 +44070,15 @@ app.get("/mcp/tools", (_req, res) => {
   // the gates and cannot drift from them. "real" = a real resolved user
   // is required; "local" = on-host caller or real auth; "anonymous" =
   // callable under the public MCP bypass, by design.
+  const brief = req.query.brief === "1" || req.query.brief === "true";
+  const maxTools = Number(req.query.max_tools) > 0 ? Number(req.query.max_tools) : Infinity;
+  const maxChars = Number(req.query.max_chars) > 0 ? Number(req.query.max_chars) : Infinity;
+  const listed = listMcpTools({ brief, maxTools, maxChars });
   res.json({
     ok: true,
-    tools: MCP_TOOLS.map((t) => ({
+    total: listed.total,
+    truncated: listed.truncated,
+    tools: listed.tools.map((t) => ({
       ...t,
       auth: MCP_TOOLS_REQUIRE_REAL_AUTH.has(t.name)
         ? "real"
@@ -44075,6 +44115,8 @@ const MCP_TOOLS_REQUIRE_REAL_AUTH = new Set([
   // Hermes (or any caller) must present a real resolved identity.
   "run_lens_action",
   "list_lens_actions",
+  "tool_undo_list",
+  "tool_undo",
   "list_recipes",
   "run_recipe",
   "conkay_solve",
