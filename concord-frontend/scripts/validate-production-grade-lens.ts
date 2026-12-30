@@ -266,6 +266,7 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
       'requestAnimationFrame', 'cancelAnimationFrame',
       'getComputedStyle', 'matchMedia', 'scrollTo', 'print']);
     const timerNames = new Set<string>();
+    const extractedNames = new Set<string>();
     const importedNames = new Set<string>();
     const paramNames = new Set<string>();
     const collectDecl = (n: ts.Node): void => {
@@ -282,6 +283,8 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
     collectDecl(sf);
     importedNames.forEach(n => fnNames.add(n));
     paramNames.forEach(n => {
+      if (/(Data|Nodes|Record|Entry|Lookup|Table|Dict|Registry)$/
+        .test(n)) return;
       if (!['accessor', 'json', 'bytes', 'positions', 'indices',
         'textures', 'materials', 'children', 'nodes', 'buffers',
         'items', 'records', 'values', 'entries', 'keys', 'props',
@@ -328,6 +331,11 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
             || (ts.isIdentifier(e.expression)
               && fnNames.has(e.expression.text))))
         || e.getChildren().some(containsElem);
+      if (ts.isVariableDeclaration(n) && n.initializer
+        && ts.isElementAccessExpression(n.initializer)
+        && ts.isIdentifier(n.name)) {
+        extractedNames.add(n.name.text);
+      }
       if (ts.isVariableDeclaration(n) && n.initializer
         && containsElem(n.initializer)) {
         const collectNames = (name: ts.BindingName): void => {
@@ -409,6 +417,17 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
             e.argumentExpression.text));
       const timerDeep = (e: ts.Node): boolean =>
         timerValued(e)
+        || (ts.isIdentifier(e) && timerNames.has(e.text))
+        || (ts.isConditionalExpression(e)
+          && (timerDeep(e.whenTrue) || timerDeep(e.whenFalse)))
+        || (ts.isBinaryExpression(e)
+          && (timerDeep(e.left) || timerDeep(e.right)))
+        || (ts.isAwaitExpression(e) && timerDeep(e.expression))
+        || (ts.isNonNullExpression(e) && timerDeep(e.expression))
+        || (ts.isSatisfiesExpression(e) && timerDeep(e.expression))
+        || (ts.isCallExpression(e)
+          && ts.isIdentifier(e.expression)
+          && e.arguments.some(timerDeep))
         || (ts.isParenthesizedExpression(e) && timerDeep(e.expression))
         || (ts.isAsExpression(e) && timerDeep(e.expression))
         || (ts.isCallExpression(e)
@@ -441,6 +460,34 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
       if (ts.isParameter(n) && n.initializer
         && timerDeep(n.initializer) && ts.isIdentifier(n.name)) {
         timerNames.add(n.name.text);
+      }
+      if (ts.isForOfStatement(n) && timerDeep(n.expression)
+        && ts.isVariableDeclarationList(n.initializer)) {
+        n.initializer.declarations.forEach(d => {
+          if (ts.isIdentifier(d.name)) timerNames.add(d.name.text);
+        });
+      }
+      if (ts.isBinaryExpression(n)
+        && n.operatorToken.kind === ts.SyntaxKind.EqualsToken
+        && ts.isArrayLiteralExpression(n.left)
+        && timerDeep(n.right)) {
+        n.left.elements.forEach(el => {
+          if (ts.isIdentifier(el)) timerNames.add(el.text);
+        });
+      }
+      if (ts.isBinaryExpression(n)
+        && n.operatorToken.kind === ts.SyntaxKind.EqualsToken
+        && ts.isObjectLiteralExpression(n.left)
+        && timerDeep(n.right)) {
+        n.left.properties.forEach(pr => {
+          if (ts.isPropertyAssignment(pr)
+            && ts.isIdentifier(pr.initializer)) {
+            timerNames.add(pr.initializer.text);
+          }
+          if (ts.isShorthandPropertyAssignment(pr)) {
+            timerNames.add(pr.name.text);
+          }
+        });
       }
       if (ts.isNamespaceImport(n)) fnNames.add(n.name.text);
       if (ts.isImportClause(n) && n.name) fnNames.add(n.name.text);
@@ -672,15 +719,21 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
               && ts.isIdentifier(node.expression)
               && ['positions', 'indices', 'out', 'bytes',
                 'vertices', 'colors', 'normals', 'uvs'].includes(
-                node.expression.text)))
+                node.expression.text))
+            && !(ts.isIdentifier(argInner.left)
+              && ts.isIdentifier(argInner.right)
+              && /(index|offset|length|count|size)/i.test(
+                argInner.left.text + argInner.right.text)))
           || (ts.isCallExpression(argInner)
             && !(ts.isPropertyAccessExpression(argInner.expression)
               && ts.isIdentifier(argInner.expression.expression)
               && argInner.expression.expression.text === 'Math')
             && !(ts.isIdentifier(argInner.expression)
-              && argInner.expression.text === 'textureKeyFor'
+              && ['textureKeyFor', 'keyFor'].includes(
+                argInner.expression.text)
               && ts.isIdentifier(node.expression)
-              && node.expression.text === 'textures'))) {
+              && ['textures', 'materials'].includes(
+                node.expression.text)))) {
           ok = false; return;
         }
         if (ts.isIdentifier(argInner)) {
@@ -784,6 +837,13 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
         ok = false; return;
       }
       if (ts.isPropertyAssignment(node)
+        && ts.isComputedPropertyName(node.name)
+        && ancestors.some(a => ts.isBinaryExpression(a)
+          && a.operatorToken.kind === ts.SyntaxKind.EqualsToken
+          && ts.isObjectLiteralExpression(a.left))) {
+        ok = false; return;
+      }
+      if (ts.isPropertyAssignment(node)
         && ['eval', 'Function', 'setTimeout', 'setInterval',
           'constructor'].includes(
           node.name.getText(sf).replace(/['"]/g, ''))
@@ -799,6 +859,13 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
       }
       if (ts.isPropertyAccessExpression(node)
         && ['__proto__', 'prototype'].includes(node.name.text)) {
+        ok = false; return;
+      }
+      if (ts.isCallExpression(node)
+        && ts.isIdentifier(node.expression)
+        && extractedNames.has(node.expression.text)
+        && node.arguments.length
+        && ts.isStringLiteral(node.arguments[0])) {
         ok = false; return;
       }
       if (ts.isTaggedTemplateExpression(node)
@@ -832,7 +899,12 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
               || (['run', 'execute'].includes(
                 node.expression.name.text)
                 && node.arguments.length
-                && ts.isStringLiteral(node.arguments[0]))))
+                && ts.isStringLiteral(node.arguments[0]))
+              || (['apply', 'call'].includes(
+                node.expression.name.text)
+                && ts.isIdentifier(node.expression.expression)
+                && timerNames.has(
+                  node.expression.expression.text))))
           || (ts.isParenthesizedExpression(node.expression)
             || ts.isAsExpression(node.expression)
             || ts.isNonNullExpression(node.expression)))

@@ -4537,7 +4537,7 @@ function _redactTextIdentityInner(text) {
   // separator runs, so a punctuated identity value consumes
   // whole, while a following pair key after a separator stays
   // a pair of its own (bad_signature/count:3).
-  const pairRe = /(["']?)(valid|reason|count|observer[_-]?location)\1(\s*(?::=|==|===|::|:==|=>|->|:->|[:=~-])\s*)(["']?)[[({<}]*\s*["']?([+-]{0,3}\s*\d+(?:,\d+)*(?:\.\d+)?(?:[eE][+-]?\d+)?(?![\p{L}\p{N}_-])|[+-]{0,3}\s*\.\d+(?:[eE][+-]?\d*)?(?![\p{L}\p{N}_-])|[+-]{0,3}[\p{L}\p{N}](?:(?!(?:valid|reason|count|observer[_-]?location)\s*[:=])[\p{L}\p{N}\p{M}_-])*(?:[^\p{L}\p{N}\s;]+(?![\p{L}][\p{L}\p{N}_-]*\s*[:=])[\p{L}\p{N}](?:(?![\p{L}][\p{L}\p{N}_-]*\s*[:=])[\p{L}\p{N}\p{M}_-])*)*)\4/giu;
+  const pairRe = /(["']?)(valid|reason|count|observer[_-]?location)\1(\s*(?::=|==|===|::|:==|=>|->|:->|[:=~-])\s*)(["']?)[[({<>\]}]*\s*["']?([+-]{0,3}\s*\d+(?:,\d+)*(?:\.\d+)?(?:[eE][+-]?\d+)?(?![\p{L}\p{N}_-])|[+-]{0,3}\s*\.\d+(?:[eE][+-]?\d*)?(?![\p{L}\p{N}_-])|[+-]{0,3}[\p{L}\p{N}](?:(?!(?:valid|reason|count|observer[_-]?location)\s*[:=])[\p{L}\p{N}\p{M}_-])*(?:[^\p{L}\p{N}\s;]+(?![\p{L}][\p{L}\p{N}_-]*\s*[:=])[\p{L}\p{N}](?:(?![\p{L}][\p{L}\p{N}_-]*\s*[:=])[\p{L}\p{N}\p{M}_-])*)*)\4/giu;
   const _unicodeLegit = new Set(["café", "résumé", "naïve",
     "piñata", "façade", "déjà", "voilà", "crème", "brûlée"]);
   const legitWord = (w) => w === w.toLowerCase()
@@ -4985,35 +4985,50 @@ function _redactTextIdentityInner(text) {
           && !_PROSE.includes(extra[1].toLowerCase())) {
           pos += extra[0].length;
         }
-      } else if (fieldTail && (fieldTail[5] || fieldTail[6]
-          || fieldTail[7])
-        && [fieldTail[5], fieldTail[6], fieldTail[7]].some((w) => w
-          && nameWord(w) && !legitWord(w.toLowerCase())
-          && !_PROSE.includes(w.toLowerCase())
-          && !_MONTHS.includes(w.toLowerCase()))
-        && !["valid","reason","count","observerlocation","owner",
-          "author","creator","sender","member","user","actor",
-          "username","handle","email","name","id"].includes(
-          fieldTail[2].toLowerCase().replace(/[^a-z]/g, ""))
+      } else if (fieldTail
+        && ["title","status","month","page","hello","summary",
+          "note","label","type","kind","category","season",
+          "date"].includes(fieldTail[2].toLowerCase())
         && (legitWord(fieldTail[3].toLowerCase())
           || _MONTHS.includes(fieldTail[3].toLowerCase())
-          || /^\d+$/.test(fieldTail[3]))
-        && nameWord(fieldTail[5])
-        && !legitWord(fieldTail[5].toLowerCase())
-        && !_PROSE.includes(fieldTail[5].toLowerCase())) {
-        out += text.slice(pos, pos + fieldTail[0]
-          .lastIndexOf(fieldTail[5])) + "[redacted]";
-        pos += fieldTail[0].length;
-      } else if (fieldTail) {
-        const rest = text.slice(pos + fieldTail[0].length);
-        const shield = /^\s+([A-Za-z]+)(?:\s+([A-Za-z]+))?/.exec(rest);
-        if (shield && nameWord(shield[1])
-          && !legitWord(shield[1].toLowerCase())
-          && !_PROSE.includes(shield[1].toLowerCase())
-          && !_MONTHS.includes(shield[1].toLowerCase())) {
-          out += text.slice(pos, pos + fieldTail[0].length)
-            + " [redacted]";
-          pos += fieldTail[0].length + shield[0].length;
+          || /^\d+$/.test(fieldTail[3]))) {
+        const restStart = pos + fieldTail[0].length;
+        const rest = text.slice(restStart);
+        const words = [...rest.matchAll(/[A-Za-z]+/g)];
+        const firstUnknown = words.find((w) => nameWord(w[0])
+          && !["valid","reason","count","observerlocation","title",
+            "status","month","page","owner","author"].includes(
+            w[0].toLowerCase())
+          && rest[w.index + w[0].length] !== ":"
+          && !rest.slice(0, w.index).includes(":") 
+          && !legitWord(w[0].toLowerCase())
+          && !_PROSE.includes(w[0].toLowerCase())
+          && !_MONTHS.includes(w[0].toLowerCase()));
+        // Also unknown words inside captured extra groups.
+        const groupUnknown = [fieldTail[5], fieldTail[6],
+          fieldTail[7]].find((w) => w && nameWord(w)
+          && !legitWord(w.toLowerCase())
+          && !_PROSE.includes(w.toLowerCase())
+          && !_MONTHS.includes(w.toLowerCase())
+          && !["valid","reason","count","observerlocation","title",
+            "status","month","page","owner","author"].includes(
+            w.toLowerCase()));
+        if (groupUnknown) {
+          out += text.slice(pos, pos + fieldTail[0]
+            .lastIndexOf(groupUnknown)) + "[redacted]";
+          pos += fieldTail[0].length;
+          let extra;
+          while ((extra = /^\s+([A-Za-z]+)/.exec(text.slice(pos)))
+            && nameWord(extra[1])
+            && !legitWord(extra[1].toLowerCase())
+            && !_PROSE.includes(extra[1].toLowerCase())) {
+            pos += extra[0].length;
+          }
+        } else if (firstUnknown) {
+          out += text.slice(pos, restStart + firstUnknown.index)
+            + "[redacted]";
+          pos = restStart + firstUnknown.index
+            + firstUnknown[0].length;
           let extra;
           while ((extra = /^\s+([A-Za-z]+)/.exec(text.slice(pos)))
             && nameWord(extra[1])
@@ -5771,7 +5786,7 @@ export function stripIdentityFields(value, { providerKeys = false, actorForms = 
       if (linked !== text && !/[{]/.test(text)) { return linked; }
       text = linked;
     }
-    if (/\b(?:valid|reason|count|observer[_-]?location)\s*[:=]\s*[[({<]/i
+    if (/\b(?:valid|reason|count|observer[_-]?location)\s*[:=]\s*[[({<>}\]]/i
       .test(text)) {
       return _redactTextIdentity(text);
     }

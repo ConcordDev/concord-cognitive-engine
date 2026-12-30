@@ -500,6 +500,17 @@ describe("result shaping", () => {
         && !/priya|nair/.test(out), `${t} => ${out}`);
     }
   });
+  it("cure16: shield depth and bracket pairs redact", () => {
+    for (const t of [
+      "count: 3 title: hello world today priya nair",
+      "count: 3 title: hello world priya",
+      "count: }[3]{ priya nair"]) {
+      const out = shapeMcpResult("concord.dtu.search",
+        { text: t }, null).text;
+      assert.ok(out.includes("[redacted]")
+        && !/priya|nair/.test(out), `${t} => ${out}`);
+    }
+  });
   it("placeholder exhaustion never disables pair protection", () => {
     // Every fixed placeholder present as decoy text: the legit
     // value-checked pairs still protect and restore, and the
