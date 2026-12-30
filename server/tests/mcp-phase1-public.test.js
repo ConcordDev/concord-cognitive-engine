@@ -362,6 +362,28 @@ describe("result shaping", () => {
       { observerLocation: getter }, null).observerLocation,
       { lat: 1, lon: 2 });
   });
+  it("cure6: unlisted names redact, month prose survives", () => {
+    for (const t of ["count: 3 alice bob", "count: 3 Alice Bob",
+      "count: 3 items smith today", "count: 3 /users/victim",
+      "count: 3 _victim", "count: 3 j. smith",
+      "count: 3 victim: smith"]) {
+      const out = shapeMcpResult("concord.dtu.search",
+        { text: t }, null).text;
+      assert.ok(out.includes("[redacted]")
+        && !/alice|smith|victim/i.test(out), `${t} => ${out}`);
+    }
+    for (const t of ["count: 3 may flowers bloom",
+      "count: 3 brown bears sleep", "count: 3 king crab legs",
+      "count: 3 next-page: 2", "count: .5 items",
+      "reason: bad_signature;alice"]) {
+      const out = shapeMcpResult("concord.dtu.search",
+        { text: t }, null).text;
+      assert.ok(!out.includes("bad_signature;alice")
+        && (t.includes("bad_signature")
+          ? out.startsWith("reason: bad_signature;")
+          : out === t), `${t} => ${out}`);
+    }
+  });
   it("placeholder exhaustion never disables pair protection", () => {
     // Every fixed placeholder present as decoy text: the legit
     // value-checked pairs still protect and restore, and the
