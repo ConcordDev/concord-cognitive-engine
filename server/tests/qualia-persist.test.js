@@ -212,6 +212,21 @@ describe("qualia persist: prepared once, one transaction per chunk, yields betwe
     delete globalThis.qualiaEngine; db.close();
   });
 
+  it("writes only what changed since the last save (3,000 entities were 29,000 rows every 15 minutes)", async () => {
+    const db = fresh(); const m = mkEngine(400, 5); globalThis.qualiaEngine = m.engine;
+    assert.equal((await persistQualiaStateAsync(db)).persisted, 2000);
+    const writes = () => db.prepare("SELECT total_changes() n").get().n; const before = writes(); m.snapshotted.length = 0;
+    assert.equal((await persistQualiaStateAsync(db)).persisted, 0);
+    assert.equal(writes(), before, "nothing moved, nothing written");
+    assert.deepEqual(m.snapshotted, []);
+    assert.equal(getQualiaPersistMetrics().lastReason, "unchanged");
+    m.snap.e7["os1.ch1"] += 0.001;
+    assert.equal((await persistQualiaStateAsync(db)).persisted, 1, "even a small move is saved");
+    assert.deepEqual(m.snapshotted, ["e7"]);
+    assert.equal(db.prepare("SELECT value FROM qualia_state WHERE entity_id = 'e7' AND channel = 'os1.ch1'").get().value, m.snap.e7["os1.ch1"]);
+    delete globalThis.qualiaEngine; db.close();
+  });
+
   it("no retained heap across 3 consecutive runs (needs --expose-gc; skipped otherwise)", async (t) => {
     if (typeof global.gc !== "function") return t.skip("run with node --expose-gc");
     const db = fresh(); globalThis.qualiaEngine = mkEngine(1500, 12).engine;

@@ -111,6 +111,10 @@ describe("job groups", () => {
     assert.equal(new Set(all).size, all.length);
   });
 
+  it("jobs that only make sense inside Concordia wait for the world group", () => {
+    for (const id of ["embodied-dream-cycle", "world-health-monitor", "faction-strategy-cycle"]) assert.equal(heartbeatGroupOf(id), "world", id);
+  });
+
   it("only the groups that are on run; an unlisted job waits until nothing is held back", async () => {
     for (const id of ["realtime-feeds", "scheduled-posts", "wallet-schedule-sweep", "unlisted-job"]) job(id, 2);
     spreadHeartbeats();

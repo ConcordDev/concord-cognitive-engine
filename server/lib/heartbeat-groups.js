@@ -18,9 +18,9 @@ export const HEARTBEAT_GROUPS = {
     privacy-retention-sweep draft-gc-cycle trace-fabric-prune ingest-quality-prune compression-audit-prune
     player-signs-cleanup foundry-preview-cleanup world-markers-cleanup corpse-cleanup eco-expiry-sweep
     effects-decay-cycle hook-decay-sweep metrics-decay refusal-field-sweep faction-rep-cache-refresh
-    dtu-lens-routing-sweep world-health-monitor economy-anomaly-cycle usb-lease-renewal repair-cycle` },
+    dtu-lens-routing-sweep economy-anomaly-cycle usb-lease-renewal repair-cycle` },
   world: { label: "Concordia, the living world", jobs: `
-    world-kernel social-npc-bridge npc-knowledge-bridge fauna-spawner district-snapshot creature-flock-cycle affect-trace-cycle
+    embodied-dream-cycle world-health-monitor world-kernel social-npc-bridge npc-knowledge-bridge fauna-spawner district-snapshot creature-flock-cycle affect-trace-cycle
     world-migration-cycle signal-propagation-cycle water-flow-cycle movement-recruitment-cycle chronicle-weave
     vacancy-recruit-cycle governance-cycle mount-care-cycle disease-tick-cycle plague-watch brawl-queue-cycle
     faction-strategy-cycle forward-sim-cycle npc-skill-evolve-cycle personal-beat-scheduler npc-routine-cycle
@@ -34,7 +34,7 @@ export const HEARTBEAT_GROUPS = {
     sovereign-manifestation-cycle aerial-traffic-cycle gathering-broadcast-cycle environment-sensor environment-sense
     aging-cycle council-session-cycle underwater-threat-cycle cross-world-scheme-cycle population-migration-cycle` },
   thinking: { label: "AI research, dreams, agents and self-repair", jobs: `
-    overnight-research embodied-dream-cycle lattice-drift-scan lattice-breakthrough-pass lattice-federation-poll
+    overnight-research lattice-drift-scan lattice-breakthrough-pass lattice-federation-poll
     constellation-observe-cycle culture-drift-pass forgetting-health-check predict-research-cycle
     mission-runtime-cycle pce-improvement-cycle repo-graph-cycle reflex-architectural-drift reflex-scaling-pressure
     reflex-dependency-entropy reflex-unsafe-expansion code-substrate-refresh detectors-sweep hypothesis-cycle
