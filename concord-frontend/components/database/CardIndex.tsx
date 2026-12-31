@@ -57,6 +57,24 @@ function plainRemote(msg: unknown): string {
 }
 
 const inputCls = 'min-h-11 w-full rounded-md border border-[color:var(--ci-line-2)] bg-[color:var(--ci-card)] px-3 py-2 text-[14px] text-[color:var(--ci-ink)] placeholder:text-[color:var(--ci-mute)]';
+/** A destructive action asks on the page first: the first press opens an
+ *  inline ask, the second confirms, Keep cancels. */
+function ConfirmButton({ question, onConfirm, children, className, disabled, ...rest }:
+  { question: string; onConfirm: () => unknown; children: React.ReactNode } & Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'onClick'>) {
+  const [asking, setAsking] = useState(false);
+  if (asking) {
+    return (
+      <span role="alertdialog" aria-label={question} className="inline-flex flex-wrap items-center gap-2 font-sans text-[13px] font-semibold">
+        {question}
+        <button type="button" disabled={disabled} className="min-h-11 px-2 font-bold text-[color:var(--ci-rust)] underline"
+          onClick={() => { setAsking(false); void onConfirm(); }}>{children}</button>
+        <button type="button" className="min-h-11 px-2 font-bold underline" onClick={() => setAsking(false)}>Keep</button>
+      </span>
+    );
+  }
+  return <button {...rest} type="button" className={className} disabled={disabled} onClick={() => setAsking(true)}>{children}</button>;
+}
+
 const btnCls = 'inline-flex min-h-11 items-center justify-center rounded-md border border-[color:var(--ci-navy)] px-4 py-2 text-[14px] font-bold text-[color:var(--ci-navy)] hover:bg-[color:var(--ci-hover)] disabled:opacity-50';
 const primaryCls = 'inline-flex min-h-11 items-center justify-center rounded-md bg-[color:var(--ci-navy)] px-5 py-2 text-[14px] font-bold text-[color:var(--ci-on-navy)] hover:bg-[color:var(--ci-navy-deep)] disabled:opacity-50';
 const cardCls = 'rounded-xl border border-[color:var(--ci-line)] bg-[color:var(--ci-paper)] p-4 shadow-[inset_0_1px_0_var(--ci-card)]';
@@ -226,6 +244,8 @@ export default function CardIndex() {
 
   const signedIn = board.viewer?.signedIn !== false;
 
+  const pendingAdvice = advice.find((a) => !a.existing);
+
   return (
     <section aria-label="Database Card Index" className="ci-root min-w-0 overflow-x-clip rounded-2xl border border-[color:var(--ci-line-2)] bg-[color:var(--ci-bg)] p-4 text-[color:var(--ci-ink)] sm:p-5 [&_h3]:font-serif">
       <nav aria-label="Database rooms" className="flex flex-wrap items-center gap-x-5 gap-y-1 border-b border-[color:var(--ci-line)] pb-2">
@@ -295,9 +315,9 @@ export default function CardIndex() {
                           c.readOnly ? `${c.name} is now read-write — writes will land. This was your explicit opt-in.` : `${c.name} is now read-only — data writes and destructive changes are refused and change nothing; new workspace structure can still be filed.`)}>
                         {c.readOnly ? 'Make read-write' : 'Make read-only'}
                       </button>
-                      <button type="button" className="min-h-11 px-2 text-[13.5px] font-bold underline" disabled={busy}
+                      <ConfirmButton question={`Delete connection ${c.name}?`} type="button" className="min-h-11 px-2 text-[13.5px] font-bold underline" disabled={busy}
                         aria-label={`Delete connection ${c.name}`}
-                        onClick={() => act('connection-delete', { id: c.id }, `Connection ${c.name} and its workspace datasets deleted.`)}>Delete</button>
+                        onConfirm={() => act('connection-delete', { id: c.id }, `Connection ${c.name} and its workspace datasets deleted.`)}>Delete</ConfirmButton>
                     </div>
                   </div>
                 ))}
@@ -636,13 +656,13 @@ export default function CardIndex() {
                               <td key={c} className="px-2 py-1.5">{row[c] == null ? <span className="text-[color:var(--ci-mute)]">NULL</span> : String(row[c])}</td>
                             ))}
                             <td className="px-2 py-1.5">
-                              <button type="button" className="min-h-11 px-2 text-[13px] font-bold underline" disabled={busy || conn.readOnly}
+                              <ConfirmButton question={`Delete row ${row._rid} from ${dataset.name}?`} type="button" className="min-h-11 px-2 text-[13px] font-bold underline" disabled={busy || conn.readOnly}
                                 aria-label={`Delete row ${row._rid} from ${dataset.name}`}
-                                onClick={async () => {
+                                onConfirm={async () => {
                                   await act('row-delete', { connectionId: conn.id, datasetId: dataset.id, rid: row._rid },
                                     `Row deleted from ${dataset.name}.`);
                                   setPreview(null);
-                                }}>Delete row</button>
+                                }}>Delete row</ConfirmButton>
                             </td>
                           </tr>
                         ))}
@@ -697,10 +717,10 @@ export default function CardIndex() {
                   <div>
                     <h4 className="font-serif text-[15px] font-bold">Delete</h4>
                     <p className="mt-2 text-[12.5px] text-[color:var(--ci-ink-2)]">Removes the dataset, its rows, and relations/indexes naming it.</p>
-                    <button type="button" className={`${btnCls} mt-2`} disabled={busy}
+                    <ConfirmButton question={`Delete dataset ${dataset.name}?`} type="button" className={`${btnCls} mt-2`} disabled={busy}
                       aria-label={`Delete dataset ${dataset.name}`}
-                      onClick={() => act('dataset-delete', { connectionId: conn.id, datasetId: dataset.id },
-                        `Dataset ${dataset.name} deleted with its relations and indexes.`)}>Delete dataset</button>
+                      onConfirm={() => act('dataset-delete', { connectionId: conn.id, datasetId: dataset.id },
+                        `Dataset ${dataset.name} deleted with its relations and indexes.`)}>Delete dataset</ConfirmButton>
                   </div>
                 </div>
               </div>
@@ -715,9 +735,9 @@ export default function CardIndex() {
                 {(conn.relations ?? []).map((r: Any) => (
                   <p key={r.id} className="mt-2 flex flex-wrap items-center justify-between gap-2 border-b border-dashed border-[color:var(--ci-line)] pb-1.5 font-mono text-[13px]">
                     <span>{r.fromDataset}.{r.fromColumn} → {r.toDataset}.{r.toColumn}</span>
-                    <button type="button" className="min-h-11 px-2 font-sans text-[13px] font-bold underline" disabled={busy}
+                    <ConfirmButton question={`Delete relation ${r.fromDataset} to ${r.toDataset}?`} type="button" className="min-h-11 px-2 font-sans text-[13px] font-bold underline" disabled={busy}
                       aria-label={`Delete relation ${r.fromDataset} to ${r.toDataset}`}
-                      onClick={() => act('dataset-relation-delete', { connectionId: conn.id, relationId: r.id }, 'Relation removed from the map.')}>Delete</button>
+                      onConfirm={() => act('dataset-relation-delete', { connectionId: conn.id, relationId: r.id }, 'Relation removed from the map.')}>Delete</ConfirmButton>
                   </p>
                 ))}
                 {(conn.relations ?? []).length === 0 ? <p className="mt-2 text-[13.5px] text-[color:var(--ci-ink-2)]">None on file.</p> : null}
@@ -813,18 +833,18 @@ export default function CardIndex() {
                       <div key={t.id} className="rounded-lg border border-[color:var(--ci-line-2)] bg-[color:var(--ci-card)] p-3">
                         <p className="flex items-center justify-between gap-2 font-serif text-[15px] font-bold">
                           <span className="truncate">{t.name}</span>
-                          <button type="button" className="min-h-11 px-2 text-[12.5px] font-bold underline" disabled={busy}
+                          <ConfirmButton question={`Delete designer table ${t.name}?`} type="button" className="min-h-11 px-2 text-[12.5px] font-bold underline" disabled={busy}
                             aria-label={`Delete designer table ${t.name}`}
-                            onClick={() => act('table-delete', { schemaId: schema.id, tableId: t.id },
-                              `Table ${t.name} removed; relations naming it were pruned.`)}>Delete table</button>
+                            onConfirm={() => act('table-delete', { schemaId: schema.id, tableId: t.id },
+                              `Table ${t.name} removed; relations naming it were pruned.`)}>Delete table</ConfirmButton>
                         </p>
                         {t.columns.map((col: Any) => (
                           <p key={col.id} className="mt-0.5 flex items-center justify-between gap-2 font-mono text-[12.5px]">
                             <span>{col.pk ? 'PK ' : ''}{col.fk ? 'FK ' : ''}{col.name} <span className="text-[color:var(--ci-ink-2)]">{col.type}{col.nullable === false && !col.pk ? ' NOT NULL' : ''}{col.references ? ` → ${col.references}` : ''}</span></span>
-                            <button type="button" className="min-h-11 px-1.5 font-sans text-[12px] font-bold underline" disabled={busy}
+                            <ConfirmButton question={`Delete column ${col.name} from ${t.name}?`} type="button" className="min-h-11 px-1.5 font-sans text-[12px] font-bold underline" disabled={busy}
                               aria-label={`Delete column ${col.name} from ${t.name}`}
-                              onClick={() => act('column-delete', { schemaId: schema.id, tableId: t.id, columnId: col.id },
-                                `Column ${t.name}.${col.name} removed from the design.`)}>Delete</button>
+                              onConfirm={() => act('column-delete', { schemaId: schema.id, tableId: t.id, columnId: col.id },
+                                `Column ${t.name}.${col.name} removed from the design.`)}>Delete</ConfirmButton>
                           </p>
                         ))}
                       </div>
@@ -834,9 +854,9 @@ export default function CardIndex() {
                   {(schema.relations ?? []).map((r: Any) => (
                     <p key={r.id} className="mt-2 flex flex-wrap items-center justify-between gap-2 font-mono text-[13px]">
                       <span>{r.fromTable}.{r.fromColumn} ── {String(r.kind).replaceAll('_', '-')} ──▶ {r.toTable}.{r.toColumn}</span>
-                      <button type="button" className="min-h-11 px-2 font-sans text-[13px] font-bold underline" disabled={busy}
+                      <ConfirmButton question={`Delete designer relation ${r.fromTable} to ${r.toTable}?`} type="button" className="min-h-11 px-2 font-sans text-[13px] font-bold underline" disabled={busy}
                         aria-label={`Delete designer relation ${r.fromTable} to ${r.toTable}`}
-                        onClick={() => act('relation-delete', { schemaId: schema.id, relationId: r.id }, 'Designer relation removed.')}>Delete</button>
+                        onConfirm={() => act('relation-delete', { schemaId: schema.id, relationId: r.id }, 'Designer relation removed.')}>Delete</ConfirmButton>
                     </p>
                   ))}
                   <div className="mt-4 flex flex-wrap gap-2">
@@ -851,9 +871,9 @@ export default function CardIndex() {
                       const r = await act('schemaAnalysis', { input: { tables: schema.tables } }, '');
                       if (r) setAnalysis(r);
                     }}>Analyse design</button>
-                    <button type="button" className="min-h-11 px-2 text-[13.5px] font-bold underline" disabled={busy}
+                    <ConfirmButton question={`Delete designer schema ${schema.name}?`} type="button" className="min-h-11 px-2 text-[13.5px] font-bold underline" disabled={busy}
                       aria-label={`Delete designer schema ${schema.name}`}
-                      onClick={() => act('schema-delete', { id: schema.id }, `Designer schema ${schema.name} deleted.`)}>Delete schema</button>
+                      onConfirm={() => act('schema-delete', { id: schema.id }, `Designer schema ${schema.name} deleted.`)}>Delete schema</ConfirmButton>
                   </div>
                   {analysis ? (
                     <div className="mt-3 rounded-lg border border-[color:var(--ci-line)] bg-[color:var(--ci-card)] p-3 text-[13.5px]">
@@ -1008,9 +1028,9 @@ export default function CardIndex() {
             {connections.map((c) => (c.indexes ?? []).map((x: Any) => (
               <p key={x.id} className="mt-2 flex flex-wrap items-center justify-between gap-2 border-b border-dashed border-[color:var(--ci-line)] pb-1.5 text-[13.5px]">
                 <span><span className="font-mono font-bold">{x.name}</span> · {c.name} · {x.type} · {x.sizeBytes} B key payload · {x.rowCount} rows at creation</span>
-                <button type="button" className="min-h-11 px-2 text-[13px] font-bold underline" disabled={busy}
+                <ConfirmButton question={`Delete index ${x.name}?`} type="button" className="min-h-11 px-2 text-[13px] font-bold underline" disabled={busy}
                   aria-label={`Delete index ${x.name}`}
-                  onClick={() => act('index-delete', { connectionId: c.id, indexId: x.id }, `Index ${x.name} removed.`)}>Delete</button>
+                  onConfirm={() => act('index-delete', { connectionId: c.id, indexId: x.id }, `Index ${x.name} removed.`)}>Delete</ConfirmButton>
               </p>
             )))}
             {(counts.indexes ?? 0) === 0 ? <p className="mt-2 text-[13.5px] text-[color:var(--ci-ink-2)]">None on file.</p> : null}
@@ -1094,9 +1114,9 @@ export default function CardIndex() {
             {(monitoring.slow ?? []).length === 0 ? <p className="mt-3 text-[13.5px] text-[color:var(--ci-ink-2)]">No runs yet — monitoring stays empty rather than inventing a chart.</p> : null}
             <div className="mt-4 rounded-lg border border-[color:var(--ci-line)] bg-[color:var(--ci-card)] p-3">
               <h4 className="font-serif text-[15px] font-bold">Next step</h4>
-              {advice.find((a) => !a.existing) ? (
+              {pendingAdvice ? (
                 <p className="mt-1 text-[13.5px]">
-                  Index advice waiting: <span className="font-mono">{advice.find((a) => !a.existing).dataset}.{advice.find((a) => !a.existing).column}</span> ({advice.find((a) => !a.existing).reason}).
+                  Index advice waiting: <span className="font-mono">{pendingAdvice.dataset}.{pendingAdvice.column}</span> ({pendingAdvice.reason}).
                   <button type="button" className="ml-2 min-h-11 px-1 font-bold underline" onClick={() => setRoom('Indexes')}>Review in Indexes</button>
                 </p>
               ) : <p className="mt-1 text-[13.5px]">No unindexed filter/sort columns in your history. Explain a query in Query to see its workspace plan.</p>}
@@ -1110,10 +1130,10 @@ export default function CardIndex() {
           <div className={cardCls}>
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h3 className="text-[19px] font-bold">Query slips <span className="font-mono text-[13px]">{counts.history ?? 0}</span></h3>
-              <button type="button" className={btnCls} disabled={busy || history.length === 0}
-                onClick={() => act('history-clear', {}, 'History cleared — slips removed, datasets untouched. Monitoring now derives from zero slips.')}>
+              <ConfirmButton question={`Clear every query slip? Datasets stay untouched.`} type="button" className={btnCls} disabled={busy || history.length === 0}
+                onConfirm={() => act('history-clear', {}, 'History cleared — slips removed, datasets untouched. Monitoring now derives from zero slips.')}>
                 Clear history
-              </button>
+              </ConfirmButton>
             </div>
             <p className="mt-1 text-[13px] text-[color:var(--ci-ink-2)]">A slip is filed only when a run is confirmed — successes and failures both, counted apart. Destructive statements awaiting confirmation file nothing.</p>
             {history.map((h) => (

@@ -4,7 +4,7 @@
  * words, advice checks existing indexes, no invented shop_db figures.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import React from 'react';
 
 const board = {
@@ -75,5 +75,22 @@ describe('Database Card Index', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Monitoring' }));
     await waitFor(() => expect(document.body.textContent).toContain('not a live server monitor'));
     expect(document.body.textContent).toContain('succeeded + failed = 1 of 1 slips');
+  });
+});
+
+describe('Card Index deletes ask first', () => {
+  beforeEach(() => { lensRun.mockClear(); });
+  it('deleting a connection asks on the page; Keep cancels; the second press deletes', async () => {
+    render(<DatabaseLensPage />);
+    await screen.findByText('Shop TEST');
+    const deletes = () => lensRun.mock.calls.filter(([s]) => s.action === 'connection-delete').length;
+    fireEvent.click(screen.getByRole('button', { name: 'Delete connection Shop TEST' }));
+    expect(deletes()).toBe(0);
+    const ask = screen.getByRole('alertdialog', { name: 'Delete connection Shop TEST?' });
+    fireEvent.click(within(ask).getByRole('button', { name: 'Keep' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete connection Shop TEST' }));
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(deletes()).toBe(1));
   });
 });
