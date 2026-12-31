@@ -18,7 +18,9 @@ import {
   ShieldAlert, Siren, Trash2, Upload, Users, Waves,
 } from 'lucide-react';
 import Link from 'next/link';
+import { AnimatePresence, motion } from 'framer-motion';
 import { lensRun } from '@/lib/api/client';
+import './dispatchboard.css';
 
 export const ROOMS = [
   ['board', 'Board'], ['incidents', 'Incidents'], ['units', 'Units'],
@@ -38,9 +40,9 @@ interface Board {
 }
 
 const BLUE = '#1d5fd6';
-const inputCls = 'min-h-11 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-700 focus:outline-none';
-const btnCls = 'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50';
-const cardCls = 'min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-[0_1px_2px_rgba(15,40,80,0.06)]';
+const inputCls = 'min-h-11 w-full min-w-0 rounded-lg border border-[color:var(--ps-line-2)] bg-[color:var(--ps-card)] px-3 py-2 text-sm text-[color:var(--ps-ink)] placeholder:text-[color:var(--ps-faint)] focus:border-[color:var(--ps-blue)] focus:outline-none';
+const btnCls = 'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-[color:var(--ps-line-2)] bg-[color:var(--ps-card)] px-3 py-2 text-sm font-medium text-[color:var(--ps-ink-2)] hover:bg-[color:var(--ps-well)] disabled:opacity-50';
+const cardCls = 'min-w-0 rounded-xl border border-[color:var(--ps-line)] bg-[color:var(--ps-card)] p-4 shadow-[0_1px_2px_rgba(15,40,80,0.06)]';
 
 const KIND_LABEL: Record<string, string> = {
   ambulance: 'Ambulance (EMS)', fire_engine: 'Fire engine', ladder: 'Ladder',
@@ -101,7 +103,7 @@ async function externalRun(action: string, input: Rec) {
 function Lbl({ label, children }: { label: string; children: ReactNode }) {
   return (
     <label className="block min-w-0">
-      <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</span>
+      <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-[color:var(--ps-muted)]">{label}</span>
       {children}
     </label>
   );
@@ -111,8 +113,8 @@ function Section({ title, sub, children, action }: { title: string; sub?: string
     <section className={cardCls} aria-label={title}>
       <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <h3 className="text-base font-semibold text-slate-900">{title}</h3>
-          {sub ? <p className="mt-0.5 text-sm text-slate-500">{sub}</p> : null}
+          <h3 className="text-base font-semibold text-[color:var(--ps-ink)]">{title}</h3>
+          {sub ? <p className="mt-0.5 text-sm text-[color:var(--ps-muted)]">{sub}</p> : null}
         </div>
         {action}
       </div>
@@ -121,20 +123,20 @@ function Section({ title, sub, children, action }: { title: string; sub?: string
   );
 }
 function Empty({ children }: { children: ReactNode }) {
-  return <p className="rounded-lg bg-slate-50 px-3 py-3 text-sm text-slate-600">{children}</p>;
+  return <p className="rounded-lg bg-[color:var(--ps-well)] px-3 py-3 text-sm text-[color:var(--ps-muted-2)]">{children}</p>;
 }
 function ArmDelete({ label, consequence, onConfirm }: { label: string; consequence: string; onConfirm: () => void }) {
   const [armed, setArmed] = useState(false);
   if (!armed) {
     return (
-      <button type="button" aria-label={label} className="inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm text-red-700 hover:bg-red-50" onClick={() => setArmed(true)}>
+      <button type="button" aria-label={label} className="inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm text-[color:var(--ps-red-ink)] hover:bg-[color:var(--ps-red-wash)]" onClick={() => setArmed(true)}>
         <Trash2 className="h-4 w-4" aria-hidden /> Delete
       </button>
     );
   }
   return (
     <span className="inline-flex flex-wrap items-center gap-2">
-      <span className="text-sm text-red-800">{consequence}</span>
+      <span className="text-sm text-[color:var(--ps-red-ink)]">{consequence}</span>
       <button type="button" aria-label={`Confirm ${label}`} className="min-h-11 rounded-lg bg-red-700 px-3 py-2 text-sm font-medium text-white" onClick={onConfirm}>Confirm delete</button>
       <button type="button" className={btnCls} onClick={() => setArmed(false)}>Keep</button>
     </span>
@@ -160,7 +162,7 @@ function BoardMap({ board, selected, nearest, onSelect }: {
   const y = (lat: number) => bounds ? H - PAD - ((lat - bounds.minLat) / (bounds.maxLat - bounds.minLat)) * (H - PAD * 2) : 0;
   const recUnit = nearest?.recommended ? unitPins.find((u) => u.id === nearest.recommended.id) : null;
   return (
-    <figure className="min-w-0 overflow-hidden rounded-xl border border-slate-300 bg-[#eef3f8]" aria-label="Dispatch board map">
+    <figure className="min-w-0 overflow-hidden rounded-xl border border-[color:var(--ps-line-2)] bg-[#eef3f8]" aria-label="Dispatch board map">
       <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" role="img"
         aria-label={pts.length ? `Schematic map with ${incPins.length} positioned open incidents and ${unitPins.length} positioned units` : 'Schematic map with no positioned records'}>
         <defs>
@@ -232,7 +234,7 @@ function BoardMap({ board, selected, nearest, onSelect }: {
         </g>
         <text x={W - 14} y={28} textAnchor="end" fontSize="11" fill="#64748b">SCHEMATIC — recorded positions only, no live GPS</text>
       </svg>
-      <figcaption className="border-t border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-700">
+      <figcaption className="border-t border-[color:var(--ps-line)] bg-[color:var(--ps-card)] px-4 py-2.5 text-sm text-[color:var(--ps-ink-3)]">
         A unit moves only when its status is confirmed — nothing moves on a guess.
         {' '}{board.counts.positionedIncidents} of {board.counts.openIncidents} open incidents and {board.counts.positionedUnits} of {board.counts.units} units have recorded positions
         {board.counts.unpositionedOpenIncidents + board.counts.unpositionedUnits > 0
@@ -329,8 +331,8 @@ export default function DispatchBoard({ room, onRoomChange }: { room: Room; onRo
 
   if (!board) {
     return (
-      <div className="min-w-0 bg-[#e8eef5] p-4 sm:p-6">
-        <p className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-700" role="status">
+      <div className="ps-root min-w-0 bg-[color:var(--ps-bg)] p-4 sm:p-6">
+        <p className="rounded-xl border border-[color:var(--ps-line)] bg-[color:var(--ps-card)] p-4 text-sm text-[color:var(--ps-ink-3)]" role="status">
           {loadError ? `Dispatch board could not load: ${loadError}` : 'Loading the dispatch board…'}
         </p>
       </div>
@@ -411,16 +413,16 @@ export default function DispatchBoard({ room, onRoomChange }: { room: Room; onRo
   }
 
   const incidentCard = (i: Rec) => (
-    <li key={i.id} className={`rounded-lg border p-3 ${selected?.id === i.id ? 'border-blue-600 bg-blue-50/60' : 'border-slate-200 bg-white'}`}>
+    <li key={i.id} className={`rounded-lg border p-3 ${selected?.id === i.id ? 'border-[color:var(--ps-blue)] bg-[color:var(--ps-blue-wash)]' : 'border-[color:var(--ps-line)] bg-[color:var(--ps-card)]'}`}>
       <button type="button" className="min-h-11 w-full text-left" aria-label={`Select incident ${i.summary}`} onClick={() => setSelectedId(i.id)}>
         <span className="font-semibold">{i.summary}</span>
-        <span className="ml-2 text-sm text-slate-600">{i.priorityLabel} · {i.band} · {i.kind}</span>
-        <span className="block text-sm text-slate-600">
+        <span className="ml-2 text-sm text-[color:var(--ps-muted-2)]">{i.priorityLabel} · {i.band} · {i.kind}</span>
+        <span className="block text-sm text-[color:var(--ps-muted-2)]">
           {i.statusWords} · waiting {i.ageMinutes} min
           {i.assignedUnitId ? ` · unit ${unitName(i.assignedUnitId) || 'record removed'}` : ' · unassigned'}
           {i.hasPosition ? ` · pinned ${Number(i.lat).toFixed(3)}, ${Number(i.lng).toFixed(3)}` : ' · no position recorded'}
         </span>
-        {i.location ? <span className="block text-sm text-slate-600">Location as recorded: {i.location}</span> : null}
+        {i.location ? <span className="block text-sm text-[color:var(--ps-muted-2)]">Location as recorded: {i.location}</span> : null}
       </button>
       <div className="mt-1 flex flex-wrap items-center gap-1">
         <button type="button" className={btnCls} onClick={() => { setSelectedId(i.id); onRoomChange('timeline'); }}>Timeline</button>
@@ -435,18 +437,25 @@ export default function DispatchBoard({ room, onRoomChange }: { room: Room; onRo
   );
 
   return (
-    <div className="min-w-0 overflow-x-clip bg-[#e8eef5] text-slate-900">
+    <div className="ps-root min-w-0 overflow-x-clip bg-[color:var(--ps-bg)] text-[color:var(--ps-ink)]">
       <div className="mx-auto min-w-0 max-w-[1500px] px-3 py-4 sm:px-5">
-        <nav aria-label="Public Safety rooms" className="mb-3 flex flex-wrap gap-1.5">
+        <nav aria-label="Public Safety rooms" className="mb-3 flex flex-wrap items-center gap-1.5">
+          <div className="no-scrollbar flex max-w-full flex-nowrap gap-1.5 overflow-x-auto">
           {ROOMS.map(([id, label]) => (
             <button key={id} type="button" aria-pressed={room === id} onClick={() => onRoomChange(id)}
-              className={`min-h-11 rounded-full px-4 py-2 text-sm font-semibold ${room === id ? 'bg-[#173a5e] text-white' : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50'}`}>
-              {label}
+              className={`relative inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-full px-4 py-2 text-sm font-semibold transition-colors ${room === id ? 'text-[color:var(--ps-on-navy)]' : 'border border-[color:var(--ps-line-2)] bg-[color:var(--ps-card)] text-[color:var(--ps-ink-3)] hover:bg-[color:var(--ps-well)]'}`}>
+              {/* The navy status light moves to the open room. */}
+              {room === id && (
+                <motion.span layoutId="ps-room-light" aria-hidden className="absolute inset-0 rounded-full bg-[color:var(--ps-navy)]"
+                  transition={{ type: 'spring', stiffness: 500, damping: 40 }} />
+              )}
+              <span className="relative">{label}</span>
             </button>
           ))}
+          </div>
           <span className="ml-auto flex items-center gap-2">
-            <label className="text-sm text-slate-600" htmlFor="ps-scope">Board scope</label>
-            <select id="ps-scope" aria-label="Board scope" className="min-h-11 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+            <label className="text-sm text-[color:var(--ps-muted-2)]" htmlFor="ps-scope">Board scope</label>
+            <select id="ps-scope" aria-label="Board scope" className="min-h-11 rounded-lg border border-[color:var(--ps-line-2)] bg-[color:var(--ps-card)] px-3 py-2 text-sm"
               value={orgId || ''} onChange={(e) => { setOrgId(e.target.value || null); setSelectedId(null); setMutualAid(null); setMembers(null); }}>
               <option value="">Personal board</option>
               {agencies.map((a) => <option key={a.id} value={a.id}>{a.name} (agency)</option>)}
@@ -454,30 +463,33 @@ export default function DispatchBoard({ room, onRoomChange }: { room: Room; onRo
           </span>
         </nav>
 
-        <p className="mb-3 flex items-start gap-2 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm font-medium text-red-950" role="note">
+        <p className="mb-3 flex items-start gap-2 rounded-xl border border-[color:var(--ps-red-line)] bg-[color:var(--ps-red-wash)] px-4 py-3 text-sm font-medium text-[color:var(--ps-red-ink)]" role="note">
           <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
           <span>Planning and coordination board — not an official emergency service. In an emergency call 911. Dispatching here records an assignment in Concord; it sends no page, radio call, or 911-console message.</span>
         </p>
-        {notice ? <p className="mb-3 rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-800" role="status">{notice}</p> : null}
+        {notice ? <p className="mb-3 rounded-xl border border-[color:var(--ps-line-2)] bg-[color:var(--ps-card)] px-4 py-3 text-sm text-[color:var(--ps-ink-2)]" role="status">{notice}</p> : null}
         {loadError ? (
-          <p className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950" role="alert">
+          <p className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-[color:var(--ps-amber-line)] bg-[color:var(--ps-amber-wash)] px-4 py-3 text-sm text-[color:var(--ps-amber-ink)]" role="alert">
             <span>Board reload failed ({loadError}) — showing the last loaded board, which may be stale.</span>
             <button type="button" className={btnCls} onClick={() => void load()}>Retry load</button>
           </p>
         ) : null}
-        {board.invalidNote ? <p className="mb-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950" role="note">{board.invalidNote}</p> : null}
+        {board.invalidNote ? <p className="mb-3 rounded-xl border border-[color:var(--ps-amber-line)] bg-[color:var(--ps-amber-wash)] px-4 py-3 text-sm text-[color:var(--ps-amber-ink)]" role="note">{board.invalidNote}</p> : null}
         {board.alerts.length ? (
-          <p className="mb-3 flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950" role="alert">
+          <p className="mb-3 flex items-start gap-2 rounded-xl border border-[color:var(--ps-amber-line)] bg-[color:var(--ps-amber-wash)] px-4 py-3 text-sm text-[color:var(--ps-amber-ink)]" role="alert">
             <Siren className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
             <span>{board.alerts.length} high-priority incident(s) unassigned: {board.alerts.map((a) => `${a.summary} (${a.level}, waiting ${a.ageMinutes} min${a.boardRuleBreach ? ', board-rule breach: P1/P2 unassigned over 5 min' : ''})`).join('; ')}. Board rule, not an official SLA.</span>
           </p>
         ) : null}
 
+        <AnimatePresence mode="wait" initial={false}>
+        <motion.div key={room} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
+          transition={{ duration: 0.18, ease: [0.25, 0.1, 0.25, 1] }}>
         {room === 'board' ? (
           <div className="grid min-w-0 gap-4 xl:grid-cols-[300px_minmax(0,1fr)_320px]">
             <Section title="Triage queue" sub={`${c.openIncidents} open = ${c.bands.High} High + ${c.bands.Medium} Medium + ${c.bands.Low} Low · ${c.unassignedOpen} unassigned`}>
               <div className="relative mb-2">
-                <Search className="pointer-events-none absolute left-3 top-3.5 h-4 w-4 text-slate-400" aria-hidden />
+                <Search className="pointer-events-none absolute left-3 top-3.5 h-4 w-4 text-[color:var(--ps-faint)]" aria-hidden />
                 <input aria-label="Search triage queue" className={`${inputCls} pl-9`} placeholder="Search queue (medical, High…)" value={queueSearch} onChange={(e) => setQueueSearch(e.target.value)} />
               </div>
               {queueShown.length ? (
@@ -485,10 +497,10 @@ export default function DispatchBoard({ room, onRoomChange }: { room: Room; onRo
                   {queueShown.map((q, idx) => (
                     <li key={q.id}>
                       <button type="button" aria-label={`Select queued incident ${q.summary}`} onClick={() => setSelectedId(q.id)}
-                        className={`min-h-11 w-full rounded-lg border p-3 text-left ${selected?.id === q.id ? 'border-blue-600 bg-blue-50/60' : 'border-slate-200 bg-white'}`}>
+                        className={`min-h-11 w-full rounded-lg border p-3 text-left ${selected?.id === q.id ? 'border-[color:var(--ps-blue)] bg-[color:var(--ps-blue-wash)]' : 'border-[color:var(--ps-line)] bg-[color:var(--ps-card)]'}`}>
                         <span className="font-semibold">#{idx + 1} {q.summary}</span>
-                        <span className="block text-sm text-slate-600">{q.priorityLabel} · {q.band} · {q.kind} · waiting {q.ageMinutes} min · score {q.dispatchScore}</span>
-                        <span className="block text-sm text-slate-600">{q.statusWords}{q.waitingUnassigned ? ' · unassigned' : ` · unit ${unitName(q.assignedUnitId) || 'assigned'}`}{q.boardRuleBreach ? ' · board-rule breach (P1/P2 unassigned > 5 min)' : ''}</span>
+                        <span className="block text-sm text-[color:var(--ps-muted-2)]">{q.priorityLabel} · {q.band} · {q.kind} · waiting {q.ageMinutes} min · score {q.dispatchScore}</span>
+                        <span className="block text-sm text-[color:var(--ps-muted-2)]">{q.statusWords}{q.waitingUnassigned ? ' · unassigned' : ` · unit ${unitName(q.assignedUnitId) || 'assigned'}`}{q.boardRuleBreach ? ' · board-rule breach (P1/P2 unassigned > 5 min)' : ''}</span>
                       </button>
                     </li>
                   ))}
@@ -499,22 +511,22 @@ export default function DispatchBoard({ room, onRoomChange }: { room: Room; onRo
                   +{filteredQueue.length - queueShown.length} more — show all, or search to narrow
                 </button>
               ) : null}
-              <p className="mt-2 text-xs text-slate-500">{board.queueRule}</p>
+              <p className="mt-2 text-xs text-[color:var(--ps-muted)]">{board.queueRule}</p>
             </Section>
 
             <div className="min-w-0 space-y-4">
               <BoardMap board={board} selected={selected} nearest={nearest} onSelect={setSelectedId} />
               {selected ? (
                 <Section title={`Selected: ${selected.summary}`} sub={`${selected.priorityLabel} · ${selected.kind} · ${selected.statusWords} · waiting ${selected.ageMinutes} min`}>
-                  <div className="text-sm text-slate-700">
+                  <div className="text-sm text-[color:var(--ps-ink-3)]">
                     {selected.location ? <p>Location as recorded: {selected.location}</p> : <p>No location text recorded.</p>}
                     <p>{selected.hasPosition ? `Position recorded: ${Number(selected.lat).toFixed(4)}, ${Number(selected.lng).toFixed(4)} (operator-entered, not live GPS).` : 'No position recorded — nearest-unit cannot rank and no pin is guessed. Add coordinates when the incident is created, or dispatch manually from the Incidents room.'}</p>
-                    {nearest?.noPosition ? <p className="mt-1 font-medium text-amber-900">Nearest unit: not computed — incident has no recorded position.</p> : null}
+                    {nearest?.noPosition ? <p className="mt-1 font-medium text-[color:var(--ps-amber-ink)]">Nearest unit: not computed — incident has no recorded position.</p> : null}
                     {nearest && !nearest.noPosition ? (
                       rec ? (
                         <p className="mt-1">Recommended: <strong>{rec.name}</strong> ({KIND_LABEL[rec.kind]}) — estimate {distWords(rec.distanceKm)} straight-line, ~{rec.etaMinutes} min at an assumed 50 km/h. Recommendation only until you confirm dispatch; the unit marker does not move on a recommendation.</p>
                       ) : (
-                        <p className="mt-1 font-medium text-amber-900">
+                        <p className="mt-1 font-medium text-[color:var(--ps-amber-ink)]">
                           No kind-matching available unit with a recorded position to recommend
                           {nearest.wantedUnpositioned?.length ? ` — ${nearest.wantedUnpositioned.map((u: Rec) => u.name).join(', ')} match${nearest.wantedUnpositioned.length === 1 ? 'es' : ''} the kind but ha${nearest.wantedUnpositioned.length === 1 ? 's' : 've'} no recorded position` : ''}
                           {nearest.ranked?.length ? `. Positioned available units of other kinds: ${nearest.ranked.map((u: Rec) => `${u.name} (${KIND_LABEL[u.kind]}, est. ${distWords(u.distanceKm)})`).join('; ')} — dispatch manually only if that is the right call.` : '.'}
@@ -549,12 +561,12 @@ export default function DispatchBoard({ room, onRoomChange }: { room: Room; onRo
                   if (!groupUnits.length) return null;
                   return (
                     <div key={group} className="mb-2">
-                      <h4 className="text-sm font-semibold text-slate-700">{group} — {groupUnits.filter((u) => u.status === 'available').length} available of {groupUnits.length}</h4>
+                      <h4 className="text-sm font-semibold text-[color:var(--ps-ink-3)]">{group} — {groupUnits.filter((u) => u.status === 'available').length} available of {groupUnits.length}</h4>
                       <ul className="mt-1 space-y-1 text-sm">
                         {groupUnits.map((u) => (
-                          <li key={u.id} className="rounded-lg bg-slate-50 px-3 py-2">
+                          <li key={u.id} className="rounded-lg bg-[color:var(--ps-well)] px-3 py-2">
                             <span className="font-semibold">{u.name}</span> · {KIND_LABEL[u.kind]}
-                            <span className="block text-slate-600">{u.statusWords}{u.station ? ` · ${u.station}` : ''}{u.hasPosition ? ' · position recorded' : ' · no position recorded'}</span>
+                            <span className="block text-[color:var(--ps-muted-2)]">{u.statusWords}{u.station ? ` · ${u.station}` : ''}{u.hasPosition ? ' · position recorded' : ' · no position recorded'}</span>
                           </li>
                         ))}
                       </ul>
@@ -563,7 +575,7 @@ export default function DispatchBoard({ room, onRoomChange }: { room: Room; onRo
                 })}
                 {!board.units.length ? <Empty>No units on the roster. Add units in the Units room — readiness and nearest-unit stay honestly empty until then.</Empty> : null}
                 {confirmDispatch && rec && selected ? (
-                  <div className="mt-3 rounded-lg border border-blue-300 bg-blue-50 p-3 text-sm" role="alertdialog" aria-label="Confirm dispatch">
+                  <div className="mt-3 rounded-lg border border-[color:var(--ps-blue-line)] bg-[color:var(--ps-blue-wash)] p-3 text-sm" role="alertdialog" aria-label="Confirm dispatch">
                     <p className="font-semibold">Confirm dispatch record</p>
                     <p>Assign <strong>{rec.name}</strong> ({KIND_LABEL[rec.kind]}) to “{selected.summary}”? Estimate {distWords(rec.distanceKm)} straight-line, ~{rec.etaMinutes} min at 50 km/h — not a road route or arrival promise. This records the assignment in Concord only; no page or radio call is sent.</p>
                     <div className="mt-2 flex flex-wrap gap-2">
@@ -581,7 +593,7 @@ export default function DispatchBoard({ room, onRoomChange }: { room: Room; onRo
                   </button>
                 )}
                 {!canDispatchNearest ? (
-                  <p className="mt-1 text-xs text-slate-500">
+                  <p className="mt-1 text-xs text-[color:var(--ps-muted)]">
                     {!selected ? 'Select an incident first.'
                       : selected.assignedUnitId ? 'Selected incident already has an assigned unit record.'
                       : selected.status === 'resolved' || selected.status === 'cancelled' ? 'Selected incident is closed.'
@@ -592,17 +604,17 @@ export default function DispatchBoard({ room, onRoomChange }: { room: Room; onRo
               <Section title="Readiness" sub="Available ÷ roster · Ready ≥60% · Stretched 30–59% · full rule in Readiness room">
                 <p className="text-sm"><strong>{board.readiness.statusWords}</strong>{board.readiness.readinessPct != null ? ` · ${board.readiness.readinessPct}% available (${c.availableUnits} of ${c.units})` : ''}</p>
                 {board.readiness.kindCoverageGaps?.length ? (
-                  <p className="mt-1 text-sm text-amber-900">Coverage gaps for live demand: {board.readiness.kindCoverageGaps.map((k: string) => KIND_LABEL[k]).join(', ')}. Gap = live incident wants that kind, none available.</p>
-                ) : <p className="mt-1 text-sm text-slate-600">No kind coverage gaps for current live demand.</p>}
+                  <p className="mt-1 text-sm text-[color:var(--ps-amber-ink)]">Coverage gaps for live demand: {board.readiness.kindCoverageGaps.map((k: string) => KIND_LABEL[k]).join(', ')}. Gap = live incident wants that kind, none available.</p>
+                ) : <p className="mt-1 text-sm text-[color:var(--ps-muted-2)]">No kind coverage gaps for current live demand.</p>}
                 <button type="button" className={`${btnCls} mt-2`} onClick={() => onRoomChange('readiness')}><Activity className="h-4 w-4" aria-hidden /> Readiness & agencies</button>
               </Section>
               <Section title="Recent timeline" sub="Confirmed record events only — received, dispatched, status changes">
                 {board.recentEvents.length ? (
                   <ol className="space-y-1.5 text-sm">
                     {board.recentEvents.slice(0, 6).map((e) => (
-                      <li key={e.id} className="rounded-lg bg-slate-50 px-3 py-2">
+                      <li key={e.id} className="rounded-lg bg-[color:var(--ps-well)] px-3 py-2">
                         <span className="font-medium">{e.kind.replaceAll('_', ' ')}</span> · {e.detail}
-                        <span className="block text-slate-500">{fmtWhen(e.at)} · {ageWords(e.at)}</span>
+                        <span className="block text-[color:var(--ps-muted)]">{fmtWhen(e.at)} · {ageWords(e.at)}</span>
                       </li>
                     ))}
                   </ol>
@@ -651,7 +663,7 @@ export default function DispatchBoard({ room, onRoomChange }: { room: Room; onRo
                     {nearest?.ranked?.length ? (
                       <ul className="mt-2 space-y-1 text-sm">
                         {nearest.ranked.map((u: Rec) => (
-                          <li key={u.id} className="rounded-lg bg-slate-50 px-3 py-2">
+                          <li key={u.id} className="rounded-lg bg-[color:var(--ps-well)] px-3 py-2">
                             {u.name} ({KIND_LABEL[u.kind]}) — estimate {distWords(u.distanceKm)} · ~{u.etaMinutes} min{u.kindMatch ? ' · kind match' : ' · different kind than this incident usually wants'}
                           </li>
                         ))}
@@ -671,7 +683,7 @@ export default function DispatchBoard({ room, onRoomChange }: { room: Room; onRo
                         <Radio className="h-4 w-4" aria-hidden /> Dispatch selected unit
                       </button>
                     </div>
-                    {!board.units.some((u) => u.status === 'available') ? <p className="mt-2 text-sm text-amber-900">No available units on the roster — manual dispatch has nothing to assign. That is the board's record; real mutual aid runs through your official channels.</p> : null}
+                    {!board.units.some((u) => u.status === 'available') ? <p className="mt-2 text-sm text-[color:var(--ps-amber-ink)]">No available units on the roster — manual dispatch has nothing to assign. That is the board's record; real mutual aid runs through your official channels.</p> : null}
                   </>
                 ) : <Empty>Select or record an incident first.</Empty>}
               </Section>
@@ -685,9 +697,9 @@ export default function DispatchBoard({ room, onRoomChange }: { room: Room; onRo
               {board.units.length ? (
                 <ul className="space-y-2">
                   {board.units.map((u) => (
-                    <li key={u.id} className="rounded-lg border border-slate-200 bg-white p-3 text-sm">
+                    <li key={u.id} className="rounded-lg border border-[color:var(--ps-line)] bg-[color:var(--ps-card)] p-3 text-sm">
                       <p><span className="font-semibold">{u.name}</span> · {KIND_LABEL[u.kind]} · {KIND_GROUP[u.kind]}{u.station ? ` · ${u.station}` : ''}</p>
-                      <p className="text-slate-600">
+                      <p className="text-[color:var(--ps-muted-2)]">
                         {u.statusWords}
                         {u.assignedIncidentId ? ` · on incident “${board.incidents.find((i) => i.id === u.assignedIncidentId)?.summary || 'record' }”` : ''}
                         {u.hasPosition ? ` · position recorded ${Number(u.lat).toFixed(4)}, ${Number(u.lng).toFixed(4)} (operator-entered)` : ' · no position recorded — not pinned, cannot rank for nearest'}
@@ -720,7 +732,7 @@ export default function DispatchBoard({ room, onRoomChange }: { room: Room; onRo
                           <MapPin className="h-4 w-4" aria-hidden /> Record position
                         </button>
                       </div>
-                      <details className="mt-2 rounded-lg bg-slate-50 px-3 py-2">
+                      <details className="mt-2 rounded-lg bg-[color:var(--ps-well)] px-3 py-2">
                         <summary className="min-h-11 cursor-pointer py-2 font-medium">Edit unit record</summary>
                         <div className="grid gap-2 sm:grid-cols-3">
                           <Lbl label={`Edit name for ${u.name}`}>
@@ -779,7 +791,7 @@ export default function DispatchBoard({ room, onRoomChange }: { room: Room; onRo
               <button type="button" className={`${btnCls} mt-3`} disabled={busy || !unitForm.name.trim()} onClick={() => void createUnit()}>
                 <Plus className="h-4 w-4" aria-hidden /> Add unit to roster
               </button>
-              <p className="mt-2 text-sm text-slate-600">New units start Available. A unit becomes Dispatched only through a confirmed dispatch assignment — there is no button to fake a status the lifecycle does not allow.</p>
+              <p className="mt-2 text-sm text-[color:var(--ps-muted-2)]">New units start Available. A unit becomes Dispatched only through a confirmed dispatch assignment — there is no button to fake a status the lifecycle does not allow.</p>
             </Section>
           </div>
         ) : null}
@@ -790,17 +802,17 @@ export default function DispatchBoard({ room, onRoomChange }: { room: Room; onRo
               {board.queue.length ? (
                 <ol className="space-y-2">
                   {board.queue.map((q, idx) => (
-                    <li key={q.id} className="rounded-lg border border-slate-200 bg-white p-3 text-sm">
+                    <li key={q.id} className="rounded-lg border border-[color:var(--ps-line)] bg-[color:var(--ps-card)] p-3 text-sm">
                       <button type="button" className="min-h-11 w-full text-left" aria-label={`Select triage incident ${q.summary}`} onClick={() => { setSelectedId(q.id); onRoomChange('board'); }}>
                         <span className="font-semibold">#{idx + 1} {q.summary}</span>
-                        <span className="block text-slate-600">{q.priorityLabel} · {q.band} · {q.kind} · waiting {q.ageMinutes} min · dispatch score {q.dispatchScore} = (6−{q.priority})×20 + min(40, {q.ageMinutes}) + {q.waitingUnassigned ? 25 : 0}</span>
-                        <span className="block text-slate-600">{q.statusWords}{q.boardRuleBreach ? ' · board-rule breach: P1/P2 unassigned over 5 minutes (board rule, not an official SLA)' : ''}</span>
+                        <span className="block text-[color:var(--ps-muted-2)]">{q.priorityLabel} · {q.band} · {q.kind} · waiting {q.ageMinutes} min · dispatch score {q.dispatchScore} = (6−{q.priority})×20 + min(40, {q.ageMinutes}) + {q.waitingUnassigned ? 25 : 0}</span>
+                        <span className="block text-[color:var(--ps-muted-2)]">{q.statusWords}{q.boardRuleBreach ? ' · board-rule breach: P1/P2 unassigned over 5 minutes (board rule, not an official SLA)' : ''}</span>
                       </button>
                     </li>
                   ))}
                 </ol>
               ) : <Empty>Queue empty — no open incidents. Waiting times and scores appear from real created-at records, never invented.</Empty>}
-              <p className="mt-2 text-sm text-slate-600">Open split: {c.openIncidents} = {c.bands.High} High (P1–P2) + {c.bands.Medium} Medium (P3) + {c.bands.Low} Low (P4–P5). {c.unassignedOpen} unassigned.</p>
+              <p className="mt-2 text-sm text-[color:var(--ps-muted-2)]">Open split: {c.openIncidents} = {c.bands.High} High (P1–P2) + {c.bands.Medium} Medium (P3) + {c.bands.Low} Low (P4–P5). {c.unassignedOpen} unassigned.</p>
             </Section>
             <Section title="Patient triage training calculator" sub="Training/planning aid only — it does not direct care, diagnose, or replace protocols. In a real emergency call 911 and follow dispatcher and local protocol direction">
               <div className="grid gap-3 sm:grid-cols-2">
@@ -826,15 +838,15 @@ export default function DispatchBoard({ room, onRoomChange }: { room: Room; onRo
                 setTriageResult(r.data?.ok ? r.data.result : { error: cleanError(r.data?.error) });
               }}>Run training calculation</button>
               {triageResult ? (
-                triageResult.error ? <p className="mt-2 text-sm text-amber-900">{triageResult.error}</p> : (
-                  <div className="mt-3 rounded-lg bg-slate-50 p-3 text-sm">
+                triageResult.error ? <p className="mt-2 text-sm text-[color:var(--ps-amber-ink)]">{triageResult.error}</p> : (
+                  <div className="mt-3 rounded-lg bg-[color:var(--ps-well)] p-3 text-sm">
                     <p><strong>Training category: {triageResult.triageColor}</strong> (level {triageResult.triageLevel}) from severity {triageResult.reportedSeverity}, breathing {triageResult.breathing ? 'yes' : 'no'}, conscious {triageResult.conscious ? 'yes' : 'no'}, pulse {triageResult.pulse}.</p>
-                    <p className="text-slate-600">Calculator response band: {triageResult.responseTime} — a category label from the training model, not an arrival promise.</p>
-                    <p className="mt-1 text-slate-600">{triageResult.basis}</p>
-                    <p className="mt-1 text-slate-600">General training actions the model lists: {(triageResult.actions || []).join('; ')}. Follow dispatcher/local protocol direction for any real patient.</p>
+                    <p className="text-[color:var(--ps-muted-2)]">Calculator response band: {triageResult.responseTime} — a category label from the training model, not an arrival promise.</p>
+                    <p className="mt-1 text-[color:var(--ps-muted-2)]">{triageResult.basis}</p>
+                    <p className="mt-1 text-[color:var(--ps-muted-2)]">General training actions the model lists: {(triageResult.actions || []).join('; ')}. Follow dispatcher/local protocol direction for any real patient.</p>
                   </div>
                 )
-              ) : <p className="mt-2 text-sm text-slate-600">All four inputs are required — the server refuses missing or invalid vitals instead of inventing defaults.</p>}
+              ) : <p className="mt-2 text-sm text-[color:var(--ps-muted-2)]">All four inputs are required — the server refuses missing or invalid vitals instead of inventing defaults.</p>}
             </Section>
           </div>
         ) : null}
@@ -846,7 +858,7 @@ export default function DispatchBoard({ room, onRoomChange }: { room: Room; onRo
                 <div className="mb-3 flex flex-wrap gap-1">
                   {board.incidents.slice(0, 12).map((i) => (
                     <button key={i.id} type="button" aria-pressed={selected?.id === i.id} onClick={() => setSelectedId(i.id)}
-                      className={`min-h-11 rounded-full px-3 py-2 text-sm ${selected?.id === i.id ? 'bg-[#173a5e] text-white' : 'border border-slate-300 bg-white'}`}>
+                      className={`min-h-11 rounded-full px-3 py-2 text-sm ${selected?.id === i.id ? 'bg-[color:var(--ps-navy)] text-[color:var(--ps-on-navy)]' : 'border border-[color:var(--ps-line-2)] bg-[color:var(--ps-card)]'}`}>
                       {i.summary.slice(0, 28)}
                     </button>
                   ))}
@@ -856,17 +868,17 @@ export default function DispatchBoard({ room, onRoomChange }: { room: Room; onRo
                 <>
                   <ol className="space-y-2 text-sm">
                     {(timeline?.events || []).map((e: Rec) => (
-                      <li key={e.id} className="rounded-lg border border-slate-200 bg-white p-3">
+                      <li key={e.id} className="rounded-lg border border-[color:var(--ps-line)] bg-[color:var(--ps-card)] p-3">
                         <span className="font-semibold">{e.kind.replaceAll('_', ' ')}</span> · {e.detail}
-                        <span className="block text-slate-500">{fmtWhen(e.at)} · {ageWords(e.at)}</span>
+                        <span className="block text-[color:var(--ps-muted)]">{fmtWhen(e.at)} · {ageWords(e.at)}</span>
                       </li>
                     ))}
                   </ol>
                   {timeline && !timeline.events?.length ? (
                     <Empty>{timeline.error ? `Timeline could not load: ${timeline.error}` : `No timeline events for this incident. Incidents created without the geo path may have no created event — the incident record itself (created ${fmtWhen(selected.createdAt)}) is the start of its history here.`}</Empty>
                   ) : null}
-                  {timeline?.eventCount ? <p className="mt-2 text-sm text-slate-600">{timeline.eventCount} confirmed event(s){timeline.durationMinutes != null ? ` spanning ${timeline.durationMinutes} min from first to last event` : ''}. Stages are shown only when a real event recorded them.</p> : null}
-                  <p className="mt-2 text-sm text-slate-600">Current record: {selected.statusWords} · created {fmtWhen(selected.createdAt)}{selected.closedAt ? ` · closed ${fmtWhen(selected.closedAt)}` : ''}.</p>
+                  {timeline?.eventCount ? <p className="mt-2 text-sm text-[color:var(--ps-muted-2)]">{timeline.eventCount} confirmed event(s){timeline.durationMinutes != null ? ` spanning ${timeline.durationMinutes} min from first to last event` : ''}. Stages are shown only when a real event recorded them.</p> : null}
+                  <p className="mt-2 text-sm text-[color:var(--ps-muted-2)]">Current record: {selected.statusWords} · created {fmtWhen(selected.createdAt)}{selected.closedAt ? ` · closed ${fmtWhen(selected.closedAt)}` : ''}.</p>
                 </>
               ) : <Empty>No incident selected — record one in the Incidents room.</Empty>}
             </Section>
@@ -876,9 +888,9 @@ export default function DispatchBoard({ room, onRoomChange }: { room: Room; onRo
                   {board.recentEvents.map((e) => {
                     const inc = board.incidents.find((i) => i.id === e.incidentId);
                     return (
-                      <li key={e.id} className="rounded-lg bg-slate-50 px-3 py-2">
+                      <li key={e.id} className="rounded-lg bg-[color:var(--ps-well)] px-3 py-2">
                         <span className="font-medium">{e.kind.replaceAll('_', ' ')}</span> · {e.detail}
-                        <span className="block text-slate-500">{inc ? `${inc.summary} · ` : ''}{fmtWhen(e.at)} · {ageWords(e.at)}</span>
+                        <span className="block text-[color:var(--ps-muted)]">{inc ? `${inc.summary} · ` : ''}{fmtWhen(e.at)} · {ageWords(e.at)}</span>
                       </li>
                     );
                   })}
@@ -894,34 +906,34 @@ export default function DispatchBoard({ room, onRoomChange }: { room: Room; onRo
               <Section title="Readiness rollup" sub={board.readiness.rule}>
                 <p className="text-lg font-semibold">{board.readiness.statusWords}</p>
                 <dl className="mt-2 grid grid-cols-2 gap-2 text-sm">
-                  <div><dt className="text-slate-500">Roster total</dt><dd className="font-semibold">{c.units}</dd></div>
-                  <div><dt className="text-slate-500">Available</dt><dd className="font-semibold">{c.availableUnits}{board.readiness.readinessPct != null ? ` (${board.readiness.readinessPct}%)` : ''}</dd></div>
+                  <div><dt className="text-[color:var(--ps-muted)]">Roster total</dt><dd className="font-semibold">{c.units}</dd></div>
+                  <div><dt className="text-[color:var(--ps-muted)]">Available</dt><dd className="font-semibold">{c.availableUnits}{board.readiness.readinessPct != null ? ` (${board.readiness.readinessPct}%)` : ''}</dd></div>
                   {Object.entries(c.unitByStatus).map(([k, v]) => (
-                    <div key={k}><dt className="text-slate-500">{k.replaceAll('_', ' ')}</dt><dd>{String(v)}</dd></div>
+                    <div key={k}><dt className="text-[color:var(--ps-muted)]">{k.replaceAll('_', ' ')}</dt><dd>{String(v)}</dd></div>
                   ))}
                 </dl>
                 <h4 className="mt-3 text-sm font-semibold">By kind (sums to roster)</h4>
                 <ul className="mt-1 space-y-1 text-sm">
                   {Object.entries(c.unitByKind).map(([k, v]) => (
-                    <li key={k} className="flex justify-between rounded-lg bg-slate-50 px-3 py-2">
+                    <li key={k} className="flex justify-between rounded-lg bg-[color:var(--ps-well)] px-3 py-2">
                       <span>{KIND_LABEL[k] || k} · {KIND_GROUP[k] || ''}</span>
                       <span>{board.units.filter((u) => u.kind === k && u.status === 'available').length} available of {String(v)}</span>
                     </li>
                   ))}
-                  {!c.units ? <li className="text-slate-600">No roster — readiness cannot be derived, and no percentage is invented.</li> : null}
+                  {!c.units ? <li className="text-[color:var(--ps-muted-2)]">No roster — readiness cannot be derived, and no percentage is invented.</li> : null}
                 </ul>
                 {board.readiness.kindCoverageGaps?.length ? (
-                  <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-950">
+                  <p className="mt-2 rounded-lg bg-[color:var(--ps-amber-wash)] px-3 py-2 text-sm text-[color:var(--ps-amber-ink)]">
                     Coverage gaps for live demand: {board.readiness.kindCoverageGaps.map((k: string) => KIND_LABEL[k]).join(', ')}. {board.readiness.gapRule}
                   </p>
-                ) : <p className="mt-2 text-sm text-slate-600">No kind coverage gaps for current live demand. {board.readiness.gapRule}</p>}
-                <p className="mt-2 text-sm text-slate-600">Crew, equipment, fuel, and station state are not recorded on this board, so readiness here means roster availability only — never "all systems normal".</p>
+                ) : <p className="mt-2 text-sm text-[color:var(--ps-muted-2)]">No kind coverage gaps for current live demand. {board.readiness.gapRule}</p>}
+                <p className="mt-2 text-sm text-[color:var(--ps-muted-2)]">Crew, equipment, fuel, and station state are not recorded on this board, so readiness here means roster availability only — never "all systems normal".</p>
               </Section>
               <Section title="Alerts" sub="High-priority (P1/P2) unassigned incidents from the triage queue">
                 {board.alerts.length ? (
                   <ul className="space-y-2 text-sm">
                     {board.alerts.map((a) => (
-                      <li key={a.incidentId} className="rounded-lg border border-amber-300 bg-amber-50 p-3">
+                      <li key={a.incidentId} className="rounded-lg border border-[color:var(--ps-amber-line)] bg-[color:var(--ps-amber-wash)] p-3">
                         <strong>{a.level}:</strong> {a.summary} · waiting {a.ageMinutes} min
                         {a.boardRuleBreach ? ' · board-rule breach (P1/P2 unassigned over 5 minutes — this board\u2019s rule, not an official SLA)' : ''}
                       </li>
@@ -933,17 +945,17 @@ export default function DispatchBoard({ room, onRoomChange }: { room: Room; onRo
 
             <div className="min-w-0 space-y-4">
               <Section title="Agencies" sub="An agency is a shared board scope with roles (chief / supervisor / responder / trainee read-only). Personal board stays the default">
-                <p className="text-sm text-slate-700">Current scope: <strong>{orgId ? (agencies.find((a) => a.id === orgId)?.name || orgId) : 'Personal board'}</strong>{board.tier ? ` · your role ${board.tier}` : ''}</p>
+                <p className="text-sm text-[color:var(--ps-ink-3)]">Current scope: <strong>{orgId ? (agencies.find((a) => a.id === orgId)?.name || orgId) : 'Personal board'}</strong>{board.tier ? ` · your role ${board.tier}` : ''}</p>
                 {agencies.length ? (
                   <ul className="mt-2 space-y-1 text-sm">
                     {agencies.map((a) => (
-                      <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2">
-                        <span><strong>{a.name}</strong> <span className="text-slate-500">id {a.id}</span></span>
+                      <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[color:var(--ps-well)] px-3 py-2">
+                        <span><strong>{a.name}</strong> <span className="text-[color:var(--ps-muted)]">id {a.id}</span></span>
                         <button type="button" className={btnCls} aria-label={`Open agency board ${a.name}`} onClick={() => { setOrgId(a.id); setSelectedId(null); setMembers(null); setMutualAid(null); }}>Open board</button>
                       </li>
                     ))}
                   </ul>
-                ) : <p className="mt-2 text-sm text-slate-600">You belong to no agencies yet. Create one to share a board with a crew, or join an open agency by id.</p>}
+                ) : <p className="mt-2 text-sm text-[color:var(--ps-muted-2)]">You belong to no agencies yet. Create one to share a board with a crew, or join an open agency by id.</p>}
                 <div className="mt-3 grid gap-3 sm:grid-cols-2">
                   <Lbl label="New agency name"><input aria-label="New agency name" className={inputCls} placeholder="TEST Volunteer Fire Co" value={agencyForm.name} onChange={(e) => setAgencyForm({ ...agencyForm, name: e.target.value })} /></Lbl>
                   <Lbl label="New agency listing">
@@ -1016,10 +1028,10 @@ export default function DispatchBoard({ room, onRoomChange }: { room: Room; onRo
                     {browseAgencies.length ? (
                       <ul className="mt-1 space-y-1">
                         {browseAgencies.map((a) => (
-                          <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2">
-                            <span><strong>{a.name}</strong> <span className="text-slate-500">id {a.id} · {a.recruitCriteria === 'open' ? 'open listing' : 'private (member view)'}</span></span>
+                          <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[color:var(--ps-well)] px-3 py-2">
+                            <span><strong>{a.name}</strong> <span className="text-[color:var(--ps-muted)]">id {a.id} · {a.recruitCriteria === 'open' ? 'open listing' : 'private (member view)'}</span></span>
                             {agencies.some((m) => m.id === a.id)
-                              ? <span className="text-slate-600">You are a member</span>
+                              ? <span className="text-[color:var(--ps-muted-2)]">You are a member</span>
                               : <button type="button" className={btnCls} disabled={busy} aria-label={`Join agency ${a.name}`} onClick={async () => {
                                   const res = await run('agency-join', { orgId: a.id }, undefined, false);
                                   if (res) setNotice(`Joined ${a.name} as ${res.emsRole || res.role}. Open its board from the scope selector.`);
@@ -1027,20 +1039,20 @@ export default function DispatchBoard({ room, onRoomChange }: { room: Room; onRo
                           </li>
                         ))}
                       </ul>
-                    ) : <p className="text-slate-600">No open agencies listed. Private agencies are visible only to their members.</p>}
+                    ) : <p className="text-[color:var(--ps-muted-2)]">No open agencies listed. Private agencies are visible only to their members.</p>}
                   </div>
                 ) : null}
                 {members && orgId ? (
                   <div className="mt-3 text-sm">
                     <h4 className="font-semibold">Agency members ({members.length})</h4>
-                    <p className="text-slate-600">Roles: chief (full command) · supervisor (write + consent) · responder (write) · trainee (read-only). Member ids are shown shortened; names are not part of this roster record.</p>
+                    <p className="text-[color:var(--ps-muted-2)]">Roles: chief (full command) · supervisor (write + consent) · responder (write) · trainee (read-only). Member ids are shown shortened; names are not part of this roster record.</p>
                     <ul className="mt-1 space-y-1">
                       {members.map((m) => (
-                        <li key={m.userId} className="flex flex-wrap items-center gap-2 rounded-lg bg-slate-50 px-3 py-2">
+                        <li key={m.userId} className="flex flex-wrap items-center gap-2 rounded-lg bg-[color:var(--ps-well)] px-3 py-2">
                           <span>Member {String(m.userId).slice(0, 8)}… · <strong>{m.emsRole}</strong></span>
                           {m.emsRole !== 'chief' ? (
                             <>
-                              <select aria-label={`Role for member ${String(m.userId).slice(0, 8)}`} className="min-h-11 rounded-lg border border-slate-300 bg-white px-2 py-2"
+                              <select aria-label={`Role for member ${String(m.userId).slice(0, 8)}`} className="min-h-11 rounded-lg border border-[color:var(--ps-line-2)] bg-[color:var(--ps-card)] px-2 py-2"
                                 value={roleForm[m.userId] || m.emsRole}
                                 onChange={(e) => setRoleForm({ ...roleForm, [m.userId]: e.target.value })}>
                                 <option value="supervisor">supervisor</option>
@@ -1052,7 +1064,7 @@ export default function DispatchBoard({ room, onRoomChange }: { room: Room; onRo
                                 Set role
                               </button>
                             </>
-                          ) : <span className="text-slate-600">Chief role cannot be changed here.</span>}
+                          ) : <span className="text-[color:var(--ps-muted-2)]">Chief role cannot be changed here.</span>}
                         </li>
                       ))}
                     </ul>
@@ -1078,14 +1090,14 @@ export default function DispatchBoard({ room, onRoomChange }: { room: Room; onRo
                         else setNotice(cleanError(r.data?.error));
                       }}>List mutual-aid shares</button>
                     </div>
-                    {selected ? <p className="mt-1 text-sm text-slate-600">Selected incident: {selected.summary}. Sharing requires the target agency's consent and your responder-or-above role here.</p> : <p className="mt-1 text-sm text-slate-600">Select an incident on the Board first.</p>}
+                    {selected ? <p className="mt-1 text-sm text-[color:var(--ps-muted-2)]">Selected incident: {selected.summary}. Sharing requires the target agency's consent and your responder-or-above role here.</p> : <p className="mt-1 text-sm text-[color:var(--ps-muted-2)]">Select an incident on the Board first.</p>}
                     {mutualAid ? (
                       <div className="mt-3 space-y-3 text-sm">
                         <p>Mutual aid consent for this agency: <strong>{mutualAid.mutualAidEnabled ? 'consenting to receive shares' : 'not consenting'}</strong>.</p>
                         <div>
                           <h4 className="font-semibold">Shared by us ({mutualAid.sharedByUs?.length || 0})</h4>
                           {(mutualAid.sharedByUs || []).map((sh: Rec) => (
-                            <div key={sh.id} className="mt-1 rounded-lg bg-slate-50 px-3 py-2">
+                            <div key={sh.id} className="mt-1 rounded-lg bg-[color:var(--ps-well)] px-3 py-2">
                               {sh.incident?.summary || sh.incidentId} → {sh.targetOrgName} · {sh.status}
                               {sh.committedUnits?.length ? ` · committed: ${sh.committedUnits.map((u: Rec) => u.unitName).join(', ')}` : ' · no unit committed yet'}
                               {sh.status === 'active' ? (
@@ -1096,12 +1108,12 @@ export default function DispatchBoard({ room, onRoomChange }: { room: Room; onRo
                               ) : null}
                             </div>
                           ))}
-                          {!mutualAid.sharedByUs?.length ? <p className="text-slate-600">Nothing shared by this agency.</p> : null}
+                          {!mutualAid.sharedByUs?.length ? <p className="text-[color:var(--ps-muted-2)]">Nothing shared by this agency.</p> : null}
                         </div>
                         <div>
                           <h4 className="font-semibold">Shared with us ({mutualAid.sharedWithUs?.length || 0})</h4>
                           {(mutualAid.sharedWithUs || []).map((sh: Rec) => (
-                            <div key={sh.id} className="mt-1 rounded-lg bg-slate-50 px-3 py-2">
+                            <div key={sh.id} className="mt-1 rounded-lg bg-[color:var(--ps-well)] px-3 py-2">
                               {sh.incident?.summary || sh.incidentId} ← {sh.sourceOrgName} · {sh.status}
                               {sh.note ? ` · note: ${sh.note}` : ''}
                               {sh.committedUnits?.length ? ` · committed: ${sh.committedUnits.map((u: Rec) => u.unitName).join(', ')}` : ''}
@@ -1121,7 +1133,7 @@ export default function DispatchBoard({ room, onRoomChange }: { room: Room; onRo
                               ) : null}
                             </div>
                           ))}
-                          {!mutualAid.sharedWithUs?.length ? <p className="text-slate-600">No shares received. Shares arrive only from agencies you have consented to hear from.</p> : null}
+                          {!mutualAid.sharedWithUs?.length ? <p className="text-[color:var(--ps-muted-2)]">No shares received. Shares arrive only from agencies you have consented to hear from.</p> : null}
                         </div>
                       </div>
                     ) : null}
@@ -1148,21 +1160,21 @@ export default function DispatchBoard({ room, onRoomChange }: { room: Room; onRo
                   else setFeedResult('USGS ingest unavailable right now — nothing was ingested.');
                 }}>Ingest USGS sample as feed records</button>
               </div>
-              {feedResult ? <p className="mt-2 text-sm text-slate-700">{feedResult}</p> : null}
-              {typeof quakes === 'string' ? <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-950">{quakes}</p> : null}
+              {feedResult ? <p className="mt-2 text-sm text-[color:var(--ps-ink-3)]">{feedResult}</p> : null}
+              {typeof quakes === 'string' ? <p className="mt-3 rounded-lg bg-[color:var(--ps-amber-wash)] px-3 py-2 text-sm text-[color:var(--ps-amber-ink)]">{quakes}</p> : null}
               {quakes && typeof quakes !== 'string' ? (
                 <div className="mt-3 text-sm">
-                  <p className="text-slate-600">
+                  <p className="text-[color:var(--ps-muted-2)]">
                     {quakes.count} of {quakes.totalInFeed} feed events shown · source {quakes.source} · fetched {fmtWhen(quakes.fetchedAt)}
                     {quakes.feedGeneratedAt ? ` · feed generated ${fmtWhen(quakes.feedGeneratedAt)} (${ageWords(quakes.feedGeneratedAt)})` : ''}.
                   </p>
-                  <p className="mt-1 text-slate-600">{quakes.note}</p>
+                  <p className="mt-1 text-[color:var(--ps-muted-2)]">{quakes.note}</p>
                   {quakes.quakes?.length ? (
                     <ul className="mt-2 space-y-1.5">
                       {quakes.quakes.map((q: Rec) => (
-                        <li key={q.id} className="rounded-lg bg-slate-50 px-3 py-2">
+                        <li key={q.id} className="rounded-lg bg-[color:var(--ps-well)] px-3 py-2">
                           <strong>M{q.magnitude ?? '—'}</strong> — {q.place}
-                          <span className="block text-slate-600">
+                          <span className="block text-[color:var(--ps-muted-2)]">
                             {q.time ? `${fmtWhen(q.time)} · ${ageWords(q.time)}` : 'time not reported'}
                             {q.depthKm != null ? ` · depth ${q.depthKm} km` : ''}
                             {q.tsunamiFlag === true ? ' · USGS tsunami flag set — follow official tsunami guidance' : q.tsunamiFlag === false ? ' · no USGS tsunami flag' : ' · tsunami flag not reported by source'}
@@ -1174,10 +1186,10 @@ export default function DispatchBoard({ room, onRoomChange }: { room: Room; onRo
                   ) : <Empty>The feed returned no 2.5+ events in the past day. That is the feed window talking — not a safety guarantee.</Empty>}
                 </div>
               ) : null}
-              {!quakes ? <p className="mt-3 text-sm text-slate-600">No quake data loaded yet. Fetching reads USGS directly; nothing is cached and presented as current.</p> : null}
+              {!quakes ? <p className="mt-3 text-sm text-[color:var(--ps-muted-2)]">No quake data loaded yet. Fetching reads USGS directly; nothing is cached and presented as current.</p> : null}
             </Section>
             <Section title="What this board is not" sub="Boundaries printed, not buried">
-              <ul className="list-disc space-y-1.5 pl-5 text-sm text-slate-700">
+              <ul className="list-disc space-y-1.5 pl-5 text-sm text-[color:var(--ps-ink-3)]">
                 <li>Not an official emergency service, CAD system, or 911 console. In an emergency call 911.</li>
                 <li>Dispatch, mutual aid, and status changes are Concord records. No SMS page, radio call, or console message is sent — confirm with crews through real channels.</li>
                 <li>Positions are operator-entered records, not live GPS/AVL. A marker moves only when a position record is updated.</li>
@@ -1188,13 +1200,15 @@ export default function DispatchBoard({ room, onRoomChange }: { room: Room; onRo
             </Section>
           </div>
         ) : null}
+        </motion.div>
+        </AnimatePresence>
 
-        <footer className="mt-4 rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-600">
+        <footer className="mt-4 rounded-xl border border-[color:var(--ps-line)] bg-[color:var(--ps-card)] p-4 text-sm text-[color:var(--ps-muted-2)]">
           <p>{board.basis}</p>
           <p className="mt-1">
             Ecosystem: Calendar follow-up is the counted connection — a populated incident record sent at a time you choose, verified on Calendar, deduped on same-time resend, provenance and 911 boundary in the event text.
-            {' '}<Link className="font-medium text-slate-800 underline" href="/lenses/atlas">Atlas</Link> sites and{' '}
-            <Link className="font-medium text-slate-800 underline" href="/lenses/calendar">Calendar</Link> shifts are link-only beyond that transfer; Messages to units is not wired — no message is claimed sent.
+            {' '}<Link className="font-medium text-[color:var(--ps-ink-2)] underline" href="/lenses/atlas">Atlas</Link> sites and{' '}
+            <Link className="font-medium text-[color:var(--ps-ink-2)] underline" href="/lenses/calendar">Calendar</Link> shifts are link-only beyond that transfer; Messages to units is not wired — no message is claimed sent.
             Agency mutual aid is a real in-Concord share/commit record between consenting agencies.
           </p>
           <p className="mt-1">
