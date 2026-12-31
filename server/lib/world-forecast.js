@@ -39,8 +39,8 @@ export async function composeForecast(db, STATE, worldId) {
     const sig = sigMod.signalsForWorld(db, worldId, null);
     if (sig?.hasData) {
       out.weather = {
-        kind: sig.weatherKind || "clear",
-        confidence: 0.6,
+        kind: sig.weatherKind || null,
+        confidence: sig.weatherKind ? 0.6 : null,
         temperature_c: sig.temperature ?? null,
         humidity_pct: normalizeHumidityPct(sig.humidity),
       };
@@ -225,14 +225,14 @@ export async function composeMultiDay(db, STATE, worldId, days = 7) {
   const f = base.forecast;
   const baseTemp = f.weather?.temperature_c;
   const baseHum = f.weather?.humidity_pct;
-  const baseConf = f.weather?.confidence ?? 0.6;
-  const baseKind = f.weather?.kind || "clear";
+  const baseConf = typeof f.weather?.confidence === "number" ? f.weather.confidence : null;
+  const baseKind = f.weather?.kind || null;
   const dayMs = 86400000;
   const startTs = Math.floor(Date.now() / 1000);
   const outlook = [];
   for (let d = 0; d < n; d++) {
     // Confidence decays ~12%/day, floored at 0.12.
-    const confidence = Math.max(0.12, baseConf * Math.pow(0.88, d));
+    const confidence = baseConf === null ? null : Math.max(0.12, baseConf * Math.pow(0.88, d));
     // Temperature drift: deterministic ±, magnitude grows slightly with range.
     const drift = baseTemp == null ? null
       : (strHash(`${worldId}:${d}:temp`) - 0.5) * (2 + d * 0.8);
@@ -243,7 +243,7 @@ export async function composeMultiDay(db, STATE, worldId, days = 7) {
       date_ts: startTs + d * Math.round(dayMs / 1000),
       weather: {
         kind: baseKind,
-        confidence: Number(confidence.toFixed(3)),
+        confidence: confidence === null ? null : Number(confidence.toFixed(3)),
         temperature_c: drift == null ? null : Number((baseTemp + drift).toFixed(1)),
         humidity_pct: humDrift == null ? null
           : Math.max(0, Math.min(100, Number((baseHum + humDrift).toFixed(0)))),
@@ -269,7 +269,7 @@ export async function composeHourly(db, STATE, worldId, hours = 24) {
   const f = base.forecast;
   const meanTemp = f.weather?.temperature_c;
   const meanHum = f.weather?.humidity_pct;
-  const conf = f.weather?.confidence ?? 0.6;
+  const conf = typeof f.weather?.confidence === "number" ? f.weather.confidence : null;
   const amplitude = 4.5; // typical diurnal swing °C
   const startHour = new Date().getHours();
   const breakdown = [];
@@ -294,7 +294,7 @@ export async function composeHourly(db, STATE, worldId, hours = 24) {
         : Number((meanTemp + factor * amplitude + tempDrift).toFixed(1)),
       humidity_pct: meanHum == null ? null
         : Math.max(0, Math.min(100, Number((meanHum - factor * 8 + humDrift).toFixed(0)))),
-      confidence: Number((conf * Math.max(0.4, 1 - h * 0.02)).toFixed(3)),
+      confidence: conf === null ? null : Number((conf * Math.max(0.4, 1 - h * 0.02)).toFixed(3)),
     });
   }
   return { ok: true, worldId, hours: n, base: f, breakdown, composedAt: Date.now() };
@@ -317,7 +317,7 @@ export async function composeRegional(db, STATE, worldId) {
       anchor,
       hasData: !!sig?.hasData,
       weather: sig?.hasData ? {
-        kind: sig.weatherKind || "clear",
+        kind: sig.weatherKind || null,
         temperature_c: sig.temperature ?? null,
         humidity_pct: normalizeHumidityPct(sig.humidity),
         air_quality: sig.airQuality ?? null,
@@ -487,7 +487,20 @@ export function ownArchivedForecasts(db, userId, limit = 200) {
 export function forecastExportRows(db, userId, limit = 1000) {
   if (!db || !userId) return [];
   const cap = Math.min(1000, Math.max(1, parseInt(limit, 10) || 1000));
+  // Operator baro records first: they used to append after alerts and
+  // archived forecasts, so the cap could silently drop them (audit
+  // 7-10 P3). Order is baro, alerts, archived; any omission at the
+  // cap is named by a truncation row, never silent.
   const rows = [];
+  try {
+    ensureBaroTables(db);
+    for (const place of baroPlaceList(db, userId).places)
+      {rows.push({ id: `forecast-baro-place-${place.id}`, type: "forecast-baro-place", title: `Saved place — ${place.name}`, createdAt: place.createdAt ? new Date(place.createdAt * 1000).toISOString() : null, updatedAt: null, data: place });}
+    for (const snap of baroSnapshotRows(db, userId))
+      {rows.push({ id: `forecast-baro-snapshot-${snap.id}`, type: "forecast-baro-snapshot", title: `Weather snapshot — ${snap.placeName} (${snap.source})`, createdAt: new Date(snap.fetchedAt).toISOString(), updatedAt: null, data: snap });}
+    for (const obs of baroObservationRows(db, userId))
+      {rows.push({ id: `forecast-baro-observation-${obs.id}`, type: "forecast-baro-observation", title: `Observation — ${obs.placeName}`, createdAt: new Date(obs.observedAt).toISOString(), updatedAt: null, data: obs });}
+  } catch { /* baro tables optional on legacy DBs */ }
   for (const sub of listAlertSubs(db, userId, null)) {
     const ts = sub.createdAt ? new Date(sub.createdAt * 1000).toISOString() : null;
     rows.push({
@@ -499,7 +512,7 @@ export function forecastExportRows(db, userId, limit = 1000) {
       data: sub,
     });
   }
-  for (const entry of ownArchivedForecasts(db, userId, cap)) {
+  for (const entry of ownArchivedForecasts(db, userId, 1000)) {
     const ts = entry.composedAt ? new Date(entry.composedAt * 1000).toISOString() : null;
     rows.push({
       id: `forecast-archive-${entry.id}`,
@@ -510,7 +523,16 @@ export function forecastExportRows(db, userId, limit = 1000) {
       data: { worldId: entry.worldId, composedAt: entry.composedAt, forecast: entry.forecast },
     });
   }
-  return rows.slice(0, cap);
+  if (rows.length <= cap) return rows;
+  const kept = rows.slice(0, Math.max(0, cap - 1));
+  kept.push({
+    id: "forecast-export-truncated", type: "forecast-export-truncated",
+    title: "Export truncated at cap — rows omitted, named",
+    createdAt: null, updatedAt: null,
+    data: { truncated: true, cap, total: rows.length, omitted: rows.length - kept.length,
+      basis: "Generic export cap reached. Barograph places/snapshots/observations are ordered first, then alert subscriptions, then archived forecasts; omitted rows are counted here, never silently dropped. Use the Barograph provenance export for the full operator record." },
+  });
+  return kept;
 }
 
 // Evaluate a freshly composed forecast against a user's alert subscriptions.
@@ -813,3 +835,347 @@ registerHeartbeat("forecast-alert-sweep", {
     }
   },
 });
+
+// ═══════════════════════════════════════════════════════════════════
+//  The Barograph (approved look 2026-12-22) — saved real-weather
+//  places, forecast snapshots with source/freshness, operator
+//  observations compared against the snapshot they followed, and
+//  decision cards computed from one hourly series. Consistency of
+//  the world model stays forecastAccuracy above (model-vs-model,
+//  labelled); real forecast-vs-observed lives here and never
+//  inflates a single pairing into an accuracy score.
+// ═══════════════════════════════════════════════════════════════════
+
+function ensureBaroTables(db) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS baro_places (
+      id TEXT PRIMARY KEY, user_id TEXT NOT NULL, name TEXT NOT NULL,
+      lat REAL NOT NULL, lon REAL NOT NULL,
+      created_at INTEGER NOT NULL DEFAULT (unixepoch())
+    );
+    CREATE TABLE IF NOT EXISTS baro_snapshots (
+      id TEXT PRIMARY KEY, user_id TEXT NOT NULL, place_name TEXT NOT NULL,
+      lat REAL NOT NULL, lon REAL NOT NULL, fetched_at INTEGER NOT NULL,
+      current_temp_c REAL, max_rain_pct_24h REAL, source TEXT NOT NULL DEFAULT 'Open-Meteo',
+      created_at INTEGER NOT NULL DEFAULT (unixepoch())
+    );
+    CREATE TABLE IF NOT EXISTS baro_observations (
+      id TEXT PRIMARY KEY, user_id TEXT NOT NULL, place_name TEXT NOT NULL,
+      observed_at INTEGER NOT NULL, temp_c REAL, rained INTEGER, note TEXT,
+      created_at INTEGER NOT NULL DEFAULT (unixepoch())
+    );
+    CREATE TABLE IF NOT EXISTS baro_calendar_receipts (
+      user_id TEXT NOT NULL, key TEXT NOT NULL, event_id TEXT,
+      created_at INTEGER NOT NULL DEFAULT (unixepoch()),
+      PRIMARY KEY (user_id, key)
+    );
+  `);
+}
+function baroId(p) { return `${p}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`; }
+// Strict: non-strings and over-long values refuse — never coerced to
+// "[object Object]" or silently truncated (standing check).
+function baroClean(v, max = 120) {
+  if (v == null) return "";
+  if (typeof v !== "string") return null;
+  const t = v.trim();
+  return t.length > max ? null : t;
+}
+function baroNum(v) {
+  // Strict: numbers only. String coercion accepted hex ("0x29" -> 41)
+  // as a latitude (audit 7-10 P2); the UI sends real numbers.
+  return typeof v === "number" && Number.isFinite(v) ? v : null;
+}
+function baroLatLon(lat, lon) {
+  const la = baroNum(lat), lo = baroNum(lon);
+  if (la === null || lo === null) return null;
+  if (!Number.isFinite(la) || la < -90 || la > 90) return null;
+  if (!Number.isFinite(lo) || lo < -180 || lo > 180) return null;
+  return { lat: Number(la.toFixed(4)), lon: Number(lo.toFixed(4)) };
+}
+
+export function baroPlaceSave(db, userId, params = {}) {
+  if (!db || !userId) return { ok: false, error: "missing_inputs" };
+  const name = baroClean(params.name, 80);
+  if (!name) return { ok: false, error: "Place name required — the drum is labelled with a real place, never 'current location'." };
+  const ll = baroLatLon(params.lat, params.lon);
+  if (!ll) return { ok: false, error: "Latitude must be -90..90 and longitude -180..180." };
+  try {
+    ensureBaroTables(db);
+    const dup = db.prepare(`SELECT id FROM baro_places WHERE user_id = ? AND lower(name) = lower(?)`).get(userId, name);
+    if (dup) return { ok: false, error: `A saved place named "${name}" already exists.` };
+    const place = { id: baroId("place"), name, ...ll, createdAt: Math.floor(Date.now() / 1000) };
+    db.prepare(`INSERT INTO baro_places (id, user_id, name, lat, lon) VALUES (?, ?, ?, ?, ?)`)
+      .run(place.id, userId, place.name, place.lat, place.lon);
+    return { ok: true, place, note: `Place "${name}" saved at ${ll.lat}, ${ll.lon}. Real weather reads Open-Meteo for exactly these coordinates.` };
+  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+}
+
+export function baroPlaceList(db, userId) {
+  if (!db || !userId) return { ok: false, error: "missing_inputs", places: [] };
+  try {
+    ensureBaroTables(db);
+    const places = db.prepare(`SELECT id, name, lat, lon, created_at FROM baro_places WHERE user_id = ? ORDER BY created_at ASC`).all(userId)
+      .map(r => ({ id: r.id, name: r.name, lat: r.lat, lon: r.lon, createdAt: r.created_at }));
+    return { ok: true, places };
+  } catch (err) { return { ok: false, error: String(err?.message || err), places: [] }; }
+}
+
+export function baroPlaceDelete(db, userId, placeId) {
+  if (!db || !userId || typeof placeId !== "string" || !placeId.trim()) return { ok: false, error: "Place id must be plain text — nothing was removed." };
+  try {
+    ensureBaroTables(db);
+    const info = db.prepare(`DELETE FROM baro_places WHERE id = ? AND user_id = ?`).run(placeId, userId);
+    if (!info.changes) return { ok: false, error: "place not found" };
+    return { ok: true, removed: info.changes, note: "Saved place removed. Snapshots and observations for it stay in the archive." };
+  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+}
+
+export function baroSnapshotSave(db, userId, params = {}) {
+  if (!db || !userId) return { ok: false, error: "missing_inputs" };
+  const placeName = baroClean(params.placeName, 80);
+  if (!placeName) return { ok: false, error: "Place name required for a snapshot." };
+  const ll = baroLatLon(params.lat, params.lon);
+  if (!ll) return { ok: false, error: "Latitude must be -90..90 and longitude -180..180." };
+  const fetchedAt = baroNum(params.fetchedAt);
+  if (fetchedAt === null || fetchedAt <= 0) return { ok: false, error: "A snapshot needs the source fetch time as a number — freshness is never invented." };
+  if (fetchedAt > Date.now() + 5 * 60 * 1000) return { ok: false, error: "Snapshot fetch time is in the future — a forecast fetched tomorrow cannot be saved today. Nothing was saved." };
+  const temp = params.currentTempC == null ? null : baroNum(params.currentTempC);
+  if (params.currentTempC != null && (temp === null || !Number.isFinite(temp) || temp < -80 || temp > 60)) return { ok: false, error: "Current temperature out of range (-80..60 °C)." };
+  const rain = params.maxRainPct24h == null ? null : baroNum(params.maxRainPct24h);
+  if (params.maxRainPct24h != null && (rain === null || !Number.isFinite(rain) || rain < 0 || rain > 100)) return { ok: false, error: "Rain probability must be 0-100%." };
+  const sourceClean = baroClean(params.source, 60);
+  if (sourceClean === null) return { ok: false, error: "Snapshot source must be plain text of 60 characters or fewer." };
+  const source = sourceClean || "Open-Meteo";
+  // Only the one real source this lens reads may be named; any other
+  // label would be an unverifiable provenance claim (audit 7-10 P2).
+  if (source !== "Open-Meteo") return { ok: false, error: "Snapshot source must be Open-Meteo, the source this lens actually reads — other provenance labels are not accepted." };
+  try {
+    ensureBaroTables(db);
+    const dupSnap = db.prepare(`SELECT * FROM baro_snapshots WHERE user_id = ? AND lower(place_name) = lower(?) AND lat = ? AND lon = ? AND fetched_at = ? AND source = ? AND current_temp_c IS ? AND max_rain_pct_24h IS ?`)
+      .get(userId, placeName, ll.lat, ll.lon, fetchedAt, source, temp === null ? null : Number(temp.toFixed(1)), rain === null ? null : Math.round(rain));
+    if (dupSnap) return { ok: true, deduped: true, snapshot: { id: dupSnap.id, placeName: dupSnap.place_name, lat: dupSnap.lat, lon: dupSnap.lon, fetchedAt: dupSnap.fetched_at, currentTempC: dupSnap.current_temp_c, maxRainPct24h: dupSnap.max_rain_pct_24h, source: dupSnap.source }, note: "That exact snapshot is already saved — no duplicate was made." };
+    const snapshot = {
+      id: baroId("snap"), placeName, ...ll, fetchedAt,
+      currentTempC: temp === null ? null : Number(temp.toFixed(1)),
+      maxRainPct24h: rain === null ? null : Math.round(rain),
+      source,
+    };
+    db.prepare(`INSERT INTO baro_snapshots (id, user_id, place_name, lat, lon, fetched_at, current_temp_c, max_rain_pct_24h, source)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(snapshot.id, userId, placeName, ll.lat, ll.lon, fetchedAt, snapshot.currentTempC, snapshot.maxRainPct24h, source);
+    return { ok: true, snapshot, note: `Snapshot saved as reported from ${source} (fetched ${new Date(fetchedAt).toISOString().slice(0, 16).replace("T", " ")} UTC; source as reported by the saving client, not server-verified). Log what actually happens and the pair is compared honestly.` };
+  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+}
+
+function baroSnapshotRows(db, userId) {
+  return db.prepare(`SELECT * FROM baro_snapshots WHERE user_id = ? ORDER BY fetched_at DESC LIMIT 100`).all(userId)
+    .map(r => ({ id: r.id, placeName: r.place_name, lat: r.lat, lon: r.lon, fetchedAt: r.fetched_at, currentTempC: r.current_temp_c, maxRainPct24h: r.max_rain_pct_24h, source: r.source }));
+}
+function baroObservationRows(db, userId) {
+  return db.prepare(`SELECT * FROM baro_observations WHERE user_id = ? ORDER BY observed_at DESC LIMIT 100`).all(userId)
+    .map(r => ({ id: r.id, placeName: r.place_name, observedAt: r.observed_at, tempC: r.temp_c, rained: r.rained === null ? null : r.rained === 1, note: r.note }));
+}
+function baroCompare(snapshot, observation) {
+  if (!snapshot || !observation) return null;
+  const tempAbsErrorC = snapshot.currentTempC !== null && observation.tempC !== null
+    ? Number(Math.abs(snapshot.currentTempC - observation.tempC).toFixed(2)) : null;
+  return {
+    snapshotId: snapshot.id,
+    snapshotFetchedAt: snapshot.fetchedAt,
+    snapshotTempC: snapshot.currentTempC,
+    snapshotMaxRainPct24h: snapshot.maxRainPct24h,
+    observedTempC: observation.tempC,
+    rained: observation.rained,
+    tempAbsErrorC,
+    basis: "Single saved snapshot compared with the observation that followed it — one pairing, not an accuracy score. Rain probability was the maximum over the snapshot's next 24 hours.",
+  };
+}
+
+export function baroObservationAdd(db, userId, params = {}) {
+  if (!db || !userId) return { ok: false, error: "missing_inputs" };
+  const placeName = baroClean(params.placeName, 80);
+  if (!placeName) return { ok: false, error: "Place name required for an observation." };
+  const observedAt = params.observedAt == null ? Date.now() : baroNum(params.observedAt);
+  if (observedAt === null || observedAt <= 0) return { ok: false, error: "Observation time must be a real numeric timestamp." };
+  if (observedAt > Date.now() + 5 * 60 * 1000) return { ok: false, error: "Observation time is in the future — what has not happened yet cannot be recorded. Nothing was recorded." };
+  const temp = params.tempC == null || params.tempC === "" ? null : baroNum(params.tempC);
+  if (params.tempC != null && params.tempC !== "" && (temp === null || temp < -60 || temp > 60)) return { ok: false, error: "Observed temperature out of range (-60..60 °C) — nothing was recorded." };
+  if (params.rained != null && typeof params.rained !== "boolean") return { ok: false, error: "Rained must be true, false, or left unstated — nothing was recorded." };
+  const rained = params.rained === true ? true : params.rained === false ? false : null;
+  const noteClean = baroClean(params.note, 300);
+  if (noteClean === null) return { ok: false, error: "Observation note must be plain text of 300 characters or fewer — nothing was recorded." };
+  try {
+    ensureBaroTables(db);
+    const dupObs = db.prepare(`SELECT * FROM baro_observations WHERE user_id = ? AND lower(place_name) = lower(?) AND observed_at = ? AND temp_c IS ? AND rained IS ? AND note IS ?`)
+      .get(userId, placeName, observedAt, temp === null ? null : Number(temp.toFixed(1)), rained === null ? null : rained ? 1 : 0, noteClean || null);
+    if (dupObs) return { ok: true, deduped: true, observation: { id: dupObs.id, placeName: dupObs.place_name, observedAt: dupObs.observed_at, tempC: dupObs.temp_c, rained: dupObs.rained === null ? null : dupObs.rained === 1, note: dupObs.note }, comparison: null, note: "That exact observation is already recorded — no duplicate was made." };
+    const observation = {
+      id: baroId("obs"), placeName, observedAt,
+      tempC: temp === null ? null : Number(temp.toFixed(1)),
+      rained, note: noteClean || null,
+    };
+    db.prepare(`INSERT INTO baro_observations (id, user_id, place_name, observed_at, temp_c, rained, note) VALUES (?, ?, ?, ?, ?, ?, ?)`)
+      .run(observation.id, userId, placeName, observedAt, observation.tempC, rained === null ? null : rained ? 1 : 0, observation.note);
+    const snapRow = db.prepare(`SELECT * FROM baro_snapshots WHERE user_id = ? AND lower(place_name) = lower(?) AND fetched_at <= ? ORDER BY fetched_at DESC LIMIT 1`)
+      .get(userId, placeName, observedAt);
+    const snapshot = snapRow ? { id: snapRow.id, fetchedAt: snapRow.fetched_at, currentTempC: snapRow.current_temp_c, maxRainPct24h: snapRow.max_rain_pct_24h } : null;
+    const comparison = baroCompare(snapshot, observation);
+    return { ok: true, observation, comparison,
+      note: comparison
+        ? `Observation recorded and compared with the saved snapshot from ${new Date(snapshot.fetchedAt).toISOString().slice(0, 16).replace("T", " ")} UTC.`
+        : "Observation recorded. There is no saved snapshot for this place before it, so nothing is compared — save a snapshot first next time." };
+  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+}
+
+export function baroBoard(db, userId) {
+  if (!db || !userId) return { ok: false, error: "missing_inputs" };
+  try {
+    ensureBaroTables(db);
+    const places = baroPlaceList(db, userId).places;
+    const snapshots = baroSnapshotRows(db, userId);
+    const observations = baroObservationRows(db, userId);
+    const pairs = [];
+    for (const obs of observations) {
+      const snap = snapshots
+        .filter(s => s.placeName.toLowerCase() === obs.placeName.toLowerCase() && s.fetchedAt <= obs.observedAt)
+        .sort((a, b) => b.fetchedAt - a.fetchedAt)[0];
+      const cmp = baroCompare(snap, obs);
+      if (cmp) pairs.push({ observationId: obs.id, placeName: obs.placeName, observedAt: obs.observedAt, ...cmp });
+    }
+    const tempPairs = pairs.filter(p => p.tempAbsErrorC !== null);
+    return {
+      ok: true, places, snapshots, observations, pairs,
+      comparisonSummary: {
+        paired: pairs.length,
+        meanTempAbsErrorC: tempPairs.length
+          ? Number((tempPairs.reduce((n, p) => n + p.tempAbsErrorC, 0) / tempPairs.length).toFixed(2)) : null,
+        basis: pairs.length
+          ? `Mean absolute temperature difference over ${tempPairs.length} snapshot-observation pairing${tempPairs.length === 1 ? "" : "s"} — a small-sample record, not an accuracy score. No percent is shown until the sample earns one.`
+          : "No snapshot-observation pairings yet — save a real-weather snapshot, then log what actually happens.",
+      },
+      note: "Real-weather snapshots carry their source (as reported by the saving client, not server-verified) and fetch time; observations are operator-recorded. World-model consistency is measured separately and labelled model-vs-model.",
+    };
+  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+}
+
+// Decision cards from ONE hourly series + the composed kind/confidence.
+// Nothing here invents a rain probability: the world model carries kind
+// and confidence, humidity is the dry-window signal and is named as such.
+export function baroDecision(forecast, breakdown) {
+  const weather = forecast?.weather || null;
+  const series = Array.isArray(breakdown) ? breakdown : [];
+  const wetKinds = ["rain", "storm", "snow", "drizzle", "thunderstorm", "showers"];
+  let umbrella;
+  if (!weather?.kind) {
+    umbrella = { answer: "Unknown", basis: "No composed weather kind yet — compose the outlook first; no answer is invented." };
+  } else if (wetKinds.includes(String(weather.kind).toLowerCase())) {
+    umbrella = { answer: "Yes", basis: typeof weather.confidence === "number" ? `Composed kind is ${weather.kind} at ${Math.round(weather.confidence * 100)}% model confidence for the next ${forecast.window_hours || 24} hours. That is a kind + confidence, not a rain probability.` : `Composed kind is ${weather.kind} with no confidence number — none is invented. That is a kind, not a rain probability.` };
+  } else {
+    umbrella = { answer: "No", basis: typeof weather.confidence === "number" ? `Composed kind is ${weather.kind} at ${Math.round(weather.confidence * 100)}% model confidence — no wet kind in the composed window. Conditions can still change; the archive shows how consistent this model has been.` : `Composed kind is ${weather.kind} with no confidence number — no wet kind in the composed window, and no confidence is invented.` };
+  }
+  let dryWindow = null;
+  const withHumidity = series.filter(h => typeof h.humidity_pct === "number");
+  if (withHumidity.length >= 3) {
+    let best = null;
+    for (let i = 0; i + 3 <= series.length; i++) {
+      const win = series.slice(i, i + 3);
+      if (win.some(h => typeof h.humidity_pct !== "number")) continue;
+      const meanHumidity = win.reduce((n, h) => n + h.humidity_pct, 0) / 3;
+      const meanTemp = win.every(h => typeof h.temperature_c === "number")
+        ? win.reduce((n, h) => n + h.temperature_c, 0) / 3 : null;
+      if (!best || meanHumidity < best.meanHumidity) {
+        best = { startOffset: win[0].hour_offset, endOffset: win[2].hour_offset + 1, startClock: win[0].clock_hour, endClock: (win[2].clock_hour + 1) % 24, meanHumidity: Math.round(meanHumidity), meanTempC: meanTemp === null ? null : Number(meanTemp.toFixed(1)) };
+      }
+    }
+    if (best) dryWindow = { ...best, basis: "Driest 3-hour stretch by modelled humidity in the same hourly series — a humidity signal, not a rain guarantee." };
+  }
+  const confNow = series.length && typeof series[0].confidence === "number" ? series[0].confidence
+    : typeof weather?.confidence === "number" ? weather.confidence : null;
+  const confLater = series.length && typeof series[series.length - 1].confidence === "number"
+    ? series[series.length - 1].confidence : null;
+  const confidence = {
+    now: confNow, later: confLater,
+    words: confNow === null
+      ? "No confidence series yet — no baseline, so no confidence number is invented."
+      : `Model confidence starts at ${Math.round(confNow * 100)}% and decays to ${Math.round((confLater ?? confNow) * 100)}% by the end of the window — less certain later, shown as a widening band on the drum, never one certain number.`,
+  };
+  return { umbrella, dryWindow, confidence };
+}
+
+export function baroExport(db, userId) {
+  if (!db || !userId) return { ok: false, error: "missing_inputs" };
+  try {
+    ensureBaroTables(db);
+    const board = baroBoard(db, userId);
+    const payload = {
+      provenance: "Provenance: Forecast (The Barograph) export — operator records from Concord. Real-weather snapshots name their source (as reported by the saving client, not server-verified) and fetch time; observations are operator-recorded; world-model consistency is model-vs-model.",
+      exportedAt: new Date().toISOString(),
+      places: board.places, snapshots: board.snapshots,
+      observations: board.observations, pairs: board.pairs,
+      comparisonSummary: board.comparisonSummary,
+      alertSubscriptions: listAlertSubs(db, userId, null),
+      ownArchivedForecasts: ownArchivedForecasts(db, userId, 100),
+    };
+    return { ok: true, filename: "forecast-barograph.json", content: JSON.stringify(payload, null, 2),
+      note: "Export downloaded with provenance — your places, snapshots, observations, alert subscriptions and own archived forecasts only." };
+  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+}
+
+export async function baroCalendar(db, userId, params = {}) {
+  if (!db || !userId) return { ok: false, error: "missing_inputs" };
+  const date = baroClean(params.date, 10);
+  const titleClean = baroClean(params.title, 120);
+  if (date === null || titleClean === null) return { ok: false, error: "Alert date and title must be plain text (title 120 characters or fewer)." };
+  const title = titleClean || "Forecast alert check";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T00:00:00Z`))
+    || new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) !== date) {
+    return { ok: false, error: "Alert date must be a real YYYY-MM-DD date." };
+  }
+  try {
+    ensureBaroTables(db);
+    const key = `${date}|${title.toLowerCase()}`;
+    let existing = db.prepare(`SELECT event_id FROM baro_calendar_receipts WHERE user_id = ? AND key = ?`).get(userId, key);
+    const marker = `forecast-baro:${key}`;
+    if (existing) {
+      // Stale-receipt heal: only a conclusive search showing the event
+      // gone clears the receipt; then exactly one replacement is made.
+      // Search unavailable/inconclusive = unverified, NOT confirmed
+      // (audit 7-10 P2): no duplicate is made, none is claimed alive.
+      const search = globalThis.__concordLensActions?.get?.("calendar.events-search");
+      let verifiedAlive = false;
+      if (typeof search === "function") {
+        let alive = false; let conclusive = true;
+        for (const query of [title, marker]) {
+          try {
+            const sr = await search({ actor: { userId }, userId }, { id: null, data: {}, meta: {} }, { query, limit: 100 });
+            if (sr?.ok === false) { conclusive = false; continue; }
+            const events = sr?.result?.events || sr?.events || [];
+            const total = sr?.result?.total ?? sr?.total;
+            if (events.some((e) => String(e.id) === String(existing.event_id))) { alive = true; verifiedAlive = true; }
+            if (typeof total !== "number" || total > events.length) conclusive = false;
+          } catch { conclusive = false; }
+        }
+        if (!alive && conclusive) {
+          db.prepare(`DELETE FROM baro_calendar_receipts WHERE user_id = ? AND key = ?`).run(userId, key);
+          existing = null;
+        }
+      }
+      if (existing && verifiedAlive) return { ok: true, confirmed: true, deduped: true, eventId: existing.event_id, note: "Already in Calendar for that date and title — verified alive, no duplicate alert block was made." };
+      if (existing) return { ok: true, confirmed: false, deduped: false, eventId: existing.event_id, note: "A Calendar receipt exists for that date and title but Calendar search could not verify the block is still there — it may have been moved or deleted. No duplicate was made and no reminder is confirmed." };
+    }
+    const fn = globalThis.__concordLensActions?.get?.("calendar.events-create");
+    if (typeof fn !== "function") {
+      return { ok: true, confirmed: false, deduped: false, note: "Calendar dispatch is not available — this alert check is record-only here and no reminder is claimed." };
+    }
+    const r = await fn({ actor: { userId }, userId }, { id: null, data: {}, meta: {} }, {
+      title, description: `Forecast (The Barograph) alert check — open the Alerts room and check subscriptions against a fresh forecast. [${marker}]`,
+      start: `${date}T09:00:00.000Z`, end: `${date}T09:30:00.000Z`, allDay: false,
+    });
+    const eventId = r?.result?.event?.id || r?.result?.id || r?.event?.id || null;
+    if (!r?.ok || !eventId) {
+      return { ok: true, confirmed: false, deduped: false, note: "Calendar did not confirm — this alert check is record-only here and no reminder is claimed." };
+    }
+    db.prepare(`INSERT INTO baro_calendar_receipts (user_id, key, event_id) VALUES (?, ?, ?)`).run(userId, key, String(eventId));
+    return { ok: true, confirmed: true, deduped: false, eventId, note: `Alert check block in Calendar on ${date}. No push reminder is claimed.` };
+  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+}
