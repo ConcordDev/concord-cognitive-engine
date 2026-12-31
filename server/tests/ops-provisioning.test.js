@@ -1533,13 +1533,13 @@ describe("cure3: SSRF NAT64 local-use + special ranges", () => {
       "2001:20::1", "2001:2f:ffff::1",          // ORCHIDv2 2001:20::/28
       "2001:10::1", "2001:1f:ffff::1",          // ORCHID 2001:10::/28 (deprecated)
       "5f00::1", "5f00:ffff::1",                // SRv6 SIDs 5f00::/16
+      "5f01::1",                                // unallocated: only 2000::/3 is global unicast
     ]) assert.equal(isPrivateIpAddress(ip), true, ip);
     for (const ip of [
       "64:ff9b:1:808:8:800::",  // local-use NAT64 embedding public 8.8.8.8
       "64:ff9b::808:808",       // well-known NAT64 embedding public 8.8.8.8
       "3fff:1000::1",           // just outside 3fff::/20
       "2001:30::1",             // just outside ORCHIDv2 /28
-      "5f01::1",                // just outside 5f00::/16
       "2606:4700:4700::1111",
     ]) assert.equal(isPrivateIpAddress(ip), false, ip);
     for (const url of [
