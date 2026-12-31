@@ -151,23 +151,11 @@ test.describe('Sign In / Sign Up Toggle', () => {
     const response = await page.goto('/login');
     expect(response?.status()).toBeLessThan(500);
 
-    const registerLink = page.locator('a[href="/register"]');
-    const visible = await registerLink.first().isVisible().catch(() => false);
-    if (visible) {
-      // Navigate to register
-      await registerLink.first().click().catch(() => {});
-      const url1 = page.url();
-      if (url1.includes('/register')) {
-        // Navigate back to login
-        const loginLink = page.locator('a[href="/login"]');
-        const loginVisible = await loginLink.first().isVisible().catch(() => false);
-        if (loginVisible) {
-          await loginLink.first().click().catch(() => {});
-          const url2 = page.url();
-          expect(url2).toContain('/login');
-        }
-      }
-    }
+    // The links change page without a reload, so wait for each address.
+    await page.locator('a[href="/register"]').first().click();
+    await expect(page).toHaveURL(/\/register(?:[?#]|$)/, { timeout: 15000 });
+    await page.locator('a[href="/login"]').first().click();
+    await expect(page).toHaveURL(/\/login(?:[?#]|$)/, { timeout: 15000 });
   });
 });
 
