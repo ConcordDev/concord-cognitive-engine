@@ -29,16 +29,19 @@ describe("ocean.spot CRUD", () => {
     assert.equal(call("spot-list", ctxA, {}).result.count, 1);
     assert.equal(call("spot-list", ctxB, {}).result.count, 0);
   });
-  it("rejects a nameless spot; unknown kind falls back to surf", () => {
+  it("rejects a nameless spot; unknown kind refused (pin-contract lens20 strict, was surf fallback)", () => {
     assert.equal(call("spot-add", ctxA, {}).ok, false);
-    assert.equal(call("spot-add", ctxA, { name: "X", kind: "weird" }).result.spot.kind, "surf");
+    assert.equal(call("spot-add", ctxA, { name: "X", kind: "weird" }).ok, false);
   });
-  it("delete removes the spot and its sessions", () => {
+  it("delete removes the spot, unassigns its sessions (pin-contract lens20, was cascade)", () => {
     const sp = call("spot-add", ctxA, { name: "Reef" }).result.spot;
     call("session-log", ctxA, { spotId: sp.id, date: "2026-05-01" });
-    call("spot-delete", ctxA, { id: sp.id });
+    const del = call("spot-delete", ctxA, { id: sp.id });
+    assert.equal(del.result.sessionsUnassigned, 1);
     assert.equal(call("spot-list", ctxA, {}).result.count, 0);
-    assert.equal(call("session-list", ctxA, {}).result.count, 0);
+    const sessions = call("session-list", ctxA, {}).result;
+    assert.equal(sessions.count, 1);
+    assert.equal(sessions.sessions[0].spotId, null);
   });
 });
 

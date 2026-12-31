@@ -154,3 +154,97 @@ logbook; live_tides rides free-api-live.js beside it.
   record): its chains close — spot → score → map, alert reading the
   same predictions the panel shows. The redesign surface is the
   state management and labelling layer, not the wiring.
+
+## 8. Redesign build — The Tide Staff (approved look 2026-12-22 11:08 ET)
+
+Local held build. Rooms once: Tides · Waves & Water · Live
+Vessels · Logbook · Alerts. Weathered timber staff, enamel white,
+depth-band blues, harbour red sole action.
+
+- `staff-tide` reads NOAA CO-OPS observed `water_level` and hilo
+  `predictions` for a station the user chooses (directory by state
+  or saved spot station; no station assumed, Boston never
+  auto-loaded). Solid waterline only to the latest observed
+  reading; dashed prediction joins hilo extremes with cosine
+  interpolation labelled as interpolation; gap = observed minus
+  interpolated prediction at the latest reading, pinned against a
+  mocked NOAA payload including a future reading that must be
+  excluded. Partial failure renders the surviving product and
+  names the missing one; total failure is a plain refusal with
+  sanitised wording. Heights carry unit + MLLW datum; times are
+  GMT from NOAA, rendered in the viewer's timezone and labelled.
+- Waves & Water: Open-Meteo Marine forecast + derived surf score
+  (weights and 12:00 GMT slice stated, not a safety verdict),
+  NDBC buoy, entered-value wave calculator (params now accepted,
+  formulas stated), salinity profile from entered readings
+  (missing values dropped, never defaulted to 35 — pinned).
+  Marine-ecosystem count-based health verdict dropped, named.
+- Live Vessels: AIS not-connected state is the honest surface
+  until an operator configures AISHub on the server; no vessel
+  count/dots/sample. Board carries only `aisConfigured` boolean.
+- Logbook: spots/sessions over existing records, counts and
+  rated-average basis reconcile, JSON export/import dedupe
+  (alert on/off travels), session CSV/GPX downloads.
+- Alerts: saved rules with working on/off toggle (`staff-alert-
+  toggle`) so toggle, counts, and check agree; check re-reads
+  NOAA predictions, notify = tide minus lead; Calendar window
+  confirmed+deduped from the checked prediction. Nothing is
+  pushed to a phone from this lens, stated in the room.
+- Unsurfaced named: spot map, NWS feed ingest, Wikipedia,
+  realtime/insights furniture (old panels unmounted, records
+  preserved), manifest label held for Home pass.
+- **Not ready:** push choice after Home/stack, maintainer
+  merge/deploy, independent live second walk desktop +
+  fresh-load 390px. Local proof in
+  `~/workspace/lens-redesign/OVERNIGHT-QUEUE-LOG.md` and
+  `~/workspace/ocean-build/`.
+
+## 9. Figma-50 refinement — Staff Gauge & Slack-Water Record (lens 20/50, 2026-12-28)
+
+Concept board first (local, illustrative labelled; Figma section 20
+script saved for backfill, guide-not-gate). Archetype NEW Staff
+Gauge & Slack-Water Record: waterline only to server observed
+level, dashed prediction interpolation labelled, gap in plain
+words from one computation. Archive Tide Staff patch applied
+3-way clean on Sky head, base main b90837755; no security notice.
+
+- Inventory counted at source: 31 ocean macros (25 pre-archive +
+  staff-board/tide/alert-toggle/export/import/calendar). UI wires
+  21; unsurfaced 10 named: tidalPrediction, marineEcosystem,
+  noaa-tide-prediction, noaa-water-level, spot-update, spot-list,
+  session-list, ocean-dashboard, feed, sea-surface-temp (records
+  preserved; staff macros supersede the tide/logbook reads).
+- Standing hardening: strict/atomic no-coercion writes (unknown
+  fields refused, updates validate-all-first; kind/rating/
+  tideType/leadMinutes no longer default/clamp — pin-contracts
+  depth + spotlog + honesty calendar named), identical dedupe,
+  import strict whole-refuse caps 500/2000/500 duplicate/reserved
+  ids unknown session→spot refs 2MB reconcile buckets (changed
+  same-id rows land, sessions relink linkage-only without
+  duplicating the log), legacy clone-reconcile named
+  legacyReconciled stored byte-preserved own export reimports,
+  spot delete unassigns sessions (log preserved, was cascade),
+  calendar per-slot lock search-verified heal exactly-one
+  unverifiable-not-confirmed, generic export counts-only masked
+  excludeStateLeg, inlineError+humaniser every UI call, dirty
+  guard, export provenance truthful (spot coordinates/notes
+  travel; NOAA/AIS source data does not).
+- AUDIT-20 pass 2 (P2-1..5 + CSV/object-cap minors, pins failing
+  on ec86854f7): surf score missing swell/period/chop/wind is
+  NOT_COMPUTED score/rating null with named missingInputs and
+  null components, never zero-filled; empty/non-numeric
+  coordinates refuse in marine-forecast/surf-score/SST (incl.
+  points[])/AIS/waveAnalysis instead of becoming 0,0 (explicit
+  0,0 stays caller-chosen); import session spotName is
+  server-derived from the landed spot it links to; Beaufort
+  bands run to 12 (>=64 kt, negative wind null) and salinity
+  readings outside depth 0-11000 m / salinity 0-45 are dropped
+  and named, never averaged into a verdict; calendar dedupe
+  identity is the exact title+start+end+description window
+  (pre-fix title+start receipts verify against the exact end or
+  stay unconfirmed, heal exactly-one preserved); session CSV
+  text cells are formula-guarded and import object payloads
+  obey the same 2 MB cap as file text.
+- Record only; no shared chrome. Not ready until split PR, merge,
+  deploy, independent live second walk desktop + fresh 390.
+  Independent audit next; lens 21 after.
