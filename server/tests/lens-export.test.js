@@ -439,8 +439,13 @@ describe("lens-export (Q79)", () => {
     registerInheritance(() => {});
     const estate = await collectLensExport({ runMacro, domain: "inheritance", ctx: { actor: { userId: "u1" } } });
     const estateText = JSON.stringify(estate.artifacts);
-    assert.ok(estateText.includes("Mira"), "caller estate is in the file");
-    assert.ok(estateText.includes("Will of u1"));
+    // AUDIT-2: inheritance export is the sanitized provider row only —
+    // the estate is in the file, beneficiary names are withheld, and
+    // the raw state leg never rides beside it.
+    assert.equal(estate.artifacts.length, 1, "caller estate is in the file as one sanitized row");
+    assert.equal(estate.artifacts[0].type, "estate");
+    assert.ok(!estateText.includes("Mira"), "beneficiary name withheld on the box basis");
+    assert.ok(estateText.includes("Will of u1"), "will metadata (title) still exports");
     assert.ok(!estateText.includes("Secret heir"));
 
     const { default: registerAchievements } = await import("../domains/achievements.js");
@@ -517,4 +522,59 @@ describe("lens-export (Q79)", () => {
     delete globalThis._concordSTATE;
   });
 
+
+  // AUDIT-2 (inheritance pilot): a provider whose rows are the sanitized
+  // export basis must be able to keep the generic state leg from riding
+  // raw beside them — opt-out, or a per-row sanitizer. Generic seam for
+  // every lens with sensitive state bags, not an inheritance special case.
+  it("provider excludeStateLeg: raw state records never ride beside sanitized provider rows", async () => {
+    _clearLensExportProvidersForTests();
+    globalThis._concordSTATE = {
+      vaultishRecords: new Map([["u1", [
+        { id: "v1", name: "Raw record", secret: "raw-secret-value" },
+      ]]]),
+    };
+    registerLensExportProvider("vaultish", () => [
+      { id: "vaultish_u1", type: "vault", title: "Vault", data: { count: 1 } },
+    ], { excludeStateLeg: true });
+    const runMacro = async (domain) => domain === "dtu" ? { ok: true, dtus: [] } : { ok: true, artifacts: [] };
+    const out = await collectLensExport({ runMacro, domain: "vaultish", ctx: { actor: { userId: "u1" } } });
+    assert.equal(out.ok, true);
+    assert.deepEqual(out.artifacts.map((a) => a.id), ["vaultish_u1"]);
+    assert.equal(JSON.stringify(out).includes("raw-secret-value"), false);
+    assert.equal(out.sources.stateRecords, 1);
+    delete globalThis._concordSTATE;
+  });
+
+  it("provider sanitizeStateRow: state rows are redacted/dropped through the seam; a throwing sanitizer fails closed", async () => {
+    _clearLensExportProvidersForTests();
+    globalThis._concordSTATE = {
+      redactishRecords: new Map([["u1", [
+        { id: "r1", name: "Keep me", secret: "raw-secret-value" },
+        { id: "r2", name: "Drop me", secret: "raw-secret-value" },
+      ]]]),
+      throwishRecords: new Map([["u1", [
+        { id: "t1", name: "Boom", secret: "raw-secret-value" },
+      ]]]),
+    };
+    registerLensExportProvider("redactish", () => [], {
+      sanitizeStateRow: (row) => {
+        if (row.id === "r2") return null;
+        const { secret, ...data } = row.data;
+        return { ...row, data };
+      },
+    });
+    registerLensExportProvider("throwish", () => [
+      { id: "throwish_u1", type: "summary", title: "Summary", data: { count: 1 } },
+    ], { sanitizeStateRow: () => { throw new Error("sanitizer_exploded"); } });
+    const runMacro = async (domain) => domain === "dtu" ? { ok: true, dtus: [] } : { ok: true, artifacts: [] };
+    const out = await collectLensExport({ runMacro, domain: "redactish", ctx: { actor: { userId: "u1" } } });
+    assert.deepEqual(out.artifacts.map((a) => a.id), ["r1"]);
+    assert.equal(JSON.stringify(out).includes("raw-secret-value"), false);
+    const out2 = await collectLensExport({ runMacro, domain: "throwish", ctx: { actor: { userId: "u1" } } });
+    assert.deepEqual(out2.artifacts.map((a) => a.id), ["throwish_u1"], "throwing sanitizer drops state rows, never exports them raw");
+    assert.equal(JSON.stringify(out2).includes("raw-secret-value"), false);
+    assert.equal(out2.stateSanitizerError, "sanitizer_exploded");
+    delete globalThis._concordSTATE;
+  });
 });
