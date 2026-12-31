@@ -21,9 +21,11 @@
  * automotive panels unmounted (do-not-rewire), records preserved.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import Link from 'next/link';
 import { lensRun } from '@/lib/api/client';
+import './glovebox.css';
 
 type Room = 'garage' | 'fuel' | 'service' | 'paperwork' | 'money' | 'light' | 'vin';
 const ROOMS: { id: Room; label: string }[] = [
@@ -32,14 +34,14 @@ const ROOMS: { id: Room; label: string }[] = [
   { id: 'money', label: 'Money' }, { id: 'light', label: 'Light on' },
   { id: 'vin', label: 'VIN check' },
 ];
-const BLUE = '#0f6cbd';
-const panel = 'rounded-xl border border-[#d4d8de] bg-white shadow-[0_2px_10px_rgba(50,60,75,0.07)]';
-const inputCls = 'w-full rounded-lg border border-[#b9c0c9] bg-white px-2.5 py-2 text-sm text-[#22262d] placeholder:text-[#8b939e] focus:outline-none focus:ring-2 focus:ring-[#0f6cbd]/30';
-const labelCls = 'block text-[11px] font-bold uppercase tracking-[0.13em] text-[#6e7681]';
-const btnMain = 'min-h-[40px] rounded-lg px-4 py-2 text-sm font-bold text-white disabled:opacity-50';
-const btnQuiet = 'min-h-[40px] rounded-lg border border-[#6e7681] bg-white px-3 py-1.5 text-sm font-medium text-[#22262d] hover:bg-[#f2f4f7] disabled:opacity-50';
-const btnLink = 'text-xs font-medium text-[#6e7681] underline-offset-2 hover:underline disabled:opacity-50';
-const chip = 'rounded-full border border-[#d4d8de] bg-[#f2f4f7] px-2 py-0.5 text-[11px] font-bold text-[#454c57]';
+const BLUE = 'var(--gx-blue)';
+const panel = 'rounded-xl border border-[color:var(--gx-line)] bg-[color:var(--gx-card)] shadow-[0_2px_10px_var(--gx-lift)]';
+const inputCls = 'w-full rounded-lg border border-[color:var(--gx-line-2)] bg-[color:var(--gx-card)] px-2.5 py-2 text-sm text-[color:var(--gx-ink)] placeholder:text-[color:var(--gx-faint)] focus:outline-none focus:ring-2 focus:ring-[color:color-mix(in_srgb,var(--gx-blue)_30%,transparent)]';
+const labelCls = 'block text-[11px] font-bold uppercase tracking-[0.13em] text-[color:var(--gx-muted)]';
+const btnMain = 'min-h-[40px] rounded-lg px-4 py-2 text-sm font-bold text-[color:var(--gx-on-blue)] disabled:opacity-50';
+const btnQuiet = 'min-h-[40px] rounded-lg border border-[color:var(--gx-muted)] bg-[color:var(--gx-card)] px-3 py-1.5 text-sm font-medium text-[color:var(--gx-ink)] hover:bg-[color:var(--gx-wash)] disabled:opacity-50';
+const btnLink = 'text-xs font-medium text-[color:var(--gx-muted)] underline-offset-2 hover:underline disabled:opacity-50';
+const chip = 'rounded-full border border-[color:var(--gx-line)] bg-[color:var(--gx-wash)] px-2 py-0.5 text-[11px] font-bold text-[color:var(--gx-ink-2)]';
 const EXPENSE_CATEGORIES = ['fuel', 'repair', 'maintenance', 'insurance', 'registration', 'tax', 'parking', 'toll', 'cleaning', 'other'];
 const todayLocal = () => {
   const d = new Date();
@@ -66,6 +68,22 @@ async function runRaw(action: string, input: Record<string, unknown> = {}) {
   if (macro?.ok === false) throw new Error(gloveWords(action, macro.error || macro.message));
   const data = macro?.result ?? macro;
   return { data, note: (macro?.note || data?.note) as string | undefined };
+}
+
+// Asks in the glovebox, in place, before anything is deleted. No browser dialog.
+function ConfirmButton({ question, onConfirm, children, className, disabled }:
+  { question: string; onConfirm: () => unknown; children: ReactNode; className?: string; disabled?: boolean }) {
+  const [asking, setAsking] = useState(false);
+  if (asking) {
+    return (
+      <span role="alertdialog" aria-label={question} className="inline-flex flex-wrap items-center gap-2 text-xs font-semibold">
+        {question}
+        <button type="button" disabled={disabled} className={className} onClick={() => { setAsking(false); void onConfirm(); }}>{children}</button>
+        <button type="button" className="min-h-[40px] px-1 text-xs font-bold underline" onClick={() => setAsking(false)}>Keep</button>
+      </span>
+    );
+  }
+  return <button type="button" className={className} disabled={disabled} onClick={() => setAsking(true)}>{children}</button>;
 }
 
 export default function Glovebox() {
@@ -140,10 +158,10 @@ export default function Glovebox() {
       || (v.model || '').toLowerCase().includes(q) || (v.licensePlate || '').toLowerCase().includes(q);
   }), [vehicles, search]);
 
-  if (loading) return <div role="status" className="min-h-full bg-[#eef0f3] p-6 text-sm">Opening the glovebox…</div>;
+  if (loading) return <div role="status" className="gx-root min-h-full bg-[color:var(--gx-bg)] p-6 text-sm">Opening the glovebox…</div>;
   if (loadError) {
     return (
-      <div className="min-h-full bg-[#eef0f3] p-6">
+      <div className="gx-root min-h-full bg-[color:var(--gx-bg)] p-6">
         <p role="alert" className="rounded border border-[#8c2f24] bg-[#fbeae7] px-3 py-2 text-sm font-medium text-[#6e2118]">
           The glovebox could not load: {loadError}
         </p>
@@ -176,30 +194,38 @@ export default function Glovebox() {
     </span>
   );
   const needVehicle = vehicles.length === 0 && (
-    <p className="mt-3 rounded bg-[#fdf3d7] px-3 py-2 text-sm">Add a vehicle in Garage first — every log hangs off a vehicle record.</p>
+    <p className="mt-3 rounded bg-[#fdf3d7] px-3 py-2 text-sm text-[rgb(34,38,45)]">Add a vehicle in Garage first — every log hangs off a vehicle record.</p>
   );
 
   return (
-    <div className="min-h-full bg-[#eef0f3] text-[#22262d]">
+    <div className="gx-root min-h-full bg-[color:var(--gx-bg)] text-[color:var(--gx-ink)]">
       <div className="mx-auto max-w-[1500px] px-3 pb-10 pt-3 sm:px-5">
-        <nav aria-label="Automotive rooms" className="flex flex-nowrap items-center gap-1.5 overflow-x-auto whitespace-nowrap border-b border-[#d4d8de]">
+        <nav aria-label="Automotive rooms" className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto whitespace-nowrap border-b border-[color:var(--gx-line)]">
           {ROOMS.map((r) => (
             <button key={r.id} type="button" onClick={() => setRoom(r.id)}
               aria-current={room === r.id ? 'page' : undefined}
-              className={`min-h-11 px-3 py-2 text-base ${room === r.id ? 'font-bold shadow-[inset_0_-3px_0_#0f6cbd]' : 'text-[#6e7681] hover:text-[#22262d]'}`}
+              className={`relative inline-flex min-h-11 shrink-0 items-center px-3 py-2 text-base transition-colors ${room === r.id ? 'font-bold' : 'text-[color:var(--gx-muted)] hover:text-[color:var(--gx-ink)]'}`}
               style={room === r.id ? { color: BLUE } : undefined}>
               {r.label}
+              {/* A dash-light line slides under the open room. */}
+              {room === r.id && (
+                <motion.span layoutId="gx-room-line" aria-hidden className="absolute inset-x-2 bottom-0 h-[3px] rounded-full bg-[color:var(--gx-blue)]"
+                  transition={{ type: 'spring', stiffness: 500, damping: 40 }} />
+              )}
             </button>
           ))}
-          <span className="ml-auto hidden items-center gap-2 text-xs text-[#6e7681] lg:flex">
+          <span className="ml-auto hidden items-center gap-2 text-xs text-[color:var(--gx-muted)] lg:flex">
             <span>{agg.vehicles} vehicle{agg.vehicles === 1 ? '' : 's'}{agg.overdue ? ` · ${agg.overdue} service overdue` : agg.dueSoon ? ` · ${agg.dueSoon} service due soon` : ''}</span>
             <span aria-hidden="true">·</span>
             <span>Your own record — not a live link to the car</span>
           </span>
         </nav>
         {error && <p role="alert" className="mt-3 rounded border border-[#8c2f24] bg-[#fbeae7] px-3 py-2 text-sm font-medium text-[#6e2118]">{error}</p>}
-        {notice && !error && <p role="status" className="mt-3 rounded border border-[#0f6cbd]/40 bg-white px-3 py-2 text-sm font-medium text-[#0b4a7d]">{notice}</p>}
+        {notice && !error && <p role="status" className="mt-3 rounded border border-[color:color-mix(in_srgb,var(--gx-blue)_40%,transparent)] bg-[color:var(--gx-card)] px-3 py-2 text-sm font-medium text-[color:var(--gx-notice-ink)]">{notice}</p>}
 
+        <AnimatePresence mode="wait" initial={false}>
+        <motion.div key={room} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
+          transition={{ duration: 0.18, ease: [0.25, 0.1, 0.25, 1] }}>
         {room === 'garage' && (
           <section aria-label="Garage" className="mt-4 grid gap-4 xl:grid-cols-[340px_minmax(0,1fr)_340px]">
             <div className="space-y-4">
@@ -211,35 +237,35 @@ export default function Glovebox() {
                 <label className={`${labelCls} mt-3`} htmlFor="garage-search">Search to narrow</label>
                 <input id="garage-search" className={inputCls} value={search}
                   onChange={(e) => setSearch(e.target.value)} placeholder="Name, make, model, plate…" />
-                <p className="mt-1 text-xs text-[#6e7681]">Showing {visibleVehicles.length} of {vehicles.length} · no hidden vehicles</p>
+                <p className="mt-1 text-xs text-[color:var(--gx-muted)]">Showing {visibleVehicles.length} of {vehicles.length} · no hidden vehicles</p>
                 {visibleVehicles.map((v) => (
                   <button key={v.id} type="button" onClick={() => setSelectedId(v.id)}
                     aria-label={`Open ${v.name}`}
-                    className={`mt-3 block w-full rounded-lg border p-3 text-left ${selected?.id === v.id ? 'border-[#0f6cbd] bg-[#eef6fd] outline outline-1 outline-[#0f6cbd]' : 'border-[#d4d8de] bg-white hover:bg-[#f7f9fb]'}`}>
+                    className={`mt-3 block w-full rounded-lg border p-3 text-left ${selected?.id === v.id ? 'border-[color:var(--gx-blue)] bg-[color:var(--gx-selected)] outline outline-1 outline-[color:var(--gx-blue)]' : 'border-[color:var(--gx-line)] bg-[color:var(--gx-card)] hover:bg-[color:var(--gx-hover)]'}`}>
                     <span className="flex items-baseline justify-between gap-2">
                       <strong>{v.year ? `${v.year} ` : ''}{v.make} {v.model}</strong>
-                      <span className="text-xs text-[#6e7681]">{v.name}</span>
+                      <span className="text-xs text-[color:var(--gx-muted)]">{v.name}</span>
                     </span>
-                    {v.licensePlate && <span className="mt-1 inline-block rounded border border-[#b9c0c9] bg-white px-1.5 py-0.5 font-mono text-[11px] font-bold tracking-wider">Plate {v.licensePlate}</span>}
+                    {v.licensePlate && <span className="mt-1 inline-block rounded border border-[color:var(--gx-line-2)] bg-[color:var(--gx-card)] px-1.5 py-0.5 font-mono text-[11px] font-bold tracking-wider">Plate {v.licensePlate}</span>}
                     <span className="mt-2 block space-y-0.5 text-sm">
-                      <span className="flex justify-between"><span className="text-[#6e7681]">Odometer</span><strong>{fmt(v.odometerDerived)} {v.odometerUnit}</strong></span>
-                      <span className="flex justify-between gap-2"><span className="text-[#6e7681]">Next service</span>
+                      <span className="flex justify-between"><span className="text-[color:var(--gx-muted)]">Odometer</span><strong>{fmt(v.odometerDerived)} {v.odometerUnit}</strong></span>
+                      <span className="flex justify-between gap-2"><span className="text-[color:var(--gx-muted)]">Next service</span>
                         <span className="text-right">{v.nextService
                           ? `${v.nextService.serviceType} · ${v.nextService.status.replace('_', ' ')}${v.nextService.milesRemaining !== null ? ` · ${fmt(v.nextService.milesRemaining)} ${v.odometerUnit} left` : ''}${v.nextService.dueDate ? ` · due ${v.nextService.dueDate}` : ''}`
                           : 'no schedule on record'}</span></span>
-                      <span className="flex justify-between gap-2"><span className="text-[#6e7681]">Paperwork</span>
+                      <span className="flex justify-between gap-2"><span className="text-[color:var(--gx-muted)]">Paperwork</span>
                         <span className="text-right">{v.paperworkNearest
                           ? `${v.paperworkNearest.title} · ${daysWords(v.paperworkNearest)}`
                           : 'none on record'}</span></span>
                       {v.chargeTotals.sessions > 0 && (
-                        <span className="flex justify-between"><span className="text-[#6e7681]">Charge sessions logged</span>
+                        <span className="flex justify-between"><span className="text-[color:var(--gx-muted)]">Charge sessions logged</span>
                           <span>{v.chargeTotals.sessions} · {fmt(v.chargeTotals.kwh)} kWh</span></span>
                       )}
                     </span>
                   </button>
                 ))}
                 {vehicles.length === 0 && (
-                  <p className="mt-3 text-sm text-[#6e7681]">The glovebox is empty. Add your first vehicle below — name and odometer reading are enough; everything else can be stated later.</p>
+                  <p className="mt-3 text-sm text-[color:var(--gx-muted)]">The glovebox is empty. Add your first vehicle below — name and odometer reading are enough; everything else can be stated later.</p>
                 )}
                 <button type="button" disabled={vehicles.length === 0} className={`${btnMain} mt-4 w-full`} style={{ backgroundColor: BLUE }}
                   onClick={() => setRoom('fuel')}>
@@ -321,9 +347,9 @@ export default function Glovebox() {
             <div className="min-w-0 space-y-4">
               {selected ? (
                 <>
-                  <div className="overflow-hidden rounded-xl border border-[#c3c9d1] shadow-[0_2px_10px_rgba(50,60,75,0.10)]">
-                    <div className="flex flex-wrap items-baseline gap-2 bg-[#f7f8fa] px-4 py-3">
-                      <span className="text-xs text-[#6e7681]">Selected vehicle</span>
+                  <div className="overflow-hidden rounded-xl border border-[color:var(--gx-line-3)] shadow-[0_2px_10px_var(--gx-lift-2)]">
+                    <div className="flex flex-wrap items-baseline gap-2 bg-[color:var(--gx-head)] px-4 py-3">
+                      <span className="text-xs text-[color:var(--gx-muted)]">Selected vehicle</span>
                       <h3 className="text-xl font-extrabold">{selected.year ? `${selected.year} ` : ''}{selected.make} {selected.model} — glovebox</h3>
                       <span className="ml-auto flex gap-2 text-xs">
                         {selected.licensePlate && <span className={chip}>{selected.licensePlate}</span>}
@@ -334,20 +360,20 @@ export default function Glovebox() {
                     <div className="relative bg-gradient-to-b from-[#4a4f57] via-[#33373e] to-[#23262c] px-4 pb-5 pt-4">
                       <div aria-hidden="true" className="mx-auto mb-4 h-2.5 w-40 rounded-full bg-gradient-to-b from-[#e8ebef] via-[#aeb6c0] to-[#79828e] shadow" />
                       <div className="grid gap-3 sm:grid-cols-3">
-                        <div className="rounded-md border border-white/40 bg-white/85 p-3 shadow backdrop-blur-[1px]">
-                          <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#6e7681]">Vinyl sleeve</p>
+                        <div className="rounded-md border border-white/40 bg-[color:var(--gx-card)] p-3 shadow backdrop-blur-[1px]">
+                          <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[color:var(--gx-muted)]">Vinyl sleeve</p>
                           {board.paperwork.filter((p: any) => p.vehicleId === selected.id).slice(0, 3).map((p: any) => (
-                            <p key={p.id} className="mt-2 border-b border-[#d4d8de] pb-1.5 text-sm">
+                            <p key={p.id} className="mt-2 border-b border-[color:var(--gx-line)] pb-1.5 text-sm">
                               <strong className="capitalize">{p.kind.replace('_', ' ')}</strong>
-                              <span className="block text-xs text-[#454c57]">{p.title}{p.provider ? ` · ${p.provider}` : ''}</span>
+                              <span className="block text-xs text-[color:var(--gx-ink-2)]">{p.title}{p.provider ? ` · ${p.provider}` : ''}</span>
                               <span className="block text-xs">{p.expiryDate ? `Expires ${p.expiryDate} · ${daysWords(p)}` : 'No expiry stated'}</span>
                             </p>
                           ))}
                           {board.paperwork.filter((p: any) => p.vehicleId === selected.id).length === 0 && (
-                            <p className="mt-2 text-sm text-[#454c57]">No paperwork in the sleeve yet. Add insurance or registration in Paperwork.</p>
+                            <p className="mt-2 text-sm text-[color:var(--gx-ink-2)]">No paperwork in the sleeve yet. Add insurance or registration in Paperwork.</p>
                           )}
                         </div>
-                        <div className="rounded-md bg-[#22262d] p-3 text-white shadow">
+                        <div className="rounded-md bg-[rgb(34,38,45)] p-3 text-white shadow">
                           <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#aeb6c0]">Owner's manual</p>
                           <p className="mt-2 text-lg font-extrabold leading-tight">{selected.make || 'Vehicle'} {selected.model}</p>
                           <p className="text-sm text-[#c9cfd8]">{selected.year || 'Year not stated'} · {selected.name}</p>
@@ -355,7 +381,7 @@ export default function Glovebox() {
                           <p className="mt-2 font-mono text-[11px] text-[#aeb6c0]">{selected.number}{selected.vinMasked ? ` · VIN ${selected.vinMasked}` : ''}</p>
                         </div>
                         <div className="relative">
-                          <div className="rotate-1 rounded-sm bg-[#fbfaf6] px-3 pb-14 pt-3 font-mono text-[11px] leading-relaxed text-[#454c57] shadow">
+                          <div className="gx-paper rotate-1 rounded-sm bg-[#fbfaf6] px-3 pb-14 pt-3 font-mono text-[11px] leading-relaxed text-[color:var(--gx-ink-2)] shadow">
                             <p className="text-center font-bold uppercase tracking-widest">Thermal receipts</p>
                             {board.fuel.filter((f: any) => f.vehicleId === selected.id).slice(0, 3).map((f: any) => (
                               <p key={f.id} className="mt-1.5 border-b border-dashed border-[#c9cfd8] pb-1">
@@ -368,28 +394,28 @@ export default function Glovebox() {
                             )}
                           </div>
                           {selected.sticker ? (
-                            <div className="absolute -bottom-3 right-0 rotate-[-3deg] rounded-md border border-[#d4d8de] bg-white px-3 py-2 text-center shadow-lg">
-                              <p className="text-[9px] font-bold uppercase tracking-[0.18em] text-[#6e7681]">Next service</p>
+                            <div className="absolute -bottom-3 right-0 rotate-[-3deg] rounded-md border border-[color:var(--gx-line)] bg-[color:var(--gx-card)] px-3 py-2 text-center shadow-lg">
+                              <p className="text-[9px] font-bold uppercase tracking-[0.18em] text-[color:var(--gx-muted)]">Next service</p>
                               <p className="text-xl font-extrabold leading-none">
                                 {selected.sticker.nextDueOdometer !== null
                                   ? `${fmt(selected.sticker.nextDueOdometer)} ${selected.odometerUnit}`
                                   : selected.sticker.nextDueDate || '—'}
                               </p>
-                              <p className="mt-0.5 text-[10px] text-[#6e7681]">
+                              <p className="mt-0.5 text-[10px] text-[color:var(--gx-muted)]">
                                 {selected.sticker.serviceType} done {selected.sticker.date}
                                 {selected.sticker.nextDueDate && selected.sticker.nextDueOdometer !== null ? ` · by ${selected.sticker.nextDueDate}` : ''}
                               </p>
                             </div>
                           ) : (
-                            <div className="absolute -bottom-3 right-0 rotate-[-3deg] rounded-md border border-dashed border-[#aeb6c0] bg-white/90 px-3 py-2 text-center shadow">
-                              <p className="text-[10px] font-bold uppercase tracking-widest text-[#6e7681]">No sticker yet</p>
-                              <p className="text-[10px] text-[#6e7681]">Record a service to print one</p>
+                            <div className="absolute -bottom-3 right-0 rotate-[-3deg] rounded-md gx-paper border border-dashed border-[#aeb6c0] bg-[rgb(255,255,255)]/90 px-3 py-2 text-center shadow">
+                              <p className="text-[10px] font-bold uppercase tracking-widest text-[color:var(--gx-muted)]">No sticker yet</p>
+                              <p className="text-[10px] text-[color:var(--gx-muted)]">Record a service to print one</p>
                             </div>
                           )}
                         </div>
                       </div>
                     </div>
-                    <p className="bg-white px-4 py-2.5 text-sm text-[#454c57]">
+                    <p className="bg-[color:var(--gx-card)] px-4 py-2.5 text-sm text-[color:var(--gx-ink-2)]">
                       A new sticker prints only when a service is recorded — nothing prints until the save is confirmed.
                       {selected.sticker ? ` ${selected.sticker.basis}` : ''}
                     </p>
@@ -402,22 +428,22 @@ export default function Glovebox() {
                         <button type="button" className={btnLink} onClick={() => setRoom('fuel')}>View all</button>
                       </span>
                       {board.fuel.filter((f: any) => f.vehicleId === selected.id).slice(0, 4).map((f: any) => (
-                        <p key={f.id} className="mt-2 flex justify-between gap-2 border-b border-[#eef0f3] pb-1.5 text-sm">
+                        <p key={f.id} className="mt-2 flex justify-between gap-2 border-b border-[color:var(--gx-bg)] pb-1.5 text-sm">
                           <span>{f.date} · {f.kind === 'charge' ? 'Charge' : 'Fill-up'}{f.station ? ` · ${f.station}` : ''}
-                            <span className="block text-xs text-[#6e7681]">{fmt(f.odometer)} {selected.odometerUnit} · {f.kind === 'charge' ? `${fmt(f.volume)} kWh` : `${fmt(f.volume)} ${selected.fuelUnit}`}{f.fullTank === false && f.kind === 'fill' ? ' · partial fill' : ''}</span>
+                            <span className="block text-xs text-[color:var(--gx-muted)]">{fmt(f.odometer)} {selected.odometerUnit} · {f.kind === 'charge' ? `${fmt(f.volume)} kWh` : `${fmt(f.volume)} ${selected.fuelUnit}`}{f.fullTank === false && f.kind === 'fill' ? ' · partial fill' : ''}</span>
                           </span>
                           <strong>{money(f.totalCost)}</strong>
                         </p>
                       ))}
                       {board.fuel.filter((f: any) => f.vehicleId === selected.id).length === 0 && (
-                        <p className="mt-2 text-sm text-[#6e7681]">No fill-ups or charge sessions logged for {selected.name}.</p>
+                        <p className="mt-2 text-sm text-[color:var(--gx-muted)]">No fill-ups or charge sessions logged for {selected.name}.</p>
                       )}
-                      <p className="mt-2 text-xs text-[#6e7681]">
+                      <p className="mt-2 text-xs text-[color:var(--gx-muted)]">
                         Totals from records: {fmt(selected.fuelTotals.volume)} {selected.fuelUnit} · {money(selected.fuelTotals.cost)}
                         {selected.chargeTotals.sessions ? ` · ${fmt(selected.chargeTotals.kwh)} kWh · ${money(selected.chargeTotals.cost)}` : ''}
                         {selected.economy ? ` · ${selected.economy.value} ${selected.economy.unit}` : ''}
                       </p>
-                      {selected.economy && <p className="mt-1 text-[11px] text-[#6e7681]">{selected.economy.basis}</p>}
+                      {selected.economy && <p className="mt-1 text-[11px] text-[color:var(--gx-muted)]">{selected.economy.basis}</p>}
                     </div>
                     <div className={`${panel} p-4`}>
                       <span className="flex items-baseline justify-between">
@@ -425,17 +451,17 @@ export default function Glovebox() {
                         <button type="button" className={btnLink} onClick={() => setRoom('service')}>All history</button>
                       </span>
                       {board.service.filter((x: any) => x.vehicleId === selected.id).slice(0, 4).map((x: any) => (
-                        <p key={x.id} className="mt-2 border-b border-[#eef0f3] pb-1.5 text-sm">
+                        <p key={x.id} className="mt-2 border-b border-[color:var(--gx-bg)] pb-1.5 text-sm">
                           <strong>{x.date}</strong> · {x.serviceType}
-                          <span className="block text-xs text-[#6e7681]">
+                          <span className="block text-xs text-[color:var(--gx-muted)]">
                             {fmt(x.odometer)} {selected.odometerUnit}{x.shop ? ` · ${x.shop}` : ''}{x.cost ? ` · ${money(x.cost)}` : ''}
                             {x.outOfOrder ? ' · ⚠ reading below an earlier record — check the entry' : ''}
                           </span>
                         </p>
                       ))}
-                      {selected.serviceCount === 0 && <p className="mt-2 text-sm text-[#6e7681]">No services recorded yet. The timeline starts with the first recorded service.</p>}
+                      {selected.serviceCount === 0 && <p className="mt-2 text-sm text-[color:var(--gx-muted)]">No services recorded yet. The timeline starts with the first recorded service.</p>}
                       {selected.nextService && (
-                        <p className="mt-2 rounded bg-[#f2f4f7] px-3 py-2 text-sm">
+                        <p className="mt-2 rounded bg-[color:var(--gx-wash)] px-3 py-2 text-sm">
                           Next due: <strong>{selected.nextService.serviceType}</strong> · {selected.nextService.status.replace('_', ' ')}
                           {selected.nextService.milesRemaining !== null ? ` · ${fmt(selected.nextService.milesRemaining)} ${selected.odometerUnit} remaining` : ''}
                           {selected.nextService.dueDate ? ` · due ${selected.nextService.dueDate}` : ''}
@@ -447,7 +473,7 @@ export default function Glovebox() {
                   <div className={`${panel} flex flex-wrap items-center gap-3 p-4`}>
                     <span className="text-sm">
                       <strong>{selected.name}</strong> · derived odometer {fmt(selected.odometerDerived)} {selected.odometerUnit}
-                      <span className="block text-xs text-[#6e7681]">Highest reading on record (stated {fmt(selected.odometerRecorded)}). Out-of-order readings flagged: {agg.outOfOrderReadings}.</span>
+                      <span className="block text-xs text-[color:var(--gx-muted)]">Highest reading on record (stated {fmt(selected.odometerRecorded)}). Out-of-order readings flagged: {agg.outOfOrderReadings}.</span>
                     </span>
                     <span className="ml-auto flex gap-2">
                       <button type="button" disabled={busy} className={btnQuiet}
@@ -460,22 +486,19 @@ export default function Glovebox() {
                         }}>
                         Correct odometer
                       </button>
-                      <button type="button" disabled={busy} className={btnLink}
-                        onClick={() => {
-                          if (window.confirm(`Delete ${selected.name} and all its fuel, service, paperwork and money records? This cannot be undone.`)) {
-                            act(() => runRaw('vehicles-delete', { id: selected.id }))
-                              .then((r) => { if (r) { setNotice(`Deleted ${selected.name} with its records.`); setSelectedId(''); } });
-                          }
-                        }}>
+                      <ConfirmButton disabled={busy} className={btnLink}
+                        question={`Delete ${selected.name} and all its fuel, service, paperwork and money records? This cannot be undone.`}
+                        onConfirm={() => act(() => runRaw('vehicles-delete', { id: selected.id }))
+                          .then((r) => { if (r) { setNotice(`Deleted ${selected.name} with its records.`); setSelectedId(''); } })}>
                         Delete vehicle
-                      </button>
+                      </ConfirmButton>
                     </span>
                   </div>
                 </>
               ) : (
                 <div className={`${panel} p-6 text-center`}>
                   <p className="text-lg font-extrabold">Nothing in the glovebox yet</p>
-                  <p className="mx-auto mt-1 max-w-md text-sm text-[#6e7681]">
+                  <p className="mx-auto mt-1 max-w-md text-sm text-[color:var(--gx-muted)]">
                     Add a vehicle and its sleeve, manual, receipts and service sticker build from your records.
                     No live link, no telemetry, no invented charge level.
                   </p>
@@ -490,14 +513,14 @@ export default function Glovebox() {
                   <span className={chip}>{board.paperwork.length} items</span>
                 </span>
                 {board.paperwork.slice(0, 4).map((p: any) => (
-                  <p key={p.id} className="mt-2 flex items-center justify-between gap-2 border-b border-[#eef0f3] pb-1.5 text-sm">
+                  <p key={p.id} className="mt-2 flex items-center justify-between gap-2 border-b border-[color:var(--gx-bg)] pb-1.5 text-sm">
                     <span><strong className="capitalize">{p.kind.replace('_', ' ')}</strong>
-                      <span className="block text-xs text-[#6e7681]">{p.vehicleName} · {p.expiryDate ? `expires ${p.expiryDate}` : 'no expiry stated'}</span>
+                      <span className="block text-xs text-[color:var(--gx-muted)]">{p.vehicleName} · {p.expiryDate ? `expires ${p.expiryDate}` : 'no expiry stated'}</span>
                     </span>
                     <span className="flex items-center gap-1.5">{statusChip(p.status)}<span className="text-xs">{daysWords(p)}</span></span>
                   </p>
                 ))}
-                {board.paperwork.length === 0 && <p className="mt-2 text-sm text-[#6e7681]">No paperwork on record.</p>}
+                {board.paperwork.length === 0 && <p className="mt-2 text-sm text-[color:var(--gx-muted)]">No paperwork on record.</p>}
                 <button type="button" className={`${btnLink} mt-2`} onClick={() => setRoom('paperwork')}>Open Paperwork</button>
               </div>
               <div className={`${panel} p-4`}>
@@ -505,21 +528,21 @@ export default function Glovebox() {
                   <h3 className="font-extrabold">Money this year</h3>
                   <span className={chip}>{board.money.year}</span>
                 </span>
-                <p className="mt-0.5 text-xs text-[#6e7681]">Your own record · categories sum to the total</p>
+                <p className="mt-0.5 text-xs text-[color:var(--gx-muted)]">Your own record · categories sum to the total</p>
                 {Object.entries(board.money.byCategoryYear).sort((a: any, b: any) => b[1] - a[1]).slice(0, 5).map(([cat, amt]: any) => (
                   <p key={cat} className="mt-1.5 flex justify-between text-sm capitalize">
                     <span>{cat}</span><strong>{money(amt)}</strong>
                   </p>
                 ))}
-                <p className="mt-2 flex justify-between border-t border-[#d4d8de] pt-2 text-sm">
+                <p className="mt-2 flex justify-between border-t border-[color:var(--gx-line)] pt-2 text-sm">
                   <strong>Total recorded</strong><strong>{money(board.money.totalYear)}</strong>
                 </p>
-                <p className="mt-1 text-[11px] text-[#6e7681]">Based on receipts you logged. No prices from elsewhere.</p>
+                <p className="mt-1 text-[11px] text-[color:var(--gx-muted)]">Based on receipts you logged. No prices from elsewhere.</p>
                 <button type="button" className={`${btnLink} mt-1`} onClick={() => setRoom('money')}>Open Money</button>
               </div>
               <div className={`${panel} p-4`}>
                 <h3 className="font-extrabold">Light on</h3>
-                <p className="mt-1 text-sm text-[#6e7681]">
+                <p className="mt-1 text-sm text-[color:var(--gx-muted)]">
                   Warning light showing? Look up the code for plain words and likely causes.
                   The panel is not a diagnosis — it lists likely causes only.
                 </p>
@@ -537,9 +560,9 @@ export default function Glovebox() {
                     a.href = url; a.download = r.data.filename || 'glovebox.json'; a.click();
                     URL.revokeObjectURL(url);
                   }}>Download glovebox export</button>
-                  <label className={`${btnQuiet} cursor-pointer`}>
+                  <label className={`${btnQuiet} cursor-pointer focus-within:ring-2 focus-within:ring-[color:var(--gx-blue)]`}>
                     Import glovebox
-                    <input type="file" accept="application/json" className="hidden" aria-label="Import glovebox file"
+                    <input type="file" accept="application/json" className="sr-only" aria-label="Import glovebox file" disabled={busy}
                       onChange={async (e) => {
                         const file = e.target.files?.[0];
                         e.target.value = '';
@@ -559,7 +582,7 @@ export default function Glovebox() {
                     onChange={(e) => setCurrencyForm(e.target.value.toUpperCase())} placeholder="USD" />
                   <button type="submit" disabled={busy} className={btnQuiet}>Set currency</button>
                 </form>
-                <p className="mt-1.5 text-[11px] text-[#6e7681]">Export carries VINs and plates as entered — keep the file private.</p>
+                <p className="mt-1.5 text-[11px] text-[color:var(--gx-muted)]">Export carries VINs and plates as entered — keep the file private.</p>
               </div>
             </div>
           </section>
@@ -626,7 +649,7 @@ export default function Glovebox() {
                   </span>
                   {fuelForm.kind === 'fill' && (
                     <label className="flex min-h-11 items-center gap-2 self-end text-sm">
-                      <input type="checkbox" className="h-5 w-5 accent-[#0f6cbd]" checked={fuelForm.fullTank}
+                      <input type="checkbox" className="h-5 w-5 accent-[color:var(--gx-blue)]" checked={fuelForm.fullTank}
                         onChange={(e) => setFuelForm({ ...fuelForm, fullTank: e.target.checked })} />
                       Filled the tank (economy pairs need this)
                     </label>
@@ -635,7 +658,7 @@ export default function Glovebox() {
                 <button type="submit" disabled={busy || !selected} className={`${btnMain} mt-4`} style={{ backgroundColor: BLUE }}>
                   {fuelForm.kind === 'charge' ? 'Log charge session' : 'Log fill-up'}
                 </button>
-                <p className="mt-2 text-xs text-[#6e7681]">
+                <p className="mt-2 text-xs text-[color:var(--gx-muted)]">
                   Each entry mirrors into Money as a fuel expense, labelled by source. Deleting the entry removes its mirror.
                 </p>
               </form>
@@ -654,7 +677,7 @@ export default function Glovebox() {
                 });
               }}>
                 <h3 className="text-lg font-extrabold">Trips</h3>
-                <p className="mt-1 text-sm text-[#6e7681]">
+                <p className="mt-1 text-sm text-[color:var(--gx-muted)]">
                   {fmt(board.trips.totalMiles)} total · {fmt(board.trips.businessMiles)} business, from logged trips only.
                 </p>
                 <div className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -688,14 +711,14 @@ export default function Glovebox() {
                 </div>
                 <button type="submit" disabled={busy || !selected} className={`${btnQuiet} mt-3`}>Log trip</button>
                 {board.trips.list.slice(0, 6).map((t: any) => (
-                  <p key={t.id} className="mt-2 flex flex-wrap items-center gap-2 border-b border-[#eef0f3] pb-1.5 text-sm">
+                  <p key={t.id} className="mt-2 flex flex-wrap items-center gap-2 border-b border-[color:var(--gx-bg)] pb-1.5 text-sm">
                     <strong>{t.date}</strong> {t.vehicleName} · {fmt(t.distance)} · <span className="capitalize">{t.purpose}</span>
-                    {(t.from || t.to) && <span className="text-[#6e7681]">{t.from}{t.from && t.to ? ' → ' : ''}{t.to}</span>}
-                    <button type="button" disabled={busy} className={`${btnLink} ml-auto`}
-                      onClick={() => act(() => runRaw('trips-delete', { id: t.id }))
+                    {(t.from || t.to) && <span className="text-[color:var(--gx-muted)]">{t.from}{t.from && t.to ? ' → ' : ''}{t.to}</span>}
+                    <ConfirmButton disabled={busy} className={`${btnLink} ml-auto`} question={`Delete this trip record?`}
+                      onConfirm={() => act(() => runRaw('trips-delete', { id: t.id }))
                         .then((r) => r && setNotice('Trip record deleted.'))}>
                       Delete
-                    </button>
+                    </ConfirmButton>
                   </p>
                 ))}
               </form>
@@ -703,36 +726,36 @@ export default function Glovebox() {
 
             <div className={`${panel} p-4`}>
               <h3 className="text-lg font-extrabold">Fuel &amp; Charge log — all vehicles</h3>
-              <p className="mt-1 text-sm text-[#6e7681]">
+              <p className="mt-1 text-sm text-[color:var(--gx-muted)]">
                 {agg.fuelEntries} fill-ups · {agg.chargeSessions} charge sessions. Footer sums the rows shown.
               </p>
               {board.fuel.slice(0, 30).map((f: any) => (
-                <p key={f.id} className="mt-2 flex flex-wrap items-center gap-2 border-b border-[#eef0f3] pb-1.5 text-sm">
+                <p key={f.id} className="mt-2 flex flex-wrap items-center gap-2 border-b border-[color:var(--gx-bg)] pb-1.5 text-sm">
                   <strong>{f.date}</strong>
                   <span>{f.vehicleName} · {f.kind === 'charge' ? 'Charge' : 'Fill-up'}{f.station ? ` · ${f.station}` : ''}</span>
-                  <span className="text-[#6e7681]">
+                  <span className="text-[color:var(--gx-muted)]">
                     {fmt(f.odometer)} · {f.kind === 'charge' ? `${fmt(f.volume)} kWh` : `${fmt(f.volume)} vol`}
                     {f.fullTank === false && f.kind === 'fill' ? ' · partial' : ''}
                     {f.outOfOrder ? ' · ⚠ out-of-order reading' : ''}
                   </span>
                   <strong className="ml-auto">{money(f.totalCost)}</strong>
-                  <button type="button" disabled={busy} className={btnLink}
-                    onClick={() => act(() => runRaw('fuel-delete', { id: f.id }))
+                  <ConfirmButton disabled={busy} className={btnLink} question={`Delete this fill-up record?`}
+                    onConfirm={() => act(() => runRaw('fuel-delete', { id: f.id }))
                       .then((r) => r && setNotice('Entry deleted with its Money mirror.'))}>
                     Delete
-                  </button>
+                  </ConfirmButton>
                 </p>
               ))}
-              {board.fuel.length === 0 && <p className="mt-2 text-sm text-[#6e7681]">No entries yet. The first fill-up starts the economy record; it takes two full tanks to derive economy.</p>}
-              <p className="mt-3 border-t border-[#d4d8de] pt-2 text-sm">
+              {board.fuel.length === 0 && <p className="mt-2 text-sm text-[color:var(--gx-muted)]">No entries yet. The first fill-up starts the economy record; it takes two full tanks to derive economy.</p>}
+              <p className="mt-3 border-t border-[color:var(--gx-line)] pt-2 text-sm">
                 Shown rows sum: {fmt(board.fuel.slice(0, 30).filter((f: any) => f.kind === 'fill').reduce((a: number, f: any) => a + f.volume, 0))} fuel volume ·{' '}
                 {fmt(board.fuel.slice(0, 30).filter((f: any) => f.kind === 'charge').reduce((a: number, f: any) => a + f.volume, 0))} kWh ·{' '}
                 {money(board.fuel.slice(0, 30).reduce((a: number, f: any) => a + f.totalCost, 0))}
               </p>
               {selected?.economy && (
-                <p className="mt-2 rounded bg-[#f2f4f7] px-3 py-2 text-sm">
+                <p className="mt-2 rounded bg-[color:var(--gx-wash)] px-3 py-2 text-sm">
                   {selected.name} economy: <strong>{selected.economy.value} {selected.economy.unit}</strong>
-                  <span className="block text-xs text-[#6e7681]">{selected.economy.basis}</span>
+                  <span className="block text-xs text-[color:var(--gx-muted)]">{selected.economy.basis}</span>
                 </p>
               )}
             </div>
@@ -793,18 +816,18 @@ export default function Glovebox() {
                 <button type="submit" disabled={busy || !selected} className={`${btnMain} mt-4`} style={{ backgroundColor: BLUE }}>
                   Record service — print sticker
                 </button>
-                <p className="mt-2 text-xs text-[#6e7681]">Cost over zero mirrors into Money as maintenance, labelled by source.</p>
+                <p className="mt-2 text-xs text-[color:var(--gx-muted)]">Cost over zero mirrors into Money as maintenance, labelled by source.</p>
               </form>
 
               <div className={`${panel} p-4`}>
                 <h3 className="text-lg font-extrabold">Schedule &amp; reminders</h3>
-                <p className="mt-1 text-sm text-[#6e7681]">
+                <p className="mt-1 text-sm text-[color:var(--gx-muted)]">
                   {agg.overdue} overdue · {agg.dueSoon} due soon — derived from interval + last-done record against derived odometer and today.
                 </p>
                 {board.schedule.map((x: any) => (
-                  <div key={x.id} className="mt-2 border-b border-[#eef0f3] pb-2 text-sm">
+                  <div key={x.id} className="mt-2 border-b border-[color:var(--gx-bg)] pb-2 text-sm">
                     <p className="flex flex-wrap items-center gap-2">
-                      <strong>{x.serviceType}</strong> <span className="text-[#6e7681]">{x.vehicleName}</span>
+                      <strong>{x.serviceType}</strong> <span className="text-[color:var(--gx-muted)]">{x.vehicleName}</span>
                       {statusChip(x.status)}
                       <span className="ml-auto flex gap-2">
                         <button type="button" disabled={busy} className={btnLink}
@@ -814,22 +837,22 @@ export default function Glovebox() {
                           }}>
                           Calendar reminder
                         </button>
-                        <button type="button" disabled={busy} className={btnLink}
-                          onClick={() => act(() => runRaw('schedule-delete', { id: x.id }))
+                        <ConfirmButton disabled={busy} className={btnLink} question={`Delete this schedule item?`}
+                          onConfirm={() => act(() => runRaw('schedule-delete', { id: x.id }))
                             .then((r) => r && setNotice(`Schedule removed: ${x.serviceType}. Service history stays.`))}>
                           Remove
-                        </button>
+                        </ConfirmButton>
                       </span>
                     </p>
-                    <p className="mt-0.5 text-xs text-[#6e7681]">
+                    <p className="mt-0.5 text-xs text-[color:var(--gx-muted)]">
                       Every {x.intervalMiles ? `${fmt(x.intervalMiles)} distance` : ''}{x.intervalMiles && x.intervalMonths ? ' or ' : ''}{x.intervalMonths ? `${x.intervalMonths} months` : ''}
                       {x.dueAtOdometer !== null ? ` · due at ${fmt(x.dueAtOdometer)} (${fmt(x.milesRemaining)} remaining)` : ''}
                       {x.dueDate ? ` · due ${x.dueDate} (${x.daysRemaining} days)` : ''}
                     </p>
-                    <p className="text-[11px] text-[#6e7681]">{x.basis}</p>
+                    <p className="text-[11px] text-[color:var(--gx-muted)]">{x.basis}</p>
                   </div>
                 ))}
-                {board.schedule.length === 0 && <p className="mt-2 text-sm text-[#6e7681]">No schedule yet. Add an interval and due is derived from the last matching service record.</p>}
+                {board.schedule.length === 0 && <p className="mt-2 text-sm text-[color:var(--gx-muted)]">No schedule yet. Add an interval and due is derived from the last matching service record.</p>}
                 <label className={`${labelCls} mt-3`} htmlFor="reminder-date">Reminder date override</label>
                 <input id="reminder-date" type="date" className={inputCls} value={reminderDate}
                   onChange={(e) => setReminderDate(e.target.value)} />
@@ -862,19 +885,19 @@ export default function Glovebox() {
               <div className={`${panel} p-4`}>
                 <h3 className="text-lg font-extrabold">Service timeline — recorded services</h3>
                 {board.service.slice(0, 30).map((x: any) => (
-                  <p key={x.id} className="mt-2 flex flex-wrap items-center gap-2 border-b border-[#eef0f3] pb-1.5 text-sm">
+                  <p key={x.id} className="mt-2 flex flex-wrap items-center gap-2 border-b border-[color:var(--gx-bg)] pb-1.5 text-sm">
                     <strong>{x.date}</strong>
                     <span>{x.vehicleName} · {x.serviceType}</span>
-                    <span className="text-[#6e7681]">{fmt(x.odometer)}{x.shop ? ` · ${x.shop}` : ''}{x.cost ? ` · ${money(x.cost)}` : ''}</span>
+                    <span className="text-[color:var(--gx-muted)]">{fmt(x.odometer)}{x.shop ? ` · ${x.shop}` : ''}{x.cost ? ` · ${money(x.cost)}` : ''}</span>
                     {x.outOfOrder && <span className={chip} style={{ borderColor: '#9a6a1c', color: '#7a5410' }}>⚠ out-of-order reading</span>}
-                    <button type="button" disabled={busy} className={`${btnLink} ml-auto`}
-                      onClick={() => act(() => runRaw('service-delete', { id: x.id }))
+                    <ConfirmButton disabled={busy} className={`${btnLink} ml-auto`} question={`Delete this service record?`}
+                      onConfirm={() => act(() => runRaw('service-delete', { id: x.id }))
                         .then((r) => r && setNotice('Service record deleted with its Money mirror. Sticker re-derives from the latest remaining service.'))}>
                       Delete
-                    </button>
+                    </ConfirmButton>
                   </p>
                 ))}
-                {board.service.length === 0 && <p className="mt-2 text-sm text-[#6e7681]">No services recorded. Nothing prints, nothing is due — the record starts when you log one.</p>}
+                {board.service.length === 0 && <p className="mt-2 text-sm text-[color:var(--gx-muted)]">No services recorded. Nothing prints, nothing is due — the record starts when you log one.</p>}
                 {agg.outOfOrderReadings > 0 && (
                   <p className="mt-2 rounded bg-[#fdf3d7] px-3 py-2 text-sm">
                     {agg.outOfOrderReadings} reading{agg.outOfOrderReadings === 1 ? '' : 's'} sit below an earlier record in date order.
@@ -884,7 +907,7 @@ export default function Glovebox() {
               </div>
               <div className={`${panel} p-4`}>
                 <h3 className="font-extrabold">Typical intervals — reference only</h3>
-                <p className="mt-1 text-sm text-[#6e7681]">
+                <p className="mt-1 text-sm text-[color:var(--gx-muted)]">
                   Generic OEM-style intervals from the built-in reference, against {selected ? `${selected.name}'s derived odometer` : 'the selected vehicle'}.
                   Your owner's manual wins; these do not create schedule records, and no due state is claimed here because last-done is not part of the reference.
                 </p>
@@ -894,12 +917,12 @@ export default function Glovebox() {
                   Show reference intervals
                 </button>
                 {reference?.services?.map((s: any) => (
-                  <p key={s.service} className="mt-1.5 flex flex-wrap justify-between gap-2 border-b border-[#eef0f3] pb-1 text-sm">
-                    <span>{s.service} <span className="text-xs text-[#6e7681]">every {fmt(s.intervalMiles)} / {s.intervalMonths} mo</span></span>
-                    <span className="text-xs text-[#6e7681]">{s.notes}</span>
+                  <p key={s.service} className="mt-1.5 flex flex-wrap justify-between gap-2 border-b border-[color:var(--gx-bg)] pb-1 text-sm">
+                    <span>{s.service} <span className="text-xs text-[color:var(--gx-muted)]">every {fmt(s.intervalMiles)} / {s.intervalMonths} mo</span></span>
+                    <span className="text-xs text-[color:var(--gx-muted)]">{s.notes}</span>
                   </p>
                 ))}
-                {reference?.notes && <p className="mt-2 text-xs text-[#6e7681]">{reference.notes}</p>}
+                {reference?.notes && <p className="mt-2 text-xs text-[color:var(--gx-muted)]">{reference.notes}</p>}
               </div>
             </div>
           </section>
@@ -909,15 +932,15 @@ export default function Glovebox() {
           <section aria-label="Paperwork" className="mt-4 grid gap-4 xl:grid-cols-2">
             <div className={`${panel} p-4`}>
               <h2 className="text-xl font-extrabold">Paperwork sleeve</h2>
-              <p className="mt-1 text-sm text-[#6e7681]">
+              <p className="mt-1 text-sm text-[color:var(--gx-muted)]">
                 {agg.paperworkExpired} expired · {agg.paperworkDueSoon} due within 30 days. Days left from the expiry you stated — Concord does not verify cover.
               </p>
               {board.paperwork.map((p: any) => (
-                <div key={p.id} className="mt-2 border-b border-[#eef0f3] pb-2 text-sm">
+                <div key={p.id} className="mt-2 border-b border-[color:var(--gx-bg)] pb-2 text-sm">
                   <p className="flex flex-wrap items-center gap-2">
                     <strong className="capitalize">{p.kind.replace('_', ' ')}</strong>
                     <span>{p.title}</span>
-                    <span className="text-[#6e7681]">{p.vehicleName}</span>
+                    <span className="text-[color:var(--gx-muted)]">{p.vehicleName}</span>
                     {statusChip(p.status)}
                     <span className="ml-auto flex gap-2">
                       {p.expiryDate && (
@@ -926,14 +949,14 @@ export default function Glovebox() {
                           Calendar reminder
                         </button>
                       )}
-                      <button type="button" disabled={busy} className={btnLink}
-                        onClick={() => act(() => runRaw(p.source === 'renewal' ? 'renewals-delete' : 'documents-delete', { id: p.id }))
+                      <ConfirmButton disabled={busy} className={btnLink} question={`Remove ${p.title}?`}
+                        onConfirm={() => act(() => runRaw(p.source === 'renewal' ? 'renewals-delete' : 'documents-delete', { id: p.id }))
                           .then((r) => r && setNotice(`Paperwork record removed: ${p.title}.`))}>
                         Remove
-                      </button>
+                      </ConfirmButton>
                     </span>
                   </p>
-                  <p className="mt-0.5 text-xs text-[#6e7681]">
+                  <p className="mt-0.5 text-xs text-[color:var(--gx-muted)]">
                     {p.provider ? `${p.provider} · ` : ''}{p.policyMasked ? `policy ${p.policyMasked} · ` : ''}
                     {p.expiryDate ? `expires ${p.expiryDate} · ${daysWords(p)}` : 'no expiry stated'}
                     {p.premium ? ` · premium ${money(p.premium)}` : ''}{p.autoRenew ? ' · auto-renew stated' : ''}
@@ -941,19 +964,19 @@ export default function Glovebox() {
                   </p>
                 </div>
               ))}
-              {board.paperwork.length === 0 && <p className="mt-2 text-sm text-[#6e7681]">Sleeve is empty. Add insurance, registration or a warranty with its stated expiry.</p>}
+              {board.paperwork.length === 0 && <p className="mt-2 text-sm text-[color:var(--gx-muted)]">Sleeve is empty. Add insurance, registration or a warranty with its stated expiry.</p>}
               <h3 className="mt-5 font-extrabold">Attachments</h3>
-              <p className="mt-1 text-xs text-[#6e7681]">Receipt/document links you supply — Concord stores the link, not the file, and does not verify contents.</p>
+              <p className="mt-1 text-xs text-[color:var(--gx-muted)]">Receipt/document links you supply — Concord stores the link, not the file, and does not verify contents.</p>
               {board.attachments.slice(0, 10).map((a: any) => (
                 <p key={a.id} className="mt-1.5 flex flex-wrap items-center gap-2 text-sm">
                   <span className={chip}>{a.kind}</span>
                   <a className="underline" href={a.url} target="_blank" rel="noreferrer">{a.caption || a.url}</a>
-                  <span className="text-xs text-[#6e7681]">{a.vehicleName} · {a.date}</span>
-                  <button type="button" disabled={busy} className={`${btnLink} ml-auto`}
-                    onClick={() => act(() => runRaw('attachments-delete', { id: a.id }))
+                  <span className="text-xs text-[color:var(--gx-muted)]">{a.vehicleName} · {a.date}</span>
+                  <ConfirmButton disabled={busy} className={`${btnLink} ml-auto`} question={`Remove this attachment?`}
+                    onConfirm={() => act(() => runRaw('attachments-delete', { id: a.id }))
                       .then((r) => r && setNotice('Attachment link removed.'))}>
                     Remove
-                  </button>
+                  </ConfirmButton>
                 </p>
               ))}
               <form className="mt-3 grid gap-2 sm:grid-cols-[130px_1fr_1fr_auto]" onSubmit={(e) => {
@@ -1079,7 +1102,7 @@ export default function Glovebox() {
                 {Object.entries(board.money.byCategoryYear).sort((a: any, b: any) => b[1] - a[1]).map(([cat, amt]: any) => (
                   <div key={cat} className="mt-2">
                     <p className="flex justify-between text-sm capitalize"><span>{cat}</span><strong>{money(amt)}</strong></p>
-                    <span className="mt-1 block h-2 overflow-hidden rounded bg-[#eef0f3]">
+                    <span className="mt-1 block h-2 overflow-hidden rounded bg-[color:var(--gx-bg)]">
                       <span className="block h-full" style={{
                         width: `${board.money.totalYear > 0 ? Math.min(100, (amt / board.money.totalYear) * 100) : 0}%`,
                         backgroundColor: BLUE,
@@ -1088,12 +1111,12 @@ export default function Glovebox() {
                   </div>
                 ))}
                 {Object.keys(board.money.byCategoryYear).length === 0 && (
-                  <p className="mt-2 text-sm text-[#6e7681]">No money recorded this year. Fuel and service logs mirror here automatically, labelled by source.</p>
+                  <p className="mt-2 text-sm text-[color:var(--gx-muted)]">No money recorded this year. Fuel and service logs mirror here automatically, labelled by source.</p>
                 )}
-                <p className="mt-3 flex justify-between border-t border-[#d4d8de] pt-2">
+                <p className="mt-3 flex justify-between border-t border-[color:var(--gx-line)] pt-2">
                   <strong>Total recorded {board.money.year}</strong><strong>{money(board.money.totalYear)}</strong>
                 </p>
-                <p className="mt-1 text-xs text-[#6e7681]">
+                <p className="mt-1 text-xs text-[color:var(--gx-muted)]">
                   Categories sum to the total. All-time recorded {money(board.money.totalAll)}.
                   No prices from elsewhere; nothing is bought or paid here.
                 </p>
@@ -1142,37 +1165,37 @@ export default function Glovebox() {
               <div className={`${panel} p-4`}>
                 <h3 className="font-extrabold">Compare vehicles — from records</h3>
                 {vehicles.map((v) => (
-                  <p key={v.id} className="mt-2 flex flex-wrap justify-between gap-2 border-b border-[#eef0f3] pb-1.5 text-sm">
+                  <p key={v.id} className="mt-2 flex flex-wrap justify-between gap-2 border-b border-[color:var(--gx-bg)] pb-1.5 text-sm">
                     <strong>{v.name}</strong>
                     <span>{fmt(v.odometerDerived)} {v.odometerUnit} · {board.money.year} {money(v.expensesYear)}
                       {v.economy ? ` · ${v.economy.value} ${v.economy.unit}` : ' · economy not derivable yet'}</span>
                   </p>
                 ))}
-                {vehicles.length === 0 && <p className="mt-2 text-sm text-[#6e7681]">No vehicles yet.</p>}
-                <p className="mt-2 text-[11px] text-[#6e7681]">No winner is declared — different vehicles, different records. Economy bases are stated in Fuel &amp; Charge.</p>
+                {vehicles.length === 0 && <p className="mt-2 text-sm text-[color:var(--gx-muted)]">No vehicles yet.</p>}
+                <p className="mt-2 text-[11px] text-[color:var(--gx-muted)]">No winner is declared — different vehicles, different records. Economy bases are stated in Fuel &amp; Charge.</p>
               </div>
             </div>
             <div className="space-y-4">
               <div className={`${panel} p-4`}>
                 <h3 className="text-lg font-extrabold">Expense records</h3>
                 {board.money.expenses.slice(0, 30).map((e: any) => (
-                  <p key={e.id} className="mt-2 flex flex-wrap items-center gap-2 border-b border-[#eef0f3] pb-1.5 text-sm">
+                  <p key={e.id} className="mt-2 flex flex-wrap items-center gap-2 border-b border-[color:var(--gx-bg)] pb-1.5 text-sm">
                     <strong>{e.date}</strong>
                     <span className="capitalize">{e.category}</span>
-                    <span className="text-[#6e7681]">{e.vehicleName}{e.note ? ` · ${e.note}` : ''}</span>
+                    <span className="text-[color:var(--gx-muted)]">{e.vehicleName}{e.note ? ` · ${e.note}` : ''}</span>
                     <span className={chip}>{e.source}</span>
                     <strong className="ml-auto">{money(e.amount)}</strong>
                     {e.source === 'manual' && (
-                      <button type="button" disabled={busy} className={btnLink}
-                        onClick={() => act(() => runRaw('expenses-delete', { id: e.id }))
+                      <ConfirmButton disabled={busy} className={btnLink} question={`Delete this expense record?`}
+                        onConfirm={() => act(() => runRaw('expenses-delete', { id: e.id }))
                           .then((r) => r && setNotice('Expense record deleted.'))}>
                         Delete
-                      </button>
+                      </ConfirmButton>
                     )}
                   </p>
                 ))}
-                {board.money.expenses.length === 0 && <p className="mt-2 text-sm text-[#6e7681]">No expenses recorded.</p>}
-                <p className="mt-2 text-[11px] text-[#6e7681]">Fuel/service mirrors delete with their source entry, so totals never double-count.</p>
+                {board.money.expenses.length === 0 && <p className="mt-2 text-sm text-[color:var(--gx-muted)]">No expenses recorded.</p>}
+                <p className="mt-2 text-[11px] text-[color:var(--gx-muted)]">Fuel/service mirrors delete with their source entry, so totals never double-count.</p>
               </div>
               <form className={`${panel} p-4`} onSubmit={(e) => {
                 e.preventDefault();
@@ -1184,7 +1207,7 @@ export default function Glovebox() {
                 }), false).then((r) => r && setTco(r.data));
               }}>
                 <h3 className="text-lg font-extrabold">Cost of ownership — your numbers</h3>
-                <p className="mt-1 text-sm text-[#6e7681]">
+                <p className="mt-1 text-sm text-[color:var(--gx-muted)]">
                   Operating cost from expense records, plus depreciation only from purchase/current values you state.
                   Months counted from when the vehicle was added to Concord, not from when you bought it.
                 </p>
@@ -1202,9 +1225,9 @@ export default function Glovebox() {
                 </div>
                 <button type="submit" disabled={busy || !selected} className={`${btnQuiet} mt-3`}>Compute from records</button>
                 {tco && (
-                  <div className="mt-3 rounded bg-[#f2f4f7] px-3 py-2 text-sm">
+                  <div className="mt-3 rounded bg-[color:var(--gx-wash)] px-3 py-2 text-sm">
                     <p>{tco.vehicleName}: operating {money(tco.operatingCost)} + depreciation {money(tco.depreciation)} = <strong>{money(tco.totalCostOfOwnership)}</strong></p>
-                    <p className="mt-1 text-xs text-[#6e7681]">
+                    <p className="mt-1 text-xs text-[color:var(--gx-muted)]">
                       {tco.milesTracked > 0
                         ? `${fmt(tco.milesTracked)} tracked distance between logged readings · ${money(tco.costPerMile)} per unit all-in · ${money(tco.operatingCostPerMile)} operating`
                         : 'Cost per distance needs a second logged reading.'}
@@ -1227,7 +1250,7 @@ export default function Glovebox() {
                   .then((r) => r && setDtc(r.data));
               }}>
                 <h2 className="text-xl font-extrabold">Light on — code lookup</h2>
-                <p className="mt-1 text-sm text-[#6e7681]">
+                <p className="mt-1 text-sm text-[color:var(--gx-muted)]">
                   Plain words and likely causes from the built-in SAE J2012 reference.
                   This panel is not a diagnosis, and any cost range is a reference range, not a quote.
                   A flashing light, overheating, oil-pressure or brake warning means stop and get help — do not drive on a lookup.
@@ -1238,12 +1261,12 @@ export default function Glovebox() {
                   <button type="submit" disabled={busy} className={`${btnMain} shrink-0`} style={{ backgroundColor: BLUE }}>Look up code</button>
                 </div>
                 {dtc && (
-                  <div className="mt-3 rounded bg-[#f2f4f7] px-3 py-3 text-sm">
+                  <div className="mt-3 rounded bg-[color:var(--gx-wash)] px-3 py-3 text-sm">
                     <p className="flex flex-wrap items-center gap-2">
                       <strong className="font-mono">{dtc.code}</strong>
                       <span className={chip}>{dtc.system}</span>
                       <span className={chip}>{dtc.severity}</span>
-                      <span className="text-xs text-[#6e7681]">source: {dtc.source === 'sae-j2012' ? 'built-in SAE J2012 reference' : 'generic SAE interpretation — code not in reference'}</span>
+                      <span className="text-xs text-[color:var(--gx-muted)]">source: {dtc.source === 'sae-j2012' ? 'built-in SAE J2012 reference' : 'generic SAE interpretation — code not in reference'}</span>
                     </p>
                     <p className="mt-2 font-medium">{dtc.description}</p>
                     {dtc.commonCauses?.length > 0 && (
@@ -1257,7 +1280,7 @@ export default function Glovebox() {
                     <p className="mt-2"><strong>Reference guidance:</strong> {dtc.repairGuidance}</p>
                     <p className="mt-1"><strong>Urgency (reference):</strong> {dtc.urgency}</p>
                     {dtc.estimatedCost && (
-                      <p className="mt-1 text-[#6e7681]">Reference cost range: {JSON.stringify(dtc.estimatedCost)} — not a quote; a shop diagnosis decides.</p>
+                      <p className="mt-1 text-[color:var(--gx-muted)]">Reference cost range: {JSON.stringify(dtc.estimatedCost)} — not a quote; a shop diagnosis decides.</p>
                     )}
                   </div>
                 )}
@@ -1265,7 +1288,7 @@ export default function Glovebox() {
 
               <div className={`${panel} p-4`}>
                 <h3 className="text-lg font-extrabold">OBD readings — dongle-reported</h3>
-                <p className="mt-1 text-sm text-[#6e7681]">
+                <p className="mt-1 text-sm text-[color:var(--gx-muted)]">
                   {board.obd.count} readings on record. Values are what a dongle reported at their timestamp — not live telemetry.
                   Paste decoded readings as JSON: [{`{"metric":"rpm","value":850,"unit":"rpm"}`}]
                 </p>
@@ -1273,9 +1296,9 @@ export default function Glovebox() {
                   <div className="mt-2">
                     <p className="text-sm font-bold">Latest per metric — {selected.name}</p>
                     {Object.entries(board.obd.latestByVehicle[selected.id]).map(([metric, r]: any) => (
-                      <p key={metric} className="mt-1 flex justify-between border-b border-[#eef0f3] pb-1 text-sm">
+                      <p key={metric} className="mt-1 flex justify-between border-b border-[color:var(--gx-bg)] pb-1 text-sm">
                         <span className="font-mono">{metric}</span>
-                        <span>{r.value} {r.unit} <span className="text-xs text-[#6e7681]">· {r.timestamp} · {r.dongle}</span></span>
+                        <span>{r.value} {r.unit} <span className="text-xs text-[color:var(--gx-muted)]">· {r.timestamp} · {r.dongle}</span></span>
                       </p>
                     ))}
                   </div>
@@ -1306,7 +1329,7 @@ export default function Glovebox() {
                 }), false).then((r) => r && setEstimate(r.data));
               }}>
                 <h3 className="text-lg font-extrabold">Repair estimate — your numbers</h3>
-                <p className="mt-1 text-sm text-[#6e7681]">Arithmetic on parts and labour you state. Not a quote, not a shop price.</p>
+                <p className="mt-1 text-sm text-[color:var(--gx-muted)]">Arithmetic on parts and labour you state. Not a quote, not a shop price.</p>
                 <div className="mt-3 grid gap-3 sm:grid-cols-2">
                   <span>
                     <label className={labelCls} htmlFor="est-name">Repair</label>
@@ -1331,9 +1354,9 @@ export default function Glovebox() {
                 </div>
                 <button type="submit" disabled={busy} className={`${btnQuiet} mt-3`}>Add it up</button>
                 {estimate && (
-                  <p className="mt-3 rounded bg-[#f2f4f7] px-3 py-2 text-sm">
+                  <p className="mt-3 rounded bg-[color:var(--gx-wash)] px-3 py-2 text-sm">
                     Parts {money(estimate.subtotalParts)} + labour {money(estimate.subtotalLabor)} = <strong>{money(estimate.grandTotal ?? estimate.total ?? (estimate.subtotalParts + estimate.subtotalLabor))}</strong>
-                    <span className="block text-xs text-[#6e7681]">Your stated numbers only — a shop quote will differ.</span>
+                    <span className="block text-xs text-[color:var(--gx-muted)]">Your stated numbers only — a shop quote will differ.</span>
                   </p>
                 )}
               </form>
@@ -1342,19 +1365,19 @@ export default function Glovebox() {
             <div className="space-y-4">
               <div className={`${panel} p-4`}>
                 <h3 className="text-lg font-extrabold">Shops — your list</h3>
-                <p className="mt-1 text-sm text-[#6e7681]">Shops you record. Address search uses OpenStreetMap Nominatim; no booking or payment happens here.</p>
+                <p className="mt-1 text-sm text-[color:var(--gx-muted)]">Shops you record. Address search uses OpenStreetMap Nominatim; no booking or payment happens here.</p>
                 {board.shops.map((sh: any) => (
-                  <p key={sh.id} className="mt-2 flex flex-wrap items-center gap-2 border-b border-[#eef0f3] pb-1.5 text-sm">
+                  <p key={sh.id} className="mt-2 flex flex-wrap items-center gap-2 border-b border-[color:var(--gx-bg)] pb-1.5 text-sm">
                     <strong>{sh.name}</strong>
-                    <span className="text-[#6e7681]">{sh.address}{sh.phone ? ` · ${sh.phone}` : ''}{sh.laborRate ? ` · labour ${money(sh.laborRate)}/hr stated` : ''}</span>
-                    <button type="button" disabled={busy} className={`${btnLink} ml-auto`}
-                      onClick={() => act(() => runRaw('shops-delete', { id: sh.id }))
+                    <span className="text-[color:var(--gx-muted)]">{sh.address}{sh.phone ? ` · ${sh.phone}` : ''}{sh.laborRate ? ` · labour ${money(sh.laborRate)}/hr stated` : ''}</span>
+                    <ConfirmButton disabled={busy} className={`${btnLink} ml-auto`} question={`Delete ${sh.name}?`}
+                      onConfirm={() => act(() => runRaw('shops-delete', { id: sh.id }))
                         .then((r) => r && setNotice(`Shop removed: ${sh.name}. Appointments keep their record, unlinked.`))}>
                       Remove
-                    </button>
+                    </ConfirmButton>
                   </p>
                 ))}
-                {board.shops.length === 0 && <p className="mt-2 text-sm text-[#6e7681]">No shops recorded yet.</p>}
+                {board.shops.length === 0 && <p className="mt-2 text-sm text-[color:var(--gx-muted)]">No shops recorded yet.</p>}
                 <form className="mt-3 grid gap-2 sm:grid-cols-[1fr_1fr_auto]" onSubmit={(e) => {
                   e.preventDefault();
                   act(() => runRaw('shops-geocode', { query: geoQuery }), false)
@@ -1362,16 +1385,16 @@ export default function Glovebox() {
                 }}>
                   <input aria-label="Address search" required className={inputCls} value={geoQuery}
                     onChange={(e) => setGeoQuery(e.target.value)} placeholder="Search an address or place" />
-                  <span className="self-center text-xs text-[#6e7681]">source: OpenStreetMap Nominatim</span>
+                  <span className="self-center text-xs text-[color:var(--gx-muted)]">source: OpenStreetMap Nominatim</span>
                   <button type="submit" disabled={busy} className={btnQuiet}>Search address</button>
                 </form>
                 {geoMatches !== null && (
                   <div className="mt-2">
-                    {geoMatches.length === 0 && <p className="text-sm text-[#6e7681]">No matches from OpenStreetMap for that search.</p>}
+                    {geoMatches.length === 0 && <p className="text-sm text-[color:var(--gx-muted)]">No matches from OpenStreetMap for that search.</p>}
                     {geoMatches.map((m: any, i: number) => (
-                      <button key={i} type="button" className="mt-1 block w-full rounded border border-[#d4d8de] px-2.5 py-1.5 text-left text-sm hover:bg-[#f7f9fb]"
+                      <button key={i} type="button" className="mt-1 block w-full rounded border border-[color:var(--gx-line)] px-2.5 py-1.5 text-left text-sm hover:bg-[color:var(--gx-hover)]"
                         onClick={() => { setShopForm({ ...shopForm, address: m.displayName }); setNotice('Address filled from OpenStreetMap match. Check it before saving the shop.'); }}>
-                        {m.displayName} <span className="text-xs text-[#6e7681]">({m.lat}, {m.lon})</span>
+                        {m.displayName} <span className="text-xs text-[color:var(--gx-muted)]">({m.lat}, {m.lon})</span>
                       </button>
                     ))}
                   </div>
@@ -1394,11 +1417,11 @@ export default function Glovebox() {
 
               <div className={`${panel} p-4`}>
                 <h3 className="text-lg font-extrabold">Appointments — records</h3>
-                <p className="mt-1 text-sm text-[#6e7681]">
+                <p className="mt-1 text-sm text-[color:var(--gx-muted)]">
                   {agg.appointmentsUpcoming} upcoming. Status is what you record — Concord does not book with the shop or confirm on their behalf.
                 </p>
                 {board.appointments.map((a: any) => (
-                  <p key={a.id} className="mt-2 flex flex-wrap items-center gap-2 border-b border-[#eef0f3] pb-1.5 text-sm">
+                  <p key={a.id} className="mt-2 flex flex-wrap items-center gap-2 border-b border-[color:var(--gx-bg)] pb-1.5 text-sm">
                     <strong>{a.date}{a.time ? ` ${a.time}` : ''}</strong>
                     <span>{a.vehicleName} · {a.serviceType || 'service'}{a.shopName ? ` · ${a.shopName}` : ''}</span>
                     <span className={chip}>{a.status}</span>
@@ -1421,11 +1444,11 @@ export default function Glovebox() {
                           </button>
                         </>
                       )}
-                      <button type="button" disabled={busy} className={btnLink}
-                        onClick={() => act(() => runRaw('appointments-delete', { id: a.id }))
+                      <ConfirmButton disabled={busy} className={btnLink} question={`Delete this appointment?`}
+                        onConfirm={() => act(() => runRaw('appointments-delete', { id: a.id }))
                           .then((r) => r && setNotice('Appointment record deleted.'))}>
                         Delete
-                      </button>
+                      </ConfirmButton>
                     </span>
                   </p>
                 ))}
@@ -1485,7 +1508,7 @@ export default function Glovebox() {
                 .catch(() => {});
             }}>
               <h2 className="text-xl font-extrabold">VIN check</h2>
-              <p className="mt-1 text-sm text-[#6e7681]">
+              <p className="mt-1 text-sm text-[color:var(--gx-muted)]">
                 Decodes make/model/year/trim from NHTSA vPIC. It does <strong>not</strong> check title,
                 finance, write-off, mileage or ownership history — no such claim is made here.
                 The VIN is sent to NHTSA for decoding; successful decodes are saved to your report list.
@@ -1501,9 +1524,9 @@ export default function Glovebox() {
                 onChange={(e) => setVinForm({ ...vinForm, year: e.target.value })} placeholder={selected?.year ? String(selected.year) : 'optional'} />
               <button type="submit" disabled={busy} className={`${btnMain} mt-4`} style={{ backgroundColor: BLUE }}>Decode VIN</button>
               {vinResult && (
-                <div className="mt-3 rounded bg-[#f2f4f7] px-3 py-3 text-sm">
+                <div className="mt-3 rounded bg-[color:var(--gx-wash)] px-3 py-3 text-sm">
                   <p className="font-extrabold">{vinResult.year || ''} {vinResult.make || 'Make not returned'} {vinResult.model || ''} {vinResult.trim || ''}</p>
-                  <p className="mt-1 text-xs text-[#6e7681]">Source: NHTSA vPIC · checked {vinResult.checkedAt} · VIN …{String(vinResult.vin || vinForm.vin).slice(-4)}</p>
+                  <p className="mt-1 text-xs text-[color:var(--gx-muted)]">Source: NHTSA vPIC · checked {vinResult.checkedAt} · VIN …{String(vinResult.vin || vinForm.vin).slice(-4)}</p>
                   <dl className="mt-2 grid gap-x-4 gap-y-1 sm:grid-cols-2">
                     {[
                       ['Body', vinResult.bodyClass], ['Drive', vinResult.driveType],
@@ -1513,13 +1536,13 @@ export default function Glovebox() {
                       ['Plant', [vinResult.plantCity, vinResult.plantCountry].filter(Boolean).join(', ') || null],
                       ['Electrification', vinResult.electrificationLevel],
                     ].filter(([, v]) => v).map(([k, v]) => (
-                      <span key={k as string} className="flex justify-between gap-2 border-b border-[#e2e6ec] pb-0.5">
-                        <dt className="text-[#6e7681]">{k}</dt><dd className="text-right font-medium">{v as string}</dd>
+                      <span key={k as string} className="flex justify-between gap-2 border-b border-[color:var(--gx-line)] pb-0.5">
+                        <dt className="text-[color:var(--gx-muted)]">{k}</dt><dd className="text-right font-medium">{v as string}</dd>
                       </span>
                     ))}
                   </dl>
                   {vinResult.errorText && <p className="mt-2 text-xs text-[#7a5410]">NHTSA note: {vinResult.errorText}</p>}
-                  <p className="mt-2 text-xs text-[#6e7681]">Decode only — title/finance/write-off history not checked.</p>
+                  <p className="mt-2 text-xs text-[color:var(--gx-muted)]">Decode only — title/finance/write-off history not checked.</p>
                 </div>
               )}
             </form>
@@ -1532,7 +1555,7 @@ export default function Glovebox() {
               }), false).then((r) => { if (r) setRecallResult({ ...r.data, checkedAt: todayLocal() }); });
             }}>
               <h3 className="text-lg font-extrabold">Recall lookup</h3>
-              <p className="mt-1 text-sm text-[#6e7681]">
+              <p className="mt-1 text-sm text-[color:var(--gx-muted)]">
                 NHTSA recalls by make/model/year. A recall listing does not prove this vehicle is affected or fixed —
                 check the campaign against the VIN with the manufacturer or dealer.
               </p>
@@ -1557,22 +1580,24 @@ export default function Glovebox() {
               {recallResult && (
                 <div className="mt-3 text-sm">
                   <p><strong>{recallResult.count} recall campaign{recallResult.count === 1 ? '' : 's'}</strong> for {recallResult.year} {recallResult.make} {recallResult.model}
-                    <span className="block text-xs text-[#6e7681]">Source: NHTSA recalls · checked {recallResult.checkedAt}</span></p>
+                    <span className="block text-xs text-[color:var(--gx-muted)]">Source: NHTSA recalls · checked {recallResult.checkedAt}</span></p>
                   {(recallResult.recalls || []).slice(0, 10).map((rec: any, i: number) => (
-                    <div key={i} className="mt-2 border-b border-[#eef0f3] pb-2">
+                    <div key={i} className="mt-2 border-b border-[color:var(--gx-bg)] pb-2">
                       <p className="font-bold">{rec.component || rec.Component || 'Recall'}{rec.campaignNumber || rec.NHTSACampaignNumber || rec.nhtsaId ? ` · campaign ${rec.campaignNumber || rec.NHTSACampaignNumber || rec.nhtsaId}` : ''}</p>
-                      {(rec.summary || rec.Summary) && <p className="mt-0.5 text-[#454c57]">{rec.summary || rec.Summary}</p>}
-                      {(rec.remedy || rec.Remedy) && <p className="mt-0.5 text-xs text-[#6e7681]">Remedy: {rec.remedy || rec.Remedy}</p>}
+                      {(rec.summary || rec.Summary) && <p className="mt-0.5 text-[color:var(--gx-ink-2)]">{rec.summary || rec.Summary}</p>}
+                      {(rec.remedy || rec.Remedy) && <p className="mt-0.5 text-xs text-[color:var(--gx-muted)]">Remedy: {rec.remedy || rec.Remedy}</p>}
                     </div>
                   ))}
-                  {recallResult.count === 0 && <p className="mt-2 text-[#6e7681]">NHTSA returned no campaigns for that make/model/year. That is the lookup result, not a guarantee about this vehicle.</p>}
+                  {recallResult.count === 0 && <p className="mt-2 text-[color:var(--gx-muted)]">NHTSA returned no campaigns for that make/model/year. That is the lookup result, not a guarantee about this vehicle.</p>}
                 </div>
               )}
             </form>
           </section>
         )}
+        </motion.div>
+        </AnimatePresence>
 
-        <footer className="mt-8 border-t border-[#d4d8de] pt-3 text-xs text-[#6e7681]">
+        <footer className="mt-8 border-t border-[color:var(--gx-line)] pt-3 text-xs text-[color:var(--gx-muted)]">
           <p>
             Elsewhere: <strong>Calendar</strong> service/paperwork/appointment reminders (confirmed + deduped) ·{' '}
             <Link className="underline" href="/lenses/atlas">Atlas</Link> (link only — shops are your list here, address search is OpenStreetMap) ·{' '}

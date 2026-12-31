@@ -81,12 +81,27 @@ describe('automotive glovebox', () => {
     expect(document.body.textContent).not.toMatch(/Maple Street|Alex M|78%|212 mi est/);
   });
 
+  it('deleting a vehicle asks in the glovebox, never the browser box; Keep leaves it', async () => {
+    const confirmSpy = vi.spyOn(window, 'confirm');
+    render(<Glovebox />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Open Hatch' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete vehicle' }));
+    expect(screen.getByRole('alertdialog', { name: /Delete Hatch and all its fuel, service, paperwork and money records\? This cannot be undone\./ })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete vehicle' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete vehicle' }));
+    await vi.waitFor(() => expect(lensRun.mock.calls.filter((c) => c[1] === 'vehicles-delete')).toHaveLength(1));
+    expect(confirmSpy).not.toHaveBeenCalled();
+    confirmSpy.mockRestore();
+  });
+
   it('fuel economy basis full-tank only, partial excluded named', async () => {
     render(<Glovebox />);
     fireEvent.click(await screen.findByRole('button', { name: 'Fuel & Charge' }));
-    await screen.findByText(/Full-tank pairs only: 300 mi over 10 gal/);
-    expect(screen.getByText(/30 mi\/gal/)).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Log fill-up' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Log fill-up' })).toBeTruthy();
+    expect(screen.getByText(/Full-tank pairs only: 300 mi over 10 gal/)).toBeTruthy();
+    expect(screen.getAllByText(/30 mi\/gal/).length).toBeGreaterThan(0);
   });
 
   it('paperwork expired first with days words; money categories reconcile', async () => {
