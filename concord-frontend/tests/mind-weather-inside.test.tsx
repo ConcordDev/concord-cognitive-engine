@@ -70,7 +70,7 @@ describe('weather inside', () => {
     render(<WeatherInside />);
     fireEvent.click(await screen.findByRole('button', { name: 'Share' }));
     await screen.findByText(/Share a summary, only if you want/);
-    expect(screen.getByLabelText('Share weekly pattern')).not.toBeChecked();
+    expect(await screen.findByLabelText('Share weekly pattern')).not.toBeChecked();
     expect(screen.getByLabelText('Share coping list')).not.toBeChecked();
     expect(screen.getByText(/Nothing is sent from here and nobody is searched/)).toBeTruthy();
   });

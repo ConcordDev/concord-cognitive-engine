@@ -17,6 +17,7 @@
  * toggles off by default; summary aggregate-only, nothing sent.
  */
 import { useCallback, useEffect, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { lensRun } from '@/lib/api/client';
 import { CrisisCard } from '@/components/mental-health/CrisisCard';
 import './weatherinside.css';
@@ -241,12 +242,17 @@ export function WeatherInside() {
   return (
     <section aria-label="The Weather Inside" className="wi-root rounded-xl bg-[color:var(--wi-bg)] p-3 text-[color:var(--wi-ink)] sm:p-4">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-[color:color-mix(in_srgb,var(--wi-ink)_10%,transparent)] pb-2">
-        <nav aria-label="Weather Inside rooms" className="flex flex-nowrap gap-1 overflow-x-auto">
+        <nav aria-label="Weather Inside rooms" className="no-scrollbar flex max-w-full flex-nowrap gap-1 overflow-x-auto">
           {TABS.map((t) => (
             <button key={t.id} type="button" onClick={() => setTab(t.id)} aria-current={tab === t.id ? 'page' : undefined}
-              className="min-h-11 px-3 py-2 text-[15px]"
-              style={tab === t.id ? { fontWeight: 800, boxShadow: `inset 0 -3px 0 ${APRICOT}` } : { opacity: 0.75 }}>
+              className="relative inline-flex min-h-11 shrink-0 items-center whitespace-nowrap px-3 py-2 text-[15px]"
+              style={tab === t.id ? { fontWeight: 800 } : { opacity: 0.75 }}>
               {t.label}
+              {/* A soft line of dawn drifts to the chosen room. */}
+              {tab === t.id && (
+                <motion.span layoutId="wi-room-dawn" aria-hidden className="absolute inset-x-1 bottom-0 h-[3px] rounded-full"
+                  style={{ backgroundColor: APRICOT }} transition={{ type: 'spring', stiffness: 260, damping: 32 }} />
+              )}
             </button>
           ))}
         </nav>
@@ -260,6 +266,9 @@ export function WeatherInside() {
       {error && <p role="alert" className="mt-3 rounded-lg border border-[color:color-mix(in_srgb,var(--wi-ink)_25%,transparent)] bg-[color:var(--wi-card)] px-3 py-2 text-sm">{error}</p>}
       {risk && <div className="mt-3"><CrisisCard onDismiss={() => setRisk(false)} /></div>}
 
+      <AnimatePresence mode="wait" initial={false}>
+      <motion.div key={tab} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+        transition={{ duration: 0.24, ease: 'easeOut' }}>
       {tab === 'map' && (
         <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
           <div>
@@ -506,6 +515,9 @@ export function WeatherInside() {
           <p className="mt-3 text-[12.5px] opacity-65">Nothing is shared until you turn it on. You can stop sharing any time — turning both off returns the summary to empty.</p>
         </div>
       )}
+
+      </motion.div>
+      </AnimatePresence>
 
       <footer className="mt-4 flex flex-wrap justify-between gap-2 border-t border-[color:color-mix(in_srgb,var(--wi-ink)_10%,transparent)] pt-3 text-[12.5px] opacity-80">
         <span>Journal in Mind (Journal place) · Patterns in Calendar (reminder above) · Notes on your computer (summary download)</span>
