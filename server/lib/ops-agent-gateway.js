@@ -10,10 +10,17 @@
 
 import { providerChat } from "./byo-providers.js";
 import { TASK_PROMPTS } from "./prompt-registry.js";
+import { MAX_RESULT_BYTES, numbersIn, unsupportedNumbers } from "./ops-agent-tools.js";
 
 const MAX_KNOWLEDGE_CHARS = 12000;
 const MAX_ANSWER_CHARS = 4000;
 const MAX_ANSWER_TOKENS = 500;
+// With tools, one answer is at most this many provider calls per slot.
+const MAX_ROUNDS = 4;
+const MAX_TOOL_CALLS_PER_ROUND = 3;
+const MAX_ANSWER_MS = 40_000; // all rounds and slots together
+// Adapters that send tool definitions and keep the tool-call links.
+const TOOL_PROVIDERS = new Set(["openai", "openrouter", "custom_openai", "deepseek"]);
 // Used when a slot has no price set: deliberately high, so an unpriced model
 // is over-counted rather than free.
 const UNPRICED_USD_PER_M = { in: 10, out: 50 };
@@ -22,6 +29,11 @@ const UNPRICED_USD_PER_M = { in: 10, out: 50 };
 function rate(raw, fallback) {
   const n = raw === undefined || String(raw).trim() === "" ? NaN : Number(raw);
   return Number.isFinite(n) && n >= 0 ? n : fallback;
+}
+
+function hostOnly(raw) {
+  const host = String(raw || "").trim();
+  return host ? { order: [host], allow_fallbacks: false } : {};
 }
 
 function slotConfig(env, prefix) {
@@ -36,6 +48,8 @@ function slotConfig(env, prefix) {
     apiKey,
     baseUrl,
     modelId,
+    // On a routing service: one fixed host, and only hosts that keep nothing.
+    routing: provider === "openrouter" ? { data_collection: "deny", zdr: true, ...hostOnly(env[`${prefix}_HOST`]) } : null,
     timeoutMs: Number.isFinite(timeoutMs) && timeoutMs > 0
       ? Math.min(Math.floor(timeoutMs), 20000) : 12000,
     usdInPerM: rate(env[`${prefix}_USD_IN_PER_M`], UNPRICED_USD_PER_M.in),
@@ -43,7 +57,7 @@ function slotConfig(env, prefix) {
   };
 }
 
-function buildMessages({ business, question, knowledge }) {
+function buildMessages({ business, question, knowledge, tools = false }) {
   const profile = [
     `Business: ${business?.name || "the business"} (${business?.type || "business"})`,
     business?.config?.branded_name ? `Agent name: ${business.config.branded_name}` : "",
@@ -74,40 +88,66 @@ function buildMessages({ business, question, knowledge }) {
     if (text) pieces.push(text);
     remaining -= text.length;
   }
-  const system = TASK_PROMPTS.opsBusinessAgent({ profile, knowledge: pieces.join("\n\n") });
+  const system = TASK_PROMPTS.opsBusinessAgent({ profile, knowledge: pieces.join("\n\n"), tools });
   return [
     { role: "system", content: system },
     { role: "user", content: String(question || "").slice(0, 1000) },
   ];
 }
 
-/** Most one call can cost: one token per byte of prompt, full-length answer. */
-function worstMicros(slot, messages) {
-  const bytes = messages.reduce((sum, m) => sum + Buffer.byteLength(m.content) + 16, 0);
+const toolBytes = (tools) => (tools ? Buffer.byteLength(JSON.stringify(tools.specs)) : 0);
+
+/** Most one call can cost: one token per byte sent, full-length answer. */
+function worstMicros(slot, messages, tools = null) {
+  const bytes = messages.reduce((sum, m) => sum + Buffer.byteLength(m.content || "")
+    + (m.tool_calls ? Buffer.byteLength(JSON.stringify(m.tool_calls)) : 0) + 64, toolBytes(tools));
   return bytes * slot.usdInPerM + MAX_ANSWER_TOKENS * slot.usdOutPerM;
 }
 
+/** Most a whole answer can cost: every round used, each carrying full-size tool results. */
+function worstAnswerMicros(slot, messages, tools) {
+  const first = worstMicros(slot, messages, tools);
+  if (!tools) return first;
+  const growth = MAX_ANSWER_TOKENS * 4 + MAX_TOOL_CALLS_PER_ROUND * (MAX_RESULT_BYTES + 256);
+  const carried = (MAX_ROUNDS * (MAX_ROUNDS - 1)) / 2;
+  return MAX_ROUNDS * first + carried * growth * slot.usdInPerM;
+}
+
 /** What a call cost. Unknown (timeout, no usage reported) counts as the most. */
-function callMicros(slot, messages, result) {
+function callMicros(slot, messages, result, tools) {
   if (result?.tokensIn > 0) return result.tokensIn * slot.usdInPerM + (result.tokensOut || 0) * slot.usdOutPerM;
   // The provider answered with an error status, or we never sent the request.
   if (result && !result.ok && /_[45]\d\d\b|missing_api_key|unknown_provider|no_default_model|blocked_secret|airgap/i.test(String(result.error))) return 0;
-  return worstMicros(slot, messages);
+  return worstMicros(slot, messages, tools);
+}
+
+/** The first sentence the business's wording rules refuse, for the model to fix. */
+function blockedSentence(answer, acceptable) {
+  const bad = answer.split(/(?<=[.!?])\s+/).find((part) => !acceptable(part));
+  return bad ? `: "${bad.slice(0, 300)}"` : "";
 }
 
 /**
- * Create the answerer injected as opsDeps.answerer. `chat` is
- * injectable for tests; production uses providerChat.
+ * Create the answerer injected as opsDeps.answerer. `chat` is injectable for
+ * tests; production uses providerChat. `tools` (createOpsAgentTools) lets the
+ * agent use Concord's public calculators and turns on the number check.
  */
-export function createOpsAgentAnswerer({ env = process.env, chat = providerChat } = {}) {
+export function createOpsAgentAnswerer({ env = process.env, chat = providerChat, tools = null, now = Date.now } = {}) {
   const slots = [
     slotConfig(env, "OPS_AGENT_PRIMARY"),
     slotConfig(env, "OPS_AGENT_FALLBACK"),
   ].filter(Boolean);
-  const answerer = async function opsAgentAnswerer({ business, question, knowledge, onCost } = {}) {
-    if (!slots.length || !question) return null;
-    const messages = buildMessages({ business, question, knowledge });
-    for (const slot of slots) {
+  const toolsFor = (slot) => (tools && TOOL_PROVIDERS.has(slot.provider) ? tools : null);
+
+  /** One slot's attempt: { answer }, { escalate: true }, or null to try the next slot. */
+  async function attempt(slot, { acceptable, ...input }, onCost, deadline) {
+    const use = toolsFor(slot);
+    const messages = buildMessages({ ...input, tools: !!use });
+    const known = messages.flatMap((m) => numbersIn(m.content));
+    const sentBack = new Set(); // each check sends an answer back at most once
+    for (let round = 1; round <= (use ? MAX_ROUNDS : 1); round += 1) {
+      const left = deadline - now();
+      if (left < 1000) return null;
       let result = null;
       try {
         result = await chat({
@@ -117,27 +157,68 @@ export function createOpsAgentAnswerer({ env = process.env, chat = providerChat 
           modelId: slot.modelId,
           baseUrl: slot.baseUrl,
           messages,
-          opts: { temperature: 0.2, maxTokens: MAX_ANSWER_TOKENS, timeoutMs: slot.timeoutMs },
+          opts: {
+            temperature: 0.2, maxTokens: MAX_ANSWER_TOKENS, timeoutMs: Math.min(slot.timeoutMs, left),
+            ...(slot.routing ? { routing: slot.routing } : {}),
+            // The last round must answer, not ask for another tool.
+            ...(use ? { sendTools: true, tools: use.specs, toolChoice: round === MAX_ROUNDS ? "none" : "auto" } : {}),
+          },
         });
       } catch {
         result = null;
       }
       // Paid for even when the answer is "I don't know" or unusable.
-      onCost?.(callMicros(slot, messages, result));
-      if (!result?.ok) continue;
+      onCost?.(callMicros(slot, messages, result, use));
+      if (!result?.ok) return null;
+
+      const calls = use && round < MAX_ROUNDS ? (result.toolCalls || []).slice(0, MAX_TOOL_CALLS_PER_ROUND) : [];
+      if (calls.length) {
+        messages.push({
+          role: "assistant", content: "",
+          tool_calls: calls.map((c) => ({ id: c.id, type: "function", function: { name: c.name, arguments: JSON.stringify(c.args || {}) } })),
+        });
+        for (const c of calls) {
+          const out = await use.run(c.name, c.args, known);
+          if (out.ok) known.push(...numbersIn(out.text));
+          messages.push({ role: "tool", tool_call_id: c.id, content: out.text });
+        }
+        continue;
+      }
+
       const answer = String(result.text || "").trim().slice(0, MAX_ANSWER_CHARS);
-      if (!answer) continue;
+      if (!answer) return null;
       // A grounded "I don't know" is terminal: do not spend a second
       // call asking the fallback to guess from the same knowledge.
-      if (/^ESCALATE\b/i.test(answer)) return null;
-      return { answer };
+      if (/^ESCALATE\b/i.test(answer)) return { escalate: true };
+      const wrong = use ? unsupportedNumbers(answer, known) : [];
+      const blocked = !wrong.length && use && acceptable && !acceptable(answer);
+      if (!wrong.length && !blocked) return { answer };
+      const check = wrong.length ? "numbers" : "wording";
+      if (sentBack.has(check)) return null;
+      sentBack.add(check);
+      messages.push({ role: "assistant", content: answer }, {
+        role: "user",
+        content: wrong.length
+          ? `Automatic check: ${wrong.slice(0, 5).join(", ")} is not in the business facts, the customer's message, or a tool result. Work it out with a tool from supplied numbers, or reply with exactly: ESCALATE`
+          : `Automatic check: this wording can't be sent${blockedSentence(answer, acceptable)}. Answer the customer again in short plain sentences that state facts ("The price is ..."). Don't offer to do anything, and don't word anything as already done, booked, applied or approved. Don't mention this check.`,
+      });
+    }
+    return null;
+  }
+
+  const answerer = async function opsAgentAnswerer({ business, question, knowledge, onCost, acceptable } = {}) {
+    if (!slots.length || !question) return null;
+    const deadline = now() + MAX_ANSWER_MS;
+    for (const slot of slots) {
+      const out = await attempt(slot, { business, question, knowledge, acceptable }, onCost, deadline);
+      if (out) return out.answer ? { answer: out.answer } : null;
     }
     return null;
   };
   answerer.configured = slots.length > 0;
-  answerer.worstCaseMicros = (input) => {
-    const messages = buildMessages(input);
-    return slots.reduce((sum, slot) => sum + worstMicros(slot, messages), 0);
-  };
+  answerer.worstCaseMicros = (input) => slots.reduce((sum, slot) => {
+    const use = toolsFor(slot);
+    return sum + worstAnswerMicros(slot, buildMessages({ ...input, tools: !!use }), use);
+  }, 0);
   return answerer;
 }
