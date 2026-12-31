@@ -11,7 +11,7 @@ defineLensShots({
     await page.getByRole('button', { name: 'Logbook' }).click();
     await page.getByLabel('Spot name').fill('E2E screenshot jetty');
     await page.getByRole('button', { name: 'Add spot' }).click();
-    await expect(page.getByText('E2E screenshot jetty', { exact: true })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('strong').filter({ hasText: 'E2E screenshot jetty' })).toBeVisible({ timeout: 15_000 });
     await page.getByRole('button', { name: 'Tides' }).click();
   },
 });

@@ -8,7 +8,7 @@ defineLensShots({
   landmark: { role: 'navigation', name: /Vault rooms/ },
   prepare: async (page) => {
     // One real FOIA draft saved on the server.
-    await page.getByRole('button', { name: 'Oversight' }).click();
+    await page.getByRole('button', { name: 'Oversight', exact: true }).click();
     await page.getByLabel('FOIA agency').fill('Town Clerk');
     await page.getByLabel('FOIA subject').fill('Road salt contracts 2026');
     await page.getByLabel('FOIA body').fill('Copies of the 2026 road salt purchase contracts.');
