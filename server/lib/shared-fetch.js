@@ -45,7 +45,7 @@ export const SHARED_HOSTS = {
   "pubchem.ncbi.nlm.nih.gov": DAY, "api.worldbank.org": DAY, "restcountries.com": DAY, "api.nal.usda.gov": DAY,
   "api.gbif.org": DAY, "collectionapi.metmuseum.org": DAY, "openaccess-api.clevelandart.org": DAY, "api.artic.edu": 6 * HOUR,
   "data.cdc.gov": DAY, "api.nhtsa.gov": DAY, "api.census.gov": DAY, "date.nager.at": DAY, "poetrydb.org": DAY,
-  "api.datamuse.com": DAY, "api.dictionaryapi.dev": DAY, "wger.de": DAY, "soa.smext.faa.gov": DAY,
+  "projects.propublica.org": DAY, "api.datamuse.com": DAY, "api.dictionaryapi.dev": DAY, "wger.de": DAY, "soa.smext.faa.gov": DAY,
 };
 
 /** Sites whose read-only search is a POST. The question is part of what is shared under. */
