@@ -134,6 +134,19 @@ describe('For Artists song picker (iPhone Safari)', () => {
     expect(screen.getByText(/still uploads/i)).toBeTruthy();
   });
 
+  it('opens the picker from a click anywhere on the drop box, not only on "choose files"', async () => {
+    renderEditor();
+    const input = (await screen.findByTestId('ln-song-files')) as HTMLInputElement;
+    const box = screen.getByTestId('ln-song-drop');
+    expect(box.tagName).toBe('LABEL');
+    expect(box.contains(input)).toBe(true);
+    expect(box.querySelector('label')).toBeNull();
+    const opened = vi.fn();
+    input.addEventListener('click', opened);
+    fireEvent.click(screen.getByText(/still uploads/i));
+    expect(opened).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps the cover input inside a label and accepting images', async () => {
     renderEditor();
     const input = (await screen.findByTestId('ln-cover-file')) as HTMLInputElement;
@@ -229,8 +242,8 @@ describe('For Artists upload is not blocked on measuring', () => {
   it('still uploads a song dropped on the zone, including an AIFF the browser gives no MIME type', async () => {
     analyzeFile.mockResolvedValue(null);
     renderEditor();
-    const input = await screen.findByTestId('ln-song-files');
-    const zone = input.closest('div') as HTMLElement;
+    await screen.findByTestId('ln-song-files');
+    const zone = screen.getByTestId('ln-song-drop');
     const file = new File(['x'], 'take.aiff', { type: '' });
     fireEvent.drop(zone, { dataTransfer: { files: [file] } });
     await waitFor(() => expect(uploadTrackFile).toHaveBeenCalledTimes(1));
