@@ -1,6 +1,6 @@
 // server/tests/economy/coin-p0-below-minimum-purchase.test.js
 //
-// COIN_MONEY_SPEC R2: the minimum purchase is $5 (5 coin), and a 1-4 coin
+// The minimum purchase is $5 (5 coin), and a 1-4 coin
 // request is rejected with the named error `below_minimum_purchase`, on both
 // buy routes, before any Stripe call.
 //

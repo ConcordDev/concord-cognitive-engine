@@ -2,18 +2,14 @@
 // Money-off hard gate — the single config source for whether paid
 // purchases may settle.
 //
-// Founder ruling (standing): money stays OFF until the lens walk is done
-// and every surface is usable and trustworthy; money switches on only by
-// the owner's explicit ruling. Before this module, "money off" was config
-// (Stripe unconfigured, earned-only cash-out), NOT a purchase-path gate:
-// a paid purchase settled whenever the buyer had a balance. This gate
-// closes that hole at the settle paths themselves.
+// Every settle path calls this, so a paid purchase cannot settle while
+// money is off, whatever the buyer's balance.
 //
 // THE SWITCH: CONCORD_MONEY_LIVE
 //   - Default OFF. Unset, empty, "0", "true", "yes" — all OFF.
 //   - The ONLY value that turns money on is the exact string "1":
 //         CONCORD_MONEY_LIVE=1
-//   - Do not set it in production without the owner's money-on ruling.
+//   - Do not set it in production without the owner's approval.
 //   - Tests whose subject is settlement math may set it in test setup.
 //
 // Price-0 (free) listings are ALWAYS allowed, money on or off: they move
@@ -21,7 +17,7 @@
 // shape. Only a positive amount is gated.
 //
 // Fee figures live in the versioned policy registry
-// (economy/policy-registry.js, owner rulings 2026-12-26). FEE_RAIL_BRIEF
+// (economy/policy-registry.js). FEE_RAIL_BRIEF
 // below is a read-only projection of that registry for status surfaces;
 // it prices nothing itself.
 
@@ -78,15 +74,14 @@ export function assertPaidPurchaseAllowed(amount, env = process.env) {
       error: "money_off",
       amount,
       message:
-        "Paid purchases are not live yet. Free (price-0) listings still work; " +
-        "money switches on only by founder ruling (CONCORD_MONEY_LIVE=1).",
+        "Paid purchases are not live yet. Free (price-0) listings still work.",
     };
   }
   return { ok: true, moneyLive: true, free: false };
 }
 
 /**
- * Money-movement kinds gated while money is off (Phase 1 slice 5).
+ * Money-movement kinds gated while money is off.
  * Carve-outs survive the kill-switch: refunds, clawbacks/reversals,
  * withdrawal of already-earned funds, and settlement of an already-paid
  * external checkout. Fiat business-lens destination charges (owner's own
@@ -102,7 +97,7 @@ export function assertMoneyMovementAllowed(kind, env = process.env) {
   if (!moneyLive(env)) {
     return {
       ok: false, error: "money_off", kind,
-      message: "Money movement is not live yet (CONCORD_MONEY_LIVE=1 by founder ruling only). " +
+      message: "Money movement is not live yet. " +
         "Refunds, clawbacks and withdrawal of already-earned funds still work.",
     };
   }
@@ -110,14 +105,11 @@ export function assertMoneyMovementAllowed(kind, env = process.env) {
 }
 
 /**
- * Fee/rail brief data: projection of the ruled policy registry
- * (2026-12-26). DATA ONLY — nothing here is applied; pricing happens in
- * fees.js / royalty-engine.js from the same registry. The pre-ruling
- * divergent-rail brief (5% macro rail, 2% coin fee, 80/10/10) is retired:
- * Phase 2a unified every rail at the ruled 6%.
+ * Fee/rail brief data: projection of the policy registry. DATA ONLY — nothing here is applied; pricing happens in
+ * fees.js / royalty-engine.js from the same registry.
  */
 export const FEE_RAIL_BRIEF = Object.freeze({
-  status: "ruled_2026-12-26",
+  status: "active",
   policyVersion: POLICY_VERSION,
   moneyLiveSwitch: "CONCORD_MONEY_LIVE=1 (exact string; default off)",
   marketplaceRate: ECONOMIC_POLICY.marketplace.rate,

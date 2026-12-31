@@ -1140,11 +1140,11 @@ describe("Ledger conservation — purchaseArtifact", () => {
     const after = bal();
 
     assert.equal(r2(after.buyer - before.buyer), -100, "buyer pays the price");
-    assert.equal(r2(after.platform - before.platform), 6, "platform nets exactly the 6% fee");
+    assert.equal(r2(after.platform - before.platform), 6.39, "platform nets the 6% fee plus 0.39 on the 19.74 royalty");
     assert.ok(after.ancestor - before.ancestor > 0, "the remix-parent (ancestor) is PAID on the sale");
     assert.equal(
       r2((after.remixer - before.remixer) + (after.ancestor - before.ancestor)),
-      94,
+      93.61,
       "remixer + ancestor split the remaining-after-fees",
     );
     assert.equal(

@@ -235,7 +235,7 @@ describe("Dream Commerce — purchase conservation + cascade (P-D)", () => {
     const creatorPool = 200 * 0.94; // 188 net after ruled 6% fee
     const totalRoyalty = purchase.breakdown.royaltiesPaid.reduce((s, p) => s + p.amount, 0);
     // Ruled cap: pool <= 30% of NET; two gen0 authors share 21% of net.
-    assert.equal(r2(totalRoyalty), 39.48);
+    assert.equal(r2(totalRoyalty), 38.7); // 39.48 less 0.39 on each 19.74
     assert.ok(totalRoyalty <= r2(188 * 0.30) + 0.01);
 
     const afterA = getBalance(STATE.db, authorA).balance;
@@ -252,8 +252,8 @@ describe("Dream Commerce — purchase conservation + cascade (P-D)", () => {
     assert.ok(gainB > 0, "consented source B got paid");
     assert.equal(gainC, 0, "non-consented source C got nothing");
 
-    // remixer (seller) + ancestors sum to net (94% of price).
-    assert.equal(r2(gainSeller + gainA + gainB), r2(creatorPool));
+    // remixer (seller) + ancestors + the royalty fee sum to net (94% of price).
+    assert.equal(r2(gainSeller + gainA + gainB + 0.78), r2(creatorPool));
   });
 
   it("regression: a FREE (price 0) dream promotion is byte-identical — no dtu.marketplace, no ledger writes, no citations registered", async () => {

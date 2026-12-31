@@ -100,7 +100,7 @@ describe("2b-1 canonical engine", () => {
     assert.equal(rows().length, n); assert.equal(bal("seller"), 9400);
   });
 
-  it("marketplace with royalties: pool from net, seller floor, emergent slot pending-ruling", () => {
+  it("marketplace with royalties: pool from net, seller floor, emergent seller share named", () => {
     const q = engine.quoteTransaction({
       type: "marketplace", payerId: "buyer", payeeId: "ent_creator", amount: 100,
       emergent: true, royaltyRecipients: [{ recipientId: "aria", contentId: "p1", generation: 0 }],
@@ -108,19 +108,18 @@ describe("2b-1 canonical engine", () => {
     assert.equal(q.royaltyPoolCents, 1974);
     assert.equal(q.sellerCents, 7426);
     assert.equal(q.emergentSellerFloor.amountCents, 7426);
-    assert.equal(q.emergentSellerFloor.status, "pending_ruling");
-    assert.equal(q.emergentSellerFloor.destination, "seller_account_current_behaviour");
+    // Only the amount and where it goes: a quote is customer-facing.
+    assert.deepEqual(q.emergentSellerFloor, { amountCents: 7426, destination: "seller_account" });
     assert.ok(policy.ECONOMIC_POLICY.emergentSellerFloor, "named policy slot in registry");
-    assert.equal(policy.ECONOMIC_POLICY.emergentSellerFloor.status, "pending_ruling");
     const r = engine.settleTransaction(db, {
       type: "marketplace", payerId: "buyer", payeeId: "ent_creator", amount: 100,
       emergent: true, refId: "sale:emergent",
       royaltyRecipients: [{ recipientId: "aria", contentId: "p1", generation: 0 }],
     });
     assert.equal(r.ok, true, JSON.stringify(r));
-    assert.equal(bal("aria"), 1974);           // pool 100% cited humans
+    assert.equal(bal("aria"), 1935);           // pool 1974, less 39 coin fee
     assert.equal(bal("ent_creator"), 7426);    // current behaviour, pinned pending ruling
-    assert.equal(bal("__PLATFORM__"), 600);    // Concord keeps only the 6%
+    assert.equal(bal("__PLATFORM__"), 639);    // 6% plus the royalty fee
   });
 
   it("every type settles conserved; p2p/unknown/self-sale/no-refId refused, zero rows", () => {

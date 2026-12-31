@@ -1,7 +1,7 @@
 // server/economy/creator-statements.js
 //
-// Phase 2b-2 — creator statements, records export, shop export,
-// account-closure export (amendment B + exit principle).
+// Creator statements, records export, shop export,
+// account-closure export.
 //
 // ONE SOURCE OF TRUTH: every figure derives from the canonical
 // records — economy_ledger legs, royalty_allocations,

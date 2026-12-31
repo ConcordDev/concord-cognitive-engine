@@ -12,7 +12,8 @@
  *   1. Licensing (enterprise/institutional)
  *   2. Marketplace transaction fee (6% flat total on every DTU sale,
  *      creator pool keeps 94% before citation royalties; typed
- *      circulation and royalty payouts are fee-free, plain P2P disabled)
+ *      circulation is fee-free, royalty payouts carry the coin fee,
+ *      plain P2P disabled)
  *
  * Integrates with:
  *   - chat-router.js (action type classification → forge trigger)

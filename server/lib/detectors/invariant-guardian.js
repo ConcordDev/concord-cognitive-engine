@@ -11,7 +11,7 @@ import { walk, readSafe, makeReport, makeError, lineOf, relPath } from "./_frame
 const REQUIRED_CONSTANTS = [
   // file glob -> [ { name, expected, regex } ]
   {
-    // Ruled 2026-12-26: single source is the policy registry; creative
+    // Single source is the policy registry; creative
     // constants derive from it (no restated 2%+4% split to drift).
     file: "server/economy/policy-registry.js",
     rules: [

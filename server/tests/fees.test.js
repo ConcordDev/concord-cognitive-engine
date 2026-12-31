@@ -67,8 +67,8 @@ describe("FEES constant", () => {
     assert.equal(FEES.EMERGENT_TRANSFER, 0);
   });
 
-  it("ROYALTY_PAYOUT is 0% (Concord keeps only the 6%)", () => {
-    assert.equal(FEES.ROYALTY_PAYOUT, 0);
+  it("ROYALTY_PAYOUT carries the coin fee", () => {
+    assert.equal(FEES.ROYALTY_PAYOUT, 0.02);
   });
 
   it("musicDistribution prices at the ruled marketplace 6%", () => {
@@ -221,18 +221,18 @@ describe("calculateFee", () => {
   });
 
   // ── ROYALTY_PAYOUT ──────────────────────────────────────────────────────
-  describe("ROYALTY_PAYOUT (0%)", () => {
-    it("takes no fee on 100", () => {
+  describe("ROYALTY_PAYOUT (coin fee)", () => {
+    it("takes the fee on 100", () => {
       const { fee, net, rate } = calculateFee("ROYALTY_PAYOUT", 100);
-      assert.equal(rate, 0);
-      assert.equal(fee, 0);
-      assert.equal(net, 100);
+      assert.equal(rate, 0.02);
+      assert.equal(fee, 2);
+      assert.equal(net, 98);
     });
 
-    it("takes no fee on a large amount", () => {
+    it("takes the fee on a large amount", () => {
       const { fee, net } = calculateFee("ROYALTY_PAYOUT", 1_000_000);
-      assert.equal(fee, 0);
-      assert.equal(net, 1_000_000);
+      assert.equal(fee, 20_000);
+      assert.equal(net, 980_000);
     });
   });
 
@@ -468,8 +468,8 @@ describe("calculateFee — same act, same charge", () => {
     }
   });
 
-  it("typed transfer / royalty / emergent carry no skim", () => {
-    for (const type of ["TRANSFER", "ROYALTY_PAYOUT", "EMERGENT_TRANSFER"]) {
+  it("typed transfer / emergent carry no skim", () => {
+    for (const type of ["TRANSFER", "EMERGENT_TRANSFER"]) {
       assert.equal(calculateFee(type, 100).fee, 0, type);
     }
   });
@@ -497,10 +497,10 @@ describe("Allocation arithmetic via ALLOCATION_STAGES", () => {
 // =============================================================================
 
 describe("calculateFee — cross-type consistency", () => {
-  it("TRANSFER, EMERGENT_TRANSFER, ROYALTY_PAYOUT are 0%; WITHDRAWAL is 1%", () => {
+  it("TRANSFER, EMERGENT_TRANSFER are 0%; ROYALTY_PAYOUT is 2%; WITHDRAWAL is 1%", () => {
     assert.equal(calculateFee("TRANSFER", 100).fee, 0);
     assert.equal(calculateFee("EMERGENT_TRANSFER", 100).fee, 0);
-    assert.equal(calculateFee("ROYALTY_PAYOUT", 100).fee, 0);
+    assert.equal(calculateFee("ROYALTY_PAYOUT", 100).fee, 2);
     assert.equal(calculateFee("WITHDRAWAL", 100).fee, 1);
   });
 

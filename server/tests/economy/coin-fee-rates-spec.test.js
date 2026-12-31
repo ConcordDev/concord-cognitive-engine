@@ -55,12 +55,13 @@ function seedEarned(userId, net) {
 }
 
 describe("spec rates", () => {
-  it("marketplace is 6% flat; royalty/emergent/transfer carry no skim", () => {
+  it("marketplace is 6% flat; royalties carry the coin fee; emergent/transfer carry none", () => {
     assert.equal(MARKETPLACE_FEE_RATE, 0.06);
     assert.equal(FEES.WITHDRAWAL, 0.01);
-    for (const type of ["TRANSFER", "EMERGENT_TRANSFER", "ROYALTY_PAYOUT"]) {
+    for (const type of ["TRANSFER", "EMERGENT_TRANSFER"]) {
       assert.equal(FEES[type], 0, `${type} carries no Concord skim`);
     }
+    assert.equal(FEES.ROYALTY_PAYOUT, 0.02);
     assert.equal(calculateFee("MARKETPLACE_PURCHASE", 100).rate, 0.06);
   });
 
@@ -81,7 +82,7 @@ describe("spec rates", () => {
       assert.equal(fee, r2(fee), `${type} ${amount}: fee is whole cents`);
       assert.equal(r2(fee + net), amount, `${type} ${amount}`);
     }
-    assert.deepEqual(calculateFee("ROYALTY_PAYOUT", 21), { fee: 0, net: 21, rate: 0 });
+    assert.deepEqual(calculateFee("ROYALTY_PAYOUT", 21), { fee: 0.42, net: 20.58, rate: 0.02 });
     assert.deepEqual(calculateFee("MARKETPLACE_PURCHASE", 9.99), { fee: 0.6, net: 9.39, rate: 0.06 });
   });
 });
@@ -105,7 +106,7 @@ describe("the ledger charges the spec rates", () => {
     assert.equal(r2(getBalance(db, PLATFORM_ACCOUNT_ID).balance - before.p), 6);
   });
 
-  it("a royalty carries no Concord skim and the ledger conserves (ruled cascade)", () => {
+  it("a royalty carries the coin fee and the ledger conserves", () => {
     assert.ok(registerCitation(db, {
       childId: "child", parentId: "parent", creatorId: "vex", parentCreatorId: "aria", parentDtu: { visibility: "public" },
     }).ok);
@@ -125,10 +126,10 @@ describe("the ledger charges the spec rates", () => {
     assert.ok(purchase.ok, JSON.stringify(purchase));
     const after = bal();
 
-    // Ruled cascade (2a-3): gen0 = 21% of NET (188.00) = 39.48, fee 0.
-    assert.equal(r2(after.aria - before.aria), 39.48);
-    // Platform: 6% of 200 = 12.00 and nothing else.
-    assert.equal(r2(after.p - before.p), 12);
+    // Ruled cascade (2a-3): gen0 = 21% of NET (188.00) = 39.48, less 0.79.
+    assert.equal(r2(after.aria - before.aria), 38.69);
+    // Platform: 6% of 200 = 12.00, plus 0.79 on the royalty.
+    assert.equal(r2(after.p - before.p), 12.79);
     // Seller: 188.00 − 39.48 = 148.52.
     assert.equal(r2(after.vex - before.vex), 148.52);
     assert.equal(r2(before.buyer - after.buyer), r2((after.vex - before.vex) + (after.aria - before.aria) + (after.p - before.p)));
@@ -136,7 +137,8 @@ describe("the ledger charges the spec rates", () => {
     const feeRow = db.prepare(
       `SELECT * FROM economy_ledger WHERE type = 'FEE' AND json_extract(metadata_json, '$.sourceType') = 'ROYALTY_PAYOUT'`,
     ).get();
-    assert.equal(feeRow, undefined, "no royalty fee row under the ruled 0% payout fee");
+    assert.equal(feeRow.net, 0.79);
+    assert.equal(feeRow.to_user_id, PLATFORM_ACCOUNT_ID);
   });
 });
 

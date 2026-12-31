@@ -44,9 +44,9 @@ describe("ruled fee parameters", () => {
     assert.equal(r.net, 9975);
   });
 
-  it("royalty payout and emergent transfer carry no Concord skim", () => {
-    assert.equal(FEES.ROYALTY_PAYOUT, 0);
-    assert.deepEqual(calculateFee("ROYALTY_PAYOUT", 19.74), { fee: 0, net: 19.74, rate: 0 });
+  it("royalty payout carries the coin fee; emergent transfer carries none", () => {
+    assert.equal(FEES.ROYALTY_PAYOUT, 0.02);
+    assert.deepEqual(calculateFee("ROYALTY_PAYOUT", 19.74), { fee: 0.39, net: 19.35, rate: 0.02 });
     assert.equal(FEES.EMERGENT_TRANSFER, 0);
   });
 
@@ -88,13 +88,13 @@ describe("versioned policy registry is the single source", () => {
     assert.equal(p.royalty.poolCapRate, 0.30);
     assert.equal(p.royalty.sellerFloorRate, 0.70);
     assert.equal(p.royalty.microAccrualThreshold, 1);
-    assert.equal(p.royalty.payoutFeeRate, 0);
+    assert.equal(p.royalty.payoutFeeRate, 0.02);
     assert.equal(p.noP2P.enabled, false);
     assert.equal(p.routing.orgAgentRate, 0.05);
     assert.equal(p.routing.byokRate, 0);
     assert.equal(p.routing.individualRate, 0);
     // Deposit candidate is a slot, explicitly not approved / not settled at.
-    assert.equal(p.depositCandidate.status, "candidate_not_approved");
+    assert.equal(p.depositCandidate.status, "not_active");
     assert.equal(p.depositCandidate.rate, 0.035);
     assert.equal(p.depositCandidate.fixedFee, 0.30);
     assert.notEqual(calculateFee("TOKEN_PURCHASE", 100).fee, 3.80);

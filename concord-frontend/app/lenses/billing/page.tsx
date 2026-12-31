@@ -34,6 +34,9 @@ export default function BillingPage() {
   // remount dropped the user back to Overview mid-work.
   const { restore, persist } = useLensStatePersistence('billing');
   const [initialView] = useState<BillingView>(() => {
+    // Stripe sends buyers back here; Plans holds the form that confirms it.
+    const back = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search);
+    if (back?.has('success') || back?.has('canceled')) return 'subscriptions';
     const saved = restore()?.view;
     return TABS.some((t) => t.id === saved) ? (saved as BillingView) : 'overview';
   });

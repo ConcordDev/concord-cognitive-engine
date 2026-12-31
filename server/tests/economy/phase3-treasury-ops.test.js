@@ -44,7 +44,7 @@ afterEach(() => {
 });
 
 describe("phase3-1 treasury ops", () => {
-  it("burn: stale $700 labelled until 3 reconciled months; then trailing-3mo actuals", () => {
+  it("burn: stale placeholder labelled until 3 reconciled months; then trailing-3mo actuals", () => {
     const stale = computeBurn(db, { asOf: "2026-12-26" });
     assert.equal(stale.burnMonthlyCents, 70000);
     assert.equal(stale.stale, true);
@@ -85,7 +85,7 @@ describe("phase3-1 treasury ops", () => {
     });
     assert.equal(d.grossFeeCents, 100000);
     assert.equal(d.distributableCents, 70000);
-    assert.equal(d.policyVersion, "economy-policy-2026-12-26-v1");
+    assert.equal(d.policyVersion, "economy-policy-2026-12-31-v2");
   });
 
   it("allocation idempotent + bounded; replay writes nothing", () => {

@@ -34,9 +34,9 @@ import { ds } from '@/lib/design-system';
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
-const MIN_WITHDRAWAL = 5; // ruled 2026-12-26: $5 minimum external cash-out
+const MIN_WITHDRAWAL = 5; // $5 minimum external cash-out
 const MAX_DAILY_WITHDRAWAL = 5_000;
-// Display-only mirror of the ruled cash-out policy
+// Display-only mirror of the cash-out policy
 // (server/economy/policy-registry.js): 1% capped at $25. The server
 // calculateFee("WITHDRAWAL", amount) is the source of truth.
 const PLATFORM_FEE_PERCENT = 1;

@@ -1,7 +1,7 @@
 // economy/recon-worker.js
-// Phase 3-2 — reconciliation worker (ledger <-> Stripe), fraud reserve,
+// Reconciliation worker (ledger <-> Stripe), fraud reserve,
 // velocity limits, deposit/withdrawal controls, observability dashboard
-// data layer. Governing: doc 16 Phase 3 + amendment G chain
+// data layer. Chain:
 // (GMV -> gross revenue -> contribution -> distributable -> allocation
 // -> cash). Stripe side is test fixtures / event shapes only here — no
 // keys, no live calls, money OFF. Diffs are NAMED, never silently
@@ -407,9 +407,8 @@ export function riskHoldFor(db, userId) {
 }
 
 /**
- * Deposit control: velocity + risk hold + the CANDIDATE fee slot quoted
- * for transparency. Candidate is never settled at (settleAtCandidate
- * false) until counsel classification + owner ruling.
+ * Deposit control: velocity + risk hold + the deposit slot quoted
+ * for transparency (never settled at: settleAtCandidate false).
  */
 export function evaluateDepositControl(db, { userId, amountCents, method = null } = {}) {
   if (!Number.isInteger(amountCents) || amountCents <= 0) return { ok: false, error: "invalid_amount_cents" };
@@ -432,7 +431,7 @@ export function evaluateDepositControl(db, { userId, amountCents, method = null 
   };
 }
 
-/** Withdrawal control: ruled $5 minimum + velocity + risk hold.
+/** Withdrawal control: $5 minimum + velocity + risk hold.
  *  Earned-only/hold enforcement stays in withdrawals.js. */
 export function evaluateWithdrawalControl(db, { userId, amountCents } = {}) {
   if (!Number.isInteger(amountCents) || amountCents <= 0) return { ok: false, error: "invalid_amount_cents" };
@@ -451,7 +450,7 @@ const cents = (db, sql, params = []) => db.prepare(sql).get(...params)?.cents ||
  * Observability dashboard data layer (admin-only). Every figure is
  * ledger-derived with its basis named; inputs Concord does not hold
  * (processor costs, segregated cash) are honest nulls, never invented.
- * Chain per amendment G: GMV -> gross fee revenue -> contribution ->
+ * Chain: GMV -> gross fee revenue -> contribution ->
  * distributable -> allocation -> cash.
  */
 export function economyDashboard(db, {

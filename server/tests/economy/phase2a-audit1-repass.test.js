@@ -83,7 +83,7 @@ describe("A1 royalty settlement atomicity", () => {
       sourceTxId: "tx-a1-mint", contentId: "child",
     });
     assert.ok(r.ok, JSON.stringify(r));
-    assert.equal(bal("aria"), 1974, "only the funded pool credits");
+    assert.equal(bal("aria"), 1935, "only the funded pool credits, less the coin fee");
     assert.ok(bal(engine.ROYALTY_ACCRUAL_ACCOUNT_ID) >= 0, "accrual account never negative");
     assert.equal(engine.getRoyaltyAccrual(db, "aria").accruedCents, 78,
       "unfunded accrual stays accrued, honestly, until funded");
@@ -466,7 +466,7 @@ describe("A5 escrow micro-claim state + claim authorization", () => {
       recipientId: "ghost", claimTo: "ghost", actorId: "ghost",
     });
     assert.ok(own.ok && own.credited, JSON.stringify(own));
-    assert.equal(bal("ghost"), 1974);
+    assert.equal(bal("ghost"), 1935);
     const row = db.prepare(
       "SELECT * FROM royalty_allocations WHERE source_tx_id='tx-a5-auth'").get();
     assert.equal(row.credited_cents, 1974);
@@ -475,7 +475,7 @@ describe("A5 escrow micro-claim state + claim authorization", () => {
     // Refund after credited claim: future-earnings offset, no cash clawback.
     const rev = engine.reverseRoyalties(db, { sourceTxId: "tx-a5-auth" });
     assert.equal(rev.offsetCents, 1974);
-    assert.equal(bal("ghost"), 1974);
+    assert.equal(bal("ghost"), 1935);
     assert.equal(engine.getRoyaltyOffset(db, "ghost").offsetCents, 1974);
   });
 });
