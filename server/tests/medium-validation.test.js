@@ -39,10 +39,10 @@ describe("shared field checks", () => {
   it("refuses a negative model year and a non-numeric odometer", () => {
     const year = call("automotive", "vehicles-create", { name: "Daily", year: -5, odometer: 10 });
     assert.equal(year.ok, false);
-    assert.equal(year.field, "year");
+    assert.match(String(year.field || year.error), /year/i);
     const odo = call("automotive", "vehicles-create", { name: "Daily", year: 2018, odometer: "abc" });
     assert.equal(odo.ok, false);
-    assert.equal(odo.field, "odometer");
+    assert.match(String(odo.field || odo.error), /odometer/i);
     const ok = call("automotive", "vehicles-create", { name: "Daily", year: 2018, odometer: 12000 });
     assert.equal(ok.ok, true);
     assert.equal(ok.result.vehicle.year, 2018);

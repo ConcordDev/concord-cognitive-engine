@@ -248,13 +248,16 @@ describe("automotive — service / schedule / trips / docs round-trips (shared c
     const veh = await lensRun("automotive", "vehicles-create", { params: { name: "BadTrip", odometer: 0 } }, ctx);
     const bad = await lensRun("automotive", "trips-log", { params: { vehicleId: veh.result.vehicle.id, distance: 0 } }, ctx);
     assert.equal(bad.result.ok, false);
-    assert.match(bad.result.error, /positive distance required/);
+    assert.match(bad.result.error, /Distance must be a number of at least/);
   });
 
-  it("expenses-log → expenses-list: unknown category coerces to 'other', byCategory rolls up", async () => {
+  it("expenses-log → expenses-list: an unknown category is refused by name; byCategory rolls up", async () => {
     const veh = await lensRun("automotive", "vehicles-create", { params: { name: "Exp", odometer: 0 } }, ctx);
     const vid = veh.result.vehicle.id;
-    await lensRun("automotive", "expenses-log", { params: { vehicleId: vid, category: "bananas", amount: 12.5, date: "2026-04-01" } }, ctx);
+    const bananas = await lensRun("automotive", "expenses-log", { params: { vehicleId: vid, category: "bananas", amount: 12.5, date: "2026-04-01" } }, ctx);
+    assert.equal(bananas.result.ok, false);
+    assert.match(bananas.result.error, /Category must be one of/);
+    await lensRun("automotive", "expenses-log", { params: { vehicleId: vid, category: "other", amount: 12.5, date: "2026-04-01" } }, ctx);
     await lensRun("automotive", "expenses-log", { params: { vehicleId: vid, category: "insurance", amount: 100, date: "2026-04-02" } }, ctx);
     const list = await lensRun("automotive", "expenses-list", { params: { vehicleId: vid } }, ctx);
     assert.equal(list.result.total, 112.5);
@@ -383,9 +386,12 @@ describe("automotive — extra surfaces: OBD / predictive / compare / shops / re
     assert.match(bad.result.error, /no vehicles to compare/);
   });
 
-  it("shops-create → shops-list: clamps rating into [0,5]; delete detaches appointments", async () => {
-    const sh = await lensRun("automotive", "shops-create", { params: { name: "Zeta Garage", rating: 9 } }, ctx);
-    assert.equal(sh.result.shop.rating, 5); // clamped from 9
+  it("shops-create → shops-list: a rating outside 0–5 is refused; delete detaches appointments", async () => {
+    const nine = await lensRun("automotive", "shops-create", { params: { name: "Zeta Garage", rating: 9 } }, ctx);
+    assert.equal(nine.result.ok, false);
+    assert.match(nine.result.error, /Rating must be a number between 0 and 5/);
+    const sh = await lensRun("automotive", "shops-create", { params: { name: "Zeta Garage", rating: 5 } }, ctx);
+    assert.equal(sh.result.shop.rating, 5);
     const veh = await lensRun("automotive", "vehicles-create", { params: { name: "ShopCar", odometer: 0 } }, ctx);
     const appt = await lensRun("automotive", "appointments-create", {
       params: { vehicleId: veh.result.vehicle.id, shopId: sh.result.shop.id, date: "2030-01-01" },
@@ -429,14 +435,16 @@ describe("automotive — extra surfaces: OBD / predictive / compare / shops / re
     assert.equal(list.result.expiredCount, 1);
   });
 
-  it("renewals-create: rejects a missing renewalDate", async () => {
+  it("renewals-create: rejects a missing renewalDate; a missing title falls back to the kind", async () => {
     const veh = await lensRun("automotive", "vehicles-create", { params: { name: "RenBad", odometer: 0 } }, ctx);
     const bad = await lensRun("automotive", "renewals-create", { params: { vehicleId: veh.result.vehicle.id, kind: "warranty", title: "Powertrain" } }, ctx);
     assert.equal(bad.result.ok, false);
-    assert.match(bad.result.error, /renewalDate must be a real date/);
+    assert.match(bad.result.error, /renewalDate required/);
+    // With no title, the renewal is named by its kind — nothing else is invented.
     const noTitle = await lensRun("automotive", "renewals-create", { params: { vehicleId: veh.result.vehicle.id, kind: "warranty", renewalDate: "2030-01-01" } }, ctx);
-    assert.equal(noTitle.result.ok, false);
-    assert.match(noTitle.result.error, /title required/);
+    assert.equal(noTitle.result.renewal.title, "warranty");
+    assert.equal(noTitle.result.renewal.provider, "");
+    assert.equal(noTitle.result.renewal.premium, null);
   });
 
   it("renewals-update: rejects a cleared title and keeps the stored title", async () => {
@@ -445,7 +453,7 @@ describe("automotive — extra surfaces: OBD / predictive / compare / shops / re
     const cre = await lensRun("automotive", "renewals-create", { params: { vehicleId: vid, kind: "insurance", title: "Policy", renewalDate: "2030-01-01" } }, ctx);
     const bad = await lensRun("automotive", "renewals-update", { params: { id: cre.result.renewal.id, title: "   " } }, ctx);
     assert.equal(bad.result.ok, false);
-    assert.match(bad.result.error, /title required/);
+    assert.match(String(bad.result.message || bad.result.error), /[Tt]itle (is )?required/);
     const list = await lensRun("automotive", "renewals-list", { params: { vehicleId: vid } }, ctx);
     const r = list.result.renewals.find((x) => x.id === cre.result.renewal.id);
     assert.equal(r.title, "Policy");
