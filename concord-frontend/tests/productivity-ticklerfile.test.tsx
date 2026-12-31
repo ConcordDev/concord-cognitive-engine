@@ -128,13 +128,14 @@ describe('TicklerFile AUDIT-1 pass 2', () => {
     render(<TicklerFile />);
     const openBox = await screen.findByLabelText('Complete TEST water plants');
     expect(openBox.className).toMatch(/appearance-none/);
-    expect(openBox.className).toMatch(/bg-white/);
+    // The empty box is filled with the card colour (white by day) from the palette tokens.
+    expect(openBox.className).toMatch(/bg-\[color:var\(--tk-card\)\]/);
     expect(openBox).not.toBeChecked();
     expect(await screen.findByText(/Done today/)).toBeInTheDocument();
     expect(screen.getByText('TEST done slip')).toBeInTheDocument();
     const doneBox = screen.getByLabelText('Reopen TEST done slip');
     expect(doneBox).toBeChecked();
-    expect(doneBox.className).toMatch(/checked:bg-\[#2b3bdb\]/);
+    expect(doneBox.className).toMatch(/checked:bg-\[color:var\(--tk-accent\)\]/);
     fireEvent.click(doneBox);
     await waitFor(() => expect(lensRun.mock.calls.some((c: any[]) =>
       c[0]?.action === 'task-complete' && c[0]?.input?.reopen === true && c[0]?.input?.id === 'tsk-done')).toBe(true));

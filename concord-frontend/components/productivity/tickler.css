@@ -1,0 +1,89 @@
+/*
+ * Productivity — the Tickler File's own palette. Manila folders, cream
+ * slips, the red-rope bundle and the ultramarine refile stamp, as --tk-*
+ * tokens. Light theme (html.light) is a sunlit desk; the dark theme is the
+ * same file under a desk lamp, so slips stay readable and the stamp still
+ * reads as ink, not as a neon dashboard.
+ */
+.tk {
+  --tk-desk: #f3ead9;
+  --tk-slip: #fffaf0;
+  --tk-slip-2: #fdf6e3;
+  --tk-card: #ffffff;
+  --tk-ink: #3d2c1e;
+  --tk-ink-2: #5a4632;
+  --tk-muted: #735c44;
+  --tk-faint: #8c7656;
+  --tk-hint: #a8987a;
+  --tk-rule: #d8c69a;
+  --tk-rule-soft: #e3d3ae;
+  --tk-rule-strong: #c9b183;
+  --tk-tab: #e7dbc3;
+  --tk-tab-hover: #ddcdaa;
+  --tk-chip: #efe0bd;
+  --tk-accent: #2b3bdb;
+  --tk-accent-ink: #2b3bdb;
+  --tk-accent-soft: #f4f1ff;
+  --tk-on-accent: #ffffff;
+  --tk-rope: #8a4b2a;
+  --tk-rope-ink: #8a4b2a;
+  --tk-folder: #a97c50;
+  --tk-check: #8a6d4a;
+  --tk-danger: #8a3b22;
+  --tk-danger-2: #9c4a2f;
+  --tk-danger-soft: #f7e3dc;
+  --tk-danger-rule: #d8a08a;
+  --tk-warn-soft: #fff3d6;
+  --tk-go-soft: #e6ecd9;
+  --tk-go-ink: #44552e;
+  --tk-shadow-slip: 0 1px 0 #e3d3ae;
+  --tk-shadow-file: 0 18px 40px rgba(90, 50, 20, 0.25);
+
+  background: var(--tk-desk);
+  color: var(--tk-ink);
+  color-scheme: light;
+}
+
+html:not(.light) .tk {
+  --tk-desk: #17130e;
+  --tk-slip: #241e16;
+  --tk-slip-2: #2a231a;
+  --tk-card: #2e271d;
+  --tk-ink: #efe4cf;
+  --tk-ink-2: #d9ccb2;
+  --tk-muted: #b9a685;
+  --tk-faint: #9c8a6b;
+  --tk-hint: #7f705a;
+  --tk-rule: #4d4231;
+  --tk-rule-soft: #3b3326;
+  --tk-rule-strong: #5e5039;
+  --tk-tab: #2f281e;
+  --tk-tab-hover: #3a3125;
+  --tk-chip: #3a3125;
+  --tk-accent: #4c5bf0;
+  --tk-accent-ink: #a9b2ff;
+  --tk-accent-soft: #1f2242;
+  --tk-on-accent: #ffffff;
+  --tk-rope: #7a3f22;
+  --tk-rope-ink: #e0a27f;
+  --tk-folder: #8c6440;
+  --tk-check: #b39570;
+  --tk-danger: #f0a58c;
+  --tk-danger-2: #e89277;
+  --tk-danger-soft: #3a2018;
+  --tk-danger-rule: #6e3a2a;
+  --tk-warn-soft: #33290f;
+  --tk-go-soft: #263020;
+  --tk-go-ink: #c5d8a8;
+  --tk-shadow-slip: 0 1px 0 #3b3326;
+  --tk-shadow-file: 0 18px 40px rgba(0, 0, 0, 0.55);
+  color-scheme: dark;
+}
+
+.tk ::placeholder { color: var(--tk-hint); }
+.tk :focus-visible { outline: 2px solid var(--tk-accent-ink); outline-offset: 2px; }
+.tk input[type='date'], .tk input[type='time'] { color-scheme: inherit; }
+
+@media (prefers-reduced-motion: reduce) {
+  .tk *, .tk *::before, .tk *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+}
