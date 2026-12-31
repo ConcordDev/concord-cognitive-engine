@@ -1,151 +1,93 @@
 /// <reference types="@testing-library/jest-dom/vitest" />
 /**
- * Daily "today" is the browser calendar day.
- * 2026-10-10 21:58 America/New_York is 2026-10-11 01:58 UTC — the old
- * toISOString().slice(0, 10) path labeled that evening Sunday and saved
- * the entry under a day the local calendar never highlighted.
+ * Daily "today" is the browser/profile calendar day.
+ * 2026-10-10 21:58 America/New_York is 2026-10-11 01:58 UTC — the diary
+ * page must head Saturday Oct 10, save under 2026-10-10, and show that
+ * entry in the 2026 slot after reload.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import React from 'react';
 
 const FIXED = new Date('2026-10-11T01:58:00.000Z');
 const ORIGINAL_TZ = process.env.TZ;
 
-const { entryStore, createEntry } = vi.hoisted(() => ({
-  entryStore: { items: [] as Array<Record<string, unknown>> },
-  createEntry: vi.fn(),
+const { store, lensRun } = vi.hoisted(() => ({
+  store: { entries: [] as Array<Record<string, unknown>> },
+  lensRun: vi.fn(),
 }));
 
 vi.mock('@/hooks/useAuth', () => ({
-  useAuth: () => ({ user: { username: 'tester' } }),
+  useAuth: () => ({ user: { id: 'u1', username: 'tester', timezone: 'America/New_York' } }),
 }));
-vi.mock('@/hooks/useLensCommand', () => ({ useLensCommand: () => {} }));
-vi.mock('@/hooks/useRealtimeLens', () => ({
-  useRealtimeLens: () => ({ latestData: null, alerts: [], insights: [], isLive: false, lastUpdated: null }),
-}));
-vi.mock('@/lib/hooks/use-lens-artifacts', () => ({
-  useRunArtifact: () => vi.fn(),
-}));
-vi.mock('@/lib/api/client', () => ({
-  api: {
-    get: vi.fn(async () => ({ data: { media: [] } })),
-    post: vi.fn(async () => ({ data: { ok: true } })),
-  },
-  apiHelpers: {
-    daily: {
-      list: vi.fn(async () => ({ data: [] })),
-      digest: vi.fn(async () => ({ data: {} })),
-      createReminder: vi.fn(async () => ({ data: {} })),
-      completeReminder: vi.fn(async () => ({ data: {} })),
-    },
-  },
-  lensRun: vi.fn(),
-}));
-vi.mock('@/lib/hooks/use-lens-data', () => ({
-  useLensData: (_domain: string, type: string) => ({
-    isLoading: false,
-    isError: false,
-    error: null,
-    refetch: vi.fn(),
-    items: type === 'entry' ? entryStore.items : [],
-    create: type === 'entry' ? createEntry : vi.fn(),
-  }),
-}));
+vi.mock('@/hooks/useLensNav', () => ({ useLensNav: () => {} }));
 vi.mock('@/components/lens/LensShell', () => ({
   LensShell: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
-vi.mock('@/components/lens/DepthBadge', () => ({ DepthBadge: () => null }));
-vi.mock('@/components/lens/CrossLensRecentsPanel', () => ({ CrossLensRecentsPanel: () => null }));
-vi.mock('@/components/lens/LiveIndicator', () => ({ LiveIndicator: () => null }));
-vi.mock('@/components/lens/DTUExportButton', () => ({ DTUExportButton: () => null }));
-vi.mock('@/components/lens/RealtimeDataPanel', () => ({ RealtimeDataPanel: () => null }));
-vi.mock('@/components/lens/LensFeedButton', () => ({ LensFeedButton: () => null }));
-vi.mock('@/components/daily/QuotablePanel', () => ({ QuotablePanel: () => null }));
-vi.mock('@/components/lens/DraftedTextarea', () => ({
-  DraftedTextarea: ({
-    initial,
-    onValueChange,
-    placeholder,
-  }: {
-    initial?: string;
-    onValueChange?: (value: string) => void;
-    placeholder?: string;
-  }) => (
-    <textarea
-      placeholder={placeholder}
-      defaultValue={initial ?? ''}
-      onChange={(event) => onValueChange?.(event.target.value)}
-    />
-  ),
-}));
+vi.mock('@/lib/api/client', () => ({ lensRun: (...a: unknown[]) => lensRun(...a) }));
 
 import DailyLensPage from '@/app/lenses/daily/page';
 
-function renderDaily() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <DailyLensPage />
-    </QueryClientProvider>,
-  );
+function mockMacros() {
+  lensRun.mockImplementation((spec: { action: string; input?: Record<string, string> }) => {
+    const name = spec.action; const params = spec.input || {};
+    if (name === 'diary-page') {
+      const date = params.date;
+      const year = Number(date.slice(0, 4));
+      return Promise.resolve({ data: { ok: true, result: {
+        date, timezone: params.timezone,
+        slots: [0, 1, 2, 3, 4].map((back) => ({
+          year: year - back, date: `${year - back}${date.slice(4)}`, adjusted: false,
+          entries: store.entries.filter((e) => e.date === `${year - back}${date.slice(4)}`),
+        })),
+        daysWrittenThisMonth: { written: store.entries.length ? 1 : 0, totalDays: 31, dates: store.entries.length ? [date] : [] },
+        privacy: "Private to you. Stored on Concord's server, not encrypted.",
+      } } });
+    }
+    if (name === 'entry-create') {
+      const entry = { id: 'e1', title: params.title || '', body: params.body, mood: null, tags: [], media: [], date: params.date, createdAt: '', updatedAt: '' };
+      store.entries = [entry];
+      return Promise.resolve({ data: { ok: true, result: { entry } } });
+    }
+    if (name === 'entry-list') return Promise.resolve({ data: { ok: true, result: { entries: store.entries } } });
+    if (name === 'journal-list') return Promise.resolve({ data: { ok: true, result: { journals: [{ id: 'j1', name: 'Journal', color: '#6d93c4', entryCount: store.entries.length }] } } });
+    if (name === 'lock-status') return Promise.resolve({ data: { ok: true, result: { locked: false, hint: null, note: 'Hide on this device only — this is not encryption.' } } });
+    return Promise.resolve({ data: { ok: true, result: { tags: [], templates: [], prompt: '' } } });
+  });
 }
 
 describe('Daily lens local calendar day', () => {
   beforeEach(() => {
     process.env.TZ = 'America/New_York';
     vi.useFakeTimers({ toFake: ['Date'], now: FIXED });
-    entryStore.items = [];
-    createEntry.mockReset();
+    store.entries = [];
+    lensRun.mockReset();
+    localStorage.clear();
+    mockMacros();
   });
-
   afterEach(() => {
     vi.useRealTimers();
     if (ORIGINAL_TZ === undefined) delete process.env.TZ;
     else process.env.TZ = ORIGINAL_TZ;
   });
 
-  it('headers Saturday Oct 10, saves 2026-10-10, and shows that entry after reload', () => {
-    const first = renderDaily();
+  it('heads Saturday Oct 10 2026, saves 2026-10-10, shows it after reload', async () => {
+    const first = render(<DailyLensPage />);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Saturday, October 10, 2026' })).toBeInTheDocument();
+    const pageCall = lensRun.mock.calls.find((c) => c[0].action === 'diary-page');
+    expect(pageCall[0].input.date).toBe('2026-10-10');
+    expect(pageCall[0].input.today).toBe('2026-10-10');
 
-    expect(screen.getByRole('heading', { level: 1, name: (name) => name === 'Saturday, October 10' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 1, name: 'Saturday, October 10, 2026' })).toBeInTheDocument();
-    const day = screen.getByRole('button', { name: '10' });
-    expect(day.className).toContain('bg-neon-cyan/30');
-
-    fireEvent.change(screen.getByPlaceholderText('How did your day go?'), {
-      target: { value: 'Saturday night notes' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Save Entry' }));
-
-    expect(createEntry).toHaveBeenCalledTimes(1);
-    expect(createEntry.mock.calls[0][0]).toMatchObject({
-      title: '2026-10-10',
-      data: { date: '2026-10-10', notes: 'Saturday night notes' },
-    });
+    fireEvent.change(screen.getByLabelText('Diary entry'), { target: { value: 'Saturday night notes' } });
+    fireEvent.click(screen.getAllByRole('button', { name: /Save entry/ })[0]);
+    await waitFor(() => expect(lensRun.mock.calls.some((c) => c[0].action === 'entry-create')).toBe(true));
+    const create = lensRun.mock.calls.find((c) => c[0].action === 'entry-create');
+    expect(create[0].input).toMatchObject({ date: '2026-10-10', today: '2026-10-10', body: 'Saturday night notes' });
+    expect(await screen.findByText(/inked into the 2026 slot/)).toBeInTheDocument();
 
     first.unmount();
-    entryStore.items = [{
-      id: 'ent-saturday',
-      title: '2026-10-10',
-      data: {
-        date: '2026-10-10',
-        mood: null,
-        notes: 'Saturday night notes',
-        workedOn: '',
-        learned: '',
-        goals: '',
-      },
-      meta: { tags: [], status: 'active', visibility: 'private' },
-      createdAt: FIXED.toISOString(),
-      updatedAt: FIXED.toISOString(),
-      version: 1,
-    }];
-
-    renderDaily();
-    expect(screen.getByRole('heading', { level: 1, name: (name) => name === 'Saturday, October 10' })).toBeInTheDocument();
-    expect(screen.getByPlaceholderText('How did your day go?')).toHaveValue('Saturday night notes');
-    expect(screen.getByRole('button', { name: '10' }).className).toContain('bg-neon-cyan/30');
+    render(<DailyLensPage />);
+    expect(await screen.findByText('Saturday night notes')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Saturday, October 10, 2026' })).toBeInTheDocument();
   });
 });
