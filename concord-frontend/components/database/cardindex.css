@@ -1,0 +1,55 @@
+/* Database — the Card Index. Lens-only tokens.
+   Day: buff index cards, oak drawers, brass pulls, navy ink.
+   Night: the drawer cabinet in a dark archive; oak and brass keep their
+   colour, and the SQL slate stays a slate. */
+.ci-root {
+  --ci-bg: #f3ecd4;
+  --ci-paper: #fbf6e3;
+  --ci-card: #fffdf4;
+  --ci-pick: #efe6c8;
+  --ci-hover: #e9e2cc;
+  --ci-warn-bg: #f3e3bc;
+  --ci-ink: #2a2418;
+  --ci-ink-2: #6b5e3f;
+  --ci-ink-3: #5c5747;
+  --ci-mute: #8a7f63;
+  --ci-line: #d8cca6;
+  --ci-line-2: #c9bfa3;
+  --ci-navy: #1e3a5f;
+  --ci-navy-deep: #16294a;
+  --ci-on-navy: #f7f1dc;
+  --ci-rust: #7a3b14;
+  --ci-brass: #b08d3e;
+  --ci-brass-hi: #d9b96a;
+  --ci-brass-shine: #f3e2ac;
+  --ci-brass-edge: #8c6d2f;
+  --ci-brass-slot: #6b5220;
+  --ci-oak-hi: #c8a165;
+  --ci-oak: #b98f52;
+  --ci-oak-lo: #a67c42;
+  --ci-oak-shine: #e8cf9e;
+  --ci-oak-ink: #2a1e0c;
+  --ci-slate: #1e2a38;
+  --ci-slate-ink: #f3ecd4;
+  color-scheme: light;
+}
+html:not(.light) .ci-root {
+  --ci-bg: #12100b;
+  --ci-paper: #1b1811;
+  --ci-card: #211d15;
+  --ci-pick: #2c2619;
+  --ci-hover: #2a251b;
+  --ci-warn-bg: #33270f;
+  --ci-ink: #efe6cc;
+  --ci-ink-2: #c3b48d;
+  --ci-ink-3: #a99f86;
+  --ci-mute: #857b62;
+  --ci-line: #3a3324;
+  --ci-line-2: #4a412e;
+  --ci-navy: #8fb4e3;
+  --ci-navy-deep: #b3cdee;
+  --ci-on-navy: #0d1626;
+  --ci-rust: #e59a6a;
+  --ci-slate: #0b1119;
+  color-scheme: dark;
+}
