@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { lensRun } from '@/lib/api/client';
 import './cardindex.css';
 
@@ -251,8 +252,14 @@ export default function CardIndex() {
       <nav aria-label="Database rooms" className="flex flex-wrap items-center gap-x-5 gap-y-1 border-b border-[color:var(--ci-line)] pb-2">
         {ROOMS.map((r) => (
           <button key={r} type="button" onClick={() => setRoom(r)} aria-current={room === r ? 'page' : undefined}
-            className={`min-h-11 border-b-[3px] px-1 font-serif text-[16px] ${room === r ? 'border-[color:var(--ci-navy)] font-bold text-[color:var(--ci-navy)]' : 'border-transparent text-[color:var(--ci-ink-3)]'}`}>
+            className={`relative min-h-11 px-1 font-serif text-[16px] transition-colors ${room === r ? 'font-bold text-[color:var(--ci-navy)]' : 'text-[color:var(--ci-ink-3)] hover:text-[color:var(--ci-ink)]'}`}>
             {r}
+            {/* The navy guide card slides to the chosen drawer. */}
+            {room === r && (
+              <motion.span layoutId="ci-room-guide" aria-hidden
+                className="absolute inset-x-0 -bottom-[3px] h-[3px] rounded-full bg-[color:var(--ci-navy)]"
+                transition={{ type: 'spring', stiffness: 560, damping: 40 }} />
+            )}
           </button>
         ))}
         <span className="ml-auto font-mono text-[12.5px] text-[color:var(--ci-ink-2)]">
@@ -268,6 +275,9 @@ export default function CardIndex() {
       {notice ? <p role="status" className="mt-3 rounded-lg bg-[color:var(--ci-pick)] px-4 py-2.5 text-[14px] font-bold">{notice}</p> : null}
       {error ? <p role="alert" className="mt-3 rounded-lg bg-[color:var(--ci-warn-bg)] px-4 py-2.5 text-[14px] font-bold text-[color:var(--ci-rust)]">{error}</p> : null}
 
+      <AnimatePresence mode="wait" initial={false}>
+      <motion.div key={room} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
+        transition={{ duration: 0.18, ease: [0.25, 0.1, 0.25, 1] }}>
       {room === 'Query' && (
         <div className="mt-4 grid min-w-0 gap-4 [&>*]:min-w-0 xl:grid-cols-[300px_minmax(0,1fr)_340px]">
           <div className="space-y-4">
@@ -1177,6 +1187,9 @@ export default function CardIndex() {
           </div>
         </div>
       )}
+
+      </motion.div>
+      </AnimatePresence>
 
       <footer className="mt-5 space-y-1 border-t border-[color:var(--ci-line)] pt-3 text-[13px] text-[color:var(--ci-ink-3)]">
         <p>

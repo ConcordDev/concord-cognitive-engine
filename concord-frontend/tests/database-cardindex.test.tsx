@@ -64,17 +64,17 @@ describe('Database Card Index', () => {
     render(<DatabaseLensPage />);
     await screen.findByText('Shop TEST');
     fireEvent.click(screen.getByRole('button', { name: 'Indexes' }));
-    await waitFor(() => expect(document.body.textContent).toContain('idx_orders_status already exists'));
+    await waitFor(() => expect(document.body.textContent).toContain('Already indexed'));
+    expect(document.body.textContent).toContain('idx_orders_status already exists');
     expect(screen.queryByRole('button', { name: /Create idx_orders_status/ })).toBeNull();
-    expect(document.body.textContent).toContain('Already indexed');
   });
 
   it('monitoring derives from slips and claims no live monitor', async () => {
     render(<DatabaseLensPage />);
     await screen.findByText('Shop TEST');
     fireEvent.click(screen.getByRole('button', { name: 'Monitoring' }));
-    await waitFor(() => expect(document.body.textContent).toContain('not a live server monitor'));
-    expect(document.body.textContent).toContain('succeeded + failed = 1 of 1 slips');
+    await waitFor(() => expect(document.body.textContent).toContain('succeeded + failed = 1 of 1 slips'));
+    expect(document.body.textContent).toContain('not a live server monitor');
   });
 });
 
