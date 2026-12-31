@@ -11,6 +11,7 @@
  * panel agree. Metric units stated.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { AnimatePresence, motion } from 'framer-motion';
 import { lensRun } from '@/lib/api/client';
 import './longsection.css';
@@ -160,6 +161,7 @@ export function LongSection() {
   const [tab, setTab] = useState<Tab>('Sections');
   const [busy, setBusy] = useState(false);
   const [confirmKey, setConfirmKey] = useState('');
+  const [renewSent, setRenewSent] = useState<Record<string, boolean>>({});
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [siteForm, setSiteForm] = useState({ name: '', kind: 'surface', commodity: '', productionTonnes: '0' });
@@ -252,6 +254,27 @@ export function LongSection() {
       </div>
     </div>
   );
+
+  /** Cross-app: a permit with an expiry becomes a Productivity to-do due
+   *  that day, labelled from-mine so Productivity can show its origin. */
+  const sendRenewal = async (r: any) => {
+    setBusy(true); setError('');
+    try {
+      const label = `${String(r.category).replace(/_/g, ' ')}${r.permitNumber ? ` ${r.permitNumber}` : ''}`;
+      const res: any = await lensRun({
+        domain: 'productivity', action: 'task-add', inlineError: true,
+        input: { content: `Renew ${label} permit${site ? ` for ${site.name}` : ''}`, dueDate: r.expiryDate, labels: ['from-mine'] },
+      });
+      const macro = res?.data?.result ?? res?.data;
+      if (res?.data?.ok === false || macro?.ok === false) {
+        setError('Could not add the renewal to-do — nothing was saved in Productivity. Try again in a moment.');
+        return;
+      }
+      setRenewSent((m) => ({ ...m, [r.id]: true }));
+    } catch {
+      setError('Could not add the renewal to-do — nothing was saved in Productivity. Try again in a moment.');
+    } finally { setBusy(false); }
+  };
 
   return (
     <section aria-label="Mine The Long Section" className="ls-root rounded-[24px] bg-[color:var(--ls-bg)] p-3 text-[color:var(--ls-ink)] sm:p-5"
@@ -688,6 +711,17 @@ export function LongSection() {
                   <strong>{r.category.replace(/_/g, ' ')}</strong> · {r.status.replace(/_/g, ' ')}
                   {r.permitNumber ? ` · ${r.permitNumber}` : ''}
                   {r.expiryDate ? ` · expires ${r.expiryDate}${r.isOverdue ? ` · ⚠ overdue ${Math.abs(r.daysUntilExpiry)}d` : ` · ${r.daysUntilExpiry}d left`}` : ' · no expiry recorded'}
+                  {r.expiryDate && (renewSent[r.id] ? (
+                    <Link href="/lenses/productivity" className="ml-2 text-[12.5px] font-extrabold underline" style={{ color: MALACHITE }}>
+                      Renewal to-do in Productivity
+                    </Link>
+                  ) : (
+                    <button type="button" disabled={busy} className="ml-2 min-h-11 px-1 text-[12.5px] font-extrabold underline"
+                      aria-label={`Add a renewal to-do for ${String(r.category).replace(/_/g, ' ')} to Productivity, due ${r.expiryDate}`}
+                      onClick={() => void sendRenewal(r)}>
+                      Add renewal to-do
+                    </button>
+                  ))}
                 </p>
               ))}
               <form className="mt-4 border-t border-[color:color-mix(in_srgb,var(--ls-line)_20%,transparent)] pt-3" onSubmit={async (e) => {

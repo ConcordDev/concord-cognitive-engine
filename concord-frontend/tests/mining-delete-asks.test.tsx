@@ -69,3 +69,20 @@ describe('mine deletes ask first', () => {
     await waitFor(() => expect(called('drillhole-delete-interval')).toBe(1));
   });
 });
+
+describe('permit renewals reach Productivity', () => {
+  it('Add renewal to-do files a from-mine to-do due on the expiry date', async () => {
+    const withPermit = { ...BOARD, safety: { ...BOARD.safety, compliance: [
+      { id: 'c1', category: 'air_quality', status: 'active', permitNumber: 'AQ-77', expiryDate: '2027-03-01', isOverdue: false, daysUntilExpiry: 60 },
+    ], complianceCount: 1 } };
+    lensRun.mockImplementation(async (spec: any) =>
+      spec.action === 'section-board' ? { data: { ok: true, result: withPermit } } : { data: { ok: true, result: { task: { id: 't1' } } } });
+    render(<LongSection />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Safety/Permits' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add a renewal to-do for air quality to Productivity, due 2027-03-01' }));
+    expect(await screen.findByRole('link', { name: 'Renewal to-do in Productivity' })).toHaveAttribute('href', '/lenses/productivity');
+    const call = lensRun.mock.calls.find(([s]) => s.action === 'task-add')![0];
+    expect(call).toMatchObject({ domain: 'productivity', inlineError: true, input: { dueDate: '2027-03-01', labels: ['from-mine'] } });
+    expect(call.input.content).toBe('Renew air quality AQ-77 permit for Ridge TEST');
+  });
+});
