@@ -16,7 +16,9 @@ import {
   CalendarPlus, Download, Plus, Radio, Search, ShieldAlert, Trash2, Upload,
 } from 'lucide-react';
 import Link from 'next/link';
+import { AnimatePresence, motion } from 'framer-motion';
 import { lensRun } from '@/lib/api/client';
+import './battalionboard.css';
 
 export const ROOMS = [
   ['dashboard', 'Dashboard'], ['units', 'Units'], ['personnel', 'Personnel'],
@@ -39,9 +41,9 @@ interface Board {
 
 const AMBER = '#d99a26';
 const PHASES = ['prepare', 'train', 'deploy', 'sustain', 'redeploy'];
-const inputCls = 'min-h-11 w-full min-w-0 rounded-lg border border-[#4a5138] bg-[#191d12] px-3 py-2 text-sm text-[#ece5d3] placeholder:text-[#77715f] focus:border-[#ece5d3] focus:outline-none';
-const btnCls = 'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-[#4a5138] bg-[#2a2f1e] px-3 py-2 text-sm font-medium text-[#ece5d3] hover:bg-[#333a24] disabled:opacity-50';
-const cardCls = 'min-w-0 rounded-xl border border-[#3a402c] bg-[#22261a] p-4 shadow-[0_1px_2px_rgba(0,0,0,0.35)]';
+const inputCls = 'min-h-11 w-full min-w-0 rounded-lg border border-[color:var(--db-line-2)] bg-[color:var(--db-card)] px-3 py-2 text-sm text-[color:var(--db-ink)] placeholder:text-[#77715f] focus:border-[color:var(--db-ink)] focus:outline-none';
+const btnCls = 'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-[color:var(--db-line-2)] bg-[color:var(--db-hover)] px-3 py-2 text-sm font-medium text-[color:var(--db-ink)] hover:bg-[color:var(--db-hover-2)] disabled:opacity-50';
+const cardCls = 'min-w-0 rounded-xl border border-[color:var(--db-line)] bg-[color:var(--db-card-2)] p-4 shadow-[0_1px_2px_rgba(0,0,0,0.35)]';
 const TYPE_LABEL: Record<string, string> = {
   vehicle: 'Vehicles', aircraft: 'Aircraft', vessel: 'Vessels',
   weapon_system: 'Weapons systems', sensor: 'Sensors', comms: 'Comms',
@@ -75,7 +77,7 @@ async function externalRun(action: string, input: Rec) {
 function Lbl({ label, children }: { label: string; children: ReactNode }) {
   return (
     <label className="block min-w-0">
-      <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-[#b8b09a]">{label}</span>
+      <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-[color:var(--db-muted)]">{label}</span>
       {children}
     </label>
   );
@@ -84,39 +86,39 @@ function Section({ title, sub, children }: { title: string; sub?: string; childr
   return (
     <section className={cardCls} aria-label={title}>
       <div className="mb-3 min-w-0">
-        <h3 className="text-base font-semibold uppercase tracking-wide text-[#ece5d3]">{title}</h3>
-        {sub ? <p className="mt-0.5 text-sm text-[#b8b09a]">{sub}</p> : null}
+        <h3 className="text-base font-semibold uppercase tracking-wide text-[color:var(--db-ink)]">{title}</h3>
+        {sub ? <p className="mt-0.5 text-sm text-[color:var(--db-muted)]">{sub}</p> : null}
       </div>
       {children}
     </section>
   );
 }
 function Empty({ children }: { children: ReactNode }) {
-  return <p className="rounded-lg bg-[#191d12] px-3 py-3 text-sm text-[#b8b09a]">{children}</p>;
+  return <p className="rounded-lg bg-[color:var(--db-card)] px-3 py-3 text-sm text-[color:var(--db-muted)]">{children}</p>;
 }
 function ArmDelete({ label, consequence, onConfirm }: { label: string; consequence: string; onConfirm: () => void }) {
   const [armed, setArmed] = useState(false);
   if (!armed) {
     return (
-      <button type="button" aria-label={label} className="inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm text-red-300 hover:bg-red-950/40" onClick={() => setArmed(true)}>
+      <button type="button" aria-label={label} className="inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm text-[color:var(--db-red-ink)] hover:bg-[color:var(--db-red-wash)]" onClick={() => setArmed(true)}>
         <Trash2 className="h-4 w-4" aria-hidden /> Delete
       </button>
     );
   }
   return (
     <span className="inline-flex flex-wrap items-center gap-2">
-      <span className="text-sm text-red-200">{consequence}</span>
+      <span className="text-sm text-[color:var(--db-red-ink)]">{consequence}</span>
       <button type="button" aria-label={`Confirm ${label}`} className="min-h-11 rounded-lg bg-red-800 px-3 py-2 text-sm font-medium text-white" onClick={onConfirm}>Confirm delete</button>
       <button type="button" className={btnCls} onClick={() => setArmed(false)}>Keep</button>
     </span>
   );
 }
 function Bar({ pct, label }: { pct: number | null; label: string }) {
-  if (pct === null || pct === undefined) return <p className="text-sm text-[#b8b09a]">{label}: not rated — no records</p>;
+  if (pct === null || pct === undefined) return <p className="text-sm text-[color:var(--db-muted)]">{label}: not rated — no records</p>;
   return (
     <div>
-      <div className="h-2 overflow-hidden rounded-full bg-[#191d12]" role="img" aria-label={`${label} ${pct} percent`}>
-        <div className="h-full rounded-full bg-[#a8a37e]" style={{ width: `${Math.max(0, Math.min(100, pct))}%` }} />
+      <div className="h-2 overflow-hidden rounded-full bg-[color:var(--db-card)]" role="img" aria-label={`${label} ${pct} percent`}>
+        <div className="h-full rounded-full bg-[color:var(--db-khaki)]" style={{ width: `${Math.max(0, Math.min(100, pct))}%` }} />
       </div>
     </div>
   );
@@ -140,7 +142,7 @@ function CopMap({ board }: { board: Board }) {
   const x = (lon: number) => bounds ? PAD + ((lon - bounds.minLon) / (bounds.maxLon - bounds.minLon)) * (W - PAD * 2) : 0;
   const y = (lat: number) => bounds ? H - PAD - ((lat - bounds.minLat) / (bounds.maxLat - bounds.minLat)) * (H - PAD * 2) : 0;
   return (
-    <figure className="min-w-0 overflow-hidden rounded-xl border border-[#3a402c] bg-[#1b1f13]" aria-label="Common operating picture schematic">
+    <figure className="min-w-0 overflow-hidden rounded-xl border border-[color:var(--db-line)] bg-[color:var(--db-deep)]" aria-label="Common operating picture schematic">
       <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" role="img"
         aria-label={pts.length ? `Schematic map with ${pts.length} positioned records` : 'Schematic map with no positioned records'}>
         <defs>
@@ -163,11 +165,11 @@ function CopMap({ board }: { board: Board }) {
         {pts.map((p, i) => (
           <g key={`${p.pin}-${p.id}`}>
             {p.pin === 'threat'
-              ? <path d={`M ${x(Number(p.lon))} ${y(Number(p.lat)) - 11} L ${x(Number(p.lon)) + 10} ${y(Number(p.lat)) + 8} L ${x(Number(p.lon)) - 10} ${y(Number(p.lat)) + 8} Z`} fill="#3a2a1a" stroke="#d8d0b8" strokeWidth="1.6" />
-              : <rect x={x(Number(p.lon)) - 11} y={y(Number(p.lat)) - 9} width="22" height="18" rx="4" fill="#2a2f1e" stroke="#a8a37e" strokeWidth="1.6" />}
+              ? <path d={`M ${x(Number(p.lon))} ${y(Number(p.lat)) - 11} L ${x(Number(p.lon)) + 10} ${y(Number(p.lat)) + 8} L ${x(Number(p.lon)) - 10} ${y(Number(p.lat)) + 8} Z`} fill="#3a2a1a" stroke="var(--db-ink-2)" strokeWidth="1.6" />
+              : <rect x={x(Number(p.lon)) - 11} y={y(Number(p.lat)) - 9} width="22" height="18" rx="4" fill="var(--db-hover)" stroke="var(--db-khaki)" strokeWidth="1.6" />}
             <text x={x(Number(p.lon)) > W - 220 ? x(Number(p.lon)) - 16 : x(Number(p.lon)) + 16}
               y={y(Number(p.lat)) + 4 + ((i % 3) - 1) * 15} textAnchor={x(Number(p.lon)) > W - 220 ? 'end' : 'start'}
-              fontSize="12" fontWeight="600" fill="#ece5d3" stroke="#1b1f13" strokeWidth="3" paintOrder="stroke">
+              fontSize="12" fontWeight="600" fill="var(--db-ink)" stroke="var(--db-deep)" strokeWidth="3" paintOrder="stroke">
               {String(p.label).slice(0, 34)}
             </text>
             <title>{`${p.pin}: ${p.label}`}</title>
@@ -181,7 +183,7 @@ function CopMap({ board }: { board: Board }) {
         ) : null}
         <text x={W - 14} y={26} textAnchor="end" fontSize="11" fill="#8f8974">SCHEMATIC — recorded coordinates only, no terrain or live tracking</text>
       </svg>
-      <figcaption className="border-t border-[#3a402c] bg-[#22261a] px-4 py-2.5 text-sm text-[#d8d0b8]">
+      <figcaption className="border-t border-[color:var(--db-line)] bg-[color:var(--db-card-2)] px-4 py-2.5 text-sm text-[color:var(--db-ink-2)]">
         {pts.length} positioned record(s) plotted. Unmapped: {board.unmapped.assets.length} equipment, {board.unmapped.threats.length} watchlist item(s) without recorded coordinates — listed in their rooms, not placed.
       </figcaption>
     </figure>
@@ -254,8 +256,8 @@ export default function BattalionBoard({ room, onRoomChange }: { room: Room; onR
 
   if (!board) {
     return (
-      <div className="min-w-0 bg-[#171a12] p-4 sm:p-6">
-        <div className="rounded-xl border border-[#3a402c] bg-[#22261a] p-4 text-sm text-[#ece5d3]" role="status">
+      <div className="db-root min-w-0 bg-[color:var(--db-bg)] p-4 sm:p-6">
+        <div className="rounded-xl border border-[color:var(--db-line)] bg-[color:var(--db-card-2)] p-4 text-sm text-[color:var(--db-ink)]" role="status">
           <p>{loadError ? `Readiness board could not load: ${loadError}` : 'Loading the readiness board…'}</p>
           {loadError ? <button type="button" className={`${btnCls} mt-2`} onClick={() => void load()}>Retry load</button> : null}
         </div>
@@ -289,44 +291,52 @@ export default function BattalionBoard({ room, onRoomChange }: { room: Room; onR
   }
 
   const pillarCard = (key: string, label: string) => (
-    <div key={key} className="min-w-0 rounded-xl border border-[#3a402c] bg-[#191d12] p-3">
-      <p className="text-xs font-semibold uppercase tracking-wide text-[#b8b09a]">{label}</p>
-      <p className="mt-1 text-3xl font-bold text-[#ece5d3]">{pillars[key].pct === null ? '—' : `${pillars[key].pct}%`}</p>
-      <p className="text-sm font-medium text-[#d8d0b8]">{pillars[key].words}</p>
+    <div key={key} className="min-w-0 rounded-xl border border-[color:var(--db-line)] bg-[color:var(--db-card)] p-3">
+      <p className="text-xs font-semibold uppercase tracking-wide text-[color:var(--db-muted)]">{label}</p>
+      <p className="mt-1 text-3xl font-bold text-[color:var(--db-ink)]">{pillars[key].pct === null ? '—' : `${pillars[key].pct}%`}</p>
+      <p className="text-sm font-medium text-[color:var(--db-ink-2)]">{pillars[key].words}</p>
       <div className="my-2"><Bar pct={pillars[key].pct} label={label} /></div>
-      <p className="text-sm text-[#b8b09a]">{pillars[key].basis}</p>
+      <p className="text-sm text-[color:var(--db-muted)]">{pillars[key].basis}</p>
     </div>
   );
 
   return (
-    <div className="min-w-0 overflow-x-clip bg-[#171a12] text-[#ece5d3]">
+    <div className="db-root min-w-0 overflow-x-clip bg-[color:var(--db-bg)] text-[color:var(--db-ink)]">
       <div className="mx-auto min-w-0 max-w-[1500px] px-3 py-4 sm:px-5">
-        <nav aria-label="Defense rooms" className="mb-3 flex flex-wrap gap-1.5">
+        <nav aria-label="Defense rooms" className="no-scrollbar mb-3 flex max-w-full flex-nowrap gap-1.5 overflow-x-auto">
           {ROOMS.map(([id, label]) => (
             <button key={id} type="button" aria-pressed={room === id} onClick={() => requestRoom(id)}
-              className={`min-h-11 rounded-full px-4 py-2 text-sm font-semibold ${room === id ? 'bg-[#ece5d3] text-[#22261a]' : 'border border-[#4a5138] bg-[#22261a] text-[#d8d0b8] hover:bg-[#2a2f1e]'}`}>
-              {label}
+              className={`relative inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-full px-4 py-2 text-sm font-semibold transition-colors ${room === id ? 'text-[color:var(--db-card-2)]' : 'border border-[color:var(--db-line-2)] bg-[color:var(--db-card-2)] text-[color:var(--db-ink-2)] hover:bg-[color:var(--db-hover)]'}`}>
+              {/* A tan tab slides to the open room, like a status board marker. */}
+              {room === id && (
+                <motion.span layoutId="db-room-marker" aria-hidden className="absolute inset-0 rounded-full bg-[color:var(--db-ink)]"
+                  transition={{ type: 'spring', stiffness: 500, damping: 40 }} />
+              )}
+              <span className="relative">{label}</span>
             </button>
           ))}
         </nav>
 
-        <p className="mb-3 flex items-start gap-2 rounded-xl border border-[#4a5138] border-l-4 border-l-[#ece5d3] bg-[#22261a] px-4 py-3 text-sm font-medium text-[#ece5d3]" role="note">
+        <p className="mb-3 flex items-start gap-2 rounded-xl border border-[color:var(--db-line-2)] border-l-4 border-l-[color:var(--db-ink)] bg-[color:var(--db-card-2)] px-4 py-3 text-sm font-medium text-[color:var(--db-ink)]" role="note">
           <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
           <span>Planning aid — not an official command system. Do not enter classified information. Saving, acknowledging, or confirming an update here transmits nothing to any unit or command system.</span>
         </p>
-        {notice ? <p className="mb-3 rounded-xl border border-[#4a5138] bg-[#22261a] px-4 py-3 text-sm text-[#ece5d3]" role="status">{notice}</p> : null}
+        {notice ? <p className="mb-3 rounded-xl border border-[color:var(--db-line-2)] bg-[color:var(--db-card-2)] px-4 py-3 text-sm text-[color:var(--db-ink)]" role="status">{notice}</p> : null}
         {loadError ? (
-          <p className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-[#4a5138] bg-[#22261a] px-4 py-3 text-sm text-[#ece5d3]" role="alert">
+          <p className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-[color:var(--db-line-2)] bg-[color:var(--db-card-2)] px-4 py-3 text-sm text-[color:var(--db-ink)]" role="alert">
             <span>Reload failed ({loadError}) — the board below may be stale; nothing was changed by the failed reload.</span>
             <button type="button" className={btnCls} onClick={() => void load()}>Retry reload</button>
           </p>
         ) : null}
         {board.invalidRecords?.total ? (
-          <p className="mb-3 rounded-xl border border-[#4a5138] bg-[#22261a] px-4 py-3 text-sm text-[#ece5d3]" role="note">
+          <p className="mb-3 rounded-xl border border-[color:var(--db-line-2)] bg-[color:var(--db-card-2)] px-4 py-3 text-sm text-[color:var(--db-ink)]" role="note">
             {board.invalidRecords.total} stored record(s) could not be read as recorded and were excluded from every count and list on this board.
           </p>
         ) : null}
 
+        <AnimatePresence mode="wait" initial={false}>
+        <motion.div key={room} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
+          transition={{ duration: 0.18, ease: [0.25, 0.1, 0.25, 1] }}>
         {room === 'dashboard' ? (
           <div className="grid min-w-0 gap-4 xl:grid-cols-[300px_minmax(0,1fr)_320px]">
             <div className="min-w-0 space-y-4">
@@ -336,19 +346,19 @@ export default function BattalionBoard({ room, onRoomChange }: { room: Room; onR
                     {board.units.map((u) => (
                       <li key={u.id}>
                         <button type="button" aria-label={`Select unit ${u.name}`} onClick={() => setSelectedUnitId(u.id)}
-                          className={`min-h-11 w-full rounded-lg border p-3 text-left ${selectedUnit?.id === u.id ? 'border-[#ece5d3] bg-[#2a2f1e]' : 'border-[#3a402c] bg-[#191d12]'}`}>
+                          className={`min-h-11 w-full rounded-lg border p-3 text-left ${selectedUnit?.id === u.id ? 'border-[color:var(--db-ink)] bg-[color:var(--db-hover)]' : 'border-[color:var(--db-line)] bg-[color:var(--db-card)]'}`}>
                           <span className="flex items-start gap-2.5">
-                            <span aria-hidden className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-b-lg rounded-t-sm border border-[#a8a37e] bg-[#333a24] text-[11px] font-bold tracking-wide text-[#ece5d3]">
+                            <span aria-hidden className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-b-lg rounded-t-sm border border-[color:var(--db-khaki)] bg-[color:var(--db-hover-2)] text-[11px] font-bold tracking-wide text-[color:var(--db-ink)]">
                               {{ headquarters: 'HQ', company: 'CO', platoon: 'PLT', detachment: 'DET', other: '—' }[u.kind as string] || '—'}
                             </span>
                             <span className="min-w-0">
                               <span className="font-semibold">{u.name}</span>
-                              <span className="block text-sm text-[#b8b09a]">
+                              <span className="block text-sm text-[color:var(--db-muted)]">
                                 {words(u.kind)}{u.parentName ? ` · under ${u.parentName}` : ''} · phase {words(u.phase)}
                               </span>
                             </span>
                           </span>
-                          <span className="block text-sm text-[#b8b09a]">
+                          <span className="block text-sm text-[color:var(--db-muted)]">
                             {u.commander ? `Commander ${u.commander}` : 'Commander not recorded'}
                             {u.firstSergeant ? ` · First Sergeant ${u.firstSergeant}` : ''}
                           </span>
@@ -361,23 +371,23 @@ export default function BattalionBoard({ room, onRoomChange }: { room: Room; onR
                     ))}
                   </ul>
                 ) : <Empty>No units on the board. Add a headquarters/company record in Units — chain of command, fill, and phase derive from unit + personnel records, never invented.</Empty>}
-                {c.unassignedPersonnel ? <p className="mt-2 text-sm text-[#d8d0b8]">{c.unassignedPersonnel} personnel record(s) not assigned to a unit record: {board.unassignedPersonnel.map((p) => p.name).join(', ')}.</p> : null}
+                {c.unassignedPersonnel ? <p className="mt-2 text-sm text-[color:var(--db-ink-2)]">{c.unassignedPersonnel} personnel record(s) not assigned to a unit record: {board.unassignedPersonnel.map((p) => p.name).join(', ')}.</p> : null}
               </Section>
               <Section title="Personnel strength" sub={`${c.personnel} records = ${Object.entries(board.byAvailability).map(([k, v]) => `${v} ${words(k)}`).join(' + ')}`}>
                 {c.personnel ? (
                   <>
                     <ul className="space-y-1 text-sm">
                       {Object.entries(board.byRole).sort((a, b) => Number(b[1]) - Number(a[1])).slice(0, 8).map(([role, n]) => (
-                        <li key={role} className="rounded-lg bg-[#191d12] px-3 py-2">
+                        <li key={role} className="rounded-lg bg-[color:var(--db-card)] px-3 py-2">
                           <span className="flex justify-between gap-3"><span className="min-w-0">{role}</span><span>{String(n)}</span></span>
-                          <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-[#2a2f1e]" role="img" aria-label={`${role} ${String(n)} of ${c.personnel} personnel records`}>
-                            <span className="block h-full rounded-full bg-[#a8a37e]" style={{ width: `${c.personnel ? Math.round((Number(n) / c.personnel) * 100) : 0}%` }} />
+                          <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-[color:var(--db-hover)]" role="img" aria-label={`${role} ${String(n)} of ${c.personnel} personnel records`}>
+                            <span className="block h-full rounded-full bg-[color:var(--db-khaki)]" style={{ width: `${c.personnel ? Math.round((Number(n) / c.personnel) * 100) : 0}%` }} />
                           </span>
                         </li>
                       ))}
                     </ul>
-                    {Object.keys(board.byRole).length > 8 ? <p className="mt-1 text-sm text-[#b8b09a]">+{Object.keys(board.byRole).length - 8} more role/MOS groups — search in Personnel to narrow.</p> : null}
-                    <p className="mt-2 text-sm text-[#b8b09a]">By rank as recorded: {Object.entries(board.byRank).map(([k, v]) => `${k} ${v}`).join(' · ')}. Authorized strength exists only where a unit record states it.</p>
+                    {Object.keys(board.byRole).length > 8 ? <p className="mt-1 text-sm text-[color:var(--db-muted)]">+{Object.keys(board.byRole).length - 8} more role/MOS groups — search in Personnel to narrow.</p> : null}
+                    <p className="mt-2 text-sm text-[color:var(--db-muted)]">By rank as recorded: {Object.entries(board.byRank).map(([k, v]) => `${k} ${v}`).join(' · ')}. Authorized strength exists only where a unit record states it.</p>
                   </>
                 ) : <Empty>No personnel records. Strength, fill, and the personnel pillar stay unrated until records exist.</Empty>}
               </Section>
@@ -388,8 +398,8 @@ export default function BattalionBoard({ room, onRoomChange }: { room: Room; onR
                 <div className="grid min-w-0 gap-4 lg:grid-cols-[220px_minmax(0,1fr)]">
                   <div>
                     <p className="text-3xl font-bold leading-tight xl:text-4xl">{board.readiness.overallWords}</p>
-                    <p className="mt-1 text-lg text-[#d8d0b8]">{board.readiness.overallPct === null ? 'No percentage derived' : `${board.readiness.overallPct}% overall`}</p>
-                    <p className="mt-2 text-sm text-[#b8b09a]">
+                    <p className="mt-1 text-lg text-[color:var(--db-ink-2)]">{board.readiness.overallPct === null ? 'No percentage derived' : `${board.readiness.overallPct}% overall`}</p>
+                    <p className="mt-2 text-sm text-[color:var(--db-muted)]">
                       Basis: {board.readiness.ratedPillars.length ? `rated pillars ${board.readiness.ratedPillars.join(', ')}` : 'no rated pillars'}
                       {board.readiness.unratedPillars.length ? `; not rated (no records): ${board.readiness.unratedPillars.join(', ')}` : ''}.
                       Operator-entered records only — not an official readiness determination.
@@ -411,7 +421,7 @@ export default function BattalionBoard({ room, onRoomChange }: { room: Room; onR
                     <ol className="flex flex-wrap items-center gap-1.5" aria-label="Deployment phase">
                       {PHASES.map((phase, i) => (
                         <li key={phase}
-                          className={`px-4 py-2 text-sm font-semibold ${selectedUnit.phase === phase ? 'bg-[#ece5d3] text-[#22261a]' : 'bg-[#191d12] text-[#b8b09a] outline outline-1 outline-[#4a5138]'}`}
+                          className={`px-4 py-2 text-sm font-semibold ${selectedUnit.phase === phase ? 'bg-[color:var(--db-ink)] text-[color:var(--db-card-2)]' : 'bg-[color:var(--db-card)] text-[color:var(--db-muted)] outline outline-1 outline-[color:var(--db-line-2)]'}`}
                           style={{ clipPath: 'polygon(0 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 0 100%, 10px 50%)' }}>
                           {i + 1} {words(phase)}{selectedUnit.phase === phase ? ' · current' : ''}
                         </li>
@@ -437,15 +447,15 @@ export default function BattalionBoard({ room, onRoomChange }: { room: Room; onR
                           });
                           if (res?.unit) setNotice(`Update confirmed on this board: ${selectedUnit.name} phase ${words(selectedUnit.phase)} → ${words(phaseDraft)}. Nothing was transmitted to any unit or command system.`);
                         }}
-                        className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-4 py-2 text-sm font-bold text-[#22261a] disabled:opacity-50" style={{ backgroundColor: AMBER }}>
+                        className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-4 py-2 text-sm font-bold text-[color:var(--db-card-2)] disabled:opacity-50" style={{ backgroundColor: AMBER }}>
                         Confirm update
                       </button>
                     </div>
-                    <p className="mt-2 text-sm text-[#d8d0b8]">A unit&apos;s status changes only when an update is confirmed — nothing changes on a guess.</p>
+                    <p className="mt-2 text-sm text-[color:var(--db-ink-2)]">A unit&apos;s status changes only when an update is confirmed — nothing changes on a guess.</p>
                     <div className="mt-3 grid gap-3 sm:grid-cols-3 text-sm">
-                      <div className="rounded-lg bg-[#191d12] p-3"><p className="font-semibold">Personnel</p><p className="text-[#b8b09a]">{selectedUnit.availablePersonnel} available of {selectedUnit.assignedPersonnel} assigned{selectedUnit.fillPct !== null ? ` · ${selectedUnit.fillPct}% fill` : ''}</p><div className="mt-2"><Bar pct={selectedUnit.fillPct} label="Fill" /></div></div>
-                      <div className="rounded-lg bg-[#191d12] p-3"><p className="font-semibold">Equipment</p><p className="text-[#b8b09a]">{selectedUnit.equipmentOperational} operational/deployed of {selectedUnit.equipmentInService} in service</p><div className="mt-2"><Bar pct={selectedUnit.equipmentPct} label="Equipment" /></div></div>
-                      <div className="rounded-lg bg-[#191d12] p-3"><p className="font-semibold">Training</p><p className="text-[#b8b09a]">{selectedUnit.trainingComplete} complete of {selectedUnit.trainingTotal} counted records</p><div className="mt-2"><Bar pct={selectedUnit.trainingPct} label="Training" /></div></div>
+                      <div className="rounded-lg bg-[color:var(--db-card)] p-3"><p className="font-semibold">Personnel</p><p className="text-[color:var(--db-muted)]">{selectedUnit.availablePersonnel} available of {selectedUnit.assignedPersonnel} assigned{selectedUnit.fillPct !== null ? ` · ${selectedUnit.fillPct}% fill` : ''}</p><div className="mt-2"><Bar pct={selectedUnit.fillPct} label="Fill" /></div></div>
+                      <div className="rounded-lg bg-[color:var(--db-card)] p-3"><p className="font-semibold">Equipment</p><p className="text-[color:var(--db-muted)]">{selectedUnit.equipmentOperational} operational/deployed of {selectedUnit.equipmentInService} in service</p><div className="mt-2"><Bar pct={selectedUnit.equipmentPct} label="Equipment" /></div></div>
+                      <div className="rounded-lg bg-[color:var(--db-card)] p-3"><p className="font-semibold">Training</p><p className="text-[color:var(--db-muted)]">{selectedUnit.trainingComplete} complete of {selectedUnit.trainingTotal} counted records</p><div className="mt-2"><Bar pct={selectedUnit.trainingPct} label="Training" /></div></div>
                     </div>
                   </>
                 ) : (
@@ -460,14 +470,14 @@ export default function BattalionBoard({ room, onRoomChange }: { room: Room; onR
                 {nextTraining.length ? (
                   <ul className="grid gap-2 text-sm sm:grid-cols-2">
                     {nextTraining.map((t) => (
-                      <li key={t.id} className="flex min-w-0 gap-3 rounded-lg bg-[#191d12] px-3 py-2">
-                        <span className="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-lg border border-[#4a5138] bg-[#22261a] text-center">
+                      <li key={t.id} className="flex min-w-0 gap-3 rounded-lg bg-[color:var(--db-card)] px-3 py-2">
+                        <span className="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-lg border border-[color:var(--db-line-2)] bg-[color:var(--db-card-2)] text-center">
                           <span className="text-base font-bold leading-none">{t.date ? String(t.date).slice(8, 10) : '—'}</span>
-                          <span className="text-[11px] uppercase tracking-wide text-[#b8b09a]">{t.date ? fmtDate(t.date).split(' ')[1] : 'no date'}</span>
+                          <span className="text-[11px] uppercase tracking-wide text-[color:var(--db-muted)]">{t.date ? fmtDate(t.date).split(' ')[1] : 'no date'}</span>
                         </span>
                         <span className="min-w-0">
                           <strong>{t.title}</strong> · {words(t.kind)}{t.unit ? ` · ${t.unit}` : ''}
-                          <span className="block text-[#b8b09a]">{fmtDate(t.date)} · {t.status}</span>
+                          <span className="block text-[color:var(--db-muted)]">{fmtDate(t.date)} · {t.status}</span>
                         </span>
                       </li>
                     ))}
@@ -481,12 +491,12 @@ export default function BattalionBoard({ room, onRoomChange }: { room: Room; onR
                 {board.orders.length ? (
                   <ul className="space-y-2 text-sm">
                     {board.orders.slice(0, 4).map((o) => (
-                      <li key={o.id} className="rounded-lg bg-[#191d12] p-3">
+                      <li key={o.id} className="rounded-lg bg-[color:var(--db-card)] p-3">
                         <p className="flex flex-wrap items-start justify-between gap-2">
                           <span className="font-semibold">{o.kind} — {o.title}</span>
-                          <span className="rounded-full border border-[#4a5138] px-2 py-0.5 text-xs font-semibold text-[#d8d0b8]">{o.acknowledged ? 'Acknowledged' : 'Awaiting ack'}</span>
+                          <span className="rounded-full border border-[color:var(--db-line-2)] px-2 py-0.5 text-xs font-semibold text-[color:var(--db-ink-2)]">{o.acknowledged ? 'Acknowledged' : 'Awaiting ack'}</span>
                         </p>
-                        <p className="text-[#b8b09a]">Issued {fmtWhen(o.issuedAt)}{o.issuedBy ? ` · ${o.issuedBy}` : ''}{o.acknowledged ? ` · acknowledged ${fmtWhen(o.acknowledgedAt)}` : ''}</p>
+                        <p className="text-[color:var(--db-muted)]">Issued {fmtWhen(o.issuedAt)}{o.issuedBy ? ` · ${o.issuedBy}` : ''}{o.acknowledged ? ` · acknowledged ${fmtWhen(o.acknowledgedAt)}` : ''}</p>
                       </li>
                     ))}
                   </ul>
@@ -497,9 +507,9 @@ export default function BattalionBoard({ room, onRoomChange }: { room: Room; onR
                 {Object.keys(board.assetByType).length ? (
                   <ul className="space-y-1 text-sm">
                     {Object.entries(board.assetByType).map(([type, v]: [string, Rec]) => (
-                      <li key={type} className="rounded-lg bg-[#191d12] px-3 py-2">
+                      <li key={type} className="rounded-lg bg-[color:var(--db-card)] px-3 py-2">
                         <span className="flex justify-between"><strong>{TYPE_LABEL[type] || words(type)}</strong><span>{v.operational + v.deployed} / {v.total - v.decommissioned} operational</span></span>
-                        <span className="text-[#b8b09a]">{v.maintenance} in maintenance · {v.deployed} deployed · {v.decommissioned} decommissioned</span>
+                        <span className="text-[color:var(--db-muted)]">{v.maintenance} in maintenance · {v.deployed} deployed · {v.decommissioned} decommissioned</span>
                         <span className="mt-1 block"><Bar pct={(v.total - v.decommissioned) > 0 ? Math.round(((v.operational + v.deployed) / (v.total - v.decommissioned)) * 100) : null} label={`${TYPE_LABEL[type] || words(type)} availability`} /></span>
                       </li>
                     ))}
@@ -510,9 +520,9 @@ export default function BattalionBoard({ room, onRoomChange }: { room: Room; onR
                 {c.supply ? (
                   <ul className="space-y-1 text-sm">
                     {Object.entries(board.supplyByCategory).map(([cat, n]) => (
-                      <li key={cat} className="flex justify-between rounded-lg bg-[#191d12] px-3 py-2"><span>{words(cat)}</span><span>{String(n)} request(s)</span></li>
+                      <li key={cat} className="flex justify-between rounded-lg bg-[color:var(--db-card)] px-3 py-2"><span>{words(cat)}</span><span>{String(n)} request(s)</span></li>
                     ))}
-                    <li className="px-1 text-[#b8b09a]">Status: {Object.entries(board.supplyByStatus).map(([k, v]) => `${words(k)} ${v}`).join(' · ')}. Days of supply are not recorded, so none are shown.</li>
+                    <li className="px-1 text-[color:var(--db-muted)]">Status: {Object.entries(board.supplyByStatus).map(([k, v]) => `${words(k)} ${v}`).join(' · ')}. Days of supply are not recorded, so none are shown.</li>
                   </ul>
                 ) : <Empty>No supply requests. Request status derives from confirmed advances only.</Empty>}
               </Section>
@@ -520,9 +530,9 @@ export default function BattalionBoard({ room, onRoomChange }: { room: Room; onR
                 {board.comms.length ? (
                   <ul className="space-y-1.5 text-sm">
                     {board.comms.slice(0, 4).map((m) => (
-                      <li key={m.id} className="rounded-lg bg-[#191d12] px-3 py-2">
+                      <li key={m.id} className="rounded-lg bg-[color:var(--db-card)] px-3 py-2">
                         <span className="font-medium">{m.channel}</span> · {words(m.precedence)} · {m.acknowledged ? 'Acknowledged' : 'Unacknowledged'}
-                        <span className="block text-[#b8b09a]">{fmtWhen(m.postedAt)} · {m.sender}</span>
+                        <span className="block text-[color:var(--db-muted)]">{fmtWhen(m.postedAt)} · {m.sender}</span>
                       </li>
                     ))}
                   </ul>
@@ -532,9 +542,9 @@ export default function BattalionBoard({ room, onRoomChange }: { room: Room; onR
                 {board.threats.length ? (
                   <ul className="space-y-1.5 text-sm">
                     {board.threats.slice(0, 4).map((t) => (
-                      <li key={t.id} className="rounded-lg bg-[#191d12] px-3 py-2">
+                      <li key={t.id} className="rounded-lg bg-[color:var(--db-card)] px-3 py-2">
                         <strong>{t.name}</strong> · {t.severity} · {t.status}
-                        <span className="block text-[#b8b09a]">Source: {t.source || 'not recorded'} · added {fmtWhen(t.createdAt)}</span>
+                        <span className="block text-[color:var(--db-muted)]">Source: {t.source || 'not recorded'} · added {fmtWhen(t.createdAt)}</span>
                       </li>
                     ))}
                   </ul>
@@ -551,14 +561,14 @@ export default function BattalionBoard({ room, onRoomChange }: { room: Room; onR
               {board.units.length ? (
                 <ul className="space-y-2">
                   {board.units.map((u) => (
-                    <li key={u.id} className="rounded-lg border border-[#3a402c] bg-[#191d12] p-3 text-sm">
+                    <li key={u.id} className="rounded-lg border border-[color:var(--db-line)] bg-[color:var(--db-card)] p-3 text-sm">
                       <p><span className="font-semibold">{u.name}</span> · {words(u.kind)}{u.parentName ? ` · under ${u.parentName}` : ''} · phase {words(u.phase)}</p>
-                      <p className="text-[#b8b09a]">
+                      <p className="text-[color:var(--db-muted)]">
                         {u.commander ? `Commander ${u.commander}` : 'Commander not recorded'}
                         {u.firstSergeant ? ` · First Sergeant ${u.firstSergeant}` : ' · First Sergeant not recorded'}
                       </p>
                       <p>{u.assignedPersonnel} assigned{u.authorized != null ? ` / ${u.authorized} authorized · ${u.fillPct}% fill` : ' · authorized not recorded — fill not rated'} · {u.availablePersonnel} available</p>
-                      <p className="text-[#b8b09a]">Equipment {u.equipmentOperational}/{u.equipmentInService} operational · Training {u.trainingComplete}/{u.trainingTotal} complete</p>
+                      <p className="text-[color:var(--db-muted)]">Equipment {u.equipmentOperational}/{u.equipmentInService} operational · Training {u.trainingComplete}/{u.trainingTotal} complete</p>
                       <div className="mt-2 flex flex-wrap gap-1">
                         <button type="button" className={btnCls} aria-label={`Edit unit ${u.name}`} onClick={() => setUnitForm({ id: u.id, name: u.name, kind: u.kind, parentName: u.parentName || '', commander: u.commander || '', firstSergeant: u.firstSergeant || '', authorized: u.authorized == null ? '' : String(u.authorized), phase: u.phase })}>Edit</button>
                         <button type="button" className={btnCls} aria-label={`Select unit ${u.name} on dashboard`} onClick={() => { setSelectedUnitId(u.id); onRoomChange('dashboard'); }}>Dashboard</button>
@@ -607,15 +617,15 @@ export default function BattalionBoard({ room, onRoomChange }: { room: Room; onR
           <div className="grid min-w-0 gap-4 lg:grid-cols-2">
             <Section title="Personnel roster" sub={`${c.personnel} records = ${Object.entries(board.byAvailability).map(([k, v]) => `${v} ${words(k)}`).join(' + ')} · ${c.unassignedPersonnel} not assigned to a unit record`}>
               <div className="relative mb-2">
-                <Search className="pointer-events-none absolute left-3 top-3.5 h-4 w-4 text-[#8f8974]" aria-hidden />
+                <Search className="pointer-events-none absolute left-3 top-3.5 h-4 w-4 text-[color:var(--db-faint)]" aria-hidden />
                 <input aria-label="Search personnel" className={`${inputCls} pl-9`} placeholder="Search name, rank, MOS/job, unit…" value={search} onChange={(e) => setSearch(e.target.value)} />
               </div>
               {filteredPersonnel.length ? (
                 <ul className="space-y-2">
                   {filteredPersonnel.slice(0, 30).map((p) => (
-                    <li key={p.id} className="rounded-lg border border-[#3a402c] bg-[#191d12] p-3 text-sm">
+                    <li key={p.id} className="rounded-lg border border-[color:var(--db-line)] bg-[color:var(--db-card)] p-3 text-sm">
                       <p><span className="font-semibold">{p.name}</span>{p.rank ? ` · ${p.rank}` : ' · rank not recorded'}{p.role ? ` · ${p.role}` : ' · role/MOS not recorded'}</p>
-                      <p className="text-[#b8b09a]">{p.unit ? `Unit ${p.unit}` : 'No unit recorded'}{p.assignment ? ` · assignment ${p.assignment}` : ''} · {words(p.availability)}</p>
+                      <p className="text-[color:var(--db-muted)]">{p.unit ? `Unit ${p.unit}` : 'No unit recorded'}{p.assignment ? ` · assignment ${p.assignment}` : ''} · {words(p.availability)}</p>
                       <div className="mt-1 flex flex-wrap gap-1">
                         <button type="button" className={btnCls} aria-label={`Edit personnel ${p.name}`} onClick={() => setPersonForm({ id: p.id, name: p.name, rank: p.rank || '', role: p.role || '', unit: p.unit || '', assignment: p.assignment || '', availability: p.availability })}>Edit</button>
                         <ArmDelete label={`Delete personnel ${p.name}`} consequence="Delete this personnel record? Unit assigned counts derive from records, so they drop by one."
@@ -625,7 +635,7 @@ export default function BattalionBoard({ room, onRoomChange }: { room: Room; onR
                   ))}
                 </ul>
               ) : <Empty>{board.personnel.length ? 'No personnel records match that search.' : 'No personnel records. Add people with rank and role/MOS as recorded — no face wall, no invented strength.'}</Empty>}
-              {filteredPersonnel.length > 30 ? <p className="mt-2 text-sm text-[#b8b09a]">+{filteredPersonnel.length - 30} more — search to narrow.</p> : null}
+              {filteredPersonnel.length > 30 ? <p className="mt-2 text-sm text-[color:var(--db-muted)]">+{filteredPersonnel.length - 30} more — search to narrow.</p> : null}
             </Section>
             <Section title={personForm.id ? 'Edit personnel record' : 'Add personnel'} sub="Availability words drive the personnel pillar: available ÷ all personnel records">
               <div className="grid gap-3 sm:grid-cols-2">
@@ -656,7 +666,7 @@ export default function BattalionBoard({ room, onRoomChange }: { room: Room; onR
                 }}><Plus className="h-4 w-4" aria-hidden /> {personForm.id ? 'Save personnel record' : 'Add personnel'}</button>
                 {personForm.id ? <button type="button" className={btnCls} onClick={() => setPersonForm({ id: '', name: '', rank: '', role: '', unit: '', assignment: '', availability: 'available' })}>Cancel edit</button> : null}
               </div>
-              <p className="mt-2 text-sm text-[#b8b09a]">By role/MOS as recorded: {Object.entries(board.byRole).map(([k, v]) => `${k} ${v}`).join(' · ') || 'none yet'}. MOS groups come from records only — no authorization table is invented.</p>
+              <p className="mt-2 text-sm text-[color:var(--db-muted)]">By role/MOS as recorded: {Object.entries(board.byRole).map(([k, v]) => `${k} ${v}`).join(' · ') || 'none yet'}. MOS groups come from records only — no authorization table is invented.</p>
             </Section>
           </div>
         ) : null}
@@ -667,9 +677,9 @@ export default function BattalionBoard({ room, onRoomChange }: { room: Room; onR
               {board.assets.length ? (
                 <ul className="space-y-2">
                   {board.assets.map((a) => (
-                    <li key={a.id} className="rounded-lg border border-[#3a402c] bg-[#191d12] p-3 text-sm">
+                    <li key={a.id} className="rounded-lg border border-[color:var(--db-line)] bg-[color:var(--db-card)] p-3 text-sm">
                       <p><span className="font-semibold">{a.designation}</span> · {TYPE_LABEL[a.type] || words(a.type)} · {words(a.status)}</p>
-                      <p className="text-[#b8b09a]">
+                      <p className="text-[color:var(--db-muted)]">
                         {a.assignedUnit ? `Assigned ${a.assignedUnit}` : 'No unit recorded'} · readiness {typeof a.readiness === 'number' ? `${a.readiness}% as recorded` : 'not recorded'}
                         {a.lat != null && a.lon != null ? ` · plotted ${Number(a.lat).toFixed(3)}, ${Number(a.lon).toFixed(3)}` : ' · no coordinates recorded — unmapped'}
                       </p>
@@ -722,7 +732,7 @@ export default function BattalionBoard({ room, onRoomChange }: { room: Room; onR
                 }}><Plus className="h-4 w-4" aria-hidden /> {assetForm.id ? 'Save equipment record' : 'Add equipment'}</button>
                 {assetForm.id ? <button type="button" className={btnCls} onClick={() => setAssetForm({ id: '', designation: '', type: 'vehicle', status: 'operational', readiness: '', assignedUnit: '', lat: '', lon: '' })}>Cancel edit</button> : null}
               </div>
-              <p className="mt-2 text-sm text-[#b8b09a]">Deadline is not a recorded status here — maintenance and decommissioned are the recorded non-operational states; no deadline count is invented.</p>
+              <p className="mt-2 text-sm text-[color:var(--db-muted)]">Deadline is not a recorded status here — maintenance and decommissioned are the recorded non-operational states; no deadline count is invented.</p>
             </Section>
           </div>
         ) : null}
@@ -733,9 +743,9 @@ export default function BattalionBoard({ room, onRoomChange }: { room: Room; onR
               {board.training.length ? (
                 <ul className="space-y-2">
                   {board.training.map((t) => (
-                    <li key={t.id} className="rounded-lg border border-[#3a402c] bg-[#191d12] p-3 text-sm">
+                    <li key={t.id} className="rounded-lg border border-[color:var(--db-line)] bg-[color:var(--db-card)] p-3 text-sm">
                       <p><span className="font-semibold">{t.title}</span> · {words(t.kind)}{t.unit ? ` · ${t.unit}` : ''} · {t.status}</p>
-                      <p className="text-[#b8b09a]">{fmtDate(t.date)}{t.note ? ` · ${t.note}` : ''}{t.calendarEventId ? ' · on Calendar' : ''}</p>
+                      <p className="text-[color:var(--db-muted)]">{fmtDate(t.date)}{t.note ? ` · ${t.note}` : ''}{t.calendarEventId ? ' · on Calendar' : ''}</p>
                       <div className="mt-1 flex flex-wrap gap-1">
                         {t.status === 'scheduled' ? (
                           <>
@@ -790,7 +800,7 @@ export default function BattalionBoard({ room, onRoomChange }: { room: Room; onR
                 }}><Plus className="h-4 w-4" aria-hidden /> {trainingForm.id ? 'Save training record' : 'Add training'}</button>
                 {trainingForm.id ? <button type="button" className={btnCls} onClick={() => setTrainingForm({ id: '', title: '', unit: '', kind: 'range', date: '', status: 'scheduled', note: '' })}>Cancel edit</button> : null}
               </div>
-              <p className="mt-2 text-sm text-[#b8b09a]">Tasks-to-standard and qualification currency are not recorded fields here — completion means the record was marked complete, nothing more.</p>
+              <p className="mt-2 text-sm text-[color:var(--db-muted)]">Tasks-to-standard and qualification currency are not recorded fields here — completion means the record was marked complete, nothing more.</p>
             </Section>
           </div>
         ) : null}
@@ -802,11 +812,11 @@ export default function BattalionBoard({ room, onRoomChange }: { room: Room; onR
                 {board.orders.length ? (
                   <ul className="space-y-2">
                     {board.orders.map((o) => (
-                      <li key={o.id} className="rounded-lg border border-[#3a402c] bg-[#191d12] p-3 text-sm">
+                      <li key={o.id} className="rounded-lg border border-[color:var(--db-line)] bg-[color:var(--db-card)] p-3 text-sm">
                         <p><span className="font-semibold">{o.kind} — {o.title}</span></p>
-                        <p className="text-[#b8b09a]">Issued {fmtWhen(o.issuedAt)}{o.issuedBy ? ` · ${o.issuedBy}` : ' · issuer not recorded'} · {o.acknowledged ? `Acknowledged ${fmtWhen(o.acknowledgedAt)}` : 'Awaiting ack'}</p>
+                        <p className="text-[color:var(--db-muted)]">Issued {fmtWhen(o.issuedAt)}{o.issuedBy ? ` · ${o.issuedBy}` : ' · issuer not recorded'} · {o.acknowledged ? `Acknowledged ${fmtWhen(o.acknowledgedAt)}` : 'Awaiting ack'}</p>
                         {o.body ? <p className="mt-1 whitespace-pre-wrap">{o.body}</p> : null}
-                        {o.ackNote ? <p className="text-[#b8b09a]">Ack note: {o.ackNote}</p> : null}
+                        {o.ackNote ? <p className="text-[color:var(--db-muted)]">Ack note: {o.ackNote}</p> : null}
                         <div className="mt-1 flex flex-wrap gap-1">
                           {!o.acknowledged ? (
                             <button type="button" className={btnCls} disabled={busy} aria-label={`Acknowledge order ${o.title}`}
@@ -846,10 +856,10 @@ export default function BattalionBoard({ room, onRoomChange }: { room: Room; onR
                 {board.comms.length ? (
                   <ul className="space-y-2">
                     {board.comms.slice(0, 12).map((m) => (
-                      <li key={m.id} className="rounded-lg border border-[#3a402c] bg-[#191d12] p-3 text-sm">
+                      <li key={m.id} className="rounded-lg border border-[color:var(--db-line)] bg-[color:var(--db-card)] p-3 text-sm">
                         <p><span className="font-semibold">{m.channel}</span> · {words(m.precedence)} · {m.acknowledged ? `Acknowledged ${fmtWhen(m.acknowledgedAt)}` : 'Unacknowledged'}</p>
                         <p className="mt-0.5">{m.body}</p>
-                        <p className="text-[#b8b09a]">{fmtWhen(m.postedAt)} · {m.sender} · label as recorded: {words(m.classification)} (operator label, not a classification determination)</p>
+                        <p className="text-[color:var(--db-muted)]">{fmtWhen(m.postedAt)} · {m.sender} · label as recorded: {words(m.classification)} (operator label, not a classification determination)</p>
                         <div className="mt-1 flex flex-wrap gap-1">
                           {!m.acknowledged ? (
                             <button type="button" className={btnCls} disabled={busy} aria-label={`Acknowledge comms post ${m.channel}`}
@@ -888,8 +898,8 @@ export default function BattalionBoard({ room, onRoomChange }: { room: Room; onR
                   }}><Radio className="h-4 w-4" aria-hidden /> {commsForm.id ? 'Save comms record' : 'Post to comms log'}</button>
                   {commsForm.id ? <button type="button" className={btnCls} onClick={() => setCommsForm({ id: '', channel: '', body: '', precedence: 'routine', sender: '' })}>Cancel edit</button> : null}
                 </div>
-                {board.commsTruncation?.truncated ? <p className="mt-2 text-sm text-[#b8b09a]">Showing the latest {board.commsTruncation.shown} of {board.commsTruncation.total} comms posts on the board aggregate; counts cover all posts.</p> : null}
-                <p className="mt-2 text-sm text-[#b8b09a]">New posts are recorded unclassified. This board is not a secure comms system — never enter classified information.</p>
+                {board.commsTruncation?.truncated ? <p className="mt-2 text-sm text-[color:var(--db-muted)]">Showing the latest {board.commsTruncation.shown} of {board.commsTruncation.total} comms posts on the board aggregate; counts cover all posts.</p> : null}
+                <p className="mt-2 text-sm text-[color:var(--db-muted)]">New posts are recorded unclassified. This board is not a secure comms system — never enter classified information.</p>
               </Section>
               <Section title="Mission tasks" sub={`${c.tasksComplete} complete of ${c.tasks} · phases shaping/decisive/sustainment/transition · dependencies from records`}>
                 {board.tasks.length ? (
@@ -897,9 +907,9 @@ export default function BattalionBoard({ room, onRoomChange }: { room: Room; onR
                     {board.tasks.map((t) => {
                       const blockedBy = (t.dependsOn || []).map((id: string) => board.tasks.find((x) => x.id === id)).filter((d: Rec) => d && d.status !== 'complete');
                       return (
-                        <li key={t.id} className="rounded-lg border border-[#3a402c] bg-[#191d12] p-3 text-sm">
+                        <li key={t.id} className="rounded-lg border border-[color:var(--db-line)] bg-[color:var(--db-card)] p-3 text-sm">
                           <p><span className="font-semibold">{t.name}</span> · {words(t.phase)} · {words(t.status)}{t.owner ? ` · owner ${t.owner}` : ''} · starts +{t.startOffset || 0}h · {t.durationHours}h planned</p>
-                          {blockedBy.length ? <p className="text-[#d8d0b8]">Waiting on: {blockedBy.map((d: Rec) => d.name).join(', ')}</p> : null}
+                          {blockedBy.length ? <p className="text-[color:var(--db-ink-2)]">Waiting on: {blockedBy.map((d: Rec) => d.name).join(', ')}</p> : null}
                           <div className="mt-1 flex flex-wrap gap-1">
                             {['pending', 'in_progress', 'complete', 'blocked'].filter((st) => st !== t.status).map((st) => (
                               <button key={st} type="button" className={btnCls} disabled={busy} aria-label={`Mark task ${t.name} ${words(st)}`}
@@ -961,9 +971,9 @@ export default function BattalionBoard({ room, onRoomChange }: { room: Room; onR
                     const flow = ['requested', 'approved', 'in_transit', 'delivered'];
                     const next = flow[flow.indexOf(r.status) + 1];
                     return (
-                      <li key={r.id} className="rounded-lg border border-[#3a402c] bg-[#191d12] p-3 text-sm">
+                      <li key={r.id} className="rounded-lg border border-[color:var(--db-line)] bg-[color:var(--db-card)] p-3 text-sm">
                         <p><span className="font-semibold">{r.item}</span> ×{r.quantity} · {words(r.category)} · {r.priority} · {words(r.status)}</p>
-                        <p className="text-[#b8b09a]">{r.destination ? `Destination ${r.destination} · ` : ''}{r.requestedBy ? `requested by ${r.requestedBy} · ` : ''}requested {fmtWhen(r.createdAt)} · history {(r.history || []).map((h: Rec) => words(h.status)).join(' → ')}</p>
+                        <p className="text-[color:var(--db-muted)]">{r.destination ? `Destination ${r.destination} · ` : ''}{r.requestedBy ? `requested by ${r.requestedBy} · ` : ''}requested {fmtWhen(r.createdAt)} · history {(r.history || []).map((h: Rec) => words(h.status)).join(' → ')}</p>
                         <div className="mt-1 flex flex-wrap gap-1">
                           {next ? (
                             <button type="button" className={btnCls} disabled={busy} aria-label={`Advance supply ${r.item} to ${words(next)}`}
@@ -1016,7 +1026,7 @@ export default function BattalionBoard({ room, onRoomChange }: { room: Room; onR
                 }}><Plus className="h-4 w-4" aria-hidden /> {supplyForm.id ? 'Save supply request' : 'Record supply request'}</button>
                 {supplyForm.id ? <button type="button" className={btnCls} onClick={() => setSupplyForm({ id: '', item: '', quantity: '', category: 'rations', priority: 'routine', destination: '', requestedBy: '' })}>Cancel edit</button> : null}
               </div>
-              <p className="mt-2 text-sm text-[#b8b09a]">By category: {Object.entries(board.supplyByCategory).map(([k, v]) => `${words(k)} ${v}`).join(' · ') || 'none yet'}. Days of supply are not a recorded field, so none are derived or shown; supply classes from the concept are likewise not recorded fields — categories and statuses above are the honest basis. No requisition was submitted anywhere.</p>
+              <p className="mt-2 text-sm text-[color:var(--db-muted)]">By category: {Object.entries(board.supplyByCategory).map(([k, v]) => `${words(k)} ${v}`).join(' · ') || 'none yet'}. Days of supply are not a recorded field, so none are derived or shown; supply classes from the concept are likewise not recorded fields — categories and statuses above are the honest basis. No requisition was submitted anywhere.</p>
             </Section>
           </div>
         ) : null}
@@ -1028,15 +1038,15 @@ export default function BattalionBoard({ room, onRoomChange }: { room: Room; onR
                 {board.threats.length ? (
                   <ul className="space-y-2">
                     {board.threats.map((t) => (
-                      <li key={t.id} className="rounded-lg border border-[#3a402c] bg-[#191d12] p-3 text-sm">
+                      <li key={t.id} className="rounded-lg border border-[color:var(--db-line)] bg-[color:var(--db-card)] p-3 text-sm">
                         <p><span className="font-semibold">{t.name}</span> · {t.severity} · {t.status} · {words(t.category)}</p>
-                        <p className="text-[#b8b09a]">
+                        <p className="text-[color:var(--db-muted)]">
                           Source: {t.source || 'not recorded'} · added {fmtWhen(t.createdAt)}
                           {t.region ? ` · region ${t.region}` : ''}
                           {t.lat != null && t.lon != null ? ` · plotted ${Number(t.lat).toFixed(3)}, ${Number(t.lon).toFixed(3)}` : ' · no coordinates — unmapped'}
                         </p>
                         {t.note ? <p className="mt-0.5">{t.note}</p> : null}
-                        <p className="text-[#b8b09a]">History: {(t.history || []).map((h: Rec) => `${h.event} (${h.severity})`).join(' → ')}</p>
+                        <p className="text-[color:var(--db-muted)]">History: {(t.history || []).map((h: Rec) => `${h.event} (${h.severity})`).join(' → ')}</p>
                         <div className="mt-1 flex flex-wrap gap-1">
                           <button type="button" className={btnCls} disabled={busy || t.severity === 'critical'} aria-label={`Escalate watchlist ${t.name}`}
                             onClick={() => void run('threat-escalate', { id: t.id, direction: 'up' }, `Watchlist severity escalated on this board: ${t.name}. This is an operator record change, not an intelligence assessment.`)}>Escalate</button>
@@ -1057,7 +1067,7 @@ export default function BattalionBoard({ room, onRoomChange }: { room: Room; onR
                     ))}
                   </ul>
                 ) : <Empty>No watchlist records. The board assesses nothing itself — add items with source and date so severity never floats free of provenance.</Empty>}
-                <p className="mt-2 text-sm text-[#b8b09a]">Severity changes are operator record changes, not intelligence assessments. No targeting or enemy imagery is rendered.</p>
+                <p className="mt-2 text-sm text-[color:var(--db-muted)]">Severity changes are operator record changes, not intelligence assessments. No targeting or enemy imagery is rendered.</p>
               </Section>
               <Section title={threatForm.id ? 'Edit watchlist item' : 'Add watchlist item'} sub="Unclassified planning records only — source and date travel with severity; blank coordinates clear the plotted position">
                 <div className="grid gap-3 sm:grid-cols-2">
@@ -1103,7 +1113,7 @@ export default function BattalionBoard({ room, onRoomChange }: { room: Room; onR
                 {board.markers.length ? (
                   <ul className="space-y-1.5 text-sm">
                     {board.markers.map((m) => (
-                      <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#191d12] px-3 py-2">
+                      <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[color:var(--db-card)] px-3 py-2">
                         <span><strong>{m.label}</strong> · {m.kind} · {m.affiliation} · {Number(m.lat).toFixed(3)}, {Number(m.lon).toFixed(3)}{m.note ? ` · ${m.note}` : ''}</span>
                         <span className="inline-flex flex-wrap gap-1">
                           <button type="button" className={btnCls} aria-label={`Edit marker ${m.label}`} onClick={() => setMarkerForm({ id: m.id, label: m.label, kind: m.kind, affiliation: m.affiliation || 'unknown', lat: String(m.lat), lon: String(m.lon), note: m.note || '' })}>Edit</button>
@@ -1171,25 +1181,25 @@ export default function BattalionBoard({ room, onRoomChange }: { room: Room; onR
                 if (r.data?.ok) setContracts(r.data.result);
                 else setContracts('USAspending unavailable right now — no contract data was loaded. Nothing here is cached and presented as current; check usaspending.gov directly.');
               }}>Search USAspending</button>
-              <p className="mt-2 text-sm text-[#b8b09a]">Amounts are as reported by USAspending for each award. The page sum is the returned page only, sorted by amount — never a program total, and no contract is claimed to support this unit.</p>
+              <p className="mt-2 text-sm text-[color:var(--db-muted)]">Amounts are as reported by USAspending for each award. The page sum is the returned page only, sorted by amount — never a program total, and no contract is claimed to support this unit.</p>
             </Section>
             <Section title="Results" sub="Recipient, amount, agency, period, NAICS/PSC as reported">
-              {typeof contracts === 'string' ? <p className="rounded-lg bg-[#191d12] px-3 py-2 text-sm text-[#ece5d3]">{contracts}</p> : null}
+              {typeof contracts === 'string' ? <p className="rounded-lg bg-[color:var(--db-card)] px-3 py-2 text-sm text-[color:var(--db-ink)]">{contracts}</p> : null}
               {contracts && typeof contracts !== 'string' ? (
                 <div className="text-sm">
-                  <p className="text-[#b8b09a]">
+                  <p className="text-[color:var(--db-muted)]">
                     {contracts.count} award(s) on this page for “{contracts.keyword}” · source {contracts.source} · fetched {fmtWhen(contracts.fetchedAt)}
                     {contracts.searchWindow ? ` · search window ${contracts.searchWindow.start_date} to ${contracts.searchWindow.end_date}` : ''}
                     {contracts.totalResults != null ? ` · USAspending reports ${Number(contracts.totalResults).toLocaleString('en-US')} matching award(s) in this filtered window; this is one sorted page` : ''}.
                   </p>
-                  {contracts.skippedRows ? <p className="mt-1 text-[#b8b09a]">{contracts.skippedRows} returned row(s) could not be read as reported and were excluded from the page sum.</p> : null}
-                  <p className="mt-1 text-[#b8b09a]">Page sum ${Number(contracts.totalAmount || 0).toLocaleString('en-US')} — {contracts.totalAmountBasis}</p>
+                  {contracts.skippedRows ? <p className="mt-1 text-[color:var(--db-muted)]">{contracts.skippedRows} returned row(s) could not be read as reported and were excluded from the page sum.</p> : null}
+                  <p className="mt-1 text-[color:var(--db-muted)]">Page sum ${Number(contracts.totalAmount || 0).toLocaleString('en-US')} — {contracts.totalAmountBasis}</p>
                   {contracts.results?.length ? (
                     <ul className="mt-2 space-y-2">
                       {contracts.results.map((row: Rec, i: number) => (
-                        <li key={`${row.awardId || i}`} className="rounded-lg bg-[#191d12] p-3">
+                        <li key={`${row.awardId || i}`} className="rounded-lg bg-[color:var(--db-card)] p-3">
                           <p className="font-semibold">{row.recipient || 'Recipient not reported'} — ${Number(row.amount || 0).toLocaleString('en-US')}</p>
-                          <p className="text-[#b8b09a]">
+                          <p className="text-[color:var(--db-muted)]">
                             Award {row.awardId || 'id not reported'} · {row.agency || 'agency not reported'}{row.subAgency ? ` · ${row.subAgency}` : ''}
                             {row.startDate || row.endDate ? ` · period ${row.startDate || '?'} to ${row.endDate || '?'}` : ''}
                             {row.naicsCode ? ` · NAICS ${row.naicsCode}` : ''}{row.pscCode ? ` · PSC ${row.pscCode}` : ''}
@@ -1206,13 +1216,15 @@ export default function BattalionBoard({ room, onRoomChange }: { room: Room; onR
             </Section>
           </div>
         ) : null}
+        </motion.div>
+        </AnimatePresence>
 
-        <footer className="mt-4 rounded-xl border border-[#3a402c] bg-[#22261a] p-4 text-sm text-[#b8b09a]">
+        <footer className="mt-4 rounded-xl border border-[color:var(--db-line)] bg-[color:var(--db-card-2)] p-4 text-sm text-[color:var(--db-muted)]">
           <p>{board.basis}</p>
           <p className="mt-1">
             Ecosystem: Calendar training transfer is the counted connection — a dated training record sent once, verified on Calendar, deduped on resend, planning-aid boundary in the event text.
-            {' '}<Link className="font-medium text-[#ece5d3] underline" href="/lenses/atlas">Atlas</Link> terrain and{' '}
-            <Link className="font-medium text-[#ece5d3] underline" href="/lenses/calendar">Calendar</Link> are link-only beyond that transfer; Messages comms is not wired — comms posts are board log records, nothing transmitted.
+            {' '}<Link className="font-medium text-[color:var(--db-ink)] underline" href="/lenses/atlas">Atlas</Link> terrain and{' '}
+            <Link className="font-medium text-[color:var(--db-ink)] underline" href="/lenses/calendar">Calendar</Link> are link-only beyond that transfer; Messages comms is not wired — comms posts are board log records, nothing transmitted.
           </p>
           <p className="mt-1">
             Older Defense panels (workspace, COP, mission planner, asset readiness, threat board, personnel, logistics, comms, contract search, analysis) are unmounted in this redesign; their records are preserved and surfaced above.
