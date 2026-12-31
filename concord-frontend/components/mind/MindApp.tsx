@@ -30,6 +30,7 @@ import { CoursesPanel } from '@/components/meditation/CoursesPanel';
 import { SoundscapePlayer } from '@/components/meditation/SoundscapePlayer';
 import { InsightsPanel } from '@/components/meditation/InsightsPanel';
 import { PatternsPanel } from '@/components/mind/PatternsPanel';
+import { WeatherInside } from '@/components/mind/WeatherInside';
 import { MhMoodPanel } from '@/components/mental-health/MhMoodPanel';
 import { MhSleepPanel } from '@/components/mental-health/MhSleepPanel';
 import { MhFactorsPanel } from '@/components/mental-health/MhFactorsPanel';
@@ -72,7 +73,7 @@ export function MindApp() {
   const [place, setPlace] = useState<MindPlace>('today');
   const [writing, setWriting] = useState<'journal' | 'worksheets'>('journal');
   const [practise, setPractise] = useState<'sit' | 'breathe' | 'library' | 'courses' | 'sounds' | 'foryou' | 'history'>('sit');
-  const [patterns, setPatterns] = useState<'overview' | 'mood' | 'sleep' | 'factors' | 'checkups' | 'report'>('overview');
+  const [patterns, setPatterns] = useState<'overview' | 'weather' | 'mood' | 'sleep' | 'factors' | 'checkups' | 'report'>('overview');
   const [help, setHelp] = useState<'lines' | 'plan' | 'try' | 'talk' | 'lookup'>('lines');
   const [preset, setPreset] = useState<PractisePreset | null>(null);
   const [tick, setTick] = useState(0);
@@ -141,10 +142,11 @@ export function MindApp() {
 
           <div data-place="patterns" hidden={hid(place === 'patterns')}>
             <Sub label="Patterns" value={patterns} onChange={setPatterns} items={[
-              { id: 'overview', label: 'Overview' }, { id: 'mood', label: 'Mood log' }, { id: 'sleep', label: 'Sleep' },
+              { id: 'overview', label: 'Overview' }, { id: 'weather', label: 'Weather inside' }, { id: 'mood', label: 'Mood log' }, { id: 'sleep', label: 'Sleep' },
               { id: 'factors', label: 'Your factors' }, { id: 'checkups', label: 'Check-ups' }, { id: 'report', label: 'Report' },
             ]} />
             <div hidden={hid(patterns === 'overview')}><PatternsPanel key={tick} /></div>
+            <div hidden={hid(patterns === 'weather')}><WeatherInside key={tick} /></div>
             <div hidden={hid(patterns === 'mood')}><MhMoodPanel onChange={bump} /></div>
             <div hidden={hid(patterns === 'sleep')}><MhSleepPanel onChange={bump} /></div>
             <div hidden={hid(patterns === 'factors')}><MhFactorsPanel onChange={bump} /></div>

@@ -7,6 +7,7 @@
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { riskCheck } from "../lib/risk-check.js";
 import { needNums, optNum, notComputed, advisory } from "../lib/lens-inputs.js";
+import { registerLensExportProvider } from "../lib/lens-export.js";
 
 export default function registerMentalhealthActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
@@ -162,6 +163,62 @@ export default function registerMentalhealthActions(registerLensAction) {
     return "";
   };
   const mhDay = (v) => mhClean(v, 10).slice(0, 10);
+  // Figma-refine standing guard: non-string / over-long refuse by name.
+  const mhStrict = (v, max, field) => {
+    if (v === undefined || v === null) return { value: undefined };
+    if (typeof v !== "string") return { error: `${field} must be text — nothing was changed.` };
+    const t = v.trim();
+    if (t.length > max) return { error: `${field} is too long (max ${max} characters) — nothing was changed.` };
+    return { value: t };
+  };
+  const mhFirstErr = (...rs) => rs.find((r) => r.error)?.error || null;
+  // Audit 11-14 pass2: real numbers/booleans only, enums refuse
+  // bogus, record dates civil and not future.
+  const mhStrictNum = (v, field, { min = 0, max = Infinity, integer = false } = {}) => {
+    if (v === undefined || v === null) return { value: undefined };
+    if (typeof v !== "number" || !Number.isFinite(v) || v < min || v > max || (integer && !Number.isInteger(v)))
+      return { error: `${field} must be a${integer ? " whole" : ""} number${Number.isFinite(max) ? ` between ${min} and ${max}` : ` of at least ${min}`} — nothing was changed.` };
+    return { value: v };
+  };
+  const mhStrictBool = (v, field) => {
+    if (v === undefined || v === null) return { value: undefined };
+    if (typeof v !== "boolean") return { error: `${field} must be true or false — nothing was changed.` };
+    return { value: v };
+  };
+  const mhEnum = (v, allowed, field) => {
+    if (v === undefined || v === null) return { value: undefined };
+    const t = mhStrict(v, 40, field);
+    if (t.error) return t;
+    if (!allowed.includes(t.value)) return { error: `${field} must be one of ${allowed.join(", ")} — nothing was changed.` };
+    return { value: t.value };
+  };
+  const mhValidTime = (v, { optional = false } = {}) => {
+    if (v === undefined || v === null || v === "") return { value: optional ? null : "09:00" };
+    if (typeof v !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(v.trim()))
+      return { error: "Give a real time (HH:MM, 00:00-23:59) — nothing was changed." };
+    return { value: v.trim() };
+  };
+  const mhCivilDay = (v) => {
+    if (typeof v !== "string") return null;
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v.trim());
+    if (!m) return null;
+    const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+    if (d.getUTCFullYear() !== +m[1] || d.getUTCMonth() !== +m[2] - 1 || d.getUTCDate() !== +m[3]) return null;
+    return `${m[1]}-${m[2]}-${m[3]}`;
+  };
+  const mhRecordDay = (v, field = "Date") => {
+    if (v === undefined || v === null || v === "") return { value: mhDay(mhNow()) };
+    const d = mhCivilDay(v);
+    if (!d) return { error: `Give a real ${field.toLowerCase()} (YYYY-MM-DD) — nothing was changed.` };
+    if (d > mhDay(mhNow())) return { error: `${field} cannot be in the future — nothing was changed.` };
+    return { value: d };
+  };
+  const mhTodayOrErr = (v) => {
+    if (v === undefined || v === null || v === "") return { value: mhDay(mhNow()) };
+    const d = mhCivilDay(v);
+    if (!d) return { error: "Give a real today (YYYY-MM-DD) — nothing was changed." };
+    return { value: d };
+  };
   const MH_DAY = 86400000;
   const SESSION_TYPES = ["meditation", "sleep", "breathing", "focus", "body_scan", "movement"];
 
@@ -191,14 +248,19 @@ export default function registerMentalhealthActions(registerLensAction) {
   // ── Meditation sessions ─────────────────────────────────────────────
   registerLensAction("mental-health", "session-log", (ctx, _a, params = {}) => {
     const s = getMhState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const err = mhFirstErr(mhStrict(params.title, 120, "Title"), mhStrict(params.notes, 500, "Notes"));
+    if (err) return { ok: false, error: err };
+    const dateS = mhRecordDay(params.date);
+    if (dateS.error) return { ok: false, error: dateS.error };
+    // Pinned contract: unknown type defaults, duration clamps >=1.
     const type = SESSION_TYPES.includes(String(params.type).toLowerCase())
       ? String(params.type).toLowerCase() : "meditation";
     const durationMin = Math.max(1, Math.round(mhNum(params.durationMin, 10)));
     const session = {
       id: mhId("ses"), type, durationMin,
-      title: mhClean(params.title, 120) || null,
-      notes: mhClean(params.notes, 500) || null,
-      date: mhDay(params.date) || mhDay(mhNow()),
+      title: typeof params.title === "string" && params.title.trim() ? params.title.trim() : null,
+      notes: typeof params.notes === "string" && params.notes.trim() ? params.notes.trim() : null,
+      date: dateS.value,
       at: mhNow(),
     };
     mhListB(s.sessions, mhAid(ctx)).push(session);
@@ -265,12 +327,16 @@ export default function registerMentalhealthActions(registerLensAction) {
   // ── Courses ─────────────────────────────────────────────────────────
   registerLensAction("mental-health", "course-create", (ctx, _a, params = {}) => {
     const s = getMhState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const name = mhClean(params.name, 120);
+    const courseErr = mhFirstErr(mhStrict(params.name, 120, "Course name"),
+      mhStrict(params.category, 40, "Category"),
+      mhStrictNum(params.totalSessions, "Total sessions", { min: 1, integer: true }));
+    if (courseErr) return { ok: false, error: courseErr };
+    const name = typeof params.name === "string" ? params.name.trim() : "";
     if (!name) return { ok: false, error: "course name required" };
     const course = {
       id: mhId("crs"), name,
-      category: mhClean(params.category, 40).toLowerCase() || "foundations",
-      totalSessions: Math.max(1, Math.round(mhNum(params.totalSessions, 10))),
+      category: typeof params.category === "string" && params.category.trim() ? params.category.trim().toLowerCase() : "foundations",
+      totalSessions: params.totalSessions ?? 10,
       completedSessions: 0, createdAt: mhNow(),
     };
     mhListB(s.courses, mhAid(ctx)).push(course);
@@ -316,7 +382,7 @@ export default function registerMentalhealthActions(registerLensAction) {
     // a completed course session also counts as a meditation session
     mhListB(s.sessions, userId).push({
       id: mhId("ses"), type: "meditation",
-      durationMin: Math.max(1, Math.round(mhNum(params.durationMin, 10))),
+      durationMin: typeof params.durationMin === "number" && Number.isInteger(params.durationMin) && params.durationMin >= 1 ? params.durationMin : 10,
       title: `${course.name} — session ${course.completedSessions}`,
       notes: null, date: mhDay(mhNow()), at: mhNow(),
     });
@@ -343,14 +409,19 @@ export default function registerMentalhealthActions(registerLensAction) {
   // ── Mood ────────────────────────────────────────────────────────────
   registerLensAction("mental-health", "mood-log", (ctx, _a, params = {}) => {
     const s = getMhState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const mood = Math.round(mhNum(params.mood));
-    if (mood < 1 || mood > 5) return { ok: false, error: "mood must be 1–5" };
+    const err = mhFirstErr(mhStrictNum(params.mood, "Mood", { min: 1, max: 5, integer: true }),
+      mhStrictNum(params.energy, "Energy", { min: 0, max: 5, integer: true }),
+      mhStrict(params.label, 100000, "Label"), mhStrict(params.note, 100000, "Note"));
+    if (err) return { ok: false, error: err };
+    if (typeof params.mood !== "number") return { ok: false, error: "mood must be 1–5" };
+    const dateS = mhRecordDay(params.date);
+    if (dateS.error) return { ok: false, error: dateS.error };
     const entry = {
-      id: mhId("mood"), mood,
-      energy: Math.max(0, Math.min(5, Math.round(mhNum(params.energy)))) || null,
-      label: mhClean(params.label, 40).toLowerCase() || null,
-      note: mhClean(params.note, 500) || null,
-      date: mhDay(params.date) || mhDay(mhNow()),
+      id: mhId("mood"), mood: params.mood,
+      energy: params.energy ?? null,
+      label: typeof params.label === "string" && params.label.trim() ? params.label.trim().slice(0, 40).toLowerCase() : null,
+      note: typeof params.note === "string" && params.note.trim() ? params.note.trim().slice(0, 500) : null,
+      date: dateS.value,
       at: mhNow(),
     };
     mhListB(s.moods, mhAid(ctx)).push(entry);
@@ -384,13 +455,12 @@ export default function registerMentalhealthActions(registerLensAction) {
     const list = s.moods.get(mhAid(ctx)) || [];
     const entry = list.find((m) => m.id === String(params.id || ""));
     if (!entry) return { ok: false, error: "mood entry not found" };
-    if (params.mood != null) {
-      const mood = Math.round(mhNum(params.mood));
-      if (mood < 1 || mood > 5) return { ok: false, error: "mood must be 1–5" };
-      entry.mood = mood;
-    }
-    if (params.note != null) entry.note = mhClean(params.note, 500) || null;
-    if (params.label != null) entry.label = mhClean(params.label, 40).toLowerCase() || null;
+    const err = mhFirstErr(mhStrictNum(params.mood, "Mood", { min: 1, max: 5, integer: true }),
+      mhStrict(params.note, 500, "Note"), mhStrict(params.label, 40, "Label"));
+    if (err) return { ok: false, error: err };
+    if (params.mood != null) entry.mood = params.mood;
+    if (params.note != null) entry.note = params.note.trim() || null;
+    if (params.label != null) entry.label = params.label.trim().toLowerCase() || null;
     saveMhState();
     return { ok: true, result: { entry, riskFlag: riskCheck(params.note != null ? entry.note : "").flag } };
   });
@@ -424,7 +494,9 @@ export default function registerMentalhealthActions(registerLensAction) {
     const s = getMhState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const pattern = BREATHING_PATTERNS.find((p) => p.id === String(params.patternId));
     if (!pattern) return { ok: false, error: "unknown breathing pattern" };
-    const rounds = Math.max(1, Math.round(mhNum(params.rounds, 5)));
+    const roundsS = mhStrictNum(params.rounds, "Rounds", { min: 1, integer: true });
+    if (roundsS.error) return { ok: false, error: roundsS.error };
+    const rounds = params.rounds ?? 5;
     const cycleSec = pattern.inhale + pattern.hold1 + pattern.exhale + pattern.hold2;
     const entry = {
       id: mhId("brt"), patternId: pattern.id, patternName: pattern.name,
@@ -465,16 +537,26 @@ export default function registerMentalhealthActions(registerLensAction) {
     const s = getMhState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const e = (s.sleep.get(mhAid(ctx)) || []).find((x) => x.id === String(params.id || ""));
     if (!e) return { ok: false, error: "sleep entry not found" };
-    if (params.bedtime !== undefined) e.bedtime = mhClean(params.bedtime, 5) || null;
-    if (params.wakeTime !== undefined) e.wakeTime = mhClean(params.wakeTime, 5) || null;
-    let hours = params.hoursSlept !== undefined ? mhNum(params.hoursSlept) : null;
-    if ((hours == null || !(hours > 0)) && (params.bedtime !== undefined || params.wakeTime !== undefined)) hours = sleepHoursFrom(e.bedtime, e.wakeTime);
-    if (hours != null) {
-      if (!(hours > 0) || hours > 24) return { ok: false, error: "hoursSlept must be 0–24" };
-      e.hoursSlept = Math.round(hours * 10) / 10;
-    }
-    if (params.quality !== undefined) e.quality = Math.max(1, Math.min(5, Math.round(mhNum(params.quality, e.quality))));
-    if (params.date !== undefined) { const d = mhDay(params.date); if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return { ok: false, error: "date must be YYYY-MM-DD" }; e.date = d; }
+    // hoursSlept 0 is the pinned "recompute from times" sentinel.
+    const err = mhFirstErr(mhStrictNum(params.hoursSlept, "Hours slept", { min: 0, max: 24 }),
+      mhStrictNum(params.quality, "Quality", { min: 1, max: 5, integer: true }));
+    if (err) return { ok: false, error: err };
+    const bedS = mhValidTime(params.bedtime, { optional: true });
+    const wakeS = mhValidTime(params.wakeTime, { optional: true });
+    if (bedS.error) return { ok: false, error: bedS.error };
+    if (wakeS.error) return { ok: false, error: wakeS.error };
+    const dateS = params.date === undefined ? { value: undefined } : mhRecordDay(params.date);
+    if (dateS.error) return { ok: false, error: dateS.error };
+    const nextBed = params.bedtime !== undefined ? bedS.value : e.bedtime;
+    const nextWake = params.wakeTime !== undefined ? wakeS.value : e.wakeTime;
+    let hours = params.hoursSlept ? params.hoursSlept : null;
+    if (hours == null && (params.bedtime !== undefined || params.wakeTime !== undefined))
+      hours = sleepHoursFrom(nextBed, nextWake);
+    if (hours != null && (!(hours > 0) || hours > 24)) return { ok: false, error: "hoursSlept must be 0–24" };
+    e.bedtime = nextBed; e.wakeTime = nextWake;
+    if (hours != null) e.hoursSlept = Math.round(hours * 10) / 10;
+    if (params.quality !== undefined) e.quality = params.quality;
+    if (dateS.value) e.date = dateS.value;
     e.updatedAt = mhNow();
     saveMhState();
     return { ok: true, result: { entry: e } };
@@ -492,16 +574,26 @@ export default function registerMentalhealthActions(registerLensAction) {
 
   registerLensAction("mental-health", "sleep-log", (ctx, _a, params = {}) => {
     const s = getMhState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    let hoursSlept = mhNum(params.hoursSlept);
-    if (!(hoursSlept > 0)) { const d = sleepHoursFrom(params.bedtime, params.wakeTime); if (d != null) hoursSlept = d; }
+    // hoursSlept 0 is the pinned "recompute from times" sentinel.
+    const err = mhFirstErr(mhStrictNum(params.hoursSlept, "Hours slept", { min: 0, max: 24 }),
+      mhStrictNum(params.quality, "Quality", { min: 1, max: 5, integer: true }));
+    if (err) return { ok: false, error: err };
+    const bedS = mhValidTime(params.bedtime, { optional: true });
+    const wakeS = mhValidTime(params.wakeTime, { optional: true });
+    if (bedS.error) return { ok: false, error: bedS.error };
+    if (wakeS.error) return { ok: false, error: wakeS.error };
+    const dateS = mhRecordDay(params.date);
+    if (dateS.error) return { ok: false, error: dateS.error };
+    let hoursSlept = params.hoursSlept ?? 0;
+    if (!(hoursSlept > 0)) { const d = sleepHoursFrom(bedS.value, wakeS.value); if (d != null) hoursSlept = d; }
     if (hoursSlept <= 0 || hoursSlept > 24) return { ok: false, error: "hoursSlept must be 0–24" };
     const entry = {
       id: mhId("slp"),
       hoursSlept: Math.round(hoursSlept * 10) / 10,
-      quality: Math.max(1, Math.min(5, Math.round(mhNum(params.quality, 3)))),
-      bedtime: mhClean(params.bedtime, 5) || null,
-      wakeTime: mhClean(params.wakeTime, 5) || null,
-      date: mhDay(params.date) || mhDay(mhNow()),
+      quality: params.quality ?? 3,
+      bedtime: bedS.value,
+      wakeTime: wakeS.value,
+      date: dateS.value,
       at: mhNow(),
     };
     mhListB(s.sleep, mhAid(ctx)).push(entry);
@@ -587,10 +679,14 @@ export default function registerMentalhealthActions(registerLensAction) {
   registerLensAction("mental-health", "journal-save", (ctx, _a, params = {}) => {
     try {
       const s = getMhState(); if (!s) return { ok: false, error: "STATE unavailable" };
-      const body = String(params.body ?? "").slice(0, JOURNAL_MAX_CHARS);
-      const title = String(params.title ?? "").trim().slice(0, 120);
-      const prompt = params.prompt == null ? null : String(params.prompt).slice(0, 200);
-      const status = params.status === "draft" ? "draft" : "saved";
+      const err = mhFirstErr(mhStrict(params.body, JOURNAL_MAX_CHARS, "Journal body"),
+        mhStrict(params.title, 120, "Journal title"), mhStrict(params.prompt, 200, "Prompt"),
+        mhEnum(params.status, ["draft", "saved"], "Journal status"));
+      if (err) return { ok: false, error: err };
+      const body = typeof params.body === "string" ? params.body : "";
+      const title = typeof params.title === "string" ? params.title.trim() : "";
+      const prompt = params.prompt == null ? null : params.prompt.trim();
+      const status = params.status || "saved";
       if (!body.trim() && status !== "draft") return { ok: false, error: "empty_entry", message: "Write something first." };
       const list = mhListB(s.journal, mhAid(ctx));
       let entry = params.id ? list.find((e) => e.id === String(params.id)) : null;
@@ -637,7 +733,9 @@ export default function registerMentalhealthActions(registerLensAction) {
   // ── Goal ────────────────────────────────────────────────────────────
   registerLensAction("mental-health", "goal-set", (ctx, _a, params = {}) => {
     const s = getMhState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const dailyMinutes = Math.max(1, Math.round(mhNum(params.dailyMinutes, 10)));
+    const goalS = mhStrictNum(params.dailyMinutes, "Daily minutes", { min: 1, integer: true });
+    if (goalS.error) return { ok: false, error: goalS.error };
+    const dailyMinutes = params.dailyMinutes ?? 10;
     s.goal.set(mhAid(ctx), { dailyMinutes, updatedAt: mhNow() });
     saveMhState();
     return { ok: true, result: { dailyMinutes } };
@@ -859,7 +957,10 @@ export default function registerMentalhealthActions(registerLensAction) {
   // ── [M] Custom mood factors / activity tags (Daylio core) ───────────
   registerLensAction("mental-health", "factor-create", (ctx, _a, params = {}) => {
     const s = getMhState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const name = mhClean(params.name, 40);
+    const err = mhFirstErr(mhStrict(params.name, 40, "Factor name"),
+      mhStrict(params.group, 24, "Factor group"), mhStrict(params.icon, 8, "Factor icon"));
+    if (err) return { ok: false, error: err };
+    const name = typeof params.name === "string" ? params.name.trim() : "";
     if (!name) return { ok: false, error: "factor name required" };
     const userId = mhAid(ctx);
     const list = mhListB(s.factors, userId);
@@ -868,8 +969,8 @@ export default function registerMentalhealthActions(registerLensAction) {
     }
     const factor = {
       id: mhId("fac"), name,
-      group: mhClean(params.group, 24).toLowerCase() || "activity",
-      icon: mhClean(params.icon, 8) || null,
+      group: typeof params.group === "string" && params.group.trim() ? params.group.trim().toLowerCase() : "activity",
+      icon: typeof params.icon === "string" && params.icon.trim() ? params.icon.trim() : null,
       createdAt: mhNow(),
     };
     list.push(factor);
@@ -896,20 +997,31 @@ export default function registerMentalhealthActions(registerLensAction) {
   // Log a mood entry tagged with user-defined factors.
   registerLensAction("mental-health", "mood-log-tagged", (ctx, _a, params = {}) => {
     const s = getMhState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const mood = Math.round(mhNum(params.mood));
-    if (mood < 1 || mood > 5) return { ok: false, error: "mood must be 1–5" };
+    const err = mhFirstErr(mhStrictNum(params.mood, "Mood", { min: 1, max: 5, integer: true }),
+      mhStrictNum(params.energy, "Energy", { min: 0, max: 5, integer: true }),
+      mhStrict(params.label, 40, "Label"), mhStrict(params.note, 500, "Note"));
+    if (err) return { ok: false, error: err };
+    if (typeof params.mood !== "number") return { ok: false, error: "mood must be 1–5" };
+    const dateS = mhRecordDay(params.date);
+    if (dateS.error) return { ok: false, error: dateS.error };
     const userId = mhAid(ctx);
     const known = new Set((s.factors.get(userId) || []).map((f) => f.id));
-    const factors = Array.isArray(params.factors)
-      ? params.factors.map((x) => mhClean(x, 64)).filter((x) => known.has(x)).slice(0, 25)
-      : [];
+    if (params.factors !== undefined && !Array.isArray(params.factors))
+      return { ok: false, error: "Factors must be a list — nothing was changed." };
+    const factors = [];
+    for (const x of params.factors || []) {
+      if (typeof x !== "string")
+        return { ok: false, error: "Each factor must be one of your factor ids — nothing was changed." };
+      // Pinned contract: unknown ids are dropped, known ids kept.
+      if (known.has(x) && !factors.includes(x)) factors.push(x);
+    }
     const entry = {
-      id: mhId("mood"), mood,
-      energy: Math.max(0, Math.min(5, Math.round(mhNum(params.energy)))) || null,
-      label: mhClean(params.label, 40).toLowerCase() || null,
-      note: mhClean(params.note, 500) || null,
-      factors,
-      date: mhDay(params.date) || mhDay(mhNow()),
+      id: mhId("mood"), mood: params.mood,
+      energy: params.energy ?? null,
+      label: typeof params.label === "string" && params.label.trim() ? params.label.trim().toLowerCase() : null,
+      note: typeof params.note === "string" && params.note.trim() ? params.note.trim() : null,
+      factors: factors.slice(0, 25),
+      date: dateS.value,
       at: mhNow(),
     };
     mhListB(s.moods, userId).push(entry);
@@ -947,13 +1059,30 @@ export default function registerMentalhealthActions(registerLensAction) {
     try {
       const s = getMhState(); if (!s) return { ok: false, error: "STATE unavailable" };
       if (params.mood == null || params.mood === "") return { ok: false, error: "mood_required", message: "Pick how you are first." };
-      const mood = Math.round(mhNum(params.mood));
-      if (mood < 1 || mood > 5) return { ok: false, error: "mood must be 1–5" };
+      const err = mhFirstErr(mhStrictNum(params.mood, "Mood", { min: 1, max: 5, integer: true }),
+        mhStrict(params.note, 500, "Note"));
+      if (err) return { ok: false, error: err };
+      const mood = params.mood;
+      const dateS = mhRecordDay(params.date);
+      if (dateS.error) return { ok: false, error: dateS.error };
+      if (params.factors !== undefined && !Array.isArray(params.factors))
+        return { ok: false, error: "Factors must be a list — nothing was changed." };
+      if ((params.factors || []).some((f) => typeof f !== "string" || f.trim().length > 40))
+        return { ok: false, error: "Each factor must be short text — nothing was changed." };
+      if (params.feelings !== undefined && !Array.isArray(params.feelings))
+        return { ok: false, error: "Feelings must be a list — nothing was changed." };
+      const feelings = [];
+      for (const raw of params.feelings || []) {
+        if (typeof raw !== "string" || !CHECKIN_FEELINGS.includes(raw.trim().toLowerCase()))
+          return { ok: false, error: `Feeling must be one of ${CHECKIN_FEELINGS.join(", ")} — nothing was changed.` };
+        const f = raw.trim().toLowerCase();
+        if (!feelings.includes(f)) feelings.push(f);
+      }
       const userId = mhAid(ctx);
       const factorList = mhListB(s.factors, userId);
       const factorIds = [];
-      for (const raw of (Array.isArray(params.factors) ? params.factors : []).slice(0, 25)) {
-        const name = mhClean(raw, 40);
+      for (const raw of (params.factors || []).slice(0, 25)) {
+        const name = raw.trim();
         if (!name) continue;
         let f = factorList.find((x) => x.name.toLowerCase() === name.toLowerCase());
         if (!f) {
@@ -963,12 +1092,12 @@ export default function registerMentalhealthActions(registerLensAction) {
         }
         if (!factorIds.includes(f.id)) factorIds.push(f.id);
       }
-      const feelings = (Array.isArray(params.feelings) ? params.feelings : []).map((x) => mhClean(x, 24).toLowerCase()).filter(Boolean).slice(0, 12);
       const face = CHECKIN_FACES.find((f) => f.value === mood);
       const entry = {
-        id: mhId("mood"), mood, label: face.label.toLowerCase(), feelings,
-        energy: null, factors: factorIds, note: mhClean(params.note, 500) || null,
-        date: mhDay(params.date) || mhDay(mhNow()), at: mhNow(),
+        id: mhId("mood"), mood, label: face.label.toLowerCase(), feelings: feelings.slice(0, 12),
+        energy: null, factors: factorIds,
+        note: typeof params.note === "string" && params.note.trim() ? params.note.trim() : null,
+        date: dateS.value, at: mhNow(),
       };
       mhListB(s.moods, userId).push(entry);
       saveMhState();
@@ -1200,18 +1329,25 @@ export default function registerMentalhealthActions(registerLensAction) {
     const s = getMhState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = mhAid(ctx);
     const list = mhListB(s.reminders, userId);
-    const kind = REMINDER_KINDS.includes(String(params.kind)) ? String(params.kind) : "mood";
-    const time = /^([01]\d|2[0-3]):[0-5]\d$/.test(String(params.time)) ? String(params.time) : "20:00";
+    const err = mhFirstErr(mhEnum(params.kind, REMINDER_KINDS, "Reminder kind"),
+      mhStrictBool(params.enabled, "Enabled"));
+    if (err) return { ok: false, error: err };
+    const timeS = mhValidTime(params.time);
+    if (timeS.error) return { ok: false, error: timeS.error };
+    if (params.time === undefined || params.time === null || params.time === "")
+      return { ok: false, error: "Give a real time (HH:MM, 00:00-23:59) — nothing was changed." };
+    const kind = params.kind || "mood";
+    const time = timeS.value;
     if (params.id) {
       const r = list.find((x) => x.id === params.id);
       if (!r) return { ok: false, error: "reminder not found" };
       r.kind = kind; r.time = time;
-      if (params.enabled !== undefined) r.enabled = Boolean(params.enabled);
+      if (params.enabled !== undefined) r.enabled = params.enabled;
       r.updatedAt = mhNow();
       saveMhState();
       return { ok: true, result: { reminder: r } };
     }
-    const reminder = { id: mhId("rem"), kind, time, enabled: true, createdAt: mhNow() };
+    const reminder = { id: mhId("rem"), kind, time, enabled: params.enabled ?? true, createdAt: mhNow() };
     list.push(reminder);
     saveMhState();
     return { ok: true, result: { reminder } };
@@ -1524,13 +1660,18 @@ export default function registerMentalhealthActions(registerLensAction) {
   try {
     const s = getMhState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = mhAid(ctx);
-    const days = Math.max(7, Math.min(365, Math.round(mhNum(params.days, 30))));
+    const daysS = mhStrictNum(params.days, "Report days", { min: 1, max: 365, integer: true });
+    if (daysS.error) return { ok: false, error: daysS.error };
+    const days = Math.max(7, params.days ?? 30);
     const cutoff = new Date(Date.now() - days * MH_DAY).toISOString().slice(0, 10);
 
     // Only the sections the person ticks go into the report. Journal is never
     // included unless asked for by name.
     const ALL = ["mood", "sleep", "practice", "checkups", "worksheets", "gratitude", "journal"];
-    const picked = new Set(Array.isArray(params.sections) ? params.sections.filter((x) => ALL.includes(x)) : ["mood", "sleep", "practice"]);
+    if (params.sections !== undefined
+      && (!Array.isArray(params.sections) || params.sections.some((x) => !ALL.includes(x))))
+      return { ok: false, error: `Report sections must be chosen from ${ALL.join(", ")} — nothing was changed.` };
+    const picked = new Set(Array.isArray(params.sections) ? params.sections : ["mood", "sleep", "practice"]);
     const today = mhDay(mhNow());
 
     const out = {};
@@ -1596,4 +1737,370 @@ export default function registerMentalhealthActions(registerLensAction) {
     return { ok: true, result: { summary, csv, text: lines.join("\n"), ...out } };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
+  // ── The Weather Inside (Affect room in Mind Patterns, approved
+  // maintainer 2026-12-22 12:22 ET) ─────────────────────────────────────
+  // Mood map over the one mood store: word (Heavy/Flat/Steady/Bright)
+  // + energy 0–10 recorded together, so marker, selection and button
+  // agree from one recorded state. Missed days are a labelled gap.
+  // Triggers are factor aggregates with counts — "often before"
+  // association, never causal. Coping helped-counts only from the
+  // person's own tap, deduped per day. Share toggles off by default;
+  // summary is aggregate-only, notes never included, nothing sent.
+  const WEATHER_WORDS = { Heavy: 2, Flat: 3, Steady: 4, Bright: 5 };
+  function weatherStores(s) {
+    if (!(s.weatherCoping instanceof Map)) s.weatherCoping = new Map();
+    if (!(s.weatherShare instanceof Map)) s.weatherShare = new Map();
+    if (!(s.weatherReceipts instanceof Map)) s.weatherReceipts = new Map();
+    return s;
+  }
+  function weatherValidDay(v) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v || ""));
+    if (!m) return null;
+    const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+    if (d.getUTCFullYear() !== +m[1] || d.getUTCMonth() !== +m[2] - 1 || d.getUTCDate() !== +m[3]) return null;
+    return `${m[1]}-${m[2]}-${m[3]}`;
+  }
+  function weatherEntries(s, uid) {
+    return [...(s.moods.get(uid) || [])].sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.at).localeCompare(String(b.at)));
+  }
+  function weatherMarker(e, isNow) {
+    const energy = e.energy10 != null ? Number(e.energy10)
+      : e.energy != null ? Number(e.energy) * 2 : null;
+    if (energy == null || !Number.isFinite(energy)) return null;
+    const word = e.weatherWord || (e.label ? e.label[0].toUpperCase() + e.label.slice(1) : null);
+    return {
+      id: e.id, date: e.date, at: e.at, word, mood: e.mood,
+      energy: Math.max(0, Math.min(10, energy)),
+      pleasantPct: Math.round(((Math.max(1, Math.min(5, e.mood)) - 1) / 4) * 100),
+      isNow: !!isNow,
+    };
+  }
+  function weatherBoard(ctx, s, uid, today) {
+    weatherStores(s);
+    const entries = weatherEntries(s, uid);
+    const markersAll = entries.map((e, i) => weatherMarker(e, i === entries.length - 1)).filter(Boolean);
+    const markers = markersAll.slice(-14);
+    const latestEntry = entries.at(-1) || null;
+    const latest = latestEntry ? weatherMarker(latestEntry, true) : null;
+    // Gaps: days with no check-in inside the last 14 days up to today.
+    const have = new Set(entries.map((e) => e.date));
+    let missedDays = 0;
+    const cursor = new Date(`${today}T00:00:00Z`);
+    for (let i = 0; i < 14; i++) {
+      const d = new Date(cursor.getTime() - i * 86400000).toISOString().slice(0, 10);
+      if (!have.has(d)) missedDays++;
+    }
+    const factorNames = new Map((s.factors.get(uid) || []).map((f) => [f.id, f.name]));
+    const byFactor = new Map();
+    for (const e of entries) {
+      for (const fid of e.factors || []) {
+        const name = factorNames.get(fid);
+        if (!name) continue;
+        if (!byFactor.has(name)) byFactor.set(name, []);
+        byFactor.get(name).push(e);
+      }
+    }
+    const avg = (list) => list.length ? Math.round((list.reduce((n, e) => n + e.mood, 0) / list.length) * 10) / 10 : null;
+    const triggers = [...byFactor.entries()].map(([name, withList]) => {
+      const without = entries.filter((e) => !withList.includes(e));
+      const avgWith = avg(withList), avgWithout = avg(without);
+      const smallN = withList.length < 3;
+      const wording = smallN
+        ? `${name} — in ${withList.length} of ${entries.length} check-ins. Too few check-ins to read a pattern yet; association only, never proof of cause.`
+        : `${name} — often before ${avgWith != null && avgWithout != null && avgWith < avgWithout ? "heavier" : "these"} check-ins: in ${withList.length} of ${entries.length} check-ins. Association from your check-ins, never proof of cause.`;
+      return { name, count: withList.length, ofCheckins: entries.length, smallN, wording };
+    }).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+    const coping = [...(s.weatherCoping.get(uid) || [])].map((c) => ({
+      id: c.id, title: c.title, note: c.note || "",
+      helpedCount: (c.helpedDates || []).length,
+      lastHelped: (c.helpedDates || []).at(-1) || null,
+      helpedToday: (c.helpedDates || []).includes(today),
+    }));
+    const share = { weeklyPattern: false, copingList: false, ...(s.weatherShare.get(uid) || {}) };
+    return {
+      today,
+      checkins: entries.length,
+      markers,
+      latest,
+      lastCheckin: latestEntry ? { date: latestEntry.date, at: latestEntry.at, word: latest?.word || latestEntry.label || null } : null,
+      unplotted: entries.length - markersAll.length,
+      gaps: {
+        missedDays, windowDays: 14,
+        wording: missedDays
+          ? `Gap — no check-in on ${missedDays} of the last 14 days. Nothing broken; the trail just rests there.`
+          : "A check-in on every one of the last 14 days. Either way, the day is never judged.",
+      },
+      triggers,
+      coping,
+      share,
+      words: Object.keys(WEATHER_WORDS),
+      note: "Mind is not therapy. Weather passes; a check-in only moves the marker — it never judges the day. Attention to yourself is enough.",
+    };
+  }
+
+  registerLensAction("mental-health", "weather-board", (ctx, _a, params = {}) => {
+    const s = getMhState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const todayS = mhTodayOrErr(params.today);
+    if (todayS.error) return { ok: false, error: todayS.error };
+    return { ok: true, result: weatherBoard(ctx, s, mhAid(ctx), todayS.value) };
+  });
+
+  registerLensAction("mental-health", "weather-checkin", (ctx, _a, params = {}) => {
+    try {
+      const s = getMhState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const wordS = mhStrict(params.word, 20, "Word");
+      const noteS = mhStrict(params.note, 500, "Note");
+      const checkErr = mhFirstErr(wordS, noteS);
+      if (checkErr) return { ok: false, error: checkErr };
+      if (params.factors !== undefined && !Array.isArray(params.factors))
+        return { ok: false, error: "What came before must be a list — nothing was changed." };
+      if (Array.isArray(params.factors) && params.factors.some((f) => typeof f !== "string" || f.trim().length > 40))
+        return { ok: false, error: "Each factor must be short text — nothing was changed." };
+      const word = wordS.value || "";
+      if (!(word in WEATHER_WORDS)) return { ok: false, error: "Pick a word first: Heavy, Flat, Steady or Bright." };
+      const energyS = mhStrictNum(params.energy, "Energy", { min: 0, max: 10, integer: true });
+      if (energyS.error) return { ok: false, error: energyS.error };
+      const energy = params.energy;
+      if (typeof energy !== "number") return { ok: false, error: "Energy must be a whole number between 0 and 10." };
+      const todayS = mhTodayOrErr(params.today);
+      if (todayS.error) return { ok: false, error: todayS.error };
+      const today = todayS.value;
+      const date = params.date ? weatherValidDay(params.date) : today;
+      if (!date) return { ok: false, error: "Give a real date (YYYY-MM-DD)." };
+      if (date > today) return { ok: false, error: "A check-in cannot be recorded for a future day." };
+      const userId = mhAid(ctx);
+      const identical = (s.moods.get(userId) || []).find((e) => e.date === date
+        && e.weatherWord === word && Number(e.energy10) === Math.round(energy * 10) / 10
+        && (e.note || null) === (noteS.value || null));
+      if (identical) {
+        return { ok: true, result: {
+          deduped: true,
+          entry: { id: identical.id, date: identical.date, word, energy: identical.energy10 },
+          marker: weatherMarker(identical, true),
+          note: `Already recorded ${word.toLowerCase()}, energy ${identical.energy10}/10 for ${date} — counted once. The marker is where you left it.`,
+        } };
+      }
+      const factorList = mhListB(s.factors, userId);
+      const factorIds = [];
+      for (const raw of (Array.isArray(params.factors) ? params.factors : []).slice(0, 25)) {
+        const name = mhClean(raw, 40);
+        if (!name) continue;
+        let f = factorList.find((x) => x.name.toLowerCase() === name.toLowerCase());
+        if (!f) {
+          const starter = STARTER_FACTORS.find((x) => x.name.toLowerCase() === name.toLowerCase());
+          f = { id: mhId("fac"), name: starter ? starter.name : name, group: starter ? starter.group : "activity", icon: null, createdAt: mhNow() };
+          factorList.push(f);
+        }
+        if (!factorIds.includes(f.id)) factorIds.push(f.id);
+      }
+      const entry = {
+        id: mhId("mood"), mood: WEATHER_WORDS[word], label: word.toLowerCase(),
+        weatherWord: word, feelings: [],
+        energy: Math.round(energy / 2), energy10: Math.round(energy * 10) / 10,
+        factors: factorIds, note: mhClean(params.note, 500) || null,
+        date, at: mhNow(),
+      };
+      mhListB(s.moods, userId).push(entry);
+      saveMhState();
+      return {
+        ok: true,
+        result: {
+          entry: { id: entry.id, date: entry.date, word, energy: entry.energy10 },
+          marker: weatherMarker(entry, true),
+          riskFlag: riskCheck(entry.note).flag,
+          note: `Recorded ${word.toLowerCase()}, energy ${entry.energy10}/10${date === today ? "" : ` for ${date}`}. The marker moved because you recorded it — saved only when you record.`,
+        },
+      };
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+  });
+
+  registerLensAction("mental-health", "weather-coping-add", (ctx, _a, params = {}) => {
+    const s = getMhState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    weatherStores(s);
+    const titleS = mhStrict(params.title, 120, "Coping title");
+    const copeNoteS = mhStrict(params.note, 300, "Coping note");
+    const copeErr = mhFirstErr(titleS, copeNoteS);
+    if (copeErr) return { ok: false, error: copeErr };
+    const title = titleS.value || "";
+    if (!title) return { ok: false, error: "Name what has helped, in your own words." };
+    const existingCard = (s.weatherCoping.get(mhAid(ctx)) || []).find((c) => c.title.toLowerCase() === title.toLowerCase());
+    if (existingCard) {
+      return { ok: true, result: { deduped: true,
+        card: { id: existingCard.id, title: existingCard.title, note: existingCard.note || "", helpedCount: (existingCard.helpedDates || []).length, lastHelped: (existingCard.helpedDates || []).at(-1) || null },
+        note: "Already on your coping list — no duplicate made." } };
+    }
+    const card = { id: mhId("cope"), title, note: copeNoteS.value || null, helpedDates: [], createdAt: mhNow() };
+    mhListB(s.weatherCoping, mhAid(ctx)).push(card);
+    saveMhState();
+    return { ok: true, result: { card: { id: card.id, title: card.title, note: card.note || "", helpedCount: 0, lastHelped: null }, note: "On your coping list. It counts as helped only when you tap that it helped." } };
+  });
+
+  registerLensAction("mental-health", "weather-coping-helped", (ctx, _a, params = {}) => {
+    const s = getMhState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    weatherStores(s);
+    const dateS = mhRecordDay(params.date, "Helped date");
+    if (dateS.error) return { ok: false, error: dateS.error };
+    const date = dateS.value;
+    const card = (s.weatherCoping.get(mhAid(ctx)) || []).find((c) => c.id === String(params.id || ""));
+    if (!card) return { ok: false, error: "coping card not found" };
+    if (!Array.isArray(card.helpedDates)) card.helpedDates = [];
+    const deduped = card.helpedDates.includes(date);
+    if (!deduped) { card.helpedDates.push(date); card.helpedDates.sort(); saveMhState(); }
+    return {
+      ok: true,
+      result: {
+        deduped,
+        card: { id: card.id, title: card.title, note: card.note || "", helpedCount: card.helpedDates.length, lastHelped: card.helpedDates.at(-1) || null },
+        note: deduped ? `Already marked as helped on ${date} — counted once.` : `Marked as helped on ${date}. Your record, your words.`,
+      },
+    };
+  });
+
+  registerLensAction("mental-health", "weather-coping-delete", (ctx, _a, params = {}) => {
+    const s = getMhState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    weatherStores(s);
+    const list = s.weatherCoping.get(mhAid(ctx)) || [];
+    const i = list.findIndex((c) => c.id === String(params.id || ""));
+    if (i < 0) return { ok: false, error: "coping card not found" };
+    list.splice(i, 1);
+    saveMhState();
+    return { ok: true, result: { deleted: params.id, note: "Coping card removed. Check-ins are untouched." } };
+  });
+
+  registerLensAction("mental-health", "weather-share-save", (ctx, _a, params = {}) => {
+    const s = getMhState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    weatherStores(s);
+    if ((params.weeklyPattern !== undefined && typeof params.weeklyPattern !== "boolean")
+      || (params.copingList !== undefined && typeof params.copingList !== "boolean"))
+      return { ok: false, error: "Share sections are on or off — nothing was changed." };
+    const share = { weeklyPattern: params.weeklyPattern === true, copingList: params.copingList === true };
+    s.weatherShare.set(mhAid(ctx), share);
+    saveMhState();
+    return {
+      ok: true,
+      result: {
+        share,
+        note: share.weeklyPattern || share.copingList
+          ? "Saved. The summary below includes only the sections you turned on, aggregate only — notes are never included, and nothing is sent from here."
+          : "Sharing is off. Nothing is shared until you turn a section on.",
+      },
+    };
+  });
+
+  registerLensAction("mental-health", "weather-share-summary", (ctx, _a, params = {}) => {
+    const s = getMhState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const todayS = mhTodayOrErr(params.today);
+    if (todayS.error) return { ok: false, error: todayS.error };
+    const today = todayS.value;
+    const board = weatherBoard(ctx, s, mhAid(ctx), today);
+    const lines = [`The Weather Inside — summary to ${today} (self-reported check-ins, not a clinical assessment)`];
+    if (!board.share.weeklyPattern && !board.share.copingList) {
+      lines.push("Nothing is shared. Turn on a section in Share and this summary will include only that aggregate.");
+    }
+    if (board.share.weeklyPattern) {
+      const entries = weatherEntries(s, mhAid(ctx));
+      const words = {};
+      for (const e of entries) { const w = e.weatherWord || e.label || "unworded"; words[w] = (words[w] || 0) + 1; }
+      lines.push(`Weekly pattern: ${board.checkins} check-in${board.checkins === 1 ? "" : "s"} recorded in total.`);
+      lines.push(`Words recorded: ${Object.entries(words).map(([w, n]) => `${w} × ${n}`).join(", ") || "none yet"}.`);
+      if (board.triggers.length) {
+        lines.push(`Often before (association from check-ins, never proof of cause): ${board.triggers.slice(0, 3).map((t) => `${t.name} in ${t.count} of ${t.ofCheckins}`).join("; ")}.`);
+      }
+    }
+    if (board.share.copingList) {
+      lines.push(board.coping.length
+        ? `Coping list — what has helped: ${board.coping.map((c) => `${c.title} (helped ${c.helpedCount}×)`).join("; ")}.`
+        : "Coping list: nothing recorded yet.");
+    }
+    lines.push("Notes and feelings text are never included in this summary.");
+    return {
+      ok: true,
+      result: {
+        text: lines.join("\n"), share: board.share,
+        note: "Aggregate only. Nothing is sent from here — copy or download it and share it yourself, only if you want to.",
+      },
+    };
+  });
+
+  registerLensAction("mental-health", "weather-calendar", async (ctx, _a, params = {}) => {
+    const s = getMhState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    weatherStores(s);
+    const userId = mhAid(ctx);
+    const titleS = mhStrict(params.title, 200, "Reminder title");
+    if (titleS.error) return { ok: false, error: titleS.error };
+    const title = titleS.value || "Weather check-in";
+    const date = weatherValidDay(params.date);
+    if (!date) return { ok: false, error: "Give a real date (YYYY-MM-DD) for the reminder." };
+    const timeS = mhValidTime(params.time);
+    if (timeS.error) return { ok: false, error: timeS.error };
+    const endParts = timeS.value.split(":").map(Number);
+    const endTotal = endParts[0] * 60 + endParts[1] + 30;
+    const endTime = `${String(Math.floor(endTotal / 60) % 24).padStart(2, "0")}:${String(endTotal % 60).padStart(2, "0")}`;
+    const key = `calendar:${userId}:${title.toLowerCase()}:${date}`;
+    const marker = `affect-weather:${title.toLowerCase()}:${date}`;
+    if (s.weatherReceipts.has(key)) {
+      const existing = s.weatherReceipts.get(key);
+      const searchFn = globalThis.__concordLensActions?.get?.("calendar.events-search");
+      let verifiedAlive = false;
+      if (typeof searchFn === "function") {
+        let alive = false; let conclusive = true;
+        for (const query of [title, existing.marker || marker]) {
+          try {
+            const sr = await searchFn({ actor: { userId }, userId }, { id: null, data: {}, meta: {} }, { query, limit: 100 });
+            if (!sr || sr.ok === false) { conclusive = false; continue; }
+            const events = sr?.result?.events || sr?.events || [];
+            const total = sr?.result?.total ?? sr?.total;
+            if (events.some((e) => (existing.eventId && e.id === existing.eventId) || String(e.description || "").includes(existing.marker || marker))) { alive = true; verifiedAlive = true; }
+            if (typeof total !== "number" || total > events.length) conclusive = false;
+          } catch { conclusive = false; }
+        }
+        if (!alive && conclusive) s.weatherReceipts.delete(key);
+      }
+      if (s.weatherReceipts.has(key) && verifiedAlive) {
+        return { ok: true, result: { confirmed: true, deduped: true, note: "Already in Calendar for that title and date — verified alive, no duplicate made." } };
+      }
+      if (s.weatherReceipts.has(key)) {
+        return { ok: true, result: { confirmed: false, deduped: false, note: "A Calendar receipt exists for that title and date but Calendar search could not verify the reminder is still there — it may have been moved or deleted. No duplicate was made and no reminder is confirmed." } };
+      }
+    }
+    const dispatch = globalThis.__concordLensActions?.get?.("calendar.events-create");
+    if (!dispatch) {
+      return { ok: true, result: { confirmed: false, recordOnly: true, note: "Calendar dispatch unavailable — record-only here. No reminder was created anywhere else." } };
+    }
+    try {
+      const res = await dispatch({ actor: { userId }, userId }, { id: null, data: {}, meta: {} }, {
+        title, start: `${date}T${timeS.value}:00.000Z`, end: `${date}T${endTime}:00.000Z`, allDay: false,
+        description: `A gentle Weather Inside check-in reminder. A missed day is a gap, nothing broken. [${marker}]`,
+      });
+      if (res?.ok === false) throw new Error(res.error || "calendar refused");
+      var calEventId = res?.result?.event?.id || res?.event?.id || null;
+    } catch {
+      return { ok: true, result: { confirmed: false, recordOnly: true, note: "Calendar did not confirm — record-only here. No reminder was created." } };
+    }
+    s.weatherReceipts.set(key, { eventId: calEventId || null, marker, at: mhNow() });
+    saveMhState();
+    return { ok: true, result: { confirmed: true, deduped: false, note: `Reminder in Calendar for ${date}. A reminder only — the check-in is recorded when you record it.` } };
+  });
+
+  // Generic export: own check-ins + coping exactly once; no
+  // streak/score/diagnosis fields; raw state leg excluded.
+  registerLensExportProvider("mental-health", (ctx) => {
+    const s = getMhState();
+    if (!s) return [];
+    weatherStores(s);
+    const uid = mhAid(ctx);
+    const rows = [];
+    for (const e of weatherEntries(s, uid)) {
+      const m = weatherMarker(e, false);
+      rows.push({ id: e.id, type: "weather-checkin", title: `${e.date} ${m?.word || e.label || "check-in"}`,
+        content: `${e.date}: ${m?.word || e.label || ""}, energy ${m?.energy ?? "not recorded"}/10${e.note ? ` — ${e.note}` : ""}`,
+        data: { date: e.date, word: m?.word || null, energy: m?.energy ?? null, note: e.note || null } });
+    }
+    for (const c of s.weatherCoping.get(uid) || []) {
+      rows.push({ id: c.id, type: "weather-coping", title: c.title,
+        content: `${c.title} — helped ${(c.helpedDates || []).length} time(s)`,
+        data: { title: c.title, note: c.note || null, helpedDates: c.helpedDates || [] } });
+    }
+    return rows;
+  }, { excludeStateLeg: true });
 }
