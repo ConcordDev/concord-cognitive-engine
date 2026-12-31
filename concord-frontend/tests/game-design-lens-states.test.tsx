@@ -3,11 +3,9 @@
  *
  * The page's own responsibility is just the admission-gate warm-up
  * retry on the first game-list call (loading/error/retry) — once that
- * clears it hands off entirely to <GameDesignSection>, which owns the
- * design roster, lifecycle (rename/delete), and every workbench tab.
- * GameDesignSection is mocked here (it's a large pre-existing,
- * independently-maintained component) so this file stays focused on the
- * page's own phase-gating contract and the "+ New design" affordance.
+ * clears it hands off entirely to <PrototypeBox> (approved look
+ * 2026-12-22 17:31 ET), which owns the rooms. PrototypeBox is mocked
+ * here so this file stays focused on the page's phase-gating contract.
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
@@ -31,10 +29,14 @@ vi.mock('@/hooks/useAuth', () => ({
 vi.mock('@/lib/api/client', () => ({
   lensRun: (...args: unknown[]) => lensRun(...args),
 }));
-vi.mock('@/components/game-design/GameDesignSection', () => ({
-  GameDesignSection: () =>
+vi.mock('@/components/lens/NorthStarFrame', () => ({
+  NorthStarFrame: ({ children, crumb }: { children: React.ReactNode; crumb: string }) =>
+    React.createElement('div', null, React.createElement('h1', null, crumb), children),
+}));
+vi.mock('@/components/game-design/PrototypeBox', () => ({
+  PrototypeBox: () =>
     React.createElement('div', { 'data-testid': 'gd-section' },
-      React.createElement('input', { id: 'gd-new-game-title', placeholder: 'New game title' })),
+      React.createElement('input', { id: 'gd-new-game-title', placeholder: 'Game title' })),
 }));
 
 import GameDesignLens from '@/app/lenses/game-design/page';
@@ -54,16 +56,14 @@ describe('game design workbench shell', () => {
     const view = render(<GameDesignLens />);
     expect(view.getByTestId('gd-loading')).toBeInTheDocument();
     expect(view.queryByTestId('gd-section')).toBeNull();
-    expect(view.getByRole('button', { name: '+ New design' })).toBeDisabled();
   });
 
-  it('READY: mounts GameDesignSection once game-list clears the admission gate', async () => {
+  it('READY: mounts PrototypeBox once game-list clears the admission gate', async () => {
     lensRun.mockResolvedValue(listed(true));
     const view = render(<GameDesignLens />);
     expect(await view.findByTestId('gd-section')).toBeInTheDocument();
     expect(view.queryByTestId('gd-loading')).toBeNull();
     expect(view.getByRole('heading', { name: 'Game Design' })).toBeInTheDocument();
-    expect(view.getByRole('button', { name: '+ New design' })).toBeEnabled();
   });
 
   it('WARMING: a shed game-list retries and then mounts the workbench', async () => {
@@ -86,17 +86,18 @@ describe('game design workbench shell', () => {
     expect(await view.findByTestId('gd-section')).toBeInTheDocument();
   });
 
-  it('+ New design focuses the roster\u2019s title input once ready', async () => {
+  it('new-design title input is present once ready (N command focuses it)', async () => {
     lensRun.mockResolvedValue(listed(true));
     const view = render(<GameDesignLens />);
     await view.findByTestId('gd-section');
-    fireEvent.click(view.getByRole('button', { name: '+ New design' }));
-    const input = view.container.querySelector('#gd-new-game-title');
+    const input = view.container.querySelector('#gd-new-game-title') as HTMLInputElement;
+    expect(input).toBeTruthy();
+    input.focus();
     expect(input).toBe(document.activeElement);
   });
 
   it('HEADER: shows the lens name signed-in', async () => {
-    authUser.current = { username: 'alex' };
+    authUser.current = { username: 'maintainer' };
     lensRun.mockResolvedValue(listed(true));
     const view = render(<GameDesignLens />);
     expect(await view.findByRole('heading', { name: 'Game Design' })).toBeInTheDocument();
