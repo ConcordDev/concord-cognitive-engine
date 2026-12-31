@@ -1129,6 +1129,543 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
       node.forEachChild(child => visit(child, node, parent,
         childDepth, [...ancestors, node]));
     };
+    // Uniform provenance (taint) pass: timer/eval values are
+    // sources; every container, accessor, parameter, return,
+    // yield, await, promise, map/set, descriptor, bind, proxy
+    // and JSX-prop flow propagates the same label; calling a
+    // labelled value with a string (or any eval/Function call)
+    // is the sink. Flow-insensitive fixpoint over names and
+    // property names, so the shape of the escape does not
+    // matter, only where the value came from.
+    {
+      const TIMER = 1;
+      const EVALFN = 2;
+      const varTaint = new Map<string, number>();
+      const propTaint = new Map<string, number>();
+      const fnReturn = new Map<string, number>();
+      const stringVars = new Set<string>();
+      const dangerVars = new Map<string, number>();
+      let throwTaint = 0;
+      const bump = (map: Map<string, number>, key: string,
+        mask: number): boolean => {
+        if (!mask) return false;
+        const next = (map.get(key) ?? 0) | mask;
+        if (next === map.get(key)) return false;
+        map.set(key, next);
+        return true;
+      };
+      const nameOf = (n: ts.Node | undefined): string | null => {
+        if (!n) return null;
+        if (ts.isIdentifier(n) || ts.isStringLiteral(n)
+          || ts.isNumericLiteral(n)) return n.text;
+        if (ts.isComputedPropertyName(n)
+          && ts.isStringLiteral(n.expression)) {
+          return n.expression.text;
+        }
+        return null;
+      };
+      const foldedString = (e: ts.Node): string | null => {
+        if (ts.isStringLiteral(e)
+          || ts.isNoSubstitutionTemplateLiteral(e)) return e.text;
+        if (ts.isBinaryExpression(e)
+          && e.operatorToken.kind === ts.SyntaxKind.PlusToken) {
+          const l = foldedString(e.left);
+          const r = foldedString(e.right);
+          return l !== null && r !== null ? l + r : null;
+        }
+        if (ts.isParenthesizedExpression(e)) {
+          return foldedString(e.expression);
+        }
+        return null;
+      };
+      const dangerMask = (word: string | null): number =>
+        word === 'setTimeout' || word === 'setInterval' ? TIMER
+          : word === 'eval' || word === 'Function'
+            || word === 'constructor' ? EVALFN : 0;
+      const returnTaint = (fn: ts.Node): number => {
+        let mask = 0;
+        const body = (fn as { body?: ts.Node }).body;
+        if (!body) return 0;
+        if (!ts.isBlock(body)) return taintOf(body);
+        const walk = (n: ts.Node): void => {
+          if (n !== body && (ts.isFunctionDeclaration(n)
+            || ts.isFunctionExpression(n) || ts.isArrowFunction(n)
+            || ts.isMethodDeclaration(n)
+            || ts.isGetAccessorDeclaration(n)
+            || ts.isSetAccessorDeclaration(n)
+            || ts.isConstructorDeclaration(n))) return;
+          if ((ts.isReturnStatement(n)
+            || ts.isYieldExpression(n)) && n.expression) {
+            mask |= taintOf(n.expression);
+          }
+          n.forEachChild(walk);
+        };
+        walk(body);
+        return mask;
+      };
+      const taintOf = (e: ts.Node | undefined): number => {
+        if (!e) return 0;
+        if (ts.isIdentifier(e)) {
+          return dangerMask(e.text) || (varTaint.get(e.text) ?? 0);
+        }
+        if (ts.isPropertyAccessExpression(e)) {
+          return dangerMask(e.name.text)
+            | (propTaint.get(e.name.text) ?? 0)
+            | taintOf(e.expression);
+        }
+        if (ts.isElementAccessExpression(e)) {
+          const word = foldedString(e.argumentExpression)
+            ?? (ts.isIdentifier(e.argumentExpression)
+              ? [...dangerVars.entries()].find(
+                ([k]) => k === (e.argumentExpression as ts.Identifier).text)?.[0] ?? null
+              : null);
+          const viaVar = ts.isIdentifier(e.argumentExpression)
+            ? (dangerVars.get(e.argumentExpression.text) ?? 0) : 0;
+          return dangerMask(word) | viaVar
+            | (word ? (propTaint.get(word) ?? 0) : 0)
+            | taintOf(e.expression);
+        }
+        if (ts.isCallExpression(e) || ts.isNewExpression(e)) {
+          let mask = 0;
+          const callee = e.expression;
+          if (ts.isIdentifier(callee)) {
+            mask |= fnReturn.get(callee.text) ?? 0;
+          } else if (ts.isPropertyAccessExpression(callee)) {
+            mask |= fnReturn.get(callee.name.text) ?? 0;
+            mask |= taintOf(callee.expression);
+          } else if (ts.isArrowFunction(callee)
+            || ts.isFunctionExpression(callee)) {
+            mask |= returnTaint(callee);
+          } else {
+            mask |= taintOf(callee);
+          }
+          for (const arg of e.arguments ?? []) mask |= taintOf(arg);
+          if (ts.isPropertyAccessExpression(callee)
+            && callee.name.text === 'getOwnPropertyDescriptor'
+            && e.arguments?.[1]) {
+            const key = foldedString(e.arguments[1]);
+            if (key) mask |= propTaint.get(key) ?? 0;
+          }
+          if (ts.isPropertyAccessExpression(callee)
+            && callee.name.text === 'get' && e.arguments?.[1]) {
+            const key = foldedString(e.arguments[1]);
+            if (key) mask |= propTaint.get(key) ?? 0;
+          }
+          return mask;
+        }
+        if (ts.isObjectLiteralExpression(e)) {
+          let mask = 0;
+          for (const pr of e.properties) {
+            if (ts.isPropertyAssignment(pr)) {
+              mask |= taintOf(pr.initializer);
+              const key = nameOf(pr.name);
+              if ((key === 'get' || key === 'value')
+                && (ts.isArrowFunction(pr.initializer)
+                  || ts.isFunctionExpression(pr.initializer))) {
+                mask |= returnTaint(pr.initializer);
+              }
+            } else if (ts.isGetAccessorDeclaration(pr)
+              || ts.isMethodDeclaration(pr)) {
+              mask |= returnTaint(pr);
+            } else if (ts.isSpreadAssignment(pr)) {
+              mask |= taintOf(pr.expression);
+            } else if (ts.isShorthandPropertyAssignment(pr)) {
+              mask |= taintOf(pr.name);
+            }
+          }
+          return mask;
+        }
+        if (ts.isArrowFunction(e) || ts.isFunctionExpression(e)
+          || ts.isClassExpression(e)
+          || ts.isStringLiteral(e) || ts.isNumericLiteral(e)
+          || ts.isNoSubstitutionTemplateLiteral(e)
+          || ts.isTemplateExpression(e)) return 0;
+        let mask = 0;
+        e.forEachChild((child) => { mask |= taintOf(child); });
+        return mask;
+      };
+      const bindNames = (name: ts.BindingName, mask: number,
+        fromProps: boolean): boolean => {
+        let changed = false;
+        if (ts.isIdentifier(name)) {
+          return bump(varTaint, name.text, mask);
+        }
+        for (const el of name.elements) {
+          if (!ts.isBindingElement(el)) continue;
+          let elMask = mask | taintOf(el.initializer);
+          const prop = nameOf(el.propertyName)
+            ?? (ts.isIdentifier(el.name) ? el.name.text : null);
+          if (fromProps && prop) {
+            elMask |= propTaint.get(prop) ?? 0;
+          }
+          changed = bindNames(el.name, elMask, fromProps) || changed;
+        }
+        return changed;
+      };
+      // Function registry for parameter binding at call sites.
+      const fnParams = new Map<string,
+        readonly ts.ParameterDeclaration[]>();
+      const collectFns = (n: ts.Node): void => {
+        if (ts.isFunctionDeclaration(n) && n.name) {
+          fnParams.set(n.name.text, n.parameters);
+        }
+        if (ts.isMethodDeclaration(n) && n.name) {
+          const key = nameOf(n.name);
+          if (key) fnParams.set(key, n.parameters);
+        }
+        if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name)
+          && n.initializer && (ts.isArrowFunction(n.initializer)
+            || ts.isFunctionExpression(n.initializer))) {
+          fnParams.set(n.name.text, n.initializer.parameters);
+        }
+        if ((ts.isPropertyAssignment(n)
+          || ts.isPropertyDeclaration(n)) && n.initializer
+          && (ts.isArrowFunction(n.initializer)
+            || ts.isFunctionExpression(n.initializer))) {
+          const key = nameOf(n.name);
+          if (key) fnParams.set(key, n.initializer.parameters);
+        }
+        n.forEachChild(collectFns);
+      };
+      collectFns(sf);
+      const bindParams = (
+        params: readonly ts.ParameterDeclaration[],
+        args: readonly ts.Expression[]): boolean => {
+        let changed = false;
+        const flat: ts.Expression[] = [];
+        for (const arg of args) {
+          if (ts.isSpreadElement(arg)
+            && ts.isArrayLiteralExpression(arg.expression)) {
+            flat.push(...arg.expression.elements);
+          } else flat.push(arg);
+        }
+        params.forEach((param, i) => {
+          const arg = flat[i];
+          let mask = taintOf(param.initializer);
+          if (arg) {
+            mask |= ts.isSpreadElement(arg)
+              ? taintOf(arg.expression) : taintOf(arg);
+          }
+          if (param.dotDotDotToken) {
+            for (const rest of flat.slice(i)) mask |= taintOf(rest);
+          }
+          changed = bindNames(param.name, mask, true) || changed;
+          // Destructured param: {cb} from {cb: timer} or a
+          // JSX prop of the same name (propTaint via bindNames).
+          if (arg && ts.isObjectLiteralExpression(arg)
+            && !ts.isIdentifier(param.name)) {
+            for (const el of param.name.elements) {
+              if (!ts.isBindingElement(el)) continue;
+              const prop = nameOf(el.propertyName)
+                ?? (ts.isIdentifier(el.name) ? el.name.text : null);
+              const hit = arg.properties.find((pr) =>
+                nameOf(pr.name) === prop);
+              if (hit && ts.isPropertyAssignment(hit)) {
+                changed = bindNames(el.name,
+                  taintOf(hit.initializer), true) || changed;
+              }
+            }
+          }
+        });
+        return changed;
+      };
+      const collectPass = (): boolean => {
+        let changed = false;
+        const walk = (n: ts.Node): void => {
+          if (ts.isVariableDeclaration(n)) {
+            const mask = taintOf(n.initializer);
+            changed = bindNames(n.name, mask, true) || changed;
+            if (ts.isIdentifier(n.name) && n.initializer) {
+              if (ts.isArrowFunction(n.initializer)
+                || ts.isFunctionExpression(n.initializer)) {
+                changed = bump(fnReturn, n.name.text,
+                  returnTaint(n.initializer)) || changed;
+              }
+              const folded = foldedString(n.initializer);
+              if (folded !== null) {
+                if (!stringVars.has(n.name.text)) {
+                  stringVars.add(n.name.text);
+                  changed = true;
+                }
+                const dm = dangerMask(folded);
+                if (dm) {
+                  changed = bump(dangerVars, n.name.text, dm)
+                    || changed;
+                }
+              }
+            }
+          }
+          if (ts.isFunctionDeclaration(n) && n.name) {
+            changed = bump(fnReturn, n.name.text,
+              returnTaint(n)) || changed;
+          }
+          if (ts.isParameter(n)) {
+            changed = bindNames(n.name,
+              taintOf(n.initializer), true) || changed;
+          }
+          if ((ts.isMethodDeclaration(n)
+            || ts.isGetAccessorDeclaration(n)
+            || ts.isConstructorDeclaration(n)) && n.name) {
+            const key = nameOf(n.name);
+            if (key) {
+              changed = bump(propTaint, key, returnTaint(n))
+                || changed;
+              changed = bump(fnReturn, key, returnTaint(n))
+                || changed;
+            }
+          }
+          if (ts.isSetAccessorDeclaration(n) && n.parameters[0]) {
+            // Setter body stores its parameter (this.qq = v in
+            // a setter for qq): the property takes the label of
+            // anything assigned through it below.
+            changed = bindNames(n.parameters[0].name,
+              propTaint.get(nameOf(n.name) ?? '') ?? 0, true)
+              || changed;
+          }
+          if ((ts.isPropertyAssignment(n)
+            || ts.isPropertyDeclaration(n)
+            || ts.isShorthandPropertyAssignment(n)) && n.name) {
+            const key = nameOf(n.name);
+            const init = ts.isShorthandPropertyAssignment(n)
+              ? n.name : n.initializer;
+            if (key && init) {
+              changed = bump(propTaint, key, taintOf(init))
+                || changed;
+              if (ts.isArrowFunction(init)
+                || ts.isFunctionExpression(init)) {
+                changed = bump(fnReturn, key, returnTaint(init))
+                  || changed;
+              }
+            }
+          }
+          if (ts.isArrayLiteralExpression(n)
+            && n.elements.length >= 2) {
+            const key = foldedString(n.elements[0]);
+            if (key) {
+              changed = bump(propTaint, key,
+                taintOf(n.elements[1])) || changed;
+            }
+          }
+          if (ts.isBinaryExpression(n)
+            && n.operatorToken.kind >= ts.SyntaxKind.EqualsToken
+            && n.operatorToken.kind
+              <= ts.SyntaxKind.CaretEqualsToken) {
+            const mask = taintOf(n.right);
+            if (ts.isIdentifier(n.left)) {
+              changed = bump(varTaint, n.left.text, mask)
+                || changed;
+              const folded = foldedString(n.right);
+              if (folded !== null) {
+                stringVars.add(n.left.text);
+                const dm = dangerMask(folded);
+                if (dm) {
+                  changed = bump(dangerVars, n.left.text, dm)
+                    || changed;
+                }
+              }
+            } else if (ts.isPropertyAccessExpression(n.left)) {
+              changed = bump(propTaint, n.left.name.text, mask)
+                || changed;
+              if (ts.isIdentifier(n.left.expression)) {
+                changed = bump(varTaint, n.left.expression.text,
+                  mask) || changed;
+              }
+            } else if (ts.isElementAccessExpression(n.left)) {
+              const key = foldedString(n.left.argumentExpression);
+              if (key) {
+                changed = bump(propTaint, key, mask) || changed;
+              }
+            } else if (ts.isObjectLiteralExpression(n.left)
+              || ts.isArrayLiteralExpression(n.left)) {
+              const bindPattern = (pat: ts.Node): void => {
+                if (ts.isIdentifier(pat)) {
+                  changed = bump(varTaint, pat.text, mask)
+                    || changed;
+                } else if (ts.isPropertyAssignment(pat)) {
+                  const prop = nameOf(pat.name);
+                  const extra = prop
+                    ? (propTaint.get(prop) ?? 0) : 0;
+                  if (ts.isIdentifier(pat.initializer)) {
+                    changed = bump(varTaint, pat.initializer.text,
+                      mask | extra) || changed;
+                  } else bindPattern(pat.initializer);
+                } else if (ts.isShorthandPropertyAssignment(pat)) {
+                  changed = bump(varTaint, pat.name.text,
+                    mask | (propTaint.get(pat.name.text) ?? 0))
+                    || changed;
+                } else pat.forEachChild(bindPattern);
+              };
+              bindPattern(n.left);
+            }
+          }
+          if (ts.isForOfStatement(n) || ts.isForInStatement(n)) {
+            const mask = taintOf(n.expression);
+            const bindInit = (node: ts.Node): void => {
+              if (ts.isIdentifier(node)) {
+                changed = bump(varTaint, node.text, mask)
+                  || changed;
+              } else node.forEachChild(bindInit);
+            };
+            bindInit(n.initializer);
+          }
+          if (ts.isThrowStatement(n)) {
+            const mask = taintOf(n.expression);
+            if (mask & ~throwTaint) {
+              throwTaint |= mask;
+              changed = true;
+            }
+          }
+          if (ts.isCatchClause(n) && n.variableDeclaration) {
+            changed = bindNames(n.variableDeclaration.name,
+              throwTaint, true) || changed;
+          }
+          if (ts.isJsxAttribute(n) && n.initializer
+            && ts.isJsxExpression(n.initializer)
+            && n.initializer.expression) {
+            changed = bump(propTaint, n.name.text,
+              taintOf(n.initializer.expression)) || changed;
+          }
+          if (ts.isCallExpression(n)) {
+            const callee = n.expression;
+            const calleeName = ts.isIdentifier(callee)
+              ? callee.text
+              : ts.isPropertyAccessExpression(callee)
+                ? callee.name.text : null;
+            if (calleeName && fnParams.has(calleeName)) {
+              changed = bindParams(fnParams.get(calleeName)!,
+                n.arguments) || changed;
+            }
+            if (ts.isArrowFunction(callee)
+              || ts.isFunctionExpression(callee)) {
+              changed = bindParams(callee.parameters,
+                n.arguments) || changed;
+            }
+            if (ts.isPropertyAccessExpression(callee)) {
+              const method = callee.name.text;
+              const receiverMask = taintOf(callee.expression);
+              // Container mutation: m.set(k, timer), arr.push.
+              if (['set', 'add', 'push', 'unshift'].includes(method)
+                && ts.isIdentifier(callee.expression)) {
+                let mask = 0;
+                for (const arg of n.arguments) mask |= taintOf(arg);
+                changed = bump(varTaint, callee.expression.text,
+                  mask) || changed;
+              }
+              // Callback receives the labelled value:
+              // promise.then(f => f('x')), list.map, etc.
+              if (receiverMask && n.arguments[0]
+                && (ts.isArrowFunction(n.arguments[0])
+                  || ts.isFunctionExpression(n.arguments[0]))) {
+                for (const param of n.arguments[0].parameters) {
+                  changed = bindNames(param.name, receiverMask,
+                    true) || changed;
+                }
+              }
+              // defineProperty(o, 'qq', {value/get: timer}).
+              if (method === 'defineProperty'
+                && n.arguments.length >= 3) {
+                const key = foldedString(n.arguments[1]);
+                if (key) {
+                  changed = bump(propTaint, key,
+                    taintOf(n.arguments[2])) || changed;
+                }
+              }
+              if (method === 'defineProperties'
+                && n.arguments[1]
+                && ts.isObjectLiteralExpression(n.arguments[1])) {
+                for (const pr of n.arguments[1].properties) {
+                  const key = nameOf(pr.name);
+                  if (key && ts.isPropertyAssignment(pr)) {
+                    changed = bump(propTaint, key,
+                      taintOf(pr.initializer)) || changed;
+                  }
+                }
+              }
+              if (method === 'assign') {
+                for (const arg of n.arguments.slice(1)) {
+                  if (ts.isObjectLiteralExpression(arg)) {
+                    for (const pr of arg.properties) {
+                      const key = nameOf(pr.name);
+                      if (key && ts.isPropertyAssignment(pr)) {
+                        changed = bump(propTaint, key,
+                          taintOf(pr.initializer)) || changed;
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+          n.forEachChild(walk);
+        };
+        walk(sf);
+        return changed;
+      };
+      for (let pass = 0; pass < 12 && collectPass(); pass++) {
+        // fixpoint
+      }
+      const stringish = (e: ts.Expression | undefined): boolean => {
+        if (!e) return false;
+        if (foldedString(e) !== null
+          || ts.isTemplateExpression(e)) return true;
+        if (ts.isIdentifier(e)) return stringVars.has(e.text);
+        if (ts.isBinaryExpression(e)) {
+          return stringish(e.left) || stringish(e.right);
+        }
+        if (ts.isConditionalExpression(e)) {
+          return stringish(e.whenTrue) || stringish(e.whenFalse);
+        }
+        if (ts.isCallExpression(e)) {
+          const callee = e.expression;
+          const name = ts.isIdentifier(callee) ? callee.text
+            : ts.isPropertyAccessExpression(callee)
+              ? callee.name.text : '';
+          return ['atob', 'decodeURIComponent', 'decodeURI',
+            'fromCharCode', 'join', 'concat', 'slice',
+            'substring', 'replace', 'String'].includes(name);
+        }
+        if (ts.isParenthesizedExpression(e)
+          || ts.isAsExpression(e) || ts.isNonNullExpression(e)) {
+          return stringish(e.expression);
+        }
+        return false;
+      };
+      const sinkWalk = (n: ts.Node): void => {
+        if (!ok) return;
+        if (ts.isCallExpression(n) || ts.isNewExpression(n)) {
+          const callee = n.expression;
+          const args = n.arguments ?? [];
+          // f.call/apply/bind and Reflect.apply shapes.
+          if (ts.isPropertyAccessExpression(callee)
+            && ['call', 'apply', 'bind'].includes(callee.name.text)) {
+            const baseMask = taintOf(callee.expression);
+            const codeArg = callee.name.text === 'apply'
+              ? (args[1] && ts.isArrayLiteralExpression(args[1])
+                ? args[1].elements[0] : args[1])
+              : args[1];
+            if ((baseMask & EVALFN)
+              || ((baseMask & TIMER) && stringish(codeArg))) {
+              ok = false;
+              return;
+            }
+          } else {
+            const mask = taintOf(callee);
+            if ((mask & EVALFN)
+              || ((mask & TIMER) && stringish(args[0]))) {
+              ok = false;
+              return;
+            }
+          }
+        }
+        if (ts.isTaggedTemplateExpression(n)
+          && taintOf(n.tag)) {
+          ok = false;
+          return;
+        }
+        n.forEachChild(sinkWalk);
+      };
+      sinkWalk(sf);
+    }
     visit(sf);
     return ok;
   };

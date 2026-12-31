@@ -4544,6 +4544,189 @@ function _redactTextIdentityInner(text) {
     && (_LEGIT_BARE.has(w.replace(/[^\p{L}\p{N}]/gu, ""))
       || _unicodeLegit.has(w));
   const nameWord = (w) => !legitWord(w);
+
+  // Uniform field-sequence rule: in a key/value sequence a key
+  // is never identity, a legit/prose/month/numeric value word
+  // keeps, and any other value word is a possible name token
+  // and redacts on its own. This covers prose shields
+  // (title: ready priya nair), interleaved fields
+  // (a: hello b: priya c: nair), query segments
+  // (foo=hello&bar=priya) and a legit pair later in the
+  // sequence (foo: hello valid: true) with one rule instead
+  // of per-shape tail windows.
+  const _FIELD_PROSE = new Set(["period","ready","hotels","today",
+    "items","results","records","matching","ended","released",
+    "went","home","be","is","was","are","were","found","in","of",
+    "page","version","the","a","an","and","or","to","for","with",
+    "by","from","hello","welcome","general","please","retry",
+    "later","complete","record","flowers","showers","heat","bugs",
+    "madness","bears","crab","legs","sleep","bloom","bring",
+    "rises","fly","begins","street","lite","cup","shown","listed",
+    "returned","available","total","draft","status","title","ok",
+    "done","open","closed","https","http","ftp","file","www",
+    "com","org","net","io","example","localhost","world","lab"]);
+  const _FIELD_MONTHS = new Set(["january","february","march",
+    "april","may","june","july","august","september","october",
+    "november","december"]);
+  const _FIELD_NAMES = new Set(["smith","johnson","williams",
+    "brown","jones","garcia","miller","davis","rodriguez",
+    "martinez","hernandez","lopez","gonzalez","wilson","anderson",
+    "taylor","moore","jackson","martin","lee","perez","thompson",
+    "white","harris","sanchez","clark","ramirez","lewis",
+    "robinson","walker","young","allen","king","wright","scott",
+    "torres","nguyen","hill","flores","green","adams","nelson",
+    "baker","hall","rivera","campbell","mitchell","carter",
+    "roberts","alice","bob","carol","frank","john","jane","mary",
+    "james","robert","michael","william","david","richard",
+    "joseph","thomas","charles","sarah","karen","nancy","lisa",
+    "betty","margaret","sandra","ashley","kimberly","emily",
+    "michelle","amanda","melissa","deborah","stephanie","rebecca",
+    "laura","sharon","cynthia","kathleen","amy","angela","shirley",
+    "anna","brenda","pamela","emma","nicole","helen","samantha",
+    "katherine","christine","debra","rachel","carolyn","janet",
+    "maria","olivia","heather","diane","julie","joyce","victoria",
+    "kelly","christina","lauren","joan","evelyn","judith","andrea",
+    "hannah","megan","cheryl","jacqueline","martha","madison",
+    "teresa","gloria","sara","janice","julia","judy","theresa",
+    "rose","beverly","denise","marilyn","amber","danielle",
+    "abigail","brittany","diana","natalie","sophia","alexis",
+    "lori","kayla"]);
+  const _fieldKeepWord = (w) => {
+    const lower = w.toLowerCase();
+    if (/^\d/.test(w) || w.length === 1) return true;
+    if (legitWord(lower) || _FIELD_PROSE.has(lower)
+      || _FIELD_MONTHS.has(lower)) return true;
+    const parts = lower.split(/[-._']+/).filter(Boolean);
+    return parts.length > 1 && parts.every((part) =>
+      legitWord(part) || _FIELD_PROSE.has(part))
+      && !parts.some((part) => _FIELD_NAMES.has(part));
+  };
+  // Should this value word (words[i], in a field sequence)
+  // redact? Name-list words, unknown lower-case words, and
+  // capitalised/month name pairs do; a lone capitalised word
+  // before prose (Paris hotels) and legit/prose words keep.
+  const _fieldWordRedacts = (words, i) => {
+    const w = words[i];
+    const lower = w.toLowerCase().replace(/[0-9_]+$/, "");
+    const next = words[i + 1];
+    const prev = words[i - 1];
+    if (next && ["street","lite","cup","period"].includes(
+      next.toLowerCase())) return false;
+    if (_FIELD_NAMES.has(lower)) return true;
+    if (_FIELD_MONTHS.has(lower)) {
+      return Boolean((next && _FIELD_MONTHS.has(
+          next.toLowerCase()))
+        || (prev && _FIELD_MONTHS.has(prev.toLowerCase())));
+    }
+    if (_fieldKeepWord(w)) return false;
+    if (w === lower) return true;
+    const capitalised = /^[A-Z][a-z]+$/.test(w);
+    if (!capitalised) return true;
+    const neighbourName = (other) => other
+      && !_fieldKeepWord(other)
+      && (_FIELD_NAMES.has(other.toLowerCase())
+        || /^[A-Z]/.test(other)
+        || other === other.toLowerCase());
+    return Boolean(neighbourName(next) || neighbourName(prev));
+  };
+  // Redact unknown value words in one field piece, preserving
+  // the key, separators and legit/prose value words.
+  const _redactFieldPiece = (piece) => {
+    const head = piece.match(/^(\s*[\w.-]+\s*(?::=|=>|::|[:=])\s*)/);
+    if (!head) return piece;
+    const headKey = head[0].toLowerCase().replace(/[^a-z]/g, "");
+    if (["actorid","userid","ownerid","creatorid","authorid",
+      "victim"].includes(headKey)) {
+      const restWords = piece.slice(head[0].length)
+        .match(/\p{L}[\p{L}\p{N}\p{M}'’._-]*/gu) ?? [];
+      const kept = restWords.filter(
+        (w, i) => !_fieldWordRedacts(restWords, i));
+      return "[redacted]" + (kept.length ? ` ${kept.join(" ")}` : "");
+    }
+    const value = piece.slice(head[0].length);
+    const words = [...value.matchAll(
+      /\p{L}[\p{L}\p{N}\p{M}'’._-]*/gu)].map((x) => x[0]);
+    let wi = 0;
+    return head[0] + value.replace(
+      /\p{L}[\p{L}\p{N}\p{M}'’._-]*/gu, (w, offset) => {
+        const i = wi++;
+        const after = value.slice(offset + w.length);
+        if (/^\s*[:=]/.test(after)) return w; // sub-key
+        return _fieldWordRedacts(words, i) ? "[redacted]" : w;
+      });
+  };
+  // Scan a field/query sequence starting at `from` to the end
+  // of the text (or a sentence boundary), applying the uniform
+  // rule word by word. A value-checked pair inside the
+  // sequence keeps or redacts by its own value check, so a
+  // legit pair after unknown fields survives intact.
+  // Returns the new pos, or `from` when no field sequence
+  // starts there. Appends through the returned text.
+  const _scanFieldRest = (from) => {
+    const rest = text.slice(from);
+    if (!/^[\s&/,;?#'"(@<[]*[A-Za-z][\w.-]*\s*(?::=|=>|::|[:=])/
+      .test(rest)) return null;
+    const wordRe = /\p{L}[\p{L}\p{N}\p{M}'’._-]*|\d[\d.,]*/gu;
+    const found = [...rest.matchAll(wordRe)];
+    const words = found.map((x) => x[0]);
+    let outRest = "";
+    let cursor = 0;
+    let currentKey = null;
+    let valueIndex = 0;
+    let keyOutStart = 0;
+    const wholeKeys = ["actorid","userid","ownerid","creatorid",
+      "authorid","victim"];
+    const roleKeys = ["owner","author","creator","sender",
+      "member","user","actor","account","profile","contact",
+      "customer","employee","patient","student","manager",
+      "partner","admin","operator","name","username","handle",
+      "email","id"];
+    for (let i = 0; i < found.length; i++) {
+      const w = words[i];
+      const at = found[i].index;
+      const sepBefore = rest.slice(cursor, at);
+      if (i > 0 && /[.!?…]/.test(sepBefore)
+        && /^[A-Z]/.test(w)
+        && !/^\s*[:=]/.test(rest.slice(at + w.length))) {
+        return { text: outRest, end: from + cursor };
+      }
+      const after = rest.slice(at + w.length);
+      const isKey = /^\s*(?::=|=>|::|[:=])(?![/])/.test(after)
+        && !/^\d/.test(w);
+      if (isKey) {
+        outRest += sepBefore;
+        keyOutStart = outRest.length;
+        currentKey = w.toLowerCase().replace(/[^a-z]/g, "");
+        valueIndex = 0;
+        outRest += w;
+      } else if (currentKey
+        && ["valid","reason","count","observerlocation"]
+          .includes(currentKey) && valueIndex === 0) {
+        outRest += sepBefore
+          + (_valueCheckedOk(currentKey, w) ? w : "[redacted]");
+        valueIndex++;
+      } else if (_fieldWordRedacts(words, i)
+        && wholeKeys.includes(currentKey)) {
+        // Id-shaped pair redacts whole, surname tail included.
+        if (valueIndex === 0) {
+          outRest = outRest.slice(0, keyOutStart) + "[redacted]";
+        }
+        valueIndex++;
+      } else if (_fieldWordRedacts(words, i)
+        && roleKeys.includes(currentKey) && valueIndex === 0) {
+        outRest = outRest.slice(0, keyOutStart)
+          + `${words[i - 1]}:[redacted]`;
+        valueIndex++;
+      } else {
+        outRest += sepBefore
+          + (_fieldWordRedacts(words, i) ? "[redacted]" : w);
+        valueIndex++;
+      }
+      cursor = at + w.length;
+    }
+    outRest += rest.slice(cursor);
+    return { text: outRest, end: text.length };
+  };
   // Deterministic tail scanner: separator + word units after a
   // pair. Stops before a field-shaped word (word then colon or
   // equals, quoted or not), so a following pair is never eaten
@@ -4664,8 +4847,14 @@ function _redactTextIdentityInner(text) {
           "january","february","july","september","november",
           "december","https","http","ftp","www","com","org",
           "net"].includes(w.toLowerCase()));
-      out += field && !identityKey && !valueName && !valueUnknown
-        ? piece : coreSegmentInner(piece);
+      if (field && !valueName && !valueUnknown) {
+        out += piece;
+      } else if (field && (!identityKey
+        || valueWords.some((w) => _fieldKeepWord(w)))) {
+        out += _redactFieldPiece(piece);
+      } else {
+        out += coreSegmentInner(piece);
+      }
     }
     return out;
   };
@@ -4950,74 +5139,8 @@ function _redactTextIdentityInner(text) {
         i++;
       }
       pos = units.length ? units[units.length - 1].end : pairEnd;
-      const fieldTail = /^([\s&/,;?#]*)(['"]?[A-Za-z0-9][A-Za-z0-9_.-]*['"]?)\s*(?::=|===|=>|::|[:=])\s*['"(@%<*#`_[]?([A-Za-z0-9]+(?:[-._/'’:%][A-Za-z0-9]+)*)['")>_\]]?(?:[;,?&\\]([A-Za-z]+))?(?:[\s,;:.&/|"-]+([A-Za-z]+)(?:[\s,;:.&/|"-]+([A-Za-z]+)(?:[\s,;:.&/|"-]+([A-Za-z]+))?)?)?/
-        .exec(text.slice(pos));
-      if (fieldTail && /[A-Za-z]/.test(fieldTail[3])
-        && (_NAME_ONLY_SURNAMES
-          .includes(fieldTail[3].toLowerCase())
-          || (nameWord(fieldTail[3])
-            && !legitWord(fieldTail[3].toLowerCase())
-            && !_MONTHS.includes(fieldTail[3].toLowerCase())
-            && !_PROSE.includes(fieldTail[3].toLowerCase())))
-        && !["valid","reason","count","observerlocation","actorid",
-          "owner","author","creator","sender","member","user",
-          "actor","username","handle","email","name","id"]
-          .includes(fieldTail[2].toLowerCase().replace(/[^a-z]/g, ""))
-        && (!legitWord(fieldTail[2].toLowerCase())
-          || /[?#]/.test(fieldTail[1])
-          || (nameWord(fieldTail[3])
-            && !legitWord(fieldTail[3].toLowerCase())
-            && !_MONTHS.includes(fieldTail[3].toLowerCase())
-            && !_PROSE.includes(fieldTail[3].toLowerCase()))
-          || (fieldTail[5] && nameWord(fieldTail[5])
-            && !legitWord(fieldTail[5].toLowerCase())
-            && !_PROSE.includes(fieldTail[5].toLowerCase())))) {
-        out += `${fieldTail[1]}[redacted]`;
-        pos += fieldTail[0].length
-          - (fieldTail[5] && (legitWord(fieldTail[5].toLowerCase())
-            || _PROSE.includes(fieldTail[5].toLowerCase()))
-            ? fieldTail[0].length - fieldTail[0]
-              .lastIndexOf(fieldTail[5]) : 0);
-        let extra;
-        while ((extra = /^\s+([A-Za-z]+)/.exec(text.slice(pos)))
-          && nameWord(extra[1])
-          && !legitWord(extra[1].toLowerCase())
-          && !_PROSE.includes(extra[1].toLowerCase())) {
-          pos += extra[0].length;
-        }
-      } else if (fieldTail
-        && !["valid","reason","count","observerlocation"]
-          .includes(fieldTail[2].toLowerCase())
-        && (legitWord(fieldTail[3].toLowerCase())
-          || _MONTHS.includes(fieldTail[3].toLowerCase())
-          || /^\d+$/.test(fieldTail[3]))) {
-        const tailText = text.slice(pos);
-        const words = [...tailText
-          .matchAll(/[\p{L}][\p{L}\p{N}'’._-]*/gu)];
-        const firstUnknown = words.find((w) => nameWord(w[0])
-          && !["valid","reason","count","observerlocation","title",
-            "status","month","page","owner","author"].includes(
-            w[0].toLowerCase())
-          && tailText[w.index + w[0].length] !== ":"
-          && !legitWord(w[0].toLowerCase())
-          && !_PROSE.includes(w[0].toLowerCase())
-          && !_MONTHS.includes(w[0].toLowerCase()));
-        if (firstUnknown) {
-          out += text.slice(pos, pos + firstUnknown.index)
-            + "[redacted]";
-          pos += firstUnknown.index + firstUnknown[0].length;
-          let extra;
-          while ((extra = /^[\s\-._'’,;/"0-9]*([\p{L}][\p{L}\p{N}'’._-]*)/u
-              .exec(text.slice(pos)))
-            && ((nameWord(extra[1])
-              && !legitWord(extra[1].toLowerCase())
-              && !_PROSE.includes(extra[1].toLowerCase()))
-              || /^[\s\-._'’,;/]+[\p{L}]+[\s\-._'’,;/]+([\p{L}]+)/u
-                .test(text.slice(pos)))) {
-            pos += extra[0].length;
-          }
-        }
-      }
+      const scanned = _scanFieldRest(pos);
+      if (scanned) { out += scanned.text; pos = scanned.end; }
     } else {
       out += `${q1}${key}${q1}${sep}${q2}[redacted]${q2}`;
       // Invalid tail: name pairs and strong singles drop
@@ -5052,63 +5175,18 @@ function _redactTextIdentityInner(text) {
         out += ` ${unit.word}`;
       }
       pos = units.length ? units[units.length - 1].end : pairEnd;
-      const queryTail = /^\s*[?#&;,][^\s]*/.exec(text.slice(pos));
-      if (queryTail
-        && !/[?&;,](?:valid|reason|count|observerlocation)=/i
-          .test(queryTail[0])
-        && (/[A-Za-z]{2,}/.test(queryTail[0])
-        || /%[0-9a-f]{2}/i.test(queryTail[0]))) {
-        out += "?[redacted]";
-        pos += queryTail[0].length;
-      }
-      const invField = /^\s*['"]?([A-Za-z][A-Za-z0-9_-]*)['"]?\s*(?::=|=>|::|[:=])\s*['"(@%<*#`_[]?([A-Za-z]+(?:[-._/'’:%][A-Za-z0-9]+)*)(?:\s+([A-Za-z]+)(?:\s+([A-Za-z]+))?)?/
-        .exec(text.slice(pos));
-      if (invField && nameWord(invField[2])
-        && !legitWord(invField[2].toLowerCase())
-        && !_PROSE.includes(invField[2].toLowerCase())
-        && !_MONTHS.includes(invField[2].toLowerCase())) {
-        out += " [redacted]";
-        pos += invField[0].length;
-        let extra;
-        while ((extra = /^\s+([A-Za-z]+)/.exec(text.slice(pos)))
-          && nameWord(extra[1])
-          && !legitWord(extra[1].toLowerCase())
-          && !_PROSE.includes(extra[1].toLowerCase())) {
-          pos += extra[0].length;
-        }
-      } else if (invField && invField[3]
-        && legitWord(invField[2].toLowerCase())
-        && nameWord(invField[3])
-        && !legitWord(invField[3].toLowerCase())
-        && !_PROSE.includes(invField[3].toLowerCase())) {
-        out += text.slice(pos, pos + invField[0]
-          .lastIndexOf(invField[3])) + "[redacted]";
-        pos += invField[0].length;
-      }
+      const scannedInv = _scanFieldRest(pos);
+      if (scannedInv) { out += scannedInv.text; pos = scannedInv.end; }
     }
     pairRe.lastIndex = pos;
   }
   if (!matched) { return coreSegment(text); }
   if (pos < text.length) {
     const rest = text.slice(pos);
-    const words = [...rest.matchAll(/[\p{L}][\p{L}\p{N}'’._-]*/gu)];
-    const unknowns = words.filter((w) => nameWord(w[0])
-      && rest[w.index + w[0].length] !== ":"
-      && !["title","status","month","page","hello","summary",
-        "note","label","type","kind","category","season","date",
-        "owner","author","valid","reason","count"].includes(
-        w[0].toLowerCase())
-      && !legitWord(w[0].toLowerCase()));
-    if (unknowns.length > 1 && rest.includes(":")
-      && !/(?:valid|reason|count|observerlocation)\s*:/i
-        .test(rest)) {
-      const last = unknowns[unknowns.length - 1];
-      out += coreSegment(rest.slice(0, last.index))
-        + "[redacted]"
-        + coreSegment(rest.slice(last.index + last[0].length));
-    } else {
-      out += coreSegment(rest);
-    }
+    const scannedRest = _scanFieldRest(pos);
+    out += scannedRest
+      ? scannedRest.text + coreSegment(text.slice(scannedRest.end))
+      : coreSegment(rest);
   }
   return out;
 }

@@ -546,6 +546,44 @@ describe("result shaping", () => {
     assert.equal(shapeMcpResult("concord.dtu.search",
       { text: "count: .5 items" }, null).text, "count: .5 items");
   });
+  it("cure20: prose shields, interleavings, query values redact", () => {
+    for (const t of [
+      "count: 3 title: ready priya nair",
+      "count: 3 items: ready priya nair",
+      "count: 3 status: ready hello priya nair",
+      "valid: true title: ready priya nair",
+      "reason: bad_signature title: ready priya nair",
+      "observerLocation: lab title: ready priya nair",
+      "count: 3 a: hello b: priya c: nair",
+      "owner: priya a: hello nair",
+      "count: 3 a: hello b: world c: priya d: nair",
+      "count: 3 a: hello b: world c: today d: ready e: priya f: nair",
+      "count: 3 foo=hello&bar=priya",
+      "count: 3 title=hello&x=priya",
+      "foo=hello&bar=priya",
+      "a: hello b: priya c: nair",
+    ]) {
+      const out = shapeMcpResult("concord.dtu.search",
+        { text: t }, null).text;
+      assert.ok(out.includes("[redacted]")
+        && !/priya|nair/.test(out), `${t} => ${out}`);
+    }
+    // Query keys keep; only the identity value redacts.
+    assert.equal(shapeMcpResult("concord.dtu.search",
+      { text: "count: 3 foo=hello&bar=priya" }, null).text,
+      "count: 3 foo=hello&bar=[redacted]");
+    // No over-redaction: legit pair after an unknown field and
+    // legit prose value words survive whole.
+    for (const t of [
+      "count: 3 foo: hello valid: true",
+      "count: 3 title: hello world today items",
+      "count: 3 title: ready hello world today items",
+      "valid:true foo=hello",
+    ]) {
+      assert.equal(shapeMcpResult("concord.dtu.search",
+        { text: t }, null).text, t, t);
+    }
+  });
   it("placeholder exhaustion never disables pair protection", () => {
     // Every fixed placeholder present as decoy text: the legit
     // value-checked pairs still protect and restore, and the

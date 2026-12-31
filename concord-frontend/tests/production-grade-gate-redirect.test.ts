@@ -121,6 +121,62 @@ describe('production-grade gate: REDIRECT exemption', { timeout: 120_000 }, () =
     rmSync(join(dir, 'loop'), { recursive: true });
   });
 
+  it('timer/eval provenance escapes are graded, not DEV-ONLY', () => {
+    const page = `import { notFound } from 'next/navigation';
+import Panel from './Panel';
+export default function Page() {
+  if (process.env.NODE_ENV === 'production') notFound();
+  return <Panel />;
+}
+`;
+    const wrap = (body: string) =>
+      `export default function Panel(){ const f=()=>{ ${body} };`
+      + ` return <button onClick={f}>hi</button>; }\n`;
+    const escapes: Record<string, string> = {
+      'esc-clean': `export default function Panel(){ return <div>hi</div>; }\n`,
+      'esc-legit': wrap(`setTimeout(()=>{},10); const t=setTimeout; t(()=>{},10);`),
+      'esc-getter': wrap(`const o={get qq(){return setTimeout;}}; o.qq('x');`),
+      'esc-method': wrap(`const o={qq(){return setTimeout;}}; o.qq()('x');`),
+      'esc-static': wrap(`class C{ static get qq(){return setTimeout;} } C.qq('x');`),
+      'esc-instance': wrap(`class C{ get qq(){return setTimeout;} } const c=new C(); c.qq('x');`),
+      'esc-prop-assign': wrap(`const o:any={}; o.qq=setTimeout; o.qq('x');`),
+      'esc-async': `export default function Panel(){ const f=async()=>{ const g=async()=>setTimeout; const t=await g(); t('x'); }; return <button onClick={f}>hi</button>; }\n`,
+      'esc-generator': wrap(`function* g(){ yield setTimeout; } const t=g().next().value; t('x');`),
+      'esc-destructured-param': wrap(`const run=({cb}:any)=>cb('x'); run({cb:setTimeout});`),
+      'esc-promise-then': wrap(`Promise.resolve(setTimeout).then((t:any)=>t('x'));`),
+      'esc-array-at': wrap(`const t=[setTimeout].at(0); t?.('x');`),
+      'esc-map': wrap(`const m=new Map(); m.set('k',setTimeout); const t=m.get('k'); t('x');`),
+      'esc-weakmap': wrap(`const m=new WeakMap(); const k={}; m.set(k,setTimeout); const t=m.get(k); t('x');`),
+      'esc-from-entries': wrap(`const o:any=Object.fromEntries([['qq',setTimeout]]); o.qq('x');`),
+      'esc-define-property': wrap(`const o:any={}; Object.defineProperty(o,'qq',{get:()=>setTimeout}); o.qq('x');`),
+      'esc-destructure-default': wrap(`const {cb=setTimeout}:any={}; cb('x');`),
+      'esc-destructure-rename': wrap(`const {qq:zz}:any={qq:setTimeout}; zz('x');`),
+      'esc-setter': wrap(`class C{ _qq:any; set qq(v:any){ this._qq=v; } } const c=new C(); c.qq=setTimeout; c._qq('x');`),
+      'esc-bind': wrap(`const t=setTimeout.bind(null); t('x');`),
+      'esc-tagged': wrap('const t=setTimeout as any; t`x`;'),
+      'esc-proxy': wrap(`const t=new Proxy(setTimeout,{}); t('x');`),
+      'esc-constructor': wrap(`const k='constructor'; const F=(function(){})[k as any]; F('x')();`),
+      'esc-descriptor': wrap(`const o:any={}; Object.defineProperty(o,'qq',{value:setTimeout}); const d=Object.getOwnPropertyDescriptor(o,'qq'); d?.value('x');`),
+      'esc-promise-all': wrap(`Promise.all([setTimeout]).then(([t]:any)=>t('x'));`),
+      'esc-direct-arg': wrap(`const run=(cb:any)=>cb('x'); run(setTimeout);`),
+      'esc-spread-arg': wrap(`const run=(cb:any)=>cb('x'); run(...[setTimeout]);`),
+      'esc-jsx-prop': `export default function Panel(){ const Child=({cb}:any)=>{ cb('x'); return <div/>; }; return <Child cb={setTimeout} />; }\n`,
+    };
+    for (const [id, body] of Object.entries(escapes)) {
+      lens(id, { 'page.tsx': page, 'Panel.tsx': body });
+    }
+    const t = tiers();
+    expect(t['esc-clean'].tier).toBe('DEV-ONLY');
+    expect(t['esc-legit'].tier).toBe('DEV-ONLY');
+    for (const id of Object.keys(escapes)) {
+      if (id === 'esc-clean' || id === 'esc-legit') continue;
+      expect(t[id].tier, id).not.toBe('DEV-ONLY');
+    }
+    for (const id of Object.keys(escapes)) {
+      rmSync(join(dir, id), { recursive: true });
+    }
+  });
+
   it('the real retired routes are REDIRECT to the lens that took them over', () => {
     const r = spawnSync(NPX, ['--yes', 'tsx', SCRIPT, '--json'], { cwd: FRONTEND, encoding: 'utf-8', maxBuffer: 1e8 });
     const out = JSON.parse(r.stdout) as Array<{ lensId: string; tier: string; redirectsTo?: string }>;
