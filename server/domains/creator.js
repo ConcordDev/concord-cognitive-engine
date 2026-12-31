@@ -176,6 +176,16 @@ export default function registerCreatorActions(registerLensAction) {
     return { value: out };
   };
   const crtFirstError = (...rs) => rs.find((r) => r.error)?.error || null;
+  // Profile links are shown to visitors as anchors, so only full https URLs
+  // with a real host are kept. Returns the refusal message, or null.
+  const crtHttpsLinkError = (links) => {
+    for (const link of links) {
+      let host = "";
+      try { const u = new URL(link); if (u.protocol === "https:") host = u.hostname; } catch (_e) { /* refused below */ }
+      if (!host || !host.includes(".")) return `Profile links must be full https URLs with a host — refused: ${String(link).slice(0, 60)}`;
+    }
+    return null;
+  };
   const CRT_DAY = 86400000;
 
   const CRT_STAGES = ["idea", "scripted", "in_production", "scheduled", "published"];
@@ -1220,11 +1230,8 @@ export default function registerCreatorActions(registerLensAction) {
     const displayName = prName.value || "";
     if (!displayName) return { ok: false, error: "Display name required for the profile draft." };
     const links = prLinks.value || [];
-    for (const link of links) {
-      let host = "";
-      try { const u = new URL(link); if (u.protocol === "https:") host = u.hostname; } catch (_e) { /* refused below */ }
-      if (!host || !host.includes(".")) return { ok: false, error: `Profile links must be full https URLs with a host — refused: ${link.slice(0, 60)}` };
-    }
+    const linkErr = crtHttpsLinkError(links);
+    if (linkErr) return { ok: false, error: linkErr };
     const featured = prFeat.value || [];
     const ownContent = s.content.get(userId) || [];
     for (const fid of featured) {
@@ -1533,7 +1540,7 @@ export default function registerCreatorActions(registerLensAction) {
         const n = crtStrictStr(src.displayName, 80, "Display name");
         const bio = crtStrictStr(src.bio, 500, "Bio");
         const links = crtStrictList(src.links, 8, 300, "Profile links");
-        const e = crtFirstError(n, bio, links);
+        const e = crtFirstError(n, bio, links) || crtHttpsLinkError(links.value || []);
         if (e || !n.value) buckets.profile.rejected.push(e || "profile needs a display name");
         else {
           // Imported profile lands as DRAFT only — a file cannot

@@ -308,6 +308,19 @@ describe("creator audit 7-10 pass2", () => {
 });
 
 describe("creator own-export round trip (walk-found)", () => {
+  it("imported profile links follow the same https rule as a saved profile", () => {
+    const bad = call("studio-import", ctxA, {
+      profile: { draft: { displayName: "Imported", links: ["javascript:alert(1)"] } },
+    });
+    assert.equal(bad.result.buckets.profile.imported, 0);
+    assert.match(bad.result.buckets.profile.rejected[0], /full https URLs/);
+    assert.equal(call("studio-board", ctxA, {}).result.profile.draft, null);
+    const good = call("studio-import", ctxA, {
+      profile: { draft: { displayName: "Imported", links: ["https://example.com/mara"] } },
+    });
+    assert.equal(good.result.buckets.profile.imported, 1);
+    assert.deepEqual(call("studio-board", ctxA, {}).result.profile.draft.links, ["https://example.com/mara"]);
+  });
   it("null optional fields are absent; audience platform id remaps to imported platform", () => {
     const r = call("studio-import", ctxA, {
       content: [{ title: "No Platform Sketch", format: "short", stage: "idea", platform: null, notes: null, scheduledDate: null }],
