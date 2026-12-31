@@ -26,11 +26,12 @@ const ctxA = { actor: { userId: "user_a" }, userId: "user_a" };
 const ctxB = { actor: { userId: "user_b" }, userId: "user_b" };
 
 describe("government.representatives-find (api.congress.gov live)", () => {
-  it("requires CONGRESS_GOV_API_KEY env var", async () => {
+  it("unconfigured representatives lookup refuses plainly, naming no operator key variable", async () => {
     delete process.env.CONGRESS_GOV_API_KEY;
     const r = await call("representatives-find", ctxA, { state: "CA" });
     assert.equal(r.ok, false);
-    assert.match(r.error, /CONGRESS_GOV_API_KEY/);
+    assert.match(r.error, /not configured on this server/);
+    assert.doesNotMatch(r.error, /CONGRESS_GOV_API_KEY/);
   });
 
   it("requires 2-letter state code", async () => {
@@ -273,11 +274,12 @@ describe("government.representatives-find (api.congress.gov live)", () => {
 });
 
 describe("government.bills-list (api.congress.gov live)", () => {
-  it("requires CONGRESS_GOV_API_KEY env var", async () => {
+  it("unconfigured bills lookup refuses plainly, naming no operator key variable", async () => {
     delete process.env.CONGRESS_GOV_API_KEY;
     const r = await call("bills-list", ctxA, {});
     assert.equal(r.ok, false);
-    assert.match(r.error, /CONGRESS_GOV_API_KEY/);
+    assert.match(r.error, /not configured on this server/);
+    assert.doesNotMatch(r.error, /CONGRESS_GOV_API_KEY/);
   });
 
   it("parses Congress.gov bill response", async () => {
@@ -330,11 +332,11 @@ describe("government.alerts-current", () => {
     assert.equal((await call("alerts-current", ctxA, {})).ok, false);
   });
 
-  it("graceful fallback when NWS unreachable", async () => {
+  it("plain refusal when NWS unreachable (no fallback result, no raw error)", async () => {
     const r = await call("alerts-current", ctxA, { lat: 37.77, lng: -122.42 });
-    assert.equal(r.ok, true);
-    assert.deepEqual(r.result.alerts, []);
-    assert.equal(r.result.source, "fallback");
+    assert.equal(r.ok, false);
+    assert.match(r.error, /could not be reached/);
+    assert.doesNotMatch(r.error, /unreachable|network|ECONN|hostname/i);
   });
 });
 
@@ -408,7 +410,7 @@ describe("government.budget-breakdown (real USAspending.gov)", () => {
     assert.doesNotMatch(r.error, /unreachable|network down/);
   });
 
-  it("federal scope surfaces the API's own detail on a 400 instead of a bare status", async () => {
+  it("federal scope refusal is plain and does not echo upstream detail", async () => {
     globalThis.fetch = async () => ({
       ok: false,
       status: 400,
@@ -416,8 +418,8 @@ describe("government.budget-breakdown (real USAspending.gov)", () => {
     });
     const r = await call("budget-breakdown", ctxA, { scope: "federal", year: 2022 });
     assert.equal(r.ok, false);
-    assert.match(r.error, /USAspending reports:/);
-    assert.match(r.error, /Missing required parameter/);
+    assert.match(r.error, /could not be loaded/);
+    assert.doesNotMatch(r.error, /Missing required parameter/);
   });
 
   it("state scope returns error pointing to state open-data portal (no hardcoded table)", async () => {
@@ -665,6 +667,11 @@ describe("government.payments-* (online payment processing)", () => {
           }),
         };
       }
+      if (u === "https://api.stripe.com/v1/refunds" && opts?.method === "POST") {
+        assert.match(String(opts.body), new RegExp(`payment_intent=${piId}`));
+        assert.match(String(opts.body), /reverse_transfer=true/);
+        return { ok: true, json: async () => ({ id: "re_parity", status: "succeeded" }) };
+      }
       throw new Error(`unexpected fetch ${u}`);
     };
     try {
@@ -674,7 +681,7 @@ describe("government.payments-* (online payment processing)", () => {
       assert.equal(conf.ok, true);
       assert.equal(conf.result.payment.status, "succeeded");
       assert.match(conf.result.payment.receiptNumber, /^RCPT-/);
-      const refunded = call("payments-refund", ctxA, { paymentId: co.result.payment.id, reason: "duplicate" });
+      const refunded = await call("payments-refund", ctxA, { paymentId: co.result.payment.id, reason: "duplicate" });
       assert.equal(refunded.result.payment.status, "refunded");
       assert.equal(call("fines-list", ctxA, {}).result.fines.find(x => x.id === f.result.fine.id).paid, false);
     } finally {
@@ -731,18 +738,20 @@ describe("government.voter-registration + elections (election info)", () => {
     assert.equal(call("voter-registration-submit", ctxA, { fullName: "X", residentialAddress: "y", dateOfBirth: "1990-01-01", stateCode: "California" }).ok, false);
   });
 
-  it("elections-upcoming requires GOOGLE_CIVIC_API_KEY", async () => {
+  it("elections-upcoming unconfigured refuses plainly, naming no operator key variable", async () => {
     delete process.env.GOOGLE_CIVIC_API_KEY;
     const r = await call("elections-upcoming", ctxA, {});
     assert.equal(r.ok, false);
-    assert.match(r.error, /GOOGLE_CIVIC_API_KEY/);
+    assert.match(r.error, /not configured on this server/);
+    assert.doesNotMatch(r.error, /GOOGLE_CIVIC_API_KEY/);
   });
 
-  it("polling-place-lookup requires GOOGLE_CIVIC_API_KEY and address", async () => {
+  it("polling-place-lookup unconfigured refuses plainly, naming no operator key variable", async () => {
     delete process.env.GOOGLE_CIVIC_API_KEY;
     const r = await call("polling-place-lookup", ctxA, { address: "1 Main St" });
     assert.equal(r.ok, false);
-    assert.match(r.error, /GOOGLE_CIVIC_API_KEY/);
+    assert.match(r.error, /not configured on this server/);
+    assert.doesNotMatch(r.error, /GOOGLE_CIVIC_API_KEY/);
   });
 });
 
