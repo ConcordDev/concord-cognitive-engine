@@ -246,7 +246,7 @@ describe("Concord Economic System", () => {
 
     it("no coin skim: transfer 0%, cash-out 1% capped", () => {
       assert.equal(FEES.TRANSFER, 0);
-      assert.equal(FEES.TOKEN_PURCHASE, 0.0146); // legacy deposit rate; candidate unruled
+      assert.equal(FEES.TOKEN_PURCHASE, 0.0146); // legacy deposit rate
       assert.equal(FEES.WITHDRAWAL, 0.01);
     });
 
@@ -257,8 +257,8 @@ describe("Concord Economic System", () => {
       assert.equal(net, 94);
     });
 
-    it("royalty payouts carry no Concord skim", () => {
-      assert.equal(FEES.ROYALTY_PAYOUT, 0);
+    it("royalty payouts carry the coin fee", () => {
+      assert.equal(FEES.ROYALTY_PAYOUT, 0.02);
     });
 
     it("emergent transfers are fee-free", () => {

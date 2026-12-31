@@ -99,7 +99,7 @@ export function EconomyDashboard() {
             </div>
           </>
         )}
-        <p className="mt-2 text-[10px] text-zinc-400">Ruled parameters (policy registry{f.policyVersion ? ` ${f.policyVersion}` : ''}); allocation applies only to distributable fee profit, staged by reserve position.</p>
+        <p className="mt-2 text-[10px] text-zinc-400">Current policy{f.policyVersion ? ` (${f.policyVersion})` : ''}.</p>
       </div>
       <div className="rounded-md border border-zinc-800 bg-zinc-950/40 p-3">
         <div className="mb-2 text-xs font-semibold text-zinc-200">Supply</div>

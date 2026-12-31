@@ -51,7 +51,7 @@ describe("FIX-billing-015 values shape (legs 2-4)", () => {
 
 describe("FIX-billing-015 fees leg (ruled policy endpoint, 2026-12-26)", () => {
   it("both /api/economy/fees implementations serve the fees.js model, not the retired schedule", () => {
-    const payload = "fees: FEES, policy: ECONOMIC_POLICY, policyVersion: POLICY_VERSION, platformAccount: PLATFORM_ACCOUNT_ID";
+    const payload = "fees: FEES, policy: PUBLIC_ECONOMIC_POLICY, policyVersion: POLICY_VERSION, platformAccount: PLATFORM_ACCOUNT_ID";
     assert.ok(serverJs.includes(payload), "server.js serves fees + ruled policy");
     assert.ok(routesJs.includes(payload), "economy/routes.js serves the identical payload");
     const idx = serverJs.indexOf('app.get("/api/economy/fees"');

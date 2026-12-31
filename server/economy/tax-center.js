@@ -1,6 +1,5 @@
 // economy/tax-center.js
 // Phase 3-3 — Tax Center + document lifecycle + accountant access.
-// Governing: doc 16 §J/§K, gap audit 17 Phase 3.
 //
 // Invariants:
 //  - One source of truth: position/document totals derive from the
@@ -400,7 +399,7 @@ export function taxCenterPosition(db, ownerId, { taxYear } = {}) {
     missing,
     deadlines: DEADLINES.map((d) => ({ ...d, taxYear: year + (d.monthDay.startsWith("01") ? 1 : 0) })),
     responsibilityMap: REPORTING_RESPONSIBILITY_MAP,
-    disclaimer: "Records infrastructure, not an accountant and no compliance guarantee; obligations counsel-pending.",
+    disclaimer: "Records infrastructure, not an accountant and no compliance guarantee; your obligations may differ.",
     policyVersion: POLICY_VERSION,
   };
 }

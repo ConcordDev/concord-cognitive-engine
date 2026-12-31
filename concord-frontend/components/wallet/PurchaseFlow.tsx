@@ -11,7 +11,7 @@
  * - Handles success/cancel query params on return
  */
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -63,18 +63,25 @@ export function PurchaseFlow({
 }: PurchaseFlowProps) {
   const searchParams = useSearchParams();
   // FIX-sponsorship-006: real-money purchases are gated on the server's
-  // own word — GET /api/economic/config reports stripeEnabled. Until it
+  // own word — GET /api/economic/config reports purchasesOpen. Until it
   // says true, this surface renders a clearly gated state: no amounts,
   // no Stripe copy, no buy path. Fail closed: a failed or malformed
   // check leaves purchases closed, never open.
   const [paymentsState, setPaymentsState] = useState<'checking' | 'open' | 'closed'>('checking');
+  // The server's deposit fee rate, so the summary shows what arrives.
+  const [feeRate, setFeeRate] = useState(0);
   useEffect(() => {
     let alive = true;
     (async () => {
       try {
         const res = await api.get('/api/economic/config');
-        const enabled = (res.data as { stripeEnabled?: unknown } | null)?.stripeEnabled === true;
-        if (alive) setPaymentsState(enabled ? 'open' : 'closed');
+        const config = res.data as { purchasesOpen?: unknown; fees?: { tokenPurchase?: unknown } } | null;
+        const rate = config?.fees?.tokenPurchase;
+        // No fee rate means no honest price to show, so stay closed.
+        const open = config?.purchasesOpen === true && typeof rate === 'number' && rate >= 0 && rate < 1;
+        if (!alive) return;
+        if (open) setFeeRate(rate);
+        setPaymentsState(open ? 'open' : 'closed');
       } catch {
         if (alive) setPaymentsState('closed');
       }
@@ -94,6 +101,12 @@ export function PurchaseFlow({
     Number.isInteger(effectiveAmount) &&
     effectiveAmount >= MIN_PURCHASE &&
     effectiveAmount <= MAX_PURCHASE;
+  const depositFee = Math.round(effectiveAmount * feeRate * 100) / 100;
+
+  // Callers pass inline callbacks. Held in a ref so a caller that re-renders
+  // on success does not run the effect, and itself, again.
+  const onSuccessRef = useRef(onSuccess);
+  useEffect(() => { onSuccessRef.current = onSuccess; }, [onSuccess]);
 
   // Handle return from Stripe Checkout via query params
   useEffect(() => {
@@ -103,11 +116,11 @@ export function PurchaseFlow({
 
     if (success === 'true' && tokens) {
       setFlowState('success');
-      onSuccess?.(parseInt(tokens, 10));
+      onSuccessRef.current?.(parseInt(tokens, 10));
     } else if (canceled === 'true') {
       setFlowState('canceled');
     }
-  }, [searchParams, onSuccess]);
+  }, [searchParams]);
 
   // Handle custom amount input
   const handleCustomChange = useCallback((value: string) => {
@@ -181,12 +194,10 @@ export function PurchaseFlow({
           >
             <CheckCircle2 className="w-16 h-16 mx-auto text-neon-green" />
           </motion.div>
-          <h3 className={ds.heading2}>Purchase Complete!</h3>
+          <h3 className={ds.heading2}>Payment sent</h3>
           <p className="text-gray-400">
-            <span className="text-neon-green font-mono font-bold text-lg">
-              {Number(tokens || 0).toLocaleString()} CC
-            </span>{' '}
-            have been added to your wallet.
+            Your {Number(tokens || 0).toLocaleString()} CC purchase, less the deposit fee, will
+            appear in your wallet once Stripe confirms it. This usually takes a few seconds.
           </p>
           <button
             onClick={() => {
@@ -401,10 +412,18 @@ export function PurchaseFlow({
                   <span className="text-sm text-gray-400">Exchange Rate</span>
                   <span className="font-mono text-gray-300">1 CC = $1.00</span>
                 </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-sm text-gray-400">Deposit fee ({(feeRate * 100).toFixed(2)}%)</span>
+                  <span className="font-mono text-gray-300">-{depositFee.toFixed(2)} CC</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-sm text-gray-400">You receive</span>
+                  <span className="font-mono text-white">{(effectiveAmount - depositFee).toFixed(2)} CC</span>
+                </div>
                 <div className="border-t border-lattice-border pt-2">
                   <div className="flex items-center justify-between">
                     <span className="text-sm font-medium text-white">
-                      Total
+                      You pay
                     </span>
                     <span className="font-mono text-lg font-bold text-neon-green flex items-center gap-1">
                       <DollarSign className="w-4 h-4" />

@@ -131,23 +131,23 @@ describe("royalty engine — ruled quote", () => {
 });
 
 describe("royalty engine — settlement", () => {
-  it("distributeRoyalties pays gen0 on net: $100 sale -> aria $19.74", () => {
+  it("distributeRoyalties pays gen0 on net: $100 sale -> aria $19.74 less the coin fee", () => {
     lineage("child", "parent", "vex", "aria");
     const r = cascade.distributeRoyalties(db, {
       contentId: "child", transactionAmount: 100,
       sourceTxId: "tx1", buyerId: "buyer", sellerId: "vex",
     });
     assert.ok(r.ok, JSON.stringify(r));
-    assert.equal(bal("aria"), 1974);
+    assert.equal(bal("aria"), 1935);
     assert.equal(bal("vex"), -1974);
-    assert.equal(bal("__PLATFORM__"), 0);
+    assert.equal(bal("__PLATFORM__"), 39);
     const row = db.prepare(
       "SELECT metadata_json FROM economy_ledger WHERE to_user_id='aria'").get();
     assert.equal(JSON.parse(row.metadata_json).role, "royalty");
     assert.ok(JSON.parse(row.metadata_json).policyVersion);
   });
 
-  it("micro-royalties accrue below $1, credit at >= $1, fee 0", () => {
+  it("micro-royalties accrue below $1 free, one fee when credited at >= $1", () => {
     lineage("child", "parent", "vex", "aria");
     const r1 = cascade.distributeRoyalties(db, {
       contentId: "child", transactionAmount: 4,
@@ -161,9 +161,9 @@ describe("royalty engine — settlement", () => {
       sourceTxId: "tx-micro-2", buyerId: "buyer", sellerId: "vex",
     });
     assert.ok(r2.ok, JSON.stringify(r2));
-    assert.equal(bal("aria"), 156, "accrued total credits once >= $1");
+    assert.equal(bal("aria"), 153, "accrued total credits once >= $1");
     assert.equal(engine.getRoyaltyAccrual(db, "aria").accruedCents, 0);
-    assert.equal(bal("__PLATFORM__"), 0);
+    assert.equal(bal("__PLATFORM__"), 3, "one fee on the 156 credited together");
   });
 
   it("refund reverses accrued first, then future-earnings offset", () => {
@@ -184,17 +184,17 @@ describe("royalty engine — settlement", () => {
       contentId: "child", transactionAmount: 100,
       sourceTxId: "tx-refund-2", buyerId: "buyer", sellerId: "vex",
     });
-    assert.equal(bal("aria"), 1974);
+    assert.equal(bal("aria"), 1935);
     const rev2 = engine.reverseRoyalties(db, { sourceTxId: "tx-refund-2", reason: "chargeback" });
     assert.ok(rev2.ok, JSON.stringify(rev2));
     assert.equal(rev2.offsetCents, 1974);
-    assert.equal(bal("aria"), 1974, "no cash clawback except fraud");
+    assert.equal(bal("aria"), 1935, "no cash clawback except fraud");
     // Next royalty is applied to the offset, not credited to aria.
     cascade.distributeRoyalties(db, {
       contentId: "child", transactionAmount: 100,
       sourceTxId: "tx-refund-3", buyerId: "buyer", sellerId: "vex",
     });
-    assert.equal(bal("aria"), 1974);
+    assert.equal(bal("aria"), 1935);
     assert.equal(engine.getRoyaltyOffset(db, "aria").offsetCents, 0);
   });
 

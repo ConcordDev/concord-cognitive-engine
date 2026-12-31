@@ -1,6 +1,6 @@
 /**
- * Display mirror of server/economy/policy-registry.js (owner rulings
- * 2026-12-26, policy economy-policy-2026-12-26-v1). The server registry
+ * Display mirror of server/economy/policy-registry.js (policy
+ * economy-policy-2026-12-31-v2). The server registry
  * is the single source and settlement truth; these constants exist so
  * frontend quotes equal settlement before/without a server payload.
  * Pinned against the registry by
@@ -8,11 +8,11 @@
  * A parameter change is a new policy version on the server first.
  */
 export const ECONOMIC_POLICY_MIRROR = {
-  policyVersion: 'economy-policy-2026-12-26-v1',
+  policyVersion: 'economy-policy-2026-12-31-v2',
   marketplaceRate: 0.06, // 6% flat total, every rail; creator keeps 94%
   creatorShareRate: 0.94,
   transferRate: 0, // typed circulation 0%; plain P2P disabled at launch
-  royaltyRate: 0, // royalties pay out fee-free; Concord keeps only the 6%
+  royaltyRate: 0.02, // coin fee, taken when a royalty is credited
   cashOutRate: 0.01, // 1% of earned cash-out…
   cashOutFeeCap: 25, // …capped at $25
   minWithdrawCoins: 5, // $5 external withdrawal minimum

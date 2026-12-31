@@ -14,7 +14,7 @@ import express from "express";
 import Database from "better-sqlite3";
 import { registerEconomyRoutes } from "../economy/routes.js";
 import { FEES, PLATFORM_ACCOUNT_ID } from "../economy/fees.js";
-import { ECONOMIC_POLICY, POLICY_VERSION } from "../economy/policy-registry.js";
+import { PUBLIC_ECONOMIC_POLICY, POLICY_VERSION } from "../economy/policy-registry.js";
 
 let server;
 let base;
@@ -45,7 +45,7 @@ describe("GET /api/economy/fees", () => {
     assert.deepEqual(body.fees, FEES);
     assert.equal(body.fees.MARKETPLACE_PURCHASE, 0.06);
     assert.equal(body.fees.TRANSFER, 0);
-    assert.equal(body.fees.ROYALTY_PAYOUT, 0);
+    assert.equal(body.fees.ROYALTY_PAYOUT, 0.02);
     assert.equal(body.fees.WITHDRAWAL, 0.01);
     assert.equal(body.platformAccount, PLATFORM_ACCOUNT_ID);
   });
@@ -56,7 +56,10 @@ describe("GET /api/economy/fees", () => {
     const body = await res.json();
     assert.ok(body.policy, "policy must be present — its absence dashed the dashboard");
     assert.equal(body.policyVersion, POLICY_VERSION);
-    assert.deepEqual(body.policy, JSON.parse(JSON.stringify(ECONOMIC_POLICY)));
+    assert.deepEqual(body.policy, JSON.parse(JSON.stringify(PUBLIC_ECONOMIC_POLICY)));
+    // Signed-out visitors get customer-facing terms only.
+    assert.deepEqual(Object.keys(body.policy).sort(), ["allocation", "cashOut", "marketplace", "royalty", "version"]);
+    assert.ok(Object.values(body.policy.royalty).every((v) => typeof v === "number"));
     const stages = body.policy.allocation.stages;
     assert.deepEqual(stages.map((s) => s.id), ["bootstrap", "growth", "mature"]);
     for (const s of stages) {

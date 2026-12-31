@@ -1,6 +1,6 @@
 // server/tests/economy/coin-p0-withdraw-route.test.js
 //
-// COIN_MONEY_SPEC P0 #1 (R7, closed loop on the live route). server.js used
+// P0, closed loop on the live route. server.js used
 // to register its own POST /api/economy/withdraw before the economy routes,
 // so it won: it checked only the total balance and never asked whether the
 // coin was earned, which let bought coin be cashed out. The live route must be

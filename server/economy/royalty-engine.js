@@ -1,14 +1,13 @@
 // economy/royalty-engine.js
-// THE royalty engine (Phase 2a-3, owner rulings 2026-12-26; governing
-// doc 16 §3 + amendment A, parameters 15-PARAMETER-SPEC.md).
+// THE royalty engine (parameters: policy-registry.js).
 //
 // Every rail quotes and settles royalties through here — the DTU
 // lineage cascade, the creative-marketplace derivative cascade, the
 // server macro rail, and emergent/Concord-produced content. There is
-// no second cascade and no Concord royalty keep: Concord's take on a
-// sale is the 6% marketplace fee and nothing else.
+// no second cascade. Royalties are paid as earned coin, so the coin fee
+// applies when one is credited; it is booked as its own FEE row.
 //
-// Ruled spec:
+// Spec:
 //  - Base = net proceeds after the 6% marketplace fee.
 //  - Generation n rate = max(21% / 2^n, 0.05%) of net, n=0 is the
 //    directly cited creator(s), max depth 50.
@@ -20,7 +19,8 @@
 //    registration and immutable).
 //  - Emergent pool 100% to cited humans.
 //  - Micro-royalties accrue per creator, credit balance at >= $1,
-//    never expire, payout fee 0. The $5 minimum is external
+//    never expire. The payout fee is taken once, on the amount
+//    credited, so small shares are not lost to rounding. The $5 minimum is external
 //    withdrawal only (withdrawals.js).
 //  - Integer cents, largest-remainder allocation, remainder to seller.
 //  - Refund/chargeback reverses accrued/unpaid first, then future
@@ -35,7 +35,7 @@
 import { randomUUID } from "crypto";
 import {
   ECONOMIC_POLICY, POLICY_VERSION, royaltyRateForGeneration,
-  marketplaceFeeCents,
+  marketplaceFeeCents, royaltyPayoutFeeCents,
 } from "./policy-registry.js";
 import { recordTransactionBatch, generateTxId } from "./ledger.js";
 import { PLATFORM_ACCOUNT_ID } from "./fees.js";
@@ -189,7 +189,7 @@ export function quoteRoyalties(opts = {}) {
     sellerCents: netCents - allocatedCents,
     seller: dollars(netCents - allocatedCents),
     capBinds: sumRates > R.poolCapRate,
-    concordRoyaltyCents: 0, // Concord keeps only the 6% marketplace fee
+    concordRoyaltyCents: 0, // Concord is never a royalty recipient
     allocations,
     policyVersion: POLICY_VERSION,
   };
@@ -312,6 +312,19 @@ function releaseAccruedAllocations(db, recipientId, releasedCents) {
   }
 }
 
+// The payout fee as its own row, credited to the platform account. The
+// royalty row's net is already reduced by it, so the pair conserves.
+function payoutFeeEntry(entry, feeCents) {
+  return {
+    id: generateTxId(), type: "FEE",
+    from: null, to: PLATFORM_ACCOUNT_ID,
+    amount: dollars(feeCents), fee: 0, net: dollars(feeCents),
+    status: "complete", refId: entry.refId,
+    metadata: { ...entry.metadata, role: "fee", sourceType: "ROYALTY_PAYOUT" },
+    requestId: entry.requestId, ip: entry.ip,
+  };
+}
+
 function setAccrual(db, recipientId, valueCents) {
   db.prepare(`
     INSERT INTO royalty_accruals (recipient_id, accrued_cents, updated_at)
@@ -334,7 +347,8 @@ function setAccrual(db, recipientId, valueCents) {
  * Per allocation, in order: future-earnings offset repayment first,
  * escrow for invalid recipients, micro-accrual below $1 (pool held in
  * the accrual account, never expires), balance credit at >= $1
- * cumulative (releasing prior accrual), payout fee 0.
+ * cumulative (releasing prior accrual). The payout fee comes off the
+ * credited amount only, never off accrued, escrowed or offset cents.
  *
  * ledgerMode "external": state still updates, but the caller writes
  * the payment legs itself (music settleMusic); returned payouts carry
@@ -361,7 +375,7 @@ function settleRoyaltyAllocationsInner(db, {
   const payouts = [];
   const from = debitSeller ? (sellerId || PLATFORM_ACCOUNT_ID) : null;
 
-  const pushEntry = ({ to, amountCents, entryRole, allocation, extra = {} }) => {
+  const pushEntry = ({ to, amountCents, feeCents = 0, entryRole, allocation, extra = {} }) => {
     if (amountCents <= 0) return null;
     const entry = {
       id: generateTxId(),
@@ -369,8 +383,8 @@ function settleRoyaltyAllocationsInner(db, {
       from: extra.from !== undefined ? extra.from : from,
       to,
       amount: dollars(amountCents),
-      fee: 0,
-      net: dollars(amountCents),
+      fee: dollars(feeCents),
+      net: dollars(amountCents - feeCents),
       status: "complete",
       refId: royaltyRefId,
       metadata: {
@@ -382,6 +396,7 @@ function settleRoyaltyAllocationsInner(db, {
       requestId, ip,
     };
     entries.push(entry);
+    if (feeCents > 0) entries.push(payoutFeeEntry(entry, feeCents));
     return entry;
   };
 
@@ -397,6 +412,8 @@ function settleRoyaltyAllocationsInner(db, {
     for (const a of group) {
       let remaining = a.amountCents;
       const parts = { credited: 0, accrued: 0, escrow: 0, offset: 0 };
+      let payoutFeeCents = 0; // on this allocation's own credited cents
+      let releaseFeeCents = 0; // on earlier accrual released with it
       const legs = [];
 
       if (a.escrow) {
@@ -429,8 +446,15 @@ function settleRoyaltyAllocationsInner(db, {
           const priorAccrued = accrualCents(db, a.recipientId);
           if (priorAccrued + remaining >= MICRO_ACCRUAL_THRESHOLD_CENTS) {
             parts.credited = remaining;
-            legs.push({ target: a.recipientId, amountCents: remaining, kind: "credited" });
-            pushEntry({ to: a.recipientId, amountCents: remaining, entryRole: role, allocation: a });
+            payoutFeeCents = royaltyPayoutFeeCents(remaining);
+            legs.push({ target: a.recipientId, amountCents: remaining - payoutFeeCents, kind: "credited" });
+            if (payoutFeeCents > 0) {
+              legs.push({ target: PLATFORM_ACCOUNT_ID, amountCents: payoutFeeCents, kind: "payout_fee" });
+            }
+            pushEntry({
+              to: a.recipientId, amountCents: remaining, feeCents: payoutFeeCents,
+              entryRole: role, allocation: a,
+            });
             if (priorAccrued > 0) {
               // Release the accrual: debit the accrual account, credit
               // the creator — bounded by what the account actually
@@ -439,9 +463,11 @@ function settleRoyaltyAllocationsInner(db, {
               const released = Math.min(priorAccrued,
                 availableCents(db, ROYALTY_ACCRUAL_ACCOUNT_ID, entries));
               if (released > 0) {
-                legs.push({ target: a.recipientId, amountCents: released, kind: "accrual_release", fromAccrual: true });
+                // One fee on everything credited now, split across its rows.
+                releaseFeeCents = royaltyPayoutFeeCents(remaining + released) - payoutFeeCents;
+                legs.push({ target: a.recipientId, amountCents: released - releaseFeeCents, kind: "accrual_release", fromAccrual: true });
                 pushEntry({
-                  to: a.recipientId, amountCents: released, entryRole: role,
+                  to: a.recipientId, amountCents: released, feeCents: releaseFeeCents, entryRole: role,
                   allocation: a,
                   extra: { from: ROYALTY_ACCRUAL_ACCOUNT_ID, metadata: { accrualRelease: true } },
                 });
@@ -487,8 +513,10 @@ function settleRoyaltyAllocationsInner(db, {
         accruedCents: parts.accrued,
         escrowCents: parts.escrow,
         offsetCents: parts.offset,
-        fee: 0,
-        net: a.amount,
+        payoutFeeCents,
+        releaseFeeCents,
+        fee: dollars(payoutFeeCents),
+        net: dollars(a.amountCents - payoutFeeCents),
         legs,
         // Primary payment target for external-ledger callers.
         paymentTarget: legs.find(l => !l.fromAccrual)?.target ?? a.recipientId,
@@ -516,6 +544,7 @@ function settleRoyaltyAllocationsInner(db, {
     accruedCents: payouts.reduce((s, p) => s + p.accruedCents, 0),
     escrowCents: payouts.reduce((s, p) => s + p.escrowCents, 0),
     offsetCents: payouts.reduce((s, p) => s + p.offsetCents, 0),
+    payoutFeeCents: payouts.reduce((s, p) => s + p.payoutFeeCents + p.releaseFeeCents, 0),
     payouts,
     entries,
     transactionCount: results.length,
@@ -684,11 +713,14 @@ function claimRoyaltyEscrowInner(db, { recipientId, claimTo = null, actorId = nu
   if (total <= 0) return { ok: true, claimedCents: 0, unfundedEscrowCents: escrowed };
   const priorAccrued = accrualCents(db, target);
   const creditNow = priorAccrued + total >= MICRO_ACCRUAL_THRESHOLD_CENTS;
+  // The fee follows the credit: a claim that only accrues is charged later.
+  const claimFeeCents = creditNow ? royaltyPayoutFeeCents(total) : 0;
+  let releaseFeeCents = 0;
   const entries = [{
     id: generateTxId(), type: "ROYALTY_PAYOUT",
     from: ROYALTY_ESCROW_ACCOUNT_ID,
     to: creditNow ? target : ROYALTY_ACCRUAL_ACCOUNT_ID,
-    amount: dollars(total), fee: 0, net: dollars(total),
+    amount: dollars(total), fee: dollars(claimFeeCents), net: dollars(total - claimFeeCents),
     status: "complete", refId: `royalty_escrow_claim:${recipientId}`,
     metadata: {
       role: creditNow ? "royalty" : "royalty_accrual", recipientId,
@@ -696,17 +728,21 @@ function claimRoyaltyEscrowInner(db, { recipientId, claimTo = null, actorId = nu
       claimAuthorized: adminClaim && !selfClaim,
     },
   }];
+  if (claimFeeCents > 0) entries.push(payoutFeeEntry(entries[0], claimFeeCents));
   if (creditNow && priorAccrued > 0) {
     const released = Math.min(priorAccrued,
       availableCents(db, ROYALTY_ACCRUAL_ACCOUNT_ID, entries));
     if (released > 0) {
-      entries.push({
+      releaseFeeCents = royaltyPayoutFeeCents(total + released) - claimFeeCents;
+      const release = {
         id: generateTxId(), type: "ROYALTY_PAYOUT",
         from: ROYALTY_ACCRUAL_ACCOUNT_ID, to: target,
-        amount: dollars(released), fee: 0, net: dollars(released),
+        amount: dollars(released), fee: dollars(releaseFeeCents), net: dollars(released - releaseFeeCents),
         status: "complete", refId: `royalty_escrow_claim:${recipientId}`,
         metadata: { role: "royalty", recipientId, accrualRelease: true },
-      });
+      };
+      entries.push(release);
+      if (releaseFeeCents > 0) entries.push(payoutFeeEntry(release, releaseFeeCents));
       releaseAccruedAllocations(db, target, released);
     }
     setAccrual(db, target, priorAccrued - released);
@@ -741,6 +777,7 @@ function claimRoyaltyEscrowInner(db, { recipientId, claimTo = null, actorId = nu
   }
   return {
     ok: true, claimedCents: total, credited: creditNow,
+    payoutFeeCents: claimFeeCents + releaseFeeCents,
     accruedCents: creditNow ? 0 : total,
     ...(total < escrowed ? { unfundedEscrowCents: escrowed - total } : {}),
   };

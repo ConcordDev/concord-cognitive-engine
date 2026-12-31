@@ -169,14 +169,14 @@ describe("money-gate", () => {
     assert.equal(bought.sellerNet, 47);
   });
 
-  it("fee figures are the ruled 2026-12-26 parameters", () => {
+  it("fee figures match the policy registry", () => {
     assert.equal(MARKETPLACE_FEE_RATE, 0.06);
-    assert.equal(FEES.TOKEN_PURCHASE, 0.0146); // legacy deposit rate, candidate unruled
+    assert.equal(FEES.TOKEN_PURCHASE, 0.0146); // legacy deposit rate
     assert.equal(FEES.TRANSFER, 0);
     assert.equal(FEES.WITHDRAWAL, 0.01);
     assert.equal(FEES.MARKETPLACE_PURCHASE, 0.06);
     assert.equal(FEES.EMERGENT_TRANSFER, 0);
-    assert.equal(FEES.ROYALTY_PAYOUT, 0);
+    assert.equal(FEES.ROYALTY_PAYOUT, 0.02);
     assert.equal(FEES.musicDistribution, 0.06);
     assert.equal(FEES.artDistribution, 0.06);
     assert.deepEqual(
@@ -186,13 +186,13 @@ describe("money-gate", () => {
     assert.deepEqual(calculateFee("MARKETPLACE_PURCHASE", 100), { fee: 6, net: 94, rate: 0.06 });
     assert.deepEqual(calculateFee("WITHDRAWAL", 94), { fee: 0.94, net: 93.06, rate: 0.01 });
 
-    // Brief data projects the ruled registry.
-    assert.equal(FEE_RAIL_BRIEF.status, "ruled_2026-12-26");
+    // Brief data projects the registry.
+    assert.equal(FEE_RAIL_BRIEF.status, "active");
     assert.equal(FEE_RAIL_BRIEF.policyVersion, POLICY_VERSION);
     assert.equal(FEE_RAIL_BRIEF.marketplaceRate, 0.06);
     assert.equal(FEE_RAIL_BRIEF.royalty.initialRate, 0.21);
     assert.equal(FEE_RAIL_BRIEF.royalty.floorRate, 0.0005);
     assert.equal(FEE_RAIL_BRIEF.royalty.maxDepth, 50);
-    assert.equal(FEE_RAIL_BRIEF.depositCandidate.status, "candidate_not_approved");
+    assert.equal(FEE_RAIL_BRIEF.depositCandidate.status, "not_active");
   });
 });

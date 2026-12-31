@@ -1,6 +1,6 @@
 // economy/compute-metering.js
-// Phase 4-3 — compute/API metering for orgs/commercial agents.
-// Governing: doc 16 §2.3 — routing 5% of routed usage bill, provider
+// Compute/API metering for orgs/commercial agents.
+// Routing 5% of routed usage bill, provider
 // cost at cost, BYOK 0%, caps + visible metering + authorization
 // before billable usage, individuals never charged for compute.
 //

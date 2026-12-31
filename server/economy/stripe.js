@@ -1130,7 +1130,7 @@ export async function processStripeWithdrawal(db, { withdrawalId, requestId, ip 
   // Founder money switch: no Connect payout while money is off, however
   // Stripe is configured. The withdrawal stays approved, coin untouched.
   if (!moneyLive()) {
-    return { ok: false, error: "money_off", message: "Payouts are not live yet; money switches on only by founder ruling (CONCORD_MONEY_LIVE=1)." };
+    return { ok: false, error: "money_off", message: "Payouts are not live yet." };
   }
 
   // Get withdrawal record

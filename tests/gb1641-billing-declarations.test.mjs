@@ -21,12 +21,15 @@ const ROOT = process.env.GB1641_DIR
 const bw = fs.readFileSync(path.join(ROOT, "concord-frontend/components/billing/BillingWorkbench.tsx"), "utf8");
 
 describe("GB-1641 — the billing declarations are restored, the tiers stay retired", () => {
-  it("all five declarations are present in their original form", () => {
-    assert.ok(bw.includes("const tokenPackages: TokenPackage[] = config?.tokenPackages || [];"));
+  it("the declarations still in use are present in their original form", () => {
     assert.ok(bw.includes("const transactions: Transaction[] = useMemo(() => historyData?.transactions || [], [historyData]);"));
     assert.ok(bw.includes("const usageByDay = useMemo(() => {"));
     assert.ok(bw.includes("const maxUsage = Math.max(...usageByDay.map((d) => d.value), 1);"));
     assert.ok(bw.includes("const topConsumers = useMemo(() => {"));
+  });
+  it("coins are bought through the one shared form, never a second price list", () => {
+    assert.ok(bw.includes("<PurchaseFlow"));
+    assert.ok(!bw.includes("tokenPackages"));
   });
   it("the retired tier machinery stays out", () => {
     assert.ok(!bw.includes("subscribeMutation"), "the subscription mutation must not return");

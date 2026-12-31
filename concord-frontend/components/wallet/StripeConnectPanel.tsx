@@ -29,8 +29,8 @@ import { ds } from '@/lib/design-system';
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
-const MIN_WITHDRAWAL = 5; // ruled 2026-12-26: $5 minimum
-const PLATFORM_FEE_PERCENT = 1; // ruled cash-out 1% capped $25 (display mirror)
+const MIN_WITHDRAWAL = 5; // $5 minimum
+const PLATFORM_FEE_PERCENT = 1; // cash-out 1% capped $25 (display mirror)
 const PLATFORM_FEE_CAP = 25;
 
 // ── Types ────────────────────────────────────────────────────────────────────

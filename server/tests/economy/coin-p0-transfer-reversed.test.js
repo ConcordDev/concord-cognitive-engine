@@ -1,5 +1,5 @@
 /**
- * P0 (treasury audit item 2; docs/COIN_MONEY_SPEC.md "Old: Connect webhook"
+ * P0 ("Old: Connect webhook"
  * row): Stripe no longer sends transfer.paid / transfer.failed for Connect
  * transfers. A payout transfer that comes back arrives as transfer.reversed;
  * a creator's bank payout failing is payout.failed on the Connect endpoint.

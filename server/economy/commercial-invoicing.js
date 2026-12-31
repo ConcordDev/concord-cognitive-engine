@@ -1,16 +1,12 @@
 // economy/commercial-invoicing.js
-// Phase 4-1 — org/workspace accounts + Concord Box invoicing.
-// Governing: doc 16 §2.2 (Box contract cash) + §I (business OS, two
-// modes, no recurring Concord subscription) + §E (compensating
-// entries) + §K (records export, tax IDs never held here).
+// Org/workspace accounts + Concord Box invoicing.
 //
 // Invariants:
 //  - Individuals are free always: no individual billing account.
 //  - No Concord subscription line can be quoted, for anyone. Box
 //    maintenance is an optional scoped service agreement.
 //  - Hardware is customer-owned: named on the quote as an excluded
-//    pass-through line at 0, never inside Concord's total (§G: Box
-//    $1,500 is gross contract revenue, not profit).
+//    pass-through line at 0, never inside Concord's total.
 //  - Money OFF: a real payment record refuses money_off; only an
 //    explicit Stripe test-fixture shape records (test mode, no keys,
 //    no live charge). Corrections are compensating reversal rows;
@@ -18,7 +14,7 @@
 //  - Merchant-of-record / direct-vs-destination / funds control are
 //    explicit per billing mode on every org, quote, invoice, export.
 //  - Integer cents everywhere; tax is never computed here (explicit
-//    caller-stated taxCents with basis only, Phase 4-2 register);
+//    caller-stated taxCents with basis only);
 //    milestone invoices carry their share of stated tax + basis.
 //  - Audit 1: maintenance rollover is period-bound (one sequential
 //    period at a time, inside a recorded term/end — total minutes
@@ -655,7 +651,7 @@ export function addOrgMember(db, { orgId, actorId, userId, role } = {}) {
 // maintenance agreement, a deliverable plan, or travel/project/
 // work pricing with a service/project modifier. Box install/
 // personalization/appointment/maintenance and enterprise cluster/
-// maintenance lines are built by their own ruled flows, never
+// maintenance lines are built by their own flows, never
 // relabelled by hand. Default-deny: an unknown head noun or bare
 // noun phrase with no service structure refuses named
 // (manual_line_service_structure_required; known subscription/
@@ -2990,7 +2986,7 @@ export function createQuote(db, { orgId, actorId, kind = "manual", lines, terms 
   if (!isCents(taxCents)) return fail("tax_must_be_integer_cents");
   if (taxCents > 0 && !taxBasis) {
     return fail("tax_basis_required", {
-      message: "Tax is never computed here; state the basis (jurisdiction/exemption register, Phase 4-2).",
+      message: "Tax is never computed here; state the basis (jurisdiction/exemption register).",
     });
   }
   const quote = insertQuote(db, { org: access.org, actorId, kind, lines, terms, taxCents, taxBasis });
@@ -3251,7 +3247,7 @@ export function recordInvoicePayment(db, {
     // money_off; even with the gate on, a non-fixture payment refuses
     // until a verified live rail is built and activated (Gate 5).
     return fail(moneyLive(env) ? "live_payment_not_wired_phase4" : "money_off", {
-      message: "Commercial payments are not live; only Stripe test-fixture shapes record in Phase 4.",
+      message: "Commercial payments are not live; only Stripe test-fixture shapes are recorded.",
     });
   }
   if (testFixture && !isTestShape) return fail("invalid_test_fixture_shape");
@@ -3373,7 +3369,7 @@ export function exportOrgRecords(db, { orgId, actorId } = {}) {
 // Audit 2 Q3 + Audit 3 R3: maintenance minutes are paid scope, never
 // caller-chosen free term. A standalone agreement binds to a manual
 // maintenance quote/invoice with payment evidence, term derived
-// from paid months at the ruled $200/mo (a smaller caller term
+// from paid months at the monthly rate (a smaller caller term
 // cannot lose a paid month; later payment extends the term). A Box
 // agreement is created on acceptance with paidMonths 0 and is not
 // spendable until payment evidence covers the period. Net paid
@@ -3452,7 +3448,7 @@ function shapeAgreement(db, row) {
 }
 
 // Maintenance scope inside a quote: Box maintenance line, or a manual
-// maintenance-agreement line priced at the ruled monthly rate.
+// maintenance-agreement line priced at the policy monthly rate.
 function maintenanceScope(lines) {
   let months = 0, amountCents = 0, otherCents = 0, isBox = false;
   for (const line of lines || []) {

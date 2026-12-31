@@ -1,5 +1,5 @@
 /**
- * P0 (docs/COIN_MONEY_SPEC.md R2/D11, test 2): 1 coin = $1, a $5 minimum
+ * P0: 1 coin = $1, a $5 minimum
  * purchase, and $2,000 per user per rolling 24h counting completed and
  * still-open checkout sessions. Replaces the 100,000-coin single-checkout
  * limit, the routes' 1..1,000,000 range and lib/stripe.js's

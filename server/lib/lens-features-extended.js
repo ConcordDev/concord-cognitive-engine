@@ -22,7 +22,7 @@ export const UNIVERSAL_FEATURES = Object.freeze([
   f("dtu_compression", "DTU Compression", "Content auto-compresses into Megas and Hypers", "infrastructure", ["dtu", "mega_dtu", "hyper_dtu"]),
   f("citation_tracking", "Citation Tracking", "Automatic attribution and royalty flow", "economy", ["citation_royalties"]),
   f("preview_system", "Preview System", "Appropriate preview for each content type", "marketplace", ["dtu_marketplace"]),
-  f("94_pct_creator_share", "94% Creator Share", "Ruled 2026-12-26: 6% marketplace fee, 94% creator pool", "economy", ["concord_coin", "invariant"]),
+  f("94_pct_creator_share", "94% Creator Share", "6% marketplace fee, 94% creator pool", "economy", ["concord_coin", "invariant"]),
   f("no_favoritism", "No Favoritism", "Code-enforced meritocracy, zero paid promotion", "governance", ["invariant"]),
   f("no_data_selling", "No Data Selling", "User data belongs to user as DTUs", "safety", ["invariant"]),
   f("offline_access", "Offline Access", "All owned content available offline", "infrastructure", ["dtu"]),

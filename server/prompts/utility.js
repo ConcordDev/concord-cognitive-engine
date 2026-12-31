@@ -65,7 +65,7 @@ Atomic transactions. Economy operations. File operations. Complete or rollback. 
   // Marketplace awareness
   if (marketplace_mode) {
     parts.push(`MARKETPLACE AWARENESS:
-• Apply economic model constraints: 6% marketplace fee flat total on sales (creator pool 94% before royalties); typed circulation and royalty payouts fee-free; plain P2P disabled; earned cash-out 1% capped $25, $5 minimum.
+• Apply economic model constraints: 6% marketplace fee flat total on sales (creator pool 94% before royalties); typed circulation fee-free; royalty payouts carry the coin fee; plain P2P disabled; earned cash-out 1% capped $25, $5 minimum.
 • Royalty cascade implications: derivatives trigger royalties to cited creators (21% of net halving per generation, 0.05% floor, pool cap 30% of net).
 • Content type classification: DTU, mega, hyper, music, art, document, code.`);
   }

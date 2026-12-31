@@ -1,6 +1,6 @@
 // server/tests/economy/coin-p0-legacy-market-buy.test.js
 //
-// COIN_MONEY_SPEC P0 (R7, test 21). The legacy POST
+// The legacy POST
 // /api/economic/marketplace/buy debited whichever wallet body.odId named and
 // paid the seller through the in-memory wallet as a TRANSFER, so the sale
 // never counted as earned. The actor-identity guard refuses a foreign odId in
