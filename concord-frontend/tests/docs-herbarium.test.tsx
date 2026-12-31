@@ -140,17 +140,23 @@ describe('Docs Herbarium', () => {
     lensRunMock.mockImplementation((spec: any) => Promise.resolve({
       data: { ok: true, result: spec?.action === 'herb-page' ? (spec.input.id === 'pg2' ? detail2 : detail) : board2 },
     }));
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const confirmSpy = vi.spyOn(window, 'confirm');
     render(<Herbarium />);
     await screen.findByText(/1 spaces · 1 pages/);
     fireEvent.change(screen.getByLabelText('Block 1 text'), { target: { value: 'Dirty draft wording' } });
     fireEvent.click(screen.getAllByRole('button', { name: /Second page/ })[0]);
-    expect(confirmSpy).toHaveBeenCalled();
+    // Asks in place, not with a browser dialog; Keep editing keeps the draft and the page.
+    const ask = screen.getByRole('alertdialog', { name: 'Unsaved edits' });
+    expect(ask).toHaveTextContent(/Opening another page would discard them/);
+    fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(screen.getByLabelText('Block 1 text')).toHaveValue('Dirty draft wording');
     expect(screen.getByDisplayValue('Soil survey')).toBeInTheDocument();
-    confirmSpy.mockReturnValue(true);
+    // Discard edits goes on to the other page.
     fireEvent.click(screen.getAllByRole('button', { name: /Second page/ })[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'Discard edits' }));
     expect(await screen.findByDisplayValue('Second page')).toBeInTheDocument();
+    expect(confirmSpy).not.toHaveBeenCalled();
     confirmSpy.mockRestore();
   });
 

@@ -139,14 +139,16 @@ export default function Herbarium() {
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty]);
 
-  const confirmDiscard = useCallback((what: string) => {
+  // Unsaved wording is never dropped silently. Instead of a browser dialog,
+  // the page asks in place: keep editing (the default), or discard and go on.
+  const [pendingDiscard, setPendingDiscard] = useState<{ what: string; proceed: () => void } | null>(null);
+  const confirmDiscard = useCallback((what: string, proceed: () => void) => {
     if (!dirty) return true;
-    return window.confirm(
-      `You have unsaved edits in this editor — they are not stored yet. ${what} would discard them. Save the page first to keep them. Discard the unsaved edits?`,
-    );
+    setPendingDiscard({ what, proceed });
+    return false;
   }, [dirty]);
 
-  const act = useCallback(async (name: string, params: Record<string, unknown> = {}, keepPageId?: string) => {
+  const act = useCallback(async (name: string, params: Record<string, unknown> = {}, keepPageId?: string, discardOk = false): Promise<any> => {
     // Actions that rewrite the open page's saved wording (restore,
     // accept, filing a capture into it, deleting it) act on the saved
     // record, not the draft — while dirty they need an explicit
@@ -154,9 +156,8 @@ export default function Herbarium() {
     const wordingChange = name === 'herb-version-restore' || name === 'herb-suggestion-accept'
       || (name === 'herb-capture-file' && params.pageId === selectedPageId)
       || (name === 'herb-page-delete' && params.id === selectedPageId);
-    if (dirty && name !== 'herb-page-save' && wordingChange
-        && !confirmDiscard('Running this action')) {
-      setNotice('Kept your unsaved edits — that action was not run. Save the page first, then try again.');
+    if (dirty && !discardOk && name !== 'herb-page-save' && wordingChange
+        && !confirmDiscard('Running this action', () => { void act(name, params, keepPageId, true); })) {
       return null;
     }
     setBusy(true); setError('');
@@ -173,6 +174,7 @@ export default function Herbarium() {
       setError(String(e.message || e));
       return null;
     } finally { setBusy(false); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [load, selectedPageId, dirty, confirmDiscard]);
 
   const selectedDb = useMemo(
@@ -204,9 +206,8 @@ export default function Herbarium() {
           ? `Next: ${agg.openTodos} open checklist item${agg.openTodos === 1 ? '' : 's'} across your pages.`
           : 'Cabinet in order. Save a version slip when wording should be kept.';
 
-  const selectPage = async (pageId: string) => {
-    if (pageId !== selectedPageId && !confirmDiscard('Opening another page')) {
-      setNotice('Kept your unsaved edits — still on this page. Save the page first, then open the other page.');
+  const selectPage = async (pageId: string, discardOk = false): Promise<boolean> => {
+    if (!discardOk && pageId !== selectedPageId && !confirmDiscard('Opening another page', () => { void selectPage(pageId, true); })) {
       return false;
     }
     setSelectedPageId(pageId);
@@ -431,6 +432,18 @@ export default function Herbarium() {
         </nav>
 
         {error && <p role="alert" className="mt-3 rounded border border-[color:var(--hb-danger)] bg-[color:var(--hb-danger-soft)] px-3 py-2 text-sm font-medium text-[color:var(--hb-danger-ink)]">{error}</p>}
+        {pendingDiscard && (
+          <div role="alertdialog" aria-label="Unsaved edits" aria-describedby="herb-discard-text"
+            className="mt-3 flex flex-wrap items-center gap-2 rounded border border-[color:var(--hb-label-rule)] bg-[color:var(--hb-label)] px-3 py-2 text-sm text-[color:var(--hb-ink)]">
+            <span id="herb-discard-text" className="min-w-[220px] flex-1">
+              This page has unsaved edits. {pendingDiscard.what} would discard them.
+            </span>
+            <button type="button" autoFocus className={btnQuiet}
+              onClick={() => { setPendingDiscard(null); setNotice('Kept your unsaved edits. Save the page to store them.'); }}>Keep editing</button>
+            <button type="button" className="min-h-10 rounded px-3 py-1.5 text-sm font-semibold text-[color:var(--hb-danger)] underline-offset-2 hover:underline"
+              onClick={() => { const go = pendingDiscard.proceed; setPendingDiscard(null); go(); }}>Discard edits</button>
+          </div>
+        )}
         {notice && !error && <p role="status" className="mt-3 rounded border border-[color:color-mix(in_srgb,var(--hb-accent)_50%,transparent)] bg-[color:var(--hb-sheet)] px-3 py-2 text-sm font-medium text-[color:var(--hb-accent-deep)]">{notice}</p>}
         <p className="mt-3 text-sm font-medium text-[color:var(--hb-ink-2)]">{board.note}</p>
         <p className="mt-1 text-sm font-semibold">
