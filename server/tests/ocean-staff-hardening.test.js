@@ -160,9 +160,9 @@ describe("ocean staff hardening", () => {
     const nulls = Array(24).fill(null);
     globalThis.fetch = async (url) => {
       fetches++;
-      if (String(url).includes("marine-api")) return { ok: true, json: async () => ({ hourly: {
+      if (String(url).includes("marine-api")) {return { ok: true, json: async () => ({ hourly: {
         wave_height: nulls, wave_period: nulls, swell_wave_height: nulls,
-        swell_wave_period: nulls, wind_wave_height: nulls } }) };
+        swell_wave_period: nulls, wind_wave_height: nulls } }) };}
       return { ok: true, json: async () => ({ hourly: { wind_speed_10m: nulls } }) };
     };
     const noData = await call("surf-score", A, { lat: 10.1, lon: 20.2 });
@@ -175,10 +175,10 @@ describe("ocean staff hardening", () => {
     // Partial data (swell present, wind missing) also earns no score.
     globalThis.fetch = async (url) => {
       fetches++;
-      if (String(url).includes("marine-api")) return { ok: true, json: async () => ({ hourly: {
+      if (String(url).includes("marine-api")) {return { ok: true, json: async () => ({ hourly: {
         wave_height: Array(24).fill(2), wave_period: Array(24).fill(12),
         swell_wave_height: Array(24).fill(2.2), swell_wave_period: Array(24).fill(13),
-        wind_wave_height: Array(24).fill(0.3) } }) };
+        wind_wave_height: Array(24).fill(0.3) } }) };}
       return { ok: true, json: async () => ({ hourly: { wind_speed_10m: nulls } }) };
     };
     const partial = await call("surf-score", A, { lat: 11.1, lon: 21.2 });

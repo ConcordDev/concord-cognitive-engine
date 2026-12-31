@@ -81,10 +81,10 @@ export default function registerOceanActions(registerLensAction) {
       sorted.push({ depth, salinity, temperature: temp !== null && temp >= -5 && temp <= 40 ? temp : null });
     }
     sorted.sort((a, b) => a.depth - b.depth);
-    if (sorted.length === 0) return { ok: true, result: { readings: [], droppedReadings,
+    if (sorted.length === 0) {return { ok: true, result: { readings: [], droppedReadings,
       message: droppedReadings.length
         ? `No usable readings - ${droppedReadings.length} reading(s) dropped as out of range (${droppedReadings.join("; ")}). No profile or water-mass verdict is shown from dropped readings.`
-        : "Add depth/salinity readings to build profile - readings without both values are not defaulted." } };
+        : "Add depth/salinity readings to build profile - readings without both values are not defaulted." } };}
     const avgSalinity = sorted.reduce((sum, r) => sum + r.salinity, 0) / sorted.length;
     const halocline = sorted.find((r, i) => i > 0 && Math.abs(r.salinity - sorted[i - 1].salinity) > 1);
     return { ok: true, result: { readings: sorted, droppedReadings, avgSalinity: Math.round(avgSalinity * 10) / 10,
@@ -296,7 +296,7 @@ export default function registerOceanActions(registerLensAction) {
   }
   function vId(v, label) {
     if (typeof v !== "string" || !v.trim() || v.trim().length > 80 || RESERVED_IDS.has(v.trim()))
-      return { error: `${label} is required.` };
+      {return { error: `${label} is required.` };}
     return { value: v.trim() };
   }
   function vKeys(params, allowed, label) {
@@ -455,10 +455,10 @@ export default function registerOceanActions(registerLensAction) {
       ["lon", () => vNum(params.lon, -180, 180, "Longitude")],
       ["stationId", () => vStr(params.stationId, 40, "Station ID")],
       ["notes", () => vStr(params.notes, 1000, "Notes")]];
-    for (const [key, fn] of fields) if (params[key] !== undefined) {
+    for (const [key, fn] of fields) {if (params[key] !== undefined) {
       const r = fn(); if (r.error) return sErr(r.error);
       patch[key] = key === "notes" ? (r.value || "") : r.value;
-    }
+    }}
     Object.assign(spot, patch, { updatedAt: ocNow() });
     saveOcean();
     return { ok: true, result: { spot } };
@@ -967,7 +967,7 @@ export default function registerOceanActions(registerLensAction) {
           lat: ocLat(p?.lat), lon: ocLon(p?.lon), label: p?.label,
         }));
         if (pts.some((p) => p.lat == null || p.lon == null))
-          return { ok: false, error: "valid lat/lon required for every SST point" };
+          {return { ok: false, error: "valid lat/lon required for every SST point" };}
         const layer = [];
         for (const p of pts) {
           const sst = await fetchSst(p.lat, p.lon);
@@ -1094,7 +1094,7 @@ export default function registerOceanActions(registerLensAction) {
     const unitsR = vEnum(params.units, ["metric", "english"], "Units"); if (unitsR.error) return sErr(unitsR.error);
     const units = unitsR.value || "metric";
     if (params.when !== undefined && (typeof params.when !== "string" || params.when.length > 64 || !Number.isFinite(Date.parse(params.when))))
-      return sErr("When must be a real date and time.");
+      {return sErr("When must be a real date and time.");}
     const when = params.when ? new Date(params.when) : new Date();
     const ymd = (d) => d.toISOString().slice(0, 10).replace(/-/g, "");
     const begin = ymd(new Date(when.getTime() - 86400000));
@@ -1175,7 +1175,7 @@ export default function registerOceanActions(registerLensAction) {
     const k = vKeys(params, ["id", "enabled"], "alert toggle"); if (k.error) return sErr(k.error);
     const id = vId(params.id, "Alert id"); if (id.error) return sErr(id.error);
     if (params.enabled !== undefined && typeof params.enabled !== "boolean")
-      return sErr("Enabled must be true or false.");
+      {return sErr("Enabled must be true or false.");}
     const alert = ocAlerts(s, ocActor(ctx)).find((x) => isObj(x) && x.id === id.value);
     if (!alert) return { ok: false, error: "alert not found" };
     alert.enabled = params.enabled !== undefined ? params.enabled : !(alert.enabled === true);
@@ -1217,7 +1217,7 @@ export default function registerOceanActions(registerLensAction) {
         let serialized = null;
         try { serialized = JSON.stringify(payload); } catch { serialized = null; }
         if (!serialized || Buffer.byteLength(serialized, "utf8") > 2 * 1024 * 1024)
-          return { ok: false, error: "invalid_import", message: "That import is over the 2 MB import cap — nothing was imported." };
+          {return { ok: false, error: "invalid_import", message: "That import is over the 2 MB import cap — nothing was imported." };}
       }
       if (!isObj(payload) || payload.kind !== "concord-tidestaff-export") {
         return { ok: false, error: "invalid_import", message: "That is not a Tide Staff export — nothing was imported." };
@@ -1226,15 +1226,15 @@ export default function registerOceanActions(registerLensAction) {
       const extraTop = Object.keys(payload).filter((x) => !allowedTop.includes(x));
       if (extraTop.length) return { ok: false, error: "invalid_import", message: `Unknown field(s) in import: ${extraTop.join(", ")} — nothing was imported.` };
       if (payload.version !== undefined && payload.version !== 1)
-        return { ok: false, error: "invalid_import", message: "That export version is not supported — nothing was imported." };
+        {return { ok: false, error: "invalid_import", message: "That export version is not supported — nothing was imported." };}
       for (const kind of Object.keys(RECORD_SPECS)) {
         if (payload[kind] !== undefined && !Array.isArray(payload[kind]))
-          return { ok: false, error: "invalid_import", message: `${kind} must be a list — nothing was imported.` };
+          {return { ok: false, error: "invalid_import", message: `${kind} must be a list — nothing was imported.` };}
         if (Array.isArray(payload[kind]) && payload[kind].length > RECORD_CAPS[kind])
-          return { ok: false, error: "invalid_import", message: `${kind} has ${payload[kind].length} rows, over the ${RECORD_CAPS[kind]} cap — nothing was imported.` };
+          {return { ok: false, error: "invalid_import", message: `${kind} has ${payload[kind].length} rows, over the ${RECORD_CAPS[kind]} cap — nothing was imported.` };}
       }
       if (!Array.isArray(payload.spots))
-        return { ok: false, error: "invalid_import", message: "That is not a Tide Staff export — nothing was imported." };
+        {return { ok: false, error: "invalid_import", message: "That is not a Tide Staff export — nothing was imported." };}
       // Strict validation of every row first: whole-refuse, no mutation.
       const issues = [];
       const cleaned = {};
@@ -1242,17 +1242,17 @@ export default function registerOceanActions(registerLensAction) {
         cleaned[kind] = cleanList(kind, payload[kind] || [], issues, true);
         const rawRows = payload[kind] || [];
         if (cleaned[kind].length !== rawRows.length)
-          return { ok: false, error: "invalid_import", message: `Import refused whole: ${issues[0] || `${kind} contains an invalid or duplicate row`} — nothing was imported.` };
+          {return { ok: false, error: "invalid_import", message: `Import refused whole: ${issues[0] || `${kind} contains an invalid or duplicate row`} — nothing was imported.` };}
       }
       if (issues.length)
-        return { ok: false, error: "invalid_import", message: `Import refused whole: ${issues[0]} — nothing was imported.` };
+        {return { ok: false, error: "invalid_import", message: `Import refused whole: ${issues[0]} — nothing was imported.` };}
       // Unknown session→spot refs refuse whole (payload spots or landed spots).
       const { lists: existing } = reconciledLists(s, userId);
       const payloadSpotIds = new Set(cleaned.spots.map((x) => x.id));
       const existingSpotIds = new Set(existing.spots.map((x) => x.id));
       for (const se of cleaned.sessions) {
         if (se.spotId && !payloadSpotIds.has(se.spotId) && !existingSpotIds.has(se.spotId))
-          return { ok: false, error: "invalid_import", message: `Import refused whole: session ${se.id} references unknown spot ${se.spotId} — nothing was imported.` };
+          {return { ok: false, error: "invalid_import", message: `Import refused whole: session ${se.id} references unknown spot ${se.spotId} — nothing was imported.` };}
       }
       const buckets = { spots: { imported: 0, deduped: 0 }, sessions: { imported: 0, deduped: 0 }, alerts: { imported: 0, deduped: 0 } };
       const rawArrays = { spots: ocSpots(s, userId), sessions: ocSessions(s, userId), alerts: ocAlerts(s, userId) };
@@ -1337,12 +1337,12 @@ export default function registerOceanActions(registerLensAction) {
     const title = titleR.value || "Tide window";
     const descR = vStr(params?.description, 500, "Description"); if (descR.error) return sErr(descR.error);
     if (typeof params?.start !== "string" || params.start.length > 64 || !Number.isFinite(Date.parse(params.start)))
-      return { ok: false, error: "invalid_date", message: "Give a real start time for the tide window." };
+      {return { ok: false, error: "invalid_date", message: "Give a real start time for the tide window." };}
     const startMs = Date.parse(params.start);
     let endMs = startMs + 30 * 60000;
     if (params.end !== undefined) {
       if (typeof params.end !== "string" || params.end.length > 64 || !Number.isFinite(Date.parse(params.end)) || Date.parse(params.end) <= startMs)
-        return { ok: false, error: "invalid_date", message: "Give a real end time after the start for the tide window." };
+        {return { ok: false, error: "invalid_date", message: "Give a real end time after the start for the tide window." };}
       endMs = Date.parse(params.end);
     }
     const start = new Date(startMs).toISOString();
@@ -1397,11 +1397,11 @@ export default function registerOceanActions(registerLensAction) {
       if (s.staffReceipts.has(key)) {
         const state = await verifyReceipt(s.staffReceipts.get(key) || {});
         if (state === "alive")
-          return { ok: true, result: { confirmed: true, deduped: true, note: "Already in Calendar for that exact tide window — verified alive, no duplicate made." } };
+          {return { ok: true, result: { confirmed: true, deduped: true, note: "Already in Calendar for that exact tide window — verified alive, no duplicate made." } };}
         if (state === "changed")
-          return { ok: true, result: { confirmed: false, deduped: false, note: "The Calendar event for that tide window now ends at a different time — the requested window is not confirmed and no duplicate was made. Check Calendar before re-adding." } };
+          {return { ok: true, result: { confirmed: false, deduped: false, note: "The Calendar event for that tide window now ends at a different time — the requested window is not confirmed and no duplicate was made. Check Calendar before re-adding." } };}
         if (state === "unverifiable")
-          return { ok: true, result: { confirmed: false, deduped: false, note: "A Calendar receipt exists for that tide window but Calendar search could not verify the window is still there — it may have been moved or deleted. No duplicate was made and no window is confirmed." } };
+          {return { ok: true, result: { confirmed: false, deduped: false, note: "A Calendar receipt exists for that tide window but Calendar search could not verify the window is still there — it may have been moved or deleted. No duplicate was made and no window is confirmed." } };}
         s.staffReceipts.delete(key); // gone: heal exactly-one below
       } else if (s.staffReceipts.has(slotKey)) {
         const legacy = s.staffReceipts.get(slotKey) || {};
@@ -1413,7 +1413,7 @@ export default function registerOceanActions(registerLensAction) {
           return { ok: true, result: { confirmed: true, deduped: true, note: "Already in Calendar for that exact tide window — verified alive, no duplicate made." } };
         }
         if (state === "changed" || state === "unverifiable")
-          return { ok: true, result: { confirmed: false, deduped: false, note: "An earlier Calendar receipt exists for that tide start, but its window does not match or could not be verified against the requested end — no duplicate was made and the requested window is not confirmed." } };
+          {return { ok: true, result: { confirmed: false, deduped: false, note: "An earlier Calendar receipt exists for that tide start, but its window does not match or could not be verified against the requested end — no duplicate was made and the requested window is not confirmed." } };}
         s.staffReceipts.delete(slotKey); // gone: heal exactly-one below
       }
       const dispatch = globalThis.__concordLensActions?.get?.("calendar.events-create");
