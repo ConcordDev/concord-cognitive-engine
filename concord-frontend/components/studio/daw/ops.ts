@@ -4,6 +4,7 @@ import { isRecorded } from '@/lib/daw/sounds/recorded';
 import type { DAWProject, DAWTrack, DAWClip, MIDINote, EffectInstance } from '@/lib/daw/types';
 import { createTrack, createMidiClip, createAudioClip, newId, type NewTrackKind } from '@/lib/daw/project';
 import { isDrumInstrument, resolveTrackPreset } from '@/lib/daw/presets';
+import { emptyPattern } from '@/lib/daw/drum-steps';
 import { instrumentName, roleForInstrument, uniqueTrackName } from '@/lib/daw/track-naming';
 
 /**
@@ -100,6 +101,15 @@ export function addMidiClip(p: DAWProject, trackId: string, startBeat: number, l
   const clip = createMidiClip(t, Math.max(0, startBeat), lengthBeats);
   if (slot !== undefined) clip.slot = slot;
   return { project: mapTrack(p, trackId, (x) => ({ ...x, clips: [...x.clips, clip] })), clip };
+}
+
+/** A new clip on a drum track opens on empty pads, not on a question. */
+export function addPlayableClip(p: DAWProject, trackId: string, startBeat: number, lengthBeats: number, slot?: number): { project: DAWProject; clip: DAWClip | null } {
+  const r = addMidiClip(p, trackId, startBeat, lengthBeats, slot);
+  if (!r.clip || !isDrumInstrument(p.tracks.find((t) => t.id === trackId)?.instrumentId)) return r;
+  const pattern = emptyPattern(newId('pat'), 16);
+  const clip = { ...r.clip, patternId: pattern.id };
+  return { project: { ...mapClip(r.project, clip.id, () => clip), drumPatterns: { ...r.project.drumPatterns, [pattern.id]: pattern } }, clip };
 }
 
 export function addAudioClip(p: DAWProject, trackId: string, startBeat: number, lengthBeats: number, bufferId: string, name: string, slot?: number): { project: DAWProject; clip: DAWClip | null } {

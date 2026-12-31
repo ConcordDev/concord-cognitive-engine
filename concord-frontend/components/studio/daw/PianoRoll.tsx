@@ -13,6 +13,8 @@ import {
 } from '@/lib/daw/note-edit';
 import { quantizeNotes } from './ops';
 import { useBeatFrame } from './engine-hooks';
+import { useCompact } from './useCompact';
+import { EditKeys, type UndoControl } from './EditKeys';
 
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const isBlack = (p: number) => [1, 3, 6, 8, 10].includes(p % 12);
@@ -30,10 +32,12 @@ export interface PianoRollProps {
   /** Drum rows to show (pattern rows, kit lanes and any pitch a note uses). Defaults to the kit lanes. */
   drumRows?: DrumRow[];
   timeSignature?: TimeSignature;
+  history?: UndoControl;
 }
 
 const KEYS_HELP = 'Arrows move · Shift+←/→ lengthen or shorten · Alt for fine steps · ⌘D duplicate · Esc deselect · Shift-click adds to selection';
 const LANE_H = 64;
+const FINGER_SLOP = 6;
 
 interface NoteDrag {
   ids: string[];
@@ -44,9 +48,33 @@ interface NoteDrag {
   dBeat: number;
   dPitch: number;
   dLen: number;
+  /** A finger has to move this far, in px, before the note does. */
+  slop: number;
 }
 
-export function PianoRoll({ track, clip, onChange, onClipChange, onAudition, songKey = 'C', songScale = 'major', scaleMask, drumRows, timeSignature }: PianoRollProps) {
+/** A controller lane. For a finger, a sideways swipe scrolls and an up or down one draws. */
+function LaneSurface({ draw, mouseDrag, className, testId, title, children }: { draw: (e: React.PointerEvent<HTMLDivElement>) => void; mouseDrag?: boolean; className: string; testId: string; title?: string; children?: React.ReactNode }) {
+  const from = useRef<{ x: number; y: number } | null>(null);
+  return (
+    <div
+      className={className}
+      style={{ touchAction: 'pan-x' }}
+      data-testid={testId}
+      title={title}
+      onPointerDown={(e) => {
+        from.current = e.pointerType === 'touch' ? { x: e.clientX, y: e.clientY } : null;
+        if (!from.current) draw(e);
+      }}
+      onPointerMove={(e) => {
+        if (e.pointerType !== 'touch') { if (mouseDrag && e.buttons === 1) draw(e); return; }
+        const dy = Math.abs(e.clientY - (from.current?.y ?? e.clientY));
+        if (from.current && dy >= FINGER_SLOP && dy > Math.abs(e.clientX - from.current.x)) draw(e);
+      }}
+    >{children}</div>
+  );
+}
+
+export function PianoRoll({ track, clip, onChange, onClipChange, onAudition, songKey = 'C', songScale = 'major', scaleMask, drumRows, timeSignature, history }: PianoRollProps) {
   const drums = isDrumInstrument(track.instrumentId);
   const drumList = useMemo(() => drumRows?.length ? drumRows : DRUM_LANES.map((l) => ({ pitch: l.pitch, label: l.name })), [drumRows]);
   const rows = useMemo(() => (drums ? drumList.map((r) => r.pitch) : Array.from({ length: 85 }, (_, i) => 108 - i)), [drums, drumList]);
@@ -54,12 +82,20 @@ export function PianoRoll({ track, clip, onChange, onClipChange, onAudition, son
   // The grid, zoom and controller lane are remembered, so they stay put when
   // you switch clips or reload instead of snapping back to 1/16.
   const [view, setViewState] = useState<PianoRollView>(() => loadView(drums));
+  const compact = useCompact();
+  const [tools, setTools] = useState(false);
+  /** Fingers scroll; only a tap adds a note. A mouse or pen still draws as it is pressed. */
+  const touch = useRef(false);
+  const dragged = useRef(false);
   const setView = (patch: Partial<PianoRollView>) => setViewState((v) => {
     const next = { ...v, ...patch };
     saveView(drums, next);
     return next;
   });
-  const { grid, bw, rowH } = view;
+  const { grid } = view;
+  // Rows and steps a fingertip can hit.
+  const bw = compact ? Math.max(view.bw, drums ? 112 : 88) : view.bw;
+  const rowH = compact ? Math.max(view.rowH, drums ? 32 : 24) : view.rowH;
   const lane: ControllerLane = drums ? 'velocity' : view.lane;
   const bar = barBeats(timeSignature);
   const [scrollLeft, setScrollLeft] = useState(0);
@@ -104,6 +140,8 @@ export function PianoRoll({ track, clip, onChange, onClipChange, onAudition, son
   useEffect(() => {
     if (!drag) return;
     const move = (e: PointerEvent) => {
+      if (!dragged.current && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < drag.slop) return;
+      dragged.current = true;
       const g = e.altKey ? grid / 4 : grid;
       const dBeat = Math.round(((e.clientX - drag.x0) / bw) / g) * g;
       const dPitch = Math.round(-(e.clientY - drag.y0) / rowH);
@@ -127,8 +165,11 @@ export function PianoRoll({ track, clip, onChange, onClipChange, onAudition, son
       onChange(next);
     };
     window.addEventListener('pointermove', move);
+    // The browser took the gesture over (a scroll, a second finger): leave the note where it was.
+    const cancel = () => setDrag(null);
     window.addEventListener('pointerup', up, { once: true });
-    return () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
+    window.addEventListener('pointercancel', cancel, { once: true });
+    return () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', cancel); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [drag, grid, bw, rowH, notes]);
 
@@ -140,13 +181,18 @@ export function PianoRoll({ track, clip, onChange, onClipChange, onAudition, son
     if (pitch === undefined || beat >= len) return;
     const n: MIDINote = { id: newId('n'), pitch, startBeat: beat, lengthBeats: drums ? grid : lastLen.current, velocity: 100, channel: 0 };
     onChange([...notes, n]);
-    setSel(new Set([n.id]));
+    // Left unselected on touch, so tap after tap keeps adding.
+    setSel(touch.current ? new Set() : new Set([n.id]));
     onAudition(pitch, 100);
   };
 
   const startNoteDrag = (e: React.PointerEvent, n: MIDINote, mode: 'move' | 'resize') => {
     if (e.button !== 0) return;
     e.stopPropagation();
+    touch.current = e.pointerType === 'touch';
+    dragged.current = false;
+    // A finger landing on a note may be starting a scroll. Tap it first, then drag it.
+    if (touch.current && !sel.has(n.id)) return;
     if (e.shiftKey && mode === 'move') {
       setSel((cur) => { const next = new Set(cur); if (next.has(n.id)) next.delete(n.id); else next.add(n.id); return next; });
       return;
@@ -154,9 +200,18 @@ export function PianoRoll({ track, clip, onChange, onClipChange, onAudition, son
     const ids = sel.has(n.id) ? Array.from(sel) : [n.id];
     if (!sel.has(n.id)) setSel(new Set([n.id]));
     const orig = new Map(notes.filter((x) => ids.includes(x.id)).map((x) => [x.id, x]));
-    setDrag({ ids, mode, x0: e.clientX, y0: e.clientY, orig, dBeat: 0, dPitch: 0, dLen: 0 });
-    if (mode === 'move') onAudition(n.pitch, n.velocity);
+    setDrag({ ids, mode, x0: e.clientX, y0: e.clientY, orig, dBeat: 0, dPitch: 0, dLen: 0, slop: touch.current ? FINGER_SLOP : 0 });
+    if (mode === 'move' && !touch.current) onAudition(n.pitch, n.velocity);
   };
+
+  /** A tap picks a note up or puts it down, so several can be picked without a keyboard. */
+  const tapNote = (n: MIDINote) => {
+    if (!touch.current || dragged.current) return;
+    if (!sel.has(n.id)) onAudition(n.pitch, n.velocity);
+    setSel((cur) => { const next = new Set(cur); if (next.has(n.id)) next.delete(n.id); else next.add(n.id); return next; });
+  };
+  const deleteSelected = () => { onChange(notes.filter((n) => !sel.has(n.id))); setSel(new Set()); };
+  const picked = notes.filter((n) => sel.has(n.id)).length;
 
   // Keyboard: Delete removes, ⌘A selects all, ⌘D duplicates, Esc deselects,
   // arrows move, Shift+←/→ lengthen or shorten, Alt makes any step finer.
@@ -236,9 +291,12 @@ export function PianoRoll({ track, clip, onChange, onClipChange, onAudition, son
 
   return (
     <div className="flex h-full flex-col" data-testid="studio-piano-roll">
-      <div className="flex h-8 flex-shrink-0 items-center gap-2 overflow-x-auto whitespace-nowrap border-b border-white/5 px-2 text-[11px] text-zinc-400">
+      <div className={cn('flex flex-shrink-0 items-center gap-2 whitespace-nowrap border-b border-white/5 px-2 text-[11px] text-zinc-400', compact ? 'flex-wrap py-1.5' : 'h-8 overflow-x-auto')}>
+        <EditKeys history={history} selected={picked} onDelete={deleteSelected} what={drums ? 'hit' : 'note'} canClear={notes.length > 0} onClear={() => { onChange([]); setSel(new Set()); }} tools={tools} onTools={compact ? () => setTools((v) => !v) : undefined} />
+        {compact && <span className="basis-full whitespace-normal text-zinc-500" data-testid="piano-roll-touch-help">{picked ? 'Drag to move. Tap again to let go.' : `Tap to add a ${drums ? 'hit' : 'note'}. Tap one to pick it up.`}</span>}
+        {(!compact || tools) && <>
         <span className="font-medium text-zinc-200">{clip.name}</span>
-        <span title={KEYS_HELP} data-testid="piano-roll-help">{drums ? 'Click to add hits' : 'Click to add notes · drag to move · drag edge to resize'} · keys ⓘ</span>
+        <span title={KEYS_HELP} data-testid="piano-roll-help" className="max-sm:hidden">{drums ? 'Click to add hits' : 'Click to add notes · drag to move · drag edge to resize'} · keys ⓘ</span>
         <label className="ml-auto flex items-center gap-1">Grid
           <select aria-label="Grid" value={grid} onChange={(e) => setView({ grid: Number(e.target.value) })} className="rounded bg-white/5 px-1 py-0.5 text-zinc-200">
             {GRIDS.map((g) => <option key={g.beats} value={g.beats}>{g.label}</option>)}
@@ -293,6 +351,7 @@ export function PianoRoll({ track, clip, onChange, onClipChange, onAudition, son
           <button type="button" aria-label="Shorter rows" title="Shorter rows: see more notes" data-testid="rows-shorter" onClick={() => setView({ rowH: Math.max(ROW_H_MIN, rowH - 2) })} className="rounded bg-white/5 px-1.5">▁</button>
           <button type="button" aria-label="Taller rows" title="Taller rows" data-testid="rows-taller" onClick={() => setView({ rowH: Math.min(ROW_H_MAX, rowH + 2) })} className="rounded bg-white/5 px-1.5">▇</button>
         </span>
+        </>}
       </div>
       <div ref={scrollRef} data-testid="piano-roll-scroll" className="relative min-h-0 flex-1 overflow-auto" onScroll={(e) => setScrollLeft(e.currentTarget.scrollLeft)}>
         <div className="flex" style={{ width: width + 56 }}>
@@ -300,10 +359,11 @@ export function PianoRoll({ track, clip, onChange, onClipChange, onAudition, son
             {rows.map((pitch) => (
               <button
                 key={pitch}
-                onPointerDown={() => onAudition(pitch, 100)}
+                onPointerDown={(e) => { touch.current = e.pointerType === 'touch'; if (!touch.current) onAudition(pitch, 100); }}
+                onClick={() => { if (touch.current) onAudition(pitch, 100); }}
                 aria-label={drums ? drumLabel(pitch) : nameOf(pitch)}
                 data-scale={inScale(pitch) ? 'in' : 'out'}
-                className={cn('block w-full overflow-hidden whitespace-nowrap border-b border-black/40 pr-1 text-right text-[9px] leading-none', drums ? 'bg-[var(--bo-panel-hi)] text-zinc-300' : isBlack(pitch) ? 'bg-zinc-800 text-zinc-500' : 'bg-zinc-200 text-zinc-600', !inScale(pitch) && 'opacity-35')}
+                className={cn('block !min-h-0 w-full overflow-hidden whitespace-nowrap border-b border-black/40 pr-1 text-right text-[9px] leading-none', drums ? 'bg-[var(--bo-panel-hi)] text-zinc-300' : isBlack(pitch) ? 'bg-zinc-800 text-zinc-500' : 'bg-zinc-200 text-zinc-600', !inScale(pitch) && 'opacity-35')}
                 style={{ height: rowH }}
               >
                 {drums ? drumLabel(pitch) : pitch % 12 === 0 ? nameOf(pitch) : ''}
@@ -313,7 +373,15 @@ export function PianoRoll({ track, clip, onChange, onClipChange, onAudition, son
           <div className="relative" style={{ width, height: rows.length * rowH }}>
             <div
               className="absolute inset-0"
-              onPointerDown={(e) => { if (e.button === 0 && e.target === e.currentTarget) { setSel(new Set()); addAt(e); } }}
+              data-testid="piano-roll-grid"
+              onPointerDown={(e) => {
+                touch.current = e.pointerType === 'touch';
+                if (touch.current || e.button !== 0 || e.target !== e.currentTarget) return;
+                setSel(new Set());
+                addAt(e);
+              }}
+              // The browser sends a click only for a tap, never at the end of a scroll.
+              onClick={(e) => { if (touch.current) { if (picked) setSel(new Set()); else addAt(e); } }}
               style={{
                 backgroundImage: `repeating-linear-gradient(90deg, rgba(255,255,255,0.16) 0 1px, transparent 1px ${bw * bar}px), repeating-linear-gradient(90deg, rgba(255,255,255,0.08) 0 1px, transparent 1px ${bw}px), repeating-linear-gradient(90deg, rgba(255,255,255,0.04) 0 1px, transparent 1px ${bw * grid}px), repeating-linear-gradient(0deg, rgba(0,0,0,0.25) 0 1px, transparent 1px ${rowH}px)`,
                 backgroundColor: 'var(--bo-panel)',
@@ -340,14 +408,15 @@ export function PianoRoll({ track, clip, onChange, onClipChange, onAudition, son
                   aria-pressed={sel.has(n.id)}
                   onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSel(new Set([n.id])); } }}
                   onPointerDown={(e) => startNoteDrag(e, n0, 'move')}
-                  onDoubleClick={(e) => { e.stopPropagation(); onChange(notes.filter((x) => x.id !== n.id)); }}
-                  onContextMenu={(e) => { e.preventDefault(); onChange(notes.filter((x) => x.id !== n.id)); }}
-                  className={cn('absolute cursor-grab rounded-[3px] border', sel.has(n.id) ? 'border-white' : 'border-black/40')}
-                  style={{ left: n.startBeat * bw, top: r * rowH + 1, width: Math.max(4, n.lengthBeats * bw - 1), height: rowH - 2, background: track.color, opacity: 0.45 + (n.velocity / 127) * 0.55 }}
+                  onClick={() => tapNote(n)}
+                  onDoubleClick={(e) => { e.stopPropagation(); if (!touch.current) onChange(notes.filter((x) => x.id !== n.id)); }}
+                  onContextMenu={(e) => { e.preventDefault(); if (!touch.current) onChange(notes.filter((x) => x.id !== n.id)); }}
+                  className={cn('absolute !min-h-0 cursor-grab rounded-[3px] border', sel.has(n.id) ? 'border-white' : 'border-black/40')}
+                  style={{ left: n.startBeat * bw, top: r * rowH + 1, width: Math.max(4, n.lengthBeats * bw - 1), height: rowH - 2, background: track.color, opacity: 0.45 + (n.velocity / 127) * 0.55, touchAction: sel.has(n.id) ? 'none' : undefined }}
                   title={`${cellName} · vel ${n.velocity}`}
                   data-testid="studio-note"
                 >
-                  <div onPointerDown={(e) => startNoteDrag(e, n0, 'resize')} className="absolute right-0 top-0 h-full w-1.5 cursor-ew-resize" />
+                  <div onPointerDown={(e) => startNoteDrag(e, n0, 'resize')} className={cn('absolute right-0 top-0 h-full cursor-ew-resize', compact && sel.has(n.id) ? 'w-3 bg-white/40' : 'w-1.5')} />
                 </div>
               );
             })}
@@ -356,7 +425,7 @@ export function PianoRoll({ track, clip, onChange, onClipChange, onAudition, son
           </div>
         </div>
       </div>
-      <div className="relative flex-shrink-0 border-t border-white/5 bg-[var(--bo-console)]" style={{ height: LANE_H }} data-testid="controller-lane" data-lane={lane}>
+      {(!compact || tools) && <div className="relative flex-shrink-0 border-t border-white/5 bg-[var(--bo-console)]" style={{ height: LANE_H }} data-testid="controller-lane" data-lane={lane}>
         <div className="absolute left-0 top-0 z-10 flex h-full w-14 flex-col items-stretch justify-start gap-0.5 p-0.5 text-[9px] text-zinc-400">
           {drums ? <span className="px-0.5 pt-0.5">Velocity</span> : (
             <select aria-label="Controller lane" value={lane} onChange={(e) => setView({ lane: e.target.value as ControllerLane })} className="w-full rounded bg-white/5 px-0.5 text-zinc-200">
@@ -366,29 +435,29 @@ export function PianoRoll({ track, clip, onChange, onClipChange, onAudition, son
         </div>
         <div className="absolute inset-y-0 right-0 overflow-hidden" style={{ left: 56 }}>
           {lane === 'velocity' && (
-            <div className="absolute inset-0 cursor-ns-resize" data-testid="velocity-lane" onPointerDown={setVelocityAt} onPointerMove={(e) => { if (e.buttons === 1) setVelocityAt(e); }} title="Velocity: drag to set">
+            <LaneSurface className="absolute inset-0 cursor-ns-resize" testId="velocity-lane" draw={setVelocityAt} mouseDrag title="Velocity: drag to set">
               {notes.map((n) => (
                 <div key={n.id} data-testid="velocity-bar" className={cn('pointer-events-none absolute bottom-0 w-1 rounded-t', sel.has(n.id) ? 'bg-white' : 'bg-zinc-400')} style={{ left: n.startBeat * bw - scrollLeft, height: `${(n.velocity / 127) * 100}%` }} />
               ))}
-            </div>
+            </LaneSurface>
           )}
           {(lane === 'cc1' || lane === 'cc11') && (
-            <div className="absolute inset-0 cursor-crosshair" data-testid="cc-lane" onPointerDown={(e) => writeLane('cc', e)} title="Click to draw controller points">
+            <LaneSurface className="absolute inset-0 cursor-crosshair" testId="cc-lane" draw={(e) => writeLane('cc', e)} title="Click to draw controller points">
               {((clip.ccLanes || []).find((l) => l.cc === ccNumber)?.points || []).map((point) => (
                 <div key={`${point.beat}-${point.value}`} data-testid="cc-point" className="pointer-events-none absolute bottom-0 w-1 rounded-t bg-cyan-300" style={{ left: point.beat * bw - scrollLeft, height: `${(point.value / 127) * 100}%` }} />
               ))}
-            </div>
+            </LaneSurface>
           )}
           {lane === 'bend' && (
-            <div className="absolute inset-0 cursor-crosshair" data-testid="pitch-bend-lane" onPointerDown={(e) => writeLane('bend', e)} title="Click to draw pitch bend">
+            <LaneSurface className="absolute inset-0 cursor-crosshair" testId="pitch-bend-lane" draw={(e) => writeLane('bend', e)} title="Click to draw pitch bend">
               <div className="pointer-events-none absolute left-0 right-0 top-1/2 h-px bg-white/10" />
               {(clip.pitchBend || []).map((point) => (
                 <div key={`${point.beat}-${point.value}`} data-testid="bend-point" className="pointer-events-none absolute h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-amber-300" style={{ left: point.beat * bw - scrollLeft, top: `${(1 - (point.value + 1) / 2) * 100}%` }} />
               ))}
-            </div>
+            </LaneSurface>
           )}
         </div>
-      </div>
+      </div>}
     </div>
   );
 }

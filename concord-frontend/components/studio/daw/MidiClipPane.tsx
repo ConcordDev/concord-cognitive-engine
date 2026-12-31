@@ -2,16 +2,21 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { DAWClip, DAWProject, DAWTrack, MIDINote } from '@/lib/daw/types';
-import { isDrumInstrument } from '@/lib/daw/presets';
+import { instrumentOptions, isDrumInstrument } from '@/lib/daw/presets';
 import { patternToNotes, rowForPitch } from '@/lib/daw/drum-steps';
 import { encodeMidiFile } from '@/lib/daw/midi-file';
 import { arpeggiate, midiExtrasFromClip } from '@/lib/daw/beat-tools';
 import { noteFromMidi, sustainFromMidi } from '@/lib/daw/midi-messages';
 import { newId } from '@/lib/daw/project';
+import { cn } from '@/lib/utils';
 import { drumRowsFor } from '@/lib/daw/note-edit';
 import { PianoRoll } from './PianoRoll';
 import { StepGrid } from './StepGrid';
+import type { UndoControl } from './EditKeys';
+import { instrumentGroups } from './instrument-groups';
 import * as ops from './ops';
+
+const tab = 'rounded px-2 py-0.5 text-zinc-300 max-sm:h-8 max-sm:px-3 max-sm:text-xs';
 
 function place(beat: number, clip: DAWClip): number | null {
   if (!(beat >= 0)) return null;
@@ -21,7 +26,7 @@ function place(beat: number, clip: DAWClip): number | null {
   return rel;
 }
 
-export function MidiClipPane({ project, track, clip, playing, getBeat, onEdit, onAudition }: {
+export function MidiClipPane({ project, track, clip, playing, getBeat, onEdit, onAudition, onInstrument, history }: {
   project: DAWProject;
   track: DAWTrack;
   clip: DAWClip;
@@ -29,6 +34,8 @@ export function MidiClipPane({ project, track, clip, playing, getBeat, onEdit, o
   getBeat: () => number;
   onEdit: (fn: (p: DAWProject) => DAWProject, key?: string) => void;
   onAudition: (pitch: number, velocity?: number) => void;
+  onInstrument?: (instrumentId: string) => void;
+  history?: UndoControl;
 }) {
   const drums = isDrumInstrument(track.instrumentId);
   const [view, setView] = useState<'steps' | 'notes'>(drums ? 'steps' : 'notes');
@@ -42,6 +49,8 @@ export function MidiClipPane({ project, track, clip, playing, getBeat, onEdit, o
   const pattern = clip.patternId ? project.drumPatterns?.[clip.patternId] : undefined;
   // Every drum row the clip can use, so hits on a renamed or added pad are not hidden in Notes view.
   const drumRows = useMemo(() => (drums ? drumRowsFor(pattern, clip.midiNotes || []) : undefined), [drums, pattern, clip.midiNotes]);
+  // Kits for a drum track and instruments for the rest, so a new sound still plays what is written.
+  const sounds = useMemo(() => instrumentGroups(instrumentOptions(project.synthPresets).filter((o) => (o.kind === 'drums') === drums), drums ? 'drums' : 'notes'), [project.synthPresets, drums]);
   const live = useRef({ project, track, clip, playing });
   useEffect(() => {
     live.current = { project, track, clip, playing };
@@ -150,14 +159,22 @@ export function MidiClipPane({ project, track, clip, playing, getBeat, onEdit, o
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex flex-shrink-0 flex-wrap items-center gap-2 border-b border-white/5 px-2 py-1 pr-8 text-[11px]">
+        {onInstrument && (
+          <label className="flex min-w-0 items-center gap-1 text-zinc-400">Sound
+            <select aria-label="Sound" value={track.instrumentId || ''} onChange={(e) => onInstrument(e.target.value)} className="min-w-0 max-w-44 rounded bg-white/10 px-1.5 py-0.5 text-zinc-100 max-sm:h-8 max-sm:max-w-36 max-sm:text-xs" data-testid="studio-clip-sound">
+              {!sounds.some((g) => g.list.some((o) => o.id === track.instrumentId)) && <option value={track.instrumentId || ''}>Pick a sound</option>}
+              {sounds.map((g) => <optgroup key={g.label} label={g.label}>{g.list.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</optgroup>)}
+            </select>
+          </label>
+        )}
         {drums && (
           <>
-            <button type="button" aria-pressed={view === 'steps'} className="rounded px-2 py-0.5 text-zinc-200" onClick={() => setView('steps')}>Steps</button>
-            <button type="button" aria-pressed={view === 'notes'} className="rounded px-2 py-0.5 text-zinc-200" onClick={() => setView('notes')}>Notes</button>
+            <button type="button" aria-pressed={view === 'steps'} className={cn(tab, view === 'steps' && 'bg-white/15 text-white')} onClick={() => setView('steps')}>Steps</button>
+            <button type="button" aria-pressed={view === 'notes'} className={cn(tab, view === 'notes' && 'bg-white/15 text-white')} onClick={() => setView('notes')}>Notes</button>
           </>
         )}
-        <button type="button" className="rounded bg-white/10 px-2 py-0.5 text-zinc-100" onClick={download}>Download MIDI</button>
-        {midiOk && !inputs.length && <button type="button" className="rounded bg-white/10 px-2 py-0.5 text-zinc-100" onClick={() => void connect()}>MIDI input</button>}
+        <button type="button" className="rounded bg-white/10 px-2 py-0.5 text-zinc-100 max-sm:hidden" onClick={download}>Download MIDI</button>
+        {midiOk && !inputs.length && <button type="button" className="max-sm:hidden rounded bg-white/10 px-2 py-0.5 text-zinc-100" onClick={() => void connect()}>MIDI input</button>}
         {midiOk && inputs.length > 0 && (
           <label>Input
             <select aria-label="MIDI input" className="ml-1 rounded bg-black/40 px-1 py-0.5 text-zinc-100" value={inputId} onChange={(e) => choose(e.target.value)}>
@@ -165,11 +182,11 @@ export function MidiClipPane({ project, track, clip, playing, getBeat, onEdit, o
             </select>
           </label>
         )}
-        {midiOk && <span className="text-zinc-500">Armed tracks record while the transport plays. Count-in beats are not written. Sustain holds the note.</span>}
+        {midiOk && <span className="text-zinc-500 max-sm:hidden">Armed tracks record while the transport plays. Count-in beats are not written. Sustain holds the note.</span>}
       </div>
       <div className="min-h-0 flex-1">
         {drums && view === 'steps' ? (
-          <StepGrid project={project} track={track} clip={clip} onEdit={onEdit} onAudition={onAudition} />
+          <StepGrid project={project} track={track} clip={clip} onEdit={onEdit} onAudition={onAudition} history={history} />
         ) : (
           <PianoRoll
             key={clip.id}
@@ -183,6 +200,7 @@ export function MidiClipPane({ project, track, clip, playing, getBeat, onEdit, o
             onChange={(notes, key) => onEdit((p) => ops.setNotes(p, clip.id, notes), key)}
             onClipChange={(patch) => onEdit((p) => ops.mapClip(p, clip.id, (c) => ({ ...c, ...patch })))}
             onAudition={onAudition}
+            history={history}
           />
         )}
       </div>
