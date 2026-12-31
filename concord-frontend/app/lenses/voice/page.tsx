@@ -2,16 +2,24 @@
 
 /**
  * Voice — The Sound Spectrograph (approved look 2026-12-22 17:35 ET).
- * Thin route shell only. Previous voice panels (booth, transcripts,
- * meetings, repos, analyze, chat, mesh) remain in components/voice
- * unmounted for this redesign (do-not-rewire); recordings/live/
- * meetings/voiceprints/shares read through existing voice macros
- * plus strip-* in server/domains/voice.js. No floating Record
- * button: the Record room owns recording (main's booth fix intent
- * preserved — no second record control covering the strip).
+ * Thin route shell. LensShell supplies the lens plumbing (active-lens
+ * registration, the main landmark, reduced-motion and contrast
+ * attributes) and draws nothing; the Spectrograph draws everything.
+ * Previous voice panels (booth, transcripts, meetings, repos, analyze)
+ * remain in components/voice unmounted (do not rewire); recordings,
+ * live sessions, meetings, voiceprints and shares read through the
+ * voice macros plus strip-* in server/domains/voice.js. The Record
+ * room owns recording, so no second floating record control.
  */
+import { LensShell } from '@/components/lens/LensShell';
+import { useLensNav } from '@/hooks/useLensNav';
 import Spectrograph from '@/components/voice/Spectrograph';
 
 export default function VoiceLensPage() {
-  return <Spectrograph />;
+  useLensNav('voice');
+  return (
+    <LensShell lensId="voice" asMain={false}>
+      <Spectrograph />
+    </LensShell>
+  );
 }
