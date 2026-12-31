@@ -16,7 +16,7 @@ const call = async (n, ctx, input = {}) =>
 const A = { actor: { userId: "cure3-a" }, userId: "cure3-a" };
 const seed = async (table, rows) => {
   for (let i = 0; i < rows.length; i++)
-    await call("event-track", A, { name: table, distinctId: `u${i}-${Math.random()}`, properties: rows[i] });
+    {await call("event-track", A, { name: table, distinctId: `u${i}-${Math.random()}`, properties: rows[i] });}
 };
 
 describe("AUDIT-22-PASS3 cure", () => {

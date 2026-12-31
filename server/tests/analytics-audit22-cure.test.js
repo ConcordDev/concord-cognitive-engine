@@ -13,9 +13,9 @@ const call = async (n, ctx, input = {}) =>
   ACTIONS.get(n)(ctx, { id: null, data: input, meta: {} }, input);
 const A = { actor: { userId: "cure-a" }, userId: "cure-a" };
 async function seed() {
-  for (let i = 0; i < 3; i++) await call("event-track", A, { name: "buy", distinctId: `secret-${i}`,
+  for (let i = 0; i < 3; i++) {await call("event-track", A, { name: "buy", distinctId: `secret-${i}`,
     properties: { email: `person${i}@example.com`, amount: 10 + i, group: i < 2 ? "X" : "Y" },
-    at: `2026-01-0${i + 1}T00:00:00Z` });
+    at: `2026-01-0${i + 1}T00:00:00Z` });}
 }
 
 describe("AUDIT-22 cure", () => {

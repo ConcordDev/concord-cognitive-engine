@@ -26,8 +26,8 @@ describe("AUDIT-22-PASS2 cure", () => {
   });
 
   it("nonexistent dates refuse everywhere; timezone bounds are exact", async () => {
-    for (let i = 0; i < 3; i++) await call("event-track", A, { name: "buy", distinctId: `u${i}`,
-      properties: { group: "X" }, at: ["2026-03-01T00:30:00Z", "2026-03-01T11:00:00Z", "2026-03-02T00:00:00Z"][i] });
+    for (let i = 0; i < 3; i++) {await call("event-track", A, { name: "buy", distinctId: `u${i}`,
+      properties: { group: "X" }, at: ["2026-03-01T00:30:00Z", "2026-03-01T11:00:00Z", "2026-03-02T00:00:00Z"][i] });}
     for (const [name, input] of [
       ["breakdown", { eventName: "buy", dimensions: ["group"], from: "2026-02-30" }],
       ["breakdown", { eventName: "buy", dimensions: ["group"], to: "2026-04-31" }],
@@ -52,7 +52,7 @@ describe("AUDIT-22-PASS2 cure", () => {
 
   it("export strips raw group labels from run, params, summary, history", async () => {
     for (const [g, v] of [["alice@example.com", 1], ["alice@example.com", 3], ["bob@example.com", 10], ["bob@example.com", 14]])
-      await call("event-track", A, { name: "tt", distinctId: g, properties: { g, v } });
+      {await call("event-track", A, { name: "tt", distinctId: g, properties: { g, v } });}
     const run = await call("greenbar-run", A, { table: "tt", procedure: "ttest", valueKey: "v", groupKey: "g" });
     assert.equal(run.ok, true, JSON.stringify(run));
     await call("greenbar-rerun", A, { runId: run.result.run.id });
