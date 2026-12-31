@@ -14,11 +14,12 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { lensRun } from '@/lib/api/client';
+import './loom.css';
 
 const TABS = ['Agents', 'Runs', 'Schedules', 'Teams', 'Characters'] as const;
 type Tab = (typeof TABS)[number];
-const COBALT = '#2456E6';
-const ROW_COLORS = ['#E8DFC8', '#D8E2D0', '#E5D5C5', '#D5DCE8', '#E8D8DE'];
+const COBALT = 'var(--lm-cobalt)';
+const ROW_COLORS = ['var(--lm-yarn-1)', 'var(--lm-yarn-2)', 'var(--lm-yarn-3)', 'var(--lm-yarn-4)', 'var(--lm-yarn-5)'];
 const STATUS_WORDS: Record<string, string> = {
   ok: 'Woven', waiting_approval: 'Waiting for your yes', pending: 'Not woven yet',
   dropped: 'Dropped thread', error: 'Dropped thread', not_connected: 'Not connected',
@@ -40,15 +41,15 @@ async function run(action: string, input: Record<string, unknown> = {}) {
 
 function ClothRun({ run: r, busy, onDecide, onStop, reason, setReason }: { run: any; busy: boolean; onDecide: (d: string) => void; onStop: () => void; reason: string; setReason: (v: string) => void }) {
   return (
-    <div className="overflow-hidden rounded-2xl border-[10px] border-[#6B4A2F] bg-[#F4EFE3] shadow-[inset_0_0_0_2px_rgba(58,52,40,0.35)]">
-      <div className="flex flex-wrap items-center gap-2 border-b border-[#3A3428]/15 px-4 py-2.5">
+    <div className="overflow-hidden rounded-2xl border-[10px] border-[color:var(--lm-wood)] bg-[color:var(--lm-cloth)] shadow-[inset_0_0_0_2px_var(--lm-inset)]">
+      <div className="flex flex-wrap items-center gap-2 border-b border-[color:color-mix(in_srgb,var(--lm-frame-ink)_15%,transparent)] px-4 py-2.5">
         <strong className="text-[15px]">{r.agentName}</strong>
         <span className="text-[13px] opacity-75">{r.goal}</span>
-        <span className="ml-auto rounded-full border border-[#3A3428]/30 px-3 py-1 text-[12px] font-extrabold capitalize">{String(r.status).replace(/_/g, ' ')}</span>
+        <span className="ml-auto rounded-full border border-[color:color-mix(in_srgb,var(--lm-frame-ink)_30%,transparent)] px-3 py-1 text-[12px] font-extrabold capitalize">{String(r.status).replace(/_/g, ' ')}</span>
         <span className="text-[12px] opacity-65">{r.totalTokens} est. tokens</span>
         {r.status === 'waiting_approval' && (
           <button type="button" disabled={busy} onClick={onStop}
-            className="min-h-11 rounded-full border-2 border-[#3A3428] px-4 py-1.5 text-[13px] font-extrabold">
+            className="min-h-11 rounded-full border-2 border-[color:var(--lm-frame-ink)] px-4 py-1.5 text-[13px] font-extrabold">
             ■ Stop run
           </button>
         )}
@@ -57,15 +58,15 @@ function ClothRun({ run: r, busy, onDecide, onStop, reason, setReason }: { run: 
         {r.steps.map((st: any, i: number) => (
           <li key={st.index} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5"
             style={{
-              backgroundColor: st.status === 'waiting_approval' ? '#FFF3D6' : ROW_COLORS[i % ROW_COLORS.length],
-              backgroundImage: 'repeating-linear-gradient(90deg, rgba(58,52,40,0.10) 0 2px, transparent 2px 14px), repeating-linear-gradient(0deg, rgba(255,255,255,0.25) 0 1px, transparent 1px 5px)',
-              borderTop: st.status === 'waiting_approval' ? `3px dashed ${COBALT}` : i ? '1px solid rgba(58,52,40,0.12)' : undefined,
+              backgroundColor: st.status === 'waiting_approval' ? 'var(--lm-wait)' : ROW_COLORS[i % ROW_COLORS.length],
+              backgroundImage: 'repeating-linear-gradient(90deg, var(--lm-warp) 0 2px, transparent 2px 14px), repeating-linear-gradient(0deg, var(--lm-weft) 0 1px, transparent 1px 5px)',
+              borderTop: st.status === 'waiting_approval' ? `3px dashed ${COBALT}` : i ? '1px solid var(--lm-line-soft)' : undefined,
               borderBottom: st.status === 'waiting_approval' ? `3px dashed ${COBALT}` : undefined,
             }}>
             <span className="w-7 text-[12px] font-black opacity-60">{st.index}</span>
             <span className="font-mono text-[13.5px] font-bold">{st.tool}</span>
-            <span className="rounded-full bg-white/70 px-2 py-0.5 text-[11px] font-extrabold">{STATUS_WORDS[st.status] || String(st.status).replace(/_/g, ' ')}</span>
-            {st.status === 'waiting_approval' && <span aria-hidden="true" className="rounded-full px-3 py-1 text-[12px] font-black text-white" style={{ backgroundColor: '#6B4A2F' }}>◆ shuttle stopped ◆</span>}
+            <span className="rounded-full bg-[color:var(--lm-row)] px-2 py-0.5 text-[11px] font-extrabold">{STATUS_WORDS[st.status] || String(st.status).replace(/_/g, ' ')}</span>
+            {st.status === 'waiting_approval' && <span aria-hidden="true" className="rounded-full px-3 py-1 text-[12px] font-black text-[color:var(--lm-on-wood)]" style={{ backgroundColor: 'var(--lm-wood)' }}>◆ shuttle stopped ◆</span>}
             <span className="min-w-0 flex-1 text-[13px] opacity-80">
               {st.status === 'waiting_approval' && 'Shuttle stopped here — this step writes, so it waits for your approval. Later steps have not run.'}
               {st.status === 'pending' && 'Not woven yet — waits behind the step above.'}
@@ -77,15 +78,15 @@ function ClothRun({ run: r, busy, onDecide, onStop, reason, setReason }: { run: 
             {st.status === 'waiting_approval' && (
               <span className="flex w-full flex-wrap items-center gap-2 pt-1">
                 <button type="button" disabled={busy} onClick={() => onDecide('approve')}
-                  className="min-h-11 rounded-full px-5 py-2 text-[14.5px] font-extrabold text-white disabled:opacity-50" style={{ backgroundColor: COBALT }}>
+                  className="min-h-11 rounded-full px-5 py-2 text-[14.5px] font-extrabold text-[color:var(--lm-on-cobalt)] disabled:opacity-50" style={{ backgroundColor: COBALT }}>
                   Approve this write
                 </button>
                 <input aria-label="Reject reason" value={reason} onChange={(e) => setReason(e.target.value)}
                   placeholder="Reason if you drop this thread"
-                  className="min-h-11 min-w-[220px] flex-1 rounded-full border border-[#3A3428]/30 bg-white px-4 py-2 text-sm" />
+                  className="min-h-11 min-w-[220px] flex-1 rounded-full border border-[color:color-mix(in_srgb,var(--lm-frame-ink)_30%,transparent)] bg-[color:var(--lm-field)] px-4 py-2 text-sm" />
                 <button type="button" disabled={busy}
                   onClick={() => onDecide(`reject:${reason}`)}
-                  className="min-h-11 rounded-full border-2 border-[#3A3428] px-4 py-2 text-[13.5px] font-extrabold">
+                  className="min-h-11 rounded-full border-2 border-[color:var(--lm-frame-ink)] px-4 py-2 text-[13.5px] font-extrabold">
                   Drop thread
                 </button>
               </span>
@@ -93,7 +94,7 @@ function ClothRun({ run: r, busy, onDecide, onStop, reason, setReason }: { run: 
           </li>
         ))}
       </ol>
-      {r.stoppedReason && <p className="border-t border-[#3A3428]/15 px-4 py-2 text-[12.5px] font-semibold opacity-80">{r.stoppedReason}</p>}
+      {r.stoppedReason && <p className="border-t border-[color:color-mix(in_srgb,var(--lm-frame-ink)_15%,transparent)] px-4 py-2 text-[12.5px] font-semibold opacity-80">{r.stoppedReason}</p>}
     </div>
   );
 }
@@ -155,10 +156,10 @@ export function Loom() {
 
   if (!board) return <p role={loadError ? 'alert' : 'status'} className="p-4 text-sm">{loadError || 'Threading the loom…'}</p>;
 
-  const panel = 'rounded-2xl border border-[#3A3428]/20 bg-[#FBF7EC] p-4 shadow-[0_2px_0_rgba(58,52,40,0.12)]';
-  const input = 'w-full min-h-11 rounded-xl border border-[#3A3428]/30 bg-white px-3 py-2 text-sm text-[#2B2620] placeholder:text-[#2B2620]/40';
-  const primary = 'min-h-11 rounded-full px-5 py-2.5 text-[15px] font-extrabold text-white disabled:opacity-50';
-  const ghost = 'min-h-11 rounded-full border-2 border-[#3A3428]/35 bg-transparent px-4 py-2 text-sm font-extrabold text-[#2B2620] disabled:opacity-50';
+  const panel = 'rounded-2xl border border-[color:color-mix(in_srgb,var(--lm-frame-ink)_20%,transparent)] bg-[color:var(--lm-card)] p-4 shadow-[0_2px_0_var(--lm-line-soft)]';
+  const input = 'w-full min-h-11 rounded-xl border border-[color:color-mix(in_srgb,var(--lm-frame-ink)_30%,transparent)] bg-[color:var(--lm-field)] px-3 py-2 text-sm text-[color:var(--lm-ink)] placeholder:text-[color:color-mix(in_srgb,var(--lm-ink)_40%,transparent)]';
+  const primary = 'min-h-11 rounded-full px-5 py-2.5 text-[15px] font-extrabold text-[color:var(--lm-on-cobalt)] disabled:opacity-50';
+  const ghost = 'min-h-11 rounded-full border-2 border-[color:color-mix(in_srgb,var(--lm-frame-ink)_35%,transparent)] bg-transparent px-4 py-2 text-sm font-extrabold text-[color:var(--lm-ink)] disabled:opacity-50';
   const shownAgents = board.agents.filter((a: any) => a.name.toLowerCase().includes(search.toLowerCase()));
   const waitingRun = board.runs.find((r: any) => r.status === 'waiting_approval');
   const latestRun = waitingRun || board.runs[0];
@@ -184,12 +185,12 @@ export function Loom() {
       {sel.budget.capTokens != null ? (
         <>
           <div className="mt-2 flex items-center gap-1.5" aria-hidden="true">
-            <span className="h-7 w-2.5 shrink-0 rounded bg-[#6B4A2F]" />
-            <div className="h-5 flex-1 overflow-hidden rounded-sm border border-[#3A3428]/30 bg-white" role="img"
+            <span className="h-7 w-2.5 shrink-0 rounded bg-[color:var(--lm-wood)]" />
+            <div className="h-5 flex-1 overflow-hidden rounded-sm border border-[color:color-mix(in_srgb,var(--lm-frame-ink)_30%,transparent)] bg-[color:var(--lm-field)]" role="img"
               aria-label={`Bobbin ${sel.budget.usedTokens} of ${sel.budget.capTokens} estimated tokens used`}>
-              <div className="h-full" style={{ width: `${Math.max(sel.budget.pctUsed, sel.budget.usedTokens ? 2 : 0)}%`, backgroundColor: COBALT, backgroundImage: 'repeating-linear-gradient(90deg, rgba(255,255,255,0.35) 0 2px, transparent 2px 6px)' }} />
+              <div className="h-full" style={{ width: `${Math.max(sel.budget.pctUsed, sel.budget.usedTokens ? 2 : 0)}%`, backgroundColor: COBALT, backgroundImage: 'repeating-linear-gradient(90deg, var(--lm-sheen) 0 2px, transparent 2px 6px)' }} />
             </div>
-            <span className="h-7 w-2.5 shrink-0 rounded bg-[#6B4A2F]" />
+            <span className="h-7 w-2.5 shrink-0 rounded bg-[color:var(--lm-wood)]" />
           </div>
           <p className="mt-1.5 text-[13px]">{sel.budget.usedTokens} / {sel.budget.capTokens} est. tokens · {sel.budget.remainingTokens} left on the bobbin</p>
         </>
@@ -199,14 +200,14 @@ export function Loom() {
   );
 
   return (
-    <section aria-label="Agents The Loom" className="rounded-[24px] bg-[#EFE7D3] p-3 text-[#2B2620] sm:p-5"
-      style={{ backgroundImage: 'repeating-linear-gradient(0deg, rgba(58,52,40,0.045) 0 2px, transparent 2px 18px), repeating-linear-gradient(90deg, rgba(58,52,40,0.045) 0 2px, transparent 2px 18px)' }}>
+    <section aria-label="Agents The Loom" className="lm-root rounded-[24px] bg-[color:var(--lm-bg)] p-3 text-[color:var(--lm-ink)] sm:p-5"
+      style={{ backgroundImage: 'repeating-linear-gradient(0deg, var(--lm-rule) 0 2px, transparent 2px 18px), repeating-linear-gradient(90deg, var(--lm-rule) 0 2px, transparent 2px 18px)' }}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <nav aria-label="Loom rooms" className="flex flex-nowrap gap-1 overflow-x-auto pb-1">
           {TABS.map((t) => (
             <button key={t} type="button" onClick={() => setTab(t)} aria-current={tab === t ? 'page' : undefined}
               className="min-h-11 whitespace-nowrap rounded-full px-4 py-2 text-[14.5px] font-extrabold"
-              style={tab === t ? { backgroundColor: '#2B2620', color: '#F4EFE3' } : { color: '#2B2620', opacity: 0.72 }}>
+              style={tab === t ? { backgroundColor: 'var(--lm-ink)', color: 'var(--lm-cloth)' } : { color: 'var(--lm-ink)', opacity: 0.72 }}>
               {t}{t === 'Runs' && board.waitingRuns ? ` (${board.waitingRuns} waiting)` : ''}
             </button>
           ))}
@@ -216,10 +217,10 @@ export function Loom() {
           {sel ? ` · open: ${sel.name} (${sel.stateWord})` : ''}
         </span>
       </div>
-      {notice && !error && <p role="status" className="mt-3 rounded-xl border border-[#3A3428]/25 bg-[#FBF7EC] px-4 py-2.5 text-sm font-semibold">{notice}</p>}
-      {error && <p role="alert" className="mt-3 rounded-xl border-2 border-[#3A3428]/40 bg-[#FBF7EC] px-4 py-2.5 text-sm font-semibold">{error}</p>}
+      {notice && !error && <p role="status" className="mt-3 rounded-xl border border-[color:color-mix(in_srgb,var(--lm-frame-ink)_25%,transparent)] bg-[color:var(--lm-card)] px-4 py-2.5 text-sm font-semibold">{notice}</p>}
+      {error && <p role="alert" className="mt-3 rounded-xl border-2 border-[color:color-mix(in_srgb,var(--lm-frame-ink)_40%,transparent)] bg-[color:var(--lm-card)] px-4 py-2.5 text-sm font-semibold">{error}</p>}
       {(board.legacyIssues || []).length > 0 && (
-        <div className="mt-3 rounded-xl border border-[#3A3428]/25 bg-[#FBF7EC] px-4 py-2.5 text-[13px]">
+        <div className="mt-3 rounded-xl border border-[color:color-mix(in_srgb,var(--lm-frame-ink)_25%,transparent)] bg-[color:var(--lm-card)] px-4 py-2.5 text-[13px]">
           <strong>Older records need a look:</strong>
           <ul className="list-disc pl-5">{board.legacyIssues.map((x: string) => <li key={x}>{x}</li>)}</ul>
         </div>
@@ -238,14 +239,14 @@ export function Loom() {
               {board.totalAgents === 0 && <p className="mt-3 text-sm opacity-75">No agents threaded yet. Name one on the right and choose its warp threads — unthreaded tools cannot be used.</p>}
               <ul className="mt-3 space-y-2">
                 {shownAgents.slice(0, 8).map((a: any) => (
-                  <li key={a.id} className="rounded-xl border border-[#3A3428]/20 bg-white/70 px-3 py-2.5"
+                  <li key={a.id} className="rounded-xl border border-[color:color-mix(in_srgb,var(--lm-frame-ink)_20%,transparent)] bg-[color:var(--lm-row)] px-3 py-2.5"
                     style={{ borderTop: `10px solid ${ROW_COLORS[a.name.length % ROW_COLORS.length]}` }}>
                     <p className="flex flex-wrap items-center gap-2">
                       <strong className="text-[15.5px]">{a.name}</strong>
-                      {a.character && <span className="rounded-full bg-[#EFE7D3] px-2.5 py-0.5 text-[11.5px] font-extrabold">{a.character}</span>}
+                      {a.character && <span className="rounded-full bg-[color:var(--lm-bg)] px-2.5 py-0.5 text-[11.5px] font-extrabold">{a.character}</span>}
                       <span className="text-[12.5px] font-bold opacity-70">{a.stateWord} · {a.runCount} runs</span>
                       <span className="ml-auto flex gap-1.5">
-                        <button type="button" disabled={busy} className={ghost} style={sel?.id === a.id ? { backgroundColor: '#2B2620', color: '#F4EFE3' } : undefined}
+                        <button type="button" disabled={busy} className={ghost} style={sel?.id === a.id ? { backgroundColor: 'var(--lm-ink)', color: 'var(--lm-cloth)' } : undefined}
                           onClick={async () => { await load(a.id); setTab('Runs'); }}>
                           {sel?.id === a.id ? 'Open runs' : 'Open'}
                         </button>
@@ -258,7 +259,7 @@ export function Loom() {
                     <p className="mt-1 text-[13px] opacity-75">{a.goal || 'No goal recorded.'}</p>
                     <p className="mt-1.5 flex flex-wrap gap-1" aria-label={`Warp threads for ${a.name}`}>
                       {a.tools.length ? a.tools.map((t: string) => (
-                        <span key={t} className="rounded-full border border-[#3A3428]/35 bg-[#FBF7EC] px-2.5 py-0.5 font-mono text-[11.5px] font-bold">{t}</span>
+                        <span key={t} className="rounded-full border border-[color:color-mix(in_srgb,var(--lm-frame-ink)_35%,transparent)] bg-[color:var(--lm-card)] px-2.5 py-0.5 font-mono text-[11.5px] font-bold">{t}</span>
                       )) : <span className="text-[12.5px] font-bold">No warp threads — cannot use any tool.</span>}
                     </p>
                   </li>
@@ -267,7 +268,7 @@ export function Loom() {
               {shownAgents.length > 8 && <p className="mt-2 text-[12.5px] opacity-65">Showing 8 of {shownAgents.length} — search to narrow.</p>}
               {bobbin && <div className="mt-4">{bobbin}</div>}
               {sel && (
-                <form className="mt-4 border-t border-[#3A3428]/15 pt-3" onSubmit={async (e) => {
+                <form className="mt-4 border-t border-[color:color-mix(in_srgb,var(--lm-frame-ink)_15%,transparent)] pt-3" onSubmit={async (e) => {
                   e.preventDefault();
                   const r = await act(async () => {
                     const res = await run('postMessage', { agentId: sel.id, agentName: sel.name, goal: sel.goal, tools: sel.tools, text: guidance });
@@ -309,8 +310,8 @@ export function Loom() {
                         onClick={() => setForm({ ...form, tools: form.tools.includes(t.name) ? form.tools.filter((x) => x !== t.name) : [...form.tools, t.name] })}
                         className="min-h-11 rounded-full border-2 px-3 py-1.5 font-mono text-[12px] font-bold"
                         style={form.tools.includes(t.name)
-                          ? { borderColor: COBALT, backgroundColor: '#E3E9FD' }
-                          : { borderColor: 'rgba(58,52,40,0.3)', opacity: t.live ? 1 : 0.55 }}>
+                          ? { borderColor: COBALT, backgroundColor: 'var(--lm-cobalt-soft)' }
+                          : { borderColor: 'var(--lm-line-strong)', opacity: t.live ? 1 : 0.55 }}>
                         {form.tools.includes(t.name) ? '✓ ' : ''}{t.name}{t.live ? '' : ' · not connected'}
                       </button>
                     ))}
@@ -371,7 +372,7 @@ export function Loom() {
               <p className="text-[13px] opacity-70">{board.totalRuns} recorded runs · {board.waitingRuns} waiting for approval. Rows exist only for confirmed steps.</p>
               <ul className="mt-3 space-y-2">
                 {board.runs.slice(0, 10).map((r: any) => (
-                  <li key={r.id} className="rounded-xl border border-[#3A3428]/20 bg-white/70 px-3 py-2.5">
+                  <li key={r.id} className="rounded-xl border border-[color:color-mix(in_srgb,var(--lm-frame-ink)_20%,transparent)] bg-[color:var(--lm-row)] px-3 py-2.5">
                     <p className="flex flex-wrap gap-x-2 text-[13.5px]">
                       <strong>{r.agentName}</strong><span className="opacity-75">{r.goal}</span>
                       <span className="ml-auto font-extrabold capitalize">{String(r.status).replace(/_/g, ' ')}</span>
@@ -379,7 +380,7 @@ export function Loom() {
                     <p className="text-[12.5px] opacity-70">{r.stepCount} steps · {r.totalTokens} est. tokens{r.stoppedReason ? ` · ${r.stoppedReason}` : ''}</p>
                     <p className="mt-1 flex flex-wrap gap-1">
                       {r.steps.map((st: any) => (
-                        <span key={st.index} className="rounded-full bg-[#EFE7D3] px-2 py-0.5 font-mono text-[11px] font-bold">
+                        <span key={st.index} className="rounded-full bg-[color:var(--lm-bg)] px-2 py-0.5 font-mono text-[11px] font-bold">
                           {st.index} {st.tool}: {String(st.status).replace(/_/g, ' ')}
                         </span>
                       ))}
@@ -403,10 +404,10 @@ export function Loom() {
             <p className="text-[13px] opacity-70">Active/Paused words agree with the enabled flag. Firing starts a loom run from the agent's warp threads — writes stop for approval, bobbin cap applies. Nothing fires on its own from this room; the legacy fixed-tool fire is not offered because it bypassed threads and approvals.</p>
             {board.schedules.length === 0 && <p className="mt-2 text-sm opacity-75">No schedules yet.</p>}
             {board.schedules.map((s: any) => (
-              <div key={s.id} className="mt-2.5 rounded-xl border border-[#3A3428]/20 bg-white/70 px-3 py-2.5">
+              <div key={s.id} className="mt-2.5 rounded-xl border border-[color:color-mix(in_srgb,var(--lm-frame-ink)_20%,transparent)] bg-[color:var(--lm-row)] px-3 py-2.5">
                 <p className="flex flex-wrap items-center gap-2">
                   <strong>{s.agentName}</strong>
-                  <span className="rounded-full bg-[#EFE7D3] px-2.5 py-0.5 text-[11.5px] font-extrabold">{s.stateWord}</span>
+                  <span className="rounded-full bg-[color:var(--lm-bg)] px-2.5 py-0.5 text-[11.5px] font-extrabold">{s.stateWord}</span>
                   <span className="text-[12.5px] opacity-70">{s.kind} · {s.spec} · fired {s.fireCount}×{s.lastFiredAt ? ` · last ${String(s.lastFiredAt).slice(0, 10)}` : ' · never fired'}</span>
                 </p>
                 <p className="text-[13px] opacity-75">{s.goal}</p>
@@ -445,7 +446,7 @@ export function Loom() {
               <input aria-label="Schedule goal" className={input} value={schedForm.goal} onChange={(e) => setSchedForm({ ...schedForm, goal: e.target.value })} placeholder="Goal when it fires" />
               <button type="submit" disabled={busy || !sel} className={primary} style={{ backgroundColor: COBALT }}>Create paused schedule</button>
             </div>
-            <div className="mt-5 flex flex-wrap items-end gap-2 border-t border-[#3A3428]/15 pt-4">
+            <div className="mt-5 flex flex-wrap items-end gap-2 border-t border-[color:color-mix(in_srgb,var(--lm-frame-ink)_15%,transparent)] pt-4">
               <label className="text-sm font-extrabold">Calendar review reminder
                 <input aria-label="Loom reminder date" type="date" className={`${input} mt-1`} value={calDate} onChange={(e) => setCalDate(e.target.value)} />
               </label>
@@ -468,7 +469,7 @@ export function Loom() {
             <p className="text-[13px] opacity-70">{board.graphs.length} team{board.graphs.length === 1 ? '' : 's'}. Running a team starts one loom run per member from its own warp threads — writes stop for approval. A member who is not a threaded agent refuses the whole run; the legacy fixed-tool team run is not offered because it bypassed threads and approvals.</p>
             {board.graphs.length === 0 && <p className="mt-2 text-sm opacity-75">No teams yet. Weave one on the right.</p>}
             {board.graphs.map((g: any) => (
-              <div key={g.id} className="mt-2.5 rounded-xl border border-[#3A3428]/20 bg-white/70 px-3 py-2.5">
+              <div key={g.id} className="mt-2.5 rounded-xl border border-[color:color-mix(in_srgb,var(--lm-frame-ink)_20%,transparent)] bg-[color:var(--lm-row)] px-3 py-2.5">
                 <p className="font-extrabold">{g.name}</p>
                 <p className="text-[13px] opacity-75">{g.nodes.map((n: any) => `${n.label} (${n.role})`).join(' · ')}</p>
                 <p className="text-[12.5px] opacity-65">{g.edges.map((e: any) => `${g.nodes.find((n: any) => n.id === e.from)?.label || '?'} → ${g.nodes.find((n: any) => n.id === e.to)?.label || '?'} (${e.label})`).join(' · ') || 'No delegation edges'}</p>
@@ -509,7 +510,7 @@ export function Loom() {
               <p className="text-[12.5px] opacity-65">Orchestrator: {sel ? sel.name : 'thread an agent first'}. Each member runs its own warp threads; write steps stop at the shuttle for approval.</p>
               <button type="submit" disabled={busy || !sel} className={primary} style={{ backgroundColor: COBALT }}>Save team</button>
             </div>
-            <div className="mt-5 border-t border-[#3A3428]/15 pt-4">
+            <div className="mt-5 border-t border-[color:color-mix(in_srgb,var(--lm-frame-ink)_15%,transparent)] pt-4">
               <h3 className="text-[16px] font-black">Export / import the loom</h3>
               <p className="text-[12.5px] opacity-70">Agents with warp threads, schedules and teams. Runs and approvals do not travel; importing twice dedupes.</p>
               <p className="mt-2 flex gap-2">
@@ -546,12 +547,12 @@ export function Loom() {
             <p className="text-[13px] opacity-70">Templates are starting characters with real tool threads. Importing one threads a dormant agent you can rename; install counts are your own imports. Model names on templates are labels from the template record — runs use Concord's self-hosted/BYOK brains and say so when unavailable.</p>
             <div className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
               {board.templates.map((t: any, i: number) => (
-                <div key={t.id} className="rounded-xl border border-[#3A3428]/20 bg-white/70 p-3" style={{ borderTop: `10px solid ${ROW_COLORS[i % ROW_COLORS.length]}` }}>
+                <div key={t.id} className="rounded-xl border border-[color:color-mix(in_srgb,var(--lm-frame-ink)_20%,transparent)] bg-[color:var(--lm-row)] p-3" style={{ borderTop: `10px solid ${ROW_COLORS[i % ROW_COLORS.length]}` }}>
                   <p className="font-extrabold">{t.name} <span className="text-[12px] opacity-60">{t.type} · imported {t.installs}× by you</span></p>
                   <p className="mt-1 min-h-[40px] text-[13px] opacity-80">{t.description}</p>
                   <p className="flex flex-wrap gap-1">
                     {t.tools.map((tool: string) => (
-                      <span key={tool} className="rounded-full border border-[#3A3428]/30 bg-[#FBF7EC] px-2 py-0.5 font-mono text-[11px] font-bold">
+                      <span key={tool} className="rounded-full border border-[color:color-mix(in_srgb,var(--lm-frame-ink)_30%,transparent)] bg-[color:var(--lm-card)] px-2 py-0.5 font-mono text-[11px] font-bold">
                         {tool}{board.tools.find((x: any) => x.name === tool)?.live ? '' : ' · not connected'}
                       </span>
                     ))}
@@ -573,7 +574,7 @@ export function Loom() {
               ))}
             </div>
             {sel?.thread?.length > 0 && (
-              <div className="mt-5 border-t border-[#3A3428]/15 pt-3">
+              <div className="mt-5 border-t border-[color:color-mix(in_srgb,var(--lm-frame-ink)_15%,transparent)] pt-3">
                 <p className="text-sm font-extrabold">Guidance thread — {sel.name}</p>
                 {sel.thread.map((m: any) => (
                   <p key={m.id} className="mt-1 text-[13.5px]"><strong>{m.role === 'user' ? 'You' : sel.name}:</strong> {m.text}</p>
@@ -584,7 +585,7 @@ export function Loom() {
         </div>
       )}
 
-      <footer className="mt-4 flex flex-wrap justify-between gap-2 border-t border-[#3A3428]/20 pt-3 text-[12.5px] font-semibold opacity-80">
+      <footer className="mt-4 flex flex-wrap justify-between gap-2 border-t border-[color:color-mix(in_srgb,var(--lm-frame-ink)_20%,transparent)] pt-3 text-[12.5px] font-semibold opacity-80">
         <span>Calendar review reminder in Schedules · Files via loom export in Teams · approvals never travel</span>
         <span>{board.note}</span>
       </footer>
