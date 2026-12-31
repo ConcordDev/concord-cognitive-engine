@@ -38,7 +38,8 @@ describe("S3 — silent wrong answers become named errors", () => {
   it("a wrong-typed FORM insert (row-insert) errors by column + type and stores nothing", () => {
     const r = run("row-insert", CTX, { connectionId: connId, datasetId: dsId, values: { id: "abc", name: "Bad" } });
     assert.equal(r.ok, false);
-    assert.match(r.error, /column "id" expects integer, got "abc"/);
+    assert.match(r.error, /column "id" expects integer/);
+    assert.doesNotMatch(r.error, /abc/, "type errors never echo the raw rejected value (AUDIT-24)");
     assert.equal(count(), 2, "nothing was stored");
   });
 
