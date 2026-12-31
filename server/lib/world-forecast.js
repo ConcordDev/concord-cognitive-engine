@@ -495,11 +495,11 @@ export function forecastExportRows(db, userId, limit = 1000) {
   try {
     ensureBaroTables(db);
     for (const place of baroPlaceList(db, userId).places)
-      rows.push({ id: `forecast-baro-place-${place.id}`, type: "forecast-baro-place", title: `Saved place — ${place.name}`, createdAt: place.createdAt ? new Date(place.createdAt * 1000).toISOString() : null, updatedAt: null, data: place });
+      {rows.push({ id: `forecast-baro-place-${place.id}`, type: "forecast-baro-place", title: `Saved place — ${place.name}`, createdAt: place.createdAt ? new Date(place.createdAt * 1000).toISOString() : null, updatedAt: null, data: place });}
     for (const snap of baroSnapshotRows(db, userId))
-      rows.push({ id: `forecast-baro-snapshot-${snap.id}`, type: "forecast-baro-snapshot", title: `Weather snapshot — ${snap.placeName} (${snap.source})`, createdAt: new Date(snap.fetchedAt).toISOString(), updatedAt: null, data: snap });
+      {rows.push({ id: `forecast-baro-snapshot-${snap.id}`, type: "forecast-baro-snapshot", title: `Weather snapshot — ${snap.placeName} (${snap.source})`, createdAt: new Date(snap.fetchedAt).toISOString(), updatedAt: null, data: snap });}
     for (const obs of baroObservationRows(db, userId))
-      rows.push({ id: `forecast-baro-observation-${obs.id}`, type: "forecast-baro-observation", title: `Observation — ${obs.placeName}`, createdAt: new Date(obs.observedAt).toISOString(), updatedAt: null, data: obs });
+      {rows.push({ id: `forecast-baro-observation-${obs.id}`, type: "forecast-baro-observation", title: `Observation — ${obs.placeName}`, createdAt: new Date(obs.observedAt).toISOString(), updatedAt: null, data: obs });}
   } catch { /* baro tables optional on legacy DBs */ }
   for (const sub of listAlertSubs(db, userId, null)) {
     const ts = sub.createdAt ? new Date(sub.createdAt * 1000).toISOString() : null;

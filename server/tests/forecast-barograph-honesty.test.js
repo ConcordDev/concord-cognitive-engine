@@ -152,7 +152,7 @@ describe("Barograph standing checks (checkpoint10)", () => {
     assert.equal(baroBoard(db, A).observations.length, 1);
     const rows = forecastExportRows(db, A);
     for (const t of ["forecast-baro-place", "forecast-baro-snapshot", "forecast-baro-observation"])
-      assert.equal(rows.filter(r => r.type === t).length, 1, t);
+      {assert.equal(rows.filter(r => r.type === t).length, 1, t);}
     assert.equal(forecastExportRows(db, B).filter(r => r.type.startsWith("forecast-baro")).length, 0);
     db.close();
   });
@@ -250,7 +250,7 @@ describe("Barograph audit 7-10 pass2", () => {
     const rows = forecastExportRows(db, A, 4);
     assert.ok(rows.length <= 4);
     for (const t of ["forecast-baro-place", "forecast-baro-snapshot", "forecast-baro-observation"])
-      assert.equal(rows.filter(r => r.type === t).length, 1, t);
+      {assert.equal(rows.filter(r => r.type === t).length, 1, t);}
     const trunc = rows.find(r => r.type === "forecast-export-truncated");
     assert.ok(trunc, "truncation row present");
     assert.ok(trunc.data.omitted >= 5);
