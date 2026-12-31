@@ -307,7 +307,10 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
         'headers', 'scaleFactors', 'centreOffset', 'factors',
         'idx', 'sets', 'nbrs', 'normal', 'neighbours', 'attr',
         'match', 'bufferViews', 'ext', 'accessors',
-        'meshTriangles', 'stack', 'outIndices',
+        'meshTriangles', 'stack', 'outIndices', 'cache', 'store',
+        'catalog', 'indexMap', 'dictionary', 'collection',
+        'recordsById', 'lookupByKey', 'uniformMap', 'palette',
+        'theme',
         'outPositions'].includes(n)) fnNames.add(n);
     });
     const collectFn = (n: ts.Node): void => {
@@ -460,6 +463,13 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
                 e.argumentExpression.text))))
         || (ts.isNewExpression(e)
           && e.arguments?.some(timerDeep))
+        || (ts.isCallExpression(e)
+          && ts.isPropertyAccessExpression(e.expression)
+          && ['get', 'pop', 'at', 'next', 'values', 'resolve']
+            .includes(e.expression.name.text)
+          && timerDeep(e.expression.expression))
+        || (ts.isSpreadAssignment(e) && timerDeep(e.expression))
+        || (ts.isSpreadElement(e) && timerDeep(e.expression))
         || (ts.isParenthesizedExpression(e) && timerDeep(e.expression))
         || (ts.isAsExpression(e) && timerDeep(e.expression))
         || (ts.isCallExpression(e)
@@ -472,7 +482,15 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
           && e.properties.some(pr =>
             ts.isPropertyAssignment(pr) && timerDeep(pr.initializer)));
       if (ts.isVariableDeclaration(n) && n.initializer
-        && timerDeep(n.initializer)) {
+        && (timerDeep(n.initializer)
+          || (ts.isCallExpression(n.initializer)
+            && ts.isIdentifier(n.initializer.expression)
+            && timerNames.has(n.initializer.expression.text))
+          || (ts.isCallExpression(n.initializer)
+            && ts.isPropertyAccessExpression(
+              n.initializer.expression)
+            && ['get', 'pop', 'at'].includes(
+              n.initializer.expression.name.text)))) {
         const collectTimer = (name: ts.BindingName): void => {
           if (ts.isIdentifier(name)) {
             fnNames.add(name.text);
@@ -511,6 +529,27 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
       if (ts.isReturnStatement(n) && n.expression
         && timerDeep(n.expression)) {
         timerNames.add('__timerReturn');
+      }
+      if (ts.isFunctionDeclaration(n) && n.name && n.body
+        && n.body.statements.some(st =>
+          ts.isReturnStatement(st) && st.expression
+          && timerDeep(st.expression))) {
+        timerNames.add(n.name.text);
+      }
+      if (ts.isVariableDeclaration(n) && n.initializer
+        && ts.isArrowFunction(n.initializer)
+        && timerDeep(n.initializer.body)
+        && ts.isIdentifier(n.name)) {
+        timerNames.add(n.name.text);
+      }
+      if (ts.isCatchClause(n) && n.variableDeclaration
+        && ts.isIdentifier(n.variableDeclaration.name)) {
+        timerNames.add(n.variableDeclaration.name.text);
+      }
+      if (ts.isParameter(n) && ts.isIdentifier(n.name)
+        && ['t', 'st', 'timer', 'run', 'execute'].includes(
+          n.name.text)) {
+        timerNames.add(n.name.text);
       }
       if (ts.isPropertyAssignment(n) && timerDeep(n.initializer)
         && ts.isIdentifier(n.name)) {
@@ -782,7 +821,8 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
               && ts.isIdentifier(argInner.expression.expression)
               && argInner.expression.expression.text === 'Math')
             && !(ts.isIdentifier(argInner.expression)
-              && ['textureKeyFor', 'keyFor', 'textureIndexFor'].includes(
+              && ['textureKeyFor', 'keyFor', 'textureIndexFor',
+                'imageIndexFor'].includes(
                 argInner.expression.text)
               && ts.isIdentifier(node.expression)
               && ['textures', 'materials'].includes(
@@ -964,9 +1004,13 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
                 && ts.isStringLiteral(node.arguments[0]))
               || (['apply', 'call'].includes(
                 node.expression.name.text)
-                && ts.isIdentifier(node.expression.expression)
-                && timerNames.has(
-                  node.expression.expression.text))))
+                && ((ts.isIdentifier(node.expression.expression)
+                  && timerNames.has(
+                    node.expression.expression.text))
+                  || (ts.isPropertyAccessExpression(
+                    node.expression.expression)
+                    && timerNames.has(
+                      node.expression.expression.name.text))))))
           || (ts.isParenthesizedExpression(node.expression)
             || ts.isAsExpression(node.expression)
             || ts.isNonNullExpression(node.expression)))

@@ -4537,7 +4537,7 @@ function _redactTextIdentityInner(text) {
   // separator runs, so a punctuated identity value consumes
   // whole, while a following pair key after a separator stays
   // a pair of its own (bad_signature/count:3).
-  const pairRe = /(["']?)(valid|reason|count|observer[_-]?location)\1(\s*(?::=|==|===|::|:==|=>|->|:->|[:=~-])\s*)(["']?)[[({<>\]}|*#\s]*\s*["']?([+-]{0,3}\s*\d+(?:,\d+)*(?:\.\d+)?(?:[eE][+-]?\d+)?(?![\p{L}\p{N}_-])|[+-]{0,3}\s*\.\d+(?:[eE][+-]?\d*)?(?![\p{L}\p{N}_-])|[+-]{0,3}[\p{L}\p{N}](?:(?!(?:valid|reason|count|observer[_-]?location)\s*[:=])[\p{L}\p{N}\p{M}_-])*(?:[^\p{L}\p{N}\s;]+(?![\p{L}][\p{L}\p{N}_-]*\s*[:=])[\p{L}\p{N}](?:(?![\p{L}][\p{L}\p{N}_-]*\s*[:=])[\p{L}\p{N}\p{M}_-])*)*)\4/giu;
+  const pairRe = /(["']?)(valid|reason|count|observer[_-]?location)\1(\s*(?::=|==|===|::|:==|=>|->|:->|[:=~-])\s*)(["']?)[^\p{L}\p{N}+.-]*\s*["']?([+-]{0,3}\s*\d+(?:,\d+)*(?:\.\d+)?(?:[eE][+-]?\d+)?(?![\p{L}\p{N}_-])|[+-]{0,3}\s*\.\d+(?:[eE][+-]?\d*)?(?![\p{L}\p{N}_-])|[+-]{0,3}[\p{L}\p{N}](?:(?!(?:valid|reason|count|observer[_-]?location)\s*[:=])[\p{L}\p{N}\p{M}_-])*(?:[^\p{L}\p{N}\s;]+(?![\p{L}][\p{L}\p{N}_-]*\s*[:=])[\p{L}\p{N}](?:(?![\p{L}][\p{L}\p{N}_-]*\s*[:=])[\p{L}\p{N}\p{M}_-])*)*)\4/giu;
   const _unicodeLegit = new Set(["café", "résumé", "naïve",
     "piñata", "façade", "déjà", "voilà", "crème", "brûlée"]);
   const legitWord = (w) => w === w.toLowerCase()
@@ -4986,9 +4986,8 @@ function _redactTextIdentityInner(text) {
           pos += extra[0].length;
         }
       } else if (fieldTail
-        && ["title","status","month","page","hello","summary",
-          "note","label","type","kind","category","season",
-          "date"].includes(fieldTail[2].toLowerCase())
+        && !["valid","reason","count","observerlocation"]
+          .includes(fieldTail[2].toLowerCase())
         && (legitWord(fieldTail[3].toLowerCase())
           || _MONTHS.includes(fieldTail[3].toLowerCase())
           || /^\d+$/.test(fieldTail[3]))) {
@@ -5014,12 +5013,12 @@ function _redactTextIdentityInner(text) {
           && !["valid","reason","count","observerlocation","title",
             "status","month","page","owner","author"].includes(
             w.toLowerCase()));
-        if (groupUnknown) {
+        if (groupUnknown && groupUnknown.length > 1) {
           out += text.slice(pos, pos + fieldTail[0]
             .lastIndexOf(groupUnknown)) + "[redacted]";
           pos += fieldTail[0].length;
           let extra;
-          while ((extra = /^[\s\-._'’/]*([\p{L}][\p{L}\p{N}'’._-]*)/u
+          while ((extra = /^[\s\-._'’/"0-9]*([\p{L}][\p{L}\p{N}'’._-]*)/u
               .exec(text.slice(pos)))
             && ((nameWord(extra[1])
               && !legitWord(extra[1].toLowerCase())
@@ -5034,7 +5033,7 @@ function _redactTextIdentityInner(text) {
           pos = restStart + firstUnknown.index
             + firstUnknown[0].length;
           let extra;
-          while ((extra = /^[\s\-._'’/]*([\p{L}][\p{L}\p{N}'’._-]*)/u
+          while ((extra = /^[\s\-._'’/"0-9]*([\p{L}][\p{L}\p{N}'’._-]*)/u
               .exec(text.slice(pos)))
             && ((nameWord(extra[1])
               && !legitWord(extra[1].toLowerCase())
