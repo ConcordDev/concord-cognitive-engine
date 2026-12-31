@@ -59,8 +59,9 @@ describe("sky dome honesty", () => {
     assert.equal(slewSun.ok, false);
     assert.match(slewSun.message || slewSun.error, /Sun|below.*horizon/i);
     const board = (await call("dome-board", A, NOW)).result;
-    const below = board.objects.find((o) => o.altitude <= 0);
-    assert.ok(below, "some object is below the horizon at server now");
+    // The lowest object: one right at the horizon could rise between the two calls.
+    const below = board.objects.at(-1);
+    assert.ok(below.altitude < -1, "some object is well below the horizon at server now");
     const slewBelow = await call("dome-slew", A, { ...NOW, targetName: below.name });
     assert.equal(slewBelow.ok, false);
     assert.match(slewBelow.message || slewBelow.error, /below.*horizon/i);
