@@ -4,6 +4,8 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, cleanup, screen } from '@testing-library/react';
 import React from 'react';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 afterEach(() => cleanup());
 vi.mock('@/lib/api/client', () => ({
@@ -27,8 +29,19 @@ describe('FIX-ocean-008 — Tide Staff card follows the light enamel identity', 
   it('staff section is light enamel with ink text, not a fixed dark panel', async () => {
     const { container } = render(<OceanLensPage />);
     const section = await screen.findByLabelText('Ocean The Tide Staff');
-    expect(section.className).toContain('bg-[#E8EEF2]');
-    expect(section.className).toContain('text-[#17344A]');
+    // Colours come from the lens tokens: enamel + ink by day, and a
+    // night palette under the dark theme, so the heading never flips
+    // unreadable in either theme.
+    expect(section.className).toContain('ts-root');
+    expect(section.className).toContain('bg-[color:var(--ts-bg)]');
+    expect(section.className).toContain('text-[color:var(--ts-ink)]');
+    const css = readFileSync(join(process.cwd(), 'components/ocean/tidestaff.css'), 'utf8');
+    const day = css.slice(0, css.indexOf('html:not(.light)'));
+    const night = css.slice(css.indexOf('html:not(.light) .ts-root'));
+    expect(day).toMatch(/--ts-bg:\s*#e8eef2/i);
+    expect(day).toMatch(/--ts-ink:\s*#17344a/i);
+    expect(night).toMatch(/--ts-bg:\s*#0b1520/i);
+    expect(night).toMatch(/--ts-ink:\s*#e2ecf3/i);
     expect(container.innerHTML).not.toContain('bg-[#111]');
     expect(screen.getByText(/No station chosen/)).toBeTruthy();
   });

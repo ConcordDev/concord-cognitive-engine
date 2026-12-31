@@ -11,11 +11,12 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { lensRun } from '@/lib/api/client';
+import './tidestaff.css';
 
 const TABS = ['Tides', 'Waves & Water', 'Live Vessels', 'Logbook', 'Alerts'] as const;
 type Tab = (typeof TABS)[number];
-const RED = '#C0392B';
-const DEEP = '#1D4E79';
+const RED = 'var(--ts-red)';
+const DEEP = 'var(--ts-deep)';
 const STATION_KEY = 'ocean:station';
 
 function humaniseStaffError(raw: unknown): string {
@@ -89,34 +90,34 @@ function TideChart({ tide, stationName }: { tide: any; stationName: string }) {
         : 'Tide staff, no observed waterline loaded'}>
       <defs>
         <linearGradient id="staff-timber" x1="0" x2="1">
-          <stop offset="0%" stopColor="#7A5636" /><stop offset="55%" stopColor="#5D4028" /><stop offset="100%" stopColor="#7A5636" />
+          <stop offset="0%" stopColor="var(--ts-timber)" /><stop offset="55%" stopColor="var(--ts-timber-dark)" /><stop offset="100%" stopColor="var(--ts-timber)" />
         </linearGradient>
         <linearGradient id="staff-water" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#7FB8DC" /><stop offset="100%" stopColor={DEEP} />
+          <stop offset="0%" stopColor="var(--ts-water-top)" /><stop offset="100%" stopColor={DEEP} />
         </linearGradient>
       </defs>
-      <rect x="0" y="0" width={W} height={H} fill="#EEF4F8" rx="14" />
+      <rect x="0" y="0" width={W} height={H} fill="var(--ts-chart-bg)" rx="14" />
       <rect x={x0 - 74} y="14" width="62" height={y1 - 4} fill="url(#staff-timber)" rx="5" />
       {marks.map((h) => (
         <g key={h}>
-          <line x1={x0} x2={x1} y1={Y(h)} y2={Y(h)} stroke="#C7D8E4" strokeDasharray="3 5" />
-          <text x={x0 - 43} y={Y(h) + 4} fontSize="12.5" fontWeight="800" textAnchor="middle" fill="#F7F5EF">{h} {unit}</text>
-          <line x1={x0 - 18} x2={x0 - 4} y1={Y(h)} y2={Y(h)} stroke="#F7F5EF" strokeWidth="2.5" />
+          <line x1={x0} x2={x1} y1={Y(h)} y2={Y(h)} stroke="var(--ts-grid)" strokeDasharray="3 5" />
+          <text x={x0 - 43} y={Y(h) + 4} fontSize="12.5" fontWeight="800" textAnchor="middle" fill="var(--ts-enamel)">{h} {unit}</text>
+          <line x1={x0 - 18} x2={x0 - 4} y1={Y(h)} y2={Y(h)} stroke="var(--ts-enamel)" strokeWidth="2.5" />
         </g>
       ))}
-      <text x={x0 - 43} y={y1 + 26} fontSize="12" fontWeight="900" textAnchor="middle" fill="#5D4028">TIDE</text>
-      <text x={x0 - 43} y={y1 + 42} fontSize="12" fontWeight="900" textAnchor="middle" fill="#5D4028">STAFF</text>
+      <text x={x0 - 43} y={y1 + 26} fontSize="12" fontWeight="900" textAnchor="middle" fill="var(--ts-timber-dark)">TIDE</text>
+      <text x={x0 - 43} y={y1 + 42} fontSize="12" fontWeight="900" textAnchor="middle" fill="var(--ts-timber-dark)">STAFF</text>
       {obsArea && <path d={obsArea} fill="url(#staff-water)" opacity="0.88" />}
       {predPts.length > 1 && (
         <polyline points={predPts.join(' ')} fill="none" stroke={DEEP} strokeWidth="2.6" strokeDasharray="8 6" />
       )}
-      {obsWindow.length > 1 && <polyline points={obsLine} fill="none" stroke="#123A5C" strokeWidth="3.2" />}
+      {obsWindow.length > 1 && <polyline points={obsLine} fill="none" stroke="var(--ts-ink-deep)" strokeWidth="3.2" />}
       {preds.filter((p) => Date.parse(p.time) >= tMin && Date.parse(p.time) <= tMax).slice(0, 8).map((p) => (
         <g key={p.time + p.type}>
-          <circle cx={X(Date.parse(p.time))} cy={Y(p.height)} r="5" fill="#FFF" stroke={DEEP} strokeWidth="2.5" />
+          <circle cx={X(Date.parse(p.time))} cy={Y(p.height)} r="5" fill="var(--ts-dot)" stroke={DEEP} strokeWidth="2.5" />
           <text x={X(Date.parse(p.time))} y={Y(p.height) + (p.type === 'high' ? -14 : 24)}
-            fontSize="12.5" fontWeight="800" textAnchor="middle" fill="#123A5C"
-            stroke="#EEF4F8" strokeWidth="3.5" paintOrder="stroke">
+            fontSize="12.5" fontWeight="800" textAnchor="middle" fill="var(--ts-ink-deep)"
+            stroke="var(--ts-chart-bg)" strokeWidth="3.5" paintOrder="stroke">
             {p.type === 'high' ? 'High' : 'Low'} {fmtHeight(p.height, unit)}
           </text>
         </g>
@@ -124,24 +125,24 @@ function TideChart({ tide, stationName }: { tide: any; stationName: string }) {
       {latest && (
         <g>
           <line x1={X(Date.parse(latest.time))} x2={X(Date.parse(latest.time))} y1={y0} y2={y1} stroke={RED} strokeWidth="2" />
-          <circle cx={X(Date.parse(latest.time))} cy={Y(latest.height)} r="6.5" fill={RED} stroke="#FFF" strokeWidth="2" />
+          <circle cx={X(Date.parse(latest.time))} cy={Y(latest.height)} r="6.5" fill={RED} stroke="var(--ts-dot)" strokeWidth="2" />
           <text x={X(Date.parse(latest.time))} y={y0 - 10} fontSize="13" fontWeight="900" textAnchor="middle" fill={RED}>
             Latest {fmtLocal(latest.time)}
           </text>
         </g>
       )}
       {!latest && (
-        <text x={(x0 + x1) / 2} y={(y0 + y1) / 2} fontSize="19" fontWeight="800" textAnchor="middle" fill="#41617C">
+        <text x={(x0 + x1) / 2} y={(y0 + y1) / 2} fontSize="19" fontWeight="800" textAnchor="middle" fill="var(--ts-axis)">
           {tide ? 'No observed waterline from NOAA for this window' : 'Choose a NOAA station — no waterline invented'}
         </text>
       )}
-      <g fontSize="13" fontWeight="800" fill="#123A5C">
-        <line x1={x1 - 250} x2={x1 - 214} y1="24" y2="24" stroke="#123A5C" strokeWidth="3.2" />
+      <g fontSize="13" fontWeight="800" fill="var(--ts-ink-deep)">
+        <line x1={x1 - 250} x2={x1 - 214} y1="24" y2="24" stroke="var(--ts-ink-deep)" strokeWidth="3.2" />
         <text x={x1 - 206} y="28">Observed</text>
         <line x1={x1 - 118} x2={x1 - 82} y1="24" y2="24" stroke={DEEP} strokeWidth="2.6" strokeDasharray="8 6" />
         <text x={x1 - 74} y="28">Predicted</text>
       </g>
-      <text x={x0} y={H - 12} fontSize="12" fill="#41617C">
+      <text x={x0} y={H - 12} fontSize="12" fill="var(--ts-axis)">
         Heights {unit}, datum MLLW · times shown in your timezone · dashed line interpolates NOAA high/low extremes
       </text>
     </svg>
@@ -226,10 +227,10 @@ export function TideStaff() {
 
   if (!board) return <p role={loadError ? 'alert' : 'status'} className="p-4 text-sm">{loadError || 'Raising the tide staff…'}</p>;
 
-  const panel = 'rounded-2xl border border-[#B9CBD8] bg-[#FDFCF8] p-4 shadow-[0_2px_0_rgba(29,78,121,0.14)]';
-  const input = 'w-full min-h-11 rounded-xl border border-[#9FB6C6] bg-white px-3 py-2 text-sm text-[#17344A] placeholder:text-[#17344A]/40';
+  const panel = 'rounded-2xl border border-[color:var(--ts-line)] bg-[color:var(--ts-card)] p-4 shadow-[var(--ts-shadow)]';
+  const input = 'w-full min-h-11 rounded-xl border border-[color:var(--ts-line-2)] bg-[color:var(--ts-field)] px-3 py-2 text-sm text-[color:var(--ts-ink)] placeholder:text-[color:color-mix(in_srgb,var(--ts-ink)_40%,transparent)]';
   const primary = 'min-h-11 rounded-full px-5 py-2.5 text-[15px] font-extrabold text-white disabled:opacity-50';
-  const ghost = 'min-h-11 rounded-full border-2 border-[#6B4A2F]/50 px-4 py-2 text-sm font-extrabold text-[#17344A] disabled:opacity-50';
+  const ghost = 'min-h-11 rounded-full border-2 border-[color:color-mix(in_srgb,var(--ts-timber-edge)_50%,transparent)] px-4 py-2 text-sm font-extrabold text-[color:var(--ts-ink)] disabled:opacity-50';
   const unit = tide?.heightUnit || (station.units === 'english' ? 'ft' : 'm');
   const nextCheck = alertCheck?.alerts?.filter((a: any) => a.notifyAt)
     ?.sort((a: any, b: any) => String(a.notifyAt).localeCompare(String(b.notifyAt)))[0];
@@ -248,14 +249,14 @@ export function TideStaff() {
   };
 
   return (
-    <section aria-label="Ocean The Tide Staff" className="rounded-[24px] bg-[#E8EEF2] p-3 text-[#17344A] sm:p-5"
-      style={{ backgroundImage: 'repeating-linear-gradient(0deg, rgba(29,78,121,0.055) 0 1px, transparent 1px 26px)' }}>
+    <section aria-label="Ocean The Tide Staff" className="ts-root rounded-[24px] bg-[color:var(--ts-bg)] p-3 text-[color:var(--ts-ink)] sm:p-5"
+      style={{ backgroundImage: 'repeating-linear-gradient(0deg, var(--ts-paper-rule) 0 1px, transparent 1px 26px)' }}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <nav aria-label="Tide Staff rooms" className="flex flex-wrap gap-1 pb-1 sm:flex-nowrap sm:overflow-x-auto">
           {TABS.map((t) => (
             <button key={t} type="button" onClick={() => setTab(t)} aria-current={tab === t ? 'page' : undefined}
               className="min-h-11 whitespace-nowrap rounded-full px-4 py-2 text-[14.5px] font-extrabold"
-              style={tab === t ? { backgroundColor: DEEP, color: '#F7F5EF' } : { color: '#17344A', opacity: 0.72 }}>
+              style={tab === t ? { backgroundColor: DEEP, color: 'var(--ts-enamel)' } : { color: 'var(--ts-ink)', opacity: 0.72 }}>
               {t}
             </button>
           ))}
@@ -265,11 +266,11 @@ export function TideStaff() {
           {tide?.latestObserved ? ` · observed ${fmtHeight(tide.latestObserved.height, unit)}` : ''}
         </span>
       </div>
-      {notice && !error && <p role="status" className="mt-3 rounded-xl border border-[#B9CBD8] bg-[#FDFCF8] px-4 py-2.5 text-sm font-semibold">{notice}</p>}
-      {error && <p role="alert" className="mt-3 rounded-xl border-2 border-[#6B4A2F]/60 bg-[#FDFCF8] px-4 py-2.5 text-sm font-semibold">{error}</p>}
+      {notice && !error && <p role="status" className="mt-3 rounded-xl border border-[color:var(--ts-line)] bg-[color:var(--ts-card)] px-4 py-2.5 text-sm font-semibold">{notice}</p>}
+      {error && <p role="alert" className="mt-3 rounded-xl border-2 border-[color:color-mix(in_srgb,var(--ts-timber-edge)_60%,transparent)] bg-[color:var(--ts-card)] px-4 py-2.5 text-sm font-semibold">{error}</p>}
       {fetching && <p role="status" className="mt-3 text-sm font-bold">Fetching {fetching}…</p>}
       {Array.isArray(board.legacyReconciled) && board.legacyReconciled.length > 0 && (
-        <p role="status" className="mt-3 rounded-xl border border-[#B9CBD8] bg-[#FDFCF8] px-4 py-2.5 text-sm font-semibold">
+        <p role="status" className="mt-3 rounded-xl border border-[color:var(--ts-line)] bg-[color:var(--ts-card)] px-4 py-2.5 text-sm font-semibold">
           {board.legacyReconciled.length} legacy record issue(s) reconciled for display — stored records were not rewritten: {board.legacyReconciled.slice(0, 3).join('; ')}
         </p>
       )}
@@ -294,11 +295,11 @@ export function TideStaff() {
                 )}
               </div>
               <p className="flex gap-2 text-[13px] font-extrabold">
-                <span className="rounded-full bg-[#DCEBF5] px-3 py-2">Next high {tide?.nextHigh ? `${fmtHeight(tide.nextHigh.height, unit)} · ${fmtLocal(tide.nextHigh.time)}` : '—'}</span>
-                <span className="rounded-full bg-[#DCEBF5] px-3 py-2">Next low {tide?.nextLow ? `${fmtHeight(tide.nextLow.height, unit)} · ${fmtLocal(tide.nextLow.time)}` : '—'}</span>
+                <span className="rounded-full bg-[color:var(--ts-water-soft)] px-3 py-2">Next high {tide?.nextHigh ? `${fmtHeight(tide.nextHigh.height, unit)} · ${fmtLocal(tide.nextHigh.time)}` : '—'}</span>
+                <span className="rounded-full bg-[color:var(--ts-water-soft)] px-3 py-2">Next low {tide?.nextLow ? `${fmtHeight(tide.nextLow.height, unit)} · ${fmtLocal(tide.nextLow.time)}` : '—'}</span>
               </p>
             </div>
-            <div className="mt-3 overflow-hidden rounded-2xl border border-[#B9CBD8]">
+            <div className="mt-3 overflow-hidden rounded-2xl border border-[color:var(--ts-line)]">
               <TideChart tide={tide} stationName={station.name || station.id || 'chosen station'} />
             </div>
             {tideError && <p role="alert" className="mt-3 rounded-xl border-2 px-4 py-2.5 text-sm font-extrabold" style={{ borderColor: RED }}>{tideError}</p>}
@@ -362,7 +363,7 @@ export function TideStaff() {
                       .map((s: any) => (
                         <li key={s.id}>
                           <button type="button" disabled={busy}
-                            className="flex min-h-11 w-full items-center gap-2 rounded-lg bg-black/5 px-3 py-1.5 text-left text-[13.5px]"
+                            className="flex min-h-11 w-full items-center gap-2 rounded-lg bg-[color:var(--ts-row)] px-3 py-1.5 text-left text-[13.5px]"
                             onClick={() => { setStation({ ...station, id: s.id, name: s.name }); void fetchTide(s.id, s.name, station.units); }}>
                             <strong>{s.name}</strong>
                             <span className="opacity-65">{s.state} · {s.id} · {s.latitude}, {s.longitude}</span>
@@ -417,11 +418,11 @@ export function TideStaff() {
                     const h = x.waveHeight == null ? 0 : (x.waveHeight / max) * 118;
                     return <rect key={x.time} x={8 + i * 13} y={132 - h} width="9" height={h} rx="2" fill={DEEP} opacity="0.82" />;
                   })}
-                  <text x="8" y="148" fontSize="11" fill="#41617C">Hourly forecast wave height (m), GMT series as returned</text>
+                  <text x="8" y="148" fontSize="11" fill="var(--ts-axis)">Hourly forecast wave height (m), GMT series as returned</text>
                 </svg>
               </div>
             )}
-            <div className="mt-4 border-t border-[#B9CBD8] pt-3">
+            <div className="mt-4 border-t border-[color:var(--ts-line)] pt-3">
               <h4 className="text-[15px] font-extrabold">Surf score</h4>
               <p className="text-[12.5px] opacity-70">Derived score from Open-Meteo swell/period/wind/chop at the 12:00 GMT forecast slice: 40% swell height (ideal ~2.5 m) + 30% period + 20% low wind + 10% low chop. A planning score, not a safety verdict. Missing swell or wind data earns no score — nothing is zero-filled.</p>
               <button type="button" disabled={busy || !coords.lat || !coords.lon} className={`${ghost} mt-2`}
@@ -518,7 +519,7 @@ export function TideStaff() {
         <div className={`${panel} mt-4`}>
           <h3 className="text-[19px] font-black">Live vessels (AIS)</h3>
           {!board.aisConfigured ? (
-            <div className="mt-3 rounded-2xl border-2 border-dashed border-[#9FB6C6] bg-[#EEF4F8] p-5">
+            <div className="mt-3 rounded-2xl border-2 border-dashed border-[color:var(--ts-line-2)] bg-[color:var(--ts-chart-bg)] p-5">
               <p className="text-[17px] font-extrabold">AIS feed not connected yet — live positions unavailable.</p>
               <p className="mt-1 text-sm opacity-80">
                 No vessel count, dots, or sample traffic are shown. An operator can configure an AISHub
@@ -549,7 +550,7 @@ export function TideStaff() {
                 <div className="mt-3">
                   <p className="font-extrabold">{vessels.count} vessels reported in the box · source AISHub</p>
                   {vessels.vessels.slice(0, 30).map((v: any) => (
-                    <p key={v.mmsi} className="mt-1.5 rounded-lg bg-black/5 px-3 py-2 text-[13.5px]">
+                    <p key={v.mmsi} className="mt-1.5 rounded-lg bg-[color:var(--ts-row)] px-3 py-2 text-[13.5px]">
                       <strong>{v.name}</strong> · {v.type} · {v.lat}, {v.lon} · {v.speed} kn · course {v.heading}°
                       {v.destination ? ` · to ${v.destination}` : ''}{v.lastSeen ? ` · last seen ${v.lastSeen}` : ''}
                     </p>
@@ -567,7 +568,7 @@ export function TideStaff() {
             <h3 className="text-[18px] font-black">Spots ({board.counts.spots})</h3>
             {board.spots.length === 0 && <p className="mt-2 text-sm opacity-75">No spots yet. Add a harbour, break, dive site, or fishing mark you actually use.</p>}
             {board.spots.map((s: any) => (
-              <p key={s.id} className="mt-2 flex flex-wrap items-center gap-2 rounded-xl bg-black/5 px-3 py-2 text-[13.5px]">
+              <p key={s.id} className="mt-2 flex flex-wrap items-center gap-2 rounded-xl bg-[color:var(--ts-row)] px-3 py-2 text-[13.5px]">
                 <strong>{s.name}</strong>
                 <span className="opacity-70">{s.kind}{s.lat != null ? ` · ${s.lat}, ${s.lon}` : ' · no coordinates'}{s.stationId ? ` · station ${s.stationId}` : ''}</span>
                 <span className="font-bold">{s.sessionCount} sessions</span>
@@ -578,7 +579,7 @@ export function TideStaff() {
                 </button>
               </p>
             ))}
-            <form className="mt-4 border-t border-[#B9CBD8] pt-3" onSubmit={async (e) => {
+            <form className="mt-4 border-t border-[color:var(--ts-line)] pt-3" onSubmit={async (e) => {
               e.preventDefault();
               const r = await act(async () => {
                 const res = await run('spot-add', {
@@ -618,7 +619,7 @@ export function TideStaff() {
               {' '}Conditions are your record, not a feed.
             </p>
             {board.sessions.slice(0, 12).map((x: any) => (
-              <p key={x.id} className="mt-2 flex flex-wrap items-center gap-2 rounded-xl bg-black/5 px-3 py-2 text-[13.5px]">
+              <p key={x.id} className="mt-2 flex flex-wrap items-center gap-2 rounded-xl bg-[color:var(--ts-row)] px-3 py-2 text-[13.5px]">
                 <strong>{x.spotName}</strong><span>{x.date}</span>
                 {x.rating != null && <span>{'★'.repeat(x.rating)}{'☆'.repeat(5 - x.rating)}</span>}
                 {x.waveHeightM != null && <span>wave {x.waveHeightM} m</span>}
@@ -631,7 +632,7 @@ export function TideStaff() {
                 </button>
               </p>
             ))}
-            <form className="mt-4 border-t border-[#B9CBD8] pt-3" onSubmit={async (e) => {
+            <form className="mt-4 border-t border-[color:var(--ts-line)] pt-3" onSubmit={async (e) => {
               e.preventDefault();
               const spotId = sessionForm.spotId || board.spots[0]?.id;
               if (!spotId) { setError('Add a spot first.'); return; }
@@ -669,7 +670,7 @@ export function TideStaff() {
               </div>
               <button type="submit" disabled={busy} className={`${ghost} mt-3`}>Log session</button>
             </form>
-            <div className="mt-5 border-t border-[#B9CBD8] pt-3">
+            <div className="mt-5 border-t border-[color:var(--ts-line)] pt-3">
               <h4 className="text-[15px] font-extrabold">Export / import logbook</h4>
               <p className="mt-2 flex flex-wrap gap-2">
                 <button type="button" disabled={busy} className={ghost}
@@ -721,12 +722,12 @@ export function TideStaff() {
               </p>
               {board.alerts.length === 0 && <p className="mt-2 text-sm opacity-75">No alerts yet. Set one for a station you launch from.</p>}
               {board.alerts.map((a: any) => (
-                <p key={a.id} className="mt-2 flex flex-wrap items-center gap-2 rounded-xl bg-black/5 px-3 py-2 text-[13.5px]">
+                <p key={a.id} className="mt-2 flex flex-wrap items-center gap-2 rounded-xl bg-[color:var(--ts-row)] px-3 py-2 text-[13.5px]">
                   <strong>{a.stationName}</strong>
                   <span className="opacity-70">{a.tideType} tide · {a.leadMinutes} min before · station {a.stationId}{a.label ? ` · ${a.label}` : ''}</span>
                   <button type="button" disabled={busy} aria-pressed={a.enabled}
                     className="ml-auto min-h-11 rounded-full px-4 py-2 text-[13px] font-extrabold text-white"
-                    style={{ backgroundColor: a.enabled ? RED : '#8AA0B0' }}
+                    style={{ backgroundColor: a.enabled ? RED : 'var(--ts-off)' }}
                     onClick={() => void act(() => run('staff-alert-toggle', { id: a.id, enabled: !a.enabled }))}>
                     {a.enabled ? 'On' : 'Off'}
                   </button>
@@ -748,7 +749,7 @@ export function TideStaff() {
                 <div className="mt-3">
                   <p className="text-[12.5px] opacity-70">Checked {fmtLocal(alertCheck.checkedAt)} · predictions GMT from NOAA, shown in your timezone.</p>
                   {alertCheck.alerts.map((a: any) => (
-                    <div key={a.alertId} className="mt-2 rounded-xl bg-black/5 px-3 py-2 text-[13.5px]">
+                    <div key={a.alertId} className="mt-2 rounded-xl bg-[color:var(--ts-row)] px-3 py-2 text-[13.5px]">
                       {a.nextTide ? (
                         <>
                           <p><strong>{a.stationName}</strong> · next {a.nextTide.type} tide {a.nextTide.height} m at {fmtLocal(a.nextTide.time)} ·
@@ -803,7 +804,7 @@ export function TideStaff() {
               <button type="submit" disabled={busy} className={`${primary} mt-3`} style={{ backgroundColor: RED }}>Set tide alert</button>
             </form>
           </div>
-          <p className="rounded-2xl border border-[#B9CBD8] bg-[#FDFCF8] px-4 py-3 text-[15px] font-bold">
+          <p className="rounded-2xl border border-[color:var(--ts-line)] bg-[color:var(--ts-card)] px-4 py-3 text-[15px] font-bold">
             {nextCheck
               ? <>Next: {nextCheck.nextTide.type} tide at {fmtLocal(nextCheck.nextTide.time)} ({nextCheck.stationName}) · notify {fmtLocal(nextCheck.notifyAt)} — from the NOAA check above, re-check before launching.</>
               : <>Next window unknown until alerts are checked against NOAA — no launch window is guessed here.</>}
@@ -811,7 +812,7 @@ export function TideStaff() {
         </div>
       )}
 
-      <footer className="mt-4 flex flex-wrap justify-between gap-2 border-t border-[#B9CBD8] pt-3 text-[12.5px] font-semibold opacity-85">
+      <footer className="mt-4 flex flex-wrap justify-between gap-2 border-t border-[color:var(--ts-line)] pt-3 text-[12.5px] font-semibold opacity-85">
         <span>Calendar tide windows in Alerts · Files via logbook export · Earth/Sky link-only, not counted</span>
         <span>{board.note}</span>
       </footer>

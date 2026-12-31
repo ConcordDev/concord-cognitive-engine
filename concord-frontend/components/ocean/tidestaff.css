@@ -1,0 +1,52 @@
+/* Ocean — the Tide Staff. Lens-only tokens.
+   Day: enamel white, depth-band blues, weathered timber, harbour red.
+   Night: a harbour after dark; the timber staff keeps its colour. */
+.ts-root {
+  --ts-bg: #e8eef2;
+  --ts-card: #fdfcf8;
+  --ts-field: #ffffff;
+  --ts-row: rgba(0, 0, 0, 0.05);
+  --ts-line: #b9cbd8;
+  --ts-line-2: #9fb6c6;
+  --ts-ink: #17344a;
+  --ts-ink-deep: #123a5c;
+  --ts-axis: #41617c;
+  --ts-water-soft: #dcebf5;
+  --ts-chart-bg: #eef4f8;
+  --ts-grid: #c7d8e4;
+  --ts-water-top: #7fb8dc;
+  --ts-deep: #1d4e79;
+  --ts-red: #c0392b;
+  --ts-off: #8aa0b0;
+  --ts-enamel: #f7f5ef;
+  --ts-timber: #7a5636;
+  --ts-timber-dark: #5d4028;
+  --ts-timber-edge: #6b4a2f;
+  --ts-dot: #ffffff;
+  --ts-shadow: 0 2px 0 rgba(29, 78, 121, 0.14);
+  --ts-paper-rule: rgba(29, 78, 121, 0.055);
+  color-scheme: light;
+}
+html:not(.light) .ts-root {
+  --ts-bg: #0b1520;
+  --ts-card: #112030;
+  --ts-field: #162a3c;
+  --ts-row: rgba(255, 255, 255, 0.05);
+  --ts-line: #243a4e;
+  --ts-line-2: #35526c;
+  --ts-ink: #e2ecf3;
+  --ts-ink-deep: #a9d2ee;
+  --ts-axis: #8fa9bd;
+  --ts-water-soft: #17324a;
+  --ts-chart-bg: #0e1c29;
+  --ts-grid: #213749;
+  --ts-water-top: #2f6f9c;
+  --ts-deep: #64a8dc;
+  --ts-red: #e5594d;
+  --ts-off: #4b6072;
+  --ts-dot: #0e1c29;
+  --ts-timber-edge: #a07850;
+  --ts-shadow: 0 2px 0 rgba(0, 0, 0, 0.5);
+  --ts-paper-rule: rgba(100, 168, 220, 0.06);
+  color-scheme: dark;
+}
