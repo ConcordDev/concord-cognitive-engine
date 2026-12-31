@@ -117,7 +117,7 @@ describe('TicklerFile', () => {
     expect(screen.getByRole('button', { name: 'Record today' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Goals' }));
     expect((await screen.findAllByText(/1 of 2 milestones recorded done/)).length).toBeGreaterThan(0);
-    expect(screen.getByText(/never a typed percentage/)).toBeInTheDocument();
+    expect(await screen.findByText(/never a typed percentage/)).toBeInTheDocument();
   });
 });
 

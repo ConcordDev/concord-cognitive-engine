@@ -13,6 +13,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { AnimatePresence, motion } from 'framer-motion';
 import { lensRun } from '@/lib/api/client';
 import './tickler.css';
 
@@ -172,12 +173,17 @@ export default function TicklerFile() {
       <div className="mx-auto max-w-[1400px] px-3 pb-10 pt-4 sm:px-6">
         {/* Rooms once */}
         <div className="flex flex-wrap items-center gap-2">
-          <nav aria-label="Productivity rooms" className="flex flex-wrap gap-1.5">
+          <nav aria-label="Productivity rooms" className="flex max-w-full gap-1 overflow-x-auto no-scrollbar rounded-full bg-[color:var(--tk-tab)] p-1">
             {ROOMS.map((r) => (
               <button key={r.id} type="button" onClick={() => setRoom(r.id)}
                 aria-current={room === r.id ? 'page' : undefined}
-                className={`min-h-[40px] rounded-full px-4 text-sm font-medium ${room === r.id ? 'bg-[color:var(--tk-accent)] text-[color:var(--tk-on-accent)]' : 'bg-[color:var(--tk-tab)] text-[color:var(--tk-ink-2)] hover:bg-[color:var(--tk-tab-hover)]'}`}>
-                {r.label}
+                className={`relative inline-flex shrink-0 items-center gap-2 whitespace-nowrap min-h-[40px] rounded-full px-4 text-sm font-medium transition-colors ${room === r.id ? 'text-[color:var(--tk-on-accent)]' : 'text-[color:var(--tk-ink-2)] hover:bg-[color:var(--tk-tab-hover)]'}`}>
+                {/* The ultramarine tab glides to the chosen room. */}
+                {room === r.id && (
+                  <motion.span layoutId="tk-room-pill" aria-hidden className="absolute inset-0 rounded-full bg-[color:var(--tk-accent)]"
+                    transition={{ type: 'spring', stiffness: 520, damping: 38 }} />
+                )}
+                <span className="relative">{r.label}</span>
               </button>
             ))}
           </nav>
@@ -238,6 +244,9 @@ export default function TicklerFile() {
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
           <section className="rounded-b-2xl rounded-tr-2xl bg-[color:var(--tk-rope)] p-2 pl-4 shadow-[var(--tk-shadow-file)] sm:p-3 sm:pl-10">
             <div className="min-h-[520px] rounded-xl bg-[color:var(--tk-slip-2)] px-4 py-4 sm:px-6">
+              <AnimatePresence mode="wait" initial={false}>
+              <motion.div key={room} initial={{ opacity: 0, x: 8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -8 }}
+                transition={{ duration: 0.18, ease: [0.25, 0.1, 0.25, 1] }}>
               {room === 'today' && (
                 <>
                   <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 border-b border-[color:var(--tk-rule-soft)] pb-3">
@@ -290,6 +299,8 @@ export default function TicklerFile() {
               {room === 'goals' && (
                 <GoalsRoom goals={goals} allOpen={allOpen} act={act} busy={busy} />
               )}
+              </motion.div>
+              </AnimatePresence>
             </div>
           </section>
 
@@ -463,7 +474,7 @@ function Slip({ t, board, act, busy, today, timezone }: any) {
       : 'Reopened — back in the folder.';
   });
   return (
-    <li className="rounded-lg border border-[color:var(--tk-rule-soft)] bg-[color:var(--tk-slip)] px-3 py-2.5 shadow-[var(--tk-shadow-slip)]">
+    <motion.li layout="position" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }} className="rounded-lg border border-[color:var(--tk-rule-soft)] bg-[color:var(--tk-slip)] px-3 py-2.5 shadow-[var(--tk-shadow-slip)]">
       <div className="flex items-start gap-3">
         <input type="checkbox" aria-label={t.done ? `Reopen ${t.content}` : `Complete ${t.content}`}
           checked={!!t.done} disabled={busy}
@@ -485,9 +496,11 @@ function Slip({ t, board, act, busy, today, timezone }: any) {
           {t.notes && <p className="mt-1 text-sm text-[color:var(--tk-ink-2)]">{t.notes}</p>}
         </div>
         {t.recurring && t.nextDue && (
-          <span className="shrink-0 rotate-[-4deg] rounded border-2 border-[color:var(--tk-accent)] px-2 py-0.5 font-mono text-xs font-bold uppercase tracking-wide text-[color:var(--tk-accent-ink)]">
+          <motion.span initial={{ opacity: 0, scale: 1.35, rotate: -4 }} animate={{ opacity: 1, scale: 1, rotate: -4 }}
+            transition={{ type: 'spring', stiffness: 600, damping: 22 }}
+            className="shrink-0 rounded border-2 border-[color:var(--tk-accent)] px-2 py-0.5 font-mono text-xs font-bold uppercase tracking-wide text-[color:var(--tk-accent-ink)]">
             Next: {dayLabel(t.nextDue)}
-          </span>
+          </motion.span>
         )}
         <button type="button" aria-expanded={open} onClick={() => { setOpen(!open); setDraft({ ...t, labelsText: (t.labels || []).join(', ') }); }}
           className="min-h-[40px] shrink-0 rounded px-2 text-sm text-[color:var(--tk-accent-ink)]">{open ? 'Close' : 'Edit'}</button>
@@ -555,7 +568,7 @@ function Slip({ t, board, act, busy, today, timezone }: any) {
           </div>
         </div>
       )}
-    </li>
+    </motion.li>
   );
 }
 
