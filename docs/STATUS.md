@@ -62,5 +62,5 @@ Older files say some of these. They were wrong or are out of date.
 | "267 apps", "260+ apps" | 83 apps. The code has about 267 screens, which it calls lenses; most belong inside an app. |
 | "33:1" or "122×" compression | About 1.2× measured on real records. |
 | "Runs on its own five AI models" | That was the previous server. Concord's AI now runs at an outside provider. |
-| "1.46% fee" | The planned coin fee is 2%, and 4% on marketplace sales. Nothing is charged today. |
+| "1.46% fee" | Nothing is charged today. The rates the code would use are set in `server/economy/fees.js`, and no fee is final until payments open. |
 | "Every record is signed" | The code for it is built and tested, but was not writing any records when last checked in October 2026. |

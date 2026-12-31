@@ -28,7 +28,7 @@ E = 29,000,000 psi, I = 200 in^4. What is the maximum deflection?
 
 The textbook formula is PL³/48EI = 1000 × 240³ / (48 × 29,000,000 × 200) = **0.04966 in**. Concord sends the question to a beam solver, not a language model, and shows the same hand check.
 
-**3. Run the tests for it.** Node is all you need; there is nothing to install:
+**3. Run the tests for it.** Node 20 is all you need; there is nothing to install:
 
 ```bash
 git clone --depth 1 https://github.com/ConcordDev/concord-cognitive-engine.git
@@ -36,15 +36,23 @@ cd concord-cognitive-engine/server
 node --test tests/engineering-question-extract.test.js tests/fea-frame-element.test.js tests/fea-reactions.test.js
 ```
 
+**4. Check a receipt.** From the repo root, this runs a calculation the way an outside agent would, then checks its receipt and shows that a tampered copy is refused:
+
+```bash
+node examples/bring-your-agent/mcp-recipe-receipt.mjs
+```
+
 ## What it is
 
-One account opens every app, and they share the same records. A finding in Research can go into a document, and a finished job in Trades can go to the books, without copying and pasting. A few of the 83:
+One account opens every app, and they share the same records. A finding in Research can go into a document, and a finished job in Trades can go to the books, without copying and pasting. Concord has **83** apps (`grep -c "^  { n: " concord-frontend/lib/shell/shelf.ts`). A few of them:
 
 - **Work:** Trades, Projects, HR, Retail, Legal, Accounting
 - **Make:** Studio, Art, Photos, Writing, Animation, Code
 - **Find out:** Research, Lab, Engineering, Earth, News, Sky
 - **Everyday:** Food, Calendar, Home, Finance, Fitness, Travel
 - **Build:** ConKay turns a description into a 3D part, tests it and lets you change it
+
+Each app is its own product with its own look. They share only the top bar, the side bar and the records underneath.
 
 The code calls a screen a "lens". There are more lenses than apps because an app such as Finance is made of several.
 
@@ -58,12 +66,23 @@ Your question ──► Can it be computed exactly?
 
 A computed answer comes with the solver used, the inputs and units, the assumptions, and what is out of scope. It is a check a person can follow and file. It is **not** a certification, and it does not replace a licensed engineer, lawyer, doctor or accountant.
 
+A calculation can also come with a receipt: a fingerprint of its inputs and result, signed when the server has a signing key. Anyone can check one at [concord-os.org/verify](https://concord-os.org/verify) or offline with [`scripts/verify-receipt.mjs`](scripts/verify-receipt.mjs). How this works, and what it does not prove, is on the [proof page](https://concord-os.org/proof).
+
+## Bring your own agent
+
+Concord's solvers can be used from outside the site.
+
+- **MCP:** the server speaks the Model Context Protocol at `/mcp`, so clients such as Claude Code, Cursor or Windsurf can call its calculation and search tools. Read and compute tools work without an account; tools that save anything need a key, which a signed-in user makes on the API keys page. Details: [`docs/MCP_SERVER.md`](docs/MCP_SERVER.md).
+- **Your own model key:** instead of Concord's AI, you can use your own key with a supported provider. The full key is never shown back, and it is encrypted for your account only. Details: [`docs/BYOK_PROVIDERS.md`](docs/BYOK_PROVIDERS.md).
+- **Quickstart:** [`docs/bring-your-agent.md`](docs/bring-your-agent.md) walks both in under five minutes.
+
 ## Where it stands
 
 - **Live** at [concord-os.org](https://concord-os.org). Free, with no ads and no subscriptions.
-- **Uneven, and being finished one app at a time.** 44 of the 83 have been rebuilt end to end. Most of the others work but still have their older look.
-- **Payments are off.** Nothing can be bought or sold for money yet. When that changes, the planned fees are 2% on moving Concord Coin and 4% on marketplace sales, charged only when a transaction happens.
-- **Early.** It is made by a very small team working with AI coding agents, and few people outside it have tested it yet.
+- **Being finished one app at a time.** Some apps have been rebuilt end to end. Most of the others work but still have their older look. [`docs/STATUS.md`](docs/STATUS.md) says which are which.
+- **Payments are off.** Nothing can be bought, sold, tipped or cashed out for money yet, and no fee is charged. Apps that would handle money run without it and say so on screen.
+- **AI goes to an outside provider.** When an app uses Concord's own AI, the request is sent to a third-party inference provider. Nothing else you do on the site is. AI has a daily limit, and every app works without it.
+- **Early.** It is made by a very small team working with AI coding agents, and few people outside it have tested it yet. It runs on one server.
 
 [`docs/STATUS.md`](docs/STATUS.md) has the current list, including what does not work.
 
