@@ -8,7 +8,8 @@
  * CreatorProvider stays around the studio so the Listings and Royalties
  * rooms render the existing marketplace ListingsPanel and the royalty
  * CascadeTreePanel exactly as before. Sales, tiers, supporters and
- * payouts are recorded through the existing creator macros.
+ * payouts are recorded through the existing creator macros. The lens
+ * agent button stays so the creator can ask for help from any room.
  */
 import { useState } from 'react';
 import LensAgentFab from '@/components/lens/LensAgentFab';
@@ -16,6 +17,7 @@ import { LensShell } from '@/components/lens/LensShell';
 import { useLensNav } from '@/hooks/useLensNav';
 import { CreatorProvider } from '@/components/creator/CreatorProvider';
 import CreatorStudio from '@/components/creator/CreatorStudio';
+import LensAgentFab from '@/components/lens/LensAgentFab';
 import type { CreatorView } from '@/components/creator/types';
 
 export default function CreatorLensPage() {
@@ -26,10 +28,9 @@ export default function CreatorLensPage() {
       <CreatorProvider view={view} setView={setView}>
         <CreatorStudio />
       </CreatorProvider>
-      {/* Creator's own instructions for the helper, in place of the shell's general ones. */}
       <LensAgentFab
         lensId="creator"
-        lensPrompt="You're inside Concord's Creator Studio — royalty cascade, listings, pipeline, audience. Prefer expert_mode for growth research, run_lens_action for listing/profile updates, create_dtu to save analysis."
+        lensPrompt="You're inside Concord's Creator Studio — creations, feedback, sales records, listings, royalties, profile, plan and audience. Prefer expert_mode for growth research, run_lens_action for listing/profile updates, create_dtu to save analysis."
       />
     </LensShell>
   );
