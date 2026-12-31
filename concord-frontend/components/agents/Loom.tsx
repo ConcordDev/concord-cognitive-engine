@@ -13,6 +13,7 @@
  * Old Fleet/Roster/Fork panels unmounted, records preserved.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { lensRun } from '@/lib/api/client';
 import './loom.css';
 
@@ -204,12 +205,16 @@ export function Loom() {
     <section aria-label="Agents The Loom" className="lm-root rounded-[24px] bg-[color:var(--lm-bg)] p-3 text-[color:var(--lm-ink)] sm:p-5"
       style={{ backgroundImage: 'repeating-linear-gradient(0deg, var(--lm-rule) 0 2px, transparent 2px 18px), repeating-linear-gradient(90deg, var(--lm-rule) 0 2px, transparent 2px 18px)' }}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <nav aria-label="Loom rooms" className="flex flex-nowrap gap-1 overflow-x-auto pb-1">
+        <nav aria-label="Loom rooms" className="no-scrollbar flex max-w-full flex-nowrap gap-1 overflow-x-auto pb-1">
           {TABS.map((t) => (
             <button key={t} type="button" onClick={() => setTab(t)} aria-current={tab === t ? 'page' : undefined}
-              className="min-h-11 whitespace-nowrap rounded-full px-4 py-2 text-[14.5px] font-extrabold"
-              style={tab === t ? { backgroundColor: 'var(--lm-ink)', color: 'var(--lm-cloth)' } : { color: 'var(--lm-ink)', opacity: 0.72 }}>
-              {t}{t === 'Runs' && board.waitingRuns ? ` (${board.waitingRuns} waiting)` : ''}
+              className={`relative inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-full px-4 py-2 text-[14.5px] font-extrabold transition-colors ${tab === t ? 'text-[color:var(--lm-cloth)]' : 'text-[color:var(--lm-ink)] opacity-75 hover:opacity-100'}`}>
+              {/* The shuttle carries across to the chosen room. */}
+              {tab === t && (
+                <motion.span layoutId="lm-room-shuttle" aria-hidden className="absolute inset-0 rounded-full bg-[color:var(--lm-ink)]"
+                  transition={{ type: 'spring', stiffness: 520, damping: 38 }} />
+              )}
+              <span className="relative">{t}{t === 'Runs' && board.waitingRuns ? ` (${board.waitingRuns} waiting)` : ''}</span>
             </button>
           ))}
         </nav>
@@ -227,6 +232,9 @@ export function Loom() {
         </div>
       )}
 
+      <AnimatePresence mode="wait" initial={false}>
+      <motion.div key={tab} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
+        transition={{ duration: 0.18, ease: [0.25, 0.1, 0.25, 1] }}>
       {tab === 'Agents' && (
         <div className="mt-4 space-y-4">
           {cloth}
@@ -597,6 +605,9 @@ export function Loom() {
           </div>
         </div>
       )}
+
+      </motion.div>
+      </AnimatePresence>
 
       <footer className="mt-4 flex flex-wrap justify-between gap-2 border-t border-[color:color-mix(in_srgb,var(--lm-frame-ink)_20%,transparent)] pt-3 text-[12.5px] font-semibold opacity-80">
         <span>Calendar review reminder in Schedules · Files via loom export in Teams · approvals never travel</span>
