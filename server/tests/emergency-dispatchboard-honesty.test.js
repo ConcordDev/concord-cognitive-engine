@@ -193,7 +193,7 @@ describe("dispatch export/import, calendar, quakes", () => {
         metadata: { generated: 1766600000000 },
         features: [{
           id: "us7000test",
-          properties: { mag: 4.6, place: "TEST region", time: 1766590000000, updated: 1766595000000, tsunami: 0, url: "https://earthquake.usgs.gov/earthquakes/eventpage/us7000test" },
+          properties: { mag: 4.6, place: "TEST region", time: Date.now() - 3600000, updated: Date.now() - 60000, tsunami: 0, url: "https://earthquake.usgs.gov/earthquakes/eventpage/us7000test" },
           geometry: { coordinates: [-73.9, 41.7, 10] },
         }],
       }),

@@ -160,19 +160,40 @@ export default function registerEmergencyServicesActions(registerLensAction) {
         return emErr(`unit ${u.name} needs an explicit status — availability is never assumed`);
       }
       if (!numOk(u.distanceKm, 0, 20000)) return emErr(`unit ${u.name} needs a recorded distanceKm (0-20000) — no default distance is invented`);
+      if (u.kind !== undefined && !UNIT_KINDS.includes(u.kind)) return emErr(`unit ${u.name.trim()} kind must be one of ${UNIT_KINDS.join(", ")} when recorded`);
     }
     for (const inc of data.incidents) {
       if (!isObj(inc) || !(strOk(inc.description, 200) || strOk(inc.type, 80))) return emErr("every incident needs a description or type");
       if (!intOk(inc.priority, 1, 5)) return emErr("every incident needs an explicit priority 1-5 — no default is invented");
+      if (inc.kind !== undefined && !INCIDENT_KINDS.includes(inc.kind)) return emErr(`incident kind must be one of ${INCIDENT_KINDS.join(", ")} when recorded`);
     }
-    if (data.units.length === 0) return { ok: true, result: { message: "Add available units to optimize dispatch.", totalUnits: 0, available: 0, activeIncidents: data.incidents.length, assignments: data.incidents.map((inc) => ({ incident: inc.description || inc.type, priority: inc.priority, assignedUnit: "NONE AVAILABLE", eta: "N/A" })), coverageGap: data.incidents.length > 0 } };
+    if (data.units.length === 0) return { ok: true, result: { message: "Add available units to optimize dispatch.", totalUnits: 0, available: 0, activeIncidents: data.incidents.length, assignments: data.incidents.map((inc, idx) => ({ incident: (inc.description || inc.type).trim(), incidentIndex: idx, priority: inc.priority, assignedUnit: "NONE AVAILABLE", kindMatch: null, eta: "N/A" })), coverageGap: data.incidents.length > 0 } };
     const pool = data.units.filter((u) => u.status === "available").sort((a, b) => a.distanceKm - b.distanceKm);
     const availableCount = pool.length;
-    const assigned = data.incidents.map((inc) => {
-      const nearest = pool.shift() || null; // one unit, one incident
-      return { incident: inc.description || inc.type, priority: inc.priority, assignedUnit: nearest?.name || "NONE AVAILABLE", eta: nearest ? `${Math.max(1, Math.round(nearest.distanceKm / 50 * 60))} minutes` : "N/A" };
-    });
-    return { ok: true, result: { totalUnits: data.units.length, available: availableCount, activeIncidents: data.incidents.length, assignments: assigned, coverageGap: availableCount < data.incidents.length, basis: "Nearest recorded distance first, each available unit used once; ETA at an assumed 50 km/h." } };
+    // Priority first (P1 before P5; ties keep listed order): the
+    // critical incident takes the nearest remaining unit, a routine
+    // incident never starves it by being listed first. Assignments
+    // are reported back in the caller's listed order.
+    const assigned = new Array(data.incidents.length);
+    data.incidents.map((inc, idx) => ({ inc, idx }))
+      .sort((a, b) => a.inc.priority - b.inc.priority || a.idx - b.idx)
+      .forEach(({ inc, idx }) => {
+        // Kind fields, when recorded, are honoured like manual
+        // dispatch: the nearest kind-matching remaining unit is
+        // preferred, and a mismatch assignment is named, never
+        // silent. Unrecorded kind reads unknown (kindMatch null).
+        const wantedKinds = inc.kind ? (INCIDENT_UNIT_KINDS[inc.kind] || []) : null;
+        let pick = 0;
+        if (wantedKinds && wantedKinds.length) {
+          const matchIdx = pool.findIndex((u) => u.kind && wantedKinds.includes(u.kind));
+          if (matchIdx >= 0) pick = matchIdx;
+        }
+        const nearest = pool.length ? pool.splice(pick, 1)[0] : null; // one unit, one incident
+        const kindMatch = !nearest || !inc.kind || !nearest.kind ? null
+          : wantedKinds.length === 0 || wantedKinds.includes(nearest.kind);
+        assigned[idx] = { incident: (inc.description || inc.type).trim(), incidentIndex: idx, priority: inc.priority, assignedUnit: nearest ? nearest.name.trim() : "NONE AVAILABLE", kindMatch, eta: nearest ? `${Math.max(1, Math.round(nearest.distanceKm / 50 * 60))} minutes` : "N/A" };
+      });
+    return { ok: true, result: { totalUnits: data.units.length, available: availableCount, activeIncidents: data.incidents.length, assignments: assigned, coverageGap: availableCount < data.incidents.length, basis: "Incidents are served in priority order (P1 first, ties in listed order), each taking the nearest remaining available unit — preferring a kind-matching unit when incident and unit kinds are recorded, with any kind mismatch named on the assignment (kindMatch false; null when kind is unrecorded); each available unit used once; ETA at an assumed 50 km/h. incidentIndex distinguishes duplicate descriptions." } };
   });
   registerLensAction("emergency-services", "incidentLog", (ctx, artifact, _params) => {
     const data = isObj(artifact?.data) ? artifact.data : {};
@@ -250,13 +271,17 @@ export default function registerEmergencyServicesActions(registerLensAction) {
     return hasLat && hasLng && numOk(r.lat, -90, 90) && numOk(lngRaw, -180, 180);
   };
   const closedStatus = (st) => st === "resolved" || st === "cancelled";
+  // Record identity is exact: a whitespace-padded id/reference is a
+  // different string than the record it names, so it is incoherent
+  // (excluded + counted), never silently trimmed into a match.
+  const idOk = (v) => strOk(v, 100) && v === v.trim();
   const validIncidentRec = (r) => {
-    if (!(isObj(r) && strOk(r.id, 100) && strOk(r.summary, 200)
+    if (!(isObj(r) && idOk(r.id) && strOk(r.summary, 200)
       && INCIDENT_KINDS.includes(r.kind) && intOk(r.priority, 1, 5)
       && INCIDENT_STATUSES.includes(r.status)
       && (r.location === undefined || strOk(r.location, 200, true))
       && recCoordsOk(r)
-      && (r.assignedUnitId === undefined || r.assignedUnitId === null || strOk(r.assignedUnitId, 100)))) return false;
+      && (r.assignedUnitId === undefined || r.assignedUnitId === null || idOk(r.assignedUnitId)))) return false;
     const created = isoInstant(r.createdAt);
     if (!created || created.getTime() > Date.now()) return false;
     // Closed/open coherence: a closed record carries closedAt at or
@@ -268,15 +293,184 @@ export default function registerEmergencyServicesActions(registerLensAction) {
     }
     return r.closedAt === undefined || r.closedAt === null;
   };
-  const validUnitRec = (r) => isObj(r) && strOk(r.id, 100) && strOk(r.name, 80)
-    && UNIT_KINDS.includes(r.kind) && UNIT_STATUSES.includes(r.status)
+  // "clear" is a transient lifecycle word (advance converts it to
+  // available in the same record write); a STORED clear status is a
+  // status no action produces, so it is incoherent like any other
+  // legacy poison — excluded and counted, never boarded as a roster
+  // state, and refused on import by the same predicate.
+  const validUnitRec = (r) => isObj(r) && idOk(r.id) && strOk(r.name, 80)
+    && UNIT_KINDS.includes(r.kind) && UNIT_STATUSES.includes(r.status) && r.status !== "clear"
     && (r.station === undefined || strOk(r.station, 120, true))
     && recCoordsOk(r)
-    && (r.assignedIncidentId === undefined || r.assignedIncidentId === null || strOk(r.assignedIncidentId, 100))
-    && (r.mutualAidShareId === undefined || r.mutualAidShareId === null || strOk(r.mutualAidShareId, 100));
-  const validEventRec = (r) => isObj(r) && strOk(r.id, 100) && strOk(r.incidentId, 100)
+    && (r.assignedIncidentId === undefined || r.assignedIncidentId === null || idOk(r.assignedIncidentId))
+    && (r.mutualAidShareId === undefined || r.mutualAidShareId === null || idOk(r.mutualAidShareId));
+  const validEventRec = (r) => isObj(r) && idOk(r.id) && idOk(r.incidentId)
     && EVENT_KINDS.includes(r.kind) && strOk(r.detail, 240, true)
     && isoInstant(r.at) && isoInstant(r.at).getTime() <= Date.now();
+  const validShareRec = (r) => isObj(r) && idOk(r.id) && idOk(r.incidentId)
+    && idOk(r.sourceOrgId) && idOk(r.targetOrgId) && r.sourceOrgId !== r.targetOrgId
+    && ["active", "recalled"].includes(r.status)
+    && Array.isArray(r.committedUnits)
+    && r.committedUnits.every((c) => isObj(c) && idOk(c.unitId));
+  // First-coherent roster record per unit id, judged without the
+  // full scope projection (share scoring and the cross-scope cycle
+  // view both need it without recursing into scopeView): a record
+  // is roster-coherent when it stands down clean, or is active on
+  // a live incident of its own scope (first basic incident record
+  // for that id, not closed), or is an active mutual unit whose
+  // named share reciprocates it (active share, target/source/
+  // incident/commitment all matching, source incident's first
+  // basic record live). Identity is claimed by the first such
+  // record; later twins are identity-blocked shadow clones.
+  // Canonical share scoring and mutual pointer resolution pass
+  // anyShareStatus: reciprocation is judged independent of the
+  // share record's own active/recalled status, so a committed unit
+  // still pointing back at a recalled share is the real record
+  // carrying that reciprocation (boarding/coverage stay
+  // active-only everywhere else).
+  function rosterFirstCoherent(s, key, anyShareStatus = false) {
+    const orgId = key.startsWith("org:") ? key.slice(4) : null;
+    const firstIncidentById = new Map();
+    for (const i of emList(s.incidents, key)) {
+      if (validIncidentRec(i) && !firstIncidentById.has(i.id)) firstIncidentById.set(i.id, i);
+    }
+    const shareRecs = (Array.isArray(s.mutualAid) ? s.mutualAid : []).filter(validShareRec);
+    const rosterCoherent = (u) => {
+      if (!ACTIVE_UNIT_STATUSES.includes(u.status)) return !u.assignedIncidentId && !u.mutualAidShareId;
+      if (!u.assignedIncidentId) return false;
+      if (u.mutualAidShareId) {
+        if (!orgId) return false;
+        return shareRecs.some((sh) => sh.id === u.mutualAidShareId && (anyShareStatus || sh.status === "active")
+          && sh.targetOrgId === orgId && sh.incidentId === u.assignedIncidentId
+          && sh.committedUnits.some((c) => c.unitId === u.id)
+          && (() => {
+            const src = emList(s.incidents, `org:${sh.sourceOrgId}`)
+              .find((i) => validIncidentRec(i) && i.id === sh.incidentId);
+            return !!src && !closedStatus(src.status);
+          })());
+      }
+      const incident = firstIncidentById.get(u.assignedIncidentId);
+      return !!incident && !closedStatus(incident.status);
+    };
+    const picks = new Map();
+    for (const u of emList(s.units, key)) {
+      if (!validUnitRec(u) || picks.has(u.id)) continue;
+      if (rosterCoherent(u)) picks.set(u.id, u);
+    }
+    return picks;
+  }
+  // One canonical record per share id, resolved the same way on
+  // every surface (projection, list, commit, recall, close guard,
+  // agency-delete): the record reality reciprocates wins — a share
+  // whose named commitment is a real active unit on the target
+  // roster pointing back at it outranks a duplicate that claims
+  // otherwise (unreciprocated committedUnits length scores nothing),
+  // and reciprocation is scored independent of the record's own
+  // status, so a reciprocated recalled record outranks an
+  // unreciprocated active duplicate (shadow- or ghost-carried) in
+  // every ordering; then active outranks recalled within the same
+  // reciprocation class (active reciprocated over recalled — the
+  // deadlock ordering — and active-empty over recalled-empty, so
+  // the commit path stays open); the shadow-claim penalty below is
+  // a capped tiebreak inside a class, never a flip across classes;
+  // ties keep first.
+  // Keep-first alone deadlocked when a recalled duplicate preceded
+  // the active record a unit was committed under. Recall settles
+  // every record carrying the id, so resolution can never flip
+  // back to a duplicate afterwards. The same settlement runs at
+  // every exit that removes the reciprocation evidence holding a
+  // recalled record canonical (stand-down of its committed unit,
+  // recall against the recalled canonical record, unit-delete of
+  // the stranded unit, source incident close/delete, and import
+  // of a twin claiming the stranded unit's identity): without it
+  // the evidence disappears, scoring falls to active-empty over
+  // recalled-empty, and an active shadow/ghost duplicate
+  // resurrects the recalled share under another agency.
+  // Canonical-active exits never settle, so the cure3 recommit
+  // path stays intact.
+  function canonicalShares(s) {
+    const groups = new Map();
+    for (const r of Array.isArray(s.mutualAid) ? s.mutualAid : []) {
+      if (!isObj(r) || !idOk(r.id)) continue;
+      if (!groups.has(r.id)) groups.set(r.id, []);
+      groups.get(r.id).push(r);
+    }
+    const score = (r) => {
+      if (!validShareRec(r)) return -1;
+      // Only reciprocated commitments score, and only from the
+      // target roster's first-coherent record per unit identity:
+      // an identity-blocked shadow clone pointing back scores
+      // nothing (the projection excludes it, so it cannot make a
+      // duplicate share canonical), one identity scores at most
+      // once, and the length of an unreciprocated committedUnits
+      // claim (ghost unit ids no roster unit points back from)
+      // never breaks the active/active or active/recalled order.
+      let sc = r.status === "active" ? 10 : 0;
+      const rosterPicks = rosterFirstCoherent(s, `org:${r.targetOrgId}`, true);
+      for (const u of rosterPicks.values()) {
+        if (ACTIVE_UNIT_STATUSES.includes(u.status)
+          && u.mutualAidShareId === r.id && u.assignedIncidentId === r.incidentId
+          && r.committedUnits.some((c) => c.unitId === u.id)) sc += 100;
+      }
+      // A reciprocation claim carried only by an identity-blocked
+      // shadow clone on the target roster counts against the
+      // record, so a shadow duplicate never ties (and by list
+      // order beats) the real share. Ghost committedUnits length
+      // alone still scores nothing and ties keep first; a
+      // stood-down committed unit with no clone claiming
+      // reciprocation is not penalised. The penalty is capped
+      // below the active/recalled gap (10) and far below one
+      // reciprocated commitment (100): poison clones on a roster
+      // break ties inside a reciprocation+status class, they never
+      // flip canonical resolution across classes, however many
+      // clone records are planted.
+      const shadowClaimed = new Set();
+      for (const u of emList(s.units, `org:${r.targetOrgId}`)) {
+        if (validUnitRec(u) && rosterPicks.get(u.id) !== u
+          && ACTIVE_UNIT_STATUSES.includes(u.status)
+          && u.mutualAidShareId === r.id && u.assignedIncidentId === r.incidentId) shadowClaimed.add(u.id);
+      }
+      sc -= Math.min(shadowClaimed.size, 9);
+      return sc;
+    };
+    // Ties keep first, except recalled/recalled: the earliest
+    // recalledAt claims the identity, so a duplicate settled to
+    // recalled at a stand-down/recall/import exit (stamped then)
+    // never takes the listing from the record that was recalled
+    // first once reciprocation evidence is gone. Between two
+    // non-reciprocated recalled records the earliest recalledAt
+    // decides before the shadow-claim penalty (an imported twin
+    // leaves the stranded record identity-blocked behind it, still
+    // pointing at the recalled record — that leftover claim must
+    // not hand the listing to a settled ghost duplicate); equal
+    // stamps still fall to score, so a recalled shadow duplicate
+    // loses to a recalled-empty real record. A reciprocated
+    // recalled record (score from a real commitment) still
+    // outranks an earlier-stamped empty duplicate.
+    const recalledAtMs = (r) => isoInstant(r?.recalledAt)?.getTime() ?? Infinity;
+    return [...groups.values()]
+      .map((g) => g.reduce((best, r) => {
+        const sr = score(r), sb = score(best);
+        if (validShareRec(r) && validShareRec(best)
+          && r.status === "recalled" && best.status === "recalled"
+          && sr <= 0 && sb <= 0 && recalledAtMs(r) !== recalledAtMs(best)) {
+          return recalledAtMs(r) < recalledAtMs(best) ? r : best;
+        }
+        if (sr !== sb) return sr > sb ? r : best;
+        return best;
+      }, g[0]))
+      .filter(validShareRec);
+  }
+  const shareById = (s, id) => canonicalShares(s).find((r) => r.id === id) || null;
+  // Settle every record carrying a share id to recalled (records
+  // already recalled keep their original recalledAt).
+  function settleShareId(s, id) {
+    for (const r of Array.isArray(s.mutualAid) ? s.mutualAid : []) {
+      if (r?.id === id && r.status !== "recalled") {
+        r.status = "recalled"; r.recalledAt = new Date().toISOString();
+      }
+    }
+  }
 
   // Coherent scope view — the ONE projection rule for every surface
   // (board, queue, alerts, list, map, dashboard, readiness, export).
@@ -288,33 +482,99 @@ export default function registerEmergencyServicesActions(registerLensAction) {
   // an active unit pointing at a missing/closed incident, a
   // non-active unit still pointing at an incident, a mutual unit
   // whose share does not reciprocate, events for missing incidents,
-  // events before creation, and mutual-aid provenance events with no
-  // real share involving this scope.
+  // events before creation or after close, mutual-aid provenance
+  // events with no real share involving this scope, and duplicate
+  // record ids (one record per id per scope, claimed by the first
+  // coherent record — uniqueness after coherence, every type).
   function emLogRaw(s, key) {
     if (!(s.eventLog instanceof Map)) s.eventLog = new Map();
     if (!s.eventLog.has(key)) s.eventLog.set(key, []);
     return s.eventLog.get(key);
   }
-  function scopeView(s, key) {
+  function scopeView(s, key, seen = new Set()) {
     const orgId = key.startsWith("org:") ? key.slice(4) : null;
     const rawIncidents = emList(s.incidents, key);
     const rawUnits = emList(s.units, key);
     const rawEvents = emLogRaw(s, key);
+    const uniqueById = (records) => {
+      const seenIds = new Set();
+      return records.filter((r) => {
+        if (seenIds.has(r.id)) return false;
+        seenIds.add(r.id);
+        return true;
+      });
+    };
+    if (seen.has(key)) {
+      // Cross-scope cycle (mutual shares both ways): the inner view
+      // only answers "does a basic-valid record carry this id, and
+      // is it closed" for the outer coherence check — first basic
+      // record per id, no coverage derivation, no recursion.
+      const incidents = uniqueById(rawIncidents.filter(validIncidentRec));
+      const units = [...rosterFirstCoherent(s, key).values()];
+      return {
+        orgId, rawIncidents, rawUnits, rawEvents, incidents, units, events: [],
+        coverageOf: () => [], ownByIncident: new Map(), mutualByIncident: new Map(),
+        effStatus: (i) => i.status, effAssignedId: () => null,
+        invalidRecords: {
+          incidents: rawIncidents.length - incidents.length,
+          units: rawUnits.length - units.length,
+          events: rawEvents.length,
+        },
+      };
+    }
+    const seenNext = new Set(seen); seenNext.add(key);
+    // Record-id uniqueness runs AFTER coherence, for incidents and
+    // units exactly as for events: identity is claimed by the first
+    // COHERENT record carrying the id. An incoherent-first duplicate
+    // (dispatched with a ghost pointer, dispatched to a missing or
+    // closed incident, non-active still pointing) is excluded and
+    // counted and never loses its valid twin; a first coherent
+    // record still claims the identity, so a later clone never
+    // covers, double-counts, or resurrects. Incident and unit
+    // coherence reference each other (coverage), so selection
+    // iterates to a fixed point: start from potential coverage,
+    // select first-coherent units, derive real coverage, reselect
+    // first-coherent incidents, repeat until stable.
     const basicIncidents = rawIncidents.filter(validIncidentRec);
     const basicUnits = rawUnits.filter(validUnitRec);
-    const incidentById = new Map(basicIncidents.map((i) => [i.id, i]));
-    const shares = Array.isArray(s.mutualAid) ? s.mutualAid : [];
-    // Mutual coverage INTO this scope: active share sourced here, a
-    // real active unit on the target roster pointing back at the
-    // share + incident, named in the share's commitments.
+    const groupById = (records) => {
+      const groups = new Map();
+      for (const r of records) {
+        if (!groups.has(r.id)) groups.set(r.id, []);
+        groups.get(r.id).push(r);
+      }
+      return groups;
+    };
+    const incidentGroups = groupById(basicIncidents);
+    const unitGroups = groupById(basicUnits);
+    const shares = canonicalShares(s);
+    // Mutual coverage INTO this scope: active share sourced here, and
+    // the target roster's first-coherent unit record carrying the
+    // committed id is a real active unit pointing back at the share
+    // + incident, named in the share's commitments. An incoherent
+    // twin ahead of the committed unit on the target roster does
+    // not block coverage; a coherent available twin ahead of it
+    // claims the identity and the clone does not cover. A mutual
+    // pointer/potential resolves only when the committed id boards
+    // on the target roster (covering, stood down, or claimed by a
+    // coherent twin that identity-blocks the clone) — a committed
+    // id carried only by incoherent target records resolves
+    // nowhere and claims nothing here.
     const mutualByIncident = new Map();
+    const mutualPointerIds = new Set();
+    const mutualPotential = new Set();
     if (orgId) {
       for (const share of shares) {
         if (!isObj(share) || share.status !== "active" || share.sourceOrgId !== orgId) continue;
-        const incident = incidentById.get(share.incidentId);
-        if (!incident || closedStatus(incident.status)) continue;
-        const targetUnits = emList(s.units, `org:${share.targetOrgId}`).filter(validUnitRec);
-        for (const u of targetUnits) {
+        const targetView = scopeView(s, `org:${share.targetOrgId}`, seenNext);
+        const targetUnitIds = new Set(targetView.units.map((u) => u.id));
+        for (const c of share.committedUnits) {
+          if (targetUnitIds.has(c.unitId)) {
+            mutualPointerIds.add(`${share.incidentId}:${c.unitId}`);
+            mutualPotential.add(share.incidentId);
+          }
+        }
+        for (const u of targetView.units) {
           if (!ACTIVE_UNIT_STATUSES.includes(u.status) || u.assignedIncidentId !== share.incidentId
             || u.mutualAidShareId !== share.id) continue;
           if (!Array.isArray(share.committedUnits) || !share.committedUnits.some((c) => c?.unitId === u.id)) continue;
@@ -326,25 +586,24 @@ export default function registerEmergencyServicesActions(registerLensAction) {
         }
       }
     }
-    // Own active units committed to a live incident in this scope.
-    const ownByIncident = new Map();
-    for (const u of basicUnits) {
-      if (!ACTIVE_UNIT_STATUSES.includes(u.status) || u.mutualAidShareId || !u.assignedIncidentId) continue;
-      const incident = incidentById.get(u.assignedIncidentId);
-      if (!incident || closedStatus(incident.status)) continue;
-      if (!ownByIncident.has(u.assignedIncidentId)) ownByIncident.set(u.assignedIncidentId, []);
-      ownByIncident.get(u.assignedIncidentId).push({
-        id: u.id, name: u.name, kind: u.kind, status: u.status, mutual: false, agencyName: null, shareId: null,
-      });
+    // A pointer also resolves when it names a first-coherent unit
+    // on the target roster of any share record sourced here for
+    // this incident, active or recalled (committed under a
+    // non-canonical duplicate, or still pointing back at the
+    // recalled canonical record, the unit is still real and the
+    // incident record is not a ghost — it boards open/unassigned
+    // instead of vanishing); coverage/potential stay
+    // canonical-active-only.
+    if (orgId) {
+      for (const share of (Array.isArray(s.mutualAid) ? s.mutualAid : [])) {
+        if (!validShareRec(share) || share.sourceOrgId !== orgId) continue;
+        const picks = rosterFirstCoherent(s, `org:${share.targetOrgId}`, true);
+        for (const c of share.committedUnits) {
+          if (picks.has(c.unitId)) mutualPointerIds.add(`${share.incidentId}:${c.unitId}`);
+        }
+      }
     }
-    const coverageOf = (incidentId) => [
-      ...(ownByIncident.get(incidentId) || []),
-      ...(mutualByIncident.get(incidentId) || []),
-    ];
-    const incidents = basicIncidents.filter((i) =>
-      closedStatus(i.status) || i.status === "open" || coverageOf(i.id).length > 0);
-    const coherentIncidentIds = new Set(incidents.map((i) => i.id));
-    const units = basicUnits.filter((u) => {
+    const unitCoherent = (u, incidentSel) => {
       if (!ACTIVE_UNIT_STATUSES.includes(u.status)) {
         return !u.assignedIncidentId && !u.mutualAidShareId;
       }
@@ -355,25 +614,132 @@ export default function registerEmergencyServicesActions(registerLensAction) {
         if (!share || share.status !== "active" || share.targetOrgId !== orgId
           || share.incidentId !== u.assignedIncidentId) return false;
         if (!Array.isArray(share.committedUnits) || !share.committedUnits.some((c) => c?.unitId === u.id)) return false;
-        const sourceIncident = emList(s.incidents, `org:${share.sourceOrgId}`)
-          .filter(validIncidentRec).find((i) => i.id === share.incidentId);
+        const sourceIncident = scopeView(s, `org:${share.sourceOrgId}`, seenNext)
+          .incidents.find((i) => i.id === share.incidentId);
         return !!sourceIncident && !closedStatus(sourceIncident.status);
       }
-      return coherentIncidentIds.has(u.assignedIncidentId)
-        && !closedStatus(incidentById.get(u.assignedIncidentId)?.status);
+      const incident = incidentSel.get(u.assignedIncidentId);
+      return !!incident && !closedStatus(incident.status);
+    };
+    // Pointer/potential support comes only from units that board,
+    // stand down on the roster, or are identity-blocked by the
+    // coherent twin that boards: qualifying ids are the selected
+    // unit ids, and potential coverage is an active own record at
+    // or after its identity's selected record pointing at the
+    // incident (the boarding unit itself, or its blocked clone).
+    // A unit carried only by incoherent records (dispatched to a
+    // missing/closed incident, non-active still pointing, mutual
+    // pointer with no reciprocating share) qualifies nothing.
+    const qualifyingFrom = (unitSel) => {
+      const potentialIds = new Set(mutualPotential);
+      for (const [id, group] of unitGroups) {
+        const pickIdx = group.indexOf(unitSel.get(id));
+        if (pickIdx < 0) continue;
+        for (const u of group.slice(pickIdx)) {
+          if (ACTIVE_UNIT_STATUSES.includes(u.status) && !u.mutualAidShareId
+            && u.assignedIncidentId && incidentGroups.has(u.assignedIncidentId)) {
+            potentialIds.add(u.assignedIncidentId);
+          }
+        }
+      }
+      return { qualifyingIds: new Set(unitSel.keys()), potentialIds };
+    };
+    // A dispatched/on-scene incident record is coherent only when
+    // its own pointer resolves (null, or a qualifying own/mutual
+    // unit — committed elsewhere, identity-blocked, or stood
+    // down) AND it is supported (real coverage, potential
+    // coverage, or that qualifying pointer): then it boards
+    // covered, or honestly as open/unassigned (effStatus) when
+    // currently uncovered, instead of vanishing. A ghost pointer,
+    // or a pointer at an incoherent-only unit, resolves nowhere:
+    // that record never claims the identity against a coherent
+    // twin, even when another unit covers the incident id.
+    const incidentCoherent = (i, { coverageIds, qualifyingIds, potentialIds }) => {
+      if (closedStatus(i.status) || i.status === "open") return true;
+      const pointerOk = !i.assignedUnitId || qualifyingIds.has(i.assignedUnitId)
+        || mutualPointerIds.has(`${i.id}:${i.assignedUnitId}`);
+      return pointerOk && (coverageIds.has(i.id) || potentialIds.has(i.id) || !!i.assignedUnitId);
+    };
+    const selectIncidents = (support) => {
+      const sel = new Map();
+      for (const [id, group] of incidentGroups) {
+        const pick = group.find((i) => incidentCoherent(i, support));
+        if (pick) sel.set(id, pick);
+      }
+      return sel;
+    };
+    const selectUnits = (incidentSel) => {
+      const sel = new Map();
+      for (const [id, group] of unitGroups) {
+        const pick = group.find((u) => unitCoherent(u, incidentSel));
+        if (pick) sel.set(id, pick);
+      }
+      return sel;
+    };
+    const ownCoverage = (unitSel) => {
+      const own = new Map();
+      for (const u of unitSel.values()) {
+        if (!ACTIVE_UNIT_STATUSES.includes(u.status) || u.mutualAidShareId || !u.assignedIncidentId) continue;
+        if (!own.has(u.assignedIncidentId)) own.set(u.assignedIncidentId, []);
+        own.get(u.assignedIncidentId).push({
+          id: u.id, name: u.name, kind: u.kind, status: u.status, mutual: false, agencyName: null, shareId: null,
+        });
+      }
+      return own;
+    };
+    // Seed from roster-first-coherent units so a reciprocated
+    // dispatched pair (incident naming no unit, unit pointing at
+    // the incident) is not lost to the circular reference, then
+    // iterate strict qualifying support to a fixed point: each
+    // round reselects incidents from the units the current
+    // selection actually boards, so support claimed through
+    // incoherent-only records drops out and the valid twin wins.
+    const seedSel = rosterFirstCoherent(s, key);
+    const seedSupport = qualifyingFrom(seedSel);
+    let incidentSel = selectIncidents({
+      coverageIds: new Set([...seedSupport.potentialIds, ...mutualByIncident.keys()]),
+      ...seedSupport,
     });
-    const events = rawEvents.filter((e) => {
-      if (!validEventRec(e)) return false;
+    let unitSel = selectUnits(incidentSel);
+    let ownByIncident = ownCoverage(unitSel);
+    for (let round = 0; round < basicIncidents.length + basicUnits.length + 2; round++) {
+      const coverageIds = new Set([...ownByIncident.keys(), ...mutualByIncident.keys()]);
+      const nextIncidents = selectIncidents({ coverageIds, ...qualifyingFrom(unitSel) });
+      const stable = nextIncidents.size === incidentSel.size
+        && [...nextIncidents.entries()].every(([id, rec]) => incidentSel.get(id) === rec);
+      incidentSel = nextIncidents;
+      unitSel = selectUnits(incidentSel);
+      ownByIncident = ownCoverage(unitSel);
+      if (stable) break;
+    }
+    const incidents = [...incidentSel.values()];
+    const units = [...unitSel.values()];
+    const coverageOf = (incidentId) => [
+      ...(ownByIncident.get(incidentId) || []),
+      ...(mutualByIncident.get(incidentId) || []),
+    ];
+    // Coherence before uniqueness for events too: a valid duplicate
+    // event boards even when an incoherent twin carrying the same
+    // id precedes it; the twin is excluded and counted.
+    const events = uniqueById(rawEvents.filter(validEventRec).filter((e) => {
       const incident = incidents.find((i) => i.id === e.incidentId);
       if (!incident) return false;
       if (isoInstant(e.at).getTime() < isoInstant(incident.createdAt).getTime()) return false;
+      // Post-close events are incoherent provenance (same rule and
+      // same 5s closing-event allowance as import): excluded and
+      // counted here, so board, timeline and export agree with
+      // import and an own export always reimports clean.
+      if (closedStatus(incident.status)
+        && isoInstant(e.at).getTime() > isoInstant(incident.closedAt).getTime() + 5000) return false;
       if (e.kind === "mutual_aid_shared" || e.kind === "mutual_aid_unit_committed") {
+        // Mutual-aid provenance belongs to the SOURCE agency's
+        // incident record. A same-id incident in the target scope
+        // is a different record; the event never boards on it.
         if (!orgId) return false;
-        return shares.some((r) => isObj(r) && r.incidentId === e.incidentId
-          && (r.sourceOrgId === orgId || r.targetOrgId === orgId));
+        return shares.some((r) => r.incidentId === e.incidentId && r.sourceOrgId === orgId);
       }
       return true;
-    });
+    }));
     const effStatus = (i) => {
       if (closedStatus(i.status)) return i.status;
       const cov = coverageOf(i.id);
@@ -529,6 +895,15 @@ export default function registerEmergencyServicesActions(registerLensAction) {
     }
     const active = scopeView(s, scope.key).coverageOf(incident.id)[0];
     if (active) return emErr(`unit ${active.name}${active.mutual ? ` (mutual aid from ${active.agencyName || "another agency"})` : ""} is still active on this incident — confirm it clear or stand it down before closing the incident`);
+    // Closing the source incident ends reciprocation for a share
+    // canonical recalled on it: settle every record carrying such
+    // a share id, so an active duplicate never lists afterwards.
+    if (scope.orgId) {
+      for (const share of canonicalShares(s)) {
+        if (share.sourceOrgId === scope.orgId && share.incidentId === incident.id
+          && share.status === "recalled") settleShareId(s, share.id);
+      }
+    }
     incident.status = params.status;
     incident.assignedUnitId = null;
     incident.closedAt = new Date().toISOString();
@@ -544,25 +919,50 @@ export default function registerEmergencyServicesActions(registerLensAction) {
       const scope = emScope(ctx, params, EMS_WRITE_TIERS);
       if (!scope.ok) return scope;
       const incidents = emList(s.incidents, scope.key);
-      const idx = incidents.findIndex((i) => i.id === params.id);
-      if (idx < 0) return { ok: false, error: "incident not found" };
-      const incident = incidents[idx];
+      const rawIncident = incidents.find((i) => i.id === params.id);
+      if (!rawIncident) return { ok: false, error: "incident not found" };
+      const incident = scopeView(s, scope.key).incidents.find((i) => i.id === params.id) || rawIncident;
       const units = emList(s.units, scope.key);
       const active = scopeView(s, scope.key).coverageOf(incident.id)[0];
       if (active) return { ok: false, error: "incident_has_active_unit", result: { incident } };
-      const liveShare = (s.mutualAid || []).find((r) => r.incidentId === incident.id && r.status === "active");
+      // Source-scoped: only a share THIS agency sourced for THIS
+      // incident blocks its delete — a same-id incident shared by
+      // another agency is a different record.
+      const liveShare = scope.orgId ? canonicalShares(s).find((r) => r.incidentId === incident.id
+        && r.sourceOrgId === scope.orgId && r.status === "active") : null;
       if (liveShare) return { ok: false, error: "incident_shared_mutual_aid", result: { incident } };
-      incidents.splice(idx, 1);
-      // Clear any stale assignment pointer a stood-down unit still
-      // carries — the incident is gone, the pointer must not dangle.
-      for (const u of units) if (u.assignedIncidentId === incident.id) u.assignedIncidentId = null;
+      // Deleting the source incident ends reciprocation for a
+      // share canonical recalled on it: settle every record
+      // carrying such a share id, so an active duplicate never
+      // lists afterwards.
+      if (scope.orgId) {
+        for (const share of canonicalShares(s)) {
+          if (share.sourceOrgId === scope.orgId && share.incidentId === incident.id
+            && share.status === "recalled") settleShareId(s, share.id);
+        }
+      }
+      // Identity delete removes every record carrying the id: a
+      // duplicate clone must not resurrect the deleted incident.
+      let recordsRemoved = 0;
+      for (let i = incidents.length - 1; i >= 0; i--) {
+        if (incidents[i].id === incident.id) { incidents.splice(i, 1); recordsRemoved++; }
+      }
+      // Clear any stale assignment pointer an own non-mutual unit
+      // still carries — the incident is gone, the pointer must not
+      // dangle. Mutual-aid units are skipped: their assignedIncidentId
+      // names the SOURCE agency's incident record, and a same-id
+      // incident in this scope is a different record — deleting it
+      // must never silently cut another agency's coverage.
+      for (const u of units) {
+        if (u.assignedIncidentId === incident.id && !u.mutualAidShareId) u.assignedIncidentId = null;
+      }
       // The incident's timeline goes with it — orphan events must not
       // surface on the board or in an export after deletion.
       const log = emLog(s, scope.key);
       for (let i = log.length - 1; i >= 0; i--) if (log[i]?.incidentId === incident.id) log.splice(i, 1);
       saveEms();
       emitOrgRealtime("ems:incident-deleted", { incidentId: incident.id }, scope.orgId);
-      return { ok: true, result: { deleted: true, incident } };
+      return { ok: true, result: { deleted: true, incident, recordsRemoved } };
     } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
   });
 
@@ -662,17 +1062,59 @@ export default function registerEmergencyServicesActions(registerLensAction) {
       const scope = emScope(ctx, params, EMS_WRITE_TIERS);
       if (!scope.ok) return scope;
       const units = emList(s.units, scope.key);
-      const idx = units.findIndex((u) => u.id === params.id);
-      if (idx < 0) return { ok: false, error: "unit not found" };
-      const unit = units[idx];
-      const coherent = scopeView(s, scope.key).units.some((u) => u.id === unit.id);
-      if (coherent && (unit.assignedIncidentId || ACTIVE_UNIT_STATUSES.includes(unit.status))) {
+      const rawUnit = units.find((u) => u.id === params.id);
+      if (!rawUnit) return { ok: false, error: "unit not found" };
+      const coherentUnit = scopeView(s, scope.key).units.find((u) => u.id === params.id) || null;
+      const unit = coherentUnit || rawUnit;
+      if (coherentUnit && (unit.assignedIncidentId || ACTIVE_UNIT_STATUSES.includes(unit.status))) {
         return { ok: false, error: "unit_is_assigned", result: { unit } };
       }
-      units.splice(idx, 1);
+      // Deleting a stranded unit whose share is canonical recalled
+      // removes its reciprocation evidence: settle every record
+      // carrying that share id first, so an active duplicate can
+      // never resurrect the recalled share.
+      const settledShares = [];
+      for (const u of units) {
+        if (u?.id !== unit.id || !u.mutualAidShareId) continue;
+        const share = shareById(s, u.mutualAidShareId);
+        if (share?.status === "recalled" && !settledShares.some((x) => x.id === share.id)) {
+          settleShareId(s, share.id); settledShares.push(share);
+        }
+      }
+      // Identity delete removes every record carrying the id: a
+      // duplicate dispatched clone must not resurrect a deleted
+      // unit as incident coverage.
+      let recordsRemoved = 0;
+      for (let i = units.length - 1; i >= 0; i--) {
+        if (units[i].id === unit.id) { units.splice(i, 1); recordsRemoved++; }
+      }
+      // No ghost pointer survives the identity delete: an incident
+      // naming the deleted unit follows remaining real coverage,
+      // or returns to open/unassigned instead of vanishing.
+      for (const incident of emList(s.incidents, scope.key)) {
+        if (incident.assignedUnitId !== unit.id) continue;
+        const remaining = scopeView(s, scope.key).coverageOf(incident.id);
+        incident.assignedUnitId = remaining[0]?.id || null;
+        if (!remaining.length && (incident.status === "dispatched" || incident.status === "on_scene")) {
+          incident.status = "open";
+        }
+      }
+      // Same repair on the SOURCE incident of a settled recalled
+      // share: it boards open/unassigned instead of vanishing
+      // behind a pointer to the deleted unit.
+      for (const share of settledShares) {
+        for (const incident of emList(s.incidents, `org:${share.sourceOrgId}`)) {
+          if (incident.id !== share.incidentId || incident.assignedUnitId !== unit.id) continue;
+          const remaining = scopeView(s, `org:${share.sourceOrgId}`).coverageOf(incident.id);
+          incident.assignedUnitId = remaining[0]?.id || null;
+          if (!remaining.length && (incident.status === "dispatched" || incident.status === "on_scene")) {
+            incident.status = "open";
+          }
+        }
+      }
       saveEms();
       emitOrgRealtime("ems:unit-deleted", { unitId: unit.id, name: unit.name }, scope.orgId);
-      return { ok: true, result: { deleted: true, unit } };
+      return { ok: true, result: { deleted: true, unit, recordsRemoved } };
     } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
   });
 
@@ -905,7 +1347,20 @@ export default function registerEmergencyServicesActions(registerLensAction) {
       const scope = emScope(ctx, params, EMS_WRITE_TIERS);
       if (!scope.ok) return scope;
       if (!strOk(params.id, 100)) return emErr("unit id required");
-      const unit = emUnits(s, scope.key).find((u) => u.id === params.id);
+      let unit = emUnits(s, scope.key).find((u) => u.id === params.id) || null;
+      // Exit reachability: a stand-down must always be possible.
+      // When the coherent record is absent (stranded under a
+      // recalled/missing share, pointing at a closed incident) or
+      // non-active while a duplicate clone is the actively
+      // committed record carrying this id, the exit transition
+      // resolves to that committed record — never a deadlock.
+      if ((!unit || !ACTIVE_UNIT_STATUSES.includes(unit.status))
+        && ["available", "clear", "out_of_service"].includes(params.status)) {
+        const committed = emList(s.units, scope.key).find((u) => u?.id === params.id && u !== unit
+          && validUnitRec(u) && ACTIVE_UNIT_STATUSES.includes(u.status)
+          && (UNIT_STATUS_FLOW[u.status] || []).includes(params.status));
+        if (committed) unit = committed;
+      }
       if (!unit) return { ok: false, error: "unit not found" };
       if (!UNIT_STATUSES.includes(params.status)) return emErr(`unknown unit status — one of ${UNIT_STATUSES.join(", ")}`);
       const next = params.status;
@@ -914,8 +1369,7 @@ export default function registerEmergencyServicesActions(registerLensAction) {
         return { ok: false, error: `illegal transition ${unit.status}→${next}`, result: { allowed } };
       }
       const prev = unit.status;
-      const mutualShare = unit.mutualAidShareId
-        ? (s.mutualAid || []).find((r) => r.id === unit.mutualAidShareId) || null : null;
+      const mutualShare = unit.mutualAidShareId ? shareById(s, unit.mutualAidShareId) : null;
       const incidentId = unit.assignedIncidentId || null;
       // Capture the incident BEFORE mutating the unit: mid-transition
       // (unit clear/available, incident still dispatched) the record
@@ -948,15 +1402,25 @@ export default function registerEmergencyServicesActions(registerLensAction) {
             }
           }
         }
-        emPushEvent(s, scope.key, incidentId, "unit_status", `${unit.name}: ${prev}→${next}`);
+        if (!(incident && closedStatus(incident.status) && next !== "clear")) {
+          emPushEvent(s, scope.key, incidentId, "unit_status", `${unit.name}: ${prev}→${next}`);
+        }
       }
       if (incidentId && mutualShare) {
-        // Mutual unit lifecycle moves the SOURCE incident record too.
+        // Mutual unit lifecycle moves the SOURCE incident record
+        // too, and its provenance event lands on the source
+        // timeline only — never keyed by bare incidentId into the
+        // target scope, where a same-id incident is a different
+        // record. Exit transitions record their event in the
+        // stand-down settlement below.
         if (incident && !closedStatus(incident.status)) {
           if (next === "en_route") incident.status = "dispatched";
           else if (next === "on_scene" || next === "transporting") incident.status = "on_scene";
         }
-        emPushEvent(s, scope.key, incidentId, "unit_status", `${unit.name}: ${prev}→${next}`);
+        if (!["clear", "available", "out_of_service"].includes(next)
+          && !(incident && closedStatus(incident.status))) {
+          emPushEvent(s, `org:${mutualShare.sourceOrgId}`, mutualShare.incidentId, "unit_status", `${unit.name} (${mutualShare.targetOrgName}): ${prev}→${next}`);
+        }
       }
       if (next === "clear" || next === "available" || next === "out_of_service") {
         unit.assignedIncidentId = null;
@@ -978,9 +1442,16 @@ export default function registerEmergencyServicesActions(registerLensAction) {
         }
       }
       if (mutualShare && (next === "clear" || next === "available" || next === "out_of_service")) {
+        // Stand-down under a recalled canonical record settles
+        // every record carrying the id before the unit's pointer
+        // (the reciprocation evidence) is deleted, so an active
+        // shadow/ghost duplicate can never become canonical.
+        if (mutualShare.status === "recalled") settleShareId(s, mutualShare.id);
         delete unit.mutualAidShareId;
         const sourceKey = `org:${mutualShare.sourceOrgId}`;
-        emPushEvent(s, sourceKey, mutualShare.incidentId, "unit_status", `${unit.name} (${mutualShare.targetOrgName}) ${prev}→${unit.status} — mutual-aid commitment ended on the record`);
+        if (!(incident && closedStatus(incident.status))) {
+          emPushEvent(s, sourceKey, mutualShare.incidentId, "unit_status", `${unit.name} (${mutualShare.targetOrgName}) ${prev}→${unit.status} — mutual-aid commitment ended on the record`);
+        }
         // Source incident must not stay dispatched with no coverage:
         // it returns to open unless another unit remains committed.
         if (incident && !closedStatus(incident.status)) {
@@ -1214,7 +1685,7 @@ export default function registerEmergencyServicesActions(registerLensAction) {
       const orgId = params.orgId.trim();
       const s = getEmsState();
       if (s) {
-        const activeShare = (s.mutualAid || []).find((r) => r.status === "active"
+        const activeShare = canonicalShares(s).find((r) => r.status === "active"
           && (r.sourceOrgId === orgId || r.targetOrgId === orgId));
         // Committed mutual units outstanding in either direction,
         // including a recalled share whose unit never stood down.
@@ -1223,12 +1694,19 @@ export default function registerEmergencyServicesActions(registerLensAction) {
           if (!Array.isArray(units)) continue;
           for (const u of units) {
             if (!u?.mutualAidShareId || !ACTIVE_UNIT_STATUSES.includes(u.status)) continue;
-            const share = (s.mutualAid || []).find((r) => r.id === u.mutualAidShareId);
+            const share = shareById(s, u.mutualAidShareId);
             if (key === `org:${orgId}` || share?.sourceOrgId === orgId || share?.targetOrgId === orgId) committed = u;
           }
         }
         if (activeShare || committed) {
           return emErr("agency has an active mutual-aid share or a committed mutual-aid unit outstanding — recall the share and stand committed units down before deleting the agency");
+        }
+        // An own actively-dispatched unit is live work on this
+        // agency's board; deleting the agency would orphan it.
+        const ownActive = scopeView(s, `org:${orgId}`).units
+          .find((u) => ACTIVE_UNIT_STATUSES.includes(u.status) && !u.mutualAidShareId);
+        if (ownActive) {
+          return emErr(`unit ${ownActive.name} is still actively dispatched on this agency's board — stand it down before deleting the agency`);
         }
       }
       return deleteOrganization(ctx?.db, orgId, userId);
@@ -1389,7 +1867,11 @@ export default function registerEmergencyServicesActions(registerLensAction) {
       const incident = emIncidents(s, `org:${sourceOrgId}`).find((i) => i.id === incidentId);
       if (!incident) return { ok: false, error: "incident_not_found_in_source_agency" };
       if (incident.status === "resolved" || incident.status === "cancelled") return emErr(`incident is ${incident.status} — a closed record cannot be shared for mutual aid`);
-      const dup = s.mutualAid.find((r) => r.incidentId === incidentId && r.targetOrgId === targetOrgId && r.status === "active");
+      // Duplicate identity is (source, target, incident): another
+      // agency sharing its own same-id incident to the same target
+      // is a different share, never already_shared.
+      const dup = canonicalShares(s).find((r) => r.sourceOrgId === sourceOrgId
+        && r.incidentId === incidentId && r.targetOrgId === targetOrgId && r.status === "active");
       if (dup) return { ok: false, error: "already_shared", result: { share: dup } };
       const share = {
         id: emId("ma"), incidentId,
@@ -1428,8 +1910,11 @@ export default function registerEmergencyServicesActions(registerLensAction) {
         const raw = view.incidents.find((i) => i.id === r.incidentId) || null;
         return { ...r, incident: raw ? { ...raw, status: view.effStatus(raw), assignedUnitId: view.effAssignedId(raw), assignedUnitIds: view.coverageOf(raw.id).map((u) => u.id), assignedUnits: view.coverageOf(raw.id), calendarEventId: undefined, calendarFollowUpAt: undefined } : null };
       };
-      const sharedByUs = s.mutualAid.filter((r) => r.sourceOrgId === orgId).map(enrich);
-      const sharedWithUs = s.mutualAid.filter((r) => r.targetOrgId === orgId).map(enrich);
+      // One canonical share record per id (same resolution as
+      // scopeView): a duplicated share never lists or covers twice.
+      const uniqueShares = canonicalShares(s);
+      const sharedByUs = uniqueShares.filter((r) => r.sourceOrgId === orgId).map(enrich);
+      const sharedWithUs = uniqueShares.filter((r) => r.targetOrgId === orgId).map(enrich);
       return {
         ok: true,
         result: { sharedByUs, sharedWithUs, mutualAidEnabled: s.mutualAidConsent.has(orgId) },
@@ -1444,9 +1929,14 @@ export default function registerEmergencyServicesActions(registerLensAction) {
       if (!strOk(params.shareId, 100) || !strOk(params.unitId, 100)) return { ok: false, error: "shareId_and_unitId_required" };
       const shareId = params.shareId.trim();
       const unitId = params.unitId.trim();
-      const share = s.mutualAid.find((r) => r.id === shareId);
+      const share = shareById(s, shareId);
       if (!share) return { ok: false, error: "share_not_found" };
       if (share.status !== "active") return { ok: false, error: `share_is_${share.status}` };
+      // Consent is the target agency's standing word: revoking it
+      // blocks new shares AND new unit commitments under existing
+      // shares. Coverage already committed stands until the unit is
+      // stood down or the share is recalled — it is not cut silently.
+      if (!s.mutualAidConsent.has(share.targetOrgId)) return { ok: false, error: "target_agency_not_accepting_mutual_aid" };
       // Caller must be a REAL member of the TARGET agency (the one being
       // asked for aid) — not the source, and not an outsider.
       const membership = getOrgMembers(ctx?.db, share.targetOrgId).find((m) => m.userId === userId);
@@ -1478,8 +1968,10 @@ export default function registerEmergencyServicesActions(registerLensAction) {
         committedAt: new Date().toISOString(),
       };
       share.committedUnits.push(commitment);
+      // Provenance lands on the source incident's timeline only:
+      // keying it by bare incidentId into the target scope would
+      // board it on a same-id incident of the target's own.
       emPushEvent(s, `org:${share.sourceOrgId}`, share.incidentId, "mutual_aid_unit_committed", `${unit.name} (${share.targetOrgName}) committed${kindMatch ? "" : " — different kind than this incident usually wants, operator's recorded call"}`);
-      emPushEvent(s, `org:${share.targetOrgId}`, share.incidentId, "mutual_aid_unit_committed", `${unit.name} committed to ${share.sourceOrgName}'s incident`);
       saveEms();
       emitOrgRealtime("mutual-aid:unit-committed", { share, commitment }, share.sourceOrgId);
       emitOrgRealtime("mutual-aid:unit-committed", { share, commitment }, share.targetOrgId);
@@ -1493,21 +1985,30 @@ export default function registerEmergencyServicesActions(registerLensAction) {
       const userId = emActor(ctx);
       if (!strOk(params.shareId, 100)) return { ok: false, error: "shareId_required" };
       const shareId = params.shareId.trim();
-      const share = s.mutualAid.find((r) => r.id === shareId);
+      const share = shareById(s, shareId);
       if (!share) return { ok: false, error: "share_not_found" };
       // Only the SOURCE agency (the one that shared it) can recall.
       const membership = getOrgMembers(ctx?.db, share.sourceOrgId).find((m) => m.userId === userId);
       if (!membership) return { ok: false, error: "not_a_member" };
       const tier = EMS_ROLE_BY_ORG_ROLE[membership.role] || "trainee";
       if (!EMS_WRITE_TIERS.includes(tier)) return { ok: false, error: "insufficient_role" };
-      if (share.status !== "active") return { ok: false, error: `share_is_already_${share.status}` };
+      if (share.status !== "active") {
+        // Recall against a recalled canonical record still settles
+        // every record carrying the id before refusing, so the
+        // source agency can arm down an active duplicate before
+        // the committed unit stands down.
+        settleShareId(s, share.id);
+        saveEms();
+        return { ok: false, error: `share_is_already_${share.status}` };
+      }
       const committedActive = emList(s.units, `org:${share.targetOrgId}`)
         .find((u) => u?.mutualAidShareId === share.id && ACTIVE_UNIT_STATUSES.includes(u.status));
       if (committedActive) {
         return emErr(`unit ${committedActive.name} is still committed under this share — confirm it clear or stand it down before recalling the share`);
       }
-      share.status = "recalled";
-      share.recalledAt = new Date().toISOString();
+      // Recall settles every record carrying the id, so canonical
+      // resolution can never flip back to an active duplicate.
+      settleShareId(s, share.id);
       saveEms();
       emitOrgRealtime("mutual-aid:recalled", { share }, share.sourceOrgId);
       emitOrgRealtime("mutual-aid:recalled", { share }, share.targetOrgId);
@@ -1531,9 +2032,14 @@ export default function registerEmergencyServicesActions(registerLensAction) {
       if (!r.ok) return { ok: false, error: `usgs ${r.status}` };
       const data = await r.json();
       const features = Array.isArray(data?.features) ? data.features : [];
-      const quakes = features.slice(0, limit);
-      let ingested = 0, skipped = 0, skippedInvalid = 0, failed = 0; const dtuIds = [];
-      for (const q of quakes) {
+      // Filter before limiting: the whole feed is scanned and
+      // sanitised first, so invalid head rows never consume the
+      // limit and hide valid rows behind them. Counts state what
+      // was scanned.
+      let skipped = 0, skippedInvalid = 0;
+      const candidates = [];
+      const claimedInFeed = new Set();
+      for (const q of features) {
         const p = isObj(q?.properties) ? q.properties : {};
         // Source rows that cannot be stated honestly are skipped and
         // counted — never ingested as "Mnull — unknown location".
@@ -1543,10 +2049,20 @@ export default function registerEmergencyServicesActions(registerLensAction) {
           || typeof p.time !== "number" || !Number.isFinite(p.time)
           || p.time < Date.now() - 7 * 86400000 || p.time > Date.now() + 5 * 60000
           || ![0, 1, true, false].includes(p.tsunami)) { skippedInvalid++; continue; }
-        const id = `quake_${q.id}`;
-        if (s.feedSeen.has(id)) { skipped++; continue; }
+        // Quake identity is the trimmed source id: a whitespace
+        // variant of an id already claimed is the same quake.
+        const quakeId = q.id.trim();
+        const id = `quake_${quakeId}`;
+        if (s.feedSeen.has(id) || claimedInFeed.has(id)) { skipped++; continue; }
+        claimedInFeed.add(id);
+        candidates.push({ q, p, quakeId, id });
+      }
+      let ingested = 0, failed = 0; const dtuIds = [];
+      const notIngested = Math.max(0, candidates.length - limit);
+      for (const { p, quakeId, id } of candidates.slice(0, limit)) {
         // Claim before await: a concurrent feed call sees the claim
         // and skips instead of double-ingesting the same quake.
+        if (s.feedSeen.has(id)) { skipped++; continue; }
         s.feedSeen.add(id);
         const title = `Seismic event: M${p.mag} — ${p.place}`;
         let res = null;
@@ -1556,13 +2072,13 @@ export default function registerEmergencyServicesActions(registerLensAction) {
           tags: ["emergency-services", "feed", "earthquake", "usgs"],
           source: "usgs-feed",
           visibility: "public", visibilityScope: "global", // public external feed (lib/public-feed-sources.js)
-          meta: { quakeId: q.id, magnitude: p.mag, place: p.place, time: p.time, tsunami: p.tsunami },
+          meta: { quakeId, magnitude: p.mag, place: p.place, time: p.time, tsunami: p.tsunami },
         }); } catch (_e) { res = null; }
         if (res?.ok && res.dtu) { ingested++; dtuIds.push(res.dtu.id); }
         else { failed++; s.feedSeen.delete(id); }
       }
       saveEms();
-      return { ok: true, result: { ingested, skipped, skippedInvalid, failed, source: "usgs-earthquakes", dtuIds, note: skippedInvalid ? `${skippedInvalid} source row(s) could not be stated honestly (missing magnitude/place/time) and were not ingested.` : undefined } };
+      return { ok: true, result: { ingested, skipped, skippedInvalid, failed, scannedRows: features.length, validRows: candidates.length, notIngested, source: "usgs-earthquakes", dtuIds, note: [skippedInvalid ? `${skippedInvalid} of ${features.length} scanned source row(s) could not be stated honestly (missing magnitude/place/time) and were not ingested.` : null, notIngested ? `${notIngested} valid row(s) were beyond the limit of ${limit} and were not ingested this call.` : null].filter(Boolean).join(" ") || undefined } };
     } catch (e) {
       return { ok: false, error: `usgs unreachable: ${e instanceof Error ? e.message : String(e)}` };
     }
@@ -1761,9 +2277,29 @@ export default function registerEmergencyServicesActions(registerLensAction) {
     const existingView = scopeView(s, scope.key);
     const existingIncidents = existingView.incidents;
     const existingUnits = existingView.units;
-    const seenIncidentIds = new Set(emList(s.incidents, scope.key).map((r) => r?.id));
-    const seenUnitIds = new Set(emList(s.units, scope.key).map((r) => r?.id));
-    const seenEventIds = new Set(emLog(s, scope.key).map((r) => r?.id));
+    // Dedupe is against COHERENT existing records only: an invalid
+    // poison record carrying an id does not claim that identity
+    // against a valid import (the poison stays excluded+counted).
+    const existingIncidentIds = new Set(existingIncidents.map((r) => r.id));
+    const existingUnitIds = new Set(existingUnits.map((r) => r.id));
+    const existingEventIds = new Set(existingView.events.map((r) => r.id));
+    // Reciprocity pool: coherence-excluded existing records join
+    // the pool (first basic record per id the view did not claim)
+    // so an import that completes the pair — dispatched incident
+    // whose pointer unit was incoherent-only, dispatched unit
+    // whose incident was missing — is judged with its partner and
+    // boards covered, instead of the partner's exclusion refusing
+    // the import. Dedupe above stays view-only: poison still does
+    // not claim an identity against a valid imported twin, and a
+    // selected candidate overwrites the pool record in the maps.
+    const poolExtras = (raw, valid, claimedIds) => {
+      const seen = new Set(claimedIds);
+      return raw.filter((r) => valid(r) && !seen.has(r.id) && seen.add(r.id));
+    };
+    const poolIncidents = [...existingIncidents,
+      ...poolExtras(emList(s.incidents, scope.key), validIncidentRec, existingIncidentIds)];
+    const poolUnits = [...existingUnits,
+      ...poolExtras(emList(s.units, scope.key), validUnitRec, existingUnitIds)];
 
     const projectIncident = (r) => {
       if (!isObj(r)) return null;
@@ -1801,20 +2337,32 @@ export default function registerEmergencyServicesActions(registerLensAction) {
       return rec;
     };
 
+    // Identity is claimed only after coherence: duplicate-id
+    // candidates pool per id, and the first candidate that passes
+    // cross-reference/reciprocity coherence is the record that
+    // imports — an incoherent first twin is counted invalid and
+    // never blocks its valid twin. Later duplicates of an imported
+    // id are skipped (deduped, never overwritten).
+    const poolById = (cands) => {
+      const pools = new Map();
+      for (const rec of cands) {
+        if (!pools.has(rec.id)) pools.set(rec.id, []);
+        pools.get(rec.id).push(rec);
+      }
+      return pools;
+    };
     const candIncidents = [];
     for (const r of payload.records.incidents || []) {
-      if (isObj(r) && seenIncidentIds.has(r.id)) { skipped.incidents++; continue; }
+      if (isObj(r) && existingIncidentIds.has(r.id)) { skipped.incidents++; continue; }
       const rec = projectIncident(r);
       if (!rec) { invalid.incidents++; continue; }
-      seenIncidentIds.add(rec.id);
       candIncidents.push(rec);
     }
     const candUnits = [];
     for (const r of payload.records.units || []) {
-      if (isObj(r) && seenUnitIds.has(r.id)) { skipped.units++; continue; }
+      if (isObj(r) && existingUnitIds.has(r.id)) { skipped.units++; continue; }
       const rec = projectUnit(r);
       if (!rec) { invalid.units++; continue; }
-      seenUnitIds.add(rec.id);
       candUnits.push(rec);
     }
     // Cross-reference + reciprocity BOTH directions, with status
@@ -1825,56 +2373,147 @@ export default function registerEmergencyServicesActions(registerLensAction) {
     // (multi-unit: the pointer names one of them). A unit pointing
     // at an incident whose pointer is null/forged is invalid — it
     // must not import as board coverage.
-    const allIncidents = new Map([...existingIncidents, ...candIncidents].map((i) => [i.id, i]));
-    const allUnits = new Map([...existingUnits, ...candUnits].map((u) => [u.id, u]));
-    const pointerCommitted = (incident) => {
-      if (!incident?.assignedUnitId) return false;
-      const u = allUnits.get(incident.assignedUnitId);
-      return !!u && !u.mutualAidShareId && u.assignedIncidentId === incident.id
-        && ACTIVE_UNIT_STATUSES.includes(u.status);
+    const incidentPools = poolById(candIncidents);
+    const unitPools = poolById(candUnits);
+    const incidentPick = new Map([...incidentPools.keys()].map((id) => [id, 0]));
+    const unitPick = new Map([...unitPools.keys()].map((id) => [id, 0]));
+    const picked = (pools, picks) => [...pools.entries()]
+      .filter(([id]) => picks.get(id) < pools.get(id).length)
+      .map(([id, pool]) => pool[picks.get(id)]);
+    // Repair loop: evaluate the picked records; a failing pick is
+    // counted invalid and the next candidate carrying that id is
+    // tried. When a dispatched incident fails only because its
+    // pointer unit's picked twin does not reciprocate but a later
+    // twin does, the unit pool advances instead — the coherent
+    // pair imports. Every advance consumes a candidate, so the
+    // loop is bounded by the candidate count.
+    for (;;) {
+      const selIncidents = picked(incidentPools, incidentPick);
+      const selUnits = picked(unitPools, unitPick);
+      const allIncidents = new Map([...poolIncidents, ...selIncidents].map((i) => [i.id, i]));
+      const allUnits = new Map([...poolUnits, ...selUnits].map((u) => [u.id, u]));
+      const pointerCommitted = (incident) => {
+        if (!incident?.assignedUnitId) return false;
+        const u = allUnits.get(incident.assignedUnitId);
+        return !!u && !u.mutualAidShareId && u.assignedIncidentId === incident.id
+          && ACTIVE_UNIT_STATUSES.includes(u.status);
+      };
+      const incidentOk = (i) => closedStatus(i.status) ? !i.assignedUnitId
+        : (i.status === "dispatched" || i.status === "on_scene") ? pointerCommitted(i)
+        : !i.assignedUnitId; // open: assignment would make it dispatched
+      const okIncidentIds = new Set([...existingIncidentIds,
+        ...poolIncidents.filter(incidentOk).map((i) => i.id),
+        ...selIncidents.filter(incidentOk).map((i) => i.id)]);
+      const unitOk = (u) => {
+        if (!ACTIVE_UNIT_STATUSES.includes(u.status)) return true;
+        const i = allIncidents.get(u.assignedIncidentId);
+        // An existing view incident is already a coherent board
+        // record (its pointer may name a stood-down unit); an
+        // imported active unit pointing at it covers it. A
+        // candidate/pool incident must reciprocate strictly.
+        return !!i && okIncidentIds.has(i.id) && !closedStatus(i.status)
+          && (i.status === "dispatched" || i.status === "on_scene")
+          && (pointerCommitted(i) || existingIncidentIds.has(i.id));
+      };
+      let progressed = false;
+      for (const i of selIncidents) {
+        if (incidentOk(i)) continue;
+        const pool = i.assignedUnitId ? unitPools.get(i.assignedUnitId) : null;
+        const laterTwin = pool && pool.slice(unitPick.get(i.assignedUnitId) + 1)
+          .some((u) => !u.mutualAidShareId && u.assignedIncidentId === i.id
+            && ACTIVE_UNIT_STATUSES.includes(u.status));
+        if (laterTwin) {
+          const displaced = pool[unitPick.get(i.assignedUnitId)];
+          if (unitOk(displaced)) skipped.units++; else invalid.units++;
+          unitPick.set(i.assignedUnitId, unitPick.get(i.assignedUnitId) + 1);
+        } else {
+          invalid.incidents++;
+          incidentPick.set(i.id, incidentPick.get(i.id) + 1);
+        }
+        progressed = true;
+        break;
+      }
+      if (progressed) continue;
+      for (const u of selUnits) {
+        if (unitOk(u)) continue;
+        invalid.units++;
+        unitPick.set(u.id, unitPick.get(u.id) + 1);
+        progressed = true;
+        break;
+      }
+      if (!progressed) break;
+    }
+    const finalIncidents = picked(incidentPools, incidentPick);
+    const finalUnits = picked(unitPools, unitPick);
+    // Settlement at import: a landing imported unit lands ahead of
+    // a coherence-excluded same-id record and claims its identity.
+    // When the displaced record is the roster record reciprocating
+    // a recalled canonical share (the stranded committed unit,
+    // coherence-excluded precisely because its share is recalled),
+    // that displacement removes the reciprocation evidence holding
+    // the recalled record canonical — the same evidence removal as
+    // stand-down — so every record carrying the share id settles
+    // to recalled before the twin lands, and an active shadow/ghost
+    // duplicate can never resurrect under another agency. Judged
+    // on the pre-import roster and only for units that actually
+    // land: a refused/invalid twin settles nothing, a twin in a
+    // different agency displaces nothing here, canonical-active
+    // shares never settle (the cure3 recommit path stays intact),
+    // and poison reciprocating no recalled canonical share imports
+    // exactly as before.
+    if (scope.orgId && finalUnits.length) {
+      const rosterPicks = rosterFirstCoherent(s, scope.key, true);
+      const settledShareIds = new Set();
+      for (const rec of finalUnits) {
+        const displaced = rosterPicks.get(rec.id);
+        if (!displaced || !ACTIVE_UNIT_STATUSES.includes(displaced.status)
+          || !displaced.mutualAidShareId) continue;
+        const share = shareById(s, displaced.mutualAidShareId);
+        if (share?.status === "recalled" && share.targetOrgId === scope.orgId
+          && share.incidentId === displaced.assignedIncidentId
+          && share.committedUnits.some((c) => c.unitId === rec.id)) settledShareIds.add(share.id);
+      }
+      for (const id of settledShareIds) settleShareId(s, id);
+    }
+    for (const [id, pool] of incidentPools) skipped.incidents += Math.max(0, pool.length - incidentPick.get(id) - 1);
+    for (const [id, pool] of unitPools) skipped.units += Math.max(0, pool.length - unitPick.get(id) - 1);
+    // Imported records land ahead of coherence-excluded existing
+    // records carrying the same id (a coherent existing record
+    // would have deduped the candidate, so any same-id record
+    // still present is poison): the board then claims the
+    // identity for the imported record it reports added, never
+    // for a poison twin riding the imported partner's coverage.
+    const insertImported = (list, rec) => {
+      const idx = list.findIndex((r) => isObj(r) && r.id === rec.id);
+      if (idx >= 0) list.splice(idx, 0, rec); else list.push(rec);
     };
-    const finalIncidents = candIncidents.filter((i) => {
-      let okRef;
-      if (closedStatus(i.status)) okRef = !i.assignedUnitId;
-      else if (i.status === "dispatched" || i.status === "on_scene") okRef = pointerCommitted(i);
-      else okRef = !i.assignedUnitId; // open: assignment would make it dispatched
-      if (!okRef) invalid.incidents++;
-      return okRef;
-    });
-    const finalIncidentIds = new Set([...existingIncidents.map((i) => i.id), ...finalIncidents.map((i) => i.id)]);
-    const finalUnits = candUnits.filter((u) => {
-      if (!ACTIVE_UNIT_STATUSES.includes(u.status)) return true;
-      const i = allIncidents.get(u.assignedIncidentId);
-      const okRef = !!i && finalIncidentIds.has(i.id) && !closedStatus(i.status)
-        && (i.status === "dispatched" || i.status === "on_scene") && pointerCommitted(i);
-      if (!okRef) invalid.units++;
-      return okRef;
-    });
-    for (const rec of finalIncidents) { emList(s.incidents, scope.key).push(rec); added.incidents++; }
-    for (const rec of finalUnits) { emList(s.units, scope.key).push(rec); added.units++; }
+    for (const rec of finalIncidents) { insertImported(emList(s.incidents, scope.key), rec); added.incidents++; }
+    for (const rec of finalUnits) { insertImported(emList(s.units, scope.key), rec); added.units++; }
     const incidentForEvent = new Map([...existingIncidents, ...finalIncidents].map((i) => [i.id, i]));
+    const claimedEventIds = new Set(existingEventIds);
     for (const r of payload.records.events || []) {
-      if (isObj(r) && seenEventIds.has(r.id)) { skipped.events++; continue; }
+      if (isObj(r) && claimedEventIds.has(r.id)) { skipped.events++; continue; }
       const rec = isObj(r) ? { id: r.id, incidentId: r.incidentId, kind: r.kind, detail: r.detail, at: r.at } : null;
       const incident = rec ? incidentForEvent.get(rec.incidentId) : null;
       // Event provenance/timing: mutual-aid events cannot import
       // (the share does not travel), events cannot predate their
       // incident, and cannot postdate its close (small allowance
-      // for the closing event written just after closedAt).
+      // for the closing event written just after closedAt). The id
+      // is claimed only by a coherent event.
       const okEvent = !!rec && validEventRec(rec) && !!incident
         && rec.kind !== "mutual_aid_shared" && rec.kind !== "mutual_aid_unit_committed"
         && isoInstant(rec.at).getTime() >= isoInstant(incident.createdAt).getTime()
         && (!closedStatus(incident.status)
           || isoInstant(rec.at).getTime() <= isoInstant(incident.closedAt).getTime() + 5000);
       if (!okEvent) { invalid.events++; continue; }
-      seenEventIds.add(rec.id);
+      claimedEventIds.add(rec.id);
       emLog(s, scope.key).push(rec);
       added.events++;
     }
     saveEms();
     const totalAdded = added.incidents + added.units + added.events;
     const totalInvalid = invalid.incidents + invalid.units + invalid.events;
-    return { ok: true, result: { added, skipped, invalid, totalAdded, note: totalAdded === 0 && totalInvalid === 0 ? "Nothing added — every record id was already present (deduped)." : `Imported ${totalAdded} record(s); existing ids were skipped, not overwritten${totalInvalid ? `; ${totalInvalid} invalid record(s) were refused and not imported` : ""}.` } };
+    return { ok: true, result: { added, skipped, invalid, totalAdded, note: totalAdded === 0 && totalInvalid === 0 ? "Nothing added — every record id was already present as a coherent record (deduped)." : `Imported ${totalAdded} record(s); coherent existing ids and duplicate ids were skipped, not overwritten${totalInvalid ? `; ${totalInvalid} invalid record(s) were refused and not imported` : ""}.` } };
   });
 
   const calendarInFlight = new Map();
@@ -1888,7 +2527,7 @@ export default function registerEmergencyServicesActions(registerLensAction) {
     if (!params.at) return { ok: false, error: "follow-up date/time required — no time is invented" };
     const start = isoInstant(params.at);
     if (!start) return { ok: false, error: "follow-up date/time must be a real ISO date-time with timezone" };
-    if (start.getTime() < Date.now() - 5 * 60000) return { ok: false, error: "follow-up date/time is in the past — choose a future time" };
+    if (start.getTime() <= Date.now()) return { ok: false, error: "follow-up date/time is in the past — choose a future time" };
     if (incident.calendarEventId && incident.calendarFollowUpAt === start.toISOString()) {
       return { ok: true, result: { deduped: true, eventId: incident.calendarEventId, note: "Already on Calendar at that time — second send created nothing." } };
     }
@@ -1948,12 +2587,34 @@ export default function registerEmergencyServicesActions(registerLensAction) {
         ? new Date(v).toISOString() : null;
       let invalidRows = 0;
       const quakes = [];
-      for (const q of features.slice(0, limit)) {
+      const quakeSlotById = new Map(); // trimmed id -> {index, stated}
+      const nowMs = Date.now();
+      // Filter before limiting: scan and sanitise the whole feed
+      // first, so stale/duplicate/garbage head rows never consume
+      // the limit and hide current quakes behind a quiet list.
+      for (const q of features) {
         if (!strOk(q?.id, 100)) { invalidRows++; continue; }
         const p = isObj(q.properties) ? q.properties : {};
+        // Past-day window, stated honestly: a row whose event time
+        // is missing, stale (outside the past day this feed names),
+        // or in the future beyond clock allowance is not listed as
+        // a past-day quake — it is excluded and counted. Identity
+        // is the trimmed source id; a duplicate id lists once, and
+        // the identity is claimed by the most fully stated row
+        // (magnitude + place both honest): a garbage-field row
+        // lists with null fields only when no stated twin carries
+        // its id, never ahead of one; complementary partials
+        // merge stated fields. Duplicates count invalid
+        // either way; the listed slot keeps first-occurrence order.
+        const quakeId = q.id.trim();
+        if (typeof p.time !== "number" || !Number.isFinite(p.time)
+          || p.time < nowMs - 86400000 || p.time > nowMs + 5 * 60000) { invalidRows++; continue; }
+        const stated = (numOk(p.mag, -2, 10) ? 1 : 0) + (strOk(p.place, 300) ? 1 : 0);
+        const slot = quakeSlotById.get(quakeId);
+        if (slot) invalidRows++; // duplicate id counts invalid either way
         const coords = Array.isArray(q.geometry?.coordinates) ? q.geometry.coordinates : [];
-        quakes.push({
-          id: q.id,
+        const quake = {
+          id: quakeId,
           magnitude: numOk(p.mag, -2, 10) ? p.mag : null,
           place: strOk(p.place, 300) ? p.place : "location not named by source",
           time: epochIso(p.time),
@@ -1966,19 +2627,40 @@ export default function registerEmergencyServicesActions(registerLensAction) {
           lng: numOk(coords[0], -180, 180) ? coords[0] : null,
           lat: numOk(coords[1], -90, 90) ? coords[1] : null,
           depthKm: numOk(coords[2], -10, 700) ? coords[2] : null,
-        });
+        };
+        if (slot) {
+          // Most fully stated row is primary; complementary
+          // partials for the same event id (mag-only + place-only)
+          // merge their stated fields instead of tie-keeping the
+          // first and dropping the other's honest field. Fields
+          // neither row stated stay null; a stated field is never
+          // overwritten by a duplicate's conflicting value.
+          const existing = quakes[slot.index];
+          const primary = stated > slot.stated ? quake : existing;
+          const secondary = primary === quake ? existing : quake;
+          for (const f of ["magnitude", "updated", "tsunamiFlag", "url", "lng", "lat", "depthKm"]) {
+            if (primary[f] === null && secondary[f] !== null) primary[f] = secondary[f];
+          }
+          if (primary.place === "location not named by source"
+            && secondary.place !== "location not named by source") primary.place = secondary.place;
+          quakes[slot.index] = primary;
+          slot.stated = (primary.magnitude !== null ? 1 : 0)
+            + (primary.place !== "location not named by source" ? 1 : 0);
+        } else { quakeSlotById.set(quakeId, { index: quakes.length, stated }); quakes.push(quake); }
       }
       return {
         ok: true,
         result: {
-          quakes,
-          count: quakes.length,
+          quakes: quakes.slice(0, limit),
+          count: Math.min(quakes.length, limit),
           invalidRows,
+          scannedRows: features.length,
+          validRows: quakes.length,
           totalInFeed: features.length,
           feedGeneratedAt: epochIso(data?.metadata?.generated),
           fetchedAt: new Date().toISOString(),
           source: "USGS Earthquake Hazards Program (2.5+ magnitude, past day)",
-          note: "Magnitude/place/time as reported by USGS; fields the source did not state honestly read as not recorded. A quiet list means no 2.5+ events in this feed window — not that the ground is safe. Follow official local guidance.",
+          note: `Magnitude/place/time as reported by USGS; fields the source did not state honestly read as not recorded. All ${features.length} feed rows were scanned and sanitised before the limit of ${limit} was applied; rows outside the past-day window or repeating an event id are excluded and counted as invalid rows, never listed as past-day quakes. A quiet list means no 2.5+ events in this feed window — not that the ground is safe. Follow official local guidance.`,
         },
       };
     } catch (_e) {

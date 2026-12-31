@@ -260,3 +260,194 @@ at 1 minute and duplicate unit names refuse; triageAssess severity is
 1 most severe to 5 least, levels 1-4 only, expectant categorisation
 not assigned from four inputs. Queue stays 28/50 until independent
 re-audit passes this lens.
+Cure2 (audit pass2): record identity is unique in the coherent
+projection — one record per id per scope for incidents, units,
+events and mutual-aid shares, keep-first exactly as import dedupes,
+later duplicates excluded and counted as invalidRecords, so one
+unit id can never cover two incidents or double-count the roster
+(the uncovered incident boards open/unassigned when its pointer
+resolves to the surviving unit record; a ghost pointer still
+excludes). Whitespace-padded record ids/references are incoherent,
+never trimmed into a match. Post-close events (beyond the same 5s
+closing-event allowance import uses) are excluded and counted in
+the projection, so board, timeline and export agree with import
+and an own export reimports clean. dispatchOptimize serves
+incidents in priority order (P1 first, ties in listed order), each
+taking the nearest remaining available unit, basis reworded to
+match; assignments report in listed order. quakes-list enforces
+the past-day window it prints (event time within the past day,
+5-minute future clock allowance) and trimmed-id uniqueness —
+stale/future/timeless/duplicate rows are excluded and counted as
+invalidRows; feed quake identity is the trimmed source id, so a
+whitespace variant ingests once. Residue adjudications: a stored
+"clear" unit status (transient word no action stores) is
+incoherent, excluded/counted and refused on import; Calendar
+follow-up must be strictly future (no past grace); consent revoke
+blocks new shares and new mutual commits while already-committed
+coverage stands until stand-down/recall; agency-delete is refused
+while an own unit is actively dispatched. Kept as named contracts:
+imported dispatched/unit_status events on an open unassigned
+incident are stood-down history an own export legitimately
+carries; duplicate-id import keeps the first record and skips the
+rest as deduped; triage severity 1 with normal vitals reads level
+2 (vitals drive the category, reported severity caps it);
+resourceReadiness bands derive from the unrounded value as its
+basis prints; a mutual unit clearing returns the source incident
+to open (the source agency owns resolution; only an own-unit
+clear resolves). Queue stays 28/50 until independent re-audit
+passes this lens.
+Cure3 (audit pass3): identity operations act on the identity, not
+the first raw record — deleting an incident/unit id removes every
+record carrying it (recordsRemoved stated; a coherently assigned
+unit or covered incident still refuses with duplicates intact),
+incident pointers naming a deleted unit follow remaining coverage
+or return open/unassigned, and event uniqueness runs after timing/
+provenance coherence like incidents/units, so a valid duplicate
+event boards beside its incoherent twin. USGS quakes-list and feed
+scan and sanitise the whole feed before applying the limit —
+invalid head rows never hide valid rows; counts state scannedRows,
+validRows and (feed) notIngested beyond the limit, and feed claims
+only rows it attempts. Duplicate share records resolve to one
+canonical record on every surface (projection, list, commit,
+recall, close guard, agency-delete): the record reality
+reciprocates (a real active target unit named in its commitments
+pointing back) outranks duplicates, then active outranks recalled;
+recall settles every record carrying the id, and a stand-down exit
+always resolves to the actively committed record carrying a unit
+id, so no duplicate ordering deadlocks close/stand-down/recall/
+agency-delete. Mutual-aid identity is source-scoped: provenance
+events land on the source incident's timeline only, the
+incident-delete share guard matches only shares this agency
+sourced, and the share duplicate check is (source, target,
+incident) — a same-id incident in another scope (reachable by
+legitimate import) is a different record for timeline, close,
+delete and share rights. Residue cured: dispatchOptimize honours
+recorded kind fields (kind-matching unit preferred, mismatch named
+kindMatch false, unrecorded kind null, unknown kind refuses),
+trims names/descriptions and indexes duplicate descriptions
+(incidentIndex); import claims an identity only after coherence
+(first coherent duplicate imports, incoherent twins counted
+invalid, later duplicates skipped) and dedupes against coherent
+existing records only, so a valid record colliding with an invalid
+poison id imports and boards while the poison stays excluded and
+counted — this supersedes the cure2 kept contract that duplicate-id
+import keeps the first record. Kept as named contracts: the other
+cure2 contracts above stand. Queue stays 28/50 until independent
+re-audit passes this lens.
+Cure4 (audit pass4): incident/unit identity is claimed by the first
+coherent record, uniqueness after coherence for every record type —
+an incoherent-first duplicate (dispatched incident with a ghost
+pointer; unit dispatched to a missing/closed incident or non-active
+still pointing) is excluded and counted and never loses its valid
+twin, while a first coherent record still claims the identity so a
+later clone never covers or double-counts; incident/unit selection
+iterates coverage coherence to a fixed point, mutual coverage reads
+the target roster's first-coherent unit record, and a dispatched
+incident whose covering unit is identity-blocked or stood down
+boards open/unassigned instead of vanishing. Import against a
+coherence-excluded poison id boards exactly what it reports added
+(this makes the cure3 import claim true for coherence-excluded
+poison, not only basic-invalid poison, and supersedes the cure3
+wording that event uniqueness ran "like incidents/units" — it now
+does). Canonical share scoring counts reciprocated commitments
+only: unreciprocated committedUnits length (ghost ids, or real
+units not pointing back) scores nothing and never breaks the
+reciprocated > active > recalled ordering, ties keep first.
+Incident-delete pointer clearing is scoped to own non-mutual
+units: deleting a same-id incident in the target scope (reachable
+by legitimate import) cannot null a mutual unit's
+assignedIncidentId or silently cut source/third-agency coverage;
+own stale pointers still clear. Residue cured: a quakes-list row
+with garbage magnitude/place does not claim its trimmed id against
+a later more fully stated twin (the most fully stated row lists,
+duplicates counted invalid; a garbage-field row with no stated
+twin still lists with null fields). Queue stays 28/50 until
+independent re-audit passes this lens.
+
+Cure5 (audit pass5): canonical share scoring reads only the target
+roster's first-coherent unit record per identity — an
+identity-blocked shadow clone pointing back scores nothing, one
+unit identity scores at most once, and a reciprocation claim
+carried only by a shadow clone counts against the record, so no
+shadow duplicate outranks or ties the real target in
+active/active, active/recalled or reciprocated orderings (ghost
+committedUnits length alone still scores nothing, ties keep
+first). Incident identity is claimed only through
+coherent records: pointer and potential coverage come only from
+units that board, stand down on the roster, or are identity-blocked
+by a coherent twin (mutual pointer/potential only when the
+committed id boards on the target roster); a dispatched incident
+pointing only at an incoherent-only unit, or carrying a ghost
+pointer beside real coverage, loses to its valid twin. Import
+judges reciprocity with coherence-excluded existing partners in
+the pool and lands imported records ahead of same-id poison, so
+import against a coherence-excluded poison pair boards the
+imported record it reports added. Residue cured: quakes-list
+complementary partial rows for one event id (mag-only / place-only)
+merge their stated fields, duplicates counted invalid; feed still
+ingests only fully stated rows. Queue stays 28/50 until
+independent re-audit passes this lens.
+
+Cure6 (audit pass6): canonical share scoring credits a
+reciprocated commitment carried by the target roster's
+first-coherent unit record independent of the share record's own
+active/recalled status (roster coherence for scoring and mutual
+pointer resolution no longer requires an active share; boarding
+and coverage stay canonical-active-only). Ordering contract:
+reciprocated count first, so a reciprocated recalled record
+outranks an unreciprocated active duplicate — shadow- or
+ghost-carried — in every ordering and cannot be resurrected under
+another agency; then active over recalled within the same
+reciprocation class (active reciprocated outranks recalled, the
+cure3 deadlock ordering; active-empty outranks recalled-empty,
+the cure3 commit path); then the shadow-claim penalty as a capped
+tiebreak inside a class, capped below the active/recalled gap so
+planted poison clones (101+) never flip canonical resolution
+across reciprocation or status classes. The source incident
+pointing at a recalled share's committed unit boards
+open/unassigned instead of vanishing, and commit/recall against
+the recalled canonical record refuse as recalled. Residue cured:
+the unbounded shadow penalty. Queue stays 28/50 until independent
+re-audit passes this lens.
+
+Cure7 (audit pass7): settlement at every exit that removes the
+reciprocation evidence holding a recalled share canonical.
+Stand-down of the committed unit under a recalled canonical
+record, recall against a recalled canonical record (refusal
+unchanged, duplicates settled first), unit-delete of the stranded
+unit, and source incident close/delete each settle every record
+carrying the share id to recalled, the way recall already did, so
+an active shadow/ghost duplicate can never become canonical when
+the unit stands down in any ordering — it never lists under the
+duplicate agency and its commit refuses as recalled. Recalled/
+recalled score ties resolve to the earliest recalledAt, so a
+duplicate settled at the exit never takes the listing from the
+record recalled first. Canonical-active exits never settle:
+active-empty still outranks recalled-empty and the cure3
+recommit/recall path stays intact. Queue stays 28/50 until
+independent re-audit passes this lens.
+
+Cure8 (audit pass8): settlement at import, the last
+evidence-removal route. Importing a twin of the stranded
+reciprocated unit into its own agency (an available twin from an
+older export, or a dispatched incident+unit pair) lands ahead of
+the coherence-excluded stranded record and claims the unit
+identity, removing the reciprocation evidence exactly as
+stand-down does; when a landing imported unit displaces the
+roster record reciprocating a recalled canonical share, every
+record carrying that share id settles to recalled before the twin
+lands, so an active shadow/ghost duplicate never lists under the
+duplicate agency and its commit refuses as recalled, in any
+ordering. Judged on the pre-import roster and only for units
+that actually land: a refused twin, a twin imported into a
+different agency, and an unrelated import settle nothing;
+canonical-active imports never settle (active-empty still
+outranks recalled-empty, the cure3 recommit path stays intact)
+and poison reciprocating no recalled canonical share imports
+exactly as before (cure5 poison-import contract intact).
+Between two non-reciprocated recalled records the earliest
+recalledAt decides before the shadow-claim penalty, so the
+stranded record left identity-blocked behind an imported twin
+cannot hand the recalled listing to a settled ghost duplicate;
+equal stamps still fall to score. Queue stays 28/50 until
+independent re-audit passes this lens.

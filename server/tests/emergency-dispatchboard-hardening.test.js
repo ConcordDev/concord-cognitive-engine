@@ -192,14 +192,19 @@ describe("dispatch board hardening — import, poison, calendar, quakes", () => 
   });
   it("quakes garbage fields nulled, non-USGS url dropped, limit strict", async () => {
     globalThis.fetch = async () => ({ ok: true, json: async () => ({ metadata: { generated: Date.now() }, features: [
-      { id: "q1", properties: { mag: "5", place: 42, time: "banana", tsunami: "yes", url: "javascript:alert(1)" }, geometry: { coordinates: [999, 999, "deep"] } },
+      { id: "q1", properties: { mag: "5", place: 42, time: Date.now() - 3600000, tsunami: "yes", url: "javascript:alert(1)" }, geometry: { coordinates: [999, 999, "deep"] } },
+      { id: "q2", properties: { mag: 5, place: "Stale", time: "banana", tsunami: 0 }, geometry: { coordinates: [-73, 41, 10] } },
     ] }) });
     const q = await call("quakes-list", ctxA, { limit: 20 });
     assert.equal(q.ok, true);
     assert.equal(q.result.quakes[0].magnitude, null);
     assert.equal(q.result.quakes[0].url, null);
     assert.equal(q.result.quakes[0].lat, null);
-    assert.equal(q.result.quakes[0].time, null);
+    assert.ok(q.result.quakes[0].time);
+    // A row with no honest event time is excluded + counted (cure2
+    // past-day window), never listed with time null as a past-day quake.
+    assert.equal(q.result.quakes.length, 1);
+    assert.equal(q.result.invalidRows, 1);
     assert.equal((await call("quakes-list", ctxA, { limit: "banana" })).ok, false);
   });
   it("agency consent/join role strictness", () => {
