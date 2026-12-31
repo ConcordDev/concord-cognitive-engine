@@ -17,8 +17,15 @@ beforeEach(() => {
   globalThis.fetch = async () => { throw new Error("network disabled"); };
 });
 
-const ctxA = { actor: { userId: "u" }, userId: "u" };
-const ctxB = { actor: { userId: "v" }, userId: "v" };
+// share-board validates named participants against real accounts
+// (AUDIT-2 pass 3), so the fixture seeds its two TEST users.
+let wbDb;
+try { const { default: Database } = await import("better-sqlite3"); wbDb = new Database(":memory:"); }
+catch { const { DatabaseSync } = await import("node:sqlite"); wbDb = new DatabaseSync(":memory:"); }
+wbDb.exec("CREATE TABLE users (id TEXT PRIMARY KEY, username TEXT, is_active INTEGER DEFAULT 1)");
+for (const [id, name] of [["u", "Ada"], ["v", "Vic"]]) wbDb.prepare("INSERT INTO users (id, username) VALUES (?, ?)").run(id, name);
+const ctxA = { actor: { userId: "u" }, userId: "u", db: wbDb };
+const ctxB = { actor: { userId: "v" }, userId: "v", db: wbDb };
 
 describe("whiteboard — templates", () => {
   it("lists 6 starter templates", () => {
