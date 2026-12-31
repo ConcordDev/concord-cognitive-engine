@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import React from 'react';
 
 const h = vi.hoisted(() => ({ failBoard: false, calls: [] as any[] }));
@@ -108,10 +108,18 @@ describe('Nonprofit Giving Tree', () => {
     expect(await screen.findByText(/Payments are still not open/)).toBeInTheDocument();
   });
 
-  it('footer names the unsurfaced inventory; no starter amounts are filed for the organiser', async () => {
+  it('the Office lists the donor desk, campaigns, checks and filings', async () => {
     render(<GivingTree />);
-    expect(await screen.findByText(/Of 57 nonprofit actions this tree wires 43/)).toBeInTheDocument();
-    expect(screen.getByText(/send-acknowledgment/)).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: 'Office' }));
+    const room = screen.getByRole('region', { name: 'Office' });
+    for (const n of ['At a glance', 'Donor desk', 'Campaign manager', 'Quick checks', 'Look up a nonprofit']) {
+      expect(within(room).getByText(n)).toBeInTheDocument();
+    }
+  });
+
+  it('no starter amounts are filed for the organiser', async () => {
+    render(<GivingTree />);
+    await screen.findByText('Giving Tree — overview');
     fireEvent.click(screen.getByRole('button', { name: 'Giving page' }));
     expect(await screen.findByLabelText('Suggested amounts')).toHaveValue('');
   });

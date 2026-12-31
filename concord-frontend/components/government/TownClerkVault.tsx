@@ -12,12 +12,13 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { lensRun } from '@/lib/api/client';
 import { PaymentsPanel } from './PaymentsPanel';
+import { GovernmentTools } from './GovernmentTools';
 import './town-clerk-vault.css';
 
 const GREEN = 'var(--tcv-green)';
 const BRASS = 'var(--tcv-brass)';
 const INK = 'var(--tcv-ink)';
-const ROOMS = ['Oversight', 'Congress', '311/Permits', 'Case Files', 'Open Data'] as const;
+const ROOMS = ['Oversight', 'Congress', '311/Permits', 'Case Files', 'Open Data', 'Back Office'] as const;
 type Room = (typeof ROOMS)[number];
 
 function ConfirmButton({ question, onConfirm, children, className, disabled, ...rest }:
@@ -1129,15 +1130,16 @@ export function TownClerkVault() {
         </div>
       )}
 
+      {tab === 'Back Office' && <GovernmentTools />}
+
       <footer className="mt-5 space-y-1 border-t border-[color:var(--tcv-line)] pt-3 text-[13px] text-[color:var(--tcv-ink-3)]">
-        <p>Hearings in Calendar (counted when confirmed + deduped from a meeting) · Files via vault export (download verified) ·
-          Discuss in <Link className="font-bold underline" href="/lenses/council">Council</Link> (link-only) ·
-          Documents on your computer via <Link className="font-bold underline" href="/lenses/analytics">Concord Local</Link> (link-only) ·
-          Fees in <Link className="font-bold underline" href="/lenses/wallet">Wallet</Link> — payments not open yet (link-only).</p>
-        <p>Not here, named: pin-drop map reporter,
-          old case-file artifact registers (Permit/Public works/Code/Emergency/Records/Court panels unmounted, records preserved),
-          artifact bench calculators (permit timeline, violation escalation, budget/compliance/docket/fee/fine/milestone/redaction/hearing),
-          notification sending (subscriptions record preference only); manifest label and approved fonts held for the Home pass.</p>
+        <p className="flex flex-wrap items-center gap-x-4">
+          Go to:
+          <Link className="inline-flex min-h-11 items-center font-bold underline" href="/lenses/council">Council</Link>
+          <Link className="inline-flex min-h-11 items-center font-bold underline" href="/lenses/analytics">Analytics</Link>
+          <Link className="inline-flex min-h-11 items-center font-bold underline" href="/lenses/wallet">Wallet</Link>
+        </p>
+        <p>Everything here is practice. Notices you choose are saved as preferences; no messages are sent.</p>
       </footer>
     </section>
   );

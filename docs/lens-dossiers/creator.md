@@ -2,16 +2,10 @@
 
 ## 1. Identity and approved look
 
-Fan Club v1 was picked 2026-12-22 17:35 ET, then rejected by maintainer
-at 17:39 ET ("Shouldn't say fan club, more like creator studio…").
-Final line in `~/workspace/lens-redesign/creator/APPROVED-LOOK.md`:
-**"Creator Studio v2 approved look 2026-12-22 17:41 ET."** Concept:
-`concept-creatorstudio-v2.webp` (held outside repo; include in the
-later PR). Warm off-white/charcoal studio dashboard, amber sole
-action, one primary per room. No pennant/felt/membership-card/pin
-language from the rejected v1, no waveform (Voice owns that), no
-masthead. Tabs once: Overview · Creations · Feedback · Sales ·
-Public profile · Plan · Audience · Media kit.
+Creator Studio: a warm off-white and charcoal studio dashboard with
+amber for the one thing to press, one primary per room. Rooms:
+Overview · Creations · Feedback · Sales · Listings · Royalties ·
+Public profile · Plan · Audience · Media kit · Workroom.
 
 ## 2. Product job and standalone use
 
@@ -41,12 +35,9 @@ revenue rows keep currency/sourceKind unstated and are totalled in
 their own unstated row — never merged into a currency or half.
 App-own files only: creator domain, CreatorStudio component,
 tests, this dossier. No shared menu/top/Home/manifest/hooks; no
-new font. Old creator panels (cascade, leaderboard, keep menu,
-audience/calendar/comments/demographics/membership/payout/
-performance/pipeline/revenue/scheduled/followers/listings/
-overview/profile/report) remain in tree unmounted do-not-rewire;
-their records are preserved and surfaced through the approved
-rooms where the substrate supports it. Export carries provenance;
+new font. The earlier creator tools open from the Workroom
+(`components/creator/CreatorTools.tsx`); Listings and Royalties have
+their own rooms. Export carries provenance;
 import dedupes creations by title, names rejected rows, counters
 start at zero.
 
@@ -93,19 +84,13 @@ labelled, not counted: Social, Marketplace shelf (nothing sold
 here), Messages. Files via media-kit text + studio export
 downloads, content-verified in the walk; import dedupe walked.
 
-## 6. Unsurfaced and unbuilt, named
+## 6. Not built, named
 
-Royalty cascade + listings panels and `royalty-summary`
-placeholder (echo only — never surfaced as earnings); leaderboard;
-revenue chart/timeseries and mixed-currency dashboard/goal revenue
-summaries (not shown — per-currency studio sales instead);
-keep-menu DTU handoff panel; creator report; avatar/photo uploads
-(no photo claimed); live platform analytics, saves, sparkline,
-referrer shares without logged segments; sending feedback
-replies; auto-posting to outside platforms; charging supporters,
-payouts, withdraw/buy (record only); signed-out public profile
-route; manifest label held for the Home pass; concept binary held
-for the PR.
+`royalty-summary` placeholder (echo only, never surfaced as
+earnings); avatar and photo uploads; live platform analytics, saves
+and referrer shares without logged segments; sending feedback
+replies; auto-posting to outside platforms; charging supporters;
+a signed-out public profile page.
 
 ## 7. Verification
 
@@ -122,19 +107,7 @@ Calendar stale-receipt heal exactly-one, generic export provider
 own creations/sales/feedback/audience/profile once with supporter
 identities excluded and raw state leg excluded). Frontend pins in
 `creator-studio.test.tsx` incl. every call an inlineError spec;
-panel suites green unmounted. Figma-refine pass (9/50): archetype
-NEW "Studio Audience & Sales Record"; Figma section 09 gated on
-Starter MCP limit (refused 2026-12-28 checkpoint-10, no retry) —
-saved one-shot `~/workspace/lens-figma-refine/creator/figma-call1-creator.js`.
-Archive f2eb3376e applied 3-way; main delta was a responsive
-class in the replaced page header only. Proof exact final: server
-creator suites 71/71, frontend related 16/16, live TEST walk
-30/30 (sales halves, feedback reconcile, profile draft/publish,
-audience dated, media-kit/export downloads verified, generic
-export once, Calendar events-search count=1 total=1, fresh-load
-true-390 every tab overflow 0, zero page errors), screenshots +
-walk log in `~/workspace/lens-figma-refine/creator/`. Full tsc
-CI-owed. Record only throughout.
+the earlier panels' suites stay green.
 Audit 7-10 pass 2 (2026-12-28): media kit published profile only
 (draft name/bio never leak, absence named); legacy tier/payout/
 content/revenue/queue/comment/demographic/goal/track paths share
@@ -148,9 +121,6 @@ collapses by date; profile featured ghost ids and bare https://
 refused; generic export carries tier priceMonthly; Calendar
 unverifiable receipt not confirmed. Fail-before pins 6 server.
 
-## 8. Product Standard classification
+## 8. Still to check
 
-**Not ready.** Local held build only. Readiness requires a later
-push choice after the Home/stack clears, maintainer merge + deploy,
-and an independent live second walk on desktop plus fresh-load
-390px. Until then: built and proven locally, nothing more claimed.
+A walk of the deployed app on desktop and phone.

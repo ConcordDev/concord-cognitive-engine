@@ -1,10 +1,9 @@
 'use client';
 
 /**
- * Government — The Town Clerk's Vault (approved concept, 2026-12-22). Thin shell: practice register, nothing filed with any
- * agency. Old civic-ops panels unmounted, records preserved. Card payments for permit fees and fines run through the
- * existing PaymentsPanel inside the vault. The DepthBadge is this page's tier statement; the government news feed stays a
- * LiveFeed under the vault.
+ * Government — The Town Clerk's Vault. A practice register: nothing is filed
+ * with any agency. The Back Office room holds the individual desks (cases,
+ * permits, 311, bills, budgets). The news feed sits under the vault.
  */
 import type React from 'react';
 import { LensShell } from '@/components/lens/LensShell';

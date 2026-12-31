@@ -63,3 +63,13 @@ html:not(.light) .tcv-root {
   --tcv-rust: #e48b6c;
   color-scheme: dark;
 }
+
+/* The tool room wears this app's palette (components/tool-bench). */
+.tcv-root .tool-bench {
+  --tb-card: var(--tcv-card);
+  --tb-field: var(--tcv-stone-2);
+  --tb-ink: var(--tcv-ink);
+  --tb-line: var(--tcv-line-2);
+  --tb-accent: var(--tcv-green);
+  --tb-on-accent: var(--tcv-on-green);
+}

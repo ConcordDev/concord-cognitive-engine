@@ -21,14 +21,16 @@ import { lensRun } from '@/lib/api/client';
 import './creator-studio.css';
 import { ListingsPanel } from './ListingsPanel';
 import { CascadeTreePanel } from './CascadeTreePanel';
+import { CreatorTools } from './CreatorTools';
 
-type Room = 'overview' | 'creations' | 'feedback' | 'sales' | 'listings' | 'royalties' | 'profile' | 'plan' | 'audience' | 'mediakit';
+type Room = 'overview' | 'creations' | 'feedback' | 'sales' | 'listings' | 'royalties' | 'profile' | 'plan' | 'audience' | 'mediakit' | 'workroom';
 const ROOMS: { id: Room; label: string }[] = [
   { id: 'overview', label: 'Overview' }, { id: 'creations', label: 'Creations' },
   { id: 'feedback', label: 'Feedback' }, { id: 'sales', label: 'Sales' },
   { id: 'listings', label: 'Listings' }, { id: 'royalties', label: 'Royalties' },
   { id: 'profile', label: 'Public profile' }, { id: 'plan', label: 'Plan' },
   { id: 'audience', label: 'Audience' }, { id: 'mediakit', label: 'Media kit' },
+  { id: 'workroom', label: 'Workroom' },
 ];
 const AMBER = 'var(--cs-amber)';
 
@@ -1146,20 +1148,17 @@ export default function CreatorStudio() {
           </section>
         )}
 
+        {room === 'workroom' && <CreatorTools />}
+
         <footer className="mt-8 border-t border-[color:var(--cs-line)] pt-3 text-xs text-[color:var(--cs-ink-2)]">
-          <p>
-            Elsewhere: <strong>Calendar</strong> scheduled posts (Creations, confirmed + deduped) ·{' '}
-            <Link className="underline" href="/lenses/social">Social</Link> (link only) ·{' '}
-            <Link className="underline" href="/lenses/marketplace">Marketplace shelf</Link> (link only — nothing sold here) ·{' '}
-            <Link className="underline" href="/lenses/messages">Messages</Link> (link only) ·{' '}
-            <strong>Files</strong> via media-kit/export download. Link-only stops copy nothing automatically.
+          <p className="flex flex-wrap items-center gap-x-4">
+            Go to:
+            <Link className="inline-flex min-h-11 items-center underline" href="/lenses/social">Social</Link>
+            <Link className="inline-flex min-h-11 items-center underline" href="/lenses/marketplace">Marketplace</Link>
+            <Link className="inline-flex min-h-11 items-center underline" href="/lenses/messages">Messages</Link>
           </p>
           <p className="mt-1">
-            Not in the studio yet, named: royalty cascade + listings panels, leaderboard, revenue chart, demographics/
-            membership/payout/performance/calendar/scheduled/comments old panels (unmounted, records preserved and
-            surfaced here where the approved rooms call for them); avatar/photo uploads; live platform analytics,
-            saves and referrer shares (no source — counters and segments are your records); sending feedback replies;
-            auto-posting; charging supporters, payouts, withdraw/buy (record only); manifest label held for the Home pass.
+            Audience and sales figures are the ones you enter. Nothing posts by itself, and supporters are not charged here.
           </p>
         </footer>
       </div>

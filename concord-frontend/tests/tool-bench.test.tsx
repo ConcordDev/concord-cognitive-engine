@@ -29,6 +29,14 @@ describe('ToolBench', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: /Sky chart/ }));
   });
 
+  it('lets a tool open another one', () => {
+    const linked = [...tools, { id: 'c', name: 'Summary', about: 'Totals.', render: (_c: () => void, open: (id: string) => void) => <button type="button" onClick={() => open('a')}>See chart</button> }];
+    render(<ToolBench title="Office" intro="x" tools={linked} />);
+    fireEvent.click(screen.getByRole('button', { name: /Summary/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'See chart' }));
+    expect(screen.getByText('chart open')).toBeTruthy();
+  });
+
   it('lets a tool close itself', () => {
     render(<ToolBench title="Library" intro="x" tools={tools} />);
     fireEvent.click(screen.getByRole('button', { name: /Template/ }));
@@ -48,7 +56,7 @@ const load = import.meta.glob('../components/*/*Tools.tsx') as Record<string, ()
 describe('restored tool rooms', () => {
   beforeEach(() => { lensRun.mockReset(); lensRun.mockResolvedValue({ data: { ok: true, result: {} } }); });
 
-  it('covers every redesigned app that kept tools', () => { expect(rooms).toHaveLength(23); });
+  it('covers every redesigned app that kept tools', () => { expect(rooms).toHaveLength(26); });
 
   it.each(rooms)('$name is mounted, themed and opens real files', async ({ dir, file, name }) => {
     const src = readFileSync(path.join(COMPONENTS, dir, file), 'utf8');

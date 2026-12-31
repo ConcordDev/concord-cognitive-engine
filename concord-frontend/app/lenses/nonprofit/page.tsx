@@ -1,14 +1,10 @@
 'use client';
 
 /**
- * Nonprofit — The Giving Tree (approved 2026-12-22).
- * Bright daylight cream/leaf-green/bark-brown, apricot sole
- * primary. Rooms: Campaigns · Donors · Giving page · Grants ·
- * Volunteers · Receipts. Payments are not open yet — a record of
- * giving, no money moves here. Old Overview/Workbench/Campaigns/
- * Analysis/Explorer panels are unmounted, records preserved.
- * The DepthBadge is this page's one tier statement; the nonprofit
- * feed stays a RealtimeDataPanel under the tree.
+ * Nonprofit — The Giving Tree.
+ * Rooms: Campaigns, Donors, Giving page, Grants, Volunteers, Receipts and
+ * the Office, which holds the donor desk, campaign manager and lookups.
+ * Payments are not open: a record of giving, no money moves here.
  */
 
 import { LensShell } from '@/components/lens/LensShell';
@@ -27,7 +23,7 @@ export default function NonprofitLensPage() {
       <NorthStarFrame
         lensId="nonprofit"
         crumb="Nonprofit"
-        subtitle="The Giving Tree — campaigns as branches, leaves only from confirmed donations, payments not open."
+        subtitle="The Giving Tree: campaigns are branches, recorded gifts grow leaves, payments not open"
         actions={
           <DepthBadge lensId="nonprofit" size="sm" />
         }

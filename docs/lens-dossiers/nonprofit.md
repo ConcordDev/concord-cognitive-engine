@@ -9,7 +9,7 @@ open — amounts record giving received elsewhere, no money moves
 here, no checkout, ticket sale, card charge or payout exists.
 
 ## 2. Layout map
-The Giving Tree (approved 2026-12-22): bright
+The Giving Tree : bright
 daylight cream/leaf-green/bark-brown, apricot sole primary. Rooms
 once: Campaigns · Donors · Giving page · Grants · Volunteers ·
 Receipts.
@@ -108,14 +108,12 @@ overflow 0 → zero page errors. 24/24.
 
 ## 6. Known gaps
 - Giving-page Recurring/Anonymous/Peer-to-peer toggles held: no such
-  fields on the page record, so no fake switches. Old
-  Overview/Workbench/Campaigns/Analysis/Explorer panels unmounted;
-  records preserved in the same per-user state.
-- `send-acknowledgment` (claims queued, sends nothing) and ranked
-  `p2p-leaderboard` unsurfaced by design. Artifact benches
-  `view-giving-history`/`grant-deadline-check`/`impact-report` and
-  list/dashboard macros are covered by the board; the dashboard
-  recurring-donor count's double-count basis is not presented.
+  fields on the page record, so no fake switches.
+- The earlier donor desk, campaign manager, quick checks and public
+  filings open from the Office room
+  (`components/nonprofit/NonprofitTools.tsx`).
+- `send-acknowledgment` sends nothing, so no screen offers it; donor
+  messages and the thank-you sweep do the sending.
 - Amounts have no currency field; shown as recorded, no conversion/
   fee/processing. Volunteer dollar-value estimate not shown (assumed
   rate); hours only. Pledge next-due is fixed-day record arithmetic,
@@ -123,9 +121,7 @@ overflow 0 → zero page errors. 24/24.
   gift date. Export can exceed the ~10k lens-input cap for very
   large trees; import of a large export may need splitting.
 - Comm/thank-you success needs the user's linked Gmail; ProPublica
-  needs server egress — both plain/sanitised on refusal. Manifest/
-  Home label and concept binary held for the PR/Home pass. Full
-  typecheck not claimed.
+  needs server egress — both plain/sanitised on refusal.
 
 ## 7. Redesign notes
 Identity distinct from Security Night Watch Desk (daylight tree, no

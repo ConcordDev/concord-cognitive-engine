@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { lensRun } from '@/lib/api/client';
+import { NonprofitTools } from './NonprofitTools';
 import './giving-tree.css';
 
 /**
@@ -15,7 +16,7 @@ import './giving-tree.css';
  */
 
 type Any = Record<string, any>;
-const ROOMS = ['Campaigns', 'Donors', 'Giving page', 'Grants', 'Volunteers', 'Receipts'] as const;
+const ROOMS = ['Campaigns', 'Donors', 'Giving page', 'Grants', 'Volunteers', 'Receipts', 'Office'] as const;
 type Room = (typeof ROOMS)[number];
 
 async function run(action: string, input: Any = {}): Promise<Any> {
@@ -1641,6 +1642,8 @@ export default function GivingTree() {
         </div>
       )}
 
+      {room === 'Office' && <NonprofitTools />}
+
       <footer className="mt-4 rounded-xl border border-[color:var(--gt-line)] bg-[color:var(--gt-sand)] px-4 py-3">
         <p className="text-[14px]">
           <span className="font-serif font-bold">Next step: </span>
@@ -1661,18 +1664,8 @@ export default function GivingTree() {
           <button type="button" className="min-h-11 font-bold underline" onClick={() => setRoom('Campaigns')}>Events peer-to-peer</button>
         </p>
         <p className="mt-1 text-[12.5px] text-[color:var(--gt-mute)]">
-          Calendar counts only when a grant/shift reminder is confirmed there and deduped on a second add.
-          Files counts when the export downloads and re-import dedupes. Messages is link-only here —
-          donor email sends only through your linked Gmail in Donors. {board.basisNote}{' '}
-          Amounts are shown as recorded; no currency conversion, fee or payment processing happens here.
-          Recurring/anonymous/peer-to-peer page toggles from the concept are held: the page record has no such
-          fields, so no fake switches are shown. The old Overview/Workbench/Campaigns/Analysis/Explorer panels
-          are unmounted with records preserved; the fake-queued acknowledgment bench and the ranked
-          leaderboard stay unsurfaced by design. Of 57 nonprofit actions this tree wires 43;
-          unsurfaced 14: campaign-list, comm-log, donation-page-list, donor-list, donor-segment,
-          event-list, grant-deadline-check, impact-report, nonprofit-dashboard, p2p-leaderboard,
-          pledge-list, send-acknowledgment, view-giving-history, volunteer-list (the board carries
-          these records; the ranked leaderboard and fake-queued acknowledgment stay off by design).
+          Amounts are shown as recorded. No currency conversion, fee or payment processing happens here.
+          Donor email goes out only through your own linked Gmail. {board.basisNote}
         </p>
       </footer>
     </section>

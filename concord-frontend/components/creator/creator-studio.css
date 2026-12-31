@@ -47,3 +47,13 @@ html:not(.light) .cs-root {
   --cs-shadow: rgba(0, 0, 0, 0.35);
   color-scheme: dark;
 }
+
+/* The tool room wears this app's palette (components/tool-bench). */
+.cs-root .tool-bench {
+  --tb-card: var(--cs-card);
+  --tb-field: var(--cs-wash);
+  --tb-ink: var(--cs-ink);
+  --tb-line: var(--cs-line-2);
+  --tb-accent: var(--cs-amber);
+  --tb-on-accent: var(--cs-on-amber);
+}

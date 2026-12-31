@@ -18,8 +18,8 @@ export interface BenchTool {
   name: string;
   /** One plain sentence: what the person can do with it. */
   about: string;
-  /** `close` returns to the index, for tools that open as their own sheet. */
-  render: (close: () => void) => ReactNode;
+  /** `close` returns to the index; `open` goes straight to another tool by id. */
+  render: (close: () => void, open: (id: string) => void) => ReactNode;
 }
 
 export function ToolBench({ title, intro, tools, className = '' }: {
@@ -53,7 +53,7 @@ export function ToolBench({ title, intro, tools, className = '' }: {
             <p className="tool-bench-muted w-full text-sm">{open.about}</p>
           </div>
           <div className="tool-bench-body mt-3">
-            <LensErrorBoundary name={open.name}>{open.render(close)}</LensErrorBoundary>
+            <LensErrorBoundary name={open.name}>{open.render(close, setOpenId)}</LensErrorBoundary>
           </div>
         </>
       ) : (

@@ -91,12 +91,12 @@ passes ride the sweep record.
   even though both work as built.
 - The four area rows expose 25+ sections flat; the Caseload
   dashboard is the only cross-cutting summary. No visual
-  decisions recorded here — look and feel are the founder's.
+  decisions recorded here — look and feel are decided separately.
 
-## 8. Redesign build — The Town Clerk's Vault (approved concept, 2026-12-22)
+## 8. Redesign build — The Town Clerk's Vault
 
-Local held build. Rooms once: Oversight · Congress · 311/Permits ·
-Case Files · Open Data. Municipal record-book vault: archival
+Rooms: Oversight · Congress · 311/Permits ·
+Case Files · Open Data · Back Office. Municipal record-book vault: archival
 paper/limestone, vault-green spines with gilt labels, brass index
 tabs, deep civic green sole action, red only for overdue/violation
 flags; existing font stacks (no new font). Open bound register
@@ -142,47 +142,26 @@ entry detail, SANDBOX + "LOGGED — practice copy" stamps.
   Calendar hearing reminder from a meeting confirmed+deduped;
   Files via export download counted. Council/Wallet/Local
   link-only; fees in Wallet, payments not open.
-- Unsurfaced named: online payment checkout/intent/confirm/refund
-  (record only; payment ledger read-only), pin-drop map reporter,
-  old case-file artifact registers (Permit/Public works/Code/
-  Emergency/Records/Court panels unmounted, records preserved —
-  the two-permit-registers confusion in §7 is resolved by one
-  register over the permit-desk records), artifact bench
-  calculators (permit timeline, violation escalation, resource
-  staging, retention, budget/citizen/compliance/docket/export/
-  fee/fine/milestone/permit-fee/inspection-schedule/redaction/
-  hearing), notification sending. Manifest/Home label held.
-- **Not ready:** push choice after Home/stack, merge/deploy,
-  independent live second walk desktop + fresh-load 390px.
+- The Back Office room (`components/government/GovernmentTools.tsx`)
+  opens the individual desks: case files, bills, spending, records
+  requests, alerts, open data, representatives, advocacy, elections,
+  meetings, 311, pin reports, permits, inspections, assets,
+  departments, routing, documents, notices and the quick checks.
+- Not offered: online payment (record only; ledger read-only) and
+  sending notifications.
+- Still to check: a walk of the deployed app on desktop and phone.
 
-## 9. Figma-refine pass — lens 23/50 (2026-12-28)
+## 9. Hardening pass
 
 Concept board first (illustrative labelled, desktop + 390
 overflow 0); component spec, SVG board and design tokens under
-`design/` (public-safe). Archive redesign patch applied 3-way
-cleanly onto current main (no conflicts); hardening on top:
+`design/`;
+hardening on top:
 
-- Inventory: 86 government actions. UI wires 48. Unsurfaced 38,
-  named here with where they belong: list/read companions the
-  board already aggregates (advocacy-list, assets-list,
-  departments-list, documents-list, fines-list, foia-list,
-  inspections-list, meetings-list, notifications-list,
-  permits-list, routing-rules-list, service-requests-list,
-  voter-registration-status, advocacy-bill-tally,
-  dashboard-summary — Oversight/Congress rooms if surfaced);
-  meetings-set-agenda (Congress meetings); notifications-emit
-  (internal status writer, not a user surface); money actions
-  payments-checkout, payments-create-intent, payments-confirm,
-  payments-refund, payments-list (record only, ledger read-only
-  in the vault; refund now records only on Stripe proof);
-  artifact bench calculators permitTimeline, violationEscalation,
-  resourceStaging, retentionCheck, budget_report,
-  citizen_impact_report, compliance_check, docket_report,
-  export_record, fee_collection_status, fine_calculation,
-  milestone_update, permit_fee_estimate,
-  permit_inspection_schedule, redaction_review, schedule_hearing
-  (old case-file artifact registers, unmounted, records
-  preserved).
+- Inventory: 86 government actions. The vault wires 48; the Back
+  Office desks reach the list, case-file and quick-check actions.
+  `notifications-emit` is an internal status writer, not a person's
+  action.
 - Privacy: signed-out/anon/guest identities never read the
   legacy anonymous bucket — per-user lists return empty, board
   is the honest empty register, export/import/calendar and all
