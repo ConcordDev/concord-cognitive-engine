@@ -18,6 +18,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { lensRun } from '@/lib/api/client';
+import './diyworkbench.css';
 
 type Room = 'projects' | 'steps' | 'materials' | 'safety' | 'done';
 const ROOMS: { id: Room; label: string }[] = [
@@ -25,23 +26,23 @@ const ROOMS: { id: Room; label: string }[] = [
   { id: 'materials', label: 'Materials' }, { id: 'safety', label: 'Safety' },
   { id: 'done', label: 'Done' },
 ];
-const ORANGE = '#c2410c';
-const SAGE = '#5f7161';
+const ORANGE = 'var(--dw-orange)';
+const SAGE = 'var(--dw-sage)';
 
 const tray: React.CSSProperties = {
-  background: 'linear-gradient(180deg,#fffdf4,#faf3df)',
-  border: '3px solid #d9b98a',
+  background: 'linear-gradient(180deg,var(--dw-card),var(--dw-paper))',
+  border: '3px solid var(--dw-tray-edge)',
   borderRadius: 14,
-  boxShadow: 'inset 0 0 0 2px #f3e5c8, 0 3px 10px rgba(120,85,30,0.12)',
+  boxShadow: 'inset 0 0 0 2px var(--dw-tray-inset), 0 3px 10px var(--dw-shadow-2)',
 };
-const panel = 'rounded-xl border border-[#e3d5b8] bg-[#fffdf4] shadow-[0_2px_8px_rgba(120,85,30,0.08)]';
-const inputCls = 'w-full rounded border border-[#cbb98f] bg-white px-2.5 py-2 text-sm text-[#2e2a1e] placeholder:text-[#a08c5f] focus:outline-none focus:ring-2 focus:ring-[#c2410c]/30';
-const labelCls = 'block text-[11px] font-bold uppercase tracking-[0.13em] text-[#7a6a45]';
-const btnMain = 'min-h-[40px] rounded-lg px-4 py-2 text-sm font-bold text-white disabled:opacity-50';
-const btnQuiet = 'min-h-[40px] rounded-lg border border-[#7a6a45] bg-[#fffdf4] px-3 py-1.5 text-sm font-medium text-[#2e2a1e] hover:bg-[#faf3df] disabled:opacity-50';
-const btnLink = 'text-xs font-medium text-[#7a6a45] underline-offset-2 hover:underline disabled:opacity-50';
-const chip = 'rounded-full border border-[#d8e2d4] bg-[#eef3ea] px-2 py-0.5 text-[11px] font-bold text-[#40513f]';
-const needChip = 'rounded-full border border-[#e8d9b8] bg-[#fdf3d7] px-2 py-0.5 text-[11px] font-bold text-[#7a5a12]';
+const panel = 'rounded-xl border border-[color:var(--dw-line)] bg-[color:var(--dw-card)] shadow-[0_2px_8px_var(--dw-shadow)]';
+const inputCls = 'w-full rounded border border-[color:var(--dw-line-2)] bg-[color:var(--dw-field)] px-2.5 py-2 text-sm text-[color:var(--dw-ink)] placeholder:text-[color:var(--dw-mute)] focus:outline-none focus:ring-2 focus:ring-[color:color-mix(in_srgb,var(--dw-orange)_30%,transparent)]';
+const labelCls = 'block text-[11px] font-bold uppercase tracking-[0.13em] text-[color:var(--dw-ink-3)]';
+const btnMain = 'min-h-[40px] rounded-lg px-4 py-2 text-sm font-bold text-[color:var(--dw-on-orange)] disabled:opacity-50';
+const btnQuiet = 'min-h-[40px] rounded-lg border border-[color:var(--dw-ink-3)] bg-[color:var(--dw-card)] px-3 py-1.5 text-sm font-medium text-[color:var(--dw-ink)] hover:bg-[color:var(--dw-paper)] disabled:opacity-50';
+const btnLink = 'text-xs font-medium text-[color:var(--dw-ink-3)] underline-offset-2 hover:underline disabled:opacity-50';
+const chip = 'rounded-full border border-[color:var(--dw-sage-line)] bg-[color:var(--dw-sage-soft)] px-2 py-0.5 text-[11px] font-bold text-[color:var(--dw-sage-deep)]';
+const needChip = 'rounded-full border border-[color:var(--dw-line-soft)] bg-[color:var(--dw-warn-bg)] px-2 py-0.5 text-[11px] font-bold text-[color:var(--dw-warn-ink)]';
 
 function drawerWords(message: string): string {
   // Refusals render in words inline — never a raw error code toast.
@@ -148,65 +149,65 @@ export function DiyWorkbench() {
   });
 
   const projectTray = (p: any) => (
-    <article key={p.id} style={tray} className={`p-3 ${project?.id === p.id ? 'outline outline-2 outline-[#5f7161]' : ''}`}>
+    <article key={p.id} style={tray} className={`p-3 ${project?.id === p.id ? 'outline outline-2 outline-[color:var(--dw-sage)]' : ''}`}>
       <button type="button" className="w-full text-left" onClick={() => { setSelectedId(p.id); setRoom('steps'); }}
         aria-label={`Open ${p.name} steps`}>
         <span className="flex items-start gap-2">
-          <span className="mt-1 inline-block h-10 w-2 rounded bg-[#c9a86a]" aria-hidden="true" />
+          <span className="mt-1 inline-block h-10 w-2 rounded bg-[color:var(--dw-wood)]" aria-hidden="true" />
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-lg font-extrabold text-[#2e2a1e]">{p.name}</span>
-            <span className="mt-1 block h-2 overflow-hidden rounded-full bg-[#e9dfc4]">
+            <span className="block truncate text-lg font-extrabold text-[color:var(--dw-ink)]">{p.name}</span>
+            <span className="mt-1 block h-2 overflow-hidden rounded-full bg-[color:var(--dw-hover)]">
               <span className="block h-full rounded-full" style={{ width: `${p.progressPct}%`, backgroundColor: SAGE }} />
             </span>
-            <span className="mt-1 flex flex-wrap gap-x-3 text-xs text-[#5c5138]">
+            <span className="mt-1 flex flex-wrap gap-x-3 text-xs text-[color:var(--dw-ink-2)]">
               <span>{p.completeSteps} of {p.stepCount} steps done · {p.progressPct}%</span>
               <span>{p.estimatedHours ? `~${p.estimatedHours} hrs (your estimate)` : 'no time estimate stated'}</span>
               <span className="capitalize">{p.difficulty}</span>
               <span>{p.status.replace('_', ' ')}</span>
             </span>
-            <span className="mt-1 block text-xs text-[#7a6a45]">
+            <span className="mt-1 block text-xs text-[color:var(--dw-ink-3)]">
               Materials: {p.bomOwnedCount} have · {p.bomLineCount - p.bomOwnedCount} need
               {p.bomLineCount > 0 ? ` · to-buy ${money(p.toBuyCost)} at entered prices` : ''}
               {p.tradesJob ? ` · in Trades as ${p.tradesJob.jobNumber}` : ''}
             </span>
           </span>
-          <span aria-hidden="true" className="text-[#7a6a45]">›</span>
+          <span aria-hidden="true" className="text-[color:var(--dw-ink-3)]">›</span>
         </span>
       </button>
     </article>
   );
 
   const noProject = (
-    <p className={`${panel} p-4 text-sm text-[#5c5138]`}>
+    <p className={`${panel} p-4 text-sm text-[color:var(--dw-ink-2)]`}>
       No project in the drawer yet. Start one in Projects — steps, materials and safety attach to it.
     </p>
   );
 
   return (
-    <div className="text-[#2e2a1e]">
+    <div className="dw-root text-[color:var(--dw-ink)]">
       <header className="mb-3">
         <h2 className="text-2xl font-extrabold">DIY — Make &amp; Mend Workshop</h2>
-        <p className="mt-1 max-w-3xl text-sm text-[#5c5138]">
+        <p className="mt-1 max-w-3xl text-sm text-[color:var(--dw-ink-2)]">
           Plan a real project tray by tray: tick steps as you finish them, track materials
           have vs need, keep safety notes on the step they apply to, and hand a too-big job
           to Trades. Progress moves only on confirmed ticks.
         </p>
       </header>
-      <nav aria-label="DIY rooms" className="flex flex-wrap gap-1.5 border-b border-[#e3d5b8]">
+      <nav aria-label="DIY rooms" className="flex flex-wrap gap-1.5 border-b border-[color:var(--dw-line)]">
         {ROOMS.map((r) => (
           <button key={r.id} type="button" onClick={() => setRoom(r.id)}
             aria-current={room === r.id ? 'page' : undefined}
-            className={`min-h-11 rounded-t-lg px-3 py-2 text-base ${room === r.id ? 'bg-[#eef3ea] font-bold shadow-[inset_0_-3px_0_#5f7161]' : 'text-[#7a6a45] hover:text-[#2e2a1e]'}`}>
+            className={`min-h-11 rounded-t-lg px-3 py-2 text-base ${room === r.id ? 'bg-[color:var(--dw-sage-soft)] font-bold shadow-[inset_0_-3px_0_var(--dw-sage)]' : 'text-[color:var(--dw-ink-3)] hover:text-[color:var(--dw-ink)]'}`}>
             {r.label}
           </button>
         ))}
-        <span className="ml-auto hidden items-center text-xs text-[#7a6a45] sm:flex">
+        <span className="ml-auto hidden items-center text-xs text-[color:var(--dw-ink-3)] sm:flex">
           {agg.projects ?? 0} projects · {agg.inProgress ?? 0} in progress · {agg.stepsDone ?? 0}/{agg.stepsTotal ?? 0} steps ticked · {agg.materialsNeed ?? 0} material{(agg.materialsNeed ?? 0) === 1 ? '' : 's'} to get
         </span>
       </nav>
 
-      {error && <p role="alert" className="mt-3 rounded border border-[#8c2f24] bg-[#fbeae7] px-3 py-2 text-sm font-medium text-[#6e2118]">{error}</p>}
-      {notice && !error && <p role="status" className="mt-3 rounded border border-[#5f7161]/50 bg-[#fffdf4] px-3 py-2 text-sm font-medium text-[#33402f]">{notice}</p>}
+      {error && <p role="alert" className="mt-3 rounded border border-[color:var(--dw-err-line)] bg-[color:var(--dw-err-bg)] px-3 py-2 text-sm font-medium text-[color:var(--dw-err-ink)]">{error}</p>}
+      {notice && !error && <p role="status" className="mt-3 rounded border border-[color:color-mix(in_srgb,var(--dw-sage)_50%,transparent)] bg-[color:var(--dw-card)] px-3 py-2 text-sm font-medium text-[color:var(--dw-sage-ink)]">{notice}</p>}
 
       {room === 'projects' && (
         <section aria-label="Projects" className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
@@ -216,17 +217,17 @@ export function DiyWorkbench() {
                 <label className={labelCls} htmlFor="diy-search">Search projects, tools, materials</label>
                 <input id="diy-search" className={inputCls} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="e.g. gate, sander, sandpaper" />
               </span>
-              <span className="text-sm text-[#5c5138]">Showing {visibleProjects.length} of {projects.length} project trays</span>
+              <span className="text-sm text-[color:var(--dw-ink-2)]">Showing {visibleProjects.length} of {projects.length} project trays</span>
             </div>
             {visibleProjects.length === 0 && (
-              <p className={`${panel} p-4 text-sm text-[#5c5138]`}>
+              <p className={`${panel} p-4 text-sm text-[color:var(--dw-ink-2)]`}>
                 {projects.length === 0
                   ? 'The drawer is empty. Name a project on the right — a gate, a shoe rack, a hallway — and its tray appears here. Nothing is pre-filled.'
                   : 'No tray matches that search. Clear it to see every project.'}
               </p>
             )}
             {visibleProjects.map(projectTray)}
-            <p className="text-xs text-[#7a6a45]">Tick a step as done to update progress — progress moves only on server-confirmed ticks, never on the step you are looking at.</p>
+            <p className="text-xs text-[color:var(--dw-ink-3)]">Tick a step as done to update progress — progress moves only on server-confirmed ticks, never on the step you are looking at.</p>
           </div>
           <form className={`${panel} h-fit p-4`} onSubmit={(e) => {
             e.preventDefault();
@@ -279,14 +280,14 @@ export function DiyWorkbench() {
               <div className="space-y-3">
                 <div className={`${panel} p-4`}>
                   <h3 className="font-extrabold">{project.name}</h3>
-                  <p className="mt-1 text-sm text-[#5c5138]">{project.completeSteps} of {project.stepCount} steps done · {project.progressPct}% — from confirmed ticks only.</p>
+                  <p className="mt-1 text-sm text-[color:var(--dw-ink-2)]">{project.completeSteps} of {project.stepCount} steps done · {project.progressPct}% — from confirmed ticks only.</p>
                   <ol className="mt-3 space-y-1">
                     {(project.steps || []).map((s: any) => (
-                      <li key={s.id} className={`flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm ${currentStep?.id === s.id ? 'bg-[#eef3ea] font-bold' : ''}`}>
-                        <span aria-hidden="true" className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs font-bold ${s.complete ? 'border-[#5f7161] bg-[#5f7161] text-white' : 'border-[#cbb98f] text-[#7a6a45]'}`}>
+                      <li key={s.id} className={`flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm ${currentStep?.id === s.id ? 'bg-[color:var(--dw-sage-soft)] font-bold' : ''}`}>
+                        <span aria-hidden="true" className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs font-bold ${s.complete ? 'border-[color:var(--dw-sage)] bg-[color:var(--dw-sage)] text-white' : 'border-[color:var(--dw-line-2)] text-[color:var(--dw-ink-3)]'}`}>
                           {s.complete ? '✓' : s.order}
                         </span>
-                        <span className={`min-w-0 flex-1 ${s.complete ? 'text-[#7a6a45] line-through' : ''}`}>{s.title}</span>
+                        <span className={`min-w-0 flex-1 ${s.complete ? 'text-[color:var(--dw-ink-3)] line-through' : ''}`}>{s.title}</span>
                         {currentStep?.id === s.id && <span className={chip}>You are here</span>}
                         <button type="button" disabled={busy} className={btnLink}
                           onClick={() => act(() => runRaw('step-progress', { projectId: project.id, stepId: s.id, complete: !s.complete }))
@@ -296,7 +297,7 @@ export function DiyWorkbench() {
                       </li>
                     ))}
                   </ol>
-                  {(project.steps || []).length === 0 && <p className="mt-2 text-sm text-[#7a6a45]">No steps yet — add the first one below.</p>}
+                  {(project.steps || []).length === 0 && <p className="mt-2 text-sm text-[color:var(--dw-ink-3)]">No steps yet — add the first one below.</p>}
                 </div>
                 <form className={`${panel} p-4`} onSubmit={(e) => {
                   e.preventDefault();
@@ -350,7 +351,7 @@ export function DiyWorkbench() {
               <div className="space-y-4">
                 {currentStep ? (
                   <div style={tray} className="p-5">
-                    <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#5f7161]">
+                    <p className="text-xs font-bold uppercase tracking-[0.16em] text-[color:var(--dw-sage)]">
                       Step {currentStep.order} of {project.stepCount} · {project.completeSteps} ticked so far
                     </p>
                     <h3 className="mt-1 text-3xl font-extrabold">{currentStep.title}</h3>
@@ -366,18 +367,18 @@ export function DiyWorkbench() {
                       </p>
                     )}
                     {currentStep.safetyNote && (
-                      <p role="note" className="mt-3 rounded-lg border border-[#e8c87a] bg-[#fdf3d7] px-3 py-2 text-sm">
+                      <p role="note" className="mt-3 rounded-lg border border-[color:var(--dw-brass)] bg-[color:var(--dw-warn-bg)] px-3 py-2 text-sm">
                         <strong>⚠ {currentStep.safetyNote}</strong>
-                        <span className="block text-xs text-[#7a5a12]">Step safety — attached to this step. <button type="button" className={btnLink} onClick={() => setRoom('safety')}>See all safety</button></span>
+                        <span className="block text-xs text-[color:var(--dw-warn-ink)]">Step safety — attached to this step. <button type="button" className={btnLink} onClick={() => setRoom('safety')}>See all safety</button></span>
                       </p>
                     )}
                     <div className="mt-4 flex flex-wrap items-center gap-3">
-                      <span className="rounded-lg border border-[#e3d5b8] bg-white px-3 py-2 font-mono text-lg" aria-label="Session timer">
+                      <span className="rounded-lg border border-[color:var(--dw-line)] bg-[color:var(--dw-field)] px-3 py-2 font-mono text-lg" aria-label="Session timer">
                         {String(Math.floor(timerSec / 60)).padStart(2, '0')}:{String(timerSec % 60).padStart(2, '0')}
                       </span>
                       <button type="button" className={btnQuiet} onClick={() => setTimerOn(!timerOn)}>{timerOn ? 'Pause timer' : 'Start timer'}</button>
                       <button type="button" className={btnLink} onClick={() => { setTimerSec(0); setTimerOn(false); }}>Reset</button>
-                      <span className="text-xs text-[#7a6a45]">Session timer on this device — not recorded as build time.</span>
+                      <span className="text-xs text-[color:var(--dw-ink-3)]">Session timer on this device — not recorded as build time.</span>
                       <button type="button" disabled={busy} className={`${btnMain} ml-auto`} style={{ backgroundColor: ORANGE }}
                         onClick={() => act(() => runRaw('step-progress', { projectId: project.id, stepId: currentStep.id, complete: true }))
                           .then((r) => { if (r) { setTimerSec(0); setTimerOn(false); setNotice(`Ticked on the server: ${currentStep.title}. Progress ticks only when you tap Done.`); } })}>
@@ -418,7 +419,7 @@ export function DiyWorkbench() {
                 ) : (
                   <div style={tray} className="p-5">
                     <h3 className="text-2xl font-extrabold">{project.stepCount > 0 ? 'Every step ticked 🎉' : 'No steps yet'}</h3>
-                    <p className="mt-2 text-sm text-[#5c5138]">
+                    <p className="mt-2 text-sm text-[color:var(--dw-ink-2)]">
                       {project.stepCount > 0
                         ? `${project.completeSteps} of ${project.stepCount} done on the server. Publish it in Done so others can remix, or untick a step if it needs another pass.`
                         : 'Add steps on the left; the runner shows the first unticked one here.'}
@@ -447,30 +448,30 @@ export function DiyWorkbench() {
               <div className="space-y-4">
                 <div className={`${panel} p-4`}>
                   <h3 className="font-extrabold">Materials</h3>
-                  <p className="text-xs text-[#7a6a45]">Have/need follows each line's owned flag — a material in use on the current step still shows its real state.</p>
+                  <p className="text-xs text-[color:var(--dw-ink-3)]">Have/need follows each line's owned flag — a material in use on the current step still shows its real state.</p>
                   {(project.bom || []).map((b: any) => (
-                    <p key={b.id} className="mt-2 flex flex-wrap items-center gap-2 border-b border-[#f0e6cc] pb-2 text-sm">
+                    <p key={b.id} className="mt-2 flex flex-wrap items-center gap-2 border-b border-[color:var(--dw-chip)] pb-2 text-sm">
                       <span className="font-medium">{b.item}</span>
                       <span className={b.owned ? chip : needChip}>{b.owned ? 'Have' : 'Need'}</span>
-                      <span className="text-xs text-[#7a6a45]">{b.supplier || 'source not stated'}</span>
+                      <span className="text-xs text-[color:var(--dw-ink-3)]">{b.supplier || 'source not stated'}</span>
                     </p>
                   ))}
-                  {(project.bom || []).length === 0 && <p className="mt-2 text-sm text-[#7a6a45]">No materials listed yet.</p>}
+                  {(project.bom || []).length === 0 && <p className="mt-2 text-sm text-[color:var(--dw-ink-3)]">No materials listed yet.</p>}
                   <p className="mt-2 text-sm">{project.bomLineCount - project.bomOwnedCount} to get · {project.bomOwnedCount} already at hand</p>
                   <button type="button" className={`${btnLink} mt-1`} onClick={() => setRoom('materials')}>Open Materials</button>
                 </div>
                 <div className={`${panel} p-4`}>
                   <h3 className="font-extrabold">Measurements</h3>
                   {(project.measurements || []).map((m: any) => (
-                    <p key={m.id} className="mt-2 flex flex-wrap items-baseline gap-2 border-b border-[#f0e6cc] pb-2 text-sm">
+                    <p key={m.id} className="mt-2 flex flex-wrap items-baseline gap-2 border-b border-[color:var(--dw-chip)] pb-2 text-sm">
                       <span>{m.label}</span>
                       <strong className="ml-auto text-lg">{m.value} {m.unit}</strong>
-                      <span className="w-full text-xs text-[#7a6a45]">{m.source} · recorded {new Date(m.recordedAt).toLocaleDateString()}</span>
+                      <span className="w-full text-xs text-[color:var(--dw-ink-3)]">{m.source} · recorded {new Date(m.recordedAt).toLocaleDateString()}</span>
                       <button type="button" disabled={busy} className={btnLink}
                         onClick={() => act(() => runRaw('drawer-measurement', { projectId: project.id, deleteId: m.id }))}>Remove</button>
                     </p>
                   ))}
-                  {(project.measurements || []).length === 0 && <p className="mt-2 text-sm text-[#7a6a45]">No measurements recorded. Units are yours to state — nothing is assumed from locale.</p>}
+                  {(project.measurements || []).length === 0 && <p className="mt-2 text-sm text-[color:var(--dw-ink-3)]">No measurements recorded. Units are yours to state — nothing is assumed from locale.</p>}
                   <form className="mt-3 grid gap-2" onSubmit={(e) => {
                     e.preventDefault();
                     act(() => runRaw('drawer-measurement', { projectId: project.id, label: measureForm.label, value: Number(measureForm.value), unit: measureForm.unit, source: measureForm.source }))
@@ -501,12 +502,12 @@ export function DiyWorkbench() {
                       </span>
                     </span>
                     <button type="submit" disabled={busy} className={btnQuiet}>Record measurement</button>
-                    <p className="text-xs text-[#7a6a45]">Recorded by you, as stated. <Link className="underline" href="/lenses/conkay">Measure in ConKay</Link> is link-only — values do not copy across automatically.</p>
+                    <p className="text-xs text-[color:var(--dw-ink-3)]">Recorded by you, as stated. <Link className="underline" href="/lenses/conkay">Measure in ConKay</Link> is link-only — values do not copy across automatically.</p>
                   </form>
                 </div>
-                <div className="rounded-xl border border-[#d8e2d4] bg-[#eef3ea] p-4">
+                <div className="rounded-xl border border-[color:var(--dw-sage-line)] bg-[color:var(--dw-sage-soft)] p-4">
                   <h3 className="font-extrabold">Too big for DIY?</h3>
-                  <p className="mt-1 text-sm text-[#40513f]">Hand this project to your Trades desk with its summary attached. No tradesperson is contacted and no quote exists until Trades does that work.</p>
+                  <p className="mt-1 text-sm text-[color:var(--dw-sage-deep)]">Hand this project to your Trades desk with its summary attached. No tradesperson is contacted and no quote exists until Trades does that work.</p>
                   <label className={`${labelCls} mt-3`} htmlFor="trades-name">Customer name on the Trades job</label>
                   <input id="trades-name" className={inputCls} value={tradesName} onChange={(e) => setTradesName(e.target.value)} />
                   <button type="button" disabled={busy} className={`${btnQuiet} mt-3`}
@@ -533,16 +534,16 @@ export function DiyWorkbench() {
               <div className="space-y-4">
                 <div className={`${panel} p-4`}>
                   <h3 className="text-lg font-extrabold">Materials for {project.name}</h3>
-                  <p className="mt-1 text-sm text-[#5c5138]">
+                  <p className="mt-1 text-sm text-[color:var(--dw-ink-2)]">
                     {project.bomOwnedCount} have · {project.bomLineCount - project.bomOwnedCount} need ·
                     entered-price total {money(project.materialsCost)} · to-buy {money(project.toBuyCost)}
                     {settings.currency ? ` (${settings.currency}, your chosen code)` : ' (no currency chosen — plain entered numbers)'}.
                     Concord sells nothing here; retailer search links from the old workshop are not surfaced.
                   </p>
                   {(project.bom || []).map((b: any) => (
-                    <div key={b.id} className="mt-2 flex flex-wrap items-center gap-2 border-b border-[#f0e6cc] pb-2 text-sm">
+                    <div key={b.id} className="mt-2 flex flex-wrap items-center gap-2 border-b border-[color:var(--dw-chip)] pb-2 text-sm">
                       <label className="flex min-h-11 items-center gap-2">
-                        <input type="checkbox" checked={!!b.owned} disabled={busy} className="h-5 w-5 accent-[#5f7161]"
+                        <input type="checkbox" checked={!!b.owned} disabled={busy} className="h-5 w-5 accent-[color:var(--dw-sage)]"
                           aria-label={`I have ${b.item}`}
                           onChange={(e) => act(() => runRaw('bom-update', { projectId: project.id, lineId: b.id, owned: e.target.checked }))
                             .then((r) => r && setNotice(e.target.checked ? `Marked have: ${b.item}.` : `Marked need: ${b.item}.`))} />
@@ -550,13 +551,13 @@ export function DiyWorkbench() {
                       </label>
                       <span className={b.owned ? chip : needChip}>{b.owned ? 'Have' : 'Need'}</span>
                       <span>{b.quantity} {b.unit} × {money(b.unitPrice)} = {money(b.quantity * b.unitPrice)}</span>
-                      <span className="text-xs text-[#7a6a45]">{b.supplier || 'source not stated'}</span>
+                      <span className="text-xs text-[color:var(--dw-ink-3)]">{b.supplier || 'source not stated'}</span>
                       <button type="button" disabled={busy} className={`${btnLink} ml-auto`}
                         onClick={() => act(() => runRaw('bom-delete', { projectId: project.id, lineId: b.id }))
                           .then((r) => r && setNotice(`Material removed: ${b.item}.`))}>Remove</button>
                     </div>
                   ))}
-                  {(project.bom || []).length === 0 && <p className="mt-2 text-sm text-[#7a6a45]">No materials yet — add what the steps call for.</p>}
+                  {(project.bom || []).length === 0 && <p className="mt-2 text-sm text-[color:var(--dw-ink-3)]">No materials yet — add what the steps call for.</p>}
                   <form className="mt-4 grid gap-2 sm:grid-cols-2" onSubmit={(e) => {
                     e.preventDefault();
                     act(() => runRaw('bom-add', {
@@ -596,7 +597,7 @@ export function DiyWorkbench() {
                         onChange={(e) => setBomForm({ ...bomForm, supplier: e.target.value })} placeholder="Already at home / Marketplace / Trades kit" />
                     </span>
                     <label className="flex min-h-11 items-center gap-2 text-sm">
-                      <input type="checkbox" checked={bomForm.owned} className="h-5 w-5 accent-[#5f7161]"
+                      <input type="checkbox" checked={bomForm.owned} className="h-5 w-5 accent-[color:var(--dw-sage)]"
                         onChange={(e) => setBomForm({ ...bomForm, owned: e.target.checked })} />
                       I already have this
                     </label>
@@ -606,7 +607,7 @@ export function DiyWorkbench() {
 
                 <div className={`${panel} p-4`}>
                   <h3 className="font-extrabold">Cut list (inches)</h3>
-                  <p className="mt-1 text-xs text-[#7a6a45]">First-fit-decreasing packing with 1/8″ saw kerf per cut. Stock length is yours to state — no 8-foot board is assumed. Inputs save on the project.</p>
+                  <p className="mt-1 text-xs text-[color:var(--dw-ink-3)]">First-fit-decreasing packing with 1/8″ saw kerf per cut. Stock length is yours to state — no 8-foot board is assumed. Inputs save on the project.</p>
                   <div className="mt-3 flex flex-wrap items-end gap-2">
                     <span>
                       <label className={labelCls} htmlFor="cut-stock">Stock length, inches</label>
@@ -691,13 +692,13 @@ export function DiyWorkbench() {
                       {estimate.breakdown.laborHours > 0 && <p>Labour {estimate.breakdown.laborHours}h × {money(estimate.breakdown.hourlyRate)}: {money(estimate.breakdown.laborCost)}</p>}
                       <p>+ {estimate.breakdown.contingencyRate} contingency ({estimate.difficulty}): {money(estimate.breakdown.contingency)}</p>
                       <p className="text-base font-extrabold">Estimate total: {money(estimate.totalEstimate)}</p>
-                      <p className="text-xs text-[#7a6a45]">Waste and contingency are stated allowances on your entered prices — not quotes, not market prices.</p>
+                      <p className="text-xs text-[color:var(--dw-ink-3)]">Waste and contingency are stated allowances on your entered prices — not quotes, not market prices.</p>
                     </div>
                   )}
                 </div>
                 <div className={`${panel} p-4`}>
                   <h3 className="font-extrabold">Tool gate</h3>
-                  <p className="mt-1 text-sm text-[#5c5138]">
+                  <p className="mt-1 text-sm text-[color:var(--dw-ink-2)]">
                     Required by steps: {stepTools.length ? stepTools.join(', ') : 'none listed yet'}.
                     Your stated toolbox: {settings.ownedTools.length ? settings.ownedTools.join(', ') : 'empty — set it in Done'}.
                   </p>
@@ -714,7 +715,7 @@ export function DiyWorkbench() {
                       {(toolGate.checks || []).map((c: any) => (
                         <p key={c.tool} className="mt-1 flex gap-2"><span>{c.tool}</span><span className={c.usable ? chip : needChip}>{c.usable ? 'Have' : c.owned ? 'Needs repair' : 'Missing'}</span></p>
                       ))}
-                      <p className="mt-2 text-xs text-[#7a6a45]">Matched by name against the toolbox you stated — condition is as you recorded it, nothing was inspected.</p>
+                      <p className="mt-2 text-xs text-[color:var(--dw-ink-3)]">Matched by name against the toolbox you stated — condition is as you recorded it, nothing was inspected.</p>
                     </div>
                   )}
                 </div>
@@ -730,7 +731,7 @@ export function DiyWorkbench() {
             <div className="grid gap-4 lg:grid-cols-2">
               <div className={`${panel} p-4`}>
                 <h3 className="text-lg font-extrabold">Safety check for {project.name}</h3>
-                <p className="mt-1 text-sm text-[#5c5138]">
+                <p className="mt-1 text-sm text-[color:var(--dw-ink-2)]">
                   Rule-based from the tools on your steps ({stepTools.join(', ') || 'none listed'}) and materials
                   ({(project.bom || []).map((b: any) => b.item).join(', ') || 'none listed'}).
                   It is a checklist prompt, not a safety certification and not a substitute for tool manuals or a qualified professional.
@@ -766,13 +767,13 @@ export function DiyWorkbench() {
               <div className={`${panel} p-4`}>
                 <h3 className="text-lg font-extrabold">Warnings on their steps</h3>
                 {(project.steps || []).filter((s: any) => s.safetyNote).map((s: any) => (
-                  <p key={s.id} className="mt-2 rounded-lg border border-[#e8c87a] bg-[#fdf3d7] px-3 py-2 text-sm">
+                  <p key={s.id} className="mt-2 rounded-lg border border-[color:var(--dw-brass)] bg-[color:var(--dw-warn-bg)] px-3 py-2 text-sm">
                     <strong>Step {s.order} — {s.title}:</strong> {s.safetyNote}
                     {s.complete ? <span className="block text-xs">Step ticked done; warning kept with the record.</span> : null}
                   </p>
                 ))}
                 {(project.steps || []).every((s: any) => !s.safetyNote) && (
-                  <p className="mt-2 text-sm text-[#7a6a45]">No step carries a safety note yet. Add one when you add or edit a step — the warning then shows in the runner exactly where it applies.</p>
+                  <p className="mt-2 text-sm text-[color:var(--dw-ink-3)]">No step carries a safety note yet. Add one when you add or edit a step — the warning then shows in the runner exactly where it applies.</p>
                 )}
                 <h3 className="mt-5 font-extrabold">Toolbox you stated</h3>
                 <p className="mt-1 text-sm">{settings.ownedTools.length ? settings.ownedTools.join(', ') : 'Nothing stated yet — set your toolbox in Done so the tool gate can check against it.'}</p>
@@ -789,10 +790,10 @@ export function DiyWorkbench() {
               <h3 className="text-lg font-extrabold">Finished trays</h3>
               {projects.filter((p) => p.status === 'completed').map(projectTray)}
               {projects.every((p) => p.status !== 'completed') && (
-                <p className="mt-2 text-sm text-[#7a6a45]">Nothing finished yet — a tray lands here when every step is ticked on the server.</p>
+                <p className="mt-2 text-sm text-[color:var(--dw-ink-3)]">Nothing finished yet — a tray lands here when every step is ticked on the server.</p>
               )}
               {project && (
-                <div className="mt-4 border-t border-[#f0e6cc] pt-3">
+                <div className="mt-4 border-t border-[color:var(--dw-chip)] pt-3">
                   <h4 className="font-bold">Selected: {project.name}</h4>
                   <p className="mt-1 flex flex-wrap gap-2">
                     {project.published ? (
@@ -836,7 +837,7 @@ export function DiyWorkbench() {
                         onChange={(e) => setCalendarDate(e.target.value)} />
                       <button type="submit" disabled={busy} className={btnQuiet}>Add to Calendar</button>
                     </span>
-                    <span className="mt-1 block text-xs text-[#7a6a45]">Server-confirmed and deduped by date + title. No push reminder is claimed.</span>
+                    <span className="mt-1 block text-xs text-[color:var(--dw-ink-3)]">Server-confirmed and deduped by date + title. No push reminder is claimed.</span>
                   </form>
                 </div>
               )}
@@ -844,9 +845,9 @@ export function DiyWorkbench() {
             <div className={`${panel} p-4`}>
               <h3 className="text-lg font-extrabold">Remix catalog</h3>
               {(board?.catalog || []).map((c: any) => (
-                <p key={c.projectId} className="mt-2 flex flex-wrap items-center gap-2 border-b border-[#f0e6cc] pb-2 text-sm">
+                <p key={c.projectId} className="mt-2 flex flex-wrap items-center gap-2 border-b border-[color:var(--dw-chip)] pb-2 text-sm">
                   <strong>{c.name}</strong>
-                  <span className="text-xs text-[#7a6a45]">{c.category} · {c.difficulty} · {c.stepCount} steps{c.isMine ? ' · yours' : ''}</span>
+                  <span className="text-xs text-[color:var(--dw-ink-3)]">{c.category} · {c.difficulty} · {c.stepCount} steps{c.isMine ? ' · yours' : ''}</span>
                   <button type="button" disabled={busy} className={`${btnLink} ml-auto`}
                     onClick={() => act(() => runRaw('project-fork', { projectId: c.projectId }))
                       .then((r) => r && setNotice(`Remixed into your drawer: ${c.name} (remix). Steps start unticked, materials start as need.`))}>
@@ -854,7 +855,7 @@ export function DiyWorkbench() {
                   </button>
                 </p>
               ))}
-              {(board?.catalog || []).length === 0 && <p className="mt-2 text-sm text-[#7a6a45]">Catalog is empty — publish a finished tray and it appears here for remix.</p>}
+              {(board?.catalog || []).length === 0 && <p className="mt-2 text-sm text-[color:var(--dw-ink-3)]">Catalog is empty — publish a finished tray and it appears here for remix.</p>}
             </div>
           </div>
           <div className="space-y-4">
@@ -875,7 +876,7 @@ export function DiyWorkbench() {
               <textarea id="set-tools" className={inputCls} rows={2} value={settingsForm.ownedTools}
                 onChange={(e) => setSettingsForm({ ...settingsForm, ownedTools: e.target.value })} placeholder="drill, sander, circular saw" />
               <button type="submit" disabled={busy} className={`${btnQuiet} mt-3`}>Save settings</button>
-              <p className="mt-2 text-xs text-[#7a6a45]">As stated by you — the tool gate matches names against this list; nothing is inspected or synced from an inventory.</p>
+              <p className="mt-2 text-xs text-[color:var(--dw-ink-3)]">As stated by you — the tool gate matches names against this list; nothing is inspected or synced from an inventory.</p>
             </form>
             <div className={`${panel} p-4`}>
               <h3 className="text-lg font-extrabold">Take the drawer with you</h3>
@@ -904,14 +905,14 @@ export function DiyWorkbench() {
                     }
                   }} />
               </span>
-              <p className="mt-2 text-xs text-[#7a6a45]">Export carries provenance, steps, materials, measurements and settings. Import dedupes by project name and names rejected rows.</p>
+              <p className="mt-2 text-xs text-[color:var(--dw-ink-3)]">Export carries provenance, steps, materials, measurements and settings. Import dedupes by project name and names rejected rows.</p>
             </div>
           </div>
         </section>
       )}
 
-      <footer className="mt-6 rounded-b-xl px-4 py-3 text-xs text-[#5c4632]"
-        style={{ background: 'linear-gradient(180deg,#e8cfa3,#dcb87f)', border: '3px solid #c9a86a', borderTop: 'none' }}>
+      <footer className="mt-6 rounded-b-xl px-4 py-3 text-xs text-[color:var(--dw-wood-ink)]"
+        style={{ background: 'linear-gradient(180deg,var(--dw-wood-hi),var(--dw-wood-mid))', border: '3px solid var(--dw-wood)', borderTop: 'none' }}>
         <p className="flex flex-wrap gap-x-4 gap-y-1">
           <Link className="font-bold underline" href="/lenses/conkay">Measure in ConKay</Link><span>link only</span>
           <Link className="font-bold underline" href="/lenses/marketplace">Materials in Marketplace</Link><span>link only — nothing bought here</span>
