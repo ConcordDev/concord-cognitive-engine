@@ -135,6 +135,23 @@ test("the citizens' daily counters go a whole day at a time, once the table exis
   assert.equal(count(db, "emergent_idle_daily", `day = '${day(20)}'`), 25);
 });
 
+test("no clean-up reads a whole table to find a row it already has", async () => {
+  // Deleting the daily counters by `day`, which has no index of its own, held the server for 12 s.
+  const { db, archiveRoot } = fresh();
+  recordIdleOutcome(db, "em_new", "deterministic"); // makes its table
+  const deletes = new Set();
+  const spy = new Proxy(db, { get(t, k) {
+    if (k === "prepare") return (sql) => { if (/^\s*DELETE/i.test(sql)) deletes.add(sql); return t.prepare(sql); };
+    return typeof t[k] === "function" ? t[k].bind(t) : t[k];
+  } });
+  for (const spec of RETAINED_LOGS) assert.equal((await pruneLog(spy, spec, { archiveRoot })).ok, true, spec.table);
+  assert.equal(new Set([...deletes].map((q) => q.match(/FROM (\w+)/)[1])).size, new Set(RETAINED_LOGS.map((s) => s.table)).size);
+  for (const sql of deletes) {
+    const plan = db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all("x").map((r) => r.detail).join("; ");
+    assert.doesNotMatch(plan, /\bSCAN\b/, `${sql} -> ${plan}`);
+  }
+});
+
 test("a task waiting or a message unanswered for a day goes; younger ones and tasks under way stay", async () => {
   const { db, archiveRoot } = fresh();
   put(db, "emergent_tasks", { status: "active", created_at: ago(90) });
