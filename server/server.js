@@ -244,6 +244,7 @@ import { criticalStampPathFor, writeCriticalStamp, readCriticalStamp, snapshotSa
 import { createSaveOwnerGuard } from "./lib/save-owner.js";
 import { runConsolidationCycle } from "./lib/consolidation-cycle.js";
 import { consolidationClockTick, consolidationStatus, heartbeatOffReason } from "./lib/consolidation-clock.js";
+import { feedsClockTick, FEEDS_CLOCK_MS, FEEDS_CLOCK_TICKS } from "./lib/feeds-clock.js";
 import { clusterDtus, dtuScopeKey } from "./lib/dtu-cluster.js";
 import { heartbeatIsRemote, heartbeatRunsHere, remoteHeartbeatStatus } from "./lib/heartbeat-lease.js";
 import { createHeartbeatWorkerRouter } from "./routes/heartbeat-worker.js";
@@ -46326,7 +46327,7 @@ async function runHeartbeatModule(name, fn) {
 // Fire-and-forget: one warm call at a time, at most one upstream fetch per source per key
 // budget, gated on load inside feed-cache.warmTick, skipped on the read replica.
 let _newsWarmRunning = false;
-function _runNewsFeedWarm(_tick) {
+function _runNewsFeedWarm(_tick, { summaries = true } = {}) {
   if (_newsWarmRunning) return;
   _newsWarmRunning = true;
   Promise.all([import("./lib/gdelt-source.js"), import("./lib/news-sources.js"), import("./lib/news-summarizer.js")])
@@ -46355,7 +46356,7 @@ function _runNewsFeedWarm(_tick) {
       const _utilUrl = String(BRAIN?.utility?.url || "");
       // "shared": utility runs on the local box or on the same endpoint chat (conscious) uses.
       const _utilLocal = _isLocalUrl(_utilUrl) || (_utilUrl && _utilUrl === String(BRAIN?.conscious?.url || ""));
-      await sum.runSummaryBatch({
+      if (summaries) { await sum.runSummaryBatch({
         max: _utilLocal ? 1 : 3,
         // On the shared local model, yield to users: skip this tick if any brain call is
         // already in flight on a local endpoint (chat first, summaries are background work).
@@ -46373,7 +46374,7 @@ function _runNewsFeedWarm(_tick) {
           const r = await callBrain("utility", prompt, { system: o.system, maxTokens: o.maxTokens, temperature: o.temperature, timeout: 30000 });
           return r?.ok ? r.content : "";
         },
-      });
+      }); }
     })
     .catch((e) => { structuredLog("warn", "feed_cache_warm_tick", { error: String(e?.message || e) }); })
     .finally(() => { _newsWarmRunning = false; });
@@ -46514,7 +46515,7 @@ registerHeartbeat("news-feed-warm", {
 // the persisted cache are cache hits, not upstream calls. Fire-and-forget, one run at a time.
 let _realtimeFeedsRunning = false;
 let _realtimeFeedsFirstRunDone = false;
-function _runRealtimeFeeds(tickCount) {
+function _runRealtimeFeeds(tickCount, { bridge = true } = {}) {
   if (_isAirgapEnabled()) return; // air-gap: realtime feeds are external egress
   if (_realtimeFeedsRunning) return;
   _realtimeFeedsRunning = true;
@@ -46531,7 +46532,7 @@ function _runRealtimeFeeds(tickCount) {
         broadcastEvent: (type, data) => { try { realtimeEmit(type, data); } catch (_e) { logger.debug('server', 'silent catch', { error: _e?.message }); } },
         STATE,
       });
-      await tickRealTimeFeeds(STATE, tick, realtimeEmit, callBrain, feedBridge);
+      await tickRealTimeFeeds(STATE, tick, realtimeEmit, callBrain, bridge ? feedBridge : null);
     })
     .catch((e) => { structuredLog("warn", "governor_realtime_data_tick", { error: String(e?.message || e) }); })
     .finally(() => { _realtimeFeedsRunning = false; });
@@ -48080,6 +48081,29 @@ async function _consolidationClock() {
 }
 if (!READ_REPLICA && IS_HEARTBEAT_NODE && process.env.CONCORD_DISABLE_HEARTBEAT !== "true") {
   _unrefInTest(setInterval(_consolidationClock, 60_000));
+}
+
+/** News and the live feeds when the heartbeat isn't there to fetch them (lib/feeds-clock.js). */
+let _feedsClockTicks = 0;
+function _feedsClock() {
+  if (!heartbeatRunsHere(db)) return { ran: false, reason: "remote_mode" };
+  try {
+    return feedsClockTick({
+      STATE, tick: _feedsClockTicks, memoryLevel: getMemoryPressureLevel,
+      run: (tick) => {
+        _feedsClockTicks += FEEDS_CLOCK_TICKS;
+        _runNewsFeedWarm(tick, { summaries: false });
+        _runRealtimeFeeds(tick, { bridge: false });
+      },
+    });
+  } catch (e) {
+    observe(e, "feeds_clock");
+    return { ran: false, reason: "error" };
+  }
+}
+if (!READ_REPLICA && IS_HEARTBEAT_NODE && process.env.CONCORD_DISABLE_HEARTBEAT !== "true") {
+  _unrefInTest(setTimeout(_feedsClock, 10_000));
+  _unrefInTest(setInterval(_feedsClock, FEEDS_CLOCK_MS));
 }
 
 // ---- The heartbeat worker's side of the writer (routes/heartbeat-worker.js) ----
@@ -98608,6 +98632,7 @@ export const __TEST__ = Object.freeze({
   // lets a test drive one tick directly and observe the liveness counter.
   governorTick,
   _consolidationClock, // tests/consolidation-keeps-running.test.js
+  _feedsClock, // tests/feeds-clock.test.js
   _startGovernorHeartbeat, // tests/heartbeat-worker.test.js
   // Orchestrated Invariant Engine — path-3 surface. LENS_ACTIONS holds the
   // registerLensAction handlers (super-lens domain modules + inline) that the
