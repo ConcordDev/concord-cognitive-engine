@@ -11,6 +11,7 @@
  * device there, aggregates only return — labelled where it appears.
  */
 import { useCallback, useEffect, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { lensRun } from '@/lib/api/client';
 import './greenbar.css';
 
@@ -252,12 +253,16 @@ export function GreenBar() {
     <section aria-label="Analytics The Green-Bar" className="gb-root rounded-[24px] bg-[color:var(--gb-bg)] p-3 text-[color:var(--gb-ink)] sm:p-5 [&_h3]:font-serif"
       style={{ backgroundImage: 'repeating-linear-gradient(0deg, var(--gb-tint) 0 26px, transparent 26px 52px)' }}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <nav aria-label="Green-Bar rooms" className="flex flex-wrap gap-1 pb-1">
+        <nav aria-label="Green-Bar rooms" className="no-scrollbar flex max-w-full flex-nowrap gap-1 overflow-x-auto pb-1">
           {TABS.map((t) => (
             <button key={t} type="button" onClick={() => setTab(t)} aria-current={tab === t ? 'page' : undefined}
-              className="min-h-11 whitespace-nowrap rounded-full px-4 py-2 text-[14.5px] font-extrabold"
-              style={tab === t ? { backgroundColor: OLIVE, color: 'var(--gb-on-olive)' } : { color: 'var(--gb-ink)', opacity: 0.72 }}>
-              {t}
+              className={`relative inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-full px-4 py-2 text-[14.5px] font-extrabold transition-colors ${tab === t ? 'text-[color:var(--gb-on-olive)]' : 'text-[color:var(--gb-ink)] opacity-75 hover:opacity-100'}`}>
+              {/* An olive bar feeds through to the chosen room. */}
+              {tab === t && (
+                <motion.span layoutId="gb-room-pill" aria-hidden className="absolute inset-0 rounded-full bg-[color:var(--gb-olive)]"
+                  transition={{ type: 'spring', stiffness: 520, damping: 38 }} />
+              )}
+              <span className="relative">{t}</span>
             </button>
           ))}
         </nav>
@@ -281,6 +286,9 @@ export function GreenBar() {
           : 'Local folder status unavailable.'}
       </p>
 
+      <AnimatePresence mode="wait" initial={false}>
+      <motion.div key={tab} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
+        transition={{ duration: 0.18, ease: [0.25, 0.1, 0.25, 1] }}>
       {tab === 'Tables' && (
         <div className="mt-4 grid items-start gap-4 lg:grid-cols-[340px_1fr]">
           <div className="space-y-4">
@@ -912,6 +920,9 @@ export function GreenBar() {
           </div>
         </div>
       )}
+
+      </motion.div>
+      </AnimatePresence>
 
       <footer className="mt-4 flex flex-wrap justify-between gap-2 border-t border-[color:var(--gb-line)] pt-3 text-[12.5px] font-semibold opacity-85">
         <span>Files via Green-Bar export · Calendar re-run reminder counted when confirmed ·
