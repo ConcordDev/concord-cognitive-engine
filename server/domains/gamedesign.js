@@ -664,7 +664,7 @@ export default function registerGameDesignActions(registerLensAction) {
     if (index >= layer.tiles.length) return { ok: false, error: "cell index out of range" };
     const validIds = gdValidTileIds(s, userId, level.gameId);
     if (layer.kind !== "intgrid" && params.tile !== null && params.tile !== undefined && params.tile !== "" && !validIds.has(params.tile))
-      return gdErr("Unknown tile — pick one from the palette; nothing was painted.");
+      {return gdErr("Unknown tile — pick one from the palette; nothing was painted.");}
     if (layer.kind === "intgrid") { const v = gdNumS(params.tile, "IntGrid value", { whole: true, min: 0, max: 99, def: 0 }); if (v.error) return gdErr(v.error); }
     const value = gdPaintValue(layer, validIds, params.tile);
     layer.tiles[index] = value;
@@ -687,7 +687,7 @@ export default function registerGameDesignActions(registerLensAction) {
       const idxS = gdNumS(c?.index, "Cell index", { whole: true, min: 0 });
       if (idxS.error || idxS.value >= layer.tiles.length) return gdErr("A cell is out of range — nothing was painted.");
       if (layer.kind !== "intgrid" && c.tile !== null && c.tile !== undefined && c.tile !== "" && !validIds.has(c.tile))
-        return gdErr("Unknown tile in batch — nothing was painted.");
+        {return gdErr("Unknown tile in batch — nothing was painted.");}
     }
     let painted = 0;
     for (const c of params.cells) { layer.tiles[c.index] = gdPaintValue(layer, validIds, c.tile); painted += 1; }
@@ -2759,14 +2759,14 @@ export default function registerGameDesignActions(registerLensAction) {
       const level = (levelId && levels.find((l) => l.id === levelId)) || levels[0] || null;
       const validTiles = gdValidTileIds(s, userId, game.id);
       const tileCounts = Object.create(null); let ghostTilesExcluded = 0;
-      for (const l of levels) for (const ly of l.layers || []) {
+      for (const l of levels) {for (const ly of l.layers || []) {
         if (ly.kind !== "tile") continue;
         for (const t of ly.tiles || []) {
           if (!t) continue;
           if (validTiles.has(t)) tileCounts[t] = (tileCounts[t] || 0) + 1;
           else ghostTilesExcluded++;
         }
-      }
+      }}
       if (ghostTilesExcluded) legacyIssues.push(`${ghostTilesExcluded} placed tile(s) name a tile that does not exist — excluded from counts, stored level untouched.`);
       const runs = f("playtests", game.id);
       const byOutcome = { completed: 0, died: 0, quit: 0, timeout: 0, unknown: 0 };
@@ -2775,7 +2775,7 @@ export default function registerGameDesignActions(registerLensAction) {
         if (["completed", "died", "quit", "timeout"].includes(r.outcome)) byOutcome[r.outcome]++;
         else byOutcome.unknown++;
         for (const k of ["deaths", "collected", "durationMs"])
-          if (r[k] !== undefined && r[k] !== null && !(typeof r[k] === "number" && Number.isFinite(r[k]))) badTallies++;
+          {if (r[k] !== undefined && r[k] !== null && !(typeof r[k] === "number" && Number.isFinite(r[k]))) badTallies++;}
       }
       if (byOutcome.unknown) legacyIssues.push(`${byOutcome.unknown} recorded run(s) have an outcome outside finish/died/quit/timeout — counted as unknown so outcomes still sum to runs.`);
       if (badTallies) legacyIssues.push(`${badTallies} legacy run tally field(s) are not numbers — excluded from totals, never concatenated.`);
@@ -3117,8 +3117,8 @@ export default function registerGameDesignActions(registerLensAction) {
         autotileRules: autotileRules.length, unknownBuckets, unknownIgnored: unknownBuckets.length,
         playtestRuns: "do not travel (empty track)" };
       const existing = (s.games.get(userId) || []).find((g) => src.game.id && (g.id === src.game.id || (g.importedFrom === src.game.id && g.importHash === importHash)));
-      if (existing) return { ok: true, result: { deduped: true, game: existing, board: boxBoard(ctx, s, userId, existing.id), reconcile,
-        note: "Already imported — identical file, no duplicate made." } };
+      if (existing) {return { ok: true, result: { deduped: true, game: existing, board: boxBoard(ctx, s, userId, existing.id), reconcile,
+        note: "Already imported — identical file, no duplicate made." } };}
       const game = { id: gdId("gam"), title: titleS.value, genre: genreS.value || "platformer",
         platform: platS.value || "pc", pitch: pitchS.value || null,
         importedFrom: src.game.id || null, importHash, createdAt: gdNow(), updatedAt: gdNow() };
@@ -3137,9 +3137,9 @@ export default function registerGameDesignActions(registerLensAction) {
       for (const e of enums) gdListB(s.enums, userId).push({ id: gdId("enm"), gameId: game.id, ...e, createdAt: now });
       for (const t of customTiles) gdListB(s.customTiles, userId).push({ ...t, gameId: game.id, createdAt: now });
       for (const r of autotileRules) gdListB(s.autotileRules, userId).push({ id: gdId("rul"), gameId: game.id, ...r, createdAt: now });
-      for (const loop of loops) gdListB(s.loops, userId).push({ id: gdId("loop"), gameId: game.id,
+      for (const loop of loops) {gdListB(s.loops, userId).push({ id: gdId("loop"), gameId: game.id,
         name: loop.name, kind: loop.kind, description: loop.description, createdAt: now,
-        steps: loop.steps.map((st) => ({ id: gdId("stp"), ...st })) });
+        steps: loop.steps.map((st) => ({ id: gdId("stp"), ...st })) });}
       const nodeMap = new Map();
       for (const node of cleanNodes) {
         const { _oldId, ...rest } = node;
@@ -3207,9 +3207,9 @@ export default function registerGameDesignActions(registerLensAction) {
         if (!alive && conclusive) s.boxReceipts.delete(key); // heal exactly-one below
       }
       if (s.boxReceipts.has(key) && verifiedAlive)
-        return { ok: true, result: { confirmed: true, deduped: true, note: "Already in Calendar for that game and date — verified alive, no duplicate made." } };
+        {return { ok: true, result: { confirmed: true, deduped: true, note: "Already in Calendar for that game and date — verified alive, no duplicate made." } };}
       if (s.boxReceipts.has(key))
-        return { ok: true, result: { confirmed: false, deduped: false, note: "A Calendar receipt exists for that game and date but Calendar search could not verify the reminder is still there — it may have been moved or deleted. No duplicate was made and no reminder is confirmed." } };
+        {return { ok: true, result: { confirmed: false, deduped: false, note: "A Calendar receipt exists for that game and date but Calendar search could not verify the reminder is still there — it may have been moved or deleted. No duplicate was made and no reminder is confirmed." } };}
     }
     const dispatch = globalThis.__concordLensActions?.get?.("calendar.events-create");
     if (!dispatch) return { ok: true, result: { confirmed: false, recordOnly: true, note: "Calendar dispatch unavailable — record-only here. No reminder was created anywhere else." } };

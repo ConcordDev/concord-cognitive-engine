@@ -152,7 +152,7 @@ describe("prototype box standing family (lens16)", () => {
     await call("game-delete", A, { id: game.id });
     const s = globalThis._concordSTATE.gameDesignLens;
     for (const k of ["gdd","mechanics","entities","levels","loops","narrativeNodes","narrativeLinks","playtests","enums","customTiles","autotileRules","assets","animations","behaviors"])
-      assert.equal((s[k].get("box-a") || []).filter((x) => x.gameId === game.id).length, 0, k);
+      {assert.equal((s[k].get("box-a") || []).filter((x) => x.gameId === game.id).length, 0, k);}
   });
   it("import strict/reconcile/atomic, unknown named, changed not deduped", async () => {
     const { game } = await seed();
@@ -328,7 +328,7 @@ describe("AUDIT-16 pass3 reserved ids", () => {
     assert.equal(imp.ok, true, JSON.stringify(imp).slice(0, 300));
     const props = imp.result.board.selected.level.layers.find(l => l.kind === "object").objects[0].props;
     assert.equal(Object.prototype.hasOwnProperty.call(props, "__proto__"), true, "__proto__ prop kept as own data");
-    assert.equal(props["__proto__"], "keep");
+    assert.equal(Object.getOwnPropertyDescriptor(props, "__proto__")?.value, "keep");
     assert.equal(props.constructor, 1);
     assert.equal(props.toString, 2);
     assert.equal({}.keep, undefined, "no prototype pollution");
@@ -359,7 +359,7 @@ describe("AUDIT-16 pass3 reserved ids", () => {
       .reduce((n, l) => n + l.tiles.filter(t => t).length, 0);
     assert.equal(Object.values(counts).reduce((a, n) => a + n, 0), placed, "tile counts sum to placed tiles");
     const props = b.selected.level.layers.find(l => l.kind === "object").objects[0].props;
-    assert.equal(props["__proto__"], "legacy-keep", "legacy reserved props key preserved");
+    assert.equal(Object.getOwnPropertyDescriptor(props, "__proto__")?.value, "legacy-keep", "legacy reserved props key preserved");
     assert.equal(props.constructor, 3);
     assert.equal({}.polluted, undefined, "no prototype pollution");
   });
