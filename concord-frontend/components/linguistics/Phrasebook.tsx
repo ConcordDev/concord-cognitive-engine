@@ -15,6 +15,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { lensRun } from '@/lib/api/client';
+import './phrasebook.css';
 
 type Room = 'learn' | 'cards' | 'translate' | 'lexicon' | 'progress';
 const ROOMS: { id: Room; label: string }[] = [
@@ -22,7 +23,7 @@ const ROOMS: { id: Room; label: string }[] = [
   { id: 'translate', label: 'Translate' }, { id: 'lexicon', label: 'Lexicon' },
   { id: 'progress', label: 'Progress' },
 ];
-const BERRY = '#9d174d';
+const BERRY = 'var(--pb-berry)';
 
 // Every call is an inlineError spec — refusals render in words on the
 // page, the shell never toasts a raw error code.
@@ -40,17 +41,17 @@ async function run(name: string, params: Record<string, unknown> = {}) {
 }
 
 const onionskin: React.CSSProperties = {
-  backgroundColor: '#f7f1df',
+  backgroundColor: 'var(--pb-paper)',
   backgroundImage:
-    'repeating-linear-gradient(0deg, transparent 0 27px, rgba(120,100,70,0.10) 27px 28px), radial-gradient(circle at 15% 10%, rgba(157,23,77,0.06), transparent 40%)',
+    'repeating-linear-gradient(0deg, transparent 0 27px, var(--pb-rule) 27px 28px), radial-gradient(circle at 15% 10%, var(--pb-blush), transparent 40%)',
 };
-const page = 'relative rounded-sm border border-[#d9cba6] bg-[#fffdf4]/95 shadow-[0_3px_10px_rgba(80,60,30,0.16)]';
-const panel = 'rounded-md border border-[#d9cba6] bg-[#fffdf4] shadow-[0_2px_7px_rgba(80,60,30,0.13)]';
-const inputCls = 'w-full rounded border border-[#bfae8a] bg-white px-2.5 py-2 text-sm text-[#1c1917] placeholder:text-[#97876a] focus:outline-none focus:ring-2 focus:ring-[#9d174d]/35';
-const labelCls = 'block text-[11px] font-bold uppercase tracking-[0.13em] text-[#6b5d43]';
-const btnMain = 'rounded px-4 py-2 text-sm font-bold text-white disabled:opacity-50';
-const btnQuiet = 'rounded border border-[#1c1917] bg-[#fffdf4] px-3 py-1.5 text-sm font-medium text-[#1c1917] hover:bg-[#f7f1df] disabled:opacity-50';
-const btnLink = 'text-xs font-medium text-[#6b5d43] underline-offset-2 hover:underline disabled:opacity-50';
+const page = 'relative rounded-sm border border-[color:var(--pb-line)] bg-[color:color-mix(in_srgb,var(--pb-card)_95%,transparent)] shadow-[0_3px_10px_var(--pb-shadow-2)]';
+const panel = 'rounded-md border border-[color:var(--pb-line)] bg-[color:var(--pb-card)] shadow-[0_2px_7px_var(--pb-shadow)]';
+const inputCls = 'w-full rounded border border-[color:var(--pb-line-2)] bg-[color:var(--pb-field)] px-2.5 py-2 text-sm text-[color:var(--pb-ink)] placeholder:text-[color:var(--pb-hint)] focus:outline-none focus:ring-2 focus:ring-[color:color-mix(in_srgb,var(--pb-berry)_35%,transparent)]';
+const labelCls = 'block text-[11px] font-bold uppercase tracking-[0.13em] text-[color:var(--pb-ink-3)]';
+const btnMain = 'rounded px-4 py-2 text-sm font-bold text-[color:var(--pb-on-berry)] disabled:opacity-50';
+const btnQuiet = 'rounded border border-[color:var(--pb-ink)] bg-[color:var(--pb-card)] px-3 py-1.5 text-sm font-medium text-[color:var(--pb-ink)] hover:bg-[color:var(--pb-paper)] disabled:opacity-50';
+const btnLink = 'text-xs font-medium text-[color:var(--pb-ink-3)] underline-offset-2 hover:underline disabled:opacity-50';
 
 export default function Phrasebook() {
   const [room, setRoom] = useState<Room>('learn');
@@ -121,9 +122,9 @@ export default function Phrasebook() {
     return q ? all.filter((w: any) => `${w.word} ${w.definition || ''}`.toLowerCase().includes(q)) : all;
   }, [board, search]);
 
-  if (loading) return <div className="min-h-full p-6 text-sm" style={onionskin} role="status">Opening the phrasebook…</div>;
+  if (loading) return <div className="pb-root min-h-full p-6 text-sm text-[color:var(--pb-ink)]" style={onionskin} role="status">Opening the phrasebook…</div>;
   if (!board) return (
-    <div className="min-h-full p-6 text-sm" style={onionskin}>
+    <div className="pb-root min-h-full p-6 text-sm text-[color:var(--pb-ink)]" style={onionskin}>
       <p role="alert">{error || 'The phrasebook could not load.'}</p>
       <button type="button" className={`${btnMain} mt-3`} style={{ backgroundColor: BERRY }}
         onClick={() => { setLoading(true); load().catch((e) => setError(String(e.message || e))).finally(() => setLoading(false)); }}>
@@ -214,18 +215,18 @@ export default function Phrasebook() {
           <input id="weekly-goal" className={inputCls} inputMode="numeric" value={settingsForm.weeklyGoal} onChange={(e) => setSettingsForm({ ...settingsForm, weeklyGoal: e.target.value })} /></span>
       </div>
       <button type="submit" disabled={busy} className={`${btnMain} mt-3`} style={{ backgroundColor: BERRY }}>Save languages</button>
-      <p className="mt-1 text-xs text-[#6b5d43]">Codes help device voice and dictionary lookup; names are what the pages show. Nothing is assumed from locale.</p>
+      <p className="mt-1 text-xs text-[color:var(--pb-ink-3)]">Codes help device voice and dictionary lookup; names are what the pages show. Nothing is assumed from locale.</p>
     </form>
   );
 
   return (
-    <div className="relative min-h-full text-[#1c1917]" style={onionskin}>
+    <div className="pb-root relative min-h-full text-[color:var(--pb-ink)]" style={onionskin}>
       <div className="relative mx-auto max-w-[1400px] px-3 pb-10 pt-3 sm:px-5">
         <nav aria-label="Language rooms" className="flex flex-wrap items-center gap-1.5">
           {ROOMS.map((r) => (
             <button key={r.id} type="button" onClick={() => setRoom(r.id)}
               aria-current={room === r.id ? 'page' : undefined}
-              className={`min-h-11 px-3 py-2 font-serif text-base ${room === r.id ? 'font-bold text-[#1c1917] shadow-[inset_0_-3px_0_#9d174d]' : 'text-[#6b5d43] hover:text-[#1c1917]'}`}>
+              className={`min-h-11 px-3 py-2 font-serif text-base ${room === r.id ? 'font-bold text-[color:var(--pb-ink)] shadow-[inset_0_-3px_0_var(--pb-berry)]' : 'text-[color:var(--pb-ink-3)] hover:text-[color:var(--pb-ink)]'}`}>
               {r.label}
             </button>
           ))}
@@ -235,9 +236,9 @@ export default function Phrasebook() {
           </span>
         </nav>
 
-        {error && <p role="alert" className="mt-3 rounded border border-[#8c2f24] bg-[#fbeae7] px-3 py-2 text-sm font-medium text-[#6e2118]">{error}</p>}
-        {notice && !error && <p role="status" className="mt-3 rounded border border-[#9d174d]/50 bg-[#fffdf4] px-3 py-2 text-sm font-medium text-[#6d1036]">{notice}</p>}
-        <p className="mt-3 text-sm font-medium text-[#4a3f2c]">{board.note}</p>
+        {error && <p role="alert" className="mt-3 rounded border border-[color:var(--pb-err-line)] bg-[color:var(--pb-err-bg)] px-3 py-2 text-sm font-medium text-[color:var(--pb-err-ink)]">{error}</p>}
+        {notice && !error && <p role="status" className="mt-3 rounded border border-[color:color-mix(in_srgb,var(--pb-berry)_50%,transparent)] bg-[color:var(--pb-card)] px-3 py-2 text-sm font-medium text-[color:var(--pb-berry-deep)]">{notice}</p>}
+        <p className="mt-3 text-sm font-medium text-[color:var(--pb-ink-4)]">{board.note}</p>
         {agg && (
           <p className="mt-1 text-sm font-semibold">
             {agg.phrases} phrases · {agg.inked} inked · {agg.suggested} in pencil · {agg.due} cards due · {agg.mastered} mastered · {agg.vocab} lexicon words
@@ -247,26 +248,26 @@ export default function Phrasebook() {
         {room === 'learn' && (
           <section aria-label="Learn" className="mt-4">
             {!settings.myLanguage && <div className="mb-4 max-w-xl">{settingsFormEl}</div>}
-            <p className="mb-2 text-xs font-semibold uppercase tracking-[0.18em] text-[#6b5d43]">
+            <p className="mb-2 text-xs font-semibold uppercase tracking-[0.18em] text-[color:var(--pb-ink-3)]">
               Open spread · showing {phrases.length} of {board.phrases.length} phrases{search.trim() ? ` for “${search.trim()}”` : ''} · {settings.myLanguage || 'my language'} → {settings.targetLanguage || 'target language'}
             </p>
             <div className="relative grid overflow-hidden rounded-md lg:grid-cols-2"
-              style={{ boxShadow: '0 10px 28px rgba(80,60,30,0.25), 6px 6px 0 rgba(217,203,166,0.55), 12px 12px 0 rgba(217,203,166,0.35), -6px 6px 0 rgba(217,203,166,0.45)' }}>
-              <div aria-hidden className="pointer-events-none absolute inset-y-0 left-1/2 z-10 hidden w-8 -translate-x-1/2 bg-gradient-to-r from-transparent via-[#8a7350]/25 to-transparent lg:block" />
+              style={{ boxShadow: '0 10px 28px var(--pb-shadow-3), 6px 6px 0 var(--pb-stack-1), 12px 12px 0 var(--pb-stack-3), -6px 6px 0 var(--pb-stack-2)' }}>
+              <div aria-hidden className="pointer-events-none absolute inset-y-0 left-1/2 z-10 hidden w-8 -translate-x-1/2 bg-gradient-to-r from-transparent via-[color:color-mix(in_srgb,var(--pb-brown)_25%,transparent)] to-transparent lg:block" />
               <div className={`${page} rounded-r-none p-5`}>
-                <p className="text-[11px] font-bold uppercase tracking-[0.24em] text-[#6b5d43]">My language · left page</p>
+                <p className="text-[11px] font-bold uppercase tracking-[0.24em] text-[color:var(--pb-ink-3)]">My language · left page</p>
                 <h2 className="font-serif text-4xl font-extrabold leading-tight">{settings.myLanguage || 'My language'}</h2>
-                <p className="font-serif italic text-[#6b5d43]">entries you know — say it there</p>
+                <p className="font-serif italic text-[color:var(--pb-ink-3)]">entries you know — say it there</p>
                 <div className="mt-4 space-y-0">
-                  {phrases.length === 0 && <p className="py-6 text-sm text-[#6b5d43]">No phrases yet. Add one you actually need below — it starts in pencil until you confirm it.</p>}
+                  {phrases.length === 0 && <p className="py-6 text-sm text-[color:var(--pb-ink-3)]">No phrases yet. Add one you actually need below — it starts in pencil until you confirm it.</p>}
                   {phrases.map((p: any) => (
-                    <div key={p.id} className="relative flex min-h-[8.5rem] flex-col justify-start border-b border-[#e4d8ba] py-4 pl-9">
+                    <div key={p.id} className="relative flex min-h-[8.5rem] flex-col justify-start border-b border-[color:var(--pb-bar)] py-4 pl-9">
                       <span aria-hidden className="absolute left-0 top-5 flex h-6 w-6 items-center justify-center rounded-full border text-xs"
-                        style={{ borderColor: p.inked ? BERRY : '#bfae8a', color: p.inked ? BERRY : '#8a8378' }}>{p.inked ? '✓' : '✎'}</span>
-                      <p className={`font-serif text-xl ${p.inked ? 'font-bold text-[#1c1917]' : 'italic text-[#8a8378]'}`}>{p.sourceText}</p>
-                      {p.example && <p className="text-sm italic text-[#6b5d43]">{p.example}</p>}
-                      <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[#6b5d43]">
-                        <span className="rounded-sm border border-[#d9cba6] bg-[#f7f1df] px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider">{p.inked ? 'Inked · confirmed' : 'In pencil'}</span>
+                        style={{ borderColor: p.inked ? BERRY : 'var(--pb-line-2)', color: p.inked ? BERRY : 'var(--pb-mute)' }}>{p.inked ? '✓' : '✎'}</span>
+                      <p className={`font-serif text-xl ${p.inked ? 'font-bold text-[color:var(--pb-ink)]' : 'italic text-[color:var(--pb-mute)]'}`}>{p.sourceText}</p>
+                      {p.example && <p className="text-sm italic text-[color:var(--pb-ink-3)]">{p.example}</p>}
+                      <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[color:var(--pb-ink-3)]">
+                        <span className="rounded-sm border border-[color:var(--pb-line)] bg-[color:var(--pb-paper)] px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider">{p.inked ? 'Inked · confirmed' : 'In pencil'}</span>
                         <span>{p.inked ? 'Inked — confirmed by you' : 'Suggested — not confirmed yet'} · {p.sourceKind}</span>
                       </p>
                     </div>
@@ -276,21 +277,21 @@ export default function Phrasebook() {
               <div className={`${page} rounded-l-none p-5`}>
                 <p className="text-[11px] font-bold uppercase tracking-[0.24em]" style={{ color: BERRY }}>Other language · right page</p>
                 <h2 className="font-serif text-4xl font-extrabold italic leading-tight">{settings.targetLanguage || 'Learning language'}</h2>
-                <p className="font-serif italic text-[#6b5d43]">entries you're learning — hear it back</p>
+                <p className="font-serif italic text-[color:var(--pb-ink-3)]">entries you're learning — hear it back</p>
                 <div className="mt-4 space-y-0">
-                  {phrases.length === 0 && <p className="py-6 text-sm text-[#6b5d43]">Target phrases align here, row by row with the left page.</p>}
+                  {phrases.length === 0 && <p className="py-6 text-sm text-[color:var(--pb-ink-3)]">Target phrases align here, row by row with the left page.</p>}
                   {phrases.map((p: any) => (
-                    <div key={p.id} className="relative flex min-h-[8.5rem] flex-col justify-start border-b border-[#e4d8ba] py-4 pl-9">
+                    <div key={p.id} className="relative flex min-h-[8.5rem] flex-col justify-start border-b border-[color:var(--pb-bar)] py-4 pl-9">
                       <span aria-hidden className="absolute left-0 top-5 flex h-6 w-6 items-center justify-center rounded-full border text-xs"
-                        style={{ borderColor: p.inked ? BERRY : '#bfae8a', color: p.inked ? BERRY : '#8a8378' }}>{p.inked ? '✓' : '✎'}</span>
-                      <p className={`font-serif text-xl ${p.inked ? 'font-bold text-[#1c1917]' : 'italic text-[#8a8378]'}`}>
+                        style={{ borderColor: p.inked ? BERRY : 'var(--pb-line-2)', color: p.inked ? BERRY : 'var(--pb-mute)' }}>{p.inked ? '✓' : '✎'}</span>
+                      <p className={`font-serif text-xl ${p.inked ? 'font-bold text-[color:var(--pb-ink)]' : 'italic text-[color:var(--pb-mute)]'}`}>
                         {p.inked && <span aria-label="inked" className="mr-1" style={{ color: BERRY }}>✓</span>}{p.targetText}
                       </p>
-                      <p className="font-mono text-sm text-[#6b5d43]">{p.ipa ? `/${p.ipa}/` : 'IPA not recorded — never invented here'}</p>
-                      <span className="mt-1 w-fit rounded-sm border border-[#d9cba6] bg-[#f7f1df] px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#6b5d43]">{p.inked ? 'Inked · confirmed' : 'Suggested — not confirmed yet'}</span>
+                      <p className="font-mono text-sm text-[color:var(--pb-ink-3)]">{p.ipa ? `/${p.ipa}/` : 'IPA not recorded — never invented here'}</p>
+                      <span className="mt-1 w-fit rounded-sm border border-[color:var(--pb-line)] bg-[color:var(--pb-paper)] px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[color:var(--pb-ink-3)]">{p.inked ? 'Inked · confirmed' : 'Suggested — not confirmed yet'}</span>
                       <div className="mt-1 flex flex-wrap gap-3">
                         {!p.inked && (
-                          <button type="button" disabled={busy} className="rounded px-3 py-1.5 text-sm font-bold text-white disabled:opacity-50"
+                          <button type="button" disabled={busy} className="rounded px-3 py-1.5 text-sm font-bold text-[color:var(--pb-on-berry)] disabled:opacity-50"
                             style={{ backgroundColor: BERRY }}
                             onClick={() => act('phrase-confirm', { id: p.id })}>
                             Confirm and ink it
@@ -309,34 +310,34 @@ export default function Phrasebook() {
                 </div>
               </div>
             </div>
-            <p className="mt-4 rounded border-l-4 bg-[#fffdf4] px-3 py-2 text-sm font-semibold" style={{ borderColor: BERRY }}>{nextStep}</p>
+            <p className="mt-4 rounded border-l-4 bg-[color:var(--pb-card)] px-3 py-2 text-sm font-semibold" style={{ borderColor: BERRY }}>{nextStep}</p>
 
             <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4" aria-label="Phrasebook at a glance">
               <div className={`${panel} p-4`}>
-                <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#6b5d43]">Today's review queue</p>
+                <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[color:var(--pb-ink-3)]">Today's review queue</p>
                 <p className="mt-1 font-serif text-4xl font-extrabold">{agg.due} <span className="text-base font-normal">cards due</span></p>
-                <p className="text-xs text-[#6b5d43]">{agg.mastered} mastered · {agg.suggested} in pencil · {agg.inked} inked</p>
+                <p className="text-xs text-[color:var(--pb-ink-3)]">{agg.mastered} mastered · {agg.suggested} in pencil · {agg.inked} inked</p>
                 <button type="button" className={`${btnMain} mt-3 w-full`} style={{ backgroundColor: BERRY }} onClick={() => setRoom('cards')}>Review now</button>
               </div>
               <div className={`${panel} p-4`}>
-                <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#6b5d43]">Translate</p>
+                <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[color:var(--pb-ink-3)]">Translate</p>
                 <p className="mt-1 font-serif text-4xl font-extrabold">{board.segments.length} <span className="text-base font-normal">pencil segments</span></p>
-                <p className="text-xs text-[#6b5d43]">Machine output stays in pencil until you confirm it.</p>
+                <p className="text-xs text-[color:var(--pb-ink-3)]">Machine output stays in pencil until you confirm it.</p>
                 <button type="button" className={`${btnQuiet} mt-3 w-full`} onClick={() => setRoom('translate')}>Open Translate</button>
               </div>
               <div className={`${panel} p-4`}>
-                <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#6b5d43]">Lexicon — saved words</p>
+                <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[color:var(--pb-ink-3)]">Lexicon — saved words</p>
                 <p className="mt-1 font-serif text-4xl font-extrabold">{agg.vocab} <span className="text-base font-normal">words · {agg.decks} decks</span></p>
-                <p className="text-xs text-[#6b5d43]">Local word lists, kept in your lexicon and export.</p>
+                <p className="text-xs text-[color:var(--pb-ink-3)]">Local word lists, kept in your lexicon and export.</p>
                 <button type="button" className={`${btnQuiet} mt-3 w-full`} onClick={() => setRoom('lexicon')}>Open Lexicon</button>
               </div>
               <div className={`${panel} p-4`}>
-                <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#6b5d43]">Progress — this week</p>
+                <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[color:var(--pb-ink-3)]">Progress — this week</p>
                 <p className="mt-1 font-serif text-4xl font-extrabold">{board.progress?.reviewsThisWeek ?? 0} <span className="text-base font-normal">reviews · goal {board.progress?.weeklyGoal ?? settings.weeklyGoal}</span></p>
                 <div className="mt-2 flex h-10 items-end gap-1" aria-hidden>
                   {(board.progress?.weekly || []).map((d: any) => {
                     const max = Math.max(1, ...(board.progress?.weekly || []).map((x: any) => x.reviews));
-                    return <div key={d.day} className="flex-1 rounded-t" style={{ height: `${Math.max(8, (d.reviews / max) * 100)}%`, backgroundColor: d.reviews ? BERRY : '#e4d8ba' }} />;
+                    return <div key={d.day} className="flex-1 rounded-t" style={{ height: `${Math.max(8, (d.reviews / max) * 100)}%`, backgroundColor: d.reviews ? BERRY : 'var(--pb-bar)' }} />;
                   })}
                 </div>
                 <button type="button" className={`${btnQuiet} mt-3 w-full`} onClick={() => setRoom('progress')}>Open Progress</button>
@@ -366,7 +367,7 @@ export default function Phrasebook() {
                   </button>
                   {phraseForm.id && <button type="button" className={btnQuiet} onClick={() => setPhraseForm({ id: '', sourceText: '', targetText: '', ipa: '', example: '', note: '' })}>Cancel edit</button>}
                 </div>
-                <p className="mt-1 text-xs text-[#6b5d43]">Editing an inked phrase returns it to pencil until you confirm the new wording. IPA is never generated here.</p>
+                <p className="mt-1 text-xs text-[color:var(--pb-ink-3)]">Editing an inked phrase returns it to pencil until you confirm the new wording. IPA is never generated here.</p>
               </form>
               {settings.myLanguage && settingsFormEl}
             </div>
@@ -377,7 +378,7 @@ export default function Phrasebook() {
           <section aria-label="Cards" className="mt-4">
             <div className={`${panel} p-4`}>
               <h3 className="font-serif text-xl font-extrabold">Today's review queue · {dueCards.length} due</h3>
-              <p className="mt-1 text-sm text-[#6b5d43]">
+              <p className="mt-1 text-sm text-[color:var(--pb-ink-3)]">
                 Cards come from inked phrases and lexicon words only — pencil suggestions are not drilled as fact.
                 Again returns to level 0, Good +1, Easy +2; mastered is level 5 with a berry check.
               </p>
@@ -385,13 +386,13 @@ export default function Phrasebook() {
               <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                 {dueCards.map((c: any) => (
                   <article key={`${c.kind}-${c.id}`} className={`${page} p-4`}>
-                    <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#6b5d43]">
+                    <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[color:var(--pb-ink-3)]">
                       {c.kind} · level {c.level}{c.mastered ? ' · mastered ✓' : ''}
                     </p>
                     <h4 className="mt-2 font-serif text-2xl font-extrabold">{c.front}</h4>
-                    <p className="font-mono text-sm text-[#6b5d43]">{c.ipa || 'IPA not recorded'}</p>
+                    <p className="font-mono text-sm text-[color:var(--pb-ink-3)]">{c.ipa || 'IPA not recorded'}</p>
                     {revealed[`${c.kind}-${c.id}`]
-                      ? <p className="mt-3 rounded bg-[#f7f1df] px-3 py-2 font-serif text-lg">{c.back}{c.example ? <span className="block text-sm text-[#6b5d43]">{c.example}</span> : null}</p>
+                      ? <p className="mt-3 rounded bg-[color:var(--pb-paper)] px-3 py-2 font-serif text-lg">{c.back}{c.example ? <span className="block text-sm text-[color:var(--pb-ink-3)]">{c.example}</span> : null}</p>
                       : <button type="button" className={`${btnQuiet} mt-3`}
                           onClick={() => setRevealed((r) => ({ ...r, [`${c.kind}-${c.id}`]: true }))}>
                           Reveal answer
@@ -409,10 +410,10 @@ export default function Phrasebook() {
                 ))}
               </div>
               {(agg?.cardsHeldNoMeaning ?? 0) > 0 && (
-                <p className="mt-3 text-xs text-[#6b5d43]">{agg.cardsHeldNoMeaning} lexicon word(s) held from cards — no meaning recorded yet. Add a meaning in Lexicon and they join the queue; a card with no answer is never drilled.</p>
+                <p className="mt-3 text-xs text-[color:var(--pb-ink-3)]">{agg.cardsHeldNoMeaning} lexicon word(s) held from cards — no meaning recorded yet. Add a meaning in Lexicon and they join the queue; a card with no answer is never drilled.</p>
               )}
               {(board.cards || []).length > dueCards.length && (
-                <p className="mt-3 text-xs text-[#6b5d43]">{board.cards.length - dueCards.length} card(s) scheduled later — not due, not drilled early by default.</p>
+                <p className="mt-3 text-xs text-[color:var(--pb-ink-3)]">{board.cards.length - dueCards.length} card(s) scheduled later — not due, not drilled early by default.</p>
               )}
             </div>
           </section>
@@ -422,7 +423,7 @@ export default function Phrasebook() {
           <section aria-label="Translate" className="mt-4 grid gap-4 xl:grid-cols-2">
             <form className={`${panel} p-4`} onSubmit={(e) => e.preventDefault()}>
               <h3 className="font-serif text-xl font-extrabold">Translate a segment</h3>
-              <p className="mt-1 text-sm text-[#6b5d43]">
+              <p className="mt-1 text-sm text-[color:var(--pb-ink-3)]">
                 Machine output stays pencil grey — suggested, not confirmed yet — and never inks itself.
                 If the translation engine is unavailable, nothing is fabricated; write your own and save it in pencil.
               </p>
@@ -430,7 +431,7 @@ export default function Phrasebook() {
               <textarea id="translate-text" className={inputCls} rows={4} value={translateForm.text}
                 onChange={(e) => setTranslateForm({ ...translateForm, text: e.target.value })}
                 placeholder={`From ${settings.myLanguage || 'your language'} to ${settings.targetLanguage || 'target language'}…`} />
-              <p className="mt-1 text-xs text-[#6b5d43]">{translateForm.text.length} characters (counted from your text)</p>
+              <p className="mt-1 text-xs text-[color:var(--pb-ink-3)]">{translateForm.text.length} characters (counted from your text)</p>
               <div className="mt-3 flex flex-wrap gap-2">
                 <button type="button" disabled={busy || !translateForm.text.trim()} className={btnMain} style={{ backgroundColor: BERRY }}
                   onClick={() => act('phrase-translate', { text: translateForm.text, targetLanguage: settings.targetLanguage })}>
@@ -451,16 +452,16 @@ export default function Phrasebook() {
 
             <div className={`${panel} p-4`}>
               <h3 className="font-serif text-xl font-extrabold">Pencil segments · {board.segments.length}</h3>
-              {board.segments.length === 0 && <p className="mt-2 text-sm text-[#6b5d43]">No pencil segments. Machine or manual translations land here first — never straight into ink.</p>}
+              {board.segments.length === 0 && <p className="mt-2 text-sm text-[color:var(--pb-ink-3)]">No pencil segments. Machine or manual translations land here first — never straight into ink.</p>}
               <div className="mt-3 space-y-3">
                 {board.segments.map((seg: any) => (
-                  <article key={seg.id} className="rounded border border-dashed border-[#bfae8a] bg-[#fffdf4] p-3">
-                    <p className="text-xs font-bold uppercase tracking-wide text-[#8a8378]">
+                  <article key={seg.id} className="rounded border border-dashed border-[color:var(--pb-line-2)] bg-[color:var(--pb-card)] p-3">
+                    <p className="text-xs font-bold uppercase tracking-wide text-[color:var(--pb-mute)]">
                       Suggested — not confirmed yet · {seg.sourceKind}{seg.model ? ` · ${seg.model}` : ''} · {seg.chars} chars
                     </p>
-                    <p className="mt-1 font-serif text-lg italic text-[#5f594f]">{seg.sourceText}</p>
+                    <p className="mt-1 font-serif text-lg italic text-[color:var(--pb-ink-2)]">{seg.sourceText}</p>
                     <label className={labelCls} htmlFor={`segment-${seg.id}`}>Translation to confirm</label>
-                    <textarea id={`segment-${seg.id}`} className={`${inputCls} italic text-[#5f594f]`} rows={2}
+                    <textarea id={`segment-${seg.id}`} className={`${inputCls} italic text-[color:var(--pb-ink-2)]`} rows={2}
                       value={segmentEdits[seg.id] ?? seg.targetText}
                       onChange={(e) => setSegmentEdits((m) => ({ ...m, [seg.id]: e.target.value }))} />
                     <div className="mt-2 flex flex-wrap gap-2">
@@ -507,7 +508,7 @@ export default function Phrasebook() {
                     <input id="vocab-example" className={inputCls} value={vocabForm.example} onChange={(e) => setVocabForm({ ...vocabForm, example: e.target.value })} /></span>
                 </div>
                 <button type="submit" disabled={busy} className={`${btnMain} mt-3`} style={{ backgroundColor: BERRY }}>Save word to lexicon</button>
-                <p className="mt-1 text-xs text-[#6b5d43]">No definition is auto-fetched or invented on this form.</p>
+                <p className="mt-1 text-xs text-[color:var(--pb-ink-3)]">No definition is auto-fetched or invented on this form.</p>
               </form>
 
               <div className={`${panel} p-4`}>
@@ -518,11 +519,11 @@ export default function Phrasebook() {
                   <button type="button" disabled={busy || !lookupWord.trim()} className={btnQuiet} onClick={doLookup}>Look up</button>
                 </div>
                 {lookup && (
-                  <div className="mt-3 rounded border border-dashed border-[#bfae8a] p-3 text-sm italic text-[#5f594f]">
+                  <div className="mt-3 rounded border border-dashed border-[color:var(--pb-line-2)] p-3 text-sm italic text-[color:var(--pb-ink-2)]">
                     <p className="text-xs font-bold uppercase tracking-wide not-italic">Suggested — external dictionary, not confirmed</p>
                     {(lookup.entries || []).slice(0, 2).map((entry: any, i: number) => (
                       <div key={i} className="mt-2">
-                        <p className="font-serif text-lg not-italic text-[#1c1917]">{entry.word} <span className="font-mono text-sm">{entry.phonetic || ''}</span></p>
+                        <p className="font-serif text-lg not-italic text-[color:var(--pb-ink)]">{entry.word} <span className="font-mono text-sm">{entry.phonetic || ''}</span></p>
                         {(entry.meanings || []).slice(0, 2).map((m: any, j: number) => (
                           <p key={j}>{m.partOfSpeech}: {(m.definitions || [])[0]?.definition}</p>
                         ))}
@@ -553,7 +554,7 @@ export default function Phrasebook() {
                   {board.lexicon.decks.map((d: any) => (
                     <li key={d.id}><strong>{d.name}</strong> · {d.theme} · {d.wordCount} words · {d.mastered} mastered</li>
                   ))}
-                  {board.lexicon.decks.length === 0 && <li className="text-[#6b5d43]">No decks yet. Local word lists live here and in the export.</li>}
+                  {board.lexicon.decks.length === 0 && <li className="text-[color:var(--pb-ink-3)]">No decks yet. Local word lists live here and in the export.</li>}
                 </ul>
                 <div className="mt-3 grid grid-cols-2 gap-3">
                   <span><label className={labelCls} htmlFor="deck-name">Deck name</label>
@@ -567,21 +568,21 @@ export default function Phrasebook() {
 
             <div className={`${page} p-5`}>
               <h3 className="font-serif text-xl font-extrabold">Lexicon · showing {vocab.length} of {board.lexicon.vocab.length} words</h3>
-              {vocab.length === 0 && <p className="mt-3 text-sm text-[#6b5d43]">No saved words match. Add words you meet; older vocabulary records read through here.</p>}
+              {vocab.length === 0 && <p className="mt-3 text-sm text-[color:var(--pb-ink-3)]">No saved words match. Add words you meet; older vocabulary records read through here.</p>}
               <div className="mt-3 space-y-0">
                 {vocab.map((w: any) => (
-                  <article key={w.id} className="border-b border-[#e4d8ba] py-3">
+                  <article key={w.id} className="border-b border-[color:var(--pb-bar)] py-3">
                     <p className="font-serif text-xl font-bold">
                       {w.mastered && <span style={{ color: BERRY }}>✓ </span>}{w.word}
-                      <span className="ml-2 font-mono text-sm font-normal text-[#6b5d43]">{w.ipa || 'IPA not recorded'}</span>
-                      <span className="ml-2 text-xs uppercase tracking-wide text-[#6b5d43]">{w.partOfSpeech || ''} · level {w.level}</span>
+                      <span className="ml-2 font-mono text-sm font-normal text-[color:var(--pb-ink-3)]">{w.ipa || 'IPA not recorded'}</span>
+                      <span className="ml-2 text-xs uppercase tracking-wide text-[color:var(--pb-ink-3)]">{w.partOfSpeech || ''} · level {w.level}</span>
                     </p>
                     <p className="text-sm">{w.definition || 'Definition not recorded — add yours from a source you trust.'}</p>
                     {!w.definition && (
-                      <p className="mt-1 text-xs font-semibold text-[#6d1036]">Held from cards — no meaning recorded yet. Add a meaning and it joins the queue; a card with no answer is never drilled.</p>
+                      <p className="mt-1 text-xs font-semibold text-[color:var(--pb-berry-deep)]">Held from cards — no meaning recorded yet. Add a meaning and it joins the queue; a card with no answer is never drilled.</p>
                     )}
-                    {w.example && <p className="text-sm italic text-[#6b5d43]">{w.example}</p>}
-                    {w.etymology && <p className="text-xs text-[#6b5d43]">Origin (source record): {w.etymology}</p>}
+                    {w.example && <p className="text-sm italic text-[color:var(--pb-ink-3)]">{w.example}</p>}
+                    {w.etymology && <p className="text-xs text-[color:var(--pb-ink-3)]">Origin (source record): {w.etymology}</p>}
                     {vocabEdit?.id === w.id ? (
                       <div className="mt-2">
                         <label className={labelCls} htmlFor={`vocab-meaning-${w.id}`}>Meaning for {w.word}</label>
@@ -597,7 +598,7 @@ export default function Phrasebook() {
                           </button>
                           <button type="button" className={btnQuiet} onClick={() => setVocabEdit(null)}>Cancel</button>
                         </div>
-                        <p className="mt-1 text-xs text-[#6b5d43]">Changing a meaning resets its level and review counts — mastered is earned on the current wording.</p>
+                        <p className="mt-1 text-xs text-[color:var(--pb-ink-3)]">Changing a meaning resets its level and review counts — mastered is earned on the current wording.</p>
                       </div>
                     ) : (
                       <div className="mt-1 flex flex-wrap gap-3">
@@ -634,17 +635,17 @@ export default function Phrasebook() {
                           <span className="text-xs font-bold">{d.reviews}</span>
                           <div className="w-full rounded-t" style={{
                             height: `${Math.max(4, (d.reviews / max) * 96)}px`,
-                            backgroundColor: d.reviews ? BERRY : '#e4d8ba',
+                            backgroundColor: d.reviews ? BERRY : 'var(--pb-bar)',
                           }} />
-                          <span className="text-[10px] text-[#6b5d43]">{d.day.slice(5)}</span>
+                          <span className="text-[10px] text-[color:var(--pb-ink-3)]">{d.day.slice(5)}</span>
                         </div>
                       );
                     })}
                   </div>
-                  <p className="mt-2 text-xs text-[#6b5d43]">{board.progress.goalBasis}</p>
+                  <p className="mt-2 text-xs text-[color:var(--pb-ink-3)]">{board.progress.goalBasis}</p>
                 </>
               )}
-              {agg && <p className="mt-3 text-xs text-[#6b5d43]">{agg.basis}</p>}
+              {agg && <p className="mt-3 text-xs text-[color:var(--pb-ink-3)]">{agg.basis}</p>}
               <div className="mt-4">{settingsFormEl}</div>
             </div>
 
@@ -661,7 +662,7 @@ export default function Phrasebook() {
                     <input id="calendar-title" className={inputCls} value={calendarForm.title} onChange={(e) => setCalendarForm({ ...calendarForm, title: e.target.value })} required /></span>
                 </div>
                 <button type="submit" disabled={busy} className={`${btnMain} mt-3`} style={{ backgroundColor: BERRY }}>Add review to Calendar</button>
-                <p className="mt-1 text-xs text-[#6b5d43]">Server-confirmed and deduped by date + title. In-app only — no push reminder is claimed.</p>
+                <p className="mt-1 text-xs text-[color:var(--pb-ink-3)]">Server-confirmed and deduped by date + title. In-app only — no push reminder is claimed.</p>
               </form>
 
               <div className={`${panel} p-4`}>
@@ -671,7 +672,7 @@ export default function Phrasebook() {
                 <textarea id="phrase-import" className={inputCls} rows={4} value={importText} onChange={(e) => setImportText(e.target.value)}
                   placeholder={'sourceText,targetText\nPlease,Por favor'} />
                 <button type="button" disabled={busy} className={`${btnQuiet} mt-2`} onClick={doImport}>Import phrases in pencil</button>
-                <p className="mt-1 text-xs text-[#6b5d43]">Imported phrases stay suggested until you confirm and ink each one.</p>
+                <p className="mt-1 text-xs text-[color:var(--pb-ink-3)]">Imported phrases stay suggested until you confirm and ink each one.</p>
                 <p className="mt-4 text-sm">
                   Elsewhere: <Link className="underline" href="/lenses/messages">Messages partner practice</Link> (link only — nobody is contacted from here) ·{' '}
                   <Link className="underline" href="/lenses/education">Reading Room</Link> (link only) ·{' '}
@@ -682,7 +683,7 @@ export default function Phrasebook() {
           </section>
         )}
 
-        <footer className="mt-8 border-t border-[#d9cba6] pt-3 text-xs text-[#4a3f2c]">
+        <footer className="mt-8 border-t border-[color:var(--pb-line)] pt-3 text-xs text-[color:var(--pb-ink-4)]">
           <p>
             Not built / unsurfaced, named: text sentiment/morphology/frequency analysis panels, points/badges/streak
             gamification, generated word lists or IPA, native-speaker audio recordings (device voice only, labelled),

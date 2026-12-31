@@ -1,0 +1,63 @@
+/* Language — the Phrasebook. Lens-only tokens.
+   Day: onionskin paper, sepia ink, berry for what you have inked.
+   Night: the phrasebook read by lamplight; berry warms to rose. */
+.pb-root {
+  --pb-paper: #f7f1df;
+  --pb-card: #fffdf4;
+  --pb-field: #ffffff;
+  --pb-bar: #e4d8ba;
+  --pb-ink: #1c1917;
+  --pb-ink-2: #5f594f;
+  --pb-ink-3: #6b5d43;
+  --pb-ink-4: #4a3f2c;
+  --pb-brown: #8a7350;
+  --pb-mute: #8a8378;
+  --pb-hint: #97876a;
+  --pb-line: #d9cba6;
+  --pb-line-2: #bfae8a;
+  --pb-berry: #9d174d;
+  --pb-berry-deep: #6d1036;
+  --pb-on-berry: #ffffff;
+  --pb-err-bg: #fbeae7;
+  --pb-err-line: #8c2f24;
+  --pb-err-ink: #6e2118;
+  --pb-rule: rgba(120, 100, 70, 0.10);
+  --pb-blush: rgba(157, 23, 77, 0.06);
+  --pb-stack-1: rgba(217, 203, 166, 0.55);
+  --pb-stack-2: rgba(217, 203, 166, 0.45);
+  --pb-stack-3: rgba(217, 203, 166, 0.35);
+  --pb-shadow: rgba(80, 60, 30, 0.13);
+  --pb-shadow-2: rgba(80, 60, 30, 0.16);
+  --pb-shadow-3: rgba(80, 60, 30, 0.25);
+  color-scheme: light;
+}
+html:not(.light) .pb-root {
+  --pb-paper: #14110d;
+  --pb-card: #1c1813;
+  --pb-field: #231e17;
+  --pb-bar: #2f281c;
+  --pb-ink: #f1e9d6;
+  --pb-ink-2: #c9bfa9;
+  --pb-ink-3: #bba98a;
+  --pb-ink-4: #d8c9a8;
+  --pb-brown: #c2a679;
+  --pb-mute: #9a9282;
+  --pb-hint: #857760;
+  --pb-line: #3a3224;
+  --pb-line-2: #4d432f;
+  --pb-berry: #f06a9c;
+  --pb-berry-deep: #f8a3c2;
+  --pb-on-berry: #2a0614;
+  --pb-err-bg: #34160f;
+  --pb-err-line: #c2503f;
+  --pb-err-ink: #f8c8bf;
+  --pb-rule: rgba(241, 233, 214, 0.05);
+  --pb-blush: rgba(240, 106, 156, 0.06);
+  --pb-stack-1: rgba(58, 50, 36, 0.75);
+  --pb-stack-2: rgba(58, 50, 36, 0.6);
+  --pb-stack-3: rgba(58, 50, 36, 0.45);
+  --pb-shadow: rgba(0, 0, 0, 0.4);
+  --pb-shadow-2: rgba(0, 0, 0, 0.45);
+  --pb-shadow-3: rgba(0, 0, 0, 0.55);
+  color-scheme: dark;
+}
