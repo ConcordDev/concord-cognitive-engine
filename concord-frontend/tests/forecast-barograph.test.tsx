@@ -132,3 +132,21 @@ describe('Forecast Barograph', () => {
     for (const call of lensRun.mock.calls) expect(call[0]).toMatchObject({ domain: 'forecast', inlineError: true });
   });
 });
+
+describe('saved place removal asks first', () => {
+  it('Remove opens an inline ask; Keep cancels; Remove place deletes', async () => {
+    render(<Barograph />);
+    await screen.findByText(/Composed outlook for/);
+    fireEvent.click(screen.getByRole('button', { name: 'Real Weather' }));
+    const row = (await screen.findByText('Home field')).closest('p') as HTMLElement;
+    const { within } = await import('@testing-library/react');
+    fireEvent.click(within(row).getByRole('button', { name: 'Remove' }));
+    const deletes = () => lensRun.mock.calls.filter(([s]: any[]) => s?.action === 'baroPlaceDelete').length;
+    expect(deletes()).toBe(0);
+    fireEvent.click(within(screen.getByRole('alertdialog', { name: 'Remove Home field?' })).getByRole('button', { name: 'Keep' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    fireEvent.click(within(row).getByRole('button', { name: 'Remove' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove place' }));
+    await vi.waitFor(() => expect(deletes()).toBe(1));
+  });
+});

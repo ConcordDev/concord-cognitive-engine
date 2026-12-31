@@ -803,7 +803,16 @@ export default function Barograph() {
                   <p key={p.id} className="mt-2 flex flex-wrap items-center gap-2 text-sm">
                     <strong>{p.name}</strong> <span className="text-xs text-[color:var(--bo-ink-3)]">{p.lat}, {p.lon}</span>
                     <button type="button" className={`${btnLink} ml-auto`} onClick={() => fetchReal(p.lat, p.lon, p.name)}>Fetch</button>
-                    <button type="button" disabled={busy} className={btnLink} onClick={() => act(() => run('baroPlaceDelete', { placeId: p.id }))}>Remove</button>
+                    {confirmRemove === `place:${p.id}` ? (
+                      <span role="alertdialog" aria-label={`Remove ${p.name}?`} className="flex items-center gap-2 text-xs">
+                        Remove {p.name}? Its snapshots and observations stay archived.
+                        <button type="button" disabled={busy} className={btnLink}
+                          onClick={() => act(() => run('baroPlaceDelete', { placeId: p.id })).then(() => setConfirmRemove(''))}>Remove place</button>
+                        <button type="button" className={btnLink} onClick={() => setConfirmRemove('')}>Keep</button>
+                      </span>
+                    ) : (
+                      <button type="button" disabled={busy} className={btnLink} onClick={() => setConfirmRemove(`place:${p.id}`)}>Remove</button>
+                    )}
                   </p>
                 ))}
               </form>
