@@ -27,6 +27,7 @@ import {
   calendarDateKey, formatDateKey, profileTimeZone, resolveCalendarTimeZone, shiftDateKey,
 } from '@/lib/calendar-date';
 import { cn } from '@/lib/utils';
+import { CrisisCard } from '@/components/mental-health/CrisisCard';
 
 interface MediaItem { id?: string; kind: string; url: string; caption?: string; source?: string }
 interface Entry {
@@ -119,6 +120,9 @@ export default function FiveYearDiary() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // The server runs the shared risk check on every save; when it flags the
+  // words, the entry is already saved and this card offers support.
+  const [risk, setRisk] = useState(false);
 
   // editor
   const [editId, setEditId] = useState<string | null>(null);
@@ -222,6 +226,7 @@ export default function FiveYearDiary() {
       : await diaryRun('entry-create', payload);
     setSaving(false);
     if (!r.data?.ok) { setError(diaryWords(r.data?.error, 'Could not save. Your draft is still on this device.')); return; }
+    if ((r.data?.result as { riskFlag?: boolean } | undefined)?.riskFlag === true) setRisk(true);
     const when = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
     resetEditor(true);
     setSavedAt(when);
@@ -446,6 +451,7 @@ export default function FiveYearDiary() {
 
         {error && <p role="alert" className="mb-3 rounded-lg bg-red-50 px-4 py-2.5 text-sm text-red-900">{error}</p>}
         {notice && <p aria-live="polite" className="mb-3 rounded-lg bg-[#eef0e2] px-4 py-2.5 text-sm text-[#43552f]">{notice}</p>}
+        {risk && <div className="mb-4"><CrisisCard onDismiss={() => setRisk(false)} /></div>}
         {loading && <p className="flex items-center gap-2 py-10 text-[#7a6f5c]"><Loader2 className="h-4 w-4 animate-spin" /> Opening your diary…</p>}
 
         {!loading && room === 'today' && page && (

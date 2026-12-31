@@ -77,6 +77,32 @@ describe('Five-Year Diary', () => {
     expect(await findByText(/inked into the \d{4} slot/)).toBeTruthy();
   });
 
+  it('a save the server flags for risk shows the crisis card, and the entry stays saved', async () => {
+    setup();
+    const base = lensRun.getMockImplementation();
+    lensRun.mockImplementation((spec: { action?: string } | string, ...rest: unknown[]) =>
+      typeof spec === 'object' && spec.action === 'entry-create'
+        ? Promise.resolve({ data: { ok: true, result: { entry: { id: 'e-risk' }, riskFlag: true } } })
+        : base(spec, ...rest));
+    const { findByText, getByLabelText, getAllByRole, queryByText } = render(<FiveYearDiary />);
+    await findByText('TEST last year line');
+    expect(queryByText(/988/)).toBeNull();
+    fireEvent.change(getByLabelText('Diary entry'), { target: { value: 'TEST everything feels hopeless lately' } });
+    fireEvent.click(getAllByRole('button', { name: /Save entry/ })[0]);
+    expect((await findByText(/988 Suicide and Crisis Lifeline/))).toBeTruthy();
+    expect(await findByText(/inked into the \d{4} slot/)).toBeTruthy();
+  });
+
+  it('a save without a risk flag shows no crisis card', async () => {
+    setup();
+    const { findByText, getByLabelText, getAllByRole, queryByText } = render(<FiveYearDiary />);
+    await findByText('TEST last year line');
+    fireEvent.change(getByLabelText('Diary entry'), { target: { value: 'TEST a calm day' } });
+    fireEvent.click(getAllByRole('button', { name: /Save entry/ })[0]);
+    expect(await findByText(/inked into the \d{4} slot/)).toBeTruthy();
+    expect(queryByText(/988 Suicide and Crisis Lifeline/)).toBeNull();
+  });
+
   it('import goes through diaryRun inlineError like every diary call (AUDIT-1 P2-2)', async () => {
     setup();
     const { findByText, container } = render(<FiveYearDiary />);
