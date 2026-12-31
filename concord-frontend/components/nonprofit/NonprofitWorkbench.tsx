@@ -39,7 +39,7 @@ type WBTab = 'crm' | 'recurring' | 'comms' | 'receipts' | 'pages' | 'volunteers'
 
 interface Gift { id: string; amount: number; at: string; fund: string; campaign: string; method: string; receiptIssued: boolean; ackSent: boolean; recordedManually?: boolean; paymentLabel?: string }
 interface Pledge { id: string; amount: number; frequency: string; status: string; paid: number; payments: number; nextDue: string; fund: string; donorId?: string; donorName?: string }
-interface Comm { id: string; kind: string; channel: string; subject: string; body: string; sentAt: string | null; status?: 'sent' | 'not_sent'; reason?: string | null }
+interface Comm { id: string; kind: string; channel: string; subject: string; body: string; sentAt: string | null; status?: 'sent' | 'not_sent' | 'sending'; reason?: string | null }
 interface Donor {
   id: string; name: string; email: string; phone: string; address: string; type: string; notes: string;
   gifts: Gift[]; comms: Comm[]; pledges: Pledge[];

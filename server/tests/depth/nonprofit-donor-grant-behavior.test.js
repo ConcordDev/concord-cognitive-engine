@@ -44,10 +44,11 @@ describe("nonprofit.impact-report", () => {
 });
 
 describe("nonprofit.send-acknowledgment", () => {
-  it("queues a thank-you and records the channel", async () => {
+  it("records the channel and claims nothing sent or queued (lens 26)", async () => {
     const r = await lensRun("nonprofit", "send-acknowledgment", { data: { name: "Bob", amount: 300, email: "b@x.com" } });
     assert.equal(r.ok, true);
-    assert.equal(r.result.acknowledged, true);
+    assert.equal(r.result.acknowledged, false);
+    assert.equal(r.result.queued, false);
     assert.equal(r.result.channel, "email");
     assert.match(r.result.message, /Bob/);
   });
