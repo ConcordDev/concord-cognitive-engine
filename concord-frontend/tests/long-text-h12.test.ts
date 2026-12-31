@@ -30,7 +30,9 @@ describe('H12 long text', () => {
   });
   it('the server bound the cap mirrors still exists', () => {
     const server = readFileSync(resolve(__dirname, '../../server/domains/fashion.js'), 'utf8');
-    expect(server).toMatch(/fsClean\(params\.name, 120\)/); // outfits + capsules
+    // Outfits + capsules: the bound now sits in strict validation
+    // (fsStrict refuses an over-long name in words instead of trimming it).
+    expect(server).toMatch(/fsStrict\(params\.name, 120, "(Outfit|Capsule) name"\)/);
     expect(server).toMatch(/fsClean\(params\.name, 200\)/); // wardrobe items (BOUNDS.TITLE)
   });
 });
