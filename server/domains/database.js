@@ -1392,7 +1392,7 @@ export default function registerDatabaseActions(registerLensAction) {
   }
   function dbLiteralContent(lit) {
     const t = lit.text;
-    let m = t.match(/^q'[\[({<]([\s\S]*)[\])}>]'$/i)
+    let m = t.match(/^q'[[({<]([\s\S]*)[\])}>]'$/i)
       || t.match(/^q'[^A-Za-z0-9\s]([\s\S]*)[^A-Za-z0-9\s]'$/i)
       || t.match(/^(\$[A-Za-z_][A-Za-z0-9_]*\$|\$\$)([\s\S]*)\1$/)
       || t.match(/^(?:U&|[NEBX])?'([\s\S]*)'$/i)
@@ -1404,7 +1404,7 @@ export default function registerDatabaseActions(registerLensAction) {
   function dbMaskLiteralText(lit) {
     const t = lit.text;
     let m;
-    if ((m = t.match(/^(q'[\[({<])[\s\S]*([\])}>]')$/i))) return `${m[1]}[masked]${m[2]}`;
+    if ((m = t.match(/^(q'[[({<])[\s\S]*([\])}>]')$/i))) return `${m[1]}[masked]${m[2]}`;
     if ((m = t.match(/^(q'[^A-Za-z0-9\s])[\s\S]*([^A-Za-z0-9\s]')$/i))) return `${m[1]}[masked]${m[2]}`;
     if ((m = t.match(/^(\$[A-Za-z_][A-Za-z0-9_]*\$|\$\$)[\s\S]*(\$[A-Za-z_][A-Za-z0-9_]*\$|\$\$)$/))) return `${m[1]}[masked]${m[2]}`;
     if ((m = t.match(/^((?:U&|[NEBX])?')[\s\S]*(')$/i))) return `${m[1]}[masked]${m[2]}`;
@@ -1802,7 +1802,7 @@ export default function registerDatabaseActions(registerLensAction) {
         (m, scheme, token, host) => (/[0-9]/.test(token) && /[A-Za-z]/.test(token))
           || (token.length >= 16 && /[-_.~%]/.test(token))
           ? `${scheme}[masked]@${host}` : m)
-      .replace(/(^|[^\w@.\/-])(\/{1,4})?(?!(?:mailto|tel|sms|callto|skype):)((?:[A-Za-z_][\w.+-]*@[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+)|[A-Za-z_][\w.+-]*)(?::|%3a)(?![/\s])([^\s"<>]+)@(tcp\([^)]*\)|\[[^\]]+\](?::\d+)?|[A-Za-z0-9_\-\u0080-\uFFFF]+(?:\.[A-Za-z0-9_\-\u0080-\uFFFF]+)*\.?(?::\d+)?)(?=[/?#\s'"<>)\]},;]|$)/gi,
+      .replace(/(^|[^\w@./-])(\/{1,4})?(?!(?:mailto|tel|sms|callto|skype):)((?:[A-Za-z_][\w.+-]*@[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+)|[A-Za-z_][\w.+-]*)(?::|%3a)(?![/\s])([^\s"<>]+)@(tcp\([^)]*\)|\[[^\]]+\](?::\d+)?|[A-Za-z0-9_\-\u0080-\uFFFF]+(?:\.[A-Za-z0-9_\-\u0080-\uFFFF]+)*\.?(?::\d+)?)(?=[/?#\s'"<>)\]},;]|$)/gi,
         "$1$2$3:[masked]@$5")
       // CVS pserver authority (:pserver:bob:pw@host:/repo) and
       // HTTP Digest response="…" (pass 8): the password/response
@@ -1822,7 +1822,7 @@ export default function registerDatabaseActions(registerLensAction) {
     // naming a sensitive label masks the value attr); signed-URL
     // query params (X-Amz-Signature=, Azure SAS sig=, and any
     // sensitive-named param) while benign params keep.
-    out = out.replace(/\b(IDENTIFIED\s+(?:WITH\s+[A-Za-z_][\w-]*\s+(?:BY|AS)|VIA\s+[A-Za-z_][\w-]*\s+(?:USING|AS|BY)|BY)\s+(?:VALUES\s+|PASSWORD\s*)?)('(?:[^'\\]|''|\\.)*'|"(?:[^"]|"")*"|\([^)]*\)|[^\s,;\)]+)/gi,
+    out = out.replace(/\b(IDENTIFIED\s+(?:WITH\s+[A-Za-z_][\w-]*\s+(?:BY|AS)|VIA\s+[A-Za-z_][\w-]*\s+(?:USING|AS|BY)|BY)\s+(?:VALUES\s+|PASSWORD\s*)?)('(?:[^'\\]|''|\\.)*'|"(?:[^"]|"")*"|\([^)]*\)|[^\s,;)]+)/gi,
       // Oracle IDENTIFIED BY VALUES 'hash' masks the hash literal;
       // IDENTIFIED BY RANDOM PASSWORD names no secret and keeps.
       (m, head, value) => /^RANDOM$/i.test(value) ? m
@@ -2214,7 +2214,7 @@ export default function registerDatabaseActions(registerLensAction) {
       (m, head, value) => `${head}${dbMaskLiteral(value)}`);
     out = out.replace(/\b(username\s+\S+\s+(?:secret|password)\s+(?:(?:sha512|sha256|md5|bcrypt|0|5|7|8|9)\s+)?)(?!--)('[^']*'|"[^"]*"|[^\s'"]+)/gi,
       (m, head, value) => `${head}${dbMaskLiteral(value)}`);
-    out = out.replace(/\b(set\s+(?:passwd|password)\s+)(?![=\-])('[^']*'|"[^"]*"|[^\s'"]+)/gi,
+    out = out.replace(/\b(set\s+(?:passwd|password)\s+)(?![=-])('[^']*'|"[^"]*"|[^\s'"]+)/gi,
       (m, head, value) => `${head}${dbMaskLiteral(value)}`);
     out = out.replace(/\b(?:pfSsh\.php\s+playback\s+changepassword|vercel\s+env\s+add|restic\b[^\n;]*?\binit|borg\s+init|kanidm\b[^\n;]*?\bset-password)\b[^\n;]*/gi,
       heredoc14);
@@ -2324,7 +2324,7 @@ export default function registerDatabaseActions(registerLensAction) {
     // positional (flag forms keep), ansible-vault encrypt_string
     // <value>, cf/fly login -p, jenkins-cli -auth user:password,
     // age/rage -p and minisign -S heredoc passphrase.
-    out = out.replace(/\b((?:CREATE|ALTER)\s+(?:USER|ROLE)\b[^\n;]*?\bPASSWORD\s+)(?![=])('(?:[^'\\]|''|\\.)*'|"(?:[^"]|"")*"|[^\s,;\)]+)/gi,
+    out = out.replace(/\b((?:CREATE|ALTER)\s+(?:USER|ROLE)\b[^\n;]*?\bPASSWORD\s+)(?![=])('(?:[^'\\]|''|\\.)*'|"(?:[^"]|"")*"|[^\s,;)]+)/gi,
       (m, head, value) => /^(?:RANDOM|LOGIN|NOLOGIN|NULL|EXPIRE|EXPIRED|DISABLE|ENABLE|LOCK|UNLOCK|DEFAULT)$/i.test(value) ? m
         : `${head}${dbMaskLiteral(value)}`);
     out = out.replace(/\b(?:dsadd|dsmod)\b[^\n;]*/gi, (seg) => seg.replace(
@@ -2339,7 +2339,7 @@ export default function registerDatabaseActions(registerLensAction) {
       }
       if (posIdx.length < 2) return seg;
       const key = toks[posIdx[0]].replace(/^["']|["']$/g, "");
-      const sensitiveKey = key.split(/[\/.\-_]+/).filter(Boolean)
+      const sensitiveKey = key.split(/[/.\-_]+/).filter(Boolean)
         .some((part) => dbIsSensitiveLabel(part));
       if (!sensitiveKey) return seg;
       return toks.map((t, i) => (i === posIdx[1] ? "[masked]" : t)).join(" ");
@@ -3072,7 +3072,7 @@ export default function registerDatabaseActions(registerLensAction) {
     // (password: two words …): a sensitive label masks the whole
     // rest of its segment; a benign label recurses into its rest so
     // a nested sensitive assignment still masks.
-    out = out.replace(/(["'`]?)([A-Za-z][A-Za-z0-9_-]*(?:\.[A-Za-z][A-Za-z0-9_-]*)?)\1(\s*:(?!:)\s*)(?![\s'"])((?:[^\n,;\)'"]|'[^']*'|"[^"]*")+)/g,
+    out = out.replace(/(["'`]?)([A-Za-z][A-Za-z0-9_-]*(?:\.[A-Za-z][A-Za-z0-9_-]*)?)\1(\s*:(?!:)\s*)(?![\s'"])((?:[^\n,;)'"]|'[^']*'|"[^"]*")+)/g,
       (m, q, label, op, rest) => {
         if (/rom-file$/i.test(label)) return m;
         if (isKeyPath(label, rest)) return m;
