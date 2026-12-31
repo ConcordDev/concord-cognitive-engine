@@ -36,10 +36,13 @@ async function realSession(request: APIRequestContext) {
   const email = `${uniq}@concord-smoke.test`;
   // A fresh throwaway password per run, made from the run's unique id.
   const password = `Shots-${uniq}-9!`;
-  await request.post(`${BACKEND}/api/auth/register`, {
+  // Sign-up needs a date of birth for the 18+ check; this throwaway test
+  // account uses a fixed adult date, as the other e2e specs do.
+  const reg = await request.post(`${BACKEND}/api/auth/register`, {
     data: { username: uniq, email, password, dateOfBirth: '1990-01-01', _t: Date.now() - 3_500 },
     headers: { 'content-type': 'application/json' },
   });
+  if (!reg.ok()) throw new Error(`Sign-up refused. status=${reg.status()} ${await reg.text()}`);
   const login = await request.post(`${BACKEND}/api/auth/login`, {
     data: { email, password },
     headers: { 'content-type': 'application/json' },
