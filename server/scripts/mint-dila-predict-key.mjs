@@ -7,7 +7,7 @@
 // at boot — see that file's header). Unlike mint-mcp-token.mjs (in-memory
 // only, full "*" scope, dies on restart), this key is:
 //   - durable (row in api_keys, reloaded every boot)
-//   - scoped to ["predict"] only — least privilege. checkScope() in
+//   - scoped to ["predict"] (plus owner powers inside that domain, which its macros need) only — least privilege. checkScope() in
 //     lib/api-keys.js rejects any domain other than "predict", so even if
 //     this key leaked it cannot call trading/economy/admin macros.
 //
@@ -41,7 +41,7 @@ const now = new Date().toISOString();
 
 db.prepare(`
   INSERT INTO api_keys (id, user_id, name, key_hash, key_prefix, scopes, created_at, last_used_at, is_active, status, tier, total_calls)
-  VALUES (?, 'hermes', 'dila-predict-recording-layer', ?, ?, '["predict"]', ?, NULL, 1, 'active', 'free', 0)
+  VALUES (?, 'hermes', 'dila-predict-recording-layer', ?, ?, '["predict","concord:admin"]', ?, NULL, 1, 'active', 'free', 0)
 `).run(id, hash, prefix, now);
 
 db.close();
@@ -54,7 +54,7 @@ console.log(rawKey);
 console.log(banner);
 console.log(`key id:  ${id}`);
 console.log(`user:    hermes`);
-console.log(`scope:   ["predict"]  (rejected for any other domain)`);
+console.log(`scope:   ["predict","concord:admin"]  (rejected for any other domain)`);
 console.log(`durable: yes — survives server restart (loaded from api_keys table)`);
 console.log(banner);
 console.log("Save this as CONCORD_PREDICT_API_KEY in the Dila trader's env.");

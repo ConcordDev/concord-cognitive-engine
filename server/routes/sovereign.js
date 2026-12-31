@@ -115,6 +115,7 @@ export default function createSovereignRouter({ STATE, makeCtx, runMacro, saveSt
    * Sovereign auth middleware. Only SOVEREIGN_USERNAME can access.
    */
   function requireSovereign(req, res, next) {
+    if (req.user?.limitedKey) return res.status(403).json({ ok: false, error: "sovereign access required" });
     const user = req.user?.username || req.user?.handle || req.user?.id || req.session?.user?.username || "";
     const role = req.user?.role || "";
 

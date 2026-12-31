@@ -36,6 +36,7 @@
 import { sanitizeAgentHistory, DONT_INVENT_LINE } from "./chat/agent-history-sanitize.js";
 import { airgapBrowserRefusal } from "./airgap.js";
 import { withAskGrant } from "./mcp-hermes-identity.js";
+import { accountRole } from "./key-power.js";
 import { brainChat, provenanceFrom } from "./byo-router.js";
 import { normalizeToolCall, normalizeCallParams } from "./chat/tool-call-normalize.js";
 import { cockpitFlag } from "./cockpit/flags.js";
@@ -3094,9 +3095,9 @@ export async function runAgentLoop({ db, userId, message, runMacro, lensActions,
   let callerRole = "member";
   let _roleResolved = false;
   try {
-    const roleRow = db.prepare(`SELECT role FROM users WHERE id = ?`).get(userId);
-    if (roleRow?.role) { callerRole = String(roleRow.role); _roleResolved = true; }
-    else if (!roleRow) {
+    const known = accountRole(db, userId, "");
+    if (known) { callerRole = known; _roleResolved = true; }
+    else {
       try { console.warn(`[chat-agent] role lookup: no users row for ${userId} — treating as member`); } catch { /* noop */ }
     }
   } catch (e) {

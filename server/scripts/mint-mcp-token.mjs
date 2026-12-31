@@ -30,7 +30,9 @@
 //
 //   Defaults: --userId is read from --userId arg OR CONCORD_OPERATOR_ID
 //   env var OR error out.
-//   --scopes defaults to "all" (full MCP surface).
+//   --scopes defaults to "all" (full MCP surface), which also carries the account's
+//   owner powers. Any other list makes an ordinary key, whatever the account is:
+//   lib/key-power.js. Add "concord:admin" to a list to keep owner powers with it.
 //
 // Output (to stdout, NEVER logged):
 //   ============================================================
@@ -68,7 +70,7 @@ const USER_ID = STRICT
   : (explicitUserId || 'hermes');
 const LABEL = parseFlag('label', 'dila-sovereign');
 const SCOPES_ARG = parseFlag('scopes', 'all');
-const SCOPES = SCOPES_ARG === 'all' ? [] : SCOPES_ARG.split(',').map((s) => s.trim()).filter(Boolean);
+const SCOPES = SCOPES_ARG === 'all' ? ['*'] : SCOPES_ARG.split(',').map((s) => s.trim()).filter(Boolean);
 
 // ── Guards (operator protocol: refuse to silently mistake) ───────────────
 if (!SECRET) {

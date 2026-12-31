@@ -9,6 +9,8 @@
  * domain must match one of the allowed scopes.
  */
 
+import { keyUser, withoutOwnerPowers } from "../lib/key-power.js";
+import { parseStoredApiKeyScopes } from "../lib/self-serve-api-keys.js";
 import { validateKey, trackUsage, checkScope } from "../lib/api-keys.js"; // no DB import — apiKeyAuth runs at request time when STATE.db is in scope (see resolveDb below)
 
 /**
@@ -155,61 +157,25 @@ export default function apiKeyAuth(options = {}) {
       usageCount: keyRecord.usageCount + 1, // post-increment
     };
 
-    // Also set req.user if not already set (allows downstream auth guards
-    // like requireAuth() to pass when only an API key is provided)
+    // Also set req.user if not already set, so requireAuth() passes with only a key.
+    // The account's owner powers stay behind unless the key was made with the admin
+    // scope (lib/key-power.js). Without a database, a key is an ordinary member.
     if (!req.user) {
-      // Resolve the keyholder's REAL role from the DB instead of
-      // hardcoding 'member'. Pre-2026-08-11 this hardcoded 'member',
-      // which meant a sovereign-role user (e.g. the founder or Dila
-      // per migration 400) authenticating via `Bearer csk_<…>` would
-      // be silently demoted to 'member' — every requireRole check
-      // downstream would then fail. Migration 400 ships with this
-      // patch to restore the original privilege when authenticating
-      // via API key.
-      //
-      // The lookup is intentionally narrow (SELECT role, scopes only)
-      // and falls back to the historical default ('member') only when
-      // the DB is unconfigured (e.g. in an offline unit test). It
-      // never throws — auth failure surfaces through validateKey()
-      // above, not through this lookup.
-      let resolvedRole = "member";
-      let resolvedScopes = keyRecord.scopes;
+      let row = null;
       try {
-        const db = resolveDb();
-        if (db) {
-          const row = db
-            .prepare("SELECT role, scopes FROM users WHERE id = ?")
-            .get(keyRecord.userId);
-          if (row && row.role) {
-            resolvedRole = row.role;
-            if (row.scopes) {
-              try {
-                const parsed = typeof row.scopes === "string"
-                  ? JSON.parse(row.scopes)
-                  : row.scopes;
-                if (Array.isArray(parsed)) resolvedScopes = parsed;
-              } catch {
-                // scope-parse failure: fall through with key's own scopes,
-                // not the user's — keeps the legacy safe default intact.
-              }
-            }
-          }
-        }
-      } catch {
-        // DB lookup threw — keep the hardcoded 'member' default. Auth
-        // still works (sovereign bypasses role checks anyway).
-      }
-      req.user = {
+        row = resolveDb()?.prepare("SELECT role, scopes FROM users WHERE id = ?").get(keyRecord.userId) || null;
+      } catch { /* validateKey() already vouched for the key */ }
+      const account = {
         id: keyRecord.userId,
-        role: resolvedRole,
-        scopes: resolvedScopes,
-        authMethod: "apiKey",
+        role: row?.role || "member",
+        scopes: parseStoredApiKeyScopes(row?.scopes) || keyRecord.scopes,
       };
+      req.user = { ...keyUser(account, keyRecord.scopes), authMethod: "apiKey" };
     }
 
     req.authMethod = "csk_apiKey";
 
-    return next();
+    return req.user.limitedKey ? withoutOwnerPowers(() => next()) : next();
   };
 }
 
