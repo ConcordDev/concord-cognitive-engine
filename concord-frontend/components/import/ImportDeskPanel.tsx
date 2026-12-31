@@ -652,38 +652,40 @@ export function ImportDeskPanel() {
             <p className="text-void-500 text-xs mb-3">
               For Concord backups, JSON/JSONL data files, and ZIP archives.
             </p>
-            <div
-              className={`border-2 border-dashed rounded-lg p-4 text-center transition-colors ${
+            {/* The whole box is the label: a click or tap anywhere opens the picker. */}
+            <div role="region" aria-label="Structured data import: drop backup or data files here, or browse to choose one">
+            <label
+              className={`block border-2 border-dashed rounded-lg p-4 text-center transition-colors focus-within:ring-2 focus-within:ring-neon-blue ${
+                validating ? 'cursor-wait' : 'cursor-pointer'
+              } ${
                 dragActive
                   ? 'border-neon-blue bg-neon-blue/10'
-                  : 'border-void-600 hover:border-void-500'
+                  : 'border-void-600 hover:border-void-500 hover:bg-white/[0.02]'
               }`}
               onDragEnter={handleDrag}
               onDragLeave={handleDrag}
               onDragOver={handleDrag}
               onDrop={handleDrop}
-              role="region"
-              aria-label="Structured data import: drop backup or data files here, or browse to choose one"
+              data-testid="import-structured-drop"
             >
               {validating ? (
-                <Loader2 className="w-8 h-8 mx-auto mb-2 text-neon-blue animate-spin" />
+                <Loader2 className="w-8 h-8 mx-auto mb-2 text-neon-blue animate-spin" aria-hidden />
               ) : (
-                <Upload className={`w-8 h-8 mx-auto mb-2 ${dragActive ? 'text-neon-blue' : 'text-void-500'}`} />
+                <Upload className={`w-8 h-8 mx-auto mb-2 ${dragActive ? 'text-neon-blue' : 'text-void-500'}`} aria-hidden />
               )}
-              <p className="text-void-400 text-sm mb-2">
-                {validating ? 'Validating...' : 'Drop backup or data files here'}
-              </p>
-              <label className="btn-secondary cursor-pointer text-xs">
-                <input
-                  type="file"
-                  aria-label="Choose a backup or data file"
-                  className="block w-full text-xs text-zinc-300 file:mr-2 file:rounded file:border file:border-zinc-700 file:bg-zinc-800 file:px-2 file:py-1 file:text-xs file:text-zinc-100"
-                  accept=".json,.jsonl,.zip"
-                  onChange={handleFileSelect}
-                  disabled={validating}
-                />
-                Browse
-              </label>
+              <span className="block text-void-400 text-sm mb-2">
+                {validating ? 'Validating...' : 'Drop backup or data files here, or click anywhere in this box to choose one'}
+              </span>
+              <span className="btn-secondary inline-block text-xs">Browse</span>
+              <input
+                type="file"
+                aria-label="Choose a backup or data file"
+                className="sr-only"
+                accept=".json,.jsonl,.zip"
+                onChange={handleFileSelect}
+                disabled={validating}
+              />
+            </label>
             </div>
 
             {/* Validation Result */}

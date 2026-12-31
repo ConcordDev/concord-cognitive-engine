@@ -189,6 +189,7 @@ function Editor({ release, onChange, onView, onDeleted, onPublished }: {
   const [signedVersion, setSignedVersion] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [uploads, setUploads] = useState<Upload[]>([]);
+  const [songsOver, setSongsOver] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const files = useRef<HTMLInputElement>(null);
   const cover = useRef<HTMLInputElement>(null);
@@ -381,22 +382,23 @@ function Editor({ release, onChange, onView, onDeleted, onPublished }: {
         </ol>
       )}
       {!out ? (
-        <div
-          className="rounded-xl border-2 border-dashed ln-rule p-5 text-center"
-          onDragOver={(e) => e.preventDefault()}
-          onDrop={(e) => { e.preventDefault(); void addFiles(e.dataTransfer.files); }}
+        // The whole box is the label, so a click or tap anywhere on it opens the picker,
+        // not just the two words. sr-only, not hidden: iOS Safari ignores a programmatic
+        // click on a display:none file input, and the input stays reachable by Tab.
+        <label
+          className={`ln-file-label block cursor-pointer rounded-xl border-2 border-dashed ln-rule p-5 text-center transition-colors hover:bg-[color:var(--ln-accent)]/5 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[color:var(--ln-accent)] ${songsOver ? 'bg-[color:var(--ln-accent)]/10' : ''}`}
+          data-testid="ln-song-drop"
+          onDragOver={(e) => { e.preventDefault(); setSongsOver(true); }}
+          onDragLeave={() => setSongsOver(false)}
+          onDrop={(e) => { e.preventDefault(); setSongsOver(false); void addFiles(e.dataTransfer.files); }}
         >
           <Upload className="mx-auto h-6 w-6 text-[color:var(--ln-muted)]" aria-hidden />
-          <p className="mt-1 text-sm">
-            Drop songs here, or{' '}
-            {/* sr-only, not hidden: iOS Safari ignores a programmatic click on a display:none file input. The label opens the picker. */}
-            <label className="ln-link ln-file-label cursor-pointer font-semibold text-[color:var(--ln-accent)]">
-              choose files
-              <input ref={files} type="file" accept={SONG_ACCEPT} multiple className="sr-only" aria-label="Song files" onChange={(e) => { void addFiles(e.target.files); e.target.value = ''; }} data-testid="ln-song-files" />
-            </label>
-          </p>
-          <p className="text-xs text-[color:var(--ln-muted)]">Tempo, key and loudness are measured on your device when it can. If measuring does not finish, the song still uploads and those numbers stay blank.</p>
-        </div>
+          <span className="mt-1 block text-sm">
+            Drop songs here, or <span className="ln-link font-semibold text-[color:var(--ln-accent)]">choose files</span>
+          </span>
+          <input ref={files} type="file" accept={SONG_ACCEPT} multiple className="sr-only" aria-label="Song files" onChange={(e) => { void addFiles(e.target.files); e.target.value = ''; }} data-testid="ln-song-files" />
+          <span className="block text-xs text-[color:var(--ln-muted)]">Tempo, key and loudness are measured on your device when it can. If measuring does not finish, the song still uploads and those numbers stay blank.</span>
+        </label>
       ) : <p className="text-xs text-[color:var(--ln-muted)]">The songs on a release are fixed once it is out, because people bought exactly these.</p>}
       {uploads.length > 0 && (
         <ul className="mt-3 space-y-1.5" aria-live="polite">
