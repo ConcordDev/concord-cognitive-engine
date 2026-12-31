@@ -1,0 +1,65 @@
+/* Government — the Town Clerk's Vault. Lens-only tokens.
+   Day: archival paper, vault green, brass.
+   Night: the vault after hours; green lightens to jade, brass to gold. */
+.tcv-root {
+  --tcv-paper: #f3edd8;
+  --tcv-card: #fcf8ec;
+  --tcv-card-2: #fbf6e3;
+  --tcv-field: rgba(255, 255, 255, 0.8);
+  --tcv-field-2: rgba(255, 255, 255, 0.7);
+  --tcv-ink: #2b2a22;
+  --tcv-ink-2: #4a4636;
+  --tcv-ink-3: #5c5747;
+  --tcv-mute: #6b6450;
+  --tcv-hint: #8a8168;
+  --tcv-line: #d8cfb4;
+  --tcv-line-2: #c9bc93;
+  --tcv-line-3: #e3d9bc;
+  --tcv-green: #175c3a;
+  --tcv-green-50: rgba(23, 92, 58, 0.5);
+  --tcv-green-40: rgba(23, 92, 58, 0.4);
+  --tcv-green-deep: #1e4630;
+  --tcv-on-green: #ffffff;
+  --tcv-green-wash: #eaf0dc;
+  --tcv-green-wash-2: #ddebd9;
+  --tcv-brass: #b08a3c;
+  --tcv-brass-ink: #7a5a14;
+  --tcv-brass-wash: #f3e3bc;
+  --tcv-brass-wash-70: rgba(243, 227, 188, 0.7);
+  --tcv-label: #e8d9a8;
+  --tcv-stone: #e9e4d2;
+  --tcv-stone-2: #e4e0d2;
+  --tcv-rust: #9c4a2f;
+  color-scheme: light;
+}
+html:not(.light) .tcv-root {
+  --tcv-paper: #121613;
+  --tcv-card: #1a1f1b;
+  --tcv-card-2: #1d231e;
+  --tcv-field: rgba(255, 255, 255, 0.06);
+  --tcv-field-2: rgba(255, 255, 255, 0.05);
+  --tcv-ink: #ece8da;
+  --tcv-ink-2: #cfcab8;
+  --tcv-ink-3: #bcb6a2;
+  --tcv-mute: #a39d87;
+  --tcv-hint: #817c68;
+  --tcv-line: #333a33;
+  --tcv-line-2: #4a5246;
+  --tcv-line-3: #2d332d;
+  --tcv-green: #6fcf9b;
+  --tcv-green-50: rgba(111, 207, 155, 0.5);
+  --tcv-green-40: rgba(111, 207, 155, 0.4);
+  --tcv-green-deep: #0f2a1c;
+  --tcv-on-green: #08170f;
+  --tcv-green-wash: #1d2e22;
+  --tcv-green-wash-2: #223a2a;
+  --tcv-brass: #d9b56a;
+  --tcv-brass-ink: #e8c98a;
+  --tcv-brass-wash: #352b16;
+  --tcv-brass-wash-70: rgba(53, 43, 22, 0.7);
+  --tcv-label: #e8d9a8;
+  --tcv-stone: #262b25;
+  --tcv-stone-2: #22271f;
+  --tcv-rust: #e48b6c;
+  color-scheme: dark;
+}
