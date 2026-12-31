@@ -91,6 +91,32 @@ export const RETAINED_LOGS = Object.freeze([
     extraWhere: "decay_at IS NOT NULL", archive: false, walk: true },
   // observed_at is always set; the sensor's rows have no decay_at or recorded_at.
   { table: "embodied_signal_log", tsColumn: "observed_at", tsKind: "s", keyColumn: "id", envDays: "CONCORD_EMBODIED_SIGNAL_RETENTION_DAYS", defaultDays: 7, archive: false, walk: true },
+  // Written by the world and upkeep jobs whether or not anyone is playing (8 schedule rows per NPC per
+  // day, for one). Each window is well past the furthest back any screen or job reads.
+  { table: "npc_schedules", tsColumn: "generated_at", tsKind: "s", keyColumn: "id", envDays: "CONCORD_NPC_SCHEDULE_RETENTION_DAYS", defaultDays: 3, archive: false, walk: true },
+  { table: "npc_ambition_log", tsColumn: "logged_at", tsKind: "s", keyColumn: "id", envDays: "CONCORD_WORLD_LOG_RETENTION_DAYS", defaultDays: 30, walk: true },
+  { table: "economy_flows", tsColumn: "occurred_at", tsKind: "s", keyColumn: "id", envDays: "CONCORD_WORLD_LOG_RETENTION_DAYS", defaultDays: 30, walk: true },
+  { table: "ecology_imbalance_log", tsColumn: "resolved_at", tsKind: "s", keyColumn: "id", envDays: "CONCORD_WORLD_LOG_RETENTION_DAYS", defaultDays: 30,
+    extraWhere: "resolved_at IS NOT NULL" },
+  { table: "npc_travel_intents", tsColumn: "created_at", tsKind: "s", keyColumn: "id", envDays: "CONCORD_WORLD_LOG_RETENTION_DAYS", defaultDays: 30,
+    extraWhere: "status != 'pending'", walk: true },
+  { table: "faction_strategy_log", tsColumn: "occurred_at", tsKind: "s", keyColumn: "id", envDays: "CONCORD_WORLD_HISTORY_RETENTION_DAYS", defaultDays: 90 },
+  { table: "goddess_dispatches", tsColumn: "composed_at", tsKind: "s", keyColumn: "id", envDays: "CONCORD_WORLD_HISTORY_RETENTION_DAYS", defaultDays: 90, walk: true },
+  // Weather and animal births. What people and NPCs did is kept.
+  { table: "world_consequences", tsColumn: "created_at", tsKind: "ms", keyColumn: "id", envDays: "CONCORD_WORLD_LOG_RETENTION_DAYS", defaultDays: 30,
+    extraWhere: "actor_kind IN ('system', 'world') AND importance < 0.75 AND COALESCE(target_kind, 'creature') = 'creature'", walk: true },
+  // A prediction that ran out a month ago and never came true.
+  { table: "forward_predictions", tsColumn: "expires_at", tsKind: "s", keyColumn: "id", envDays: "CONCORD_WORLD_LOG_RETENTION_DAYS", defaultDays: 30,
+    extraWhere: "realised_at IS NULL" },
+  // What the AI citizens noted down. One counter row per citizen per day; the day is the key.
+  { table: "emergent_observations", tsColumn: "created_at", tsKind: "ms", keyColumn: "id", envDays: "CONCORD_EMERGENT_OBSERVATIONS_RETENTION_DAYS", defaultDays: 60, walk: true },
+  { table: "emergent_idle_daily", tsColumn: "day", tsKind: "text", keyColumn: "day", envDays: "CONCORD_IDLE_COUNTS_RETENTION_DAYS", defaultDays: 30, archive: false, walk: true },
+  // Concord checking its own code.
+  { table: "health_check_log", tsColumn: "checked_at", tsKind: "s", keyColumn: "id", envDays: "CONCORD_SELF_CHECK_RETENTION_DAYS", defaultDays: 30, archive: false },
+  { table: "runtime_workspace_snapshots", tsColumn: "created_at", tsKind: "s", keyColumn: "id", envDays: "CONCORD_SELF_CHECK_RETENTION_DAYS", defaultDays: 30, archive: false, walk: true },
+  { table: "pce_bench_runs", tsColumn: "created_at", tsKind: "s", keyColumn: "id", envDays: "CONCORD_SELF_CHECK_RETENTION_DAYS", defaultDays: 30, archive: false, walk: true },
+  { table: "pce_metrics", tsColumn: "created_at", tsKind: "s", keyColumn: "id", envDays: "CONCORD_SELF_CHECK_RETENTION_DAYS", defaultDays: 30, archive: false, walk: true },
+  { table: "pce_transform_log", tsColumn: "created_at", tsKind: "s", keyColumn: "id", envDays: "CONCORD_SELF_CHECK_RETENTION_DAYS", defaultDays: 30, archive: false, walk: true },
   // Quiet tables: nothing new for a month or more, so this empties them.
   { table: "runtime_execution_ledger", tsColumn: "created_at", tsKind: "s", keyColumn: "id", envDays: "CONCORD_QUIET_TABLES_RETENTION_DAYS", defaultDays: 30, walk: true },
   { table: "dhtp_metrics", tsColumn: "created_at", tsKind: "s", keyColumn: "id", envDays: "CONCORD_QUIET_TABLES_RETENTION_DAYS", defaultDays: 30, walk: true },
@@ -98,6 +124,9 @@ export const RETAINED_LOGS = Object.freeze([
   { table: "creature_affect_trace", tsColumn: "occurred_at", tsKind: "s", keyColumn: "id", envDays: "CONCORD_QUIET_TABLES_RETENTION_DAYS", defaultDays: 30, walk: true },
   { table: "combat_flows", tsColumn: "ts", tsKind: "s", keyColumn: "id", envDays: "CONCORD_QUIET_TABLES_RETENTION_DAYS", defaultDays: 30, walk: true },
 ].map((spec) => Object.freeze(spec)));
+
+/** Not in any migration: made by their feature when it first runs. */
+const LAZY_TABLES = new Set(["emergent_idle_daily"]);
 
 function cutoffFor(tsKind, days, now) {
   const t = now - days * DAY_MS;
@@ -231,10 +260,12 @@ export function capEmbeddings(db, { batchSize = 1000, keep = envNumber("CONCORD_
  * so people's writes get through. Never rejects.
  */
 export async function runLogRetention(db, { archiveRoot, budgetMs = 60_000, now = Date.now(), batchSize = 1000 } = {}) {
+  // Some tables are made by their feature the first time it runs. No table, nothing to clean.
+  const here = new Set(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((t) => t.name));
   const jobs = [
     { name: "npc_conversations:close", step: (n) => { const r = sweepExpiredConversations(db, { limit: n }); return { deleted: 0, closed: r.closed, done: r.closed < n }; } },
     { name: "event_timeline_log", step: (n) => { const r = pruneTimeline(db, { limit: n }); if (!r.ok) throw new Error(r.reason); return r; } },
-    ...RETAINED_LOGS.map((spec) => {
+    ...RETAINED_LOGS.filter((spec) => here.has(spec.table) || !LAZY_TABLES.has(spec.table)).map((spec) => {
       let cursor = 0;
       return { name: `${spec.table}:${spec.defaultDays}d`, step: async (n) => {
         const r = await pruneLog(db, spec, { now, archiveRoot, batchSize: n, maxBatches: 1, cursor });

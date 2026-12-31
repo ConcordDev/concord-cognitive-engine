@@ -39,6 +39,18 @@ describe("the real job list", () => {
     assert.deepEqual(reg.listHeartbeatModules().filter((j) => 14_400 % j.frequency !== 0).map((j) => `${j.id}:${j.frequency}`), []);
   });
 
+  it("jobs that read Concord's own code are marked heavy, so a small machine skips them", () => {
+    const heavy = jobs.filter((j) => j.cost === "cpu").map((j) => j.id).sort();
+    assert.deepEqual(heavy, ["code-substrate-refresh", "detectors-sweep", "pce-improvement-cycle", "reflex-architectural-drift",
+      "reflex-dependency-entropy", "reflex-scaling-pressure", "reflex-unsafe-expansion", "repo-graph-cycle"]);
+  });
+
+  it("the world step runs once: no job repeats it", () => {
+    const ids = jobs.map((j) => j.id);
+    assert.ok(ids.includes("world-kernel"));
+    for (const id of ["superorganism-coordinator", "organ-fleet-tick", "world-organism-tick", "symbiosis-coupling"]) assert.ok(!ids.includes(id), id);
+  });
+
   it("the pairs that hand data over share a tick", () => {
     const by = Object.fromEntries(reg.listHeartbeatModules().map((j) => [j.id, j]));
     for (const [reader, writer] of [["npc-knowledge-bridge", "social-npc-bridge"], ["lattice-breakthrough-pass", "lattice-drift-scan"]]) {

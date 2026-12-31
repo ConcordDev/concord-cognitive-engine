@@ -990,6 +990,7 @@ registerHeartbeat("mission-runtime-cycle", {
 import { runPceImprovementHeartbeat } from "./emergent/pce-improvement-cycle.js";
 registerHeartbeat("pce-improvement-cycle", {
   frequency: 120,
+  cost: "cpu",
   scope: "global",
   handler: () => runPceImprovementHeartbeat({ db: STATE?.db || globalThis._concordDB }),
 });
@@ -997,6 +998,7 @@ registerHeartbeat("pce-improvement-cycle", {
 import { runRepoGraphCycle } from "./emergent/repo-graph-cycle.js";
 registerHeartbeat("repo-graph-cycle", {
   frequency: 60,
+  cost: "cpu",
   scope: "global",
   handler: () => runRepoGraphCycle({ db: STATE?.db || globalThis._concordDB }),
 });
@@ -1043,23 +1045,29 @@ import {
 // Track A — all four reflex-cortex heartbeats monitor the CODEBASE itself
 // (architectural drift, scaling pressure, dependency entropy, unsafe
 // expansion), not any game world. Parent-only.
+// cost "cpu" on these and the other jobs that read Concord's own code: one run holds the server for
+// seconds (code-substrate-refresh: 9.5 s, measured 2026-12-31), so a small machine skips them.
 registerHeartbeat("reflex-architectural-drift", {
   frequency: 360,
+  cost: "cpu",
   handler: runArchitecturalDrift,
   scope: "global",
 });
 registerHeartbeat("reflex-scaling-pressure", {
   frequency: 480,
+  cost: "cpu",
   handler: runScalingPressure,
   scope: "global",
 });
 registerHeartbeat("reflex-dependency-entropy", {
   frequency: 1440,
+  cost: "cpu",
   handler: runDependencyEntropy,
   scope: "global",
 });
 registerHeartbeat("reflex-unsafe-expansion", {
   frequency: 720,
+  cost: "cpu",
   handler: runUnsafeExpansion,
   scope: "global",
 });
@@ -1070,6 +1078,7 @@ registerHeartbeat("reflex-unsafe-expansion", {
 // Track A — scans the repo itself, not any world. Parent-only.
 registerHeartbeat("code-substrate-refresh", {
   frequency: 1440,
+  cost: "cpu",
   scope: "global",
   // Track C — a codebase self-scan, not gameplay/request-critical; harmless
   // to skip a ~6h-cadence tick under real load and pick up next time.
@@ -1204,6 +1213,7 @@ async function runDetectorSweepAndStash({ db, state }) {
 
 registerHeartbeat("detectors-sweep", {
   frequency: 2880,
+  cost: "cpu",
   scope: "global",
   // Track C — the code-quality/security detector suite, not gameplay/
   // request-critical; harmless to skip a ~12h-cadence tick under real load.
@@ -1332,10 +1342,6 @@ registerHeartbeat("consequence-apply-cycle", {
 import { registerWorldKernelHeartbeat } from "./lib/world-kernel.js";
 registerWorldKernelHeartbeat();
 
-// Philosophy → LIVE — superorganism coordinator / organ-fleet / world-organism / symbiosis.
-// Thin loops over existing organs/heartbeats/world-kernel/bridges (F0 holds).
-import { registerOrganismEnforcementHeartbeats } from "./lib/organism-enforcement.js";
-registerOrganismEnforcementHeartbeats();
 
 import { runNpcBuildingAffinityCycle } from "./emergent/npc-building-affinity-cycle.js";
 registerHeartbeat("npc-building-affinity-cycle", {
@@ -42021,6 +42027,8 @@ allowMacro("goals", "config", _ACL_OWNER);
 allowMacro("dtu", "dedupeSweep", _ACL_ADMIN);
 allowMacro("evolution", "dedupe", _ACL_ADMIN);
 allowMacro("system", "promotionTick", _ACL_ADMIN);
+// AI writing over the whole shared library. No screen offers these; members could still call them.
+for (const n of ["dream", "autogen", "evolution", "synthesize"]) allowMacro("system", n, _ACL_ADMIN);
 allowMacro("heartbeat", "tick", _ACL_ADMIN);
 allowMacro("agent", "enable", _ACL_ADMIN);
 allowMacro("agent", "tick", _ACL_ADMIN);

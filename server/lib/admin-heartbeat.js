@@ -8,16 +8,17 @@
 //   POST /api/admin/heartbeat   { enabled: boolean, groups?: string[] }
 //
 // `groups` picks which kinds of job run (lib/heartbeat-groups.js), so they can come back one at a time:
-// { enabled: true, groups: ["feeds"] }, then ["feeds","people"], and so on; "all" means every group.
-// Switching on after a pause without saying which groups holds back "money": payments that came due
-// while the jobs were off would otherwise all go out in the first few minutes.
+// { enabled: true, groups: ["feeds"] }, then ["feeds","people"], and so on; "all" means every group
+// but "parked", which has to be named. Switching on after a pause without saying which groups also holds
+// back "money": payments that came due while the jobs were off would otherwise all go out in the first
+// few minutes.
 //
 // Both behind requireRole("owner","admin","founder") (sovereign passes inside requireRole). The other four
 // background flags (autogen/dream/evolution/synth) stay owner-only. A write clears any watchdog pause record
 // for heartbeatEnabled (an explicit write supersedes the pause), is persisted immediately, and audit-logged.
 
 import { heartbeatOffReason } from "./consolidation-clock.js";
-import { HEARTBEAT_GROUPS, HEARTBEAT_GROUP_NAMES, heartbeatGroupsOff } from "./heartbeat-groups.js";
+import { HEARTBEAT_GROUPS, HEARTBEAT_GROUP_NAMES, HEARTBEAT_GROUPS_HELD_BACK, heartbeatGroupsOff } from "./heartbeat-groups.js";
 
 const groupView = (settings) => {
   const off = heartbeatGroupsOff(settings);
@@ -66,7 +67,7 @@ export function mountAdminHeartbeatRoutes(app, {
         return res.status(400).json({ ok: false, error: "enabled (boolean) required" });
       }
       let groups = req.body?.groups;
-      if (groups === "all") groups = HEARTBEAT_GROUP_NAMES;
+      if (groups === "all") groups = HEARTBEAT_GROUP_NAMES.filter((g) => g !== "parked");
       if (groups !== undefined && (!Array.isArray(groups) || groups.some((g) => !HEARTBEAT_GROUPS[g]))) {
         return res.status(400).json({ ok: false, error: `groups must be "all" or a list of: ${HEARTBEAT_GROUP_NAMES.join(", ")}` });
       }
@@ -74,7 +75,7 @@ export function mountAdminHeartbeatRoutes(app, {
       if (!STATE.settings) STATE.settings = {};
       const previous = STATE.settings.heartbeatEnabled ?? null;
       if (groups) STATE.settings.heartbeatGroupsOff = HEARTBEAT_GROUP_NAMES.filter((g) => !groups.includes(g));
-      else if (enabled && previous === false && !Array.isArray(STATE.settings.heartbeatGroupsOff)) STATE.settings.heartbeatGroupsOff = ["money"];
+      else if (enabled && previous === false && !Array.isArray(STATE.settings.heartbeatGroupsOff)) STATE.settings.heartbeatGroupsOff = [...HEARTBEAT_GROUPS_HELD_BACK];
       STATE.settings.heartbeatEnabled = enabled;
       clearMemoryPause(STATE, ["heartbeatEnabled"]);
       save();

@@ -4,6 +4,7 @@
 // signals, then ticks due missions through F0 dispatchMCP.
 
 import logger from "../logger.js";
+import { shouldPauseHeavyBackground } from "../lib/host-profile.js";
 import {
   findDueMissions,
   spawnAutonomousMissions,
@@ -73,12 +74,13 @@ export async function runMissionRuntimeCycle({ db } = {}) {
   } catch { /* optional */ }
 
   let repoGraph = { ok: true };
-  try {
-    const { ensureRepoIndexFresh } = await import("../lib/runtime/repo-graph.js");
-    repoGraph = await timedStep("ensure_repo_index_fresh", () =>
-      ensureRepoIndexFresh(database)
-    );
-  } catch { /* optional */ }
+  // Reading Concord's own code is heavy; a small machine leaves it out, as it does repo-graph-cycle.
+  if (!shouldPauseHeavyBackground()) {
+    try {
+      const { ensureRepoIndexFresh } = await import("../lib/runtime/repo-graph.js");
+      repoGraph = await timedStep("ensure_repo_index_fresh", () => ensureRepoIndexFresh(database));
+    } catch { /* optional */ }
+  }
 
   let selfImprove = { ok: true, processed: 0 };
   try {

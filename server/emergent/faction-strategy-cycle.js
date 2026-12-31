@@ -38,6 +38,10 @@ function factionStrengthEnabled() { return process.env.CONCORD_FACTION_STRENGTH 
 // player could walk up to and fight in. Kill-switch CONCORD_FACTION_WAR_SPAWN=0.
 function factionWarSpawnEnabled() { return process.env.CONCORD_FACTION_WAR_SPAWN !== "0"; }
 
+// Battles going on at one time, across all worlds. After a long pause every faction is overdue to
+// move, and without a limit they all go to war in the same minute.
+const MAX_ACTIVE_WARS = Math.max(1, Number(process.env.CONCORD_FACTION_WARS_MAX) || 6);
+
 // Wave 4 — the local resolveFactionWorld helper that used to live here was
 // moved to lib/embodied/faction-strategy.js as resolveFactionWorldId (same
 // query, same best-effort/never-invented contract) so the same faction→world
@@ -61,6 +65,7 @@ async function maybeSpawnFactionWarEncounter(db, { factionId, targetId, move, mo
     const fw = await import("../lib/combat/faction-war.js");
     const existing = fw.findActiveWarBetween(db, factionId, targetId);
     if (existing) return { ok: true, warId: existing.id, reused: true };
+    if (fw.countActiveWars(db) >= MAX_ACTIVE_WARS) return { ok: false, reason: "enough_wars" };
     const result = fw.spawnFactionWar(db, {
       sideA: factionId,
       sideB: targetId,

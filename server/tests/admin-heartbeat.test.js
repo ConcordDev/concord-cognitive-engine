@@ -129,9 +129,9 @@ describe("/api/admin/heartbeat", () => {
     assert.equal(saves, 3);
   });
 
-  it("switching on after a pause without naming groups holds back only the money jobs", async () => {
+  it("switching on after a pause without naming groups holds back the money jobs and the parked ones", async () => {
     const r = await call("POST", "admin", { enabled: true });
-    assert.deepEqual(Object.entries(r.body.groups).filter(([, g]) => !g.on).map(([k]) => k), ["money"]);
+    assert.deepEqual(Object.entries(r.body.groups).filter(([, g]) => !g.on).map(([k]) => k), ["money", "parked"]);
     await call("POST", "admin", { enabled: true, groups: "all" });
     await call("POST", "admin", { enabled: false });
     const again = await call("POST", "admin", { enabled: true });

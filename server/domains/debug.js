@@ -1720,25 +1720,26 @@ export default function registerDebugActions(registerLensAction) {
   // per tick; a failure here must never break domain registration.
   try {
     registerHeartbeat("debug-uptime-monitors", {
+      // Not "cpu": it only waits on the network, and a "cpu" job never runs on a small machine or while
+      // nobody is here, which is just when a monitor is wanted.
       frequency: 6,
       scope: "global",
-      lowPriority: true,
-      cost: "cpu",
       handler: async () => {
         const s = getDebugState();
         if (!s) return;
         const now = Date.now();
-        let budget = 20;
+        const due = [];
         for (const [userId, monitors] of s.monitors.entries()) {
           for (const m of monitors) {
-            if (budget <= 0) return;
+            if (due.length >= 20) break;
             if (!m.enabled) continue;
             const last = m.lastCheckedAt ? new Date(m.lastCheckedAt).getTime() : 0;
             if (now - last < m.intervalMinutes * 60000) continue;
-            budget -= 1;
-            await runMonitorCheck(s, userId, m);
+            due.push([userId, m]);
           }
         }
+        // Together, so twenty dead sites cost one 5-second wait, not twenty.
+        await Promise.allSettled(due.map(([userId, m]) => runMonitorCheck(s, userId, m)));
       },
     });
   } catch { /* heartbeat registry unavailable — on-demand checks still work */ }
