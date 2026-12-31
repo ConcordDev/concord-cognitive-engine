@@ -99,6 +99,17 @@ describe('TicklerFile', () => {
     expect(opened).toHaveBeenCalledTimes(1);
   });
 
+  it('a slip made from a diary entry links back to Daily', async () => {
+    const base = lensRun.getMockImplementation()!;
+    lensRun.mockImplementation(async (spec: any) => spec?.action === 'tickler-board'
+      ? { data: { ok: true, result: { ...board, today: { ...board.today, slips: [{ ...slip, id: 'tsk-d', content: 'TEST call the dentist', labels: ['from-diary'], recurring: null, nextDue: null }] } } } }
+      : base(spec));
+    render(<TicklerFile />);
+    await screen.findByText('TEST call the dentist');
+    expect(screen.getByRole('link', { name: 'From your diary' }).getAttribute('href')).toBe('/lenses/daily');
+    expect(screen.queryByText('@from-diary')).toBeNull();
+  });
+
   it('quick-add previews before filing; confirm is the save', async () => {
     render(<TicklerFile />);
     await screen.findByText('TEST water plants');

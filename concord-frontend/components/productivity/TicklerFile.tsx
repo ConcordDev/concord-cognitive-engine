@@ -488,7 +488,10 @@ function Slip({ t, board, act, busy, today, timezone }: any) {
             <span>{dayLabel(t.dueDate)}</span>
             {t.dueState === 'carried' && <span className="rounded bg-[color:var(--tk-chip)] px-1.5 py-0.5">Carried over — filed forward, no fuss</span>}
             {t.projectName && <span className="rounded bg-[color:var(--tk-chip)] px-1.5 py-0.5">{t.projectName}</span>}
-            {(t.labels || []).map((l: string) => <span key={l} className="rounded bg-[color:var(--tk-tab)] px-1.5 py-0.5">@{l}</span>)}
+            {(t.labels || []).map((l: string) => l === 'from-diary'
+              // Slips made from a Daily entry carry this label; it leads back to the diary.
+              ? <Link key={l} href="/lenses/daily" className="rounded bg-[color:var(--tk-accent-soft)] px-1.5 py-0.5 font-medium text-[color:var(--tk-accent-ink)] underline-offset-2 hover:underline">From your diary</Link>
+              : <span key={l} className="rounded bg-[color:var(--tk-tab)] px-1.5 py-0.5">@{l}</span>)}
             <span>P{t.priority}</span>
             {t.recurring && <span>↻ {recurLabel(t.recurring)}</span>}
             {(t.subtasks || []).length > 0 && <span>{t.subtasks.filter((x: any) => x.done).length}/{t.subtasks.length} subtasks</span>}
