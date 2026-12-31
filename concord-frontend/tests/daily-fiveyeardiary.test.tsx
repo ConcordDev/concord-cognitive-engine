@@ -136,6 +136,26 @@ describe('Five-Year Diary', () => {
     }
   });
 
+  it('delete asks in place and only the second press deletes; Keep cancels', async () => {
+    setup();
+    const confirmSpy = vi.spyOn(window, 'confirm');
+    const { findByText, getByRole, queryByText } = render(<FiveYearDiary />);
+    await findByText('TEST last year line');
+    const deleted = () => lensRun.mock.calls.some((c) => c[0]?.action === 'entry-delete');
+    fireEvent.click(getByRole('button', { name: /^Delete the entry from/ }));
+    expect(await findByText(/Delete for good\? There is no undo\./)).toBeTruthy();
+    expect(deleted()).toBe(false);
+    fireEvent.click(getByRole('button', { name: 'Keep' }));
+    expect(queryByText(/Delete for good/)).toBeNull();
+    expect(deleted()).toBe(false);
+    fireEvent.click(getByRole('button', { name: /^Delete the entry from/ }));
+    fireEvent.click(getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(deleted()).toBe(true));
+    expect(lensRun.mock.calls.find((c) => c[0]?.action === 'entry-delete')[0].input.id).toBe('e-old');
+    expect(confirmSpy).not.toHaveBeenCalled();
+    confirmSpy.mockRestore();
+  });
+
   it('settings states hide-on-device is not encryption', async () => {
     setup();
     const { findByText, getByRole, getByText, getAllByText } = render(<FiveYearDiary />);

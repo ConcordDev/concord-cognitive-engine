@@ -125,6 +125,8 @@ export default function FiveYearDiary() {
   // The server runs the shared risk check on every save; when it flags the
   // words, the entry is already saved and this card offers support.
   const [risk, setRisk] = useState(false);
+  // Delete asks in place (no browser dialog) and only the second press deletes.
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   // editor
   const [editId, setEditId] = useState<string | null>(null);
@@ -241,7 +243,7 @@ export default function FiveYearDiary() {
   };
 
   const remove = async (e: Entry) => {
-    if (!window.confirm(`Delete the entry from ${e.date}? This really deletes it.`)) return;
+    setConfirmDeleteId(null);
     const r = await diaryRun('entry-delete', { id: e.id });
     if (!r.data?.ok) { setError(diaryWords(r.data?.error, 'Could not delete.')); return; }
     if (editId === e.id) resetEditor(true);
@@ -373,14 +375,20 @@ export default function FiveYearDiary() {
         {e.location && <span className="inline-flex items-center gap-1"><MapPin className="h-3 w-3" />{e.location} · recorded by you</span>}
         {e.weather && <span>{e.weather} · {e.weatherSource === 'user-recorded' || !e.weatherSource ? 'recorded by you' : `${e.weatherSource}${e.weatherAt ? ` ${e.weatherAt.slice(0, 16).replace('T', ' ')}` : ''}`}</span>}
         {(e.tags || []).map((t) => <span key={t}>#{t}</span>)}
-        {e.source !== 'today' && (
-          <span className="ml-auto inline-flex gap-2">
-            <button type="button" onClick={() => startEdit(e)} className="underline underline-offset-2 hover:text-[color:var(--dy-ink)]">Edit</button>
-            <button type="button" onClick={() => void remove(e)} className="inline-flex items-center gap-1 underline underline-offset-2 hover:text-[color:var(--dy-danger)]">
-              <Trash2 className="h-3 w-3" />Delete
+        {e.source !== 'today' && (confirmDeleteId === e.id ? (
+          <span role="group" aria-label={`Delete the entry from ${e.date}?`} className="ml-auto inline-flex items-center gap-2 rounded-full bg-[color:var(--dy-danger-soft)] py-0.5 pl-3 pr-1 text-[color:var(--dy-danger)]">
+            <span>Delete for good? There is no undo.</span>
+            <button type="button" onClick={() => void remove(e)} className="min-h-[32px] rounded-full bg-[color:var(--dy-danger)] px-3 font-semibold text-[color:var(--dy-paper)]">Delete</button>
+            <button type="button" autoFocus onClick={() => setConfirmDeleteId(null)} className="min-h-[32px] rounded-full px-3 font-medium text-[color:var(--dy-ink)] hover:bg-[color:var(--dy-hover)]">Keep</button>
+          </span>
+        ) : (
+          <span className="ml-auto inline-flex gap-1">
+            <button type="button" onClick={() => startEdit(e)} className="min-h-[32px] rounded-md px-2 underline underline-offset-2 hover:text-[color:var(--dy-ink)]">Edit</button>
+            <button type="button" onClick={() => setConfirmDeleteId(e.id)} aria-label={`Delete the entry from ${e.date}`} className="inline-flex min-h-[32px] items-center gap-1 rounded-md px-2 underline underline-offset-2 hover:text-[color:var(--dy-danger)]">
+              <Trash2 className="h-3 w-3" aria-hidden />Delete
             </button>
           </span>
-        )}
+        ))}
       </div>
       {(e.media || []).length > 0 && (
         <div className="mt-2 flex flex-wrap gap-3">
