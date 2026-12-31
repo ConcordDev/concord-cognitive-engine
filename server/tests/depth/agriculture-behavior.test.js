@@ -66,13 +66,13 @@ describe("agriculture — agronomic calc contracts (exact computed values)", () 
   it("waterSchedule: irrigation gallons = inches × acreage × 27154 at default temp/soil", async () => {
     const r = await lensRun("agriculture", "waterSchedule", {
       data: { fields: [{ fieldId: "f1", name: "Plot A", acreage: 10, soilType: "loam", crop: "corn" }],
-        weatherForecast: [{ date: new Date().toISOString().split("T")[0], highTemp: 80 }] },
+        weatherForecast: [{ date: new Date().toISOString().split("T")[0], highTemp: 80, precipInches: 0 }] },
       params: { daysAhead: 1 },
     });
     const field = r.result.fields[0];
     const day0 = field.schedule[0];
     assert.equal(day0.effectiveNeedInches, 0.3);        // corn 0.3 × tempFactor 1.0 / loam 1.0
-    assert.equal(day0.irrigationNeededInches, 0.3);     // no precip
+    assert.equal(day0.irrigationNeededInches, 0.3);     // explicit 0 precip
     assert.equal(day0.totalGallons, 81462);             // round(0.3 × 10 × 27154)
     assert.equal(field.activeDays, 1);
   });
@@ -328,9 +328,10 @@ describe("agriculture — rotation + telemetry + maps (wave 12 top-up · exact c
     const ctx = await depthCtx(`agri-ym-${randomUUID()}`);
     // 3 points spread so each lands in its own corner cell. yields 100/200/300.
     // fieldAvg = 200, min 100, max 300. tiers: 300 ≥ 220 high; 100 ≤ 180 low.
+    const fcY = await lensRun("agriculture", "field-create", { params: { name: `YM-${randomUUID()}`, acreage: 80, lat: 41.5, lng: -93.5 } }, ctx);
     const r = await lensRun("agriculture", "yield-map-build", {
       params: {
-        fieldId: "fY", gridCells: 4,
+        fieldId: fcY.result.field.id, gridCells: 4,
         points: [
           { lat: 41.0, lng: -93.0, yieldPerAcre: 100 },
           { lat: 41.5, lng: -93.5, yieldPerAcre: 200 },
@@ -347,7 +348,7 @@ describe("agriculture — rotation + telemetry + maps (wave 12 top-up · exact c
     assert.ok(m.cells.some((c) => c.avgYieldPerAcre === 100 && c.tier === "low"));
 
     const empty = await lensRun("agriculture", "yield-map-build",
-      { params: { fieldId: "fY", points: [] } }, ctx);
+      { params: { fieldId: fcY.result.field.id, points: [] } }, ctx);
     assert.equal(empty.result.ok, false);
     assert.match(empty.result.error, /no geo-tagged harvest-monitor points/);
   });
@@ -377,7 +378,7 @@ describe("agriculture — rotation + telemetry + maps (wave 12 top-up · exact c
     assert.match(bad.result.error, /fieldId and product required/);
   });
 
-  it("tank-mix-create: totalCostPerAcre summed; >4 components flagged incompatible", async () => {
+  it("tank-mix-create: totalCostPerAcre summed; compatibility never inferred from count", async () => {
     const ctx = await depthCtx(`agri-mix-${randomUUID()}`);
     const ok = await lensRun("agriculture", "tank-mix-create", {
       params: {
@@ -387,7 +388,8 @@ describe("agriculture — rotation + telemetry + maps (wave 12 top-up · exact c
       },
     }, ctx);
     assert.equal(ok.result.mix.totalCostPerAcre, 8.75);  // 5.5 + 3.25
-    assert.equal(ok.result.mix.compatible, true);        // 2 ≤ 4
+    assert.equal(ok.result.mix.compatible, undefined);   // count is not a compatibility check
+    assert.match(ok.result.mix.compatibility, /not checked/i);
 
     const five = await lensRun("agriculture", "tank-mix-create", {
       params: {
@@ -395,7 +397,7 @@ describe("agriculture — rotation + telemetry + maps (wave 12 top-up · exact c
         components: [{ costPerAcre: 1 }, { costPerAcre: 1 }, { costPerAcre: 1 }, { costPerAcre: 1 }, { costPerAcre: 1 }],
       },
     }, ctx);
-    assert.equal(five.result.mix.compatible, false);     // 5 > 4
+    assert.equal(five.result.mix.compatible, undefined); // still not checked, any count
 
     const bad = await lensRun("agriculture", "tank-mix-create",
       { params: { name: "Empty", components: [] } }, ctx);
@@ -406,10 +408,11 @@ describe("agriculture — rotation + telemetry + maps (wave 12 top-up · exact c
   it("soil-grid-generate: sampleCount = dim² from acres ÷ acresPerSample", async () => {
     const ctx = await depthCtx(`agri-grid-${randomUUID()}`);
     // 40 acres / 2.5 = 16 target → dim = round(sqrt(16)) = 4 → 16 points.
+    const fcG = await lensRun("agriculture", "field-create", { params: { name: `SG-${randomUUID()}`, acreage: 40, lat: 41.05, lng: -93.05 } }, ctx);
     const r = await lensRun("agriculture", "soil-grid-generate", {
       params: {
-        fieldId: "fG", acreage: 40, acresPerSample: 2.5,
-        bounds: { minLat: 41.0, maxLat: 41.1, minLng: -93.1, maxLng: -93.0 },
+        fieldId: fcG.result.field.id, acreage: 40, acresPerSample: 2.5,
+        bounds: { minLat: 41.0482, maxLat: 41.0518, minLng: -93.0524, maxLng: -93.0476 }, // ~40 ac box
       },
     }, ctx);
     assert.equal(r.result.grid.dim, 4);
@@ -421,10 +424,11 @@ describe("agriculture — rotation + telemetry + maps (wave 12 top-up · exact c
 
   it("soil-grid-import-results: matched points apply; averages exact; unmatched counted", async () => {
     const ctx = await depthCtx(`agri-lab-${randomUUID()}`);
+    const fcL = await lensRun("agriculture", "field-create", { params: { name: `SL-${randomUUID()}`, acreage: 10, lat: 41.05, lng: -93.05 } }, ctx);
     const gen = await lensRun("agriculture", "soil-grid-generate", {
       params: {
-        fieldId: "fL", acreage: 10, acresPerSample: 2.5,
-        bounds: { minLat: 41.0, maxLat: 41.1, minLng: -93.1, maxLng: -93.0 },
+        fieldId: fcL.result.field.id, acreage: 10, acresPerSample: 2.5,
+        bounds: { minLat: 41.0491, maxLat: 41.0509, minLng: -93.0512, maxLng: -93.0488 }, // ~10 ac box
       },
     }, ctx);
     // 10/2.5 = 4 → dim 2 → 4 points S1..S4.
@@ -468,7 +472,7 @@ describe("agriculture — rotation + telemetry + maps (wave 12 top-up · exact c
     assert.equal(r.result.totalFields, 2);
     assert.equal(r.result.totalAcres, 150);              // 100 + 50
     assert.equal(r.result.seasonYieldBushels, 18000);
-    assert.equal(r.result.avgYieldPerAcre, 120);         // 18000 / 150
+    assert.equal(r.result.avgYieldPerAcre, 180);         // 18000 / 100 harvested acres
     assert.equal(r.result.grainStored, 6000);
     assert.equal(r.result.grainCapacity, 10000);
     assert.equal(r.result.grainUtilizationPct, 60);      // 6000/10000 × 100
@@ -581,17 +585,17 @@ describe("agriculture — fleet / zone / prescription CRUD (wave 13 · round-tri
   let ctx;
   before(async () => { ctx = await depthCtx(`agri-w13-${randomUUID()}`); });
 
-  it("equipment-add: defaults applied (kind tractor, fuel/def 100, status idle); bad kind coerced; hoursEngine clamped to >= 0", async () => {
+  it("equipment-add: no invented telemetry defaults; bad kind/hours rejected at dispatch", async () => {
     assert.equal((await lensRun("agriculture", "equipment-add", { params: { name: "T", kind: "spaceship" } }, ctx)).error, "invalid_input"); // no silent clamp (validation wave 2)
     assert.equal((await lensRun("agriculture", "equipment-add", { params: { name: "T", hoursEngine: -50 } }, ctx)).error, "invalid_input"); // no silent clamp (validation wave 2)
     const add = await lensRun("agriculture", "equipment-add",
       { params: { name: `Tractor-${randomUUID()}` } }, ctx);
-    assert.equal(add.result.equipment.kind, "tractor");        // omitted kind → default tractor
-    assert.equal(add.result.equipment.fuelLevelPct, 100);
-    assert.equal(add.result.equipment.defLevelPct, 100);
+    assert.equal(add.result.equipment.kind, null);            // omitted kind stays unrecorded (AUDIT-27 pass2)
+    assert.equal(add.result.equipment.fuelLevelPct, null);  // unknown until recorded
+    assert.equal(add.result.equipment.defLevelPct, null);
     assert.equal(add.result.equipment.status, "idle");
-    assert.equal(add.result.equipment.hoursEngine, 0);         // omitted → 0
-    assert.equal(add.result.equipment.speedMph, 0);
+    assert.equal(add.result.equipment.hoursEngine, null);      // omitted → unknown
+    assert.equal(add.result.equipment.speedMph, null);
 
     const valid = await lensRun("agriculture", "equipment-add",
       { params: { name: `Combine-${randomUUID()}`, kind: "combine", hoursEngine: 1200, make: "JD", model: "S780" } }, ctx);
@@ -614,17 +618,20 @@ describe("agriculture — fleet / zone / prescription CRUD (wave 13 · round-tri
     assert.ok(list.result.equipment.some((e) => e.id === a2.result.equipment.id && e.kind === "sprayer"));
   });
 
-  it("equipment-update-telemetry: fuel clamps to 0..100; hoursEngine = max(old,new); idle→working on speed; unknown rejected", async () => {
+  it("equipment-update-telemetry: out-of-range refuses whole; hoursEngine = max(old,new); unknown rejected", async () => {
     const c = await depthCtx(`agri-tel3-${randomUUID()}`);
     const eq = await lensRun("agriculture", "equipment-add",
       { params: { name: `UT-${randomUUID()}`, hoursEngine: 500 } }, c);
     const id = eq.result.equipment.id;
 
-    // fuel over 100 clamps to 100; hoursEngine LOWER than current is ignored (max wins); speed flips status.
+    // out-of-range telemetry refuses whole, changing nothing.
+    const tBad = await lensRun("agriculture", "equipment-update-telemetry",
+      { params: { id, fuelLevelPct: 130, defLevelPct: -20 } }, c);
+    assert.equal(tBad.result.ok, false);
     const t1 = await lensRun("agriculture", "equipment-update-telemetry",
-      { params: { id, fuelLevelPct: 130, defLevelPct: -20, hoursEngine: 400, speedMph: 4.5, status: "working", lat: 41.1, lng: -93.2 } }, c);
-    assert.equal(t1.result.equipment.fuelLevelPct, 100);       // clamp high
-    assert.equal(t1.result.equipment.defLevelPct, 0);          // clamp low
+      { params: { id, fuelLevelPct: 90, defLevelPct: 80, hoursEngine: 400, speedMph: 4.5, status: "working", lat: 41.1, lng: -93.2 } }, c);
+    assert.equal(t1.result.equipment.fuelLevelPct, 90);
+    assert.equal(t1.result.equipment.defLevelPct, 80);
     assert.equal(t1.result.equipment.hoursEngine, 500);        // max(500, 400)
     assert.equal(t1.result.equipment.speedMph, 4.5);
     assert.equal(t1.result.equipment.status, "working");
@@ -632,9 +639,9 @@ describe("agriculture — fleet / zone / prescription CRUD (wave 13 · round-tri
 
     // hoursEngine higher than current advances it.
     const t2 = await lensRun("agriculture", "equipment-update-telemetry",
-      { params: { id, hoursEngine: 600, speedMph: -3 } }, c);
+      { params: { id, hoursEngine: 600, speedMph: 0 } }, c);
     assert.equal(t2.result.equipment.hoursEngine, 600);        // max(500, 600)
-    assert.equal(t2.result.equipment.speedMph, 0);             // Math.max(0, -3)
+    assert.equal(t2.result.equipment.speedMph, 0);
 
     const bad = await lensRun("agriculture", "equipment-update-telemetry", { params: { id: "nope" } }, c);
     assert.equal(bad.result.ok, false);
@@ -723,17 +730,20 @@ describe("agriculture — planting / nitrogen / imagery + list reads (wave 13 ·
   let ctx;
   before(async () => { ctx = await depthCtx(`agri-w13b-${randomUUID()}`); });
 
-  it("planting-log: defaults applied (rowSpacing 30, unit seeds/acre); negatives clamped; missing crop rejected", async () => {
+  it("planting-log: unrecorded values stay null; negatives refuse; missing crop rejected", async () => {
     const c = await depthCtx(`agri-plog-${randomUUID()}`);
     const fc = await lensRun("agriculture", "field-create",
       { params: { name: `PLog-${randomUUID()}`, acreage: 80, lat: 41.5, lng: -93.6 } }, c);
     const fId = fc.result.field.id;
+    const pBad = await lensRun("agriculture", "planting-log",
+      { params: { fieldId: fId, crop: "corn", seedingRate: -100 } }, c);
+    assert.equal(pBad.result.ok, false);                        // negatives refuse, never clamp
     const p = await lensRun("agriculture", "planting-log",
-      { params: { fieldId: fId, crop: "corn", variety: "P1197", seedingRate: -100, depthInches: -2, acresPlanted: 80 } }, c);
-    assert.equal(p.result.pass.rowSpacingInches, 30);          // default when not passed
+      { params: { fieldId: fId, crop: "corn", variety: "P1197", acresPlanted: 80 } }, c);
+    assert.equal(p.result.pass.rowSpacingInches, null);        // unrecorded stays unknown
     assert.equal(p.result.pass.seedingRateUnit, "seeds/acre"); // default unit
-    assert.equal(p.result.pass.seedingRate, 0);                // Math.max(0, -100)
-    assert.equal(p.result.pass.depthInches, 0);                // Math.max(0, -2)
+    assert.equal(p.result.pass.seedingRate, null);
+    assert.equal(p.result.pass.depthInches, null);
     assert.equal(p.result.pass.acresPlanted, 80);
     assert.equal(p.result.pass.crop, "corn");
 
@@ -770,8 +780,8 @@ describe("agriculture — planting / nitrogen / imagery + list reads (wave 13 ·
     const plan = await lensRun("agriculture", "nitrogen-plan-create",
       { params: { fieldId: fId, targetLbsPerAcre: 200, crop: "corn" } }, c);
     assert.equal(plan.result.plan.remaining, 200);
-    // default split application = full target preplant
-    assert.ok(plan.result.plan.splitApplications.some((a) => a.timing === "preplant" && a.lbsPerAcre === 200));
+    // default split = full target, timing unrecorded (AUDIT-27: no invented preplant)
+    assert.ok(plan.result.plan.splitApplications.some((a) => a.timing === null && a.lbsPerAcre === 200));
 
     const list = await lensRun("agriculture", "nitrogen-plans", { params: { fieldId: fId } }, c);
     assert.ok(list.result.plans.some((p) => p.id === plan.result.plan.id && p.targetLbsPerAcre === 200));
@@ -781,19 +791,24 @@ describe("agriculture — planting / nitrogen / imagery + list reads (wave 13 ·
     assert.match(bad.result.error, /targetLbsPerAcre > 0 required/);
   });
 
-  it("imagery-attach → imagery-list: attaches with default source/kind; reversed order; missing url rejected", async () => {
+  it("imagery-attach → imagery-list: attaches with null source/kind when unstated; reversed order; missing url rejected", async () => {
     const c = await depthCtx(`agri-img-${randomUUID()}`);
-    const fId = `imf-${randomUUID()}`;
+    const fcI = await lensRun("agriculture", "field-create", { params: { name: `IM-${randomUUID()}`, acreage: 40, lat: 41.5, lng: -93.5 } }, c);
+    const fId = fcI.result.field.id;
     const i1 = await lensRun("agriculture", "imagery-attach",
       { params: { fieldId: fId, url: "https://example.com/a.png", source: "satellite", kind: "ndvi" } }, c);
     assert.equal(i1.result.imagery.source, "satellite");
     assert.equal(i1.result.imagery.kind, "ndvi");
 
-    // invalid source/kind coerced to defaults drone/rgb
-    const i2 = await lensRun("agriculture", "imagery-attach",
+    // invalid source/kind refused (AUDIT-27); absent source/kind stay null (pass2)
+    const bogus = await lensRun("agriculture", "imagery-attach",
       { params: { fieldId: fId, url: "https://example.com/b.png", source: "bogus", kind: "weird" } }, c);
-    assert.equal(i2.result.imagery.source, "drone");
-    assert.equal(i2.result.imagery.kind, "rgb");
+    assert.equal(bogus.result.ok, false);
+    const i2 = await lensRun("agriculture", "imagery-attach",
+      { params: { fieldId: fId, url: "https://example.com/b.png" } }, c);
+    assert.equal(i2.result.imagery.source, null);
+    assert.equal(i2.result.imagery.kind, null);
+    assert.equal(i2.result.imagery.capturedAt, null);
 
     const list = await lensRun("agriculture", "imagery-list", { params: { fieldId: fId } }, c);
     // list reverses insertion order → most-recent (i2) first
@@ -826,10 +841,11 @@ describe("agriculture — list-read macros over their stores (wave 13 · round-t
 
   it("soil-grids-list: generated grid reads back filtered by fieldId, newest first", async () => {
     const c = await depthCtx(`agri-sgl-${randomUUID()}`);
-    const fId = `sgf-${randomUUID()}`;
+    const fcS = await lensRun("agriculture", "field-create", { params: { name: `SGL-${randomUUID()}`, acreage: 10, lat: 41.05, lng: -93.05 } }, c);
+    const fId = fcS.result.field.id;
     const g = await lensRun("agriculture", "soil-grid-generate", {
       params: { fieldId: fId, acreage: 10, acresPerSample: 2.5,
-        bounds: { minLat: 41.0, maxLat: 41.1, minLng: -93.1, maxLng: -93.0 } },
+        bounds: { minLat: 41.0491, maxLat: 41.0509, minLng: -93.0512, maxLng: -93.0488 } }, // ~10 ac box
     }, c);
     const list = await lensRun("agriculture", "soil-grids-list", { params: { fieldId: fId } }, c);
     assert.ok(list.result.grids.some((x) => x.id === g.result.grid.id && x.sampleCount === 4));
@@ -837,7 +853,8 @@ describe("agriculture — list-read macros over their stores (wave 13 · round-t
 
   it("yield-maps-list: built map reads back filtered by fieldId", async () => {
     const c = await depthCtx(`agri-yml-${randomUUID()}`);
-    const fId = `ymf-${randomUUID()}`;
+    const fcM = await lensRun("agriculture", "field-create", { params: { name: `YML-${randomUUID()}`, acreage: 40, lat: 41.5, lng: -93.5 } }, c);
+    const fId = fcM.result.field.id;
     const built = await lensRun("agriculture", "yield-map-build", {
       params: { fieldId: fId, gridCells: 4,
         points: [
