@@ -30,6 +30,7 @@ import { registerLensExportProvider } from "../lib/lens-export.js";
 
 const BRIEFING_DEFAULTS = {
   userWaitMs: 8000,           // max time a user request waits for the shared GDELT fetch (then reason "warming")
+  userWaitWithRssMs: 1200,    // the same, when RSS headlines are already cached and can be shown now
   briefingBudgetMs: 8000,     // daily-briefing budget for the GDELT sections
   briefingTotalMs: 9000,      // daily-briefing hard ceiling for the whole handler
   llmClosingMs: 2500,         // cap on the optional LLM closing sentence
@@ -67,13 +68,13 @@ function raceTimeout(promise, ms, fallback) {
 // they get the honest { status:"unavailable", reason:"warming" } shape while the SAME
 // in-flight request keeps running and fills the cache (feed-cache coalesces; there is no
 // duplicate upstream call). grounding.discoverCoverage may wait the source's full timeout.
-async function getGdeltArticles(category) {
+async function getGdeltArticles(category, waitMs = gdelt.userWaitMs) {
   const pending = getGdeltCategory(category).then((r) => ({ ...r, cachedAt: r.stale ? r.fetchedAt : null }));
   const warming = {
     articles: [], status: "unavailable", stale: false, fetchedAt: null, lastOkAt: null,
     reason: "warming", degradedReason: "warming", cachedAt: null,
   };
-  return raceTimeout(pending, gdelt.userWaitMs, warming);
+  return raceTimeout(pending, waitMs, warming);
 }
 
 export default function registerNewsActions(registerLensActionOuter) {
@@ -689,9 +690,10 @@ export default function registerNewsActions(registerLensActionOuter) {
     const cursor = hasCursor ? Math.max(0, Math.floor(Number(params.cursor)) || 0) : 0;
 
     ensureNewsRssSource();
-    const g = hasCursor ? null : await getGdeltArticles(key);
-    const gp = await getGdeltPool(key);
     const rss = await getNewsRssPool(key);
+    const g = hasCursor ? null
+      : await getGdeltArticles(key, rss.items.length ? Math.min(gdelt.userWaitWithRssMs, gdelt.userWaitMs) : gdelt.userWaitMs);
+    const gp = await getGdeltPool(key);
 
     // Merge: RSS first (it names the real outlet and may carry a snippet), then GDELT; dedupe by
     // the repo dedup hash AND canonical title so the same story from both doesn't show twice.
