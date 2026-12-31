@@ -439,8 +439,13 @@ describe("lens-export (Q79)", () => {
     registerInheritance(() => {});
     const estate = await collectLensExport({ runMacro, domain: "inheritance", ctx: { actor: { userId: "u1" } } });
     const estateText = JSON.stringify(estate.artifacts);
-    assert.ok(estateText.includes("Mira"), "caller estate is in the file");
-    assert.ok(estateText.includes("Will of u1"));
+    // AUDIT-2: inheritance export is the sanitized provider row only —
+    // the estate is in the file, beneficiary names are withheld, and
+    // the raw state leg never rides beside it.
+    assert.equal(estate.artifacts.length, 1, "caller estate is in the file as one sanitized row");
+    assert.equal(estate.artifacts[0].type, "estate");
+    assert.ok(!estateText.includes("Mira"), "beneficiary name withheld on the box basis");
+    assert.ok(estateText.includes("Will of u1"), "will metadata (title) still exports");
     assert.ok(!estateText.includes("Secret heir"));
 
     const { default: registerAchievements } = await import("../domains/achievements.js");
