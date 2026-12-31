@@ -842,9 +842,9 @@ export default function registerAppmakerActions(registerLensAction) {
         (r) => r.fromTable !== removed.id && r.toTable !== removed.id
       );
       let bindingsRemoved = 0;
-      for (const pg of proj.pages || []) for (const el of pg.elements || []) {
+      for (const pg of proj.pages || []) {for (const el of pg.elements || []) {
         if (el.binding?.kind === "table" && el.binding.refId === removed.id) { delete el.binding; bindingsRemoved++; }
-      }
+      }}
       proj.updatedAt = amNow();
       saveAppState();
       return { ok: true, result: { dataModel: proj.dataModel, bindingsRemoved } };
@@ -1566,9 +1566,9 @@ export default function registerAppmakerActions(registerLensAction) {
       if (idx < 0) return { ok: false, error: "connector_not_found" };
       const [removedConn] = proj.connectors.splice(idx, 1);
       let bindingsRemoved = 0;
-      for (const pg of proj.pages || []) for (const el of pg.elements || []) {
+      for (const pg of proj.pages || []) {for (const el of pg.elements || []) {
         if (el.binding?.kind === "connector" && el.binding.refId === removedConn.id) { delete el.binding; bindingsRemoved++; }
-      }
+      }}
       proj.updatedAt = amNow();
       saveAppState();
       return { ok: true, result: { connectors: proj.connectors, bindingsRemoved } };
@@ -2404,8 +2404,8 @@ export default function registerAppmakerActions(registerLensAction) {
         versions: 0, deployment: "reset to draft (does not travel)",
         unknownBuckets, unknownIgnored: unknownBuckets.length,
       };
-      if (existing) return { ok: true, result: { deduped: true, project: existing, board: kitBoard(s, userId, existing.id), reconcile,
-        note: "Already imported — identical file, no duplicate made." } };
+      if (existing) {return { ok: true, result: { deduped: true, project: existing, board: kitBoard(s, userId, existing.id), reconcile,
+        note: "Already imported — identical file, no duplicate made." } };}
       amList(s.projects, userId).unshift(proj);
       saveAppState();
       return { ok: true, result: { deduped: false, project: proj, board: kitBoard(s, userId, proj.id), reconcile,
