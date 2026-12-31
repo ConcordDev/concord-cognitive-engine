@@ -43,9 +43,12 @@ describe("mining edit controls (FIX-mining-011)", () => {
     assert.equal(call("site-update", ctxB, { id: site.id, name: "Hijack" }).error, "site not found");
   });
 
-  it("drillhole-update edits collar, angles and depth with the add clamps", () => {
+  it("drillhole-update edits collar, angles and depth; out-of-range refused atomic (standing strict, lens 18)", () => {
     const hole = call("drillhole-add", ctxA, { name: "DDH-001", collarX: 1, collarY: 2, collarZ: 3, azimuth: 10, dip: -80, totalDepth: 100 }).result.hole;
-    const upd = call("drillhole-update", ctxA, { id: hole.id, name: "DDH-001A", azimuth: 400, dip: -95, totalDepth: 150 });
+    const bad = call("drillhole-update", ctxA, { id: hole.id, name: "DDH-001A", azimuth: 400, dip: -95, totalDepth: 150 });
+    assert.equal(bad.ok, false);
+    assert.equal(call("drillhole-list", ctxA).result.holes[0].name, "DDH-001", "atomic: name not applied");
+    const upd = call("drillhole-update", ctxA, { id: hole.id, name: "DDH-001A", azimuth: 360, dip: -90, totalDepth: 150 });
     assert.equal(upd.ok, true);
     assert.equal(upd.result.hole.name, "DDH-001A");
     assert.equal(upd.result.hole.azimuth, 360);

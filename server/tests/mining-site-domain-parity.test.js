@@ -30,9 +30,9 @@ describe("mining.site management", () => {
     assert.equal(list.result.sites[0].commodity, "copper");
     assert.equal(call("site-list", ctxB, {}).result.count, 0);
   });
-  it("rejects a nameless site; unknown kind falls back to surface", () => {
+  it("rejects a nameless site; unknown kind refused (standing strict, lens 18)", () => {
     assert.equal(call("site-add", ctxA, {}).ok, false);
-    assert.equal(call("site-add", ctxA, { name: "X", kind: "weird" }).result.site.kind, "surface");
+    assert.equal(call("site-add", ctxA, { name: "X", kind: "weird" }).ok, false);
   });
   it("updates status + production and deletes a site", () => {
     const site = call("site-add", ctxA, { name: "S" }).result.site;

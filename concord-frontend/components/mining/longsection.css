@@ -1,0 +1,49 @@
+/* Mine — the Long Section. Lens-only tokens.
+   Day: survey-grid paper, sepia ink, rust for estimates, malachite for the pick.
+   Night: a lamp-lit core shed; rock strata and assay grades keep their colours. */
+.ls-root {
+  --ls-bg: #e8edf2;
+  --ls-card: #fbf8ef;
+  --ls-field: #ffffff;
+  --ls-row: rgba(255, 255, 255, 0.7);
+  --ls-chip: #efe7d3;
+  --ls-chart-bg: #f2eddd;
+  --ls-ink: #33291b;
+  --ls-on-ink: #f7f2e2;
+  --ls-ink-2: #4a4234;
+  --ls-chart-ink: #3e362a;
+  --ls-line: #6b5b43;
+  --ls-rust: #8a3b12;
+  --ls-steel: #8b93a0;
+  --ls-malachite: #0e7a5f;
+  --ls-on-malachite: #ffffff;
+  --ls-hatch: rgba(138, 59, 18, 0.10);
+  --ls-strata-edge: rgba(107, 91, 67, 0.35);
+  --ls-depth-rule: rgba(74, 66, 52, 0.18);
+  --ls-grid: rgba(80, 100, 130, 0.07);
+  --ls-shadow: 0 2px 0 rgba(107, 91, 67, 0.18);
+  color-scheme: light;
+}
+html:not(.light) .ls-root {
+  --ls-bg: #110f0b;
+  --ls-card: #1a1712;
+  --ls-field: #221e17;
+  --ls-row: rgba(255, 255, 255, 0.05);
+  --ls-chip: #2b261c;
+  --ls-chart-bg: #17140f;
+  --ls-ink: #eee5d0;
+  --ls-on-ink: #17140f;
+  --ls-ink-2: #c8bc9f;
+  --ls-chart-ink: #e2d7bd;
+  --ls-line: #a8946f;
+  --ls-rust: #e08a52;
+  --ls-steel: #7d8794;
+  --ls-malachite: #34c79c;
+  --ls-on-malachite: #0b1712;
+  --ls-hatch: rgba(224, 138, 82, 0.14);
+  --ls-strata-edge: rgba(168, 148, 111, 0.35);
+  --ls-depth-rule: rgba(200, 188, 159, 0.16);
+  --ls-grid: rgba(168, 148, 111, 0.06);
+  --ls-shadow: 0 2px 0 rgba(0, 0, 0, 0.5);
+  color-scheme: dark;
+}

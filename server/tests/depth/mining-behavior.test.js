@@ -236,11 +236,17 @@ describe("mining — drill-holes + intervals round-trip + interval validation (s
       params: { holeId, from: 50, to: 60, lithology: "fresh_ore", assayGrade: 2.5, recovery: 95 },
     }, ctx);
     assert.equal(iv2.ok, true);
-    const iv1 = await lensRun("mining", "drillhole-log-interval", {
+    // An unknown lithology is refused in words, not silently relabelled.
+    const bogus = await lensRun("mining", "drillhole-log-interval", {
       params: { holeId, from: 0, to: 10, lithology: "bogus-litho", assayGrade: 0.3 },
     }, ctx);
+    assert.equal(bogus.ok, false);
+    assert.match(String(bogus.error), /Lithology must be one of/);
+    const iv1 = await lensRun("mining", "drillhole-log-interval", {
+      params: { holeId, from: 0, to: 10, lithology: "host_rock", assayGrade: 0.3 },
+    }, ctx);
     assert.equal(iv1.ok, true);
-    assert.equal(iv1.result.interval.lithology, "host_rock"); // invalid lithology clamps
+    assert.equal(iv1.result.interval.lithology, "host_rock");
     assert.equal(iv1.result.interval.recovery, 100);          // default when omitted
 
     const list = await lensRun("mining", "drillhole-list", {}, ctx);
