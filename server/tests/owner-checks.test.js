@@ -122,7 +122,7 @@ describe("council: secret ballots and an append-only audit", () => {
     assert.deepEqual(asB.votes, {});
     assert.equal(asB.myVote, null);
     assert.equal(asB.votesCast, 1);
-    assert.equal(asB.tally.against, 1);
+    assert.equal(asB.tally, null, "no running tally while the vote is open");
     const audit = JSON.stringify(call("audit-list", B).result.entries);
     assert.equal(audit.includes("oppose"), false);
     assert.equal(audit.includes("A ballot was cast"), true);
@@ -130,15 +130,21 @@ describe("council: secret ballots and an append-only audit", () => {
     assert.deepEqual(Object.keys(vb.result.proposal.voters), ["user_b"]);
   });
 
-  it("nobody can edit or delete an audit row, and the actor can't be forged from the body", () => {
+  it("nobody can type, edit or delete an audit row, and the actor can't be forged from the body", () => {
     call("member-join", A, {});
-    const e = call("audit-append", A, { action: "Noted", details: "x", authorName: "The Chair", actorName: "Someone Else" }).result.entry;
+    // Rows are written by council actions only; even a member cannot type one.
+    const typed = call("audit-append", A, { action: "Noted", details: "x" });
+    assert.equal(typed.ok, false);
+    assert.equal(typed.error, "audit_is_append_only");
+    const p = call("proposal-create", A, { title: "Roof", description: "fix it", authorName: "The Chair", actorName: "Someone Else" }).result.proposal;
+    const e = call("audit-list", A).result.entries.find((x) => x.target === p.id);
+    assert.ok(e, "creating the proposal wrote its own audit row");
     assert.notEqual(e.actor, "The Chair");
     assert.notEqual(e.actor, "Someone Else");
     for (const ctx of [A, B]) {
       assert.equal(call("audit-update", ctx, { id: e.id, details: "rewritten" }).ok, false);
       assert.equal(call("audit-delete", ctx, { id: e.id }).ok, false);
     }
-    assert.equal(call("audit-list", A).result.entries.find((x) => x.id === e.id).details, "x");
+    assert.equal(call("audit-list", A).result.entries.find((x) => x.id === e.id).details, e.details);
   });
 });
