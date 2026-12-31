@@ -669,6 +669,7 @@ describe("government.payments-* (online payment processing)", () => {
       }
       if (u === "https://api.stripe.com/v1/refunds" && opts?.method === "POST") {
         assert.match(String(opts.body), new RegExp(`payment_intent=${piId}`));
+        assert.equal(opts.headers["Idempotency-Key"], `gov-refund-${co.result.payment.id}`);
         assert.match(String(opts.body), /reverse_transfer=true/);
         return { ok: true, json: async () => ({ id: "re_parity", status: "succeeded" }) };
       }

@@ -2129,7 +2129,9 @@ export default function registerGovernmentActions(registerLensAction) {
       const r = await globalThis.fetch("https://api.stripe.com/v1/refunds", {
         method: "POST",
         headers: { Authorization: `Bearer ${stripeSecretKey()}`,
-          "Content-Type": "application/x-www-form-urlencoded" },
+          "Content-Type": "application/x-www-form-urlencoded",
+          // Two presses at once are one refund.
+          "Idempotency-Key": `gov-refund-${payment.id}` },
         body: body.toString(),
       });
       refund = await r.json().catch(() => ({}));
