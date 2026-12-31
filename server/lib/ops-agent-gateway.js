@@ -13,6 +13,16 @@ import { TASK_PROMPTS } from "./prompt-registry.js";
 
 const MAX_KNOWLEDGE_CHARS = 12000;
 const MAX_ANSWER_CHARS = 4000;
+const MAX_ANSWER_TOKENS = 500;
+// Used when a slot has no price set: deliberately high, so an unpriced model
+// is over-counted rather than free.
+const UNPRICED_USD_PER_M = { in: 10, out: 50 };
+
+// Dollars per million tokens equals micro-dollars per token.
+function rate(raw, fallback) {
+  const n = raw === undefined || String(raw).trim() === "" ? NaN : Number(raw);
+  return Number.isFinite(n) && n >= 0 ? n : fallback;
+}
 
 function slotConfig(env, prefix) {
   const provider = String(env[`${prefix}_PROVIDER`] || "").trim();
@@ -28,6 +38,8 @@ function slotConfig(env, prefix) {
     modelId,
     timeoutMs: Number.isFinite(timeoutMs) && timeoutMs > 0
       ? Math.min(Math.floor(timeoutMs), 20000) : 12000,
+    usdInPerM: rate(env[`${prefix}_USD_IN_PER_M`], UNPRICED_USD_PER_M.in),
+    usdOutPerM: rate(env[`${prefix}_USD_OUT_PER_M`], UNPRICED_USD_PER_M.out),
   };
 }
 
@@ -69,6 +81,20 @@ function buildMessages({ business, question, knowledge }) {
   ];
 }
 
+/** Most one call can cost: one token per byte of prompt, full-length answer. */
+function worstMicros(slot, messages) {
+  const bytes = messages.reduce((sum, m) => sum + Buffer.byteLength(m.content) + 16, 0);
+  return bytes * slot.usdInPerM + MAX_ANSWER_TOKENS * slot.usdOutPerM;
+}
+
+/** What a call cost. Unknown (timeout, no usage reported) counts as the most. */
+function callMicros(slot, messages, result) {
+  if (result?.tokensIn > 0) return result.tokensIn * slot.usdInPerM + (result.tokensOut || 0) * slot.usdOutPerM;
+  // The provider answered with an error status, or we never sent the request.
+  if (result && !result.ok && /_[45]\d\d\b|missing_api_key|unknown_provider|no_default_model|blocked_secret|airgap/i.test(String(result.error))) return 0;
+  return worstMicros(slot, messages);
+}
+
 /**
  * Create the answerer injected as opsDeps.answerer. `chat` is
  * injectable for tests; production uses providerChat.
@@ -78,7 +104,7 @@ export function createOpsAgentAnswerer({ env = process.env, chat = providerChat 
     slotConfig(env, "OPS_AGENT_PRIMARY"),
     slotConfig(env, "OPS_AGENT_FALLBACK"),
   ].filter(Boolean);
-  const answerer = async function opsAgentAnswerer({ business, question, knowledge } = {}) {
+  const answerer = async function opsAgentAnswerer({ business, question, knowledge, onCost } = {}) {
     if (!slots.length || !question) return null;
     const messages = buildMessages({ business, question, knowledge });
     for (const slot of slots) {
@@ -91,11 +117,13 @@ export function createOpsAgentAnswerer({ env = process.env, chat = providerChat 
           modelId: slot.modelId,
           baseUrl: slot.baseUrl,
           messages,
-          opts: { temperature: 0.2, maxTokens: 500, timeoutMs: slot.timeoutMs },
+          opts: { temperature: 0.2, maxTokens: MAX_ANSWER_TOKENS, timeoutMs: slot.timeoutMs },
         });
       } catch {
         result = null;
       }
+      // Paid for even when the answer is "I don't know" or unusable.
+      onCost?.(callMicros(slot, messages, result));
       if (!result?.ok) continue;
       const answer = String(result.text || "").trim().slice(0, MAX_ANSWER_CHARS);
       if (!answer) continue;
@@ -107,5 +135,9 @@ export function createOpsAgentAnswerer({ env = process.env, chat = providerChat 
     return null;
   };
   answerer.configured = slots.length > 0;
+  answerer.worstCaseMicros = (input) => {
+    const messages = buildMessages(input);
+    return slots.reduce((sum, slot) => sum + worstMicros(slot, messages), 0);
+  };
   return answerer;
 }
