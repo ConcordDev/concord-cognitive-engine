@@ -72,6 +72,39 @@ describe('Whiteboard Glass Wall', () => {
     expect(ink.points.length).toBe(3);
   });
 
+  it('restoring a version asks in place; only Restore runs it', async () => {
+    const confirmSpy = vi.spyOn(window, 'confirm');
+    render(<GlassWall />);
+    await screen.findByText(/1 boards · 3 elements · 2 stickies/);
+    const restored = () => lensRunMock.mock.calls.some(([spec]: any[]) => spec?.action === 'glass-version-restore');
+    fireEvent.click(screen.getByRole('button', { name: 'Restore v1' }));
+    expect(screen.getByText(/Restore v1\? The current canvas is kept as Before restore\./)).toBeInTheDocument();
+    expect(restored()).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(restored()).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Restore v1' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Restore' }));
+    await waitFor(() => expect(restored()).toBe(true));
+    expect(confirmSpy).not.toHaveBeenCalled();
+    confirmSpy.mockRestore();
+  });
+
+  it('switching boards with unsaved edits asks in place; Keep editing keeps them', async () => {
+    const board2 = { ...board, boards: [boardView, { ...boardView, id: 'board2', title: 'Second board' }] };
+    lensRunMock.mockImplementation((spec: any) =>
+      Promise.resolve({ data: { ok: true, result: spec?.action === 'glass-detail' ? detail : board2 } }));
+    const confirmSpy = vi.spyOn(window, 'confirm');
+    render(<GlassWall />);
+    await screen.findByText(/Saved state matches the server record/);
+    fireEvent.change(screen.getByLabelText('Board title'), { target: { value: 'Onboarding ideas, edited' } });
+    fireEvent.change(screen.getByLabelText('Board'), { target: { value: 'board2' } });
+    expect(screen.getByRole('alertdialog', { name: 'Unsaved edits' })).toHaveTextContent(/Switching boards would discard them/);
+    fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+    expect(screen.getByLabelText('Board title')).toHaveValue('Onboarding ideas, edited');
+    expect(confirmSpy).not.toHaveBeenCalled();
+    confirmSpy.mockRestore();
+  });
+
   it('a tap with the pen draws nothing', async () => {
     render(<GlassWall />);
     await screen.findByText(/1 boards · 3 elements · 2 stickies/);

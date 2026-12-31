@@ -110,6 +110,8 @@ export default function GlassWall() {
   const [nowMs, setNowMs] = useState(Date.now());
   const dragRef = useRef<any>(null);
   // Pen: while on, pointer strokes on the glass become ink elements.
+  const [pendingSwitch, setPendingSwitch] = useState<{ id: string; goRoom: Room } | null>(null);
+  const [askRestore, setAskRestore] = useState<string | null>(null);
   const [penOn, setPenOn] = useState(false);
   const [inkColor, setInkColor] = useState('graphite');
   const strokeRef = useRef<Pt[] | null>(null);
@@ -198,8 +200,10 @@ export default function GlassWall() {
 
   const agg = board.aggregate;
   const allBoards = [...board.boards, ...board.sharedBoards, ...board.sharedWithMe];
-  const selectBoard = async (id: string, goRoom: Room = 'canvas') => {
-    if (dirty && id !== selectedId && !window.confirm('Unsaved edits are only on this glass. Switch boards and discard them?')) return;
+  const selectBoard = async (id: string, goRoom: Room = 'canvas', discardOk = false) => {
+    // Unsaved glass is never dropped silently: ask in place, not with a browser dialog.
+    if (!discardOk && dirty && id !== selectedId) { setPendingSwitch({ id, goRoom }); return; }
+    setPendingSwitch(null);
     setSelectedId(id); setRoom(goRoom); setCluster(null);
     try { await loadDetail(id); } catch (e: any) { setError(String(e.message || e)); }
   };
@@ -291,10 +295,18 @@ export default function GlassWall() {
             <p key={v.id} className="mt-2 flex flex-wrap items-center gap-2 text-sm">
               <span className={chip}>{v.version}</span> <strong>{v.label}</strong>
               <span className="text-xs text-[#52707a]">{String(v.createdAt).slice(0, 10)} · {v.elementCount} elements</span>
-              <button type="button" disabled={busy || viewOnly || dirty} className={`${btnLink} ml-auto`}
-                onClick={() => { if (window.confirm(`Restore ${v.version}? The current canvas is kept as Before restore.`)) act('glass-version-restore', { id: selectedId, versionId: v.id }, selectedId); }}>
-                Restore {v.version}
-              </button>
+              {askRestore === v.id ? (
+                <span role="group" aria-label={`Restore ${v.version}?`} className="ml-auto inline-flex flex-wrap items-center gap-1.5 rounded-lg bg-white/85 px-2 py-1 text-xs">
+                  <span>Restore {v.version}? The current canvas is kept as Before restore.</span>
+                  <button type="button" disabled={busy} className="min-h-9 rounded-md px-2.5 font-semibold text-white" style={{ backgroundColor: TEAL }}
+                    onClick={() => { setAskRestore(null); act('glass-version-restore', { id: selectedId, versionId: v.id }, selectedId); }}>Restore</button>
+                  <button type="button" autoFocus className="min-h-9 rounded-md px-2.5 font-medium" onClick={() => setAskRestore(null)}>Cancel</button>
+                </span>
+              ) : (
+                <button type="button" disabled={busy || viewOnly || dirty} className={`${btnLink} ml-auto`} onClick={() => setAskRestore(v.id)}>
+                  Restore {v.version}
+                </button>
+              )}
             </p>
           ))}
           {dirty && <p className="mt-1 text-xs text-[#8c5a00]">Restore is held while edits are unsaved — save the board first so nothing on the glass is lost.</p>}
@@ -395,6 +407,16 @@ export default function GlassWall() {
         </nav>
 
         {error && <p role="alert" className="mt-3 rounded-lg border border-[#8c2f24] bg-[#fbeae7] px-3 py-2 text-sm font-medium text-[#6e2118]">{error}</p>}
+        {pendingSwitch && (
+          <div role="alertdialog" aria-label="Unsaved edits" aria-describedby="glass-switch-text"
+            className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-[#8c5a00]/40 bg-[#fdf3d7] px-3 py-2 text-sm">
+            <span id="glass-switch-text" className="min-w-[220px] flex-1">This board has unsaved edits on the glass. Switching boards would discard them.</span>
+            <button type="button" autoFocus className="min-h-10 rounded-lg border border-[#33565f] bg-white/85 px-3 font-medium"
+              onClick={() => { setPendingSwitch(null); setNotice('Kept your unsaved edits. Save board to store them.'); }}>Keep editing</button>
+            <button type="button" className="min-h-10 rounded-lg px-3 font-semibold text-[#8c2f24] underline-offset-2 hover:underline"
+              onClick={() => { const next = pendingSwitch; void selectBoard(next.id, next.goRoom, true); }}>Discard edits</button>
+          </div>
+        )}
         {notice && !error && <p role="status" className="mt-3 rounded-lg border border-[#0e7c66]/50 bg-white/85 px-3 py-2 text-sm font-medium text-[#0b4f42]">{notice}</p>}
         <p className="mt-3 text-sm font-medium text-[#33565f]">{board.note}</p>
         <p className="mt-1 text-sm font-semibold">
