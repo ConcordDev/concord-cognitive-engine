@@ -396,7 +396,7 @@ export default function Spectrograph() {
         </div>
       );
     }
-    const speakers = [...new Set(rec.segments.map((g: any) => g.speaker))];
+    const speakers = [...new Set<string>(rec.segments.map((g: any) => g.speaker))];
     const spans = rec.segments.map((g: any, i: number) => {
       const end = i + 1 < rec.segments.length ? rec.segments[i + 1].startSec : Math.max(duration, g.startSec);
       return { ...g, end, width: duration > 0 ? Math.max(0, (Math.min(end, duration) - g.startSec) / duration) * 100 : 0, left: duration > 0 ? (g.startSec / duration) * 100 : 0 };
@@ -753,7 +753,7 @@ export default function Spectrograph() {
                         : 'No timecodes, so no talk time is claimed — shares are of transcript words.'}
                     </p>
                     <h4 className="mt-3 text-sm font-extrabold">Speakers + consent</h4>
-                    {[...new Set(selected.segments.map((g: any) => g.speaker))].map((name: string) => (
+                    {[...new Set<string>(selected.segments.map((g: any) => g.speaker))].map((name: string) => (
                       <p key={name} className="mt-1 text-sm"><strong>{name}</strong> — {speakerConsent(name)}</p>
                     ))}
                   </div>
