@@ -154,6 +154,7 @@ export function GreenBar() {
   const [loadError, setLoadError] = useState('');
   const [tab, setTab] = useState<Tab>('Tables');
   const [busy, setBusy] = useState(false);
+  const [confirmKey, setConfirmKey] = useState('');
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [table, setTable] = useState('');
@@ -369,11 +370,19 @@ export function GreenBar() {
                 {rows.slice(0, 12).map((e: any) => (
                   <p key={e.id} className="mt-1.5 flex flex-wrap items-center gap-2 rounded-lg bg-[color:var(--gb-bg)] px-3 py-2 font-mono text-[12.5px]">
                     <span>{fmtDate(e.at)} · {e.distinctId} · {JSON.stringify(e.properties)}</span>
-                    <button type="button" disabled={busy} className="ml-auto font-sans font-extrabold underline"
-                      onClick={() => void act(async () => {
+                    {confirmKey === `event:${e.id}` ? (
+                      <span role="alertdialog" aria-label="Delete this row from your event log?" className="ml-auto flex flex-wrap items-center gap-2 font-sans text-[13px] font-semibold">
+                        Delete this row from your event log?
+                        <button type="button" disabled={busy} className="font-extrabold underline"
+                          onClick={() => { setConfirmKey(''); void act(async () => {
                         const res = await run('event-delete', { id: e.id });
                         return { ...res, board: await run('greenbar-board'), note: 'Row deleted from your event log.' };
-                      })}>Delete row</button>
+                      }); }}>Delete row</button>
+                        <button type="button" className="font-extrabold underline" onClick={() => setConfirmKey('')}>Keep</button>
+                      </span>
+                    ) : (
+                      <button type="button" disabled={busy} className="ml-auto font-sans font-extrabold underline" onClick={() => setConfirmKey(`event:${e.id}`)}>Delete row</button>
+                    )}
                   </p>
                 ))}
                 <button type="button" className={`${primary} mt-4`} style={{ backgroundColor: OLIVE }}
@@ -678,9 +687,18 @@ export function GreenBar() {
                     const r = await act(() => run('dashboard-get', { id: d.id }));
                     if (r?.dashboard) setDashDetail(r.dashboard);
                   }}>Open</button>
-                  <button type="button" className="font-extrabold underline" onClick={() => void act(async () => ({
+                  {confirmKey === `dashboard:${d.id}` ? (
+                    <span role="alertdialog" aria-label="Delete this dashboard? Event rows stay." className="ml-auto flex flex-wrap items-center gap-2 font-sans text-[13px] font-semibold">
+                      Delete this dashboard? Event rows stay.
+                      <button type="button" disabled={busy} className="font-extrabold underline"
+                        onClick={() => { setConfirmKey(''); void act(async () => ({
                     ...(await run('dashboard-delete', { id: d.id })), board: await run('greenbar-board'),
-                    note: 'Dashboard deleted. Event rows untouched.' }))}>Delete</button>
+                    note: 'Dashboard deleted. Event rows untouched.' })); }}>Delete</button>
+                      <button type="button" className="font-extrabold underline" onClick={() => setConfirmKey('')}>Keep</button>
+                    </span>
+                  ) : (
+                    <button type="button" className="font-extrabold underline" onClick={() => setConfirmKey(`dashboard:${d.id}`)}>Delete</button>
+                  )}
                 </p>
               ))}
               {dashDetail && (
@@ -701,16 +719,34 @@ export function GreenBar() {
                   <strong>{f.name}</strong>
                   <span className="opacity-75">{f.result.steps.map((s: any) => `${s.event} ${s.count}`).join(' → ')}
                     {' '}· overall {f.result.overallConversion == null ? 'undefined (no starters)' : `${f.result.overallConversion}%`}</span>
-                  <button type="button" className="ml-auto font-extrabold underline" onClick={() => void act(async () => ({
-                    ...(await run('funnel-delete', { id: f.id })), board: await run('greenbar-board'), note: 'Funnel deleted.' }))}>Delete</button>
+                  {confirmKey === `funnel:${f.id}` ? (
+                    <span role="alertdialog" aria-label="Delete this funnel?" className="ml-auto flex flex-wrap items-center gap-2 font-sans text-[13px] font-semibold">
+                      Delete this funnel?
+                      <button type="button" disabled={busy} className="font-extrabold underline"
+                        onClick={() => { setConfirmKey(''); void act(async () => ({
+                    ...(await run('funnel-delete', { id: f.id })), board: await run('greenbar-board'), note: 'Funnel deleted.' })); }}>Delete</button>
+                      <button type="button" className="font-extrabold underline" onClick={() => setConfirmKey('')}>Keep</button>
+                    </span>
+                  ) : (
+                    <button type="button" className="ml-auto font-extrabold underline" onClick={() => setConfirmKey(`funnel:${f.id}`)}>Delete</button>
+                  )}
                 </p>
               ))}
               {board.cohorts.map((c: any) => (
                 <p key={c.id} className="mt-2 flex flex-wrap items-center gap-2 rounded-xl bg-[color:var(--gb-bg)] px-3 py-2 text-[13.5px]">
                   <strong>{c.name}</strong>
                   <span className="opacity-75">{c.result.size} of {c.result.totalUsers} ids ({c.result.pct}%)</span>
-                  <button type="button" className="ml-auto font-extrabold underline" onClick={() => void act(async () => ({
-                    ...(await run('cohort-delete', { id: c.id })), board: await run('greenbar-board'), note: 'Cohort deleted.' }))}>Delete</button>
+                  {confirmKey === `cohort:${c.id}` ? (
+                    <span role="alertdialog" aria-label="Delete this cohort?" className="ml-auto flex flex-wrap items-center gap-2 font-sans text-[13px] font-semibold">
+                      Delete this cohort?
+                      <button type="button" disabled={busy} className="font-extrabold underline"
+                        onClick={() => { setConfirmKey(''); void act(async () => ({
+                    ...(await run('cohort-delete', { id: c.id })), board: await run('greenbar-board'), note: 'Cohort deleted.' })); }}>Delete</button>
+                      <button type="button" className="font-extrabold underline" onClick={() => setConfirmKey('')}>Keep</button>
+                    </span>
+                  ) : (
+                    <button type="button" className="ml-auto font-extrabold underline" onClick={() => setConfirmKey(`cohort:${c.id}`)}>Delete</button>
+                  )}
                 </p>
               ))}
             </div>
@@ -757,8 +793,17 @@ export function GreenBar() {
                     const r = await act(() => run('alert-evaluate', { id: a.id }));
                     if (r?.alert) setNotice(`${r.alert.name}: ${r.alert.detail} — ${r.alert.firing ? 'firing' : 'ok'}. Nothing was sent.`);
                   }}>Evaluate</button>
-                  <button type="button" className="font-extrabold underline" onClick={() => void act(async () => ({
-                    ...(await run('alert-delete', { id: a.id })), board: await run('greenbar-board'), note: 'Alert deleted.' }))}>Delete</button>
+                  {confirmKey === `alert:${a.id}` ? (
+                    <span role="alertdialog" aria-label="Delete this alert?" className="ml-auto flex flex-wrap items-center gap-2 font-sans text-[13px] font-semibold">
+                      Delete this alert?
+                      <button type="button" disabled={busy} className="font-extrabold underline"
+                        onClick={() => { setConfirmKey(''); void act(async () => ({
+                    ...(await run('alert-delete', { id: a.id })), board: await run('greenbar-board'), note: 'Alert deleted.' })); }}>Delete</button>
+                      <button type="button" className="font-extrabold underline" onClick={() => setConfirmKey('')}>Keep</button>
+                    </span>
+                  ) : (
+                    <button type="button" className="font-extrabold underline" onClick={() => setConfirmKey(`alert:${a.id}`)}>Delete</button>
+                  )}
                 </p>
               ))}
             </form>
@@ -827,9 +872,18 @@ export function GreenBar() {
                     <button type="button" disabled={busy} className={ghost}
                       aria-label={`View ${r.procedure} sheet for ${r.table}`}
                       onClick={() => { setRunId(r.id); setTab('Results'); }}>View sheet</button>
-                    <button type="button" disabled={busy} className={ghost}
-                      aria-label={`Delete ${r.procedure} run for ${r.table}`}
-                      onClick={() => void act(() => run('greenbar-delete-run', { runId: r.id }))}>Delete run</button>
+                    {confirmKey === `run:${r.id}` ? (
+                      <span role="alertdialog" aria-label="Delete this run and its sheet?" className="ml-auto flex flex-wrap items-center gap-2 font-sans text-[13px] font-semibold">
+                        Delete this run and its sheet?
+                        <button type="button" disabled={busy} className={ghost}
+                          onClick={() => { setConfirmKey(''); void act(() => run('greenbar-delete-run', { runId: r.id })); }}>Delete run</button>
+                        <button type="button" className="font-extrabold underline" onClick={() => setConfirmKey('')}>Keep</button>
+                      </span>
+                    ) : (
+                      <button type="button" disabled={busy} className={ghost}
+                        aria-label={`Delete ${r.procedure} run for ${r.table}`}
+                        onClick={() => setConfirmKey(`run:${r.id}`)}>Delete run</button>
+                    )}
                   </div>
                 </div>
               );
