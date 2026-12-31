@@ -104,3 +104,21 @@ describe('agents loom', () => {
     expect(dirtyEv.defaultPrevented).toBe(true);
   });
 });
+
+describe('loom removal asks first', () => {
+  it('no window.confirm; Keep cancels; Remove agent removes', async () => {
+    const confirmSpy = vi.spyOn(window, 'confirm');
+    render(<Loom />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove' }));
+    const removes = () => lensRun.mock.calls.filter(([s]: any[]) => s?.action === 'loom-agent-delete').length;
+    expect(confirmSpy).not.toHaveBeenCalled();
+    expect(removes()).toBe(0);
+    expect(screen.getByRole('alertdialog', { name: 'Remove Sorter TEST from the loom?' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove agent' }));
+    await vi.waitFor(() => expect(removes()).toBe(1));
+    confirmSpy.mockRestore();
+  });
+});

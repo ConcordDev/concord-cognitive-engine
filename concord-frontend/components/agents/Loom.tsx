@@ -104,6 +104,7 @@ export function Loom() {
   const [loadError, setLoadError] = useState('');
   const [tab, setTab] = useState<Tab>('Agents');
   const [busy, setBusy] = useState(false);
+  const [confirmKey, setConfirmKey] = useState('');
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
@@ -250,10 +251,20 @@ export function Loom() {
                           onClick={async () => { await load(a.id); setTab('Runs'); }}>
                           {sel?.id === a.id ? 'Open runs' : 'Open'}
                         </button>
-                        <button type="button" disabled={busy} className={ghost}
-                          onClick={() => { if (window.confirm(`Remove “${a.name}” from the loom? Recorded runs stay.`)) void act(() => run('loom-agent-delete', { id: a.id })); }}>
-                          Remove
-                        </button>
+                        {confirmKey === `agent:${a.id}` ? (
+                          <span role="alertdialog" aria-label={`Remove ${a.name} from the loom?`} className="flex flex-wrap items-center gap-2 text-[13px] font-semibold">
+                            Remove “{a.name}”? Recorded runs stay.
+                            <button type="button" disabled={busy} className={ghost}
+                              onClick={() => { setConfirmKey(''); void act(() => run('loom-agent-delete', { id: a.id })); }}>
+                              Remove agent
+                            </button>
+                            <button type="button" className="min-h-11 px-2 font-extrabold underline" onClick={() => setConfirmKey('')}>Keep</button>
+                          </span>
+                        ) : (
+                          <button type="button" disabled={busy} className={ghost} onClick={() => setConfirmKey(`agent:${a.id}`)}>
+                            Remove
+                          </button>
+                        )}
                       </span>
                     </p>
                     <p className="mt-1 text-[13px] opacity-75">{a.goal || 'No goal recorded.'}</p>
@@ -526,14 +537,16 @@ export function Loom() {
                   }}>
                   Export loom JSON
                 </button>
-                <button type="button" disabled={busy} className={ghost} onClick={() => fileRef.current?.click()}>Import loom JSON</button>
-                <input ref={fileRef} type="file" accept="application/json" aria-label="Import loom JSON file" className="hidden"
+                <label className={`${ghost} inline-flex cursor-pointer items-center focus-within:ring-2 focus-within:ring-[color:var(--lm-cobalt)]`}>
+                Import loom JSON
+                <input ref={fileRef} type="file" accept="application/json" aria-label="Import loom JSON file" className="sr-only" disabled={busy}
                   onChange={async (e) => {
                     const file = e.target.files?.[0];
                     if (!file) return;
                     await act(async () => run('loom-import', { content: await file.text() }));
                     e.target.value = '';
                   }} />
+                </label>
               </p>
             </div>
           </form>
