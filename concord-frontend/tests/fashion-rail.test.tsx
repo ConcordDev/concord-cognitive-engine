@@ -155,6 +155,20 @@ describe("fashion cleaner's rail", () => {
 });
 
 describe('fashion figma-refine frontend guards', () => {
+  it('deleting a piece asks on the rail first; Keep leaves it, Delete piece sends one item-delete', async () => {
+    render(<CleanersRail />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Open Denim jacket, At cleaner' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete piece' }));
+    expect(screen.getByRole('alertdialog', { name: 'Delete Denim jacket and its wear log?' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(lensRun.mock.calls.some((c) => c[1] === 'item-delete')).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete piece' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete piece' }));
+    await waitFor(() => expect(lensRun.mock.calls.filter((c) => c[1] === 'item-delete')).toHaveLength(1));
+    expect(lensRun.mock.calls.find((c) => c[1] === 'item-delete')?.[2]).toEqual({ id: 'jacket' });
+  });
+
   it('humaniser never surfaces raw STATE codes', () => {
     expect(railWords('STATE unavailable')).not.toMatch(/STATE/);
     expect(railWords('item not found')).toMatch(/no longer on your rail/);
