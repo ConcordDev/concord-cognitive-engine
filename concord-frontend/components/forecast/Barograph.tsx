@@ -17,6 +17,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { lensRun } from '@/lib/api/client';
+import './barograph.css';
 
 type Room = 'outlook' | 'consistency' | 'alerts' | 'archive' | 'real';
 const ROOMS: { id: Room; label: string }[] = [
@@ -24,7 +25,7 @@ const ROOMS: { id: Room; label: string }[] = [
   { id: 'alerts', label: 'Alerts' }, { id: 'archive', label: 'Archive' },
   { id: 'real', label: 'Real Weather' },
 ];
-const VIOLET = '#5b21b6';
+const VIOLET = 'var(--bo-violet)';
 const CITIES = [
   { id: 'poughkeepsie', label: 'Poughkeepsie, NY (US)', lat: 41.7, lon: -73.93 },
   { id: 'sf', label: 'San Francisco (US)', lat: 37.77, lon: -122.42 },
@@ -57,16 +58,16 @@ async function runRaw(name: string, params: Record<string, unknown> = {}) {
 }
 
 const paper: React.CSSProperties = {
-  backgroundColor: '#f7f1e3',
-  backgroundImage: 'repeating-linear-gradient(0deg, transparent 0 27px, rgba(120,95,50,0.07) 27px 28px), repeating-linear-gradient(90deg, transparent 0 27px, rgba(120,95,50,0.05) 27px 28px)',
+  backgroundColor: 'var(--bo-paper)',
+  backgroundImage: 'repeating-linear-gradient(0deg, transparent 0 27px, var(--bo-rule) 27px 28px), repeating-linear-gradient(90deg, transparent 0 27px, var(--bo-rule-2) 27px 28px)',
 };
-const panel = 'rounded-lg border border-[#ddd2b8] bg-[#fffdf6] shadow-[0_2px_10px_rgba(90,70,30,0.10)]';
-const inputCls = 'w-full rounded border border-[#c9bb96] bg-white px-2.5 py-2 text-sm text-[#2b2417] placeholder:text-[#9a8a68] focus:outline-none focus:ring-2 focus:ring-[#5b21b6]/30';
-const labelCls = 'block text-[11px] font-bold uppercase tracking-[0.13em] text-[#7a6a48]';
-const btnMain = 'min-h-11 rounded px-4 py-2 text-sm font-bold text-white disabled:opacity-50';
-const btnQuiet = 'min-h-10 rounded border border-[#7a6a48] bg-[#fffdf6] px-3 py-1.5 text-sm font-medium text-[#2b2417] hover:bg-[#f7f1e3] disabled:opacity-50';
-const btnLink = 'inline-flex min-h-10 items-center text-xs font-medium text-[#7a6a48] underline-offset-2 hover:underline disabled:opacity-50';
-const chip = 'rounded-sm border border-[#ddd2b8] bg-[#f7f1e3] px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[#7a6a48]';
+const panel = 'rounded-lg border border-[color:var(--bo-line)] bg-[color:var(--bo-card)] shadow-[0_2px_10px_var(--bo-shadow-ink)]';
+const inputCls = 'w-full rounded border border-[color:var(--bo-line-2)] bg-[color:var(--bo-field)] px-2.5 py-2 text-sm text-[color:var(--bo-ink)] placeholder:text-[color:var(--bo-mute)] focus:outline-none focus:ring-2 focus:ring-[color:color-mix(in_srgb,var(--bo-violet)_30%,transparent)]';
+const labelCls = 'block text-[11px] font-bold uppercase tracking-[0.13em] text-[color:var(--bo-ink-3)]';
+const btnMain = 'min-h-11 rounded px-4 py-2 text-sm font-bold text-[color:var(--bo-on-violet)] disabled:opacity-50';
+const btnQuiet = 'min-h-10 rounded border border-[color:var(--bo-ink-3)] bg-[color:var(--bo-card)] px-3 py-1.5 text-sm font-medium text-[color:var(--bo-ink)] hover:bg-[color:var(--bo-paper)] disabled:opacity-50';
+const btnLink = 'inline-flex min-h-10 items-center text-xs font-medium text-[color:var(--bo-ink-3)] underline-offset-2 hover:underline disabled:opacity-50';
+const chip = 'rounded-sm border border-[color:var(--bo-line)] bg-[color:var(--bo-paper)] px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[color:var(--bo-ink-3)]';
 const clockLabel = (h: number) => `${((h + 11) % 12) + 1} ${h < 12 ? 'AM' : 'PM'}`;
 
 export default function Barograph() {
@@ -168,7 +169,7 @@ export default function Barograph() {
     return { W, H, padL, padR, padT, padB, lo, hi, x, y, line, band: [...bandTop, ...bandBottom].join(' ') };
   }, [hourly]);
 
-  if (loading) return <div className="min-h-full p-6 text-sm" style={paper} role="status">Winding the drum…</div>;
+  if (loading) return <div className="bo-root min-h-full p-6 text-sm text-[color:var(--bo-ink)]" style={paper} role="status">Winding the drum…</div>;
 
   const w = forecast?.weather;
   const selectedHour = hourly[scrub] || null;
@@ -205,27 +206,27 @@ export default function Barograph() {
       <div className={`${panel} p-4`}>
         <h3 className="font-bold">Should I carry an umbrella?</h3>
         <p className="mt-1 text-xl font-extrabold" style={{ color: VIOLET }}>{decision.umbrella.answer === 'Yes' ? 'Yes — carry one' : decision.umbrella.answer === 'No' ? 'No — leave it' : decision.umbrella.answer}</p>
-        <p className="mt-1 text-sm text-[#5c4f36]">{decision.umbrella.basis}</p>
+        <p className="mt-1 text-sm text-[color:var(--bo-ink-2)]">{decision.umbrella.basis}</p>
       </div>
       <div className={`${panel} p-4`}>
         <h3 className="font-bold">Best dry window</h3>
         {decision.dryWindow ? (
           <>
             <p className="mt-1 text-xl font-extrabold">{clockLabel(decision.dryWindow.startClock)} – {clockLabel(decision.dryWindow.endClock)}</p>
-            <p className="mt-1 text-sm text-[#5c4f36]">Mean humidity {decision.dryWindow.meanHumidity}%{decision.dryWindow.meanTempC !== null ? ` · mean ${temp(decision.dryWindow.meanTempC)}` : ''}. {decision.dryWindow.basis}</p>
+            <p className="mt-1 text-sm text-[color:var(--bo-ink-2)]">Mean humidity {decision.dryWindow.meanHumidity}%{decision.dryWindow.meanTempC !== null ? ` · mean ${temp(decision.dryWindow.meanTempC)}` : ''}. {decision.dryWindow.basis}</p>
           </>
-        ) : <p className="mt-1 text-sm text-[#5c4f36]">No humidity series yet — no window is invented.</p>}
+        ) : <p className="mt-1 text-sm text-[color:var(--bo-ink-2)]">No humidity series yet — no window is invented.</p>}
       </div>
       <div className={`${panel} p-4`}>
         <h3 className="font-bold">How sure is this?</h3>
-        <p className="mt-1 text-sm text-[#5c4f36]">{decision.confidence.words}</p>
-        <p className="mt-1 text-xs text-[#7a6a48]">No ensemble members are shown: this source does not publish member traces here, so none are drawn. The hatched band is the confidence decay, labelled.</p>
+        <p className="mt-1 text-sm text-[color:var(--bo-ink-2)]">{decision.confidence.words}</p>
+        <p className="mt-1 text-xs text-[color:var(--bo-ink-3)]">No ensemble members are shown: this source does not publish member traces here, so none are drawn. The hatched band is the confidence decay, labelled.</p>
       </div>
     </div>
   );
 
   return (
-    <div className="relative min-h-full text-[#2b2417]" style={paper}>
+    <div className="bo-root relative min-h-full text-[color:var(--bo-ink)]" style={paper}>
       <div className="relative mx-auto max-w-[1500px] px-3 pb-10 pt-3 sm:px-5">
         <div className="flex flex-wrap items-end gap-2">
           <span className="min-w-[220px]">
@@ -247,20 +248,20 @@ export default function Barograph() {
           </span>
         </div>
 
-        <nav aria-label="Forecast rooms" className="mt-3 flex flex-wrap gap-1.5 border-b border-[#ddd2b8]">
+        <nav aria-label="Forecast rooms" className="mt-3 flex flex-wrap gap-1.5 border-b border-[color:var(--bo-line)]">
           {ROOMS.map((r) => (
             <button key={r.id} type="button" onClick={() => setRoom(r.id)}
               aria-current={room === r.id ? 'page' : undefined}
-              className={`min-h-11 px-3 py-2 text-base ${room === r.id ? 'font-bold shadow-[inset_0_-3px_0_#5b21b6]' : 'text-[#7a6a48] hover:text-[#2b2417]'}`}
+              className={`min-h-11 px-3 py-2 text-base ${room === r.id ? 'font-bold shadow-[inset_0_-3px_0_var(--bo-violet)]' : 'text-[color:var(--bo-ink-3)] hover:text-[color:var(--bo-ink)]'}`}
               style={room === r.id ? { color: VIOLET } : undefined}>
               {r.label}
             </button>
           ))}
         </nav>
 
-        {error && <p role="alert" className="mt-3 rounded border border-[#8c2f24] bg-[#fbeae7] px-3 py-2 text-sm font-medium text-[#6e2118]">{error}</p>}
-        {notice && !error && <p role="status" className="mt-3 rounded border border-[#5b21b6]/40 bg-[#fffdf6] px-3 py-2 text-sm font-medium text-[#3b1470]">{notice}</p>}
-        <p className="mt-3 text-sm font-medium text-[#5c4f36]">
+        {error && <p role="alert" className="mt-3 rounded border border-[color:var(--bo-err-line)] bg-[color:var(--bo-err-bg)] px-3 py-2 text-sm font-medium text-[color:var(--bo-err-ink)]">{error}</p>}
+        {notice && !error && <p role="status" className="mt-3 rounded border border-[color:color-mix(in_srgb,var(--bo-violet)_40%,transparent)] bg-[color:var(--bo-card)] px-3 py-2 text-sm font-medium text-[color:var(--bo-violet-deep)]">{notice}</p>}
+        <p className="mt-3 text-sm font-medium text-[color:var(--bo-ink-2)]">
           {w
             ? <>Composed outlook for <strong>{worldId}</strong>: <strong>{w.kind ?? 'kind not reported'}</strong>, {temp(w.temperature_c)}, humidity {w.humidity_pct ?? '—'}%, model confidence {typeof w.confidence === 'number' ? `${Math.round(w.confidence * 100)}%` : 'not reported — none invented'} over {forecast.window_hours || 24} hours. World-model weather — real places live in Real Weather with source and freshness.</>
             : <>No composed weather baseline for <strong>{worldId}</strong> yet — the drum stays blank rather than inventing a trace. Compose a fresh forecast, or check the world id.</>}
@@ -269,11 +270,11 @@ export default function Barograph() {
         {room === 'outlook' && (
           <section aria-label="Outlook" className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
             <div>
-              <div className="relative overflow-hidden rounded-xl border border-[#c9bb96] shadow-[0_6px_24px_rgba(90,70,30,0.18)]" style={paper}>
+              <div className="relative overflow-hidden rounded-xl border border-[color:var(--bo-line-2)] shadow-[0_6px_24px_var(--bo-shadow-ink-2)]" style={paper}>
                 <div className="absolute bottom-0 left-0 top-0 w-5" style={{ background: 'linear-gradient(90deg,#8a6d2f,#d9b96a 45%,#8a6d2f)' }} aria-hidden="true" />
                 <div className="absolute bottom-0 right-0 top-0 w-5" style={{ background: 'linear-gradient(90deg,#8a6d2f,#d9b96a 45%,#8a6d2f)' }} aria-hidden="true" />
                 <div className="px-8 py-4">
-                  <p className="flex flex-wrap items-baseline gap-2 text-xs font-bold uppercase tracking-[0.18em] text-[#7a6a48]">
+                  <p className="flex flex-wrap items-baseline gap-2 text-xs font-bold uppercase tracking-[0.18em] text-[color:var(--bo-ink-3)]">
                     Temperature trace · recorded model baseline & forecast projection
                     <span className="ml-auto font-mono normal-case tracking-normal">ink: violet · band: confidence decay</span>
                   </p>
@@ -282,36 +283,36 @@ export default function Barograph() {
                       aria-label={`Temperature trace for ${worldId}, ${hourly.length} hours, confidence band widening later`}>
                       <defs>
                         <pattern id="baro-hatch" width="7" height="7" patternTransform="rotate(45)" patternUnits="userSpaceOnUse">
-                          <rect width="7" height="7" fill="rgba(91,33,182,0.07)" />
-                          <line x1="0" y1="0" x2="0" y2="7" stroke="rgba(91,33,182,0.35)" strokeWidth="1.4" />
+                          <rect width="7" height="7" fill="var(--bo-hatch)" />
+                          <line x1="0" y1="0" x2="0" y2="7" stroke="var(--bo-hatch-line)" strokeWidth="1.4" />
                         </pattern>
                       </defs>
                       {[0, 1, 2, 3, 4].map((k) => Math.round(drum.lo + (drum.hi - drum.lo) * k / 4)).map((t) => (
                         <g key={t}>
-                          <line x1={drum.padL} x2={drum.W - drum.padR} y1={drum.y(t)} y2={drum.y(t)} stroke="rgba(120,95,50,0.25)" />
-                          <text x={drum.padL - 6} y={drum.y(t) + 4} textAnchor="end" fontSize="12" fill="#7a6a48">{unitF ? Math.round(t * 9 / 5 + 32) : t}°</text>
+                          <line x1={drum.padL} x2={drum.W - drum.padR} y1={drum.y(t)} y2={drum.y(t)} stroke="var(--bo-drum-rule)" />
+                          <text x={drum.padL - 6} y={drum.y(t) + 4} textAnchor="end" fontSize="12" fill="var(--bo-ink-3)">{unitF ? Math.round(t * 9 / 5 + 32) : t}°</text>
                         </g>
                       ))}
-                      <polygon points={drum.band} fill="url(#baro-hatch)" stroke="rgba(91,33,182,0.4)" strokeDasharray="4 3" />
+                      <polygon points={drum.band} fill="url(#baro-hatch)" stroke="var(--bo-band-line)" strokeDasharray="4 3" />
                       <path d={drum.line} fill="none" stroke={VIOLET} strokeWidth="2.6" />
-                      <line x1={drum.x(0)} x2={drum.x(0)} y1={drum.padT} y2={drum.H - drum.padB} stroke="#7a6a48" strokeDasharray="3 4" />
-                      <circle cx={drum.x(0)} cy={drum.y(hourly[0].temperature_c)} r="5" fill={VIOLET} stroke="#fffdf6" strokeWidth="2" />
-                      <text x={drum.x(0) + 8} y={drum.padT + 4} fontSize="12" fontWeight="bold" fill="#2b2417">NOW — pen here</text>
-                      <text x={drum.W - drum.padR - 8} y={drum.H - drum.padB - 10} textAnchor="end" fontSize="12" fontStyle="italic" fill="#5b21b6">less certain later</text>
+                      <line x1={drum.x(0)} x2={drum.x(0)} y1={drum.padT} y2={drum.H - drum.padB} stroke="var(--bo-ink-3)" strokeDasharray="3 4" />
+                      <circle cx={drum.x(0)} cy={drum.y(hourly[0].temperature_c)} r="5" fill={VIOLET} stroke="var(--bo-card)" strokeWidth="2" />
+                      <text x={drum.x(0) + 8} y={drum.padT + 4} fontSize="12" fontWeight="bold" fill="var(--bo-ink)">NOW — pen here</text>
+                      <text x={drum.W - drum.padR - 8} y={drum.H - drum.padB - 10} textAnchor="end" fontSize="12" fontStyle="italic" fill="var(--bo-violet)">less certain later</text>
                       {selectedHour && (
                         <g>
                           <line x1={drum.x(scrub)} x2={drum.x(scrub)} y1={drum.padT} y2={drum.H - drum.padB} stroke={VIOLET} strokeWidth="1.6" />
-                          <circle cx={drum.x(scrub)} cy={drum.y(selectedHour.temperature_c)} r="6" fill="#fffdf6" stroke={VIOLET} strokeWidth="2.6" />
+                          <circle cx={drum.x(scrub)} cy={drum.y(selectedHour.temperature_c)} r="6" fill="var(--bo-card)" stroke={VIOLET} strokeWidth="2.6" />
                         </g>
                       )}
                       {hourly.map((h, i) => i % 4 === 0 && (
-                        <text key={i} x={drum.x(i)} y={drum.H - 10} textAnchor="middle" fontSize="12" fill="#7a6a48">
+                        <text key={i} x={drum.x(i)} y={drum.H - 10} textAnchor="middle" fontSize="12" fill="var(--bo-ink-3)">
                           {i === 0 ? 'Now' : clockLabel(h.clock_hour)}
                         </text>
                       ))}
                     </svg>
                   ) : (
-                    <p className="py-16 text-center text-sm text-[#7a6a48]">Blank drum — no temperature baseline for this world, so no trace is drawn. Compose a fresh forecast after the world has embodied signals, or load another world.</p>
+                    <p className="py-16 text-center text-sm text-[color:var(--bo-ink-3)]">Blank drum — no temperature baseline for this world, so no trace is drawn. Compose a fresh forecast after the world has embodied signals, or load another world.</p>
                   )}
                   {hourly.length > 0 && (
                     <div className="mt-2">
@@ -319,7 +320,7 @@ export default function Barograph() {
                         Scrub the next 24 hours — <span className="normal-case tracking-normal">{selectedHour ? `${scrub === 0 ? 'Now' : clockLabel(selectedHour.clock_hour)} · ${temp(selectedHour.temperature_c)} · humidity ${selectedHour.humidity_pct ?? '—'}% · confidence ${typeof selectedHour.confidence === 'number' ? `${Math.round(selectedHour.confidence * 100)}%` : '— (no baseline)'}` : ''}</span>
                       </label>
                       <input id="scrubber" type="range" min={0} max={hourly.length - 1} step={1} value={scrub}
-                        onChange={(e) => setScrub(Number(e.target.value))} className="w-full accent-[#5b21b6]" />
+                        onChange={(e) => setScrub(Number(e.target.value))} className="w-full accent-[color:var(--bo-violet)]" />
                     </div>
                   )}
                 </div>
@@ -335,37 +336,37 @@ export default function Barograph() {
                         ['HUMIDITY %', hourly.map((h) => h.humidity_pct === null ? '—' : String(h.humidity_pct))],
                         ['CONF %', hourly.map((h) => typeof h.confidence === 'number' ? String(Math.round(h.confidence * 100)) : '—')],
                       ] as [string, string[]][]).map(([label, cells]) => (
-                        <tr key={label} className="border-b border-[#eee3c8]">
-                          <th className="px-2 py-1.5 text-left font-mono text-[10px] uppercase tracking-wider text-[#7a6a48]">{label}</th>
+                        <tr key={label} className="border-b border-[color:var(--bo-line-soft)]">
+                          <th className="px-2 py-1.5 text-left font-mono text-[10px] uppercase tracking-wider text-[color:var(--bo-ink-3)]">{label}</th>
                           {cells.map((c, i) => (
-                            <td key={i} className={`px-1 py-1.5 ${i === scrub ? 'bg-[#ede9fe] font-bold text-[#3b1470]' : ''}`}>{c}</td>
+                            <td key={i} className={`px-1 py-1.5 ${i === scrub ? 'bg-[color:var(--bo-violet-soft)] font-bold text-[color:var(--bo-violet-deep)]' : ''}`}>{c}</td>
                           ))}
                         </tr>
                       ))}
                     </tbody>
                   </table>
-                  <p className="mt-2 text-xs text-[#7a6a48]">One hourly series everywhere: drum, scrubber and rows agree. Temperature follows the diurnal model anchored on the measured baseline; humidity is its inverse; confidence decays with lead time. No rain probability or wind exists in this world model, so none is shown.</p>
+                  <p className="mt-2 text-xs text-[color:var(--bo-ink-3)]">One hourly series everywhere: drum, scrubber and rows agree. Temperature follows the diurnal model anchored on the measured baseline; humidity is its inverse; confidence decays with lead time. No rain probability or wind exists in this world model, so none is shown.</p>
                 </div>
               )}
 
               <div className="mt-4 grid gap-4 lg:grid-cols-2">
                 <div className={`${panel} p-4`}>
                   <h3 className="font-extrabold">Multi-day outlook</h3>
-                  {multi.length === 0 ? <p className="mt-2 text-sm text-[#7a6a48]">No multi-day outlook composed yet.</p> : (
+                  {multi.length === 0 ? <p className="mt-2 text-sm text-[color:var(--bo-ink-3)]">No multi-day outlook composed yet.</p> : (
                     <table className="mt-2 w-full text-sm">
                       <tbody>
                         {multi.map((d: any) => (
-                          <tr key={d.day_index} className="border-b border-[#eee3c8]">
+                          <tr key={d.day_index} className="border-b border-[color:var(--bo-line-soft)]">
                             <td className="py-1.5">{new Date(d.date_ts * 1000).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}</td>
                             <td>{d.weather.kind ?? '— no baseline'}</td>
                             <td>{temp(d.weather.temperature_c)}</td>
-                            <td className="text-right text-[#7a6a48]">{typeof d.weather.confidence === 'number' ? `${Math.round(d.weather.confidence * 100)}% conf` : '— conf'}</td>
+                            <td className="text-right text-[color:var(--bo-ink-3)]">{typeof d.weather.confidence === 'number' ? `${Math.round(d.weather.confidence * 100)}% conf` : '— conf'}</td>
                           </tr>
                         ))}
                       </tbody>
                     </table>
                   )}
-                  <p className="mt-2 text-xs text-[#7a6a48]">Confidence decays about 12% per day, floored — later days are ranges of belief, not promises.</p>
+                  <p className="mt-2 text-xs text-[color:var(--bo-ink-3)]">Confidence decays about 12% per day, floored — later days are ranges of belief, not promises.</p>
                 </div>
                 <div className={`${panel} p-4`}>
                   <h3 className="font-extrabold">Districts, drift, events</h3>
@@ -376,7 +377,7 @@ export default function Barograph() {
                           <strong>{r.name}</strong>
                           {r.hasData && r.weather
                             ? <span>{r.weather.kind ?? 'kind not reported'} · {temp(r.weather.temperature_c)} · humidity {r.weather.humidity_pct ?? '—'}%</span>
-                            : <span className="text-[#7a6a48]">no embodied signal — nothing invented</span>}
+                            : <span className="text-[color:var(--bo-ink-3)]">no embodied signal — nothing invented</span>}
                         </li>
                       ))}
                     </ul>
@@ -388,12 +389,12 @@ export default function Barograph() {
                   {forecast?.events?.length > 0 ? (
                     <ul className="mt-2 space-y-1 text-sm">
                       {forecast.events.map((e: any, i: number) => (
-                        <li key={i}><span className={chip}>{e.kind}</span> {e.summary} <span className="text-[#7a6a48]">· {Math.round((e.confidence ?? 0) * 100)}%{e.eta_hours !== null ? ` · in ${Math.round(e.eta_hours)}h` : ''}</span></li>
+                        <li key={i}><span className={chip}>{e.kind}</span> {e.summary} <span className="text-[color:var(--bo-ink-3)]">· {Math.round((e.confidence ?? 0) * 100)}%{e.eta_hours !== null ? ` · in ${Math.round(e.eta_hours)}h` : ''}</span></li>
                       ))}
                     </ul>
-                  ) : <p className="mt-2 text-sm text-[#7a6a48]">No forward events in the composed window.</p>}
+                  ) : <p className="mt-2 text-sm text-[color:var(--bo-ink-3)]">No forward events in the composed window.</p>}
                   {forecast?.factions?.length > 0 && (
-                    <p className="mt-2 text-xs text-[#7a6a48]">Faction outlook: {forecast.factions.map((f: any) => `${f.id} → ${f.predicted_kind}`).join(' · ')}</p>
+                    <p className="mt-2 text-xs text-[color:var(--bo-ink-3)]">Faction outlook: {forecast.factions.map((f: any) => `${f.id} → ${f.predicted_kind}`).join(' · ')}</p>
                   )}
                 </div>
               </div>
@@ -404,10 +405,10 @@ export default function Barograph() {
               <div className={`${panel} p-4`}>
                 <h3 className="font-extrabold">Consistency</h3>
                 {accuracy?.summary?.sample_count > 0 ? (
-                  <p className="mt-1 text-sm text-[#5c4f36]">
+                  <p className="mt-1 text-sm text-[color:var(--bo-ink-2)]">
                     {accuracy.summary.sample_count} scored samples · kind agreement {accuracy.summary.kind_accuracy === null ? '—' : `${Math.round(accuracy.summary.kind_accuracy * 100)}%`} (same kind within 5°C) · mean temp drift {accuracy.summary.mean_temp_error_c === null ? '—' : `${accuracy.summary.mean_temp_error_c}°C`}. Model-vs-model, defined in Consistency.
                   </p>
-                ) : <p className="mt-1 text-sm text-[#5c4f36]">No scored samples yet — a sample exists only when a later forecast lands inside an earlier forecast's 24-hour window. No score is invented.</p>}
+                ) : <p className="mt-1 text-sm text-[color:var(--bo-ink-2)]">No scored samples yet — a sample exists only when a later forecast lands inside an earlier forecast's 24-hour window. No score is invented.</p>}
                 <button type="button" className={`${btnLink} mt-2`} onClick={() => setRoom('consistency')}>Open Consistency</button>
               </div>
               <form className={`${panel} p-4`} onSubmit={(e) => {
@@ -418,9 +419,9 @@ export default function Barograph() {
                 <h3 className="font-extrabold">Rain alert</h3>
                 <label className={`${labelCls} mt-2`} htmlFor="rain-floor">Confidence floor — {alertForm.minConfidence}%</label>
                 <input id="rain-floor" type="range" min={10} max={100} step={5} value={alertForm.minConfidence}
-                  onChange={(e) => setAlertForm({ ...alertForm, minConfidence: e.target.value })} className="w-full accent-[#5b21b6]" />
+                  onChange={(e) => setAlertForm({ ...alertForm, minConfidence: e.target.value })} className="w-full accent-[color:var(--bo-violet)]" />
                 <button type="submit" disabled={busy} className={`${btnMain} mt-2 w-full`} style={{ backgroundColor: VIOLET }}>Set rain alert</button>
-                <p className="mt-2 text-xs text-[#7a6a48]">Next step: manage alerts and add a Calendar alert-check in the Alerts room.</p>
+                <p className="mt-2 text-xs text-[color:var(--bo-ink-3)]">Next step: manage alerts and add a Calendar alert-check in the Alerts room.</p>
               </form>
             </div>
           </section>
@@ -430,7 +431,7 @@ export default function Barograph() {
           <section aria-label="Consistency" className="mt-4 grid gap-4 lg:grid-cols-2">
             <div className={`${panel} p-4`}>
               <h3 className="text-lg font-extrabold">World-model consistency</h3>
-              <p className="mt-1 text-sm text-[#5c4f36]">
+              <p className="mt-1 text-sm text-[color:var(--bo-ink-2)]">
                 Metric, defined: each archived forecast is scored against the forecast composed nearest its 24-hour target.
                 Agreement means same weather kind <strong>and</strong> temperature drift within 5°C where both are known.
                 This is <strong>model-vs-model</strong> consistency, not verification against observed weather.
@@ -441,16 +442,16 @@ export default function Barograph() {
                   <span className={chip}>kind agreement {accuracy.summary.kind_accuracy === null ? '—' : `${Math.round(accuracy.summary.kind_accuracy * 100)}%`}</span>
                   <span className={chip}>mean temp drift {accuracy.summary.mean_temp_error_c === null ? '—' : `${accuracy.summary.mean_temp_error_c}°C`}</span>
                 </p>
-              ) : <p className="mt-3 text-sm text-[#7a6a48]">No consistency data for this world yet.</p>}
+              ) : <p className="mt-3 text-sm text-[color:var(--bo-ink-3)]">No consistency data for this world yet.</p>}
               {accuracy?.comparisons?.length > 0 ? (
                 <div className="mt-3 overflow-x-auto">
                   <table className="w-full min-w-[520px] text-left text-sm">
-                    <thead><tr className="border-b border-[#ddd2b8] text-xs uppercase tracking-wider text-[#7a6a48]">
+                    <thead><tr className="border-b border-[color:var(--bo-line)] text-xs uppercase tracking-wider text-[color:var(--bo-ink-3)]">
                       <th className="py-1.5 pr-2">Forecast</th><th className="pr-2">Predicted</th><th className="pr-2">Later forecast</th><th className="pr-2">Drift</th><th>Verdict</th>
                     </tr></thead>
                     <tbody>
                       {accuracy.comparisons.map((c: any, i: number) => (
-                        <tr key={i} className="border-b border-[#eee3c8]">
+                        <tr key={i} className="border-b border-[color:var(--bo-line-soft)]">
                           <td className="py-1.5 pr-2">{new Date(c.forecast_ts * 1000).toLocaleString()}</td>
                           <td className="pr-2">{c.predicted_kind || '—'} {c.predicted_temp_c !== null ? temp(c.predicted_temp_c) : ''}</td>
                           <td className="pr-2">{c.realized_kind || '—'} {c.realized_temp_c !== null ? temp(c.realized_temp_c) : ''}</td>
@@ -461,11 +462,11 @@ export default function Barograph() {
                     </tbody>
                   </table>
                 </div>
-              ) : <p className="mt-3 text-sm text-[#7a6a48]">No comparable pairs yet. Compose forecasts over time; samples appear only when a later forecast lands in an earlier window.</p>}
+              ) : <p className="mt-3 text-sm text-[color:var(--bo-ink-3)]">No comparable pairs yet. Compose forecasts over time; samples appear only when a later forecast lands in an earlier window.</p>}
             </div>
             <div className={`${panel} p-4`}>
               <h3 className="text-lg font-extrabold">Real forecast vs what happened</h3>
-              <p className="mt-1 text-sm text-[#5c4f36]">{baro?.comparisonSummary?.basis || 'Save a real-weather snapshot, then log an observation.'}</p>
+              <p className="mt-1 text-sm text-[color:var(--bo-ink-2)]">{baro?.comparisonSummary?.basis || 'Save a real-weather snapshot, then log an observation.'}</p>
               {baro?.comparisonSummary?.paired > 0 && (
                 <p className="mt-3 flex flex-wrap gap-2">
                   <span className={chip}>{baro.comparisonSummary.paired} pairings</span>
@@ -475,14 +476,14 @@ export default function Barograph() {
               {baro?.pairs?.length > 0 ? (
                 <ul className="mt-3 space-y-2 text-sm">
                   {baro.pairs.map((p: any) => (
-                    <li key={p.observationId} className="border-b border-[#eee3c8] pb-2">
+                    <li key={p.observationId} className="border-b border-[color:var(--bo-line-soft)] pb-2">
                       <strong>{p.placeName}</strong> — snapshot {p.snapshotTempC === null ? '—' : temp(p.snapshotTempC)}, max rain {p.snapshotMaxRainPct24h ?? '—'}% in next 24h;
                       observed {p.observedTempC === null ? '—' : temp(p.observedTempC)}, {p.rained === null ? 'rain not recorded' : p.rained ? 'it rained' : 'no rain'}.
                       {p.tempAbsErrorC !== null && <> Temperature difference {p.tempAbsErrorC}°C.</>}
                     </li>
                   ))}
                 </ul>
-              ) : <p className="mt-3 text-sm text-[#7a6a48]">No pairings yet. In Real Weather: fetch, save a snapshot, later log the observation.</p>}
+              ) : <p className="mt-3 text-sm text-[color:var(--bo-ink-3)]">No pairings yet. In Real Weather: fetch, save a snapshot, later log the observation.</p>}
               <button type="button" className={`${btnLink} mt-3`} onClick={() => setRoom('real')}>Open Real Weather</button>
             </div>
           </section>
@@ -515,9 +516,9 @@ export default function Barograph() {
                 )}
                 <label className={`${labelCls} mt-3`} htmlFor="alert-floor">Min confidence — {alertForm.minConfidence}%</label>
                 <input id="alert-floor" type="range" min={10} max={100} step={5} value={alertForm.minConfidence}
-                  onChange={(e) => setAlertForm({ ...alertForm, minConfidence: e.target.value })} className="w-full accent-[#5b21b6]" />
+                  onChange={(e) => setAlertForm({ ...alertForm, minConfidence: e.target.value })} className="w-full accent-[color:var(--bo-violet)]" />
                 <button type="submit" disabled={busy} className={`${btnMain} mt-3`} style={{ backgroundColor: VIOLET }}>Add subscription</button>
-                <p className="mt-2 text-xs text-[#7a6a48]">A weather-kind subscription with no kinds is refused — it could never trip. Confidence floors outside 0–100% refuse rather than clamp.</p>
+                <p className="mt-2 text-xs text-[color:var(--bo-ink-3)]">A weather-kind subscription with no kinds is refused — it could never trip. Confidence floors outside 0–100% refuse rather than clamp.</p>
               </form>
               <form className={`${panel} p-4`} onSubmit={(e) => {
                 e.preventDefault();
@@ -537,12 +538,12 @@ export default function Barograph() {
                   </span>
                 </div>
                 <button type="submit" disabled={busy} className={`${btnQuiet} mt-3`}>Add alert check to Calendar</button>
-                <p className="mt-2 text-xs text-[#7a6a48]">Server-confirmed and deduped by date + title. No push reminder is claimed.</p>
+                <p className="mt-2 text-xs text-[color:var(--bo-ink-3)]">Server-confirmed and deduped by date + title. No push reminder is claimed.</p>
               </form>
             </div>
             <div className={`${panel} p-4`}>
               <h3 className="text-lg font-extrabold">Your subscriptions · {alerts.length}</h3>
-              <p className="mt-1 text-sm text-[#5c4f36]">Live delivery reaches your open tabs; a periodic sweep also evaluates subscriptions. Last-fired stamps are shown when recorded — an unstamped alert has not fired, whatever the weather did.</p>
+              <p className="mt-1 text-sm text-[color:var(--bo-ink-2)]">Live delivery reaches your open tabs; a periodic sweep also evaluates subscriptions. Last-fired stamps are shown when recorded — an unstamped alert has not fired, whatever the weather did.</p>
               <button type="button" disabled={busy} className={`${btnQuiet} mt-3`} onClick={async () => {
                 const r = await act(() => run('checkAlerts', { worldId }), false);
                 if (r) {
@@ -554,14 +555,14 @@ export default function Barograph() {
               {triggered !== null && (
                 <p className="mt-2 text-sm">{triggered.length === 0 ? 'Nothing tripped on that fresh forecast.' : triggered.map((t: any) => `${t.kind}: ${t.hits.map((h: any) => h.summary || h.weatherKind || h.driftKind).join(', ')}`).join(' · ')}</p>
               )}
-              {alerts.length === 0 && <p className="mt-3 text-sm text-[#7a6a48]">No subscriptions for {worldId} yet.</p>}
+              {alerts.length === 0 && <p className="mt-3 text-sm text-[color:var(--bo-ink-3)]">No subscriptions for {worldId} yet.</p>}
               {alerts.map((a: any) => (
-                <div key={a.id} className="mt-3 border-b border-[#eee3c8] pb-3 text-sm">
+                <div key={a.id} className="mt-3 border-b border-[color:var(--bo-line-soft)] pb-3 text-sm">
                   <p className="flex flex-wrap items-center gap-2">
                     <strong>{a.kind.replace('_', ' ')}</strong>
                     <span className={chip}>≥{Math.round(a.minConfidence * 100)}%</span>
                     {a.weatherKinds?.length > 0 && <span>{a.weatherKinds.join(', ')}</span>}
-                    <span className="text-xs text-[#7a6a48]">{a.lastFiredAt ? `last fired ${new Date(a.lastFiredAt * 1000).toLocaleString()}` : 'never fired'}</span>
+                    <span className="text-xs text-[color:var(--bo-ink-3)]">{a.lastFiredAt ? `last fired ${new Date(a.lastFiredAt * 1000).toLocaleString()}` : 'never fired'}</span>
                   </p>
                   {editAlert?.id === a.id ? (
                     <form className="mt-2 grid gap-2 sm:grid-cols-3" onSubmit={(e) => {
@@ -611,7 +612,7 @@ export default function Barograph() {
           <section aria-label="Archive" className="mt-4 grid gap-4 lg:grid-cols-2">
             <div className={`${panel} p-4`}>
               <h3 className="text-lg font-extrabold">Archived forecasts · {archive?.count ?? 0}</h3>
-              <p className="mt-1 text-sm text-[#5c4f36]">Persisted composes for {worldId}. Rows are the evidence Consistency scores — deleting history to look consistent is not offered here.</p>
+              <p className="mt-1 text-sm text-[color:var(--bo-ink-2)]">Persisted composes for {worldId}. Rows are the evidence Consistency scores — deleting history to look consistent is not offered here.</p>
               {archive?.trend?.length > 1 && (
                 <svg viewBox="0 0 560 90" className="mt-3 w-full" role="img" aria-label="Archived temperature trend">
                   {(() => {
@@ -627,12 +628,12 @@ export default function Barograph() {
               {archive?.entries?.length > 0 ? (
                 <div className="mt-2 max-h-[420px] overflow-auto">
                   <table className="w-full text-left text-sm">
-                    <thead><tr className="border-b border-[#ddd2b8] text-xs uppercase tracking-wider text-[#7a6a48]">
+                    <thead><tr className="border-b border-[color:var(--bo-line)] text-xs uppercase tracking-wider text-[color:var(--bo-ink-3)]">
                       <th className="py-1.5 pr-2">Composed</th><th className="pr-2">Kind</th><th className="pr-2">Temp</th><th className="pr-2">Humidity</th><th>Events</th>
                     </tr></thead>
                     <tbody>
                       {archive.entries.map((e: any, i: number) => (
-                        <tr key={i} className="border-b border-[#eee3c8]">
+                        <tr key={i} className="border-b border-[color:var(--bo-line-soft)]">
                           <td className="py-1.5 pr-2">{new Date(e.composed_at * 1000).toLocaleString()}</td>
                           <td className="pr-2">{e.weather_kind || '—'}</td>
                           <td className="pr-2">{temp(e.temperature_c)}</td>
@@ -643,7 +644,7 @@ export default function Barograph() {
                     </tbody>
                   </table>
                 </div>
-              ) : <p className="mt-3 text-sm text-[#7a6a48]">No archived forecasts for this world yet — compose one from Outlook.</p>}
+              ) : <p className="mt-3 text-sm text-[color:var(--bo-ink-3)]">No archived forecasts for this world yet — compose one from Outlook.</p>}
               <button type="button" disabled={busy} className={`${btnQuiet} mt-4`} onClick={async () => {
                 const r = await act(() => run('baroExport', {}), false);
                 if (!r?.content) return;
@@ -653,26 +654,26 @@ export default function Barograph() {
                 a.href = url; a.download = r.filename || 'forecast-barograph.json'; a.click();
                 URL.revokeObjectURL(url);
               }}>Download Barograph export</button>
-              <p className="mt-2 text-xs text-[#7a6a48]">Your places, snapshots, observations, alert subscriptions and own archived forecasts, with provenance.</p>
+              <p className="mt-2 text-xs text-[color:var(--bo-ink-3)]">Your places, snapshots, observations, alert subscriptions and own archived forecasts, with provenance.</p>
             </div>
             <div className="space-y-4">
               <div className={`${panel} p-4`}>
                 <h3 className="text-lg font-extrabold">Saved snapshots · {baro?.snapshots?.length ?? 0}</h3>
                 {baro?.snapshots?.length > 0 ? baro.snapshots.map((s: any) => (
-                  <p key={s.id} className="mt-2 border-b border-[#eee3c8] pb-2 text-sm">
+                  <p key={s.id} className="mt-2 border-b border-[color:var(--bo-line-soft)] pb-2 text-sm">
                     <strong>{s.placeName}</strong> — {temp(s.currentTempC)}, max rain {s.maxRainPct24h ?? '—'}% next 24h
-                    <span className="block text-xs text-[#7a6a48]">{s.source} · fetched {new Date(s.fetchedAt).toLocaleString()} · {s.lat}, {s.lon}</span>
+                    <span className="block text-xs text-[color:var(--bo-ink-3)]">{s.source} · fetched {new Date(s.fetchedAt).toLocaleString()} · {s.lat}, {s.lon}</span>
                   </p>
-                )) : <p className="mt-2 text-sm text-[#7a6a48]">No snapshots saved yet.</p>}
+                )) : <p className="mt-2 text-sm text-[color:var(--bo-ink-3)]">No snapshots saved yet.</p>}
               </div>
               <div className={`${panel} p-4`}>
                 <h3 className="text-lg font-extrabold">Observations · {baro?.observations?.length ?? 0}</h3>
                 {baro?.observations?.length > 0 ? baro.observations.map((o: any) => (
-                  <p key={o.id} className="mt-2 border-b border-[#eee3c8] pb-2 text-sm">
+                  <p key={o.id} className="mt-2 border-b border-[color:var(--bo-line-soft)] pb-2 text-sm">
                     <strong>{o.placeName}</strong> — {temp(o.tempC)}, {o.rained === null ? 'rain not recorded' : o.rained ? 'rained' : 'no rain'}
-                    <span className="block text-xs text-[#7a6a48]">{new Date(o.observedAt).toLocaleString()}{o.note ? ` · ${o.note}` : ''}</span>
+                    <span className="block text-xs text-[color:var(--bo-ink-3)]">{new Date(o.observedAt).toLocaleString()}{o.note ? ` · ${o.note}` : ''}</span>
                   </p>
-                )) : <p className="mt-2 text-sm text-[#7a6a48]">No observations logged yet.</p>}
+                )) : <p className="mt-2 text-sm text-[color:var(--bo-ink-3)]">No observations logged yet.</p>}
               </div>
             </div>
           </section>
@@ -701,9 +702,9 @@ export default function Barograph() {
                     {realState === 'loading' ? 'Fetching…' : 'Fetch real weather'}
                   </button>
                 </div>
-                <p className="mt-2 text-xs text-[#7a6a48]">Source: Open-Meteo via the server feed cache — the browser never calls the provider. Freshness and stale state come from the fetch, never assumed. Weather data by Open-Meteo.com (CC BY 4.0). The shell Simulated banner describes the world-model tier; values in this room are provider data when a fetch succeeds.</p>
+                <p className="mt-2 text-xs text-[color:var(--bo-ink-3)]">Source: Open-Meteo via the server feed cache — the browser never calls the provider. Freshness and stale state come from the fetch, never assumed. Weather data by Open-Meteo.com (CC BY 4.0). The shell Simulated banner describes the world-model tier; values in this room are provider data when a fetch succeeds.</p>
                 {realState === 'unavailable' && (
-                  <p role="alert" className="mt-3 rounded border border-[#8c5a00] bg-[#fdf3d7] px-3 py-2 text-sm">
+                  <p role="alert" className="mt-3 rounded border border-[color:var(--bo-warn-line)] bg-[color:var(--bo-warn-bg)] px-3 py-2 text-sm">
                     Real weather for {real?.label} is unavailable right now ({String(real?.reason || 'unavailable').includes('upstream') ? 'provider unreachable from this server' : real?.reason}). Nothing is substituted or invented
                     {real?.lastOkAt ? ` — last good fetch ${new Date(real.lastOkAt).toLocaleString()}` : ''}. The world-model Outlook still works; it is a different thing and labelled as such.
                   </p>
@@ -715,7 +716,7 @@ export default function Barograph() {
                       <span className={chip}>{real.lat}, {real.lon}</span>
                       <span className={chip}>Open-Meteo</span>
                       {real.stale && <span className={chip}>stale cache</span>}
-                      <span className="text-xs text-[#7a6a48]">fetched {real.fetchedAt ? new Date(real.fetchedAt).toLocaleString() : 'time not reported'}</span>
+                      <span className="text-xs text-[color:var(--bo-ink-3)]">fetched {real.fetchedAt ? new Date(real.fetchedAt).toLocaleString() : 'time not reported'}</span>
                     </p>
                     <p className="mt-2 flex flex-wrap gap-2">
                       <span className={chip}>now {temp(real.data.current?.temperature_2m)}</span>
@@ -735,25 +736,25 @@ export default function Barograph() {
                               ['WIND km/h', realHourly.map((h: any) => h.wind === null ? '—' : String(Math.round(h.wind)))],
                               ['PRESSURE hPa', realHourly.map((h: any) => h.pressure === null ? '—' : String(Math.round(h.pressure)))],
                             ] as [string, string[]][]).map(([label, cells]) => (
-                              <tr key={label} className="border-b border-[#eee3c8]">
-                                <th className="px-2 py-1.5 text-left font-mono text-[10px] uppercase tracking-wider text-[#7a6a48]">{label}</th>
+                              <tr key={label} className="border-b border-[color:var(--bo-line-soft)]">
+                                <th className="px-2 py-1.5 text-left font-mono text-[10px] uppercase tracking-wider text-[color:var(--bo-ink-3)]">{label}</th>
                                 {cells.map((c, i) => <td key={i} className="px-1 py-1.5">{c}</td>)}
                               </tr>
                             ))}
                           </tbody>
                         </table>
-                        <p className="mt-2 text-xs text-[#7a6a48]">Separate labelled rows from one Open-Meteo hourly series — handle, column and values cannot disagree because there is one source array.</p>
+                        <p className="mt-2 text-xs text-[color:var(--bo-ink-3)]">Separate labelled rows from one Open-Meteo hourly series — handle, column and values cannot disagree because there is one source array.</p>
                       </div>
                     )}
                     {real.data.daily?.time?.length > 0 && (
                       <table className="mt-3 w-full text-left text-sm">
                         <tbody>
                           {real.data.daily.time.map((t: string, i: number) => (
-                            <tr key={t} className="border-b border-[#eee3c8]">
+                            <tr key={t} className="border-b border-[color:var(--bo-line-soft)]">
                               <td className="py-1.5">{t}</td>
                               <td>{temp(real.data.daily.temperature_2m_min?.[i])} – {temp(real.data.daily.temperature_2m_max?.[i])}</td>
                               <td>rain {real.data.daily.precipitation_probability_max?.[i] ?? '—'}% · {real.data.daily.precipitation_sum?.[i] ?? '—'} mm</td>
-                              <td className="text-xs text-[#7a6a48]">
+                              <td className="text-xs text-[color:var(--bo-ink-3)]">
                                 {real.data.daily.sunrise?.[i] ? `sunrise ${String(real.data.daily.sunrise[i]).slice(11, 16)}` : ''}
                                 {real.data.daily.sunset?.[i] ? ` · sunset ${String(real.data.daily.sunset[i]).slice(11, 16)}` : ''}
                               </td>
@@ -770,7 +771,7 @@ export default function Barograph() {
                     }))}>
                       Save this snapshot
                     </button>
-                    <span className="ml-2 text-xs text-[#7a6a48]">Then log an observation later and Consistency compares the pair.</span>
+                    <span className="ml-2 text-xs text-[color:var(--bo-ink-3)]">Then log an observation later and Consistency compares the pair.</span>
                   </>
                 )}
               </div>
@@ -800,7 +801,7 @@ export default function Barograph() {
                 <button type="submit" disabled={busy} className={`${btnQuiet} mt-3`}>Save place</button>
                 {(baro?.places || []).map((p: any) => (
                   <p key={p.id} className="mt-2 flex flex-wrap items-center gap-2 text-sm">
-                    <strong>{p.name}</strong> <span className="text-xs text-[#7a6a48]">{p.lat}, {p.lon}</span>
+                    <strong>{p.name}</strong> <span className="text-xs text-[color:var(--bo-ink-3)]">{p.lat}, {p.lon}</span>
                     <button type="button" className={`${btnLink} ml-auto`} onClick={() => fetchReal(p.lat, p.lon, p.name)}>Fetch</button>
                     <button type="button" disabled={busy} className={btnLink} onClick={() => act(() => run('baroPlaceDelete', { placeId: p.id }))}>Remove</button>
                   </p>
@@ -840,13 +841,13 @@ export default function Barograph() {
                 <input id="obs-note" className={inputCls} value={obsForm.note}
                   onChange={(e) => setObsForm({ ...obsForm, note: e.target.value })} placeholder="e.g. showers from 3 PM" />
                 <button type="submit" disabled={busy} className={`${btnQuiet} mt-3`}>Log observation</button>
-                <p className="mt-2 text-xs text-[#7a6a48]">Compared with the latest saved snapshot for that place before now — one pairing, basis stated, never inflated into an accuracy score.</p>
+                <p className="mt-2 text-xs text-[color:var(--bo-ink-3)]">Compared with the latest saved snapshot for that place before now — one pairing, basis stated, never inflated into an accuracy score.</p>
               </form>
             </div>
           </section>
         )}
 
-        <footer className="mt-8 border-t border-[#ddd2b8] pt-3 text-xs text-[#5c4f36]">
+        <footer className="mt-8 border-t border-[color:var(--bo-line)] pt-3 text-xs text-[color:var(--bo-ink-2)]">
           <p>
             Elsewhere: <Link className="underline" href="/lenses/earth">Field places in Earth</Link> (link only) ·{' '}
             <Link className="underline" href="/lenses/sky">Tonight in Sky</Link> (link only) ·{' '}
