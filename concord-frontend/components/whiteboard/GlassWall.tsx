@@ -14,6 +14,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { AnimatePresence, motion } from 'framer-motion';
 import { lensRun } from '@/lib/api/client';
 import './glasswall.css';
 
@@ -396,13 +397,20 @@ export default function GlassWall() {
               </select>
             </span>
           )}
+          <span className="flex max-w-full overflow-x-auto no-scrollbar">
           {ROOMS.map((r) => (
             <button key={r.id} type="button" onClick={() => setRoom(r.id)}
               aria-current={room === r.id ? 'page' : undefined}
-              className={`min-h-11 rounded-full px-4 py-2 text-base ${room === r.id ? 'bg-[color:var(--gw-teal-soft)] font-bold text-[color:var(--gw-teal-deep)]' : 'text-[color:var(--gw-muted)] hover:text-[color:var(--gw-ink)]'}`}>
-              {r.label}
+              className={`relative inline-flex shrink-0 items-center gap-2 whitespace-nowrap min-h-11 rounded-full px-4 py-2 text-base transition-colors ${room === r.id ? 'font-bold text-[color:var(--gw-teal-deep)]' : 'text-[color:var(--gw-muted)] hover:text-[color:var(--gw-ink)]'}`}>
+              {/* A pane of teal glass slides to the chosen room. */}
+              {room === r.id && (
+                <motion.span layoutId="gw-room-pill" aria-hidden className="absolute inset-0 rounded-full bg-[color:var(--gw-teal-soft)]"
+                  transition={{ type: 'spring', stiffness: 520, damping: 38 }} />
+              )}
+              <span className="relative">{r.label}</span>
             </button>
           ))}
+          </span>
           <span className="ml-auto flex items-center gap-3 text-sm text-[color:var(--gw-muted)]">
             <span>{detail ? `${detail.presentCount} here` : '0 here'}</span>
             <button type="button" disabled={busy || !selectedId} className={btnQuiet}
@@ -431,6 +439,9 @@ export default function GlassWall() {
         </p>
         {viewOnly && <p className="mt-2 rounded-lg border border-[color:var(--gw-warn)] bg-[color:var(--gw-warn-soft)] px-3 py-2 text-sm font-medium">This board is shared with you view-only — editing, voting and commenting need an edit grant from the owner.</p>}
 
+        <AnimatePresence mode="wait" initial={false}>
+        <motion.div key={room} initial={{ opacity: 0, scale: 0.995 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }}
+          transition={{ duration: 0.18, ease: [0.25, 0.1, 0.25, 1] }}>
         {room === 'canvas' && (
           <section aria-label="Canvas" className="mt-4">
             {!detail ? (
@@ -1022,6 +1033,8 @@ export default function GlassWall() {
             </div>
           </section>
         )}
+        </motion.div>
+        </AnimatePresence>
 
         <footer className="mt-8 border-t border-[color:var(--gw-rule)] pt-3 text-xs text-[color:var(--gw-ink-2)]">
           <p>

@@ -148,14 +148,14 @@ describe('Whiteboard Glass Wall', () => {
     render(<GlassWall />);
     await screen.findByText(/1 boards · 3 elements/);
     fireEvent.click(screen.getByRole('button', { name: 'Workshop' }));
-    expect(screen.getByRole('button', { name: 'Vote for Buddy check-in' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Vote for Buddy check-in' })).toBeInTheDocument();
     expect(screen.getByText(/not AI/)).toBeInTheDocument();
     expect(screen.getByText(/Cards follow a unique winner|leads with 1 of 1/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Shared' }));
-    expect(screen.getByText(/real grant, not a link/)).toBeInTheDocument();
+    expect(await screen.findByText(/real grant, not a link/)).toBeInTheDocument();
     expect(screen.getByText(/Knowing a board id is not membership/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Templates' }));
-    expect(screen.getByText(/scaffold frames with labels only/)).toBeInTheDocument();
+    expect(await screen.findByText(/scaffold frames with labels only/)).toBeInTheDocument();
     expect(screen.getAllByText(/Sprint retrospective/).length).toBeGreaterThanOrEqual(1);
   });
 });
