@@ -156,6 +156,48 @@ describe('Five-Year Diary', () => {
     confirmSpy.mockRestore();
   });
 
+  it('To-do hands a diary line to Productivity and says Added only after the server confirms', async () => {
+    setup();
+    const base = lensRun.getMockImplementation();
+    let release: (v: unknown) => void = () => {};
+    lensRun.mockImplementation((spec: { domain?: string; action?: string }, ...rest: unknown[]) =>
+      typeof spec === 'object' && spec.domain === 'productivity'
+        ? new Promise((res) => { release = res; })
+        : base(spec, ...rest));
+    const { findByText, getByRole, getByLabelText, queryByText } = render(<FiveYearDiary />);
+    await findByText('TEST last year line');
+    fireEvent.click(getByRole('button', { name: 'To-do' }));
+    const input = getByLabelText('To-do for Productivity') as HTMLInputElement;
+    expect(input.value).toBe('TEST last year line');
+    fireEvent.change(input, { target: { value: 'TEST call the dentist' } });
+    fireEvent.click(getByRole('button', { name: 'Add to-do' }));
+    await waitFor(() => expect(lensRun.mock.calls.some((c) => c[0]?.domain === 'productivity')).toBe(true));
+    const call = lensRun.mock.calls.find((c) => c[0]?.domain === 'productivity')[0];
+    expect(call.action).toBe('task-add');
+    expect(call.inlineError).toBe(true);
+    expect(call.input).toMatchObject({ content: 'TEST call the dentist', labels: ['from-diary'] });
+    expect(queryByText(/Added to Productivity/)).toBeNull();
+    release({ data: { ok: true, result: { task: { id: 'tsk_1' } } } });
+    expect(await findByText(/Added to Productivity: “TEST call the dentist”/)).toBeTruthy();
+    expect(getByRole('link', { name: 'Open Productivity' }).getAttribute('href')).toBe('/lenses/productivity');
+  });
+
+  it('a refused To-do shows words and no Added message', async () => {
+    setup();
+    const base = lensRun.getMockImplementation();
+    lensRun.mockImplementation((spec: { domain?: string }, ...rest: unknown[]) =>
+      typeof spec === 'object' && spec.domain === 'productivity'
+        ? Promise.resolve({ data: { ok: false, error: 'handler_error', result: null } })
+        : base(spec, ...rest));
+    const { findByText, getByRole, queryByText } = render(<FiveYearDiary />);
+    await findByText('TEST last year line');
+    fireEvent.click(getByRole('button', { name: 'To-do' }));
+    fireEvent.click(getByRole('button', { name: 'Add to-do' }));
+    expect(await findByText(/Could not add the to-do\. Your diary entry is unchanged\./)).toBeTruthy();
+    expect(queryByText(/Added to Productivity/)).toBeNull();
+    expect(queryByText(/handler_error/)).toBeNull();
+  });
+
   it('settings states hide-on-device is not encryption', async () => {
     setup();
     const { findByText, getByRole, getByText, getAllByText } = render(<FiveYearDiary />);

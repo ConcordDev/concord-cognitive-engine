@@ -20,7 +20,7 @@ import Link from 'next/link';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   BookOpen, CalendarDays, ChevronLeft, ChevronRight, Download, ImagePlus,
-  Loader2, Lock, MapPin, Mic, Search, Square, Trash2, Upload, X,
+  ListChecks, Loader2, Lock, MapPin, Mic, Search, Square, Trash2, Upload, X,
 } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { useAuth } from '@/hooks/useAuth';
@@ -130,6 +130,12 @@ export default function FiveYearDiary() {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   // The entry the server just confirmed, so its line can settle in like ink.
   const [justSavedId, setJustSavedId] = useState<string | null>(null);
+  // Hand-off to Productivity: a diary line often holds something to do.
+  const [todoFor, setTodoFor] = useState<string | null>(null);
+  const [todoText, setTodoText] = useState('');
+  const [todoDue, setTodoDue] = useState('');
+  const [todoBusy, setTodoBusy] = useState(false);
+  const [todoDone, setTodoDone] = useState<{ entryId: string; content: string } | null>(null);
 
   // editor
   const [editId, setEditId] = useState<string | null>(null);
@@ -301,6 +307,25 @@ export default function FiveYearDiary() {
     } catch { setError('Microphone was not allowed — add an audio file instead.'); }
   };
 
+  const openTodo = (e: Entry) => {
+    const firstLine = (e.title || e.body.split(/\r?\n/).find((l) => l.trim()) || '').trim().slice(0, 500);
+    setTodoFor(e.id); setTodoText(firstLine); setTodoDue(''); setTodoDone(null); setError(null);
+  };
+  // Writes a real task to the writer's own Productivity list; says it was
+  // added only after the server confirms.
+  const addTodo = async (e: Entry) => {
+    const content = todoText.trim();
+    if (!content || todoBusy) return;
+    setTodoBusy(true); setError(null);
+    const r = await lensRun<{ task: { id: string } }>({
+      domain: 'productivity', action: 'task-add', inlineError: true,
+      input: { content, dueDate: todoDue || undefined, labels: ['from-diary'] },
+    });
+    setTodoBusy(false);
+    if (!r?.data?.ok) { setError(diaryWords(r?.data?.error, 'Could not add the to-do. Your diary entry is unchanged.')); return; }
+    setTodoFor(null); setTodoDone({ entryId: e.id, content });
+  };
+
   const runSearch = async () => {
     if (!search.trim()) { setResults(null); return; }
     const r = await diaryRun<{ entries: Entry[] }>('entry-search', { query: search.trim() });
@@ -389,6 +414,10 @@ export default function FiveYearDiary() {
           </span>
         ) : (
           <span className="ml-auto inline-flex gap-1">
+            <button type="button" onClick={() => openTodo(e)} aria-expanded={todoFor === e.id}
+              className="inline-flex min-h-[32px] items-center gap-1 rounded-md px-2 underline underline-offset-2 hover:text-[color:var(--dy-ink)]">
+              <ListChecks className="h-3 w-3" aria-hidden />To-do
+            </button>
             <button type="button" onClick={() => startEdit(e)} className="min-h-[32px] rounded-md px-2 underline underline-offset-2 hover:text-[color:var(--dy-ink)]">Edit</button>
             <button type="button" onClick={() => setConfirmDeleteId(e.id)} aria-label={`Delete the entry from ${e.date}`} className="inline-flex min-h-[32px] items-center gap-1 rounded-md px-2 underline underline-offset-2 hover:text-[color:var(--dy-danger)]">
               <Trash2 className="h-3 w-3" aria-hidden />Delete
@@ -396,6 +425,30 @@ export default function FiveYearDiary() {
           </span>
         ))}
       </div>
+      {todoFor === e.id && (
+        <form aria-label="Make a to-do from this entry" onSubmit={(ev) => { ev.preventDefault(); void addTodo(e); }}
+          className="mt-2 flex flex-wrap items-end gap-2 rounded-lg border border-[color:var(--dy-rule)] bg-[color:var(--dy-card-veil)] p-2.5 text-sm">
+          <label className="min-w-[200px] flex-1 text-xs font-medium text-[color:var(--dy-muted)]">To-do for Productivity
+            <input value={todoText} maxLength={500} onChange={(ev) => setTodoText(ev.target.value)} autoFocus
+              className="mt-1 w-full rounded border border-[color:var(--dy-rule-soft)] bg-[color:var(--dy-card)] px-2 py-1.5 text-sm text-[color:var(--dy-ink)]" />
+          </label>
+          <label className="text-xs font-medium text-[color:var(--dy-muted)]">Due (optional)
+            <input type="date" value={todoDue} onChange={(ev) => setTodoDue(ev.target.value)}
+              className="mt-1 block rounded border border-[color:var(--dy-rule-soft)] bg-[color:var(--dy-card)] px-2 py-1.5 text-sm text-[color:var(--dy-ink)]" />
+          </label>
+          <button type="submit" disabled={!todoText.trim() || todoBusy}
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[color:var(--dy-go)] px-3 font-semibold text-[color:var(--dy-on-go)] disabled:opacity-40">
+            {todoBusy && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />}Add to-do
+          </button>
+          <button type="button" onClick={() => setTodoFor(null)} className="min-h-[36px] rounded-lg px-2 text-[color:var(--dy-muted)] hover:text-[color:var(--dy-ink)]">Cancel</button>
+          <p className="basis-full text-[11px] text-[color:var(--dy-faint)]">Goes to your own Productivity list with the label from-diary. The diary entry itself is not shared or changed.</p>
+        </form>
+      )}
+      {todoDone?.entryId === e.id && (
+        <p role="status" className="mt-2 text-xs text-[color:var(--dy-go-ink)]">
+          Added to Productivity: “{todoDone.content}”. <Link href="/lenses/productivity" className="font-semibold underline underline-offset-2">Open Productivity</Link>
+        </p>
+      )}
       {(e.media || []).length > 0 && (
         <div className="mt-2 flex flex-wrap gap-3">
           {e.media.map((m, i) => m.kind === 'audio' ? (
