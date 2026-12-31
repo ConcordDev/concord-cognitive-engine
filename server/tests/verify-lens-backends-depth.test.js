@@ -29,3 +29,20 @@ it("verify-lens-backends: deep wiring found, true negatives kept, no client leak
   assert.equal(v["narrative-walk"]?.verdict, "NO-BACKEND-CALL");
   for (const r of rows) assert.ok(!/\/api\/(predictions|meta-derivation|deaths\/registry)/.test(r.detail || ""), `${r.lens} leaked shared-client routes: ${r.detail}`);
 });
+
+it("lens call scan: spec-object lensRun calls count, look-alikes do not", async () => {
+  const { scanLensCalls } = await import(path.join(ROOT, "scripts/lib/lens-call-scan.mjs"));
+  const found = (src) => [...scanLensCalls(src).calledDomains].sort();
+  // Found: positional, generic, same-file constant, and the spec object.
+  assert.deepEqual(found(`lensRun('daily', 'list')`), ["daily"]);
+  assert.deepEqual(found(`lensRun<Row>("docs", "get")`), ["docs"]);
+  assert.deepEqual(found(`const DOMAIN = 'mind'; lensRun(DOMAIN, 'x')`), ["mind"]);
+  assert.deepEqual(found(`await lensRun({ domain: 'inheritance', action: name, input: p, inlineError: true })`), ["inheritance"]);
+  assert.deepEqual(found(`lensRun<T>({\n  domain: "ocean",\n  action: "tides" })`), ["ocean"]);
+  // Not found: a variable domain, a spec without a domain key, another
+  // function's object argument, and prose that merely mentions lensRun.
+  assert.deepEqual(found(`lensRun({ domain: dom, action: 'x' })`), []);
+  assert.deepEqual(found(`lensRun({ action: 'x', input: {} })`), []);
+  assert.deepEqual(found(`runMacro({ domain: 'forecast', action: 'x' })`), []);
+  assert.deepEqual(found(`// lensRun with { domain: 'astronomy' } is the spec form`), []);
+});
