@@ -65,7 +65,7 @@ describe('Language Phrasebook', () => {
     render(<Phrasebook />);
     await screen.findByText(/2 phrases · 1 inked · 1 in pencil/);
     fireEvent.click(screen.getByRole('button', { name: 'Cards' }));
-    expect(screen.getByText(/Today's review queue · 2 due/)).toBeInTheDocument();
+    expect(await screen.findByText(/Today's review queue · 2 due/)).toBeInTheDocument();
     expect(screen.getByText(/pencil suggestions are not drilled as fact/)).toBeInTheDocument();
     expect(screen.getByText(/level 5 · mastered/)).toBeInTheDocument();
     expect(screen.queryByText('Bom dia')).toBeNull();
@@ -80,19 +80,19 @@ describe('Language Phrasebook', () => {
     render(<Phrasebook />);
     await screen.findByText(/2 phrases · 1 inked · 1 in pencil/);
     fireEvent.click(screen.getByRole('button', { name: 'Translate' }));
-    expect(screen.getByText(/Machine output stays pencil grey/)).toBeInTheDocument();
+    expect(await screen.findByText(/Machine output stays pencil grey/)).toBeInTheDocument();
     expect(screen.getByText(/Suggested — not confirmed yet · machine · test-model · 9 chars/)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Text to translate'), { target: { value: 'Hello there' } });
     expect(screen.getByText('11 characters (counted from your text)')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Lexicon' }));
-    expect(screen.getByText(/Lexicon · showing 1 of 1 words/)).toBeInTheDocument();
+    expect(await screen.findByText(/Lexicon · showing 1 of 1 words/)).toBeInTheDocument();
     expect(screen.getByText('comboio')).toBeInTheDocument();
     expect(screen.getByText(/No definition is auto-fetched or invented/)).toBeInTheDocument();
     expect(screen.getByLabelText('Deck')).toHaveClass('min-h-11');
 
     fireEvent.click(screen.getByRole('button', { name: 'Progress' }));
-    expect(screen.getByText(/6 reviews · 5 correct · 83% accuracy · goal 10 reviews\/week/)).toBeInTheDocument();
+    expect(await screen.findByText(/6 reviews · 5 correct · 83% accuracy · goal 10 reviews\/week/)).toBeInTheDocument();
     expect(screen.getByText(/No streak punishment, points or badges/)).toBeInTheDocument();
     expect(screen.getByText(/Messages partner practice/)).toBeInTheDocument();
     expect(screen.getByText(/link only — nobody is contacted/)).toBeInTheDocument();

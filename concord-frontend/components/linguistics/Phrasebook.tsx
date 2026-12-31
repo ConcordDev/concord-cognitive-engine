@@ -14,6 +14,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { AnimatePresence, motion } from 'framer-motion';
 import { lensRun } from '@/lib/api/client';
 import './phrasebook.css';
 
@@ -243,8 +244,14 @@ export default function Phrasebook() {
           {ROOMS.map((r) => (
             <button key={r.id} type="button" onClick={() => setRoom(r.id)}
               aria-current={room === r.id ? 'page' : undefined}
-              className={`min-h-11 px-3 py-2 font-serif text-base ${room === r.id ? 'font-bold text-[color:var(--pb-ink)] shadow-[inset_0_-3px_0_var(--pb-berry)]' : 'text-[color:var(--pb-ink-3)] hover:text-[color:var(--pb-ink)]'}`}>
+              className={`relative min-h-11 px-3 py-2 font-serif text-base transition-colors ${room === r.id ? 'font-bold text-[color:var(--pb-ink)]' : 'text-[color:var(--pb-ink-3)] hover:text-[color:var(--pb-ink)]'}`}>
               {r.label}
+              {/* A berry ribbon marker slides to the chosen room. */}
+              {room === r.id && (
+                <motion.span layoutId="pb-room-ribbon" aria-hidden
+                  className="absolute inset-x-1 bottom-0 h-[3px] rounded-full bg-[color:var(--pb-berry)]"
+                  transition={{ type: 'spring', stiffness: 560, damping: 40 }} />
+              )}
             </button>
           ))}
           <span className="ml-auto w-full max-w-xs">
@@ -262,6 +269,9 @@ export default function Phrasebook() {
           </p>
         )}
 
+        <AnimatePresence mode="wait" initial={false}>
+        <motion.div key={room} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
+          transition={{ duration: 0.18, ease: [0.25, 0.1, 0.25, 1] }}>
         {room === 'learn' && (
           <section aria-label="Learn" className="mt-4">
             {!settings.myLanguage && <div className="mb-4 max-w-xl">{settingsFormEl}</div>}
@@ -699,6 +709,9 @@ export default function Phrasebook() {
             </div>
           </section>
         )}
+
+        </motion.div>
+        </AnimatePresence>
 
         <footer className="mt-8 border-t border-[color:var(--pb-line)] pt-3 text-xs text-[color:var(--pb-ink-4)]">
           <p>
