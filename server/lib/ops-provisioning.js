@@ -556,7 +556,7 @@ async function readBodyCapped(res, maxBytes) {
 
 function extractKnowledgeText(text, contentType) {
   const stripped = /html/.test(contentType)
-    ? text.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ")
+    ? text.replace(/<script[\s\S]*?<\/script[^>]*>/gi, " ").replace(/<style[\s\S]*?<\/style[^>]*>/gi, " ")
       .replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()
     : text.trim();
   return stripped;
@@ -2102,7 +2102,7 @@ function pairingIssue(db, actor, args, deps) {
     "UPDATE ops_pairings SET redeemed_at = ? WHERE business_id = ? AND redeemed_at IS NULL",
   ).run(ts, row.business_id);
   const alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
-  const raw = [...crypto.randomBytes(8)].map((b) => alphabet[b % alphabet.length]).join("");
+  const raw = Array.from({ length: 8 }, () => alphabet[crypto.randomInt(alphabet.length)]).join("");
   const code = `${raw.slice(0, 4)}-${raw.slice(4)}`;
   const expires_at = ts + 24 * 60 * 60;
   db.prepare(
