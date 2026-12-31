@@ -1,177 +1,102 @@
 /**
- * /lenses/agriculture — four-UX-state contract for the Agriculture lens.
- *
- * Pins that the lens renders genuine loading / error (with a WORKING Retry) /
- * empty (with a CTA) / populated states against its real backend channel:
- *   • the artifact list (useLensData('agriculture', <type>) → GET /api/lens/agriculture)
- *
- * a11y: loading is role=status, error is role=alert with a working Retry that
- * RE-FETCHES (we assert refetch fires + the surface recovers). The empty state
- * surfaces a "Create your first farm item" CTA. No fabricated data — every state
- * is driven by a mocked useLensData standing in for the real backend in the
- * exact shape the lens hook returns.
- *
- * This lens is ALREADY-WIRED (PATH 3 — server/domains/agriculture.js via
- * registerLensAction). The test does not assert a hyphenation contract (the
- * domain id 'agriculture' has no dash); it asserts the four states render.
+ * /lenses/agriculture — four-UX-state contract for Field Rows.
+ * Loading / error-with-working-retry / empty-with-CTA / populated,
+ * driven by the real board channel (lensRun fieldrows-board) plus the
+ * generic artifact lists. No fabricated data in any state.
  */
-
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render as rtlRender, fireEvent, waitFor, act } from '@testing-library/react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, fireEvent, waitFor, screen } from '@testing-library/react';
 import React from 'react';
 
-// ── backend channel: useLensData (the artifact list the page renders) ────────
-const lensData = vi.fn();
-const refetch = vi.fn();
+const boardState = vi.hoisted(() => ({ mode: 'empty' as 'loading' | 'error' | 'empty' | 'populated', calls: 0 }));
+const legacyItems = vi.hoisted(() => ({ current: [] as unknown[] }));
 
+function emptyBoard() {
+  return {
+    generatedAt: '2026-12-24T00:00:00.000Z', basis: 'Domain records only; generic records separate.',
+    fields: [], zones: [], scouts: [], equipment: [], prescriptions: [], plantingPasses: [],
+    harvestPasses: [], passLines: [], nitrogenPlans: [], imagery: [], tankMixes: [],
+    workOrders: [], bins: [], greennessLayers: [], telemetrySyncs: [], costEntries: [],
+    trialEntries: [], soilGrids: [], yieldMaps: [],
+    counts: {
+      fields: 0, totalAcres: 0, fieldsWithCoords: 0, zones: 0, scoutPins: 0, scoutHigh: 0,
+      equipment: 0, draftPrescriptions: 0, approvedPrescriptions: 0, openWorkOrders: 0,
+      plantingPasses: 0, harvestPasses: 0, harvestedBushelsRecorded: 0,
+      grainStoredBushels: 0, grainCapacityBushels: 0, costEntries: 0, trialEntries: 0,
+    },
+  };
+}
+vi.mock('@/lib/api/client', () => ({
+  lensRun: vi.fn(async (spec: { action: string }) => {
+    if (spec.action !== 'fieldrows-board') return { data: { ok: true, result: {} } };
+    boardState.calls++;
+    if (boardState.mode === 'loading') return new Promise(() => {});
+    if (boardState.mode === 'error') return { data: { ok: false, error: 'offline', result: null } };
+    if (boardState.mode === 'populated') {
+      const b = emptyBoard() as Record<string, unknown>;
+      b.fields = [{ id: 'field_1', name: 'North 40', acreage: 40, lat: null, lng: null, soilType: 'loam', currentCrop: 'corn' }];
+      b.counts = { ...(b.counts as object), fields: 1, totalAcres: 40 };
+      return { data: { ok: true, result: b } };
+    }
+    return { data: { ok: true, result: emptyBoard() } };
+  }),
+}));
 vi.mock('@/lib/hooks/use-lens-data', () => ({
-  useLensData: (...a: unknown[]) => lensData(...a),
+  useLensData: (_domain: string, type: string) => ({
+    items: type === 'Field' ? legacyItems.current : [], total: 0, isLoading: false,
+    isError: false, error: null, isSeeding: false, isSample: false, refetch: vi.fn(),
+    create: vi.fn(async () => ({})), update: vi.fn(async () => ({})), remove: vi.fn(async () => ({})),
+  }),
 }));
-vi.mock('@/lib/hooks/use-lens-artifacts', () => ({
-  useRunArtifact: () => ({ mutateAsync: vi.fn(), isPending: false }),
-}));
-
-// ── headless chrome + side panels: render-only / inert stubs ─────────────────
 vi.mock('@/components/lens/LensShell', () => ({
-  LensShell: ({ children }: { children: React.ReactNode }) =>
-    React.createElement('div', { 'data-testid': 'lens-shell' }, children),
+  LensShell: ({ children }: { children: React.ReactNode }) => React.createElement('div', null, children),
 }));
+vi.mock('@/components/lens/CrossLensRecentsPanel', () => ({ CrossLensRecentsPanel: () => null }));
 vi.mock('@/hooks/useLensNav', () => ({ useLensNav: () => {} }));
 vi.mock('@/hooks/useLensCommand', () => ({ useLensCommand: () => {} }));
-vi.mock('@/hooks/useRealtimeLens', () => ({
-  useRealtimeLens: () => ({ latestData: null, alerts: [], insights: [], isLive: false, lastUpdated: null }),
-}));
-vi.mock('@/store/ui', () => ({
-  useUIStore: Object.assign(() => {}, { getState: () => ({ addToast: () => {} }) }),
-}));
-
-// lens chrome + cross-lens panels → null
-vi.mock('@/components/lens/RecentMineCard', () => ({ RecentMineCard: () => null }));
-vi.mock('@/components/lens/LensFeedButton', () => ({ LensFeedButton: () => null }));
-vi.mock('@/components/lens/AutoActionStrip', () => ({ AutoActionStrip: () => null }));
-vi.mock('@/components/lens/CrossLensRecentsPanel', () => ({ CrossLensRecentsPanel: () => null }));
-vi.mock('@/components/environment/GbifPanel', () => ({ GbifPanel: () => null }));
-vi.mock('@/components/lens/DepthBadge', () => ({ DepthBadge: () => null }));
-vi.mock('@/components/lens/LiveIndicator', () => ({ LiveIndicator: () => null }));
-vi.mock('@/components/lens/DTUExportButton', () => ({ DTUExportButton: () => null }));
-vi.mock('@/components/lens/RealtimeDataPanel', () => ({ RealtimeDataPanel: () => null }));
-vi.mock('@/components/lens/ShellPreview', () => ({ ShellPreview: () => null }));
-vi.mock('@/components/lens/LiveFeed', () => ({ default: () => null }));
-vi.mock('@/components/feeds/LensFeedPanel', () => ({ LensFeedPanel: () => null }));
-vi.mock('@/components/lens/WeatherHero', () => ({ default: () => null }));
-
-// agriculture child panels → inert (each owns its own backend channel; out of scope)
-vi.mock('@/components/agriculture/FarmWorkbench', () => ({ default: () => null }));
-vi.mock('@/components/agriculture/PestIdentifier', () => ({ PestIdentifier: () => null }));
-vi.mock('@/components/agriculture/AgricultureActionPanel', () => ({ AgricultureActionPanel: () => null }));
-vi.mock('@/components/agriculture/EquipmentPanel', () => ({ default: () => null }));
-vi.mock('@/components/agriculture/PrescriptionsPanel', () => ({ default: () => null }));
-vi.mock('@/components/agriculture/PassesPanel', () => ({ default: () => null }));
-vi.mock('@/components/agriculture/NitrogenPlanner', () => ({ default: () => null }));
-vi.mock('@/components/agriculture/ImageryPanel', () => ({ default: () => null }));
-vi.mock('@/components/agriculture/WorkOrdersPanel', () => ({ default: () => null }));
-vi.mock('@/components/agriculture/GrainBinsPanel', () => ({ default: () => null }));
-vi.mock('@/components/agriculture/ZonesPanel', () => ({ default: () => null }));
-vi.mock('@/components/agriculture/TankMixesPanel', () => ({ default: () => null }));
-vi.mock('@/components/agriculture/PrecisionAgPanel', () => ({ default: () => null }));
-vi.mock('@/components/agriculture/FarmMapPanel', () => ({ default: () => null }));
-vi.mock('@/components/common/MapView', () => ({ default: () => null }));
-
-// framer-motion: render plain elements so animated nodes mount synchronously.
-vi.mock('framer-motion', () => ({
-  useReducedMotion: () => false,
-  MotionConfig: ({ children }: { children?: import('react').ReactNode }) => children,
-  motion: new Proxy(
-    {},
-    { get: () => (props: Record<string, unknown>) => React.createElement('div', props, props.children as React.ReactNode) },
-  ),
-  AnimatePresence: ({ children }: { children?: import('react').ReactNode }) =>
-    React.createElement(React.Fragment, null, children),
-}));
 
 import AgricultureLens from '@/app/lenses/agriculture/page';
 
-// The page defaults to the "Ops" desk view (OpsDeskPanel) — the
-// useLensData('agriculture', ...)-driven artifact list (RecordsPanel) only
-// mounts on one of the record-kind tabs (Fields/Crops/Livestock/Equipment/
-// Water/Harvest/Certifications). Switch to "Fields" before asserting.
-function goToFields(getByText: (text: string) => HTMLElement) {
-  fireEvent.click(getByText('Fields'));
-}
+beforeEach(() => { boardState.mode = 'empty'; boardState.calls = 0; legacyItems.current = []; });
 
-// OpsDeskPanel (the default "Ops" tab) calls useQuery, which needs a real
-// QueryClientProvider ancestor — this focused state-machine test doesn't
-// otherwise mount the app-wide Providers tree.
-function render(ui: React.ReactElement) {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return rtlRender(React.createElement(QueryClientProvider, { client: qc }, ui));
-}
-
-const FIELD_ITEM = {
-  id: 'field_1',
-  title: 'North 40',
-  data: { type: 'Field', status: 'growing', acreage: 40, currentCrop: 'corn' },
-};
-
-function mockLensData(over: Record<string, unknown> = {}) {
-  lensData.mockImplementation(() => ({
-    items: [],
-    total: 0,
-    isLoading: false,
-    isError: false,
-    error: null,
-    isSeeding: false,
-    refetch,
-    create: vi.fn(),
-    update: vi.fn(),
-    remove: vi.fn(),
-    ...over,
-  }));
-}
-
-beforeEach(() => {
-  lensData.mockReset();
-  refetch.mockReset();
-});
-
-describe('agriculture lens — four UX states', () => {
-  it('LOADING: shows a role=status indicator while the artifact list is in flight', async () => {
-    mockLensData({ isLoading: true });
-    const { container, getByText } = render(<AgricultureLens />);
-    await act(async () => { goToFields(getByText); });
-    await waitFor(() => expect(container.querySelector('[role="status"]')).toBeTruthy());
-    expect(getByText(/Loading fields/i)).toBeInTheDocument();
+describe('agriculture Field Rows — four UX states', () => {
+  it('LOADING: plain loading words, no invented fields', async () => {
+    boardState.mode = 'loading';
+    render(<AgricultureLens />);
+    expect(await screen.findByText(/Loading your field records/)).toBeInTheDocument();
+    expect(screen.queryByText(/North 40|Willow Creek/)).toBeNull();
   });
 
-  it('ERROR: a failed list shows role=alert + a working Retry that re-fetches', async () => {
-    mockLensData({ isError: true, error: { message: 'fields offline' } });
-    const { container, getByText } = render(<AgricultureLens />);
-    await act(async () => { goToFields(getByText); });
-    await waitFor(() => expect(container.querySelector('[role="alert"]')).toBeTruthy());
-    expect(getByText(/fields offline/i)).toBeInTheDocument();
-
-    // The Retry button (ErrorState renders "Try again") re-invokes refetch.
-    const before = refetch.mock.calls.length;
-    await act(async () => { fireEvent.click(getByText(/Try again/i)); });
-    await waitFor(() => expect(refetch.mock.calls.length).toBeGreaterThan(before));
+  it('ERROR: plain failure with a working Try again that re-fetches and recovers', async () => {
+    boardState.mode = 'error';
+    render(<AgricultureLens />);
+    expect(await screen.findByText(/Field records could not be loaded/)).toBeInTheDocument();
+    const before = boardState.calls;
+    boardState.mode = 'empty';
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(boardState.calls).toBeGreaterThan(before));
+    expect((await screen.findAllByText(/No fields yet/)).length).toBeGreaterThan(0);
   });
 
-  it('EMPTY: shows the honest CTA when there are no fields', async () => {
-    mockLensData({ items: [], total: 0 });
-    const { getByText } = render(<AgricultureLens />);
-    await act(async () => { goToFields(getByText); });
-    await waitFor(() =>
-      expect(getByText(/No fields found/i)).toBeInTheDocument(),
-    );
-    // CTA present (default-view "Create your first Field" button → openCreate).
-    expect(getByText(/Create your first Field/i)).toBeInTheDocument();
+  it('EMPTY: honest empty with add-field CTA and pass-line caption', async () => {
+    render(<AgricultureLens />);
+    expect((await screen.findAllByText(/No fields yet/)).length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: 'Add field record' })).toBeInTheDocument();
+    expect(screen.getByText('A pass line appears only when a planting or harvest pass is logged.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Log a pass/ })).toBeNull();
   });
 
-  it('POPULATED: renders the real field row from the artifact list', async () => {
-    mockLensData({ items: [FIELD_ITEM], total: 1 });
-    const { getByText } = render(<AgricultureLens />);
-    await act(async () => { goToFields(getByText); });
-    await waitFor(() => expect(getByText('North 40')).toBeInTheDocument());
+  it('POPULATED: real field row, counts reconcile, legacy basis labelled', async () => {
+    boardState.mode = 'populated';
+    legacyItems.current = [{
+      id: 'legacy_1', title: 'Old Home Place',
+      data: { name: 'Old Home Place', type: 'Field', status: 'growing', acreage: 12, currentCrop: 'wheat' },
+    }];
+    render(<AgricultureLens />);
+    expect((await screen.findAllByText(/North 40/)).length).toBeGreaterThan(0);
+    expect(screen.getByText(/1 field · 40\.0 acres recorded/)).toBeInTheDocument();
+    expect(screen.getAllByText(/legacy field record/).length).toBeGreaterThan(0);
+    expect(screen.getByText(/not summed into the map or acreage totals/)).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /Log a pass/ })).toHaveLength(1);
   });
 });
