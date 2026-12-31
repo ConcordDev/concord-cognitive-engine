@@ -18,7 +18,9 @@ import {
   Radar, Route, Scale, Search, ShieldAlert, Trash2, Upload, Wind,
 } from 'lucide-react';
 import Link from 'next/link';
+import { AnimatePresence, motion } from 'framer-motion';
 import { lensRun } from '@/lib/api/client';
+import './kneeboard.css';
 
 export const ROOMS = [
   ['chart', 'Chart'], ['briefing', 'Briefing'], ['aircraft', 'Aircraft'],
@@ -36,9 +38,9 @@ interface Board {
 }
 
 const MAGENTA = '#c2187a';
-const inputCls = 'min-h-11 w-full min-w-0 rounded-lg border border-[#d8cfb8] bg-white px-3 py-2 text-sm text-stone-900 placeholder:text-stone-400 focus:border-[#8a7a4a] focus:outline-none';
-const btnCls = 'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-[#d8cfb8] bg-white px-3 py-2 text-sm font-medium text-stone-800 hover:bg-[#faf6ea] disabled:opacity-50';
-const cardCls = 'min-w-0 rounded-xl border border-[#e2d9c3] bg-[#fffdf6] p-4 shadow-[0_1px_2px_rgba(90,74,30,0.08)]';
+const inputCls = 'min-h-11 w-full min-w-0 rounded-lg border border-[color:var(--kb-line-2)] bg-[color:var(--kb-card)] px-3 py-2 text-sm text-[color:var(--kb-ink)] placeholder:text-[color:var(--kb-faint)] focus:border-[color:var(--kb-brass)] focus:outline-none';
+const btnCls = 'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-[color:var(--kb-line-2)] bg-[color:var(--kb-card)] px-3 py-2 text-sm font-medium text-[color:var(--kb-ink-2)] hover:bg-[color:var(--kb-wash)] disabled:opacity-50';
+const cardCls = 'min-w-0 rounded-xl border border-[color:var(--kb-line)] bg-[color:var(--kb-card)] p-4 shadow-[0_1px_2px_rgba(90,74,30,0.08)]';
 
 // External sources get a hard client timeout: a hanging upstream must
 // surface as plain unavailable, never a forever-pending briefing.
@@ -81,7 +83,7 @@ function num(v: unknown, digits = 0): string {
 function Lbl({ label, children }: { label: string; children: ReactNode }) {
   return (
     <label className="block min-w-0">
-      <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-stone-500">{label}</span>
+      <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-[color:var(--kb-muted)]">{label}</span>
       {children}
     </label>
   );
@@ -91,8 +93,8 @@ function Section({ title, sub, children, action }: { title: string; sub?: string
     <section className={cardCls} aria-label={title}>
       <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <h3 className="text-base font-semibold text-stone-900">{title}</h3>
-          {sub ? <p className="mt-0.5 text-sm text-stone-500">{sub}</p> : null}
+          <h3 className="text-base font-semibold text-[color:var(--kb-ink)]">{title}</h3>
+          {sub ? <p className="mt-0.5 text-sm text-[color:var(--kb-muted)]">{sub}</p> : null}
         </div>
         {action}
       </div>
@@ -101,20 +103,20 @@ function Section({ title, sub, children, action }: { title: string; sub?: string
   );
 }
 function Empty({ children }: { children: ReactNode }) {
-  return <p className="rounded-lg bg-[#faf6ea] px-3 py-3 text-sm text-stone-600">{children}</p>;
+  return <p className="rounded-lg bg-[color:var(--kb-wash)] px-3 py-3 text-sm text-[color:var(--kb-muted-2)]">{children}</p>;
 }
 function ArmDelete({ label, consequence, onConfirm }: { label: string; consequence: string; onConfirm: () => void }) {
   const [armed, setArmed] = useState(false);
   if (!armed) {
     return (
-      <button type="button" aria-label={label} className="inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm text-red-700 hover:bg-red-50" onClick={() => setArmed(true)}>
+      <button type="button" aria-label={label} className="inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm text-[color:var(--kb-red-ink)] hover:bg-[color:var(--kb-red-wash)]" onClick={() => setArmed(true)}>
         <Trash2 className="h-4 w-4" aria-hidden /> Delete
       </button>
     );
   }
   return (
     <span className="inline-flex flex-wrap items-center gap-2">
-      <span className="text-sm text-red-800">{consequence}</span>
+      <span className="text-sm text-[color:var(--kb-red-ink)]">{consequence}</span>
       <button type="button" aria-label={`Confirm ${label}`} className="min-h-11 rounded-lg bg-red-700 px-3 py-2 text-sm font-medium text-white" onClick={onConfirm}>Confirm delete</button>
       <button type="button" className={btnCls} onClick={() => setArmed(false)}>Keep</button>
     </span>
@@ -216,7 +218,7 @@ function ChartHero({ board, selectedPlanId, onSelect }: { board: Board; selected
         <text x={W - 14} y={28} textAnchor="end" fontSize="11" fill="#8a7a4a">SCHEMATIC — not a sectional chart</text>
         <text x={W - 14} y={46} textAnchor="end" fontSize="11" fill="#8a7a4a">No airspace / TFR / terrain layer loaded</text>
       </svg>
-      <figcaption className="border-t border-[#e2d9c3] bg-[#fffdf6] px-4 py-2.5 text-sm text-stone-700">
+      <figcaption className="border-t border-[color:var(--kb-line)] bg-[color:var(--kb-card)] px-4 py-2.5 text-sm text-[color:var(--kb-ink-3)]">
         A route line appears only when a flight plan is saved.
         {lines.length ? <> Coordinates: {Array.from(new Set(lines.map((l) => l.coordSource).filter(Boolean))).join('; ') || 'source not recorded'}.</> : null}
         {' '}This schematic is drawn from your saved plans — it is not an FAA sectional and shows no airspace, TFRs, or terrain.
@@ -311,8 +313,8 @@ export default function KneeboardChart({ room, onRoomChange }: { room: Room; onR
 
   if (!board) {
     return (
-      <div className="min-w-0 bg-[#f3ecd7] p-4 sm:p-6">
-        <div className="rounded-xl border border-[#e2d9c3] bg-[#fffdf6] p-4 text-sm text-stone-700" role="status">
+      <div className="kb-root min-w-0 bg-[color:var(--kb-bg)] p-4 sm:p-6">
+        <div className="rounded-xl border border-[color:var(--kb-line)] bg-[color:var(--kb-card)] p-4 text-sm text-[color:var(--kb-ink-3)]" role="status">
           <p>{loadError ? `Kneeboard could not load: ${loadError} Counts are unknown — this is not an empty kneeboard.` : 'Loading the kneeboard…'}</p>
           {loadError ? <button type="button" className={`${btnCls} mt-2`} onClick={() => void load()}>Retry loading</button> : null}
         </div>
@@ -388,54 +390,62 @@ export default function KneeboardChart({ room, onRoomChange }: { room: Room; onR
   const planList = showAllPlans ? filteredPlans : filteredPlans.slice(0, 6);
 
   return (
-    <div className="min-w-0 overflow-x-clip bg-[#f3ecd7] text-stone-900">
+    <div className="kb-root min-w-0 overflow-x-clip bg-[color:var(--kb-bg)] text-[color:var(--kb-ink)]">
       <div className="mx-auto min-w-0 max-w-[1500px] px-3 py-4 sm:px-5">
-        <nav aria-label="Aviation rooms" className="mb-3 flex flex-wrap gap-1.5">
+        <nav aria-label="Aviation rooms" className="no-scrollbar mb-3 flex max-w-full flex-nowrap gap-1.5 overflow-x-auto">
           {ROOMS.map(([id, label]) => (
             <button key={id} type="button" aria-pressed={room === id} onClick={() => onRoomChange(id)}
-              className={`min-h-11 rounded-full px-4 py-2 text-sm font-semibold ${room === id ? 'bg-[#3d3212] text-[#f7f1dc]' : 'border border-[#d8cfb8] bg-[#fffdf6] text-stone-700 hover:bg-[#faf6ea]'}`}>
-              {label}
+              className={`relative inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-full px-4 py-2 text-sm font-semibold transition-colors ${room === id ? 'text-[color:var(--kb-on-tab)]' : 'border border-[color:var(--kb-line-2)] bg-[color:var(--kb-card)] text-[color:var(--kb-ink-3)] hover:bg-[color:var(--kb-wash)]'}`}>
+              {/* The kneeboard clip slides to the open room. */}
+              {room === id && (
+                <motion.span layoutId="kb-room-clip" aria-hidden className="absolute inset-0 rounded-full bg-[color:var(--kb-tab)]"
+                  transition={{ type: 'spring', stiffness: 500, damping: 40 }} />
+              )}
+              <span className="relative">{label}</span>
             </button>
           ))}
         </nav>
 
-        <p className="mb-3 flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-950" role="note">
+        <p className="mb-3 flex items-start gap-2 rounded-xl border border-[color:var(--kb-amber-line)] bg-[color:var(--kb-amber-wash)] px-4 py-3 text-sm font-medium text-[color:var(--kb-amber-ink)]" role="note">
           <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
           <span>Planning aid — check official sources before flight. Not filed with ATC unless filing is confirmed by the filing service itself; Concord filing records are rehearsals and transmit nothing.</span>
         </p>
         {loadError ? (
-          <p className="mb-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-950" role="alert">
+          <p className="mb-3 rounded-xl border border-[color:var(--kb-amber-line)] bg-[color:var(--kb-amber-wash)] px-4 py-3 text-sm font-medium text-[color:var(--kb-amber-ink)]" role="alert">
             Reload failed ({loadError}) — showing the last loaded kneeboard, which may be stale.{' '}
             <button type="button" className="font-semibold underline" onClick={() => void load()}>Retry</button>
           </p>
         ) : null}
         {notice ? (
-          <p className="mb-3 rounded-xl border border-[#d8cfb8] bg-[#fffdf6] px-4 py-3 text-sm text-stone-800" role="status">{notice}</p>
+          <p className="mb-3 rounded-xl border border-[color:var(--kb-line-2)] bg-[color:var(--kb-card)] px-4 py-3 text-sm text-[color:var(--kb-ink-2)]" role="status">{notice}</p>
         ) : null}
 
+        <AnimatePresence mode="wait" initial={false}>
+        <motion.div key={room} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
+          transition={{ duration: 0.18, ease: [0.25, 0.1, 0.25, 1] }}>
         {room === 'chart' ? (
           <div className="grid min-w-0 gap-4 xl:grid-cols-[300px_minmax(0,1fr)_320px]">
             <div className="min-w-0 space-y-4">
               <Section title="Flight plans" sub={`${c.savedPlans} saved · ${c.draftPlans} draft · ${c.routeLines} route line${c.routeLines === 1 ? '' : 's'} on chart`}>
                 <div className="relative mb-2">
-                  <Search className="pointer-events-none absolute left-3 top-3.5 h-4 w-4 text-stone-400" aria-hidden />
+                  <Search className="pointer-events-none absolute left-3 top-3.5 h-4 w-4 text-[color:var(--kb-faint)]" aria-hidden />
                   <input aria-label="Search flight plans" className={`${inputCls} pl-9`} placeholder="Search plans (KPOU, draft…)" value={planSearch} onChange={(e) => setPlanSearch(e.target.value)} />
                 </div>
                 {planList.length ? (
                   <ul className="space-y-2">
                     {planList.map((p) => (
-                      <li key={p.id} className={`rounded-lg border p-3 ${selectedPlan?.id === p.id ? 'border-[#c2187a] bg-white' : 'border-[#e2d9c3] bg-white/70'}`}>
+                      <li key={p.id} className={`rounded-lg border p-3 ${selectedPlan?.id === p.id ? 'border-[#c2187a] bg-[color:var(--kb-card)]' : 'border-[color:var(--kb-line)] bg-[color:var(--kb-card)]/70'}`}>
                         <button type="button" className="min-h-11 w-full text-left" aria-label={`Select plan ${p.from} to ${p.to}`} onClick={() => setSelectedPlanId(p.id)}>
                           <span className="font-semibold">{p.from} → {p.to}</span>
-                          <span className="ml-2 text-sm text-stone-600">{p.status === 'draft' ? 'Draft — no route line' : 'Saved'}</span>
-                          <span className="block text-sm text-stone-600">
+                          <span className="ml-2 text-sm text-[color:var(--kb-muted-2)]">{p.status === 'draft' ? 'Draft — no route line' : 'Saved'}</span>
+                          <span className="block text-sm text-[color:var(--kb-muted-2)]">
                             {p.distance_nm != null ? `${p.distance_nm} NM ${(p.waypoints || []).length ? 'route' : 'direct'}` : 'distance not computed'}
                             {p.ete_minutes != null ? ` · ${p.ete_minutes} min still-air` : ''}
                             {p.altitude != null ? ` · ${num(p.altitude)} ft` : ' · altitude not recorded'}
                             {tailFor(p.aircraftId) ? ` · ${tailFor(p.aircraftId)}` : ''}
                           </span>
-                          {p.missingInputs?.length ? <span className="block text-sm text-amber-800">Missing: {p.missingInputs.join(', ')}</span> : null}
-                          {p.fuelIssues?.length ? <span className="block text-sm font-medium text-red-800">Fuel: {p.fuelIssues.join('; ')}</span> : null}
+                          {p.missingInputs?.length ? <span className="block text-sm text-[color:var(--kb-amber-ink)]">Missing: {p.missingInputs.join(', ')}</span> : null}
+                          {p.fuelIssues?.length ? <span className="block text-sm font-medium text-[color:var(--kb-red-ink)]">Fuel: {p.fuelIssues.join('; ')}</span> : null}
                         </button>
                         <div className="mt-1 flex flex-wrap gap-1">
                           {p.status === 'draft' ? (
@@ -466,9 +476,9 @@ export default function KneeboardChart({ room, onRoomChange }: { room: Room; onR
                 {board.aircraft.length ? (
                   <ul className="space-y-2 text-sm">
                     {board.aircraft.map((a) => (
-                      <li key={a.id} className="rounded-lg border border-[#e2d9c3] bg-white/70 p-3">
+                      <li key={a.id} className="rounded-lg border border-[color:var(--kb-line)] bg-[color:var(--kb-card)]/70 p-3">
                         <span className="font-semibold">{a.tail}</span> {a.make} {a.model}
-                        <span className="block text-stone-600">
+                        <span className="block text-[color:var(--kb-muted-2)]">
                           {a.cruiseKts ? `${a.cruiseKts} kt cruise` : 'cruise not recorded'} · {a.fuelBurnGph ? `${a.fuelBurnGph} gph` : 'burn not recorded'} · Hobbs {a.hobbsHours != null ? num(a.hobbsHours, 1) : 'not recorded'}
                         </span>
                       </li>
@@ -483,16 +493,16 @@ export default function KneeboardChart({ room, onRoomChange }: { room: Room; onR
                   <input aria-label="Airport ident" className={inputCls} placeholder="KPOU" value={airportIdent} onChange={(e) => setAirportIdent(e.target.value)} />
                   <button type="button" className={btnCls} disabled={busy || !airportIdent.trim()} onClick={() => void lookupAirport()}>Look up</button>
                 </div>
-                {airportError ? <p className="mt-2 text-sm text-amber-900">{airportError}</p> : null}
+                {airportError ? <p className="mt-2 text-sm text-[color:var(--kb-amber-ink)]">{airportError}</p> : null}
                 {airportResult ? (
-                  <div className="mt-2 rounded-lg bg-[#faf6ea] p-3 text-sm">
+                  <div className="mt-2 rounded-lg bg-[color:var(--kb-wash)] p-3 text-sm">
                     <p className="font-semibold">{airportResult.airport.ident} — {airportResult.airport.name}</p>
-                    <p className="text-stone-600">{airportResult.airport.city} · {num(airportResult.airport.elev_ft)} ft · {airportResult.airport.lat?.toFixed?.(3)}, {airportResult.airport.lng?.toFixed?.(3)}</p>
-                    {airportResult.airport.runways?.length ? <p className="text-stone-600">Runways: {airportResult.airport.runways.map((r: Rec) => `${r.id} ${num(r.length)} ft ${r.surface}`).join('; ')}</p> : <p className="text-stone-600">Runways not in this source record.</p>}
-                    {Object.entries(airportResult.airport.frequencies || {}).filter(([, v]) => v).length ? <p className="text-stone-600">Frequencies: {Object.entries(airportResult.airport.frequencies).filter(([, v]) => v).map(([k, v]) => `${k} ${v}`).join(' · ')}</p> : null}
-                    {airportResult.airport.fuel?.length ? <p className="text-stone-600">Fuel types listed by source: {airportResult.airport.fuel.join(', ')} (availability/price not confirmed)</p> : null}
-                    {airportResult.note ? <p className="mt-1 text-sm font-medium text-amber-800">{airportResult.note}</p> : null}
-                    <p className="mt-1 text-xs text-stone-500">Source: {airportResult.source}. Verify in the Chart Supplement before flight.</p>
+                    <p className="text-[color:var(--kb-muted-2)]">{airportResult.airport.city} · {num(airportResult.airport.elev_ft)} ft · {airportResult.airport.lat?.toFixed?.(3)}, {airportResult.airport.lng?.toFixed?.(3)}</p>
+                    {airportResult.airport.runways?.length ? <p className="text-[color:var(--kb-muted-2)]">Runways: {airportResult.airport.runways.map((r: Rec) => `${r.id} ${num(r.length)} ft ${r.surface}`).join('; ')}</p> : <p className="text-[color:var(--kb-muted-2)]">Runways not in this source record.</p>}
+                    {Object.entries(airportResult.airport.frequencies || {}).filter(([, v]) => v).length ? <p className="text-[color:var(--kb-muted-2)]">Frequencies: {Object.entries(airportResult.airport.frequencies).filter(([, v]) => v).map(([k, v]) => `${k} ${v}`).join(' · ')}</p> : null}
+                    {airportResult.airport.fuel?.length ? <p className="text-[color:var(--kb-muted-2)]">Fuel types listed by source: {airportResult.airport.fuel.join(', ')} (availability/price not confirmed)</p> : null}
+                    {airportResult.note ? <p className="mt-1 text-sm font-medium text-[color:var(--kb-amber-ink)]">{airportResult.note}</p> : null}
+                    <p className="mt-1 text-xs text-[color:var(--kb-muted)]">Source: {airportResult.source}. Verify in the Chart Supplement before flight.</p>
                     <div className="mt-2 flex flex-wrap gap-2">
                       <button type="button" className={btnCls} onClick={() => setPf((s) => ({ ...s, from: airportResult.airport.ident }))}>Use as departure</button>
                       <button type="button" className={btnCls} onClick={() => setPf((s) => ({ ...s, to: airportResult.airport.ident }))}>Use as destination</button>
@@ -524,7 +534,7 @@ export default function KneeboardChart({ room, onRoomChange }: { room: Room; onR
                   <Lbl label="Reserve minutes"><input aria-label="Reserve minutes" type="number" className={inputCls} placeholder="e.g. 45" value={pf.reserveMinutes} onChange={(e) => setPf({ ...pf, reserveMinutes: e.target.value })} /></Lbl>
                   <Lbl label="Notes"><input aria-label="Plan notes" className={inputCls} placeholder="Notes for this plan" value={pf.notes} onChange={(e) => setPf({ ...pf, notes: e.target.value })} /></Lbl>
                 </div>
-                <p className="mt-2 text-sm text-stone-600">Distance and ETE sum the great-circle legs over departure, every waypoint, and destination from sourced coordinates; an unresolved waypoint is named unchecked, never read as direct. ETE is still-air at your stated TAS with no wind correction. Reserve guidance: 14 CFR 91.151 (30 min day VFR / 45 min night) — you enter the reserve, nothing is assumed.</p>
+                <p className="mt-2 text-sm text-[color:var(--kb-muted-2)]">Distance and ETE sum the great-circle legs over departure, every waypoint, and destination from sourced coordinates; an unresolved waypoint is named unchecked, never read as direct. ETE is still-air at your stated TAS with no wind correction. Reserve guidance: 14 CFR 91.151 (30 min day VFR / 45 min night) — you enter the reserve, nothing is assumed.</p>
                 <div className="mt-3 flex flex-wrap gap-2">
                   <button type="button" disabled={busy || !pf.from.trim() || !pf.to.trim()} onClick={() => void savePlan('saved')}
                     className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" style={{ backgroundColor: MAGENTA }}>
@@ -543,9 +553,9 @@ export default function KneeboardChart({ room, onRoomChange }: { room: Room; onR
                     <div><dt className="font-semibold">Departure</dt><dd>{selectedPlan.departureAt ? fmtWhen(selectedPlan.departureAt) : 'Not recorded — Calendar send will refuse rather than invent one'}{selectedPlan.calendarEventId ? ' · on Calendar (second send dedupes)' : ''}</dd></div>
                     <div><dt className="font-semibold">Coordinates</dt><dd>{selectedPlan.coordSource ? `Source: ${selectedPlan.coordSource}` : 'Not sourced — no line guessed'}</dd></div>
                   </dl>
-                  {selectedPlan.missingInputs?.length ? <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">Missing inputs: {selectedPlan.missingInputs.join(', ')}. Calculations needing them were not performed.</p> : null}
-                  {selectedPlan.fuelIssues?.length ? <p className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-900" role="alert">Fuel warning: {selectedPlan.fuelIssues.join('; ')}.</p> : null}
-                  {selectedPlan.notes ? <p className="mt-2 text-sm text-stone-600">Notes: {selectedPlan.notes}</p> : null}
+                  {selectedPlan.missingInputs?.length ? <p className="mt-2 rounded-lg bg-[color:var(--kb-amber-wash)] px-3 py-2 text-sm text-[color:var(--kb-amber-ink)]">Missing inputs: {selectedPlan.missingInputs.join(', ')}. Calculations needing them were not performed.</p> : null}
+                  {selectedPlan.fuelIssues?.length ? <p className="mt-2 rounded-lg bg-[color:var(--kb-red-wash)] px-3 py-2 text-sm font-medium text-[color:var(--kb-red-ink)]" role="alert">Fuel warning: {selectedPlan.fuelIssues.join('; ')}.</p> : null}
+                  {selectedPlan.notes ? <p className="mt-2 text-sm text-[color:var(--kb-muted-2)]">Notes: {selectedPlan.notes}</p> : null}
                 </Section>
               ) : null}
             </div>
@@ -558,17 +568,17 @@ export default function KneeboardChart({ room, onRoomChange }: { room: Room; onR
                 {metars?.reports?.length ? (
                   <ul className="mt-2 space-y-2 text-sm">
                     {metars.reports.map((m: Rec) => (
-                      <li key={m.icaoId} className="rounded-lg bg-[#faf6ea] p-3">
-                        <span className="font-semibold">{m.icaoId}</span> <span className="text-stone-600">{fmtWhen(m.reportTime)} · {ageWords(m.reportTime)}</span>
+                      <li key={m.icaoId} className="rounded-lg bg-[color:var(--kb-wash)] p-3">
+                        <span className="font-semibold">{m.icaoId}</span> <span className="text-[color:var(--kb-muted-2)]">{fmtWhen(m.reportTime)} · {ageWords(m.reportTime)}</span>
                         <span className="block font-mono text-xs">{m.rawText}</span>
-                        {m.invalidFields?.length ? <span className="block font-medium text-amber-900">Invalid source field(s) not read: {m.invalidFields.join(', ')}.</span> : null}
+                        {m.invalidFields?.length ? <span className="block font-medium text-[color:var(--kb-amber-ink)]">Invalid source field(s) not read: {m.invalidFields.join(', ')}.</span> : null}
                       </li>
                     ))}
                   </ul>
-                ) : <p className="mt-2 text-sm text-stone-600">No briefing loaded yet. Nothing here is a go/no-go decision — get an official briefing before flight.</p>}
+                ) : <p className="mt-2 text-sm text-[color:var(--kb-muted-2)]">No briefing loaded yet. Nothing here is a go/no-go decision — get an official briefing before flight.</p>}
               </Section>
               <Section title="Weight & balance" sub="Checked only against recorded POH limits — missing limits cannot pass">
-                <p className="text-sm text-stone-600">{wbResult ? wbResult.message : 'No W&B check run yet this session. Enter empty weight/arm, station loads, max gross, and the CG envelope from the POH in the Aircraft room.'}</p>
+                <p className="text-sm text-[color:var(--kb-muted-2)]">{wbResult ? wbResult.message : 'No W&B check run yet this session. Enter empty weight/arm, station loads, max gross, and the CG envelope from the POH in the Aircraft room.'}</p>
                 <button type="button" className={`${btnCls} mt-2`} onClick={() => onRoomChange('aircraft')}><Scale className="h-4 w-4" aria-hidden /> Run W&B check</button>
               </Section>
               <Section title="Currency" sub="Simplified day-count model — not a legal determination">
@@ -582,12 +592,12 @@ export default function KneeboardChart({ room, onRoomChange }: { room: Room; onR
               </Section>
               <Section title="Logbook totals" sub={board.totals.overlapNote}>
                 <dl className="grid grid-cols-2 gap-2 text-sm">
-                  <div><dt className="text-stone-500">Total time</dt><dd className="text-lg font-semibold">{num(board.totals.totalHours, 1)} h</dd></div>
-                  <div><dt className="text-stone-500">Flights</dt><dd className="text-lg font-semibold">{board.totals.totalFlights}</dd></div>
-                  <div><dt className="text-stone-500">PIC</dt><dd>{num(board.totals.pic, 1)} h</dd></div>
-                  <div><dt className="text-stone-500">Night</dt><dd>{num(board.totals.night, 1)} h</dd></div>
-                  <div><dt className="text-stone-500">Cross-country</dt><dd>{num(board.totals.crossCountry, 1)} h</dd></div>
-                  <div><dt className="text-stone-500">Landings day/night</dt><dd>{board.totals.dayLandings} / {board.totals.nightLandings}</dd></div>
+                  <div><dt className="text-[color:var(--kb-muted)]">Total time</dt><dd className="text-lg font-semibold">{num(board.totals.totalHours, 1)} h</dd></div>
+                  <div><dt className="text-[color:var(--kb-muted)]">Flights</dt><dd className="text-lg font-semibold">{board.totals.totalFlights}</dd></div>
+                  <div><dt className="text-[color:var(--kb-muted)]">PIC</dt><dd>{num(board.totals.pic, 1)} h</dd></div>
+                  <div><dt className="text-[color:var(--kb-muted)]">Night</dt><dd>{num(board.totals.night, 1)} h</dd></div>
+                  <div><dt className="text-[color:var(--kb-muted)]">Cross-country</dt><dd>{num(board.totals.crossCountry, 1)} h</dd></div>
+                  <div><dt className="text-[color:var(--kb-muted)]">Landings day/night</dt><dd>{board.totals.dayLandings} / {board.totals.nightLandings}</dd></div>
                 </dl>
                 <button type="button" className={`${btnCls} mt-2`} onClick={() => onRoomChange('logbook')}>Logbook room</button>
               </Section>
@@ -602,15 +612,15 @@ export default function KneeboardChart({ room, onRoomChange }: { room: Room; onR
                 <input aria-label="Briefing station idents" className={`${inputCls} max-w-xs`} placeholder={selectedPlan ? `${selectedPlan.from},${selectedPlan.to}` : 'KPOU,KALB'} value={briefIds} onChange={(e) => setBriefIds(e.target.value)} />
                 <button type="button" className={btnCls} disabled={busy} onClick={() => void fetchBriefing()}><CloudSun className="h-4 w-4" aria-hidden /> Fetch briefing</button>
               </div>
-              {briefError ? <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">{briefError}</p> : null}
+              {briefError ? <p className="mt-2 rounded-lg bg-[color:var(--kb-amber-wash)] px-3 py-2 text-sm text-[color:var(--kb-amber-ink)]">{briefError}</p> : null}
               {metars ? (
                 metars.reports?.length ? (
                   <ul className="mt-3 space-y-2">
                     {metars.reports.map((m: Rec) => (
-                      <li key={m.icaoId} className="rounded-lg border border-[#e2d9c3] bg-white p-3 text-sm">
-                        <p><span className="font-semibold">{m.icaoId} METAR</span> <span className="text-stone-600">reported {fmtWhen(m.reportTime)} · {ageWords(m.reportTime)} · source {metars.source}</span></p>
+                      <li key={m.icaoId} className="rounded-lg border border-[color:var(--kb-line)] bg-[color:var(--kb-card)] p-3 text-sm">
+                        <p><span className="font-semibold">{m.icaoId} METAR</span> <span className="text-[color:var(--kb-muted-2)]">reported {fmtWhen(m.reportTime)} · {ageWords(m.reportTime)} · source {metars.source}</span></p>
                         <p className="mt-1 font-mono text-xs">{m.rawText}</p>
-                        <p className="mt-1 text-stone-600">
+                        <p className="mt-1 text-[color:var(--kb-muted-2)]">
                           Wind {m.windDir ?? '—'}° at {m.windSpd ?? '—'} kt{m.windGust ? ` gusting ${m.windGust}` : ''} · visibility {m.visibilityMi ?? '—'} mi · temp/dewpoint {m.tempC ?? '—'}°C / {m.dewpC ?? '—'}°C · altimeter {m.altim ?? '—'}
                           {m.flightCategory && m.flightCategory !== 'UNK'
                             ? m.flightCategorySource === 'derived'
@@ -618,30 +628,30 @@ export default function KneeboardChart({ room, onRoomChange }: { room: Room; onR
                               : ` · category as reported by source: ${m.flightCategory}`
                             : ' · flight category not reported'}
                         </p>
-                        {m.clouds?.length ? <p className="text-stone-600">Clouds: {m.clouds.map((cl: Rec) => `${cl.cover}${cl.base != null ? ` ${num(cl.base)} ft` : ''}`).join(', ')}</p> : null}
-                        {m.invalidFields?.length ? <p className="font-medium text-amber-900">Invalid source field(s) not read: {m.invalidFields.join(', ')} — those values are not checked weather.</p> : null}
+                        {m.clouds?.length ? <p className="text-[color:var(--kb-muted-2)]">Clouds: {m.clouds.map((cl: Rec) => `${cl.cover}${cl.base != null ? ` ${num(cl.base)} ft` : ''}`).join(', ')}</p> : null}
+                        {m.invalidFields?.length ? <p className="font-medium text-[color:var(--kb-amber-ink)]">Invalid source field(s) not read: {m.invalidFields.join(', ')} — those values are not checked weather.</p> : null}
                       </li>
                     ))}
                   </ul>
                 ) : <Empty>The source returned no METARs for those stations. That is not “clear skies” — check the station idents and an official briefing.</Empty>
               ) : null}
-              {metars?.note ? <p className="mt-2 text-sm text-amber-900">{metars.note}</p> : null}
-              {metars?.missingStations?.length && !metars?.note ? <p className="mt-2 text-sm text-amber-900">No METAR returned for: {metars.missingStations.join(', ')} — not checked, not clear skies.</p> : null}
+              {metars?.note ? <p className="mt-2 text-sm text-[color:var(--kb-amber-ink)]">{metars.note}</p> : null}
+              {metars?.missingStations?.length && !metars?.note ? <p className="mt-2 text-sm text-[color:var(--kb-amber-ink)]">No METAR returned for: {metars.missingStations.join(', ')} — not checked, not clear skies.</p> : null}
               {tafs ? (
                 tafs.forecasts?.length ? (
                   <ul className="mt-3 space-y-2">
                     {tafs.forecasts.map((t: Rec) => (
-                      <li key={t.icaoId} className="rounded-lg border border-[#e2d9c3] bg-white p-3 text-sm">
-                        <p><span className="font-semibold">{t.icaoId} TAF</span> <span className="text-stone-600">issued {fmtWhen(t.issueTime)} · {ageWords(t.issueTime)} · valid {fmtWhen(t.validTimeFrom)} → {fmtWhen(t.validTimeTo)} · source {tafs.source}</span></p>
+                      <li key={t.icaoId} className="rounded-lg border border-[color:var(--kb-line)] bg-[color:var(--kb-card)] p-3 text-sm">
+                        <p><span className="font-semibold">{t.icaoId} TAF</span> <span className="text-[color:var(--kb-muted-2)]">issued {fmtWhen(t.issueTime)} · {ageWords(t.issueTime)} · valid {fmtWhen(t.validTimeFrom)} → {fmtWhen(t.validTimeTo)} · source {tafs.source}</span></p>
                         <p className="mt-1 font-mono text-xs">{t.rawText}</p>
-                        {t.invalidFields?.length ? <p className="font-medium text-amber-900">Invalid source field(s) not read: {t.invalidFields.join(', ')} — that forecast window is not checked.</p> : null}
+                        {t.invalidFields?.length ? <p className="font-medium text-[color:var(--kb-amber-ink)]">Invalid source field(s) not read: {t.invalidFields.join(', ')} — that forecast window is not checked.</p> : null}
                       </li>
                     ))}
                   </ul>
                 ) : <Empty>The source returned no TAFs for those stations — many small fields have none. Absence here is not a forecast.</Empty>
               ) : null}
-              {tafs?.note ? <p className="mt-2 text-sm text-amber-900">{tafs.note}</p> : null}
-              {tafs?.missingStations?.length && !tafs?.note ? <p className="mt-2 text-sm text-amber-900">No TAF returned for: {tafs.missingStations.join(', ')} — absence is not a forecast.</p> : null}
+              {tafs?.note ? <p className="mt-2 text-sm text-[color:var(--kb-amber-ink)]">{tafs.note}</p> : null}
+              {tafs?.missingStations?.length && !tafs?.note ? <p className="mt-2 text-sm text-[color:var(--kb-amber-ink)]">No TAF returned for: {tafs.missingStations.join(', ')} — absence is not a forecast.</p> : null}
             </Section>
 
             <div className="min-w-0 space-y-4">
@@ -653,7 +663,7 @@ export default function KneeboardChart({ room, onRoomChange }: { room: Room; onR
                   if (r.data?.ok) setNotamResult(`${icao}: ${r.data.result.totalCount ?? r.data.result.items?.length ?? 0} NOTAM(s) from ${r.data.result.source}. Read each NOTAM in full before flight.`);
                   else setNotamResult(`NOTAMs for ${icao} are unavailable in Concord right now (operator key not configured or source down). That does NOT mean there are no NOTAMs — check NOTAM Search / your official briefing.`);
                 }}>Fetch NOTAMs</button>
-                {notamResult ? <p className="mt-2 text-sm text-stone-700">{notamResult}</p> : null}
+                {notamResult ? <p className="mt-2 text-sm text-[color:var(--kb-ink-3)]">{notamResult}</p> : null}
               </Section>
 
               <Section title="TFRs & airspace" sub="TFR list from tfr.faa.gov when reachable. No airspace shapes are drawn on the schematic — absence of a layer is not empty sky">
@@ -662,16 +672,16 @@ export default function KneeboardChart({ room, onRoomChange }: { room: Room; onR
                   if (r.data?.ok) setTfrResult(r.data.result);
                   else setTfrResult('TFR source unavailable right now — that does NOT mean there are no TFRs. Check tfr.faa.gov before flight.');
                 }}><Radar className="h-4 w-4" aria-hidden /> Fetch current TFRs</button>
-                {typeof tfrResult === 'string' ? <p className="mt-2 text-sm text-amber-900">{tfrResult}</p> : null}
+                {typeof tfrResult === 'string' ? <p className="mt-2 text-sm text-[color:var(--kb-amber-ink)]">{tfrResult}</p> : null}
                 {tfrResult && typeof tfrResult !== 'string' ? (
                   <div className="mt-2 text-sm">
-                    <p className="text-stone-600">{tfrResult.count} TFR(s) listed by {tfrResult.source}{tfrResult.shown != null && tfrResult.shown < tfrResult.count ? ` (showing first ${tfrResult.shown})` : ''}, fetched {fmtWhen(tfrResult.fetchedAt)}. This list is not plotted on the schematic and may not cover your route — verify on official charts.</p>
+                    <p className="text-[color:var(--kb-muted-2)]">{tfrResult.count} TFR(s) listed by {tfrResult.source}{tfrResult.shown != null && tfrResult.shown < tfrResult.count ? ` (showing first ${tfrResult.shown})` : ''}, fetched {fmtWhen(tfrResult.fetchedAt)}. This list is not plotted on the schematic and may not cover your route — verify on official charts.</p>
                     <ul className="mt-2 max-h-64 space-y-1.5 overflow-y-auto">
                       {(tfrResult.tfrs || []).slice(0, 25).map((t: Rec, i: number) => (
-                        <li key={i} className="rounded-lg bg-[#faf6ea] px-3 py-2">{t.description || t.type || t.notamId || 'TFR'} {t.state ? `· ${t.state}` : ''} {t.creationDate ? `· created ${t.creationDate}` : ''}</li>
+                        <li key={i} className="rounded-lg bg-[color:var(--kb-wash)] px-3 py-2">{t.description || t.type || t.notamId || 'TFR'} {t.state ? `· ${t.state}` : ''} {t.creationDate ? `· created ${t.creationDate}` : ''}</li>
                       ))}
                     </ul>
-                    {(tfrResult.tfrs || []).length > 25 ? <p className="mt-1 text-stone-500">+{(tfrResult.tfrs || []).length - 25} more in the source list — narrow on tfr.faa.gov.</p> : null}
+                    {(tfrResult.tfrs || []).length > 25 ? <p className="mt-1 text-[color:var(--kb-muted)]">+{(tfrResult.tfrs || []).length - 25} more in the source list — narrow on tfr.faa.gov.</p> : null}
                   </div>
                 ) : null}
               </Section>
@@ -685,13 +695,13 @@ export default function KneeboardChart({ room, onRoomChange }: { room: Room; onR
                   if (r.data?.ok && r.data.result?.windsAloft?.length) setWindsResult(r.data.result);
                   else setWindsResult('Winds-aloft model unavailable right now — use the official FB winds-aloft forecast for planning.');
                 }}><Wind className="h-4 w-4" aria-hidden /> Fetch modelled winds aloft</button>
-                {typeof windsResult === 'string' ? <p className="mt-2 text-sm text-amber-900">{windsResult}</p> : null}
+                {typeof windsResult === 'string' ? <p className="mt-2 text-sm text-[color:var(--kb-amber-ink)]">{windsResult}</p> : null}
                 {windsResult && typeof windsResult !== 'string' ? (
                   <div className="mt-2 text-sm">
-                    <p className="text-stone-600">Source: {windsResult.source}{windsResult.windsValidTime ? ` · model valid ${fmtWhen(windsResult.windsValidTime)}` : ''}. Modelled values at pressure levels — compare with the official FB product before flight.</p>
+                    <p className="text-[color:var(--kb-muted-2)]">Source: {windsResult.source}{windsResult.windsValidTime ? ` · model valid ${fmtWhen(windsResult.windsValidTime)}` : ''}. Modelled values at pressure levels — compare with the official FB product before flight.</p>
                     <ul className="mt-2 space-y-1">
                       {windsResult.windsAloft.map((w: Rec, i: number) => (
-                        <li key={i} className="rounded-lg bg-[#faf6ea] px-3 py-2">
+                        <li key={i} className="rounded-lg bg-[color:var(--kb-wash)] px-3 py-2">
                           {w.altitude_ft ? `≈${num(w.altitude_ft)} ft (${w.level_hpa} hPa)` : 'Level'}: wind {w.windDir_deg ?? '—'}° at {w.windSpeed_kt ?? '—'} kt{w.temp_c != null ? ` · ${w.temp_c}°C` : ''}
                         </li>
                       ))}
@@ -715,28 +725,28 @@ export default function KneeboardChart({ room, onRoomChange }: { room: Room; onR
                     else setCatalogResult('Chart edition catalog unavailable right now — check the FAA chart cycle before relying on any chart date.');
                   }}><MapIcon className="h-4 w-4" aria-hidden /> Sectional editions</button>
                 </div>
-                {typeof platesResult === 'string' ? <p className="mt-2 text-sm text-amber-900">{platesResult}</p> : null}
+                {typeof platesResult === 'string' ? <p className="mt-2 text-sm text-[color:var(--kb-amber-ink)]">{platesResult}</p> : null}
                 {platesResult && typeof platesResult !== 'string' ? (
                   <div className="mt-2 text-sm">
-                    <p className="text-stone-600">Source: {platesResult.source}. Index only — open the current plate from an official source before use.</p>
+                    <p className="text-[color:var(--kb-muted-2)]">Source: {platesResult.source}. Index only — open the current plate from an official source before use.</p>
                     <ul className="mt-1 max-h-48 space-y-1 overflow-y-auto">
                       {(platesResult.charts || []).slice(0, 30).map((pl: Rec, i: number) => (
-                        <li key={i} className="rounded-lg bg-[#faf6ea] px-3 py-2">{pl.name || 'Chart'}{pl.category ? ` · ${String(pl.category).replaceAll('_', ' ')}` : ''}{pl.pdfName ? ` · file ${pl.pdfName}` : ''}{pl.cycle ? ` · cycle ${pl.cycle}` : ' · cycle not in source record'}</li>
+                        <li key={i} className="rounded-lg bg-[color:var(--kb-wash)] px-3 py-2">{pl.name || 'Chart'}{pl.category ? ` · ${String(pl.category).replaceAll('_', ' ')}` : ''}{pl.pdfName ? ` · file ${pl.pdfName}` : ''}{pl.cycle ? ` · cycle ${pl.cycle}` : ' · cycle not in source record'}</li>
                       ))}
                     </ul>
                   </div>
                 ) : null}
-                {typeof catalogResult === 'string' ? <p className="mt-2 text-sm text-amber-900">{catalogResult}</p> : null}
+                {typeof catalogResult === 'string' ? <p className="mt-2 text-sm text-[color:var(--kb-amber-ink)]">{catalogResult}</p> : null}
                 {catalogResult && typeof catalogResult !== 'string' ? (
                   <div className="mt-2 text-sm">
-                    <p className="text-stone-600">Source: {catalogResult.source}. {catalogResult.note}</p>
+                    <p className="text-[color:var(--kb-muted-2)]">Source: {catalogResult.source}. {catalogResult.note}</p>
                     {catalogResult.editions?.length ? (
                       <ul className="mt-1 max-h-48 space-y-1 overflow-y-auto">
                         {catalogResult.editions.slice(0, 20).map((e: Rec, i: number) => (
-                          <li key={i} className="rounded-lg bg-[#faf6ea] px-3 py-2">{e.name || e.title || e.chart || 'Edition'}{e.editionDate || e.date ? ` · ${e.editionDate || e.date}` : ''}{e.expirationDate ? ` · expires ${e.expirationDate}` : ''}</li>
+                          <li key={i} className="rounded-lg bg-[color:var(--kb-wash)] px-3 py-2">{e.name || e.title || e.chart || 'Edition'}{e.editionDate || e.date ? ` · ${e.editionDate || e.date}` : ''}{e.expirationDate ? ` · expires ${e.expirationDate}` : ''}</li>
                         ))}
                       </ul>
-                    ) : <p className="mt-1 text-stone-600">Edition index returned no entries — layer descriptors only. Do not treat this as a current-edition confirmation.</p>}
+                    ) : <p className="mt-1 text-[color:var(--kb-muted-2)]">Edition index returned no entries — layer descriptors only. Do not treat this as a current-edition confirmation.</p>}
                   </div>
                 ) : null}
               </Section>
@@ -751,9 +761,9 @@ export default function KneeboardChart({ room, onRoomChange }: { room: Room; onR
                 {board.aircraft.length ? (
                   <ul className="space-y-2">
                     {board.aircraft.map((a) => (
-                      <li key={a.id} className="rounded-lg border border-[#e2d9c3] bg-white p-3 text-sm">
+                      <li key={a.id} className="rounded-lg border border-[color:var(--kb-line)] bg-[color:var(--kb-card)] p-3 text-sm">
                         <p><span className="font-semibold">{a.tail}</span> {a.make} {a.model}{a.year ? ` (${a.year})` : ''}</p>
-                        <p className="text-stone-600">
+                        <p className="text-[color:var(--kb-muted-2)]">
                           Cruise {a.cruiseKts ? `${a.cruiseKts} kt` : 'not recorded'} · burn {a.fuelBurnGph ? `${a.fuelBurnGph} gph` : 'not recorded'} · capacity {a.fuelCapacityGal ? `${a.fuelCapacityGal} gal` : 'not recorded'} ·
                           max takeoff {a.maxTakeoffWeightLbs ? `${num(a.maxTakeoffWeightLbs)} lb` : 'not recorded'} · empty {a.emptyWeightLbs ? `${num(a.emptyWeightLbs)} lb` : 'not recorded'} · Hobbs {a.hobbsHours != null ? num(a.hobbsHours, 1) : 'not recorded'} · Tach {a.tachHours != null ? num(a.tachHours, 1) : 'not recorded'}
                         </p>
@@ -811,9 +821,9 @@ export default function KneeboardChart({ room, onRoomChange }: { room: Room; onR
                 }}>Calculate fuel stops</button>
                 {fuelResult ? (
                   fuelResult.error || fuelResult.notComputed || fuelResult.missingInputs ? (
-                    <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">{fuelResult.message || fuelResult.error || `Not computed — missing: ${(fuelResult.missingInputs || []).join(', ')}`}</p>
+                    <p className="mt-2 rounded-lg bg-[color:var(--kb-amber-wash)] px-3 py-2 text-sm text-[color:var(--kb-amber-ink)]">{fuelResult.message || fuelResult.error || `Not computed — missing: ${(fuelResult.missingInputs || []).join(', ')}`}</p>
                   ) : (
-                    <p className="mt-2 rounded-lg bg-[#faf6ea] px-3 py-2 text-sm">
+                    <p className="mt-2 rounded-lg bg-[color:var(--kb-wash)] px-3 py-2 text-sm">
                       {num(fuelResult.totalDistanceNm)} NM at {fuelResult.cruiseKts} kt / {fuelResult.fuelBurnGph} gph: {fuelResult.totalTimeHr} h, {fuelResult.totalFuelGal} gal including {fuelResult.reserveGal} gal reserve.
                       Max leg {num(fuelResult.maxLegNm)} NM on {fuelResult.usableFuelGal} usable gal → <strong>{fuelResult.fuelStopsRequired} fuel stop(s)</strong> by arithmetic.
                       Still-air, no wind, no taxi/climb allowance — plan stops at airports whose fuel you have verified.
@@ -855,7 +865,7 @@ export default function KneeboardChart({ room, onRoomChange }: { room: Room; onR
                   setWbResult(r.data?.ok ? r.data.result : { message: cleanError(r.data?.message || r.data?.error) });
                 }}><Scale className="h-4 w-4" aria-hidden /> Check weight & balance</button>
                 {wbResult ? (
-                  <div className={`mt-3 rounded-lg px-3 py-2 text-sm ${wbResult.withinEnvelope === true ? 'bg-emerald-50 text-emerald-950' : wbResult.withinEnvelope === false ? 'bg-red-50 text-red-950' : 'bg-amber-50 text-amber-950'}`} role="status">
+                  <div className={`mt-3 rounded-lg px-3 py-2 text-sm ${wbResult.withinEnvelope === true ? 'bg-emerald-50 text-emerald-950' : wbResult.withinEnvelope === false ? 'bg-[color:var(--kb-red-wash)] text-[color:var(--kb-red-ink)]' : 'bg-[color:var(--kb-amber-wash)] text-[color:var(--kb-amber-ink)]'}`} role="status">
                     {wbResult.grossWeight != null ? <p className="font-semibold">Gross {num(wbResult.grossWeight, 1)} lb · CG {num(wbResult.cg, 2)} in</p> : null}
                     <p>{wbResult.message}</p>
                     {wbResult.issues?.length ? <ul className="mt-1 list-disc pl-5">{wbResult.issues.map((i: Rec, ix: number) => <li key={ix}>{i.message}</li>)}</ul> : null}
@@ -882,12 +892,12 @@ export default function KneeboardChart({ room, onRoomChange }: { room: Room; onR
                 </div>
                 {perfResult ? (
                   perfResult.error || perfResult.notComputed || perfResult.missingInputs ? (
-                    <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">{perfResult.message || perfResult.error || `Not computed — missing: ${(perfResult.missingInputs || []).join(', ')}. Nothing is assumed.`}</p>
+                    <p className="mt-2 rounded-lg bg-[color:var(--kb-amber-wash)] px-3 py-2 text-sm text-[color:var(--kb-amber-ink)]">{perfResult.message || perfResult.error || `Not computed — missing: ${(perfResult.missingInputs || []).join(', ')}. Nothing is assumed.`}</p>
                   ) : (
-                    <div className="mt-2 rounded-lg bg-[#faf6ea] px-3 py-2 text-sm">
+                    <div className="mt-2 rounded-lg bg-[color:var(--kb-wash)] px-3 py-2 text-sm">
                       <p className="font-semibold">{perfResult.kind === 'perf-takeoff' ? 'Takeoff' : 'Landing'} ground roll ≈ {num(perfResult.groundRoll_ft)} ft · over 50 ft obstacle ≈ {num(perfResult.over50ft_ft)} ft</p>
-                      <p className="text-stone-600">Inputs: pressure altitude {num(perfResult.inputs?.pressureAlt)} ft, OAT {perfResult.inputs?.oat}°C, weight {num(perfResult.inputs?.weight)} lb, headwind {perfResult.inputs?.headwind} kt. Density altitude ≈ {num(perfResult.densityAltitude_ft)} ft ({perfResult.densityAltitudeMethod}).</p>
-                      {perfResult.assumptions?.length ? <p className="text-stone-600">Assumptions: {perfResult.assumptions.join('; ')}.</p> : null}
+                      <p className="text-[color:var(--kb-muted-2)]">Inputs: pressure altitude {num(perfResult.inputs?.pressureAlt)} ft, OAT {perfResult.inputs?.oat}°C, weight {num(perfResult.inputs?.weight)} lb, headwind {perfResult.inputs?.headwind} kt. Density altitude ≈ {num(perfResult.densityAltitude_ft)} ft ({perfResult.densityAltitudeMethod}).</p>
+                      {perfResult.assumptions?.length ? <p className="text-[color:var(--kb-muted-2)]">Assumptions: {perfResult.assumptions.join('; ')}.</p> : null}
                       <p className="font-medium">{perfResult.notes} Runway surface, slope, and technique are not modelled.</p>
                     </div>
                   )
@@ -902,40 +912,40 @@ export default function KneeboardChart({ room, onRoomChange }: { room: Room; onR
             <div className="min-w-0 space-y-4">
               <Section title="Logbook" sub={`${c.logbookEntries} entries · ${num(board.totals.totalHours, 1)} h total. ${board.totals.overlapNote}`}>
                 <dl className="mb-3 grid grid-cols-3 gap-2 text-sm">
-                  <div><dt className="text-stone-500">PIC</dt><dd className="font-semibold">{num(board.totals.pic, 1)} h</dd></div>
-                  <div><dt className="text-stone-500">SIC</dt><dd className="font-semibold">{num(board.totals.sic, 1)} h</dd></div>
-                  <div><dt className="text-stone-500">Cross-country</dt><dd className="font-semibold">{num(board.totals.crossCountry, 1)} h</dd></div>
-                  <div><dt className="text-stone-500">Night</dt><dd className="font-semibold">{num(board.totals.night, 1)} h</dd></div>
-                  <div><dt className="text-stone-500">Instrument</dt><dd className="font-semibold">{num(board.totals.instrument, 1)} h</dd></div>
-                  <div><dt className="text-stone-500">Landings D/N</dt><dd className="font-semibold">{board.totals.dayLandings} / {board.totals.nightLandings}</dd></div>
+                  <div><dt className="text-[color:var(--kb-muted)]">PIC</dt><dd className="font-semibold">{num(board.totals.pic, 1)} h</dd></div>
+                  <div><dt className="text-[color:var(--kb-muted)]">SIC</dt><dd className="font-semibold">{num(board.totals.sic, 1)} h</dd></div>
+                  <div><dt className="text-[color:var(--kb-muted)]">Cross-country</dt><dd className="font-semibold">{num(board.totals.crossCountry, 1)} h</dd></div>
+                  <div><dt className="text-[color:var(--kb-muted)]">Night</dt><dd className="font-semibold">{num(board.totals.night, 1)} h</dd></div>
+                  <div><dt className="text-[color:var(--kb-muted)]">Instrument</dt><dd className="font-semibold">{num(board.totals.instrument, 1)} h</dd></div>
+                  <div><dt className="text-[color:var(--kb-muted)]">Landings D/N</dt><dd className="font-semibold">{board.totals.dayLandings} / {board.totals.nightLandings}</dd></div>
                 </dl>
                 {board.logbook.length ? (
                   <ul className="space-y-2">
                     {board.logbook.slice(0, 30).map((e) => (
-                      <li key={e.id} className="rounded-lg border border-[#e2d9c3] bg-white p-3 text-sm">
+                      <li key={e.id} className="rounded-lg border border-[color:var(--kb-line)] bg-[color:var(--kb-card)] p-3 text-sm">
                         <p><span className="font-semibold">{e.date} · {e.from} → {e.to}</span> · {num(e.totalHours, 1)} h · {e.tail || 'aircraft record removed'}</p>
-                        <p className="text-stone-600">
+                        <p className="text-[color:var(--kb-muted-2)]">
                           PIC {num(e.pic, 1)} · XC {num(e.crossCountry, 1)} · night {num(e.night, 1)} · instrument {num(e.instrument, 1)} · landings {e.dayLandings} day / {e.nightLandings} night
                           {e.conditions ? ` · conditions as logged: ${e.conditions}` : ''}
                         </p>
-                        {e.remarks ? <p className="text-stone-600">{e.remarks}</p> : null}
+                        {e.remarks ? <p className="text-[color:var(--kb-muted-2)]">{e.remarks}</p> : null}
                         <ArmDelete label={`Delete logbook entry ${e.date} ${e.from} to ${e.to}`} consequence="Delete this logbook entry? Hobbs on the aircraft rolls back by its recorded hours. This is your record — Concord cannot restore it."
                           onConfirm={() => void run('logbook-delete', { id: e.id }, 'Logbook entry deleted; Hobbs rolled back by its recorded hours.')} />
                       </li>
                     ))}
                   </ul>
                 ) : <Empty>No logbook entries yet. Totals above are honestly zero — add your first flight below. This logbook is a personal record, not a substitute for your official logbook.</Empty>}
-                {board.logbook.length > 30 ? <p className="mt-2 text-sm text-stone-500">Showing newest 30 of {board.logbook.length} — export carries every entry.</p> : null}
+                {board.logbook.length > 30 ? <p className="mt-2 text-sm text-[color:var(--kb-muted)]">Showing newest 30 of {board.logbook.length} — export carries every entry.</p> : null}
               </Section>
 
               <Section title="Track logs" sub="Operator-entered points only, each timestamped when recorded. No device GPS is read and no live position is claimed">
                 {board.tracks.length ? (
                   <ul className="space-y-2 text-sm">
                     {board.tracks.slice(0, 10).map((t) => (
-                      <li key={t.id} className="rounded-lg border border-[#e2d9c3] bg-white p-3">
+                      <li key={t.id} className="rounded-lg border border-[color:var(--kb-line)] bg-[color:var(--kb-card)] p-3">
                         <p><span className="font-semibold">{t.tail}</span> {t.from || '—'} → {t.to || '—'} · {t.endedAt ? `ended ${fmtWhen(t.endedAt)}` : 'open track'}</p>
-                        <p className="text-stone-600">{t.points?.length || 0} recorded point(s) · {num(t.totalDistanceNm, 2)} NM between recorded points · max altitude {t.maxAltitudeFt != null ? `${num(t.maxAltitudeFt)} ft as entered` : 'not recorded'}</p>
-                        {t.points?.length ? <p className="text-stone-600">Last point {t.points[t.points.length - 1].lat}, {t.points[t.points.length - 1].lng} at {fmtWhen(t.points[t.points.length - 1].timestamp)} (operator-entered)</p> : null}
+                        <p className="text-[color:var(--kb-muted-2)]">{t.points?.length || 0} recorded point(s) · {num(t.totalDistanceNm, 2)} NM between recorded points · max altitude {t.maxAltitudeFt != null ? `${num(t.maxAltitudeFt)} ft as entered` : 'not recorded'}</p>
+                        {t.points?.length ? <p className="text-[color:var(--kb-muted-2)]">Last point {t.points[t.points.length - 1].lat}, {t.points[t.points.length - 1].lng} at {fmtWhen(t.points[t.points.length - 1].timestamp)} (operator-entered)</p> : null}
                         {!t.endedAt ? (
                           <div className="mt-2 grid gap-2 sm:grid-cols-2">
                             <Lbl label="Latitude"><input aria-label={`Track latitude ${t.tail}`} type="number" className={inputCls} value={trackForm.lat} onChange={(e) => setTrackForm({ ...trackForm, lat: e.target.value })} /></Lbl>
@@ -1008,13 +1018,13 @@ export default function KneeboardChart({ room, onRoomChange }: { room: Room; onR
                 {board.endorsements.length || board.ratings.length ? (
                   <ul className="space-y-2 text-sm">
                     {board.ratings.map((r) => (
-                      <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#e2d9c3] bg-white p-3">
+                      <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[color:var(--kb-line)] bg-[color:var(--kb-card)] p-3">
                         <span><strong>Rating:</strong> {String(r.kind).replaceAll('_', ' ')}{r.date ? ` · ${r.date}` : ''}{r.notes ? ` · ${r.notes}` : ''}</span>
                         <ArmDelete label={`Delete rating ${r.kind}`} consequence="Delete this rating record?" onConfirm={() => void run('rating-delete', { id: r.id }, 'Rating record deleted.')} />
                       </li>
                     ))}
                     {board.endorsements.map((e) => (
-                      <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#e2d9c3] bg-white p-3">
+                      <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[color:var(--kb-line)] bg-[color:var(--kb-card)] p-3">
                         <span><strong>Endorsement:</strong> {String(e.kind).replaceAll('_', ' ')} · CFI {e.cfiName}{e.date ? ` · ${e.date}` : ''}{e.notes ? ` · ${e.notes}` : ''}</span>
                         <ArmDelete label={`Delete endorsement ${e.kind}`} consequence="Delete this endorsement record?" onConfirm={() => void run('endorsement-delete', { id: e.id }, 'Endorsement record deleted.')} />
                       </li>
@@ -1055,19 +1065,19 @@ export default function KneeboardChart({ room, onRoomChange }: { room: Room; onR
                   ['Instrument proficiency check', board.currency.ipc],
                   ['Medical', board.currency.medical],
                 ] as const).map(([label, v]) => (
-                  <li key={label} className="rounded-lg border border-[#e2d9c3] bg-white p-3">
+                  <li key={label} className="rounded-lg border border-[color:var(--kb-line)] bg-[color:var(--kb-card)] p-3">
                     <span className="font-semibold">{label}:</span> {v.state}
-                    {v.lastDate ? <span className="text-stone-600"> · last recorded {v.lastDate}{v.daysSince != null ? ` (${v.daysSince} days ago)` : ''}{v.kind ? ` · ${String(v.kind).replaceAll('_', ' ')}` : ''}</span> : <span className="text-stone-600"> · add the event record below — “no record” never reads as current</span>}
+                    {v.lastDate ? <span className="text-[color:var(--kb-muted-2)]"> · last recorded {v.lastDate}{v.daysSince != null ? ` (${v.daysSince} days ago)` : ''}{v.kind ? ` · ${String(v.kind).replaceAll('_', ' ')}` : ''}</span> : <span className="text-[color:var(--kb-muted-2)]"> · add the event record below — “no record” never reads as current</span>}
                   </li>
                 ))}
-                <li className="rounded-lg border border-[#e2d9c3] bg-white p-3">
+                <li className="rounded-lg border border-[color:var(--kb-line)] bg-[color:var(--kb-card)] p-3">
                   <span className="font-semibold">Passenger carrying (from logbook landings):</span>
-                  <span className="block text-stone-700">Day — {board.currency.passenger90.dayState}. Night — {board.currency.passenger90.nightState}.</span>
-                  <span className="text-stone-600">Takeoffs and full-stop status are not recorded separately, so this counts recorded landings only. 14 CFR 61.57 requires 3 takeoffs and landings (full-stop at night) — verify against your logbook.</span>
+                  <span className="block text-[color:var(--kb-ink-3)]">Day — {board.currency.passenger90.dayState}. Night — {board.currency.passenger90.nightState}.</span>
+                  <span className="text-[color:var(--kb-muted-2)]">Takeoffs and full-stop status are not recorded separately, so this counts recorded landings only. 14 CFR 61.57 requires 3 takeoffs and landings (full-stop at night) — verify against your logbook.</span>
                 </li>
-                <li className="rounded-lg border border-[#e2d9c3] bg-white p-3">
+                <li className="rounded-lg border border-[color:var(--kb-line)] bg-[color:var(--kb-card)] p-3">
                   <span className="font-semibold">IFR experience:</span> {board.currency.ifr180.state}.
-                  <span className="block text-stone-600">Holding procedures and course tracking are not recorded here, so this can never by itself establish IFR currency.</span>
+                  <span className="block text-[color:var(--kb-muted-2)]">Holding procedures and course tracking are not recorded here, so this can never by itself establish IFR currency.</span>
                 </li>
               </ul>
             </Section>
@@ -1098,10 +1108,10 @@ export default function KneeboardChart({ room, onRoomChange }: { room: Room; onR
                 {board.currencyEvents.length ? (
                   <ul className="space-y-2 text-sm">
                     {board.currencyEvents.map((e) => (
-                      <li key={e.id} className="rounded-lg border border-[#e2d9c3] bg-white p-3">
+                      <li key={e.id} className="rounded-lg border border-[color:var(--kb-line)] bg-[color:var(--kb-card)] p-3">
                         <span className="font-semibold">{String(e.kind).replaceAll('_', ' ')}</span> · {e.date}
-                        {e.cfi ? <span className="text-stone-600"> · {e.cfi}</span> : null}
-                        {e.notes ? <span className="block text-stone-600">{e.notes}</span> : null}
+                        {e.cfi ? <span className="text-[color:var(--kb-muted-2)]"> · {e.cfi}</span> : null}
+                        {e.notes ? <span className="block text-[color:var(--kb-muted-2)]">{e.notes}</span> : null}
                       </li>
                     ))}
                   </ul>
@@ -1124,32 +1134,32 @@ export default function KneeboardChart({ room, onRoomChange }: { room: Room; onR
               {board.watched.length ? (
                 <ul className="mt-3 space-y-2 text-sm">
                   {board.watched.map((w) => (
-                    <li key={w.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#e2d9c3] bg-white p-3">
+                    <li key={w.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[color:var(--kb-line)] bg-[color:var(--kb-card)] p-3">
                       <span>
                         <span className="font-semibold">{w.ident}</span>
-                        <span className="block text-stone-600">{w.positionWords}{w.lastSeenAt ? ` · last seen ${fmtWhen(w.lastSeenAt)} (${ageWords(w.lastSeenAt)})` : ' · never seen by a source'}</span>
+                        <span className="block text-[color:var(--kb-muted-2)]">{w.positionWords}{w.lastSeenAt ? ` · last seen ${fmtWhen(w.lastSeenAt)} (${ageWords(w.lastSeenAt)})` : ' · never seen by a source'}</span>
                       </span>
                       <button type="button" className={btnCls} disabled={busy} aria-label={`Stop watching ${w.ident}`} onClick={() => void run('live-flights-unwatch', { ident: w.ident }, `Stopped watching ${w.ident}.`)}>Unwatch</button>
                     </li>
                   ))}
                 </ul>
               ) : <Empty>No watched flights. Watching a callsign records your interest only — Concord does not stream its position.</Empty>}
-              <div className="mt-4 rounded-lg bg-[#faf6ea] p-3 text-sm">
+              <div className="mt-4 rounded-lg bg-[color:var(--kb-wash)] p-3 text-sm">
                 <p className="font-semibold">OpenSky feed ingest</p>
-                <p className="text-stone-600">Pulls a small sample of currently broadcasting aircraft from the OpenSky Network into Concord as public feed records, with source named. It does not track your watchlist and positions age immediately — never use it for traffic avoidance.</p>
+                <p className="text-[color:var(--kb-muted-2)]">Pulls a small sample of currently broadcasting aircraft from the OpenSky Network into Concord as public feed records, with source named. It does not track your watchlist and positions age immediately — never use it for traffic avoidance.</p>
                 <button type="button" className={`${btnCls} mt-2`} disabled={busy} onClick={async () => {
                   const r = await externalRun('feed', { limit: 5 });
                   if (r.data?.ok) setFeedResult(`OpenSky sample ingested: ${r.data.result.ingested} new feed record(s), ${r.data.result.skipped} already seen. Source: ${r.data.result.source}. These are feed records, not live positions for your watchlist.`);
                   else setFeedResult('OpenSky is unavailable right now — no traffic data was loaded. Absence here says nothing about real traffic.');
                 }}>Ingest OpenSky sample</button>
-                {feedResult ? <p className="mt-2 text-stone-700">{feedResult}</p> : null}
+                {feedResult ? <p className="mt-2 text-[color:var(--kb-ink-3)]">{feedResult}</p> : null}
               </div>
             </Section>
 
             <Section title="Filing rehearsal" sub="Practice the filing fields against a saved plan. Nothing is transmitted to ATC, DUATS, or any filing service — the reference is local to Concord">
               {selectedPlan ? (
                 <>
-                  <p className="text-sm text-stone-700">Plan: <strong>{selectedPlan.from} → {selectedPlan.to}</strong>{selectedPlan.status === 'draft' ? ' (draft — save it first for a meaningful rehearsal)' : ''}</p>
+                  <p className="text-sm text-[color:var(--kb-ink-3)]">Plan: <strong>{selectedPlan.from} → {selectedPlan.to}</strong>{selectedPlan.status === 'draft' ? ' (draft — save it first for a meaningful rehearsal)' : ''}</p>
                   <div className="mt-3 grid gap-3 sm:grid-cols-2">
                     <Lbl label="Pilot name (rehearsal only, never stored or returned)"><input aria-label="Filing rehearsal pilot name" className={inputCls} value={fileForm.pilotName} onChange={(e) => setFileForm({ ...fileForm, pilotName: e.target.value })} /></Lbl>
                     <Lbl label="Departure time"><input aria-label="Filing rehearsal departure time" type="datetime-local" className={inputCls} value={fileForm.departureTime} onChange={(e) => setFileForm({ ...fileForm, departureTime: e.target.value })} /></Lbl>
@@ -1173,25 +1183,27 @@ export default function KneeboardChart({ room, onRoomChange }: { room: Room; onR
               {board.filings.length ? (
                 <ul className="mt-4 space-y-2 text-sm">
                   {board.filings.map((f) => (
-                    <li key={f.id} className="rounded-lg border border-amber-300 bg-amber-50 p-3">
+                    <li key={f.id} className="rounded-lg border border-[color:var(--kb-amber-line)] bg-[color:var(--kb-amber-wash)] p-3">
                       <p><span className="font-semibold">Local reference {f.localReference}</span> · {f.flightRules} · departure {f.departureTime ? fmtWhen(f.departureTime) : '—'} · recorded {fmtWhen(f.recordedAt)}</p>
-                      <p className="font-medium text-amber-950">{f.statusWords}</p>
-                      {f.planRecordPresent === false ? <p className="font-medium text-amber-900">Plan record deleted — this filing rehearsal stays as history only.</p> : null}
-                      {f.issues?.length ? <p className="text-amber-900">Rehearsal issues: {f.issues.join('; ')}</p> : null}
+                      <p className="font-medium text-[color:var(--kb-amber-ink)]">{f.statusWords}</p>
+                      {f.planRecordPresent === false ? <p className="font-medium text-[color:var(--kb-amber-ink)]">Plan record deleted — this filing rehearsal stays as history only.</p> : null}
+                      {f.issues?.length ? <p className="text-[color:var(--kb-amber-ink)]">Rehearsal issues: {f.issues.join('; ')}</p> : null}
                     </li>
                   ))}
                 </ul>
-              ) : <p className="mt-3 text-sm text-stone-600">No filing rehearsals recorded. Your plans are not filed with ATC.</p>}
+              ) : <p className="mt-3 text-sm text-[color:var(--kb-muted-2)]">No filing rehearsals recorded. Your plans are not filed with ATC.</p>}
             </Section>
           </div>
         ) : null}
+        </motion.div>
+        </AnimatePresence>
 
-        <footer className="mt-4 rounded-xl border border-[#e2d9c3] bg-[#fffdf6] p-4 text-sm text-stone-600">
+        <footer className="mt-4 rounded-xl border border-[color:var(--kb-line)] bg-[color:var(--kb-card)] p-4 text-sm text-[color:var(--kb-muted-2)]">
           <p>{board.basis}</p>
           <p className="mt-1">
             Ecosystem: Calendar transfer is real when a saved plan carries a departure — populated, verified on Calendar, deduped on second send, provenance in the event text.
-            {' '}<Link className="font-medium text-stone-800 underline" href="/lenses/forecast">Forecast</Link> and{' '}
-            <Link className="font-medium text-stone-800 underline" href="/lenses/atlas">Atlas</Link> are link-only from here (no record transfer claimed).
+            {' '}<Link className="font-medium text-[color:var(--kb-ink-2)] underline" href="/lenses/forecast">Forecast</Link> and{' '}
+            <Link className="font-medium text-[color:var(--kb-ink-2)] underline" href="/lenses/atlas">Atlas</Link> are link-only from here (no record transfer claimed).
             Charter/booking and payments are off — no booking, payment, or ATC filing happens in this lens.
           </p>
           <p className="mt-1">

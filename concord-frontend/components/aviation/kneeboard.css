@@ -1,0 +1,49 @@
+/* Aviation — the Kneeboard. Lens-only tokens.
+   Day: a kneeboard of cream card stock, umber ink and a brass clip.
+   Night: the cockpit after dark, warm black board with low-glare ink
+   and a dimmed brass. The sectional chart itself is a paper chart and
+   keeps its own colours in both; magenta routes stay magenta. */
+.kb-root {
+  --kb-bg: #f3ecd7;
+  --kb-card: #fffdf6;
+  --kb-wash: #faf6ea;
+  --kb-line: #e2d9c3;
+  --kb-line-2: #d8cfb8;
+  --kb-brass: #8a7a4a;
+  --kb-tab: #3d3212;
+  --kb-on-tab: #f7f1dc;
+  --kb-ink: #1c1917;
+  --kb-ink-2: #292524;
+  --kb-ink-3: #44403c;
+  --kb-muted-2: #57534e;
+  --kb-muted: #78716c;
+  --kb-faint: #a8a29e;
+  --kb-amber-wash: #fffbeb;
+  --kb-amber-ink: #78350f;
+  --kb-amber-line: #fcd34d;
+  --kb-red-wash: #fef2f2;
+  --kb-red-ink: #7f1d1d;
+  color-scheme: light;
+}
+html:not(.light) .kb-root {
+  --kb-bg: #15120c;
+  --kb-card: #1e1a12;
+  --kb-wash: #262116;
+  --kb-line: #352e1f;
+  --kb-line-2: #463d29;
+  --kb-brass: #c7b27a;
+  --kb-tab: #d8c58f;
+  --kb-on-tab: #1a1508;
+  --kb-ink: #efe8d6;
+  --kb-ink-2: #e2dac6;
+  --kb-ink-3: #cfc6b0;
+  --kb-muted-2: #b9af97;
+  --kb-muted: #a39a83;
+  --kb-faint: #7d7562;
+  --kb-amber-wash: #2a2111;
+  --kb-amber-ink: #f3cf86;
+  --kb-amber-line: #6b5420;
+  --kb-red-wash: #2c1515;
+  --kb-red-ink: #f6b0a8;
+  color-scheme: dark;
+}
