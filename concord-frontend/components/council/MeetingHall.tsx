@@ -11,11 +11,13 @@
  * running tally while open, stacks revealed on close.
  */
 import { useCallback, useEffect, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { lensRun } from '@/lib/api/client';
+import './meetinghall.css';
 
 const TABS = ['Proposals', 'Polls', 'Minutes', 'Members', 'Bylaws'] as const;
 type Tab = (typeof TABS)[number];
-const PLUM = '#5B2346';
+const PLUM = 'var(--ch-plum)';
 const CHOICES = [
   ['strongly_support', 'Strongly support'], ['support', 'Support'], ['abstain', 'Abstain'],
   ['oppose', 'Oppose'], ['strongly_oppose', 'Strongly oppose'], ['block', 'Block'],
@@ -142,12 +144,23 @@ export function MeetingHall() {
     finally { setBusy(false); }
   };
 
-  if (!board) return <p role={loadError ? 'alert' : 'status'} className="p-4 text-sm">{loadError || 'Opening the hall…'}</p>;
+  if (!board) return (
+    <section aria-label="Council The Meeting Hall" className="ch-root rounded-[24px] bg-[color:var(--ch-bg)] p-5 text-[color:var(--ch-ink)]">
+      <p role={loadError ? 'alert' : 'status'} className="font-serif text-lg font-bold">{loadError ? 'The hall could not be opened just now.' : 'Opening the hall…'}</p>
+      {loadError && (
+        <>
+          <p className="mt-1 text-sm opacity-80">{loadError}</p>
+          <button type="button" className="mt-3 min-h-11 rounded-full px-5 py-2 text-sm font-extrabold text-white" style={{ backgroundColor: PLUM }}
+            onClick={() => { setLoadError(''); void load(); }}>Retry</button>
+        </>
+      )}
+    </section>
+  );
 
-  const panel = 'self-start w-full rounded-2xl border border-[#D8C3A5] bg-[#FDFBF5] p-4 shadow-[0_2px_0_rgba(107,74,47,0.16)]';
-  const input = 'w-full min-h-11 rounded-xl border border-[#C4A87E] bg-white px-3 py-2 text-sm text-[#33231A] placeholder:text-[#33231A]/40';
+  const panel = 'self-start w-full rounded-2xl border border-[color:var(--ch-line)] bg-[color:var(--ch-panel)] p-4 shadow-[0_2px_0_var(--ch-lift)]';
+  const input = 'w-full min-h-11 rounded-xl border border-[color:var(--ch-line-2)] bg-[color:var(--ch-field)] px-3 py-2 text-sm text-[color:var(--ch-ink)] placeholder:text-[color:color-mix(in_srgb,var(--ch-ink)_40%,transparent)]';
   const primary = 'min-h-11 rounded-full px-5 py-2.5 text-[15px] font-extrabold text-white disabled:opacity-50';
-  const ghost = 'min-h-11 rounded-full border-2 border-[#6B4A2F]/50 px-4 py-2 text-sm font-extrabold text-[#33231A] disabled:opacity-50';
+  const ghost = 'min-h-11 rounded-full border-2 border-[color:color-mix(in_srgb,var(--ch-brown)_50%,transparent)] px-4 py-2 text-sm font-extrabold text-[color:var(--ch-ink)] disabled:opacity-50';
   const proposals: any[] = board.proposals || [];
   const current = proposals.find((p) => p.id === selectedId)
     || proposals.find((p) => p.status === 'voting')
@@ -170,17 +183,17 @@ export function MeetingHall() {
           <h3 className="text-[19px] font-black">Your ballot</h3>
           <p className="text-[13px] opacity-75">{current.title} · {current.status}</p>
         </div>
-        <span className="rounded-full border border-[#C4A87E] px-3 py-1 text-[12px] font-extrabold">One ballot per member</span>
+        <span className="rounded-full border border-[color:var(--ch-line-2)] px-3 py-1 text-[12px] font-extrabold">One ballot per member</span>
       </div>
       <div className="mt-3 grid items-center gap-4 sm:grid-cols-[170px_1fr]">
         <div className="relative mx-auto h-36 w-40" aria-hidden="true">
-          <div className="absolute left-1/2 top-0 z-0 h-24 w-20 -translate-x-1/2 rounded-sm border border-[#C4A87E] bg-white px-2 pt-2 text-[9px] font-extrabold uppercase tracking-wide text-[#6B4A2F] shadow transition-transform duration-700"
+          <div className="absolute left-1/2 top-0 z-0 h-24 w-20 -translate-x-1/2 rounded-sm border border-[rgb(196,168,126)] bg-[rgb(255,255,255)] px-2 pt-2 text-[9px] font-extrabold uppercase tracking-wide text-[rgb(107,74,47)] shadow transition-transform duration-700"
             style={{ transform: `translateX(-50%) translateY(${slipDropped || current.hasVoted ? '58px' : '0px'}) rotate(-4deg)` }}>
             Ballot<br />Choice sealed
           </div>
-          <div className="absolute bottom-0 left-0 z-10 h-20 w-40 rounded-b-lg rounded-t-sm border border-[#6B4A2F]"
+          <div className="absolute bottom-0 left-0 z-10 h-20 w-40 rounded-b-lg rounded-t-sm border border-[rgb(107,74,47)]"
             style={{ background: 'repeating-linear-gradient(90deg,#B98A56 0 18px,#A67A49 18px 36px)' }}>
-            <div className="mx-auto mt-2 h-2 w-24 rounded-full bg-[#33231A]" />
+            <div className="mx-auto mt-2 h-2 w-24 rounded-full bg-[rgb(51,35,26)]" />
             <p className="mt-4 text-center text-[11px] font-black uppercase tracking-[0.2em] text-[#FFF7E8]">Ballot box</p>
           </div>
         </div>
@@ -210,7 +223,7 @@ export function MeetingHall() {
                     className="min-h-11 rounded-full border-2 px-3.5 py-2 text-[13.5px] font-extrabold"
                     style={choice === value
                       ? { backgroundColor: PLUM, borderColor: PLUM, color: '#FFF' }
-                      : { borderColor: '#C4A87E', color: '#33231A' }}>
+                      : { borderColor: 'var(--ch-line-2)', color: 'var(--ch-ink)' }}>
                     {label}
                   </button>
                 ))}
@@ -229,7 +242,7 @@ export function MeetingHall() {
             <p className="flex justify-between text-[12px] font-extrabold uppercase tracking-wide">
               <span>Ballots cast</span><span>{current.votesCast} of {current.eligible}</span>
             </p>
-            <div className="mt-1 h-3 overflow-hidden rounded-full bg-[#E7DCC8]">
+            <div className="mt-1 h-3 overflow-hidden rounded-full bg-[color:var(--ch-track)]">
               <div className="h-full rounded-full" style={{ width: `${pct(current.votesCast, current.eligible)}%`, backgroundColor: PLUM }} />
             </div>
             <p className="mt-1 text-[12.5px] opacity-75">
@@ -259,7 +272,7 @@ export function MeetingHall() {
             <p className="flex flex-wrap justify-between gap-x-3 font-bold"><span>Turnout — {current.title}</span><span>{current.votesCast} voted · {Math.max(0, current.eligible - current.votesCast)} not yet · {current.eligible} eligible</span></p>
             <div className="mt-1 flex h-6 overflow-hidden rounded-lg text-[11px] font-extrabold text-white">
               <span style={{ width: `${pct(current.votesCast, current.eligible)}%`, backgroundColor: PLUM }} className="flex items-center justify-center overflow-hidden whitespace-nowrap">{pct(current.votesCast, current.eligible) >= 14 ? 'Voted' : ''}</span>
-              <span style={{ width: `${100 - pct(current.votesCast, current.eligible)}%`, backgroundColor: '#CFC8BA', color: '#33231A' }} className="flex items-center justify-center overflow-hidden whitespace-nowrap">{100 - pct(current.votesCast, current.eligible) >= 14 ? 'Not yet' : ''}</span>
+              <span style={{ width: `${100 - pct(current.votesCast, current.eligible)}%`, backgroundColor: '#CFC8BA', color: 'rgb(51,35,26)' }} className="flex items-center justify-center overflow-hidden whitespace-nowrap">{100 - pct(current.votesCast, current.eligible) >= 14 ? 'Not yet' : ''}</span>
             </div>
           </div>
           <div>
@@ -269,11 +282,11 @@ export function MeetingHall() {
             </p>
             <div className="mt-1 flex h-6 overflow-hidden rounded-lg text-[11px] font-extrabold text-white">
               <span style={{ width: `${pct(present, attendees.length)}%`, backgroundColor: '#B98A56' }} className="flex items-center justify-center overflow-hidden whitespace-nowrap">{pct(present, attendees.length) >= 14 ? 'Present' : ''}</span>
-              <span style={{ width: `${100 - pct(present, attendees.length)}%`, backgroundColor: '#CFC8BA', color: '#33231A' }} className="flex items-center justify-center overflow-hidden whitespace-nowrap">{100 - pct(present, attendees.length) >= 22 ? 'Absent / unmarked' : ''}</span>
+              <span style={{ width: `${100 - pct(present, attendees.length)}%`, backgroundColor: '#CFC8BA', color: 'rgb(51,35,26)' }} className="flex items-center justify-center overflow-hidden whitespace-nowrap">{100 - pct(present, attendees.length) >= 22 ? 'Absent / unmarked' : ''}</span>
             </div>
             <p className="mt-1 text-[12px] opacity-65">Attendance is the organiser&apos;s checked-in record in Minutes, not verified identity or location.</p>
           </div>
-          <div className="border-t border-[#D8C3A5] pt-2.5">
+          <div className="border-t border-[color:var(--ch-line)] pt-2.5">
             <p className="flex flex-wrap justify-between gap-x-3 font-bold">
               <span>Polls in the hall</span>
               <span>{board.counts.openPolls} open · {board.counts.closedPolls} settled · {board.counts.decisions} decisions</span>
@@ -290,15 +303,20 @@ export function MeetingHall() {
   );
 
   return (
-    <section aria-label="Council The Meeting Hall" className="rounded-[24px] bg-[#F3EAD9] p-3 text-[#33231A] sm:p-5 [&_h2]:font-serif [&_h3]:font-serif"
-      style={{ backgroundImage: 'repeating-linear-gradient(0deg, rgba(107,74,47,0.06) 0 1px, transparent 1px 26px)' }}>
+    <section aria-label="Council The Meeting Hall" className="ch-root rounded-[24px] bg-[color:var(--ch-bg)] p-3 text-[color:var(--ch-ink)] sm:p-5 [&_h2]:font-serif [&_h3]:font-serif"
+      style={{ backgroundImage: 'repeating-linear-gradient(0deg, var(--ch-ruled) 0 1px, transparent 1px 26px)' }}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <nav aria-label="Meeting Hall rooms" className="flex flex-wrap gap-1 pb-1 sm:flex-nowrap sm:overflow-x-auto">
+        <nav aria-label="Meeting Hall rooms" className="no-scrollbar flex max-w-full flex-nowrap gap-1 overflow-x-auto pb-1">
           {TABS.map((t) => (
             <button key={t} type="button" onClick={() => setTab(t)} aria-current={tab === t ? 'page' : undefined}
-              className="min-h-11 whitespace-nowrap rounded-full px-4 py-2 text-[14.5px] font-extrabold"
-              style={tab === t ? { backgroundColor: PLUM, color: '#FFF7E8' } : { color: '#33231A', opacity: 0.72 }}>
-              {t}
+              className="relative inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-full px-4 py-2 text-[14.5px] font-extrabold transition-colors"
+              style={tab === t ? { color: '#FFF7E8' } : { color: 'var(--ch-ink)', opacity: 0.72 }}>
+              {/* The chair's plum sash moves to the open room. */}
+              {tab === t && (
+                <motion.span layoutId="ch-room-sash" aria-hidden className="absolute inset-0 rounded-full" style={{ backgroundColor: PLUM }}
+                  transition={{ type: 'spring', stiffness: 500, damping: 40 }} />
+              )}
+              <span className="relative">{t}</span>
             </button>
           ))}
         </nav>
@@ -307,17 +325,20 @@ export function MeetingHall() {
           {board.viewer.isMember ? ' · you are a member' : ' · not a member'}
         </span>
       </div>
-      {notice && !error && <p role="status" className="mt-3 rounded-xl border border-[#D8C3A5] bg-[#FDFBF5] px-4 py-2.5 text-sm font-semibold">{notice}</p>}
-      {error && <p role="alert" className="mt-3 rounded-xl border-2 border-[#6B4A2F]/60 bg-[#FDFBF5] px-4 py-2.5 text-sm font-semibold">{error}</p>}
+      {notice && !error && <p role="status" className="mt-3 rounded-xl border border-[color:var(--ch-line)] bg-[color:var(--ch-panel)] px-4 py-2.5 text-sm font-semibold">{notice}</p>}
+      {error && <p role="alert" className="mt-3 rounded-xl border-2 border-[color:color-mix(in_srgb,var(--ch-brown)_60%,transparent)] bg-[color:var(--ch-panel)] px-4 py-2.5 text-sm font-semibold">{error}</p>}
       {!board.viewer.signedIn && (
         <p className="mt-3 rounded-xl border-2 px-4 py-2.5 text-sm font-extrabold" style={{ borderColor: PLUM }}>
           Sign in to see the council&apos;s proposals, minutes and members. Nothing is shown to signed-out visitors.
         </p>
       )}
 
+      <AnimatePresence mode="wait" initial={false}>
+      <motion.div key={tab} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
+        transition={{ duration: 0.18, ease: [0.25, 0.1, 0.25, 1] }}>
       {tab === 'Proposals' && (
         <div className="mt-4 space-y-4">
-          <div className="overflow-hidden rounded-[20px] border-[10px] border-[#B98A56] shadow-[inset_0_0_0_2px_#6B4A2F]">
+          <div className="overflow-hidden rounded-[20px] border-[10px] border-[#B98A56] shadow-[inset_0_0_0_2px_rgb(107,74,47)]">
             <div className="grid gap-4 p-5 text-[#F7EFE3] lg:grid-cols-[1fr_300px]"
               style={{ background: 'repeating-linear-gradient(90deg,#4A1D3A 0 46px,#5B2346 46px 92px,#431A35 92px 138px)' }}>
               <div>
@@ -380,7 +401,7 @@ export function MeetingHall() {
               {proposals.map((p) => (
                 <button key={p.id} type="button" onClick={() => { setSelectedId(p.id); setSlipDropped(false); setReceipt(null); setChoice(''); }}
                   className="mt-2 block w-full rounded-xl px-3 py-2.5 text-left text-[13.5px]"
-                  style={current?.id === p.id ? { backgroundColor: '#F0E2CE', outline: `2px solid ${PLUM}` } : { backgroundColor: 'rgba(0,0,0,0.04)' }}>
+                  style={current?.id === p.id ? { backgroundColor: 'var(--ch-current)', outline: `2px solid ${PLUM}` } : { backgroundColor: 'var(--ch-row)' }}>
                   <strong>{p.title}</strong>
                   <span className="block opacity-70">
                     {p.status} · {p.type} · {p.authorName || 'member'} · {p.votesCast}/{p.eligible} ballots
@@ -390,7 +411,7 @@ export function MeetingHall() {
                 </button>
               ))}
               {current && (
-                <div className="mt-4 border-t border-[#D8C3A5] pt-3">
+                <div className="mt-4 border-t border-[color:var(--ch-line)] pt-3">
                   <h4 className="font-extrabold">Discussion — {current.title}</h4>
                   {(current.discussion || []).length === 0 && <p className="mt-1 text-sm opacity-70">No comments yet.</p>}
                   {(current.discussion || []).map((c: any, i: number) => (
@@ -510,7 +531,7 @@ export function MeetingHall() {
                   </button>
                 </div>
               ))}
-              <form className="mt-4 border-t border-[#D8C3A5] pt-3" onSubmit={async (e) => {
+              <form className="mt-4 border-t border-[color:var(--ch-line)] pt-3" onSubmit={async (e) => {
                 e.preventDefault();
                 const r = await act(async () => {
                   const res = await run('meeting-create', {
@@ -572,7 +593,7 @@ export function MeetingHall() {
                 {attendees.map((a: any) => (
                   <p key={a.id} className="mt-1.5 flex flex-wrap items-center gap-2 rounded-lg bg-black/5 px-3 py-2 text-[13.5px]">
                     <strong>{a.name}</strong><span className="opacity-70">{a.role} · RSVP {String(a.rsvp).replace('_', ' ')} · {a.present ? 'present' : 'not checked in'}</span>
-                    <select aria-label={`RSVP for ${a.name}`} className="ml-auto min-h-11 rounded-lg border border-[#C4A87E] bg-white px-2 text-[13px]"
+                    <select aria-label={`RSVP for ${a.name}`} className="ml-auto min-h-11 rounded-lg border border-[color:var(--ch-line-2)] bg-[color:var(--ch-field)] px-2 text-[13px]"
                       value={a.rsvp}
                       onChange={(e) => void act(() => run('attendee-rsvp', { meetingId: meeting.id, attendeeId: a.id, rsvp: e.target.value }), `RSVP recorded for ${a.name}.`)}>
                       {['yes', 'no', 'maybe', 'no_response'].map((x) => <option key={x} value={x}>{x.replace('_', ' ')}</option>)}
@@ -625,7 +646,7 @@ export function MeetingHall() {
                   </button>
                 </p>
               ))}
-              <form className="mt-3 grid grid-cols-2 gap-2 border-t border-[#D8C3A5] pt-3" onSubmit={async (e) => {
+              <form className="mt-3 grid grid-cols-2 gap-2 border-t border-[color:var(--ch-line)] pt-3" onSubmit={async (e) => {
                 e.preventDefault();
                 const r = await act(async () => {
                   const res = await run('action-create', { ...actionForm, meetingId: meeting?.id });
@@ -729,7 +750,7 @@ export function MeetingHall() {
                 </button>
               </>
             )}
-            <div className="mt-4 border-t border-[#D8C3A5] pt-3 text-[13.5px]">
+            <div className="mt-4 border-t border-[color:var(--ch-line)] pt-3 text-[13.5px]">
               <p><strong>{board.counts.members}</strong> members · quorum threshold for a poll today:{' '}
                 <strong>{board.counts.members > 0 ? Math.floor(board.counts.members / 2) + 1 : 0}</strong></p>
               <p className="mt-1 opacity-75">Eligible voters are current members. Leaving does not erase cast ballots or the audit trail.</p>
@@ -766,8 +787,10 @@ export function MeetingHall() {
           </div>
         </div>
       )}
+      </motion.div>
+      </AnimatePresence>
 
-      <footer className="mt-4 flex flex-wrap justify-between gap-2 border-t border-[#D8C3A5] pt-3 text-[12.5px] font-semibold opacity-85">
+      <footer className="mt-4 flex flex-wrap justify-between gap-2 border-t border-[color:var(--ch-line)] pt-3 text-[12.5px] font-semibold opacity-85">
         <span>Meeting in Calendar from Minutes · Records via hall export · Wallet/Messages link-only, not counted</span>
         <span>{board.note}</span>
       </footer>

@@ -89,6 +89,18 @@ describe('council meeting hall', () => {
 });
 
 describe('council meeting hall hardening (lens 21)', () => {
+  it('a hall that will not open says so with a working Retry', async () => {
+    let fail = true;
+    lensRun.mockImplementation(async (...args: unknown[]) => {
+      if (args[1] === 'hall-board') return fail ? { data: { ok: false, error: 'hall store offline' } } : { data: { ok: true, result: BOARD } };
+      return { data: { ok: true, result: {} } };
+    });
+    render(<MeetingHall />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('The hall could not be opened just now.');
+    fail = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByRole('heading', { name: 'Your ballot' })).toBeTruthy();
+  });
   it('raw error codes are humanised inline, never shown raw', async () => {
     lensRun.mockImplementation(async (...args: unknown[]) => {
       if (args[1] === 'hall-board') return { data: { ok: true, result: BOARD } };

@@ -1,0 +1,37 @@
+/* Council — the Meeting Hall. Lens-only tokens.
+   Day: ruled parchment, umber ink, plum for the chair's colour.
+   Night: the hall by candlelight, dark panelling with warm ink and a
+   brighter plum. The velvet curtain, the ballot box and the tally bars
+   are objects and keep their own colours in both. */
+.ch-root {
+  --ch-bg: #f3ead9;
+  --ch-panel: #fdfbf5;
+  --ch-ink: #33231a;
+  --ch-line: #d8c3a5;
+  --ch-line-2: #c4a87e;
+  --ch-track: #e7dcc8;
+  --ch-current: #f0e2ce;
+  --ch-brown: #6b4a2f;
+  --ch-field: #ffffff;
+  --ch-plum: #5b2346;
+  --ch-ruled: rgba(107, 74, 47, 0.06);
+  --ch-row: rgba(0, 0, 0, 0.04);
+  --ch-lift: rgba(107, 74, 47, 0.16);
+  color-scheme: light;
+}
+html:not(.light) .ch-root {
+  --ch-bg: #1c1417;
+  --ch-panel: #261b20;
+  --ch-ink: #f1e6d8;
+  --ch-line: #44333a;
+  --ch-line-2: #5e4852;
+  --ch-track: #3a2b31;
+  --ch-current: #3b2431;
+  --ch-brown: #d6b38c;
+  --ch-field: #150f12;
+  --ch-plum: #8c3d70;
+  --ch-ruled: rgba(241, 230, 216, 0.035);
+  --ch-row: rgba(255, 255, 255, 0.04);
+  --ch-lift: rgba(0, 0, 0, 0.45);
+  color-scheme: dark;
+}
