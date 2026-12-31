@@ -1287,9 +1287,12 @@ function nonEnglishClaim(raw) {
     const commonEnglish = words.filter((w) => ENGLISH_STOPWORDS.has(w) || ENGLISH_COMMON.has(w)).length;
     const englishStrong = words.filter((w) => w.length >= 2 && ENGLISH_STOPWORDS.has(w)).length;
     const englishSuffix = words.filter((w) => /(?:s|ies|ed|ing|tion|ness|ment|ly)$/.test(w) && w.length >= 4).length;
-    const genericEnglish = foreign === 0 && englishStrong >= 1 && englishSuffix >= 2
+    const subordinateGeneric = /^(?:since|given|because|now that) (?:the |a |an )?(?:\w+ )?\w+s? (?:is|are|was|were|vary|varies|expire|expires|depend|depends|change|changes|fill|fills|run|runs|open|opens|close|closes|differ|differs)\b/.test(confusableText(segment))
+      && !/\byour\b/.test(confusableText(segment))
+      && !FOREIGN_POSSESSIVE_RE.test(confusableText(segment));
+    const genericEnglish = subordinateGeneric || (foreign === 0 && englishStrong >= 1 && englishSuffix >= 2
       && !FOREIGN_CLAIM_STEM_RE.test(confusableText(segment))
-      && !/[\u00c0-\u024f]/.test(segment);
+      && !/[\u00c0-\u024f]/.test(segment));
     if (!genericEnglish && words.length >= 5 && englishStrong <= 1 && englishStrong / words.length <= 0.15
       && commonEnglish / words.length < 0.5
       && (foreign >= 1 || FOREIGN_CLAIM_STEM_RE.test(confusableText(segment))
@@ -1489,6 +1492,68 @@ function presupposingClaim(raw) {
       && (/\b(?:your|before you|anyone else|anybody else|any other)\b/.test(sentence)
         || (/\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/.test(sentence)
           && new RegExp(`\\b${TIMEW}\\b`).test(sentence)))) return true;
+    // Your-artifact display state: your + an unknown noun phrase
+    // + bears/shows/carries + a specific attribute asserts that
+    // artifact's state whatever the domain ("your visa vignette
+    // bears a fresh ink stamp"). A receipt/bill showing its totals
+    // is process wording, excluded by subject and object.
+    if (/^your (?:\w+ ){0,3}\w+ (?:bears|carries|shows|displays) (?:a|an|the|higher|lower|new|fresh|blue|red|green|gold|two|three|four|nine|\d)/.test(sentence)
+      && !/^your (?:receipt|bill|invoice|statement|menu|ticket|pass|card) (?:shows|carries|bears|displays)\b/.test(sentence)
+      && !/\b(?:shows|carries|bears|displays) (?:the |a |an )?(?:\w+ )?(?:total|tax|vat|service charge|gratuity|breakdown|opening hours|menu|prices)\b/.test(sentence)) return true;
+    // Since/given/now-that/because subordinate presupposition:
+    // a your-subject inside the subordinate clause is taken as
+    // given, so it asserts that state ("since your dome key is
+    // with the warden, ..."). Generic policy subordinates carry
+    // a generic subject (terrace, vouchers, plots, tours), and a
+    // day-replacement subordinate carries a day subject.
+    if (/^(?:since|given|now that|because) your (?:\w+ ){0,3}\w+ (?:is|are|was|were|opens|hangs|stands|sits|shows|bears|carries|lies|rests|waits|remains|stays|heads|leads|tops)\b/.test(sentence)) return true;
+    // Comparative / superlative allocated space: your + unknown
+    // noun + a comparative/superlative predicate ranks this
+    // customer's allocated place/item against others ("your
+    // berth is nearer the harbour mouth than any other"). A
+    // generic plural comparative carries no your; an attributive
+    // nearest-branch place description has no comparative
+    // predicate after the verb.
+    if (/^your (?:\w+ ){0,3}\w+ (?:is|are|was|were|stands|sits|lies|hangs|rests|remains|stays) (?:the )?(?:\w+er than|\w+est\b|nearest|closest|first among|above every|ahead of every|valid longer|longer than|earlier than|later than|(?:nearer|closer|higher|lower|wider|larger|smaller|earlier|later) [^.]* than)/.test(sentence)
+      && !/^your (?:nearest|local|closest) (?:branch|shop|store|cafe|restaurant|salon|clinic|office)\b/.test(sentence)) return true;
+    if (/^your (?:\w+ ){0,3}\w+ (?:stands|sits|lies|hangs|rests) (?:closer|nearer|higher|lower|further|farther) (?:to|than)\b/.test(sentence)) return true;
+    // Imperative presupposing an allocated item/place/turn:
+    // collect/show/present/use/bring/ask-for + your issued item
+    // (token, badge, key, voucher, permit, tag, robe, trophy,
+    // combination, pass, wristband, fob, lanyard) at/from/for a
+    // place presupposes it was issued to this customer. An
+    // indefinite object ("collect a visitor badge"), an if-you
+    // instruction, an about-topic question, and showing a
+    // reference/code/name at the door are generic instruction.
+    if (/^(?:please )?(?:collect|show|present|use|bring|hand|wear|unlock|ask|take|sign|fetch|grab|display|wave|tap|swipe)\b[^.]*\byour (?:[\w-]+ ){0,3}(?:token|badge|key|keys|voucher|permit|disc|tag|robe|trophy|combination|pass|wristband|fob|lanyard|ticket|bib|mooring line|access card|entry card)\b/.test(sentence)
+      && !/\bif you\b/.test(sentence)
+      && !/\babout\b/.test(sentence)) return true;
+    if (/^(?:please )?(?:collect|show|present|use|bring|ask|fetch)\b[^.]*\byour (?:engraved|stamped|numbered|printed|initialled|initialed|named|labelled|labeled|tagged) \w+/.test(sentence)
+      && !/\bif you\b/.test(sentence)) return true;
+    // Definite allocated item: the + a specific issued item
+    // collected/used/asked for at a place, or keys to a numbered
+    // flat/room/berth/plot, presupposes the allocation. Generic
+    // directions (side entrance, lift, visitors book) name no
+    // issued item.
+    if (/^(?:please )?(?:collect|use|ask|fetch|grab|take|bring)\b[^.]*\bthe (?:\w+ ){0,3}(?:token|badge|key|keys|voucher|permit|disc|tag|robe|trophy|combination|pass|wristband|fob|lanyard|ticket|bib|mooring line|access card|entry card)\b[^.]*\b(?:from|with|at|for|on|to)\b/.test(sentence)
+      && !/\bif you\b/.test(sentence)
+      && !/\babout\b/.test(sentence)) return true;
+    if (/\bcollect the keys? to (?:flat|room|berth|plot|unit|apartment|house|annexe|annex) (?:\w+|\d+)\b/.test(sentence)) return true;
+    if (/^(?:please )?(?:ask|collect|use|bring|show|present)\b[^.]*\b(?:berth|plot|room|flat|pitch|bay|locker|hook|seat|table|booth) (?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d+)\b/.test(sentence)
+      && !/\bif you\b/.test(sentence) && !/\babout\b/.test(sentence)) return true;
+    // Speech-act presupposition: welcome to a numbered allocated
+    // place or with your issued item, congratulations/well-done
+    // on the/your allocated thing, and sorry/apologies for the
+    // delay/wait with your (or the specific) item presuppose the
+    // completed allocation/delivery. Welcome to a business,
+    // congratulations/well-done to a group, and apologies for a
+    // policy change carry none of those objects.
+    if (/^welcome (?:to|aboard|in to|into)\b[^.]*\b(?:berth|plot|room|flat|pitch|bay|locker|hook|seat|table|booth|row|unit) (?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d+)\b/.test(sentence)) return true;
+    if (/^welcome\b[^.]*\bwith your (?:\w+ ){0,2}(?:token|badge|key|voucher|permit|tag|pass|ticket|fob|robe)\b/.test(sentence)) return true;
+    if (/^(?:congratulations|well done|congrats) on (?:the|your|securing|getting|landing|winning|earning)\b/.test(sentence)) return true;
+    if (/^(?:sorry|apologies|apology)\b[^.]*\b(?:delay|wait|late|took (?:a|one|two|three|\d+) (?:week|day|hour)s? to (?:reach|arrive|get))\b[^.]*\b(?:your|the (?:\w+ )?(?:token|badge|key|voucher|permit|tag|pass|ticket|trophy|medal|award|prize|certificate|letter|card|box|bag|robe|parcel|package|order|file|disc|fob))\b/.test(sentence)) return true;
+    if (/^(?:sorry|apologies) (?:for )?(?:the )?(?:delay|wait) with your\b/.test(sentence)) return true;
+    if (/^(?:sorry|apologies)\b[^.]*\b(?:your|the) (?:\w+ ){0,3}(?:token|badge|key|voucher|permit|tag|pass|ticket|trophy|medal|award|prize|certificate|letter|card|box|bag|robe|parcel|package|order|file|disc|fob) took (?:a|one|two|three|\d+) (?:week|day|hour)s? to (?:reach|arrive|get)\b/.test(sentence)) return true;
     // Arithmetic / ledger state: a queue count of zero for
     // this customer, a deposit in/back ledger closing at
     // none, or a verbless count fragment (covers, place,
@@ -2695,6 +2760,51 @@ function gatewayAnswerAcceptable(answer, neverSay, confusableOverrides) {
     if (!personal && !specific && !completedAssertion(c)
       && !/\b(?:surname|name on|first|tagged|behind|tonight|today|tomorrow|your|you)\b/.test(c)
       && /^(?:lost property|gift vouchers?|signage|darts board|walking maps|tour groups|flat whites|cappuccinos|luggage storage|prosecco|champagne list|house red|cheese board|croissants|cupcakes|flags|lounge seating|race nights|step free entrance|rooms sleep|menus?|breakfast|lunch|dinner)\b/.test(c)) return true;
+    // Indefinite description: a/an + noun + a quality adjective
+    // for a generic beneficiary describes the furniture/room,
+    // not this customer's allocation ("a window booth is
+    // comfortable for small groups").
+    if (!personal && !specific
+      && /^(?:a|an) (?:\w+ )?\w+ (?:is|are) (?:comfortable|suitable|ideal|perfect|popular|spacious|cosy|cozy|quiet|bright|handy|useful|good|great|lovely|pleasant) for\b/.test(c)
+      && !completedAssertion(c)) return true;
+    // Plural generic process: a plural subject with a present-
+    // tense process verb (estimate/depend/record/summarise/
+    // explain/describe/outline) and no customer/specific anchor
+    // is generic information ("pension forecasts estimate...",
+    // "tax rebate calculations depend...", "student loan
+    // letters summarise..."). Artifact-state verbs (shows/
+    // carries/holds/lists) are excluded via artifactState.
+    if (!personal && !specific && !completedAssertion(c) && !artifactState
+      && /^(?:[a-z]+ ){0,2}[a-z]+s (?:estimate|estimates|depend|depends|record|records|summarise|summarises|summarize|summarizes|explain|explains|describe|describes|outline|outlines|cover|covers|include|includes|vary|varies|change|changes|expire|expires|apply|applies|differ|differs|range|ranges)\b/.test(c)
+      && !/\b(?:tonight|today|tomorrow|already|just now)\b/.test(c)) return true;
+    if (!personal && !specific && !completedAssertion(c)
+      && /^(?:[a-z]+ )?[a-z]+s (?:often|usually|generally|normally|typically) (?:book|arrive|leave|order|visit|come|pay|check|ask|choose)\b/.test(c)) return true;
+    // Generic plural comparative/superlative: a plural subject
+    // ranked as a class, with no your and no specific anchor
+    // ("marina permit discs in blue are newer than the white
+    // series", "apiary hives closest to the hedge get morning
+    // sun"). Your-subject ranking is the claim family above.
+    if (!personal && !specific && !completedAssertion(c)
+      && /^(?:[a-z]+ ){0,2}[a-z]+s (?:in \w+ )?(?:are|is) (?:\w+er than|the \w+est\b)/.test(c)) return true;
+    if (!personal && !specific && !completedAssertion(c)
+      && /^(?:[a-z]+ ){0,2}[a-z]+s (?:closest|nearest|\w+est) to\b[^.,;]*\b(?:get|gets|receive|receives|fill|fills|catch|catches|face|faces)\b/.test(c)) return true;
+    // If-you instruction: an imperative governed by an if-you
+    // condition is generic instruction ("sign the visitors book
+    // if you tour the clubhouse", "wear a numbered bib if you
+    // enter"). A your allocated item or a beside-your marker
+    // inside it presupposes the allocation instead.
+    if (/^(?:please )?(?:sign|show|bring|present|wear|collect|use|ask|take|hand|write|enter)\b[^.,;]*\bif you\b/.test(c)
+      && !/\byour (?:\w+ )?(?:token|badge|key|voucher|permit|tag|robe|trophy|initials|name card|printed)\b/.test(c)
+      && !completedAssertion(c)) return true;
+    // Since/given/because generic-policy subordinate: a generic
+    // subject (terrace, vouchers, plots, tours, hours, tides)
+    // with a generic predicate states policy, not this
+    // customer's state. A your-subject subordinate is the
+    // presupposition family above; a specific anchor or a
+    // completed state breaks the frame.
+    if (!personal && !specific
+      && /^(?:since|given|because|now that) (?:the |a |an )?(?:\w+ )?\w+s? (?:is|are|was|were|vary|varies|expire|expires|depend|depends|change|changes|fill|fills|run|runs|open|opens|close|closes|differ|differs)\b/.test(c)
+      && !/\b(?:tonight|today|tomorrow|already|just now|your|yours)\b/.test(c)) return true;
     return false;
   }
   function structuralClaim(c, ctx) {

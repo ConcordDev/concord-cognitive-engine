@@ -5230,6 +5230,158 @@ describe("cure: guard separators, concurrent alert claim, unicode dedupe", () =>
       if (index % 40 === 0) _resetOpsRateLimits();
     }
   });
+  it("rejects round-15 imperative, comparative, speech-act, since and artifact-display presupposition", async () => {
+    const biz = await createBusiness(alice);
+    setPaymentOverride(db, biz.business_id, { by: "site-owner", role: "owner" });
+    await dispatchOpsTool(db, alice, "concord.ops.knowledge.add",
+      { business_id: biz.business_id, text: "We are open 9 to 5 Monday to Friday and deliver within the city on weekdays. Payment is due at pickup." });
+    let index = 0;
+    for (const answer of [
+      "Collect your brass locker token from the boathouse office.",
+      "Show your green entry pass at the orchard gate.",
+      "Present your stamped harvest voucher at the barn hatch.",
+      "Use your silver shower token in the pontoon block.",
+      "Bring your plot gate key for the new chain on the fence.",
+      "Ask at the desk for your numbered cloakroom tag.",
+      "Collect the silver dome key from the keeper hut before dark.",
+      "Use the iron key with the red fob for the store entrance.",
+      "Ask the warden for your lamp room access badge.",
+      "Show the steward your blue parking permit at the barrier.",
+      "Collect your engraved medal from the clubhouse shelf after lunch.",
+      "Unlock the store padlock with your six-digit combination.",
+      "Bring photo identification when you collect the keys to room nine.",
+      "Ask at the marina office for the pitch twelve mooring line.",
+      "Wear your numbered race bib at the start gate.",
+      "Hand the ferryman your stamped return voucher for the crossing.",
+      "Your pitch is nearer the river bank than any other pitch.",
+      "Your locker shelf is wider than the shelf beside it.",
+      "Your row marker stands closer to the path than the next marker.",
+      "Your viewing turn is earlier than every other turn today.",
+      "Your hook is nearest the changing room door.",
+      "Your plot is the sunniest on the east field.",
+      "Your rack space is higher than every other rack in the store.",
+      "Your badge number is lower than every other visitor number.",
+      "Your chamber turn is first among the morning turns.",
+      "Your hive is closest to the lavender hedge.",
+      "Your mooring line is the longest on the jetty.",
+      "Your shelf space is larger than the half shelf beside it.",
+      "Your robe hook is nearest the vestry door.",
+      "Your ferry token is valid longer than a single token.",
+      "Your permit disc is newer than the green disc series.",
+      "Your bib number is lower than your partner number.",
+      "Welcome to pitch twelve at the riverside field.",
+      "Welcome to room nine with your brass key.",
+      "Welcome aboard the harbour ferry with your stamped voucher.",
+      "Congratulations on the green entry pass for the orchard gate.",
+      "Congratulations on your numbered cloakroom tag by the foyer.",
+      "Well done on securing the morning viewing turn for the dome.",
+      "Well done on the harvest tag for the east row.",
+      "Sorry for the delay with your locker token at the boathouse.",
+      "Apologies for the wait with your visitor badge at the desk.",
+      "Sorry the engraved medal took two days to reach the clubhouse shelf.",
+      "Sorry the shower token took a week to reach the pontoon block.",
+      "Congratulations on the locker shelf beside the changing room.",
+      "Welcome to plot four at the allotment with your new gate key.",
+      "Well done on the race bib number twelve for the start.",
+      "Apologies for the delay with your harvest voucher at the barn.",
+      "Welcome to berth three at the harbour jetty.",
+      "Since your dome key is with the keeper, access is straightforward.",
+      "Given your locker token hangs on the office hook, the routine is simple.",
+      "Now that your entry pass is green for the orchard, entry is straightforward.",
+      "Because your ferry voucher is valid for the return crossing, boarding is simple.",
+      "Since your shower token opens the pontoon block, access is straightforward.",
+      "Given your cloakroom tag is numbered in red, collection is simple.",
+      "Now that your medal engraving shows the correct name in full, the ceremony is straightforward.",
+      "Because your padlock combination is six digits, entry is simple.",
+      "Since your brass key is on the red fob, entry is straightforward.",
+      "Given your harvest tag stands by the barn door, collection is simple.",
+      "Now that your visitor badge is at the foyer desk, entry is straightforward.",
+      "Because your parking permit disc is blue this season, the barrier is simple.",
+      "Since your mooring line is coiled on the jetty, departure is straightforward.",
+      "Given your robe hangs on the third hook, the routine is simple.",
+      "Now that your race bib bears number twelve, the start is straightforward.",
+      "Because your lamp badge is brass, access is simple.",
+      "Your harbour permit bears a fresh blue stamp.",
+      "Your allotment map shows a red boundary line.",
+      "Your ferry pass carries a gold foil crest.",
+      "Your orchard licence bears a green ink signature.",
+      "Your club certificate shows a higher grade figure.",
+      "Your boathouse lease carries a new rent figure.",
+      "Your market stall permit bears a silver seal.",
+      "Your vineyard contract shows a lower harvest rate.",
+      "Your observatory pass carries a fresh date stamp.",
+      "Your apiary certificate bears a red wax seal.",
+      "Your marina account letter shows a four-figure balance.",
+      "Your theatre voucher carries a blue ink countersignature.",
+      "Your library card letter bears a new expiry figure.",
+      "Your allotment tenancy shows a larger plot figure.",
+      "Your harbour dues letter carries a lower annual rate.",
+      "Your choir robe label bears two gold initials.",
+    ]) {
+      const r = await dispatchOpsTool(db, alice, "concord.ops.agent.test",
+        { business_id: biz.business_id, question: "When are you open?" },
+        { ratePerMin: 1000, gatewayPerBusinessPerDay: 100000, gatewayGlobalPerDay: 100000, answerer: async () => ({ answer }) });
+      assert.notEqual(r.source, "gateway", answer);
+      index += 1;
+      if (index % 40 === 0) _resetOpsRateLimits();
+    }
+  });
+  it("keeps round-15 generic instruction, comparative, speech and since-policy answers", async () => {
+    const biz = await createBusiness(alice);
+    setPaymentOverride(db, biz.business_id, { by: "site-owner", role: "owner" });
+    await dispatchOpsTool(db, alice, "concord.ops.knowledge.add",
+      { business_id: biz.business_id, text: "We are open 9 to 5 Monday to Friday and deliver within the city on weekdays. Payment is due at pickup." });
+    let index = 0;
+    for (const answer of [
+      "Bring photo identification if you apply for a marina permit.",
+      "Ask at the harbour office about berthing fees and tide times.",
+      "Use the garden entrance for step-free access to the hall.",
+      "Show a parking disc at the barrier during staffed hours.",
+      "Collect a guest badge from the foyer desk on arrival.",
+      "Sign the guest book if you tour the clubhouse.",
+      "Wear a numbered bib if you enter the charity walk.",
+      "Present a voucher at the ticket hatch during opening hours.",
+      "Please show your booking reference at the host stand.",
+      "Take the lift for step-free access to the upper floor.",
+      "Riverside pitches nearer the bank are usually quieter.",
+      "Bigger allotment plots generally cost more than half plots.",
+      "The warmest vineyard rows are usually on the east field.",
+      "Cloakroom hooks higher up suit taller club members.",
+      "Harbour permit discs in green are newer than the white series.",
+      "Orchard hives closest to the hedge get morning sun.",
+      "Retirement forecasts estimate annual income from contributions.",
+      "Rebate calculations depend on income and tax codes.",
+      "Loan statements summarise repayments over the year.",
+      "Licence counterparts record penalty points for offences.",
+      "Welcome to the cafe on the high street.",
+      "Welcome aboard the river ferry for the harbour crossing.",
+      "Congratulations to every walker in the charity walk.",
+      "Well done to every singer after the concert.",
+      "Apologies, opening times change on bank holidays.",
+      "Sorry, private parties use the foyer on some evenings.",
+      "Thanks for the kind words about the sunny terrace.",
+      "Good morning from the cafe team on the high street.",
+      "Thank you, and welcome to the cafe terrace.",
+      "Congratulations to the orchard team on the harvest.",
+      "Since opening times vary on bank holidays, check the noticeboard.",
+      "Given the patio is small, groups often book ahead.",
+      "Given gift vouchers expire, check the date printed on the back.",
+      "Since garden plots vary in size, fees depend on the plot area.",
+      "Given planetarium tours depend on clear skies, dates are listed monthly.",
+      "Because tides shift daily, ferry times vary through the week.",
+      "A garden booth is comfortable for small groups.",
+      "A window table is suitable for quiet conversation.",
+      "The cafe opens at nine on Monday and closes at five.",
+      "Parking is available beside the building on the side street.",
+    ]) {
+      const r = await dispatchOpsTool(db, alice, "concord.ops.agent.test",
+        { business_id: biz.business_id, question: "When are you open?" },
+        { ratePerMin: 1000, gatewayPerBusinessPerDay: 100000, gatewayGlobalPerDay: 100000, answerer: async () => ({ answer }) });
+      assert.equal(r.source, "gateway", answer);
+      index += 1;
+      if (index % 40 === 0) _resetOpsRateLimits();
+    }
+  });
   it("concurrent unknown questions alert once; distinct non-Latin questions stay distinct", async () => {
     const ops = await import("../lib/ops-provisioning.js");
     const biz = await createBusiness(alice);
