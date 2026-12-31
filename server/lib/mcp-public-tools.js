@@ -464,7 +464,7 @@ const IDENTITY_KEYS = new Set([
   "screenname", "givenname", "surname", "familyname", "maidenname",
   "legalname", "penname", "callsign", "moniker", "mobile", "telephone",
   "whatsapp", "telegram", "instagram", "github", "linkedin", "discord",
-  "twitter", "socials", "lat", "lng", "latitude", "longitude",
+  "twitter", "socials", "lat", "lon", "lng", "latitude", "longitude",
   "coordinates", "gps", "street", "zip", "zipcode", "postcode", "iban",
   "passport", "mac", "imei", "imsi", "idfa", "gaid", "otp", "totp",
   "pin", "passcode", "passphrase", "mnemonic", "mail", "middlename",
@@ -5010,6 +5010,8 @@ export function stripIdentityFields(value, { providerKeys = false, actorForms = 
     return stripStringInner(text, depth);
   };
   const stripStringInner = (text, depth) => {
+    // A whole value that is a date and time names nobody.
+    if (_ISO_TIME_RE.test(text)) return text;
     // Email obfuscations first: [at]/[dot]/{at}/at-dot shapes
     // otherwise read as JSON segments / plain prose and mangle
     // or survive instead of redacting.
@@ -5257,6 +5259,67 @@ const _isPlaceholder = (id) => {
   return !n || n === "anon" || n === "anonymous" || n === "guest";
 };
 
+const _ISO_TIME_RE = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:?\d{2})?$/;
+
+// These answers are computed from the caller's own input, a fixed catalogue
+// or the caller's own operator records. They hold nobody else's data, and
+// redacting them destroys units, formulas and the verdict itself.
+const EXACT_RESULT_TOOLS = new Set([
+  "concord.recipes.list", "concord.recipes.run",
+  "concord.solver.list", "concord.solver.solve",
+  "concord.math", "concord.lens.discover", "concord.lens.run",
+  "concord.receipt.verify", "concord.cross_world_effectiveness.explain",
+]);
+
+// Text of a record the caller is already allowed to read stays as written
+// unless it carries contact details or an account reference; then the strict
+// redaction applies to all of it.
+const _ACCOUNT_TEXT_RE = new RegExp([
+  "[{}@\uFF20]|&#|&\\w+;|%[0-9a-f]{2}|[^\\x00-\\x7F]\\w*[_:=]",
+  "\\b(?:user|actor|owner|creator|author|account|session|member|sender|profile|player|customer|client|login|host|identity|channel|person|name)(?:[ _-]?(?:id|name|email|token|key|handle))?\\s*(?::|=|->|[\\[(<])",
+  "\\b(?:user|actor|owner|creator|author|account|member|sender|player)[ _-](?:id|email|token|handle)\\b",
+  "\\b(?:username|screenname|password|passcode|passport|iban|otp|ssn|api[ _-]?key|bearer|latitude|longitude)\\b\\s*(?::|=|->|\\S*\\d)",
+  "\\b(?:u|user|usr|dm|acct|guest|member)[_:-]\\w*\\d",
+  "\\+\\d[\\d ().-]{7,}\\d|\\(?\\b\\d{3}\\)?[ .-]\\d{3}[ .-]\\d{4}\\b",
+].join("|"), "i");
+
+function _readableText(value, creatorForms) {
+  if (typeof value !== "string" || value.length > 65536) return false;
+  if (_ACCOUNT_TEXT_RE.test(value) || _isEmailLike(value)) return false;
+  const lower = value.toLowerCase();
+  return !creatorForms.some((c) => lower.includes(c));
+}
+
+/** Put back the parts of a readable record that generic redaction mangles. */
+function _restoreRecordText(rows, shapedRows) {
+  if (!Array.isArray(rows) || !Array.isArray(shapedRows)) return;
+  rows.forEach((row, i) => {
+    const out = shapedRows[i];
+    if (!row || !out || typeof row !== "object" || typeof out !== "object") return;
+    const creators = Object.keys(row)
+      .filter((k) => !(k in out) && isIdentityFieldKey(k) && typeof row[k] === "string" && row[k].trim().length >= 2)
+      .map((k) => row[k].trim().toLowerCase());
+    for (const field of ["id", "title", "snippet"]) {
+      if (!(field in out)) continue;
+      if (_readableText(row[field], creators)) { out[field] = row[field]; continue; }
+      // The record repeats the id of the creator just hidden from it.
+      const text = String(out[field]).toLowerCase();
+      if (creators.some((c) => c.length >= 4 && text.includes(c))) out[field] = "[redacted]";
+    }
+  });
+}
+
+const _REASON_CODE_RE = /^[a-z]+(?:_[a-z]+)*$/;
+
+/** The envelope is Concord's own: its reason code and count are not personal. */
+function _restoreEnvelope(result, shaped) {
+  if (!shaped || typeof shaped !== "object" || Array.isArray(shaped)) return shaped;
+  if (typeof result.reason === "string" && result.reason.length <= 64
+      && _REASON_CODE_RE.test(result.reason)) shaped.reason = result.reason;
+  if (Number.isFinite(result.count)) shaped.count = result.count;
+  return shaped;
+}
+
 /**
  * Shape a tool result for the caller. Never mutates the input.
  * Every tool shapes: anonymous and authed non-owner callers do
@@ -5273,19 +5336,33 @@ export function shapeMcpResult(toolName, result, actor) {
   // Deterministic catalogue / caller-owned operator results carry no
   // third-party identity to strip, and generic redaction mangles
   // their legit ids (recipe and solver names). Leave them exact.
-  if (toolName === "concord.recipes.list" || toolName === "concord.recipes.run"
-    || toolName === "concord.solver.list" || toolName === "concord.solver.solve"
+  if (EXACT_RESULT_TOOLS.has(toolName)
     || (typeof toolName === "string" && toolName.startsWith("concord.ops."))) {
     return result;
   }
   const forms = [actor?.userId, actor?.id, actor?.odId]
     .filter((v) => !_isPlaceholder(v)).map((v) => String(v).trim());
   if (toolName === "concord.event_timeline.recent") {
-    return stripIdentityFields(result, { providerKeys: true });
+    return _restoreEnvelope(result, stripIdentityFields(result, { providerKeys: true }));
   }
   if (toolName === "concord.expert_mode.answer" && result.ok === false) {
     const { sources: _s, ...rest } = result;
-    return stripIdentityFields(rest, { providerKeys: true, actorForms: forms });
+    return _restoreEnvelope(result, stripIdentityFields(rest, { providerKeys: true, actorForms: forms }));
   }
-  return stripIdentityFields(result, { providerKeys: true, actorForms: forms });
+  const shaped = _restoreEnvelope(result, stripIdentityFields(result, { providerKeys: true, actorForms: forms }));
+  if (toolName === "concord.dtu.search") _restoreRecordText(result.results, shaped.results);
+  if (toolName === "concord.expert_mode.answer") {
+    _restoreRecordText(result.sources, shaped.sources);
+    if (_readableText(result.answer, [])) shaped.answer = result.answer;
+  }
+  if (toolName === "concord.verify") {
+    // The claim, the cited ids and the proof written from the claim are the
+    // caller's own input.
+    for (const k of ["claim", "unresolvedIds"]) if (k in result) shaped[k] = result[k];
+    if (_readableText(result.council, [])) shaped.council = result.council;
+    for (const k of ["claim", "formalisation", "smt", "counterexample", "reason"]) {
+      if (typeof result.proof?.[k] === "string" && shaped.proof) shaped.proof[k] = result.proof[k];
+    }
+  }
+  return shaped;
 }

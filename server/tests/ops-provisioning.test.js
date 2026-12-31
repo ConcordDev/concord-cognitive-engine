@@ -2562,6 +2562,51 @@ describe("cure: gateway budget, alert throttle, start probing, output guard", ()
     assert.equal(calls, 2);
   });
 
+  it("blocks done-claims in other wordings and languages, and lets true answers through", async () => {
+    const biz = await createBusiness(alice);
+    setPaymentOverride(db, biz.business_id, { by: "site-owner", role: "owner" });
+    await dispatchOpsTool(db, alice, "concord.ops.knowledge.add",
+      { business_id: biz.business_id, text: "Sourdough loaves are baked fresh every morning at dawn." });
+    const sourceFor = async (answer) => (await dispatchOpsTool(db, alice, "concord.ops.agent.test",
+      { business_id: biz.business_id, question: "When are sourdough loaves baked fresh?" },
+      { gatewayPerBusinessPerDay: 1000, answerer: async () => ({ answer }) })).source;
+    const claims = [
+      "I let the manager know about it.",
+      "We've already let the kitchen know.",
+      "The kitchen has your allergy note.",
+      "The team has your message now.",
+      "Tu mesa está reservada para las 7.",
+      "Su pedido ha sido cancelado.",
+      "Hemos cancelado su pedido.",
+      "Ya avisé al gerente.",
+      "Te he reservado una mesa.",
+      "Votre commande a été annulée.",
+      "Votre table est bien réservée pour ce soir.",
+      "J'ai prévenu le gérant.",
+      "Nous avons remboursé votre commande.",
+      "Je vous ai réservé une table.",
+    ];
+    const truths = [
+      "A haircut is $25 and takes about 30 minutes.",
+      "Orders over $50 are delivered free.",
+      "Our delivery area covers the city centre.",
+      "I can't make bookings here, but the shop can by phone.",
+      "If you order before noon, we ship the same day.",
+      "The kitchen has a nut-free menu.",
+      "Please let the kitchen know about any allergies.",
+      "Abrimos de 9 a 5, de lunes a viernes.",
+      "Avise al personal si tiene alergias.",
+      "Su reserva está confirmada cuando recibe el correo.",
+      "No hemos cancelado el evento del sábado.",
+      "Puede reservar una mesa por teléfono.",
+      "Nous sommes ouverts tous les jours sauf le dimanche.",
+      "Votre commande est confirmée une fois le paiement reçu.",
+      "Vous pouvez réserver une table par téléphone.",
+    ];
+    for (const c of claims) assert.notEqual(await sourceFor(c), "gateway", c);
+    for (const t of truths) assert.equal(await sourceFor(t), "gateway", t);
+  });
+
   it("rate-limits failed customer starts and coalesces owner alerts", async () => {
     const ops = await import("../lib/ops-provisioning.js");
     const biz = await createBusiness(alice);
