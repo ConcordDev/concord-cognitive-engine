@@ -113,4 +113,13 @@ describe('deletes ask first, on the page', () => {
     await waitFor(() => expect(lensRun.mock.calls.some(([s]) => s.action === 'recording-delete')).toBe(true));
   });
 
+  it('the audio picker is a real, focusable file input once consent is ticked', async () => {
+    render(<Spectrograph />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Record', exact: true }));
+    const input = screen.getByLabelText('Upload audio file') as HTMLInputElement;
+    expect(input.disabled).toBe(true);
+    expect(input.className).toContain('sr-only');
+    fireEvent.click(screen.getByLabelText(/Everyone here knows we're recording/));
+    expect(input.disabled).toBe(false);
+  });
 });

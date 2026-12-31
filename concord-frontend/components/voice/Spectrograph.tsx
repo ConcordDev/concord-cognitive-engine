@@ -603,9 +603,9 @@ export default function Spectrograph() {
                     a.href = url; a.download = r.data.filename || 'voice-strips.json'; a.click();
                     URL.revokeObjectURL(url);
                   }}>Download strips export</button>
-                  <label className={`${btnQuiet} cursor-pointer`}>
+                  <label className={`${btnQuiet} cursor-pointer focus-within:ring-2 focus-within:ring-[color:var(--sp-chart)]`}>
                     Import strips
-                    <input type="file" accept="application/json" className="hidden" aria-label="Import strips file"
+                    <input type="file" accept="application/json" className="sr-only" aria-label="Import strips file"
                       onChange={async (e) => {
                         const file = e.target.files?.[0];
                         e.target.value = '';
@@ -843,9 +843,9 @@ export default function Spectrograph() {
                     ■ Stop ({fmtTime(micSeconds)})
                   </button>
                 )}
-                <label className={`${btnQuiet} cursor-pointer ${!consent ? 'pointer-events-none opacity-50' : ''}`}>
+                <label className={`${btnQuiet} cursor-pointer focus-within:ring-2 focus-within:ring-[color:var(--sp-chart)] ${!consent ? 'pointer-events-none opacity-50' : ''}`}>
                   Upload audio file
-                  <input type="file" accept="audio/*" className="hidden" aria-label="Upload audio file"
+                  <input type="file" accept="audio/*" className="sr-only" aria-label="Upload audio file" disabled={!consent || busy}
                     onChange={(e) => {
                       const file = e.target.files?.[0];
                       e.target.value = '';
