@@ -93,7 +93,7 @@ describe("phase3-2 recon + observability", () => {
   it("velocity limits + deposit candidate slot + withdrawal controls + risk hold", () => {
     // Deposit: candidate quoted, never settled at, labelled.
     const dep = evaluateDepositControl(db, { userId: "buyer", amountCents: 10000, method: "card" });
-    assert.equal(dep.candidate.status, "candidate_not_approved");
+    assert.equal(dep.candidate.status, "not_active");
     assert.equal(dep.candidate.settleAtCandidate, false);
     assert.equal(dep.candidate.feeCents, 380); // 3.5% + $0.30 candidate arithmetic
     assert.match(dep.basis, /candidate/);
@@ -139,7 +139,7 @@ describe("phase3-2 recon + observability", () => {
     assert.ok(dash.creatorLiabilitiesCents >= 9400);
     assert.equal(dash.refundsCents, 0);
     assert.equal(typeof dash.reconDiffs.open, "number");
-    assert.equal(dash.policyVersion, "economy-policy-2026-12-26-v1");
+    assert.equal(dash.policyVersion, "economy-policy-2026-12-31-v2");
     // getBalance sanity: seller holds proceeds (liability, not reserve).
     assert.equal(getBalance(db, "seller").balance, 94);
   });

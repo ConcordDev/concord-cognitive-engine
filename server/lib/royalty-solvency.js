@@ -3,7 +3,7 @@
 // F4 — royalty-cascade solvency sim (executable form of the constitutional
 // economy invariant).
 //
-// Ruled 2026-12-26 (royalty-engine.js): generation n = max(21%/2^n,
+// Per royalty-engine.js: generation n = max(21%/2^n,
 // 0.05%) of NET after the 6% marketplace fee, pool cap 30% of net,
 // seller floor 70% of net. This sim quotes the real engine and
 // proves the floor at any depth to 50.

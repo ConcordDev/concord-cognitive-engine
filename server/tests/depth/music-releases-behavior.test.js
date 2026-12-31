@@ -171,7 +171,7 @@ it("reviewed Music: immutable terms, atomic access, withdrawal and restart", asy
   const purchase = await run("release-buy", checkout, buyer);
   assert.ok(purchase.release?.receipt, JSON.stringify(purchase));
   assert.equal(wallet("mix-buyer"), 9.9);
-  assert.equal(wallet("review-artist"), 11.39);
+  assert.equal(wallet("review-artist"), 11.35); // sale share plus a 1.99 royalty less its 0.04 fee
   assert.equal(wallet("review-fan"), 37.5);
   assert.match((await run("release-buy", { id, version }, fan)).error, /already/);
   reviewOffer(STATE.db, { ...approval, decision: "hold" });
@@ -451,12 +451,16 @@ describe("music releases — publish, storefront, buy, own", () => {
     assert.equal(bd.royaltiesPaid.length, 1);
     assert.equal(bd.royaltiesPaid[0].generation, 0);
     const royalty = bd.royaltiesPaid[0].amount;
-    assert.equal(royalty, 3.94);
+    assert.equal(royalty, 3.86); // 3.94 less the 0.08 coin fee
     assert.equal(bd.sellerReceived, 14.86);
     assert.equal(bd.royaltyQuote.policyVersion, POLICY_VERSION);
-    assert.equal(Math.round((royalty + bd.sellerReceived) * 100) / 100, 18.8);
+    assert.equal(Math.round((royalty + 0.08 + bd.sellerReceived) * 100) / 100, 18.8);
     assert.equal(Math.round((wallet("ln-seller") - sourceBefore) * 100) / 100, royalty);
     assert.equal(Math.round((wallet("ln-remixer") - remixerBefore) * 100) / 100, bd.sellerReceived);
+    // The source artist's royalty is stamped as earnings, so it can be cashed out.
+    const paid = STATE.db.prepare(`SELECT json_extract(metadata_json, '$.role') AS role, net FROM economy_ledger
+      WHERE type = 'ROYALTY_PAYOUT' AND to_user_id = 'ln-seller' ORDER BY rowid DESC LIMIT 1`).get();
+    assert.deepEqual(paid, { role: "royalty", net: 3.86 });
     // A remix cannot cite an unreleased draft or itself.
     const draft = await lensRun("music", "release-create", { params: { title: "Draft src" } }, remixer);
     assert.match((await lensRun("music", "release-create", { params: { title: "Bad remix", remixOf: [draft.result.release.id] } }, remixer)).result.error, /published release/);

@@ -648,7 +648,7 @@ export function publishDerivativeArtifact(db, { creatorId, artifact, parentDecla
 /**
  * Process an artifact purchase with full royalty cascade.
  *
- * Ruled 2026-12-26: ONE 6% marketplace fee total; royalties quote
+ * ONE 6% marketplace fee total; royalties quote
  * and settle through THE royalty engine (royalty-engine.js) on net
  * proceeds — gen 0 (directly cited) 21% of net halving to a 0.05%
  * floor at depth 50, pool cap 30% of net, seller floor 70% of net,
@@ -855,7 +855,7 @@ export function purchaseArtifact(db, {
 
   const purchaseId = uid("cap");
 
-  // Ruled 2026-12-26: ONE 6% marketplace fee total, presented and
+  // ONE 6% marketplace fee total, presented and
   // settled as a single charge (old 2%+4% split retired).
   const { fee: totalFees, net: remainingAfterFees } =
     calculateFee("MARKETPLACE_PURCHASE", price);
@@ -929,7 +929,7 @@ export function purchaseArtifact(db, {
       if (exclusiveHeld) throw new Error("exclusive_already_sold");
     }
 
-    // Canonical settlement (Phase 2b-1): buyer debit, creator credit
+    // Canonical settlement: buyer debit, creator credit
     // (net of fee + royalty pool), 6% fee credit and royalty legs
     // (credited / accrued / escrow / offset) in one engine settle,
     // inside this purchase transaction with the licence grant.
@@ -1053,7 +1053,7 @@ export function purchaseArtifact(db, {
 
     // 7. No allocation at settlement: Concord's 6% accrues in the
     // platform account; allocation happens only on declared
-    // distributable fee profit (fee-split.js, Phase 3 treasury).
+    // distributable fee profit (fee-split.js).
 
     return { batchId: settled.batchId, results };
   });
@@ -1175,7 +1175,7 @@ function checkWashTrade(db, buyerId, sellerId, artifactId) {
 // This rail collects WHO is cited at which generation/weight; the
 // engine alone prices the pool. Emergent/Concord-produced artifacts
 // pay the pool 100% to cited humans — there is no Concord royalty
-// keep and no passthrough split (retired 2026-12-26 ruling).
+// keep and no passthrough split.
 
 /**
  * Cross-rail bridge: a marketplace artifact whose file_path is a

@@ -17,7 +17,7 @@ import { LedgerAvatar } from './LedgerBits';
 import { coinFee, formatCC } from './wallet-model';
 import { ECONOMIC_POLICY_MIRROR } from '@/lib/economic-policy';
 
-// Ruled policy (lib/economic-policy.ts mirror of the server registry):
+// Policy (lib/economic-policy.ts mirror of the server registry):
 // typed circulation settles at 0%; plain person-to-person transfers are
 // disabled at launch and the backend refuses them (p2p_disabled).
 const TRANSFER_FEE_RATE = ECONOMIC_POLICY_MIRROR.transferRate;

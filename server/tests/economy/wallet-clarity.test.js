@@ -432,7 +432,7 @@ describe("wallet clarity", { concurrency: false }, () => {
       withdrawalRate: 0.01,
       marketplaceRate: 0.06,
       marketplaceTotalRate: 0.06,
-      royaltyRate: 0,
+      royaltyRate: 0.02,
       minWithdrawCoins: 5,
       holdHours: 48,
       pegUsd: 1,

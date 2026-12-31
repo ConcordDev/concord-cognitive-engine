@@ -6,12 +6,12 @@ import { coinFee, LEDGER_FEES, receiveLink, releaseLabel } from '@/components/wa
 describe('wallet ledger pins', () => {
   it('fee display mirrors server calculateFee rounding', () => {
     // Ruled policy mirror: typed transfer 0%, cash-out 1% capped $25,
-    // marketplace 6% flat total, royalty 0%, $5 minimum.
+    // marketplace 6% flat total, royalty 2%, $5 minimum.
     expect(LEDGER_FEES.transferRate).toBe(0);
     expect(LEDGER_FEES.withdrawalRate).toBe(0.01);
     expect(LEDGER_FEES.withdrawalFeeCap).toBe(25);
     expect(LEDGER_FEES.marketplaceTotalRate).toBe(0.06);
-    expect(LEDGER_FEES.royaltyRate).toBe(0);
+    expect(LEDGER_FEES.royaltyRate).toBe(0.02);
     expect(LEDGER_FEES.minWithdrawCoins).toBe(5);
     expect(coinFee(50)).toBe(0);
     expect(coinFee(50, LEDGER_FEES.marketplaceRate)).toBe(3);
@@ -23,6 +23,7 @@ describe('wallet ledger pins', () => {
     expect(screen.getByText(/48 hours before earned CC can cash out/)).toBeInTheDocument();
     expect(screen.getByText(/Closed — CC is earned/)).toBeInTheDocument();
     expect(screen.getByText(/6% total/)).toBeInTheDocument();
+    expect(screen.getByText(/2% coin fee when paid/)).toBeInTheDocument();
   });
 
   it('receive link is a human @handle link, never a raw token', () => {

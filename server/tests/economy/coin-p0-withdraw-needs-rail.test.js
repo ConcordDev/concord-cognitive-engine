@@ -1,6 +1,6 @@
 // server/tests/economy/coin-p0-withdraw-needs-rail.test.js
 //
-// P0 (treasury audit item 6; COIN_MONEY_SPEC R7): with Stripe off there is no
+// P0: with Stripe off there is no
 // payout rail, and processWithdrawal used to debit the creator and mark the
 // withdrawal 'complete' with no money sent. It must refuse: the withdrawal
 // stays approved, the coin stays in the wallet, and the admin process route

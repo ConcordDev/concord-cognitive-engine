@@ -1,13 +1,12 @@
 // economy/treasury-ops.js
-// Phase 3-1 — treasury / reserve / allocation / disbursement (operable).
-// Governing: doc 16 §3 + amendments E/G, 15-PARAMETER-SPEC reserve spec.
+// Treasury / reserve / allocation / disbursement (operable).
 //
 // Invariants:
 //  - Reserve = Concord-owned segregated cash ONLY. Creator liabilities,
 //    creator Connect balances, coin outstanding liability and unsettled
 //    processor funds are named exclusions, never counted.
 //  - Burn = trailing-3-month average of RECONCILED actual outflows.
-//    Until 3 reconciled months exist the $700/mo figure is used and
+//    Until 3 reconciled months exist a placeholder is used and
 //    labelled stale everywhere it surfaces — never presented as actual.
 //  - Allocation applies only to distributable fee profit (fees −
 //    processor costs − Concord-borne refunds/chargebacks − fraud-reserve
@@ -113,7 +112,7 @@ export function recordBurnActual(db, { actor, month, outflowCents, reconciled = 
   return { ok: true, id };
 }
 
-/** Trailing-3-month reconciled burn; stale $700 labelled until then.
+/** Trailing-3-month reconciled burn; a labelled placeholder until then.
  *  D5: the window is the 3 consecutive completed months immediately
  *  preceding asOf's month (or the current month when asOf is omitted,
  *  so a partial current month never counts). Each window month's

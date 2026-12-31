@@ -267,7 +267,7 @@ export function processWithdrawal(db, { withdrawalId, requestId, ip }) {
   // Founder money switch: manual processing debits and burns, so it is
   // gated exactly like the Connect path while money is off.
   if (!moneyLive()) {
-    return { ok: false, error: "money_off", detail: "Payouts are not live yet; money switches on only by founder ruling (CONCORD_MONEY_LIVE=1)." };
+    return { ok: false, error: "money_off", detail: "Payouts are not live yet." };
   }
 
   // Re-check balance at processing time

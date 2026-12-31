@@ -242,7 +242,7 @@ function safeJsonParse(str) {
 }
 
 /**
- * Append-only ledger status history (Phase 3-1, doc 16 amendment E).
+ * Append-only ledger status history (append-only).
  * Ledger rows are NEVER updated in place: a status transition (reversed,
  * superseded, settled) is a new history row here, and any money effect
  * is a compensating ledger entry. The original row keeps the status it

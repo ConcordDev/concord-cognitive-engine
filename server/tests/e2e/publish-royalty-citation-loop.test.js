@@ -138,14 +138,13 @@ describe("Publish → royalty/citation E2E loop", () => {
     // Aria (the cited ancestor, who never listed anything herself) earned
     // exactly the gen-0 royalty — proving the citation registered at step 1
     // actually drives real money at purchase time, not just a lineage record.
-    // Royalty payout itself carries no fee: the full 39.48 lands.
-    assert.equal(r2(after.aria - before.aria), 39.48);
+    // The coin fee (0.79) comes off the 39.48 as it is credited.
+    assert.equal(r2(after.aria - before.aria), 38.69);
 
-    // Marketplace fee is one flat 6% of price = 12 CC, and nothing else:
-    // no second coin-fee leg on the sale or the royalty.
+    // Marketplace fee is one flat 6% of price = 12 CC, plus the royalty's 0.79.
     const marketplaceFee = r2(200 * 0.06);
     assert.equal(marketplaceFee, 12);
-    assert.equal(r2(after.platform - before.platform), marketplaceFee);
+    assert.equal(r2(after.platform - before.platform), r2(marketplaceFee + 0.79));
 
     // Vex (the seller) gets what's left: net - royalty = 188 - 39.48.
     const vexNet = r2(200 - marketplaceFee - 39.48);

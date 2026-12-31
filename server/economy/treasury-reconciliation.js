@@ -228,7 +228,7 @@ function calculateLedgerTotals(db) {
     WHERE status IN ('pending', 'approved', 'processing')
   `).get()?.total || 0;
 
-  // The legacy purchase fee (1.46%, unruled deposit rate) is cash Concord
+  // The legacy purchase fee (1.46%, legacy rate) is cash Concord
   // received too: the buyer paid the
   // gross, so cash in = buyer credits + the purchase-fee rows.
   const purchaseFees = (db.prepare(`

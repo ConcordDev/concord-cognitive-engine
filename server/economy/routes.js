@@ -7,7 +7,7 @@ import { getBalance, getBalancePreferSidecar, CREDIT_ROW_PREDICATE } from "./bal
 import { getTransactions, getAllTransactions } from "./ledger.js";
 import { queryTaxSummary } from "./tax-summary.js";
 import { FEES, PLATFORM_ACCOUNT_ID } from "./fees.js";
-import { ECONOMIC_POLICY, POLICY_VERSION } from "./policy-registry.js";
+import { ECONOMIC_POLICY, PUBLIC_ECONOMIC_POLICY, POLICY_VERSION } from "./policy-registry.js";
 import { executeTransfer, executePurchase, executeMarketplacePurchase, executeReversal } from "./transfer.js";
 import { quoteTransaction } from "./transaction-engine.js";
 import {
@@ -252,7 +252,7 @@ export function registerEconomyRoutes(app, db, opts = {}) {
         to,
         amount,
         // User transfers are ALWAYS "TRANSFER". The ledger type drives
-        // fees (ROYALTY_PAYOUT pays 0) and withdrawal eligibility, so it
+        // fees and withdrawal eligibility, so it
         // is never caller-controlled: system types are minted only by
         // system writers (marketplace, royalty cascade), never here.
         type: "TRANSFER",
@@ -359,7 +359,7 @@ export function registerEconomyRoutes(app, db, opts = {}) {
         ...ctx,
       });
 
-      // Ruled allocation (2026-12-26): fees accrue in the platform
+      // Fees accrue in the platform
       // account; allocation happens only on declared distributable fee
       // profit at treasury reconciliation (fee-split.js), never on the
       // gross fee at settlement.
@@ -603,7 +603,7 @@ export function registerEconomyRoutes(app, db, opts = {}) {
     }
   });
 
-  // TREASURY OPS (Phase 3-1, admin-only): reserve position (segregated
+  // TREASURY OPS (admin-only): reserve position (segregated
   // cash only), distributable-profit allocation, two-person disbursement.
   const adminActor = (req) => ({ id: req.user?.id, role: "admin" });
   app.post("/api/economy/admin/treasury/reserve-position", adminOnly, (req, res) => {
@@ -630,7 +630,7 @@ export function registerEconomyRoutes(app, db, opts = {}) {
     try { res.json(executeDisbursement(db, { actor: adminActor(req), disbursementId: req.params.id })); }
     catch (err) { res.status(400).json({ ok: false, error: err.message }); }
   });
-  // RECON + OBSERVABILITY (Phase 3-2, admin-only data layer).
+  // RECON + OBSERVABILITY (admin-only data layer).
   app.post("/api/economy/admin/recon/stripe", adminOnly, (req, res) => {
     try { res.json(runStripeReconciliation(db, { actor: adminActor(req), events: Array.isArray(req.body?.events) ? req.body.events : [] })); }
     catch (err) { res.status(400).json({ ok: false, error: err.message }); }
@@ -862,7 +862,7 @@ export function registerEconomyRoutes(app, db, opts = {}) {
   // ═══════════════════════════════════════════════════════════════════════════
 
   app.get("/api/economy/fees", (_req, res) => {
-    res.json({ ok: true, fees: FEES, policy: ECONOMIC_POLICY, policyVersion: POLICY_VERSION, platformAccount: PLATFORM_ACCOUNT_ID });
+    res.json({ ok: true, fees: FEES, policy: PUBLIC_ECONOMIC_POLICY, policyVersion: POLICY_VERSION, platformAccount: PLATFORM_ACCOUNT_ID });
   });
 
   // Canonical quote (Phase 2b-1): priced by the same engine that
@@ -1983,7 +1983,7 @@ export function registerEconomyRoutes(app, db, opts = {}) {
 
       if (!result.ok) return res.status(400).json(result);
 
-      // Ruled allocation (2026-12-26): fees accrue in the platform
+      // Fees accrue in the platform
       // account; allocation happens only on declared distributable fee
       // profit at treasury reconciliation (fee-split.js), never on the
       // gross fee at settlement.

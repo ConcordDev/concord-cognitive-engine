@@ -10,7 +10,6 @@
 | [GLOSSARY.md](GLOSSARY.md) | What Concord's own words mean |
 | [SHELF_LIST.md](SHELF_LIST.md) | The 83 apps |
 | [PRODUCT_CONNECTIONS_PLAN.md](PRODUCT_CONNECTIONS_PLAN.md) | How work moves from one app to another |
-| [COIN_MONEY_SPEC.md](COIN_MONEY_SPEC.md) | The planned money rules. Payments are off |
 
 ## Work on it
 

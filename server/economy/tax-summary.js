@@ -65,7 +65,8 @@ export function queryTaxSummary(db, userId, startIso, endIso) {
     byType[row.type].count += row.count;
     byType[row.type][row.direction === "credit" ? "creditTotal"
       : row.direction === "self" ? "selfTotal" : "debitTotal"] += total;
-    if (row.direction === "debit") totalFees += Number(row.fees) || 0;
+    // A royalty row's fee is the recipient's, already out of their net.
+    if (row.direction === "debit" && row.type !== "ROYALTY_PAYOUT") totalFees += Number(row.fees) || 0;
     if (row.direction === "self") continue; // neither income nor spending
 
     if (row.type === "TOKEN_PURCHASE" && row.direction === "credit") totalCoinPurchases += total;

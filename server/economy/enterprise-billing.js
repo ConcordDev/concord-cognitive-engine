@@ -1,11 +1,5 @@
 // economy/enterprise-billing.js
-// Phase 4-2 — enterprise billing shapes.
-// Governing: doc 16 §2.2 (department/enterprise, schools private
-// cluster + maintenance; tiers local-first/hybrid/private compute;
-// no data-locality claim beyond verified sovereignty map), §I (two
-// modes, independent Stripe genuinely independent), audit 17 Phase 4
-// (independent-Stripe records import/reconciliation, Stripe Tax
-// evaluation, jurisdiction/exemption register).
+// Enterprise billing shapes.
 //
 // Shapes only: Stripe Billing/Invoicing/Tax objects are described,
 // never sent. No keys are read, configured=false is the honest state,
@@ -26,7 +20,7 @@ const fail = (error, extra = {}) => ({ ok: false, error, ...extra });
 const isCents = (n) => Number.isSafeInteger(n) && n >= 0;
 // Audit 2 Q5: contract amounts/term bounded so totals stay exact
 // safe integers (cluster/maintenance each <= $100M, term <= 10y,
-// contract total <= $10B — far above ruled Box/enterprise shapes).
+// contract total <= $10B — far above Box/enterprise shapes).
 const MAX_CONTRACT_AMOUNT_CENTS = 10_000_000_000;
 const MAX_CONTRACT_TERM_MONTHS = 120;
 const MAX_CONTRACT_TOTAL_CENTS = 1_000_000_000_000;
@@ -39,8 +33,8 @@ export const ENTERPRISE_TIERS = ECONOMIC_POLICY.commercial.enterprise.tiers;
  * independent-Stripe mode must be genuinely independent — business
  * retains the Stripe relationship, funds control, and customer
  * relationship; Concord takes no application fee in business-OS
- * mode (6% is marketplace-discovery only). Counsel/accounting items
- * stay named open; this shape is not a determination.
+ * mode (6% is marketplace-discovery only). This shape is not a
+ * determination.
  */
 export const DIRECT_CHARGES_INVESTIGATION = Object.freeze({
   mode: "independent_stripe",
@@ -51,11 +45,11 @@ export const DIRECT_CHARGES_INVESTIGATION = Object.freeze({
   customerRelationshipOwner: "business",
   concordApplicationFee: "none_business_os_mode",
   marketplaceFeeApplies: "only_when_discovered_through_marketplace_mode",
-  status: "investigation_shape_counsel_pending",
+  status: "shape_only",
   openQuestions: Object.freeze([
     "Connect account type (Standard vs Express) that preserves business-owned Stripe relationship",
     "Dispute/refund liability allocation under direct charges",
-    "1099-K reporting party confirmation per arrangement (responsibility map, counsel)",
+    "1099-K reporting party confirmation per arrangement (responsibility map)",
     "Sales-tax facilitator vs business-registration position per jurisdiction",
     "Payout timing/fees borne by business at actual processing cost, disclosed",
   ]),
@@ -248,7 +242,7 @@ export function buildStripeBillingShape(db, { orgId, actorId, amountCents, descr
   ensureEnterpriseTables(db);
   if (livemode === true) {
     return fail("live_stripe_not_authorized", {
-      message: "Phase 4 is test-mode shapes only; live Stripe needs the owner activation ruling + keys by operator.",
+      message: "Test-mode shapes only; live Stripe is not enabled.",
     });
   }
   const access = requireOrgAccess(db, orgId, actorId);
@@ -366,13 +360,13 @@ export function evaluateStripeTax(db, { orgId, actorId } = {}) {
       billingMode: access.org.billingMode,
       merchantOfRecord: access.org.merchantOfRecord,
       requirements: [
-        "Stripe Tax account activation + origin address by operator (no keys in Phase 4)",
+        "Stripe Tax account activation + origin address by operator (no keys here)",
         "Jurisdiction registrations recorded in register before enabling collection",
         "Product tax codes assigned per line kind",
         "Exemption certificate handling verified against register",
-        "Marketplace-facilitator determination (counsel) for marketplace mode",
+        "Marketplace-facilitator determination for marketplace mode",
       ],
-      note: "Evaluation shape only; hardcoded rates are never authoritative (audit 17 §4).",
+      note: "Evaluation shape only; hardcoded rates are never authoritative.",
     },
   };
 }

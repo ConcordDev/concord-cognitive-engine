@@ -206,7 +206,7 @@ describe("Balances", () => {
 // ═══════════════════════════════════════════════════════════════════════════════
 
 describe("Fees", () => {
-  it("typed transfer is fee-free (ruled 2026-12-26; plain P2P disabled)", () => {
+  it("typed transfer is fee-free (plain P2P disabled)", () => {
     const { fee, net } = calculateFee("TRANSFER", 100);
     assert.equal(fee, 0);
     assert.equal(net, 100);
@@ -218,9 +218,9 @@ describe("Fees", () => {
     assert.equal(net, 188);
   });
 
-  it("takes no fee on royalty payouts (Concord keeps only the 6%)", () => {
+  it("takes the coin fee on royalty payouts", () => {
     const { fee } = calculateFee("ROYALTY_PAYOUT", 50);
-    assert.equal(fee, 0);
+    assert.equal(fee, 1);
   });
 });
 

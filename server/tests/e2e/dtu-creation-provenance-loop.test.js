@@ -234,9 +234,9 @@ describe("Create artifact → DTU E2E loop — Stage 3: a real (simulated) purch
     };
 
     // Aria's real balance, computed the honest way (getBalance applies
-    // CREDIT_ROW_PREDICATE internally) — went up by EXACTLY the royalty:
-    // royalty payouts carry no fee.
-    assert.equal(Math.round((after.aria - before.aria) * 100) / 100, expectedRoyalty);
+    // CREDIT_ROW_PREDICATE internally) — went up by EXACTLY the royalty less
+    // the coin fee: 59.22 * 0.98 = 58.04.
+    assert.equal(Math.round((after.aria - before.aria) * 100) / 100, 58.04);
     // The royalty is debited from the seller (vex) per the constitutional
     // "seller keeps ≥70% of net" rule (economy/policy-registry.js) — distributeRoyalties'
     // ledger row carries from:sellerId — proving this loop's payout isn't a

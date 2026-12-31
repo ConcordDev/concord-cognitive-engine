@@ -157,7 +157,7 @@ describe("phase5 royalty chains/rounding/cap/floor/weights/micro/escrow", () => 
     assert.equal(rev.ok, true, JSON.stringify(rev));
     // Credited royalty is never clawed from cash (spec): it becomes a
     // future-earnings offset owed to the refund bearer (seller).
-    assert.equal(bal("aria") - a0, 1974, "credited cash not clawed");
+    assert.equal(bal("aria") - a0, 1935, "credited cash not clawed");
     assert.equal(getRoyaltyOffset(db, "aria").offsetCents, 1974, "offset recorded");
     assert.ok(bal("seller") >= s0);
     // Replay reversal: no double offset.
@@ -234,8 +234,8 @@ describe("phase5 money-off enumeration (env cleared)", () => {
     const refund = settleTransaction(db, { type: "refund", payerId: "buyer", payeeId: "seller", amount: 10, refId: "off:refund", originalRefId: "sale:x" });
     assert.equal(refund.ok, true, "refund carve-out");
     assert.equal(settleTransaction(db, { type: "marketplace", payerId: "buyer", payeeId: "seller", amount: 0, refId: "off:free" }).ok, true);
-    assert.equal(ECONOMIC_POLICY.depositCandidate.status, "candidate_not_approved");
-    assert.equal(ECONOMIC_POLICY.emergentSellerFloor.status, "pending_ruling");
+    assert.equal(ECONOMIC_POLICY.depositCandidate.settleAtCandidate, false);
+    assert.equal(ECONOMIC_POLICY.emergentSellerFloor.destination, "seller_account");
   });
 });
 
