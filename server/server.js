@@ -45771,7 +45771,16 @@ import createChannelsRouter from "./routes/channels.js";
 import { createOpsAgentAnswerer } from "./lib/ops-agent-gateway.js";
 // Hosted business-agent answerer (primary/fallback slots from server
 // environment only; unconfigured slots fall back to extractive answers).
-const opsDeps = { answerer: createOpsAgentAnswerer() };
+const opsDeps = {
+  answerer: createOpsAgentAnswerer(),
+  // Budget warnings go to one private chat, set on the server only.
+  alertFounder: async (text) => {
+    const chatId = String(process.env.OPS_FOUNDER_TELEGRAM_CHAT_ID || "").trim();
+    if (!/^\d{1,20}$/.test(chatId)) return false;
+    const { sendMessage } = await import("./channels/telegram.js");
+    return (await sendMessage(chatId, text, { parseMode: null }))?.ok === true;
+  },
+};
 try { app.use("/api/channels", createChannelsRouter({ STATE, requireAuth, realtimeEmit, opsDeps })); } catch (e) { structuredLog("warn", "channels_routes_skip", { error: e.message }); }
 
 import createAgentsRouter from "./routes/agents.js";

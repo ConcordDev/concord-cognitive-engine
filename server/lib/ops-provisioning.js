@@ -20,6 +20,7 @@ import crypto from "node:crypto";
 import net from "node:net";
 import { qrSvgDataUrl } from "./qr-svg.js";
 import { validateSafeFetchUrl, fetchWithPinnedIp, isPrivateIpAddress } from "./ssrf-guard.js";
+import { reserveAiSpend } from "./ops-ai-budget.js";
 
 export const OPS_SCOPE = "ops:provision";
 export const OPS_KEY_PREFIX = "cops_";
@@ -1129,10 +1130,25 @@ async function agentTest(db, actor, args, deps, opts = {}) {
   // Injectable answerer (gateway swap); deterministic extractive default.
   // Gateway answers pass the same never-say filter as extractive ones.
   const hostedActive = row.payment_status === "paid" || !!row.payment_override_by;
-  if (typeof deps.answerer === "function" && deps.answerer.configured !== false
-    && hostedActive && reserveGatewayCall(db, row.business_id, deps)) {
+  let hosted = typeof deps.answerer === "function" && deps.answerer.configured !== false && hostedActive;
+  // A priced answerer spends from the client's monthly dollar budget first;
+  // over budget behaves like over the daily cap (saved facts / escalation).
+  let budget = null;
+  if (hosted && typeof deps.answerer.worstCaseMicros === "function") {
+    budget = reserveAiSpend(db, row, deps.answerer.worstCaseMicros({ business, question, knowledge }), deps);
+    hosted = !!budget;
+  }
+  if (hosted && !reserveGatewayCall(db, row.business_id, deps)) {
+    budget?.settle(0);
+    hosted = false;
+  }
+  if (hosted) {
     let viaGateway = null;
-    try { viaGateway = await deps.answerer({ business, question, knowledge }); } catch { viaGateway = null; }
+    let cost = 0;
+    try {
+      viaGateway = await deps.answerer({ business, question, knowledge, onCost: (micros) => { cost += micros; } });
+    } catch { viaGateway = null; cost = NaN; }
+    budget?.settle(cost);
     if (viaGateway?.answer && gatewayAnswerAcceptable(viaGateway.answer, neverSay)) {
       const filtered = applyNeverSay(String(viaGateway.answer), neverSay).trim().slice(0, 4000);
       if (filtered && filtered !== "[removed]") {
