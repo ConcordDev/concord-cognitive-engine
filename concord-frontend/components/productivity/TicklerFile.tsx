@@ -23,6 +23,11 @@ const ROOMS: { id: Room; label: string }[] = [
   { id: 'projects', label: 'Projects' }, { id: 'focus', label: 'Focus' },
   { id: 'habits', label: 'Habits' }, { id: 'goals', label: 'Goals' },
 ];
+// Labels other apps put on slips they hand over, shown as a link back to that app.
+const ORIGIN_LABELS: Record<string, { text: string; href: string }> = {
+  'from-diary': { text: 'From your diary', href: '/lenses/daily' },
+  'from-docs': { text: 'From Docs', href: '/lenses/docs' },
+};
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const RECURRING = [
   ['', 'Does not repeat'], ['daily', 'Daily'], ['weekday', 'Every weekday'], ['weekly', 'Weekly'],
@@ -488,9 +493,9 @@ function Slip({ t, board, act, busy, today, timezone }: any) {
             <span>{dayLabel(t.dueDate)}</span>
             {t.dueState === 'carried' && <span className="rounded bg-[color:var(--tk-chip)] px-1.5 py-0.5">Carried over — filed forward, no fuss</span>}
             {t.projectName && <span className="rounded bg-[color:var(--tk-chip)] px-1.5 py-0.5">{t.projectName}</span>}
-            {(t.labels || []).map((l: string) => l === 'from-diary'
-              // Slips made from a Daily entry carry this label; it leads back to the diary.
-              ? <Link key={l} href="/lenses/daily" className="rounded bg-[color:var(--tk-accent-soft)] px-1.5 py-0.5 font-medium text-[color:var(--tk-accent-ink)] underline-offset-2 hover:underline">From your diary</Link>
+            {(t.labels || []).map((l: string) => ORIGIN_LABELS[l]
+              // Slips handed over from another app carry its label; it leads back there.
+              ? <Link key={l} href={ORIGIN_LABELS[l].href} className="rounded bg-[color:var(--tk-accent-soft)] px-1.5 py-0.5 font-medium text-[color:var(--tk-accent-ink)] underline-offset-2 hover:underline">{ORIGIN_LABELS[l].text}</Link>
               : <span key={l} className="rounded bg-[color:var(--tk-tab)] px-1.5 py-0.5">@{l}</span>)}
             <span>P{t.priority}</span>
             {t.recurring && <span>↻ {recurLabel(t.recurring)}</span>}
