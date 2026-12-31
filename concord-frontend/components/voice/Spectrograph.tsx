@@ -159,6 +159,7 @@ export default function Spectrograph() {
   const [stripForm, setStripForm] = useState({ title: '', mode: 'timed', lines: '', durationSec: '' });
   const [pendingAudio, setPendingAudio] = useState<any>(null);
   const pendingBlobRef = useRef<Blob | null>(null);
+  const [confirmKey, setConfirmKey] = useState('');
   const [transcribing, setTranscribing] = useState(false);
   const [recordingMic, setRecordingMic] = useState(false);
   const [micSeconds, setMicSeconds] = useState(0);
@@ -795,11 +796,22 @@ export default function Spectrograph() {
                           onChange={(e) => setRenameForm(e.target.value)} placeholder="New title" />
                         <button type="submit" disabled={busy} className={btnQuiet}>Rename</button>
                       </form>
-                      <button type="button" disabled={busy} className={`${btnLink} mt-2`}
-                        onClick={() => act(() => runRaw('recording-delete', { id: selected.id }))
-                          .then((r) => { if (r) { setNotice(`Strip deleted: ${selected.title}. Stored audio file, if any, is not deleted by this.`); setSelectedId(''); } })}>
-                        Delete strip
-                      </button>
+                      {confirmKey === `strip:${selected.id}` ? (
+                        <span role="alertdialog" aria-label={`Delete ${selected.title}?`}
+                          className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-[color:var(--sp-err-line)] bg-[color:var(--sp-err-bg)] px-3 py-2 text-sm text-[color:var(--sp-err-ink)]">
+                          Delete &ldquo;{selected.title}&rdquo;? Its lines, comments and shares go too, and this can&apos;t be undone.
+                          <button type="button" disabled={busy} className={btnQuiet}
+                            onClick={() => act(() => runRaw('recording-delete', { id: selected.id }))
+                              .then((r) => { setConfirmKey(''); if (r) { setNotice(`Strip deleted: ${selected.title}. Stored audio file, if any, is not deleted by this.`); setSelectedId(''); } })}>
+                            Delete strip
+                          </button>
+                          <button type="button" className={btnLink} onClick={() => setConfirmKey('')}>Keep it</button>
+                        </span>
+                      ) : (
+                        <button type="button" disabled={busy} className={`${btnLink} mt-2`} onClick={() => setConfirmKey(`strip:${selected.id}`)}>
+                          Delete strip
+                        </button>
+                      )}
                     </div>
                   </div>
                 </>
@@ -1146,11 +1158,21 @@ export default function Spectrograph() {
                   <strong>{p.name}</strong>
                   <span className={chip}>{p.sampleCount} sample{p.sampleCount === 1 ? '' : 's'} · {p.dimensions}-d</span>
                   <span>{p.consent?.confirmed ? `Voiceprint — agreed ${new Date(p.consent.at).toLocaleDateString()}` : 'enrolled before consent record'}</span>
-                  <button type="button" disabled={busy} className={`${btnLink} ml-auto`}
-                    onClick={() => act(() => runRaw('voiceprint-delete', { id: p.id }))
-                      .then((r) => r && setNotice(`Voiceprint deleted: ${p.name}. Future lines will not match them.`))}>
-                    Delete print
-                  </button>
+                  {confirmKey === `print:${p.id}` ? (
+                    <span role="alertdialog" aria-label={`Delete ${p.name}'s voiceprint?`} className="ml-auto flex flex-wrap items-center gap-2 text-[color:var(--sp-err-ink)]">
+                      Delete {p.name}&apos;s print? Re-enrolling needs their agreement again.
+                      <button type="button" disabled={busy} className={btnQuiet}
+                        onClick={() => act(() => runRaw('voiceprint-delete', { id: p.id }))
+                          .then((r) => { setConfirmKey(''); if (r) setNotice(`Voiceprint deleted: ${p.name}. Future lines will not match them.`); })}>
+                        Delete print
+                      </button>
+                      <button type="button" className={btnLink} onClick={() => setConfirmKey('')}>Keep it</button>
+                    </span>
+                  ) : (
+                    <button type="button" disabled={busy} className={`${btnLink} ml-auto`} onClick={() => setConfirmKey(`print:${p.id}`)}>
+                      Delete print
+                    </button>
+                  )}
                 </div>
               ))}
               {(board?.voicePrints || []).length === 0 && <p className="mt-2 text-sm text-[color:var(--sp-ink-2)]">No voiceprints enrolled. Speakers stay as labelled by hand — never matched.</p>}

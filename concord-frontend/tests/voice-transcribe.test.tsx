@@ -92,3 +92,25 @@ describe('Transcribe with Whisper', () => {
     expect((screen.getByLabelText(/Transcript lines/) as HTMLTextAreaElement).value).toBe('');
   });
 });
+
+describe('deletes ask first, on the page', () => {
+  it('strip delete needs a second press; Keep it cancels', async () => {
+    const rec = {
+      id: 'rec1', title: 'Planning', folder: 'All recordings', durationSec: null, createdAt: '2026-12-24T12:00:00Z',
+      timing: { kind: 'untimed', source: 'untimed transcript entered by you' }, consent: { confirmed: true, at: '2026-12-24T12:00:00Z' },
+      hasAudio: false, audio: null, stripNote: 'Untimed.', segments: [], summary: null, translations: [], talkTime: null, wordShare: [], share: null,
+    };
+    lensRun.mockImplementation((spec: any) => (spec.action === 'strip-board' ? ok({ ...board, recordings: [rec] }) : ok({})));
+    render(<Spectrograph />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Open strip Planning' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete strip' }));
+    expect(lensRun.mock.calls.some(([s]) => s.action === 'recording-delete')).toBe(false);
+    const ask = screen.getByRole('alertdialog', { name: 'Delete Planning?' });
+    fireEvent.click(screen.getByRole('button', { name: 'Keep it' }));
+    expect(ask.isConnected).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete strip' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete strip' }));
+    await waitFor(() => expect(lensRun.mock.calls.some(([s]) => s.action === 'recording-delete')).toBe(true));
+  });
+
+});
