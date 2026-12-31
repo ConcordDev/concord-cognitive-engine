@@ -9,9 +9,12 @@ import { resolve } from 'node:path';
 // 'feed' and 'thread' left these lists: they now redirect to the Social lens. 'message' left the
 // FAB list: the rebuilt Messages page has no floating button (compose lives in its own toolbar).
 // 'dtus' left this list: its page is now the Binder shell (no hand-rolled FAB; fixed-bottom tray is its own surface).
-const FAB_PAGES = ['affect', 'cri', 'docs', 'inference', 'commonsense', 'metalearning', 'attention', 'daily', 'hypothesis', 'metacognition', 'reflection'];
+// 'daily' left the FAB list: the Five-Year Diary page is itself the editor, so it has no floating button.
+const FAB_PAGES = ['affect', 'cri', 'docs', 'inference', 'commonsense', 'metalearning', 'attention', 'hypothesis', 'metacognition', 'reflection'];
 const STRIP_PAGES = ['affect', 'cri', 'docs', 'inference', 'metalearning', 'attention', 'daily', 'hypothesis', 'metacognition', 'reflection'];
-const src = (l: string) => readFileSync(resolve(__dirname, `../app/lenses/${l}/page.tsx`), 'utf8');
+// Daily's room strip lives in its component, not in the thin page.
+const STRIP_FILE: Record<string, string> = { daily: '../components/daily/FiveYearDiary.tsx' };
+const src = (l: string) => readFileSync(resolve(__dirname, STRIP_FILE[l] ?? `../app/lenses/${l}/page.tsx`), 'utf8');
 
 describe('H6a/H6b mobile FAB + strips', () => {
   it.each(FAB_PAGES)('%s FAB sits above the bottom nav, left of Help', (l) => {

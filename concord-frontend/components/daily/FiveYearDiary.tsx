@@ -502,10 +502,10 @@ export default function FiveYearDiary() {
   return (
     <div className="dy min-h-full">
       <div className="mx-auto max-w-[1440px] px-3 py-3 sm:px-5 sm:py-5">
-        <nav aria-label="Daily rooms" className="mb-4 flex flex-wrap items-center gap-1 rounded-full bg-[color:var(--dy-chrome)] p-1 shadow-sm w-fit max-w-full overflow-x-auto">
+        <nav aria-label="Daily rooms" className="mb-4 flex w-fit max-w-full items-center gap-1 overflow-x-auto no-scrollbar rounded-full bg-[color:var(--dy-chrome)] p-1 shadow-sm">
           {ROOMS.map((r) => (
             <button key={r.id} type="button" onClick={() => { setRoom(r.id); setNotice(null); }} aria-current={room === r.id ? 'page' : undefined}
-              className={cn('relative min-h-[40px] shrink-0 rounded-full px-4 py-2 text-sm font-medium transition-colors',
+              className={cn('relative inline-flex shrink-0 items-center gap-2 whitespace-nowrap min-h-[40px] rounded-full px-4 py-2 text-sm font-medium transition-colors',
                 room === r.id ? 'text-[color:var(--dy-ink)]' : 'text-[color:var(--dy-muted)] hover:text-[color:var(--dy-ink)]')}>
               {/* The white pill glides to the chosen room (a segmented control). */}
               {room === r.id && (
