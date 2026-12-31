@@ -32,7 +32,9 @@ describe('linguistics open-a-text target (FIX-linguistics-006)', () => {
   it("the Phrasebook page is the lens shell; no duplicate Open-a-text FAB", () => {
     const page = read('app/lenses/linguistics/page.tsx');
     expect(page).toContain("import Phrasebook from '@/components/linguistics/Phrasebook'");
-    expect(page).toContain('return <Phrasebook />');
+    expect(page).toContain('<Phrasebook />');
+    // LensShell carries the lens plumbing and draws nothing of its own.
+    expect(page).toMatch(/<LensShell lensId="linguistics"/);
     expect(page).not.toContain('Open a text');
     const phrasebook = read('components/linguistics/Phrasebook.tsx');
     for (const room of ['Learn', 'Cards', 'Translate', 'Lexicon', 'Progress']) {
