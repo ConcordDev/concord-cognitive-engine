@@ -183,7 +183,6 @@ export const PUBLIC_ECONOMIC_POLICY = freeze({
     "initialRate", "halvingDivisor", "floorRate", "maxDepth", "poolCapRate",
     "sellerFloorRate", "microAccrualThreshold", "payoutFeeRate",
   ].map((key) => [key, ECONOMIC_POLICY.royalty[key]]))),
-  allocation: ECONOMIC_POLICY.allocation,
 });
 
 /**

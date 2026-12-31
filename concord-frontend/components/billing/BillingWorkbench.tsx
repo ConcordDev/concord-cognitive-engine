@@ -482,10 +482,6 @@ export function BillingWorkbench({ tab }: { tab: BillingView }) {
                 <h3 className="font-semibold text-white mb-2">Marketplace Fees</h3>
                 <ul className="space-y-1 text-gray-400">
                   <li>* {Math.round(ECONOMIC_POLICY_MIRROR.marketplaceRate * 100)}% marketplace fee on sales — creators keep {Math.round(ECONOMIC_POLICY_MIRROR.creatorShareRate * 100)}% before citation royalties</li>
-                  <li>* Distributable fee profit (after processor costs, refunds and fraud reserve) is allocated by reserve stage:</li>
-                  {ECONOMIC_POLICY_MIRROR.allocationStages.map((s) => (
-                    <li key={s.id}>* {s.id}: {Math.round(s.treasury * 100)}% treasury / {s.operating * 100}% operating / {s.payroll * 100}% payroll</li>
-                  ))}
                 </ul>
               </div>
 

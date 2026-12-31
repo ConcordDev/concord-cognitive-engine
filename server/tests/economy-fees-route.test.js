@@ -50,7 +50,7 @@ describe("GET /api/economy/fees", () => {
     assert.equal(body.platformAccount, PLATFORM_ACCOUNT_ID);
   });
 
-  it("returns the ruled policy with allocation stages (billing-015 shape)", async () => {
+  it("returns the customer-facing policy (billing-015 shape)", async () => {
     const res = await fetch(`${base}/api/economy/fees`);
     assert.equal(res.status, 200);
     const body = await res.json();
@@ -58,13 +58,8 @@ describe("GET /api/economy/fees", () => {
     assert.equal(body.policyVersion, POLICY_VERSION);
     assert.deepEqual(body.policy, JSON.parse(JSON.stringify(PUBLIC_ECONOMIC_POLICY)));
     // Signed-out visitors get customer-facing terms only.
-    assert.deepEqual(Object.keys(body.policy).sort(), ["allocation", "cashOut", "marketplace", "royalty", "version"]);
+    assert.deepEqual(Object.keys(body.policy).sort(), ["cashOut", "marketplace", "royalty", "version"]);
     assert.ok(Object.values(body.policy.royalty).every((v) => typeof v === "number"));
-    const stages = body.policy.allocation.stages;
-    assert.deepEqual(stages.map((s) => s.id), ["bootstrap", "growth", "mature"]);
-    for (const s of stages) {
-      assert.ok(Math.abs(s.treasury + s.operating + s.payroll - 1) < 1e-9);
-    }
     assert.equal(body.policy.cashOut.minimum, 5);
     assert.equal(body.policy.cashOut.feeCap, 25);
   });

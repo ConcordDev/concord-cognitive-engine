@@ -69,7 +69,8 @@ describe("FIX-billing-015 fees leg (ruled policy endpoint, 2026-12-26)", () => {
     const registryJs = fs.readFileSync(path.join(here, "..", "economy", "policy-registry.js"), "utf8");
     for (const key of ["treasury", "operating", "payroll"]) {
       assert.ok(registryJs.includes(`${key}:`), `policy registry serves the ${key} allocation share`);
-      assert.ok(dash.includes(`bootstrap.${key}`), `the dashboard reads bootstrap.${key}`);
+      // Admin-only (Admin > Treasury): a customer's billing page never shows it.
+      assert.ok(!dash.includes(key), `the billing dashboard does not show ${key}`);
     }
     // The cells B4 found dashed, named one by one:
     assert.ok(dash.includes("feeRates.WITHDRAWAL"), "cash-out cell reads WITHDRAWAL");

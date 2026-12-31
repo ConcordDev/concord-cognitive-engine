@@ -17,12 +17,6 @@ export const ECONOMIC_POLICY_MIRROR = {
   cashOutFeeCap: 25, // …capped at $25
   minWithdrawCoins: 5, // $5 external withdrawal minimum
   holdHours: 48,
-  // Allocation of distributable fee profit only, staged by reserves.
-  allocationStages: [
-    { id: 'bootstrap', treasury: 0.5, operating: 0.25, payroll: 0.25 },
-    { id: 'growth', treasury: 0.35, operating: 0.325, payroll: 0.325 },
-    { id: 'mature', treasury: 0.2, operating: 0.4, payroll: 0.4 },
-  ],
   // Royalty cascade on NET proceeds (after the 6% marketplace fee):
   // generation 0 = 21% of net, halving per generation, 0.05% floor,
   // pool capped at 30% of net, seller keeps at least 70% of net.

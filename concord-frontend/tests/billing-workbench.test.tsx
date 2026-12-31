@@ -136,7 +136,7 @@ describe('EconomyDashboard', () => {
   const served: Record<string, unknown> = {
     '/api/economy/balance': { balance: 1200 },
     '/api/economy/status': { status: 'ok', circulatingSupply: 5000 },
-    '/api/economy/fees': { fees: FEES, policyVersion: 'v-test', policy: { cashOut: { feeCap: 25, minimum: 5 }, allocation: { stages: [{ treasury: 0.5, operating: 0.25, payroll: 0.25 }] } } },
+    '/api/economy/fees': { fees: FEES, policyVersion: 'v-test', policy: { cashOut: { feeCap: 25, minimum: 5 } } },
   };
 
   it('shows the served rates, and says "not tracked" instead of inventing figures', async () => {
