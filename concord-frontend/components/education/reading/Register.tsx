@@ -17,6 +17,7 @@
  * returned work only. No fee/price copy anywhere.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { rx } from './rr';
 
 type Tab = 'class' | 'assignments' | 'gradebook' | 'roster';
@@ -24,7 +25,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'class', label: 'Class' }, { id: 'assignments', label: 'Assignments' },
   { id: 'gradebook', label: 'Gradebook' }, { id: 'roster', label: 'Roster' },
 ];
-const INK = '#1d3a2e';
+const INK = 'var(--rr-wall)';
 const todayLocal = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -129,55 +130,63 @@ export function Register({ onToast }: { onToast: (msg: string) => void }) {
   };
 
   const chip = (active: boolean) => ({
-    backgroundColor: active ? INK : 'transparent', color: active ? '#f5eedb' : INK,
+    backgroundColor: active ? INK : 'transparent', color: active ? 'var(--rr-paper)' : INK,
     border: `1px solid ${INK}`,
   } as React.CSSProperties);
   const stateChip = (s: string) => (
     <span className="inline-block rounded-full px-2.5 py-0.5 text-[12px] font-bold"
       style={s === 'returned'
-        ? { backgroundColor: '#dcead9', color: INK, border: `1px solid ${INK}` }
+        ? { backgroundColor: 'var(--rr-ok-wash)', color: INK, border: `1px solid ${INK}` }
         : s === 'handed_in'
-          ? { backgroundColor: INK, color: '#f5eedb' }
-          : { backgroundColor: 'transparent', color: '#6b6250', border: '1px solid #b8ab8c' }}>
+          ? { backgroundColor: INK, color: 'var(--rr-paper)' }
+          : { backgroundColor: 'transparent', color: 'var(--rr-ink-3)', border: '1px solid var(--rr-line-3)' }}>
       {stateLabel(s)}
     </span>
   );
 
   return (
     <div className="mx-auto max-w-[1400px] px-3 py-4 md:px-6">
-      <div className="min-h-[calc(100vh-190px)] rounded-sm shadow-[0_10px_30px_rgba(0,0,0,0.35)]" style={{ backgroundColor: '#f7f1de', color: '#221f19' }}>
+      <div className="min-h-[calc(100vh-190px)] rounded-sm shadow-[0_10px_30px_rgba(0,0,0,0.35)]" style={{ backgroundColor: 'var(--rr-ledger)', color: 'var(--rr-ink)' }}>
         {/* Register head: internal rooms once + course picker + search */}
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-[#d8cba9] px-4 py-3">
-          <nav aria-label="Register rooms" className="flex flex-wrap gap-1">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-[color:var(--rr-line)] px-4 py-3">
+          <nav aria-label="Register rooms" className="no-scrollbar flex max-w-full flex-nowrap gap-1 overflow-x-auto">
             {TABS.map((t) => (
               <button key={t.id} type="button" onClick={() => setTab(t.id)} aria-current={tab === t.id ? 'page' : undefined}
-                className="min-h-11 px-3 py-2 text-[15px]"
-                style={tab === t.id ? { fontWeight: 800, color: INK, boxShadow: `inset 0 -3px 0 ${INK}` } : { color: '#514a3c' }}>
+                className="relative inline-flex min-h-11 shrink-0 items-center whitespace-nowrap px-3 py-2 text-[15px] transition-colors"
+                style={tab === t.id ? { fontWeight: 800, color: INK } : { color: 'var(--rr-ink-2)' }}>
                 {t.label}
+                {/* A green ruled line slides under the open page of the register. */}
+                {tab === t.id && (
+                  <motion.span layoutId="rr-register-rule" aria-hidden className="absolute inset-x-2 bottom-0 h-[3px] rounded-full bg-[color:var(--rr-wall)]"
+                    transition={{ type: 'spring', stiffness: 500, damping: 40 }} />
+                )}
               </button>
             ))}
           </nav>
           {board.teaching.length > 0 && (
             <label className="flex items-center gap-2 text-[13px]">
-              <span className="font-bold uppercase tracking-wide text-[#6b6250]">Class</span>
+              <span className="font-bold uppercase tracking-wide text-[color:var(--rr-ink-3)]">Class</span>
               <select aria-label="Class course" className="rr-input min-h-11 w-auto" value={cls?.courseId || ''}
                 onChange={(e) => { setCourseId(e.target.value); setAssignmentId(''); setExpanded(''); }}>
                 {board.teaching.map((c: any) => <option key={c.courseId} value={c.courseId}>{c.title}</option>)}
               </select>
             </label>
           )}
-          <span className="ml-auto text-[12.5px] text-[#514a3c]">
+          <span className="ml-auto text-[12.5px] text-[color:var(--rr-ink-2)]">
             {board.aggregate.teachingCourses} class{board.aggregate.teachingCourses === 1 ? '' : 'es'} you teach ·{' '}
             {board.aggregate.learners} learners · {board.aggregate.awaitingMarking} awaiting marking
           </span>
         </div>
 
+        <AnimatePresence mode="wait" initial={false}>
+        <motion.div key={tab} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
+          transition={{ duration: 0.18, ease: [0.25, 0.1, 0.25, 1] }}>
         {tab === 'class' && (
           <section aria-label="Class register" className="px-4 py-4">
             {!cls && (
               <div>
                 <h2 className="rr-book text-[22px] font-bold">No class on your register yet</h2>
-                <p className="mt-1 max-w-2xl text-[14px] text-[#514a3c]">
+                <p className="mt-1 max-w-2xl text-[14px] text-[color:var(--rr-ink-2)]">
                   The Register fills from courses you teach and the work handed into them.
                   Start a course in Teaching, publish it, set an assignment in Assignments here —
                   enrolled learners appear as register rows when they enrol. Nothing is pre-filled.
@@ -188,18 +197,18 @@ export function Register({ onToast }: { onToast: (msg: string) => void }) {
             {cls && (
               <>
                 {/* Day strip — derived, no invented timetable */}
-                <div className="flex flex-wrap items-center gap-x-5 gap-y-1 border-b border-[#e4d9bd] pb-3 text-[13.5px]">
-                  <span><span className="font-bold uppercase tracking-wide text-[#6b6250]">Today </span>
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-1 border-b border-[color:var(--rr-line-2)] pb-3 text-[13.5px]">
+                  <span><span className="font-bold uppercase tracking-wide text-[color:var(--rr-ink-3)]">Today </span>
                     <strong className="rr-book text-[16px]">{board.today}</strong></span>
                   <span>{cls.day.dueToday} due today</span>
                   <span>{cls.day.pastDue} past due with work not started</span>
                   <span>{cls.day.awaitingMarking} awaiting marking</span>
                   <span>{cls.day.returnsToday} returned today</span>
-                  <span className="text-[#6b6250]">Attendance {cls.attendance.present} present · {cls.attendance.late} late · {cls.attendance.absent} absent · {cls.attendance.unmarked} unmarked (teacher-recorded)</span>
+                  <span className="text-[color:var(--rr-ink-3)]">Attendance {cls.attendance.present} present · {cls.attendance.late} late · {cls.attendance.absent} absent · {cls.attendance.unmarked} unmarked (teacher-recorded)</span>
                 </div>
 
                 {cls.assignments.length === 0 && (
-                  <p className="mt-4 text-[14px] text-[#514a3c]">
+                  <p className="mt-4 text-[14px] text-[color:var(--rr-ink-2)]">
                     {cls.rosterCount} learner{cls.rosterCount === 1 ? '' : 's'} enrolled, no assignment set yet.
                     Set one in Assignments and the register rows gain hand-in states.
                   </p>
@@ -209,12 +218,12 @@ export function Register({ onToast }: { onToast: (msg: string) => void }) {
                     {/* Flow */}
                     <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3">
                       <div className="min-w-[220px]">
-                        <label className="block text-[11px] font-bold uppercase tracking-[0.13em] text-[#6b6250]" htmlFor="reg-assignment">Assignment</label>
+                        <label className="block text-[11px] font-bold uppercase tracking-[0.13em] text-[color:var(--rr-ink-3)]" htmlFor="reg-assignment">Assignment</label>
                         <select id="reg-assignment" aria-label="Assignment" className="rr-input min-h-11" value={assignment.id}
                           onChange={(e) => { setAssignmentId(e.target.value); setExpanded(''); }}>
                           {cls.assignments.map((a: any) => <option key={a.id} value={a.id}>{a.title}</option>)}
                         </select>
-                        <p className="mt-1 text-[12.5px] text-[#514a3c]">
+                        <p className="mt-1 text-[12.5px] text-[color:var(--rr-ink-2)]">
                           {cls.title}{assignment.dueAt ? ` · due ${String(assignment.dueAt).slice(0, 10)}` : ' · no due date stated'} · {flow.set} students · out of {assignment.maxPoints}
                         </p>
                       </div>
@@ -225,15 +234,15 @@ export function Register({ onToast }: { onToast: (msg: string) => void }) {
                         [`${flow.returned}`, 'Returned', 'stamped on server confirmation'],
                       ].map(([n, label, sub], i) => (
                         <div key={label} className="flex items-center gap-3">
-                          {i > 0 && <span aria-hidden="true" className="text-[#b8964a]">→</span>}
+                          {i > 0 && <span aria-hidden="true" className="text-[color:var(--rr-brass)]">→</span>}
                           <span>
                             <span className="rr-book text-[30px] font-bold leading-none" style={{ color: INK }}>{n}</span>
                             <span className="block text-[11px] font-bold uppercase tracking-[0.14em]">{label}</span>
-                            <span className="block text-[12px] text-[#6b6250]">{sub}</span>
+                            <span className="block text-[12px] text-[color:var(--rr-ink-3)]">{sub}</span>
                           </span>
                         </div>
                       ))}
-                      <span className="ml-auto text-[12.5px] text-[#514a3c]">
+                      <span className="ml-auto text-[12.5px] text-[color:var(--rr-ink-2)]">
                         {flow.marking} ready to return — open a handed-in row below.
                       </span>
                     </div>
@@ -253,7 +262,7 @@ export function Register({ onToast }: { onToast: (msg: string) => void }) {
                       ))}
                       <input aria-label="Search learners" className="rr-input min-h-11 w-56" value={search}
                         onChange={(e) => setSearch(e.target.value)} placeholder="Search learners…" />
-                      <span className="text-[12.5px] text-[#6b6250]">No “drafting” state — Concord holds no draft record.</span>
+                      <span className="text-[12.5px] text-[color:var(--rr-ink-3)]">No “drafting” state — Concord holds no draft record.</span>
                       <button type="button" disabled={busy} className="rr-btn ml-auto min-h-11"
                         onClick={async () => {
                           const marks: Record<string, string> = {};
@@ -268,7 +277,7 @@ export function Register({ onToast }: { onToast: (msg: string) => void }) {
                     <div className="mt-3 overflow-x-auto">
                       <table className="w-full min-w-[820px] border-collapse text-[14px]">
                         <thead>
-                          <tr className="border-b-2 text-left text-[11px] uppercase tracking-[0.13em] text-[#6b6250]" style={{ borderColor: INK }}>
+                          <tr className="border-b-2 text-left text-[11px] uppercase tracking-[0.13em] text-[color:var(--rr-ink-3)]" style={{ borderColor: INK }}>
                             <th className="py-2 pr-2">Attend.</th><th className="py-2 pr-2">Student</th>
                             <th className="py-2 pr-2">Presence (recorded)</th><th className="py-2 pr-2">Hand-in state</th>
                             <th className="py-2 pr-2">Last activity</th><th className="py-2 pr-2">Grade</th>
@@ -280,8 +289,8 @@ export function Register({ onToast }: { onToast: (msg: string) => void }) {
                             const cell = r.cells[assignment.id];
                             const isOpen = expanded === r.rowKey;
                             return [
-                              <tr key={r.rowKey} className="border-b border-[#e4d9bd] align-top"
-                                style={isOpen ? { backgroundColor: '#f1e8cf' } : undefined}>
+                              <tr key={r.rowKey} className="border-b border-[color:var(--rr-line-2)] align-top"
+                                style={isOpen ? { backgroundColor: 'var(--rr-row-open)' } : undefined}>
                                 <td className="py-2.5 pr-2">
                                   <select aria-label={`Attendance for ${learnerName(r)}`} className="rr-input min-h-11 w-[122px]"
                                     value={attMarks[r.rowKey] || ''}
@@ -298,7 +307,7 @@ export function Register({ onToast }: { onToast: (msg: string) => void }) {
                                     onClick={() => { setExpanded(isOpen ? '' : r.rowKey); setReturnForm({ score: cell.grade ? String(cell.grade.score) : '', feedback: cell.grade?.feedback || '', rubric: {} }); }}>
                                     {learnerName(r)}
                                   </button>
-                                  <span className="block text-[12px] text-[#6b6250]">
+                                  <span className="block text-[12px] text-[color:var(--rr-ink-3)]">
                                     row {idx + 1}{r.leftCourse ? ' · left the course, work kept' : ''}{r.enrolledAt ? ` · enrolled ${String(r.enrolledAt).slice(0, 10)}` : ''}
                                   </span>
                                 </td>
@@ -317,12 +326,12 @@ export function Register({ onToast }: { onToast: (msg: string) => void }) {
                                     </span>
                                   ) : '—'}
                                 </td>
-                                <td className="py-3 text-[13px] text-[#514a3c]">
+                                <td className="py-3 text-[13px] text-[color:var(--rr-ink-2)]">
                                   {cell.grade?.feedback || (cell.state === 'not_started' && assignment.dueAt && String(assignment.dueAt).slice(0, 10) < board.today ? 'Check-in needed — past due, not started' : '—')}
                                 </td>
                               </tr>,
                               isOpen && (
-                                <tr key={`${r.rowKey}-open`} className="border-b border-[#d8cba9]" style={{ backgroundColor: '#fbf7ea' }}>
+                                <tr key={`${r.rowKey}-open`} className="border-b border-[color:var(--rr-line)]" style={{ backgroundColor: 'var(--rr-row-open-2)' }}>
                                   <td colSpan={7} className="px-3 py-3">
                                     {cell.state === 'not_started' ? (
                                       <p className="text-[14px]">Nothing handed in yet for “{assignment.title}”.
@@ -330,9 +339,9 @@ export function Register({ onToast }: { onToast: (msg: string) => void }) {
                                     ) : (
                                       <div className="grid gap-4 lg:grid-cols-2">
                                         <div>
-                                          <p className="text-[11px] font-bold uppercase tracking-[0.13em] text-[#6b6250]">Handed in {when(cell.submittedAt)}</p>
-                                          <p className="rr-book mt-1 whitespace-pre-wrap rounded-sm border border-[#d8cba9] bg-white/60 p-3 text-[14.5px] leading-relaxed">{cell.text}</p>
-                                          {cell.peerReviews > 0 && <p className="mt-1 text-[12.5px] text-[#514a3c]">{cell.peerReviews} peer review{cell.peerReviews === 1 ? '' : 's'} recorded (reviewers stay classmate-labelled).</p>}
+                                          <p className="text-[11px] font-bold uppercase tracking-[0.13em] text-[color:var(--rr-ink-3)]">Handed in {when(cell.submittedAt)}</p>
+                                          <p className="rr-book mt-1 whitespace-pre-wrap rounded-sm border border-[color:var(--rr-line)] bg-white/60 p-3 text-[14.5px] leading-relaxed">{cell.text}</p>
+                                          {cell.peerReviews > 0 && <p className="mt-1 text-[12.5px] text-[color:var(--rr-ink-2)]">{cell.peerReviews} peer review{cell.peerReviews === 1 ? '' : 's'} recorded (reviewers stay classmate-labelled).</p>}
                                         </div>
                                         <form onSubmit={async (e) => {
                                           e.preventDefault();
@@ -348,12 +357,12 @@ export function Register({ onToast }: { onToast: (msg: string) => void }) {
                                           }));
                                           if (res) setExpanded('');
                                         }}>
-                                          <p className="text-[11px] font-bold uppercase tracking-[0.13em] text-[#6b6250]">Margin comments + grade</p>
+                                          <p className="text-[11px] font-bold uppercase tracking-[0.13em] text-[color:var(--rr-ink-3)]">Margin comments + grade</p>
                                           {(assignment.rubric || []).map((c: any) => {
                                             const name = c.criterion || c.name;
                                             return (
                                               <label key={name} className="mt-2 flex items-center justify-between gap-3 text-[13.5px]">
-                                                <span>{name} <span className="text-[#6b6250]">/ {c.max ?? c.points}</span></span>
+                                                <span>{name} <span className="text-[color:var(--rr-ink-3)]">/ {c.max ?? c.points}</span></span>
                                                 <input aria-label={`${name} score`} type="number" min="0" max={c.max ?? c.points} step="any"
                                                   className="rr-input min-h-11 w-24" value={returnForm.rubric[name] || ''}
                                                   onChange={(e) => setReturnForm({ ...returnForm, rubric: { ...returnForm.rubric, [name]: e.target.value } })} />
@@ -375,7 +384,7 @@ export function Register({ onToast }: { onToast: (msg: string) => void }) {
                                           <button type="submit" disabled={busy} className="rr-btn rr-btn-lamp mt-3 min-h-11 px-5">
                                             {cell.grade ? 'Re-return with grade' : 'Return with grade'} →
                                           </button>
-                                          <span className="ml-2 text-[12.5px] text-[#6b6250]">Stamps the row only when the save is confirmed.</span>
+                                          <span className="ml-2 text-[12.5px] text-[color:var(--rr-ink-3)]">Stamps the row only when the save is confirmed.</span>
                                         </form>
                                       </div>
                                     )}
@@ -387,13 +396,13 @@ export function Register({ onToast }: { onToast: (msg: string) => void }) {
                         </tbody>
                       </table>
                       {rows.length === 0 && (
-                        <p className="py-4 text-[14px] text-[#514a3c]">
+                        <p className="py-4 text-[14px] text-[color:var(--rr-ink-2)]">
                           {cls.rosterCount === 0
                             ? 'No learners enrolled yet. Publish the course and learners enrol from its course page; rows appear here from enrolment records.'
                             : 'No rows match this filter/search. Counts above still reconcile to the roster.'}
                         </p>
                       )}
-                      <p className="mt-2 text-[12.5px] text-[#6b6250]">
+                      <p className="mt-2 text-[12.5px] text-[color:var(--rr-ink-3)]">
                         Showing {rows.length} of {flow.set} · returned {flow.returned} + marking {flow.marking} + not started {flow.notStarted} = {flow.set}
                       </p>
                     </div>
@@ -408,7 +417,7 @@ export function Register({ onToast }: { onToast: (msg: string) => void }) {
           <section aria-label="Assignments" className="grid gap-5 px-4 py-4 lg:grid-cols-2">
             <div>
               <h2 className="rr-book text-[20px] font-bold">Set an assignment</h2>
-              {!cls && <p className="mt-1 text-[14px] text-[#514a3c]">Assignments hang off a course you teach. Start one in Teaching first.</p>}
+              {!cls && <p className="mt-1 text-[14px] text-[color:var(--rr-ink-2)]">Assignments hang off a course you teach. Start one in Teaching first.</p>}
               {cls && (
                 <form className="mt-2" onSubmit={async (e) => {
                   e.preventDefault();
@@ -426,7 +435,7 @@ export function Register({ onToast }: { onToast: (msg: string) => void }) {
                     setBuilder({ ...builder, title: '', description: '' });
                   }
                 }}>
-                  <p className="text-[13px] text-[#514a3c]">For <strong>{cls.title}</strong>. Setting it publishes it to enrolled learners at once — there is no separate draft state.</p>
+                  <p className="text-[13px] text-[color:var(--rr-ink-2)]">For <strong>{cls.title}</strong>. Setting it publishes it to enrolled learners at once — there is no separate draft state.</p>
                   <div className="mt-2 flex flex-wrap gap-2">
                     {[
                       ['Essay', { title: 'Set text essay', maxPoints: '20', rubric: 'Claim: 8\nEvidence: 7\nStructure: 5' }],
@@ -438,7 +447,7 @@ export function Register({ onToast }: { onToast: (msg: string) => void }) {
                         {label} template
                       </button>
                     ))}
-                    <span className="self-center text-[12px] text-[#6b6250]">Templates only fill the form — nothing is set until you press Set.</span>
+                    <span className="self-center text-[12px] text-[color:var(--rr-ink-3)]">Templates only fill the form — nothing is set until you press Set.</span>
                   </div>
                   <label className="mt-3 block text-[13.5px]"><span className="font-semibold">Title</span>
                     <input aria-label="Assignment title" required className="rr-input mt-1 min-h-11" value={builder.title}
@@ -467,9 +476,9 @@ export function Register({ onToast }: { onToast: (msg: string) => void }) {
                 <div className="mt-5">
                   <h3 className="rr-book text-[17px] font-bold">Set for {cls.title}</h3>
                   {cls.assignments.map((a: any) => (
-                    <p key={a.id} className="flex flex-wrap items-center gap-2 border-b border-[#e4d9bd] py-2 text-[14px]">
+                    <p key={a.id} className="flex flex-wrap items-center gap-2 border-b border-[color:var(--rr-line-2)] py-2 text-[14px]">
                       <strong>{a.title}</strong>
-                      <span className="text-[#514a3c]">{a.dueAt ? `due ${String(a.dueAt).slice(0, 10)}` : 'no due date'} · out of {a.maxPoints} · handed {a.flow.handedIn}/{a.flow.set} · returned {a.flow.returned}</span>
+                      <span className="text-[color:var(--rr-ink-2)]">{a.dueAt ? `due ${String(a.dueAt).slice(0, 10)}` : 'no due date'} · out of {a.maxPoints} · handed {a.flow.handedIn}/{a.flow.set} · returned {a.flow.returned}</span>
                       {a.dueAt && (
                         <button type="button" disabled={busy} className="rr-btn ml-auto min-h-11"
                           onClick={() => void act(() => rx('register-calendar', { title: `${a.title} due — ${cls.title}`, date: String(a.dueAt).slice(0, 10) }), false)}>
@@ -484,19 +493,19 @@ export function Register({ onToast }: { onToast: (msg: string) => void }) {
             <div>
               <h2 className="rr-book text-[20px] font-bold">Your hand-ins</h2>
               {board.learning.length === 0 && (
-                <p className="mt-1 text-[14px] text-[#514a3c]">You are not enrolled in a course with assignments. Enrol from a course page in the Catalogue and its assignments appear here to hand in.</p>
+                <p className="mt-1 text-[14px] text-[color:var(--rr-ink-2)]">You are not enrolled in a course with assignments. Enrol from a course page in the Catalogue and its assignments appear here to hand in.</p>
               )}
               {board.learning.map((c: any) => (
                 <div key={c.courseId} className="mt-3">
                   <h3 className="font-bold">{c.courseTitle}</h3>
-                  {c.assignments.length === 0 && <p className="text-[13.5px] text-[#514a3c]">No assignments set yet.</p>}
+                  {c.assignments.length === 0 && <p className="text-[13.5px] text-[color:var(--rr-ink-2)]">No assignments set yet.</p>}
                   {c.assignments.map((a: any) => (
-                    <div key={a.id} className="mt-2 rounded-sm border border-[#d8cba9] bg-white/50 p-3">
+                    <div key={a.id} className="mt-2 rounded-sm border border-[color:var(--rr-line)] bg-white/50 p-3">
                       <p className="flex flex-wrap items-center gap-2 text-[14.5px]">
                         <strong>{a.title}</strong> {stateChip(a.myState)}
-                        <span className="text-[12.5px] text-[#514a3c]">{a.dueAt ? `due ${String(a.dueAt).slice(0, 10)}` : 'no due date'} · out of {a.maxPoints}</span>
+                        <span className="text-[12.5px] text-[color:var(--rr-ink-2)]">{a.dueAt ? `due ${String(a.dueAt).slice(0, 10)}` : 'no due date'} · out of {a.maxPoints}</span>
                       </p>
-                      {a.description && <p className="mt-1 text-[13.5px] text-[#514a3c]">{a.description}</p>}
+                      {a.description && <p className="mt-1 text-[13.5px] text-[color:var(--rr-ink-2)]">{a.description}</p>}
                       {a.mySubmission?.grade ? (
                         <div className="mt-2">
                           <span className="rr-type inline-block -rotate-2 rounded-sm border-2 px-2 py-0.5 text-[12px] font-bold uppercase tracking-wide" style={{ borderColor: INK, color: INK }}>
@@ -504,7 +513,7 @@ export function Register({ onToast }: { onToast: (msg: string) => void }) {
                           </span>
                           <p className="mt-2 text-[14px]"><span className="font-semibold">Margin feedback:</span> {a.mySubmission.grade.feedback}</p>
                           {a.mySubmission.grade.rubricScores?.length > 0 && (
-                            <p className="text-[13px] text-[#514a3c]">{a.mySubmission.grade.rubricScores.map((r: any) => `${r.criterion} ${r.score}/${r.max}`).join(' · ')}</p>
+                            <p className="text-[13px] text-[color:var(--rr-ink-2)]">{a.mySubmission.grade.rubricScores.map((r: any) => `${r.criterion} ${r.score}/${r.max}`).join(' · ')}</p>
                           )}
                         </div>
                       ) : (
@@ -517,11 +526,11 @@ export function Register({ onToast }: { onToast: (msg: string) => void }) {
                             <textarea aria-label={`Hand in ${a.title}`} required className="rr-input mt-1" rows={4} value={handin[a.id] || ''}
                               onChange={(e) => setHandin({ ...handin, [a.id]: e.target.value })} placeholder="Write or paste your work…" /></label>
                           <button type="submit" disabled={busy} className="rr-btn rr-btn-lamp mt-2 min-h-11 px-5">Hand in</button>
-                          {a.myState === 'handed_in' && <span className="ml-2 text-[12.5px] text-[#514a3c]">Handed in {when(a.mySubmission.submittedAt)} — awaiting marking.</span>}
+                          {a.myState === 'handed_in' && <span className="ml-2 text-[12.5px] text-[color:var(--rr-ink-2)]">Handed in {when(a.mySubmission.submittedAt)} — awaiting marking.</span>}
                         </form>
                       )}
                       {a.mySubmission?.peerReviews?.length > 0 && (
-                        <p className="mt-2 text-[13px] text-[#514a3c]">
+                        <p className="mt-2 text-[13px] text-[color:var(--rr-ink-2)]">
                           Peer reviews: {a.mySubmission.peerReviews.map((r: any) => `${r.score} — “${r.feedback}” (Classmate)`).join(' · ')}
                         </p>
                       )}
@@ -535,12 +544,12 @@ export function Register({ onToast }: { onToast: (msg: string) => void }) {
 
         {tab === 'gradebook' && (
           <section aria-label="Gradebook" className="px-4 py-4">
-            {!cls && <p className="text-[14px] text-[#514a3c]">The gradebook fills from returned work in a class you teach. Nothing is charted before a return.</p>}
+            {!cls && <p className="text-[14px] text-[color:var(--rr-ink-2)]">The gradebook fills from returned work in a class you teach. Nothing is charted before a return.</p>}
             {cls && (
               <>
                 <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
                   <h2 className="rr-book text-[20px] font-bold">Gradebook heatmap</h2>
-                  <span className="text-[13px] text-[#514a3c]">{cls.title} · all assignments · one cell per learner per assignment</span>
+                  <span className="text-[13px] text-[color:var(--rr-ink-2)]">{cls.title} · all assignments · one cell per learner per assignment</span>
                   <span className="ml-auto flex items-center gap-3 text-[12.5px]">
                     <span><span className="mr-1 inline-block h-3 w-3 rounded-sm align-middle" style={{ backgroundColor: '#e7c46a' }} />Needs work (&lt;60%)</span>
                     <span><span className="mr-1 inline-block h-3 w-3 rounded-sm align-middle" style={{ backgroundColor: '#7fae7a' }} />Secure (≥80%)</span>
@@ -548,7 +557,7 @@ export function Register({ onToast }: { onToast: (msg: string) => void }) {
                   </span>
                 </div>
                 {cls.assignments.length === 0 || cls.rosterCount === 0 ? (
-                  <p className="mt-3 text-[14px] text-[#514a3c]">No heatmap yet — it needs at least one assignment and one enrolled learner. Cells appear from hand-in records, never filled in advance.</p>
+                  <p className="mt-3 text-[14px] text-[color:var(--rr-ink-2)]">No heatmap yet — it needs at least one assignment and one enrolled learner. Cells appear from hand-in records, never filled in advance.</p>
                 ) : (
                   <div className="mt-3 overflow-x-auto">
                     <table className="border-collapse text-[13px]">
@@ -572,7 +581,7 @@ export function Register({ onToast }: { onToast: (msg: string) => void }) {
                               return (
                                 <td key={a.id} className="p-0.5">
                                   <span className="rr-num flex h-9 min-w-[64px] items-center justify-center rounded-sm px-1 text-[12.5px] font-bold"
-                                    style={{ backgroundColor: bg, color: '#221f19' }}
+                                    style={{ backgroundColor: bg, color: 'var(--rr-ink)' }}
                                     title={`${learnerName(r)} — ${a.title}: ${stateLabel(cell.state)}${g ? ` ${g.score}/${g.maxPoints} (${g.pct}%)` : ''}`}>
                                     {g ? `${g.letter} ${g.pct}%` : cell.state === 'handed_in' ? 'handed in' : '—'}
                                   </span>
@@ -588,7 +597,7 @@ export function Register({ onToast }: { onToast: (msg: string) => void }) {
                 <div className="mt-5 grid gap-5 lg:grid-cols-2">
                   <div>
                     <h3 className="rr-book text-[17px] font-bold">Distribution — returned work only</h3>
-                    <p className="text-[13px] text-[#514a3c]">{cls.gradebook.basis} Median {cls.gradebook.medianPct == null ? '— (nothing returned yet)' : `${cls.gradebook.medianPct}%`}.</p>
+                    <p className="text-[13px] text-[color:var(--rr-ink-2)]">{cls.gradebook.basis} Median {cls.gradebook.medianPct == null ? '— (nothing returned yet)' : `${cls.gradebook.medianPct}%`}.</p>
                     {cls.gradebook.distribution.map((b: any) => (
                       <p key={b.band} className="mt-1.5 flex items-center gap-2 text-[13.5px]">
                         <span className="rr-num w-16">{b.band}</span>
@@ -596,15 +605,15 @@ export function Register({ onToast }: { onToast: (msg: string) => void }) {
                         <span className="rr-num">{b.count}</span>
                       </p>
                     ))}
-                    <p className="mt-2 text-[12.5px] text-[#6b6250]">No median trend is drawn — returns carry dates, but a trend needs returned work across time; the median above states its n.</p>
+                    <p className="mt-2 text-[12.5px] text-[color:var(--rr-ink-3)]">No median trend is drawn — returns carry dates, but a trend needs returned work across time; the median above states its n.</p>
                   </div>
                   <div>
                     <h3 className="rr-book text-[17px] font-bold">Needs attention <span className="rr-num text-[14px]">{cls.needsAttentionTotal}</span></h3>
-                    {cls.needsAttention.length === 0 && <p className="text-[13.5px] text-[#514a3c]">Nothing needs attention by the stated rules: nobody past-due not-started, no hand-in waiting 2+ days, no return below 60%.</p>}
+                    {cls.needsAttention.length === 0 && <p className="text-[13.5px] text-[color:var(--rr-ink-2)]">Nothing needs attention by the stated rules: nobody past-due not-started, no hand-in waiting 2+ days, no return below 60%.</p>}
                     {cls.needsAttention.map((n: any, i: number) => (
-                      <p key={i} className="border-b border-[#e4d9bd] py-1.5 text-[13.5px]">{n.reason}</p>
+                      <p key={i} className="border-b border-[color:var(--rr-line-2)] py-1.5 text-[13.5px]">{n.reason}</p>
                     ))}
-                    <p className="mt-2 text-[12.5px] text-[#6b6250]">Reasons only — no nudge is sent from here; messaging learners is not wired, so nothing claims to have reached them.</p>
+                    <p className="mt-2 text-[12.5px] text-[color:var(--rr-ink-3)]">Reasons only — no nudge is sent from here; messaging learners is not wired, so nothing claims to have reached them.</p>
                   </div>
                 </div>
               </>
@@ -616,31 +625,31 @@ export function Register({ onToast }: { onToast: (msg: string) => void }) {
           <section aria-label="Roster" className="grid gap-5 px-4 py-4 lg:grid-cols-2">
             <div>
               <h2 className="rr-book text-[20px] font-bold">Roster{cls ? ` — ${cls.title}` : ''}</h2>
-              {!cls && <p className="mt-1 text-[14px] text-[#514a3c]">No class yet. Roster rows come from enrolment records in courses you teach.</p>}
+              {!cls && <p className="mt-1 text-[14px] text-[color:var(--rr-ink-2)]">No class yet. Roster rows come from enrolment records in courses you teach.</p>}
               {cls && (
                 <>
-                  <p className="text-[13px] text-[#514a3c]">{cls.rosterCount} on the roster · attendance today {cls.attendance.present} present, {cls.attendance.late} late, {cls.attendance.absent} absent, {cls.attendance.unmarked} unmarked.</p>
+                  <p className="text-[13px] text-[color:var(--rr-ink-2)]">{cls.rosterCount} on the roster · attendance today {cls.attendance.present} present, {cls.attendance.late} late, {cls.attendance.absent} absent, {cls.attendance.unmarked} unmarked.</p>
                   {cls.roster.map((r: any) => (
-                    <p key={r.rowKey} className="flex flex-wrap items-center gap-2 border-b border-[#e4d9bd] py-2 text-[14px]">
+                    <p key={r.rowKey} className="flex flex-wrap items-center gap-2 border-b border-[color:var(--rr-line-2)] py-2 text-[14px]">
                       <strong>{learnerName(r)}</strong>
-                      <span className="text-[#514a3c]">
+                      <span className="text-[color:var(--rr-ink-2)]">
                         {r.leftCourse ? 'left the course — handed-in work kept' : r.enrolledAt ? `enrolled ${String(r.enrolledAt).slice(0, 10)}` : 'enrolled'}
                         {' '}· {r.handIns} hand-in{r.handIns === 1 ? '' : 's'} · {r.returnedCount} returned
                         {' '}· today {r.attendanceToday || 'unmarked'}
                       </span>
                     </p>
                   ))}
-                  {cls.rosterCount === 0 && <p className="mt-2 text-[14px] text-[#514a3c]">Nobody enrolled yet. Learners enrol from the published course page; Concord does not invent a class list.</p>}
+                  {cls.rosterCount === 0 && <p className="mt-2 text-[14px] text-[color:var(--rr-ink-2)]">Nobody enrolled yet. Learners enrol from the published course page; Concord does not invent a class list.</p>}
                 </>
               )}
             </div>
             <div>
               <h2 className="rr-book text-[20px] font-bold">Cohort sessions</h2>
-              <p className="text-[13px] text-[#514a3c]">Scheduled sessions for this class. Status is what you record — opening a session here does not start a call or notify anyone.</p>
+              <p className="text-[13px] text-[color:var(--rr-ink-2)]">Scheduled sessions for this class. Status is what you record — opening a session here does not start a call or notify anyone.</p>
               {cohorts.map((c: any) => (
-                <p key={c.id} className="flex flex-wrap items-center gap-2 border-b border-[#e4d9bd] py-2 text-[14px]">
+                <p key={c.id} className="flex flex-wrap items-center gap-2 border-b border-[color:var(--rr-line-2)] py-2 text-[14px]">
                   <strong>{c.title}</strong>
-                  <span className="text-[#514a3c]">{c.instructor} · {when(c.scheduledAt)} · {c.status} · {c.rosterCount} on roster</span>
+                  <span className="text-[color:var(--rr-ink-2)]">{c.instructor} · {when(c.scheduledAt)} · {c.status} · {c.rosterCount} on roster</span>
                   <span className="ml-auto flex gap-1">
                     {c.status === 'scheduled' && (
                       <button type="button" disabled={busy} className="rr-btn min-h-11"
@@ -687,8 +696,10 @@ export function Register({ onToast }: { onToast: (msg: string) => void }) {
             </div>
           </section>
         )}
+        </motion.div>
+        </AnimatePresence>
 
-        <footer className="border-t border-[#d8cba9] px-4 py-3 text-[12.5px] text-[#514a3c]">
+        <footer className="border-t border-[color:var(--rr-line)] px-4 py-3 text-[12.5px] text-[color:var(--rr-ink-2)]">
           <p>{board.note}</p>
           <p className="mt-1">
             Elsewhere: <strong>Calendar</strong> due-date reminders (confirmed + deduped) · <strong>Files</strong> via gradebook CSV ·
