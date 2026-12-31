@@ -227,10 +227,13 @@ describe("council audit trail", () => {
     assert.equal(rows.find((e) => e.action === "Created proposal").actor, "Ana");
   });
 
-  it("only council members write in it", () => {
+  it("nobody types rows into it; council actions write them", () => {
     assert.equal(call("council.audit-append", B, { action: "Impeached the chair" }).ok, false);
     call("council.member-join", B);
-    assert.equal(call("council.audit-append", B, { action: "Noted" }).ok, true);
+    assert.equal(call("council.audit-append", B, { action: "Noted" }).ok, false, "a member cannot type a row either");
+    const { proposal } = call("council.proposal-create", B, { title: "Benches", description: "two more" }).result;
+    const row = call("council.audit-list", B).result.entries.find((e) => e.target === proposal.id);
+    assert.equal(row.actor, "Bo");
   });
 });
 

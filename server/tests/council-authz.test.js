@@ -24,6 +24,7 @@ const ADMIN = { actor: { userId: "root", role: "admin" }, userId: "root" };
 const ANON = {};
 
 function seed() {
+  call("member-join", A, {}); // scheduling is member-only (lens 21)
   const m = call("meeting-create", A, { title: "Budget", scheduledAt: "2026-11-01T10:00" }).result.meeting;
   const item = call("agenda-add", A, { meetingId: m.id, topic: "Roads" }).result.item;
   const att = call("attendee-add", A, { meetingId: m.id, name: "Ann" }).result.attendee;
@@ -82,13 +83,14 @@ describe("council write authz", () => {
     assert.equal(after.title, "Parks");
   });
 
-  it("the author and an admin can still modify; B can still read and RSVP", () => {
+  it("the author and an admin can still modify; B can read but not RSVP for others (lens 21)", () => {
     const { m, item, att, act } = seed();
     assert.equal(call("meeting-update", A, { id: m.id, title: "Budget v2" }).ok, true);
     assert.equal(call("agenda-update", A, { meetingId: m.id, itemId: item.id, notes: "ok" }).ok, true);
     assert.equal(call("action-update", A, { id: act.id, status: "done" }).ok, true);
     assert.equal(call("meeting-update", ADMIN, { id: m.id, location: "Hall" }).ok, true);
     assert.equal(call("meeting-list", B).result.total, 1);
-    assert.equal(call("attendee-rsvp", B, { meetingId: m.id, attendeeId: att.id, rsvp: "yes" }).ok, true);
+    assert.equal(call("attendee-rsvp", B, { meetingId: m.id, attendeeId: att.id, rsvp: "yes" }).ok, false, "RSVP is for yourself or by the organiser");
+    assert.equal(call("attendee-rsvp", A, { meetingId: m.id, attendeeId: att.id, rsvp: "yes" }).ok, true, "organiser records RSVP");
   });
 });
