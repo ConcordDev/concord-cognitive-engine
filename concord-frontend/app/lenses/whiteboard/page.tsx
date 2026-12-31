@@ -1,36 +1,24 @@
 'use client';
 
-import { useState } from 'react';
+/**
+ * Whiteboard — The Glass Wall (approved look 2026-12-22).
+ * Thin route shell. LensShell supplies the lens plumbing (active-lens
+ * registration, the main landmark, reduced-motion and contrast
+ * attributes) and draws nothing; the Glass Wall draws everything.
+ * Previous WhiteboardStudio/workbench/collab panels remain in
+ * components/whiteboard unmounted (do not rewire); existing boards,
+ * shared boards, grants, votes and comments read through the glass-*
+ * macros in server/domains/whiteboard.js.
+ */
 import { LensShell } from '@/components/lens/LensShell';
 import { useLensNav } from '@/hooks/useLensNav';
-import { useLensCommand } from '@/hooks/useLensCommand';
-import { useLensIdentity } from '@/hooks/useLensIdentity';
-import { WhiteboardStudio } from '@/components/whiteboard/WhiteboardStudio';
+import GlassWall from '@/components/whiteboard/GlassWall';
 
-/**
- * Whiteboard lens per docs/lens-northstar/14: the canvas is the page.
- * Drawing, boards, templates, analyze/collab and export live in WhiteboardStudio.
- */
 export default function WhiteboardLensPage() {
   useLensNav('whiteboard');
-  useLensIdentity('whiteboard');
-  const [workbenchOpen, setWorkbenchOpen] = useState(false);
-
-  useLensCommand(
-    [
-      { id: 'whiteboard-help', keys: '?', description: 'Lens help', category: 'navigation', action: () => { /* surfaced via tooltip */ } },
-      { id: 'whiteboard-workbench', keys: 'w', description: 'Open Whiteboard Workbench', category: 'navigation', action: () => setWorkbenchOpen(true) },
-    ],
-    { lensId: 'whiteboard' },
-  );
-
   return (
-    <LensShell lensId="whiteboard" asMain={false}>
-      <WhiteboardStudio
-        workbenchOpen={workbenchOpen}
-        onWorkbenchOpen={() => setWorkbenchOpen(true)}
-        onWorkbenchClose={() => setWorkbenchOpen(false)}
-      />
+    <LensShell lensId="whiteboard" asMain={false} disableAgentFab={true}>
+      <GlassWall />
     </LensShell>
   );
 }

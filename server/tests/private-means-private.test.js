@@ -18,7 +18,14 @@ const ACTIONS = new Map();
 const register = (domain, name, fn) => ACTIONS.set(`${domain}.${name}`, fn);
 for (const reg of [registerCollab, registerWhiteboard, registerCouncil, registerCode, registerReflection]) reg(register);
 const call = (name, ctx, input = {}) => ACTIONS.get(name)(ctx, { id: null, data: input, meta: {} }, input);
-const who = (id, displayName) => ({ actor: { userId: id, displayName }, userId: id });
+// whiteboard share-board validates named participants against real
+// accounts (AUDIT-2 pass 3), so the fixture seeds its TEST users.
+let wbDb;
+try { const { default: Database } = await import("better-sqlite3"); wbDb = new Database(":memory:"); }
+catch { const { DatabaseSync } = await import("node:sqlite"); wbDb = new DatabaseSync(":memory:"); }
+wbDb.exec("CREATE TABLE users (id TEXT PRIMARY KEY, username TEXT, is_active INTEGER DEFAULT 1)");
+for (const [id, name] of [["user_a", "Ana"], ["user_b", "Bo"], ["user_c", "Cass"]]) wbDb.prepare("INSERT INTO users (id, username) VALUES (?, ?)").run(id, name);
+const who = (id, displayName) => ({ actor: { userId: id, displayName }, userId: id, db: wbDb });
 const A = who("user_a", "Ana");
 const B = who("user_b", "Bo");
 
