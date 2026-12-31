@@ -52,6 +52,20 @@ const btnQuiet = 'min-h-10 rounded border border-[color:var(--hb-ink)] bg-[color
 const btnLink = 'inline-flex min-h-10 items-center px-1 text-xs font-medium text-[color:var(--hb-muted)] underline-offset-2 hover:underline disabled:opacity-50';
 const chip = 'rounded-sm border border-[color:var(--hb-rule)] bg-[color:var(--hb-cabinet)] px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[color:var(--hb-muted)]';
 
+/** A delete that asks in place; only the second press deletes. */
+function ConfirmDelete({ label, question, busy, onConfirm }: { label: string; question: string; busy?: boolean; onConfirm: () => void }) {
+  const [asking, setAsking] = useState(false);
+  if (!asking) return <button type="button" disabled={busy} className={btnLink} onClick={() => setAsking(true)}>{label}</button>;
+  return (
+    <span role="group" aria-label={question} className="inline-flex flex-wrap items-center gap-1.5 rounded bg-[color:var(--hb-danger-soft)] px-2 py-1 text-xs text-[color:var(--hb-danger-ink)]">
+      <span>{question}</span>
+      <button type="button" disabled={busy} onClick={() => { setAsking(false); onConfirm(); }}
+        className="min-h-9 rounded bg-[color:var(--hb-danger)] px-2.5 font-semibold text-[color:var(--hb-sheet)] disabled:opacity-50">Delete</button>
+      <button type="button" autoFocus onClick={() => setAsking(false)} className="min-h-9 rounded px-2.5 font-medium text-[color:var(--hb-ink)]">Keep</button>
+    </span>
+  );
+}
+
 export default function Herbarium() {
   const [room, setRoom] = useState<Room>('pages');
   const [board, setBoard] = useState<any>(null);
@@ -395,8 +409,8 @@ export default function Herbarium() {
               {editable && (
                 <td className="whitespace-nowrap px-2 py-2">
                   <button type="button" className={btnLink} onClick={() => { setEditRowId(row.id); setRowCells({ ...row.cells }); }}>Edit row</button>{' '}
-                  <button type="button" disabled={busy} className={btnLink}
-                    onClick={() => act('herb-db-row-delete', { id: db.id, rowId: row.id })}>Delete row</button>
+                  <ConfirmDelete label="Delete row" question="Delete this row for good?" busy={busy}
+                    onConfirm={() => act('herb-db-row-delete', { id: db.id, rowId: row.id })} />
                 </td>
               )}
             </tr>
@@ -1057,8 +1071,8 @@ export default function Herbarium() {
                         onClick={() => act('herb-capture-file', { id: c.id, pageId: capturePage[c.id] || selectedPageId }, capturePage[c.id] || selectedPageId)}>
                         File into page
                       </button>
-                      <button type="button" disabled={busy} className={btnLink}
-                        onClick={() => act('herb-capture-delete', { id: c.id })}>Delete capture</button>
+                      <ConfirmDelete label="Delete capture" question="Delete this capture for good?" busy={busy}
+                        onConfirm={() => act('herb-capture-delete', { id: c.id })} />
                     </div>
                   </article>
                 ))}

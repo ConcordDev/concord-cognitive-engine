@@ -1,6 +1,6 @@
 /// <reference types="@testing-library/jest-dom/vitest" />
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import Herbarium from '@/components/docs/Herbarium';
 
 const lensRunMock = vi.fn();
@@ -166,6 +166,21 @@ describe('Docs Herbarium', () => {
     expect(screen.getByText(/First database in cabinet/)).toBeInTheDocument();
     expect(screen.getByText(/not attached to this page/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Restore v1/ })).toHaveClass('min-h-10');
+  });
+
+  it('deleting a capture asks in place; only the second press deletes', async () => {
+    render(<Herbarium />);
+    await screen.findByText(/1 spaces · 1 pages/);
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Docs rooms' })).getByRole('button', { name: /^Captures/ }));
+    const called = () => lensRunMock.mock.calls.some(([spec]: any[]) => spec?.action === 'herb-capture-delete');
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete capture' }));
+    expect(screen.getByText('Delete this capture for good?')).toBeInTheDocument();
+    expect(called()).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Keep' }));
+    expect(called()).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete capture' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(called()).toBe(true));
   });
 
   it('every call is an inlineError spec', async () => {
