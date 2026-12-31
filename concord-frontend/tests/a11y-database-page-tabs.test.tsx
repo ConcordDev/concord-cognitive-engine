@@ -16,6 +16,7 @@ vi.mock('@/lib/api/client', () => ({
     connections: [], schemas: [], history: [], advice: [],
     monitoring: { total: 0, success: 0, failed: 0, avgDurationMs: null, slow: [], byDay: [], lastRunAt: null },
   } } }),
+}));
 vi.mock('@/hooks/useAuth', () => ({
   useAuth: () => ({ user: { username: 'alex' } }),
 }));
