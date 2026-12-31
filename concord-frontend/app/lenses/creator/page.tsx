@@ -17,7 +17,6 @@ import { LensShell } from '@/components/lens/LensShell';
 import { useLensNav } from '@/hooks/useLensNav';
 import { CreatorProvider } from '@/components/creator/CreatorProvider';
 import CreatorStudio from '@/components/creator/CreatorStudio';
-import LensAgentFab from '@/components/lens/LensAgentFab';
 import type { CreatorView } from '@/components/creator/types';
 
 export default function CreatorLensPage() {
