@@ -272,7 +272,9 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
   };
   const screenTransitive = (file: string, src: string,
     seed: TaintSeed): { ok: boolean;
-      exports: Map<string, ExportMask> } => {
+      exports: Map<string, ExportMask>;
+      contributions: Array<{ spec: string; orig: string;
+        mask: number }> } => {
     const sf = ts.createSourceFile(file, src, ts.ScriptTarget.Latest,
       true, ts.ScriptKind.TSX);
     let ok = true;
@@ -395,6 +397,13 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
       scanAlias(sf);
     }
     let exportMasks = new Map<string, ExportMask>();
+    // Labels this file puts on imported bindings (a Provider
+    // in this file carrying a timer into an imported
+    // context): screenAll merges them into the source
+    // module's export mask so a consumer in a third file
+    // inherits the same provenance.
+    let importContrib: Array<{ spec: string; orig: string;
+      mask: number }> = [];
     importedNames.forEach(n => fnNames.add(n));
     paramNames.forEach(n => {
       if (/(Data|Nodes|Record|Entry|Lookup|Table|Dict|Registry|Graph|Buffer|Renderer|Uniforms|Position|Attributes|Transform)$/
@@ -1288,6 +1297,9 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
       const stringValues = new Map<string, string>();
       const blobVars = new Set<string>();
       const dangerVars = new Map<string, number>();
+      type PropInfo = { mask: number; value: string | null };
+      const varObjectProps = new Map<string,
+        Map<string, PropInfo>>();
       let throwTaint = 0;
       const bump = (map: Map<string, number>, key: string,
         mask: number): boolean => {
@@ -1324,11 +1336,81 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
           const r = foldedString(e.right);
           return l !== null && r !== null ? l + r : null;
         }
-        if (ts.isParenthesizedExpression(e)) {
+        // Template expressions fold exactly like concat:
+        // `${'javascript'}:x`, `scr${'ipt'}` and a const
+        // scheme/tag name inside a template decide by the
+        // literal they build, in href and createElement
+        // alike. A span that does not fold stays unknown.
+        if (ts.isTemplateExpression(e)) {
+          let out = e.head.text;
+          for (const span of e.templateSpans) {
+            const part = foldedString(span.expression);
+            if (part === null) return null;
+            out += part + span.literal.text;
+          }
+          return out;
+        }
+        if (ts.isParenthesizedExpression(e)
+          || ts.isAsExpression(e)
+          || ts.isNonNullExpression(e)
+          || ts.isSatisfiesExpression(e)
+          || ts.isTypeAssertionExpression(e)) {
           return foldedString(e.expression);
+        }
+        // props.href / props['href'] folds through the
+        // recorded object props (declared below; read at
+        // call time, after the collect fixpoint fills it).
+        if (ts.isPropertyAccessExpression(e)
+            && ts.isIdentifier(e.expression)) {
+          return varObjectProps.get(e.expression.text)
+            ?.get(e.name.text)?.value ?? null;
+        }
+        if (ts.isElementAccessExpression(e)
+            && ts.isIdentifier(e.expression)) {
+          const key = foldedString(e.argumentExpression);
+          return key ? (varObjectProps.get(e.expression.text)
+            ?.get(key)?.value ?? null) : null;
+        }
+        // A conditional/logical string folds to its branch
+        // when the condition is literal, to the shared
+        // value when branches agree, and to a dangerous
+        // branch when one side is a code-from-string
+        // literal (that branch is reachable code).
+        if (ts.isConditionalExpression(e)
+            || (ts.isBinaryExpression(e)
+              && [ts.SyntaxKind.BarBarToken,
+                ts.SyntaxKind.AmpersandAmpersandToken,
+                ts.SyntaxKind.QuestionQuestionToken].includes(
+                e.operatorToken.kind))) {
+          const [a, b] = ts.isConditionalExpression(e)
+            ? [e.whenTrue, e.whenFalse] : [e.left, e.right];
+          if (ts.isConditionalExpression(e)
+              && e.condition.kind === ts.SyntaxKind.TrueKeyword) {
+            return foldedString(a);
+          }
+          if (ts.isConditionalExpression(e)
+              && e.condition.kind
+                === ts.SyntaxKind.FalseKeyword) {
+            return foldedString(b);
+          }
+          const l = foldedString(a);
+          const r = foldedString(b);
+          if (l !== null && l === r) return l;
+          const danger = (v: string | null): boolean =>
+            v !== null && (/^\s*(?:javascript:|data:text\/html)/i
+              .test(v) || v.toLowerCase() === 'script');
+          if (danger(l)) return l;
+          if (danger(r)) return r;
+          return null;
         }
         return null;
       };
+      const unwrapExpr = (e: ts.Expression): ts.Expression =>
+        ts.isParenthesizedExpression(e) || ts.isAsExpression(e)
+        || ts.isNonNullExpression(e)
+        || ts.isSatisfiesExpression(e)
+        || ts.isTypeAssertionExpression(e)
+          ? unwrapExpr(e.expression) : e;
       const dangerMask = (word: string | null): number =>
         word === 'setTimeout' || word === 'setInterval' ? TIMER
           : word === 'eval' || word === 'Function'
@@ -1543,12 +1625,301 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
         });
         return changed;
       };
+      // Context provenance: a context variable carries the
+      // label of every Provider value written into it
+      // (<Ctx.Provider value={setTimeout}>, spread value,
+      // aliased Provider/context alike), exactly like the
+      // createContext default. useContext(Ctx) then reads
+      // that label through the ordinary argument flow, and
+      // a Consumer render prop binds it to its parameter.
+      // A legit Provider value (a function, an object of
+      // functions) carries no label and stays DEV-ONLY.
+      const contextVars = new Set<string>();
+      const providerAliases = new Map<string, string>();
+      const consumerAliases = new Map<string, string>();
+      // Object-props provenance: const props = {href: ...}
+      // / {value: setTimeout} keeps each property's folded
+      // string and label, so a JSX spread ({...props},
+      // {...{href: 'javascript:...'}}) decides by the
+      // property it actually spreads, never by name alone.
+      const mergeProps = (dst: Map<string, PropInfo>,
+        src: Map<string, PropInfo>): boolean => {
+        let changed = false;
+        for (const [key, info] of src) {
+          const prev = dst.get(key);
+          // Conflicting folded values (conditional props):
+          // a dangerous branch wins, it is reachable code.
+          const danger = (v: string | null | undefined):
+            boolean => v != null
+            && (/^\s*(?:javascript:|data:text\/html)/i.test(v)
+              || v.toLowerCase() === 'script');
+          const next = {
+            mask: (prev?.mask ?? 0) | info.mask,
+            value: danger(info.value) ? info.value
+              : danger(prev?.value) ? prev!.value
+              : info.value ?? prev?.value ?? null,
+          };
+          if (!prev || prev.mask !== next.mask
+              || prev.value !== next.value) {
+            dst.set(key, next);
+            changed = true;
+          }
+        }
+        return changed;
+      };
+      const resolveObjectProps = (e: ts.Expression | undefined,
+        depth = 0): Map<string, PropInfo> | null => {
+        if (!e || depth > 8) return null;
+        const inner = unwrapExpr(e);
+        if (ts.isIdentifier(inner)) {
+          const hit = varObjectProps.get(inner.text);
+          return hit ? new Map(hit) : null;
+        }
+        if (ts.isConditionalExpression(inner)) {
+          const out = new Map<string, PropInfo>();
+          const a = resolveObjectProps(inner.whenTrue, depth + 1);
+          const b = resolveObjectProps(inner.whenFalse, depth + 1);
+          if (a) mergeProps(out, a);
+          if (b) mergeProps(out, b);
+          return out.size ? out : null;
+        }
+        if (ts.isBinaryExpression(inner)
+          && [ts.SyntaxKind.AmpersandAmpersandToken,
+            ts.SyntaxKind.BarBarToken,
+            ts.SyntaxKind.QuestionQuestionToken].includes(
+            inner.operatorToken.kind)) {
+          const out = new Map<string, PropInfo>();
+          const a = resolveObjectProps(inner.left, depth + 1);
+          const b = resolveObjectProps(inner.right, depth + 1);
+          if (a) mergeProps(out, a);
+          if (b) mergeProps(out, b);
+          return out.size ? out : null;
+        }
+        if (ts.isCallExpression(inner)
+          && ts.isPropertyAccessExpression(inner.expression)
+          && inner.expression.name.text === 'assign') {
+          const out = new Map<string, PropInfo>();
+          for (const arg of inner.arguments) {
+            const part = resolveObjectProps(arg, depth + 1);
+            if (part) mergeProps(out, part);
+          }
+          return out.size ? out : null;
+        }
+        if (!ts.isObjectLiteralExpression(inner)) return null;
+        const out = new Map<string, PropInfo>();
+        for (const pr of inner.properties) {
+          if (ts.isSpreadAssignment(pr)) {
+            const part = resolveObjectProps(pr.expression,
+              depth + 1);
+            if (part) mergeProps(out, part);
+            continue;
+          }
+          const key = nameOf(pr.name);
+          if (!key) continue;
+          if (ts.isPropertyAssignment(pr)) {
+            mergeProps(out, new Map([[key, {
+              mask: taintOf(pr.initializer),
+              value: foldedString(pr.initializer),
+            }]]));
+          } else if (ts.isShorthandPropertyAssignment(pr)) {
+            mergeProps(out, new Map([[key, {
+              mask: taintOf(pr.name),
+              value: foldedString(pr.name),
+            }]]));
+          } else if (ts.isGetAccessorDeclaration(pr)
+              || ts.isMethodDeclaration(pr)) {
+            let value: string | null = null;
+            const body = pr.body;
+            if (body) {
+              for (const st of body.statements) {
+                if (ts.isReturnStatement(st) && st.expression) {
+                  value = foldedString(st.expression) ?? value;
+                }
+              }
+            }
+            mergeProps(out, new Map([[key, {
+              mask: returnTaint(pr), value,
+            }]]));
+          }
+        }
+        return out;
+      };
+      const recordObjectProps = (name: string,
+        e: ts.Expression | undefined): boolean => {
+        const props = resolveObjectProps(e);
+        if (!props || !props.size) return false;
+        let dst = varObjectProps.get(name);
+        if (!dst) {
+          dst = new Map();
+          varObjectProps.set(name, dst);
+        }
+        return mergeProps(dst, props);
+      };
+      // Which context a JSX tag writes/reads, if any:
+      // Ctx.Provider, ns.Ctx.Provider, an aliased Provider,
+      // or the context itself as Provider (React 19).
+      const jsxContextOf = (tag: ts.JsxTagNameExpression):
+        { ctx: string; kind: 'provider' | 'consumer';
+          viaProp: boolean } | null => {
+        if (ts.isIdentifier(tag)) {
+          const p = providerAliases.get(tag.text);
+          if (p) return { ctx: p, kind: 'provider',
+            viaProp: false };
+          const c = consumerAliases.get(tag.text);
+          if (c) return { ctx: c, kind: 'consumer',
+            viaProp: false };
+          if (contextVars.has(tag.text)) {
+            return { ctx: tag.text, kind: 'provider',
+              viaProp: false };
+          }
+          return null;
+        }
+        if (ts.isPropertyAccessExpression(tag)
+          && (tag.name.text === 'Provider'
+            || tag.name.text === 'Consumer')) {
+          const kind = tag.name.text === 'Provider'
+            ? 'provider' as const : 'consumer' as const;
+          if (ts.isIdentifier(tag.expression)) {
+            return { ctx: tag.expression.text, kind,
+              viaProp: false };
+          }
+          if (ts.isPropertyAccessExpression(tag.expression)) {
+            return { ctx: tag.expression.name.text, kind,
+              viaProp: true };
+          }
+        }
+        return null;
+      };
+      const jsxValueMask = (
+        attrs: ts.JsxAttributes): number => {
+        let mask = 0;
+        for (const attr of attrs.properties) {
+          if (ts.isJsxAttribute(attr)
+            && ts.isIdentifier(attr.name)
+            && attr.name.text === 'value'
+            && attr.initializer
+            && ts.isJsxExpression(attr.initializer)
+            && attr.initializer.expression) {
+            mask |= taintOf(attr.initializer.expression);
+          } else if (ts.isJsxSpreadAttribute(attr)) {
+            const props = resolveObjectProps(attr.expression);
+            mask |= props?.get('value')?.mask ?? 0;
+          }
+        }
+        return mask;
+      };
       const collectPass = (): boolean => {
         let changed = false;
         const walk = (n: ts.Node, parent?: ts.Node): void => {
           if (ts.isVariableDeclaration(n)) {
             const mask = taintOf(n.initializer);
             changed = bindNames(n.name, mask, true) || changed;
+            if (n.initializer) {
+              const init = unwrapExpr(n.initializer);
+              if (ts.isIdentifier(n.name)) {
+                changed = recordObjectProps(n.name.text,
+                  n.initializer) || changed;
+                const isCreateContext = ts.isCallExpression(init)
+                  && (reactAliasOf(init.expression)
+                    === 'createContext'
+                    || (ts.isPropertyAccessExpression(
+                          init.expression)
+                      && init.expression.name.text
+                        === 'createContext')
+                    || (ts.isIdentifier(init.expression)
+                      && init.expression.text
+                        === 'createContext'));
+                if (isCreateContext
+                    && !contextVars.has(n.name.text)) {
+                  contextVars.add(n.name.text);
+                  changed = true;
+                }
+                if (ts.isIdentifier(init)
+                    && contextVars.has(init.text)) {
+                  if (!contextVars.has(n.name.text)) {
+                    contextVars.add(n.name.text);
+                    changed = true;
+                  }
+                  // Aliased context shares provenance both
+                  // ways: a Provider through either name
+                  // labels consumers of the other.
+                  changed = bump(varTaint, init.text,
+                    varTaint.get(n.name.text) ?? 0) || changed;
+                  changed = bump(varTaint, n.name.text,
+                    varTaint.get(init.text) ?? 0) || changed;
+                }
+                if (ts.isPropertyAccessExpression(init)
+                    && ts.isIdentifier(init.expression)
+                    && (init.name.text === 'Provider'
+                      || init.name.text === 'Consumer')) {
+                  const aliases = init.name.text === 'Provider'
+                    ? providerAliases : consumerAliases;
+                  if (aliases.get(n.name.text)
+                      !== init.expression.text) {
+                    aliases.set(n.name.text,
+                      init.expression.text);
+                    changed = true;
+                  }
+                }
+                // const href = props.href / props['href']:
+                // the folded string follows the property.
+                const propKey = ts.isPropertyAccessExpression(init)
+                  && ts.isIdentifier(init.expression)
+                  ? init.name.text
+                  : ts.isElementAccessExpression(init)
+                    && ts.isIdentifier(init.expression)
+                    ? foldedString(init.argumentExpression)
+                    : null;
+                const propBase = (ts.isPropertyAccessExpression(init)
+                    || ts.isElementAccessExpression(init))
+                  && ts.isIdentifier(init.expression)
+                  ? init.expression.text : null;
+                if (propKey && propBase) {
+                  const info = varObjectProps.get(propBase)
+                    ?.get(propKey);
+                  if (info?.value != null
+                      && stringValues.get(n.name.text)
+                        !== info.value) {
+                    stringValues.set(n.name.text, info.value);
+                    stringVars.add(n.name.text);
+                    changed = true;
+                  }
+                }
+              } else if (ts.isObjectBindingPattern(n.name)) {
+                const props = resolveObjectProps(n.initializer);
+                for (const el of n.name.elements) {
+                  if (!ts.isBindingElement(el)) continue;
+                  const prop = nameOf(el.propertyName)
+                    ?? (ts.isIdentifier(el.name)
+                      ? el.name.text : null);
+                  if (!prop || !ts.isIdentifier(el.name)) {
+                    continue;
+                  }
+                  if ((prop === 'Provider'
+                        || prop === 'Consumer')
+                      && ts.isIdentifier(init)) {
+                    const aliases = prop === 'Provider'
+                      ? providerAliases : consumerAliases;
+                    if (aliases.get(el.name.text) !== init.text) {
+                      aliases.set(el.name.text, init.text);
+                      changed = true;
+                    }
+                  }
+                  const info = props?.get(prop);
+                  if (info) {
+                    changed = bump(varTaint, el.name.text,
+                      info.mask) || changed;
+                    if (info.value != null
+                        && stringValues.get(el.name.text)
+                          !== info.value) {
+                      stringValues.set(el.name.text, info.value);
+                      stringVars.add(el.name.text);
+                      changed = true;
+                    }
+                  }
+                }
+              }
+            }
             if (ts.isIdentifier(n.name) && n.initializer) {
               if (ts.isArrowFunction(n.initializer)
                 || ts.isFunctionExpression(n.initializer)) {
@@ -1659,6 +2030,8 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
             if (ts.isIdentifier(n.left)) {
               changed = bump(varTaint, n.left.text, mask)
                 || changed;
+              changed = recordObjectProps(n.left.text, n.right)
+                || changed;
               const folded = foldedString(n.right);
               if (folded !== null) {
                 stringVars.add(n.left.text);
@@ -1684,6 +2057,16 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
               if (ts.isIdentifier(n.left.expression)) {
                 changed = bump(varTaint, n.left.expression.text,
                   mask) || changed;
+                let dst = varObjectProps.get(
+                  n.left.expression.text);
+                if (!dst) {
+                  dst = new Map();
+                  varObjectProps.set(n.left.expression.text, dst);
+                }
+                changed = mergeProps(dst, new Map([[
+                  n.left.name.text,
+                  { mask, value: foldedString(n.right) },
+                ]])) || changed;
               }
             } else if (ts.isElementAccessExpression(n.left)) {
               const key = foldedString(n.left.argumentExpression);
@@ -1740,6 +2123,33 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
             changed = bump(propTaint, n.name.text,
               taintOf(n.initializer.expression)) || changed;
           }
+          // Provider writes its value label into the
+          // context; Consumer's render prop reads it.
+          if (ts.isJsxOpeningElement(n)
+              || ts.isJsxSelfClosingElement(n)) {
+            const hit = jsxContextOf(n.tagName);
+            if (hit && hit.kind === 'provider') {
+              const mask = jsxValueMask(n.attributes);
+              changed = bump(hit.viaProp ? propTaint : varTaint,
+                hit.ctx, mask) || changed;
+            }
+          }
+          if (ts.isJsxExpression(n) && n.expression && parent
+              && ts.isJsxElement(parent)) {
+            const hit = jsxContextOf(
+              parent.openingElement.tagName);
+            if (hit && hit.kind === 'consumer'
+                && (ts.isArrowFunction(n.expression)
+                  || ts.isFunctionExpression(n.expression))) {
+              const mask = hit.viaProp
+                ? (propTaint.get(hit.ctx) ?? 0)
+                : (varTaint.get(hit.ctx) ?? 0);
+              for (const param of n.expression.parameters) {
+                changed = bindNames(param.name, mask, true)
+                  || changed;
+              }
+            }
+          }
           // JSX children are the children prop:
           // <Child>{setTimeout}</Child> labels children.
           if (ts.isJsxExpression(n) && n.expression && parent
@@ -1748,13 +2158,12 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
             changed = bump(propTaint, 'children',
               taintOf(n.expression)) || changed;
           }
-          if (ts.isJsxSpreadAttribute(n)
-            && ts.isObjectLiteralExpression(n.expression)) {
-            for (const pr of n.expression.properties) {
-              const key = nameOf(pr.name);
-              if (key && ts.isPropertyAssignment(pr)) {
-                changed = bump(propTaint, key,
-                  taintOf(pr.initializer)) || changed;
+          if (ts.isJsxSpreadAttribute(n)) {
+            const props = resolveObjectProps(n.expression);
+            if (props) {
+              for (const [key, info] of props) {
+                changed = bump(propTaint, key, info.mask)
+                  || changed;
               }
             }
           }
@@ -1917,8 +2326,27 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
         }
         return stringish(e);
       };
+      const urlDanger = (value: string | null): boolean =>
+        value !== null
+        && /^\s*(?:javascript:|data:text\/html)/i.test(value);
+      const propsUrlDanger = (
+        e: ts.Expression | undefined): boolean => {
+        const props = resolveObjectProps(e);
+        if (!props) return false;
+        return ['href', 'src', 'action', 'formAction',
+          'xlinkHref'].some((key) =>
+          urlDanger(props.get(key)?.value ?? null));
+      };
       const sinkWalk2 = (n: ts.Node): void => {
         if (!ok) return;
+        // JSX spread carries href exactly like the named
+        // attribute: {...{href: 'javascript:...'}} and a
+        // props variable holding it both fail; a legit
+        // spread href keeps.
+        if (ts.isJsxSpreadAttribute(n)
+            && propsUrlDanger(n.expression)) {
+          ok = false; return;
+        }
         if (ts.isJsxAttribute(n)
           && ['href', 'src', 'action', 'formAction', 'xlinkHref']
             .includes(n.name.text)
@@ -1964,6 +2392,19 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
               || name === 'createElementNS')
             && n.arguments.some((arg) =>
               foldedString(arg)?.toLowerCase() === 'script')) {
+            ok = false; return;
+          }
+          // React.createElement('a', {href: 'javascript:'})
+          // and a props variable in that seat, same sink.
+          if (name === 'createElement'
+              && propsUrlDanger(n.arguments[1])) {
+            ok = false; return;
+          }
+          if (name === 'setAttribute'
+              && ['href', 'src', 'action', 'formaction']
+                .includes(foldedString(n.arguments[0])
+                  ?.toLowerCase() ?? '')
+              && urlDanger(foldedString(n.arguments[1]))) {
             ok = false; return;
           }
           if (name === 'insertAdjacentHTML'
@@ -2057,9 +2498,30 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
             : (stmt.name?.text ?? 'default'), 0, 0);
         }
       }
+      importContrib = [];
+      for (const stmt of sf.statements) {
+        if (!ts.isImportDeclaration(stmt) || !stmt.importClause
+          || !ts.isStringLiteral(stmt.moduleSpecifier)) continue;
+        const spec = stmt.moduleSpecifier.text;
+        const push = (local: string, orig: string): void => {
+          const mask = varTaint.get(local) ?? 0;
+          if (mask) importContrib.push({ spec, orig, mask });
+        };
+        if (stmt.importClause.name) {
+          push(stmt.importClause.name.text, 'default');
+        }
+        const nb = stmt.importClause.namedBindings;
+        if (nb && ts.isNamedImports(nb)) {
+          for (const el of nb.elements) {
+            push(el.name.text,
+              (el.propertyName ?? el.name).text);
+          }
+        }
+      }
     }
     visit(sf);
-    return { ok, exports: exportMasks };
+    return { ok, exports: exportMasks,
+      contributions: importContrib };
   };
   // Cross-file provenance: an imported name carries the
   // label of the export it binds to (named, default,
@@ -2178,6 +2640,20 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
       scanDynamic(ast);
       return seed;
     };
+    // Labels written into imported bindings by another
+    // file (Provider value into an imported context),
+    // merged into the source export mask each iteration.
+    const contribByFile = new Map<string, Map<string, number>>();
+    const applyContrib = (file: string,
+      exports: Map<string, ExportMask>): void => {
+      const contrib = contribByFile.get(file);
+      if (!contrib) return;
+      for (const [name, mask] of contrib) {
+        const prev = exports.get(name) ?? { value: 0, ret: 0 };
+        exports.set(name, {
+          value: prev.value | mask, ret: prev.ret });
+      }
+    };
     let allOk = true;
     for (let iter = 0; iter <= sources.size + 1; iter++) {
       allOk = true;
@@ -2187,6 +2663,7 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
         const result = screenTransitive(file, src,
           seedFor(file, src));
         if (!result.ok) allOk = false;
+        applyContrib(file, result.exports);
         const prev = exportsByFile.get(file);
         const same = prev && prev.size === result.exports.size
           && [...result.exports].every(([name, mask]) => {
@@ -2199,6 +2676,25 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
           if (mask.value || mask.ret) anyLabel = true;
         }
         exportsByFile.set(file, result.exports);
+        for (const contrib of result.contributions) {
+          const target = resolveSource(contrib.spec, file);
+          if (!target) continue;
+          let byName = contribByFile.get(target);
+          if (!byName) {
+            byName = new Map();
+            contribByFile.set(target, byName);
+          }
+          const merged = (byName.get(contrib.orig) ?? 0)
+            | contrib.mask;
+          if (merged !== byName.get(contrib.orig)) {
+            byName.set(contrib.orig, merged);
+            changed = true;
+            anyLabel = true;
+          }
+        }
+      }
+      for (const [file, exports] of exportsByFile) {
+        applyContrib(file, exports);
       }
       if (!changed || !anyLabel) break;
     }

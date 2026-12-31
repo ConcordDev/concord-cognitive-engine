@@ -507,6 +507,194 @@ export default function Page() {
     }
   });
 
+  it('cure23: context provider, JSX spread, template sinks', () => {
+    const page = `import { notFound } from 'next/navigation';
+import Panel from './Panel';
+export default function Page() {
+  if (process.env.NODE_ENV === 'production') notFound();
+  return <Panel />;
+}
+`;
+    const wrap = (body: string) =>
+      `export default function Panel(){ const f=()=>{ ${body} };`
+      + ` return <button onClick={f}>hi</button>; }\n`;
+    const ctxHead = `import { createContext, useContext }`
+      + ` from 'react';\n`
+      + `const Ctx=createContext<any>(()=>{});\n`
+      + `const Child=()=>{ const save=useContext(Ctx);`
+      + ` const f=()=>save('x');`
+      + ` return <button onClick={f}>hi</button>; };\n`;
+    const cases: Record<string, Record<string, string>> = {
+      // Provider value provenance reaches the consumer.
+      'x23-provider-timer': {
+        'Panel.tsx': ctxHead
+          + `export default function Panel(){`
+          + ` return <Ctx.Provider value={setTimeout}>`
+          + `<Child/></Ctx.Provider>; }\n`,
+      },
+      'x23-provider-object': {
+        'Panel.tsx': `import { createContext, useContext }`
+          + ` from 'react';\n`
+          + `const Ctx=createContext<any>({save:()=>{}});\n`
+          + `const Child=()=>{ const {save}=useContext(Ctx);`
+          + ` const f=()=>save('x');`
+          + ` return <button onClick={f}>hi</button>; };\n`
+          + `export default function Panel(){`
+          + ` return <Ctx.Provider value={{save:setTimeout}}>`
+          + `<Child/></Ctx.Provider>; }\n`,
+      },
+      'x23-provider-spread': {
+        'Panel.tsx': ctxHead
+          + `export default function Panel(){`
+          + ` const p={value:setTimeout};`
+          + ` return <Ctx.Provider {...p}>`
+          + `<Child/></Ctx.Provider>; }\n`,
+      },
+      'x23-provider-alias': {
+        'Panel.tsx': ctxHead
+          + `const P=Ctx.Provider;\n`
+          + `export default function Panel(){`
+          + ` return <P value={setTimeout}>`
+          + `<Child/></P>; }\n`,
+      },
+      'x23-consumer-render': {
+        'Panel.tsx': `import { createContext } from 'react';\n`
+          + `const Ctx=createContext<any>(()=>{});\n`
+          + `export default function Panel(){`
+          + ` return <Ctx.Provider value={setTimeout}>`
+          + `<Ctx.Consumer>{(save:any)=>{ save('x');`
+          + ` return <div/>; }}</Ctx.Consumer>`
+          + `</Ctx.Provider>; }\n`,
+      },
+      // Provider and consumer in different files than the
+      // context definition: provenance crosses files.
+      'x23-provider-cross-file': {
+        'Panel.tsx': `import { Ctx } from './ctx';\n`
+          + `import Child from './Child';\n`
+          + `export default function Panel(){`
+          + ` return <Ctx.Provider value={setTimeout}>`
+          + `<Child/></Ctx.Provider>; }\n`,
+        'ctx.ts': `import { createContext } from 'react';\n`
+          + `export const Ctx=createContext<any>(()=>{});\n`,
+        'Child.tsx': `import { useContext } from 'react';\n`
+          + `import { Ctx } from './ctx';\n`
+          + `export default function Child(){`
+          + ` const save=useContext(Ctx);`
+          + ` const f=()=>save('x');`
+          + ` return <button onClick={f}>hi</button>; }\n`,
+      },
+      // Legit Provider values stay DEV-ONLY.
+      'x23-provider-legit': {
+        'Panel.tsx': ctxHead
+          + `export default function Panel(){`
+          + ` const save=(msg:string)=>{ void msg; };`
+          + ` return <Ctx.Provider value={save}>`
+          + `<Child/></Ctx.Provider>; }\n`,
+      },
+      'x23-provider-legit-object': {
+        'Panel.tsx': `import { createContext, useContext }`
+          + ` from 'react';\n`
+          + `const Ctx=createContext<any>({save:()=>{}});\n`
+          + `const Child=()=>{ const {save}=useContext(Ctx);`
+          + ` const f=()=>save('hello');`
+          + ` return <button onClick={f}>hi</button>; };\n`
+          + `export default function Panel(){`
+          + ` const save=(msg:string)=>{ void msg; };`
+          + ` return <Ctx.Provider value={{save}}>`
+          + `<Child/></Ctx.Provider>; }\n`,
+      },
+      'x23-provider-legit-cross-file': {
+        'Panel.tsx': `import { Ctx } from './ctx';\n`
+          + `import Child from './Child';\n`
+          + `export default function Panel(){`
+          + ` const save=(msg:string)=>{ void msg; };`
+          + ` return <Ctx.Provider value={save}>`
+          + `<Child/></Ctx.Provider>; }\n`,
+        'ctx.ts': `import { createContext } from 'react';\n`
+          + `export const Ctx=createContext<any>(()=>{});\n`,
+        'Child.tsx': `import { useContext } from 'react';\n`
+          + `import { Ctx } from './ctx';\n`
+          + `export default function Child(){`
+          + ` const save=useContext(Ctx);`
+          + ` const f=()=>save('hello');`
+          + ` return <button onClick={f}>hi</button>; }\n`,
+      },
+      // JSX spread href, inline and through a props var.
+      'x23-spread-href': {
+        'Panel.tsx': `export default function Panel(){`
+          + ` return <a {...{href:'javascript:alert(1)'}}>`
+          + `hi</a>; }\n`,
+      },
+      'x23-spread-href-var': {
+        'Panel.tsx': `export default function Panel(){`
+          + ` const props={href:'javascript:alert(1)'};`
+          + ` return <a {...props}>hi</a>; }\n`,
+      },
+      'x23-spread-href-nested': {
+        'Panel.tsx': `export default function Panel(){`
+          + ` const props={href:'javascript:alert(1)'};`
+          + ` return <a {...{...props}}>hi</a>; }\n`,
+      },
+      'x23-spread-href-legit': {
+        'Panel.tsx': `export default function Panel(){`
+          + ` const props={href:'https://example.com/docs'};`
+          + ` return <a {...props}>hi</a>; }\n`,
+      },
+      // Template-expression href and script tag fold.
+      'x23-template-href': {
+        'Panel.tsx': 'export default function Panel(){'
+          + " return <a href={`${'javascript'}:alert(1)`}>"
+          + 'hi</a>; }\n',
+      },
+      'x23-template-href-var': {
+        'Panel.tsx': 'export default function Panel(){'
+          + " const scheme='javascript';"
+          + ' return <a href={`${scheme}:alert(1)`}>'
+          + 'hi</a>; }\n',
+      },
+      'x23-template-href-legit': {
+        'Panel.tsx': 'export default function Panel(){'
+          + " const scheme='https';"
+          + ' return <a href={`${scheme}://example.com`}>'
+          + 'hi</a>; }\n',
+      },
+      'x23-template-script': {
+        'Panel.tsx': wrap(
+          "const s=document.createElement(`scr${'ipt'}`);"
+          + " s.textContent='x';"),
+      },
+      'x23-template-script-var': {
+        'Panel.tsx': wrap(
+          "const tag=`scr${'ipt'}`;"
+          + ' const s=document.createElement(tag);'),
+      },
+      'x23-template-div': {
+        'Panel.tsx': wrap(
+          "const s=document.createElement(`di${'v'}`);"
+          + " s.textContent='hi';"),
+      },
+    };
+    for (const [id, files] of Object.entries(cases)) {
+      lens(id, { 'page.tsx': page, ...files });
+    }
+    const t = tiers();
+    const exempt = ['x23-provider-legit',
+      'x23-provider-legit-object',
+      'x23-provider-legit-cross-file',
+      'x23-spread-href-legit', 'x23-template-href-legit',
+      'x23-template-div'];
+    for (const id of Object.keys(cases)) {
+      if (exempt.includes(id)) {
+        expect(t[id].tier, id).toBe('DEV-ONLY');
+      } else {
+        expect(t[id].tier, id).not.toBe('DEV-ONLY');
+      }
+    }
+    for (const id of Object.keys(cases)) {
+      rmSync(join(dir, id), { recursive: true });
+    }
+  });
+
   it('the real retired routes are REDIRECT to the lens that took them over', () => {
     const r = spawnSync(RUNNER[0], [...RUNNER[1], '--json'], { cwd: FRONTEND, encoding: 'utf-8', maxBuffer: 1e8 });
     const out = JSON.parse(r.stdout) as Array<{ lensId: string; tier: string; redirectsTo?: string }>;

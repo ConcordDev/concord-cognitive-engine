@@ -808,6 +808,57 @@ describe("result shaping", () => {
       { type: "recipe", status: "ready",
         unit: "meters", operation: "simplify" });
   });
+  it("cure23: common prose bigrams keep, name pairs redact", () => {
+    const shape = (input) =>
+      shapeMcpResult("concord.dtu.search",
+        typeof input === "string" ? { text: input } : input,
+        null);
+    const text = (t) => shape(t).text;
+    // Ordinary English bigrams keep in text, title and
+    // unknown-field positions, capitalised and hyphenated.
+    for (const t of ["best practices", "operating systems",
+      "computer vision", "software testing",
+      "Best Practices", "Operating Systems",
+      "Computer Vision", "Software Testing",
+      "best-practices", "operating-systems",
+      "computer-vision", "software-testing",
+      "data analysis", "project management",
+      "customer service", "social media", "supply chain",
+      "quality assurance", "search engine",
+      "speech recognition", "problem solving",
+      "statistical analysis", "software architecture",
+      "information systems", "distributed systems",
+      "virtual reality", "machine vision",
+      "image processing"]) {
+      assert.equal(text(t), t, t);
+      assert.deepEqual(shape({ title: t }), { title: t }, t);
+      assert.deepEqual(shape({ b: t }), { b: t }, t);
+    }
+    assert.equal(
+      text("best practices for operating systems, "
+        + "computer vision and software testing"),
+      "best practices for operating systems, "
+        + "computer vision and software testing");
+    assert.equal(text("title: best practices"),
+      "title: best practices");
+    // A name pair still redacts in text and unknown-field
+    // positions, including beside a legit prose word.
+    for (const t of ["priya nair", "hello priya nair",
+      "priya nair today", "owner: priya nair"]) {
+      const out = text(t);
+      assert.ok(out.includes("[redacted]")
+        && !/priya|nair/.test(out), `${t} => ${out}`);
+    }
+    assert.deepEqual(shape({ b: "priya nair" }),
+      { b: "[redacted]" });
+    for (const t of ["best priya", "operating priya",
+      "computer nair", "software nair", "vision nair",
+      "testing nair"]) {
+      const out = text(t);
+      assert.ok(out.includes("[redacted]")
+        && !/priya|nair/.test(out), `${t} => ${out}`);
+    }
+  });
   it("placeholder exhaustion never disables pair protection", () => {
     // Every fixed placeholder present as decoy text: the legit
     // value-checked pairs still protect and restore, and the
