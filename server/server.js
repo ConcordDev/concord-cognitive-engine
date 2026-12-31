@@ -2285,6 +2285,7 @@ import { applySeedTrim, readSeedPackIds } from "./lib/seed-trim.js";
 import { dtuReadDenial, credibilityAdminDenial, collabParticipantDenial } from "./lib/dtu-macro-guards.js";
 import { exportableDtus, exportBulkDenial } from "./lib/export-filter.js";
 import { dtuImportDecision, importAuthDenial, stampImportedDtu } from "./lib/dtu-import-guard.js";
+import { restoreBackupRecords } from "./lib/backup-restore.js";
 import { renderAndAttach, hasRenderer as _hasRenderer } from "./lib/render-engine.js";
 import { registerAllRenderers } from "./lib/render-registry.js";
 import { getArtifactSchema, listArtifactSchemas, schemasReady } from "./lib/artifact-schemas.js";
@@ -60790,30 +60791,20 @@ app.get("/api/substrate/export", requireAuth(), async (req, res) => {
   res.send(compressed);
 });
 
-app.post("/api/substrate/import", requireAuth(), async (req, res) => {
+app.post("/api/substrate/import", requireAuth(), express.raw({ type: "application/gzip", limit: "50mb" }), async (req, res) => {
   const userId = req.user.id;
-  // Accept a raw gzipped Buffer, {data:"<base64 gzip>"}, or a plain
-  // {dtus:[...]} JSON object. Anything else (or bad gzip/JSON, or a
-  // non-object dtu) is a 400 — never a Buffer.from(object) crash.
+  // A gzipped file, {data:"<base64 gzip>"}, or a plain {dtus:[...]} object.
+  // Anything else is a 400. ?check=1 counts without writing.
   const parsed = parseSubstrateImportBody(req.body);
   if (!parsed.ok) return res.status(400).json({ ok: false, error: parsed.error });
+  const check = req.query.check === "1";
   try {
-    let imported = 0;
-    for (const dtu of parsed.dtus) {
-      const newDtu = {
-        ...dtu,
-        id: generateRequestId(),
-        ownerId: userId,
-        importedAt: nowISO(),
-        importedFrom: parsed.sourceUserId,
-      };
-      STATE.dtus.set(newDtu.id, newDtu);
-      imported++;
+    const counts = restoreBackupRecords(STATE.dtus, parsed.dtus, userId, { check });
+    if (!check && counts.imported) {
+      saveStateDebounced();
+      await reindexUserDTUs(userId);
     }
-
-    await reindexUserDTUs(userId);
-    saveStateDebounced();
-    res.json({ ok: true, imported });
+    res.json({ ok: true, check, ...counts });
   } catch (err) {
     res.status(400).json({ ok: false, error: err.message });
   }
