@@ -254,8 +254,8 @@ function recordFailure(src, err, key) {
   b.until = _cfg.now() + b.ms;
 }
 
-function recordSuccess(src, key, data) {
-  const t = _cfg.now();
+function recordSuccess(src, key, data, ageMs = 0) {
+  const t = _cfg.now() - ageMs; // a copy from the feed collector is as old as it says
   src.backoff.fails = 0; src.backoff.ms = 0; src.backoff.until = 0;
   src.keyFail.delete(key);
   src.lastOkAt = t;
@@ -277,7 +277,7 @@ function recordSuccess(src, key, data) {
 }
 
 /** Optionally serialized, min-spaced, timeout-bounded upstream call. Resolves {ok,data}|{ok:false,error}. */
-function runUpstream(src, key, fetcher) {
+function runUpstream(src, key, fetcher, ttlMs) {
   // Only sources that ask for it (minSpacingMs > 0 or serialize:true) queue
   // behind each other; the rest run concurrently (still coalesced per key).
   const gate = src.cfg.serialize ? src.tail : Promise.resolve();
@@ -297,7 +297,9 @@ function runUpstream(src, key, fetcher) {
     const ctrl = new AbortController();
     let timer = null;
     try {
-      const call = Promise.resolve().then(() => withDirectFetch(() => fetcher(key, { signal: ctrl.signal })));
+      // Shared-http holds the feeds: the same pages for everybody, worth keeping fresh and archiving.
+      const want = { ttlMs, feed: src.id === "shared-http" };
+      const call = Promise.resolve().then(() => withDirectFetch(() => fetcher(key, { signal: ctrl.signal }), want));
       const data = src.cfg.timeoutMs
         ? await Promise.race([
             call,
@@ -307,7 +309,7 @@ function runUpstream(src, key, fetcher) {
           ])
         : await call;
       if (data === undefined) throw new Error("fetcher returned undefined");
-      recordSuccess(src, key, data);
+      recordSuccess(src, key, data, want.ageMs);
       return { ok: true, data };
     } catch (error) {
       recordFailure(src, error, key);
@@ -349,7 +351,7 @@ async function resolve(src, key, { allowStale = true, force = false, ttlMs, fetc
 
   src.st.misses++;
   logUpstream(src, key, why || (staleOk && !force ? "swr" : "miss"));
-  const p = runUpstream(src, key, fetcher || src.cfg.fetcher).then((r) => {
+  const p = runUpstream(src, key, fetcher || src.cfg.fetcher, ttl).then((r) => {
     src.inflight.delete(key);
     if (r.ok) return served(src, src.entries.get(key), false, {}, key, ttl);
     const e = src.entries.get(key);

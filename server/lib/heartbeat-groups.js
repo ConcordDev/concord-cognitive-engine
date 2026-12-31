@@ -8,7 +8,7 @@
 /** Switch-on order: the safest and most useful first. */
 export const HEARTBEAT_GROUPS = {
   feeds: { label: "News and live data", jobs: `
-    news-feed-warm news-compose-cycle realtime-feeds podcast-feed-refresh` },
+    news-feed-warm news-compose-cycle realtime-feeds feed-manager-poll podcast-feed-refresh` },
   people: { label: "Reminders, scheduled posts and messages, alerts", jobs: `
     calendar-reminders event-reminder-sweep productivity-reminder-sweep message-scheduled-sweep scheduled-posts
     announcement-broadcaster coin-alert-sweep forecast-alert-sweep insurance-reminders envelope-days commission-nudges

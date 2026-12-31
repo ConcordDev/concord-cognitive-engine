@@ -18,6 +18,7 @@
 // freshness time is never served: if the site is down, the caller sees that failure.
 
 import { AsyncLocalStorage } from "node:async_hooks";
+import { askCollector } from "./feed-collector-client.js";
 
 const SEC = 1000, MIN = 60 * SEC, HOUR = 60 * MIN, DAY = 24 * HOUR;
 
@@ -69,8 +70,25 @@ let _now = () => Date.now();
 const _st = { shared: 0, joined: 0, fetched: 0, failed: 0 };
 const _direct = new AsyncLocalStorage();
 
-/** Run `fn` so that its requests always go to the network. What they bring back is still kept for others. */
-export function withDirectFetch(fn) { return _direct.run(true, fn); }
+/**
+ * Run `fn` so that its requests always go to the network. What they bring back is still kept for others.
+ * `want.ttlMs` says how old a copy from the feed collector may be; `want.ageMs` says how old it was.
+ */
+export function withDirectFetch(fn, want = {}) { return _direct.run(want, fn); }
+/** The `want` of the withDirectFetch this runs in, if any. */
+export function directFetchWant() { return _direct.getStore() || null; }
+
+/** The feed collector's copy, or null: see lib/feed-collector-client.js. */
+export async function collectorCopy(url, init, want) {
+  if (!(want?.ttlMs > 0)) return null;
+  const href = new URL(url).href;
+  want.asked ??= new Set();
+  if (want.asked.has(href)) return null; // it couldn't help a moment ago: go straight to the site
+  want.asked.add(href);
+  const got = await askCollector(href, init, want);
+  if (got) want.ageMs = Math.max(want.ageMs || 0, got.ageMs);
+  return got;
+}
 
 function headerPairs(headers) {
   if (!headers) return [];
@@ -121,16 +139,18 @@ function restFor(res) {
 
 // No single caller may cancel a download others are waiting for, so a shared one has its own time limit.
 async function download(key, url, init, go, { signal = AbortSignal.timeout(UPSTREAM_TIMEOUT_MS) } = {}) {
-  const res = await go(url, { ...init, signal });
+  const freshFor = SHARED_HOSTS[new URL(url).hostname];
+  const copy = await collectorCopy(url, { ...init, signal }, _direct.getStore() || { ttlMs: freshFor });
+  const res = copy?.response || await go(url, { ...init, signal });
   _st.fetched++;
   const body = new Uint8Array(await res.arrayBuffer());
   const headers = headerPairs(res.headers).filter(([k]) => !/^(content-encoding|content-length|transfer-encoding|set-cookie|connection)$/i.test(k));
-  const at = _now();
-  const e = { at, until: at + SHARED_HOSTS[new URL(url).hostname], status: res.status, headers, body, url: res.url || url };
+  const at = _now() - (copy?.ageMs || 0);
+  const e = { at, until: at + freshFor, status: res.status, headers, body, url: res.url || url };
   if (res.ok) keep(key, e);
   else {
     _st.failed++;
-    if (res.status === 429 || res.status >= 500) keep(key, { ...e, until: at + restFor(res) });
+    if (res.status === 429 || res.status >= 500) keep(key, { ...e, until: _now() + restFor(res) });
   }
   return e;
 }

@@ -150,6 +150,9 @@ If you change one on purpose, change the rule, the code and its test in the same
 - **People never cause a download each.** `server/lib/shared-fetch.js` sits in front of `fetch` for the public sites in `SHARED_HOSTS`: requests in flight are joined, and an answer is shared until that site's freshness time is up. A new public site goes on that list or is read through `server/lib/feed-cache.js`. `server/tests/one-fetch-for-everyone.test.js` clicks every app action twenty times and fails on a repeat.
 - **Nothing personal is shared.** A request with a sign-in, cookie, key or range header, or one with a body, passes straight through, and so does any site not on the list. `server/tests/shared-fetch.test.js`.
 - **Old data is never passed off as new.** After the freshness time the site is asked again, and if it is down the caller gets that failure. The feed cache always downloads (`withDirectFetch`), because it keeps its own clock. `server/tests/shared-fetch.test.js`.
+- **A copy from the feed collector is as old as it says.** `server/workers/feed-collector.js` may answer for the site, on a machine of ours only, never for an address with a key or sign-in in it. The cache counts the copy's age from when the site was read. If the collector can't help, the site is asked directly. `server/tests/feed-collector.test.js`.
+- **The archive holds feeds, not people.** Only news and data feeds from outlets that allow it are written to disk, with an age limit and a size limit. What somebody searched for stays in memory. `server/tests/feed-collector.test.js`.
+- **Public feeds share one clock, and an item is saved once.** `feed-manager-poll` reads a few due feeds a minute, none more often than every 10 minutes. An item's id comes from its link and title, so polls, restarts and the move to the archive never save it twice; a price or temperature is saved once a day. `server/tests/feed-manager-one-clock.test.js`.
 
 ## DB write-ownership rules (Phase F)
 

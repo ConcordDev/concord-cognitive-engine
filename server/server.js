@@ -2243,6 +2243,7 @@ try {
 } catch (_e) { console.warn("[ollama-request-guard] not installed:", _e?.message); }
 // One download for everyone: ten people opening the same public data cost one request, not ten.
 import { installSharedFetch, sharedFetchStats } from "./lib/shared-fetch.js";
+import { collectorStatus } from "./lib/feed-collector-client.js";
 installSharedFetch();
 import { preloadBrains, getBrainPriority, resolveBrain } from "./lib/brain-router.js";
 // BYO key router — when a user has plugged their own provider key into a
@@ -3770,7 +3771,7 @@ function throttledInterval(fn, ms, name) {
   return timerId;
 }
 
-import { stopFeedManager } from "./lib/feed-manager.js";
+import { stopFeedManager, pollDueFeeds } from "./lib/feed-manager.js";
 import { isPrimaryInstance, skipOnSecondary } from "./lib/instance-role.js";
 import { feedWriteStats, shutdownFeedPersistence } from "./emergent/feed.js";
 import { runShutdownDurability, writeShutdownLine } from "./lib/shutdown-durability.js";
@@ -46334,6 +46335,14 @@ registerHeartbeat("dtu-quality-backfill", {
   },
 });
 
+// The 55 public feeds in lib/feed-sources.js, a few that are due at a time.
+registerHeartbeat("feed-manager-poll", {
+  frequency: 4, // once a minute
+  handler: () => { pollDueFeeds().catch((e) => structuredLog("warn", "feed_manager_poll", { error: String(e?.message || e) })); },
+  scope: "global",
+  cost: "db", // small downloads, a handful of rows
+});
+
 registerHeartbeat("news-feed-warm", {
   frequency: 5, // ~75 s at the 15 s heartbeat (same cadence as the old REALTIME_DATA slot)
   handler: ({ tickCount } = {}) => { _runNewsFeedWarm(Number(tickCount) || 0); },
@@ -67478,7 +67487,7 @@ mountUserRoleRoute(app, { requireRole, getDb: () => db, bustUserCache, log: stru
 // Admin-tier heartbeat switch (owner|admin|founder; only heartbeatEnabled) — see lib/admin-heartbeat.js.
 mountAdminHeartbeatRoutes(app, { requireRole, getState: () => STATE, save: () => saveStateSync(), clearMemoryPause, persistableSettings, log: structuredLog,
   startDispatcher: () => startGovernorDispatcherLive(), stopDispatcher: () => stopGovernorDispatcherLive(), dispatcherStatus: () => governorDispatcherStatus(),
-  consolidation: () => consolidationStatus(STATE, { dtus: STATE.dtus.values(), allowed: shouldRunConsolidation }), clocks: () => ({ ...heartbeatClockSummary(), sharedDownloads: sharedFetchStats() }), remote: () => heartbeatWorkerStatus() });
+  consolidation: () => consolidationStatus(STATE, { dtus: STATE.dtus.values(), allowed: shouldRunConsolidation }), clocks: () => ({ ...heartbeatClockSummary(), sharedDownloads: sharedFetchStats(), feedCollector: collectorStatus() }), remote: () => heartbeatWorkerStatus() });
 
 // Count, put to sleep, or bring back the extra copies of the starter citizens.
 mountAdminCitizenRoutes(app, { requireRole, getDb: () => db, getEmergents: () => STATE.__emergent?.emergents || new Map(), scheduler: minorAgentScheduler, log: structuredLog });
