@@ -10,6 +10,7 @@
 
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { openMeteoJson } from "../lib/weather-feed-sources.js";
+import { registerLensExportProvider } from "../lib/lens-export.js";
 
 const NASA_API_BASE = "https://api.nasa.gov";
 const ISS_API_BASE = "https://api.wheretheiss.at/v1/satellites/25544";
@@ -583,6 +584,173 @@ export default function registerAstronomyActions(registerLensAction) {
 
   const OBJECT_TYPES = ["planet", "moon", "star", "double_star", "galaxy", "nebula", "cluster", "comet", "asteroid", "other"];
 
+  // ── Standing hardening (lens 19): strict/atomic writes, no coercion ──
+  const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+  const sErr = (message) => ({ ok: false, error: "invalid_input", message });
+  const RESERVED_IDS = new Set(["__proto__", "constructor", "prototype"]);
+  function vStr(v, max, label, required = false) {
+    if (v === undefined || v === null || v === "") return required ? { error: `${label} is required.` } : { value: null };
+    if (typeof v !== "string") return { error: `${label} must be text.` };
+    const t = v.trim();
+    if (!t) return required ? { error: `${label} is required.` } : { value: null };
+    if (t.length > max) return { error: `${label} must be ${max} characters or fewer.` };
+    return { value: t };
+  }
+  function vNum(v, min, max, label, required = false, integer = false) {
+    if (v === undefined || v === null || v === "") return required ? { error: `${label} is required.` } : { value: null };
+    if (typeof v !== "number" || !Number.isFinite(v)) return { error: `${label} must be a number.` };
+    if (integer && !Number.isInteger(v)) return { error: `${label} must be a whole number.` };
+    if (v < min || v > max) return { error: `${label} must be between ${min} and ${max}.` };
+    return { value: v };
+  }
+  function vEnum(v, values, label, required = false) {
+    if (v === undefined || v === null || v === "") return required ? { error: `${label} is required.` } : { value: null };
+    if (typeof v !== "string" || !values.includes(v.toLowerCase())) return { error: `${label} must be one of: ${values.join(", ")}.` };
+    return { value: v.toLowerCase() };
+  }
+  function vDate(v, label, required = false) {
+    if (v === undefined || v === null || v === "") return required ? { error: `${label} is required.` } : { value: null };
+    if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return { error: `${label} must be a real date (YYYY-MM-DD).` };
+    const d = new Date(`${v}T00:00:00.000Z`);
+    if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== v) return { error: `${label} must be a real date (YYYY-MM-DD).` };
+    return { value: v };
+  }
+  function vId(v, label) {
+    if (typeof v !== "string" || !v.trim() || v.trim().length > 80 || RESERVED_IDS.has(v.trim()))
+      {return { error: `${label} is required.` };}
+    return { value: v.trim() };
+  }
+  function vKeys(params, allowed, label) {
+    if (!isObj(params)) return { error: `${label} input must be an object.` };
+    const extra = Object.keys(params).filter((k) => !allowed.includes(k));
+    return extra.length ? { error: `Unknown field${extra.length > 1 ? "s" : ""} for ${label}: ${extra.join(", ")}.` } : {};
+  }
+  const SEEING = ["excellent", "good", "average", "poor"];
+  const EQUIP_KINDS = ["telescope", "eyepiece", "camera", "binoculars", "mount", "filter", "other"];
+  const EVENT_KINDS = ["eclipse", "meteor_shower", "conjunction", "opposition", "transit", "comet", "other"];
+  // Record specs drive legacy clone-reconcile AND strict import with one
+  // field table, so export always reimports. Legacy: clamp/truncate/
+  // skip-and-name, stored rows byte-preserved. Strict: any issue refuses.
+  const RECORD_SPECS = {
+    targets: [
+      ["name", "str", 120, true], ["type", "enum", OBJECT_TYPES, false, "other"],
+      ["constellation", "str", 60], ["magnitude", "num", -30, 30],
+      ["ra", "str", 24], ["dec", "str", 24], ["catalogId", "str", 24],
+    ],
+    observations: [
+      ["targetId", "id"], ["targetName", "str", 120, true], ["sessionId", "id"],
+      ["date", "date", null, true], ["equipment", "str", 120],
+      ["conditions", "str", 120], ["notes", "str", 800],
+      ["rating", "int", 0, 5, false, 0],
+    ],
+    sessions: [
+      ["date", "date", null, true], ["location", "str", 120],
+      ["bortle", "int", 1, 9, false, 5], ["seeing", "enum", SEEING, false, "average"],
+      ["transparency", "enum", SEEING, false, "average"], ["notes", "str", 500],
+      ["roomId", "id"], ["shared", "bool"],
+    ],
+    equipment: [
+      ["name", "str", 120, true], ["kind", "enum", EQUIP_KINDS, false, "telescope"],
+      ["specs", "str", 200], ["aperture", "num", 0, 100000], ["focalLength", "num", 0, 1000000],
+    ],
+    wishlist: [
+      ["name", "str", 120, true], ["type", "enum", OBJECT_TYPES, false, "other"],
+      ["constellation", "str", 60], ["priority", "enum", ["high", "medium", "low"], false, "medium"],
+    ],
+    events: [
+      ["name", "str", 120, true], ["date", "date", null, true],
+      ["kind", "enum", EVENT_KINDS, false, "other"], ["notes", "str", 400],
+    ],
+  };
+  const RECORD_CAPS = { targets: 500, observations: 2000, sessions: 1000, equipment: 500, wishlist: 500, events: 500 };
+  function cleanRecord(kind, raw, issues, strict = false) {
+    const label = kind.slice(0, -1);
+    if (!isObj(raw)) { issues.push(`${label} skipped: not an object`); return null; }
+    const spec = RECORD_SPECS[kind];
+    const known = new Set(["id", "createdAt", "updatedAt", "importedFrom", ...spec.map((f) => f[0])]);
+    for (const k of Object.keys(raw)) if (!known.has(k)) issues.push(`${label} ${raw.id || "?"}: unknown field ${k} dropped`);
+    const idR = vId(raw.id, `${label} id`);
+    if (idR.error) { issues.push(`${label} skipped: ${idR.error}`); return null; }
+    const out = { id: idR.value };
+    let bad = false;
+    for (const [key, type, a, b, def] of spec) {
+      const required = b === true;
+      const v = raw[key];
+      const fail = (msg) => { issues.push(`${label} ${out.id}: ${msg}`); bad = true; };
+      if (v === undefined || v === null || v === "") {
+        if (required) fail(`${key} is required`);
+        out[key] = def !== undefined ? def : null;
+        continue;
+      }
+      if (type === "str") {
+        if (typeof v !== "string") { fail(`${key} must be text`); out[key] = def ?? null; continue; }
+        if (v.trim().length > a) issues.push(`${label} ${out.id}: ${key} truncated to ${a} characters`);
+        out[key] = v.trim().slice(0, a) || (def ?? null);
+        if (required && !out[key]) fail(`${key} is required`);
+      } else if (type === "num" || type === "int") {
+        if (typeof v !== "number" || !Number.isFinite(v)) { fail(`${key} must be a number`); out[key] = def ?? null; continue; }
+        let n = type === "int" ? Math.round(v) : v;
+        if (n !== v) issues.push(`${label} ${out.id}: ${key} rounded to a whole number`);
+        if (n < a || n > b) { issues.push(`${label} ${out.id}: ${key} clamped to ${a}–${b}`); n = Math.max(a, Math.min(b, n)); }
+        out[key] = n;
+      } else if (type === "enum") {
+        if (typeof v !== "string" || !a.includes(v.toLowerCase())) { fail(`${key} must be one of: ${a.join(", ")}`); out[key] = def ?? null; continue; }
+        out[key] = v.toLowerCase();
+      } else if (type === "date") {
+        const r = vDate(v, key, required);
+        if (r.error) { fail(r.error); out[key] = null; continue; }
+        out[key] = r.value;
+      } else if (type === "id") {
+        const r = vId(v, key);
+        if (r.error) { fail(r.error); out[key] = null; continue; }
+        out[key] = r.value;
+      } else if (type === "bool") {
+        if (typeof v !== "boolean") { fail(`${key} must be true or false`); out[key] = null; continue; }
+        out[key] = v;
+      }
+    }
+    for (const k of ["createdAt", "updatedAt", "importedFrom"]) {
+      const v = raw[k];
+      if (v === undefined || v === null) { if (k !== "updatedAt") out[k] = null; continue; }
+      if (typeof v !== "string" || v.length > 64 || RESERVED_IDS.has(v)) {
+        issues.push(`${label} ${out.id}: ${k} dropped (must be short text)`); bad = true; continue;
+      }
+      out[k] = v;
+    }
+    if (bad && strict) return null;
+    if (bad && spec.some(([key, , , req]) => req === true && (out[key] === null || out[key] === undefined))) return null;
+    return out;
+  }
+  function cleanList(kind, rows, issues, strict = false) {
+    if (!Array.isArray(rows)) { if (rows !== undefined) issues.push(`${kind} is not a list`); return []; }
+    if (rows.length > RECORD_CAPS[kind]) issues.push(`${kind} has ${rows.length} rows, over the ${RECORD_CAPS[kind]} cap`);
+    const seen = new Set(); const out = [];
+    for (const raw of rows.slice(0, strict ? rows.length : RECORD_CAPS[kind])) {
+      const row = cleanRecord(kind, raw, issues, strict);
+      if (!row) continue;
+      if (seen.has(row.id)) { issues.push(`${kind.slice(0, -1)} ${row.id}: duplicate id skipped`); continue; }
+      seen.add(row.id); out.push(row);
+    }
+    return out;
+  }
+  // Clone-reconcile every stored list; ghost refs unassigned + named.
+  function reconciledLists(s, userId) {
+    const issues = [];
+    const lists = {};
+    for (const kind of Object.keys(RECORD_SPECS)) lists[kind] = cleanList(kind, s[kind].get(userId) || [], issues);
+    const targetIds = new Set(lists.targets.map((t) => t.id));
+    const sessionIds = new Set(lists.sessions.map((x) => x.id));
+    for (const o of lists.observations) {
+      if (o.targetId && !targetIds.has(o.targetId)) { issues.push(`observation ${o.id}: target ${o.targetId} not found — unassigned`); o.targetId = null; }
+      if (o.sessionId && !sessionIds.has(o.sessionId)) { issues.push(`observation ${o.id}: session ${o.sessionId} not found — unassigned`); o.sessionId = null; }
+    }
+    return { lists, issues: [...new Set(issues)].slice(0, 50) };
+  }
+  const substantiveKey = (row) => {
+    const { id, importedFrom, createdAt, updatedAt, roomId, shared, ...rest } = row;
+    return JSON.stringify(rest);
+  };
+
   // Built-in catalog of real, well-known deep-sky objects (Messier).
   const MESSIER_CATALOG = [
     { id: "M1", name: "Crab Nebula", type: "nebula", constellation: "Taurus", magnitude: 8.4 },
@@ -606,19 +774,23 @@ export default function registerAstronomyActions(registerLensAction) {
   // ── Observing targets ───────────────────────────────────────────────
   registerLensAction("astronomy", "target-add", (ctx, _a, params = {}) => {
     const s = getAstroState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const name = asClean(params.name, 120);
-    if (!name) return { ok: false, error: "target name required" };
-    const target = {
-      id: asId("tgt"), name,
-      type: OBJECT_TYPES.includes(String(params.type).toLowerCase()) ? String(params.type).toLowerCase() : "other",
-      constellation: asClean(params.constellation, 60) || null,
-      magnitude: Number.isFinite(Number(params.magnitude)) ? Number(params.magnitude) : null,
-      ra: asClean(params.ra, 24) || null,
-      dec: asClean(params.dec, 24) || null,
-      catalogId: asClean(params.catalogId, 24) || null,
-      createdAt: asNow(),
-    };
-    asListB(s.targets, asAid(ctx)).push(target);
+    const k = vKeys(params, ["name", "type", "constellation", "magnitude", "ra", "dec", "catalogId"], "target"); if (k.error) return sErr(k.error);
+    const name = vStr(params.name, 120, "Target name", true); if (name.error) return sErr(name.error);
+    const type = vEnum(params.type, OBJECT_TYPES, "Target type"); if (type.error) return sErr(type.error);
+    const constellation = vStr(params.constellation, 60, "Constellation"); if (constellation.error) return sErr(constellation.error);
+    const magnitude = vNum(params.magnitude, -30, 30, "Magnitude"); if (magnitude.error) return sErr(magnitude.error);
+    const ra = vStr(params.ra, 24, "RA"); if (ra.error) return sErr(ra.error);
+    const dec = vStr(params.dec, 24, "Dec"); if (dec.error) return sErr(dec.error);
+    const catalogId = vStr(params.catalogId, 24, "Catalogue id"); if (catalogId.error) return sErr(catalogId.error);
+    const draft = { name: name.value, type: type.value || "other", constellation: constellation.value,
+      magnitude: magnitude.value, ra: ra.value, dec: dec.value, catalogId: catalogId.value };
+    const arr = asListB(s.targets, asAid(ctx));
+    const issues = [];
+    const existing = arr.map((t) => cleanRecord("targets", t, issues)).filter(Boolean)
+      .find((t) => substantiveKey(t) === substantiveKey(draft));
+    if (existing) return { ok: true, result: { target: existing, deduped: true, note: `“${existing.name}” is already a target — no duplicate made.` } };
+    const target = { id: asId("tgt"), ...draft, createdAt: asNow(), importedFrom: null };
+    arr.push(target);
     saveAstroState();
     return { ok: true, result: { target } };
   });
@@ -636,25 +808,37 @@ export default function registerAstronomyActions(registerLensAction) {
 
   registerLensAction("astronomy", "target-update", (ctx, _a, params = {}) => {
     const s = getAstroState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const target = findTarget(s, asAid(ctx), params.id);
+    const k = vKeys(params, ["id", "name", "type", "constellation", "magnitude", "ra", "dec", "catalogId"], "target update"); if (k.error) return sErr(k.error);
+    const id = vId(params.id, "Target id"); if (id.error) return sErr(id.error);
+    const target = findTarget(s, asAid(ctx), id.value);
     if (!target) return { ok: false, error: "target not found" };
-    if (params.name != null) { const n = asClean(params.name, 120); if (n) target.name = n; }
-    if (params.constellation != null) target.constellation = asClean(params.constellation, 60) || null;
-    if (params.magnitude != null) target.magnitude = Number.isFinite(Number(params.magnitude)) ? Number(params.magnitude) : null;
-    if (params.ra != null) target.ra = asClean(params.ra, 24) || null;
-    if (params.dec != null) target.dec = asClean(params.dec, 24) || null;
+    const patch = {};
+    const fields = [["name", () => vStr(params.name, 120, "Target name", true)],
+      ["type", () => vEnum(params.type, OBJECT_TYPES, "Target type", true)],
+      ["constellation", () => vStr(params.constellation, 60, "Constellation")],
+      ["magnitude", () => vNum(params.magnitude, -30, 30, "Magnitude")],
+      ["ra", () => vStr(params.ra, 24, "RA")], ["dec", () => vStr(params.dec, 24, "Dec")],
+      ["catalogId", () => vStr(params.catalogId, 24, "Catalogue id")]];
+    for (const [key, fn] of fields) {if (params[key] !== undefined) {
+      const r = fn(); if (r.error) return sErr(r.error); patch[key] = r.value;
+    }}
+    Object.assign(target, patch, { updatedAt: asNow() });
     saveAstroState();
     return { ok: true, result: { target } };
   });
 
   registerLensAction("astronomy", "target-delete", (ctx, _a, params = {}) => {
     const s = getAstroState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const arr = s.targets.get(asAid(ctx)) || [];
-    const i = arr.findIndex((t) => t.id === params.id);
+    const id = vId(params.id, "Target id"); if (id.error) return sErr(id.error);
+    const userId = asAid(ctx);
+    const arr = s.targets.get(userId) || [];
+    const i = arr.findIndex((t) => isObj(t) && t.id === id.value);
     if (i < 0) return { ok: false, error: "target not found" };
     arr.splice(i, 1);
+    let unassigned = 0;
+    for (const o of s.observations.get(userId) || []) if (isObj(o) && o.targetId === id.value) { o.targetId = null; unassigned++; }
     saveAstroState();
-    return { ok: true, result: { deleted: params.id } };
+    return { ok: true, result: { deleted: id.value, observationsUnassigned: unassigned } };
   });
 
   registerLensAction("astronomy", "target-detail", (ctx, _a, params = {}) => {
@@ -671,25 +855,26 @@ export default function registerAstronomyActions(registerLensAction) {
   // ── Observation log ─────────────────────────────────────────────────
   registerLensAction("astronomy", "observation-log", (ctx, _a, params = {}) => {
     const s = getAstroState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const k = vKeys(params, ["targetId", "sessionId", "date", "equipment", "conditions", "notes", "rating"], "observation"); if (k.error) return sErr(k.error);
     const userId = asAid(ctx);
-    const target = findTarget(s, userId, params.targetId);
+    const tid = vId(params.targetId, "Target id"); if (tid.error) return sErr(tid.error);
+    const target = findTarget(s, userId, tid.value);
     if (!target) return { ok: false, error: "target not found" };
     let sessionId = null;
-    if (params.sessionId) {
-      sessionId = String(params.sessionId);
-      const sessions = s.sessions?.get(userId) || [];
-      if (!sessions.some((ses) => ses.id === sessionId)) return { ok: false, error: "session not found" };
+    if (params.sessionId !== undefined && params.sessionId !== null && params.sessionId !== "") {
+      const sid = vId(params.sessionId, "Session id"); if (sid.error) return sErr(sid.error);
+      sessionId = sid.value;
+      if (!(s.sessions.get(userId) || []).some((ses) => isObj(ses) && ses.id === sessionId)) return { ok: false, error: "session not found" };
     }
-    const obs = {
-      id: asId("obs"), targetId: target.id, targetName: target.name,
-      sessionId,
-      date: asDay(params.date) || asDay(asNow()),
-      equipment: asClean(params.equipment, 120) || null,
-      conditions: asClean(params.conditions, 120) || null,
-      notes: asClean(params.notes, 800) || null,
-      rating: Math.max(0, Math.min(5, Math.round(asNum(params.rating)))),
-      createdAt: asNow(),
-    };
+    const date = vDate(params.date, "Observation date"); if (date.error) return sErr(date.error);
+    const equipment = vStr(params.equipment, 120, "Equipment"); if (equipment.error) return sErr(equipment.error);
+    const conditions = vStr(params.conditions, 120, "Conditions"); if (conditions.error) return sErr(conditions.error);
+    const notes = vStr(params.notes, 800, "Notes"); if (notes.error) return sErr(notes.error);
+    const rating = vNum(params.rating, 0, 5, "Rating", false, true); if (rating.error) return sErr(rating.error);
+    const obs = { id: asId("obs"), targetId: target.id, targetName: asClean(target.name, 120),
+      sessionId, date: date.value || asDay(asNow()), equipment: equipment.value,
+      conditions: conditions.value, notes: notes.value, rating: rating.value ?? 0,
+      createdAt: asNow(), importedFrom: null };
     asListB(s.observations, userId).push(obs);
     saveAstroState();
     return { ok: true, result: { observation: obs } };
@@ -705,29 +890,29 @@ export default function registerAstronomyActions(registerLensAction) {
 
   registerLensAction("astronomy", "observation-delete", (ctx, _a, params = {}) => {
     const s = getAstroState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const id = vId(params.id, "Observation id"); if (id.error) return sErr(id.error);
     const arr = s.observations.get(asAid(ctx)) || [];
-    const i = arr.findIndex((o) => o.id === params.id);
+    const i = arr.findIndex((o) => isObj(o) && o.id === id.value);
     if (i < 0) return { ok: false, error: "observation not found" };
     arr.splice(i, 1);
     saveAstroState();
-    return { ok: true, result: { deleted: params.id } };
+    return { ok: true, result: { deleted: id.value } };
   });
 
   // ── Observing sessions ──────────────────────────────────────────────
   registerLensAction("astronomy", "session-create", (ctx, _a, params = {}) => {
     const s = getAstroState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const session = {
-      id: asId("ses"),
-      date: asDay(params.date) || asDay(asNow()),
-      location: asClean(params.location, 120) || null,
-      bortle: Math.max(1, Math.min(9, Math.round(asNum(params.bortle, 5)))),
-      seeing: ["excellent", "good", "average", "poor"].includes(String(params.seeing).toLowerCase())
-        ? String(params.seeing).toLowerCase() : "average",
-      transparency: ["excellent", "good", "average", "poor"].includes(String(params.transparency).toLowerCase())
-        ? String(params.transparency).toLowerCase() : "average",
-      notes: asClean(params.notes, 500) || null,
-      createdAt: asNow(),
-    };
+    const k = vKeys(params, ["date", "location", "bortle", "seeing", "transparency", "notes"], "session"); if (k.error) return sErr(k.error);
+    const date = vDate(params.date, "Session date"); if (date.error) return sErr(date.error);
+    const location = vStr(params.location, 120, "Location"); if (location.error) return sErr(location.error);
+    const bortle = vNum(params.bortle, 1, 9, "Bortle class", false, true); if (bortle.error) return sErr(bortle.error);
+    const seeing = vEnum(params.seeing, SEEING, "Seeing"); if (seeing.error) return sErr(seeing.error);
+    const transparency = vEnum(params.transparency, SEEING, "Transparency"); if (transparency.error) return sErr(transparency.error);
+    const notes = vStr(params.notes, 500, "Notes"); if (notes.error) return sErr(notes.error);
+    const session = { id: asId("ses"), date: date.value || asDay(asNow()), location: location.value,
+      bortle: bortle.value ?? 5, seeing: seeing.value || "average",
+      transparency: transparency.value || "average", notes: notes.value,
+      roomId: null, shared: null, createdAt: asNow(), importedFrom: null };
     asListB(s.sessions, asAid(ctx)).push(session);
     saveAstroState();
     return { ok: true, result: { session } };
@@ -745,12 +930,16 @@ export default function registerAstronomyActions(registerLensAction) {
 
   registerLensAction("astronomy", "session-delete", (ctx, _a, params = {}) => {
     const s = getAstroState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const arr = asListB(s.sessions, asAid(ctx));
-    const i = arr.findIndex((ses) => ses.id === params.id);
+    const id = vId(params.id, "Session id"); if (id.error) return sErr(id.error);
+    const userId = asAid(ctx);
+    const arr = asListB(s.sessions, userId);
+    const i = arr.findIndex((ses) => isObj(ses) && ses.id === id.value);
     if (i < 0) return { ok: false, error: "session not found" };
     arr.splice(i, 1);
+    let unassigned = 0;
+    for (const o of s.observations.get(userId) || []) if (isObj(o) && o.sessionId === id.value) { o.sessionId = null; unassigned++; }
     saveAstroState();
-    return { ok: true, result: { deleted: params.id } };
+    return { ok: true, result: { deleted: id.value, observationsUnassigned: unassigned } };
   });
 
   // FIX-astronomy-008: sessions could be created and deleted but never
@@ -763,29 +952,22 @@ export default function registerAstronomyActions(registerLensAction) {
   // rewrite a stored "excellent" on a typo.
   registerLensAction("astronomy", "session-update", (ctx, _a, params = {}) => {
     const s = getAstroState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const k = vKeys(params, ["id", "date", "location", "bortle", "seeing", "transparency", "notes"], "session update"); if (k.error) return sErr(k.error);
+    const id = vId(params.id, "Session id"); if (id.error) return sErr(id.error);
     const arr = s.sessions.get(asAid(ctx)) || [];
-    const ses = arr.find((x) => x.id === params.id);
+    const ses = arr.find((x) => isObj(x) && x.id === id.value);
     if (!ses) return { ok: false, error: "session not found" };
-    if (params.date !== undefined) {
-      const d = asDay(params.date);
-      if (!d) return { ok: false, error: "invalid date" };
-      ses.date = d;
-    }
-    if (params.location !== undefined) ses.location = asClean(params.location, 120) || null;
-    if (params.bortle !== undefined && params.bortle !== null && params.bortle !== "") {
-      ses.bortle = Math.max(1, Math.min(9, Math.round(asNum(params.bortle, ses.bortle))));
-    }
-    for (const k of ["seeing", "transparency"]) {
-      if (params[k] !== undefined) {
-        const v = String(params[k]).toLowerCase();
-        if (!["excellent", "good", "average", "poor"].includes(v)) {
-          return { ok: false, error: `invalid ${k}` };
-        }
-        ses[k] = v;
-      }
-    }
-    if (params.notes !== undefined) ses.notes = asClean(params.notes, 500) || null;
-    ses.updatedAt = asNow();
+    const patch = {};
+    const fields = [["date", () => vDate(params.date, "Session date", true)],
+      ["location", () => vStr(params.location, 120, "Location")],
+      ["bortle", () => vNum(params.bortle, 1, 9, "Bortle class", true, true)],
+      ["seeing", () => vEnum(params.seeing, SEEING, "Seeing", true)],
+      ["transparency", () => vEnum(params.transparency, SEEING, "Transparency", true)],
+      ["notes", () => vStr(params.notes, 500, "Notes")]];
+    for (const [key, fn] of fields) {if (params[key] !== undefined) {
+      const r = fn(); if (r.error) return sErr(r.error); patch[key] = r.value;
+    }}
+    Object.assign(ses, patch, { updatedAt: asNow() });
     saveAstroState();
     return { ok: true, result: { session: ses } };
   });
@@ -1067,18 +1249,20 @@ export default function registerAstronomyActions(registerLensAction) {
   // ── Equipment ───────────────────────────────────────────────────────
   registerLensAction("astronomy", "equipment-add", (ctx, _a, params = {}) => {
     const s = getAstroState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const name = asClean(params.name, 120);
-    if (!name) return { ok: false, error: "equipment name required" };
-    const item = {
-      id: asId("eq"), name,
-      kind: ["telescope", "eyepiece", "camera", "binoculars", "mount", "filter", "other"]
-        .includes(String(params.kind).toLowerCase()) ? String(params.kind).toLowerCase() : "telescope",
-      specs: asClean(params.specs, 200) || null,
-      aperture: Number.isFinite(Number(params.aperture)) ? Number(params.aperture) : null,
-      focalLength: Number.isFinite(Number(params.focalLength)) ? Number(params.focalLength) : null,
-      createdAt: asNow(),
-    };
-    asListB(s.equipment, asAid(ctx)).push(item);
+    const k = vKeys(params, ["name", "kind", "specs", "aperture", "focalLength"], "equipment"); if (k.error) return sErr(k.error);
+    const name = vStr(params.name, 120, "Equipment name", true); if (name.error) return sErr(name.error);
+    const kind = vEnum(params.kind, EQUIP_KINDS, "Equipment kind"); if (kind.error) return sErr(kind.error);
+    const specs = vStr(params.specs, 200, "Specs"); if (specs.error) return sErr(specs.error);
+    const aperture = vNum(params.aperture, 0, 100000, "Aperture"); if (aperture.error) return sErr(aperture.error);
+    const focalLength = vNum(params.focalLength, 0, 1000000, "Focal length"); if (focalLength.error) return sErr(focalLength.error);
+    const draft = { name: name.value, kind: kind.value || "telescope", specs: specs.value,
+      aperture: aperture.value, focalLength: focalLength.value };
+    const arr = asListB(s.equipment, asAid(ctx));
+    const existing = arr.map((t) => cleanRecord("equipment", t, [])).filter(Boolean)
+      .find((t) => substantiveKey(t) === substantiveKey(draft));
+    if (existing) return { ok: true, result: { equipment: existing, deduped: true, note: `“${existing.name}” is already recorded — no duplicate made.` } };
+    const item = { id: asId("eq"), ...draft, createdAt: asNow(), importedFrom: null };
+    arr.push(item);
     saveAstroState();
     return { ok: true, result: { equipment: item } };
   });
@@ -1090,28 +1274,31 @@ export default function registerAstronomyActions(registerLensAction) {
 
   registerLensAction("astronomy", "equipment-delete", (ctx, _a, params = {}) => {
     const s = getAstroState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const id = vId(params.id, "Equipment id"); if (id.error) return sErr(id.error);
     const arr = s.equipment.get(asAid(ctx)) || [];
-    const i = arr.findIndex((e) => e.id === params.id);
+    const i = arr.findIndex((e) => isObj(e) && e.id === id.value);
     if (i < 0) return { ok: false, error: "equipment not found" };
     arr.splice(i, 1);
     saveAstroState();
-    return { ok: true, result: { deleted: params.id } };
+    return { ok: true, result: { deleted: id.value } };
   });
 
   // ── Wishlist ────────────────────────────────────────────────────────
   registerLensAction("astronomy", "wishlist-add", (ctx, _a, params = {}) => {
     const s = getAstroState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const name = asClean(params.name, 120);
-    if (!name) return { ok: false, error: "object name required" };
-    const entry = {
-      id: asId("wl"), name,
-      type: OBJECT_TYPES.includes(String(params.type).toLowerCase()) ? String(params.type).toLowerCase() : "other",
-      constellation: asClean(params.constellation, 60) || null,
-      priority: ["high", "medium", "low"].includes(String(params.priority).toLowerCase())
-        ? String(params.priority).toLowerCase() : "medium",
-      createdAt: asNow(),
-    };
-    asListB(s.wishlist, asAid(ctx)).push(entry);
+    const k = vKeys(params, ["name", "type", "constellation", "priority"], "wishlist entry"); if (k.error) return sErr(k.error);
+    const name = vStr(params.name, 120, "Object name", true); if (name.error) return sErr(name.error);
+    const type = vEnum(params.type, OBJECT_TYPES, "Object type"); if (type.error) return sErr(type.error);
+    const constellation = vStr(params.constellation, 60, "Constellation"); if (constellation.error) return sErr(constellation.error);
+    const priority = vEnum(params.priority, ["high", "medium", "low"], "Priority"); if (priority.error) return sErr(priority.error);
+    const draft = { name: name.value, type: type.value || "other", constellation: constellation.value,
+      priority: priority.value || "medium" };
+    const arr = asListB(s.wishlist, asAid(ctx));
+    const existing = arr.map((t) => cleanRecord("wishlist", t, [])).filter(Boolean)
+      .find((t) => substantiveKey(t) === substantiveKey(draft));
+    if (existing) return { ok: true, result: { entry: existing, deduped: true, note: `“${existing.name}” is already on the wishlist — no duplicate made.` } };
+    const entry = { id: asId("wl"), ...draft, createdAt: asNow(), importedFrom: null };
+    arr.push(entry);
     saveAstroState();
     return { ok: true, result: { entry } };
   });
@@ -1129,29 +1316,30 @@ export default function registerAstronomyActions(registerLensAction) {
 
   registerLensAction("astronomy", "wishlist-remove", (ctx, _a, params = {}) => {
     const s = getAstroState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const id = vId(params.id, "Wishlist entry id"); if (id.error) return sErr(id.error);
     const arr = s.wishlist.get(asAid(ctx)) || [];
-    const i = arr.findIndex((w) => w.id === params.id);
+    const i = arr.findIndex((e) => isObj(e) && e.id === id.value);
     if (i < 0) return { ok: false, error: "wishlist entry not found" };
     arr.splice(i, 1);
     saveAstroState();
-    return { ok: true, result: { deleted: params.id } };
+    return { ok: true, result: { deleted: id.value } };
   });
 
   // ── Astronomical events ─────────────────────────────────────────────
   registerLensAction("astronomy", "event-add", (ctx, _a, params = {}) => {
     const s = getAstroState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const name = asClean(params.name, 120);
-    if (!name) return { ok: false, error: "event name required" };
-    const date = asDay(params.date);
-    if (!date) return { ok: false, error: "date required" };
-    const event = {
-      id: asId("evt"), name, date,
-      kind: ["eclipse", "meteor_shower", "conjunction", "opposition", "transit", "comet", "other"]
-        .includes(String(params.kind).toLowerCase()) ? String(params.kind).toLowerCase() : "other",
-      notes: asClean(params.notes, 400) || null,
-      createdAt: asNow(),
-    };
-    asListB(s.events, asAid(ctx)).push(event);
+    const k = vKeys(params, ["name", "date", "kind", "notes"], "event"); if (k.error) return sErr(k.error);
+    const name = vStr(params.name, 120, "Event name", true); if (name.error) return sErr(name.error);
+    const date = vDate(params.date, "Event date", true); if (date.error) return sErr(date.error);
+    const kind = vEnum(params.kind, EVENT_KINDS, "Event kind"); if (kind.error) return sErr(kind.error);
+    const notes = vStr(params.notes, 400, "Notes"); if (notes.error) return sErr(notes.error);
+    const draft = { name: name.value, date: date.value, kind: kind.value || "other", notes: notes.value };
+    const arr = asListB(s.events, asAid(ctx));
+    const existing = arr.map((t) => cleanRecord("events", t, [])).filter(Boolean)
+      .find((t) => substantiveKey(t) === substantiveKey(draft));
+    if (existing) return { ok: true, result: { event: existing, deduped: true, note: `“${existing.name}” is already recorded for ${existing.date} — no duplicate made.` } };
+    const event = { id: asId("evt"), ...draft, createdAt: asNow(), importedFrom: null };
+    arr.push(event);
     saveAstroState();
     return { ok: true, result: { event } };
   });
@@ -1174,12 +1362,13 @@ export default function registerAstronomyActions(registerLensAction) {
 
   registerLensAction("astronomy", "event-delete", (ctx, _a, params = {}) => {
     const s = getAstroState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const id = vId(params.id, "Event id"); if (id.error) return sErr(id.error);
     const arr = s.events.get(asAid(ctx)) || [];
-    const i = arr.findIndex((e) => e.id === params.id);
+    const i = arr.findIndex((e) => isObj(e) && e.id === id.value);
     if (i < 0) return { ok: false, error: "event not found" };
     arr.splice(i, 1);
     saveAstroState();
-    return { ok: true, result: { deleted: params.id } };
+    return { ok: true, result: { deleted: id.value } };
   });
 
   // ── Built-in Messier catalog ────────────────────────────────────────
@@ -1196,15 +1385,17 @@ export default function registerAstronomyActions(registerLensAction) {
 
   registerLensAction("astronomy", "catalog-import", (ctx, _a, params = {}) => {
     const s = getAstroState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const entry = MESSIER_CATALOG.find((r) => r.id === asClean(params.catalogId, 24));
+    const cid = vStr(params.catalogId, 24, "Catalogue id", true); if (cid.error) return sErr(cid.error);
+    const entry = MESSIER_CATALOG.find((r) => r.id === cid.value);
     if (!entry) return { ok: false, error: "catalog object not found" };
-    const target = {
-      id: asId("tgt"), name: `${entry.id} — ${entry.name}`,
+    const arr = asListB(s.targets, asAid(ctx));
+    const existing = arr.find((t) => isObj(t) && t.catalogId === entry.id);
+    if (existing) return { ok: true, result: { target: existing, deduped: true, note: `“${entry.id} — ${entry.name}” is already a target — no duplicate made.` } };
+    const target = { id: asId("tgt"), name: `${entry.id} — ${entry.name}`,
       type: entry.type, constellation: entry.constellation,
       magnitude: entry.magnitude, ra: null, dec: null,
-      catalogId: entry.id, createdAt: asNow(),
-    };
-    asListB(s.targets, asAid(ctx)).push(target);
+      catalogId: entry.id, createdAt: asNow(), importedFrom: null };
+    arr.push(target);
     saveAstroState();
     return { ok: true, result: { target } };
   });
@@ -1270,14 +1461,22 @@ export default function registerAstronomyActions(registerLensAction) {
   // ─────────────────────────────────────────────────────────────────────
 
   function parseObserver(params) {
-    const lat = asNum(params.latitude, NaN);
-    const lon = asNum(params.longitude, NaN);
+    // Read-only compute macros keep the fail-closed clamp envelope;
+    // writes/slews use strictObserver below (no coercion, no clamp).
+    const lat = asNum(params?.latitude, NaN);
+    const lon = asNum(params?.longitude, NaN);
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
-    return {
-      latitude: Math.max(-90, Math.min(90, lat)),
-      longitude: Math.max(-180, Math.min(180, lon)),
-    };
+    return { latitude: Math.max(-90, Math.min(90, lat)),
+      longitude: Math.max(-180, Math.min(180, lon)) };
   }
+  function strictObserver(params) {
+    const lat = params?.latitude, lon = params?.longitude;
+    if (typeof lat !== "number" || typeof lon !== "number"
+      || !Number.isFinite(lat) || !Number.isFinite(lon)
+      || lat < -90 || lat > 90 || lon < -180 || lon > 180) return null;
+    return { latitude: lat, longitude: lon };
+  }
+  const observerSupplied = (params) => params?.latitude !== undefined || params?.longitude !== undefined;
   function parseWhen(params) {
     if (params.when) {
       const d = new Date(String(params.when));
@@ -1285,6 +1484,9 @@ export default function registerAstronomyActions(registerLensAction) {
     }
     return new Date();
   }
+  const whenValid = (params) => params?.when === undefined
+    || (typeof params.when === "string" && params.when.length <= 64
+      && !Number.isNaN(new Date(params.when).getTime()));
 
   /**
    * sky-chart — interactive real-time sky chart: returns alt/az for every
@@ -1537,6 +1739,99 @@ export default function registerAstronomyActions(registerLensAction) {
     }
     return s;
   }
+  // Legacy mount/queue clone-reconcile (AUDIT-19 P2-3): junk profiles
+  // and commands are dropped + named, never boarded raw or slewed to;
+  // stored rows stay byte-preserved until an explicit write.
+  const MOUNT_PROTOCOLS = ["indi", "ascom", "lx200", "stellarium"];
+  const GOTO_STATUSES = ["queued", "unpointed", "no-mount", "slewing", "completed", "failed", "cancelled"];
+  function cleanMount(raw, issues) {
+    if (raw === undefined || raw === null) return null;
+    if (!isObj(raw)) { issues.push("mount profile ignored: not an object — no valid mount profile"); return null; }
+    for (const k of Object.keys(raw))
+      {if (!["name", "protocol", "host", "port", "updatedAt"].includes(k))
+        {issues.push(`mount profile: unknown field ${k} dropped`);}}
+    const proto = vEnum(raw.protocol, MOUNT_PROTOCOLS, "Mount protocol", true);
+    const name = vStr(raw.name, 80, "Mount name");
+    const host = vStr(raw.host, 120, "Mount host");
+    const port = vNum(raw.port, 1, 65535, "Mount port", false, true);
+    const bad = [proto, name, host, port].find((r) => r.error);
+    if (bad) { issues.push(`mount profile ignored: ${bad.error} No valid mount profile.`); return null; }
+    if (!name.value) issues.push("mount profile: name missing — shown as “My Mount”");
+    if (!host.value) issues.push("mount profile: host missing — shown as localhost");
+    if (port.value === null) issues.push("mount profile: port missing — shown as the protocol default");
+    const mount = { name: name.value || "My Mount", protocol: proto.value,
+      host: host.value || "localhost",
+      port: port.value ?? (proto.value === "indi" ? 7624 : 11880) };
+    if (typeof raw.updatedAt === "string" && raw.updatedAt.length <= 64) mount.updatedAt = raw.updatedAt;
+    else if (raw.updatedAt !== undefined && raw.updatedAt !== null)
+      {issues.push("mount profile: updatedAt dropped (must be short text)");}
+    return mount;
+  }
+  function cleanQueue(raw, issues) {
+    if (raw === undefined || raw === null) return [];
+    if (!Array.isArray(raw)) { issues.push("goto queue ignored: not a list — no commands shown"); return []; }
+    if (raw.length > 500) issues.push(`goto queue has ${raw.length} rows, over the 500 cap`);
+    const seen = new Set(); const out = [];
+    for (const cmd of raw.slice(0, 500)) {
+      if (!isObj(cmd)) { issues.push("goto command skipped: not an object"); continue; }
+      const id = vId(cmd.id, "Command id");
+      const targetName = vStr(cmd.targetName, 120, "Target name", true);
+      const ra = vNum(cmd.ra, 0, 360, "RA (degrees)", true);
+      const dec = vNum(cmd.dec, -90, 90, "Dec (degrees)", true);
+      const status = vEnum(cmd.status, GOTO_STATUSES, "Command status", true);
+      const protocol = cmd.protocol === null || cmd.protocol === undefined
+        ? { value: null } : vEnum(cmd.protocol, MOUNT_PROTOCOLS, "Mount protocol", true);
+      const bad = [id, targetName, ra, dec, status, protocol].find((r) => r.error);
+      if (bad) { issues.push(`goto command ${cmd.id || "?"} skipped: ${bad.error}`); continue; }
+      if (seen.has(id.value)) { issues.push(`goto command ${id.value}: duplicate id skipped`); continue; }
+      let altAz = null;
+      if (cmd.altAz !== null && cmd.altAz !== undefined) {
+        if (isObj(cmd.altAz) && typeof cmd.altAz.altitude === "number" && Number.isFinite(cmd.altAz.altitude)
+          && cmd.altAz.altitude >= -90 && cmd.altAz.altitude <= 90
+          && typeof cmd.altAz.azimuth === "number" && Number.isFinite(cmd.altAz.azimuth)) {
+          altAz = { altitude: Math.round(cmd.altAz.altitude * 100) / 100,
+            azimuth: Math.round((((cmd.altAz.azimuth % 360) + 360) % 360) * 10) / 10 % 360 };
+        } else issues.push(`goto command ${id.value}: altAz dropped (not a valid altitude/azimuth)`);
+      }
+      const clean = { id: id.value, targetName: targetName.value,
+        ra: Math.round(ra.value * 1000) / 1000, dec: Math.round(dec.value * 1000) / 1000,
+        altAz, protocol: protocol.value, status: status.value,
+        belowHorizon: typeof cmd.belowHorizon === "boolean" ? cmd.belowHorizon : null,
+        createdAt: typeof cmd.createdAt === "string" && cmd.createdAt.length <= 64 ? cmd.createdAt : null };
+      if (typeof cmd.sunSeparationDeg === "number" && Number.isFinite(cmd.sunSeparationDeg))
+        {clean.sunSeparationDeg = Math.round(cmd.sunSeparationDeg * 10) / 10;}
+      if (typeof cmd.updatedAt === "string" && cmd.updatedAt.length <= 64) clean.updatedAt = cmd.updatedAt;
+      seen.add(id.value); out.push(clean);
+    }
+    return out;
+  }
+  function reconciledGoto(s, userId) {
+    const issues = [];
+    const mount = cleanMount(s.gotoMounts.get(userId), issues);
+    const queue = cleanQueue(s.gotoQueue.get(userId), issues);
+    return { mount, queue, issues };
+  }
+  function writableQueue(s, userId) {
+    // A write may replace a non-list legacy queue; list rows (even
+    // junk entries) are preserved until an explicit clear/update.
+    if (!Array.isArray(s.gotoQueue.get(userId))) s.gotoQueue.set(userId, []);
+    return s.gotoQueue.get(userId);
+  }
+  // Pointing recheck at server now (AUDIT-19 P2-2): Sun guard first
+  // (holds with no observer), then observer required, then horizon.
+  function pointingRefusal(name, ra, dec, params) {
+    const obs = strictObserver(params);
+    const sun = sunRefusal(name, ra, dec, obs, new Date());
+    if (sun) return { refusal: sun };
+    if (!obs) {return { refusal: { ok: false, error: "observer_required",
+      message: `Refused: an observer location (latitude/longitude) is required before ${name} can be pointed at — altitude is computed for your sky at server time, never assumed. Nothing moved.` } };}
+    const h = equatorialToHorizontal(ra, dec, obs.latitude, obs.longitude, new Date());
+    const altAz = { altitude: Math.round(h.altitude * 100) / 100,
+      azimuth: Math.round((((h.azimuth % 360) + 360) % 360) * 10) / 10 % 360 };
+    if (h.altitude <= 0) {return { refusal: { ok: false, error: "below_horizon",
+      message: `Refused: ${name} is below the horizon (${altAz.altitude}°) at server time — nothing queued or moved.` } };}
+    return { obs, altAz, sunSeparationDeg: Math.round(sunSeparation(ra, dec, new Date()) * 10) / 10 };
+  }
 
   /**
    * goto-mount-set — register/update the telescope mount profile (driver
@@ -1544,113 +1839,150 @@ export default function registerAstronomyActions(registerLensAction) {
    */
   registerLensAction("astronomy", "goto-mount-set", (ctx, _a, params = {}) => {
     const s = getGotoState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const protocol = ["indi", "ascom", "lx200", "stellarium"].includes(String(params.protocol).toLowerCase())
-      ? String(params.protocol).toLowerCase() : "indi";
-    const mount = {
-      name: asClean(params.name, 80) || "My Mount",
-      protocol,
-      host: asClean(params.host, 120) || "localhost",
-      port: Math.max(1, Math.min(65535, Math.round(asNum(params.port, protocol === "indi" ? 7624 : 11880)))),
-      updatedAt: asNow(),
-    };
+    const k = vKeys(params, ["name", "protocol", "host", "port"], "mount profile"); if (k.error) return sErr(k.error);
+    const protocol = vEnum(params.protocol, ["indi", "ascom", "lx200", "stellarium"], "Mount protocol"); if (protocol.error) return sErr(protocol.error);
+    const name = vStr(params.name, 80, "Mount name"); if (name.error) return sErr(name.error);
+    const host = vStr(params.host, 120, "Mount host"); if (host.error) return sErr(host.error);
+    const port = vNum(params.port, 1, 65535, "Mount port", false, true); if (port.error) return sErr(port.error);
+    const proto = protocol.value || "indi";
+    const mount = { name: name.value || "My Mount", protocol: proto,
+      host: host.value || "localhost",
+      port: port.value ?? (proto === "indi" ? 7624 : 11880), updatedAt: asNow() };
     s.gotoMounts.set(asAid(ctx), mount);
     saveAstroState();
-    return { ok: true, result: { mount } };
+    return { ok: true, result: { mount, mountConnected: false,
+      note: "Mount profile saved only — no hardware was contacted or verified." } };
   });
 
   /**
-   * goto-mount-get — read the configured mount profile.
+   * goto-mount-get — read the configured mount profile (reconciled:
+   * a legacy junk profile reads as no valid mount, named).
    */
   registerLensAction("astronomy", "goto-mount-get", (ctx, _a, _params = {}) => {
     const s = getGotoState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    return { ok: true, result: { mount: s.gotoMounts.get(asAid(ctx)) || null } };
+    const { mount, issues } = reconciledGoto(s, asAid(ctx));
+    return { ok: true, result: { mount, legacyReconciled: issues } };
   });
 
   /**
-   * goto-command — enqueue a slew command for a target. Resolves alt/az
-   * from RA/Dec when observer coords are supplied so the mount driver gets
-   * pointing data. params: { targetName, ra, dec, latitude?, longitude? }
+   * goto-command — record a slew command for a target at server time.
+   * Queued only with observer + horizon/Sun pass + a valid mount
+   * profile; without an observer it is explicitly unpointed, never
+   * queued (AUDIT-19 P2-2). params: { targetName, ra, dec, latitude?, longitude? }
    */
   registerLensAction("astronomy", "goto-command", (ctx, _a, params = {}) => {
   try {
     const s = getGotoState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const targetName = asClean(params.targetName, 120);
-    if (!targetName) return { ok: false, error: "targetName required" };
-    const ra = asNum(params.ra, NaN);
-    const dec = asNum(params.dec, NaN);
-    if (!Number.isFinite(ra) || !Number.isFinite(dec)) {
-      return { ok: false, error: "ra and dec (degrees) required" };
-    }
-    const mount = s.gotoMounts.get(asAid(ctx)) || null;
-    let altAz = null;
-    const obs = parseObserver(params);
-    const refused = sunRefusal(targetName, ra, dec, obs);
-    if (refused) return refused;
+    if (params?.when !== undefined)
+      {return sErr("A slew command is for server time now — a client-supplied when is refused. Use the dome board to plan a future sky.");}
+    const k = vKeys(params, ["targetName", "ra", "dec", "latitude", "longitude"], "goto command"); if (k.error) return sErr(k.error);
+    const targetName = vStr(params.targetName, 120, "Target name", true); if (targetName.error) return sErr(targetName.error);
+    const ra = vNum(params.ra, 0, 360, "RA (degrees)", true); if (ra.error) return sErr(ra.error);
+    const dec = vNum(params.dec, -90, 90, "Dec (degrees)", true); if (dec.error) return sErr(dec.error);
+    if (observerSupplied(params) && !strictObserver(params))
+      {return sErr("Latitude must be a number between -90 and 90 and longitude between -180 and 180.");}
+    if (targetName.value.toLowerCase() === "sun")
+      {return { ok: false, error: "sun_guard", message: "Refused: never slew to the Sun. Nothing queued." };}
+    const userId = asAid(ctx);
+    const { mount, issues: legacyReconciled } = reconciledGoto(s, userId);
+    const obs = strictObserver(params);
+    let altAz = null; let sunSep = null;
     if (obs) {
-      const h = equatorialToHorizontal(ra, dec, obs.latitude, obs.longitude, new Date());
-      altAz = { altitude: Math.round(h.altitude * 100) / 100, azimuth: Math.round(h.azimuth * 100) / 100 };
+      const check = pointingRefusal(targetName.value, ra.value, dec.value, params);
+      if (check.refusal) return check.refusal;
+      altAz = check.altAz; sunSep = check.sunSeparationDeg;
+    } else {
+      const refused = sunRefusal(targetName.value, ra.value, dec.value, null, new Date());
+      if (refused) return refused;
     }
-    const cmd = {
-      id: asId("goto"),
-      targetName,
-      ra: Math.round(ra * 1000) / 1000,
-      dec: Math.round(dec * 1000) / 1000,
-      altAz,
-      protocol: mount ? mount.protocol : null,
-      status: mount ? "queued" : "no-mount",
-      belowHorizon: altAz ? altAz.altitude <= 0 : null,
-      createdAt: asNow(),
-    };
-    asListB(s.gotoQueue, asAid(ctx)).push(cmd);
+    const status = !obs ? (mount ? "unpointed" : "no-mount") : (mount ? "queued" : "no-mount");
+    const cmd = { id: asId("goto"), targetName: targetName.value,
+      ra: Math.round(ra.value * 1000) / 1000, dec: Math.round(dec.value * 1000) / 1000,
+      altAz, protocol: mount ? mount.protocol : null, status,
+      belowHorizon: altAz ? false : null,
+      ...(sunSep !== null ? { sunSeparationDeg: sunSep } : {}), createdAt: asNow() };
+    writableQueue(s, userId).push(cmd);
     saveAstroState();
-    return { ok: true, result: { command: cmd, mountConnected: !!mount } };
+    return { ok: true, result: { command: cmd, mountConnected: false, mountProfileSaved: !!mount, legacyReconciled,
+      note: status === "queued"
+        ? "Queued for the saved mount profile — driver connection not verified, nothing has moved."
+        : status === "unpointed"
+          ? "Recorded as unpointed — no observer location supplied, so altitude was not computed and nothing is queued. Supply latitude/longitude to point it."
+          : "No valid mount profile saved — recorded as no-mount, nothing queued to hardware." } };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
 
   /**
-   * goto-queue — list slew commands, newest first.
+   * goto-queue — list slew commands, newest first (reconciled).
    */
   registerLensAction("astronomy", "goto-queue", (ctx, _a, _params = {}) => {
     const s = getGotoState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const queue = [...(s.gotoQueue.get(asAid(ctx)) || [])].sort(
-      (a, b) => String(b.createdAt).localeCompare(String(a.createdAt)),
+    const { queue: cleaned, issues } = reconciledGoto(s, asAid(ctx));
+    const queue = [...cleaned].sort(
+      (a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")),
     );
-    return { ok: true, result: { queue, count: queue.length } };
+    return { ok: true, result: { queue, count: queue.length, legacyReconciled: issues } };
   });
 
   /**
-   * goto-command-update — mark a queued command slewed/failed/cleared.
+   * goto-command-update — mark a command slewing/completed/failed/
+   * cancelled/queued. Pointing transitions (queued/slewing/completed)
+   * recheck Sun + observer + horizon at server now and need a valid
+   * mount profile; failed/cancelled never need an observer.
    */
   registerLensAction("astronomy", "goto-command-update", (ctx, _a, params = {}) => {
     const s = getGotoState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const arr = s.gotoQueue.get(asAid(ctx)) || [];
-    const cmd = arr.find((c) => c.id === params.id);
-    if (!cmd) return { ok: false, error: "command not found" };
-    const status = ["queued", "slewing", "completed", "failed", "cancelled"]
-      .includes(String(params.status).toLowerCase()) ? String(params.status).toLowerCase() : cmd.status;
-    // The Sun moves: a target that was safe when it was queued may not be now.
-    if (status === "slewing" || (status === "queued" && cmd.status !== "queued")) {
-      const refused = sunRefusal(cmd.targetName, cmd.ra, cmd.dec, parseObserver(params));
-      if (refused) return refused;
+    if (params?.when !== undefined)
+      {return sErr("A slew command is for server time now — a client-supplied when is refused.");}
+    const k = vKeys(params, ["id", "status", "latitude", "longitude"], "goto command update"); if (k.error) return sErr(k.error);
+    const id = vId(params.id, "Command id"); if (id.error) return sErr(id.error);
+    const status = vEnum(params.status, ["queued", "slewing", "completed", "failed", "cancelled"], "Command status", true);
+    if (status.error) return sErr(status.error);
+    if (observerSupplied(params) && !strictObserver(params))
+      {return sErr("Latitude must be a number between -90 and 90 and longitude between -180 and 180.");}
+    const userId = asAid(ctx);
+    const { mount, queue: cleaned, issues: legacyReconciled } = reconciledGoto(s, userId);
+    const clean = cleaned.find((c) => c.id === id.value);
+    if (!clean) {return { ok: false, error: "command not found",
+      message: "That command is not in the reconciled queue — it may be a legacy row that could not be read safely. Nothing was changed." };}
+    let check = null;
+    if (["queued", "slewing", "completed"].includes(status.value)
+      && clean.targetName.toLowerCase() === "sun")
+      {return { ok: false, error: "sun_guard", message: "Refused: never slew to the Sun. Nothing was changed." };}
+    if (["queued", "slewing", "completed"].includes(status.value)) {
+      check = pointingRefusal(clean.targetName, clean.ra, clean.dec, params);
+      if (check.refusal) return check.refusal;
+      if (!mount) {return { ok: false, error: "no_mount",
+        message: "No mount profile saved — a command cannot be queued, slewing or completed without one. Nothing was changed." };}
     }
-    cmd.status = status;
+    const arr = writableQueue(s, userId);
+    const cmd = arr.find((c) => isObj(c) && c.id === id.value);
+    if (!cmd) return { ok: false, error: "command not found" };
+    cmd.status = status.value;
+    if (check) {
+      cmd.altAz = check.altAz; cmd.belowHorizon = false;
+      cmd.sunSeparationDeg = check.sunSeparationDeg; cmd.protocol = mount.protocol;
+    }
     cmd.updatedAt = asNow();
     saveAstroState();
-    return { ok: true, result: { command: cmd } };
+    const { queue: after } = reconciledGoto(s, userId);
+    return { ok: true, result: { command: after.find((c) => c.id === id.value) || cmd,
+      mountConnected: false, legacyReconciled } };
   });
 
   /**
-   * goto-clear — remove all completed/cancelled commands from the queue.
+   * goto-clear — remove all completed/cancelled commands from the
+   * reconciled queue (explicit write; legacy junk rows drop, named).
    */
   registerLensAction("astronomy", "goto-clear", (ctx, _a, _params = {}) => {
     const s = getGotoState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = asAid(ctx);
-    const arr = s.gotoQueue.get(userId) || [];
-    const kept = arr.filter((c) => c.status !== "completed" && c.status !== "cancelled");
-    const removed = arr.length - kept.length;
+    const { queue: cleaned, issues } = reconciledGoto(s, userId);
+    const kept = cleaned.filter((c) => c.status !== "completed" && c.status !== "cancelled");
+    const removed = cleaned.length - kept.length;
     s.gotoQueue.set(userId, kept);
     saveAstroState();
-    return { ok: true, result: { removed, remaining: kept.length } };
+    return { ok: true, result: { removed, remaining: kept.length, legacyReconciled: issues } };
   });
 
   /**
@@ -1705,4 +2037,434 @@ export default function registerAstronomyActions(registerLensAction) {
     };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
+  // ─── The Dome board (approved look 2026-12-22 08:57 ET) ─────────
+  // Dome dial rotates to the server-computed azimuth (normalised
+  // 0–360, never negative); slit opens only when the selected
+  // target is above the horizon. Below-horizon and Sun-proximity
+  // refusals keep the slit shut with the reason. No location is
+  // invented: without observer coords the board says so. Mount
+  // profile is a saved profile only — never claimed connected.
+  const domeNormAz = (az) => Math.round((((az % 360) + 360) % 360) * 10) / 10 % 360;
+  function domeSeparation(ra1, dec1, ra2, dec2) {
+    const a1 = dec1 * DEG, a2 = dec2 * DEG, dra = (ra1 - ra2) * DEG;
+    return Math.acos(Math.max(-1, Math.min(1,
+      Math.sin(a1) * Math.sin(a2) + Math.cos(a1) * Math.cos(a2) * Math.cos(dra)))) * RAD;
+  }
+  function domeObjects(obs, when) {
+    const sun = sunEquatorial(when);
+    const out = [];
+    const push = (name, kind, eq, extra = {}) => {
+      if (!eq) return;
+      const h = equatorialToHorizontal(eq.ra, eq.dec, obs.latitude, obs.longitude, when);
+      out.push({
+        name, kind, ra: Math.round(eq.ra * 1000) / 1000, dec: Math.round(eq.dec * 1000) / 1000,
+        altitude: Math.round(h.altitude * 10) / 10,
+        azimuth: domeNormAz(h.azimuth),
+        visible: h.altitude > 0,
+        sunSeparationDeg: Math.round(domeSeparation(eq.ra, eq.dec, sun.ra, sun.dec) * 10) / 10,
+        ...extra,
+      });
+    };
+    for (const name of Object.keys(PLANET_ELEMENTS)) {
+      if (name === "Earth") continue;
+      push(name, "planet", planetEquatorial(name, when));
+    }
+    const moon = moonState(when);
+    push("Moon", "moon", { ra: moon.ra, dec: moon.dec },
+      { phase: moonPhaseName(moon.ageDays), illumination: Math.round(moon.illumination * 1000) / 1000 });
+    for (const st of BRIGHT_STARS) {
+      push(st.name, "star", { ra: st.ra, dec: st.dec },
+        { constellation: st.con, magnitude: st.mag });
+    }
+    out.sort((a, b) => b.altitude - a.altitude);
+    return out;
+  }
+  function domeNight(obs, when) {
+    // Sample Sun altitude across the UTC day containing `when` plus
+    // the next 24h so sunset→sunrise pairs stay together even when
+    // sunrise falls just past UTC noon the next day. Times are
+    // ISO UTC; the client renders them in the observer's timezone.
+    const start = new Date(when); start.setUTCHours(0, 0, 0, 0);
+    const marks = { sunset: null, astroDusk: null, astroDawn: null, sunrise: null };
+    let prev = null;
+    for (let m = 0; m <= 48 * 60; m += 10) {
+      const t = new Date(start.getTime() + m * 60000);
+      const eq = sunEquatorial(t);
+      const alt = equatorialToHorizontal(eq.ra, eq.dec, obs.latitude, obs.longitude, t).altitude;
+      if (prev !== null) {
+        if (prev >= -0.833 && alt < -0.833 && !marks.sunset) marks.sunset = t.toISOString();
+        if (prev >= -18 && alt < -18 && !marks.astroDusk) marks.astroDusk = t.toISOString();
+        if (prev < -18 && alt >= -18 && marks.astroDusk && !marks.astroDawn) marks.astroDawn = t.toISOString();
+        if (prev < -0.833 && alt >= -0.833 && marks.sunset && !marks.sunrise) marks.sunrise = t.toISOString();
+      }
+      prev = alt;
+    }
+    const moonRS = riseSetTimes((t) => moonState(t), obs.latitude, obs.longitude, start, 0.125);
+    return {
+      ...marks,
+      moonrise: moonRS.rise ? new Date(moonRS.rise).toISOString() : null,
+      moonset: moonRS.set ? new Date(moonRS.set).toISOString() : null,
+      basis: "Sun altitude sampled every 10 min; sunset/sunrise at -0.833°, astronomical dark at -18°. Null means it does not occur in the sampled window (polar day/night).",
+    };
+  }
+  function domeBoard(ctx, params = {}) {
+    const s = getAstroState(); if (!s) return null;
+    const userId = asAid(ctx);
+    const obs = strictObserver(params);
+    const when = parseWhen(params);
+    const { lists, issues: legacyReconciled } = reconciledLists(s, userId);
+    const observations = [...lists.observations]
+      .sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    const observedIds = new Set(observations.map((o) => o.targetId));
+    const targets = lists.targets.map((t) => ({ ...t, observed: observedIds.has(t.id),
+      observationCount: observations.filter((o) => o.targetId === t.id).length }));
+    const sessions = [...lists.sessions]
+      .sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    const goto = getGotoState();
+    const gotoRec = goto ? reconciledGoto(goto, userId) : { mount: null, queue: [], issues: [] };
+    const mount = gotoRec.mount;
+    const queue = [...gotoRec.queue]
+      .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+    const allLegacy = [...new Set([...legacyReconciled, ...gotoRec.issues])].slice(0, 50);
+    // Unknown requested target selects nothing (AUDIT-19 P2-3) — the
+    // dial never substitutes a different object than asked.
+    const wantedRaw = typeof params.targetName === "string" ? params.targetName.trim().slice(0, 120) : "";
+    const wanted = wantedRaw.toLowerCase();
+    const knownWanted = !wanted || wanted === "sun" || wanted === "moon"
+      || Object.keys(PLANET_ELEMENTS).some((n) => n !== "Earth" && n.toLowerCase() === wanted)
+      || BRIGHT_STARS.some((st) => st.name.toLowerCase() === wanted);
+    const targetRefusal = wanted && !knownWanted
+      ? `\u201c${wantedRaw}\u201d is not a planet, the Moon, or a catalogue bright star — no coordinates, nothing selected. The dial does not substitute another object.`
+      : null;
+    const base = {
+      when: when.toISOString(),
+      targets, observations, sessions,
+      equipment: lists.equipment,
+      wishlist: lists.wishlist,
+      events: lists.events,
+      legacyReconciled: allLegacy,
+      targetRefusal,
+      catalog: MESSIER_CATALOG,
+      catalogNote: "Built-in Messier catalogue names/types/magnitudes only — it carries no coordinates, so no position is claimed for catalogue objects until you record RA/Dec on a target.",
+      mount, queue,
+      counts: {
+        targets: targets.length, observations: observations.length,
+        sessions: sessions.length, equipment: lists.equipment.length,
+        wishlist: lists.wishlist.length,
+        events: lists.events.length,
+        queuedCommands: queue.filter((c) => c.status === "queued").length,
+      },
+    };
+    if (!obs) {
+      return { ...base, needsLocation: true, observer: null, objects: [],
+        selected: null, dial: null, sun: null, moon: null, skyState: null, night: null,
+        basis: "No observer location supplied — nothing computed, no place invented.",
+        note: "Set your observer location (latitude/longitude) to compute the sky. Location stays on this device; positions are computed from ephemeris math, weather is never invented here." };
+    }
+    const objects = domeObjects(obs, when);
+    const sun = sunEquatorial(when);
+    const sunH = equatorialToHorizontal(sun.ra, sun.dec, obs.latitude, obs.longitude, when);
+    const moon = moonState(when);
+    const moonH = equatorialToHorizontal(moon.ra, moon.dec, obs.latitude, obs.longitude, when);
+    let selected = null;
+    if (wanted === "sun") {
+      selected = { name: "Sun", kind: "sun", ra: Math.round(sun.ra * 1000) / 1000,
+        dec: Math.round(sun.dec * 1000) / 1000,
+        altitude: Math.round(sunH.altitude * 10) / 10, azimuth: domeNormAz(sunH.azimuth),
+        visible: sunH.altitude > 0, sunSeparationDeg: 0 };
+    } else if (wanted) {
+      selected = objects.find((o) => o.name.toLowerCase() === wanted) || null;
+    }
+    if (!selected && !wanted) selected = objects.find((o) => o.altitude > 0) || objects[0] || null;
+    if (selected) {
+      const refusal = selected.name === "Sun"
+        ? "The Sun — slit stays shut. Never point optics at the Sun without a certified solar filter."
+        : selected.altitude <= 0
+          ? `${selected.name} is below the horizon (${selected.altitude}°) at this time and place — slit stays shut.`
+          : selected.sunSeparationDeg < 15
+            ? `${selected.name} is ${selected.sunSeparationDeg}° from the Sun — inside the 15° Sun guard, slit stays shut.`
+            : null;
+      selected = { ...selected, slitOpen: !refusal, refusal };
+    }
+    return {
+      ...base, needsLocation: false, observer: obs, objects,
+      visibleCount: objects.filter((o) => o.visible).length,
+      selected,
+      dial: selected ? { azimuth: selected.azimuth, altitude: selected.altitude, slitOpen: selected.slitOpen } : null,
+      sun: { altitude: Math.round(sunH.altitude * 10) / 10, azimuth: domeNormAz(sunH.azimuth) },
+      moon: { altitude: Math.round(moonH.altitude * 10) / 10, azimuth: domeNormAz(moonH.azimuth),
+        illumination: Math.round(moon.illumination * 1000) / 1000,
+        phase: moonPhaseName(moon.ageDays), visible: moonH.altitude > 0 },
+      skyState: sunH.altitude < -18 ? "dark" : sunH.altitude < -0.833 ? "twilight" : "day",
+      night: domeNight(obs, when),
+      basis: "Positions computed from ephemeris math (Keplerian planet elements, low-precision Sun/Moon, J2000 bright-star catalogue) for the supplied observer location and time. Azimuth 0°=north, 90°=east. Seeing/weather not computed here.",
+      note: "Dome dial turns to the server azimuth; slit opens only above the horizon and outside the 15° Sun guard. A saved mount profile is not a connected mount — queued commands wait for a real INDI/ASCOM driver.",
+    };
+  }
+  registerLensAction("astronomy", "dome-board", (ctx, _a, params = {}) => {
+    if (observerSupplied(params) && !strictObserver(params))
+      {return sErr("Latitude must be a number between -90 and 90 and longitude between -180 and 180 — nothing was computed from a guessed place.");}
+    if (!whenValid(params)) return sErr("Time must be a valid ISO date-time.");
+    if (params.targetName !== undefined && (typeof params.targetName !== "string" || params.targetName.length > 120))
+      {return sErr("Target name must be text of 120 characters or fewer.");}
+    const board = domeBoard(ctx, params);
+    if (!board) return { ok: false, error: "STATE unavailable" };
+    return { ok: true, result: board };
+  });
+  registerLensAction("astronomy", "dome-slew", (ctx, _a, params = {}) => {
+    try {
+      // A slew is a command for server time now (AUDIT-19 P2-2): a
+      // client-supplied when is refused; board planning keeps when.
+      if (params?.when !== undefined)
+        {return sErr("A slew command is for server time now — a client-supplied when is refused. Use the dome board to plan a future sky; nothing was queued.");}
+      const k = vKeys(params, ["latitude", "longitude", "targetName"], "dome slew"); if (k.error) return sErr(k.error);
+      const obs = strictObserver(params);
+      if (!obs) return { ok: false, error: "latitude and longitude required", message: "Set a valid observer location (latitude -90 to 90, longitude -180 to 180) before slewing — altitude is computed for your sky, not assumed." };
+      const when = new Date();
+      const tn = vStr(params.targetName, 120, "Target name", true);
+      if (tn.error) return sErr(tn.error);
+      const targetName = tn.value;
+      if (targetName.toLowerCase() === "sun") {
+        return { ok: false, error: "sun_guard", message: "Refused: never slew to the Sun. The slit stays shut." };
+      }
+      const eq = resolveBodyEquatorial(targetName, when);
+      if (!eq) return { ok: false, error: "unknown_target", message: `“${targetName}” is not a planet, the Moon, or a catalogue bright star — no coordinates, no slew invented.` };
+      const h = equatorialToHorizontal(eq.ra, eq.dec, obs.latitude, obs.longitude, when);
+      if (h.altitude <= 0) {
+        return { ok: false, error: "below_horizon", message: `Refused: ${targetName} is below the horizon (${Math.round(h.altitude * 10) / 10}°) — slit stays shut.` };
+      }
+      const sun = sunEquatorial(when);
+      const sep = domeSeparation(eq.ra, eq.dec, sun.ra, sun.dec);
+      if (sep < 15) {
+        return { ok: false, error: "sun_guard", message: `Refused: ${targetName} is ${Math.round(sep * 10) / 10}° from the Sun, inside the 15° Sun guard — slit stays shut.` };
+      }
+      const s = getGotoState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const { mount, issues: legacyReconciled } = reconciledGoto(s, asAid(ctx));
+      if (!mount) {
+        return { ok: false, error: "no_mount", message: "No mount profile saved — nothing queued. Save a valid mount profile first; a profile alone never claims a connected mount." };
+      }
+      const cmd = {
+        id: asId("goto"), targetName,
+        ra: Math.round(eq.ra * 1000) / 1000, dec: Math.round(eq.dec * 1000) / 1000,
+        altAz: { altitude: Math.round(h.altitude * 100) / 100, azimuth: domeNormAz(h.azimuth) },
+        protocol: mount.protocol, status: "queued", belowHorizon: false,
+        sunSeparationDeg: Math.round(sep * 10) / 10, createdAt: asNow(),
+      };
+      writableQueue(s, asAid(ctx)).push(cmd);
+      saveAstroState();
+      return { ok: true, result: { command: cmd, legacyReconciled, board: domeBoard(ctx, { latitude: obs.latitude, longitude: obs.longitude, targetName }),
+        note: `Slew to ${targetName} queued for mount profile “${mount.name}” (${mount.protocol}). Profile saved only — driver connection not verified, nothing has moved yet.` } };
+    } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
+  });
+  registerLensAction("astronomy", "dome-export", (ctx, _a, _params = {}) => {
+    const s = getAstroState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = asAid(ctx);
+    const { lists, issues } = reconciledLists(s, userId);
+    const sessions = lists.sessions.map(({ roomId, shared, ...rest }) => rest);
+    const payload = {
+      kind: "concord-dome-export", version: 1, exportedAt: asNow(),
+      provenance: "Exported from Sky The Dome. Targets, observations, sessions, equipment, wishlist and events. Session locations and notes you wrote travel in this file — share it carefully. Observer coordinates, mount profile and co-observing rooms do not travel.",
+      legacyReconciled: issues,
+      targets: lists.targets, observations: lists.observations,
+      sessions, equipment: lists.equipment,
+      wishlist: lists.wishlist, events: lists.events,
+    };
+    return { ok: true, result: { filename: "dome-export.json", content: JSON.stringify(payload, null, 2),
+      legacyReconciled: issues,
+      note: "Dome log exported — targets, observations and sessions. Session locations and notes travel in this file, so share it carefully; observer coordinates, mount profile and co-observing rooms stay here."
+        + (issues.length ? ` ${issues.length} legacy record issue(s) reconciled in the export and named in legacyReconciled; stored records were not rewritten.` : "") } };
+  });
+  registerLensAction("astronomy", "dome-import", (ctx, _a, params = {}) => {
+    try {
+      const s = getAstroState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const userId = asAid(ctx);
+      let payload = params?.content;
+      if (typeof payload === "string") {
+        if (payload.length > 2000000) return { ok: false, error: "invalid_import", message: "That export is over the 2 MB import cap — nothing was imported." };
+        try { payload = JSON.parse(payload); } catch { return { ok: false, error: "invalid_import", message: "That file is not valid JSON — nothing was imported." }; }
+      } else if (isObj(payload) && JSON.stringify(payload).length > 2000000) {
+        return { ok: false, error: "invalid_import", message: "That export is over the 2 MB import cap — nothing was imported." };
+      }
+      const refuse = (message) => ({ ok: false, error: "invalid_import", message: `${message} — nothing was imported.` });
+      if (!isObj(payload) || payload.kind !== "concord-dome-export") return refuse("That is not a Dome export");
+      if (payload.version !== undefined && payload.version !== 1) return refuse(`Unsupported Dome export version ${payload.version}`);
+      const allowedTop = ["kind", "version", "exportedAt", "provenance", "legacyReconciled", ...Object.keys(RECORD_SPECS)];
+      const extraTop = Object.keys(payload).filter((k) => !allowedTop.includes(k));
+      if (extraTop.length) return refuse(`Unknown field(s) in export: ${extraTop.join(", ")}`);
+      // Strict whole-refuse validation of every list before any mutation.
+      const cleaned = {}; const issues = [];
+      for (const kind of Object.keys(RECORD_SPECS)) {
+        const rows = payload[kind] === undefined ? [] : payload[kind];
+        if (!Array.isArray(rows)) return refuse(`${kind} must be a list`);
+        if (rows.length > RECORD_CAPS[kind]) return refuse(`${kind} has ${rows.length} rows, over the ${RECORD_CAPS[kind]} cap`);
+        const before = issues.length;
+        cleaned[kind] = cleanList(kind, rows, issues, true);
+        if (issues.length > before) return refuse(`Invalid ${kind}: ${issues[before]}`);
+        if (cleaned[kind].length !== rows.length) return refuse(`Invalid ${kind} rows`);
+      }
+      const { lists: existingLists } = reconciledLists(s, userId);
+      const knownTargets = new Set([...existingLists.targets.map((t) => t.id), ...cleaned.targets.map((t) => t.id)]);
+      const knownSessions = new Set([...existingLists.sessions.map((x) => x.id), ...cleaned.sessions.map((x) => x.id)]);
+      for (const o of cleaned.observations) {
+        if (o.targetId && !knownTargets.has(o.targetId)) return refuse(`Observation ${o.id} points at unknown target ${o.targetId}`);
+        if (o.sessionId && !knownSessions.has(o.sessionId)) return refuse(`Observation ${o.id} points at unknown session ${o.sessionId}`);
+      }
+      // Apply: identical substantive rows dedupe; a changed row with a
+      // known id/importedFrom lands as a new record, never silently lost.
+      // Sessions land before observations so session linkage remaps
+      // (AUDIT-19 P2-1); observation dedupe also compares in source-id
+      // space, so a changed session/target relinks the one existing
+      // observation instead of duplicating it.
+      const buckets = {}; const idMaps = { targets: new Map(), sessions: new Map() };
+      const APPLY_ORDER = ["targets", "sessions", "observations", "equipment", "wishlist", "events"];
+      const sourceRef = (kind, ref) => {
+        if (!ref) return null;
+        if (cleaned[kind].some((r) => r.id === ref)) return ref;
+        const ex = existingLists[kind].find((r) => r.id === ref);
+        return ex ? (ex.importedFrom || ex.id) : ref;
+      };
+      const obsSourceKey = (row, targetRef, sessionRef) => substantiveKey(
+        { ...row, targetId: targetRef, sessionId: sessionRef });
+      for (const kind of APPLY_ORDER) {
+        const arr = asListB(s[kind], userId);
+        const existing = existingLists[kind];
+        const byKey = new Map(existing.map((r) => [substantiveKey(r), r]));
+        const bySourceKey = kind === "observations" ? new Map(existing.map((r) => [
+          obsSourceKey(r, sourceRef("targets", r.targetId), sourceRef("sessions", r.sessionId)), r])) : null;
+        let imported = 0, deduped = 0;
+        for (const src of cleaned[kind]) {
+          let row = { ...src };
+          if (kind === "observations") {
+            row = { ...row,
+              targetId: row.targetId ? (idMaps.targets.get(row.targetId) || row.targetId) : null,
+              sessionId: row.sessionId ? (idMaps.sessions.get(row.sessionId) || row.sessionId) : null };
+          }
+          const key = substantiveKey(row);
+          let dupe = byKey.get(key);
+          if (!dupe && bySourceKey) {
+            dupe = bySourceKey.get(obsSourceKey(src,
+              sourceRef("targets", src.targetId), sourceRef("sessions", src.sessionId)));
+            if (dupe) {
+              // Same observation, changed session/target: relink the
+              // stored row to the newly landed record, keep exactly one.
+              const stored = arr.find((r) => isObj(r) && r.id === dupe.id);
+              if (stored) { stored.targetId = row.targetId; stored.sessionId = row.sessionId; }
+              dupe = { ...dupe, targetId: row.targetId, sessionId: row.sessionId };
+              byKey.set(key, dupe);
+            }
+          }
+          if (dupe) {
+            deduped++;
+            if (idMaps[kind]) idMaps[kind].set(src.id, dupe.id);
+            continue;
+          }
+          const landed = { ...row, id: asId(kind.slice(0, 3)), importedFrom: src.id };
+          if (kind === "sessions") { landed.roomId = null; landed.shared = null; }
+          arr.push(landed); imported++;
+          byKey.set(key, landed);
+          if (bySourceKey) {bySourceKey.set(obsSourceKey(src,
+            sourceRef("targets", src.targetId), sourceRef("sessions", src.sessionId)), landed);}
+          if (idMaps[kind]) idMaps[kind].set(src.id, landed.id);
+        }
+        buckets[kind] = { imported, deduped };
+      }
+      saveAstroState();
+      const importedTotal = Object.values(buckets).reduce((n, b) => n + b.imported, 0);
+      const dedupedTotal = Object.values(buckets).reduce((n, b) => n + b.deduped, 0);
+      return { ok: true, result: { deduped: importedTotal === 0 && dedupedTotal > 0,
+        imported: buckets.targets.imported,
+        observationsImported: buckets.observations.imported,
+        sessionsImported: buckets.sessions.imported,
+        buckets, skipped: dedupedTotal,
+        board: domeBoard(ctx, params),
+        note: importedTotal
+          ? `Imported ${buckets.targets.imported} targets, ${buckets.observations.imported} observations, ${buckets.sessions.imported} sessions, ${buckets.equipment.imported} equipment, ${buckets.wishlist.imported} wishlist, ${buckets.events.imported} events (${dedupedTotal} identical rows deduped). Session locations and notes travelled with the file; observer coordinates and mount profile did not travel.`
+          : "Already imported — no duplicates made." } };
+    } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
+  });
+  const domeCalendarLocks = new Map();
+  async function withDomeCalendarLock(slotKey, fn) {
+    const prev = domeCalendarLocks.get(slotKey) || Promise.resolve();
+    let release;
+    const gate = new Promise((r) => { release = r; });
+    const chained = prev.then(() => gate);
+    domeCalendarLocks.set(slotKey, chained);
+    await prev.catch(() => {});
+    try { return await fn(); }
+    finally {
+      release();
+      if (domeCalendarLocks.get(slotKey) === chained) domeCalendarLocks.delete(slotKey);
+    }
+  }
+  registerLensAction("astronomy", "dome-calendar", async (ctx, _a, params = {}) => {
+    const s = getAstroState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = asAid(ctx);
+    const dateR = vDate(params?.date, "Plan date", true);
+    if (dateR.error) return { ok: false, error: "invalid_date", message: "Give a real date (YYYY-MM-DD) for the observing plan." };
+    const date = dateR.value;
+    const titleR = vStr(params?.title, 160, "Plan title"); if (titleR.error) return sErr(titleR.error);
+    const title = titleR.value || "Observing session";
+    const key = `calendar:${userId}:${title.toLowerCase()}:${date}`;
+    const marker = `sky-dome:${date}:${title.toLowerCase()}`;
+    return withDomeCalendarLock(key, async () => {
+      if (!(s.domeReceipts instanceof Map)) s.domeReceipts = new Map();
+      if (s.domeReceipts.has(key)) {
+        const existing = s.domeReceipts.get(key) || {};
+        const searchFn = globalThis.__concordLensActions?.get?.("calendar.events-search");
+        let verifiedAlive = false;
+        if (typeof searchFn === "function") {
+          let alive = false, conclusive = true;
+          for (const query of [title, existing.marker || marker]) {
+            try {
+              const sr = await searchFn({ actor: { userId }, userId }, { id: null, data: {}, meta: {} }, { query, limit: 100 });
+              if (!sr || sr.ok === false) { conclusive = false; continue; }
+              const events = sr?.result?.events || sr?.events || [];
+              const total = sr?.result?.total ?? sr?.total;
+              if (events.some((e) => (existing.eventId && e.id === existing.eventId)
+                || String(e.description || "").includes(existing.marker || marker)
+                || (!existing.eventId && !existing.marker && e.title === title
+                  && String(e.start || "").startsWith(date)))) { alive = true; verifiedAlive = true; }
+              if (typeof total !== "number" || total > events.length) conclusive = false;
+            } catch { conclusive = false; }
+          }
+          if (!alive && conclusive) s.domeReceipts.delete(key); // heal exactly-one below
+        }
+        if (s.domeReceipts.has(key) && verifiedAlive)
+          {return { ok: true, result: { confirmed: true, deduped: true, note: "Already in Calendar for that plan and date — verified alive, no duplicate made." } };}
+        if (s.domeReceipts.has(key))
+          {return { ok: true, result: { confirmed: false, deduped: false, note: "A Calendar receipt exists for that plan and date but Calendar search could not verify the plan is still there — it may have been moved or deleted. No duplicate was made and no plan is confirmed." } };}
+      }
+      const dispatch = globalThis.__concordLensActions?.get?.("calendar.events-create");
+      if (!dispatch) return { ok: true, result: { confirmed: false, recordOnly: true, note: "Calendar dispatch unavailable — record-only here. No plan was created anywhere else." } };
+      let calEventId = null;
+      try {
+        const res = await dispatch({ actor: { userId }, userId }, { id: null, data: {}, meta: {} }, {
+          title, start: `${date}T23:00:00.000Z`, end: `${date}T23:30:00.000Z`, allDay: false,
+          description: `Sky The Dome observing plan. Check the dome board for computed altitude/azimuth and the Sun guard before slewing. [${marker}]`,
+        });
+        if (res?.ok === false) throw new Error(res.error || "calendar refused");
+        calEventId = res?.result?.event?.id || res?.event?.id || res?.result?.id || null;
+      } catch {
+        return { ok: true, result: { confirmed: false, recordOnly: true, note: "Calendar did not confirm — record-only here. No plan was created." } };
+      }
+      s.domeReceipts.set(key, { eventId: calEventId, marker, at: asNow() });
+      saveAstroState();
+      return { ok: true, result: { confirmed: true, deduped: false, note: `Observing plan in Calendar for ${date}.` } };
+    });
+  });
+
+  // Generic export: counts only, masked (no notes, locations, mount
+  // host, receipts or observer coords), raw state leg excluded.
+  registerLensExportProvider("astronomy", (ctx) => {
+    const s = getAstroState(); if (!s) return [];
+    const userId = asAid(ctx);
+    const { lists } = reconciledLists(s, userId);
+    const counts = Object.fromEntries(Object.entries(lists).map(([k, v]) => [k, v.length]));
+    if (!Object.values(counts).some((n) => n > 0)) return [];
+    return [{ id: `sky-dome-${userId}`, type: "sky-dome-log", title: "Sky — The Dome log",
+      createdAt: null, updatedAt: null,
+      content: `Sky The Dome: ${counts.targets} targets, ${counts.observations} observations, ${counts.sessions} sessions, ${counts.equipment} equipment, ${counts.wishlist} wishlist, ${counts.events} events. Counts only in generic export; use Export log JSON in the Log room for the full record.`,
+      data: { title: "Sky — The Dome log", counts } }];
+  }, { excludeStateLeg: true });
+
 }
