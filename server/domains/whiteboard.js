@@ -2252,6 +2252,31 @@ export default function registerWhiteboardActions(registerLensAction) {
   // ═══════════════════════════════════════════════════════════════
   const GLASS_KINDS = ["sticky", "shape", "rectangle", "ellipse", "diamond", "text", "frame"];
   const GLASS_COLORS = ["yellow", "blue", "pink", "green", "white", "grey"];
+  // Pen strokes drawn on the glass ("ink"): a box on the canvas and the
+  // stroke's points relative to that box, in one of four ink colours.
+  // Ink carries no words, so it is never a vote option or a card.
+  const GLASS_INK_COLORS = ["graphite", "teal", "coral", "blue"];
+  const GLASS_INK_MAX_POINTS = 2000;
+  function glassInkCheck(el) {
+    const x = Number(el.x), y = Number(el.y), w = Number(el.w), h = Number(el.h);
+    if (![x, y, w, h].every(Number.isFinite) || x < -2000 || x > 4000 || y < -2000 || y > 4000 || w < 1 || w > 4000 || h < 1 || h > 4000) {
+      return { error: "Pen stroke position/size is out of range — nothing was saved." };
+    }
+    if (!Array.isArray(el.points) || el.points.length < 2) return { error: "A pen stroke needs at least two points — nothing was saved." };
+    if (el.points.length > GLASS_INK_MAX_POINTS) return { error: `A pen stroke holds at most ${GLASS_INK_MAX_POINTS} points — refused rather than thinned; nothing was saved.` };
+    const points = [];
+    for (const pt of el.points) {
+      if (!Array.isArray(pt) || pt.length !== 2) return { error: "Every pen point must be [x, y] — nothing was saved." };
+      const px = Number(pt[0]), py = Number(pt[1]);
+      if (!Number.isFinite(px) || !Number.isFinite(py) || px < -1 || py < -1 || px > w + 1 || py > h + 1) {
+        return { error: "A pen point lies outside its stroke's box — nothing was saved." };
+      }
+      points.push([Math.round(px * 10) / 10, Math.round(py * 10) / 10]);
+    }
+    const color = el.color == null ? "graphite" : el.color;
+    if (!GLASS_INK_COLORS.includes(color)) return { error: `Unknown ink colour "${String(color)}" — nothing was saved.` };
+    return { value: { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h), color, points } };
+  }
   const GLASS_NOTE = "Dots appear only when a vote is recorded. Saving is explicit — no autosave is claimed in the Glass Wall; unsaved edits live only in this editor.";
   function glassStore(s) {
     if (!s.glassBoards) s.glassBoards = new Map(); // boardId -> {versions,comments,votes,timer,receipts}
@@ -2285,8 +2310,16 @@ export default function registerWhiteboardActions(registerLensAction) {
   // extra geometry) is legacy-preserved: shown read-only, carried
   // through every glass save/version/export byte-for-byte untouched.
   const GLASS_EL_KEYS = new Set(["id", "kind", "type", "lane", "text", "label", "x", "y", "w", "h", "width", "height", "color"]);
+  const GLASS_INK_KEYS = new Set(["id", "kind", "lane", "text", "x", "y", "w", "h", "color", "points"]);
   function glassIsLegacy(el) {
     if (!el || typeof el !== "object" || Array.isArray(el)) return true;
+    if (el.kind === "ink") {
+      // A Glass Wall pen stroke is editable glass, not a legacy stroke.
+      if (Object.keys(el).some((k) => !GLASS_INK_KEYS.has(k))) return true;
+      if (typeof el.id !== "string" || !/^[A-Za-z0-9._-]+$/.test(el.id)) return true;
+      if (el.lane != null && el.lane !== "sketch" && el.lane !== "clean") return true;
+      return !!glassInkCheck(el).error;
+    }
     if (Object.keys(el).some((k) => !GLASS_EL_KEYS.has(k))) return true;
     const kindRaw = typeof (el.kind || el.type) === "string" ? String(el.kind || el.type).toLowerCase() : "";
     if (kindRaw !== "notecard" && !GLASS_KINDS.includes(kindRaw)) return true;
@@ -2330,6 +2363,11 @@ export default function registerWhiteboardActions(registerLensAction) {
     return glassRawElements(board).map((el, i) => {
       const legacy = info[i].legacy;
       const kindRaw = String(el?.kind || el?.type || "shape").toLowerCase();
+      if (kindRaw === "ink" && !legacy) {
+        return { id: info[i].viewId, kind: "ink", lane: el.lane === "clean" ? "clean" : "sketch", text: "",
+          x: Number(el.x), y: Number(el.y), w: Number(el.w), h: Number(el.h), color: el.color || "graphite",
+          points: JSON.parse(JSON.stringify(el.points)), legacy: false };
+      }
       const kind = kindRaw === "notecard" ? "sticky" : GLASS_KINDS.includes(kindRaw) ? kindRaw : "shape";
       const view = {
         id: info[i].viewId,
@@ -2366,6 +2404,19 @@ export default function registerWhiteboardActions(registerLensAction) {
     for (const el of raw) {
       if (!el || typeof el !== "object" || Array.isArray(el)) return { error: "Every element must be an object — nothing was saved." };
       const kind = typeof el.kind === "string" ? el.kind.toLowerCase() : "";
+      if (kind === "ink") {
+        if (el.lane != null && el.lane !== "sketch" && el.lane !== "clean") return { error: `Unknown lane "${String(el.lane)}" — nothing was saved.` };
+        if (el.id != null && typeof el.id !== "string") return { error: "Element id must be text — nothing was saved." };
+        if (typeof el.id === "string" && el.id.trim().length > 80) return { error: "Element id is over 80 characters — refused rather than truncated; nothing was saved." };
+        const inkId = (typeof el.id === "string" && el.id.trim()) || nextWbId("el");
+        if (!/^[A-Za-z0-9._-]+$/.test(inkId)) return { error: "Element ids may use letters, digits, dot, underscore and dash only." };
+        if (seen.has(inkId)) return { error: `Duplicate element id "${inkId}" — nothing was saved.` };
+        seen.add(inkId);
+        const ink = glassInkCheck(el);
+        if (ink.error) return { error: ink.error };
+        out.push({ id: inkId, kind: "ink", lane: el.lane === "clean" ? "clean" : "sketch", text: "", ...ink.value });
+        continue;
+      }
       if (!GLASS_KINDS.includes(kind)) return { error: `Unknown element kind "${kind}" — nothing was saved.` };
       if (el.lane != null && el.lane !== "sketch" && el.lane !== "clean") return { error: `Unknown lane "${String(el.lane)}" — nothing was saved.` };
       if (el.color != null && !GLASS_COLORS.includes(el.color)) return { error: `Unknown colour "${String(el.color)}" — nothing was saved.` };

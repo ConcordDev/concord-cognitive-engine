@@ -1,7 +1,7 @@
 /// <reference types="@testing-library/jest-dom/vitest" />
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
-import GlassWall from '@/components/whiteboard/GlassWall';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import GlassWall, { strokeElement } from '@/components/whiteboard/GlassWall';
 
 const lensRunMock = vi.fn();
 vi.mock('@/lib/api/client', () => ({
@@ -49,6 +49,46 @@ describe('Whiteboard Glass Wall', () => {
     vi.clearAllMocks();
     lensRunMock.mockImplementation((spec: any) =>
       Promise.resolve({ data: { ok: true, result: spec?.action === 'glass-detail' ? detail : board } }));
+  });
+
+  it('pen: a stroke drawn on the glass becomes an unsaved ink element, and Save board sends it', async () => {
+    render(<GlassWall />);
+    await screen.findByText(/1 boards · 3 elements · 2 stickies/);
+    fireEvent.click(screen.getByRole('button', { name: 'Pen' }));
+    expect(screen.getByRole('button', { name: 'Pen' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'teal ink' }));
+    const glass = screen.getByLabelText(/Glass canvas — pen is on/);
+    fireEvent.pointerDown(glass, { clientX: 30, clientY: 40, pointerId: 1 });
+    fireEvent.pointerMove(glass, { clientX: 60, clientY: 70, pointerId: 1 });
+    fireEvent.pointerMove(glass, { clientX: 90, clientY: 60, pointerId: 1 });
+    fireEvent.pointerUp(glass, { clientX: 90, clientY: 60, pointerId: 1 });
+    expect(await screen.findByRole('button', { name: 'Pen stroke, teal ink' })).toBeInTheDocument();
+    expect(screen.getByText(/Unsaved edits on the glass/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Save board' }));
+    await waitFor(() => expect(lensRunMock.mock.calls.some(([spec]: any[]) => spec?.action === 'glass-save')).toBe(true));
+    const [save] = lensRunMock.mock.calls.find(([spec]: any[]) => spec?.action === 'glass-save');
+    const ink = save.input.elements.find((e: any) => e.kind === 'ink');
+    expect(ink).toMatchObject({ kind: 'ink', color: 'teal', text: '' });
+    expect(ink.points.length).toBe(3);
+  });
+
+  it('a tap with the pen draws nothing', async () => {
+    render(<GlassWall />);
+    await screen.findByText(/1 boards · 3 elements · 2 stickies/);
+    fireEvent.click(screen.getByRole('button', { name: 'Pen' }));
+    const glass = screen.getByLabelText(/Glass canvas — pen is on/);
+    fireEvent.pointerDown(glass, { clientX: 30, clientY: 40, pointerId: 1 });
+    fireEvent.pointerUp(glass, { clientX: 30, clientY: 40, pointerId: 1 });
+    expect(screen.queryByRole('button', { name: /Pen stroke/ })).toBeNull();
+  });
+
+  it('strokeElement boxes the stroke and keeps points inside the box', () => {
+    const el = strokeElement([[700, 100], [760, 140], [820, 120]], 'coral', 'ink_t');
+    expect(el).toMatchObject({ kind: 'ink', lane: 'clean', color: 'coral', x: 697, y: 97 });
+    for (const [px, py] of el.points) {
+      expect(px).toBeGreaterThanOrEqual(0); expect(py).toBeGreaterThanOrEqual(0);
+      expect(px).toBeLessThanOrEqual(el.w); expect(py).toBeLessThanOrEqual(el.h);
+    }
   });
 
   it('canvas: rooms once, sketch/clean lanes, winner circled from tally, explicit save', async () => {

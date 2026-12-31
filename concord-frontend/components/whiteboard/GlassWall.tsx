@@ -24,6 +24,29 @@ const ROOMS: { id: Room; label: string }[] = [
 ];
 const TEAL = '#0e7c66';
 const KINDS = ['sticky', 'shape', 'rectangle', 'ellipse', 'diamond', 'text', 'frame'];
+// Pen ink colours (names match the server's GLASS_INK_COLORS).
+const INK: Record<string, string> = { graphite: '#2f3b40', teal: '#0e7c66', coral: '#d0573f', blue: '#2f6fb3' };
+type Pt = [number, number];
+/** A smooth path through the points (quadratic curves between midpoints). */
+function inkPath(points: Pt[]): string {
+  if (points.length < 2) return '';
+  let d = `M${points[0][0]} ${points[0][1]}`;
+  for (let i = 1; i < points.length - 1; i += 1) {
+    const [x, y] = points[i]; const [nx, ny] = points[i + 1];
+    d += ` Q${x} ${y} ${(x + nx) / 2} ${(y + ny) / 2}`;
+  }
+  const last = points[points.length - 1];
+  return `${d} L${last[0]} ${last[1]}`;
+}
+/** Absolute canvas points to a stroke element: a padded box and points relative to it. */
+export function strokeElement(abs: Pt[], color: string, id: string) {
+  const pad = 3;
+  const xs = abs.map((p) => p[0]); const ys = abs.map((p) => p[1]);
+  const x = Math.floor(Math.min(...xs) - pad); const y = Math.floor(Math.min(...ys) - pad);
+  const w = Math.max(1, Math.ceil(Math.max(...xs) + pad) - x); const h = Math.max(1, Math.ceil(Math.max(...ys) + pad) - y);
+  const points = abs.map(([px, py]) => [Math.round((px - x) * 10) / 10, Math.round((py - y) * 10) / 10] as Pt);
+  return { id, kind: 'ink', lane: x + w / 2 < 600 ? 'sketch' : 'clean', text: '', x, y, w, h, color, points };
+}
 const COLORS: Record<string, string> = {
   yellow: '#fdf0b3', blue: '#cfe4f7', pink: '#f9d7c4', green: '#d3ecd9', white: '#ffffff', grey: '#e8ecec',
 };
@@ -86,6 +109,11 @@ export default function GlassWall() {
   const [deleteConfirm, setDeleteConfirm] = useState('');
   const [nowMs, setNowMs] = useState(Date.now());
   const dragRef = useRef<any>(null);
+  // Pen: while on, pointer strokes on the glass become ink elements.
+  const [penOn, setPenOn] = useState(false);
+  const [inkColor, setInkColor] = useState('graphite');
+  const strokeRef = useRef<Pt[] | null>(null);
+  const [liveStroke, setLiveStroke] = useState<Pt[] | null>(null);
 
   const dirtyRef = useRef(false);
   const loadDetail = useCallback(async (id: string, preserveDraft = false) => {
@@ -394,6 +422,20 @@ export default function GlassWall() {
                       {label}
                     </button>
                   ))}
+                  <button type="button" disabled={viewOnly} aria-pressed={penOn}
+                    className={`min-h-11 min-w-[64px] flex-1 rounded-lg px-1 py-2 text-xs font-semibold disabled:opacity-50 xl:w-full xl:flex-none ${penOn ? 'bg-[#0e7c66] text-white' : 'text-[#33565f] hover:bg-[#cfe8e2]'}`}
+                    onClick={() => { setPenOn((v) => !v); setSelectedElId(''); }}>
+                    Pen
+                  </button>
+                  {penOn && (
+                    <span role="group" aria-label="Ink colour" className="flex flex-wrap justify-center gap-1 px-1 xl:w-full">
+                      {Object.entries(INK).map(([name, hex]) => (
+                        <button key={name} type="button" aria-label={`${name} ink`} aria-pressed={inkColor === name} onClick={() => setInkColor(name)}
+                          className={`h-7 w-7 rounded-full border-2 ${inkColor === name ? 'border-[#33565f] ring-2 ring-white' : 'border-white/70'}`}
+                          style={{ backgroundColor: hex }} />
+                      ))}
+                    </span>
+                  )}
                   <span className="min-w-[84px] flex-1 px-1 pt-2 xl:w-full xl:flex-none">
                     <label className={labelCls} htmlFor="zoom">Zoom</label>
                     <select id="zoom" aria-label="Canvas zoom" className="min-h-11 w-full rounded-lg border border-[#b9cdd1] bg-white px-0.5 py-1.5 text-xs"
@@ -424,8 +466,27 @@ export default function GlassWall() {
                   </p>
 
                   <div className="mt-3 overflow-auto rounded-2xl border border-white/80 bg-white/35 shadow-inner" style={{ height: 640 * zoom + 24 }}>
-                    <div className="relative" style={{ width: 1200, height: 640, transform: `scale(${zoom})`, transformOrigin: 'top left' }}
+                    <div className="relative" aria-label={penOn ? 'Glass canvas — pen is on, draw with a finger, pen or mouse' : 'Glass canvas'}
+                      style={{ width: 1200, height: 640, transform: `scale(${zoom})`, transformOrigin: 'top left', touchAction: penOn ? 'none' : undefined, cursor: penOn ? 'crosshair' : undefined }}
+                      onPointerDown={(e) => {
+                        if (!penOn || viewOnly) return;
+                        const r = e.currentTarget.getBoundingClientRect();
+                        const pt: Pt = [(e.clientX - r.left) / zoom, (e.clientY - r.top) / zoom];
+                        strokeRef.current = [pt];
+                        setLiveStroke([pt]);
+                        try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* not all pointers capture */ }
+                      }}
                       onPointerMove={(e) => {
+                        if (penOn && strokeRef.current) {
+                          const r = e.currentTarget.getBoundingClientRect();
+                          const pt: Pt = [(e.clientX - r.left) / zoom, (e.clientY - r.top) / zoom];
+                          const last = strokeRef.current[strokeRef.current.length - 1];
+                          if (Math.hypot(pt[0] - last[0], pt[1] - last[1]) >= 2 && strokeRef.current.length < 2000) {
+                            strokeRef.current = [...strokeRef.current, pt];
+                            setLiveStroke(strokeRef.current);
+                          }
+                          return;
+                        }
                         const drag = dragRef.current;
                         if (!drag) return;
                         updateEl(drag.id, {
@@ -433,7 +494,16 @@ export default function GlassWall() {
                           y: Math.round(drag.startY + (e.clientY - drag.clientY) / zoom),
                         });
                       }}
-                      onPointerUp={() => { dragRef.current = null; }}>
+                      onPointerUp={() => {
+                        dragRef.current = null;
+                        const pts = strokeRef.current;
+                        strokeRef.current = null;
+                        setLiveStroke(null);
+                        if (!pts || pts.length < 2) return;
+                        const el = strokeElement(pts, inkColor, `ink_${Date.now().toString(36)}_${draftEls.length}`);
+                        setDraftEls((els) => [...els, el]);
+                        setNotice('Pen stroke on the glass as an unsaved edit — Save board puts it on the server.');
+                      }}>
                       <div className="absolute bottom-0 top-0 border-l-2 border-dashed border-[#7fa6b3]" style={{ left: 600 }} aria-hidden="true" />
                       <span className="absolute top-3 rounded-full border border-[#b9cdd1] bg-white/85 px-3 py-1 text-xs font-semibold text-[#52707a]" style={{ left: 500 }}>Sketch → clean flow</span>
                       <span className="absolute left-4 top-2 font-serif text-lg italic text-[#33565f]">Sketch</span>
@@ -441,7 +511,31 @@ export default function GlassWall() {
                       {draftEls.length === 0 && (
                         <p className="absolute left-6 top-24 max-w-sm text-sm text-[#52707a]">Empty glass. Write words above, tap Sticky for the sketch side or Shape for clean flow. Nothing is pre-written for you.</p>
                       )}
+                      {liveStroke && liveStroke.length > 1 && (
+                        <svg className="pointer-events-none absolute inset-0" width="1200" height="640" aria-hidden="true">
+                          <path d={inkPath(liveStroke)} fill="none" stroke={INK[inkColor]} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
+                        </svg>
+                      )}
                       {draftEls.map((el) => {
+                        if (el.kind === 'ink' && !el.legacy) {
+                          const selected = el.id === selectedElId;
+                          return (
+                            <svg key={el.id} role="button" tabIndex={penOn ? -1 : 0} aria-label={`Pen stroke, ${el.color} ink`}
+                              className={`absolute overflow-visible ${penOn ? 'pointer-events-none' : 'cursor-grab'}`}
+                              style={{ left: el.x, top: el.y, width: el.w, height: el.h }} width={el.w} height={el.h}
+                              onClick={() => setSelectedElId(el.id)}
+                              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedElId(el.id); } }}
+                              onPointerDown={(e) => {
+                                if (viewOnly || penOn) return;
+                                setSelectedElId(el.id);
+                                dragRef.current = { id: el.id, clientX: e.clientX, clientY: e.clientY, startX: el.x, startY: el.y };
+                              }}>
+                              {selected && <rect x={0} y={0} width={el.w} height={el.h} rx={6} fill="none" stroke="#33565f" strokeDasharray="4 3" />}
+                              <path d={inkPath(el.points || [])} fill="none" stroke="transparent" strokeWidth={14} strokeLinecap="round" />
+                              <path d={inkPath(el.points || [])} fill="none" stroke={INK[el.color] || INK.graphite} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
+                            </svg>
+                          );
+                        }
                         const isWinner = el.id === winnerId;
                         const isSelected = el.id === selectedElId;
                         const openPins = detail.comments.filter((c: any) => c.elementId === el.id && !c.resolved).length;
@@ -497,7 +591,23 @@ export default function GlassWall() {
                       </p>
                     </div>
                   )}
-                  {selectedEl && !selectedEl.legacy && (
+                  {selectedEl && !selectedEl.legacy && selectedEl.kind === 'ink' && (
+                    <div className={`${panel} mt-3 flex flex-wrap items-end gap-3 p-4`} aria-label="Element editor">
+                      <h3 className="basis-full font-extrabold">Pen stroke</h3>
+                      <span>
+                        <label className={labelCls} htmlFor="ink-color">Ink</label>
+                        <select id="ink-color" aria-label="Ink colour of this stroke" disabled={viewOnly} className={`${inputCls} min-h-11`} value={selectedEl.color}
+                          onChange={(e) => updateEl(selectedEl.id, { color: e.target.value })}>
+                          {Object.keys(INK).map((c) => <option key={c} value={c}>{c}</option>)}
+                        </select>
+                      </span>
+                      <button type="button" disabled={viewOnly} className={btnQuiet} onClick={() => {
+                        setDraftEls((els) => els.filter((e) => e.id !== selectedEl.id)); setSelectedElId('');
+                      }}>Delete stroke</button>
+                      <span className="self-center text-xs text-[#52707a]">Drag the stroke to move it. Edits join the board only when you Save board.</span>
+                    </div>
+                  )}
+                  {selectedEl && !selectedEl.legacy && selectedEl.kind !== 'ink' && (
                     <div className={`${panel} mt-3 p-4`} aria-label="Element editor">
                       <h3 className="font-extrabold">Selected element</h3>
                       <div className="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -892,7 +1002,7 @@ export default function GlassWall() {
             <Link className="underline" href="/lenses/calendar">Session in Calendar</Link> (Workshop, server-confirmed and deduped) · Export to your computer (Boards).
           </p>
           <p className="mt-1">
-            Not in the Glass Wall yet, named: freehand pen drawing, image uploads, realtime co-editing cursors beyond 30-second presence pings,
+            Not in the Glass Wall yet, named: image uploads, realtime co-editing cursors beyond 30-second presence pings,
             AI board generation or AI summaries (grouping here is shared-word overlap, labelled), publish-as-blueprint, reactions, presentation mode,
             connector/embed/frame macro panels, and the old studio/workbench panels (unmounted, records preserved). Manifest label/tier held for the Home pass.
           </p>
