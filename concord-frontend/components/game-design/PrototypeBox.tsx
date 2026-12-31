@@ -18,6 +18,7 @@
  * records preserved.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { lensRun } from '@/lib/api/client';
 import './prototypebox.css';
 
@@ -178,12 +179,16 @@ export function PrototypeBox() {
     <section aria-label="Game Design Prototype Box" className="pg-root rounded-[24px] bg-[color:var(--pg-bg)] p-3 text-[color:var(--pg-ink)] sm:p-5"
       style={{ backgroundImage: 'radial-gradient(color-mix(in srgb, var(--pg-ink) 5%, transparent) 1px, transparent 1px)', backgroundSize: '26px 26px' }}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <nav aria-label="Prototype Box rooms" className="flex flex-nowrap gap-1 overflow-x-auto pb-1">
+        <nav aria-label="Prototype Box rooms" className="no-scrollbar flex max-w-full flex-nowrap gap-1 overflow-x-auto pb-1">
           {TABS.map((t) => (
             <button key={t} type="button" onClick={() => setTab(t)} aria-current={tab === t ? 'page' : undefined}
-              className="min-h-11 whitespace-nowrap rounded-full px-4 py-2 text-[14.5px] font-bold"
-              style={tab === t ? { backgroundColor: 'var(--pg-ink)', color: 'var(--pg-bg)' } : { color: 'var(--pg-ink)', opacity: 0.72 }}>
-              {t}
+              className={`relative inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-full px-4 py-2 text-[14.5px] font-bold transition-colors ${tab === t ? 'text-[color:var(--pg-bg)]' : 'text-[color:var(--pg-ink)] opacity-75 hover:opacity-100'}`}>
+              {/* A game piece slides to the chosen room. */}
+              {tab === t && (
+                <motion.span layoutId="pg-room-piece" aria-hidden className="absolute inset-0 rounded-full bg-[color:var(--pg-ink)]"
+                  transition={{ type: 'spring', stiffness: 520, damping: 38 }} />
+              )}
+              <span className="relative">{t}</span>
             </button>
           ))}
         </nav>
@@ -202,6 +207,9 @@ export function PrototypeBox() {
         </p>
       )}
 
+      <AnimatePresence mode="wait" initial={false}>
+      <motion.div key={tab} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
+        transition={{ duration: 0.18, ease: [0.25, 0.1, 0.25, 1] }}>
       {tab === 'Design' && (
         <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
           <div className={panel}>
@@ -639,6 +647,9 @@ export function PrototypeBox() {
           <p className="mt-3 text-[12.5px] opacity-65">Importing the same file twice dedupes. Imported prototypes start with an empty score track — playtest proof does not travel.</p>
         </div>
       )}
+
+      </motion.div>
+      </AnimatePresence>
 
       <footer className="mt-4 flex flex-wrap justify-between gap-2 border-t border-[color:color-mix(in_srgb,var(--pg-ink)_10%,transparent)] pt-3 text-[12.5px] font-semibold opacity-75">
         <span>Atelier art · Liner Notes sound · Concordia world · Concord Local files — link-only neighbours, nothing transferred until you export</span>
