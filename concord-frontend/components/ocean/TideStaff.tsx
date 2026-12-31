@@ -155,6 +155,7 @@ export function TideStaff() {
   const [loadError, setLoadError] = useState('');
   const [tab, setTab] = useState<Tab>('Tides');
   const [busy, setBusy] = useState(false);
+  const [confirmKey, setConfirmKey] = useState('');
   const [fetching, setFetching] = useState('');
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -248,6 +249,21 @@ export function TideStaff() {
       setTideError('NOAA tide data unreachable from this server — no waterline or prediction shown in its place.');
     } finally { setBusy(false); setFetching(''); }
   };
+
+  // Deletes ask on the page first: one press opens the ask, the second deletes.
+  const deleteAsk = (key: string, question: string, onDelete: () => void) => (
+    confirmKey === key ? (
+      <span role="alertdialog" aria-label={question} className="ml-auto flex flex-wrap items-center gap-2 font-semibold">
+        {question}
+        <button type="button" disabled={busy} className="min-h-11 rounded-full px-4 py-2 text-[12.5px] font-extrabold text-white"
+          style={{ backgroundColor: RED }} onClick={() => { setConfirmKey(''); onDelete(); }}>Delete</button>
+        <button type="button" className="min-h-11 px-2 text-[12.5px] font-extrabold underline" onClick={() => setConfirmKey('')}>Keep</button>
+      </span>
+    ) : (
+      <button type="button" disabled={busy} className="ml-auto min-h-11 px-2 text-[12.5px] font-extrabold underline"
+        onClick={() => setConfirmKey(key)}>Delete</button>
+    )
+  );
 
   return (
     <section aria-label="Ocean The Tide Staff" className="ts-root rounded-[24px] bg-[color:var(--ts-bg)] p-3 text-[color:var(--ts-ink)] sm:p-5"
@@ -581,10 +597,8 @@ export function TideStaff() {
                 <span className="opacity-70">{s.kind}{s.lat != null ? ` · ${s.lat}, ${s.lon}` : ' · no coordinates'}{s.stationId ? ` · station ${s.stationId}` : ''}</span>
                 <span className="font-bold">{s.sessionCount} sessions</span>
                 {s.notes && <span className="opacity-70">— {s.notes}</span>}
-                <button type="button" disabled={busy} className="ml-auto min-h-11 px-2 text-[12.5px] font-extrabold underline"
-                  onClick={() => void act(() => run('spot-delete', { id: s.id }), `Spot “${s.name}” deleted — its sessions stay in the logbook, unassigned.`)}>
-                  Delete
-                </button>
+                {deleteAsk(`spot:${s.id}`, `Delete spot “${s.name}”? Its sessions stay, unassigned.`,
+                  () => void act(() => run('spot-delete', { id: s.id }), `Spot “${s.name}” deleted — its sessions stay in the logbook, unassigned.`))}
               </p>
             ))}
             <form className="mt-4 border-t border-[color:var(--ts-line)] pt-3" onSubmit={async (e) => {
@@ -634,10 +648,8 @@ export function TideStaff() {
                 {x.waterTempC != null && <span>water {x.waterTempC} °C</span>}
                 {x.conditions && <span className="opacity-70">{x.conditions}</span>}
                 {x.notes && <span className="opacity-70">— {x.notes}</span>}
-                <button type="button" disabled={busy} className="ml-auto min-h-11 px-2 text-[12.5px] font-extrabold underline"
-                  onClick={() => void act(() => run('session-delete', { id: x.id }), 'Session deleted.')}>
-                  Delete
-                </button>
+                {deleteAsk(`session:${x.id}`, `Delete the ${x.date} session at ${x.spotName}?`,
+                  () => void act(() => run('session-delete', { id: x.id }), 'Session deleted.'))}
               </p>
             ))}
             <form className="mt-4 border-t border-[color:var(--ts-line)] pt-3" onSubmit={async (e) => {
@@ -739,10 +751,8 @@ export function TideStaff() {
                     onClick={() => void act(() => run('staff-alert-toggle', { id: a.id, enabled: !a.enabled }))}>
                     {a.enabled ? 'On' : 'Off'}
                   </button>
-                  <button type="button" disabled={busy} className="min-h-11 px-2 text-[12.5px] font-extrabold underline"
-                    onClick={() => void act(() => run('tide-alert-delete', { id: a.id }), `Alert for ${a.stationName} deleted.`)}>
-                    Delete
-                  </button>
+                  {deleteAsk(`alert:${a.id}`, `Delete the alert for ${a.stationName}?`,
+                    () => void act(() => run('tide-alert-delete', { id: a.id }), `Alert for ${a.stationName} deleted.`))}
                 </p>
               ))}
               <button type="button" disabled={busy || board.counts.alertsEnabled === 0}
