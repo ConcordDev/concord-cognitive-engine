@@ -126,7 +126,7 @@ export function CommercialBillingPanel() {
                   onChange={(e) => setMonths(Math.max(0, Math.min(36, Number(e.target.value) || 0)))} />
               </label>
             </div>
-            <p className="mt-2 text-xs text-zinc-500">Hardware is customer-owned and excluded from the Concord total (named pass-through on the quote).</p>
+            <p className="mt-2 text-xs text-lattice-muted">Hardware is customer-owned and excluded from the Concord total (named pass-through on the quote).</p>
             <button className={`${btn} mt-3`} disabled={busy}
               onClick={() => void act('commercial-box-quote', { orgId, includeInstall: install, includeNode: node, maintenanceMonths: months }, 'Box quote created.')}>
               Create quote

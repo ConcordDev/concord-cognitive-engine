@@ -19,10 +19,12 @@ import { HomeClient } from '@/components/home/HomeClient';
 import { SplashHome } from '@/components/splash/SplashHome';
 import { quoteForDate } from '@/lib/splash/daily-quotes';
 
-// Static public shell: prerendered, regenerated at most every 60s.
-// The quote also corrects to the visitor's date on the client (see
-// DailyQuoteFigure), so a cached copy never shows yesterday's quote.
-export const revalidate = 60;
+// Static public shell: prerendered once per build, never regenerated at run
+// time. Its inline scripts are allowed by hashes taken at build time
+// (lib/public-csp-hashes.json); a regenerated page has different inline data,
+// which the browser then refuses to run. The quote is corrected to the
+// visitor's date on the client (see DailyQuoteFigure).
+export const dynamic = 'force-static';
 
 export const metadata: Metadata = {
   title: 'Concord — Everything you need. Bring your agent.',

@@ -284,7 +284,6 @@ export const SNAPSHOT_EXCLUDED_STATE_KEYS = Object.freeze({
   settings: "process settings bag already written by _serializeState (disabledHeartbeats), not a per-user record store",
   presenceHeartbeats: "ephemeral live presence; a heartbeat outside the online window is not a kept record",
   concordLinkFrontier: "SQLite is the restart record; the Map is a cache",
-  stakingAprHistory: "intentionally memory-only: cosmetic APR chart samples, not positions; stake positions are ledger rows",
   lensDomainIndex: "derived index over lensArtifacts (domain to artifact ids); server.js rebuilds it from lensArtifacts at every boot",
   lensArtifacts: "SQLite write-through store; _serializeState omits it on purpose so hydration does not replace the live store with a plain Map",
   meshConsensusDags: "excluded: each entry holds an Ed25519 keypair generated on first use; private keys must not enter the snapshot",

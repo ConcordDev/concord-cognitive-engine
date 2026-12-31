@@ -9421,13 +9421,13 @@ function authMiddleware(req, res, next) {
         req.user = user;
         req.apiKeyData = keyData;
         req.authMethod = "apiKey";
+        try { _markActivity({ authed: true }); } catch (_e) { /* best-effort */ }
         if (!["GET", "HEAD", "OPTIONS"].includes(req.method)
           && req.path !== "/mcp" && !req.path.startsWith("/mcp/")
           && !apiKeyCanWriteHttp(keyData.scopes)) {
           return res.status(403).json({ ok: false, error: "api_key_read_only" });
         }
         auditLog("auth", "api_key_used", { userId: user.id, keyName: keyData.name, ip: req.ip });
-        try { _markActivity({ authed: true }); } catch (_e) { /* best-effort */ }
         return _sovereignGate();
       }
     }
@@ -48389,17 +48389,18 @@ register("search", "semantic", async (ctx, input = {}) => {
   const semanticResults = (hits || [])
     .filter((hit) => byId.has(hit.id))
     .map((hit) => shape(byId.get(hit.id), hit.score));
-  if (semanticResults.length > 0) {
-    return { ok: true, query: q, results: semanticResults, total: semanticResults.length, mode: "semantic", embedderAvailable };
-  }
-  // No embedder, no vectors for this pool, or no semantic hit: rank by
-  // keyword overlap inside the same visibility pool and label it.
+  const semantic = semanticResults.length > 0;
+  // A record saved moments ago has no vector yet, so semantic ranking
+  // cannot see it: match those records by keyword and merge them in, or
+  // one weak semantic hit hides an exact match. With no embedder, no
+  // vectors for this pool, or no semantic hit, that is every record;
   // Returning a silent empty array here made a missing embedder look
   // like "no matches" to every caller.
   const tokens = [...new Set(q.toLowerCase().split(/[^a-z0-9]+/).filter((t) => t.length >= 3))];
   const phrase = q.toLowerCase();
   const scored = [];
   for (const dtu of pool) {
+    if (semantic && (dtu.embedding || getEmbedding(dtu.id))) continue;
     if (input.lens && dtu.tier !== "hyper" && dtu.tier !== "mega") {
       const tags = Array.isArray(dtu.tags) ? dtu.tags : [];
       if (!tags.some((t) => String(t).toLowerCase() === String(input.lens).toLowerCase())) continue;
@@ -48420,9 +48421,8 @@ register("search", "semantic", async (ctx, input = {}) => {
     if (phrase.length >= 3 && (title.includes(phrase) || body.includes(phrase))) score += 5;
     if (score > 0) scored.push(shape(dtu, score / (tokens.length * 6 + 5)));
   }
-  scored.sort((a, b) => b.score - a.score);
-  const results = scored.slice(0, limit);
-  return { ok: true, query: q, results, total: results.length, mode: "keyword-fallback", embedderAvailable };
+  const results = [...semanticResults, ...scored].sort((a, b) => b.score - a.score).slice(0, limit);
+  return { ok: true, query: q, results, total: results.length, mode: semantic ? "semantic" : "keyword-fallback", embedderAvailable };
 });
 
 register("search", "reindex", (_ctx, _input) => {
@@ -98565,7 +98565,7 @@ export const __TEST__ = Object.freeze({
   // gateway's apiKey auth path without needing to first grant a fresh test
   // user owner/admin role — that authz gate is a separate, correct, already-
   // tested concern (routes/auth.js) this test isn't about.
-  mintApiKeyForTest: (userId) => {
+  mintApiKeyForTest: (userId, scopes = ["read", "write"]) => {
     const rawKey = generateApiKey();
     AuthDB.createApiKey({
       id: uid("apikey"),
@@ -98573,7 +98573,7 @@ export const __TEST__ = Object.freeze({
       name: "godot-gateway-test-key",
       keyHash: hashApiKey(rawKey),
       keyPrefix: rawKey.slice(0, 8),
-      scopes: ["read"],
+      scopes,
       createdAt: new Date().toISOString(),
       lastUsedAt: null,
     });

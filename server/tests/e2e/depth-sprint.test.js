@@ -5,7 +5,7 @@
 // substrate primitive is exercised on a fresh in-memory DB so the
 // test is hermetic.
 
-import { describe, it } from "node:test";
+import { describe, it, before, after } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import Database from "better-sqlite3";
@@ -28,6 +28,10 @@ import { composeDeterministicDialogue } from "../../lib/quest-dialogue-composer.
 import { getSkillFrameData } from "../../lib/combat-frame-data.js";
 import { postAmbientMessage, listRecentInDistrict } from "../../lib/ambient-chat.js";
 
+// These exercise settlement, which is off unless this is set (economy/money-gate.js).
+before(() => { process.env.CONCORD_MONEY_LIVE = "1"; });
+after(() => { delete process.env.CONCORD_MONEY_LIVE; });
+
 function bootDb() {
   const db = new Database(":memory:");
   upRelationships(db);
@@ -38,7 +42,8 @@ function bootDb() {
   // CC lives in users.concordia_credits (mig 045); wallet primitives log to
   // reward_ledger (mig 296) so the buy-order escrow works end-to-end.
   db.exec(`
-    CREATE TABLE users (id TEXT PRIMARY KEY, concordia_credits REAL NOT NULL DEFAULT 0);
+    CREATE TABLE users (id TEXT PRIMARY KEY, concordia_credits REAL NOT NULL DEFAULT 0, sparks INTEGER NOT NULL DEFAULT 0);
+    CREATE TABLE sparks_ledger (id TEXT PRIMARY KEY, user_id TEXT, delta REAL, reason TEXT, world_id TEXT);
     CREATE TABLE reward_ledger (
       id TEXT PRIMARY KEY, user_id TEXT, kind TEXT, amount_cc REAL, ts INTEGER, ref_id TEXT
     );
@@ -87,11 +92,11 @@ describe("Phase AA-AG — depth sprint end-to-end smoke", () => {
     assert.ok(cleanChance < dirtyChance, "hygiene reduces contraction");
 
     // ── AC — place buy order, sell into it ────────────────────────────
-    db.prepare(`INSERT INTO users (id, concordia_credits) VALUES (?, ?)`).run(player, 500);
+    db.prepare(`INSERT INTO users (id, sparks) VALUES (?, ?)`).run(player, 500);
     // The seller must have a wallet row and the item in inventory: fillBuyOrder's
     // G8 checked-credit guard rolls the fill back if the seller can't be credited,
     // and the authz fix now requires the seller to own + deliver the item.
-    db.prepare(`INSERT INTO users (id, concordia_credits) VALUES (?, ?)`).run("healer-npc", 0);
+    db.prepare(`INSERT INTO users (id, sparks) VALUES (?, ?)`).run("healer-npc", 0);
     db.prepare(`INSERT INTO player_inventory (id, user_id, item_id, quantity) VALUES (?, ?, ?, ?)`).run(crypto.randomUUID(), "healer-npc", "willowbark_tea", 30);
     const buyOrder = placeBuyOrder(db, player, {
       worldId: "tunya", itemKind: "inventory", itemDescriptor: "willowbark_tea",

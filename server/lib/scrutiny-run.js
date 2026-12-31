@@ -1251,6 +1251,13 @@ async function syncDirBestEffort(file) {
 // (after the destination is renamed aside and verified, before the
 // link install) are test seams for the swap races.
 // Returns { ok:true, ino, dev } | { ok:false, reason, aside? }.
+// A filesystem may hand a deleted file's inode straight to the file
+// that replaces it, so dev+ino alone can call a replacement "the same
+// file". The modification time (kept by a rename) tells them apart;
+// callers that do not know it are held to dev+ino and content.
+const sameMtime = (entry, expected) => expected.mtimeMs === undefined
+  || expected.mtimeMs === null || entry.mtimeMs === expected.mtimeMs;
+
 export async function writeGuardedAtomic(file, text, expected = {}, hooks = {}) {
   const tmp = `${file}.tmp-${process.pid}-${randomUUID()}`;
   try {
@@ -1271,7 +1278,7 @@ export async function writeGuardedAtomic(file, text, expected = {}, hooks = {}) 
         throw e;
       }
       await syncDirBestEffort(file);
-      return { ok: true, ino: tmpInfo.ino, dev: tmpInfo.dev };
+      return { ok: true, ino: tmpInfo.ino, dev: tmpInfo.dev, mtimeMs: tmpInfo.mtimeMs };
     }
     const aside = `${file}.aside-${process.pid}-${randomUUID()}`;
     try {
@@ -1282,7 +1289,8 @@ export async function writeGuardedAtomic(file, text, expected = {}, hooks = {}) 
     }
     const asideEntry = await lstat(aside).catch(() => null);
     let matches = Boolean(asideEntry) && asideEntry.isFile()
-      && asideEntry.ino === expected.ino && asideEntry.dev === expected.dev;
+      && asideEntry.ino === expected.ino && asideEntry.dev === expected.dev
+      && sameMtime(asideEntry, expected);
     if (matches && expected.raw !== undefined && expected.raw !== null) {
       const current = await readBoundedFile(aside,
         expected.maxBytes ?? MAX_STATE_BYTES);
@@ -1316,7 +1324,7 @@ export async function writeGuardedAtomic(file, text, expected = {}, hooks = {}) 
     }
     try { await unlink(aside); } catch { /* original already gone */ }
     await syncDirBestEffort(file);
-    return { ok: true, ino: tmpInfo.ino, dev: tmpInfo.dev };
+    return { ok: true, ino: tmpInfo.ino, dev: tmpInfo.dev, mtimeMs: tmpInfo.mtimeMs };
   } catch (e) {
     return {
       ok: false,
@@ -1616,7 +1624,8 @@ async function quarantine(file, now, expected = {}) {
   const aside = `${file}.aside-${process.pid}-${randomUUID()}`;
   await rename(file, aside);
   const moved = await lstat(aside).catch(() => null);
-  if (!moved || moved.ino !== wantIno || moved.dev !== wantDev) {
+  if (!moved || moved.ino !== wantIno || moved.dev !== wantDev
+    || !sameMtime(moved, expected)) {
     let preserved = null;
     try { await restoreAside(aside, file); } catch { preserved = aside; }
     throw new Error("state_changed_during_run: state replaced before quarantine, "
@@ -2368,14 +2377,15 @@ async function loadState(statePath, now, summary, hooks = {}) {
     // overwritten, never trusted.
     await hooks.onBeforeQuarantine?.(statePath);
     const dest = await quarantine(statePath, now,
-      linkIdentity || { ino: read.ino ?? null, dev: read.dev ?? null });
+      linkIdentity || { ino: read.ino ?? null, dev: read.dev ?? null, mtimeMs: read.mtimeMs ?? null });
     summary.stateRecovered = true;
     pushBoundedError(summary.errors, { pack: null, reason: `state_quarantined:${path.basename(dest)}` });
     return { state: fresh(), dirty: true, baselineRaw: null,
       baselineIno: null, baselineDev: null, linkIdentity: null };
   }
   return { state: read.value, dirty: false, baselineRaw: read.raw,
-    baselineIno: read.ino, baselineDev: read.dev, linkIdentity };
+    baselineIno: read.ino, baselineDev: read.dev,
+    baselineMtimeMs: read.mtimeMs, linkIdentity };
 }
 
 // Serialise state within its own read bound. The cache otherwise
@@ -2548,6 +2558,7 @@ export async function runScrutiny(opts = {}) {
     const {
       state, dirty: stateInitiallyDirty, baselineRaw: stateBaselineRaw,
       baselineIno: stateBaselineIno, baselineDev: stateBaselineDev,
+      baselineMtimeMs: stateBaselineMtimeMs,
       linkIdentity: stateLinkIdentity,
     } = await loadState(statePath, now, summary, fileHooks);
     // Resolve a load-time state symlink to its write destination,
@@ -2618,7 +2629,7 @@ export async function runScrutiny(opts = {}) {
     // a stale in-memory copy (the lock only binds cooperating runs).
     let stateBaseline = stateBaselineRaw;
     let stateBaselineIdentity = stateBaselineIno === null
-      ? null : { ino: stateBaselineIno, dev: stateBaselineDev };
+      ? null : { ino: stateBaselineIno, dev: stateBaselineDev, mtimeMs: stateBaselineMtimeMs };
     let stateChangedReported = false;
     const markStateDirty = () => { stateDirty = true; };
     const saveState = async (force = false) => {
@@ -2700,7 +2711,8 @@ export async function runScrutiny(opts = {}) {
         const unchanged = (current.ok && current.raw === stateBaseline
             && stateBaselineIdentity !== null
             && current.ino === stateBaselineIdentity.ino
-            && current.dev === stateBaselineIdentity.dev)
+            && current.dev === stateBaselineIdentity.dev
+            && sameMtime(current, stateBaselineIdentity))
           || (current.missing === true && stateBaseline === null);
         if (!unchanged) {
           reportStateChanged(null);
@@ -2715,6 +2727,7 @@ export async function runScrutiny(opts = {}) {
         const written = await writeStatePinnedAtomic(stateDestPath, text, {
           ino: stateBaselineIdentity?.ino ?? null,
           dev: stateBaselineIdentity?.dev ?? null,
+          mtimeMs: stateBaselineIdentity?.mtimeMs ?? null,
           raw: stateBaseline, maxBytes: MAX_STATE_BYTES,
         }, stateDestParentIdentity, {
           onTmpWritten: fileHooks.onStateTmpWritten,
@@ -2743,7 +2756,7 @@ export async function runScrutiny(opts = {}) {
           });
         }
         stateBaseline = text;
-        stateBaselineIdentity = { ino: written.ino, dev: written.dev };
+        stateBaselineIdentity = { ino: written.ino, dev: written.dev, mtimeMs: written.mtimeMs };
         stateDirty = false;
       } catch (e) {
         // Losing the resume cache must not abort checking: report it

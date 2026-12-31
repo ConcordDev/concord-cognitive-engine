@@ -69,48 +69,6 @@ export const ALLOWLIST = [
       "server-requested retry backoff, not animation: after a real 503 the public demo waits the Retry-After the server sent (clamped 0-5 s) before retrying, at most 4 attempts; the only UI it drives is a 'warming up / busy, retrying (n of 4)' notice set from that real 503 response, cleared when the real result or failure arrives — no progress is animated on this clock.",
   },
   {
-    file: "concord-frontend/components/conkay/useConKayVoice.ts",
-    snippet: "startListening(); }, 350",
-    reason:
-      "voice envelope: re-arm speech-recognition after the mic's onend fires (debounced restart, not work animation)",
-  },
-  {
-    file: "concord-frontend/components/conkay/useConKayVoice.ts",
-    snippet: "setTimeout(() => startListening(), 250)",
-    reason:
-      "voice envelope: re-arm the mic 250ms after ConKay's own TTS ends so she doesn't hear herself (not work animation)",
-  },
-  {
-    file: "concord-frontend/components/conkay/useConKayVoice.ts",
-    snippet: "startFallbackListening(), 250",
-    reason:
-      "voice envelope: re-arm the server-STT fallback mic 250ms after TTS ends (fallback path of the above; not work animation)",
-  },
-  {
-    file: "concord-frontend/components/conkay/ConKayOverlay.tsx",
-    snippet: "setSteps([]); setWorkStatus(''); }, 1400",
-    reason:
-      "finished-spine clear: lets a COMPLETED work spine linger ~1400ms then unmounts it — clears real state, never animates progress",
-  },
-  {
-    file: "concord-frontend/components/conkay/ConKayOverlay.tsx",
-    snippet: "window.location.href = dest; }, 900",
-    reason:
-      "nav delay: 900ms hold before a skill-driven navigation so the spoken/render beat is seen before the page changes (not work animation)",
-  },
-  {
-    file: "concord-frontend/components/conkay/useConkayContextBudget.ts",
-    snippet: "timer = setInterval(fetchOnce, intervalMs);",
-    reason:
-      "real-data poll, not animation: re-fetches the actual /api/chat/context-budget/:sessionId endpoint on an adaptive cadence (5s over-threshold, 30s otherwise); the rendered badge is pure derived state from that real payload, and the hook self-reports 'unreachable' on any fetch failure rather than faking a value — no progress/percentage is animated on this clock.",
-  },
-  {
-    file: "concord-frontend/components/conkay/ConKayOverlay.tsx",
-    snippet: "setInterval(refresh, 2000)",
-    reason:
-      "DOM-presence poll, not animation: refresh = () => setUnityPresent(unityIframePresent()), a real check of whether the Unity WebGL iframe is currently mounted. There is no 'iframe added/removed' DOM event and the iframe appears/disappears as the user navigates lenses; `unityPresent` only gates whether the F0 build-marker buttons are enabled. Cleared on unmount. No progress is animated.",
-  },
-  {
     file: "concord-frontend/lib/conkay/evo-glb-to-world.ts",
     snippet: "const deadline = setTimeout(() => {",
     reason:

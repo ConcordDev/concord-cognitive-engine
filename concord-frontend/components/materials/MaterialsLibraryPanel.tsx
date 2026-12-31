@@ -14,7 +14,6 @@ import {
 } from 'lucide-react';
 import { ErrorState } from '@/components/common/EmptyState';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
-import { activateOnEnterOrSpace } from '@/lib/a11y/editable-target';
 import { onRovingTabsKeyDown, rovingTabIndex } from '@/lib/a11y/roving-tabs';
 
 type ModeTab = 'library' | 'tests' | 'comparisons' | 'suppliers' | 'composites' | 'standards';
@@ -207,8 +206,8 @@ export function MaterialsLibraryPanel({ mode, onModeChange }: { mode: MaterialsC
   const renderEditor = () => {
     if (!editorOpen) return null;
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm" onClick={() => setEditorOpen(false)} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
-        <div className={cn(ds.panel, 'w-full max-w-lg max-h-[85vh] overflow-y-auto')} onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={`${editingItem ? 'Edit' : 'New'} ${activeArtifactType}`}>
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm" onClick={e => { if (e.target === e.currentTarget) setEditorOpen(false); }} onKeyDown={e => { if (e.key === 'Escape') setEditorOpen(false); }}>
+        <div className={cn(ds.panel, 'w-full max-w-lg max-h-[85vh] overflow-y-auto')} role="dialog" aria-modal="true" aria-label={`${editingItem ? 'Edit' : 'New'} ${activeArtifactType}`}>
           <div className="flex items-center justify-between mb-4"><h3 className={ds.heading3}>{editingItem ? 'Edit' : 'New'} {activeArtifactType}</h3><button onClick={() => setEditorOpen(false)} className={ds.btnGhost} aria-label="Close"><X className="w-4 h-4" /></button></div>
           <div className="space-y-3">
             <div><label className={ds.label}>Name</label><input className={ds.input} value={formName} onChange={e => setFormName(e.target.value)} />

@@ -68,15 +68,18 @@ before(() => { registerPodcastActions(register); });
 after(() => { fs.rmSync(tmpArtifacts, { recursive: true, force: true }); });
 
 describe("audio duration probe", () => {
-  it("reads WAV duration from the header and keeps an explicit duration", async () => {
+  it("reads WAV duration from the header; a declared duration never overrides the bytes", async () => {
     const wav = pcmWav({ seconds: 1, sampleRate: 8000 });
     const parsed = durationFromAudioBuffer(wav, "audio/wav");
     assert.ok(parsed > 0.9 && parsed < 1.1, `wav duration ${parsed}`);
     assert.equal(await resolveAudioDurationSec({ buffer: wav, mimeType: "audio/wav", declared: 0 }), 1);
-    assert.equal(await resolveAudioDurationSec({ buffer: wav, mimeType: "audio/wav", declared: 42 }), 42);
+    assert.equal(await resolveAudioDurationSec({ buffer: wav, mimeType: "audio/wav", declared: 42 }), 1);
     // short clips keep their real length (not rounded to 0 or up a second)
-    assert.equal(await resolveAudioDurationSec({ buffer: wav, mimeType: "audio/wav", declared: 0.4167 }), 0.417);
-    assert.equal(await resolveAudioDurationSec({ buffer: wav, mimeType: "audio/wav", declared: 1.6 }), 1.6);
+    assert.equal(await resolveAudioDurationSec({ buffer: pcmWav({ seconds: 0.5, sampleRate: 8000 }), mimeType: "audio/wav" }), 0.5);
+    // the declared value is used only for bytes no probe recognises
+    const unknown = Buffer.from("not audio at all");
+    assert.equal(await resolveAudioDurationSec({ buffer: unknown, mimeType: "audio/wav", declared: 0.4167 }), 0.417);
+    assert.equal(await resolveAudioDurationSec({ buffer: unknown, mimeType: "audio/wav", declared: 1.6 }), 1.6);
   });
 
   it("estimates MP3 duration from the first frame bitrate", () => {

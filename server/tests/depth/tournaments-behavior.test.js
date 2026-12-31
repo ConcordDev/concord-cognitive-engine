@@ -247,7 +247,7 @@ describe("tournaments — single-elim bracket play to completion (shared ctx)", 
 
   it("4-entrant single-elim: report all matches → champion + payouts computed", async () => {
     const cr = await lensRun("tournaments", "create", {
-      params: { title: "SE Cup", maxEntrants: 4, prizePoolCc: 1000 },
+      params: { title: "SE Cup", maxEntrants: 4 },
     }, ctx);
     const id = cr.result.tournament.id;
     for (const n of ["A", "B", "C", "D"]) {
@@ -275,11 +275,9 @@ describe("tournaments — single-elim bracket play to completion (shared ctx)", 
     t = fin.result.tournament;
     assert.equal(t.status, "completed");
     assert.ok(t.winnerId);
-    // Payouts: prizePool 1000, split [60,25,15] → 600 / 250 / 150.
-    assert.equal(t.payouts.length, 3);
-    assert.equal(t.payouts[0].amountCc, 600);
-    assert.equal(t.payouts[1].amountCc, 250);
-    assert.equal(t.payouts[2].amountCc, 150);
+    // CC prize pools are off, so the podium is ranked and pays nothing.
+    assert.deepEqual(t.payouts.map((p) => p.amountCc), [0, 0, 0]);
+    assert.deepEqual(t.payouts.map((p) => p.rank), [1, 2, 3]);
     // Champion is rank 1.
     assert.equal(t.payouts[0].entrantId, t.winnerId);
   });
@@ -332,7 +330,7 @@ describe("tournaments — round-robin standings + payouts (shared ctx)", () => {
 
   it("3-entrant round-robin: 3 matches, full play declares standings winner + payouts", async () => {
     const cr = await lensRun("tournaments", "create", {
-      params: { title: "RR Cup", format: "round_robin", maxEntrants: 4, prizePoolCc: 300, payoutSplit: [70, 30] },
+      params: { title: "RR Cup", format: "round_robin", maxEntrants: 4, payoutSplit: [70, 30] },
     }, ctx);
     const id = cr.result.tournament.id;
     const ids = {};
@@ -365,10 +363,8 @@ describe("tournaments — round-robin standings + payouts (shared ctx)", () => {
     assert.equal(t.standings[0].entrantId, ids.A);
     assert.equal(t.standings[0].wins, 2);
     assert.equal(t.winnerId, ids.A);
-    // Payouts: pool 300, split [70,30] → 210 / 90.
-    assert.equal(t.payouts.length, 2);
-    assert.equal(t.payouts[0].amountCc, 210);
-    assert.equal(t.payouts[1].amountCc, 90);
+    // Two paid places in the split, ranked by standings; no CC pool exists.
+    assert.deepEqual(t.payouts.map((x) => [x.rank, x.entrantId, x.amountCc]), [[1, ids.A, 0], [2, ids.B, 0]]);
   });
 });
 
@@ -410,7 +406,7 @@ describe("tournaments — list/get/payouts/cancel surfaces (shared ctx)", () => 
   });
 
   it("payouts: recompute with a new split + report unallocated remainder", async () => {
-    const cr = await lensRun("tournaments", "create", { params: { title: "Payout Recalc", maxEntrants: 2, prizePoolCc: 1000 } }, ctx);
+    const cr = await lensRun("tournaments", "create", { params: { title: "Payout Recalc", maxEntrants: 2 } }, ctx);
     const id = cr.result.tournament.id;
     await lensRun("tournaments", "addEntrant", { params: { id, name: "A" } }, ctx);
     await lensRun("tournaments", "addEntrant", { params: { id, name: "B" } }, ctx);
@@ -420,15 +416,21 @@ describe("tournaments — list/get/payouts/cancel surfaces (shared ctx)", () => 
     // Now completed. Recompute with a winner-take-all-ish split [100] over 2 entrants.
     const pay = await lensRun("tournaments", "payouts", { params: { id, payoutSplit: [100] } }, ctx);
     assert.equal(pay.ok, true);
-    assert.equal(pay.result.prizePoolCc, 1000);
+    assert.equal(pay.result.prizePoolCc, 0);
     assert.deepEqual(pay.result.payoutSplit, [100]);
     assert.equal(pay.result.payouts.length, 1);
-    assert.equal(pay.result.payouts[0].amountCc, 1000); // 1000 × 100/100
+    assert.equal(pay.result.payouts[0].amountCc, 0);
     assert.equal(pay.result.unallocated, 0);
   });
 
+  it("create: a CC prize pool is refused (no wagering in Concord Coin)", async () => {
+    const r = await lensRun("tournaments", "create", { params: { title: "Paid Cup", prizePoolCc: 500 } }, ctx);
+    assert.equal(r.result.ok, false);
+    assert.equal(r.result.error, "cc_wagering_disabled");
+  });
+
   it("payouts: an un-completed tournament is rejected", async () => {
-    const cr = await lensRun("tournaments", "create", { params: { title: "Not Done", prizePoolCc: 500 } }, ctx);
+    const cr = await lensRun("tournaments", "create", { params: { title: "Not Done" } }, ctx);
     const bad = await lensRun("tournaments", "payouts", { params: { id: cr.result.tournament.id } }, ctx);
     assert.equal(bad.result.ok, false);
     assert.equal(bad.result.error, "tournament_not_completed");

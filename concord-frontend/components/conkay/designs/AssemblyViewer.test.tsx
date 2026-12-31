@@ -503,12 +503,13 @@ describe('AssemblyViewer explode sequence + URL view state (HANDOFF-3 A5)', () =
   it('plays the sequence on a timer and pauses', () => {
     vi.useFakeTimers();
     try {
+      // Play runs on animation frames (16 ms here), so each step lands on the first frame past 1100 ms.
       base();
       fireEvent.click(screen.getByTestId('explode-play'));
-      act(() => { vi.advanceTimersByTime(1100); });
+      act(() => { vi.advanceTimersByTime(1120); });
       expect(chip('body')).toBe('exploded');
       expect(chip('glazing')).toBe('assembled');
-      act(() => { vi.advanceTimersByTime(1100); });
+      act(() => { vi.advanceTimersByTime(1120); });
       expect(chip('glazing')).toBe('exploded');
       fireEvent.click(screen.getByTestId('explode-play'));
       act(() => { vi.advanceTimersByTime(3300); });

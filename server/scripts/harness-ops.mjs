@@ -3,7 +3,7 @@ import { randomBytes, createHash } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { httpJson, login } from "../../scripts/chat-harness/lib.mjs";
+import { httpJson, httpText, login } from "../../scripts/chat-harness/lib.mjs";
 import { MCP_READ_ONLY } from "../../scripts/chat-harness/cases.mjs";
 
 export async function probeOAuth(base, headers, concurrency = 1) {
@@ -20,11 +20,10 @@ export async function probeOAuth(base, headers, concurrency = 1) {
     response_type: "code", client_id: clientId, redirect_uri: redirectUri,
     code_challenge_method: "S256", code_challenge: challenge, scope: "concord:read",
   };
-  const consentRes = await fetch(`${base}/mcp/authorize?${new URLSearchParams(params)}`, { headers });
-  const consentHtml = await consentRes.text();
-  const consentToken = consentHtml.match(/name="consent_token" value="([^"]+)"/)?.[1];
+  const consentRes = await httpText(base, `/mcp/authorize?${new URLSearchParams(params)}`, { headers });
+  const consentToken = consentRes.text.match(/name="consent_token" value="([^"]+)"/)?.[1];
   if (!consentRes.ok || !consentToken) throw new Error(`authorization failed (${consentRes.status})`);
-  const approveRes = await fetch(`${base}/mcp/authorize`, {
+  const approveRes = await httpText(base, "/mcp/authorize", {
     method: "POST", redirect: "manual",
     headers: { ...headers, "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ ...params, decision: "approve", consent_token: consentToken }).toString(),

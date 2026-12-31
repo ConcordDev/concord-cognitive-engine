@@ -84,7 +84,7 @@ export function TaxCenterPanel() {
                 ? <p className="mt-2 text-sm text-zinc-400">No ledger income recorded for {pos.taxYear} yet.</p>
                 : <p className="mt-2 text-2xl font-semibold text-zinc-100">{money(pos.income.totalCents)}
                     <span className="ml-2 text-sm font-normal text-zinc-400">{pos.income.entries} entries</span></p>}
-              <p className="mt-2 text-xs text-zinc-500">{pos.income.basis}</p>
+              <p className="mt-2 text-xs text-lattice-muted">{pos.income.basis}</p>
               <p className="mt-3 text-sm text-zinc-300">
                 Tax identity: {w9?.onFile ? `on file${w9.masked ? ` (${w9.masked})` : ''}` : 'not on file — collected only if a W-9 necessity assessment requires it'}
               </p>
@@ -95,7 +95,12 @@ export function TaxCenterPanel() {
                 ? <p className="mt-2 text-sm text-zinc-400">Nothing missing for {pos.taxYear}.</p>
                 : <ul className="mt-2 space-y-2 text-sm text-zinc-300">
                     {pos.missing.map((m) => <li key={m.kind}>{m.kind.replaceAll('_', ' ')}{m.note ? ` — ${m.note}` : ''}{m.count ? ` (${m.count})` : ''}</li>)}
-                    {pos.unresolved.map((u) => <li key={u.id}>Unresolved: {u.kind.replaceAll('_', ' ')}</li>)}
+                    {pos.unresolved.map((u) => (
+                      <li key={u.id} className="flex flex-wrap items-center justify-between gap-2">
+                        <span>Unresolved: {u.kind.replaceAll('_', ' ')}</span>
+                        <button className={btn} disabled={busy} onClick={() => void act('tax-center-item-resolve', { itemId: u.id, resolution: 'resolved_by_owner' })}>Mark resolved</button>
+                      </li>
+                    ))}
                   </ul>}
             </div>
           </div>
@@ -124,7 +129,7 @@ export function TaxCenterPanel() {
                     <span>{d.item}</span><span>{d.taxYear}-{d.monthDay}</span>
                   </li>))}
               </ul>
-              <p className="mt-2 text-xs text-zinc-500">General information, not advice; obligations counsel-pending.</p>
+              <p className="mt-2 text-xs text-lattice-muted">General information, not advice; obligations counsel-pending.</p>
             </div>
           </div>
 
@@ -147,7 +152,7 @@ export function TaxCenterPanel() {
               <button className={`${btn} self-end`} disabled={busy} type="submit">Grant read access</button>
             </form>
           </div>
-          <p className="text-xs text-zinc-500">{pos.disclaimer}</p>
+          <p className="text-xs text-lattice-muted">{pos.disclaimer}</p>
         </>
       )}
     </section>

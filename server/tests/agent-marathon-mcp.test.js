@@ -120,7 +120,9 @@ test("MCP server-host: listExposedTools returns the allowlist", () => {
   const names = tools.map(t => t.name);
   assert.ok(names.includes("concord.expert_mode.answer"));
   assert.ok(names.includes("concord.dtu.search"));
-  assert.ok(names.includes("concord.web_search"));
+  // Public tools are deterministic; open web search is not one of them.
+  assert.ok(names.includes("concord.lens.discover"));
+  assert.ok(!names.includes("concord.web_search"));
 });
 
 test("MCP_HOST_CONSTANTS reports exposed tool count", () => {

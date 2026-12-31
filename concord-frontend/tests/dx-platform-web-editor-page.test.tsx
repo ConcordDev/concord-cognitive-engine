@@ -9,11 +9,26 @@
  * healthy backend.
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, fireEvent, waitFor, act } from '@testing-library/react';
 
 vi.mock('@/components/lens/LensShell', () => ({
   LensShell: ({ children }: React.PropsWithChildren) => children,
+}));
+
+// The editor bundle draws on a canvas jsdom does not have; it is not under
+// test here, so a small stand-in takes its place.
+vi.mock('@/components/code/proof/monacoLocal', () => ({ ensureLocalMonaco: async () => {} }));
+vi.mock('@/components/code/proof/monacoCore', () => ({
+  editor: {
+    create: () => ({
+      getValue: () => '',
+      onDidChangeModelContent: () => ({ dispose: () => {} }),
+      getModel: () => null,
+      dispose: () => {},
+    }),
+    setModelMarkers: () => {},
+  },
 }));
 
 import WebEditorPage from '@/app/lenses/dx-platform/web-editor/page';
@@ -26,30 +41,8 @@ function bodyOf(init?: RequestInit) {
   return init?.body ? JSON.parse(String(init.body)) : {};
 }
 
-// `loadMonaco()` short-circuits to `window.monaco` when already present,
-// so stubbing it out entirely sidesteps the CDN <script> loader path (not
-// under test here) and drives straight to the "ready" state.
-function stubMonaco() {
-  (window as unknown as { monaco: unknown }).monaco = {
-    editor: {
-      create: () => ({
-        getValue: () => '',
-        onDidChangeModelContent: () => ({ dispose: () => {} }),
-        getModel: () => null,
-        dispose: () => {},
-      }),
-      setModelMarkers: () => {},
-    },
-  };
-}
-
 beforeEach(() => {
   vi.unstubAllGlobals();
-  stubMonaco();
-});
-
-afterEach(() => {
-  delete (window as unknown as { monaco?: unknown }).monaco;
 });
 
 describe('/lenses/dx-platform/web-editor — nested envelope unwrap', () => {

@@ -25,6 +25,7 @@ import {
   applyTemporaryRefusal,
   isCompoundRefusal,
 } from "../../lib/refusal-field.js";
+import { ECONOMIC_POLICY } from "../../economy/policy-registry.js";
 
 // ─────────────────────────────────────────────────────────────────────
 // PRNG — mulberry32 deterministic for reproducible failures.
@@ -100,7 +101,7 @@ test("property: royalty rate is monotonically non-increasing in generation", () 
 
 test("property: royalty rate never falls below ROYALTY_FLOOR", () => {
   forAll(
-    "rate(g) >= ROYALTY_FLOOR for all g >= 0",
+    "rate(g) >= ROYALTY_FLOOR for every payable g, and 0 past the depth limit",
     200,
     (rng) => ({
       generation: Math.floor(rng() * 100),
@@ -108,6 +109,7 @@ test("property: royalty rate never falls below ROYALTY_FLOOR", () => {
     }),
     ({ generation, initialRate }) => {
       const r = calculateGenerationalRate(generation, initialRate);
+      if (generation > ECONOMIC_POLICY.royalty.maxDepth) return assert.equal(r, 0, `rate(${generation}) past the depth limit`);
       assert.ok(r >= ROYALTY_FLOOR, `rate(${generation}, ${initialRate}) = ${r} < floor`);
     },
   );

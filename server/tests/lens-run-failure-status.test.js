@@ -165,7 +165,7 @@ describe("/api/lens/run and artifact create failure status", { timeout: 180000 }
     return { status: res.status, body: json };
   }
 
-  it("open_stake with 0 CC is 409 insufficient_balance and creates no position", async () => {
+  it("open_stake is a non-2xx staking_retired and creates no position", async () => {
     const count = () => db.prepare("SELECT COUNT(*) AS n FROM staking_positions WHERE user_id = ?").get("anon").n;
     const before = count();
     const r = await call("POST", "/api/lens/run", {
@@ -173,9 +173,9 @@ describe("/api/lens/run and artifact create failure status", { timeout: 180000 }
       action: "open_stake",
       input: { poolId: "core", principalCc: 100, months: 6 },
     });
-    assert.equal(r.status, 409, JSON.stringify(r.body));
+    assert.equal(r.status, 400, JSON.stringify(r.body));
     assert.equal(r.body.ok, false);
-    assert.equal(r.body.error, "insufficient_balance");
+    assert.equal(r.body.error, "staking_retired");
     assert.notEqual(r.body.ok, true);
     assert.equal(count(), before);
   });
@@ -194,14 +194,14 @@ describe("/api/lens/run and artifact create failure status", { timeout: 180000 }
   it("a successful staking macro stays HTTP 200 {ok:true}", async () => {
     const r = await call("POST", "/api/lens/run", {
       domain: "staking",
-      action: "estimate_rewards",
-      input: { poolId: "core", principalCc: 100, months: 6 },
+      action: "list_positions",
+      input: {},
     });
     assert.equal(r.status, 200);
     assert.equal(r.body.ok, true);
     assert.equal(typeof r.body.result, "object");
     assert.notEqual(r.body.result?.ok, false);
-    assert.ok(r.body.result.aprPct != null || r.body.result.principalCc != null);
+    assert.ok(Array.isArray(r.body.result.positions));
   });
 
   it("studio create rejects status active with 422 and lists a draft after reload", async () => {

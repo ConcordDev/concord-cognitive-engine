@@ -11,6 +11,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { WITHDRAWAL_HOLD_HOURS } from "../economy/withdrawals.js";
 
 const HERE = import.meta.dirname; // fileURLToPath-equivalent, real Node builtin — .pathname does NOT decode percent-encoding (e.g. spaces -> %20), which broke every test in this file on any checkout path containing a space
 
@@ -43,8 +44,10 @@ test("48-hour withdrawal hold (anti-refund-exploit) is enforced", () => {
   try { src = readFileSync(path, "utf-8"); }
   catch { assert.fail("economy/withdrawals.js missing — the anti-refund-exploit invariant lives here"); return; }
   // Per CLAUDE.md: "WITHDRAWAL_HOLD_HOURS = 48"
-  assert.ok(/WITHDRAWAL_HOLD_HOURS\s*=\s*48/.test(src),
-    "WITHDRAWAL_HOLD_HOURS not set to 48 — anti-refund-exploit gate weakened");
+  // The figure lives in the policy registry; the query must use it.
+  assert.equal(WITHDRAWAL_HOLD_HOURS, 48, "WITHDRAWAL_HOLD_HOURS not set to 48 — anti-refund-exploit gate weakened");
+  assert.ok(/created_at <= datetime\('now', '-\$\{WITHDRAWAL_HOLD_HOURS\} hours'\)/.test(src),
+    "the withdrawable balance no longer applies the hold");
 });
 
 test("personal-scope DTUs never leak (invariant: personal_dtus_never_leak)", () => {

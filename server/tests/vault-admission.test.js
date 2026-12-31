@@ -532,7 +532,7 @@ describe("DTU convention — type / creator_id / data / world_id, verified again
     assert.equal(JSON.parse(row.data).core.vaultSubmissionId, r.id);
   });
 
-  it("cross-lens-discovery#searchDtus finds it — and the OTHER convention is invisible to that reader", () => {
+  it("cross-lens-discovery#searchDtus finds it, beside a record written in the older columns", () => {
     const db = setup();
     admitOne(db, { title: "Three Movements for an Empty Room" });
 
@@ -540,18 +540,16 @@ describe("DTU convention — type / creator_id / data / world_id, verified again
     assert.equal(found.ok, true);
     assert.equal(found.results.length, 1);
     assert.equal(found.results[0].kind, "vault_record");   // SELECT type AS kind
-    assert.equal(found.results[0].creator_id, SUBMITTER);
+    assert.equal(found.results[0].creator_id, null, "a signed-out search does not name the author");
+    assert.equal(searchDtus(db, "Three Movements", { requesterId: "someone" }).results[0].creator_id, SUBMITTER);
     assert.ok(found.results[0].content, "record body text should be extractable");
 
     // Kind facet filtering also routes through `type`.
     assert.equal(searchDtus(db, "Three Movements", { kind: "vault_record" }).results.length, 1);
 
-    // CONTROL — the same content written the OTHER way (owner_user_id /
-    // body_json / tags_json, no `type`, no `data`) is NOT found. This is the
-    // evidence for the convention choice, not an assumption about it.
-    // (`dtus.owner_user_id` carries a real FK to `users`, which is itself why
-    // the Vault record leaves that legacy column NULL and keys off
-    // `creator_id`; the control needs a real user row to satisfy it.)
+    // The older column convention (owner_user_id / body_json / tags_json, no
+    // `type`, no `data`) is found too, and reads as the same kind of result.
+    // (`dtus.owner_user_id` carries a real FK to `users`, so it needs a user row.)
     db.prepare(`INSERT INTO users (id, username, email, password_hash, created_at)
                 VALUES (?, 'maker', 'maker@example.test', 'x', datetime('now'))`).run(SUBMITTER);
     db.prepare(`
@@ -560,10 +558,8 @@ describe("DTU convention — type / creator_id / data / world_id, verified again
     `).run(SUBMITTER, JSON.stringify({ summary: "A legacy-convention copy." }));
 
     const after = searchDtus(db, "Three Movements");
-    assert.equal(after.results.length, 1, "legacy-convention row must stay invisible to searchDtus");
-    assert.equal(after.results[0].id.startsWith("dtu_vault_"), true);
-    // It is genuinely in the table — it is only invisible to this reader.
-    assert.equal(db.prepare("SELECT COUNT(*) n FROM dtus WHERE title LIKE '%Three Movements%'").get().n, 2);
+    assert.deepEqual(after.results.map((r) => r.id).sort(), ["dtu_control_legacy", found.results[0].id].sort());
+    assert.equal(searchDtus(db, "Three Movements", { kind: "vault_record" }).results.length, 1, "only the vault record is a vault_record");
   });
 
   it("dtu-props#propPlacementsForWorld places it in concordia-hub; a NULL-world_id row is un-walkable", () => {

@@ -265,7 +265,7 @@ describe("oracle answer reads through the DTU API", () => {
       assert.equal(listed.ok, true);
       assert.equal(leaked(listed.dtus), false);
       assert.ok(listed.dtus.some((d) => d.id === PUBLIC_ID));
-      assert.ok(listed.dtus.some((d) => d.id === LEGACY_ID));
+      assert.equal(listed.dtus.some((d) => d.id === LEGACY_ID), false, "an answer with no owner is nobody else's to read");
 
       const lineage = await runMacro("dtu", "lineage", { id: oracleId }, ctx);
       assert.equal(lineage.ok, false);
@@ -284,7 +284,7 @@ describe("oracle answer reads through the DTU API", () => {
     assert.ok(ownList.dtus.some((d) => d.id === oracleId));
 
     const legacy = await runMacro("dtu", "get", { id: LEGACY_ID }, anonCtx());
-    assert.equal(legacy.ok, true);
+    assert.equal(legacy.ok, false);
   });
 
   it("HTTP list, by-id, lineage, related, history, search, and recent follow the same gate", async () => {
@@ -331,7 +331,7 @@ describe("oracle answer reads through the DTU API", () => {
       const otherRecent = await http.get("/api/oracle/recent?limit=50", { userId: OTHER });
       assert.equal(otherRecent.status, 200);
       assert.equal((otherRecent.body?.items || []).some((d) => d.id === oracleId), false);
-      assert.ok((otherRecent.body?.items || []).some((d) => d.id === LEGACY_ID));
+      assert.equal((otherRecent.body?.items || []).some((d) => d.id === LEGACY_ID), false);
 
       const ownRecent = await http.get("/api/oracle/recent?limit=50", { userId: OWNER });
       assert.ok((ownRecent.body?.items || []).some((d) => d.id === oracleId));

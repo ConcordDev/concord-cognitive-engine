@@ -15,7 +15,7 @@ import {
   taxCenterPosition, listTaxDocuments, deliverTaxDocument,
   acknowledgeTaxDocument, listAccountantGrants, grantAccountantAccess,
   revokeAccountantAccess, accountantAccessLog, taxIdentityStatus,
-  assessW9Necessity,
+  assessW9Necessity, resolveUnresolvedItem,
 } from "../economy/tax-center.js";
 export default function registerBillingActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
@@ -1523,6 +1523,8 @@ export default function registerBillingActions(registerLensAction) {
     deliverTaxDocument(db, { ownerId: actorId, documentId: p.documentId })));
   registerLensAction("billing", "tax-center-document-acknowledge", commWrap((db, actorId, p) =>
     acknowledgeTaxDocument(db, { ownerId: actorId, documentId: p.documentId })));
+  registerLensAction("billing", "tax-center-item-resolve", commWrap((db, actorId, p) =>
+    resolveUnresolvedItem(db, { ownerId: actorId, itemId: p.itemId, resolution: p.resolution })));
   registerLensAction("billing", "tax-center-accountant-grants", commWrap((db, actorId) =>
     ({ ok: true, grants: listAccountantGrants(db, actorId) })));
   registerLensAction("billing", "tax-center-accountant-grant", commWrap((db, actorId, p) =>

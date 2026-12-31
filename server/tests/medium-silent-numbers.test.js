@@ -66,10 +66,10 @@ describe("bad numbers are refused with a message", () => {
     assert.equal(ok.result.item.price, 15);
   });
 
-  it("names the staking principal limit instead of returning only a code", () => {
+  it("says staking is retired instead of returning only a code", () => {
     const r = call("staking", "estimate_rewards", { poolId: "core", principalCc: 9999999999, months: 6 });
     assert.equal(r.ok, false);
-    assert.equal(r.error, "invalid_principalCc");
-    assert.match(r.message, /Principal/);
+    assert.equal(r.error, "staking_retired");
+    assert.match(r.message, /retired/i);
   });
 });

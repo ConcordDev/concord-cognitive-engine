@@ -110,7 +110,7 @@ The owner's calls on Dec 17: Pets folds into Home, Flashcards (`srs`) folds into
 
 **Account and data pages (20), not apps:** `admin`, `all`, `announcements`, `audit`, `byo-keys`, `event-timeline`, `export`, `federation`, `import`, `ingest`, `integrations`, `offline`, `ops`, `plugins`, `privacy`, `saved`, `sessions`, `settings`, `sync`, `transfer`.
 
-**Operator screens (18), not apps:** `bridge`, `command-center`, `debug`, `invariant`, `lattice`, `lock`, `mesh`, `meta`, `model-editor-walk`, `ops-telemetry`, `platform`, `psyops`, `queue`, `repair-telemetry`, `system`, `tick`, `ux-suite`, `world-observatory`.
+**Operator screens (17), not apps:** `bridge`, `command-center`, `debug`, `invariant`, `lattice`, `lock`, `mesh`, `meta`, `ops-telemetry`, `platform`, `psyops`, `queue`, `repair-telemetry`, `system`, `tick`, `ux-suite`, `world-observatory`.
 
 <!-- shelf:end -->
 

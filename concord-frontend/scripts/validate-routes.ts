@@ -44,10 +44,18 @@ function pageExists(absDir: string): boolean {
   );
 }
 
-function registryPathToFsPath(p: string): string {
+/** app/ plus its route groups, e.g. app/(public): a group adds no URL segment. */
+const ROUTE_ROOTS = [
+  APP_DIR,
+  ...readdirSync(APP_DIR)
+    .filter((entry) => /^\(.+\)$/.test(entry))
+    .map((entry) => join(APP_DIR, entry)),
+];
+
+function registryPathHasPage(p: string): boolean {
   // Registry paths look like '/lenses/world' or '/hub'. Map to app/<segments>.
-  const trimmed = p.replace(/^\//, '');
-  return join(APP_DIR, ...trimmed.split('/'));
+  const segments = p.replace(/^\//, '').split('/');
+  return ROUTE_ROOTS.some((root) => pageExists(join(root, ...segments)));
 }
 
 function validate() {
@@ -59,8 +67,7 @@ function validate() {
   for (const entry of LENS_REGISTRY) {
     registryIds.add(entry.id);
     if (entry.id.includes('/')) nestedLensParents.add(entry.id.split('/')[0]);
-    const fsPath = registryPathToFsPath(entry.path);
-    if (!pageExists(fsPath)) dead.push(`${entry.id} (expected page at ${entry.path})`);
+    if (!registryPathHasPage(entry.path)) dead.push(`${entry.id} (expected page at ${entry.path})`);
   }
 
   const orphaned: string[] = [];

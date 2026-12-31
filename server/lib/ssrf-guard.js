@@ -132,10 +132,12 @@ function isPrivateIPv6(ip) {
   if (g[0] === 0x2001 && g[1] === 0x0db8) return true;         // documentation 2001:db8::/32
   if (g[0] === 0x3fff && (g[1] & 0xf000) === 0) return true;   // documentation 3fff::/20 (RFC 9637)
   if (g[0] === 0x2001 && g[1] === 0x0002) return true;         // benchmarking 2001:2::/48 (RFC 5180)
+  if (g[0] === 0x2001 && g[1] === 0x0003) return true;         // AMT 2001:3::/32 (RFC 7450)
+  if (g[0] === 0x2001 && g[1] === 0x0004 && g[2] === 0x0112) return true; // AS112 2001:4:112::/48 (RFC 7535)
   if (g[0] === 0x2001 && (g[1] & 0xfff0) === 0x0020) return true; // ORCHIDv2 2001:20::/28 (RFC 7343)
   if (g[0] === 0x2001 && (g[1] & 0xfff0) === 0x0010) return true; // ORCHID 2001:10::/28 (deprecated)
   if (g[0] === 0x5f00) return true;                            // SRv6 SIDs 5f00::/16 (RFC 9602)
-  if (g[0] === 0x0100 && g[1] === 0 && g[2] === 0 && g[3] === 0) return true; // discard-only 100::/64
+  if (g[0] === 0x0100 && g[1] === 0 && g[2] === 0 && g[3] <= 1) return true; // discard-only 100::/64, dummy 100:0:0:1::/64
   // 6to4 2002::/16 embeds an IPv4 in bits 16-48 (2002:7f00:1:: is
   // 127.0.0.1): a private embedded address is private; a public one
   // is the prefix's designed function and stays reachable.
@@ -149,8 +151,8 @@ function isPrivateIPv6(ip) {
   // NAT64 translation prefixes embed an IPv4 — check every embedding
   // a translator might read. A public embedded address stays reachable.
   if (g[0] === 0x64 && g[1] === 0xff9b) return nat64EmbedsPrivate(g);
-  if (g[0] === 0x2620 && g[1] === 0x004f && g[2] === 0x8000) return true;
-  return false;
+  if (g[0] === 0x2620 && g[1] === 0x004f && g[2] === 0x8000) return true; // AS112 direct delegation
+  return (g[0] & 0xe000) !== 0x2000; // only 2000::/3 is global unicast
 }
 
 // NAT64 embeddings. Well-known prefix 64:ff9b::/96 (RFC 6052): the

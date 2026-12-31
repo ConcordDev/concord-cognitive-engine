@@ -57,7 +57,7 @@ describe("commercial + tax macros", () => {
     assert.equal(w9.result.onFile, false);
     for (const name of ["tax-center-position", "tax-center-documents",
       "tax-center-accountant-grants", "tax-center-w9-status",
-      "tax-center-document-acknowledge", "tax-center-accountant-grant",
+      "tax-center-document-acknowledge", "tax-center-item-resolve", "tax-center-accountant-grant",
       "tax-center-accountant-revoke"]) {
       assert.equal(isAgentExcludedTaxMacro("billing", name), true, name);
     }

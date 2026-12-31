@@ -12,13 +12,14 @@
 //   - No database => honest error, never an in-memory fallback.
 //   - No (or too short) CONCORD_MCP_DOWNLOAD_SECRET => honest
 //     "download_not_configured"; no row is stored and no URL is faked.
-//   - The receipt is attested with the receipt signing layer: signed
+//   - The receipt goes through the signing gate as a stored-file receipt
+//     (these are the bytes we kept, not that the numbers were checked): signed
 //     when a signing key is configured, honestly unsigned (with the
 //     reason) otherwise. It binds the payload digest, byte count,
 //     tool, download id, and expiry.
 
 import crypto from "node:crypto";
-import { attestReceipt } from "./receipts/attest.js";
+import { signStoredFileReceipt } from "./receipts/declarations.js";
 import { receiptBaseUrl } from "./receipts/calc-receipt.js";
 
 export const MCP_DOWNLOAD_SCHEMA = "concord-mcp-result/1";
@@ -142,7 +143,7 @@ export function storeMcpResultDownload(db, { ownerId, tool, payload, now, ttlMs:
     const expiresAt = new Date(expiresAtMs).toISOString();
     const sha256 = crypto.createHash("sha256").update(payloadJson, "utf8").digest("hex");
     const toolName = String(tool || "unknown").slice(0, 200);
-    const receipt = attestReceipt({
+    const receipt = signStoredFileReceipt({
       // receiptSchema is the field the attestation verifier reads to
       // label the receipt; `schema` is kept for existing consumers.
       receiptSchema: MCP_DOWNLOAD_SCHEMA,

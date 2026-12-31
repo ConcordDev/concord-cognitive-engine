@@ -27,6 +27,7 @@ import {
   viewerCanReadDtu,
 } from "../lib/dtu-ownership.js";
 import registerDtuRoutes from "../routes/dtus.js";
+import { privateDtuHiddenFrom } from "../lib/dtu-read-access.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -565,7 +566,7 @@ describe("PUT/PATCH/DELETE /api/dtus/:id and POST /api/dtus/admin/custody", () =
       assert.equal(state.dtus.get("dtu_oracle_9").visibility, "private");
 
       const anonGet = await request(server, "GET", "/api/dtus/dtu_oracle_9");
-      assert.equal(anonGet.status, 404);
+      assert.equal(anonGet.status, 401); // a signed-out reader is asked to sign in
       const otherGet = await request(server, "GET", "/api/dtus/dtu_oracle_9", { userId: "member-1", role: "member" });
       assert.equal(otherGet.status, 404);
       const ownerGet = await request(server, "GET", "/api/dtus/dtu_oracle_9", { userId: "reader-1", role: "member" });
@@ -592,7 +593,6 @@ describe("PUT/PATCH/DELETE /api/dtus/:id and POST /api/dtus/admin/custody", () =
 describe("server.js wires the custody gate through the normal DTU path", () => {
   const source = fs.readFileSync(path.join(__dirname, "../server.js"), "utf8");
   const routes = fs.readFileSync(path.join(__dirname, "../routes/dtus.js"), "utf8");
-  const readAccess = fs.readFileSync(path.join(__dirname, "../lib/dtu-read-access.js"), "utf8");
 
   it("boot normalization persists via the store, and update/delete/get/custody call the helper", () => {
     assert.match(source, /normalizeOwnerlessDtus\(STATE\.dtus\)/);
@@ -613,6 +613,9 @@ describe("server.js wires the custody gate through the normal DTU path", () => {
   });
 
   it("by-id reads hide visibility internal, which is what boot stamps on oracle answers", () => {
-    assert.match(readAccess, /dtu\?\.visibility === "internal"/);
+    const row = { id: "x", creator_id: "owner-1", visibility: "internal" };
+    assert.equal(privateDtuHiddenFrom(row, null), true);
+    assert.equal(privateDtuHiddenFrom(row, "someone-else"), true);
+    assert.equal(privateDtuHiddenFrom(row, "owner-1"), false);
   });
 });

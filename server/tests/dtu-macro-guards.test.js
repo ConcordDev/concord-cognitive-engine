@@ -272,7 +272,7 @@ describe("dtu-macro-guards — server.js handler wiring (source order)", () => {
   it("scope.royaltyPreview: read gate before computeRoyaltyCascade", () => {
     const body = block('register("scope", "royaltyPreview"', 'app.post("/api/scope/promote"');
     const readAt = body.indexOf("dtuReadDenial");
-    const callAt = body.indexOf("computeRoyaltyCascade(dtu)");
+    const callAt = body.indexOf("computeRoyaltyCascade(dtu");
     assert.ok(readAt > 0 && callAt > readAt, "read gate precedes the cascade read");
   });
 

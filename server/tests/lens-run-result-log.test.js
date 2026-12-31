@@ -110,10 +110,10 @@ describe("POST /api/lens/run writes lens_run_result", { timeout: 180000 }, () =>
     assert.equal(typeof l.durationMs, "number");
   });
 
-  it("a handler refusal (insufficient_balance, 409) is logged with its status and code", async () => {
-    assert.equal(await post({ domain: "staking", action: "open_stake", input: { poolId: "core", principalCc: 100, months: 6 } }), 409);
+  it("a handler refusal (staking_retired, 400) is logged with its status and code", async () => {
+    assert.equal(await post({ domain: "staking", action: "open_stake", input: { poolId: "core", principalCc: 100, months: 6 } }), 400);
     const l = last("staking", "open_stake");
-    assert.deepEqual([l.httpStatus, l.ok, l.error], [409, false, "insufficient_balance"]);
+    assert.deepEqual([l.httpStatus, l.ok, l.error], [400, false, "staking_retired"]);
   });
 
   it("a pre-dispatch 400 (missing domain/action) is logged without a lens name", async () => {
@@ -135,7 +135,7 @@ describe("POST /api/lens/run writes lens_run_result", { timeout: 180000 }, () =>
 
   it("a fast successful call writes no line, and no line ever carries input or result data", async () => {
     const before = lines.length;
-    assert.equal(await post({ domain: "staking", action: "estimate_rewards", input: { poolId: "core", principalCc: 100, months: 6 } }), 200);
+    assert.equal(await post({ domain: "staking", action: "list_positions", input: {} }), 200);
     assert.equal(lines.length, before, "ok + fast: silent");
     const all = JSON.stringify(lines);
     assert.ok(!/SECRET-INPUT-VALUE|alice@example\.com|aprPct/.test(all), "no body fields leak");

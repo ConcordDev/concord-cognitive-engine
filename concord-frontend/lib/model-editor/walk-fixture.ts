@@ -1,6 +1,6 @@
 /**
  * Parameter rules for the model-editor walk fixture page
- * (app/lenses/model-editor-walk). The fixture is a TEST surface, not a
+ * (app/dev/model-editor-walk). The fixture is a TEST surface, not a
  * product route:
  *
  * - Production builds refuse it outright (the page renders nothing).

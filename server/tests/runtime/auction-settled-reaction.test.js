@@ -14,7 +14,7 @@
 // dtus tables) so this proves the reaction fires off an ACTUAL
 // createAuction -> placeBid -> settleAuction chain — real fee math, real
 // wallet credit, real DTU ownership transfer — not a synthetic publish().
-import { describe, it, beforeEach, afterEach } from "node:test";
+import { describe, it, beforeEach, afterEach, before, after } from "node:test";
 import assert from "node:assert/strict";
 import Database from "better-sqlite3";
 import { createAuction, placeBid, settleAuction } from "../../lib/auctions.js";
@@ -24,21 +24,32 @@ import { initReactions, _resetReactions } from "../../lib/runtime/reactions.js";
 import { _reset as _resetBus } from "../../lib/runtime/event-bus.js";
 import { getNotifications } from "../../emergent/social-layer.js";
 
+// These exercise settlement, which is off unless this is set (economy/money-gate.js).
+before(() => { process.env.CONCORD_MONEY_LIVE = "1"; });
+after(() => { delete process.env.CONCORD_MONEY_LIVE; });
+
 function freshDb() {
   const db = new Database(":memory:");
   upAuctions(db);
   upPriceHistory(db);
   db.exec(`
     CREATE TABLE users (id TEXT PRIMARY KEY, concordia_credits REAL NOT NULL DEFAULT 0);
+    CREATE TABLE economy_ledger (
+      id TEXT PRIMARY KEY, type TEXT, from_user_id TEXT, to_user_id TEXT,
+      amount REAL, fee REAL, net REAL, status TEXT, metadata_json TEXT,
+      request_id TEXT, ip TEXT, created_at TEXT, ref_id TEXT
+    );
     CREATE TABLE reward_ledger (id TEXT PRIMARY KEY, user_id TEXT, kind TEXT, amount_cc REAL, ts INTEGER, ref_id TEXT);
     CREATE TABLE dtus (id TEXT PRIMARY KEY, creator_id TEXT);
   `);
   return db;
 }
 function fund(db, userId, amount) {
-  db.prepare(`INSERT INTO users (id, concordia_credits) VALUES (?, ?)
-              ON CONFLICT(id) DO UPDATE SET concordia_credits = concordia_credits + excluded.concordia_credits`)
-    .run(userId, amount);
+  db.prepare(`INSERT INTO users (id) VALUES (?)`).run(userId);
+  if (!amount) return;
+  db.prepare(`INSERT INTO economy_ledger (id, type, to_user_id, amount, fee, net, status, metadata_json, created_at, ref_id)
+              VALUES (?, 'TOKEN_PURCHASE', ?, ?, 0, ?, 'complete', '{}', datetime('now'), ?)`)
+    .run(`seed_${userId}`, userId, amount, amount, `seed:${userId}`);
 }
 
 let db;
@@ -65,12 +76,12 @@ describe("auction.settled -> durable notifications, off a REAL createAuction/pla
 
     const s = settleAuction(db, c.auctionId, { reason: "manual" });
     assert.equal(s.ok, true);
-    assert.equal(s.sellerPayout, 190, "sanity: real 5% fee math, unrelated to this reactor");
+    assert.equal(s.sellerPayout, 188, "sanity: 200 less the 6% fee, unrelated to this reactor");
 
     const sellerNotifs = getNotifications(globalThis.STATE, "seller").notifications;
     assert.equal(sellerNotifs.length, 1);
     assert.equal(sellerNotifs[0].type, "auction_sold");
-    assert.match(sellerNotifs[0].content, /\$190\.00/);
+    assert.match(sellerNotifs[0].content, /\$188\.00/);
 
     const bidderNotifs = getNotifications(globalThis.STATE, "bidder").notifications;
     assert.equal(bidderNotifs.length, 1);

@@ -41,13 +41,17 @@
  * Run: node --test server/tests/connective-tissue-funds-source-authz.test.js
  */
 
-import { describe, it, beforeEach } from "node:test";
+import { describe, it, beforeEach, before, after } from "node:test";
 import assert from "node:assert/strict";
 import Database from "better-sqlite3";
 import express from "express";
 import connectiveTissueRoutes from "../routes/connective-tissue.js";
 import { getBalance } from "../economy/balances.js";
 import { executePurchase } from "../economy/transfer.js";
+
+// These exercise settlement, which is off unless this is set (economy/money-gate.js).
+before(() => { process.env.CONCORD_MONEY_LIVE = "1"; });
+after(() => { delete process.env.CONCORD_MONEY_LIVE; });
 
 function createDb() {
   const db = new Database(":memory:");
@@ -220,7 +224,7 @@ describe("POST /api/connective-tissue/bounties/:id/claim — claimer (payee) mus
     assert.equal(db.prepare("SELECT status FROM bounties WHERE id = ?").get(bountyId).status, "OPEN");
   });
 
-  it("a self-matching claimerId succeeds and pays the FULL bounty amount", async () => {
+  it("a claimer cannot award the bounty to themselves; the poster awarding it pays the FULL amount", async () => {
     // This used to only be checkable as "not rejected by the auth gate" —
     // postBounty escrowed via a fee-charging TRANSFER, so a real claim
     // always failed downstream with insufficient_balance regardless of
@@ -230,12 +234,16 @@ describe("POST /api/connective-tissue/bounties/:id/claim — claimer (payee) mus
     // test.js), so this now asserts the real, full end-to-end success this
     // authorization fix was always supposed to allow through.
     const before = getBalance(db, "attacker").balance;
-    const { status, body } = await post(
+    const award = (caller) => post(
       app,
       `/api/connective-tissue/bounties/${bountyId}/claim`,
       { claimerId: "attacker", posterId: "poster", solutionDtuId: "d1" },
-      "attacker"
+      caller
     );
+    const selfAward = await award("attacker");
+    assert.equal(selfAward.status, 403);
+    assert.equal(getBalance(db, "attacker").balance, before);
+    const { status, body } = await award("poster");
     assert.equal(status, 200);
     assert.equal(body.ok, true, `claim must succeed: ${body.error}`);
     assert.equal(Math.round((getBalance(db, "attacker").balance - before) * 100) / 100, 300, "claimer must receive the FULL posted 300, not a fee-shrunk fraction");
@@ -248,6 +256,8 @@ describe("POST /api/connective-tissue/dtu/purchase — buyer (payer) must be the
     db = createDb();
     executePurchase(db, { userId: "victim", amount: 1000 });
     executePurchase(db, { userId: "attacker", amount: 1000 });
+    db.exec(`CREATE TABLE marketplace_economy_listings (id TEXT PRIMARY KEY, content_id TEXT, seller_id TEXT, price REAL, status TEXT, created_at TEXT);
+      INSERT INTO marketplace_economy_listings VALUES ('lst1', 'd1', 'victim', 100, 'active', datetime('now'));`);
     app = makeApp(db);
   });
 
@@ -272,6 +282,19 @@ describe("POST /api/connective-tissue/dtu/purchase — buyer (payer) must be the
       "attacker"
     );
     assert.equal(status, 200);
-    assert.equal(body.ok, true);
+    assert.equal(body.ok, true, body.error);
+    assert.equal(getBalance(db, "attacker").balance, 885.4); // 1000 bought, 1.46% purchase fee, 100 spent
+    assert.equal(getBalance(db, "victim").balance, 1079.4, "seller is credited the price less the 6% fee");
+  });
+
+  it("refuses a seller the listing does not name, so a purchase cannot be a disguised transfer", async () => {
+    const { body } = await post(
+      app,
+      "/api/connective-tissue/dtu/purchase",
+      { buyerId: "attacker", dtuId: "d1", sellerId: "friend", amount: 100, lensId: "l1" },
+      "attacker"
+    );
+    assert.equal(body.ok, false);
+    assert.equal(body.error, "seller_mismatch");
   });
 });

@@ -60,7 +60,7 @@ const PAPERS = [VAULT_COLOR.paper, VAULT_COLOR.card, VAULT_COLOR.sunk];
 
 const REPO = path.resolve(__dirname, '..');
 const GLOBALS_CSS = readFileSync(path.join(REPO, 'app', 'globals.css'), 'utf8');
-const LAYOUT_TSX = readFileSync(path.join(REPO, 'app', 'layout.tsx'), 'utf8');
+const LAYOUT_TSX = readFileSync(path.join(REPO, 'components', 'shell', 'AppRootLayout.tsx'), 'utf8');
 const TAILWIND = createRequire(import.meta.url)(
   path.join(REPO, 'tailwind.config.js'),
 ) as {
