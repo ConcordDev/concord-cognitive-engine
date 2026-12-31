@@ -7,6 +7,7 @@ import { fetchPublicUrl } from "../lib/public-fetch.js";
 import { lookupUserIdentity } from "../lib/user-identity.js";
 import { handlerFailure } from "../lib/lens-action-dispatch.js";
 import { requireList } from "../lib/lens-inputs.js";
+import { registerLensExportProvider } from "../lib/lens-export.js";
 
 export default function registerEducationActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
@@ -1106,6 +1107,61 @@ Constraints:
 
   function uidEdu(p) { return `${p}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`; }
   function eduActor(ctx) { return ctx?.actor?.userId || ctx?.userId || "anon"; }
+  // Figma-refine standing guard: non-string / over-long refuse by name.
+  const eduStrict = (v, max, field) => {
+    if (v === undefined || v === null) return { value: undefined };
+    if (typeof v !== "string") return { error: `${field} must be text — nothing was changed.` };
+    const t = v.trim();
+    if (t.length > max) return { error: `${field} is too long (max ${max} characters) — nothing was changed.` };
+    return { value: t };
+  };
+  const eduFirstErr = (...rs) => rs.find((r) => r.error)?.error || null;
+  // Audit 11-14 pass2: real numbers only, enums refuse bogus.
+  const eduStrictNum = (v, field, { min = 0, max = Infinity, integer = false } = {}) => {
+    if (v === undefined || v === null) return { value: undefined };
+    if (typeof v !== "number" || !Number.isFinite(v) || v < min || v > max || (integer && !Number.isInteger(v)))
+      return { error: `${field} must be a${integer ? " whole" : ""} number${Number.isFinite(max) ? ` between ${min} and ${max}` : ` of at least ${min}`} — nothing was changed.` };
+    return { value: v };
+  };
+  const eduEnum = (v, allowed, field) => {
+    if (v === undefined || v === null) return { value: undefined };
+    const t = eduStrict(v, 40, field);
+    if (t.error) return t;
+    if (!allowed.includes(t.value)) return { error: `${field} must be one of ${allowed.join(", ")} — nothing was changed.` };
+    return { value: t.value };
+  };
+  const eduValidTime = (v) => {
+    if (v === undefined || v === null || v === "") return { value: "09:00" };
+    if (typeof v !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(v.trim()))
+      return { error: "Give a real time (HH:MM, 00:00-23:59) — nothing was changed." };
+    return { value: v.trim() };
+  };
+  const eduRubric = (v) => {
+    if (v === undefined || v === null) return { value: [] };
+    if (!Array.isArray(v)) return { error: "Rubric must be a list of criteria — nothing was changed." };
+    const out = [];
+    for (const row of v) {
+      if (!row || typeof row !== "object" || Array.isArray(row))
+        return { error: "Each rubric criterion must be a record — nothing was changed." };
+      const nameS = eduStrict(row.criterion ?? row.name, 120, "Rubric criterion");
+      if (nameS.error) return nameS;
+      const name = nameS.value || "";
+      if (!name) return { error: "Each rubric criterion needs a name — nothing was changed." };
+      const maxRaw = row.max ?? row.points;
+      const maxS = eduStrictNum(maxRaw, `${name} max`, { min: 0.0001 });
+      if (maxS.error) return maxS;
+      if (typeof maxRaw !== "number") return { error: `${name} max must be a number — nothing was changed.` };
+      if (out.some((c) => c.criterion === name))
+        return { error: `Rubric criterion listed twice: ${name} — nothing was changed.` };
+      out.push({ criterion: name, max: maxRaw });
+    }
+    return { value: out };
+  };
+  const eduCivilDay = (v) => {
+    if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v.trim().slice(0, 10))) return null;
+    const d = v.trim().slice(0, 10); const parsed = new Date(`${d}T12:00:00Z`);
+    return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === d ? d : null;
+  };
   function ensureEduBucket(state, key, userId) {
     if (!state[key]) state[key] = new Map();
     if (!state[key].has(userId)) state[key].set(userId, []);
@@ -1147,24 +1203,29 @@ Constraints:
   registerLensAction("education", "courses-create", (ctx, _a, params = {}) => {
     const s = getEduState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = eduActor(ctx);
-    const title = String(params.title || "").trim();
+    const err = eduFirstErr(eduStrict(params.title, 200, "Course title"),
+      eduStrict(params.description, 4000, "Description"), eduStrict(params.category, 80, "Category"),
+      eduEnum(params.level, ["beginner", "intermediate", "advanced"], "Level"),
+      eduStrictNum(params.durationHours, "Duration hours"),
+      eduStrict(params.instructor, 120, "Instructor"), eduStrict(params.institution, 160, "Institution"),
+      eduEnum(params.kind, ["course", "specialization", "certificate", "guided_project"], "Course kind"),
+      eduEnum(params.status, ["draft", "published"], "Status"));
+    if (err) return { ok: false, error: err };
+    const title = typeof params.title === "string" ? params.title.trim() : "";
     if (!title) return { ok: false, error: "title required" };
     const course = {
       id: uidEdu("course"), authorId: userId, title,
-      description: String(params.description || ""),
-      category: String(params.category || "general"),
-      level: ["beginner", "intermediate", "advanced"].includes(params.level) ? params.level : "beginner",
-      durationHours: eduFiniteHours(params.durationHours),
-      instructor: String(params.instructor || ""),
-      institution: String(params.institution || ""),
-      kind: ["course", "specialization", "certificate", "guided_project"].includes(params.kind) ? params.kind : "course",
-      // Default published (backward-compatible with the pre-catalog single-
-      // user behavior every existing test relies on: create → immediately
-      // visible). Pass status:"draft" to stage a course privately first.
-      status: params.status === "draft" ? "draft" : "published",
+      description: typeof params.description === "string" ? params.description.trim() : "",
+      category: typeof params.category === "string" && params.category.trim() ? params.category.trim() : "general",
+      level: params.level || "beginner",
+      durationHours: params.durationHours ?? 0,
+      instructor: typeof params.instructor === "string" ? params.instructor.trim() : "",
+      institution: typeof params.institution === "string" ? params.institution.trim() : "",
+      kind: params.kind || "course",
+      status: params.status || "published",
       lessons: [],
       enrollmentCount: 0,
-      rating: 0, // a course's rating comes only from its learners' reviews
+      rating: 0,
       createdAt: new Date().toISOString(),
     };
     courseStore(ctx, s).put(course);
@@ -1180,20 +1241,24 @@ Constraints:
     const course = store.get(id);
     if (!course) return { ok: false, error: "course not found" };
     if (course.authorId !== userId) return { ok: false, error: "not authorized: only the course author can update this course" };
-    if (params.title != null) {
-      const title = String(params.title).trim();
-      if (!title) return { ok: false, error: "title cannot be empty" };
-      course.title = title;
-    }
-    if (params.description != null) course.description = String(params.description);
-    if (params.category != null) course.category = String(params.category);
-    if (params.level != null) course.level = ["beginner", "intermediate", "advanced"].includes(params.level) ? params.level : course.level;
-    if (params.durationHours != null) course.durationHours = eduFiniteHours(params.durationHours);
-    if (params.instructor != null) course.instructor = String(params.instructor);
-    if (params.institution != null) course.institution = String(params.institution);
-    if (params.kind != null) course.kind = ["course", "specialization", "certificate", "guided_project"].includes(params.kind) ? params.kind : course.kind;
-    // rating is not settable: it is the average of learners' reviews (rr-review)
-    if (params.status != null) course.status = params.status === "draft" ? "draft" : "published";
+    const err = eduFirstErr(eduStrict(params.title, 200, "Course title"),
+      eduStrict(params.description, 4000, "Description"), eduStrict(params.category, 80, "Category"),
+      eduEnum(params.level, ["beginner", "intermediate", "advanced"], "Level"),
+      eduStrictNum(params.durationHours, "Duration hours"),
+      eduStrict(params.instructor, 120, "Instructor"), eduStrict(params.institution, 160, "Institution"),
+      eduEnum(params.kind, ["course", "specialization", "certificate", "guided_project"], "Course kind"),
+      eduEnum(params.status, ["draft", "published"], "Status"));
+    if (err) return { ok: false, error: err };
+    if (params.title != null && !params.title.trim()) return { ok: false, error: "title cannot be empty" };
+    if (params.title != null) course.title = params.title.trim();
+    if (params.description != null) course.description = params.description.trim();
+    if (params.category != null) course.category = params.category.trim() || course.category;
+    if (params.level != null) course.level = params.level;
+    if (params.durationHours != null) course.durationHours = params.durationHours;
+    if (params.instructor != null) course.instructor = params.instructor.trim();
+    if (params.institution != null) course.institution = params.institution.trim();
+    if (params.kind != null) course.kind = params.kind;
+    if (params.status != null) course.status = params.status;
     store.put(course);
     saveStateIfAvailable();
     return { ok: true, result: { course } };
@@ -1257,6 +1322,15 @@ Constraints:
     const s = getEduState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = eduActor(ctx);
     const store = courseStore(ctx, s);
+    const asgnErr = eduFirstErr(eduStrict(params.title, 200, "Lesson title"),
+      eduStrict(params.description, 2000, "Lesson description"),
+      eduStrict(params.videoUrl, 1000, "Video link"),
+      eduStrictNum(params.durationMin, "Duration minutes"),
+      eduEnum(params.kind, ["video", "reading", "quiz", "assignment", "discussion"], "Lesson kind"),
+      eduRubric(params.rubric));
+    if (asgnErr) return { ok: false, error: asgnErr };
+    if (params.dueAt !== undefined && params.dueAt !== null && params.dueAt !== "" && !eduCivilDay(params.dueAt))
+      return { ok: false, error: "Give a real due date (YYYY-MM-DD) — nothing was changed." };
     const courseId = String(params.courseId || "");
     const title = String(params.title || "").trim();
     if (!courseId || !title) return { ok: false, error: "courseId and title required" };
@@ -1265,9 +1339,9 @@ Constraints:
     if (course.authorId !== userId) return { ok: false, error: "not authorized: only the course author can add lessons" };
     const lesson = {
       id: uidEdu("less"), title,
-      videoUrl: String(params.videoUrl || ""),
-      durationMin: Math.max(0, Number(params.durationMin) || 0),
-      kind: ["video", "reading", "quiz", "assignment", "discussion"].includes(params.kind) ? params.kind : "video",
+      videoUrl: typeof params.videoUrl === "string" ? params.videoUrl.trim() : "",
+      durationMin: params.durationMin ?? 0,
+      kind: params.kind || "video",
       order: course.lessons.length + 1,
       createdAt: new Date().toISOString(),
     };
@@ -1295,14 +1369,16 @@ Constraints:
       const a = authoredCourse(ctx, params); if (a.error) return a.error;
       const lesson = a.course.lessons.find((l) => l.id === params.lessonId);
       if (!lesson) return { ok: false, error: "lesson not found" };
-      if (params.title != null) {
-        const t = String(params.title).trim();
-        if (!t) return { ok: false, error: "title required" };
-        lesson.title = t;
-      }
-      if (params.videoUrl != null) lesson.videoUrl = String(params.videoUrl);
-      if (params.durationMin != null) lesson.durationMin = Math.max(0, Number(params.durationMin) || 0);
-      if (["video", "reading", "quiz", "assignment", "discussion"].includes(params.kind)) lesson.kind = params.kind;
+      const err = eduFirstErr(eduStrict(params.title, 200, "Lesson title"),
+        eduStrict(params.videoUrl, 1000, "Video link"),
+        eduStrictNum(params.durationMin, "Duration minutes"),
+        eduEnum(params.kind, ["video", "reading", "quiz", "assignment", "discussion"], "Lesson kind"));
+      if (err) return { ok: false, error: err };
+      if (params.title != null && !params.title.trim()) return { ok: false, error: "title required" };
+      if (params.title != null) lesson.title = params.title.trim();
+      if (params.videoUrl != null) lesson.videoUrl = params.videoUrl.trim();
+      if (params.durationMin != null) lesson.durationMin = params.durationMin;
+      if (params.kind != null) lesson.kind = params.kind;
       lesson.updatedAt = new Date().toISOString();
       a.store.put(a.course);
       saveStateIfAvailable();
@@ -1584,8 +1660,17 @@ Constraints:
     }
     return null;
   }
-  function isEnrolledIn(state, userId, courseId) {
-    return readEduBucket(state, "enrollments", userId).some(e => e.courseId === courseId);
+  function isEnrolledIn(state, userId, courseId, ctx) {
+    if (readEduBucket(state, "enrollments", userId).some(e => e.courseId === courseId)) return true;
+    // The Reading Room's rr-enroll writes the durable table only; a learner
+    // enrolled from the course page must still be able to hand work in.
+    try {
+      const db = getEduDb(ctx);
+      if (db && userId && userId !== "anon") {
+        return !!db.prepare("SELECT 1 FROM edu_enrollments WHERE course_id = ? AND user_id = ?").get(courseId, userId);
+      }
+    } catch { /* pre-517 DB */ }
+    return false;
   }
   function viewSubmission(ctx, viewerId, submission, course) {
     const isAuthor = !!course && course.authorId === viewerId;
@@ -1636,14 +1721,23 @@ Constraints:
     if (!courseId || !title) return { ok: false, error: "courseId and title required" };
     const course = store.get(courseId);
     if (!course || !courseVisibleTo(course, userId)) return { ok: false, error: "course not found" };
+    const rubricS = eduRubric(params.rubric);
+    const asgnErr = eduFirstErr(eduStrict(params.title, 200, "Assignment title"),
+      eduStrict(params.description, 2000, "Assignment description"),
+      eduStrictNum(params.maxPoints, "Max points", { min: 0.0001 }),
+      eduStrictNum(params.peerReviewCount, "Peer review count", { integer: true, max: 20 }),
+      rubricS);
+    if (asgnErr) return { ok: false, error: asgnErr };
+    if (params.dueAt !== undefined && params.dueAt !== null && params.dueAt !== "" && !eduCivilDay(params.dueAt))
+      return { ok: false, error: "Give a real due date (YYYY-MM-DD) — nothing was changed." };
     if (course.authorId !== userId) return { ok: false, error: "not authorized: only the course author can create assignments" };
     const assignment = {
       id: uidEdu("asgn"), courseId, title,
-      description: String(params.description || ""),
+      description: typeof params.description === "string" ? params.description.trim() : "",
       dueAt: params.dueAt || null,
-      peerReviewCount: Math.max(0, Number(params.peerReviewCount) || 0),
-      rubric: Array.isArray(params.rubric) ? params.rubric : [],
-      maxPoints: Math.max(1, Number(params.maxPoints) || 100),
+      peerReviewCount: params.peerReviewCount ?? 0,
+      rubric: rubricS.value,
+      maxPoints: params.maxPoints ?? 100,
       createdAt: new Date().toISOString(),
     };
     ensureEduBucket(s, "assignments", courseId).push(assignment);
@@ -1655,14 +1749,27 @@ Constraints:
     const s = getEduState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = eduActor(ctx);
     const store = courseStore(ctx, s);
+    const textS = eduStrict(params.text, 20000, "Hand-in text");
+    if (textS.error) return { ok: false, error: textS.error };
     const assignmentId = String(params.assignmentId || "");
-    const text = String(params.text || "").trim();
+    const text = textS.value || "";
     if (!assignmentId || !text) return { ok: false, error: "assignmentId and text required" };
     const assignment = findCourseRecord(s, "assignments", a => a.id === assignmentId);
     if (!assignment) return { ok: false, error: "assignment not found" };
     const course = store.get(assignment.courseId);
     if (!course || !courseVisibleTo(course, userId)) return { ok: false, error: "assignment not found" };
-    if (!isEnrolledIn(s, userId, assignment.courseId)) return { ok: false, error: "not enrolled" };
+    if (!isEnrolledIn(s, userId, assignment.courseId, ctx)) return { ok: false, error: "not enrolled" };
+    // Resubmit semantics (named, audit 11-14): identical text to your
+    // latest hand-in dedupes to that record (returned or not); changed
+    // text after a return is a new hand-in back in the marking queue.
+    const mine = readEduBucket(s, "submissions", assignment.courseId)
+      .filter((sb) => sb.assignmentId === assignmentId && sb.learnerId === userId)
+      .sort((x, y) => String(x.submittedAt).localeCompare(String(y.submittedAt)));
+    const latest = mine.at(-1) || null;
+    if (latest && latest.text === text) {
+      return { ok: true, result: { submission: viewSubmission(ctx, userId, latest, course), deduped: true,
+        note: "Identical to your latest hand-in — no duplicate was made. Change the text to hand in again." } };
+    }
     const submission = {
       id: uidEdu("sub"), assignmentId, courseId: assignment.courseId, learnerId: userId, text,
       submittedAt: new Date().toISOString(),
@@ -1672,7 +1779,8 @@ Constraints:
     };
     ensureEduBucket(s, "submissions", assignment.courseId).push(submission);
     saveStateIfAvailable();
-    return { ok: true, result: { submission: viewSubmission(ctx, userId, submission, course) } };
+    return { ok: true, result: { submission: viewSubmission(ctx, userId, submission, course), deduped: false,
+      note: latest?.grade ? "New hand-in after your returned work — it is back in the marking queue." : "Handed in." } };
   });
 
   registerLensAction("education", "assignments-submissions", (ctx, _a, params = {}) => {
@@ -1697,18 +1805,24 @@ Constraints:
     const userId = eduActor(ctx);
     const store = courseStore(ctx, s);
     const submissionId = String(params.submissionId || "");
-    const score = Math.max(0, Number(params.score) || 0);
-    const feedback = String(params.feedback || "").trim();
-    if (!submissionId || !feedback) return { ok: false, error: "submissionId and feedback required" };
+    const prErr = eduFirstErr(eduStrictNum(params.score, "Peer review score"),
+      eduStrict(params.feedback, 2000, "Peer feedback"));
+    if (prErr) return { ok: false, error: prErr };
+    const score = params.score;
+    const feedback = typeof params.feedback === "string" ? params.feedback.trim() : "";
+    if (!submissionId || !feedback || typeof score !== "number")
+      return { ok: false, error: "submissionId, score and feedback required" };
     const submission = findCourseRecord(s, "submissions", sb => sb.id === submissionId);
     if (!submission) return { ok: false, error: "submission not found" };
     const assignment = findCourseRecord(s, "assignments", a => a.id === submission.assignmentId);
     if (!assignment) return { ok: false, error: "assignment not found" };
     const course = store.get(assignment.courseId);
     if (!course || !courseVisibleTo(course, userId)) return { ok: false, error: "submission not found" };
-    if (!isEnrolledIn(s, userId, assignment.courseId)) return { ok: false, error: "not enrolled" };
+    if (!isEnrolledIn(s, userId, assignment.courseId, ctx)) return { ok: false, error: "not enrolled" };
     if (submission.learnerId === userId) return { ok: false, error: "cannot review your own submission" };
     if (!(assignment.peerReviewCount > 0)) return { ok: false, error: "peer review is not enabled for this assignment" };
+    if (score > assignment.maxPoints)
+      return { ok: false, error: `Peer review score must be between 0 and ${assignment.maxPoints} — nothing was changed.` };
     if (!Array.isArray(submission.peerReviews)) submission.peerReviews = [];
     if (submission.peerReviews.some(r => r.reviewerId === userId)) return { ok: false, error: "already reviewed" };
     if (submission.peerReviews.length >= assignment.peerReviewCount) return { ok: false, error: "peer review limit reached" };
@@ -1732,8 +1846,11 @@ Constraints:
     const s = getEduState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = eduActor(ctx);
     const lessonId = String(params.lessonId || "");
-    const text = String(params.text || "").trim();
-    const timestampSec = params.timestampSec != null ? Number(params.timestampSec) : null;
+    const noteErr = eduFirstErr(eduStrict(params.text, 10000, "Note text"),
+      eduStrictNum(params.timestampSec, "Timestamp seconds"));
+    if (noteErr) return { ok: false, error: noteErr };
+    const text = typeof params.text === "string" ? params.text.trim() : "";
+    const timestampSec = params.timestampSec ?? null;
     if (!lessonId || !text) return { ok: false, error: "lessonId and text required" };
     const note = {
       id: uidEdu("note"), lessonId, text,
@@ -2298,20 +2415,39 @@ Constraints:
   registerLensAction("education", "cohorts-create", (ctx, _a, params = {}) => {
     const s = getEduState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = eduActor(ctx);
-    const title = String(params.title || "").trim();
-    const instructor = String(params.instructor || "").trim();
+    const err = eduFirstErr(eduStrict(params.title, 200, "Cohort title"),
+      eduStrict(params.instructor, 120, "Instructor"), eduStrict(params.agenda, 2000, "Agenda"),
+      eduStrictNum(params.durationMin, "Duration minutes", { min: 1, integer: true }),
+      eduStrictNum(params.capacity, "Capacity", { min: 1, integer: true }));
+    if (err) return { ok: false, error: err };
+    const title = typeof params.title === "string" ? params.title.trim() : "";
+    const instructor = typeof params.instructor === "string" ? params.instructor.trim() : "";
     if (!title) return { ok: false, error: "title required" };
     if (!instructor) return { ok: false, error: "instructor required" };
-    if (params.courseId && courseStore(ctx, s).get(String(params.courseId)) && !courseRecordsVisibleTo(ctx, s, params.courseId, userId)) return { ok: false, error: "course not found" };
+    let scheduledAt = new Date().toISOString();
+    if (params.scheduledAt !== undefined && params.scheduledAt !== null && params.scheduledAt !== "") {
+      if (typeof params.scheduledAt !== "string" || !eduCivilDay(params.scheduledAt)
+        || (params.scheduledAt.trim().length > 10 && Number.isNaN(Date.parse(params.scheduledAt))))
+        return { ok: false, error: "Give a real scheduled date (YYYY-MM-DD) — nothing was changed." };
+      scheduledAt = params.scheduledAt.trim();
+    }
+    let courseId = null;
+    if (params.courseId !== undefined && params.courseId !== null && params.courseId !== "") {
+      if (typeof params.courseId !== "string") return { ok: false, error: "course not found" };
+      const course = courseStore(ctx, s).get(params.courseId);
+      if (!course || !courseRecordsVisibleTo(ctx, s, params.courseId, userId))
+        return { ok: false, error: "course not found" };
+      courseId = params.courseId;
+    }
     const cohort = {
       id: uidEdu("cohort"), authorId: userId, title, instructor,
-      courseId: params.courseId ? String(params.courseId) : null,
-      scheduledAt: params.scheduledAt ? String(params.scheduledAt) : new Date().toISOString(),
-      durationMin: Math.max(0, Number(params.durationMin) || 60),
-      capacity: Math.max(1, Number(params.capacity) || 30),
+      courseId,
+      scheduledAt,
+      durationMin: params.durationMin ?? 60,
+      capacity: params.capacity ?? 30,
       status: "scheduled",
       roster: [],
-      agenda: String(params.agenda || ""),
+      agenda: typeof params.agenda === "string" ? params.agenda.trim() : "",
       startedAt: null, endedAt: null,
       createdAt: new Date().toISOString(),
     };
@@ -2626,6 +2762,424 @@ Constraints:
       return { ok: true, result: { mintedDtuId: dtuId } };
     } catch (e) { return handlerFailure(e); }
   });
+  // ── The Register (teacher room, approved look 2026-12-22 08:27 ET v2) ──
+  // Full-width register over the shared assignments substrate. Roster
+  // states are returned / handed-in (awaiting marking) / not-started and
+  // reconcile to the roster; there is no Drafting state because no draft
+  // record exists. Returning work stamps score + margin feedback only on
+  // the course author's confirmation. Attendance is teacher-recorded for
+  // a stated date, never live presence. Gradebook distribution/median
+  // come from returned work only. Raw learner ids never leave the server
+  // (actorIdentity + opaque rowKeys).
+  function regValidDay(v) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v || ""));
+    if (!m) return null;
+    const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+    if (d.getUTCFullYear() !== +m[1] || d.getUTCMonth() !== +m[2] - 1 || d.getUTCDate() !== +m[3]) return null;
+    return `${m[1]}-${m[2]}-${m[3]}`;
+  }
+  function regLetter(pct) { return pct >= 90 ? "A" : pct >= 80 ? "B" : pct >= 70 ? "C" : pct >= 60 ? "D" : "F"; }
+  function regRoster(ctx, s, courseId) {
+    const byUid = new Map();
+    if (s.enrollments instanceof Map) {
+      for (const [uid, list] of s.enrollments.entries()) {
+        if (!Array.isArray(list)) continue;
+        const e = list.find((x) => x && x.courseId === courseId);
+        if (e) byUid.set(String(uid), { uid: String(uid), rowKey: e.id, enrollmentId: e.id, enrolledAt: e.enrolledAt || null, leftCourse: false });
+      }
+    }
+    try {
+      const db = getEduDb(ctx);
+      if (db) {
+        for (const r of db.prepare("SELECT user_id FROM edu_enrollments WHERE course_id = ?").all(courseId)) {
+          const uid = String(r.user_id);
+          if (!byUid.has(uid)) byUid.set(uid, { uid, rowKey: `enr_${hashEdu(uid + courseId).toString(36)}`, enrollmentId: null, enrolledAt: null, leftCourse: false });
+        }
+      }
+    } catch { /* pre-517 DB: bucket roster only */ }
+    for (const sb of readEduBucket(s, "submissions", courseId)) {
+      const uid = String(sb.learnerId || "");
+      if (uid && !byUid.has(uid)) {
+        byUid.set(uid, { uid, rowKey: `left_${hashEdu(uid + courseId).toString(36)}`, enrollmentId: null, enrolledAt: null, leftCourse: true });
+      }
+    }
+    return [...byUid.values()];
+  }
+  function regGradeView(grade) {
+    if (!grade) return null;
+    return {
+      score: grade.score, maxPoints: grade.maxPoints, pct: grade.pct,
+      letter: regLetter(grade.pct), feedback: grade.feedback || "",
+      rubricScores: Array.isArray(grade.rubricScores) ? grade.rubricScores : [],
+      returnedAt: grade.returnedAt,
+    };
+  }
+  function regClassView(ctx, s, viewerId, course, today) {
+    const assignments = readEduBucket(s, "assignments", course.id).slice()
+      .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
+    const submissions = readEduBucket(s, "submissions", course.id);
+    const rosterRaw = regRoster(ctx, s, course.id);
+    const attList = readEduBucket(s, "registerAttendance", course.id);
+    const attToday = attList.find((a) => a.date === today) || null;
+    const latestSub = (uid, assignmentId) => submissions
+      .filter((sb) => String(sb.learnerId) === uid && sb.assignmentId === assignmentId)
+      .sort((a, b) => String(a.submittedAt).localeCompare(String(b.submittedAt))).at(-1) || null;
+    const roster = rosterRaw.map((r) => {
+      const cells = {};
+      let handIns = 0, returnedCount = 0;
+      for (const a of assignments) {
+        const sb = latestSub(r.uid, a.id);
+        const count = submissions.filter((x) => String(x.learnerId) === r.uid && x.assignmentId === a.id).length;
+        const state = sb?.grade ? "returned" : sb ? "handed_in" : "not_started";
+        if (sb) handIns++;
+        if (sb?.grade) returnedCount++;
+        cells[a.id] = {
+          state, submissionId: sb?.id || null, submissions: count,
+          submittedAt: sb?.submittedAt || null,
+          text: sb?.text || null,
+          peerReviews: Array.isArray(sb?.peerReviews) ? sb.peerReviews.length : 0,
+          grade: regGradeView(sb?.grade),
+        };
+      }
+      return {
+        rowKey: r.rowKey, enrollmentId: r.enrollmentId, enrolledAt: r.enrolledAt,
+        leftCourse: r.leftCourse,
+        learner: actorIdentity(ctx, viewerId, r.uid, "Learner"),
+        attendanceToday: attToday?.marks?.[r.rowKey] || null,
+        cells, handIns, returnedCount,
+      };
+    });
+    const assignmentViews = assignments.map((a) => {
+      const states = roster.map((r) => r.cells[a.id].state);
+      const returned = states.filter((x) => x === "returned").length;
+      const marking = states.filter((x) => x === "handed_in").length;
+      const notStarted = states.filter((x) => x === "not_started").length;
+      return {
+        id: a.id, title: a.title, description: a.description || "",
+        dueAt: a.dueAt || null, maxPoints: a.maxPoints, peerReviewCount: a.peerReviewCount || 0,
+        rubric: Array.isArray(a.rubric) ? a.rubric : [], createdAt: a.createdAt,
+        flow: { set: roster.length, handedIn: returned + marking, marking, returned, notStarted },
+      };
+    });
+    const returnedPcts = [];
+    for (const r of roster) for (const a of assignments) {
+      const g = r.cells[a.id].grade;
+      if (g) returnedPcts.push(g.pct);
+    }
+    const bands = [["90–100", 90, 101], ["80–89", 80, 90], ["70–79", 70, 80], ["60–69", 60, 70], ["below 60", 0, 60]];
+    const distribution = bands.map(([band, lo, hi]) => ({ band, count: returnedPcts.filter((p) => p >= lo && p < hi).length }));
+    const sortedPcts = returnedPcts.slice().sort((x, y) => x - y);
+    const medianPct = sortedPcts.length
+      ? (sortedPcts.length % 2 ? sortedPcts[(sortedPcts.length - 1) / 2]
+        : Math.round(((sortedPcts[sortedPcts.length / 2 - 1] + sortedPcts[sortedPcts.length / 2]) / 2) * 10) / 10)
+      : null;
+    const needsAttention = [];
+    for (const a of assignmentViews) {
+      const dueDay = a.dueAt ? String(a.dueAt).slice(0, 10) : null;
+      for (const r of roster) {
+        const cell = r.cells[a.id];
+        const who = r.learner.displayName || r.learner.label || "Learner";
+        if (cell.state === "not_started" && dueDay && dueDay < today) {
+          needsAttention.push({ kind: "not_started_past_due", assignmentId: a.id, rowKey: r.rowKey, reason: `${who} — not started on “${a.title}”, past due (due ${dueDay}).` });
+        } else if (cell.state === "handed_in" && cell.submittedAt) {
+          const ageDays = Math.floor((Date.parse(today) - Date.parse(String(cell.submittedAt).slice(0, 10))) / 86400000);
+          if (ageDays >= 2) needsAttention.push({ kind: "awaiting_marking", assignmentId: a.id, rowKey: r.rowKey, reason: `${who} — “${a.title}” handed in ${ageDays} days ago, awaiting marking.` });
+        } else if (cell.state === "returned" && cell.grade && cell.grade.pct < 60) {
+          needsAttention.push({ kind: "returned_below_60", assignmentId: a.id, rowKey: r.rowKey, reason: `${who} — “${a.title}” returned at ${cell.grade.pct}%, below 60%.` });
+        }
+      }
+    }
+    const attCounts = { present: 0, late: 0, absent: 0, unmarked: 0 };
+    for (const r of roster) {
+      if (r.attendanceToday && attCounts[r.attendanceToday] != null) attCounts[r.attendanceToday]++;
+      else attCounts.unmarked++;
+    }
+    return {
+      courseId: course.id, title: course.title, status: course.status,
+      rosterCount: roster.length, roster, assignments: assignmentViews,
+      gradebook: {
+        distribution, medianPct, returnedCount: returnedPcts.length,
+        basis: `Returned work only (${returnedPcts.length} returned). Handed-in and not-started work is not in the distribution or median.`,
+      },
+      needsAttention: needsAttention.slice(0, 12), needsAttentionTotal: needsAttention.length,
+      attendance: { date: today, ...attCounts, markedAt: attToday?.markedAt || null },
+      day: {
+        dueToday: assignmentViews.filter((a) => a.dueAt && String(a.dueAt).slice(0, 10) === today).length,
+        pastDue: assignmentViews.filter((a) => a.dueAt && String(a.dueAt).slice(0, 10) < today && a.flow.notStarted > 0).length,
+        returnsToday: roster.reduce((n, r) => n + assignments.filter((a) => r.cells[a.id].grade?.returnedAt?.slice(0, 10) === today).length, 0),
+        awaitingMarking: assignmentViews.reduce((n, a) => n + a.flow.marking, 0),
+      },
+    };
+  }
+
+  registerLensAction("education", "register-board", (ctx, _a, params = {}) => {
+    const s = getEduState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = eduActor(ctx);
+    if (params.today !== undefined && params.today !== null && params.today !== "" && !regValidDay(params.today))
+      return { ok: false, error: "Give a real today (YYYY-MM-DD) — nothing was changed." };
+    const today = regValidDay(params.today) || new Date().toISOString().slice(0, 10);
+    const store = courseStore(ctx, s);
+    const all = store.listAll();
+    const teaching = all.filter((c) => c.authorId === userId)
+      .map((c) => regClassView(ctx, s, userId, c, today));
+    // Learning side: courses I'm enrolled in (bucket or durable table)
+    // plus any course I handed work into.
+    const myCourseIds = new Set(readEduBucket(s, "enrollments", userId).map((e) => e.courseId));
+    try {
+      const db = getEduDb(ctx);
+      if (db && userId !== "anon") {
+        for (const r of db.prepare("SELECT course_id FROM edu_enrollments WHERE user_id = ?").all(userId)) myCourseIds.add(String(r.course_id));
+      }
+    } catch { /* bucket only */ }
+    if (s.submissions instanceof Map) {
+      for (const [courseId, list] of s.submissions.entries()) {
+        if (Array.isArray(list) && list.some((sb) => String(sb.learnerId) === userId)) myCourseIds.add(courseId);
+      }
+    }
+    const learning = [...myCourseIds].map((courseId) => {
+      const course = store.get(courseId);
+      if (!course || course.authorId === userId) return null;
+      const assignments = readEduBucket(s, "assignments", courseId).map((a) => {
+        const mine = readEduBucket(s, "submissions", courseId)
+          .filter((sb) => sb.assignmentId === a.id && String(sb.learnerId) === userId)
+          .sort((x, y) => String(x.submittedAt).localeCompare(String(y.submittedAt))).at(-1) || null;
+        return {
+          id: a.id, title: a.title, description: a.description || "", dueAt: a.dueAt || null,
+          maxPoints: a.maxPoints, peerReviewCount: a.peerReviewCount || 0,
+          rubric: Array.isArray(a.rubric) ? a.rubric : [],
+          myState: mine?.grade ? "returned" : mine ? "handed_in" : "not_started",
+          mySubmission: mine ? {
+            id: mine.id, text: mine.text, submittedAt: mine.submittedAt,
+            peerReviews: (mine.peerReviews || []).map((r) => ({ score: r.score, feedback: r.feedback, reviewedAt: r.reviewedAt, reviewer: { label: "Classmate" } })),
+            grade: regGradeView(mine.grade),
+          } : null,
+        };
+      });
+      return { courseId, courseTitle: course.title, assignments };
+    }).filter(Boolean);
+    return {
+      ok: true,
+      result: {
+        today, teaching, learning,
+        aggregate: {
+          teachingCourses: teaching.length,
+          learners: teaching.reduce((n, c) => n + c.rosterCount, 0),
+          assignments: teaching.reduce((n, c) => n + c.assignments.length, 0),
+          awaitingMarking: teaching.reduce((n, c) => n + c.day.awaitingMarking, 0),
+          returned: teaching.reduce((n, c) => n + c.gradebook.returnedCount, 0),
+          needsAttention: teaching.reduce((n, c) => n + c.needsAttentionTotal, 0),
+        },
+        note: "Register states come from hand-in records: returned, handed in awaiting marking, or not started. There is no drafting state — Concord holds no draft record. Attendance is teacher-recorded, not live presence.",
+      },
+    };
+  });
+
+  registerLensAction("education", "register-return", (ctx, _a, params = {}) => {
+    const s = getEduState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = eduActor(ctx);
+    const feedbackS = eduStrict(params.feedback, 2000, "Margin feedback");
+    if (feedbackS.error) return { ok: false, error: feedbackS.error };
+    if (params.rubricScores !== undefined && !Array.isArray(params.rubricScores))
+      return { ok: false, error: "Rubric scores must be a list — nothing was changed." };
+    const submissionId = String(params.submissionId || "");
+    const feedback = feedbackS.value || "";
+    if (!submissionId) return { ok: false, error: "submissionId required" };
+    if (!feedback) return { ok: false, error: "margin feedback required — a grade stamp without words is not a return" };
+    const submission = findCourseRecord(s, "submissions", (sb) => sb.id === submissionId);
+    if (!submission) return { ok: false, error: "submission not found" };
+    const assignment = findCourseRecord(s, "assignments", (a) => a.id === submission.assignmentId);
+    if (!assignment) return { ok: false, error: "assignment not found" };
+    const course = courseStore(ctx, s).get(assignment.courseId);
+    if (!course || course.authorId !== userId) {
+      return { ok: false, error: "not authorized: only the course author can return work with a grade" };
+    }
+    const maxPoints = Math.max(1, Number(assignment.maxPoints) || 100);
+    const scoreS = eduStrictNum(params.score, "Score", { max: maxPoints });
+    if (scoreS.error) return { ok: false, error: scoreS.error };
+    const score = params.score;
+    if (typeof score !== "number") {
+      return { ok: false, error: `score must be between 0 and ${maxPoints} (the assignment maxPoints)` };
+    }
+    const rubric = Array.isArray(assignment.rubric) ? assignment.rubric : [];
+    const rubricScores = [];
+    if (Array.isArray(params.rubricScores)) {
+      for (const rs of params.rubricScores) {
+        if (!rs || typeof rs !== "object" || Array.isArray(rs))
+          return { ok: false, error: "Each rubric score must be a record — nothing was changed." };
+        const critNameS = eduStrict(rs.criterion ?? rs.name, 120, "Rubric criterion");
+        if (critNameS.error) return { ok: false, error: critNameS.error };
+        const criterion = critNameS.value || "";
+        const crit = rubric.find((c) => String(c?.criterion || c?.name || "") === criterion);
+        if (!crit) return { ok: false, error: `rubric criterion not on this assignment: ${criterion || "(blank)"}` };
+        if (rubricScores.some((r) => r.criterion === criterion))
+          return { ok: false, error: `rubric criterion scored twice: ${criterion} — nothing was changed.` };
+        const critMax = Number(crit.max ?? crit.points);
+        const critScoreS = eduStrictNum(rs.score, `${criterion} score`,
+          { max: Number.isFinite(critMax) ? critMax : Infinity });
+        if (critScoreS.error) return { ok: false, error: critScoreS.error };
+        const critScore = rs.score;
+        if (typeof critScore !== "number") {
+          return { ok: false, error: `${criterion} score must be between 0 and ${critMax}` };
+        }
+        rubricScores.push({ criterion, score: critScore, max: Number.isFinite(critMax) ? critMax : null });
+      }
+    }
+    const wasReturned = !!submission.grade;
+    submission.grade = {
+      score, maxPoints,
+      pct: Math.round((score / maxPoints) * 1000) / 10,
+      feedback, rubricScores,
+      returnedAt: new Date().toISOString(),
+    };
+    submission.status = "returned";
+    saveStateIfAvailable();
+    return {
+      ok: true,
+      result: {
+        submissionId, assignmentId: assignment.id, courseId: course.id,
+        grade: regGradeView(submission.grade),
+        note: wasReturned
+          ? `Re-returned ${score}/${maxPoints} — the new stamp replaced the previous grade and feedback.`
+          : `Returned ${score}/${maxPoints} (${submission.grade.pct}%). The stamp is on the register row and the learner sees the grade with your margin feedback.`,
+      },
+    };
+  });
+
+  registerLensAction("education", "register-attendance", (ctx, _a, params = {}) => {
+    const s = getEduState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = eduActor(ctx);
+    const courseId = String(params.courseId || "");
+    const date = regValidDay(params.date);
+    if (!courseId) return { ok: false, error: "courseId required" };
+    if (!date) return { ok: false, error: "Give a real date (YYYY-MM-DD) for attendance." };
+    const course = courseStore(ctx, s).get(courseId);
+    if (!course || course.authorId !== userId) {
+      return { ok: false, error: "not authorized: only the course author marks the register" };
+    }
+    if (!params.marks || typeof params.marks !== "object" || Array.isArray(params.marks))
+      return { ok: false, error: "Attendance marks must be a record of roster rows — nothing was changed." };
+    const marksIn = params.marks;
+    const rosterKeys = new Set(regRoster(ctx, s, courseId).map((r) => r.rowKey));
+    const marks = {};
+    for (const [rowKey, status] of Object.entries(marksIn)) {
+      if (!rosterKeys.has(rowKey)) return { ok: false, error: `attendance mark for a row not on the roster: ${rowKey}` };
+      if (!["present", "late", "absent"].includes(status)) {
+        return { ok: false, error: `attendance must be present, late or absent (got ${status})` };
+      }
+      marks[rowKey] = status;
+    }
+    const list = ensureEduBucket(s, "registerAttendance", courseId);
+    const existing = list.findIndex((a) => a.date === date);
+    const record = { date, marks, markedAt: new Date().toISOString() };
+    if (existing >= 0) list[existing] = record; else list.push(record);
+    saveStateIfAvailable();
+    const counts = { present: 0, late: 0, absent: 0 };
+    for (const v of Object.values(marks)) counts[v]++;
+    return {
+      ok: true,
+      result: {
+        courseId, date, counts, marked: Object.keys(marks).length, roster: rosterKeys.size,
+        note: `Attendance recorded by you for ${date}: ${counts.present} present, ${counts.late} late, ${counts.absent} absent. Teacher-recorded — Concord does not detect presence.`,
+      },
+    };
+  });
+
+  registerLensAction("education", "register-calendar", async (ctx, _a, params = {}) => {
+    const s = getEduState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = eduActor(ctx);
+    const titleS = eduStrict(params.title, 200, "Reminder title");
+    if (titleS.error) return { ok: false, error: titleS.error };
+    const title = titleS.value || "";
+    if (!title) return { ok: false, error: "reminder title required" };
+    const date = regValidDay(params.date);
+    if (!date) return { ok: false, error: "Give a real date (YYYY-MM-DD) for the reminder." };
+    const timeS = eduValidTime(params.time);
+    if (timeS.error) return { ok: false, error: timeS.error };
+    const endParts = timeS.value.split(":").map(Number);
+    const endTotal = endParts[0] * 60 + endParts[1] + 30;
+    const endTime = `${String(Math.floor(endTotal / 60) % 24).padStart(2, "0")}:${String(endTotal % 60).padStart(2, "0")}`;
+    if (!(s.registerReceipts instanceof Map)) s.registerReceipts = new Map();
+    const key = `calendar:${userId}:${title.toLowerCase()}:${date}`;
+    const marker = `education-register:${title.toLowerCase()}:${date}`;
+    if (s.registerReceipts.has(key)) {
+      const existing = s.registerReceipts.get(key);
+      const searchFn = globalThis.__concordLensActions?.get?.("calendar.events-search");
+      let verifiedAlive = false;
+      if (typeof searchFn === "function") {
+        let alive = false; let conclusive = true;
+        for (const query of [title, existing.marker || marker]) {
+          try {
+            const sr = await searchFn({ actor: { userId }, userId }, { id: null, data: {}, meta: {} }, { query, limit: 100 });
+            if (!sr || sr.ok === false) { conclusive = false; continue; }
+            const events = sr?.result?.events || sr?.events || [];
+            const total = sr?.result?.total ?? sr?.total;
+            if (events.some((e) => (existing.eventId && e.id === existing.eventId) || String(e.description || "").includes(existing.marker || marker))) { alive = true; verifiedAlive = true; }
+            if (typeof total !== "number" || total > events.length) conclusive = false;
+          } catch { conclusive = false; }
+        }
+        if (!alive && conclusive) s.registerReceipts.delete(key);
+      }
+      if (s.registerReceipts.has(key) && verifiedAlive) {
+        return { ok: true, result: { confirmed: true, deduped: true, note: "Already in Calendar for that title and date — verified alive, no duplicate made." } };
+      }
+      if (s.registerReceipts.has(key)) {
+        return { ok: true, result: { confirmed: false, deduped: false, note: "A Calendar receipt exists for that title and date but Calendar search could not verify the reminder is still there — it may have been moved or deleted. No duplicate was made and no reminder is confirmed." } };
+      }
+    }
+    const dispatch = globalThis.__concordLensActions?.get?.("calendar.events-create");
+    if (!dispatch) {
+      return { ok: true, result: { confirmed: false, recordOnly: true, note: "Calendar dispatch unavailable — record-only here. No reminder was created anywhere else." } };
+    }
+    try {
+      const res = await dispatch({ actor: { userId }, userId }, { id: null, data: {}, meta: {} }, {
+        title, start: `${date}T${timeS.value}:00.000Z`, end: `${date}T${endTime}:00.000Z`, allDay: false,
+        description: `Register reminder from your course records. Hand-in state is in The Register — check it there. [${marker}]`,
+      });
+      if (res?.ok === false) throw new Error(res.error || "calendar refused");
+      var calEventId = res?.result?.event?.id || res?.event?.id || null;
+    } catch {
+      return { ok: true, result: { confirmed: false, recordOnly: true, note: "Calendar did not confirm — record-only here. No reminder was created." } };
+    }
+    s.registerReceipts.set(key, { eventId: calEventId || null, marker, at: new Date().toISOString() });
+    saveStateIfAvailable();
+    return { ok: true, result: { confirmed: true, deduped: false, note: `Reminder in Calendar for ${date}. Reminder only — hand-ins are recorded in The Register.` } };
+  });
+
+
+  // Generic export: own authored courses + their assignments, and
+  // own hand-ins, exactly once. Learner ids and learner work text
+  // never ride a teacher export; raw state leg excluded.
+  registerLensExportProvider("education", (ctx) => {
+    const s = getEduState();
+    if (!s) return [];
+    const userId = eduActor(ctx);
+    const rows = [];
+    const store = courseStore(ctx, s);
+    for (const course of store.listAll().filter((c) => c.authorId === userId)) {
+      rows.push({ id: course.id, type: "education-course", title: course.title,
+        content: `${course.title} — ${course.status || "draft"}`,
+        data: { title: course.title, status: course.status, createdAt: course.createdAt || null } });
+      for (const a of readEduBucket(s, "assignments", course.id)) {
+        rows.push({ id: a.id, type: "education-assignment", title: a.title,
+          content: `${a.title} — due ${a.dueAt || "no date stated"}, max ${a.maxPoints} points`,
+          data: { courseTitle: course.title, title: a.title, description: a.description || "",
+            dueAt: a.dueAt || null, maxPoints: a.maxPoints, rubric: Array.isArray(a.rubric) ? a.rubric : [] } });
+      }
+    }
+    if (s.submissions instanceof Map) {
+      for (const list of s.submissions.values()) {
+        if (!Array.isArray(list)) continue;
+        for (const sb of list.filter((x) => String(x.learnerId) === userId)) {
+          rows.push({ id: sb.id, type: "education-submission", title: "My hand-in",
+            content: sb.text || "",
+            data: { text: sb.text, submittedAt: sb.submittedAt, status: sb.status,
+              grade: sb.grade ? { score: sb.grade.score, maxPoints: sb.grade.maxPoints, pct: sb.grade.pct, feedback: sb.grade.feedback } : null } });
+        }
+      }
+    }
+    return rows;
+  }, { excludeStateLeg: true });
+
 };
 
 function saveStateIfAvailable() {
