@@ -72,22 +72,16 @@ describe("emergency-services · triageAssess (component-exact shape)", () => {
     assert.match(r.result.triageColor, /YELLOW/);
   });
 
-  it("degrade-graceful: missing vitals defaults to a safe triage, never throws", async () => {
+  it("missing vitals refuse — no default patient is invented (contract change)", async () => {
     const r = await dispatch("triageAssess", { severity: 3 }, ctxA);
-    assert.equal(r.ok, true);
-    assert.equal(r.result.breathing, true);
-    assert.equal(r.result.conscious, true);
-    assert.equal(r.result.pulse, 80);
-    assert.ok(Number.isFinite(r.result.triageLevel));
+    assert.equal(r.ok, false);
+    assert.match(r.error, /no default is invented/);
   });
 
-  it("fail-CLOSED poisoned numeric: severity/pulse 'Infinity'/'1e999' collapse to safe defaults", async () => {
+  it("fail-CLOSED poisoned numeric: severity/pulse 'Infinity'/'1e999' refuse by name", async () => {
     const r = await dispatch("triageAssess", { severity: "Infinity", vitals: { breathing: true, conscious: true, pulse: "1e999" } }, ctxA);
-    assert.equal(r.ok, true);
-    assert.ok(Number.isFinite(r.result.triageLevel));
-    assert.ok(Number.isFinite(r.result.pulse));
-    assert.equal(r.result.pulse, 80);              // poisoned pulse → default, NOT Infinity
-    assert.equal(r.result.reportedSeverity, 3);    // poisoned severity → default
+    assert.equal(r.ok, false);
+    assert.ok(!JSON.stringify(r).includes("Infinity") || /severity/.test(r.error));
   });
 });
 
@@ -136,7 +130,7 @@ describe("emergency-services · dispatchOptimize (component-exact shape)", () =>
       incidents: [{ type: "medical", priority: 2 }],
     }, ctxA);
     assert.equal(r.ok, false);
-    assert.equal(r.error, "invalid_input");
+    assert.match(r.error, /distanceKm/);
     assert.ok(!JSON.stringify(r).includes("Infinity"));
     // A finite distance still yields a finite ETA.
     const good = await dispatch("dispatchOptimize", {
@@ -174,16 +168,16 @@ describe("emergency-services · incidentLog (component-exact shape)", () => {
     const r = await dispatch("incidentLog", { incidents: [] }, ctxA);
     assert.equal(r.ok, true);
     assert.equal(r.result.total24h, 0);
-    assert.equal(r.result.avgResponseMinutes, 0);
+    assert.equal(r.result.avgResponseMinutes, null); // no recorded responses — never a defaulted average
     assert.equal(r.result.mostCommon, "none");
   });
 
-  it("fail-CLOSED poisoned numeric: responseMinutes 'Infinity' keeps avgResponseMinutes FINITE", async () => {
+  it("fail-CLOSED poisoned numeric: responseMinutes 'Infinity' refuses by name", async () => {
     const r = await dispatch("incidentLog", {
       incidents: [{ type: "medical", timestamp: new Date().toISOString(), responseMinutes: "1e999" }],
     }, ctxA);
-    assert.equal(r.ok, true);
-    assert.ok(Number.isFinite(r.result.avgResponseMinutes), `avg must be finite, got ${r.result.avgResponseMinutes}`);
+    assert.equal(r.ok, false);
+    assert.match(r.error, /responseMinutes/);
   });
 });
 
@@ -215,21 +209,21 @@ describe("emergency-services · resourceReadiness (component-exact shape)", () =
     assert.ok(r.result.shortages.includes("Supplies"));
   });
 
-  it("validation/degrade-graceful: zero fleet yields 0 readiness, never NaN/divide-by-zero", async () => {
-    const r = await dispatch("resourceReadiness", { resources: {} }, ctxA);
+  it("zero fleet with recorded counts yields 0 legs, never NaN; missing counts refuse", async () => {
+    const r = await dispatch("resourceReadiness", { resources: { vehicles: 0, vehiclesReady: 0, personnel: 0, personnelOnDuty: 0, suppliesPercent: 100 } }, ctxA);
     assert.equal(r.ok, true);
     assert.equal(r.result.vehicleReadiness, 0);
     assert.equal(r.result.personnelReadiness, 0);
-    assert.ok(Number.isFinite(r.result.overallReadiness));
+    assert.equal(r.result.overallReadiness, 30);
+    const missing = await dispatch("resourceReadiness", { resources: {} }, ctxA);
+    assert.equal(missing.ok, false);
   });
 
-  it("fail-CLOSED poisoned numeric: suppliesPercent 'Infinity' keeps overallReadiness FINITE + bounded", async () => {
+  it("fail-CLOSED poisoned numeric: suppliesPercent 'Infinity' refuses by name", async () => {
     const r = await dispatch("resourceReadiness", {
       resources: { vehicles: 4, vehiclesReady: 4, personnel: 4, personnelOnDuty: 4, suppliesPercent: "1e999" },
     }, ctxA);
-    assert.equal(r.ok, true);
-    assert.ok(Number.isFinite(r.result.suppliesLevel), `suppliesLevel leaked: ${r.result.suppliesLevel}`);
-    assert.ok(Number.isFinite(r.result.overallReadiness), `overallReadiness leaked: ${r.result.overallReadiness}`);
-    assert.ok(r.result.overallReadiness <= 100);
+    assert.equal(r.ok, false);
+    assert.match(r.error, /suppliesPercent/);
   });
 });

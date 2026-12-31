@@ -236,7 +236,8 @@ describe("E2E — Emergency Services roster lifecycle (S2)", { timeout: 480000 }
     const mine = await lensOk(base, member, "unit-list", {});
     assert.equal(mine.result.count, 1);
     assert.equal(mine.result.units[0].name, "E2E Engine 1");
-    assert.deepEqual(mine.result.units[0].allowedNext, ["dispatched", "out_of_service"]);
+    // Dispatched is reached only through dispatch-unit, never a bare status jump.
+    assert.deepEqual(mine.result.units[0].allowedNext, ["out_of_service"]);
     const theirs = await lensOk(base, bystander, "unit-list", {});
     assert.equal(theirs.result.count, 0);
 
@@ -256,9 +257,12 @@ describe("E2E — Emergency Services roster lifecycle (S2)", { timeout: 480000 }
   it("refuses to retire a committed unit and says why", async () => {
     const added = await lensOk(base, member, "unit-add", { name: "E2E Medic 1", kind: "ambulance", station: "ST-2" });
     const unitId = added.result.unit.id;
-    // State-machine move only (synthetic record, no incident exists):
-    // the unit now sits in the committed half of the flow.
-    const moved = await lensOk(base, member, "unit-status-advance", { id: unitId, status: "dispatched" });
+    // A bare jump to dispatched is refused; a real dispatch to a real
+    // incident puts the unit in the committed half of the flow.
+    const jump = await lens(base, member, "unit-status-advance", { id: unitId, status: "dispatched" });
+    assert.equal(jump.body?.ok, false);
+    const incident = await lensOk(base, member, "incident-create", { summary: "E2E medical call", kind: "medical", priority: 2 });
+    await lensOk(base, member, "dispatch-unit", { incidentId: incident.result.incident.id, unitId });
     const refused = await lens(base, member, "unit-delete", { id: unitId });
     assert.ok(refused.status >= 400, "the refusal rides a 4xx envelope, not a 200");
     assert.equal(refused.body?.ok, false);

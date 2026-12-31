@@ -29,7 +29,7 @@ const ctxA = { actor: { userId: "dispatcher_a" }, userId: "dispatcher_a" };
 
 describe("emergency-services — field calculators", () => {
   it("triageAssess returns RED for a non-breathing patient", () => {
-    const r = call("triageAssess", ctxA, { data: { severity: 4, vitals: { breathing: false } } }, {});
+    const r = call("triageAssess", ctxA, { data: { severity: 4, vitals: { breathing: false, conscious: false, pulse: 0 } } }, {});
     assert.equal(r.ok, true);
     assert.equal(r.result.triageLevel, 1);
     assert.match(r.result.triageColor, /RED/);
