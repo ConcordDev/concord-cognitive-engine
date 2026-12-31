@@ -165,6 +165,7 @@ export function Dome() {
   const [loadError, setLoadError] = useState('');
   const [tab, setTab] = useState<Tab>('Tonight');
   const [busy, setBusy] = useState(false);
+  const [confirmKey, setConfirmKey] = useState('');
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [night, setNight] = useState(false);
@@ -452,10 +453,21 @@ export function Dome() {
                 <span className="opacity-70">{t.type}{t.constellation ? ` · ${t.constellation}` : ''}{t.magnitude != null ? ` · mag ${t.magnitude}` : ''}</span>
                 <span className="font-bold">{t.observed ? `✓ observed ${t.observationCount}×` : 'not observed yet'}</span>
                 <span className="opacity-65">{t.ra || t.dec ? `RA ${t.ra || '—'} · Dec ${t.dec || '—'} (recorded)` : 'no coordinates recorded — no position claimed'}</span>
-                <button type="button" disabled={busy} className="ml-auto min-h-11 px-2 text-[12.5px] font-extrabold underline"
-                  onClick={() => { if (window.confirm(`Delete target “${t.name}”? Observations of it stay in the log, unassigned.`)) void act(() => run('astronomy', 'target-delete', { id: t.id }), `Target “${t.name}” deleted. Observations of it stay in the log, unassigned.`); }}>
-                  Delete
-                </button>
+                {confirmKey === `target:${t.id}` ? (
+                  <span role="alertdialog" aria-label={`Delete target ${t.name}?`} className="ml-auto flex flex-wrap items-center gap-2 text-[12.5px] font-semibold">
+                    Delete “{t.name}”? Its observations stay in the log, unassigned.
+                    <button type="button" disabled={busy} className="min-h-11 px-2 font-extrabold underline"
+                      onClick={() => { setConfirmKey(''); void act(() => run('astronomy', 'target-delete', { id: t.id }), `Target “${t.name}” deleted. Observations of it stay in the log, unassigned.`); }}>
+                      Delete target
+                    </button>
+                    <button type="button" className="min-h-11 px-2 font-extrabold underline" onClick={() => setConfirmKey('')}>Keep</button>
+                  </span>
+                ) : (
+                  <button type="button" disabled={busy} className="ml-auto min-h-11 px-2 text-[12.5px] font-extrabold underline"
+                    onClick={() => setConfirmKey(`target:${t.id}`)}>
+                    Delete
+                  </button>
+                )}
               </p>
             ))}
             <form className="mt-4 border-t border-current/20 pt-3" onSubmit={async (e) => {

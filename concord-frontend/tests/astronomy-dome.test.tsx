@@ -130,3 +130,24 @@ describe('dome themes', () => {
     expect(root.getAttribute('data-red')).toBeNull();
   });
 });
+
+describe('target delete asks first', () => {
+  it('no window.confirm; Keep cancels; Delete target deletes', async () => {
+    const confirmSpy = vi.spyOn(window, 'confirm');
+    const withTarget = { ...BOARD, targets: [{ id: 'tg1', name: 'M42 TEST', type: 'nebula', ra: '', dec: '', observationCount: 0 }], counts: { ...BOARD.counts, targets: 1 } };
+    lensRun.mockImplementation(async (arg: any) => (arg.action === 'dome-board'
+      ? { data: { ok: true, result: withTarget } } : { data: { ok: true, result: { note: 'Done.', board: withTarget } } }));
+    render(<Dome />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Targets' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+    const deletes = () => lensRun.mock.calls.filter(([a]: any[]) => a?.action === 'target-delete').length;
+    expect(confirmSpy).not.toHaveBeenCalled();
+    expect(deletes()).toBe(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Keep' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete target' }));
+    await vi.waitFor(() => expect(deletes()).toBe(1));
+    confirmSpy.mockRestore();
+  });
+});
