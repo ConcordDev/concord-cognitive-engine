@@ -1,4 +1,4 @@
-// concord-frontend/tests/e2e/lens-shots.spec.ts
+// concord-frontend/tests/e2e/_lens-shots.ts
 //
 // Lens screenshots against the real server, for redesign review.
 //
@@ -9,31 +9,21 @@
 // at from a PR without a local browser. Each shot also checks that the lens
 // rendered its own main region and no error boundary.
 //
-// Add a lens by adding its route and the accessible name of a landmark only
-// that lens renders.
+// Each lens has its own lens-shots-<lens>.spec.ts that calls defineLensShots
+// with its route, the accessible name of a landmark only that lens renders,
+// and optional real actions to take before the picture.
 
 import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
 
 const BACKEND = process.env.CONCORD_API_BASE || 'http://localhost:5050';
 
-interface LensShot {
+export interface LensShot {
   id: string;
   route: string;
   landmark: { role: 'region' | 'navigation' | 'main'; name: RegExp };
   /** Optional real actions before the picture, through the UI and the real server. */
   prepare?: (page: Page) => Promise<void>;
 }
-
-const LENSES: LensShot[] = [
-  {
-    id: 'daily', route: '/lenses/daily', landmark: { role: 'navigation', name: /Daily rooms/ },
-    prepare: async (page) => {
-      await page.getByLabel('Diary entry').fill('E2E screenshot line: the first page of this diary.');
-      await page.getByRole('button', { name: /Save entry/ }).first().click();
-      await expect(page.getByText(/inked into the \d{4} slot/)).toBeVisible({ timeout: 15_000 });
-    },
-  },
-];
 
 const SIZES = [
   { id: 'desktop', width: 1440, height: 900 },
@@ -70,8 +60,8 @@ async function applyTheme(page: Page, theme: (typeof THEMES)[number]) {
   }, theme);
 }
 
-test.describe('lens screenshots (real server)', () => {
-  for (const lens of LENSES) {
+export function defineLensShots(lens: LensShot) {
+  test.describe(`${lens.id} screenshots (real server)`, () => {
     for (const size of SIZES) {
       for (const theme of THEMES) {
         test(`${lens.id} ${size.id} ${theme}`, async ({ browser, request }, testInfo) => {
@@ -97,5 +87,5 @@ test.describe('lens screenshots (real server)', () => {
         });
       }
     }
-  }
-});
+  });
+}
