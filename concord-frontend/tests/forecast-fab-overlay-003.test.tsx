@@ -12,9 +12,13 @@ const page = fs.readFileSync(path.join(process.cwd(), 'app/lenses/forecast/page.
 const baro = fs.readFileSync(path.join(process.cwd(), 'components/forecast/Barograph.tsx'), 'utf8');
 
 describe('Forecast Barograph — no overlay compose FAB', () => {
-  it('page is a thin shell mounting Barograph', () => {
+  it('page is a thin shell mounting Barograph, with the agent FAB off', () => {
     expect(page).toContain("import Barograph from '@/components/forecast/Barograph';");
-    expect(page).toContain('return <Barograph />;');
+    expect(page).toContain('<Barograph />');
+    // LensShell carries the lens plumbing; its floating agent button stays
+    // off so nothing fixed can overlay the drum at phone width.
+    expect(page).toMatch(/<LensShell lensId="forecast"[^>]*disableAgentFab=\{true\}/);
+    expect(page).not.toMatch(/className="[^"]*\bfixed\b/);
   });
   it('compose control exists in flow with its handler', () => {
     expect(baro).toContain('Compose fresh forecast');
