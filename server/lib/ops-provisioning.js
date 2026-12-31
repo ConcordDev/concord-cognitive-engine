@@ -21,6 +21,7 @@ import net from "node:net";
 import { qrSvgDataUrl } from "./qr-svg.js";
 import { validateSafeFetchUrl, fetchWithPinnedIp, isPrivateIpAddress } from "./ssrf-guard.js";
 import { reserveAiSpend } from "./ops-ai-budget.js";
+import { buildServiceOrder, OPS_SALE_PURPOSE } from "../economy/operator-sales.js";
 
 export const OPS_SCOPE = "ops:provision";
 export const OPS_KEY_PREFIX = "cops_";
@@ -1828,6 +1829,15 @@ async function refreshCheckoutSessions(db, row, deps) {
   return result;
 }
 
+/** Re-read a business's payment state from the provider (webhook path). */
+export async function refreshBusinessPayment(db, businessId, deps = {}) {
+  ensureOpsSchema(db);
+  return withCheckoutLock(db, businessId, deps, async () => {
+    const row = db.prepare("SELECT * FROM ops_businesses WHERE business_id = ?").get(businessId);
+    return row ? refreshCheckoutSessions(db, row, deps) : null;
+  });
+}
+
 async function checkoutLink(db, actor, args, deps) {
   const existing = ownBusiness(db, actor, args.business_id);
   if (!existing) return fail("business_not_found");
@@ -1840,7 +1850,15 @@ async function checkoutLinkLocked(db, actor, args, deps) {
   let row = ownBusiness(db, actor, args.business_id);
   if (!row) return fail("business_not_found");
   if (!moneyLive(deps)) return fail("payments_not_enabled");
-  const plan = cleanString(args.plan, 80);
+  // Either a named service at the operator's own price (minimum enforced
+  // in buildServiceOrder), or a preconfigured plan. Never a mix.
+  const order = args.service === undefined ? null : buildServiceOrder(args, deps);
+  if (order && !order.ok) return fail(order.error);
+  if (order && (args.plan !== undefined || args.add_ons !== undefined || args.addons !== undefined)) {
+    return fail("choose_service_or_plan");
+  }
+  if (!order && (args.setup_amount_usd !== undefined || args.hosting !== undefined)) return fail("service_required");
+  const plan = order ? order.plan : cleanString(args.plan, 80);
   if (!plan) return fail("invalid_plan");
   const addOnsRaw = args.add_ons ?? args.addons ?? [];
   if (!Array.isArray(addOnsRaw) || addOnsRaw.length > 10 || addOnsRaw.some((a) => !cleanString(a, 80))) {
@@ -1858,12 +1876,12 @@ async function checkoutLinkLocked(db, actor, args, deps) {
     && typeof prices[name] === "string" && prices[name].trim()
       ? prices[name].trim() : null
   );
-  const missing = wanted.filter((name) => !configuredPrice(name));
+  const missing = order ? [] : wanted.filter((name) => !configuredPrice(name));
   if (missing.length) return fail("plan_not_configured", { unknown: missing });
-  const lineItems = [];
+  const lineItems = order ? order.lineItems : [];
   const seenPrices = new Set();
-  const effectiveNames = [];
-  for (const name of wanted) {
+  const effectiveNames = order ? [order.plan, ...order.addOns] : [];
+  for (const name of order ? [] : wanted) {
     const price = configuredPrice(name);
     if (seenPrices.has(price)) continue;
     seenPrices.add(price);
@@ -1949,21 +1967,27 @@ async function checkoutLinkLocked(db, actor, args, deps) {
   const idempotencyKey = `ops-checkout-${sha256(`${row.business_id}|${wantedSignature}|${previousSessionId}`).slice(0, 40)}`;
   const ttlMinutes = Math.min(1440, Math.max(30,
     deps.checkoutTtlMinutes || envInt("OPS_CHECKOUT_TTL_MINUTES", 60)));
+  const metadata = {
+    business_id: row.business_id,
+    operator_id: actor.operatorId,
+    plan: effectivePlan,
+    add_ons: effectiveAddOns.join(","),
+    ...(order ? { purpose: OPS_SALE_PURPOSE } : {}),
+  };
   let session;
   try {
     session = await stripe.checkout.sessions.create({
-      mode: process.env.OPS_CHECKOUT_MODE || "subscription",
+      mode: order ? order.mode : process.env.OPS_CHECKOUT_MODE || "subscription",
       line_items: lineItems,
       expires_at: nowSec(deps) + ttlMinutes * 60,
       success_url: process.env.OPS_CHECKOUT_SUCCESS_URL || `${base}/checkout/success`,
       cancel_url: process.env.OPS_CHECKOUT_CANCEL_URL || `${base}/checkout/cancel`,
       client_reference_id: row.business_id,
-      metadata: {
-        business_id: row.business_id,
-        operator_id: actor.operatorId,
-        plan: effectivePlan,
-        add_ons: effectiveAddOns.join(","),
-      },
+      metadata,
+      // Monthly invoices carry the subscription's metadata, not the
+      // session's, so the sale stays traceable to its operator.
+      ...(order?.mode === "subscription" ? { subscription_data: { metadata } } : {}),
+      ...(order?.mode === "payment" ? { payment_intent_data: { metadata } } : {}),
     }, { idempotencyKey });
   } catch {
     // Provider failure detail stays server-side; the caller gets a
@@ -2985,8 +3009,8 @@ const OPS_ARG_SPECS = {
   },
   "concord.ops.agent.test": { required: { business_id: "string", question: "string" } },
   "concord.ops.checkout.link": {
-    required: { business_id: "string", plan: "string" },
-    optional: { add_ons: "string-array" },
+    required: { business_id: "string" },
+    optional: { plan: "string", add_ons: "string-array", service: "string", setup_amount_usd: "number", hosting: "boolean" },
   },
   "concord.ops.pairing.issue": { required: { business_id: "string" } },
   "concord.ops.status": { required: { business_id: "string" } },
@@ -2997,6 +3021,7 @@ function argTypeOk(value, kind) {
     case "string": return typeof value === "string";
     case "number": return typeof value === "number" && Number.isFinite(value);
     case "int": return Number.isInteger(value);
+    case "boolean": return typeof value === "boolean";
     case "mode": return value === "shared" || value === "branded";
     case "object": return !!value && typeof value === "object" && !Array.isArray(value);
     case "nullable-string": return value === null || typeof value === "string";
