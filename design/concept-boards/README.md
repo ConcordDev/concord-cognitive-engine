@@ -35,3 +35,4 @@ Screenshots and walk evidence are kept outside the repository.
 - [Agriculture — Field Rows](agriculture.svg) · Aerial Field Schematic & Farm Record
 - [Aviation — The Kneeboard Chart](aviation.svg) · Sectional-Style Schematic & Pilot Record
 - [Public Safety — The Dispatch Board](public-safety.svg) · Calm CAD-Style Coordination Board & Dispatch Record
+- [Defense — Military Operations & Readiness](defense.svg) · Battalion Staff Board & Readiness Record

@@ -34,3 +34,4 @@ palette, rooms/states and honesty rules. Standards live in
 - [Agriculture — Field Rows](agriculture.md) · Aerial Field Schematic & Farm Record
 - [Aviation — The Kneeboard Chart](aviation.md) · Sectional-Style Schematic & Pilot Record
 - [Public Safety — The Dispatch Board](public-safety.md) · Calm CAD-Style Coordination Board & Dispatch Record
+- [Defense — Military Operations & Readiness](defense.md) · Battalion Staff Board & Readiness Record

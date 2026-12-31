@@ -94,13 +94,16 @@ describe("defense.usaspending-dod-contracts", () => {
     const r = await call("usaspending-dod-contracts", ctxA, { keyword: "F-35" });
     assert.equal(r.ok, true);
     assert.equal(r.result.results[0].recipient, "Lockheed");
-    assert.equal(r.result.source, "usaspending.gov");
+    assert.match(r.result.source, /USAspending\.gov \(api\.usaspending\.gov\), Department of Defense awarding agency filter/);
+    assert.ok(r.result.fetchedAt);
+    assert.match(r.result.totalAmountBasis, /this returned page only/);
+    assert.equal(r.result.totalResults, 1);
   });
 
   it("surfaces network failure", async () => {
     const r = await call("usaspending-dod-contracts", ctxA, { keyword: "x" });
     assert.equal(r.ok, false);
-    assert.match(r.error, /unreachable/);
+    assert.equal(r.error, "USAspending unavailable");
   });
 });
 
@@ -279,7 +282,7 @@ describe("defense personnel roster (personnel-*)", () => {
     assert.equal(r.ok, true);
     assert.equal(r.result.total, 2);
     assert.equal(r.result.deployable, 1);
-    assert.equal(r.result.unassigned.length, 1);
+    assert.equal(r.result.unassigned.length, 2); // lens 30: unassigned = no unit record named
   });
 
   it("deletes a personnel record", () => {
@@ -314,7 +317,10 @@ describe("defense logistics (supply-*)", () => {
   it("supply-board sorts by priority and computes fulfillment", () => {
     const a = call("supply-request", ctxA, { item: "rations", quantity: 50, priority: "routine" });
     call("supply-request", ctxA, { item: "medkits", quantity: 10, priority: "flash" });
-    call("supply-advance", ctxA, { id: a.result.request.id, status: "delivered" });
+    // lens 30: one confirmed step at a time
+    call("supply-advance", ctxA, { id: a.result.request.id });
+    call("supply-advance", ctxA, { id: a.result.request.id });
+    call("supply-advance", ctxA, { id: a.result.request.id });
     const b = call("supply-board", ctxA, {});
     assert.equal(b.ok, true);
     assert.equal(b.result.requests[0].priority, "flash");
@@ -337,7 +343,9 @@ describe("defense secure comms (comms-*)", () => {
   });
 
   it("posts a message and reads the log", () => {
-    const p = call("comms-post", ctxA, { channel: "ops", body: "Sitrep nominal", classification: "secret", precedence: "priority" });
+    // lens 30: unclassified planning records only
+    assert.equal(call("comms-post", ctxA, { channel: "ops", body: "Sitrep nominal", classification: "secret", precedence: "priority" }).ok, false);
+    const p = call("comms-post", ctxA, { channel: "ops", body: "Sitrep nominal", classification: "unclassified", precedence: "priority" });
     assert.equal(p.ok, true);
     const log = call("comms-log", ctxA, {});
     assert.equal(log.ok, true);
@@ -388,9 +396,9 @@ describe("defense coordinates: null/empty mean 'no coordinates', never 0", () =>
     for (const r of rows) { assert.equal(r.lat, null); assert.equal(r.lon, null); }
   });
 
-  it("valid numeric and numeric-string coordinates are unchanged, including 0", () => {
+  it("valid numeric coordinates are unchanged, including 0; numeric strings refuse (lens 30 strict)", () => {
     assert.equal(call("cop-add", ctxA, { kind: "asset", label: "zero", lat: 0, lon: 0 }).ok, true);
-    assert.equal(call("cop-add", ctxA, { kind: "asset", label: "str", lat: "38.9", lon: "-77" }).ok, true);
-    assert.equal(call("cop-map", ctxA, {}).result.count, 2);
+    assert.equal(call("cop-add", ctxA, { kind: "asset", label: "str", lat: "38.9", lon: "-77" }).ok, false);
+    assert.equal(call("cop-map", ctxA, {}).result.count, 1);
   });
 });

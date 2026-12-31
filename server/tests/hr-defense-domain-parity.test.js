@@ -130,7 +130,10 @@ describe("defense.usaspending-dod-contracts", () => {
     assert.equal(r.result.results[0].recipient, "ACME DEFENSE CONTRACTING INC");
     assert.equal(r.result.results[0].amount, 12_500_000);
     assert.equal(r.result.totalAmount, 12_500_000);
-    assert.equal(r.result.source, "usaspending.gov");
+    assert.match(r.result.source, /USAspending\.gov \(api\.usaspending\.gov\), Department of Defense awarding agency filter/);
+    assert.ok(r.result.fetchedAt);
+    assert.match(r.result.totalAmountBasis, /this returned page only/);
+    assert.equal(r.result.totalResults, 4);
   });
 
   it("switches award_type_codes for grants/loans/idvs", async () => {

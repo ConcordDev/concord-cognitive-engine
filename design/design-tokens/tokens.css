@@ -207,5 +207,12 @@
   --cn-public-safety-c4:#D7E2EE;
   --cn-public-safety-c5:#1D5FD6;
   --cn-public-safety-c6:#B91C1C;
+  /* Defense — Military Operations & Readiness */
+  --cn-defense-c1:#171A12;
+  --cn-defense-c2:#ECE5D3;
+  --cn-defense-c3:#22261A;
+  --cn-defense-c4:#A8A37E;
+  --cn-defense-c5:#D99A26;
+  --cn-defense-c6:#991B1B;
 }
 @media (prefers-reduced-motion: reduce){:root{--cn-motion-signature:0ms}}
