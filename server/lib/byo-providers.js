@@ -109,7 +109,7 @@ function googlePart(p) {
 async function openaiChat({ apiKey, modelId, messages, opts = {} }) {
   const body = {
     model: modelId,
-    messages: messages.map(m => ({ role: m.role, content: m.content })),
+    messages: messages.map(toolAwareMessage),
     temperature: opts.temperature ?? 0.7,
     max_tokens: opts.maxTokens ?? 2048,
     stream: wantsStream(opts),
@@ -324,7 +324,7 @@ async function googleChat({ apiKey, modelId, messages, opts = {} }) {
 async function openrouterChat({ apiKey, modelId, messages, opts = {} }) {
   const body = {
     model: modelId,
-    messages: messages.map(m => ({ role: m.role, content: m.content })),
+    messages: messages.map(toolAwareMessage),
     temperature: opts.temperature ?? 0.7,
     max_tokens: opts.maxTokens ?? 2048,
     stream: wantsStream(opts),
@@ -333,6 +333,7 @@ async function openrouterChat({ apiKey, modelId, messages, opts = {} }) {
   if (opts.tools?.length) body.tools = opts.tools;
   if (opts.toolChoice) body.tool_choice = opts.toolChoice;
   if (opts.parallelToolCalls === false) body.parallel_tool_calls = false;
+  if (opts.routing) body.provider = opts.routing;
   try {
     const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
       method: "POST",
@@ -385,7 +386,7 @@ function tryParse(s) {
 
 // ── Public dispatcher ────────────────────────────────────────────
 
-import { compatChat, KEY_OPTIONAL_PROVIDERS } from "./byo-compat-adapters.js";
+import { compatChat, KEY_OPTIONAL_PROVIDERS, toolAwareMessage } from "./byo-compat-adapters.js";
 
 const compat = (provider) => (args) => compatChat({ ...args, provider });
 

@@ -96,7 +96,7 @@ export function createCognitiveWorkerHost({
     return "sent";
   }
 
-  /** Stop for good, and wait until the thread is gone. */
+  /** Stop for good, and wait until the thread is gone, or for `graceMs` if it never answers. */
   async function stop({ graceMs = 2000 } = {}) {
     stopped = true;
     if (timer) { clearTimeout(timer); timer = null; }
@@ -104,7 +104,11 @@ export function createCognitiveWorkerHost({
     worker = null; ready = false; busy = false;
     if (!w) return;
     await new Promise((resolve) => {
-      const t = setTimeout(() => { Promise.resolve(w.terminate()).catch(() => {}).then(resolve); }, graceMs);
+      // Finishes whatever terminate() does: a thread that never answers must not hold up a shutdown.
+      const t = setTimeout(() => {
+        try { Promise.resolve(w.terminate()).catch(() => {}); } catch { /* already gone */ }
+        resolve();
+      }, graceMs);
       w.ref?.();
       w.once("exit", () => { clearTimeout(t); resolve(); });
       try { w.postMessage({ type: "shutdown" }); } catch { clearTimeout(t); resolve(); }

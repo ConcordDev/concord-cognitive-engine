@@ -245,6 +245,7 @@ import { criticalStampPathFor, writeCriticalStamp, readCriticalStamp, snapshotSa
 import { createSaveOwnerGuard } from "./lib/save-owner.js";
 import { runConsolidationCycle } from "./lib/consolidation-cycle.js";
 import { consolidationClockTick, consolidationStatus, heartbeatOffReason } from "./lib/consolidation-clock.js";
+import { feedsClockTick, FEEDS_CLOCK_MS, FEEDS_CLOCK_TICKS } from "./lib/feeds-clock.js";
 import { clusterDtus, dtuScopeKey } from "./lib/dtu-cluster.js";
 import { heartbeatIsRemote, heartbeatRunsHere, remoteHeartbeatStatus } from "./lib/heartbeat-lease.js";
 import { createHeartbeatWorkerRouter } from "./routes/heartbeat-worker.js";
@@ -2297,6 +2298,7 @@ import { applySeedTrim, readSeedPackIds } from "./lib/seed-trim.js";
 import { dtuReadDenial, credibilityAdminDenial, collabParticipantDenial } from "./lib/dtu-macro-guards.js";
 import { exportableDtus, exportBulkDenial } from "./lib/export-filter.js";
 import { dtuImportDecision, importAuthDenial, stampImportedDtu } from "./lib/dtu-import-guard.js";
+import { restoreBackupRecords } from "./lib/backup-restore.js";
 import { renderAndAttach, hasRenderer as _hasRenderer } from "./lib/render-engine.js";
 import { registerAllRenderers } from "./lib/render-registry.js";
 import { getArtifactSchema, listArtifactSchemas, schemasReady } from "./lib/artifact-schemas.js";
@@ -40174,6 +40176,7 @@ async function getWeather(locationStr, opts={}) {
 const _REAL_WEATHER_PRESETS = {
   week: { current: "temperature_2m,relative_humidity_2m,weather_code", daily: "temperature_2m_max,temperature_2m_min,precipitation_sum,weather_code,wind_speed_10m_max", forecast_days: 7 },
   current: { current: "temperature_2m,relative_humidity_2m,wind_speed_10m,apparent_temperature,is_day,weather_code" },
+  barograph: { current: "temperature_2m,relative_humidity_2m,precipitation,weather_code,wind_speed_10m,pressure_msl", hourly: "temperature_2m,precipitation_probability,precipitation,weather_code,wind_speed_10m,pressure_msl", daily: "temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,weather_code,sunrise,sunset", forecast_days: 7 },
 };
 register("forecast", "realWeather", async (_ctx, input = {}) => {
   const preset = _REAL_WEATHER_PRESETS[String(input.preset || "week")];
@@ -45628,9 +45631,25 @@ try { app.use("/api/brains", createBrainsRouter({ db, requireAuth, requireRole }
 
 import createChannelsRouter from "./routes/channels.js";
 import { createOpsAgentAnswerer } from "./lib/ops-agent-gateway.js";
+import { createOpsAgentTools } from "./lib/ops-agent-tools.js";
 // Hosted business-agent answerer (primary/fallback slots from server
 // environment only; unconfigured slots fall back to extractive answers).
-const opsDeps = { answerer: createOpsAgentAnswerer() };
+const opsDeps = {
+  // Client agents get the public calculators, run as a signed-out caller.
+  answerer: createOpsAgentAnswerer({
+    tools: createOpsAgentTools({
+      runMacro: (...args) => runMcpTool(...args),
+      anonymousCtx: () => ({ ...makeCtx(null), db: STATE?.db || globalThis._concordDB, state: STATE }),
+    }),
+  }),
+  // Budget warnings go to one private chat, set on the server only.
+  alertFounder: async (text) => {
+    const chatId = String(process.env.OPS_FOUNDER_TELEGRAM_CHAT_ID || "").trim();
+    if (!/^\d{1,20}$/.test(chatId)) return false;
+    const { sendMessage } = await import("./channels/telegram.js");
+    return (await sendMessage(chatId, text, { parseMode: null }))?.ok === true;
+  },
+};
 try { app.use("/api/channels", createChannelsRouter({ STATE, requireAuth, realtimeEmit, opsDeps })); } catch (e) { structuredLog("warn", "channels_routes_skip", { error: e.message }); }
 
 import createAgentsRouter from "./routes/agents.js";
@@ -46166,7 +46185,7 @@ async function runHeartbeatModule(name, fn) {
 // Fire-and-forget: one warm call at a time, at most one upstream fetch per source per key
 // budget, gated on load inside feed-cache.warmTick, skipped on the read replica.
 let _newsWarmRunning = false;
-function _runNewsFeedWarm(_tick) {
+function _runNewsFeedWarm(_tick, { summaries = true } = {}) {
   if (_newsWarmRunning) return;
   _newsWarmRunning = true;
   Promise.all([import("./lib/gdelt-source.js"), import("./lib/news-sources.js"), import("./lib/news-summarizer.js")])
@@ -46195,7 +46214,7 @@ function _runNewsFeedWarm(_tick) {
       const _utilUrl = String(BRAIN?.utility?.url || "");
       // "shared": utility runs on the local box or on the same endpoint chat (conscious) uses.
       const _utilLocal = _isLocalUrl(_utilUrl) || (_utilUrl && _utilUrl === String(BRAIN?.conscious?.url || ""));
-      await sum.runSummaryBatch({
+      if (summaries) { await sum.runSummaryBatch({
         max: _utilLocal ? 1 : 3,
         // On the shared local model, yield to users: skip this tick if any brain call is
         // already in flight on a local endpoint (chat first, summaries are background work).
@@ -46213,7 +46232,7 @@ function _runNewsFeedWarm(_tick) {
           const r = await callBrain("utility", prompt, { system: o.system, maxTokens: o.maxTokens, temperature: o.temperature, timeout: 30000 });
           return r?.ok ? r.content : "";
         },
-      });
+      }); }
     })
     .catch((e) => { structuredLog("warn", "feed_cache_warm_tick", { error: String(e?.message || e) }); })
     .finally(() => { _newsWarmRunning = false; });
@@ -46362,7 +46381,7 @@ registerHeartbeat("news-feed-warm", {
 // the persisted cache are cache hits, not upstream calls. Fire-and-forget, one run at a time.
 let _realtimeFeedsRunning = false;
 let _realtimeFeedsFirstRunDone = false;
-function _runRealtimeFeeds(tickCount) {
+function _runRealtimeFeeds(tickCount, { bridge = true } = {}) {
   if (_isAirgapEnabled()) return; // air-gap: realtime feeds are external egress
   if (_realtimeFeedsRunning) return;
   _realtimeFeedsRunning = true;
@@ -46379,7 +46398,7 @@ function _runRealtimeFeeds(tickCount) {
         broadcastEvent: (type, data) => { try { realtimeEmit(type, data); } catch (_e) { logger.debug('server', 'silent catch', { error: _e?.message }); } },
         STATE,
       });
-      await tickRealTimeFeeds(STATE, tick, realtimeEmit, callBrain, feedBridge);
+      await tickRealTimeFeeds(STATE, tick, realtimeEmit, callBrain, bridge ? feedBridge : null);
     })
     .catch((e) => { structuredLog("warn", "governor_realtime_data_tick", { error: String(e?.message || e) }); })
     .finally(() => { _realtimeFeedsRunning = false; });
@@ -47927,6 +47946,29 @@ async function _consolidationClock() {
 }
 if (!READ_REPLICA && IS_HEARTBEAT_NODE && process.env.CONCORD_DISABLE_HEARTBEAT !== "true") {
   _unrefInTest(setInterval(_consolidationClock, 60_000));
+}
+
+/** News and the live feeds when the heartbeat isn't there to fetch them (lib/feeds-clock.js). */
+let _feedsClockTicks = 0;
+function _feedsClock() {
+  if (!heartbeatRunsHere(db)) return { ran: false, reason: "remote_mode" };
+  try {
+    return feedsClockTick({
+      STATE, tick: _feedsClockTicks, memoryLevel: getMemoryPressureLevel,
+      run: (tick) => {
+        _feedsClockTicks += FEEDS_CLOCK_TICKS;
+        _runNewsFeedWarm(tick, { summaries: false });
+        _runRealtimeFeeds(tick, { bridge: false });
+      },
+    });
+  } catch (e) {
+    observe(e, "feeds_clock");
+    return { ran: false, reason: "error" };
+  }
+}
+if (!READ_REPLICA && IS_HEARTBEAT_NODE && process.env.CONCORD_DISABLE_HEARTBEAT !== "true") {
+  _unrefInTest(setTimeout(_feedsClock, 10_000));
+  _unrefInTest(setInterval(_feedsClock, FEEDS_CLOCK_MS));
 }
 
 // ---- The heartbeat worker's side of the writer (routes/heartbeat-worker.js) ----
@@ -60780,30 +60822,20 @@ app.get("/api/substrate/export", requireAuth(), async (req, res) => {
   res.send(compressed);
 });
 
-app.post("/api/substrate/import", requireAuth(), async (req, res) => {
+app.post("/api/substrate/import", requireAuth(), express.raw({ type: "application/gzip", limit: "50mb" }), async (req, res) => {
   const userId = req.user.id;
-  // Accept a raw gzipped Buffer, {data:"<base64 gzip>"}, or a plain
-  // {dtus:[...]} JSON object. Anything else (or bad gzip/JSON, or a
-  // non-object dtu) is a 400 — never a Buffer.from(object) crash.
+  // A gzipped file, {data:"<base64 gzip>"}, or a plain {dtus:[...]} object.
+  // Anything else is a 400. ?check=1 counts without writing.
   const parsed = parseSubstrateImportBody(req.body);
   if (!parsed.ok) return res.status(400).json({ ok: false, error: parsed.error });
+  const check = req.query.check === "1";
   try {
-    let imported = 0;
-    for (const dtu of parsed.dtus) {
-      const newDtu = {
-        ...dtu,
-        id: generateRequestId(),
-        ownerId: userId,
-        importedAt: nowISO(),
-        importedFrom: parsed.sourceUserId,
-      };
-      STATE.dtus.set(newDtu.id, newDtu);
-      imported++;
+    const counts = restoreBackupRecords(STATE.dtus, parsed.dtus, userId, { check });
+    if (!check && counts.imported) {
+      saveStateDebounced();
+      await reindexUserDTUs(userId);
     }
-
-    await reindexUserDTUs(userId);
-    saveStateDebounced();
-    res.json({ ok: true, imported });
+    res.json({ ok: true, check, ...counts });
   } catch (err) {
     res.status(400).json({ ok: false, error: err.message });
   }
@@ -97292,6 +97324,90 @@ register("forecast", "checkAlerts", async (ctx, input = {}) => {
   } catch (err) { return { ok: false, error: String(err?.message || err) }; }
 }, { note: "Compose a fresh forecast and return which alert subscriptions trip." });
 
+// The Barograph (approved look 2026-12-22) — saved places, real-weather
+// snapshots with source/freshness, operator observations, decision cards
+// from one hourly series, export and Calendar alert-check transfer.
+register("forecast", "baroBoard", async (ctx, input = {}) => {
+  if (!db) return { ok: false, reason: "no_db" };
+  const userId = ctx?.actor?.userId;
+  if (!userId) return { ok: false, reason: "no_user" };
+  try {
+    const lib = await import("./lib/world-forecast.js");
+    return lib.baroBoard(db, userId);
+  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+}, { note: "Barograph board: saved places, snapshots, observations, pairings with stated basis." });
+
+register("forecast", "baroPlaceSave", async (ctx, input = {}) => {
+  if (!db) return { ok: false, reason: "no_db" };
+  const userId = ctx?.actor?.userId;
+  if (!userId) return { ok: false, reason: "no_user" };
+  try {
+    const lib = await import("./lib/world-forecast.js");
+    return lib.baroPlaceSave(db, userId, input || {});
+  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+}, { note: "Save a named real-weather place with validated coordinates." });
+
+register("forecast", "baroPlaceDelete", async (ctx, input = {}) => {
+  if (!db) return { ok: false, reason: "no_db" };
+  const userId = ctx?.actor?.userId;
+  if (!userId) return { ok: false, reason: "no_user" };
+  try {
+    const lib = await import("./lib/world-forecast.js");
+    return lib.baroPlaceDelete(db, userId, input?.placeId);
+  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+}, { note: "Remove a saved place; snapshots and observations stay archived." });
+
+register("forecast", "baroSnapshotSave", async (ctx, input = {}) => {
+  if (!db) return { ok: false, reason: "no_db" };
+  const userId = ctx?.actor?.userId;
+  if (!userId) return { ok: false, reason: "no_user" };
+  try {
+    const lib = await import("./lib/world-forecast.js");
+    return lib.baroSnapshotSave(db, userId, input || {});
+  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+}, { note: "Save a real-weather snapshot with source and fetch time; freshness never invented." });
+
+register("forecast", "baroObservationAdd", async (ctx, input = {}) => {
+  if (!db) return { ok: false, reason: "no_db" };
+  const userId = ctx?.actor?.userId;
+  if (!userId) return { ok: false, reason: "no_user" };
+  try {
+    const lib = await import("./lib/world-forecast.js");
+    return lib.baroObservationAdd(db, userId, input || {});
+  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+}, { note: "Record an operator observation; compared with the prior saved snapshot, basis stated." });
+
+register("forecast", "baroDecision", async (ctx, input = {}) => {
+  if (!db) return { ok: false, reason: "no_db" };
+  try {
+    const lib = await import("./lib/world-forecast.js");
+    const worldId = String(input?.worldId || "concordia-hub");
+    const hourly = await lib.composeHourly(db, STATE, worldId, 24);
+    if (!hourly.ok) return hourly;
+    return { ok: true, worldId, decision: lib.baroDecision(hourly.base, hourly.breakdown), composedAt: hourly.composedAt };
+  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+}, { note: "Decision cards from one hourly series: umbrella kind+confidence, driest humidity window, confidence decay words." });
+
+register("forecast", "baroExport", async (ctx, input = {}) => {
+  if (!db) return { ok: false, reason: "no_db" };
+  const userId = ctx?.actor?.userId;
+  if (!userId) return { ok: false, reason: "no_user" };
+  try {
+    const lib = await import("./lib/world-forecast.js");
+    return lib.baroExport(db, userId);
+  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+}, { note: "Provenance export of own places/snapshots/observations/alerts/archived forecasts." });
+
+register("forecast", "baroCalendar", async (ctx, input = {}) => {
+  if (!db) return { ok: false, reason: "no_db" };
+  const userId = ctx?.actor?.userId;
+  if (!userId) return { ok: false, reason: "no_user" };
+  try {
+    const lib = await import("./lib/world-forecast.js");
+    return await lib.baroCalendar(db, userId, input || {});
+  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+}, { note: "Calendar alert-check block, server-confirmed and deduped; no push reminder claimed." });
+
 // FIX-forecast-002: the forecast domain's export provider. Until now the
 // domain registered none, so a personal export came back empty while
 // the caller's alerts and archived forecasts existed. The provider
@@ -98374,6 +98490,7 @@ export const __TEST__ = Object.freeze({
   // lets a test drive one tick directly and observe the liveness counter.
   governorTick,
   _consolidationClock, // tests/consolidation-keeps-running.test.js
+  _feedsClock, // tests/feeds-clock.test.js
   _startGovernorHeartbeat, // tests/heartbeat-worker.test.js
   // Orchestrated Invariant Engine — path-3 surface. LENS_ACTIONS holds the
   // registerLensAction handlers (super-lens domain modules + inline) that the

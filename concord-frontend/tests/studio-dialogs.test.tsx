@@ -127,12 +127,13 @@ describe('Ask producer', () => {
     h.transport = { get: async () => ({ id: 'tmp', rev: 1, daw: toServerDaw(idea as never) }) };
     const onAdd = vi.fn();
     render(<AskProducerDialog project={song()} onAddTracks={onAdd} onClose={() => {}} />);
-    fireEvent.change(screen.getByPlaceholderText(/dark lofi/), { target: { value: 'slow and sad' } });
+    fireEvent.change(screen.getByPlaceholderText(/sad piano tune/), { target: { value: 'slow and sad' } });
     fireEvent.change(screen.getByPlaceholderText('Random'), { target: { value: '7' } });
     fireEvent.click(screen.getByText('Write an idea'));
     await waitFor(() => expect(h.lens.mock.calls.some((c: Any) => c[1] === 'project-delete' && c[2].id === 'tmp')).toBe(true));
     expect(onAdd.mock.calls[0][0].map((t: Any) => t.name)).toEqual(['Keys (idea)']);
     expect(h.lens.mock.calls[0][2]).toMatchObject({ prompt: 'slow and sad', seed: 7 });
+    expect(h.lens.mock.calls[0][2]).not.toHaveProperty('genre');
   });
 
   it('passes a refusal on', async () => {

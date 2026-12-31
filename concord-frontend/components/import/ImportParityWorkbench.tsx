@@ -75,10 +75,10 @@ const TABS = [
   { id: 'rollback', label: 'Rollback', icon: Undo2 },
 ] as const;
 
-type TabId = (typeof TABS)[number]['id'];
+export type TabId = (typeof TABS)[number]['id'];
 
-export function ImportParityWorkbench() {
-  const [tab, setTab] = useState<TabId>('schema');
+export function ImportParityWorkbench({ start = 'schema' }: { start?: TabId } = {}) {
+  const [tab, setTab] = useState<TabId>(start);
 
   return (
     <div className="space-y-4">

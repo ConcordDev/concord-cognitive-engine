@@ -72,10 +72,13 @@ export function withTimeout(promise, ms, message) {
 // non-object dtu — is a 400 with a clear error, never a Buffer.from(obj)
 // crash (which is what the old `Buffer.from(req.body)` did to parsed JSON).
 
+// A backup is plain text; this is far above a real one and stops a tiny file unpacking without end.
+const SUBSTRATE_MAX_BYTES = 200 * 1024 * 1024;
+
 function gunzipJson(buf) {
   let raw;
   try {
-    raw = gunzipSync(buf);
+    raw = gunzipSync(buf, { maxOutputLength: SUBSTRATE_MAX_BYTES });
   } catch (_e) {
     return { ok: false, error: "invalid gzip substrate" };
   }

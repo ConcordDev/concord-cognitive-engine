@@ -11,6 +11,7 @@ import {
 } from "../lib/chat-agent.js";
 import { guardPlaybackClaim } from "../lib/chat/playback-honesty.js";
 import registerStudioActions from "../domains/studio.js";
+import { answerViaAgent, chatAgentRoute } from "../lib/chat/agent-route.js";
 
 function freshStudioRegistry() {
   const handlers = {};
@@ -122,4 +123,38 @@ test("prompt routes real/existing music to ingest-itunes and new songs to compos
   assert.match(TOOL_SCHEMA_BLOCK, /REAL \/ EXISTING music[\s\S]*"action": "ingest-itunes"[\s\S]*Never compose for these/);
   assert.match(TOOL_SCHEMA_BLOCK, /A NEW song[\s\S]*"action": "compose"/);
   assert.match(TOOL_SCHEMA_BLOCK, /never say it is already playing/);
+});
+
+const songActions = () => new Map([["studio.compose", freshStudioRegistry()["studio.compose"]]]);
+
+test("the song is written from the person's message, whatever settings the model sent", async () => {
+  const r = await executeToolCall({ ...ctx, userPrompt: "make me a dark drill beat with a sad violin melody" }, () => null, songActions(), {
+    tool: "run_lens_action", params: { domain: "studio", action: "compose", params: { genre: "lofi", key: "C", bpm: 85, bars: 8, title: "Night Bus" } },
+  });
+  const { song } = r.artifact;
+  assert.deepEqual([song.title, song.genre, song.scale], ["Night Bus", "drill", "minor"]);
+  assert.match(song.tracks.find((t) => t.role === "melody").sound, /violin/i);
+  const told = formatToolResults([r]);
+  assert.match(told, /melody: [^,.]*violin/i);
+  assert.match(told, /they can ask for changes/);
+});
+
+test("beat requests and follow-up changes reach the music route", () => {
+  for (const p of ["I need a dark trap beat", "cook up a drill beat", "a lofi beat at 80 bpm", "drake type beat", "make me some beats"]) assert.equal(chatAgentRoute(p), "music", p);
+  const after = { prevRoute: "music", prevReply: 'I wrote "Drift": lofi in C minor at 80 BPM. It\'s ready to play below.' };
+  for (const p of ["make it darker", "take the drums out", "slower"]) assert.equal(chatAgentRoute(p, after), "music", p);
+  assert.notEqual(chatAgentRoute("make it darker"), "music", "with no song before it");
+});
+
+test("a model that only talks about the song still gets it written", async () => {
+  const actions = songActions();
+  const reply = await answerViaAgent({
+    runMacro: async () => ({ ok: true, answer: "Here's your beat, ready to play below!", toolCalls: [], artifacts: [] }),
+    ctx: { ...ctx, db: { prepare: () => ({ get: () => null, all: () => [], run: () => ({}) }) } }, prompt: "make a happy funk song with no bass", route: "music", lensActions: actions,
+  });
+  const text = String(reply?.reply || reply?.answer || reply?.text || JSON.stringify(reply));
+  assert.match(text, /funk/);
+  assert.match(text, /ready to play below/);
+  assert.doesNotMatch(text, /\bbass\b/);
+  assert.equal((reply.artifacts || []).filter((a) => a.kind === "song").length, 1);
 });

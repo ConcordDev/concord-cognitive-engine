@@ -2,6 +2,8 @@
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { registerCitation } from "../economy/royalty-cascade.js";
 import { ctxMayReadDtu } from "../lib/dtu-read-access.js";
+import { registerLensExportProvider } from "../lib/lens-export.js";
+import { createHash } from "node:crypto";
 
 export default function registerGameDesignActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
@@ -118,6 +120,23 @@ export default function registerGameDesignActions(registerLensAction) {
   const gdClean = (v, max = 400) => String(v == null ? "" : v).trim().slice(0, max);
   const gdPick = (v, allowed, dflt) => (allowed.includes(String(v)) ? String(v) : dflt);
 
+  // Standing strict family (lens16): new writes refuse coercion whole;
+  // legacy stored records read byte-preserved.
+  const gdErr=(m)=>({ok:false,error:"invalid_input",message:m});
+  const gdStr=(v,max,label,req=false)=>{ if(v===undefined||v===null) return req?{error:`${label} required`}:{value:""};
+    if(typeof v!=="string") return {error:`${label} must be text`}; const s=v.trim().slice(0,max);
+    if(req&&!s) return {error:`${label} required`}; return {value:s}; };
+  const gdNumS=(v,label,{whole=false,min=null,max=null,def=undefined}={})=>{ if(v===undefined||v===null) return def!==undefined?{value:def}:{error:`${label} required`};
+    if(typeof v!=="number"||!Number.isFinite(v)) return {error:`${label} must be a real number`};
+    if(whole&&!Number.isInteger(v)) return {error:`${label} must be a whole number`};
+    if(min!==null&&v<min) return {error:`${label} must be at least ${min}`};
+    if(max!==null&&v>max) return {error:`${label} must be at most ${max}`}; return {value:v}; };
+  const gdEnum=(v,allowed,label,def)=>{ if(v===undefined||v===null||v==="") return def!==undefined?{value:def}:{error:`${label} required`};
+    if(typeof v!=="string"||!allowed.includes(v)) return {error:`${label} must be one of ${allowed.join(", ")}`}; return {value:v}; };
+  const gdCivil=(v)=>{ if(typeof v!=="string") return null; const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(v); if(!m) return null;
+    const d=new Date(Date.UTC(+m[1],+m[2]-1,+m[3]));
+    return (d.getUTCFullYear()===+m[1]&&d.getUTCMonth()===+m[2]-1&&d.getUTCDate()===+m[3])?v:null; };
+
   const GD_MECHANIC_CATS = ["core", "progression", "combat", "economy", "social", "exploration"];
   const GD_ENTITY_KINDS = ["player", "enemy", "boss", "npc", "item", "prop"];
 
@@ -142,6 +161,13 @@ export default function registerGameDesignActions(registerLensAction) {
     { id: "checkpoint", name: "Checkpoint", color: "#06b6d4", category: "marker" },
   ];
   const GD_TILE_IDS = new Set(GD_TILES.map((t) => t.id));
+  // Reserved Object.prototype names (AUDIT-16 pass3): never a valid
+  // custom-tile id at import — as a plain-object key they corrupt
+  // counts (constructor/toString concatenate, __proto__ vanishes).
+  // Legacy stored tiles with these ids still count honestly: the
+  // board counts into a null-prototype map, and imported object
+  // props are copied onto one so reserved keys stay data.
+  const GD_RESERVED_TILE_IDS = new Set(["__proto__", "constructor", "toString"]);
 
   const GD_LAYER_KINDS = ["tile", "object", "intgrid"];
   const GD_ORIENTATIONS = ["orthogonal", "isometric", "hexagonal"];
@@ -216,13 +242,16 @@ export default function registerGameDesignActions(registerLensAction) {
   // ── Game projects ───────────────────────────────────────────────────
   registerLensAction("game-design", "game-create", (ctx, _a, params = {}) => {
     const s = getGdState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const title = gdClean(params.title, 160);
-    if (!title) return { ok: false, error: "game title required" };
+    const titleS = gdStr(params.title, 160, "Game title", true); if (titleS.error) return gdErr(titleS.error);
+    const genreS = gdStr(params.genre, 40, "Genre"); if (genreS.error) return gdErr(genreS.error);
+    const platS = gdStr(params.platform, 40, "Platform"); if (platS.error) return gdErr(platS.error);
+    const pitchS = gdStr(params.pitch, 600, "Pitch"); if (pitchS.error) return gdErr(pitchS.error);
+    const title = titleS.value;
     const game = {
       id: gdId("gam"), title,
-      genre: gdClean(params.genre, 40) || "platformer",
-      platform: gdClean(params.platform, 40) || "pc",
-      pitch: gdClean(params.pitch, 600) || null,
+      genre: genreS.value || "platformer",
+      platform: platS.value || "pc",
+      pitch: pitchS.value || null,
       createdAt: gdNow(), updatedAt: gdNow(),
     };
     gdListB(s.games, gdAid(ctx)).push(game);
@@ -281,10 +310,13 @@ export default function registerGameDesignActions(registerLensAction) {
     const s = getGdState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const game = gdGame(ctx, s, gdAid(ctx), params.id);
     if (!game) return { ok: false, error: "game not found" };
-    if (params.title != null) game.title = gdClean(params.title, 160) || game.title;
-    if (params.genre != null) game.genre = gdClean(params.genre, 40) || game.genre;
-    if (params.platform != null) game.platform = gdClean(params.platform, 40) || game.platform;
-    if (params.pitch != null) game.pitch = gdClean(params.pitch, 600) || null;
+    const upd = {};
+    for (const [k, max, label] of [["title",160,"Game title"],["genre",40,"Genre"],["platform",40,"Platform"],["pitch",600,"Pitch"]]) {
+      if (params[k] === undefined) continue;
+      const s = gdStr(params[k], max, label, k === "title"); if (s.error) return gdErr(s.error);
+      upd[k] = s.value || (k === "pitch" ? null : game[k]);
+    }
+    Object.assign(game, upd);
     game.updatedAt = gdNow();
     // writeDesignRow only persists id/title/timestamps (genre/platform/
     // pitch stay in-memory-only, same as game-create) — without this
@@ -314,10 +346,12 @@ export default function registerGameDesignActions(registerLensAction) {
       return { ok: false, error: "design_not_saved", detail: String(e?.message || e) };
     }
     arr.splice(i, 1);
-    for (const k of ["gdd", "mechanics", "entities", "levels"]) {
+    for (const k of ["gdd","mechanics","entities","levels","loops","narrativeNodes","narrativeLinks","enums","customTiles","autotileRules","assets","animations","behaviors","playtests"]) {
       const list = s[k].get(userId);
       if (list) s[k].set(userId, list.filter((x) => x.gameId !== params.id));
     }
+    if (s.boxReceipts instanceof Map) for (const key of [...s.boxReceipts.keys()]) if (key.includes(`:${params.id}:`)) s.boxReceipts.delete(key);
+    const sess = s.playtestSessions?.get?.(userId); if (sess?.gameId === params.id) s.playtestSessions.delete(userId);
     saveGdState();
     return { ok: true, result: { deleted: params.id } };
   });
@@ -327,12 +361,15 @@ export default function registerGameDesignActions(registerLensAction) {
     const s = getGdState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = gdAid(ctx);
     if (!gdGame(ctx, s, userId, params.gameId)) return { ok: false, error: "game not found" };
-    const title = gdClean(params.title, 120);
-    if (!title) return { ok: false, error: "section title required" };
+    const titleS = gdStr(params.title, 120, "Section title", true); if (titleS.error) return gdErr(titleS.error);
+    const contentS = gdStr(params.content, 8000, "Section content"); if (contentS.error) return gdErr(contentS.error);
+    const title = titleS.value;
     const existing = (s.gdd.get(userId) || []).filter((x) => x.gameId === params.gameId);
+    const dup = existing.find((x) => x.title === title && (x.content || "") === contentS.value);
+    if (dup) return { ok: true, result: { section: dup, deduped: true } };
     const section = {
       id: gdId("gdd"), gameId: String(params.gameId), title,
-      content: gdClean(params.content, 8000) || "",
+      content: contentS.value,
       order: existing.length, updatedAt: gdNow(),
     };
     gdListB(s.gdd, userId).push(section);
@@ -366,12 +403,16 @@ export default function registerGameDesignActions(registerLensAction) {
     const s = getGdState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = gdAid(ctx);
     if (!gdGame(ctx, s, userId, params.gameId)) return { ok: false, error: "game not found" };
-    const name = gdClean(params.name, 120);
-    if (!name) return { ok: false, error: "mechanic name required" };
+    const nameS = gdStr(params.name, 120, "Mechanic name", true); if (nameS.error) return gdErr(nameS.error);
+    const catS = gdEnum(params.category, GD_MECHANIC_CATS, "Mechanic category", "core"); if (catS.error) return gdErr(catS.error);
+    const descS = gdStr(params.description, 1000, "Description"); if (descS.error) return gdErr(descS.error);
+    const name = nameS.value;
+    const dup = (s.mechanics.get(userId) || []).find((x) => x.gameId === params.gameId && x.name === name && x.category === catS.value && (x.description || null) === (descS.value || null));
+    if (dup) return { ok: true, result: { mechanic: dup, deduped: true } };
     const mechanic = {
       id: gdId("mec"), gameId: String(params.gameId), name,
-      category: gdPick(params.category, GD_MECHANIC_CATS, "core"),
-      description: gdClean(params.description, 1000) || null,
+      category: catS.value,
+      description: descS.value || null,
       createdAt: gdNow(),
     };
     gdListB(s.mechanics, userId).push(mechanic);
@@ -405,15 +446,16 @@ export default function registerGameDesignActions(registerLensAction) {
     const s = getGdState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = gdAid(ctx);
     if (!gdGame(ctx, s, userId, params.gameId)) return { ok: false, error: "game not found" };
-    const name = gdClean(params.name, 120);
-    if (!name) return { ok: false, error: "entity name required" };
+    const nameS = gdStr(params.name, 120, "Entity name", true); if (nameS.error) return gdErr(nameS.error);
+    const kindS = gdEnum(params.kind, GD_ENTITY_KINDS, "Entity kind", "enemy"); if (kindS.error) return gdErr(kindS.error);
+    const descS = gdStr(params.description, 1000, "Description"); if (descS.error) return gdErr(descS.error);
+    const stats = {};
+    for (const k of ["health","damage","speed"]) { const n = gdNumS(params[k], `Entity ${k}`, { whole: true, min: 0, max: 100000, def: 0 }); if (n.error) return gdErr(n.error); stats[k] = n.value; }
+    const name = nameS.value;
     const entity = {
       id: gdId("ent"), gameId: String(params.gameId), name,
-      kind: gdPick(params.kind, GD_ENTITY_KINDS, "enemy"),
-      health: Math.max(0, Math.round(gdNum(params.health))),
-      damage: Math.max(0, Math.round(gdNum(params.damage))),
-      speed: Math.max(0, Math.round(gdNum(params.speed))),
-      description: gdClean(params.description, 1000) || null,
+      kind: kindS.value, ...stats,
+      description: descS.value || null,
       createdAt: gdNow(),
     };
     gdListB(s.entities, userId).push(entity);
@@ -441,6 +483,7 @@ export default function registerGameDesignActions(registerLensAction) {
     const i = arr.findIndex((x) => x.id === params.id);
     if (i < 0) return { ok: false, error: "entity not found" };
     arr.splice(i, 1);
+    for (const lvl of s.levels.get(gdAid(ctx)) || []) for (const ly of lvl.layers || []) for (const o of ly.objects || []) if (o.entityId === params.id) o.entityId = null;
     saveGdState();
     return { ok: true, result: { deleted: params.id } };
   });
@@ -456,13 +499,17 @@ export default function registerGameDesignActions(registerLensAction) {
     const s = getGdState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = gdAid(ctx);
     if (!gdGame(ctx, s, userId, params.gameId)) return { ok: false, error: "game not found" };
-    const cols = Math.round(gdClamp(params.cols, 4, 64, 20));
-    const rows = Math.round(gdClamp(params.rows, 4, 64, 14));
+    const colsS = gdNumS(params.cols, "Level columns", { whole: true, min: 4, max: 64, def: 20 }); if (colsS.error) return gdErr(colsS.error);
+    const rowsS = gdNumS(params.rows, "Level rows", { whole: true, min: 4, max: 64, def: 14 }); if (rowsS.error) return gdErr(rowsS.error);
+    const tsS = gdNumS(params.tileSize, "Tile size", { whole: true, min: 8, max: 64, def: 24 }); if (tsS.error) return gdErr(tsS.error);
+    const nameS = gdStr(params.name, 120, "Level name"); if (nameS.error) return gdErr(nameS.error);
+    const oriS = gdEnum(params.orientation, GD_ORIENTATIONS, "Orientation", "orthogonal"); if (oriS.error) return gdErr(oriS.error);
+    const cols = colsS.value, rows = rowsS.value;
     const level = {
       id: gdId("lvl"), gameId: String(params.gameId),
-      name: gdClean(params.name, 120) || "New level",
-      cols, rows, tileSize: Math.round(gdClamp(params.tileSize, 8, 64, 24)),
-      orientation: gdPick(params.orientation, GD_ORIENTATIONS, "orthogonal"),
+      name: nameS.value || "New level",
+      cols, rows, tileSize: tsS.value,
+      orientation: oriS.value,
       layers: [
         { id: gdId("lyr"), name: "Background", kind: "tile", visible: true, opacity: 1, tiles: gdLayerTiles(cols, rows) },
         { id: gdId("lyr"), name: "Foreground", kind: "tile", visible: true, opacity: 1, tiles: gdLayerTiles(cols, rows) },
@@ -612,9 +659,13 @@ export default function registerGameDesignActions(registerLensAction) {
     const layer = level.layers.find((l) => l.id === params.layerId);
     if (!layer) return { ok: false, error: "layer not found" };
     if (layer.kind === "object") return { ok: false, error: "object layers use level-object-* macros" };
-    const index = Math.round(gdNum(params.index, -1));
-    if (index < 0 || index >= layer.tiles.length) return { ok: false, error: "cell index out of range" };
+    const idxS = gdNumS(params.index, "Cell index", { whole: true, min: 0 }); if (idxS.error) return gdErr(idxS.error);
+    const index = idxS.value;
+    if (index >= layer.tiles.length) return { ok: false, error: "cell index out of range" };
     const validIds = gdValidTileIds(s, userId, level.gameId);
+    if (layer.kind !== "intgrid" && params.tile !== null && params.tile !== undefined && params.tile !== "" && !validIds.has(params.tile))
+      {return gdErr("Unknown tile — pick one from the palette; nothing was painted.");}
+    if (layer.kind === "intgrid") { const v = gdNumS(params.tile, "IntGrid value", { whole: true, min: 0, max: 99, def: 0 }); if (v.error) return gdErr(v.error); }
     const value = gdPaintValue(layer, validIds, params.tile);
     layer.tiles[index] = value;
     level.updatedAt = gdNow();
@@ -631,14 +682,15 @@ export default function registerGameDesignActions(registerLensAction) {
     if (!layer) return { ok: false, error: "layer not found" };
     if (layer.kind === "object") return { ok: false, error: "object layers use level-object-* macros" };
     const validIds = gdValidTileIds(s, userId, level.gameId);
-    const cells = Array.isArray(params.cells) ? params.cells : [];
-    let painted = 0;
-    for (const c of cells) {
-      const index = Math.round(gdNum(c?.index, -1));
-      if (index < 0 || index >= layer.tiles.length) continue;
-      layer.tiles[index] = gdPaintValue(layer, validIds, c?.tile);
-      painted += 1;
+    if (!Array.isArray(params.cells)) return gdErr("Cells must be a list.");
+    for (const c of params.cells) {
+      const idxS = gdNumS(c?.index, "Cell index", { whole: true, min: 0 });
+      if (idxS.error || idxS.value >= layer.tiles.length) return gdErr("A cell is out of range — nothing was painted.");
+      if (layer.kind !== "intgrid" && c.tile !== null && c.tile !== undefined && c.tile !== "" && !validIds.has(c.tile))
+        {return gdErr("Unknown tile in batch — nothing was painted.");}
     }
+    let painted = 0;
+    for (const c of params.cells) { layer.tiles[c.index] = gdPaintValue(layer, validIds, c.tile); painted += 1; }
     level.updatedAt = gdNow();
     saveGdState();
     return { ok: true, result: { painted } };
@@ -973,12 +1025,14 @@ export default function registerGameDesignActions(registerLensAction) {
     const s = getGdState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = gdAid(ctx);
     if (!gdGame(ctx, s, userId, params.gameId)) return { ok: false, error: "game not found" };
-    const name = gdClean(params.name, 120);
-    if (!name) return { ok: false, error: "loop name required" };
+    const nameS = gdStr(params.name, 120, "Loop name", true); if (nameS.error) return gdErr(nameS.error);
+    const kindS = gdEnum(params.kind, GD_LOOP_KINDS, "Loop kind", "core"); if (kindS.error) return gdErr(kindS.error);
+    const descS = gdStr(params.description, 600, "Description"); if (descS.error) return gdErr(descS.error);
+    const name = nameS.value;
     const loop = {
       id: gdId("loop"), gameId: String(params.gameId), name,
-      kind: gdPick(params.kind, GD_LOOP_KINDS, "core"),
-      description: gdClean(params.description, 600) || null,
+      kind: kindS.value,
+      description: descS.value || null,
       steps: [], createdAt: gdNow(),
     };
     gdListB(s.loops, userId).push(loop);
@@ -1006,9 +1060,10 @@ export default function registerGameDesignActions(registerLensAction) {
     const s = getGdState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const loop = (s.loops.get(gdAid(ctx)) || []).find((l) => l.id === params.loopId);
     if (!loop) return { ok: false, error: "loop not found" };
-    const label = gdClean(params.label, 160);
-    if (!label) return { ok: false, error: "step label required" };
-    const step = { id: gdId("stp"), label, delta: gdNum(params.delta, 0), resource: gdClean(params.resource, 40) || null };
+    const labelS = gdStr(params.label, 160, "Step label", true); if (labelS.error) return gdErr(labelS.error);
+    const deltaS = gdNumS(params.delta, "Step delta", { def: 0 }); if (deltaS.error) return gdErr(deltaS.error);
+    const resS = gdStr(params.resource, 40, "Resource"); if (resS.error) return gdErr(resS.error);
+    const step = { id: gdId("stp"), label: labelS.value, delta: deltaS.value, resource: resS.value || null };
     loop.steps.push(step);
     saveGdState();
     return { ok: true, result: { step } };
@@ -1053,13 +1108,14 @@ export default function registerGameDesignActions(registerLensAction) {
     const s = getGdState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = gdAid(ctx);
     if (!gdGame(ctx, s, userId, params.gameId)) return { ok: false, error: "game not found" };
-    const title = gdClean(params.title, 160);
-    if (!title) return { ok: false, error: "node title required" };
+    const titleS = gdStr(params.title, 160, "Node title", true); if (titleS.error) return gdErr(titleS.error);
+    const kindS = gdEnum(params.kind, GD_NARRATIVE_KINDS, "Node kind", "scene"); if (kindS.error) return gdErr(kindS.error);
+    const bodyS = gdStr(params.body, 4000, "Node body"); if (bodyS.error) return gdErr(bodyS.error);
+    const xS = gdNumS(params.x, "Node x", { whole: true, def: 0 }); if (xS.error) return gdErr(xS.error);
+    const yS = gdNumS(params.y, "Node y", { whole: true, def: 0 }); if (yS.error) return gdErr(yS.error);
     const node = {
-      id: gdId("nar"), gameId: String(params.gameId), title,
-      kind: gdPick(params.kind, GD_NARRATIVE_KINDS, "scene"),
-      body: gdClean(params.body, 4000) || "",
-      x: Math.round(gdNum(params.x)), y: Math.round(gdNum(params.y)),
+      id: gdId("nar"), gameId: String(params.gameId), title: titleS.value,
+      kind: kindS.value, body: bodyS.value, x: xS.value, y: yS.value,
       createdAt: gdNow(),
     };
     gdListB(s.narrativeNodes, userId).push(node);
@@ -1110,11 +1166,11 @@ export default function registerGameDesignActions(registerLensAction) {
     if (!from || !to) return { ok: false, error: "both nodes must exist" };
     if (from.gameId !== to.gameId) return { ok: false, error: "nodes belong to different games" };
     if (from.id === to.id) return { ok: false, error: "a node cannot link to itself" };
-    const link = {
-      id: gdId("lnk"), gameId: from.gameId,
-      fromId: from.id, toId: to.id,
-      label: gdClean(params.label, 160) || "continue",
-    };
+    const labelS = gdStr(params.label, 160, "Link label"); if (labelS.error) return gdErr(labelS.error);
+    const label = labelS.value || "continue";
+    const dup = (s.narrativeLinks.get(userId) || []).find((l) => l.fromId === from.id && l.toId === to.id && l.label === label);
+    if (dup) return { ok: true, result: { link: dup, deduped: true } };
+    const link = { id: gdId("lnk"), gameId: from.gameId, fromId: from.id, toId: to.id, label };
     gdListB(s.narrativeLinks, userId).push(link);
     saveGdState();
     return { ok: true, result: { link } };
@@ -1774,19 +1830,16 @@ export default function registerGameDesignActions(registerLensAction) {
     const userId = gdAid(ctx);
     const game = gdGame(ctx, s, userId, params.gameId);
     if (!game) return { ok: false, error: "game not found" };
-    if (params.levelId && !gdFindLevel(s, userId, params.levelId)) return { ok: false, error: "level not found" };
-    const outcome = gdPick(params.outcome, ["completed", "died", "quit", "timeout"], "quit");
+    if (params.levelId) { const lv = gdFindLevel(s, userId, params.levelId); if (!lv || lv.gameId !== game.id) return { ok: false, error: "level not found" }; }
+    const outS = gdEnum(params.outcome, ["completed", "died", "quit", "timeout"], "Run outcome"); if (outS.error) return gdErr(outS.error);
+    const noteS = gdStr(params.note, 400, "Run note"); if (noteS.error) return gdErr(noteS.error);
+    const nums = {};
+    for (const k of ["durationMs","deaths","damageDealt","damageTaken","collected","furthestX"]) {
+      const n = gdNumS(params[k], k, { whole: true, min: 0, def: 0 }); if (n.error) return gdErr(n.error); nums[k] = n.value; }
     const run = {
-      id: gdId("pty"), gameId: String(params.gameId),
-      levelId: params.levelId ? String(params.levelId) : null,
-      outcome,
-      durationMs: Math.max(0, Math.round(gdNum(params.durationMs))),
-      deaths: Math.max(0, Math.round(gdNum(params.deaths))),
-      damageDealt: Math.max(0, Math.round(gdNum(params.damageDealt))),
-      damageTaken: Math.max(0, Math.round(gdNum(params.damageTaken))),
-      collected: Math.max(0, Math.round(gdNum(params.collected))),
-      furthestX: Math.max(0, Math.round(gdNum(params.furthestX))),
-      note: gdClean(params.note, 400) || null,
+      id: gdId("pty"), gameId: game.id,
+      levelId: params.levelId || null, outcome: outS.value, ...nums,
+      note: noteS.value || null,
       recordedAt: gdNow(),
     };
     gdListB(s.playtests, userId).push(run);
@@ -2669,4 +2722,537 @@ export default function registerGameDesignActions(registerLensAction) {
       },
     };
   });
+  // ─── Prototype Box board (approved look 2026-12-22 17:31 ET) ────
+  // One board over the real substrate. Score track markers drop only
+  // on recorded playtest runs (finish/death/quit/timeout distinct;
+  // empty slots are "not recorded", never quit). Collectibles and
+  // hazards counted from placed tiles. Economy numbers are design
+  // values from entities/loops, labelled prototype numbers.
+  function boxBoard(ctx, s, userId, gameId, levelId) {
+    const f = (k, gid) => (s[k].get(userId) || []).filter((x) => x.gameId === gid);
+    const gamesRaw = [...(s.games.get(userId) || [])];
+    const seen = new Set(gamesRaw.map((g) => g.id));
+    for (const row of readDesignRows(ctx)) {
+      if (!row?.id || seen.has(row.id) || typeof row.title !== "string" || !row.title.trim()) continue;
+      gamesRaw.push({ id: row.id, title: row.title, genre: null, platform: null, pitch: null, createdAt: row.created_at || "", updatedAt: row.updated_at || "" });
+    }
+    const summaries = gamesRaw.map((g) => ({
+      id: g.id, title: g.title, genre: g.genre, platform: g.platform, pitch: g.pitch,
+      updatedAt: g.updatedAt,
+      levelCount: f("levels", g.id).length,
+      mechanicCount: f("mechanics", g.id).length,
+      entityCount: f("entities", g.id).length,
+      gddCount: f("gdd", g.id).length,
+      loopCount: f("loops", g.id).length,
+      narrativeCount: f("narrativeNodes", g.id).length,
+      playtestRuns: f("playtests", g.id).length,
+    }));
+    const game = (gameId && gamesRaw.find((g) => g.id === gameId)) || gamesRaw[0] || null;
+    let selected = null, scoreTrack = [];
+    if (game) {
+      // Legacy tolerance (AUDIT-16 P2): read on clones, never mutate the
+      // stored record; malformed legacy is named, not thrown or counted.
+      const legacyIssues = [];
+      const numOr0 = (v) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+      const levels = f("levels", game.id).map((l) => gdNormalizeLevel(JSON.parse(JSON.stringify(l ?? {}))));
+      for (const l of levels) if (!Array.isArray(l.layers)) l.layers = [];
+      const level = (levelId && levels.find((l) => l.id === levelId)) || levels[0] || null;
+      const validTiles = gdValidTileIds(s, userId, game.id);
+      const tileCounts = Object.create(null); let ghostTilesExcluded = 0;
+      for (const l of levels) {for (const ly of l.layers || []) {
+        if (ly.kind !== "tile") continue;
+        for (const t of ly.tiles || []) {
+          if (!t) continue;
+          if (validTiles.has(t)) tileCounts[t] = (tileCounts[t] || 0) + 1;
+          else ghostTilesExcluded++;
+        }
+      }}
+      if (ghostTilesExcluded) legacyIssues.push(`${ghostTilesExcluded} placed tile(s) name a tile that does not exist — excluded from counts, stored level untouched.`);
+      const runs = f("playtests", game.id);
+      const byOutcome = { completed: 0, died: 0, quit: 0, timeout: 0, unknown: 0 };
+      let badTallies = 0;
+      for (const r of runs) {
+        if (["completed", "died", "quit", "timeout"].includes(r.outcome)) byOutcome[r.outcome]++;
+        else byOutcome.unknown++;
+        for (const k of ["deaths", "collected", "durationMs"])
+          {if (r[k] !== undefined && r[k] !== null && !(typeof r[k] === "number" && Number.isFinite(r[k]))) badTallies++;}
+      }
+      if (byOutcome.unknown) legacyIssues.push(`${byOutcome.unknown} recorded run(s) have an outcome outside finish/died/quit/timeout — counted as unknown so outcomes still sum to runs.`);
+      if (badTallies) legacyIssues.push(`${badTallies} legacy run tally field(s) are not numbers — excluded from totals, never concatenated.`);
+      const markerFor = { completed: "finish", died: "death", quit: "quit", timeout: "timeout" };
+      scoreTrack = runs.slice(-24).map((r, i) => ({
+        n: runs.length - Math.min(24, runs.length) + i + 1,
+        marker: markerFor[r.outcome] || "unknown", outcome: r.outcome,
+        deaths: numOr0(r.deaths), collected: numOr0(r.collected),
+        durationMs: numOr0(r.durationMs), levelId: r.levelId, recordedAt: r.recordedAt,
+      }));
+      const loops = f("loops", game.id).map((l) => {
+        const steps = Array.isArray(l.steps) ? l.steps : [];
+        if (!Array.isArray(l.steps)) legacyIssues.push(`Loop "${l.name || l.id}" has no recorded steps — shown with no steps and net 0.`);
+        return { ...l, steps, netDelta: Math.round(steps.reduce((a, st) => a + numOr0(st?.delta), 0) * 100) / 100 };
+      });
+      selected = {
+        ...summaries.find((x) => x.id === game.id),
+        gdd: f("gdd", game.id).sort((a, b) => numOr0(a.order) - numOr0(b.order)),
+        mechanics: f("mechanics", game.id),
+        entities: f("entities", game.id),
+        loops,
+        legacyIssues,
+        narrative: { nodes: f("narrativeNodes", game.id), links: f("narrativeLinks", game.id) },
+        levels: levels.map((l) => ({ id: l.id, name: l.name, cols: l.cols, rows: l.rows, layerCount: (l.layers || []).length, updatedAt: l.updatedAt })),
+        level,
+        tiles: GD_TILES,
+        economy: {
+          tileCounts, ghostTilesExcluded,
+          chestsPlaced: tileCounts.chest || 0,
+          hazardsPlaced: (tileCounts.spike || 0) + (tileCounts.lava || 0) + (tileCounts.pit || 0),
+          spawnsPlaced: tileCounts.spawn || 0,
+          exitsPlaced: tileCounts.exit || 0,
+          basis: "Counted from tiles placed across all levels in this project. Collected totals come only from recorded playtest runs.",
+        },
+        playtest: {
+          runs: runs.length, ...byOutcome,
+          completionRate: runs.length ? Math.round((byOutcome.completed / runs.length) * 100) : null,
+          deathsTally: runs.reduce((a, r) => a + numOr0(r.deaths), 0),
+          collectedTotal: runs.reduce((a, r) => a + numOr0(r.collected), 0),
+          avgDurationMs: runs.length ? Math.round(runs.reduce((a, r) => a + numOr0(r.durationMs), 0) / runs.length) : null,
+          recent: runs.slice(-12).reverse(),
+        },
+      };
+    }
+    return {
+      games: summaries, totalGames: summaries.length,
+      totalLevels: summaries.reduce((a, g) => a + g.levelCount, 0),
+      totalRuns: summaries.reduce((a, g) => a + g.playtestRuns, 0),
+      selected, scoreTrack,
+      note: "Prototype numbers: design values and recorded playtest runs only. A score-track marker drops only when a playtest run is recorded — finish, death, quit and timeout are distinct, and an empty slot means not recorded, never quit. Nothing here is a shipped game or a sales figure.",
+    };
+  }
+  registerLensAction("game-design", "box-board", (ctx, _a, params = {}) => {
+    const s = getGdState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    return { ok: true, result: boxBoard(ctx, s, gdAid(ctx), params?.gameId, params?.levelId) };
+  });
+  registerLensAction("game-design", "box-export", (ctx, _a, params = {}) => {
+    const s = getGdState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = gdAid(ctx);
+    const game = gdGame(ctx, s, userId, params?.gameId);
+    if (!game) return { ok: false, error: "game not found" };
+    const f = (k) => (s[k].get(userId) || []).filter((x) => x.gameId === game.id);
+    const project = {
+      game, gdd: f("gdd").sort((a, b) => a.order - b.order), mechanics: f("mechanics"),
+      loops: f("loops"), entities: f("entities"), enums: f("enums"),
+      customTiles: f("customTiles"), autotileRules: f("autotileRules"),
+      narrative: { nodes: f("narrativeNodes"), links: f("narrativeLinks") },
+      levels: f("levels").map((l) => gdNormalizeLevel(JSON.parse(JSON.stringify(l)))),
+    };
+    const payload = {
+      kind: "concord-prototype-box-export", version: 1, exportedAt: gdNow(),
+      provenance: "Exported from Game Design Prototype Box. Design records only — playtest runs do not travel, and no shipped-game or sales claim travels with it.",
+      project,
+    };
+    return { ok: true, result: {
+      filename: `${game.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "game"}-prototype.json`,
+      content: JSON.stringify(payload, null, 2),
+      note: "Prototype exported — design, levels, story and economy records. Playtest runs stay here; the imported copy starts with an empty score track.",
+    } };
+  });
+  registerLensAction("game-design", "box-import", (ctx, _a, params = {}) => {
+    try {
+      const s = getGdState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const userId = gdAid(ctx);
+      let payload = params?.content;
+      if (typeof payload === "string") {
+        if (payload.length > 2_000_000) return { ok: false, error: "invalid_import", message: "That file is over the 2MB import cap — nothing was imported." };
+        try { payload = JSON.parse(payload); } catch { return { ok: false, error: "invalid_import", message: "That file is not valid JSON — nothing was imported." }; }
+      }
+      const src = payload?.project;
+      if (!payload || typeof payload !== "object" || Array.isArray(payload) || payload.kind !== "concord-prototype-box-export" || !src || typeof src !== "object" || Array.isArray(src)) {
+        return { ok: false, error: "invalid_import", message: "That is not a Prototype Box export — nothing was imported." };
+      }
+      const known = ["game","gdd","mechanics","loops","entities","enums","customTiles","autotileRules","narrative","levels"];
+      const unknownBuckets = Object.keys(src).filter((k) => !known.includes(k));
+      const bad = (m) => ({ ok: false, error: "invalid_import", message: `${m} — nothing was imported.` });
+      if (!src.game || typeof src.game !== "object" || Array.isArray(src.game)) return bad("Game record is invalid");
+      const titleS = gdStr(src.game.title, 160, "Game title", true); if (titleS.error) return bad(titleS.error);
+      const genreS = gdStr(src.game.genre, 40, "Genre"); if (genreS.error) return bad(genreS.error);
+      const platS = gdStr(src.game.platform, 40, "Platform"); if (platS.error) return bad(platS.error);
+      const pitchS = gdStr(src.game.pitch, 600, "Pitch"); if (pitchS.error) return bad(pitchS.error);
+      if (src.game.id !== undefined && src.game.id !== null && typeof src.game.id !== "string") return bad("Game id must be text");
+      const buckets = {};
+      for (const k of ["gdd","mechanics","loops","entities","enums","customTiles","autotileRules","levels"]) {
+        if (src[k] === undefined) { buckets[k] = []; continue; }
+        if (!Array.isArray(src[k]) || src[k].some((r) => !r || typeof r !== "object" || Array.isArray(r))) return bad(`${k} must be a list of records`);
+        if (src[k].length > 500) return bad(`${k} is over the 500-record import cap`);
+        buckets[k] = src[k];
+      }
+      if (src.narrative !== undefined && (!src.narrative || typeof src.narrative !== "object" || Array.isArray(src.narrative))) return bad("Story record is invalid");
+      const nodes = src.narrative?.nodes ?? [], links = src.narrative?.links ?? [];
+      if (!Array.isArray(nodes) || !Array.isArray(links)
+        || nodes.some((r) => !r || typeof r !== "object" || Array.isArray(r))
+        || links.some((r) => !r || typeof r !== "object" || Array.isArray(r))) return bad("Story nodes/links must be lists of records");
+      if (nodes.length > 500) return bad("Story nodes are over the 500-record import cap");
+      if (links.length > 500) return bad("Story links are over the 500-record import cap");
+      // AUDIT-16 P1: validate EVERY nested field the copy persists and
+      // rebuild records from validated fields only — nothing is copied
+      // verbatim, junk refuses whole before any mutation.
+      const hex = (v, label) => {
+        if (v === undefined || v === null || v === "") return { value: null };
+        if (typeof v !== "string" || !/^#[0-9a-fA-F]{6}$/.test(v.trim())) return { error: `${label} must be a #rrggbb colour` };
+        return { value: v.trim().toLowerCase() };
+      };
+      const idOk = (v) => v === undefined || v === null || (typeof v === "string" && v.trim() !== "" && v.length <= 120);
+      // custom tiles first: level/autotile tile refs resolve against them
+      const customTiles = [], customIds = new Set();
+      for (const t of buckets.customTiles) {
+        const name = gdStr(t.name, 60, "Custom tile name", true);
+        const color = hex(t.color, "Custom tile colour");
+        const cat = gdStr(t.category, 30, "Custom tile category");
+        if (name.error || color.error || cat.error) return bad("A custom tile is invalid");
+        if (!idOk(t.id) || !t.id) return bad("A custom tile needs a text id");
+        if (GD_RESERVED_TILE_IDS.has(t.id)) return bad(`Custom tile id "${t.id}" is reserved`);
+        if (GD_TILE_IDS.has(t.id)) return bad(`Custom tile id "${t.id}" collides with a built-in tile`);
+        if (customIds.has(t.id)) return bad("Two custom tiles share one id");
+        customIds.add(t.id);
+        customTiles.push({ id: t.id, name: name.value, color: color.value || "#94a3b8", category: cat.value || "custom" });
+      }
+      const validTiles = new Set([...GD_TILE_IDS, ...customIds]);
+      const enums = [];
+      for (const e of buckets.enums) {
+        const name = gdStr(e.name, 60, "Enum name", true); if (name.error) return bad("An enum is invalid");
+        if (!idOk(e.id)) return bad("An enum id must be text");
+        if (e.values !== undefined && !Array.isArray(e.values)) return bad("Enum values must be a list");
+        if ((e.values || []).length > 64) return bad("Enum values are over the 64-value import cap");
+        const values = [];
+        for (const v of e.values || []) { const vs = gdStr(v, 60, "Enum value", true); if (vs.error) return bad("An enum value must be text"); if (!values.includes(vs.value)) values.push(vs.value); }
+        enums.push({ name: name.value, values });
+      }
+      const autotileRules = [];
+      for (const r of buckets.autotileRules) {
+        const iv = gdNumS(r.intValue, "Autotile value", { whole: true, min: 1, max: 99 });
+        if (iv.error || !idOk(r.id) || typeof r.tile !== "string" || !validTiles.has(r.tile)) return bad("An autotile rule is invalid");
+        autotileRules.push({ intValue: iv.value, tile: r.tile });
+      }
+      const entities = [], entityOldIds = new Set();
+      for (const e of buckets.entities) {
+        const name = gdStr(e.name, 120, "Entity name", true);
+        const kind = gdEnum(e.kind, GD_ENTITY_KINDS, "Entity kind", "enemy");
+        const desc = gdStr(e.description, 1000, "Entity description");
+        if (name.error || kind.error || desc.error || !idOk(e.id)) return bad("An entity is invalid");
+        if (e.id) { if (entityOldIds.has(e.id)) return bad("Two entities share one id"); entityOldIds.add(e.id); }
+        const rec = { _oldId: e.id || null, name: name.value, kind: kind.value, description: desc.value || null };
+        for (const k of ["health", "damage", "speed"]) {
+          const n = gdNumS(e[k], `Entity ${k}`, { whole: true, min: 0, max: 100000, def: 0 });
+          if (n.error) return bad(`Entity ${k} must be a whole number`);
+          rec[k] = n.value;
+        }
+        if (e.fields !== undefined) {
+          if (!Array.isArray(e.fields) || e.fields.length > 64) return bad("Entity fields are invalid");
+          rec.fields = [];
+          for (const fd of e.fields) {
+            if (!fd || typeof fd !== "object" || Array.isArray(fd)) return bad("An entity field is invalid");
+            const key = gdStr(fd.key, 60, "Field key", true);
+            const type = gdEnum(fd.type, GD_FIELD_TYPES, "Field type", "string");
+            if (key.error || type.error) return bad("An entity field is invalid");
+            let value;
+            if (type.value === "int") { const n = gdNumS(fd.value, "Field value", { whole: true, def: 0 }); if (n.error) return bad("An entity field value is invalid"); value = n.value; }
+            else if (type.value === "float") { const n = gdNumS(fd.value, "Field value", { def: 0 }); if (n.error) return bad("An entity field value is invalid"); value = n.value; }
+            else if (type.value === "bool") { if (typeof fd.value !== "boolean" && fd.value !== undefined) return bad("An entity field value is invalid"); value = fd.value === true; }
+            else { const vs = gdStr(fd.value, 400, "Field value"); if (vs.error) return bad("An entity field value is invalid"); value = vs.value; }
+            rec.fields.push({ key: key.value, type: type.value, value });
+          }
+          if (!rec.fields.length) delete rec.fields;
+        }
+        entities.push(rec);
+      }
+      const mechanics = [];
+      for (const m of buckets.mechanics) {
+        const name = gdStr(m.name, 120, "Mechanic name", true);
+        const cat = gdEnum(m.category, GD_MECHANIC_CATS, "Mechanic category", "core");
+        const desc = gdStr(m.description, 1000, "Mechanic description");
+        if (name.error || cat.error || desc.error || !idOk(m.id)) return bad("A mechanic is invalid");
+        mechanics.push({ name: name.value, category: cat.value, description: desc.value || null });
+      }
+      const gdd = [];
+      for (const [i, g] of buckets.gdd.entries()) {
+        const title = gdStr(g.title, 120, "Section title", true);
+        const content = gdStr(g.content, 8000, "Section content");
+        const order = gdNumS(g.order, "Section order", { whole: true, min: 0, max: 100000, def: i });
+        if (title.error || content.error || order.error || !idOk(g.id)) return bad("A design section is invalid");
+        gdd.push({ title: title.value, content: content.value, order: order.value });
+      }
+      const loops = []; let totalSteps = 0;
+      for (const l of buckets.loops) {
+        const name = gdStr(l.name, 120, "Loop name", true);
+        const kind = gdEnum(l.kind, GD_LOOP_KINDS, "Loop kind", "core");
+        const desc = gdStr(l.description, 600, "Loop description");
+        if (name.error || kind.error || desc.error || !idOk(l.id)) return bad("A loop is invalid");
+        if (l.steps !== undefined && !Array.isArray(l.steps)) return bad("Loop steps must be a list");
+        totalSteps += (l.steps || []).length;
+        if (totalSteps > 500) return bad("Loop steps are over the 500-record import cap");
+        const steps = [];
+        for (const st of l.steps || []) {
+          if (!st || typeof st !== "object" || Array.isArray(st)) return bad("A loop step is invalid");
+          const label = gdStr(st.label, 160, "Step label", true);
+          const delta = gdNumS(st.delta, "Step delta", { def: 0 });
+          const resource = gdStr(st.resource, 40, "Step resource");
+          if (label.error || delta.error || resource.error || !idOk(st.id)) return bad("A loop step is invalid");
+          steps.push({ label: label.value, delta: delta.value, resource: resource.value || null });
+        }
+        loops.push({ name: name.value, kind: kind.value, description: desc.value || null, steps });
+      }
+      const cleanNodes = [], nodeOldIds = new Set();
+      for (const n of nodes) {
+        const title = gdStr(n.title, 160, "Node title", true);
+        const kind = gdEnum(n.kind, GD_NARRATIVE_KINDS, "Node kind", "scene");
+        const body = gdStr(n.body, 4000, "Node body");
+        const x = gdNumS(n.x, "Node x", { whole: true, def: 0 });
+        const y = gdNumS(n.y, "Node y", { whole: true, def: 0 });
+        if (typeof n.id !== "string" || !n.id.trim() || title.error || kind.error || body.error || x.error || y.error) return bad("A story node is invalid");
+        if (nodeOldIds.has(n.id)) return bad("Two story nodes share one id");
+        nodeOldIds.add(n.id);
+        cleanNodes.push({ _oldId: n.id, title: title.value, kind: kind.value, body: body.value, x: x.value, y: y.value });
+      }
+      const cleanLinks = [];
+      for (const link of links) {
+        const label = gdStr(link.label, 160, "Link label");
+        if (label.error || !idOk(link.id)
+          || (link.fromId !== undefined && typeof link.fromId !== "string")
+          || (link.toId !== undefined && typeof link.toId !== "string")) return bad("A story link is invalid");
+        cleanLinks.push({ fromId: link.fromId, toId: link.toId, label: label.value || "continue" });
+      }
+      const levels = []; let totalObjects = 0;
+      for (const lv of buckets.levels) {
+        const cols = gdNumS(lv.cols, "Level columns", { whole: true, min: 4, max: 64, def: 20 });
+        const rows = gdNumS(lv.rows, "Level rows", { whole: true, min: 4, max: 64, def: 14 });
+        const tileSize = gdNumS(lv.tileSize, "Tile size", { whole: true, min: 8, max: 64, def: 24 });
+        const name = gdStr(lv.name, 120, "Level name");
+        const orientation = gdEnum(lv.orientation, GD_ORIENTATIONS, "Orientation", "orthogonal");
+        if (cols.error || rows.error || tileSize.error || name.error || orientation.error || !idOk(lv.id)) return bad("A level is invalid");
+        if (lv.layers !== undefined && !Array.isArray(lv.layers)) return bad("A level's layers are invalid");
+        if ((lv.layers || []).length > 12) return bad("A level's layers are over the 12-layer cap");
+        const layers = [];
+        for (const ly of lv.layers || []) {
+          if (!ly || typeof ly !== "object" || Array.isArray(ly)) return bad("A layer is invalid");
+          const kind = gdEnum(ly.kind, GD_LAYER_KINDS, "Layer kind", "tile");
+          const lname = gdStr(ly.name, 60, "Layer name");
+          const opacity = gdNumS(ly.opacity, "Layer opacity", { min: 0, max: 1, def: 1 });
+          if (kind.error || lname.error || opacity.error || !idOk(ly.id)
+            || (ly.visible !== undefined && typeof ly.visible !== "boolean")) return bad("A layer is invalid");
+          const layer = { name: lname.value || "Layer", kind: kind.value, visible: ly.visible !== false, opacity: opacity.value };
+          if (kind.value === "object") {
+            if (ly.objects !== undefined && !Array.isArray(ly.objects)) return bad("Object layer is invalid");
+            totalObjects += (ly.objects || []).length;
+            if (totalObjects > 500) return bad("Placed objects are over the 500-record import cap");
+            layer.objects = [];
+            for (const o of ly.objects || []) {
+              if (!o || typeof o !== "object" || Array.isArray(o)) return bad("A placed object is invalid");
+              const oname = gdStr(o.name, 80, "Object name");
+              const ox = gdNumS(o.x, "Object x", { whole: true, def: 0 });
+              const oy = gdNumS(o.y, "Object y", { whole: true, def: 0 });
+              const ow = gdNumS(o.w, "Object width", { whole: true, min: 1, max: 4096, def: tileSize.value });
+              const oh = gdNumS(o.h, "Object height", { whole: true, min: 1, max: 4096, def: tileSize.value });
+              const color = hex(o.color, "Object colour");
+              if (oname.error || ox.error || oy.error || ow.error || oh.error || color.error || !idOk(o.id)) return bad("A placed object is invalid");
+              if (o.entityId !== undefined && o.entityId !== null && o.entityId !== "") {
+                if (typeof o.entityId !== "string" || !entityOldIds.has(o.entityId)) return bad("A placed object names an entity that is not in this import");
+              }
+              let props = Object.create(null);
+              if (o.props !== undefined) {
+                if (!o.props || typeof o.props !== "object" || Array.isArray(o.props)) return bad("Object props are invalid");
+                const entries = Object.entries(o.props);
+                if (entries.length > 32) return bad("Object props are over the 32-entry cap");
+                for (const [k, v] of entries) {
+                  if (k.length > 60 || !["string", "number", "boolean"].includes(typeof v) && v !== null) return bad("Object props are invalid");
+                  if (typeof v === "string" && v.length > 400) return bad("Object props are invalid");
+                  if (typeof v === "number" && !Number.isFinite(v)) return bad("Object props are invalid");
+                  props[k] = v;
+                }
+              }
+              layer.objects.push({ name: oname.value || "Object", x: ox.value, y: oy.value, w: ow.value, h: oh.value,
+                _oldEntityId: o.entityId || null, color: color.value || "#a3e635", props });
+            }
+          } else {
+            if (ly.tiles !== undefined && !Array.isArray(ly.tiles)) return bad("Layer tiles are invalid");
+            const cells = cols.value * rows.value;
+            if (ly.tiles !== undefined && ly.tiles.length !== cells) return bad("Layer tiles do not match the level size");
+            layer.tiles = [];
+            for (const t of ly.tiles || new Array(cells).fill(kind.value === "intgrid" ? 0 : null)) {
+              if (kind.value === "intgrid") {
+                const v = gdNumS(t, "IntGrid value", { whole: true, min: 0, max: 99 });
+                if (v.error) return bad("An IntGrid cell is invalid");
+                layer.tiles.push(v.value);
+              } else if (t === null || t === undefined || t === "") layer.tiles.push(null);
+              else if (typeof t === "string" && validTiles.has(t)) layer.tiles.push(t);
+              else return bad(`A level paints tile "${String(t).slice(0, 40)}", which does not exist in this import`);
+            }
+          }
+          layers.push(layer);
+        }
+        let collision;
+        if (lv.collision !== undefined && lv.collision !== null) {
+          const c = lv.collision;
+          if (typeof c !== "object" || Array.isArray(c)) return bad("Level collision config is invalid");
+          collision = {};
+          if (c.gravity !== undefined) { const g = gdNumS(c.gravity, "Gravity", { min: 0, max: 4000 }); if (g.error) return bad("Level collision config is invalid"); collision.gravity = g.value; }
+          for (const k of ["solidInts", "hazardInts"]) {
+            if (c[k] === undefined) continue;
+            if (!Array.isArray(c[k]) || c[k].length > 99) return bad("Level collision config is invalid");
+            collision[k] = [];
+            for (const v of c[k]) { const n = gdNumS(v, "Collision value", { whole: true, min: 1, max: 99 }); if (n.error) return bad("Level collision config is invalid"); if (!collision[k].includes(n.value)) collision[k].push(n.value); }
+          }
+          for (const k of ["solidTiles", "hazardTiles"]) {
+            if (c[k] === undefined) continue;
+            if (!Array.isArray(c[k]) || c[k].length > 99) return bad("Level collision config is invalid");
+            collision[k] = [];
+            for (const v of c[k]) { if (typeof v !== "string" || !validTiles.has(v)) return bad("Level collision config names a tile that does not exist"); if (!collision[k].includes(v)) collision[k].push(v); }
+          }
+        }
+        levels.push({ name: name.value || "New level", cols: cols.value, rows: rows.value,
+          tileSize: tileSize.value, orientation: orientation.value, layers, ...(collision ? { collision } : {}) });
+      }
+      const importHash = createHash("sha256").update(JSON.stringify(src)).digest("hex").slice(0, 24);
+      const reconcile = { gdd: gdd.length, mechanics: mechanics.length, entities: entities.length,
+        loops: loops.length, levels: levels.length, narrativeNodes: cleanNodes.length,
+        narrativeLinks: 0, rejectedLinks: 0, enums: enums.length, customTiles: customTiles.length,
+        autotileRules: autotileRules.length, unknownBuckets, unknownIgnored: unknownBuckets.length,
+        playtestRuns: "do not travel (empty track)" };
+      const existing = (s.games.get(userId) || []).find((g) => src.game.id && (g.id === src.game.id || (g.importedFrom === src.game.id && g.importHash === importHash)));
+      if (existing) {return { ok: true, result: { deduped: true, game: existing, board: boxBoard(ctx, s, userId, existing.id), reconcile,
+        note: "Already imported — identical file, no duplicate made." } };}
+      const game = { id: gdId("gam"), title: titleS.value, genre: genreS.value || "platformer",
+        platform: platS.value || "pc", pitch: pitchS.value || null,
+        importedFrom: src.game.id || null, importHash, createdAt: gdNow(), updatedAt: gdNow() };
+      gdListB(s.games, userId).push(game);
+      try { writeDesignRow(ctx, game); } catch (_e) { /* in-memory import still stands */ }
+      const now = gdNow();
+      for (const g of gdd) gdListB(s.gdd, userId).push({ id: gdId("gdd"), gameId: game.id, ...g, updatedAt: now });
+      for (const m of mechanics) gdListB(s.mechanics, userId).push({ id: gdId("mec"), gameId: game.id, ...m, createdAt: now });
+      const entityMap = new Map();
+      for (const e of entities) {
+        const { _oldId, ...rest } = e;
+        const rec = { id: gdId("ent"), gameId: game.id, ...rest, createdAt: now };
+        gdListB(s.entities, userId).push(rec);
+        if (_oldId) entityMap.set(_oldId, rec.id);
+      }
+      for (const e of enums) gdListB(s.enums, userId).push({ id: gdId("enm"), gameId: game.id, ...e, createdAt: now });
+      for (const t of customTiles) gdListB(s.customTiles, userId).push({ ...t, gameId: game.id, createdAt: now });
+      for (const r of autotileRules) gdListB(s.autotileRules, userId).push({ id: gdId("rul"), gameId: game.id, ...r, createdAt: now });
+      for (const loop of loops) {gdListB(s.loops, userId).push({ id: gdId("loop"), gameId: game.id,
+        name: loop.name, kind: loop.kind, description: loop.description, createdAt: now,
+        steps: loop.steps.map((st) => ({ id: gdId("stp"), ...st })) });}
+      const nodeMap = new Map();
+      for (const node of cleanNodes) {
+        const { _oldId, ...rest } = node;
+        const id = gdId("nar"); nodeMap.set(_oldId, id);
+        gdListB(s.narrativeNodes, userId).push({ id, gameId: game.id, ...rest, createdAt: now });
+      }
+      for (const link of cleanLinks) {
+        if (!nodeMap.has(link.fromId) || !nodeMap.has(link.toId) || link.fromId === link.toId) { reconcile.rejectedLinks++; continue; }
+        gdListB(s.narrativeLinks, userId).push({ id: gdId("lnk"), gameId: game.id, fromId: nodeMap.get(link.fromId), toId: nodeMap.get(link.toId), label: link.label });
+        reconcile.narrativeLinks++;
+      }
+      for (const level of levels) {
+        gdListB(s.levels, userId).push({ id: gdId("lvl"), gameId: game.id, ...level,
+          layers: level.layers.map((ly) => ly.kind === "object"
+            ? { id: gdId("lyr"), ...ly, objects: ly.objects.map((o) => { const { _oldEntityId, ...rest } = o;
+                return { id: gdId("obj"), ...rest, entityId: _oldEntityId ? entityMap.get(_oldEntityId) : null }; }) }
+            : { id: gdId("lyr"), ...ly }),
+          createdAt: now, updatedAt: now });
+      }
+      saveGdState();
+      return { ok: true, result: { deduped: false, game, board: boxBoard(ctx, s, userId, game.id), reconcile,
+        note: `Imported as a prototype: ${reconcile.levels} levels, ${reconcile.mechanics} mechanics, ${reconcile.entities} entities${reconcile.rejectedLinks ? `; ${reconcile.rejectedLinks} story link(s) rejected (missing node)` : ""}${unknownBuckets.length ? `; unknown buckets ignored by name: ${unknownBuckets.join(", ")}` : ""}. Playtest runs did not travel — its score track starts empty, not recorded.` } };
+    } catch (e) { return { ok: false, error: "invalid_import", message: "That import could not be read — nothing was imported." }; }
+  });
+  registerLensAction("game-design", "box-calendar", async (ctx, _a, params = {}) => {
+    const s = getGdState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = gdAid(ctx);
+    const game = gdGame(ctx, s, userId, params?.gameId);
+    if (!game) return { ok: false, error: "game not found" };
+    const date = gdCivil(params?.date);
+    if (!date) return { ok: false, error: "invalid_date", message: "Give a real date (YYYY-MM-DD) for the reminder." };
+    let time = "09:00";
+    if (params?.time !== undefined && params?.time !== null && params?.time !== "") {
+      const m = typeof params.time === "string" && /^(\d{2}):(\d{2})$/.exec(params.time);
+      if (!m || +m[1] > 23 || +m[2] > 59) return { ok: false, error: "invalid_time", message: "Give a real time (HH:MM, 00:00-23:59) for the reminder." };
+      time = params.time;
+    }
+    const titleS = gdStr(params?.title, 160, "Reminder title"); if (titleS.error) return gdErr(titleS.error);
+    if (!(s.boxReceipts instanceof Map)) s.boxReceipts = new Map();
+    const title = titleS.value || `Playtest: ${game.title}`;
+    // Dedupe scope (AUDIT-16 P3): one reminder per game + date + time —
+    // a different title for the same slot is the same reminder, not a second.
+    let key = `calendar:${userId}:${game.id}:${date}:${time}`;
+    if (!s.boxReceipts.has(key)) {
+      const legacy = [...s.boxReceipts.keys()].find((k) => k.startsWith(`calendar:${userId}:${game.id}:`) && k.endsWith(`:${date}:${time}`));
+      if (legacy) key = legacy;
+    }
+    const marker = `game-design:${game.id}:${date}:${time}`;
+    if (s.boxReceipts.has(key)) {
+      const existing = s.boxReceipts.get(key);
+      const searchFn = globalThis.__concordLensActions?.get?.("calendar.events-search");
+      let verifiedAlive = false;
+      if (typeof searchFn === "function") {
+        let alive = false, conclusive = true;
+        for (const query of [title, existing.marker || marker]) {
+          try {
+            const sr = await searchFn({ actor: { userId }, userId }, { id: null, data: {}, meta: {} }, { query, limit: 100 });
+            if (!sr || sr.ok === false) { conclusive = false; continue; }
+            const events = sr?.result?.events || sr?.events || [];
+            const total = sr?.result?.total ?? sr?.total;
+            if (events.some((e) => (existing.eventId && e.id === existing.eventId) || String(e.description || "").includes(existing.marker || marker))) { alive = true; verifiedAlive = true; }
+            if (typeof total !== "number" || total > events.length) conclusive = false;
+          } catch { conclusive = false; }
+        }
+        if (!alive && conclusive) s.boxReceipts.delete(key); // heal exactly-one below
+      }
+      if (s.boxReceipts.has(key) && verifiedAlive)
+        {return { ok: true, result: { confirmed: true, deduped: true, note: "Already in Calendar for that game and date — verified alive, no duplicate made." } };}
+      if (s.boxReceipts.has(key))
+        {return { ok: true, result: { confirmed: false, deduped: false, note: "A Calendar receipt exists for that game and date but Calendar search could not verify the reminder is still there — it may have been moved or deleted. No duplicate was made and no reminder is confirmed." } };}
+    }
+    const dispatch = globalThis.__concordLensActions?.get?.("calendar.events-create");
+    if (!dispatch) return { ok: true, result: { confirmed: false, recordOnly: true, note: "Calendar dispatch unavailable — record-only here. No reminder was created anywhere else." } };
+    const endTotal = (+time.slice(0,2)) * 60 + (+time.slice(3,5)) + 30;
+    const endTime = `${String(Math.floor(endTotal/60)%24).padStart(2,"0")}:${String(endTotal%60).padStart(2,"0")}`;
+    // 30-minute reminder crossing midnight ends the NEXT date (end > start).
+    let endDate = date;
+    if (endTotal >= 1440) {
+      const d = new Date(Date.UTC(+date.slice(0,4), +date.slice(5,7)-1, +date.slice(8,10) + 1));
+      endDate = d.toISOString().slice(0,10);
+    }
+    let calEventId = null;
+    try {
+      const res = await dispatch({ actor: { userId }, userId }, { id: null, data: {}, meta: {} }, {
+        title, start: `${date}T${time}:00.000Z`, end: `${endDate}T${endTime}:00.000Z`, allDay: false,
+        description: `Game Design Prototype Box: playtest ${game.title} and record the run. Markers drop only on recorded runs. [${marker}]`,
+      });
+      if (res?.ok === false) throw new Error(res.error || "calendar refused");
+      calEventId = res?.result?.event?.id || res?.event?.id || res?.result?.id || null;
+    } catch {
+      return { ok: true, result: { confirmed: false, recordOnly: true, note: "Calendar did not confirm — record-only here. No reminder was created." } };
+    }
+    s.boxReceipts.set(key, { eventId: calEventId, marker, at: gdNow() });
+    saveGdState();
+    return { ok: true, result: { confirmed: true, deduped: false, note: `Reminder in Calendar for ${date} at ${time}${endDate !== date ? ` (ends ${endDate} at ${endTime})` : ""}. One reminder per game, date and time. It reminds you to playtest — the marker drops when you record the run.` } };
+  });
+
+  // Generic export: own prototypes once, counts only (no pitch/body/
+  // importedFrom/receipts), raw state leg excluded.
+  registerLensExportProvider("game-design", (ctx) => {
+    const s = getGdState(); if (!s) return [];
+    const userId = gdAid(ctx);
+    const f = (k, gid) => (s[k].get(userId) || []).filter((x) => x.gameId === gid).length;
+    return (s.games.get(userId) || []).map((g) => ({
+      id: g.id, type: "game-design-prototype", title: g.title,
+      createdAt: g.createdAt, updatedAt: g.updatedAt,
+      content: `${g.title} — ${f("levels",g.id)} levels, ${f("mechanics",g.id)} mechanics, ${f("entities",g.id)} entities, ${f("playtests",g.id)} recorded playtest runs. Prototype numbers only; no shipped-game or sales claim.`,
+      data: { title: g.title, genre: g.genre, platform: g.platform,
+        levelCount: f("levels",g.id), mechanicCount: f("mechanics",g.id), entityCount: f("entities",g.id),
+        loopCount: f("loops",g.id), narrativeCount: f("narrativeNodes",g.id), playtestRuns: f("playtests",g.id),
+        createdAt: g.createdAt, updatedAt: g.updatedAt },
+    }));
+  }, { excludeStateLeg: true });
+
+
 }

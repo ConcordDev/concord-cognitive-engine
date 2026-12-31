@@ -1,0 +1,112 @@
+/* Astronomy — the Dome. Lens-only tokens.
+   Day: enamel dome, slate rim, teak and copper.
+   Dark theme: the observatory at night, copper kept.
+   Red light (the in-app toggle): dim red only, to keep night vision.
+   Red light wins over both themes. */
+.dm-root {
+  --dm-bg: #e9e6de;
+  --dm-card: #fbfaf6;
+  --dm-field: #ffffff;
+  --dm-field-line: rgba(139, 147, 160, 0.6);
+  --dm-line: rgba(139, 147, 160, 0.4);
+  --dm-ghost-line: rgba(110, 98, 80, 0.5);
+  --dm-err-line: rgba(110, 98, 80, 0.6);
+  --dm-text: #2e2a24;
+  --dm-row: rgba(0, 0, 0, 0.05);
+  --dm-pick: #efe6da;
+  --dm-tab: #2e2a24;
+  --dm-on-tab: #f4f1ea;
+  --dm-copper: #b06a45;
+  --dm-on-copper: #ffffff;
+  --dm-chart-ink: #3a3630;
+  --dm-chart-label: #f5efe0;
+  --dm-dome: #f4f1ea;
+  --dm-sky: #22304a;
+  --dm-sky-top: #2e4066;
+  --dm-deep-night: #101a2e;
+  --dm-dusk: #c98a5e;
+  --dm-dawn: #d9c7a7;
+  --dm-rim: #8b93a0;
+  --dm-grid: rgba(255, 255, 255, 0.28);
+  --dm-mark-ring: #ffffff;
+  --dm-slit-open: rgba(176, 106, 69, 0.34);
+  --dm-slit-shut: rgba(150, 150, 150, 0.30);
+  --dm-rule: rgba(110, 98, 80, 0.06);
+  --dm-shadow: 0 2px 0 rgba(90, 80, 60, 0.15);
+  color-scheme: light;
+}
+html:not(.light) .dm-root {
+  --dm-bg: #0c0f16;
+  --dm-card: #131826;
+  --dm-field: #1a2030;
+  --dm-field-line: rgba(139, 147, 160, 0.45);
+  --dm-line: rgba(139, 147, 160, 0.25);
+  --dm-ghost-line: rgba(201, 138, 94, 0.5);
+  --dm-err-line: rgba(232, 140, 110, 0.8);
+  --dm-text: #e8e4da;
+  --dm-row: rgba(255, 255, 255, 0.05);
+  --dm-pick: #2a2219;
+  --dm-tab: #e8e4da;
+  --dm-on-tab: #0c0f16;
+  --dm-copper: #d0875c;
+  --dm-on-copper: #160d07;
+  --dm-chart-ink: #c9cdd6;
+  --dm-chart-label: #e8e4da;
+  --dm-dome: #1a2030;
+  --dm-sky: #0a1222;
+  --dm-sky-top: #15223d;
+  --dm-deep-night: #050a14;
+  --dm-dusk: #8a5a3c;
+  --dm-dawn: #7c6d55;
+  --dm-rim: #3a4252;
+  --dm-grid: rgba(255, 255, 255, 0.16);
+  --dm-mark-ring: #e8e4da;
+  --dm-slit-open: rgba(208, 135, 92, 0.34);
+  --dm-slit-shut: rgba(150, 150, 150, 0.22);
+  --dm-rule: rgba(255, 255, 255, 0.03);
+  --dm-shadow: 0 2px 0 rgba(0, 0, 0, 0.5);
+  color-scheme: dark;
+}
+.dm-root[data-red='true'],
+html:not(.light) .dm-root[data-red='true'] {
+  --dm-bg: #000000;
+  --dm-card: #160807;
+  --dm-field: #000000;
+  --dm-field-line: #5e1a14;
+  --dm-line: #5e1a14;
+  --dm-ghost-line: #5e1a14;
+  --dm-err-line: #ff6b5e;
+  --dm-text: #ffb3a7;
+  --dm-row: rgba(0, 0, 0, 0.4);
+  --dm-pick: #2a0d0a;
+  --dm-tab: #5e1a14;
+  --dm-on-tab: #ffd9d2;
+  --dm-copper: #7a2418;
+  --dm-on-copper: #ffd9d2;
+  --dm-chart-ink: #ff6b5e;
+  --dm-chart-label: #ff8a7a;
+  --dm-dome: #160807;
+  --dm-sky: #050202;
+  --dm-sky-top: #1a0503;
+  --dm-deep-night: #050202;
+  --dm-dusk: #7a2418;
+  --dm-dawn: #7a2418;
+  --dm-rim: #5e1a14;
+  --dm-grid: rgba(255, 107, 94, 0.35);
+  --dm-mark-ring: #ff6b5e;
+  --dm-slit-open: rgba(255, 107, 94, 0.3);
+  --dm-slit-shut: rgba(94, 26, 20, 0.5);
+  --dm-rule: transparent;
+  --dm-shadow: none;
+  color-scheme: dark;
+}
+
+/* The tool room wears this app's palette (components/tool-bench). */
+.dm-root .tool-bench {
+  --tb-card: var(--dm-card);
+  --tb-field: var(--dm-field);
+  --tb-ink: var(--dm-text);
+  --tb-line: var(--dm-line);
+  --tb-accent: color-mix(in srgb, var(--dm-copper) 88%, var(--dm-text));
+  --tb-on-accent: var(--dm-on-copper);
+}

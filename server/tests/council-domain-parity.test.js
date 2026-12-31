@@ -30,6 +30,7 @@ const ctxA = { actor: { userId: "user_a" }, userId: "user_a" };
 const ctxB = { actor: { userId: "user_b" }, userId: "user_b" };
 
 function makeMeeting(ctx = ctxA, over = {}) {
+  call("member-join", ctx, {}); // scheduling is member-only (lens 21)
   return call("meeting-create", ctx, {
     title: "Q2 Board Session",
     scheduledAt: "2026-06-01T15:00:00.000Z",
@@ -59,7 +60,7 @@ describe("council — meeting scheduling", () => {
     const list = call("meeting-list", ctxB);
     assert.equal(list.result.total, 1);
     assert.equal(list.result.meetings[0].id, created.result.meeting.id);
-    assert.equal(list.result.meetings[0].authorId, "user_a");
+    assert.equal(list.result.meetings[0].authorId, undefined, "AUDIT-21: list strips account ids");
   });
 
   it("updates and deletes a meeting", () => {
@@ -159,7 +160,10 @@ describe("council — quorum enforcement", () => {
   });
 
   it("never reports quorum met when the threshold is 0, even if attendees exist", () => {
-    const m = makeMeeting(ctxA, { quorumThreshold: 0 }).result.meeting;
+    // Legacy threshold-0 meeting seeded directly: create now refuses 0 (lens 21).
+    call("member-join", ctxA, {});
+    const m = { id: "legacy-q0", title: "Legacy", authorId: "user_a", scheduledAt: "2026-06-01T15:00:00.000Z", status: "scheduled", quorumThreshold: 0, agenda: [], attendees: [], packet: [] };
+    globalThis._concordSTATE.councilLens.meetings.get("_shared").push(m);
     const a = call("attendee-add", ctxA, { meetingId: m.id, name: "One" }).result.attendee;
     const absent = call("quorum-check", ctxA, { meetingId: m.id });
     assert.equal(absent.result.present, 0);
@@ -231,7 +235,7 @@ describe("council — action-item tracking", () => {
     const list = call("action-list", ctxB);
     assert.equal(list.result.total, 1);
     assert.equal(list.result.actions[0].id, created.result.action.id);
-    assert.equal(list.result.actions[0].authorId, "user_a");
+    assert.equal(list.result.actions[0].authorId, undefined, "AUDIT-21: list strips account ids");
   });
 
   it("deletes an action item", () => {
@@ -278,40 +282,37 @@ describe("council — ranked-choice tabulation (IRV)", () => {
 });
 
 describe("council — decision archive + search", () => {
-  it("archives a decision and finds it by full-text query", () => {
-    const a = call("decision-archive", ctxA, {
-      title: "Adopt remote-work policy",
-      summary: "Council approved hybrid schedule for all staff",
-      outcome: "passed",
-      tags: ["hr", "policy"],
-      votesFor: 7, votesAgainst: 2,
-    });
+  // Lens 21: the archive is written from a closed poll; typed counts refuse.
+  function closedDecision(title, choice = "support") {
+    call("member-join", ctxA, {});
+    const p = call("proposal-create", ctxA, { title }).result.proposal;
+    call("proposal-update", ctxA, { id: p.id, status: "voting" });
+    call("hall-vote", ctxA, { id: p.id, choice });
+    call("hall-close", ctxA, { id: p.id });
+    return call("decision-archive", ctxA, { proposalId: p.id, votesFor: 99, votesAgainst: 99 });
+  }
+  it("archives a decision from its closed poll and finds it by query", () => {
+    assert.equal(call("decision-archive", ctxA, { title: "Typed", votesFor: 7 }).ok, false, "typed counts refused");
+    const a = closedDecision("Adopt remote-work policy");
     assert.equal(a.ok, true);
-    const hit = call("decision-search", ctxA, { query: "hybrid" });
-    assert.equal(hit.result.total, 1);
-    const byTag = call("decision-search", ctxA, { query: "hr" });
-    assert.equal(byTag.result.total, 1);
-    const miss = call("decision-search", ctxA, { query: "nonexistent" });
-    assert.equal(miss.result.total, 0);
+    assert.equal(a.result.decision.votesFor, 1, "server tally, not typed 99");
+    assert.equal(call("decision-search", ctxA, { query: "remote" }).result.total, 1);
+    assert.equal(call("decision-search", ctxA, { query: "nonexistent" }).result.total, 0);
   });
-
   it("filters archived decisions by outcome", () => {
-    call("decision-archive", ctxA, { title: "Passed motion", outcome: "passed" });
-    call("decision-archive", ctxA, { title: "Rejected motion", outcome: "rejected" });
+    closedDecision("Passed motion");
+    closedDecision("Rejected motion", "oppose");
     assert.equal(call("decision-search", ctxA, { outcome: "rejected" }).result.total, 1);
     assert.equal(call("decision-search", ctxA, { outcome: "all" }).result.total, 2);
   });
-
   it("shared board — user B sees user A's decision", () => {
-    const created = call("decision-archive", ctxA, { title: "Shared resolution" });
+    const created = closedDecision("Shared resolution");
     const list = call("decision-search", ctxB);
     assert.equal(list.result.total, 1);
     assert.equal(list.result.decisions[0].id, created.result.decision.id);
-    assert.equal(list.result.decisions[0].authorId, "user_a");
   });
-
   it("deletes an archived decision", () => {
-    const d = call("decision-archive", ctxA, { title: "Temp resolution" }).result.decision;
+    const d = closedDecision("Temp resolution").result.decision;
     assert.equal(call("decision-delete", ctxA, { id: d.id }).ok, true);
     assert.equal(call("decision-search", ctxA).result.total, 0);
   });
@@ -367,22 +368,18 @@ describe("council — shared proposals, votes, quorum, audit", () => {
     assert.equal(voted.result.quorum.votesCast, 1);
     assert.equal(voted.result.quorum.eligible, 2);
     assert.equal(voted.result.quorum.quorumMet, false);
-    assert.equal(voted.result.quorum.tally.for, 1);
+    assert.equal(voted.result.quorum.tally, null, "no running tally while open (Meeting Hall secret ballot)");
 
     const again = call("proposal-vote", ctxB, { id, choice: "oppose", authorName: "Bea" });
-    assert.equal(again.ok, true);
-    assert.equal(again.result.quorum.votesCast, 1);
-    assert.equal(again.result.quorum.tally.for, 0);
-    assert.equal(again.result.quorum.tally.against, 1);
-    assert.equal(Object.keys(again.result.proposal.votes).length, 1);
+    assert.equal(again.ok, false, "one ballot per member — recast refused (Meeting Hall)");
+    assert.match(again.message || again.error, /already|one ballot/i);
 
     const ada = call("proposal-vote", ctxA, { id, choice: "support", authorName: "Ada" });
     assert.equal(ada.ok, true);
     assert.equal(ada.result.quorum.votesCast, 2);
     assert.equal(ada.result.quorum.required, 2);
     assert.equal(ada.result.quorum.quorumMet, true);
-    assert.equal(ada.result.quorum.tally.for, 1);
-    assert.equal(ada.result.quorum.tally.against, 1);
+    assert.equal(ada.result.quorum.tally, null, "stacks only after close");
 
     const audit = call("audit-list", ctxB);
     const actors = audit.result.entries.map((e) => e.actor);
@@ -393,8 +390,10 @@ describe("council — shared proposals, votes, quorum, audit", () => {
     assert.equal(createdEntry.target, id);
 
     assert.equal(call("proposal-delete", ctxB, { id }).ok, false);
-    assert.equal(call("proposal-delete", ctxA, { id }).ok, true);
-    assert.equal(call("proposal-list", ctxB).result.total, 0);
+    // AUDIT-21: ballots are cast, so even the author cannot delete
+    // the proposal out of the council record.
+    assert.equal(call("proposal-delete", ctxA, { id }).ok, false);
+    assert.equal(call("proposal-list", ctxB).result.total, 1);
   });
 
   it("rejects the Council Chair label and records the account instead", () => {
@@ -428,7 +427,7 @@ describe("council — shared proposals, votes, quorum, audit", () => {
     const first = call("meeting-list", ctxB);
     assert.equal(first.result.total, 1);
     assert.equal(first.result.meetings[0].id, "mtg_legacy");
-    assert.equal(first.result.meetings[0].authorId, "user_a");
+    assert.equal(first.result.meetings[0].authorId, undefined, "AUDIT-21: list strips account ids");
     assert.equal(legacy.length, 1);
     const second = call("meeting-list", ctxA);
     assert.equal(second.result.total, 1);

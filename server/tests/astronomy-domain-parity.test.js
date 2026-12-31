@@ -353,9 +353,11 @@ describe("astronomy.goto-* (telescope GoTo INDI/ASCOM bridge)", () => {
   });
 
   it("enqueues a GoTo command with resolved alt/az", () => {
-    const r = call("goto-command", ctxA, { targetName: "M31", ra: 10.68, dec: 41.27, latitude: 40.7, longitude: -74 });
+    // Polaris: above the horizon at any server time (AUDIT-19 P2-2
+    // pointing recheck); M31 was time-of-day dependent.
+    const r = call("goto-command", ctxA, { targetName: "Polaris", ra: 37.954, dec: 89.264, latitude: 40.7, longitude: -74 });
     assert.equal(r.ok, true);
-    assert.equal(r.result.command.targetName, "M31");
+    assert.equal(r.result.command.targetName, "Polaris");
     assert.ok(r.result.command.altAz);
     assert.equal(r.result.command.status, "queued");
   });
@@ -368,7 +370,7 @@ describe("astronomy.goto-* (telescope GoTo INDI/ASCOM bridge)", () => {
   it("lists the queue and updates command status", () => {
     const q = call("goto-queue", ctxA, {});
     assert.ok(q.result.count >= 1);
-    const upd = call("goto-command-update", ctxA, { id: q.result.queue[0].id, status: "completed" });
+    const upd = call("goto-command-update", ctxA, { id: q.result.queue[0].id, status: "completed", latitude: 40.7, longitude: -74 });
     assert.equal(upd.result.command.status, "completed");
     const cleared = call("goto-clear", ctxA, {});
     assert.ok(cleared.result.removed >= 1);

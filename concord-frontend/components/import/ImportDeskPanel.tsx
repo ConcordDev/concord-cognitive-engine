@@ -7,12 +7,12 @@
 
 
 import { useState, useCallback, useMemo } from 'react';
-import { Upload, FileJson, Database, Check, AlertTriangle, Loader2, FileText, Archive, RefreshCw, Clock, CheckCircle2, Download, BarChart3, Map, Search, GitMerge } from 'lucide-react';
+import { Upload, FileJson, Database, Check, AlertTriangle, Loader2, FileText, Archive, Clock, CheckCircle2, BarChart3, Map, Search, GitMerge } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { useLensData } from '@/lib/hooks/use-lens-data';
-import { api, apiHelpers, lensRun } from '@/lib/api/client';
-import { useUIStore } from '@/store/ui';
+import { apiHelpers, lensRun } from '@/lib/api/client';
 import { ErrorState } from '@/components/common/EmptyState';
+import { BackupRestore } from '@/components/import/BackupRestore';
 import { UniversalImport } from '@/components/import/UniversalImport';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 
@@ -145,7 +145,7 @@ function parseImportFile(filename: string, text: string): Record<string, unknown
   return parseCsv(text);
 }
 
-export function ImportDeskPanel() {
+export function ImportDeskPanel({ onOpenTemplates }: { onOpenTemplates?: () => void } = {}) {
   // Fetch import job history from the backend via lens data API
   const {
     items: importJobItems,
@@ -448,104 +448,6 @@ export function ImportDeskPanel() {
     }
   };
 
-  const handleQuickImport = async (action: 'restore' | 'full_restore' | 'template') => {
-    setImporting(true);
-    try {
-      const prompts: Record<string, { text: string; title: string; sourceType: string }> = {
-        restore: { text: 'restore-from-backup', title: 'Backup Restore', sourceType: 'backup-restore' },
-        full_restore: { text: 'full-system-restore', title: 'Full System Restore', sourceType: 'full-restore' },
-        template: { text: 'import-template', title: 'Template Import', sourceType: 'template-import' },
-      };
-      const p = prompts[action];
-      await apiHelpers.ingest.manual({
-        text: p.text,
-        title: p.title,
-        declaredSourceType: p.sourceType,
-        tags: ['import', action],
-      });
-      await createJob({
-        title: p.title,
-        data: {
-          filename: p.title,
-          type: 'full_backup',
-          status: 'importing',
-          progress: 0,
-          records_total: 0,
-          records_imported: 0,
-          records_skipped: 0,
-          records_failed: 0,
-          errors: [],
-          started_at: new Date().toISOString(),
-        } as unknown as Partial<ImportJob>,
-        meta: { tags: ['import', action], status: 'active' },
-      });
-    } catch (e) {
-      console.error('Import job creation failed:', e);
-      useUIStore.getState().addToast({ type: 'error', message: 'Import job creation failed' });
-    } finally {
-      setImporting(false);
-    }
-  };
-
-  const handleExportSubstrate = async () => {
-    setImporting(true);
-    try {
-      const response = await api.get('/api/substrate/export', { responseType: 'arraybuffer' });
-      const blob = new Blob([response.data], { type: 'application/gzip' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `substrate-export-${new Date().toISOString().slice(0, 10)}.gz`;
-      a.click();
-      URL.revokeObjectURL(url);
-    } catch (e) { console.error('[Import] Failed to export substrate:', e); useUIStore.getState().addToast({ type: 'error', message: 'Failed to export substrate' }); }
-    finally { setImporting(false); }
-  };
-
-  const handleImportSubstrate = async (file: File) => {
-    setImporting(true);
-    try {
-      const buffer = await file.arrayBuffer();
-      await api.post('/api/substrate/import', buffer, { headers: { 'Content-Type': 'application/gzip' } }).then(r => r.data);
-      await createJob({
-        title: file.name,
-        data: {
-          filename: file.name,
-          type: 'full_backup',
-          status: 'completed',
-          progress: 100,
-          records_total: 1,
-          records_imported: 1,
-          records_skipped: 0,
-          records_failed: 0,
-          errors: [],
-          started_at: new Date().toISOString(),
-          completed_at: new Date().toISOString(),
-        } as unknown as Partial<ImportJob>,
-        meta: { tags: ['import', 'substrate'], status: 'completed' },
-      });
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Substrate import failed';
-      await createJob({
-        title: file.name,
-        data: {
-          filename: file.name,
-          type: 'full_backup',
-          status: 'failed',
-          progress: 0,
-          records_total: 0,
-          records_imported: 0,
-          records_skipped: 0,
-          records_failed: 1,
-          errors: [message],
-          started_at: new Date().toISOString(),
-          completed_at: new Date().toISOString(),
-        } as unknown as Partial<ImportJob>,
-        meta: { tags: ['import', 'substrate', 'failed'], status: 'failed' },
-      });
-    } finally { setImporting(false); }
-  };
-
   const getStatusColor = (status: ImportJob['status']) => {
     switch (status) {
       case 'completed': return 'text-neon-green';
@@ -652,38 +554,40 @@ export function ImportDeskPanel() {
             <p className="text-void-500 text-xs mb-3">
               For Concord backups, JSON/JSONL data files, and ZIP archives.
             </p>
-            <div
-              className={`border-2 border-dashed rounded-lg p-4 text-center transition-colors ${
+            {/* The whole box is the label: a click or tap anywhere opens the picker. */}
+            <div role="region" aria-label="Structured data import: drop backup or data files here, or browse to choose one">
+            <label
+              className={`block border-2 border-dashed rounded-lg p-4 text-center transition-colors focus-within:ring-2 focus-within:ring-neon-blue ${
+                validating ? 'cursor-wait' : 'cursor-pointer'
+              } ${
                 dragActive
                   ? 'border-neon-blue bg-neon-blue/10'
-                  : 'border-void-600 hover:border-void-500'
+                  : 'border-void-600 hover:border-void-500 hover:bg-white/[0.02]'
               }`}
               onDragEnter={handleDrag}
               onDragLeave={handleDrag}
               onDragOver={handleDrag}
               onDrop={handleDrop}
-              role="region"
-              aria-label="Structured data import: drop backup or data files here, or browse to choose one"
+              data-testid="import-structured-drop"
             >
               {validating ? (
-                <Loader2 className="w-8 h-8 mx-auto mb-2 text-neon-blue animate-spin" />
+                <Loader2 className="w-8 h-8 mx-auto mb-2 text-neon-blue animate-spin" aria-hidden />
               ) : (
-                <Upload className={`w-8 h-8 mx-auto mb-2 ${dragActive ? 'text-neon-blue' : 'text-void-500'}`} />
+                <Upload className={`w-8 h-8 mx-auto mb-2 ${dragActive ? 'text-neon-blue' : 'text-void-500'}`} aria-hidden />
               )}
-              <p className="text-void-400 text-sm mb-2">
-                {validating ? 'Validating...' : 'Drop backup or data files here'}
-              </p>
-              <label className="btn-secondary cursor-pointer text-xs">
-                <input
-                  type="file"
-                  aria-label="Choose a backup or data file"
-                  className="block w-full text-xs text-zinc-300 file:mr-2 file:rounded file:border file:border-zinc-700 file:bg-zinc-800 file:px-2 file:py-1 file:text-xs file:text-zinc-100"
-                  accept=".json,.jsonl,.zip"
-                  onChange={handleFileSelect}
-                  disabled={validating}
-                />
-                Browse
-              </label>
+              <span className="block text-void-400 text-sm mb-2">
+                {validating ? 'Validating...' : 'Drop backup or data files here, or click anywhere in this box to choose one'}
+              </span>
+              <span className="btn-secondary inline-block text-xs">Browse</span>
+              <input
+                type="file"
+                aria-label="Choose a backup or data file"
+                className="sr-only"
+                accept=".json,.jsonl,.csv,.zip"
+                onChange={handleFileSelect}
+                disabled={validating}
+              />
+            </label>
             </div>
 
             {/* Validation Result */}
@@ -716,6 +620,9 @@ export function ImportDeskPanel() {
                     </button>
                   ))}
                 </div>
+                {[...validationResult.errors, ...validationResult.warnings].map((line, i) => (
+                  <p key={i} className={`mb-2 text-xs ${i < validationResult.errors.length ? 'text-red-300' : 'text-amber-300'}`}>{line}</p>
+                ))}
                 {dupWarning && (
                   <p role="alert" className="mb-2 flex items-start gap-1.5 text-[11px] text-amber-300">
                     <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {dupWarning}
@@ -738,85 +645,40 @@ export function ImportDeskPanel() {
         <div className="lens-card">
           <h2 className="text-lg font-semibold text-white mb-4 flex items-center gap-2">
             <Database className="w-5 h-5 text-neon-purple" />
-            Quick Import
+            Backup and restore
           </h2>
 
           <div className="space-y-3">
-            <button
-              onClick={() => handleQuickImport('restore')}
-              disabled={importing}
-              className="w-full p-4 bg-void-800 rounded-lg hover:bg-void-700 transition-colors text-left disabled:opacity-50"
-            >
-              <div className="flex items-center gap-3">
-                <RefreshCw className={`w-8 h-8 text-neon-blue ${importing ? 'animate-spin' : ''}`} />
-                <div>
-                  <p className="text-white font-medium">Restore from Backup</p>
-                  <p className="text-void-400 text-sm">Load from automatic backup point</p>
-                </div>
-              </div>
-            </button>
-
-            <button
-              onClick={() => handleQuickImport('full_restore')}
-              disabled={importing}
-              className="w-full p-4 bg-void-800 rounded-lg hover:bg-void-700 transition-colors text-left disabled:opacity-50"
-            >
-              <div className="flex items-center gap-3">
-                <Archive className="w-8 h-8 text-neon-purple" />
-                <div>
-                  <p className="text-white font-medium">Full System Restore</p>
-                  <p className="text-void-400 text-sm">Restore entire system from archive</p>
-                </div>
-              </div>
-            </button>
-
-            <button
-              onClick={() => handleQuickImport('template')}
-              disabled={importing}
-              className="w-full p-4 bg-void-800 rounded-lg hover:bg-void-700 transition-colors text-left disabled:opacity-50"
-            >
-              <div className="flex items-center gap-3">
+            <BackupRestore
+              onRestored={async (file, counts) => {
+                await createJob({
+                  title: file,
+                  data: {
+                    filename: file,
+                    type: 'full_backup',
+                    status: 'completed',
+                    progress: 100,
+                    records_total: counts.total,
+                    records_imported: counts.imported,
+                    records_skipped: counts.skipped,
+                    records_failed: 0,
+                    errors: [],
+                    started_at: new Date().toISOString(),
+                    completed_at: new Date().toISOString(),
+                  } as unknown as Partial<ImportJob>,
+                  meta: { tags: ['import', 'restore'], status: 'completed' },
+                });
+              }}
+            />
+            {onOpenTemplates && (
+              <button onClick={onOpenTemplates} className="w-full p-4 bg-void-800 rounded-lg hover:bg-void-700 transition-colors text-left flex items-center gap-3">
                 <FileText className="w-8 h-8 text-neon-green" />
-                <div>
-                  <p className="text-white font-medium">Import Template</p>
-                  <p className="text-void-400 text-sm">Load preconfigured templates</p>
-                </div>
-              </div>
-            </button>
-
-            <button
-              onClick={handleExportSubstrate}
-              disabled={importing}
-              className="w-full p-4 bg-void-800 rounded-lg hover:bg-void-700 transition-colors text-left disabled:opacity-50"
-            >
-              <div className="flex items-center gap-3">
-                <Download className="w-8 h-8 text-neon-cyan" />
-                <div>
-                  <p className="text-white font-medium">Export Substrate</p>
-                  <p className="text-void-400 text-sm">Download full substrate as compressed archive</p>
-                </div>
-              </div>
-            </button>
-
-            <label className="w-full p-4 bg-void-800 rounded-lg hover:bg-void-700 transition-colors text-left disabled:opacity-50 cursor-pointer block">
-              <div className="flex items-center gap-3">
-                <Upload className="w-8 h-8 text-neon-yellow" />
-                <div>
-                  <p className="text-white font-medium">Import Substrate</p>
-                  <p className="text-void-400 text-sm">Restore from a substrate archive (.gz)</p>
-                </div>
-              </div>
-              <input
-                type="file"
-                aria-label="Choose a substrate archive to import"
-                className="block w-full text-xs text-zinc-300 file:mr-2 file:rounded file:border file:border-zinc-700 file:bg-zinc-800 file:px-2 file:py-1 file:text-xs file:text-zinc-100"
-                accept=".gz,.gzip"
-                disabled={importing}
-                onChange={(e) => {
-                  if (e.target.files?.[0]) handleImportSubstrate(e.target.files[0]);
-                }}
-              />
-            </label>
+                <span>
+                  <span className="block text-white font-medium">Import templates</span>
+                  <span className="block text-void-400 text-sm">Open the column mappings you saved</span>
+                </span>
+              </button>
+            )}
           </div>
 
           {/* Supported Formats */}

@@ -147,19 +147,16 @@ describe("agriculture — predict-yield (exact computed values)", () => {
     assert.equal(r.result.estimatedYieldPerAcre, 175);
   });
 
-  it("unknown crop falls back to a generic band, still computes", () => {
+  it("unknown crop computes nothing — no band is invented", () => {
     const r = call("predict-yield", ctxA, {}, { crop: "quinoa", acreage: 2, soilType: "loam" });
-    assert.equal(r.ok, true);
-    assert.equal(r.result.estimatedYieldPerAcre, 150); // generic mid
-    assert.equal(r.result.unit, "unit/ac");
+    assert.equal(r.result.status, "NOT_COMPUTED");
+    assert.equal(r.result.estimatedYieldPerAcre, undefined);
   });
 
-  it("degrade-graceful: empty input still returns ok with default crop", () => {
+  it("empty input computes nothing — no crop or soil is invented (AUDIT-27)", () => {
     const r = call("predict-yield", ctxA, {}, {});
-    assert.equal(r.ok, true);
-    assert.equal(r.result.crop, "corn");
-    assert.equal(r.result.acreage, null);        // no assumed 1 ac
-    assert.equal(r.result.totalYield, null);
+    assert.equal(r.result.status, "NOT_COMPUTED");
+    assert.equal(r.result.estimatedYieldPerAcre, undefined);
   });
 });
 
@@ -176,11 +173,11 @@ describe("agriculture — waterSchedule (irrigation math)", () => {
   });
 
   it("corn on loam, 1 day, 80F forecast → base 0.3in (tempFactor 1.0)", () => {
-    // effectiveNeed = 0.3 * 1.0 / 1.0 = 0.3; no precip → irrigation 0.3in.
+    // effectiveNeed = 0.3 * 1.0 / 1.0 = 0.3; explicit 0 precip → irrigation 0.3in.
     // gallons = 0.3 × 1ac × 27154 = 8146.2 → round 8146.
     const r = call("waterSchedule", ctxA, { daysAhead: 1 }, {
       fields: [{ fieldId: "f1", name: "F1", acreage: 1, soilType: "loam", crop: "corn" }],
-      weatherForecast: [{ date: new Date().toISOString().split("T")[0], highTemp: 80 }],
+      weatherForecast: [{ date: new Date().toISOString().split("T")[0], highTemp: 80, precipInches: 0 }],
     });
     assert.equal(r.ok, true);
     const day0 = r.result.fields[0].schedule[0];
@@ -194,7 +191,7 @@ describe("agriculture — waterSchedule (irrigation math)", () => {
     // 0.3 / 1.3 = 0.2307… → round 0.23in.
     const r = call("waterSchedule", ctxA, { daysAhead: 1 }, {
       fields: [{ fieldId: "f1", name: "F1", acreage: 1, soilType: "clay", crop: "corn" }],
-      weatherForecast: [{ date: new Date().toISOString().split("T")[0], highTemp: 80 }],
+      weatherForecast: [{ date: new Date().toISOString().split("T")[0], highTemp: 80, precipInches: 0 }],
     });
     assert.equal(r.result.fields[0].schedule[0].effectiveNeedInches, 0.23);
   });
@@ -307,10 +304,10 @@ describe("agriculture — plan-crop (rotation ranking)", () => {
     assert.match(r.result.rationale, /pH 6.5 suits soybeans/);
   });
 
-  it("degrade-graceful: empty field still returns a recommendation", () => {
+  it("empty field computes nothing — no soil/history is invented (AUDIT-27 pass2)", () => {
     const r = call("plan-crop", ctxA, {}, {});
-    assert.equal(r.ok, true);
-    assert.ok(["soybeans", "corn", "wheat"].includes(r.result.recommended));
+    assert.equal(r.result.status, "NOT_COMPUTED");
+    assert.equal(r.result.recommended, undefined);
   });
 });
 
@@ -500,7 +497,7 @@ describe("agriculture — trial-compare (hybrid ranking)", () => {
 describe("agriculture — yield-map-build (gridding)", () => {
   it("bins geo-tagged points into a grid with per-cell averages", () => {
     const r = call("yield-map-build", ctxA, {
-      fieldId: "f1", gridCells: 2,
+      fieldId: seedField(ctxA), gridCells: 2,
       points: [
         { lat: 41.0, lng: -93.0, yieldPerAcre: 100 },
         { lat: 41.0, lng: -93.0, yieldPerAcre: 200 }, // same cell → avg 150
@@ -519,7 +516,7 @@ describe("agriculture — yield-map-build (gridding)", () => {
   });
 
   it("rejects when there are no geo-tagged points (validation)", () => {
-    const r = call("yield-map-build", ctxA, { fieldId: "f1", points: [] });
+    const r = call("yield-map-build", ctxA, { fieldId: seedField(ctxA), points: [] });
     assert.equal(r.ok, false);
     assert.match(r.error, /no geo-tagged/);
   });
@@ -533,7 +530,7 @@ describe("agriculture — soil grid (generation + lab import)", () => {
     const fid = seedField(ctxA, { acreage: 40 });
     const gen = call("soil-grid-generate", ctxA, {
       fieldId: fid,
-      bounds: { minLat: 41.0, maxLat: 41.01, minLng: -93.01, maxLng: -93.0 },
+      bounds: { minLat: 41.4982, maxLat: 41.5018, minLng: -93.5024, maxLng: -93.4976 }, // ~40 ac box around the seed field
       acresPerSample: 10,
     });
     assert.equal(gen.ok, true);
@@ -556,7 +553,7 @@ describe("agriculture — soil grid (generation + lab import)", () => {
   });
 
   it("rejects soil-grid-generate without coords or bounds (validation)", () => {
-    const r = call("soil-grid-generate", ctxA, { fieldId: "no-coords-field" });
+    const r = call("soil-grid-generate", ctxA, { fieldId: seedField(ctxA, { lat: null, lng: null }) });
     assert.equal(r.ok, false);
     assert.match(r.error, /coords|bounds/);
   });

@@ -401,9 +401,9 @@ describe("astronomy.ar-resolve — angular separation match", () => {
 
 describe("astronomy.goto-command — alt/az resolution + state", () => {
   it("resolves alt/az for a target with observer coords and queues it", () => {
-    const r = call("goto-command", ctxA, { targetName: "Vega", ra: 279.234, dec: 38.784, latitude: 40.7, longitude: -74.0 });
+    const r = call("goto-command", ctxA, { targetName: "Polaris", ra: 37.954, dec: 89.264, latitude: 40.7, longitude: -74.0 });
     assert.equal(r.ok, true);
-    assert.equal(r.result.command.targetName, "Vega");
+    assert.equal(r.result.command.targetName, "Polaris");
     assert.ok(r.result.command.altAz && Number.isFinite(r.result.command.altAz.altitude));
     // No mount configured ⇒ status reflects that, command still queued in state.
     assert.equal(r.result.command.status, "no-mount");

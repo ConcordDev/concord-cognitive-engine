@@ -29,7 +29,7 @@ export function PlayKey({ item, name, preview, onPreview, size = 'sm' }: { item:
       onClick={() => onPreview(on ? null : item)}
       aria-label={on ? `Stop ${name}` : `Play ${name}`}
       aria-pressed={on}
-      className={cn('bo-play flex flex-shrink-0 items-center justify-center rounded-full', size === 'lg' ? 'h-9 w-9' : 'h-7 w-7')}
+      className={cn('bo-play flex flex-shrink-0 items-center justify-center rounded-full', size === 'lg' ? 'h-9 w-9' : 'h-7 w-7 max-sm:h-10 max-sm:w-10')}
     >
       <Icon className={cn(size === 'lg' ? 'h-3.5 w-3.5' : 'h-3 w-3', on && preview?.loading && 'animate-spin', !on && 'translate-x-px')} aria-hidden />
     </button>
@@ -85,11 +85,12 @@ export function SoundRow({ item, name, detail, extra, badge, title, payload, onA
         onClick={add}
         aria-busy={adding || undefined}
         title={title || 'Click to add it, or drag it onto the timeline'}
-        className="min-w-0 flex-1 cursor-grab text-left"
+        className="min-w-0 flex-1 cursor-grab text-left max-sm:min-h-11"
         data-testid={`${testId}-add`}
       >
         <span className="flex items-baseline gap-2">
-          <span className="min-w-0 flex-1 truncate text-xs text-[var(--bo-text)]">{name}</span>
+          <span className="min-w-0 flex-1 truncate text-xs text-[var(--bo-text)] max-sm:text-sm">{name}</span>
+          {!adding && <span className="bo-key flex-shrink-0 rounded px-2 text-[11px] leading-6 sm:hidden" aria-hidden>Add</span>}
           {adding && <Loader2 className="h-3 w-3 flex-shrink-0 animate-spin self-center text-[var(--bo-amber)]" aria-label="Adding" />}
           {badge && <span className="bo-led flex-shrink-0 text-[10px]">{badge}</span>}
         </span>
@@ -101,7 +102,7 @@ export function SoundRow({ item, name, detail, extra, badge, title, payload, onA
         onClick={() => onStar(key)}
         aria-label={fav ? `Remove star from ${name}` : `Star ${name}`}
         aria-pressed={fav}
-        className={cn('flex h-6 w-6 flex-shrink-0 items-center justify-center rounded', fav ? 'text-[var(--bo-amber)]' : 'text-[var(--bo-faint)] hover:text-[var(--bo-soft)] sm:opacity-0 sm:focus-visible:opacity-100 sm:group-hover:opacity-100')}
+        className={cn('flex h-6 w-6 flex-shrink-0 items-center justify-center rounded max-sm:h-10 max-sm:w-8', fav ? 'text-[var(--bo-amber)]' : 'text-[var(--bo-faint)] hover:text-[var(--bo-soft)] sm:opacity-0 sm:focus-visible:opacity-100 sm:group-hover:opacity-100')}
       >
         <Star className={cn('h-3 w-3', fav && 'fill-current')} aria-hidden />
       </button>

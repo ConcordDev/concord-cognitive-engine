@@ -63,9 +63,14 @@ describe("defense — pure-compute calc contracts (exact computed values)", () =
     assert.deepEqual(r.result.gaps, ["Equipment", "Supplies"]);
   });
 
-  it("incidentResponse: severity is case-insensitive and selects the protocol", async () => {
-    const r = await lensRun("defense", "incidentResponse", {
+  it("incidentResponse: listed severity selects the protocol; uppercase severity is refused (strict enum, dossier section 9)", async () => {
+    const upper = await lensRun("defense", "incidentResponse", {
       data: { severity: "CRITICAL", type: "breach", location: "gate-3", reporter: "scout-1" },
+    });
+    assert.equal(upper.result.ok, false);
+    assert.ok(String(upper.result.error).includes("severity must be one of"));
+    const r = await lensRun("defense", "incidentResponse", {
+      data: { severity: "critical", type: "breach", location: "gate-3", reporter: "scout-1" },
     });
     assert.equal(r.ok, true);
     assert.equal(r.result.severity, "critical");
@@ -76,10 +81,12 @@ describe("defense — pure-compute calc contracts (exact computed values)", () =
     assert.equal(r.result.logEntry.reporter, "scout-1");
   });
 
-  it("incidentResponse: unknown severity falls back to the medium protocol", async () => {
+  it("incidentResponse: unknown severity is refused, no medium-protocol default", async () => {
     const r = await lensRun("defense", "incidentResponse", { data: { severity: "bogus", type: "x" } });
-    assert.equal(r.result.escalationLevel, "Watch officer"); // medium protocol
-    assert.equal(r.result.responseTime, "< 1 hour");
+    assert.equal(r.result.ok, false);
+    assert.ok(String(r.result.error).includes("severity must be one of"));
+    assert.ok(String(r.result.error).includes("no default is assumed"));
+    assert.equal(r.result.escalationLevel, undefined);
   });
 
   it("resourceAllocation: priority-ordered greedy fill, partial when resources run out", async () => {
@@ -170,7 +177,7 @@ describe("defense — mission planner topo-schedule (shared ctx)", () => {
     assert.equal(sb.earliestStart, 10); // starts after A's 10h finish
     assert.equal(sb.finish, 15);
     assert.equal(plan.result.totalDurationHours, 15);
-    assert.deepEqual(plan.result.criticalPath, [bId]); // only B finishes at total duration
+    assert.deepEqual(plan.result.criticalPath, [aId, bId]); // critical path is the whole dependency chain A to B
     // B depends on A which is not complete → B is blocked
     assert.ok(plan.result.blocked.some((x) => x.id === bId));
     assert.equal(plan.result.completionPct, 0);
@@ -217,14 +224,22 @@ describe("defense — asset readiness rollup (shared ctx)", () => {
     assert.equal(roll.result.rollupStatus, "amber"); // 55..79
   });
 
-  it("asset-upsert: clamps readiness to 0..100 and re-upserts by id (no duplicate)", async () => {
-    const up = await lensRun("defense", "asset-upsert", { params: { designation: "Drone-9", readiness: 250 } }, ctx);
-    assert.equal(up.result.asset.readiness, 100); // clamped
+  it("asset-upsert: out-of-range readiness is refused (no clamp) and re-upserts by id (no duplicate)", async () => {
+    const over = await lensRun("defense", "asset-upsert", { params: { designation: "Drone-9", readiness: 250 } }, ctx);
+    assert.equal(over.result.ok, false);
+    assert.ok(String(over.result.error).includes("readiness"));
+    const up = await lensRun("defense", "asset-upsert", { params: { designation: "Drone-9", readiness: 80 } }, ctx);
+    assert.equal(up.ok, true);
+    assert.equal(up.result.asset.readiness, 80);
     const id = up.result.asset.id;
-    const up2 = await lensRun("defense", "asset-upsert", { params: { id, designation: "Drone-9", readiness: -5, status: "maintenance" } }, ctx);
+    const under = await lensRun("defense", "asset-upsert", { params: { id, designation: "Drone-9", readiness: -5, status: "maintenance" } }, ctx);
+    assert.equal(under.result.ok, false); // refused whole, not clamped to 0
+    const up2 = await lensRun("defense", "asset-upsert", { params: { id, designation: "Drone-9", readiness: 0, status: "maintenance" } }, ctx);
     assert.equal(up2.result.asset.id, id);          // same row
-    assert.equal(up2.result.asset.readiness, 0);     // clamped low
+    assert.equal(up2.result.asset.readiness, 0);     // explicit 0 kept
     assert.equal(up2.result.asset.status, "maintenance");
+    const roll = await lensRun("defense", "asset-rollup", {}, ctx);
+    assert.equal(roll.result.assets.filter((a) => a.designation === "Drone-9").length, 1);
   });
 });
 
@@ -300,12 +315,17 @@ describe("defense — secure comms log (shared ctx)", () => {
   before(async () => { ctx = await depthCtx("defense-comms"); });
 
   it("comms-post → comms-ack → comms-log: channel filter + unacknowledged count", async () => {
-    const p1 = await lensRun("defense", "comms-post", {
+    const secret = await lensRun("defense", "comms-post", {
       params: { channel: "TAC-1", body: "Contact north ridge", classification: "secret", precedence: "immediate" },
+    }, ctx);
+    assert.equal(secret.result.ok, false); // unclassified only
+    assert.ok(String(secret.result.error).includes("unclassified"));
+    const p1 = await lensRun("defense", "comms-post", {
+      params: { channel: "TAC-1", body: "Contact north ridge", classification: "unclassified", precedence: "immediate" },
     }, ctx);
     assert.equal(p1.ok, true);
     assert.equal(p1.result.message.acknowledged, false);
-    assert.equal(p1.result.message.classification, "secret");
+    assert.equal(p1.result.message.classification, "unclassified");
     const id = p1.result.message.id;
     await lensRun("defense", "comms-post", { params: { channel: "ADMIN", body: "Roster update" } }, ctx);
 

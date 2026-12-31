@@ -13,6 +13,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const read = (rel: string) => readFileSync(path.resolve(__dirname, '..', rel), 'utf8');
 const universal = read('components/import/UniversalImport.tsx');
 const desk = read('components/import/ImportDeskPanel.tsx');
+const backup = read('components/import/BackupRestore.tsx');
 const restore = read('components/import/RestoreDtuExport.tsx');
 
 describe('FIX-import-006 — import drop areas and file controls are named', () => {
@@ -29,7 +30,7 @@ describe('FIX-import-006 — import drop areas and file controls are named', () 
   it('the desk drop region and its file inputs are named', () => {
     expect(desk).toContain('aria-label="Structured data import: drop backup or data files here, or browse to choose one"');
     expect(desk).toContain('aria-label="Choose a backup or data file"');
-    expect(desk).toContain('aria-label="Choose a substrate archive to import"');
+    expect(backup).toContain('aria-label="Choose a backup to restore"');
   });
 
   it('the restore file input is named', () => {

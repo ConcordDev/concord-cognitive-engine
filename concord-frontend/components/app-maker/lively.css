@@ -1,0 +1,33 @@
+/* App Maker — the Lively Studio. Lens-only tokens.
+   Day: warm paper, cocoa ink and coral, like a kids' craft table.
+   Night: the same table under a desk lamp, cocoa board with cream ink.
+   Coral and the starter colours stay as they are; the code view is a
+   dark panel in both. */
+.lv-root {
+  --lv-bg: #fff8f0;
+  --lv-card: #ffffff;
+  --lv-wash: #fff1e6;
+  --lv-ink: #2b2118;
+  --lv-coral: #ff6b57;
+  --lv-lift: rgba(43, 33, 24, 0.08);
+  color-scheme: light;
+}
+html:not(.light) .lv-root {
+  --lv-bg: #1b1510;
+  --lv-card: #241c15;
+  --lv-wash: #2e241b;
+  --lv-ink: #f6ebdf;
+  --lv-coral: #ff6b57;
+  --lv-lift: rgba(0, 0, 0, 0.4);
+  color-scheme: dark;
+}
+
+/* The tool room wears this app's palette (components/tool-bench). */
+.lv-root .tool-bench {
+  --tb-card: var(--lv-card);
+  --tb-field: var(--lv-wash);
+  --tb-ink: var(--lv-ink);
+  --tb-line: color-mix(in srgb, var(--lv-ink) 22%, var(--lv-card));
+  --tb-accent: var(--lv-coral);
+  --tb-on-accent: #2a0f0a;
+}

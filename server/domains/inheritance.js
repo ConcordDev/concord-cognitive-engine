@@ -28,17 +28,58 @@ import { getIntestacyForState, listIntestacyStateSummaries } from "../lib/intest
 import { registerLensExportProvider } from "../lib/lens-export.js";
 import { lookupUserIdentity } from "../lib/user-identity.js";
 
+// Executor contact masking + consent truth, shared by the legacy macros,
+// the Estate Box and the export provider. "Confirmed in my record" is the
+// owner's own note (boxStatus) — it is NOT the other person's consent.
+// New consent is recorded only by respond_executor_consent from the
+// invited executor themselves (actor == executorUserId; respondedAt set).
+// Older box records that stored consentStatus "accepted" from owner
+// assertion alone (boxStatus present, no respondedAt) read as no consent
+// recorded. Named residual (AUDIT-2): a seeded legacy record with
+// consentStatus "accepted", no respondedAt and no boxStatus still reads
+// accepted — indistinguishable from real pre-box consent, so it stands
+// as legacy truth; no current write path can manufacture it.
+function maskContactValue(c) {
+  const s = String(c ?? "").trim().slice(0, 200);
+  if (!s) return null;
+  if (s.includes("@")) { const [a, b] = s.split("@"); return `${a.slice(0, 1)}•••@${b}`; }
+  const digits = s.replace(/\D/g, "");
+  return digits.length >= 4 ? `•••${digits.slice(-2)}` : "•••";
+}
+function effectiveConsent(x) {
+  if (!x) return null;
+  if (x.respondedAt) return x.consentStatus || null;
+  if (x.boxStatus) return null;
+  return x.consentStatus || null;
+}
+function publicLegacyExecutor(x) {
+  const { contact, ...rest } = x;
+  return {
+    ...rest,
+    consentStatus: effectiveConsent(x),
+    contactMasked: maskContactValue(contact),
+    hasContact: !!String(contact ?? "").trim(),
+  };
+}
+
 function inheritanceExportRows(ctx) {
   const userId = actorId(ctx);
   if (!userId) return [];
   const estate = globalThis._concordSTATE?.inheritanceEstates?.get(userId);
   if (!estate) return [];
+  // Same basis as the Estate Box export: box documents/missing/wishes/
+  // review count as data, and beneficiary/executor names, contacts and
+  // wishes text are withheld.
   const has =
     (estate.beneficiaries || []).length
     || (estate.assets || []).length
     || (estate.wills || []).length
     || (estate.executors || []).length
-    || (estate.locks || []).length;
+    || (estate.locks || []).length
+    || (estate.documents || []).length
+    || (estate.missingSlots || []).length
+    || (estate.wishes || []).length
+    || estate.review?.date;
   if (!has) return [];
   return [{
     id: `estate_${userId}`,
@@ -47,11 +88,19 @@ function inheritanceExportRows(ctx) {
     createdAt: estate.createdAt || null,
     updatedAt: estate.updatedAt || null,
     data: {
-      beneficiaries: estate.beneficiaries || [],
-      assets: estate.assets || [],
-      wills: estate.wills || [],
-      executors: estate.executors || [],
-      locks: estate.locks || [],
+      beneficiaries: (estate.beneficiaries || []).map((b) => ({ relationship: b.relationship, contingent: !!b.contingent, acceptanceStatus: b.acceptanceStatus || null })),
+      assets: (estate.assets || []).map((a) => ({ label: a.label, category: a.category, location: a.location || "" })),
+      wills: (estate.wills || []).map((w) => ({ version: w.version, title: w.title, kind: w.kind, status: w.status, authoredAt: w.authoredAt })),
+      executors: (estate.executors || []).map((x) => ({ role: x.role, status: x.boxStatus || null, consentStatus: effectiveConsent(x) })),
+      documents: (estate.documents || []).map((d) => ({ name: d.name, state: d.state, source: d.source, signedDate: d.signedDate || null, storageLocation: d.storageLocation || null })),
+      missing: (estate.missingSlots || []).map((m) => ({ name: m.name })),
+      wishes: {
+        versions: (estate.wishes || []).map((w) => ({ version: w.version, title: w.title, status: w.status, recordedAt: w.recordedAt })),
+        latestVersion: (estate.wishes || []).length ? estate.wishes[estate.wishes.length - 1].version : null,
+      },
+      review: estate.review?.date
+        ? { date: estate.review.date, reminderStatus: estate.review.reminderStatus || "record-only" }
+        : { date: null, reminderStatus: "none" },
     },
   }];
 }
@@ -73,6 +122,8 @@ function blankEstate(userId) {
     wills: [],           // { version, title, body, status, authoredAt }
     executors: [],       // { id, name, role, consentStatus, invitedAt, respondedAt }
     locks: [],           // { id, listingId, npcName, priceCc, status, lockedAt, amendedAt }
+    documents: [], missingSlots: [], wishes: [], boxEvents: [],
+    review: { date: null, calendarEventId: null, reminderStatus: "none" },
     createdAt: Date.now(),
     updatedAt: Date.now(),
   };
@@ -142,7 +193,12 @@ function pushNotice(heirUserId, notice) {
 
 import { saveAfterWrites } from "../lib/lens-save-on-write.js";
 export default function registerInheritanceActions(registerLensAction) {
-  registerLensExportProvider("inheritance", inheritanceExportRows);
+  // AUDIT-2: the provider row is the sanitized export basis (no names,
+  // contacts, wishes/will bodies, shares or values). Opt out of the
+  // generic collector's raw state leg so inheritanceEstates/
+  // inheritanceNotices records never ride beside it in the same
+  // download — the shell Export and the box export tell one truth.
+  registerLensExportProvider("inheritance", inheritanceExportRows, { excludeStateLeg: true });
   registerLensAction = saveAfterWrites(registerLensAction); // persist STATE after a successful write (lib/lens-save-on-write.js)
   // ── Estate overview ───────────────────────────────────────────────
   registerLensAction("inheritance", "estate_overview", (ctx) => {
@@ -165,7 +221,7 @@ export default function registerInheritanceActions(registerLensAction) {
           shareBalanced: totalShare === 100,
           totalAssetValueCc: totalAssetValue,
           activeWillVersion: activeWill ? activeWill.version : null,
-          executorsConsented: e.executors.filter((x) => x.consentStatus === "accepted").length,
+          executorsConsented: e.executors.filter((x) => effectiveConsent(x) === "accepted").length,
           updatedAt: e.updatedAt,
         },
       };
@@ -454,7 +510,7 @@ export default function registerInheritanceActions(registerLensAction) {
           createdAt: Date.now(),
         });
       }
-      return { ok: true, result: { executor: exec, executors: e.executors } };
+      return { ok: true, result: { executor: publicLegacyExecutor(exec), executors: e.executors.map(publicLegacyExecutor) } };
     } catch (err) { return { ok: false, error: String(err?.message || err) }; }
   });
 
@@ -464,17 +520,28 @@ export default function registerInheritanceActions(registerLensAction) {
       if (!userId) return { ok: false, error: "no_actor" };
       const decision = String(params.decision || "").trim();
       if (!["accepted", "declined"].includes(decision)) return { ok: false, error: "bad_decision" };
-      // The consenting party may be the estate owner (self-managed) or an invited executor user.
+      // AUDIT-2: consent is the invited executor's own act. Only the
+      // actor named as executorUserId may respond — the estate owner
+      // and strangers holding the ids are refused, and an executor
+      // with no invited user id has nobody who can consent (the
+      // owner's note stays boxStatus, never consent).
       const ownerId = params.estateUserId ? String(params.estateUserId) : userId;
-      const e = getEstate(ownerId);
-      const exec = e.executors.find((x) => x.id === params.executorId);
+      const e = estateState().inheritanceEstates.get(ownerId);
+      const exec = (e?.executors || []).find((x) => x.id === params.executorId);
       if (!exec) return { ok: false, error: "executor_not_found" };
+      if (!exec.executorUserId || String(exec.executorUserId) !== String(userId)) {
+        return {
+          ok: false,
+          error: "not_invited_executor",
+          message: "Only the invited executor can record their own consent.",
+        };
+      }
       exec.consentStatus = decision;
       exec.respondedAt = Date.now();
       e.updatedAt = Date.now();
       const allConsented = e.executors.length > 0
-        && e.executors.every((x) => x.consentStatus === "accepted");
-      return { ok: true, result: { executor: exec, allExecutorsConsented: allConsented } };
+        && e.executors.every((x) => effectiveConsent(x) === "accepted");
+      return { ok: true, result: { executor: publicLegacyExecutor(exec), allExecutorsConsented: allConsented } };
     } catch (err) { return { ok: false, error: String(err?.message || err) }; }
   });
 
@@ -486,14 +553,14 @@ export default function registerInheritanceActions(registerLensAction) {
       return {
         ok: true,
         result: {
-          executors: e.executors,
+          executors: e.executors.map(publicLegacyExecutor),
           consentSummary: {
-            pending: e.executors.filter((x) => x.consentStatus === "pending").length,
-            accepted: e.executors.filter((x) => x.consentStatus === "accepted").length,
-            declined: e.executors.filter((x) => x.consentStatus === "declined").length,
+            pending: e.executors.filter((x) => effectiveConsent(x) === "pending").length,
+            accepted: e.executors.filter((x) => effectiveConsent(x) === "accepted").length,
+            declined: e.executors.filter((x) => effectiveConsent(x) === "declined").length,
           },
           fullyConsented: e.executors.length > 0
-            && e.executors.every((x) => x.consentStatus === "accepted"),
+            && e.executors.every((x) => effectiveConsent(x) === "accepted"),
         },
       };
     } catch (err) { return { ok: false, error: String(err?.message || err) }; }
@@ -508,7 +575,7 @@ export default function registerInheritanceActions(registerLensAction) {
       e.executors = e.executors.filter((x) => x.id !== params.executorId);
       if (e.executors.length === before) return { ok: false, error: "executor_not_found" };
       e.updatedAt = Date.now();
-      return { ok: true, result: { executors: e.executors } };
+      return { ok: true, result: { executors: e.executors.map(publicLegacyExecutor) } };
     } catch (err) { return { ok: false, error: String(err?.message || err) }; }
   });
 
@@ -604,10 +671,12 @@ export default function registerInheritanceActions(registerLensAction) {
         events.push({
           id: `exec-${x.id}`,
           time: x.invitedAt,
-          label: `Executor ${x.name} invited (${x.consentStatus})`,
+          label: effectiveConsent(x)
+            ? `Executor ${x.name} invited (${effectiveConsent(x)})`
+            : `Executor ${x.name} recorded (${x.boxStatus === "confirmed" ? "confirmed in owner record" : "needs a check"})`,
           kind: "executor",
-          tone: x.consentStatus === "accepted" ? "good"
-            : x.consentStatus === "declined" ? "bad" : "warn",
+          tone: effectiveConsent(x) === "accepted" ? "good"
+            : effectiveConsent(x) === "declined" ? "bad" : "warn",
         });
       }
       for (const l of e.locks) {
@@ -777,6 +846,505 @@ export default function registerInheritanceActions(registerLensAction) {
           representativeSubset: true,
           message: "Representative subset of US states, not full 50-state coverage.",
           disclaimer: INTESTACY_DISCLAIMER,
+        },
+      };
+    } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+  });
+
+  // ── Estate Box (approved look 2026-12-22) ─────────────────────────
+  // Record only: no values/prices/payment/transfer/advice. Amount-like
+  // fields are never read into box records. Recording wishes or
+  // executors here has no legal effect: it is not a will or probate
+  // filing, appoints nobody, and transfers nothing. "Signed" is a
+  // user-recorded date/source, never a verified signature. "Stored
+  // safely" is a user-stated place, never Concord custody.
+  const BOX_LANES = ["gathered", "needs_check", "signed", "stored"];
+  const BOX_TRANSITIONS = {
+    gathered: ["needs_check", "signed", "stored"],
+    needs_check: ["gathered", "signed", "stored"],
+    signed: ["stored", "needs_check"],
+    stored: ["needs_check", "gathered"],
+  };
+  const BOX_NOTE = "Your own record. This is not legal advice. Nothing moves or is paid here. Recording wishes or executors here is not a will, appoints nobody, and transfers nothing.";
+  const clean = (v, max = 200) => String(v ?? "").trim().slice(0, max);
+  function ensureBox(e) {
+    if (!Array.isArray(e.documents)) e.documents = [];
+    if (!Array.isArray(e.missingSlots)) e.missingSlots = [];
+    if (!Array.isArray(e.wishes)) e.wishes = [];
+    if (!Array.isArray(e.boxEvents)) e.boxEvents = [];
+    if (!e.review || typeof e.review !== "object") e.review = { date: null, calendarEventId: null, reminderStatus: "none" };
+    return e;
+  }
+  function boxEvent(e, kind, label) {
+    e.boxEvents.push({ id: uid("evt"), kind, label, time: Date.now() });
+    e.boxEvents = e.boxEvents.slice(-200);
+  }
+  const publicDocument = (d) => ({
+    id: d.id, name: d.name, state: d.state, source: d.source,
+    signedDate: d.signedDate || null,
+    signedBasis: d.state === "signed" || d.signedDate ? "user-recorded" : null,
+    storageLocation: d.storageLocation || null,
+    storageBasis: d.storageLocation ? "user-stated place, not Concord custody" : null,
+    notes: d.notes || "", addedAt: d.addedAt, updatedAt: d.updatedAt,
+  });
+  const publicAsset = (a) => ({
+    id: a.id, label: a.label, category: a.category || "other",
+    location: a.location || "", notes: a.notes || "", addedAt: a.addedAt || null,
+  });
+  const publicExecutor = (x) => ({
+    id: x.id, name: x.name, role: x.role || "executor",
+    status: x.boxStatus || (effectiveConsent(x) === "accepted" ? "confirmed" : "needs_check"),
+    consentStatus: effectiveConsent(x),
+    contactMasked: maskContactValue(x.contact),
+    hasContact: !!clean(x.contact),
+    addedAt: x.invitedAt || x.addedAt || null,
+  });
+  function boxOverview(e) {
+    ensureBox(e);
+    const laneCounts = { gathered: 0, needs_check: 0, signed: 0, stored: 0 };
+    for (const d of e.documents) if (laneCounts[d.state] !== undefined) laneCounts[d.state] += 1;
+    const assetsByCategory = {};
+    for (const a of e.assets) {
+      const c = a.category || "other";
+      assetsByCategory[c] = assetsByCategory[c] || { count: 0 };
+      assetsByCategory[c].count += 1;
+    }
+    const executors = e.executors.map(publicExecutor);
+    const wishesMeta = e.wishes.map((w) => ({
+      version: w.version, title: w.title, status: w.status, recordedAt: w.recordedAt,
+    }));
+    const legacyWills = e.wills.filter((w) => w.status !== "deleted").map((w) => ({
+      version: w.version, title: w.title, kind: w.kind, status: w.status, recordedAt: w.authoredAt, legacy: true,
+    }));
+    const timeline = [...e.boxEvents];
+    for (const w of legacyWills) timeline.push({ id: `legacy-will-${w.version}`, kind: "wishes", label: `${w.title} recorded (earlier record, version ${w.version})`, time: w.recordedAt });
+    timeline.sort((a, b) => a.time - b.time);
+    return {
+      moneyOff: true,
+      legalEffect: "none",
+      honestyNote: BOX_NOTE,
+      documents: e.documents.map(publicDocument),
+      documentTotal: e.documents.length,
+      laneCounts,
+      missing: e.missingSlots.map((m) => ({ id: m.id, name: m.name, addedAt: m.addedAt })),
+      missingCountsInLanes: false,
+      assets: e.assets.map(publicAsset),
+      assetTotal: e.assets.length,
+      assetsByCategory,
+      assetsAggregateBasis: "Asset counts are a different aggregate from document counts. Counts only — no values recorded here.",
+      executors,
+      executorCounts: {
+        total: executors.length,
+        confirmed: executors.filter((x) => x.status === "confirmed").length,
+        needsCheck: executors.filter((x) => x.status !== "confirmed").length,
+      },
+      beneficiaries: e.beneficiaries.map((b) => ({
+        id: b.id, name: b.name, relationship: b.relationship,
+        acceptanceStatus: b.acceptanceStatus || null, addedAt: b.addedAt || null,
+      })),
+      beneficiaryTotal: e.beneficiaries.length,
+      wishes: {
+        versions: wishesMeta,
+        latestVersion: wishesMeta.length ? wishesMeta[wishesMeta.length - 1].version : null,
+        legacyVersions: legacyWills,
+        stampBasis: "A new version is stamped only when you record it.",
+      },
+      review: { date: e.review.date, calendarEventId: e.review.calendarEventId, reminderStatus: e.review.reminderStatus },
+      timeline,
+      sealedEnvelopeSummary: e.sealedEnvelopeSummary || null,
+      updatedAt: e.updatedAt,
+    };
+  }
+  function validDate(v) {
+    const s = clean(v, 20);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
+    const [y, m, d] = s.split("-").map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    // Round-trip: Date.UTC rolls 2026-02-31 into March; refuse it.
+    return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d ? s : null;
+  }
+  const badSuppliedDate = (v) => v !== undefined && clean(v, 20) !== "" && !validDate(v);
+  const BAD_DATE = { ok: false, error: "bad_date", message: "That is not a real calendar date. Check the day and month, then try again — nothing was changed." };
+  function laneRequirements(state, params, doc = {}) {
+    if (state === "signed" && !validDate(params.signedDate || doc.signedDate)) {
+      return "To mark signed and recorded, add the date you recorded it signed. Concord does not verify signatures.";
+    }
+    if (state === "stored" && !clean(params.storageLocation || doc.storageLocation)) {
+      return "To mark stored safely, say where you keep it, in your words. Concord does not hold it.";
+    }
+    return null;
+  }
+
+  registerLensAction("inheritance", "box_overview", (ctx) => {
+    try {
+      const userId = actorId(ctx);
+      if (!userId) return { ok: false, error: "no_actor" };
+      return { ok: true, result: boxOverview(getEstate(userId)) };
+    } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+  });
+
+  registerLensAction("inheritance", "box_add_document", (ctx, _a, params = {}) => {
+    try {
+      const userId = actorId(ctx);
+      if (!userId) return { ok: false, error: "no_actor" };
+      const name = clean(params.name);
+      if (!name) return { ok: false, error: "missing_name", message: "Give the document a plain name." };
+      if (badSuppliedDate(params.signedDate)) return { ...BAD_DATE };
+      const state = BOX_LANES.includes(params.state) ? params.state : "gathered";
+      const req = laneRequirements(state, params);
+      if (req) return { ok: false, error: "missing_record_detail", message: req };
+      const e = ensureBox(getEstate(userId));
+      const doc = {
+        id: uid("doc"), name, state,
+        source: clean(params.source, 80) || "Recorded by you",
+        signedDate: validDate(params.signedDate),
+        storageLocation: clean(params.storageLocation) || null,
+        notes: clean(params.notes, 500),
+        addedAt: Date.now(), updatedAt: Date.now(),
+      };
+      e.documents.push(doc);
+      if (params.missingId) e.missingSlots = e.missingSlots.filter((m) => m.id !== params.missingId);
+      boxEvent(e, "document", `${name} added to your box`);
+      e.updatedAt = Date.now();
+      return { ok: true, result: { document: publicDocument(doc), overview: boxOverview(e) } };
+    } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+  });
+
+  registerLensAction("inheritance", "box_update_document", (ctx, _a, params = {}) => {
+    try {
+      const userId = actorId(ctx);
+      if (!userId) return { ok: false, error: "no_actor" };
+      const e = ensureBox(getEstate(userId));
+      const doc = e.documents.find((d) => d.id === params.documentId);
+      if (!doc) return { ok: false, error: "document_not_found" };
+      if (badSuppliedDate(params.signedDate)) return { ...BAD_DATE };
+      // Validate the would-be next state BEFORE mutating: a refused
+      // update changes nothing (the UI promises exactly that).
+      const next = { ...doc };
+      if (params.name !== undefined) next.name = clean(params.name) || doc.name;
+      if (params.source !== undefined) next.source = clean(params.source, 80) || doc.source;
+      if (params.notes !== undefined) next.notes = clean(params.notes, 500);
+      if (params.signedDate !== undefined) next.signedDate = validDate(params.signedDate);
+      if (params.storageLocation !== undefined) next.storageLocation = clean(params.storageLocation) || null;
+      const req = laneRequirements(doc.state, {}, next);
+      if (req) return { ok: false, error: "missing_record_detail", message: req };
+      Object.assign(doc, next);
+      doc.updatedAt = Date.now();
+      e.updatedAt = Date.now();
+      return { ok: true, result: { document: publicDocument(doc), overview: boxOverview(e) } };
+    } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+  });
+
+  registerLensAction("inheritance", "box_move_document", (ctx, _a, params = {}) => {
+    try {
+      const userId = actorId(ctx);
+      if (!userId) return { ok: false, error: "no_actor" };
+      const e = ensureBox(getEstate(userId));
+      const doc = e.documents.find((d) => d.id === params.documentId);
+      if (!doc) return { ok: false, error: "document_not_found" };
+      const to = String(params.toState || "");
+      if (!BOX_LANES.includes(to)) return { ok: false, error: "bad_state" };
+      if (to === doc.state) return { ok: false, error: "already_in_state", message: "That document is already in this lane — one document, one state." };
+      if (!BOX_TRANSITIONS[doc.state].includes(to)) return { ok: false, error: "invalid_transition", message: `A document cannot move straight from ${doc.state} to ${to}.` };
+      if (badSuppliedDate(params.signedDate)) return { ...BAD_DATE };
+      const req = laneRequirements(to, params, doc);
+      if (req) return { ok: false, error: "missing_record_detail", message: req };
+      if (validDate(params.signedDate)) doc.signedDate = validDate(params.signedDate);
+      if (clean(params.storageLocation)) doc.storageLocation = clean(params.storageLocation);
+      doc.state = to;
+      doc.updatedAt = Date.now();
+      const laneLabel = { gathered: "Gathered", needs_check: "Needs a check", signed: "Signed and recorded", stored: "Stored safely" }[to];
+      boxEvent(e, "document", `${doc.name} moved to ${laneLabel}`);
+      e.updatedAt = Date.now();
+      return { ok: true, result: { document: publicDocument(doc), overview: boxOverview(e) } };
+    } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+  });
+
+  registerLensAction("inheritance", "box_remove_document", (ctx, _a, params = {}) => {
+    try {
+      const userId = actorId(ctx);
+      if (!userId) return { ok: false, error: "no_actor" };
+      const e = ensureBox(getEstate(userId));
+      const before = e.documents.length;
+      e.documents = e.documents.filter((d) => d.id !== params.documentId);
+      if (e.documents.length === before) return { ok: false, error: "document_not_found" };
+      e.updatedAt = Date.now();
+      return { ok: true, result: { overview: boxOverview(e) } };
+    } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+  });
+
+  registerLensAction("inheritance", "box_add_missing", (ctx, _a, params = {}) => {
+    try {
+      const userId = actorId(ctx);
+      if (!userId) return { ok: false, error: "no_actor" };
+      const name = clean(params.name);
+      if (!name) return { ok: false, error: "missing_name" };
+      const e = ensureBox(getEstate(userId));
+      if (e.missingSlots.some((m) => m.name.toLowerCase() === name.toLowerCase())) {
+        return { ok: false, error: "already_missing", message: "That missing item is already on your list." };
+      }
+      const item = { id: uid("mis"), name, addedAt: Date.now() };
+      e.missingSlots.push(item);
+      e.updatedAt = Date.now();
+      return { ok: true, result: { missingItem: item, overview: boxOverview(e) } };
+    } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+  });
+
+  registerLensAction("inheritance", "box_remove_missing", (ctx, _a, params = {}) => {
+    try {
+      const userId = actorId(ctx);
+      if (!userId) return { ok: false, error: "no_actor" };
+      const e = ensureBox(getEstate(userId));
+      const before = e.missingSlots.length;
+      e.missingSlots = e.missingSlots.filter((m) => m.id !== params.missingId);
+      if (e.missingSlots.length === before) return { ok: false, error: "missing_not_found" };
+      e.updatedAt = Date.now();
+      return { ok: true, result: { overview: boxOverview(e) } };
+    } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+  });
+
+  registerLensAction("inheritance", "box_add_asset_record", (ctx, _a, params = {}) => {
+    try {
+      const userId = actorId(ctx);
+      if (!userId) return { ok: false, error: "no_actor" };
+      const label = clean(params.label);
+      if (!label) return { ok: false, error: "missing_label" };
+      const e = ensureBox(getEstate(userId));
+      // value/valueCc/price/amount params are deliberately never read.
+      const asset = {
+        id: uid("ast"), label,
+        category: clean(params.category, 80) || "Keepsakes",
+        valueCc: 0,
+        location: clean(params.location), notes: clean(params.notes, 500),
+        assignedTo: null, addedAt: Date.now(),
+      };
+      e.assets.push(asset);
+      boxEvent(e, "asset", `${label} added to assets at a glance (count only, no value)`);
+      e.updatedAt = Date.now();
+      return { ok: true, result: { asset: publicAsset(asset), overview: boxOverview(e) } };
+    } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+  });
+
+  registerLensAction("inheritance", "box_update_asset_record", (ctx, _a, params = {}) => {
+    try {
+      const userId = actorId(ctx);
+      if (!userId) return { ok: false, error: "no_actor" };
+      const e = ensureBox(getEstate(userId));
+      const asset = e.assets.find((a) => a.id === params.assetId);
+      if (!asset) return { ok: false, error: "asset_not_found" };
+      if (params.label !== undefined) asset.label = clean(params.label) || asset.label;
+      if (params.category !== undefined) asset.category = clean(params.category, 80) || asset.category;
+      if (params.location !== undefined) asset.location = clean(params.location);
+      if (params.notes !== undefined) asset.notes = clean(params.notes, 500);
+      e.updatedAt = Date.now();
+      return { ok: true, result: { asset: publicAsset(asset), overview: boxOverview(e) } };
+    } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+  });
+
+  registerLensAction("inheritance", "box_remove_asset_record", (ctx, _a, params = {}) => {
+    try {
+      const userId = actorId(ctx);
+      if (!userId) return { ok: false, error: "no_actor" };
+      const e = ensureBox(getEstate(userId));
+      const before = e.assets.length;
+      e.assets = e.assets.filter((a) => a.id !== params.assetId);
+      if (e.assets.length === before) return { ok: false, error: "asset_not_found" };
+      e.updatedAt = Date.now();
+      return { ok: true, result: { overview: boxOverview(e) } };
+    } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+  });
+
+  registerLensAction("inheritance", "box_add_executor", (ctx, _a, params = {}) => {
+    try {
+      const userId = actorId(ctx);
+      if (!userId) return { ok: false, error: "no_actor" };
+      const name = clean(params.name);
+      if (!name) return { ok: false, error: "missing_name" };
+      const e = ensureBox(getEstate(userId));
+      const exec = {
+        id: uid("exe"), name,
+        role: clean(params.role, 40) || "executor",
+        contact: clean(params.contact),
+        boxStatus: params.status === "confirmed" ? "confirmed" : "needs_check",
+        // Owner assertion is not the other person's consent.
+        consentStatus: null,
+        executorUserId: null, invitedAt: Date.now(), respondedAt: null,
+      };
+      e.executors.push(exec);
+      boxEvent(e, "executor", `${exec.role === "backup" ? "Backup executor" : "Executor"} recorded (${exec.boxStatus === "confirmed" ? "confirmed in your record" : "needs a check"})`);
+      e.updatedAt = Date.now();
+      return { ok: true, result: { executor: publicExecutor(exec), overview: boxOverview(e) } };
+    } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+  });
+
+  registerLensAction("inheritance", "box_update_executor", (ctx, _a, params = {}) => {
+    try {
+      const userId = actorId(ctx);
+      if (!userId) return { ok: false, error: "no_actor" };
+      const e = ensureBox(getEstate(userId));
+      const exec = e.executors.find((x) => x.id === params.executorId);
+      if (!exec) return { ok: false, error: "executor_not_found" };
+      if (params.name !== undefined) exec.name = clean(params.name) || exec.name;
+      if (params.role !== undefined) exec.role = clean(params.role, 40) || exec.role;
+      if (params.contact !== undefined) exec.contact = clean(params.contact);
+      if (params.status !== undefined) {
+        exec.boxStatus = params.status === "confirmed" ? "confirmed" : "needs_check";
+        // Never write consent from the owner's note; clear any legacy
+        // owner-asserted value that no consent response backs.
+        if (!exec.respondedAt) exec.consentStatus = null;
+      }
+      e.updatedAt = Date.now();
+      return { ok: true, result: { executor: publicExecutor(exec), overview: boxOverview(e) } };
+    } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+  });
+
+  registerLensAction("inheritance", "box_remove_executor", (ctx, _a, params = {}) => {
+    try {
+      const userId = actorId(ctx);
+      if (!userId) return { ok: false, error: "no_actor" };
+      const e = ensureBox(getEstate(userId));
+      const before = e.executors.length;
+      e.executors = e.executors.filter((x) => x.id !== params.executorId);
+      if (e.executors.length === before) return { ok: false, error: "executor_not_found" };
+      e.updatedAt = Date.now();
+      return { ok: true, result: { overview: boxOverview(e) } };
+    } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+  });
+
+  registerLensAction("inheritance", "box_record_wishes", (ctx, _a, params = {}) => {
+    try {
+      const userId = actorId(ctx);
+      if (!userId) return { ok: false, error: "no_actor" };
+      const body = String(params.body || "").trim().slice(0, 20000);
+      if (!body) return { ok: false, error: "missing_body", message: "Write your wishes first — a version is stamped only when you record it." };
+      const e = ensureBox(getEstate(userId));
+      for (const w of e.wishes) if (w.status === "recorded") w.status = "superseded";
+      const version = e.wishes.length + 1;
+      const wishes = {
+        version, title: clean(params.title) || "My wishes", body,
+        status: "recorded", recordedAt: Date.now(),
+      };
+      e.wishes.push(wishes);
+      boxEvent(e, "wishes", `Wishes recorded — Version ${version}`);
+      e.updatedAt = Date.now();
+      return { ok: true, result: { version, recordedAt: wishes.recordedAt, overview: boxOverview(e) } };
+    } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+  });
+
+  registerLensAction("inheritance", "box_get_wishes", (ctx, _a, params = {}) => {
+    try {
+      const userId = actorId(ctx);
+      if (!userId) return { ok: false, error: "no_actor" };
+      const e = ensureBox(getEstate(userId));
+      const wishes = e.wishes.find((w) => w.version === Number(params.version));
+      if (!wishes) return { ok: false, error: "version_not_found" };
+      return { ok: true, result: { wishes: { version: wishes.version, title: wishes.title, body: wishes.body, status: wishes.status, recordedAt: wishes.recordedAt } } };
+    } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+  });
+
+  registerLensAction("inheritance", "box_schedule_review", async (ctx, _a, params = {}) => {
+    try {
+      const userId = actorId(ctx);
+      if (!userId) return { ok: false, error: "no_actor" };
+      const date = validDate(params.date);
+      if (!date) return { ok: false, error: "bad_date", message: "Choose a real calendar date for your review — nothing was changed." };
+      const e = ensureBox(getEstate(userId));
+      const prior = e.review || { date: null, calendarEventId: null, reminderStatus: "none" };
+      if (prior.date === date && prior.calendarEventId) {
+        return { ok: true, result: { review: prior, deduped: true, overview: boxOverview(e) } };
+      }
+      const actions = globalThis.__concordLensActions;
+      const callCal = async (name, calParams) => {
+        const fn = actions?.get?.(`calendar.${name}`);
+        if (typeof fn !== "function") return null;
+        try { return await fn(ctx, { id: null, data: {}, meta: {} }, calParams); }
+        catch { return null; }
+      };
+      const eventParams = {
+        title: "Review my estate box",
+        description: "A gentle review of your own estate record in Concord. Not legal advice; nothing moves or is paid.",
+        start: `${date}T09:00:00.000Z`, end: `${date}T09:00:00.000Z`, allDay: true,
+      };
+      let calendarEventId = null;
+      let reminderStatus = "record-only";
+      let movedExisting = false;
+      if (prior.calendarEventId && prior.date !== date) {
+        // Date change: MOVE the existing Calendar event. Creating a
+        // second one would orphan the first as a stale reminder.
+        const upd = await callCal("events-update", { id: prior.calendarEventId, ...eventParams });
+        if (upd?.ok) {
+          calendarEventId = prior.calendarEventId;
+          reminderStatus = "calendar-confirmed";
+          movedExisting = true;
+        } else {
+          // Update unavailable/refused: remove the old event first, and
+          // only then create the new one. If the old event cannot be
+          // removed, refuse and change nothing rather than orphan it.
+          const del = await callCal("events-delete", { id: prior.calendarEventId });
+          if (!del?.ok) {
+            return { ok: false, error: "reminder_move_failed", message: "Your existing Calendar reminder could not be moved, so nothing was changed. Your review date and reminder are as they were." };
+          }
+          const created = await callCal("events-create", eventParams);
+          if (created?.ok && created.result?.event?.id) {
+            calendarEventId = created.result.event.id;
+            reminderStatus = "calendar-confirmed";
+            movedExisting = true;
+          }
+        }
+      } else {
+        const created = await callCal("events-create", eventParams);
+        if (created?.ok && created.result?.event?.id) {
+          calendarEventId = created.result.event.id;
+          reminderStatus = "calendar-confirmed";
+        }
+      }
+      e.review = { date, calendarEventId, reminderStatus, setAt: Date.now() };
+      boxEvent(e, "review", reminderStatus === "calendar-confirmed"
+        ? (movedExisting
+          ? `Review reminder moved in Calendar to ${date}`
+          : `Review reminder added to Calendar for ${date}`)
+        : `Review date recorded for ${date} (no Calendar reminder confirmed)`);
+      e.updatedAt = Date.now();
+      return { ok: true, result: { review: e.review, deduped: false, movedExisting, overview: boxOverview(e) } };
+    } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+  });
+
+  registerLensAction("inheritance", "box_export", (ctx) => {
+    try {
+      const userId = actorId(ctx);
+      if (!userId) return { ok: false, error: "no_actor" };
+      const e = ensureBox(getEstate(userId));
+      const o = boxOverview(e);
+      const payload = {
+        provenance: {
+          exportedAt: new Date().toISOString(),
+          source: "Concord Inheritance — Estate Box, your own record",
+          basis: "Documents/assets/executors/wishes metadata as recorded by you. No values, no private contacts, no wishes text. Not legal advice; nothing moves or is paid.",
+          documentTotal: o.documentTotal, laneCounts: o.laneCounts,
+          missingSeparateFromLanes: o.missing.length,
+          assetTotal: o.assetTotal,
+        },
+        documents: o.documents, missing: o.missing,
+        assets: o.assets, assetsByCategory: o.assetsByCategory,
+        executors: o.executors.map((x) => ({ role: x.role, status: x.status })),
+        beneficiaries: o.beneficiaries.map((b) => ({ relationship: b.relationship, acceptanceStatus: b.acceptanceStatus })),
+        wishes: o.wishes, review: o.review, timeline: o.timeline,
+      };
+      const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+      const rows = [["type", "name", "state_or_category", "source_or_status", "date"]];
+      for (const d of o.documents) rows.push(["document", d.name, d.state, d.source, d.signedDate || ""]);
+      for (const m of o.missing) rows.push(["missing", m.name, "not yet added", "", ""]);
+      for (const a of o.assets) rows.push(["asset", a.label, a.category, a.location, ""]);
+      for (const x of o.executors) rows.push(["executor", x.role, x.status, "name/contact withheld", ""]);
+      if (o.wishes.latestVersion) rows.push(["wishes", `Version ${o.wishes.latestVersion}`, "recorded", "text withheld", ""]);
+      if (o.review.date) rows.push(["review", o.review.date, o.review.reminderStatus, "", o.review.date]);
+      return {
+        ok: true,
+        result: {
+          filenameBase: "estate-box-record",
+          json: JSON.stringify(payload, null, 2),
+          csv: rows.map((r) => r.map(esc).join(",")).join("\n"),
+          provenance: payload.provenance,
         },
       };
     } catch (err) { return { ok: false, error: String(err?.message || err) }; }

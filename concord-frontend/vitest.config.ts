@@ -24,6 +24,10 @@ export default defineConfig({
       'tests/perf-urban-hub-playwright.test.ts',
     ],
     pool: 'forks',
+    // Print logs straight from the worker. Relaying each one to the main process
+    // can lose a race with the worker closing, which fails a run whose tests all
+    // passed ("Closing rpc while onUserConsoleLog was pending", vitest#8649).
+    disableConsoleIntercept: true,
     // Vitest 4 removed `poolOptions`; worker limits and execArgv are top-level.
     maxWorkers: process.env.CI ? 2 : undefined,
     // Raise the per-fork heap (adopted from PR #220) so an OOM'd fork does not

@@ -50,7 +50,7 @@ describe("game design restart", () => {
   it("a blank title is rejected and stores nothing", () => {
     const created = call("game-create", ctx, { title: "   " });
     assert.equal(created.ok, false);
-    assert.equal(created.error, "game title required");
+    assert.match(created.message, /Game title required/); // lens16 strict
     assert.equal(db.prepare("SELECT COUNT(*) AS n FROM game_designs").get().n, 0);
   });
 

@@ -333,11 +333,14 @@ const EXPOSED_TOOLS = [
   },
   {
     name: "concord.ops.checkout.link",
-    description: "Create a hosted checkout link for a plan and optional add-ons.",
+    description: "Create a hosted checkout link. Give a service with the agreed one-time setup_amount_usd, and hosting true to add monthly hosting. Or give a configured plan with optional add_ons.",
     domain: "ops", macro: "checkout.link", opsTool: true, requiresAuth: true,
     inputSchema: {
-      business_id: z.string(), plan: z.string(),
+      business_id: z.string(), plan: z.string().optional(),
       add_ons: z.array(z.string()).optional(),
+      service: z.string().optional(),
+      setup_amount_usd: z.number().optional(),
+      hosting: z.boolean().optional(),
     },
   },
   {
@@ -440,6 +443,46 @@ export function summarizeLargeToolResult({ tool, result, text, actor, db }) {
   };
 }
 
+/** Run a tool that needs no operator or bridge dispatch, with its parameter bounds. */
+async function executePublicTool(t, args, { runMacro, ctx }) {
+  if (t.local === "lens_discover") return discoverLensActions(args.domain);
+  if (t.local === "lens_run") {
+    const check = validateLensRunParams(args.domain, args.action, args.params || {});
+    return check.ok ? runMacro(String(args.domain), String(args.action), args.params || {}, ctx) : check;
+  }
+  if (t.local === "receipt_verify") {
+    const { verifyAttestation } = await import("./receipts/attest.js");
+    const verdict = verifyAttestation(args.receipt);
+    return { ok: verdict.valid === true, ...verdict };
+  }
+  return runMacro(t.domain, t.macro, args, ctx);
+}
+
+const _anonymousTool = (name) => EXPOSED_TOOLS.find((t) =>
+  t.name === name && !t.requiresAuth && !t.opsTool && !t.write && !t.bridgeTool) || null;
+
+/** Name, description and JSON schema of a no-sign-in tool, or null. */
+export function describeAnonymousTool(name) {
+  const t = _anonymousTool(name);
+  if (!t) return null;
+  const { $schema: _ignored, ...parameters } = z.toJSONSchema(z.object(t.inputSchema));
+  return { name: t.name, description: t.description, parameters };
+}
+
+/**
+ * Run a no-sign-in public tool in-process, exactly as an anonymous /mcp caller
+ * would get it. Tools that need a sign-in, write, or provision are refused here.
+ */
+export async function runAnonymousTool(name, args, { runMacro, ctx }) {
+  const t = _anonymousTool(name);
+  if (!t) return { ok: false, error: "tool_not_public" };
+  const parsed = z.object(t.inputSchema).safeParse(args || {});
+  if (!parsed.success) {
+    return { ok: false, error: "invalid_arguments", message: parsed.error.issues.slice(0, 3).map((i) => `${i.path.join(".") || "input"}: ${i.message}`).join("; ") };
+  }
+  return shapeMcpResult(t.name, await executePublicTool(t, parsed.data, { runMacro, ctx }), null);
+}
+
 /**
  * Build the MCP server instance and wire each exposed tool to the
  * Concord runMacro path.
@@ -488,19 +531,8 @@ export function buildMcpServer({ runMacro, ctxFor, opsDeps }) {
             result = await dispatchOpsTool(ctx?.db, actor, t.name, args || {}, opsDeps || {});
           } else if (t.bridgeTool) {
             result = await dispatchBridgeTool(t, args || {}, ctx, actor);
-          } else if (t.local === "lens_discover") {
-            result = discoverLensActions(args?.domain);
-          } else if (t.local === "lens_run") {
-            const check = validateLensRunParams(args?.domain, args?.action, args.params || {});
-            result = check.ok
-              ? await runMacro(String(args.domain), String(args.action), args.params || {}, ctx)
-              : check;
-          } else if (t.local === "receipt_verify") {
-            const { verifyAttestation } = await import("./receipts/attest.js");
-            const verdict = verifyAttestation(args?.receipt);
-            result = { ok: verdict.valid === true, ...verdict };
           } else {
-            result = await runMacro(t.domain, t.macro, args || {}, ctx);
+            result = await executePublicTool(t, args || {}, { runMacro, ctx });
           }
           const shaped = shapeMcpResult(t.name, result, actor);
           const text = JSON.stringify(shaped);

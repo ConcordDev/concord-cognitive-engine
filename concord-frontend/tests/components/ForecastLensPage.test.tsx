@@ -1,14 +1,14 @@
 /**
  * Forecast lens — UX-state contract test.
  *
- * Pins the four canonical states of the primary ("24h"/now) tab against the
- * REAL forecast.recent / forecast.compose wiring (mocked at the lensRun
+ * Pins the four canonical states of the Barograph's Outlook room against
+ * the REAL forecast.recent / hourly / baro* wiring (mocked at the lensRun
  * boundary only — no network):
- *   1. loading  — role="status"
+ *   1. loading  — role="status" while the drum winds
  *   2. error    — role="alert" + a Retry button that re-fetches
- *   3. empty    — "No forecast yet" when the macro returns forecast:null
- *   4. populated — renders the composed weather/ecology sections
- * plus a11y: the world-id input is labelled and the Retry button is focusable.
+ *   3. empty    — "Blank drum" when recent returns forecast:null
+ *   4. populated — renders the composed weather/ecology readings
+ * plus a11y: the world input is labelled.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
@@ -48,55 +48,57 @@ const POPULATED = {
   composedAt: 1700000000,
 };
 
-function ok(forecast: unknown) {
-  return { data: { ok: true, result: { ok: true, worldId: 'concordia-hub', forecast } } };
+const done = (result: unknown) => Promise.resolve({ data: { ok: true, result } });
+function script(recent: () => Promise<unknown>) {
+  lensRun.mockImplementation((spec: any) => (spec?.action === 'recent' ? recent() : done({ ok: true })));
 }
 
-describe('forecast lens — four UX states (now tab)', () => {
-  // Calls a test doesn't script (e.g. the keep menu's thread.draft-list)
-  // resolve to an empty success, like the real client — never undefined.
-  beforeEach(() => { lensRun.mockReset(); lensRun.mockResolvedValue({ data: { ok: true, result: {} } }); });
+describe('forecast lens — four UX states (Outlook room)', () => {
+  beforeEach(() => { lensRun.mockReset(); });
 
   it('shows a role=status loading state before data resolves', async () => {
     let resolve!: (v: unknown) => void;
-    lensRun.mockReturnValueOnce(new Promise((r) => { resolve = r; }));
+    script(() => new Promise((r) => { resolve = r; }));
     render(<ForecastPage />);
     expect(screen.getByRole('status')).toBeTruthy();
-    resolve(ok(null));
-    await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+    resolve({ data: { ok: true, result: { ok: true, forecast: null } } });
+    await waitFor(() => expect(screen.queryByText(/Winding the drum/)).toBeNull());
   });
 
   it('renders the populated forecast when recent returns a forecast', async () => {
-    lensRun.mockResolvedValueOnce(ok(POPULATED));
+    script(() => done({ ok: true, worldId: 'concordia-hub', forecast: POPULATED }));
     render(<ForecastPage />);
-    await waitFor(() => expect(screen.getByText(/storm/i)).toBeTruthy());
-    expect(screen.getByText(/1\.5°C/)).toBeTruthy();
-    expect(screen.getByText(/rising/i)).toBeTruthy();
+    await waitFor(() => expect(screen.getAllByText(/storm/i).length).toBeGreaterThan(0));
+    expect(screen.getAllByText(/1\.5°C/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/rising/i).length).toBeGreaterThan(0);
   });
 
-  it('shows the empty state when recent returns forecast:null', async () => {
-    lensRun.mockResolvedValueOnce(ok(null));
+  it('shows the blank drum when recent returns forecast:null', async () => {
+    script(() => done({ ok: true, worldId: 'concordia-hub', forecast: null }));
     render(<ForecastPage />);
-    await waitFor(() => expect(screen.getByText(/No forecast yet/i)).toBeTruthy());
+    expect(await screen.findByText(/Blank drum/)).toBeTruthy();
   });
 
   it('shows a role=alert error with a Retry that re-fetches', async () => {
-    lensRun.mockResolvedValueOnce({ data: { ok: false, result: null, error: 'no_db' } });
+    let fail = true;
+    script(() => (fail ? Promise.resolve({ data: { ok: false, error: 'no_db' } })
+      : done({ ok: true, worldId: 'concordia-hub', forecast: POPULATED })));
     render(<ForecastPage />);
-    await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy());
-    expect(screen.getByText(/no_db/)).toBeTruthy();
-
-    // Retry re-invokes the macro; the second call succeeds → error clears.
-    lensRun.mockResolvedValueOnce(ok(POPULATED));
-    fireEvent.click(screen.getByRole('button', { name: /retry/i }));
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toMatch(/could not be read just now/);
+    expect(alert.textContent).not.toMatch(/no_db/);
+    fail = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
-    expect(screen.getByText(/storm/i)).toBeTruthy();
-    expect(lensRun).toHaveBeenCalledWith('forecast', 'recent', expect.objectContaining({ worldId: 'concordia-hub' }));
+    expect(screen.getAllByText(/storm/i).length).toBeGreaterThan(0);
+    const recents = lensRun.mock.calls.filter(([s]: any[]) => s?.action === 'recent');
+    expect(recents.length).toBe(2);
+    expect(recents[1][0]).toMatchObject({ domain: 'forecast', input: { worldId: 'concordia-hub' }, inlineError: true });
   });
 
-  it('labels the world-id input for a11y', async () => {
-    lensRun.mockResolvedValue(ok(null));
+  it('labels the world input for a11y', async () => {
+    script(() => done({ ok: true, forecast: null }));
     render(<ForecastPage />);
-    await waitFor(() => expect(screen.getByLabelText(/world id/i)).toBeTruthy());
+    expect(await screen.findByLabelText('Concord world')).toBeTruthy();
   });
 });

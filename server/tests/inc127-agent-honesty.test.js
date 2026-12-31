@@ -178,7 +178,8 @@ test("unknown tool music.track-list is auto-dispatched as run_lens_action", asyn
 
 test("TOOL_SCHEMA_BLOCK does not advertise music.render and states the cannot-generate limit", () => {
   assert.doesNotMatch(TOOL_SCHEMA_BLOCK, /music\.render/);
-  assert.match(TOOL_SCHEMA_BLOCK, /cannot generate recorded audio/);
+  // Songs now play recorded instruments, so the limit left to state is singing.
+  assert.match(TOOL_SCHEMA_BLOCK, /cannot generate vocals or singing/);
 });
 
 test("runAgentLoop grants one retry then answers from tool results on second failure", async () => {

@@ -156,9 +156,15 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
-          cache-dependency-path: concord-frontend/package-lock.json
+          cache-dependency-path: |
+            concord-frontend/package-lock.json
+            server/package-lock.json
       - name: Install frontend dependencies
         working-directory: ./concord-frontend
+        run: npm ci || (sleep 5 && npm ci) || (sleep 10 && npm ci)
+      # Some of these tests drive a screen against its real server code.
+      - name: Install server dependencies
+        working-directory: ./server
         run: npm ci || (sleep 5 && npm ci) || (sleep 10 && npm ci)
       - name: Typecheck (tsc --noEmit)
         id: tsc

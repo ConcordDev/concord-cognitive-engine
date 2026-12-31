@@ -111,7 +111,16 @@ export function isSupportedType(mimeType) {
   return !!SUPPORTED_TYPES[mimeType];
 }
 
+// Each record's files live in one folder directly under the root, named by its id.
+function dtuDirFor(dtuId) {
+  const root = path.resolve(ARTIFACT_ROOT);
+  const dir = path.resolve(root, String(dtuId));
+  if (path.dirname(dir) !== root) throw new Error("Invalid record id");
+  return dir;
+}
+
 export async function storeArtifact(dtuId, buffer, mimeType, filename) {
+  dtuDirFor(dtuId);
   if (buffer.length > MAX_ARTIFACT_SIZE) {
     throw new Error(`Artifact exceeds max size: ${buffer.length} > ${MAX_ARTIFACT_SIZE}`);
   }
@@ -146,7 +155,7 @@ export async function storeArtifact(dtuId, buffer, mimeType, filename) {
   }
 
   // Also store in legacy DTU-based directory for backwards compat
-  const dtuDir = path.join(ARTIFACT_ROOT, dtuId);
+  const dtuDir = dtuDirFor(dtuId);
   await fsp.mkdir(dtuDir, { recursive: true });
   const sanitizedFilename = filename.replace(/[^a-zA-Z0-9._-]/g, "_");
   const legacyPath = path.join(dtuDir, sanitizedFilename);
@@ -243,7 +252,7 @@ export function stripArtifactData(dtu) {
 }
 
 export async function storeMultipartArtifact(dtuId, files) {
-  const dtuDir = path.join(ARTIFACT_ROOT, dtuId);
+  const dtuDir = dtuDirFor(dtuId);
   await fsp.mkdir(dtuDir, { recursive: true });
 
   const parts = [];
@@ -334,7 +343,7 @@ export function retrieveArtifactStream(artifactRef) {
 }
 
 export function deleteArtifact(dtuId) {
-  const dtuDir = path.join(ARTIFACT_ROOT, dtuId);
+  const dtuDir = dtuDirFor(dtuId);
   if (fs.existsSync(dtuDir)) {
     fs.rmSync(dtuDir, { recursive: true, force: true });
   }

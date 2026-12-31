@@ -221,3 +221,112 @@ New from this walk: issues 1–44 above. Suggested ticket ids FIX-council-014 (s
 - **Not saved anywhere:** the Workbench typed vote (local only).
 - **Browser only:** one Export Decisions download.
 - No polls, meetings, debates, budget lines, committees or alliances remain. Nothing published, shared, sent or bought.
+
+## 10. Redesign build — The Meeting Hall v2 (approved look 2026-12-22 09:03 ET)
+
+Local held build over the shared council. Rooms once: Proposals ·
+Polls · Minutes · Members · Bylaws. Honey pine frame, plum curtain
+stage, ballot-paper panels, curtain plum sole action. Aggregates
+only (quorum gauge, turnout/presence bars, member search +N more);
+no seat-per-voter and no district bars — member records carry no
+district field, stated in the room.
+
+- `hall-board` is the privacy boundary: open polls carry ballot
+  count/quorum/hasVoted only — tally null, voter map and own choice
+  never leave the server; closed polls reveal stacks. Drafts stay
+  author-only and audit rows targeting others' drafts are scrubbed.
+- `hall-vote` enforces member + open status + deadline + one
+  ballot; receipt carries counts only. `hall-close` (author/admin)
+  computes outcome from quorum + method threshold, reveals stacks,
+  writes the decision record and audit counts. `hall-discuss`
+  lets members comment (proposal-update remains author-gated).
+- Minutes over existing meetings/agenda/attendees/packet/actions/
+  decisions/audit; attendance labelled organiser's record, not
+  verified identity. Meeting → Calendar confirmed+deduped
+  (`hall-calendar`). Hall export carries visible records and
+  closed stacks only; ballot choices never exported; no import
+  (shared records keep their authors).
+- Bylaws room states the server-enforced standing rules plainly
+  (explicit membership, draft privacy, secret ballot, quorum,
+  append-only audit) and lists adopted amendments/policies with
+  stacks — no invented articles.
+- Legacy `proposal-vote`/`proposal-list` carry the same gates (open
+  status, deadline, one ballot, tally null while open) so no API
+  path bypasses the hall; ballot audit rows name no voter, and
+  account ids are stripped from hall board/export projections.
+  Ranked-choice/approval polls are refused in the hall with the
+  reason named — never balloted on the support/oppose scale or
+  closed as a simple-majority result.
+- Unsurfaced named: brain-council/theatre/voices, ranked-choice
+  tabulator, budget simulator, deliberation/conflict calculators,
+  federation/alliance (old panels unmounted, records preserved).
+- **Not ready:** push choice after Home/stack, maintainer
+  merge/deploy, independent live second walk desktop +
+  fresh-load 390px. Local proof in
+  the local work folder.
+
+## 11. Refinement pass — standing hardening (lens 21)
+
+Concept board first (local, illustrative labelled); archive patch
+applied 3-way onto current main, the one conflict resolved keeping
+main's stronger audit scrub (legacy vote rows reduced to "a ballot
+was cast"). Design record: `design/component-specs/council.md`,
+`design/concept-boards/council.svg`.
+
+Hardening over the archive build:
+
+- Outcome is server-set only: `proposal-update` refuses
+  decided/rejected/implemented and wholesale discussion/amendments/
+  coSponsors/budget replacement; strict, atomic, no coercion;
+  voting method and status cannot move back after ballots.
+  Closed statuses (decided/rejected/implemented) are terminal — no
+  reopen or content edit, no second decision (AUDIT-21 cure);
+  content/method/deadline lock once ballots are cast, and a
+  balloted or closed proposal cannot be deleted.
+- Signed-out board/export carry no meetings, members, actions or
+  decisions; legacy meeting-list/action-list/decision-search are
+  likewise empty signed-out and strip account ids signed-in;
+  member-list hides account ids.
+- Decision archive refuses typed counts/outcomes — written from a
+  closed poll with the server tally, deduped per proposal.
+- Audit is server-written: client `audit-append` refused alongside
+  update/delete.
+- Budget simulation is author-gated, strict numeric (finite
+  amounts/totals at least 0, variance 0–1, no string coercion;
+  refused simulations store nothing), and carries no approval
+  rate while a poll is open (no running-tally leak).
+- Meeting scheduling is member-only, strict dates, quorum at
+  least 1, identical meetings dedupe; RSVP binds to the attendee's
+  member account (a same-name account cannot impersonate; guests
+  are organiser-recorded) or by the organiser; meeting-update
+  strict and atomic.
+- Proposal create strict (no coercion, unknown method/type and
+  junk deadlines refused), identical drafts dedupe.
+- Legacy junk reconciles in board projections (agenda/attendees/
+  packet/discussion normalised in the clone), stored records
+  byte-preserved.
+- Generic export provider excludes the raw state leg; hall export
+  requires sign-in; Calendar requires membership.
+- UI: error-code humaniser (raw codes never shown), dirty-form
+  guard, quorum threshold minimum 1, non-members get join copy
+  instead of a refusing meeting form.
+
+Inventory: 47 registered council actions (45 named + audit-update/
+delete refusals). UI wires 19: hall-board, hall-vote, hall-close,
+hall-discuss, hall-calendar, hall-export, proposal-create,
+proposal-update, meeting-create, agenda-add, agenda-update,
+attendee-add, attendee-rsvp, attendee-check-in, packet-add,
+action-create, action-update, member-join, member-leave.
+Unsurfaced 28, named: deliberate, voteCount, generateMinutes,
+conflictResolution (calculators/AI voices — Mind of Concord /
+compare-methods), meeting-list, meeting-update, meeting-delete,
+agenda-remove, agenda-reorder, attendee-remove, quorum-check,
+packet-remove, action-list, action-delete, action-carry-forward,
+ranked-choice-tabulate (own tabulator), decision-archive,
+decision-search, decision-delete (archive written by hall-close),
+member-list, proposal-list, proposal-vote, proposal-delete,
+audit-append, audit-list, audit-update, audit-delete,
+budget-simulate. Old panels unmounted, records preserved.
+
+Not ready until split PR, merge, deploy, independent live second
+walk (desktop + fresh 390). Record only; no shared chrome changes.

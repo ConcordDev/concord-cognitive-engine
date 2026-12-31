@@ -112,13 +112,13 @@ describe("mining.compliance-log — reference + enum validation", () => {
       params: { siteId, category: "not_a_real_category", status: "compliant" },
     }, ctx);
     assert.equal(bad.result.ok, false);
-    assert.match(bad.result.error, /unrecognized category/);
+    assert.match(bad.result.error, /Compliance category (required|must be one of)/);
   });
 
   it("hard-rejects a missing category", async () => {
     const bad = await lensRun("mining", "compliance-log", { params: { siteId, status: "compliant" } }, ctx);
     assert.equal(bad.result.ok, false);
-    assert.match(bad.result.error, /unrecognized category/);
+    assert.match(bad.result.error, /Compliance category (required|must be one of)/);
   });
 
   it("hard-rejects an unrecognized status (never soft-defaulted)", async () => {
@@ -126,13 +126,13 @@ describe("mining.compliance-log — reference + enum validation", () => {
       params: { siteId, category: "blasting_permit", status: "not_a_real_status" },
     }, ctx);
     assert.equal(bad.result.ok, false);
-    assert.match(bad.result.error, /unrecognized status/);
+    assert.match(bad.result.error, /Compliance status (required|must be one of)/);
   });
 
   it("hard-rejects a missing status", async () => {
     const bad = await lensRun("mining", "compliance-log", { params: { siteId, category: "blasting_permit" } }, ctx);
     assert.equal(bad.result.ok, false);
-    assert.match(bad.result.error, /unrecognized status/);
+    assert.match(bad.result.error, /Compliance status (required|must be one of)/);
   });
 
   it("accepts every recognized category", async () => {
@@ -301,7 +301,7 @@ describe("mining.compliance-update — genuine partial update + enum re-validati
       params: { id: added.result.record.id, siteId, category: "bogus" },
     }, ctx);
     assert.equal(bad.result.ok, false);
-    assert.match(bad.result.error, /unrecognized category/);
+    assert.match(bad.result.error, /Compliance category (required|must be one of)/);
   });
 
   it("hard-rejects an unrecognized status on update", async () => {
@@ -312,7 +312,7 @@ describe("mining.compliance-update — genuine partial update + enum re-validati
       params: { id: added.result.record.id, siteId, status: "bogus" },
     }, ctx);
     assert.equal(bad.result.ok, false);
-    assert.match(bad.result.error, /unrecognized status/);
+    assert.match(bad.result.error, /Compliance status (required|must be one of)/);
   });
 
   it("rejects a fabricated siteId before looking up the record", async () => {
@@ -389,7 +389,7 @@ describe("mining.reclamation-update/list — create-then-update round-trip", () 
     const freshSite = await addSite(ctx, "Untouched Pit");
     const bad = await lensRun("mining", "reclamation-update", { params: { siteId: freshSite, phase: "bogus_phase" } }, ctx);
     assert.equal(bad.result.ok, false);
-    assert.match(bad.result.error, /unrecognized phase/);
+    assert.match(bad.result.error, /Reclamation phase must be one of/);
     const list = await lensRun("mining", "reclamation-list", {}, ctx);
     assert.ok(!list.result.sites.some((s) => s.siteId === freshSite), "no reclamation record created on rejected phase");
   });
@@ -397,34 +397,42 @@ describe("mining.reclamation-update/list — create-then-update round-trip", () 
   it("hard-rejects an unrecognized bondStatus", async () => {
     const bad = await lensRun("mining", "reclamation-update", { params: { siteId, bondStatus: "bogus_bond" } }, ctx);
     assert.equal(bad.result.ok, false);
-    assert.match(bad.result.error, /unrecognized bondStatus/);
+    assert.match(bad.result.error, /Bond status must be one of/);
   });
 });
 
-describe("mining.reclamation-update — acresReclaimed clamped to acresDisturbed", () => {
+describe("mining.reclamation-update — impossible acreage is refused and nothing is saved", () => {
   let ctx, siteId;
   before(async () => {
     ctx = await depthCtx("mining-recl-clamp-" + randomUUID());
     siteId = await addSite(ctx, "Clamp Pit");
   });
 
-  it("clamps (not rejects) acresReclaimed greater than acresDisturbed set in the SAME call", async () => {
+  const saved = async (id) => (await lensRun("mining", "reclamation-list", {}, ctx)).result.sites
+    .find((s) => s.siteId === id)?.reclamation;
+
+  it("refuses acresReclaimed greater than acresDisturbed set in the SAME call", async () => {
     const r = await lensRun("mining", "reclamation-update", {
       params: { siteId, acresDisturbed: 20, acresReclaimed: 999 },
     }, ctx);
-    assert.equal(r.ok, true);
-    assert.equal(r.result.reclamation.acresDisturbed, 20);
-    assert.equal(r.result.reclamation.acresReclaimed, 20, "clamped down to acresDisturbed, not rejected");
+    assert.equal(r.result.ok, false);
+    assert.match(r.result.error, /cannot exceed acres disturbed/);
+    assert.equal(await saved(siteId), undefined);
   });
 
-  it("clamps acresReclaimed against the EXISTING acresDisturbed when only acresReclaimed is supplied", async () => {
+  it("checks acresReclaimed against the EXISTING acresDisturbed when only acresReclaimed is supplied", async () => {
     const fresh = await addSite(ctx, "Clamp Pit Two");
     await lensRun("mining", "reclamation-update", { params: { siteId: fresh, acresDisturbed: 10 } }, ctx);
     const r = await lensRun("mining", "reclamation-update", { params: { siteId: fresh, acresReclaimed: 500 } }, ctx);
-    assert.equal(r.result.reclamation.acresReclaimed, 10);
+    assert.equal(r.result.ok, false);
+    const kept = await saved(fresh);
+    assert.equal(kept.acresDisturbed, 10);
+    assert.equal(kept.acresReclaimed, 0);
+    const equal = await lensRun("mining", "reclamation-update", { params: { siteId: fresh, acresReclaimed: 10 } }, ctx);
+    assert.equal(equal.result.reclamation.acresReclaimed, 10, "equal to acresDisturbed is accepted");
   });
 
-  it("a value below acresDisturbed is accepted verbatim, not clamped down further", async () => {
+  it("a value below acresDisturbed is accepted verbatim", async () => {
     const fresh = await addSite(ctx, "Clamp Pit Three");
     const r = await lensRun("mining", "reclamation-update", {
       params: { siteId: fresh, acresDisturbed: 100, acresReclaimed: 30 },
@@ -432,13 +440,14 @@ describe("mining.reclamation-update — acresReclaimed clamped to acresDisturbed
     assert.equal(r.result.reclamation.acresReclaimed, 30);
   });
 
-  it("negative inputs are floored at 0 (existing Math.max clamp convention)", async () => {
+  it("negative inputs are refused, not turned into 0", async () => {
     const fresh = await addSite(ctx, "Clamp Pit Four");
     const r = await lensRun("mining", "reclamation-update", {
       params: { siteId: fresh, acresDisturbed: -5, acresReclaimed: -1 },
     }, ctx);
-    assert.equal(r.result.reclamation.acresDisturbed, 0);
-    assert.equal(r.result.reclamation.acresReclaimed, 0);
+    assert.equal(r.result.ok, false);
+    assert.match(r.result.error, /Acres disturbed must be a number between 0/);
+    assert.equal(await saved(fresh), undefined);
   });
 });
 

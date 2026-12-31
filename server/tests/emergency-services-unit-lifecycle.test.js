@@ -65,10 +65,10 @@ describe("emergency-services · unit-update (the edit build)", () => {
     const unit = await addUnit(ctxA);
     const badKind = await run("unit-update", { id: unit.id, kind: "hovercraft" }, ctxA);
     assert.equal(badKind.ok, false);
-    assert.equal(badKind.error, "unknown unit kind");
+    assert.match(badKind.error, /unknown unit kind/);
     const badName = await run("unit-update", { id: unit.id, name: "   " }, ctxA);
     assert.equal(badName.ok, false);
-    assert.equal(badName.error, "unit name required");
+    assert.match(badName.error, /unit name required/);
     const list = await run("unit-list", {}, ctxA);
     assert.equal(list.result.units[0].kind, "fire_engine"); // unchanged by either refusal
   });
@@ -106,9 +106,8 @@ describe("emergency-services · unit-delete (the delete build)", () => {
 
   it("refuses to delete a unit committed to an incident, with its reason", async () => {
     const unit = await addUnit(ctxA);
-    // Pure state-machine move on a synthetic record: the unit is now in
-    // the committed half of the flow, as dispatch-unit would leave it.
-    await run("unit-status-advance", { id: unit.id, status: "dispatched" }, ctxA);
+    const inc = await run("incident-create-geo", { summary: "TEST fire", kind: "fire", priority: 2 }, ctxA);
+    await run("dispatch-unit", { incidentId: inc.result.incident.id, unitId: unit.id }, ctxA);
     const r = await run("unit-delete", { id: unit.id }, ctxA);
     assert.equal(r.ok, false);
     assert.equal(r.error, "unit_is_assigned");
@@ -139,7 +138,7 @@ describe("emergency-services · the status path, surfaced whole", () => {
     const r = await run("unit-status-advance", { id: unit.id, status: "on_scene" }, ctxA);
     assert.equal(r.ok, false);
     assert.match(r.error, /illegal transition available→on_scene/);
-    assert.deepEqual(r.result.allowed, ["dispatched", "out_of_service"]);
+    assert.deepEqual(r.result.allowed, ["out_of_service"]); // dispatched only via dispatch-unit
   });
 
   it("unit-list carries the server's legal next set per unit", async () => {
@@ -149,6 +148,6 @@ describe("emergency-services · the status path, surfaced whole", () => {
     const list = await run("unit-list", {}, ctxA);
     const byName = Object.fromEntries(list.result.units.map((u) => [u.name, u.allowedNext]));
     assert.deepEqual(byName["Engine 3"], ["available"]);
-    assert.deepEqual(byName["Medic 1"], ["dispatched", "out_of_service"]);
+    assert.deepEqual(byName["Medic 1"], ["out_of_service"]);
   });
 });

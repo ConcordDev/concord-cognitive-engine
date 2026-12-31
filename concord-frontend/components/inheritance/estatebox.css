@@ -1,0 +1,51 @@
+/* Inheritance — the Estate Box. Lens-only tokens.
+   Day: parchment and navy ink, a teal stamp, brass fittings.
+   Night: the same box by lamplight, dark walnut paper with warm ink.
+   The wooden box itself and its brass fittings keep their own colours
+   in both themes. */
+.eb-root {
+  --eb-bg: #f6efe0;
+  --eb-card: #fbf5e6;
+  --eb-lane: #f3ead2;
+  --eb-chip: #e7d9b8;
+  --eb-line: #d8c9a8;
+  --eb-line2: #c9b896;
+  --eb-ink: #1d2f4a;
+  --eb-muted: #5b4a2f;
+  --eb-teal: #2f6f6a;
+  --eb-teal2: #265c58;
+  --eb-on-teal: #ffffff;
+  --eb-brass: #b08d3e;
+  --eb-okbg: #dcebe4;
+  --eb-field: #ffffff;
+  --eb-wash: rgba(255, 255, 255, 0.7);
+  color-scheme: light;
+}
+html:not(.light) .eb-root {
+  --eb-bg: #16120d;
+  --eb-card: #211b14;
+  --eb-lane: #1c1711;
+  --eb-chip: #2e261b;
+  --eb-line: #3a3024;
+  --eb-line2: #4c3f2e;
+  --eb-ink: #efe6d2;
+  --eb-muted: #c3b08c;
+  --eb-teal: #6fc2b9;
+  --eb-teal2: #8fd3ca;
+  --eb-on-teal: #0d1f1d;
+  --eb-brass: #d6ad5b;
+  --eb-okbg: #1b3330;
+  --eb-field: #120f0b;
+  --eb-wash: rgba(255, 236, 200, 0.06);
+  color-scheme: dark;
+}
+
+/* The tool room wears this app's palette (components/tool-bench). */
+.eb-root .tool-bench {
+  --tb-card: var(--eb-card);
+  --tb-field: var(--eb-field);
+  --tb-ink: var(--eb-ink);
+  --tb-line: var(--eb-line2);
+  --tb-accent: var(--eb-teal);
+  --tb-on-accent: var(--eb-on-teal);
+}

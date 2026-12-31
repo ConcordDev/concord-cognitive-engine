@@ -188,8 +188,12 @@ function useEstateValue(onNavigate?: (tab: string) => void) {
     else flash(`Failed: ${r?.error || 'unknown'}`);
   };
   const respondConsent = async (id: string, decision: 'accepted' | 'declined') => {
+    // Consent is the invited executor's own act (server enforces
+    // actor == executorUserId); a refusal is shown in words, never
+    // silently swallowed or recorded as consent.
     const r = await run('respond_executor_consent', { executorId: id, decision });
     if (r?.ok) { flash(`Consent ${decision}.`); void loadAll(); }
+    else flash(r?.message || 'Only the invited executor can record their own consent.');
   };
   const removeExecutor = async (id: string) => {
     const r = await run('remove_executor', { executorId: id });

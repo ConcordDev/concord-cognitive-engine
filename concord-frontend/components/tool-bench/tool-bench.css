@@ -1,0 +1,269 @@
+/*
+ * Tool bench: repaints tools written for the old dark screens with the host
+ * app's own palette. Every host maps these tokens in its own css file:
+ *   --tb-card  --tb-field  --tb-ink  --tb-line  --tb-accent  --tb-on-accent
+ * Selectors match a class only when it carries no hover:/focus: prefix. The
+ * doubled class outranks the light-theme retrofit in globals.css.
+ */
+.tool-bench {
+  --tb-muted: color-mix(in srgb, var(--tb-ink) 84%, var(--tb-card));
+  --tb-soft: color-mix(in srgb, var(--tb-ink) 6%, var(--tb-card));
+  --tb-link: color-mix(in srgb, var(--tb-accent) 72%, var(--tb-ink));
+  color: var(--tb-ink);
+}
+.tool-bench-muted { color: var(--tb-muted); }
+.tool-bench-card {
+  display: block; height: 100%; width: 100%; min-height: 5.5rem; padding: 0.875rem 1rem; text-align: left;
+  border: 1px solid var(--tb-line); border-radius: 0.75rem;
+  background: var(--tb-card); color: var(--tb-ink);
+  transition: border-color 150ms, transform 150ms;
+}
+.tool-bench-card:hover { border-color: var(--tb-accent); }
+.tool-bench-card:active { transform: scale(0.99); }
+.tool-bench-back {
+  display: inline-flex; align-items: center; gap: 0.375rem; min-height: 2.75rem; padding: 0 0.875rem;
+  border: 1px solid var(--tb-line); border-radius: 999px;
+  background: var(--tb-card); color: var(--tb-ink); font-size: 0.875rem; font-weight: 600;
+}
+.tool-bench :focus-visible { outline: 2px solid var(--tb-accent); outline-offset: 2px; }
+.tool-bench-body { overflow-x: auto; }
+
+/* Surfaces */
+.tool-bench-body.tool-bench-body :is(
+  [class^="bg-zinc-9"], [class*=" bg-zinc-9"],
+  [class^="bg-gray-9"], [class*=" bg-gray-9"],
+  [class^="bg-slate-9"], [class*=" bg-slate-9"],
+  [class^="bg-neutral-9"], [class*=" bg-neutral-9"],
+  [class^="bg-stone-9"], [class*=" bg-stone-9"],
+  [class^="bg-lattice-surface"], [class*=" bg-lattice-surface"],
+  [class^="bg-lattice-elevated"], [class*=" bg-lattice-elevated"],
+  [class^="bg-black/"], [class*=" bg-black/"],
+  [class~="bg-[#0d1117]"], [class~="bg-[#070b12]"], [class~="bg-[#0b0f14]"], [class~="bg-[#0a0c10]"], [class~="bg-[#0a0a0f]"],
+  [class~="bg-[#111]"], [class~="bg-[#141414]"], [class~="bg-[#1c1c1c]"], [class^="bg-[#121212]"], [class*=" bg-[#121212]"],
+  .panel, .lens-card, .glass, .glass-panel
+) { background-color: var(--tb-card); }
+.tool-bench-body.tool-bench-body :is(
+  [class^="bg-zinc-950"], [class*=" bg-zinc-950"],
+  [class^="bg-gray-950"], [class*=" bg-gray-950"],
+  [class^="bg-slate-950"], [class*=" bg-slate-950"],
+  [class^="bg-neutral-950"], [class*=" bg-neutral-950"],
+  [class^="bg-stone-950"], [class*=" bg-stone-950"],
+  [class^="bg-lattice-bg"], [class*=" bg-lattice-bg"],
+  [class^="bg-lattice-deep"], [class*=" bg-lattice-deep"],
+  [class^="bg-lattice-void"], [class*=" bg-lattice-void"],
+  [class^="bg-lattice-base"], [class*=" bg-lattice-base"],
+  .input-lattice, :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"])), select, textarea
+) { background-color: var(--tb-field); }
+.tool-bench-body.tool-bench-body :is(
+  [class^="bg-zinc-8"], [class*=" bg-zinc-8"],
+  [class^="bg-zinc-7"], [class*=" bg-zinc-7"],
+  [class^="bg-zinc-6"], [class*=" bg-zinc-6"],
+  [class^="bg-zinc-5"], [class*=" bg-zinc-5"],
+  [class^="bg-gray-8"], [class*=" bg-gray-8"],
+  [class^="bg-gray-7"], [class*=" bg-gray-7"],
+  [class^="bg-gray-6"], [class*=" bg-gray-6"],
+  [class^="bg-gray-5"], [class*=" bg-gray-5"],
+  [class^="bg-slate-8"], [class*=" bg-slate-8"],
+  [class^="bg-slate-7"], [class*=" bg-slate-7"],
+  [class^="bg-slate-6"], [class*=" bg-slate-6"],
+  [class^="bg-slate-5"], [class*=" bg-slate-5"],
+  [class^="bg-neutral-8"], [class*=" bg-neutral-8"],
+  [class^="bg-neutral-7"], [class*=" bg-neutral-7"],
+  [class^="bg-neutral-6"], [class*=" bg-neutral-6"],
+  [class^="bg-neutral-5"], [class*=" bg-neutral-5"],
+  [class^="bg-stone-8"], [class*=" bg-stone-8"],
+  [class^="bg-stone-7"], [class*=" bg-stone-7"],
+  [class^="bg-stone-6"], [class*=" bg-stone-6"],
+  [class^="bg-stone-5"], [class*=" bg-stone-5"],
+  [class^="bg-white/"], [class*=" bg-white/"],
+  [class^="bg-lattice-border"], [class*=" bg-lattice-border"]
+) { background-color: var(--tb-soft); }
+
+/* Lines */
+.tool-bench-body.tool-bench-body :is(
+  [class^="border-zinc-"], [class*=" border-zinc-"],
+  [class^="border-gray-"], [class*=" border-gray-"],
+  [class^="border-slate-"], [class*=" border-slate-"],
+  [class^="border-neutral-"], [class*=" border-neutral-"],
+  [class^="border-stone-"], [class*=" border-stone-"],
+  [class^="border-white/"], [class*=" border-white/"],
+  [class^="border-black"], [class*=" border-black"],
+  [class^="border-lattice-"], [class*=" border-lattice-"],
+  .panel, .lens-card, .glass, .glass-panel, .input-lattice, input, select, textarea
+) { border-color: var(--tb-line); }
+
+/* Words */
+.tool-bench-body.tool-bench-body :is(
+  [class^="text-zinc-4"], [class*=" text-zinc-4"],
+  [class^="text-zinc-5"], [class*=" text-zinc-5"],
+  [class^="text-zinc-6"], [class*=" text-zinc-6"],
+  [class^="text-zinc-7"], [class*=" text-zinc-7"],
+  [class^="text-gray-4"], [class*=" text-gray-4"],
+  [class^="text-gray-5"], [class*=" text-gray-5"],
+  [class^="text-gray-6"], [class*=" text-gray-6"],
+  [class^="text-gray-7"], [class*=" text-gray-7"],
+  [class^="text-slate-4"], [class*=" text-slate-4"],
+  [class^="text-slate-5"], [class*=" text-slate-5"],
+  [class^="text-slate-6"], [class*=" text-slate-6"],
+  [class^="text-slate-7"], [class*=" text-slate-7"],
+  [class^="text-neutral-4"], [class*=" text-neutral-4"],
+  [class^="text-neutral-5"], [class*=" text-neutral-5"],
+  [class^="text-neutral-6"], [class*=" text-neutral-6"],
+  [class^="text-neutral-7"], [class*=" text-neutral-7"],
+  [class^="text-stone-4"], [class*=" text-stone-4"],
+  [class^="text-stone-5"], [class*=" text-stone-5"],
+  [class^="text-stone-6"], [class*=" text-stone-6"],
+  [class^="text-stone-7"], [class*=" text-stone-7"],
+  [class^="text-lattice-muted"], [class*=" text-lattice-muted"],
+  [class^="text-white/"], [class*=" text-white/"]
+) { color: var(--tb-muted); }
+.tool-bench-body.tool-bench-body :is(
+  [class^="text-zinc-100"], [class*=" text-zinc-100"],
+  [class^="text-zinc-200"], [class*=" text-zinc-200"],
+  [class^="text-zinc-300"], [class*=" text-zinc-300"],
+  [class^="text-gray-100"], [class*=" text-gray-100"],
+  [class^="text-gray-200"], [class*=" text-gray-200"],
+  [class^="text-gray-300"], [class*=" text-gray-300"],
+  [class^="text-slate-100"], [class*=" text-slate-100"],
+  [class^="text-slate-200"], [class*=" text-slate-200"],
+  [class^="text-slate-300"], [class*=" text-slate-300"],
+  [class^="text-neutral-100"], [class*=" text-neutral-100"],
+  [class^="text-neutral-200"], [class*=" text-neutral-200"],
+  [class^="text-neutral-300"], [class*=" text-neutral-300"],
+  [class^="text-stone-100"], [class*=" text-stone-100"],
+  [class^="text-stone-200"], [class*=" text-stone-200"],
+  [class^="text-stone-300"], [class*=" text-stone-300"],
+  [class^="text-lattice-text"], [class*=" text-lattice-text"],
+  [class~="text-white"], .input-lattice, input, select, textarea
+) { color: var(--tb-ink); }
+
+/* Meaning: danger, caution, good news and everything else (the host accent) */
+.tool-bench-body.tool-bench-body :is(
+  [class^="text-red-"], [class*=" text-red-"],
+  [class^="text-rose-"], [class*=" text-rose-"]
+) { color: color-mix(in srgb, #c62828 48%, var(--tb-ink)); }
+.tool-bench-body.tool-bench-body :is(
+  [class^="border-red-"], [class*=" border-red-"],
+  [class^="border-rose-"], [class*=" border-rose-"]
+) { border-color: color-mix(in srgb, #c62828 45%, var(--tb-line)); }
+.tool-bench-body.tool-bench-body :is(
+  [class^="bg-red-"], [class*=" bg-red-"],
+  [class^="bg-rose-"], [class*=" bg-rose-"]
+) { background-color: color-mix(in srgb, #c62828 12%, var(--tb-card)); }
+.tool-bench-body.tool-bench-body :is(
+  [class^="text-amber-"], [class*=" text-amber-"],
+  [class^="text-yellow-"], [class*=" text-yellow-"],
+  [class^="text-orange-"], [class*=" text-orange-"],
+  [class^="text-neon-yellow"], [class*=" text-neon-yellow"]
+) { color: color-mix(in srgb, #b26a00 48%, var(--tb-ink)); }
+.tool-bench-body.tool-bench-body :is(
+  [class^="border-amber-"], [class*=" border-amber-"],
+  [class^="border-yellow-"], [class*=" border-yellow-"],
+  [class^="border-orange-"], [class*=" border-orange-"],
+  [class^="border-neon-yellow"], [class*=" border-neon-yellow"]
+) { border-color: color-mix(in srgb, #b26a00 45%, var(--tb-line)); }
+.tool-bench-body.tool-bench-body :is(
+  [class^="bg-amber-"], [class*=" bg-amber-"],
+  [class^="bg-yellow-"], [class*=" bg-yellow-"],
+  [class^="bg-orange-"], [class*=" bg-orange-"],
+  [class^="bg-neon-yellow"], [class*=" bg-neon-yellow"]
+) { background-color: color-mix(in srgb, #b26a00 12%, var(--tb-card)); }
+.tool-bench-body.tool-bench-body :is(
+  [class^="text-emerald-"], [class*=" text-emerald-"],
+  [class^="text-green-"], [class*=" text-green-"],
+  [class^="text-lime-"], [class*=" text-lime-"],
+  [class^="text-teal-"], [class*=" text-teal-"],
+  [class^="text-neon-green"], [class*=" text-neon-green"]
+) { color: color-mix(in srgb, #1f7a45 48%, var(--tb-ink)); }
+.tool-bench-body.tool-bench-body :is(
+  [class^="border-emerald-"], [class*=" border-emerald-"],
+  [class^="border-green-"], [class*=" border-green-"],
+  [class^="border-lime-"], [class*=" border-lime-"],
+  [class^="border-teal-"], [class*=" border-teal-"],
+  [class^="border-neon-green"], [class*=" border-neon-green"]
+) { border-color: color-mix(in srgb, #1f7a45 45%, var(--tb-line)); }
+.tool-bench-body.tool-bench-body :is(
+  [class^="bg-emerald-"], [class*=" bg-emerald-"],
+  [class^="bg-green-"], [class*=" bg-green-"],
+  [class^="bg-lime-"], [class*=" bg-lime-"],
+  [class^="bg-teal-"], [class*=" bg-teal-"],
+  [class^="bg-neon-green"], [class*=" bg-neon-green"]
+) { background-color: color-mix(in srgb, #1f7a45 12%, var(--tb-card)); }
+.tool-bench-body.tool-bench-body :is(
+  [class^="text-cyan-"], [class*=" text-cyan-"],
+  [class^="text-sky-"], [class*=" text-sky-"],
+  [class^="text-blue-"], [class*=" text-blue-"],
+  [class^="text-indigo-"], [class*=" text-indigo-"],
+  [class^="text-violet-"], [class*=" text-violet-"],
+  [class^="text-purple-"], [class*=" text-purple-"],
+  [class^="text-fuchsia-"], [class*=" text-fuchsia-"],
+  [class^="text-pink-"], [class*=" text-pink-"],
+  [class^="text-neon-cyan"], [class*=" text-neon-cyan"],
+  [class^="text-neon-blue"], [class*=" text-neon-blue"],
+  [class^="text-neon-purple"], [class*=" text-neon-purple"],
+  [class^="text-neon-pink"], [class*=" text-neon-pink"]
+) { color: color-mix(in srgb, var(--tb-accent) 46%, var(--tb-ink)); }
+.tool-bench-body.tool-bench-body :is(
+  [class^="border-cyan-"], [class*=" border-cyan-"],
+  [class^="border-sky-"], [class*=" border-sky-"],
+  [class^="border-blue-"], [class*=" border-blue-"],
+  [class^="border-indigo-"], [class*=" border-indigo-"],
+  [class^="border-violet-"], [class*=" border-violet-"],
+  [class^="border-purple-"], [class*=" border-purple-"],
+  [class^="border-fuchsia-"], [class*=" border-fuchsia-"],
+  [class^="border-pink-"], [class*=" border-pink-"],
+  [class^="border-neon-cyan"], [class*=" border-neon-cyan"],
+  [class^="border-neon-blue"], [class*=" border-neon-blue"],
+  [class^="border-neon-purple"], [class*=" border-neon-purple"],
+  [class^="border-neon-pink"], [class*=" border-neon-pink"]
+) { border-color: color-mix(in srgb, var(--tb-accent) 45%, var(--tb-line)); }
+.tool-bench-body.tool-bench-body :is(
+  [class^="bg-cyan-"], [class*=" bg-cyan-"],
+  [class^="bg-sky-"], [class*=" bg-sky-"],
+  [class^="bg-blue-"], [class*=" bg-blue-"],
+  [class^="bg-indigo-"], [class*=" bg-indigo-"],
+  [class^="bg-violet-"], [class*=" bg-violet-"],
+  [class^="bg-purple-"], [class*=" bg-purple-"],
+  [class^="bg-fuchsia-"], [class*=" bg-fuchsia-"],
+  [class^="bg-pink-"], [class*=" bg-pink-"],
+  [class^="bg-neon-cyan"], [class*=" bg-neon-cyan"],
+  [class^="bg-neon-blue"], [class*=" bg-neon-blue"],
+  [class^="bg-neon-purple"], [class*=" bg-neon-purple"],
+  [class^="bg-neon-pink"], [class*=" bg-neon-pink"]
+) { background-color: color-mix(in srgb, var(--tb-accent) 12%, var(--tb-card)); }
+
+/* Hover: the old screens darken on hover; here a light wash of the host ink */
+.tool-bench-body.tool-bench-body :is(
+  [class*="hover:bg-zinc-"], [class*="hover:bg-gray-"], [class*="hover:bg-slate-"], [class*="hover:bg-neutral-"], [class*="hover:bg-stone-"], [class*="hover:bg-lattice-"], [class*="hover:bg-white"], [class*="hover:bg-black"]
+):where(:hover) { background-color: color-mix(in srgb, var(--tb-ink) 10%, var(--tb-card)); }
+.tool-bench-body.tool-bench-body :is(
+  [class*="hover:text-zinc-"], [class*="hover:text-gray-"], [class*="hover:text-slate-"], [class*="hover:text-neutral-"], [class*="hover:text-stone-"], [class*="hover:text-lattice-"], [class*="hover:text-white"], [class*="hover:text-neon-"]
+):where(:hover) { color: var(--tb-ink); }
+.tool-bench-body.tool-bench-body :is([class*="hover:text-red-"], [class*="hover:text-rose-"]):where(:hover) { color: color-mix(in srgb, #c62828 48%, var(--tb-ink)); }
+/* Filled buttons and bars: one accent, readable words */
+.tool-bench-body.tool-bench-body :is(
+  [class~="bg-red-400"], [class~="bg-red-500"], [class~="bg-red-600"], [class~="bg-red-700"], [class~="bg-rose-400"], [class~="bg-rose-500"], [class~="bg-rose-600"], [class~="bg-rose-700"], [class~="bg-amber-400"], [class~="bg-amber-500"], [class~="bg-amber-600"], [class~="bg-amber-700"], [class~="bg-yellow-400"], [class~="bg-yellow-500"], [class~="bg-yellow-600"], [class~="bg-yellow-700"], [class~="bg-orange-400"], [class~="bg-orange-500"], [class~="bg-orange-600"], [class~="bg-orange-700"], [class~="bg-emerald-400"], [class~="bg-emerald-500"], [class~="bg-emerald-600"], [class~="bg-emerald-700"], [class~="bg-green-400"], [class~="bg-green-500"], [class~="bg-green-600"], [class~="bg-green-700"], [class~="bg-lime-400"], [class~="bg-lime-500"], [class~="bg-lime-600"], [class~="bg-lime-700"], [class~="bg-teal-400"], [class~="bg-teal-500"], [class~="bg-teal-600"], [class~="bg-teal-700"], [class~="bg-cyan-400"], [class~="bg-cyan-500"], [class~="bg-cyan-600"], [class~="bg-cyan-700"], [class~="bg-sky-400"], [class~="bg-sky-500"], [class~="bg-sky-600"], [class~="bg-sky-700"], [class~="bg-blue-400"], [class~="bg-blue-500"], [class~="bg-blue-600"], [class~="bg-blue-700"], [class~="bg-indigo-400"], [class~="bg-indigo-500"], [class~="bg-indigo-600"], [class~="bg-indigo-700"], [class~="bg-violet-400"], [class~="bg-violet-500"], [class~="bg-violet-600"], [class~="bg-violet-700"], [class~="bg-purple-400"], [class~="bg-purple-500"], [class~="bg-purple-600"], [class~="bg-purple-700"], [class~="bg-fuchsia-400"], [class~="bg-fuchsia-500"], [class~="bg-fuchsia-600"], [class~="bg-fuchsia-700"], [class~="bg-pink-400"], [class~="bg-pink-500"], [class~="bg-pink-600"], [class~="bg-pink-700"], [class~="bg-neon-cyan"], [class~="bg-neon-blue"], [class~="bg-neon-purple"], [class~="bg-neon-pink"], [class~="bg-neon-green"]
+) { background-color: var(--tb-accent); }
+.tool-bench-body.tool-bench-body :is(button, a):is(
+  [class~="bg-red-400"], [class~="bg-red-500"], [class~="bg-red-600"], [class~="bg-red-700"], [class~="bg-rose-400"], [class~="bg-rose-500"], [class~="bg-rose-600"], [class~="bg-rose-700"], [class~="bg-amber-400"], [class~="bg-amber-500"], [class~="bg-amber-600"], [class~="bg-amber-700"], [class~="bg-yellow-400"], [class~="bg-yellow-500"], [class~="bg-yellow-600"], [class~="bg-yellow-700"], [class~="bg-orange-400"], [class~="bg-orange-500"], [class~="bg-orange-600"], [class~="bg-orange-700"], [class~="bg-emerald-400"], [class~="bg-emerald-500"], [class~="bg-emerald-600"], [class~="bg-emerald-700"], [class~="bg-green-400"], [class~="bg-green-500"], [class~="bg-green-600"], [class~="bg-green-700"], [class~="bg-lime-400"], [class~="bg-lime-500"], [class~="bg-lime-600"], [class~="bg-lime-700"], [class~="bg-teal-400"], [class~="bg-teal-500"], [class~="bg-teal-600"], [class~="bg-teal-700"], [class~="bg-cyan-400"], [class~="bg-cyan-500"], [class~="bg-cyan-600"], [class~="bg-cyan-700"], [class~="bg-sky-400"], [class~="bg-sky-500"], [class~="bg-sky-600"], [class~="bg-sky-700"], [class~="bg-blue-400"], [class~="bg-blue-500"], [class~="bg-blue-600"], [class~="bg-blue-700"], [class~="bg-indigo-400"], [class~="bg-indigo-500"], [class~="bg-indigo-600"], [class~="bg-indigo-700"], [class~="bg-violet-400"], [class~="bg-violet-500"], [class~="bg-violet-600"], [class~="bg-violet-700"], [class~="bg-purple-400"], [class~="bg-purple-500"], [class~="bg-purple-600"], [class~="bg-purple-700"], [class~="bg-fuchsia-400"], [class~="bg-fuchsia-500"], [class~="bg-fuchsia-600"], [class~="bg-fuchsia-700"], [class~="bg-pink-400"], [class~="bg-pink-500"], [class~="bg-pink-600"], [class~="bg-pink-700"], [class~="bg-neon-cyan"], [class~="bg-neon-blue"], [class~="bg-neon-purple"], [class~="bg-neon-pink"], [class~="bg-neon-green"]
+), .tool-bench-body.tool-bench-body :is(button, a):is(
+  [class~="bg-red-400"], [class~="bg-red-500"], [class~="bg-red-600"], [class~="bg-red-700"], [class~="bg-rose-400"], [class~="bg-rose-500"], [class~="bg-rose-600"], [class~="bg-rose-700"], [class~="bg-amber-400"], [class~="bg-amber-500"], [class~="bg-amber-600"], [class~="bg-amber-700"], [class~="bg-yellow-400"], [class~="bg-yellow-500"], [class~="bg-yellow-600"], [class~="bg-yellow-700"], [class~="bg-orange-400"], [class~="bg-orange-500"], [class~="bg-orange-600"], [class~="bg-orange-700"], [class~="bg-emerald-400"], [class~="bg-emerald-500"], [class~="bg-emerald-600"], [class~="bg-emerald-700"], [class~="bg-green-400"], [class~="bg-green-500"], [class~="bg-green-600"], [class~="bg-green-700"], [class~="bg-lime-400"], [class~="bg-lime-500"], [class~="bg-lime-600"], [class~="bg-lime-700"], [class~="bg-teal-400"], [class~="bg-teal-500"], [class~="bg-teal-600"], [class~="bg-teal-700"], [class~="bg-cyan-400"], [class~="bg-cyan-500"], [class~="bg-cyan-600"], [class~="bg-cyan-700"], [class~="bg-sky-400"], [class~="bg-sky-500"], [class~="bg-sky-600"], [class~="bg-sky-700"], [class~="bg-blue-400"], [class~="bg-blue-500"], [class~="bg-blue-600"], [class~="bg-blue-700"], [class~="bg-indigo-400"], [class~="bg-indigo-500"], [class~="bg-indigo-600"], [class~="bg-indigo-700"], [class~="bg-violet-400"], [class~="bg-violet-500"], [class~="bg-violet-600"], [class~="bg-violet-700"], [class~="bg-purple-400"], [class~="bg-purple-500"], [class~="bg-purple-600"], [class~="bg-purple-700"], [class~="bg-fuchsia-400"], [class~="bg-fuchsia-500"], [class~="bg-fuchsia-600"], [class~="bg-fuchsia-700"], [class~="bg-pink-400"], [class~="bg-pink-500"], [class~="bg-pink-600"], [class~="bg-pink-700"], [class~="bg-neon-cyan"], [class~="bg-neon-blue"], [class~="bg-neon-purple"], [class~="bg-neon-pink"], [class~="bg-neon-green"]
+) * { color: var(--tb-on-accent); }
+.tool-bench-body.tool-bench-body :is([class~="bg-red-500"], [class~="bg-red-600"], [class~="bg-red-700"], [class~="bg-rose-500"], [class~="bg-rose-600"], [class~="bg-rose-700"]) { background-color: #b3261e; color: #fff; }
+.tool-bench-body.tool-bench-body :is(button, a):is([class~="bg-red-500"], [class~="bg-red-600"], [class~="bg-red-700"], [class~="bg-rose-500"], [class~="bg-rose-600"], [class~="bg-rose-700"]) { color: #fff; }
+.tool-bench-body.tool-bench-body :is(button, a):is([class~="bg-red-500"], [class~="bg-red-600"], [class~="bg-red-700"], [class~="bg-rose-500"], [class~="bg-rose-600"], [class~="bg-rose-700"]) * { color: #fff; }
+.tool-bench-body.tool-bench-body .btn-neon {
+  background-color: color-mix(in srgb, var(--tb-accent) 12%, var(--tb-card));
+  border-color: color-mix(in srgb, var(--tb-accent) 45%, var(--tb-line));
+  color: var(--tb-link);
+}
+.tool-bench-body.tool-bench-body ::placeholder { color: var(--tb-muted); opacity: 1; }
+/* Figures coloured inline for a dark screen: keep them readable on this one */
+.tool-bench-body.tool-bench-body [style^="color:"]:not([style*="background"], svg, svg *) { color: var(--tb-ink) !important; }
+/* Phones: loose rows of fields wrap; table-like rows keep their columns lined
+   up with their headings and scroll sideways together. */
+@media (max-width: 640px) {
+  .tool-bench-body.tool-bench-body .flex:has(> input, > select) { flex-wrap: wrap; }
+  .tool-bench-body.tool-bench-body .flex > :is(input, select) { min-width: 0; max-width: 100%; }
+  .tool-bench-body.tool-bench-body .grid[class*="grid-cols-[1fr_"][class*="px_"] { min-width: 30rem; }
+}

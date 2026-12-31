@@ -36,7 +36,9 @@ describe("DBX-2: credential vault", () => {
     const r = await run("connection-create", CTX, { name: "Vault", engine: "postgresql", host: "db.example.com", port: 5432, username: "svc", password: SECRET });
     assert.equal(r.ok, true, JSON.stringify(r));
     assert.equal(r.result.connection.hasPassword, true);
-    assert.equal(r.result.connection.port, 5432);
+    assert.equal("port" in r.result.connection, false, "summary masked: port never shown");
+    assert.equal("host" in r.result.connection, false);
+    assert.equal("username" in r.result.connection, false);
     assert.equal("password" in r.result.connection, false);
     assert.equal("passwordEnc" in r.result.connection, false);
     const raw = JSON.stringify(globalThis._concordSTATE, (k, v) => (v instanceof Map ? [...v] : v));
@@ -67,7 +69,7 @@ describe("DBX-2: credential vault", () => {
     const r = await run("connection-create", CTX, { name: "NoPass", engine: "postgresql", host: "db.example.com" });
     assert.equal(r.ok, true, JSON.stringify(r));
     assert.equal(r.result.connection.hasPassword, false);
-    assert.equal(r.result.connection.port, null);
+    assert.equal("port" in r.result.connection, false, "summary masked: port never shown");
     assert.equal(storedConn("u-dbx2", r.result.connection.id).passwordEnc, null);
   });
 
@@ -105,7 +107,7 @@ describe("DBX-2: credential vault", () => {
     }
     const ok = await run("connection-create", CTX, { name: "GoodPort", port: "5433" });
     assert.equal(ok.ok, true, JSON.stringify(ok));
-    assert.equal(ok.result.connection.port, 5433);
+    assert.equal("port" in ok.result.connection, false, "summary masked: port never shown");
     const badUpdate = await run("connection-update", CTX, { id: ok.result.connection.id, port: 99999 });
     assert.equal(badUpdate.ok, false);
   });

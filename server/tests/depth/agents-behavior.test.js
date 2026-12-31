@@ -293,12 +293,12 @@ describe("agents — schedule/graph/thread lifecycle + templates + overview (sha
     assert.match(bad.result.error, /agentId required/);
   });
 
-  it("createSchedule coerces an unknown kind to interval", async () => {
+  it("createSchedule refuses an unknown kind (Figma50 strict, was coerce-to-interval)", async () => {
     const sched = await lensRun("agents", "createSchedule", {
       params: { agentId: "sg2", kind: "telepathy", spec: "5000" },
     }, ctx);
-    assert.equal(sched.result.schedule.kind, "interval"); // not in SCHEDULE_KINDS → default
-    assert.equal(sched.result.schedule.agentName, "sg2"); // falls back to agentId
+    assert.equal(sched.result.ok, false);
+    assert.match(sched.result.error, /Schedule kind must be one of/);
   });
 
   it("saveGraph → deleteGraph: deleting removes the graph from the list", async () => {
@@ -418,20 +418,13 @@ describe("agents — schedule/graph/thread lifecycle + templates + overview (sha
     assert.match(noNodes.result.error, /at least one node/);
   });
 
-  it("saveGraph drops edges that reference unknown nodes", async () => {
+  it("saveGraph refuses edges that reference unknown nodes (Figma50 strict, was drop)", async () => {
     const save = await lensRun("agents", "saveGraph", {
-      params: {
-        name: "Pruned",
-        nodes: [{ id: "x", label: "X", role: "orchestrator" }, { id: "y", label: "Y", role: "worker" }],
-        edges: [{ from: "x", to: "y" }, { from: "x", to: "ghost" }, { from: "nope", to: "y" }],
-      },
+      params: { name: "Ghost edge", nodes: [{ id: "n1", label: "Solo", role: "worker" }],
+        edges: [{ from: "n1", to: "ghost", label: "delegates" }] },
     }, ctx);
-    assert.equal(save.ok, true);
-    // Only the x→y edge survives the nodeIds filter.
-    assert.equal(save.result.graph.edges.length, 1);
-    assert.equal(save.result.graph.edges[0].from, "x");
-    assert.equal(save.result.graph.edges[0].to, "y");
-    assert.equal(save.result.graph.edges[0].label, "delegates"); // default label applied
+    assert.equal(save.result.ok, false);
+    assert.match(save.result.error, /not in this team/);
   });
 
   it("saveGraph with an existing id updates in place (preserves createdAt, keeps one row)", async () => {

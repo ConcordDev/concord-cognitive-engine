@@ -41,24 +41,25 @@ afterEach(() => {
 });
 
 describe("government service-error surfacing (key-sweep)", () => {
-  it("bills-list surfaces Congress's own error message", async () => {
+  it("bills-list refusal is plain with status, upstream message not echoed", async () => {
     process.env.CONGRESS_GOV_API_KEY = "test-key-not-real";
     globalThis.fetch = async () => CONGRESS_403;
     const r = await call("bills-list", {});
     assert.equal(r.ok, false);
-    assert.match(String(r.error || ""), /API key invalid or inactive/);
-    assert.match(String(r.error || ""), /403/);
+    assert.doesNotMatch(String(r.error || ""), /API key invalid or inactive/);
+    assert.match(String(r.error || ""), /refused by congress\.gov \(HTTP 403\)/);
   });
 
-  it("representatives-find surfaces Congress's own error message", async () => {
+  it("representatives-find refusal is plain with status, upstream message not echoed", async () => {
     process.env.CONGRESS_GOV_API_KEY = "test-key-not-real";
     globalThis.fetch = async () => CONGRESS_403;
     const r = await call("representatives-find", { state: "NY" });
     assert.equal(r.ok, false);
-    assert.match(String(r.error || ""), /API key invalid or inactive/);
+    assert.doesNotMatch(String(r.error || ""), /API key invalid or inactive/);
+    assert.match(String(r.error || ""), /refused by congress\.gov \(HTTP 403\)/);
   });
 
-  it("open-data-search names a gateway refusal as a refusal, in the gateway's words", async () => {
+  it("open-data-search names a gateway refusal plainly, gateway words not echoed", async () => {
     process.env.DATA_GOV_API_KEY = "test-key-not-real";
     __setPublicFetchTestTransport(async () => ({
       ok: false, status: 403,
@@ -68,8 +69,8 @@ describe("government service-error surfacing (key-sweep)", () => {
     const r = await call("open-data-search", { query: "bridge loads" });
     const inner = r.result ?? r;
     assert.equal(inner.ok, false);
-    assert.match(String(inner.error || ""), /refused by data\.gov/);
-    assert.match(String(inner.error || ""), /API_KEY_INVALID from gateway/);
+    assert.match(String(inner.error || ""), /refused by data\.gov \(HTTP 403\)/);
+    assert.doesNotMatch(String(inner.error || ""), /API_KEY_INVALID from gateway/);
     assert.doesNotMatch(String(inner.error || ""), /could not reach/);
   });
 });

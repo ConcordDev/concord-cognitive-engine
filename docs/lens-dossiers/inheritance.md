@@ -40,4 +40,53 @@ Nine tabs: **Overview** · **Beneficiaries** · **Will & Directives** · **Asset
 - The beneficiary form's silent gate (Add does nothing, with no message, until Share % is filled) is the one rough edge found in the core flow — the form knows what's missing and could say so; every other field reads optional by its label, so the user has no way to guess it's the share.
 - The nine-tab strip is a lot of near-equal labels; the Overview's "start planning" trio (beneficiary / will / asset) is a good guided entry that the tab order doesn't mirror.
 - The Intestacy Reference's honesty about being a subset ("not full 50") is exactly right for legal reference content and worth keeping verbatim in any redesign.
-- No visual decisions are made here — look and feel are owner's call.
+- No visual decisions are made here — look and feel are maintainer call.
+
+## 8. Estate Box redesign (2026-12-23, local only — PR held)
+Approved look: The Estate Box (2026-12-22). Rooms Estate · Wishes · Executors · Assets · Timeline once; walnut archival box, brass holders, cream cards, deep navy, muted teal sole "Add document". Four lanes Gathered · Needs a check · Signed and recorded · Stored safely, one document one state (server transitions), lane counts reconcile to document total, missing slots separate and never counted in lanes, "+N more — search to narrow" exact. Record only: no values/prices/payment/transfer/advice; amount-like fields never read into box records; generic (shell) export sanitized on the same basis as the box export — no values, no will/wishes bodies, no beneficiary/executor names, no contacts (provider row only; raw state leg excluded via the lens-export seam, AUDIT-2 pass 3). Plain note: own record, not legal advice, nothing moves or is paid; recording wishes/executors is not a will, appoints nobody, transfers nothing. "Signed" = user-recorded date (signature not verified); "stored safely" = user-stated place (not Concord custody). Assets aggregate counts only, labelled a different aggregate from documents. Executors aggregate in rail, names owner-only in room, contacts masked and excluded from export. Wishes version stamped only when recorded; body owner-only, absent from overview/export; legacy will versions kept as metadata. Beneficiaries, notices and the cited intestacy reference are preserved inside Executors/Timeline. Calendar review reminder server-confirmed + deduped, otherwise record-only stated. Sealed-envelope summary metadata read if present on base (Death Insurance PR unmerged at build time — link-only labelled, sealed text never transfers).
+Unsurfaced while money is off: heir-slot market, locks/escrow, designation-notify sending, discussion. Held shared-file item: manifest still labels this "NPC Inheritance Market" with browse/lock_heir actions — not touched per app-files-only scope; rename/tier for Home/PR pass. No new font (system serif), so no tests/setup.ts change.
+
+## 9. Figma refinement (2026-12-26, pilot 1/50, local only)
+Archetype: **Records & Readiness** (new — pilot finding: Finance implies
+values/money, Health implies clinical records, Administration implies org
+permissions; none alone fits calm personal estate readiness). Combines
+records/timeline + governance-lite + gentle task next-step. Figma file
+"Concord Lens Archive Refinement", section "01 Inheritance — Estate Box"
+(desktop 1440, mobile 390, states/purpose acceptance; illustrative layout
+data labelled, never product data). Refinements over archive build: one sole
+"Add document" (duplicate removed, pinned), contextual "Do this next",
+rooms one scrollable row at 390, brass-plaque lanes + walnut grain/depth,
+amber needs-check chips, circular wishes stamp with "Not a will. No legal
+effect.", selected-document Close, ≥40px targets + focus rings, rail
+timeline last 3. Record only, not legal advice/not a will unchanged.
+Classification: Identity/Completeness/Depth/Trust/Independence — builder
+evidence in handoff; independent auditor grades, builder does not self-grade.
+AUDIT-1 send-back fixes (pass 2, 2026-12-26): document updates validate
+before mutating (refusal changes nothing); executor contacts masked on
+every legacy surface and owner-confirmed is never recorded as the other
+person's consent (consent only from a recorded response); lens refusals
+render in words inline with no raw-code shell toast; review date changes
+move the existing Calendar event (delete+create fallback, refusal if the
+old event cannot be removed — never an orphan); timeline is real recorded
+events only (no synthetic review duplicate); impossible dates
+(e.g. 2026-02-31) refused; generic export provider matches the box basis
+(box data counts, beneficiary/executor names + contacts + wishes text
+withheld). Pins: server honesty 18, frontend 9; live walk 23/23 incl.
+Calendar event count asserted via events-search and fresh-load 390.
+AUDIT-2 send-back fixes (pass 3, 2026-12-26): consent writing is
+authenticated — respond_executor_consent records only when the actor is
+the invited executor (actor == executorUserId); owner/stranger refused,
+no invited user id means no consent can be recorded (owner note stays
+boxStatus). Named residual: a seeded legacy executor already carrying
+consentStatus "accepted" with no respondedAt/boxStatus still reads
+accepted (indistinguishable from real pre-box consent; no current write
+path manufactures it). Generic export truth through the FULL collector:
+the shared lens-export seam (named shared-file exception,
+server/lib/lens-export.js) lets a provider exclude or sanitize the raw
+state leg — inheritance excludes it, so shell Export carries only the
+sanitized provider row (no raw inheritanceEstates/inheritanceNotices:
+no contacts, wishes/will bodies, shares, values or beneficiary names);
+seam is generic/opt-in for the other 49, throwing sanitizer fails
+closed. Held P3s from AUDIT-2: reminder stuck if the Calendar event was
+deleted externally (honest refusal, record must be cleared);
+delete-ok/create-fail reminder loss stated record-only.

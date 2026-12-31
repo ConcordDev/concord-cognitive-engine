@@ -26,7 +26,7 @@ describe("FIX-emergency-services-001 drive — unit-delete contract", () => {
     let list = await call("unit-list", u1, {});
     assert.equal(list.result.units.length, 1, "the refused unit stays on the roster");
 
-    const b = await call("unit-add", u1, { name: "qa-unit-c", kind: "engine" });
+    const b = await call("unit-add", u1, { name: "qa-unit-c", kind: "fire_engine" }); // a recognised kind
     const idC = b.result.unit.id;
     const gone = await call("unit-delete", u1, { id: idC });
     assert.equal(gone.ok, true);

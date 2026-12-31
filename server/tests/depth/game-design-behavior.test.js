@@ -152,8 +152,12 @@ describe("game-design — games, GDD, dashboard", () => {
     assert.equal(parsed.game.title, "Starfall");
   });
 
-  it("game-update edits fields, keeps title on blank, clears pitch to null", async () => {
-    const r = await lensRun("game-design", "game-update", { params: { id: gameId, title: "  ", genre: "roguelike", pitch: "A tiny epic" } }, ctx);
+  it("game-update edits fields, refuses a blank title, clears pitch to null", async () => {
+    // lens16 strict: a blank title is refused in words, never silently kept.
+    const blank = await lensRun("game-design", "game-update", { params: { id: gameId, title: "  " } }, ctx);
+    assert.equal(blank.ok, false);
+    assert.match(String(blank.message), /Game title required/);
+    const r = await lensRun("game-design", "game-update", { params: { id: gameId, genre: "roguelike", pitch: "A tiny epic" } }, ctx);
     assert.equal(r.ok, true);
     assert.equal(r.result.game.title, "Starfall");
     assert.equal(r.result.game.genre, "roguelike");
@@ -197,14 +201,25 @@ describe("game-design — mechanics and entities", () => {
   before(async () => {
     ctx = await depthCtx("q63-gd-mech-ent");
     gameId = await seedGame(ctx, "Mech Bay");
-    const m = await lensRun("game-design", "mechanic-add", { params: { gameId, name: "Wall Run", category: "bogus" } }, ctx);
+    // lens16 strict: an unknown category is refused, never re-bucketed.
+    const bogus = await lensRun("game-design", "mechanic-add", { params: { gameId, name: "Wall Run", category: "bogus" } }, ctx);
+    assert.equal(bogus.ok, false);
+    assert.match(String(bogus.message), /Mechanic category must be one of/);
+    const m = await lensRun("game-design", "mechanic-add", { params: { gameId, name: "Wall Run", category: "core" } }, ctx);
     mechId = m.result.mechanic.id;
-    assert.equal(m.result.mechanic.category, "core"); // invalid category falls back
-    const e = await seedEntity(ctx, gameId, { kind: "bogus", health: 10.6, damage: 3.4 });
+    assert.equal(m.result.mechanic.category, "core");
+    // lens16 strict: an unknown kind is refused, never re-bucketed.
+    const bogusKind = await lensRun("game-design", "entity-add", { params: { gameId, name: "Goblin", kind: "bogus" } }, ctx);
+    assert.equal(bogusKind.ok, false);
+    // lens16 strict: fractional stats are refused, never rounded.
+    const fractional = await lensRun("game-design", "entity-add", { params: { gameId, name: "Goblin", kind: "enemy", health: 10.6 } }, ctx);
+    assert.equal(fractional.ok, false);
+    assert.match(String(fractional.message), /whole number/);
+    const e = await seedEntity(ctx, gameId, { kind: "enemy", health: 11, damage: 3 });
     entId = e.id;
-    assert.equal(e.kind, "enemy"); // invalid kind falls back
-    assert.equal(e.health, 11); // rounded
-    assert.equal(e.damage, 3); // rounded
+    assert.equal(e.kind, "enemy");
+    assert.equal(e.health, 11);
+    assert.equal(e.damage, 3);
   });
 
   it("entity-add refuses negative stats at the input schema, before the handler's clamp", async () => {
@@ -388,7 +403,7 @@ describe("game-design — enums and loops", () => {
     const loopId = loop.result.loop.id;
     const noLabel = await lensRun("game-design", "loop-step-add", { params: { loopId, label: " " } }, ctx);
     assert.equal(noLabel.ok, false);
-    assert.equal(noLabel.error, "step label required");
+    assert.match(String(noLabel.message), /Step label required/);
     const step = await lensRun("game-design", "loop-step-add", { params: { loopId, label: "Sell crops", delta: 5, resource: "gold" } }, ctx);
     assert.equal(step.ok, true);
     assert.equal(step.result.step.delta, 5);

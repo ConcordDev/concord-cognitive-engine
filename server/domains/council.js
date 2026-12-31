@@ -218,6 +218,15 @@ export default function registerCouncilActions(registerLensAction) {
   function cList(map, _userId) {
     return cShared(map);
   }
+  // Strict write validation: no coercion. A number where words belong,
+  // an unknown enum, or a junk date refuses the whole write.
+  function cBad(message) { return { ok: false, error: "invalid_input", message }; }
+  function cStr(v, max = 2000) { return typeof v === "string" && v.length <= max ? v : null; }
+  function cDate(v) {
+    if (typeof v !== "string" || !v.trim()) return null;
+    const t = Date.parse(v);
+    return Number.isFinite(t) ? new Date(t).toISOString() : null;
+  }
   function cOneOf(value, allowed, fallback) {
     const v = String(value || "");
     return allowed.includes(v) ? v : fallback;
@@ -327,7 +336,9 @@ export default function registerCouncilActions(registerLensAction) {
       eligible: q.eligible,
       votesCast: q.votesCast,
       quorumMet: q.quorumMet,
-      tally: q.tally,
+      // Secret ballot: stacks exist only after close. While a poll is
+      // open every projection carries counts/quorum, never a running tally.
+      tally: ["decided", "rejected", "implemented"].includes(proposal.status) ? q.tally : null,
       discussion: Array.isArray(proposal.discussion) ? proposal.discussion : [],
       amendments: Array.isArray(proposal.amendments) ? proposal.amendments : [],
       tags: Array.isArray(proposal.tags) ? proposal.tags : [],
@@ -380,6 +391,37 @@ export default function registerCouncilActions(registerLensAction) {
       return { ok: false, error: "forbidden" };
     }
     return null;
+  }
+  const C_CLOSED_STATUSES = ["decided", "rejected", "implemented"];
+  // Account ids never leave through list projections (AUDIT-21).
+  function cStripIds(value) {
+    if (Array.isArray(value)) return value.map(cStripIds);
+    if (value && typeof value === "object") {
+      const out = {};
+      for (const [k, v] of Object.entries(value)) {
+        if (["authorId", "userId", "organizerId"].includes(k)) continue;
+        out[k] = cStripIds(v);
+      }
+      return out;
+    }
+    return value;
+  }
+  function cBallotCount(proposal) {
+    return proposal?.voters && typeof proposal.voters === "object" && !Array.isArray(proposal.voters)
+      ? Object.keys(proposal.voters).length : 0;
+  }
+  // An attendee binds to a member account, never to a display name
+  // (AUDIT-21): a stored userId wins; a legacy name-only attendee
+  // binds only when exactly one member carries that name. Ambiguous
+  // or guest attendees stay unbound and are organiser-recorded.
+  function cAttendeeUserId(s, attendee) {
+    if (attendee && typeof attendee.userId === "string" && attendee.userId) return attendee.userId;
+    const name = String(attendee?.name || "").trim().toLowerCase();
+    if (!name) return null;
+    const matches = cShared(s.members).filter((m) => m
+      && String(m.name || "").trim().toLowerCase() === name);
+    if (matches.length !== 1) return null;
+    return matches[0].userId || matches[0].id || null;
   }
   function cNextId(prefix) {
     return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
@@ -457,40 +499,47 @@ export default function registerCouncilActions(registerLensAction) {
       });
     }
     return rows;
-  });
+  }, { excludeStateLeg: true });
 
   // ── Meetings: agenda builder + scheduling + attendance/RSVP ──
 
   registerLensAction("council", "meeting-list", (ctx, _a, _p = {}) => {
     const s = getCouncilState();
     if (!s) return { ok: false, error: "STATE unavailable" };
-    const list = cList(s.meetings, cUid(ctx)).slice()
-      .sort((a, b) => String(b.scheduledAt || "").localeCompare(String(a.scheduledAt || "")));
-    return { ok: true, result: { meetings: list, total: list.length } };
+    // Signed-out viewers get no council records (AUDIT-21).
+    if (!cUser(ctx)) return { ok: true, result: { meetings: [], total: 0, signedIn: false } };
+    const list = cStripIds(cList(s.meetings, cUid(ctx)).slice()
+      .sort((a, b) => String(b.scheduledAt || "").localeCompare(String(a.scheduledAt || ""))));
+    return { ok: true, result: { meetings: list, total: list.length, signedIn: true } };
   });
 
   registerLensAction("council", "meeting-create", (ctx, _a, params = {}) => {
     const s = getCouncilState();
     if (!s) return { ok: false, error: "STATE unavailable" };
-    const title = String(params.title || "").trim();
-    if (!title) return { ok: false, error: "title required" };
-    const scheduledAt = String(params.scheduledAt || "").trim();
-    if (!scheduledAt) return { ok: false, error: "scheduledAt required" };
-    const quorumThreshold = Math.max(0, parseInt(params.quorumThreshold) || 0);
+    const gate = cNeedUser(ctx); if (gate) return gate;
+    if (!cIsMember(s, cUser(ctx))) return { ok: false, error: "not_eligible", message: "Join the council to schedule a meeting — membership is explicit." };
+    const title = cStr(params.title, 200)?.trim();
+    if (!title) return cBad("Give the meeting a title (words, not a number).");
+    const scheduledAt = cDate(params.scheduledAt);
+    if (!scheduledAt) return cBad("Give the meeting a readable date and time.");
+    const location = params.location === undefined ? "" : cStr(params.location, 200)?.trim();
+    if (location === null || location === undefined) return cBad("Location must be words.");
+    const description = params.description === undefined ? "" : cStr(params.description, 2000)?.trim();
+    if (description === null || description === undefined) return cBad("Description must be words.");
+    let quorumThreshold = 1;
+    if (params.quorumThreshold !== undefined) {
+      if (!Number.isInteger(params.quorumThreshold) || params.quorumThreshold < 1 || params.quorumThreshold > 100000) {
+        return cBad("Quorum threshold is a whole number of at least 1 — zero is never quorum.");
+      }
+      quorumThreshold = params.quorumThreshold;
+    }
+    const existing = cShared(s.meetings).find((m) => m && m.authorId === cUser(ctx)
+      && m.title === title && cDate(m.scheduledAt) === scheduledAt);
+    if (existing) return { ok: true, result: { meeting: existing, deduped: true } };
     const meeting = {
-      id: cNextId("mtg"),
-      title,
-      authorId: cUid(ctx),
-      scheduledAt,
-      location: String(params.location || "").trim(),
-      description: String(params.description || "").trim(),
-      status: "scheduled", // scheduled | in_progress | concluded | cancelled
-      quorumThreshold,
-      agenda: [],     // [{ id, topic, presenter, durationMin, order, status }]
-      attendees: [],  // [{ id, name, role, rsvp, present }]
-      packet: [],     // [{ id, name, url, kind, addedAt }]
-      createdAt: cNow(),
-      updatedAt: cNow(),
+      id: cNextId("mtg"), title, authorId: cUser(ctx), scheduledAt, location, description,
+      status: "scheduled", quorumThreshold, agenda: [], attendees: [], packet: [],
+      createdAt: cNow(), updatedAt: cNow(),
     };
     cList(s.meetings, cUid(ctx)).push(meeting);
     cSave();
@@ -507,12 +556,22 @@ export default function registerCouncilActions(registerLensAction) {
     const m = findMeeting(s, cUid(ctx), params.id);
     if (!m) return { ok: false, error: "meeting not found" };
     { const g = cManageGate(ctx, m); if (g) return g; }
-    for (const k of ["title", "scheduledAt", "location", "description", "status"]) {
-      if (params[k] !== undefined) m[k] = typeof params[k] === "string" ? params[k] : m[k];
+    // Strict + atomic: validate all, then apply (lens 21).
+    const next = {};
+    if (params.title !== undefined) { const t = cStr(params.title, 200)?.trim(); if (!t) return cBad("Give the meeting a title."); next.title = t; }
+    if (params.scheduledAt !== undefined) { const d = cDate(params.scheduledAt); if (!d) return cBad("Give the meeting a readable date and time."); next.scheduledAt = d; }
+    for (const k of ["location", "description"]) {
+      if (params[k] !== undefined) { if (cStr(params[k], 2000) === null) return cBad(`${k} must be words.`); next[k] = params[k]; }
+    }
+    if (params.status !== undefined) {
+      if (!["scheduled", "in_progress", "concluded", "cancelled"].includes(params.status)) return cBad("Choose a meeting status from the list.");
+      next.status = params.status;
     }
     if (params.quorumThreshold !== undefined) {
-      m.quorumThreshold = Math.max(0, parseInt(params.quorumThreshold) || 0);
+      if (!Number.isInteger(params.quorumThreshold) || params.quorumThreshold < 1) return cBad("Quorum threshold is a whole number of at least 1.");
+      next.quorumThreshold = params.quorumThreshold;
     }
+    Object.assign(m, next);
     m.updatedAt = cNow();
     cSave();
     return { ok: true, result: { meeting: m } };
@@ -626,9 +685,11 @@ export default function registerCouncilActions(registerLensAction) {
     if (m.attendees.some(at => at.name.toLowerCase() === name.toLowerCase())) {
       return { ok: false, error: "attendee already added" };
     }
+    const boundUserId = cAttendeeUserId(s, { name });
     const attendee = {
       id: cNextId("att"),
       name,
+      ...(boundUserId ? { userId: boundUserId } : {}),
       role: String(params.role || "member").trim(),
       rsvp: "no_response", // yes | no | maybe | no_response
       present: false,
@@ -636,7 +697,7 @@ export default function registerCouncilActions(registerLensAction) {
     m.attendees.push(attendee);
     m.updatedAt = cNow();
     cSave();
-    return { ok: true, result: { meeting: m, attendee } };
+    return { ok: true, result: { meeting: cStripIds(m), attendee: cStripIds(attendee) } };
   });
 
   registerLensAction("council", "attendee-rsvp", (ctx, _a, params = {}) => {
@@ -644,16 +705,25 @@ export default function registerCouncilActions(registerLensAction) {
     if (!s) return { ok: false, error: "STATE unavailable" };
     const m = findMeeting(s, cUid(ctx), params.meetingId);
     if (!m) return { ok: false, error: "meeting not found" };
+    const gate = cNeedUser(ctx); if (gate) return gate;
     const at = m.attendees.find(a => a.id === params.attendeeId);
     if (!at) return { ok: false, error: "attendee not found" };
+    // RSVP is bound to the attendee's member account (AUDIT-21) —
+    // a matching display name on another account is not identity.
+    // Unbound guests are organiser-recorded only.
+    const boundUserId = cAttendeeUserId(s, at);
+    if (m.authorId !== cUser(ctx) && boundUserId !== cUser(ctx) && !isAdmin(ctx)) {
+      return { ok: false, error: "forbidden", message: "You can only RSVP for yourself — the organiser can record RSVPs for the meeting." };
+    }
     const rsvp = String(params.rsvp || "");
     if (!["yes", "no", "maybe", "no_response"].includes(rsvp)) {
       return { ok: false, error: "rsvp invalid" };
     }
+    if (boundUserId && !at.userId) at.userId = boundUserId;
     at.rsvp = rsvp;
     m.updatedAt = cNow();
     cSave();
-    return { ok: true, result: { meeting: m, attendee: at } };
+    return { ok: true, result: { meeting: cStripIds(m), attendee: cStripIds(at) } };
   });
 
   registerLensAction("council", "attendee-check-in", (ctx, _a, params = {}) => {
@@ -758,13 +828,14 @@ export default function registerCouncilActions(registerLensAction) {
   registerLensAction("council", "action-list", (ctx, _a, params = {}) => {
     const s = getCouncilState();
     if (!s) return { ok: false, error: "STATE unavailable" };
+    if (!cUser(ctx)) return { ok: true, result: { actions: [], total: 0, open: 0, overdue: 0, signedIn: false } };
     let list = cList(s.actions, cUid(ctx)).slice();
     if (params.meetingId) list = list.filter(a => a.meetingId === params.meetingId);
     if (params.status && params.status !== "all") list = list.filter(a => a.status === params.status);
     list.sort((a, b) => String(a.dueDate || "9999").localeCompare(String(b.dueDate || "9999")));
     const open = list.filter(a => a.status === "open").length;
     const overdue = list.filter(a => a.status === "open" && a.dueDate && a.dueDate < cNow().slice(0, 10)).length;
-    return { ok: true, result: { actions: list, total: list.length, open, overdue } };
+    return { ok: true, result: { actions: cStripIds(list), total: list.length, open, overdue, signedIn: true } };
   });
 
   registerLensAction("council", "action-create", (ctx, _a, params = {}) => {
@@ -930,36 +1001,40 @@ export default function registerCouncilActions(registerLensAction) {
   // ── Decision archive + full-text search ──
 
   registerLensAction("council", "decision-archive", (ctx, _a, params = {}) => {
-  try {
     const s = getCouncilState();
     if (!s) return { ok: false, error: "STATE unavailable" };
-    const title = String(params.title || "").trim();
-    if (!title) return { ok: false, error: "title required" };
+    const gate = cNeedUser(ctx); if (gate) return gate;
+    // The archive is written from a closed poll, never typed counts:
+    // outcome and stacks come from the server's own tally.
+    const proposalId = typeof params.proposalId === "string" ? params.proposalId : "";
+    const p = proposalId ? findProposal(s, proposalId) : null;
+    if (!p) return cBad("Archive a decision from its closed poll — typed counts and outcomes are not archived.");
+    if (!["decided", "rejected", "implemented"].includes(p.status)) {
+      return cBad("This poll has not closed, so there is no decision to archive yet.");
+    }
+    const existing = cShared(s.decisions).find((d) => d && d.proposalId === p.id);
+    if (existing) return { ok: true, result: { decision: existing, deduped: true } };
+    const q = cProposalQuorum(s, p);
     const record = {
-      id: cNextId("dec"),
-      authorId: cUid(ctx),
-      title,
-      summary: String(params.summary || "").trim(),
-      outcome: String(params.outcome || "decided").trim(), // passed | rejected | tabled | decided
-      proposalId: params.proposalId ? String(params.proposalId) : null,
-      meetingId: params.meetingId ? String(params.meetingId) : null,
-      votesFor: Math.max(0, parseInt(params.votesFor) || 0),
-      votesAgainst: Math.max(0, parseInt(params.votesAgainst) || 0),
-      tags: Array.isArray(params.tags) ? params.tags.map(t => String(t).trim()).filter(Boolean) : [],
-      decidedAt: String(params.decidedAt || "").trim() || cNow(),
-      createdAt: cNow(),
+      id: cNextId("dec"), authorId: cUser(ctx), title: p.title,
+      summary: `Closed poll: ${q.tally.for} for, ${q.tally.against} against, ${q.tally.abstain} abstain of ${q.eligible} eligible.`,
+      outcome: p.status === "rejected" ? "rejected" : "passed",
+      proposalId: p.id, meetingId: null,
+      votesFor: q.tally.for, votesAgainst: q.tally.against,
+      tags: Array.isArray(p.tags) ? p.tags.filter((t) => typeof t === "string") : [],
+      decidedAt: p.updatedAt || cNow(), createdAt: cNow(),
     };
     cList(s.decisions, cUid(ctx)).push(record);
     cSave();
     return { ok: true, result: { decision: record } };
-    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
-});
+  });
 
   registerLensAction("council", "decision-search", (ctx, _a, params = {}) => {
     const s = getCouncilState();
     if (!s) return { ok: false, error: "STATE unavailable" };
-    let list = cList(s.decisions, cUid(ctx)).slice();
     const q = String(params.query || "").trim().toLowerCase();
+    if (!cUser(ctx)) return { ok: true, result: { decisions: [], total: 0, query: q, signedIn: false } };
+    let list = cList(s.decisions, cUid(ctx)).slice();
     if (q) {
       list = list.filter(d => {
         const hay = `${d.title} ${d.summary} ${d.outcome} ${(d.tags || []).join(" ")}`.toLowerCase();
@@ -970,7 +1045,7 @@ export default function registerCouncilActions(registerLensAction) {
       list = list.filter(d => d.outcome === params.outcome);
     }
     list.sort((a, b) => String(b.decidedAt || "").localeCompare(String(a.decidedAt || "")));
-    return { ok: true, result: { decisions: list, total: list.length, query: q } };
+    return { ok: true, result: { decisions: cStripIds(list), total: list.length, query: q, signedIn: true } };
   });
 
   registerLensAction("council", "decision-delete", (ctx, _a, params = {}) => {
@@ -998,7 +1073,10 @@ export default function registerCouncilActions(registerLensAction) {
     if (!s) return { ok: false, error: "STATE unavailable" };
     const gate = cNeedUser(ctx);
     if (gate) return { ok: true, result: { members: [], total: 0, signedIn: false } };
-    const members = cShared(s.members).slice();
+    const members = cShared(s.members).map((m) => ({
+      name: m?.name || "Member", role: m?.role || "member", joinedAt: m?.joinedAt || null,
+      isMe: Boolean(m && (m.userId === cUser(ctx) || m.id === cUser(ctx))),
+    }));
     return { ok: true, result: { members, total: members.length, signedIn: true } };
   });
 
@@ -1036,8 +1114,16 @@ export default function registerCouncilActions(registerLensAction) {
     if (!s) return { ok: false, error: "STATE unavailable" };
     const gate = cNeedUser(ctx);
     if (gate) return gate;
-    const title = String(params.title || "").trim();
-    if (!title) return { ok: false, error: "title required" };
+    const title = cStr(params.title, 200)?.trim();
+    if (!title) return cBad("Give the proposal a title (words, not a number).");
+    if (params.description !== undefined && cStr(params.description, 5000) === null) return cBad("Description must be words.");
+    if (params.impactAssessment !== undefined && cStr(params.impactAssessment, 2000) === null) return cBad("Impact note must be words.");
+    if (params.type !== undefined && !C_PROPOSAL_TYPES.includes(params.type)) return cBad("Choose a proposal type from the list.");
+    if (params.votingMethod !== undefined && !C_VOTING_METHODS.includes(params.votingMethod)) return cBad("Choose a voting method from the list.");
+    const deadline = params.votingDeadline === undefined || params.votingDeadline === null ? null : cDate(params.votingDeadline);
+    if (params.votingDeadline !== undefined && params.votingDeadline !== null && !deadline) return cBad("Voting deadline must be a readable date and time.");
+    if (params.tags !== undefined && !Array.isArray(params.tags) && typeof params.tags !== "string") return cBad("Tags must be words.");
+    if (Array.isArray(params.tags) && params.tags.some((t) => typeof t !== "string")) return cBad("Tags must be words.");
     const authorId = cUser(ctx);
     const authorName = cActorName(ctx, params);
     // FIX-council-008 rider (founder ruling, 2026-11-13): proposal
@@ -1069,10 +1155,15 @@ export default function registerCouncilActions(registerLensAction) {
       impactAssessment: String(params.impactAssessment || "").trim(),
       linkedBudgetItems: [],
       votingMethod: cOneOf(params.votingMethod, C_VOTING_METHODS, "simple_majority"),
-      votingDeadline: params.votingDeadline ? String(params.votingDeadline) : null,
+      votingDeadline: deadline,
       voters: {},
       tags,
     };
+    const identical = cShared(s.proposals).find((x) => x && x.authorId === authorId
+      && x.status === "draft" && x.title === proposal.title
+      && (x.description || "") === proposal.description
+      && x.type === proposal.type && x.votingMethod === proposal.votingMethod);
+    if (identical) return { ok: true, result: { proposal: cPublicProposal(s, identical, authorId), deduped: true } };
     cShared(s.proposals).push(proposal);
     cAppendAudit(s, ctx, {
       authorName,
@@ -1120,24 +1211,68 @@ export default function registerCouncilActions(registerLensAction) {
     const p = findProposal(s, params.id);
     if (!p) return { ok: false, error: "proposal not found" };
     { const g = cManageGate(ctx, p); if (g) return g; }
-    if (params.title !== undefined) {
-      const title = String(params.title || "").trim();
-      if (!title) return { ok: false, error: "title required" };
-      p.title = title;
+    // Validate everything before mutating anything (atomic), strictly
+    // (no coercion), and never the outcome: decided/rejected/
+    // implemented are set by hall-close from the server tally alone.
+    for (const k of ["discussion", "amendments", "coSponsors", "linkedBudgetItems", "budget", "voters", "votes", "authorId"]) {
+      if (params[k] !== undefined) return cBad(`"${k}" is part of the council record and cannot be replaced wholesale.`);
     }
-    if (params.description !== undefined) p.description = String(params.description);
-    if (params.type !== undefined) p.type = cOneOf(params.type, C_PROPOSAL_TYPES, p.type);
-    if (params.status !== undefined && C_PROPOSAL_STATUSES.includes(params.status)) p.status = params.status;
-    if (params.impactAssessment !== undefined) p.impactAssessment = String(params.impactAssessment);
-    if (params.votingMethod !== undefined) p.votingMethod = cOneOf(params.votingMethod, C_VOTING_METHODS, p.votingMethod);
-    if (params.votingDeadline !== undefined) p.votingDeadline = params.votingDeadline ? String(params.votingDeadline) : null;
-    if (Array.isArray(params.tags)) p.tags = params.tags.map((t) => String(t).trim()).filter(Boolean);
-    if (Array.isArray(params.discussion)) p.discussion = params.discussion;
-    if (Array.isArray(params.amendments)) p.amendments = params.amendments;
-    if (Array.isArray(params.linkedBudgetItems)) p.linkedBudgetItems = params.linkedBudgetItems;
-    if (Array.isArray(params.coSponsors)) p.coSponsors = params.coSponsors;
-    if (params.budget && typeof params.budget === "object") p.budget = params.budget;
-    // Votes and authorship stay server-owned. A client blob cannot rewrite them.
+    const ballots = cBallotCount(p);
+    // Closed statuses are terminal (AUDIT-21): a decided/rejected/
+    // implemented poll cannot reopen or be rewritten, so a second
+    // close can never write a duplicate decision.
+    const EDITABLE = ["title", "description", "type", "status", "impactAssessment", "votingMethod", "votingDeadline", "tags"];
+    if (C_CLOSED_STATUSES.includes(p.status) && EDITABLE.some((k) => params[k] !== undefined)) {
+      return cBad("This poll has closed — its status and content are the settled record and cannot be changed. File a new proposal instead.");
+    }
+    // Once ballots are cast the question cannot move (AUDIT-21).
+    const CONTENT = ["title", "description", "type", "impactAssessment", "votingMethod", "votingDeadline", "tags"];
+    if (ballots > 0 && CONTENT.some((k) => params[k] !== undefined)) {
+      return cBad("Ballots are already cast — the proposal's content, method and deadline are locked.");
+    }
+    const next = {};
+    if (params.title !== undefined) {
+      const title = cStr(params.title, 200)?.trim();
+      if (!title) return cBad("Give the proposal a title (words, not a number).");
+      next.title = title;
+    }
+    if (params.description !== undefined) {
+      if (cStr(params.description, 5000) === null) return cBad("Description must be words.");
+      next.description = params.description;
+    }
+    if (params.type !== undefined) {
+      if (!C_PROPOSAL_TYPES.includes(params.type)) return cBad("Choose a proposal type from the list.");
+      next.type = params.type;
+    }
+    if (params.status !== undefined) {
+      if (!["draft", "discussion", "voting"].includes(params.status)) {
+        return cBad("A proposal's outcome is set by closing its poll, never typed. Move it to discussion or voting instead.");
+      }
+      if (ballots > 0 && params.status !== "voting") return cBad("Ballots are already cast — this poll cannot move back.");
+      next.status = params.status;
+    }
+    if (params.impactAssessment !== undefined) {
+      if (cStr(params.impactAssessment, 2000) === null) return cBad("Impact note must be words.");
+      next.impactAssessment = params.impactAssessment;
+    }
+    if (params.votingMethod !== undefined) {
+      if (!C_VOTING_METHODS.includes(params.votingMethod)) return cBad("Choose a voting method from the list.");
+      if (ballots > 0 && params.votingMethod !== p.votingMethod) return cBad("Ballots are already cast — the voting method cannot change now.");
+      next.votingMethod = params.votingMethod;
+    }
+    if (params.votingDeadline !== undefined) {
+      if (params.votingDeadline === null) next.votingDeadline = null;
+      else {
+        const d = cDate(params.votingDeadline);
+        if (!d) return cBad("Voting deadline must be a readable date and time.");
+        next.votingDeadline = d;
+      }
+    }
+    if (params.tags !== undefined) {
+      if (!Array.isArray(params.tags) || params.tags.some((t) => typeof t !== "string")) return cBad("Tags must be a list of words.");
+      next.tags = params.tags.map((t) => t.trim()).filter(Boolean).slice(0, 20);
+    }
+    Object.assign(p, next);
     p.updatedAt = cNow();
     cSave();
     return { ok: true, result: { proposal: cPublicProposal(s, p, cUser(ctx)) } };
@@ -1152,9 +1287,19 @@ export default function registerCouncilActions(registerLensAction) {
     const p = findProposal(s, params.id);
     if (!p || !cCanSeeProposal(p, userId)) return { ok: false, error: "proposal not found" };
     if (!cIsMember(s, userId)) return { ok: false, error: "not eligible" };
+    if (p.status !== "voting") return { ok: false, error: "poll_not_open", message: `This poll is ${p.status}, not open for ballots.` };
+    if (p.votingDeadline && Date.parse(p.votingDeadline) < Date.now()) {
+      return { ok: false, error: "poll_closed", message: "The voting deadline has passed — ballot not recorded." };
+    }
+    if (["ranked_choice", "approval"].includes(p.votingMethod)) {
+      return { ok: false, error: "method_not_in_hall", message: `A ${p.votingMethod.replace(/_/g, " ")} poll is not balloted on the hall's support/oppose scale — it needs its own tabulator, which is not surfaced here.` };
+    }
     const choice = String(params.choice || params.vote || "").trim();
     if (!C_VOTE_CHOICES.includes(choice)) return { ok: false, error: "vote invalid" };
     if (!p.voters || typeof p.voters !== "object" || Array.isArray(p.voters)) p.voters = {};
+    if (Object.prototype.hasOwnProperty.call(p.voters, userId)) {
+      return { ok: false, error: "already_voted", message: "Ballot already recorded — one ballot per member, and it cannot be recast." };
+    }
     p.voters[userId] = choice;
     p.updatedAt = cNow();
     const quorum = cProposalQuorum(s, p);
@@ -1165,7 +1310,8 @@ export default function registerCouncilActions(registerLensAction) {
       category: "vote",
     });
     cSave();
-    return { ok: true, result: { proposal: cPublicProposal(s, p, userId), quorum } };
+    const { tally: _tally, ...quorumPublic } = quorum;
+    return { ok: true, result: { proposal: cPublicProposal(s, p, userId), quorum: { ...quorumPublic, tally: null } } };
   });
 
   registerLensAction("council", "proposal-delete", (ctx, _a, params = {}) => {
@@ -1178,23 +1324,18 @@ export default function registerCouncilActions(registerLensAction) {
     const idx = list.findIndex((p) => p.id === params.id);
     if (idx < 0) return { ok: false, error: "proposal not found" };
     if (list[idx].authorId !== userId) return { ok: false, error: "only the author can delete" };
+    if (C_CLOSED_STATUSES.includes(list[idx].status) || cBallotCount(list[idx]) > 0) {
+      return { ok: false, error: "proposal_locked", message: "A proposal with ballots cast, or a closed poll, is part of the council record and cannot be deleted." };
+    }
     list.splice(idx, 1);
     cSave();
     return { ok: true, result: { deleted: params.id } };
   });
 
-  registerLensAction("council", "audit-append", (ctx, _a, params = {}) => {
-    const s = getCouncilState();
-    if (!s) return { ok: false, error: "STATE unavailable" };
+  registerLensAction("council", "audit-append", (ctx) => {
     const gate = cNeedUser(ctx);
     if (gate) return gate;
-    if (!cIsMember(s, cUser(ctx))) return { ok: false, error: "Join the council to write in its audit trail." };
-    const action = String(params.action || "").trim();
-    if (!action) return { ok: false, error: "action required" };
-    // Who did it comes from the account (cActorName), and the row can't be edited later.
-    const entry = cAppendAudit(s, ctx, { ...params, authorName: undefined, actorName: undefined });
-    cSave();
-    return { ok: true, result: { entry } };
+    return { ok: false, error: "audit_is_append_only", message: "Audit rows are written by council actions themselves — they cannot be typed in." };
   });
 
   registerLensAction("council", "audit-list", (ctx, _a, params = {}) => {
@@ -1225,9 +1366,25 @@ export default function registerCouncilActions(registerLensAction) {
     const gate = cNeedUser(ctx);
     if (gate) return gate;
     const p = findProposal(s, params.id);
-    if (!p) return { ok: false, error: "proposal not found" };
-    const budget = (params.budget && typeof params.budget === "object") ? params.budget : (p.budget || { total: 0, items: [] });
-    if (budget.items != null && budget.items !== "" && !Array.isArray(budget.items)) {
+    if (!p || !cCanSeeProposal(p, cUser(ctx))) return { ok: false, error: "proposal not found" };
+    { const g = cManageGate(ctx, p); if (g) return { ...g, message: "Only the proposal author (or an admin) can run its budget simulation." }; }
+    // Strict numeric input (AUDIT-21): amounts and totals are finite
+    // numbers >= 0, variance a finite number in [0, 1]. Strings are
+    // never coerced; a refused simulation stores nothing.
+    const badField = (field, message) => ({ ok: false, error: "invalid_input", field, message });
+    if (params.budget !== undefined
+      && (!params.budget || typeof params.budget !== "object" || Array.isArray(params.budget))) {
+      return badField("budget", "Budget must be an object with line items.");
+    }
+    const budget = params.budget !== undefined ? params.budget : (p.budget || { total: 0, items: [] });
+    if (!budget || typeof budget !== "object" || Array.isArray(budget)) {
+      return badField("budget", "Budget must be an object with line items.");
+    }
+    if (budget.total !== undefined
+      && (typeof budget.total !== "number" || !Number.isFinite(budget.total) || budget.total < 0)) {
+      return badField("total", "Budget total is a number of at least 0 — words are not coerced.");
+    }
+    if (budget.items !== undefined && !Array.isArray(budget.items)) {
       return { ok: false, error: "invalid_input", field: "items", reason: "expected_array" };
     }
     const items = Array.isArray(budget.items) ? budget.items : [];
@@ -1239,40 +1396,50 @@ export default function registerCouncilActions(registerLensAction) {
         message: "No budget line items to simulate. No projection was invented.",
       };
     }
-    const itemBreakdown = items.map((item) => {
-      const amount = Number(item.amount || item.cost || 0) || 0;
-      const givenVariance = item.variance != null && item.variance !== ""
-        ? Number(item.variance)
-        : (item.uncertainty != null && item.uncertainty !== "" ? Number(item.uncertainty) : null);
-      const varianceAssumed = givenVariance == null || !Number.isFinite(givenVariance);
-      const variance = varianceAssumed ? 0.15 : givenVariance;
-      const low = amount * (1 - variance);
-      const high = amount * (1 + variance);
-      const expected = amount * (1 + variance * 0.1);
-      return {
-        name: item.name || item.label,
-        budgeted: amount,
-        low: Math.round(low),
-        high: Math.round(high),
-        expected: Math.round(expected),
-        variance,
-        varianceAssumed,
-      };
-    });
-    const totalBudgeted = items.reduce((sum, i) => sum + (Number(i.amount || i.cost || 0) || 0), 0) || Number(budget.total) || 0;
+    const lines = [];
+    for (const item of items) {
+      if (!item || typeof item !== "object" || Array.isArray(item)) {
+        return badField("items", "Each budget line is an object with a name and an amount.");
+      }
+      const name = item.name !== undefined ? item.name : item.label;
+      if (name !== undefined && typeof name !== "string") {
+        return badField("name", "Budget line names are words.");
+      }
+      const amount = item.amount !== undefined ? item.amount : item.cost;
+      if (typeof amount !== "number" || !Number.isFinite(amount) || amount < 0) {
+        return badField("amount", "Budget amounts are numbers of at least 0 — words are not coerced.");
+      }
+      const givenVariance = item.variance !== undefined ? item.variance : item.uncertainty;
+      if (givenVariance !== undefined
+        && (typeof givenVariance !== "number" || !Number.isFinite(givenVariance)
+          || givenVariance < 0 || givenVariance > 1)) {
+        return badField("variance", "Variance is a number between 0 and 1.");
+      }
+      lines.push({ name, amount, variance: givenVariance === undefined ? 0.15 : givenVariance, varianceAssumed: givenVariance === undefined });
+    }
+    const itemBreakdown = lines.map((line) => ({
+      name: line.name,
+      budgeted: line.amount,
+      low: Math.round(line.amount * (1 - line.variance)),
+      high: Math.round(line.amount * (1 + line.variance)),
+      expected: Math.round(line.amount * (1 + line.variance * 0.1)),
+      variance: line.variance,
+      varianceAssumed: line.varianceAssumed,
+    }));
+    const totalBudgeted = lines.reduce((sum, i) => sum + i.amount, 0) || budget.total || 0;
     const totalExpected = itemBreakdown.reduce((sum, i) => sum + i.expected, 0) || totalBudgeted;
     const totalLow = itemBreakdown.reduce((sum, i) => sum + i.low, 0) || Math.round(totalBudgeted * 0.85);
     const totalHigh = itemBreakdown.reduce((sum, i) => sum + i.high, 0) || Math.round(totalBudgeted * 1.15);
     const overBudgetRisk = totalBudgeted > 0 ? Math.round(((totalHigh - totalBudgeted) / totalBudgeted) * 100) / 100 : 0;
     const risks = [];
     if (overBudgetRisk > 0.2) risks.push("high_cost_overrun_risk");
-    if (items.some((i) => (Number(i.variance) || 0.15) > 0.3)) risks.push("high_variance_items_present");
+    if (lines.some((i) => i.variance > 0.3)) risks.push("high_variance_items_present");
     const voters = p.voters && typeof p.voters === "object" ? p.voters : {};
     const voteValues = Object.values(voters);
-    const approvalRate = voteValues.length > 0
+    const approvalRate = C_CLOSED_STATUSES.includes(p.status) && voteValues.length > 0
       ? voteValues.filter((v) => C_VOTE_FOR.has(String(v))).length / voteValues.length
       : null;
-    const confidence = Math.round(Math.max(0.3, 1 - items.reduce((sum, i) => sum + (Number(i.variance || i.uncertainty) || 0.15), 0) / items.length) * 100) / 100;
+    const confidence = Math.round(Math.max(0.3, 1 - lines.reduce((sum, i) => sum + i.variance, 0) / lines.length) * 100) / 100;
     const simulation = {
       projected: totalExpected,
       totalBudgeted,
@@ -1296,4 +1463,239 @@ export default function registerCouncilActions(registerLensAction) {
     cSave();
     return { ok: true, result: { simulation, proposal: cPublicProposal(s, p, cUser(ctx)) } };
   });
+  // ─── The Meeting Hall (v2 approved look 2026-12-22 09:03 ET) ───
+  // Secret ballot surface over the shared council: no running tally
+  // while a poll is open, choice never leaves the server, one
+  // ballot per member, close reveals stacks + decision record.
+  const HALL_CLOSED = ["decided", "rejected", "implemented"];
+  const HALL_SUPPORTED_METHODS = ["simple_majority", "supermajority", "consent"];
+  // Account ids never leave through the hall board/export; names and
+  // record ids carry provenance without exposing user identifiers.
+  function hallStrip(value) {
+    if (Array.isArray(value)) return value.map(hallStrip);
+    if (value && typeof value === "object") {
+      const out = {};
+      for (const [k, v] of Object.entries(value)) {
+        if (["authorId", "userId", "organizerId"].includes(k)) continue;
+        out[k] = hallStrip(v);
+      }
+      return out;
+    }
+    return value;
+  }
+  function hallProposal(s, proposal, viewerId) {
+    const pub = cPublicProposal(s, proposal, viewerId);
+    const { voters, votes, myVote, tally, ...rest } = pub;
+    const revealed = HALL_CLOSED.includes(proposal.status);
+    return {
+      ...hallStrip(rest),
+      isAuthor: Boolean(viewerId && proposal.authorId === viewerId),
+      hasVoted: Boolean(viewerId && proposal.voters
+        && Object.prototype.hasOwnProperty.call(proposal.voters, viewerId)),
+      tally: revealed ? tally : null,
+      resultsRevealed: revealed,
+    };
+  }
+  function hallBoard(ctx) {
+    const s = getCouncilState(); if (!s) return null;
+    const viewerId = cUser(ctx);
+    const proposals = viewerId
+      ? cShared(s.proposals).filter((p) => cCanSeeProposal(p, viewerId))
+        .sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")))
+        .map((p) => hallProposal(s, p, viewerId))
+      : [];
+    const audit = viewerId ? cPublicAudit(s, cShared(s.audit).slice()
+      .sort((a, b) => String(b.timestamp || "").localeCompare(String(a.timestamp || "")))
+      .slice(0, 80), viewerId)
+      : [];
+    // Signed-out viewers get the hall's shape, never its records.
+    const meetings = viewerId ? hallStrip(cShared(s.meetings).slice()
+      .sort((a, b) => String(b.scheduledAt || "").localeCompare(String(a.scheduledAt || "")))
+      .map((m) => (m && typeof m === "object" ? {
+        ...m,
+        agenda: Array.isArray(m.agenda) ? m.agenda.filter((x) => x && typeof x === "object") : [],
+        attendees: Array.isArray(m.attendees) ? m.attendees.filter((x) => x && typeof x === "object") : [],
+        packet: Array.isArray(m.packet) ? m.packet.filter((x) => x && typeof x === "object") : [],
+      } : m))) : [];
+    const actions = viewerId ? hallStrip(cShared(s.actions).slice()
+      .sort((a, b) => String(a.dueDate || "9999").localeCompare(String(b.dueDate || "9999")))) : [];
+    const decisions = viewerId ? hallStrip(cShared(s.decisions).slice()
+      .sort((a, b) => String(b.decidedAt || "").localeCompare(String(a.decidedAt || "")))) : [];
+    const members = viewerId ? cShared(s.members).map((m) => ({
+      name: m.name || "Member", role: m.role || "member", joinedAt: m.joinedAt || null,
+      isMe: Boolean(viewerId && (m.userId === viewerId || m.id === viewerId)),
+    })) : [];
+    return {
+      viewer: { signedIn: Boolean(viewerId), isMember: Boolean(viewerId && cIsMember(s, viewerId)) },
+      members, proposals, meetings, actions, decisions, audit,
+      counts: {
+        members: members.length,
+        proposals: proposals.length,
+        openPolls: proposals.filter((p) => p.status === "voting").length,
+        closedPolls: proposals.filter((p) => HALL_CLOSED.includes(p.status)).length,
+        meetings: meetings.length,
+        openActions: actions.filter((a) => a.status === "open").length,
+        decisions: decisions.length,
+      },
+      rules: [
+        "Membership is explicit: opening the hall never joins anyone.",
+        "Draft proposals are the author's alone until moved to discussion.",
+        "Ballots are secret: ballot count and quorum show while a poll is open, never a running tally or anyone's choice.",
+        "One ballot per member per poll; a cast ballot cannot be recast from the hall.",
+        "Quorum is a majority of current members; zero ballots is never quorum.",
+        "Closing a poll reveals the stacks and writes a decision record.",
+        "The audit trail is append-only; ballot entries record that a ballot was cast, never the choice.",
+      ],
+      note: "Aggregates only: presence and turnout are counts, never a seat-per-person map or a district claim — member records carry no district field.",
+    };
+  }
+  registerLensAction("council", "hall-board", (ctx, _a, _params = {}) => {
+    const board = hallBoard(ctx);
+    if (!board) return { ok: false, error: "STATE unavailable" };
+    return { ok: true, result: board };
+  });
+
+  registerLensAction("council", "hall-vote", (ctx, _a, params = {}) => {
+    const s = getCouncilState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const gate = cNeedUser(ctx); if (gate) return gate;
+    const userId = cUser(ctx);
+    const p = findProposal(s, params.id);
+    if (!p || !cCanSeeProposal(p, userId)) return { ok: false, error: "proposal not found" };
+    if (!cIsMember(s, userId)) return { ok: false, error: "not_eligible", message: "Join the council to cast a ballot — membership is explicit." };
+    if (p.status !== "voting") return { ok: false, error: "poll_not_open", message: `This poll is ${p.status}, not open for ballots.` };
+    if (p.votingDeadline && Date.parse(p.votingDeadline) < Date.now()) {
+      return { ok: false, error: "poll_closed", message: "The voting deadline has passed — ballot not recorded." };
+    }
+    if (!HALL_SUPPORTED_METHODS.includes(p.votingMethod)) {
+      return { ok: false, error: "method_not_in_hall", message: `A ${String(p.votingMethod).replace(/_/g, " ")} poll is not balloted on the hall's support/oppose scale — it needs its own tabulator, which is not surfaced here. No ballot was recorded.` };
+    }
+    const choice = String(params.choice || "").trim();
+    if (!C_VOTE_CHOICES.includes(choice)) return { ok: false, error: "vote invalid", message: "Choose a ballot option." };
+    if (!p.voters || typeof p.voters !== "object" || Array.isArray(p.voters)) p.voters = {};
+    if (Object.prototype.hasOwnProperty.call(p.voters, userId)) {
+      return { ok: false, error: "already_voted", message: "Ballot already recorded — one ballot per member, and it cannot be recast from the hall." };
+    }
+    p.voters[userId] = choice;
+    p.updatedAt = cNow();
+    cAppendAudit(s, ctx, { action: "Ballot cast", target: p.id, details: "A ballot was cast", category: "vote" });
+    cSave();
+    const q = cProposalQuorum(s, p);
+    return { ok: true, result: {
+      receipt: { proposalId: p.id, ballotsCast: q.votesCast, eligible: q.eligible,
+        quorumRequired: q.required, quorumMet: q.quorumMet, recordedAt: cNow() },
+      board: hallBoard(ctx),
+      note: "Ballot recorded — your choice is never shown. Results revealed when the poll closes; no running tally while it is open.",
+    } };
+  });
+
+  registerLensAction("council", "hall-close", (ctx, _a, params = {}) => {
+    const s = getCouncilState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const gate = cNeedUser(ctx); if (gate) return gate;
+    const p = findProposal(s, params.id);
+    if (!p || !cCanSeeProposal(p, cUser(ctx))) return { ok: false, error: "proposal not found" };
+    { const g = cManageGate(ctx, p); if (g) return { ...g, message: "Only the proposal author (or an admin) can close this poll." }; }
+    if (p.status !== "voting") return { ok: false, error: "poll_not_open", message: `Only an open poll can close; this proposal is ${p.status}.` };
+    if (cShared(s.decisions).some((d) => d && d.proposalId === p.id)) {
+      return { ok: false, error: "poll_already_decided", message: "A decision record already exists for this poll — it cannot be closed again." };
+    }
+    if (!HALL_SUPPORTED_METHODS.includes(p.votingMethod)) {
+      return { ok: false, error: "method_not_in_hall", message: `A ${String(p.votingMethod).replace(/_/g, " ")} poll cannot be closed as a simple-majority result — its tabulator is not surfaced in the hall, so the poll stays open and no decision was written.` };
+    }
+    const q = cProposalQuorum(s, p);
+    const decidedVotes = q.tally.for + q.tally.against;
+    let passed = false;
+    if (q.quorumMet) {
+      if (p.votingMethod === "supermajority") passed = decidedVotes > 0 && q.tally.for / decidedVotes >= 2 / 3;
+      else if (p.votingMethod === "consent") passed = q.tally.for > 0 && q.tally.against === 0;
+      else passed = q.tally.for > q.tally.against;
+    }
+    p.status = passed ? "decided" : "rejected";
+    p.updatedAt = cNow();
+    const decision = {
+      id: cNextId("dec"), authorId: cUser(ctx), title: p.title,
+      summary: q.quorumMet
+        ? `Closed ${p.votingMethod.replace(/_/g, " ")} poll: ${q.tally.for} for, ${q.tally.against} against, ${q.tally.abstain} abstain of ${q.eligible} eligible.`
+        : `Closed without quorum: ${q.votesCast} of ${q.required} required ballots (${q.eligible} eligible); stacks revealed, proposal not carried.`,
+      outcome: passed ? "passed" : "rejected",
+      proposalId: p.id, meetingId: null,
+      votesFor: q.tally.for, votesAgainst: q.tally.against,
+      tags: Array.isArray(p.tags) ? p.tags : [],
+      decidedAt: cNow(), createdAt: cNow(),
+    };
+    cShared(s.decisions).push(decision);
+    cAppendAudit(s, ctx, {
+      action: passed ? "Poll closed — passed" : "Poll closed — not carried",
+      target: p.id,
+      details: `${q.tally.for} for, ${q.tally.against} against, ${q.tally.abstain} abstain; quorum ${q.quorumMet ? "met" : "not met"}`,
+      category: "vote",
+    });
+    cSave();
+    return { ok: true, result: { decision: hallStrip(decision), board: hallBoard(ctx),
+      note: passed
+        ? `Poll closed and carried ${q.tally.for}–${q.tally.against}. Stacks revealed; decision recorded.`
+        : `Poll closed, not carried (${q.tally.for}–${q.tally.against}${q.quorumMet ? "" : ", quorum not met"}). Stacks revealed; decision recorded.` } };
+  });
+
+  registerLensAction("council", "hall-discuss", (ctx, _a, params = {}) => {
+    const s = getCouncilState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const gate = cNeedUser(ctx); if (gate) return gate;
+    const userId = cUser(ctx);
+    if (!cIsMember(s, userId)) return { ok: false, error: "not_eligible", message: "Join the council to join the discussion." };
+    const p = findProposal(s, params.id);
+    if (!p || !cCanSeeProposal(p, userId)) return { ok: false, error: "proposal not found" };
+    const text = String(params.text || "").trim().slice(0, 1000);
+    if (!text) return { ok: false, error: "text required", message: "Write a comment first." };
+    if (!Array.isArray(p.discussion)) p.discussion = [];
+    p.discussion.push({ id: cNextId("cmt"), authorId: userId, authorName: cActorName(ctx, params), text, at: cNow() });
+    p.updatedAt = cNow();
+    cAppendAudit(s, ctx, { action: "Commented", target: p.id, details: "Discussion comment", category: "debate" });
+    cSave();
+    return { ok: true, result: { board: hallBoard(ctx), note: "Comment added to the discussion." } };
+  });
+
+  registerLensAction("council", "hall-calendar", async (ctx, _a, params = {}) => {
+    const s = getCouncilState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const gate = cNeedUser(ctx); if (gate) return gate;
+    if (!(s.hallReceipts instanceof Map)) s.hallReceipts = new Map();
+    if (!cIsMember(s, cUser(ctx))) return { ok: false, error: "not_eligible", message: "Join the council to put its meetings in your Calendar." };
+    const meeting = cShared(s.meetings).find((m) => m.id === params.meetingId);
+    if (!meeting) return { ok: false, error: "meeting not found" };
+    const startMs = Date.parse(meeting.scheduledAt);
+    if (!Number.isFinite(startMs)) return { ok: false, error: "invalid_date", message: "This meeting has no readable scheduled time." };
+    const userId = cUser(ctx);
+    const key = `calendar:${userId}:${meeting.id}`;
+    if (s.hallReceipts.has(key)) return { ok: true, result: { confirmed: true, deduped: true, note: "Already in Calendar for this meeting — no duplicate made." } };
+    const dispatch = globalThis.__concordLensActions?.get?.("calendar.events-create");
+    if (!dispatch) return { ok: true, result: { confirmed: false, recordOnly: true, note: "Calendar dispatch unavailable — record-only here. No event was created anywhere else." } };
+    try {
+      const res = await dispatch({ actor: { userId }, userId }, { id: null, data: {}, meta: {} }, {
+        title: meeting.title, start: new Date(startMs).toISOString(),
+        end: new Date(startMs + 3600000).toISOString(), allDay: false,
+        description: `Council Meeting Hall${meeting.location ? ` · ${meeting.location}` : ""}. Agenda and minutes stay in Council.`,
+      });
+      if (res?.ok === false) throw new Error(res.error || "calendar refused");
+    } catch {
+      return { ok: true, result: { confirmed: false, recordOnly: true, note: "Calendar did not confirm — record-only here. No event was created." } };
+    }
+    s.hallReceipts.set(key, { at: cNow() });
+    cSave();
+    return { ok: true, result: { confirmed: true, deduped: false, note: `Meeting in Calendar for ${new Date(startMs).toISOString()}.` } };
+  });
+
+  registerLensAction("council", "hall-export", (ctx, _a, _params = {}) => {
+    const gate = cNeedUser(ctx); if (gate) return gate;
+    const board = hallBoard(ctx);
+    if (!board) return { ok: false, error: "STATE unavailable" };
+    const payload = {
+      kind: "concord-meetinghall-export", version: 1, exportedAt: cNow(),
+      provenance: "Exported from Council The Meeting Hall. Visible proposals (stacks only where a poll has closed), meetings, actions, decisions, audit and member names. Ballot choices are never exported; open polls export ballot counts only.",
+      proposals: board.proposals, meetings: board.meetings, actions: board.actions,
+      decisions: board.decisions, audit: board.audit, members: board.members, rules: board.rules,
+    };
+    return { ok: true, result: { filename: "meetinghall-export.json",
+      content: JSON.stringify(payload, null, 2),
+      note: "Meeting Hall records exported — ballot choices never travel." } };
+  });
+
+
 }

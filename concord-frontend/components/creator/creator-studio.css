@@ -1,0 +1,59 @@
+/* Creator — Creator Studio. Lens-only tokens.
+   Day: warm paper, ink brown, amber for the thing you act on.
+   Night: the same desk under a lamp; amber brightens to honey. */
+.cs-root {
+  --cs-paper: #faf7f0;
+  --cs-card: #ffffff;
+  --cs-wash: #faf6ec;
+  --cs-ink: #26221a;
+  --cs-ink-2: #5c5138;
+  --cs-mute: #8a7a5c;
+  --cs-hint: #a89a7d;
+  --cs-line: #e7e0d2;
+  --cs-line-2: #d8cfba;
+  --cs-rule: #f0e8d8;
+  --cs-amber: #b45309;
+  --cs-amber-ink: #6b3a08;
+  --cs-amber-ring: rgba(180, 83, 9, 0.3);
+  --cs-amber-line: rgba(180, 83, 9, 0.4);
+  --cs-on-amber: #ffffff;
+  --cs-note: #fdf3d7;
+  --cs-err-bg: #fbeae7;
+  --cs-err-line: #8c2f24;
+  --cs-err-ink: #6e2118;
+  --cs-shadow: rgba(60, 45, 20, 0.06);
+  color-scheme: light;
+}
+html:not(.light) .cs-root {
+  --cs-paper: #15120e;
+  --cs-card: #1d1914;
+  --cs-wash: #241f18;
+  --cs-ink: #f2ead9;
+  --cs-ink-2: #cfc3a8;
+  --cs-mute: #a8997b;
+  --cs-hint: #85775e;
+  --cs-line: #3a3326;
+  --cs-line-2: #4b4231;
+  --cs-rule: #2e281e;
+  --cs-amber: #f0a64a;
+  --cs-amber-ink: #f7c98a;
+  --cs-amber-ring: rgba(240, 166, 74, 0.35);
+  --cs-amber-line: rgba(240, 166, 74, 0.45);
+  --cs-on-amber: #2a1602;
+  --cs-note: #33280f;
+  --cs-err-bg: #3a1a16;
+  --cs-err-line: #e0796b;
+  --cs-err-ink: #f3b3a9;
+  --cs-shadow: rgba(0, 0, 0, 0.35);
+  color-scheme: dark;
+}
+
+/* The tool room wears this app's palette (components/tool-bench). */
+.cs-root .tool-bench {
+  --tb-card: var(--cs-card);
+  --tb-field: var(--cs-wash);
+  --tb-ink: var(--cs-ink);
+  --tb-line: var(--cs-line-2);
+  --tb-accent: var(--cs-amber);
+  --tb-on-accent: var(--cs-on-amber);
+}

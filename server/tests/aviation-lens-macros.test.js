@@ -96,7 +96,7 @@ describe("aviation.calculate-wb (W&B — flat editor shape)", () => {
     const r = run("calculate-wb", {});
     assert.equal(r.ok, true);
     assert.equal(r.result.grossWeight, 0);
-    assert.equal(r.result.cg, 0);
+    assert.equal(r.result.cg, null, "no weight recorded — CG not computed, never 0");
     assert.deepEqual(r.result.stations, []);
   });
 
@@ -107,16 +107,10 @@ describe("aviation.calculate-wb (W&B — flat editor shape)", () => {
       pilotWeight: 170, pilotArm: 37,
       maxGross: "not-a-number",
     });
-    assert.equal(r.ok, true);
-    assert.ok(Number.isFinite(r.result.grossWeight), "grossWeight finite");
-    assert.ok(Number.isFinite(r.result.cg), "cg finite");
-    assert.ok(Number.isFinite(r.result.totalMoment), "totalMoment finite");
-    // Only the valid pilot station survives; poisoned weights fold to 0.
-    assert.equal(r.result.grossWeight, 170);
-    assert.equal(r.result.maxGrossWeight, null);
-    for (const st of r.result.stations) {
-      assert.ok(Number.isFinite(st.weight) && Number.isFinite(st.arm) && Number.isFinite(st.moment));
-    }
+    // Strict contract: poisoned fields refuse in words rather than
+    // folding to 0 and computing a plausible-looking answer.
+    assert.equal(r.ok, false);
+    assert.match(r.message, /not a number|arm is required/);
   });
 });
 
@@ -143,9 +137,7 @@ describe("aviation.validate-wb (W&B envelope check — flat editor shape)", () =
 
   it("FAIL-CLOSED: poisoned numerics keep gross/cg finite", () => {
     const r = run("validate-wb", { emptyWeight: "NaN", maxGross: "Infinity", fuelWeight: 1e9, fuelArm: "x" });
-    assert.equal(r.ok, true);
-    assert.ok(Number.isFinite(r.result.grossWeight));
-    assert.ok(Number.isFinite(r.result.cg));
+    assert.equal(r.ok, false, "poisoned numerics refuse — never a within-limits verdict over them");
   });
 });
 

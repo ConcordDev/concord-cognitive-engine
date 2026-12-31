@@ -7,7 +7,7 @@
  */
 
 import { readAgentReply } from '@/lib/agent-reply';
-import { useEffect, useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { Megaphone, FlaskConical, Filter, Users, Sparkles, Wand2, Loader2, Check, AlertTriangle, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { apiHelpers, lensRun } from '@/lib/api/client';
@@ -68,7 +68,8 @@ export function MarketingActionPanel() {
   // panel, the card clears with a note instead of outliving its subject.
   // Every result card also carries its own dismiss control: an analysis
   // output always has a lifecycle the user can end.
-  useEffect(() => {
+  // Before paint, so a card on screen is always listening for its campaign's removal.
+  useLayoutEffect(() => {
     const onRemoved = (e: Event) => {
       const name = (e as CustomEvent<{ name?: string }>).detail?.name;
       if (name && roiResult && roiResult.campaign === name) {

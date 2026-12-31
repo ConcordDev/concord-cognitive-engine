@@ -1,0 +1,93 @@
+/*
+ * Docs — the Herbarium's own palette. Archival white sheets in a grey
+ * cabinet, tan specimen labels, petrol as the one primary colour, all as
+ * --hb-* tokens. The light theme (html.light) is the reading room by day;
+ * the dark theme is the same cabinet after hours: charcoal drawers,
+ * parchment-on-dark sheets and a brighter petrol so it keeps its contrast.
+ */
+.hb {
+  --hb-cabinet: #f4f1ea;
+  --hb-cabinet-line: rgba(90, 80, 60, 0.05);
+  --hb-sheet: #fffdf8;
+  --hb-card: #ffffff;
+  --hb-chip: #eee8da;
+  --hb-ink: #22201c;
+  --hb-ink-2: #4a463c;
+  --hb-ink-3: #33302a;
+  --hb-muted: #6b655a;
+  --hb-faint: #7d766a;
+  --hb-rule: #d8d2c4;
+  --hb-rule-soft: #e3dccb;
+  --hb-rule-strong: #c9c2b2;
+  --hb-accent: #0f766e;
+  --hb-accent-ink: #0f766e;
+  --hb-accent-deep: #0b4f4a;
+  --hb-accent-soft: #e6f0ee;
+  --hb-accent-soft-2: #eef5f3;
+  --hb-on-accent: #ffffff;
+  --hb-label: #f7ecd2;
+  --hb-label-rule: #c9b896;
+  --hb-label-ink: #8a7350;
+  --hb-warn-ink: #8c5a00;
+  --hb-danger: #8c2f24;
+  --hb-danger-ink: #6e2118;
+  --hb-danger-soft: #fbeae7;
+  --hb-danger-soft-2: #fff8f6;
+  --hb-danger-rule: #e8c9c4;
+  --hb-shadow: 0 2px 8px rgba(70, 60, 40, 0.1);
+
+  color: var(--hb-ink);
+  color-scheme: light;
+}
+
+html:not(.light) .hb {
+  --hb-cabinet: #141517;
+  --hb-cabinet-line: rgba(255, 255, 255, 0.03);
+  --hb-sheet: #1f1f1c;
+  --hb-card: #262622;
+  --hb-chip: #2f2e29;
+  --hb-ink: #ece7db;
+  --hb-ink-2: #d2ccbe;
+  --hb-ink-3: #e1dccf;
+  --hb-muted: #aaa393;
+  --hb-faint: #8f897b;
+  --hb-rule: #3d3b35;
+  --hb-rule-soft: #33322d;
+  --hb-rule-strong: #4d4a42;
+  --hb-accent: #14958a;
+  --hb-accent-ink: #5fd0c3;
+  --hb-accent-deep: #8fe0d6;
+  --hb-accent-soft: #15302d;
+  --hb-accent-soft-2: #182b29;
+  --hb-on-accent: #ffffff;
+  --hb-label: #34301f;
+  --hb-label-rule: #5c5236;
+  --hb-label-ink: #d9c493;
+  --hb-warn-ink: #e9b65a;
+  --hb-danger: #e2988c;
+  --hb-danger-ink: #f0b0a5;
+  --hb-danger-soft: #3a1e1a;
+  --hb-danger-soft-2: #2e1a17;
+  --hb-danger-rule: #6b3a33;
+  --hb-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+  color-scheme: dark;
+}
+
+.hb ::placeholder { color: var(--hb-faint); }
+.hb :focus-visible { outline: 2px solid var(--hb-accent-ink); outline-offset: 2px; }
+.hb input[type='date'] { color-scheme: inherit; }
+
+@media (prefers-reduced-motion: reduce) {
+  .hb *, .hb *::before, .hb *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+}
+
+/* The tool room wears this app's palette (components/tool-bench). */
+.hb .tool-bench {
+  --tb-card: var(--hb-card);
+  --tb-field: var(--hb-sheet);
+  --tb-ink: var(--hb-ink);
+  --tb-line: var(--hb-rule-strong);
+  --tb-accent: var(--hb-accent);
+  --tb-on-accent: var(--hb-on-accent);
+}
+html:not(.light) .hb .tool-bench { --tb-on-accent: #04211f; }

@@ -1599,9 +1599,6 @@ html.a11y-reduce-motion .social-reveal-items > * {
 [data-theme="light"] .text-red-300, .light .text-red-300 { color: #991b1b; }
 [data-theme="light"] .text-red-400, .light .text-red-400 { color: #991b1b; }
 [data-theme="light"] .text-emerald-100, .light .text-emerald-100 { color: #065f46; }
-/* The simulated-lens notice is amber-100 on bg-amber-950/40, which has no
-   light rule of its own; amber-950 ink clears AA on it. */
-[data-theme="light"] .depth-tier-banner, .light .depth-tier-banner { color: #451a03; }
 [data-theme="light"] .text-emerald-200, .light .text-emerald-200 { color: #065f46; }
 [data-theme="light"] .text-emerald-300, .light .text-emerald-300 { color: #047857; }
 [data-theme="light"] .text-emerald-400, .light .text-emerald-400 { color: #047857; }

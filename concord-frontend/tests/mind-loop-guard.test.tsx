@@ -2,7 +2,7 @@
 import React from 'react';
 import fs from 'node:fs';
 import path from 'node:path';
-import { render } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/components/lens/LensShell', () => ({ LensShell: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
@@ -42,5 +42,7 @@ describe('Mind app does not refetch in a loop', () => {
     const migrateCalls = run.mock.calls.filter((c) => (c as unknown[])[1] === 'mind-migrate').length;
     expect(sleepCalls).toBeLessThanOrEqual(3);
     expect(migrateCalls).toBeLessThanOrEqual(4);
+    // The stand-in replies have no board, so the screen says so and stays up.
+    expect(screen.getByText(/could not reach its records just now/)).toBeTruthy();
   });
 });

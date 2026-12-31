@@ -1,0 +1,69 @@
+/* Agents — the Loom. Lens-only tokens.
+   Day: linen cloth, walnut frame, pastel yarn rows, cobalt shuttle.
+   Night: the loom in a dark studio; deeper yarns, a brighter shuttle,
+   the walnut frame unchanged. */
+.lm-root {
+  --lm-bg: #efe7d3;
+  --lm-card: #fbf7ec;
+  --lm-cloth: #f4efe3;
+  --lm-field: #ffffff;
+  --lm-row: rgba(255, 255, 255, 0.7);
+  --lm-ink: #2b2620;
+  --lm-frame-ink: #3a3428;
+  --lm-wood: #6b4a2f;
+  --lm-on-wood: #ffffff;
+  --lm-cobalt: #2456e6;
+  --lm-on-cobalt: #ffffff;
+  --lm-cobalt-soft: #e3e9fd;
+  --lm-wait: #fff3d6;
+  --lm-yarn-1: #e8dfc8;
+  --lm-yarn-2: #d8e2d0;
+  --lm-yarn-3: #e5d5c5;
+  --lm-yarn-4: #d5dce8;
+  --lm-yarn-5: #e8d8de;
+  --lm-rule: rgba(58, 52, 40, 0.045);
+  --lm-warp: rgba(58, 52, 40, 0.10);
+  --lm-line-soft: rgba(58, 52, 40, 0.12);
+  --lm-line-strong: rgba(58, 52, 40, 0.3);
+  --lm-inset: rgba(58, 52, 40, 0.35);
+  --lm-weft: rgba(255, 255, 255, 0.25);
+  --lm-sheen: rgba(255, 255, 255, 0.35);
+  color-scheme: light;
+}
+html:not(.light) .lm-root {
+  --lm-bg: #13110d;
+  --lm-card: #1b1813;
+  --lm-cloth: #17140f;
+  --lm-field: #221e18;
+  --lm-row: rgba(255, 255, 255, 0.04);
+  --lm-ink: #efe8d8;
+  --lm-frame-ink: #d8cfbd;
+  --lm-on-wood: #f7efe2;
+  --lm-cobalt: #7c9dff;
+  --lm-on-cobalt: #0b1433;
+  --lm-cobalt-soft: #1b2547;
+  --lm-wait: #3a2f14;
+  --lm-yarn-1: #3a3326;
+  --lm-yarn-2: #2b3626;
+  --lm-yarn-3: #3a2e24;
+  --lm-yarn-4: #262d3a;
+  --lm-yarn-5: #3a2a30;
+  --lm-rule: rgba(239, 232, 216, 0.03);
+  --lm-warp: rgba(0, 0, 0, 0.3);
+  --lm-line-soft: rgba(239, 232, 216, 0.1);
+  --lm-line-strong: rgba(239, 232, 216, 0.25);
+  --lm-inset: rgba(0, 0, 0, 0.5);
+  --lm-weft: rgba(255, 255, 255, 0.05);
+  --lm-sheen: rgba(255, 255, 255, 0.2);
+  color-scheme: dark;
+}
+
+/* The tool room wears this app's palette (components/tool-bench). */
+.lm-root .tool-bench {
+  --tb-card: var(--lm-card);
+  --tb-field: var(--lm-field);
+  --tb-ink: var(--lm-ink);
+  --tb-line: var(--lm-inset);
+  --tb-accent: var(--lm-cobalt);
+  --tb-on-accent: var(--lm-on-cobalt);
+}

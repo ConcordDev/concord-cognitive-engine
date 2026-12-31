@@ -1,90 +1,148 @@
-# Lens dossier — DIY
+# DIY — The Workbench Drawer dossier
 
-## 1. Purpose
-A maker's notebook for home projects: project records, tool and
-material inventories, step instructions, an idea board, a photo
-gallery, and a Workshop where builds carry steps, a bill of
-materials, a tool gate and a cut list. Data tier: "Simulated".
+## 1. Identity and approved look
 
-## 2. Layout map
-Eight views (with single-key shortcuts): Projects (1), Tools
-(2), Materials (3), Instructions (4), Ideas (5), Gallery (6),
-Dashboard (d), Workshop (w) — inside the Trades workspace nav
-(Trades · Carpentry · Plumbing · Electrical · HVAC · Welding ·
-Masonry · Construction · Home Improvement · DIY). A floating
-"Start a project" button sits bottom-right.
-- **Projects** — record cards (Activate / Delete), search,
-  "Filter by status", "+ New" form.
-- **Tools / Materials / Instructions / Ideas / Gallery** —
-  per-type lists with their own "+ New" forms; empty states
-  offer "Create First".
-- **Dashboard** — stat cards (Total Items, Completed, Hours
-  Spent, Total Cost).
-- **Workshop** — My Builds / Remix Catalog; build cards open a
-  detail with sub-tabs Steps, Materials (the BOM: total cost,
-  owned value, still to buy), Tool Gate, Cut List, Insights;
-  "New Project" creates a build.
-Plus the shared Share & Publish and Export dialogs.
+Picked A — The Workbench Drawer, maintainer 2026-12-22 12:22 ET; final
+line in the local work folder:
+**"Workbench Drawer approved look 2026-12-22 12:33 ET."** Concept:
+`concept-workbenchdrawer.webp` (held outside repo; include in
+later PR). DIY is a room inside Home: `/lenses/diy` redirects to
+`/lenses/household?room=Workshop`, and the drawer replaces the
+`DiyWorkbench` component Household mounts — Household files
+untouched. Beech drawer trays with divider/handle language, cream
+enamel, sage, workshop-orange sole primary, drawer-front ecosystem
+footer. Rooms once: Projects · Steps · Materials · Safety · Done;
+active room always agrees with what is shown.
 
-## 3. Data
-Server domain `diy`. Two record families: notebook items stored
-per type (Project / Tool / Material / Instruction / Idea /
-GalleryItem — the Projects view's records carry the union of the
-family's fields), and Workshop builds stored as "projects"
-records whose steps and BOM are EMBEDDED arrays inside the
-build record (not standalone records). The lens export (JSON +
-CSV) emits exactly the stored records: notebook items under
-their type, builds under type "projects" with steps and bom
-riding inside — no record's data is omitted, but steps and BOM
-entries never appear as top-level export rows. A Quick Capture
-in this lens is stored as a "capture" record that exports but
-surfaces in no view.
+## 2. Product job and standalone use
 
-## 4. Core actions
-- Track a project end-to-end — WORKING (create, edit, activate,
-  delete; the walk's probe was created, edited and deleted).
-- Run a Workshop build with steps and a BOM — WORKING (the
-  fixture build shows 1/1 steps, BOM totals, tool gate).
-- Export everything — WORKING (both formats carry every stored
-  record; builds carry their steps/BOM embedded — see Data).
-- Dismiss any form or dialog with Escape — WORKING (all six
-  walked surfaces closed on a single Escape: New/Edit Project,
-  New Instruction, Workshop new build, Share, Export).
-- Keep tool/material/idea inventories — present (empty on the
-  walked accounts).
+Plan and run a home project end to end: project trays with real
+progress, a step runner (first unticked step, tools chips, safety
+strip on its step, session timer, sole orange Done — next step),
+materials have/need with source tags and entered-price totals, cut
+list packing, cost estimate with stated allowances, tool gate
+against your stated toolbox, rule-based safety checklist,
+measurements with units, publish/fork remix, export/import, and a
+"Too big for DIY?" handoff to Trades. Someone who never heard of
+Concord can fix the gate with it.
 
-## 5. Check specs
-CS-diy-fix-diy-006 (export coverage, files read first-hand) ·
-CS-diy-fix-diy-007 (Escape × 6 surfaces) · CS-diy-fix-diy-008
-(390×844 nav/FAB) · CS-diy-fix-diy-010 (DOM a11y legs). Sibling
-specs from earlier passes ride the sweep record; FIX-diy-009 was
-verified in B9's post-queue grading set.
+## 3. Data model, provenance, and legacy preservation
 
-## 6. Known gaps
-- Project deletes fire with NO confirmation step (the walk's
-  probe vanished on one click) — the same no-confirm pattern
-  recorded in the government lens.
-- The Dashboard renders its four stat cards TWICE in two
-  identical rows.
-- A "capture" record exists in the account's data and exports,
-  but no view surfaces it — an invisible record class.
-- Export type taxonomy is inconsistent: the notebook project is
-  type "Project" while a Workshop build is type "projects";
-  consumers must know both spellings.
-- FIX-diy-010's Lighthouse score itself (87 at sweep time)
-  stands unmeasured in this seat's toolset; its DOM legs
-  (unlabeled selects, small targets) measured clean on the
-  walked view.
-- At 390×844 the Trades workspace strip clips past Plumbing
-  and scrolls (848 vs 115 visible) — the fleet-wide
-  clipped-but-scrollable form; the FAB-versus-empty-state-card
-  leg of FIX-diy-008 was not isolated in measurement.
+Existing `server/domains/diy.js` substrate kept whole: projects,
+steps, BOM, cut-list save, tool gate, facets, publish/unpublish/
+browse/fork, plus pure-compute estimateProject / cutList /
+toolCheck / safetyCheck / buildTimeEstimate fed from the project's
+own records. Drawer adds `drawer-board/settings/step-meta/
+measurement/export/import/trades/calendar` in the same domain
+file: per-user settings (currency, owned tools), step tools +
+safetyNote on the step record, project measurements, transfer
+receipts. App-own files only: diy domain, DiyWorkbench component,
+tests, this dossier. No shared menu/top/Home/manifest/hooks; no
+new font. Old DiyLibraryPanel / ProjectWorkshop / DiyShowcase
+remain in tree unmounted do-not-rewire; library notebook DTU
+records (Project/Tool/Material/Instruction/Idea/GalleryItem)
+preserved, named unsurfaced. Export carries provenance; import
+dedupes by name, names rejected rows, imported steps/materials
+keep their stated complete/owned flags.
 
-## 7. Redesign notes
-- Eight views plus a ten-stop workspace nav is heavy for a
-  notebook; Tools/Materials/Instructions/Ideas/Gallery are one
-  list pattern in five costumes.
-- The Workshop is the lens's richest surface and its records
-  are a different species from the notebook's — the two halves
-  share a stats strip but not a vocabulary. No visual decisions
-  recorded here — look and feel are the founder's.
+## 4. Honesty, privacy, and safety boundaries
+
+- Progress is server-confirmed ticks only: 2 of 6 = 33%, never
+  current-step math. Done ticks only when tapped; undo unticks.
+- Materials have/need follow the owned flag even while a step uses
+  the material; source tags are operator-stated or "source not
+  stated". Prices operator-entered; currency operator-chosen
+  3-letter code or absent (plain numbers); no locale assumed.
+  Estimate shows 10% waste + difficulty contingency as stated
+  allowances, labour only with your hours and rate — not quotes.
+  Record only: nothing bought here, retailer search links from the
+  old workshop not surfaced, no rental/buy price estimates shown.
+- Cut list: stock length operator-stated (no 8-foot assumption),
+  inches labelled, 1/8" kerf included and stated, inputs saved.
+- Build time: your step minutes × stated difficulty multiplier +
+  15% setup/cleanup, labelled estimate. Session timer is on-device
+  and not recorded as build time.
+- Safety: rule-based checklist from step tools + materials; PPE,
+  hazards, precautions shown; hazard level is a matched-rule count
+  with basis, no safety score, no clear-to-start verdict, not a
+  certification; electrical/gas/structural/roof work directed to a
+  pro. Step warnings attach to their step and survive ticking.
+- Measurements user-stated with required unit and how-measured;
+  Concord did not measure them. Tool gate matches names against
+  your stated toolbox; condition as recorded, nothing inspected.
+- Projects owner-scoped; publish is explicit and withdrawable;
+  fork starts unticked with materials as need, provenance kept.
+
+## 5. Ecosystem connections
+
+Counted: Trades escape hatch — customer found-or-created and job
+created on the user's own Trades desk via existing dispatch,
+description carries project summary + drawer provenance, receipt
+dedupes repeat sends, verified job number returned; absent/failed
+dispatch is record-only and says not sent. No tradesperson is
+contacted and no quote exists until Trades does that work.
+Calendar build session via existing dispatch, confirmed + deduped
+by date + title, no push claimed. Link-only, labelled, not
+counted: ConKay measure, Marketplace materials, Photos (step
+photo URL only, no upload). Export download content-verified;
+import dedupe walked.
+
+## 6. Unsurfaced and unbuilt, named
+
+Old library notebook items and workshop/showcase panels
+(unmounted, records preserved); photo uploads; retailer buy links
+and tool rental/buy estimates (record only / invented prices);
+safety score and clear-to-start verdict (refused by design);
+facets browse chips (aggregate counts shown instead); toolCheck
+compute macro (tool gate covers it from real records); manifest
+label held for the Home pass; concept binary held for the PR.
+
+## 7. Verification
+
+Pins: `server/tests/diy-drawer-honesty.test.js` (tick-only
+progress 33%, currency validation/isolation, step-meta attachment,
+measurement unit/user-stated, export provenance/owner scope,
+import dedupe/rejections, Trades confirm/dedupe/record-only,
+Calendar confirm/dedupe/impossible date) plus checkpoint-10
+standing pins (strict non-string/over-long refusal with atomic
+no-change on project/step/material/step-meta/settings,
+measurement strict + identical deduped, import cap/non-string
+rows rejected by row with counts reconciling to total, Calendar
+stale-receipt heal exactly-one via marker + conclusive-total
+events-search, generic export provider own projects exactly once
+with raw state leg excluded). Frontend pins in
+`diy-drawer.test.tsx` incl. every call an inlineError spec with
+refusals humanised in words; diy-return-legs + build-time suites
+green against unmounted panels. Figma-refine pass (8/50):
+archetype NEW "Make & Mend Workshop" (Task Workspace date-filing
+and Creative Production authoring distort making); Figma section
+08 gated on Starter MCP limit (refused 2026-12-28 checkpoint-10,
+no retry) — saved one-shot script
+the local work folder. Proof on
+exact final code: server diy suites 30/30, frontend related
+14/14, live TEST walk 22/22 in the Household Workshop room
+(Trades JOB confirmed+deduped, Calendar confirmed+deduped with
+events-search count=1 total=1, generic export own project once,
+export/import verified, fresh-load true-390 every room overflow
+0, zero page errors), screenshots + walk log in
+the local work folder. Full tsc CI-owed.
+Audit 7-10 pass 2 (2026-12-28): deleting a published project
+withdraws it from catalog/fork in the same act (stale entries
+pruned/refused); import nested rows strict whole-row rejection
+(object/over-long/bool/hex/null-step, explicit 0 preserved);
+legacy cutlist-save/step-progress/bom-owned/tool-gate share strict
+atomic guards, bogus difficulty refused, measurement delete
+nonexistent named; Calendar dedupe key includes projectId and
+unverifiable receipt is not confirmed; Trades customerName strict
+and receipt re-verified against job-list (gone/unverifiable not
+confirmed, no duplicate); DIY purpose header first in drawer and
+Household generic stats/AI/domain actions suppressed in Workshop
+mode (named shared-file exception in HouseholdHome.tsx) so DIY is
+the 390 first screen. Fail-before pins 6 server + purpose pin.
+
+## 8. Product Standard classification
+
+**Not ready.** Local held build only. Readiness requires a later
+push choice after the Home/stack clears, maintainer merge + deploy,
+and an independent live second walk on desktop plus fresh-load
+390px. Until then: built and proven locally, nothing more claimed.

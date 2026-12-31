@@ -1,0 +1,63 @@
+/* Forecast — the Barograph. Lens-only tokens.
+   Day: cream drum paper, brass ends, ink-violet trace.
+   Night: the drum under a desk lamp; brass ends keep their colour. */
+.bo-root {
+  --bo-paper: #f7f1e3;
+  --bo-card: #fffdf6;
+  --bo-field: #ffffff;
+  --bo-ink: #2b2417;
+  --bo-ink-2: #5c4f36;
+  --bo-ink-3: #7a6a48;
+  --bo-mute: #9a8a68;
+  --bo-line-soft: #eee3c8;
+  --bo-line: #ddd2b8;
+  --bo-line-2: #c9bb96;
+  --bo-violet: #5b21b6;
+  --bo-on-violet: #ffffff;
+  --bo-violet-deep: #3b1470;
+  --bo-violet-soft: #ede9fe;
+  --bo-warn-bg: #fdf3d7;
+  --bo-warn-line: #8c5a00;
+  --bo-err-bg: #fbeae7;
+  --bo-err-line: #8c2f24;
+  --bo-err-ink: #6e2118;
+  --bo-rule: rgba(120, 95, 50, 0.07);
+  --bo-rule-2: rgba(120, 95, 50, 0.05);
+  --bo-drum-rule: rgba(120, 95, 50, 0.25);
+  --bo-shadow-ink: rgba(90, 70, 30, 0.10);
+  --bo-shadow-ink-2: rgba(90, 70, 30, 0.18);
+  --bo-hatch: rgba(91, 33, 182, 0.07);
+  --bo-hatch-line: rgba(91, 33, 182, 0.35);
+  --bo-band-line: rgba(91, 33, 182, 0.4);
+  color-scheme: light;
+}
+html:not(.light) .bo-root {
+  --bo-paper: #15120d;
+  --bo-card: #1d1912;
+  --bo-field: #241f17;
+  --bo-ink: #f0e6cf;
+  --bo-ink-2: #cbbd9b;
+  --bo-ink-3: #a8997a;
+  --bo-mute: #7d6f53;
+  --bo-line-soft: #2a241a;
+  --bo-line: #3a3224;
+  --bo-line-2: #4d4330;
+  --bo-violet: #b49cf5;
+  --bo-on-violet: #170f2b;
+  --bo-violet-deep: #d6c9fb;
+  --bo-violet-soft: #2a1f47;
+  --bo-warn-bg: #2f2612;
+  --bo-warn-line: #d39a35;
+  --bo-err-bg: #34160f;
+  --bo-err-line: #c2503f;
+  --bo-err-ink: #f8c8bf;
+  --bo-rule: rgba(240, 230, 207, 0.05);
+  --bo-rule-2: rgba(240, 230, 207, 0.035);
+  --bo-drum-rule: rgba(240, 230, 207, 0.16);
+  --bo-shadow-ink: rgba(0, 0, 0, 0.4);
+  --bo-shadow-ink-2: rgba(0, 0, 0, 0.55);
+  --bo-hatch: rgba(180, 156, 245, 0.10);
+  --bo-hatch-line: rgba(180, 156, 245, 0.4);
+  --bo-band-line: rgba(180, 156, 245, 0.45);
+  color-scheme: dark;
+}

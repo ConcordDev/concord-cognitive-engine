@@ -1,0 +1,126 @@
+name: Lens screenshots
+
+# Copies the lens screenshots out of each pull request's CI report
+# (the playwright-report-core artifact) onto the lens-screenshots branch,
+# one folder per lens: <lens>/<desktop|phone>-<light|dark>.png, with
+# <lens>/source.txt naming the run, PR and commit they came from.
+# Reviewers (and agents without artifact access) can then read the
+# pictures straight from the repo.
+#
+# The artifact is read as data only. Nothing in it is executed:
+# scripts/ci/collect-lens-shots.mjs copies only PNG files whose names and
+# paths match the lens-shots pattern. The script itself comes from main.
+#
+# workflow_dispatch takes CI run ids, to publish runs that finished before
+# this workflow existed or to publish one again.
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      run_ids:
+        description: 'CI run ids to publish, separated by spaces'
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: lens-screenshots
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'pull_request' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Check out the collector from main
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          path: tools
+          sparse-checkout: scripts/ci
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: Download reports and collect the shots
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_IDS: ${{ inputs.run_ids || github.event.workflow_run.id }}
+        run: |
+          set -u
+          mkdir -p out
+          for id in $RUN_IDS; do
+            case "$id" in
+              ''|*[!0-9]*) echo "Skipping '$id': not a run id"; continue ;;
+            esac
+            if ! gh run download "$id" -R "$GITHUB_REPOSITORY" -n playwright-report-core -D "reports/$id"; then
+              echo "Run $id has no playwright-report-core artifact"
+              continue
+            fi
+            if [ ! -f "reports/$id/index.html" ]; then
+              echo "Run $id's report has no index.html"
+              continue
+            fi
+            if ! node tools/scripts/ci/collect-lens-shots.mjs "reports/$id" "out/$id"; then
+              echo "Could not read run $id's report"
+              continue
+            fi
+            [ -d "out/$id" ] || continue
+            info=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" \
+              --jq '"run: \(.html_url)\ncommit: \(.head_sha)\nbranch: \(.head_branch)\npr: \((.pull_requests[0].number // "") | tostring)\nfinished: \(.updated_at)"')
+            for lens in out/"$id"/*/; do
+              printf '%s\n' "$info" > "${lens}source.txt"
+            done
+          done
+
+      - name: Commit to the lens-screenshots branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_IDS: ${{ inputs.run_ids || github.event.workflow_run.id }}
+        run: |
+          set -eu
+          if [ -z "$(ls -A out)" ]; then
+            echo "No lens screenshots in these runs."
+            exit 0
+          fi
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git init -q publish
+          cd publish
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          if git -c http.extraheader="$auth" fetch -q --depth 1 origin lens-screenshots; then
+            git checkout -q -b lens-screenshots FETCH_HEAD
+          else
+            git checkout -q --orphan lens-screenshots
+            printf '%s\n' \
+              '# Lens screenshots' \
+              '' \
+              'Written by .github/workflows/lens-screenshots.yml from the CI report of each pull request.' \
+              'Each folder is one lens: desktop and phone, light and dark. source.txt names the run, PR and commit.' \
+              > README.md
+          fi
+          for id in $RUN_IDS; do
+            case "$id" in ''|*[!0-9]*) continue ;; esac
+            [ -d "../out/$id" ] && cp -R "../out/$id/." .
+          done
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Nothing changed."
+            exit 0
+          fi
+          git -c user.name='github-actions[bot]' \
+              -c user.email='41898283+github-actions[bot]@users.noreply.github.com' \
+              commit -q -m "Lens screenshots from CI run(s) ${RUN_IDS}"
+          git -c http.extraheader="$auth" push -q origin lens-screenshots
+          git diff --stat HEAD~1 2>/dev/null | tail -1 || true

@@ -556,8 +556,10 @@ describe("emergency-services — CAD substrate + USGS feed", () => {
   it("manages incidents and units per user", () => {
     const ctxA = { actor: { userId: "ems_a" }, userId: "ems_a" };
     const inc = callAction("emergency-services", "incident-create", ctxA, { summary: "Structure fire", kind: "fire", priority: 1 }).result.incident;
-    callAction("emergency-services", "unit-add", ctxA, { name: "Engine 7", kind: "fire_engine" });
-    callAction("emergency-services", "incident-status", ctxA, { id: inc.id, status: "dispatched" });
+    const unit = callAction("emergency-services", "unit-add", ctxA, { name: "Engine 7", kind: "fire_engine" }).result.unit;
+    // Dispatched is derived from a real dispatch, never typed in by hand.
+    assert.equal(callAction("emergency-services", "incident-status", ctxA, { id: inc.id, status: "dispatched" }).ok, false);
+    assert.equal(callAction("emergency-services", "dispatch-unit", ctxA, { incidentId: inc.id, unitId: unit.id }).ok, true);
     const list = callAction("emergency-services", "incident-list", ctxA, {});
     assert.equal(list.result.count, 1);
     assert.equal(list.result.incidents[0].status, "dispatched");
@@ -567,11 +569,15 @@ describe("emergency-services — CAD substrate + USGS feed", () => {
   });
   it("rejects a summaryless incident and keeps calculators intact", () => {
     assert.equal(callAction("emergency-services", "incident-create", { userId: "ems_a" }, {}).ok, false);
-    assert.equal(callAction("emergency-services", "triageAssess", { userId: "ems_a" }, {}).ok, true);
+    // The triage calculator needs a recorded severity; it invents none.
+    assert.equal(callAction("emergency-services", "triageAssess", { userId: "ems_a" }, {}).ok, false);
+    const triage = ACTIONS.get("emergency-services.triageAssess");
+    assert.equal(triage({ userId: "ems_a" }, { id: null, data: { severity: 3, vitals: { breathing: true, conscious: true, pulse: 88 } }, meta: {} }, {}).ok, true);
   });
   it("ingests USGS earthquakes as DTUs", async () => {
     globalThis.fetch = async () => ({ ok: true, json: async () => ({ features: [
-      { id: "us7000", properties: { mag: 6.1, place: "120km S of Tokyo", time: 1747000000000, tsunami: 0 }, geometry: {} },
+      // A quake from the past hour: the feed ingests only the current window.
+      { id: "us7000", properties: { mag: 6.1, place: "120km S of Tokyo", time: Date.now() - 3_600_000, tsunami: 0 }, geometry: {} },
     ] }) });
     const r = await callFeed("emergency-services", makeCtx());
     assert.equal(r.result.ingested, 1);

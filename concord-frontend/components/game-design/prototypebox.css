@@ -1,0 +1,36 @@
+/* Game Design — the Prototype Box. Lens-only tokens.
+   Night (dark theme): a slate box with lilac pieces, as drafted.
+   Day: a pale grey-lilac box with slate ink. Tile colours the designer
+   picks are data and stay as chosen. */
+.pg-root {
+  --pg-bg: #eceaf3;
+  --pg-well: #f7f6fb;
+  --pg-card: #ffffff;
+  --pg-chip: #dedbea;
+  --pg-cell: #e3e0ee;
+  --pg-ink: #23272f;
+  --pg-lilac: #6d4fd8;
+  --pg-on-lilac: #ffffff;
+  color-scheme: light;
+}
+html:not(.light) .pg-root {
+  --pg-bg: #23272f;
+  --pg-well: #1b1f27;
+  --pg-card: #2e3440;
+  --pg-chip: #343b49;
+  --pg-cell: #262c38;
+  --pg-ink: #e8e6f0;
+  --pg-lilac: #c4b5fd;
+  --pg-on-lilac: #241b3a;
+  color-scheme: dark;
+}
+
+/* The tool room wears this app's palette (components/tool-bench). */
+.pg-root .tool-bench {
+  --tb-card: var(--pg-card);
+  --tb-field: var(--pg-well);
+  --tb-ink: var(--pg-ink);
+  --tb-line: var(--pg-chip);
+  --tb-accent: var(--pg-lilac);
+  --tb-on-accent: var(--pg-on-lilac);
+}

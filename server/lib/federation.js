@@ -20,6 +20,7 @@ import {
   TIER_QUALITY_GATES, TIER_QUESTS, TIER_HEARTBEATS,
   DEDUP_PROTOCOL, INTEGRITY_INVARIANTS,
 } from "./federation-constants.js";
+import { fetchPublicUrl } from "./public-fetch.js";
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -1553,8 +1554,8 @@ export async function remotePurchase(db, { peerId, dtuId, buyerId, priceCents })
   if (!peerId || !dtuId || !buyerId) return { ok: false, reason: "missing_inputs" };
 
   // Discover peer's base URL via the registered CRI instances + its
-  // declared peer endpoint. We accept either a regional CRI id or a
-  // direct hostname for symmetry with self-hosted single-instance peers.
+  // declared peer endpoint. Only registered peers are ever contacted: the
+  // peer id comes from the item's own record, so it is a name, never an address.
   let peerUrl = null;
   try {
     const cri = db.prepare(`SELECT capabilities_json AS capabilities FROM cri_instances WHERE id = ?`).get(peerId);
@@ -1565,7 +1566,6 @@ export async function remotePurchase(db, { peerId, dtuId, buyerId, priceCents })
       } catch { /* malformed capabilities row — fall through */ }
     }
   } catch { /* cri_instances table optional in minimal builds */ }
-  if (!peerUrl && /^https?:\/\//i.test(peerId)) peerUrl = peerId.replace(/\/+$/, "");
   if (!peerUrl) return { ok: false, reason: "peer_unreachable" };
 
   // Validate parsed URL: protocol must be http/https, host must not be a
@@ -1581,25 +1581,14 @@ export async function remotePurchase(db, { peerId, dtuId, buyerId, priceCents })
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
     return { ok: false, reason: "peer_url_protocol_disallowed" };
   }
-  if (process.env.CONCORD_FEDERATION_ALLOW_LOOPBACK !== "true") {
-    const host = parsed.hostname.toLowerCase();
-    const isLoopback = host === "localhost" || host === "::1" || host.startsWith("127.");
-    const isPrivate =
-      host.startsWith("10.") ||
-      host.startsWith("192.168.") ||
-      /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
-      host.startsWith("169.254.") ||
-      host.startsWith("fc") || host.startsWith("fd") ||
-      host === "0.0.0.0";
-    if (isLoopback || isPrivate) {
-      return { ok: false, reason: "peer_url_private_host_disallowed" };
-    }
-  }
+  // The public-address check (including what the name resolves to) happens in
+  // fetchPublicUrl, which connects only to the address it checked.
+  const send = process.env.CONCORD_FEDERATION_ALLOW_LOOPBACK === "true" ? fetch : fetchPublicUrl;
 
   const url = `${parsed.origin}/api/marketplace/purchaseWithRoyalties`;
   let envelope = null;
   try {
-    const resp = await fetch(url, {
+    const resp = await send(url, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -1614,6 +1603,7 @@ export async function remotePurchase(db, { peerId, dtuId, buyerId, priceCents })
     }
     envelope = await resp.json();
   } catch (err) {
+    if (err?.code === "SSRF_BLOCKED") return { ok: false, reason: "peer_url_private_host_disallowed" };
     return { ok: false, reason: "peer_network_error", error: String(err?.message || err) };
   }
 

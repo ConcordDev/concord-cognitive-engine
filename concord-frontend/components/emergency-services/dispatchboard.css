@@ -1,0 +1,64 @@
+/* Emergency Services — the Dispatch Board. Lens-only tokens.
+   Day: a bright dispatch floor, slate ink and navy.
+   Night: the overnight shift, deep navy with low-glare ink. The map
+   is a printed street plan and keeps its own colours in both. */
+.ps-root {
+  --ps-bg: #e8eef5;
+  --ps-card: #ffffff;
+  --ps-well: #f8fafc;
+  --ps-ink: #0f172a;
+  --ps-ink-2: #1e293b;
+  --ps-ink-3: #334155;
+  --ps-muted-2: #475569;
+  --ps-muted: #64748b;
+  --ps-faint: #94a3b8;
+  --ps-line: #e2e8f0;
+  --ps-line-2: #cbd5e1;
+  --ps-navy: #173a5e;
+  --ps-on-navy: #ffffff;
+  --ps-blue: #1d4ed8;
+  --ps-blue-line: #93c5fd;
+  --ps-blue-wash: #eff6ff;
+  --ps-amber-wash: #fffbeb;
+  --ps-amber-ink: #78350f;
+  --ps-amber-line: #fcd34d;
+  --ps-red-wash: #fef2f2;
+  --ps-red-ink: #991b1b;
+  --ps-red-line: #fca5a5;
+  color-scheme: light;
+}
+html:not(.light) .ps-root {
+  --ps-bg: #0d1520;
+  --ps-card: #131d2b;
+  --ps-well: #172334;
+  --ps-ink: #e6edf6;
+  --ps-ink-2: #d4deea;
+  --ps-ink-3: #c0ccdb;
+  --ps-muted-2: #a5b3c4;
+  --ps-muted: #8796aa;
+  --ps-faint: #66758a;
+  --ps-line: #223146;
+  --ps-line-2: #2f415b;
+  --ps-navy: #9cc2ea;
+  --ps-on-navy: #0b1726;
+  --ps-blue: #7fb2f0;
+  --ps-blue-line: #2b4f80;
+  --ps-blue-wash: #13243a;
+  --ps-amber-wash: #2a2111;
+  --ps-amber-ink: #f3cf86;
+  --ps-amber-line: #6b5420;
+  --ps-red-wash: #2c1515;
+  --ps-red-ink: #f6b0a8;
+  --ps-red-line: #7a3030;
+  color-scheme: dark;
+}
+
+/* The tool room wears this app's palette (components/tool-bench). */
+.ps-root .tool-bench {
+  --tb-card: var(--ps-card);
+  --tb-field: var(--ps-well);
+  --tb-ink: var(--ps-ink);
+  --tb-line: var(--ps-line-2);
+  --tb-accent: var(--ps-navy);
+  --tb-on-accent: var(--ps-on-navy);
+}

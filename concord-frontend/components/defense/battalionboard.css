@@ -1,0 +1,50 @@
+/* Defense — the Battalion Board. Lens-only tokens.
+   Night (dark theme): the drafted TOC board, olive drab with tan ink.
+   Day: the same board in daylight, khaki paper with olive ink. The
+   schematic plot is a screen and stays dark in both. */
+.db-root {
+  --db-bg: #ecebe2;
+  --db-card: #ffffff;
+  --db-card-2: #f7f6ef;
+  --db-deep: #e4e2d6;
+  --db-hover: #e9e7dc;
+  --db-hover-2: #dedbcd;
+  --db-line: #d3d0bf;
+  --db-line-2: #b9b59f;
+  --db-ink: #1d2114;
+  --db-ink-2: #333827;
+  --db-muted: #5c604c;
+  --db-faint: #7a7d68;
+  --db-khaki: #8a8560;
+  --db-red-ink: #8b1d1d;
+  --db-red-wash: #fbeaea;
+  color-scheme: light;
+}
+html:not(.light) .db-root {
+  --db-bg: #171a12;
+  --db-card: #191d12;
+  --db-card-2: #22261a;
+  --db-deep: #1b1f13;
+  --db-hover: #2a2f1e;
+  --db-hover-2: #333a24;
+  --db-line: #3a402c;
+  --db-line-2: #4a5138;
+  --db-ink: #ece5d3;
+  --db-ink-2: #d8d0b8;
+  --db-muted: #b8b09a;
+  --db-faint: #8f8974;
+  --db-khaki: #a8a37e;
+  --db-red-ink: #fca5a5;
+  --db-red-wash: rgba(69, 10, 10, 0.4);
+  color-scheme: dark;
+}
+
+/* The tool room wears this app's palette (components/tool-bench). */
+.db-root .tool-bench {
+  --tb-card: var(--db-card);
+  --tb-field: var(--db-card-2);
+  --tb-ink: var(--db-ink);
+  --tb-line: var(--db-line-2);
+  --tb-accent: var(--db-ink-2);
+  --tb-on-accent: var(--db-card);
+}

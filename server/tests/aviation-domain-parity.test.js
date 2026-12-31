@@ -536,7 +536,7 @@ describe("aviation.plan-file + plan-filing-update (ATC filing)", () => {
   it("transitions filed → activated → closed and rejects illegal jumps", async () => {
     mockAirports();
     const plan = await call("plan-create", ctxA, { from: "KSFO", to: "KLAX" });
-    const f = call("plan-file", ctxA, { planId: plan.result.plan.id, departureTime: "1800Z", pilotName: "Jane" });
+    const f = call("plan-file", ctxA, { planId: plan.result.plan.id, flightRules: "VFR", departureTime: "1800Z", pilotName: "Jane", soulsOnBoard: 1 });
     assert.equal(call("plan-filing-update", ctxA, { id: f.result.filing.id, status: "closed" }).ok, false);
     assert.equal(call("plan-filing-update", ctxA, { id: f.result.filing.id, status: "activated" }).ok, true);
     assert.equal(call("plan-filing-update", ctxA, { id: f.result.filing.id, status: "closed" }).ok, true);
@@ -572,7 +572,7 @@ describe("aviation.approach-plates (plate / diagram viewer)", () => {
 
 describe("aviation.endorsement-* + rating-* (logbook endorsements)", () => {
   it("adds / lists / deletes an endorsement, per-user scoped", () => {
-    const a = call("endorsement-add", ctxA, { kind: "flight_review", cfiName: "Sam CFI", farReference: "61.56" });
+    const a = call("endorsement-add", ctxA, { kind: "flight_review", date: "2026-01-15", cfiName: "Sam CFI", farReference: "61.56" });
     assert.equal(a.ok, true);
     assert.equal(call("endorsements-list", ctxA, {}).result.endorsements.length, 1);
     assert.equal(call("endorsements-list", ctxB, {}).result.endorsements.length, 0);
@@ -610,10 +610,11 @@ describe("aviation.efis-snapshot (synthetic-vision attitude)", () => {
     assert.equal(r.ok, false);
     assert.match(r.error, /at least 2 points/);
   });
-  it("derives a bounded attitude + state snapshot from two track points", () => {
+  it("derives a bounded attitude + state snapshot from two track points", async () => {
     const ac = call("aircraft-add", ctxA, { tail: "NEFIS2", make: "P", model: "M" });
     const t = call("track-logs-start", ctxA, { aircraftId: ac.result.aircraft.id });
     call("track-logs-append", ctxA, { trackId: t.result.track.id, lat: 37.00, lng: -121.00, altitudeFt: 3000, groundSpeedKts: 110, heading: 90 });
+    await new Promise((r) => setTimeout(r, 15));
     call("track-logs-append", ctxA, { trackId: t.result.track.id, lat: 37.00, lng: -120.95, altitudeFt: 3300, groundSpeedKts: 115, heading: 95 });
     const r = call("efis-snapshot", ctxA, { trackId: t.result.track.id });
     assert.equal(r.ok, true);

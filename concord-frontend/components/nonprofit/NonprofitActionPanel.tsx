@@ -3,7 +3,7 @@
 /**
  * NonprofitActionPanel — Candid + GiveWell-shape NPO quick-analysis workbench.
  *
- * Wires 9 real nonprofit.* macros with CORRECT field shapes (fixed this pass —
+ * Wires 8 real nonprofit.* macros with CORRECT field shapes (fixed this pass —
  * see docs/lens-specs/nonprofit-capability-map.md for the three field-shape
  * bugs this replaces):
  *   donorRetention        — cohort retention %, built from the REAL donor-list
@@ -15,10 +15,6 @@
  *                            persistence — for a real, persisted campaign use
  *                            CampaignManager below, which is a separate real
  *                            surface backed by campaign-create/list/update).
- *   send-acknowledgment    — quick thank-you queue (distinct from the CRM's
- *                            full comm-send/thankyou-run path in
- *                            NonprofitWorkbench, which persists to a donor's
- *                            comm log — this one is a stateless quick queue).
  *   search-orgs            — ProPublica name/state search.
  *   lookup-org-by-ein      — ProPublica full-filing EIN lookup.
  * plus mint/DM/publish/agent.
@@ -28,7 +24,7 @@ import { readAgentReply } from '@/lib/agent-reply';
 import { useState } from 'react';
 import {
   Heart, Users, FileText, Target, Search, Sparkles, Send, Globe, Wand2,
-  Loader2, Check, AlertTriangle, CalendarClock, FileBarChart, Bell, Plus, Trash2, FileBadge,
+  Loader2, Check, AlertTriangle, CalendarClock, FileBarChart, Plus, Trash2, FileBadge,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { api, apiHelpers } from '@/lib/api/client';
@@ -54,7 +50,6 @@ interface GrantReportResult { deliverableProgress: number; completedDeliverables
 interface DeadlineResult { daysRemaining: number | null; status: string; funder: string | null }
 interface ImpactResult { beneficiaries: number; metricCount: number; summary: string }
 interface CampaignCalcResult { goal: number; raised: number; percentComplete: number; donorCount: number; dailyRate: number; projected: number; onTrack: boolean }
-interface AckResult { acknowledged: boolean; donor: string; amount: number; channel: string; message: string }
 interface Org { ein: string; name: string; city?: string; state?: string; nteeCode?: string; rulingYear?: number }
 interface EinOrg { ein: string; name: string; nteeClassification?: string; taxExemptStatus?: string; rulingYear?: number | null; address?: { city?: string; state?: string }; filings?: { year: number; totalRevenue: number; totalExpenses: number; totalAssets: number }[] }
 
@@ -141,21 +136,6 @@ export function NonprofitActionPanel() {
       });
       if (r.ok && r.result) { setCampaignResult(r.result); pipe.publish('nonprofit.campaign', r.result, { label: `${r.result.percentComplete}%` }); ok(`${r.result.percentComplete}% of goal · ${r.result.onTrack ? 'on track' : 'behind pace'}.`); }
       else err(r.error ?? 'campaign calc failed');
-    } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
-  }
-
-  // ── send-acknowledgment (stateless quick queue, distinct from the CRM comm log) ──
-  const [ackDonor, setAckDonor] = useState('');
-  const [ackAmount, setAckAmount] = useState('');
-  const [ackChannel, setAckChannel] = useState<'email' | 'letter' | 'phone'>('email');
-  const [ackResult, setAckResult] = useState<AckResult | null>(null);
-  async function actAck() {
-    if (!ackDonor.trim()) { err('Donor name required.'); return; }
-    setBusy('ack'); setFeedback(null);
-    try {
-      const r = await callMacro<AckResult>('send-acknowledgment', { name: ackDonor.trim(), donor: ackDonor.trim(), amount: Number(ackAmount) || 0, channel: ackChannel });
-      if (r.ok && r.result) { setAckResult(r.result); ok(r.result.message); }
-      else err(r.error ?? 'acknowledgment failed');
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
 
@@ -334,20 +314,6 @@ export function NonprofitActionPanel() {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-        {/* Quick acknowledgment */}
-        <div className="space-y-1.5 rounded-md border border-zinc-800 p-2.5">
-          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-pink-300"><Bell className="w-3.5 h-3.5" /> Quick acknowledgment queue</div>
-          <div className="flex flex-wrap gap-1.5">
-            <input value={ackDonor} onChange={(e) => setAckDonor(e.target.value)} className={cn(inp, 'flex-1 min-w-[100px]')} placeholder="donor name" />
-            <input value={ackAmount} onChange={(e) => setAckAmount(e.target.value)} className={cn(inp, 'w-20')} placeholder="$" />
-            <select value={ackChannel} onChange={(e) => setAckChannel(e.target.value as typeof ackChannel)} className={inp}>
-              {['email', 'letter', 'phone'].map((c) => <option key={c} value={c}>{c}</option>)}
-            </select>
-            <button onClick={actAck} disabled={!!busy} className="flex items-center gap-1.5 px-2.5 py-1.5 bg-pink-600 hover:bg-pink-500 disabled:opacity-40 text-white rounded text-[12px]">{busyIcon('ack', Send)} Queue</button>
-          </div>
-          {ackResult && <p className="text-[11px] text-emerald-400">{ackResult.message}</p>}
-        </div>
-
         {/* Org lookup */}
         <div className="space-y-1.5 rounded-md border border-zinc-800 p-2.5">
           <div className="flex items-center gap-1.5 text-[11px] font-semibold text-purple-300"><Search className="w-3.5 h-3.5" /> ProPublica 990 lookup</div>

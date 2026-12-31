@@ -25,7 +25,29 @@ process.env.DB_PATH = process.env.DB_PATH || `/tmp/voice-speaker-vector-${proces
 
 import { describe, it, before } from "node:test";
 import assert from "node:assert/strict";
-import { lensRun, depthCtx } from "./_harness.js";
+import { lensRun as harnessRun, depthCtx } from "./_harness.js";
+
+// Fixtures represent a consented room: these actions refuse until consent
+// (or the speaker's agreement) is confirmed.
+const CONSENT_GATED = new Set(["recording-create", "live-start", "meeting-bot-join", "voiceprint-enroll"]);
+function lensRun(domain, name, input = {}, ctx) {
+  if (domain === "voice" && CONSENT_GATED.has(name) && input.params && input.params.consentConfirmed === undefined) {
+    input = { ...input, params: { ...input.params, consentConfirmed: true } };
+  }
+  return harnessRun(domain, name, input, ctx);
+}
+
+// Stored vectors are never returned by a read, so a stored vector is checked
+// through matching: a throwaway print at the expected vector, auto-label with
+// a near-zero threshold, and the segment must sit at distance 0 from it. The
+// probe print is removed again afterwards.
+async function storedVectorIs(ctx, recId, segmentId, expected) {
+  const probe = await lensRun("voice", "voiceprint-enroll", { params: { name: `probe-${randomUUID()}`, vector: expected } }, ctx);
+  const label = await lensRun("voice", "recording-auto-label-speakers", { params: { id: recId, threshold: 1e-9 } }, ctx);
+  await lensRun("voice", "voiceprint-delete", { params: { id: probe.result.voicePrint.id } }, ctx);
+  const m = label.result.matches.find((x) => x.segmentId === segmentId);
+  return Boolean(m && m.matched && m.distance === 0);
+}
 
 describe("voice — optional per-segment/per-append vector: accepted + persisted", () => {
   let ctx;
@@ -41,15 +63,18 @@ describe("voice — optional per-segment/per-append vector: accepted + persisted
         ],
       },
     }, ctx);
-    assert.equal(created.result.recording.segments[0].vector.length, 3);
-    assert.deepEqual(created.result.recording.segments[0].vector, [0.1, 0.2, 0.3]);
+    assert.equal(created.result.recording.segments[0].hasVector, true);
+    assert.equal(created.result.recording.segments[0].vector, undefined, "the vector itself is never returned");
     // Backward-compat: a segment with no vector field simply has none — no
     // fabricated placeholder is ever inserted.
-    assert.equal(created.result.recording.segments[1].vector, undefined);
+    assert.equal(created.result.recording.segments[1].hasVector, false);
 
     // Round-trips through recording-detail (not just the create response).
     const detail = await lensRun("voice", "recording-detail", { params: { id: created.result.recording.id } }, ctx);
-    assert.deepEqual(detail.result.recording.segments[0].vector, [0.1, 0.2, 0.3]);
+    assert.equal(detail.result.recording.segments[0].hasVector, true);
+    assert.equal(detail.result.recording.segments[0].vector, undefined);
+    assert.equal(await storedVectorIs(ctx, created.result.recording.id, created.result.recording.segments[0].id, [0.1, 0.2, 0.3]), true);
+    assert.equal(await storedVectorIs(ctx, created.result.recording.id, created.result.recording.segments[0].id, [0.1, 0.2, 0.4]), false);
   });
 
   it("recording-create: a malformed segment vector is honestly rejected, not silently dropped", async () => {
@@ -87,7 +112,7 @@ describe("voice — optional per-segment/per-append vector: accepted + persisted
       params: { title: "No Vec", segments: [{ text: "plain text", startSec: 0, vector: null }] },
     }, ctx);
     assert.equal(created.result.ok, undefined); // no `ok:false` — real success
-    assert.equal(created.result.recording.segments[0].vector, undefined);
+    assert.equal(created.result.recording.segments[0].hasVector, false);
   });
 
   it("live-append persists a vector on the accepted word; malformed vector rejected", async () => {
@@ -97,7 +122,8 @@ describe("voice — optional per-segment/per-append vector: accepted + persisted
     const ok = await lensRun("voice", "live-append", {
       params: { sessionId: sid, text: "alpha", isFinal: true, vector: [0.5, 0.6, 0.7] },
     }, ctx);
-    assert.deepEqual(ok.result.accepted.vector, [0.5, 0.6, 0.7]);
+    assert.equal(ok.result.accepted.text, "alpha");
+    assert.equal(ok.result.accepted.vector, undefined, "the vector itself is never returned");
 
     const noVec = await lensRun("voice", "live-append", {
       params: { sessionId: sid, text: "beta", isFinal: true },
@@ -135,9 +161,9 @@ describe("voice — live-finalize averages per-speaker-group vectors (running me
     const p1 = fin.result.recording.segments.find((s) => s.speaker === "P1");
     const p2 = fin.result.recording.segments.find((s) => s.speaker === "P2");
     assert.equal(p1.text, "one two");
-    assert.deepEqual(p1.vector, [2, 2, 2]);
+    assert.equal(await storedVectorIs(ctx, fin.result.recording.id, p1.id, [2, 2, 2]), true);
     // P2's single-word segment carries its own vector unaveraged.
-    assert.deepEqual(p2.vector, [10, 10, 10]);
+    assert.equal(await storedVectorIs(ctx, fin.result.recording.id, p2.id, [10, 10, 10]), true);
   });
 
   it("a three-word same-speaker run averages correctly: [0,0] , [3,0] , [3,3] -> [2,1]", async () => {
@@ -155,7 +181,7 @@ describe("voice — live-finalize averages per-speaker-group vectors (running me
     await lensRun("voice", "live-append", { params: { sessionId: sid, text: "c", isFinal: true, speaker: "S", atSec: 2, vector: [3, 3] } }, ctx);
     const fin = await lensRun("voice", "live-finalize", { params: { sessionId: sid } }, ctx);
     assert.equal(fin.result.recording.segments.length, 1);
-    assert.deepEqual(fin.result.recording.segments[0].vector, [2, 1]);
+    assert.equal(await storedVectorIs(ctx, fin.result.recording.id, fin.result.recording.segments[0].id, [2, 1]), true);
   });
 
   it("a speaker segment with no vectored words at all carries no vector (no fabrication)", async () => {
@@ -163,7 +189,7 @@ describe("voice — live-finalize averages per-speaker-group vectors (running me
     const sid = start.result.session.id;
     await lensRun("voice", "live-append", { params: { sessionId: sid, text: "plain", isFinal: true, speaker: "Q", atSec: 0 } }, ctx);
     const fin = await lensRun("voice", "live-finalize", { params: { sessionId: sid } }, ctx);
-    assert.equal(fin.result.recording.segments[0].vector, undefined);
+    assert.equal(fin.result.recording.segments[0].hasVector, false);
   });
 });
 
@@ -227,7 +253,7 @@ describe("voice — recording-auto-label-speakers is genuinely reachable end-to-
     await lensRun("voice", "live-append", { params: { sessionId: sid, text: "hi", isFinal: true, speaker: "Speaker 1", atSec: 0, vector: [0.5, 0.5, 0.5] } }, d);
     await lensRun("voice", "live-append", { params: { sessionId: sid, text: "there", isFinal: true, speaker: "Speaker 1", atSec: 1, vector: [1.5, 1.5, 1.5] } }, d);
     const fin = await lensRun("voice", "live-finalize", { params: { sessionId: sid } }, d);
-    assert.deepEqual(fin.result.recording.segments[0].vector, [1, 1, 1]);
+    assert.equal(fin.result.recording.segments[0].hasVector, true);
 
     const label = await lensRun("voice", "recording-auto-label-speakers", { params: { id: fin.result.recording.id } }, d);
     assert.equal(label.result.relabeled, 1);

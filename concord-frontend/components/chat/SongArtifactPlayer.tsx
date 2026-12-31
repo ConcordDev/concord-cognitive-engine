@@ -3,9 +3,9 @@
 /**
  * SongArtifactPlayer — plays a studio.compose song inline.
  *
- * The server returns the composition (notes + drum pattern); this renders it
- * to a real WAV in the browser with Concord Studio's own synth/drum engines
- * (OfflineAudioContext), then offers inline playback, the global mini-player,
+ * The server returns the composition (notes and the sound each part plays);
+ * this renders it to a real WAV in the browser with Concord Studio's own
+ * recorded instruments, then offers inline playback, the global mini-player,
  * WAV download, "Save to Concord" (studio.bounce stores the audio
  * server-side), and "Open in Studio" (/lenses/studio?project=<id>).
  */
@@ -114,8 +114,8 @@ export function SongArtifactPlayer({ artifact }: SongArtifactPlayerProps) {
     try {
       let blob = blobRef.current;
       if (blob.size > MAX_UPLOAD_BYTES) {
-        // Long songs: store a compact mono 22.05 kHz bounce instead.
-        blob = (await renderSongToWav(artifact.song, { sampleRate: 22050, channels: 1 })).blob;
+        // Long songs: an MP3, or for songs from the older synth writer a mono 22.05 kHz WAV.
+        blob = (await renderSongToWav(artifact.song, artifact.song.drums ? { sampleRate: 22050, channels: 1 } : { format: 'mp3' })).blob;
       }
       const audioDataUrl = await blobToDataUrl(blob);
       const r = await lensRun<{ render?: { artifactId?: string; downloadUrl?: string; error?: string } }>(
@@ -136,6 +136,7 @@ export function SongArtifactPlayer({ artifact }: SongArtifactPlayerProps) {
   }, [ensureRendered, artifact.projectId, artifact.song]);
 
   const genre = artifact.song?.genre;
+  const plays = (artifact.song?.tracks || []).flatMap((t) => (t.sound ? [t.sound] : []));
 
   return (
     <div className="rounded-lg overflow-hidden ring-1 ring-[color:var(--nb-rule,#27272a)] bg-[var(--nb-sheet,rgba(24,24,27,0.5))] p-3 space-y-2" data-testid="song-artifact">
@@ -145,6 +146,7 @@ export function SongArtifactPlayer({ artifact }: SongArtifactPlayerProps) {
           <div className="text-[11px] text-[color:var(--nb-muted,#a1a1aa)]">
             {genre ? `${genre} · ` : ''}{artifact.key} · {artifact.bpm} BPM · ~{Math.round(artifact.durationSec)}s
           </div>
+          {plays.length > 0 && <div className="text-[11px] text-[color:var(--nb-muted,#a1a1aa)]" data-testid="song-sounds">{plays.join(', ')}</div>}
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
           <button
@@ -170,7 +172,7 @@ export function SongArtifactPlayer({ artifact }: SongArtifactPlayerProps) {
 
       {loading && (
         <div className="flex items-center gap-1.5 text-xs text-[color:var(--nb-muted,#a1a1aa)]">
-          <Loader2 className="w-3 h-3 animate-spin" /> Rendering with Concord Studio…
+          <Loader2 className="w-3 h-3 animate-spin" /> {plays.length ? 'Loading the instruments…' : 'Rendering with Concord Studio…'}
         </div>
       )}
       {objectUrl && (
@@ -210,7 +212,7 @@ export function SongArtifactPlayer({ artifact }: SongArtifactPlayerProps) {
         <div className="text-xs text-[color:var(--nb-muted,#a1a1aa)]">
           Saved to Concord —{' '}
           <a href={savedUrl} className="text-[color:var(--nb-ochre,#fbbf24)] hover:text-[color:var(--nb-ochre,#fcd34d)] underline" download>
-            download saved WAV
+            download the saved song
           </a>
         </div>
       )}

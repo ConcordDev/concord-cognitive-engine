@@ -437,7 +437,12 @@ describe("education — courses catalog + lessons + assignments (wave 17 top-up)
     const bad = await lensRun("education", "assignments-submit", { params: { assignmentId: asg.result.assignment.id } }, ctx);
     assert.equal(bad.result.ok, false);
     assert.match(bad.result.error, /assignmentId and text required/);
-    const noSub = await lensRun("education", "assignments-peer-review", { params: { submissionId: "ghost", feedback: "hi" } }, ctx);
+    // A peer review needs a whole score as well as feedback; with both, a
+    // missing submission is refused by name.
+    const noScore = await lensRun("education", "assignments-peer-review", { params: { submissionId: "ghost", feedback: "hi" } }, ctx);
+    assert.equal(noScore.result.ok, false);
+    assert.match(noScore.result.error, /score and feedback required/);
+    const noSub = await lensRun("education", "assignments-peer-review", { params: { submissionId: "ghost", score: 3, feedback: "hi" } }, ctx);
     assert.equal(noSub.result.ok, false);
     assert.match(noSub.result.error, /submission not found/);
   });
@@ -743,12 +748,18 @@ describe("education — unenroll + certificates-list + cohorts-list (wave 17 top
 
   it("cohorts-list filters by courseId and sorts by scheduledAt ascending", async () => {
     const cctx = await depthCtx("education-t17-cohortlist");
-    // two cohorts on course CX (one earlier, one later) + one on course CY
-    await lensRun("education", "cohorts-create", { params: { title: "Late", instructor: "T", courseId: "CX", scheduledAt: "2026-03-01T10:00:00Z" } }, cctx);
-    await lensRun("education", "cohorts-create", { params: { title: "Early", instructor: "T", courseId: "CX", scheduledAt: "2026-01-01T10:00:00Z" } }, cctx);
-    await lensRun("education", "cohorts-create", { params: { title: "Other", instructor: "T", courseId: "CY", scheduledAt: "2026-02-01T10:00:00Z" } }, cctx);
+    // Cohorts attach only to a course that exists: two real courses, two
+    // cohorts on CX (one earlier, one later) + one on CY.
+    const CX = (await lensRun("education", "courses-create", { params: { title: "Cohort course X" } }, cctx)).result.course.id;
+    const CY = (await lensRun("education", "courses-create", { params: { title: "Cohort course Y" } }, cctx)).result.course.id;
+    const ghost = await lensRun("education", "cohorts-create", { params: { title: "Nowhere", instructor: "T", courseId: "no-such-course" } }, cctx);
+    assert.equal(ghost.result.ok, false);
+    assert.match(ghost.result.error, /course not found/);
+    await lensRun("education", "cohorts-create", { params: { title: "Late", instructor: "T", courseId: CX, scheduledAt: "2026-03-01T10:00:00Z" } }, cctx);
+    await lensRun("education", "cohorts-create", { params: { title: "Early", instructor: "T", courseId: CX, scheduledAt: "2026-01-01T10:00:00Z" } }, cctx);
+    await lensRun("education", "cohorts-create", { params: { title: "Other", instructor: "T", courseId: CY, scheduledAt: "2026-02-01T10:00:00Z" } }, cctx);
 
-    const cx = await lensRun("education", "cohorts-list", { params: { courseId: "CX" } }, cctx);
+    const cx = await lensRun("education", "cohorts-list", { params: { courseId: CX } }, cctx);
     assert.equal(cx.result.cohorts.length, 2);
     // sorted ascending by scheduledAt → Early before Late
     assert.deepEqual(cx.result.cohorts.map((c) => c.title), ["Early", "Late"]);

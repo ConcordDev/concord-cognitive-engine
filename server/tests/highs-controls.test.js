@@ -29,18 +29,24 @@ describe("delete and edit controls", () => {
     assert.equal(edited.result.job.crew, "B");
   });
 
-  it("removes an inspection, a fine, a service request, and a denied permit", () => {
+  it("removes an inspection, a fine and a service request; cancels an open permit but not a denied one", () => {
     const permit = call("government", "permits-apply", {
       applicantName: "Ada", applicantEmail: "ada@example.com", kind: "fence", description: "side yard", feeUsd: 0,
     }).result.permit;
     call("government", "permits-deny", { id: permit.id, reason: "setback" });
-    const cancelled = call("government", "permits-cancel", { id: permit.id });
-    assert.equal(cancelled.result.permit.status, "cancelled");
-
+    // A denial is final: cancelling it is refused and the permit stays denied.
+    const refused = call("government", "permits-cancel", { id: permit.id });
+    assert.equal(refused.ok, false);
+    assert.match(refused.error, /denied permit cannot be cancelled/);
+    const open = call("government", "permits-apply", {
+      applicantName: "Ada", applicantEmail: "ada@example.com", kind: "shed", description: "back yard", feeUsd: 0,
+    }).result.permit;
     const inspection = call("government", "inspections-schedule", {
-      permitId: permit.id, kind: "framing", date: "2026-11-10",
+      permitId: open.id, kind: "framing", date: "2026-11-10",
     }).result.inspection;
     assert.equal(call("government", "inspections-delete", { id: inspection.id }).result.deleted, inspection.id);
+    const cancelled = call("government", "permits-cancel", { id: open.id });
+    assert.equal(cancelled.result.permit.status, "cancelled");
 
     const fine = call("government", "fines-create", { payerName: "Ada", reason: "late", amountUsd: 10 }).result.fine;
     assert.equal(call("government", "fines-delete", { id: fine.id }).result.deleted, fine.id);

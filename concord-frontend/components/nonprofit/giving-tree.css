@@ -1,0 +1,79 @@
+/* Nonprofit — the Giving Tree. Lens-only tokens.
+   Day: cream paper, leaf green, bark brown, apricot for the one thing to press.
+   Night: the tree at dusk; leaves glow pale green, apricot warms. */
+.gt-root {
+  --gt-paper: #fbf7ea;
+  --gt-card: #fffdf6;
+  --gt-card-95: rgba(255, 253, 246, 0.95);
+  --gt-card-85: rgba(255, 253, 246, 0.85);
+  --gt-sand: #f3e8d2;
+  --gt-sand-2: #e8dcc2;
+  --gt-note: #fff6df;
+  --gt-ink: #2e2418;
+  --gt-ink-2: #5c4a32;
+  --gt-mute: #7a6a4f;
+  --gt-hint: #96876c;
+  --gt-bark: #7a5a38;
+  --gt-bark-ink: #5c4020;
+  --gt-line: #e0d3b8;
+  --gt-line-2: #cdbfa3;
+  --gt-line-3: #e8d9b8;
+  --gt-leaf-bg: #e4efdb;
+  --gt-leaf-bg-2: #eaf3e2;
+  --gt-leaf-bg-3: #dcebcb;
+  --gt-leaf-line: #d8e4c8;
+  --gt-leaf-ink: #35512b;
+  --gt-moss: #5c6b4f;
+  --gt-leaf: #5e8f4c;
+  --gt-apricot: #f2a65a;
+  --gt-apricot-hover: #e8943f;
+  --gt-on-apricot: #3a2205;
+  --gt-apricot-bg: #fbe3c8;
+  --gt-amber-ink: #8a4b12;
+  --gt-amber-ink-2: #6b4a12;
+  --gt-shadow: rgba(90, 64, 32, 0.08);
+  color-scheme: light;
+}
+html:not(.light) .gt-root {
+  --gt-paper: #121510;
+  --gt-card: #1a1e16;
+  --gt-card-95: rgba(26, 30, 22, 0.95);
+  --gt-card-85: rgba(26, 30, 22, 0.85);
+  --gt-sand: #262a1f;
+  --gt-sand-2: #2f3326;
+  --gt-note: #2c2614;
+  --gt-ink: #eef0e4;
+  --gt-ink-2: #cdd0bd;
+  --gt-mute: #a6a98f;
+  --gt-hint: #7f826b;
+  --gt-bark: #b89a72;
+  --gt-bark-ink: #d8bf98;
+  --gt-line: #343a2b;
+  --gt-line-2: #464d3a;
+  --gt-line-3: #3b3f2e;
+  --gt-leaf-bg: #23331d;
+  --gt-leaf-bg-2: #1f2c1a;
+  --gt-leaf-bg-3: #2a3d22;
+  --gt-leaf-line: #36492d;
+  --gt-leaf-ink: #b9dca5;
+  --gt-moss: #a9b796;
+  --gt-leaf: #86b96e;
+  --gt-apricot: #f5b26e;
+  --gt-apricot-hover: #f8c58e;
+  --gt-on-apricot: #2a1703;
+  --gt-apricot-bg: #3d2a14;
+  --gt-amber-ink: #f0b97a;
+  --gt-amber-ink-2: #e9c27e;
+  --gt-shadow: rgba(0, 0, 0, 0.35);
+  color-scheme: dark;
+}
+
+/* The tool room wears this app's palette (components/tool-bench). */
+.gt-root .tool-bench {
+  --tb-card: var(--gt-card);
+  --tb-field: var(--gt-sand);
+  --tb-ink: var(--gt-ink);
+  --tb-line: var(--gt-line-2);
+  --tb-accent: var(--gt-apricot);
+  --tb-on-accent: var(--gt-on-apricot);
+}

@@ -8,8 +8,9 @@ import { driveAmount, PITCH_ENV_MAX_SEC, PITCH_ENV_RANGE, synthPitchEnv, synthTu
 import { DECAY_MAX, DECAY_MIN, kitShape, setKit } from '@/lib/daw/drum-pads';
 import { effect } from '@/lib/daw/project';
 import { eq8HasBands, eq8Params } from '@/lib/daw/dsp/eq-bands';
+import { instrumentGroups } from './instrument-groups';
 import { GLIDE_MAX_SEC, instrumentOptions, isDrumInstrument, resolveTrackPreset } from '@/lib/daw/presets';
-import { FAMILIES, playableRange, recordedInstrument, recordedKit, type RecordedInstrument } from '@/lib/daw/sounds/recorded';
+import { playableRange, recordedInstrument, recordedKit, type RecordedInstrument } from '@/lib/daw/sounds/recorded';
 import { getStudioEngine } from '@/lib/daw/playback-engine';
 import { newPitchCorrect, PitchCorrectCard } from './PitchCorrectCard';
 import { Eq8Card } from './Eq8Card';
@@ -244,18 +245,6 @@ function KitControls({ track, onTrack }: { track: DAWTrack; onTrack: (patch: Par
       <div className="text-[9px] text-zinc-600">These shape the whole kit on this track. Pick a row in the drum grid to tune, lengthen, level or pan one pad, or swap in a sound from Sounds.</div>
     </div>
   );
-}
-
-const SYNTH_LABELS: Record<string, string> = { bass: 'Synth basses', keys: 'Synth keys', lead: 'Synth leads', pad: 'Synth pads', pluck: 'Synth plucks', strings: 'Synth strings' };
-
-/** The instrument list in shelf order: recorded families first, then the synths. A drum track lists its kits first. */
-export function instrumentGroups(opts: ReturnType<typeof instrumentOptions>, first: 'drums' | 'notes'): Array<{ label: string; list: typeof opts }> {
-  const drums = [{ label: 'Drum kits', list: opts.filter((o) => o.kind === 'drums') }];
-  const recorded = FAMILIES.map((f) => ({ label: f.label, list: opts.filter((o) => o.kind === 'recorded' && o.category === f.id) }));
-  const synths = opts.filter((o) => o.kind === 'synth');
-  const kinds = [...new Set([...Object.keys(SYNTH_LABELS), ...synths.map((o) => o.category)])];
-  const rest = kinds.map((c) => ({ label: SYNTH_LABELS[c] || `Synth ${c}`, list: synths.filter((o) => o.category === c) }));
-  return (first === 'drums' ? [...drums, ...recorded, ...rest] : [...recorded, ...rest, ...drums]).filter((g) => g.list.length);
 }
 
 const NOTES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];

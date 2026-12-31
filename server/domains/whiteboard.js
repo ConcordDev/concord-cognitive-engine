@@ -15,6 +15,7 @@ import path from "node:path";
 import { callVision, callVisionUrl, visionPromptForDomain } from "../lib/vision-inference.js";
 import { registerAsset } from "../lib/evo-asset/registry.js";
 import { isSafePathSegment, isWithinRoot } from "../lib/safe-path.js";
+import { registerLensExportProvider } from "../lib/lens-export.js";
 
 const BLUEPRINT_ARCHETYPES = new Set(["tavern", "archive", "forge", "market", "tower"]);
 const SNAPSHOT_FORMATS = new Set(["json-snap", "svg-raster"]);
@@ -263,6 +264,48 @@ export default function registerWhiteboardActions(registerLensAction) {
       return row?.username ? String(row.username) : null;
     } catch (_e) { return null; }
   }
+  function wbDb(ctx) { return ctx?.db || globalThis._concordSTATE?.db || globalThis._concordDB || null; }
+  // A participant/grantee name is only a person if the account exists.
+  // Resolve by id first, then username (case-insensitive); invented ids
+  // resolve to null and callers refuse rather than counting ghosts.
+  function wbResolveUser(ctx, raw) {
+    if (typeof raw !== "string") return null;
+    const v = raw.trim(); if (!v) return null;
+    const db = wbDb(ctx); if (!db) return null;
+    const queries = [
+      ["SELECT id, username FROM users WHERE id = ? AND COALESCE(is_active, 1) = 1", "SELECT id, username FROM users WHERE lower(username) = lower(?) AND COALESCE(is_active, 1) = 1"],
+      ["SELECT id, username FROM users WHERE id = ?", "SELECT id, username FROM users WHERE lower(username) = lower(?)"],
+    ];
+    for (const [byId, byName] of queries) {
+      try {
+        const row = db.prepare(byId).get(v) || db.prepare(byName).get(v);
+        return row ? { id: String(row.id), username: row.username ? String(row.username) : null } : null;
+      } catch (_e) { /* older users table without is_active: retry plain */ }
+    }
+    return null;
+  }
+  function wbUserExists(ctx, id) {
+    const db = wbDb(ctx); if (!db) return null; // unknown: caller keeps legacy count
+    try { return !!db.prepare("SELECT id FROM users WHERE id = ?").get(String(id)); } catch (_e) { return null; }
+  }
+  // Strict text field for legacy paths too: non-strings and over-long
+  // values refuse — never coerced to "[object Object]", never truncated.
+  function wbStrictText(v, max, label) {
+    if (v == null) return { value: "" };
+    if (typeof v !== "string") return { error: `${label} must be text — nothing was changed.` };
+    const value = v.trim();
+    if (value.length > max) return { error: `${label} is over ${max} characters — refused rather than truncated; nothing was changed.` };
+    return { value };
+  }
+  // Participants who are real accounts. Known ghosts (pre-validation
+  // invented ids) never appear in lists or counts; when the account
+  // store is unavailable existence is unknown and ids stand (the
+  // glassParticipantCount precedent), but naming new people below
+  // fails closed rather than minting unverifiable participants.
+  function wbRealParticipants(ctx, b) {
+    // The owner is a real participant by construction and always counts.
+    return Array.from(wbParticipants(b)).filter((id) => id === b.ownerId || wbUserExists(ctx, id) !== false);
+  }
   // The name on a comment, reaction or cursor is the account's own. The body
   // used to win, so anyone on a board could sign as somebody else.
   function wbActorName(ctx, userId) {
@@ -400,7 +443,9 @@ export default function registerWhiteboardActions(registerLensAction) {
     // S3: a save that carries no scene/title is a metadata write (the
     // kept-DTU linkage below) — it must not erase the stored canvas or
     // rename the board to the default. New boards still get defaults.
-    const title = params.title != null ? String(params.title || "Untitled board").slice(0, 80) : (existing?.title || "Untitled board");
+    if (params.title != null && typeof params.title !== "string") return { ok: false, error: "Board title must be text — nothing was saved." };
+    if (typeof params.title === "string" && params.title.trim().length > 80) return { ok: false, error: "Board title is over 80 characters — refused rather than truncated; nothing was saved." };
+    const title = params.title != null ? (params.title.trim() || "Untitled board") : (existing?.title || "Untitled board");
     const scene = params.scene && typeof params.scene === "object" ? params.scene : (existing?.scene || { elements: [], appState: {} });
     const board = {
       id, title, scene,
@@ -502,6 +547,8 @@ export default function registerWhiteboardActions(registerLensAction) {
     if (s.timers) s.timers.delete(id);
     if (s.votes) s.votes.delete(id);
     if (s.comments) s.comments.delete(id);
+    if (s.glassBoards) s.glassBoards.delete(id);
+    if (s.presence) s.presence.delete(id);
     saveWhiteboardState();
     return { ok: true, result: { deleted: id, permanent: true } };
   });
@@ -514,10 +561,14 @@ export default function registerWhiteboardActions(registerLensAction) {
     const map = s.boards.get(userId);
     if (!map || !map.has(srcId) || map.get(srcId).deletedAt) return { ok: false, error: "not found" };
     const src = map.get(srcId);
+    const titleCheck = wbStrictText(params.title, 80, "Board title");
+    if (titleCheck.error) return { ok: false, error: titleCheck.error };
+    const title = titleCheck.value || `${src.title} (copy)`;
+    if (title.length > 80) return { ok: false, error: "That board title is too long to add \"(copy)\" within 80 characters — name the duplicate explicitly; nothing was duplicated." };
     const id = nextWbId("board");
     const board = {
       id,
-      title: String(params.title || `${src.title} (copy)`).slice(0, 80),
+      title,
       scene: JSON.parse(JSON.stringify(src.scene || { elements: [], appState: {} })),
       createdAt: nowIsoWb(),
       updatedAt: nowIsoWb(),
@@ -550,7 +601,10 @@ export default function registerWhiteboardActions(registerLensAction) {
     const userId = wbActor(ctx);
     const acl = wbAcl(ctx); if (!acl) return { ok: false, error: "Sharing is unavailable right now." };
     const boardId = String(params.boardId || params.id || "");
-    const r = acl.grant({ kind: WB_BOARD_KIND, id: boardId, granteeId: String(params.granteeId || ""), level: String(params.level || ""), byUserId: userId });
+    if (typeof params.granteeId !== "string" || !params.granteeId.trim()) return { ok: false, error: "A person and a board are required." };
+    const grantee = wbResolveUser(ctx, params.granteeId);
+    if (!grantee) return { ok: false, error: `No account named "${params.granteeId.trim()}" — nobody was granted access.` };
+    const r = acl.grant({ kind: WB_BOARD_KIND, id: boardId, granteeId: grantee.id, level: String(params.level || ""), byUserId: userId });
     if (!r.ok) return { ok: false, error: wbAclErrorText(r.error) };
     return { ok: true, result: { grant: { granteeId: r.grant.granteeId, username: wbUsername(ctx, r.grant.granteeId), level: r.grant.level, grantedAt: r.grant.createdAt }, updated: !!r.updated } };
   });
@@ -560,7 +614,7 @@ export default function registerWhiteboardActions(registerLensAction) {
     const userId = wbActor(ctx);
     const acl = wbAcl(ctx); if (!acl) return { ok: false, error: "Sharing is unavailable right now." };
     const boardId = String(params.boardId || params.id || "");
-    const granteeId = String(params.granteeId || "");
+    const granteeId = wbResolveUser(ctx, params.granteeId)?.id || String(params.granteeId || "");
     const r = acl.revoke({ kind: WB_BOARD_KIND, id: boardId, granteeId, byUserId: userId });
     if (!r.ok) return { ok: false, error: wbAclErrorText(r.error) };
     return { ok: true, result: { revoked: true, granteeId } };
@@ -612,12 +666,17 @@ export default function registerWhiteboardActions(registerLensAction) {
     const lookup = findBoardForUser(s, wbActor(ctx), boardId);
     if (!lookup) return { ok: false, error: "board not found" };
     const refusal = wbWriteRefusal(lookup); if (refusal) return refusal;
-    const minutes = Math.max(0.25, Math.min(120, Number(params.minutes) || 5));
+    const labelCheck = wbStrictText(params.label, 60, "Timer label");
+    if (labelCheck.error) return { ok: false, error: labelCheck.error };
+    if (params.minutes != null && (typeof params.minutes !== "number" || !Number.isFinite(params.minutes))) {
+      return { ok: false, error: "Timer minutes must be a number — nothing was started." };
+    }
+    const minutes = Math.max(0.25, Math.min(120, params.minutes ?? 5));
     const durationSec = Math.round(minutes * 60);
     const timer = {
       endsAt: new Date(Date.now() + durationSec * 1000).toISOString(),
       durationSec,
-      label: String(params.label || "Meeting timer").slice(0, 60),
+      label: labelCheck.value || "Meeting timer",
       startedBy: wbActor(ctx),
       startedAt: nowIsoWb(),
     };
@@ -716,11 +775,12 @@ export default function registerWhiteboardActions(registerLensAction) {
   // Votes on shared boards are aggregated across all participants
   // (not per-user as on private boards).
 
-  function sharedBoardSummary(b) {
+  function sharedBoardSummary(ctx, b) {
+    const participants = wbRealParticipants(ctx, b);
     return {
       id: b.id, title: b.title, ownerId: b.ownerId,
-      participants: Array.from(wbParticipants(b)),
-      participantCount: wbParticipants(b).size,
+      participants,
+      participantCount: participants.length,
       elementCount: Array.isArray(b.scene?.elements) ? b.scene.elements.length : 0,
       createdAt: b.createdAt, updatedAt: b.updatedAt,
     };
@@ -733,18 +793,26 @@ export default function registerWhiteboardActions(registerLensAction) {
     const userId = wbActor(ctx);
     // Either promote an existing private board, or create a new
     // shared board outright (params.scene + params.title).
+    // Title is validated on every path, including promote (where the
+    // private board's title is carried) — never coerced or truncated.
+    const titleCheck = wbStrictText(params.title, 80, "Board title");
+    if (titleCheck.error) return { ok: false, error: titleCheck.error };
+    if (params.id != null && typeof params.id !== "string") return { ok: false, error: "Board id must be text — nothing was shared." };
+    if (params.sharedId != null && (typeof params.sharedId !== "string" || !isSafePathSegment(params.sharedId))) {
+      return { ok: false, error: "Shared board id must contain only letters, digits, '.', '_' or '-' — nothing was shared." };
+    }
     let scene, title, sourcePrivateId;
     if (params.id) {
-      sourcePrivateId = String(params.id);
+      sourcePrivateId = params.id;
       const ownerMap = s.boards.get(userId);
       const priv = ownerMap?.get(sourcePrivateId);
-      if (!priv) return { ok: false, error: "private board not found" };
+      if (!priv || priv.deletedAt) return { ok: false, error: "private board not found" };
       scene = priv.scene; title = priv.title;
     } else {
       scene = params.scene && typeof params.scene === "object" ? params.scene : { elements: [], appState: {} };
-      title = String(params.title || "Untitled shared board").slice(0, 80);
+      title = titleCheck.value || "Untitled shared board";
     }
-    const sharedId = String(params.sharedId || `shared_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`);
+    const sharedId = params.sharedId || nextWbId("shared");
     // Re-sharing under an id is for its owner. For anyone else this used to
     // replace the board, scene and people included, with their own.
     const takenBy = wbBoardOwner(sharedId);
@@ -752,19 +820,46 @@ export default function registerWhiteboardActions(registerLensAction) {
     // Named recipients are granted access immediately (real invite, not a
     // link they still need to separately "join") — added as participants
     // right away so `shared-list` surfaces the board for them without
-    // requiring a manual join-shared call first.
-    const invited = Array.isArray(params.userIds)
-      ? Array.from(new Set(params.userIds.map((u) => String(u || "").trim()).filter(Boolean)))
-      : [];
-    const board = {
-      id: sharedId, title, scene, ownerId: userId,
-      participants: new Set([userId, ...invited]),
-      createdAt: nowIsoWb(), updatedAt: nowIsoWb(),
-      sourcePrivateId,
-    };
-    s.sharedBoards.set(sharedId, board);
+    // requiring a manual join-shared call first. Every named person is
+    // resolved against real accounts exactly like glass-share: invented
+    // names refuse naming them, nobody is added, no copy is made.
+    // An empty/absent list is the owner-only session copy the UI makes.
+    if (params.userIds != null && (!Array.isArray(params.userIds) || params.userIds.some((u) => typeof u !== "string"))) {
+      return { ok: false, error: "Participant user ids must be text — nobody was added." };
+    }
+    const named = [...new Set((params.userIds || []).map((u) => u.trim()).filter(Boolean))];
+    if (named.length > 50) return { ok: false, error: "Share with at most 50 participants at a time — nobody was added." };
+    const invited = []; const unknown = [];
+    for (const name of named) {
+      const user = wbResolveUser(ctx, name);
+      if (user) { if (user.id !== userId && !invited.includes(user.id)) invited.push(user.id); }
+      else unknown.push(name);
+    }
+    if (unknown.length) return { ok: false, error: `No account named ${unknown.map((u) => `"${u}"`).join(", ")} — nobody was added. Share with a real user id or username.` };
+    const existing = s.sharedBoards.get(sharedId);
+    let board;
+    if (existing && existing.ownerId === userId) {
+      // Owner re-share updates title/scene and ADDS people; existing
+      // real participants are never silently removed, ghosts pruned.
+      const participants = wbParticipants(existing);
+      for (const id of [...participants]) { if (wbUserExists(ctx, id) === false) participants.delete(id); }
+      participants.add(userId);
+      invited.forEach((u) => participants.add(u));
+      existing.title = title; existing.scene = scene;
+      if (sourcePrivateId) existing.sourcePrivateId = sourcePrivateId;
+      existing.updatedAt = nowIsoWb();
+      board = existing;
+    } else {
+      board = {
+        id: sharedId, title, scene, ownerId: userId,
+        participants: new Set([userId, ...invited]),
+        createdAt: nowIsoWb(), updatedAt: nowIsoWb(),
+        sourcePrivateId,
+      };
+      s.sharedBoards.set(sharedId, board);
+    }
     saveWhiteboardState();
-    return { ok: true, result: { board: sharedBoardSummary(board), sharedWith: invited.length } };
+    return { ok: true, result: { board: sharedBoardSummary(ctx, board), sharedWith: invited.length } };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
 
@@ -774,7 +869,7 @@ export default function registerWhiteboardActions(registerLensAction) {
     const userId = wbActor(ctx);
     const boards = [];
     for (const b of s.sharedBoards.values()) {
-      if (wbParticipants(b).has(userId)) boards.push(sharedBoardSummary(b));
+      if (wbParticipants(b).has(userId)) boards.push(sharedBoardSummary(ctx, b));
     }
     boards.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
     return { ok: true, result: { boards } };
@@ -801,7 +896,7 @@ export default function registerWhiteboardActions(registerLensAction) {
     }
     wbParticipants(b).add(userId);
     saveWhiteboardState();
-    return { ok: true, result: { board: { ...sharedBoardSummary(b), scene: b.scene } } };
+    return { ok: true, result: { board: { ...sharedBoardSummary(ctx, b), scene: b.scene } } };
   });
 
   registerLensAction("whiteboard", "leave-shared", (ctx, _artifact, params = {}) => {
@@ -822,7 +917,7 @@ export default function registerWhiteboardActions(registerLensAction) {
     }
     wbParticipants(b).delete(userId);
     saveWhiteboardState();
-    return { ok: true, result: { id, remainingParticipants: wbParticipants(b).size } };
+    return { ok: true, result: { id, remainingParticipants: wbRealParticipants(ctx, b).length } };
   });
 
   // broadcast-scene — persist + realtime fan-out via the io that
@@ -2149,4 +2244,913 @@ export default function registerWhiteboardActions(registerLensAction) {
     }
     return { ok: true, result: { userId, archetypes } };
   });
+  // ═══════════════════════════════════════════════════════════════
+  //  The Glass Wall (approved look 2026-12-22) — glass-* macros over
+  //  the existing boards/sharedBoards substrate. Explicit save only;
+  //  dots appear only when a vote is recorded; winner is the unique
+  //  tally maximum; presence is real TTL pings, aggregate only.
+  // ═══════════════════════════════════════════════════════════════
+  const GLASS_KINDS = ["sticky", "shape", "rectangle", "ellipse", "diamond", "text", "frame"];
+  const GLASS_COLORS = ["yellow", "blue", "pink", "green", "white", "grey"];
+  // Pen strokes drawn on the glass ("ink"): a box on the canvas and the
+  // stroke's points relative to that box, in one of four ink colours.
+  // Ink carries no words, so it is never a vote option or a card.
+  const GLASS_INK_COLORS = ["graphite", "teal", "coral", "blue"];
+  const GLASS_INK_MAX_POINTS = 2000;
+  function glassInkCheck(el) {
+    const x = Number(el.x), y = Number(el.y), w = Number(el.w), h = Number(el.h);
+    if (![x, y, w, h].every(Number.isFinite) || x < -2000 || x > 4000 || y < -2000 || y > 4000 || w < 1 || w > 4000 || h < 1 || h > 4000) {
+      return { error: "Pen stroke position/size is out of range — nothing was saved." };
+    }
+    if (!Array.isArray(el.points) || el.points.length < 2) return { error: "A pen stroke needs at least two points — nothing was saved." };
+    if (el.points.length > GLASS_INK_MAX_POINTS) return { error: `A pen stroke holds at most ${GLASS_INK_MAX_POINTS} points — refused rather than thinned; nothing was saved.` };
+    const points = [];
+    for (const pt of el.points) {
+      if (!Array.isArray(pt) || pt.length !== 2) return { error: "Every pen point must be [x, y] — nothing was saved." };
+      const px = Number(pt[0]), py = Number(pt[1]);
+      if (!Number.isFinite(px) || !Number.isFinite(py) || px < -1 || py < -1 || px > w + 1 || py > h + 1) {
+        return { error: "A pen point lies outside its stroke's box — nothing was saved." };
+      }
+      points.push([Math.round(px * 10) / 10, Math.round(py * 10) / 10]);
+    }
+    const color = el.color == null ? "graphite" : el.color;
+    if (!GLASS_INK_COLORS.includes(color)) return { error: `Unknown ink colour "${String(color)}" — nothing was saved.` };
+    return { value: { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h), color, points } };
+  }
+  const GLASS_NOTE = "Dots appear only when a vote is recorded. Saving is explicit — no autosave is claimed in the Glass Wall; unsaved edits live only in this editor.";
+  function glassStore(s) {
+    if (!s.glassBoards) s.glassBoards = new Map(); // boardId -> {versions,comments,votes,timer,receipts}
+    return s.glassBoards;
+  }
+  function glassRec(s, boardId) {
+    const store = glassStore(s);
+    if (!store.has(boardId)) store.set(boardId, { versions: [], comments: [], votes: {}, timer: null, receipts: { cards: {}, calendar: [] } });
+    const rec = store.get(boardId);
+    if (!Array.isArray(rec.versions)) rec.versions = [];
+    if (!Array.isArray(rec.comments)) rec.comments = [];
+    if (!rec.votes || typeof rec.votes !== "object") rec.votes = {};
+    if (!rec.receipts) rec.receipts = { cards: {}, calendar: [] };
+    if (!rec.receipts.cards) rec.receipts.cards = {};
+    if (!Array.isArray(rec.receipts.calendar)) rec.receipts.calendar = [];
+    return rec;
+  }
+  function glassClean(v, max = 200) { return String(v ?? "").trim().slice(0, max); }
+  // Strict string field: non-strings and over-long values refuse —
+  // never coerced to "[object Object]", never silently truncated.
+  function glassStr(v, max, label, required = false) {
+    if (v == null) return required ? { error: `${label} required — nothing was changed.` } : { value: "" };
+    if (typeof v !== "string") return { error: `${label} must be text — nothing was changed.` };
+    const value = v.trim();
+    if (value.length > max) return { error: `${label} is over ${max} characters — refused rather than truncated; nothing was changed.` };
+    if (required && !value) return { error: `${label} required — nothing was changed.` };
+    return { value };
+  }
+  // An element the Glass Wall cannot represent losslessly (stroke
+  // points, connector endpoints, blank legacy sticky, unknown kind or
+  // extra geometry) is legacy-preserved: shown read-only, carried
+  // through every glass save/version/export byte-for-byte untouched.
+  const GLASS_EL_KEYS = new Set(["id", "kind", "type", "lane", "text", "label", "x", "y", "w", "h", "width", "height", "color"]);
+  const GLASS_INK_KEYS = new Set(["id", "kind", "lane", "text", "x", "y", "w", "h", "color", "points"]);
+  function glassIsLegacy(el) {
+    if (!el || typeof el !== "object" || Array.isArray(el)) return true;
+    if (el.kind === "ink") {
+      // A Glass Wall pen stroke is editable glass, not a legacy stroke.
+      if (Object.keys(el).some((k) => !GLASS_INK_KEYS.has(k))) return true;
+      if (typeof el.id !== "string" || !/^[A-Za-z0-9._-]+$/.test(el.id)) return true;
+      if (el.lane != null && el.lane !== "sketch" && el.lane !== "clean") return true;
+      return !!glassInkCheck(el).error;
+    }
+    if (Object.keys(el).some((k) => !GLASS_EL_KEYS.has(k))) return true;
+    const kindRaw = typeof (el.kind || el.type) === "string" ? String(el.kind || el.type).toLowerCase() : "";
+    if (kindRaw !== "notecard" && !GLASS_KINDS.includes(kindRaw)) return true;
+    const text = el.text ?? el.label;
+    if (typeof text !== "string" || !text.trim() || text.trim().length > 500) return true;
+    if (el.lane != null && el.lane !== "sketch" && el.lane !== "clean") return true;
+    if (el.color != null && !GLASS_COLORS.includes(el.color)) return true;
+    if (typeof el.id !== "string" || !/^[A-Za-z0-9._-]+$/.test(el.id)) return true;
+    const x = Number(el.x), y = Number(el.y), w = Number(el.w ?? el.width), h = Number(el.h ?? el.height);
+    if (![x, y, w, h].every(Number.isFinite) || x < -2000 || x > 4000 || y < -2000 || y > 4000 || w < 40 || w > 1200 || h < 30 || h > 1200) return true;
+    return false;
+  }
+  function glassRawElements(board) { return Array.isArray(board?.scene?.elements) ? board.scene.elements : []; }
+  // Legacy flags in board context: a duplicate-id occurrence after the
+  // first is also legacy-preserved (the glass save set cannot hold two
+  // elements under one id losslessly). View ids are unique: id-less,
+  // invalid-id or duplicate legacy elements get a stable synthetic
+  // view id (legacy_el_<position>) that never collides with a real
+  // element id, so the detail payload the UI sends back on rename/save
+  // is recognised and dropped as placeholders, originals untouched.
+  function glassLegacyInfo(board) {
+    const raw = glassRawElements(board);
+    const rawIds = new Set(raw.map((el) => (typeof el?.id === "string" ? el.id : null)).filter(Boolean));
+    const seen = new Set(); const assigned = new Set();
+    return raw.map((el, i) => {
+      const rawId = typeof el?.id === "string" && el.id ? el.id : null;
+      const duplicate = !!rawId && seen.has(rawId);
+      if (rawId) seen.add(rawId);
+      const legacy = glassIsLegacy(el) || duplicate;
+      let viewId = rawId;
+      if (!viewId || duplicate || !/^[A-Za-z0-9._-]+$/.test(viewId)) {
+        viewId = `legacy_el_${i + 1}`;
+        while (rawIds.has(viewId) || assigned.has(viewId)) viewId += "_kept";
+      }
+      assigned.add(viewId);
+      return { legacy, viewId };
+    });
+  }
+  function glassElements(board) {
+    const info = glassLegacyInfo(board);
+    return glassRawElements(board).map((el, i) => {
+      const legacy = info[i].legacy;
+      const kindRaw = String(el?.kind || el?.type || "shape").toLowerCase();
+      if (kindRaw === "ink" && !legacy) {
+        return { id: info[i].viewId, kind: "ink", lane: el.lane === "clean" ? "clean" : "sketch", text: "",
+          x: Number(el.x), y: Number(el.y), w: Number(el.w), h: Number(el.h), color: el.color || "graphite",
+          points: JSON.parse(JSON.stringify(el.points)), legacy: false };
+      }
+      const kind = kindRaw === "notecard" ? "sticky" : GLASS_KINDS.includes(kindRaw) ? kindRaw : "shape";
+      const view = {
+        id: info[i].viewId,
+        kind,
+        lane: el?.lane === "clean" ? "clean" : "sketch",
+        text: typeof (el?.text ?? el?.label) === "string" ? String(el.text ?? el.label).slice(0, 500) : "",
+        x: Number.isFinite(Number(el?.x)) ? Number(el.x) : 0,
+        y: Number.isFinite(Number(el?.y)) ? Number(el.y) : 0,
+        w: Number.isFinite(Number(el?.w ?? el?.width)) && Number(el?.w ?? el?.width) > 0 ? Number(el.w ?? el.width) : 180,
+        h: Number.isFinite(Number(el?.h ?? el?.height)) && Number(el?.h ?? el?.height) > 0 ? Number(el.h ?? el.height) : 110,
+        color: GLASS_COLORS.includes(el?.color) ? el.color : "yellow",
+        legacy,
+      };
+      if (legacy) {
+        view.legacyKind = kindRaw;
+        for (const k of ["points", "fromId", "toId", "from", "to", "stroke", "strokeWidth"]) {
+          if (el && el[k] !== undefined) view[k] = JSON.parse(JSON.stringify(el[k]));
+        }
+      }
+      return view;
+    });
+  }
+  // Export shape: legacy elements as their original payload, glass
+  // elements as the glass view — nothing is flattened away.
+  function glassExportElements(board) {
+    const views = glassElements(board);
+    const info = glassLegacyInfo(board);
+    return glassRawElements(board).map((el, i) => info[i].legacy ? JSON.parse(JSON.stringify(el)) : views[i]);
+  }
+  function glassValidateElements(raw) {
+    if (!Array.isArray(raw)) return { error: "elements must be a list" };
+    if (raw.length > 300) return { error: "A board holds at most 300 elements in the Glass Wall." };
+    const seen = new Set(); const out = []; let defaultsApplied = 0;
+    for (const el of raw) {
+      if (!el || typeof el !== "object" || Array.isArray(el)) return { error: "Every element must be an object — nothing was saved." };
+      const kind = typeof el.kind === "string" ? el.kind.toLowerCase() : "";
+      if (kind === "ink") {
+        if (el.lane != null && el.lane !== "sketch" && el.lane !== "clean") return { error: `Unknown lane "${String(el.lane)}" — nothing was saved.` };
+        if (el.id != null && typeof el.id !== "string") return { error: "Element id must be text — nothing was saved." };
+        if (typeof el.id === "string" && el.id.trim().length > 80) return { error: "Element id is over 80 characters — refused rather than truncated; nothing was saved." };
+        const inkId = (typeof el.id === "string" && el.id.trim()) || nextWbId("el");
+        if (!/^[A-Za-z0-9._-]+$/.test(inkId)) return { error: "Element ids may use letters, digits, dot, underscore and dash only." };
+        if (seen.has(inkId)) return { error: `Duplicate element id "${inkId}" — nothing was saved.` };
+        seen.add(inkId);
+        const ink = glassInkCheck(el);
+        if (ink.error) return { error: ink.error };
+        out.push({ id: inkId, kind: "ink", lane: el.lane === "clean" ? "clean" : "sketch", text: "", ...ink.value });
+        continue;
+      }
+      if (!GLASS_KINDS.includes(kind)) return { error: `Unknown element kind "${kind}" — nothing was saved.` };
+      if (el.lane != null && el.lane !== "sketch" && el.lane !== "clean") return { error: `Unknown lane "${String(el.lane)}" — nothing was saved.` };
+      if (el.color != null && !GLASS_COLORS.includes(el.color)) return { error: `Unknown colour "${String(el.color)}" — nothing was saved.` };
+      if (el.lane == null || el.color == null) defaultsApplied++;
+      const rawText = el.text ?? el.label;
+      if (typeof rawText !== "string") return { error: "Element words must be text — nothing was saved." };
+      if (rawText.trim().length > 500) return { error: "Element words are over 500 characters — refused rather than truncated; nothing was saved." };
+      const text = rawText.trim();
+      if (!text) return { error: "Every element needs words — blank stickies and shapes are refused, nothing was saved." };
+      if (el.id != null && typeof el.id !== "string") return { error: "Element id must be text — nothing was saved." };
+      if (typeof el.id === "string" && el.id.trim().length > 80) return { error: "Element id is over 80 characters — refused rather than truncated; nothing was saved." };
+      const id = (typeof el.id === "string" && el.id.trim()) || nextWbId("el");
+      if (!/^[A-Za-z0-9._-]+$/.test(id)) return { error: "Element ids may use letters, digits, dot, underscore and dash only." };
+      if (seen.has(id)) return { error: `Duplicate element id "${id}" — nothing was saved.` };
+      seen.add(id);
+      const x = Number(el.x), y = Number(el.y), w = Number(el.w), h = Number(el.h);
+      if (![x, y, w, h].every(Number.isFinite) || x < -2000 || x > 4000 || y < -2000 || y > 4000 || w < 40 || w > 1200 || h < 30 || h > 1200) {
+        return { error: "Element position/size is out of range — nothing was saved." };
+      }
+      out.push({ id, kind, lane: el.lane === "clean" ? "clean" : "sketch", text, x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h), color: GLASS_COLORS.includes(el.color) ? el.color : "yellow" });
+    }
+    return { elements: out, defaultsApplied };
+  }
+  // People who can open = real accounts only. Invented participant ids
+  // from before validation never inflate the count or vote denominator.
+  function glassParticipantCount(ctx, board) {
+    const ids = new Set();
+    if (board.participants) for (const id of wbParticipants(board)) ids.add(String(id));
+    const ownerId = board.ownerId || wbBoardOwner(board.id);
+    if (ownerId) ids.add(String(ownerId));
+    const acl = ctx ? wbAcl(ctx) : null;
+    if (acl && ownerId) {
+      try {
+        const listed = acl.listGrants(WB_BOARD_KIND, board.id, ownerId);
+        if (listed.ok) for (const g of listed.grants) ids.add(String(g.granteeId));
+      } catch (_e) { /* count stands without grants */ }
+    }
+    if (!ids.size) return 1;
+    let n = 0;
+    for (const id of ids) { const exists = wbUserExists(ctx, id); if (exists !== false) n++; }
+    return Math.max(n, 1);
+  }
+  function glassBoardView(s, board, scope, ctx) {
+    const els = glassElements(board);
+    const rec = glassRec(s, board.id);
+    return {
+      id: board.id, title: board.title, scope: scope || "own",
+      elementCount: els.length,
+      legacyCount: els.filter((e) => e.legacy).length,
+      stickyCount: els.filter((e) => e.kind === "sticky" && !e.legacy).length,
+      sketchCount: els.filter((e) => e.lane === "sketch").length,
+      cleanCount: els.filter((e) => e.lane === "clean").length,
+      versionCount: rec.versions.length,
+      openComments: rec.comments.filter((c) => !c.resolved).length,
+      totalVotes: Object.keys(rec.votes).length,
+      participantCount: glassParticipantCount(ctx, board),
+      createdAt: board.createdAt, updatedAt: board.updatedAt,
+      deletedAt: board.deletedAt || null,
+    };
+  }
+  function glassTally(s, board, ctx) {
+    const els = glassElements(board).filter((e) => e.kind === "sticky" && !e.legacy);
+    const rec = glassRec(s, board.id);
+    const counts = {};
+    for (const elementId of Object.values(rec.votes)) counts[elementId] = (counts[elementId] || 0) + 1;
+    const options = els.map((e) => ({ elementId: e.id, text: e.text, votes: counts[e.id] || 0 }))
+      .sort((a, b) => b.votes - a.votes || a.text.localeCompare(b.text));
+    const totalVotes = options.reduce((n, o) => n + o.votes, 0);
+    const max = options.length ? options[0].votes : 0;
+    const leaders = options.filter((o) => o.votes === max && max > 0);
+    const participantCount = glassParticipantCount(ctx, board);
+    return {
+      options, totalVotes,
+      winner: leaders.length === 1 ? leaders[0] : null,
+      tied: leaders.length > 1 ? leaders.map((o) => o.elementId) : [],
+      participantCount,
+      basis: `One vote per person; changing your vote moves it. ${totalVotes} voted of ${Math.max(participantCount, totalVotes)} people who can open this board. Bars sum to ${totalVotes}.`,
+    };
+  }
+  // Serialize async transfers per key so concurrent make-cards /
+  // calendar calls cannot both pass the receipt check.
+  const glassLocks = new Map();
+  async function glassLocked(key, fn) {
+    while (glassLocks.has(key)) await glassLocks.get(key).catch(() => {});
+    let release; const p = new Promise((r) => { release = r; });
+    glassLocks.set(key, p);
+    try { return await fn(); } finally { glassLocks.delete(key); release(); }
+  }
+  function glassLookup(s, userId, id, write) {
+    const lookup = findBoardForUser(s, userId, id);
+    if (!lookup) return { error: "board not found" };
+    if (write) { const refusal = wbWriteRefusal(lookup); if (refusal) return { error: refusal.error }; }
+    return lookup;
+  }
+  function glassCall(ctx, key, params) {
+    const fn = globalThis.__concordLensActions?.get?.(key);
+    return typeof fn === "function" ? fn(ctx, { id: null, data: params, meta: {} }, params) : null;
+  }
+
+  registerLensAction("whiteboard", "glass-board", (ctx, _a, _p = {}) => {
+    const s = getWhiteboardState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = wbActor(ctx);
+    const mine = [...(s.boards.get(userId)?.values() || [])];
+    const boards = mine.filter((b) => !b.deletedAt).sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt)).map((b) => glassBoardView(s, b, "own", ctx));
+    const trash = mine.filter((b) => b.deletedAt).map((b) => glassBoardView(s, b, "own", ctx));
+    const sharedBoards = [...s.sharedBoards.values()]
+      .filter((b) => b.ownerId === userId || wbParticipants(b).has(userId))
+      .map((b) => glassBoardView(s, b, b.ownerId === userId ? "shared-owner" : "shared", ctx));
+    const sharedWithMe = [];
+    const acl = wbAcl(ctx);
+    if (acl) {
+      const listed = acl.listSharedWith(userId);
+      for (const g of listed.ok ? listed.grants : []) {
+        const board = s.boards.get(g.ownerId)?.get(g.artifactId);
+        if (board && !board.deletedAt) sharedWithMe.push({ ...glassBoardView(s, board, "granted", ctx), level: g.level });
+      }
+    }
+    return { ok: true, result: {
+      boards, trash, sharedBoards, sharedWithMe,
+      templates: Object.entries(TEMPLATES).map(([id, t]) => ({ id, name: t.name, elementCount: t.elements.length, labels: t.elements.map((e) => e.label) })),
+      aggregate: {
+        boards: boards.length, trash: trash.length, sharedBoards: sharedBoards.length, sharedWithMe: sharedWithMe.length,
+        elements: boards.reduce((n, b) => n + b.elementCount, 0),
+        stickies: boards.reduce((n, b) => n + b.stickyCount, 0),
+        openComments: boards.reduce((n, b) => n + b.openComments, 0),
+        votes: boards.reduce((n, b) => n + b.totalVotes, 0),
+        sharedElements: sharedBoards.reduce((n, b) => n + b.elementCount, 0),
+        sharedVotes: sharedBoards.reduce((n, b) => n + b.totalVotes, 0),
+        sharedWithMeElements: sharedWithMe.reduce((n, b) => n + b.elementCount, 0),
+        sharedWithMeVotes: sharedWithMe.reduce((n, b) => n + b.totalVotes, 0),
+        basis: "Headline counts are your live boards only; trashed boards counted separately; shared boards and boards shared with you are listed apart with their own element/vote counts, never folded into the headline.",
+      },
+      note: GLASS_NOTE,
+    } };
+  });
+
+  registerLensAction("whiteboard", "glass-detail", (ctx, _a, params = {}) => {
+    const s = getWhiteboardState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = wbActor(ctx);
+    const lookup = glassLookup(s, userId, String(params.id || ""), false);
+    if (lookup.error) return { ok: false, error: lookup.error };
+    const board = lookup.board; const rec = glassRec(s, board.id);
+    const pb = ensurePresenceBucket(s); const pmap = pb.get(board.id);
+    let present = 0;
+    if (pmap) { const now = Date.now(); for (const [uid, p] of pmap) { if (now - p.updatedAt > 30000) pmap.delete(uid); else present++; } }
+    let grants = null;
+    const acl = wbAcl(ctx);
+    if (acl && lookup.scope === "own") {
+      const listed = acl.listGrants(WB_BOARD_KIND, board.id, userId);
+      if (listed.ok) grants = listed.grants.map((g) => ({ granteeId: g.granteeId, username: wbUsername(ctx, g.granteeId), level: g.level, grantedAt: g.createdAt }));
+    }
+    return { ok: true, result: {
+      board: { ...glassBoardView(s, board, lookup.scope, ctx), elements: glassElements(board), level: lookup.level || (lookup.scope === "own" ? "owner" : "edit") },
+      versions: rec.versions.map((v, i) => ({ id: v.id, version: `v${rec.versions.length - i}`, label: v.label, elementCount: v.elements.length, createdAt: v.createdAt })),
+      comments: rec.comments.map((c) => ({ id: c.id, elementId: c.elementId, body: c.body, resolved: c.resolved, createdAt: c.createdAt, mine: c.authorId === userId })),
+      openComments: rec.comments.filter((c) => !c.resolved).length,
+      resolvedComments: rec.comments.filter((c) => c.resolved).length,
+      tally: glassTally(s, board, ctx),
+      myVote: rec.votes[userId] || null,
+      timer: rec.timer && new Date(rec.timer.endsAt).getTime() > Date.now() ? rec.timer : null,
+      presentCount: present,
+      grants,
+      cardsReceipts: Object.values(rec.receipts.cards),
+      note: "Current canvas is not a version until you save one. Presence counts only real pings from the last 30 seconds.",
+    } };
+  });
+
+  registerLensAction("whiteboard", "glass-create", (ctx, _a, params = {}) => {
+    const s = getWhiteboardState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = wbActor(ctx);
+    const titleCheck = glassStr(params.title, 80, "Board title", true);
+    if (titleCheck.error) return { ok: false, error: titleCheck.error === "Board title required — nothing was changed." ? "Board title required — no silent Untitled boards." : titleCheck.error };
+    const title = titleCheck.value;
+    if (params.templateId != null && typeof params.templateId !== "string") return { ok: false, error: "Template must be text — nothing was created." };
+    const mine = [...(s.boards.get(userId)?.values() || [])].filter((b) => !b.deletedAt);
+    if (mine.some((b) => b.title.toLowerCase() === title.toLowerCase())) return { ok: false, error: `A board named "${title}" already exists.` };
+    let elements = [];
+    let note = "Board created empty on the server. Nothing is pre-written for you.";
+    if (params.templateId) {
+      const t = TEMPLATES[String(params.templateId)];
+      if (!t) return { ok: false, error: `unknown template: ${params.templateId}` };
+      elements = t.elements.map((e) => ({ id: nextWbId("el"), kind: GLASS_KINDS.includes(e.kind) ? e.kind : "frame", lane: "sketch", text: e.label, x: Math.round(e.x / 2), y: Math.round(e.y / 2), w: Math.max(120, Math.round(e.w / 2)), h: Math.max(90, Math.round(e.h / 2)), color: "white" }));
+      note = `Board created from the ${t.name} template — scaffold labels only, no ideas were written for you.`;
+    }
+    if (!s.boards.has(userId)) s.boards.set(userId, new Map());
+    const board = { id: nextWbId("board"), title, scene: { elements, appState: {} }, origin: "glass", dtuId: null, keptDtuId: null, keptVersion: 0, keptAt: null, keptSceneHash: null, deletedAt: null, createdAt: nowIsoWb(), updatedAt: nowIsoWb() };
+    s.boards.get(userId).set(board.id, board);
+    saveWhiteboardState();
+    return { ok: true, result: { board: glassBoardView(s, board, "own", ctx), note } };
+  });
+
+  registerLensAction("whiteboard", "glass-save", (ctx, _a, params = {}) => {
+    const s = getWhiteboardState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = wbActor(ctx);
+    const lookup = glassLookup(s, userId, String(params.id || ""), true);
+    if (lookup.error) return { ok: false, error: lookup.error };
+    const board = lookup.board;
+    if (!Array.isArray(params.elements)) return { ok: false, error: "elements must be a list" };
+    // Legacy elements are outside the glass save set: placeholders for
+    // them in the payload are dropped, the originals carried untouched
+    // whether the payload names them or not. Rename never destroys.
+    const existingRaw = glassRawElements(board);
+    const legacyInfo = glassLegacyInfo(board);
+    const legacyRaw = existingRaw.filter((e, i) => legacyInfo[i].legacy);
+    const legacyViewIds = new Set(legacyInfo.filter((x) => x.legacy).map((x) => x.viewId));
+    const incoming = params.elements.filter((e) => !(e && typeof e === "object" && (e.legacy === true || legacyViewIds.has(String(e.id ?? "")))));
+    const checked = glassValidateElements(incoming);
+    if (checked.error) return { ok: false, error: checked.error };
+    let title = null;
+    if (params.title != null) {
+      const titleCheck = glassStr(params.title, 80, "Board title", true);
+      if (titleCheck.error) return { ok: false, error: titleCheck.error };
+      title = titleCheck.value;
+      if (title.toLowerCase() !== String(board.title).toLowerCase()) {
+        const ownerId = lookup.scope === "own" ? userId : (board.ownerId || lookup.ownerId || wbBoardOwner(board.id));
+        const ownerBoards = ownerId ? [...(s.boards.get(ownerId)?.values() || [])].filter((b) => !b.deletedAt && b.id !== board.id && b.id !== board.sourcePrivateId) : [];
+        const ownerShared = ownerId ? [...s.sharedBoards.values()].filter((b) => b.ownerId === ownerId && b.id !== board.id && b.sourcePrivateId !== board.id) : [];
+        if ([...ownerBoards, ...ownerShared].some((b) => String(b.title).toLowerCase() === title.toLowerCase())) {
+          return { ok: false, error: `A board named "${title}" already exists — nothing was saved.` };
+        }
+      }
+    }
+    const byId = new Map(checked.elements.map((e) => [e.id, e]));
+    const merged = [];
+    existingRaw.forEach((raw, i) => {
+      if (legacyInfo[i].legacy) merged.push(JSON.parse(JSON.stringify(raw)));
+      else if (byId.has(String(raw.id))) { merged.push(byId.get(String(raw.id))); byId.delete(String(raw.id)); }
+    });
+    for (const el of byId.values()) merged.push(el);
+    if (title != null) board.title = title;
+    board.scene = { ...(board.scene || {}), elements: merged, appState: board.scene?.appState || {} };
+    board.updatedAt = nowIsoWb();
+    saveWhiteboardState();
+    const view = glassBoardView(s, board, lookup.scope, ctx);
+    const legacyNote = legacyRaw.length ? ` ${legacyRaw.length} legacy element${legacyRaw.length === 1 ? "" : "s"} from the old canvas kept as-is, untouched by this save.` : "";
+    const defaultsNote = checked.defaultsApplied ? ` ${checked.defaultsApplied} element${checked.defaultsApplied === 1 ? "" : "s"} had no lane/colour and took the named defaults (sketch lane, yellow).` : "";
+    return { ok: true, result: { board: view, elementCount: view.elementCount, stickyCount: view.stickyCount, legacyCount: legacyRaw.length, savedAt: board.updatedAt,
+      note: `Saved on the server (${board.updatedAt.slice(0, 10)}): ${view.elementCount} elements, ${view.stickyCount} stickies.${legacyNote}${defaultsNote} No autosave is claimed — edits after this are unsaved until you save again.` } };
+  });
+
+  registerLensAction("whiteboard", "glass-version-save", (ctx, _a, params = {}) => {
+    const s = getWhiteboardState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = wbActor(ctx);
+    const lookup = glassLookup(s, userId, String(params.id || ""), true);
+    if (lookup.error) return { ok: false, error: lookup.error };
+    const labelCheck = glassStr(params.label, 80, "Version label");
+    if (labelCheck.error) return { ok: false, error: labelCheck.error };
+    const rec = glassRec(s, lookup.board.id);
+    const elsNow = glassElements(lookup.board);
+    const rawNow = JSON.parse(JSON.stringify(glassRawElements(lookup.board)));
+    const latest = rec.versions[0];
+    if (latest && latest.title === lookup.board.title && JSON.stringify(latest.rawElements ?? latest.elements) === JSON.stringify(latest.rawElements ? rawNow : elsNow)) {
+      return { ok: true, result: { version: { id: latest.id, version: `v${rec.versions.length}`, label: latest.label, elementCount: latest.elements.length, createdAt: latest.createdAt }, deduped: true,
+        note: "That exact canvas is already the latest version — no duplicate version was pasted." } };
+    }
+    const version = { id: nextWbId("ver"), label: labelCheck.value || "Saved version", title: lookup.board.title, elements: elsNow, rawElements: rawNow, createdAt: nowIsoWb() };
+    rec.versions.unshift(version); rec.versions = rec.versions.slice(0, 50);
+    saveWhiteboardState();
+    return { ok: true, result: { version: { id: version.id, version: `v${rec.versions.length}`, label: version.label, elementCount: version.elements.length, createdAt: version.createdAt },
+      note: `Version v${rec.versions.length} saved on the server — restore keeps a Before-restore copy first.` } };
+  });
+
+  registerLensAction("whiteboard", "glass-version-restore", (ctx, _a, params = {}) => {
+    const s = getWhiteboardState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = wbActor(ctx);
+    const lookup = glassLookup(s, userId, String(params.id || ""), true);
+    if (lookup.error) return { ok: false, error: lookup.error };
+    const board = lookup.board; const rec = glassRec(s, board.id);
+    const target = rec.versions.find((v) => v.id === String(params.versionId || ""));
+    if (!target) return { ok: false, error: "version not found" };
+    if (lookup.scope === "own" && target.title.toLowerCase() !== board.title.toLowerCase()) {
+      const clash = [...(s.boards.get(userId)?.values() || [])].some((b) => !b.deletedAt && b.id !== board.id && b.title.toLowerCase() === target.title.toLowerCase());
+      if (clash) return { ok: false, error: `A live board named "${target.title}" already exists — rename it first; nothing was restored.` };
+    }
+    rec.versions.unshift({ id: nextWbId("ver"), label: "Before restore", title: board.title, elements: glassElements(board), rawElements: JSON.parse(JSON.stringify(glassRawElements(board))), createdAt: nowIsoWb() });
+    rec.versions = rec.versions.slice(0, 50);
+    board.title = target.title;
+    board.scene = { ...(board.scene || {}), elements: JSON.parse(JSON.stringify(target.rawElements ?? target.elements)), appState: board.scene?.appState || {} };
+    board.updatedAt = nowIsoWb();
+    saveWhiteboardState();
+    return { ok: true, result: {
+      board: { ...glassBoardView(s, board, lookup.scope, ctx), elements: glassElements(board) },
+      versions: rec.versions.map((v, i) => ({ id: v.id, version: `v${rec.versions.length - i}`, label: v.label, elementCount: v.elements.length, createdAt: v.createdAt })),
+      note: `Restored "${target.label}". The canvas it replaced was kept as Before restore.` } };
+  });
+
+  registerLensAction("whiteboard", "glass-comment-add", (ctx, _a, params = {}) => {
+    const s = getWhiteboardState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = wbActor(ctx);
+    const lookup = glassLookup(s, userId, String(params.id || ""), true);
+    if (lookup.error) return { ok: false, error: lookup.error };
+    const bodyCheck = glassStr(params.body, 1000, "Comment words", true);
+    if (bodyCheck.error) return { ok: false, error: bodyCheck.error };
+    const body = bodyCheck.value;
+    if (params.elementId != null && typeof params.elementId !== "string") return { ok: false, error: "Comment element must be text." };
+    const elementId = params.elementId ? String(params.elementId) : null;
+    if (elementId && !glassElements(lookup.board).some((e) => e.id === elementId)) return { ok: false, error: "element not found on this board" };
+    const rec = glassRec(s, lookup.board.id);
+    const dupe = rec.comments.find((c) => !c.resolved && c.authorId === userId && c.body === body && (c.elementId || null) === elementId);
+    if (dupe) {return { ok: true, result: { comment: { id: dupe.id, elementId, body, resolved: false, createdAt: dupe.createdAt }, deduped: true,
+      note: "That exact open comment is already on the board — no duplicate was added." } };}
+    const comment = { id: nextWbId("cmt"), elementId, body, resolved: false, authorId: userId, createdAt: nowIsoWb() };
+    rec.comments.push(comment);
+    saveWhiteboardState();
+    return { ok: true, result: { comment: { id: comment.id, elementId, body, resolved: false, createdAt: comment.createdAt },
+      note: "Comment recorded on the board. Nobody is notified from here." } };
+  });
+
+  registerLensAction("whiteboard", "glass-comment-resolve", (ctx, _a, params = {}) => {
+    const s = getWhiteboardState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = wbActor(ctx);
+    const lookup = glassLookup(s, userId, String(params.id || ""), true);
+    if (lookup.error) return { ok: false, error: lookup.error };
+    const rec = glassRec(s, lookup.board.id);
+    const comment = rec.comments.find((c) => c.id === String(params.commentId || ""));
+    if (!comment) return { ok: false, error: "comment not found" };
+    comment.resolved = params.resolved !== false;
+    saveWhiteboardState();
+    return { ok: true, result: { commentId: comment.id, resolved: comment.resolved,
+      openComments: rec.comments.filter((c) => !c.resolved).length,
+      note: comment.resolved ? "Comment marked resolved — the words stay on the board." : "Comment reopened." } };
+  });
+
+  registerLensAction("whiteboard", "glass-vote", (ctx, _a, params = {}) => {
+    const s = getWhiteboardState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = wbActor(ctx);
+    const lookup = glassLookup(s, userId, String(params.id || ""), true);
+    if (lookup.error) return { ok: false, error: lookup.error };
+    const elementId = String(params.elementId || "");
+    const el = glassElements(lookup.board).find((e) => e.id === elementId);
+    if (!el) return { ok: false, error: "element not found on this board" };
+    if (el.legacy) return { ok: false, error: "That element is kept as-is from the old canvas and is not a vote option — add a glass sticky to vote on." };
+    if (el.kind !== "sticky") return { ok: false, error: "Workshop votes land on stickies — shapes and frames are not vote options." };
+    const rec = glassRec(s, lookup.board.id);
+    rec.votes[userId] = elementId;
+    saveWhiteboardState();
+    const tally = glassTally(s, lookup.board, ctx);
+    return { ok: true, result: { ...tally, myVote: elementId,
+      note: `Vote recorded for "${el.text}". One vote per person — voting again moves your dot, it never doubles it.` } };
+  });
+
+  registerLensAction("whiteboard", "glass-timer-start", (ctx, _a, params = {}) => {
+    const s = getWhiteboardState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = wbActor(ctx);
+    const lookup = glassLookup(s, userId, String(params.id || ""), true);
+    if (lookup.error) return { ok: false, error: lookup.error };
+    const labelCheck = glassStr(params.label, 60, "Timer label");
+    if (labelCheck.error) return { ok: false, error: labelCheck.error };
+    const minutes = Number(params.minutes);
+    if (!Number.isFinite(minutes) || minutes < 1 || minutes > 240) return { ok: false, error: "Timer runs 1–240 minutes." };
+    const rec = glassRec(s, lookup.board.id);
+    rec.timer = { label: labelCheck.value || "Workshop timer", minutes: Math.round(minutes), startedAt: nowIsoWb(), endsAt: new Date(Date.now() + Math.round(minutes) * 60000).toISOString() };
+    saveWhiteboardState();
+    return { ok: true, result: { timer: rec.timer, note: `Timer running until ${rec.timer.endsAt.slice(11, 16)} UTC — remaining time is derived from that server end time, not animated.` } };
+  });
+
+  registerLensAction("whiteboard", "glass-timer-stop", (ctx, _a, params = {}) => {
+    const s = getWhiteboardState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = wbActor(ctx);
+    const lookup = glassLookup(s, userId, String(params.id || ""), true);
+    if (lookup.error) return { ok: false, error: lookup.error };
+    glassRec(s, lookup.board.id).timer = null;
+    saveWhiteboardState();
+    return { ok: true, result: { timer: null, note: "Timer stopped and cleared." } };
+  });
+
+  registerLensAction("whiteboard", "glass-cluster", (ctx, _a, params = {}) => {
+    const s = getWhiteboardState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = wbActor(ctx);
+    const lookup = glassLookup(s, userId, String(params.id || ""), false);
+    if (lookup.error) return { ok: false, error: lookup.error };
+    const stickies = glassElements(lookup.board).filter((e) => e.kind === "sticky" && !e.legacy);
+    const stop = new Set(["the", "and", "for", "with", "that", "this", "from", "into", "your", "you"]);
+    const words = (t) => [...new Set(t.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 4 && !stop.has(w)))];
+    const groups = [];
+    for (const st of stickies) {
+      const ws = words(st.text);
+      const group = groups.find((g) => g.words.some((w) => ws.includes(w)));
+      if (group) { group.members.push({ elementId: st.id, text: st.text }); group.words = [...new Set([...group.words, ...ws])]; }
+      else groups.push({ words: ws, members: [{ elementId: st.id, text: st.text }] });
+    }
+    const tally = glassTally(s, lookup.board, ctx);
+    const summaryDraft = stickies.length
+      ? `${stickies.length} stickies on "${lookup.board.title}". ${tally.winner ? `Leading by recorded votes: "${tally.winner.text}" (${tally.winner.votes} of ${tally.totalVotes}).` : tally.totalVotes ? "Votes are tied — no winner is claimed." : "No votes recorded yet."} Groups by shared words: ${groups.map((g) => g.members.map((m) => `"${m.text}"`).join(", ")).join(" · ")}.`
+      : `No stickies on "${lookup.board.title}" yet — nothing to summarise.`;
+    return { ok: true, result: {
+      groups: groups.map((g) => ({ sharedWords: g.words.slice(0, 5), members: g.members })),
+      summaryDraft,
+      note: "Grouped by shared words on this server — deterministic word overlap, not AI. Check before using; nothing was moved or saved. The summary is a draft quoting your stickies and recorded votes; it joins the board only if you add it and save.",
+    } };
+  });
+
+  registerLensAction("whiteboard", "glass-make-cards", async (ctx, _a, params = {}) => {
+    const s = getWhiteboardState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = wbActor(ctx);
+    const lookup = glassLookup(s, userId, String(params.id || ""), true);
+    if (lookup.error) return { ok: false, error: lookup.error };
+    const nameCheck = glassStr(params.projectName, 120, "Project name");
+    if (nameCheck.error) return { ok: false, error: nameCheck.error };
+    const board = lookup.board;
+    return glassLocked(`cards:${board.id}`, async () => {
+    const rec = glassRec(s, board.id);
+    const tally = glassTally(s, board, ctx);
+    if (!tally.winner) return { ok: false, error: tally.totalVotes ? "Votes are tied — cards are made from a unique winner, so no winner is invented here." : "No votes recorded yet — dots appear only when a vote is recorded, and cards follow the winner." };
+    let healed = false;
+    const existing = rec.receipts.cards[tally.winner.elementId];
+    if (existing) {
+      // Re-verify the receipt against Projects before claiming the ref.
+      const listed = await glassCall(ctx, "projects.task-list", { projectId: existing.project?.id });
+      const tasks = listed?.result?.tasks;
+      if (listed?.ok && Array.isArray(tasks)) {
+        if (tasks.some((task) => task.id === existing.task?.id)) {
+          return { ok: true, result: { ...existing, deduped: true, note: `Already in Projects as ${existing.task.ref} — re-verified against Projects just now; sending again made no duplicate card.` } };
+        }
+        delete rec.receipts.cards[tally.winner.elementId];
+        healed = true;
+      } else {
+        return { ok: true, result: { ...existing, deduped: true, note: `Already recorded as Projects card ${existing.task.ref} — Projects could not be re-verified just now, so no duplicate was risked.` } };
+      }
+    }
+    const projectName = nameCheck.value;
+    if (!projectName) return { ok: false, error: "Name the Projects project the card should land in." };
+    let project = null; let projectNote = "";
+    const listed = await glassCall(ctx, "projects.project-list", {});
+    project = (listed?.result?.projects || []).find((p) => String(p.name).toLowerCase() === projectName.toLowerCase()) || null;
+    if (project) projectNote = `used your existing project "${project.name}"`;
+    else {
+      const created = await glassCall(ctx, "projects.project-create", { name: projectName, description: `Cards from Whiteboard board "${board.title}".` });
+      if (created?.ok && created.result?.project) { project = created.result.project; projectNote = `created project "${projectName}"`; }
+    }
+    if (!project) return { ok: false, error: "Projects did not confirm a project — no card was made and nothing is claimed." };
+    const taskRes = await glassCall(ctx, "projects.task-create", {
+      projectId: project.id, title: tally.winner.text,
+      description: `From Whiteboard (The Glass Wall) board "${board.title}" (${board.id}), winning sticky ${tally.winner.elementId} with ${tally.winner.votes} of ${tally.totalVotes} recorded workshop votes. The board keeps the original; this card is the follow-up.`,
+      labels: ["whiteboard"],
+    });
+    if (!taskRes?.ok || !taskRes.result?.task) return { ok: false, error: "Projects did not confirm the card — nothing is claimed as sent." };
+    const receipt = { elementId: tally.winner.elementId, text: tally.winner.text, votes: tally.winner.votes, totalVotes: tally.totalVotes,
+      project: { id: project.id, name: project.name, key: project.key || null },
+      task: { id: taskRes.result.task.id, ref: taskRes.result.task.ref, title: taskRes.result.task.title }, sentAt: nowIsoWb() };
+    rec.receipts.cards[tally.winner.elementId] = receipt;
+    saveWhiteboardState();
+    return { ok: true, result: { ...receipt, deduped: false, healed,
+      note: `${healed ? "The earlier Projects card was gone, so the winner was sent again: " : ""}Winner "${tally.winner.text}" is now Projects card ${receipt.task.ref} (${projectNote}). The sticky stays on the board; sending again will not duplicate it.` } };
+    });
+  });
+
+  registerLensAction("whiteboard", "glass-calendar", async (ctx, _a, params = {}) => {
+    const s = getWhiteboardState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = wbActor(ctx);
+    const lookup = glassLookup(s, userId, String(params.id || ""), true);
+    if (lookup.error) return { ok: false, error: lookup.error };
+    const date = typeof params.date === "string" ? params.date.trim() : "";
+    const titleCheck = glassStr(params.title, 120, "Session title");
+    if (titleCheck.error) return { ok: false, error: titleCheck.error };
+    const title = titleCheck.value || `Workshop: ${lookup.board.title}`;
+    const dm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+    const civil = dm && (() => { const dt = new Date(Date.UTC(+dm[1], +dm[2] - 1, +dm[3])); return dt.getUTCFullYear() === +dm[1] && dt.getUTCMonth() === +dm[2] - 1 && dt.getUTCDate() === +dm[3]; })();
+    if (!civil) return { ok: false, error: "Session date must be a real YYYY-MM-DD date." };
+    // Local session time: the caller names wall-clock time + its UTC
+    // offset; the block is stored at the true instant, not fixed 09:00Z.
+    let time = "09:00"; let tzOffsetMinutes = 0; let localNamed = false;
+    if (params.time != null) {
+      if (typeof params.time !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(params.time.trim())) {
+        return { ok: false, error: "Session time must be a real HH:MM local time." };
+      }
+      time = params.time.trim(); localNamed = true;
+    }
+    if (params.tzOffsetMinutes != null) {
+      if (!Number.isInteger(params.tzOffsetMinutes) || params.tzOffsetMinutes < -720 || params.tzOffsetMinutes > 840) {
+        return { ok: false, error: "Timezone offset must be whole minutes between -720 and 840." };
+      }
+      tzOffsetMinutes = params.tzOffsetMinutes; localNamed = true;
+    }
+    const [hh, mm] = time.split(":").map(Number);
+    const startMs = Date.UTC(+dm[1], +dm[2] - 1, +dm[3], hh, mm) + tzOffsetMinutes * 60000;
+    const startIso = new Date(startMs).toISOString();
+    const endIso = new Date(startMs + 3600000).toISOString();
+    const rec = glassRec(s, lookup.board.id);
+    const key = `${date}|${time}|${tzOffsetMinutes}|${title.toLowerCase()}`;
+    const legacyKey = `${date}|${title.toLowerCase()}`;
+    const marker = `whiteboard-glass:${lookup.board.id}:${key}`;
+    return glassLocked(`calendar:${lookup.board.id}:${key}`, async () => {
+    let existing = rec.receipts.calendar.find((r) => r.key === key || (time === "09:00" && tzOffsetMinutes === 0 && r.key === legacyKey));
+    if (existing) {
+      const search = globalThis.__concordLensActions?.get?.("calendar.events-search");
+      if (search) {
+        let alive = false; let conclusive = true;
+        for (const query of [title, existing.marker || marker]) {
+          try {
+            const sr = await search(ctx, { id: null, data: {}, meta: {} }, { query, limit: 100 });
+            if (sr?.ok === false) { conclusive = false; continue; }
+            const events = sr?.result?.events || sr?.events || [];
+            const total = sr?.result?.total ?? sr?.total;
+            if (events.some((e) => e.id === existing.eventId)) alive = true;
+            if (typeof total !== "number" || total > events.length) conclusive = false;
+          } catch (_e) { conclusive = false; }
+        }
+        if (!alive && conclusive) { rec.receipts.calendar = rec.receipts.calendar.filter((r) => r !== existing); existing = null; }
+      }
+      if (existing) return { ok: true, result: { confirmed: true, deduped: true, eventId: existing.eventId, note: "Already in Calendar for that date and title — no duplicate session was made." } };
+    }
+    const r = await glassCall(ctx, "calendar.events-create", { title, description: `Whiteboard workshop on board "${lookup.board.title}" (${lookup.board.id}). [${marker}]`, start: startIso, end: endIso, allDay: false });
+    const eventId = r?.result?.event?.id || r?.result?.id || null;
+    if (!r?.ok || !eventId) return { ok: true, result: { confirmed: false, deduped: false, note: "Calendar did not confirm — this session is record-only here and no reminder is claimed." } };
+    rec.receipts.calendar.push({ key, date, time, tzOffsetMinutes, title, eventId, marker, sentAt: nowIsoWb() });
+    saveWhiteboardState();
+    return { ok: true, result: { confirmed: true, deduped: false, eventId, start: startIso,
+      note: `Session block in Calendar on ${date} at ${time} ${localNamed ? "your local time" : "UTC"} (${startIso.slice(11, 16)} UTC). No push reminder is claimed.` } };
+    });
+  });
+
+  registerLensAction("whiteboard", "glass-share", (ctx, _a, params = {}) => {
+    const s = getWhiteboardState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = wbActor(ctx);
+    const id = String(params.id || "");
+    const priv = s.boards.get(userId)?.get(id);
+    if (!priv || priv.deletedAt) return { ok: false, error: "private board not found — only the owner promotes a board to shared" };
+    if (!Array.isArray(params.userIds) || params.userIds.some((u) => typeof u !== "string")) {
+      return { ok: false, error: "Participant user ids must be text — nobody was added." };
+    }
+    const named = [...new Set(params.userIds.map((u) => u.trim()).filter(Boolean))];
+    if (!named.length) return { ok: false, error: "Name at least one participant user id — sharing with nobody changes nothing." };
+    if (named.length > 50) return { ok: false, error: "Share with at most 50 participants at a time — nobody was added." };
+    const resolved = []; const unknown = [];
+    for (const name of named) {
+      const user = wbResolveUser(ctx, name);
+      if (user) { if (user.id !== userId && !resolved.includes(user.id)) resolved.push(user.id); }
+      else unknown.push(name);
+    }
+    if (unknown.length) return { ok: false, error: `No account named ${unknown.map((u) => `"${u}"`).join(", ")} — nobody was added. Share with a real user id or username.` };
+    if (!resolved.length) return { ok: false, error: "Name at least one other participant — sharing with only yourself changes nothing." };
+    const invited = resolved;
+    const existingShared = [...s.sharedBoards.values()].find((b) => b.sourcePrivateId === id && b.ownerId === userId);
+    if (existingShared) {
+      const participants = wbParticipants(existingShared);
+      for (const id of [...participants]) { if (wbUserExists(ctx, id) === false) participants.delete(id); }
+      participants.add(userId);
+      invited.forEach((u) => participants.add(u));
+      existingShared.updatedAt = nowIsoWb();
+      saveWhiteboardState();
+      return { ok: true, result: { sharedBoard: glassBoardView(s, existingShared, "shared-owner", ctx), participantCount: glassParticipantCount(ctx, existingShared),
+        note: `${glassParticipantCount(ctx, existingShared)} people can open and edit the shared copy, including you. Participants were added immediately — this is a real grant, not a link. The shared copy was not overwritten from your private original, so shared edits stand.` } };
+    }
+    const shared = { id: nextWbId("shared"), title: priv.title, scene: JSON.parse(JSON.stringify(priv.scene || { elements: [] })), ownerId: userId,
+      participants: new Set([userId, ...invited]), createdAt: nowIsoWb(), updatedAt: nowIsoWb(), sourcePrivateId: id };
+    s.sharedBoards.set(shared.id, shared);
+    saveWhiteboardState();
+    return { ok: true, result: { sharedBoard: glassBoardView(s, shared, "shared-owner", ctx), participantCount: glassParticipantCount(ctx, shared),
+      note: `${glassParticipantCount(ctx, shared)} people can open and edit the shared copy, including you. Participants were added immediately — this is a real grant, not a link. Nobody is notified from here. The private original stays yours.` } };
+  });
+
+  registerLensAction("whiteboard", "glass-presence", (ctx, _a, params = {}) => {
+    const s = getWhiteboardState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = wbActor(ctx);
+    const lookup = glassLookup(s, userId, String(params.id || ""), false);
+    if (lookup.error) return { ok: false, error: lookup.error };
+    const pb = ensurePresenceBucket(s);
+    if (!pb.has(lookup.board.id)) pb.set(lookup.board.id, new Map());
+    pb.get(lookup.board.id).set(userId, { userId, name: glassClean(ctx?.actor?.displayName || ctx?.actor?.username || "You", 40), color: "#0e7c66", x: Number(params.x) || 0, y: Number(params.y) || 0, updatedAt: Date.now() });
+    const now = Date.now(); let present = 0;
+    for (const [uid, p] of pb.get(lookup.board.id)) { if (now - p.updatedAt > 30000) pb.get(lookup.board.id).delete(uid); else present++; }
+    return { ok: true, result: { presentCount: present, note: `${present} here by real pings in the last 30 seconds — stale cursors disappear, nobody is invented.` } };
+  });
+
+  registerLensAction("whiteboard", "glass-duplicate", (ctx, _a, params = {}) => {
+    const s = getWhiteboardState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = wbActor(ctx);
+    const src = s.boards.get(userId)?.get(String(params.id || ""));
+    if (!src || src.deletedAt) return { ok: false, error: "board not found" };
+    let title = `${src.title} copy`; let n = 2;
+    const mine = [...(s.boards.get(userId)?.values() || [])].filter((b) => !b.deletedAt);
+    while (mine.some((b) => b.title.toLowerCase() === title.toLowerCase())) { title = `${src.title} copy ${n++}`; }
+    if (title.length > 80) return { ok: false, error: "That board title is too long to add \"copy\" within 80 characters — rename the board shorter first; nothing was duplicated." };
+    const board = { id: nextWbId("board"), title, scene: JSON.parse(JSON.stringify(src.scene || { elements: [] })), origin: "glass", dtuId: null, keptDtuId: null, keptVersion: 0, keptAt: null, keptSceneHash: null, deletedAt: null, createdAt: nowIsoWb(), updatedAt: nowIsoWb() };
+    s.boards.get(userId).set(board.id, board);
+    saveWhiteboardState();
+    return { ok: true, result: { board: glassBoardView(s, board, "own", ctx), note: `Duplicated as "${title}" with its elements. Votes, comments and versions stay with the original.` } };
+  });
+
+  registerLensAction("whiteboard", "glass-delete", (ctx, _a, params = {}) => {
+    const s = getWhiteboardState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = wbActor(ctx);
+    const board = s.boards.get(userId)?.get(String(params.id || ""));
+    if (!board || board.deletedAt) return { ok: false, error: "board not found" };
+    if (typeof params.confirmTitle !== "string" || params.confirmTitle !== board.title) return { ok: false, error: "Type the exact board title to move it to trash — nothing was deleted." };
+    board.deletedAt = nowIsoWb();
+    saveWhiteboardState();
+    return { ok: true, result: { deleted: board.id, note: `"${board.title}" is in trash with its elements, votes and versions. Restore brings it back whole; shared copies are separate and unchanged.` } };
+  });
+
+  registerLensAction("whiteboard", "glass-restore", (ctx, _a, params = {}) => {
+    const s = getWhiteboardState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = wbActor(ctx);
+    const board = s.boards.get(userId)?.get(String(params.id || ""));
+    if (!board) return { ok: false, error: "board not found" };
+    if (!board.deletedAt) return { ok: false, error: "board is not in trash" };
+    const clash = [...(s.boards.get(userId)?.values() || [])].some((b) => !b.deletedAt && b.id !== board.id && String(b.title).toLowerCase() === String(board.title).toLowerCase());
+    if (clash) return { ok: false, error: `A live board named "${board.title}" already exists — rename it first; this board stays in trash.` };
+    board.deletedAt = null;
+    saveWhiteboardState();
+    return { ok: true, result: { restored: board.id, note: `"${board.title}" restored from trash whole.` } };
+  });
+
+  registerLensAction("whiteboard", "glass-search", (ctx, _a, params = {}) => {
+    const s = getWhiteboardState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = wbActor(ctx);
+    const queryCheck = glassStr(params.query, 120, "Search words", true);
+    if (queryCheck.error) return { ok: false, error: queryCheck.error };
+    const q = queryCheck.value.toLowerCase();
+    const results = [];
+    const seenBoards = new Set();
+    const buckets = [];
+    for (const b of [...(s.boards.get(userId)?.values() || [])].filter((b) => !b.deletedAt)) buckets.push([b, "own"]);
+    for (const b of [...s.sharedBoards.values()].filter((b) => b.ownerId === userId || wbParticipants(b).has(userId))) {
+      buckets.push([b, b.ownerId === userId ? "shared-owner" : "shared"]);
+    }
+    const acl = wbAcl(ctx);
+    if (acl) {
+      const listed = acl.listSharedWith(userId);
+      for (const g of listed.ok ? listed.grants : []) {
+        if (g.artifactKind !== WB_BOARD_KIND) continue;
+        const board = s.boards.get(g.ownerId)?.get(g.artifactId);
+        if (board && !board.deletedAt) buckets.push([board, "granted"]);
+      }
+    }
+    for (const [board, scope] of buckets) {
+      if (seenBoards.has(board.id)) continue;
+      seenBoards.add(board.id);
+      if (board.title.toLowerCase().includes(q)) results.push({ boardId: board.id, boardTitle: board.title, kind: "board", text: board.title, matchedIn: "title", scope });
+      for (const el of glassElements(board)) {
+        if (el.text.toLowerCase().includes(q)) results.push({ boardId: board.id, boardTitle: board.title, kind: el.kind, elementId: el.id, text: el.text, matchedIn: "element", scope });
+      }
+    }
+    return { ok: true, result: { results: results.slice(0, 50), count: results.length,
+      note: `Showing ${Math.min(results.length, 50)} of ${results.length} matches across your boards, shared boards, and boards shared with you.` } };
+  });
+
+  registerLensAction("whiteboard", "glass-export", (ctx, _a, params = {}) => {
+    const s = getWhiteboardState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = wbActor(ctx);
+    const lookup = glassLookup(s, userId, String(params.id || ""), false);
+    if (lookup.error) return { ok: false, error: lookup.error };
+    const board = lookup.board; const rec = glassRec(s, board.id);
+    const payload = {
+      provenance: "Provenance: Whiteboard (The Glass Wall) export — operator records from Concord. Participant and voter identities are excluded; vote totals are aggregates.",
+      exportedAt: nowIsoWb(),
+      board: { title: board.title, createdAt: board.createdAt, updatedAt: board.updatedAt, elements: glassExportElements(board) },
+      versions: rec.versions.map((v, i) => ({ version: `v${rec.versions.length - i}`, label: v.label, createdAt: v.createdAt, elements: v.rawElements ?? v.elements })),
+      comments: rec.comments.map((c) => ({ elementId: c.elementId, body: c.body, resolved: c.resolved, createdAt: c.createdAt })),
+      tally: (() => { const t = glassTally(s, board, ctx); return { options: t.options, totalVotes: t.totalVotes, winner: t.winner, basis: t.basis }; })(),
+    };
+    return { ok: true, result: { filename: `whiteboard-${board.title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.json`, content: JSON.stringify(payload, null, 2),
+      note: "Export downloaded with provenance. Participant and voter identities are excluded." } };
+  });
+
+  registerLensAction("whiteboard", "glass-import", (ctx, _a, params = {}) => {
+    const s = getWhiteboardState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = wbActor(ctx);
+    const rows = Array.isArray(params.rows) ? params.rows : [];
+    if (!rows.length) return { ok: false, error: "Import needs at least one board row." };
+    if (!s.boards.has(userId)) s.boards.set(userId, new Map());
+    const mine = [...s.boards.get(userId).values()].filter((b) => !b.deletedAt);
+    let imported = 0, deduped = 0, defaultsApplied = 0; const rejected = [];
+    rows.forEach((row, i) => {
+      if (i >= 200) { rejected.push({ row: i + 1, reason: "Import holds at most 200 boards at a time" }); return; }
+      if (!row || typeof row !== "object" || typeof row.title !== "string") { rejected.push({ row: i + 1, reason: "Board title must be text" }); return; }
+      if (row.title.trim().length > 80) { rejected.push({ row: i + 1, reason: "Board title is over 80 characters — refused rather than truncated" }); return; }
+      const title = row.title.trim();
+      if (!title) { rejected.push({ row: i + 1, reason: "Board title required" }); return; }
+      if (row.elements != null && !Array.isArray(row.elements)) { rejected.push({ row: i + 1, reason: "Elements must be a list" }); return; }
+      if (mine.some((b) => b.title.toLowerCase() === title.toLowerCase())) { deduped++; return; }
+      const rawEls = Array.isArray(row.elements) ? row.elements.map((e) => (e && typeof e === "object" ? { ...e, id: undefined } : e)) : [];
+      const checked = glassValidateElements(rawEls);
+      if (checked.error) { rejected.push({ row: i + 1, reason: checked.error }); return; }
+      defaultsApplied += checked.defaultsApplied || 0;
+      const board = { id: nextWbId("board"), title, scene: { elements: checked.elements, appState: {} }, origin: "glass-import", dtuId: null, keptDtuId: null, keptVersion: 0, keptAt: null, keptSceneHash: null, deletedAt: null, createdAt: nowIsoWb(), updatedAt: nowIsoWb() };
+      s.boards.get(userId).set(board.id, board);
+      mine.push(board); imported++;
+    });
+    saveWhiteboardState();
+    return { ok: true, result: { imported, deduped, rejected,
+      note: `Imported boards carry no votes, comments or versions — those start empty and are never invented.${defaultsApplied ? ` ${defaultsApplied} imported element${defaultsApplied === 1 ? "" : "s"} had no lane/colour and took the named defaults (sketch lane, yellow).` : ""}` } };
+  });
+
+
+  // Full-collector export: own + shared boards exactly once with
+  // versions/comments/tally/calendar/cards summaries; voter,
+  // participant and grantee identities masked; raw state leg excluded.
+  registerLensExportProvider("whiteboard", (ctx) => {
+    const s = getWhiteboardState();
+    if (!s) return [];
+    const userId = wbActor(ctx);
+    const rows = [];
+    const own = [...(s.boards.get(userId)?.values() || [])];
+    const shared = [...s.sharedBoards.values()].filter((b) => b.ownerId === userId || wbParticipants(b).has(userId));
+    const granted = [];
+    const acl = wbAcl(ctx);
+    if (acl) {
+      const listed = acl.listSharedWith(userId);
+      for (const g of listed.ok ? listed.grants : []) {
+        if (g.artifactKind !== WB_BOARD_KIND) continue;
+        const board = s.boards.get(g.ownerId)?.get(g.artifactId);
+        if (board && !board.deletedAt) granted.push(board);
+      }
+    }
+    const seenIds = new Set();
+    for (const board of [...own, ...shared, ...granted]) {
+      if (seenIds.has(board.id)) continue;
+      seenIds.add(board.id);
+      const scope = own.includes(board) ? "own" : shared.includes(board) ? (board.ownerId === userId ? "shared-owner" : "shared") : "granted";
+      const view = glassBoardView(s, board, scope, ctx);
+      rows.push({ id: board.id, type: "board", title: board.title,
+        content: glassElements(board).map((e) => e.text).join("\n"),
+        data: { scope, deletedAt: board.deletedAt || null, elements: glassExportElements(board),
+          elementCount: view.elementCount, stickyCount: view.stickyCount,
+          participantCount: view.participantCount, createdAt: board.createdAt, updatedAt: board.updatedAt } });
+      const rec = s.glassBoards?.get?.(board.id);
+      if (!rec) continue;
+      (rec.versions || []).forEach((v, i) => rows.push({ id: v.id, type: "version", title: v.label,
+        content: (v.elements || []).map((e) => e.text).join("\n"),
+        data: { boardId: board.id, version: `v${rec.versions.length - i}`, label: v.label, title: v.title, elements: v.rawElements ?? v.elements, createdAt: v.createdAt } }));
+      for (const c of rec.comments || []) {rows.push({ id: c.id, type: "comment", title: board.title, content: c.body,
+        data: { boardId: board.id, elementId: c.elementId, body: c.body, resolved: c.resolved, createdAt: c.createdAt } });}
+      const t = glassTally(s, board, ctx);
+      if (t.totalVotes > 0) {rows.push({ id: `tally-${board.id}`, type: "tally-summary", title: board.title,
+        content: `${t.totalVotes} recorded votes; winner ${t.winner ? t.winner.text : "none (tie)"} (voter identities excluded)`,
+        data: { boardId: board.id, options: t.options, totalVotes: t.totalVotes, winner: t.winner, basis: t.basis } });}
+      for (const r of rec.receipts?.calendar || []) {rows.push({ id: `calendar-${board.id}-${r.key}`, type: "calendar-link",
+        title: r.title, content: "Confirmed in Calendar", data: { boardId: board.id, date: r.date, eventId: r.eventId, sentAt: r.sentAt } });}
+      for (const r of Object.values(rec.receipts?.cards || {})) {rows.push({ id: `cards-${board.id}-${r.elementId}`, type: "cards-receipt",
+        title: r.text, content: `Projects card ${r.task?.ref || ""}`, data: { boardId: board.id, text: r.text, votes: r.votes, totalVotes: r.totalVotes, project: r.project, task: r.task, sentAt: r.sentAt } });}
+    }
+    return rows;
+  }, { excludeStateLeg: true });
+
 }

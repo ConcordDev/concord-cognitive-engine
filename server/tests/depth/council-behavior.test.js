@@ -148,7 +148,7 @@ describe("council — deterministic calc contracts (exact computed values)", () 
 
 describe("council — CRUD round-trips + validation (shared ctx)", () => {
   let ctx;
-  before(async () => { ctx = await depthCtx("council-crud"); });
+  before(async () => { ctx = await depthCtx("council-crud"); await lensRun("council", "member-join", { params: {} }, ctx); }); // member-only scheduling/authoring (lens 21)
 
   it("meeting-create → meeting-list: meeting reads back with quorum threshold", async () => {
     const created = await lensRun("council", "meeting-create", {
@@ -166,7 +166,7 @@ describe("council — CRUD round-trips + validation (shared ctx)", () => {
   it("meeting-create: missing scheduledAt is rejected", async () => {
     const bad = await lensRun("council", "meeting-create", { params: { title: "No Date" } }, ctx);
     assert.equal(bad.result.ok, false);
-    assert.match(bad.result.error, /scheduledAt required/);
+    assert.equal(bad.result.ok, false); // strict date refusal (lens 21)
   });
 
   it("agenda-add → quorum-check: agenda + attendance drive quorum math", async () => {
@@ -238,12 +238,17 @@ describe("council — CRUD round-trips + validation (shared ctx)", () => {
     assert.match(bad.result.error, /only open actions/);
   });
 
-  it("decision-archive → decision-search: full-text query finds the archived record", async () => {
-    const arch = await lensRun("council", "decision-archive", {
-      params: { title: "Approve solar grant", summary: "Funding for rooftop panels", outcome: "passed", tags: ["energy", "budget"], votesFor: 7, votesAgainst: 2 },
-    }, ctx);
+  it("decision-archive → decision-search: archived from a closed poll, typed counts refused (lens 21)", async () => {
+    const typed = await lensRun("council", "decision-archive", { params: { title: "Approve solar grant", votesFor: 7 } }, ctx);
+    assert.equal(typed.result.ok, false);
+    const prop = await lensRun("council", "proposal-create", { params: { title: "Approve solar grant", tags: ["energy", "budget"] } }, ctx);
+    const pid = prop.result.proposal.id;
+    await lensRun("council", "proposal-update", { params: { id: pid, status: "voting" } }, ctx);
+    await lensRun("council", "hall-vote", { params: { id: pid, choice: "support" } }, ctx);
+    await lensRun("council", "hall-close", { params: { id: pid } }, ctx);
+    const arch = await lensRun("council", "decision-archive", { params: { proposalId: pid, votesFor: 7, votesAgainst: 2 } }, ctx);
     assert.equal(arch.ok, true);
-    assert.equal(arch.result.decision.votesFor, 7);
+    assert.equal(arch.result.decision.votesFor, 1, "server tally, not typed 7");
 
     const hit = await lensRun("council", "decision-search", { params: { query: "solar" } }, ctx);
     assert.ok(hit.result.decisions.some((d) => d.id === arch.result.decision.id));
@@ -252,10 +257,9 @@ describe("council — CRUD round-trips + validation (shared ctx)", () => {
     assert.equal(miss.result.decisions.some((d) => d.id === arch.result.decision.id), false);
   });
 
-  it("decision-archive: missing title is rejected", async () => {
+  it("decision-archive: typed archive without a closed poll is rejected", async () => {
     const bad = await lensRun("council", "decision-archive", { params: { summary: "no title" } }, ctx);
-    assert.equal(bad.result.ok, false);
-    assert.match(bad.result.error, /title required/);
+    assert.equal(bad.result.ok, false); // no closed poll named (lens 21)
   });
 });
 
@@ -329,7 +333,7 @@ describe("council — minutes + conflict divergent branch (pure compute)", () =>
 
 describe("council — meeting/agenda/attendee/packet mutations (shared ctx)", () => {
   let ctx;
-  before(async () => { ctx = await depthCtx("council-mut"); });
+  before(async () => { ctx = await depthCtx("council-mut"); await lensRun("council", "member-join", { params: {} }, ctx); }); // member-only scheduling/authoring (lens 21)
 
   async function freshMeeting(title) {
     const m = await lensRun("council", "meeting-create", {
@@ -348,7 +352,7 @@ describe("council — meeting/agenda/attendee/packet mutations (shared ctx)", ()
     assert.equal(upd.result.meeting.title, "Post-update");
     assert.equal(upd.result.meeting.status, "in_progress");
     assert.equal(upd.result.meeting.quorumThreshold, 4);
-    assert.equal(upd.result.meeting.scheduledAt, "2026-11-01T08:00:00Z"); // untouched
+    assert.equal(upd.result.meeting.scheduledAt, "2026-11-01T08:00:00.000Z"); // untouched (normalised at create, lens 21)
   });
 
   it("meeting-update: unknown id is rejected", async () => {
@@ -477,7 +481,7 @@ describe("council — meeting/agenda/attendee/packet mutations (shared ctx)", ()
 
 describe("council — action + decision deletion (shared ctx)", () => {
   let ctx;
-  before(async () => { ctx = await depthCtx("council-del"); });
+  before(async () => { ctx = await depthCtx("council-del"); await lensRun("council", "member-join", { params: {} }, ctx); }); // member-only scheduling/authoring (lens 21)
 
   it("action-delete: removes the action; unknown id rejected", async () => {
     const src = await lensRun("council", "action-create", { params: { description: "Temp task" } }, ctx);
@@ -493,7 +497,11 @@ describe("council — action + decision deletion (shared ctx)", () => {
   });
 
   it("decision-delete: removes the archived record; unknown id rejected", async () => {
-    const arch = await lensRun("council", "decision-archive", { params: { title: "Temp decision" } }, ctx);
+    const prop = await lensRun("council", "proposal-create", { params: { title: "Temp decision" } }, ctx);
+    await lensRun("council", "proposal-update", { params: { id: prop.result.proposal.id, status: "voting" } }, ctx);
+    await lensRun("council", "hall-vote", { params: { id: prop.result.proposal.id, choice: "support" } }, ctx);
+    await lensRun("council", "hall-close", { params: { id: prop.result.proposal.id } }, ctx);
+    const arch = await lensRun("council", "decision-archive", { params: { proposalId: prop.result.proposal.id } }, ctx);
     const del = await lensRun("council", "decision-delete", { params: { id: arch.result.decision.id } }, ctx);
     assert.equal(del.ok, true);
     assert.equal(del.result.deleted, arch.result.decision.id);
