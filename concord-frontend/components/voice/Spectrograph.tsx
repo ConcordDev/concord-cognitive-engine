@@ -24,21 +24,22 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { lensRun } from '@/lib/api/client';
 import { captureVoiceFeatureVector } from '@/lib/voice/audio-features';
+import './spectrograph.css';
 
 type Room = 'strips' | 'record' | 'shared' | 'speakers';
 const ROOMS: { id: Room; label: string }[] = [
   { id: 'strips', label: 'Strips' }, { id: 'record', label: 'Record' },
   { id: 'shared', label: 'Shared with me' }, { id: 'speakers', label: 'Speakers' },
 ];
-const CHART = '#84cc16';
-const panel = 'rounded-xl border border-[#d8d2bd] bg-[#f4f1e6] shadow-[0_2px_10px_rgba(50,45,25,0.08)]';
-const inputCls = 'w-full rounded-lg border border-[#c9c2a8] bg-white px-2.5 py-2 text-sm text-[#26241c] placeholder:text-[#a39a7d] focus:outline-none focus:ring-2 focus:ring-[#84cc16]/40';
-const labelCls = 'block text-[11px] font-bold uppercase tracking-[0.13em] text-[#7a7358]';
-const btnMain = 'min-h-[40px] rounded-lg px-4 py-2 text-sm font-bold text-[#1a2405] disabled:opacity-50';
-const btnQuiet = 'min-h-[40px] rounded-lg border border-[#7a7358] bg-white px-3 py-1.5 text-sm font-medium text-[#26241c] hover:bg-[#faf7ec] disabled:opacity-50';
-const btnLink = 'text-xs font-medium text-[#7a7358] underline-offset-2 hover:underline disabled:opacity-50';
-const chip = 'rounded-full border border-[#d8d2bd] bg-white px-2 py-0.5 text-[11px] font-bold text-[#57523e]';
-const BAND = ['#3f3d33', '#6b6753', '#8a8468', '#57523e', '#a39a7d', '#2e2c24'];
+const CHART = 'var(--sp-chart)';
+const panel = 'rounded-xl border border-[color:var(--sp-line)] bg-[color:var(--sp-panel)] shadow-[var(--sp-shadow)]';
+const inputCls = 'w-full rounded-lg border border-[color:var(--sp-line-2)] bg-[color:var(--sp-field)] px-2.5 py-2 text-sm text-[color:var(--sp-ink)] placeholder:text-[color:var(--sp-mute)] focus:outline-none focus:ring-2 focus:ring-[color:color-mix(in_srgb,var(--sp-chart)_40%,transparent)]';
+const labelCls = 'block text-[11px] font-bold uppercase tracking-[0.13em] text-[color:var(--sp-ink-3)]';
+const btnMain = 'min-h-[40px] rounded-lg px-4 py-2 text-sm font-bold text-[color:var(--sp-chart-ink)] disabled:opacity-50';
+const btnQuiet = 'min-h-[40px] rounded-lg border border-[color:var(--sp-ink-3)] bg-[color:var(--sp-field)] px-3 py-1.5 text-sm font-medium text-[color:var(--sp-ink)] hover:bg-[color:var(--sp-paper)] disabled:opacity-50';
+const btnLink = 'text-xs font-medium text-[color:var(--sp-ink-3)] underline-offset-2 hover:underline disabled:opacity-50';
+const chip = 'rounded-full border border-[color:var(--sp-line)] bg-[color:var(--sp-field)] px-2 py-0.5 text-[11px] font-bold text-[color:var(--sp-ink-2)]';
+const BAND = ['var(--sp-band-1)', 'var(--sp-band-2)', 'var(--sp-band-3)', 'var(--sp-band-4)', 'var(--sp-band-5)', 'var(--sp-band-6)'];
 
 const fmtTime = (sec: number | null | undefined) => {
   if (sec == null || !Number.isFinite(sec)) return '—';
@@ -261,11 +262,11 @@ export default function Spectrograph() {
     return { speaker: 'Speaker 1', text: line, startSec: 0 };
   });
 
-  if (loading) return <div role="status" className="min-h-full bg-[#e8e3d5] p-6 text-sm">Threading the paper strip…</div>;
+  if (loading) return <div role="status" className="sp-root min-h-full bg-[color:var(--sp-bg)] p-6 text-[color:var(--sp-ink)] text-sm">Threading the paper strip…</div>;
   if (loadError) {
     return (
-      <div className="min-h-full bg-[#e8e3d5] p-6">
-        <p role="alert" className="rounded border border-[#8c2f24] bg-[#fbeae7] px-3 py-2 text-sm font-medium text-[#6e2118]">
+      <div className="sp-root min-h-full bg-[color:var(--sp-bg)] p-6 text-[color:var(--sp-ink)]">
+        <p role="alert" className="rounded border border-[color:var(--sp-err-line)] bg-[color:var(--sp-err-bg)] px-3 py-2 text-sm font-medium text-[color:var(--sp-err-ink)]">
           The strip cabinet could not load: {loadError}
         </p>
         <button type="button" className={`${btnMain} mt-3`} style={{ backgroundColor: CHART }}
@@ -281,9 +282,9 @@ export default function Spectrograph() {
     const timed = rec.timing.kind === 'timed' || rec.timing.kind === 'live';
     if (!rec.hasAudio && !timed) {
       return (
-        <div className="rounded-lg border border-dashed border-[#a39a7d] bg-[#faf7ec] px-4 py-5 text-center">
+        <div className="rounded-lg border border-dashed border-[color:var(--sp-mute)] bg-[color:var(--sp-paper)] px-4 py-5 text-center">
           <p className="font-extrabold">{rec.timing.kind === 'untimed' ? 'Untimed — no audio / No strip' : 'Timing not stated — no strip'}</p>
-          <p className="mt-1 text-sm text-[#57523e]">{rec.stripNote}</p>
+          <p className="mt-1 text-sm text-[color:var(--sp-ink-2)]">{rec.stripNote}</p>
         </div>
       );
     }
@@ -293,24 +294,24 @@ export default function Spectrograph() {
       return { ...g, end, width: duration > 0 ? Math.max(0, (Math.min(end, duration) - g.startSec) / duration) * 100 : 0, left: duration > 0 ? (g.startSec / duration) * 100 : 0 };
     });
     return (
-      <div className="overflow-hidden rounded-lg border border-[#26241c] bg-[#faf7ec]">
+      <div className="overflow-hidden rounded-lg border border-[color:var(--sp-ink)] bg-[color:var(--sp-paper)]">
         <div className="relative h-28 px-2 pt-2" aria-label={rec.hasAudio ? 'Stored audio peaks strip' : 'Speaker timecode bands strip'}>
           {rec.hasAudio && rec.audio?.waveform ? (
             <div className="flex h-20 items-end gap-[1px]">
               {rec.audio.waveform.map((peak: number, i: number) => (
-                <span key={i} className="flex-1 rounded-t-sm bg-[#3f3d33]"
+                <span key={i} className="flex-1 rounded-t-sm bg-[color:var(--sp-burn)]"
                   style={{ height: `${Math.max(3, peak * 100)}%`, opacity: 0.35 + peak * 0.65 }} />
               ))}
             </div>
           ) : (
-            <div className="relative h-20" style={{ backgroundImage: 'repeating-linear-gradient(to right, rgba(87,82,62,0.14) 0 1px, transparent 1px 5%)' }}>
+            <div className="relative h-20" style={{ backgroundImage: 'repeating-linear-gradient(to right, var(--sp-grid) 0 1px, transparent 1px 5%)' }}>
               {spans.map((g: any) => (
                 <span key={g.id} title={`${g.speaker} ${fmtTime(g.startSec)}`}
-                  className="absolute top-3 flex h-11 items-center overflow-hidden rounded-sm border border-[#faf7ec] px-2 text-[11px] font-bold text-[#faf7ec]"
+                  className="absolute top-3 flex h-11 items-center overflow-hidden rounded-sm border border-[color:var(--sp-paper)] px-2 text-[11px] font-bold text-[color:var(--sp-band-ink)]"
                   style={{
                     left: `${g.left}%`, width: `${Math.max(g.width, 0.8)}%`,
                     backgroundColor: BAND[speakers.indexOf(g.speaker) % BAND.length],
-                    backgroundImage: 'repeating-linear-gradient(to right, rgba(250,247,236,0.16) 0 2px, transparent 2px 7px)',
+                    backgroundImage: 'repeating-linear-gradient(to right, color-mix(in srgb, var(--sp-band-ink) 16%, transparent) 0 2px, transparent 2px 7px)',
                   }}>
                   {g.width > 14 ? `${g.speaker} · ${fmtTime(g.startSec)}` : ''}
                 </span>
@@ -320,12 +321,12 @@ export default function Spectrograph() {
           {duration > 0 && (
             <span aria-hidden="true" className="absolute top-0 h-full w-[2px]" style={{ left: `calc(${(playhead / duration) * 100}% )`, backgroundColor: CHART }} />
           )}
-          <span className="absolute bottom-1 left-2 text-[11px] font-bold text-[#57523e]">0:00</span>
-          <span className="absolute bottom-1 left-1/2 -translate-x-1/2 text-[11px] font-bold text-[#57523e]">{fmtTime(duration / 2)}</span>
-          <span className="absolute bottom-1 right-2 text-[11px] font-bold text-[#57523e]">{fmtTime(duration)}</span>
+          <span className="absolute bottom-1 left-2 text-[11px] font-bold text-[color:var(--sp-ink-2)]">0:00</span>
+          <span className="absolute bottom-1 left-1/2 -translate-x-1/2 text-[11px] font-bold text-[color:var(--sp-ink-2)]">{fmtTime(duration / 2)}</span>
+          <span className="absolute bottom-1 right-2 text-[11px] font-bold text-[color:var(--sp-ink-2)]">{fmtTime(duration)}</span>
         </div>
         {!compact && speakers.length > 0 && (
-          <div className="space-y-1 border-t border-[#d8d2bd] px-3 py-2">
+          <div className="space-y-1 border-t border-[color:var(--sp-line)] px-3 py-2">
             {speakers.map((name: string, si: number) => (
               <div key={name} className="relative h-4">
                 <span className="absolute left-0 top-0 w-24 truncate text-[11px] font-bold">{name}</span>
@@ -339,7 +340,7 @@ export default function Spectrograph() {
             ))}
           </div>
         )}
-        <p className="border-t border-[#d8d2bd] px-3 py-1.5 text-[11px] text-[#57523e]">
+        <p className="border-t border-[color:var(--sp-line)] px-3 py-1.5 text-[11px] text-[color:var(--sp-ink-2)]">
           {rec.stripNote} Caption: the strip is drawn only from stored audio peaks or stated timecodes — untimed transcripts get no strip.
         </p>
       </div>
@@ -354,9 +355,9 @@ export default function Spectrograph() {
             && (rec.segments[rec.segments.indexOf(g) + 1]?.startSec == null || playhead < rec.segments[rec.segments.indexOf(g) + 1].startSec)
             && rec.hasAudio);
         return (
-          <article key={g.id} className={`rounded-lg px-3 py-2.5 ${active ? 'bg-[#eef3d8]' : ''} ${g.highlighted ? 'shadow-[inset_3px_0_0_#84cc16]' : ''}`}>
+          <article key={g.id} className={`rounded-lg px-3 py-2.5 ${active ? 'bg-[color:var(--sp-hl)]' : ''} ${g.highlighted ? 'shadow-[inset_3px_0_0_var(--sp-chart)]' : ''}`}>
             <p className="flex flex-wrap items-center gap-2 text-sm">
-              <button type="button" className="font-mono font-bold text-[#57523e] underline-offset-2 hover:underline"
+              <button type="button" className="font-mono font-bold text-[color:var(--sp-ink-2)] underline-offset-2 hover:underline"
                 aria-label={`Select line at ${fmtTime(g.startSec)} by ${g.speaker}`}
                 onClick={() => {
                   setSelectedSegmentId(g.id);
@@ -406,33 +407,33 @@ export default function Spectrograph() {
           </article>
         );
       })}
-      {rec.segments.length === 0 && <p className="py-3 text-sm text-[#57523e]">Stored audio with no transcript lines yet. Add lines in Record or edit after import.</p>}
+      {rec.segments.length === 0 && <p className="py-3 text-sm text-[color:var(--sp-ink-2)]">Stored audio with no transcript lines yet. Add lines in Record or edit after import.</p>}
     </div>
   );
 
   return (
-    <div className="min-h-full bg-[#e8e3d5] text-[#26241c]">
+    <div className="sp-root min-h-full bg-[color:var(--sp-bg)] text-[color:var(--sp-ink)]">
       <div className="mx-auto max-w-[1500px] px-3 pb-10 pt-3 sm:px-5">
-        <div className="rounded-t-xl bg-[#26241c] px-4 py-2.5 text-[#f4f1e6]">
+        <div className="rounded-t-xl bg-[color:var(--sp-bar)] px-4 py-2.5 text-[color:var(--sp-bar-ink)]">
           <span className="flex flex-wrap items-center gap-3">
             <strong className="tracking-wide">SOUND SPECTROGRAPH</strong>
-            <span className="text-xs text-[#c9c2a8]">{recordings.length} strip{recordings.length === 1 ? '' : 's'} · {recordings.filter((r) => r.hasAudio).length} with stored audio · {(board?.sharedWithMe || []).length} shared with you</span>
+            <span className="text-xs text-[color:var(--sp-bar-ink-2)]">{recordings.length} strip{recordings.length === 1 ? '' : 's'} · {recordings.filter((r) => r.hasAudio).length} with stored audio · {(board?.sharedWithMe || []).length} shared with you</span>
             <button type="button" className={`${btnMain} ml-auto`} style={{ backgroundColor: CHART }} onClick={() => setRoom('record')}>
               ● Record
             </button>
           </span>
         </div>
-        <nav aria-label="Voice rooms" className="flex flex-nowrap gap-1.5 overflow-x-auto whitespace-nowrap border-b border-[#c9c2a8] bg-[#f4f1e6] px-2">
+        <nav aria-label="Voice rooms" className="flex flex-nowrap gap-1.5 overflow-x-auto whitespace-nowrap border-b border-[color:var(--sp-line-2)] bg-[color:var(--sp-panel)] px-2">
           {ROOMS.map((r) => (
             <button key={r.id} type="button" onClick={() => setRoom(r.id)}
               aria-current={room === r.id ? 'page' : undefined}
-              className={`min-h-11 px-3 py-2 text-base ${room === r.id ? 'font-bold shadow-[inset_0_-3px_0_#84cc16]' : 'text-[#7a7358] hover:text-[#26241c]'}`}>
+              className={`min-h-11 px-3 py-2 text-base ${room === r.id ? 'font-bold shadow-[inset_0_-3px_0_var(--sp-chart)]' : 'text-[color:var(--sp-ink-3)] hover:text-[color:var(--sp-ink)]'}`}>
               {r.label}{r.id === 'shared' && (board?.sharedWithMe || []).length ? ` (${board.sharedWithMe.length})` : ''}
             </button>
           ))}
         </nav>
-        {error && <p role="alert" className="mt-3 rounded border border-[#8c2f24] bg-[#fbeae7] px-3 py-2 text-sm font-medium text-[#6e2118]">{error}</p>}
-        {notice && !error && <p role="status" className="mt-3 rounded border border-[#84cc16]/60 bg-white px-3 py-2 text-sm font-medium text-[#365314]">{notice}</p>}
+        {error && <p role="alert" className="mt-3 rounded border border-[color:var(--sp-err-line)] bg-[color:var(--sp-err-bg)] px-3 py-2 text-sm font-medium text-[color:var(--sp-err-ink)]">{error}</p>}
+        {notice && !error && <p role="status" className="mt-3 rounded border border-[color:color-mix(in_srgb,var(--sp-chart)_60%,transparent)] bg-[color:var(--sp-field)] px-3 py-2 text-sm font-medium text-[color:var(--sp-ok-ink)]">{notice}</p>}
 
         {room === 'strips' && selected && (
           <section aria-label="Selected strip" className={`${panel} mt-4 p-4`}>
@@ -452,7 +453,7 @@ export default function Spectrograph() {
                 onTimeUpdate={(e) => setPlayhead((e.target as HTMLAudioElement).currentTime)} />
             )}
             {!selected.consent && (
-              <p className="mt-3 rounded bg-[#fdf3d7] px-3 py-2 text-sm">
+              <p className="mt-3 rounded bg-[color:var(--sp-warn-bg)] px-3 py-2 text-sm">
                 Consent was not recorded for this strip.
                 <button type="button" disabled={busy} className={`${btnLink} ml-2`}
                   onClick={() => act(() => runRaw('strip-consent', { id: selected.id, confirmed: true }))}>
@@ -472,12 +473,12 @@ export default function Spectrograph() {
               <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Strip filter">
                 {([['all', 'All'], ['timed', 'Timed'], ['untimed', 'Untimed'], ['audio', 'With audio'], ['highlights', 'Highlights']] as const).map(([id, label]) => (
                   <button key={id} type="button" onClick={() => setFilter(id)}
-                    className={`min-h-11 rounded-full border px-3 py-1.5 text-sm ${filter === id ? 'border-[#26241c] bg-[#26241c] font-bold text-white' : 'border-[#c9c2a8] bg-white'}`}>
+                    className={`min-h-11 rounded-full border px-3 py-1.5 text-sm ${filter === id ? 'border-[color:var(--sp-ink)] bg-[color:var(--sp-ink)] font-bold text-[color:var(--sp-panel)]' : 'border-[color:var(--sp-line-2)] bg-[color:var(--sp-field)]'}`}>
                     {label}
                   </button>
                 ))}
               </div>
-              <p className="mt-2 text-xs text-[#57523e]">
+              <p className="mt-2 text-xs text-[color:var(--sp-ink-2)]">
                 Showing {Math.min(visible.length, 12)} of {visible.length}
                 {visible.length > 12 ? ` — ${visible.length - 12} more, search to narrow` : ''} · {recordings.length} total
               </p>
@@ -485,9 +486,9 @@ export default function Spectrograph() {
                 {visible.slice(0, 12).map((r) => (
                   <button key={r.id} type="button" onClick={() => { setSelectedId(r.id); setSelectedSegmentId(''); setPlayhead(0); }}
                     aria-label={`Open strip ${r.title}`}
-                    className={`w-full rounded-lg border bg-white p-3 text-left ${selected?.id === r.id ? 'border-[#26241c] outline outline-1 outline-[#26241c]' : 'border-[#d8d2bd]'}`}>
+                    className={`w-full rounded-lg border bg-[color:var(--sp-field)] p-3 text-left ${selected?.id === r.id ? 'border-[color:var(--sp-ink)] outline outline-1 outline-[color:var(--sp-ink)]' : 'border-[color:var(--sp-line)]'}`}>
                     <span className="block truncate font-extrabold">{r.title}</span>
-                    <span className="mt-0.5 block text-xs text-[#57523e]">
+                    <span className="mt-0.5 block text-xs text-[color:var(--sp-ink-2)]">
                       {new Date(r.createdAt).toLocaleDateString()} · {r.segments.length} lines
                       {r.durationSec ? ` · ${fmtTime(r.durationSec)}` : ' · untimed'}
                     </span>
@@ -500,12 +501,12 @@ export default function Spectrograph() {
                   </button>
                 ))}
                 {visible.length === 0 && (
-                  <p className="rounded-lg bg-white p-3 text-sm text-[#57523e]">
+                  <p className="rounded-lg bg-[color:var(--sp-field)] p-3 text-sm text-[color:var(--sp-ink-2)]">
                     No strips yet. Record with consent, upload stored audio, or enter a timed/untimed transcript in Record — nothing is drawn from invented audio.
                   </p>
                 )}
               </div>
-              <div className="mt-3 border-t border-[#d8d2bd] pt-3">
+              <div className="mt-3 border-t border-[color:var(--sp-line)] pt-3">
                 <span className="flex flex-wrap gap-2">
                   <button type="button" disabled={busy} className={btnQuiet} onClick={async () => {
                     const r = await act(() => runRaw('strip-export'), false);
@@ -530,7 +531,7 @@ export default function Spectrograph() {
                       }} />
                   </label>
                 </span>
-                <p className="mt-1.5 text-[11px] text-[#7a7358]">Export carries provenance + consent. Voiceprint vectors and audio files never travel in JSON.</p>
+                <p className="mt-1.5 text-[11px] text-[color:var(--sp-ink-3)]">Export carries provenance + consent. Voiceprint vectors and audio files never travel in JSON.</p>
               </div>
             </div>
 
@@ -539,7 +540,7 @@ export default function Spectrograph() {
                 <>
                   <div className={`${panel} p-4`}>
                     <h3 className="font-extrabold">Transcript · {selected.segments.length} lines</h3>
-                    <p className="text-xs text-[#57523e]">
+                    <p className="text-xs text-[color:var(--sp-ink-2)]">
                       {selected.hasAudio ? 'Click a timecode to play from there. Playing line is soft-highlighted, never underlined.'
                         : 'Click a line to select it for comments. No stored audio, so nothing plays.'}
                     </p>
@@ -549,7 +550,7 @@ export default function Spectrograph() {
               ) : (
                 <div className={`${panel} p-6 text-center`}>
                   <p className="text-lg font-extrabold">The paper strip is blank</p>
-                  <p className="mx-auto mt-1 max-w-md text-sm text-[#57523e]">No recording selected. Strips appear only from stored audio or stated timecodes — untimed transcripts are kept honestly strip-less.</p>
+                  <p className="mx-auto mt-1 max-w-md text-sm text-[color:var(--sp-ink-2)]">No recording selected. Strips appear only from stored audio or stated timecodes — untimed transcripts are kept honestly strip-less.</p>
                   <button type="button" className={`${btnMain} mt-4`} style={{ backgroundColor: CHART }} onClick={() => setRoom('record')}>● Record</button>
                 </div>
               )}
@@ -566,12 +567,12 @@ export default function Spectrograph() {
                         <ul className="mt-1 list-disc space-y-1 pl-5">
                           {(selected.summary.keyPoints || []).map((k: string, i: number) => <li key={i}>{k}</li>)}
                         </ul>
-                        <p className="mt-2 text-[11px] text-[#7a7358]">
+                        <p className="mt-2 text-[11px] text-[color:var(--sp-ink-3)]">
                           {selected.summary.tldr ? 'AI summary (opt-in)' : 'Deterministic extractive summary — highlights first, else central sentences. Not AI-written.'}
                           {' '}Composed {new Date(selected.summary.composedAt).toLocaleString()}.
                         </p>
                       </div>
-                    ) : <p className="mt-1 text-sm text-[#57523e]">No summary yet. Highlights become key points; otherwise central sentences are extracted — labelled, not dressed as AI.</p>}
+                    ) : <p className="mt-1 text-sm text-[color:var(--sp-ink-2)]">No summary yet. Highlights become key points; otherwise central sentences are extracted — labelled, not dressed as AI.</p>}
                     <span className="mt-3 flex flex-wrap gap-2">
                       <button type="button" disabled={busy || selected.segments.length === 0} className={btnMain} style={{ backgroundColor: CHART }}
                         onClick={() => act(() => runRaw('recording-summary', { id: selected.id }))
@@ -594,12 +595,12 @@ export default function Spectrograph() {
                         </button>
                       )}
                     </span>
-                    <p className="mt-1.5 text-[11px] text-[#7a7358]">AI summary sends the transcript to the configured model. Deterministic summary stays in Concord. Copy notes sends nothing.</p>
+                    <p className="mt-1.5 text-[11px] text-[color:var(--sp-ink-3)]">AI summary sends the transcript to the configured model. Deterministic summary stays in Concord. Copy notes sends nothing.</p>
                     {(selected.summary?.actionItems || []).length > 0 && (
-                      <div className="mt-3 border-t border-[#d8d2bd] pt-2">
+                      <div className="mt-3 border-t border-[color:var(--sp-line)] pt-2">
                         <h4 className="text-sm font-extrabold">Action items — cue-matched quotes</h4>
                         {selected.summary.actionItems.map((a: any, i: number) => (
-                          <p key={i} className="mt-1 text-sm">“{a.text}” <span className="text-xs text-[#57523e]">— {a.speaker} said it (owner not assigned by Concord)</span></p>
+                          <p key={i} className="mt-1 text-sm">“{a.text}” <span className="text-xs text-[color:var(--sp-ink-2)]">— {a.speaker} said it (owner not assigned by Concord)</span></p>
                         ))}
                       </div>
                     )}
@@ -610,13 +611,13 @@ export default function Spectrograph() {
                     {(selected.talkTime || selected.wordShare || []).map((t: any) => (
                       <p key={t.speaker} className="mt-1.5 flex items-center gap-2 text-sm">
                         <span className="w-24 truncate font-bold">{t.speaker}</span>
-                        <span className="h-2 flex-1 overflow-hidden rounded bg-white">
-                          <span className="block h-full bg-[#57523e]" style={{ width: `${t.share}%` }} />
+                        <span className="h-2 flex-1 overflow-hidden rounded bg-[color:var(--sp-field)]">
+                          <span className="block h-full bg-[color:var(--sp-ink-2)]" style={{ width: `${t.share}%` }} />
                         </span>
                         <span>{selected.talkTime ? `${fmtTime(t.seconds)} · ` : `${t.words} words · `}{t.share}%</span>
                       </p>
                     ))}
-                    <p className="mt-1.5 text-[11px] text-[#7a7358]">
+                    <p className="mt-1.5 text-[11px] text-[color:var(--sp-ink-3)]">
                       {selected.talkTime
                         ? `Spans run to the next line or ${fmtTime(selected.durationSec)}; shares sum to 100 on that basis. Overlap is not measured.`
                         : 'No timecodes, so no talk time is claimed — shares are of transcript words.'}
@@ -629,7 +630,7 @@ export default function Spectrograph() {
 
                   <div className={`${panel} p-4`}>
                     <h3 className="font-extrabold">Shared</h3>
-                    <p className="mt-1 text-sm text-[#57523e]">
+                    <p className="mt-1 text-sm text-[color:var(--sp-ink-2)]">
                       {selected.share
                         ? `${selected.share.collaborators.length} collaborator account${selected.share.collaborators.length === 1 ? '' : 's'} can open, play and comment. ${selected.share.commentCount} comments.`
                         : 'Not shared. Adding an account id lets that account open it in Shared with me — Concord notifies nobody.'}
@@ -664,8 +665,8 @@ export default function Spectrograph() {
                     {(selected.share?.comments || [])
                       .filter((c: any) => !selectedSegmentId || c.segmentId === selectedSegmentId)
                       .map((c: any) => (
-                        <p key={c.id} className="mt-1.5 border-b border-[#e8e3d5] pb-1.5 text-sm">
-                          {c.body} <span className="block text-[11px] text-[#7a7358]">{new Date(c.createdAt).toLocaleString()}</span>
+                        <p key={c.id} className="mt-1.5 border-b border-[color:var(--sp-bg)] pb-1.5 text-sm">
+                          {c.body} <span className="block text-[11px] text-[color:var(--sp-ink-3)]">{new Date(c.createdAt).toLocaleString()}</span>
                           <button type="button" disabled={busy} className={btnLink}
                             onClick={() => act(() => runRaw('segment-comment-delete', { recordingId: selected.id, commentId: c.id }))
                               .then((r) => r && setNotice('Comment deleted.'))}>Delete</button>
@@ -681,12 +682,12 @@ export default function Spectrograph() {
                           onChange={(e) => setCommentForm(e.target.value)} placeholder="Comment on selected line" />
                         <button type="submit" disabled={busy} className={btnQuiet}>Comment</button>
                       </form>
-                    ) : <p className="mt-1 text-xs text-[#7a7358]">Select a transcript line to comment on it.</p>}
+                    ) : <p className="mt-1 text-xs text-[color:var(--sp-ink-3)]">Select a transcript line to comment on it.</p>}
                   </div>
 
                   <div className={`${panel} p-4`}>
                     <h3 className="font-extrabold">Translate transcript</h3>
-                    <p className="mt-1 text-xs text-[#57523e]">Sends up to 60 lines to the MyMemory translation service — outside Concord. Original lines are kept; translation is labelled machine output.</p>
+                    <p className="mt-1 text-xs text-[color:var(--sp-ink-2)]">Sends up to 60 lines to the MyMemory translation service — outside Concord. Original lines are kept; translation is labelled machine output.</p>
                     {selected.translations.map((t: any) => (
                       <p key={t.targetLang} className="mt-1 text-sm">{t.sourceLang} → {t.targetLang} · {t.segmentCount} lines{t.partial ? ' (partial — 60-line limit)' : ''} · {new Date(t.translatedAt).toLocaleDateString()}</p>
                     ))}
@@ -699,7 +700,7 @@ export default function Spectrograph() {
                         onChange={(e) => setTranslateForm(e.target.value.toLowerCase())} placeholder="es" required />
                       <button type="submit" disabled={busy} className={btnQuiet}>Translate (external)</button>
                     </form>
-                    <div className="mt-4 border-t border-[#d8d2bd] pt-3">
+                    <div className="mt-4 border-t border-[color:var(--sp-line)] pt-3">
                       <form className="flex gap-2" onSubmit={(e) => {
                         e.preventDefault();
                         act(() => runRaw('recording-rename', { id: selected.id, title: renameForm }))
@@ -726,12 +727,12 @@ export default function Spectrograph() {
           <section aria-label="Record" className="mt-4 grid gap-4 xl:grid-cols-2">
             <div className={`${panel} p-4`}>
               <h2 className="text-xl font-extrabold">Record a strip</h2>
-              <p className="mt-1 rounded bg-[#fdf3d7] px-3 py-2 text-sm">
+              <p className="mt-1 rounded bg-[color:var(--sp-warn-bg)] px-3 py-2 text-sm">
                 Recording notice: only record people who know. Stored audio files go to the Concord server as private media.
                 Live captions use your browser's speech service — in Chrome that can send speech to Google. Typed lines stay here.
               </p>
               <label className="mt-3 flex min-h-11 items-center gap-2 text-sm font-bold">
-                <input type="checkbox" className="h-5 w-5 accent-[#65a30d]" checked={consent}
+                <input type="checkbox" className="h-5 w-5 accent-[color:var(--sp-chart-deep)]" checked={consent}
                   onChange={(e) => setConsent(e.target.checked)} />
                 Everyone here knows we're recording
               </label>
@@ -756,7 +757,7 @@ export default function Spectrograph() {
                 </label>
               </span>
               {pendingAudio && (
-                <p className="mt-2 rounded bg-white px-3 py-2 text-sm">
+                <p className="mt-2 rounded bg-[color:var(--sp-field)] px-3 py-2 text-sm">
                   Stored audio ready: <strong>{pendingAudio.filename}</strong> · {pendingAudio.durationSec}s · {pendingAudio.waveform.length} peaks decoded from the file.
                   <button type="button" className={`${btnLink} ml-2`} onClick={() => setPendingAudio(null)}>Detach</button>
                 </p>
@@ -803,14 +804,14 @@ export default function Spectrograph() {
                 <button type="submit" disabled={busy || !consent} className={`${btnMain} mt-4 w-full`} style={{ backgroundColor: CHART }}>
                   Save strip
                 </button>
-                <p className="mt-1.5 text-[11px] text-[#7a7358]">Timed lines must increase. Untimed lines get no strip and no invented timecodes. Consent tick is recorded with the strip.</p>
+                <p className="mt-1.5 text-[11px] text-[color:var(--sp-ink-3)]">Timed lines must increase. Untimed lines get no strip and no invented timecodes. Consent tick is recorded with the strip.</p>
               </form>
             </div>
 
             <div className="space-y-4">
               <div className={`${panel} p-4`}>
                 <h3 className="text-lg font-extrabold">Live session</h3>
-                <p className="mt-1 text-sm text-[#57523e]">
+                <p className="mt-1 text-sm text-[color:var(--sp-ink-2)]">
                   Browser captions if supported (Chrome/Edge; speech may go to Google), or type final lines yourself with elapsed seconds.
                   Finalizing mints a timed strip from real elapsed seconds. Ending keeps words, mints nothing.
                 </p>
@@ -852,7 +853,7 @@ export default function Spectrograph() {
                   <div className="mt-3">
                     <p className="text-sm"><strong>{liveSession.title}</strong> · {liveLines.length} final lines · elapsed {fmtTime(Math.round((Date.now() - liveStartRef.current) / 1000))}</p>
                     {liveLines.map((l, i) => (
-                      <p key={i} className="mt-1 text-sm"><span className="font-mono font-bold text-[#57523e]">{fmtTime(l.atSec)}</span> <strong>{l.speaker}:</strong> {l.text}</p>
+                      <p key={i} className="mt-1 text-sm"><span className="font-mono font-bold text-[color:var(--sp-ink-2)]">{fmtTime(l.atSec)}</span> <strong>{l.speaker}:</strong> {l.text}</p>
                     ))}
                     <form className="mt-3 grid gap-2 sm:grid-cols-[140px_1fr_90px_auto]" onSubmit={(e) => {
                       e.preventDefault();
@@ -901,7 +902,7 @@ export default function Spectrograph() {
                   </div>
                 )}
                 {(board?.liveSessions || []).length > 0 && (
-                  <p className="mt-3 text-xs text-[#57523e]">
+                  <p className="mt-3 text-xs text-[color:var(--sp-ink-2)]">
                     Sessions: {board.liveSessions.map((g: any) => `${g.title} (${g.status}, ${g.wordCount} lines)`).join(' · ')}
                   </p>
                 )}
@@ -909,9 +910,9 @@ export default function Spectrograph() {
 
               <div className={`${panel} p-4`}>
                 <h3 className="text-lg font-extrabold">Meetings to record</h3>
-                <p className="mt-1 text-sm text-[#57523e]">Schedule here, remind via Calendar, then open a live session in this room at the time. No bot joins your external meeting — that claim is not made.</p>
+                <p className="mt-1 text-sm text-[color:var(--sp-ink-2)]">Schedule here, remind via Calendar, then open a live session in this room at the time. No bot joins your external meeting — that claim is not made.</p>
                 {(board?.meetings || []).map((m: any) => (
-                  <div key={m.id} className="mt-2 border-b border-[#e8e3d5] pb-2 text-sm">
+                  <div key={m.id} className="mt-2 border-b border-[color:var(--sp-bg)] pb-2 text-sm">
                     <p><strong>{m.title}</strong> · {new Date(m.startAt).toLocaleString()} · {m.durationMin} min · <span className={chip}>{m.botStatus}</span></p>
                     <p className="mt-1 flex flex-wrap gap-3">
                       <button type="button" disabled={busy} className={btnLink} onClick={() => {
@@ -986,17 +987,17 @@ export default function Spectrograph() {
           <section aria-label="Shared with me" className="mt-4 grid gap-4 xl:grid-cols-[340px_minmax(0,1fr)]">
             <div className={`${panel} h-fit p-4`}>
               <h2 className="text-lg font-extrabold">Shared with me <span className={chip}>{(board?.sharedWithMe || []).length}</span></h2>
-              <p className="mt-1 text-sm text-[#57523e]">Strips whose owner added your account id. Concord sent no invitation — if you expected one, ask the owner for the strip title.</p>
+              <p className="mt-1 text-sm text-[color:var(--sp-ink-2)]">Strips whose owner added your account id. Concord sent no invitation — if you expected one, ask the owner for the strip title.</p>
               {(board?.sharedWithMe || []).map((item: any) => (
-                <button key={item.recordingId} type="button" className="mt-2 w-full rounded-lg border border-[#d8d2bd] bg-white p-3 text-left"
+                <button key={item.recordingId} type="button" className="mt-2 w-full rounded-lg border border-[color:var(--sp-line)] bg-[color:var(--sp-field)] p-3 text-left"
                   aria-label={`Open shared strip ${item.title}`}
                   onClick={() => act(() => runRaw('strip-shared-detail', { recordingId: item.recordingId }), false)
                     .then((r) => r && setSharedDetail(r.data.recording))}>
                   <span className="block font-extrabold">{item.title}</span>
-                  <span className="text-xs text-[#57523e]">{item.segmentCount} lines · {item.commentCount} comments · {item.hasAudio ? 'stored audio' : item.timing.kind}</span>
+                  <span className="text-xs text-[color:var(--sp-ink-2)]">{item.segmentCount} lines · {item.commentCount} comments · {item.hasAudio ? 'stored audio' : item.timing.kind}</span>
                 </button>
               ))}
-              {(board?.sharedWithMe || []).length === 0 && <p className="mt-2 text-sm text-[#57523e]">Nothing shared with this account yet. That empty state is the whole truth — no pending invites are hidden.</p>}
+              {(board?.sharedWithMe || []).length === 0 && <p className="mt-2 text-sm text-[color:var(--sp-ink-2)]">Nothing shared with this account yet. That empty state is the whole truth — no pending invites are hidden.</p>}
             </div>
             <div className={`${panel} p-4`}>
               {sharedDetail ? (
@@ -1009,8 +1010,8 @@ export default function Spectrograph() {
                   <div className="mt-3">{transcriptList(sharedDetail, false)}</div>
                   <h4 className="mt-4 font-extrabold">Comments · {sharedDetail.share?.commentCount ?? 0}</h4>
                   {(sharedDetail.share?.comments || []).map((c: any) => (
-                    <p key={c.id} className="mt-1.5 border-b border-[#e8e3d5] pb-1.5 text-sm">
-                      {c.body} <span className="block text-[11px] text-[#7a7358]">{new Date(c.createdAt).toLocaleString()}</span>
+                    <p key={c.id} className="mt-1.5 border-b border-[color:var(--sp-bg)] pb-1.5 text-sm">
+                      {c.body} <span className="block text-[11px] text-[color:var(--sp-ink-3)]">{new Date(c.createdAt).toLocaleString()}</span>
                     </p>
                   ))}
                   <form className="mt-3 flex gap-2" onSubmit={(e) => {
@@ -1033,7 +1034,7 @@ export default function Spectrograph() {
                   </form>
                 </>
               ) : (
-                <p className="text-sm text-[#57523e]">Choose a shared strip to open it. You can play stored audio and comment; you cannot edit the owner's transcript.</p>
+                <p className="text-sm text-[color:var(--sp-ink-2)]">Choose a shared strip to open it. You can play stored audio and comment; you cannot edit the owner's transcript.</p>
               )}
             </div>
           </section>
@@ -1043,13 +1044,13 @@ export default function Spectrograph() {
           <section aria-label="Speakers" className="mt-4 grid gap-4 xl:grid-cols-2">
             <div className={`${panel} p-4`}>
               <h2 className="text-xl font-extrabold">Speakers + voiceprints</h2>
-              <p className="mt-1 text-sm text-[#57523e]">
+              <p className="mt-1 text-sm text-[color:var(--sp-ink-2)]">
                 A voiceprint is an acoustic feature vector from a 3-second sample, stored on the Concord server.
                 Matching is nearest enrolled print within distance 0.35 — a suggestion, not identity proof.
                 Not enrolled means never matched. Delete a print and matching stops.
               </p>
               {(board?.voicePrints || []).map((p: any) => (
-                <div key={p.id} className="mt-2 flex flex-wrap items-center gap-2 border-b border-[#e8e3d5] pb-2 text-sm">
+                <div key={p.id} className="mt-2 flex flex-wrap items-center gap-2 border-b border-[color:var(--sp-bg)] pb-2 text-sm">
                   <strong>{p.name}</strong>
                   <span className={chip}>{p.sampleCount} sample{p.sampleCount === 1 ? '' : 's'} · {p.dimensions}-d</span>
                   <span>{p.consent?.confirmed ? `Voiceprint — agreed ${new Date(p.consent.at).toLocaleDateString()}` : 'enrolled before consent record'}</span>
@@ -1060,7 +1061,7 @@ export default function Spectrograph() {
                   </button>
                 </div>
               ))}
-              {(board?.voicePrints || []).length === 0 && <p className="mt-2 text-sm text-[#57523e]">No voiceprints enrolled. Speakers stay as labelled by hand — never matched.</p>}
+              {(board?.voicePrints || []).length === 0 && <p className="mt-2 text-sm text-[color:var(--sp-ink-2)]">No voiceprints enrolled. Speakers stay as labelled by hand — never matched.</p>}
               <form className="mt-4" onSubmit={async (e) => {
                 e.preventDefault();
                 if (!printForm.consent) { setError('Voiceprint enrollment needs the speaker\'s recorded agreement — tick the box with them present.'); return; }
@@ -1079,7 +1080,7 @@ export default function Spectrograph() {
                 <input id="print-name" required className={inputCls} value={printForm.name}
                   onChange={(e) => setPrintForm({ ...printForm, name: e.target.value })} placeholder="e.g. Dana" />
                 <label className="mt-2 flex min-h-11 items-center gap-2 text-sm font-bold">
-                  <input type="checkbox" className="h-5 w-5 accent-[#65a30d]" checked={printForm.consent}
+                  <input type="checkbox" className="h-5 w-5 accent-[color:var(--sp-chart-deep)]" checked={printForm.consent}
                     onChange={(e) => setPrintForm({ ...printForm, consent: e.target.checked })} />
                   This speaker agreed to voiceprint enrollment
                 </label>
@@ -1103,7 +1104,7 @@ export default function Spectrograph() {
                 </button>
               </span>
               {identifyResult && (
-                <p className="mt-2 rounded bg-white px-3 py-2 text-sm">
+                <p className="mt-2 rounded bg-[color:var(--sp-field)] px-3 py-2 text-sm">
                   {identifyResult.matched
                     ? <>Nearest enrolled print: <strong>{identifyResult.speaker}</strong> · distance {identifyResult.bestDistance} within 0.35 threshold · match score {Math.round(identifyResult.confidence * 100)}% (distance-derived, not a probability or identity proof).</>
                     : <>No enrolled print within threshold. Closest distance {identifyResult.bestDistance}. The speaker stays unlabelled — never guessed.</>}
@@ -1113,7 +1114,7 @@ export default function Spectrograph() {
             <div className="space-y-4">
               <div className={`${panel} p-4`}>
                 <h3 className="font-extrabold">Auto-label a strip</h3>
-                <p className="mt-1 text-sm text-[#57523e]">
+                <p className="mt-1 text-sm text-[color:var(--sp-ink-2)]">
                   Matches each line's stored acoustic vector (live sessions capture one) against enrolled prints.
                   Lines without a vector, or beyond threshold, keep their hand label — unmatched is reported, never guessed.
                   This overwrites speaker labels on matched lines.
@@ -1138,13 +1139,13 @@ export default function Spectrograph() {
                   const lines = recordings.reduce((n, r) => n + r.segments.filter((g: any) => g.speaker === name).length, 0);
                   return <p key={name} className="mt-1.5 text-sm"><strong>{name}</strong> · {lines} lines · {speakerConsent(name)}</p>;
                 })}
-                {recordings.length === 0 && <p className="mt-1 text-sm text-[#57523e]">No speakers yet — strips will list them here with consent state.</p>}
+                {recordings.length === 0 && <p className="mt-1 text-sm text-[color:var(--sp-ink-2)]">No speakers yet — strips will list them here with consent state.</p>}
               </div>
             </div>
           </section>
         )}
 
-        <footer className="mt-8 border-t border-[#c9c2a8] pt-3 text-xs text-[#57523e]">
+        <footer className="mt-8 border-t border-[color:var(--sp-line-2)] pt-3 text-xs text-[color:var(--sp-ink-2)]">
           <p>
             Elsewhere: <strong>Calendar</strong> recording reminders (Record → Meetings, confirmed + deduped) ·{' '}
             <Link className="underline" href="/lenses/docs">Docs</Link> (link only — copy notes there) ·{' '}
