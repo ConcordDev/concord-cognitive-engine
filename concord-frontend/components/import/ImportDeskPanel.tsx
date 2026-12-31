@@ -653,6 +653,7 @@ export function ImportDeskPanel() {
               For Concord backups, JSON/JSONL data files, and ZIP archives.
             </p>
             {/* The whole box is the label: a click or tap anywhere opens the picker. */}
+            <div role="region" aria-label="Structured data import: drop backup or data files here, or browse to choose one">
             <label
               className={`block border-2 border-dashed rounded-lg p-4 text-center transition-colors focus-within:ring-2 focus-within:ring-neon-blue ${
                 validating ? 'cursor-wait' : 'cursor-pointer'
@@ -685,6 +686,7 @@ export function ImportDeskPanel() {
                 disabled={validating}
               />
             </label>
+            </div>
 
             {/* Validation Result */}
             {validationResult && selectedFile && (
