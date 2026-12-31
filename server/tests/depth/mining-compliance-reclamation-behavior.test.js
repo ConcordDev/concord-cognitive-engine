@@ -112,13 +112,13 @@ describe("mining.compliance-log — reference + enum validation", () => {
       params: { siteId, category: "not_a_real_category", status: "compliant" },
     }, ctx);
     assert.equal(bad.result.ok, false);
-    assert.match(bad.result.error, /unrecognized category/);
+    assert.match(bad.result.error, /Compliance category (required|must be one of)/);
   });
 
   it("hard-rejects a missing category", async () => {
     const bad = await lensRun("mining", "compliance-log", { params: { siteId, status: "compliant" } }, ctx);
     assert.equal(bad.result.ok, false);
-    assert.match(bad.result.error, /unrecognized category/);
+    assert.match(bad.result.error, /Compliance category (required|must be one of)/);
   });
 
   it("hard-rejects an unrecognized status (never soft-defaulted)", async () => {
@@ -126,13 +126,13 @@ describe("mining.compliance-log — reference + enum validation", () => {
       params: { siteId, category: "blasting_permit", status: "not_a_real_status" },
     }, ctx);
     assert.equal(bad.result.ok, false);
-    assert.match(bad.result.error, /unrecognized status/);
+    assert.match(bad.result.error, /Compliance status (required|must be one of)/);
   });
 
   it("hard-rejects a missing status", async () => {
     const bad = await lensRun("mining", "compliance-log", { params: { siteId, category: "blasting_permit" } }, ctx);
     assert.equal(bad.result.ok, false);
-    assert.match(bad.result.error, /unrecognized status/);
+    assert.match(bad.result.error, /Compliance status (required|must be one of)/);
   });
 
   it("accepts every recognized category", async () => {
@@ -301,7 +301,7 @@ describe("mining.compliance-update — genuine partial update + enum re-validati
       params: { id: added.result.record.id, siteId, category: "bogus" },
     }, ctx);
     assert.equal(bad.result.ok, false);
-    assert.match(bad.result.error, /unrecognized category/);
+    assert.match(bad.result.error, /Compliance category (required|must be one of)/);
   });
 
   it("hard-rejects an unrecognized status on update", async () => {
@@ -312,7 +312,7 @@ describe("mining.compliance-update — genuine partial update + enum re-validati
       params: { id: added.result.record.id, siteId, status: "bogus" },
     }, ctx);
     assert.equal(bad.result.ok, false);
-    assert.match(bad.result.error, /unrecognized status/);
+    assert.match(bad.result.error, /Compliance status (required|must be one of)/);
   });
 
   it("rejects a fabricated siteId before looking up the record", async () => {
@@ -389,7 +389,7 @@ describe("mining.reclamation-update/list — create-then-update round-trip", () 
     const freshSite = await addSite(ctx, "Untouched Pit");
     const bad = await lensRun("mining", "reclamation-update", { params: { siteId: freshSite, phase: "bogus_phase" } }, ctx);
     assert.equal(bad.result.ok, false);
-    assert.match(bad.result.error, /unrecognized phase/);
+    assert.match(bad.result.error, /Reclamation phase must be one of/);
     const list = await lensRun("mining", "reclamation-list", {}, ctx);
     assert.ok(!list.result.sites.some((s) => s.siteId === freshSite), "no reclamation record created on rejected phase");
   });
@@ -397,7 +397,7 @@ describe("mining.reclamation-update/list — create-then-update round-trip", () 
   it("hard-rejects an unrecognized bondStatus", async () => {
     const bad = await lensRun("mining", "reclamation-update", { params: { siteId, bondStatus: "bogus_bond" } }, ctx);
     assert.equal(bad.result.ok, false);
-    assert.match(bad.result.error, /unrecognized bondStatus/);
+    assert.match(bad.result.error, /Bond status must be one of/);
   });
 });
 
