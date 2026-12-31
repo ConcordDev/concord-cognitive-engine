@@ -46335,7 +46335,7 @@ registerHeartbeat("dtu-quality-backfill", {
   },
 });
 
-// The 55 public feeds in lib/feed-sources.js, a few that are due at a time.
+// The public feeds in lib/feed-sources.js, a few that are due at a time.
 registerHeartbeat("feed-manager-poll", {
   frequency: 4, // once a minute
   handler: () => { pollDueFeeds().catch((e) => structuredLog("warn", "feed_manager_poll", { error: String(e?.message || e) })); },

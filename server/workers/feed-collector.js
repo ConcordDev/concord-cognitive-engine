@@ -216,7 +216,10 @@ export function createFeedCollector({
     const due = [];
     for (const p of pages.values()) if (wanted(p) && !p.loading && dueAt(p) <= t) due.push(p);
     due.sort((a, b) => dueAt(a) - dueAt(b));
-    const started = due.slice(0, AT_ONCE).map((p) => load(p).catch(() => {}));
+    // One feed per site each time, so nobody gets a burst of requests from us.
+    const sites = new Set();
+    const turnNow = due.filter((p) => sites.size < AT_ONCE && !sites.has(siteOf(p.url)) && sites.add(siteOf(p.url)));
+    const started = turnNow.map((p) => load(p).catch(() => {}));
     if (archive && t - lastPrune >= HOUR) {
       lastPrune = t;
       try { const gone = archive.prune(t); st.pruned += gone; if (gone) log("archive_pruned", { copies: gone }); } catch (e) { log("prune_failed", { error: e?.message }); }

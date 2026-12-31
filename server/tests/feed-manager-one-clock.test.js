@@ -1,4 +1,4 @@
-// The 55 public feeds share one clock (lib/feed-manager.js, the "feed-manager-poll" job). Each used to
+// The public feeds share one clock (lib/feed-manager.js, the "feed-manager-poll" job). Each used to
 // have its own timer, all started together, and none of them ever ran on a small machine.
 import { test, beforeEach, after } from "node:test";
 import assert from "node:assert/strict";
@@ -37,18 +37,22 @@ beforeEach(() => {
 });
 after(() => { fm.stopFeedManager(); __setPublicFetchTestTransport(null); _resetCollectorForTest(); });
 
-test("all 55 feeds: first reads spread out, a few at a time, none more often than every 10 minutes", async () => {
+test("every feed: first reads spread out, a few at a time, none more often than every 10 minutes", async () => {
   begin(ALL_DEFAULT_FEEDS);
+  const on = ALL_DEFAULT_FEEDS.filter((f) => f.enabled !== false);
+  assert.ok(on.length > 50);
   assert.equal(heartbeatGroupOf("feed-manager-poll"), "feeds");
   const t0 = Date.now(), seen = new Map();
   let most = 0;
   for (let m = 0; m <= 60; m++) {
     const { polled } = await at(t0 + m * MIN);
     most = Math.max(most, polled.length);
+    const sites = polled.map((id) => new URL(on.find((f) => f.id === id).url).hostname);
+    assert.equal(new Set(sites).size, sites.length, `two requests to one site together: ${sites}`);
     for (const id of polled) seen.set(id, [...(seen.get(id) || []), m]);
   }
   assert.ok(most <= 4, `${most} feeds in one go`);
-  assert.equal(seen.size, ALL_DEFAULT_FEEDS.length, "every feed was read within the hour");
+  assert.equal(seen.size, on.length, "every feed was read within the hour");
   for (const [id, times] of seen) {
     for (let i = 1; i < times.length; i++) assert.ok(times[i] - times[i - 1] >= 10, `${id} read ${times[i] - times[i - 1]} minutes apart`);
   }
@@ -76,6 +80,15 @@ test("the same story is saved once, across polls, restarts and its move to the a
   assert.equal(asked.length, 3, "it was read again");
   assert.equal(dtus.size, 0, "and nothing was saved again");
   again.stopFeedManager(); db.close();
+});
+
+test("feeds whose items carry attributes, and NOAA's bulletins, are read", async () => {
+  const rdf = `<rdf:RDF><channel><items><rdf:Seq/></items></channel><item rdf:about="https://www.nature.com/a1"><title>A new way to date old rock</title><link>https://www.nature.com/a1</link><dc:date>2026-12-30</dc:date></item></rdf:RDF>`;
+  assert.deepEqual(fm.parseRSS(rdf, {}).map((i) => [i.title, i.publishedAt.slice(0, 10)]), [["A new way to date old rock", "2026-12-30"]]);
+  begin([{ id: "sw", name: "NOAA Space Weather Alerts", url: "https://services.swpc.noaa.gov/products/alerts.json", type: "json", parser: "swpc-alerts", domain: "space", interval: HOUR }]);
+  answer = () => Response.json([{ product_id: "K04A", issue_datetime: "2026-12-31 18:07:10.077", message: "Space Weather Message Code: ALTK04\r\nSerial Number: 2706\r\n\r\nALERT: Geomagnetic K-index of 4 \nThreshold Reached: 2026 Dec 31 1759 UTC\r\nAurora - Aurora may be visible at high latitudes." }, { product_id: "X", message: "nothing useful" }]);
+  await at(Date.now() + 1000);
+  assert.deepEqual([...dtus.values()].map((d) => d.title), ["ALERT: Geomagnetic K-index of 4 (2026-12-31 18:07 UTC)"]);
 });
 
 test("a price is saved once a day, a story whose score moved is not a new story", () => {

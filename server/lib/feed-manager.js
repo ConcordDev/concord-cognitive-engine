@@ -40,7 +40,7 @@ import { isMarketUpstream, getMarketUpstream } from "./market-feed-sources.js";
 
 // Bumped from 100 → 1000 active feeds for 32GB-heap deployments.
 const MAX_ACTIVE_FEEDS = Number(process.env.CONCORD_MAX_ACTIVE_FEEDS) || 1000;
-// So one misbehaving source can't flood the store. All 55 feeds together bring a few
+// So one misbehaving source can't flood the store. All the feeds together bring a few
 // hundred new items a day.
 const MAX_DTUS_PER_HOUR = Number(process.env.CONCORD_FEED_DTUS_PER_HOUR) || 300;
 /** No feed is read more often than this, whatever its own interval says. */
@@ -255,11 +255,11 @@ export function parseRSS(text, feedSource, { strictDates = false } = {}) {
   };
 
   // Try RSS <item> format
-  const rssItems = text.match(/<item>[\s\S]*?<\/item>/g) || [];
+  const rssItems = text.match(/<item\b[^>]*>[\s\S]*?<\/item>/g) || [];
   for (const raw of rssItems) {
     const title = extractXMLField(raw, "title");
     const link = extractXMLField(raw, "link");
-    const pubDate = extractXMLField(raw, "pubDate");
+    const pubDate = extractXMLField(raw, "pubDate") || extractXMLField(raw, "dc:date");
     const description = extractXMLField(raw, "description");
     const categories = extractAllXMLFields(raw, "category");
     if (title) {
@@ -276,7 +276,7 @@ export function parseRSS(text, feedSource, { strictDates = false } = {}) {
 
   // Try Atom <entry> format if no RSS items
   if (items.length === 0) {
-    const entries = text.match(/<entry>[\s\S]*?<\/entry>/g) || [];
+    const entries = text.match(/<entry\b[^>]*>[\s\S]*?<\/entry>/g) || [];
     for (const raw of entries) {
       const title = extractXMLField(raw, "title");
       const link = raw.match(/<link[^>]*href="([^"]*)"[^>]*>/)?.[1] || extractXMLField(raw, "link");
@@ -455,6 +455,21 @@ const JSON_PARSERS = {
       extra: { value: r.value, year: r.date, country: r.country?.value },
     }));
   },
+
+  /** NOAA space weather: a list of plain-text bulletins, newest first */
+  "swpc-alerts": (data) => (Array.isArray(data) ? data : []).slice(0, 20).flatMap((a) => {
+    const text = String(a?.message || "").replace(/\r/g, "");
+    const headline = /^(?:ALERT|WARNING|WATCH|SUMMARY|EXTENDED WARNING|CONTINUED ALERT|CANCEL \w+): .+$/m.exec(text)?.[0].trim();
+    if (!headline || !a.issue_datetime) return [];
+    return [{
+      title: `${headline} (${a.issue_datetime.slice(0, 16)} UTC)`,
+      sourceUrl: "https://www.swpc.noaa.gov/products/alerts-watches-and-warnings",
+      summary: headline,
+      publishedAt: tryParseDate(`${a.issue_datetime.replace(" ", "T")}Z`),
+      categories: ["space-weather"],
+      content: text.slice(0, 1500),
+    }];
+  }),
 
   /** NASA APOD */
   "nasa-apod": (data) => {
@@ -964,6 +979,8 @@ function mapDomainToEventType(domain) {
 
 const pollEveryMs = (feed) => Math.max(Number(feed.interval) || 0, MIN_POLL_MS);
 
+function siteOf(url) { try { return new URL(url).hostname; } catch { return ""; } }
+
 /** Put a feed on the clock. `inMs` is how long until its first read. */
 function schedule(feed, inMs = 0) {
   if (_running && feed.enabled) _nextPoll.set(feed.id, Date.now() + inMs);
@@ -979,7 +996,12 @@ export function pollDueFeeds({ max = FEEDS_PER_RUN, now = Date.now(), memoryLeve
   if (_polling) return Promise.resolve({ ok: true, polled: [], skipped: "still_running" });
   if (memoryLevel() === "critical") return Promise.resolve({ ok: true, polled: [], skipped: "memory_critical" });
   if (_deps?.checkLoad && !_deps.checkLoad()) return Promise.resolve({ ok: true, polled: [], skipped: "busy" });
-  const due = [..._nextPoll].filter(([, at]) => at <= now).sort((a, b) => a[1] - b[1]).slice(0, max).map(([id]) => id);
+  // One feed per site each time, so nobody gets a burst of requests from us.
+  const sites = new Set();
+  const due = [..._nextPoll].filter(([, at]) => at <= now).sort((a, b) => a[1] - b[1]).map(([id]) => id).filter((id) => {
+    const site = siteOf(_feedSources.get(id)?.url);
+    return sites.size < max && !sites.has(site) && sites.add(site);
+  });
   const run = (async () => {
     for (const id of due) {
       if (!_running) break;
