@@ -8,6 +8,9 @@ import registerVoiceActions from "../domains/voice.js";
 const ACTIONS = new Map();
 function register(domain, name, fn) { ACTIONS.set(`${domain}.${name}`, fn); }
 function call(name, ctx, params = {}) {
+  // Fixtures represent a consented room (audit 7-10 consent gate).
+  if (["recording-create", "live-start", "meeting-bot-join", "voiceprint-enroll"].includes(name)
+    && params.consentConfirmed === undefined) params = { ...params, consentConfirmed: true };
   const fn = ACTIONS.get(`voice.${name}`);
   assert.ok(fn, `voice.${name} not registered`);
   return fn(ctx, { id: null, data: {}, meta: {} }, params);
@@ -15,7 +18,15 @@ function call(name, ctx, params = {}) {
 
 before(() => { registerVoiceActions(register); });
 beforeEach(() => {
-  globalThis._concordSTATE = { dtus: new Map() };
+  globalThis._concordSTATE = { dtus: new Map(),
+    db: { prepare: (sql) => ({ get: (v) => {
+      const users = { user_a: "alice", user_b: "bob", user_c: "carol" };
+      if (/lower\(username\)/.test(sql)) {
+        const hit = Object.entries(users).find(([, n]) => n === String(v).toLowerCase());
+        return hit ? { id: hit[0], username: hit[1] } : undefined;
+      }
+      return users[v] ? { id: v, username: users[v] } : undefined;
+    } }) } };
   globalThis._concordSaveStateDebounced = () => {};
 });
 
