@@ -64,8 +64,12 @@ describe("linguistics.vocab spaced review", () => {
   });
   it("missing a word resets it to level 0", async () => {
     const w = (await call("vocab-add", ctxA, { word: "apricity", definition: "x" })).result.word;
+    // Not-due words refuse review; advance due between reviews.
+    const makeDue = () => { globalThis._concordSTATE.linguisticsLens.words.get("user_a").find((x) => x.id === w.id).due = new Date(Date.now() - 1000).toISOString(); };
     call("vocab-review", ctxA, { id: w.id, known: true });
+    makeDue();
     call("vocab-review", ctxA, { id: w.id, known: true });
+    makeDue();
     const miss = call("vocab-review", ctxA, { id: w.id, known: false });
     assert.equal(miss.result.level, 0);
   });
@@ -75,7 +79,10 @@ describe("linguistics.vocab-dashboard", () => {
   it("aggregates mastery buckets", async () => {
     const w1 = (await call("vocab-add", ctxA, { word: "one", definition: "x" })).result.word;
     await call("vocab-add", ctxA, { word: "two", definition: "y" });
-    for (let i = 0; i < 5; i++) call("vocab-review", ctxA, { id: w1.id, known: true });
+    for (let i = 0; i < 5; i++) {
+      call("vocab-review", ctxA, { id: w1.id, known: true });
+      globalThis._concordSTATE.linguisticsLens.words.get("user_a").find((x) => x.id === w1.id).due = new Date(Date.now() - 1000).toISOString();
+    }
     const d = call("vocab-dashboard", ctxA, {});
     assert.equal(d.result.totalWords, 2);
     assert.equal(d.result.mastered, 1);
