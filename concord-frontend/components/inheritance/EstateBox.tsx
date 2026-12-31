@@ -15,9 +15,11 @@
  * the tree unmounted while money is off — do not re-wire them here.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import Link from 'next/link';
 import { lensRun } from '@/lib/api/client';
+import './estatebox.css';
 
 type Lane = 'gathered' | 'needs_check' | 'signed' | 'stored';
 type Room = 'estate' | 'wishes' | 'executors' | 'assets' | 'timeline';
@@ -63,6 +65,22 @@ async function run(name: string, params: Record<string, unknown> = {}) {
   return r.data as { ok: boolean; result?: any; error?: string; message?: string };
 }
 const fmtDate = (t: number) => new Date(t).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+
+// Asks on the page, in place, before a record is removed. No browser dialog.
+function ConfirmButton({ question, onConfirm, children, className, disabled }:
+  { question: string; onConfirm: () => unknown; children: ReactNode; className?: string; disabled?: boolean }) {
+  const [asking, setAsking] = useState(false);
+  if (asking) {
+    return (
+      <span role="alertdialog" aria-label={question} className="inline-flex flex-wrap items-center gap-2 text-sm font-semibold text-[color:var(--eb-ink)]">
+        {question}
+        <button type="button" disabled={disabled} className={className} onClick={() => { setAsking(false); void onConfirm(); }}>{children}</button>
+        <button type="button" className="min-h-[40px] px-2 font-semibold text-[color:var(--eb-teal)] underline" onClick={() => setAsking(false)}>Keep</button>
+      </span>
+    );
+  }
+  return <button type="button" className={className} disabled={disabled} onClick={() => setAsking(true)}>{children}</button>;
+}
 
 export default function EstateBox() {
   const [room, setRoom] = useState<Room>('estate');
@@ -146,11 +164,13 @@ export default function EstateBox() {
     setNotice(`Export downloaded (${kind.toUpperCase()}) — no values, no private contacts, no wishes text.`);
   };
 
-  if (loading) return <div role="status" className="p-10 text-[#1d2f4a]">Opening your estate box…</div>;
+  if (loading) return <div role="status" className="eb-root min-h-[50vh] bg-[color:var(--eb-bg)] p-10 font-serif text-[color:var(--eb-muted)]">Opening your estate box…</div>;
   if (error || !ov) return (
-    <div role="alert" className="m-6 rounded-xl border border-red-300 bg-red-50 p-6 text-[#1d2f4a]">
-      <p>Couldn&apos;t load your estate box.</p><p className="text-sm">{error}</p>
-      <button type="button" onClick={() => void load()} className="mt-3 rounded bg-[#2f6f6a] px-4 py-2 text-white">Retry</button>
+    <div className="eb-root min-h-[50vh] bg-[color:var(--eb-bg)] p-6">
+    <div role="alert" className="rounded-xl border border-[color:var(--eb-line2)] bg-[color:var(--eb-card)] p-6 text-[color:var(--eb-ink)]">
+      <p className="font-serif text-lg">Couldn&apos;t load your estate box.</p><p className="text-sm text-[color:var(--eb-muted)]">{error}</p>
+      <button type="button" onClick={() => void load()} className="mt-3 rounded bg-[color:var(--eb-teal)] min-h-[44px] px-4 py-2 text-[color:var(--eb-on-teal)]">Retry</button>
+    </div>
     </div>
   );
 
@@ -164,87 +184,95 @@ export default function EstateBox() {
           ? 'choose a gentle review date'
           : 'your box is in order for now';
 
-  const inputCls = 'min-h-[44px] w-full rounded-lg border border-[#c9b896] bg-white/80 px-3 py-2 text-sm text-[#1d2f4a] outline-none focus:border-[#2f6f6a] focus:ring-2 focus:ring-[#2f6f6a]/30';
-  const labelCls = 'block text-xs font-semibold uppercase tracking-wide text-[#5b4a2f]';
-  const primaryCls = 'min-h-[44px] rounded-lg bg-[#2f6f6a] px-4 py-2 text-sm font-semibold text-white hover:bg-[#265c58] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#b08d3e] disabled:opacity-50';
-  const ghostCls = 'min-h-[40px] rounded-lg border border-[#1d2f4a]/40 px-3 py-1.5 text-sm text-[#1d2f4a] hover:bg-white/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#b08d3e] disabled:opacity-50';
-  const cardCls = 'rounded-xl border border-[#d8c9a8] bg-[#fbf5e6] p-4 shadow-sm';
+  const inputCls = 'min-h-[44px] w-full rounded-lg border border-[color:var(--eb-line2)] bg-[color:var(--eb-wash)] px-3 py-2 text-sm text-[color:var(--eb-ink)] outline-none focus:border-[color:var(--eb-teal)] focus:ring-2 focus:ring-[color:color-mix(in_srgb,var(--eb-teal)_30%,transparent)]';
+  const labelCls = 'block text-xs font-semibold uppercase tracking-wide text-[color:var(--eb-muted)]';
+  const primaryCls = 'min-h-[44px] rounded-lg bg-[color:var(--eb-teal)] px-4 py-2 text-sm font-semibold text-[color:var(--eb-on-teal)] hover:bg-[color:var(--eb-teal2)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--eb-brass)] disabled:opacity-50';
+  const ghostCls = 'min-h-[40px] rounded-lg border border-[color:color-mix(in_srgb,var(--eb-ink)_40%,transparent)] px-3 py-1.5 text-sm text-[color:var(--eb-ink)] hover:bg-[color:var(--eb-wash)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--eb-brass)] disabled:opacity-50';
+  const cardCls = 'rounded-xl border border-[color:var(--eb-line)] bg-[color:var(--eb-card)] p-4 shadow-sm';
 
   const rail = (
     <aside className="space-y-4">
       <section className={cardCls} aria-label="Assets at a glance">
-        <h3 className="font-serif text-lg text-[#1d2f4a]">Assets at a glance</h3>
-        <p className="text-xs text-[#5b4a2f]">Counts only — no values shown. A different aggregate from documents.</p>
+        <h3 className="font-serif text-lg text-[color:var(--eb-ink)]">Assets at a glance</h3>
+        <p className="text-xs text-[color:var(--eb-muted)]">Counts only — no values shown. A different aggregate from documents.</p>
         {Object.keys(ov.assetsByCategory).length === 0
-          ? <p className="mt-2 text-sm text-[#5b4a2f]">No assets recorded yet.</p>
-          : <ul className="mt-2 space-y-1 text-sm text-[#1d2f4a]">{Object.entries(ov.assetsByCategory).map(([c, v]) => (
+          ? <p className="mt-2 text-sm text-[color:var(--eb-muted)]">No assets recorded yet.</p>
+          : <ul className="mt-2 space-y-1 text-sm text-[color:var(--eb-ink)]">{Object.entries(ov.assetsByCategory).map(([c, v]) => (
               <li key={c} className="flex justify-between"><span>{c}</span><strong>{v.count}</strong></li>))}</ul>}
-        <button type="button" className="mt-2 text-sm font-semibold text-[#2f6f6a] underline" onClick={() => setRoom('assets')}>View all in Assets →</button>
+        <button type="button" className="mt-2 text-sm font-semibold text-[color:var(--eb-teal)] underline" onClick={() => setRoom('assets')}>View all in Assets →</button>
       </section>
       <section className={cardCls} aria-label="Executors summary">
-        <h3 className="font-serif text-lg text-[#1d2f4a]">Executors</h3>
-        <p className="text-xs text-[#5b4a2f]">Names stay private — aggregate here.</p>
+        <h3 className="font-serif text-lg text-[color:var(--eb-ink)]">Executors</h3>
+        <p className="text-xs text-[color:var(--eb-muted)]">Names stay private — aggregate here.</p>
         {ov.executors.length === 0
-          ? <p className="mt-2 text-sm text-[#5b4a2f]">No executor recorded yet.</p>
-          : <ul className="mt-2 space-y-1 text-sm text-[#1d2f4a]">{ov.executors.map((x, i) => (
+          ? <p className="mt-2 text-sm text-[color:var(--eb-muted)]">No executor recorded yet.</p>
+          : <ul className="mt-2 space-y-1 text-sm text-[color:var(--eb-ink)]">{ov.executors.map((x, i) => (
               <li key={x.id} className="flex justify-between gap-2">
                 <span>{x.role === 'backup' ? 'Backup executor' : `Executor ${i + 1}`}</span>
-                <span className={x.status === 'confirmed' ? 'text-[#2f6f6a] font-semibold' : 'text-amber-800 font-semibold'}>{x.status === 'confirmed' ? 'Confirmed' : 'Needs a check'}</span>
+                <span className={x.status === 'confirmed' ? 'text-[color:var(--eb-teal)] font-semibold' : 'text-amber-800 font-semibold'}>{x.status === 'confirmed' ? 'Confirmed' : 'Needs a check'}</span>
               </li>))}</ul>}
-        <button type="button" className="mt-2 text-sm font-semibold text-[#2f6f6a] underline" onClick={() => setRoom('executors')}>Manage in Executors →</button>
+        <button type="button" className="mt-2 text-sm font-semibold text-[color:var(--eb-teal)] underline" onClick={() => setRoom('executors')}>Manage in Executors →</button>
       </section>
       <section className={cardCls} aria-label="Wishes summary">
-        <h3 className="font-serif text-lg text-[#1d2f4a]">Wishes</h3>
+        <h3 className="font-serif text-lg text-[color:var(--eb-ink)]">Wishes</h3>
         <div className="flex items-center gap-3">
           <div>
-            <p className="text-sm text-[#1d2f4a]">Your wishes, in your words.</p>
-            <p className="mt-1 text-xs font-semibold text-[#1d2f4a]">Not a will. No legal effect.</p>
+            <p className="text-sm text-[color:var(--eb-ink)]">Your wishes, in your words.</p>
+            <p className="mt-1 text-xs font-semibold text-[color:var(--eb-ink)]">Not a will. No legal effect.</p>
           </div>
           <p aria-label={ov.wishes.latestVersion ? `Version ${ov.wishes.latestVersion} — recorded` : 'No version recorded yet'}
-            className="ml-auto flex h-24 w-24 shrink-0 -rotate-3 items-center justify-center rounded-full border-2 border-[#2f6f6a] p-2 text-center text-sm font-semibold text-[#265c58]">
+            className="ml-auto flex h-24 w-24 shrink-0 -rotate-3 items-center justify-center rounded-full border-2 border-[color:var(--eb-teal)] p-2 text-center text-sm font-semibold text-[color:var(--eb-teal2)]">
             {ov.wishes.latestVersion ? `Version ${ov.wishes.latestVersion} — recorded` : 'No version recorded yet'}
           </p>
         </div>
-        <p className="mt-1 text-xs text-[#5b4a2f]">{ov.wishes.stampBasis}</p>
-        <button type="button" className="mt-2 text-sm font-semibold text-[#2f6f6a] underline" onClick={() => setRoom('wishes')}>Open Wishes →</button>
+        <p className="mt-1 text-xs text-[color:var(--eb-muted)]">{ov.wishes.stampBasis}</p>
+        <button type="button" className="mt-2 text-sm font-semibold text-[color:var(--eb-teal)] underline" onClick={() => setRoom('wishes')}>Open Wishes →</button>
       </section>
       <section className={cardCls} aria-label="Timeline summary">
-        <h3 className="font-serif text-lg text-[#1d2f4a]">Timeline</h3>
+        <h3 className="font-serif text-lg text-[color:var(--eb-ink)]">Timeline</h3>
         {ov.timeline.length === 0
-          ? <p className="mt-2 text-sm text-[#5b4a2f]">Nothing recorded yet. What you add appears here.</p>
-          : <ul className="mt-2 space-y-2 text-sm text-[#1d2f4a]">{ov.timeline.slice(-3).map((e) => (
-              <li key={e.id}>{e.label}<span className="block text-xs text-[#5b4a2f]">{fmtDate(e.time)}</span></li>))}</ul>}
-        <p className="mt-2 text-sm text-[#1d2f4a]">{ov.review.date
+          ? <p className="mt-2 text-sm text-[color:var(--eb-muted)]">Nothing recorded yet. What you add appears here.</p>
+          : <ul className="mt-2 space-y-2 text-sm text-[color:var(--eb-ink)]">{ov.timeline.slice(-3).map((e) => (
+              <li key={e.id}>{e.label}<span className="block text-xs text-[color:var(--eb-muted)]">{fmtDate(e.time)}</span></li>))}</ul>}
+        <p className="mt-2 text-sm text-[color:var(--eb-ink)]">{ov.review.date
           ? `Next review ${ov.review.date}${ov.review.reminderStatus === 'calendar-confirmed' ? ' — in Calendar' : ' — record only'}`
           : 'Next review in Calendar — when you’re ready'}</p>
       </section>
-      <p className="rounded-xl border border-[#d8c9a8] bg-[#f3ead2] p-4 text-sm text-[#1d2f4a]">{ov.honestyNote}</p>
+      <p className="rounded-xl border border-[color:var(--eb-line)] bg-[color:var(--eb-lane)] p-4 text-sm text-[color:var(--eb-ink)]">{ov.honestyNote}</p>
     </aside>
   );
 
   return (
-    <div className="min-h-full bg-[#f6efe0] text-[#1d2f4a]">
+    <div className="eb-root min-h-full bg-[color:var(--eb-bg)] text-[color:var(--eb-ink)]">
       <div className="mx-auto max-w-[1500px] px-3 py-4 sm:px-5">
-        <nav aria-label="Estate box rooms" className="flex items-center gap-1 overflow-x-auto border-b border-[#d8c9a8]">
+        <nav aria-label="Estate box rooms" className="no-scrollbar flex flex-nowrap items-center gap-1 overflow-x-auto border-b border-[color:var(--eb-line)]">
           {ROOMS.map((r) => (
             <button key={r.id} type="button" aria-current={room === r.id ? 'page' : undefined}
               onClick={() => setRoom(r.id)}
-              className={`min-h-[44px] shrink-0 whitespace-nowrap px-3 py-2.5 font-serif text-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#b08d3e] sm:px-4 ${room === r.id ? 'border-b-[3px] border-[#2f6f6a] font-bold text-[#1d2f4a]' : 'text-[#5b4a2f] hover:text-[#1d2f4a]'}`}>
+              className={`relative inline-flex min-h-[44px] shrink-0 items-center whitespace-nowrap px-3 py-2.5 font-serif text-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--eb-brass)] sm:px-4 ${room === r.id ? 'font-bold text-[color:var(--eb-ink)]' : 'text-[color:var(--eb-muted)] hover:text-[color:var(--eb-ink)]'}`}>
               {r.label}
+              {/* A teal ribbon slides under the open room, like a file tab. */}
+              {room === r.id && (
+                <motion.span layoutId="eb-room-ribbon" aria-hidden className="absolute inset-x-2 -bottom-px h-[3px] rounded-full bg-[color:var(--eb-teal)]"
+                  transition={{ type: 'spring', stiffness: 500, damping: 40 }} />
+              )}
             </button>
           ))}
-          <span className="ml-auto shrink-0 whitespace-nowrap pl-4 text-sm text-[#5b4a2f]">4 stages · {ov.documentTotal} documents{ov.missing.length ? ` · ${ov.missing.length} missing (separate)` : ''}</span>
+          <span className="ml-auto shrink-0 whitespace-nowrap pl-4 text-sm text-[color:var(--eb-muted)]">4 stages · {ov.documentTotal} documents{ov.missing.length ? ` · ${ov.missing.length} missing (separate)` : ''}</span>
         </nav>
 
-        {notice && <p role="status" aria-live="polite" className="mt-3 rounded-lg border border-[#2f6f6a]/40 bg-white/70 px-4 py-2 text-sm">{notice}</p>}
+        {notice && <p role="status" aria-live="polite" className="mt-3 rounded-lg border border-[color:color-mix(in_srgb,var(--eb-teal)_40%,transparent)] bg-[color:var(--eb-wash)] px-4 py-2 text-sm">{notice}</p>}
 
+        <AnimatePresence mode="wait" initial={false}>
+        <motion.div key={room} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
+          transition={{ duration: 0.18, ease: [0.25, 0.1, 0.25, 1] }}>
         {room === 'estate' && (
           <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_310px]">
             <div>
               <div className="mb-3 flex flex-wrap items-center gap-2">
                 <label className="sr-only" htmlFor="box-search">Search documents</label>
                 <input id="box-search" className={`${inputCls} max-w-sm`} placeholder="Search documents…" value={search} onChange={(e) => { setSearch(e.target.value); setSelectedId(null); }} />
-                <span className="text-sm text-[#5b4a2f]">Showing {filteredDocs.length} of {ov.documentTotal} documents. Missing items are separate and never counted in lanes.</span>
+                <span className="text-sm text-[color:var(--eb-muted)]">Showing {filteredDocs.length} of {ov.documentTotal} documents. Missing items are separate and never counted in lanes.</span>
                 <button type="button" className={`${primaryCls} ml-auto`} onClick={() => setShowDocForm((s) => !s)}>+ Add document</button>
               </div>
 
@@ -264,10 +292,10 @@ export default function EstateBox() {
                       {LANES.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}</select></div>
                   {docForm.state === 'signed' && <div><label className={labelCls} htmlFor="doc-signed">Date you recorded it signed</label>
                     <input id="doc-signed" type="date" className={inputCls} value={docForm.signedDate} onChange={(e) => setDocForm({ ...docForm, signedDate: e.target.value })} required />
-                    <p className="text-xs text-[#5b4a2f]">Your record — Concord does not verify signatures.</p></div>}
+                    <p className="text-xs text-[color:var(--eb-muted)]">Your record — Concord does not verify signatures.</p></div>}
                   {docForm.state === 'stored' && <div><label className={labelCls} htmlFor="doc-stored">Where you keep it</label>
                     <input id="doc-stored" className={inputCls} value={docForm.storageLocation} onChange={(e) => setDocForm({ ...docForm, storageLocation: e.target.value })} placeholder="In your words" required />
-                    <p className="text-xs text-[#5b4a2f]">A place you state — Concord does not hold it.</p></div>}
+                    <p className="text-xs text-[color:var(--eb-muted)]">A place you state — Concord does not hold it.</p></div>}
                   {ov.missing.length > 0 && <div><label className={labelCls} htmlFor="doc-missing">Fulfils missing item (optional)</label>
                     <select id="doc-missing" className={inputCls} value={docForm.missingId} onChange={(e) => setDocForm({ ...docForm, missingId: e.target.value })}>
                       <option value="">None</option>{ov.missing.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></div>}
@@ -282,41 +310,41 @@ export default function EstateBox() {
                     const shown = expanded[lane.id] ? docs : docs.slice(0, 3);
                     const more = docs.length - shown.length;
                     return (
-                      <section key={lane.id} aria-label={lane.label} className="flex min-h-[220px] flex-col rounded-xl bg-[#f3ead2] p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.7)]">
+                      <section key={lane.id} aria-label={lane.label} className="flex min-h-[220px] flex-col rounded-xl bg-[color:var(--eb-lane)] p-3 shadow-[inset_0_1px_0_var(--eb-wash)]">
                         <div aria-hidden="true" className="mb-2 h-[3px] rounded bg-gradient-to-r from-[#8a6a24] via-[#d9b45f] to-[#8a6a24]" />
                         <header className="flex items-start justify-between gap-2">
-                          <div><h2 className="font-serif text-xl font-bold">{lane.label}</h2><p className="text-xs text-[#5b4a2f]">{lane.hint}</p></div>
-                          <span className="shrink-0 rounded-full border border-[#b08d3e]/60 bg-[#e7d9b8] px-2.5 py-0.5 text-sm font-bold" aria-label={`${ov.laneCounts[lane.id]} documents`}>{ov.laneCounts[lane.id]}</span>
+                          <div><h2 className="font-serif text-xl font-bold">{lane.label}</h2><p className="text-xs text-[color:var(--eb-muted)]">{lane.hint}</p></div>
+                          <span className="shrink-0 rounded-full border border-[color:color-mix(in_srgb,var(--eb-brass)_60%,transparent)] bg-[color:var(--eb-chip)] px-2.5 py-0.5 text-sm font-bold" aria-label={`${ov.laneCounts[lane.id]} documents`}>{ov.laneCounts[lane.id]}</span>
                         </header>
                         <div className="mt-3 flex-1 space-y-2">
                           {shown.map((d) => (
                             <button key={d.id} type="button" onClick={() => { setSelectedId(d.id); setMoveSignedDate(d.signedDate || ''); setMoveStorage(d.storageLocation || ''); }}
                               aria-pressed={selectedId === d.id}
-                              className={`relative block min-h-[44px] w-full rounded-lg border bg-[#fbf5e6] p-3 text-left shadow-sm transition hover:-translate-y-px hover:shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#b08d3e] motion-reduce:transition-none motion-reduce:hover:translate-y-0 ${selectedId === d.id ? 'border-[#b08d3e] ring-2 ring-[#b08d3e]/50' : 'border-[#d8c9a8]'}`}>
+                              className={`relative block min-h-[44px] w-full rounded-lg border bg-[color:var(--eb-card)] p-3 text-left shadow-sm transition hover:-translate-y-px hover:shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--eb-brass)] motion-reduce:transition-none motion-reduce:hover:translate-y-0 ${selectedId === d.id ? 'border-[color:var(--eb-brass)] ring-2 ring-[color:color-mix(in_srgb,var(--eb-brass)_50%,transparent)]' : 'border-[color:var(--eb-line)]'}`}>
                               {selectedId === d.id && <span aria-hidden="true" className="absolute -top-2.5 right-4 h-5 w-8 rotate-3 rounded-sm border border-[#8a6a24] bg-gradient-to-b from-[#d9b45f] to-[#a67c2e] shadow" />}
                               <span className="font-serif text-lg font-bold">{d.name}</span>
-                              <span className="block text-sm text-[#5b4a2f]">{d.source}</span>
-                              <span className={`mt-2 inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${lane.id === 'needs_check' ? 'bg-amber-100 text-amber-900' : 'bg-[#dcebe4] text-[#265c58]'}`}>{lane.chip}</span>
-                              {d.signedDate && <span className="block text-xs text-[#5b4a2f]">Signed date you recorded: {d.signedDate}</span>}
-                              {d.storageLocation && <span className="block text-xs text-[#5b4a2f]">Kept: {d.storageLocation}</span>}
+                              <span className="block text-sm text-[color:var(--eb-muted)]">{d.source}</span>
+                              <span className={`mt-2 inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${lane.id === 'needs_check' ? 'bg-amber-100 text-amber-900' : 'bg-[color:var(--eb-okbg)] text-[color:var(--eb-teal2)]'}`}>{lane.chip}</span>
+                              {d.signedDate && <span className="block text-xs text-[color:var(--eb-muted)]">Signed date you recorded: {d.signedDate}</span>}
+                              {d.storageLocation && <span className="block text-xs text-[color:var(--eb-muted)]">Kept: {d.storageLocation}</span>}
                             </button>
                           ))}
-                          {docs.length === 0 && <p className="rounded-lg border border-dashed border-[#c9b896] p-3 text-sm text-[#5b4a2f]">{search ? 'No documents here match your search.' : 'Nothing in this lane yet.'}</p>}
+                          {docs.length === 0 && <p className="rounded-lg border border-dashed border-[color:var(--eb-line2)] p-3 text-sm text-[color:var(--eb-muted)]">{search ? 'No documents here match your search.' : 'Nothing in this lane yet.'}</p>}
                           {lane.id === 'needs_check' && ov.missing.map((m) => (
-                            <div key={m.id} className="rounded-lg border border-dashed border-[#b08d3e] bg-white/40 p-3 text-center">
+                            <div key={m.id} className="rounded-lg border border-dashed border-[color:var(--eb-brass)] bg-[color:var(--eb-wash)] p-3 text-center">
                               <p className="text-sm font-semibold">Missing: {m.name}</p>
-                              <p className="text-xs text-[#5b4a2f]">Not yet added — not counted in lane totals</p>
+                              <p className="text-xs text-[color:var(--eb-muted)]">Not yet added — not counted in lane totals</p>
                               <button type="button" className={`${ghostCls} mt-2`} onClick={() => { setDocForm({ ...docForm, name: m.name, missingId: m.id }); setShowDocForm(true); }}>Add this document</button>
-                              <button type="button" className="ml-2 text-xs underline text-[#5b4a2f]" onClick={() => void act('box_remove_missing', { missingId: m.id }, 'Missing item removed from your list.')}>Remove from missing list</button>
+                              <button type="button" className="ml-2 text-xs underline text-[color:var(--eb-muted)]" onClick={() => void act('box_remove_missing', { missingId: m.id }, 'Missing item removed from your list.')}>Remove from missing list</button>
                             </div>
                           ))}
                         </div>
                         <footer className="pt-3 text-sm">
                           {more > 0
-                            ? <button type="button" className="font-semibold text-[#265c58] underline" onClick={() => setExpanded({ ...expanded, [lane.id]: true })}>+{more} more — search to narrow</button>
+                            ? <button type="button" className="font-semibold text-[color:var(--eb-teal2)] underline" onClick={() => setExpanded({ ...expanded, [lane.id]: true })}>+{more} more — search to narrow</button>
                             : expanded[lane.id] && docs.length > 3
-                              ? <button type="button" className="font-semibold text-[#265c58] underline" onClick={() => setExpanded({ ...expanded, [lane.id]: false })}>Show fewer</button>
-                              : <span className="text-[#5b4a2f]">{docs.length} shown</span>}
+                              ? <button type="button" className="font-semibold text-[color:var(--eb-teal2)] underline" onClick={() => setExpanded({ ...expanded, [lane.id]: false })}>Show fewer</button>
+                              : <span className="text-[color:var(--eb-muted)]">{docs.length} shown</span>}
                         </footer>
                       </section>
                     );
@@ -340,7 +368,7 @@ export default function EstateBox() {
                     <h3 className="font-serif text-xl font-bold">{selected.name}</h3>
                     <button type="button" className={`${ghostCls} ml-auto`} onClick={() => setSelectedId(null)}>Close</button>
                   </div>
-                  <p className="text-sm text-[#5b4a2f]">{selected.source} · {LANES.find((l) => l.id === selected.state)?.label} · added {fmtDate(selected.addedAt)}</p>
+                  <p className="text-sm text-[color:var(--eb-muted)]">{selected.source} · {LANES.find((l) => l.id === selected.state)?.label} · added {fmtDate(selected.addedAt)}</p>
                   {selected.notes && <p className="mt-1 text-sm">{selected.notes}</p>}
                   <div className="mt-3 flex flex-wrap items-end gap-2">
                     <div><label className={labelCls} htmlFor="move-to">Move to lane</label>
@@ -352,13 +380,13 @@ export default function EstateBox() {
                       <input id="move-stored" className={inputCls} value={moveStorage} onChange={(e) => setMoveStorage(e.target.value)} placeholder="In your words" /></div>}
                     <button type="button" disabled={busy} className={primaryCls}
                       onClick={() => void act('box_move_document', { documentId: selected.id, toState: moveTo, signedDate: moveSignedDate || undefined, storageLocation: moveStorage || undefined }, 'Document moved — one document, one state.')}>Move document</button>
-                    <button type="button" disabled={busy} className={ghostCls}
-                      onClick={async () => { if (window.confirm(`Remove ${selected.name} from your box record?`)) { const r = await act('box_remove_document', { documentId: selected.id }, 'Document record removed.'); if (r?.ok) setSelectedId(null); } }}>Remove record</button>
+                    <ConfirmButton question={`Remove ${selected.name} from your box record?`} disabled={busy} className={ghostCls}
+                      onConfirm={async () => { const r = await act('box_remove_document', { documentId: selected.id }, 'Document record removed.'); if (r?.ok) setSelectedId(null); }}>Remove record</ConfirmButton>
                   </div>
                 </section>
               )}
 
-              <div className="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-[#d8c9a8] bg-white/60 px-4 py-3">
+              <div className="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-[color:var(--eb-line)] bg-[color:var(--eb-wash)] px-4 py-3">
                 <p className="text-sm">Next, when you&apos;re ready: <strong>{nextStep}</strong>.</p>
                 <button type="button" className={`${ghostCls} ml-auto`} onClick={() => {
                   if (ov.missing[0]) { setDocForm({ ...docForm, name: ov.missing[0].name, missingId: ov.missing[0].id }); setShowDocForm(true); }
@@ -377,11 +405,11 @@ export default function EstateBox() {
             <div className="space-y-4">
               <section className={cardCls}>
                 <h2 className="font-serif text-2xl font-bold">Your wishes, in your words</h2>
-                <p className="mt-1 text-sm text-[#5b4a2f]">A new version is stamped only when you record it. This is your own record — not a will, and recording it here gives it no legal effect.</p>
-                <p data-testid="will-validity-note" className="mt-2 rounded-lg border border-[#d8c9a8] bg-white/60 p-3 text-sm text-[#1d2f4a]">
+                <p className="mt-1 text-sm text-[color:var(--eb-muted)]">A new version is stamped only when you record it. This is your own record — not a will, and recording it here gives it no legal effect.</p>
+                <p data-testid="will-validity-note" className="mt-2 rounded-lg border border-[color:var(--eb-line)] bg-[color:var(--eb-wash)] p-3 text-sm text-[color:var(--eb-ink)]">
                   Wishes written here are a draft, not a legal will. What generally makes a will valid is signing and witnessing it as your state requires — commonly two witnesses — and keeping the signed original where it can be found (some states accept a notary or a handwritten will; a power of attorney usually needs a notary). This is general information, not legal advice; for advice, see Legal help in Chambers.
                 </p>
-                <p className="mt-3 inline-block rounded-full border-2 border-[#2f6f6a] px-4 py-1.5 font-semibold text-[#265c58]">
+                <p className="mt-3 inline-block rounded-full border-2 border-[color:var(--eb-teal)] px-4 py-1.5 font-semibold text-[color:var(--eb-teal2)]">
                   {ov.wishes.latestVersion ? `Version ${ov.wishes.latestVersion} — recorded` : 'No version recorded yet'}
                 </p>
                 <form className="mt-4 grid gap-3" onSubmit={async (e) => {
@@ -399,21 +427,21 @@ export default function EstateBox() {
               <section className={cardCls} aria-label="Wishes versions">
                 <h3 className="font-serif text-xl font-bold">Versions</h3>
                 {ov.wishes.versions.length === 0 && ov.wishes.legacyVersions.length === 0
-                  ? <p className="mt-2 text-sm text-[#5b4a2f]">No wishes recorded yet.</p>
+                  ? <p className="mt-2 text-sm text-[color:var(--eb-muted)]">No wishes recorded yet.</p>
                   : <ul className="mt-2 space-y-2">{[...ov.wishes.versions].reverse().map((w) => (
-                      <li key={w.version} className="flex flex-wrap items-center gap-2 rounded-lg border border-[#d8c9a8] bg-white/50 p-3">
-                        <span><strong>Version {w.version}</strong> — {w.title} <span className="text-xs text-[#5b4a2f]">{w.status} · {fmtDate(w.recordedAt)}</span></span>
+                      <li key={w.version} className="flex flex-wrap items-center gap-2 rounded-lg border border-[color:var(--eb-line)] bg-[color:var(--eb-wash)] p-3">
+                        <span><strong>Version {w.version}</strong> — {w.title} <span className="text-xs text-[color:var(--eb-muted)]">{w.status} · {fmtDate(w.recordedAt)}</span></span>
                         <button type="button" className={`${ghostCls} ml-auto`} onClick={async () => {
                           const r = await run('box_get_wishes', { version: w.version });
                           if (r?.ok) setOpenWish(r.result.wishes); else setNotice('That version could not be opened.');
                         }}>Open my record</button>
                       </li>))}
                     {ov.wishes.legacyVersions.map((w) => (
-                      <li key={`legacy-${w.version}`} className="rounded-lg border border-[#d8c9a8] bg-white/40 p-3 text-sm">
+                      <li key={`legacy-${w.version}`} className="rounded-lg border border-[color:var(--eb-line)] bg-[color:var(--eb-wash)] p-3 text-sm">
                         Earlier record: {w.title} ({w.kind}) — version {w.version}, {w.status}, {fmtDate(w.recordedAt)}. Kept as recorded; text stays in the earlier record.
                       </li>))}
                     </ul>}
-                {openWish && <div className="mt-3 rounded-lg border border-[#2f6f6a]/40 bg-white/70 p-4">
+                {openWish && <div className="mt-3 rounded-lg border border-[color:color-mix(in_srgb,var(--eb-teal)_40%,transparent)] bg-[color:var(--eb-wash)] p-4">
                   <h4 className="font-serif font-bold">{openWish.title} — Version {openWish.version}</h4>
                   <p className="mt-2 whitespace-pre-wrap text-sm">{openWish.body}</p>
                   <button type="button" className={`${ghostCls} mt-3`} onClick={() => setOpenWish(null)}>Close</button>
@@ -429,7 +457,7 @@ export default function EstateBox() {
             <div className="space-y-4">
               <section className={cardCls}>
                 <h2 className="font-serif text-2xl font-bold">Executors</h2>
-                <p className="mt-1 text-sm text-[#5b4a2f]">Recording a person here appoints nobody — it is your own note of who you have in mind and whether you have checked with them. Contacts stay masked and out of exports. {ov.executorCounts.confirmed} confirmed · {ov.executorCounts.needsCheck} needs a check · {ov.executorCounts.total} total.</p>
+                <p className="mt-1 text-sm text-[color:var(--eb-muted)]">Recording a person here appoints nobody — it is your own note of who you have in mind and whether you have checked with them. Contacts stay masked and out of exports. {ov.executorCounts.confirmed} confirmed · {ov.executorCounts.needsCheck} needs a check · {ov.executorCounts.total} total.</p>
                 <form className="mt-4 grid gap-3 sm:grid-cols-2" onSubmit={async (e) => {
                   e.preventDefault();
                   const r = await act('box_add_executor', execForm, 'Executor recorded in your box.');
@@ -451,22 +479,22 @@ export default function EstateBox() {
                   <div><button type="submit" disabled={busy} className={primaryCls}>Record executor</button></div>
                 </form>
                 {ov.executors.length === 0
-                  ? <p className="mt-4 text-sm text-[#5b4a2f]">No executor recorded yet.</p>
+                  ? <p className="mt-4 text-sm text-[color:var(--eb-muted)]">No executor recorded yet.</p>
                   : <ul className="mt-4 space-y-2">{ov.executors.map((x) => (
-                      <li key={x.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-[#d8c9a8] bg-white/50 p-3">
-                        <span><strong>{x.name}</strong> <span className="text-sm text-[#5b4a2f]">{x.role}{x.contactMasked ? ` · ${x.contactMasked}` : ''}</span></span>
-                        <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${x.status === 'confirmed' ? 'bg-[#dcebe4] text-[#265c58]' : 'bg-amber-100 text-amber-900'}`}>{x.status === 'confirmed' ? 'Confirmed' : 'Needs a check'}</span>
+                      <li key={x.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-[color:var(--eb-line)] bg-[color:var(--eb-wash)] p-3">
+                        <span><strong>{x.name}</strong> <span className="text-sm text-[color:var(--eb-muted)]">{x.role}{x.contactMasked ? ` · ${x.contactMasked}` : ''}</span></span>
+                        <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${x.status === 'confirmed' ? 'bg-[color:var(--eb-okbg)] text-[color:var(--eb-teal2)]' : 'bg-amber-100 text-amber-900'}`}>{x.status === 'confirmed' ? 'Confirmed' : 'Needs a check'}</span>
                         <button type="button" className={`${ghostCls} ml-auto`} disabled={busy}
                           onClick={() => void act('box_update_executor', { executorId: x.id, status: x.status === 'confirmed' ? 'needs_check' : 'confirmed' }, 'Executor record updated.')}>
                           {x.status === 'confirmed' ? 'Mark needs a check' : 'Mark confirmed'}</button>
-                        <button type="button" className={ghostCls} disabled={busy}
-                          onClick={async () => { if (window.confirm(`Remove ${x.name} from your executor record?`)) await act('box_remove_executor', { executorId: x.id }, 'Executor record removed.'); }}>Remove</button>
+                        <ConfirmButton question={`Remove ${x.name} from your executor record?`} disabled={busy} className={ghostCls}
+                          onConfirm={async () => { await act('box_remove_executor', { executorId: x.id }, 'Executor record removed.'); }}>Remove</ConfirmButton>
                       </li>))}</ul>}
               </section>
 
               <section className={cardCls} aria-label="People named">
                 <h3 className="font-serif text-xl font-bold">People named</h3>
-                <p className="text-sm text-[#5b4a2f]">Beneficiary names from your earlier record, kept here. No shares or amounts are shown in the box, and naming someone here designates nothing.</p>
+                <p className="text-sm text-[color:var(--eb-muted)]">Beneficiary names from your earlier record, kept here. No shares or amounts are shown in the box, and naming someone here designates nothing.</p>
                 <form className="mt-3 grid gap-3 sm:grid-cols-3" onSubmit={async (e) => {
                   e.preventDefault();
                   const r = await act('add_beneficiary', { name: benForm.name, relationship: benForm.relationship, sharePct: 0 }, 'Person named in your record.');
@@ -474,29 +502,29 @@ export default function EstateBox() {
                 }}>
                   <div><label className={labelCls} htmlFor="ben-name">Name</label>
                     <input id="ben-name" className={inputCls} maxLength={200} value={benForm.name} onChange={(e) => setBenForm({ ...benForm, name: e.target.value })} required />
-                    <span className="text-xs text-[#5b4a2f]">{benForm.name.length}/200</span></div>
+                    <span className="text-xs text-[color:var(--eb-muted)]">{benForm.name.length}/200</span></div>
                   <div><label className={labelCls} htmlFor="ben-rel">Relationship</label>
                     <input id="ben-rel" className={inputCls} value={benForm.relationship} onChange={(e) => setBenForm({ ...benForm, relationship: e.target.value })} /></div>
                   <div className="flex items-end"><button type="submit" disabled={busy} className={ghostCls}>Name person</button></div>
                 </form>
                 {ov.beneficiaries.length === 0
-                  ? <p className="mt-3 text-sm text-[#5b4a2f]">Nobody named yet.</p>
+                  ? <p className="mt-3 text-sm text-[color:var(--eb-muted)]">Nobody named yet.</p>
                   : <ul className="mt-3 space-y-2">{ov.beneficiaries.map((b) => (
-                      <li key={b.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-[#d8c9a8] bg-white/50 p-3">
-                        <span><strong>{b.name}</strong> <span className="text-sm text-[#5b4a2f]">{b.relationship}{b.acceptanceStatus ? ` · notice ${b.acceptanceStatus}` : ''}</span></span>
-                        <button type="button" className={`${ghostCls} ml-auto`} disabled={busy}
-                          onClick={async () => { if (window.confirm(`Remove ${b.name}?`)) { const r = await act('remove_beneficiary', { beneficiaryId: b.id }, 'Person removed from your record.'); if (r?.ok) await load(); } }}>Remove</button>
+                      <li key={b.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-[color:var(--eb-line)] bg-[color:var(--eb-wash)] p-3">
+                        <span><strong>{b.name}</strong> <span className="text-sm text-[color:var(--eb-muted)]">{b.relationship}{b.acceptanceStatus ? ` · notice ${b.acceptanceStatus}` : ''}</span></span>
+                        <ConfirmButton question={`Remove ${b.name}?`} disabled={busy} className={`${ghostCls} ml-auto`}
+                          onConfirm={async () => { const r = await act('remove_beneficiary', { beneficiaryId: b.id }, 'Person removed from your record.'); if (r?.ok) await load(); }}>Remove</ConfirmButton>
                       </li>))}</ul>}
               </section>
 
               <section className={cardCls} aria-label="Notices to you">
                 <h3 className="font-serif text-xl font-bold">Notices to you</h3>
                 {notices.length === 0
-                  ? <p className="mt-2 text-sm text-[#5b4a2f]">No designation notices. Nothing is sent from this box.</p>
+                  ? <p className="mt-2 text-sm text-[color:var(--eb-muted)]">No designation notices. Nothing is sent from this box.</p>
                   : <ul className="mt-2 space-y-2">{notices.map((n) => (
-                      <li key={n.id} className="rounded-lg border border-[#d8c9a8] bg-white/50 p-3 text-sm">
+                      <li key={n.id} className="rounded-lg border border-[color:var(--eb-line)] bg-[color:var(--eb-wash)] p-3 text-sm">
                         <p>{n.message}</p>
-                        <p className="text-xs text-[#5b4a2f]">{n.status}{n.acceptance ? ` · ${n.acceptance}` : ''}</p>
+                        <p className="text-xs text-[color:var(--eb-muted)]">{n.status}{n.acceptance ? ` · ${n.acceptance}` : ''}</p>
                         {n.acceptance === 'pending' && <span className="mt-2 flex gap-2">
                           <button type="button" className={ghostCls} onClick={async () => { await act('respond_notice', { noticeId: n.id, decision: 'accepted' }, 'Notice accepted in your record.'); await load(); }}>Accept</button>
                           <button type="button" className={ghostCls} onClick={async () => { await act('respond_notice', { noticeId: n.id, decision: 'declined' }, 'Notice declined in your record.'); await load(); }}>Decline</button>
@@ -513,15 +541,15 @@ export default function EstateBox() {
             <div className="space-y-4">
               <section className={cardCls}>
                 <h2 className="font-serif text-2xl font-bold">Assets at a glance</h2>
-                <p className="mt-1 text-sm text-[#5b4a2f]">{ov.assetsAggregateBasis} {ov.assetTotal} asset records in total.</p>
+                <p className="mt-1 text-sm text-[color:var(--eb-muted)]">{ov.assetsAggregateBasis} {ov.assetTotal} asset records in total.</p>
                 <div className="mt-3 space-y-2">
                   {Object.entries(ov.assetsByCategory).map(([c, v]) => (
                     <div key={c}>
                       <div className="flex justify-between text-sm"><span>{c}</span><strong>{v.count}</strong></div>
-                      <div className="h-2 rounded bg-[#e7d9b8]"><div className="h-2 rounded bg-[#2f6f6a]" style={{ width: `${ov.assetTotal ? Math.round((v.count / ov.assetTotal) * 100) : 0}%` }} /></div>
+                      <div className="h-2 rounded bg-[color:var(--eb-chip)]"><div className="h-2 rounded bg-[color:var(--eb-teal)]" style={{ width: `${ov.assetTotal ? Math.round((v.count / ov.assetTotal) * 100) : 0}%` }} /></div>
                     </div>
                   ))}
-                  {ov.assetTotal === 0 && <p className="text-sm text-[#5b4a2f]">No assets recorded yet — counts only, never values.</p>}
+                  {ov.assetTotal === 0 && <p className="text-sm text-[color:var(--eb-muted)]">No assets recorded yet — counts only, never values.</p>}
                 </div>
                 <form className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4" onSubmit={async (e) => {
                   e.preventDefault();
@@ -543,15 +571,15 @@ export default function EstateBox() {
                 <input id="asset-search" className={`${inputCls} max-w-sm`} value={assetSearch} onChange={(e) => setAssetSearch(e.target.value)} placeholder="Search assets…" />
                 <ul className="mt-3 space-y-2">
                   {ov.assets.filter((a) => `${a.label} ${a.category}`.toLowerCase().includes(assetSearch.trim().toLowerCase())).map((a) => (
-                    <li key={a.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-[#d8c9a8] bg-white/50 p-3">
-                      <span><strong>{a.label}</strong> <span className="text-sm text-[#5b4a2f]">{a.category}{a.location ? ` · ${a.location}` : ''}</span></span>
-                      <button type="button" className={`${ghostCls} ml-auto`} disabled={busy}
-                        onClick={async () => { if (window.confirm(`Remove ${a.label} from your asset record?`)) await act('box_remove_asset_record', { assetId: a.id }, 'Asset record removed.'); }}>Remove</button>
+                    <li key={a.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-[color:var(--eb-line)] bg-[color:var(--eb-wash)] p-3">
+                      <span><strong>{a.label}</strong> <span className="text-sm text-[color:var(--eb-muted)]">{a.category}{a.location ? ` · ${a.location}` : ''}</span></span>
+                      <ConfirmButton question={`Remove ${a.label} from your asset record?`} disabled={busy} className={`${ghostCls} ml-auto`}
+                        onConfirm={async () => { await act('box_remove_asset_record', { assetId: a.id }, 'Asset record removed.'); }}>Remove</ConfirmButton>
                     </li>
                   ))}
                 </ul>
                 {ov.assets.length > 0 && ov.assets.filter((a) => `${a.label} ${a.category}`.toLowerCase().includes(assetSearch.trim().toLowerCase())).length === 0
-                  && <p className="mt-2 text-sm text-[#5b4a2f]">No assets match your search.</p>}
+                  && <p className="mt-2 text-sm text-[color:var(--eb-muted)]">No assets match your search.</p>}
               </section>
             </div>
             {rail}
@@ -563,19 +591,19 @@ export default function EstateBox() {
             <div className="space-y-4">
               <section className={cardCls}>
                 <h2 className="font-serif text-2xl font-bold">Timeline</h2>
-                <p className="text-sm text-[#5b4a2f]">Real recorded events only — documents, wishes, executors, assets and your review date.</p>
+                <p className="text-sm text-[color:var(--eb-muted)]">Real recorded events only — documents, wishes, executors, assets and your review date.</p>
                 {ov.timeline.length === 0
-                  ? <p className="mt-3 text-sm text-[#5b4a2f]">Nothing recorded yet.</p>
-                  : <ol className="mt-3 space-y-3 border-l-2 border-[#c9b896] pl-4">{ov.timeline.map((e) => (
+                  ? <p className="mt-3 text-sm text-[color:var(--eb-muted)]">Nothing recorded yet.</p>
+                  : <ol className="mt-3 space-y-3 border-l-2 border-[color:var(--eb-line2)] pl-4">{ov.timeline.map((e) => (
                       <li key={e.id} className="relative">
-                        <span aria-hidden="true" className="absolute -left-[21px] top-1 h-2.5 w-2.5 rounded-full bg-[#2f6f6a]" />
+                        <span aria-hidden="true" className="absolute -left-[21px] top-1 h-2.5 w-2.5 rounded-full bg-[color:var(--eb-teal)]" />
                         <p className="text-sm font-semibold">{e.label}</p>
-                        <p className="text-xs text-[#5b4a2f]">{fmtDate(e.time)}</p>
+                        <p className="text-xs text-[color:var(--eb-muted)]">{fmtDate(e.time)}</p>
                       </li>))}</ol>}
               </section>
               <section className={cardCls} aria-label="Review reminder">
                 <h3 className="font-serif text-xl font-bold">Next review</h3>
-                <p className="text-sm text-[#5b4a2f]">{ov.review.date
+                <p className="text-sm text-[color:var(--eb-muted)]">{ov.review.date
                   ? `Review date ${ov.review.date} — ${ov.review.reminderStatus === 'calendar-confirmed' ? 'reminder confirmed in Calendar' : 'record only; no Calendar reminder confirmed'}.`
                   : 'No review date yet. When you’re ready, choose one — no countdown, no pressure.'}</p>
                 <form className="mt-3 flex flex-wrap items-end gap-2" onSubmit={async (e) => {
@@ -589,7 +617,7 @@ export default function EstateBox() {
               </section>
               <section className={cardCls} aria-label="Export your record">
                 <h3 className="font-serif text-xl font-bold">Export your record</h3>
-                <p className="text-sm text-[#5b4a2f]">Documents, missing items, asset counts, executor roles/status, wishes version metadata and timeline — with provenance. No values, no private contacts, no wishes text.</p>
+                <p className="text-sm text-[color:var(--eb-muted)]">Documents, missing items, asset counts, executor roles/status, wishes version metadata and timeline — with provenance. No values, no private contacts, no wishes text.</p>
                 <div className="mt-3 flex gap-2">
                   <button type="button" className={ghostCls} onClick={() => void download('json')}>Download JSON</button>
                   <button type="button" className={ghostCls} onClick={() => void download('csv')}>Download CSV</button>
@@ -597,7 +625,7 @@ export default function EstateBox() {
               </section>
               <section className={cardCls} aria-label="Intestacy reference">
                 <h3 className="font-serif text-xl font-bold">If there is no will — reference</h3>
-                <p className="text-sm text-[#5b4a2f]">A cited summary for a representative subset of US states, not full 50-state coverage. Educational reference only — not legal advice.</p>
+                <p className="text-sm text-[color:var(--eb-muted)]">A cited summary for a representative subset of US states, not full 50-state coverage. Educational reference only — not legal advice.</p>
                 {intestacyStates.length === 0 && <p className="mt-2 text-sm text-amber-900">The reference set could not be loaded here, so no states are shown rather than invented.</p>}
                 <div className="mt-3 flex flex-wrap items-end gap-2">
                   <div><label className={labelCls} htmlFor="intestacy-state">State</label>
@@ -610,22 +638,24 @@ export default function EstateBox() {
                     if (r?.ok) setIntestacy(r.result); else setNotice('Reference lookup did not return.');
                   }}>Look up</button>
                 </div>
-                {intestacy && <div className="mt-3 rounded-lg border border-[#d8c9a8] bg-white/60 p-3 text-sm">
+                {intestacy && <div className="mt-3 rounded-lg border border-[color:var(--eb-line)] bg-[color:var(--eb-wash)] p-3 text-sm">
                   {intestacy.covered ? <>
                     <p><strong>{intestacy.state}</strong> — {intestacy.citation}</p>
                     <p className="mt-1">{intestacy.summary}</p>
                     {Array.isArray(intestacy.scenarios) && <ul className="mt-2 list-disc pl-5">{intestacy.scenarios.map((s, i: number) => <li key={i}>{s.survivedBy}: {s.share}</li>)}</ul>}
-                    <p className="mt-2 text-xs text-[#5b4a2f]">Source: {intestacy.source}</p>
+                    <p className="mt-2 text-xs text-[color:var(--eb-muted)]">Source: {intestacy.source}</p>
                   </> : <p>{intestacy.message}</p>}
-                  <p className="mt-2 text-xs text-[#5b4a2f]">{intestacy.disclaimer}</p>
+                  <p className="mt-2 text-xs text-[color:var(--eb-muted)]">{intestacy.disclaimer}</p>
                 </div>}
               </section>
             </div>
             {rail}
           </div>
         )}
+        </motion.div>
+        </AnimatePresence>
 
-        <footer className="mt-6 border-t border-[#d8c9a8] pt-3 text-sm text-[#5b4a2f]">
+        <footer className="mt-6 border-t border-[color:var(--eb-line)] pt-3 text-sm text-[color:var(--eb-muted)]">
           <nav aria-label="Related places" className="flex flex-wrap gap-x-4 gap-y-1">
             <Link className="underline" href="/lenses/legal">Legal help in Chambers</Link>
             <Link className="underline" href="/lenses/death-insurance">Sealed wishes in Death Insurance</Link>

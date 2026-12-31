@@ -139,3 +139,33 @@ describe('Estate Box — AUDIT-1 toast seam', () => {
     }
   });
 });
+
+describe('Estate Box — removing a record asks first', () => {
+  it('asks on the page, Keep leaves the record, Remove record calls the server once', async () => {
+    const ov = overview();
+    const confirmSpy = vi.spyOn(window, 'confirm');
+    lensRun.mockImplementation((spec: any) => {
+      const name = spec?.action;
+      if (name === 'box_overview') return Promise.resolve({ data: { ok: true, result: ov } });
+      if (name === 'list_notices') return Promise.resolve({ data: { ok: true, result: { notices: [], unreadCount: 0 } } });
+      if (name === 'intestacy-states-list') return Promise.resolve({ data: { ok: true, result: { statesCovered: [] } } });
+      return Promise.resolve({ data: { ok: true, result: {} } });
+    });
+    const { findByText, getByRole, findByRole, queryByRole } = render(<InheritancePage />);
+    await findByText('TEST will copy');
+    fireEvent.click(getByRole('button', { name: /TEST will copy/ }));
+    fireEvent.click(getByRole('button', { name: 'Remove record' }));
+    const ask = await findByRole('alertdialog', { name: /Remove TEST will copy from your box record\?/ });
+    expect(ask).toBeTruthy();
+    fireEvent.click(getByRole('button', { name: 'Keep' }));
+    expect(queryByRole('alertdialog')).toBeNull();
+    expect(lensRun.mock.calls.some((c) => c[0]?.action === 'box_remove_document')).toBe(false);
+    fireEvent.click(getByRole('button', { name: 'Remove record' }));
+    await findByRole('alertdialog');
+    fireEvent.click(getByRole('button', { name: 'Remove record' }));
+    await waitFor(() => expect(lensRun).toHaveBeenCalledWith(expect.objectContaining({ action: 'box_remove_document', input: { documentId: 'd1' } })));
+    expect(lensRun.mock.calls.filter((c) => c[0]?.action === 'box_remove_document')).toHaveLength(1);
+    expect(confirmSpy).not.toHaveBeenCalled();
+    confirmSpy.mockRestore();
+  });
+});
