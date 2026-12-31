@@ -158,6 +158,7 @@ export function LongSection() {
   const [loadError, setLoadError] = useState('');
   const [tab, setTab] = useState<Tab>('Sections');
   const [busy, setBusy] = useState(false);
+  const [confirmKey, setConfirmKey] = useState('');
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [siteForm, setSiteForm] = useState({ name: '', kind: 'surface', commodity: '', productionTonnes: '0' });
@@ -296,10 +297,20 @@ export function LongSection() {
                         onClick={async () => { await load(x.id); setTab('Sections'); }}>
                         {site?.id === x.id ? 'Open section' : 'Open'}
                       </button>
-                      <button type="button" disabled={busy} className={ghost}
-                        onClick={() => { if (window.confirm(`Delete site “${x.name}”? Its drill holes stay, unassigned.`)) void act(() => run('site-delete', { id: x.id }), `Site “${x.name}” deleted.`); }}>
-                        Delete
-                      </button>
+                      {confirmKey === `site:${x.id}` ? (
+                        <span role="alertdialog" aria-label={`Delete site ${x.name}?`} className="flex flex-wrap items-center gap-2 text-[13px] font-semibold">
+                          Delete “{x.name}”? Its drill holes stay, unassigned.
+                          <button type="button" disabled={busy} className={ghost}
+                            onClick={() => { setConfirmKey(''); void act(() => run('site-delete', { id: x.id }), `Site “${x.name}” deleted.`); }}>
+                            Delete site
+                          </button>
+                          <button type="button" className="min-h-11 px-2 text-[12.5px] font-extrabold underline" onClick={() => setConfirmKey('')}>Keep</button>
+                        </span>
+                      ) : (
+                        <button type="button" disabled={busy} className={ghost} onClick={() => setConfirmKey(`site:${x.id}`)}>
+                          Delete
+                        </button>
+                      )}
                     </span>
                   </p>
                 </li>
@@ -468,10 +479,21 @@ export function LongSection() {
                     <li key={iv.id} className="flex items-center gap-2 font-mono text-[12.5px]">
                       <span className="h-3 w-3 rounded-sm" style={{ backgroundColor: gradeColor(iv.assayGrade) }} />
                       {iv.from}–{iv.to}m {iv.lithology.replace(/_/g, ' ')} {iv.assayGrade}%
-                      <button type="button" disabled={busy} className="ml-auto min-h-11 px-2 font-sans text-[12.5px] font-extrabold underline"
-                        onClick={() => void act(() => run('drillhole-delete-interval', { holeId: hole.id, intervalId: iv.id }), `Interval ${iv.from}–${iv.to}m removed — trace shortened to saved intervals only.`)}>
-                        Remove
-                      </button>
+                      {confirmKey === `iv:${iv.id}` ? (
+                        <span role="alertdialog" aria-label={`Remove interval ${iv.from}–${iv.to}m?`} className="ml-auto flex items-center gap-1 font-sans text-[12.5px] font-semibold">
+                          Remove {iv.from}–{iv.to}m?
+                          <button type="button" disabled={busy} className="min-h-11 px-2 font-extrabold underline"
+                            onClick={() => { setConfirmKey(''); void act(() => run('drillhole-delete-interval', { holeId: hole.id, intervalId: iv.id }), `Interval ${iv.from}–${iv.to}m removed — trace shortened to saved intervals only.`); }}>
+                            Remove
+                          </button>
+                          <button type="button" className="min-h-11 px-2 font-extrabold underline" onClick={() => setConfirmKey('')}>Keep</button>
+                        </span>
+                      ) : (
+                        <button type="button" disabled={busy} className="ml-auto min-h-11 px-2 font-sans text-[12.5px] font-extrabold underline"
+                          onClick={() => setConfirmKey(`iv:${iv.id}`)}>
+                          Remove
+                        </button>
+                      )}
                     </li>
                   ))}
                 </ul>
