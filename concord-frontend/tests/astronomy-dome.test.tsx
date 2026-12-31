@@ -115,3 +115,18 @@ describe('sky dome', () => {
     expect(call[0].input.transparency).toBe('excellent');
   });
 });
+
+describe('dome themes', () => {
+  it('Red light switches the whole dome to its red palette and back', async () => {
+    render(<Dome />);
+    const toggle = await screen.findByRole('button', { name: /Red light/ });
+    const root = document.querySelector('.dm-root') as HTMLElement;
+    expect(root).toBeTruthy();
+    expect(root.getAttribute('data-red')).toBeNull();
+    fireEvent.click(toggle);
+    expect(root.getAttribute('data-red')).toBe('true');
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(toggle);
+    expect(root.getAttribute('data-red')).toBeNull();
+  });
+});

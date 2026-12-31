@@ -13,10 +13,11 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { lensRun } from '@/lib/api/client';
+import './dome.css';
 
 const TABS = ['Tonight', 'Targets', 'Log', 'Passes/Launches', 'Planner'] as const;
 type Tab = (typeof TABS)[number];
-const COPPER = '#B06A45';
+const COPPER = 'var(--dm-copper)';
 const OBSERVER_KEY = 'astronomy:observer';
 
 function humaniseDomeError(raw: unknown): string {
@@ -50,33 +51,33 @@ function DomeSvg({ board, night }: { board: any; night: boolean }) {
   const slitWidth = sel?.slitOpen
     ? 16 + (Math.min(90, Math.max(0, sel.altitude)) / 90) * 38
     : 5;
-  const ink = night ? '#FF6B5E' : '#3A3630';
-  const domeFill = night ? '#160807' : '#F4F1EA';
-  const skyFill = night ? '#050202' : '#22304A';
-  const labelFill = night ? '#FF8A7A' : '#F5EFE0';
+  const ink = 'var(--dm-chart-ink)';
+  const domeFill = 'var(--dm-dome)';
+  const skyFill = 'var(--dm-sky)';
+  const labelFill = 'var(--dm-chart-label)';
   return (
     <svg viewBox="0 0 520 520" role="img" className="mx-auto w-full max-w-[640px]"
       aria-label={sel ? `Dome dial at azimuth ${sel.azimuth} degrees, ${sel.name} altitude ${sel.altitude} degrees, slit ${sel.slitOpen ? 'open' : 'shut'}` : 'Dome, no location set'}>
       <defs>
         <clipPath id="dome-sky-clip"><circle cx={cx} cy={cy} r={R} /></clipPath>
         <radialGradient id="dome-sky-grad" cx="50%" cy="42%" r="72%">
-          <stop offset="0%" stopColor={night ? '#1A0503' : '#2E4066'} />
+          <stop offset="0%" stopColor="var(--dm-sky-top)" />
           <stop offset="100%" stopColor={skyFill} />
         </radialGradient>
       </defs>
-      <circle cx={cx} cy={cy} r={R + 16} fill={domeFill} stroke={night ? '#5E1A14' : '#8B93A0'} strokeWidth="12" />
+      <circle cx={cx} cy={cy} r={R + 16} fill={domeFill} stroke="var(--dm-rim)" strokeWidth="12" />
       <circle cx={cx} cy={cy} r={R} fill="url(#dome-sky-grad)" />
       <g clipPath="url(#dome-sky-clip)">
         {[30, 60].map((alt) => (
           <circle key={alt} cx={cx} cy={cy} r={((90 - alt) / 90) * (R - 30)} fill="none"
-            stroke={night ? 'rgba(255,107,94,0.35)' : 'rgba(255,255,255,0.28)'} strokeDasharray="3 5" />
+            stroke="var(--dm-grid)" strokeDasharray="3 5" />
         ))}
         <text x={cx + 6} y={cy - ((90 - 60) / 90) * (R - 30) - 4} fontSize="10" fill={labelFill} opacity="0.75">ALT 60°</text>
         <text x={cx + 6} y={cy - ((90 - 30) / 90) * (R - 30) - 4} fontSize="10" fill={labelFill} opacity="0.75">ALT 30°</text>
         {sel && (
           <g transform={`rotate(${sel.azimuth} ${cx} ${cy})`}>
             <rect x={cx - slitWidth / 2} y={cy - R} width={slitWidth} height={R * 2}
-              fill={sel.slitOpen ? 'rgba(176,106,69,0.34)' : 'rgba(150,150,150,0.30)'}
+              fill={sel.slitOpen ? 'var(--dm-slit-open)' : 'var(--dm-slit-shut)'}
               stroke={COPPER} strokeWidth="2.5" />
             <line x1={cx} y1={cy} x2={cx} y2={cy - R} stroke={COPPER} strokeWidth="1.6" strokeDasharray="5 5" />
           </g>
@@ -142,12 +143,10 @@ function NightTimeline({ board, night }: { board: any; night: boolean }) {
     <div className="mt-3">
       <div className="relative h-4 rounded-full" role="img"
         aria-label={`Night timeline: sunset ${fmtLocal(n.sunset)}, astronomical dark ${fmtLocal(n.astroDusk)} to ${fmtLocal(n.astroDawn)}, sunrise ${fmtLocal(n.sunrise)}`}
-        style={{ background: night
-          ? 'linear-gradient(90deg,#7A2418,#050202 35%,#050202 72%,#7A2418)'
-          : 'linear-gradient(90deg,#C98A5E,#22304A 32%,#101A2E 55%,#22304A 76%,#D9C7A7)' }}>
+        style={{ background: 'linear-gradient(90deg,var(--dm-dusk),var(--dm-sky) 32%,var(--dm-deep-night) 55%,var(--dm-sky) 76%,var(--dm-dawn))' }}>
         {marks.map(([key, iso]) => (
           <span key={key} title={`${key} ${fmtLocal(iso)}`}
-            className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white"
+            className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[color:var(--dm-mark-ring)]"
             style={{ left: `${pct(iso)}%`, backgroundColor: COPPER }} />
         ))}
       </div>
@@ -257,14 +256,10 @@ export function Dome() {
   if (!board) return <p role={loadError ? 'alert' : 'status'} className="p-4 text-sm">{loadError || 'Opening the dome…'}</p>;
   const sel = board.selected;
 
-  const panel = night
-    ? 'rounded-2xl border border-[#5E1A14] bg-[#160807] p-4 text-[#FFB3A7]'
-    : 'rounded-2xl border border-[#8B93A0]/40 bg-[#FBFAF6] p-4 shadow-[0_2px_0_rgba(90,80,60,0.15)]';
-  const input = night
-    ? 'w-full min-h-11 rounded-xl border border-[#5E1A14] bg-black px-3 py-2 text-sm text-[#FFB3A7] placeholder:text-[#FFB3A7]/40'
-    : 'w-full min-h-11 rounded-xl border border-[#8B93A0]/60 bg-white px-3 py-2 text-sm text-[#2E2A24] placeholder:text-[#2E2A24]/40';
-  const primary = 'min-h-11 rounded-full px-5 py-2.5 text-[15px] font-extrabold text-white disabled:opacity-50';
-  const ghost = `min-h-11 rounded-full border-2 px-4 py-2 text-sm font-extrabold disabled:opacity-50 ${night ? 'border-[#5E1A14] text-[#FFB3A7]' : 'border-[#6E6250]/50 text-[#2E2A24]'}`;
+  const panel = 'rounded-2xl border border-[color:var(--dm-line)] bg-[color:var(--dm-card)] p-4 text-[color:var(--dm-text)] shadow-[var(--dm-shadow)]';
+  const input = 'w-full min-h-11 rounded-xl border border-[color:var(--dm-field-line)] bg-[color:var(--dm-field)] px-3 py-2 text-sm text-[color:var(--dm-text)] placeholder:text-[color:color-mix(in_srgb,var(--dm-text)_40%,transparent)]';
+  const primary = 'min-h-11 rounded-full px-5 py-2.5 text-[15px] font-extrabold text-[color:var(--dm-on-copper)] disabled:opacity-50';
+  const ghost = `min-h-11 rounded-full border-2 px-4 py-2 text-sm font-extrabold disabled:opacity-50 border-[color:var(--dm-ghost-line)] text-[color:var(--dm-text)]`;
 
   const locationForm = (
     <form className={panel} onSubmit={async (e) => {
@@ -311,16 +306,17 @@ export function Dome() {
 
   return (
     <section aria-label="Sky The Dome"
-      className={`rounded-[24px] p-3 sm:p-5 ${night ? 'bg-black text-[#FFB3A7]' : 'bg-[#E9E6DE] text-[#2E2A24]'}`}
-      style={night ? undefined : { backgroundImage: 'repeating-linear-gradient(0deg, rgba(110,98,80,0.06) 0 1px, transparent 1px 26px)' }}>
+      data-red={night ? 'true' : undefined}
+      className="dm-root rounded-[24px] bg-[color:var(--dm-bg)] p-3 text-[color:var(--dm-text)] sm:p-5"
+      style={{ backgroundImage: 'repeating-linear-gradient(0deg, var(--dm-rule) 0 1px, transparent 1px 26px)' }}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <nav aria-label="Dome rooms" className="flex flex-wrap gap-1 pb-1 sm:flex-nowrap sm:overflow-x-auto">
           {TABS.map((t) => (
             <button key={t} type="button" onClick={() => setTab(t)} aria-current={tab === t ? 'page' : undefined}
               className="min-h-11 whitespace-nowrap rounded-full px-4 py-2 text-[14.5px] font-extrabold"
               style={tab === t
-                ? { backgroundColor: night ? '#5E1A14' : '#2E2A24', color: night ? '#FFD9D2' : '#F4F1EA' }
-                : { color: night ? '#FFB3A7' : '#2E2A24', opacity: 0.72 }}>
+                ? { backgroundColor: 'var(--dm-tab)', color: 'var(--dm-on-tab)' }
+                : { color: 'var(--dm-text)', opacity: 0.72 }}>
               {t}
             </button>
           ))}
@@ -330,17 +326,17 @@ export function Dome() {
             {board.needsLocation ? 'no location set' : `${board.skyState} sky · ${board.visibleCount} objects up · Moon ${Math.round(board.moon.illumination * 100)}% lit`}
           </span>
           <button type="button" aria-pressed={night} onClick={() => setNight(!night)} className={ghost}>
-            {night ? '☀ Day enamel' : '● Night red'}
+            {night ? '● Red light on' : '○ Red light'}
           </button>
         </span>
       </div>
       {board.legacyReconciled?.length > 0 && (
-        <p role="status" className={`mt-3 rounded-xl border px-4 py-2.5 text-sm font-semibold ${night ? 'border-[#5E1A14] bg-[#160807]' : 'border-[#8B93A0]/40 bg-[#FBFAF6]'}`}>
+        <p role="status" className={`mt-3 rounded-xl border px-4 py-2.5 text-sm font-semibold border-[color:var(--dm-line)] bg-[color:var(--dm-card)]`}>
           {board.legacyReconciled.length} older record issue(s) reconciled for display and named here; stored records were not rewritten: {board.legacyReconciled.slice(0, 3).join('; ')}
         </p>
       )}
-      {notice && !error && <p role="status" className={`mt-3 rounded-xl border px-4 py-2.5 text-sm font-semibold ${night ? 'border-[#5E1A14] bg-[#160807]' : 'border-[#8B93A0]/40 bg-[#FBFAF6]'}`}>{notice}</p>}
-      {error && <p role="alert" className={`mt-3 rounded-xl border-2 px-4 py-2.5 text-sm font-semibold ${night ? 'border-[#FF6B5E] bg-[#160807]' : 'border-[#6E6250]/60 bg-[#FBFAF6]'}`}>{error}</p>}
+      {notice && !error && <p role="status" className={`mt-3 rounded-xl border px-4 py-2.5 text-sm font-semibold border-[color:var(--dm-line)] bg-[color:var(--dm-card)]`}>{notice}</p>}
+      {error && <p role="alert" className={`mt-3 rounded-xl border-2 px-4 py-2.5 text-sm font-semibold border-[color:var(--dm-err-line)] bg-[color:var(--dm-card)]`}>{error}</p>}
 
       {tab === 'Tonight' && (
         <div className="mt-4 grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
@@ -358,7 +354,7 @@ export function Dome() {
                 <>
                   <div className="mt-2 grid grid-cols-3 gap-2 text-center">
                     {([['Azimuth', `${sel.azimuth}°`], ['Altitude', `${sel.altitude}°`], ['From Sun', `${sel.sunSeparationDeg}°`]] as const).map(([label, value]) => (
-                      <p key={label} className={`rounded-xl px-2 py-2 ${night ? 'bg-black/40' : 'bg-black/5'}`}>
+                      <p key={label} className={`rounded-xl px-2 py-2 bg-[color:var(--dm-row)]`}>
                         <span className="block text-[10.5px] font-extrabold uppercase tracking-wider opacity-65">{label}</span>
                         <span className="block text-[24px] font-black leading-tight">{value}</span>
                       </p>
@@ -408,7 +404,7 @@ export function Dome() {
                   <li key={o.name}>
                     <button type="button" disabled={busy} onClick={() => void load(observer, o.name)}
                       className="flex min-h-11 w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13.5px]"
-                      style={sel?.name === o.name ? { backgroundColor: night ? '#2A0D0A' : '#EFE6DA', fontWeight: 800 } : undefined}>
+                      style={sel?.name === o.name ? { backgroundColor: 'var(--dm-pick)', fontWeight: 800 } : undefined}>
                       <span className="font-bold">{o.name}</span>
                       <span className="opacity-65">{o.kind}{o.constellation ? ` · ${o.constellation}` : ''}</span>
                       <span className="ml-auto font-mono">{o.altitude}° alt · {o.azimuth}° az</span>
@@ -425,7 +421,7 @@ export function Dome() {
                       <li key={o.name}>
                         <button type="button" disabled={busy} onClick={() => void load(observer, o.name)}
                           className="flex min-h-11 w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13.5px] opacity-75"
-                          style={sel?.name === o.name ? { backgroundColor: night ? '#2A0D0A' : '#EFE6DA', fontWeight: 800, opacity: 1 } : undefined}>
+                          style={sel?.name === o.name ? { backgroundColor: 'var(--dm-pick)', fontWeight: 800, opacity: 1 } : undefined}>
                           <span className="font-bold">{o.name}</span>
                           <span className="opacity-65">{o.kind}{o.constellation ? ` · ${o.constellation}` : ''}</span>
                           <span className="ml-auto font-mono">{o.altitude}° alt · {o.azimuth}° az</span>
@@ -451,7 +447,7 @@ export function Dome() {
             <h3 className="text-[18px] font-black">Your targets ({board.counts.targets})</h3>
             {board.counts.targets === 0 && <p className="mt-2 text-sm opacity-75">No targets yet. Add one, or import from the Messier catalogue below.</p>}
             {board.targets.map((t: any) => (
-              <p key={t.id} className="mt-2 flex flex-wrap items-center gap-2 rounded-xl bg-black/5 px-3 py-2 text-[13.5px]">
+              <p key={t.id} className="mt-2 flex flex-wrap items-center gap-2 rounded-xl bg-[color:var(--dm-row)] px-3 py-2 text-[13.5px]">
                 <strong>{t.name}</strong>
                 <span className="opacity-70">{t.type}{t.constellation ? ` · ${t.constellation}` : ''}{t.magnitude != null ? ` · mag ${t.magnitude}` : ''}</span>
                 <span className="font-bold">{t.observed ? `✓ observed ${t.observationCount}×` : 'not observed yet'}</span>
@@ -493,7 +489,7 @@ export function Dome() {
             <p className="text-[12.5px] opacity-70">{board.catalogNote}</p>
             <ul className="mt-3 space-y-1.5">
               {board.catalog.map((c: any) => (
-                <li key={c.id} className="flex items-center gap-2 rounded-lg bg-black/5 px-3 py-1.5 text-[13.5px]">
+                <li key={c.id} className="flex items-center gap-2 rounded-lg bg-[color:var(--dm-row)] px-3 py-1.5 text-[13.5px]">
                   <strong>{c.id} — {c.name}</strong>
                   <span className="opacity-70">{c.type} · {c.constellation} · mag {c.magnitude}</span>
                   <button type="button" disabled={busy} className="ml-auto min-h-11 px-2 text-[12.5px] font-extrabold underline"
@@ -516,7 +512,7 @@ export function Dome() {
             <h3 className="text-[18px] font-black">Observation log ({board.counts.observations})</h3>
             {board.observations.length === 0 && <p className="mt-2 text-sm opacity-75">Nothing logged yet. Log what you actually saw — the log never back-fills a sighting.</p>}
             {board.observations.slice(0, 12).map((o: any) => (
-              <p key={o.id} className="mt-2 rounded-xl bg-black/5 px-3 py-2 text-[13.5px]">
+              <p key={o.id} className="mt-2 rounded-xl bg-[color:var(--dm-row)] px-3 py-2 text-[13.5px]">
                 <strong>{o.targetName}</strong> · {o.date} · {'★'.repeat(o.rating)}{'☆'.repeat(5 - o.rating)}
                 {o.conditions ? ` · ${o.conditions}` : ''}{o.notes ? ` — ${o.notes}` : ''}
               </p>
@@ -573,7 +569,7 @@ export function Dome() {
           <div className={panel}>
             <h3 className="text-[18px] font-black">Sessions ({board.counts.sessions})</h3>
             {board.sessions.slice(0, 8).map((x: any) => (
-              <p key={x.id} className="mt-2 rounded-xl bg-black/5 px-3 py-2 text-[13.5px]">
+              <p key={x.id} className="mt-2 rounded-xl bg-[color:var(--dm-row)] px-3 py-2 text-[13.5px]">
                 <strong>{x.date}</strong>{x.location ? ` · ${x.location}` : ''} · Bortle {x.bortle} · seeing {x.seeing} · transparency {x.transparency}
                 {x.notes ? ` — ${x.notes}` : ''}
               </p>
@@ -652,7 +648,7 @@ export function Dome() {
               <div className="mt-3 text-[13.5px]">
                 <p><strong>{passes.passes?.length ?? passes.count ?? 0} pass(es)</strong> above 10° in the sampled window{passes.source ? ` · source ${passes.source}` : ''}.</p>
                 {(passes.passes || []).slice(0, 5).map((p: any, i: number) => (
-                  <p key={i} className="mt-1 rounded-lg bg-black/5 px-3 py-1.5 font-mono text-[12.5px]">
+                  <p key={i} className="mt-1 rounded-lg bg-[color:var(--dm-row)] px-3 py-1.5 font-mono text-[12.5px]">
                     {fmtLocal(p.startUtc)} → {fmtLocal(p.endUtc)} · peak {fmtLocal(p.peakUtc)}
                     {p.peakElevationDeg != null ? ` · max ${p.peakElevationDeg}°` : ''}{p.quality ? ` · ${p.quality}` : ''}{p.durationSeconds != null ? ` · ${Math.round(p.durationSeconds / 60)} min sampled` : ''}
                   </p>
@@ -687,7 +683,7 @@ export function Dome() {
             {launches?.unavailable && <p className="mt-3 text-sm font-bold">Launches unavailable: {launches.unavailable}.</p>}
             {launches && !launches.unavailable && <p className="mt-3 text-[12.5px] opacity-70">{launches.count} launches · source {launches.source}</p>}
             {(launches?.launches || []).map((l: any) => (
-              <p key={l.id} className="mt-2 rounded-xl bg-black/5 px-3 py-2 text-[13.5px]">
+              <p key={l.id} className="mt-2 rounded-xl bg-[color:var(--dm-row)] px-3 py-2 text-[13.5px]">
                 <strong>{l.name}</strong><br />
                 <span className="opacity-75">NET {l.net ? fmtLocal(l.net) : 'TBD'}{l.provider ? ` · ${l.provider}` : ''}{l.pad || l.location ? ` · ${l.pad || l.location}` : ''}</span>
               </p>
@@ -712,7 +708,7 @@ export function Dome() {
             </button>
             {!observer && <p className="mt-2 text-sm font-bold">Set observer location in Tonight first.</p>}
             {(ephemeris?.calendar || []).map((d: any) => (
-              <p key={d.date} className="mt-2 rounded-xl bg-black/5 px-3 py-2 text-[13.5px]">
+              <p key={d.date} className="mt-2 rounded-xl bg-[color:var(--dm-row)] px-3 py-2 text-[13.5px]">
                 <strong>{d.date}</strong> · {d.moonPhase} {Math.round(d.moonIllumination * 100)}% lit ·
                 sunrise {fmtLocal(d.sunrise)} · sunset {fmtLocal(d.sunset)} · moonrise {fmtLocal(d.moonrise)}
               </p>
@@ -733,12 +729,12 @@ export function Dome() {
             <h3 className="text-[18px] font-black">Wishlist + events</h3>
             <p className="text-[13px] opacity-75">{board.counts.wishlist} wishlist · {board.counts.events} events · {board.counts.equipment} equipment recorded.</p>
             {board.wishlist.map((w: any) => (
-              <p key={w.id} className="mt-2 rounded-xl bg-black/5 px-3 py-2 text-[13.5px]">
+              <p key={w.id} className="mt-2 rounded-xl bg-[color:var(--dm-row)] px-3 py-2 text-[13.5px]">
                 <strong>{w.name}</strong> · {w.priority} priority{w.constellation ? ` · ${w.constellation}` : ''}
               </p>
             ))}
             {board.events.map((ev: any) => (
-              <p key={ev.id} className="mt-2 rounded-xl bg-black/5 px-3 py-2 text-[13.5px]">
+              <p key={ev.id} className="mt-2 rounded-xl bg-[color:var(--dm-row)] px-3 py-2 text-[13.5px]">
                 <strong>{ev.name}</strong> · {ev.date} · {String(ev.kind).replace(/_/g, ' ')}{ev.notes ? ` — ${ev.notes}` : ''}
               </p>
             ))}
@@ -805,7 +801,7 @@ export function Dome() {
         </div>
       )}
 
-      <footer className={`mt-4 flex flex-wrap justify-between gap-2 border-t pt-3 text-[12.5px] font-semibold opacity-85 ${night ? 'border-[#5E1A14]' : 'border-[#8B93A0]/40'}`}>
+      <footer className={`mt-4 flex flex-wrap justify-between gap-2 border-t pt-3 text-[12.5px] font-semibold opacity-85 border-[color:var(--dm-line)]`}>
         <span>Calendar plan in Planner · Files via log export · Darkroom/Local/Marketplace link-only, not counted</span>
         <span>{board.note}</span>
       </footer>
