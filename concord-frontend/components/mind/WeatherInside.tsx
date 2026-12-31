@@ -159,6 +159,9 @@ export function WeatherInside() {
   const load = useCallback(async () => {
     try {
       const b = await run('weather-board', { today: todayLocal() });
+      if (!Array.isArray(b?.triggers) || !Array.isArray(b?.coping) || !b.gaps || !b.share) {
+        throw new Error(weatherWords('STATE unavailable'));
+      }
       setBoard(b);
       setShare(b.share);
       return b;
