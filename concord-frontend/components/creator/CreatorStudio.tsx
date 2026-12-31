@@ -32,6 +32,17 @@ const ROOMS: { id: Room; label: string }[] = [
 ];
 const AMBER = 'var(--cs-amber)';
 
+// Profile links are only made clickable when they are full https URLs,
+// the same rule the server applies when the profile is saved.
+function httpsHref(link: string): string | null {
+  try {
+    const u = new URL(link);
+    return u.protocol === 'https:' && u.hostname.includes('.') ? u.href : null;
+  } catch {
+    return null;
+  }
+}
+
 function ConfirmButton({ question, onConfirm, children, className, disabled, ...rest }:
   { question: string; onConfirm: () => unknown; children: React.ReactNode } & Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'onClick'>) {
   const [asking, setAsking] = useState(false);
@@ -792,9 +803,14 @@ export default function CreatorStudio() {
                     </p>
                     <p className="mt-1 text-2xl font-extrabold">{shown.displayName || 'Unnamed creator'}</p>
                     <p className="mt-1 whitespace-pre-wrap text-sm">{shown.bio || 'No bio written.'}</p>
-                    {(shown.links || []).map((l: string) => (
-                      <p key={l} className="mt-1 text-sm"><a className="underline" href={l} target="_blank" rel="noreferrer">{l}</a></p>
-                    ))}
+                    {(shown.links || []).map((l: string) => {
+                      const href = httpsHref(l);
+                      return (
+                        <p key={l} className="mt-1 text-sm">
+                          {href ? <a className="underline" href={href} target="_blank" rel="noreferrer">{l}</a> : <span>{l}</span>}
+                        </p>
+                      );
+                    })}
                     {(shown.featuredContentIds || []).length > 0 && (
                       <p className="mt-3 flex flex-wrap gap-1.5">
                         {shown.featuredContentIds.map((id: string) => {

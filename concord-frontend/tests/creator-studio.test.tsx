@@ -152,6 +152,20 @@ describe('Creator Studio v2', () => {
     expect(screen.getByText(/Profile changes go live only when publishing is confirmed/)).toBeTruthy();
   });
 
+  it('profile preview makes only https links clickable', async () => {
+    const withBadLink = {
+      ...board,
+      profile: { ...board.profile, draft: { ...board.profile.draft, links: ['https://example.com/mara', 'javascript:alert(1)'] } },
+    };
+    lensRun.mockImplementation((spec: any) => (spec.action === 'studio-board' ? ok(withBadLink) : ok({})));
+    render(<CreatorStudio />);
+    await screen.findByText('Golden Hour Loops');
+    fireEvent.click(screen.getByRole('button', { name: 'Public profile' }));
+    const good = screen.getByRole('link', { name: 'https://example.com/mara' });
+    expect(good.getAttribute('href')).toBe('https://example.com/mara');
+    expect(screen.queryByRole('link', { name: 'javascript:alert(1)' })).toBeNull();
+    expect(screen.getByText('javascript:alert(1)').tagName).toBe('SPAN');
+  });
   it('plan lanes, audience halves/segments, media kit source+date', async () => {
     render(<CreatorStudio />);
     await screen.findByText('Golden Hour Loops');
