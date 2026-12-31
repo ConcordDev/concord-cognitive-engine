@@ -426,7 +426,7 @@ export default function registerAutomotiveActions(registerLensAction) {
   const auStrictNum = (v, field, { min = 0, max = Infinity, integer = false } = {}) => {
     if (v === undefined || v === null) return { value: undefined };
     if (typeof v !== "number" || !Number.isFinite(v) || v < min || v > max || (integer && !Number.isInteger(v)))
-      return { error: `${field} must be a${integer ? " whole" : ""} number${Number.isFinite(max) ? ` between ${min} and ${max}` : ` of at least ${min}`} — nothing was changed.` };
+      {return { error: `${field} must be a${integer ? " whole" : ""} number${Number.isFinite(max) ? ` between ${min} and ${max}` : ` of at least ${min}`} — nothing was changed.` };}
     return { value: v };
   };
   const auStrictBool = (v, field) => {
@@ -450,7 +450,7 @@ export default function registerAutomotiveActions(registerLensAction) {
   const auValidTime = (v, { optional = false } = {}) => {
     if (v === undefined || v === null || v === "") return { value: optional ? "" : "09:00" };
     if (typeof v !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(v.trim()))
-      return { error: "Give a real time (HH:MM, 00:00-23:59) — nothing was changed." };
+      {return { error: "Give a real time (HH:MM, 00:00-23:59) — nothing was changed." };}
     return { value: v.trim() };
   };
   const auRecordDay = (v, field = "Date") => {
@@ -770,7 +770,7 @@ export default function registerAutomotiveActions(registerLensAction) {
     const dateS = params.date == null ? { value: undefined } : auRecordDay(params.date);
     if (dateS.error) return { ok: false, error: "invalid_input", message: dateS.error };
     if (params.serviceType != null && !params.serviceType.trim())
-      return { ok: false, error: "invalid_input", message: "Service type is required." };
+      {return { ok: false, error: "invalid_input", message: "Service type is required." };}
     if (params.serviceType != null) row.serviceType = params.serviceType.trim();
     if (params.cost != null) row.cost = params.cost;
     if (params.odometer != null && params.odometer !== "") row.odometer = params.odometer;
@@ -1138,7 +1138,7 @@ export default function registerAutomotiveActions(registerLensAction) {
       auStrict(params.note, 500, "Note"));
     if (err) return { ok: false, error: "invalid_input", message: err };
     if (params.title != null && !params.title.trim())
-      return { ok: false, error: "invalid_input", message: "Title is required." };
+      {return { ok: false, error: "invalid_input", message: "Title is required." };}
     let expiryDate = row.expiryDate;
     if (params.expiryDate != null && String(params.expiryDate).trim() !== "") {
       expiryDate = calendarDateOrNull(params.expiryDate);
@@ -1779,7 +1779,7 @@ export default function registerAutomotiveActions(registerLensAction) {
       if (!shop) return { ok: false, error: "invalid_input", message: "Shop not found." };
     }
     if (params.serviceType != null && !params.serviceType.trim())
-      return { ok: false, error: "invalid_input", message: "Service type is required." };
+      {return { ok: false, error: "invalid_input", message: "Service type is required." };}
     row.date = date; row.time = timeS.value;
     if (params.status != null) row.status = params.status;
     if (params.serviceType != null) row.serviceType = params.serviceType.trim();
@@ -1843,7 +1843,7 @@ export default function registerAutomotiveActions(registerLensAction) {
       auStrictBool(params.autoRenew, "Auto-renew"));
     if (err) return { ok: false, error: err };
     if (params.title !== undefined && params.title !== null && !String(params.title).trim())
-      return { ok: false, error: "title required" };
+      {return { ok: false, error: "title required" };}
     const kind = params.kind || 'other';
     const renewalDate = calendarDateOrNull(params.renewalDate);
     if (!renewalDate) return { ok: false, error: "renewalDate required (YYYY-MM-DD)" };
@@ -1884,7 +1884,7 @@ export default function registerAutomotiveActions(registerLensAction) {
       auStrictBool(params.autoRenew, "Auto-renew"));
     if (err) return { ok: false, error: "invalid_input", message: err };
     if (params.title != null && !params.title.trim())
-      return { ok: false, error: "invalid_input", message: "Title is required." };
+      {return { ok: false, error: "invalid_input", message: "Title is required." };}
     let renewalDate = row.renewalDate;
     if (params.renewalDate != null) {
       renewalDate = calendarDateOrNull(params.renewalDate);
@@ -2032,7 +2032,7 @@ export default function registerAutomotiveActions(registerLensAction) {
     const s = gloveMaps(getAutoExtra()); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = aidAu(ctx);
     if (params.today !== undefined && params.today !== null && params.today !== "" && !gloveValidDay(params.today))
-      return { ok: false, error: "Give a real today (YYYY-MM-DD) — nothing was changed." };
+      {return { ok: false, error: "Give a real today (YYYY-MM-DD) — nothing was changed." };}
     const today = gloveValidDay(params.today) || dayAu();
     const vehicles = listAu(s.vehicles, userId);
     const fuel = listAu(s.fuel, userId);
@@ -2330,7 +2330,7 @@ export default function registerAutomotiveActions(registerLensAction) {
     const s = gloveMaps(getAutoExtra()); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = aidAu(ctx);
     if (!params || typeof params !== "object" || Array.isArray(params))
-      return { ok: false, error: "Import needs a Glovebox export object." };
+      {return { ok: false, error: "Import needs a Glovebox export object." };}
     const rejected = [];
     const counts = {};
     const KNOWN = ["vehicles", "fuel", "service", "schedule", "expenses", "trips", "documents",
@@ -2343,7 +2343,7 @@ export default function registerAutomotiveActions(registerLensAction) {
       return v;
     };
     if (params.vehicles !== undefined && !Array.isArray(params.vehicles))
-      rejected.push("vehicles: bucket is not a list, not imported");
+      {rejected.push("vehicles: bucket is not a list, not imported");}
     const vehicleRows = Array.isArray(params.vehicles) ? params.vehicles : [];
     const seq = ensureSeqAu(s, userId);
     const seqX = ensureSeqX(s, userId);
@@ -2443,10 +2443,10 @@ export default function registerAutomotiveActions(registerLensAction) {
         shop: (row.shop || "").trim(), notes: (row.notes || "").trim() };
       return { record, after: (rec) => {
         bumpOdometer(s, userId, v.id, rec.odometer);
-        if (rec.cost > 0) listAu(s.expenses, userId).push({ id: uidAu("exp"),
+        if (rec.cost > 0) {listAu(s.expenses, userId).push({ id: uidAu("exp"),
           number: `E-${String(seq.exp++).padStart(6, "0")}`, vehicleId: v.id, category: "maintenance",
           amount: rec.cost, date: rec.date, note: rec.serviceType, odometer: rec.odometer,
-          autoFromService: rec.id, createdAt: isoAu() });
+          autoFromService: rec.id, createdAt: isoAu() });}
       } };
     }, (x, r) => x.vehicleId === r.vehicleId && x.date === r.date && x.serviceType === r.serviceType && x.odometer === r.odometer,
     () => `S-${String(seq.svc++).padStart(5, "0")}`);
@@ -2660,6 +2660,7 @@ export default function registerAutomotiveActions(registerLensAction) {
       return { ok: true, result: { confirmed: false, recordOnly: true,
         note: "Calendar dispatch unavailable — record-only here. No reminder was created anywhere else." } };
     }
+    let calEventId = null;
     try {
       const res = await dispatch({ actor: { userId }, userId }, { id: null, data: {}, meta: {} }, {
         title,
@@ -2669,7 +2670,7 @@ export default function registerAutomotiveActions(registerLensAction) {
         description: `Glovebox reminder from your own vehicle records. Concord does not read the car — check the odometer and paperwork yourself. [${marker}]`,
       });
       if (res?.ok === false) throw new Error(res.error || "calendar refused");
-      var calEventId = res?.result?.event?.id || res?.event?.id || null;
+      calEventId = res?.result?.event?.id || res?.event?.id || null;
     } catch (_e) {
       return { ok: true, result: { confirmed: false, recordOnly: true,
         note: "Calendar did not confirm — record-only here. No reminder was created." } };
