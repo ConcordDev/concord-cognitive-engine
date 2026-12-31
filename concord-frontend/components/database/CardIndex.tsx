@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { lensRun } from '@/lib/api/client';
+import './cardindex.css';
 
 /**
  * Database — The Card Index (approved look 2026-12-22 17:54 ET).
@@ -17,7 +18,7 @@ import { lensRun } from '@/lib/api/client';
 type Any = Record<string, any>;
 const ROOMS = ['Query', 'Tables', 'Schema map', 'Indexes', 'Monitoring', 'History'] as const;
 type Room = (typeof ROOMS)[number];
-const NAVY = '#1E3A5F';
+const NAVY = 'var(--ci-navy)';
 
 // Raw error codes never reach the user; refusals render inline in words.
 function humaniseError(code: unknown): string {
@@ -55,28 +56,28 @@ function plainRemote(msg: unknown): string {
     .slice(0, 320);
 }
 
-const inputCls = 'min-h-11 w-full rounded-md border border-[#C9BFA3] bg-[#FFFDF4] px-3 py-2 text-[14px] text-[#2A2418] placeholder:text-[#8A7F63]';
-const btnCls = 'inline-flex min-h-11 items-center justify-center rounded-md border border-[#1E3A5F] px-4 py-2 text-[14px] font-bold text-[#1E3A5F] hover:bg-[#E9E2CC] disabled:opacity-50';
-const primaryCls = 'inline-flex min-h-11 items-center justify-center rounded-md bg-[#1E3A5F] px-5 py-2 text-[14px] font-bold text-[#F7F1DC] hover:bg-[#16294A] disabled:opacity-50';
-const cardCls = 'rounded-xl border border-[#D8CCA6] bg-[#FBF6E3] p-4 shadow-[inset_0_1px_0_#FFFDF4]';
-const labelCls = 'mb-1 block text-[12px] font-bold uppercase tracking-[0.08em] text-[#6B5E3F]';
+const inputCls = 'min-h-11 w-full rounded-md border border-[color:var(--ci-line-2)] bg-[color:var(--ci-card)] px-3 py-2 text-[14px] text-[color:var(--ci-ink)] placeholder:text-[color:var(--ci-mute)]';
+const btnCls = 'inline-flex min-h-11 items-center justify-center rounded-md border border-[color:var(--ci-navy)] px-4 py-2 text-[14px] font-bold text-[color:var(--ci-navy)] hover:bg-[color:var(--ci-hover)] disabled:opacity-50';
+const primaryCls = 'inline-flex min-h-11 items-center justify-center rounded-md bg-[color:var(--ci-navy)] px-5 py-2 text-[14px] font-bold text-[color:var(--ci-on-navy)] hover:bg-[color:var(--ci-navy-deep)] disabled:opacity-50';
+const cardCls = 'rounded-xl border border-[color:var(--ci-line)] bg-[color:var(--ci-paper)] p-4 shadow-[inset_0_1px_0_var(--ci-card)]';
+const labelCls = 'mb-1 block text-[12px] font-bold uppercase tracking-[0.08em] text-[color:var(--ci-ink-2)]';
 
 function Drawer({ title, sub, right, onClick, active }: { title: string; sub: string; right?: string; onClick?: () => void; active?: boolean }) {
   const inner = (
     <>
       <span className="flex min-w-0 items-center gap-3">
-        <span aria-hidden className="flex h-10 w-14 shrink-0 items-center justify-center rounded-[3px] border border-[#8C6D2F] bg-gradient-to-b from-[#D9B96A] to-[#B08D3E] shadow-[inset_0_1px_0_#F3E2AC]">
-          <span className="h-1.5 w-8 rounded-full bg-[#6B5220]" />
+        <span aria-hidden className="flex h-10 w-14 shrink-0 items-center justify-center rounded-[3px] border border-[color:var(--ci-brass-edge)] bg-gradient-to-b from-[color:var(--ci-brass-hi)] to-[color:var(--ci-brass)] shadow-[inset_0_1px_0_var(--ci-brass-shine)]">
+          <span className="h-1.5 w-8 rounded-full bg-[color:var(--ci-brass-slot)]" />
         </span>
         <span className="min-w-0 text-left">
           <span className="block truncate font-serif text-[16px] font-bold leading-tight">{title}</span>
-          <span className="block truncate text-[12.5px] text-[#6B5E3F]">{sub}</span>
+          <span className="block truncate text-[12.5px] text-[color:var(--ci-ink-2)]">{sub}</span>
         </span>
       </span>
       {right ? <span className="shrink-0 font-mono text-[13px] font-bold">{right}</span> : null}
     </>
   );
-  const cls = `flex w-full items-center justify-between gap-3 rounded-lg border px-3 py-2.5 ${active ? 'border-[#1E3A5F] bg-[#EFE6C8]' : 'border-[#C9BFA3] bg-gradient-to-b from-[#C8A165] via-[#B98F52] to-[#A67C42] text-[#2A1E0C] shadow-[inset_0_1px_0_#E8CF9E]'}`;
+  const cls = `flex w-full items-center justify-between gap-3 rounded-lg border px-3 py-2.5 ${active ? 'border-[color:var(--ci-navy)] bg-[color:var(--ci-pick)]' : 'border-[color:var(--ci-line-2)] bg-gradient-to-b from-[color:var(--ci-oak-hi)] via-[color:var(--ci-oak)] to-[color:var(--ci-oak-lo)] text-[color:var(--ci-oak-ink)] shadow-[inset_0_1px_0_var(--ci-oak-shine)]'}`;
   return onClick
     ? <button type="button" onClick={onClick} className={`${cls} min-h-11`}>{inner}</button>
     : <div className={cls}>{inner}</div>;
@@ -216,9 +217,9 @@ export default function CardIndex() {
 
   if (!board) {
     return (
-      <section aria-label="Database Card Index" className="rounded-2xl border border-[#D8CCA6] bg-[#F3ECD4] p-6 text-[#2A2418]">
+      <section aria-label="Database Card Index" className="ci-root rounded-2xl border border-[color:var(--ci-line)] bg-[color:var(--ci-bg)] p-6 text-[color:var(--ci-ink)]">
         <p className="font-serif text-xl font-bold">Opening the card index…</p>
-        {error ? <p role="alert" className="mt-2 text-sm font-bold text-[#7A3B14]">{error}</p> : null}
+        {error ? <p role="alert" className="mt-2 text-sm font-bold text-[color:var(--ci-rust)]">{error}</p> : null}
       </section>
     );
   }
@@ -226,33 +227,33 @@ export default function CardIndex() {
   const signedIn = board.viewer?.signedIn !== false;
 
   return (
-    <section aria-label="Database Card Index" className="min-w-0 overflow-x-clip rounded-2xl border border-[#C9BFA3] bg-[#F3ECD4] p-4 text-[#2A2418] sm:p-5 [&_h3]:font-serif">
-      <nav aria-label="Database rooms" className="flex flex-wrap items-center gap-x-5 gap-y-1 border-b border-[#D8CCA6] pb-2">
+    <section aria-label="Database Card Index" className="ci-root min-w-0 overflow-x-clip rounded-2xl border border-[color:var(--ci-line-2)] bg-[color:var(--ci-bg)] p-4 text-[color:var(--ci-ink)] sm:p-5 [&_h3]:font-serif">
+      <nav aria-label="Database rooms" className="flex flex-wrap items-center gap-x-5 gap-y-1 border-b border-[color:var(--ci-line)] pb-2">
         {ROOMS.map((r) => (
           <button key={r} type="button" onClick={() => setRoom(r)} aria-current={room === r ? 'page' : undefined}
-            className={`min-h-11 border-b-[3px] px-1 font-serif text-[16px] ${room === r ? 'border-[#1E3A5F] font-bold text-[#1E3A5F]' : 'border-transparent text-[#5C5747]'}`}>
+            className={`min-h-11 border-b-[3px] px-1 font-serif text-[16px] ${room === r ? 'border-[color:var(--ci-navy)] font-bold text-[color:var(--ci-navy)]' : 'border-transparent text-[color:var(--ci-ink-3)]'}`}>
             {r}
           </button>
         ))}
-        <span className="ml-auto font-mono text-[12.5px] text-[#6B5E3F]">
+        <span className="ml-auto font-mono text-[12.5px] text-[color:var(--ci-ink-2)]">
           {counts.datasets ?? 0} tables · {counts.rows ?? 0} rows · {counts.history ?? 0} slips
         </span>
       </nav>
 
       {!signedIn ? (
-        <p className="mt-4 rounded-lg border border-[#D8CCA6] bg-[#FBF6E3] px-4 py-3 text-[14px]">
+        <p className="mt-4 rounded-lg border border-[color:var(--ci-line)] bg-[color:var(--ci-paper)] px-4 py-3 text-[14px]">
           Sign in to open your card index. Nothing is shown for a guest — no sample tables are invented.
         </p>
       ) : null}
-      {notice ? <p role="status" className="mt-3 rounded-lg bg-[#EFE6C8] px-4 py-2.5 text-[14px] font-bold">{notice}</p> : null}
-      {error ? <p role="alert" className="mt-3 rounded-lg bg-[#F3E3BC] px-4 py-2.5 text-[14px] font-bold text-[#7A3B14]">{error}</p> : null}
+      {notice ? <p role="status" className="mt-3 rounded-lg bg-[color:var(--ci-pick)] px-4 py-2.5 text-[14px] font-bold">{notice}</p> : null}
+      {error ? <p role="alert" className="mt-3 rounded-lg bg-[color:var(--ci-warn-bg)] px-4 py-2.5 text-[14px] font-bold text-[color:var(--ci-rust)]">{error}</p> : null}
 
       {room === 'Query' && (
         <div className="mt-4 grid min-w-0 gap-4 [&>*]:min-w-0 xl:grid-cols-[300px_minmax(0,1fr)_340px]">
           <div className="space-y-4">
             <div className={cardCls}>
               <h3 className="text-[19px] font-bold">Tables <span className="font-mono text-[13px]">{counts.datasets ?? 0}</span></h3>
-              <p className="mt-1 text-[13px] text-[#6B5E3F]">Catalogue drawers across your connections. Row and column counts are the real store.</p>
+              <p className="mt-1 text-[13px] text-[color:var(--ci-ink-2)]">Catalogue drawers across your connections. Row and column counts are the real store.</p>
               <label className={labelCls} htmlFor="ci-table-search">Search tables</label>
               <input id="ci-table-search" aria-label="Search tables" className={inputCls} value={tableSearch}
                 onChange={(e) => setTableSearch(e.target.value)} placeholder="Search to narrow" />
@@ -262,22 +263,22 @@ export default function CardIndex() {
                     sub={`${c.name} · ${ds.columns.length} columns`} right={`${ds.rowCount} row${ds.rowCount === 1 ? '' : 's'}`}
                     onClick={() => { setConnId(c.id); setDatasetId(ds.id); setSql(`SELECT * FROM ${ds.name} LIMIT 20`); }} />
                 ))}
-                {filteredDrawers.length === 0 ? <p className="text-[13.5px] text-[#6B5E3F]">No tables yet. Create a connection and a dataset in Tables, or query the read-only platform table <span className="font-mono">dtus</span>.</p> : null}
+                {filteredDrawers.length === 0 ? <p className="text-[13.5px] text-[color:var(--ci-ink-2)]">No tables yet. Create a connection and a dataset in Tables, or query the read-only platform table <span className="font-mono">dtus</span>.</p> : null}
                 {filteredDrawers.length > shownDrawers.length ? (
-                  <p className="text-[13px] font-bold text-[#6B5E3F]">+{filteredDrawers.length - shownDrawers.length} more tables — search to narrow ({shownDrawers.length} of {filteredDrawers.length} shown)</p>
+                  <p className="text-[13px] font-bold text-[color:var(--ci-ink-2)]">+{filteredDrawers.length - shownDrawers.length} more tables — search to narrow ({shownDrawers.length} of {filteredDrawers.length} shown)</p>
                 ) : null}
               </div>
             </div>
 
             <div className={cardCls}>
               <h3 className="text-[19px] font-bold">Connections</h3>
-              <p className="mt-1 text-[13px] text-[#6B5E3F]">By name only. Credentials are stored encrypted and never shown here; hosts and usernames stay on the server.</p>
+              <p className="mt-1 text-[13px] text-[color:var(--ci-ink-2)]">By name only. Credentials are stored encrypted and never shown here; hosts and usernames stay on the server.</p>
               <div className="mt-3 space-y-3">
                 {connections.map((c) => (
-                  <div key={c.id} className={`rounded-lg border p-3 ${conn?.id === c.id ? 'border-[#1E3A5F] bg-[#EFE6C8]' : 'border-[#D8CCA6] bg-[#FFFDF4]'}`}>
+                  <div key={c.id} className={`rounded-lg border p-3 ${conn?.id === c.id ? 'border-[color:var(--ci-navy)] bg-[color:var(--ci-pick)]' : 'border-[color:var(--ci-line)] bg-[color:var(--ci-card)]'}`}>
                     <button type="button" className="min-h-11 w-full text-left" onClick={() => { setConnId(c.id); setDatasetId(''); }}>
                       <span className="block font-serif text-[16px] font-bold">{c.name}</span>
-                      <span className="block text-[12.5px] text-[#6B5E3F]">
+                      <span className="block text-[12.5px] text-[color:var(--ci-ink-2)]">
                         {c.engine} · {c.readOnly ? 'Read-only — data writes and destructive changes are refused' : 'Read-write — you opted in'} · {c.datasetCount} tables · {c.rowTotal} rows
                         {c.hasPassword ? ' · password stored encrypted' : ''}
                       </span>
@@ -300,9 +301,9 @@ export default function CardIndex() {
                     </div>
                   </div>
                 ))}
-                {connections.length === 0 ? <p className="text-[13.5px] text-[#6B5E3F]">No connections yet — queries still run against the read-only platform <span className="font-mono">dtus</span> table.</p> : null}
+                {connections.length === 0 ? <p className="text-[13.5px] text-[color:var(--ci-ink-2)]">No connections yet — queries still run against the read-only platform <span className="font-mono">dtus</span> table.</p> : null}
               </div>
-              <div className="mt-4 space-y-2 border-t border-[#D8CCA6] pt-3">
+              <div className="mt-4 space-y-2 border-t border-[color:var(--ci-line)] pt-3">
                 <h4 className="font-serif text-[15px] font-bold">New connection</h4>
                 <input aria-label="Connection name" className={inputCls} placeholder="Name (shown in the index)" value={connForm.name}
                   onChange={(e) => setConnForm({ ...connForm, name: e.target.value })} />
@@ -348,15 +349,15 @@ export default function CardIndex() {
             <div className={cardCls}>
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <h3 className="text-[20px] font-bold">Query card</h3>
-                <span className="font-mono text-[12.5px] text-[#6B5E3F]">
+                <span className="font-mono text-[12.5px] text-[color:var(--ci-ink-2)]">
                   {conn ? `${conn.name} · ${conn.readOnly ? 'read-only connection — data writes and destructive changes are refused, and a refused write changes nothing' : 'read-write connection'}` : 'platform dtus table · read-only'}
                 </span>
               </div>
               <label className={labelCls} htmlFor="ci-sql">SQL</label>
               <textarea id="ci-sql" aria-label="SQL query" rows={6} spellCheck={false}
-                className="w-full rounded-md border border-[#C9BFA3] bg-[#1E2A38] px-3 py-2.5 font-mono text-[14px] leading-relaxed text-[#F3ECD4]"
+                className="w-full rounded-md border border-[color:var(--ci-line-2)] bg-[color:var(--ci-slate)] px-3 py-2.5 font-mono text-[14px] leading-relaxed text-[color:var(--ci-slate-ink)]"
                 value={sql} onChange={(e) => setSql(e.target.value)} />
-              <p className="mt-1 text-[12.5px] text-[#6B5E3F]">
+              <p className="mt-1 text-[12.5px] text-[color:var(--ci-ink-2)]">
                 Workspace engine: SELECT (WHERE / ORDER BY / LIMIT / COUNT(*) / JOIN), INSERT, UPDATE, DELETE, EXPLAIN.
                 Unsupported syntax is refused by name — never silently approximated. A slip is filed in History only when a run is confirmed.
               </p>
@@ -376,15 +377,15 @@ export default function CardIndex() {
               {suggestions.length ? (
                 <div className="mt-3 flex flex-wrap gap-1.5" aria-label="Completions">
                   {suggestions.slice(0, 16).map((s, i) => (
-                    <button key={i} type="button" className="min-h-11 rounded-full border border-[#C9BFA3] bg-[#FFFDF4] px-3 font-mono text-[12.5px]"
+                    <button key={i} type="button" className="min-h-11 rounded-full border border-[color:var(--ci-line-2)] bg-[color:var(--ci-card)] px-3 font-mono text-[12.5px]"
                       onClick={() => setSql((prev) => prev.replace(/\S*$/, s.value) + ' ')}>
-                      {s.value} <span className="text-[#8A7F63]">{s.kind}{s.table ? ` · ${s.table}` : ''}</span>
+                      {s.value} <span className="text-[color:var(--ci-mute)]">{s.kind}{s.table ? ` · ${s.table}` : ''}</span>
                     </button>
                   ))}
                 </div>
               ) : null}
               {check ? (
-                <div className="mt-3 rounded-lg border border-[#D8CCA6] bg-[#FFFDF4] p-3 text-[13.5px]">
+                <div className="mt-3 rounded-lg border border-[color:var(--ci-line)] bg-[color:var(--ci-card)] p-3 text-[13.5px]">
                   <p className="font-bold">Bench check — grade {check.grade} ({check.issueCount} issue(s)). Heuristic rules, not a server plan.</p>
                   {(check.issues ?? []).map((x: Any, i: number) => (
                     <p key={i} className="mt-1"><span className="font-mono text-[12px] uppercase">{x.severity}</span> {x.issue} — {x.fix}</p>
@@ -393,7 +394,7 @@ export default function CardIndex() {
                 </div>
               ) : null}
               {result?.needsConfirm ? (
-                <div className="mt-3 rounded-lg border border-[#B08D3E] bg-[#F3E3BC] p-3">
+                <div className="mt-3 rounded-lg border border-[color:var(--ci-brass)] bg-[color:var(--ci-warn-bg)] p-3">
                   <p className="text-[14px] font-bold">{result.error}</p>
                   <button type="button" className={`${primaryCls} mt-2`} disabled={busy} onClick={() => runQuery(true)}>
                     Confirm — run {result.destructive} on every row
@@ -401,17 +402,17 @@ export default function CardIndex() {
                 </div>
               ) : null}
               {explain ? (
-                <div className="mt-3 rounded-lg border border-[#D8CCA6] bg-[#FFFDF4] p-3">
+                <div className="mt-3 rounded-lg border border-[color:var(--ci-line)] bg-[color:var(--ci-card)] p-3">
                   <p className="font-serif text-[15px] font-bold">Plan for {explain.table} — estimated {explain.estimatedRows} row(s), cost {explain.totalCost} (workspace estimate from real row counts)</p>
                   <ol className="mt-2 space-y-1.5">
                     {(explain.nodes ?? []).map((n: Any) => (
-                      <li key={n.id} className="flex flex-wrap justify-between gap-2 border-b border-dashed border-[#D8CCA6] pb-1 text-[13.5px]">
-                        <span><span className="font-mono text-[12px] uppercase text-[#6B5E3F]">{n.type}</span> {n.label} — {n.detail}</span>
+                      <li key={n.id} className="flex flex-wrap justify-between gap-2 border-b border-dashed border-[color:var(--ci-line)] pb-1 text-[13.5px]">
+                        <span><span className="font-mono text-[12px] uppercase text-[color:var(--ci-ink-2)]">{n.type}</span> {n.label} — {n.detail}</span>
                         <span className="font-mono text-[12.5px]">{n.rows} rows · cost {n.cost}</span>
                       </li>
                     ))}
                   </ol>
-                  {(explain.warnings ?? []).map((w: string, i: number) => <p key={i} className="mt-1 text-[13px] font-bold text-[#7A3B14]">{w}</p>)}
+                  {(explain.warnings ?? []).map((w: string, i: number) => <p key={i} className="mt-1 text-[13px] font-bold text-[color:var(--ci-rust)]">{w}</p>)}
                 </div>
               ) : null}
             </div>
@@ -420,18 +421,18 @@ export default function CardIndex() {
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <h3 className="text-[19px] font-bold">Results</h3>
                 {result?.success ? (
-                  <span className="rounded border-2 border-[#1E3A5F] px-2 py-0.5 font-mono text-[11px] font-bold uppercase tracking-wider text-[#1E3A5F] [transform:rotate(-2deg)]">
+                  <span className="rounded border-2 border-[color:var(--ci-navy)] px-2 py-0.5 font-mono text-[11px] font-bold uppercase tracking-wider text-[color:var(--ci-navy)] [transform:rotate(-2deg)]">
                     Slip filed
                   </span>
                 ) : null}
               </div>
-              {!result ? <p className="mt-2 text-[13.5px] text-[#6B5E3F]">No run yet this visit. Results, row counts and durations come from the confirmed run — nothing is pre-filled.</p> : null}
+              {!result ? <p className="mt-2 text-[13.5px] text-[color:var(--ci-ink-2)]">No run yet this visit. Results, row counts and durations come from the confirmed run — nothing is pre-filled.</p> : null}
               {result && !result.success && !result.needsConfirm ? (
-                <p className="mt-2 text-[14px] font-bold text-[#7A3B14]">Refused: {result.error} The failed slip is in History, counted as failed.</p>
+                <p className="mt-2 text-[14px] font-bold text-[color:var(--ci-rust)]">Refused: {result.error} The failed slip is in History, counted as failed.</p>
               ) : null}
               {result?.success ? (
                 <>
-                  <p className="mt-1 font-mono text-[12.5px] text-[#6B5E3F]">
+                  <p className="mt-1 font-mono text-[12.5px] text-[color:var(--ci-ink-2)]">
                     {result.op} · {result.affected != null ? `${result.affected} affected` : `${result.rowCount} row(s)`} · {result.durationMs} ms
                     {result.truncated ? ` · grid capped at ${result.cap} rows, count is the full ${result.rowCount}` : ''}
                     {result.scope === 'remote' ? ' · remote server, read-only transaction' : ' · workspace store'}
@@ -440,19 +441,19 @@ export default function CardIndex() {
                     <div className="mt-3 overflow-x-auto">
                       <table className="w-full border-collapse text-left text-[13.5px]">
                         <thead><tr>{result.columns.map((c: string) => (
-                          <th key={c} className="border-b-2 border-[#B08D3E] px-2 py-1.5 font-mono text-[12px] uppercase tracking-wide">{c}</th>
+                          <th key={c} className="border-b-2 border-[color:var(--ci-brass)] px-2 py-1.5 font-mono text-[12px] uppercase tracking-wide">{c}</th>
                         ))}</tr></thead>
                         <tbody>
                           {(result.rows ?? []).map((row: Any, i: number) => (
-                            <tr key={row._rid ?? i} className="border-b border-dashed border-[#D8CCA6]">
+                            <tr key={row._rid ?? i} className="border-b border-dashed border-[color:var(--ci-line)]">
                               {result.columns.map((c: string) => (
-                                <td key={c} className="px-2 py-1.5">{row[c] == null ? <span className="text-[#8A7F63]">NULL</span> : String(row[c])}</td>
+                                <td key={c} className="px-2 py-1.5">{row[c] == null ? <span className="text-[color:var(--ci-mute)]">NULL</span> : String(row[c])}</td>
                               ))}
                             </tr>
                           ))}
                         </tbody>
                       </table>
-                      {(result.rows ?? []).length === 0 ? <p className="mt-2 text-[13.5px] text-[#6B5E3F]">Zero rows matched — an honest empty grid.</p> : null}
+                      {(result.rows ?? []).length === 0 ? <p className="mt-2 text-[13.5px] text-[color:var(--ci-ink-2)]">Zero rows matched — an honest empty grid.</p> : null}
                     </div>
                   ) : <p className="mt-2 text-[13.5px]">Statement confirmed; no grid returned for {result.op}.</p>}
                   {result.columns?.length ? (
@@ -469,15 +470,15 @@ export default function CardIndex() {
           <div className="space-y-4">
             <div className={cardCls}>
               <h3 className="text-[19px] font-bold">Schema map</h3>
-              <p className="mt-1 text-[13px] text-[#6B5E3F]">Relations are drawn from the schema the server returns — nothing is guessed.</p>
+              <p className="mt-1 text-[13px] text-[color:var(--ci-ink-2)]">Relations are drawn from the schema the server returns — nothing is guessed.</p>
               {conn ? (
                 <>
                   <p className="mt-2 font-mono text-[12.5px]">{conn.name}: {conn.datasetCount} tables · {(conn.relations ?? []).length} {(conn.relations ?? []).length === 1 ? 'relation' : 'relations'}</p>
                   {(conn.relations ?? []).length ? (conn.relations as Any[]).map((r) => (
                     <p key={r.id} className="mt-1 font-mono text-[12.5px]">{r.fromDataset}.{r.fromColumn} → {r.toDataset}.{r.toColumn}</p>
-                  )) : <p className="mt-1 text-[13px] text-[#6B5E3F]">No foreign keys on file for this connection.</p>}
+                  )) : <p className="mt-1 text-[13px] text-[color:var(--ci-ink-2)]">No foreign keys on file for this connection.</p>}
                 </>
-              ) : <p className="mt-2 text-[13.5px] text-[#6B5E3F]">No connection selected. Designer schemas: {counts.schemas ?? 0} ({counts.schemaTables ?? 0} tables).</p>}
+              ) : <p className="mt-2 text-[13.5px] text-[color:var(--ci-ink-2)]">No connection selected. Designer schemas: {counts.schemas ?? 0} ({counts.schemaTables ?? 0} tables).</p>}
               <button type="button" className={`${btnCls} mt-3`} onClick={() => setRoom('Schema map')}>Open schema map</button>
             </div>
             <div className={cardCls}>
@@ -486,7 +487,7 @@ export default function CardIndex() {
                 <p key={i} className="mt-2 text-[13.5px]">
                   <span className="font-mono">{a.dataset}.{a.column}</span> — {a.reason}. {a.note}
                 </p>
-              )) : <p className="mt-2 text-[13.5px] text-[#6B5E3F]">No advice yet — run filtered or sorted queries and advice derives from your real history, checking existing indexes first.</p>}
+              )) : <p className="mt-2 text-[13.5px] text-[color:var(--ci-ink-2)]">No advice yet — run filtered or sorted queries and advice derives from your real history, checking existing indexes first.</p>}
               <button type="button" className={`${btnCls} mt-3`} onClick={() => setRoom('Indexes')}>Open indexes</button>
             </div>
             <div className={cardCls}>
@@ -495,18 +496,18 @@ export default function CardIndex() {
                 {monitoring.total ?? 0} runs · {monitoring.success ?? 0} ok · {monitoring.failed ?? 0} failed
                 {monitoring.avgDurationMs != null ? ` · avg ${monitoring.avgDurationMs} ms` : ''}
               </p>
-              <p className="mt-1 text-[12.5px] text-[#6B5E3F]">From your query history only — not a live server monitor, no invented uptime.</p>
+              <p className="mt-1 text-[12.5px] text-[color:var(--ci-ink-2)]">From your query history only — not a live server monitor, no invented uptime.</p>
               <button type="button" className={`${btnCls} mt-3`} onClick={() => setRoom('Monitoring')}>Open monitoring</button>
             </div>
             <div className={cardCls}>
               <h3 className="text-[19px] font-bold">History slips</h3>
               {history.slice(0, 4).map((h) => (
-                <p key={h.id} className="mt-2 border-b border-dashed border-[#D8CCA6] pb-1.5 text-[13px]">
+                <p key={h.id} className="mt-2 border-b border-dashed border-[color:var(--ci-line)] pb-1.5 text-[13px]">
                   <span className="font-mono text-[12px]">{h.success ? 'OK' : 'FAILED'} · {h.rowCount} rows · {h.durationMs} ms</span>
                   <span className="block truncate font-mono text-[12.5px]">{h.sql}</span>
                 </p>
               ))}
-              {history.length === 0 ? <p className="mt-2 text-[13.5px] text-[#6B5E3F]">No slips filed yet.</p> : null}
+              {history.length === 0 ? <p className="mt-2 text-[13.5px] text-[color:var(--ci-ink-2)]">No slips filed yet.</p> : null}
               <button type="button" className={`${btnCls} mt-3`} onClick={() => setRoom('History')}>Open history</button>
             </div>
           </div>
@@ -528,16 +529,16 @@ export default function CardIndex() {
                     onClick={() => { setConnId(c.id); setDatasetId(ds.id); setPreview(null); }} />
                 ))}
                 {filteredDrawers.length > shownDrawers.length ? (
-                  <p className="text-[13px] font-bold text-[#6B5E3F]">+{filteredDrawers.length - shownDrawers.length} more tables — search to narrow ({shownDrawers.length} of {filteredDrawers.length} shown)</p>
+                  <p className="text-[13px] font-bold text-[color:var(--ci-ink-2)]">+{filteredDrawers.length - shownDrawers.length} more tables — search to narrow ({shownDrawers.length} of {filteredDrawers.length} shown)</p>
                 ) : null}
-                {filteredDrawers.length === 0 ? <p className="text-[13.5px] text-[#6B5E3F]">No tables match. Counts above are the whole index, not the filtered view.</p> : null}
+                {filteredDrawers.length === 0 ? <p className="text-[13.5px] text-[color:var(--ci-ink-2)]">No tables match. Counts above are the whole index, not the filtered view.</p> : null}
               </div>
               <label className={`${labelCls} mt-4`} htmlFor="ci-conn-select">Working connection</label>
               <select id="ci-conn-select" aria-label="Working connection" className={inputCls} value={conn?.id ?? ''}
                 onChange={(e) => { setConnId(e.target.value); setDatasetId(''); }}>
                 {connections.map((c) => <option key={c.id} value={c.id}>{c.name} ({c.readOnly ? 'read-only' : 'read-write'})</option>)}
               </select>
-              {!conn ? <p className="mt-2 text-[13.5px] text-[#6B5E3F]">File a connection in the Query room first.</p> : null}
+              {!conn ? <p className="mt-2 text-[13.5px] text-[color:var(--ci-ink-2)]">File a connection in the Query room first.</p> : null}
             </div>
 
             <div className={cardCls}>
@@ -547,7 +548,7 @@ export default function CardIndex() {
                   onChange={(e) => setDsForm({ ...dsForm, name: e.target.value })} />
                 <input aria-label="Dataset columns" className={inputCls} placeholder="id:integer, name:text" value={dsForm.columns}
                   onChange={(e) => setDsForm({ ...dsForm, columns: e.target.value })} />
-                <p className="text-[12.5px] text-[#6B5E3F]">Columns as name:type pairs. A leading integer <span className="font-mono">id</span> is recorded as the primary key.</p>
+                <p className="text-[12.5px] text-[color:var(--ci-ink-2)]">Columns as name:type pairs. A leading integer <span className="font-mono">id</span> is recorded as the primary key.</p>
                 <button type="button" className={primaryCls} disabled={busy || !conn || !dsForm.name.trim()} onClick={async () => {
                   const columns = dsForm.columns.split(',').map((p) => {
                     const [name, type] = p.split(':').map((x) => x.trim());
@@ -568,7 +569,7 @@ export default function CardIndex() {
                   onChange={(e) => setCsvForm({ ...csvForm, name: e.target.value })} />
                 <textarea aria-label="CSV text" rows={5} className={`${inputCls} font-mono`} placeholder={'id,name\n1,Ada'} value={csvForm.csv}
                   onChange={(e) => setCsvForm({ ...csvForm, csv: e.target.value })} />
-                <p className="text-[12.5px] text-[#6B5E3F]">Header row required. Renames and mixed-type coercions are named as warnings; bad rows are rejected by row number — imported + rejected reconciles to the file.</p>
+                <p className="text-[12.5px] text-[color:var(--ci-ink-2)]">Header row required. Renames and mixed-type coercions are named as warnings; bad rows are rejected by row number — imported + rejected reconciles to the file.</p>
                 <button type="button" className={primaryCls} disabled={busy || !conn || !csvForm.csv.trim()} onClick={async () => {
                   const r = await act('dataset-import-csv', { connectionId: conn.id, name: csvForm.name || 'imported', csv: csvForm.csv }, '');
                   if (r) {
@@ -579,7 +580,7 @@ export default function CardIndex() {
                 }}>Import CSV</button>
                 {csvResult ? (
                   <div className="text-[13px]">
-                    {(csvResult.warnings ?? []).map((w: string, i: number) => <p key={i} className="font-bold text-[#7A3B14]">Warning: {w}</p>)}
+                    {(csvResult.warnings ?? []).map((w: string, i: number) => <p key={i} className="font-bold text-[color:var(--ci-rust)]">Warning: {w}</p>)}
                     {(csvResult.errors ?? []).map((e: Any, i: number) => <p key={i}>Row {e.row}: {e.error}</p>)}
                   </div>
                 ) : null}
@@ -592,18 +593,18 @@ export default function CardIndex() {
               <div className={cardCls}>
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <h3 className="text-[21px] font-bold">{dataset.name}</h3>
-                  <span className="font-mono text-[12.5px] text-[#6B5E3F]">{conn.name} · {dataset.rowCount} rows · {dataset.columns.length} columns · {dataset.sizeBytes} B of row JSON</span>
+                  <span className="font-mono text-[12.5px] text-[color:var(--ci-ink-2)]">{conn.name} · {dataset.rowCount} rows · {dataset.columns.length} columns · {dataset.sizeBytes} B of row JSON</span>
                 </div>
                 <div className="mt-3 overflow-x-auto">
                   <table className="w-full border-collapse text-left text-[13.5px]">
                     <thead><tr>
-                      <th className="border-b-2 border-[#B08D3E] px-2 py-1.5 font-mono text-[12px] uppercase">Column</th>
-                      <th className="border-b-2 border-[#B08D3E] px-2 py-1.5 font-mono text-[12px] uppercase">Type</th>
-                      <th className="border-b-2 border-[#B08D3E] px-2 py-1.5 font-mono text-[12px] uppercase">Key</th>
+                      <th className="border-b-2 border-[color:var(--ci-brass)] px-2 py-1.5 font-mono text-[12px] uppercase">Column</th>
+                      <th className="border-b-2 border-[color:var(--ci-brass)] px-2 py-1.5 font-mono text-[12px] uppercase">Type</th>
+                      <th className="border-b-2 border-[color:var(--ci-brass)] px-2 py-1.5 font-mono text-[12px] uppercase">Key</th>
                     </tr></thead>
                     <tbody>
                       {dataset.columns.map((c: Any) => (
-                        <tr key={c.name} className="border-b border-dashed border-[#D8CCA6]">
+                        <tr key={c.name} className="border-b border-dashed border-[color:var(--ci-line)]">
                           <td className="px-2 py-1.5 font-mono">{c.name}</td>
                           <td className="px-2 py-1.5">{c.type}</td>
                           <td className="px-2 py-1.5">{c.pk ? 'PK' : ''}</td>
@@ -626,13 +627,13 @@ export default function CardIndex() {
                   <div className="mt-3 overflow-x-auto">
                     <table className="w-full border-collapse text-left text-[13.5px]">
                       <thead><tr>{(preview.columns ?? []).map((c: string) => (
-                        <th key={c} className="border-b-2 border-[#B08D3E] px-2 py-1.5 font-mono text-[12px] uppercase">{c}</th>
-                      ))}<th className="border-b-2 border-[#B08D3E] px-2 py-1.5" /></tr></thead>
+                        <th key={c} className="border-b-2 border-[color:var(--ci-brass)] px-2 py-1.5 font-mono text-[12px] uppercase">{c}</th>
+                      ))}<th className="border-b-2 border-[color:var(--ci-brass)] px-2 py-1.5" /></tr></thead>
                       <tbody>
                         {(preview.rows ?? []).map((row: Any) => (
-                          <tr key={row._rid} className="border-b border-dashed border-[#D8CCA6]">
+                          <tr key={row._rid} className="border-b border-dashed border-[color:var(--ci-line)]">
                             {(preview.columns ?? []).map((c: string) => (
-                              <td key={c} className="px-2 py-1.5">{row[c] == null ? <span className="text-[#8A7F63]">NULL</span> : String(row[c])}</td>
+                              <td key={c} className="px-2 py-1.5">{row[c] == null ? <span className="text-[color:var(--ci-mute)]">NULL</span> : String(row[c])}</td>
                             ))}
                             <td className="px-2 py-1.5">
                               <button type="button" className="min-h-11 px-2 text-[13px] font-bold underline" disabled={busy || conn.readOnly}
@@ -647,13 +648,13 @@ export default function CardIndex() {
                         ))}
                       </tbody>
                     </table>
-                    {(preview.rows ?? []).length === 0 ? <p className="mt-2 text-[13.5px] text-[#6B5E3F]">Zero rows on file.</p> : null}
+                    {(preview.rows ?? []).length === 0 ? <p className="mt-2 text-[13.5px] text-[color:var(--ci-ink-2)]">Zero rows on file.</p> : null}
                   </div>
                 ) : null}
 
-                <div className="mt-5 border-t border-[#D8CCA6] pt-4">
+                <div className="mt-5 border-t border-[color:var(--ci-line)] pt-4">
                   <h4 className="font-serif text-[16px] font-bold">Insert a row</h4>
-                  {conn.readOnly ? <p className="mt-1 text-[13.5px] font-bold text-[#7A3B14]">{conn.name} is read-only — inserts are refused and change nothing. Make it read-write in Query to opt in.</p> : null}
+                  {conn.readOnly ? <p className="mt-1 text-[13.5px] font-bold text-[color:var(--ci-rust)]">{conn.name} is read-only — inserts are refused and change nothing. Make it read-write in Query to opt in.</p> : null}
                   <div className="mt-2 grid gap-2 sm:grid-cols-2">
                     {dataset.columns.map((c: Any) => (
                       <input key={c.name} aria-label={`Value for ${c.name}`} className={inputCls}
@@ -661,14 +662,14 @@ export default function CardIndex() {
                         onChange={(e) => setRowValues({ ...rowValues, [c.name]: e.target.value })} />
                     ))}
                   </div>
-                  <p className="mt-1 text-[12.5px] text-[#6B5E3F]">Wrong-typed values are refused naming the column and expected type; empty stays NULL.</p>
+                  <p className="mt-1 text-[12.5px] text-[color:var(--ci-ink-2)]">Wrong-typed values are refused naming the column and expected type; empty stays NULL.</p>
                   <button type="button" className={`${primaryCls} mt-2`} disabled={busy || conn.readOnly} onClick={async () => {
                     const r = await act('row-insert', { connectionId: conn.id, datasetId: dataset.id, values: rowValues }, '');
                     if (r) { setNotice(`Row filed in ${dataset.name} — ${r.rowCount} row(s) now on file.`); setRowValues({}); setPreview(null); }
                   }}>Insert row</button>
                 </div>
 
-                <div className="mt-5 grid gap-4 border-t border-[#D8CCA6] pt-4 lg:grid-cols-3">
+                <div className="mt-5 grid gap-4 border-t border-[color:var(--ci-line)] pt-4 lg:grid-cols-3">
                   <div>
                     <h4 className="font-serif text-[15px] font-bold">Rename</h4>
                     <input aria-label="New dataset name" className={`${inputCls} mt-2`} placeholder="New name" value={rename}
@@ -695,7 +696,7 @@ export default function CardIndex() {
                   </div>
                   <div>
                     <h4 className="font-serif text-[15px] font-bold">Delete</h4>
-                    <p className="mt-2 text-[12.5px] text-[#6B5E3F]">Removes the dataset, its rows, and relations/indexes naming it.</p>
+                    <p className="mt-2 text-[12.5px] text-[color:var(--ci-ink-2)]">Removes the dataset, its rows, and relations/indexes naming it.</p>
                     <button type="button" className={`${btnCls} mt-2`} disabled={busy}
                       aria-label={`Delete dataset ${dataset.name}`}
                       onClick={() => act('dataset-delete', { connectionId: conn.id, datasetId: dataset.id },
@@ -704,22 +705,22 @@ export default function CardIndex() {
                 </div>
               </div>
             ) : (
-              <div className={cardCls}><p className="text-[14px] text-[#6B5E3F]">No dataset selected. File a connection in Query, then a dataset here — or import a CSV.</p></div>
+              <div className={cardCls}><p className="text-[14px] text-[color:var(--ci-ink-2)]">No dataset selected. File a connection in Query, then a dataset here — or import a CSV.</p></div>
             )}
 
             {conn ? (
               <div className={cardCls}>
                 <h3 className="text-[18px] font-bold">Foreign keys in {conn.name}</h3>
-                <p className="mt-1 text-[13px] text-[#6B5E3F]">Validated against real datasets and columns; duplicates refused. These are the only lines the schema map draws.</p>
+                <p className="mt-1 text-[13px] text-[color:var(--ci-ink-2)]">Validated against real datasets and columns; duplicates refused. These are the only lines the schema map draws.</p>
                 {(conn.relations ?? []).map((r: Any) => (
-                  <p key={r.id} className="mt-2 flex flex-wrap items-center justify-between gap-2 border-b border-dashed border-[#D8CCA6] pb-1.5 font-mono text-[13px]">
+                  <p key={r.id} className="mt-2 flex flex-wrap items-center justify-between gap-2 border-b border-dashed border-[color:var(--ci-line)] pb-1.5 font-mono text-[13px]">
                     <span>{r.fromDataset}.{r.fromColumn} → {r.toDataset}.{r.toColumn}</span>
                     <button type="button" className="min-h-11 px-2 font-sans text-[13px] font-bold underline" disabled={busy}
                       aria-label={`Delete relation ${r.fromDataset} to ${r.toDataset}`}
                       onClick={() => act('dataset-relation-delete', { connectionId: conn.id, relationId: r.id }, 'Relation removed from the map.')}>Delete</button>
                   </p>
                 ))}
-                {(conn.relations ?? []).length === 0 ? <p className="mt-2 text-[13.5px] text-[#6B5E3F]">None on file.</p> : null}
+                {(conn.relations ?? []).length === 0 ? <p className="mt-2 text-[13.5px] text-[color:var(--ci-ink-2)]">None on file.</p> : null}
                 <div className="mt-3 grid gap-2 sm:grid-cols-2">
                   <select aria-label="Relation from dataset" className={inputCls} value={relForm.fromDataset}
                     onChange={(e) => setRelForm({ ...relForm, fromDataset: e.target.value, fromColumn: '' })}>
@@ -756,42 +757,42 @@ export default function CardIndex() {
         <div className="mt-4 space-y-4">
           <div className={cardCls}>
             <h3 className="text-[20px] font-bold">Workspace schema map</h3>
-            <p className="mt-1 text-[13.5px] text-[#6B5E3F]">
+            <p className="mt-1 text-[13.5px] text-[color:var(--ci-ink-2)]">
               {counts.datasets ?? 0} tables across {counts.connections ?? 0} connection(s). Cards list every column
               (or “+N more” so the count reconciles); lines exist only where a foreign key is on file.
             </p>
             {connections.map((c) => (
               <div key={c.id} className="mt-4">
-                <h4 className="font-serif text-[16px] font-bold">{c.name} <span className="font-mono text-[12px] text-[#6B5E3F]">{c.datasetCount} tables · {(c.relations ?? []).length} {(c.relations ?? []).length === 1 ? 'relation' : 'relations'} · {c.readOnly ? 'read-only' : 'read-write'}</span></h4>
+                <h4 className="font-serif text-[16px] font-bold">{c.name} <span className="font-mono text-[12px] text-[color:var(--ci-ink-2)]">{c.datasetCount} tables · {(c.relations ?? []).length} {(c.relations ?? []).length === 1 ? 'relation' : 'relations'} · {c.readOnly ? 'read-only' : 'read-write'}</span></h4>
                 <div className="mt-2 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                   {(c.datasets ?? []).map((d: Any) => (
-                    <div key={d.id} className="rounded-lg border border-[#C9BFA3] bg-[#FFFDF4] p-3">
+                    <div key={d.id} className="rounded-lg border border-[color:var(--ci-line-2)] bg-[color:var(--ci-card)] p-3">
                       <p className="flex justify-between gap-2 font-serif text-[15px] font-bold">
                         <span className="truncate">{d.name}</span>
                         <span className="font-mono text-[12px]">{d.rowCount} rows</span>
                       </p>
                       {d.columns.slice(0, 8).map((col: Any) => (
                         <p key={col.name} className="mt-0.5 flex justify-between gap-2 font-mono text-[12.5px]">
-                          <span>{col.pk ? 'PK ' : ''}{col.name}</span><span className="text-[#6B5E3F]">{col.type}</span>
+                          <span>{col.pk ? 'PK ' : ''}{col.name}</span><span className="text-[color:var(--ci-ink-2)]">{col.type}</span>
                         </p>
                       ))}
-                      {d.columns.length > 8 ? <p className="mt-0.5 text-[12.5px] font-bold text-[#6B5E3F]">+{d.columns.length - 8} more columns ({d.columns.length} total)</p> : null}
+                      {d.columns.length > 8 ? <p className="mt-0.5 text-[12.5px] font-bold text-[color:var(--ci-ink-2)]">+{d.columns.length - 8} more columns ({d.columns.length} total)</p> : null}
                     </div>
                   ))}
-                  {(c.datasets ?? []).length === 0 ? <p className="text-[13.5px] text-[#6B5E3F]">No tables in this connection.</p> : null}
+                  {(c.datasets ?? []).length === 0 ? <p className="text-[13.5px] text-[color:var(--ci-ink-2)]">No tables in this connection.</p> : null}
                 </div>
                 {(c.relations ?? []).map((r: Any) => (
                   <p key={r.id} className="mt-1.5 font-mono text-[13px]">{r.fromDataset}.{r.fromColumn} ── many-to-one ──▶ {r.toDataset}.{r.toColumn}</p>
                 ))}
               </div>
             ))}
-            {connections.length === 0 ? <p className="mt-3 text-[13.5px] text-[#6B5E3F]">No connections yet — the map is honestly empty. The platform <span className="font-mono">dtus</span> table is queryable read-only and is not drawn as yours.</p> : null}
+            {connections.length === 0 ? <p className="mt-3 text-[13.5px] text-[color:var(--ci-ink-2)]">No connections yet — the map is honestly empty. The platform <span className="font-mono">dtus</span> table is queryable read-only and is not drawn as yours.</p> : null}
           </div>
 
           <div className="grid min-w-0 gap-4 [&>*]:min-w-0 xl:grid-cols-[minmax(0,1fr)_360px]">
             <div className={cardCls}>
               <h3 className="text-[19px] font-bold">Designer schemas</h3>
-              <p className="mt-1 text-[13px] text-[#6B5E3F]">DrawSQL-shape designs: tables, typed columns, relations, DDL export. A design is not a live database — nothing here executes against a server.</p>
+              <p className="mt-1 text-[13px] text-[color:var(--ci-ink-2)]">DrawSQL-shape designs: tables, typed columns, relations, DDL export. A design is not a live database — nothing here executes against a server.</p>
               <div className="mt-3 flex flex-wrap gap-2">
                 <input aria-label="Designer schema name" className={`${inputCls} max-w-xs`} placeholder="New schema name" value={schemaName}
                   onChange={(e) => setSchemaName(e.target.value)} />
@@ -809,7 +810,7 @@ export default function CardIndex() {
                 <>
                   <div className="mt-4 grid gap-3 sm:grid-cols-2">
                     {schema.tables.map((t: Any) => (
-                      <div key={t.id} className="rounded-lg border border-[#C9BFA3] bg-[#FFFDF4] p-3">
+                      <div key={t.id} className="rounded-lg border border-[color:var(--ci-line-2)] bg-[color:var(--ci-card)] p-3">
                         <p className="flex items-center justify-between gap-2 font-serif text-[15px] font-bold">
                           <span className="truncate">{t.name}</span>
                           <button type="button" className="min-h-11 px-2 text-[12.5px] font-bold underline" disabled={busy}
@@ -819,7 +820,7 @@ export default function CardIndex() {
                         </p>
                         {t.columns.map((col: Any) => (
                           <p key={col.id} className="mt-0.5 flex items-center justify-between gap-2 font-mono text-[12.5px]">
-                            <span>{col.pk ? 'PK ' : ''}{col.fk ? 'FK ' : ''}{col.name} <span className="text-[#6B5E3F]">{col.type}{col.nullable === false && !col.pk ? ' NOT NULL' : ''}{col.references ? ` → ${col.references}` : ''}</span></span>
+                            <span>{col.pk ? 'PK ' : ''}{col.fk ? 'FK ' : ''}{col.name} <span className="text-[color:var(--ci-ink-2)]">{col.type}{col.nullable === false && !col.pk ? ' NOT NULL' : ''}{col.references ? ` → ${col.references}` : ''}</span></span>
                             <button type="button" className="min-h-11 px-1.5 font-sans text-[12px] font-bold underline" disabled={busy}
                               aria-label={`Delete column ${col.name} from ${t.name}`}
                               onClick={() => act('column-delete', { schemaId: schema.id, tableId: t.id, columnId: col.id },
@@ -828,7 +829,7 @@ export default function CardIndex() {
                         ))}
                       </div>
                     ))}
-                    {schema.tables.length === 0 ? <p className="text-[13.5px] text-[#6B5E3F]">No tables in this design yet.</p> : null}
+                    {schema.tables.length === 0 ? <p className="text-[13.5px] text-[color:var(--ci-ink-2)]">No tables in this design yet.</p> : null}
                   </div>
                   {(schema.relations ?? []).map((r: Any) => (
                     <p key={r.id} className="mt-2 flex flex-wrap items-center justify-between gap-2 font-mono text-[13px]">
@@ -855,7 +856,7 @@ export default function CardIndex() {
                       onClick={() => act('schema-delete', { id: schema.id }, `Designer schema ${schema.name} deleted.`)}>Delete schema</button>
                   </div>
                   {analysis ? (
-                    <div className="mt-3 rounded-lg border border-[#D8CCA6] bg-[#FFFDF4] p-3 text-[13.5px]">
+                    <div className="mt-3 rounded-lg border border-[color:var(--ci-line)] bg-[color:var(--ci-card)] p-3 text-[13.5px]">
                       <p className="font-bold">
                         Bench analysis: {analysis.totalTables} table(s), {analysis.totalColumns} column(s), {analysis.totalIssues} issue(s).
                         Score {analysis.healthScore} = 100 − 15 per issue (bench arithmetic, not a health measurement).
@@ -866,11 +867,11 @@ export default function CardIndex() {
                           {t.issues?.length ? ` · ${t.issues.join('; ')}` : ' · no issues'}
                         </p>
                       ))}
-                      <p className="mt-1 text-[#6B5E3F]">{analysis.normalizationTip}</p>
+                      <p className="mt-1 text-[color:var(--ci-ink-2)]">{analysis.normalizationTip}</p>
                     </div>
                   ) : null}
                 </>
-              ) : <p className="mt-3 text-[13.5px] text-[#6B5E3F]">No designer schemas yet.</p>}
+              ) : <p className="mt-3 text-[13.5px] text-[color:var(--ci-ink-2)]">No designer schemas yet.</p>}
             </div>
 
             {schema ? (
@@ -879,7 +880,7 @@ export default function CardIndex() {
                   <h3 className="text-[17px] font-bold">Add table</h3>
                   <input aria-label="Designer table name" className={`${inputCls} mt-2`} placeholder="Table name" value={tableName}
                     onChange={(e) => setTableName(e.target.value)} />
-                  <p className="mt-1 text-[12.5px] text-[#6B5E3F]">Starts with an integer <span className="font-mono">id</span> primary key.</p>
+                  <p className="mt-1 text-[12.5px] text-[color:var(--ci-ink-2)]">Starts with an integer <span className="font-mono">id</span> primary key.</p>
                   <button type="button" className={`${primaryCls} mt-2`} disabled={busy || !tableName.trim()} onClick={async () => {
                     await act('table-add', { schemaId: schema.id, name: tableName }, `Table ${tableName} added to ${schema.name} with id PK.`);
                     setTableName('');
@@ -953,7 +954,7 @@ export default function CardIndex() {
                 </div>
                 <div className={cardCls}>
                   <h3 className="text-[17px] font-bold">Migration bench</h3>
-                  <p className="mt-1 text-[12.5px] text-[#6B5E3F]">One change per line: <span className="font-mono">type, table, column, description</span>. Risk and rollback are bench rules; downtime is a bench estimate, not measured.</p>
+                  <p className="mt-1 text-[12.5px] text-[color:var(--ci-ink-2)]">One change per line: <span className="font-mono">type, table, column, description</span>. Risk and rollback are bench rules; downtime is a bench estimate, not measured.</p>
                   <textarea aria-label="Migration changes" rows={3} className={`${inputCls} mt-2 font-mono`}
                     placeholder={'add, orders, note, Add note column'} value={migration.text}
                     onChange={(e) => setMigration({ ...migration, text: e.target.value })} />
@@ -984,9 +985,9 @@ export default function CardIndex() {
         <div className="mt-4 grid min-w-0 gap-4 [&>*]:min-w-0 xl:grid-cols-2">
           <div className={cardCls}>
             <h3 className="text-[19px] font-bold">Advice from your history</h3>
-            <p className="mt-1 text-[13px] text-[#6B5E3F]">Derived from WHERE / ORDER BY columns in confirmed slips. Existing indexes are checked first — advice never tells you to add one that already exists.</p>
+            <p className="mt-1 text-[13px] text-[color:var(--ci-ink-2)]">Derived from WHERE / ORDER BY columns in confirmed slips. Existing indexes are checked first — advice never tells you to add one that already exists.</p>
             {advice.map((a, i) => (
-              <div key={i} className="mt-3 rounded-lg border border-[#D8CCA6] bg-[#FFFDF4] p-3">
+              <div key={i} className="mt-3 rounded-lg border border-[color:var(--ci-line)] bg-[color:var(--ci-card)] p-3">
                 <p className="font-mono text-[13.5px] font-bold">{a.connectionName} · {a.dataset}.{a.column}</p>
                 <p className="mt-0.5 text-[13.5px]">{a.reason}. {a.note}</p>
                 {!a.existing ? (
@@ -996,25 +997,25 @@ export default function CardIndex() {
                       `Index idx_${a.dataset}_${a.column} built from the real key values on file.`)}>
                     Create idx_{a.dataset}_{a.column}
                   </button>
-                ) : <p className="mt-1 font-mono text-[12px] font-bold uppercase tracking-wide text-[#6B5E3F]">Already indexed</p>}
+                ) : <p className="mt-1 font-mono text-[12px] font-bold uppercase tracking-wide text-[color:var(--ci-ink-2)]">Already indexed</p>}
               </div>
             ))}
-            {advice.length === 0 ? <p className="mt-3 text-[13.5px] text-[#6B5E3F]">No advice yet. Run a filtered or sorted query in Query; the slip feeds this drawer.</p> : null}
+            {advice.length === 0 ? <p className="mt-3 text-[13.5px] text-[color:var(--ci-ink-2)]">No advice yet. Run a filtered or sorted query in Query; the slip feeds this drawer.</p> : null}
           </div>
           <div className={cardCls}>
             <h3 className="text-[19px] font-bold">Indexes on file <span className="font-mono text-[13px]">{counts.indexes ?? 0}</span></h3>
-            <p className="mt-1 text-[13px] text-[#6B5E3F]">Size is the measured key payload at creation; row count is the dataset size then. Workspace indexes are records over your rows — they do not speed a remote server.</p>
+            <p className="mt-1 text-[13px] text-[color:var(--ci-ink-2)]">Size is the measured key payload at creation; row count is the dataset size then. Workspace indexes are records over your rows — they do not speed a remote server.</p>
             {connections.map((c) => (c.indexes ?? []).map((x: Any) => (
-              <p key={x.id} className="mt-2 flex flex-wrap items-center justify-between gap-2 border-b border-dashed border-[#D8CCA6] pb-1.5 text-[13.5px]">
+              <p key={x.id} className="mt-2 flex flex-wrap items-center justify-between gap-2 border-b border-dashed border-[color:var(--ci-line)] pb-1.5 text-[13.5px]">
                 <span><span className="font-mono font-bold">{x.name}</span> · {c.name} · {x.type} · {x.sizeBytes} B key payload · {x.rowCount} rows at creation</span>
                 <button type="button" className="min-h-11 px-2 text-[13px] font-bold underline" disabled={busy}
                   aria-label={`Delete index ${x.name}`}
                   onClick={() => act('index-delete', { connectionId: c.id, indexId: x.id }, `Index ${x.name} removed.`)}>Delete</button>
               </p>
             )))}
-            {(counts.indexes ?? 0) === 0 ? <p className="mt-2 text-[13.5px] text-[#6B5E3F]">None on file.</p> : null}
+            {(counts.indexes ?? 0) === 0 ? <p className="mt-2 text-[13.5px] text-[color:var(--ci-ink-2)]">None on file.</p> : null}
             {conn ? (
-              <div className="mt-4 border-t border-[#D8CCA6] pt-3">
+              <div className="mt-4 border-t border-[color:var(--ci-line)] pt-3">
                 <h4 className="font-serif text-[15px] font-bold">Build an index in {conn.name}</h4>
                 <div className="mt-2 grid gap-2 sm:grid-cols-2">
                   <select aria-label="Index dataset" className={inputCls} value={indexForm.dataset}
@@ -1043,7 +1044,7 @@ export default function CardIndex() {
         <div className="mt-4 grid min-w-0 gap-4 [&>*]:min-w-0 xl:grid-cols-2">
           <div className={cardCls}>
             <h3 className="text-[19px] font-bold">Runs from your slips</h3>
-            <p className="mt-1 text-[13px] text-[#6B5E3F]">
+            <p className="mt-1 text-[13px] text-[color:var(--ci-ink-2)]">
               Every figure derives from query history on this account. This is not a live server monitor:
               no uptime, connections, or queries-per-minute are claimed for any remote database.
             </p>
@@ -1054,13 +1055,13 @@ export default function CardIndex() {
                 ['Failed', monitoring.failed ?? 0],
                 ['Avg ms', monitoring.avgDurationMs ?? '—'],
               ].map(([label, value]) => (
-                <div key={String(label)} className="rounded-lg border border-[#D8CCA6] bg-[#FFFDF4] p-3">
+                <div key={String(label)} className="rounded-lg border border-[color:var(--ci-line)] bg-[color:var(--ci-card)] p-3">
                   <p className="font-mono text-[24px] font-bold">{value}</p>
-                  <p className="text-[12px] font-bold uppercase tracking-wide text-[#6B5E3F]">{label}</p>
+                  <p className="text-[12px] font-bold uppercase tracking-wide text-[color:var(--ci-ink-2)]">{label}</p>
                 </div>
               ))}
             </div>
-            <p className="mt-2 font-mono text-[12.5px] text-[#6B5E3F]">
+            <p className="mt-2 font-mono text-[12.5px] text-[color:var(--ci-ink-2)]">
               succeeded + failed = {(monitoring.success ?? 0) + (monitoring.failed ?? 0)} of {monitoring.total ?? 0} slips
               {monitoring.lastRunAt ? ` · last run ${new Date(monitoring.lastRunAt).toLocaleString()}` : ' · no runs yet'}
             </p>
@@ -1071,27 +1072,27 @@ export default function CardIndex() {
                 return (
                   <div key={d.date} className="flex items-center gap-2 text-[12.5px]">
                     <span className="w-24 shrink-0 font-mono">{d.date}</span>
-                    <span className="h-4 rounded-sm bg-[#1E3A5F]" style={{ width: `${Math.max(2, (d.count / max) * 55)}%` }} />
+                    <span className="h-4 rounded-sm bg-[color:var(--ci-navy)]" style={{ width: `${Math.max(2, (d.count / max) * 55)}%` }} />
                     <span className="font-mono">{d.count}{d.failed ? ` (${d.failed} failed)` : ''}</span>
                   </div>
                 );
               })}
-              {(monitoring.byDay ?? []).length === 0 ? <p className="text-[13.5px] text-[#6B5E3F]">No slips in the last 7 days.</p> : null}
+              {(monitoring.byDay ?? []).length === 0 ? <p className="text-[13.5px] text-[color:var(--ci-ink-2)]">No slips in the last 7 days.</p> : null}
             </div>
           </div>
           <div className={cardCls}>
             <h3 className="text-[19px] font-bold">Slowest slips</h3>
-            <p className="mt-1 text-[13px] text-[#6B5E3F]">Measured duration of your own runs, slowest first. A slow slip is a fact about that run, not a server verdict.</p>
+            <p className="mt-1 text-[13px] text-[color:var(--ci-ink-2)]">Measured duration of your own runs, slowest first. A slow slip is a fact about that run, not a server verdict.</p>
             {(monitoring.slow ?? []).map((h: Any) => (
-              <div key={h.id} className="mt-3 border-b border-dashed border-[#D8CCA6] pb-2">
+              <div key={h.id} className="mt-3 border-b border-dashed border-[color:var(--ci-line)] pb-2">
                 <p className="font-mono text-[12.5px]">{h.durationMs} ms · {h.rowCount} rows · {h.success ? 'OK' : 'FAILED'} · {new Date(h.at).toLocaleString()}</p>
                 <p className="truncate font-mono text-[13px]">{h.sql}</p>
                 <button type="button" className="min-h-11 px-1 text-[13px] font-bold underline"
                   onClick={() => { setSql(h.sql); setRoom('Query'); }}>Load in Query</button>
               </div>
             ))}
-            {(monitoring.slow ?? []).length === 0 ? <p className="mt-3 text-[13.5px] text-[#6B5E3F]">No runs yet — monitoring stays empty rather than inventing a chart.</p> : null}
-            <div className="mt-4 rounded-lg border border-[#D8CCA6] bg-[#FFFDF4] p-3">
+            {(monitoring.slow ?? []).length === 0 ? <p className="mt-3 text-[13.5px] text-[color:var(--ci-ink-2)]">No runs yet — monitoring stays empty rather than inventing a chart.</p> : null}
+            <div className="mt-4 rounded-lg border border-[color:var(--ci-line)] bg-[color:var(--ci-card)] p-3">
               <h4 className="font-serif text-[15px] font-bold">Next step</h4>
               {advice.find((a) => !a.existing) ? (
                 <p className="mt-1 text-[13.5px]">
@@ -1114,15 +1115,15 @@ export default function CardIndex() {
                 Clear history
               </button>
             </div>
-            <p className="mt-1 text-[13px] text-[#6B5E3F]">A slip is filed only when a run is confirmed — successes and failures both, counted apart. Destructive statements awaiting confirmation file nothing.</p>
+            <p className="mt-1 text-[13px] text-[color:var(--ci-ink-2)]">A slip is filed only when a run is confirmed — successes and failures both, counted apart. Destructive statements awaiting confirmation file nothing.</p>
             {history.map((h) => (
-              <div key={h.id} className="mt-3 rounded-lg border border-[#D8CCA6] bg-[#FFFDF4] p-3">
+              <div key={h.id} className="mt-3 rounded-lg border border-[color:var(--ci-line)] bg-[color:var(--ci-card)] p-3">
                 <p className="flex flex-wrap justify-between gap-2 font-mono text-[12.5px]">
-                  <span className={h.success ? 'font-bold text-[#1E3A5F]' : 'font-bold text-[#7A3B14]'}>{h.success ? 'OK' : 'FAILED'}</span>
+                  <span className={h.success ? 'font-bold text-[color:var(--ci-navy)]' : 'font-bold text-[color:var(--ci-rust)]'}>{h.success ? 'OK' : 'FAILED'}</span>
                   <span>{h.connectionName} · {h.rowCount} rows · {h.durationMs} ms · {new Date(h.at).toLocaleString()}</span>
                 </p>
                 <p className="mt-1 break-words font-mono text-[13px]">{h.sql}</p>
-                {h.error ? <p className="mt-1 text-[13px] font-bold text-[#7A3B14]">{h.error}</p> : null}
+                {h.error ? <p className="mt-1 text-[13px] font-bold text-[color:var(--ci-rust)]">{h.error}</p> : null}
                 <button type="button" className="mt-1 min-h-11 px-1 text-[13px] font-bold underline"
                   aria-label={`Load slip in Query: ${h.sql.slice(0, 40)}`}
                   onClick={() => { setSql(h.sql); if (h.connectionId) setConnId(h.connectionId); setRoom('Query'); }}>
@@ -1130,14 +1131,14 @@ export default function CardIndex() {
                 </button>
               </div>
             ))}
-            {history.length === 0 ? <p className="mt-3 text-[13.5px] text-[#6B5E3F]">No slips filed yet. Run a query and its confirmed slip lands here.</p> : null}
+            {history.length === 0 ? <p className="mt-3 text-[13.5px] text-[color:var(--ci-ink-2)]">No slips filed yet. Run a query and its confirmed slip lands here.</p> : null}
             {(counts.history ?? 0) > history.length ? (
-              <p className="mt-3 text-[13px] font-bold text-[#6B5E3F]">Showing {history.length} of {counts.history} slips (newest first).</p>
+              <p className="mt-3 text-[13px] font-bold text-[color:var(--ci-ink-2)]">Showing {history.length} of {counts.history} slips (newest first).</p>
             ) : null}
           </div>
           <div className={cardCls}>
             <h3 className="text-[18px] font-bold">Card index file</h3>
-            <p className="mt-1 text-[13px] text-[#6B5E3F]">
+            <p className="mt-1 text-[13px] text-[color:var(--ci-ink-2)]">
               Export carries connections by name, datasets with rows, relations, indexes and designer schemas.
               Hosts, usernames and credentials are never included. Import dedupes by connection/dataset/schema name;
               imported connections arrive with no host or credentials.
@@ -1157,7 +1158,7 @@ export default function CardIndex() {
         </div>
       )}
 
-      <footer className="mt-5 space-y-1 border-t border-[#D8CCA6] pt-3 text-[13px] text-[#5C5747]">
+      <footer className="mt-5 space-y-1 border-t border-[color:var(--ci-line)] pt-3 text-[13px] text-[color:var(--ci-ink-3)]">
         <p>
           Files via card-index / result / DDL export (download verified) · Build on it in{' '}
           <Link className="font-bold underline" href="/lenses/app-maker">App Maker</Link> (link-only) · Analyse in{' '}
