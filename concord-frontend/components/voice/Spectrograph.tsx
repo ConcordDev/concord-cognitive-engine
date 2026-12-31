@@ -22,6 +22,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { AnimatePresence, motion } from 'framer-motion';
 import { lensRun } from '@/lib/api/client';
 import { captureVoiceFeatureVector } from '@/lib/voice/audio-features';
 import './spectrograph.css';
@@ -385,7 +386,10 @@ export default function Spectrograph() {
           {rec.hasAudio && rec.audio?.waveform ? (
             <div className="flex h-20 items-end gap-[1px]">
               {rec.audio.waveform.map((peak: number, i: number) => (
-                <span key={i} className="flex-1 rounded-t-sm bg-[color:var(--sp-burn)]"
+                // The stylus burns the strip left to right as it opens.
+                <motion.span key={`${rec.id}-${i}`} className="flex-1 origin-bottom rounded-t-sm bg-[color:var(--sp-burn)]"
+                  initial={{ scaleY: 0 }} animate={{ scaleY: 1 }}
+                  transition={{ duration: 0.22, delay: compact ? 0 : i * 0.004, ease: [0.2, 0.8, 0.2, 1] }}
                   style={{ height: `${Math.max(3, peak * 100)}%`, opacity: 0.35 + peak * 0.65 }} />
               ))}
             </div>
@@ -509,18 +513,27 @@ export default function Spectrograph() {
             </button>
           </span>
         </div>
-        <nav aria-label="Voice rooms" className="flex flex-nowrap gap-1.5 overflow-x-auto whitespace-nowrap border-b border-[color:var(--sp-line-2)] bg-[color:var(--sp-panel)] px-2">
+        <nav aria-label="Voice rooms" className="no-scrollbar flex flex-nowrap gap-1.5 overflow-x-auto whitespace-nowrap border-b border-[color:var(--sp-line-2)] bg-[color:var(--sp-panel)] px-2">
           {ROOMS.map((r) => (
             <button key={r.id} type="button" onClick={() => setRoom(r.id)}
               aria-current={room === r.id ? 'page' : undefined}
-              className={`min-h-11 px-3 py-2 text-base ${room === r.id ? 'font-bold shadow-[inset_0_-3px_0_var(--sp-chart)]' : 'text-[color:var(--sp-ink-3)] hover:text-[color:var(--sp-ink)]'}`}>
+              className={`relative inline-flex min-h-11 shrink-0 items-center whitespace-nowrap px-3 py-2 text-base transition-colors ${room === r.id ? 'font-bold' : 'text-[color:var(--sp-ink-3)] hover:text-[color:var(--sp-ink)]'}`}>
               {r.label}{r.id === 'shared' && (board?.sharedWithMe || []).length ? ` (${board.sharedWithMe.length})` : ''}
+              {/* The recording pen slides along the rail to the chosen room. */}
+              {room === r.id && (
+                <motion.span layoutId="sp-room-pen" aria-hidden
+                  className="absolute inset-x-1 bottom-0 h-[3px] rounded-full bg-[color:var(--sp-chart)]"
+                  transition={{ type: 'spring', stiffness: 560, damping: 40 }} />
+              )}
             </button>
           ))}
         </nav>
         {error && <p role="alert" className="mt-3 rounded border border-[color:var(--sp-err-line)] bg-[color:var(--sp-err-bg)] px-3 py-2 text-sm font-medium text-[color:var(--sp-err-ink)]">{error}</p>}
         {notice && !error && <p role="status" className="mt-3 rounded border border-[color:color-mix(in_srgb,var(--sp-chart)_60%,transparent)] bg-[color:var(--sp-field)] px-3 py-2 text-sm font-medium text-[color:var(--sp-ok-ink)]">{notice}</p>}
 
+        <AnimatePresence mode="wait" initial={false}>
+        <motion.div key={room} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
+          transition={{ duration: 0.18, ease: [0.25, 0.1, 0.25, 1] }}>
         {room === 'strips' && selected && (
           <section aria-label="Selected strip" className={`${panel} mt-4 p-4`}>
             <span className="flex flex-wrap items-baseline gap-3">
@@ -1258,6 +1271,9 @@ export default function Spectrograph() {
             </div>
           </section>
         )}
+
+        </motion.div>
+        </AnimatePresence>
 
         <footer className="mt-8 border-t border-[color:var(--sp-line-2)] pt-3 text-xs text-[color:var(--sp-ink-2)]">
           <p>

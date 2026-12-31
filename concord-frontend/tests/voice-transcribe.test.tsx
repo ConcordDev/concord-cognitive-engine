@@ -47,7 +47,7 @@ function mockFetch(transcribeBody: any, status = 200) {
 async function uploadTake() {
   render(<Spectrograph />);
   fireEvent.click(await screen.findByRole('button', { name: 'Record', exact: true }));
-  fireEvent.click(screen.getByLabelText(/Everyone here knows we're recording/));
+  fireEvent.click(await screen.findByLabelText(/Everyone here knows we're recording/));
   const file = new File([new Uint8Array(64)], 'take.webm', { type: 'audio/webm' });
   fireEvent.change(screen.getByLabelText('Upload audio file'), { target: { files: [file] } });
   fireEvent.click(await screen.findByRole('button', { name: 'Transcribe with Whisper' }));
@@ -116,7 +116,7 @@ describe('deletes ask first, on the page', () => {
   it('the audio picker is a real, focusable file input once consent is ticked', async () => {
     render(<Spectrograph />);
     fireEvent.click(await screen.findByRole('button', { name: 'Record', exact: true }));
-    const input = screen.getByLabelText('Upload audio file') as HTMLInputElement;
+    const input = (await screen.findByLabelText('Upload audio file')) as HTMLInputElement;
     expect(input.disabled).toBe(true);
     expect(input.className).toContain('sr-only');
     fireEvent.click(screen.getByLabelText(/Everyone here knows we're recording/));

@@ -120,7 +120,7 @@ describe('Voice Spectrograph', () => {
     render(<Spectrograph />);
     await screen.findAllByText('Planning — paper feed');
     fireEvent.click(screen.getByRole('button', { name: 'Record', exact: true }));
-    expect(screen.getByText(/Everyone here knows we're recording/)).toBeTruthy();
+    expect(await screen.findByText(/Everyone here knows we're recording/)).toBeTruthy();
     expect(screen.getByText(/Chrome that can send speech to Google/)).toBeTruthy();
     expect(screen.getByText(/private media/)).toBeTruthy();
     expect(screen.getByRole('button', { name: /Record with microphone/ })).toBeDisabled();
@@ -133,11 +133,11 @@ describe('Voice Spectrograph', () => {
     render(<Spectrograph />);
     await screen.findAllByText('Planning — paper feed');
     fireEvent.click(screen.getByRole('button', { name: 'Shared with me (1)' }));
-    expect(screen.getByText(/Concord sent no invitation/)).toBeTruthy();
+    expect(await screen.findByText(/Concord sent no invitation/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Open shared strip Shared planning' }));
     expect(await screen.findByText(/you cannot edit the owner's transcript|Comment on selected line/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Speakers' }));
-    expect(screen.getByText(/nearest enrolled print within distance 0.35/)).toBeTruthy();
+    expect(await screen.findByText(/nearest enrolled print within distance 0.35/)).toBeTruthy();
     expect(screen.getByText(/not identity proof/)).toBeTruthy();
     expect(screen.getByRole('button', { name: /Enroll voice/ })).toBeDisabled();
   });
