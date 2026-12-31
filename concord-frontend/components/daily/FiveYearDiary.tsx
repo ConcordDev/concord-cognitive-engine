@@ -17,6 +17,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   BookOpen, CalendarDays, ChevronLeft, ChevronRight, Download, ImagePlus,
   Loader2, Lock, MapPin, Mic, Search, Square, Trash2, Upload, X,
@@ -127,6 +128,8 @@ export default function FiveYearDiary() {
   const [risk, setRisk] = useState(false);
   // Delete asks in place (no browser dialog) and only the second press deletes.
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  // The entry the server just confirmed, so its line can settle in like ink.
+  const [justSavedId, setJustSavedId] = useState<string | null>(null);
 
   // editor
   const [editId, setEditId] = useState<string | null>(null);
@@ -228,6 +231,7 @@ export default function FiveYearDiary() {
     setSaving(false);
     if (!r.data?.ok) { setError(diaryWords(r.data?.error, 'Could not save. Your draft is still on this device.')); return; }
     if ((r.data?.result as { riskFlag?: boolean } | undefined)?.riskFlag === true) setRisk(true);
+    setJustSavedId((r.data?.result as { entry?: { id?: string } } | undefined)?.entry?.id || editId || null);
     const when = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
     resetEditor(true);
     setSavedAt(when);
@@ -364,7 +368,9 @@ export default function FiveYearDiary() {
   const maxMonth = Math.max(1, ...monthCounts.map((m) => m.entries));
 
   const entryCard = (e: Entry, compact = false) => (
-    <article key={e.id} className="group">
+    <motion.article key={e.id} className="group"
+      initial={e.id === justSavedId ? { opacity: 0, filter: 'blur(3px)' } : false}
+      animate={{ opacity: 1, filter: 'blur(0px)' }} transition={{ duration: 0.6, ease: 'easeOut' }}>
       {e.title && <p className="font-semibold text-[color:var(--dy-ink)]" style={SERIF}>{e.title}</p>}
       <p className={cn('whitespace-pre-wrap text-[color:var(--dy-ink)]', compact ? 'text-[15px]' : 'text-base')} style={{ ...SERIF, ...RULED }}>{e.body}</p>
       <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[color:var(--dy-muted)]">
@@ -409,7 +415,7 @@ export default function FiveYearDiary() {
           ))}
         </div>
       )}
-    </article>
+    </motion.article>
   );
 
   const saveButton = (className: string) => (
@@ -446,9 +452,14 @@ export default function FiveYearDiary() {
         <nav aria-label="Daily rooms" className="mb-4 flex flex-wrap items-center gap-1 rounded-full bg-[color:var(--dy-chrome)] p-1 shadow-sm w-fit max-w-full overflow-x-auto">
           {ROOMS.map((r) => (
             <button key={r.id} type="button" onClick={() => { setRoom(r.id); setNotice(null); }} aria-current={room === r.id ? 'page' : undefined}
-              className={cn('min-h-[40px] shrink-0 rounded-full px-4 py-2 text-sm font-medium transition',
-                room === r.id ? 'bg-[color:var(--dy-card)] text-[color:var(--dy-ink)] shadow-sm' : 'text-[color:var(--dy-muted)] hover:text-[color:var(--dy-ink)]')}>
-              {r.label}
+              className={cn('relative min-h-[40px] shrink-0 rounded-full px-4 py-2 text-sm font-medium transition-colors',
+                room === r.id ? 'text-[color:var(--dy-ink)]' : 'text-[color:var(--dy-muted)] hover:text-[color:var(--dy-ink)]')}>
+              {/* The white pill glides to the chosen room (a segmented control). */}
+              {room === r.id && (
+                <motion.span layoutId="dy-room-pill" aria-hidden className="absolute inset-0 rounded-full bg-[color:var(--dy-card)] shadow-sm"
+                  transition={{ type: 'spring', stiffness: 520, damping: 38 }} />
+              )}
+              <span className="relative">{r.label}</span>
             </button>
           ))}
           <span className="ml-2 hidden items-center gap-1.5 pr-3 text-xs text-[color:var(--dy-muted)] md:inline-flex">
@@ -457,10 +468,21 @@ export default function FiveYearDiary() {
         </nav>
 
         {error && <p role="alert" className="mb-3 rounded-lg bg-[color:var(--dy-danger-soft)] px-4 py-2.5 text-sm text-[color:var(--dy-danger)]">{error}</p>}
-        {notice && <p aria-live="polite" className="mb-3 rounded-lg bg-[color:var(--dy-go-soft)] px-4 py-2.5 text-sm text-[color:var(--dy-go-ink)]">{notice}</p>}
+        <div aria-live="polite">
+          <AnimatePresence initial={false}>
+            {notice && (
+              <motion.p key={notice} initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
+                transition={{ duration: 0.18, ease: 'easeOut' }}
+                className="mb-3 rounded-lg bg-[color:var(--dy-go-soft)] px-4 py-2.5 text-sm text-[color:var(--dy-go-ink)]">{notice}</motion.p>
+            )}
+          </AnimatePresence>
+        </div>
         {risk && <div className="mb-4"><CrisisCard onDismiss={() => setRisk(false)} /></div>}
         {loading && <p className="flex items-center gap-2 py-10 text-[color:var(--dy-muted)]"><Loader2 className="h-4 w-4 animate-spin" /> Opening your diary…</p>}
 
+        <AnimatePresence mode="wait" initial={false}>
+        <motion.div key={room} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }}
+          transition={{ duration: 0.18, ease: [0.25, 0.1, 0.25, 1] }}>
         {!loading && room === 'today' && page && (
           <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_330px]">
             <section aria-label="Diary page" className="dy-cloth rounded-[18px] p-2 sm:p-3">
@@ -842,6 +864,8 @@ export default function FiveYearDiary() {
             </div>
           </section>
         )}
+        </motion.div>
+        </AnimatePresence>
 
         <footer className="mt-5 flex flex-wrap gap-x-6 gap-y-2 rounded-xl bg-[color:var(--dy-chrome)] px-4 py-3 text-sm text-[color:var(--dy-ink-2)]">
           <span className="inline-flex items-center gap-1.5"><BookOpen className="h-4 w-4 text-[color:var(--dy-olive)]" />
