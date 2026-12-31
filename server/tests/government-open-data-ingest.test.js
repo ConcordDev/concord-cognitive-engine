@@ -158,7 +158,7 @@ test("open-data-search: returns shaped rows fetched through the GSA v3 gateway, 
   assert.ok(!fetchedUrls[0].includes("test-key"), "the API key rides the X-Api-Key header, never the URL");
 });
 
-test("open-data-search: without DATA_GOV_API_KEY it declines honestly and fetches nothing", async () => {
+test("open-data-search: unconfigured it declines plainly and fetches nothing", async () => {
   delete process.env.DATA_GOV_API_KEY;
   fetchedUrls.length = 0;
   try {
@@ -167,8 +167,8 @@ test("open-data-search: without DATA_GOV_API_KEY it declines honestly and fetche
     });
     const inner = r.result ?? r;
     assert.strictEqual(inner.ok, false, "no key must fail honestly (no fabricated datasets)");
-    assert.match(String(inner.error), /DATA_GOV_API_KEY/);
-    assert.match(String(inner.error), /retired/);
+    assert.match(String(inner.error), /not configured on this server/);
+    assert.doesNotMatch(String(inner.error), /DATA_GOV_API_KEY/);
     assert.strictEqual(fetchedUrls.length, 0, "no fetch may be attempted without a key");
   } finally {
     process.env.DATA_GOV_API_KEY = "test-key";
