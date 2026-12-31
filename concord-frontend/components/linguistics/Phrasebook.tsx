@@ -63,7 +63,7 @@ const onionskin: React.CSSProperties = {
   backgroundImage:
     'repeating-linear-gradient(0deg, transparent 0 27px, var(--pb-rule) 27px 28px), radial-gradient(circle at 15% 10%, var(--pb-blush), transparent 40%)',
 };
-const page = 'relative rounded-sm border border-[color:var(--pb-line)] bg-[color:color-mix(in_srgb,var(--pb-card)_95%,transparent)] shadow-[0_3px_10px_var(--pb-shadow-2)]';
+const page = 'relative rounded-sm border border-[color:var(--pb-line)] bg-[color:color-mix(in_srgb,transparent_5%,var(--pb-card))] shadow-[0_3px_10px_var(--pb-shadow-2)]';
 const panel = 'rounded-md border border-[color:var(--pb-line)] bg-[color:var(--pb-card)] shadow-[0_2px_7px_var(--pb-shadow)]';
 const inputCls = 'w-full rounded border border-[color:var(--pb-line-2)] bg-[color:var(--pb-field)] px-2.5 py-2 text-sm text-[color:var(--pb-ink)] placeholder:text-[color:var(--pb-hint)] focus:outline-none focus:ring-2 focus:ring-[color:color-mix(in_srgb,var(--pb-berry)_35%,transparent)]';
 const labelCls = 'block text-[11px] font-bold uppercase tracking-[0.13em] text-[color:var(--pb-ink-3)]';
