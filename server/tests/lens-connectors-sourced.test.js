@@ -129,6 +129,9 @@ test("agriculture: no assumed 80 °F / 1 ac / 21 °C / 40 ac", () => {
   assert.equal(f.totalGallons, null); assert.deepEqual(f.missingInputs, ["acreage"]);
   const ts = H.get("agriculture.track-season")(ctx, { data: { plantDate: "2026-05-01", crop: "corn" } }, {});
   assert.equal(ts.result.status, "NOT_COMPUTED"); assert.deepEqual(ts.result.missingInputs, ["avgTempC"]);
-  const py = H.get("agriculture.predict-yield")(ctx, { data: { crop: "corn" } }, {});
+  // No soil type: no soil adjustment is assumed either.
+  const noSoil = H.get("agriculture.predict-yield")(ctx, { data: { crop: "corn" } }, {});
+  assert.equal(noSoil.result.status, "NOT_COMPUTED"); assert.deepEqual(noSoil.result.missingInputs, ["soilType"]);
+  const py = H.get("agriculture.predict-yield")(ctx, { data: { crop: "corn", soilType: "loam" } }, {});
   assert.equal(py.ok, true); assert.equal(JSON.stringify(py).includes("total not computed"), true);
 });
