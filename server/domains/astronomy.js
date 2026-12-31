@@ -617,7 +617,7 @@ export default function registerAstronomyActions(registerLensAction) {
   }
   function vId(v, label) {
     if (typeof v !== "string" || !v.trim() || v.trim().length > 80 || RESERVED_IDS.has(v.trim()))
-      return { error: `${label} is required.` };
+      {return { error: `${label} is required.` };}
     return { value: v.trim() };
   }
   function vKeys(params, allowed, label) {
@@ -819,9 +819,9 @@ export default function registerAstronomyActions(registerLensAction) {
       ["magnitude", () => vNum(params.magnitude, -30, 30, "Magnitude")],
       ["ra", () => vStr(params.ra, 24, "RA")], ["dec", () => vStr(params.dec, 24, "Dec")],
       ["catalogId", () => vStr(params.catalogId, 24, "Catalogue id")]];
-    for (const [key, fn] of fields) if (params[key] !== undefined) {
+    for (const [key, fn] of fields) {if (params[key] !== undefined) {
       const r = fn(); if (r.error) return sErr(r.error); patch[key] = r.value;
-    }
+    }}
     Object.assign(target, patch, { updatedAt: asNow() });
     saveAstroState();
     return { ok: true, result: { target } };
@@ -964,9 +964,9 @@ export default function registerAstronomyActions(registerLensAction) {
       ["seeing", () => vEnum(params.seeing, SEEING, "Seeing", true)],
       ["transparency", () => vEnum(params.transparency, SEEING, "Transparency", true)],
       ["notes", () => vStr(params.notes, 500, "Notes")]];
-    for (const [key, fn] of fields) if (params[key] !== undefined) {
+    for (const [key, fn] of fields) {if (params[key] !== undefined) {
       const r = fn(); if (r.error) return sErr(r.error); patch[key] = r.value;
-    }
+    }}
     Object.assign(ses, patch, { updatedAt: asNow() });
     saveAstroState();
     return { ok: true, result: { session: ses } };
@@ -1748,8 +1748,8 @@ export default function registerAstronomyActions(registerLensAction) {
     if (raw === undefined || raw === null) return null;
     if (!isObj(raw)) { issues.push("mount profile ignored: not an object — no valid mount profile"); return null; }
     for (const k of Object.keys(raw))
-      if (!["name", "protocol", "host", "port", "updatedAt"].includes(k))
-        issues.push(`mount profile: unknown field ${k} dropped`);
+      {if (!["name", "protocol", "host", "port", "updatedAt"].includes(k))
+        {issues.push(`mount profile: unknown field ${k} dropped`);}}
     const proto = vEnum(raw.protocol, MOUNT_PROTOCOLS, "Mount protocol", true);
     const name = vStr(raw.name, 80, "Mount name");
     const host = vStr(raw.host, 120, "Mount host");
@@ -1764,7 +1764,7 @@ export default function registerAstronomyActions(registerLensAction) {
       port: port.value ?? (proto.value === "indi" ? 7624 : 11880) };
     if (typeof raw.updatedAt === "string" && raw.updatedAt.length <= 64) mount.updatedAt = raw.updatedAt;
     else if (raw.updatedAt !== undefined && raw.updatedAt !== null)
-      issues.push("mount profile: updatedAt dropped (must be short text)");
+      {issues.push("mount profile: updatedAt dropped (must be short text)");}
     return mount;
   }
   function cleanQueue(raw, issues) {
@@ -1799,7 +1799,7 @@ export default function registerAstronomyActions(registerLensAction) {
         belowHorizon: typeof cmd.belowHorizon === "boolean" ? cmd.belowHorizon : null,
         createdAt: typeof cmd.createdAt === "string" && cmd.createdAt.length <= 64 ? cmd.createdAt : null };
       if (typeof cmd.sunSeparationDeg === "number" && Number.isFinite(cmd.sunSeparationDeg))
-        clean.sunSeparationDeg = Math.round(cmd.sunSeparationDeg * 10) / 10;
+        {clean.sunSeparationDeg = Math.round(cmd.sunSeparationDeg * 10) / 10;}
       if (typeof cmd.updatedAt === "string" && cmd.updatedAt.length <= 64) clean.updatedAt = cmd.updatedAt;
       seen.add(id.value); out.push(clean);
     }
@@ -1823,13 +1823,13 @@ export default function registerAstronomyActions(registerLensAction) {
     const obs = strictObserver(params);
     const sun = sunRefusal(name, ra, dec, obs, new Date());
     if (sun) return { refusal: sun };
-    if (!obs) return { refusal: { ok: false, error: "observer_required",
-      message: `Refused: an observer location (latitude/longitude) is required before ${name} can be pointed at — altitude is computed for your sky at server time, never assumed. Nothing moved.` } };
+    if (!obs) {return { refusal: { ok: false, error: "observer_required",
+      message: `Refused: an observer location (latitude/longitude) is required before ${name} can be pointed at — altitude is computed for your sky at server time, never assumed. Nothing moved.` } };}
     const h = equatorialToHorizontal(ra, dec, obs.latitude, obs.longitude, new Date());
     const altAz = { altitude: Math.round(h.altitude * 100) / 100,
       azimuth: Math.round((((h.azimuth % 360) + 360) % 360) * 10) / 10 % 360 };
-    if (h.altitude <= 0) return { refusal: { ok: false, error: "below_horizon",
-      message: `Refused: ${name} is below the horizon (${altAz.altitude}°) at server time — nothing queued or moved.` } };
+    if (h.altitude <= 0) {return { refusal: { ok: false, error: "below_horizon",
+      message: `Refused: ${name} is below the horizon (${altAz.altitude}°) at server time — nothing queued or moved.` } };}
     return { obs, altAz, sunSeparationDeg: Math.round(sunSeparation(ra, dec, new Date()) * 10) / 10 };
   }
 
@@ -1874,15 +1874,15 @@ export default function registerAstronomyActions(registerLensAction) {
   try {
     const s = getGotoState(); if (!s) return { ok: false, error: "STATE unavailable" };
     if (params?.when !== undefined)
-      return sErr("A slew command is for server time now — a client-supplied when is refused. Use the dome board to plan a future sky.");
+      {return sErr("A slew command is for server time now — a client-supplied when is refused. Use the dome board to plan a future sky.");}
     const k = vKeys(params, ["targetName", "ra", "dec", "latitude", "longitude"], "goto command"); if (k.error) return sErr(k.error);
     const targetName = vStr(params.targetName, 120, "Target name", true); if (targetName.error) return sErr(targetName.error);
     const ra = vNum(params.ra, 0, 360, "RA (degrees)", true); if (ra.error) return sErr(ra.error);
     const dec = vNum(params.dec, -90, 90, "Dec (degrees)", true); if (dec.error) return sErr(dec.error);
     if (observerSupplied(params) && !strictObserver(params))
-      return sErr("Latitude must be a number between -90 and 90 and longitude between -180 and 180.");
+      {return sErr("Latitude must be a number between -90 and 90 and longitude between -180 and 180.");}
     if (targetName.value.toLowerCase() === "sun")
-      return { ok: false, error: "sun_guard", message: "Refused: never slew to the Sun. Nothing queued." };
+      {return { ok: false, error: "sun_guard", message: "Refused: never slew to the Sun. Nothing queued." };}
     const userId = asAid(ctx);
     const { mount, issues: legacyReconciled } = reconciledGoto(s, userId);
     const obs = strictObserver(params);
@@ -1933,27 +1933,27 @@ export default function registerAstronomyActions(registerLensAction) {
   registerLensAction("astronomy", "goto-command-update", (ctx, _a, params = {}) => {
     const s = getGotoState(); if (!s) return { ok: false, error: "STATE unavailable" };
     if (params?.when !== undefined)
-      return sErr("A slew command is for server time now — a client-supplied when is refused.");
+      {return sErr("A slew command is for server time now — a client-supplied when is refused.");}
     const k = vKeys(params, ["id", "status", "latitude", "longitude"], "goto command update"); if (k.error) return sErr(k.error);
     const id = vId(params.id, "Command id"); if (id.error) return sErr(id.error);
     const status = vEnum(params.status, ["queued", "slewing", "completed", "failed", "cancelled"], "Command status", true);
     if (status.error) return sErr(status.error);
     if (observerSupplied(params) && !strictObserver(params))
-      return sErr("Latitude must be a number between -90 and 90 and longitude between -180 and 180.");
+      {return sErr("Latitude must be a number between -90 and 90 and longitude between -180 and 180.");}
     const userId = asAid(ctx);
     const { mount, queue: cleaned, issues: legacyReconciled } = reconciledGoto(s, userId);
     const clean = cleaned.find((c) => c.id === id.value);
-    if (!clean) return { ok: false, error: "command not found",
-      message: "That command is not in the reconciled queue — it may be a legacy row that could not be read safely. Nothing was changed." };
+    if (!clean) {return { ok: false, error: "command not found",
+      message: "That command is not in the reconciled queue — it may be a legacy row that could not be read safely. Nothing was changed." };}
     let check = null;
     if (["queued", "slewing", "completed"].includes(status.value)
       && clean.targetName.toLowerCase() === "sun")
-      return { ok: false, error: "sun_guard", message: "Refused: never slew to the Sun. Nothing was changed." };
+      {return { ok: false, error: "sun_guard", message: "Refused: never slew to the Sun. Nothing was changed." };}
     if (["queued", "slewing", "completed"].includes(status.value)) {
       check = pointingRefusal(clean.targetName, clean.ra, clean.dec, params);
       if (check.refusal) return check.refusal;
-      if (!mount) return { ok: false, error: "no_mount",
-        message: "No mount profile saved — a command cannot be queued, slewing or completed without one. Nothing was changed." };
+      if (!mount) {return { ok: false, error: "no_mount",
+        message: "No mount profile saved — a command cannot be queued, slewing or completed without one. Nothing was changed." };}
     }
     const arr = writableQueue(s, userId);
     const cmd = arr.find((c) => isObj(c) && c.id === id.value);
@@ -2203,10 +2203,10 @@ export default function registerAstronomyActions(registerLensAction) {
   }
   registerLensAction("astronomy", "dome-board", (ctx, _a, params = {}) => {
     if (observerSupplied(params) && !strictObserver(params))
-      return sErr("Latitude must be a number between -90 and 90 and longitude between -180 and 180 — nothing was computed from a guessed place.");
+      {return sErr("Latitude must be a number between -90 and 90 and longitude between -180 and 180 — nothing was computed from a guessed place.");}
     if (!whenValid(params)) return sErr("Time must be a valid ISO date-time.");
     if (params.targetName !== undefined && (typeof params.targetName !== "string" || params.targetName.length > 120))
-      return sErr("Target name must be text of 120 characters or fewer.");
+      {return sErr("Target name must be text of 120 characters or fewer.");}
     const board = domeBoard(ctx, params);
     if (!board) return { ok: false, error: "STATE unavailable" };
     return { ok: true, result: board };
@@ -2216,7 +2216,7 @@ export default function registerAstronomyActions(registerLensAction) {
       // A slew is a command for server time now (AUDIT-19 P2-2): a
       // client-supplied when is refused; board planning keeps when.
       if (params?.when !== undefined)
-        return sErr("A slew command is for server time now — a client-supplied when is refused. Use the dome board to plan a future sky; nothing was queued.");
+        {return sErr("A slew command is for server time now — a client-supplied when is refused. Use the dome board to plan a future sky; nothing was queued.");}
       const k = vKeys(params, ["latitude", "longitude", "targetName"], "dome slew"); if (k.error) return sErr(k.error);
       const obs = strictObserver(params);
       if (!obs) return { ok: false, error: "latitude and longitude required", message: "Set a valid observer location (latitude -90 to 90, longitude -180 to 180) before slewing — altitude is computed for your sky, not assumed." };
@@ -2362,8 +2362,8 @@ export default function registerAstronomyActions(registerLensAction) {
           if (kind === "sessions") { landed.roomId = null; landed.shared = null; }
           arr.push(landed); imported++;
           byKey.set(key, landed);
-          if (bySourceKey) bySourceKey.set(obsSourceKey(src,
-            sourceRef("targets", src.targetId), sourceRef("sessions", src.sessionId)), landed);
+          if (bySourceKey) {bySourceKey.set(obsSourceKey(src,
+            sourceRef("targets", src.targetId), sourceRef("sessions", src.sessionId)), landed);}
           if (idMaps[kind]) idMaps[kind].set(src.id, landed.id);
         }
         buckets[kind] = { imported, deduped };
@@ -2430,9 +2430,9 @@ export default function registerAstronomyActions(registerLensAction) {
           if (!alive && conclusive) s.domeReceipts.delete(key); // heal exactly-one below
         }
         if (s.domeReceipts.has(key) && verifiedAlive)
-          return { ok: true, result: { confirmed: true, deduped: true, note: "Already in Calendar for that plan and date — verified alive, no duplicate made." } };
+          {return { ok: true, result: { confirmed: true, deduped: true, note: "Already in Calendar for that plan and date — verified alive, no duplicate made." } };}
         if (s.domeReceipts.has(key))
-          return { ok: true, result: { confirmed: false, deduped: false, note: "A Calendar receipt exists for that plan and date but Calendar search could not verify the plan is still there — it may have been moved or deleted. No duplicate was made and no plan is confirmed." } };
+          {return { ok: true, result: { confirmed: false, deduped: false, note: "A Calendar receipt exists for that plan and date but Calendar search could not verify the plan is still there — it may have been moved or deleted. No duplicate was made and no plan is confirmed." } };}
       }
       const dispatch = globalThis.__concordLensActions?.get?.("calendar.events-create");
       if (!dispatch) return { ok: true, result: { confirmed: false, recordOnly: true, note: "Calendar dispatch unavailable — record-only here. No plan was created anywhere else." } };
