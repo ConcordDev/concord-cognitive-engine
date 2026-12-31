@@ -53,7 +53,8 @@ export function EditorDock({ id, defaultPct, className, children, testId }: {
     const up = () => { drag.current = null; };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
-    return () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
+    window.addEventListener('pointercancel', up);
+    return () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -73,7 +74,7 @@ export function EditorDock({ id, defaultPct, className, children, testId }: {
         aria-valuenow={pct}
         tabIndex={0}
         title="Drag to resize the editor"
-        className="absolute -top-1 left-0 right-0 z-20 h-2 cursor-ns-resize hover:bg-white/10 focus:bg-white/10 focus:outline-none"
+        className="absolute -top-1 left-0 right-0 z-20 h-2 touch-none cursor-ns-resize hover:bg-white/10 focus:bg-white/10 focus:outline-none"
         onPointerDown={(e) => {
           if (e.button !== 0) return;
           e.preventDefault();

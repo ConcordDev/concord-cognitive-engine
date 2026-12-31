@@ -1,7 +1,7 @@
 'use client';
 
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { Plus, Mic, Piano, Drum, Volume2, Headphones, Layers, Spline } from 'lucide-react';
+import { Copy, Pencil, Plus, Mic, Piano, Drum, Volume2, Headphones, Layers, Spline, Trash2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { DAWProject, DAWTrack, DAWClip } from '@/lib/daw/types';
 import type { NewTrackKind } from '@/lib/daw/project';
@@ -52,7 +52,15 @@ export interface ArrangeViewProps {
   onStarTake: (trackId: string, takeId: string) => void;
   onCycleTake: (trackId: string, beat: number, dir: 1 | -1) => void;
   onFlattenComp: (trackId: string) => void;
+  onDuplicateClip?: (clipId: string) => void;
+  onDeleteClip?: (clipId: string) => void;
+  /** On a phone, open the picked clip or its track's devices full screen. */
+  onOpen?: (tab: 'editor' | 'devices') => void;
 }
+
+/** How long a finger rests on a clip before it lifts, and how far it may wander first. */
+export const HOLD_MS = 280;
+const HOLD_SLOP = 8;
 
 const snapTo = (b: number, grid: number) => Math.round(b / grid) * grid;
 
@@ -177,6 +185,8 @@ interface DragState {
   clip: Pick<DAWClip, 'type' | 'audioBufferId' | 'trackId'>;
 }
 
+const CLIP_KEY = 'flex h-9 flex-shrink-0 items-center gap-1 rounded bg-white/10 px-2.5';
+
 const DROP_HINT: Record<'sample' | 'none-audio' | 'none-midi', string> = {
   sample: 'Load into this sampler',
   'none-audio': 'Audio clips go on audio tracks or into a sampler',
@@ -205,6 +215,20 @@ export function ArrangeView(p: ArrangeViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const playheadRef = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<DragState | null>(null);
+  // Fingers scroll. A tap picks a clip, and holding the picked one lifts it.
+  const touch = useRef(false);
+  const lifted = useRef(false);
+  const hold = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const letGo = useCallback(() => { if (hold.current) clearTimeout(hold.current); hold.current = null; }, []);
+  useEffect(() => letGo, [letGo]);
+  useEffect(() => {
+    const sc = scrollRef.current;
+    if (!sc) return;
+    // While a clip is lifted the page under it stays still. Only a listener that isn't passive may say so.
+    const still = (e: TouchEvent) => { if (lifted.current && e.cancelable) e.preventDefault(); };
+    sc.addEventListener('touchmove', still, { passive: false });
+    return () => sc.removeEventListener('touchmove', still);
+  }, []);
   const laneRefs = useRef<Array<HTMLDivElement | null>>([]);
   const [addOpen, setAddOpen] = useState(false);
   const [takesOpen, setTakesOpen] = useState<Record<string, boolean>>({});
@@ -213,6 +237,8 @@ export function ArrangeView(p: ArrangeViewProps) {
   const bpb = beatsPerBar(project.timeSignature);
   const [grid, setGrid] = useState(0.25);
   const tracks = project.tracks.filter((t) => t.type !== 'master');
+  const pickedClip = tracks.flatMap((t) => t.clips).find((c) => c.id === p.selectedClipId && c.slot === undefined);
+  const pickedTrack = tracks.find((t) => t.id === p.selectedTrackId && t.type === 'midi');
   const dropAction = drag?.mode === 'move' ? clipDropAction(tracks[drag.trackIndex], drag.clip) : 'move';
   const endBeat = Math.max(project.arrangement.lengthBars * bpb, ...tracks.flatMap((t) => t.clips.filter((c) => c.slot === undefined).map((c) => c.startBeat + c.lengthBeats + bpb * 4)));
   const width = endBeat * bw;
@@ -284,8 +310,10 @@ export function ArrangeView(p: ArrangeViewProps) {
         setDrag((d) => (d ? { ...d, len } : d));
       }
     };
+    const onCancel = () => { lifted.current = false; setDrag(null); };
     const onUp = () => {
       const d = drag;
+      lifted.current = false;
       setDrag(null);
       if (d.mode === 'move' && (d.beat !== d.origStart || d.trackIndex !== d.origTrackIndex)) p.onMoveClip(d.clipId, tracks[d.trackIndex].id, d.beat);
       if (d.mode === 'resize' && d.len !== d.origLen) p.onResizeClip(d.clipId, d.len);
@@ -294,17 +322,38 @@ export function ArrangeView(p: ArrangeViewProps) {
     };
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp, { once: true });
-    return () => { window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp); };
-  }, [drag, bw, grid, tracks, project.bpm, p]);
+    window.addEventListener('pointercancel', onCancel, { once: true });
+    return () => { window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp); window.removeEventListener('pointercancel', onCancel); };
+  }, [drag, bw, grid, tracks, trackH, project.bpm, p]);
 
   const startDrag = (e: React.PointerEvent, clip: DAWClip, trackIndex: number, mode: 'move' | 'resize' | 'trim' | 'slip') => {
     if (e.button !== 0) return;
     e.stopPropagation();
+    touch.current = e.pointerType === 'touch';
+    if (touch.current && mode === 'move') {
+      letGo();
+      if (p.selectedClipId !== clip.id) return;
+      const from = { x: e.clientX, y: e.clientY };
+      const wander = (ev: PointerEvent) => { if (Math.hypot(ev.clientX - from.x, ev.clientY - from.y) > HOLD_SLOP) stop(); };
+      const stop = () => { letGo(); window.removeEventListener('pointermove', wander); window.removeEventListener('pointerup', stop); window.removeEventListener('pointercancel', stop); };
+      window.addEventListener('pointermove', wander);
+      window.addEventListener('pointerup', stop);
+      window.addEventListener('pointercancel', stop);
+      hold.current = setTimeout(() => { stop(); lifted.current = true; navigator.vibrate?.(12); beginDrag(from.x, from.y, clip, trackIndex, 'move'); }, HOLD_MS);
+      return;
+    }
     p.onSelectClip(clip.id);
     p.onSelectTrack(clip.trackId);
-    const picked = mode === 'move' && e.altKey ? 'slip' : mode;
+    beginDrag(e.clientX, e.clientY, clip, trackIndex, mode === 'move' && e.altKey ? 'slip' : mode);
+  };
+  const tapClip = (clip: DAWClip) => {
+    if (!touch.current) return;
+    p.onSelectClip(clip.id);
+    p.onSelectTrack(clip.trackId);
+  };
+  const beginDrag = (startX: number, startY: number, clip: DAWClip, trackIndex: number, mode: DragState['mode']) => {
     setDrag({
-      clipId: clip.id, mode: picked, startX: e.clientX, startY: e.clientY,
+      clipId: clip.id, mode, startX, startY,
       origStart: clip.startBeat, origLen: clip.lengthBeats, origOffset: clip.offset || 0, origTrackIndex: trackIndex,
       beat: clip.startBeat, len: clip.lengthBeats, offset: clip.offset || 0, trackIndex, dy: 0,
       clip: { type: clip.type, audioBufferId: clip.audioBufferId, trackId: clip.trackId },
@@ -372,7 +421,7 @@ export function ArrangeView(p: ArrangeViewProps) {
               <option value={0.25}>1/16</option>
             </select>
           </div>
-          <div className="relative cursor-pointer border-b border-white/5 bg-[var(--bo-console)]" style={{ width }} onPointerDown={onRulerDown}>
+          <div className="relative cursor-pointer border-b border-white/5 bg-[var(--bo-console)]" style={{ width }} onPointerDown={(e) => { touch.current = e.pointerType === 'touch'; if (!touch.current) onRulerDown(e); }} onClick={(e) => { if (touch.current) p.onSeek(snapTo(beatFromClientX(e.clientX), 0.25)); }}>
             {Array.from({ length: bars }, (_, i) => (
               <div key={i} className="absolute top-0 h-full border-l border-white/10 pl-1 text-[10px] leading-[26px] text-zinc-500" style={{ left: i * bpb * bw }}>{i + 1}</div>
             ))}
@@ -383,7 +432,8 @@ export function ArrangeView(p: ArrangeViewProps) {
           </div>
         </div>
 
-        <TempoLane headerWidth={headerW} project={project} beatWidth={bw} beatsPerBar={bpb} endBeat={endBeat} beatFromClientX={beatFromClientX} onTempo={p.onTempo} />
+        {/* A phone keeps the room for clips; the tempo itself is up in the transport. */}
+        {(!compact || projectTempoPoints(project).length > 1) && <TempoLane headerWidth={headerW} project={project} beatWidth={bw} beatsPerBar={bpb} endBeat={endBeat} beatFromClientX={beatFromClientX} onTempo={p.onTempo} />}
 
         {/* Tracks */}
         {tracks.map((t, ti) => (
@@ -413,7 +463,8 @@ export function ArrangeView(p: ArrangeViewProps) {
                 if (t.type !== 'midi') return; // audio lanes take recordings and files; returns and buses hold no clips
                 p.onCreateClip(t.id, Math.floor(beatFromClientX(e.clientX) / bpb) * bpb);
               }}
-              onPointerDown={(e) => { if (e.target === e.currentTarget) { p.onSelectTrack(t.id); p.onSelectClip(null); } }}
+              onPointerDown={(e) => { touch.current = e.pointerType === 'touch'; if (!touch.current && e.target === e.currentTarget) { p.onSelectTrack(t.id); p.onSelectClip(null); } }}
+              onClick={(e) => { if (touch.current && e.target === e.currentTarget) { p.onSelectTrack(t.id); p.onSelectClip(null); } }}
               onDragOver={(e) => e.preventDefault()}
               onDrop={(e) => onLaneDrop(e, t.id)}
               title={laneHint(t.type, t.clips.length > 0)}
@@ -436,7 +487,8 @@ export function ArrangeView(p: ArrangeViewProps) {
                     key={c.id}
                     onPointerDown={(e) => startDrag(e, c, ti, 'move')}
                     onDoubleClick={(e) => { e.stopPropagation(); p.onSelectClip(c.id); }}
-                    onClick={(e) => e.stopPropagation()}
+                    onClick={(e) => { e.stopPropagation(); tapClip(c); }}
+                    onContextMenu={(e) => { if (touch.current) e.preventDefault(); }}
                     onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); p.onSelectClip(c.id); } }}
                     role="button"
                     tabIndex={0}
@@ -449,8 +501,8 @@ export function ArrangeView(p: ArrangeViewProps) {
                       ? <WaveThumb asset={project.audioAssets?.[c.audioBufferId || '']} clip={{ ...c, lengthBeats: len }} width={w} height={trackH - 8} bpm={bpmAt(projectTempoPoints(project), start)} />
                       : <MidiThumb clip={{ ...c, lengthBeats: len }} pattern={c.patternId ? project.drumPatterns?.[c.patternId] : undefined} width={w} height={trackH - 8} top={14} />}
                     <div className="relative truncate px-1.5 pt-0.5 font-medium text-white drop-shadow">{c.name}</div>
-                    <div onPointerDown={(e) => startDrag(e, c, ti, 'trim')} className="absolute left-0 top-0 h-full w-1.5 cursor-ew-resize hover:bg-white/40" title="Trim start" />
-                    <div onPointerDown={(e) => startDrag(e, c, ti, 'resize')} className="absolute right-0 top-0 h-full w-1.5 cursor-ew-resize hover:bg-white/40" title="Trim end" />
+                    <div onPointerDown={(e) => startDrag(e, c, ti, compact && !sel ? 'move' : 'trim')} className={cn('absolute left-0 top-0 h-full cursor-ew-resize hover:bg-white/40', compact && sel ? 'w-4 touch-none bg-white/25' : 'w-1.5')} title="Trim start" />
+                    <div onPointerDown={(e) => startDrag(e, c, ti, compact && !sel ? 'move' : 'resize')} className={cn('absolute right-0 top-0 h-full cursor-ew-resize hover:bg-white/40', compact && sel ? 'w-4 touch-none bg-white/25' : 'w-1.5')} title="Trim end" />
                   </div>
                 );
               })}
@@ -522,6 +574,20 @@ export function ArrangeView(p: ArrangeViewProps) {
         {/* Playhead */}
         <div ref={playheadRef} className="pointer-events-none absolute top-0 z-20 h-full w-px bg-emerald-300" style={{ left: headerW }} />
       </div>
+      {compact && !drag && (pickedClip || pickedTrack) && (
+        <div className="sticky bottom-0 left-0 z-30 flex w-fit max-w-full items-center gap-1.5 rounded-tr-lg border-r border-t border-white/10 bg-[var(--bo-console)] p-1.5 text-xs text-zinc-100" role="group" aria-label={pickedClip ? `${pickedClip.name} clip` : `${pickedTrack?.name} track`} data-testid="studio-clip-keys">
+          {pickedClip ? (
+            <>
+              <button type="button" className={cn(CLIP_KEY, 'bg-[var(--bo-amber-soft)]')} onClick={() => p.onOpen?.('editor')} data-testid="studio-clip-edit"><Pencil className="h-3.5 w-3.5" aria-hidden /> Edit</button>
+              <button type="button" className={CLIP_KEY} onClick={() => p.onDuplicateClip?.(pickedClip.id)}><Copy className="h-3.5 w-3.5" aria-hidden /> Duplicate</button>
+              <button type="button" className={cn(CLIP_KEY, 'text-rose-200')} onClick={() => p.onDeleteClip?.(pickedClip.id)}><Trash2 className="h-3.5 w-3.5" aria-hidden /> Delete</button>
+            </>
+          ) : pickedTrack && (
+            <button type="button" className={CLIP_KEY} onClick={() => p.onCreateClip(pickedTrack.id, Math.floor(Math.max(0, getStudioEngine().getBeat()) / bpb) * bpb)}><Plus className="h-3.5 w-3.5" aria-hidden /> {trackKind(pickedTrack) === 'drums' ? 'Add a beat' : 'Add notes'} to {pickedTrack.name}</button>
+          )}
+          {!pickedClip && <button type="button" className={CLIP_KEY} onClick={() => p.onOpen?.('devices')}>Sound</button>}
+        </div>
+      )}
       {tracks.some((t) => t.armed) && (
         <div className="pointer-events-none sticky bottom-2 left-2 z-30 inline-flex items-center gap-1 rounded bg-black/70 px-2 py-1 text-[10px] text-zinc-400">
           <Headphones className="h-3 w-3" /> Armed — press record (R). <Volume2 className="h-3 w-3" /> Use headphones if monitoring.
@@ -625,7 +691,7 @@ function TempoLane({
             type="button"
             data-testid="studio-tempo-point"
             title={`${pt.curve === 'linear' ? 'Ramp' : 'Step'} · ${Math.round(pt.bpm)} BPM at beat ${pt.beat}`}
-            className={cn('absolute z-10 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border border-amber-200', Math.abs(pt.beat - sel.beat) < 1e-6 ? 'bg-amber-300' : 'bg-amber-600')}
+            className={cn('absolute z-10 h-3 !min-h-0 w-3 touch-none -translate-x-1/2 -translate-y-1/2 rounded-full border border-amber-200', Math.abs(pt.beat - sel.beat) < 1e-6 ? 'bg-amber-300' : 'bg-amber-600')}
             style={{ left: pt.beat * beatWidth, top: yFor(pt.bpm) }}
             onPointerDown={(e) => {
               if (e.button !== 0) return;

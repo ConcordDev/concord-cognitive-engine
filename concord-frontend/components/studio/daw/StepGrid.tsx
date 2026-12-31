@@ -13,8 +13,11 @@ import { EFFECT_GROUPS, effectIdOf, effectsNow, effectStockId, loadEffects, type
 import { newId } from '@/lib/daw/project';
 import { DRAG_TYPE } from './browser/rows';
 import { cn } from '@/lib/utils';
+import { useCompact } from './useCompact';
+import { EditKeys, type UndoControl } from './EditKeys';
 
-const CELL = 20; // px, matches h-5 w-5
+const CELL = 20; // px a step is wide
+const CELL_TOUCH = 38; // px on a phone, wide enough for a fingertip
 const GAP = 2; // px, matches gap-0.5
 const LANE_H = 44; // velocity lane height in px
 
@@ -48,16 +51,24 @@ function SoundOptions({ effects }: { effects?: SoundEffect[] | null }) {
   );
 }
 
+const ROW_KEY = 'h-9 shrink-0 rounded bg-white/10 px-2.5 text-zinc-100 disabled:opacity-35';
+
 const resolutionLabel = (beats: number) => STEP_RESOLUTIONS.find((r) => Math.abs(r.beats - beats) < 1e-6)?.label || '1/16';
 
-export function StepGrid({ project, track, clip, onEdit, onAudition }: {
+export function StepGrid({ project, track, clip, onEdit, onAudition, history }: {
   project: DAWProject;
   track: DAWTrack;
   clip: DAWClip;
   onEdit: (fn: (p: DAWProject) => DAWProject) => void;
   /** Play one hit of a row's note on this track. */
   onAudition?: (pitch: number, velocity?: number) => void;
+  history?: UndoControl;
 }) {
+  const compact = useCompact();
+  const cell = compact ? CELL_TOUCH : CELL;
+  const [tools, setTools] = useState(false);
+  const full = !compact || tools;
+  const laneFrom = useRef<{ x: number; y: number } | null>(null);
   const pattern = clip.patternId ? project.drumPatterns?.[clip.patternId] : undefined;
   const [sel, setSel] = useState<{ row: number; step: number } | null>(null);
   const [row, setRow] = useState(0);
@@ -117,6 +128,20 @@ export function StepGrid({ project, track, clip, onEdit, onAudition }: {
     write(next);
   };
 
+  const clearRow = (r: number) => ({ ...current, tracks: current.tracks.map((t, i) => (i === r || r < 0 ? { ...t, steps: t.steps.map((s) => ({ ...s, active: false })) } : t)) });
+  const clearAll = () => { setSel(null); write(clearRow(-1)); };
+  const removeAt = (ri: number) => { write(removeRow(current, ri)); setRow(Math.max(0, ri - 1)); setSel(null); };
+  const soundSelect = (ri: number, label: string, className: string) => {
+    const pad = padFor(track, rowPitch(current.tracks[ri], ri));
+    return (
+      <select aria-label={`Sound for ${label}`} value={pad?.sound || ''} onPointerDown={() => { setRow(ri); wantEffects(); }} onFocus={() => { setRow(ri); wantEffects(); }} onChange={(e) => pickSound(ri, e.target.value)} className={cn('shrink-0 rounded bg-black/40 text-zinc-300', className)}>
+        <option value="">{sampler ? 'Slice' : 'Kit voice'}</option>
+        {pad?.sound && !stockSound(pad.sound) && !(ri === rowIdx && effects) && <option value={pad.sound}>{pad.name || 'Effect'}</option>}
+        <SoundOptions effects={ri === rowIdx ? effects : null} />
+      </select>
+    );
+  };
+
   const clickStep = (r: number, i: number, step: DrumStep) => {
     setSel({ row: r, step: i });
     setRow(r);
@@ -174,16 +199,20 @@ export function StepGrid({ project, track, clip, onEdit, onAudition }: {
   const stepAt = (clientX: number) => {
     const rect = laneRef.current?.getBoundingClientRect();
     if (!rect) return -1;
-    return Math.floor((clientX - rect.left) / (CELL + GAP));
+    return Math.floor((clientX - rect.left) / (cell + GAP));
   };
   const onLaneDown = (e: React.PointerEvent) => {
     (e.target as Element).setPointerCapture?.(e.pointerId);
     const i = stepAt(e.clientX);
     if (i < 0 || i >= current.steps) return;
-    setDrag({ [i]: velAt(e.clientY) });
+    // A finger has to move up or down first: sideways is a scroll.
+    laneFrom.current = e.pointerType === 'touch' ? { x: e.clientX, y: e.clientY } : null;
+    setDrag(laneFrom.current ? {} : { [i]: velAt(e.clientY) });
   };
   const onLaneMove = (e: React.PointerEvent) => {
     if (!drag) return;
+    const from = laneFrom.current;
+    if (from && !Object.keys(drag).length && (Math.abs(e.clientY - from.y) < 6 || Math.abs(e.clientY - from.y) <= Math.abs(e.clientX - from.x))) return;
     const i = stepAt(e.clientX);
     if (i < 0 || i >= current.steps) return;
     setDrag({ ...drag, [i]: velAt(e.clientY) });
@@ -193,12 +222,14 @@ export function StepGrid({ project, track, clip, onEdit, onAudition }: {
     let next = current;
     for (const [k, v] of Object.entries(drag)) next = patchStep(next, rowIdx, Number(k), { velocity: v });
     setDrag(null);
-    write(next);
+    if (next !== current) write(next);
   };
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-2 overflow-y-auto p-2" data-testid="studio-step-grid">
       <div className="flex flex-wrap items-center gap-2 text-[11px] text-zinc-400">
+        <EditKeys history={history} canClear={current.tracks.some((r) => r.steps.some((s) => s.active))} onClear={clearAll} tools={tools} onTools={compact ? () => setTools((v) => !v) : undefined} />
+        {full && <>
         <label>Steps
           <select aria-label="Step count" className="ml-1 rounded bg-black/40 px-1 py-0.5 text-zinc-100" value={current.steps} onChange={(e) => write(resizePattern(current, Number(e.target.value)))}>
             {STEP_COUNTS.map((n) => <option key={n} value={n}>{n}</option>)}
@@ -227,6 +258,7 @@ export function StepGrid({ project, track, clip, onEdit, onAudition }: {
           ...p,
           tracks: p.tracks.map((t) => t.id !== track.id ? t : { ...t, clips: t.clips.map((c) => c.id === clip.id ? { ...c, patternId: undefined } : c) }),
         }))}>Use drawn notes</button>
+        </>}
       </div>
 
       {/* In a short panel the rows keep their height and the whole panel scrolls, so the controls below never cover them. */}
@@ -244,17 +276,13 @@ export function StepGrid({ project, track, clip, onEdit, onAudition }: {
               className={cn('mb-1 flex items-center gap-1', ri === rowIdx && 'rounded bg-white/[0.03]', over === ri && 'rounded ring-1 ring-violet-400')}
               data-testid="studio-step-row"
             >
-              <button type="button" aria-label={r.mute ? `Unmute ${label}` : `Mute ${label}`} aria-pressed={!!r.mute} onClick={() => write(patchRow(current, ri, { mute: !r.mute }))} className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-zinc-500 hover:text-zinc-200">
+              {!compact && <button type="button" aria-label={r.mute ? `Unmute ${label}` : `Mute ${label}`} aria-pressed={!!r.mute} onClick={() => write(patchRow(current, ri, { mute: !r.mute }))} className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-zinc-500 hover:text-zinc-200">
                 {r.mute ? <VolumeX className="h-3 w-3 text-rose-300" /> : <Volume2 className="h-3 w-3" />}
-              </button>
-              <button type="button" onClick={() => { setRow(ri); onAudition?.(pitch, 110); }} title="Select this row and hear it" className={cn('w-24 shrink-0 truncate text-left text-[10px]', ri === rowIdx ? 'text-zinc-100' : 'text-zinc-500', r.mute && 'line-through')}>
+              </button>}
+              <button type="button" onClick={() => { setRow(ri); onAudition?.(pitch, 110); }} title="Select this row and hear it" className={cn('shrink-0 truncate text-left', compact ? 'sticky left-0 z-10 h-[38px] w-20 rounded-r bg-[var(--bo-console)] pr-1 text-xs' : 'w-24 text-[10px]', ri === rowIdx ? 'text-zinc-100' : 'text-zinc-500', r.mute && 'line-through')}>
                 {label}
               </button>
-              <select aria-label={`Sound for ${label}`} value={pad?.sound || ''} onPointerDown={() => { setRow(ri); wantEffects(); }} onFocus={() => { setRow(ri); wantEffects(); }} onChange={(e) => pickSound(ri, e.target.value)} className="w-20 shrink-0 rounded bg-black/40 px-0.5 py-0.5 text-[10px] text-zinc-300">
-                <option value="">{sampler ? 'Slice' : 'Kit voice'}</option>
-                {pad?.sound && !stockSound(pad.sound) && !(ri === rowIdx && effects) && <option value={pad.sound}>{pad.name || 'Effect'}</option>}
-                <SoundOptions effects={ri === rowIdx ? effects : null} />
-              </select>
+              {!compact && soundSelect(ri, label, 'w-20 px-0.5 py-0.5 text-[10px]')}
               <div className="flex gap-0.5">
                 {r.steps.map((step, i) => {
                   const hits = step.active ? step.ratchet || 1 : 0;
@@ -266,8 +294,8 @@ export function StepGrid({ project, track, clip, onEdit, onAudition }: {
                       aria-label={`${label} step ${i + 1}${step.active ? `, on${hits > 1 ? `, roll of ${hits}` : ''}` : ', off'}`}
                       aria-pressed={step.active}
                       onClick={() => clickStep(ri, i, step)}
-                      style={step.active ? { opacity: 0.35 + 0.65 * (vel / 127) } : undefined}
-                      className={cn('relative h-5 w-5 shrink-0 rounded-sm', step.active ? 'bg-violet-400' : i % 4 === 0 ? 'bg-white/15' : 'bg-white/5', sel?.row === ri && sel.step === i && 'ring-1 ring-white')}
+                      style={{ width: cell, height: cell, ...(step.active ? { opacity: 0.35 + 0.65 * (vel / 127) } : {}) }}
+                      className={cn('relative shrink-0 rounded-sm', step.active ? 'bg-violet-400' : i % 4 === 0 ? 'bg-white/15' : 'bg-white/5', sel?.row === ri && sel.step === i && 'ring-1 ring-white')}
                     >
                       {hits > 1 && (
                         <span className="absolute inset-x-0.5 bottom-0.5 flex gap-px" aria-hidden>
@@ -278,9 +306,9 @@ export function StepGrid({ project, track, clip, onEdit, onAudition }: {
                   );
                 })}
               </div>
-              <button type="button" aria-label={`Remove ${label} row`} disabled={current.tracks.length <= 1} onClick={() => { write(removeRow(current, ri)); setRow(Math.max(0, ri - 1)); setSel(null); }} className="ml-1 flex h-5 w-5 shrink-0 items-center justify-center rounded text-zinc-600 hover:text-rose-300 disabled:opacity-30">
+              {!compact && <button type="button" aria-label={`Remove ${label} row`} disabled={current.tracks.length <= 1} onClick={() => removeAt(ri)} className="ml-1 flex h-5 w-5 shrink-0 items-center justify-center rounded text-zinc-600 hover:text-rose-300 disabled:opacity-30">
                 <X className="h-3 w-3" />
-              </button>
+              </button>}
             </div>
           );
         })}
@@ -295,11 +323,21 @@ export function StepGrid({ project, track, clip, onEdit, onAudition }: {
             <option value="">Add a row with a sound…</option>
             <SoundOptions effects={effects} />
           </select>
-          or drag one here from the library
+          {!compact && 'or drag one here from the library'}
         </label>
       </div>
 
-      {selRow && (
+      {selRow && compact && (
+        <div className="flex flex-shrink-0 items-center gap-1.5 overflow-x-auto border-t border-white/5 pt-2 text-xs text-zinc-300" data-testid="studio-row-keys">
+          <span className="max-w-24 shrink-0 truncate text-zinc-100">{selPad?.name || labelFor(selRow, rowIdx)}</span>
+          {soundSelect(rowIdx, selPad?.name || labelFor(selRow, rowIdx), 'h-9 w-28 px-1')}
+          <button type="button" className={ROW_KEY} aria-pressed={!!selRow.mute} onClick={() => write(patchRow(current, rowIdx, { mute: !selRow.mute }))}>{selRow.mute ? 'Unmute' : 'Mute'}</button>
+          <button type="button" className={ROW_KEY} disabled={!selRow.steps.some((s) => s.active)} onClick={() => { setSel(null); write(clearRow(rowIdx)); }}>Clear row</button>
+          <button type="button" className={cn(ROW_KEY, 'text-rose-200')} disabled={current.tracks.length <= 1} onClick={() => removeAt(rowIdx)}>Remove row</button>
+        </div>
+      )}
+
+      {selRow && full && (
         <div className="flex flex-col gap-1 border-t border-white/5 pt-2 text-[10px] text-zinc-400">
           <div className="flex flex-wrap items-center gap-3">
             <span className="text-zinc-200">{selPad?.name || labelFor(selRow, rowIdx)}</span>
@@ -321,7 +359,7 @@ export function StepGrid({ project, track, clip, onEdit, onAudition }: {
             </label>
           </div>
           <div className="flex items-end gap-1">
-            <span className="w-[13.5rem] shrink-0 pb-1">Velocity (drag to draw)</span>
+            <span className={cn('shrink-0 pb-1', compact ? 'w-20' : 'w-[13.5rem]')}>Velocity (drag to draw)</span>
             <div
               ref={laneRef}
               role="group"
@@ -330,20 +368,20 @@ export function StepGrid({ project, track, clip, onEdit, onAudition }: {
               onPointerMove={onLaneMove}
               onPointerUp={onLaneUp}
               onPointerCancel={() => setDrag(null)}
-              className="flex cursor-crosshair touch-none items-end gap-0.5 rounded bg-black/30"
+              className="flex cursor-crosshair touch-pan-x items-end gap-0.5 rounded bg-black/30"
               style={{ height: LANE_H }}
               data-testid="studio-velocity-lane"
             >
               {selRow.steps.map((st, i) => {
                 const v = drag && drag[i] !== undefined ? drag[i] : st.velocity || 100;
-                return <span key={i} className={cn('w-5 shrink-0 rounded-t-sm', st.active ? 'bg-violet-400/80' : 'bg-white/10')} style={{ height: `${Math.max(2, (v / 127) * LANE_H)}px` }} />;
+                return <span key={i} className={cn('shrink-0 rounded-t-sm', st.active ? 'bg-violet-400/80' : 'bg-white/10')} style={{ width: cell, height: `${Math.max(2, (v / 127) * LANE_H)}px` }} />;
               })}
             </div>
           </div>
         </div>
       )}
 
-      {picked && sel && (
+      {picked && sel && full && (
         <div className="flex flex-wrap items-center gap-3 border-t border-white/5 pt-2 text-[10px] text-zinc-400">
           <span className="text-zinc-300">Step {sel.step + 1}</span>
           <label className="flex items-center gap-1">Velocity

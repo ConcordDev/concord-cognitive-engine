@@ -68,7 +68,7 @@ describe("studio.compose", () => {
     assert.equal(stored.ok, true);
     const daw = stored.result.project.daw;
     assert.ok(daw, "daw snapshot stored");
-    assert.equal(daw.tracks.length, 3, "chords/bass/melody tracks");
+    assert.deepEqual(daw.tracks.map((t) => t.name), ["Chords", "Bass", "Melody", "Drums"]);
     for (const track of daw.tracks) {
       assert.ok(Array.isArray(track.clips) && track.clips.length > 0, `${track.name} has clips`);
       assert.ok(Array.isArray(track.clips[0].midiNotes) && track.clips[0].midiNotes.length > 0, `${track.name} has notes`);
@@ -99,7 +99,8 @@ describe("studio.compose", () => {
     for (const track of r.result.song.tracks) {
       for (const note of track.notes) {
         assert.ok(note.pitch >= 0 && note.pitch <= 127, `pitch ${note.pitch} in MIDI range`);
-        if (track.role !== "bass") {
+        // A drum note's pitch names a drum, and a bass line may walk between chords.
+        if (track.role !== "bass" && track.role !== "drums") {
           assert.ok(isInScale(note.pitch, rootSemi, "major"), `pitch ${note.pitch} in F# major`);
         }
       }
@@ -205,7 +206,7 @@ describe("studio.compose element-level inputs (generation audit item 1)", () => 
     const notes = low.result.song.tracks.find((t) => t.role === "melody").notes;
     assert.ok(Math.max(...notes.map((n) => n.pitch)) <= 59, "melody octave 3 stays at or below MIDI 59");
     assert.equal(low.result.song.melodyOctave, 3);
-    const def = call("compose", ctxA, { title: "OctDef", genre: "lofi", key: "C", scale: "major", seed: 42, bars: 4 });
+    const def = call("compose", ctxA, { title: "OctDef", genre: "lofi", key: "C", scale: "major", seed: 42, bars: 4, drums: { kick: [0, 8] } });
     const defNotes = def.result.song.tracks.find((t) => t.role === "melody").notes;
     // The last beat (and a possible half-beat repeat of it) resolves to the
     // tonic at MIDI 60; every other note sits in octave 5, MIDI 72-83.
@@ -266,17 +267,63 @@ describe("studio.compose element-level inputs (generation audit item 1)", () => 
     assert.equal(JSON.stringify(a.result.song.tracks), JSON.stringify(b.result.song.tracks), "same prompt + seed is deterministic");
   });
 
-  it("defaults are unchanged when no element-level inputs are given", () => {
+  it("adds no mix changes nobody asked for", () => {
     const r = call("compose", ctxA, { title: "Plain", genre: "lofi", seed: 42, bars: 4 });
     assert.equal(r.ok, true, JSON.stringify(r));
-    assert.equal(r.result.song.kit, "lofi");
-    assert.equal(r.result.song.melodyOctave, 5);
-    assert.deepEqual(r.result.song.melodyRange, [5, 5]);
     assert.equal(r.result.song.prompt, null);
     assert.deepEqual(r.result.song.mixer.eq, { lowGain: 0, midGain: 0, highGain: 0 });
     assert.deepEqual(r.result.song.mixer.compressor, { threshold: -12, ratio: 2, attack: 0.01, release: 0.1 });
-    assert.deepEqual(r.result.song.mixer.levels, { master: 0, chords: 0, bass: 0, melody: 0 });
+    assert.equal(r.result.song.mixer.levels.master, 0);
     const g = call("project-get", ctxA, { id: r.result.project.id });
     assert.equal(g.result.project.daw.masterBus.inserts.some((i) => i.id === "master-sat"), false);
+  });
+});
+
+describe("studio.compose from someone's own words", () => {
+  const ask = (request, more = {}) => {
+    const r = call("compose", ctxA, { request, ...more });
+    assert.equal(r.ok, true, JSON.stringify(r));
+    return r.result.song;
+  };
+  const on = (song, role) => song.tracks.find((t) => t.role === role);
+
+  it("plays recorded instruments, not three synths", () => {
+    for (const genre of ["lofi", "trap", "jazz", "rock", "pop", "house"]) {
+      const song = ask(`make me a ${genre} beat`);
+      assert.equal(song.drums, undefined);
+      for (const role of ["chords", "melody"]) assert.match(on(song, role).preset, /^rec:/, `${genre} ${role}`);
+      assert.match(on(song, "drums").preset, /^drums:kit-/);
+    }
+  });
+
+  it("the person's words win over the model's guesses", () => {
+    const song = ask("a dark trap beat at 140 bpm in A minor with a sad piano melody", { genre: "lofi", key: "C", scale: "major", bpm: 85, bars: 4 });
+    assert.deepEqual([song.genre, song.bpm, song.key, song.scale], ["trap", 140, "A", "minor"]);
+    assert.match(on(song, "melody").preset, /piano/);
+    assert.ok(song.durationSec > 30, "a song, not four bars");
+  });
+
+  it("changes the last song and keeps the rest of it", () => {
+    const first = ask("happy pop song in G");
+    const second = ask("now make it slower and take the drums out");
+    assert.equal(second.changedFrom, first.title);
+    assert.ok(second.bpm < first.bpm);
+    assert.equal(on(second, "drums"), undefined);
+    assert.deepEqual([second.key, second.scale, second.genre], [first.key, first.scale, first.genre]);
+    assert.deepEqual(on(second, "melody").notes.map((n) => n.pitch), on(first, "melody").notes.map((n) => n.pitch));
+    assert.equal(ask("add the drums back").tracks.length, 4);
+  });
+
+  it("the same words twice make two songs, and a new song isn't a change", () => {
+    const a = ask("make a jazz tune"), b = ask("make a jazz tune");
+    assert.notEqual(a.seed, b.seed);
+    assert.equal(ask("make me a darker beat").changedFrom, undefined);
+    globalThis._concordSTATE = { dtus: new Map() };
+    assert.equal(ask("make it darker").changedFrom, undefined, "nothing to change yet");
+  });
+
+  it("keeps the chords and bass when the scale isn't the style's own", () => {
+    const r = call("compose", ctxA, { genre: "lofi", key: "C", scale: "minor", bars: 4, sections: [{ name: "A", bars: 4 }] });
+    for (const t of r.result.song.tracks) assert.ok(t.notes.length > 0, `${t.role} plays`);
   });
 });

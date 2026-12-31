@@ -6,7 +6,7 @@
  * useStudioProject (undo + autosave); the audio clock never re-renders React.
  */
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { AudioLines, Grid3x3, LayoutList, Loader2, Sparkles, Split } from 'lucide-react';
+import { ChevronLeft, AudioLines, Grid3x3, LayoutList, Loader2, Sparkles, Split } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { DAWProject, DAWTrack, DAWClip, SynthPreset, TrackRole } from '@/lib/daw/types';
 import { getStudioEngine } from '@/lib/daw/playback-engine';
@@ -74,6 +74,7 @@ import { SpectrumAnalyzer } from '../booth/SpectrumAnalyzer';
 import { ScoreWorld } from '../booth/ScoreWorld';
 import '../booth/booth.css';
 import { useTakeLane } from './useTakeLane';
+import { useCompact } from './useCompact';
 import { quietSiteMusic } from '@/lib/daw/quiet-music';
 import { detectTempo, projectBpmFrom } from '@/lib/daw/dsp/tempo-detect';
 import { decodeWav } from '@/lib/daw/wav';
@@ -143,6 +144,9 @@ export function StudioEditor({ initial, initialRev, onBack, breakdown, showBreak
   const [sectionsRev, setSectionsRev] = useState(0);
   const sectionsChanged = useCallback(() => setSectionsRev((n) => n + 1), []);
   const [bottom, setBottom] = useState<BottomTab>('editor');
+  /** A phone shows the song or the open clip, never slivers of both. */
+  const phone = useCompact();
+  const [editing, setEditing] = useState(false);
   const [selTrack, setSelTrack] = useState<string | null>(() => initial.tracks.find((t) => t.armed)?.id || initial.tracks.find((t) => t.type !== 'master')?.id || null);
   // Open on something to look at: the selected track's first clip.
   const [selClip, setSelClip] = useState<string | null>(() => initial.tracks.find((t) => t.id === selTrack)?.clips[0]?.id || null);
@@ -211,6 +215,21 @@ export function StudioEditor({ initial, initialRev, onBack, breakdown, showBreak
     setSelClip(null);
     return t;
   }, [edit]);
+
+  /** A picked sound arrives with an open clip under it, ready for notes, as one undo step. */
+  const addPlayable = useCallback((kind: NewTrackKind, instrumentId?: string) => {
+    setPane('song');
+    if (kind === 'audio') { addTrackOf(kind, instrumentId); return; }
+    const { project: next, track: t } = ops.addTrack(projectRef.current, kind, instrumentId);
+    const bar = beatsPerBar(projectRef.current.timeSignature);
+    const at = Math.floor(Math.max(0, getStudioEngine().getBeat()) / bar + 1e-6) * bar;
+    const r = ops.addPlayableClip(next, t.id, at, kind === 'drums' ? bar : bar * 2);
+    edit(() => r.project);
+    setSelTrack(t.id);
+    setSelClip(r.clip?.id ?? null);
+    setBottom('editor');
+    setEditing(true);
+  }, [addTrackOf, edit]);
 
   // ── audio import helpers ──
   const storeAudio = useCallback(async (name: string, channels: Float32Array[], sampleRate: number) => {
@@ -801,7 +820,7 @@ export function StudioEditor({ initial, initialRev, onBack, breakdown, showBreak
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [api, dialog, edit, engine, onPlay, onRecord, onStop, selClip, setRoom, toggleLoop]);
+  }, [api, dialog, edit, engine, onPlay, onRecord, onStop, saveKey, selClip, setRoom, toggleLoop]);
 
   // Unsaved-work guard while a save is pending.
   useEffect(() => {
@@ -815,13 +834,15 @@ export function StudioEditor({ initial, initialRev, onBack, breakdown, showBreak
   const back = useCallback(() => { engine.stop(); void api.saveNow().finally(onBack); }, [api, engine, onBack]);
   const playhead = () => Math.max(0, engine.getBeat());
 
-  const tabs: Array<[BottomTab, string]> = [['editor', clip?.type === 'audio' ? 'Clip' : 'Piano roll'], ['devices', 'Devices']];
+  const tabs: Array<[BottomTab, string]> = [['editor', clip?.type === 'audio' ? 'Clip' : isDrumInstrument(track?.instrumentId) ? 'Drum pads' : 'Piano roll'], ['devices', 'Devices']];
   const armedTrack = project.tracks.find((t) => t.id === armedAudioId) || null;
   const vocalFx = (track?.type === 'audio' ? track : armedTrack)?.effectChain.find((e) => e.type === 'pitchCorrect' && e.enabled !== false)?.id ?? null;
   const loopRange = (s: number, e: number) => edit((p) => ({ ...p, transport: { ...p.transport, loopEnabled: true, loopStart: s, loopEnd: Math.max(e, s + 1) } }));
   /** Picking another track drops a clip selected on a different track, so the inspector follows the track. */
   const selectTrack = (id: string) => { setSelTrack(id); setSelClip((c) => ops.clipOnTrack(projectRef.current, c, id)); };
   const selectClip = (id: string | null) => { setSelClip(id); if (id) { const f = ops.findClip(projectRef.current, id); if (f) setSelTrack(f.track.id); setBottom('editor'); } };
+
+  const duplicateClip = (id: string) => { const r = ops.duplicateClip(projectRef.current, id); if (r.clip) { edit(() => r.project); setSelClip(r.clip.id); } };
 
   const arrange = (
     <ArrangeView
@@ -832,8 +853,8 @@ export function StudioEditor({ initial, initialRev, onBack, breakdown, showBreak
       recordingTrackIds={recording?.trackIds || []}
       onSelectTrack={selectTrack}
       onSelectClip={selectClip}
-      onAddTrack={(k) => addTrackOf(k)}
-      onCreateClip={(tid, clicked) => { const beat = ops.newClipStart(projectRef.current, tid, clicked); if (beat === null) return; const r = ops.addMidiClip(projectRef.current, tid, beat, bpb); if (r.clip) { edit(() => r.project); setSelClip(r.clip.id); setSelTrack(tid); setBottom('editor'); } }}
+      onAddTrack={(k) => addPlayable(k)}
+      onCreateClip={(tid, clicked) => { const beat = ops.newClipStart(projectRef.current, tid, clicked); if (beat === null) return; const r = ops.addPlayableClip(projectRef.current, tid, beat, bpb); if (r.clip) { edit(() => r.project); setSelClip(r.clip.id); setSelTrack(tid); setBottom('editor'); setEditing(true); } }}
       onMoveClip={moveClip}
       onResizeClip={(cid, len) => edit((p) => ops.resizeClip(p, cid, len))}
       onPatchClip={(cid, patch) => edit((p) => ops.mapClip(p, cid, (c) => ({ ...c, ...patch })))}
@@ -852,6 +873,9 @@ export function StudioEditor({ initial, initialRev, onBack, breakdown, showBreak
       onStarTake={takes.onStar}
       onCycleTake={takes.onCycle}
       onFlattenComp={(id) => void takes.onFlatten(id)}
+      onDuplicateClip={duplicateClip}
+      onOpen={(tab) => { setBottom(tab); setEditing(true); }}
+      onDeleteClip={(id) => { edit((p) => ops.deleteClip(p, id)); setSelClip(null); }}
     />
   );
 
@@ -862,8 +886,8 @@ export function StudioEditor({ initial, initialRev, onBack, breakdown, showBreak
       selectedClipId={selClip}
       selectedTrackId={selTrack}
       onSelectTrack={selectTrack}
-      onSelectClip={(id) => selectClip(id)}
-      onCreateClip={(tid, slot) => { const r = ops.addMidiClip(projectRef.current, tid, 0, bpb, slot); if (r.clip) { edit(() => r.project); setSelClip(r.clip.id); setSelTrack(tid); setBottom('editor'); } }}
+      onSelectClip={(id) => { selectClip(id); if (id) setEditing(true); }}
+      onCreateClip={(tid, slot) => { const r = ops.addPlayableClip(projectRef.current, tid, 0, bpb, slot); if (r.clip) { edit(() => r.project); setSelClip(r.clip.id); setSelTrack(tid); setBottom('editor'); setEditing(true); } }}
       onLaunchClip={(tid, cid) => void engine.launchClip(tid, cid)}
       onStopTrack={(tid) => engine.stopTrackClip(tid)}
       onLaunchScene={(slot) => {
@@ -888,6 +912,8 @@ export function StudioEditor({ initial, initialRev, onBack, breakdown, showBreak
       getBeat={() => engine.getBeat()}
       onEdit={(fn, key) => edit(fn, key)}
       onAudition={(pitch, vel) => engine.previewNote(found.track.id, pitch, vel)}
+      onInstrument={(instrumentId) => onTrack(found.track.id, { instrumentId })}
+      history={{ canUndo: api.canUndo, canRedo: api.canRedo, undo: api.undo, redo: api.redo }}
     />
   ) : clip && clip.type === 'audio' ? (
     <AudioClipPane
@@ -930,6 +956,20 @@ export function StudioEditor({ initial, initialRev, onBack, breakdown, showBreak
       </div>
     </div>
   );
+
+  /** The open clip, or its track's devices, filling a phone with a way back to the song. */
+  const alone = phone && editing ? (
+    <div className="flex min-h-0 flex-1 flex-col bg-[var(--bo-console)]" data-testid="studio-phone-editor">
+      <div className="flex h-12 flex-shrink-0 items-center gap-1 border-b border-white/5 px-1.5 text-xs">
+        <button type="button" onClick={() => setEditing(false)} className="bo-key flex h-11 items-center gap-1 rounded px-2.5 text-sm" data-testid="studio-back-to-song"><ChevronLeft className="h-4 w-4" aria-hidden /> Song</button>
+        <span className="ml-auto" />
+        {tabs.map(([t, label]) => (
+          <button key={t} type="button" onClick={() => setBottom(t)} aria-pressed={bottom === t} className={cn('h-11 rounded px-3', bottom === t ? 'bg-white/10 text-white' : 'text-zinc-400')} data-testid={`studio-tab-${t}`}>{label}</button>
+        ))}
+      </div>
+      <div className="min-h-0 flex-1">{bottom === 'editor' ? clipEditor : devices}</div>
+    </div>
+  ) : null;
 
   const inspector = (
     <Inspector
@@ -1017,8 +1057,9 @@ export function StudioEditor({ initial, initialRev, onBack, breakdown, showBreak
                 <ArrangementSketch projectId={project.id} hostPicksProject pins={false} onChanged={sectionsChanged} />
               </div>
             )}
-            <div className="min-h-0 flex-1">{arrange}</div>
-            {clip && <EditorDock id="write" defaultPct={34} testId="studio-dock-write">{clipEditor}</EditorDock>}
+            <div className={cn('min-h-0 flex-1', alone && 'hidden')}>{arrange}</div>
+            {alone}
+            {clip && !phone && <EditorDock id="write" defaultPct={34} testId="studio-dock-write">{clipEditor}</EditorDock>}
           </div>
           <aside className={rail} aria-label="Booth">
             <section className="bo-metal flex items-center gap-3 rounded-lg border p-2.5" data-testid="booth-record">
@@ -1076,7 +1117,7 @@ export function StudioEditor({ initial, initialRev, onBack, breakdown, showBreak
         // Produce: browser, arrangement or session clips, the piano roll and devices, and the inspector.
         // FIX-music-002: on a phone the three panes take turns filling the screen, so nothing clips and nothing scrolls away.
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden sm:flex-row sm:overflow-x-auto" data-testid="studio-workspace">
-          <div role="tablist" aria-label="Produce panes" className="grid flex-shrink-0 grid-cols-3 border-b border-white/5 bg-[var(--bo-console)] sm:hidden" data-testid="studio-panes">
+          <div role="tablist" aria-label="Produce panes" className={cn('grid flex-shrink-0 grid-cols-3 border-b border-white/5 bg-[var(--bo-console)] sm:hidden', alone && pane === 'song' && 'hidden')} data-testid="studio-panes">
             {([['library', 'Library'], ['song', `Song${songTracks ? ` · ${songTracks}` : ''}`], ['track', 'Track']] as const).map(([id, label]) => (
               <button key={id} type="button" role="tab" aria-selected={pane === id} onClick={() => setPane(id)} className="bo-tab h-11 text-xs" data-testid={`studio-pane-${id}`}>{label}</button>
             ))}
@@ -1085,7 +1126,7 @@ export function StudioEditor({ initial, initialRev, onBack, breakdown, showBreak
           <BrowserPanel
             project={project}
             importing={importing}
-            onAddInstrument={(id) => addTrackOf(isDrumInstrument(id) ? 'drums' : 'instrument', id)}
+            onAddInstrument={(id) => addPlayable(isDrumInstrument(id) ? 'drums' : 'instrument', id)}
             onPlaceItem={(item) => void placeLibraryItem(item, selTrack, playhead())}
             onPlaceStock={(id) => void placeStock(id, selTrack, playhead())}
             onPlaceEffect={async (id) => { await placeEffect(id, 'auto', playhead()); }}
@@ -1097,7 +1138,7 @@ export function StudioEditor({ initial, initialRev, onBack, breakdown, showBreak
           />
           </div>
           <div className={cn('min-h-0 w-full min-w-0 flex-1 flex-col sm:flex sm:w-auto', pane === 'song' ? 'flex' : 'hidden')}>
-            <div className="bo-tight flex min-h-9 flex-shrink-0 items-center gap-1 overflow-x-auto sm:flex-wrap border-b border-white/5 px-2">
+            {!alone && <div className="bo-tight flex min-h-9 flex-shrink-0 items-center gap-1 overflow-x-auto sm:flex-wrap border-b border-white/5 px-2">
               {([['arrange', 'Arrange', LayoutList], ['session', 'Session', Grid3x3]] as const).map(([v, label, Icon]) => (
                 <button key={v} type="button" onClick={() => setView(v)} aria-pressed={view === v} className="bo-key flex h-6 items-center gap-1 rounded px-2 text-[11px]" data-testid={`studio-view-${v}`}>
                   <Icon className="h-3 w-3" /> {label}
@@ -1122,9 +1163,9 @@ export function StudioEditor({ initial, initialRev, onBack, breakdown, showBreak
                 <Sparkles className="h-3 w-3" aria-hidden /> Ask producer
               </button>
               <span className="ml-auto hidden text-[10px] text-zinc-600 md:inline">Space play · R record · L loop · K click · 1 2 3 rooms · ⌘Z undo</span>
-            </div>
-            <div className="min-h-0 flex-1">{view === 'arrange' ? arrange : session}</div>
-            <EditorDock id="produce" defaultPct={40} testId="studio-dock-produce">
+            </div>}
+            {!alone && <div className="min-h-0 flex-1">{view === 'arrange' ? arrange : session}</div>}
+            {phone ? alone : <EditorDock id="produce" defaultPct={40} testId="studio-dock-produce">
               <div className="flex h-7 flex-shrink-0 items-center gap-1 border-b border-white/5 px-2 pr-8">
                 {tabs.map(([t, label]) => (
                   <button key={t} type="button" onClick={() => setBottom(t)} aria-pressed={bottom === t} className={cn('rounded px-2 py-0.5 text-[11px] transition-colors', bottom === t ? 'bg-white/10 text-white' : 'text-zinc-500 hover:text-zinc-300')} data-testid={`studio-tab-${t}`}>{label}</button>
@@ -1132,7 +1173,7 @@ export function StudioEditor({ initial, initialRev, onBack, breakdown, showBreak
                 {selTrack === MASTER_ID && <span className="ml-2 text-[10px] text-zinc-500">Master</span>}
               </div>
               <div className="min-h-0 flex-1">{bottom === 'editor' ? clipEditor : devices}</div>
-            </EditorDock>
+            </EditorDock>}
           </div>
           <div className={cn('min-h-0 flex-1 overflow-y-auto sm:contents', pane !== 'track' && 'hidden')}>{inspector}</div>
         </div>

@@ -293,9 +293,9 @@ describe('Rooms and panels', () => {
   it('runs the produce room: tracks, clips, views, tabs, swing and dialogs', async () => {
     render(<StudioEditor initial={project()} initialRev={1} onBack={() => {}} />);
     const arrange = () => P('ArrangeView');
+    // An instrument arrives with an open clip to write in, so no lane has to be found and double-clicked.
     act(() => arrange().onAddTrack('instrument'));
     const keys = current().tracks.at(-1);
-    act(() => arrange().onCreateClip(keys.id, 0));
     expect(current().tracks.at(-1).clips.length).toBe(1);
     const clipId = current().tracks.at(-1).clips[0].id;
     expect(P('MidiClipPane').clip.id).toBe(clipId);
@@ -363,6 +363,33 @@ describe('Rooms and panels', () => {
     fireEvent.click(screen.getByTestId('studio-ask-producer'));
     act(() => P('AskProducerDialog').onAddTracks([], {}));
     act(() => P('AskProducerDialog').onClose());
+  });
+
+  it('on a phone shows the song or the open clip, with a way back', () => {
+    const wide = window.matchMedia;
+    window.matchMedia = ((q: string) => ({ ...wide(q), matches: true })) as typeof window.matchMedia;
+    try {
+      render(<StudioEditor initial={project()} initialRev={1} onBack={() => {}} />);
+      expect(screen.queryByTestId('studio-phone-editor')).toBeNull();
+      act(() => P('BrowserPanel').onAddInstrument('drums:808'));
+      // Adding a kit opens its pads, and nothing else competes for the screen.
+      expect(screen.getByTestId('studio-phone-editor')).toBeTruthy();
+      expect(screen.queryByTestId('stub-ArrangeView')).toBeNull();
+      expect(P('MidiClipPane').clip.patternId).toBeTruthy();
+      act(() => P('MidiClipPane').onInstrument('drums:kit-tight'));
+      expect(P('MidiClipPane').track.instrumentId).toBe('drums:kit-tight');
+      act(() => P('MidiClipPane').history.undo());
+      fireEvent.click(screen.getByTestId('studio-tab-devices'));
+      expect(screen.getByTestId('stub-DevicePanel')).toBeTruthy();
+      fireEvent.click(screen.getByTestId('studio-back-to-song'));
+      const id = current().tracks.at(-1).clips[0].id;
+      act(() => P('ArrangeView').onDuplicateClip(id));
+      expect(current().tracks.at(-1).clips).toHaveLength(2);
+      act(() => P('ArrangeView').onDeleteClip(id));
+      expect(current().tracks.at(-1).clips).toHaveLength(1);
+      act(() => P('ArrangeView').onOpen('editor'));
+      expect(screen.getByTestId('studio-phone-editor')).toBeTruthy();
+    } finally { window.matchMedia = wide; }
   });
 
   it('runs the transport bar controls', async () => {
@@ -481,8 +508,6 @@ describe('Keyboard', () => {
     const redo = vi.spyOn(h, 'redo');
     render(<StudioEditor initial={project()} initialRev={1} onBack={() => {}} />);
     act(() => P('ArrangeView').onAddTrack('instrument'));
-    const t = current().tracks.at(-1);
-    act(() => P('ArrangeView').onCreateClip(t.id, 0));
     fireEvent.keyDown(window, { code: 'Space', key: ' ' });
     // Undo still answers with the focus on a dropdown, and leaves a text box its own undo.
     const list = document.body.appendChild(document.createElement('select')), box = document.body.appendChild(document.createElement('input'));
